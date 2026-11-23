@@ -4,6 +4,36 @@ import DownloadsFeature
 import Foundation
 import _ComposableArchitecture
 
+/// Downloads outside their panel: opening the downloads panel and the downloads' configuration
+/// at launch. An action group on the app's state (`CombineReducers(filter:)`).
+@CasePathable
+public enum AppDownloadsAction: Sendable {
+	case ui(UI)
+	case event(Event)
+	case delegate(Delegate)
+	case observation(Observation)
+
+	@CasePathable
+	public enum UI: Sendable {
+		case openDownloads(UUID? = nil)
+
+		case downloadsPanelAppeared(UUID)
+	}
+
+	@CasePathable
+	public enum Event: Sendable {
+		case downloadsReady
+
+		case downloadsConfigurationStarted(Int)
+	}
+
+	@CasePathable
+	public enum Delegate: Sendable {}
+
+	@CasePathable
+	public enum Observation: Sendable {}
+}
+
 @Reducer
 internal struct AppDownloads {
 	internal typealias State = AppFeature.State
@@ -24,59 +54,70 @@ internal struct AppDownloads {
 	}
 
 	internal var body: some ReducerOf<Self> {
-		Scope(state: \.downloads, action: \.downloads) {
-			DownloadsFeature()
-		}
-
-		Pullback(\.event.downloadsReady) { state in
-			guard !state.downloadsReady else { return .none }
-
-			state.downloadsReady = true
-			state.main.downloadsAvailable = true
-
-			for id in state.windows.ids {
-				state.windows[id: id]?.downloadsAvailable = true
+		CombineReducers(filter: \.downloads) {
+			Scope(state: \.downloads, action: \.downloads) {
+				DownloadsFeature().cached()
 			}
 
-			for id in state.littleWindows.ids {
-				state.littleWindows[id: id]?.downloadsAvailable = true
+			// Copy Link in a download's menu (DEV-892).
+			Pullback(\.downloads.delegate.copyLink) { _, url in
+				.run { [sharing] _ in _ = await sharing.copy(url.absoluteString) }
 			}
 
-			// Finished and failed transfers sound while Arx runs, in the background too (DEV-1256).
-			return .merge(
-				configure(state.workspace, state: &state),
-				.send(.downloads(.soundOutcomes))
-			)
+			// The Library button's rows close as they're clicked, so a failure to open shows as the app's alert.
+			Pullback(\.downloads.delegate.recentOpenFailed) { _, message in
+				.send(.delegate(.commandFailed(message)))
+			}
 		}
 
-		Pullback(\.ui.openDownloads) { state, sourceID in
-			guard
-				state.downloadsReady,
-				!state.shouldQuit,
-				!state.checkingQuit
-			else { return .none }
+		CombineReducers(filter: \.appDownloads) {
+			Pullback(\.appDownloads.event.downloadsReady) { state in
+				guard !state.downloadsReady else { return .none }
 
-			pointDownloads(at: sourceID, state: &state)
+				state.downloadsReady = true
+				state.main.downloadsAvailable = true
 
-			state.downloads.isPresented = true
-			state.downloadsFocusRequest += 1
+				for id in state.windows.ids {
+					state.windows[id: id]?.downloadsAvailable = true
+				}
 
-			return .none
-		}
+				for id in state.littleWindows.ids {
+					state.littleWindows[id: id]?.downloadsAvailable = true
+				}
 
-		// Copy Link in a download's menu (DEV-892).
-		Pullback(\.downloads.delegate.copyLink) { _, url in
-			.run { [sharing] _ in _ = await sharing.copy(url.absoluteString) }
-		}
+				// Finished and failed transfers sound while Arx runs, in the background too (DEV-1256).
+				return .merge(
+					configure(state.workspace, state: &state),
+					.send(.downloads(.soundOutcomes))
+				)
+			}
 
-		// The Library button's rows close as they're clicked, so a failure to open shows as the app's alert.
-		Pullback(\.downloads.delegate.recentOpenFailed) { _, message in
-			.send(.delegate(.commandFailed(message)))
-		}
+			Pullback(\.appDownloads.ui.openDownloads) { state, sourceID in
+				guard
+					state.downloadsReady,
+					!state.shouldQuit,
+					!state.checkingQuit
+				else { return .none }
 
-		Pullback(\.ui.downloadsPanelAppeared) { state, windowID in
-			pointDownloads(at: windowID, state: &state)
-			return .none
+				pointDownloads(at: sourceID, state: &state)
+
+				state.downloads.isPresented = true
+				state.downloadsFocusRequest += 1
+
+				return .none
+			}
+
+			Pullback(\.appDownloads.ui.downloadsPanelAppeared) { state, windowID in
+				pointDownloads(at: windowID, state: &state)
+				return .none
+			}
+
+			Pullback(\.appDownloads.event.downloadsConfigurationStarted) { state, request in
+				guard request == state.downloadsConfiguration
+				else { return .cancel(id: Cancellation.configurationRequest(request)) }
+
+				return .none
+			}
 		}
 
 		Pullback(\.delegate.save) { state, _ in
@@ -92,13 +133,6 @@ internal struct AppDownloads {
 			else { return .none }
 
 			return configure(state.workspace, state: &state)
-		}
-
-		Pullback(\.event.downloadsConfigurationStarted) { state, request in
-			guard request == state.downloadsConfiguration
-			else { return .cancel(id: Cancellation.configurationRequest(request)) }
-
-			return .none
 		}
 	}
 
@@ -135,7 +169,7 @@ internal struct AppDownloads {
 			do {
 				// Both cancellation IDs are registered by now. Report in and reach the client in one
 				// main-actor turn, so a configuration reduced earlier is never applied after this one.
-				send(.event(.downloadsConfigurationStarted(request)))
+				send(.appDownloads(.event(.downloadsConfigurationStarted(request))))
 				try Task.checkCancellation()
 				try await client.configure(organization)
 			} catch is CancellationError {

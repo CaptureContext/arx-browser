@@ -19,8 +19,8 @@ internal struct AppSettingsView: View {
 			organization: store.workspace,
 			shortcuts: BrowserCommand.settingsShortcuts(bindings: store.settings.keyboardShortcuts),
 			openAutomation: { store.send(.automation(.ui(.present(true)))) },
-			exportArchive: { store.send(.ui(.exportBrowserData(.archive))) },
-			exportBookmarks: { store.send(.ui(.exportBrowserData(.bookmarks))) },
+			exportArchive: { store.send(.browserDataExport(.exportBrowserData(.archive))) },
+			exportBookmarks: { store.send(.browserDataExport(.exportBrowserData(.bookmarks))) },
 			browserDataExport: .init(
 				includesHistory: store.browserDataExport.includesHistory,
 				includesArchivedTabs: store.browserDataExport.includesArchivedTabs,
@@ -29,15 +29,15 @@ internal struct AppSettingsView: View {
 				setIncludesArchivedTabs: { store.send(.browserDataExport(.includesArchivedTabsChanged($0))) },
 				cancel: { store.send(.browserDataExport(.cancelTapped)) }
 			),
-			importData: { store.send(.ui(.openImport)) },
+			importData: { store.send(.onboardingHost(.ui(.openImport))) },
 			agentSignInSites: store.automationPreferences.agentSignInSites,
 			removeAgentSignInSite: { store.send(.automation(.ui(.removeAgentSignInSite($0)))) },
 			onboardingSteps: OnboardingFlow.steps,
 			openOnboarding: { step in
 				if let step {
-					store.send(.ui(.openOnboardingStep(step)))
+					store.send(.onboardingHost(.ui(.openOnboardingStep(step))))
 				} else {
-					store.send(.ui(.openOnboarding))
+					store.send(.onboardingHost(.ui(.openOnboarding)))
 				}
 			},
 			assistant: AnyView(

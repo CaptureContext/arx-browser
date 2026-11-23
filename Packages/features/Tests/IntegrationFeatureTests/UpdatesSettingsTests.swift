@@ -22,7 +22,7 @@ internal struct UpdatesSettingsTests {
 
 	private static func settings(_ updates: AppUpdaterClient.Status?) -> SettingsFeature.State {
 		var state: SettingsFeature.State = .init()
-		state.updates = updates
+		state.updates.status = updates
 		return state
 	}
 
@@ -36,24 +36,24 @@ internal struct UpdatesSettingsTests {
 			$0.appUpdater = .unavailable(.missingPublicKey)
 		}
 
-		await store.send(.ui(.startUpdates))
-		await store.receive(\.event.updatesChanged) {
-			$0.updates = .unavailable(.missingPublicKey)
+		await store.send(.updates(.ui(.startUpdates)))
+		await store.receive(\.updates.event.updatesChanged) {
+			$0.updates.status = .unavailable(.missingPublicKey)
 		}
 
 		// testValue's unimplemented closures would fail the test if any of these reached the client.
 		store.dependencies.appUpdater = .testValue
-		await store.send(.ui(.checkForUpdates))
-		await store.send(.ui(.automaticallyChecksForUpdates(false)))
-		await store.send(.ui(.automaticallyDownloadsUpdates(true)))
+		await store.send(.updates(.ui(.checkForUpdates)))
+		await store.send(.updates(.ui(.automaticallyChecksForUpdates(false))))
+		await store.send(.updates(.ui(.automaticallyDownloadsUpdates(true))))
 	}
 
 	@Test
 	internal func nothingHappensBeforeTheUpdaterStarts() async {
 		let store = TestStore(initialState: SettingsFeature.State()) { SettingsFeature() }
 
-		await store.send(.ui(.checkForUpdates))
-		await store.send(.ui(.automaticallyChecksForUpdates(true)))
+		await store.send(.updates(.ui(.checkForUpdates)))
+		await store.send(.updates(.ui(.automaticallyChecksForUpdates(true))))
 	}
 
 	// MARK: - Available
@@ -67,18 +67,18 @@ internal struct UpdatesSettingsTests {
 			$0.appUpdater.start = { stream }
 		}
 
-		let task = await store.send(.ui(.startUpdates))
+		let task = await store.send(.updates(.ui(.startUpdates)))
 		continuation.yield(.status(Self.ready))
-		await store.receive(\.event.updatesChanged) {
-			$0.updates = Self.ready
+		await store.receive(\.updates.event.updatesChanged) {
+			$0.updates.status = Self.ready
 		}
 
 		var checking: AppUpdaterClient.Status = Self.ready
 		checking.canCheck = false
 		checking.isChecking = true
 		continuation.yield(.status(checking))
-		await store.receive(\.event.updatesChanged) {
-			$0.updates = checking
+		await store.receive(\.updates.event.updatesChanged) {
+			$0.updates.status = checking
 		}
 
 		continuation.finish()
@@ -94,7 +94,7 @@ internal struct UpdatesSettingsTests {
 			$0.appUpdater.checkForUpdates = { checks.withValue { $0 += 1 } }
 		}
 
-		await store.send(.ui(.checkForUpdates))
+		await store.send(.updates(.ui(.checkForUpdates)))
 		await store.finish()
 		#expect(checks.value == 1)
 	}
@@ -106,7 +106,7 @@ internal struct UpdatesSettingsTests {
 		checking.isChecking = true
 		let store = TestStore(initialState: Self.settings(checking)) { SettingsFeature() }
 
-		await store.send(.ui(.checkForUpdates))
+		await store.send(.updates(.ui(.checkForUpdates)))
 	}
 
 	@Test
@@ -118,14 +118,14 @@ internal struct UpdatesSettingsTests {
 			$0.appUpdater.setAutomaticallyChecks = { value in values.withValue { $0.append(value) } }
 		}
 
-		await store.send(.ui(.automaticallyChecksForUpdates(false))) {
-			$0.updates?.automaticallyChecks = false
+		await store.send(.updates(.ui(.automaticallyChecksForUpdates(false)))) {
+			$0.updates.status?.automaticallyChecks = false
 		}
 
 		// Already off: nothing to tell Sparkle.
-		await store.send(.ui(.automaticallyChecksForUpdates(false)))
-		await store.send(.ui(.automaticallyChecksForUpdates(true))) {
-			$0.updates?.automaticallyChecks = true
+		await store.send(.updates(.ui(.automaticallyChecksForUpdates(false))))
+		await store.send(.updates(.ui(.automaticallyChecksForUpdates(true)))) {
+			$0.updates.status?.automaticallyChecks = true
 		}
 		await store.finish()
 		#expect(values.value == [false, true])
@@ -142,15 +142,15 @@ internal struct UpdatesSettingsTests {
 			$0.appUpdater.setAutomaticallyDownloads = { value in values.withValue { $0.append(value) } }
 		}
 
-		await store.send(.ui(.automaticallyDownloadsUpdates(true)))
+		await store.send(.updates(.ui(.automaticallyDownloadsUpdates(true))))
 		#expect(values.value.isEmpty)
 
 		store.dependencies.appUpdater.setAutomaticallyChecks = { _ in }
-		await store.send(.ui(.automaticallyChecksForUpdates(true))) {
-			$0.updates?.automaticallyChecks = true
+		await store.send(.updates(.ui(.automaticallyChecksForUpdates(true)))) {
+			$0.updates.status?.automaticallyChecks = true
 		}
-		await store.send(.ui(.automaticallyDownloadsUpdates(true))) {
-			$0.updates?.automaticallyDownloads = true
+		await store.send(.updates(.ui(.automaticallyDownloadsUpdates(true)))) {
+			$0.updates.status?.automaticallyDownloads = true
 		}
 		await store.finish()
 		#expect(values.value == [true])
@@ -171,8 +171,8 @@ internal struct UpdatesSettingsTests {
 			}
 		}
 
-		await store.send(.ui(.startUpdates))
-		await store.receive(\.delegate.quitToInstallUpdate)
+		await store.send(.updates(.ui(.startUpdates)))
+		await store.receive(\.updates.delegate.quitToInstallUpdate)
 	}
 
 	@Test
@@ -185,17 +185,17 @@ internal struct UpdatesSettingsTests {
 			$0.appUpdater.quitCancelled = { cancellations.withValue { $0 += 1 } }
 		}
 
-		await store.send(.settings(.delegate(.quitToInstallUpdate))) {
+		await store.send(.settings(.updates(.delegate(.quitToInstallUpdate)))) {
 			$0.quitsToInstallUpdate = true
 		}
-		await store.receive(\.ui.quit) { $0.checkingQuit = true }
+		await store.receive(\.quit.ui.quit) { $0.checkingQuit = true }
 
 		// A page that won't close keeps Arx open, as with any other quit.
-		await store.receive(\.event.quitDecision) {
+		await store.receive(\.quit.event.quitDecision) {
 			$0.checkingQuit = false
 			$0.quitsToInstallUpdate = false
 		}
-		await store.receive(\.settings.event.updateQuitCancelled)
+		await store.receive(\.settings.updates.event.updateQuitCancelled)
 		await store.finish()
 		#expect(!store.state.shouldQuit)
 		#expect(cancellations.value == 1)
@@ -210,8 +210,8 @@ internal struct UpdatesSettingsTests {
 		}
 
 		// testValue's quitCancelled is unimplemented, so reaching it would fail the test.
-		await store.send(.ui(.quit)) { $0.checkingQuit = true }
-		await store.receive(\.event.quitDecision) { $0.checkingQuit = false }
+		await store.send(.quit(.ui(.quit))) { $0.checkingQuit = true }
+		await store.receive(\.quit.event.quitDecision) { $0.checkingQuit = false }
 	}
 
 	@Test
@@ -225,10 +225,10 @@ internal struct UpdatesSettingsTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.ui(.cancelQuit)) {
+		await store.send(.quit(.ui(.cancelQuit))) {
 			$0.quitsToInstallUpdate = false
 		}
-		await store.receive(\.settings.event.updateQuitCancelled)
+		await store.receive(\.settings.updates.event.updateQuitCancelled)
 		await store.finish()
 		#expect(cancellations.value == 1)
 	}
@@ -236,16 +236,16 @@ internal struct UpdatesSettingsTests {
 	@Test
 	internal func quitAndInstallOnlyWhileAnUpdateWaits() async {
 		let store = TestStore(initialState: Self.settings(Self.ready)) { SettingsFeature() }
-		await store.send(.ui(.installUpdate))
+		await store.send(.updates(.ui(.installUpdate)))
 
 		var waiting: AppUpdaterClient.Status = Self.ready
 		waiting.canCheck = false
 		waiting.isReadyToInstall = true
 		let ready = TestStore(initialState: Self.settings(waiting)) { SettingsFeature() }
-		await ready.send(.ui(.installUpdate))
-		await ready.receive(\.delegate.quitToInstallUpdate)
+		await ready.send(.updates(.ui(.installUpdate)))
+		await ready.receive(\.updates.delegate.quitToInstallUpdate)
 
 		// Sparkle's session is still open, so Check Now stays off.
-		await ready.send(.ui(.checkForUpdates))
+		await ready.send(.updates(.ui(.checkForUpdates)))
 	}
 }

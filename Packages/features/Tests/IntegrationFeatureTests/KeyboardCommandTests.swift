@@ -16,24 +16,24 @@ internal struct KeyboardCommandTests {
 	internal func conflictingAssignmentRequiresExplicitReplacementAndCanBeCanceled() async throws {
 		let store = TestStore(initialState: SettingsFeature.State()) { SettingsFeature() }
 		let binding = ShortcutBinding(command: .reload, shortcut: .init(key: "t"))
-		await store.send(.ui(.assignKeyboardShortcut(.reload, binding.shortcut))) {
-			$0.shortcutConflict = binding
+		await store.send(.shortcuts(.ui(.assignKeyboardShortcut(.reload, binding.shortcut)))) {
+			$0.shortcuts.shortcutConflict = binding
 		}
 		expectNoDifference(store.state.keyboardShortcuts, [])
-		await store.send(.ui(.cancelKeyboardConflict)) { $0.shortcutConflict = nil }
-		await store.send(.ui(.assignKeyboardShortcut(.reload, binding.shortcut))) { $0.shortcutConflict = binding }
+		await store.send(.shortcuts(.ui(.cancelKeyboardConflict))) { $0.shortcuts.shortcutConflict = nil }
+		await store.send(.shortcuts(.ui(.assignKeyboardShortcut(.reload, binding.shortcut)))) { $0.shortcuts.shortcutConflict = binding }
 
 		// Keyboard shortcuts are a shared key; AppFeature saves the edit.
-		await store.send(.ui(.replaceKeyboardShortcut)) {
+		await store.send(.shortcuts(.ui(.replaceKeyboardShortcut))) {
 			$0.$keyboardShortcuts.withLock {
 				$0.setShortcut(nil, for: .newTab)
 				$0.setShortcut(binding.shortcut, for: .reload)
 			}
-			$0.shortcutConflict = nil
+			$0.shortcuts.shortcutConflict = nil
 		}
 		#expect(store.state.keyboardShortcuts.shortcut(for: .newTab) == nil)
 		try BrowserPreferences(keyboardShortcuts: store.state.keyboardShortcuts).validate()
-		await store.send(.ui(.resetKeyboardShortcuts)) { $0.$keyboardShortcuts.withLock { $0 = [] } }
+		await store.send(.shortcuts(.ui(.resetKeyboardShortcuts))) { $0.$keyboardShortcuts.withLock { $0 = [] } }
 		expectNoDifference(store.state.keyboardShortcuts.shortcut(for: .newTab), .init(key: "t"))
 	}
 
@@ -46,18 +46,18 @@ internal struct KeyboardCommandTests {
 		}
 		let bindings = initial.keyboardShortcuts
 		let store = TestStore(initialState: initial) { SettingsFeature() }
-		await store.send(.ui(.resetKeyboardShortcut(.newTab))) {
-			$0.shortcutConflict = .init(command: .newTab, shortcut: .init(key: "t"))
-			$0.shortcutConflictResets = true
+		await store.send(.shortcuts(.ui(.resetKeyboardShortcut(.newTab)))) {
+			$0.shortcuts.shortcutConflict = .init(command: .newTab, shortcut: .init(key: "t"))
+			$0.shortcuts.shortcutConflictResets = true
 		}
 		expectNoDifference(store.state.keyboardShortcuts, bindings)
-		await store.send(.ui(.recordKeyboardShortcut(.newTab))) {
-			$0.recordingCommand = .newTab
-			$0.shortcutConflict = nil
+		await store.send(.shortcuts(.ui(.recordKeyboardShortcut(.newTab)))) {
+			$0.shortcuts.recordingCommand = .newTab
+			$0.shortcuts.shortcutConflict = nil
 		}
 		await store.send(.ui(.categorySelected(.profiles))) {
 			$0.category = .profiles
-			$0.recordingCommand = nil
+			$0.shortcuts.recordingCommand = nil
 		}
 	}
 
@@ -109,7 +109,7 @@ internal struct KeyboardCommandTests {
 		let store = TestStore(initialState: initial) { AppFeature() }
 		await store.send(.ui(.command(.openArchive, .window(otherID))))
 		await store.send(.ui(.command(.openArchive, .window(initial.main.id))))
-		await store.receive(\.main.ui.openArchive) {
+		await store.receive(\.main.tabArchiving.ui.openArchive) {
 			$0.main.archive.profileID = organization.spaces[0].profileID
 			$0.main.archive.profileName = organization.profiles[0].name
 			$0.main.archive.spaces = organization.spaces

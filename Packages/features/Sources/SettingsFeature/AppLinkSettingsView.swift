@@ -8,14 +8,14 @@ import _ComposableArchitecture
 /// apps' links Arx handles, how in each profile, and how otherwise. Each handler is a card that
 /// starts from an app picker (DEV-862).
 internal struct AppLinkSettingsView: View {
-	internal let store: StoreOf<SettingsFeature>
+	internal let store: StoreOf<SettingsLinks>
 	internal let organization: BrowserOrganization
 
 	@Environment(\.settingsToolbarAdd)
 	private var addsFromToolbar
 
 	internal init(
-		store: StoreOf<SettingsFeature>,
+		store: StoreOf<SettingsLinks>,
 		organization: BrowserOrganization
 	) {
 		self.store = store

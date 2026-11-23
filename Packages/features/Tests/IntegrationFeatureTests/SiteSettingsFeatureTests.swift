@@ -22,18 +22,18 @@ internal struct SiteSettingsFeatureTests {
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
 		// A private or unknown profile isn't listed, so nothing opens.
-		await store.send(.ui(.showSiteSettings(.init(rawValue: UUID()))))
-		#expect(store.state.siteSettings == nil)
+		await store.send(.profileData(.ui(.showSiteSettings(.init(rawValue: UUID())))))
+		#expect(store.state.profileData.siteSettings == nil)
 
-		await store.send(.ui(.showSiteSettings(profile.id)))
-		#expect(store.state.siteSettings == .init(profileID: profile.id, profileName: "Work"))
+		await store.send(.profileData(.ui(.showSiteSettings(profile.id))))
+		#expect(store.state.profileData.siteSettings == .init(profileID: profile.id, profileName: "Work"))
 
-		await store.send(.ui(.siteSettingsPresented(false)))
-		#expect(store.state.siteSettings == nil)
+		await store.send(.profileData(.ui(.siteSettingsPresented(false))))
+		#expect(store.state.profileData.siteSettings == nil)
 
-		await store.send(.ui(.showSiteSettings(profile.id)))
+		await store.send(.profileData(.ui(.showSiteSettings(profile.id))))
 		await store.send(.configureExtensions([]))
-		#expect(store.state.siteSettings == nil)
+		#expect(store.state.profileData.siteSettings == nil)
 	}
 
 	@Test

@@ -49,11 +49,11 @@ internal struct UnloadedSiteIconsSettingTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.settings(.ui(.fetchesUnloadedSiteIcons(false))))
+		await store.send(.settings(.generalPane(.ui(.fetchesUnloadedSiteIcons(false)))))
 		#expect(!store.state.settings.general.fetchesUnloadedSiteIcons)
 		#expect(!document.preferences.fetchesUnloadedSiteIcons)
 
-		await store.send(.settings(.ui(.fetchesUnloadedSiteIcons(true))))
+		await store.send(.settings(.generalPane(.ui(.fetchesUnloadedSiteIcons(true)))))
 		#expect(store.state.settings.general.fetchesUnloadedSiteIcons)
 		#expect(document.preferences.fetchesUnloadedSiteIcons)
 		expectNoDifference(calls.value, [false, true])

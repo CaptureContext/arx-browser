@@ -4,6 +4,14 @@ import _ComposableArchitecture
 
 extension AppFeature.State {
 	internal mutating func publishOrganization(from originID: UUID) -> Effect<AppFeature.Action> {
+		publishOrganization(from: originID, through: AppFeature())
+	}
+
+	/// `app` reconciles the other windows in this same action, as AppFeature would.
+	internal mutating func publishOrganization(
+		from originID: UUID,
+		through app: some Reducer<AppFeature.State, AppFeature.Action>
+	) -> Effect<AppFeature.Action> {
 		guard
 			let origin = originID == main.id ? main : windows[id: originID],
 			!origin.isPrivate
@@ -28,7 +36,7 @@ extension AppFeature.State {
 
 			// Reconcile state now: a queued full snapshot could overwrite a recipient's
 			// next edit before that recipient publishes its own current organization.
-			effects.append(AppFeature()._reduce(
+			effects.append(app._reduce(
 				into: &self,
 				action: id == main.id ? .main(action) : .windows(.element(id: id, action: action))
 			))

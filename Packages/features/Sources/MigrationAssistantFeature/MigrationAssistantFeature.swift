@@ -456,10 +456,10 @@ public struct MigrationAssistantFeature {
 			access
 		}
 		.ifLet(\.credentials, action: \.credentials) {
-			CredentialMigrationFeature()
+			CredentialMigrationFeature().cached()
 		}
 		.ifLet(\.extensionImport, action: \.extensionImport) {
-			ExtensionImportFeature()
+			ExtensionImportFeature().cached()
 		}
 	}
 

@@ -135,15 +135,15 @@ extension BrowserAutomation {
 
 		let previous = Set(state.peeks.map(\.id))
 		let action: Action = if let url = command.url {
-			.ui(.peekURLFromSource(url, source))
+			.peekPresentation(.ui(.peekURLFromSource(url, source)))
 		} else {
-			.ui(.peekTab(
+			.peekPresentation(.ui(.peekTab(
 				.init(rawValue: command.targetID),
 				sourceWindowID: source.windowID,
 				sourcePaneID: source.paneID
-			))
+			)))
 		}
-		let effect = PeekPresentation()._reduce(into: &state, action: action)
+		let effect = peekPresentation._reduce(into: &state, action: action)
 
 		guard let peek = state.peeks.first(where: { $0.source == source && !previous.contains($0.id) })
 		else { return finish(id, result: .failure(.busy), state: &state) }
@@ -173,9 +173,9 @@ extension BrowserAutomation {
 		else { return .none }
 
 		let previous = Set(state.littleWindows.map(\.id))
-		let effect = LittleArxWindows()._reduce(
+		let effect = littleArxWindows._reduce(
 			into: &state,
-			action: .ui(.openLittleArx(.init(rawValue: command.targetID), command.url))
+			action: .littleArx(.ui(.openLittleArx(.init(rawValue: command.targetID), command.url)))
 		)
 
 		guard let little = state.littleWindows.first(where: { !previous.contains($0.id) })
@@ -289,7 +289,7 @@ extension BrowserAutomation {
 
 	private func liveSnapshots(_ state: State) -> [BrowserCore.Tab.ID: BrowserSessionSnapshot] {
 		let ids = state.automationSnapshotTabIDs
-		return MainActor.assumeIsolated {
+		return MainActor.assumeIsolated { [engine] in
 			Dictionary(
 				uniqueKeysWithValues: ids.compactMap { id in
 					engine.snapshot(id).map { (id, $0) }

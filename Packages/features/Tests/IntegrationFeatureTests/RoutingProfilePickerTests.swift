@@ -17,8 +17,8 @@ extension IntegrationFeatureTests {
 		let harness = ProfilePickerHarness()
 		let store = harness.store()
 
-		await store.send(.ui(.routeURLs([harness.askURL(1)])))
-		await store.receive(\.processRouteQueue)
+		await store.send(.routing(.ui(.routeURLs([harness.askURL(1)]))))
+		await store.receive(\.routing.processRouteQueue)
 		await store.finish()
 
 		let picker = try #require(store.state.routingInbox.picker)
@@ -41,11 +41,11 @@ extension IntegrationFeatureTests {
 		let harness = ProfilePickerHarness()
 		let store = harness.store()
 
-		await store.send(.ui(.routeURLs([harness.askURL(1)])))
-		await store.receive(\.processRouteQueue)
+		await store.send(.routing(.ui(.routeURLs([harness.askURL(1)]))))
+		await store.receive(\.routing.processRouteQueue)
 		await store.send(.profilePicker(.ui(.confirm)))
-		await store.receive(\.processRouteQueue)
-		await store.receive(\.event.routedSessionReady)
+		await store.receive(\.routing.processRouteQueue)
+		await store.receive(\.routing.event.routedSessionReady)
 		await store.finish()
 
 		#expect(store.state.routingInbox.picker == nil)
@@ -66,8 +66,8 @@ extension IntegrationFeatureTests {
 		let harness = ProfilePickerHarness()
 		let store = harness.store()
 
-		await store.send(.ui(.routeURLs([harness.askURL(1)])))
-		await store.receive(\.processRouteQueue)
+		await store.send(.routing(.ui(.routeURLs([harness.askURL(1)]))))
+		await store.receive(\.routing.processRouteQueue)
 		await store.send(.profilePicker(.ui(.move(1))))
 		expectNoDifference(store.state.routingInbox.picker?.highlightedID, harness.club.id)
 		await store.send(.profilePicker(.ui(.move(1))))
@@ -87,7 +87,7 @@ extension IntegrationFeatureTests {
 		expectNoDifference(store.state.routingInbox.picker?.highlightedID, harness.club.id)
 
 		await store.send(.profilePicker(.ui(.confirm)))
-		await store.receive(\.event.routedSessionReady)
+		await store.receive(\.routing.event.routedSessionReady)
 		await store.finish()
 		expectNoDifference(harness.prepared.value, [harness.club.id])
 		expectNoDifference(store.state.littleWindows.map(\.spaceID), [harness.clubSpace.id])
@@ -101,8 +101,8 @@ extension IntegrationFeatureTests {
 		let harness = ProfilePickerHarness()
 		let store = harness.store()
 
-		await store.send(.ui(.routeURLs([harness.askURL(1)])))
-		await store.receive(\.processRouteQueue)
+		await store.send(.routing(.ui(.routeURLs([harness.askURL(1)]))))
+		await store.receive(\.routing.processRouteQueue)
 		await store.send(.profilePicker(.ui(.openNumber(4))))
 		#expect(store.state.routingInbox.picker != nil)
 		expectNoDifference(harness.prepared.value, [])
@@ -110,7 +110,7 @@ extension IntegrationFeatureTests {
 		await store.send(.profilePicker(.ui(.setQuery("def"))))
 		await store.send(.profilePicker(.ui(.openNumber(1))))
 		await store.receive(\.profilePicker.ui.confirm)
-		await store.receive(\.event.routedSessionReady)
+		await store.receive(\.routing.event.routedSessionReady)
 		await store.finish()
 		#expect(store.state.routingInbox.picker == nil)
 		expectNoDifference(harness.prepared.value, [harness.personal])
@@ -122,7 +122,7 @@ extension IntegrationFeatureTests {
 	internal func profilePickerPanelTakesCommandNumbers() async throws {
 		let harness = ProfilePickerHarness()
 		let store = harness.liveStore()
-		store.send(.ui(.routeURLs([harness.askURL(1)])))
+		store.send(.routing(.ui(.routeURLs([harness.askURL(1)]))))
 		let panel = try await harness.openPanel(store)
 		defer { harness.close(panel) }
 
@@ -149,10 +149,10 @@ extension IntegrationFeatureTests {
 		let harness = ProfilePickerHarness()
 		let store = harness.store()
 
-		await store.send(.ui(.routeURLs([harness.askURL(1)])))
-		await store.receive(\.processRouteQueue)
+		await store.send(.routing(.ui(.routeURLs([harness.askURL(1)]))))
+		await store.receive(\.routing.processRouteQueue)
 		await store.send(.profilePicker(.ui(.cancel)))
-		await store.receive(\.processRouteQueue)
+		await store.receive(\.routing.processRouteQueue)
 		await store.finish()
 
 		#expect(store.state.routingInbox.picker == nil)
@@ -167,8 +167,8 @@ extension IntegrationFeatureTests {
 		let harness = ProfilePickerHarness()
 		let store = harness.store()
 
-		await store.send(.ui(.routeURLs([harness.askURL(1)])))
-		await store.receive(\.processRouteQueue)
+		await store.send(.routing(.ui(.routeURLs([harness.askURL(1)]))))
+		await store.receive(\.routing.processRouteQueue)
 		let requestID = try #require(store.state.routingInbox.picker?.requestID)
 
 		// A panel closing for an earlier link can't cancel this one.
@@ -176,7 +176,7 @@ extension IntegrationFeatureTests {
 		#expect(store.state.routingInbox.picker?.requestID == requestID)
 
 		await store.send(.profilePicker(.ui(.lostFocus(requestID))))
-		await store.receive(\.processRouteQueue)
+		await store.receive(\.routing.processRouteQueue)
 		await store.finish()
 		#expect(store.state.routingInbox.picker == nil)
 		#expect(store.state.routingInbox.requests.isEmpty)
@@ -194,8 +194,8 @@ extension IntegrationFeatureTests {
 		let plain = URL(string: "https://plain.example/page")!
 		let urls = [harness.askURL(1), plain, harness.askURL(3)]
 
-		await store.send(.ui(.routeURLs(urls)))
-		await store.receive(\.processRouteQueue)
+		await store.send(.routing(.ui(.routeURLs(urls))))
+		await store.receive(\.routing.processRouteQueue)
 		expectNoDifference(store.state.routingInbox.picker?.url, urls[0])
 		expectNoDifference(store.state.routingInbox.requests.map(\.status), [.choosingProfile, .queued, .queued])
 		expectNoDifference(harness.opened.value, [])
@@ -203,11 +203,11 @@ extension IntegrationFeatureTests {
 		// The first opens in the chosen profile; then the plain link follows its route.
 		await store.send(.profilePicker(.ui(.move(1))))
 		await store.send(.profilePicker(.ui(.confirm)))
-		await store.receive(\.event.routedSessionReady)
-		await store.receive(\.event.routedSessionReady)
+		await store.receive(\.routing.event.routedSessionReady)
+		await store.receive(\.routing.event.routedSessionReady)
 
 		// Then the third asks.
-		await store.receive(\.processRouteQueue)
+		await store.receive(\.routing.processRouteQueue)
 		await store.finish()
 		expectNoDifference(harness.opened.value.map(\.restoration.url), [urls[0], urls[1]])
 		expectNoDifference(store.state.routingInbox.picker?.url, urls[2])
@@ -215,7 +215,7 @@ extension IntegrationFeatureTests {
 
 		// The third is dropped.
 		await store.send(.profilePicker(.ui(.cancel)))
-		await store.receive(\.processRouteQueue)
+		await store.receive(\.routing.processRouteQueue)
 		await store.finish()
 		#expect(store.state.routingInbox.picker == nil)
 		#expect(store.state.routingInbox.requests.isEmpty)
@@ -231,8 +231,8 @@ extension IntegrationFeatureTests {
 		harness.initialState.routingInbox.picksProfileAtPointer = false
 		let store = harness.store()
 
-		await store.send(.ui(.routeURLs([harness.askURL(1)])))
-		await store.receive(\.processRouteQueue)
+		await store.send(.routing(.ui(.routeURLs([harness.askURL(1)]))))
+		await store.receive(\.routing.processRouteQueue)
 		await store.finish()
 		#expect(store.state.routingInbox.picker == nil)
 		expectNoDifference(store.state.routingInbox.requests.map(\.status), [.needsDestination(.missingDestination)])
@@ -245,8 +245,8 @@ extension IntegrationFeatureTests {
 		let harness = ProfilePickerHarness()
 		let store = harness.store()
 
-		await store.send(.ui(.routeURLs([URL(string: "https://plain.example")!])))
-		await store.receive(\.event.routedSessionReady)
+		await store.send(.routing(.ui(.routeURLs([URL(string: "https://plain.example")!]))))
+		await store.receive(\.routing.event.routedSessionReady)
 		await store.finish()
 		#expect(store.state.routingInbox.picker == nil)
 		expectNoDifference(store.state.littleWindows.map(\.spaceID), [harness.workSpace.id])
@@ -259,8 +259,8 @@ extension IntegrationFeatureTests {
 		let harness = ProfilePickerHarness()
 		let store = harness.store()
 
-		await store.send(.ui(.routeURLs([harness.askURL(1)])))
-		await store.receive(\.processRouteQueue)
+		await store.send(.routing(.ui(.routeURLs([harness.askURL(1)]))))
+		await store.receive(\.routing.processRouteQueue)
 		await store.send(.profilePicker(.ui(.move(1))))
 		await store.send(.profilePicker(.ui(.setQuery(""))))
 		expectNoDifference(store.state.routingInbox.picker?.highlightedID, harness.club.id)

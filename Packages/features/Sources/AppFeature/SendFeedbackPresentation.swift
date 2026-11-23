@@ -15,67 +15,71 @@ internal struct SendFeedbackPresentation {
 	internal init() {}
 
 	internal var body: some ReducerOf<Self> {
-		EmptyReducer()
-			.ifLet(\.feedback, action: \.feedback) { SendFeedbackFeature() }
+		CombineReducers(filter: \.feedback) {
+			EmptyReducer()
+				.ifLet(\.feedback, action: \.feedback) { SendFeedbackFeature().cached() }
 
-		Pullback(\.ui.sendFeedback) { state, requested in
-			guard FeatureFlag.feedbackForm.isOn()
-			else { return .send(.ui(.reportProblem)) }
+			Pullback(\.feedback.delegate.close) { state in
+				state.dismissFeedback()
+				return .none
+			}
 
-			// An open card keeps what's typed and moves to the window it was asked from, so a
-			// card whose window closed under it comes back.
-			let host: AppFeature.FeedbackHost
-			switch requested {
-			case .settings where state.settingsIsOpen:
-				host = .settings
+			Pullback(\.feedback.delegate.sent) { state in
+				state.dismissFeedback()
+				return .none
+			}
 
-			case let .window(id) where id != state.main.id && (state.windows[id: id] != nil || state.littleWindows[id: id] != nil):
-				host = .window(id)
-
-			default:
+			// The privacy policy and GitHub's issue forms open in a tab of the main window; the card
+			// has kept the draft and closed, so the page isn't behind it.
+			Pullback(\.feedback.delegate.open) { state, url in
+				state.dismissFeedback()
 				guard state.openMainWindow()
 				else { return .none }
 
-				host = .window(state.main.id)
+				state.appActivationRequest += 1
+				state.focusedWindowID = state.main.id
+				return .send(.main(.ui(.openInNewTab(url))))
 			}
-			state.feedbackHost = host
-			if state.feedback == nil { state.feedback = .init() }
-			return .none
 		}
 
-		// The card goes with the Settings window, its draft kept for next time. A report on its
-		// way, or a file being read, can't close yet: the card moves to the main window instead,
-		// so its outcome still shows.
-		Pullback(\.ui.closeSettings) { state in
-			guard let feedback = state.feedback, state.feedbackHost == .settings
-			else { return .none }
+		CombineReducers(filter: \.ui) {
+			Pullback(\.ui.sendFeedback) { state, requested in
+				guard FeatureFlag.feedbackForm.isOn()
+				else { return .send(.ui(.reportProblem)) }
 
-			guard feedback.canClose
-			else { return .send(.ui(.sendFeedback(nil))) }
+				// An open card keeps what's typed and moves to the window it was asked from, so a
+				// card whose window closed under it comes back.
+				let host: AppFeature.FeedbackHost
+				switch requested {
+				case .settings where state.settingsIsOpen:
+					host = .settings
 
-			return .send(.feedback(.ui(.close)))
-		}
+				case let .window(id) where id != state.main.id && (state.windows[id: id] != nil || state.littleWindows[id: id] != nil):
+					host = .window(id)
 
-		Pullback(\.feedback.delegate.close) { state in
-			state.dismissFeedback()
-			return .none
-		}
+				default:
+					guard state.openMainWindow()
+					else { return .none }
 
-		Pullback(\.feedback.delegate.sent) { state in
-			state.dismissFeedback()
-			return .none
-		}
+					host = .window(state.main.id)
+				}
+				state.feedbackHost = host
+				if state.feedback == nil { state.feedback = .init() }
+				return .none
+			}
 
-		// The privacy policy and GitHub's issue forms open in a tab of the main window; the card
-		// has kept the draft and closed, so the page isn't behind it.
-		Pullback(\.feedback.delegate.open) { state, url in
-			state.dismissFeedback()
-			guard state.openMainWindow()
-			else { return .none }
+			// The card goes with the Settings window, its draft kept for next time. A report on its
+			// way, or a file being read, can't close yet: the card moves to the main window instead,
+			// so its outcome still shows.
+			Pullback(\.ui.closeSettings) { state in
+				guard let feedback = state.feedback, state.feedbackHost == .settings
+				else { return .none }
 
-			state.appActivationRequest += 1
-			state.focusedWindowID = state.main.id
-			return .send(.main(.ui(.openInNewTab(url))))
+				guard feedback.canClose
+				else { return .send(.ui(.sendFeedback(nil))) }
+
+				return .send(.feedback(.ui(.close)))
+			}
 		}
 	}
 }

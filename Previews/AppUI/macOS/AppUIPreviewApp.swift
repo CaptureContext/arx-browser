@@ -7,7 +7,7 @@ internal struct AppUIPreviewApp: App {
 	private let store: StoreOf<PreviewFeature>
 
 	internal init() {
-		self.store = .init(initialState: .init()) { PreviewFeature() }
+		self.store = .init(initialState: .init()) { PreviewFeature().cached() }
 	}
 
 	internal var body: some Scene {

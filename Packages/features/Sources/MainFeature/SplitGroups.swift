@@ -19,157 +19,161 @@ internal struct SplitGroups {
 	internal var body: some ReducerOf<Self> {
 		// A move that commits away from a group's block takes the tab out (`normalizeSplits`);
 		// one that is cancelled or refused changes nothing, membership included.
-		Pullback(\.sidebar.ui.moveItems) { state, value in
-			let (ids, target, spaceID) = value
-			guard case let .split(destination) = target else { return .none }
-			return state.joinSplit(ids, onto: destination, in: spaceID, newID: .init(rawValue: uuid()))
-		}
+		CombineReducers(filter: \.sidebar) {
+			Pullback(\.sidebar.ui.moveItems) { state, value in
+				let (ids, target, spaceID) = value
+				guard case let .split(destination) = target else { return .none }
+				return state.joinSplit(ids, onto: destination, in: spaceID, newID: .init(rawValue: uuid()))
+			}
 
-		Pullback(\.sidebar.ui.move) { state, value in
-			let (id, target, spaceID) = value
-			guard case let .split(destination) = target else { return .none }
-			return state.joinSplit([id], onto: destination, in: spaceID, newID: .init(rawValue: uuid()))
-		}
+			Pullback(\.sidebar.ui.move) { state, value in
+				let (id, target, spaceID) = value
+				guard case let .split(destination) = target else { return .none }
+				return state.joinSplit([id], onto: destination, in: spaceID, newID: .init(rawValue: uuid()))
+			}
 
-		Pullback(\.sidebar.ui.sidebar.splitGroup) { state, action in
-			switch action {
-			case let .focus(_, tab):
-				let id = BrowserCore.Tab.ID(rawValue: tab)
-				guard state.sidebar.organization.tabs[id: id] != nil else { return .none }
+			Pullback(\.sidebar.ui.sidebar.splitGroup) { state, action in
+				switch action {
+				case let .focus(_, tab):
+					let id = BrowserCore.Tab.ID(rawValue: tab)
+					guard state.sidebar.organization.tabs[id: id] != nil else { return .none }
 
-				// MainFeature synchronizes after every sidebar action.
-				state.sidebar.select(id)
-				return .none
+					// MainFeature synchronizes after every sidebar action.
+					state.sidebar.select(id)
+					return .none
 
-			case let .separate(_, tab):
-				state.sidebar.edit { $0.removeFromSplits([.init(rawValue: tab)]) }
-				return state.showSelectionAfterSeparating()
+				case let .separate(_, tab):
+					state.sidebar.edit { $0.removeFromSplits([.init(rawValue: tab)]) }
+					return state.showSelectionAfterSeparating()
 
-			case let .separateAll(group):
-				state.sidebar.edit { $0.splits.remove(id: .init(rawValue: group)) }
-				return state.showSelectionAfterSeparating()
+				case let .separateAll(group):
+					state.sidebar.edit { $0.splits.remove(id: .init(rawValue: group)) }
+					return state.showSelectionAfterSeparating()
 
-			case let .addTab(group):
-				guard let split = state.sidebar.organization.splits[id: .init(rawValue: group)]
-				else { return .none }
-				guard split.tabIDs.count < min(SplitLayout.maximumPanes, state.viewer.capacity.panes(split.orientation))
-				else { return state.refuseSplit(split.tabIDs.count >= SplitLayout.maximumPanes ? .full : .tooNarrow) }
-				let tabs = split.tabIDs.compactMap { state.sidebar.organization.tabs[id: $0] }
-				guard tabs.count == split.tabIDs.count, state.viewer.spaceID == state.sidebar.spaceID
-				else { return .none }
+				case let .addTab(group):
+					guard let split = state.sidebar.organization.splits[id: .init(rawValue: group)]
+					else { return .none }
+					guard split.tabIDs.count < min(SplitLayout.maximumPanes, state.viewer.capacity.panes(split.orientation))
+					else { return state.refuseSplit(split.tabIDs.count >= SplitLayout.maximumPanes ? .full : .tooNarrow) }
+					let tabs = split.tabIDs.compactMap { state.sidebar.organization.tabs[id: $0] }
+					guard tabs.count == split.tabIDs.count, state.viewer.spaceID == state.sidebar.spaceID
+					else { return .none }
 
-				// The group and a new empty pane beside it, in one layout, then the command bar for it.
-				return .concatenate(
-					.send(.viewer(.layout(.init(
-						tabs: tabs,
-						activeTabID: nil,
-						orientation: split.orientation,
-						addsEmptyPane: true
-					)))),
-					.send(.ui(.presentNewPaneCommand))
-				)
+					// The group and a new empty pane beside it, in one layout, then the command bar for it.
+					return .concatenate(
+						.send(.viewer(.layout(.init(
+							tabs: tabs,
+							activeTabID: nil,
+							orientation: split.orientation,
+							addsEmptyPane: true
+						)))),
+						.send(.panes(.ui(.presentNewPaneCommand)))
+					)
 
-			case let .toggleOrientation(group):
-				guard let split = state.sidebar.organization.splits[id: .init(rawValue: group)]
-				else { return .none }
-				let orientation: ViewerFeature.Orientation = split.orientation == .horizontal ? .vertical : .horizontal
-				guard split.tabIDs.count <= state.viewer.capacity.panes(orientation)
-				else { return state.refuseSplit(.tooNarrow) }
-				state.sidebar.edit { $0.splits[id: .init(rawValue: group)]?.orientation = orientation }
-				return .none
+				case let .toggleOrientation(group):
+					guard let split = state.sidebar.organization.splits[id: .init(rawValue: group)]
+					else { return .none }
+					let orientation: ViewerFeature.Orientation = split.orientation == .horizontal ? .vertical : .horizontal
+					guard split.tabIDs.count <= state.viewer.capacity.panes(orientation)
+					else { return state.refuseSplit(.tooNarrow) }
+					state.sidebar.edit { $0.splits[id: .init(rawValue: group)]?.orientation = orientation }
+					return .none
 
-			case let .duplicate(group):
-				return state.duplicateSplit(.init(rawValue: group), ids: { uuid() })
+				case let .duplicate(group):
+					return state.duplicateSplit(.init(rawValue: group), ids: { uuid() })
 
-			case let .duplicateTab(tab):
-				return .concatenate(
-					.send(.sidebar(.ui(.sidebar(.select(.tab(tab)))))),
-					.send(.ui(.duplicateTab))
-				)
+				case let .duplicateTab(tab):
+					return .concatenate(
+						.send(.sidebar(.ui(.sidebar(.select(.tab(tab)))))),
+						.send(.ui(.duplicateTab))
+					)
 
-			case let .toggleMute(tab):
-				return .send(.delegate(.toggleMute(.init(rawValue: tab))))
+				case let .toggleMute(tab):
+					return .send(.delegate(.toggleMute(.init(rawValue: tab))))
 
-			case .chooseMoveDestination:
-				// SidebarFeature asks the window where to.
-				return .none
+				case .chooseMoveDestination:
+					// SidebarFeature asks the window where to.
+					return .none
 
-			case .rename, .changeIcon:
-				// SidebarFeature stores these; the window only republishes the organization.
-				return .send(.delegate(.organizationChanged(state.sidebar.organization)))
+				case .rename, .changeIcon:
+					// SidebarFeature stores these; the window only republishes the organization.
+					return .send(.delegate(.organizationChanged(state.sidebar.organization)))
+				}
 			}
 		}
 
-		Pullback(\.ui.dropTabInViewer) { state, value in
-			let (id, edge) = value
-			if let refusal = state.viewerDropRefusal(id, edge: edge) { return state.refuseSplit(refusal) }
+		CombineReducers(filter: \.panes) {
+			Pullback(\.panes.ui.dropTabInViewer) { state, value in
+				let (id, edge) = value
+				if let refusal = state.viewerDropRefusal(id, edge: edge) { return state.refuseSplit(refusal) }
 
-			// The press that started this drag selected the tab, so the page shows it alone. The
-			// drop does what it did before the press switched the page: the tab joins what the
-			// page showed, the tab selected before the press, on the side it was dropped (DEV-994).
-			if let press = state.pressedOver(id) {
-				state.pressSelection = nil
-				return state.joinPressedPage(press, edge: edge, newID: .init(rawValue: uuid()))
+				// The press that started this drag selected the tab, so the page shows it alone. The
+				// drop does what it did before the press switched the page: the tab joins what the
+				// page showed, the tab selected before the press, on the side it was dropped (DEV-994).
+				if let press = state.pressedOver(id) {
+					state.pressSelection = nil
+					return state.joinPressedPage(press, edge: edge, newID: .init(rawValue: uuid()))
+				}
+
+				// A chat tab dropped on its own page splits with the page it opened over.
+				if let page = state.chatTabOpenedOverPage(id) {
+					state.chatTabOpenedOver = nil
+					let ids = edge == .leading || edge == .top ? [id, page] : [page, id]
+
+					// The chat was the tab in use, so it stays active wherever its pane goes.
+					return state.openSplit(
+						ids,
+						orientation: edge.isHorizontal ? .horizontal : .vertical,
+						active: id,
+						newID: .init(rawValue: uuid())
+					)
+				}
+
+				// Leaving another group first, so the new pane's group owns it alone, and moving into
+				// the list the page's tabs share: a pinned tab dropped beside an open one becomes open,
+				// an open one beside a pinned one is pinned (DEV-1006). The whole drop, including the
+				// group the new pane records, undoes as one step.
+				let previous = state.sidebar.organization
+				if let anchor = state.paneAnchor(excluding: id) {
+					do {
+						try state.sidebar.organization.gatherForSplit([id], joining: anchor)
+					} catch {
+						return state.refuseSplit(.unavailable)
+					}
+				}
+				state.sidebar.organization.removeFromSplits([id])
+				guard let tab = state.sidebar.organization.tabs[id: id] else {
+					state.sidebar.organization = previous
+					return .none
+				}
+				state.sidebar.pushUndo(previous)
+				let orientation: ViewerFeature.Orientation = edge.isHorizontal ? .horizontal : .vertical
+				let index = edge == .leading || edge == .top ? 0 : state.viewer.panes.count
+
+				// A tab that changed lists is published at once: a group may not form.
+				let opened: Effect<MainFeature.Action> = previous.location(of: id) == state.sidebar.organization.location(of: id)
+				? .none
+				: .send(.delegate(.organizationChanged(state.sidebar.organization)))
+				return .concatenate(opened, .send(.viewer(.insert(tab, at: index, orientation: orientation))))
 			}
 
-			// A chat tab dropped on its own page splits with the page it opened over.
-			if let page = state.chatTabOpenedOverPage(id) {
-				state.chatTabOpenedOver = nil
-				let ids = edge == .leading || edge == .top ? [id, page] : [page, id]
+			Pullback(\.panes.ui.openSplit) { state, value in
+				let (ids, orientation) = value
 
-				// The chat was the tab in use, so it stays active wherever its pane goes.
+				// Checked before drawing an identity for the group, as the shared path checks again.
+				guard
+					let first = ids.first,
+					ids.count >= 2,
+					ids.count <= SplitLayout.maximumPanes
+				else { return .none }
+
 				return state.openSplit(
 					ids,
-					orientation: edge.isHorizontal ? .horizontal : .vertical,
-					active: id,
+					orientation: orientation,
+					active: first,
 					newID: .init(rawValue: uuid())
 				)
 			}
-
-			// Leaving another group first, so the new pane's group owns it alone, and moving into
-			// the list the page's tabs share: a pinned tab dropped beside an open one becomes open,
-			// an open one beside a pinned one is pinned (DEV-1006). The whole drop, including the
-			// group the new pane records, undoes as one step.
-			let previous = state.sidebar.organization
-			if let anchor = state.paneAnchor(excluding: id) {
-				do {
-					try state.sidebar.organization.gatherForSplit([id], joining: anchor)
-				} catch {
-					return state.refuseSplit(.unavailable)
-				}
-			}
-			state.sidebar.organization.removeFromSplits([id])
-			guard let tab = state.sidebar.organization.tabs[id: id] else {
-				state.sidebar.organization = previous
-				return .none
-			}
-			state.sidebar.pushUndo(previous)
-			let orientation: ViewerFeature.Orientation = edge.isHorizontal ? .horizontal : .vertical
-			let index = edge == .leading || edge == .top ? 0 : state.viewer.panes.count
-
-			// A tab that changed lists is published at once: a group may not form.
-			let opened: Effect<MainFeature.Action> = previous.location(of: id) == state.sidebar.organization.location(of: id)
-			? .none
-			: .send(.delegate(.organizationChanged(state.sidebar.organization)))
-			return .concatenate(opened, .send(.viewer(.insert(tab, at: index, orientation: orientation))))
-		}
-
-		Pullback(\.ui.openSplit) { state, value in
-			let (ids, orientation) = value
-
-			// Checked before drawing an identity for the group, as the shared path checks again.
-			guard
-				let first = ids.first,
-				ids.count >= 2,
-				ids.count <= SplitLayout.maximumPanes
-			else { return .none }
-
-			return state.openSplit(
-				ids,
-				orientation: orientation,
-				active: first,
-				newID: .init(rawValue: uuid())
-			)
 		}
 
 		Pullback(\.viewer) { state, action in

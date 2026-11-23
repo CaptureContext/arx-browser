@@ -116,69 +116,71 @@ internal struct AutomationPasswords {
 	internal init() {}
 
 	internal var body: some ReducerOf<Self> {
-		Pullback(\.automation.ui.observePasswordSaves) { _ in
-			.run { [engine] send in
-				for await offer in await engine.passwordSaveOffers() {
-					await send(.automation(.event(.passwordSaveOffered(offer))))
+		CombineReducers(filter: \.automation) {
+			Pullback(\.automation.ui.observePasswordSaves) { _ in
+				.run { [engine] send in
+					for await offer in await engine.passwordSaveOffers() {
+						await send(.automation(.event(.passwordSaveOffered(offer))))
+					}
+				}
+				.cancellable(id: Cancellation.saveOffers, cancelInFlight: true)
+			}
+
+			Pullback(\.automation.event.passwordSaveOffered) { state, offer in
+				let replaced = state.automation.passwordSave
+				state.automation.passwordSave = offer
+				guard let replaced, replaced.tabID != offer.tabID else { return .none }
+
+				return .run { [engine] _ in
+					_ = await engine.answerPasswordSave(replaced.tabID, replaced.token, .notNow)
 				}
 			}
-			.cancellable(id: Cancellation.saveOffers, cancelInFlight: true)
-		}
 
-		Pullback(\.automation.event.passwordSaveOffered) { state, offer in
-			let replaced = state.automation.passwordSave
-			state.automation.passwordSave = offer
-			guard let replaced, replaced.tabID != offer.tabID else { return .none }
+			Pullback(\.automation.ui.answerPasswordSave) { state, answer in
+				guard let offer = state.automation.passwordSave else { return .none }
 
-			return .run { [engine] _ in
-				_ = await engine.answerPasswordSave(replaced.tabID, replaced.token, .notNow)
+				state.automation.passwordSave = nil
+				return .run { [engine] _ in
+					_ = await engine.answerPasswordSave(offer.tabID, offer.token, answer)
+				}
 			}
-		}
 
-		Pullback(\.automation.ui.answerPasswordSave) { state, answer in
-			guard let offer = state.automation.passwordSave else { return .none }
+			Pullback(\.automation.ui.passwordAccount) { state, value in
+				let (id, account) = value
+				guard
+					state.automation.pending[id]?.awaitingApproval == true,
+					state.automation.passwordSignIns[id]?.accounts.contains(where: { $0.id == account }) == true
+				else { return .none }
 
-			state.automation.passwordSave = nil
-			return .run { [engine] _ in
-				_ = await engine.answerPasswordSave(offer.tabID, offer.token, answer)
+				state.automation.passwordSignIns[id]?.selectedAccountID = account
+				return .none
 			}
-		}
 
-		Pullback(\.automation.ui.passwordAccount) { state, value in
-			let (id, account) = value
-			guard
-				state.automation.pending[id]?.awaitingApproval == true,
-				state.automation.passwordSignIns[id]?.accounts.contains(where: { $0.id == account }) == true
-			else { return .none }
+			Pullback(\.automation.ui.passwordAllowsWithoutAsking) { state, value in
+				let (id, allows) = value
+				guard state.automation.pending[id]?.awaitingApproval == true else { return .none }
 
-			state.automation.passwordSignIns[id]?.selectedAccountID = account
-			return .none
-		}
+				state.automation.passwordSignIns[id]?.allowsWithoutAsking = allows
+				return .none
+			}
 
-		Pullback(\.automation.ui.passwordAllowsWithoutAsking) { state, value in
-			let (id, allows) = value
-			guard state.automation.pending[id]?.awaitingApproval == true else { return .none }
+			Pullback(\.automation.ui.removeAgentSignInSite) { state, site in
+				guard state.automationPreferences.agentSignInSites.contains(site)
+				else { return .none }
 
-			state.automation.passwordSignIns[id]?.allowsWithoutAsking = allows
-			return .none
-		}
+				state.automationPreferences.agentSignInSites.removeAll { $0 == site }
+				return state.saveWorkspace()
+			}
 
-		Pullback(\.automation.ui.removeAgentSignInSite) { state, site in
-			guard state.automationPreferences.agentSignInSites.contains(site)
-			else { return .none }
+			Pullback(\.automation.event.passwordAccountsListed) { state, value in
+				let (id, result) = value
+				return BrowserAutomation().passwordAccountsListed(id, result: result, state: &state)
+			}
 
-			state.automationPreferences.agentSignInSites.removeAll { $0 == site }
-			return state.saveWorkspace()
-		}
-
-		Pullback(\.automation.event.passwordAccountsListed) { state, value in
-			let (id, result) = value
-			return BrowserAutomation().passwordAccountsListed(id, result: result, state: &state)
-		}
-
-		Pullback(\.automation.event.passwordSignInFinished) { state, value in
-			let (id, tabID, result) = value
-			return BrowserAutomation().passwordSignInFinished(id, tabID: tabID, result: result, state: &state)
+			Pullback(\.automation.event.passwordSignInFinished) { state, value in
+				let (id, tabID, result) = value
+				return BrowserAutomation().passwordSignInFinished(id, tabID: tabID, result: result, state: &state)
+			}
 		}
 	}
 }
@@ -300,7 +302,7 @@ extension BrowserAutomation {
 
 		// The form about to be sent carries the password under a name redaction may not know, so
 		// request details stop and drop what they kept before filling (DEV-924).
-		_ = MainActor.assumeIsolated { engine.setNetworkCapture(tabID, false) }
+		_ = MainActor.assumeIsolated { [engine] in engine.setNetworkCapture(tabID, false) }
 		let document = listing.document
 		effects.append(
 			.run { [engine, control] send in
@@ -348,11 +350,11 @@ extension BrowserAutomation {
 
 		// Recorded whether or not the request is still pending: the value is in the page.
 		if filled, passwordVisible || !signedIn {
-			let revision = MainActor.assumeIsolated { engine.snapshot(tabID)?.documentRevision }
+			let revision = MainActor.assumeIsolated { [engine] in engine.snapshot(tabID)?.documentRevision }
 			if let revision { state.automation.passwordQuarantine[tabID] = revision }
 
 			// Request details kept so far may hold the password the page just sent (DEV-924).
-			_ = MainActor.assumeIsolated { engine.setNetworkCapture(tabID, false) }
+			_ = MainActor.assumeIsolated { [engine] in engine.setNetworkCapture(tabID, false) }
 		}
 
 		guard

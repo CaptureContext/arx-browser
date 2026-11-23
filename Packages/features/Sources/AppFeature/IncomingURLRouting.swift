@@ -4,6 +4,45 @@ import BrowserEngineClient
 import Foundation
 import _ComposableArchitecture
 
+/// Links routed into Arx: the routing inbox's queue, its choices and the sessions it opens. An action group on the app's state (`CombineReducers(filter:)`).
+@CasePathable
+public enum RoutingAction: Sendable {
+	case ui(UI)
+	case event(Event)
+	case delegate(Delegate)
+	case observation(Observation)
+
+	case processRouteQueue
+
+	@CasePathable
+	public enum UI: Sendable {
+		case routeURLs([URL], override: RoutingDestination? = nil, sourceWindowID: UUID? = nil)
+
+		case openURLInSpace(URL, Space.ID, RoutingWindowMode)
+
+		case cancelRoute(UUID)
+
+		case retryRoute(UUID)
+
+		case chooseRouteDestination(UUID, RoutingDestination)
+	}
+
+	@CasePathable
+	public enum Event: Sendable {
+		case routingReady
+
+		case routedSessionFailed(UUID, BrowserCore.Tab.ID, String)
+
+		case routedSessionReady(UUID, RoutingTarget, BrowserCore.Tab)
+	}
+
+	@CasePathable
+	public enum Delegate: Sendable {}
+
+	@CasePathable
+	public enum Observation: Sendable {}
+}
+
 @Reducer
 internal struct IncomingURLRouting {
 	internal typealias State = AppFeature.State
@@ -16,7 +55,7 @@ internal struct IncomingURLRouting {
 	private var uuid
 
 	internal var body: some ReducerOf<Self> {
-		Pullback(\.ui.routeURLs) { state, value in
+		Pullback(\.routing.ui.routeURLs) { state, value in
 			let (urls, override, sourceWindowID) = value
 			let spaceID = state.incomingSpaceID(in: sourceWindowID)
 			for url in urls {
@@ -25,26 +64,26 @@ internal struct IncomingURLRouting {
 
 			// Links wait while launch onboarding holds the main window back, then open (DEV-838).
 			if state.mainWindowWaitsForOnboarding { state.bringOnboardingForward() }
-			return .send(.processRouteQueue)
+			return .send(.routing(.processRouteQueue))
 		}
 
-		Pullback(\.ui.openURLInSpace) { _, value in
+		Pullback(\.routing.ui.openURLInSpace) { _, value in
 			let (url, spaceID, mode) = value
-			return .send(.ui(.routeURLs([url], override: .init(scope: .space(spaceID), mode: mode))))
+			return .send(.routing(.ui(.routeURLs([url], override: .init(scope: .space(spaceID), mode: mode)))))
 		}
 
-		Pullback(\.event.routingReady) { state in
+		Pullback(\.routing.event.routingReady) { state in
 			state.routingInbox.isReady = true
-			return .send(.processRouteQueue)
+			return .send(.routing(.processRouteQueue))
 		}
 
-		Pullback(\.ui.cancelRoute) { state, id in
+		Pullback(\.routing.ui.cancelRoute) { state, id in
 			state.routingInbox.requests.removeAll { $0.id == id }
 			if state.routingInbox.picker?.requestID == id { state.routingInbox.picker = nil }
-			return .merge(.cancel(id: id), .send(.processRouteQueue))
+			return .merge(.cancel(id: id), .send(.routing(.processRouteQueue)))
 		}
 
-		Pullback(\.ui.retryRoute) { state, id in
+		Pullback(\.routing.ui.retryRoute) { state, id in
 			guard let index = state.routingInbox.requests.firstIndex(where: { $0.id == id })
 			else { return .none }
 			switch state.routingInbox.requests[index].status {
@@ -52,10 +91,10 @@ internal struct IncomingURLRouting {
 			default: break
 			}
 			state.routingInbox.requests[index].status = .queued
-			return .send(.processRouteQueue)
+			return .send(.routing(.processRouteQueue))
 		}
 
-		Pullback(\.ui.chooseRouteDestination) { state, value in
+		Pullback(\.routing.ui.chooseRouteDestination) { state, value in
 			let (id, destination) = value
 			guard let index = state.routingInbox.requests.firstIndex(where: { $0.id == id })
 			else { return .none }
@@ -78,10 +117,10 @@ internal struct IncomingURLRouting {
 				if let target { state.routingInbox.requests[index].expectedTarget = target }
 			}
 			state.routingInbox.requests[index].status = .queued
-			return .send(.processRouteQueue)
+			return .send(.routing(.processRouteQueue))
 		}
 
-		Pullback(\.processRouteQueue) { state in
+		Pullback(\.routing.processRouteQueue) { state in
 			guard
 				state.routingInbox.isReady,
 				!state.mainWindowWaitsForOnboarding,
@@ -107,7 +146,7 @@ internal struct IncomingURLRouting {
 			if let expected = request.expectedTarget, decision.result != .success(expected) {
 				state.routingInbox.requests[index].status = .failed(String.localized(.appUI.routing.destinationChanged))
 				state.showRoutingInbox()
-				return .send(.processRouteQueue)
+				return .send(.routing(.processRouteQueue))
 			}
 			if state.asksForProfileAtPointer(request, decision: decision) {
 				// Nothing loads until a profile is chosen, so a sign-in link starts where it ends.
@@ -127,7 +166,7 @@ internal struct IncomingURLRouting {
 			case let .failure(error):
 				state.routingInbox.requests[index].status = .needsDestination(error)
 				state.showRoutingInbox()
-				return .send(.processRouteQueue)
+				return .send(.routing(.processRouteQueue))
 
 			case let .success(target):
 				let tab = BrowserCore.Tab(
@@ -141,18 +180,18 @@ internal struct IncomingURLRouting {
 						try Task.checkCancellation()
 						try await engine.open(tab)
 						try Task.checkCancellation()
-						await send(.event(.routedSessionReady(request.id, target, tab)))
+						await send(.routing(.event(.routedSessionReady(request.id, target, tab))))
 					} catch is CancellationError {
 						await engine.close(tab.id)
 					} catch {
 						await engine.close(tab.id)
-						await send(.event(.routedSessionFailed(request.id, tab.id, error.localizedDescription)))
+						await send(.routing(.event(.routedSessionFailed(request.id, tab.id, error.localizedDescription))))
 					}
 				}.cancellable(id: request.id)
 			}
 		}
 
-		Pullback(\.event.routedSessionFailed) { state, value in
+		Pullback(\.routing.event.routedSessionFailed) { state, value in
 			let (id, tabID, message) = value
 			guard
 				let index = state.routingInbox.requests.firstIndex(where: { $0.id == id }),
@@ -161,10 +200,10 @@ internal struct IncomingURLRouting {
 			else { return .none }
 			state.routingInbox.requests[index].status = .failed(message)
 			state.showRoutingInbox()
-			return .send(.processRouteQueue)
+			return .send(.routing(.processRouteQueue))
 		}
 
-		Pullback(\.event.routedSessionReady) { state, value in
+		Pullback(\.routing.event.routedSessionReady) { state, value in
 			let (id, target, tab) = value
 			guard
 				let index = state.routingInbox.requests.firstIndex(where: { $0.id == id }),
@@ -190,7 +229,7 @@ internal struct IncomingURLRouting {
 				state.showRoutingInbox()
 				return .concatenate(
 					.run { [engine] _ in await engine.close(tab.id) },
-					.send(.processRouteQueue)
+					.send(.routing(.processRouteQueue))
 				)
 			}
 			let request = state.routingInbox.requests.remove(at: index)
@@ -210,7 +249,7 @@ internal struct IncomingURLRouting {
 					mediaAvailable: state.media.isAvailable
 				))
 				state.focusedWindowID = windowID
-				return .send(.processRouteQueue)
+				return .send(.routing(.processRouteQueue))
 
 			case .mainBrowser:
 				var organization = state.workspace
@@ -229,7 +268,7 @@ internal struct IncomingURLRouting {
 					state.showRoutingInbox()
 					return .concatenate(
 						.run { [engine] _ in await engine.close(tab.id) },
-						.send(.processRouteQueue)
+						.send(.routing(.processRouteQueue))
 					)
 				}
 				state.main.sidebar.organization = organization
@@ -242,7 +281,7 @@ internal struct IncomingURLRouting {
 				return .merge([
 					.send(.main(.present(tab.id, in: state.main.viewer.activePaneID))),
 					.send(.delegate(.save(organization))),
-					.send(.processRouteQueue),
+					.send(.routing(.processRouteQueue)),
 				] + state.windows.filter { !$0.isPrivate }.map { window in
 					.send(.windows(.element(id: window.id, action: .reconcile(organization))))
 				})

@@ -41,8 +41,8 @@ internal struct WindowCloseQuestionTests {
 		#expect(!store.state.main.isClosing)
 		await store.receive(\.event.windowCloseDecision)
 		await store.receive(\.ui.closeWindow)
-		await store.receive(\.releaseWindowlessTabs)
-		await store.receive(\.event.windowlessTabsReleased)
+		await store.receive(\.tabLifecycle.releaseWindowlessTabs)
+		await store.receive(\.tabLifecycle.event.windowlessTabsReleased)
 
 		// Only the pages holding unsaved input were asked, in the workspace's order.
 		#expect(engine.asked.value == [Self.tab(3), Self.tab(5)])
@@ -76,7 +76,7 @@ internal struct WindowCloseQuestionTests {
 		await store.send(.ui(.requestCloseWindow(store.state.main.id)))
 		await store.receive(\.event.windowCloseDecision)
 		await store.receive(\.ui.closeWindow)
-		await store.receive(\.event.windowlessTabsReleased)
+		await store.receive(\.tabLifecycle.event.windowlessTabsReleased)
 		#expect(!store.state.windowIsOpen)
 		#expect(engine.unloadedTabs == Self.tabs(1, 2, 3, 4, 5))
 	}
@@ -89,7 +89,7 @@ internal struct WindowCloseQuestionTests {
 		await store.send(.ui(.requestCloseWindow(store.state.main.id)))
 		await store.receive(\.event.windowCloseDecision)
 		await store.receive(\.ui.closeWindow)
-		await store.receive(\.event.windowlessTabsReleased)
+		await store.receive(\.tabLifecycle.event.windowlessTabsReleased)
 
 		#expect(engine.asked.value.isEmpty)
 		#expect(!store.state.windowIsOpen)
@@ -108,7 +108,7 @@ internal struct WindowCloseQuestionTests {
 		#expect(store.state.windowCloseRequests[Self.other] != nil)
 		await store.receive(\.event.windowCloseDecision)
 		await store.receive(\.ui.closeAdditionalWindow)
-		await store.receive(\.event.windowlessTabsReleased)
+		await store.receive(\.tabLifecycle.event.windowlessTabsReleased)
 
 		// Its pane's tab first.
 		#expect(engine.asked.value == [Self.tab(4)])
@@ -134,13 +134,13 @@ internal struct WindowCloseQuestionTests {
 
 		await store.send(.ui(.requestCloseWindow(store.state.main.id)))
 		await store.receive(\.event.windowCloseDecision)
-		await store.receive(\.event.windowlessTabsReleased)
+		await store.receive(\.tabLifecycle.event.windowlessTabsReleased)
 		#expect(store.state.tabUnloading.releasing == Self.tabs(3))
 		#expect(store.state.tabUnloading.answered == [Self.tab(3): 1])
 
 		now.setValue(graceEnded)
-		await store.send(.unloadIdleTabs)
-		await store.receive(\.event.windowlessTabsReleased)
+		await store.send(.tabLifecycle(.unloadIdleTabs))
+		await store.receive(\.tabLifecycle.event.windowlessTabsReleased)
 
 		#expect(engine.reasons(of: Self.tabs(3)) == [.windowClosedAnswered])
 		#expect(engine.unloadedTabs.contains(Self.tab(3)))
@@ -162,15 +162,15 @@ internal struct WindowCloseQuestionTests {
 
 		await store.send(.ui(.requestCloseWindow(store.state.main.id)))
 		await store.receive(\.event.windowCloseDecision)
-		await store.receive(\.event.windowlessTabsReleased)
+		await store.receive(\.tabLifecycle.event.windowlessTabsReleased)
 		#expect(store.state.tabUnloading.answered == [Self.tab(3): 1])
 
 		// An agent took the page to another document while it kept it loaded.
 		let navigated: [BrowserCore.Tab.ID: UInt64] = [Self.tab(3): 2]
 		engine.documents.setValue(navigated)
 		now.setValue(graceEnded)
-		await store.send(.unloadIdleTabs)
-		await store.receive(\.event.windowlessTabsReleased)
+		await store.send(.tabLifecycle(.unloadIdleTabs))
+		await store.receive(\.tabLifecycle.event.windowlessTabsReleased)
 
 		#expect(engine.reasons(of: Self.tabs(3)) == [.windowClosed])
 		#expect(!engine.unloadedTabs.contains(Self.tab(3)))
@@ -185,7 +185,7 @@ internal struct WindowCloseQuestionTests {
 
 		await store.send(.ui(.requestCloseWindow(store.state.main.id)))
 		await store.receive(\.event.windowCloseDecision)
-		await store.receive(\.event.windowlessTabsReleased)
+		await store.receive(\.tabLifecycle.event.windowlessTabsReleased)
 		#expect(store.state.tabUnloading.answered == [Self.tab(3): 1])
 
 		await store.send(.ui(.openWindow))
@@ -204,7 +204,7 @@ internal struct WindowCloseQuestionTests {
 
 		await store.send(.ui(.requestCloseWindow(Self.other)))
 		await store.receive(\.ui.closeAdditionalWindow)
-		await store.receive(\.ui.requestClosePrivateWindow)
+		await store.receive(\.privateWindows.ui.requestClosePrivateWindow)
 		#expect(store.state.windowCloseRequests.isEmpty)
 	}
 

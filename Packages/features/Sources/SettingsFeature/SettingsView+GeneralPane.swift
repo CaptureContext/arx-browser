@@ -171,7 +171,7 @@ extension SettingsView {
 
 	internal var generalPane: some View {
 		VStack(alignment: .leading, spacing: SettingsMetrics.cardSpacing) {
-			updatesSection
+			SettingsUpdatesSection(store: store.scope(state: \.updates, action: \.updates))
 
 			// Each explanation sits on its own row, not under the whole card (DEV-1241).
 			SettingsSection(String.localized(.appUI.settings.section.windows)) {
@@ -180,7 +180,7 @@ extension SettingsView {
 					detail: String.localized(.appUI.settings.warnQuitExplanation),
 					isOn: Binding(
 						get: { store.general.warnsBeforeQuitting },
-						set: { store.send(.ui(.warnsBeforeQuitting($0))) }
+						set: { store.send(.generalPane(.ui(.warnsBeforeQuitting($0)))) }
 					)
 				)
 				.settingsAnchor(.warnBeforeQuitting)
@@ -192,7 +192,7 @@ extension SettingsView {
 					detail: String.localized(.appUI.settings.notificationsOpenClosedSitesExplanation),
 					isOn: Binding(
 						get: { store.general.notificationsOpenClosedSites },
-						set: { store.send(.ui(.notificationsOpenClosedSites($0))) }
+						set: { store.send(.generalPane(.ui(.notificationsOpenClosedSites($0)))) }
 					)
 				)
 				SettingsToggle(
@@ -200,7 +200,7 @@ extension SettingsView {
 					detail: String.localized(.appUI.settings.handoffExplanation),
 					isOn: Binding(
 						get: { store.general.handoffEnabled },
-						set: { store.send(.ui(.handoffEnabled($0))) }
+						set: { store.send(.generalPane(.ui(.handoffEnabled($0)))) }
 					)
 				)
 			}
@@ -210,7 +210,7 @@ extension SettingsView {
 					detail: String.localized(.appUI.settings.hoverPreviewsExplanation),
 					isOn: Binding(
 						get: { store.general.hoverPreviewsEnabled },
-						set: { store.send(.ui(.hoverPreviewsEnabled($0))) }
+						set: { store.send(.generalPane(.ui(.hoverPreviewsEnabled($0)))) }
 					)
 				)
 				.settingsAnchor(.hoverPreviews)
@@ -225,7 +225,7 @@ extension SettingsView {
 					detail: String.localized(.appUI.settings.unloadedSiteIconsExplanation),
 					isOn: Binding(
 						get: { store.general.fetchesUnloadedSiteIcons },
-						set: { store.send(.ui(.fetchesUnloadedSiteIcons($0))) }
+						set: { store.send(.generalPane(.ui(.fetchesUnloadedSiteIcons($0)))) }
 					)
 				)
 				.settingsAnchor(.unloadedSiteIcons)
@@ -234,12 +234,12 @@ extension SettingsView {
 
 				// DEV-1174: with `ARX_NEW_TABS_AT_TOP` on, the New Tab button, ⌘T and ⌘K have a row of
 				// their own. Tabs links open follow their opener either way (DEV-1243).
-				if store.newTabsAtTopAvailable {
+				if store.generalPane.newTabsAtTopAvailable {
 					SettingsTabPlacementRow(
 						String.localized(.appUI.settings.newTabPlacement),
 						selection: Binding(
 							get: { store.general.openedTabPlacement },
-							set: { store.send(.ui(.openedTabPlacement($0))) }
+							set: { store.send(.generalPane(.ui(.openedTabPlacement($0)))) }
 						)
 					)
 					.settingsAnchor(.openedTabPlacement)
@@ -248,7 +248,7 @@ extension SettingsView {
 						String.localized(.appUI.settings.newTabPlacement),
 						selection: Binding(
 							get: { store.general.newTabPlacement },
-							set: { store.send(.ui(.newTabPlacement($0))) }
+							set: { store.send(.generalPane(.ui(.newTabPlacement($0)))) }
 						)
 					)
 					.settingsAnchor(.newTabPlacement)
@@ -258,7 +258,7 @@ extension SettingsView {
 					detail: String.localized(.appUI.settings.switchesToLinkTabsExplanation),
 					isOn: Binding(
 						get: { store.general.switchesToLinkTabs },
-						set: { store.send(.ui(.switchesToLinkTabs($0))) }
+						set: { store.send(.generalPane(.ui(.switchesToLinkTabs($0)))) }
 					)
 				)
 				.settingsAnchor(.linkTabSwitching)
@@ -269,17 +269,17 @@ extension SettingsView {
 					detail: String.localized(.appUI.settings.opensEmptyPageAtLaunchExplanation),
 					isOn: Binding(
 						get: { store.general.opensEmptyPageAtLaunch },
-						set: { store.send(.ui(.opensEmptyPageAtLaunch($0))) }
+						set: { store.send(.generalPane(.ui(.opensEmptyPageAtLaunch($0)))) }
 					)
 				)
 				.settingsAnchor(.emptyPageAtLaunch)
 				unreadBadgesRow
-				SettingsBatterySaverRow(store: store)
+				SettingsBatterySaverRow(store: store.scope(state: \.generalPane, action: \.generalPane))
 			}
 
 			// DEV-996: behind the `ARX_TRANSLATE` feature flag.
 			if PageTranslationFeatureFlag.isEnabled() {
-				SettingsTranslationSection(store: store)
+				SettingsTranslationSection(store: store.scope(state: \.generalPane, action: \.generalPane))
 			}
 			SettingsSection(String.localized(.appUI.settings.section.autofill)) {
 				SettingsToggle(
@@ -287,7 +287,7 @@ extension SettingsView {
 					detail: String.localized(.appUI.settings.asksBeforeFillingPasswordsExplanation),
 					isOn: Binding(
 						get: { store.general.asksBeforeFillingPasswords },
-						set: { store.send(.ui(.asksBeforeFillingPasswords($0))) }
+						set: { store.send(.generalPane(.ui(.asksBeforeFillingPasswords($0)))) }
 					)
 				)
 				.settingsAnchor(.autofillAuthentication)
@@ -295,7 +295,7 @@ extension SettingsView {
 					String.localized(.appUI.settings.fillsAddresses),
 					isOn: Binding(
 						get: { store.general.fillsAddresses },
-						set: { store.send(.ui(.fillsAddresses($0))) }
+						set: { store.send(.generalPane(.ui(.fillsAddresses($0)))) }
 					)
 				)
 				SettingsToggle(
@@ -303,12 +303,12 @@ extension SettingsView {
 					detail: String.localized(.appUI.settings.fillsPaymentCardsExplanation),
 					isOn: Binding(
 						get: { store.general.fillsPaymentCards },
-						set: { store.send(.ui(.fillsPaymentCards($0))) }
+						set: { store.send(.generalPane(.ui(.fillsPaymentCards($0)))) }
 					)
 				)
 			}
-			if store.contentBlockingAvailable {
-				contentBlockingSection
+			if store.generalPane.contentBlockingAvailable {
+				SettingsContentBlockingSection(store: store.scope(state: \.generalPane, action: \.generalPane))
 			}
 			SettingsSection(
 				String.localized(.appUI.settings.section.pictureInPicture),
@@ -318,14 +318,14 @@ extension SettingsView {
 					String.localized(.appUI.settings.pipAutomatic),
 					isOn: Binding(
 						get: { store.automaticPictureInPicture.isEnabled },
-						set: { store.send(.ui(.automaticPictureInPicture($0))) }
+						set: { store.send(.generalPane(.ui(.automaticPictureInPicture($0)))) }
 					)
 				)
 				SettingsToggle(
 					String.localized(.appUI.settings.pipClosesOnReturn),
 					isOn: Binding(
 						get: { store.automaticPictureInPicture.closesOnReturn },
-						set: { store.send(.ui(.closesPictureInPictureOnReturn($0))) }
+						set: { store.send(.generalPane(.ui(.closesPictureInPictureOnReturn($0)))) }
 					)
 				)
 			}
@@ -338,7 +338,7 @@ extension SettingsView {
 					String.localized(.appUI.settings.closeOnEmptyDelete),
 					isOn: Binding(
 						get: { store.general.closesCommandBarOnEmptyDelete },
-						set: { store.send(.ui(.closesCommandBarOnEmptyDelete($0))) }
+						set: { store.send(.generalPane(.ui(.closesCommandBarOnEmptyDelete($0)))) }
 					)
 				)
 			}

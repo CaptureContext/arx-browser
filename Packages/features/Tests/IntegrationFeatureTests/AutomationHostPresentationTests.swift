@@ -491,8 +491,8 @@ extension IntegrationFeatureTests {
 		}
 
 		// A delayed callback of a canceled MCP attempt carries a request ID the fence no longer holds.
-		await store.send(.event(.peekPromotionReady(UUID(91), .tab, automationRequestID: UUID(99)))).finish()
-		await store.send(.event(.peekReleased(UUID(91), automationRequestID: UUID(99)))).finish()
+		await store.send(.peekPresentation(.event(.peekPromotionReady(UUID(91), .tab, automationRequestID: UUID(99))))).finish()
+		await store.send(.peekPresentation(.event(.peekReleased(UUID(91), automationRequestID: UUID(99))))).finish()
 
 		expectNoDifference(store.peeks.map(\.id), [UUID(91)])
 		expectNoDifference(store.workspace, state.workspace)

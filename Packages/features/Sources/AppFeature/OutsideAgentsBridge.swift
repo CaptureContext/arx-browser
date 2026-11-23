@@ -20,28 +20,32 @@ internal struct OutsideAgentsBridge {
 	internal init() {}
 
 	internal var body: some ReducerOf<Self> {
-		Pullback(\.outsideAgents.delegate.setMCPEnabled) { _, isEnabled in
-			.send(.automation(.ui(.enabled(isEnabled))))
+		CombineReducers(filter: \.outsideAgents) {
+			Pullback(\.outsideAgents.delegate.setMCPEnabled) { _, isEnabled in
+				.send(.automation(.ui(.enabled(isEnabled))))
+			}
+
+			Pullback(\.outsideAgents.delegate.connect) { _, agent in
+				.send(.automation(.ui(.connectAgent(agent))))
+			}
+
+			Pullback(\.outsideAgents.delegate.copy) { _, text in
+				copy(text)
+			}
 		}
 
-		Pullback(\.onboarding.page.outsideAgents.delegate.setMCPEnabled) { _, isEnabled in
-			.send(.automation(.ui(.enabled(isEnabled))))
-		}
+		CombineReducers(filter: \.onboarding) {
+			Pullback(\.onboarding.page.outsideAgents.delegate.setMCPEnabled) { _, isEnabled in
+				.send(.automation(.ui(.enabled(isEnabled))))
+			}
 
-		Pullback(\.outsideAgents.delegate.connect) { _, agent in
-			.send(.automation(.ui(.connectAgent(agent))))
-		}
+			Pullback(\.onboarding.page.outsideAgents.delegate.connect) { _, agent in
+				.send(.automation(.ui(.connectAgent(agent))))
+			}
 
-		Pullback(\.onboarding.page.outsideAgents.delegate.connect) { _, agent in
-			.send(.automation(.ui(.connectAgent(agent))))
-		}
-
-		Pullback(\.outsideAgents.delegate.copy) { _, text in
-			copy(text)
-		}
-
-		Pullback(\.onboarding.page.outsideAgents.delegate.copy) { _, text in
-			copy(text)
+			Pullback(\.onboarding.page.outsideAgents.delegate.copy) { _, text in
+				copy(text)
+			}
 		}
 
 		Pullback(\.event.applicationBecameActive) { state in
@@ -81,6 +85,9 @@ extension AppFeature.State {
 
 	/// Copies the server's state into each visible component, writing only on a change.
 	fileprivate mutating func mirrorMCPStatus() {
+		// Neither shows the status while it's hidden.
+		guard automation.isPresented || onboarding?.page.outsideAgents?.mcp != nil else { return }
+
 		let status: OutsideAgents.MCPStatus = mcpStatus
 		if automation.isPresented, outsideAgents.mcp != status {
 			outsideAgents.mcp = status

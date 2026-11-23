@@ -53,7 +53,7 @@ internal struct RoutingProfilePickerPanelTests {
 	internal func escAsItOpensOpensNothing() async throws {
 		let harness = ProfilePickerHarness()
 		let store = harness.liveStore()
-		store.send(.ui(.routeURLs([harness.askURL(1)])))
+		store.send(.routing(.ui(.routeURLs([harness.askURL(1)]))))
 		let panel = try await harness.openPanel(store)
 		defer { harness.close(panel) }
 
@@ -71,7 +71,7 @@ internal struct RoutingProfilePickerPanelTests {
 	internal func returnAsItOpensOpensTheLink() async throws {
 		let harness = ProfilePickerHarness()
 		let store = harness.liveStore()
-		store.send(.ui(.routeURLs([harness.askURL(1)])))
+		store.send(.routing(.ui(.routeURLs([harness.askURL(1)]))))
 		let panel = try await harness.openPanel(store)
 		defer { harness.close(panel) }
 
@@ -89,7 +89,7 @@ internal struct RoutingProfilePickerPanelTests {
 	internal func arrowsAndTabKeepTheSearchField() async throws {
 		let harness = ProfilePickerHarness()
 		let store = harness.liveStore()
-		store.send(.ui(.routeURLs([harness.askURL(1)])))
+		store.send(.routing(.ui(.routeURLs([harness.askURL(1)]))))
 		let panel = try await harness.openPanel(store)
 		defer { harness.close(panel) }
 
@@ -116,7 +116,7 @@ internal struct RoutingProfilePickerPanelTests {
 	internal func viewFocusesTheSearchFieldOnAppear() async throws {
 		let harness = ProfilePickerHarness()
 		let store = harness.liveStore()
-		store.send(.ui(.routeURLs([harness.askURL(1)])))
+		store.send(.routing(.ui(.routeURLs([harness.askURL(1)]))))
 		try await harness.waitUntil { store.routingInbox.picker != nil }
 		let picker = try #require(store.routingInbox.picker)
 		let content = NSHostingView(rootView: RoutingProfilePickerView(store: store, picker: picker))
@@ -133,7 +133,7 @@ internal struct RoutingProfilePickerPanelTests {
 	internal func searchFieldTakesTheKeyboardBackFromAnotherWindow() async throws {
 		let harness = ProfilePickerHarness()
 		let store = harness.liveStore()
-		store.send(.ui(.routeURLs([harness.askURL(1)])))
+		store.send(.routing(.ui(.routeURLs([harness.askURL(1)]))))
 		let panel = try await harness.openPanel(store)
 		defer { harness.close(panel) }
 

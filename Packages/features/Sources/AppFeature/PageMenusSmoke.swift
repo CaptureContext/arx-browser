@@ -261,7 +261,7 @@ internal enum PageMenusSmoke {
 		let destination = FileManager.default.temporaryDirectory
 			.appending(path: "arx-save-page-smoke-\(UUID().uuidString).pdf")
 		let documents = Store(initialState: store.state) {
-			PageDocuments()
+			PageDocuments().cached()
 		} withDependencies: {
 			$0.browserEngine = engine.client
 			$0.browserCapture = capture
@@ -280,12 +280,12 @@ internal enum PageMenusSmoke {
 		guard engine.client.snapshot(sourceTab)?.navigation.isLoading == true
 		else { throw Failure.notLoading }
 
-		documents.send(.ui(.savePage(CaptureSource(
+		documents.send(.pageMenus(.ui(.savePage(CaptureSource(
 			host: .pane(windowID: source.windowID, paneID: source.paneID),
 			tabID: sourceTab,
 			profileID: source.profileID,
 			spaceID: source.spaceID
-		))))
+		)))))
 		try await wait("Save Page As", seconds: 20) {
 			saving.written != nil || saving.alert != nil || saving.formats.map { !$0.contains(.pdf) } == true
 		}

@@ -242,7 +242,7 @@ internal enum ExtensionSettingsSmoke {
 			let url = fixture.configuration.baseURL.deletingLastPathComponent()
 				.appendingPathComponent(probe)
 				.appending(queryItems: [.init(name: "run", value: UUID().uuidString.lowercased())])
-			store.send(.ui(.openURLInSpace(url, ExtensionSettingsSmokeFixture.spaceA, .mainBrowser)))
+			store.send(.routing(.ui(.openURLInSpace(url, ExtensionSettingsSmokeFixture.spaceA, .mainBrowser))))
 
 			func probeTitle() -> String? {
 				guard
@@ -525,7 +525,7 @@ internal enum ExtensionSettingsSmoke {
 		}
 
 		private func setDeveloperMode(_ enabled: Bool) async throws {
-			store.send(.settings(.ui(.developerModeEnabled(enabled))))
+			store.send(.settings(.developer(.ui(.developerModeEnabled(enabled)))))
 			try await wait { self.store.settings.extensions.developerModeEnabled == enabled }
 		}
 
@@ -797,7 +797,7 @@ internal enum ExtensionSettingsSmoke {
 			let url = fixture.configuration.baseURL.deletingLastPathComponent()
 				.appendingPathComponent("extension-settings-probe.html")
 				.appending(queryItems: [.init(name: "run", value: UUID().uuidString.lowercased())])
-			store.send(.ui(.openURLInSpace(url, space, .mainBrowser)))
+			store.send(.routing(.ui(.openURLInSpace(url, space, .mainBrowser))))
 			let prefix = "ARX_EXTENSION_SETTINGS_WORKER:v=\(version):count="
 			try await wait {
 				guard

@@ -571,7 +571,7 @@ internal struct ReadingModeTests {
 			$0.pageReader.article = { _ in Self.article }
 		}
 
-		await store.send(.ui(.paneCommand(.readingMode, second))).finish()
+		await store.send(.panes(.ui(.paneCommand(.readingMode, second)))).finish()
 
 		#expect(store.viewer.panes[id: second]?.item.reader == .article(Self.article))
 		#expect(store.viewer.item.reader == nil)

@@ -50,7 +50,7 @@ internal struct SettingsToolbarAddTests {
 		store.exhaustivity = .off
 
 		await store.send(SettingsAddTarget.route.action(organization: organization))
-		let draft = try #require(store.state.routingDraft)
+		let draft = try #require(store.state.links.routingDraft)
 		expectNoDifference(
 			draft,
 			.init(
@@ -63,29 +63,29 @@ internal struct SettingsToolbarAddTests {
 		)
 
 		// A second click while the first is unsaved keeps it.
-		await store.send(.ui(.routing(.newDraft)))
-		expectNoDifference(store.state.routingDraft, draft)
+		await store.send(.links(.ui(.routing(.newDraft))))
+		expectNoDifference(store.state.links.routingDraft, draft)
 
-		await store.send(.ui(.routing(.draftChanged(nil))))
-		#expect(store.state.routingDraft == nil)
+		await store.send(.links(.ui(.routing(.draftChanged(nil)))))
+		#expect(store.state.links.routingDraft == nil)
 
-		await store.send(.ui(.routing(.newDraft)))
-		var fresh = try #require(store.state.routingDraft)
+		await store.send(.links(.ui(.routing(.newDraft))))
+		var fresh = try #require(store.state.links.routingDraft)
 		var named = try #require(RoutingPattern.apply("github.com", to: fresh))
-		await store.send(.ui(.routing(.draftChanged(named))))
-		await store.send(.ui(.routing(.add(named, organization))))
-		#expect(store.state.routingDraft == nil)
+		await store.send(.links(.ui(.routing(.draftChanged(named)))))
+		await store.send(.links(.ui(.routing(.add(named, organization)))))
+		#expect(store.state.links.routingDraft == nil)
 		expectNoDifference(store.state.routingPreferences.rules.map(\.host), ["github.com"])
 
 		// A refused draft stays, with its error on its row.
-		await store.send(.ui(.routing(.newDraft)))
-		fresh = try #require(store.state.routingDraft)
+		await store.send(.links(.ui(.routing(.newDraft))))
+		fresh = try #require(store.state.links.routingDraft)
 		named = try #require(RoutingPattern.apply("example.com", to: fresh))
 		named.destination.scope = .space(.init(rawValue: UUID(99)))
-		await store.send(.ui(.routing(.draftChanged(named))))
-		await store.send(.ui(.routing(.add(named, organization))))
-		expectNoDifference(store.state.routingDraft, named)
-		#expect(store.state.routing.failedRuleID == named.id)
+		await store.send(.links(.ui(.routing(.draftChanged(named)))))
+		await store.send(.links(.ui(.routing(.add(named, organization)))))
+		expectNoDifference(store.state.links.routingDraft, named)
+		#expect(store.state.links.routing.failedRuleID == named.id)
 	}
 
 	/// Each "+" sends what the button over its list sent.
@@ -99,15 +99,15 @@ internal struct SettingsToolbarAddTests {
 		store.exhaustivity = .off
 
 		await store.send(SettingsAddTarget.proxyLinkRule.action(organization: organization))
-		#expect(store.state.proxyLinkEditor != nil)
+		#expect(store.state.links.proxyLinkEditor != nil)
 
 		await store.send(SettingsAddTarget.webKitSite.action(organization: organization))
-		#expect(store.state.siteDraft?.list == .webKit)
-		await store.send(.ui(.siteDraft(.cancel)))
+		#expect(store.state.advanced.siteDraft?.list == .webKit)
+		await store.send(.advanced(.ui(.siteDraft(.cancel))))
 
 		await store.send(SettingsAddTarget.keptLoadedSite.action(organization: organization))
-		#expect(store.state.siteDraft?.list == .keptLoaded)
-		#expect(store.state.siteDraft?.profileID == organization.profiles.first?.id)
+		#expect(store.state.advanced.siteDraft?.list == .keptLoaded)
+		#expect(store.state.advanced.siteDraft?.profileID == organization.profiles.first?.id)
 	}
 
 	/// Settings search still finds each action by its hint, on its page.

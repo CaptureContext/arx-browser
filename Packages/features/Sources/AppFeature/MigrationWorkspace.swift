@@ -49,78 +49,82 @@ internal struct MigrationWorkspace {
 			.cancellable(id: Cancellation.requests, cancelInFlight: true)
 		}
 
-		Pullback(\.migrationWorkspace.request) { state, request in
-			switch request {
-			case let .state(id):
-				let current = MigrationDestinationState(
-					organization: state.workspace,
-					ledger: state.migrationLedger
-				)
-				return .run { [bridge] _ in await bridge.answer(id, state: current) }
+		CombineReducers(filter: \.migrationWorkspace) {
+			Pullback(\.migrationWorkspace.request) { state, request in
+				switch request {
+				case let .state(id):
+					let current = MigrationDestinationState(
+						organization: state.workspace,
+						ledger: state.migrationLedger
+					)
+					return .run { [bridge] _ in await bridge.answer(id, state: current) }
 
-			case let .commit(id, batch):
-				return commit(batch, id: id, state: &state)
-			}
-		}
-
-		Pullback(\.migrationWorkspace.approved) { state, value in
-			let (id, previous, updated, ledger, portable, icons) = value
-			guard
-				state.workspace == previous,
-				state.migrationCommit == nil,
-				state.canCommitMigration
-			else { return fail(id, String.localized(.appUI.management.workspaceChanged)) }
-
-			var preferences = state.persistedPreferences
-			if let portable {
-				do {
-					preferences = try preferences.applyingMigration(portable)
-				} catch {
-					return fail(id, error.localizedDescription)
+				case let .commit(id, batch):
+					return commit(batch, id: id, state: &state)
 				}
 			}
-			preferences.migrationLedger = ledger
-			let createdSpace: Space.ID? = updated.spaces.ids.first { !previous.spaces.ids.contains($0) }
-			state.publishAdditiveOrganization(updated)
-			state.commit(organization: state.workspace, preferences: preferences)
-			state.migrationCommit = id
 
-			// Saves; shared keys already reach every reader. Imported tabs show the icons the
-			// source showed until their pages load (DEV-897); publishing has configured their
-			// profiles for the icon service by the time this runs.
-			let seed: Effect<Action> = icons.isEmpty
-			? .none
-			: .run { [siteIcons] _ in await siteIcons.seed(icons) }
-			let save: Effect<Action> = .merge(state.saveWorkspace(), seed)
+			Pullback(\.migrationWorkspace.approved) { state, value in
+				let (id, previous, updated, ledger, portable, icons) = value
+				guard
+					state.workspace == previous,
+					state.migrationCommit == nil,
+					state.canCommitMigration
+				else { return fail(id, String.localized(.appUI.management.workspaceChanged)) }
 
-			// Onboarding's hand-off lands in the space an import made.
-			guard let createdSpace, state.onboarding != nil else { return save }
+				var preferences = state.persistedPreferences
+				if let portable {
+					do {
+						preferences = try preferences.applyingMigration(portable)
+					} catch {
+						return fail(id, error.localizedDescription)
+					}
+				}
+				preferences.migrationLedger = ledger
+				let createdSpace: Space.ID? = updated.spaces.ids.first { !previous.spaces.ids.contains($0) }
+				state.publishAdditiveOrganization(updated)
+				state.commit(organization: state.workspace, preferences: preferences)
+				state.migrationCommit = id
 
-			return .merge(
-				save,
-				.send(.onboarding(.event(.importCreatedSpace(createdSpace))))
-			)
+				// Saves; shared keys already reach every reader. Imported tabs show the icons the
+				// source showed until their pages load (DEV-897); publishing has configured their
+				// profiles for the icon service by the time this runs.
+				let seed: Effect<Action> = icons.isEmpty
+				? .none
+				: .run { [siteIcons] _ in await siteIcons.seed(icons) }
+				let save: Effect<Action> = .merge(state.saveWorkspace(), seed)
+
+				// Onboarding's hand-off lands in the space an import made.
+				guard let createdSpace, state.onboarding != nil else { return save }
+
+				return .merge(
+					save,
+					.send(.onboarding(.event(.importCreatedSpace(createdSpace))))
+				)
+			}
 		}
 
-		Pullback(\.event.saveSucceeded) { state, value in
-			let (organization, preferences) = value
-			guard
-				let id = state.migrationCommit,
-				organization == state.workspace,
-				preferences == state.persistedPreferences
-			else { return .none }
+		CombineReducers(filter: \.event) {
+			Pullback(\.event.saveSucceeded) { state, value in
+				let (organization, preferences) = value
+				guard
+					let id = state.migrationCommit,
+					organization == state.workspace,
+					preferences == state.persistedPreferences
+				else { return .none }
 
-			state.migrationCommit = nil
-			return .run { [bridge] _ in await bridge.answerCommitted(id) }
-		}
+				state.migrationCommit = nil
+				return .run { [bridge] _ in await bridge.answerCommitted(id) }
+			}
 
-		Pullback(\.event.saveFailed) { state, message in
-			guard let id = state.migrationCommit else { return .none }
+			Pullback(\.event.saveFailed) { state, message in
+				guard let id = state.migrationCommit else { return .none }
 
-			// The change stays in memory with its ledger and the app keeps retrying the
-			// save, so running the plan again skips it rather than importing it twice.
-			state.migrationCommit = nil
-			return fail(id, message)
+				// The change stays in memory with its ledger and the app keeps retrying the
+				// save, so running the plan again skips it rather than importing it twice.
+				state.migrationCommit = nil
+				return fail(id, message)
+			}
 		}
 	}
 

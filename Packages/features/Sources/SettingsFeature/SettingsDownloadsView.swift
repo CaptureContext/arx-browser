@@ -7,14 +7,14 @@ import _ComposableArchitecture
 /// A profile's downloads folder and "Ask where to save each file" (DEV-647). Chromium
 /// keeps both with the profile; a new profile saves to the user's Downloads folder.
 internal struct SettingsDownloadsView: View {
-	internal let store: StoreOf<SettingsFeature>
+	internal let store: StoreOf<SettingsProfileData>
 	internal let profile: Profile
 
 	@SwiftUI.State
 	private var isChoosingFolder: Bool = false
 
 	internal init(
-		store: StoreOf<SettingsFeature>,
+		store: StoreOf<SettingsProfileData>,
 		profile: Profile
 	) {
 		self.store = store

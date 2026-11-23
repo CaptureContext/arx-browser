@@ -141,7 +141,7 @@ public struct PeekFeature {
 	public init() {}
 
 	public var body: some ReducerOf<Self> {
-		Scope(state: \.viewer, action: \.viewer) { ViewerItemFeature() }
+		Scope(state: \.viewer, action: \.viewer) { ViewerItemFeature().cached() }
 		Pullback(\.ui.task) { state in .send(.viewer(.show(state.tab))) }
 		Pullback(\.ui.focusLocation) { state in
 			guard state.phase == .idle else { return .none }

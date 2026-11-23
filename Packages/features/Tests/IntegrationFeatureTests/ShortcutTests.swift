@@ -126,8 +126,8 @@ extension IntegrationFeatureTests {
 			$0.uuid = .constant(UUID(20))
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.newPrivateWindow))
-		await store.receive(\.event.privateWindowReady)
+		await store.send(.privateWindows(.ui(.newPrivateWindow)))
+		await store.receive(\.privateWindows.event.privateWindowReady)
 		await store.receive(\.windows)
 		await store.receive(\.windows)
 		await store.finish()
@@ -169,14 +169,14 @@ extension IntegrationFeatureTests {
 			$0.browserEngine.releasePrivateProfile = { released.append($0) }
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.requestClosePrivateWindow(UUID(20))))
-		await store.receive(\.event.privateWindowCloseDecision)
+		await store.send(.privateWindows(.ui(.requestClosePrivateWindow(UUID(20)))))
+		await store.receive(\.privateWindows.event.privateWindowCloseDecision)
 		#expect(store.state.windows.count == 1)
 		#expect(closed.isEmpty && released.isEmpty)
 
 		permitsClose = true
-		await store.send(.ui(.requestClosePrivateWindow(UUID(20))))
-		await store.receive(\.event.privateWindowCloseDecision)
+		await store.send(.privateWindows(.ui(.requestClosePrivateWindow(UUID(20)))))
+		await store.receive(\.privateWindows.event.privateWindowCloseDecision)
 		await store.finish()
 		#expect(store.state.windows.isEmpty)
 		expectNoDifference(closed, organization.tabs.map(\.id))

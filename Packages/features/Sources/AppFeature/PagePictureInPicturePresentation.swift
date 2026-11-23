@@ -95,11 +95,14 @@ internal struct PagePictureInPictureAddressBar: Reducer {
 	internal typealias State = PagePictureInPicture
 	internal typealias Action = CommandBarFeature.Action
 
+	/// Built on the bar's first action, once for this instance.
+	private let commandBar = CommandBarFeature().cached()
+
 	internal func reduce(
 		into state: inout PagePictureInPicture,
 		action: CommandBarFeature.Action
 	) -> Effect<CommandBarFeature.Action> {
-		CommandBarFeature()._reduce(into: &state.commandBar, action: action)
+		commandBar._reduce(into: &state.commandBar, action: action)
 	}
 }
 
@@ -108,6 +111,80 @@ extension AppFeature.State {
 	internal var pagePictureInPictureCommandBar: CommandBarFeature.State {
 		pagePictureInPicture?.commandBar ?? .init()
 	}
+}
+
+/// Page Picture in Picture: the floating page, its header and address, and its space moves (DEV-1105, DEV-1124, DEV-1184). An action group on the app's state (`CombineReducers(filter:)`).
+@CasePathable
+public enum PagePictureInPictureAction: Sendable {
+	case ui(UI)
+	case event(Event)
+	case delegate(Delegate)
+	case observation(Observation)
+
+	@CasePathable
+	public enum UI: Sendable {
+		/// Floats the tab's live page in Page PiP (DEV-950), or brings the one floating back
+		/// first.
+		case openPagePictureInPicture(BrowserCore.Tab.ID)
+
+		/// Ends Page PiP; its page returns to its tab, which comes to the front with
+		/// `focusesTab` (Return to Tab).
+		case closePagePictureInPicture(focusesTab: Bool)
+
+		/// Present Tab in Picture in Picture from a tab's menu in `windowID` (DEV-1105): floats
+		/// the tab's page whether or not a window shows it. The tab keeps its place.
+		case presentTabInPictureInPicture(BrowserCore.Tab.ID, windowID: UUID)
+
+		/// Page PiP's Back (DEV-1105).
+		case pagePictureInPictureBack
+
+		/// Page PiP's Forward (DEV-1105).
+		case pagePictureInPictureForward
+
+		/// Page PiP's profile picker (DEV-1105): reopens the floating page in that profile.
+		case pagePictureInPictureSelectProfile(Profile.ID)
+
+		/// Page PiP's Copy, from its address (DEV-1105).
+		case copyPagePictureInPictureURL
+
+		/// A click on Page PiP's address (DEV-1124): edits it in a command bar over it.
+		case editPagePictureInPictureAddress
+
+		/// Page PiP's space picker, or ⌘1–9 while Page PiP is key (DEV-1184): moves the floating
+		/// tab to the space through its window, asking first for a space of another profile.
+		case pagePictureInPictureMoveToSpace(Space.ID)
+
+		/// Move, in Page PiP's question before a move to another profile (DEV-1184).
+		case confirmPagePictureInPictureSpaceMove
+
+		/// Cancel or Escape, in Page PiP's question before a move to another profile (DEV-1184).
+		case cancelPagePictureInPictureSpaceMove
+	}
+
+	@CasePathable
+	public enum Event: Sendable {
+		/// The tab's window let go of its page, which Page PiP's window now takes (DEV-950).
+		case pagePictureInPictureReleased(BrowserCore.Tab.ID)
+
+		/// Page PiP's window let go of the page, which its tab now takes back (DEV-950).
+		case pagePictureInPictureClosed(BrowserCore.Tab.ID)
+
+		/// The floating page's address, loading and history changed (DEV-1105).
+		case pagePictureInPictureNavigation(BrowserCore.Tab.ID, BrowserNavigation)
+
+		/// A tab no window showed couldn't load to float in Page PiP (DEV-1105).
+		case pagePictureInPictureFailed(BrowserCore.Tab.ID)
+
+		/// Page PiP's address bar opened a typed address in its page (DEV-1124), which history
+		/// counts as typed.
+		case pagePictureInPictureTypedAddressOpened(URL, BrowserCore.Tab.ID)
+	}
+
+	@CasePathable
+	public enum Delegate: Sendable {}
+
+	@CasePathable
+	public enum Observation: Sendable {}
 }
 
 /// Opens and closes Page PiP. One page floats at a time; opening another returns the first.
@@ -142,7 +219,7 @@ internal struct PagePictureInPicturePresentation {
 	/// floating page, and Esc closes it. Either way the page has the keyboard again.
 	@ReducerBuilder<State, Action>
 	private var address: some ReducerOf<Self> {
-		Pullback(\.ui.editPagePictureInPictureAddress) { state in
+		Pullback(\.pictureInPicture.ui.editPagePictureInPictureAddress) { state in
 			guard
 				PagePictureInPictureAddressFeatureFlag.isOn(),
 				var current = state.pagePictureInPicture,
@@ -174,290 +251,294 @@ internal struct PagePictureInPicturePresentation {
 			)))
 		}
 
-		Pullback(\.pagePictureInPictureCommandBar.delegate.execute) { state, execution in
-			guard
-				let current = state.pagePictureInPicture,
-				let presentation = current.addressPresentation,
-				presentation == execution.presentationID,
-				execution.mode == .currentTab
-			else { return .none }
+		CombineReducers(filter: \.pagePictureInPictureCommandBar) {
+			Pullback(\.pagePictureInPictureCommandBar.delegate.execute) { state, execution in
+				guard
+					let current = state.pagePictureInPicture,
+					let presentation = current.addressPresentation,
+					presentation == execution.presentationID,
+					execution.mode == .currentTab
+				else { return .none }
 
-			state.pagePictureInPicture?.addressPresentation = nil
-			let tabID = current.tabID
-			let focus: Effect<Action> = .run { @MainActor [surface] _ in surface.focus(tabID) }
-			guard current.isFloating else { return .none }
+				state.pagePictureInPicture?.addressPresentation = nil
+				let tabID = current.tabID
+				let focus: Effect<Action> = .run { @MainActor [surface] _ in surface.focus(tabID) }
+				guard current.isFloating else { return .none }
 
-			switch execution.entry.intent {
-			case let .open(url):
-				// History counts a typed address's visit as typed (DEV-1015).
-				let typed: Effect<Action> = execution.isTypedAddress
-				? .send(.event(.pagePictureInPictureTypedAddressOpened(url, tabID)))
-				: .none
-				return .merge(
-					focus,
-					.run { [engine] _ in try? await engine.command(tabID, .navigate(url)) },
-					typed
-				)
+				switch execution.entry.intent {
+				case let .open(url):
+					// History counts a typed address's visit as typed (DEV-1015).
+					let typed: Effect<Action> = execution.isTypedAddress
+					? .send(.pictureInPicture(.event(.pagePictureInPictureTypedAddressOpened(url, tabID))))
+					: .none
+					return .merge(
+						focus,
+						.run { [engine] _ in try? await engine.command(tabID, .navigate(url)) },
+						typed
+					)
 
-			case let .copyURL(url):
-				return .merge(focus, .send(.delegate(.copyURL(url))))
+				case let .copyURL(url):
+					return .merge(focus, .send(.delegate(.copyURL(url))))
 
-			default:
-				// Nothing else is the floating page's to do.
-				return focus
+				default:
+					// Nothing else is the floating page's to do.
+					return focus
+				}
 			}
-		}
 
-		Pullback(\.pagePictureInPictureCommandBar.delegate.dismissed) { state in
-			guard let current = state.pagePictureInPicture else { return .none }
+			Pullback(\.pagePictureInPictureCommandBar.delegate.dismissed) { state in
+				guard let current = state.pagePictureInPicture else { return .none }
 
-			state.pagePictureInPicture?.addressPresentation = nil
-			guard current.isFloating else { return .none }
+				state.pagePictureInPicture?.addressPresentation = nil
+				guard current.isFloating else { return .none }
 
-			return .run { @MainActor [surface, tabID = current.tabID] _ in surface.focus(tabID) }
+				return .run { @MainActor [surface, tabID = current.tabID] _ in surface.focus(tabID) }
+			}
 		}
 
 	}
 
 	@ReducerBuilder<State, Action>
 	private var presentation: some ReducerOf<Self> {
-		Pullback(\.ui.openPagePictureInPicture) { state, tabID in
+		CombineReducers(filter: \.pictureInPicture) {
+			Pullback(\.pictureInPicture.ui.openPagePictureInPicture) { state, tabID in
 
-			// A headless run shows no windows (DEV-950).
-			guard
-				!state.automation.isUnattended,
-				state.pagePictureInPicture?.tabID != tabID,
-				let windowID = state.pagePictureInPictureSource(of: tabID),
-				!state.pagePictureInPictureTabShowsDownload(tabID, engine: engine)
-			else { return .none }
+				// A headless run shows no windows (DEV-950).
+				guard
+					!state.automation.isUnattended,
+					state.pagePictureInPicture?.tabID != tabID,
+					let windowID = state.pagePictureInPictureSource(of: tabID),
+					!state.pagePictureInPictureTabShowsDownload(tabID, engine: engine)
+				else { return .none }
 
-			// Only one page floats: the one floating goes back to its tab first.
-			if let current = state.pagePictureInPicture {
-				guard current.phase == .open else { return .none }
-				state.pagePictureInPicture?.phase = .returning(focusesTab: false)
-				state.pagePictureInPicture?.next = tabID
-				state.pagePictureInPicture?.nextWindowID = nil
-				return .none
-			}
+				// Only one page floats: the one floating goes back to its tab first.
+				if let current = state.pagePictureInPicture {
+					guard current.phase == .open else { return .none }
+					state.pagePictureInPicture?.phase = .returning(focusesTab: false)
+					state.pagePictureInPicture?.next = tabID
+					state.pagePictureInPicture?.nextWindowID = nil
+					return .none
+				}
 
-			// A page can't fill the screen and float at once.
-			if state.pageFullScreen?.tabID == tabID { state.pageFullScreen = nil }
-			state.pagePictureInPicture = .init(tabID: tabID, windowID: windowID)
-			return .run { [surface] send in
+				// A page can't fill the screen and float at once.
+				if state.pageFullScreen?.tabID == tabID { state.pageFullScreen = nil }
+				state.pagePictureInPicture = .init(tabID: tabID, windowID: windowID)
+				return .run { [surface] send in
 
-				// The window's page view lets go first, so the floating window can take the page.
-				await surface.release(tabID)
-				await send(.event(.pagePictureInPictureReleased(tabID)))
-			}
-		}
-
-		Pullback(\.ui.presentTabInPictureInPicture) { state, value in
-			let (tabID, windowID) = value
-
-			// Only from an open browser window's menu.
-			guard state.isPagePictureInPictureHostOpen(windowID), state.window(windowID) != nil
-			else { return .none }
-
-			// A tab a window shows floats from there, as with the command.
-			if state.pagePictureInPictureSource(of: tabID) != nil {
-				return .send(.ui(.openPagePictureInPicture(tabID)))
-			}
-			guard
-				!state.automation.isUnattended,
-				state.pagePictureInPicture?.tabID != tabID,
-				let tab = state.pagePictureInPictureBackgroundTab(tabID, in: windowID),
-				!state.pagePictureInPictureTabShowsDownload(tabID, engine: engine)
-			else { return .none }
-
-			if let current = state.pagePictureInPicture {
-				guard current.phase == .open else { return .none }
-				state.pagePictureInPicture?.phase = .returning(focusesTab: false)
-				state.pagePictureInPicture?.next = tabID
-				state.pagePictureInPicture?.nextWindowID = windowID
-				return .none
-			}
-
-			// No window shows the page, so none lets go of it; it loads if it isn't loaded.
-			state.pagePictureInPicture = .init(tabID: tabID, windowID: windowID)
-			return .run { [engine] send in
-				do {
-					try await engine.open(tab)
-					await send(.event(.pagePictureInPictureReleased(tabID)))
-				} catch {
-					await send(.event(.pagePictureInPictureFailed(tabID)))
+					// The window's page view lets go first, so the floating window can take the page.
+					await surface.release(tabID)
+					await send(.pictureInPicture(.event(.pagePictureInPictureReleased(tabID))))
 				}
 			}
-		}
 
-		Pullback(\.event.pagePictureInPictureFailed) { state, tabID in
-			guard state.pagePictureInPicture?.tabID == tabID, state.pagePictureInPicture?.phase == .opening
-			else { return .none }
+			Pullback(\.pictureInPicture.ui.presentTabInPictureInPicture) { state, value in
+				let (tabID, windowID) = value
 
-			state.pagePictureInPicture = nil
-			return .none
-		}
+				// Only from an open browser window's menu.
+				guard state.isPagePictureInPictureHostOpen(windowID), state.window(windowID) != nil
+				else { return .none }
 
-		Pullback(\.event.pagePictureInPictureReleased) { state, tabID in
-			guard
-				var current = state.pagePictureInPicture,
-				current.tabID == tabID,
-				current.phase == .opening
-			else { return .none }
+				// A tab a window shows floats from there, as with the command.
+				if state.pagePictureInPictureSource(of: tabID) != nil {
+					return .send(.pictureInPicture(.ui(.openPagePictureInPicture(tabID))))
+				}
+				guard
+					!state.automation.isUnattended,
+					state.pagePictureInPicture?.tabID != tabID,
+					let tab = state.pagePictureInPictureBackgroundTab(tabID, in: windowID),
+					!state.pagePictureInPictureTabShowsDownload(tabID, engine: engine)
+				else { return .none }
 
-			current.phase = .open
-			state.pagePictureInPicture = current
+				if let current = state.pagePictureInPicture {
+					guard current.phase == .open else { return .none }
+					state.pagePictureInPicture?.phase = .returning(focusesTab: false)
+					state.pagePictureInPicture?.next = tabID
+					state.pagePictureInPicture?.nextWindowID = windowID
+					return .none
+				}
 
-			// The header follows the page wherever it's shown, so it observes the page itself.
-			return .run { [engine] send in
-				for await navigation in await engine.events(tabID) {
-					await send(.event(.pagePictureInPictureNavigation(tabID, navigation)))
+				// No window shows the page, so none lets go of it; it loads if it isn't loaded.
+				state.pagePictureInPicture = .init(tabID: tabID, windowID: windowID)
+				return .run { [engine] send in
+					do {
+						try await engine.open(tab)
+						await send(.pictureInPicture(.event(.pagePictureInPictureReleased(tabID))))
+					} catch {
+						await send(.pictureInPicture(.event(.pagePictureInPictureFailed(tabID))))
+					}
 				}
 			}
-			.cancellable(id: PagePictureInPictureNavigation.cancelID, cancelInFlight: true)
-		}
 
-		Pullback(\.event.pagePictureInPictureNavigation) { state, value in
-			let (tabID, navigation) = value
-			guard state.pagePictureInPicture?.tabID == tabID else { return .none }
+			Pullback(\.pictureInPicture.event.pagePictureInPictureFailed) { state, tabID in
+				guard state.pagePictureInPicture?.tabID == tabID, state.pagePictureInPicture?.phase == .opening
+				else { return .none }
 
-			state.pagePictureInPicture?.navigation = navigation
-
-			// The floating window draws only the page, so a page that became a transfer, with
-			// nothing of its own left to show, goes back to its tab, which shows the transfer (DEV-1116).
-			if navigation.download != nil, state.pagePictureInPicture?.phase == .open {
-				state.pagePictureInPicture?.phase = .returning(focusesTab: false)
-			}
-			return .none
-		}
-
-		Pullback(\.ui.pagePictureInPictureBack) { state in
-			guard
-				let current = state.pagePictureInPicture,
-				current.isFloating,
-				current.navigation.canGoBack
-			else { return .none }
-
-			return .run { [engine, tabID = current.tabID] _ in
-				try? await engine.command(tabID, .back)
-			}
-		}
-
-		Pullback(\.ui.pagePictureInPictureForward) { state in
-			guard
-				let current = state.pagePictureInPicture,
-				current.isFloating,
-				current.navigation.canGoForward
-			else { return .none }
-
-			return .run { [engine, tabID = current.tabID] _ in
-				try? await engine.command(tabID, .forward)
-			}
-		}
-
-		// Little Arx's picker reopens its page in the chosen profile. A space's tab keeps its
-		// page: it goes back to its tab untouched, and a new tab at the same address, in the
-		// chosen profile's space, floats in its place (DEV-1105). Little Arx's page, a Peek's and
-		// a private window's keep their profile here: Little Arx's switches in Little Arx, whose
-		// replacement page this window couldn't follow.
-		Pullback(\.ui.pagePictureInPictureSelectProfile) { state, profileID in
-			guard
-				let current = state.pagePictureInPicture,
-				current.isFloating,
-				current.next == nil
-			else { return .none }
-
-			guard
-				!state.littleWindows.contains(where: { $0.tab.id == current.tabID }),
-				!state.peeks.contains(where: { $0.tab.id == current.tabID }),
-				let source = state.workspace.tabs[id: current.tabID],
-				source.profileID != profileID,
-				let spaceID = state.pagePictureInPictureSpace(for: profileID, windowID: current.windowID),
-				let spaceIndex = state.workspace.spaces.firstIndex(where: { $0.id == spaceID })
-			else { return .none }
-
-			let url = current.navigation.url ?? source.restoration.url
-			let tab = BrowserCore.Tab(
-				id: .init(rawValue: uuid()),
-				profileID: profileID,
-				restoration: .init(title: current.navigation.title.isEmpty ? source.displayTitle : current.navigation.title, url: url)
-			)
-			var organization = state.workspace
-			organization.tabs.append(tab)
-			organization.spaces[spaceIndex].unpinnedTabs.insert(tab.id, at: 0)
-			do {
-				try organization.validate()
-			} catch {
-				return .none
-			}
-
-			state.publishAdditiveOrganization(organization)
-
-			// The floating page goes back first, then the new one floats from the same window.
-			state.pagePictureInPicture?.phase = .returning(focusesTab: false)
-			state.pagePictureInPicture?.next = tab.id
-			state.pagePictureInPicture?.nextWindowID = current.windowID
-			return .send(.delegate(.save(state.workspace)))
-		}
-
-		Pullback(\.ui.copyPagePictureInPictureURL) { state in
-			guard let url = state.pagePictureInPicture?.navigation.url else { return .none }
-
-			return .send(.delegate(.copyURL(url)))
-		}
-
-		Pullback(\.ui.closePagePictureInPicture) { state, focusesTab in
-			guard let current = state.pagePictureInPicture else { return .none }
-
-			switch current.phase {
-			case .open:
-				state.pagePictureInPicture?.phase = .returning(focusesTab: focusesTab)
-
-			case .opening:
-				// The floating window never took the page: its tab keeps it.
 				state.pagePictureInPicture = nil
-
-			case .returning:
-				break
+				return .none
 			}
-			return .none
-		}
 
-		Pullback(\.event.pagePictureInPictureClosed) { state, tabID in
-			guard
-				let current = state.pagePictureInPicture,
-				current.tabID == tabID,
-				case let .returning(focusesTab) = current.phase
-			else { return .none }
+			Pullback(\.pictureInPicture.event.pagePictureInPictureReleased) { state, tabID in
+				guard
+					var current = state.pagePictureInPicture,
+					current.tabID == tabID,
+					current.phase == .opening
+				else { return .none }
 
-			state.pagePictureInPicture = nil
-			if let next = current.next {
-				// The next tab floats from the window that shows it, else from the one whose menu
-				// asked for it.
-				return state.pagePictureInPictureSource(of: next) == nil
-				? .send(.ui(.presentTabInPictureInPicture(next, windowID: current.nextWindowID ?? current.windowID)))
-				: .send(.ui(.openPagePictureInPicture(next)))
-			}
-			guard focusesTab else { return .none }
+				current.phase = .open
+				state.pagePictureInPicture = current
 
-			// Return to Tab: the tab is shown, and its window comes forward with Arx, even when it's
-			// the window last in front (the media return's request does that, deminiaturizing too).
-			// A Little Arx or Peek page isn't in a space: its own window comes forward.
-			let effect: Effect<Action> = if let tab = state.workspace.tabs[id: tabID] {
-				OrdinaryTabPresentation().focus(tab, state: &state)
-			} else if let window = state.windows.first(where: { $0.sidebar.organization.tabs[id: tabID] != nil }) {
-				// A private window's tab is in its own organization: that window selects it.
-				.send(.windows(.element(
-					id: window.id,
-					action: .sidebar(.ui(.sidebar(.select(.tab(tabID.rawValue)))))
-				)))
-			} else {
-				.none
+				// The header follows the page wherever it's shown, so it observes the page itself.
+				return .run { [engine] send in
+					for await navigation in await engine.events(tabID) {
+						await send(.pictureInPicture(.event(.pagePictureInPictureNavigation(tabID, navigation))))
+					}
+				}
+				.cancellable(id: PagePictureInPictureNavigation.cancelID, cancelInFlight: true)
 			}
-			if let host = state.pagePictureInPictureSource(of: tabID) ?? state.existingWindowID(current.windowID) {
-				state.focusedWindowID = host
-				state.mediaSourceFocusRequest += 1
+
+			Pullback(\.pictureInPicture.event.pagePictureInPictureNavigation) { state, value in
+				let (tabID, navigation) = value
+				guard state.pagePictureInPicture?.tabID == tabID else { return .none }
+
+				state.pagePictureInPicture?.navigation = navigation
+
+				// The floating window draws only the page, so a page that became a transfer, with
+				// nothing of its own left to show, goes back to its tab, which shows the transfer (DEV-1116).
+				if navigation.download != nil, state.pagePictureInPicture?.phase == .open {
+					state.pagePictureInPicture?.phase = .returning(focusesTab: false)
+				}
+				return .none
 			}
-			return effect
+
+			Pullback(\.pictureInPicture.ui.pagePictureInPictureBack) { state in
+				guard
+					let current = state.pagePictureInPicture,
+					current.isFloating,
+					current.navigation.canGoBack
+				else { return .none }
+
+				return .run { [engine, tabID = current.tabID] _ in
+					try? await engine.command(tabID, .back)
+				}
+			}
+
+			Pullback(\.pictureInPicture.ui.pagePictureInPictureForward) { state in
+				guard
+					let current = state.pagePictureInPicture,
+					current.isFloating,
+					current.navigation.canGoForward
+				else { return .none }
+
+				return .run { [engine, tabID = current.tabID] _ in
+					try? await engine.command(tabID, .forward)
+				}
+			}
+
+			// Little Arx's picker reopens its page in the chosen profile. A space's tab keeps its
+			// page: it goes back to its tab untouched, and a new tab at the same address, in the
+			// chosen profile's space, floats in its place (DEV-1105). Little Arx's page, a Peek's and
+			// a private window's keep their profile here: Little Arx's switches in Little Arx, whose
+			// replacement page this window couldn't follow.
+			Pullback(\.pictureInPicture.ui.pagePictureInPictureSelectProfile) { state, profileID in
+				guard
+					let current = state.pagePictureInPicture,
+					current.isFloating,
+					current.next == nil
+				else { return .none }
+
+				guard
+					!state.littleWindows.contains(where: { $0.tab.id == current.tabID }),
+					!state.peeks.contains(where: { $0.tab.id == current.tabID }),
+					let source = state.workspace.tabs[id: current.tabID],
+					source.profileID != profileID,
+					let spaceID = state.pagePictureInPictureSpace(for: profileID, windowID: current.windowID),
+					let spaceIndex = state.workspace.spaces.firstIndex(where: { $0.id == spaceID })
+				else { return .none }
+
+				let url = current.navigation.url ?? source.restoration.url
+				let tab = BrowserCore.Tab(
+					id: .init(rawValue: uuid()),
+					profileID: profileID,
+					restoration: .init(title: current.navigation.title.isEmpty ? source.displayTitle : current.navigation.title, url: url)
+				)
+				var organization = state.workspace
+				organization.tabs.append(tab)
+				organization.spaces[spaceIndex].unpinnedTabs.insert(tab.id, at: 0)
+				do {
+					try organization.validate()
+				} catch {
+					return .none
+				}
+
+				state.publishAdditiveOrganization(organization)
+
+				// The floating page goes back first, then the new one floats from the same window.
+				state.pagePictureInPicture?.phase = .returning(focusesTab: false)
+				state.pagePictureInPicture?.next = tab.id
+				state.pagePictureInPicture?.nextWindowID = current.windowID
+				return .send(.delegate(.save(state.workspace)))
+			}
+
+			Pullback(\.pictureInPicture.ui.copyPagePictureInPictureURL) { state in
+				guard let url = state.pagePictureInPicture?.navigation.url else { return .none }
+
+				return .send(.delegate(.copyURL(url)))
+			}
+
+			Pullback(\.pictureInPicture.ui.closePagePictureInPicture) { state, focusesTab in
+				guard let current = state.pagePictureInPicture else { return .none }
+
+				switch current.phase {
+				case .open:
+					state.pagePictureInPicture?.phase = .returning(focusesTab: focusesTab)
+
+				case .opening:
+					// The floating window never took the page: its tab keeps it.
+					state.pagePictureInPicture = nil
+
+				case .returning:
+					break
+				}
+				return .none
+			}
+
+			Pullback(\.pictureInPicture.event.pagePictureInPictureClosed) { state, tabID in
+				guard
+					let current = state.pagePictureInPicture,
+					current.tabID == tabID,
+					case let .returning(focusesTab) = current.phase
+				else { return .none }
+
+				state.pagePictureInPicture = nil
+				if let next = current.next {
+					// The next tab floats from the window that shows it, else from the one whose menu
+					// asked for it.
+					return state.pagePictureInPictureSource(of: next) == nil
+					? .send(.pictureInPicture(.ui(.presentTabInPictureInPicture(next, windowID: current.nextWindowID ?? current.windowID))))
+					: .send(.pictureInPicture(.ui(.openPagePictureInPicture(next))))
+				}
+				guard focusesTab else { return .none }
+
+				// Return to Tab: the tab is shown, and its window comes forward with Arx, even when it's
+				// the window last in front (the media return's request does that, deminiaturizing too).
+				// A Little Arx or Peek page isn't in a space: its own window comes forward.
+				let effect: Effect<Action> = if let tab = state.workspace.tabs[id: tabID] {
+					OrdinaryTabPresentation().focus(tab, state: &state)
+				} else if let window = state.windows.first(where: { $0.sidebar.organization.tabs[id: tabID] != nil }) {
+					// A private window's tab is in its own organization: that window selects it.
+					.send(.windows(.element(
+						id: window.id,
+						action: .sidebar(.ui(.sidebar(.select(.tab(tabID.rawValue)))))
+					)))
+				} else {
+					.none
+				}
+				if let host = state.pagePictureInPictureSource(of: tabID) ?? state.existingWindowID(current.windowID) {
+					state.focusedWindowID = host
+					state.mediaSourceFocusRequest += 1
+				}
+				return effect
+			}
 		}
 	}
 }
@@ -496,7 +577,7 @@ where Base.State == AppFeature.State, Base.Action == AppFeature.Action {
 				{
 					effect = .merge(
 						effect,
-						.send(.ui(.presentTabInPictureInPicture(replacement, windowID: current.windowID)))
+						.send(.pictureInPicture(.ui(.presentTabInPictureInPicture(replacement, windowID: current.windowID))))
 					)
 				}
 			} else if !state.pagePictureInPictureHostExists(current.windowID) {

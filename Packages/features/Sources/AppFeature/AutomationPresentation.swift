@@ -79,7 +79,7 @@ extension BrowserAutomation {
 				let routed: AppFeature.Action = id == state.main.id
 				? .main(action)
 				: .windows(.element(id: id, action: action))
-				effects.append(AppFeature()._reduce(into: &state, action: routed))
+				effects.append(app._reduce(into: &state, action: routed))
 			}
 		}
 		return .merge(effects + [.send(.delegate(.save(organization)))])

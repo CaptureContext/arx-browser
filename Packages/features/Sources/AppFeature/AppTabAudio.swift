@@ -24,114 +24,107 @@ internal struct AppTabAudio {
 	private var client
 
 	internal var body: some ReducerOf<Self> {
-		Pullback(\.media) { state, _ in
-			let available = state.media.isAvailable
-			state.supportsTabVolume = available && MainActor.assumeIsolated { [client] in client.supportsVolume() }
-			return .none
-		}
-
-		Pullback(\.main.delegate.setTabMuted) { _, value in
-			.send(.ui(.setTabMuted(value.0, value.1)))
-		}
-
-		Pullback(\.main.delegate.setTabVolume) { _, value in
-			.send(.ui(.setTabVolume(value.0, value.1)))
-		}
-
-		Pullback(\.windows) { _, action in
-			switch action {
-			case let .element(_, .delegate(.setTabMuted(tabID, isMuted))):
-				return .send(.ui(.setTabMuted(tabID, isMuted)))
-			case let .element(_, .delegate(.setTabVolume(tabID, volume))):
-				return .send(.ui(.setTabVolume(tabID, volume)))
-			default:
+		CombineReducers(filter: \.media) {
+			Pullback(\.media) { state, _ in
+				let available = state.media.isAvailable
+				state.supportsTabVolume = available && MainActor.assumeIsolated { [client] in client.supportsVolume() }
 				return .none
 			}
-		}
 
-		Pullback(\.ui.setTabMuted) { state, value in
-			let (tabID, isMuted) = value
-			guard state.media.isAvailable, state.hasOrdinaryTab(tabID)
-			else { return .none }
+			Pullback(\.media.event.changed) { state, _ in
+				let tabs = state.audioTabIDs
+				state.tabVolumes = state.tabVolumes.filter { tabs.contains($0.key) }
 
-			return .run { @MainActor [client] send in
-				let succeeded = (try? client.setMuted(tabID, isMuted)) != nil
-				let fallback = succeeded ? isMuted : !isMuted
-				send(.event(.mediaMuteChanged(tabID, client.position(tabID)?.isMuted ?? fallback)))
-			}
-		}
-
-		Pullback(\.event.mediaMuteChanged) { state, value in
-			let (tabID, isMuted) = value
-			if isMuted {
-				state.mutedTabs.insert(tabID)
-			} else {
-				state.mutedTabs.remove(tabID)
-			}
-			return .none
-		}
-
-		Pullback(\.ui.setTabVolume) { state, value in
-			let (tabID, requested) = value
-			guard
-				state.supportsTabVolume,
-				requested.isFinite,
-				state.hasOrdinaryTab(tabID)
-			else { return .none }
-
-			let volume = Self.normalized(requested)
-			let previous = state.tabVolumes[tabID] ?? 1
-			guard volume != previous else { return .none }
-
-			// The slider follows the drag at once; a refusal puts it back.
-			state.tabVolumes[tabID] = volume < 1 ? volume : nil
-
-			// Turning a muted tab up unmutes it, as the system volume does.
-			let unmutes = volume > 0 && state.mutedTabs.contains(tabID)
-
-			return .run { @MainActor [client] send in
-				do {
-					try client.setVolume(tabID, volume)
-				} catch {
-					send(.event(.tabVolumeChanged(tabID, previous)))
-					return
+				let candidates = Set(state.media.visibleSources.map(\.id.tabID))
+					.union(state.mutedTabs)
+					.intersection(tabs)
+				state.mutedTabs = MainActor.assumeIsolated { [client] in
+					Set(candidates.filter { client.position($0)?.isMuted == true })
 				}
-				guard unmutes else { return }
 
-				let succeeded = (try? client.setMuted(tabID, false)) != nil
-				send(.event(.mediaMuteChanged(tabID, client.position(tabID)?.isMuted ?? !succeeded)))
-			}
-		}
-
-		Pullback(\.event.tabVolumeChanged) { state, value in
-			let (tabID, volume) = value
-			let normalized = Self.normalized(volume)
-			state.tabVolumes[tabID] = normalized < 1 ? normalized : nil
-			return .none
-		}
-
-		Pullback(\.media.event.changed) { state, _ in
-			let tabs = state.audioTabIDs
-			state.tabVolumes = state.tabVolumes.filter { tabs.contains($0.key) }
-
-			let candidates = Set(state.media.visibleSources.map(\.id.tabID))
-				.union(state.mutedTabs)
-				.intersection(tabs)
-			state.mutedTabs = MainActor.assumeIsolated { [client] in
-				Set(candidates.filter { client.position($0)?.isMuted == true })
-			}
-
-			// A tab's page can be created again (a crash or a profile move): it starts at full volume.
-			let volumes = state.tabVolumes.filter { id, _ in
-				state.media.visibleSources.contains { $0.id.tabID == id }
-			}
-			guard state.supportsTabVolume, !volumes.isEmpty
-			else { return .none }
-
-			return .run { @MainActor [client] _ in
-				for (tabID, volume) in volumes {
-					try? client.setVolume(tabID, volume)
+				// A tab's page can be created again (a crash or a profile move): it starts at full volume.
+				let volumes = state.tabVolumes.filter { id, _ in
+					state.media.visibleSources.contains { $0.id.tabID == id }
 				}
+				guard state.supportsTabVolume, !volumes.isEmpty
+				else { return .none }
+
+				return .run { @MainActor [client] _ in
+					for (tabID, volume) in volumes {
+						try? client.setVolume(tabID, volume)
+					}
+				}
+			}
+		}
+
+		WindowDelegate(\.setTabMuted) { _, _, value in
+			.send(.appMedia(.ui(.setTabMuted(value.0, value.1))))
+		}
+
+		WindowDelegate(\.setTabVolume) { _, _, value in
+			.send(.appMedia(.ui(.setTabVolume(value.0, value.1))))
+		}
+
+		CombineReducers(filter: \.appMedia) {
+			Pullback(\.appMedia.ui.setTabMuted) { state, value in
+				let (tabID, isMuted) = value
+				guard state.media.isAvailable, state.hasOrdinaryTab(tabID)
+				else { return .none }
+
+				return .run { @MainActor [client] send in
+					let succeeded = (try? client.setMuted(tabID, isMuted)) != nil
+					let fallback = succeeded ? isMuted : !isMuted
+					send(.appMedia(.event(.mediaMuteChanged(tabID, client.position(tabID)?.isMuted ?? fallback))))
+				}
+			}
+
+			Pullback(\.appMedia.event.mediaMuteChanged) { state, value in
+				let (tabID, isMuted) = value
+				if isMuted {
+					state.mutedTabs.insert(tabID)
+				} else {
+					state.mutedTabs.remove(tabID)
+				}
+				return .none
+			}
+
+			Pullback(\.appMedia.ui.setTabVolume) { state, value in
+				let (tabID, requested) = value
+				guard
+					state.supportsTabVolume,
+					requested.isFinite,
+					state.hasOrdinaryTab(tabID)
+				else { return .none }
+
+				let volume = Self.normalized(requested)
+				let previous = state.tabVolumes[tabID] ?? 1
+				guard volume != previous else { return .none }
+
+				// The slider follows the drag at once; a refusal puts it back.
+				state.tabVolumes[tabID] = volume < 1 ? volume : nil
+
+				// Turning a muted tab up unmutes it, as the system volume does.
+				let unmutes = volume > 0 && state.mutedTabs.contains(tabID)
+
+				return .run { @MainActor [client] send in
+					do {
+						try client.setVolume(tabID, volume)
+					} catch {
+						send(.appMedia(.event(.tabVolumeChanged(tabID, previous))))
+						return
+					}
+					guard unmutes else { return }
+
+					let succeeded = (try? client.setMuted(tabID, false)) != nil
+					send(.appMedia(.event(.mediaMuteChanged(tabID, client.position(tabID)?.isMuted ?? !succeeded))))
+				}
+			}
+
+			Pullback(\.appMedia.event.tabVolumeChanged) { state, value in
+				let (tabID, volume) = value
+				let normalized = Self.normalized(volume)
+				state.tabVolumes[tabID] = normalized < 1 ? normalized : nil
+				return .none
 			}
 		}
 	}
@@ -162,8 +155,15 @@ extension AppFeature.State {
 	}
 
 	internal var tabAudioPresentation: TabAudioPresentation {
+		let fallback: SidebarItem.Audio? = media.isAvailable ? .init(volume: supportsTabVolume ? 1 : nil) : nil
+
+		// Read for every action: with nothing playing, muted or turned down, no tab has a row.
+		let visibleSources = media.visibleSources
+		guard !visibleSources.isEmpty || !mutedTabs.isEmpty || !tabVolumes.isEmpty
+		else { return .init(tabs: [:], fallback: fallback) }
+
 		let playing = Set(
-			media.visibleSources
+			visibleSources
 				.filter { $0.playback == .playing && !$0.isPrivate }
 				.map(\.id.tabID)
 		)
@@ -178,10 +178,7 @@ extension AppFeature.State {
 				volume: volume(id)
 			)
 		}
-		return .init(
-			tabs: tabs,
-			fallback: media.isAvailable ? .init(volume: supportsTabVolume ? 1 : nil) : nil
-		)
+		return .init(tabs: tabs, fallback: fallback)
 	}
 
 	/// Private windows can't mute their tabs, so their rows show no speaker.

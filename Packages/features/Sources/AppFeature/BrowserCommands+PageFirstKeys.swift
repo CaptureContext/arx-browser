@@ -19,7 +19,7 @@ extension BrowserCommands {
 			event.type == .keyDown,
 			// An older engine follows ⌘ keys only, and a shortcut without ⌘ stays Arx's; one that
 			// follows every key Arx can bind takes ⌃ keys and F-keys too (DEV-1332).
-			event.modifierFlags.contains(.command) || store.settings.followsAllShortcutKeys,
+			event.modifierFlags.contains(.command) || store.settings.shortcuts.followsAllShortcutKeys,
 			!Self.developerToolsHaveFocus,
 			let window = NSApplication.shared.keyWindow,
 			let responder = window.firstResponder as? NSView,
@@ -45,7 +45,7 @@ extension BrowserCommands {
 			resolution: resolution(for: action, event: event),
 			url: pageURL?(page)
 		)
-		store.send(.ui(.pageFirstKeyPressed(press)))
+		store.send(.siteShortcuts(.ui(.pageFirstKeyPressed(press))))
 
 		// Delayed: Arx keeps the press until the window ends, or the second press (DEV-1332).
 		if store.siteShortcuts.holds(press.key) {
@@ -79,10 +79,10 @@ extension BrowserCommands {
 
 		let event = offeredEvents.removeValue(forKey: key)
 		if consumed {
-			store.send(.ui(.pageUsedKey(key)))
+			store.send(.siteShortcuts(.ui(.pageUsedKey(key))))
 			return false
 		}
-		store.send(.ui(.pageLeftKey(key)))
+		store.send(.siteShortcuts(.ui(.pageLeftKey(key))))
 		guard let event else { return false }
 
 		// Only the latest press decides where a held key's repeats go.
@@ -102,7 +102,7 @@ extension BrowserCommands {
 			let resolution = store.settings.shortcutConflictChoices.resolution(
 				for: command,
 				shortcut: shortcut,
-				followsAllKeys: store.settings.followsAllShortcutKeys
+				followsAllKeys: store.settings.shortcuts.followsAllShortcutKeys
 			)
 			return resolution != .arx && isEnabled(command) ? .command(command) : nil
 		}
@@ -125,7 +125,7 @@ extension BrowserCommands {
 		return store.settings.shortcutConflictChoices.resolution(
 			for: command,
 			shortcut: shortcut,
-			followsAllKeys: store.settings.followsAllShortcutKeys
+			followsAllKeys: store.settings.shortcuts.followsAllShortcutKeys
 		)
 	}
 
@@ -183,7 +183,7 @@ extension BrowserCommands {
 
 		for press in released {
 			guard let event = heldEvents.removeValue(forKey: press.key) else {
-				store.send(.ui(.heldKeyDropped(press.key)))
+				store.send(.siteShortcuts(.ui(.heldKeyDropped(press.key))))
 				continue
 			}
 			let focused = NSApplication.shared.keyWindow.flatMap { window in
@@ -195,10 +195,10 @@ extension BrowserCommands {
 				currentURL: focused.flatMap { pageURL?($0) }
 			)
 			else {
-				store.send(.ui(.heldKeyDropped(press.key)))
+				store.send(.siteShortcuts(.ui(.heldKeyDropped(press.key))))
 				continue
 			}
-			store.send(.ui(.heldKeyDelivered(press)))
+			store.send(.siteShortcuts(.ui(.heldKeyDelivered(press))))
 			offeredEvents[press.key] = event
 			releasingEvent = event
 			if heldPageFirstKey?.timestamp == event.timestamp {
@@ -233,7 +233,7 @@ extension BrowserCommands {
 		guard let arrived = pageFocusArrivals.note(page, windowBecameKey: windowBecameKey)
 		else { return }
 
-		store.send(.ui(.pageTookKeyFocus(arrived)))
+		store.send(.siteShortcuts(.ui(.pageTookKeyFocus(arrived))))
 	}
 }
 

@@ -136,7 +136,7 @@ internal struct AutomationCloseTests {
 
 		// A stale ordinary completion must not clear the operation's token-owned guard.
 		if ["source", "navigation"].contains(change) {
-			fixture.store.send(.main(.event(.closePermissionDenied(fixture.tab.id))))
+			fixture.store.send(.main(.tabClose(.event(.closePermissionDenied(fixture.tab.id)))))
 			#expect(fixture.store.main.pendingTabCloses.contains(fixture.tab.id))
 		}
 		release.continuation.yield(true)

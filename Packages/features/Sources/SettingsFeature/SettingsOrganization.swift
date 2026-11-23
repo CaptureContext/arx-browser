@@ -4,10 +4,76 @@ import BrowserWorkspaceClient
 import WorkspaceSync
 import _ComposableArchitecture
 
+/// Profiles and spaces: the editor sheet that adds, renames and removes them, and the change on its
+/// way to AppFeature, which applies it to the workspace (`delegate(.changeOrganization)`) and
+/// answers with `organizationChanged` or `organizationChangeFailed`.
 @Reducer
-internal struct SettingsOrganization {
-	internal typealias State = SettingsFeature.State
-	internal typealias Action = SettingsFeature.Action
+public struct SettingsOrganization {
+	@ObservableState
+	public struct State: Equatable {
+		public var organizationEditor: OrganizationEditor
+		public var organizationEditorIsPresented: Bool
+		public var isManagingOrganization: Bool
+		public var organizationError: String?
+
+		/// Erasing a profile's website data can be offered: AppFeature sets it.
+		public var retirementAvailable: Bool
+
+		public init(
+			organizationEditor: OrganizationEditor = .init(),
+			organizationEditorIsPresented: Bool = false,
+			isManagingOrganization: Bool = false,
+			organizationError: String? = nil,
+			retirementAvailable: Bool = false
+		) {
+			self.organizationEditor = organizationEditor
+			self.organizationEditorIsPresented = organizationEditorIsPresented
+			self.isManagingOrganization = isManagingOrganization
+			self.organizationError = organizationError
+			self.retirementAvailable = retirementAvailable
+		}
+	}
+
+	@CasePathable
+	public enum Action: Sendable {
+		case ui(UI)
+		case event(Event)
+		case delegate(Delegate)
+		case observation(Observation)
+
+		@CasePathable
+		public enum UI: Sendable {
+			case editOrganization(OrganizationEditor)
+			case organizationEditorChanged(OrganizationEditor)
+			case dismissOrganizationEditor
+			case organizationEditorPresented(Bool)
+			case submitOrganizationEditor
+
+			/// Retry on a profile whose removal didn't finish. AppFeature's ProfileRetirement handles
+			/// it; nothing here does.
+			case retryProfileRetirement(Profile.ID)
+			case changeOrganization(OrganizationChange)
+
+			/// Keep on a profile or space marked for deletion, with everything in it (DEV-1336): clears the
+			/// mark on every Mac and cancels the removal.
+			case keepMarked(Set<UUID>)
+		}
+
+		@CasePathable
+		public enum Event: Sendable {
+			case organizationChanged
+			case organizationChangeFailed(String)
+		}
+
+		@CasePathable
+		public enum Delegate: Sendable {
+			case retireProfile(Profile.ID)
+			case changeOrganization(OrganizationChange)
+		}
+
+		@CasePathable
+		public enum Observation: Sendable {}
+	}
 
 	@Dependency(\.uuid)
 	private var uuid
@@ -18,9 +84,9 @@ internal struct SettingsOrganization {
 	@Dependency(\.workspaceSync)
 	private var sync
 
-	internal init() {}
+	public init() {}
 
-	internal var body: some ReducerOf<Self> {
+	public var body: some ReducerOf<Self> {
 		Pullback(\.ui.editOrganization) { state, editor in
 			guard !state.isManagingOrganization else { return .none }
 			state.organizationEditor = editor

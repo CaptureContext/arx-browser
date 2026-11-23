@@ -253,14 +253,15 @@ public struct LittleArxFeature {
 	}
 
 	public var body: some ReducerOf<Self> {
-		Pullback(\.viewer) { state, action in
+		// The viewer's reducer is built with the body rather than on every action.
+		Pullback(\.viewer) { [viewer = ViewerItemFeature().cached()] state, action in
 			if state.peekID != nil, case .ui = action { return .none }
-			return ViewerItemFeature()
+			return viewer
 				._reduce(into: &state.viewer, action: action)
 				.map(Action.viewer)
 		}
 
-		Scope(state: \.commandBar, action: \.commandBar) { CommandBarFeature() }
+		Scope(state: \.commandBar, action: \.commandBar) { CommandBarFeature().cached() }
 
 		Pullback(\.ui.task) { state in
 			guard state.peekID == nil else { return .none }
@@ -526,23 +527,24 @@ public struct LittleArxFeature {
 			}
 		}
 
-		Pullback(\.navigateFromCommandBar) { state, value in
+		Pullback(\.navigateFromCommandBar) { [viewer = ViewerItemFeature().cached()] state, value in
 			let (url, source) = value
 			guard source.matches(state) else { return .none }
 			if state.isCommandOnly {
 				state.isCommandOnly = false
 				state.tab.restoration.url = url
-				return ViewerItemFeature()
+				return viewer
 					._reduce(into: &state.viewer, action: .show(state.tab))
 					.map(Action.viewer)
 			}
 
-			return ViewerItemFeature()
+			return viewer
 				._reduce(into: &state.viewer, action: .ui(.command(.navigate(url))))
 				.map(Action.viewer)
 		}
 
-		Pullback(\.dispatchCommand) { state, value in
+		// The local command runs through a cached LittleArxFeature, built on the first command.
+		Pullback(\.dispatchCommand) { [little = LittleArxFeature().cached()] state, value in
 			let (command, source) = value
 			guard
 				source == nil || source?.matches(state) == true,
@@ -588,7 +590,7 @@ public struct LittleArxFeature {
 			}
 
 
-			return LittleArxFeature()._reduce(into: &state, action: action)
+			return little._reduce(into: &state, action: action)
 		}
 
 		Pullback(\.viewer.delegate.navigation) { state, value in

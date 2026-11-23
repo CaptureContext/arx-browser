@@ -85,7 +85,7 @@ internal enum TabUnloadSmoke {
 		print("ARX_TAB_UNLOAD_PHASE_HISTORY")
 
 		// Another tab hides the first one: its page leaves the window.
-		store.send(.ui(.openURLInSpace(otherURL, store.main.sidebar.spaceID, .mainBrowser)))
+		store.send(.routing(.ui(.openURLInSpace(otherURL, store.main.sidebar.spaceID, .mainBrowser))))
 		try await wait(or: .notHidden) {
 			store.main.viewer.item.tab.map { $0.id != tab.id } == true
 			&& !store.withState { $0.tabsOnScreen.contains(tab.id) }
@@ -105,7 +105,7 @@ internal enum TabUnloadSmoke {
 		else { throw Failure.lostState }
 		print("ARX_TAB_UNLOAD_PHASE_UNLOADED")
 
-		store.send(.unloadIdleTabs)
+		store.send(.tabLifecycle(.unloadIdleTabs))
 		try await wait(or: .notMarked) {
 			store.main.sidebar.unloadedTabs.contains(tab.id)
 			&& store.main.sidebar.tabItem(tab.id)?.isUnloaded == true
@@ -199,7 +199,7 @@ internal enum TabUnloadSmoke {
 		try await client.command(tab, .forward)
 		try await wait(or: .historyLost) { shows(store, title: secondTitle) }
 
-		store.send(.ui(.openURLInSpace(otherURL, store.main.sidebar.spaceID, .mainBrowser)))
+		store.send(.routing(.ui(.openURLInSpace(otherURL, store.main.sidebar.spaceID, .mainBrowser))))
 		try await wait(or: .notHidden) {
 			store.main.viewer.item.tab.map { $0.id != tab } == true
 			&& !store.withState { $0.tabsOnScreen.contains(tab) }
@@ -208,7 +208,7 @@ internal enum TabUnloadSmoke {
 		print("ARX_TAB_UNLOAD_PHASE_ARCHIVE_UNLOADED")
 
 		// The close an automatic archive makes, for a tab that isn't due by the clock here.
-		store.send(.main(.ui(.archiveSelectedTabs([tab]))))
+		store.send(.main(.tabArchiving(.ui(.archiveSelectedTabs([tab])))))
 		try await wait(or: .notArchived) {
 			store.main.sidebar.organization.tabs[id: tab] == nil
 			&& store.main.sidebar.organization.archive.contains { $0.tab.id == tab }
@@ -242,7 +242,7 @@ internal enum TabUnloadSmoke {
 		otherURL: URL,
 		seconds: Double
 	) async throws {
-		store.send(.ui(.openURLInSpace(url, store.main.sidebar.spaceID, .mainBrowser)))
+		store.send(.routing(.ui(.openURLInSpace(url, store.main.sidebar.spaceID, .mainBrowser))))
 		try await wait(or: .liveConnectionNotOpened) { shows(store, title: title) }
 		guard let live = store.main.viewer.item.tab else { throw Failure.liveConnectionNotOpened }
 		print("ARX_TAB_UNLOAD_PHASE_LIVE_OPEN")
@@ -253,7 +253,7 @@ internal enum TabUnloadSmoke {
 			components?.queryItems = [.init(name: "recent", value: String(index))]
 			guard let recent = components?.url else { throw Failure.missingConfiguration }
 
-			store.send(.ui(.openURLInSpace(recent, store.main.sidebar.spaceID, .mainBrowser)))
+			store.send(.routing(.ui(.openURLInSpace(recent, store.main.sidebar.spaceID, .mainBrowser))))
 			try await wait(or: .notHidden) {
 				store.main.viewer.item.tab.map { $0.id != live.id } == true
 				&& store.main.viewer.item.navigation.url == recent
@@ -292,7 +292,7 @@ internal enum TabUnloadSmoke {
 		title: String,
 		typedTitle: String
 	) async throws {
-		store.send(.ui(.openURLInSpace(url, store.main.sidebar.spaceID, .mainBrowser)))
+		store.send(.routing(.ui(.openURLInSpace(url, store.main.sidebar.spaceID, .mainBrowser))))
 		try await wait(or: .missingPage) { shows(store, title: title) }
 		guard let tab = store.main.viewer.item.tab, let native = window() else { throw Failure.missingPage }
 

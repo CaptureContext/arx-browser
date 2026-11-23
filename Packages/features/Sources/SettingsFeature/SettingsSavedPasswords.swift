@@ -5,12 +5,12 @@ import _ComposableArchitecture
 /// Only profiles Settings lists can open it; private profiles never appear there.
 @Reducer
 internal struct SettingsSavedPasswords {
-	internal typealias State = SettingsFeature.State
-	internal typealias Action = SettingsFeature.Action
+	internal typealias State = SettingsProfileData.State
+	internal typealias Action = SettingsProfileData.Action
 
 	internal var body: some ReducerOf<Self> {
 		Pullback(\.ui.showSavedPasswords) { state, id in
-			guard let profile = state.extensionProfiles.first(where: { $0.id == id })
+			guard let profile = state.profiles.first(where: { $0.id == id })
 			else { return .none }
 
 			state.savedPasswords = .init(profileID: profile.id, profileName: profile.name)
@@ -31,7 +31,7 @@ internal struct SettingsSavedPasswords {
 
 		// A profile's addresses and payment cards (DEV-893), the same way.
 		Pullback(\.ui.showAutofill) { state, id in
-			guard let profile = state.extensionProfiles.first(where: { $0.id == id })
+			guard let profile = state.profiles.first(where: { $0.id == id })
 			else { return .none }
 
 			state.autofillData = .init(profileID: profile.id, profileName: profile.name)
@@ -51,7 +51,7 @@ internal struct SettingsSavedPasswords {
 		}
 
 		// A profile that went away takes its passwords sheet with it.
-		Pullback(\.configureExtensions) { state, profiles in
+		Pullback(\.profilesChanged) { state, profiles in
 			if let id = state.autofillData?.profileID, !profiles.contains(where: { $0.id == id }) {
 				state.autofillData = nil
 			}

@@ -47,13 +47,13 @@ internal struct CrossProfileUndoTests {
 
 		let profile = Profile.ID(rawValue: UUID(800))
 		let destination = Space.ID(rawValue: UUID(801))
-		await store.send(.settings(.delegate(.changeOrganization(.createProfile(profile, name: "Move smoke"))))).finish()
-		await store.send(.settings(.delegate(.changeOrganization(.createSpace(
+		await store.send(.settings(.organization(.delegate(.changeOrganization(.createProfile(profile, name: "Move smoke")))))).finish()
+		await store.send(.settings(.organization(.delegate(.changeOrganization(.createSpace(
 			destination,
 			profileID: profile,
 			name: "Move smoke",
 			icon: .stack
-		))))).finish()
+		)))))).finish()
 		#expect(store.main.sidebar.organization.spaces.ids.contains(destination))
 
 		let before = Set(store.workspace.folders.ids)
@@ -61,13 +61,13 @@ internal struct CrossProfileUndoTests {
 		let root = try #require(store.workspace.folders.first { !before.contains($0.id) })
 		await store.send(.main(.sidebar(.ui(.sidebar(.newFolder(.folder(root.id.rawValue))))))).finish()
 		let nested = try #require(store.workspace.folders.first { !before.contains($0.id) && $0.id != root.id })
-		await store.send(.main(.transferTabs([.tab(original.id.rawValue)], .inside(.folder(root.id.rawValue)), sourceSpace))).finish()
-		await store.send(.main(.transferTabs([.tab(second.id.rawValue)], .inside(.folder(nested.id.rawValue)), sourceSpace))).finish()
+		await store.send(.main(.transfer(.transferTabs([.tab(original.id.rawValue)], .inside(.folder(root.id.rawValue)), sourceSpace)))).finish()
+		await store.send(.main(.transfer(.transferTabs([.tab(second.id.rawValue)], .inside(.folder(nested.id.rawValue)), sourceSpace)))).finish()
 		#expect(store.workspace.folders[id: nested.id]?.children.contains(.tab(second.id)) == true)
 
-		await store.send(.main(.transferTabs([.folder(root.id.rawValue)], nil, destination))).finish()
+		await store.send(.main(.transfer(.transferTabs([.folder(root.id.rawValue)], nil, destination)))).finish()
 		let forward = try #require(store.main.pendingTabMove)
-		await store.send(.main(.ui(.confirmProfileMove))).finish()
+		await store.send(.main(.transfer(.ui(.confirmProfileMove)))).finish()
 		let transferred = forward.plan.replacements.map(\.destination)
 		#expect(!store.main.transferInProgress)
 		#expect(transferred.allSatisfy { store.workspace.tabs.ids.contains($0.id) && engine.isOpen($0.id) })
@@ -78,7 +78,7 @@ internal struct CrossProfileUndoTests {
 		#expect(reverse.isUndo)
 		let restored = reverse.plan.replacements.map(\.destination)
 		engine.change(transferred.map(\.id), onNextPreparation: change)
-		await store.send(.main(.ui(.confirmProfileMove))).finish()
+		await store.send(.main(.transfer(.ui(.confirmProfileMove)))).finish()
 
 		guard restores else {
 			#expect(restored.allSatisfy { !store.workspace.tabs.ids.contains($0.id) && !engine.isOpen($0.id) })

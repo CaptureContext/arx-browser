@@ -600,10 +600,7 @@ public struct AppFeature {
 
 		/// The command bar Page PiP's address opens (DEV-1124).
 		case pagePictureInPictureCommandBar(CommandBarFeature.Action)
-		case configureMedia
 		case resumeTabPresentation(TabPresentationContext)
-		case configureCapture
-		case prepareCapture(UUID)
 		case captureSessions(IdentifiedActionOf<PageCaptureFeature>)
 
 		/// Hide Element's mode on its pages (DEV-1298).
@@ -613,14 +610,8 @@ public struct AppFeature {
 		/// Reads the bundled !bang list once, off the main actor.
 		case loadBangs
 
-		/// Starts checking for tabs to archive automatically, now and then every few minutes.
-		case startTabArchiving
-
 		/// Archives unpinned tabs left unviewed longer than their profile allows.
 		case archiveInactiveTabs
-
-		/// A Little Arx window due for archiving had its page read for something typed (DEV-1138).
-		case littleArxArchiveChecked(UUID, BrowserCore.Tab.ID, holdsDraft: Bool)
 
 		/// Prepares the profiles windows show, then looks for idle profiles to release every
 		/// sweep interval (DEV-880). Sent once at launch.
@@ -629,40 +620,22 @@ public struct AppFeature {
 		/// Releases the loaded profiles nothing has used for the grace period.
 		case releaseIdleProfiles(ProfileRelease)
 
-		/// Starts unloading idle tabs: every minute, and when memory pressure turns critical
-		/// (DEV-873).
-		case startTabUnloading
-
-		/// Unloads the tabs closed windows held that no open window, Peek, Little Arx or agent
-		/// holds now (DEV-1104).
-		case releaseWindowlessTabs
-
-		/// Unloads hidden tabs past Settings' delay, or every one the rules allow while memory
-		/// pressure is critical.
-		case unloadIdleTabs
-
-		/// Starts tracking the tabs agents opened and tidying unused ones, every minute the Mac
-		/// is awake (DEV-1022). Sent once at launch, with `ARX_AGENT_TABS` on.
-		case startAgentTabs
-
-		/// A minute of awake time passed: agent tabs unused past Settings' delay go to the archive.
-		case tidyAgentTabs
 		case automation(AutomationAction)
+
+		/// Keys a site may take before Arx (DEV-1264, DEV-1073, DEV-1332).
+		case siteShortcuts(SiteShortcutsAction)
+
+		/// Copy and Share of links, and the link toast that reports them (DEV-769).
+		case linkActions(LinkActionsAction)
 		case history(ProfileHistoryAction)
 		case peeks(IdentifiedActionOf<PeekFeature>)
-		case resetPeekPresentation(UUID, tabID: BrowserCore.Tab.ID, generation: Int)
-		case finishResetPeekPresentation(UUID, tabID: BrowserCore.Tab.ID, generation: Int)
 
-		/// Shows a page's new tab, the engine's own page with its opener, in a Peek over `source`
-		/// (DEV-1312).
-		case peekNewContents(BrowserCore.Tab, PeekFeature.Source, origin: CGPoint?)
 		case finishSavedPageReset(
 			sourceID: UUID,
 			tabID: BrowserCore.Tab.ID,
 			requestID: UUID,
 			wasUnloaded: Bool
 		)
-		case processRouteQueue
 
 		/// Writes the coalesced workspace snapshot.
 		case flushWorkspaceSave
@@ -674,9 +647,6 @@ public struct AppFeature {
 		/// Sent once at launch.
 		case recordInstallDate
 
-		/// Starts receiving the Chrome Web Store's install requests (DEV-765).
-		case observeWebstoreInstalls
-
 		/// Opens the Chrome Web Store in a new Little Arx of this profile, in front (DEV-765, DEV-801,
 		/// DEV-1317).
 		case openWebstore(Profile.ID)
@@ -684,26 +654,6 @@ public struct AppFeature {
 		/// Share…: the page's plain address, with its title as the subject (DEV-818).
 		case sharePage(LinkCopyItem, sourceWindowID: UUID)
 
-		/// Open Link in New Window: a window on that space with the link in a new tab (DEV-815).
-		case openInNewWindow(URL, Space.ID)
-
-		/// Open in New Tab from the link menu, kept behind the page (DEV-952): a new tab right
-		/// after the tab `opener` names, loading without being shown.
-		case openLinkInBackgroundTab(URL, opener: BrowserCore.Tab.ID, windowID: UUID)
-
-		/// Open in Main Window, from a link in Little Arx: a new tab on that space in the main
-		/// window, the one way a Little Arx link reaches it (DEV-855).
-		case openInMainWindow(URL, Space.ID)
-
-		/// Open Link in Private Window (DEV-815). Its downloads follow the source's ordinary
-		/// profile, when known, as a private window opened from that window's would.
-		case openInPrivateWindow(URL, opener: Profile.ID?)
-
-		/// Download Linked File, Download Image, Video or Audio, in an ordinary profile (DEV-814, DEV-815).
-		case downloadURL(URL, Profile.ID)
-
-		/// Download Linked File from the link menu, with the link's page as its referrer (DEV-851).
-		case downloadLink(BrowserLinkContext)
 		case littleWindows(IdentifiedActionOf<LittleArxFeature>)
 
 		/// Private Little Arx windows, an internal capability (DEV-1323).
@@ -720,12 +670,53 @@ public struct AppFeature {
 		case provisionalProfile(ProvisionalProfileAction)
 		case browserDataExport(BrowserDataExportAction)
 
-		/// Presents onboarding on launch until the user finishes, skips or closes it.
-		case presentOnboardingIfNeeded
 		case main(MainFeature.Action)
 		case windows(IdentifiedActionOf<MainFeature>)
 		case chats(IdentifiedActionOf<ChatFeature>)
 		case chat(AppChatAction)
+		/// Media across windows: the media library, mute and volume, and the media that follows
+		/// the windows and the app's activity.
+		case appMedia(AppMediaAction)
+
+		/// `arx://` links and commands (DEV-929).
+		case arxLinks(ArxLinksAction)
+
+		/// Little Arx windows: opening, promoting, and following their pages and the desktop Space.
+		case littleArx(LittleArxAction)
+
+		/// Links routed into Arx and the routing inbox.
+		case routing(RoutingAction)
+
+		/// Page Picture in Picture: the floating page, its header, address and space moves.
+		case pictureInPicture(PagePictureInPictureAction)
+
+		/// Quitting and relaunching, with the questions asked first.
+		case quit(AppQuitAction)
+
+		/// Extensions outside Settings: the site menu's items and the Chrome Web Store.
+		case extensions(AppExtensionsAction)
+
+		/// Opening, closing and promoting Peeks.
+		case peekPresentation(PeekPresentationAction)
+
+		/// Unloading idle and windowless tabs, and starting the archive timer.
+		case tabLifecycle(TabLifecycleAction)
+
+		/// The page menu and its documents, and the engine's context menus.
+		case pageMenus(PageMenusAction)
+
+		/// Capturing a page, a region or the device, and closing the capture window.
+		case capture(AppCaptureAction)
+
+		/// Opening and closing private windows.
+		case privateWindows(PrivateWindowsAction)
+
+		/// Presenting, opening and closing onboarding's window.
+		case onboardingHost(OnboardingHostAction)
+
+		/// Opening the downloads panel and configuring downloads at launch.
+		case appDownloads(AppDownloadsAction)
+
 		case ui(UI)
 		case event(Event)
 		case delegate(Delegate)
@@ -733,125 +724,12 @@ public struct AppFeature {
 
 		@CasePathable
 		public enum UI: Sendable {
-			case peekTab(BrowserCore.Tab.ID, sourceWindowID: UUID, sourcePaneID: UUID)
-			case peekURL(URL, sourceWindowID: UUID, sourcePaneID: UUID)
-			case peekURLFromSource(URL, PeekFeature.Source, origin: CGPoint? = nil)
-			case dismissPeek(windowID: UUID)
-			case promotePeek(windowID: UUID, destination: PeekDestination)
-			case copyLinks(
-				LinkCopyMode,
-				items: [LinkCopyItem]? = nil,
-				preferredRuleID: UUID? = nil,
-				sourceWindowID: UUID? = nil,
-				sourcePaneID: UUID? = nil
-			)
-			case shareProxyLinks(
-				items: [LinkCopyItem]? = nil,
-				preferredRuleID: UUID? = nil,
-				sourceWindowID: UUID? = nil,
-				sourcePaneID: UUID? = nil
-			)
-
-			/// Shares links as they are, as the site menu's Share does.
-			case shareLinks(items: [LinkCopyItem], sourceWindowID: UUID)
-
 			/// The site menu of a Little Arx or Page PiP window (DEV-1257).
 			case floatingSiteMenu(FloatingSiteMenu.ID, SiteMenuAction)
-			case routeURLs([URL], override: RoutingDestination? = nil, sourceWindowID: UUID? = nil)
-			case openURLInSpace(URL, Space.ID, RoutingWindowMode)
-
-			/// An `arx://` address from another app, or a Shortcuts action (DEV-929).
-			case arxURLCommand(ArxURLCommand)
-
-			/// Open in the `arx://` link confirmation (DEV-929).
-			case confirmArxLink(UUID)
-
-			/// Cancel in the `arx://` link confirmation (DEV-929).
-			case cancelArxLink(UUID)
 
 			/// A script's `show tab`, `reload tab` or `close tab` (DEV-909).
 			case scriptTab(BrowserCore.Tab.ID, ScriptTabAction)
-			case cancelRoute(UUID)
-			case retryRoute(UUID)
-			case chooseRouteDestination(UUID, RoutingDestination)
-			case dismissLinkFeedback
 
-			/// The link toast came on screen, or changed to new feedback: its timer starts.
-			case linkFeedbackShown
-
-			/// The pointer entered or left the link toast; while it's over it, the toast stays.
-			case linkFeedbackHovered(Bool)
-
-			/// A page's view took keyboard focus: the tab was selected, its window became key, or
-			/// focus came back from the sidebar or command bar (DEV-1073).
-			case pageTookKeyFocus(SiteShortcutState.Page)
-
-			/// A key a site may take was pressed on its page (DEV-1264, DEV-1073). Afterwards
-			/// `siteShortcuts.letsThrough` says whether it goes to the page.
-			case pageFirstKeyPressed(SiteShortcutState.Press)
-
-			/// The page used the key it was offered.
-			case pageUsedKey(SiteShortcutState.Key)
-
-			/// The page left the key it was offered; Arx's command runs.
-			case pageLeftKey(SiteShortcutState.Key)
-
-			/// The key monitor gave a held Delayed press to its page (DEV-1332).
-			case heldKeyDelivered(SiteShortcutState.Press)
-
-			/// A held press whose page lost focus or navigated meanwhile: never delivered.
-			case heldKeyDropped(SiteShortcutState.Key)
-			case dismissSiteShortcutNotice
-
-			case openDownloads(UUID? = nil)
-			case downloadsPanelAppeared(UUID)
-
-			/// The Media command: opens the Library's Media page in this window, or the nearest ordinary one.
-			case openMediaLibrary(UUID?)
-
-			/// The mute button on a Media row.
-			case toggleMediaMute(BrowserCore.Tab.ID)
-
-			/// A click on a muted Media row whose page left its media session.
-			case returnToMutedMedia(BrowserCore.Tab.ID)
-
-			/// A tab's speaker, menu or Media row mutes or unmutes it (DEV-800).
-			case setTabMuted(BrowserCore.Tab.ID, Bool)
-
-			/// A tab's volume slider, 0 to 1 (DEV-800).
-			case setTabVolume(BrowserCore.Tab.ID, Double)
-
-			/// Capture Page… (the whole page, or its visible area when the engine can't take it whole)
-			/// or, with `region`, Capture Area….
-			case capturePage(CommandTarget, source: CaptureSource? = nil, region: Bool)
-
-			/// The developer header's device capture: the visible page, framed as a device on a
-			/// gradient, or a phone-shaped slice of it in Portrait Mode (DEV-757).
-			case captureDevice(CommandTarget, DeviceCaptureStyle)
-
-			/// Capture Visible Area or Capture Area… in a window's chat + menu: the capture goes
-			/// straight to that window's chat (DEV-798).
-			case capturePageForChat(windowID: UUID, region: Bool)
-			case closeCapture(UUID)
-
-			/// Page Setup… for the paper and orientation Print uses (DEV-795).
-			case pageSetup
-
-			/// Print…: the page as PDF, or the PDF document it shows, in the print panel (DEV-795).
-			case printPage(CaptureSource)
-
-			/// Save Page As… (DEV-795).
-			case savePage(CaptureSource)
-
-			/// Open File… in this window (DEV-795).
-			case openFile(UUID)
-
-			/// An item chosen in a tab's page menu, carried out as that command for the tab (DEV-795).
-			case pageMenu(BrowserCore.Tab.ID, BrowserCommand)
-
-			/// An app item chosen in a tab's context menu, carried out for the host showing the tab
-			/// (DEV-814).
-			case pageContextMenu(BrowserCore.Tab.ID, PageContextAction)
 			case command(BrowserCommand, CommandTarget, source: CommandSource? = nil)
 
 			/// ⌃Tab's recent-tab switcher in this browser window, from the key monitor (DEV-544).
@@ -859,23 +737,14 @@ public struct AppFeature {
 			case openWindow
 			case newWindow
 			case newWindowInSpace(Space.ID)
-			case newPrivateWindow
-			case requestClosePrivateWindow(UUID)
 
 			/// Closing the main or an additional ordinary window: its pages with unsaved input
 			/// are asked first, and it closes once they agree (DEV-1107).
 			case requestCloseWindow(UUID)
 			case closeWindow
 
-			/// The user's Quit command: asks first when Settings say so.
-			case confirmQuit
-			case quit
 			case retrySave
 			case exportWorkspace
-			case exportBrowserData(BrowserDataExportFormat)
-			case openImport
-			case cancelQuit
-			case discardAndQuit
 			case closeAdditionalWindow(UUID)
 
 			/// Reopen Closed Window: the closed window with this ID, or the newest (DEV-908).
@@ -885,26 +754,11 @@ public struct AppFeature {
 			case reopenArchivedTab(ArchivedTab.ID)
 			case focusWindow(UUID)
 			case windowBecameKey
-			case openLittleArx(Space.ID? = nil, URL? = nil)
 			case openSettings
-
-			/// Opens Settings at a listed profile's extensions (the site menu and `arx://extensions`).
-			case openExtensions(Profile.ID)
-
-			/// Opens a listed profile's Extensions sheet on one extension (the site menu, DEV-801).
-			case showExtension(Profile.ID, extensionID: String)
-
-			/// Opens a listed profile's Extensions sheet with the review of an extension's update
-			/// that waits for it (the site menu, DEV-1210).
-			case reviewExtensionUpdate(Profile.ID, extensionID: String)
-
-			/// Opens one extension's options page in its profile (the site menu, DEV-801).
-			case openExtensionOptions(Profile.ID, extensionID: String)
 
 			/// Opens Settings at a listed profile's Site Settings (the site menu).
 			case openSiteSettings(Profile.ID)
 			case closeSettings
-			case openOnboarding
 
 			/// Help › Report a Problem… (DEV-887).
 			case reportProblem
@@ -913,50 +767,9 @@ public struct AppFeature {
 			/// (DEV-1308), or the main one.
 			case sendFeedback(FeedbackHost?)
 
-			/// Opens one onboarding step on its own, from Settings.
-			case openOnboardingStep(OnboardingStep)
-			case closeOnboarding
-
 			/// Leaves page full screen (DEV-949): macOS full screen ended under it, or its window
 			/// is going away.
 			case exitPageFullScreen
-
-			/// Floats the tab's live page in Page PiP (DEV-950), or brings the one floating back
-			/// first.
-			case openPagePictureInPicture(BrowserCore.Tab.ID)
-
-			/// Ends Page PiP; its page returns to its tab, which comes to the front with
-			/// `focusesTab` (Return to Tab).
-			case closePagePictureInPicture(focusesTab: Bool)
-
-			/// Present Tab in Picture in Picture from a tab's menu in `windowID` (DEV-1105): floats
-			/// the tab's page whether or not a window shows it. The tab keeps its place.
-			case presentTabInPictureInPicture(BrowserCore.Tab.ID, windowID: UUID)
-
-			/// Page PiP's Back (DEV-1105).
-			case pagePictureInPictureBack
-
-			/// Page PiP's Forward (DEV-1105).
-			case pagePictureInPictureForward
-
-			/// Page PiP's profile picker (DEV-1105): reopens the floating page in that profile.
-			case pagePictureInPictureSelectProfile(Profile.ID)
-
-			/// Page PiP's Copy, from its address (DEV-1105).
-			case copyPagePictureInPictureURL
-
-			/// A click on Page PiP's address (DEV-1124): edits it in a command bar over it.
-			case editPagePictureInPictureAddress
-
-			/// Page PiP's space picker, or ⌘1–9 while Page PiP is key (DEV-1184): moves the floating
-			/// tab to the space through its window, asking first for a space of another profile.
-			case pagePictureInPictureMoveToSpace(Space.ID)
-
-			/// Move, in Page PiP's question before a move to another profile (DEV-1184).
-			case confirmPagePictureInPictureSpaceMove
-
-			/// Cancel or Escape, in Page PiP's question before a move to another profile (DEV-1184).
-			case cancelPagePictureInPictureSpaceMove
 		}
 
 		@CasePathable
@@ -965,32 +778,7 @@ public struct AppFeature {
 			/// default browser, is read again because it may have changed meanwhile.
 			case applicationBecameActive
 
-			/// The active macOS desktop Space changed, or a Little Arx opened: the Little Arx
-			/// windows (DEV-931), and the main and additional windows (DEV-1186), that are now on
-			/// another desktop Space.
-			case desktopSpaceChanged(littleWindowsElsewhere: Set<UUID>, windowsElsewhere: Set<UUID> = [])
-
-			/// The browser and Little Arx windows now on the display: visible, not minimised, on
-			/// the active OS workspace (DEV-1246).
-			case windowsOnDisplayChanged(Set<UUID>)
-
-			/// Automatic PiP asked for the tab's Page PiP; it's Arx's own if it's opening now.
-			case automaticPagePictureInPictureRequested(BrowserCore.Tab.ID)
-
-			/// Arx stopped being the active app, or became active again with one of its browser
-			/// windows key. Clicking ArxPiP itself activates Arx without a browser window, so it
-			/// doesn't count as coming back to the video (DEV-848).
-			case browserActivityChanged(isActive: Bool)
-
-			/// A browser or Little Arx window began (true) or ended (false) a macOS full-screen
-			/// transition. While its Space moves it can read as covered (DEV-991).
-			case windowFullScreenTransition(UUID, isTransitioning: Bool)
-
-			/// A window's full-screen transition ended a moment ago, long enough for its pages
-			/// to report where they are now.
-			case windowFullScreenTransitionSettled(UUID)
 			case windowGeometryChanged(UUID, BrowserWindowGeometry)
-			case captureCapability(Bool)
 
 			/// A page opened a tab, window or popup. `shiftHeld`: Shift was down when it arrived,
 			/// which with a new tab means ⇧⌘-click or Shift with the middle button (DEV-952).
@@ -1003,35 +791,12 @@ public struct AppFeature {
 				origin: CGPoint? = nil
 			)
 
-			/// The tab's page called `window.close()`, which Blink allows only for a window a
-			/// script opened (ABI49, DEV-855).
-			case pageCloseRequested(BrowserCore.Tab.ID)
-
-			/// A page opened an `arx://` link; Arx asks before following it (DEV-929).
-			case arxLinkFromPage(BrowserExternalLink)
-
 			/// The tab's page entered (true) or left (false) HTML full screen (ABI54, DEV-949).
 			case pageFullScreenChanged(BrowserCore.Tab.ID, Bool)
 
 			/// The tab's site permission prompt for Arx to draw became current (its token), or
 			/// went away (0), while the engine hands prompts over (ABI56, DEV-963).
 			case pagePermissionPromptChanged(BrowserCore.Tab.ID, UInt64)
-
-			/// The tab's window let go of its page, which Page PiP's window now takes (DEV-950).
-			case pagePictureInPictureReleased(BrowserCore.Tab.ID)
-
-			/// Page PiP's window let go of the page, which its tab now takes back (DEV-950).
-			case pagePictureInPictureClosed(BrowserCore.Tab.ID)
-
-			/// The floating page's address, loading and history changed (DEV-1105).
-			case pagePictureInPictureNavigation(BrowserCore.Tab.ID, BrowserNavigation)
-
-			/// A tab no window showed couldn't load to float in Page PiP (DEV-1105).
-			case pagePictureInPictureFailed(BrowserCore.Tab.ID)
-
-			/// Page PiP's address bar opened a typed address in its page (DEV-1124), which history
-			/// counts as typed.
-			case pagePictureInPictureTypedAddressOpened(URL, BrowserCore.Tab.ID)
 
 			/// A click on a notification from the tab's site asked for the tab (ABI55, DEV-885).
 			case pageActivationRequested(BrowserCore.Tab.ID)
@@ -1042,35 +807,6 @@ public struct AppFeature {
 			/// A click on a site's notification finished (ABI55, DEV-885).
 			case notificationClicked(BrowserNotificationClick)
 
-			/// The system's memory pressure changed (DEV-873).
-			case memoryPressureChanged(MemoryPressureLevel)
-
-			/// A tab unloading sweep is about to read and unload, unless a newer one replaced it.
-			case tabUnloadSweepStarted(Int)
-
-			/// A tab unloading sweep read which tabs are loaded and which unloaded (DEV-873).
-			case tabUnloadSweepFinished(
-				loaded: Set<BrowserCore.Tab.ID>,
-				unloaded: Set<BrowserCore.Tab.ID>,
-				at: Date
-			)
-
-			/// A release of closed windows' tabs is about to unload, unless a newer one replaced it.
-			case windowlessTabReleaseStarted(Int)
-
-			/// The wait before asking the engine again about kept tabs is about to start, unless
-			/// a window opening or a newer release replaced it.
-			case windowlessTabReleaseRetryStarted(Int)
-
-			/// A release of closed windows' tabs finished: the tabs no longer waiting (unloaded, or
-			/// with no page), and which tabs are loaded and which unloaded (DEV-1104).
-			case windowlessTabsReleased(
-				released: Set<BrowserCore.Tab.ID>,
-				loaded: Set<BrowserCore.Tab.ID>,
-				unloaded: Set<BrowserCore.Tab.ID>,
-				at: Date
-			)
-
 			/// The tab's page reports a different unread badge (DEV-907).
 			case unreadBadgeChanged(BrowserCore.Tab.ID, UnreadBadge)
 
@@ -1080,82 +816,15 @@ public struct AppFeature {
 			case extensionOptionsRevoked(BrowserExtensionViewOffer)
 			case extensionOptionsSettled(BrowserExtensionViewOffer)
 
-			/// Add to Chrome on the Chrome Web Store, in a page of this request's profile.
-			case webstoreInstallRequested(BrowserWebstoreInstallRequest)
-
-			/// Time for the periodic Chrome Web Store update check (DEV-776).
-			case webstoreUpdateCheckDue
-
-			/// The periodic check let go of the extensions it held.
-			case webstoreUpdateCheckFinished
-
-			/// One profile's periodic check is done (DEV-1210): the updates it turned down for asking
-			/// more permissions, the extensions the store had nothing newer for, and the inventory it
-			/// left, if it could read one.
-			case webstoreUpdatesChecked(
-				Profile.ID,
-				needsReview: [ExtensionUpdateReviews.Review],
-				upToDate: [String],
-				inventory: BrowserExtensionInventory?
-			)
-
-			/// The site menu read a profile's extensions to open one's options page, which
-			/// replaced the authority a sheet on that profile holds; that sheet reads again.
-			case extensionInventoryRead(Profile.ID)
-			case capturePrepared(UUID, UUID, BrowserSessionSnapshot?)
 			case additionalWindowClosed(UUID)
-			case peekPromotionReady(UUID, PeekDestination, automationRequestID: UUID? = nil)
-			case peekPromotionFailed(UUID, String, automationRequestID: UUID? = nil)
-			case peekReleased(UUID, automationRequestID: UUID? = nil)
-			case mediaSurfaceVisibility(UUID, BrowserSurfaceVisibility)
-			case mediaMuteChanged(BrowserCore.Tab.ID, Bool)
 
-			/// The engine refused a volume; the tab's slider goes back to this one (DEV-800).
-			case tabVolumeChanged(BrowserCore.Tab.ID, Double)
-			case downloadsReady
-			case downloadsConfigurationStarted(Int)
-			case retryQuit
-			case quitConfirmed(stopAsking: Bool, acceptedLosses: Int)
-
-			/// Quit, and Don't Ask Again, chosen in the question a quit in progress asks again
-			/// about downloads it would lose (DEV-1130): the warning goes off, and the quit goes on.
-			case quitWarningTurnedOff
-
-			/// The person accepted losing this many downloads in that question, so a retry of the
-			/// same quit, after saving or a tab that changed, doesn't ask about them again.
-			case quitLossesAccepted(Int)
-
-			/// Relaunch's question about downloads it would lose was cancelled (DEV-1115).
-			case relaunchDeclined
 			case globalShortcut(Int, GlobalShortcutEvent)
 			case globalShortcutStarted(Int)
 			case bangsLoaded(BangCatalog)
-			case routingReady
-			case routedSessionReady(UUID, RoutingTarget, BrowserCore.Tab)
-			case routedSessionFailed(UUID, BrowserCore.Tab.ID, String)
-			case linkActionFinished(Int, LinkActionFeedback)
-
-			/// The link toast's time ran out.
-			case linkFeedbackExpired(Int)
-
-			/// The site shortcut toast's time ran out (DEV-1264).
-			case siteShortcutNoticeExpired(Int)
-
-			/// A held Delayed press's window ended without a second press (DEV-1332).
-			case siteShortcutHeldKeyExpired(Int)
-
 			/// The engine's answer to Open Focused Link in Peek.
 			case focusedLinkRead(BrowserFocusedLink)
 
-			/// The window, its private profile and space, and the opener its context was made a
-			/// child of (DEV-956): nil when the opener couldn't be prepared, so the window shows no
-			/// extensions, as its context runs none of that profile's.
-			case privateWindowReady(UUID, Profile.ID, Space.ID, linkedOpener: Profile.ID?)
-
-			/// The window, the private profile it would have had, and why it didn't open.
-			case privateWindowFailed(UUID, Profile.ID, String)
 			case organizationChangeApproved(BrowserOrganization, BrowserOrganization, [BrowserCore.Tab.ID])
-			case privateWindowCloseDecision(UUID, PrivateWindowCloseRequest, Bool)
 
 			/// The pages an ordinary window's close asked agreed, these with unsaved input among
 			/// them by the document that agreed, or one refused (nil) (DEV-1107).
@@ -1188,10 +857,6 @@ public struct AppFeature {
 			/// (DEV-1221).
 			case workspaceSyncReadFailed
 
-			/// The wait onboarding kept after Continue without waiting heard what iCloud had, or
-			/// that sync was turned off (`nil`) (DEV-1215).
-			case onboardingICloudFetched(OnboardingSyncResult?)
-
 			/// Whether every open page a reload would close agreed to (DEV-1004).
 			case workspaceSyncTabClosesDecided([BrowserCore.Tab.ID: SyncClosingPage], approved: Bool)
 
@@ -1208,20 +873,6 @@ public struct AppFeature {
 				BrowserOrganization,
 				BrowserPreferences = .init()
 			)
-			case quitDecision(Bool, [BrowserCore.Tab.ID] = [])
-			case littlePromotionReady(
-				UUID,
-				BrowserCore.Tab,
-				BrowserCore.Tab,
-				Space.ID,
-				automationRequestID: UUID? = nil
-			)
-			case littlePromotionReleased(BrowserCore.Tab, TabPresentationContext)
-			case littlePromotionFailed(UUID, String, automationRequestID: UUID? = nil)
-
-			/// A tab dropped outside every window left it, and its page's old host let go: a Little
-			/// Arx window shows it at this screen point (DEV-793).
-			case tabTornOff(BrowserCore.Tab, Space.ID, CGPoint)
 		}
 
 		@CasePathable
@@ -1249,7 +900,6 @@ public struct AppFeature {
 	@Dependency(\.browserSiteIcons)
 	private var siteIcons
 
-
 	@Dependency(\.quitAuthorization)
 	private var quitAuthorization
 
@@ -1267,13 +917,15 @@ public struct AppFeature {
 	public init() {}
 
 	public var body: some ReducerOf<Self> {
-		Reduce { state, action in
+		// `behavior` is built with the body, once when the body is cached, not inside the closure
+		// on every action.
+		Reduce { [behavior = self.behavior] state, action in
 
 			// Clearing Arx before an import (DEV-833) holds the same line from its first close
 			// question on, so no old page reopens while the clear checks they're all closed.
 			let isRetiring = state.profileRetirement.isBusy || state.migrationClearing != nil
 			guard !isRetiring || action.permittedDuringRetirement else {
-				state.settings.organizationError = String.localized(.appUI.retirement.busy)
+				state.settings.organization.organizationError = String.localized(.appUI.retirement.busy)
 				return .none
 			}
 
@@ -1307,12 +959,12 @@ public struct AppFeature {
 			windowLifecycle
 			quitAndPersistence
 		}
-		.forEach(\.captureSessions, action: \.captureSessions) { PageCaptureFeature() }
-		.forEach(\.peeks, action: \.peeks) { PeekFeature() }
-		.forEach(\.windows, action: \.windows) { MainFeature() }
-		.forEach(\.littleWindows, action: \.littleWindows) { LittleArxFeature() }
-		.forEach(\.chats, action: \.chats) { ChatFeature() }
-		.ifLet(\.onboarding, action: \.onboarding) { OnboardingFeature() }
+		.forEach(\.captureSessions, action: \.captureSessions) { PageCaptureFeature().cached() }
+		.forEach(\.peeks, action: \.peeks) { PeekFeature().cached() }
+		.forEach(\.windows, action: \.windows) { MainFeature().cached() }
+		.forEach(\.littleWindows, action: \.littleWindows) { LittleArxFeature().cached() }
+		.forEach(\.chats, action: \.chats) { ChatFeature().cached() }
+		.ifLet(\.onboarding, action: \.onboarding) { OnboardingFeature().cached() }
 		.recordingViewedTabs()
 		.restartingLittleArxClocks()
 		.recordingUse()
@@ -1376,75 +1028,78 @@ public struct AppFeature {
 
 		private var featureComposition: some ReducerOf<Self> {
 		CombineReducers {
-			ProfileRetirement()
-			MigrationDataClearing()
-			CaptureSessions()
-			HideElementSessions()
-			PageDocuments()
-			PageContextMenus()
-			PageFullScreenPresentation()
-			PagePictureInPicturePresentation()
-			PagePictureInPictureSpaces()
-			AppDownloads()
-			AppTaskManager()
-			AppMedia()
-			RecentlyClosed()
-			AppTabAudio()
-			AppSoundFeedback()
-			NativeContentsPresentation()
-			WebNotifications()
-			ArxURLCommands()
-			ArxLinkConfirmations()
-			ScriptedTabs()
-			OrdinaryTabPresentation()
-			GlobalShortcuts()
-			BundledBangs()
-			TabAutoArchiving()
-			LittleArxAutoArchiving()
-			ProfileLifetime()
-			TabUnloading()
-			BrowserAutomation()
-			AppChats()
-			AutomationSignIn()
-			AutomationPasswords()
-			IncomingURLRouting()
-			RoutingProfilePicking()
-			LinkActions()
-			SiteShortcuts()
-			SiteMenuRouting()
-			FloatingSiteMenuRouting()
-			WebstoreRouting()
-			LittleArxWindows()
-			PrivateLittleArx()
-			MemberSignInWindows()
-			WindowTabMoves()
-			WindowUndoSharing()
-			IndependentWindows()
-			AppUnreadBadges()
-			AgentTabTidying()
-			AppPageNavigation()
-			PrivateWindows()
-			WindowCloseQuestions()
-			OrganizationManagement()
-			CommandRouting()
-			SplitPresentation()
-			WindowPresentationPersistence()
-			SavedPageReset()
-			OnboardingPresentation()
-			WhatsNewPresentation()
-			ProblemReportPresentation()
-			SendFeedbackPresentation()
-			ProvisionalProfileSettlement()
-			DefaultBrowserRefresh()
-			MigrationWorkspace()
-			BrowserDataExporting()
-			SharedPreferences()
-			Scope(state: \.settings, action: \.settings) { SettingsFeature() }
-			Scope(state: \.outsideAgents, action: \.outsideAgents) { OutsideAgents() }
-			Scope(state: \.main, action: \.main) { MainFeature() }
+			ProfileRetirement().cached()
+			MigrationDataClearing().cached()
+			CaptureSessions().cached()
+			HideElementSessions().cached()
+			CombineReducers(filter: \.pageMenus) { PageDocuments().cached() }
+			PageContextMenus().cached()
+			PageFullScreenPresentation().cached()
+			PagePictureInPicturePresentation().cached()
+			PagePictureInPictureSpaces().cached()
+			AppDownloads().cached()
+			AppTaskManager().cached()
+			AppMedia().cached()
+			RecentlyClosed().cached()
+			AppTabAudio().cached()
+			AppSoundFeedback().cached()
+			NativeContentsPresentation().cached()
+			WebNotifications().cached()
+			CombineReducers(filter: \.arxLinks) {
+				ArxURLCommands().cached()
+				ArxLinkConfirmations().cached()
+			}
+			ScriptedTabs().cached()
+			OrdinaryTabPresentation().cached()
+			GlobalShortcuts().cached()
+			BundledBangs().cached()
+			TabAutoArchiving().cached()
+			LittleArxAutoArchiving().cached()
+			ProfileLifetime().cached()
+			TabUnloading().cached()
+			BrowserAutomation().cached()
+			AppChats().cached()
+			AutomationSignIn().cached()
+			AutomationPasswords().cached()
+			CombineReducers(filter: \.routing) { IncomingURLRouting().cached() }
+			CombineReducers(filter: \.profilePicker) { RoutingProfilePicking().cached() }
+			CombineReducers(filter: \.linkActions) { LinkActions().cached() }
+			LinkActionsForwarding().cached()
+			CombineReducers(filter: \.siteShortcuts) { SiteShortcuts().cached() }
+			SiteMenuRouting().cached()
+			FloatingSiteMenuRouting().cached()
+			WebstoreRouting().cached()
+			LittleArxWindows().cached()
+			PrivateLittleArx().cached()
+			MemberSignInWindows().cached()
+			WindowTabMoves().cached()
+			WindowUndoSharing().cached()
+			IndependentWindows().cached()
+			AppUnreadBadges().cached()
+			AgentTabTidying().cached()
+			AppPageNavigation().cached()
+			CombineReducers(filter: \.privateWindows) { PrivateWindows().cached() }
+			WindowCloseQuestions().cached()
+			OrganizationManagement().cached()
+			CommandRouting().cached()
+			SplitPresentation().cached()
+			WindowPresentationPersistence().cached()
+			SavedPageReset().cached()
+			OnboardingPresentation().cached()
+			WhatsNewPresentation().cached()
+			ProblemReportPresentation().cached()
+			SendFeedbackPresentation().cached()
+			ProvisionalProfileSettlement().cached()
+			DefaultBrowserRefresh().cached()
+			MigrationWorkspace().cached()
+			CombineReducers(filter: \.browserDataExport) { BrowserDataExporting().cached() }
+			SharedPreferences().cached()
+			Scope(state: \.settings, action: \.settings) { SettingsFeature().cached() }
+			Scope(state: \.outsideAgents, action: \.outsideAgents) { OutsideAgents().cached() }
+			Scope(state: \.main, action: \.main) { MainFeature().cached() }
 
 			// Last, so it sees every change the reducers above made to the MCP server.
-			OutsideAgentsBridge()
+			OutsideAgentsBridge().cached()
 		}
 	}
 
@@ -1462,74 +1117,76 @@ public struct AppFeature {
 				return .none
 			}
 
-			Pullback(\.ui.openWindow) { state in
-				guard state.openMainWindow() else { return .none }
+			CombineReducers(filter: \.ui) {
+				Pullback(\.ui.openWindow) { state in
+					guard state.openMainWindow() else { return .none }
 
-				state.focusedWindowID = state.main.id
+					state.focusedWindowID = state.main.id
 
-				return .send(.main(.ui(.task)))
-			}
+					return .send(.main(.ui(.task)))
+				}
 
-			Pullback(\.ui.closeWindow) { state in
-				if let close = state.requestPeekHostClose(state.main.id) { return close }
-				state.main.commandBarContext = nil
-				state.main.commandBar.isPresented = false
-				if state.main.commandBar.focusRequest > 0 { state.main.commandBar.focusRequest += 1 }
-				state.discardLinkFeedback(in: state.main.id)
-				state.windowIsOpen = false
+				Pullback(\.ui.closeWindow) { [commandBar = CommandBarFeature().cached()] state in
+					if let close = state.requestPeekHostClose(state.main.id) { return close }
+					state.main.commandBarContext = nil
+					state.main.commandBar.isPresented = false
+					if state.main.commandBar.focusRequest > 0 { state.main.commandBar.focusRequest += 1 }
+					state.discardLinkFeedback(in: state.main.id)
+					state.windowIsOpen = false
 
-				// Closed here rather than through the bar, so its pending request is cancelled here too.
-				let stopSuggestions = CommandBarFeature()._reduce(into: &state.main.commandBar, action: .stopSuggestions)
-				return .merge(
-					stopSuggestions.map { .main(.commandBar($0)) },
-					.send(.main(.viewer(.suspend)))
-				)
-			}
+					// Closed here rather than through the bar, so its pending request is cancelled here too.
+					let stopSuggestions = commandBar._reduce(into: &state.main.commandBar, action: .stopSuggestions)
+					return .merge(
+						stopSuggestions.map { .main(.commandBar($0)) },
+						.send(.main(.viewer(.suspend)))
+					)
+				}
 
-			Pullback(\.ui.newWindowInSpace) { state, spaceID in
-				guard !state.mainWindowWaitsForOnboarding, state.workspace.spaces[id: spaceID] != nil
-				else { return .none }
-				state.appendBrowserWindow(uuid(), spaceID: spaceID)
-				return .none
-			}
-
-			Pullback(\.ui.newWindow) { state in
-
-				// Launch onboarding comes first; a browser window opens when it ends (DEV-838).
-				guard !state.mainWindowWaitsForOnboarding else {
-					state.bringOnboardingForward()
+				Pullback(\.ui.newWindowInSpace) { state, spaceID in
+					guard !state.mainWindowWaitsForOnboarding, state.workspace.spaces[id: spaceID] != nil
+					else { return .none }
+					state.appendBrowserWindow(uuid(), spaceID: spaceID)
 					return .none
 				}
 
-				state.appendBrowserWindow(uuid(), spaceID: state.newWindowSpaceID)
-				return .none
-			}
+				Pullback(\.ui.newWindow) { state in
 
-			Pullback(\.ui.focusWindow) { state, id in
-				let isKnownWindow = id == state.main.id
-				|| state.windows[id: id] != nil
-				|| state.littleWindows[id: id] != nil
+					// Launch onboarding comes first; a browser window opens when it ends (DEV-838).
+					guard !state.mainWindowWaitsForOnboarding else {
+						state.bringOnboardingForward()
+						return .none
+					}
 
-				guard isKnownWindow else { return .none }
-
-				state.focusedWindowID = id
-				return .none
-			}
-
-			Pullback(\.ui.windowBecameKey) { state in
-				state.windowActivationRevision += 1
-				return .none
-			}
-
-			Pullback(\.ui.closeAdditionalWindow) { state, id in
-				if let close = state.requestPeekHostClose(id) { return close }
-				if state.windows[id: id]?.isPrivate == true {
-					return .send(.ui(.requestClosePrivateWindow(id)))
+					state.appendBrowserWindow(uuid(), spaceID: state.newWindowSpaceID)
+					return .none
 				}
-				state.discardLinkFeedback(in: id)
-				state.windows.remove(id: id)
-				if state.focusedWindowID == id { state.focusedWindowID = nil }
-				return .send(.event(.additionalWindowClosed(id)))
+
+				Pullback(\.ui.focusWindow) { state, id in
+					let isKnownWindow = id == state.main.id
+					|| state.windows[id: id] != nil
+					|| state.littleWindows[id: id] != nil
+
+					guard isKnownWindow else { return .none }
+
+					state.focusedWindowID = id
+					return .none
+				}
+
+				Pullback(\.ui.windowBecameKey) { state in
+					state.windowActivationRevision += 1
+					return .none
+				}
+
+				Pullback(\.ui.closeAdditionalWindow) { state, id in
+					if let close = state.requestPeekHostClose(id) { return close }
+					if state.windows[id: id]?.isPrivate == true {
+						return .send(.privateWindows(.ui(.requestClosePrivateWindow(id))))
+					}
+					state.discardLinkFeedback(in: id)
+					state.windows.remove(id: id)
+					if state.focusedWindowID == id { state.focusedWindowID = nil }
+					return .send(.event(.additionalWindowClosed(id)))
+				}
 			}
 		}
 	}
@@ -1551,7 +1208,7 @@ public struct AppFeature {
 				unresumable: downloads.unresumableCount()
 			)
 			guard warns || transfers.unresumable > 0 else {
-				send(.event(.quitConfirmed(stopAsking: false, acceptedLosses: 0)))
+				send(.quit(.event(.quitConfirmed(stopAsking: false, acceptedLosses: 0))))
 				return
 			}
 
@@ -1559,407 +1216,375 @@ public struct AppFeature {
 			case .cancel:
 				if let cancelled { send(cancelled) }
 			case .quit:
-				send(.event(.quitConfirmed(stopAsking: false, acceptedLosses: transfers.unresumable)))
+				send(.quit(.event(.quitConfirmed(stopAsking: false, acceptedLosses: transfers.unresumable))))
 			case .quitAndStopAsking:
-				send(.event(.quitConfirmed(stopAsking: true, acceptedLosses: transfers.unresumable)))
+				send(.quit(.event(.quitConfirmed(stopAsking: true, acceptedLosses: transfers.unresumable))))
 			}
 		}
 	}
 
 	private var quitAndPersistence: some ReducerOf<Self> {
 		CombineReducers {
-			Pullback(\.ui.quit) { state in
-				guard state.unsavedOrganization == nil || state.discardUnsavedChangesOnQuit else {
-					state.quitAfterSaving = true
+			CombineReducers(filter: \.quit) {
+				Pullback(\.quit.ui.quit) { state in
+					guard state.unsavedOrganization == nil || state.discardUnsavedChangesOnQuit else {
+						state.quitAfterSaving = true
 
-					return .send(.ui(.retrySave))
-				}
-				guard !state.checkingQuit else { return .none }
-				state.checkingQuit = true
-				let ids = state.allTabIDs
-				let acceptedLosses = state.quitAcceptedLosses
+						return .send(.ui(.retrySave))
+					}
+					guard !state.checkingQuit else { return .none }
+					state.checkingQuit = true
+					let ids = state.allTabIDs
+					let acceptedLosses = state.quitAcceptedLosses
 
-				// Downloads in progress aren't cancelled: the engine's shutdown leaves them interrupted,
-				// to be resumed from Downloads next time, as a headless quit always has (DEV-966).
-				return .run { @MainActor [engine, quitAuthorization, quitConfirmation, downloads] send in
-					for id in ids {
+					// Downloads in progress aren't cancelled: the engine's shutdown leaves them interrupted,
+					// to be resumed from Downloads next time, as a headless quit always has (DEV-966).
+					return .run { @MainActor [engine, quitAuthorization, quitConfirmation, downloads] send in
+						for id in ids {
+							guard !Task.isCancelled else { return }
+							let permitted = await engine.permitsClosing(id)
+							guard !Task.isCancelled else { return }
+							guard permitted else {
+								send(.quit(.event(.quitDecision(false, ids))))
+								return
+							}
+						}
 						guard !Task.isCancelled else { return }
-						let permitted = await engine.permitsClosing(id)
-						guard !Task.isCancelled else { return }
-						guard permitted else {
-							send(.event(.quitDecision(false, ids)))
+
+						// The native count, decision and cancellation share one actor turn. A modal
+						// confirmation can run a nested event loop, so revalidate its page approvals.
+						guard quitAuthorization.check(ids) else {
+							send(.quit(.event(.retryQuit)))
 							return
 						}
-					}
-					guard !Task.isCancelled else { return }
 
-					// The native count, decision and cancellation share one actor turn. A modal
-					// confirmation can run a nested event loop, so revalidate its page approvals.
-					guard quitAuthorization.check(ids) else {
-						send(.event(.retryQuit))
-						return
-					}
+						// A person's quit asks again about downloads it would lose that started while
+						// pages agreed, read in this same turn, and again after each answer, since the
+						// question runs its own event loop (DEV-1130).
+						if var accepted = acceptedLosses {
+							while true {
+								let transfers = QuitConfirmation.Downloads(
+									active: downloads.activeCount(),
+									unresumable: downloads.unresumableCount()
+								)
+								guard transfers.unresumable > accepted else { break }
 
-					// A person's quit asks again about downloads it would lose that started while
-					// pages agreed, read in this same turn, and again after each answer, since the
-					// question runs its own event loop (DEV-1130).
-					if var accepted = acceptedLosses {
-						while true {
-							let transfers = QuitConfirmation.Downloads(
-								active: downloads.activeCount(),
-								unresumable: downloads.unresumableCount()
-							)
-							guard transfers.unresumable > accepted else { break }
+								let answer = quitConfirmation.confirm(transfers)
+								guard answer != .cancel else {
+									send(.quit(.event(.quitDecision(false, ids))))
+									return
+								}
 
-							let answer = quitConfirmation.confirm(transfers)
-							guard answer != .cancel else {
-								send(.event(.quitDecision(false, ids)))
-								return
+								// Before anything can retry the quit, so the retry knows what was accepted.
+								send(.quit(.event(.quitLossesAccepted(transfers.unresumable))))
+								if answer == .quitAndStopAsking { send(.quit(.event(.quitWarningTurnedOff))) }
+								guard !Task.isCancelled else { return }
+								guard quitAuthorization.check(ids) else {
+									send(.quit(.event(.retryQuit)))
+									return
+								}
+								accepted = transfers.unresumable
 							}
-
-							// Before anything can retry the quit, so the retry knows what was accepted.
-							send(.event(.quitLossesAccepted(transfers.unresumable)))
-							if answer == .quitAndStopAsking { send(.event(.quitWarningTurnedOff)) }
-							guard !Task.isCancelled else { return }
-							guard quitAuthorization.check(ids) else {
-								send(.event(.retryQuit))
-								return
-							}
-							accepted = transfers.unresumable
 						}
+						send(.quit(.event(.quitDecision(true, ids))))
+					}.cancellable(id: Cancellation.quit, cancelInFlight: true)
+				}
+
+				// ⌘Q asks while the warning is on, saying which downloads quitting stops; a download quitting
+				// would lose makes it ask with the warning off too (DEV-966).
+				Pullback(\.quit.ui.confirmQuit) { state in
+					guard !state.checkingQuit else { return .send(.quit(.ui(.quit))) }
+
+					return confirmingQuit(warns: state.settings.general.warnsBeforeQuitting)
+				}
+
+				Pullback(\.quit.event.quitConfirmed) { state, value in
+					let (stopAsking, acceptedLosses) = value
+					state.quitAcceptedLosses = acceptedLosses
+					guard stopAsking else { return .send(.quit(.ui(.quit))) }
+					return .concatenate(stopWarningBeforeQuitting(&state), .send(.quit(.ui(.quit))))
+				}
+
+				// The quit already under way goes on, and saves first, as it would after any change.
+				Pullback(\.quit.event.quitWarningTurnedOff) { state in
+					stopWarningBeforeQuitting(&state)
+				}
+
+				Pullback(\.quit.event.quitLossesAccepted) { state, accepted in
+					state.quitAcceptedLosses = max(state.quitAcceptedLosses ?? 0, accepted)
+					return .none
+				}
+
+				Pullback(\.quit.event.relaunchDeclined) { state in
+					state.quitsToRelaunch = false
+					return .none
+				}
+
+				// The person's quit is decided either way; the next one starts over (DEV-1130).
+				// A declined quit forgets what it accepted; one that goes on keeps it, since saving or a
+				// tab that changed meanwhile sends it again.
+				Pullback(\.quit.event.quitDecision) { state, decision in
+					if !decision.0 { state.quitAcceptedLosses = nil }
+					return .none
+				}
+
+				Pullback(\.quit.ui.cancelQuit) { state in
+					state.quitAcceptedLosses = nil
+					return .none
+				}
+
+				// A page or download kept Arx open: Sparkle's window closes and the update waits.
+				Pullback(\.quit.event.quitDecision) { state, decision in
+					guard !decision.0, state.quitsToInstallUpdate else { return .none }
+					state.quitsToInstallUpdate = false
+					return .send(.settings(.updates(.event(.updateQuitCancelled))))
+				}
+
+				// Keep Open after the workspace couldn't be saved.
+				Pullback(\.quit.ui.cancelQuit) { state in
+					guard state.quitsToInstallUpdate else { return .none }
+					state.quitsToInstallUpdate = false
+					return .send(.settings(.updates(.event(.updateQuitCancelled))))
+				}
+
+				Pullback(\.quit.event.retryQuit) { state in
+					guard state.checkingQuit, !state.shouldQuit else { return .none }
+					state.checkingQuit = false
+					return .send(.quit(.ui(.quit)))
+				}
+
+				Pullback(\.quit.event.quitDecision) { state, decision in
+					let (proceed, approvedTabs) = decision
+					state.checkingQuit = false
+					state.quitAfterSaving = false
+					guard proceed else {
+						state.discardUnsavedChangesOnQuit = false
+						return state.routingInbox.requests.isEmpty ? .none : .send(.routing(.processRouteQueue))
 					}
-					send(.event(.quitDecision(true, ids)))
-				}.cancellable(id: Cancellation.quit, cancelInFlight: true)
-			}
 
-			// ⌘Q asks while the warning is on, saying which downloads quitting stops; a download quitting
-			// would lose makes it ask with the warning off too (DEV-966).
-			Pullback(\.ui.confirmQuit) { state in
-				guard !state.checkingQuit else { return .send(.ui(.quit)) }
+					let currentTabs = state.allTabIDs
+					guard currentTabs == approvedTabs else { return .send(.quit(.ui(.quit))) }
+					guard state.unsavedOrganization == nil || state.discardUnsavedChangesOnQuit
+					else { return .send(.quit(.ui(.quit))) }
 
-				return confirmingQuit(warns: state.settings.general.warnsBeforeQuitting)
-			}
+					let peekIDs = state.peeks.map(\.id)
+					state.shouldQuit = true
+					state.peeks.removeAll()
+					state.peekTransitions.removeAll()
+					state.peekReplacements.removeAll()
+					state.closingPeekHosts.removeAll()
+					state.windows.removeAll()
+					state.littleWindows.removeAll()
 
-			Pullback(\.event.quitConfirmed) { state, value in
-				let (stopAsking, acceptedLosses) = value
-				state.quitAcceptedLosses = acceptedLosses
-				guard stopAsking else { return .send(.ui(.quit)) }
-				return .concatenate(stopWarningBeforeQuitting(&state), .send(.ui(.quit)))
-			}
+					let peekCancellations: [Effect<Action>] = peekIDs.flatMap { id in
+						[
+							.cancel(id: PeekPromotionID(id: id)),
+							.cancel(id: PeekHandoffID(id: id)),
+						]
+					}
 
-			// The quit already under way goes on, and saves first, as it would after any change.
-			Pullback(\.event.quitWarningTurnedOff) { state in
-				stopWarningBeforeQuitting(&state)
-			}
+					return .merge([.send(.main(.viewer(.suspend)))] + peekCancellations)
+				}
 
-			Pullback(\.event.quitLossesAccepted) { state, accepted in
-				state.quitAcceptedLosses = max(state.quitAcceptedLosses ?? 0, accepted)
-				return .none
+				// Relaunch: once the quit goes ahead, Arx opens again after it exits; if a page, a
+				// download or unsaved changes keep it open, nothing reopens.
+				Pullback(\.quit.event.quitDecision) { state, decision in
+					guard state.quitsToRelaunch, !state.checkingQuit else { return .none }
+					guard decision.0, state.shouldQuit else {
+						if !decision.0 { state.quitsToRelaunch = false }
+						return .none
+					}
+
+					state.quitsToRelaunch = false
+					return .run { [featureFlags] _ in featureFlags.reopenAfterQuit() }
+				}
+
+				Pullback(\.quit.ui.cancelQuit) { state in
+					state.quitsToRelaunch = false
+					return .none
+				}
+
+				Pullback(\.quit.ui.cancelQuit) { state in
+					state.checkingQuit = false
+					state.quitAfterSaving = false
+					state.discardUnsavedChangesOnQuit = false
+					return .merge(
+						.cancel(id: Cancellation.quit),
+						state.routingInbox.requests.isEmpty ? .none : .send(.routing(.processRouteQueue))
+					)
+				}
+
+				Pullback(\.quit.ui.discardAndQuit) { state in
+					state.discardUnsavedChangesOnQuit = true
+
+					return .send(.quit(.ui(.quit)))
+				}
 			}
 
 			// Sparkle's Install and Relaunch quits the usual way, so pages, downloads and the
 			// workspace close as they always do; the update installs once Arx exits (DEV-859).
-			Pullback(\.settings.delegate.quitToInstallUpdate) { state in
-				state.quitsToInstallUpdate = true
-				return .send(.ui(.quit))
-			}
-
-			// Feature Flags' Relaunch quits the usual way too (DEV-1115). The button is the person's
-			// answer to the quit warning, so it asks only about downloads quitting would lose, and a
-			// cancel there ends the relaunch.
-			Pullback(\.settings.delegate.quitToRelaunch) { state in
-				state.quitsToRelaunch = true
-				guard !state.checkingQuit else { return .send(.ui(.quit)) }
-
-				return confirmingQuit(warns: false, cancelled: .event(.relaunchDeclined))
-			}
-
-			Pullback(\.event.relaunchDeclined) { state in
-				state.quitsToRelaunch = false
-				return .none
-			}
-
-			// The person's quit is decided either way; the next one starts over (DEV-1130).
-			// A declined quit forgets what it accepted; one that goes on keeps it, since saving or a
-			// tab that changed meanwhile sends it again.
-			Pullback(\.event.quitDecision) { state, decision in
-				if !decision.0 { state.quitAcceptedLosses = nil }
-				return .none
-			}
-
-			Pullback(\.ui.cancelQuit) { state in
-				state.quitAcceptedLosses = nil
-				return .none
-			}
-
-			// A page or download kept Arx open: Sparkle's window closes and the update waits.
-			Pullback(\.event.quitDecision) { state, decision in
-				guard !decision.0, state.quitsToInstallUpdate else { return .none }
-				state.quitsToInstallUpdate = false
-				return .send(.settings(.event(.updateQuitCancelled)))
-			}
-
-			// Keep Open after the workspace couldn't be saved.
-			Pullback(\.ui.cancelQuit) { state in
-				guard state.quitsToInstallUpdate else { return .none }
-				state.quitsToInstallUpdate = false
-				return .send(.settings(.event(.updateQuitCancelled)))
-			}
-
-			Pullback(\.event.retryQuit) { state in
-				guard state.checkingQuit, !state.shouldQuit else { return .none }
-				state.checkingQuit = false
-				return .send(.ui(.quit))
-			}
-
-			Pullback(\.event.quitDecision) { state, decision in
-				let (proceed, approvedTabs) = decision
-				state.checkingQuit = false
-				state.quitAfterSaving = false
-				guard proceed else {
-					state.discardUnsavedChangesOnQuit = false
-					return state.routingInbox.requests.isEmpty ? .none : .send(.processRouteQueue)
+			CombineReducers(filter: \.settings) {
+				Pullback(\.settings.updates.delegate.quitToInstallUpdate) { state in
+					state.quitsToInstallUpdate = true
+					return .send(.quit(.ui(.quit)))
 				}
 
-				let currentTabs = state.allTabIDs
-				guard currentTabs == approvedTabs else { return .send(.ui(.quit)) }
-				guard state.unsavedOrganization == nil || state.discardUnsavedChangesOnQuit
-				else { return .send(.ui(.quit)) }
+				// Feature Flags' Relaunch quits the usual way too (DEV-1115). The button is the person's
+				// answer to the quit warning, so it asks only about downloads quitting would lose, and a
+				// cancel there ends the relaunch.
+				Pullback(\.settings.advanced.delegate.quitToRelaunch) { state in
+					state.quitsToRelaunch = true
+					guard !state.checkingQuit else { return .send(.quit(.ui(.quit))) }
 
-				let peekIDs = state.peeks.map(\.id)
-				state.shouldQuit = true
-				state.peeks.removeAll()
-				state.peekTransitions.removeAll()
-				state.peekReplacements.removeAll()
-				state.closingPeekHosts.removeAll()
-				state.windows.removeAll()
-				state.littleWindows.removeAll()
+					return confirmingQuit(warns: false, cancelled: .quit(.event(.relaunchDeclined)))
+				}
+			}
 
-				let peekCancellations: [Effect<Action>] = peekIDs.flatMap { id in
-					[
-						.cancel(id: PeekPromotionID(id: id)),
-						.cancel(id: PeekHandoffID(id: id)),
-					]
+			// The other windows reconcile through a cached AppFeature, built on the first publication.
+			WindowDelegate(\.organizationChanged) { [app = AppFeature().cached()] state, windowID, _ in
+				state.publishOrganization(from: windowID, through: app)
+			}
+
+			WindowDelegate(\.changeOrganization) { _, _, change in
+				.send(.settings(.organization(.delegate(.changeOrganization(change)))))
+			}
+
+			WindowDelegate(\.copyURL) { _, _, url in
+				.send(.delegate(.copyURL(url)))
+			}
+
+			CombineReducers(filter: \.ui) {
+				Pullback(\.ui.openSettings) { [settings = SettingsFeature().cached()] state in
+					state.settingsIsOpen = true
+					state.settingsFocusRequest += 1
+					return settings
+						._reduce(
+							into: &state.settings,
+							action: .configureExtensions(Array(state.workspace.profiles))
+						)
+						.map(Action.settings)
 				}
 
-				return .merge([.send(.main(.viewer(.suspend)))] + peekCancellations)
-			}
-
-			// Relaunch: once the quit goes ahead, Arx opens again after it exits; if a page, a
-			// download or unsaved changes keep it open, nothing reopens.
-			Pullback(\.event.quitDecision) { state, decision in
-				guard state.quitsToRelaunch, !state.checkingQuit else { return .none }
-				guard decision.0, state.shouldQuit else {
-					if !decision.0 { state.quitsToRelaunch = false }
-					return .none
+				Pullback(\.ui.closeSettings) { [settings = SettingsFeature().cached()] state in
+					state.settingsIsOpen = false
+					state.settings.shortcuts.recordingCommand = nil
+					return settings
+						._reduce(into: &state.settings, action: .extensions(.ui(.dismiss)))
+						.map(Action.settings)
 				}
 
-				state.quitsToRelaunch = false
-				return .run { [featureFlags] _ in featureFlags.reopenAfterQuit() }
+				Pullback(\.ui.retrySave) { state in
+					guard let organization = state.unsavedOrganization else { return .none }
+
+					return .send(.delegate(.save(organization)))
+				}
+
+				Pullback(\.ui.exportWorkspace) { state in
+					.send(.delegate(.exportWorkspace(state.workspace)))
+				}
 			}
 
-			Pullback(\.ui.cancelQuit) { state in
-				state.quitsToRelaunch = false
-				return .none
-			}
+			CombineReducers(filter: \.event) {
+				Pullback(\.event.saveSucceeded) { state, value in
+					let (organization, preferences) = value
+					guard
 
-			Pullback(\.main.delegate.organizationChanged) { state, _ in
-				state.publishOrganization(from: state.main.id)
-			}
-
-			Pullback(\.windows) { state, action in
-				guard case let .element(id, .delegate(.organizationChanged)) = action
-				else { return .none }
-
-				return state.publishOrganization(from: id)
-			}
-
-			Pullback(\.main.delegate.changeOrganization) { _, change in
-				.send(.settings(.delegate(.changeOrganization(change))))
-			}
-
-			Pullback(\.windows) { _, action in
-				guard case let .element(_, .delegate(.changeOrganization(change))) = action
-				else { return .none }
-
-				return .send(.settings(.delegate(.changeOrganization(change))))
-			}
-
-			Pullback(\.windows) { _, action in
-				guard case let .element(_, .delegate(.copyURL(url))) = action else { return .none }
-
-				return .send(.delegate(.copyURL(url)))
-			}
-
-			Pullback(\.ui.openSettings) { state in
-				state.settingsIsOpen = true
-				state.settingsFocusRequest += 1
-				return SettingsFeature()
-					._reduce(
-						into: &state.settings,
-						action: .configureExtensions(Array(state.workspace.profiles))
-					)
-					.map(Action.settings)
-			}
-
-			Pullback(\.ui.closeSettings) { state in
-				state.settingsIsOpen = false
-				state.settings.recordingCommand = nil
-				return SettingsFeature()
-					._reduce(into: &state.settings, action: .extensions(.ui(.dismiss)))
-					.map(Action.settings)
-			}
-
-
-			Pullback(\.ui.retrySave) { state in
-				guard let organization = state.unsavedOrganization else { return .none }
-
-				return .send(.delegate(.save(organization)))
-			}
-
-			Pullback(\.ui.exportWorkspace) { state in
-				.send(.delegate(.exportWorkspace(state.workspace)))
-			}
-
-			Pullback(\.ui.cancelQuit) { state in
-				state.checkingQuit = false
-				state.quitAfterSaving = false
-				state.discardUnsavedChangesOnQuit = false
-				return .merge(
-					.cancel(id: Cancellation.quit),
-					state.routingInbox.requests.isEmpty ? .none : .send(.processRouteQueue)
-				)
-			}
-
-			Pullback(\.ui.discardAndQuit) { state in
-				state.discardUnsavedChangesOnQuit = true
-
-				return .send(.ui(.quit))
-			}
-
-			Pullback(\.event.saveSucceeded) { state, value in
-				let (organization, preferences) = value
-				guard
-
-					// An earlier save landing during a Preferences group's change doesn't save the change:
-					// it stays unsaved, so quitting waits for it (DEV-982).
-					!state.isChangingPreferenceGroup,
-					state.persistedPreferences == preferences,
-					state.unsavedOrganization == organization
-				else { return .none }
-				state.unsavedOrganization = nil
-				state.persistenceError = nil
-				return state.quitAfterSaving ? .send(.ui(.quit)) : .none
-			}
-
-			Pullback(\.main.delegate.copyURL) { _, url in .send(.delegate(.copyURL(url))) }
-
-			// Open in Peek and Open in Little Arx from the command bar's actions (DEV-810).
-			Pullback(\.main.delegate.openInPeek) { state, value in
-				let (url, paneID) = value
-				guard let source = state.peekSource(windowID: state.main.id, paneID: paneID)
-				else { return .none }
-
-				return .send(.ui(.peekURLFromSource(url, source, origin: nil)))
-			}
-
-			Pullback(\.main.delegate.openInLittleArx) { _, value in
-				let (url, spaceID) = value
-				return .send(.ui(.openLittleArx(spaceID, url)))
-			}
-
-			Pullback(\.windows) { state, action in
-				switch action {
-				case let .element(id, .delegate(.openInPeek(url, paneID))):
-					guard let source = state.peekSource(windowID: id, paneID: paneID)
+						// An earlier save landing during a Preferences group's change doesn't save the change:
+						// it stays unsaved, so quitting waits for it (DEV-982).
+						!state.isChangingPreferenceGroup,
+						state.persistedPreferences == preferences,
+						state.unsavedOrganization == organization
 					else { return .none }
-
-					return .send(.ui(.peekURLFromSource(url, source, origin: nil)))
-
-				case let .element(_, .delegate(.openInLittleArx(url, spaceID))):
-					return .send(.ui(.openLittleArx(spaceID, url)))
-
-				default:
-					return .none
-				}
-			}
-
-			Pullback(\.main.delegate.toggleMute) { _, tabID in toggleMute(tabID) }
-
-			Pullback(\.windows) { _, action in
-				guard case let .element(_, .delegate(.toggleMute(tabID))) = action else { return .none }
-
-				return toggleMute(tabID)
-			}
-
-			Pullback(\.event.preferenceGroupSaved) { state, value in
-				let (group, tookSyncedValues, organization, saved) = value
-				state.isChangingPreferenceGroup = false
-
-				// Using iCloud's values changed the group's. An edit to another part made meanwhile stays;
-				// keeping this Mac's values changed nothing here, so an edit to the group itself stays too.
-				let current: BrowserPreferences = state.persistedPreferences
-				if tookSyncedValues, let updated = try? current.replacing(group, with: saved), updated != current {
-					@Dependency(\.workspaceDocument)
-					var document
-
-					document.updatePreferences(requestsSave: false) { $0 = updated }
+					state.unsavedOrganization = nil
+					state.persistenceError = nil
+					return state.quitAfterSaving ? .send(.quit(.ui(.quit))) : .none
 				}
 
-				// An edit made meanwhile waited for this write; it's saved now.
-				guard state.workspace == organization, state.persistedPreferences == saved else {
+				Pullback(\.event.preferenceGroupSaved) { state, value in
+					let (group, tookSyncedValues, organization, saved) = value
+					state.isChangingPreferenceGroup = false
+
+					// Using iCloud's values changed the group's. An edit to another part made meanwhile stays;
+					// keeping this Mac's values changed nothing here, so an edit to the group itself stays too.
+					let current: BrowserPreferences = state.persistedPreferences
+					if tookSyncedValues, let updated = try? current.replacing(group, with: saved), updated != current {
+						@Dependency(\.workspaceDocument)
+						var document
+
+						document.updatePreferences(requestsSave: false) { $0 = updated }
+					}
+
+					// An edit made meanwhile waited for this write; it's saved now.
+					guard state.workspace == organization, state.persistedPreferences == saved else {
+						return state.saveWorkspace()
+					}
+
+					// This write made earlier saves obsolete: it lands as theirs, for whatever waits on one.
+					return .send(.event(.saveSucceeded(organization, saved)))
+				}
+
+				Pullback(\.event.preferenceGroupFailed) { state, error in
+					state.isChangingPreferenceGroup = false
+
+					// Shown with the toggles, where the choice stays as it was: a save of the workspace
+					// doesn't retry the change, so its banner and its success would be the wrong answer.
+					state.settings.iCloudSync.preferenceGroupError = error
+
+					// What waited for it is saved now.
 					return state.saveWorkspace()
 				}
 
-				// This write made earlier saves obsolete: it lands as theirs, for whatever waits on one.
-				return .send(.event(.saveSucceeded(organization, saved)))
+				Pullback(\.event.saveFailed) { state, error in
+					state.persistenceError = error
+
+					let reopensWindowForFailedQuit = state.quitAfterSaving
+					&& state.windows.isEmpty
+					&& state.littleWindows.isEmpty
+					&& !state.settingsIsOpen
+
+					guard reopensWindowForFailedQuit else { return .none }
+
+					// The save error and its Retry, Keep Open and Discard controls live in the main
+					// window, so a failed quit opens it even while launch onboarding holds it back.
+					if state.mainWindowWaitsForOnboarding { return state.revealMainWindowAfterOnboarding() }
+					state.openMainWindow()
+					return .none
+				}
 			}
 
-			Pullback(\.event.preferenceGroupFailed) { state, error in
-				state.isChangingPreferenceGroup = false
+			// Open in Peek and Open in Little Arx from the command bar's actions (DEV-810).
+			WindowDelegate(\.openInPeek) { state, windowID, value in
+				let (url, paneID) = value
+				guard let source = state.peekSource(windowID: windowID, paneID: paneID)
+				else { return .none }
 
-				// Shown with the toggles, where the choice stays as it was: a save of the workspace
-				// doesn't retry the change, so its banner and its success would be the wrong answer.
-				state.settings.iCloudSync.preferenceGroupError = error
-
-				// What waited for it is saved now.
-				return state.saveWorkspace()
+				return .send(.peekPresentation(.ui(.peekURLFromSource(url, source, origin: nil))))
 			}
 
-			Pullback(\.event.saveFailed) { state, error in
-				state.persistenceError = error
-
-				let reopensWindowForFailedQuit = state.quitAfterSaving
-				&& state.windows.isEmpty
-				&& state.littleWindows.isEmpty
-				&& !state.settingsIsOpen
-
-				guard reopensWindowForFailedQuit else { return .none }
-
-				// The save error and its Retry, Keep Open and Discard controls live in the main
-				// window, so a failed quit opens it even while launch onboarding holds it back.
-				if state.mainWindowWaitsForOnboarding { return state.revealMainWindowAfterOnboarding() }
-				state.openMainWindow()
-				return .none
+			WindowDelegate(\.openInLittleArx) { _, _, value in
+				let (url, spaceID) = value
+				return .send(.littleArx(.ui(.openLittleArx(spaceID, url))))
 			}
 
-			ProfileHistory()
-			PeekPresentation()
-			ExplicitURLRouting()
-			AppLinkRouting()
-			PagePermissionPromptRouting()
-			WebKitPageRouting()
-			BrowserLinkRouting()
-			BatterySaverNotice()
-			DeviceChooserRouting()
-			PageTranslationRouting()
-			CastRouting()
+			WindowDelegate(\.toggleMute) { _, _, tabID in toggleMute(tabID) }
+
+			ProfileHistory().cached()
+			PeekPresentation().cached()
+			ExplicitURLRouting().cached()
+			AppLinkRouting().cached()
+			PagePermissionPromptRouting().cached()
+			WebKitPageRouting().cached()
+			BrowserLinkRouting().cached()
+			BatterySaverNotice().cached()
+			DeviceChooserRouting().cached()
+			PageTranslationRouting().cached()
+			CastRouting().cached()
 
 			// After `saveSucceeded` above clears what was saved, so a reload waiting on it runs.
-			WorkspaceSyncReload()
-			DuplicateStarterProfiles()
-			ICloudRemovalStatus()
-			OnboardingICloudAdoption()
+			WorkspaceSyncReload().cached()
+			DuplicateStarterProfiles().cached()
+			ICloudRemovalStatus().cached()
+			OnboardingICloudAdoption().cached()
 			Reduce { state, _ in state.reconcileAutomaticMediaVisibility() }
 			Reduce { state, _ in
 				state.reconcileDarkPages()
@@ -2004,6 +1629,22 @@ extension AppFeature.State {
 	}
 
 	fileprivate mutating func resolvePresentationConflict(source: UUID) {
+		// It runs for every window action: the window's selection and shown tab are compared
+		// before the window is copied.
+		let selectedID: BrowserCore.Tab.ID?
+		let shownID: BrowserCore.Tab.ID?
+		if source == main.id {
+			selectedID = main.sidebar.selectedTab?.id
+			shownID = main.viewer.item.tab?.id
+		} else if let index = windows.index(id: source) {
+			let window = windows.elements
+			selectedID = window[index].sidebar.selectedTab?.id
+			shownID = window[index].viewer.item.tab?.id
+		} else {
+			return
+		}
+		guard let selectedID, selectedID != shownID else { return }
+
 		guard
 			let current = source == main.id ? main : windows[id: source],
 			let selected = current.sidebar.selectedTab,
@@ -2061,7 +1702,7 @@ private func toggleMute(_ tabID: BrowserCore.Tab.ID) -> Effect<AppFeature.Action
 	return .run { @MainActor send in
 		let isMuted = media.position(tabID)?.isMuted ?? false
 		try? media.setMuted(tabID, !isMuted)
-		send(.event(.mediaMuteChanged(tabID, media.position(tabID)?.isMuted ?? isMuted)))
+		send(.appMedia(.event(.mediaMuteChanged(tabID, media.position(tabID)?.isMuted ?? isMuted))))
 	}
 }
 

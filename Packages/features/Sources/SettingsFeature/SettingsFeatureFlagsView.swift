@@ -8,9 +8,9 @@ import _ComposableArchitecture
 /// does, its name, a warning where it has one, why it's off by default where it is, and its
 /// toggle, locked when the environment sets it.
 internal struct SettingsFeatureFlagsView: View {
-	private let store: StoreOf<SettingsFeature>
+	private let store: StoreOf<SettingsAdvanced>
 
-	internal init(store: StoreOf<SettingsFeature>) {
+	internal init(store: StoreOf<SettingsAdvanced>) {
 		self.store = store
 	}
 

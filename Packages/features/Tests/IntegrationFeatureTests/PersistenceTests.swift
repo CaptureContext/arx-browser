@@ -107,7 +107,7 @@ extension IntegrationFeatureTests {
 		}
 		await store.receive(\.delegate.save)
 		await store.send(.event(.saveFailed("Disk full"))) { $0.persistenceError = "Disk full" }
-		await store.send(.ui(.quit)) { $0.quitAfterSaving = true }
+		await store.send(.quit(.ui(.quit))) { $0.quitAfterSaving = true }
 		await store.receive(\.ui.retrySave)
 		await store.receive(\.delegate.save)
 		#expect(!store.state.shouldQuit)
@@ -115,8 +115,8 @@ extension IntegrationFeatureTests {
 			$0.persistenceError = nil
 			$0.unsavedOrganization = nil
 		}
-		await store.receive(\.ui.quit) { $0.checkingQuit = true }
-		await store.receive(\.event.quitDecision) {
+		await store.receive(\.quit.ui.quit) { $0.checkingQuit = true }
+		await store.receive(\.quit.event.quitDecision) {
 			$0.checkingQuit = false
 			$0.quitAfterSaving = false
 			$0.shouldQuit = true
@@ -149,13 +149,13 @@ extension IntegrationFeatureTests {
 			$0.browserEngine.permitsClosing = { _ in false }
 		}
 
-		await store.send(.ui(.discardAndQuit)) {
+		await store.send(.quit(.ui(.discardAndQuit))) {
 			$0.discardUnsavedChangesOnQuit = true
 		}
-		await store.receive(\.ui.quit) {
+		await store.receive(\.quit.ui.quit) {
 			$0.checkingQuit = true
 		}
-		await store.receive(\.event.quitDecision) {
+		await store.receive(\.quit.event.quitDecision) {
 			$0.checkingQuit = false
 			$0.quitAfterSaving = false
 			$0.discardUnsavedChangesOnQuit = false

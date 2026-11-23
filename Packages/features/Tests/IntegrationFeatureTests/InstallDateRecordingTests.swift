@@ -77,8 +77,8 @@ internal struct InstallDateRecordingTests {
 		} operation: {
 			SettingsFeature.State()
 		}
-		#expect(state.installDate == recorded)
-		#expect(state.cardMemberSince == recorded)
+		#expect(state.arx.installDate == recorded)
+		#expect(state.arx.cardMemberSince == recorded)
 	}
 
 	/// Before a sign-in the card shows this Mac's install date; the claim sends that day, and
@@ -108,7 +108,7 @@ internal struct InstallDateRecordingTests {
 		} operation: {
 			SettingsFeature.State()
 		}
-		#expect(state.cardMemberSince == installed)
+		#expect(state.arx.cardMemberSince == installed)
 
 		let store = TestStore(initialState: state) {
 			SettingsFeature()
@@ -118,12 +118,12 @@ internal struct InstallDateRecordingTests {
 		}
 		store.exhaustivity = .off
 
-		await store.send(.memberNumber(.ui(.appeared)))
-		await store.send(.memberNumber(.ui(.claim(.apple))))
-		await store.receive(\.memberNumber.event.claimFinished)
+		await store.send(.arx(.memberNumber(.ui(.appeared))))
+		await store.send(.arx(.memberNumber(.ui(.claim(.apple)))))
+		await store.receive(\.arx.memberNumber.event.claimFinished)
 
 		#expect(sentDays.value == ["2026-11-16"])
-		let shown: Date = try #require(store.state.cardMemberSince)
+		let shown: Date = try #require(store.state.arx.cardMemberSince)
 		let expected: Date = try #require(Self.localDate(day: 2, hour: 12))
 		#expect(shown == expected)
 
@@ -143,8 +143,8 @@ internal struct InstallDateRecordingTests {
 			$0.memberNumber = reading
 		}
 		second.exhaustivity = .off
-		await second.send(.memberNumber(.ui(.appeared)))
-		#expect(second.state.cardMemberSince == expected)
+		await second.send(.arx(.memberNumber(.ui(.appeared))))
+		#expect(second.state.arx.cardMemberSince == expected)
 	}
 
 	/// A day of November 2026 at `hour` on this Mac's calendar.

@@ -51,8 +51,8 @@ extension IntegrationFeatureTests {
 		let store = TestStore(initialState: initial) { AppFeature() } withDependencies: {
 			$0.browserEngine.permitsClosing = { _ in false }
 		}
-		await store.send(.ui(.quit)) { $0.checkingQuit = true }
-		await store.receive(\.event.quitDecision) { $0.checkingQuit = false }
+		await store.send(.quit(.ui(.quit))) { $0.checkingQuit = true }
+		await store.receive(\.quit.event.quitDecision) { $0.checkingQuit = false }
 		expectNoDifference(store.state.workspace, organization)
 		#expect(!store.state.shouldQuit)
 	}
@@ -78,10 +78,10 @@ extension IntegrationFeatureTests {
 			}
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.confirmQuit))
+		await store.send(.quit(.ui(.confirmQuit)))
 		if answer != .cancel {
-			await store.receive(\.event.quitConfirmed)
-			await store.receive(\.ui.quit)
+			await store.receive(\.quit.event.quitConfirmed)
+			await store.receive(\.quit.ui.quit)
 			await store.skipReceivedActions()
 		}
 		await store.finish()
@@ -102,8 +102,8 @@ extension IntegrationFeatureTests {
 			}
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.confirmQuit))
-		await store.receive(\.ui.quit)
+		await store.send(.quit(.ui(.confirmQuit)))
+		await store.receive(\.quit.ui.quit)
 	}
 }
 

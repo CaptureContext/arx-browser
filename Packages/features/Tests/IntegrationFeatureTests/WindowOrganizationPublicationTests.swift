@@ -36,9 +36,9 @@ internal struct WindowOrganizationPublicationTests {
 
 		await store.send(hostAction(.synchronize, additional: additionalOrigin)).finish()
 		let oldDelegate = try #require(queued)
-		await store.send(.event(.littlePromotionReady(
+		await store.send(.littleArx(.event(.littlePromotionReady(
 			UUID(20), tab, tab, state.workspace.spaces[0].id
-		))).finish()
+		)))).finish()
 		#expect(store.workspace.tabs.contains(tab))
 
 		holdsDelegate = false

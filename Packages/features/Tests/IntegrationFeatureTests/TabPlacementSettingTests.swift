@@ -44,10 +44,10 @@ internal struct TabPlacementSettingTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.settings(.ui(.sidebarPosition(.right))))
+		await store.send(.settings(.appearance(.ui(.sidebarPosition(.right)))))
 		#expect(document.preferences.sidebarPosition == .right)
 
-		await store.send(.settings(.ui(.newTabPlacement(.top))))
+		await store.send(.settings(.generalPane(.ui(.newTabPlacement(.top)))))
 		#expect(document.preferences.newTabPlacement == .top)
 		// A tab the current tab opens goes right below it, whatever the setting says (DEV-1243).
 		await store.send(.main(.ui(.openInNewTab(URL(string: "https://example.com/top")!))))

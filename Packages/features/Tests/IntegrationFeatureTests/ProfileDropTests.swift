@@ -55,9 +55,9 @@ extension IntegrationFeatureTests {
 		default:
 			await store.send(.sidebar(.ui(.sidebar(.move(id, .unpinnedRoot)))))
 		}
-		await store.receive(\.transferTabs)
-		await store.send(.ui(.confirmProfileMove))
-		await store.receive(\.event.movedAcrossProfiles)
+		await store.receive(\.transfer.transferTabs)
+		await store.send(.transfer(.ui(.confirmProfileMove)))
+		await store.receive(\.transfer.event.movedAcrossProfiles)
 		await store.finish()
 
 		let result = store.state.sidebar.organization
@@ -120,9 +120,9 @@ extension IntegrationFeatureTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 		await store.send(.sidebar(.ui(.tabsDroppedOnSpace([.tab(sourceID.rawValue)], organization.spaces[2].id))))
-		await store.receive(\.transferTabs)
-		await store.send(.ui(.confirmProfileMove))
-		await store.receive(\.event.movedAcrossProfiles)
+		await store.receive(\.transfer.transferTabs)
+		await store.send(.transfer(.ui(.confirmProfileMove)))
+		await store.receive(\.transfer.event.movedAcrossProfiles)
 		await store.finish()
 		let staged = try #require(opened.first)
 		let persisted = try #require(store.state.sidebar.organization.tabs[id: staged.id])
@@ -159,9 +159,9 @@ extension IntegrationFeatureTests {
 			[.tab(organization.tabs[0].id.rawValue)],
 			organization.spaces[2].id
 		))))
-		await store.receive(\.transferTabs)
-		await store.send(.ui(.confirmProfileMove))
-		await store.receive(\.event.moveFailed)
+		await store.receive(\.transfer.transferTabs)
+		await store.send(.transfer(.ui(.confirmProfileMove)))
+		await store.receive(\.transfer.event.moveFailed)
 		await store.finish()
 		expectNoDifference(store.state.sidebar.organization, organization)
 		expectNoDifference(store.state.transferInProgress, false)
@@ -206,7 +206,7 @@ extension IntegrationFeatureTests {
 			sourceSpace: original.spaces[0].id,
 			selectedTab: original.tabs[0].id
 		)
-		await store.send(.event(.movedAcrossProfiles(request)))
+		await store.send(.transfer(.event(.movedAcrossProfiles(request))))
 		await store.finish()
 		expectNoDifference(store.state.sidebar.organization, current)
 		expectNoDifference(closed, [copy.id])
@@ -237,9 +237,9 @@ extension IntegrationFeatureTests {
 			organization.tabs.prefix(2).map { .tab($0.id.rawValue) },
 			organization.spaces[2].id
 		))))
-		await store.receive(\.transferTabs)
-		await store.send(.ui(.confirmProfileMove))
-		await store.receive(\.event.moveFailed)
+		await store.receive(\.transfer.transferTabs)
+		await store.send(.transfer(.ui(.confirmProfileMove)))
+		await store.receive(\.transfer.event.moveFailed)
 		await store.finish()
 		expectNoDifference(store.state.sidebar.organization, organization)
 		expectNoDifference(closed, opened)

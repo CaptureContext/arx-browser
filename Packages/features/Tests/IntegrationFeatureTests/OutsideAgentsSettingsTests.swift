@@ -93,7 +93,7 @@ internal struct OutsideAgentsSettingsTests {
 	internal func theOnboardingPageFollowsTheServer() async {
 		let starts: LockIsolated<Int> = .init(0)
 		let store = store(starts: starts)
-		await store.send(.ui(.openOnboardingStep(.outsideAgents))).finish()
+		await store.send(.onboardingHost(.ui(.openOnboardingStep(.outsideAgents)))).finish()
 		#expect(store.onboarding?.page.outsideAgents?.mcp == .off)
 		#expect(starts.value == 0)
 

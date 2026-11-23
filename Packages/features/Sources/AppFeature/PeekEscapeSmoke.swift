@@ -54,7 +54,7 @@ internal enum PeekEscapeSmoke {
 		for phase in ["consumed", "navigate", "unconsumed"] {
 			let url = baseURL.deletingLastPathComponent().appending(path: "peek-escape.html")
 				.appending(queryItems: [.init(name: "phase", value: phase)])
-			store.send(.ui(.peekURLFromSource(url, source)))
+			store.send(.peekPresentation(.ui(.peekURLFromSource(url, source))))
 			try await wait {
 				guard let peek = store.peeks.first(where: { $0.source == source })
 				else { return false }

@@ -140,12 +140,12 @@ public struct SettingsView: View {
 		.ignoresSafeArea(.container, edges: .top)
 		.onChange(of: location) { old, new in navigated(from: old, to: new) }
 		.overlay(alignment: .bottom) {
-			if let error = store.organizationError, !store.organizationEditorIsPresented {
+			if let error = store.organization.organizationError, !store.organization.organizationEditorIsPresented {
 				Text(error).foregroundStyle(.red).padding()
 			}
 		}
-		.sheet(isPresented: $store.organizationEditorIsPresented.sending(\.ui.organizationEditorPresented)) {
-			OrganizationEditorView(store: store, organization: organization)
+		.sheet(isPresented: $store.organization.organizationEditorIsPresented.sending(\.organization.ui.organizationEditorPresented)) {
+			OrganizationEditorView(store: store.scope(state: \.organization, action: \.organization), organization: organization)
 				.settingsControls()
 		}
 		.sheet(
@@ -159,11 +159,11 @@ public struct SettingsView: View {
 		}
 		.sheet(
 			isPresented: Binding(
-				get: { store.savedPasswords != nil },
-				set: { store.send(.ui(.savedPasswordsPresented($0))) }
+				get: { store.profileData.savedPasswords != nil },
+				set: { store.send(.profileData(.ui(.savedPasswordsPresented($0)))) }
 			)
 		) {
-			if let passwords = store.scope(state: \.savedPasswords, action: \.savedPasswords) {
+			if let passwords = store.scope(state: \.profileData.savedPasswords, action: \.profileData.savedPasswords) {
 				SavedPasswordsView(
 					store: passwords,
 					agentSignInSites: agentSignInSites.filter { $0.profileID == passwords.profileID },
@@ -174,33 +174,33 @@ public struct SettingsView: View {
 		}
 		.sheet(
 			isPresented: Binding(
-				get: { store.autofillData != nil },
-				set: { store.send(.ui(.autofillPresented($0))) }
+				get: { store.profileData.autofillData != nil },
+				set: { store.send(.profileData(.ui(.autofillPresented($0)))) }
 			)
 		) {
-			if let autofill = store.scope(state: \.autofillData, action: \.autofillData) {
+			if let autofill = store.scope(state: \.profileData.autofillData, action: \.profileData.autofillData) {
 				AutofillDataView(store: autofill)
 					.settingsControls()
 			}
 		}
 		.sheet(
 			isPresented: Binding(
-				get: { store.siteSettings != nil },
-				set: { store.send(.ui(.siteSettingsPresented($0))) }
+				get: { store.profileData.siteSettings != nil },
+				set: { store.send(.profileData(.ui(.siteSettingsPresented($0)))) }
 			)
 		) {
-			if let siteSettings = store.scope(state: \.siteSettings, action: \.siteSettings) {
+			if let siteSettings = store.scope(state: \.profileData.siteSettings, action: \.profileData.siteSettings) {
 				SiteSettingsView(store: siteSettings)
 					.settingsControls()
 			}
 		}
 		.sheet(
 			isPresented: Binding(
-				get: { store.clearBrowsingData != nil },
-				set: { store.send(.ui(.clearBrowsingDataPresented($0))) }
+				get: { store.profileData.clearBrowsingData != nil },
+				set: { store.send(.profileData(.ui(.clearBrowsingDataPresented($0)))) }
 			)
 		) {
-			if let clearBrowsingData = store.scope(state: \.clearBrowsingData, action: \.clearBrowsingData) {
+			if let clearBrowsingData = store.scope(state: \.profileData.clearBrowsingData, action: \.profileData.clearBrowsingData) {
 				ClearBrowsingDataView(store: clearBrowsingData)
 					.settingsControls()
 			}
@@ -410,8 +410,8 @@ public struct SettingsView: View {
 				ArxHeaderSearch(
 					String.localized(.appUI.search.bundledSearch),
 					query: Binding(
-						get: { store.bangQuery },
-						set: { store.send(.ui(.bangQueryChanged($0))) }
+						get: { store.searchShortcutsPage.bangQuery },
+						set: { store.send(.searchShortcutsPage(.ui(.bangQueryChanged($0)))) }
 					),
 					isExpanded: isPaneSearchExpanded
 				)
@@ -431,8 +431,8 @@ public struct SettingsView: View {
 			ArxHeaderSearch(
 				String.localized(.appUI.settings.shortcutSearch),
 				query: Binding(
-					get: { store.shortcutQuery },
-					set: { store.send(.ui(.shortcutQueryChanged($0))) }
+					get: { store.shortcuts.shortcutQuery },
+					set: { store.send(.shortcuts(.ui(.shortcutQueryChanged($0)))) }
 				),
 				isExpanded: isPaneSearchExpanded
 			)
@@ -535,16 +535,16 @@ public struct SettingsView: View {
 	@ViewBuilder
 	private var pane: some View {
 		switch store.category {
-		case .arx: arxPane
+		case .arx: SettingsArxPane(store: store.scope(state: \.arx, action: \.arx), organization: organization)
 		case .general: generalPane
 		case .profiles: SettingsProfilesView(store: store, organization: organization)
 		case .sync: syncPane
 		case .assistant: assistantPane
 		case .links: linksPane
-		case .shortcuts: SettingsShortcutsView(store: store, shortcuts: shortcuts)
-		case .appearance: appearancePane
-		case .privacy: privacyPane
-		case .developer: developerPane
+		case .shortcuts: SettingsShortcutsView(store: store.scope(state: \.shortcuts, action: \.shortcuts), shortcuts: shortcuts)
+		case .appearance: SettingsAppearancePane(store: store.scope(state: \.appearance, action: \.appearance))
+		case .privacy: SettingsPrivacyPane(store: store.scope(state: \.privacy, action: \.privacy))
+		case .developer: SettingsDeveloperPane(store: store.scope(state: \.developer, action: \.developer), shortcuts: shortcuts)
 		case .advanced: advancedPane
 		case .experimental: experimentalPane
 		}

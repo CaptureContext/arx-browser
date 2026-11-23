@@ -207,7 +207,7 @@ internal struct ProfileRetirementSmoke: Sendable {
 			let titleMatches = snapshot?.navigation.title == "survivor|survivor"
 			print(
 				"ARX_RETIREMENT_FIXTURE_STATE phase=\(phase.rawValue)"
-				+ " available=\(store.settings.retirementAvailable)"
+				+ " available=\(store.settings.organization.retirementAvailable)"
 				+ " survivor=\(snapshot != nil)"
 				+ " loading=\(snapshot?.navigation.isLoading == true)"
 				+ " titleMatches=\(titleMatches)"
@@ -220,7 +220,7 @@ internal struct ProfileRetirementSmoke: Sendable {
 
 		if phase == .clearForImport { return try await runClearForImport(store: store, engine: engine) }
 		try await wait {
-			store.settings.retirementAvailable && engine.snapshot(Self.survivorTab)?.navigation.isLoading == false
+			store.settings.organization.retirementAvailable && engine.snapshot(Self.survivorTab)?.navigation.isLoading == false
 		}
 		if phase == .queue {
 			try await engine.command(Self.survivorTab, .navigate(url(seed: "survivor")))
@@ -244,8 +244,8 @@ internal struct ProfileRetirementSmoke: Sendable {
 					eraseWebsiteData: true,
 					eraseConfirmation: name
 				)
-				store.send(.settings(.ui(.editOrganization(editor))))
-				store.send(.settings(.ui(.submitOrganizationEditor)))
+				store.send(.settings(.organization(.ui(.editOrganization(editor)))))
+				store.send(.settings(.organization(.ui(.submitOrganizationEditor))))
 				try await wait {
 					!store.profileRetirement.isBusy
 						&& store.profileRetirement.intents.contains { $0.profileID == id && $0.acknowledged }
@@ -367,8 +367,8 @@ internal struct ProfileRetirementSmoke: Sendable {
 			store.send(.onboarding(.page(.migration(.migration(action)))))
 		}
 
-		try await wait { store.settings.retirementAvailable && store.workspace.profiles.count == 3 }
-		store.send(.ui(.openImport))
+		try await wait { store.settings.organization.retirementAvailable && store.workspace.profiles.count == 3 }
+		store.send(.onboardingHost(.ui(.openImport)))
 		try await wait { assistant() != nil }
 		if assistant()?.phase == .idle { send(.ui(.task)) }
 		try await wait { assistant()?.phase == .selecting }

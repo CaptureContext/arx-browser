@@ -397,10 +397,12 @@ internal struct HideElementSessions {
 
 	internal var body: some ReducerOf<Self> {
 		EmptyReducer()
-			.forEach(\.hideElementSessions, action: \.hideElementSessions) { HideElementFeature() }
+			.forEach(\.hideElementSessions, action: \.hideElementSessions) { HideElementFeature().cached() }
 
 		// Little Arx's own command bar offers Hide Element as its menu does.
 		Reduce { state, _ in
+			guard !state.littleWindows.isEmpty else { return .none }
+
 			let available = state.hideElementEnabled && state.settings.general.blocksContent
 			for id in state.littleWindows.ids where state.littleWindows[id: id]?.canHideElements != available {
 				state.littleWindows[id: id]?.canHideElements = available

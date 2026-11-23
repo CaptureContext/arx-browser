@@ -441,20 +441,20 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 		)
 
 		// DEV-884: Settings offers content blocking only when this engine can apply it.
-		initialState.settings.contentBlockingAvailable = runtime.supportsContentBlocking
+		initialState.settings.generalPane.contentBlockingAvailable = runtime.supportsContentBlocking
 
 		// DEV-1020: dark pages, behind their feature flag and on engines that have them.
-		initialState.settings.darkPagesAvailable = DarkPagesFeatureFlag.isEnabled(environment: environment)
+		initialState.settings.appearance.darkPagesAvailable = DarkPagesFeatureFlag.isEnabled(environment: environment)
 			&& runtime.supportsDarkPages
 
 		// DEV-1111: Links › Link Status, with the feature flag on.
-		initialState.settings.linkStatusAvailable = LinkStatusFeatureFlag.isOn(environment: environment)
+		initialState.settings.links.linkStatusAvailable = LinkStatusFeatureFlag.isOn(environment: environment)
 
 		// DEV-1170: Match site's browser default and profile override, with the feature flag on.
-		initialState.settings.matchSiteAvailable = MatchSiteBackground.isEnabled(environment: environment)
+		initialState.settings.appearance.matchSiteAvailable = MatchSiteBackground.isEnabled(environment: environment)
 
 		// DEV-1174: General › Tabs' two rows, with the value every window takes.
-		initialState.settings.newTabsAtTopAvailable = NewTabsAtTopFeatureFlag.atLaunch
+		initialState.settings.generalPane.newTabsAtTopAvailable = NewTabsAtTopFeatureFlag.atLaunch
 
 		// DEV-757: the device capture popover, with the feature flag on.
 		initialState.deviceCaptureEnabled = DeviceCaptureFeatureFlag.isOn(environment: ProcessInfo.processInfo.environment)
@@ -488,9 +488,9 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 			document.organization.map(ProfileSync.init)
 		}
 		self.store = Store(initialState: initialState) {
-			AppFeature()
+			AppFeature().cached()
 
-			WorkspacePersistence(workspace: workspace)
+			WorkspacePersistence(workspace: workspace).cached()
 
 			Pullback(\.delegate.exportWorkspace) { state, organization in
 				let preferences = state.persistedPreferences
@@ -706,7 +706,7 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 			if scheme == "arx" {
 				guard self.headless == nil else { return }
 				if let command = ArxURLCommand(url) {
-					self.store.send(.ui(.arxURLCommand(command)))
+					self.store.send(.arxLinks(.ui(.arxURLCommand(command))))
 				} else {
 					self.store.send(.browserLinks(.outsideLink(url)))
 				}
@@ -718,7 +718,7 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 				if self.headless == nil { self.store.send(.browserLinks(.outsideLink(url))) }
 				return
 			}
-			self.store.send(.ui(.routeURLs([url])))
+			self.store.send(.routing(.ui(.routeURLs([url]))))
 		}
 
 		// The Shortcuts app's actions and AppleScript reach this store (DEV-929, DEV-909); a
@@ -753,7 +753,7 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 		// The page menu's choices run as the same commands as the menu bar's, for that tab, and
 		// it offers only what those commands allow there now (DEV-795).
 		engine.onPageMenuChoice = { [weak store] tabID, item in
-			store?.send(.ui(.pageMenu(tabID, Self.command(for: item))))
+			store?.send(.pageMenus(.ui(.pageMenu(tabID, Self.command(for: item)))))
 		}
 		engine.pageMenuItems = { [weak store] tabID in
 			guard let store else { return [] }
@@ -765,7 +765,7 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 		// carries out most items; these go to the host showing the tab, re-resolved on choice.
 		engine.onContextMenuChoice = { [weak store] tabID, choice in
 			guard let action = Self.action(for: choice) else { return }
-			store?.send(.ui(.pageContextMenu(tabID, action)))
+			store?.send(.pageMenus(.ui(.pageContextMenu(tabID, action))))
 		}
 		engine.contextMenuItems = { [weak store] tabID in
 			guard
@@ -804,7 +804,7 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 			title: { $0.title },
 			exitFullScreenTitle: String.localized(.appUI.contextMenu.exitFullScreen),
 			choose: { [weak store] tabID, command in
-				store?.send(.ui(.pageMenu(tabID, command)))
+				store?.send(.pageMenus(.ui(.pageMenu(tabID, command))))
 			}
 		)
 		if showsWebKitPages { startFairPlay(document: document) }
@@ -889,7 +889,7 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 			// A page's arx:// link asks first (DEV-929). Arx takes every one, so Chrome never
 			// hands it to macOS, which would open it as if another app had; headless drops them.
 			if link.link.lowercased().hasPrefix("arx:") {
-				if self?.headless == nil { store?.send(.event(.arxLinkFromPage(link))) }
+				if self?.headless == nil { store?.send(.arxLinks(.event(.arxLinkFromPage(link)))) }
 				return true
 			}
 
@@ -923,7 +923,7 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 		}
 
 		engine.onPageCloseRequest = { [weak store] tabID in
-			store?.send(.event(.pageCloseRequested(tabID)))
+			store?.send(.littleArx(.event(.pageCloseRequested(tabID))))
 		}
 
 		engine.onUnreadBadge = { [weak store] tabID, badge in
@@ -1047,7 +1047,7 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 		}
 
 		// Where a hovered link goes (DEV-1111), behind its feature flag; headless runs show nothing.
-		if headless == nil, store.settings.linkStatusAvailable {
+		if headless == nil, store.settings.links.linkStatusAvailable {
 			let linkStatus = LinkStatusPresenter(
 				store: store,
 				view: { [weak engine] in engine?.linkStatusView($0) },
@@ -1080,7 +1080,7 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 
 		// An engine that reports every key Arx can bind lets shortcuts without ⌘ reach a page first
 		// (DEV-1332); an older one keeps them Arx's.
-		store.send(.settings(.event(.followsAllShortcutKeys(runtime.followsAllShortcutKeys))))
+		store.send(.settings(.shortcuts(.event(.followsAllShortcutKeys(runtime.followsAllShortcutKeys)))))
 
 		// ABI62 (DEV-1264, DEV-1073): whether a page used a key Arx let through to it.
 		runtime.onCommandKey = { _, key, consumed in
@@ -1093,17 +1093,17 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 		// Handoff from another device opens in the current space; headless runs take none (DEV-922).
 		if headless == nil, let delegate = NSApplication.shared.delegate {
 			HandoffContinuation.install(on: delegate) { [weak store] url in
-				store?.send(.ui(.routeURLs([url], override: .init(scope: .currentSpace, mode: .mainBrowser))))
+				store?.send(.routing(.ui(.routeURLs([url], override: .init(scope: .currentSpace, mode: .mainBrowser)))))
 			}
 		}
 		store.send(.observeWorkspaceDocument)
 		store.send(.recordInstallDate)
 		store.send(.memberSignIn(.observe))
-		store.send(.configureCapture)
+		store.send(.capture(.configureCapture))
 		store.send(.profileRetirement(.refresh))
-		store.send(.configureMedia)
+		store.send(.appMedia(.configureMedia))
 		store.send(.automation(.ui(.observePasswordSaves)))
-		store.send(.observeWebstoreInstalls)
+		store.send(.extensions(.observeWebstoreInstalls))
 		store.send(.webKitPages(.observe))
 		batterySaver.start()
 
@@ -1142,7 +1142,7 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 			environment: environment,
 			isHeadless: headless != nil
 		)
-		if presentsOnboarding { store.send(.presentOnboardingIfNeeded) }
+		if presentsOnboarding { store.send(.onboardingHost(.presentOnboardingIfNeeded)) }
 		observation = observe { [weak self] in self?.render() }
 
 		// Titles follow navigation and placements follow tab order; observing them separately
@@ -1159,14 +1159,14 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 		appearanceObservation = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
 			MainActor.assumeIsolated { self?.applyDarkPages() }
 		}
-		store.send(.event(.downloadsReady))
+		store.send(.appDownloads(.event(.downloadsReady)))
 
 		// Only the profiles windows show load now; the rest when first needed (DEV-880).
 		store.send(.startProfileRelease(.configured(environment: environment)))
 
 		// Unattended runs have no pointer or person to ask; Ask uses Incoming Links there.
 		if headless == nil { store.send(.profilePicker(.event(.hostAvailable))) }
-		store.send(.event(.routingReady))
+		store.send(.routing(.event(.routingReady)))
 		store.send(.loadBangs)
 		store.send(.chat(.launched))
 		if store.automationPreferences.isEnabled {
@@ -1174,19 +1174,19 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 		}
 		if headless == nil, environment["ARX_ENGINE_PROFILE"] == nil { observeAgentSetup() }
 		store.send(.main(.ui(.task)))
-		store.send(.startTabArchiving)
+		store.send(.tabLifecycle(.startTabArchiving))
 
 		// Unattended runs are short and their agents' pages must stay as they left them.
-		if headless == nil { store.send(.startTabUnloading) }
+		if headless == nil { store.send(.tabLifecycle(.startTabUnloading)) }
 
 		// Unattended runs are short: their agents' tabs stay for whoever reads their results.
-		if headless == nil { store.send(.startAgentTabs) }
+		if headless == nil { store.send(.automation(.startAgentTabs)) }
 
 		// Sparkle only runs in a configured, signed release build; elsewhere this reports why not.
-		if headless == nil { store.send(.settings(.ui(.startUpdates))) }
+		if headless == nil { store.send(.settings(.updates(.ui(.startUpdates)))) }
 
 		// Keeps crash reports of earlier runs; sends them only if the person shares them (DEV-887).
-		if headless == nil, environment["ARX_ENGINE_PROFILE"] == nil { store.send(.settings(.ui(.startDiagnostics))) }
+		if headless == nil, environment["ARX_ENGINE_PROFILE"] == nil { store.send(.settings(.privacy(.ui(.startDiagnostics)))) }
 		if presentsOnboarding { observeActivation() }
 		observeMediaActivity()
 
@@ -1258,7 +1258,7 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 		_ event: NSAppleEventDescriptor,
 		withReplyEvent reply: NSAppleEventDescriptor
 	) {
-		store.send(.ui(.quit))
+		store.send(.quit(.ui(.quit)))
 	}
 
 	// MARK: - Rendering
@@ -1282,7 +1282,7 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 
 	/// DEV-1020: what the engine darkens. The engine ignores a configuration it already has.
 	private func applyDarkPages() {
-		guard store.settings.darkPagesAvailable else { return }
+		guard store.settings.appearance.darkPagesAvailable else { return }
 
 		// Only what decides it is read, so the observation follows only those.
 		let isDark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
@@ -1655,7 +1655,7 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 		guard onDisplay != windowsOnDisplay else { return }
 
 		windowsOnDisplay = onDisplay
-		store.send(.event(.windowsOnDisplayChanged(onDisplay)))
+		store.send(.appMedia(.event(.windowsOnDisplayChanged(onDisplay))))
 	}
 
 	/// Visible, not minimised, and Arx isn't hidden; a full-screen window only on its own OS
@@ -1682,7 +1682,7 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 
 		littleWindowsElsewhere = elsewhere
 		windowsElsewhere = windows
-		store.send(.event(.desktopSpaceChanged(littleWindowsElsewhere: elsewhere, windowsElsewhere: windows)))
+		store.send(.littleArx(.event(.desktopSpaceChanged(littleWindowsElsewhere: elsewhere, windowsElsewhere: windows))))
 	}
 
 	/// Automatic Picture in Picture follows Arx leaving the front (DEV-848). Coming back is
@@ -1694,7 +1694,7 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 			queue: .main
 		) { [weak self] _ in
 			MainActor.assumeIsolated {
-				_ = self?.store.send(.event(.browserActivityChanged(isActive: false)))
+				_ = self?.store.send(.appMedia(.event(.browserActivityChanged(isActive: false))))
 			}
 		}
 	}
@@ -2038,7 +2038,7 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 		? window
 		: additionalWindows[confirmation.windowID] ?? littleWindows[confirmation.windowID]
 		guard let host, host.isVisible else {
-			store.send(.ui(.cancelArxLink(confirmation.id)))
+			store.send(.arxLinks(.ui(.cancelArxLink(confirmation.id))))
 			return
 		}
 
@@ -2089,7 +2089,7 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 				self.arxLinkKeyObserver.map(NotificationCenter.default.removeObserver)
 				self.arxLinkKeyObserver = nil
 			}
-			self.store.send(response == .alertFirstButtonReturn ? .ui(.confirmArxLink(id)) : .ui(.cancelArxLink(id)))
+			self.store.send(response == .alertFirstButtonReturn ? .arxLinks(.ui(.confirmArxLink(id))) : .arxLinks(.ui(.cancelArxLink(id))))
 		}
 	}
 
@@ -2298,7 +2298,7 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 			isBrowserWindow = false
 		}
 		if isBrowserWindow, NSApp.isActive {
-			store.send(.event(.browserActivityChanged(isActive: true)))
+			store.send(.appMedia(.event(.browserActivityChanged(isActive: true))))
 		}
 	}
 
@@ -2314,7 +2314,7 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 	internal func windowShouldClose(_ sender: NSWindow) -> Bool {
 		if sender === onboardingWindow {
 			// AppFeature refuses while an import is committing and removes the window otherwise.
-			store.send(.ui(.closeOnboarding))
+			store.send(.onboardingHost(.ui(.closeOnboarding)))
 			return false
 		}
 
@@ -2338,7 +2338,7 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 				return false
 			}
 			if store.windows[id: id]?.isPrivate == true {
-				store.send(.ui(.requestClosePrivateWindow(id)))
+				store.send(.privateWindows(.ui(.requestClosePrivateWindow(id))))
 				return false
 			}
 		}
@@ -2381,7 +2381,7 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 		if let closed = notification.object as? NSWindow, closed === onboardingWindow {
 			onboardingWindow = nil
 			closed.contentView = nil
-			store.send(.ui(.closeOnboarding))
+			store.send(.onboardingHost(.ui(.closeOnboarding)))
 			return
 		}
 		if

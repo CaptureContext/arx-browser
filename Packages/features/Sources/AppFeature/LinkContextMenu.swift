@@ -62,14 +62,14 @@ internal final class LinkContextMenu {
 			let item = mode == .proxy || mode == .markdownProxy
 			? LinkTransformer.removingCredentials(context.item)
 			: context.item
-			return .ui(.copyLinks(mode, items: [item], sourceWindowID: placement.windowID, sourcePaneID: placement.paneID))
+			return .linkActions(.ui(.copyLinks(mode, items: [item], sourceWindowID: placement.windowID, sourcePaneID: placement.paneID)))
 		}
 		guard availability.proxies else { return nil }
-		return .ui(.shareProxyLinks(
+		return .linkActions(.ui(.shareProxyLinks(
 			items: [LinkTransformer.removingCredentials(context.item)],
 			sourceWindowID: placement.windowID,
 			sourcePaneID: placement.paneID
-		))
+		)))
 	}
 
 	/// Opens the menu's own link from its own source. Private pages never offer it, nor do
@@ -105,7 +105,7 @@ internal final class LinkContextMenu {
 			client.linkContextIsCurrent(context)
 		else { return nil }
 
-		return .downloadLink(context)
+		return .pageMenus(.downloadLink(context))
 	}
 
 	private func present(_ context: BrowserLinkContext) {
@@ -212,7 +212,7 @@ internal final class LinkContextMenu {
 				store.state.linkContextPlacement(context) == placement,
 				client.linkContextIsCurrent(context)
 			else { return }
-			store.send(.ui(.shareLinks(items: [context.item], sourceWindowID: placement.windowID)))
+			store.send(.linkActions(.ui(.shareLinks(items: [context.item], sourceWindowID: placement.windowID))))
 		}
 		if nestsCopies {
 			let copies = NSMenu(title: String.localized(.appUI.links.copyMenu.title))

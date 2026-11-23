@@ -23,13 +23,13 @@ extension IntegrationFeatureTests {
 		}
 		let first = press(.command(.commandBar), at: 1, window: state.main.id)
 
-		await store.send(.ui(.pageFirstKeyPressed(first))) {
+		await store.send(.siteShortcuts(.ui(.pageFirstKeyPressed(first)))) {
 			$0.siteShortcuts.offered = [first]
 			$0.siteShortcuts.usedOnPage = [Self.sitePage: [.command(.commandBar)]]
 		}
 		#expect(store.state.siteShortcuts.letsThrough(first.key))
 
-		await store.send(.ui(.pageUsedKey(first.key))) {
+		await store.send(.siteShortcuts(.ui(.pageUsedKey(first.key)))) {
 			$0.siteShortcuts.offered = []
 			$0.siteShortcuts.armed = .init(
 				action: .command(.commandBar),
@@ -45,7 +45,7 @@ extension IntegrationFeatureTests {
 		// The second press, a moment later: Arx's command, and the page doesn't see it.
 		now.withValue { $0.addTimeInterval(1) }
 		let second = press(.command(.commandBar), at: 2, window: state.main.id)
-		await store.send(.ui(.pageFirstKeyPressed(second))) {
+		await store.send(.siteShortcuts(.ui(.pageFirstKeyPressed(second)))) {
 			$0.siteShortcuts.armed = nil
 			$0.siteShortcuts.notice = nil
 		}
@@ -61,16 +61,16 @@ extension IntegrationFeatureTests {
 		}
 		let pressed = press(.command(.address), at: 1, window: state.main.id)
 
-		await store.send(.ui(.pageFirstKeyPressed(pressed))) {
+		await store.send(.siteShortcuts(.ui(.pageFirstKeyPressed(pressed)))) {
 			$0.siteShortcuts.offered = [pressed]
 			$0.siteShortcuts.usedOnPage = [Self.sitePage: [.command(.address)]]
 		}
-		await store.send(.ui(.pageLeftKey(pressed.key))) {
+		await store.send(.siteShortcuts(.ui(.pageLeftKey(pressed.key)))) {
 			$0.siteShortcuts.offered = []
 		}
 
 		// A late or foreign report changes nothing.
-		await store.send(.ui(.pageUsedKey(pressed.key)))
+		await store.send(.siteShortcuts(.ui(.pageUsedKey(pressed.key))))
 	}
 
 	@Test
@@ -84,11 +84,11 @@ extension IntegrationFeatureTests {
 		}
 		let first = press(.command(.toggleSidebar), at: 1, window: state.main.id, shortcut: "⌘S")
 
-		await store.send(.ui(.pageFirstKeyPressed(first))) {
+		await store.send(.siteShortcuts(.ui(.pageFirstKeyPressed(first)))) {
 			$0.siteShortcuts.offered = [first]
 			$0.siteShortcuts.usedOnPage = [Self.sitePage: [.command(.toggleSidebar)]]
 		}
-		await store.send(.ui(.pageUsedKey(first.key))) {
+		await store.send(.siteShortcuts(.ui(.pageUsedKey(first.key)))) {
 			$0.siteShortcuts.offered = []
 			$0.siteShortcuts.armed = .init(
 				action: .command(.toggleSidebar),
@@ -100,14 +100,14 @@ extension IntegrationFeatureTests {
 		}
 		// The toast goes as the window ends: 2 seconds, the first time on the tab (DEV-1332).
 		await clock.advance(by: .milliseconds(2_000))
-		await store.receive(\.event.siteShortcutNoticeExpired) {
+		await store.receive(\.siteShortcuts.event.siteShortcutNoticeExpired) {
 			$0.siteShortcuts.notice = nil
 		}
 
 		// Later than the second-press window: the page gets the key again, with a 1-second window now.
 		now.withValue { $0.addTimeInterval(3) }
 		let later = press(.command(.toggleSidebar), at: 5, window: state.main.id, shortcut: "⌘S", firstUse: false)
-		await store.send(.ui(.pageFirstKeyPressed(later))) {
+		await store.send(.siteShortcuts(.ui(.pageFirstKeyPressed(later)))) {
 			$0.siteShortcuts.armed = nil
 			$0.siteShortcuts.offered = [later]
 		}
@@ -125,7 +125,7 @@ extension IntegrationFeatureTests {
 		}
 		let other: SiteShortcutState.Page = .init(2)
 
-		await store.send(.ui(.pageTookKeyFocus(other))) {
+		await store.send(.siteShortcuts(.ui(.pageTookKeyFocus(other)))) {
 			$0.siteShortcuts.focus = .init(page: other, since: now.value)
 			$0.siteShortcuts.armed = nil
 		}
@@ -143,16 +143,16 @@ extension IntegrationFeatureTests {
 			$0.date = .init { now.value }
 		}
 
-		await store.send(.ui(.pageTookKeyFocus(Self.sitePage))) {
+		await store.send(.siteShortcuts(.ui(.pageTookKeyFocus(Self.sitePage)))) {
 			$0.siteShortcuts.focus = .init(page: Self.sitePage, since: now.value)
 		}
 		now.withValue { $0.addTimeInterval(PageFirstKey.settledFocusInterval * 10) }
 		let first = press(.command(.commandBar), at: 1, window: state.main.id)
-		await store.send(.ui(.pageFirstKeyPressed(first))) {
+		await store.send(.siteShortcuts(.ui(.pageFirstKeyPressed(first)))) {
 			$0.siteShortcuts.offered = [first]
 			$0.siteShortcuts.usedOnPage = [Self.sitePage: [.command(.commandBar)]]
 		}
-		await store.send(.ui(.pageUsedKey(first.key))) {
+		await store.send(.siteShortcuts(.ui(.pageUsedKey(first.key)))) {
 			$0.siteShortcuts.offered = []
 			$0.siteShortcuts.armed = .init(
 				action: .command(.commandBar),
@@ -164,7 +164,7 @@ extension IntegrationFeatureTests {
 		}
 
 		let second = press(.command(.commandBar), at: 2, window: state.main.id)
-		await store.send(.ui(.pageFirstKeyPressed(second))) {
+		await store.send(.siteShortcuts(.ui(.pageFirstKeyPressed(second)))) {
 			$0.siteShortcuts.armed = nil
 			$0.siteShortcuts.notice = nil
 		}
@@ -182,17 +182,17 @@ extension IntegrationFeatureTests {
 			$0.date = .init { now.value }
 		}
 
-		await store.send(.ui(.pageTookKeyFocus(Self.sitePage))) {
+		await store.send(.siteShortcuts(.ui(.pageTookKeyFocus(Self.sitePage)))) {
 			$0.siteShortcuts.focus = .init(page: Self.sitePage, since: now.value)
 		}
 		now.withValue { $0.addTimeInterval(2.1) }
 		for index in 1...2 {
 			// Every press goes to the site, the second one too.
 			let pressed = press(action, at: Double(index), window: state.main.id)
-			await store.send(.ui(.pageFirstKeyPressed(pressed))) {
+			await store.send(.siteShortcuts(.ui(.pageFirstKeyPressed(pressed)))) {
 				$0.siteShortcuts.offered = [pressed]
 			}
-			await store.send(.ui(.pageUsedKey(pressed.key))) {
+			await store.send(.siteShortcuts(.ui(.pageUsedKey(pressed.key)))) {
 				$0.siteShortcuts.offered = []
 			}
 		}
@@ -209,15 +209,15 @@ extension IntegrationFeatureTests {
 		}
 		let shortcut = action == .undo ? "⌘Z" : "⇧⌘Z"
 
-		await store.send(.ui(.pageTookKeyFocus(Self.sitePage))) {
+		await store.send(.siteShortcuts(.ui(.pageTookKeyFocus(Self.sitePage)))) {
 			$0.siteShortcuts.focus = .init(page: Self.sitePage, since: now.value)
 		}
 		now.withValue { $0.addTimeInterval(1.5) }
 		let first = press(action, at: 1, window: state.main.id, shortcut: shortcut)
-		await store.send(.ui(.pageFirstKeyPressed(first))) {
+		await store.send(.siteShortcuts(.ui(.pageFirstKeyPressed(first)))) {
 			$0.siteShortcuts.offered = [first]
 		}
-		await store.send(.ui(.pageUsedKey(first.key))) {
+		await store.send(.siteShortcuts(.ui(.pageUsedKey(first.key)))) {
 			$0.siteShortcuts.offered = []
 			$0.siteShortcuts.armed = .init(
 				action: action,
@@ -232,7 +232,7 @@ extension IntegrationFeatureTests {
 
 		now.withValue { $0.addTimeInterval(1) }
 		let second = press(action, at: 2, window: state.main.id, shortcut: shortcut)
-		await store.send(.ui(.pageFirstKeyPressed(second))) {
+		await store.send(.siteShortcuts(.ui(.pageFirstKeyPressed(second)))) {
 			$0.siteShortcuts.armed = nil
 			$0.siteShortcuts.notice = nil
 		}
@@ -248,14 +248,14 @@ extension IntegrationFeatureTests {
 			$0.date = .init { now.value }
 		}
 
-		await store.send(.ui(.pageTookKeyFocus(Self.sitePage))) {
+		await store.send(.siteShortcuts(.ui(.pageTookKeyFocus(Self.sitePage)))) {
 			$0.siteShortcuts.focus = .init(page: Self.sitePage, since: now.value)
 		}
 		let pressed = press(action, at: 1, window: state.main.id)
-		await store.send(.ui(.pageFirstKeyPressed(pressed))) {
+		await store.send(.siteShortcuts(.ui(.pageFirstKeyPressed(pressed)))) {
 			$0.siteShortcuts.offered = [pressed]
 		}
-		await store.send(.ui(.pageLeftKey(pressed.key))) {
+		await store.send(.siteShortcuts(.ui(.pageLeftKey(pressed.key)))) {
 			$0.siteShortcuts.offered = []
 		}
 	}
@@ -298,17 +298,17 @@ extension IntegrationFeatureTests {
 		let second = press(.undo, at: 2, window: state.main.id, shortcut: "⌘Z")
 
 		// A busy page answers neither before the second press.
-		await store.send(.ui(.pageFirstKeyPressed(first))) {
+		await store.send(.siteShortcuts(.ui(.pageFirstKeyPressed(first)))) {
 			$0.siteShortcuts.offered = [first]
 		}
-		await store.send(.ui(.pageFirstKeyPressed(second))) {
+		await store.send(.siteShortcuts(.ui(.pageFirstKeyPressed(second)))) {
 			$0.siteShortcuts.offered = [first, second]
 		}
 		#expect(store.state.siteShortcuts.letsThrough(first.key))
-		await store.send(.ui(.pageLeftKey(first.key))) {
+		await store.send(.siteShortcuts(.ui(.pageLeftKey(first.key)))) {
 			$0.siteShortcuts.offered = [second]
 		}
-		await store.send(.ui(.pageLeftKey(second.key))) {
+		await store.send(.siteShortcuts(.ui(.pageLeftKey(second.key)))) {
 			$0.siteShortcuts.offered = []
 		}
 	}
@@ -327,12 +327,12 @@ extension IntegrationFeatureTests {
 		var secondDisarmed = second
 		secondDisarmed.arms = false
 
-		await store.send(.ui(.pageFirstKeyPressed(first))) {
+		await store.send(.siteShortcuts(.ui(.pageFirstKeyPressed(first)))) {
 			$0.siteShortcuts.offered = [first]
 			$0.siteShortcuts.usedOnPage = [Self.sitePage: [.command(.toggleSidebar)]]
 		}
-		await store.send(.ui(.pageFirstKeyPressed(second))) { $0.siteShortcuts.offered = [first, second] }
-		await store.send(.ui(.pageUsedKey(first.key))) {
+		await store.send(.siteShortcuts(.ui(.pageFirstKeyPressed(second)))) { $0.siteShortcuts.offered = [first, second] }
+		await store.send(.siteShortcuts(.ui(.pageUsedKey(first.key)))) {
 			$0.siteShortcuts.offered = [second]
 			$0.siteShortcuts.armed = .init(
 				action: .command(.toggleSidebar),
@@ -345,12 +345,12 @@ extension IntegrationFeatureTests {
 
 		// The second press runs Arx's command; the press still waiting won't arm it again.
 		let third = press(.command(.toggleSidebar), at: 3, window: state.main.id, shortcut: "⌘S")
-		await store.send(.ui(.pageFirstKeyPressed(third))) {
+		await store.send(.siteShortcuts(.ui(.pageFirstKeyPressed(third)))) {
 			$0.siteShortcuts.armed = nil
 			$0.siteShortcuts.notice = nil
 			$0.siteShortcuts.offered = [secondDisarmed]
 		}
-		await store.send(.ui(.pageUsedKey(second.key))) {
+		await store.send(.siteShortcuts(.ui(.pageUsedKey(second.key)))) {
 			$0.siteShortcuts.offered = []
 		}
 		await store.finish()

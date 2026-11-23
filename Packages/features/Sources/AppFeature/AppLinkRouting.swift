@@ -119,25 +119,27 @@ internal struct AppLinkRouting {
 	internal var body: some ReducerOf<Self> {
 		// Before the prompt acts: the page that asked must still show the same document, as
 		// Chrome's guarded dialog requires.
-		Reduce { state, action in
-			guard
-				let prompt = state.appLinkPrompt,
-				Self.actsOnTheLink(action)
-			else { return .none }
+		CombineReducers(filter: \.appLinkPrompt) {
+			Reduce { state, action in
+				guard
+					let prompt = state.appLinkPrompt,
+					Self.actsOnTheLink(action)
+				else { return .none }
 
-			let request = prompt.request
-			let client = engine
-			let isCurrent = MainActor.assumeIsolated {
-				client.snapshot(request.sourceTabID)?.documentRevision == request.sourceDocumentRevision
+				let request = prompt.request
+				let client = engine
+				let isCurrent = MainActor.assumeIsolated {
+					client.snapshot(request.sourceTabID)?.documentRevision == request.sourceDocumentRevision
 
-				// The frame that asked, checked natively with Chrome's own source guard.
-				&& client.externalLinkIsCurrent(request.sourceTabID, request.sourceToken)
+					// The frame that asked, checked natively with Chrome's own source guard.
+					&& client.externalLinkIsCurrent(request.sourceTabID, request.sourceToken)
+				}
+				guard !isCurrent else { return .none }
+
+				// Changed here, before the prompt sees the action, so it runs and opens nothing.
+				state.appLinkPrompt?.sourceDidChange()
+				return .none
 			}
-			guard !isCurrent else { return .none }
-
-			// Changed here, before the prompt sees the action, so it runs and opens nothing.
-			state.appLinkPrompt?.sourceDidChange()
-			return .none
 		}
 
 		CombineReducers {
@@ -158,64 +160,56 @@ internal struct AppLinkRouting {
 				return prompt.skipsPrompt ? .send(.appLinkPrompt(.start)) : .none
 			}
 
-			Pullback(\.appLinkPrompt.delegate.alwaysAllow) { state, value in
-				state.settings.$routingPreferences.withLock { preferences in
-					guard
-						let index = preferences.appLinks.handlers.firstIndex(where: { $0.id == value.handlerID }),
-						!preferences.appLinks.handlers[index].alwaysAllowedOrigins.contains(value.origin)
-					else { return }
-					preferences.appLinks.handlers[index].alwaysAllowedOrigins.append(value.origin)
+			CombineReducers(filter: \.appLinkPrompt) {
+				Pullback(\.appLinkPrompt.delegate.alwaysAllow) { state, value in
+					state.settings.$routingPreferences.withLock { preferences in
+						guard
+							let index = preferences.appLinks.handlers.firstIndex(where: { $0.id == value.handlerID }),
+							!preferences.appLinks.handlers[index].alwaysAllowedOrigins.contains(value.origin)
+						else { return }
+						preferences.appLinks.handlers[index].alwaysAllowedOrigins.append(value.origin)
+					}
+					return .none
 				}
-				return .none
-			}
 
-			// Always allow on a link no handler took (DEV-1259) saves its handler as the person's
-			// own app link, with the site. When a handler that takes the link was saved or switched
-			// on while the prompt was open, nothing is saved: the site was allowed only the Open
-			// the prompt showed, never that handler's own handling.
-			Pullback(\.appLinkPrompt.delegate.saveHandler) { state, value in
-				let (handler, link) = value
-				state.settings.$routingPreferences.withLock { preferences in
-					guard
-						!preferences.appLinks.handlers.contains(where: { $0.id == handler.id }),
-						preferences.appLinks.unmatchedScheme(link: link) == handler.scheme,
-						(try? handler.validate()) != nil
-					else { return }
-					preferences.appLinks.handlers.append(handler)
+				// Always allow on a link no handler took (DEV-1259) saves its handler as the person's
+				// own app link, with the site. When a handler that takes the link was saved or switched
+				// on while the prompt was open, nothing is saved: the site was allowed only the Open
+				// the prompt showed, never that handler's own handling.
+				Pullback(\.appLinkPrompt.delegate.saveHandler) { state, value in
+					let (handler, link) = value
+					state.settings.$routingPreferences.withLock { preferences in
+						guard
+							!preferences.appLinks.handlers.contains(where: { $0.id == handler.id }),
+							preferences.appLinks.unmatchedScheme(link: link) == handler.scheme,
+							(try? handler.validate()) != nil
+						else { return }
+						preferences.appLinks.handlers.append(handler)
+					}
+					return .none
 				}
-				return .none
-			}
 
-			// Every handler and handling that opens the app that moved follows it.
-			Pullback(\.appLinkPrompt.delegate.applicationMoved) { state, value in
-				let (old, moved) = value
-				state.settings.$routingPreferences.withLock { preferences in
-					preferences.appLinks.handlers = preferences.appLinks.handlers.map { $0.replacingApplication(old, with: moved) }
+				// Every handler and handling that opens the app that moved follows it.
+				Pullback(\.appLinkPrompt.delegate.applicationMoved) { state, value in
+					let (old, moved) = value
+					state.settings.$routingPreferences.withLock { preferences in
+						preferences.appLinks.handlers = preferences.appLinks.handlers.map { $0.replacingApplication(old, with: moved) }
+					}
+					return .none
 				}
-				return .none
-			}
 
-			Pullback(\.appLinkPrompt.delegate.finished) { state in
-				state.appLinkPrompt = nil
-				return .none
+				Pullback(\.appLinkPrompt.delegate.finished) { state in
+					state.appLinkPrompt = nil
+					return .none
+				}
 			}
 		}
-		.ifLet(\.appLinkPrompt, action: \.appLinkPrompt) { AppLinkPrompt() }
+		.ifLet(\.appLinkPrompt, action: \.appLinkPrompt) { AppLinkPrompt().cached() }
 
 		// Another app's link typed in a window's command bar (DEV-1189): the app macOS assigns
 		// opens it, as the prompt's Open does. No page asked for it, so nothing asks again.
-		Pullback(\.main.delegate.openAppLink) { _, url in
+		WindowDelegate(\.openAppLink, little: \.openAppLink) { _, _, url in
 			openApp(url)
-		}
-
-		Pullback(\.windows) { _, action in
-			guard case let .element(_, .delegate(.openAppLink(url))) = action else { return .none }
-			return openApp(url)
-		}
-
-		Pullback(\.littleWindows) { _, action in
-			guard case let .element(_, .delegate(.openAppLink(url))) = action else { return .none }
-			return openApp(url)
 		}
 	}
 

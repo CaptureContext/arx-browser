@@ -26,9 +26,9 @@ extension IntegrationFeatureTests {
 				return false
 			}
 		}
-		await store.send(.ui(.copyLinks(.clean))) { $0.linkActionGeneration = 1 }
+		await store.send(.linkActions(.ui(.copyLinks(.clean)))) { $0.linkActionGeneration = 1 }
 		let result = LinkTransformer.copy(state.focusedLinkItems, mode: .clean)
-		await store.receive(\.event.linkActionFinished) {
+		await store.receive(\.linkActions.event.linkActionFinished) {
 			$0.linkActionFeedback = .init(windowID: state.main.id, result: result, status: .copyFailed)
 		}
 		expectNoDifference(copied, ["https://current.example/a"])
@@ -48,10 +48,10 @@ extension IntegrationFeatureTests {
 			spaceID: organization.spaces[0].id
 		))) { AppFeature() }
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.shareProxyLinks(items: [
+		await store.send(.linkActions(.ui(.shareProxyLinks(items: [
 			.init(title: "Private", url: URL(string: "https://user:secret@capturecontext.dev/")!),
-		])))
-		await store.receive(\.event.linkActionFinished)
+		]))))
+		await store.receive(\.linkActions.event.linkActionFinished)
 		guard case .share(.failed) = store.state.linkActionFeedback?.status else {
 			Issue.record("Invalid sharing input should report failure")
 			return
@@ -76,8 +76,8 @@ extension IntegrationFeatureTests {
 			}
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.copyLinks(.markdownProxy, items: items)))
-		await store.receive(\.event.linkActionFinished)
+		await store.send(.linkActions(.ui(.copyLinks(.markdownProxy, items: items))))
+		await store.receive(\.linkActions.event.linkActionFinished)
 		expectNoDifference(copied, "[Second](<https://fxtwitter.com/second>)\n[First](<https://fxtwitter.com/first>)")
 		expectNoDifference(store.state.linkActionFeedback?.result.transformations.map(\.original), items)
 		expectNoDifference(store.state.workspace, organization)
@@ -97,16 +97,16 @@ extension IntegrationFeatureTests {
 			}
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.shareProxyLinks()))
-		await store.receive(\.event.linkActionFinished)
+		await store.send(.linkActions(.ui(.shareProxyLinks())))
+		await store.receive(\.linkActions.event.linkActionFinished)
 		expectNoDifference(shared, [organization.tabs[0].restoration.url])
 		expectNoDifference(store.state.linkActionFeedback?.status, .share(.cancelled))
 		expectNoDifference(store.state.workspace, organization)
-		await store.send(.event(.linkActionFinished(0, .init(
+		await store.send(.linkActions(.event(.linkActionFinished(0, .init(
 			windowID: nil,
 			result: .init(mode: .original, transformations: [], text: ""),
 			status: .copied
-		))))
+		)))))
 		expectNoDifference(store.state.linkActionFeedback?.status, .share(.cancelled))
 	}
 
@@ -137,24 +137,24 @@ extension IntegrationFeatureTests {
 			SettingsFeature()
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.proxyLinks(.move(second.id, to: 0))))
+		await store.send(.links(.ui(.proxyLinks(.move(second.id, to: 0)))))
 		expectNoDifference(store.state.proxyLinkRules.map(\.id), [second.id, first.id])
-		await store.send(.ui(.proxyLinks(.toggle(second.id))))
-		await store.send(.ui(.proxyLinks(.edit(second.id))))
-		var editor = try #require(store.state.proxyLinkEditor)
+		await store.send(.links(.ui(.proxyLinks(.toggle(second.id)))))
+		await store.send(.links(.ui(.proxyLinks(.edit(second.id)))))
+		var editor = try #require(store.state.links.proxyLinkEditor)
 		editor.name = "Edited alternative"
-		await store.send(.ui(.proxyLinks(.changed(editor))))
-		await store.send(.ui(.proxyLinks(.save)))
+		await store.send(.links(.ui(.proxyLinks(.changed(editor)))))
+		await store.send(.links(.ui(.proxyLinks(.save))))
 		expectNoDifference(store.state.proxyLinkRules.first?.name, "Edited alternative")
 		expectNoDifference(store.state.proxyLinkRules.first?.isEnabled, false)
-		await store.send(.ui(.proxyLinks(.edit(first.id))))
-		editor = try #require(store.state.proxyLinkEditor)
+		await store.send(.links(.ui(.proxyLinks(.edit(first.id)))))
+		editor = try #require(store.state.links.proxyLinkEditor)
 		editor.destinationTemplate = "https://{unknown}.example"
-		await store.send(.ui(.proxyLinks(.changed(editor))))
-		#expect(store.state.proxyLinkEditor?.isValid == false)
+		await store.send(.links(.ui(.proxyLinks(.changed(editor)))))
+		#expect(store.state.links.proxyLinkEditor?.isValid == false)
 		let rules = store.state.proxyLinkRules
-		await store.send(.ui(.proxyLinks(.save)))
-		expectNoDifference(store.state.proxyLinkEditor?.error, .invalidTemplate)
+		await store.send(.links(.ui(.proxyLinks(.save))))
+		expectNoDifference(store.state.links.proxyLinkEditor?.error, .invalidTemplate)
 		expectNoDifference(store.state.proxyLinkRules, rules)
 	}
 
@@ -171,10 +171,10 @@ extension IntegrationFeatureTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 		let down = try #require(RuleMove(key: .downArrow, modifiers: [.option, .command])?.destination(from: 0, among: 2))
-		await store.send(.ui(.proxyLinks(.move(first.id, to: down))))
+		await store.send(.links(.ui(.proxyLinks(.move(first.id, to: down)))))
 		expectNoDifference(store.state.proxyLinkRules.map(\.id), [second.id, first.id])
 		let up = try #require(RuleMove(key: .upArrow, modifiers: [.option, .command])?.destination(from: 1, among: 2))
-		await store.send(.ui(.proxyLinks(.move(first.id, to: up))))
+		await store.send(.links(.ui(.proxyLinks(.move(first.id, to: up)))))
 		expectNoDifference(store.state.proxyLinkRules.map(\.id), [first.id, second.id])
 	}
 
@@ -189,7 +189,7 @@ extension IntegrationFeatureTests {
 		let store = TestStore(initialState: state) {
 			SettingsFeature()
 		}
-		await store.send(.ui(.proxyLinks(.restoreDefaults))) {
+		await store.send(.links(.ui(.proxyLinks(.restoreDefaults)))) {
 			$0.$proxyLinkRules.withLock { $0 = [own] + ProxyLinkRule.defaults }
 		}
 	}
@@ -203,11 +203,11 @@ extension IntegrationFeatureTests {
 		let store = TestStore(initialState: state) {
 			SettingsFeature()
 		}
-		await store.send(.ui(.proxyLinks(.move(rules[0].id, to: 2)))) {
+		await store.send(.links(.ui(.proxyLinks(.move(rules[0].id, to: 2))))) {
 			$0.$proxyLinkRules.withLock { $0 = [rules[1], rules[2], rules[0]] }
 		}
-		await store.send(.ui(.proxyLinks(.move(rules[0].id, to: 3))))
-		await store.send(.ui(.proxyLinks(.move(rules[2].id, to: 0)))) {
+		await store.send(.links(.ui(.proxyLinks(.move(rules[0].id, to: 3)))))
+		await store.send(.links(.ui(.proxyLinks(.move(rules[2].id, to: 0))))) {
 			$0.$proxyLinkRules.withLock { $0 = [rules[2], rules[1], rules[0]] }
 		}
 	}
@@ -223,13 +223,13 @@ extension IntegrationFeatureTests {
 		let store = TestStore(initialState: state) {
 			SettingsFeature()
 		}
-		await store.send(.ui(.proxyLinks(.delete(deleted.id)))) {
-			$0.$removedProxyLinkDefaults.withLock { $0 = [deleted.id] }
+		await store.send(.links(.ui(.proxyLinks(.delete(deleted.id))))) {
+			$0.links.$removedProxyLinkDefaults.withLock { $0 = [deleted.id] }
 			$0.$proxyLinkRules.withLock { $0 = [own, ProxyLinkRule.defaults[1], ProxyLinkRule.defaults[2]] }
 		}
 
 		// The person's own rule isn't one to remember.
-		await store.send(.ui(.proxyLinks(.delete(own.id)))) {
+		await store.send(.links(.ui(.proxyLinks(.delete(own.id))))) {
 			$0.$proxyLinkRules.withLock { $0 = [ProxyLinkRule.defaults[1], ProxyLinkRule.defaults[2]] }
 		}
 
@@ -237,17 +237,17 @@ extension IntegrationFeatureTests {
 		var relaunched = BrowserPreferences(
 			proxyLinkRules: store.state.proxyLinkRules,
 			offeredProxyLinkDefaults: ProxyLinkRule.defaults.map(\.id),
-			removedProxyLinkDefaults: store.state.removedProxyLinkDefaults
+			removedProxyLinkDefaults: store.state.links.removedProxyLinkDefaults
 		)
 		relaunched.offerDefaultProxyLinkRules()
-		var otherMac = BrowserPreferences(removedProxyLinkDefaults: store.state.removedProxyLinkDefaults)
+		var otherMac = BrowserPreferences(removedProxyLinkDefaults: store.state.links.removedProxyLinkDefaults)
 		otherMac.offerDefaultProxyLinkRules()
 		#expect(!relaunched.proxyLinkRules.contains { $0.id == deleted.id })
 		#expect(!otherMac.proxyLinkRules.contains { $0.id == deleted.id })
 
-		await store.send(.ui(.proxyLinks(.restoreDefaults))) {
+		await store.send(.links(.ui(.proxyLinks(.restoreDefaults)))) {
 			$0.$proxyLinkRules.withLock { $0 = [ProxyLinkRule.defaults[1], ProxyLinkRule.defaults[2], deleted] }
-			$0.$removedProxyLinkDefaults.withLock { $0 = [] }
+			$0.links.$removedProxyLinkDefaults.withLock { $0 = [] }
 		}
 	}
 
@@ -260,11 +260,11 @@ extension IntegrationFeatureTests {
 		} withDependencies: {
 			$0.uuid = .constant(UUID(100))
 		}
-		await store.send(.ui(.proxyLinks(.newRule))) {
-			$0.proxyLinkEditor = .init()
+		await store.send(.links(.ui(.proxyLinks(.newRule)))) {
+			$0.links.proxyLinkEditor = .init()
 		}
-		#expect(store.state.proxyLinkEditor?.isNew == true)
-		#expect(store.state.proxyLinkEditor?.isValid == false)
+		#expect(store.state.links.proxyLinkEditor?.isNew == true)
+		#expect(store.state.links.proxyLinkEditor?.isValid == false)
 
 		let filled = ProxyLinksEditor(
 			name: "Example proxy",
@@ -272,13 +272,13 @@ extension IntegrationFeatureTests {
 			destinationTemplate: "https://fxtwitter.com{path}{query}{fragment}",
 			testURL: "https://x.com/post"
 		)
-		await store.send(.ui(.proxyLinks(.changed(filled)))) {
-			$0.proxyLinkEditor = filled
+		await store.send(.links(.ui(.proxyLinks(.changed(filled))))) {
+			$0.links.proxyLinkEditor = filled
 		}
-		#expect(store.state.proxyLinkEditor?.isValid == true)
-		await store.send(.ui(.proxyLinks(.save))) {
+		#expect(store.state.links.proxyLinkEditor?.isValid == true)
+		await store.send(.links(.ui(.proxyLinks(.save)))) {
 			$0.$proxyLinkRules.withLock { $0 = [proxyRule()] }
-			$0.proxyLinkEditor = nil
+			$0.links.proxyLinkEditor = nil
 		}
 	}
 
@@ -292,28 +292,28 @@ extension IntegrationFeatureTests {
 		let store = TestStore(initialState: state) {
 			SettingsFeature()
 		}
-		await store.send(.ui(.proxyLinks(.edit(disabled.id)))) {
-			$0.proxyLinkEditor = .init(
+		await store.send(.links(.ui(.proxyLinks(.edit(disabled.id))))) {
+			$0.links.proxyLinkEditor = .init(
 				name: "Example proxy",
 				sourceHosts: "x.com, twitter.com",
 				destinationTemplate: "https://other.example{path}{query}{fragment}",
 				editingID: disabled.id
 			)
 		}
-		#expect(store.state.proxyLinkEditor?.isNew == false)
+		#expect(store.state.links.proxyLinkEditor?.isNew == false)
 
-		var editor = try #require(store.state.proxyLinkEditor)
+		var editor = try #require(store.state.links.proxyLinkEditor)
 		editor.name = "Alternative"
 		editor.sourceHosts = "x.com"
-		await store.send(.ui(.proxyLinks(.changed(editor)))) {
-			$0.proxyLinkEditor = editor
+		await store.send(.links(.ui(.proxyLinks(.changed(editor))))) {
+			$0.links.proxyLinkEditor = editor
 		}
-		await store.send(.ui(.proxyLinks(.save))) {
+		await store.send(.links(.ui(.proxyLinks(.save)))) {
 			var edited = disabled
 			edited.name = "Alternative"
 			edited.sourceHosts = ["x.com"]
 			$0.$proxyLinkRules.withLock { $0 = [proxyRule(), edited] }
-			$0.proxyLinkEditor = nil
+			$0.links.proxyLinkEditor = nil
 		}
 	}
 
@@ -325,29 +325,29 @@ extension IntegrationFeatureTests {
 		let store = TestStore(initialState: state) {
 			SettingsFeature()
 		}
-		await store.send(.ui(.proxyLinks(.newRule))) {
-			$0.proxyLinkEditor = .init()
+		await store.send(.links(.ui(.proxyLinks(.newRule)))) {
+			$0.links.proxyLinkEditor = .init()
 		}
-		await store.send(.ui(.proxyLinks(.changed(.init(name: "Draft"))))) {
-			$0.proxyLinkEditor = .init(name: "Draft")
+		await store.send(.links(.ui(.proxyLinks(.changed(.init(name: "Draft")))))) {
+			$0.links.proxyLinkEditor = .init(name: "Draft")
 		}
-		await store.send(.ui(.proxyLinks(.cancel))) {
-			$0.proxyLinkEditor = nil
+		await store.send(.links(.ui(.proxyLinks(.cancel)))) {
+			$0.links.proxyLinkEditor = nil
 		}
 
-		await store.send(.ui(.proxyLinks(.edit(UUID(100))))) {
-			$0.proxyLinkEditor = .init(rule: proxyRule())
+		await store.send(.links(.ui(.proxyLinks(.edit(UUID(100)))))) {
+			$0.links.proxyLinkEditor = .init(rule: proxyRule())
 		}
-		await store.send(.ui(.proxyLinks(.changed(.init(name: "Renamed", editingID: UUID(100)))))) {
-			$0.proxyLinkEditor = .init(name: "Renamed", editingID: UUID(100))
+		await store.send(.links(.ui(.proxyLinks(.changed(.init(name: "Renamed", editingID: UUID(100))))))) {
+			$0.links.proxyLinkEditor = .init(name: "Renamed", editingID: UUID(100))
 		}
-		await store.send(.ui(.proxyLinks(.cancel))) {
-			$0.proxyLinkEditor = nil
+		await store.send(.links(.ui(.proxyLinks(.cancel)))) {
+			$0.links.proxyLinkEditor = nil
 		}
 		expectNoDifference(store.state.proxyLinkRules, [proxyRule()])
 
 		// An edit made with the form closed is ignored.
-		await store.send(.ui(.proxyLinks(.changed(.init(name: "Stray")))))
+		await store.send(.links(.ui(.proxyLinks(.changed(.init(name: "Stray"))))))
 	}
 
 	/// DEV-767: Delete in a rule's form removes the rule and closes the form.
@@ -358,12 +358,12 @@ extension IntegrationFeatureTests {
 		let store = TestStore(initialState: state) {
 			SettingsFeature()
 		}
-		await store.send(.ui(.proxyLinks(.edit(UUID(100))))) {
-			$0.proxyLinkEditor = .init(rule: proxyRule())
+		await store.send(.links(.ui(.proxyLinks(.edit(UUID(100)))))) {
+			$0.links.proxyLinkEditor = .init(rule: proxyRule())
 		}
-		await store.send(.ui(.proxyLinks(.delete(UUID(100))))) {
+		await store.send(.links(.ui(.proxyLinks(.delete(UUID(100)))))) {
 			$0.$proxyLinkRules.withLock { $0 = [] }
-			$0.proxyLinkEditor = nil
+			$0.links.proxyLinkEditor = nil
 		}
 	}
 
@@ -375,12 +375,12 @@ extension IntegrationFeatureTests {
 		let store = TestStore(initialState: state) {
 			SettingsFeature()
 		}
-		await store.send(.ui(.proxyLinks(.edit(UUID(100))))) {
-			$0.proxyLinkEditor = .init(rule: proxyRule())
+		await store.send(.links(.ui(.proxyLinks(.edit(UUID(100)))))) {
+			$0.links.proxyLinkEditor = .init(rule: proxyRule())
 		}
 		store.state.$proxyLinkRules.withLock { $0 = [] }
-		await store.send(.ui(.proxyLinks(.delete(UUID(100))))) {
-			$0.proxyLinkEditor = nil
+		await store.send(.links(.ui(.proxyLinks(.delete(UUID(100)))))) {
+			$0.links.proxyLinkEditor = nil
 		}
 	}
 

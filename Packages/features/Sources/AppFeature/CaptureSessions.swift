@@ -144,7 +144,7 @@ extension AppFeature.State {
 			action: .ui(.imageAdded(image.png, name: ChatAttachmentNames.capture(title: title), pageURL: pageURL))
 		))))
 		return .concatenate(
-			window.isChatOpen ? .none : send(.ui(.chatOpenChanged(true)), to: window.id),
+			window.isChatOpen ? .none : send(.chatPanel(.ui(.chatOpenChanged(true))), to: window.id),
 			.send(attach)
 		)
 	}
@@ -168,6 +168,50 @@ extension AppFeature.State {
 
 		return true
 	}
+}
+
+/// Page capture: capturing a page, a region or the device, for a file or a chat, and closing the
+/// capture window. An action group on the app's state (`CombineReducers(filter:)`).
+@CasePathable
+public enum AppCaptureAction: Sendable {
+	case ui(UI)
+	case event(Event)
+	case delegate(Delegate)
+	case observation(Observation)
+
+	case configureCapture
+
+	case prepareCapture(UUID)
+
+	@CasePathable
+	public enum UI: Sendable {
+		/// Capture Page… (the whole page, or its visible area when the engine can't take it whole)
+		/// or, with `region`, Capture Area….
+		case capturePage(AppFeature.CommandTarget, source: CaptureSource? = nil, region: Bool)
+
+		/// The developer header's device capture: the visible page, framed as a device on a
+		/// gradient, or a phone-shaped slice of it in Portrait Mode (DEV-757).
+		case captureDevice(AppFeature.CommandTarget, DeviceCaptureStyle)
+
+		/// Capture Visible Area or Capture Area… in a window's chat + menu: the capture goes
+		/// straight to that window's chat (DEV-798).
+		case capturePageForChat(windowID: UUID, region: Bool)
+
+		case closeCapture(UUID)
+	}
+
+	@CasePathable
+	public enum Event: Sendable {
+		case captureCapability(Bool)
+
+		case capturePrepared(UUID, UUID, BrowserSessionSnapshot?)
+	}
+
+	@CasePathable
+	public enum Delegate: Sendable {}
+
+	@CasePathable
+	public enum Observation: Sendable {}
 }
 
 @Reducer
@@ -214,7 +258,7 @@ internal struct CaptureSessions {
 
 		// One capture per page: starting again replaces the one already on it.
 		let replaced = state.captureSessions.filter { $0.source.tabID == source.tabID }.map(\.id)
-		var effects: [Effect<Action>] = replaced.map { .send(.ui(.closeCapture($0))) }
+		var effects: [Effect<Action>] = replaced.map { .send(.capture(.ui(.closeCapture($0)))) }
 
 		let id = uuid()
 		state.captureSessions.append(.init(
@@ -228,154 +272,156 @@ internal struct CaptureSessions {
 			framing: framing,
 			capturesBeyondViewport: state.captureBeyondViewportEnabled
 		))
-		effects.append(.send(.prepareCapture(id)))
+		effects.append(.send(.capture(.prepareCapture(id))))
 		return .concatenate(effects)
 	}
 
 	internal var body: some ReducerOf<Self> {
-		Pullback(\.configureCapture) { _ in
-			.run { [capture] send in
-				await send(.event(.captureCapability(capture.isAvailable())))
-			}
-		}
-
-		Pullback(\.event.captureCapability) { state, available in
-			state.captureAvailable = available
-			state.main.captureAvailable = available
-
-			for id in state.windows.ids {
-				state.windows[id: id]?.captureAvailable = available
+		CombineReducers(filter: \.capture) {
+			Pullback(\.capture.configureCapture) { _ in
+				.run { [capture] send in
+					await send(.capture(.event(.captureCapability(capture.isAvailable()))))
+				}
 			}
 
-			for id in state.littleWindows.ids {
-				state.littleWindows[id: id]?.captureAvailable = available
+			Pullback(\.capture.event.captureCapability) { state, available in
+				state.captureAvailable = available
+				state.main.captureAvailable = available
+
+				for id in state.windows.ids {
+					state.windows[id: id]?.captureAvailable = available
+				}
+
+				for id in state.littleWindows.ids {
+					state.littleWindows[id: id]?.captureAvailable = available
+				}
+
+				return .none
 			}
 
-			return .none
-		}
-
-		// Capture Page… takes the whole page; Capture Area… picks a block or an area.
-		Pullback(\.ui.capturePage) { state, value in
-			let (target, origin, region) = value
-			return startCapture(
-				target: target,
-				origin: origin,
-				mode: region ? .area : .page,
-				destination: .menu,
-				&state
-			)
-		}
-
-		// DEV-757: only with the ARX_DEVICE_CAPTURE feature flag on. A device shows what's on its
-		// screen, so it frames the visible area.
-		Pullback(\.ui.captureDevice) { state, value in
-			let (target, style) = value
-			guard state.deviceCaptureEnabled else { return .none }
-			return startCapture(
-				target: target,
-				origin: nil,
-				mode: .visible,
-				destination: .menu,
-				framing: style,
-				&state
-			)
-		}
-
-		// A chat gets the visible area: a model shrinks a whole tall page until it can't be read.
-		Pullback(\.ui.capturePageForChat) { state, value in
-			let (windowID, region) = value
-			return startCapture(
-				target: .window(windowID),
-				origin: nil,
-				mode: region ? .area : .visible,
-				destination: .chat,
-				&state
-			)
-		}
-
-		Pullback(\.prepareCapture) { state, id in
-			guard var session = state.captureSessions[id: id]
-			else { return .none }
-
-			session.reset()
-			guard
-				state.captureAvailable,
-				let viewer = state.captureViewer(for: session.source)
-			else {
-				state.captureSessions[id: id] = session
-				return .merge(.cancel(id: Preparation(id: id)), .send(.ui(.closeCapture(id))))
-			}
-
-			let token = uuid()
-			session.preparation = token
-			session.sourceGeneration = viewer.generation
-			session.title = viewer.navigation.title
-			state.captureSessions[id: id] = session
-			let tabID = session.source.tabID
-
-			let preparation: Effect<Action> = .run { [engine] send in
-				let snapshot = await engine.snapshot(tabID)
-				try Task.checkCancellation()
-				await send(.event(.capturePrepared(id, token, snapshot)))
-			}
-			.cancellable(id: Preparation(id: id))
-
-			// `cancelInFlight` cancels when the effect's task registers, which happens off the
-			// main actor, so an older preparation could cancel this one. Cancel synchronously in
-			// reducer order; an older preparation that registers later only reads a snapshot,
-			// and its token no longer matches.
-			return .concatenate(.cancel(id: Preparation(id: id)), preparation)
-		}
-
-		Pullback(\.event.capturePrepared) { state, value in
-			let (id, token, snapshot) = value
-
-			guard
-				var session = state.captureSessions[id: id],
-				session.preparation == token
-			else { return .none }
-
-			session.preparation = nil
-
-			guard
-				state.captureAvailable,
-				let viewer = state.captureViewer(for: session.source),
-				viewer.generation == session.sourceGeneration,
-				let snapshot
-			else {
-				state.captureSessions[id: id] = session
-				return .send(.ui(.closeCapture(id)))
-			}
-
-			session.request = .init(tabID: session.source.tabID, revision: snapshot.revision)
-			session.inspection = snapshot.documentRevision.map { documentRevision in
-				.init(
-					tabID: session.source.tabID,
-					profileID: session.source.profileID,
-					sessionRevision: snapshot.revision,
-					documentRevision: documentRevision,
-					scopeID: uuid()
+			// Capture Page… takes the whole page; Capture Area… picks a block or an area.
+			Pullback(\.capture.ui.capturePage) { state, value in
+				let (target, origin, region) = value
+				return startCapture(
+					target: target,
+					origin: origin,
+					mode: region ? .area : .page,
+					destination: .menu,
+					&state
 				)
 			}
-			state.captureSessions[id: id] = session
 
-			return .send(.captureSessions(.element(id: id, action: .prepared)))
+			// DEV-757: only with the ARX_DEVICE_CAPTURE feature flag on. A device shows what's on its
+			// screen, so it frames the visible area.
+			Pullback(\.capture.ui.captureDevice) { state, value in
+				let (target, style) = value
+				guard state.deviceCaptureEnabled else { return .none }
+				return startCapture(
+					target: target,
+					origin: nil,
+					mode: .visible,
+					destination: .menu,
+					framing: style,
+					&state
+				)
+			}
+
+			// A chat gets the visible area: a model shrinks a whole tall page until it can't be read.
+			Pullback(\.capture.ui.capturePageForChat) { state, value in
+				let (windowID, region) = value
+				return startCapture(
+					target: .window(windowID),
+					origin: nil,
+					mode: region ? .area : .visible,
+					destination: .chat,
+					&state
+				)
+			}
+
+			Pullback(\.capture.prepareCapture) { state, id in
+				guard var session = state.captureSessions[id: id]
+				else { return .none }
+
+				session.reset()
+				guard
+					state.captureAvailable,
+					let viewer = state.captureViewer(for: session.source)
+				else {
+					state.captureSessions[id: id] = session
+					return .merge(.cancel(id: Preparation(id: id)), .send(.capture(.ui(.closeCapture(id)))))
+				}
+
+				let token = uuid()
+				session.preparation = token
+				session.sourceGeneration = viewer.generation
+				session.title = viewer.navigation.title
+				state.captureSessions[id: id] = session
+				let tabID = session.source.tabID
+
+				let preparation: Effect<Action> = .run { [engine] send in
+					let snapshot = await engine.snapshot(tabID)
+					try Task.checkCancellation()
+					await send(.capture(.event(.capturePrepared(id, token, snapshot))))
+				}
+				.cancellable(id: Preparation(id: id))
+
+				// `cancelInFlight` cancels when the effect's task registers, which happens off the
+				// main actor, so an older preparation could cancel this one. Cancel synchronously in
+				// reducer order; an older preparation that registers later only reads a snapshot,
+				// and its token no longer matches.
+				return .concatenate(.cancel(id: Preparation(id: id)), preparation)
+			}
+
+			Pullback(\.capture.event.capturePrepared) { state, value in
+				let (id, token, snapshot) = value
+
+				guard
+					var session = state.captureSessions[id: id],
+					session.preparation == token
+				else { return .none }
+
+				session.preparation = nil
+
+				guard
+					state.captureAvailable,
+					let viewer = state.captureViewer(for: session.source),
+					viewer.generation == session.sourceGeneration,
+					let snapshot
+				else {
+					state.captureSessions[id: id] = session
+					return .send(.capture(.ui(.closeCapture(id))))
+				}
+
+				session.request = .init(tabID: session.source.tabID, revision: snapshot.revision)
+				session.inspection = snapshot.documentRevision.map { documentRevision in
+					.init(
+						tabID: session.source.tabID,
+						profileID: session.source.profileID,
+						sessionRevision: snapshot.revision,
+						documentRevision: documentRevision,
+						scopeID: uuid()
+					)
+				}
+				state.captureSessions[id: id] = session
+
+				return .send(.captureSessions(.element(id: id, action: .prepared)))
+			}
+
+			Pullback(\.capture.ui.closeCapture) { state, id in
+
+				// Removing the child cancels its scoped capture, inspection and export effects.
+				state.captureSessions.remove(id: id)
+				return .cancel(id: Preparation(id: id))
+			}
 		}
 
 		Pullback(\.captureSessions) { state, action in
 			switch action {
-			case let .element(id, .delegate(.dismiss)): .send(.ui(.closeCapture(id)))
-			case let .element(id, .delegate(.retake)): .send(.prepareCapture(id))
+			case let .element(id, .delegate(.dismiss)): .send(.capture(.ui(.closeCapture(id))))
+			case let .element(id, .delegate(.retake)): .send(.capture(.prepareCapture(id)))
 			case let .element(id, .delegate(.sendToChat(image, title))): state.sendCaptureToChat(id, image: image, title: title)
 			default: .none
 			}
-		}
-
-		Pullback(\.ui.closeCapture) { state, id in
-
-			// Removing the child cancels its scoped capture, inspection and export effects.
-			state.captureSessions.remove(id: id)
-			return .cancel(id: Preparation(id: id))
 		}
 	}
 }
@@ -396,7 +442,7 @@ internal func pageCaptureOverlay(store: StoreOf<AppFeature>) -> BrowserPageOverl
 				// Switching tabs or closing the window ends the capture.
 				.onDisappear {
 					guard store.captureSessions[id: id] != nil else { return }
-					store.send(.ui(.closeCapture(id)))
+					store.send(.capture(.ui(.closeCapture(id))))
 				}
 		)
 	}

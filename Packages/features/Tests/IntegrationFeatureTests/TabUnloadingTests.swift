@@ -41,8 +41,8 @@ internal struct TabUnloadingTests {
 		state.automation.developerLogs[Self.tab(4)] = UUID(9)
 		let store = store(state, engine: engine)
 
-		await store.send(.unloadIdleTabs)
-		await store.receive(\.event.tabUnloadSweepFinished)
+		await store.send(.tabLifecycle(.unloadIdleTabs))
+		await store.receive(\.tabLifecycle.event.tabUnloadSweepFinished)
 
 		// Tab 1 is shown, tab 3 hasn't been hidden six hours, tab 4 is in an agent's use and
 		// tab 5 has no page.
@@ -60,8 +60,8 @@ internal struct TabUnloadingTests {
 		let engine = FakeEngine(loaded: [1, 2], unloaded: [])
 		let store = store(state(), engine: engine)
 
-		await store.send(.unloadIdleTabs)
-		await store.receive(\.event.tabUnloadSweepFinished)
+		await store.send(.tabLifecycle(.unloadIdleTabs))
+		await store.receive(\.tabLifecycle.event.tabUnloadSweepFinished)
 
 		#expect(engine.calls.value.isEmpty)
 		#expect(store.state.tabUnloading.hiddenSince == [Self.tab(2): Self.now])
@@ -74,8 +74,8 @@ internal struct TabUnloadingTests {
 		state.tabUnloading.hiddenSince = [Self.tab(2): Self.now.addingTimeInterval(-30 * 24 * 60 * 60)]
 		let store = store(state, engine: engine)
 
-		await store.send(.unloadIdleTabs)
-		await store.receive(\.event.tabUnloadSweepFinished)
+		await store.send(.tabLifecycle(.unloadIdleTabs))
+		await store.receive(\.tabLifecycle.event.tabUnloadSweepFinished)
 
 		#expect(engine.calls.value.isEmpty)
 	}
@@ -87,8 +87,8 @@ internal struct TabUnloadingTests {
 		state.tabUnloading.hiddenSince = [Self.tab(2): Self.now.addingTimeInterval(-7 * 60 * 60)]
 		let store = store(state, engine: engine)
 
-		await store.send(.unloadIdleTabs)
-		await store.receive(\.event.tabUnloadSweepFinished)
+		await store.send(.tabLifecycle(.unloadIdleTabs))
+		await store.receive(\.tabLifecycle.event.tabUnloadSweepFinished)
 
 		expectNoDifference(engine.calls.value, [.init(id: Self.tab(2), reason: .inactive)])
 		#expect(store.state.tabUnloading.unloaded.isEmpty)
@@ -108,12 +108,12 @@ internal struct TabUnloadingTests {
 		]
 		let store = store(state, engine: engine)
 
-		await store.send(.event(.memoryPressureChanged(.warning)))
+		await store.send(.tabLifecycle(.event(.memoryPressureChanged(.warning))))
 		#expect(engine.calls.value.isEmpty)
 
-		await store.send(.event(.memoryPressureChanged(.critical)))
-		await store.receive(\.unloadIdleTabs)
-		await store.receive(\.event.tabUnloadSweepFinished)
+		await store.send(.tabLifecycle(.event(.memoryPressureChanged(.critical))))
+		await store.receive(\.tabLifecycle.unloadIdleTabs)
+		await store.receive(\.tabLifecycle.event.tabUnloadSweepFinished)
 
 		// Longest hidden first; tab 3 was hidden too recently, tab 1 is shown.
 		expectNoDifference(engine.calls.value, [
@@ -123,8 +123,8 @@ internal struct TabUnloadingTests {
 		#expect(store.state.tabUnloading.unloaded == [Self.tab(2), Self.tab(4)])
 
 		// Staying critical doesn't start another sweep of its own; the minute sweep keeps going.
-		await store.send(.event(.memoryPressureChanged(.critical)))
-		await store.send(.event(.memoryPressureChanged(.normal)))
+		await store.send(.tabLifecycle(.event(.memoryPressureChanged(.critical))))
+		await store.send(.tabLifecycle(.event(.memoryPressureChanged(.normal))))
 		#expect(store.state.tabUnloading.memoryPressure == .normal)
 	}
 
@@ -140,16 +140,16 @@ internal struct TabUnloadingTests {
 		]
 		let store = store(state, engine: engine)
 
-		await store.send(.event(.memoryPressureChanged(.critical)))
-		await store.receive(\.unloadIdleTabs)
-		await store.receive(\.event.tabUnloadSweepFinished)
+		await store.send(.tabLifecycle(.event(.memoryPressureChanged(.critical))))
+		await store.receive(\.tabLifecycle.unloadIdleTabs)
+		await store.receive(\.tabLifecycle.event.tabUnloadSweepFinished)
 		expectNoDifference(engine.calls.value, [.init(id: Self.tab(3), reason: .memoryPressure)])
 
-		await store.send(.settings(.ui(.tabUnloadPressureGrace(.oneMinute))))
+		await store.send(.settings(.advanced(.ui(.tabUnloadPressureGrace(.oneMinute)))))
 		#expect(store.state.settings.general.tabUnloadPressureGrace == .oneMinute)
 		#expect(document.preferences.tabUnloadPressureGrace == .oneMinute)
-		await store.send(.unloadIdleTabs)
-		await store.receive(\.event.tabUnloadSweepFinished)
+		await store.send(.tabLifecycle(.unloadIdleTabs))
+		await store.receive(\.tabLifecycle.event.tabUnloadSweepFinished)
 		expectNoDifference(engine.calls.value, [
 			.init(id: Self.tab(3), reason: .memoryPressure),
 			.init(id: Self.tab(2), reason: .memoryPressure),
@@ -168,16 +168,16 @@ internal struct TabUnloadingTests {
 			$0.continuousClock = clock
 		}
 
-		let start = await store.send(.startTabUnloading)
+		let start = await store.send(.tabLifecycle(.startTabUnloading))
 		levels.continuation.yield(.critical)
-		await store.receive(\.event.memoryPressureChanged)
-		await store.receive(\.unloadIdleTabs)
-		await store.receive(\.event.tabUnloadSweepFinished)
+		await store.receive(\.tabLifecycle.event.memoryPressureChanged)
+		await store.receive(\.tabLifecycle.unloadIdleTabs)
+		await store.receive(\.tabLifecycle.event.tabUnloadSweepFinished)
 		expectNoDifference(engine.calls.value, [.init(id: Self.tab(2), reason: .memoryPressure)])
 
 		await clock.advance(by: TabUnloadPolicy.sweepInterval)
-		await store.receive(\.unloadIdleTabs)
-		await store.receive(\.event.tabUnloadSweepFinished)
+		await store.receive(\.tabLifecycle.unloadIdleTabs)
+		await store.receive(\.tabLifecycle.event.tabUnloadSweepFinished)
 
 		levels.continuation.finish()
 		await start.cancel()
@@ -223,7 +223,7 @@ internal struct TabUnloadingTests {
 			$0.browserEngine.events = { _ in .finished }
 		}
 
-		let sweep = store.send(.unloadIdleTabs)
+		let sweep = store.send(.tabLifecycle(.unloadIdleTabs))
 		store.send(.main(.viewer(.item(.show(shown)))))
 		await sweep.finish()
 
@@ -274,8 +274,8 @@ internal struct TabUnloadingTests {
 		if underPressure { state.tabUnloading.memoryPressure = .critical }
 		let store = store(state, engine: engine)
 
-		await store.send(.unloadIdleTabs)
-		await store.receive(\.event.tabUnloadSweepFinished)
+		await store.send(.tabLifecycle(.unloadIdleTabs))
+		await store.receive(\.tabLifecycle.event.tabUnloadSweepFinished)
 
 		expectNoDifference(engine.calls.value, [])
 		let facts = store.state.tabUnloadCandidates(now: Self.now)
@@ -378,7 +378,7 @@ internal struct TabUnloadingTests {
 	internal func theSwitchSavesKeepingPinnedTabsLoaded() async {
 		let store = store(state(), engine: FakeEngine(loaded: [], unloaded: []))
 
-		await store.send(.settings(.ui(.keepsPinnedTabsLoaded(true))))
+		await store.send(.settings(.advanced(.ui(.keepsPinnedTabsLoaded(true)))))
 
 		#expect(store.state.settings.general.keepsPinnedTabsLoaded)
 	}
@@ -389,7 +389,7 @@ internal struct TabUnloadingTests {
 	internal func thePickerSavesTheDelay() async {
 		let store = store(state(), engine: FakeEngine(loaded: [], unloaded: []))
 
-		await store.send(.settings(.ui(.tabUnloadDelay(.twoHours))))
+		await store.send(.settings(.generalPane(.ui(.tabUnloadDelay(.twoHours)))))
 
 		#expect(store.state.settings.general.tabUnloadDelay == .twoHours)
 	}

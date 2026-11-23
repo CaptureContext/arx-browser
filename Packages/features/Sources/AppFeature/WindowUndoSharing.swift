@@ -18,26 +18,13 @@ internal struct WindowUndoSharing {
 	internal init() {}
 
 	internal var body: some ReducerOf<Self> {
-		Pullback(\.main.delegate.undid) { state, step in
-			state.undid(step, in: state.main.id)
+		WindowDelegate(\.undid) { state, windowID, step in
+			state.undid(step, in: windowID)
 		}
 
-		Pullback(\.main.delegate.shareUndo) { state, value in
+		WindowDelegate(\.shareUndo) { state, _, value in
 			let (step, windowID) = value
 			return state.share(step, with: windowID)
-		}
-
-		Pullback(\.windows) { state, action in
-			switch action {
-			case let .element(id, .delegate(.undid(step))):
-				return state.undid(step, in: id)
-
-			case let .element(_, .delegate(.shareUndo(step, windowID))):
-				return state.share(step, with: windowID)
-
-			default:
-				return .none
-			}
 		}
 	}
 }
@@ -58,7 +45,7 @@ extension AppFeature.State {
 	internal func appendUndo(_ step: OrganizationUndo) -> Effect<AppFeature.Action> {
 		guard windowUndo else { return .none }
 
-		return .merge(undoWindowIDs.map { send(.appendUndo(step), to: $0) })
+		return .merge(undoWindowIDs.map { send(.windowUndo(.appendUndo(step)), to: $0) })
 	}
 
 	fileprivate func share(
@@ -75,7 +62,7 @@ extension AppFeature.State {
 		shared.spaceID = nil
 		shared.restoresSelection = false
 		let superseded = step.windowMove.map { handOff($0.tabs, to: windowID, keeping: step) } ?? .none
-		return .concatenate(superseded, send(.appendUndo(shared), to: windowID))
+		return .concatenate(superseded, send(.windowUndo(.appendUndo(shared)), to: windowID))
 	}
 
 	/// The window each open tab `previous` has and `organization` doesn't is in, closed, pinned or
@@ -155,8 +142,8 @@ extension AppFeature.State {
 		guard windowUndo, !tabs.isEmpty else { return .none }
 
 		return .merge(undoWindowIDs.flatMap { id -> [Effect<AppFeature.Action>] in
-			let moves = send(.dropWindowMoves(tabs, keeping: kept), to: id)
-			return id == receiver ? [moves] : [moves, send(.dropStepsMaking(tabs), to: id)]
+			let moves = send(.windowUndo(.dropWindowMoves(tabs, keeping: kept)), to: id)
+			return id == receiver ? [moves] : [moves, send(.windowUndo(.dropStepsMaking(tabs)), to: id)]
 		})
 	}
 
@@ -177,7 +164,7 @@ extension AppFeature.State {
 		restoreOpenTabOwners(step.openTabOwners)
 		let drops = undoWindowIDs
 			.filter { $0 != windowID }
-			.map { send(.dropUndo(step), to: $0) }
+			.map { send(.windowUndo(.dropUndo(step)), to: $0) }
 		guard let move = step.windowMove else { return .merge(drops) }
 
 		return .merge(drops + [moveBack(move, of: step, undoneIn: windowID)])
@@ -227,7 +214,7 @@ extension AppFeature.State {
 			let target = openWindow(move.target),
 			target.viewer.panes.contains(where: { $0.item.tab.map { leaving.contains($0.id) } == true })
 		{
-			effects.append(send(.releaseTabsForWindowMove(tabs), to: move.target))
+			effects.append(send(.transfer(.releaseTabsForWindowMove(tabs)), to: move.target))
 		}
 		let selected = step.spaceID
 			.flatMap { step.before.spaces[id: $0]?.selectedTabID }

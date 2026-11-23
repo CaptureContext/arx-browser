@@ -178,7 +178,7 @@ internal struct LittleArxProfilePickerTests {
 
 	/// Opens a launcher with ⌥⌘A's action and presents its bar, as its window does when it appears.
 	private func openLauncher(_ store: TestStoreOf<AppFeature>) async throws -> UUID {
-		await store.send(.ui(.openLittleArx()))
+		await store.send(.littleArx(.ui(.openLittleArx())))
 		let id = try #require(store.state.littleWindows.last?.id)
 		await store.send(.littleWindows(.element(id: id, action: .ui(.task))))
 		await store.skipReceivedActions(strict: false)

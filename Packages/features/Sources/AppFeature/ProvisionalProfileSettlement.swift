@@ -94,8 +94,8 @@ internal struct ProvisionalProfileSettlement {
 			state.unrecordedSpaceRemovals.insert(provisional.spaceID)
 			return .concatenate(
 				save,
-				.send(.settings(.delegate(.changeOrganization(.removeSpace(provisional.spaceID))))),
-				.send(.settings(.delegate(.changeOrganization(.removeProfile(provisional.profileID)))))
+				.send(.settings(.organization(.delegate(.changeOrganization(.removeSpace(provisional.spaceID)))))),
+				.send(.settings(.organization(.delegate(.changeOrganization(.removeProfile(provisional.profileID))))))
 			)
 		}
 	}
@@ -216,11 +216,28 @@ extension AppFeature.Action {
 		// The Little Arx hotkey.
 		case .event(.globalShortcut): true
 
-		case .settings(.ui), .settings(.extensions(.ui)), .settings(.savedPasswords(.ui)),
-			.settings(.siteSettings(.ui)), .settings(.clearBrowsingData(.ui)):
+		case .browserDataExport(.exportBrowserData), .appMedia(.ui), .littleArx(.ui(.openLittleArx)),
+			.routing(.ui(.routeURLs)), .routing(.ui(.openURLInSpace)), .routing(.ui(.chooseRouteDestination)),
+			.extensions(.ui), .peekPresentation(.ui), .pageMenus(.ui(.pageSetup)), .pageMenus(.ui(.printPage)),
+			.pageMenus(.ui(.savePage)), .pageMenus(.ui(.openFile)), .pageMenus(.ui(.pageMenu)),
+			.capture(.ui(.capturePage)), .capture(.ui(.capturePageForChat)),
+			.privateWindows(.ui(.newPrivateWindow)), .appDownloads(.ui(.openDownloads)):
 			true
 
-		case .windows(.element(_, .ui)), .windows(.element(_, .sidebar(.ui))),
+		case .linkActions(.ui(.copyLinks)), .linkActions(.ui(.shareProxyLinks)), .linkActions(.ui(.shareLinks)):
+			true
+
+		case .settings(.extensions(.ui)), .settings(.profileData(.savedPasswords(.ui))),
+			.settings(.profileData(.siteSettings(.ui))), .settings(.profileData(.clearBrowsingData(.ui))):
+			true
+
+		// Every Settings page group's input, as the parent's own.
+		case let .settings(action) where action.isUI:
+			true
+
+		case .windows(.element(_, .ui)), .windows(.element(_, .transfer(.ui))), .windows(.element(_, .panes(.ui))),
+			.windows(.element(_, .tabArchiving(.ui))), .windows(.element(_, .library(.ui))),
+			.windows(.element(_, .chatPanel(.ui))), .windows(.element(_, .notices(.ui))), .windows(.element(_, .sidebar(.ui))),
 			.windows(.element(_, .commandBar(.ui))):
 			true
 
@@ -250,13 +267,8 @@ extension AppFeature.Action.UI {
 		switch self {
 		case let .command(command, target, _):
 			target != .onboarding && command != .onboarding
-		case .peekTab, .peekURL, .peekURLFromSource, .dismissPeek, .promotePeek, .copyLinks,
-			.shareProxyLinks, .shareLinks, .routeURLs, .openURLInSpace, .chooseRouteDestination,
-			.openDownloads, .openMediaLibrary, .toggleMediaMute, .returnToMutedMedia, .setTabMuted,
-			.setTabVolume, .capturePage, .capturePageForChat, .pageSetup, .printPage, .savePage,
-			.openFile, .pageMenu, .openWindow, .newWindow, .newPrivateWindow, .exportWorkspace,
-			.exportBrowserData, .openLittleArx, .openSettings, .openExtensions, .showExtension,
-			.reviewExtensionUpdate, .openExtensionOptions, .openSiteSettings:
+		case .openWindow, .newWindow, .exportWorkspace,
+			.openSettings, .openSiteSettings:
 			true
 		default:
 			false

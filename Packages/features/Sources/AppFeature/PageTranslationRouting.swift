@@ -49,177 +49,179 @@ internal struct PageTranslationRouting {
 	}
 
 	internal var body: some ReducerOf<Self> {
-		Pullback(\.translation.toggle) { state, tabID in
-			state.translations[tabID] == nil
-			? .send(.translation(.start(tabID, automatic: false)))
-			: .send(.translation(.showOriginal(tabID)))
-		}
-
-		Pullback(\.translation.start) { state, value in
-			let (tabID, automatic) = value
-			guard state.translations[tabID] == nil else { return .none }
-			return start(tabID, automatic: automatic, target: nil, restoresFirst: false, state: &state)
-		}
-
-		Pullback(\.translation.translateInto) { state, value in
-			let (tabID, target) = value
-			guard state.translationFeatureFlag else { return .none }
-			let wasTranslated = state.translations.removeValue(forKey: tabID) != nil
-			return .concatenate(
-				.cancel(id: Cancellation.translation(tabID)),
-				start(tabID, automatic: false, target: target, restoresFirst: wasTranslated, state: &state)
-			)
-		}
-
-		Pullback(\.translation.detected) { state, value in
-			let (tabID, source) = value
-			state.translations[tabID]?.source = source
-			state.translations[tabID]?.phase = .translating
-			return .none
-		}
-
-		Pullback(\.translation.progressed) { state, tabID in
-			state.translations[tabID]?.phase = .translated
-			return .none
-		}
-
-		Pullback(\.translation.stopped) { state, value in
-			let (tabID, problem) = value
-			let stopped = state.translations.removeValue(forKey: tabID)
-			let wasAutomatic = stopped?.isAutomatic ?? false
-			let target = stopped?.target
-
-			// A translation that stops with a problem once it has begun changing the page, its
-			// scripts timing out say, would leave the page translated with nothing to show the
-			// original: the original comes back as Show Original brings it.
-			let ends: Effect<Action>
-			if problem != nil, stopped?.phase == .translating || stopped?.phase == .translated {
-				ends = restoreOriginal(tabID, state: &state)
-			} else {
-				ends = .cancel(id: Cancellation.translation(tabID))
+		CombineReducers(filter: \.translation) {
+			Pullback(\.translation.toggle) { state, tabID in
+				state.translations[tabID] == nil
+				? .send(.translation(.start(tabID, automatic: false)))
+				: .send(.translation(.showOriginal(tabID)))
 			}
-			guard let problem, !wasAutomatic else { return ends }
 
-			// The popover offers the download itself, for the pair that was asked for (DEV-996).
-			if case .needsDownload = problem, state.translationFeatureFlag {
-				if let target { state.pageLanguages[tabID]?.target = target }
-				let options = Self.options(state)
-				state.pageLanguages[tabID]?.options = options
-				state.pageLanguages[tabID]?.availability = .needsDownload
+			Pullback(\.translation.start) { state, value in
+				let (tabID, automatic) = value
+				guard state.translations[tabID] == nil else { return .none }
+				return start(tabID, automatic: automatic, target: nil, restoresFirst: false, state: &state)
+			}
+
+			Pullback(\.translation.translateInto) { state, value in
+				let (tabID, target) = value
+				guard state.translationFeatureFlag else { return .none }
+				let wasTranslated = state.translations.removeValue(forKey: tabID) != nil
+				return .concatenate(
+					.cancel(id: Cancellation.translation(tabID)),
+					start(tabID, automatic: false, target: target, restoresFirst: wasTranslated, state: &state)
+				)
+			}
+
+			Pullback(\.translation.detected) { state, value in
+				let (tabID, source) = value
+				state.translations[tabID]?.source = source
+				state.translations[tabID]?.phase = .translating
+				return .none
+			}
+
+			Pullback(\.translation.progressed) { state, tabID in
+				state.translations[tabID]?.phase = .translated
+				return .none
+			}
+
+			Pullback(\.translation.stopped) { state, value in
+				let (tabID, problem) = value
+				let stopped = state.translations.removeValue(forKey: tabID)
+				let wasAutomatic = stopped?.isAutomatic ?? false
+				let target = stopped?.target
+
+				// A translation that stops with a problem once it has begun changing the page, its
+				// scripts timing out say, would leave the page translated with nothing to show the
+				// original: the original comes back as Show Original brings it.
+				let ends: Effect<Action>
+				if problem != nil, stopped?.phase == .translating || stopped?.phase == .translated {
+					ends = restoreOriginal(tabID, state: &state)
+				} else {
+					ends = .cancel(id: Cancellation.translation(tabID))
+				}
+				guard let problem, !wasAutomatic else { return ends }
+
+				// The popover offers the download itself, for the pair that was asked for (DEV-996).
+				if case .needsDownload = problem, state.translationFeatureFlag {
+					if let target { state.pageLanguages[tabID]?.target = target }
+					let options = Self.options(state)
+					state.pageLanguages[tabID]?.options = options
+					state.pageLanguages[tabID]?.availability = .needsDownload
+					return ends
+				}
+				state.showNotice(Self.message(problem), forTab: tabID)
 				return ends
 			}
-			state.showNotice(Self.message(problem), forTab: tabID)
-			return ends
-		}
 
-		Pullback(\.translation.showOriginal) { state, tabID in
+			Pullback(\.translation.showOriginal) { state, tabID in
 
-			// Restored even when no translation is running any more: restoring a page that shows
-			// its original changes nothing.
-			state.translations[tabID] = nil
-			return restoreOriginal(tabID, state: &state)
-		}
-
-		Pullback(\.translation.restored) { state, tabID in
-			state.pendingTranslationRestores.remove(tabID)
-			return .none
-		}
-
-		Pullback(\.translation.languageRead) { state, value in
-			let (tabID, page) = value
-			guard state.translationFeatureFlag, state.pageLanguages[tabID]?.url == page.url else { return .none }
-			state.pageLanguages[tabID] = page
-			var effects: [Effect<Action>] = []
-
-			// Settings changed while the page was read: its availability is read again for them.
-			if
-				let settings = state.translationSettings,
-				let source = page.source,
-				settings != .init(target: page.target, options: page.options)
-			{
-				effects.append(readAvailability(tabID, page: page, source: source, settings: settings))
+				// Restored even when no translation is running any more: restoring a page that shows
+				// its original changes nothing.
+				state.translations[tabID] = nil
+				return restoreOriginal(tabID, state: &state)
 			}
 
-			// Always translate: a page in one of the profile's languages translates as it loads.
-			if
-				let source = page.source,
-				source != page.target,
-				page.availability == .ready,
-				state.translations[tabID] == nil,
-				let context = state.translationContext(tabID),
-				context.preferences.alwaysTranslates(source),
-				!context.preferences.neverTranslates(page.url)
-			{
-				effects.append(.send(.translation(.start(tabID, automatic: true))))
-			}
-			return .merge(effects)
-		}
-
-		Pullback(\.translation.featureFlag) { state, isOn in
-			state.translationFeatureFlag = isOn
-			guard !isOn else { return .none }
-			state.pageLanguages = [:]
-			return .none
-		}
-
-		Pullback(\.translation.availabilityRead) { state, value in
-			let (tabID, page) = value
-
-			// A reply for settings that changed again since is dropped; the newer one follows.
-			guard
-				state.translationFeatureFlag,
-				state.pageLanguages[tabID]?.url == page.url,
-				state.translationSettings == .init(target: page.target, options: page.options)
-			else { return .none }
-			state.pageLanguages[tabID] = page
-			return .none
-		}
-
-		Pullback(\.translation.languagesLoaded) { state, languages in
-			state.translationLanguages = languages
-			return .none
-		}
-
-		Pullback(\.translation.offer) { state, value in
-			let (tabID, action) = value
-			guard state.translationFeatureFlag else { return .none }
-			switch action {
-			case let .translate(target):
-				if let target, target != state.translations[tabID]?.target ?? translationTarget(state) {
-					return .send(.translation(.translateInto(tabID, target: target)))
-				}
-				return state.translations[tabID] == nil ? .send(.translation(.start(tabID, automatic: false))) : .none
-
-			case .showOriginal:
-				return .send(.translation(.showOriginal(tabID)))
-
-			case let .setNeverTranslateSite(isOn):
-				guard
-					let context = state.translationContext(tabID),
-					let url = state.pageLanguages[tabID]?.url
-				else { return .none }
-
-				if context.isPrivate {
-					// A private window's choice lasts as long as the window.
-					state.privateTranslationChoices[context.profileID, default: .init()].setNeverTranslates(isOn, for: url)
-				} else {
-					state.settings.$translation.withLock { $0[context.profileID].setNeverTranslates(isOn, for: url) }
-				}
+			Pullback(\.translation.restored) { state, tabID in
+				state.pendingTranslationRestores.remove(tabID)
 				return .none
+			}
 
-			case .openLanguageSettings:
-				return .concatenate(
-					.send(.ui(.openSettings)),
-					.send(.settings(.ui(.searchResultChosen(.row(.general, .translation)))))
-				)
+			Pullback(\.translation.languageRead) { state, value in
+				let (tabID, page) = value
+				guard state.translationFeatureFlag, state.pageLanguages[tabID]?.url == page.url else { return .none }
+				state.pageLanguages[tabID] = page
+				var effects: [Effect<Action>] = []
 
-			case .downloaded:
-				// The pair that was downloaded, which Choose Another Language may have picked.
-				state.pageLanguages[tabID]?.availability = .ready
-				if let target = state.pageLanguages[tabID]?.target, target != translationTarget(state) {
-					return .send(.translation(.translateInto(tabID, target: target)))
+				// Settings changed while the page was read: its availability is read again for them.
+				if
+					let settings = state.translationSettings,
+					let source = page.source,
+					settings != .init(target: page.target, options: page.options)
+				{
+					effects.append(readAvailability(tabID, page: page, source: source, settings: settings))
 				}
-				return .send(.translation(.start(tabID, automatic: false)))
+
+				// Always translate: a page in one of the profile's languages translates as it loads.
+				if
+					let source = page.source,
+					source != page.target,
+					page.availability == .ready,
+					state.translations[tabID] == nil,
+					let context = state.translationContext(tabID),
+					context.preferences.alwaysTranslates(source),
+					!context.preferences.neverTranslates(page.url)
+				{
+					effects.append(.send(.translation(.start(tabID, automatic: true))))
+				}
+				return .merge(effects)
+			}
+
+			Pullback(\.translation.featureFlag) { state, isOn in
+				state.translationFeatureFlag = isOn
+				guard !isOn else { return .none }
+				state.pageLanguages = [:]
+				return .none
+			}
+
+			Pullback(\.translation.availabilityRead) { state, value in
+				let (tabID, page) = value
+
+				// A reply for settings that changed again since is dropped; the newer one follows.
+				guard
+					state.translationFeatureFlag,
+					state.pageLanguages[tabID]?.url == page.url,
+					state.translationSettings == .init(target: page.target, options: page.options)
+				else { return .none }
+				state.pageLanguages[tabID] = page
+				return .none
+			}
+
+			Pullback(\.translation.languagesLoaded) { state, languages in
+				state.translationLanguages = languages
+				return .none
+			}
+
+			Pullback(\.translation.offer) { state, value in
+				let (tabID, action) = value
+				guard state.translationFeatureFlag else { return .none }
+				switch action {
+				case let .translate(target):
+					if let target, target != state.translations[tabID]?.target ?? translationTarget(state) {
+						return .send(.translation(.translateInto(tabID, target: target)))
+					}
+					return state.translations[tabID] == nil ? .send(.translation(.start(tabID, automatic: false))) : .none
+
+				case .showOriginal:
+					return .send(.translation(.showOriginal(tabID)))
+
+				case let .setNeverTranslateSite(isOn):
+					guard
+						let context = state.translationContext(tabID),
+						let url = state.pageLanguages[tabID]?.url
+					else { return .none }
+
+					if context.isPrivate {
+						// A private window's choice lasts as long as the window.
+						state.privateTranslationChoices[context.profileID, default: .init()].setNeverTranslates(isOn, for: url)
+					} else {
+						state.settings.$translation.withLock { $0[context.profileID].setNeverTranslates(isOn, for: url) }
+					}
+					return .none
+
+				case .openLanguageSettings:
+					return .concatenate(
+						.send(.ui(.openSettings)),
+						.send(.settings(.ui(.searchResultChosen(.row(.general, .translation)))))
+					)
+
+				case .downloaded:
+					// The pair that was downloaded, which Choose Another Language may have picked.
+					state.pageLanguages[tabID]?.availability = .ready
+					if let target = state.pageLanguages[tabID]?.target, target != translationTarget(state) {
+						return .send(.translation(.translateInto(tabID, target: target)))
+					}
+					return .send(.translation(.start(tabID, automatic: false)))
+				}
 			}
 		}
 
@@ -227,7 +229,7 @@ internal struct PageTranslationRouting {
 		// feature flag, every window's URL bar has the translation offers.
 		Reduce { state, _ in
 			state.publishTranslatedTabs()
-			state.publishTranslationOffers(target: translationTarget(state), options: Self.options(state))
+			state.publishTranslationOffers { state in (translationTarget(state), Self.options(state)) }
 			return refreshForSettings(&state)
 		}
 
@@ -735,14 +737,25 @@ extension AppFeature.State {
 		target: String,
 		options: PageTranslationClient.Options
 	) {
+		publishTranslationOffers { _ in (target, options) }
+	}
+
+	/// The same, with the target and options worked out by `resolve` only for a tab with a
+	/// language or a translation, at most once: it runs for every action.
+	internal mutating func publishTranslationOffers(
+		resolve: (Self) -> (target: String, options: PageTranslationClient.Options)
+	) {
 		var offers: [BrowserCore.Tab.ID: PageTranslationOffer] = [:]
 		if translationFeatureFlag {
+			var resolved: (target: String, options: PageTranslationClient.Options)?
 			for tabID in Set(pageLanguages.keys).union(translations.keys) {
 				guard let context = translationContext(tabID) else {
 					pageLanguages[tabID] = nil
 					continue
 				}
-				if let offer = translationOffer(tabID, context: context, target: target, options: options) {
+				let current = resolved ?? resolve(self)
+				resolved = current
+				if let offer = translationOffer(tabID, context: context, target: current.target, options: current.options) {
 					offers[tabID] = offer
 				}
 			}

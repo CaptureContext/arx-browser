@@ -53,7 +53,7 @@ internal enum PrivateSaveSmoke {
 		let document = root.appending(path: "document.pdf")
 
 		// A private window on the article.
-		let preparation = store.send(.ui(.newPrivateWindow))
+		let preparation = store.send(.privateWindows(.ui(.newPrivateWindow)))
 		defer { preparation.cancel() }
 		try await HandCheckSmoke.wait("private window") { store.windows.contains(where: \.isPrivate) }
 		guard let windowID = store.windows.first(where: \.isPrivate)?.id else { throw HandCheckSmoke.Failure("no private window") }
@@ -103,7 +103,7 @@ internal enum PrivateSaveSmoke {
 		try expectNotRemembered(folder, step: "after the private save")
 
 		// 4. An ordinary window's panel opens elsewhere.
-		store.send(.ui(.openURLInSpace(page, store.main.sidebar.spaceID, .mainBrowser)))
+		store.send(.routing(.ui(.openURLInSpace(page, store.main.sidebar.spaceID, .mainBrowser))))
 		try await HandCheckSmoke.wait("ordinary page") {
 			store.main.viewer.item.navigation.url == page && !store.main.viewer.item.navigation.isLoading
 		}
@@ -136,7 +136,7 @@ internal enum PrivateSaveSmoke {
 		try await Task.sleep(for: settleTime)
 		try expectNotRemembered(folder, step: "after the private PDF")
 
-		store.send(.ui(.requestClosePrivateWindow(windowID)))
+		store.send(.privateWindows(.ui(.requestClosePrivateWindow(windowID))))
 		try await HandCheckSmoke.wait("private window closed") { store.windows[id: windowID] == nil }
 		print(HandCheckSmoke.Phase.privateSave.successMarker)
 	}

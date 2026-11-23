@@ -39,7 +39,7 @@ extension IntegrationFeatureTests {
 			name: "Renamed",
 			icon: .briefcase
 		)
-		await store.send(.settings(.ui(.changeOrganization(change))))
+		await store.send(.settings(.organization(.ui(.changeOrganization(change)))))
 		await store.receive(\.delegate.save)
 		await store.finish()
 		expectNoDifference(store.state.workspace.spaces[0].name, "Renamed")
@@ -48,14 +48,14 @@ extension IntegrationFeatureTests {
 		expectNoDifference(store.state.windows[0].sidebar.spaceID, organization.spaces[1].id)
 		expectNoDifference(store.state.windows[1].sidebar.organization, organization)
 		expectNoDifference(store.state.unsavedOrganization, store.state.workspace)
-		expectNoDifference(store.state.settings.isManagingOrganization, false)
+		expectNoDifference(store.state.settings.organization.isManagingOrganization, false)
 	}
 
 	@Test
 	internal func cancellingSpaceDeletionPreservesEveryTabAndLeavesEditorOpen() async {
 		let organization = fixture()
 		var initial = AppFeature.State(main: .init(organization: organization, spaceID: organization.spaces[0].id))
-		initial.settings.organizationEditorIsPresented = true
+		initial.settings.organization.organizationEditorIsPresented = true
 		var closed: [BrowserCore.Tab.ID] = []
 		let store = TestStore(initialState: initial) { AppFeature() } withDependencies: {
 			$0.browserEngine.permitsClosing = { _ in false }
@@ -63,12 +63,12 @@ extension IntegrationFeatureTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.settings(.ui(.changeOrganization(.removeSpace(organization.spaces[0].id)))))
-		await store.receive(\.settings.event.organizationChangeFailed)
+		await store.send(.settings(.organization(.ui(.changeOrganization(.removeSpace(organization.spaces[0].id))))))
+		await store.receive(\.settings.organization.event.organizationChangeFailed)
 		await store.finish()
 		expectNoDifference(store.state.workspace, organization)
 		expectNoDifference(store.state.unsavedOrganization, nil)
-		expectNoDifference(store.state.settings.organizationEditorIsPresented, true)
+		expectNoDifference(store.state.settings.organization.organizationEditorIsPresented, true)
 		expectNoDifference(closed, [])
 	}
 
@@ -88,7 +88,7 @@ extension IntegrationFeatureTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.settings(.ui(.changeOrganization(.removeSpace(organization.spaces[0].id)))))
+		await store.send(.settings(.organization(.ui(.changeOrganization(.removeSpace(organization.spaces[0].id))))))
 		await store.receive(\.delegate.save)
 		await store.finish()
 		expectNoDifference(closed, organization.tabs.map(\.id))
@@ -106,7 +106,7 @@ extension IntegrationFeatureTests {
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
 		await store.send(.event(.organizationChangeApproved(previous, updated, previous.tabs.map(\.id))))
-		await store.receive(\.settings.event.organizationChangeFailed)
+		await store.receive(\.settings.organization.event.organizationChangeFailed)
 		await store.finish()
 		expectNoDifference(store.state.workspace, initial.workspace)
 	}
@@ -138,7 +138,7 @@ extension IntegrationFeatureTests {
 			name: "Changed",
 			icon: .house
 		)
-		await store.send(.settings(.ui(.changeOrganization(change))))
+		await store.send(.settings(.organization(.ui(.changeOrganization(change)))))
 		await store.receive(\.delegate.save)
 		await store.finish()
 		try store.state.workspace.validate()
@@ -176,8 +176,8 @@ extension IntegrationFeatureTests {
 			name: "Changed",
 			icon: .house
 		)
-		await store.send(.settings(.ui(.changeOrganization(change))))
-		await store.receive(\.settings.event.organizationChangeFailed)
+		await store.send(.settings(.organization(.ui(.changeOrganization(change)))))
+		await store.receive(\.settings.organization.event.organizationChangeFailed)
 		await store.finish()
 		expectNoDifference(store.state.workspace, organization)
 		expectNoDifference(closed, [])
@@ -200,16 +200,16 @@ extension IntegrationFeatureTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.settings(.ui(.editOrganization(.init(name: "Personal")))))
+		await store.send(.settings(.organization(.ui(.editOrganization(.init(name: "Personal"))))))
 		expectNoDifference(store.state.workspace, organization)
-		await store.send(.settings(.ui(.submitOrganizationEditor)))
+		await store.send(.settings(.organization(.ui(.submitOrganizationEditor))))
 		await store.receive(\.delegate.save)
 		await store.finish()
 		expectNoDifference(store.state.workspace.profiles.last?.id, profileID)
 		expectNoDifference(store.state.workspace.spaces, organization.spaces)
 		expectNoDifference(store.state.main.sidebar.spaceID, organization.spaces[0].id)
 		expectNoDifference(store.state.settings.selectedProfileID, profileID)
-		expectNoDifference(store.state.settings.organizationEditorIsPresented, false)
+		expectNoDifference(store.state.settings.organization.organizationEditorIsPresented, false)
 	}
 }
 
@@ -226,20 +226,20 @@ extension IntegrationFeatureTests {
 		}
 		store.exhaustivity = .on
 
-		await store.send(.ui(.editOrganization(.init(name: "Personal")))) {
-			$0.organizationEditor = .init(name: "Personal")
-			$0.organizationEditorIsPresented = true
+		await store.send(.organization(.ui(.editOrganization(.init(name: "Personal"))))) {
+			$0.organization.organizationEditor = .init(name: "Personal")
+			$0.organization.organizationEditorIsPresented = true
 		}
-		await store.send(.ui(.submitOrganizationEditor))
-		await store.receive(\.ui.changeOrganization, .createProfile(profileID, name: "Personal")) {
-			$0.isManagingOrganization = true
+		await store.send(.organization(.ui(.submitOrganizationEditor)))
+		await store.receive(\.organization.ui.changeOrganization, .createProfile(profileID, name: "Personal")) {
+			$0.organization.isManagingOrganization = true
 		}
-		await store.receive(\.delegate.changeOrganization, .createProfile(profileID, name: "Personal"))
-		await store.send(.event(.organizationChanged)) {
-			$0.isManagingOrganization = false
-			$0.organizationEditorIsPresented = false
+		await store.receive(\.organization.delegate.changeOrganization, .createProfile(profileID, name: "Personal"))
+		await store.send(.organization(.event(.organizationChanged))) {
+			$0.organization.isManagingOrganization = false
+			$0.organization.organizationEditorIsPresented = false
 		}
-		await store.send(.ui(.submitOrganizationEditor))
+		await store.send(.organization(.ui(.submitOrganizationEditor)))
 	}
 }
 
@@ -257,8 +257,8 @@ extension IntegrationFeatureTests {
 		let store = TestStore(initialState: initial) { AppFeature() }
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.settings(.ui(.changeOrganization(.removeSpace(organization.spaces[1].id)))))
-		await store.receive(\.settings.event.organizationChangeFailed)
+		await store.send(.settings(.organization(.ui(.changeOrganization(.removeSpace(organization.spaces[1].id))))))
+		await store.receive(\.settings.organization.event.organizationChangeFailed)
 		await store.finish()
 		expectNoDifference(store.state.workspace, organization)
 		expectNoDifference(store.state.unsavedOrganization, nil)

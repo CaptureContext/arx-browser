@@ -11,6 +11,7 @@ let package = Package(
 	dependencies: [
 		.fork("cocoa-aliases"),
 		.fork("composable-architecture-extensions"),
+		.fork("swift-case-paths"),
 		.fork("swift-cocoa-extensions"),
 		.fork("swift-composable-architecture"),
 		.fork("swift-macro-toolkit"),
@@ -47,10 +48,6 @@ let package = Package(
 		.package(
 			url: "https://github.com/capturecontext/swift-keypaths-extensions.git",
 			.upToNextMinor(from: "0.2.2")
-		),
-		.package(
-			url: "https://github.com/pointfreeco/swift-case-paths.git",
-			.upToNextMajor(from: "1.10.0")
 		),
 		.package(
 			url: "https://github.com/pointfreeco/swift-identified-collections.git",

@@ -26,7 +26,7 @@ internal enum AutomationDeveloperSmoke {
 		guard secrets.count == 4, secrets.allSatisfy({ $0.utf8.count >= 16 })
 		else { throw AutomationSmokeFailure.setupFailed }
 
-		store.send(.settings(.ui(.developerModeEnabled(false))))
+		store.send(.settings(.developer(.ui(.developerModeEnabled(false)))))
 		var granted = client
 		granted.capabilities.formUnion([.script, .devtools, .signIn])
 		granted.approvalPolicy = .alwaysAsk
@@ -55,7 +55,7 @@ internal enum AutomationDeveloperSmoke {
 		}
 		guard await refusedSession.close() else { throw AutomationSmokeFailure.helperFailed }
 
-		store.send(.settings(.ui(.developerModeEnabled(true))))
+		store.send(.settings(.developer(.ui(.developerModeEnabled(true)))))
 		try await wait("developer mode on") { store.settings.general.developerModeEnabled }
 		let session = try session()
 		try await session.connect(grantedBy: store.automationPreferences)
@@ -192,7 +192,7 @@ internal enum AutomationDeveloperSmoke {
 		else { throw AutomationSmokeMismatch(.invalidResponse, check: "mcpDeveloper.logsStop", expected: "no log after stop", actual: "\(afterStop)") }
 		guard await session.close() else { throw AutomationSmokeFailure.helperFailed }
 
-		store.send(.settings(.ui(.developerModeEnabled(false))))
+		store.send(.settings(.developer(.ui(.developerModeEnabled(false)))))
 
 		// Later phases expect the tab where the organization phase left it.
 		try await restore()

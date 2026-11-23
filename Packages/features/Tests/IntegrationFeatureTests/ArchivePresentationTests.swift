@@ -23,9 +23,9 @@ extension IntegrationFeatureTests {
 			$0.browserEngine.events = { _ in .finished }
 		}
 		if route == "reopenLast" {
-			await store.send(.main(.ui(.reopenLastClosedTab))).finish()
+			await store.send(.main(.tabArchiving(.ui(.reopenLastClosedTab)))).finish()
 		} else {
-			await store.send(.main(.ui(.openArchive))).finish()
+			await store.send(.main(.tabArchiving(.ui(.openArchive)))).finish()
 			let target = route == "chosen" ? ArchiveDestination(space: organization.spaces[1]) : nil
 			await store.send(.main(.archive(.ui(.restoreGroup(groupID, target))))).finish()
 		}
@@ -69,7 +69,7 @@ extension IntegrationFeatureTests {
 			$0.browserEngine.open = { _ in }
 			$0.browserEngine.events = { _ in .finished }
 		}
-		await store.send(.main(.event(.archiveRestored(previous, updated, opened)))).finish()
+		await store.send(.main(.tabArchiving(.event(.archiveRestored(previous, updated, opened))))).finish()
 		expectNoDifference(store.main.sidebar.selectedTab?.id, opened.first?.id)
 		let pendingID = try #require(delayed)
 

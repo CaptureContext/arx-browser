@@ -68,7 +68,7 @@ internal struct AppLittleArxView: View {
 		// Outside the Peek modifier, so a Peek opened from Little Arx gets the overlay too.
 		.environment(\.browserPageOverlay, pageOverlay(store: app))
 		.environment(\.browserSurfaceVisibilityObserver, .init { report in
-			app.send(.event(.mediaSurfaceVisibility(child.id, report)))
+			app.send(.appMedia(.event(.mediaSurfaceVisibility(child.id, report))))
 		})
 		.modifier(RoutePreviewPresentation(store: app, windowID: child.id))
 		.modifier(AppLinkPromptPresentation(store: app, windowID: child.id))

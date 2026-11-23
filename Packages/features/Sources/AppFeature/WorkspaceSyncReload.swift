@@ -54,71 +54,73 @@ internal struct WorkspaceSyncReload {
 			.cancellable(id: Cancellation.remoteChanges, cancelInFlight: true)
 		}
 
-		Pullback(\.event.workspaceSyncChanged) { state in
-			reload(&state)
-		}
-
-		Pullback(\.event.workspaceSyncTabClosesDecided) { state, value in
-			let (pages, approved) = value
-			state.syncReloadAwaitingApproval = false
-
-			// A page that stays keeps the change unread until the next one asks every page again.
-			guard approved else {
-				state.syncReloadPending = false
-				return .none
+		CombineReducers(filter: \.event) {
+			Pullback(\.event.workspaceSyncChanged) { state in
+				reload(&state)
 			}
 
-			state.syncApprovedTabCloses = pages
-			return reload(&state)
-		}
+			Pullback(\.event.workspaceSyncTabClosesDecided) { state, value in
+				let (pages, approved) = value
+				state.syncReloadAwaitingApproval = false
 
-		// Panes showing them open them again in place, in the profile they have now: a later reload
-		// may have moved them again meanwhile, and only what's current opens. A pane already showing
-		// that profile opens it only when its page is gone, as after a move there and back (DEV-1071).
-		Pullback(\.event.workspaceSyncPagesClosed) { state, ids in
-			var panes: [(tabID: BrowserCore.Tab.ID, window: UUID, pane: UUID)] = []
+				// A page that stays keeps the change unread until the next one asks every page again.
+				guard approved else {
+					state.syncReloadPending = false
+					return .none
+				}
 
-			// A closed window's suspended panes open it when shown again.
-			for window in [state.main] + state.windows.filter({ !$0.isPrivate }) {
-				for pane in window.viewer.panes where pane.item.isObserving {
-					guard let id = pane.item.tab?.id, ids.contains(id) else { continue }
+				state.syncApprovedTabCloses = pages
+				return reload(&state)
+			}
 
-					panes.append((id, window.id, pane.id))
+			// Panes showing them open them again in place, in the profile they have now: a later reload
+			// may have moved them again meanwhile, and only what's current opens. A pane already showing
+			// that profile opens it only when its page is gone, as after a move there and back (DEV-1071).
+			Pullback(\.event.workspaceSyncPagesClosed) { state, ids in
+				var panes: [(tabID: BrowserCore.Tab.ID, window: UUID, pane: UUID)] = []
+
+				// A closed window's suspended panes open it when shown again.
+				for window in [state.main] + state.windows.filter({ !$0.isPrivate }) {
+					for pane in window.viewer.panes where pane.item.isObserving {
+						guard let id = pane.item.tab?.id, ids.contains(id) else { continue }
+
+						panes.append((id, window.id, pane.id))
+					}
+				}
+				guard !panes.isEmpty else { return .none }
+
+				return .run { @MainActor [engine, panes] send in
+					for pane in panes {
+						let page: SyncCheckedPage = engine.snapshot(pane.tabID).map { .live($0.nativeProfileID) } ?? .none
+						send(.event(.workspaceSyncPaneChecked(pane.tabID, window: pane.window, pane: pane.pane, page: page)))
+					}
 				}
 			}
-			guard !panes.isEmpty else { return .none }
 
-			return .run { @MainActor [engine, panes] send in
-				for pane in panes {
-					let page: SyncCheckedPage = engine.snapshot(pane.tabID).map { .live($0.nativeProfileID) } ?? .none
-					send(.event(.workspaceSyncPaneChecked(pane.tabID, window: pane.window, pane: pane.pane, page: page)))
+			// Checked against the tab as it is when the answer arrives, so a later reload's profile wins.
+			Pullback(\.event.workspaceSyncPaneChecked) { state, value in
+				let (id, windowID, paneID, page) = value
+				guard
+					let tab = state.workspace.tabs[id: id],
+					let window = windowID == state.main.id ? state.main : state.windows[id: windowID],
+					!window.isPrivate,
+					let pane = window.viewer.panes[id: paneID],
+					pane.item.tab?.id == id,
+					pane.item.isObserving
+				else { return .none }
+
+				// A page that doesn't say which profile it's in counts as in the current one.
+				let isLive: Bool = switch page {
+				case .none: false
+				case let .live(profileID): profileID.map { $0 == tab.profileID } ?? true
 				}
+				guard pane.item.tab?.profileID != tab.profileID || !isLive else { return .none }
+
+				let reopen: MainFeature.Action = .viewer(.reopen(tab, in: paneID))
+				return windowID == state.main.id
+				? .send(.main(reopen))
+				: .send(.windows(.element(id: windowID, action: reopen)))
 			}
-		}
-
-		// Checked against the tab as it is when the answer arrives, so a later reload's profile wins.
-		Pullback(\.event.workspaceSyncPaneChecked) { state, value in
-			let (id, windowID, paneID, page) = value
-			guard
-				let tab = state.workspace.tabs[id: id],
-				let window = windowID == state.main.id ? state.main : state.windows[id: windowID],
-				!window.isPrivate,
-				let pane = window.viewer.panes[id: paneID],
-				pane.item.tab?.id == id,
-				pane.item.isObserving
-			else { return .none }
-
-			// A page that doesn't say which profile it's in counts as in the current one.
-			let isLive: Bool = switch page {
-			case .none: false
-			case let .live(profileID): profileID.map { $0 == tab.profileID } ?? true
-			}
-			guard pane.item.tab?.profileID != tab.profileID || !isLive else { return .none }
-
-			let reopen: MainFeature.Action = .viewer(.reopen(tab, in: paneID))
-			return windowID == state.main.id
-			? .send(.main(reopen))
-			: .send(.windows(.element(id: windowID, action: reopen)))
 		}
 
 		// A reload that waited runs after whichever action ends the wait: a save landing, or a

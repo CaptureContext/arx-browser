@@ -31,50 +31,61 @@ internal struct WindowCloseQuestions {
 	internal init() {}
 
 	internal var body: some ReducerOf<Self> {
-		Pullback(\.ui.requestCloseWindow) { state, id in
-			guard let window = state.openOrdinaryWindow(id) else {
-				// Not an open ordinary window by the store's account: close as before.
-				return Self.close(id, state: state)
-			}
-
-			// One question at a time; a window already closing is past asking.
-			guard !window.isClosing, state.windowCloseRequests[id] == nil else { return .none }
-
-			let tabs = state.tabsReleasedByClosing(id)
-
-			// A quit asks every page itself.
-			guard !tabs.isEmpty, !state.shouldQuit, !state.checkingQuit else {
-				return Self.close(id, state: state)
-			}
-
-			state.windowCloseRequestCount &+= 1
-			let request = WindowCloseRequest(token: state.windowCloseRequestCount, tabIDs: tabs)
-
-			// Not `isClosing`: the window stays whole while it asks, its Peek and agents included, so
-			// Stay finds it as it was.
-			state.windowCloseRequests[id] = request
-
-			return .run { @MainActor [engine] send in
-				var answered: [BrowserCore.Tab.ID: UInt64] = [:]
-				for tab in request.tabIDs where engine.tabHoldsUnsavedInput(tab) {
-					guard !Task.isCancelled else { return }
-
-					// The answer holds for the document that gave it, and only while it's current.
-					let document = engine.snapshot(tab)?.documentRevision
-					let approved = await engine.permitsClosing(tab)
-					guard !Task.isCancelled else { return }
-					guard approved else {
-						send(.event(.windowCloseDecision(id, request, answered: nil)))
-						return
-					}
-					if let document, engine.snapshot(tab)?.documentRevision == document {
-						answered[tab] = document
-					}
+		CombineReducers(filter: \.ui) {
+			Pullback(\.ui.requestCloseWindow) { state, id in
+				guard let window = state.openOrdinaryWindow(id) else {
+					// Not an open ordinary window by the store's account: close as before.
+					return Self.close(id, state: state)
 				}
-				guard !Task.isCancelled else { return }
-				send(.event(.windowCloseDecision(id, request, answered: answered)))
+
+				// One question at a time; a window already closing is past asking.
+				guard !window.isClosing, state.windowCloseRequests[id] == nil else { return .none }
+
+				let tabs = state.tabsReleasedByClosing(id)
+
+				// A quit asks every page itself.
+				guard !tabs.isEmpty, !state.shouldQuit, !state.checkingQuit else {
+					return Self.close(id, state: state)
+				}
+
+				state.windowCloseRequestCount &+= 1
+				let request = WindowCloseRequest(token: state.windowCloseRequestCount, tabIDs: tabs)
+
+				// Not `isClosing`: the window stays whole while it asks, its Peek and agents included, so
+				// Stay finds it as it was.
+				state.windowCloseRequests[id] = request
+
+				return .run { @MainActor [engine] send in
+					var answered: [BrowserCore.Tab.ID: UInt64] = [:]
+					for tab in request.tabIDs where engine.tabHoldsUnsavedInput(tab) {
+						guard !Task.isCancelled else { return }
+
+						// The answer holds for the document that gave it, and only while it's current.
+						let document = engine.snapshot(tab)?.documentRevision
+						let approved = await engine.permitsClosing(tab)
+						guard !Task.isCancelled else { return }
+						guard approved else {
+							send(.event(.windowCloseDecision(id, request, answered: nil)))
+							return
+						}
+						if let document, engine.snapshot(tab)?.documentRevision == document {
+							answered[tab] = document
+						}
+					}
+					guard !Task.isCancelled else { return }
+					send(.event(.windowCloseDecision(id, request, answered: answered)))
+				}
+				.cancellable(id: CloseEffectID(windowID: id), cancelInFlight: true)
 			}
-			.cancellable(id: CloseEffectID(windowID: id), cancelInFlight: true)
+
+			// A window closing another way, as an agent or a quit closes it, stops asking.
+			Pullback(\.ui.closeWindow) { state in
+				Self.stopAsking(state.main.id, state: &state)
+			}
+
+			Pullback(\.ui.closeAdditionalWindow) { state, id in
+				Self.stopAsking(id, state: &state)
+			}
 		}
 
 		Pullback(\.event.windowCloseDecision) { state, value in
@@ -96,15 +107,6 @@ internal struct WindowCloseQuestions {
 
 			state.tabUnloading.answered.merge(answered) { _, new in new }
 			return Self.close(id, state: state)
-		}
-
-		// A window closing another way, as an agent or a quit closes it, stops asking.
-		Pullback(\.ui.closeWindow) { state in
-			Self.stopAsking(state.main.id, state: &state)
-		}
-
-		Pullback(\.ui.closeAdditionalWindow) { state, id in
-			Self.stopAsking(id, state: &state)
 		}
 	}
 

@@ -3,6 +3,7 @@ import AppUpdaterClient
 import BrowserCore
 import DefaultBrowserClient
 import SwiftUI
+import _ComposableArchitecture
 
 extension SettingsView {
 	internal static var arxSearchIndex: [SettingsSearchEntry] {
@@ -26,7 +27,16 @@ extension SettingsView {
 		]
 	}
 
-	internal var arxPane: some View {
+}
+
+/// Settings › Arx, on the Arx group's store.
+internal struct SettingsArxPane: View {
+	internal let store: StoreOf<SettingsArx>
+
+	/// The workspace the card counts.
+	internal let organization: BrowserOrganization
+
+	internal var body: some View {
 		VStack(alignment: .leading, spacing: SettingsMetrics.cardSpacing) {
 			HStack(alignment: .top, spacing: 16) {
 				SettingsGroupCard {

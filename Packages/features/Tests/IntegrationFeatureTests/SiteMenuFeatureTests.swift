@@ -734,11 +734,11 @@ internal struct SiteMenuFeatureTests {
 		await store.send(.ui(.closeSettings)).finish()
 		await store.send(.main(.delegate(.openSiteSettings(profileID)))).finish()
 		#expect(store.settingsIsOpen)
-		expectNoDifference(store.settings.siteSettings?.profileID, profileID)
+		expectNoDifference(store.settings.profileData.siteSettings?.profileID, profileID)
 
 		// A profile the workspace doesn't have opens nothing.
 		await store.send(.ui(.closeSettings)).finish()
-		await store.send(.ui(.openExtensions(.init(rawValue: UUID(99))))).finish()
+		await store.send(.extensions(.ui(.openExtensions(.init(rawValue: UUID(99)))))).finish()
 		#expect(!store.settingsIsOpen)
 	}
 

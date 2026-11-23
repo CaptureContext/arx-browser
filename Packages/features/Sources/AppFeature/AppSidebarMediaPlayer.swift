@@ -72,7 +72,7 @@ internal struct AppSidebarMediaPlayer: View {
 				? { store.send(.media(.ui(.perform(source.id, .exitPictureInPicture)))) }
 				: nil,
 				onPlayPause: { pauses in store.send(.media(.ui(.perform(source.id, pauses ? .pause : .play)))) },
-				onMute: { store.send(.ui(.toggleMediaMute(source.id.tabID))) },
+				onMute: { store.send(.appMedia(.ui(.toggleMediaMute(source.id.tabID)))) },
 				onReturn: { open(source, isLive: isLive) }
 			)
 		}
@@ -83,7 +83,7 @@ internal struct AppSidebarMediaPlayer: View {
 		if isLive {
 			store.send(.media(.ui(.returnToTab(source.id))))
 		} else {
-			store.send(.ui(.returnToMutedMedia(source.id.tabID)))
+			store.send(.appMedia(.ui(.returnToMutedMedia(source.id.tabID))))
 		}
 	}
 

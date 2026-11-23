@@ -28,7 +28,7 @@ internal enum HideElementToastSmoke {
 	) async throws {
 		let fixture = baseURL.deletingLastPathComponent().appending(path: "hide.html")
 		window.makeKeyAndOrderFront(nil)
-		store.send(.ui(.openURLInSpace(fixture, store.main.sidebar.spaceID, .mainBrowser)))
+		store.send(.routing(.ui(.openURLInSpace(fixture, store.main.sidebar.spaceID, .mainBrowser))))
 		try await HandCheckSmoke.wait("hide element page") {
 			let navigation = store.main.viewer.item.navigation
 			return navigation.url == fixture && !navigation.isLoading && store.main.viewer.item.tab != nil

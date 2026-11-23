@@ -25,8 +25,8 @@ extension IntegrationFeatureTests {
 			$0.uuid = .init { ids.withValue { $0.removeFirst() } }
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.openLittleArx()))
-		await store.send(.ui(.openLittleArx()))
+		await store.send(.littleArx(.ui(.openLittleArx())))
+		await store.send(.littleArx(.ui(.openLittleArx())))
 		expectNoDifference(store.state.littleWindows.count, 2)
 		#expect(store.state.littleWindows[0].tab.id != store.state.littleWindows[1].tab.id)
 		#expect(!store.state.windowIsOpen)
@@ -66,8 +66,8 @@ extension IntegrationFeatureTests {
 			id: UUID(20),
 			action: .ui(.promote(organization.spaces[0].id, tab.profileID))
 		)))
-		await store.receive(\.event.littlePromotionReady)
-		await store.receive(\.event.littlePromotionReleased)
+		await store.receive(\.littleArx.event.littlePromotionReady)
+		await store.receive(\.littleArx.event.littlePromotionReleased)
 		await store.finish()
 		#expect(store.state.littleWindows.isEmpty)
 		#expect(store.state.workspace.tabs.contains(tab))
@@ -104,7 +104,7 @@ extension IntegrationFeatureTests {
 			id: UUID(20),
 			action: .ui(.promote(organization.spaces[0].id, tab.profileID))
 		)))
-		await store.receive(\.event.littlePromotionFailed)
+		await store.receive(\.littleArx.event.littlePromotionFailed)
 		await store.finish()
 		expectNoDifference(store.state.workspace, organization)
 		expectNoDifference(store.state.littleWindows.count, 1)

@@ -79,6 +79,9 @@ public enum BrowserDataExportOutcome: Equatable, Sendable {
 
 @CasePathable
 public enum BrowserDataExportAction: Sendable {
+	/// Export to a file: asks where, then writes it.
+	case exportBrowserData(BrowserDataExportFormat)
+
 	case includesHistoryChanged(Bool)
 	case includesArchivedTabsChanged(Bool)
 	case cancelTapped
@@ -118,7 +121,7 @@ internal struct BrowserDataExporting {
 	internal init() {}
 
 	internal var body: some ReducerOf<Self> {
-		Pullback(\.ui.exportBrowserData) { state, format in
+		Pullback(\.browserDataExport.exportBrowserData) { state, format in
 			guard state.browserDataExport.progress == nil else { return .none }
 
 			state.browserDataExport.progress = .init(format: format, step: .choosingDestination)

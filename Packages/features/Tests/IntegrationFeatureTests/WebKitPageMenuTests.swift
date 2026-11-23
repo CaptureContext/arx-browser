@@ -59,7 +59,7 @@ internal struct WebKitPageMenuTests {
 			$0.pageDocuments = documents
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.printPage(source)))
+		await store.send(.pageMenus(.ui(.printPage(source))))
 		await store.finish()
 
 		expectNoDifference(printed.value.map(\.0), [source.tabID])
@@ -80,7 +80,7 @@ internal struct WebKitPageMenuTests {
 			$0.pageDocuments = documents
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.printPage(source)))
+		await store.send(.pageMenus(.ui(.printPage(source))))
 		await store.finish()
 
 		expectNoDifference(alerts.value, 1)
@@ -124,7 +124,7 @@ internal struct WebKitPageMenuTests {
 			$0.pageDocuments = documents
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.savePage(source)))
+		await store.send(.pageMenus(.ui(.savePage(source))))
 		await store.finish()
 
 		expectNoDifference(offered.value, [.webKitArchive, .htmlOnly, .pdf])
@@ -157,7 +157,7 @@ internal struct WebKitPageMenuTests {
 			$0.pageDocuments = documents
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.savePage(source)))
+		await store.send(.pageMenus(.ui(.savePage(source))))
 		await store.finish()
 
 		expectNoDifference(offered.value, [.complete, .htmlOnly, .webArchive, .pdf])

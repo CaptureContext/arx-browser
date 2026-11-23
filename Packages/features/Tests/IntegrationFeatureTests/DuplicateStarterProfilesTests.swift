@@ -25,7 +25,7 @@ internal struct DuplicateStarterProfilesTests {
 			organization.spaces.append(.init(id: .init(rawValue: UUID(10)), profileID: duplicate, name: "Kept"))
 		}
 		var state: AppFeature.State = .init(main: .init(organization: organization, spaceID: organization.spaces[0].id))
-		state.settings.retirementAvailable = retirementAvailable
+		state.settings.organization.retirementAvailable = retirementAvailable
 		let duplicate: Profile.ID = duplicate
 		let store = TestStore(initialState: state) {
 			AppFeature()
@@ -50,10 +50,10 @@ internal struct DuplicateStarterProfilesTests {
 		await store.skipReceivedActions(strict: false)
 
 		#expect(store.state.settingsIsOpen)
-		#expect(store.state.settings.organizationEditorIsPresented)
-		#expect(store.state.settings.organizationEditor.kind == .removeProfile(duplicate))
-		#expect(store.state.settings.organizationEditor.eraseWebsiteData)
-		#expect(store.state.settings.organizationEditor.note != nil)
+		#expect(store.state.settings.organization.organizationEditorIsPresented)
+		#expect(store.state.settings.organization.organizationEditor.kind == .removeProfile(duplicate))
+		#expect(store.state.settings.organization.organizationEditor.eraseWebsiteData)
+		#expect(store.state.settings.organization.organizationEditor.note != nil)
 		// Offered once.
 		#expect(forgotten.value == [duplicate.rawValue])
 	}
@@ -66,15 +66,15 @@ internal struct DuplicateStarterProfilesTests {
 		await store.skipReceivedActions(strict: false)
 
 		// Without its name typed, nothing starts.
-		await store.send(.settings(.ui(.submitOrganizationEditor)))
-		#expect(!store.state.settings.isManagingOrganization)
-		#expect(store.state.settings.organizationEditorIsPresented)
+		await store.send(.settings(.organization(.ui(.submitOrganizationEditor))))
+		#expect(!store.state.settings.organization.isManagingOrganization)
+		#expect(store.state.settings.organization.organizationEditorIsPresented)
 
-		var editor: OrganizationEditor = store.state.settings.organizationEditor
+		var editor: OrganizationEditor = store.state.settings.organization.organizationEditor
 		editor.eraseConfirmation = editor.name
-		await store.send(.settings(.ui(.organizationEditorChanged(editor))))
-		await store.send(.settings(.ui(.submitOrganizationEditor)))
-		await store.receive(\.settings.delegate.retireProfile)
+		await store.send(.settings(.organization(.ui(.organizationEditorChanged(editor)))))
+		await store.send(.settings(.organization(.ui(.submitOrganizationEditor))))
+		await store.receive(\.settings.organization.delegate.retireProfile)
 		await store.skipReceivedActions(strict: false)
 	}
 
@@ -88,7 +88,7 @@ internal struct DuplicateStarterProfilesTests {
 		await store.skipReceivedActions(strict: false)
 
 		// Its spaces may not be reloaded here yet: it stays listed for later.
-		#expect(!store.state.settings.organizationEditorIsPresented)
+		#expect(!store.state.settings.organization.organizationEditorIsPresented)
 		#expect(forgotten.value.isEmpty)
 	}
 
@@ -101,7 +101,7 @@ internal struct DuplicateStarterProfilesTests {
 		await store.receive(\.event.duplicateStarterProfilesFound)
 		await store.skipReceivedActions(strict: false)
 
-		#expect(!store.state.settings.organizationEditorIsPresented)
+		#expect(!store.state.settings.organization.organizationEditorIsPresented)
 		#expect(forgotten.value.isEmpty)
 	}
 }

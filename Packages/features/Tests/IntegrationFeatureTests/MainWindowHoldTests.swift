@@ -21,7 +21,7 @@ internal struct MainWindowHoldTests {
 	@Test
 	internal func newTabDuringOnboardingBringsOnboardingForward() async {
 		let store = makeStore()
-		await store.send(.presentOnboardingIfNeeded)
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded))
 		#expect(store.state.mainWindowWaitsForOnboarding)
 
 		// The menu items are disabled; Close Tab still closes onboarding.
@@ -40,15 +40,15 @@ internal struct MainWindowHoldTests {
 		await store.send(.ui(.command(.newTab, .onboarding)))
 		await store.send(.ui(.openWindow))
 		await store.send(.ui(.newWindow))
-		await store.send(.ui(.newPrivateWindow))
-		await store.send(.ui(.openMediaLibrary(nil)))
+		await store.send(.privateWindows(.ui(.newPrivateWindow)))
+		await store.send(.appMedia(.ui(.openMediaLibrary(nil))))
 
 		#expect(!store.state.windowIsOpen)
 		#expect(store.state.windows.isEmpty)
 		#expect(store.state.onboardingFocusRequest > focus)
 		expectNoDifference(store.state.workspace.tabs.count, 1)
 
-		await store.send(.ui(.closeOnboarding))
+		await store.send(.onboardingHost(.ui(.closeOnboarding)))
 		#expect(store.state.windowIsOpen)
 		#expect(!store.state.mainWindowWaitsForOnboarding)
 		#expect(store.state.commandContext(for: .application).map(BrowserCommand.newTab.isEnabled(in:)) == true)
@@ -65,10 +65,10 @@ internal struct MainWindowHoldTests {
 		})
 		let url = URL(string: "https://example.org/held")!
 
-		await store.send(.event(.routingReady))
-		await store.send(.presentOnboardingIfNeeded)
+		await store.send(.routing(.event(.routingReady)))
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded))
 		let focus = store.state.onboardingFocusRequest
-		await store.send(.ui(.routeURLs([url]))).finish()
+		await store.send(.routing(.ui(.routeURLs([url])))).finish()
 		await store.skipReceivedActions(strict: false)
 
 		expectNoDifference(store.state.routingInbox.requests.map(\.status), [.queued])
@@ -76,7 +76,7 @@ internal struct MainWindowHoldTests {
 		#expect(store.state.onboardingFocusRequest > focus)
 		#expect(!store.state.windowIsOpen)
 
-		await store.send(.ui(.closeOnboarding)).finish()
+		await store.send(.onboardingHost(.ui(.closeOnboarding))).finish()
 		await store.skipReceivedActions(strict: false)
 
 		expectNoDifference(opened.value, [url])
@@ -94,10 +94,10 @@ internal struct MainWindowHoldTests {
 		let store = makeStore(configure: { state in
 			state.littleWindows.append(.init(id: littleID, spaceID: Self.space, tab: tab))
 		})
-		await store.send(.presentOnboardingIfNeeded)
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded))
 
 		await store.send(.littleWindows(.element(id: littleID, action: .delegate(.promote(Self.space)))))
-		await store.receive(\.event.littlePromotionFailed)
+		await store.receive(\.littleArx.event.littlePromotionFailed)
 
 		#expect(store.state.littleWindows[id: littleID] != nil)
 		#expect(!store.state.windowIsOpen)
@@ -109,7 +109,7 @@ internal struct MainWindowHoldTests {
 		let store = makeStore(configure: { state in
 			state.quitAfterSaving = true
 		})
-		await store.send(.presentOnboardingIfNeeded)
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded))
 
 		// Its error and Retry, Keep Open and Discard controls are in the main window.
 		await store.send(.event(.saveFailed("The disk is full.")))

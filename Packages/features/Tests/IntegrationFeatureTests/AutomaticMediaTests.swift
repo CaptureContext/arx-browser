@@ -151,9 +151,9 @@ internal struct AutomaticMediaTests {
 			$0.browserEngine.events = { _ in .finished }
 			$0.browserMedia.perform = { _ in Issue.record("Promotion must not trigger automatic PiP") }
 		}
-		await store.send(.ui(.linkFeedbackHovered(false))).finish()
+		await store.send(.linkActions(.ui(.linkFeedbackHovered(false)))).finish()
 		#expect(store.mediaRehostingSources.contains(tab.id))
-		await store.send(.event(.littlePromotionReady(littleID, tab, tab, state.main.sidebar.spaceID))).finish()
+		await store.send(.littleArx(.event(.littlePromotionReady(littleID, tab, tab, state.main.sidebar.spaceID)))).finish()
 		#expect(store.littleWindows.isEmpty)
 		#expect(store.mediaRehostingSources.contains(tab.id))
 		expectNoDifference(store.mediaSourceVisibility[source.id], true)
@@ -194,7 +194,7 @@ internal struct AutomaticMediaTests {
 			$0.uuid = .constant(UUID(100))
 			$0.browserMedia.perform = { _ in Issue.record("A new hidden generation must first become visible") }
 		}
-		await store.send(.ui(.linkFeedbackHovered(false))).finish()
+		await store.send(.linkActions(.ui(.linkFeedbackHovered(false)))).finish()
 		expectNoDifference(store.mediaSourceVisibility[source.id], nil)
 		expectNoDifference(store.mediaSourceVisibility[store.media.snapshot.sources[0].id], false)
 	}
@@ -217,7 +217,7 @@ internal struct AutomaticMediaTests {
 		await store.send(report(source, window: state.main.id, visible: true)).finish()
 
 		// DEV-793: the tab leaves for Little Arx, whose page view hasn't run its task yet.
-		await store.send(.main(.ui(.dropTabOutsideWindows(tab.id, .init(x: 300, y: 300))))).finish()
+		await store.send(.main(.transfer(.ui(.dropTabOutsideWindows(tab.id, .init(x: 300, y: 300)))))).finish()
 		let little = try #require(store.littleWindows.first)
 		#expect(little.viewer.tab == nil)
 		#expect(store.mediaRehostingSources.contains(tab.id))
@@ -244,7 +244,7 @@ internal struct AutomaticMediaTests {
 			$0.browserEngine.close = { _ in }
 		}
 
-		await store.send(.event(.tabTornOff(tab, Space.ID(rawValue: UUID(99)), .zero))).finish()
+		await store.send(.littleArx(.event(.tabTornOff(tab, Space.ID(rawValue: UUID(99)), .zero)))).finish()
 
 		#expect(store.tabsTearingOff.isEmpty)
 		#expect(!store.mediaRehostingSources.contains(tab.id))
@@ -261,7 +261,7 @@ internal struct AutomaticMediaTests {
 			$0.browserMedia = .init(isAvailable: true, perform: { request in requests.withValue { $0.append(request) } })
 		}
 		await store.send(report(source, window: state.main.id, visible: true)).finish()
-		await store.send(.event(.browserActivityChanged(isActive: false))).finish()
+		await store.send(.appMedia(.event(.browserActivityChanged(isActive: false)))).finish()
 
 		// Its window is still on the display, so the video keeps playing in place (DEV-1246).
 		#expect(requests.value.isEmpty)
@@ -280,9 +280,9 @@ internal struct AutomaticMediaTests {
 			$0.uuid = .constant(UUID(100))
 			$0.browserMedia = .init(isAvailable: true, perform: { request in requests.withValue { $0.append(request) } })
 		}
-		await store.send(.event(.windowsOnDisplayChanged([state.main.id]))).finish()
+		await store.send(.appMedia(.event(.windowsOnDisplayChanged([state.main.id])))).finish()
 		await store.send(report(source, window: state.main.id, visible: true)).finish()
-		await store.send(.event(.browserActivityChanged(isActive: false))).finish()
+		await store.send(.appMedia(.event(.browserActivityChanged(isActive: false)))).finish()
 
 		// Covered by the app in front.
 		await store.send(report(source, window: state.main.id, visible: false)).finish()
@@ -292,12 +292,12 @@ internal struct AutomaticMediaTests {
 		// The window leaves the display.
 		if displayReportFirst {
 			// The page already reads as covered, so leaving the display is enough.
-			await store.send(.event(.windowsOnDisplayChanged([]))).finish()
+			await store.send(.appMedia(.event(.windowsOnDisplayChanged([])))).finish()
 			await store.send(report(source, window: state.main.id, visible: false)).finish()
 		} else {
 			await store.send(report(source, window: state.main.id, visible: false)).finish()
 			#expect(requests.value.isEmpty)
-			await store.send(.event(.windowsOnDisplayChanged([]))).finish()
+			await store.send(.appMedia(.event(.windowsOnDisplayChanged([])))).finish()
 		}
 		expectNoDifference(requests.value, [.init(source: source, action: .enterAutomaticPictureInPicture)])
 		expectNoDifference(store.mediaSourceVisibility[source.id], false)
@@ -317,9 +317,9 @@ internal struct AutomaticMediaTests {
 			$0.browserEngine.snapshot = { _ in nil }
 			$0.browserMedia = .init(isAvailable: true, perform: { request in requests.withValue { $0.append(request) } })
 		}
-		await store.send(.event(.windowsOnDisplayChanged([state.main.id]))).finish()
+		await store.send(.appMedia(.event(.windowsOnDisplayChanged([state.main.id])))).finish()
 		await store.send(report(source, window: state.main.id, visible: true)).finish()
-		await store.send(.event(.windowsOnDisplayChanged([]))).finish()
+		await store.send(.appMedia(.event(.windowsOnDisplayChanged([])))).finish()
 		await store.send(report(source, window: state.main.id, visible: false)).finish()
 
 		#expect(requests.value.isEmpty)
@@ -346,10 +346,10 @@ internal struct AutomaticMediaTests {
 			$0.browserSurface.focus = { _ in }
 			$0.browserMedia = .init(isAvailable: true, perform: { _ in })
 		}
-		await store.send(.event(.windowsOnDisplayChanged([state.main.id]))).finish()
+		await store.send(.appMedia(.event(.windowsOnDisplayChanged([state.main.id])))).finish()
 		await store.send(report(source, window: state.main.id, visible: true)).finish()
 		if manual {
-			await store.send(.ui(.presentTabInPictureInPicture(call.id, windowID: state.main.id))).finish()
+			await store.send(.pictureInPicture(.ui(.presentTabInPictureInPicture(call.id, windowID: state.main.id)))).finish()
 		}
 		await store.send(.main(.viewer(.show(other, in: state.main.viewer.activePaneID)))).finish()
 		await store.send(report(source, window: state.main.id, visible: nil)).finish()
@@ -385,7 +385,7 @@ internal struct AutomaticMediaTests {
 			$0.browserMedia = .init(isAvailable: true, perform: { _ in })
 		}
 		let pane = try #require(store.windows[id: windowID]?.viewer.activePaneID)
-		await store.send(.event(.windowsOnDisplayChanged([state.main.id, windowID]))).finish()
+		await store.send(.appMedia(.event(.windowsOnDisplayChanged([state.main.id, windowID])))).finish()
 		await store.send(report(source, window: windowID, visible: true)).finish()
 		await store.send(.windows(.element(id: windowID, action: .viewer(.show(other, in: pane))))).finish()
 		await store.send(report(source, window: windowID, visible: nil)).finish()
@@ -412,9 +412,9 @@ internal struct AutomaticMediaTests {
 			$0.uuid = .constant(UUID(100))
 			$0.browserMedia = .init(isAvailable: true, perform: { _ in Issue.record("A call floats its page") })
 		}
-		await store.send(.event(.windowsOnDisplayChanged([littleID]))).finish()
+		await store.send(.appMedia(.event(.windowsOnDisplayChanged([littleID])))).finish()
 		await store.send(report(source, window: littleID, visible: true, host: UUID(200))).finish()
-		await store.send(.event(.windowsOnDisplayChanged([]))).finish()
+		await store.send(.appMedia(.event(.windowsOnDisplayChanged([])))).finish()
 		await store.send(report(source, window: littleID, visible: false, host: UUID(200))).finish()
 		#expect(store.littleWindows[id: littleID]?.isPictureInPicture == true)
 		#expect(store.pagePictureInPicture == nil)
@@ -453,7 +453,7 @@ internal struct AutomaticMediaTests {
 		let counts = WorkProbe.Counts()
 		await WorkProbe.$counts.withValue(counts) {
 			await store.send(report(source, window: state.main.id, visible: true)).finish()
-			await store.send(.event(.browserActivityChanged(isActive: true))).finish()
+			await store.send(.appMedia(.event(.browserActivityChanged(isActive: true)))).finish()
 			await store.send(report(source, window: state.main.id, visible: false)).finish()
 		}
 
@@ -479,13 +479,13 @@ internal struct AutomaticMediaTests {
 		}
 		await store.send(report(source, window: state.main.id, visible: true)).finish()
 
-		await store.send(.event(.windowFullScreenTransition(state.main.id, isTransitioning: true))).finish()
+		await store.send(.appMedia(.event(.windowFullScreenTransition(state.main.id, isTransitioning: true)))).finish()
 		await store.send(report(source, window: state.main.id, visible: false)).finish()
 		#expect(requests.value.isEmpty)
 		expectNoDifference(store.mediaSourceVisibility[source.id], true)
 
 		// Its report catches up just after the transition ends, before it has settled.
-		let ending = store.send(.event(.windowFullScreenTransition(state.main.id, isTransitioning: false)))
+		let ending = store.send(.appMedia(.event(.windowFullScreenTransition(state.main.id, isTransitioning: false))))
 		await store.send(report(source, window: state.main.id, visible: false)).finish()
 		await store.send(report(source, window: state.main.id, visible: true)).finish()
 		await clock.advance(by: .milliseconds(500))
@@ -508,10 +508,10 @@ internal struct AutomaticMediaTests {
 			$0.continuousClock = clock
 			$0.browserMedia.perform = { _ in Issue.record("Nothing may float during a transition") }
 		}
-		await store.send(.event(.windowFullScreenTransition(state.main.id, isTransitioning: true))).finish()
-		let ended = store.send(.event(.windowFullScreenTransition(state.main.id, isTransitioning: false)))
+		await store.send(.appMedia(.event(.windowFullScreenTransition(state.main.id, isTransitioning: true)))).finish()
+		let ended = store.send(.appMedia(.event(.windowFullScreenTransition(state.main.id, isTransitioning: false))))
 		await clock.advance(by: .milliseconds(300))
-		await store.send(.event(.windowFullScreenTransition(state.main.id, isTransitioning: true))).finish()
+		await store.send(.appMedia(.event(.windowFullScreenTransition(state.main.id, isTransitioning: true)))).finish()
 		await clock.advance(by: .seconds(1))
 		await ended.finish()
 		expectNoDifference(store.fullScreenTransitionWindows, [state.main.id])
@@ -551,13 +551,13 @@ internal struct AutomaticMediaTests {
 		}
 		func osWorkspace(isActive: Bool) -> AppFeature.Action {
 			let window = WindowDisplay(isShown: true, isFullScreen: fullScreen, isOnActiveSpace: isActive)
-			return .event(.windowsOnDisplayChanged(window.isOnDisplay ? [state.main.id] : []))
+			return .appMedia(.event(.windowsOnDisplayChanged(window.isOnDisplay ? [state.main.id] : [])))
 		}
 		await store.send(osWorkspace(isActive: true)).finish()
 		await store.send(report(source, window: state.main.id, visible: true)).finish()
 
 		// Another OS workspace comes forward, with another app in front.
-		await store.send(.event(.browserActivityChanged(isActive: false))).finish()
+		await store.send(.appMedia(.event(.browserActivityChanged(isActive: false)))).finish()
 		await store.send(osWorkspace(isActive: false)).finish()
 		await store.send(report(source, window: state.main.id, visible: false)).finish()
 		if fullScreen {
@@ -572,7 +572,7 @@ internal struct AutomaticMediaTests {
 		// Back on Arx's OS workspace.
 		await store.send(osWorkspace(isActive: true)).finish()
 		await store.send(report(source, window: state.main.id, visible: true)).finish()
-		await store.send(.event(.browserActivityChanged(isActive: true))).finish()
+		await store.send(.appMedia(.event(.browserActivityChanged(isActive: true)))).finish()
 		expectNoDifference(store.mediaSourceVisibility[source.id], true)
 		expectNoDifference(requests.value.count, fullScreen ? 1 : 0)
 	}
@@ -605,7 +605,7 @@ internal struct AutomaticMediaTests {
 				windowed.isOnDisplay ? state.main.id : nil,
 				fullScreen.isOnDisplay ? windowID : nil,
 			].compactMap(\.self))
-			return .event(.windowsOnDisplayChanged(onDisplay))
+			return .appMedia(.event(.windowsOnDisplayChanged(onDisplay)))
 		}
 		await store.send(osWorkspace(onFullScreenWindow: true)).finish()
 		await store.send(report(source, window: videoWindow, visible: true)).finish()
@@ -635,7 +635,7 @@ internal struct AutomaticMediaTests {
 		}
 		func osWorkspace(isActive: Bool) -> AppFeature.Action {
 			let window = WindowDisplay(isShown: true, isFullScreen: fullScreen, isOnActiveSpace: isActive)
-			return .event(.windowsOnDisplayChanged(window.isOnDisplay ? [state.main.id] : []))
+			return .appMedia(.event(.windowsOnDisplayChanged(window.isOnDisplay ? [state.main.id] : [])))
 		}
 		await store.send(osWorkspace(isActive: true)).finish()
 		await store.send(report(source, window: state.main.id, visible: true)).finish()
@@ -647,7 +647,7 @@ internal struct AutomaticMediaTests {
 		floating.actions = [.exitPictureInPicture]
 		await store.send(.media(.event(.changed(.init(revision: 2, sources: [floating]), observationID: 1)))).finish()
 
-		await store.send(.event(.browserActivityChanged(isActive: false))).finish()
+		await store.send(.appMedia(.event(.browserActivityChanged(isActive: false)))).finish()
 		await store.send(osWorkspace(isActive: false)).finish()
 		await store.send(report(source, window: state.main.id, visible: false)).finish()
 		expectNoDifference(requests.value, [.init(source: source, action: .enterPictureInPicture)])
@@ -661,7 +661,7 @@ internal struct AutomaticMediaTests {
 		visible: Bool?,
 		host: UUID = UUID(201)
 	) -> AppFeature.Action {
-		.event(.mediaSurfaceVisibility(window, .init(hostID: host, tabID: source.id.tabID, isVisible: visible)))
+		.appMedia(.event(.mediaSurfaceVisibility(window, .init(hostID: host, tabID: source.id.tabID, isVisible: visible))))
 	}
 
 	private func fixture(enabled: Bool) -> AppFeature.State {

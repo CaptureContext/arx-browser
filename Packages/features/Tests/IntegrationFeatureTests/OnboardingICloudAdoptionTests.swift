@@ -83,7 +83,7 @@ internal struct OnboardingICloudAdoptionTests {
 		defer { try? FileManager.default.removeItem(at: fixture.directory) }
 		let store: TestStoreOf<AppFeature> = store(fixture)
 
-		await store.send(.presentOnboardingIfNeeded)
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded))
 		let onboarding = try #require(store.state.onboarding)
 		#expect(onboarding.steps.prefix(2) == [.welcome, .iCloud])
 		#expect(store.state.onboardingProgress.heldForICloud == Self.provisional.profileID)
@@ -95,7 +95,7 @@ internal struct OnboardingICloudAdoptionTests {
 		defer { try? FileManager.default.removeItem(at: fixture.directory) }
 		let store: TestStoreOf<AppFeature> = store(fixture) { $0.onboardingICloudEnabled = false }
 
-		await store.send(.presentOnboardingIfNeeded)
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded))
 		await store.skipReceivedActions(strict: false)
 		#expect(store.state.onboarding?.steps.contains(.iCloud) == false)
 		#expect(store.state.onboardingProgress.heldForICloud == nil)
@@ -108,7 +108,7 @@ internal struct OnboardingICloudAdoptionTests {
 		defer { try? FileManager.default.removeItem(at: fixture.directory) }
 		let store: TestStoreOf<AppFeature> = store(fixture, syncIsAvailable: false)
 
-		await store.send(.presentOnboardingIfNeeded)
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded))
 		await store.skipReceivedActions(strict: false)
 		#expect(store.state.onboarding?.steps.contains(.iCloud) == false)
 		#expect(store.state.onboardingProgress.heldForICloud == nil)
@@ -122,7 +122,7 @@ internal struct OnboardingICloudAdoptionTests {
 		let fixture: Fixture = try fixture()
 		defer { try? FileManager.default.removeItem(at: fixture.directory) }
 		let store: TestStoreOf<AppFeature> = store(fixture)
-		await store.send(.presentOnboardingIfNeeded)
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded))
 
 		try fixture.receiveICloudWorkspace()
 		await store.send(.onboarding(.delegate(.iCloudResolved(.adopted(lastUsedSpaceID: Self.iCloudProjects)))))
@@ -157,7 +157,7 @@ internal struct OnboardingICloudAdoptionTests {
 		defer { try? FileManager.default.removeItem(at: fixture.directory) }
 		let store: TestStoreOf<AppFeature> = store(fixture)
 
-		await store.send(.presentOnboardingIfNeeded)
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded))
 		let onboarding = try #require(store.state.onboarding)
 		#expect(onboarding.workspaceCameFromICloud)
 		#expect(store.state.migrationExistingData == nil)
@@ -168,7 +168,7 @@ internal struct OnboardingICloudAdoptionTests {
 		let fixture: Fixture = try fixture()
 		defer { try? FileManager.default.removeItem(at: fixture.directory) }
 		let store: TestStoreOf<AppFeature> = store(fixture)
-		await store.send(.presentOnboardingIfNeeded)
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded))
 
 		try fixture.receiveICloudWorkspace()
 		await store.send(.onboarding(.delegate(.iCloudResolved(.adopted(lastUsedSpaceID: UUID(99))))))
@@ -185,7 +185,7 @@ internal struct OnboardingICloudAdoptionTests {
 
 		// An edit waits to be saved, so the read waits too.
 		let store: TestStoreOf<AppFeature> = store(fixture) { $0.unsavedOrganization = $0.workspace }
-		await store.send(.presentOnboardingIfNeeded)
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded))
 
 		try fixture.receiveICloudWorkspace()
 		await store.send(.onboarding(.delegate(.iCloudResolved(.adopted(lastUsedSpaceID: Self.iCloudHome)))))
@@ -215,7 +215,7 @@ internal struct OnboardingICloudAdoptionTests {
 		defer { try? FileManager.default.removeItem(at: fixture.directory) }
 		let clock: TestClock<Duration> = .init()
 		let store: TestStoreOf<AppFeature> = store(fixture, clock: clock)
-		await store.send(.presentOnboardingIfNeeded)
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded))
 
 		try fixture.receiveICloudWorkspace()
 		try fixture.setStoreReadable(false)
@@ -251,7 +251,7 @@ internal struct OnboardingICloudAdoptionTests {
 
 		// An edit waits to be saved, so the read waits, and onboarding moves on meanwhile.
 		let store: TestStoreOf<AppFeature> = store(fixture) { $0.unsavedOrganization = $0.workspace }
-		await store.send(.presentOnboardingIfNeeded)
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded))
 
 		try fixture.receiveICloudWorkspace()
 		await store.send(.onboarding(.delegate(.iCloudResolved(.adopted(lastUsedSpaceID: Self.iCloudHome)))))
@@ -274,7 +274,7 @@ internal struct OnboardingICloudAdoptionTests {
 		let fixture: Fixture = try fixture()
 		defer { try? FileManager.default.removeItem(at: fixture.directory) }
 		let store: TestStoreOf<AppFeature> = store(fixture)
-		await store.send(.presentOnboardingIfNeeded)
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded))
 
 		await store.send(.onboarding(.delegate(.iCloudResolved(.adopted(lastUsedSpaceID: nil)))))
 		await store.skipReceivedActions(strict: false)
@@ -295,7 +295,7 @@ internal struct OnboardingICloudAdoptionTests {
 		let fixture: Fixture = try fixture()
 		defer { try? FileManager.default.removeItem(at: fixture.directory) }
 		let store: TestStoreOf<AppFeature> = store(fixture)
-		await store.send(.presentOnboardingIfNeeded)
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded))
 
 		await store.send(.onboarding(.delegate(.iCloudResolved(resolution))))
 		await store.skipReceivedActions(strict: false)
@@ -315,7 +315,7 @@ internal struct OnboardingICloudAdoptionTests {
 		defer { try? FileManager.default.removeItem(at: fixture.directory) }
 		let joins: Joins = .init([.finished(.init(hasWorkspace: true, lastUsedSpaceID: Self.iCloudProjects))])
 		let store: TestStoreOf<AppFeature> = store(fixture, joins: joins)
-		await store.send(.presentOnboardingIfNeeded)
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded))
 
 		try fixture.receiveICloudWorkspace()
 		await store.send(.onboarding(.delegate(.iCloudResolved(.continuedWithoutWaiting))))
@@ -339,7 +339,7 @@ internal struct OnboardingICloudAdoptionTests {
 		// Offline first: the wait asks again.
 		let joins: Joins = .init([.unavailable], [.fetching(.organization), .finished(.init(hasWorkspace: false))])
 		let store: TestStoreOf<AppFeature> = store(fixture, joins: joins)
-		await store.send(.presentOnboardingIfNeeded)
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded))
 
 		await store.send(.onboarding(.delegate(.iCloudResolved(.continuedWithoutWaiting))))
 		await store.skipReceivedActions(strict: false)
@@ -354,7 +354,7 @@ internal struct OnboardingICloudAdoptionTests {
 		let fixture: Fixture = try fixture()
 		defer { try? FileManager.default.removeItem(at: fixture.directory) }
 		let store: TestStoreOf<AppFeature> = store(fixture, joins: .init([.turnedOff]))
-		await store.send(.presentOnboardingIfNeeded)
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded))
 
 		await store.send(.onboarding(.delegate(.iCloudResolved(.continuedWithoutWaiting))))
 		await store.skipReceivedActions(strict: false)
@@ -372,7 +372,7 @@ internal struct OnboardingICloudAdoptionTests {
 		(stream, answer) = AsyncStream.makeStream()
 		let joins: Joins = .init(streams: [stream])
 		let store: TestStoreOf<AppFeature> = store(fixture, joins: joins)
-		await store.send(.presentOnboardingIfNeeded)
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded))
 
 		await store.send(.onboarding(.delegate(.iCloudResolved(.continuedWithoutWaiting))))
 		await store.send(.onboarding(.ui(.skipSetup)))
@@ -389,7 +389,7 @@ internal struct OnboardingICloudAdoptionTests {
 		try fixture.receiveICloudWorkspace()
 		answer.yield(.finished(.init(hasWorkspace: true, lastUsedSpaceID: Self.iCloudHome)))
 		answer.finish()
-		await store.receive(\.event.onboardingICloudFetched)
+		await store.receive(\.onboardingHost.event.onboardingICloudFetched)
 		await store.skipReceivedActions(strict: false)
 
 		// A read with preferences unsaved saves them first and reads after.
@@ -406,7 +406,7 @@ internal struct OnboardingICloudAdoptionTests {
 		defer { try? FileManager.default.removeItem(at: fixture.directory) }
 		let (stream, answer) = AsyncStream<OnboardingSyncEvent>.makeStream()
 		let store: TestStoreOf<AppFeature> = store(fixture, joins: .init(streams: [stream]))
-		await store.send(.presentOnboardingIfNeeded)
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded))
 
 		await store.send(.onboarding(.delegate(.iCloudResolved(.continuedWithoutWaiting))))
 
@@ -422,7 +422,7 @@ internal struct OnboardingICloudAdoptionTests {
 		try fixture.receiveICloudWorkspace()
 		answer.yield(.finished(.init(hasWorkspace: true, lastUsedSpaceID: Self.iCloudHome)))
 		answer.finish()
-		await store.receive(\.event.onboardingICloudFetched)
+		await store.receive(\.onboardingHost.event.onboardingICloudFetched)
 		await store.skipReceivedActions(strict: false)
 		try await landSaves(store, fixture)
 
@@ -443,7 +443,7 @@ internal struct OnboardingICloudAdoptionTests {
 		let joins: Joins = .init([.finished(.init(hasWorkspace: true))])
 		let store: TestStoreOf<AppFeature> = store(fixture, joins: joins)
 
-		await store.send(.presentOnboardingIfNeeded)
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded))
 		await store.skipReceivedActions(strict: false)
 
 		// What an import put in Default before the relaunch can't be told: it isn't removed.
@@ -460,7 +460,7 @@ internal struct OnboardingICloudAdoptionTests {
 		let fixture: Fixture = try fixture()
 		defer { try? FileManager.default.removeItem(at: fixture.directory) }
 		let store: TestStoreOf<AppFeature> = store(fixture)
-		await store.send(.presentOnboardingIfNeeded)
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded))
 
 		await store.send(.onboarding(.ui(.skipSetup)))
 		await store.skipReceivedActions(strict: false)
@@ -479,7 +479,7 @@ internal struct OnboardingICloudAdoptionTests {
 		defer { try? FileManager.default.removeItem(at: fixture.directory) }
 		let store: TestStoreOf<AppFeature> = store(fixture)
 
-		await store.send(.presentOnboardingIfNeeded)
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded))
 		await store.skipReceivedActions(strict: false)
 
 		#expect(store.state.onboarding == nil)

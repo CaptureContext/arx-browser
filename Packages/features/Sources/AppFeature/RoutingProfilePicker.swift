@@ -207,13 +207,13 @@ internal struct RoutingProfilePicking {
 			guard
 				let index = state.routingInbox.requests.firstIndex(where: { $0.id == picker.requestID }),
 				state.routingInbox.requests[index].status == .choosingProfile
-			else { return .send(.processRouteQueue) }
+			else { return .send(.routing(.processRouteQueue)) }
 
 			// The same route the Incoming Links list would take: this profile's most recent
 			// space, which the queue resolves again when it opens.
 			state.routingInbox.requests[index].override = .init(scope: .profile(option.id), mode: .littleArx)
 			state.routingInbox.requests[index].status = .queued
-			return .send(.processRouteQueue)
+			return .send(.routing(.processRouteQueue))
 		}
 
 		Pullback(\.profilePicker.ui.openNumber) { state, number in
@@ -243,7 +243,7 @@ extension AppFeature.State {
 		guard routingInbox.picker?.requestID == requestID else { return .none }
 		routingInbox.picker = nil
 		routingInbox.requests.removeAll { $0.id == requestID && $0.status == .choosingProfile }
-		return .send(.processRouteQueue)
+		return .send(.routing(.processRouteQueue))
 	}
 
 	/// Whether the queue asks about this link at the pointer rather than in Incoming Links: its

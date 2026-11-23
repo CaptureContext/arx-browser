@@ -22,16 +22,16 @@ internal enum TabMoveSmoke {
 		let sourceSpace = store.main.sidebar.spaceID
 		let destination = Space.ID(rawValue: UUID())
 		let profile = Profile.ID(rawValue: UUID())
-		store.send(.settings(.delegate(.changeOrganization(.createProfile(profile, name: "Move smoke")))))
+		store.send(.settings(.organization(.delegate(.changeOrganization(.createProfile(profile, name: "Move smoke"))))))
 		try await wait("Destination profile was not reconciled") {
 			store.main.sidebar.organization.profiles.ids.contains(profile)
 		}
-		store.send(.settings(.delegate(.changeOrganization(.createSpace(
+		store.send(.settings(.organization(.delegate(.changeOrganization(.createSpace(
 			destination,
 			profileID: profile,
 			name: "Move smoke",
 			icon: .stack
-		)))))
+		))))))
 		try await wait("Destination space was not reconciled") {
 			store.main.sidebar.organization.spaces.ids.contains(destination)
 		}
@@ -45,11 +45,11 @@ internal enum TabMoveSmoke {
 		try await wait("Nested folder was not created") { store.workspace.folders.count == previousFolders.count + 2 }
 		guard let nested = store.workspace.folders.first(where: { !previousFolders.contains($0.id) && $0.id != root.id })
 		else { throw Failure.missingSource }
-		store.send(.main(.transferTabs([.tab(original.id.rawValue)], .inside(.folder(root.id.rawValue)), sourceSpace)))
+		store.send(.main(.transfer(.transferTabs([.tab(original.id.rawValue)], .inside(.folder(root.id.rawValue)), sourceSpace))))
 		try await wait("First page was not placed in root folder") {
 			store.workspace.folders[id: root.id]?.children.contains(.tab(original.id)) == true
 		}
-		store.send(.main(.transferTabs([.tab(second.id.rawValue)], .inside(.folder(nested.id.rawValue)), sourceSpace)))
+		store.send(.main(.transfer(.transferTabs([.tab(second.id.rawValue)], .inside(.folder(nested.id.rawValue)), sourceSpace))))
 		try await wait("Second page was not placed in nested folder") {
 			store.workspace.folders[id: nested.id]?.children.contains(.tab(second.id)) == true
 		}
@@ -57,14 +57,14 @@ internal enum TabMoveSmoke {
 		guard originals.allSatisfy({ engine.client.snapshot($0) != nil })
 		else { throw Failure.missingSource }
 		let urls = originals.compactMap { engine.client.snapshot($0)?.navigation.url }
-		store.send(.main(.transferTabs([.folder(root.id.rawValue)], nil, destination)))
+		store.send(.main(.transfer(.transferTabs([.folder(root.id.rawValue)], nil, destination))))
 		try await wait("Cross-profile confirmation was not offered") { store.main.pendingTabMove != nil }
 		guard
 			let forward = store.main.pendingTabMove,
 			forward.plan.replacements.count == 2,
 			Set(forward.plan.replacements.map(\.source.id)) == Set(originals)
 		else { throw Failure.invalidTransfer }
-		store.send(.main(.ui(.confirmProfileMove)))
+		store.send(.main(.transfer(.ui(.confirmProfileMove))))
 		let transferred = forward.plan.replacements.map(\.destination)
 		try await wait("Cross-profile folder transfer did not settle") {
 			!store.main.transferInProgress && originals.allSatisfy { engine.client.snapshot($0) == nil }
@@ -84,7 +84,7 @@ internal enum TabMoveSmoke {
 		try await wait("Undo confirmation was not offered") { store.main.pendingTabMove?.isUndo == true }
 		guard let reverse = store.main.pendingTabMove else { throw Failure.invalidTransfer }
 		let restored = reverse.plan.replacements.map(\.destination)
-		store.send(.main(.ui(.confirmProfileMove)))
+		store.send(.main(.transfer(.ui(.confirmProfileMove))))
 		do {
 			try await wait("Undo did not restore live source-profile pages") {
 				!store.main.transferInProgress

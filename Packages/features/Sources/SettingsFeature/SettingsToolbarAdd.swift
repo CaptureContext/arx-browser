@@ -75,12 +75,12 @@ internal enum SettingsAddTarget: CaseIterable, Equatable, Sendable {
 	/// What it sends: the action the button over the list sent.
 	internal func action(organization: BrowserOrganization) -> SettingsFeature.Action {
 		switch self {
-		case .profile: .ui(.editOrganization(.init()))
-		case .proxyLinkRule: .ui(.proxyLinks(.newRule))
-		case .route: .ui(.routing(.newDraft))
-		case .appLink: .ui(.appLinks(.newHandler))
-		case .keptLoadedSite: .ui(.siteDraft(.new(.keptLoaded, profileID: organization.profiles.first?.id)))
-		case .webKitSite: .ui(.siteDraft(.new(.webKit, profileID: nil)))
+		case .profile: .organization(.ui(.editOrganization(.init())))
+		case .proxyLinkRule: .links(.ui(.proxyLinks(.newRule)))
+		case .route: .links(.ui(.routing(.newDraft)))
+		case .appLink: .links(.ui(.appLinks(.newHandler)))
+		case .keptLoadedSite: .advanced(.ui(.siteDraft(.new(.keptLoaded, profileID: organization.profiles.first?.id))))
+		case .webKitSite: .advanced(.ui(.siteDraft(.new(.webKit, profileID: nil))))
 		}
 	}
 
@@ -92,11 +92,11 @@ internal enum SettingsAddTarget: CaseIterable, Equatable, Sendable {
 		organization: BrowserOrganization
 	) -> Bool {
 		switch self {
-		case .profile: store.isManagingOrganization
+		case .profile: store.organization.isManagingOrganization
 		case .proxyLinkRule: false
-		case .route: store.routingDraft != nil
-		case .appLink: store.appLinks.draft != nil
-		case .keptLoadedSite: organization.profiles.isEmpty || store.isManagingOrganization
+		case .route: store.links.routingDraft != nil
+		case .appLink: store.links.appLinks.draft != nil
+		case .keptLoadedSite: organization.profiles.isEmpty || store.organization.isManagingOrganization
 		case .webKitSite: !store.webKitPages.isEnabled
 		}
 	}

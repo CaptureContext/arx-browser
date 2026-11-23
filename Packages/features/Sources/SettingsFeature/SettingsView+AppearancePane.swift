@@ -3,6 +3,7 @@ import AppUpdaterClient
 import BrowserCore
 import DefaultBrowserClient
 import SwiftUI
+import _ComposableArchitecture
 
 extension SettingsView {
 	internal static var appearanceSearchIndex: [SettingsSearchEntry] {
@@ -62,6 +63,12 @@ extension SettingsView {
 		]
 	}
 
+}
+
+/// Settings › Appearance & Sound, on the Appearance group's store.
+internal struct SettingsAppearancePane: View {
+	internal let store: StoreOf<SettingsAppearance>
+
 	/// Dark pages (DEV-1020), while their feature flag is on and the engine has them.
 	private var darkPagesSection: some View {
 		SettingsSection(
@@ -87,7 +94,7 @@ extension SettingsView {
 		}
 	}
 
-	internal var appearancePane: some View {
+	internal var body: some View {
 		VStack(alignment: .leading, spacing: SettingsMetrics.cardSpacing) {
 			AppThemePicker(
 				selection: store.general.appTheme,

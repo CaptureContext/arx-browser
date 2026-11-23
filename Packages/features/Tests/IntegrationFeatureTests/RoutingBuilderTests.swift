@@ -54,23 +54,23 @@ internal struct RoutingBuilderTests {
 		}
 		store.exhaustivity = .off
 		let draft = try #require(RoutingPattern.apply("github.com/capturecontext", to: Self.base))
-		await store.send(.ui(.routing(.add(draft, organization))))
+		await store.send(.links(.ui(.routing(.add(draft, organization)))))
 		let saved = try #require(store.state.routingPreferences.rules.first)
 		#expect(saved.id == UUID(0))
 		#expect(saved.pathPrefix == "/capturecontext")
 
 		var little = saved
 		little.destination = .init(scope: .space(organization.spaces[0].id), mode: .littleArx)
-		await store.send(.ui(.routing(.update(little, organization))))
+		await store.send(.links(.ui(.routing(.update(little, organization)))))
 		expectNoDifference(store.state.routingPreferences.rules, [little])
 
 		// A destination that's gone is refused on that route's row.
 		var missing = little
 		missing.destination.scope = .space(.init(rawValue: UUID(99)))
-		await store.send(.ui(.routing(.update(missing, organization))))
+		await store.send(.links(.ui(.routing(.update(missing, organization)))))
 		expectNoDifference(store.state.routingPreferences.rules, [little])
-		#expect(store.state.routing.failedRuleID == little.id)
-		#expect(store.state.routing.error == .missingSpace)
+		#expect(store.state.links.routing.failedRuleID == little.id)
+		#expect(store.state.links.routing.error == .missingSpace)
 	}
 }
 

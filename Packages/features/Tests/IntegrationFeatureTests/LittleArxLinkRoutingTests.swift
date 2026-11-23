@@ -123,12 +123,12 @@ internal struct LittleArxLinkRoutingTests {
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
 		// Another tab's request, or the source's own, closes nothing.
-		await store.send(.event(.pageCloseRequested(state.workspace.tabs[0].id)))
-		await store.send(.event(.pageCloseRequested(.init(rawValue: UUID(404)))))
+		await store.send(.littleArx(.event(.pageCloseRequested(state.workspace.tabs[0].id))))
+		await store.send(.littleArx(.event(.pageCloseRequested(.init(rawValue: UUID(404))))))
 		await store.finish()
 		#expect(store.state.littleWindows.count == 2)
 
-		await store.send(.event(.pageCloseRequested(popup.tab.id)))
+		await store.send(.littleArx(.event(.pageCloseRequested(popup.tab.id))))
 		await store.skipReceivedActions()
 		await store.finish()
 
@@ -155,7 +155,7 @@ internal struct LittleArxLinkRoutingTests {
 			$0.browserEngine.close = { _ in }
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.event(.pageCloseRequested(popup.tab.id)))
+		await store.send(.littleArx(.event(.pageCloseRequested(popup.tab.id))))
 		await store.skipReceivedActions()
 		await store.finish()
 
@@ -169,7 +169,7 @@ internal struct LittleArxLinkRoutingTests {
 		let little = state.littleWindows[id: Self.sourceID]!
 		let placement = LinkContextPlacement(windowID: little.id, paneID: little.id, generation: 0)
 		let action = try #require(state.linkOpenAction(Self.link, route: .mainWindow, placement: placement, origin: nil))
-		guard case let .openInMainWindow(url, spaceID) = action else {
+		guard case let .littleArx(.openInMainWindow(url, spaceID)) = action else {
 			Issue.record("Expected Open in Main Window, got \(action)")
 			return
 		}

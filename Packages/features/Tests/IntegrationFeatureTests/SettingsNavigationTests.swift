@@ -24,13 +24,13 @@ internal struct SettingsNavigationTests {
 		}
 		await store.send(.ui(.panelPresented(.previews))) { $0.panel = .previews }
 		await store.send(.ui(.panelPresented(nil))) { $0.panel = nil }
-		await store.send(.ui(.shortcutQueryChanged("cmd shift n"))) { $0.shortcutQuery = "cmd shift n" }
+		await store.send(.shortcuts(.ui(.shortcutQueryChanged("cmd shift n")))) { $0.shortcuts.shortcutQuery = "cmd shift n" }
 
 		@Dependency(\.workspaceDocument)
 		var document
 
 		expectNoDifference(document.preferences, BrowserPreferences())
-		expectNoDifference(store.state.draft, draft)
+		expectNoDifference(store.state.searchShortcutsPage.draft, draft)
 		await store.finish()
 	}
 

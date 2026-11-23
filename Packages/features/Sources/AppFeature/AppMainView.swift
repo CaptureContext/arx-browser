@@ -49,7 +49,7 @@ internal struct AppMainView: View {
 		}
 			.modifier(PeekHostPresentation(store: store, windowID: store.main.id, surface: surface))
 			.environment(\.browserSurfaceVisibilityObserver, .init { report in
-				store.send(.event(.mediaSurfaceVisibility(store.main.id, report)))
+				store.send(.appMedia(.event(.mediaSurfaceVisibility(store.main.id, report))))
 			})
 			.modifier(RoutePreviewPresentation(store: store, windowID: store.main.id))
 			.modifier(AppLinkPromptPresentation(store: store, windowID: store.main.id))

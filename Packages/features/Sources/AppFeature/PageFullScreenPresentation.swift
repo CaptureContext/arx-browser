@@ -69,29 +69,31 @@ internal struct PageFullScreenPresentation {
 		// Peek's address, the Library...), which full screen would cover, so it leaves first.
 		// Commands that only act on the page keep it, and ⌘S in its window shows or hides the
 		// sidebar beside it (DEV-991).
-		Pullback(\.ui.command) { state, value in
-			let (command, target, _) = value
-			guard let current = state.pageFullScreen else { return .none }
+		CombineReducers(filter: \.ui) {
+			Pullback(\.ui.command) { state, value in
+				let (command, target, _) = value
+				guard let current = state.pageFullScreen else { return .none }
 
-			if
-				command == .toggleSidebar,
-				case let .window(id, _) = target,
-				id == current.windowID,
-				state.pageFullScreenCanShowSidebar(current)
-			{
-				state.pageFullScreen?.showsSidebar.toggle()
-				return .none
+				if
+					command == .toggleSidebar,
+					case let .window(id, _) = target,
+					id == current.windowID,
+					state.pageFullScreenCanShowSidebar(current)
+				{
+					state.pageFullScreen?.showsSidebar.toggle()
+					return .none
+				}
+				guard !Self.keepsFullScreen.contains(command) else { return .none }
+
+				state.pageFullScreen = nil
+				return .exitPageFullScreen(current.tabID, engine: engine)
 			}
-			guard !Self.keepsFullScreen.contains(command) else { return .none }
 
-			state.pageFullScreen = nil
-			return .exitPageFullScreen(current.tabID, engine: engine)
-		}
-
-		Pullback(\.ui.exitPageFullScreen) { state in
-			guard let current = state.pageFullScreen else { return .none }
-			state.pageFullScreen = nil
-			return .exitPageFullScreen(current.tabID, engine: engine)
+			Pullback(\.ui.exitPageFullScreen) { state in
+				guard let current = state.pageFullScreen else { return .none }
+				state.pageFullScreen = nil
+				return .exitPageFullScreen(current.tabID, engine: engine)
+			}
 		}
 	}
 }

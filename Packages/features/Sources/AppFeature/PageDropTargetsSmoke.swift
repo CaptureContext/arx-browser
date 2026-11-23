@@ -25,12 +25,12 @@ internal enum PageDropTargetsSmoke {
 
 		// A space after the shown one, so its list is the page's neighbour.
 		let neighbour = Space.ID(rawValue: UUID())
-		store.send(.settings(.delegate(.changeOrganization(.createSpace(
+		store.send(.settings(.organization(.delegate(.changeOrganization(.createSpace(
 			neighbour,
 			profileID: current.profileID,
 			name: "Drop targets smoke",
 			icon: .stack
-		)))))
+		))))))
 		try await wait("The neighbouring space was not reconciled") {
 			store.main.sidebar.organization.spaces.ids.contains(neighbour)
 		}
@@ -41,7 +41,7 @@ internal enum PageDropTargetsSmoke {
 			if store.main.sidebar.sidebarIsVisible != wasPinned {
 				store.send(.main(.sidebar(.ui(.sidebar(.toggleSidebar)))))
 			}
-			store.send(.settings(.delegate(.changeOrganization(.removeSpace(neighbour)))))
+			store.send(.settings(.organization(.delegate(.changeOrganization(.removeSpace(neighbour))))))
 		}
 
 		for pinned in [true, false] {

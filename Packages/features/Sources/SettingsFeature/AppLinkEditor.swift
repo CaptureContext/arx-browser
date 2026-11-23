@@ -240,8 +240,8 @@ public struct AppLinkEditor: Equatable, Sendable {
 
 @Reducer
 internal struct SettingsAppLinks {
-	internal typealias State = SettingsFeature.State
-	internal typealias Action = SettingsFeature.Action
+	internal typealias State = SettingsLinks.State
+	internal typealias Action = SettingsLinks.Action
 
 	@Dependency(\.uuid)
 	private var uuid

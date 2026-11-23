@@ -79,7 +79,7 @@ internal struct PinResetShakeTests {
 		store.exhaustivity = .off(showSkippedAssertions: false)
 		let request: BulkTabClose = .init(entries: [], removals: [], resets: [pin], locations: [pin: .pinned(work, folder: nil)])
 
-		await store.send(.event(.bulkCloseFinished(request)))
+		await store.send(.tabClose(.event(.bulkCloseFinished(request))))
 		await store.skipReceivedActions(strict: false)
 		#expect(store.state.sidebar.resetPulses == [.tab(pin.rawValue): 1])
 		await store.finish()

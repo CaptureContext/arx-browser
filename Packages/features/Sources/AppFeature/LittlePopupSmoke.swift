@@ -282,7 +282,7 @@ internal enum LittlePopupSmoke {
 			let peek = store.peeks.first
 		else { throw Failure.reachedMainWindow }
 
-		store.send(.ui(.dismissPeek(windowID: windowID)))
+		store.send(.peekPresentation(.ui(.dismissPeek(windowID: windowID))))
 		try await wait {
 			store.peeks.isEmpty && engine.client.snapshot(peek.tab.id) == nil
 		}

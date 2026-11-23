@@ -98,7 +98,7 @@ extension IntegrationFeatureTests {
 			id: little.id,
 			action: .ui(.close)
 		)))
-		await store.receive(\.event.peekReleased)
+		await store.receive(\.peekPresentation.event.peekReleased)
 		await store.receive {
 			if case .littleWindows(.element(_, .event(.closeDecision(_, false)))) = $0 { true } else { false }
 		}
@@ -139,8 +139,8 @@ extension IntegrationFeatureTests {
 		}
 		await openLittlePeek(store, id: little.id)
 		let peek = try #require(store.state.peeks.first)
-		await store.send(.ui(.dismissPeek(windowID: little.id)))
-		await store.receive(\.event.peekReleased)
+		await store.send(.peekPresentation(.ui(.dismissPeek(windowID: little.id))))
+		await store.receive(\.peekPresentation.event.peekReleased)
 		await store.finish()
 
 		expectNoDifference(closed, [peek.tab.id])
@@ -159,9 +159,9 @@ extension IntegrationFeatureTests {
 		}
 		await openLittlePeek(store, id: little.id)
 		let peek = try #require(store.state.peeks.first)
-		await store.send(.ui(.promotePeek(windowID: little.id, destination: destination)))
-		await store.receive(\.event.peekPromotionReady)
-		await store.receive(\.event.peekReleased)
+		await store.send(.peekPresentation(.ui(.promotePeek(windowID: little.id, destination: destination))))
+		await store.receive(\.peekPresentation.event.peekPromotionReady)
+		await store.receive(\.peekPresentation.event.peekReleased)
 		await store.finish()
 
 		#expect(store.state.peeks.isEmpty)
@@ -195,9 +195,9 @@ extension IntegrationFeatureTests {
 
 		await openLittlePeek(store, id: little.id)
 		let peek = try #require(store.state.peeks.first)
-		await store.send(.ui(.promotePeek(windowID: little.id, destination: .tab)))
-		await store.receive(\.event.peekPromotionReady)
-		await store.receive(\.event.peekReleased)
+		await store.send(.peekPresentation(.ui(.promotePeek(windowID: little.id, destination: .tab))))
+		await store.receive(\.peekPresentation.event.peekPromotionReady)
+		await store.receive(\.peekPresentation.event.peekReleased)
 		await store.finish()
 
 		expectNoDifference(store.state.main.viewer.item.tab?.id, peek.tab.id)
@@ -211,11 +211,11 @@ extension IntegrationFeatureTests {
 		let little = try #require(state.littleWindows.first)
 		state.windowIsOpen = true
 		let store = littlePeekStore(state)
-		await store.send(.ui(.peekURL(
+		await store.send(.peekPresentation(.ui(.peekURL(
 			URL(string: "https://other-preview.example")!,
 			sourceWindowID: state.main.id,
 			sourcePaneID: state.main.viewer.activePaneID
-		)))
+		))))
 		await store.receive {
 			if case .peeks(.element(_, .viewer(.show))) = $0 { true } else { false }
 		}
@@ -223,9 +223,9 @@ extension IntegrationFeatureTests {
 		let other = try #require(store.state.peeks.first)
 		await openLittlePeek(store, id: little.id)
 		let peek = try #require(store.state.peeks.last)
-		await store.send(.ui(.promotePeek(windowID: little.id, destination: .tab)))
-		await store.receive(\.event.peekPromotionReady)
-		await store.receive(\.event.peekReleased)
+		await store.send(.peekPresentation(.ui(.promotePeek(windowID: little.id, destination: .tab))))
+		await store.receive(\.peekPresentation.event.peekPromotionReady)
+		await store.receive(\.peekPresentation.event.peekReleased)
 		await store.finish()
 
 		expectNoDifference(store.state.workspace, state.workspace)
@@ -266,9 +266,9 @@ extension IntegrationFeatureTests {
 
 		await openLittlePeek(store, id: little.id)
 		let peek = try #require(store.state.peeks.first)
-		await store.send(.ui(.promotePeek(windowID: little.id, destination: .tab)))
-		await store.receive(\.event.peekPromotionReady)
-		await store.receive(\.event.peekReleased)
+		await store.send(.peekPresentation(.ui(.promotePeek(windowID: little.id, destination: .tab))))
+		await store.receive(\.peekPresentation.event.peekPromotionReady)
+		await store.receive(\.peekPresentation.event.peekReleased)
 		await store.finish()
 
 		let updated = try #require(store.state.windows[id: background.id])
@@ -306,7 +306,7 @@ extension IntegrationFeatureTests {
 		let store = littlePeekStore(state) {
 			$0.browserEngine.close = { closed.append($0) }
 		}
-		await store.send(.ui(.peekTab(tab.id, sourceWindowID: little.id, sourcePaneID: little.id)))
+		await store.send(.peekPresentation(.ui(.peekTab(tab.id, sourceWindowID: little.id, sourcePaneID: little.id))))
 		await store.finish()
 
 		if mounted {
@@ -317,8 +317,8 @@ extension IntegrationFeatureTests {
 			let peek = try #require(store.state.peeks.first)
 			#expect(!peek.isTemporary)
 			expectNoDifference(peek.tab.id, tab.id)
-			await store.send(.ui(.dismissPeek(windowID: little.id)))
-			await store.receive(\.event.peekReleased)
+			await store.send(.peekPresentation(.ui(.dismissPeek(windowID: little.id))))
+			await store.receive(\.peekPresentation.event.peekReleased)
 			await store.finish()
 			#expect(store.state.peeks.isEmpty)
 		}
@@ -363,7 +363,7 @@ extension IntegrationFeatureTests {
 			}
 		}
 		if !afterRelease {
-			await store.send(.ui(.promotePeek(windowID: little.id, destination: .tab)))
+			await store.send(.peekPresentation(.ui(.promotePeek(windowID: little.id, destination: .tab))))
 			await store.receive {
 				if case .peeks(.element(_, .delegate(.promote))) = $0 { true } else { false }
 			}
@@ -376,10 +376,10 @@ extension IntegrationFeatureTests {
 		continuation.yield(())
 		continuation.finish()
 		if afterRelease {
-			await store.send(.event(.peekReleased(peek.id)))
+			await store.send(.peekPresentation(.event(.peekReleased(peek.id))))
 
 		} else {
-			await store.receive(\.event.peekPromotionReady)
+			await store.receive(\.peekPresentation.event.peekPromotionReady)
 		}
 		await store.finish()
 
@@ -448,7 +448,7 @@ extension IntegrationFeatureTests {
 		await store.receive {
 			if case .littleWindows(.element(_, .viewer(.show))) = $0 { true } else { false }
 		}
-		await store.send(.ui(.peekURLFromSource(URL(string: "https://preview.example")!, source)))
+		await store.send(.peekPresentation(.ui(.peekURLFromSource(URL(string: "https://preview.example")!, source))))
 		await store.finish()
 
 		#expect(store.state.peeks.isEmpty)
@@ -526,11 +526,11 @@ extension IntegrationFeatureTests {
 		_ store: TestStoreOf<AppFeature>,
 		id: UUID
 	) async {
-		await store.send(.ui(.peekURL(
+		await store.send(.peekPresentation(.ui(.peekURL(
 			URL(string: "https://preview.example")!,
 			sourceWindowID: id,
 			sourcePaneID: id
-		)))
+		))))
 		await store.receive {
 			if case .peeks(.element(_, .viewer(.show))) = $0 { true } else { false }
 		}

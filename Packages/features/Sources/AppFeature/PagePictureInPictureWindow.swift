@@ -136,23 +136,23 @@ internal struct PagePictureInPictureContent: View {
 			url: navigation.url,
 			isLoading: navigation.isLoading,
 			profiles: store.state.pagePictureInPictureProfiles(),
-			onSelectProfile: { store.send(.ui(.pagePictureInPictureSelectProfile($0))) },
+			onSelectProfile: { store.send(.pictureInPicture(.ui(.pagePictureInPictureSelectProfile($0)))) },
 			// The tab's space instead of its profile, where it has one (DEV-1184).
 			spaces: PagePictureInPictureSpacesFeatureFlag.isOn() ? store.state.pagePictureInPictureSpaces() : nil,
-			onSelectSpace: { store.send(.ui(.pagePictureInPictureMoveToSpace($0))) },
-			onReturnToTab: { store.send(.ui(.closePagePictureInPicture(focusesTab: true))) },
-			onBack: navigation.canGoBack ? { store.send(.ui(.pagePictureInPictureBack)) } : nil,
-			onForward: navigation.canGoForward ? { store.send(.ui(.pagePictureInPictureForward)) } : nil,
+			onSelectSpace: { store.send(.pictureInPicture(.ui(.pagePictureInPictureMoveToSpace($0)))) },
+			onReturnToTab: { store.send(.pictureInPicture(.ui(.closePagePictureInPicture(focusesTab: true)))) },
+			onBack: navigation.canGoBack ? { store.send(.pictureInPicture(.ui(.pagePictureInPictureBack))) } : nil,
+			onForward: navigation.canGoForward ? { store.send(.pictureInPicture(.ui(.pagePictureInPictureForward))) } : nil,
 			// Its address edits as the main window's (DEV-1124).
 			onActivate: PagePictureInPictureAddressFeatureFlag.isOn()
-			? { store.send(.ui(.editPagePictureInPictureAddress)) }
+			? { store.send(.pictureInPicture(.ui(.editPagePictureInPictureAddress))) }
 			: nil,
-			onCopy: { store.send(.ui(.copyPagePictureInPictureURL)) },
+			onCopy: { store.send(.pictureInPicture(.ui(.copyPagePictureInPictureURL))) },
 			// The agent indicator, its Stop, and the link toast stay with the page.
 			notice: pageNotices(store: store, windowID: windowID).content(tabID),
 			// The page's media visibility follows it, so automatic PiP doesn't take a floating
 			// video for a hidden one. Reported for the window it left, which Arx keeps.
-			onVisibility: { store.send(.event(.mediaSurfaceVisibility(windowID, $0))) }
+			onVisibility: { store.send(.appMedia(.event(.mediaSurfaceVisibility(windowID, $0)))) }
 		)
 
 		// Over the URL bar, as the main window edits its address.
@@ -173,8 +173,8 @@ internal struct PagePictureInPictureContent: View {
 		// Moving the tab to another profile's space asks over the page first (DEV-1184).
 		.profileMoveConfirmationOverlay(
 			store.state.pagePictureInPictureProfileMoveConfirmation(),
-			onCancel: { store.send(.ui(.cancelPagePictureInPictureSpaceMove)) },
-			onConfirm: { store.send(.ui(.confirmPagePictureInPictureSpaceMove)) }
+			onCancel: { store.send(.pictureInPicture(.ui(.cancelPagePictureInPictureSpaceMove))) },
+			onConfirm: { store.send(.pictureInPicture(.ui(.confirmPagePictureInPictureSpaceMove))) }
 		)
 		.browserChromeAppearance(store.settings.chromeAppearance)
 

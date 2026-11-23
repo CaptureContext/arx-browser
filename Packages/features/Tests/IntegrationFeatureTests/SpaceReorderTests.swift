@@ -109,7 +109,7 @@ internal struct SpaceReorderTests {
 		))) { AppFeature() }
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.main(.ui(.changeOrganization(.moveSpace(organization.spaces[0].id, before: nil)))))
+		await store.send(.main(.library(.ui(.changeOrganization(.moveSpace(organization.spaces[0].id, before: nil))))))
 		await store.receive(\.delegate.save)
 		await store.finish()
 		let reordered = [organization.spaces[1].id, organization.spaces[0].id]

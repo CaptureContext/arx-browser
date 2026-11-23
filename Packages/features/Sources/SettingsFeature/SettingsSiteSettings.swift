@@ -5,12 +5,12 @@ import _ComposableArchitecture
 /// (DEV-716). Only profiles Settings lists can open it; private profiles never appear there.
 @Reducer
 internal struct SettingsSiteSettings {
-	internal typealias State = SettingsFeature.State
-	internal typealias Action = SettingsFeature.Action
+	internal typealias State = SettingsProfileData.State
+	internal typealias Action = SettingsProfileData.Action
 
 	internal var body: some ReducerOf<Self> {
 		Pullback(\.ui.showSiteSettings) { state, id in
-			guard let profile = state.extensionProfiles.first(where: { $0.id == id })
+			guard let profile = state.profiles.first(where: { $0.id == id })
 			else { return .none }
 
 			state.siteSettings = .init(profileID: profile.id, profileName: profile.name)
@@ -30,7 +30,7 @@ internal struct SettingsSiteSettings {
 		}
 
 		// A profile that went away takes its site settings sheet with it.
-		Pullback(\.configureExtensions) { state, profiles in
+		Pullback(\.profilesChanged) { state, profiles in
 			guard
 				let id = state.siteSettings?.profileID,
 				!profiles.contains(where: { $0.id == id })

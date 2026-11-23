@@ -242,7 +242,7 @@ internal struct ChatEntryTests {
 		expectNoDifference(requests.value.map(\.profileID), [profileID])
 
 		// Hiding the panel belongs to the window; the chat stays with the profile.
-		await store.send(.main(.ui(.chatOpenChanged(false)))).finish()
+		await store.send(.main(.chatPanel(.ui(.chatOpenChanged(false))))).finish()
 		#expect(!store.main.isChatOpen)
 		#expect(store.chats[id: profileID]?.conversations.count == 1)
 
@@ -322,7 +322,7 @@ internal struct ChatEntryTests {
 		await store.send(.windows(.element(id: privateWindow.id, action: .ui(.openCommand(.newTab))))).finish()
 		await store.send(.windows(.element(id: privateWindow.id, action: .commandBar(.ui(.queryChanged("hello")))))).finish()
 		await store.send(.windows(.element(id: privateWindow.id, action: .commandBar(.ui(.tabPressed))))).finish()
-		await store.send(.windows(.element(id: privateWindow.id, action: .ui(.chatOpenChanged(true))))).finish()
+		await store.send(.windows(.element(id: privateWindow.id, action: .chatPanel(.ui(.chatOpenChanged(true)))))).finish()
 
 		#expect(store.windows[id: privateWindow.id]?.isChatOpen == false)
 		#expect(store.chats.isEmpty)

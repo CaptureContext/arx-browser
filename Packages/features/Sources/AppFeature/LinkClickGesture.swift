@@ -48,7 +48,7 @@ extension AppFeature.State {
 				let spaceID = nativeContentsSpace(placement)
 			else { return nil }
 
-			return .ui(.openLittleArx(spaceID, url))
+			return .littleArx(.ui(.openLittleArx(spaceID, url)))
 
 		case .popup:
 			return nil
@@ -203,11 +203,11 @@ extension AppFeature.State {
 				PeekFeature.previewURL(url.absoluteString) != nil
 			else { return nil }
 
-			return .ui(.peekURLFromSource(url, peek, origin: origin))
+			return .peekPresentation(.ui(.peekURLFromSource(url, peek, origin: origin)))
 
 		case .littleArx:
 			guard let spaceID = nativeContentsSpace(placement) else { return nil }
-			return .ui(.openLittleArx(spaceID, url))
+			return .littleArx(.ui(.openLittleArx(spaceID, url)))
 
 		case .newTab:
 			// A page in a window's pane; Peek and Little Arx have no tabs of their own.
@@ -219,13 +219,13 @@ extension AppFeature.State {
 			// A floating page's tabs open behind it, right after it in its own space: the window
 			// behind may show another (DEV-1105).
 			if let floating = placement.floatingTabID {
-				return .openLinkInBackgroundTab(url, opener: floating, windowID: placement.windowID)
+				return .pageMenus(.openLinkInBackgroundTab(url, opener: floating, windowID: placement.windowID))
 			}
 
 			// Behind the page and right after it, unless Settings bring link tabs forward (DEV-952).
 			let opener = host.viewer.panes[id: placement.paneID]?.item.tab?.id
 			if !settings.general.switchesToLinkTabs, let opener {
-				return .openLinkInBackgroundTab(url, opener: opener, windowID: placement.windowID)
+				return .pageMenus(.openLinkInBackgroundTab(url, opener: opener, windowID: placement.windowID))
 			}
 
 			return placement.windowID == main.id
@@ -238,7 +238,7 @@ extension AppFeature.State {
 				let spaceID = nativeContentsSpace(placement),
 				workspace.spaces[id: spaceID] != nil
 			else { return nil }
-			return .openInNewWindow(url, spaceID)
+			return .pageMenus(.openInNewWindow(url, spaceID))
 
 		case .mainWindow:
 			guard
@@ -246,12 +246,12 @@ extension AppFeature.State {
 				let little = littleWindows[id: placement.windowID],
 				workspace.spaces[id: little.spaceID] != nil
 			else { return nil }
-			return .openInMainWindow(url, little.spaceID)
+			return .littleArx(.openInMainWindow(url, little.spaceID))
 
 		case .privateWindow:
 			// From Little Arx or Peek too: the window's downloads follow the source's profile.
 			let opener = nativeContentsSpace(placement).flatMap { workspace.spaces[id: $0]?.profileID }
-			return .openInPrivateWindow(url, opener: opener)
+			return .privateWindows(.openInPrivateWindow(url, opener: opener))
 		}
 	}
 }

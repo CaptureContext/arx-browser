@@ -1,4 +1,5 @@
 import AppUpdaterClient
+import Foundation
 import _ComposableArchitecture
 
 /// The Updates section and Check for Updates…: follows Sparkle's state, checks when asked,
@@ -8,14 +9,86 @@ import _ComposableArchitecture
 /// The updater only runs in a configured, signed release build. Everywhere else the first
 /// status is unavailable, the section says why, and nothing here reaches Sparkle again.
 @Reducer
-internal struct SettingsUpdates {
-	internal typealias State = SettingsFeature.State
-	internal typealias Action = SettingsFeature.Action
+public struct SettingsUpdates {
+	@ObservableState
+	public struct State: Equatable {
+		/// Sparkle's state for the Updates section and Check for Updates…; `nil` until the app starts the updater.
+		public var status: AppUpdaterClient.Status?
+
+		/// What's New after an update (DEV-888): set at the first launch of a newer build until
+		/// the sheet is closed.
+		public var whatsNew: AppUpdaterClient.WhatsNew?
+
+		public init(
+			status: AppUpdaterClient.Status? = nil,
+			whatsNew: AppUpdaterClient.WhatsNew? = nil
+		) {
+			self.status = status
+			self.whatsNew = whatsNew
+		}
+	}
+
+	@CasePathable
+	public enum Action: Sendable {
+		case ui(UI)
+		case event(Event)
+		case delegate(Delegate)
+		case observation(Observation)
+
+		@CasePathable
+		public enum UI: Sendable {
+			/// Starts the updater once at launch and follows its state.
+			case startUpdates
+
+			/// Check Now in Settings, or Check for Updates… in the Arx menu.
+			case checkForUpdates
+			case automaticallyChecksForUpdates(Bool)
+			case automaticallyDownloadsUpdates(Bool)
+
+			/// Quit and Install, while a downloaded update waits for Arx to quit.
+			case installUpdate
+
+			/// Stable or Beta, in Settings › General › Updates (DEV-888).
+			case updateChannel(AppUpdaterClient.Channel)
+
+			/// What's New's Continue, or the sheet closing by itself.
+			case dismissWhatsNew
+
+			/// What's New's link to the full release notes.
+			case openReleaseNotes
+		}
+
+		@CasePathable
+		public enum Event: Sendable {
+			case updatesChanged(AppUpdaterClient.Status)
+
+			/// The first launch after an update; What's New opens.
+			case whatsNewReady(AppUpdaterClient.WhatsNew)
+
+			/// The quit `quitToInstallUpdate` started was cancelled; the update waits for the next one.
+			case updateQuitCancelled
+		}
+
+		@CasePathable
+		public enum Delegate: Sendable {
+			/// A downloaded update asked to relaunch; AppFeature quits as usual and Sparkle
+			/// installs the update once Arx has exited.
+			case quitToInstallUpdate
+
+			/// Opens the full release notes in a new tab.
+			case openReleaseNotes(URL)
+		}
+
+		@CasePathable
+		public enum Observation: Sendable {}
+	}
 
 	@Dependency(\.appUpdater)
 	private var updater
 
-	internal var body: some ReducerOf<Self> {
+	public init() {}
+
+	public var body: some ReducerOf<Self> {
 		Pullback(\.ui.startUpdates) { _ in
 			.run { [updater] send in
 				for await event in await updater.start() {
@@ -35,7 +108,7 @@ internal struct SettingsUpdates {
 		}
 
 		Pullback(\.event.updatesChanged) { state, status in
-			state.updates = status
+			state.status = status
 			return .none
 		}
 
@@ -61,12 +134,12 @@ internal struct SettingsUpdates {
 
 			// Never downgrades: the installed build stays until the channel has a newer one.
 			guard
-				state.updates?.isAvailable == true,
-				state.updates?.offersBeta == true || channel == .stable,
-				state.updates?.channel != channel
+				state.status?.isAvailable == true,
+				state.status?.offersBeta == true || channel == .stable,
+				state.status?.channel != channel
 			else { return .none }
 
-			state.updates?.channel = channel
+			state.status?.channel = channel
 			return .run { [updater] _ in
 				await updater.setChannel(channel)
 			}
@@ -79,14 +152,14 @@ internal struct SettingsUpdates {
 		}
 
 		Pullback(\.ui.installUpdate) { state in
-			guard state.updates?.isReadyToInstall == true
+			guard state.status?.isReadyToInstall == true
 			else { return .none }
 
 			return .send(.delegate(.quitToInstallUpdate))
 		}
 
 		Pullback(\.ui.checkForUpdates) { state in
-			guard state.updates?.canCheck == true
+			guard state.status?.canCheck == true
 			else { return .none }
 
 			return .run { [updater] _ in
@@ -96,11 +169,11 @@ internal struct SettingsUpdates {
 
 		Pullback(\.ui.automaticallyChecksForUpdates) { state, isEnabled in
 			guard
-				state.updates?.isAvailable == true,
-				state.updates?.automaticallyChecks != isEnabled
+				state.status?.isAvailable == true,
+				state.status?.automaticallyChecks != isEnabled
 			else { return .none }
 
-			state.updates?.automaticallyChecks = isEnabled
+			state.status?.automaticallyChecks = isEnabled
 			return .run { [updater] _ in
 				await updater.setAutomaticallyChecks(isEnabled)
 			}
@@ -110,12 +183,12 @@ internal struct SettingsUpdates {
 
 			// Downloads only happen as part of automatic checks.
 			guard
-				state.updates?.isAvailable == true,
-				state.updates?.automaticallyChecks == true,
-				state.updates?.automaticallyDownloads != isEnabled
+				state.status?.isAvailable == true,
+				state.status?.automaticallyChecks == true,
+				state.status?.automaticallyDownloads != isEnabled
 			else { return .none }
 
-			state.updates?.automaticallyDownloads = isEnabled
+			state.status?.automaticallyDownloads = isEnabled
 			return .run { [updater] _ in
 				await updater.setAutomaticallyDownloads(isEnabled)
 			}

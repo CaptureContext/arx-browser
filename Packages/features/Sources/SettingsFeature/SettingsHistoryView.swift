@@ -4,11 +4,11 @@ import SwiftUI
 import _ComposableArchitecture
 
 internal struct SettingsHistoryView: View {
-	internal let store: StoreOf<SettingsFeature>
+	internal let store: StoreOf<SettingsProfileData>
 	internal let profile: Profile
 
 	internal init(
-		store: StoreOf<SettingsFeature>,
+		store: StoreOf<SettingsProfileData>,
 		profile: Profile
 	) {
 		self.store = store

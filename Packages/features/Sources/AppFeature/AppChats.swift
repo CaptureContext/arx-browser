@@ -80,39 +80,41 @@ internal struct AppChats {
 	internal init() {}
 
 	internal var body: some ReducerOf<Self> {
-		Pullback(\.chat.launched) { state in
-			guard providers.isEnabled
-			else { return .none }
+		CombineReducers(filter: \.chat) {
+			Pullback(\.chat.launched) { state in
+				guard providers.isEnabled
+				else { return .none }
 
-			let profiles: [Profile.ID] = state.workspace.profiles.map(\.id)
-			let discard: AgentProviderClient = providers.discardingEverywhere
-			let launch: Date = date.now
-			return .run { [conversations] _ in
+				let profiles: [Profile.ID] = state.workspace.profiles.map(\.id)
+				let discard: AgentProviderClient = providers.discardingEverywhere
+				let launch: Date = date.now
+				return .run { [conversations] _ in
 
-				// A crash can leave ephemeral transcripts and running turns' tool configurations,
-				// with the profile's automation credential, behind; nothing about them may stay.
-				// Only what predates this launch goes, so a turn started meanwhile keeps its files.
-				// Turn folders go first, for every profile: they're local files, while sweeping
-				// waits on provider processes.
-				for profileID in profiles {
-					await withErrorReporting { try await conversations.clearTurns(profileID, launch) }
-				}
-				for profileID in profiles {
-					await withErrorReporting { try await conversations.sweep(profileID, provider: discard) }
+					// A crash can leave ephemeral transcripts and running turns' tool configurations,
+					// with the profile's automation credential, behind; nothing about them may stay.
+					// Only what predates this launch goes, so a turn started meanwhile keeps its files.
+					// Turn folders go first, for every profile: they're local files, while sweeping
+					// waits on provider processes.
+					for profileID in profiles {
+						await withErrorReporting { try await conversations.clearTurns(profileID, launch) }
+					}
+					for profileID in profiles {
+						await withErrorReporting { try await conversations.sweep(profileID, provider: discard) }
+					}
 				}
 			}
-		}
 
-		Pullback(\.chat.prepare) { state, profileID in
-			state.prepareChat(profileID)
-			return .none
-		}
-
-		Pullback(\.chat.settingsAppeared) { state in
-			for profile in state.workspace.profiles {
-				state.prepareChat(profile.id)
+			Pullback(\.chat.prepare) { state, profileID in
+				state.prepareChat(profileID)
+				return .none
 			}
-			return .none
+
+			Pullback(\.chat.settingsAppeared) { state in
+				for profile in state.workspace.profiles {
+					state.prepareChat(profile.id)
+				}
+				return .none
+			}
 		}
 
 		// Connect on onboarding's connect-your-agent page makes the provider every profile's
@@ -133,35 +135,18 @@ internal struct AppChats {
 			)
 		}
 
-		Pullback(\.main.delegate.chatOpened) { state, profileID in
+		WindowDelegate(\.chatOpened) { state, _, profileID in
 			state.prepareChat(profileID)
 			return .none
 		}
 
-		Pullback(\.main.delegate.startChat) { state, value in
+		WindowDelegate(\.startChat) { state, windowID, value in
 			let (prompt, profileID) = value
-			return state.startChat(prompt, in: profileID, windowID: state.main.id)
+			return state.startChat(prompt, in: profileID, windowID: windowID)
 		}
 
-		Pullback(\.windows) { state, action in
-			switch action {
-			case let .element(_, .delegate(.chatOpened(profileID))):
-				state.prepareChat(profileID)
-				return .none
-
-			case let .element(windowID, .delegate(.startChat(prompt, profileID))):
-				return state.startChat(prompt, in: profileID, windowID: windowID)
-
-			case let .element(windowID, .delegate(.chatPlacement(request))):
-				return state.placeChat(request, in: windowID)
-
-			default:
-				return .none
-			}
-		}
-
-		Pullback(\.main.delegate.chatPlacement) { state, request in
-			state.placeChat(request, in: state.main.id)
+		WindowDelegate(\.chatPlacement) { state, windowID, request in
+			state.placeChat(request, in: windowID)
 		}
 
 		Pullback(\.chats) { state, action in
@@ -192,101 +177,105 @@ internal struct AppChats {
 			}
 		}
 
-		ChatPlacements()
+		ChatPlacements().cached()
 
-		Pullback(\.chat.allowBrowserTools) { state, profileID in
-			guard
-				!state.automation.isUnattended,
-				state.workspace.profiles[id: profileID] != nil
-			else { return .none }
-
-			state.pendingAssistantProfiles.insert(profileID)
-			guard state.automation.socketPath != nil else {
-				// The server issues credentials only while it runs; they're issued once it starts.
-				return state.automationPreferences.isEnabled ? .none : .send(.automation(.ui(.enabled(true))))
-			}
-
-			return issueAssistantCredentials(&state)
-		}
-
-		Pullback(\.automation.event.started) { state, value in
-			let (generation, result) = value
-			guard
-				generation == state.automation.generation,
-				case .success = result
-			else { return .none }
-
-			// Credentials last one run, so each start issues new ones for every assistant client.
-			return issueAssistantCredentials(&state)
-		}
-
-		Pullback(\.automation.ui.enabled) { state, _ in
-
-			// Turning the server off or on again ends every issued credential.
-			connections.removeAll()
-			return state.reportBrowserAccess(.notGranted, to: Array(state.chats.ids))
-		}
-
-		Pullback(\.chat.assistantCredentialIssued) { state, value in
-			let (profileID, clientID, digest, isNew) = value
-			state.pendingAssistantProfiles.remove(profileID)
-			var preferences: AutomationPreferences = state.automationPreferences
-			if isNew {
+		CombineReducers(filter: \.chat) {
+			Pullback(\.chat.allowBrowserTools) { state, profileID in
 				guard
-					preferences.clients.count < 32,
-					let profile = state.workspace.profiles[id: profileID]
-				else {
+					!state.automation.isUnattended,
+					state.workspace.profiles[id: profileID] != nil
+				else { return .none }
+
+				state.pendingAssistantProfiles.insert(profileID)
+				guard state.automation.socketPath != nil else {
+					// The server issues credentials only while it runs; they're issued once it starts.
+					return state.automationPreferences.isEnabled ? .none : .send(.automation(.ui(.enabled(true))))
+				}
+
+				return issueAssistantCredentials(&state)
+			}
+
+			Pullback(\.chat.assistantCredentialIssued) { state, value in
+				let (profileID, clientID, digest, isNew) = value
+				state.pendingAssistantProfiles.remove(profileID)
+				var preferences: AutomationPreferences = state.automationPreferences
+				if isNew {
+					guard
+						preferences.clients.count < 32,
+						let profile = state.workspace.profiles[id: profileID]
+					else {
+						connections.remove(profileID)
+						return .none
+					}
+
+					preferences.clients.append(.init(
+						id: clientID,
+						name: String(String.localized(.appUI.chat.assistantClientName(profile.name)).prefix(80)),
+						credentialDigest: digest,
+						scopes: [.profile(profileID)],
+						capabilities: AssistantAutomation.capabilities,
+						approvalPolicy: .alwaysAsk,
+						allowsFocusedTab: true,
+						grantRevision: uuid()
+					))
+					preferences.assistantClients.removeAll { $0.profileID == profileID }
+					preferences.assistantClients.append(.init(profileID: profileID, clientID: clientID))
+				} else {
+					guard let index = preferences.clients.firstIndex(where: { $0.id == clientID }) else {
+						connections.remove(profileID)
+						return .none
+					}
+
+					preferences.clients[index].credentialDigest = digest
+				}
+				guard (try? preferences.validate()) != nil else {
 					connections.remove(profileID)
 					return .none
 				}
 
-				preferences.clients.append(.init(
-					id: clientID,
-					name: String(String.localized(.appUI.chat.assistantClientName(profile.name)).prefix(80)),
-					credentialDigest: digest,
-					scopes: [.profile(profileID)],
-					capabilities: AssistantAutomation.capabilities,
-					approvalPolicy: .alwaysAsk,
-					allowsFocusedTab: true,
-					grantRevision: uuid()
-				))
-				preferences.assistantClients.removeAll { $0.profileID == profileID }
-				preferences.assistantClients.append(.init(profileID: profileID, clientID: clientID))
-			} else {
-				guard let index = preferences.clients.firstIndex(where: { $0.id == clientID }) else {
-					connections.remove(profileID)
-					return .none
-				}
-
-				preferences.clients[index].credentialDigest = digest
+				state.automationPreferences = preferences
+				return .merge(
+					state.saveWorkspace(),
+					state.reportBrowserAccess(.granted, to: [profileID])
+				)
 			}
-			guard (try? preferences.validate()) != nil else {
-				connections.remove(profileID)
-				return .none
-			}
-
-			state.automationPreferences = preferences
-			return .merge(
-				state.saveWorkspace(),
-				state.reportBrowserAccess(.granted, to: [profileID])
-			)
 		}
 
-		Pullback(\.automation.ui.revokeClient) { state, clientID in
-			let revoked: [Profile.ID] = state.automationPreferences.assistantClients
-				.filter { $0.clientID == clientID }
-				.map(\.profileID)
-			guard !revoked.isEmpty
-			else { return .none }
+		CombineReducers(filter: \.automation) {
+			Pullback(\.automation.event.started) { state, value in
+				let (generation, result) = value
+				guard
+					generation == state.automation.generation,
+					case .success = result
+				else { return .none }
 
-			state.automationPreferences.assistantClients.removeAll { $0.clientID == clientID }
-			for profileID in revoked {
-				connections.remove(profileID)
+				// Credentials last one run, so each start issues new ones for every assistant client.
+				return issueAssistantCredentials(&state)
 			}
-			return .merge(
-				state.saveWorkspace(),
-				state.reportBrowserAccess(.notGranted, to: revoked)
-			)
+
+			Pullback(\.automation.ui.enabled) { state, _ in
+
+				// Turning the server off or on again ends every issued credential.
+				connections.removeAll()
+				return state.reportBrowserAccess(.notGranted, to: Array(state.chats.ids))
+			}
+
+			Pullback(\.automation.ui.revokeClient) { state, clientID in
+				let revoked: [Profile.ID] = state.automationPreferences.assistantClients
+					.filter { $0.clientID == clientID }
+					.map(\.profileID)
+				guard !revoked.isEmpty
+				else { return .none }
+
+				state.automationPreferences.assistantClients.removeAll { $0.clientID == clientID }
+				for profileID in revoked {
+					connections.remove(profileID)
+				}
+				return .merge(
+					state.saveWorkspace(),
+					state.reportBrowserAccess(.notGranted, to: revoked)
+				)
+			}
 		}
 	}
 

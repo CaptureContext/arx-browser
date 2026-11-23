@@ -101,7 +101,7 @@ internal struct TabMoveTests {
 	internal func aPinnedTabDroppedOnThePageJoinsAsAnOpenTab() async throws {
 		let store = makeStore()
 		expectNoDifference(store.state.viewerDropRefusal(tab(7), edge: .leading), nil)
-		await store.send(.ui(.dropTabInViewer(tab(7), .leading)))
+		await store.send(.panes(.ui(.dropTabInViewer(tab(7), .leading))))
 		await store.skipReceivedActions()
 		expectNoDifference(store.state.viewer.panes.map { $0.item.tab?.id }, [tab(7), tab(1)])
 		expectNoDifference(store.state.sidebar.organization.splits.map(\.tabIDs), [[tab(7), tab(1)]])
@@ -116,7 +116,7 @@ internal struct TabMoveTests {
 		let store = makeStore()
 		await store.send(.sidebar(.ui(.sidebar(.selectOnPress(item(6))))))
 		await store.skipReceivedActions()
-		await store.send(.ui(.dropTabInViewer(tab(6), .trailing)))
+		await store.send(.panes(.ui(.dropTabInViewer(tab(6), .trailing))))
 		await store.skipReceivedActions()
 		expectNoDifference(store.state.viewer.panes.map { $0.item.tab?.id }, [tab(1), tab(6)])
 		expectNoDifference(store.state.sidebar.organization.splits.map(\.tabIDs), [[tab(1), tab(6)]])
@@ -146,9 +146,9 @@ internal struct TabMoveTests {
 		await store.send(.sidebar(.ui(.sidebar(.select(item(6))))))
 		await store.skipReceivedActions()
 		expectNoDifference(store.state.viewer.panes.map { $0.item.tab?.id }, [tab(6)])
-		await store.send(.ui(.splitTab(tab(7))))
+		await store.send(.panes(.ui(.splitTab(tab(7)))))
 		await store.receive(\.delegate.requestSplit)
-		await store.send(.addPane(tab(7)))
+		await store.send(.panes(.addPane(tab(7))))
 		await store.receive(\.delegate.organizationChanged)
 		await store.skipReceivedActions(strict: false)
 		expectNoDifference(store.state.viewer.panes.map { $0.item.tab?.id }, [tab(6), tab(7)])
@@ -207,12 +207,12 @@ internal struct TabMoveTests {
 	@Test
 	internal func openingASplitTakesTheFirstTabsList() async throws {
 		let store = makeStore()
-		await store.send(.ui(.openSplit([tab(2), tab(6)], .horizontal)))
+		await store.send(.panes(.ui(.openSplit([tab(2), tab(6)], .horizontal))))
 		await store.skipReceivedActions()
 		expectNoDifference(store.state.sidebar.organization.splits.map(\.tabIDs), [[tab(2), tab(6)]])
 		try expectOpen(tab(6), in: store)
 
-		await store.send(.ui(.openSplit([tab(7), tab(3)], .horizontal)))
+		await store.send(.panes(.ui(.openSplit([tab(7), tab(3)], .horizontal))))
 		await store.skipReceivedActions()
 		let group = try #require(store.state.sidebar.organization.split(containing: tab(7)))
 		expectNoDifference(group.tabIDs, [tab(7), tab(3)])
@@ -238,12 +238,12 @@ internal struct TabMoveTests {
 		_ id: BrowserCore.Tab.ID,
 		in store: TestStoreOf<MainFeature>
 	) async throws {
-		await store.send(.ui(.splitTab(id)))
+		await store.send(.panes(.ui(.splitTab(id))))
 		await store.receive(\.delegate.requestSplit)
 
 		// Asking changes nothing: another window may show the tab, and the app only focuses it.
 		#expect(store.state.sidebar.organization.tabs[id: id]?.savedDestination != nil)
-		await store.send(.addPane(id))
+		await store.send(.panes(.addPane(id)))
 		await store.skipReceivedActions(strict: false)
 		let shown = try #require(store.state.viewer.panes.first { $0.item.tab?.id == id }?.item.tab)
 		#expect(shown.savedDestination == nil)

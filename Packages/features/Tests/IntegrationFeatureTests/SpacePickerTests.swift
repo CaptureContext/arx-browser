@@ -351,10 +351,10 @@ internal struct SpacePickerTests {
 		reorder.track(slot: ids.count - 1, count: ids.count)
 		let destination = try #require(reorder.destination(in: ids))
 
-		await store.send(.main(.ui(.changeOrganization(.moveSpace(
+		await store.send(.main(.library(.ui(.changeOrganization(.moveSpace(
 			organization.spaces[0].id,
 			before: destination.map { .init(rawValue: $0) }
-		)))))
+		))))))
 		await store.receive(\.delegate.save)
 		await store.finish()
 		expectNoDifference(store.state.workspace.spaces.map(\.id.rawValue), reorder.order(ids))

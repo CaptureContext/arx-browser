@@ -98,7 +98,7 @@ internal struct FloatingSiteMenuTests {
 		await settle(store)
 
 		await store.send(.ui(.floatingSiteMenu(id, .share)))
-		await store.receive(\.ui.shareLinks)
+		await store.receive(\.linkActions.ui.shareLinks)
 		await settle(store)
 		expectNoDifference(sharedWindowIDs, [little.id])
 
@@ -113,7 +113,7 @@ internal struct FloatingSiteMenuTests {
 	internal func littleArxsAddExtensionOpensTheStoreInANewLittleArxOfItsProfile() async throws {
 		let (state, little) = fixture()
 		let store = makeStore(state)
-		await store.send(.event(.routingReady))
+		await store.send(.routing(.event(.routingReady)))
 		await settle(store)
 		let id = FloatingSiteMenu.ID.littleArx(little.id)
 		await store.send(.ui(.floatingSiteMenu(id, .opened)))
@@ -142,7 +142,7 @@ internal struct FloatingSiteMenuTests {
 		await settle(store)
 
 		await store.send(.ui(.floatingSiteMenu(.pagePictureInPicture, .share)))
-		await store.receive(\.ui.shareLinks)
+		await store.receive(\.linkActions.ui.shareLinks)
 		await settle(store)
 
 		expectNoDifference(sharedWindowIDs, [LinkSharingClient.pagePictureInPictureWindowID])
@@ -164,7 +164,7 @@ internal struct FloatingSiteMenuTests {
 		await settle(store)
 		#expect(store.state.floatingSiteMenus[id: .pagePictureInPicture]?.siteMenu.isOpen == true)
 
-		await store.send(.ui(.closePagePictureInPicture(focusesTab: false)))
+		await store.send(.pictureInPicture(.ui(.closePagePictureInPicture(focusesTab: false))))
 		await settle(store)
 
 		#expect(store.state.floatingSiteMenus[id: .pagePictureInPicture]?.siteMenu.isOpen == false)

@@ -58,8 +58,8 @@ extension IntegrationFeatureTests {
 			}
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.copyLinks(.markdownOriginal, items: items, sourceWindowID: state.main.id)))
-		await store.receive(\.event.linkActionFinished)
+		await store.send(.linkActions(.ui(.copyLinks(.markdownOriginal, items: items, sourceWindowID: state.main.id))))
+		await store.receive(\.linkActions.event.linkActionFinished)
 		expectNoDifference(
 			copied,
 			[
@@ -129,8 +129,8 @@ extension IntegrationFeatureTests {
 		let items = state.sidebarLinkItems(in: state.main.id, tabIDs: ids)
 		expectNoDifference(items, [])
 		let store = TestStore(initialState: state) { AppFeature() }
-		await store.send(.ui(.copyLinks(.original, items: items, sourceWindowID: state.main.id)))
-		await store.send(.ui(.shareProxyLinks(items: items, sourceWindowID: state.main.id)))
+		await store.send(.linkActions(.ui(.copyLinks(.original, items: items, sourceWindowID: state.main.id))))
+		await store.send(.linkActions(.ui(.shareProxyLinks(items: items, sourceWindowID: state.main.id))))
 		await store.finish()
 	}
 
@@ -263,7 +263,7 @@ extension IntegrationFeatureTests {
 		}
 		let ids = try #require(state.main.sidebar.tabItem(first.id)).linkTabIDs
 		let items = state.sidebarLinkItems(in: state.main.id, tabIDs: ids)
-		await store.send(.ui(.shareProxyLinks(items: items, sourceWindowID: state.main.id))).finish()
+		await store.send(.linkActions(.ui(.shareProxyLinks(items: items, sourceWindowID: state.main.id)))).finish()
 		expectNoDifference(
 			shared,
 			[[URL(string: "https://proxy.example/second")!, URL(string: "https://proxy.example/first")!]]

@@ -62,12 +62,12 @@ internal struct LittleArxAutoArchiving {
 				let (id, tabID) = (little.id, little.tab.id)
 				return .run { [engine] send in
 					let holdsDraft = await AgentTabTidying.holdsDraft(tabID, engine: engine)
-					await send(.littleArxArchiveChecked(id, tabID, holdsDraft: holdsDraft))
+					await send(.littleArx(.littleArxArchiveChecked(id, tabID, holdsDraft: holdsDraft)))
 				}
 			})
 		}
 
-		Pullback(\.littleArxArchiveChecked) { state, value in
+		Pullback(\.littleArx.littleArxArchiveChecked) { state, value in
 			let (id, tabID, holdsDraft) = value
 			guard
 				!holdsDraft,

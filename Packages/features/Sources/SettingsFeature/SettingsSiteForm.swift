@@ -6,11 +6,11 @@ import _ComposableArchitecture
 /// Add Site and Edit Site for Settings › Advanced's site lists (DEV-1001): the site and, for a
 /// site kept loaded in one of several profiles, which profile.
 internal struct SettingsSiteForm: View {
-	private let store: StoreOf<SettingsFeature>
+	private let store: StoreOf<SettingsAdvanced>
 	private let profiles: [Profile]
 
 	internal init(
-		store: StoreOf<SettingsFeature>,
+		store: StoreOf<SettingsAdvanced>,
 		profiles: [Profile] = []
 	) {
 		self.store = store
@@ -85,7 +85,7 @@ extension View {
 	/// Presents Settings › Advanced's site form for `list` while it's open (DEV-1001).
 	internal func settingsSiteFormSheet(
 		_ list: SettingsSiteDraft.List,
-		store: StoreOf<SettingsFeature>,
+		store: StoreOf<SettingsAdvanced>,
 		profiles: [Profile] = []
 	) -> some View {
 		sheet(

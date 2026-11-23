@@ -13,7 +13,7 @@ internal struct WhatsNewPresentation {
 	internal init() {}
 
 	internal var body: some ReducerOf<Self> {
-		Pullback(\.settings.delegate.openReleaseNotes) { _, url in
+		Pullback(\.settings.updates.delegate.openReleaseNotes) { _, url in
 			.send(.main(.ui(.openInNewTab(url))))
 		}
 	}

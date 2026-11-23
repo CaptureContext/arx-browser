@@ -384,6 +384,13 @@ public enum AutomationAction: Sendable {
 	case delegate(Delegate)
 	case observation(ObservationAction<Observation>)
 
+	/// Starts tracking the tabs agents opened and tidying unused ones, every minute the Mac
+	/// is awake (DEV-1022). Sent once at launch, with `ARX_AGENT_TABS` on.
+	case startAgentTabs
+
+	/// A minute of awake time passed: agent tabs unused past Settings' delay go to the archive.
+	case tidyAgentTabs
+
 	@CasePathable
 	public enum UI: Sendable {
 		case present(Bool)
@@ -1024,7 +1031,7 @@ extension AppFeature.State {
 		}
 		guard
 			peeks.isEmpty || command.action.isHostOperation,
-			!settings.isManagingOrganization,
+			!settings.organization.isManagingOrganization,
 			!isBusy(main),
 			!windows.contains(where: isBusy),
 			!littleWindowIsBusy

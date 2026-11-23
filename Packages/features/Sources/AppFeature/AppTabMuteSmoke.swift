@@ -61,7 +61,7 @@ internal enum AppTabMuteSmoke {
 		state.media.isAvailable = true
 		state.main.mediaAvailable = true
 		let store = Store(initialState: state) {
-			AppFeature()
+			AppFeature().cached()
 		} withDependencies: {
 			$0.browserMedia = capabilities.media
 

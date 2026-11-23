@@ -34,8 +34,8 @@ internal struct AppLibraryMediaPanel: View {
 			onPlayPause: { item in
 				store.send(.media(.ui(.perform(item.id, item.canPause ? .pause : .play))))
 			},
-			onMute: { item in store.send(.ui(.toggleMediaMute(item.id.tabID))) },
-			onVolume: { item, volume in store.send(.ui(.setTabVolume(item.id.tabID, volume))) },
+			onMute: { item in store.send(.appMedia(.ui(.toggleMediaMute(item.id.tabID)))) },
+			onVolume: { item, volume in store.send(.appMedia(.ui(.setTabVolume(item.id.tabID, volume)))) },
 			onReturn: { item in
 				if let source = sources.first(where: { $0.id == item.id }) { returnToTab(source) }
 			},
@@ -59,7 +59,7 @@ internal struct AppLibraryMediaPanel: View {
 		if store.media.visibleSources.contains(where: { $0.id == source.id }) {
 			store.send(.media(.ui(.returnToTab(source.id))))
 		} else {
-			store.send(.ui(.returnToMutedMedia(source.id.tabID)))
+			store.send(.appMedia(.ui(.returnToMutedMedia(source.id.tabID))))
 		}
 	}
 
@@ -124,7 +124,7 @@ internal struct AppLibraryMediaPanel: View {
 			? { store.send(.media(.ui(.perform(source.id, .exitPictureInPicture)))) }
 			: nil,
 			onPlayPause: { pauses in store.send(.media(.ui(.perform(source.id, pauses ? .pause : .play)))) },
-			onMute: { store.send(.ui(.toggleMediaMute(source.id.tabID))) },
+			onMute: { store.send(.appMedia(.ui(.toggleMediaMute(source.id.tabID)))) },
 			onReturn: { returnToTab(source) }
 		)
 		let canConfigureAutomatic = isVisible

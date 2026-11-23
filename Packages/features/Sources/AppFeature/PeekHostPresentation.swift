@@ -25,7 +25,7 @@ internal struct PeekHostPresentation: ViewModifier {
 		content
 			.environment(\.browserPeekActions, sourcePaneID == nil ? nil : .init { tabID in
 				guard let sourcePaneID else { return }
-				store.send(.ui(.peekTab(.init(rawValue: tabID), sourceWindowID: windowID, sourcePaneID: sourcePaneID)))
+				store.send(.peekPresentation(.ui(.peekTab(.init(rawValue: tabID), sourceWindowID: windowID, sourcePaneID: sourcePaneID))))
 			})
 
 			// Added to what the host suppresses already, such as a page in full screen (DEV-949).
@@ -48,7 +48,7 @@ internal struct PeekHostPresentation: ViewModifier {
 							// Clicking anywhere outside the card dismisses it.
 							Color.clear
 								.contentShape(.rect)
-								.onTapGesture { store.send(.ui(.dismissPeek(windowID: windowID))) }
+								.onTapGesture { store.send(.peekPresentation(.ui(.dismissPeek(windowID: windowID)))) }
 								.accessibilityHidden(true)
 						}
 						ForEach(store.scope(state: \.peeks, action: \.peeks)) { child in

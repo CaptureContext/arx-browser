@@ -17,8 +17,8 @@ internal struct AppMediaTests {
 		var state = fixture()
 		state.media.isAvailable = false
 		let store = Store(initialState: state) { AppFeature() }
-		await store.send(.configureMedia).finish()
-		await store.send(.ui(.openMediaLibrary(nil))).finish()
+		await store.send(.appMedia(.configureMedia)).finish()
+		await store.send(.appMedia(.ui(.openMediaLibrary(nil)))).finish()
 		#expect(!store.main.isLibraryOpen)
 		#expect(!store.main.librarySections.contains(.media))
 		#expect(!store.main.commandCandidates.contains { $0.intent == .command(.media) })
@@ -57,7 +57,7 @@ internal struct AppMediaTests {
 		privateWindow.mediaAvailable = true
 		state.windows.append(privateWindow)
 		let store = Store(initialState: state) { AppFeature() }
-		await store.send(.ui(.openMediaLibrary(privateID))).finish()
+		await store.send(.appMedia(.ui(.openMediaLibrary(privateID)))).finish()
 		#expect(store.windows[id: privateID]?.isLibraryOpen == false)
 		#expect(store.main.isLibraryOpen)
 		expectNoDifference(store.main.libraryPanel, .media)
@@ -75,11 +75,11 @@ internal struct AppMediaTests {
 			}
 			$0.browserMedia.position = { id in .init(sourceID: nil, isMuted: muted.value.contains(id)) }
 		}
-		await store.send(.ui(.toggleMediaMute(source.id.tabID))).finish()
+		await store.send(.appMedia(.ui(.toggleMediaMute(source.id.tabID)))).finish()
 		#expect(muted.value == [source.id.tabID])
 		expectNoDifference(store.mutedMedia, [source.id.tabID: source])
 
-		await store.send(.ui(.toggleMediaMute(source.id.tabID))).finish()
+		await store.send(.appMedia(.ui(.toggleMediaMute(source.id.tabID)))).finish()
 		#expect(muted.value.isEmpty)
 		expectNoDifference(store.mutedMedia, [:])
 	}
@@ -133,7 +133,7 @@ internal struct AppMediaTests {
 
 		// Muting the second, which then leaves its media session, keeps its place.
 		muted.withValue { _ = $0.insert(second.id.tabID) }
-		await store.send(.event(.mediaMuteChanged(second.id.tabID, true))).finish()
+		await store.send(.appMedia(.event(.mediaMuteChanged(second.id.tabID, true)))).finish()
 		await store.send(.media(.event(.changed(.init(revision: 6, sources: [third, paused]), observationID: 1)))).finish()
 		expectNoDifference(order(), expected)
 
@@ -142,7 +142,7 @@ internal struct AppMediaTests {
 		resumed.id.generation += 1
 		muted.withValue { _ = $0.remove(second.id.tabID) }
 		await store.send(.media(.event(.changed(.init(revision: 7, sources: [resumed, third, first]), observationID: 1)))).finish()
-		await store.send(.event(.mediaMuteChanged(second.id.tabID, false))).finish()
+		await store.send(.appMedia(.event(.mediaMuteChanged(second.id.tabID, false)))).finish()
 		expectNoDifference(order(), expected)
 
 		// Media that leaves its page goes to the end when it comes back.
@@ -163,7 +163,7 @@ internal struct AppMediaTests {
 			$0.browserEngine.events = { _ in .finished }
 			$0.browserSurface.focus = { _ in }
 		}
-		await store.send(.ui(.returnToMutedMedia(tab.id))).finish()
+		await store.send(.appMedia(.ui(.returnToMutedMedia(tab.id)))).finish()
 		expectNoDifference(store.main.viewer.item.tab?.id, tab.id)
 		#expect(store.mediaSourceFocusRequest == 1)
 	}

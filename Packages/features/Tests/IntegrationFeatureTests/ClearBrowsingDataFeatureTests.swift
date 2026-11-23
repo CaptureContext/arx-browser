@@ -24,18 +24,18 @@ internal struct ClearBrowsingDataFeatureTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.ui(.showClearBrowsingData(.init(rawValue: UUID()))))
-		#expect(store.state.clearBrowsingData == nil)
+		await store.send(.profileData(.ui(.showClearBrowsingData(.init(rawValue: UUID())))))
+		#expect(store.state.profileData.clearBrowsingData == nil)
 
-		await store.send(.ui(.showClearBrowsingData(profile.id)))
-		#expect(store.state.clearBrowsingData == .init(profileID: profile.id, profileName: "Work"))
+		await store.send(.profileData(.ui(.showClearBrowsingData(profile.id))))
+		#expect(store.state.profileData.clearBrowsingData == .init(profileID: profile.id, profileName: "Work"))
 
-		await store.send(.ui(.clearBrowsingDataPresented(false)))
-		#expect(store.state.clearBrowsingData == nil)
+		await store.send(.profileData(.ui(.clearBrowsingDataPresented(false))))
+		#expect(store.state.profileData.clearBrowsingData == nil)
 
-		await store.send(.ui(.showClearBrowsingData(profile.id)))
+		await store.send(.profileData(.ui(.showClearBrowsingData(profile.id))))
 		await store.send(.configureExtensions([]))
-		#expect(store.state.clearBrowsingData == nil)
+		#expect(store.state.profileData.clearBrowsingData == nil)
 	}
 
 	@Test
@@ -209,13 +209,13 @@ internal struct ClearBrowsingDataFeatureTests {
 			SettingsFeature()
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.showClearBrowsingData(profile.id)))
+		await store.send(.profileData(.ui(.showClearBrowsingData(profile.id))))
 
 		let since = Self.now
-		await store.send(.clearBrowsingData(.delegate(.clearHistory(profile.id, since: since))))
-		await store.receive(\.delegate.clearHistorySince)
-		await store.send(.clearBrowsingData(.delegate(.clearHistory(profile.id, since: nil))))
-		await store.receive(\.delegate.clearHistory)
+		await store.send(.profileData(.clearBrowsingData(.delegate(.clearHistory(profile.id, since: since)))))
+		await store.receive(\.profileData.delegate.clearHistorySince)
+		await store.send(.profileData(.clearBrowsingData(.delegate(.clearHistory(profile.id, since: nil)))))
+		await store.receive(\.profileData.delegate.clearHistory)
 	}
 
 	@Test
@@ -230,53 +230,53 @@ internal struct ClearBrowsingDataFeatureTests {
 			$0.browserEngine = engine.client
 		}
 
-		await store.send(.ui(.loadDownloadSettings(profile.id)))
-		await store.receive(\.event.downloadSettingsLoaded) {
-			$0.downloadSettings[profile.id] = ProfileDataEngineDouble.downloads
+		await store.send(.profileData(.ui(.loadDownloadSettings(profile.id))))
+		await store.receive(\.profileData.event.downloadSettingsLoaded) {
+			$0.profileData.downloadSettings[profile.id] = ProfileDataEngineDouble.downloads
 		}
 
 		let folder = URL(filePath: "/Volumes/Data/Inbox", directoryHint: .isDirectory)
-		await store.send(.ui(.chooseDownloadFolder(profile.id, folder))) {
-			$0.downloadSettingsChanging = [profile.id]
+		await store.send(.profileData(.ui(.chooseDownloadFolder(profile.id, folder)))) {
+			$0.profileData.downloadSettingsChanging = [profile.id]
 		}
-		await store.receive(\.event.downloadSettingsLoaded) {
-			$0.downloadSettings[profile.id]?.directory = folder
+		await store.receive(\.profileData.event.downloadSettingsLoaded) {
+			$0.profileData.downloadSettings[profile.id]?.directory = folder
 		}
-		await store.receive(\.event.downloadSettingsChangeFinished) {
-			$0.downloadSettingsChanging = []
+		await store.receive(\.profileData.event.downloadSettingsChangeFinished) {
+			$0.profileData.downloadSettingsChanging = []
 		}
-		await store.send(.ui(.asksWhereToSave(profile.id, true))) {
-			$0.downloadSettingsChanging = [profile.id]
+		await store.send(.profileData(.ui(.asksWhereToSave(profile.id, true)))) {
+			$0.profileData.downloadSettingsChanging = [profile.id]
 		}
-		await store.receive(\.event.downloadSettingsLoaded) {
-			$0.downloadSettings[profile.id]?.asksWhereToSave = true
+		await store.receive(\.profileData.event.downloadSettingsLoaded) {
+			$0.profileData.downloadSettings[profile.id]?.asksWhereToSave = true
 		}
-		await store.receive(\.event.downloadSettingsChangeFinished) {
-			$0.downloadSettingsChanging = []
+		await store.receive(\.profileData.event.downloadSettingsChangeFinished) {
+			$0.profileData.downloadSettingsChanging = []
 		}
-		await store.send(.ui(.resetDownloadFolder(profile.id))) {
-			$0.downloadSettingsChanging = [profile.id]
+		await store.send(.profileData(.ui(.resetDownloadFolder(profile.id)))) {
+			$0.profileData.downloadSettingsChanging = [profile.id]
 		}
-		await store.receive(\.event.downloadSettingsLoaded) {
-			$0.downloadSettings[profile.id]?.directory = ProfileDataEngineDouble.downloads.defaultDirectory
+		await store.receive(\.profileData.event.downloadSettingsLoaded) {
+			$0.profileData.downloadSettings[profile.id]?.directory = ProfileDataEngineDouble.downloads.defaultDirectory
 		}
-		await store.receive(\.event.downloadSettingsChangeFinished) {
-			$0.downloadSettingsChanging = []
+		await store.receive(\.profileData.event.downloadSettingsChangeFinished) {
+			$0.profileData.downloadSettingsChanging = []
 		}
 		expectNoDifference(engine.changes.map(\.folder), [folder, nil, ProfileDataEngineDouble.downloads.defaultDirectory])
 		expectNoDifference(engine.changes.map(\.asks), [false, true, true])
 
 		// A refused folder shows what Chromium has, then why.
 		engine.failure = .invalid
-		await store.send(.ui(.chooseDownloadFolder(profile.id, folder))) {
-			$0.downloadSettingsChanging = [profile.id]
+		await store.send(.profileData(.ui(.chooseDownloadFolder(profile.id, folder)))) {
+			$0.profileData.downloadSettingsChanging = [profile.id]
 		}
-		await store.receive(\.event.downloadSettingsLoaded)
-		await store.receive(\.event.downloadSettingsLoaded) {
-			$0.downloadSettingsNotice[profile.id] = .invalid
+		await store.receive(\.profileData.event.downloadSettingsLoaded)
+		await store.receive(\.profileData.event.downloadSettingsLoaded) {
+			$0.profileData.downloadSettingsNotice[profile.id] = .invalid
 		}
-		await store.receive(\.event.downloadSettingsChangeFinished) {
-			$0.downloadSettingsChanging = []
+		await store.receive(\.profileData.event.downloadSettingsChangeFinished) {
+			$0.profileData.downloadSettingsChanging = []
 		}
 	}
 
@@ -288,14 +288,14 @@ internal struct ClearBrowsingDataFeatureTests {
 		state.extensionProfiles = [profile]
 		var managed = ProfileDataEngineDouble.downloads
 		managed.isManaged = true
-		state.downloadSettings[profile.id] = managed
+		state.profileData.downloadSettings[profile.id] = managed
 		let store = TestStore(initialState: state) {
 			SettingsFeature()
 		} withDependencies: {
 			$0.browserEngine = engine.client
 		}
 
-		await store.send(.ui(.asksWhereToSave(profile.id, true)))
+		await store.send(.profileData(.ui(.asksWhereToSave(profile.id, true))))
 		#expect(engine.changes.isEmpty)
 	}
 
@@ -305,16 +305,16 @@ internal struct ClearBrowsingDataFeatureTests {
 		let profile = Profile(id: Self.profileID, name: "Work")
 		var state = SettingsFeature.State()
 		state.extensionProfiles = [profile]
-		state.downloadSettings[profile.id] = ProfileDataEngineDouble.downloads
-		state.downloadSettingsChanging = [profile.id]
+		state.profileData.downloadSettings[profile.id] = ProfileDataEngineDouble.downloads
+		state.profileData.downloadSettingsChanging = [profile.id]
 		let store = TestStore(initialState: state) {
 			SettingsFeature()
 		} withDependencies: {
 			$0.browserEngine = engine.client
 		}
 
-		await store.send(.ui(.asksWhereToSave(profile.id, true)))
-		await store.send(.ui(.resetDownloadFolder(profile.id)))
+		await store.send(.profileData(.ui(.asksWhereToSave(profile.id, true))))
+		await store.send(.profileData(.ui(.resetDownloadFolder(profile.id))))
 		#expect(engine.changes.isEmpty)
 	}
 
@@ -328,10 +328,10 @@ internal struct ClearBrowsingDataFeatureTests {
 			SettingsFeature()
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.showClearBrowsingData(profile.id)))
+		await store.send(.profileData(.ui(.showClearBrowsingData(profile.id))))
 
-		await store.send(.clearBrowsingData(.delegate(.clearedSiteData(profile.id))))
-		await store.receive(\.delegate.clearedSiteData, profile.id)
+		await store.send(.profileData(.clearBrowsingData(.delegate(.clearedSiteData(profile.id)))))
+		await store.receive(\.profileData.delegate.clearedSiteData, profile.id)
 	}
 
 	private func makeStore(

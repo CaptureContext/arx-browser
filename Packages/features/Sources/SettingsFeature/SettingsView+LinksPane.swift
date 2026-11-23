@@ -125,10 +125,10 @@ extension SettingsView {
 				}
 				SettingsToggle(
 					String.localized(.appUI.settings.globalShortcut),
-					detail: store.globalShortcutMessage ?? String.localized(.appUI.settings.globalShortcutExplanation),
+					detail: store.links.globalShortcutMessage ?? String.localized(.appUI.settings.globalShortcutExplanation),
 					isOn: Binding(
 						get: { store.linkClicks.globalLittleArxEnabled },
-						set: { store.send(.ui(.globalLittleArxEnabled($0))) }
+						set: { store.send(.links(.ui(.globalLittleArxEnabled($0)))) }
 					)
 				)
 				.settingsAnchor(.globalLittleArx)
@@ -137,7 +137,7 @@ extension SettingsView {
 						String.localized(.appUI.settings.littleBarPosition),
 						selection: Binding(
 							get: { store.linkClicks.littleArxLauncherPosition },
-							set: { store.send(.ui(.littleArxLauncherPosition($0))) }
+							set: { store.send(.links(.ui(.littleArxLauncherPosition($0)))) }
 						)
 					) {
 						Text(localized: .appUI.settings.positionTopRight).tag(LittleArxLauncherPosition.topRight)
@@ -154,7 +154,7 @@ extension SettingsView {
 						String.localized(.appUI.settings.modifiedLinks),
 						selection: Binding(
 							get: { store.linkClicks.littleArxLinkBinding },
-							set: { store.send(.ui(.littleArxLinkBinding($0))) }
+							set: { store.send(.links(.ui(.littleArxLinkBinding($0)))) }
 						)
 					) {
 						Text(verbatim: "⌥⌘ Click").tag(LittleArxLinkBinding.optionCommand)
@@ -174,7 +174,7 @@ extension SettingsView {
 							String.localized(.appUI.settings.archiveLittle),
 							selection: Binding(
 								get: { store.linkClicks.littleArxArchiveInterval },
-								set: { store.send(.ui(.littleArxArchiveInterval($0))) }
+								set: { store.send(.links(.ui(.littleArxArchiveInterval($0)))) }
 							)
 						) {
 							Text(localized: .appUI.settings.archiveNever).tag(LittleArxArchiveInterval?.none)
@@ -198,7 +198,7 @@ extension SettingsView {
 						String.localized(.appUI.settings.shiftClickLinks),
 						selection: Binding(
 							get: { store.linkClicks.shiftClickLinkAction },
-							set: { store.send(.ui(.shiftClickLinkAction($0))) }
+							set: { store.send(.links(.ui(.shiftClickLinkAction($0)))) }
 						)
 					) {
 						Text(localized: .appUI.settings.peek).tag(ShiftClickLinkAction.peek)
@@ -215,7 +215,7 @@ extension SettingsView {
 						String.localized(.appUI.settings.forceClickLinks),
 						selection: Binding(
 							get: { store.linkClicks.forceClickLinkAction },
-							set: { store.send(.ui(.forceClickLinkAction($0))) }
+							set: { store.send(.links(.ui(.forceClickLinkAction($0)))) }
 						)
 					) {
 						Text(localized: .appUI.settings.peek).tag(ForceClickLinkAction.peek)
@@ -232,7 +232,7 @@ extension SettingsView {
 						String.localized(.appUI.settings.crossSiteLinksFavorites),
 						selection: Binding(
 							get: { store.linkClicks.crossSiteLinkFromFavorites },
-							set: { store.send(.ui(.crossSiteLinkFromFavorites($0))) }
+							set: { store.send(.links(.ui(.crossSiteLinkFromFavorites($0)))) }
 						)
 					) {
 						Text(localized: .appUI.settings.peek).tag(CrossSiteLinkAction.peek)
@@ -249,7 +249,7 @@ extension SettingsView {
 						String.localized(.appUI.settings.crossSiteLinksPinned),
 						selection: Binding(
 							get: { store.linkClicks.crossSiteLinkFromPinnedTabs },
-							set: { store.send(.ui(.crossSiteLinkFromPinnedTabs($0))) }
+							set: { store.send(.links(.ui(.crossSiteLinkFromPinnedTabs($0)))) }
 						)
 					) {
 						Text(localized: .appUI.settings.peek).tag(CrossSiteLinkAction.peek)
@@ -261,7 +261,7 @@ extension SettingsView {
 					.fixedSize()
 				}
 			}
-			if store.linkStatusAvailable {
+			if store.links.linkStatusAvailable {
 				SettingsSection(
 					String.localized(.appUI.settings.section.linkStatus),
 					caption: String.localized(.appUI.settings.linkStatusDescription)
@@ -270,7 +270,7 @@ extension SettingsView {
 						String.localized(.appUI.settings.linkStatus),
 						isOn: Binding(
 							get: { store.linkClicks.showsLinkStatus },
-							set: { store.send(.ui(.showsLinkStatus($0))) }
+							set: { store.send(.links(.ui(.showsLinkStatus($0)))) }
 						)
 					)
 					.settingsAnchor(.linkStatus)
@@ -290,7 +290,7 @@ extension SettingsView {
 						String.localized(.appUI.settings.runwayAppearance),
 						selection: Binding(
 							get: { store.linkClicks.runwayAppearance },
-							set: { store.send(.ui(.runwayAppearance($0))) }
+							set: { store.send(.links(.ui(.runwayAppearance($0)))) }
 						)
 					) {
 						Text(localized: .appUI.settings.runwayRegular).tag(RunwayAppearance.regular)
@@ -313,7 +313,7 @@ extension SettingsView {
 			detail: String.localized(.appUI.settings.showsUnreadBadgesDetail),
 			isOn: Binding(
 				get: { store.general.showsUnreadBadges },
-				set: { store.send(.ui(.showsUnreadBadges($0))) }
+				set: { store.send(.generalPane(.ui(.showsUnreadBadges($0)))) }
 			)
 		)
 		.settingsAnchor(.unreadBadges)
@@ -326,7 +326,7 @@ extension SettingsView {
 			ForEach(sites, id: \.host) { site in
 				SettingsRow(site.host, detail: site.visibility.title) {
 					Button(String.localized(.appUI.settings.unreadBadgeSiteReset)) {
-						store.send(.ui(.resetUnreadBadgeSite(site.host)))
+						store.send(.generalPane(.ui(.resetUnreadBadgeSite(site.host))))
 					}
 				}
 			}

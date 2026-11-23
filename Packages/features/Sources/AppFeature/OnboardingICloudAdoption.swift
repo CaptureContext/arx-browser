@@ -43,7 +43,7 @@ internal struct OnboardingICloudAdoption {
 			}
 		}
 
-		Pullback(\.event.onboardingICloudFetched) { state, result in
+		Pullback(\.onboardingHost.event.onboardingICloudFetched) { state, result in
 			guard state.waitsForICloudInBackground else { return .none }
 
 			state.waitsForICloudInBackground = false
@@ -73,7 +73,7 @@ internal struct OnboardingICloudAdoption {
 		// read that reached the store (DEV-1221).
 		Reduce { state, action in
 			if case .onboarding(.delegate(.iCloudResolved)) = action { return .none }
-			if case .event(.onboardingICloudFetched) = action { return .none }
+			if case .onboardingHost(.event(.onboardingICloudFetched)) = action { return .none }
 
 			return state.finishICloudAdoption()
 		}
@@ -133,7 +133,7 @@ extension AppFeature.State {
 		$onboardingProgress.withLock { $0.heldForICloud = nil }
 		guard workspace.profiles[id: held]?.isThisMacOnly == true else { return saveWorkspace() }
 
-		return .send(.settings(.delegate(.changeOrganization(.setSyncsWithICloud(held, true)))))
+		return .send(.settings(.organization(.delegate(.changeOrganization(.setSyncsWithICloud(held, true))))))
 	}
 
 	/// Reads the rows the step fetched, which may not be read yet, and adopts once that lands.
@@ -169,10 +169,10 @@ extension AppFeature.State {
 					case .fetching:
 						continue
 					case let .finished(result):
-						await send(.event(.onboardingICloudFetched(result)))
+						await send(.onboardingHost(.event(.onboardingICloudFetched(result))))
 						return
 					case .turnedOff:
-						await send(.event(.onboardingICloudFetched(nil)))
+						await send(.onboardingHost(.event(.onboardingICloudFetched(nil))))
 						return
 					case .unavailable, .failed:
 						break events
@@ -252,8 +252,8 @@ extension AppFeature.State {
 		unrecordedSpaceRemovals.insert(provisional.spaceID)
 		return .concatenate(
 			saveWorkspace(),
-			.send(.settings(.delegate(.changeOrganization(.removeSpace(provisional.spaceID))))),
-			.send(.settings(.delegate(.changeOrganization(.removeProfile(held)))))
+			.send(.settings(.organization(.delegate(.changeOrganization(.removeSpace(provisional.spaceID)))))),
+			.send(.settings(.organization(.delegate(.changeOrganization(.removeProfile(held))))))
 		)
 	}
 }

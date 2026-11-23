@@ -144,7 +144,7 @@ extension IntegrationFeatureTests {
 		await store.send(.sidebar(.event(.closeApproved(closed, reset: false, expectedLocation: nil))))
 		await store.finish()
 		await store.skipReceivedActions(strict: false)
-		await store.send(.ui(.reopenLastClosedTab))
+		await store.send(.tabArchiving(.ui(.reopenLastClosedTab)))
 		await store.finish()
 		await store.skipReceivedActions(strict: false)
 

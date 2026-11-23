@@ -53,7 +53,7 @@ internal enum DeveloperToolsSmoke {
 		else { throw Failure.notGated }
 		emit("ARX_DEVTOOLS_PHASE_GATED")
 
-		store.send(.settings(.ui(.developerModeEnabled(true))))
+		store.send(.settings(.developer(.ui(.developerModeEnabled(true)))))
 		try await wait { store.state.commandContext(for: target).map(BrowserCommand.developerTools.isEnabled) == true }
 		store.send(.ui(.command(.developerTools, target)))
 		try await wait { engine.developerToolsAreOpen(tab.id) && inspectors.count == 1 }
@@ -151,7 +151,7 @@ internal enum DeveloperToolsSmoke {
 		main: MainBinding
 	) async throws {
 		let firstPaneID = store.main.viewer.activePaneID
-		store.send(.main(.ui(.splitURL(local.appendingPathComponent("pane.html")))))
+		store.send(.main(.panes(.ui(.splitURL(local.appendingPathComponent("pane.html"))))))
 		try await wait {
 			store.main.viewer.panes.count == 2 && store.main.viewer.panes.contains { pane in
 				pane.id != firstPaneID && pane.item.tab.map { loaded($0.id, title: "Arx developer pane", engine: engine) } == true
@@ -179,7 +179,7 @@ internal enum DeveloperToolsSmoke {
 		main: MainBinding
 	) async throws {
 		let paneID = store.main.viewer.activePaneID
-		store.send(.ui(.peekURL(local.appendingPathComponent("peek.html"), sourceWindowID: store.main.id, sourcePaneID: paneID)))
+		store.send(.peekPresentation(.ui(.peekURL(local.appendingPathComponent("peek.html"), sourceWindowID: store.main.id, sourcePaneID: paneID))))
 		try await wait {
 			store.peeks.first.map { loaded($0.tab.id, title: "Arx developer peek", engine: engine) } == true
 		}
@@ -202,7 +202,7 @@ internal enum DeveloperToolsSmoke {
 		local: URL,
 		main: MainBinding
 	) async throws {
-		store.send(.ui(.openLittleArx(store.main.sidebar.spaceID, local.appendingPathComponent("little.html"))))
+		store.send(.littleArx(.ui(.openLittleArx(store.main.sidebar.spaceID, local.appendingPathComponent("little.html")))))
 		try await wait {
 			store.littleWindows.first.map { little in
 				little.viewer.navigation.title == "Arx developer little"
@@ -229,7 +229,7 @@ internal enum DeveloperToolsSmoke {
 		local: URL,
 		main: MainBinding
 	) async throws {
-		let preparation = store.send(.ui(.newPrivateWindow))
+		let preparation = store.send(.privateWindows(.ui(.newPrivateWindow)))
 		try await wait { store.windows.contains(where: \.isPrivate) }
 		guard let window = store.windows.first(where: \.isPrivate)
 		else { throw Failure.missingPage }
@@ -252,7 +252,7 @@ internal enum DeveloperToolsSmoke {
 		// Retiring the private context destroys its page and must close its inspector with it.
 		// A docked inspector leaves with the window, before the page is destroyed.
 		preparation.cancel()
-		store.send(.ui(.requestClosePrivateWindow(window.id)))
+		store.send(.privateWindows(.ui(.requestClosePrivateWindow(window.id))))
 		try await wait { store.windows[id: window.id] == nil && inspectors.count == 1 }
 		do {
 			try await wait { !engine.developerToolsAreOpen(privateTab.id) }
@@ -313,17 +313,17 @@ internal enum DeveloperToolsSmoke {
 			engine.developerToolsAreOpen(tab)
 		else { throw Failure.notOpened }
 
-		store.send(.main(.ui(.developerHeader(.toggleDeveloperTools, paneID))))
+		store.send(.main(.panes(.ui(.developerHeader(.toggleDeveloperTools, paneID)))))
 		try await wait { !engine.developerToolsAreOpen(tab) && inspectors.isEmpty }
-		store.send(.main(.ui(.developerHeader(.console, paneID))))
+		store.send(.main(.panes(.ui(.developerHeader(.console, paneID)))))
 		try await wait { engine.developerToolsAreOpen(tab) && inspectors.count == 1 }
 		try await wait { engine.developerToolsFrontendLoaded(tab) }
 		guard let inspector = inspectors.first, isDocked(inspector, for: tab, engine: engine)
 		else { throw Failure.wrongTarget }
 
-		store.send(.settings(.ui(.developerHeaderEnabled(false))))
+		store.send(.settings(.developer(.ui(.developerHeaderEnabled(false)))))
 		try await wait { !store.main.showsDeveloperHeader }
-		store.send(.settings(.ui(.developerHeaderEnabled(true))))
+		store.send(.settings(.developer(.ui(.developerHeaderEnabled(true)))))
 		try await wait { store.main.showsDeveloperHeader }
 	}
 

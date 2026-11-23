@@ -45,81 +45,83 @@ internal struct PrivateLittleArx {
 	internal init() {}
 
 	internal var body: some ReducerOf<Self> {
-		Pullback(\.privateLittleArx.open) { state, value in
-			let (windowID, url) = value
-			guard
-				state.privateLittleArxPending[windowID] == nil,
-				state.littleWindows[id: windowID] == nil
-			else { return .none }
+		CombineReducers(filter: \.privateLittleArx) {
+			Pullback(\.privateLittleArx.open) { state, value in
+				let (windowID, url) = value
+				guard
+					state.privateLittleArxPending[windowID] == nil,
+					state.littleWindows[id: windowID] == nil
+				else { return .none }
 
-			let profileID: Profile.ID = .init(rawValue: uuid())
-			state.privateLittleArxPending[windowID] = url
-			return .run { [engine] send in
-				do {
-					try await engine.preparePrivateProfile(profileID, nil)
-					await send(.privateLittleArx(.profileReady(windowID, profileID)))
-				} catch {
-					await send(.privateLittleArx(.profileFailed(windowID)))
+				let profileID: Profile.ID = .init(rawValue: uuid())
+				state.privateLittleArxPending[windowID] = url
+				return .run { [engine] send in
+					do {
+						try await engine.preparePrivateProfile(profileID, nil)
+						await send(.privateLittleArx(.profileReady(windowID, profileID)))
+					} catch {
+						await send(.privateLittleArx(.profileFailed(windowID)))
+					}
 				}
 			}
-		}
 
-		Pullback(\.privateLittleArx.profileFailed) { state, windowID in
-			guard state.privateLittleArxPending.removeValue(forKey: windowID) != nil else { return .none }
+			Pullback(\.privateLittleArx.profileFailed) { state, windowID in
+				guard state.privateLittleArxPending.removeValue(forKey: windowID) != nil else { return .none }
 
-			return .send(.privateLittleArx(.delegate(.failed(windowID))))
-		}
-
-		Pullback(\.privateLittleArx.profileReady) { state, value in
-			let (windowID, profileID) = value
-			// Closed while its profile was being prepared: the profile goes now.
-			guard let url = state.privateLittleArxPending.removeValue(forKey: windowID) else {
-				return .run { [engine] _ in await engine.releasePrivateProfile(profileID) }
+				return .send(.privateLittleArx(.delegate(.failed(windowID))))
 			}
 
-			let tab: BrowserCore.Tab = .init(
-				id: .init(rawValue: uuid()),
-				profileID: profileID,
-				restoration: .init(title: url.host() ?? "Little Arx", url: url)
-			)
-			// The space only tints the window; the page stays in its own profile.
-			var little: LittleArxFeature.State = .init(
-				id: windowID,
-				spaceID: state.main.sidebar.spaceID,
-				tab: tab,
-				isCommandOnly: false,
-				bangs: state.settings.bangs,
-				captureAvailable: false,
-				downloadsAvailable: false,
-				mediaAvailable: false,
-				launcherSuggestions: []
-			)
-			little.isPrivate = true
-			little.openerWindowID = state.focusedWindowID
-			state.littleWindows.append(little)
-			state.privateLittleArxProfiles[windowID] = profileID
-			state.focusedWindowID = windowID
-			state.appActivationRequest += 1
-			return .send(.privateLittleArx(.delegate(.opened(windowID))))
-		}
+			Pullback(\.privateLittleArx.profileReady) { state, value in
+				let (windowID, profileID) = value
+				// Closed while its profile was being prepared: the profile goes now.
+				guard let url = state.privateLittleArxPending.removeValue(forKey: windowID) else {
+					return .run { [engine] _ in await engine.releasePrivateProfile(profileID) }
+				}
 
-		Pullback(\.privateLittleArx.close) { state, windowID in
-			guard state.privateLittleArxPending.removeValue(forKey: windowID) == nil else { return .none }
-			guard
-				let profileID = state.privateLittleArxProfiles.removeValue(forKey: windowID),
-				let little = state.littleWindows[id: windowID]
-			else { return .none }
-
-			state.discardLinkFeedback(in: windowID)
-			state.littleWindows.remove(id: windowID)
-			state.littleWindowsOnOtherDesktopSpaces.remove(windowID)
-			if state.focusedWindowID == windowID {
-				state.focusedWindowID = state.focusAfterClosingLittleArx(little)
+				let tab: BrowserCore.Tab = .init(
+					id: .init(rawValue: uuid()),
+					profileID: profileID,
+					restoration: .init(title: url.host() ?? "Little Arx", url: url)
+				)
+				// The space only tints the window; the page stays in its own profile.
+				var little: LittleArxFeature.State = .init(
+					id: windowID,
+					spaceID: state.main.sidebar.spaceID,
+					tab: tab,
+					isCommandOnly: false,
+					bangs: state.settings.bangs,
+					captureAvailable: false,
+					downloadsAvailable: false,
+					mediaAvailable: false,
+					launcherSuggestions: []
+				)
+				little.isPrivate = true
+				little.openerWindowID = state.focusedWindowID
+				state.littleWindows.append(little)
+				state.privateLittleArxProfiles[windowID] = profileID
+				state.focusedWindowID = windowID
+				state.appActivationRequest += 1
+				return .send(.privateLittleArx(.delegate(.opened(windowID))))
 			}
-			let tabID = little.tab.id
-			return .run { [engine] _ in
-				await engine.close(tabID)
-				await engine.releasePrivateProfile(profileID)
+
+			Pullback(\.privateLittleArx.close) { state, windowID in
+				guard state.privateLittleArxPending.removeValue(forKey: windowID) == nil else { return .none }
+				guard
+					let profileID = state.privateLittleArxProfiles.removeValue(forKey: windowID),
+					let little = state.littleWindows[id: windowID]
+				else { return .none }
+
+				state.discardLinkFeedback(in: windowID)
+				state.littleWindows.remove(id: windowID)
+				state.littleWindowsOnOtherDesktopSpaces.remove(windowID)
+				if state.focusedWindowID == windowID {
+					state.focusedWindowID = state.focusAfterClosingLittleArx(little)
+				}
+				let tabID = little.tab.id
+				return .run { [engine] _ in
+					await engine.close(tabID)
+					await engine.releasePrivateProfile(profileID)
+				}
 			}
 		}
 

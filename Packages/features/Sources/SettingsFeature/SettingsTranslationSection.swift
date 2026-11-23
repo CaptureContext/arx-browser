@@ -5,9 +5,9 @@ import _ComposableArchitecture
 
 /// The Translation section, in General.
 internal struct SettingsTranslationSection: View {
-	private let store: StoreOf<SettingsFeature>
+	private let store: StoreOf<SettingsGeneral>
 
-	internal init(store: StoreOf<SettingsFeature>) {
+	internal init(store: StoreOf<SettingsGeneral>) {
 		self.store = store
 	}
 

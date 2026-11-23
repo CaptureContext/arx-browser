@@ -84,7 +84,7 @@ internal struct TabInsertionOrderTests {
 		let store = TestStore(initialState: shown) { MainFeature() }
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.ui(.paneCommand(.duplicateTab, paneID)))
+		await store.send(.panes(.ui(.paneCommand(.duplicateTab, paneID))))
 		await store.finish()
 
 		let open = store.state.sidebar.space.unpinnedTabs
@@ -101,7 +101,7 @@ internal struct TabInsertionOrderTests {
 		let store = TestStore(initialState: shown) { MainFeature() }
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.ui(.paneCommand(.duplicateTab, paneID)))
+		await store.send(.panes(.ui(.paneCommand(.duplicateTab, paneID))))
 		await store.finish()
 
 		let open = store.state.sidebar.space.unpinnedTabs
@@ -121,7 +121,7 @@ internal struct TabInsertionOrderTests {
 		let store = TestStore(initialState: shown) { MainFeature() }
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.ui(.splitURL(URL(string: "https://example.com/split")!)))
+		await store.send(.panes(.ui(.splitURL(URL(string: "https://example.com/split")!))))
 		await store.finish()
 
 		let open = store.state.sidebar.space.unpinnedTabs
@@ -141,7 +141,7 @@ internal struct TabInsertionOrderTests {
 		)
 		state.littleWindows.append(.init(id: UUID(20), spaceID: spaceID, tab: tab))
 
-		_ = AppFeature()._reduce(into: &state, action: .event(.littlePromotionReady(UUID(20), tab, tab, spaceID)))
+		_ = AppFeature()._reduce(into: &state, action: .littleArx(.event(.littlePromotionReady(UUID(20), tab, tab, spaceID))))
 
 		expectNoDifference(state.workspace.spaces[0].unpinnedTabs, [tab.id] + regular)
 	}
@@ -254,7 +254,7 @@ internal struct TabInsertionOrderTests {
 		state.peeks.append(peek)
 		state.peekTransitions[peek.id] = .promote(.tab)
 
-		_ = AppFeature()._reduce(into: &state, action: .event(.peekReleased(peek.id)))
+		_ = AppFeature()._reduce(into: &state, action: .peekPresentation(.event(.peekReleased(peek.id))))
 		#expect(state.peeks.isEmpty)
 
 		// The source pane keeps showing the tab it was over, as the next Peek's source.

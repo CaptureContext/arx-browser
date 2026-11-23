@@ -85,7 +85,7 @@ extension IntegrationFeatureTests {
 
 		await store.send(.main(.delegate(.openExtensionOptions(profileID, extensionID: Self.optionsID)))).finish()
 		await store.send(.main(.delegate(.openExtensionOptions(profileID, extensionID: Self.plainID)))).finish()
-		await store.send(.ui(.openExtensionOptions(.init(rawValue: UUID(99)), extensionID: Self.optionsID))).finish()
+		await store.send(.extensions(.ui(.openExtensionOptions(.init(rawValue: UUID(99)), extensionID: Self.optionsID)))).finish()
 
 		expectNoDifference(opened.value, [.init(inventory: inventory, extensionID: Self.optionsID)])
 		#expect(!store.settingsIsOpen)
@@ -123,7 +123,7 @@ extension IntegrationFeatureTests {
 		}
 
 		let extensionID = outcome == "failed" ? Self.optionsID : Self.plainID
-		await store.send(.ui(.openExtensionOptions(profile.id, extensionID: extensionID))).finish()
+		await store.send(.extensions(.ui(.openExtensionOptions(profile.id, extensionID: extensionID)))).finish()
 		await waitWhile { store.settings.extensions.inventory?.revision != 3 }
 
 		// Revision 2 was the site menu's read; the sheet's own read is revision 3.

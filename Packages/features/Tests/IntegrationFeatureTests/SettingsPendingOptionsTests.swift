@@ -46,7 +46,7 @@ internal struct SettingsPendingOptionsTests {
 		let store = TestStore(initialState: state) { SettingsFeature() }
 		store.exhaustivity = .off
 
-		await store.send(.ui(.resetTranslationChoices(Self.work)))
+		await store.send(.generalPane(.ui(.resetTranslationChoices(Self.work))))
 		#expect(store.state.translation[Self.work].isEmpty)
 		expectNoDifference(store.state.translation[Self.personal], .init(neverSites: ["news.example"]))
 		expectNoDifference(store.state.translation.provider, .google)

@@ -8,6 +8,52 @@ import MainFeature
 import PeekFeature
 import _ComposableArchitecture
 
+/// Peek: opening a link or tab in a Peek over its window, closing it and promoting it to a tab.
+/// An action group on the app's state (`CombineReducers(filter:)`).
+@CasePathable
+public enum PeekPresentationAction: Sendable {
+	case ui(UI)
+	case event(Event)
+	case delegate(Delegate)
+	case observation(Observation)
+
+	case resetPeekPresentation(UUID, tabID: BrowserCore.Tab.ID, generation: Int)
+
+	case finishResetPeekPresentation(UUID, tabID: BrowserCore.Tab.ID, generation: Int)
+
+	/// Shows a page's new tab, the engine's own page with its opener, in a Peek over `source`
+	/// (DEV-1312).
+	case peekNewContents(BrowserCore.Tab, PeekFeature.Source, origin: CGPoint?)
+
+	@CasePathable
+	public enum UI: Sendable {
+		case peekURL(URL, sourceWindowID: UUID, sourcePaneID: UUID)
+
+		case peekURLFromSource(URL, PeekFeature.Source, origin: CGPoint? = nil)
+
+		case peekTab(BrowserCore.Tab.ID, sourceWindowID: UUID, sourcePaneID: UUID)
+
+		case dismissPeek(windowID: UUID)
+
+		case promotePeek(windowID: UUID, destination: PeekDestination)
+	}
+
+	@CasePathable
+	public enum Event: Sendable {
+		case peekPromotionFailed(UUID, String, automationRequestID: UUID? = nil)
+
+		case peekPromotionReady(UUID, PeekDestination, automationRequestID: UUID? = nil)
+
+		case peekReleased(UUID, automationRequestID: UUID? = nil)
+	}
+
+	@CasePathable
+	public enum Delegate: Sendable {}
+
+	@CasePathable
+	public enum Observation: Sendable {}
+}
+
 /// Owns page transfers; a Peek never becomes a second organization or renderer owner.
 @Reducer
 internal struct PeekPresentation {
@@ -26,85 +72,150 @@ internal struct PeekPresentation {
 	@Dependency(\.uuid)
 	private var uuid
 
+	/// Asks a Little Arx window that hosts a closing Peek to close, in the same action. Built on
+	/// its first use, once for this instance.
+	private let littleArx = LittleArxFeature().cached()
+
 	internal init() {}
 
 	internal var body: some ReducerOf<Self> {
-		Pullback(\.resetPeekPresentation) { state, value in
-			let (id, tabID, generation) = value
-			guard
-				let peek = state.peeks[id: id],
-				!peek.isTemporary,
-				peek.tab.id == tabID,
-				peek.viewer.generation == generation,
-				peek.phase == .idle
-			else { return .none }
-			return .run { @MainActor [engine] send in
-				guard engine.snapshot(tabID) == nil else { return }
-				send(.finishResetPeekPresentation(id, tabID: tabID, generation: generation))
+		CombineReducers(filter: \.peekPresentation) {
+			Pullback(\.peekPresentation.resetPeekPresentation) { state, value in
+				let (id, tabID, generation) = value
+				guard
+					let peek = state.peeks[id: id],
+					!peek.isTemporary,
+					peek.tab.id == tabID,
+					peek.viewer.generation == generation,
+					peek.phase == .idle
+				else { return .none }
+				return .run { @MainActor [engine] send in
+					guard engine.snapshot(tabID) == nil else { return }
+					send(.peekPresentation(.finishResetPeekPresentation(id, tabID: tabID, generation: generation)))
+				}
 			}
-		}
 
-		Pullback(\.finishResetPeekPresentation) { state, value in
-			let (id, tabID, generation) = value
-			guard
-				let peek = state.peeks[id: id],
-				!peek.isTemporary,
-				peek.tab.id == tabID,
-				peek.viewer.generation == generation,
-				peek.phase == .idle
-			else { return .none }
-			return .merge(.cancel(id: PeekPromotionID(id: id)), release(id, transition: .dismiss, state: &state))
-		}
+			Pullback(\.peekPresentation.finishResetPeekPresentation) { state, value in
+				let (id, tabID, generation) = value
+				guard
+					let peek = state.peeks[id: id],
+					!peek.isTemporary,
+					peek.tab.id == tabID,
+					peek.viewer.generation == generation,
+					peek.phase == .idle
+				else { return .none }
+				return .merge(.cancel(id: PeekPromotionID(id: id)), release(id, transition: .dismiss, state: &state))
+			}
 
-		Pullback(\.ui.peekURL) { state, value in
-			let (url, windowID, paneID) = value
-			guard
-				let source = state.peekSource(windowID: windowID, paneID: paneID),
-				PeekFeature.previewURL(url.absoluteString) != nil
-			else { return .none }
+			Pullback(\.peekPresentation.ui.peekURL) { state, value in
+				let (url, windowID, paneID) = value
+				guard
+					let source = state.peekSource(windowID: windowID, paneID: paneID),
+					PeekFeature.previewURL(url.absoluteString) != nil
+				else { return .none }
 
-			return request(.init(source: source, content: .url(url)), state: &state)
-		}
+				return request(.init(source: source, content: .url(url)), state: &state)
+			}
 
-		Pullback(\.ui.peekURLFromSource) { state, value in
-			let (url, source, origin) = value
-			guard
-				state.peekSourceIsAvailable(source),
-				PeekFeature.previewURL(url.absoluteString) != nil
-			else { return .none }
+			Pullback(\.peekPresentation.ui.peekURLFromSource) { state, value in
+				let (url, source, origin) = value
+				guard
+					state.peekSourceIsAvailable(source),
+					PeekFeature.previewURL(url.absoluteString) != nil
+				else { return .none }
 
-			return request(.init(source: source, content: .url(url), origin: origin), state: &state)
-		}
+				return request(.init(source: source, content: .url(url), origin: origin), state: &state)
+			}
 
-		Pullback(\.peekNewContents) { state, value in
-			let (tab, source, origin) = value
-			guard
-				state.peekSourceIsAvailable(source),
-				tab.profileID == source.profileID,
-				!state.containsTab(tab.id),
-				PeekFeature.previewURL(tab.restoration.url.absoluteString) != nil
-			else { return .none }
+			Pullback(\.peekPresentation.peekNewContents) { state, value in
+				let (tab, source, origin) = value
+				guard
+					state.peekSourceIsAvailable(source),
+					tab.profileID == source.profileID,
+					!state.containsTab(tab.id),
+					PeekFeature.previewURL(tab.restoration.url.absoluteString) != nil
+				else { return .none }
 
-			return request(.init(source: source, content: .newContents(tab), origin: origin), state: &state)
-		}
+				return request(.init(source: source, content: .newContents(tab), origin: origin), state: &state)
+			}
 
-		Pullback(\.ui.peekTab) { state, value in
-			let (tabID, windowID, paneID) = value
-			guard let source = state.peekSource(windowID: windowID, paneID: paneID)
-			else { return .none }
-			return request(.init(source: source, content: .tab(tabID)), state: &state)
-		}
+			Pullback(\.peekPresentation.ui.peekTab) { state, value in
+				let (tabID, windowID, paneID) = value
+				guard let source = state.peekSource(windowID: windowID, paneID: paneID)
+				else { return .none }
+				return request(.init(source: source, content: .tab(tabID)), state: &state)
+			}
 
-		Pullback(\.ui.dismissPeek) { state, windowID in
-			guard let peek = state.peeks.first(where: { $0.source.windowID == windowID })
-			else { return .none }
-			return .send(.peeks(.element(id: peek.id, action: .ui(.close))))
-		}
+			Pullback(\.peekPresentation.ui.dismissPeek) { state, windowID in
+				guard let peek = state.peeks.first(where: { $0.source.windowID == windowID })
+				else { return .none }
+				return .send(.peeks(.element(id: peek.id, action: .ui(.close))))
+			}
 
-		Pullback(\.ui.promotePeek) { state, value in
-			guard let peek = state.peeks.first(where: { $0.source.windowID == value.0 })
-			else { return .none }
-			return .send(.peeks(.element(id: peek.id, action: .ui(.promote(value.1)))))
+			Pullback(\.peekPresentation.ui.promotePeek) { state, value in
+				guard let peek = state.peeks.first(where: { $0.source.windowID == value.0 })
+				else { return .none }
+				return .send(.peeks(.element(id: peek.id, action: .ui(.promote(value.1)))))
+			}
+
+			Pullback(\.peekPresentation.event.peekPromotionFailed) { state, value in
+				let (id, message, requestID) = value
+				guard state.automationHostCallbackIsCurrent(id, requestID: requestID)
+				else { return .none }
+				state.failAutomationHostTransition(id, requestID: requestID, failure: .engineFailed)
+				return .send(.peeks(.element(id: id, action: .event(.promotionFailed(message)))))
+			}
+
+			Pullback(\.peekPresentation.event.peekPromotionReady) { state, value in
+				let (id, destination, requestID) = value
+				guard state.automationHostCallbackIsCurrent(id, requestID: requestID)
+				else { return .none }
+				guard let peek = state.peeks[id: id], peek.phase == .promoting
+				else { return .none }
+				if state.automation.hostTransitions[id] != nil {
+					let snapshotIDs = state.automationSnapshotTabIDs
+					let snapshots = MainActor.assumeIsolated { [engine] in
+						Dictionary(uniqueKeysWithValues: snapshotIDs.compactMap { id in engine.snapshot(id).map { (id, $0) } })
+					}
+					guard state.automationAllowsHostTransition(id, requestID: requestID, snapshots: snapshots, now: now)
+					else { return failure(id, state: &state) }
+				}
+				guard state.peekSourceIsAvailable(peek.source)
+				else { return failure(id, state: &state) }
+				return release(id, transition: .promote(destination), state: &state)
+			}
+
+			Pullback(\.peekPresentation.event.peekReleased) { state, value in
+				let (id, requestID) = value
+				if case .promote = state.peekTransitions[id] {
+					guard state.automationHostCallbackIsCurrent(id, requestID: requestID)
+					else { return .none }
+				}
+				guard
+					let peek = state.peeks[id: id],
+					let transition = state.peekTransitions.removeValue(forKey: id)
+				else { return .none }
+
+				if case let .promote(destination) = transition {
+					if state.automation.hostTransitions[id] != nil {
+						let snapshotIDs = state.automationSnapshotTabIDs
+						let snapshots = MainActor.assumeIsolated { [engine] in
+							Dictionary(uniqueKeysWithValues: snapshotIDs.compactMap { id in engine.snapshot(id).map { (id, $0) } })
+						}
+						guard state.automationAllowsHostTransition(id, requestID: requestID, snapshots: snapshots, now: now)
+						else { return failure(id, state: &state) }
+					}
+					return completePromotion(peek, destination: destination, requestID: requestID, state: &state)
+				}
+
+				state.peeks.remove(id: id)
+				state.releaseLittlePeek(peek)
+				state.peekReplacements[id] = nil
+				let closedHost = state.closingPeekHosts.remove(peek.source.windowID) != nil
+				if closedHost { return closeHost(peek.source, state: &state) }
+				if case let .replace(request) = transition { return start(request, state: &state) }
+				return restoreFocus(peek.source, state: &state)
+			}
 		}
 
 		Pullback(\.peeks) { state, action in
@@ -134,12 +245,12 @@ internal struct PeekPresentation {
 					do {
 						try await engine.open(tab)
 						try Task.checkCancellation()
-						await send(.event(.peekPromotionReady(id, destination, automationRequestID: requestID)))
+						await send(.peekPresentation(.event(.peekPromotionReady(id, destination, automationRequestID: requestID))))
 					} catch is CancellationError {
 						return
 					} catch {
 						guard !Task.isCancelled else { return }
-						await send(.event(.peekPromotionFailed(id, String.localized(.appUI.peek.promotionFailed), automationRequestID: requestID)))
+						await send(.peekPresentation(.event(.peekPromotionFailed(id, String.localized(.appUI.peek.promotionFailed), automationRequestID: requestID))))
 					}
 				}
 				.cancellable(id: PeekPromotionID(id: id))
@@ -154,65 +265,6 @@ internal struct PeekPresentation {
 
 			default: return .none
 			}
-		}
-
-		Pullback(\.event.peekPromotionFailed) { state, value in
-			let (id, message, requestID) = value
-			guard state.automationHostCallbackIsCurrent(id, requestID: requestID)
-			else { return .none }
-			state.failAutomationHostTransition(id, requestID: requestID, failure: .engineFailed)
-			return .send(.peeks(.element(id: id, action: .event(.promotionFailed(message)))))
-		}
-
-		Pullback(\.event.peekPromotionReady) { state, value in
-			let (id, destination, requestID) = value
-			guard state.automationHostCallbackIsCurrent(id, requestID: requestID)
-			else { return .none }
-			guard let peek = state.peeks[id: id], peek.phase == .promoting
-			else { return .none }
-			if state.automation.hostTransitions[id] != nil {
-				let snapshotIDs = state.automationSnapshotTabIDs
-				let snapshots = MainActor.assumeIsolated {
-					Dictionary(uniqueKeysWithValues: snapshotIDs.compactMap { id in engine.snapshot(id).map { (id, $0) } })
-				}
-				guard state.automationAllowsHostTransition(id, requestID: requestID, snapshots: snapshots, now: now)
-				else { return failure(id, state: &state) }
-			}
-			guard state.peekSourceIsAvailable(peek.source)
-			else { return failure(id, state: &state) }
-			return release(id, transition: .promote(destination), state: &state)
-		}
-
-		Pullback(\.event.peekReleased) { state, value in
-			let (id, requestID) = value
-			if case .promote = state.peekTransitions[id] {
-				guard state.automationHostCallbackIsCurrent(id, requestID: requestID)
-				else { return .none }
-			}
-			guard
-				let peek = state.peeks[id: id],
-				let transition = state.peekTransitions.removeValue(forKey: id)
-			else { return .none }
-
-			if case let .promote(destination) = transition {
-				if state.automation.hostTransitions[id] != nil {
-					let snapshotIDs = state.automationSnapshotTabIDs
-					let snapshots = MainActor.assumeIsolated {
-						Dictionary(uniqueKeysWithValues: snapshotIDs.compactMap { id in engine.snapshot(id).map { (id, $0) } })
-					}
-					guard state.automationAllowsHostTransition(id, requestID: requestID, snapshots: snapshots, now: now)
-					else { return failure(id, state: &state) }
-				}
-				return completePromotion(peek, destination: destination, requestID: requestID, state: &state)
-			}
-
-			state.peeks.remove(id: id)
-			state.releaseLittlePeek(peek)
-			state.peekReplacements[id] = nil
-			let closedHost = state.closingPeekHosts.remove(peek.source.windowID) != nil
-			if closedHost { return closeHost(peek.source, state: &state) }
-			if case let .replace(request) = transition { return start(request, state: &state) }
-			return restoreFocus(peek.source, state: &state)
 		}
 
 		// Child reducers have already applied changes. Never bind an orphaned preview to a new pane.
@@ -347,7 +399,7 @@ internal struct PeekPresentation {
 				await surface.release(tabID)
 				if closesTemporary { await engine.close(tabID) }
 				guard !Task.isCancelled else { return }
-				await send(.event(.peekReleased(id, automationRequestID: requestID)))
+				await send(.peekPresentation(.event(.peekReleased(id, automationRequestID: requestID))))
 			}
 		).cancellable(id: PeekHandoffID(id: id))
 	}
@@ -513,7 +565,7 @@ internal struct PeekPresentation {
 			else { return .none }
 
 			// Start the original page's approval now, before another action can replace it.
-			let effect = LittleArxFeature()._reduce(into: &little, action: .ui(.close))
+			let effect = littleArx._reduce(into: &little, action: .ui(.close))
 			state.littleWindows[id: source.windowID] = little
 			return effect.map { .littleWindows(.element(id: source.windowID, action: $0)) }
 		}

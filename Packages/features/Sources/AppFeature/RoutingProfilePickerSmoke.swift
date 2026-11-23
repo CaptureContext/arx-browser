@@ -52,7 +52,7 @@ internal enum RoutingProfilePickerSmoke {
 
 		// Return opens the link once, in Little Arx, in the most recent profile. A second link
 		// that arrived with it then asks, and keeps the keyboard while the first one opens.
-		store.send(.ui(.routeURLs([urls[2], urls[3]], override: .init(scope: .ask))))
+		store.send(.routing(.ui(.routeURLs([urls[2], urls[3]], override: .init(scope: .ask)))))
 		let third = try await waitForPanel(urls[2], store: store, panel: panel, render: render)
 		let option = try required(third.selection, else: .wrongOrder)
 		try await press(keyCode: 36, characters: "\r", panel: panel)
@@ -98,7 +98,7 @@ internal enum RoutingProfilePickerSmoke {
 		panel: () -> NSWindow?,
 		render: () -> Void
 	) async throws -> RoutingProfilePicker {
-		store.send(.ui(.routeURLs([url], override: .init(scope: .ask))))
+		store.send(.routing(.ui(.routeURLs([url], override: .init(scope: .ask)))))
 		return try await waitForPanel(url, store: store, panel: panel, render: render)
 	}
 

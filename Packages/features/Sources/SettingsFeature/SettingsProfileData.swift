@@ -3,153 +3,136 @@ import BrowserEngineClient
 import Foundation
 import _ComposableArchitecture
 
-/// A profile's Clear Browsing Data sheet and its downloads folder (DEV-647), from
-/// its Profiles page. Only profiles Settings lists can use them; private profiles
-/// never appear there. A private window follows the downloads folder of the profile
-/// it was opened from (DEV-729).
+/// A profile's data on its page: Browsing History (`SettingsHistory`), the downloads folder and
+/// Clear Browsing Data (`SettingsProfileDownloads`), and the saved passwords, autofill
+/// (`SettingsSavedPasswords`) and site settings (`SettingsSiteSettings`) sheets, which share this
+/// group's domain. A sheet opens only for a profile Settings lists, which the parent hands in
+/// (`profilesChanged`); AppFeature handles the delegates.
 @Reducer
-internal struct SettingsProfileData {
-	internal typealias State = SettingsFeature.State
-	internal typealias Action = SettingsFeature.Action
+public struct SettingsProfileData {
+	@ObservableState
+	public struct State: Equatable {
+		/// The profiles Settings lists. The parent's `extensionProfiles` reads and writes them.
+		public var profiles: [Profile]
+		public var historyStatus: [Profile.ID: HistoryStatus]
+		public var pendingHistoryClearID: Profile.ID?
+		public var historyRemovalError: String?
 
-	@Dependency(\.browserEngine)
-	private var engine
+		/// One profile's saved passwords, while its sheet is open.
+		public var savedPasswords: SavedPasswordsFeature.State?
 
-	internal var body: some ReducerOf<Self> {
-		Pullback(\.ui.showClearBrowsingData) { state, id in
-			guard let profile = state.extensionProfiles.first(where: { $0.id == id })
-			else { return .none }
+		/// One profile's addresses and payment cards (DEV-893).
+		public var autofillData: AutofillDataFeature.State?
 
-			state.clearBrowsingData = .init(profileID: profile.id, profileName: profile.name)
-			return .none
-		}
+		/// One profile's site permissions and zoom, while its sheet is open.
+		public var siteSettings: SiteSettingsFeature.State?
 
-		Pullback(\.ui.clearBrowsingDataPresented) { state, isPresented in
-			guard !isPresented, state.clearBrowsingData?.isClearing != true else { return .none }
+		/// One profile's Clear Browsing Data, while its sheet is open.
+		public var clearBrowsingData: ClearBrowsingDataFeature.State?
 
-			state.clearBrowsingData = nil
-			return .none
-		}
+		/// Each listed profile's downloads folder, once its page has read it.
+		public var downloadSettings: [Profile.ID: DownloadSettings]
 
-		Pullback(\.clearBrowsingData.delegate.dismiss) { state in
-			state.clearBrowsingData = nil
-			return .none
-		}
+		/// Why a profile's downloads folder couldn't be read or changed.
+		public var downloadSettingsNotice: [Profile.ID: ProfileDataFailure]
 
-		Pullback(\.clearBrowsingData.delegate.clearHistory) { _, value in
-			let (id, since) = value
-			guard let since else { return .send(.delegate(.clearHistory(id))) }
-			return .send(.delegate(.clearHistorySince(id, since)))
-		}
+		/// Profiles with a downloads-folder change in flight; another waits for it.
+		public var downloadSettingsChanging: Set<Profile.ID>
 
-		Pullback(\.clearBrowsingData.delegate.clearedSiteData) { _, id in
-			.send(.delegate(.clearedSiteData(id)))
-		}
-
-		// A profile that went away takes its sheet and folder with it.
-		Pullback(\.configureExtensions) { state, profiles in
-			let ids = Set(profiles.map(\.id))
-			state.downloadSettings = state.downloadSettings.filter { ids.contains($0.key) }
-			state.downloadSettingsNotice = state.downloadSettingsNotice.filter { ids.contains($0.key) }
-			state.downloadSettingsChanging.formIntersection(ids)
-			guard
-				let id = state.clearBrowsingData?.profileID,
-				!ids.contains(id)
-			else { return .none }
-
-			state.clearBrowsingData = nil
-			return .none
-		}
-
-		Pullback(\.ui.loadDownloadSettings) { _, id in
-			load(id)
-		}
-
-		Pullback(\.ui.chooseDownloadFolder) { state, value in
-			let (id, folder) = value
-			let asks = state.downloadSettings[id]?.asksWhereToSave ?? false
-			return change(id, folder: folder, asks: asks, state: &state)
-		}
-
-		Pullback(\.ui.asksWhereToSave) { state, value in
-			let (id, asks) = value
-			return change(id, folder: nil, asks: asks, state: &state)
-		}
-
-		Pullback(\.ui.resetDownloadFolder) { state, id in
-			guard let settings = state.downloadSettings[id] else { return .none }
-			return change(id, folder: settings.defaultDirectory, asks: settings.asksWhereToSave, state: &state)
-		}
-
-		Pullback(\.event.downloadSettingsChangeFinished) { state, id in
-			state.downloadSettingsChanging.remove(id)
-			return .none
-		}
-
-		Pullback(\.event.downloadSettingsLoaded) { state, value in
-			let (id, result) = value
-			guard state.extensionProfiles.contains(where: { $0.id == id }) else { return .none }
-
-			switch result {
-			case let .success(settings):
-				state.downloadSettings[id] = settings
-				state.downloadSettingsNotice[id] = nil
-			case let .failure(failure):
-				state.downloadSettingsNotice[id] = failure
-			}
-			return .none
+		public init() {
+			self.profiles = []
+			self.historyStatus = [:]
+			self.pendingHistoryClearID = nil
+			self.historyRemovalError = nil
+			self.savedPasswords = nil
+			self.autofillData = nil
+			self.siteSettings = nil
+			self.clearBrowsingData = nil
+			self.downloadSettings = [:]
+			self.downloadSettingsNotice = [:]
+			self.downloadSettingsChanging = []
 		}
 	}
 
-	private func load(_ id: Profile.ID) -> Effect<Action> {
-		.run { [engine] send in
-			let result: Result<DownloadSettings, ProfileDataFailure>
-			do throws(ProfileDataFailure) {
-				result = .success(try await engine.downloadSettings(id))
-			} catch {
-				result = .failure(error)
-			}
-			await send(.event(.downloadSettingsLoaded(id, result)))
+	@CasePathable
+	public enum Action: Sendable {
+		case savedPasswords(SavedPasswordsFeature.Action)
+		case autofillData(AutofillDataFeature.Action)
+		case siteSettings(SiteSettingsFeature.Action)
+		case clearBrowsingData(ClearBrowsingDataFeature.Action)
+
+		/// The profiles Settings lists changed: a sheet whose profile went closes, and the others'
+		/// entries are forgotten. The parent runs it as it takes the list.
+		case profilesChanged([Profile])
+		case ui(UI)
+		case event(Event)
+		case delegate(Delegate)
+		case observation(Observation)
+
+		@CasePathable
+		public enum UI: Sendable {
+			case requestClearHistory(Profile.ID)
+			case cancelClearHistory
+			case confirmClearHistory
+			case retryHistory(Profile.ID)
+
+			/// Opens a listed profile's saved passwords.
+			case showSavedPasswords(Profile.ID)
+			case savedPasswordsPresented(Bool)
+
+			/// A profile's addresses and payment cards (DEV-893).
+			case showAutofill(Profile.ID)
+			case autofillPresented(Bool)
+
+			/// Opens a listed profile's site permissions and zoom.
+			case showSiteSettings(Profile.ID)
+			case siteSettingsPresented(Bool)
+
+			/// Opens a listed profile's Clear Browsing Data.
+			case showClearBrowsingData(Profile.ID)
+			case clearBrowsingDataPresented(Bool)
+
+			/// Reads a listed profile's downloads folder.
+			case loadDownloadSettings(Profile.ID)
+			case chooseDownloadFolder(Profile.ID, URL)
+			case asksWhereToSave(Profile.ID, Bool)
+
+			/// Goes back to the folder a new profile starts with.
+			case resetDownloadFolder(Profile.ID)
 		}
-		.cancellable(id: DownloadSettingsID(id), cancelInFlight: true)
+
+		@CasePathable
+		public enum Event: Sendable {
+			case downloadSettingsLoaded(Profile.ID, Result<DownloadSettings, ProfileDataFailure>)
+			case downloadSettingsChangeFinished(Profile.ID)
+		}
+
+		@CasePathable
+		public enum Delegate: Sendable {
+			case clearHistory(Profile.ID)
+
+			/// Removes history entries last visited at or after a moment (DEV-647).
+			case clearHistorySince(Profile.ID, Date)
+
+			/// A profile's cookies or cache were cleared (DEV-1142).
+			case clearedSiteData(Profile.ID)
+			case retryHistory(Profile.ID)
+		}
+
+		@CasePathable
+		public enum Observation: Sendable {}
 	}
 
-	private func change(
-		_ id: Profile.ID,
-		folder: URL?,
-		asks: Bool,
-		state: inout State
-	) -> Effect<Action> {
-		// The engine applies changes as they finish, and a new folder is checked on
-		// disk first, so another change is ignored (its controls are disabled) until
-		// this one has finished, rather than racing it.
-		guard
-			state.downloadSettings[id]?.isManaged != true,
-			!state.downloadSettingsChanging.contains(id)
-		else { return .none }
+	public init() {}
 
-		state.downloadSettingsChanging.insert(id)
-		state.downloadSettingsNotice[id] = nil
-		return .run { [engine] send in
-			do throws(ProfileDataFailure) {
-				let settings = try await engine.changeDownloadSettings(id, folder, asks)
-				await send(.event(.downloadSettingsLoaded(id, .success(settings))))
-			} catch {
-				// A refused change leaves Settings showing what Chromium has, then why.
-				if let fresh = try? await engine.downloadSettings(id) {
-					await send(.event(.downloadSettingsLoaded(id, .success(fresh))))
-				}
-				await send(.event(.downloadSettingsLoaded(id, .failure(error))))
-			}
-			await send(.event(.downloadSettingsChangeFinished(id)))
-		}
-	}
-}
-
-private struct DownloadSettingsID: Hashable {
-	internal var profileID: Profile.ID
-
-	internal init(_ id: Profile.ID) {
-		self.profileID = id
+	public var body: some ReducerOf<Self> {
+		SettingsHistory().cached()
+		SettingsSavedPasswords().cached()
+			.ifLet(\.savedPasswords, action: \.savedPasswords) { SavedPasswordsFeature().cached() }
+			.ifLet(\.autofillData, action: \.autofillData) { AutofillDataFeature().cached() }
+		SettingsSiteSettings().cached()
+			.ifLet(\.siteSettings, action: \.siteSettings) { SiteSettingsFeature().cached() }
+		SettingsProfileDownloads().cached()
+			.ifLet(\.clearBrowsingData, action: \.clearBrowsingData) { ClearBrowsingDataFeature().cached() }
 	}
 }

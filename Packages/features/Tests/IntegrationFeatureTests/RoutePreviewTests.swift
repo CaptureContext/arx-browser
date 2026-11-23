@@ -210,15 +210,15 @@ internal struct RoutePreviewTests {
 			$0.browserEngine.prepareProfile = { _ in }
 			$0.browserEngine.open = { opened.append($0) }
 		}
-		await store.send(.event(.routingReady)).finish()
+		await store.send(.routing(.event(.routingReady))).finish()
 		expectNoDifference(opened, [])
 		guard case .failed = store.routingInbox.requests.first?.status else {
 			Issue.record("Changed destination must remain retryable")
 			return
 		}
-		await store.send(.ui(.retryRoute(UUID(80)))).finish()
+		await store.send(.routing(.ui(.retryRoute(UUID(80))))).finish()
 		expectNoDifference(opened, [])
-		await store.send(.ui(.chooseRouteDestination(UUID(80), .init(scope: .space(space.id))))).finish()
+		await store.send(.routing(.ui(.chooseRouteDestination(UUID(80), .init(scope: .space(space.id)))))).finish()
 		expectNoDifference(opened.first?.profileID, initial.workspace.profiles[0].id)
 		expectNoDifference(store.routingInbox.requests, [])
 	}
@@ -255,7 +255,7 @@ internal struct RoutePreviewTests {
 		let store = Store(initialState: initial) { AppFeature() } withDependencies: {
 			$0.browserEngine.close = { closed.append($0) }
 		}
-		await store.send(.event(.routedSessionReady(UUID(80), target, tab))).finish()
+		await store.send(.routing(.event(.routedSessionReady(UUID(80), target, tab)))).finish()
 		expectNoDifference(closed, [tab.id])
 		expectNoDifference(store.littleWindows, [])
 		expectNoDifference(store.workspace, initial.workspace)
@@ -286,7 +286,7 @@ internal struct RoutePreviewTests {
 			Issue.record("Failure must preserve the request")
 			return
 		}
-		await store.send(.ui(.retryRoute(pending.id))).finish()
+		await store.send(.routing(.ui(.retryRoute(pending.id)))).finish()
 		expectNoDifference(opens, 2)
 		expectNoDifference(store.littleWindows.first?.tab.restoration.url, preview.candidate.url)
 		expectNoDifference(store.littleWindows.first?.spaceID, pending.expectedTarget?.spaceID)

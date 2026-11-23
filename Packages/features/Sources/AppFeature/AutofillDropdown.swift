@@ -189,9 +189,9 @@ internal final class AutofillDropdown {
 
 		switch list {
 		case .passwords:
-			store.send(.settings(.ui(.showSavedPasswords(profileID))))
+			store.send(.settings(.profileData(.ui(.showSavedPasswords(profileID)))))
 		case .addresses, .cards:
-			store.send(.settings(.ui(.showAutofill(profileID))))
+			store.send(.settings(.profileData(.ui(.showAutofill(profileID)))))
 		}
 	}
 

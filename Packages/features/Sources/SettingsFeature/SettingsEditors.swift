@@ -5,9 +5,9 @@ import _ComposableArchitecture
 
 /// The app-wide window background. Profiles and spaces build on it.
 internal struct AppearanceSettingsSection: View {
-	internal let store: StoreOf<SettingsFeature>
+	internal let store: StoreOf<SettingsAppearance>
 
-	internal init(store: StoreOf<SettingsFeature>) {
+	internal init(store: StoreOf<SettingsAppearance>) {
 		self.store = store
 	}
 

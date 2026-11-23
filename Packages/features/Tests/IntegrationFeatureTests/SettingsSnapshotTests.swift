@@ -396,7 +396,7 @@ internal struct SettingsSnapshotTests {
 		Self.fillLists(state, organization: organization)
 
 		// Arx launched with reading mode off, so turning it on waits for Relaunch.
-		state.launchFeatureFlags = [.readingMode: false]
+		state.advanced.launchFeatureFlags = [.readingMode: false]
 		let store = Store(initialState: state) {
 			SettingsFeature()
 		} withDependencies: {
@@ -519,7 +519,7 @@ internal struct SettingsSnapshotTests {
 		let organization = IntegrationFeatureTests().fixture()
 		var state = SettingsFeature.State()
 		state.category = .general
-		state.newTabsAtTopAvailable = newTabsAtTop
+		state.generalPane.newTabsAtTopAvailable = newTabsAtTop
 		state.$general.withLock { general in
 			general.openedTabPlacement = .top
 			general.newTabPlacement = .bottom
@@ -731,8 +731,15 @@ internal struct SettingsSnapshotTests {
 	@Test(arguments: [false, true])
 	internal func searchShortcutEditor(dark: Bool) throws {
 		let store = Store(initialState: SettingsFeature.State()) { SettingsFeature() }
-		store.send(.ui(.addShortcut))
-		try writeView(SearchShortcutEditor(store: store, isNew: true), name: "settings-form-search-new", dark: dark)
+		store.send(.searchShortcutsPage(.ui(.addShortcut)))
+		try writeView(
+			SearchShortcutEditor(
+				store: store.scope(state: \.searchShortcutsPage, action: \.searchShortcutsPage),
+				isNew: true
+			),
+			name: "settings-form-search-new",
+			dark: dark
+		)
 	}
 
 	/// DEV-1001: Settings › Advanced's site form, new, edited with a message, and for a kept-loaded
@@ -745,18 +752,18 @@ internal struct SettingsSnapshotTests {
 		let store = Store(initialState: state) { SettingsFeature() }
 		switch name {
 		case "webkit-new":
-			store.send(.ui(.siteDraft(.new(.webKit, profileID: nil))))
+			store.send(.advanced(.ui(.siteDraft(.new(.webKit, profileID: nil)))))
 
 		case "webkit-edit-duplicate":
-			store.send(.ui(.siteDraft(.edit(.webKit, site: "max.com", profileID: nil))))
-			if var draft = store.siteDraft {
+			store.send(.advanced(.ui(.siteDraft(.edit(.webKit, site: "max.com", profileID: nil)))))
+			if var draft = store.advanced.siteDraft {
 				draft.site = "netflix.com"
-				store.send(.ui(.siteDraft(.changed(draft))))
+				store.send(.advanced(.ui(.siteDraft(.changed(draft)))))
 			}
-			store.send(.ui(.siteDraft(.save)))
+			store.send(.advanced(.ui(.siteDraft(.save))))
 
 		default:
-			store.send(.ui(.siteDraft(.new(.keptLoaded, profileID: organization.profiles.first?.id))))
+			store.send(.advanced(.ui(.siteDraft(.new(.keptLoaded, profileID: organization.profiles.first?.id)))))
 		}
 
 		// Two profiles, so the kept-loaded form shows its profile picker.
@@ -764,7 +771,11 @@ internal struct SettingsSnapshotTests {
 		if profiles.count < 2 {
 			profiles.append(Profile(id: .init(rawValue: UUID()), name: "Personal"))
 		}
-		try writeView(SettingsSiteForm(store: store, profiles: profiles), name: "settings-form-\(name)", dark: dark)
+		try writeView(
+			SettingsSiteForm(store: store.scope(state: \.advanced, action: \.advanced), profiles: profiles),
+			name: "settings-form-\(name)",
+			dark: dark
+		)
 	}
 
 	/// DEV-1001: Advanced's two site lists, on their pages (DEV-1114), with their Add Site… buttons.
@@ -777,7 +788,7 @@ internal struct SettingsSnapshotTests {
 		let store = Store(initialState: state) { SettingsFeature() }
 		try writeView(
 			VStack(spacing: 16) {
-				SettingsWebKitSitesView(store: store)
+				SettingsWebKitSitesView(store: store.scope(state: \.advanced, action: \.advanced))
 				SettingsKeptLoadedSitesView(store: store, organization: organization)
 			}
 			.padding(20)
@@ -814,7 +825,7 @@ internal struct SettingsSnapshotTests {
 		state.category = .general
 		state.page = .searchShortcuts
 		let store = Store(initialState: state) { SettingsFeature() }
-		store.send(.ui(.bangQueryChanged(query)))
+		store.send(.searchShortcutsPage(.ui(.bangQueryChanged(query))))
 		try writeSettings(
 			store,
 			organization: IntegrationFeatureTests().fixture(),
@@ -848,7 +859,7 @@ internal struct SettingsSnapshotTests {
 		let organization = IntegrationFeatureTests().fixture()
 		var state = SettingsFeature.State()
 		state.category = .shortcuts
-		state.shortcutQuery = search == "query" ? "tab" : ""
+		state.shortcuts.shortcutQuery = search == "query" ? "tab" : ""
 		let store = Store(initialState: state) {
 			SettingsFeature()
 		} withDependencies: {
@@ -948,7 +959,7 @@ internal struct SettingsSnapshotTests {
 		let organization = IntegrationFeatureTests().fixture()
 		var state = SettingsFeature.State()
 		state.category = .shortcuts
-		state.shortcutQuery = query
+		state.shortcuts.shortcutQuery = query
 		state.$keyboardShortcuts.withLock { $0 = [] }
 		state.$shortcutConflictChoices.withLock { $0 = [.init(command: .findNext, resolution: .delayed), .init(command: .findPrevious, resolution: .site)] }
 		let store = Store(initialState: state) {
@@ -1128,18 +1139,18 @@ internal struct SettingsSnapshotTests {
 	internal func modal(_ name: String, dark: Bool) throws {
 		let organization = IntegrationFeatureTests().fixture()
 		var state = SettingsFeature.State()
-		state.organizationEditorIsPresented = true
+		state.organization.organizationEditorIsPresented = true
 		switch name {
-		case "profile-filled": state.organizationEditor = .init(kind: .profile(nil), name: "Work")
+		case "profile-filled": state.organization.organizationEditor = .init(kind: .profile(nil), name: "Work")
 		case "edit-space":
 			let space = organization.spaces[0]
-			state.organizationEditor = .init(kind: .space(space.id), name: space.name)
-		case "remove-space": state.organizationEditor = .init(kind: .removeSpace(organization.spaces[0].id), name: organization.spaces[0].name)
-		default: state.organizationEditor = .init(kind: .profile(nil))
+			state.organization.organizationEditor = .init(kind: .space(space.id), name: space.name)
+		case "remove-space": state.organization.organizationEditor = .init(kind: .removeSpace(organization.spaces[0].id), name: organization.spaces[0].name)
+		default: state.organization.organizationEditor = .init(kind: .profile(nil))
 		}
 		let store = Store(initialState: state) { SettingsFeature() }
 		try writeView(
-			OrganizationEditorView(store: store, organization: organization)
+			OrganizationEditorView(store: store.scope(state: \.organization, action: \.organization), organization: organization)
 				.settingsControls(),
 			name: "modal-\(name)",
 			dark: dark
@@ -1187,12 +1198,12 @@ internal struct SettingsSnapshotTests {
 	internal func linksRuleForm(editing: Bool, dark: Bool) throws {
 		var state = SettingsFeature.State()
 		state.$proxyLinkRules.withLock { $0 = Self.proxyRules }
-		state.proxyLinkEditor = editing
+		state.links.proxyLinkEditor = editing
 		? .init(rule: Self.proxyRules[0])
 		: .init(name: "Posts on a mirror", sourceHosts: "x.com", testURL: "https://x.com/arx/status/1?utm_source=share")
 		let store = Store(initialState: state) { SettingsFeature() }
 		try writeView(
-			ProxyLinkEditorView(store: store),
+			ProxyLinkEditorView(store: store.scope(state: \.links, action: \.links)),
 			name: "links-form-\(editing ? "edit" : "new")",
 			dark: dark
 		)

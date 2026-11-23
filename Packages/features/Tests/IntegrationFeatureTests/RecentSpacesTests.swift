@@ -25,7 +25,7 @@ internal struct RecentSpacesTests {
 			}
 			.recordingRecentSpaces()
 		}
-		await store.send(.processRouteQueue) {
+		await store.send(.routing(.processRouteQueue)) {
 			$0.main.sidebar.selectSpace(first)
 			$0.recentSpaceIDs = [first, second]
 		}

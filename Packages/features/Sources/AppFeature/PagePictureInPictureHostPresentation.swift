@@ -45,7 +45,7 @@ internal struct PagePictureInPictureHostPresentation: ViewModifier {
 						store.state.canPresentTabInPictureInPicture(.init(rawValue: id), in: windowID, engine: engine)
 					},
 					presentTab: { [store] id in
-						store.send(.ui(.presentTabInPictureInPicture(.init(rawValue: id), windowID: windowID)))
+						store.send(.pictureInPicture(.ui(.presentTabInPictureInPicture(.init(rawValue: id), windowID: windowID))))
 					},
 					// A private window's tabs have no media controls (DEV-1106).
 					media: { [store] id in
@@ -73,7 +73,7 @@ internal struct PagePictureInPictureHostPresentation: ViewModifier {
 				guard store.pagePictureInPicture?.tabID == id else { return nil }
 
 				return AnyView(PagePictureInPicturePlaceholder {
-					store.send(.ui(.closePagePictureInPicture(focusesTab: true)))
+					store.send(.pictureInPicture(.ui(.closePagePictureInPicture(focusesTab: true))))
 				})
 			})
 	}

@@ -184,7 +184,7 @@ extension IntegrationFeatureTests {
 		let state = AppFeature.State(main: .init(organization: organization, spaceID: organization.spaces[0].id))
 		let store = TestStore(initialState: state) { AppFeature() }
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.settings(.delegate(.clearedSiteData(profile))))
+		await store.send(.settings(.profileData(.delegate(.clearedSiteData(profile)))))
 		await store.finish()
 
 		_ = await SidebarPageDetails.shared.details(for: key, clients: clients)
@@ -207,8 +207,8 @@ extension IntegrationFeatureTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.settings(.delegate(.clearHistory(profile))))
-		await store.send(.settings(.delegate(.clearHistorySince(profile, Date(timeIntervalSince1970: 50)))))
+		await store.send(.settings(.profileData(.delegate(.clearHistory(profile)))))
+		await store.send(.settings(.profileData(.delegate(.clearHistorySince(profile, Date(timeIntervalSince1970: 50))))))
 		await store.finish()
 
 		expectNoDifference(removed.value, ["\(profile.rawValue) all", "\(profile.rawValue) 50.0"])
@@ -227,7 +227,7 @@ extension IntegrationFeatureTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.settings(.delegate(.changeOrganization(.removeProfile(removedProfile)))))
+		await store.send(.settings(.organization(.delegate(.changeOrganization(.removeProfile(removedProfile))))))
 		await store.finish()
 
 		expectNoDifference(removed.value, [[removedProfile]])

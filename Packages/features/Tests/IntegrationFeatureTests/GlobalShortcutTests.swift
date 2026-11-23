@@ -41,14 +41,14 @@ internal struct GlobalShortcutTests {
 		await store.send(.configureGlobalShortcut) {
 			$0.globalShortcutBinding = BrowserCommand.littleArx.shortcut
 			$0.globalShortcutGeneration = 1
-			$0.settings.globalShortcutMessage = String.localized(.appUI.settings.globalShortcutRegistering)
+			$0.settings.links.globalShortcutMessage = String.localized(.appUI.settings.globalShortcutRegistering)
 		}
 		await store.receive(\.event.globalShortcutStarted)
 		continuation.yield(.failed(-9878))
 		await store.receive(\.event.globalShortcut) {
-			$0.settings.globalShortcutMessage = String.localized(.appUI.settings.globalShortcutFailed(-9878))
+			$0.settings.links.globalShortcutMessage = String.localized(.appUI.settings.globalShortcutFailed(-9878))
 		}
-		await store.send(.settings(.ui(.globalLittleArxEnabled(false)))) {
+		await store.send(.settings(.links(.ui(.globalLittleArxEnabled(false))))) {
 			$0.settings.$linkClicks.withLock { $0.globalLittleArxEnabled = false }
 		}
 
@@ -56,7 +56,7 @@ internal struct GlobalShortcutTests {
 		await store.receive(\.configureGlobalShortcut) {
 			$0.globalShortcutBinding = nil
 			$0.globalShortcutGeneration = 2
-			$0.settings.globalShortcutMessage = nil
+			$0.settings.links.globalShortcutMessage = nil
 		}
 		await store.send(.event(.globalShortcut(1, .registered)))
 		await store.send(.event(.globalShortcut(1, .pressed)))
@@ -93,14 +93,14 @@ internal struct GlobalShortcutTests {
 
 			// Register, release while recording, then register the same binding again.
 			store.send(.configureGlobalShortcut)
-			store.send(.settings(.ui(.recordKeyboardShortcut(.newTab))))
-			store.send(.settings(.ui(.recordKeyboardShortcut(nil))))
+			store.send(.settings(.shortcuts(.ui(.recordKeyboardShortcut(.newTab)))))
+			store.send(.settings(.shortcuts(.ui(.recordKeyboardShortcut(nil)))))
 
 			if !(await eventually {
-				store.globalShortcutBinding != nil && store.settings.globalShortcutMessage == registered
+				store.globalShortcutBinding != nil && store.settings.links.globalShortcutMessage == registered
 			}) { lost += 1 }
 			if !(await eventually { registrations.value.count == 1 && registrations.value.terminated == 0 }) { duplicated += 1 }
-			store.send(.settings(.ui(.recordKeyboardShortcut(.newTab))))
+			store.send(.settings(.shortcuts(.ui(.recordKeyboardShortcut(.newTab)))))
 		}
 
 		#expect(lost == 0)
@@ -114,18 +114,18 @@ internal struct GlobalShortcutTests {
 		state.settings.$linkClicks.withLock { $0.globalLittleArxEnabled = true }
 		state.globalShortcutBinding = BrowserCommand.littleArx.shortcut
 		state.globalShortcutGeneration = 1
-		state.settings.globalShortcutMessage = String.localized(.appUI.settings.globalShortcutRegistered)
+		state.settings.links.globalShortcutMessage = String.localized(.appUI.settings.globalShortcutRegistered)
 		let store = TestStore(initialState: state) {
 			CombineReducers {
 				GlobalShortcuts()
 				Scope(state: \.settings, action: \.settings) { SettingsFeature() }
 			}
 		}
-		await store.send(.settings(.ui(.recordKeyboardShortcut(.newTab)))) { $0.settings.recordingCommand = .newTab }
+		await store.send(.settings(.shortcuts(.ui(.recordKeyboardShortcut(.newTab))))) { $0.settings.shortcuts.recordingCommand = .newTab }
 		await store.receive(\.configureGlobalShortcut) {
 			$0.globalShortcutBinding = nil
 			$0.globalShortcutGeneration = 2
-			$0.settings.globalShortcutMessage = nil
+			$0.settings.links.globalShortcutMessage = nil
 		}
 		await store.send(.event(.globalShortcut(1, .pressed)))
 		expectNoDifference(store.state.settings.keyboardShortcuts.shortcut(for: .littleArx), BrowserCommand.littleArx.shortcut)
@@ -139,7 +139,7 @@ internal struct GlobalShortcutTests {
 		state.settings.$keyboardShortcuts.withLock { $0.setShortcut(nil, for: .littleArx) }
 		let store = TestStore(initialState: state) { GlobalShortcuts() }
 		await store.send(.configureGlobalShortcut) {
-			$0.settings.globalShortcutMessage = String.localized(.appUI.settings.globalShortcutNeedsBinding)
+			$0.settings.links.globalShortcutMessage = String.localized(.appUI.settings.globalShortcutNeedsBinding)
 		}
 	}
 

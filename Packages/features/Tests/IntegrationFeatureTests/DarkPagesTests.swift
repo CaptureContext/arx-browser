@@ -20,7 +20,7 @@ internal struct DarkPagesTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.settings(.ui(.darkPages(.always))))
+		await store.send(.settings(.appearance(.ui(.darkPages(.always)))))
 		#expect(store.state.settings.general.darkPages == .off)
 		#expect(!store.state.main.darkPagesOffered)
 
@@ -30,12 +30,12 @@ internal struct DarkPagesTests {
 		}
 		offered.exhaustivity = .off(showSkippedAssertions: false)
 
-		await offered.send(.settings(.ui(.darkPages(.withTheme))))
+		await offered.send(.settings(.appearance(.ui(.darkPages(.withTheme)))))
 		#expect(availableDocument.preferences.darkPages == .withTheme)
 		#expect(offered.state.main.darkPagesOffered)
 		#expect(offered.state.main.commandCandidates.contains { $0.intent == .command(.darkPage) })
 
-		await offered.send(.settings(.ui(.darkPages(.off))))
+		await offered.send(.settings(.appearance(.ui(.darkPages(.off)))))
 		#expect(!offered.state.main.darkPagesOffered)
 		#expect(!offered.state.main.commandCandidates.contains { $0.intent == .command(.darkPage) })
 	}
@@ -147,7 +147,7 @@ internal struct DarkPagesTests {
 			state.main.viewer.item.tab = tab
 			state.main.viewer.item.navigation = .init(url: tab.restoration.url)
 		}
-		state.settings.darkPagesAvailable = available
+		state.settings.appearance.darkPagesAvailable = available
 		state.reconcileDarkPages()
 		return (state, document)
 	}

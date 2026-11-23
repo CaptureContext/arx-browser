@@ -30,7 +30,7 @@ internal struct CaptureSessionTests {
 		}
 		#expect(!state.main.commandCandidates.contains { $0.intent == .command(.captureViewport) })
 		await store.send(.ui(.command(.captureViewport, .window(state.main.id))))
-		await store.send(.ui(.capturePage(.window(state.main.id), region: false)))
+		await store.send(.capture(.ui(.capturePage(.window(state.main.id), region: false))))
 		await store.finish()
 	}
 
@@ -45,7 +45,7 @@ internal struct CaptureSessionTests {
 				return nil
 			}
 		}
-		await store.send(.ui(.capturePage(.window(state.main.id), source: source, region: false)))
+		await store.send(.capture(.ui(.capturePage(.window(state.main.id), source: source, region: false))))
 		await store.finish()
 	}
 
@@ -111,7 +111,7 @@ internal struct CaptureSessionTests {
 			}
 		}
 		context.store = store
-		await store.send(.ui(.capturePage(.window(state.main.id, paneID: origin), region: false))).finish()
+		await store.send(.capture(.ui(.capturePage(.window(state.main.id, paneID: origin), region: false)))).finish()
 
 		// The page it was for is gone, so the capture ends rather than moving to another page.
 		#expect(store.captureSessions.isEmpty)
@@ -125,9 +125,9 @@ internal struct CaptureSessionTests {
 		let id = UUID(80), token = UUID(81)
 		state.captureSessions.append(.init(id: id, source: source, title: "Page", mode: .visible, sourceGeneration: 0, preparation: token))
 		let store = TestStore(initialState: state) { AppFeature() }
-		await store.send(.event(.capturePrepared(id, UUID(82), .init(navigation: .init(), revision: 7))))
-		await store.send(.ui(.closeCapture(id))) { $0.captureSessions = [] }
-		await store.send(.event(.capturePrepared(id, token, .init(navigation: .init(), revision: 7))))
+		await store.send(.capture(.event(.capturePrepared(id, UUID(82), .init(navigation: .init(), revision: 7)))))
+		await store.send(.capture(.ui(.closeCapture(id)))) { $0.captureSessions = [] }
+		await store.send(.capture(.event(.capturePrepared(id, token, .init(navigation: .init(), revision: 7)))))
 		await store.finish()
 	}
 
@@ -146,8 +146,8 @@ internal struct CaptureSessionTests {
 				$0.uuid = .incrementing
 				$0.browserEngine.snapshot = { _ in .init(navigation: .init(), revision: 7) }
 			}
-			let older = store.send(.prepareCapture(id))
-			let newer = store.send(.prepareCapture(id))
+			let older = store.send(.capture(.prepareCapture(id)))
+			let newer = store.send(.capture(.prepareCapture(id)))
 			await older.finish()
 			await newer.finish()
 
@@ -213,7 +213,7 @@ internal struct CaptureSessionTests {
 			$0.uuid = .incrementing
 			$0.browserEngine.snapshot = { _ in .init(navigation: .init(), revision: 7, documentRevision: 3) }
 		}
-		await store.send(.ui(.capturePage(.window(state.main.id), region: true))).finish()
+		await store.send(.capture(.ui(.capturePage(.window(state.main.id), region: true)))).finish()
 		let session = try #require(store.captureSessions.first)
 		#expect(store.captureSessions.count == 1 && session.id != UUID(80))
 		expectNoDifference(session.mode, .area)
@@ -285,8 +285,8 @@ internal struct CaptureSessionTests {
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
 		let style = DeviceCaptureStyle(isPortrait: true, gradient: 0.3)
-		await store.send(.ui(.captureDevice(.window(state.main.id, paneID: paneID), style)))
-		await store.send(.main(.ui(.developerHeader(.captureDevice(style), paneID))))
+		await store.send(.capture(.ui(.captureDevice(.window(state.main.id, paneID: paneID), style))))
+		await store.send(.main(.panes(.ui(.developerHeader(.captureDevice(style), paneID)))))
 		await store.finish()
 
 		#expect(store.state.captureSessions.isEmpty)
@@ -313,7 +313,7 @@ internal struct CaptureSessionTests {
 		}
 
 		let style = DeviceCaptureStyle(isPortrait: true, gradient: 0.3, isDark: true)
-		await store.send(.main(.ui(.developerHeader(.captureDevice(style), paneID)))).finish()
+		await store.send(.main(.panes(.ui(.developerHeader(.captureDevice(style), paneID))))).finish()
 
 		let session = try #require(store.captureSessions.first)
 		expectNoDifference(session.framing, style)
@@ -328,7 +328,7 @@ internal struct CaptureSessionTests {
 		var state = fixture()
 		state.deviceCaptureEnabled = true
 		let store = Store(initialState: state) { AppFeature() }
-		await store.send(.configureCapture).finish()
+		await store.send(.capture(.configureCapture)).finish()
 		#expect(store.main.deviceCaptureEnabled)
 	}
 

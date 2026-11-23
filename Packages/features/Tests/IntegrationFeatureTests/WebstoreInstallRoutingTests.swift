@@ -92,7 +92,7 @@ extension IntegrationFeatureTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.event(.webstoreInstallRequested(request)))
+		await store.send(.extensions(.event(.webstoreInstallRequested(request))))
 		await store.skipReceivedActions()
 		await store.finish()
 

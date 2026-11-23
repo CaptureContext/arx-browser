@@ -93,7 +93,7 @@ extension IntegrationFeatureTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.ui(.splitTab(nil))).finish()
+		await store.send(.panes(.ui(.splitTab(nil)))).finish()
 		await store.skipReceivedActions()
 		#expect(store.state.viewer.isSplit)
 		#expect(!store.state.commandBar.actionAvailability.opensPeek)
@@ -182,7 +182,7 @@ extension IntegrationFeatureTests {
 		await store.send(.ui(.openCommand(.newTab)))
 		await store.receive(\.commandBar.present)
 		await store.send(.commandBar(.ui(.highlighted(other.id.rawValue.uuidString))))
-		await store.send(.ui(.paneCommand(.copyURL, paneID)))
+		await store.send(.panes(.ui(.paneCommand(.copyURL, paneID))))
 		await store.receive(\.commandBar.ui.actionRequested)
 		await store.receive(\.commandBar.delegate.execute)
 		await store.receive(\.delegate.copyURL, other.restoration.url)
@@ -225,15 +225,15 @@ extension IntegrationFeatureTests {
 		let store = TestStore(initialState: state) { MainFeature() }
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.ui(.paneCommand(.newTab, paneID)))
+		await store.send(.panes(.ui(.paneCommand(.newTab, paneID))))
 		await store.receive(\.commandBar.present)
 		let selected = try #require(store.state.commandBar.selectedID)
-		await store.send(.ui(.paneCommand(.commandBar, paneID)))
+		await store.send(.panes(.ui(.paneCommand(.commandBar, paneID))))
 		await store.receive(\.commandBar.ui.actionsToggled)
 		expectNoDifference(store.state.commandBar.actionPanel?.entryID, selected)
 		#expect(store.state.commandBar.mode == .newTab)
 
-		await store.send(.ui(.paneCommand(.commandBar, paneID)))
+		await store.send(.panes(.ui(.paneCommand(.commandBar, paneID))))
 		await store.receive(\.commandBar.ui.actionsToggled)
 		#expect(store.state.commandBar.actionPanel == nil)
 		#expect(store.state.commandBar.isPresented)
@@ -400,11 +400,11 @@ extension IntegrationFeatureTests {
 		let store = TestStore(initialState: state) {
 			Reduce<AppFeature.State, AppFeature.Action> { state, action in
 				switch action {
-				case let .ui(.openLittleArx(spaceID, target)):
+				case let .littleArx(.ui(.openLittleArx(spaceID, target))):
 					opened.withValue { $0.append("little \(spaceID == organization.spaces[0].id) \(target == url)") }
 					return .none
 
-				case let .ui(.peekURLFromSource(target, source, _)):
+				case let .peekPresentation(.ui(.peekURLFromSource(target, source, _))):
 					opened.withValue { $0.append("peek \(source.paneID == paneID) \(target == url)") }
 					return .none
 
@@ -416,9 +416,9 @@ extension IntegrationFeatureTests {
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
 		await store.send(.main(.delegate(.openInLittleArx(url, organization.spaces[0].id))))
-		await store.receive(\.ui.openLittleArx)
+		await store.receive(\.littleArx.ui.openLittleArx)
 		await store.send(.main(.delegate(.openInPeek(url, paneID: paneID))))
-		await store.receive(\.ui.peekURLFromSource)
+		await store.receive(\.peekPresentation.ui.peekURLFromSource)
 		await store.finish()
 		expectNoDifference(opened.value, ["little true true", "peek true true"])
 	}

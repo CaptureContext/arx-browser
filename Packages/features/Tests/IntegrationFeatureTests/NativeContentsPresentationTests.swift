@@ -255,11 +255,11 @@ internal struct NativeContentsPresentationTests {
 		// Not when it's on another macOS desktop Space: that would switch Spaces (DEV-931).
 		_ = LittleArxWindows()._reduce(
 			into: &state,
-			action: .event(.desktopSpaceChanged(littleWindowsElsewhere: [], windowsElsewhere: [opener, UUID(404)]))
+			action: .littleArx(.event(.desktopSpaceChanged(littleWindowsElsewhere: [], windowsElsewhere: [opener, UUID(404)])))
 		)
 		expectNoDifference(state.windowsOnOtherDesktopSpaces, [opener])
 		expectNoDifference(state.focusAfterClosingLittleArx(little), nil)
-		_ = LittleArxWindows()._reduce(into: &state, action: .event(.desktopSpaceChanged(littleWindowsElsewhere: [])))
+		_ = LittleArxWindows()._reduce(into: &state, action: .littleArx(.event(.desktopSpaceChanged(littleWindowsElsewhere: []))))
 		expectNoDifference(state.focusAfterClosingLittleArx(little), opener)
 		if opener == state.main.id {
 			state.windowIsOpen = false

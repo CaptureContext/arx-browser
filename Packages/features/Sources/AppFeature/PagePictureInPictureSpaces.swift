@@ -24,45 +24,49 @@ internal struct PagePictureInPictureSpaces {
 	private var uuid
 
 	internal var body: some ReducerOf<Self> {
-		Pullback(\.ui.pagePictureInPictureMoveToSpace) { state, spaceID in
-			guard
-				PagePictureInPictureSpacesFeatureFlag.isOn(),
-				state.pagePictureInPicture?.spaceMove == nil,
-				let move = state.pagePictureInPictureSpaceMove(to: spaceID)
-			else { return .none }
+		CombineReducers(filter: \.pictureInPicture) {
+			Pullback(\.pictureInPicture.ui.pagePictureInPictureMoveToSpace) { state, spaceID in
+				guard
+					PagePictureInPictureSpacesFeatureFlag.isOn(),
+					state.pagePictureInPicture?.spaceMove == nil,
+					let move = state.pagePictureInPictureSpaceMove(to: spaceID)
+				else { return .none }
 
-			guard !move.crossesProfiles else {
-				state.pagePictureInPicture?.spaceMove = spaceID
-				return .none
+				guard !move.crossesProfiles else {
+					state.pagePictureInPicture?.spaceMove = spaceID
+					return .none
+				}
+				return perform(move, state: &state)
 			}
-			return perform(move, state: &state)
-		}
 
-		Pullback(\.ui.confirmPagePictureInPictureSpaceMove) { state in
-			guard let spaceID = state.pagePictureInPicture?.spaceMove else { return .none }
+			Pullback(\.pictureInPicture.ui.confirmPagePictureInPictureSpaceMove) { state in
+				guard let spaceID = state.pagePictureInPicture?.spaceMove else { return .none }
 
-			state.pagePictureInPicture?.spaceMove = nil
+				state.pagePictureInPicture?.spaceMove = nil
 
-			// The tab or its place may have changed while the question showed.
-			guard let move = state.pagePictureInPictureSpaceMove(to: spaceID) else {
+				// The tab or its place may have changed while the question showed.
+				guard let move = state.pagePictureInPictureSpaceMove(to: spaceID) else {
+					return focusPage(state)
+				}
+				return perform(move, state: &state)
+			}
+
+			Pullback(\.pictureInPicture.ui.cancelPagePictureInPictureSpaceMove) { state in
+				guard state.pagePictureInPicture?.spaceMove != nil else { return .none }
+
+				state.pagePictureInPicture?.spaceMove = nil
 				return focusPage(state)
 			}
-			return perform(move, state: &state)
 		}
 
-		Pullback(\.ui.cancelPagePictureInPictureSpaceMove) { state in
-			guard state.pagePictureInPicture?.spaceMove != nil else { return .none }
+		CombineReducers(filter: \.main) {
+			Pullback(\.main.transfer.event.movedAcrossProfiles) { state, request in
+				follow(request, state: &state)
+			}
 
-			state.pagePictureInPicture?.spaceMove = nil
-			return focusPage(state)
-		}
-
-		Pullback(\.main.event.movedAcrossProfiles) { state, request in
-			follow(request, state: &state)
-		}
-
-		Pullback(\.main.event.moveFailed) { state, value in
-			moveFailed(value.0, state: &state)
+			Pullback(\.main.transfer.event.moveFailed) { state, value in
+				moveFailed(value.0, state: &state)
+			}
 		}
 
 		// A question whose space went meanwhile, deleted in Settings or on another Mac, ends:
@@ -75,6 +79,8 @@ internal struct PagePictureInPictureSpaces {
 			{
 				state.pagePictureInPicture?.spaceMove = nil
 			}
+			guard state.littleWindows.contains(where: { $0.pendingDestination != nil }) else { return .none }
+
 			let spaces = state.workspace.spaces
 			let stranded = state.littleWindows.filter { little in
 				little.pendingDestination.map { spaces[id: $0] == nil } ?? false
@@ -84,10 +90,10 @@ internal struct PagePictureInPictureSpaces {
 
 		Pullback(\.windows) { state, action in
 			switch action {
-			case let .element(_, .event(.movedAcrossProfiles(request))):
+			case let .element(_, .transfer(.event(.movedAcrossProfiles(request)))):
 				return follow(request, state: &state)
 
-			case let .element(_, .event(.moveFailed(id, _))):
+			case let .element(_, .transfer(.event(.moveFailed(id, _)))):
 				return moveFailed(id, state: &state)
 
 			default:
@@ -106,7 +112,7 @@ internal struct PagePictureInPictureSpaces {
 		if move.crossesProfiles { state.pagePictureInPicture?.profileMove = requestID }
 		state.recordPagePictureInPictureAddress(in: move.windowID)
 		return state.send(
-			.transferConfirmedTabs(requestID, [.tab(move.tabID.rawValue)], nil, move.spaceID),
+			.transfer(.transferConfirmedTabs(requestID, [.tab(move.tabID.rawValue)], nil, move.spaceID)),
 			to: move.windowID
 		)
 	}
@@ -300,7 +306,7 @@ extension AppFeature.State {
 				pagePictureInPictureSpaces() != nil
 			else { return nil }
 
-			return .ui(.pagePictureInPictureMoveToSpace(space.id))
+			return .pictureInPicture(.ui(.pagePictureInPictureMoveToSpace(space.id)))
 
 		case let .window(id, _):
 			guard

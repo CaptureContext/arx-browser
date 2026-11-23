@@ -11,7 +11,7 @@ import _ComposableArchitecture
 /// VoiceOver actions (DEV-1163). Every rule, Arx's own too, can be deleted from its menu, its form
 /// or with Delete while it has focus.
 internal struct ProxyLinksSettingsView: View {
-	internal let store: StoreOf<SettingsFeature>
+	internal let store: StoreOf<SettingsLinks>
 
 	@Environment(\.settingsToolbarAdd)
 	private var addsFromToolbar
@@ -22,7 +22,7 @@ internal struct ProxyLinksSettingsView: View {
 	@SwiftUI.State
 	private var rowFrames: [UUID: CGRect] = [:]
 
-	internal init(store: StoreOf<SettingsFeature>) {
+	internal init(store: StoreOf<SettingsLinks>) {
 		self.store = store
 	}
 
@@ -331,9 +331,9 @@ internal struct RuleDrag: Equatable, Sendable {
 /// template, a link to test the rule on, and Cancel (Esc) and Save (↩). Save stays disabled until
 /// the rule is valid. A saved rule's form also has Delete.
 internal struct ProxyLinkEditorView: View {
-	internal let store: StoreOf<SettingsFeature>
+	internal let store: StoreOf<SettingsLinks>
 
-	internal init(store: StoreOf<SettingsFeature>) {
+	internal init(store: StoreOf<SettingsLinks>) {
 		self.store = store
 	}
 

@@ -12,7 +12,7 @@ import _ComposableArchitecture
 extension AppFeature.State {
 	/// Dark pages are offered while they're available and not Off.
 	internal var darkPagesOffered: Bool {
-		settings.darkPagesAvailable && settings.general.darkPages != .off
+		settings.appearance.darkPagesAvailable && settings.general.darkPages != .off
 	}
 
 	/// Every window's command context and site menu read the same value, including windows

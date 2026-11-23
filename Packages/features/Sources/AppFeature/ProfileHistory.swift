@@ -37,10 +37,12 @@ internal struct ProfileHistory {
 	private var now
 
 	internal var body: some ReducerOf<Self> {
+		// The window is read as it was before `configure`, as a copy of it was; only what a visit
+		// needs is read, not the whole window, since these run for every window action.
 		Pullback(\.main) { state, action in
 			guard client.isAvailable else { return .none }
 
-			let host = state.main
+			let host = Host(isPrivate: state.main.isPrivate, spaceID: state.main.sidebar.spaceID)
 			return .merge(configure(state: &state), navigation(action, host: host, state: &state))
 		}
 
@@ -48,336 +50,347 @@ internal struct ProfileHistory {
 			guard
 				client.isAvailable,
 				case let .element(id, action) = action,
-				let host = state.windows[id: id]
+				let index = state.windows.index(id: id)
 			else { return .none }
 
+			let window = state.windows.elements
+			let host = Host(isPrivate: window[index].isPrivate, spaceID: window[index].sidebar.spaceID)
 			return .merge(configure(state: &state), navigation(action, host: host, state: &state))
 		}
 
 		// Page PiP's address bar opened a typed address in a space's tab (DEV-1124). A private
 		// window's page, a Peek's and Little Arx's aren't in the workspace's tabs: none is
 		// remembered here, as from their own windows.
-		Pullback(\.event.pagePictureInPictureTypedAddressOpened) { state, value in
-			let (url, tabID) = value
-			guard client.isAvailable, let tab = state.workspace.tabs[id: tabID] else { return .none }
+		CombineReducers(filter: \.pictureInPicture) {
+			Pullback(\.pictureInPicture.event.pagePictureInPictureTypedAddressOpened) { state, value in
+				let (url, tabID) = value
+				guard client.isAvailable, let tab = state.workspace.tabs[id: tabID] else { return .none }
 
-			rememberTypedAddress(url, tabID: tabID, profileID: tab.profileID, state: &state)
-			return .none
+				rememberTypedAddress(url, tabID: tabID, profileID: tab.profileID, state: &state)
+				return .none
+			}
+
+			// A page floating in Page PiP records its visits itself, since no window may show it
+			// (DEV-1105). Only a space's tab: a private window's and a Peek's never record, and
+			// Little Arx's viewer keeps recording its own. A window that shows it too records the same
+			// navigation, which `record` takes once.
+			Pullback(\.pictureInPicture.event.pagePictureInPictureNavigation) { state, value in
+				let (tabID, navigation) = value
+				guard
+					client.isAvailable,
+					let current = state.pagePictureInPicture,
+					current.tabID == tabID,
+					let tab = state.workspace.tabs[id: tabID],
+					// A saved tab Peek opened is Peek's page while it floats, which history never
+					// records.
+					!state.peeks.contains(where: { $0.tab.id == tabID })
+				else { return .none }
+
+				// A Favorite's visits stay in its own profile's spaces, whatever space the window it
+				// floats from switches to (DEV-1154).
+				let spaceID: Space.ID? = switch state.workspace.location(of: tabID) {
+				case let .pinned(spaceID, _), let .unpinned(spaceID): spaceID
+				case .favorite, nil: state.floatingSpace(of: tab.profileID, windowID: current.windowID)
+				}
+				return record(
+					navigation,
+					tabID: tabID,
+					profileID: tab.profileID,
+					spaceID: spaceID,
+					state: &state
+				)
+			}
 		}
 
 		// Little Arx pages are ordinary profile pages too (DEV-728). Its windows host no
 		// private pages. A Peek over one has its own viewer, whose events come through
 		// `.peeks` and are never recorded; the source page keeps recording meanwhile.
 		// Little Arx's own command bar opens what's typed in its tab (DEV-1015).
-		Pullback(\.littleWindows) { state, action in
-			guard
-				client.isAvailable,
-				case let .element(id, .delegate(.typedAddressOpened(url, tabID))) = action,
-				let little = state.littleWindows[id: id],
-				little.tab.id == tabID
-			else { return .none }
+		CombineReducers(filter: \.littleWindows) {
+			Pullback(\.littleWindows) { state, action in
+				guard
+					client.isAvailable,
+					case let .element(id, .delegate(.typedAddressOpened(url, tabID))) = action,
+					let little = state.littleWindows[id: id],
+					little.tab.id == tabID
+				else { return .none }
 
-			rememberTypedAddress(url, tabID: tabID, profileID: little.tab.profileID, state: &state)
-			return .none
-		}
-
-		Pullback(\.littleWindows) { state, action in
-			guard
-				client.isAvailable,
-				case let .element(id, .viewer(.delegate(.navigation(tabID, navigation)))) = action,
-				let little = state.littleWindows[id: id],
-				little.tab.id == tabID,
-				state.workspace.profiles.ids.contains(little.tab.profileID)
-			else { return .none }
-
-			return record(
-				navigation,
-				tabID: tabID,
-				profileID: little.tab.profileID,
-				spaceID: little.spaceID,
-				state: &state
-			)
-		}
-
-		// A page floating in Page PiP records its visits itself, since no window may show it
-		// (DEV-1105). Only a space's tab: a private window's and a Peek's never record, and
-		// Little Arx's viewer keeps recording its own. A window that shows it too records the same
-		// navigation, which `record` takes once.
-		Pullback(\.event.pagePictureInPictureNavigation) { state, value in
-			let (tabID, navigation) = value
-			guard
-				client.isAvailable,
-				let current = state.pagePictureInPicture,
-				current.tabID == tabID,
-				let tab = state.workspace.tabs[id: tabID],
-				// A saved tab Peek opened is Peek's page while it floats, which history never
-				// records.
-				!state.peeks.contains(where: { $0.tab.id == tabID })
-			else { return .none }
-
-			// A Favorite's visits stay in its own profile's spaces, whatever space the window it
-			// floats from switches to (DEV-1154).
-			let spaceID: Space.ID? = switch state.workspace.location(of: tabID) {
-			case let .pinned(spaceID, _), let .unpinned(spaceID): spaceID
-			case .favorite, nil: state.floatingSpace(of: tab.profileID, windowID: current.windowID)
+				rememberTypedAddress(url, tabID: tabID, profileID: little.tab.profileID, state: &state)
+				return .none
 			}
-			return record(
-				navigation,
-				tabID: tabID,
-				profileID: tab.profileID,
-				spaceID: spaceID,
-				state: &state
-			)
+
+			Pullback(\.littleWindows) { state, action in
+				guard
+					client.isAvailable,
+					case let .element(id, .viewer(.delegate(.navigation(tabID, navigation)))) = action,
+					let little = state.littleWindows[id: id],
+					little.tab.id == tabID,
+					state.workspace.profiles.ids.contains(little.tab.profileID)
+				else { return .none }
+
+				return record(
+					navigation,
+					tabID: tabID,
+					profileID: little.tab.profileID,
+					spaceID: little.spaceID,
+					state: &state
+				)
+			}
 		}
 
 		Pullback(\.ui) { state, _ in client.isAvailable ? configure(state: &state) : .none }
 
-		Pullback(\.event) { state, _ in client.isAvailable ? configure(state: &state) : .none }
+		CombineReducers(filter: \.event) {
+			Pullback(\.event) { state, _ in client.isAvailable ? configure(state: &state) : .none }
 
-		Pullback(\.settings.delegate.clearHistory) { state, profileID in
-			guard client.isAvailable, state.workspace.profiles.ids.contains(profileID)
-			else { return .none }
+			// iCloud sync brought visits or clears from other Macs (DEV-984): the store takes them into
+			// the profiles' history, and its answers are shown like any other.
+			Pullback(\.event.historySyncChanged) { state in
+				guard client.isAvailable else { return .none }
 
-			state.history.epochs[profileID, default: 0] += 1
-			state.history.pendingClear.insert(profileID)
-			state.history.pendingRemovals[profileID] = nil
-			state.history.queuedVisits[profileID] = nil
-			state.history.snapshots[profileID] = .init(
-				profileID: profileID,
-				revision: state.history.snapshots[profileID]?.revision ?? 0
-			)
-			state.syncHistory()
-			return .concatenate(.cancel(id: HistoryRequestID(profileID)), clear(profileID, state: state))
+				return applySynced(Set(state.workspace.profiles.map(\.id)), state: state)
+			}
 		}
 
-		// Clear Browsing Data with a time range (DEV-647): older entries stay.
-		Pullback(\.settings.delegate.clearHistorySince) { state, value in
-			let (profileID, since) = value
-			guard client.isAvailable, state.workspace.profiles.ids.contains(profileID)
-			else { return .none }
+		CombineReducers(filter: \.settings) {
+			Pullback(\.settings.profileData.delegate.clearHistory) { state, profileID in
+				guard client.isAvailable, state.workspace.profiles.ids.contains(profileID)
+				else { return .none }
 
-			state.history.snapshots[profileID]?.remove(since: since)
-			state.history.queuedVisits[profileID]?.removeAll { $0.date >= since }
-			if let snapshot = state.history.snapshots[profileID] {
-				state.settings.historyStatus[profileID, default: .init()].count = snapshot.entries.count
+				state.history.epochs[profileID, default: 0] += 1
+				state.history.pendingClear.insert(profileID)
+				state.history.pendingRemovals[profileID] = nil
+				state.history.queuedVisits[profileID] = nil
+				state.history.snapshots[profileID] = .init(
+					profileID: profileID,
+					revision: state.history.snapshots[profileID]?.revision ?? 0
+				)
+				state.syncHistory()
+				return .concatenate(.cancel(id: HistoryRequestID(profileID)), clear(profileID, state: state))
 			}
 
-			// As for clearing everything: a record still waiting can't land after the
-			// clear and bring back a visit in the range, and older answers are ignored.
-			state.history.epochs[profileID, default: 0] += 1
-			state.syncHistory()
-			let epoch = state.history.epochs[profileID, default: 0]
-			return .concatenate(
-				.cancel(id: HistoryRequestID(profileID)),
-				request(profileID, epoch: epoch) { [client] in try await client.clearSince(profileID, since) }
-			)
+			// Clear Browsing Data with a time range (DEV-647): older entries stay.
+			Pullback(\.settings.profileData.delegate.clearHistorySince) { state, value in
+				let (profileID, since) = value
+				guard client.isAvailable, state.workspace.profiles.ids.contains(profileID)
+				else { return .none }
+
+				state.history.snapshots[profileID]?.remove(since: since)
+				state.history.queuedVisits[profileID]?.removeAll { $0.date >= since }
+				if let snapshot = state.history.snapshots[profileID] {
+					state.settings.profileData.historyStatus[profileID, default: .init()].count = snapshot.entries.count
+				}
+
+				// As for clearing everything: a record still waiting can't land after the
+				// clear and bring back a visit in the range, and older answers are ignored.
+				state.history.epochs[profileID, default: 0] += 1
+				state.syncHistory()
+				let epoch = state.history.epochs[profileID, default: 0]
+				return .concatenate(
+					.cancel(id: HistoryRequestID(profileID)),
+					request(profileID, epoch: epoch) { [client] in try await client.clearSince(profileID, since) }
+				)
+			}
+
+			// Saved page pictures and fetched site details go with the history they show (DEV-730),
+			// even when the history itself can't be reached.
+			Pullback(\.settings.profileData.delegate.clearHistory) { state, profileID in
+				guard state.workspace.profiles.ids.contains(profileID) else { return .none }
+				return removePagePreviews(profileID, since: nil)
+			}
+
+			Pullback(\.settings.profileData.delegate.clearHistorySince) { state, value in
+				let (profileID, since) = value
+				guard state.workspace.profiles.ids.contains(profileID) else { return .none }
+				return removePagePreviews(profileID, since: since)
+			}
+
+			// Site details were fetched with the profile's cookies (DEV-1142): clearing them, or the
+			// cache, forgets the details too. Saved pictures are the profile's own and stay.
+			Pullback(\.settings.profileData.delegate.clearedSiteData) { state, profileID in
+				guard state.workspace.profiles.ids.contains(profileID) else { return .none }
+				return .run { _ in await SidebarPageDetails.shared.forget([profileID]) }
+			}
+
+			// And the tabs' saved back/forward history (DEV-878), whatever the range: it can't be
+			// cut by date.
+			Pullback(\.settings.profileData.delegate.clearHistory) { state, profileID in
+				guard state.workspace.profiles.ids.contains(profileID) else { return .none }
+				return .run { @MainActor [engine] _ in engine.forgetNavigation(profileID) }
+			}
+
+			Pullback(\.settings.profileData.delegate.clearHistorySince) { state, value in
+				guard state.workspace.profiles.ids.contains(value.0) else { return .none }
+				return .run { @MainActor [engine] _ in engine.forgetNavigation(value.0) }
+			}
+
+			Pullback(\.settings.profileData.delegate.retryHistory) { state, profileID in
+				guard client.isAvailable, state.workspace.profiles.ids.contains(profileID)
+				else { return .none }
+
+				if state.history.pendingClear.contains(profileID) { return clear(profileID, state: state) }
+				return request(profileID, epoch: state.history.epochs[profileID, default: 0]) { [client] in
+					try await client.retry(profileID)
+				}
+			}
+
+			// The page text goes with the history it belongs to (DEV-1068), and a read still on its
+			// way is dropped.
+			Pullback(\.settings.profileData.delegate.clearHistory) { state, profileID in
+				guard state.workspace.profiles.ids.contains(profileID) else { return .none }
+				let generation = state.history.advancePageTextGeneration(profileID)
+				return .run { [pageText] _ in await pageText.clear(profileID, generation) }
+			}
+
+			// A range takes the pages history no longer has; the index's own visit times can be older
+			// than history's, after a reload, so it goes by what history kept when it can.
+			Pullback(\.settings.profileData.delegate.clearHistorySince) { state, value in
+				let (profileID, since) = value
+				guard state.workspace.profiles.ids.contains(profileID) else { return .none }
+				let generation = state.history.advancePageTextGeneration(profileID)
+				guard let snapshot = state.history.snapshots[profileID] else {
+					return .run { [pageText] _ in await pageText.clearSince(profileID, since, generation) }
+				}
+				let kept = Set(snapshot.entries.map(\.url))
+				return .run { [pageText] _ in await pageText.retain(profileID, kept, generation) }
+			}
 		}
 
 		// Delete from History (DEV-810), from the command bar of any window. The Library's
 		// History page sends the same delegate.
-		Pullback(\.main.delegate.removeHistory) { state, value in
+		// A private additional window keeps no history.
+		WindowDelegate(\.removeHistory) { state, windowID, value in
+			guard windowID == state.main.id || state.windows[id: windowID]?.isPrivate == false
+			else { return .none }
+
 			let (profileID, removal) = value
 			return remove(removal, profileID: profileID, state: &state)
 		}
 
-		Pullback(\.windows) { state, action in
-			guard
-				case let .element(id, .delegate(.removeHistory(profileID, removal))) = action,
-				state.windows[id: id]?.isPrivate == false
-			else { return .none }
+		CombineReducers(filter: \.history) {
+			Pullback(\.history.received) { state, value in
+				let (outcome, epoch) = value
+				let id = outcome.snapshot.profileID
+				guard state.workspace.profiles.ids.contains(id), state.history.epochs[id, default: 0] == epoch
+				else { return .none }
 
-			return remove(removal, profileID: profileID, state: &state)
-		}
+				state.history.loading.remove(id)
+				guard outcome.snapshot.revision >= state.history.snapshots[id]?.revision ?? 0
+				else { return .none }
 
-		// Saved page pictures and fetched site details go with the history they show (DEV-730),
-		// even when the history itself can't be reached.
-		Pullback(\.settings.delegate.clearHistory) { state, profileID in
-			guard state.workspace.profiles.ids.contains(profileID) else { return .none }
-			return removePagePreviews(profileID, since: nil)
-		}
-
-		Pullback(\.settings.delegate.clearHistorySince) { state, value in
-			let (profileID, since) = value
-			guard state.workspace.profiles.ids.contains(profileID) else { return .none }
-			return removePagePreviews(profileID, since: since)
-		}
-
-		// Site details were fetched with the profile's cookies (DEV-1142): clearing them, or the
-		// cache, forgets the details too. Saved pictures are the profile's own and stay.
-		Pullback(\.settings.delegate.clearedSiteData) { state, profileID in
-			guard state.workspace.profiles.ids.contains(profileID) else { return .none }
-			return .run { _ in await SidebarPageDetails.shared.forget([profileID]) }
-		}
-
-		// And the tabs' saved back/forward history (DEV-878), whatever the range: it can't be
-		// cut by date.
-		Pullback(\.settings.delegate.clearHistory) { state, profileID in
-			guard state.workspace.profiles.ids.contains(profileID) else { return .none }
-			return .run { @MainActor [engine] _ in engine.forgetNavigation(profileID) }
-		}
-
-		Pullback(\.settings.delegate.clearHistorySince) { state, value in
-			guard state.workspace.profiles.ids.contains(value.0) else { return .none }
-			return .run { @MainActor [engine] _ in engine.forgetNavigation(value.0) }
-		}
-
-		Pullback(\.settings.delegate.retryHistory) { state, profileID in
-			guard client.isAvailable, state.workspace.profiles.ids.contains(profileID)
-			else { return .none }
-
-			if state.history.pendingClear.contains(profileID) { return clear(profileID, state: state) }
-			return request(profileID, epoch: state.history.epochs[profileID, default: 0]) { [client] in
-				try await client.retry(profileID)
-			}
-		}
-
-		Pullback(\.history.received) { state, value in
-			let (outcome, epoch) = value
-			let id = outcome.snapshot.profileID
-			guard state.workspace.profiles.ids.contains(id), state.history.epochs[id, default: 0] == epoch
-			else { return .none }
-
-			state.history.loading.remove(id)
-			guard outcome.snapshot.revision >= state.history.snapshots[id]?.revision ?? 0
-			else { return .none }
-
-			var snapshot = outcome.snapshot
-			if let pending = state.history.pendingRemovals[id] {
-				snapshot.entries.removeAll { entry in pending.contains { $0.hides(entry) } }
-			}
-			state.history.snapshots[id] = snapshot
-			state.history.failures[id] = outcome.failure
-			state.settings.historyStatus[id] = .init(
-				count: snapshot.entries.count,
-				error: outcome.failure.map(Self.message)
-			)
-			state.syncHistory()
-			let reconciles = reconcilePageText(id, snapshot: snapshot, outcome: outcome, state: &state)
-			guard outcome.failure == nil, state.history.pendingClear.remove(id) != nil
-			else { return reconciles }
-
-			let queued = state.history.queuedVisits.removeValue(forKey: id) ?? []
-			return .merge([reconciles] + queued.map { record($0, profileID: id, epoch: epoch) })
-		}
-
-		Pullback(\.history.failed) { state, value in
-			let (id, failure, epoch) = value
-			guard state.workspace.profiles.ids.contains(id), state.history.epochs[id, default: 0] == epoch
-			else { return .none }
-
-			state.history.loading.remove(id)
-			state.history.failures[id] = failure
-			state.settings.historyStatus[id] = .init(
-				count: state.history.snapshots[id]?.entries.count ?? 0,
-				error: Self.message(failure)
-			)
-			state.syncHistory()
-			return .none
-		}
-
-		Pullback(\.history.removalFinished) { state, value in
-			let (profileID, pending) = value
-			guard let index = state.history.pendingRemovals[profileID]?.firstIndex(of: pending)
-			else { return .none }
-
-			state.history.pendingRemovals[profileID]?.remove(at: index)
-			if state.history.pendingRemovals[profileID]?.isEmpty == true {
-				state.history.pendingRemovals[profileID] = nil
-			}
-			return .none
-		}
-
-		// A page's text is kept only while its history is as it was when it was read: a clear
-		// since then wins (DEV-1068).
-		Pullback(\.history.pageTextRead) { state, value in
-			let (tabID, profileID, page, generation) = value
-			state.history.pageTextReads[tabID] = nil
-			guard
-				let page,
-				state.history.pageTextGenerations[profileID, default: 0] == generation,
-				!state.history.pendingClear.contains(profileID),
-				state.workspace.profiles.ids.contains(profileID)
-			else { return .none }
-
-			// The store checks the generation again: a clear can reach it before this save does.
-			return .run { [pageText] _ in await pageText.save(profileID, page, generation) }
-		}
-
-		// The page text goes with the history it belongs to (DEV-1068), and a read still on its
-		// way is dropped.
-		Pullback(\.settings.delegate.clearHistory) { state, profileID in
-			guard state.workspace.profiles.ids.contains(profileID) else { return .none }
-			let generation = state.history.advancePageTextGeneration(profileID)
-			return .run { [pageText] _ in await pageText.clear(profileID, generation) }
-		}
-
-		// A range takes the pages history no longer has; the index's own visit times can be older
-		// than history's, after a reload, so it goes by what history kept when it can.
-		Pullback(\.settings.delegate.clearHistorySince) { state, value in
-			let (profileID, since) = value
-			guard state.workspace.profiles.ids.contains(profileID) else { return .none }
-			let generation = state.history.advancePageTextGeneration(profileID)
-			guard let snapshot = state.history.snapshots[profileID] else {
-				return .run { [pageText] _ in await pageText.clearSince(profileID, since, generation) }
-			}
-			let kept = Set(snapshot.entries.map(\.url))
-			return .run { [pageText] _ in await pageText.retain(profileID, kept, generation) }
-		}
-
-		// iCloud sync brought visits or clears from other Macs (DEV-984): the store takes them into
-		// the profiles' history, and its answers are shown like any other.
-		Pullback(\.event.historySyncChanged) { state in
-			guard client.isAvailable else { return .none }
-
-			return applySynced(Set(state.workspace.profiles.map(\.id)), state: state)
-		}
-
-		Pullback(\.history.syncApplied) { state, value in
-			let (outcomes, epochs) = value
-
-			// A profile clearing now gets its history with the clear's answer. The epochs are the
-			// ones asked at, so a clear or Clear History Since sent meanwhile drops a stale answer.
-			let effects: [Effect<Action>] = outcomes
-				.filter { !state.history.pendingClear.contains($0.snapshot.profileID) }
-				.compactMap { outcome in
-					epochs[outcome.snapshot.profileID].map { epoch in
-						.send(.history(.received(outcome, epoch: epoch)))
-					}
+				var snapshot = outcome.snapshot
+				if let pending = state.history.pendingRemovals[id] {
+					snapshot.entries.removeAll { entry in pending.contains { $0.hides(entry) } }
 				}
+				state.history.snapshots[id] = snapshot
+				state.history.failures[id] = outcome.failure
+				state.settings.profileData.historyStatus[id] = .init(
+					count: snapshot.entries.count,
+					error: outcome.failure.map(Self.message)
+				)
+				state.syncHistory()
+				let reconciles = reconcilePageText(id, snapshot: snapshot, outcome: outcome, state: &state)
+				guard outcome.failure == nil, state.history.pendingClear.remove(id) != nil
+				else { return reconciles }
 
-			// Pages a clear on another Mac took from this one's history lose their words here too
-			// (DEV-1068), and a read still on its way is dropped.
-			var prunes: [Effect<Action>] = []
-			for outcome in outcomes where outcome.failure == nil {
-				let profileID = outcome.snapshot.profileID
+				let queued = state.history.queuedVisits.removeValue(forKey: id) ?? []
+				return .merge([reconciles] + queued.map { record($0, profileID: id, epoch: epoch) })
+			}
 
-				// As `received` takes it: an answer older than the history shown, such as one a
-				// visit since overtook, prunes nothing.
+			Pullback(\.history.failed) { state, value in
+				let (id, failure, epoch) = value
+				guard state.workspace.profiles.ids.contains(id), state.history.epochs[id, default: 0] == epoch
+				else { return .none }
+
+				state.history.loading.remove(id)
+				state.history.failures[id] = failure
+				state.settings.profileData.historyStatus[id] = .init(
+					count: state.history.snapshots[id]?.entries.count ?? 0,
+					error: Self.message(failure)
+				)
+				state.syncHistory()
+				return .none
+			}
+
+			Pullback(\.history.removalFinished) { state, value in
+				let (profileID, pending) = value
+				guard let index = state.history.pendingRemovals[profileID]?.firstIndex(of: pending)
+				else { return .none }
+
+				state.history.pendingRemovals[profileID]?.remove(at: index)
+				if state.history.pendingRemovals[profileID]?.isEmpty == true {
+					state.history.pendingRemovals[profileID] = nil
+				}
+				return .none
+			}
+
+			// A page's text is kept only while its history is as it was when it was read: a clear
+			// since then wins (DEV-1068).
+			Pullback(\.history.pageTextRead) { state, value in
+				let (tabID, profileID, page, generation) = value
+				state.history.pageTextReads[tabID] = nil
 				guard
+					let page,
+					state.history.pageTextGenerations[profileID, default: 0] == generation,
 					!state.history.pendingClear.contains(profileID),
-					epochs[profileID] == state.history.epochs[profileID, default: 0],
-					let current = state.history.snapshots[profileID],
-					outcome.snapshot.revision >= current.revision
-				else { continue }
+					state.workspace.profiles.ids.contains(profileID)
+				else { return .none }
 
-				let kept = Set(outcome.snapshot.entries.map(\.url))
-				guard current.entries.contains(where: { !kept.contains($0.url) }) else { continue }
-
-				let generation = state.history.advancePageTextGeneration(profileID)
-				prunes.append(.run { [pageText] _ in await pageText.retain(profileID, kept, generation) })
+				// The store checks the generation again: a clear can reach it before this save does.
+				return .run { [pageText] _ in await pageText.save(profileID, page, generation) }
 			}
-			return .merge(effects + prunes)
-		}
 
-		Pullback(\.history.removed) { state, value in
-			if value.1 {
-				state.settings.historyRemovalError = String.localized(.appUI.history.removeFailed)
+			Pullback(\.history.syncApplied) { state, value in
+				let (outcomes, epochs) = value
+
+				// A profile clearing now gets its history with the clear's answer. The epochs are the
+				// ones asked at, so a clear or Clear History Since sent meanwhile drops a stale answer.
+				let effects: [Effect<Action>] = outcomes
+					.filter { !state.history.pendingClear.contains($0.snapshot.profileID) }
+					.compactMap { outcome in
+						epochs[outcome.snapshot.profileID].map { epoch in
+							.send(.history(.received(outcome, epoch: epoch)))
+						}
+					}
+
+				// Pages a clear on another Mac took from this one's history lose their words here too
+				// (DEV-1068), and a read still on its way is dropped.
+				var prunes: [Effect<Action>] = []
+				for outcome in outcomes where outcome.failure == nil {
+					let profileID = outcome.snapshot.profileID
+
+					// As `received` takes it: an answer older than the history shown, such as one a
+					// visit since overtook, prunes nothing.
+					guard
+						!state.history.pendingClear.contains(profileID),
+						epochs[profileID] == state.history.epochs[profileID, default: 0],
+						let current = state.history.snapshots[profileID],
+						outcome.snapshot.revision >= current.revision
+					else { continue }
+
+					let kept = Set(outcome.snapshot.entries.map(\.url))
+					guard current.entries.contains(where: { !kept.contains($0.url) }) else { continue }
+
+					let generation = state.history.advancePageTextGeneration(profileID)
+					prunes.append(.run { [pageText] _ in await pageText.retain(profileID, kept, generation) })
+				}
+				return .merge(effects + prunes)
 			}
-			return .none
+
+			Pullback(\.history.removed) { state, value in
+				if value.1 {
+					state.settings.profileData.historyRemovalError = String.localized(.appUI.history.removeFailed)
+				}
+				return .none
+			}
 		}
 	}
 
 	private func configure(state: inout State) -> Effect<Action> {
+		// It runs for every `ui` and `event` action and every window's; most change none of what
+		// it reads.
+		guard !Self.configureChangesNothing(state) else { return .none }
+
 		let ids = Set(state.workspace.profiles.map(\.id))
 		var effects: [Effect<Action>] = []
 
@@ -396,7 +409,7 @@ internal struct ProfileHistory {
 			state.history.pendingClear.remove(removed)
 			state.history.pageTextReconciled.remove(removed)
 			state.history.pendingRemovals[removed] = nil
-			state.settings.historyStatus[removed] = nil
+			state.settings.profileData.historyStatus[removed] = nil
 			let removal: Effect<Action> = .run { [client, pageText] send in
 
 				// No read of a removed profile's pages is saved again.
@@ -431,9 +444,48 @@ internal struct ProfileHistory {
 		return .merge(effects)
 	}
 
+	/// Whether `configure(state:)` would leave the state as it is and start nothing: the profiles
+	/// are the known ones and none needs loading, every tab history remembers is still open, and
+	/// every ordinary window already has the snapshots. Checked without building a set.
+	private static func configureChangesNothing(_ state: State) -> Bool {
+		let profiles = state.workspace.profiles
+		guard
+			profiles.count == state.history.knownProfiles.count,
+			profiles.ids.allSatisfy({ id in
+				state.history.knownProfiles.contains(id)
+				&& (state.history.snapshots[id] != nil || state.history.failures[id] != nil || state.history.loading.contains(id))
+			})
+		else { return false }
+
+		func isOpen(_ id: BrowserCore.Tab.ID) -> Bool {
+			state.workspace.tabs[id: id] != nil || state.littleWindows.contains { $0.tab.id == id }
+		}
+		guard
+			state.history.lastNavigation.keys.allSatisfy(isOpen),
+			state.history.lastVisit.keys.allSatisfy(isOpen),
+			state.history.pageTextReads.keys.allSatisfy(isOpen)
+		else { return false }
+
+		let snapshots = state.history.snapshots
+		let unreadable: Set<Profile.ID> = state.history.failures.isEmpty
+			? []
+			: Set(state.history.failures.keys).subtracting(snapshots.keys)
+		return state.main.browsingHistory == snapshots
+			&& state.main.unreadableHistory == unreadable
+			&& state.windows.allSatisfy { window in
+				window.isPrivate || (window.browsingHistory == snapshots && window.unreadableHistory == unreadable)
+			}
+	}
+
+	/// What a window's visit takes from the window.
+	private struct Host {
+		let isPrivate: Bool
+		let spaceID: Space.ID
+	}
+
 	private func navigation(
 		_ action: MainFeature.Action,
-		host: MainFeature.State,
+		host: Host,
 		state: inout State
 	) -> Effect<Action> {
 		guard !host.isPrivate else { return .none }
@@ -461,7 +513,7 @@ internal struct ProfileHistory {
 		// a Favorite belongs to none, so it takes the window's.
 		let spaceID: Space.ID = switch state.workspace.location(of: id) {
 		case let .pinned(spaceID, _), let .unpinned(spaceID): spaceID
-		case .favorite, nil: host.sidebar.spaceID
+		case .favorite, nil: host.spaceID
 		}
 		return record(
 			navigation,
@@ -678,7 +730,7 @@ internal struct ProfileHistory {
 		let pending = ProfileHistoryState.PendingRemoval(removal: removal, requestedAt: now)
 		state.history.pendingRemovals[profileID, default: []].append(pending)
 		if let snapshot = state.history.snapshots[profileID] {
-			state.settings.historyStatus[profileID, default: .init()].count = snapshot.entries.count
+			state.settings.profileData.historyStatus[profileID, default: .init()].count = snapshot.entries.count
 		}
 		state.syncHistory()
 

@@ -43,7 +43,7 @@ internal enum PagePictureInPictureSmoke {
 		)
 		var initial = AppFeature.State(main: .init(organization: organization, spaceID: space.id))
 		initial.main.viewer.item.tab = page
-		let store = Store(initialState: initial) { AppFeature() } withDependencies: {
+		let store = Store(initialState: initial) { AppFeature().cached() } withDependencies: {
 			$0.browserEngine = engine.client
 			$0.browserSurface = engine.surface
 		}
@@ -85,7 +85,7 @@ internal enum PagePictureInPictureSmoke {
 				FileHandle.standardError.write(Data(("ARX_PAGE_PICTURE_DIAGNOSTIC " + fields.joined(separator: " ") + "\n").utf8))
 			}
 			updating.cancel()
-			store.send(.ui(.closePagePictureInPicture(focusesTab: false)))
+			store.send(.pictureInPicture(.ui(.closePagePictureInPicture(focusesTab: false))))
 			windows.current?.panel.close()
 			store.send(.main(.viewer(.suspend)))
 			window.contentView = nil
@@ -105,7 +105,7 @@ internal enum PagePictureInPictureSmoke {
 
 		// 1. It floats, and a click on the counter reaches the page there.
 		phase = "click"
-		store.send(.ui(.openPagePictureInPicture(page.id)))
+		store.send(.pictureInPicture(.ui(.openPagePictureInPicture(page.id))))
 		try await wait {
 			guard let panel = windows.current?.panel else { return false }
 			return panel.isVisible && engine.isAttached(page.id) && store.pagePictureInPicture?.isFloating == true

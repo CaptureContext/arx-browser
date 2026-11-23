@@ -83,7 +83,7 @@ internal struct BrowserDataExportTests {
 	internal func anArchiveLeavesHistoryAndTheTabArchiveOutUnlessIncluded() async throws {
 		let fixture = fixture()
 
-		await fixture.store.send(.ui(.exportBrowserData(.archive))).finish()
+		await fixture.store.send(.browserDataExport(.exportBrowserData(.archive))).finish()
 
 		let archive = try archive(fixture)
 		expectNoDifference(archive.version, 2)
@@ -101,7 +101,7 @@ internal struct BrowserDataExportTests {
 		fixture.store.send(.browserDataExport(.includesHistoryChanged(true)))
 		fixture.store.send(.browserDataExport(.includesArchivedTabsChanged(true)))
 
-		await fixture.store.send(.ui(.exportBrowserData(.archive))).finish()
+		await fixture.store.send(.browserDataExport(.exportBrowserData(.archive))).finish()
 
 		let archive = try archive(fixture)
 		let profiles = fixture.store.workspace.profiles.map(\.id)
@@ -117,7 +117,7 @@ internal struct BrowserDataExportTests {
 		let fixture = fixture()
 		fixture.store.send(.browserDataExport(.includesHistoryChanged(true)))
 
-		await fixture.store.send(.ui(.exportBrowserData(.bookmarks))).finish()
+		await fixture.store.send(.browserDataExport(.exportBrowserData(.bookmarks))).finish()
 
 		let html = String(decoding: try #require(fixture.written.value[Self.destination]), as: UTF8.self)
 		#expect(html.hasPrefix("<!DOCTYPE NETSCAPE-Bookmark-file-1>"))
@@ -127,7 +127,7 @@ internal struct BrowserDataExportTests {
 	internal func choosingNoDestinationWritesNothing() async {
 		let fixture = fixture(destination: nil)
 
-		await fixture.store.send(.ui(.exportBrowserData(.archive))).finish()
+		await fixture.store.send(.browserDataExport(.exportBrowserData(.archive))).finish()
 
 		expectNoDifference(fixture.written.value, [:])
 		expectNoDifference(fixture.store.browserDataExport.progress, nil)
@@ -141,12 +141,12 @@ internal struct BrowserDataExportTests {
 			try await Task.never()
 		})
 
-		let task = fixture.store.send(.ui(.exportBrowserData(.archive)))
+		let task = fixture.store.send(.browserDataExport(.exportBrowserData(.archive)))
 		for await _ in started.stream { break }
 		#expect(fixture.store.browserDataExport.progress?.step == .writing)
 
 		// A second request while one runs is ignored.
-		fixture.store.send(.ui(.exportBrowserData(.bookmarks)))
+		fixture.store.send(.browserDataExport(.exportBrowserData(.bookmarks)))
 		expectNoDifference(fixture.store.browserDataExport.progress?.format, .archive)
 
 		fixture.store.send(.browserDataExport(.cancelTapped))
@@ -160,7 +160,7 @@ internal struct BrowserDataExportTests {
 	internal func aFailedWriteEndsTheExport() async {
 		let fixture = fixture(write: { _, _ in throw CocoaError(.fileWriteNoPermission) })
 
-		await fixture.store.send(.ui(.exportBrowserData(.archive))).finish()
+		await fixture.store.send(.browserDataExport(.exportBrowserData(.archive))).finish()
 
 		expectNoDifference(fixture.store.browserDataExport.progress, nil)
 	}

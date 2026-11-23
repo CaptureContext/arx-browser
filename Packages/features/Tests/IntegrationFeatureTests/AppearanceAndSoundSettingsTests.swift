@@ -15,13 +15,13 @@ internal struct AppearanceAndSoundSettingsTests {
 		let store = TestStore(initialState: state) { SettingsFeature() }
 
 		// A shared key: AppFeature saves it, and BrowserWindow applies it to NSApp.
-		await store.send(.ui(.appTheme(.dark))) {
+		await store.send(.appearance(.ui(.appTheme(.dark)))) {
 			$0.$general.withLock { $0.appTheme = .dark }
 		}
-		await store.send(.ui(.appTheme(.light))) {
+		await store.send(.appearance(.ui(.appTheme(.light)))) {
 			$0.$general.withLock { $0.appTheme = .light }
 		}
-		await store.send(.ui(.appTheme(.system))) {
+		await store.send(.appearance(.ui(.appTheme(.system)))) {
 			$0.$general.withLock { $0.appTheme = .system }
 		}
 	}
@@ -32,10 +32,10 @@ internal struct AppearanceAndSoundSettingsTests {
 		state.$general.withLock { $0.soundsEnabled = false }
 		let store = TestStore(initialState: state) { SettingsFeature() }
 
-		await store.send(.ui(.soundsEnabled(true))) {
+		await store.send(.appearance(.ui(.soundsEnabled(true)))) {
 			$0.$general.withLock { $0.soundsEnabled = true }
 		}
-		await store.send(.ui(.soundsEnabled(false))) {
+		await store.send(.appearance(.ui(.soundsEnabled(false)))) {
 			$0.$general.withLock { $0.soundsEnabled = false }
 		}
 	}
@@ -44,14 +44,14 @@ internal struct AppearanceAndSoundSettingsTests {
 	internal func sharingTheCardShowsTheShareSheetUntilItCloses() async {
 		let store = TestStore(initialState: SettingsFeature.State(category: .arx)) { SettingsFeature() }
 
-		await store.send(.ui(.shareIdentityCard)) {
-			$0.isSharingIdentityCard = true
+		await store.send(.arx(.ui(.shareIdentityCard))) {
+			$0.arx.isSharingIdentityCard = true
 		}
 
 		// A second press while the sheet is up changes nothing.
-		await store.send(.ui(.shareIdentityCard))
-		await store.send(.ui(.identityCardShareFinished)) {
-			$0.isSharingIdentityCard = false
+		await store.send(.arx(.ui(.shareIdentityCard)))
+		await store.send(.arx(.ui(.identityCardShareFinished))) {
+			$0.arx.isSharingIdentityCard = false
 		}
 	}
 
@@ -78,10 +78,10 @@ internal struct AppearanceAndSoundSettingsTests {
 		let store = TestStore(initialState: state) { SettingsFeature() }
 
 		// A shared key: AppFeature saves it, and BrowserWindow puts it in the Dock (DEV-839).
-		await store.send(.ui(.appIcon(.light))) {
+		await store.send(.appearance(.ui(.appIcon(.light)))) {
 			$0.$general.withLock { $0.appIcon = .light }
 		}
-		await store.send(.ui(.appIcon(.dark))) {
+		await store.send(.appearance(.ui(.appIcon(.dark)))) {
 			$0.$general.withLock { $0.appIcon = .dark }
 		}
 	}

@@ -19,8 +19,8 @@ public struct HistoryStatus: Equatable {
 
 @Reducer
 internal struct SettingsHistory {
-	internal typealias State = SettingsFeature.State
-	internal typealias Action = SettingsFeature.Action
+	internal typealias State = SettingsProfileData.State
+	internal typealias Action = SettingsProfileData.Action
 
 	internal var body: some ReducerOf<Self> {
 		Pullback(\.ui.requestClearHistory) { state, id in

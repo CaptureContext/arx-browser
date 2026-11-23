@@ -40,7 +40,7 @@ internal struct ProfileMoveConfirmationTests {
 		let (store, organization) = makeStore()
 		await store.send(.sidebar(.delegate(.chooseMoveDestination([item(organization.tabs[0])]))))
 		#expect(store.state.movePicker != nil)
-		await store.send(.ui(.chooseMoveDestination(Self.side, nil)))
+		await store.send(.transfer(.ui(.chooseMoveDestination(Self.side, nil))))
 		await store.skipReceivedActions(strict: false)
 		try await expectAsksAndCancels(store, organization: organization, question: Self.oneTab)
 	}
@@ -62,7 +62,7 @@ internal struct ProfileMoveConfirmationTests {
 	@Test
 	internal func theSelectedTabsMoveAsks() async throws {
 		let (store, organization) = makeStore()
-		await store.send(.ui(.moveSelectedTab(Self.side)))
+		await store.send(.transfer(.ui(.moveSelectedTab(Self.side))))
 		await store.skipReceivedActions(strict: false)
 		try await expectAsksAndCancels(store, organization: organization, question: Self.oneTab)
 	}
@@ -72,7 +72,7 @@ internal struct ProfileMoveConfirmationTests {
 	internal func aSpaceMoveAsks() async throws {
 		let (store, organization) = makeStore()
 		let work = organization.spaces[0]
-		await store.send(.ui(.moveSpaceToProfile(work.id, Self.other)))
+		await store.send(.transfer(.ui(.moveSpaceToProfile(work.id, Self.other))))
 		let question = try #require(store.state.pendingTabMove?.profileMoveConfirmation)
 		expectNoDifference(question, .init(subject: .space("Work"), spaceName: "Work", profileName: "Other"))
 		expectNoDifference(question.title, "Move “Work” to the Other profile?")
@@ -80,7 +80,7 @@ internal struct ProfileMoveConfirmationTests {
 			question.detail,
 			"The pages reload in the Other profile. Their sign-ins don’t carry over, so you may need to sign in again."
 		)
-		await store.send(.ui(.cancelProfileMove))
+		await store.send(.transfer(.ui(.cancelProfileMove)))
 		#expect(store.state.pendingTabMove == nil)
 		await store.finish()
 	}
@@ -92,8 +92,8 @@ internal struct ProfileMoveConfirmationTests {
 		await store.send(.sidebar(.ui(.move(item(organization.tabs[0]), .unpinnedRoot, Self.side))))
 		await store.skipReceivedActions(strict: false)
 		#expect(store.state.pendingTabMove?.profileMoveConfirmation == Self.oneTab)
-		await store.send(.ui(.confirmProfileMove))
-		await store.receive(\.event.movedAcrossProfiles)
+		await store.send(.transfer(.ui(.confirmProfileMove)))
+		await store.receive(\.transfer.event.movedAcrossProfiles)
 		await store.skipReceivedActions(strict: false)
 		await store.finish()
 
@@ -127,7 +127,7 @@ internal struct ProfileMoveConfirmationTests {
 	) async throws {
 		let pending = try #require(store.state.pendingTabMove, sourceLocation: sourceLocation)
 		expectNoDifference(pending.profileMoveConfirmation, question)
-		await store.send(.ui(.cancelProfileMove))
+		await store.send(.transfer(.ui(.cancelProfileMove)))
 		await store.finish()
 		#expect(store.state.pendingTabMove == nil, sourceLocation: sourceLocation)
 		expectNoDifference(store.state.sidebar.organization, organization)

@@ -19,27 +19,27 @@ internal struct SidebarNoticeWindowTests {
 			$0.continuousClock = clock
 		}
 
-		await store.send(.windows(.element(id: windowID, action: .ui(.noticeShown(1)))))
+		await store.send(.windows(.element(id: windowID, action: .notices(.ui(.noticeShown(1))))))
 
 		// Later, the main window shows its notice and the pointer rests on it.
 		await clock.advance(by: .seconds(1))
-		await store.send(.main(.ui(.noticeShown(1))))
-		await store.send(.main(.ui(.noticeHovered(true)))) {
+		await store.send(.main(.notices(.ui(.noticeShown(1)))))
+		await store.send(.main(.notices(.ui(.noticeHovered(true))))) {
 			$0.main.noticeIsHovered = true
 		}
 
 		await clock.advance(by: .milliseconds(1_500))
-		await store.receive(\.windows[id: windowID].event.noticeExpired) {
+		await store.receive(\.windows[id: windowID].notices.event.noticeExpired) {
 			$0.windows[id: windowID]?.sidebar.message = nil
 		}
 
 		// The main window's notice waits for its pointer, then gets its own time.
 		await clock.advance(by: .seconds(10))
-		await store.send(.main(.ui(.noticeHovered(false)))) {
+		await store.send(.main(.notices(.ui(.noticeHovered(false))))) {
 			$0.main.noticeIsHovered = false
 		}
 		await clock.advance(by: .milliseconds(1_500))
-		await store.receive(\.main.event.noticeExpired) {
+		await store.receive(\.main.notices.event.noticeExpired) {
 			$0.main.sidebar.message = nil
 		}
 	}

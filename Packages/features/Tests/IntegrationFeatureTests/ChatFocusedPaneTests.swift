@@ -65,7 +65,7 @@ internal struct ChatFocusedPaneTests {
 		// And right again, with ⌃Tab's next-pane command this time.
 		await store.send(.chats(.element(id: profileID, action: .surfaces(.element(id: surfaceID, action: .ui(.newChatTapped))))))
 			.finish()
-		await store.send(.main(.ui(.focusOtherPane))).finish()
+		await store.send(.main(.panes(.ui(.focusOtherPane)))).finish()
 		expectNoDifference(store.main.focusedPageTab?.id, rightTab.id)
 		await tap(summarizeLeft, on: surfaceID, in: store)
 		expectNoDifference(firstPrompt(on: surfaceID, in: store), .init(text: summarizeRight.prompt, attachments: [.tabs([right])]))

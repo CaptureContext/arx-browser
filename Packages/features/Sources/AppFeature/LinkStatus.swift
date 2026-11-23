@@ -178,7 +178,7 @@ extension AppFeature.State {
 		case .peek: return .peek
 		case .littleArx: return .littleArx
 		case .newTab:
-			if case .openLinkInBackgroundTab = action { return .backgroundTab }
+			if case .pageMenus(.openLinkInBackgroundTab) = action { return .backgroundTab }
 			return .foregroundTab
 		case .newWindow: return .newWindow
 		case .privateWindow: return .privateWindow

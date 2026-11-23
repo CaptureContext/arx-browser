@@ -415,18 +415,18 @@ internal struct WebKitPagesTests {
 		let store = TestStore(initialState: state) { SettingsFeature() }
 		store.exhaustivity = .off
 
-		await store.send(.ui(.addWebKitSite("https://Video.example/watch")))
-		await store.send(.ui(.addWebKitSite("not a site")))
+		await store.send(.advanced(.ui(.addWebKitSite("https://Video.example/watch"))))
+		await store.send(.advanced(.ui(.addWebKitSite("not a site"))))
 		#expect(store.state.webKitPages.sites == ["netflix.com", "video.example"])
-		await store.send(.ui(.editWebKitSite("video.example", "music.example")))
+		await store.send(.advanced(.ui(.editWebKitSite("video.example", "music.example"))))
 		#expect(store.state.webKitPages.sites == ["netflix.com", "music.example"])
-		await store.send(.ui(.editWebKitSite("music.example", "netflix.com")))
+		await store.send(.advanced(.ui(.editWebKitSite("music.example", "netflix.com"))))
 		#expect(store.state.webKitPages.sites == ["netflix.com"])
-		await store.send(.ui(.removeWebKitSite("netflix.com")))
+		await store.send(.advanced(.ui(.removeWebKitSite("netflix.com"))))
 		#expect(store.state.webKitPages.sites.isEmpty)
-		await store.send(.ui(.restoreWebKitSites))
+		await store.send(.advanced(.ui(.restoreWebKitSites)))
 		#expect(store.state.webKitPages.sites == WebKitPagePreferences.defaultSites)
-		await store.send(.ui(.webKitPagesEnabled(false)))
+		await store.send(.advanced(.ui(.webKitPagesEnabled(false))))
 		#expect(!store.state.webKitPages.isEnabled)
 	}
 }

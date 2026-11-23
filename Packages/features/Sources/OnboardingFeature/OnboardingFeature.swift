@@ -333,18 +333,18 @@ public struct OnboardingFeature {
 		// Two scopes, since one chain of every page is too much for the type checker.
 		Scope(state: \.page, action: \.page) {
 			EmptyReducer()
-				.ifCaseLet(\.welcome, action: \.welcome) { OnboardingWelcome() }
-				.ifCaseLet(\.iCloud, action: \.iCloud) { OnboardingICloud() }
-				.ifCaseLet(\.tour, action: \.tour) { OnboardingTour() }
-				.ifCaseLet(\.placeholder, action: \.placeholder) { OnboardingPlaceholder() }
-				.ifCaseLet(\.connectAgent, action: \.connectAgent) { OnboardingConnectAgent() }
+				.ifCaseLet(\.welcome, action: \.welcome) { OnboardingWelcome().cached() }
+				.ifCaseLet(\.iCloud, action: \.iCloud) { OnboardingICloud().cached() }
+				.ifCaseLet(\.tour, action: \.tour) { OnboardingTour().cached() }
+				.ifCaseLet(\.placeholder, action: \.placeholder) { OnboardingPlaceholder().cached() }
+				.ifCaseLet(\.connectAgent, action: \.connectAgent) { OnboardingConnectAgent().cached() }
 		}
 
 		Scope(state: \.page, action: \.page) {
 			EmptyReducer()
-				.ifCaseLet(\.migration, action: \.migration) { OnboardingImport() }
-				.ifCaseLet(\.outsideAgents, action: \.outsideAgents) { OutsideAgents() }
-				.ifCaseLet(\.defaultBrowser, action: \.defaultBrowser) { OnboardingDefaultBrowser() }
+				.ifCaseLet(\.migration, action: \.migration) { OnboardingImport().cached() }
+				.ifCaseLet(\.outsideAgents, action: \.outsideAgents) { OutsideAgents().cached() }
+				.ifCaseLet(\.defaultBrowser, action: \.defaultBrowser) { OnboardingDefaultBrowser().cached() }
 		}
 
 		// Arx was cleared for an import (DEV-833): the pages after it import into the fresh

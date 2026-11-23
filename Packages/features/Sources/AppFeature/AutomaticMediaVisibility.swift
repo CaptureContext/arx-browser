@@ -18,7 +18,19 @@ internal struct MediaSurfaceRecord: Equatable {
 
 extension AppFeature.State {
 	internal mutating func reconcileAutomaticMediaVisibility() -> Effect<AppFeature.Action> {
-		// Runs for every action, so it looks up only the media's tabs rather than listing every tab.
+		// Runs for every action. With no media and nothing remembered about any, every step below
+		// leaves the state as it is and sends nothing.
+		guard
+			!media.visibleSources.isEmpty
+			|| !mediaRehostingSources.isEmpty
+			|| !mediaSourceVisibility.isEmpty
+			|| !mediaSurfaces.isEmpty
+			|| !mediaHostWindows.isEmpty
+			|| !fullScreenTransitionWindows.isEmpty
+			|| automaticPagePictureInPicture != nil
+		else { return .none }
+
+		// It looks up only the media's tabs rather than listing every tab.
 		let mediaTabs = Set(media.visibleSources.filter { !$0.isPrivate }.map { $0.id.tabID })
 		mediaRehostingSources.formIntersection(mediaTabs.filter { containsTab($0) || tabsTearingOff.contains($0) })
 
@@ -90,7 +102,7 @@ extension AppFeature.State {
 		else { return nil }
 
 		automaticPagePictureInPicture = nil
-		return .send(.ui(.closePagePictureInPicture(focusesTab: false)))
+		return .send(.pictureInPicture(.ui(.closePagePictureInPicture(focusesTab: false))))
 	}
 
 	/// Nil means a source is moving or its expected native host has not reported yet.

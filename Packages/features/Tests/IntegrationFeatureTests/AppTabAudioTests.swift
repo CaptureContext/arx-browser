@@ -61,7 +61,7 @@ internal struct AppTabAudioTests {
 		let store = Store(initialState: state) { AppFeature() } withDependencies: {
 			$0.browserMedia.setMuted = { _, _ in throw BrowserMediaClient.Failure.staleSource }
 		}
-		await store.send(.ui(.setTabMuted(tab.id, true))).finish()
+		await store.send(.appMedia(.ui(.setTabMuted(tab.id, true)))).finish()
 		expectNoDifference(store.mutedTabs, [])
 	}
 
@@ -76,7 +76,7 @@ internal struct AppTabAudioTests {
 		#expect(!store.supportsTabVolume)
 		#expect(store.main.sidebar.defaultTabAudio?.volume == nil)
 
-		await store.send(.ui(.setTabVolume(tab.id, 0.4))).finish()
+		await store.send(.appMedia(.ui(.setTabVolume(tab.id, 0.4)))).finish()
 		expectNoDifference(store.tabVolumes, [:])
 	}
 
@@ -104,14 +104,14 @@ internal struct AppTabAudioTests {
 		)
 
 		// Out of range clamps; the top of the slider is 100% and leaves nothing to keep.
-		await store.send(.ui(.setTabVolume(tab.id, -1))).finish()
+		await store.send(.appMedia(.ui(.setTabVolume(tab.id, -1)))).finish()
 		expectNoDifference(store.tabVolumes, [tab.id: 0])
-		await store.send(.ui(.setTabVolume(tab.id, 0.998))).finish()
+		await store.send(.appMedia(.ui(.setTabVolume(tab.id, 0.998)))).finish()
 		expectNoDifference(store.tabVolumes, [:])
 		expectNoDifference(volumes.value, [0.3, 0, 1])
 
 		// The same value doesn't reach the engine again.
-		await store.send(.ui(.setTabVolume(tab.id, 1))).finish()
+		await store.send(.appMedia(.ui(.setTabVolume(tab.id, 1)))).finish()
 		expectNoDifference(volumes.value, [0.3, 0, 1])
 	}
 
@@ -125,7 +125,7 @@ internal struct AppTabAudioTests {
 			$0.browserMedia.setVolume = { _, _ in throw BrowserMediaClient.Failure.staleSource }
 		}
 		await refresh(store, state)
-		await store.send(.ui(.setTabVolume(tab.id, 0.2))).finish()
+		await store.send(.appMedia(.ui(.setTabVolume(tab.id, 0.2)))).finish()
 		expectNoDifference(store.tabVolumes, [tab.id: 0.5])
 	}
 
@@ -146,10 +146,10 @@ internal struct AppTabAudioTests {
 		await refresh(store, state)
 
 		// Turning it all the way down keeps it muted.
-		await store.send(.ui(.setTabVolume(tab.id, 0))).finish()
+		await store.send(.appMedia(.ui(.setTabVolume(tab.id, 0)))).finish()
 		expectNoDifference(store.mutedTabs, [tab.id])
 
-		await store.send(.ui(.setTabVolume(tab.id, 0.6))).finish()
+		await store.send(.appMedia(.ui(.setTabVolume(tab.id, 0.6)))).finish()
 		expectNoDifference(store.mutedTabs, [])
 		#expect(muted.value.isEmpty)
 	}

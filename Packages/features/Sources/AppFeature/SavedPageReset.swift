@@ -61,7 +61,7 @@ internal struct SavedPageReset {
 			)
 			return .none
 
-		case let .event(.tabResetCompleted(tabID)):
+		case let .tabClose(.event(.tabResetCompleted(tabID))):
 			guard let request = state.savedPageResets[sourceID]?[tabID] else { return .none }
 			return .run { @MainActor [engine, requestID = request.id] send in
 				send(.finishSavedPageReset(
@@ -90,12 +90,12 @@ internal struct SavedPageReset {
 			})
 		else { return .none }
 		let windows: [Effect<Action>] = request.windows.map { id, reset in
-			if id == state.main.id { return .send(.main(.unloadResetTab(reset))) }
+			if id == state.main.id { return .send(.main(.tabClose(.unloadResetTab(reset)))) }
 			guard state.windows[id: id] != nil else { return .none }
-			return .send(.windows(.element(id: id, action: .unloadResetTab(reset))))
+			return .send(.windows(.element(id: id, action: .tabClose(.unloadResetTab(reset)))))
 		}
 		let peeks: [Effect<Action>] = request.peeks.map { id, generation in
-			.send(.resetPeekPresentation(id, tabID: tabID, generation: generation))
+			.send(.peekPresentation(.resetPeekPresentation(id, tabID: tabID, generation: generation)))
 		}
 		return .merge(windows + peeks)
 	}

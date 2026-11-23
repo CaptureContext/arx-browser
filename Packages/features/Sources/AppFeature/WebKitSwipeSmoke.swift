@@ -146,7 +146,7 @@ internal enum WebKitSwipeSmoke {
 		try await wait("Forward is not enabled on A") {
 			store.main.commandContext(in: paneID).map(BrowserCommand.goForward.isEnabled(in:)) ?? false
 		}
-		store.send(.main(.ui(.paneCommand(.goForward, paneID))))
+		store.send(.main(.panes(.ui(.paneCommand(.goForward, paneID)))))
 		try await inWebKit("Forward from A did not move the tab to WebKit on B", at: b)
 		print("ARX_WEBKIT_SWIPE_SMOKE forward command")
 
@@ -174,7 +174,7 @@ internal enum WebKitSwipeSmoke {
 		try await wait("Back is not enabled on the Chromium page opened from B") {
 			store.main.commandContext(in: paneID).map(BrowserCommand.goBack.isEnabled(in:)) ?? false
 		}
-		store.send(.main(.ui(.paneCommand(.goBack, paneID))))
+		store.send(.main(.panes(.ui(.paneCommand(.goBack, paneID)))))
 		try await inWebKit("Back from the Chromium page did not show B in WebKit again", at: b)
 		print("ARX_WEBKIT_SWIPE_SMOKE back into WebKit")
 

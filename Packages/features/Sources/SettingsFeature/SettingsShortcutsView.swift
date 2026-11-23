@@ -8,7 +8,7 @@ import _ComposableArchitecture
 /// shown only while there are any, then Default Shortcuts, the rest. A row moves between them when
 /// its edit ends, never while its shortcut is being recorded.
 internal struct SettingsShortcutsView: View {
-	internal let store: StoreOf<SettingsFeature>
+	internal let store: StoreOf<SettingsShortcuts>
 	internal let shortcuts: [SettingsShortcut]
 
 	/// Where each row was when its recording started, so it stays there until the recording ends.
@@ -16,7 +16,7 @@ internal struct SettingsShortcutsView: View {
 	private var heldSections: [BrowserCommand: Bool] = [:]
 
 	internal init(
-		store: StoreOf<SettingsFeature>,
+		store: StoreOf<SettingsShortcuts>,
 		shortcuts: [SettingsShortcut]
 	) {
 		self.store = store
@@ -137,15 +137,13 @@ extension SettingsFeature.State {
 	/// Whether the person changed anything of the command (DEV-1332): its shortcuts (recorded or
 	/// removed), its alias, or its conflict resolution.
 	internal func isCustomized(_ command: BrowserCommand) -> Bool {
-		keyboardShortcuts.contains { $0.command == command }
-		|| commandAliases.alias(for: command) != nil
-		|| shortcutConflictChoices.contains { $0.command == command }
+		shortcuts.isCustomized(command)
 	}
 }
 
 /// A command's icon and name, its alias field and its hotkey, which records in a popover.
 private struct SettingsShortcutRow: View {
-	internal let store: StoreOf<SettingsFeature>
+	internal let store: StoreOf<SettingsShortcuts>
 	internal let command: BrowserCommand
 	internal let keys: String
 
@@ -156,7 +154,7 @@ private struct SettingsShortcutRow: View {
 	private var isAliasFocused: Bool
 
 	internal init(
-		store: StoreOf<SettingsFeature>,
+		store: StoreOf<SettingsShortcuts>,
 		command: BrowserCommand,
 		keys: String
 	) {
@@ -319,7 +317,7 @@ private struct SettingsShortcutRow: View {
 
 /// Records a new hotkey: press it, or Escape to cancel. Conflicts and errors show here too.
 private struct SettingsShortcutRecording: View {
-	internal let store: StoreOf<SettingsFeature>
+	internal let store: StoreOf<SettingsShortcuts>
 	internal let command: BrowserCommand
 
 	internal var body: some View {

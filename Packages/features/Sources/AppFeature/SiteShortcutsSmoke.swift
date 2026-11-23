@@ -55,7 +55,7 @@ internal enum SiteShortcutsSmoke {
 
 		// More than two seconds on the page: ⌘Z is the page's, every time, with no toast.
 		try await settle(on: source, store: store, engine: engine, window: window)
-		store.send(.ui(.dismissSiteShortcutNotice))
+		store.send(.siteShortcuts(.ui(.dismissSiteShortcutNotice)))
 		try press("z", window: window)
 		try press("z", window: window)
 		try await wait(context: { "title=\(title(source, engine) ?? "nil")" }) {
@@ -86,7 +86,7 @@ internal enum SiteShortcutsSmoke {
 		fixture: URL
 	) async throws {
 		let previous = store.settings.shortcutConflictChoices
-		store.send(.settings(.ui(.shortcutConflictResolutionChanged(.findInPage, .delayed))))
+		store.send(.settings(.shortcuts(.ui(.shortcutConflictResolutionChanged(.findInPage, .delayed)))))
 		defer { store.settings.$shortcutConflictChoices.withLock { $0 = previous } }
 
 		let keys = fixture.appending(queryItems: [.init(name: "phase", value: "keys")])
@@ -113,7 +113,7 @@ internal enum SiteShortcutsSmoke {
 		store.send(.main(.viewer(.item(.ui(.findDismissed)))))
 
 		// ⌃1 needs an engine that follows keys without ⌘.
-		guard store.settings.followsAllShortcutKeys else {
+		guard store.settings.shortcuts.followsAllShortcutKeys else {
 			print("ARX_SITE_SHORTCUTS_SMOKE_CONTROL_SKIPPED engine follows ⌘ keys only")
 			return
 		}

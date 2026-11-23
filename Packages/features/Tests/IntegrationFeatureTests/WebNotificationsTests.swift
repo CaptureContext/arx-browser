@@ -71,7 +71,7 @@ internal struct WebNotificationsTests {
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
 		await store.send(.event(.notificationClicked(click(origin: origin, pageIsGone: true))))
-		await store.receive(\.ui.routeURLs)
+		await store.receive(\.routing.ui.routeURLs)
 		#expect(store.state.mediaSourceFocusRequest > state.mediaSourceFocusRequest)
 	}
 
@@ -92,7 +92,7 @@ internal struct WebNotificationsTests {
 
 		// A page's notification that outlived it: Chrome opens the site, so Arx does too.
 		await store.send(.event(.notificationClicked(click(origin: origin, pageIsGone: true))))
-		await store.receive(\.ui.routeURLs)
+		await store.receive(\.routing.ui.routeURLs)
 	}
 
 	@Test

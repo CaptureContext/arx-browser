@@ -101,7 +101,7 @@ internal struct SpaceShortcutTests {
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
 		// Move the first space to the end: ⌃1 now names the space that was second.
-		await store.send(.main(.ui(.changeOrganization(.moveSpace(organization.spaces[0].id, before: nil)))))
+		await store.send(.main(.library(.ui(.changeOrganization(.moveSpace(organization.spaces[0].id, before: nil))))))
 		await store.skipReceivedActions()
 		await store.send(.ui(.command(.space1, .window(store.state.main.id))))
 		await store.skipReceivedActions()
@@ -117,7 +117,7 @@ internal struct SpaceShortcutTests {
 		let state = SettingsFeature.State()
 		let store = TestStore(initialState: state) { SettingsFeature() }
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.assignKeyboardShortcut(.space3, .init(key: "3", modifiers: [.control, .option]))))
+		await store.send(.shortcuts(.ui(.assignKeyboardShortcut(.space3, .init(key: "3", modifiers: [.control, .option])))))
 		expectNoDifference(store.state.keyboardShortcuts.shortcut(for: .space3), .init(key: "3", modifiers: [.control, .option]))
 	}
 }

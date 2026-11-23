@@ -63,7 +63,7 @@ internal struct DesignAdjustmentTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.ui(.splitTab(nil))).finish()
+		await store.send(.panes(.ui(.splitTab(nil)))).finish()
 		await store.skipReceivedActions()
 		let paneID = store.state.viewer.activePaneID
 		#expect(store.state.viewer.isSplit)
@@ -133,7 +133,7 @@ internal struct DesignAdjustmentTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.ui(.openLittleArx(nil, nil)))
+		await store.send(.littleArx(.ui(.openLittleArx(nil, nil))))
 		let window = try #require(store.state.littleWindows.first)
 		let first = try #require(window.launcherSuggestions.first)
 		expectNoDifference(first.intent, .open(history.url))
@@ -167,7 +167,7 @@ internal struct DesignAdjustmentTests {
 		await store.send(.sidebar(.ui(.spaceSelected(organization.spaces[0].id)))) {
 			$0.isLibraryOpen = false
 		}
-		await store.send(.ui(.libraryOpenChanged(true))) {
+		await store.send(.library(.ui(.libraryOpenChanged(true)))) {
 			$0.isLibraryOpen = true
 		}
 	}
@@ -200,12 +200,12 @@ internal struct DesignAdjustmentTests {
 		}
 		store.exhaustivity = .off
 
-		await store.send(.ui(.librarySectionSelected(.media))) {
+		await store.send(.library(.ui(.librarySectionSelected(.media)))) {
 			$0.librarySelection = .media
 		}
 		expectNoDifference(store.state.libraryPanel, .media)
 
-		await store.send(.ui(.librarySectionSelected(.archive))) {
+		await store.send(.library(.ui(.librarySectionSelected(.archive)))) {
 			$0.librarySelection = .archive
 			$0.archive.profileID = organization.spaces[0].profileID
 		}
@@ -222,13 +222,13 @@ internal struct DesignAdjustmentTests {
 		}
 
 		// Media isn't offered until the engine reports it.
-		await unavailable.send(.ui(.openLibrary(.media)))
+		await unavailable.send(.library(.ui(.openLibrary(.media))))
 
 		state.mediaAvailable = true
 		let store = TestStore(initialState: state) {
 			MainFeature()
 		}
-		await store.send(.ui(.openLibrary(.media))) {
+		await store.send(.library(.ui(.openLibrary(.media)))) {
 			$0.librarySelection = .media
 			$0.isLibraryOpen = true
 			$0.sidebar.sidebarIsVisible = true
@@ -677,7 +677,7 @@ internal struct DesignAdjustmentTests {
 		let store = TestStore(initialState: MainFeature.State(organization: organization, spaceID: organization.spaces[0].id)) {
 			MainFeature()
 		}
-		await store.send(.ui(.manageSpaces)) {
+		await store.send(.library(.ui(.manageSpaces))) {
 			$0.librarySelection = .spaces
 			$0.isLibraryOpen = true
 		}

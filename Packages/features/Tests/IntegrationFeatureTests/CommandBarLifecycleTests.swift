@@ -54,7 +54,7 @@ extension IntegrationFeatureTests {
 		await store.send(.windows(.element(id: windowID, action: .commandBar(.ui(.queryChanged(query)))))).finish()
 		await store.send(.windows(.element(id: windowID, action: .commandBar(.ui(.selected(resultID)))))).finish()
 		let execution = try #require(delayed)
-		let closing = store.send(.ui(.requestClosePrivateWindow(windowID)))
+		let closing = store.send(.privateWindows(.ui(.requestClosePrivateWindow(windowID))))
 		for await _ in started.stream { break }
 		#expect(store.windows[id: windowID]?.isClosing == true)
 		holdsExecution = false

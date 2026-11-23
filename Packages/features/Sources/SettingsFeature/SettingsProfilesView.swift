@@ -60,9 +60,9 @@ internal struct SettingsProfilesView: View {
 		VStack(alignment: .trailing, spacing: 6) {
 			if !addsFromToolbar {
 				Button(String.localized(.appUI.settings.newProfile), systemImage: "plus") {
-					store.send(.ui(.editOrganization(.init())))
+					store.send(.organization(.ui(.editOrganization(.init()))))
 				}
-				.disabled(store.isManagingOrganization)
+				.disabled(store.organization.isManagingOrganization)
 				.padding(.horizontal, 14)
 			}
 
@@ -124,23 +124,23 @@ internal struct SettingsProfilesView: View {
 			Button(String.localized(.appUI.settings.profileOpen)) { open(profile) }
 			if mark != nil {
 				Button(String.localized(.appUI.management.removeHereToo), role: .destructive) {
-					store.send(.ui(.changeOrganization(.removeProfile(profile.id))))
+					store.send(.organization(.ui(.changeOrganization(.removeProfile(profile.id)))))
 				}
 				.disabled(!organization.canRemove(profile))
 				Button(String.localized(.appUI.management.keepMarked)) {
-					store.send(.ui(.keepMarked(organization.itemsCovered(by: profile.id.rawValue))))
+					store.send(.organization(.ui(.keepMarked(organization.itemsCovered(by: profile.id.rawValue)))))
 				}
 			}
 			Divider()
 			Button(String.localized(.appUI.settings.profileRename)) {
-				store.send(.ui(.editOrganization(.init(profile: profile))))
+				store.send(.organization(.ui(.editOrganization(.init(profile: profile)))))
 			}
 			Button(String.localized(.appUI.settings.profileRemove), role: .destructive) {
-				store.send(.ui(.editOrganization(.init(kind: .removeProfile(profile.id), name: profile.name))))
+				store.send(.organization(.ui(.editOrganization(.init(kind: .removeProfile(profile.id), name: profile.name)))))
 			}
 			.disabled(!organization.canRemove(profile))
 		}
-		.disabled(store.isManagingOrganization)
+		.disabled(store.organization.isManagingOrganization)
 	}
 
 	private func open(_ profile: Profile) {
@@ -155,9 +155,9 @@ internal struct SettingsProfilesView: View {
 				SettingsRow(record.name, detail: record.message) {
 					if record.canRetry {
 						Button(String.localized(.appUI.retirement.retry)) {
-							store.send(.ui(.retryProfileRetirement(record.id)))
+							store.send(.organization(.ui(.retryProfileRetirement(record.id))))
 						}
-						.disabled(store.isManagingOrganization)
+						.disabled(store.organization.isManagingOrganization)
 					}
 				}
 			}
@@ -185,7 +185,7 @@ internal struct SettingsProfileView: View {
 	internal var body: some View {
 		if let profile = organization.profiles[id: store.selectedProfileID] {
 			content(profile)
-				.disabled(store.isManagingOrganization)
+				.disabled(store.organization.isManagingOrganization)
 		} else {
 			Text(localized: .appUI.settings.profileGone)
 				.foregroundStyle(.secondary)
@@ -205,7 +205,7 @@ internal struct SettingsProfileView: View {
 						String.localized(.appUI.settings.searchEngine),
 						selection: Binding(
 							get: { profile.searchEngine ?? .google },
-							set: { store.send(.ui(.changeOrganization(.setSearchEngine(profile.id, $0)))) }
+							set: { store.send(.organization(.ui(.changeOrganization(.setSearchEngine(profile.id, $0))))) }
 						)
 					) {
 						ForEach(SearchEngine.allCases, id: \.self) { engine in
@@ -219,7 +219,7 @@ internal struct SettingsProfileView: View {
 					String.localized(.appUI.settings.suggestions),
 					isOn: Binding(
 						get: { profile.suggestsRemotely },
-						set: { store.send(.ui(.changeOrganization(.setRemoteSearchSuggestions(profile.id, $0)))) }
+						set: { store.send(.organization(.ui(.changeOrganization(.setRemoteSearchSuggestions(profile.id, $0))))) }
 					)
 				)
 			}
@@ -233,7 +233,7 @@ internal struct SettingsProfileView: View {
 						// A choice is stored as made, the default included (DEV-1326).
 						selection: Binding(
 							get: { profile.effectiveTabArchiveInterval },
-							set: { store.send(.ui(.changeOrganization(.setTabArchiveInterval(profile.id, $0)))) }
+							set: { store.send(.organization(.ui(.changeOrganization(.setTabArchiveInterval(profile.id, $0))))) }
 						)
 					) {
 						ForEach(TabArchiveInterval.allCases, id: \.self) { interval in
@@ -248,7 +248,7 @@ internal struct SettingsProfileView: View {
 					detail: String.localized(.appUI.settings.fullURLExplanation),
 					isOn: Binding(
 						get: { profile.showsWholeURL },
-						set: { store.send(.ui(.changeOrganization(.setShowsFullURL(profile.id, $0)))) }
+						set: { store.send(.organization(.ui(.changeOrganization(.setShowsFullURL(profile.id, $0))))) }
 					)
 				)
 
@@ -261,7 +261,7 @@ internal struct SettingsProfileView: View {
 						String.localized(.appUI.settings.profileUnreadBadges),
 						selection: Binding(
 							get: { profile.unreadBadges },
-							set: { store.send(.ui(.changeOrganization(.setProfileUnreadBadges(profile.id, $0)))) }
+							set: { store.send(.organization(.ui(.changeOrganization(.setProfileUnreadBadges(profile.id, $0))))) }
 						),
 						inherited: UnreadBadgeVisibility(shows: store.general.showsUnreadBadges)
 					)
@@ -276,7 +276,7 @@ internal struct SettingsProfileView: View {
 						detail: String.localized(.appUI.settings.profileSyncDetail),
 						isOn: Binding(
 							get: { !profile.isThisMacOnly },
-							set: { store.send(.ui(.changeOrganization(.setSyncsWithICloud(profile.id, $0)))) }
+							set: { store.send(.organization(.ui(.changeOrganization(.setSyncsWithICloud(profile.id, $0))))) }
 						)
 					)
 					SettingsRow(String.localized(.appUI.settings.iCloudSync.title)) {
@@ -292,14 +292,14 @@ internal struct SettingsProfileView: View {
 					layout: .settings,
 					choices: profile.appearance ?? .init(),
 					inherited: store.chromeAppearance,
-					offersMatchSite: store.matchSiteAvailable,
+					offersMatchSite: store.appearance.matchSiteAvailable,
 					offersAccent: ChromeAccent.isEnabled(),
-					onCommit: { store.send(.ui(.changeOrganization(.setProfileAppearance(profile.id, $0)))) },
-					onClear: { store.send(.ui(.changeOrganization(.setProfileAppearance(profile.id, .init())))) }
+					onCommit: { store.send(.organization(.ui(.changeOrganization(.setProfileAppearance(profile.id, $0))))) },
+					onClear: { store.send(.organization(.ui(.changeOrganization(.setProfileAppearance(profile.id, .init()))))) }
 				)
 			}
-			SettingsDownloadsView(store: store, profile: profile)
-			SettingsHistoryView(store: store, profile: profile)
+			SettingsDownloadsView(store: store.scope(state: \.profileData, action: \.profileData), profile: profile)
+			SettingsHistoryView(store: store.scope(state: \.profileData, action: \.profileData), profile: profile)
 			dataSection(profile)
 			spacesSection(profile)
 		}
@@ -310,13 +310,13 @@ internal struct SettingsProfileView: View {
 		let canManageExtensions = store.extensions.isAvailable && store.extensions.profile?.id == profile.id
 		return SettingsSection(String.localized(.appUI.settings.profileData)) {
 			drillRow(String.localized(.appUI.settings.siteSettings), symbol: "hand.raised") {
-				store.send(.ui(.showSiteSettings(profile.id)))
+				store.send(.profileData(.ui(.showSiteSettings(profile.id))))
 			}
 			drillRow(String.localized(.appUI.settings.passwords), symbol: "key") {
-				store.send(.ui(.showSavedPasswords(profile.id)))
+				store.send(.profileData(.ui(.showSavedPasswords(profile.id))))
 			}
 			drillRow(String.localized(.appUI.autofill.title), symbol: "creditcard") {
-				store.send(.ui(.showAutofill(profile.id)))
+				store.send(.profileData(.ui(.showAutofill(profile.id))))
 			}
 			if canManageExtensions {
 				// DEV-1210: store updates the automatic check left for the person's review.
@@ -330,7 +330,7 @@ internal struct SettingsProfileView: View {
 				}
 			}
 			drillRow(String.localized(.appUI.settings.clearData), symbol: "trash") {
-				store.send(.ui(.showClearBrowsingData(profile.id)))
+				store.send(.profileData(.ui(.showClearBrowsingData(profile.id))))
 			}
 			if PageTranslationFeatureFlag.isEnabled() {
 				translationChoicesRow(profile)
@@ -352,7 +352,7 @@ internal struct SettingsProfileView: View {
 			detail: String.localized(.appUI.settings.translationChoicesDetail)
 		) {
 			Button(String.localized(.appUI.settings.translationChoicesReset)) {
-				store.send(.ui(.resetTranslationChoices(profile.id)))
+				store.send(.generalPane(.ui(.resetTranslationChoices(profile.id))))
 			}
 			.disabled(store.translation[profile.id].isEmpty)
 		}
@@ -375,11 +375,11 @@ internal struct SettingsProfileView: View {
 			}
 			HStack {
 				Button(String.localized(.appUI.settings.profileRename)) {
-					store.send(.ui(.editOrganization(.init(profile: profile))))
+					store.send(.organization(.ui(.editOrganization(.init(profile: profile)))))
 				}
 				Spacer()
 				Button(String.localized(.appUI.settings.profileRemove), role: .destructive) {
-					store.send(.ui(.editOrganization(.init(kind: .removeProfile(profile.id), name: profile.name))))
+					store.send(.organization(.ui(.editOrganization(.init(kind: .removeProfile(profile.id), name: profile.name)))))
 				}
 				.disabled(!organization.canRemove(profile))
 			}
@@ -404,11 +404,11 @@ internal struct SettingsProfileView: View {
 				}
 				Spacer(minLength: 12)
 				Button(String.localized(.appUI.management.removeHereToo), role: .destructive) {
-					store.send(.ui(.changeOrganization(.removeSpace(space.id))))
+					store.send(.organization(.ui(.changeOrganization(.removeSpace(space.id)))))
 				}
 				.disabled(organization.spaces.count == 1)
 				Button(String.localized(.appUI.management.keepMarked)) {
-					store.send(.ui(.keepMarked(organization.itemsCovered(by: space.id.rawValue))))
+					store.send(.organization(.ui(.keepMarked(organization.itemsCovered(by: space.id.rawValue)))))
 				}
 			}
 			.settingsRow()

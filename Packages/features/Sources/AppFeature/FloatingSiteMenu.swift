@@ -41,7 +41,7 @@ public struct FloatingSiteMenu {
 	public init() {}
 
 	public var body: some ReducerOf<Self> {
-		Scope(state: \.siteMenu, action: \.siteMenu) { SiteMenuFeature() }
+		Scope(state: \.siteMenu, action: \.siteMenu) { SiteMenuFeature().cached() }
 	}
 }
 
@@ -55,7 +55,7 @@ internal struct FloatingSiteMenuRouting {
 	/// Each window's menu in its own scope, so their effects cancel only their own.
 	private var menus: some ReducerOf<Self> {
 		EmptyReducer()
-			.forEach(\.floatingSiteMenus, action: \.floatingSiteMenus) { FloatingSiteMenu() }
+			.forEach(\.floatingSiteMenus, action: \.floatingSiteMenus) { FloatingSiteMenu().cached() }
 	}
 
 	internal var body: some ReducerOf<Self> {
@@ -127,7 +127,7 @@ internal struct FloatingSiteMenuRouting {
 			case let .littleArx(windowID): windowID
 			case .pagePictureInPicture: LinkSharingClient.pagePictureInPictureWindowID
 			}
-			return .send(.ui(.shareLinks(items: [.init(title: "", url: url)], sourceWindowID: windowID)))
+			return .send(.linkActions(.ui(.shareLinks(items: [.init(title: "", url: url)], sourceWindowID: windowID))))
 
 		case let .command(command):
 			// Only Little Arx takes the menu's commands; Page PiP's menu leaves out every item
@@ -136,23 +136,23 @@ internal struct FloatingSiteMenuRouting {
 			return .send(.ui(.command(command, .window(windowID))))
 
 		case let .manageExtensions(profileID):
-			return .send(.ui(.openExtensions(profileID)))
+			return .send(.extensions(.ui(.openExtensions(profileID))))
 
 		case let .showExtension(profileID, extensionID):
-			return .send(.ui(.showExtension(profileID, extensionID: extensionID)))
+			return .send(.extensions(.ui(.showExtension(profileID, extensionID: extensionID))))
 
 		case let .reviewExtensionUpdate(profileID, extensionID):
-			return .send(.ui(.reviewExtensionUpdate(profileID, extensionID: extensionID)))
+			return .send(.extensions(.ui(.reviewExtensionUpdate(profileID, extensionID: extensionID))))
 
 		case let .openExtensionOptions(profileID, extensionID):
-			return .send(.ui(.openExtensionOptions(profileID, extensionID: extensionID)))
+			return .send(.extensions(.ui(.openExtensionOptions(profileID, extensionID: extensionID))))
 
 		case let .openSiteSettings(profileID):
 			return .send(.ui(.openSiteSettings(profileID)))
 
 		case let .clearedSiteData(profileID):
 			// As Clear Browsing Data does: hover cards forget site details (DEV-1142).
-			return .send(.settings(.delegate(.clearedSiteData(profileID))))
+			return .send(.settings(.profileData(.delegate(.clearedSiteData(profileID)))))
 
 		case .extensionsChanged:
 			// Settings › Extensions shows the change straight away (DEV-891).

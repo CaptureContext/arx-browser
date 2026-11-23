@@ -60,7 +60,7 @@ internal struct SharedPreferencesTests {
 		}
 		let store = TestStore(initialState: state) {
 			Reduce<AppFeature.State, AppFeature.Action> { state, action in
-				guard case .settings(.ui(.warnsBeforeQuitting(false))) = action else { return .none }
+				guard case .settings(.generalPane(.ui(.warnsBeforeQuitting(false)))) = action else { return .none }
 
 				state.automationPreferences.isEnabled = true
 				state.workspace.spaces[0].name = "Renamed"
@@ -72,7 +72,7 @@ internal struct SharedPreferencesTests {
 		}
 		let changes = document.changes()
 
-		await store.send(.settings(.ui(.warnsBeforeQuitting(false)))) {
+		await store.send(.settings(.generalPane(.ui(.warnsBeforeQuitting(false))))) {
 			$0.automationPreferences.isEnabled = true
 			$0.workspace.spaces[0].name = "Renamed"
 		}
@@ -111,7 +111,7 @@ internal struct SharedPreferencesTests {
 
 		// The save request itself is covered above; flushing directly keeps this test independent of the
 		// coalescing delay, whose cancellation ID other stores in this process share.
-		await store.send(.settings(.ui(.grainEnabled(false)))).finish()
+		await store.send(.settings(.appearance(.ui(.grainEnabled(false))))).finish()
 		store.send(.event(.workspaceDocumentChanged))
 		await store.send(.flushWorkspaceSave).finish()
 
@@ -175,7 +175,7 @@ internal struct SharedPreferencesTests {
 		}
 		let keyword = try #require(SearchShortcut.fixtures.first?.id)
 
-		await store.send(.settings(.ui(.toggleShortcut(keyword)))) {
+		await store.send(.settings(.searchShortcutsPage(.ui(.toggleShortcut(keyword))))) {
 			$0.settings.$searchShortcuts.withLock { $0[0].isEnabled.toggle() }
 		}
 
@@ -209,7 +209,7 @@ internal struct SharedPreferencesTests {
 		}
 		let shortcut = BrowserCore.KeyboardShortcut(key: "l", modifiers: [.command, .option, .control])
 
-		await store.send(.settings(.ui(.assignKeyboardShortcut(.littleArx, shortcut)))) {
+		await store.send(.settings(.shortcuts(.ui(.assignKeyboardShortcut(.littleArx, shortcut))))) {
 			$0.settings.$keyboardShortcuts.withLock { $0.setShortcut(shortcut, for: .littleArx) }
 		}
 		await store.receive(\.configureGlobalShortcut)
@@ -237,14 +237,14 @@ internal struct SharedPreferencesTests {
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
 		// A destination in a space that doesn't exist can't be resolved.
-		await store.send(.ui(.routing(.changed(.init(
+		await store.send(.links(.ui(.routing(.changed(.init(
 			name: "Nowhere",
 			host: "capturecontext.dev",
 			destination: .init(scope: .space(.init(rawValue: UUID())), mode: .mainBrowser)
-		)))))
-		await store.send(.ui(.routing(.save(organization))))
+		))))))
+		await store.send(.links(.ui(.routing(.save(organization)))))
 
-		#expect(store.state.routing.error != nil)
+		#expect(store.state.links.routing.error != nil)
 		expectNoDifference(store.state.routingPreferences, RoutingPreferences())
 		expectNoDifference(document.preferences.routing, RoutingPreferences())
 	}
@@ -268,7 +268,7 @@ internal struct SharedPreferencesTests {
 		}
 		let enabled = !state.settings.automaticPictureInPicture.isEnabled
 
-		await store.send(.settings(.ui(.automaticPictureInPicture(enabled)))) {
+		await store.send(.settings(.generalPane(.ui(.automaticPictureInPicture(enabled))))) {
 			$0.settings.$automaticPictureInPicture.withLock { $0.isEnabled = enabled }
 			$0.media.automatic.isEnabled = enabled
 		}

@@ -34,8 +34,8 @@ internal struct SpaceAppearancePanel: View {
 					offersMatchSite: MatchSiteBackground.isEnabled(),
 					offersAccent: ChromeAccent.isEnabled(),
 					onPreview: onPreview,
-					onCommit: { store.send(.ui(.changeOrganization(.setSpaceAppearance(spaceID, $0)))) },
-					onClear: { store.send(.ui(.changeOrganization(.setSpaceAppearance(spaceID, .init())))) }
+					onCommit: { store.send(.library(.ui(.changeOrganization(.setSpaceAppearance(spaceID, $0))))) },
+					onClear: { store.send(.library(.ui(.changeOrganization(.setSpaceAppearance(spaceID, .init()))))) }
 				)
 			}
 			.frame(width: SpaceThemeEditor.width)

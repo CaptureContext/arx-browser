@@ -6,7 +6,7 @@ import _ComposableArchitecture
 
 internal struct OrganizationEditorView: View {
 	@Bindable
-	private var store: StoreOf<SettingsFeature>
+	private var store: StoreOf<SettingsOrganization>
 
 	private let organization: BrowserOrganization
 
@@ -15,7 +15,7 @@ internal struct OrganizationEditorView: View {
 	private var iCloudRemoval
 
 	internal init(
-		store: StoreOf<SettingsFeature>,
+		store: StoreOf<SettingsOrganization>,
 		organization: BrowserOrganization
 	) {
 		self.store = store

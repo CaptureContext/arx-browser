@@ -25,16 +25,8 @@ internal struct AppUnreadBadges {
 			return .none
 		}
 
-		Pullback(\.main.delegate.setTabUnreadBadges) { state, value in
+		WindowDelegate(\.setTabUnreadBadges) { state, _, value in
 			state.setTabUnreadBadges(value.0, value.1)
-			return .none
-		}
-
-		Pullback(\.windows) { state, action in
-			guard case let .element(_, .delegate(.setTabUnreadBadges(tabID, visibility))) = action
-			else { return .none }
-
-			state.setTabUnreadBadges(tabID, visibility)
 			return .none
 		}
 	}

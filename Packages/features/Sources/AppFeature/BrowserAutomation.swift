@@ -55,6 +55,12 @@ internal struct BrowserAutomation {
 		case serverGeneration(UUID)
 	}
 
+	/// The reducers its commands run synchronously, in the same action. Each builds its body the
+	/// first time it runs, once for this instance.
+	internal let app = AppFeature().cached()
+	internal let peekPresentation = PeekPresentation().cached()
+	internal let littleArxWindows = LittleArxWindows().cached()
+
 	internal init() {}
 
 	internal var body: some ReducerOf<Self> {
@@ -64,596 +70,600 @@ internal struct BrowserAutomation {
 			return .none
 		}
 
-		Pullback(\.automation.ui.present) { state, presented in
-			state.automation.isPresented = presented
-			if !presented { state.automation.configuration = nil }
-			return .none
-		}
-
-		// Settings' search found Local assistants (MCP).
-		Pullback(\.settings.delegate.openAutomation) { _ in
-			.send(.automation(.ui(.present(true))))
-		}
-
-		Pullback(\.automation.ui.enabled) { state, enabled in
-			state.automationPreferences.isEnabled = enabled
-			state.automation.generation = uuid()
-			state.automation.error = nil
-			let generation = state.automation.generation
-			let cancelled = state.automation.pending.keys.map { Effect<Action>.cancel(id: $0) }
-			for id in Array(state.automation.pending.keys) { state.discardAutomationRequest(id) }
-			state.automation.hostHandles.removeAll()
-			state.automation.hostReceipts.removeAll()
-			state.automation.closeReceipts.removeAll()
-			state.automation.batchApprovals.removeAll()
-			let scopes = state.automation.inspectionScopes.values.map(\.id)
-			state.automation.inspectionScopes.removeAll()
-			state.automation.releasedInspections.removeAll()
-			state.automation.clickReceipts.removeAll()
-			state.automation.scrollReceipts.removeAll()
-			state.automation.formReceipts.removeAll()
-			state.automation.sessions.removeAll()
-			state.automation.socketPath = nil
-			return .merge(cancelled + [
-				revokeInspectionScopes(scopes),
-				state.saveWorkspace(),
-				// `cancelInFlight` cancels when the effect's task registers, which happens off the
-				// main actor, so an older toggle could cancel this one and leave the server in its
-				// state. Cancel synchronously in reducer order; one that registers later is stopped
-				// when it reports in.
-				.concatenate(
-					.cancel(id: Cancellation.server),
-					server(enabled: enabled, generation: generation)
-				),
-			])
-		}
-
-		Pullback(\.automation.event.serverRequested) { state, generation in
-			guard generation == state.automation.generation
-			else { return .cancel(id: Cancellation.serverGeneration(generation)) }
-
-			return .none
-		}
-
-		Pullback(\.automation.event.started) { state, value in
-			let (generation, result) = value
-			guard generation == state.automation.generation else { return .none }
-
-			switch result {
-			case let .success(path):
-				state.automation.socketPath = path
-				guard let request = state.automation.approvedAgentSetup else { return .none }
-				state.automation.approvedAgentSetup = nil
-				return createAgentClient(for: request)
-
-			case let .failure(error):
-				state.automation.error = error
+		CombineReducers(filter: \.automation) {
+			Pullback(\.automation.ui.present) { state, presented in
+				state.automation.isPresented = presented
+				if !presented { state.automation.configuration = nil }
 				return .none
 			}
-		}
 
-		Pullback(\.automation.event.agentSetupRequested) { state, request in
-			guard !state.automation.isUnattended else { return .none }
-			state.automation.pendingAgentSetup = request
-			state.automation.isPresented = true
-			return .send(.ui(.openSettings))
-		}
+			Pullback(\.automation.ui.enabled) { state, enabled in
+				state.automationPreferences.isEnabled = enabled
+				state.automation.generation = uuid()
+				state.automation.error = nil
+				let generation = state.automation.generation
+				let cancelled = state.automation.pending.keys.map { Effect<Action>.cancel(id: $0) }
+				for id in Array(state.automation.pending.keys) { state.discardAutomationRequest(id) }
+				state.automation.hostHandles.removeAll()
+				state.automation.hostReceipts.removeAll()
+				state.automation.closeReceipts.removeAll()
+				state.automation.batchApprovals.removeAll()
+				let scopes = state.automation.inspectionScopes.values.map(\.id)
+				state.automation.inspectionScopes.removeAll()
+				state.automation.releasedInspections.removeAll()
+				state.automation.clickReceipts.removeAll()
+				state.automation.scrollReceipts.removeAll()
+				state.automation.formReceipts.removeAll()
+				state.automation.sessions.removeAll()
+				state.automation.socketPath = nil
+				return .merge(cancelled + [
+					revokeInspectionScopes(scopes),
+					state.saveWorkspace(),
+					// `cancelInFlight` cancels when the effect's task registers, which happens off the
+					// main actor, so an older toggle could cancel this one and leave the server in its
+					// state. Cancel synchronously in reducer order; one that registers later is stopped
+					// when it reports in.
+					.concatenate(
+						.cancel(id: Cancellation.server),
+						server(enabled: enabled, generation: generation)
+					),
+				])
+			}
 
-		Pullback(\.automation.ui.declineAgentSetup) { state in
-			guard let request = state.automation.pendingAgentSetup else { return .none }
-			state.automation.pendingAgentSetup = nil
-			return .run { [control] _ in
-				withErrorReporting {
-					try control.replyToAgentSetup(.init(requestID: request.id, credential: nil), request.agent)
+			Pullback(\.automation.event.serverRequested) { state, generation in
+				guard generation == state.automation.generation
+				else { return .cancel(id: Cancellation.serverGeneration(generation)) }
+
+				return .none
+			}
+
+			Pullback(\.automation.event.started) { state, value in
+				let (generation, result) = value
+				guard generation == state.automation.generation else { return .none }
+
+				switch result {
+				case let .success(path):
+					state.automation.socketPath = path
+					guard let request = state.automation.approvedAgentSetup else { return .none }
+					state.automation.approvedAgentSetup = nil
+					return createAgentClient(for: request)
+
+				case let .failure(error):
+					state.automation.error = error
+					return .none
 				}
 			}
-		}
 
-		Pullback(\.automation.ui.approveAgentSetup) { state in
-			guard let request = state.automation.pendingAgentSetup else { return .none }
-			state.automation.pendingAgentSetup = nil
-			guard state.automation.socketPath != nil else {
-				state.automation.approvedAgentSetup = request
-				return .send(.automation(.ui(.enabled(true))))
-			}
-			return createAgentClient(for: request)
-		}
-
-		Pullback(\.automation.ui.connectAgent) { state, agent in
-			guard !state.automation.isUnattended
-			else { return .none }
-
-			let request: AgentSetup.Request = .init(id: uuid(), agent: agent)
-			guard state.automation.socketPath != nil else {
-				state.automation.approvedAgentSetup = request
-				return .send(.automation(.ui(.enabled(true))))
+			Pullback(\.automation.event.agentSetupRequested) { state, request in
+				guard !state.automation.isUnattended else { return .none }
+				state.automation.pendingAgentSetup = request
+				state.automation.isPresented = true
+				return .send(.ui(.openSettings))
 			}
 
-			return createAgentClient(for: request)
-		}
-
-		Pullback(\.automation.event.agentSetupClientCreated) { state, value in
-			let (client, token, request) = value
-			guard
-				let socket = state.automation.socketPath,
-				state.automationPreferences.clients.count < 32
-			else { return .none }
-
-			// Setting an agent up again replaces its client, as its old credential file is gone.
-			let replaced = state.automationPreferences.clients
-				.filter { $0.name == client.name }
-				.map(\.id)
-			state.automationPreferences.clients.removeAll { replaced.contains($0.id) }
-			state.automationPreferences.clients.append(client)
-			let credential = AgentSetup.Credential(socket: socket, clientID: client.id, token: token)
-			let invalidated = replaced.map { invalidate($0, state: &state) }
-			return .merge(invalidated + [
-				state.saveWorkspace(),
-				.run { [control] _ in
+			Pullback(\.automation.ui.declineAgentSetup) { state in
+				guard let request = state.automation.pendingAgentSetup else { return .none }
+				state.automation.pendingAgentSetup = nil
+				return .run { [control] _ in
 					withErrorReporting {
-						try control.replyToAgentSetup(
-							.init(requestID: request.id, credential: credential),
-							request.agent
-						)
+						try control.replyToAgentSetup(.init(requestID: request.id, credential: nil), request.agent)
 					}
-				},
-			])
-		}
-
-		Pullback(\.automation.ui.clientName) { state, name in
-			state.automation.newClientName = String(name.prefix(80))
-			return .none
-		}
-
-		Pullback(\.automation.ui.newClient) { state in
-			state.automation.newClientName = ""
-			state.automation.isAddingClient = true
-			return .none
-		}
-
-		Pullback(\.automation.ui.cancelNewClient) { state in
-			state.automation.newClientName = ""
-			state.automation.isAddingClient = false
-			return .none
-		}
-
-		Pullback(\.automation.ui.addClient) { state in
-			let name = state.automation.newClientName.trimmingCharacters(in: .whitespacesAndNewlines)
-			guard
-				!name.isEmpty,
-				state.automationPreferences.clients.count < 32
-			else { return .none }
-
-			let id = uuid()
-			let revision = uuid()
-			return .run { [control] send in
-				do {
-					let credential = try control.credential()
-					let client = AutomationClient(
-						id: id,
-						name: name,
-						credentialDigest: credential.digest,
-						grantRevision: revision
-					)
-					await send(.automation(.event(.clientCreated(client, credential.token))))
-				} catch {
-					await send(.automation(.event(.finished(id, .failure(.appUnavailable)))))
 				}
 			}
-		}
 
-		Pullback(\.automation.event.clientCreated) { state, value in
-			let (client, token) = value
-			guard state.automationPreferences.clients.count < 32 else { return .none }
-			state.automationPreferences.clients.append(client)
-			state.automation.newClientName = ""
-			state.automation.isAddingClient = false
-			state.automation.configuration = AutomationConfiguration.make(
-				clientID: client.id,
-				token: token,
-				socket: state.automation.socketPath ?? "",
-				helper: Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/ArxMCP").path
-			)
-			return state.saveWorkspace()
-		}
-
-		Pullback(\.automation.ui.copyConfiguration) { state in
-			guard let configuration = state.automation.configuration else { return .none }
-			return .run { [sharing] _ in _ = await sharing.copy(configuration) }
-		}
-
-		Pullback(\.automation.ui.dismissConfiguration) { state in
-			state.automation.configuration = nil
-			return .none
-		}
-
-		Pullback(\.automation.ui.updateClient) { state, updated in
-			let clients = state.automationPreferences.clients
-			guard let index = clients.firstIndex(where: { $0.id == updated.id })
-			else { return .none }
-
-			var client = updated
-			client.credentialDigest = state.automationPreferences.clients[index].credentialDigest
-			client.grantRevision = uuid()
-			client.mutationGrantUntil = state.automation.mutationGrantExpiry(
-				for: updated,
-				requested: updated.mutationGrantUntil,
-				now: now
-			)
-			var preferences = state.automationPreferences
-			preferences.clients[index] = client
-			guard (try? preferences.validate()) != nil else { return .none }
-			state.automationPreferences = preferences
-
-			// The new grant revision fails every in-flight request and released reference
-			// at its next check. Connected sessions stay, and their helpers see the new
-			// grant on their next poll and send tools/list_changed.
-			return regrant(client.id, state: &state)
-		}
-
-		Pullback(\.automation.ui.stopClient) { state, id in
-			guard let index = state.automationPreferences.clients.firstIndex(where: { $0.id == id })
-			else { return .none }
-
-			state.automationPreferences.clients[index].isPaused = true
-
-			// Stop takes back a temporary "don't ask" grant too, so resuming asks again.
-			state.automationPreferences.clients[index].mutationGrantUntil = nil
-			state.automationPreferences.clients[index].grantRevision = uuid()
-
-			// A script's timers and promises outlive its request, even across same-document navigation;
-			// reloading the tab is the only way to end them, so Stop does.
-			// Kept until the tab closes: a page's "leave this page?" dialog can cancel the reload, and
-			// Stop again then reloads again.
-			let scripts = state.automation.scriptDocuments.filter { $0.clientID == id }
-			let stopped = regrant(id, failure: .paused, state: &state)
-			state.stopAgentPresence(of: id, now: now)
-			guard !scripts.isEmpty else { return stopped }
-			return .merge(stopped, .run { [engine] _ in
-				for tab in Set(scripts.map(\.tabID)) {
-					try? await engine.command(tab, .reload)
+			Pullback(\.automation.ui.approveAgentSetup) { state in
+				guard let request = state.automation.pendingAgentSetup else { return .none }
+				state.automation.pendingAgentSetup = nil
+				guard state.automation.socketPath != nil else {
+					state.automation.approvedAgentSetup = request
+					return .send(.automation(.ui(.enabled(true))))
 				}
-			})
-		}
-
-		Pullback(\.automation.ui.resumeClient) { state, id in
-			guard
-				let index = state.automationPreferences.clients.firstIndex(where: { $0.id == id }),
-				state.automationPreferences.clients[index].isPaused
-			else { return .none }
-
-			state.automationPreferences.clients[index].isPaused = false
-			state.automationPreferences.clients[index].grantRevision = uuid()
-			state.automation.presence = state.automation.presence.filter { _, presence in
-				presence.clientID != id || !presence.isStopped
+				return createAgentClient(for: request)
 			}
-			return state.saveWorkspace()
-		}
 
-		Pullback(\.automation.ui.revokeClient) { state, id in
-			state.automationPreferences.clients.removeAll { $0.id == id }
-			state.automation.configuration = nil
-			if state.automation.unattendedClientID == id {
-				state.automation.unattendedClientID = nil
-			}
-			return invalidate(id, state: &state)
-		}
+			Pullback(\.automation.ui.connectAgent) { state, agent in
+				guard !state.automation.isUnattended
+				else { return .none }
 
-		Pullback(\.automation.event.host) { state, event in
-			return host(event, state: &state)
-		}
-
-		Pullback(\.automation.event.inspected) { state, value in
-			let (id, snapshots) = value
-			guard var pending = state.automation.pending[id] else { return .none }
-			if let failure = state.automationValidation(pending, snapshots: snapshots, now: now) {
-				return finish(id, result: .failure(failure), state: &state)
-			}
-			if case let .command(command) = pending.request.operation, command.route {
-				do throws(AutomationFailure) {
-					let routed = try state.automationRoute(
-						command,
-						clientID: pending.request.clientID,
-						snapshots: snapshots
-					)
-					pending.request.operation = .command(routed.command)
-					pending.route = routed.route
-				} catch {
-					return finish(id, result: .failure(error), state: &state)
+				let request: AgentSetup.Request = .init(id: uuid(), agent: agent)
+				guard state.automation.socketPath != nil else {
+					state.automation.approvedAgentSetup = request
+					return .send(.automation(.ui(.enabled(true))))
 				}
+
+				return createAgentClient(for: request)
+			}
+
+			Pullback(\.automation.event.agentSetupClientCreated) { state, value in
+				let (client, token, request) = value
+				guard
+					let socket = state.automation.socketPath,
+					state.automationPreferences.clients.count < 32
+				else { return .none }
+
+				// Setting an agent up again replaces its client, as its old credential file is gone.
+				let replaced = state.automationPreferences.clients
+					.filter { $0.name == client.name }
+					.map(\.id)
+				state.automationPreferences.clients.removeAll { replaced.contains($0.id) }
+				state.automationPreferences.clients.append(client)
+				let credential = AgentSetup.Credential(socket: socket, clientID: client.id, token: token)
+				let invalidated = replaced.map { invalidate($0, state: &state) }
+				return .merge(invalidated + [
+					state.saveWorkspace(),
+					.run { [control] _ in
+						withErrorReporting {
+							try control.replyToAgentSetup(
+								.init(requestID: request.id, credential: credential),
+								request.agent
+							)
+						}
+					},
+				])
+			}
+
+			Pullback(\.automation.ui.clientName) { state, name in
+				state.automation.newClientName = String(name.prefix(80))
+				return .none
+			}
+
+			Pullback(\.automation.ui.newClient) { state in
+				state.automation.newClientName = ""
+				state.automation.isAddingClient = true
+				return .none
+			}
+
+			Pullback(\.automation.ui.cancelNewClient) { state in
+				state.automation.newClientName = ""
+				state.automation.isAddingClient = false
+				return .none
+			}
+
+			Pullback(\.automation.ui.addClient) { state in
+				let name = state.automation.newClientName.trimmingCharacters(in: .whitespacesAndNewlines)
+				guard
+					!name.isEmpty,
+					state.automationPreferences.clients.count < 32
+				else { return .none }
+
+				let id = uuid()
+				let revision = uuid()
+				return .run { [control] send in
+					do {
+						let credential = try control.credential()
+						let client = AutomationClient(
+							id: id,
+							name: name,
+							credentialDigest: credential.digest,
+							grantRevision: revision
+						)
+						await send(.automation(.event(.clientCreated(client, credential.token))))
+					} catch {
+						await send(.automation(.event(.finished(id, .failure(.appUnavailable)))))
+					}
+				}
+			}
+
+			Pullback(\.automation.event.clientCreated) { state, value in
+				let (client, token) = value
+				guard state.automationPreferences.clients.count < 32 else { return .none }
+				state.automationPreferences.clients.append(client)
+				state.automation.newClientName = ""
+				state.automation.isAddingClient = false
+				state.automation.configuration = AutomationConfiguration.make(
+					clientID: client.id,
+					token: token,
+					socket: state.automation.socketPath ?? "",
+					helper: Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/ArxMCP").path
+				)
+				return state.saveWorkspace()
+			}
+
+			Pullback(\.automation.ui.copyConfiguration) { state in
+				guard let configuration = state.automation.configuration else { return .none }
+				return .run { [sharing] _ in _ = await sharing.copy(configuration) }
+			}
+
+			Pullback(\.automation.ui.dismissConfiguration) { state in
+				state.automation.configuration = nil
+				return .none
+			}
+
+			Pullback(\.automation.ui.updateClient) { state, updated in
+				let clients = state.automationPreferences.clients
+				guard let index = clients.firstIndex(where: { $0.id == updated.id })
+				else { return .none }
+
+				var client = updated
+				client.credentialDigest = state.automationPreferences.clients[index].credentialDigest
+				client.grantRevision = uuid()
+				client.mutationGrantUntil = state.automation.mutationGrantExpiry(
+					for: updated,
+					requested: updated.mutationGrantUntil,
+					now: now
+				)
+				var preferences = state.automationPreferences
+				preferences.clients[index] = client
+				guard (try? preferences.validate()) != nil else { return .none }
+				state.automationPreferences = preferences
+
+				// The new grant revision fails every in-flight request and released reference
+				// at its next check. Connected sessions stay, and their helpers see the new
+				// grant on their next poll and send tools/list_changed.
+				return regrant(client.id, state: &state)
+			}
+
+			Pullback(\.automation.ui.stopClient) { state, id in
+				guard let index = state.automationPreferences.clients.firstIndex(where: { $0.id == id })
+				else { return .none }
+
+				state.automationPreferences.clients[index].isPaused = true
+
+				// Stop takes back a temporary "don't ask" grant too, so resuming asks again.
+				state.automationPreferences.clients[index].mutationGrantUntil = nil
+				state.automationPreferences.clients[index].grantRevision = uuid()
+
+				// A script's timers and promises outlive its request, even across same-document navigation;
+				// reloading the tab is the only way to end them, so Stop does.
+				// Kept until the tab closes: a page's "leave this page?" dialog can cancel the reload, and
+				// Stop again then reloads again.
+				let scripts = state.automation.scriptDocuments.filter { $0.clientID == id }
+				let stopped = regrant(id, failure: .paused, state: &state)
+				state.stopAgentPresence(of: id, now: now)
+				guard !scripts.isEmpty else { return stopped }
+				return .merge(stopped, .run { [engine] _ in
+					for tab in Set(scripts.map(\.tabID)) {
+						try? await engine.command(tab, .reload)
+					}
+				})
+			}
+
+			Pullback(\.automation.ui.resumeClient) { state, id in
+				guard
+					let index = state.automationPreferences.clients.firstIndex(where: { $0.id == id }),
+					state.automationPreferences.clients[index].isPaused
+				else { return .none }
+
+				state.automationPreferences.clients[index].isPaused = false
+				state.automationPreferences.clients[index].grantRevision = uuid()
+				state.automation.presence = state.automation.presence.filter { _, presence in
+					presence.clientID != id || !presence.isStopped
+				}
+				return state.saveWorkspace()
+			}
+
+			Pullback(\.automation.ui.revokeClient) { state, id in
+				state.automationPreferences.clients.removeAll { $0.id == id }
+				state.automation.configuration = nil
+				if state.automation.unattendedClientID == id {
+					state.automation.unattendedClientID = nil
+				}
+				return invalidate(id, state: &state)
+			}
+
+			Pullback(\.automation.event.host) { state, event in
+				return host(event, state: &state)
+			}
+
+			Pullback(\.automation.event.inspected) { state, value in
+				let (id, snapshots) = value
+				guard var pending = state.automation.pending[id] else { return .none }
 				if let failure = state.automationValidation(pending, snapshots: snapshots, now: now) {
 					return finish(id, result: .failure(failure), state: &state)
 				}
-			}
-			if case let .command(command) = pending.request.operation, command.action.isHostOperation {
-				let captured = state.automationHostContext(for: pending, snapshots: snapshots, now: now)
-				guard let captured, pending.hostContext == nil || pending.hostContext == captured
-				else { return finish(id, result: .failure(.staleTarget), state: &state) }
-
-				pending.hostContext = captured
-			}
-			pending.snapshots = snapshots
-			state.automation.pending[id] = pending
-			let clients = state.automationPreferences.clients
-			guard let client = clients.first(where: { $0.id == pending.request.clientID })
-			else { return .none }
-
-			switch pending.request.operation {
-			case .signIn:
-				return signIn(requestID: id, state: &state)
-
-			case .passwordSignIn:
-				return passwordSignIn(requestID: id, state: &state)
-
-			case .wait:
-				return waitForPage(requestID: id, state: &state)
-
-			case .inspect:
-				return inspectPage(requestID: id, state: &state)
-
-			case .load:
-				return loadPage(requestID: id, state: &state)
-
-			case .pdf:
-				return pdf(requestID: id, state: &state)
-
-			case let .dialog(request) where request.action == .read:
-				return pageDialog(requestID: id, state: &state)
-
-			case let .media(request) where !request.isControl:
-				return readMedia(requestID: id, client: client, state: &state)
-
-			case .data, .link:
-				return readData(id, client: client, state: &state)
-
-			case let .settings(request) where request.change == nil:
-				return readSettings(id, client: client, state: &state)
-
-			case .logs:
-				return developerLogs(requestID: id, state: &state)
-
-			case .capture:
-				return capture(requestID: id, state: &state)
-
-			case let .inventory(cursor, limit):
-				do {
-					// Each open tab's window joins the items before paging, so a cursor goes stale
-					// when a tab changes window (DEV-1157).
-					let items = state.automationTabWindows(AutomationInventoryBuilder.items(
-						client: client,
-						organization: state.workspace,
-						snapshots: snapshots
-					))
-					var inventory = try AutomationInventoryBuilder.page(items, cursor: cursor, limit: limit)
-					inventory.presentations = state.automationPresentations(
-						for: pending.request,
-						snapshots: snapshots,
-						now: now
-					)
-					inventory.profiles = AutomationInventoryBuilder.profiles(
-						client: client,
-						organization: state.workspace,
-						items: items
-					)
-					inventory.windows = state.automationWindows(for: client)
-
-					// Profiles and spaces resolve their appearance over the user's app-wide one.
-					inventory.chromeAppearance = state.settings.chromeAppearance
-					return finish(id, result: .inventory(inventory), state: &state)
-				} catch {
-					let failure = error as? AutomationFailure ?? .invalidRequest
-					return finish(id, result: .failure(failure), state: &state)
+				if case let .command(command) = pending.request.operation, command.route {
+					do throws(AutomationFailure) {
+						let routed = try state.automationRoute(
+							command,
+							clientID: pending.request.clientID,
+							snapshots: snapshots
+						)
+						pending.request.operation = .command(routed.command)
+						pending.route = routed.route
+					} catch {
+						return finish(id, result: .failure(error), state: &state)
+					}
+					if let failure = state.automationValidation(pending, snapshots: snapshots, now: now) {
+						return finish(id, result: .failure(failure), state: &state)
+					}
 				}
+				if case let .command(command) = pending.request.operation, command.action.isHostOperation {
+					let captured = state.automationHostContext(for: pending, snapshots: snapshots, now: now)
+					guard let captured, pending.hostContext == nil || pending.hostContext == captured
+					else { return finish(id, result: .failure(.staleTarget), state: &state) }
 
-			case .settings where pending.request.operation.asksInExtensionReview:
-				// An extension install asks in the Extensions sheet's review, every time, whatever the
-				// approval policy or a temporary grant (DEV-951). Arx's own prompt would only come first.
-				if state.automation.isUnattended {
-					return finish(id, result: .failure(.userActionRequired), state: &state)
+					pending.hostContext = captured
 				}
-				return .merge(
-					changeSettings(id, client: client, state: &state),
-					waitForUser(id, kind: .extensionReview, state: state)
-				)
+				pending.snapshots = snapshots
+				state.automation.pending[id] = pending
+				let clients = state.automationPreferences.clients
+				guard let client = clients.first(where: { $0.id == pending.request.clientID })
+				else { return .none }
 
-			case .command, .click, .form, .scroll, .batch, .findInPage, .dialog, .media, .settings, .script:
-				// A press that pays, sends, posts or deletes asks every time, whatever the standing or
-				// temporary approval, and so does a batch with one (DEV-1008).
-				let operation = pending.request.operation
-				var consequence = state.automationConsequence(
-					of: operation,
-					request: pending.request,
-					snapshots: snapshots,
-					now: now
-				)
-				if case let .batch(plan) = operation {
-					let steps = state.automationStepConsequences(
-						of: plan,
+				switch pending.request.operation {
+				case .signIn:
+					return signIn(requestID: id, state: &state)
+
+				case .passwordSignIn:
+					return passwordSignIn(requestID: id, state: &state)
+
+				case .wait:
+					return waitForPage(requestID: id, state: &state)
+
+				case .inspect:
+					return inspectPage(requestID: id, state: &state)
+
+				case .load:
+					return loadPage(requestID: id, state: &state)
+
+				case .pdf:
+					return pdf(requestID: id, state: &state)
+
+				case let .dialog(request) where request.action == .read:
+					return pageDialog(requestID: id, state: &state)
+
+				case let .media(request) where !request.isControl:
+					return readMedia(requestID: id, client: client, state: &state)
+
+				case .data, .link:
+					return readData(id, client: client, state: &state)
+
+				case let .settings(request) where request.change == nil:
+					return readSettings(id, client: client, state: &state)
+
+				case .logs:
+					return developerLogs(requestID: id, state: &state)
+
+				case .capture:
+					return capture(requestID: id, state: &state)
+
+				case let .inventory(cursor, limit):
+					do {
+						// Each open tab's window joins the items before paging, so a cursor goes stale
+						// when a tab changes window (DEV-1157).
+						let items = state.automationTabWindows(AutomationInventoryBuilder.items(
+							client: client,
+							organization: state.workspace,
+							snapshots: snapshots
+						))
+						var inventory = try AutomationInventoryBuilder.page(items, cursor: cursor, limit: limit)
+						inventory.presentations = state.automationPresentations(
+							for: pending.request,
+							snapshots: snapshots,
+							now: now
+						)
+						inventory.profiles = AutomationInventoryBuilder.profiles(
+							client: client,
+							organization: state.workspace,
+							items: items
+						)
+						inventory.windows = state.automationWindows(for: client)
+
+						// Profiles and spaces resolve their appearance over the user's app-wide one.
+						inventory.chromeAppearance = state.settings.chromeAppearance
+						return finish(id, result: .inventory(inventory), state: &state)
+					} catch {
+						let failure = error as? AutomationFailure ?? .invalidRequest
+						return finish(id, result: .failure(failure), state: &state)
+					}
+
+				case .settings where pending.request.operation.asksInExtensionReview:
+					// An extension install asks in the Extensions sheet's review, every time, whatever the
+					// approval policy or a temporary grant (DEV-951). Arx's own prompt would only come first.
+					if state.automation.isUnattended {
+						return finish(id, result: .failure(.userActionRequired), state: &state)
+					}
+					return .merge(
+						changeSettings(id, client: client, state: &state),
+						waitForUser(id, kind: .extensionReview, state: state)
+					)
+
+				case .command, .click, .form, .scroll, .batch, .findInPage, .dialog, .media, .settings, .script:
+					// A press that pays, sends, posts or deletes asks every time, whatever the standing or
+					// temporary approval, and so does a batch with one (DEV-1008).
+					let operation = pending.request.operation
+					var consequence = state.automationConsequence(
+						of: operation,
 						request: pending.request,
 						snapshots: snapshots,
 						now: now
 					)
-					state.automation.pending[id]?.stepConsequences = steps
-					consequence = steps.sorted { $0.key < $1.key }.first?.value
-				}
-				state.automation.pending[id]?.consequence = consequence
-
-				// Uploads ask every time, whatever the standing or temporary approval.
-				let alwaysAsks = operation.alwaysAsks || consequence != nil
-				let isTemporarilyGranted = !alwaysAsks
-				&& !operation.ignoresTemporaryGrant
-				&& state.automation.mutationGrantIsActive(for: client, now: now)
-				let isStandingGranted = !alwaysAsks && client.skipsApproval(for: operation, consequence: consequence)
-
-				// A batch approval covers a consequential step only when the user saw that batch's prompt.
-				let isApproved = pending.approved && (consequence == nil || pending.batchAskedUser != false)
-				if isApproved || isTemporarilyGranted || isStandingGranted {
-					state.automation.pending[id]?.approved = true
-					if !pending.approved, !isStandingGranted {
-						state.automation.pending[id]?.approvalExpiresAt = client.mutationGrantUntil
+					if case let .batch(plan) = operation {
+						let steps = state.automationStepConsequences(
+							of: plan,
+							request: pending.request,
+							snapshots: snapshots,
+							now: now
+						)
+						state.automation.pending[id]?.stepConsequences = steps
+						consequence = steps.sorted { $0.key < $1.key }.first?.value
 					}
-					state.beginAgentPresence(id, now: now)
-					if case .click = pending.request.operation { return click(id, state: &state) }
-					if case .form = pending.request.operation { return form(id, state: &state) }
-					if case .scroll = pending.request.operation { return scroll(id, state: &state) }
-					if case .batch = pending.request.operation { return approveBatch(id, state: &state) }
-					if case .findInPage = pending.request.operation { return findInPage(requestID: id, state: &state) }
-					if case .dialog = pending.request.operation { return pageDialog(requestID: id, state: &state) }
-					if case .media = pending.request.operation { return controlMedia(requestID: id, state: &state) }
-					if case .settings = pending.request.operation { return changeSettings(id, client: client, state: &state) }
-					if case .script = pending.request.operation { return evaluateScript(requestID: id, state: &state) }
-					return execute(id, state: &state)
-				}
-				if state.automation.isUnattended {
-					return finish(id, result: .failure(.userActionRequired), state: &state)
-				}
+					state.automation.pending[id]?.consequence = consequence
 
-				// A batch approval that didn't cover the step no longer counts, nor its expiry.
-				state.automation.pending[id]?.approved = false
-				state.automation.pending[id]?.approvalExpiresAt = nil
-				state.automation.pending[id]?.batchAskedUser = nil
-				state.automation.pending[id]?.awaitingApproval = true
+					// Uploads ask every time, whatever the standing or temporary approval.
+					let alwaysAsks = operation.alwaysAsks || consequence != nil
+					let isTemporarilyGranted = !alwaysAsks
+					&& !operation.ignoresTemporaryGrant
+					&& state.automation.mutationGrantIsActive(for: client, now: now)
+					let isStandingGranted = !alwaysAsks && client.skipsApproval(for: operation, consequence: consequence)
 
-				// Held back by launch onboarding, the approval shows once the window opens (DEV-838).
-				if state.openMainWindow() { state.focusedWindowID = state.main.id }
-				return waitForUser(id, kind: .approval, state: state)
+					// A batch approval covers a consequential step only when the user saw that batch's prompt.
+					let isApproved = pending.approved && (consequence == nil || pending.batchAskedUser != false)
+					if isApproved || isTemporarilyGranted || isStandingGranted {
+						state.automation.pending[id]?.approved = true
+						if !pending.approved, !isStandingGranted {
+							state.automation.pending[id]?.approvalExpiresAt = client.mutationGrantUntil
+						}
+						state.beginAgentPresence(id, now: now)
+						if case .click = pending.request.operation { return click(id, state: &state) }
+						if case .form = pending.request.operation { return form(id, state: &state) }
+						if case .scroll = pending.request.operation { return scroll(id, state: &state) }
+						if case .batch = pending.request.operation { return approveBatch(id, state: &state) }
+						if case .findInPage = pending.request.operation { return findInPage(requestID: id, state: &state) }
+						if case .dialog = pending.request.operation { return pageDialog(requestID: id, state: &state) }
+						if case .media = pending.request.operation { return controlMedia(requestID: id, state: &state) }
+						if case .settings = pending.request.operation { return changeSettings(id, client: client, state: &state) }
+						if case .script = pending.request.operation { return evaluateScript(requestID: id, state: &state) }
+						return execute(id, state: &state)
+					}
+					if state.automation.isUnattended {
+						return finish(id, result: .failure(.userActionRequired), state: &state)
+					}
+
+					// A batch approval that didn't cover the step no longer counts, nor its expiry.
+					state.automation.pending[id]?.approved = false
+					state.automation.pending[id]?.approvalExpiresAt = nil
+					state.automation.pending[id]?.batchAskedUser = nil
+					state.automation.pending[id]?.awaitingApproval = true
+
+					// Held back by launch onboarding, the approval shows once the window opens (DEV-838).
+					if state.openMainWindow() { state.focusedWindowID = state.main.id }
+					return waitForUser(id, kind: .approval, state: state)
+				}
+			}
+
+			Pullback(\.automation.ui.approve) { state, id in
+				guard
+					state.automation.pending[id]?.executing == false,
+					state.automation.pending[id]?.awaitingApproval == true
+				else { return .none }
+
+				state.automation.pending[id]?.approved = true
+				return inspect(id, state: state)
+			}
+
+			Pullback(\.automation.ui.unattended) { state in
+				state.automation.isUnattended = true
+				let waiting = state.automation.pending.filter { $0.value.awaitingApproval && !$0.value.approved }.keys
+				return .merge(waiting.map { finish($0, result: .failure(.userActionRequired), state: &state) })
+			}
+
+			Pullback(\.automation.ui.unattendedClient) { state, id in
+				guard state.automation.isUnattended else { return .none }
+				state.automation.unattendedClientID = id
+				return .none
+			}
+
+			Pullback(\.automation.ui.temporaryGrantWindow) { state, seconds in
+				guard seconds.isFinite, seconds > 0 else { return .none }
+				state.automation.temporaryGrantWindow = min(seconds, AutomationState.temporaryGrantLimit)
+				return .none
+			}
+
+			Pullback(\.automation.ui.decline) { state, id in
+				finish(id, result: .failure(.approvalDeclined), state: &state)
+			}
+
+			Pullback(\.automation.event.waited) { state, value in
+				waited(value.0, observation: value.1, state: &state)
+			}
+
+			Pullback(\.automation.event.finished) { state, value in
+				finish(value.0, result: value.1, state: &state)
+			}
+
+			// DEV-1009: the check and the end happen together, so Stop, a pause or a revoked
+			// grant that came first leaves the page alone.
+			Pullback(\.automation.event.pageNotAnswering) { state, value in
+				let (id, tabID, document, result) = value
+
+				// Only the document that didn't answer: a navigation since leaves the new one alone.
+				guard
+					document != nil,
+					state.automationMayRecover(id, tabID: tabID),
+					MainActor.assumeIsolated({ [engine] in
+						engine.snapshot(tabID)?.documentRevision == document && engine.endRenderer(tabID)
+					})
+				else { return finish(id, result: result, state: &state) }
+
+				return .run { [engine] send in
+					try? await engine.command(tabID, .reload)
+					await send(.automation(.event(.finished(id, .failure(.pageNotAnswering)))))
+				}
+				.cancellable(id: id)
+			}
+
+			Pullback(\.automation.event.opened) { state, value in
+				opened(value.0, tab: value.1, state: &state)
+			}
+
+			Pullback(\.automation.event.agentTabReuseReady) { state, value in
+				reuseReady(value.0, tabID: value.1, state: &state)
+			}
+
+			Pullback(\.automation.event.hostProgress) { state, id in
+				hostProgress(id, state: &state)
+			}
+
+			Pullback(\.automation.event.hostReceiptReleased) { state, id in
+				state.automation.hostReceipts[id] = nil
+				return .none
+			}
+
+			Pullback(\.automation.event.closed) { state, value in
+				closed(value.0, token: value.1, state: &state)
+			}
+
+			Pullback(\.automation.event.scrollReceiptReleased) { state, id in
+				state.automation.scrollReceipts[id] = nil
+				return .none
+			}
+
+			Pullback(\.automation.event.formReceiptReleased) { state, id in
+				state.automation.formReceipts[id] = nil
+				return .none
+			}
+
+			Pullback(\.automation.event.clickReceiptReleased) { state, id in
+				state.automation.clickReceipts[id] = nil
+				return .none
+			}
+
+			Pullback(\.automation.event.managementApproved) { state, value in
+				approved(value.0, previous: value.1, updated: value.2, removed: value.3, state: &state)
+			}
+
+			Pullback(\.automation.event.folderDeletionApproved) { state, value in
+				folderDeleted(value.0, previous: value.1, updated: value.2, removed: value.3, state: &state)
+			}
+
+			Pullback(\.automation.event.archiveRestored) { state, value in
+				archiveRestored(value.0, previous: value.1, updated: value.2, copies: value.3, state: &state)
+			}
+
+			Pullback(\.automation.event.managementSettled) { state, id in
+				settled(id, state: &state)
+			}
+
+			Pullback(\.automation.event.downloadsRead) { state, queue in
+				state.downloads.queue = queue
+				return .none
+			}
+
+			Pullback(\.automation.event.downloadStarted) { state, value in
+				let (id, queue, result) = value
+				state.downloads.queue = queue
+				return finish(id, result: result, state: &state)
+			}
+
+			Pullback(\.automation.event.extensionsChanged) { state, value in
+				extensionsChanged(value.0, profileID: value.1, result: value.2, state: &state)
 			}
 		}
 
-		Pullback(\.automation.ui.approve) { state, id in
-			guard
-				state.automation.pending[id]?.executing == false,
-				state.automation.pending[id]?.awaitingApproval == true
-			else { return .none }
-
-			state.automation.pending[id]?.approved = true
-			return inspect(id, state: state)
-		}
-
-		Pullback(\.automation.ui.unattended) { state in
-			state.automation.isUnattended = true
-			let waiting = state.automation.pending.filter { $0.value.awaitingApproval && !$0.value.approved }.keys
-			return .merge(waiting.map { finish($0, result: .failure(.userActionRequired), state: &state) })
-		}
-
-		Pullback(\.automation.ui.unattendedClient) { state, id in
-			guard state.automation.isUnattended else { return .none }
-			state.automation.unattendedClientID = id
-			return .none
-		}
-
-		Pullback(\.automation.ui.temporaryGrantWindow) { state, seconds in
-			guard seconds.isFinite, seconds > 0 else { return .none }
-			state.automation.temporaryGrantWindow = min(seconds, AutomationState.temporaryGrantLimit)
-			return .none
-		}
-
-		Pullback(\.automation.ui.decline) { state, id in
-			finish(id, result: .failure(.approvalDeclined), state: &state)
-		}
-
-		Pullback(\.automation.event.waited) { state, value in
-			waited(value.0, observation: value.1, state: &state)
-		}
-
-		Pullback(\.automation.event.finished) { state, value in
-			finish(value.0, result: value.1, state: &state)
-		}
-
-		// DEV-1009: the check and the end happen together, so Stop, a pause or a revoked
-		// grant that came first leaves the page alone.
-		Pullback(\.automation.event.pageNotAnswering) { state, value in
-			let (id, tabID, document, result) = value
-
-			// Only the document that didn't answer: a navigation since leaves the new one alone.
-			guard
-				document != nil,
-				state.automationMayRecover(id, tabID: tabID),
-				MainActor.assumeIsolated({ [engine] in
-					engine.snapshot(tabID)?.documentRevision == document && engine.endRenderer(tabID)
-				})
-			else { return finish(id, result: result, state: &state) }
-
-			return .run { [engine] send in
-				try? await engine.command(tabID, .reload)
-				await send(.automation(.event(.finished(id, .failure(.pageNotAnswering)))))
+		// Settings' search found Local assistants (MCP).
+		CombineReducers(filter: \.settings) {
+			Pullback(\.settings.delegate.openAutomation) { _ in
+				.send(.automation(.ui(.present(true))))
 			}
-			.cancellable(id: id)
-		}
 
-		Pullback(\.automation.event.opened) { state, value in
-			opened(value.0, tab: value.1, state: &state)
-		}
+			Pullback(\.settings.extensions.delegate.automationInstallInventoryLoaded) { state, value in
+				extensionInstallInventoryLoaded(value.0, inventory: value.1, state: &state)
+			}
 
-		Pullback(\.automation.event.agentTabReuseReady) { state, value in
-			reuseReady(value.0, tabID: value.1, state: &state)
-		}
-
-		Pullback(\.automation.event.hostProgress) { state, id in
-			hostProgress(id, state: &state)
-		}
-
-		Pullback(\.automation.event.hostReceiptReleased) { state, id in
-			state.automation.hostReceipts[id] = nil
-			return .none
-		}
-
-		Pullback(\.automation.event.closed) { state, value in
-			closed(value.0, token: value.1, state: &state)
-		}
-
-		Pullback(\.automation.event.scrollReceiptReleased) { state, id in
-			state.automation.scrollReceipts[id] = nil
-			return .none
-		}
-
-		Pullback(\.automation.event.formReceiptReleased) { state, id in
-			state.automation.formReceipts[id] = nil
-			return .none
-		}
-
-		Pullback(\.automation.event.clickReceiptReleased) { state, id in
-			state.automation.clickReceipts[id] = nil
-			return .none
-		}
-
-		Pullback(\.automation.event.managementApproved) { state, value in
-			approved(value.0, previous: value.1, updated: value.2, removed: value.3, state: &state)
-		}
-
-		Pullback(\.automation.event.folderDeletionApproved) { state, value in
-			folderDeleted(value.0, previous: value.1, updated: value.2, removed: value.3, state: &state)
-		}
-
-		Pullback(\.automation.event.archiveRestored) { state, value in
-			archiveRestored(value.0, previous: value.1, updated: value.2, copies: value.3, state: &state)
-		}
-
-		Pullback(\.automation.event.managementSettled) { state, id in
-			settled(id, state: &state)
-		}
-
-		Pullback(\.automation.event.downloadsRead) { state, queue in
-			state.downloads.queue = queue
-			return .none
-		}
-
-		Pullback(\.automation.event.downloadStarted) { state, value in
-			let (id, queue, result) = value
-			state.downloads.queue = queue
-			return finish(id, result: result, state: &state)
-		}
-
-		Pullback(\.automation.event.extensionsChanged) { state, value in
-			extensionsChanged(value.0, profileID: value.1, result: value.2, state: &state)
-		}
-
-		Pullback(\.settings.extensions.delegate.automationInstallInventoryLoaded) { state, value in
-			extensionInstallInventoryLoaded(value.0, inventory: value.1, state: &state)
-		}
-
-		Pullback(\.settings.extensions.delegate.automationInstallFinished) { state, value in
-			extensionInstallFinished(value.0, outcome: value.1, inventory: value.2, state: &state)
+			Pullback(\.settings.extensions.delegate.automationInstallFinished) { state, value in
+				extensionInstallFinished(value.0, outcome: value.1, inventory: value.2, state: &state)
+			}
 		}
 
 		// However the request ends without the sheet's answer (a timeout, a cancel, a disconnect,
@@ -668,26 +678,35 @@ internal struct BrowserAutomation {
 			return .send(.settings(.extensions(.automationInstallCancelled(install.id))))
 		}
 
-		Pullback(\.automation.event.siteSettingsChanged) { state, value in
-			siteSettingsChanged(value.0, profileID: value.1, result: value.2, state: &state)
+		CombineReducers(filter: \.automation) {
+			Pullback(\.automation.event.siteSettingsChanged) { state, value in
+				siteSettingsChanged(value.0, profileID: value.1, result: value.2, state: &state)
+			}
+
+			Pullback(\.automation.event.managementFailed) { state, value in
+				finish(value.0, result: .failure(value.1), state: &state)
+			}
+
+			Pullback(\.automation.event.closeReceiptReleased) { state, id in
+				state.automation.closeReceipts[id] = nil
+				return .none
+			}
 		}
 
-		Pullback(\.automation.event.managementFailed) { state, value in
-			finish(value.0, result: .failure(value.1), state: &state)
-		}
+		CombineReducers(filter: \.main) {
+			Pullback(\.main.transfer.event.movedAcrossProfiles) { state, request in
+				let ids = state.automation.pending.values.filter { $0.settlement == .transfer(request.id) }.map(\.request.id)
+				guard !ids.isEmpty else { return .none }
+				state.automation.completedTransfers.insert(request.id)
+				return .merge(ids.map { .send(.automation(.event(.managementSettled($0)))) })
+			}
 
-		Pullback(\.main.event.movedAcrossProfiles) { state, request in
-			let ids = state.automation.pending.values.filter { $0.settlement == .transfer(request.id) }.map(\.request.id)
-			guard !ids.isEmpty else { return .none }
-			state.automation.completedTransfers.insert(request.id)
-			return .merge(ids.map { .send(.automation(.event(.managementSettled($0)))) })
-		}
-
-		Pullback(\.main.event.moveFailed) { state, value in
-			let (requestID, message) = value
-			let ids = state.automation.pending.values.filter { $0.settlement == .transfer(requestID) }.map(\.request.id)
-			let failure: AutomationFailure = message.isEmpty ? .cancelled : .staleTarget
-			return .merge(ids.map { .send(.automation(.event(.managementFailed($0, failure)))) })
+			Pullback(\.main.transfer.event.moveFailed) { state, value in
+				let (requestID, message) = value
+				let ids = state.automation.pending.values.filter { $0.settlement == .transfer(requestID) }.map(\.request.id)
+				let failure: AutomationFailure = message.isEmpty ? .cancelled : .staleTarget
+				return .merge(ids.map { .send(.automation(.event(.managementFailed($0, failure)))) })
+			}
 		}
 
 		Pullback(\.profileRetirement.failed) { state, _ in
@@ -696,11 +715,6 @@ internal struct BrowserAutomation {
 				return true
 			}.map(\.request.id)
 			return .merge(ids.map { .send(.automation(.event(.managementFailed($0, .engineFailed)))) })
-		}
-
-		Pullback(\.automation.event.closeReceiptReleased) { state, id in
-			state.automation.closeReceipts[id] = nil
-			return .none
 		}
 	}
 

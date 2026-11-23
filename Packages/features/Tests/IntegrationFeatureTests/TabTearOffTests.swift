@@ -38,7 +38,7 @@ internal struct TabTearOffTests {
 			$0.browserSurface.release = { released.append($0) }
 		}
 
-		await store.send(.main(.ui(.dropTabOutsideWindows(tab.id, Self.point)))).finish()
+		await store.send(.main(.transfer(.ui(.dropTabOutsideWindows(tab.id, Self.point))))).finish()
 
 		let little = try #require(store.littleWindows.first)
 		#expect(store.littleWindows.count == 1)
@@ -68,7 +68,7 @@ internal struct TabTearOffTests {
 			$0.browserSurface.release = { _ in }
 			$0.date = .constant(Date(timeIntervalSince1970: 1_000))
 		}
-		await store.send(.main(.ui(.dropTabOutsideWindows(tab.id, Self.point)))).finish()
+		await store.send(.main(.transfer(.ui(.dropTabOutsideWindows(tab.id, Self.point))))).finish()
 		let little = try #require(store.littleWindows.first)
 		#expect(little.openerWindowID == nil)
 		await store.send(.littleWindows(.element(id: little.id, action: .ui(.task)))).finish()
@@ -90,7 +90,7 @@ internal struct TabTearOffTests {
 			$0.browserEngine.close = { _ in }
 		}
 
-		await store.send(.main(.ui(.dropTabOutsideWindows(shown.id, Self.point)))).finish()
+		await store.send(.main(.transfer(.ui(.dropTabOutsideWindows(shown.id, Self.point))))).finish()
 
 		expectNoDifference(store.littleWindows.first?.tab.id, shown.id)
 		#expect(store.main.viewer.item.tab?.id != shown.id)
@@ -112,7 +112,7 @@ internal struct TabTearOffTests {
 			$0.browserEngine.close = { _ in }
 		}
 
-		await store.send(.windows(.element(id: windowID, action: .ui(.dropTabOutsideWindows(tab.id, Self.point))))).finish()
+		await store.send(.windows(.element(id: windowID, action: .transfer(.ui(.dropTabOutsideWindows(tab.id, Self.point)))))).finish()
 
 		expectNoDifference(store.littleWindows.first?.tab, tab)
 		#expect(!store.workspace.tabs.ids.contains(tab.id))
@@ -132,7 +132,7 @@ internal struct TabTearOffTests {
 			$0.browserEngine.close = { _ in }
 		}
 
-		await store.send(.main(.ui(.dropTabOutsideWindows(second, Self.point)))).finish()
+		await store.send(.main(.transfer(.ui(.dropTabOutsideWindows(second, Self.point))))).finish()
 
 		expectNoDifference(store.littleWindows.first?.tab.id, second)
 		#expect(store.workspace.split(containing: first) == nil)
@@ -159,7 +159,7 @@ internal struct TabTearOffTests {
 			$0.browserEngine.close = { closed.append($0) }
 		}
 
-		await store.send(.main(.ui(.dropTabOutsideWindows(chat.id, Self.point)))).finish()
+		await store.send(.main(.transfer(.ui(.dropTabOutsideWindows(chat.id, Self.point))))).finish()
 
 		#expect(chat.isChat)
 		expectNoDifference(store.littleWindows.first?.tab, chat)
@@ -182,7 +182,7 @@ internal struct TabTearOffTests {
 			$0.browserEngine.close = { _ in }
 		}
 
-		await store.send(.main(.ui(.dropTabOutsideWindows(chat.id, Self.point)))).finish()
+		await store.send(.main(.transfer(.ui(.dropTabOutsideWindows(chat.id, Self.point))))).finish()
 
 		expectNoDifference(store.littleWindows.first?.tab.id, chat.id)
 		expectNoDifference(store.chats[id: profileID]?.surfaces[.tab(chat.id.rawValue)]?.draft, "Half-written question")
@@ -215,7 +215,7 @@ internal struct TabTearOffTests {
 			$0.browserEngine.open = { _ in }
 			$0.browserEngine.close = { _ in }
 		}
-		await store.send(.main(.ui(.dropTabOutsideWindows(chat.id, Self.point)))).finish()
+		await store.send(.main(.transfer(.ui(.dropTabOutsideWindows(chat.id, Self.point))))).finish()
 		let conversationID = AgentConversation.ID(rawValue: UUID(80))
 
 		await store.send(.chats(.element(
@@ -239,7 +239,7 @@ internal struct TabTearOffTests {
 			$0.browserEngine.close = { _ in }
 		}
 
-		await store.send(.main(.ui(.dropTabOutsideWindows(tab, Self.point)))).finish()
+		await store.send(.main(.transfer(.ui(.dropTabOutsideWindows(tab, Self.point))))).finish()
 
 		expectNoDifference(store.main.sidebar.moveSelection, [.tab(kept.rawValue)])
 	}
@@ -259,7 +259,7 @@ internal struct TabTearOffTests {
 			$0.browserEngine.permitsClosing = { _ in true }
 			$0.date = .constant(Date(timeIntervalSince1970: 1_000))
 		}
-		await store.send(.main(.ui(.dropTabOutsideWindows(chat.id, Self.point)))).finish()
+		await store.send(.main(.transfer(.ui(.dropTabOutsideWindows(chat.id, Self.point))))).finish()
 		let little = try #require(store.littleWindows.first)
 		#expect(store.chats[id: chat.profileID]?.surfaces[.tab(chat.id.rawValue)] != nil)
 
@@ -291,7 +291,7 @@ internal struct TabTearOffTests {
 			$0.browserEngine.close = { _ in }
 		}
 
-		await store.send(.main(.ui(.dropTabOutsideWindows(tab.id, Self.point)))).finish()
+		await store.send(.main(.transfer(.ui(.dropTabOutsideWindows(tab.id, Self.point))))).finish()
 
 		#expect(store.littleWindows.isEmpty)
 		#expect(store.main.sidebar.organization.tabs.ids.contains(tab.id))
@@ -316,7 +316,7 @@ internal struct TabTearOffTests {
 			$0.browserEngine.open = { _ in }
 			$0.browserEngine.close = { _ in }
 		}
-		await store.send(.main(.ui(.dropTabOutsideWindows(chat.id, Self.point)))).finish()
+		await store.send(.main(.transfer(.ui(.dropTabOutsideWindows(chat.id, Self.point))))).finish()
 		let little = try #require(store.littleWindows.first)
 
 		await store.send(.littleWindows(.element(
@@ -341,7 +341,7 @@ internal struct TabTearOffTests {
 			}
 			$0.browserEngine.close = { _ in }
 		}
-		await store.send(.main(.ui(.dropTabOutsideWindows(chat.id, Self.point)))).finish()
+		await store.send(.main(.transfer(.ui(.dropTabOutsideWindows(chat.id, Self.point))))).finish()
 		let little = try #require(store.littleWindows.first)
 
 		await store.send(.littleWindows(.element(id: little.id, action: .delegate(.promote(destination))))).finish()
@@ -367,13 +367,13 @@ internal struct TabTearOffTests {
 			$0.browserMedia.supportsVolume = { true }
 			$0.browserMedia.setVolume = { id, volume in volumes.withValue { $0[id] = volume } }
 		}
-		await store.send(.main(.ui(.dropTabOutsideWindows(tab.id, Self.point)))).finish()
+		await store.send(.main(.transfer(.ui(.dropTabOutsideWindows(tab.id, Self.point))))).finish()
 
 		// The next media snapshot keeps the volume of the page Little Arx holds.
 		await store.send(.media(.event(.changed(state.media.snapshot, observationID: 1)))).finish()
 		expectNoDifference(store.tabVolumes, [tab.id: 0.4])
 
-		await store.send(.ui(.setTabVolume(tab.id, 0.2))).finish()
+		await store.send(.appMedia(.ui(.setTabVolume(tab.id, 0.2)))).finish()
 		expectNoDifference(store.tabVolumes, [tab.id: 0.2])
 		expectNoDifference(volumes.value[tab.id], 0.2)
 	}
@@ -391,7 +391,7 @@ internal struct TabTearOffTests {
 			$0.browserEngine.close = { _ in }
 		}
 
-		await store.send(.main(.ui(.dropTabOutsideWindows(tab.id, Self.point)))).finish()
+		await store.send(.main(.transfer(.ui(.dropTabOutsideWindows(tab.id, Self.point))))).finish()
 
 		expectNoDifference(store.littleWindows.first?.tab.id, tab.id)
 		#expect(store.chats[id: tab.profileID]?.surfaces[.pinned(tab.id.rawValue)] == nil)
@@ -416,7 +416,7 @@ internal struct TabTearOffTests {
 			$0.browserEngine.open = { _ in }
 			$0.browserEngine.close = { _ in }
 		}
-		await store.send(.main(.ui(.dropTabOutsideWindows(chat.id, Self.point)))).finish()
+		await store.send(.main(.transfer(.ui(.dropTabOutsideWindows(chat.id, Self.point))))).finish()
 		let little = try #require(store.littleWindows.first)
 
 		await store.send(.littleWindows(.element(id: little.id, action: .delegate(.promote(destination))))).finish()
@@ -441,7 +441,7 @@ internal struct TabTearOffTests {
 		}
 
 		// The space went away while the page's old host let go.
-		await store.send(.event(.tabTornOff(chat, Space.ID(rawValue: UUID(99)), Self.point))).finish()
+		await store.send(.littleArx(.event(.tabTornOff(chat, Space.ID(rawValue: UUID(99)), Self.point)))).finish()
 
 		#expect(store.littleWindows.isEmpty)
 		#expect(store.tabsTearingOff.isEmpty)
@@ -463,8 +463,8 @@ internal struct TabTearOffTests {
 			$0.browserEngine.close = { _ in }
 		}
 
-		await store.send(.main(.ui(.dropTabOutsideWindows(favorite, Self.point)))).finish()
-		await store.send(.main(.ui(.dropTabOutsideWindows(saved, Self.point)))).finish()
+		await store.send(.main(.transfer(.ui(.dropTabOutsideWindows(favorite, Self.point))))).finish()
+		await store.send(.main(.transfer(.ui(.dropTabOutsideWindows(saved, Self.point))))).finish()
 
 		#expect(store.littleWindows.isEmpty)
 		expectNoDifference(store.main.sidebar.organization, before)
@@ -486,7 +486,7 @@ internal struct TabTearOffTests {
 			$0.browserEngine.close = { _ in }
 		}
 
-		await store.send(.windows(.element(id: windowID, action: .ui(.dropTabOutsideWindows(tab.id, Self.point))))).finish()
+		await store.send(.windows(.element(id: windowID, action: .transfer(.ui(.dropTabOutsideWindows(tab.id, Self.point)))))).finish()
 
 		#expect(store.littleWindows.isEmpty)
 		#expect(store.windows[id: windowID]?.sidebar.organization.tabs.ids.contains(tab.id) == true)
@@ -506,7 +506,7 @@ internal struct TabTearOffTests {
 			$0.browserEngine.open = { _ in }
 		}
 
-		await store.send(.event(.tabTornOff(tab, otherSpace, Self.point))).finish()
+		await store.send(.littleArx(.event(.tabTornOff(tab, otherSpace, Self.point)))).finish()
 
 		#expect(store.littleWindows.isEmpty)
 	}

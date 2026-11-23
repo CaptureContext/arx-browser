@@ -17,10 +17,10 @@ extension IntegrationFeatureTests {
 			$0.continuousClock = clock
 		}
 
-		await store.send(.ui(.linkFeedbackShown))
+		await store.send(.linkActions(.ui(.linkFeedbackShown)))
 		await clock.advance(by: .seconds(2))
 		await clock.advance(by: .milliseconds(500))
-		await store.receive(\.event.linkFeedbackExpired) {
+		await store.receive(\.linkActions.event.linkFeedbackExpired) {
 			$0.linkActionFeedback = nil
 		}
 		#expect(feedback.title == "Copied Clean Link")
@@ -34,23 +34,23 @@ extension IntegrationFeatureTests {
 			$0.continuousClock = clock
 		}
 
-		await store.send(.ui(.linkFeedbackShown))
+		await store.send(.linkActions(.ui(.linkFeedbackShown)))
 		await clock.advance(by: .seconds(2))
-		await store.send(.ui(.linkFeedbackHovered(true))) {
+		await store.send(.linkActions(.ui(.linkFeedbackHovered(true)))) {
 			$0.linkFeedbackIsHovered = true
 		}
 
 		// Held however long the pointer stays, and not restarted by new feedback meanwhile.
 		await clock.advance(by: .seconds(30))
-		await store.send(.ui(.linkFeedbackShown))
+		await store.send(.linkActions(.ui(.linkFeedbackShown)))
 		await clock.advance(by: .seconds(30))
 
-		await store.send(.ui(.linkFeedbackHovered(false))) {
+		await store.send(.linkActions(.ui(.linkFeedbackHovered(false)))) {
 			$0.linkFeedbackIsHovered = false
 		}
 		await clock.advance(by: .seconds(1))
 		await clock.advance(by: .milliseconds(500))
-		await store.receive(\.event.linkFeedbackExpired) {
+		await store.receive(\.linkActions.event.linkFeedbackExpired) {
 			$0.linkActionFeedback = nil
 		}
 	}
@@ -64,9 +64,9 @@ extension IntegrationFeatureTests {
 		}
 
 		// An earlier copy's timer never closes this copy's toast.
-		await store.send(.event(.linkFeedbackExpired(state.linkActionGeneration - 1)))
-		await store.send(.ui(.linkFeedbackShown))
-		await store.send(.ui(.dismissLinkFeedback)) {
+		await store.send(.linkActions(.event(.linkFeedbackExpired(state.linkActionGeneration - 1))))
+		await store.send(.linkActions(.ui(.linkFeedbackShown)))
+		await store.send(.linkActions(.ui(.dismissLinkFeedback))) {
 			$0.linkActionFeedback = nil
 		}
 
@@ -91,11 +91,11 @@ extension IntegrationFeatureTests {
 		expectNoDifference(originals.map(\.url.absoluteString), ["https://capturecontext.dev/arx?utm_source=mail&id=7"])
 		expectNoDifference(feedback.copiedURLs.map(\.absoluteString), ["https://capturecontext.dev/arx?id=7"])
 
-		await store.send(.ui(.copyLinks(.original, items: originals, sourceWindowID: state.main.id))) {
+		await store.send(.linkActions(.ui(.copyLinks(.original, items: originals, sourceWindowID: state.main.id)))) {
 			$0.linkActionGeneration += 1
 		}
 		let result = LinkTransformer.copy(originals, mode: .original)
-		await store.receive(\.event.linkActionFinished) {
+		await store.receive(\.linkActions.event.linkActionFinished) {
 			$0.linkActionFeedback = .init(windowID: state.main.id, result: result, status: .copied)
 		}
 		expectNoDifference(copied, ["https://capturecontext.dev/arx?utm_source=mail&id=7"])

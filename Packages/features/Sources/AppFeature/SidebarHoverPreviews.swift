@@ -206,7 +206,7 @@ private func sidebarLiveCalendar(
 		disable: {
 			var sources = store.settings.general.hoverPreviewSources
 			sources.disabledCalendars.insert(tab.id.rawValue)
-			store.send(.settings(.ui(.hoverPreviewSources(sources))))
+			store.send(.settings(.generalPane(.ui(.hoverPreviewSources(sources)))))
 		},
 		checkPage: {
 			await SidebarCalendarPreviews.shared.probe(for: tab, account: account, clients: clients)

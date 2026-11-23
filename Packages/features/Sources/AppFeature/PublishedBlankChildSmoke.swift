@@ -177,7 +177,7 @@ internal enum PublishedBlankChildSmoke {
 				restoration: .init(title: "Private blank source", url: try require(parts.url))
 			)
 			try engine.client.preparePrivateProfile(profile, nil)
-			store.send(.event(.privateWindowReady(host, profile, space, linkedOpener: nil)))
+			store.send(.privateWindows(.event(.privateWindowReady(host, profile, space, linkedOpener: nil))))
 			let organization = BrowserOrganization(
 				profiles: [.init(id: profile, name: "Private blank fixture")],
 				spaces: [
@@ -209,7 +209,7 @@ internal enum PublishedBlankChildSmoke {
 				privateTabs.allSatisfy({ store.history.lastNavigation[$0] == nil })
 			else { throw Failure.privatePersistence }
 
-			store.send(.ui(.requestClosePrivateWindow(host)))
+			store.send(.privateWindows(.ui(.requestClosePrivateWindow(host))))
 			try await wait { self.store.windows[id: host] == nil && self.engine.client.snapshot(source.id) == nil }
 			guard
 				PublishedBlankChildSmoke.ordinaryShape(store.workspace) == PublishedBlankChildSmoke.ordinaryShape(ordinary)

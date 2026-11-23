@@ -134,7 +134,7 @@ extension IntegrationFeatureTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.event(.webstoreUpdateCheckFinished))
+		await store.send(.extensions(.event(.webstoreUpdateCheckFinished)))
 		await store.receive(\.settings.extensions.ui.refresh)
 		await store.skipReceivedActions()
 
@@ -149,7 +149,7 @@ extension IntegrationFeatureTests {
 			AppFeature()
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.event(.webstoreUpdateCheckFinished))
+		await store.send(.extensions(.event(.webstoreUpdateCheckFinished)))
 		await store.finish()
 	}
 }

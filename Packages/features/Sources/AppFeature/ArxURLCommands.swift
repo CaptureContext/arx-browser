@@ -13,7 +13,7 @@ internal struct ArxURLCommands {
 	internal init() {}
 
 	internal var body: some ReducerOf<Self> {
-		Pullback(\.ui.arxURLCommand) { state, command in
+		Pullback(\.arxLinks.ui.arxURLCommand) { state, command in
 			guard !state.shouldQuit, !state.checkingQuit else { return .none }
 
 			switch command {
@@ -25,23 +25,23 @@ internal struct ArxURLCommands {
 					guard let space = state.workspace.space(named: spaceName, in: profile?.id)
 					else { return .none }
 
-					return .send(.ui(.openURLInSpace(url, space.id, .mainBrowser)))
+					return .send(.routing(.ui(.openURLInSpace(url, space.id, .mainBrowser))))
 				}
 				if let profile {
-					return .send(.ui(.routeURLs(
+					return .send(.routing(.ui(.routeURLs(
 						[url],
 						override: .init(scope: .profile(profile.id), mode: .mainBrowser)
-					)))
+					))))
 				}
 
 				// Neither named: Air Traffic Control decides, as for a link from another app.
-				return .send(.ui(.routeURLs([url])))
+				return .send(.routing(.ui(.routeURLs([url]))))
 
 			case let .littleArx(url, spaceName):
 				let space = spaceName.flatMap { state.workspace.space(named: $0) }
 				guard spaceName == nil || space != nil else { return .none }
 
-				return .send(.ui(.openLittleArx(space?.id, url)))
+				return .send(.littleArx(.ui(.openLittleArx(space?.id, url))))
 
 			case let .switchSpace(name):
 				guard

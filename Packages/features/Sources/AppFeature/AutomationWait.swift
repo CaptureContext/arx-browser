@@ -146,7 +146,7 @@ extension AppFeature.State {
 		}
 
 		guard
-			!settings.isManagingOrganization,
+			!settings.organization.isManagingOrganization,
 			!isBusy(main),
 			!windows.contains(where: isBusy),
 			!peeks.contains(where: { $0.tab.id == tabID })

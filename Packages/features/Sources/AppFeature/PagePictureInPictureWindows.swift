@@ -44,7 +44,7 @@ internal final class PagePictureInPictureWindows {
 				// Sent after this update, so the tab's window takes the page only once it's free.
 				let tabID = state.tabID
 				Task { @MainActor [weak store] in
-					store?.send(.event(.pagePictureInPictureClosed(tabID)))
+					store?.send(.pictureInPicture(.event(.pagePictureInPictureClosed(tabID))))
 				}
 			}
 		} else {

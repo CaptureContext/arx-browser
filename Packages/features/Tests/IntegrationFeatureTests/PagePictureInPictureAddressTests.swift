@@ -31,7 +31,7 @@ internal struct PagePictureInPictureAddressTests {
 		let focused = LockIsolated<[BrowserCore.Tab.ID]>([])
 		let store = makeStore(state, commands: commands, focused: focused)
 
-		await store.send(.ui(.editPagePictureInPictureAddress))
+		await store.send(.pictureInPicture(.ui(.editPagePictureInPictureAddress)))
 		await store.receive(\.pagePictureInPictureCommandBar.present)
 		let bar = try #require(store.state.pagePictureInPicture?.commandBar)
 		#expect(bar.isPresented)
@@ -45,7 +45,7 @@ internal struct PagePictureInPictureAddressTests {
 		await store.receive(\.pagePictureInPictureCommandBar.delegate.execute) {
 			#expect($0.pagePictureInPicture?.commandBar.isPresented == false)
 		}
-		await store.receive(\.event.pagePictureInPictureTypedAddressOpened)
+		await store.receive(\.pictureInPicture.event.pagePictureInPictureTypedAddressOpened)
 		await store.finish()
 
 		#expect(store.state.pagePictureInPicture?.commandBar.isPresented == false)
@@ -68,7 +68,7 @@ internal struct PagePictureInPictureAddressTests {
 		state.workspace.profiles[id: profile]?.searchEngine = .duckDuckGo
 		let store = makeStore(state, commands: .init([]), focused: .init([]))
 
-		await store.send(.ui(.editPagePictureInPictureAddress))
+		await store.send(.pictureInPicture(.ui(.editPagePictureInPictureAddress)))
 		await store.receive(\.pagePictureInPictureCommandBar.present)
 		await store.finish()
 		expectNoDifference(store.state.pagePictureInPicture?.commandBar.searchEngine, .duckDuckGo)
@@ -81,7 +81,7 @@ internal struct PagePictureInPictureAddressTests {
 		let (state, _) = floating()
 		let store = makeStore(state, commands: .init([]), focused: .init([]))
 
-		await store.send(.ui(.editPagePictureInPictureAddress))
+		await store.send(.pictureInPicture(.ui(.editPagePictureInPictureAddress)))
 		await store.receive(\.pagePictureInPictureCommandBar.present)
 		await store.send(.ui(.command(.commandBar, .application)))
 		await store.receive(\.pagePictureInPictureCommandBar.ui.actionsToggled)
@@ -97,7 +97,7 @@ internal struct PagePictureInPictureAddressTests {
 		let focused = LockIsolated<[BrowserCore.Tab.ID]>([])
 		let store = makeStore(state, commands: commands, focused: focused)
 
-		await store.send(.ui(.editPagePictureInPictureAddress))
+		await store.send(.pictureInPicture(.ui(.editPagePictureInPictureAddress)))
 		await store.receive(\.pagePictureInPictureCommandBar.present)
 		await store.send(.pagePictureInPictureCommandBar(.ui(.dismissed)))
 		await store.receive(\.pagePictureInPictureCommandBar.delegate.dismissed)
@@ -117,10 +117,10 @@ internal struct PagePictureInPictureAddressTests {
 		let commands = LockIsolated<[BrowserEngineClient.Command]>([])
 		let store = makeStore(state, commands: commands, focused: .init([]))
 
-		await store.send(.ui(.editPagePictureInPictureAddress))
+		await store.send(.pictureInPicture(.ui(.editPagePictureInPictureAddress)))
 		await store.receive(\.pagePictureInPictureCommandBar.present)
 		await store.send(.pagePictureInPictureCommandBar(.ui(.queryChanged(Self.typed.absoluteString))))
-		await store.send(.ui(.closePagePictureInPicture(focusesTab: false)))
+		await store.send(.pictureInPicture(.ui(.closePagePictureInPicture(focusesTab: false))))
 		let entry = try #require(store.state.pagePictureInPicture?.commandBar.entries.first { entry in
 			if case .open = entry.intent { return true }
 			return false
@@ -138,7 +138,7 @@ internal struct PagePictureInPictureAddressTests {
 		state.pagePictureInPicture?.phase = .opening
 		let store = makeStore(state, commands: .init([]), focused: .init([]))
 
-		await store.send(.ui(.editPagePictureInPictureAddress))
+		await store.send(.pictureInPicture(.ui(.editPagePictureInPictureAddress)))
 		await store.finish()
 		#expect(store.state.pagePictureInPicture?.commandBar.isPresented == false)
 		#expect(store.state.pagePictureInPicture?.addressPresentation == nil)
@@ -150,10 +150,10 @@ internal struct PagePictureInPictureAddressTests {
 		let (state, _) = floating()
 		let store = makeStore(state, commands: .init([]), focused: .init([]))
 
-		await store.send(.ui(.editPagePictureInPictureAddress))
+		await store.send(.pictureInPicture(.ui(.editPagePictureInPictureAddress)))
 		await store.receive(\.pagePictureInPictureCommandBar.present)
 		let presented = try #require(store.state.pagePictureInPicture?.commandBar.focusRequest)
-		await store.send(.ui(.editPagePictureInPictureAddress))
+		await store.send(.pictureInPicture(.ui(.editPagePictureInPictureAddress)))
 		await store.finish()
 		expectNoDifference(store.state.pagePictureInPicture?.commandBar.focusRequest, presented)
 		expectNoDifference(store.state.pagePictureInPicture?.addressPresentation, presented)
@@ -258,7 +258,7 @@ internal struct PagePictureInPictureAddressSnapshotTests {
 		let size: CGSize = PagePictureInPicturePanel.defaultSize
 		try write(view, size: size, name: "page-pip-address-idle-\(appearance).png", dark: dark)
 		try write(view, size: size, name: "page-pip-address-editing-\(appearance).png", dark: dark) {
-			store.send(.ui(.editPagePictureInPictureAddress))
+			store.send(.pictureInPicture(.ui(.editPagePictureInPictureAddress)))
 		}
 	}
 

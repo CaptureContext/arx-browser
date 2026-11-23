@@ -31,9 +31,9 @@ extension IntegrationFeatureTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.ui(.routeURLs([url])))
-		await store.send(.event(.routingReady))
-		await store.receive(\.event.routedSessionReady)
+		await store.send(.routing(.ui(.routeURLs([url]))))
+		await store.send(.routing(.event(.routingReady)))
+		await store.receive(\.routing.event.routedSessionReady)
 		await store.finish()
 
 		// A second window for the link, with the keyboard; the first is neither reused nor moved.
@@ -68,11 +68,11 @@ extension IntegrationFeatureTests {
 		let unknown = UUID(99)
 		_ = LittleArxWindows()._reduce(
 			into: &state,
-			action: .event(.desktopSpaceChanged(littleWindowsElsewhere: [Self.desktopSpaceOpenerID, unknown]))
+			action: .littleArx(.event(.desktopSpaceChanged(littleWindowsElsewhere: [Self.desktopSpaceOpenerID, unknown])))
 		)
 		expectNoDifference(state.littleWindowsOnOtherDesktopSpaces, [Self.desktopSpaceOpenerID])
 
-		_ = LittleArxWindows()._reduce(into: &state, action: .event(.desktopSpaceChanged(littleWindowsElsewhere: [])))
+		_ = LittleArxWindows()._reduce(into: &state, action: .littleArx(.event(.desktopSpaceChanged(littleWindowsElsewhere: []))))
 		expectNoDifference(state.littleWindowsOnOtherDesktopSpaces, [])
 	}
 

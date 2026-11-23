@@ -219,7 +219,7 @@ extension BrowserWindow {
 		let id = browserWindowID(window) ?? littleWindows.first { $0.value === window }?.key
 		guard let id else { return }
 
-		store.send(.event(.windowFullScreenTransition(id, isTransitioning: isTransitioning)))
+		store.send(.appMedia(.event(.windowFullScreenTransition(id, isTransitioning: isTransitioning))))
 	}
 
 	/// A Little Arx panel's page full-screen transition ended or failed (DEV-949): the panel

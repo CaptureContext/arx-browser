@@ -93,9 +93,9 @@ extension AppFeature.State {
 		profiles.formUnion(peeks.map(\.tab.profileID))
 		profiles.formUnion(privateProfileOpeners.values)
 
-		if let sheet = settings.savedPasswords { profiles.insert(sheet.profileID) }
-		if let sheet = settings.siteSettings { profiles.insert(sheet.profileID) }
-		if let sheet = settings.clearBrowsingData { profiles.insert(sheet.profileID) }
+		if let sheet = settings.profileData.savedPasswords { profiles.insert(sheet.profileID) }
+		if let sheet = settings.profileData.siteSettings { profiles.insert(sheet.profileID) }
+		if let sheet = settings.profileData.clearBrowsingData { profiles.insert(sheet.profileID) }
 		if settings.extensions.isPresented, let profile = settings.extensions.profile {
 			profiles.insert(profile.id)
 		}

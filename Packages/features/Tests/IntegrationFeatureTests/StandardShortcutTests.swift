@@ -303,7 +303,7 @@ internal struct StandardShortcutTests {
 			$0.pageDocuments = documents
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.savePage(source)))
+		await store.send(.pageMenus(.ui(.savePage(source))))
 		await store.finish()
 
 		expectNoDifference(asked.value, 1)
@@ -370,7 +370,7 @@ internal struct StandardShortcutTests {
 			$0.pageDocuments = documents
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.savePage(source)))
+		await store.send(.pageMenus(.ui(.savePage(source))))
 
 		// Several reads in one effect: allow for a loaded machine.
 		await store.finish(timeout: .seconds(30))
@@ -418,7 +418,7 @@ internal struct StandardShortcutTests {
 			$0.pageDocuments = documents
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.printPage(source)))
+		await store.send(.pageMenus(.ui(.printPage(source))))
 		await store.finish()
 
 		expectNoDifference(printedIn.value, state.main.id)
@@ -460,7 +460,7 @@ internal struct StandardShortcutTests {
 			$0.pageDocuments = documents
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.savePage(source)))
+		await store.send(.pageMenus(.ui(.savePage(source))))
 		await store.finish()
 
 		expectNoDifference(asked.value, 0)
@@ -495,7 +495,7 @@ internal struct StandardShortcutTests {
 			$0.pageDocuments = documents
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.savePage(source)))
+		await store.send(.pageMenus(.ui(.savePage(source))))
 		await store.finish()
 
 		expectNoDifference(offered.value, [.complete, .htmlOnly, .webArchive])
@@ -550,7 +550,7 @@ internal struct StandardShortcutTests {
 			$0.continuousClock = NoWaitClock()
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.savePage(source)))
+		await store.send(.pageMenus(.ui(.savePage(source))))
 		await store.finish(timeout: .seconds(60))
 
 		expectNoDifference(offered.value, [.pdf])
@@ -700,7 +700,7 @@ internal struct StandardShortcutTests {
 			$0.pageDocuments = documents
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.savePage(source)))
+		await store.send(.pageMenus(.ui(.savePage(source))))
 		await store.finish(timeout: .seconds(30))
 
 		expectNoDifference(offered.value, [.complete, .htmlOnly, .webArchive])
@@ -740,7 +740,7 @@ internal struct StandardShortcutTests {
 			$0.pageDocuments = documents
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.savePage(source)))
+		await store.send(.pageMenus(.ui(.savePage(source))))
 		await store.finish()
 
 		expectNoDifference(offered.value, [.complete, .htmlOnly, .webArchive, .pdf])
@@ -773,7 +773,7 @@ internal struct StandardShortcutTests {
 			$0.pageDocuments = documents
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.savePage(source)))
+		await store.send(.pageMenus(.ui(.savePage(source))))
 		await store.finish()
 
 		expectNoDifference(panelIsPrivate.value, false)
@@ -810,7 +810,7 @@ internal struct StandardShortcutTests {
 			$0.pageDocuments = documents
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.savePage(source)))
+		await store.send(.pageMenus(.ui(.savePage(source))))
 		await store.finish()
 
 		#expect(requests.value.allSatisfy { $0.kind == .source && $0.allowsPrivate })
@@ -843,7 +843,7 @@ internal struct StandardShortcutTests {
 			$0.pageDocuments = documents
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.printPage(source)))
+		await store.send(.pageMenus(.ui(.printPage(source))))
 		await store.finish()
 
 		#expect(!requests.value.isEmpty && requests.value.allSatisfy(\.allowsPrivate))
@@ -946,7 +946,7 @@ internal struct StandardShortcutTests {
 			$0.continuousClock = clock
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.savePage(source)))
+		await store.send(.pageMenus(.ui(.savePage(source))))
 		await store.finish(timeout: .seconds(60))
 
 		return .init(

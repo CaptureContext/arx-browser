@@ -672,14 +672,14 @@ internal struct PageTranslationOfferTests {
 		#expect(store.state.translationLanguages?.provider == .apple)
 
 		// German needs downloading for Apple: the loaded page says so without a reload.
-		await store.send(.settings(.ui(.translationTarget("de"))))
+		await store.send(.settings(.generalPane(.ui(.translationTarget("de")))))
 		await store.finish()
 		await store.skipReceivedActions(strict: false)
 		#expect(store.state.main.translationOffers[Self.tab]?.target == "de")
 		#expect(store.state.main.translationOffers[Self.tab]?.phase == .needsDownload)
 
 		// Google has it, and its own list of languages.
-		await store.send(.settings(.ui(.translationProvider(.google))))
+		await store.send(.settings(.generalPane(.ui(.translationProvider(.google)))))
 		await store.finish()
 		await store.skipReceivedActions(strict: false)
 		#expect(store.state.main.translationOffers[Self.tab]?.phase == .available)
@@ -711,7 +711,7 @@ internal struct PageTranslationOfferTests {
 
 		// New text appears; the person picks Apple meanwhile.
 		page.lock.withLock { page.collected = false }
-		await store.send(.settings(.ui(.translationProvider(.apple))))
+		await store.send(.settings(.generalPane(.ui(.translationProvider(.apple)))))
 		await store.receive(\.translation.detected)
 		await store.receive(\.translation.progressed)
 		#expect(calls.value.map(\.2.provider) == [.google, .apple])

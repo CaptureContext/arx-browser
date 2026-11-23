@@ -245,19 +245,19 @@ internal struct SettingsSearchTests {
 	) throws -> Set<SettingsAnchor> {
 		var state = SettingsFeature.State()
 		state.category = category
-		state.newTabsAtTopAvailable = newTabsAtTop
+		state.generalPane.newTabsAtTopAvailable = newTabsAtTop
 
 		// Content blocking's section shows only with an engine that has it (DEV-884).
-		state.contentBlockingAvailable = true
+		state.generalPane.contentBlockingAvailable = true
 
 		// Link Status shows only with its feature flag (DEV-1111).
-		state.linkStatusAvailable = true
+		state.links.linkStatusAvailable = true
 
 		// Dark pages shows only with its feature flag and an engine that has them (DEV-1020).
-		state.darkPagesAvailable = true
+		state.appearance.darkPagesAvailable = true
 
 		// Match site shows only with its feature flag (DEV-1170).
-		state.matchSiteAvailable = true
+		state.appearance.matchSiteAvailable = true
 		let store = Store(initialState: state) {
 			SettingsFeature()
 		} withDependencies: {

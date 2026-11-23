@@ -12,6 +12,7 @@ let package = Package(
 	dependencies: [
 		.fork("cocoa-aliases"),
 		.fork("composable-architecture-extensions"),
+		.fork("swift-case-paths"),
 		.fork("swift-cocoa-extensions"),
 		.fork("swift-composable-architecture"),
 		.fork("swift-macro-toolkit"),

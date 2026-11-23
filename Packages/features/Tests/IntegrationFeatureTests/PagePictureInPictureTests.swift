@@ -23,10 +23,10 @@ internal struct PagePictureInPictureTests {
 		let released = LockIsolated<[BrowserCore.Tab.ID]>([])
 		let store = makeStore(state, released: released)
 
-		await store.send(.ui(.openPagePictureInPicture(tab))) {
+		await store.send(.pictureInPicture(.ui(.openPagePictureInPicture(tab)))) {
 			$0.pagePictureInPicture = .init(tabID: tab, windowID: state.main.id)
 		}
-		await store.receive(\.event.pagePictureInPictureReleased) {
+		await store.receive(\.pictureInPicture.event.pagePictureInPictureReleased) {
 			$0.pagePictureInPicture?.phase = .open
 		}
 
@@ -37,10 +37,10 @@ internal struct PagePictureInPictureTests {
 		expectNoDifference(store.state.media.tabsFloatingElsewhere, [tab])
 		#expect(store.state.tabsOnScreen.contains(tab))
 
-		await store.send(.ui(.closePagePictureInPicture(focusesTab: false))) {
+		await store.send(.pictureInPicture(.ui(.closePagePictureInPicture(focusesTab: false)))) {
 			$0.pagePictureInPicture?.phase = .returning(focusesTab: false)
 		}
-		await store.send(.event(.pagePictureInPictureClosed(tab))) {
+		await store.send(.pictureInPicture(.event(.pagePictureInPictureClosed(tab)))) {
 			$0.pagePictureInPicture = nil
 		}
 		await store.finish()
@@ -55,7 +55,7 @@ internal struct PagePictureInPictureTests {
 		state.pagePictureInPicture = .init(tabID: tab, windowID: state.main.id, phase: .open)
 		let store = makeStore(state, released: .init([]))
 		await store.send(.ui(.command(.pagePictureInPicture, .window(state.main.id))))
-		await store.receive(\.ui.closePagePictureInPicture) {
+		await store.receive(\.pictureInPicture.ui.closePagePictureInPicture) {
 			$0.pagePictureInPicture?.phase = .returning(focusesTab: true)
 		}
 		await store.finish()
@@ -78,17 +78,17 @@ internal struct PagePictureInPictureTests {
 		let store = makeStore(state, released: released)
 
 		// The floating page goes back first, then the other one floats.
-		await store.send(.ui(.openPagePictureInPicture(second))) {
+		await store.send(.pictureInPicture(.ui(.openPagePictureInPicture(second)))) {
 			$0.pagePictureInPicture?.phase = .returning(focusesTab: false)
 			$0.pagePictureInPicture?.next = second
 		}
-		await store.send(.event(.pagePictureInPictureClosed(first))) {
+		await store.send(.pictureInPicture(.event(.pagePictureInPictureClosed(first)))) {
 			$0.pagePictureInPicture = nil
 		}
-		await store.receive(\.ui.openPagePictureInPicture) {
+		await store.receive(\.pictureInPicture.ui.openPagePictureInPicture) {
 			$0.pagePictureInPicture = .init(tabID: second, windowID: window.id)
 		}
-		await store.receive(\.event.pagePictureInPictureReleased) {
+		await store.receive(\.pictureInPicture.event.pagePictureInPictureReleased) {
 			$0.pagePictureInPicture?.phase = .open
 		}
 		await store.finish()
@@ -129,7 +129,7 @@ internal struct PagePictureInPictureTests {
 		)
 		let store = makeStore(state, released: .init([]))
 
-		await store.send(.event(.pagePictureInPictureClosed(floating.id)))
+		await store.send(.pictureInPicture(.event(.pagePictureInPictureClosed(floating.id))))
 		await store.skipReceivedActions(strict: false)
 		await store.finish()
 		#expect(store.state.pagePictureInPicture == nil)
@@ -147,7 +147,7 @@ internal struct PagePictureInPictureTests {
 
 		state.pagePictureInPicture = .init(tabID: .init(rawValue: UUID(404)), windowID: state.main.id, phase: .open)
 		let store = makeStore(state, released: .init([]))
-		await store.send(.ui(.closePagePictureInPicture(focusesTab: false))) {
+		await store.send(.pictureInPicture(.ui(.closePagePictureInPicture(focusesTab: false)))) {
 			$0.pagePictureInPicture = nil
 		}
 		await store.finish()
@@ -171,7 +171,7 @@ internal struct PagePictureInPictureTests {
 		state.automation.isUnattended = true
 		let released = LockIsolated<[BrowserCore.Tab.ID]>([])
 		let store = makeStore(state, released: released)
-		await store.send(.ui(.openPagePictureInPicture(state.workspace.tabs[0].id)))
+		await store.send(.pictureInPicture(.ui(.openPagePictureInPicture(state.workspace.tabs[0].id))))
 		await store.finish()
 		#expect(store.state.pagePictureInPicture == nil)
 		#expect(released.value.isEmpty)
@@ -182,7 +182,7 @@ internal struct PagePictureInPictureTests {
 		let state = fixture()
 		let hidden = state.workspace.tabs[1].id
 		let store = makeStore(state, released: .init([]))
-		await store.send(.ui(.openPagePictureInPicture(hidden)))
+		await store.send(.pictureInPicture(.ui(.openPagePictureInPicture(hidden))))
 		await store.finish()
 		#expect(store.state.pagePictureInPicture == nil)
 	}
@@ -200,15 +200,15 @@ internal struct PagePictureInPictureTests {
 		let navigation = BrowserNavigation(url: URL(string: "https://hidden.example/page")!, canGoBack: true)
 		let store = makeStore(state, released: released, opened: opened, navigation: navigation)
 
-		await store.send(.ui(.presentTabInPictureInPicture(hidden.id, windowID: state.main.id))) {
+		await store.send(.pictureInPicture(.ui(.presentTabInPictureInPicture(hidden.id, windowID: state.main.id)))) {
 			$0.pagePictureInPicture = .init(tabID: hidden.id, windowID: state.main.id)
 		}
-		await store.receive(\.event.pagePictureInPictureReleased) {
+		await store.receive(\.pictureInPicture.event.pagePictureInPictureReleased) {
 			$0.pagePictureInPicture?.phase = .open
 		}
 
 		// The header follows the page itself, since no window shows it.
-		await store.receive(\.event.pagePictureInPictureNavigation) {
+		await store.receive(\.pictureInPicture.event.pagePictureInPictureNavigation) {
 			$0.pagePictureInPicture?.navigation = navigation
 		}
 
@@ -220,8 +220,8 @@ internal struct PagePictureInPictureTests {
 
 		// A floating tab isn't offered again.
 		#expect(!store.state.canPresentTabInPictureInPicture(hidden.id, in: state.main.id, engine: Self.engine))
-		await store.send(.ui(.closePagePictureInPicture(focusesTab: false)))
-		await store.send(.event(.pagePictureInPictureClosed(hidden.id))) {
+		await store.send(.pictureInPicture(.ui(.closePagePictureInPicture(focusesTab: false))))
+		await store.send(.pictureInPicture(.event(.pagePictureInPictureClosed(hidden.id)))) {
 			$0.pagePictureInPicture = nil
 		}
 		await store.finish()
@@ -235,19 +235,19 @@ internal struct PagePictureInPictureTests {
 		let released = LockIsolated<[BrowserCore.Tab.ID]>([])
 		let store = makeStore(state, released: released, opened: opened)
 
-		await store.send(.ui(.presentTabInPictureInPicture(shown, windowID: state.main.id)))
-		await store.receive(\.ui.openPagePictureInPicture) {
+		await store.send(.pictureInPicture(.ui(.presentTabInPictureInPicture(shown, windowID: state.main.id))))
+		await store.receive(\.pictureInPicture.ui.openPagePictureInPicture) {
 			$0.pagePictureInPicture = .init(tabID: shown, windowID: state.main.id)
 		}
-		await store.receive(\.event.pagePictureInPictureReleased) {
+		await store.receive(\.pictureInPicture.event.pagePictureInPictureReleased) {
 			$0.pagePictureInPicture?.phase = .open
 		}
 
 		// The window showing it let go of it; it was already loaded.
 		expectNoDifference(released.value, [shown])
 		#expect(opened.value.isEmpty)
-		await store.send(.ui(.closePagePictureInPicture(focusesTab: false)))
-		await store.send(.event(.pagePictureInPictureClosed(shown)))
+		await store.send(.pictureInPicture(.ui(.closePagePictureInPicture(focusesTab: false))))
+		await store.send(.pictureInPicture(.event(.pagePictureInPictureClosed(shown))))
 		await store.finish()
 	}
 
@@ -257,10 +257,10 @@ internal struct PagePictureInPictureTests {
 		let hidden = state.workspace.tabs[1].id
 		let store = makeStore(state, released: .init([]), opens: false)
 
-		await store.send(.ui(.presentTabInPictureInPicture(hidden, windowID: state.main.id))) {
+		await store.send(.pictureInPicture(.ui(.presentTabInPictureInPicture(hidden, windowID: state.main.id)))) {
 			$0.pagePictureInPicture = .init(tabID: hidden, windowID: state.main.id)
 		}
-		await store.receive(\.event.pagePictureInPictureFailed) {
+		await store.receive(\.pictureInPicture.event.pagePictureInPictureFailed) {
 			$0.pagePictureInPicture = nil
 		}
 		await store.finish()
@@ -286,9 +286,9 @@ internal struct PagePictureInPictureTests {
 		let opened = LockIsolated<[BrowserCore.Tab.ID]>([])
 		let released = LockIsolated<[BrowserCore.Tab.ID]>([])
 		let store = makeStore(state, released: released, opened: opened, snapshot: snapshot)
-		await store.send(.ui(.openPagePictureInPicture(shown)))
-		await store.send(.ui(.presentTabInPictureInPicture(shown, windowID: state.main.id)))
-		await store.send(.ui(.presentTabInPictureInPicture(hidden, windowID: state.main.id)))
+		await store.send(.pictureInPicture(.ui(.openPagePictureInPicture(shown))))
+		await store.send(.pictureInPicture(.ui(.presentTabInPictureInPicture(shown, windowID: state.main.id))))
+		await store.send(.pictureInPicture(.ui(.presentTabInPictureInPicture(hidden, windowID: state.main.id))))
 		await store.send(.ui(.command(.pagePictureInPicture, .window(state.main.id))))
 		await store.skipReceivedActions(strict: false)
 		await store.finish()
@@ -307,11 +307,11 @@ internal struct PagePictureInPictureTests {
 		let transfer = Self.transfer(hidden.profileID)
 		let store = makeStore(state, released: .init([]))
 
-		await store.send(.event(.pagePictureInPictureNavigation(hidden.id, transfer))) {
+		await store.send(.pictureInPicture(.event(.pagePictureInPictureNavigation(hidden.id, transfer)))) {
 			$0.pagePictureInPicture?.navigation = transfer
 			$0.pagePictureInPicture?.phase = .returning(focusesTab: false)
 		}
-		await store.send(.event(.pagePictureInPictureClosed(hidden.id))) {
+		await store.send(.pictureInPicture(.event(.pagePictureInPictureClosed(hidden.id)))) {
 			$0.pagePictureInPicture = nil
 		}
 		await store.finish()
@@ -358,7 +358,7 @@ internal struct PagePictureInPictureTests {
 			$0.pagePictureInPicture?.phase = .returning(focusesTab: false)
 		}
 		await store.skipReceivedActions(strict: false)
-		await store.send(.event(.pagePictureInPictureClosed(tab)))
+		await store.send(.pictureInPicture(.event(.pagePictureInPictureClosed(tab))))
 		await store.skipReceivedActions(strict: false)
 		await store.finish()
 		#expect(store.state.pagePictureInPicture == nil)
@@ -407,7 +407,7 @@ internal struct PagePictureInPictureTests {
 		await store.send(.ui(.closeAdditionalWindow(window.id)))
 		await store.skipReceivedActions(strict: false)
 		#expect(store.state.pagePictureInPicture?.phase == .returning(focusesTab: false))
-		await store.send(.event(.pagePictureInPictureClosed(tab.id)))
+		await store.send(.pictureInPicture(.event(.pagePictureInPictureClosed(tab.id))))
 		await store.skipReceivedActions(strict: false)
 		await store.finish()
 		#expect(store.state.pagePictureInPicture == nil)
@@ -432,7 +432,7 @@ internal struct PagePictureInPictureTests {
 		#expect(!state.canPresentTabInPictureInPicture(state.workspace.tabs[0].id, in: window.id, engine: Self.engine))
 		let store = makeStore(state, released: .init([]))
 
-		await store.send(.event(.pagePictureInPictureNavigation(tab.id, .init())))
+		await store.send(.pictureInPicture(.event(.pagePictureInPictureNavigation(tab.id, .init()))))
 		await store.finish()
 		#expect(store.state.pagePictureInPicture?.tabID == tab.id)
 	}
@@ -453,16 +453,16 @@ internal struct PagePictureInPictureTests {
 		let store = makeStore(state, released: .init([]), commands: commands, copied: copied)
 
 		// Nowhere to go back to.
-		await store.send(.ui(.pagePictureInPictureBack))
-		await store.send(.event(.pagePictureInPictureNavigation(tab, .init(url: url, canGoBack: true)))) {
+		await store.send(.pictureInPicture(.ui(.pagePictureInPictureBack)))
+		await store.send(.pictureInPicture(.event(.pagePictureInPictureNavigation(tab, .init(url: url, canGoBack: true))))) {
 			$0.pagePictureInPicture?.navigation.canGoBack = true
 		}
-		await store.send(.ui(.pagePictureInPictureBack))
-		await store.send(.ui(.copyPagePictureInPictureURL))
+		await store.send(.pictureInPicture(.ui(.pagePictureInPictureBack)))
+		await store.send(.pictureInPicture(.ui(.copyPagePictureInPictureURL)))
 		await store.receive(\.delegate.copyURL, url)
 
 		// Another tab's navigation leaves the header alone.
-		await store.send(.event(.pagePictureInPictureNavigation(state.workspace.tabs[1].id, .init())))
+		await store.send(.pictureInPicture(.event(.pagePictureInPictureNavigation(state.workspace.tabs[1].id, .init()))))
 		await store.finish()
 		expectNoDifference(commands.value, [.back])
 		expectNoDifference(copied.value, [url.absoluteString])
@@ -484,18 +484,18 @@ internal struct PagePictureInPictureTests {
 		state.pagePictureInPicture = .init(tabID: first, windowID: state.main.id, phase: .open)
 		let store = makeStore(state, released: .init([]))
 
-		await store.send(.ui(.presentTabInPictureInPicture(hidden, windowID: window.id))) {
+		await store.send(.pictureInPicture(.ui(.presentTabInPictureInPicture(hidden, windowID: window.id)))) {
 			$0.pagePictureInPicture?.phase = .returning(focusesTab: false)
 			$0.pagePictureInPicture?.next = hidden
 			$0.pagePictureInPicture?.nextWindowID = window.id
 		}
-		await store.send(.event(.pagePictureInPictureClosed(first))) {
+		await store.send(.pictureInPicture(.event(.pagePictureInPictureClosed(first)))) {
 			$0.pagePictureInPicture = nil
 		}
-		await store.receive(\.ui.presentTabInPictureInPicture) {
+		await store.receive(\.pictureInPicture.ui.presentTabInPictureInPicture) {
 			$0.pagePictureInPicture = .init(tabID: hidden, windowID: window.id)
 		}
-		await store.receive(\.event.pagePictureInPictureReleased) {
+		await store.receive(\.pictureInPicture.event.pagePictureInPictureReleased) {
 			$0.pagePictureInPicture?.phase = .open
 		}
 		await store.finish()
@@ -521,14 +521,14 @@ internal struct PagePictureInPictureTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.event(.pagePictureInPictureNavigation(hidden, .init(url: url, title: "Next"))))
+		await store.send(.pictureInPicture(.event(.pagePictureInPictureNavigation(hidden, .init(url: url, title: "Next")))))
 		await store.skipReceivedActions(strict: false)
 
 		// The same navigation again is the same visit.
-		await store.send(.event(.pagePictureInPictureNavigation(hidden, .init(url: url, title: "Next"))))
+		await store.send(.pictureInPicture(.event(.pagePictureInPictureNavigation(hidden, .init(url: url, title: "Next")))))
 
 		// Nor does a tab that isn't floating record here.
-		await store.send(.event(.pagePictureInPictureNavigation(state.workspace.tabs[0].id, .init(url: url))))
+		await store.send(.pictureInPicture(.event(.pagePictureInPictureNavigation(state.workspace.tabs[0].id, .init(url: url)))))
 		await store.skipReceivedActions(strict: false)
 		await store.finish()
 		expectNoDifference(recorded.value, [url])
@@ -563,7 +563,7 @@ internal struct PagePictureInPictureTests {
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
 		let url = URL(string: "https://peek.example/next")!
-		await store.send(.event(.pagePictureInPictureNavigation(tab.id, .init(url: url, title: "Next"))))
+		await store.send(.pictureInPicture(.event(.pagePictureInPictureNavigation(tab.id, .init(url: url, title: "Next")))))
 		await store.skipReceivedActions(strict: false)
 		await store.finish()
 		expectNoDifference(recorded.value, [])
@@ -614,7 +614,7 @@ internal struct PagePictureInPictureTests {
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
 		let url = URL(string: "https://floating.example/favorite")!
-		await store.send(.event(.pagePictureInPictureNavigation(favorite, .init(url: url, title: "Favorite"))))
+		await store.send(.pictureInPicture(.event(.pagePictureInPictureNavigation(favorite, .init(url: url, title: "Favorite")))))
 		await store.skipReceivedActions(strict: false)
 		await store.finish()
 		return recorded.value
@@ -692,11 +692,11 @@ internal struct PagePictureInPictureTests {
 		let store = makeStore(state, released: .init([]), commands: commands)
 
 		// Nowhere to go forward to.
-		await store.send(.ui(.pagePictureInPictureForward))
-		await store.send(.event(.pagePictureInPictureNavigation(tab, .init(canGoBack: true, canGoForward: true)))) {
+		await store.send(.pictureInPicture(.ui(.pagePictureInPictureForward)))
+		await store.send(.pictureInPicture(.event(.pagePictureInPictureNavigation(tab, .init(canGoBack: true, canGoForward: true))))) {
 			$0.pagePictureInPicture?.navigation.canGoForward = true
 		}
-		await store.send(.ui(.pagePictureInPictureForward))
+		await store.send(.pictureInPicture(.ui(.pagePictureInPictureForward)))
 		await store.finish()
 		expectNoDifference(commands.value, [.forward])
 	}
@@ -726,8 +726,8 @@ internal struct PagePictureInPictureTests {
 		let store = makeStore(state, released: .init([]), opened: opened)
 
 		// The same profile changes nothing.
-		await store.send(.ui(.pagePictureInPictureSelectProfile(tab.profileID)))
-		await store.send(.ui(.pagePictureInPictureSelectProfile(work)))
+		await store.send(.pictureInPicture(.ui(.pagePictureInPictureSelectProfile(tab.profileID))))
+		await store.send(.pictureInPicture(.ui(.pagePictureInPictureSelectProfile(work))))
 		let newTab = try #require(store.state.workspace.spaces[id: workSpace]?.unpinnedTabs.first)
 		expectNoDifference(store.state.workspace.tabs[id: newTab]?.profileID, work)
 		expectNoDifference(store.state.workspace.tabs[id: newTab]?.restoration.url, url)
@@ -737,7 +737,7 @@ internal struct PagePictureInPictureTests {
 		expectNoDifference(store.state.pagePictureInPicture?.phase, .returning(focusesTab: false))
 		expectNoDifference(store.state.pagePictureInPicture?.next, newTab)
 
-		await store.send(.event(.pagePictureInPictureClosed(tab.id)))
+		await store.send(.pictureInPicture(.event(.pagePictureInPictureClosed(tab.id))))
 		await store.skipReceivedActions(strict: false)
 		await store.finish()
 		expectNoDifference(store.state.pagePictureInPicture?.tabID, newTab)

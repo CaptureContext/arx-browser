@@ -3,6 +3,7 @@ import AppUpdaterClient
 import BrowserCore
 import DefaultBrowserClient
 import SwiftUI
+import _ComposableArchitecture
 
 extension SettingsView {
 	internal static var developerSearchIndex: [SettingsSearchEntry] {
@@ -27,7 +28,16 @@ extension SettingsView {
 		]
 	}
 
-	internal var developerPane: some View {
+}
+
+/// Settings › Developer, on the Developer group's store.
+internal struct SettingsDeveloperPane: View {
+	internal let store: StoreOf<SettingsDeveloper>
+
+	/// The host's shortcuts, for Developer Tools' keys.
+	internal let shortcuts: [SettingsShortcut]
+
+	internal var body: some View {
 		VStack(alignment: .leading, spacing: SettingsMetrics.cardSpacing) {
 			SettingsSection(footer: String.localized(.appUI.developer.safety)) {
 				SettingsToggle(

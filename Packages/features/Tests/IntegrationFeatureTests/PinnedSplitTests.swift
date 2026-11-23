@@ -148,7 +148,7 @@ internal struct PinnedSplitTests {
 		let store = makeStore()
 		await store.send(.sidebar(.ui(.sidebar(.select(item(6))))))
 		await store.skipReceivedActions()
-		await store.send(.ui(.splitTab(nil))).finish()
+		await store.send(.panes(.ui(.splitTab(nil)))).finish()
 		await store.skipReceivedActions()
 		#expect(store.state.commandBarEmptyPaneID != nil)
 		await store.send(.commandBar(.ui(.queryChanged("https://new.example")))).finish()
@@ -277,7 +277,7 @@ internal struct PinnedSplitTests {
 			let favorite = state.sidebar.organization.tabs[id: self.tab(8)]
 			state.viewer.panes = [.init(id: UUID(999), item: .init(tab: favorite))]
 		}
-		await store.send(.ui(.dropTabInViewer(tab(2), .trailing)))
+		await store.send(.panes(.ui(.dropTabInViewer(tab(2), .trailing))))
 		await store.skipReceivedActions()
 		expectNoDifference(store.state.sidebar.organization.location(of: tab(2)), .unpinned(space))
 		await store.finish()
@@ -288,7 +288,7 @@ internal struct PinnedSplitTests {
 	internal func aFavoriteDroppedOnThePageJoins() async throws {
 		let store = makeStore()
 		expectNoDifference(store.state.viewerDropRefusal(tab(8), edge: .trailing), nil)
-		await store.send(.ui(.dropTabInViewer(tab(8), .trailing)))
+		await store.send(.panes(.ui(.dropTabInViewer(tab(8), .trailing))))
 		await store.skipReceivedActions()
 		expectNoDifference(store.state.viewer.panes.map { $0.item.tab?.id }, [tab(1), tab(8)])
 		expectNoDifference(store.state.sidebar.organization.splits.map(\.tabIDs), [[tab(1), tab(8)]])

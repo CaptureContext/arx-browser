@@ -5,6 +5,66 @@ import Foundation
 import SettingsFeature
 import _ComposableArchitecture
 
+/// Extensions outside Settings: the site menu's extension items and the Chrome Web Store's installs and updates. An action group on the app's state (`CombineReducers(filter:)`).
+@CasePathable
+public enum AppExtensionsAction: Sendable {
+	case ui(UI)
+	case event(Event)
+	case delegate(Delegate)
+	case observation(Observation)
+
+	/// Starts receiving the Chrome Web Store's install requests (DEV-765).
+	case observeWebstoreInstalls
+
+	@CasePathable
+	public enum UI: Sendable {
+		/// Opens Settings at a listed profile's extensions (the site menu and `arx://extensions`).
+		case openExtensions(Profile.ID)
+
+		/// Opens a listed profile's Extensions sheet on one extension (the site menu, DEV-801).
+		case showExtension(Profile.ID, extensionID: String)
+
+		/// Opens a listed profile's Extensions sheet with the review of an extension's update
+		/// that waits for it (the site menu, DEV-1210).
+		case reviewExtensionUpdate(Profile.ID, extensionID: String)
+
+		/// Opens one extension's options page in its profile (the site menu, DEV-801).
+		case openExtensionOptions(Profile.ID, extensionID: String)
+	}
+
+	@CasePathable
+	public enum Event: Sendable {
+		/// Time for the periodic Chrome Web Store update check (DEV-776).
+		case webstoreUpdateCheckDue
+
+		/// One profile's periodic check is done (DEV-1210): the updates it turned down for asking
+		/// more permissions, the extensions the store had nothing newer for, and the inventory it
+		/// left, if it could read one.
+		case webstoreUpdatesChecked(
+			Profile.ID,
+			needsReview: [ExtensionUpdateReviews.Review],
+			upToDate: [String],
+			inventory: BrowserExtensionInventory?
+		)
+
+		/// The periodic check let go of the extensions it held.
+		case webstoreUpdateCheckFinished
+
+		/// Add to Chrome on the Chrome Web Store, in a page of this request's profile.
+		case webstoreInstallRequested(BrowserWebstoreInstallRequest)
+
+		/// The site menu read a profile's extensions to open one's options page, which
+		/// replaced the authority a sheet on that profile holds; that sheet reads again.
+		case extensionInventoryRead(Profile.ID)
+	}
+
+	@CasePathable
+	public enum Delegate: Sendable {}
+
+	@CasePathable
+	public enum Observation: Sendable {}
+}
+
 /// The Chrome Web Store (DEV-765): the Extensions sheet's button opens it in the
 /// sheet's profile, and its Add to Chrome opens that profile's Extensions sheet
 /// with the downloaded package up for review.
@@ -39,116 +99,120 @@ internal struct WebstoreRouting {
 		// Settings › General › Content blocking reaches the engine (DEV-884). Each switch carries
 		// its new value; the other comes from state, which that switch doesn't change. BrowserWindow
 		// sets the saved values before the engine starts.
-		Pullback(\.settings.ui.blocksContent) { state, isOn in
-			guard state.settings.contentBlockingAvailable else { return .none }
+		CombineReducers(filter: \.settings) {
+			Pullback(\.settings.generalPane.ui.blocksContent) { state, isOn in
+				guard state.settings.generalPane.contentBlockingAvailable else { return .none }
 
-			return setContentBlocking(.init(isOn: isOn, blocksCookieBanners: state.settings.general.blocksCookieBanners))
+				return setContentBlocking(.init(isOn: isOn, blocksCookieBanners: state.settings.general.blocksCookieBanners))
+			}
+
+			Pullback(\.settings.generalPane.ui.blocksCookieBanners) { state, blocks in
+				guard state.settings.generalPane.contentBlockingAvailable else { return .none }
+
+				return setContentBlocking(.init(isOn: state.settings.general.blocksContent, blocksCookieBanners: blocks))
+			}
+
+			Pullback(\.settings.extensions.delegate.openWebstore) { _, profileID in
+				.send(.openWebstore(profileID))
+			}
+
+			Pullback(\.settings.generalPane.delegate.openContentBlockingDashboard) { state in
+
+				// DEV-884: uBlock Origin's dashboard is its options page, in the front ordinary
+				// window's profile. It opens the way any extension's options do: the URL router
+				// takes only web addresses.
+				guard let profileID = state.contentBlockingProfile else { return .none }
+
+				return .send(.extensions(.ui(.openExtensionOptions(profileID, extensionID: BrowserExtension.contentBlockingID))))
+			}
 		}
 
-		Pullback(\.settings.ui.blocksCookieBanners) { state, blocks in
-			guard state.settings.contentBlockingAvailable else { return .none }
-
-			return setContentBlocking(.init(isOn: state.settings.general.blocksContent, blocksCookieBanners: blocks))
-		}
-
-		Pullback(\.observeWebstoreInstalls) { _ in
-			.run { [extensions] send in
-				for await request in await extensions.webstoreInstallRequests() {
-					await send(.event(.webstoreInstallRequested(request)))
+		CombineReducers(filter: \.extensions) {
+			Pullback(\.extensions.observeWebstoreInstalls) { _ in
+				.run { [extensions] send in
+					for await request in await extensions.webstoreInstallRequests() {
+						await send(.extensions(.event(.webstoreInstallRequested(request))))
+					}
 				}
-			}
-			.cancellable(id: Cancellation.requests, cancelInFlight: true)
-			.merge(with: .run { [clock] send in
-				try await clock.sleep(for: Self.firstUpdateCheck)
-				while true {
-					await send(.event(.webstoreUpdateCheckDue))
-					try await clock.sleep(for: Self.updateCheckInterval)
+				.cancellable(id: Cancellation.requests, cancelInFlight: true)
+				.merge(with: .run { [clock] send in
+					try await clock.sleep(for: Self.firstUpdateCheck)
+					while true {
+						await send(.extensions(.event(.webstoreUpdateCheckDue)))
+						try await clock.sleep(for: Self.updateCheckInterval)
+					}
 				}
+				.cancellable(id: Cancellation.updateSchedule, cancelInFlight: true))
 			}
-			.cancellable(id: Cancellation.updateSchedule, cancelInFlight: true))
-		}
 
-		Pullback(\.event.webstoreUpdateCheckDue) { state in
+			Pullback(\.extensions.event.webstoreUpdateCheckDue) { state in
 
-			// The open sheet runs its own checks; the two would only refuse each other.
-			guard !state.shouldQuit, !state.settings.extensions.isPresented else { return .none }
+				// The open sheet runs its own checks; the two would only refuse each other.
+				guard !state.shouldQuit, !state.settings.extensions.isPresented else { return .none }
 
-			let profiles = state.webstoreUpdateProfiles
-			guard !profiles.isEmpty else { return .none }
+				let profiles = state.webstoreUpdateProfiles
+				guard !profiles.isEmpty else { return .none }
 
-			return .run { [extensions] send in
-				guard await extensions.isWebstoreUpdateAvailable else { return }
+				return .run { [extensions] send in
+					guard await extensions.isWebstoreUpdateAvailable else { return }
 
-				for profileID in profiles {
-					guard !Task.isCancelled else { break }
-					let outcome = await Self.updateWebstoreExtensions(of: profileID, client: extensions)
-					await send(.event(.webstoreUpdatesChecked(
-						profileID,
-						needsReview: outcome.needsReview,
-						upToDate: outcome.upToDate,
-						inventory: outcome.inventory
-					)))
+					for profileID in profiles {
+						guard !Task.isCancelled else { break }
+						let outcome = await Self.updateWebstoreExtensions(of: profileID, client: extensions)
+						await send(.extensions(.event(.webstoreUpdatesChecked(
+							profileID,
+							needsReview: outcome.needsReview,
+							upToDate: outcome.upToDate,
+							inventory: outcome.inventory
+						))))
+					}
+					await send(.extensions(.event(.webstoreUpdateCheckFinished)))
 				}
-				await send(.event(.webstoreUpdateCheckFinished))
-			}
-			.cancellable(id: Cancellation.updateCheck, cancelInFlight: true)
-		}
-
-		// DEV-1210: what one profile's check left for the person's review.
-		Pullback(\.event.webstoreUpdatesChecked) { state, value in
-			let (profileID, needsReview, upToDate, inventory) = value
-			guard
-				state.settings.extensions.updateReviewsEnabled,
-				state.workspace.profiles[id: profileID] != nil
-			else { return .none }
-
-			state.settings.extensions.$updateReviews.withLock { reviews in
-				for extensionID in upToDate { reviews.withdrawn(extensionID, in: profileID) }
-				for review in needsReview where review.profileID == profileID { reviews.offered(review) }
-
-				// Last, so an offer whose extension changed or went during the check doesn't stay.
-				if let inventory, inventory.profileID == profileID { reviews.reconcile(with: inventory) }
-			}
-			return .none
-		}
-
-		Pullback(\.event.webstoreUpdateCheckFinished) { state in
-
-			// An Extensions sheet opened meanwhile may have been refused as busy, with an Add to
-			// Chrome request waiting on its inventory. Reloading it shows the updated versions
-			// and lets the waiting request go on.
-			guard state.settings.extensions.isPresented else { return .none }
-
-			return .send(.settings(.extensions(.ui(.refresh))))
-		}
-
-		Pullback(\.event.webstoreInstallRequested) { state, request in
-			guard state.workspace.profiles[id: request.profileID] != nil else {
-				return .run { [extensions] _ in await extensions.declineWebstoreInstallation(request) }
+				.cancellable(id: Cancellation.updateCheck, cancelInFlight: true)
 			}
 
-			// The request must reach the sheet after it is presented for the profile and has
-			// started loading that profile's inventory. Sending `.ui(.openExtensions)` here
-			// would queue Settings, the profile and the presentation behind the request,
-			// which the closed sheet then declined (DEV-801).
-			return .concatenate(
-				SiteMenuRouting.openExtensions(request.profileID),
-				.send(.settings(.extensions(.webstoreRequested(request))))
-			)
-		}
+			// DEV-1210: what one profile's check left for the person's review.
+			Pullback(\.extensions.event.webstoreUpdatesChecked) { state, value in
+				let (profileID, needsReview, upToDate, inventory) = value
+				guard
+					state.settings.extensions.updateReviewsEnabled,
+					state.workspace.profiles[id: profileID] != nil
+				else { return .none }
 
-		Pullback(\.settings.extensions.delegate.openWebstore) { _, profileID in
-			.send(.openWebstore(profileID))
-		}
+				state.settings.extensions.$updateReviews.withLock { reviews in
+					for extensionID in upToDate { reviews.withdrawn(extensionID, in: profileID) }
+					for review in needsReview where review.profileID == profileID { reviews.offered(review) }
 
-		Pullback(\.settings.delegate.openContentBlockingDashboard) { state in
+					// Last, so an offer whose extension changed or went during the check doesn't stay.
+					if let inventory, inventory.profileID == profileID { reviews.reconcile(with: inventory) }
+				}
+				return .none
+			}
 
-			// DEV-884: uBlock Origin's dashboard is its options page, in the front ordinary
-			// window's profile. It opens the way any extension's options do: the URL router
-			// takes only web addresses.
-			guard let profileID = state.contentBlockingProfile else { return .none }
+			Pullback(\.extensions.event.webstoreUpdateCheckFinished) { state in
 
-			return .send(.ui(.openExtensionOptions(profileID, extensionID: BrowserExtension.contentBlockingID)))
+				// An Extensions sheet opened meanwhile may have been refused as busy, with an Add to
+				// Chrome request waiting on its inventory. Reloading it shows the updated versions
+				// and lets the waiting request go on.
+				guard state.settings.extensions.isPresented else { return .none }
+
+				return .send(.settings(.extensions(.ui(.refresh))))
+			}
+
+			Pullback(\.extensions.event.webstoreInstallRequested) { state, request in
+				guard state.workspace.profiles[id: request.profileID] != nil else {
+					return .run { [extensions] _ in await extensions.declineWebstoreInstallation(request) }
+				}
+
+				// The request must reach the sheet after it is presented for the profile and has
+				// started loading that profile's inventory. Sending `.extensions(.ui(.openExtensions))` here
+				// would queue Settings, the profile and the presentation behind the request,
+				// which the closed sheet then declined (DEV-801).
+				return .concatenate(
+					SiteMenuRouting.openExtensions(request.profileID),
+					.send(.settings(.extensions(.webstoreRequested(request))))
+				)
+			}
 		}
 
 		// DEV-1317: the Chrome Web Store opens in a new Little Arx on a space of the profile, in
@@ -158,7 +222,7 @@ internal struct WebstoreRouting {
 		Pullback(\.openWebstore) { state, profileID in
 			guard let space = state.webstoreSpace(for: profileID) else { return .none }
 
-			return .send(.ui(.openURLInSpace(BrowserWebstoreInstallRequest.storeURL, space, .littleArx)))
+			return .send(.routing(.ui(.openURLInSpace(BrowserWebstoreInstallRequest.storeURL, space, .littleArx))))
 		}
 	}
 }

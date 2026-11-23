@@ -53,7 +53,7 @@ extension BrowserWindow {
 				failed = true
 				FileHandle.standardError.write(Data("Arx retirement fixture failed: \(error)\n".utf8))
 			}
-			store.send(.ui(.quit))
+			store.send(.quit(.ui(.quit)))
 		}
 	}
 
@@ -73,7 +73,7 @@ extension BrowserWindow {
 				) { [weak self] in
 					self?.settingsWindow?.attachedSheet?.attachedSheet?.isVisible == true
 				}
-				store.send(.ui(.quit))
+				store.send(.quit(.ui(.quit)))
 			} catch {
 				failed = true
 				let failure = error as? ExtensionSettingsSmokeFixture.Failure ?? .invalidFixture
@@ -98,7 +98,7 @@ extension BrowserWindow {
 				let failure = (error as? DeveloperToolsSmoke.Failure)?.rawValue ?? "\(error)"
 				FileHandle.standardError.write(Data("ARX_DEVTOOLS_SMOKE_FAILED: \(failure)\n".utf8))
 			}
-			store.send(.ui(.quit))
+			store.send(.quit(.ui(.quit)))
 		}
 	}
 
@@ -116,7 +116,7 @@ extension BrowserWindow {
 				let failure = (error as? ProfileReleaseSmoke.Failure)?.rawValue ?? "\(error)"
 				FileHandle.standardError.write(Data("ARX_PROFILE_RELEASE_SMOKE_FAILED: \(failure)\n".utf8))
 			}
-			store.send(.ui(.quit))
+			store.send(.quit(.ui(.quit)))
 		}
 	}
 
@@ -134,7 +134,7 @@ extension BrowserWindow {
 				let failure = (error as? LocalFailureSmoke.Failure)?.rawValue ?? "\(error)"
 				FileHandle.standardError.write(Data("ARX_LOCAL_FAILURE_SMOKE_FAILED: \(failure)\n".utf8))
 			}
-			store.send(.ui(.quit))
+			store.send(.quit(.ui(.quit)))
 		}
 	}
 
@@ -157,7 +157,7 @@ extension BrowserWindow {
 				let failure = (error as? TabUnloadSmoke.Failure)?.rawValue ?? "\(error)"
 				FileHandle.standardError.write(Data("ARX_TAB_UNLOAD_SMOKE_FAILED: \(failure)\n".utf8))
 			}
-			store.send(.ui(.quit))
+			store.send(.quit(.ui(.quit)))
 		}
 	}
 
@@ -173,7 +173,7 @@ extension BrowserWindow {
 		} catch {
 			failed = true
 			FileHandle.standardError.write(Data("ARX_SIGN_IN_SMOKE_FAILED: invalidFixture\n".utf8))
-			store.send(.ui(.quit))
+			store.send(.quit(.ui(.quit)))
 			return
 		}
 		guard let smoke else { return }
@@ -184,7 +184,7 @@ extension BrowserWindow {
 			} catch {
 				failed = true
 			}
-			store.send(.ui(.quit))
+			store.send(.quit(.ui(.quit)))
 		}
 	}
 
@@ -206,7 +206,7 @@ extension BrowserWindow {
 				let failure = (error as? LittleArxSpaceSmoke.Failure)?.rawValue ?? "\(error)"
 				FileHandle.standardError.write(Data("ARX_LITTLE_ARX_SPACE_SMOKE_FAILED: \(failure)\n".utf8))
 			}
-			store.send(.ui(.quit))
+			store.send(.quit(.ui(.quit)))
 		}
 	}
 
@@ -224,7 +224,7 @@ extension BrowserWindow {
 					FileHandle.standardError.write(Data("Routing smoke result failed\n".utf8))
 				}
 			}
-			store.send(.ui(.quit))
+			store.send(.quit(.ui(.quit)))
 		}
 	}
 	#endif

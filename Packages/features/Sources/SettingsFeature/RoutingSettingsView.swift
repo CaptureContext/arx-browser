@@ -5,7 +5,7 @@ import _ComposableArchitecture
 
 /// Air Traffic Control as a list of routes: which URLs, then where they open.
 internal struct RoutingSettingsView: View {
-	internal let store: StoreOf<SettingsFeature>
+	internal let store: StoreOf<SettingsLinks>
 	internal let organization: BrowserOrganization
 	internal let context: SettingsRoutingContext
 
@@ -13,7 +13,7 @@ internal struct RoutingSettingsView: View {
 	private var addsFromToolbar
 
 	internal init(
-		store: StoreOf<SettingsFeature>,
+		store: StoreOf<SettingsLinks>,
 		organization: BrowserOrganization,
 		context: SettingsRoutingContext = .init()
 	) {

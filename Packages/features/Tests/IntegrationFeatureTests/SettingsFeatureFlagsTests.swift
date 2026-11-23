@@ -18,33 +18,33 @@ internal struct SettingsFeatureFlagsTests {
 		let defaults = try #require(UserDefaults(suiteName: "SettingsFeatureFlagsTests.\(UUID())"))
 		let launched = Self.states(environment: [:], defaults: defaults)
 		var initial = SettingsFeature.State()
-		initial.launchFeatureFlags = launched.mapValues(\.isOn)
+		initial.advanced.launchFeatureFlags = launched.mapValues(\.isOn)
 		let store = TestStore(initialState: initial) {
 			SettingsFeature()
 		} withDependencies: {
 			$0.featureFlags = Self.client(environment: [:], defaults: defaults)
 		}
 
-		await store.send(.ui(.featureFlagsAppeared)) {
-			$0.featureFlagStates = launched
+		await store.send(.advanced(.ui(.featureFlagsAppeared))) {
+			$0.advanced.featureFlagStates = launched
 		}
 
 		// Reading mode is on by default (DEV-1143); turning it off is saved as `off`.
-		await store.send(.ui(.featureFlagChanged(.readingMode, false))) {
-			$0.featureFlagStates[.readingMode] = .init(isOn: false, source: .defaults)
+		await store.send(.advanced(.ui(.featureFlagChanged(.readingMode, false)))) {
+			$0.advanced.featureFlagStates[.readingMode] = .init(isOn: false, source: .defaults)
 		}
 		expectNoDifference(defaults.string(forKey: FeatureFlag.readingMode.name), "off")
-		expectNoDifference(store.state.featureFlagsAwaitingRelaunch, [.readingMode])
+		expectNoDifference(store.state.advanced.featureFlagsAwaitingRelaunch, [.readingMode])
 
 		// Back to how Arx launched: nothing waits.
-		await store.send(.ui(.featureFlagChanged(.readingMode, true))) {
-			$0.featureFlagStates[.readingMode] = .init(isOn: true, source: .defaults)
+		await store.send(.advanced(.ui(.featureFlagChanged(.readingMode, true)))) {
+			$0.advanced.featureFlagStates[.readingMode] = .init(isOn: true, source: .defaults)
 		}
-		expectNoDifference(store.state.featureFlagsAwaitingRelaunch, [])
+		expectNoDifference(store.state.advanced.featureFlagsAwaitingRelaunch, [])
 
 		// Relaunch asks AppFeature to quit the usual way.
-		await store.send(.ui(.relaunchForFeatureFlags))
-		await store.receive(\.delegate.quitToRelaunch)
+		await store.send(.advanced(.ui(.relaunchForFeatureFlags)))
+		await store.receive(\.advanced.delegate.quitToRelaunch)
 	}
 
 	/// Relaunch quits as Quit does, and Arx opens again only once the quit goes ahead.
@@ -67,22 +67,22 @@ internal struct SettingsFeatureFlagsTests {
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
 		// A page that won't close keeps Arx open, and nothing reopens.
-		await store.send(.settings(.delegate(.quitToRelaunch))) {
+		await store.send(.settings(.advanced(.delegate(.quitToRelaunch)))) {
 			$0.quitsToRelaunch = true
 		}
-		await store.receive(\.ui.quit)
-		await store.receive(\.event.quitDecision) {
+		await store.receive(\.quit.ui.quit)
+		await store.receive(\.quit.event.quitDecision) {
 			$0.quitsToRelaunch = false
 		}
 		await store.finish()
 		#expect(reopened.value == 0)
 
 		permits.setValue(true)
-		await store.send(.settings(.delegate(.quitToRelaunch))) {
+		await store.send(.settings(.advanced(.delegate(.quitToRelaunch)))) {
 			$0.quitsToRelaunch = true
 		}
-		await store.receive(\.ui.quit)
-		await store.receive(\.event.quitDecision) {
+		await store.receive(\.quit.ui.quit)
+		await store.receive(\.quit.event.quitDecision) {
 			$0.shouldQuit = true
 			$0.quitsToRelaunch = false
 		}
@@ -113,10 +113,10 @@ internal struct SettingsFeatureFlagsTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.settings(.delegate(.quitToRelaunch))) {
+		await store.send(.settings(.advanced(.delegate(.quitToRelaunch)))) {
 			$0.quitsToRelaunch = true
 		}
-		await store.receive(\.event.relaunchDeclined) {
+		await store.receive(\.quit.event.relaunchDeclined) {
 			$0.quitsToRelaunch = false
 		}
 		await store.finish()
@@ -126,14 +126,14 @@ internal struct SettingsFeatureFlagsTests {
 
 		// Quit there accepts the loss, so the quit itself doesn't ask again.
 		answer.setValue(.quit)
-		await store.send(.settings(.delegate(.quitToRelaunch))) {
+		await store.send(.settings(.advanced(.delegate(.quitToRelaunch)))) {
 			$0.quitsToRelaunch = true
 		}
-		await store.receive(\.event.quitConfirmed) {
+		await store.receive(\.quit.event.quitConfirmed) {
 			$0.quitAcceptedLosses = 1
 		}
-		await store.receive(\.ui.quit)
-		await store.receive(\.event.quitDecision) {
+		await store.receive(\.quit.ui.quit)
+		await store.receive(\.quit.event.quitDecision) {
 			$0.shouldQuit = true
 			$0.quitsToRelaunch = false
 		}
@@ -149,7 +149,7 @@ internal struct SettingsFeatureFlagsTests {
 		let environment = [FeatureFlag.agentTabs.name: "1"]
 		let launched = Self.states(environment: environment, defaults: defaults)
 		var initial = SettingsFeature.State()
-		initial.launchFeatureFlags = launched.mapValues(\.isOn)
+		initial.advanced.launchFeatureFlags = launched.mapValues(\.isOn)
 		let store = TestStore(initialState: initial) {
 			SettingsFeature()
 		} withDependencies: {
@@ -157,12 +157,12 @@ internal struct SettingsFeatureFlagsTests {
 		}
 		expectNoDifference(launched[.agentTabs], .init(isOn: true, source: .environment))
 
-		await store.send(.ui(.featureFlagsAppeared)) {
-			$0.featureFlagStates = launched
+		await store.send(.advanced(.ui(.featureFlagsAppeared))) {
+			$0.advanced.featureFlagStates = launched
 		}
-		await store.send(.ui(.featureFlagChanged(.agentTabs, false)))
+		await store.send(.advanced(.ui(.featureFlagChanged(.agentTabs, false))))
 		expectNoDifference(defaults.string(forKey: FeatureFlag.agentTabs.name), nil)
-		expectNoDifference(store.state.featureFlagsAwaitingRelaunch, [])
+		expectNoDifference(store.state.advanced.featureFlagsAwaitingRelaunch, [])
 	}
 
 	/// DEV-1143: a flag says why it's off by default only when it is, which none is for the beta.

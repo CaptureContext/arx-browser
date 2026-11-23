@@ -171,6 +171,43 @@ internal struct ChatSurfaceTests {
 		await store.skipInFlightEffects(strict: false)
 	}
 
+	/// A surface's first action makes it the active one, made from the profile's defaults, and
+	/// reaches the chat's handlers for that surface alone.
+	@Test
+	internal func aSurfacesFirstActionMakesItActive() async throws {
+		let world: ChatWorld = .init()
+		let store = TestStore(initialState: ChatFeature.State(id: profileID, isLoaded: true)) {
+			ChatFeature()
+		} withDependencies: {
+			world.install(into: &$0)
+		}
+
+		await store.send(.surfaces(.element(id: pinned, action: .ui(.draftChanged("Hello"))))) {
+			$0.activeSurfaceID = pinned
+			var made: ChatSurface = surface(nil)
+			made.draft = "Hello"
+			$0.surfaces[pinned] = made
+		}
+		expectNoDifference(store.state[surface: window].draft, "")
+	}
+
+	/// Surfaces don't nest: a surface's action inside another surface's changes nothing, not even
+	/// which surface is active.
+	@Test
+	internal func aSurfaceActionInsideAnotherChangesNothing() async throws {
+		let world: ChatWorld = .init()
+		let store = TestStore(initialState: ChatFeature.State(id: profileID, isLoaded: true)) {
+			ChatFeature()
+		} withDependencies: {
+			world.install(into: &$0)
+		}
+
+		await store.send(.surfaces(.element(
+			id: window,
+			action: .surfaces(.element(id: tab, action: .ui(.draftChanged("Nested"))))
+		)))
+	}
+
 	// MARK: - Fixtures
 
 	private func surface(

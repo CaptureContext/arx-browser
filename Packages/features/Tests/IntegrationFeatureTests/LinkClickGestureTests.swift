@@ -75,7 +75,7 @@ internal struct LinkClickGestureTests {
 	internal func shiftClickOpensPeekAndCanKeepChromiumsWindow() throws {
 		let current = state()
 		let routed = try #require(action(current, offer(current, disposition: .window)))
-		guard case let .ui(.peekURLFromSource(url, source, origin)) = routed else {
+		guard case let .peekPresentation(.ui(.peekURLFromSource(url, source, origin))) = routed else {
 			Issue.record("Expected Peek, got \(routed)")
 			return
 		}
@@ -92,7 +92,7 @@ internal struct LinkClickGestureTests {
 	internal func shiftClickCanOpenLittleArxOrANewTab() throws {
 		let little = state(preferences: .init(shiftClickLinkAction: .littleArx))
 		let routed = try #require(action(little, offer(little, disposition: .window), modifiers: [.shift]))
-		guard case let .ui(.openLittleArx(space, url)) = routed else {
+		guard case let .littleArx(.ui(.openLittleArx(space, url))) = routed else {
 			Issue.record("Expected Little Arx, got \(routed)")
 			return
 		}
@@ -102,7 +102,7 @@ internal struct LinkClickGestureTests {
 		let tab = state(preferences: .init(shiftClickLinkAction: .newTab))
 		let opener = try #require(tab.main.viewer.item.tab?.id)
 		let behind = try #require(action(tab, offer(tab, disposition: .window), modifiers: [.shift]))
-		guard case let .openLinkInBackgroundTab(tabURL, tabOpener, windowID) = behind else {
+		guard case let .pageMenus(.openLinkInBackgroundTab(tabURL, tabOpener, windowID)) = behind else {
 			Issue.record("Expected a tab behind the page, got \(behind)")
 			return
 		}
@@ -126,7 +126,7 @@ internal struct LinkClickGestureTests {
 	internal func shiftReturnOnAFocusedLinkOpensPeekWithoutAPointer() throws {
 		let current = state()
 		let routed = try #require(action(current, offer(current, disposition: .window), modifiers: [.shift], pointer: nil))
-		guard case let .ui(.peekURLFromSource(url, source, origin)) = routed else {
+		guard case let .peekPresentation(.ui(.peekURLFromSource(url, source, origin))) = routed else {
 			Issue.record("Expected Peek, got \(routed)")
 			return
 		}
@@ -155,7 +155,7 @@ internal struct LinkClickGestureTests {
 		let current = state()
 		for disposition in [BrowserNewContents.Disposition.backgroundTab, .foregroundTab] {
 			let routed = try #require(action(current, offer(current, disposition: disposition), modifiers: [.option, .command]))
-			guard case let .ui(.openLittleArx(space, url)) = routed else {
+			guard case let .littleArx(.ui(.openLittleArx(space, url))) = routed else {
 				Issue.record("Expected Little Arx, got \(routed)")
 				return
 			}
@@ -298,7 +298,7 @@ internal struct LinkClickGestureTests {
 	internal func forceClickOpensPeekByDefault() throws {
 		let current = state()
 		let routed = try #require(forceClick(current))
-		guard case let .ui(.peekURLFromSource(url, source, origin)) = routed else {
+		guard case let .peekPresentation(.ui(.peekURLFromSource(url, source, origin))) = routed else {
 			Issue.record("Expected Peek, got \(routed)")
 			return
 		}
@@ -311,7 +311,7 @@ internal struct LinkClickGestureTests {
 	internal func forceClickCanOpenLittleArxOrBeOff() throws {
 		let little = state(preferences: .init(forceClickLinkAction: .littleArx))
 		let routed = try #require(forceClick(little))
-		guard case let .ui(.openLittleArx(space, url)) = routed else {
+		guard case let .littleArx(.ui(.openLittleArx(space, url))) = routed else {
 			Issue.record("Expected Little Arx, got \(routed)")
 			return
 		}
@@ -328,7 +328,7 @@ internal struct LinkClickGestureTests {
 		let tab = state(preferences: .init(forceClickLinkAction: .newTab))
 		let opener = try #require(tab.main.viewer.item.tab?.id)
 		let routed = try #require(forceClick(tab))
-		guard case let .openLinkInBackgroundTab(url, tabOpener, windowID) = routed else {
+		guard case let .pageMenus(.openLinkInBackgroundTab(url, tabOpener, windowID)) = routed else {
 			Issue.record("Expected a tab behind the page, got \(routed)")
 			return
 		}
@@ -463,7 +463,7 @@ internal struct LinkClickGestureTests {
 	internal func crossSiteLinksFromFavoritesOpenPeekByDefault() throws {
 		let current = state(.favorite)
 		let routed = try #require(crossSite(current))
-		guard case let .ui(.peekURLFromSource(url, source, origin)) = routed else {
+		guard case let .peekPresentation(.ui(.peekURLFromSource(url, source, origin))) = routed else {
 			Issue.record("Expected Peek, got \(routed)")
 			return
 		}
@@ -479,7 +479,7 @@ internal struct LinkClickGestureTests {
 	internal func crossSiteLinksFromFavoritesCanOpenLittleArxOrANewTab() throws {
 		let little = state(.favorite, preferences: .init(crossSiteLinkFromFavorites: .littleArx))
 		let routed = try #require(crossSite(little))
-		guard case let .ui(.openLittleArx(space, url)) = routed else {
+		guard case let .littleArx(.ui(.openLittleArx(space, url))) = routed else {
 			Issue.record("Expected Little Arx, got \(routed)")
 			return
 		}
@@ -489,7 +489,7 @@ internal struct LinkClickGestureTests {
 		let tab = state(.favorite, preferences: .init(crossSiteLinkFromFavorites: .newTab))
 		let opener = try #require(tab.main.viewer.item.tab?.id)
 		let behind = try #require(crossSite(tab))
-		guard case let .openLinkInBackgroundTab(tabURL, tabOpener, _) = behind else {
+		guard case let .pageMenus(.openLinkInBackgroundTab(tabURL, tabOpener, _)) = behind else {
 			Issue.record("Expected a tab behind the Favorite, got \(behind)")
 			return
 		}
@@ -504,26 +504,26 @@ internal struct LinkClickGestureTests {
 	internal func crossSiteLinksFromPinnedTabsOpenPeekOnlyWhenTurnedOn() {
 		#expect(crossSite(state(.pinned)) == nil)
 		let peek = crossSite(state(.pinned, preferences: .init(crossSiteLinkFromPinnedTabs: .peek)))
-		guard case .ui(.peekURLFromSource(Self.link, _, origin: _))? = peek else {
+		guard case .peekPresentation(.ui(.peekURLFromSource(Self.link, _, origin: _)))? = peek else {
 			Issue.record("Expected Peek, got \(String(describing: peek))")
 			return
 		}
 
 		// DEV-1239: pinned tabs choose among the same places as Favorites.
 		let little = crossSite(state(.pinned, preferences: .init(crossSiteLinkFromPinnedTabs: .littleArx)))
-		guard case .ui(.openLittleArx(_, Self.link))? = little else {
+		guard case .littleArx(.ui(.openLittleArx(_, Self.link)))? = little else {
 			Issue.record("Expected Little Arx, got \(String(describing: little))")
 			return
 		}
 		let tab = crossSite(state(.pinned, preferences: .init(crossSiteLinkFromPinnedTabs: .newTab)))
-		guard case .openLinkInBackgroundTab(Self.link, _, _)? = tab else {
+		guard case .pageMenus(.openLinkInBackgroundTab(Self.link, _, _))? = tab else {
 			Issue.record("Expected a tab behind the pinned tab, got \(String(describing: tab))")
 			return
 		}
 
 		// And theirs leaves Favorites alone.
 		let favorite = crossSite(state(.favorite, preferences: .init(crossSiteLinkFromPinnedTabs: .newTab)))
-		guard case .ui(.peekURLFromSource)? = favorite else {
+		guard case .peekPresentation(.ui(.peekURLFromSource))? = favorite else {
 			Issue.record("Expected Peek from the Favorite, got \(String(describing: favorite))")
 			return
 		}

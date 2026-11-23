@@ -36,7 +36,7 @@ extension IntegrationFeatureTests {
 			$0.browserEngine.releasePrivateProfile = { released.append($0) }
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.requestClosePrivateWindow(windowID)))
+		await store.send(.privateWindows(.ui(.requestClosePrivateWindow(windowID))))
 		for await _ in started.stream { break }
 
 		// A late organization update still must not widen the set authorized by the pending approval.
@@ -53,9 +53,9 @@ extension IntegrationFeatureTests {
 		await store.send(.windows(.element(id: windowID, action: .reconcile(updated))))
 		#expect(store.state.windows[id: windowID]?.sidebar.organization.tabs.ids.contains(newTabID) == true)
 		resume.continuation.yield()
-		await store.receive(\.event.privateWindowCloseDecision)
-		await store.receive(\.ui.requestClosePrivateWindow)
-		await store.receive(\.event.privateWindowCloseDecision)
+		await store.receive(\.privateWindows.event.privateWindowCloseDecision)
+		await store.receive(\.privateWindows.ui.requestClosePrivateWindow)
+		await store.receive(\.privateWindows.event.privateWindowCloseDecision)
 		await store.finish()
 		#expect(store.state.windows[id: windowID] != nil)
 		#expect(approvals.contains(newTabID))
@@ -86,23 +86,23 @@ extension IntegrationFeatureTests {
 			$0.browserEngine.close = { closed.append($0) }
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.requestClosePrivateWindow(windowID)))
+		await store.send(.privateWindows(.ui(.requestClosePrivateWindow(windowID))))
 		let old = try #require(store.state.privateWindowCloseRequests[windowID])
-		await store.receive(\.event.privateWindowCloseDecision)
-		await store.send(.event(.privateWindowCloseDecision(windowID, old, true)))
+		await store.receive(\.privateWindows.event.privateWindowCloseDecision)
+		await store.send(.privateWindows(.event(.privateWindowCloseDecision(windowID, old, true))))
 		#expect(store.state.windows[id: windowID]?.isClosing == false)
 		#expect(store.state.privateWindowCloseRequests.isEmpty)
 		suspend = true
-		await store.send(.ui(.requestClosePrivateWindow(windowID)))
+		await store.send(.privateWindows(.ui(.requestClosePrivateWindow(windowID))))
 		let current = try #require(store.state.privateWindowCloseRequests[windowID])
 		#expect(current.token != old.token)
 		for await _ in started.stream { break }
-		await store.send(.event(.privateWindowCloseDecision(windowID, old, true)))
-		await store.send(.event(.privateWindowCloseDecision(windowID, old, false)))
+		await store.send(.privateWindows(.event(.privateWindowCloseDecision(windowID, old, true))))
+		await store.send(.privateWindows(.event(.privateWindowCloseDecision(windowID, old, false))))
 		#expect(store.state.windows[id: windowID]?.isClosing == true)
 		expectNoDifference(store.state.privateWindowCloseRequests[windowID], current)
 		resume.continuation.yield()
-		await store.receive(\.event.privateWindowCloseDecision)
+		await store.receive(\.privateWindows.event.privateWindowCloseDecision)
 		await store.finish()
 		expectNoDifference(closed, [])
 		#expect(store.state.windows[id: windowID] != nil)
@@ -148,10 +148,10 @@ extension IntegrationFeatureTests {
 			$0.browserEngine.releasePrivateProfile = { released.append($0) }
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.event(.peekReleased(peekID)))
+		await store.send(.peekPresentation(.event(.peekReleased(peekID))))
 		await store.receive(\.ui.closeAdditionalWindow)
-		await store.receive(\.ui.requestClosePrivateWindow)
-		await store.receive(\.event.privateWindowCloseDecision)
+		await store.receive(\.privateWindows.ui.requestClosePrivateWindow)
+		await store.receive(\.privateWindows.event.privateWindowCloseDecision)
 		await store.finish()
 		#expect(store.state.windows[id: windowID] != nil)
 		expectNoDifference(attempts, [organization.tabs[0].id])
@@ -159,8 +159,8 @@ extension IntegrationFeatureTests {
 		expectNoDifference(released, [])
 		approved = true
 		await store.send(.ui(.closeAdditionalWindow(windowID)))
-		await store.receive(\.ui.requestClosePrivateWindow)
-		await store.receive(\.event.privateWindowCloseDecision)
+		await store.receive(\.privateWindows.ui.requestClosePrivateWindow)
+		await store.receive(\.privateWindows.event.privateWindowCloseDecision)
 		await store.finish()
 		#expect(store.state.windows[id: windowID] == nil)
 		expectNoDifference(closed, organization.tabs.map(\.id))
@@ -197,15 +197,15 @@ extension IntegrationFeatureTests {
 			$0.browserEngine.releasePrivateProfile = { released.append($0) }
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.requestClosePrivateWindow(openerID)))
-		await store.receive(\.event.privateWindowCloseDecision)
+		await store.send(.privateWindows(.ui(.requestClosePrivateWindow(openerID))))
+		await store.receive(\.privateWindows.event.privateWindowCloseDecision)
 		await store.finish()
 		#expect(store.state.windows[id: openerID] == nil)
 		#expect(store.state.windows[id: childID] != nil)
 		expectNoDifference(closed, organization.tabs.map(\.id))
 		#expect(released.isEmpty)
-		await store.send(.ui(.requestClosePrivateWindow(childID)))
-		await store.receive(\.event.privateWindowCloseDecision)
+		await store.send(.privateWindows(.ui(.requestClosePrivateWindow(childID))))
+		await store.receive(\.privateWindows.event.privateWindowCloseDecision)
 		await store.finish()
 		expectNoDifference(released, organization.profiles.map(\.id))
 		#expect(store.state.windows.isEmpty)

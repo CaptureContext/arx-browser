@@ -299,14 +299,14 @@ extension BrowserWindow {
 
 			print("ARX_APP_SMOKE_SUCCESS")
 			fflush(stdout)
-			store.send(.ui(.quit))
+			store.send(.quit(.ui(.quit)))
 		}
 	}
 
 	private func reportSmokeFailure(_ message: String) {
 		failed = true
 		FileHandle.standardError.write(Data("Arx smoke failed: \(message)\n".utf8))
-		store.send(.ui(.quit))
+		store.send(.quit(.ui(.quit)))
 	}
 
 	/// Send real reopen Apple events through AppKit, including the formerly crashing route.
@@ -540,7 +540,7 @@ extension BrowserWindow {
 
 		let firstPaneID = store.main.viewer.activePaneID
 		let secondURL = originalURL.appending(queryItems: [.init(name: "split", value: "second")])
-		store.send(.main(.ui(.splitURL(secondURL))))
+		store.send(.main(.panes(.ui(.splitURL(secondURL)))))
 		try await waitForSplitPresentation("Both Chromium panes must mount") {
 			store.main.viewer.panes.count == 2
 			&& store.main.viewer.panes.allSatisfy { pane in
@@ -663,7 +663,7 @@ extension BrowserWindow {
 		guard store.main.viewerDropRefusal(other, edge: .leading) == nil
 		else { throw BrowserLaunchError.splitValidationFailed("The page refuses an ordinary tab") }
 
-		store.send(.main(.ui(.dropTabInViewer(other, .leading))))
+		store.send(.main(.panes(.ui(.dropTabInViewer(other, .leading)))))
 		try await waitForSplitPresentation("A tab dropped on the leading edge must become the first pane") {
 			store.main.viewer.panes.map { $0.item.tab?.id } == [other, original.id]
 			&& store.main.sidebar.organization.split(containing: other)?.tabIDs == [other, original.id]
@@ -679,7 +679,7 @@ extension BrowserWindow {
 
 		// Open in Tab puts a chat where the page was; dropping the chat on that page's trailing
 		// edge splits it with the page it opened over.
-		store.send(.main(.ui(.openChatTab(.init(conversationID: nil), title: "Page Drop Chat"))))
+		store.send(.main(.chatPanel(.ui(.openChatTab(.init(conversationID: nil), title: "Page Drop Chat")))))
 		try await waitForSplitPresentation("Open in Tab must show a chat tab") {
 			store.main.viewer.item.tab?.isChat == true
 		}
@@ -688,7 +688,7 @@ extension BrowserWindow {
 		guard store.main.viewerDropRefusal(chat, edge: .trailing) == nil
 		else { throw BrowserLaunchError.splitValidationFailed("The chat's own page refuses it") }
 
-		store.send(.main(.ui(.dropTabInViewer(chat, .trailing))))
+		store.send(.main(.panes(.ui(.dropTabInViewer(chat, .trailing)))))
 		try await waitForSplitPresentation("A chat dropped on its page's trailing edge must split with that page") {
 			store.main.viewer.panes.map { $0.item.tab?.id } == [original.id, chat]
 			&& store.main.sidebar.organization.split(containing: chat)?.tabIDs == [original.id, chat]
@@ -705,7 +705,7 @@ extension BrowserWindow {
 		// The same chat tab, dropped from the sidebar on another tab's leading edge.
 		guard store.main.viewerDropRefusal(chat, edge: .leading) == nil
 		else { throw BrowserLaunchError.splitValidationFailed("Another tab's page refuses a chat tab") }
-		store.send(.main(.ui(.dropTabInViewer(chat, .leading))))
+		store.send(.main(.panes(.ui(.dropTabInViewer(chat, .leading)))))
 		try await waitForSplitPresentation("A chat tab dropped on the leading edge must become the first pane") {
 			store.main.viewer.panes.map { $0.item.tab?.id } == [chat, original.id]
 			&& store.main.sidebar.organization.split(containing: chat)?.tabIDs == [chat, original.id]
@@ -748,7 +748,7 @@ extension BrowserWindow {
 		store.send(.main(.sidebar(.ui(.sidebar(.select(.tab(original.id.rawValue)))))))
 
 		// A chat tab moves the same way, and Little Arx shows its chat.
-		store.send(.main(.ui(.openChatTab(.init(conversationID: nil), title: "Tear Off Chat"))))
+		store.send(.main(.chatPanel(.ui(.openChatTab(.init(conversationID: nil), title: "Tear Off Chat")))))
 		try await waitForSplitPresentation("Open in Tab must show a chat tab") {
 			store.main.viewer.item.tab?.isChat == true
 		}
@@ -771,7 +771,7 @@ extension BrowserWindow {
 		expectsPage: Bool
 	) async throws {
 		let profileID = store.main.sidebar.organization.tabs[id: tabID]?.profileID
-		store.send(.main(.ui(.dropTabOutsideWindows(tabID, point))))
+		store.send(.main(.transfer(.ui(.dropTabOutsideWindows(tabID, point)))))
 		try await waitForSplitPresentation("A tab dropped outside the windows must open in Little Arx at the drop point") {
 			guard
 				let little = store.littleWindows.first(where: { $0.tab.id == tabID }),
@@ -822,7 +822,7 @@ extension BrowserWindow {
 
 		let paneID = store.main.viewer.activePaneID
 		let previewURL = originalURL.appending(queryItems: [.init(name: "peek", value: "temporary")])
-		store.send(.ui(.peekURL(previewURL, sourceWindowID: store.main.id, sourcePaneID: paneID)))
+		store.send(.peekPresentation(.ui(.peekURL(previewURL, sourceWindowID: store.main.id, sourcePaneID: paneID))))
 		try await waitForSplitPresentation("Peek must mount its own Chromium surface") {
 			store.peeks.first.map { engine.isAttached($0.tab.id) } == true
 		}
@@ -1055,7 +1055,7 @@ extension BrowserWindow {
 		else { throw BrowserLaunchError.invalidWorkspace }
 
 		let destination = store.main.sidebar.spaceID
-		store.send(.ui(.openLittleArx(destination, url)))
+		store.send(.littleArx(.ui(.openLittleArx(destination, url))))
 		render()
 
 		guard let little = store.littleWindows.first

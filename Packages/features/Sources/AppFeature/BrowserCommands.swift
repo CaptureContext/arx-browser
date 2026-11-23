@@ -103,7 +103,7 @@ internal final class BrowserCommands: NSObject, NSMenuItemValidation {
 			guard let commands, !event.modifierFlags.intersection([.command, .control]).isEmpty || Self.isFunctionKey(event)
 			else { return event }
 
-			if commands.store.settings.recordingCommand != nil { return event }
+			if commands.store.settings.shortcuts.recordingCommand != nil { return event }
 
 			// The inspector window owns its keys; Close Tab must never reach the inspected page. So
 			// does an extension's popup window (DEV-1316): its page gets them, and Close Window
@@ -240,7 +240,7 @@ internal final class BrowserCommands: NSObject, NSMenuItemValidation {
 		guard
 			case let .window(id, _) = target,
 			NSApplication.shared.modalWindow == nil,
-			store.settings.recordingCommand == nil,
+			store.settings.shortcuts.recordingCommand == nil,
 			store.state.window(id)?.recentTabSwitcherEnabled == true,
 			let context = store.state.commandContext(for: target),
 			context.host == .main,
@@ -286,7 +286,7 @@ internal final class BrowserCommands: NSObject, NSMenuItemValidation {
 		}
 		guard
 			NSApplication.shared.modalWindow == nil,
-			store.settings.recordingCommand == nil,
+			store.settings.shortcuts.recordingCommand == nil,
 			let context = store.state.commandContext(for: target)
 		else { return false }
 
@@ -299,7 +299,7 @@ internal final class BrowserCommands: NSObject, NSMenuItemValidation {
 	/// Whether `command`, a Select Tab command, moves Page PiP's tab to a space now (DEV-1184).
 	private func movesPagePictureInPictureToSpace(_ command: BrowserCommand) -> Bool {
 		NSApplication.shared.modalWindow == nil
-		&& store.settings.recordingCommand == nil
+		&& store.settings.shortcuts.recordingCommand == nil
 		&& store.state.pagePictureInPictureSpaceShortcut(for: command, target: target) != nil
 	}
 
@@ -322,7 +322,7 @@ internal final class BrowserCommands: NSObject, NSMenuItemValidation {
 		}
 		if menuItem.action == #selector(openDockSpace(_:)) { return isEnabled(.newWindow) }
 		if menuItem.action == #selector(checkForUpdates(_:)) {
-			return NSApplication.shared.modalWindow == nil && store.settings.updates?.canCheck == true
+			return NSApplication.shared.modalWindow == nil && store.settings.updates.status?.canCheck == true
 		}
 		if menuItem.action == #selector(moveToApplications(_:)) { return NSApplication.shared.modalWindow == nil }
 		if menuItem.action == #selector(toggleKeepWindowOnTop(_:)) {
@@ -406,7 +406,7 @@ internal final class BrowserCommands: NSObject, NSMenuItemValidation {
 	@objc
 	private func toggleFullURL(_ sender: NSMenuItem) {
 		guard let profile = fullURLProfile else { return }
-		store.send(.settings(.delegate(.changeOrganization(.setShowsFullURL(profile.id, !profile.showsWholeURL)))))
+		store.send(.settings(.organization(.delegate(.changeOrganization(.setShowsFullURL(profile.id, !profile.showsWholeURL))))))
 	}
 
 	private var fullURLProfile: Profile? {
@@ -423,7 +423,7 @@ internal final class BrowserCommands: NSObject, NSMenuItemValidation {
 
 	@objc
 	private func checkForUpdates(_ sender: NSMenuItem) {
-		store.send(.settings(.ui(.checkForUpdates)))
+		store.send(.settings(.updates(.ui(.checkForUpdates))))
 	}
 
 	@objc

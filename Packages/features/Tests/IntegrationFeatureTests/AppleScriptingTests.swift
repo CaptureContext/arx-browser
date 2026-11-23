@@ -52,7 +52,7 @@ internal struct AppleScriptingTests {
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
 		await store.send(.ui(.scriptTab(state.workspace.tabs[1].id, .close)))
-		await store.receive(\.main.ui.archiveSelectedTabs)
+		await store.receive(\.main.tabArchiving.ui.archiveSelectedTabs)
 	}
 
 	@Test
@@ -81,7 +81,7 @@ internal struct AppleScriptingTests {
 
 		await store.send(.ui(.scriptTab(tab.id, .close)))
 		await store.receive(\.main.sidebar.ui.spaceSelected)
-		await store.receive(\.main.ui.archiveSelectedTabs)
+		await store.receive(\.main.tabArchiving.ui.archiveSelectedTabs)
 	}
 
 	@Test
@@ -164,11 +164,11 @@ internal struct AppleScriptJavaScriptTests {
 			$0.appleScriptJavaScriptEnabled = false
 		}
 
-		await store.send(.ui(.appleScriptJavaScriptEnabled(true)))
+		await store.send(.developer(.ui(.appleScriptJavaScriptEnabled(true))))
 		#expect(!store.state.general.appleScriptJavaScriptEnabled)
 
 		store.state.$general.withLock { $0.developerModeEnabled = true }
-		await store.send(.ui(.appleScriptJavaScriptEnabled(true)))
+		await store.send(.developer(.ui(.appleScriptJavaScriptEnabled(true))))
 		#expect(store.state.general.appleScriptJavaScriptEnabled)
 		store.state.$general.withLock {
 			$0.developerModeEnabled = false

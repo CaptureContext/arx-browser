@@ -22,11 +22,11 @@ internal struct ProfileRetirementTransactionTests {
 		let profile = Profile.ID(rawValue: UUID(90))
 		let actions: [AppFeature.Action] = [
 			.sharePage(.init(title: "Capture Context", url: url), sourceWindowID: UUID(92)),
-			.openInNewWindow(url, space),
-			.openInMainWindow(url, space),
-			.openInPrivateWindow(url, opener: profile),
-			.downloadURL(url, profile),
-			.downloadLink(.init(
+			.pageMenus(.openInNewWindow(url, space)),
+			.littleArx(.openInMainWindow(url, space)),
+			.privateWindows(.openInPrivateWindow(url, opener: profile)),
+			.pageMenus(.downloadURL(url, profile)),
+			.pageMenus(.downloadLink(.init(
 				token: 1,
 				tabID: .init(rawValue: UUID(93)),
 				profileID: profile,
@@ -36,7 +36,7 @@ internal struct ProfileRetirementTransactionTests {
 				item: .init(title: "", url: url),
 				x: 0,
 				y: 0
-			)),
+			))),
 		]
 		for action in actions {
 			#expect(!action.permittedDuringRetirement)
@@ -72,7 +72,7 @@ internal struct ProfileRetirementTransactionTests {
 		let fixture = RetirementTransactionFixture()
 		let store = fixture.store(privateWindowOpeners: [.init(rawValue: UUID(50)): fixture.target])
 		await store.send(.profileRetirement(.begin(fixture.target)))
-		await store.receive(\.settings.event.organizationChangeFailed)
+		await store.receive(\.settings.organization.event.organizationChangeFailed)
 		expectNoDifference(fixture.events, [])
 		#expect(!store.state.profileRetirement.isBusy)
 	}
@@ -81,18 +81,18 @@ internal struct ProfileRetirementTransactionTests {
 	internal func defaultRemovalRetainsWebsiteDataAndEraseRequiresExactName() async throws {
 		let fixture = RetirementTransactionFixture()
 		let store = fixture.store()
-		await store.send(.settings(.ui(.editOrganization(.init(
+		await store.send(.settings(.organization(.ui(.editOrganization(.init(
 			kind: .removeProfile(fixture.target),
 			name: "Default",
 			eraseWebsiteData: true
-		)))))
-		await store.send(.settings(.ui(.submitOrganizationEditor)))
+		))))))
+		await store.send(.settings(.organization(.ui(.submitOrganizationEditor))))
 		expectNoDifference(fixture.events, [])
 		expectNoDifference(store.state.workspace, fixture.organization)
 		await store.send(
-			.settings(.ui(.organizationEditorChanged(.init(kind: .removeProfile(fixture.target), name: "Default"))))
+			.settings(.organization(.ui(.organizationEditorChanged(.init(kind: .removeProfile(fixture.target), name: "Default")))))
 		)
-		await store.send(.settings(.ui(.submitOrganizationEditor)))
+		await store.send(.settings(.organization(.ui(.submitOrganizationEditor))))
 		await store.receive(\.delegate.save)
 		await store.finish()
 		expectNoDifference(fixture.events.contains("queue"), false)
@@ -111,7 +111,7 @@ internal struct ProfileRetirementTransactionTests {
 		expectNoDifference(fixture.events, ["prepare", "inspect", "block", "persist", "close"])
 		expectNoDifference(store.state.workspace, fixture.organization)
 		await store.send(
-			.settings(.ui(.changeOrganization(.renameProfile(fixture.survivor, name: "Concurrent"))))
+			.settings(.organization(.ui(.changeOrganization(.renameProfile(fixture.survivor, name: "Concurrent")))))
 		)
 		expectNoDifference(store.state.workspace, fixture.organization)
 		fixture.completeClose(true)
@@ -155,7 +155,7 @@ internal struct ProfileRetirementTransactionTests {
 		expectNoDifference(store.state.workspace, fixture.organization)
 		fixture.failQueue = false
 		fixture.revision = 20
-		await store.send(.settings(.ui(.retryProfileRetirement(fixture.target))))
+		await store.send(.settings(.organization(.ui(.retryProfileRetirement(fixture.target)))))
 		await store.receive(\.profileRetirement.prepared)
 		await store.receive(\.profileRetirement.finished)
 		await store.receive(\.delegate.save)
@@ -242,7 +242,7 @@ internal struct ProfileRetirementTransactionTests {
 		)
 		await store.send(.downloads(.event(.queueChanged(.init(downloads: [terminal])))))
 		expectNoDifference(store.state.downloads.queue.downloads.first?.status, .complete)
-		await store.send(.event(.captureCapability(true)))
+		await store.send(.capture(.event(.captureCapability(true))))
 		expectNoDifference(store.state.captureAvailable, true)
 		await store.send(.ui(.closeWindow))
 		expectNoDifference(store.state.windowIsOpen, false)
@@ -335,7 +335,7 @@ private final class RetirementTransactionFixture {
 			main: .init(organization: organization, spaceID: space),
 			retirementIntents: intents
 		)
-		initial.settings.retirementAvailable = true
+		initial.settings.organization.retirementAvailable = true
 		initial.privateProfileOpeners = privateWindowOpeners
 		let store = TestStore(initialState: initial) {
 			AppFeature()

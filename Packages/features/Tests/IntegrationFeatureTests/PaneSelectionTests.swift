@@ -70,7 +70,7 @@ internal struct PaneSelectionTests {
 
 		// What the header's address sends after selecting its pane.
 		await store.send(.viewer(.ui(.focus(second)))).finish()
-		await store.send(.ui(.paneCommand(.address, second))).finish()
+		await store.send(.panes(.ui(.paneCommand(.address, second)))).finish()
 
 		#expect(store.commandBar.isPresented)
 		expectNoDifference(store.commandBar.mode, .currentTab)
@@ -94,7 +94,7 @@ internal struct PaneSelectionTests {
 		store.exhaustivity = .off
 
 		// What the header's link button sends.
-		await store.send(.ui(.paneCommand(.copyURL, second)))
+		await store.send(.panes(.ui(.paneCommand(.copyURL, second))))
 		await store.receive(\.delegate.copyURL, address)
 		await store.finish()
 	}

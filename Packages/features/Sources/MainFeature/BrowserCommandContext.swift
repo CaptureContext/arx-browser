@@ -38,20 +38,20 @@ extension MainFeature.State {
 
 		case .previousSpace: adjacentSpace(by: -1).map { .sidebar(.ui(.spaceSelected($0))) }
 
-		case .toggleLibrary: .ui(.libraryOpenChanged(!isLibraryOpen))
+		case .toggleLibrary: .library(.ui(.libraryOpenChanged(!isLibraryOpen)))
 
-		case .chats: .ui(.chatOpenChanged(!isChatOpen))
+		case .chats: .chatPanel(.ui(.chatOpenChanged(!isChatOpen)))
 
-		case .pinChatToTab: .ui(.chatPlacement(.togglePinToTab))
+		case .pinChatToTab: .chatPanel(.ui(.chatPlacement(.togglePinToTab)))
 
-		case .openChatInTab: .ui(.chatPlacement(.openInTab))
+		case .openChatInTab: .chatPanel(.ui(.chatPlacement(.openInTab)))
 
 		case .moveItems: .sidebar(.ui(.sidebar(.chooseMoveDestination(nil))))
 
-		case .archiveAllInSpace: .ui(.archiveSelectedTabs(sidebar.windowOpenTabs))
+		case .archiveAllInSpace: .tabArchiving(.ui(.archiveSelectedTabs(sidebar.windowOpenTabs)))
 
 		// The Library's History page (DEV-817). The command bar's history-only mode stays.
-		case .showHistory: .ui(.openLibrary(.history))
+		case .showHistory: .library(.ui(.openLibrary(.history)))
 
 		case .nextTab: adjacentTab(by: 1).map { .ui(.selectTab($0)) }
 

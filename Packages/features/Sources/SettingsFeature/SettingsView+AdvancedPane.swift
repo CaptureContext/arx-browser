@@ -130,7 +130,7 @@ extension SettingsView {
 					String.localized(.appUI.settings.restoreWindows),
 					isOn: Binding(
 						get: { store.general.restoresWindowsAtStartup },
-						set: { store.send(.ui(.restoresWindowsAtStartup($0))) }
+						set: { store.send(.advanced(.ui(.restoresWindowsAtStartup($0)))) }
 					)
 				)
 				.settingsAnchor(.restoreWindows)
@@ -140,7 +140,7 @@ extension SettingsView {
 					String.localized(.appUI.settings.haptics),
 					isOn: Binding(
 						get: { store.general.hapticsEnabled },
-						set: { store.send(.ui(.hapticsEnabled($0))) }
+						set: { store.send(.advanced(.ui(.hapticsEnabled($0)))) }
 					)
 				)
 				.settingsAnchor(.haptics)
@@ -158,7 +158,7 @@ extension SettingsView {
 				])
 			}
 			#endif
-			SettingsWebKitPagesSection(store: store) {
+			SettingsWebKitPagesSection(store: store.scope(state: \.advanced, action: \.advanced)) {
 				pageRow(.webKitSites)
 			}
 			SettingsSection(footer: String.localized(.appUI.featureFlags.rowFooter)) {
@@ -177,7 +177,7 @@ extension SettingsView {
 				detail: String.localized(.appUI.settings.keepPinnedTabsLoadedExplanation),
 				isOn: Binding(
 					get: { store.general.keepsPinnedTabsLoaded },
-					set: { store.send(.ui(.keepsPinnedTabsLoaded($0))) }
+					set: { store.send(.advanced(.ui(.keepsPinnedTabsLoaded($0)))) }
 				)
 			)
 			.settingsAnchor(.memoryPinnedTabs)
@@ -202,7 +202,7 @@ extension SettingsView {
 					String.localized(.appUI.settings.tabUnloadPressureGrace),
 					selection: Binding(
 						get: { store.general.tabUnloadPressureGrace },
-						set: { store.send(.ui(.tabUnloadPressureGrace($0))) }
+						set: { store.send(.advanced(.ui(.tabUnloadPressureGrace($0)))) }
 					)
 				) {
 					ForEach(TabUnloadPressureGrace.allCases, id: \.self) { grace in
@@ -221,7 +221,7 @@ extension SettingsView {
 					String.localized(.appUI.settings.backForwardCache),
 					selection: Binding(
 						get: { store.backForwardCachePages },
-						set: { store.send(.ui(.backForwardCachePages($0))) }
+						set: { store.send(.advanced(.ui(.backForwardCachePages($0)))) }
 					)
 				) {
 					ForEach(Array(BackForwardCachePages.counts), id: \.self) { count in
@@ -238,7 +238,7 @@ extension SettingsView {
 	/// The explanation, and once the number changed, that it applies from the next launch.
 	private var backForwardCacheDetail: String {
 		let explanation = String.localized(.appUI.settings.backForwardCacheExplanation)
-		guard store.backForwardCachePages != store.backForwardCachePagesAtLaunch
+		guard store.backForwardCachePages != store.advanced.backForwardCachePagesAtLaunch
 		else { return explanation }
 
 		return explanation + "\n" + String.localized(.appUI.settings.backForwardCacheNextLaunch)
@@ -261,7 +261,7 @@ extension SettingsView {
 				String.localized(.appUI.settings.tabUnloading),
 				selection: Binding(
 					get: { store.general.tabUnloadDelay },
-					set: { store.send(.ui(.tabUnloadDelay($0))) }
+					set: { store.send(.generalPane(.ui(.tabUnloadDelay($0)))) }
 				)
 			) {
 				ForEach(TabUnloadDelay.allCases, id: \.self) { delay in

@@ -216,10 +216,10 @@ extension SettingsFeature.State {
 	/// has them.
 	public var featureFlags: SettingsFeatureFlags {
 		.init(
-			linkStatus: linkStatusAvailable,
-			darkPages: darkPagesAvailable,
-			matchSite: matchSiteAvailable,
-			newTabsAtTop: newTabsAtTopAvailable
+			linkStatus: links.linkStatusAvailable,
+			darkPages: appearance.darkPagesAvailable,
+			matchSite: appearance.matchSiteAvailable,
+			newTabsAtTop: generalPane.newTabsAtTopAvailable
 		)
 	}
 }
