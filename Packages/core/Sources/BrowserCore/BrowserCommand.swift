@@ -449,10 +449,12 @@ public enum BrowserCommand: String, Codable, CaseIterable, Sendable {
 			return context.host == .main && !context.isPrivate && !context.isBusy && context.hasTab
 			&& context.canSavePage && context.darkPagesOffered
 
-		// Web pages in a window. Private pages translate only with the `ARX_TRANSLATE` feature
-		// flag, whose scripts run in a world of their own (DEV-996, DEV-1122).
+		// Web pages in a window. Private and WebKit pages translate only with the `ARX_TRANSLATE`
+		// feature flag, whose scripts run in a world of their own (DEV-996, DEV-1122, DEV-1356).
 		case .translatePage:
-			return context.host == .main && (!context.isPrivate || context.pageTranslationEnabled)
+			return context.host == .main
+			&& (!context.isPrivate || context.pageTranslationEnabled)
+			&& (!context.usesWebKit || context.pageTranslationEnabled)
 			&& !context.isBusy && context.hasTab && context.canSavePage
 
 		// An ordinary web page in a window, Peek or Little Arx, with its feature flag on. Private

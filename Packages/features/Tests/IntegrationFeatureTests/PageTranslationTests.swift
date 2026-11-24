@@ -119,10 +119,29 @@ internal struct PageTranslationTests {
 	}
 
 	@Test
-	internal func webKitAndUnknownTabsArentTranslated() async throws {
+	internal func unknownTabsArentTranslated() async throws {
+		let store = TestStore(initialState: Self.state()) { AppFeature() } withDependencies: {
+			$0.pageTranslation = Self.translation()
+		}
+		store.exhaustivity = .off
+
+		let unknown = BrowserCore.Tab.ID(rawValue: UUID(77))
+		await store.send(.translation(.toggle(unknown)))
+		await store.receive(\.translation.stopped)
+		#expect(store.state.translations.isEmpty)
+	}
+
+	/// DEV-1356: without the feature flag, translation runs in the developer world, which a
+	/// WebKit page doesn't run: it isn't translated. With the flag it is (PageTranslationOfferTests).
+	@Test
+	internal func withoutTheFeatureFlagWebKitPagesArentTranslated() async throws {
 		let store = TestStore(initialState: Self.state()) { AppFeature() } withDependencies: {
 			$0.pageTranslation = Self.translation()
 			$0.pageEngines.engine = { _ in .webKit }
+			$0.browserEngine.evaluateScript = { _, _, _, _, _ in
+				Issue.record("A WebKit page runs no developer-world scripts")
+				return .undefined
+			}
 		}
 		store.exhaustivity = .off
 

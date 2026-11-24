@@ -242,7 +242,7 @@ internal struct PageTranslationRouting {
 				state.translations[tabID] = nil
 				effects.append(.cancel(id: Cancellation.translation(tabID)))
 			}
-			let finished = !navigation.isLoading && navigation.errorCode == nil && navigation.engine == .chromium
+			let finished = !navigation.isLoading && navigation.errorCode == nil
 			if state.translationFeatureFlag {
 				guard let url = navigation.url, url.hasWebScheme, finished else {
 					if navigation.isLoading || navigation.url?.hasWebScheme != true {
@@ -414,9 +414,12 @@ internal struct PageTranslationRouting {
 		state: inout State
 	) -> Effect<Action> {
 		let flag = state.translationFeatureFlag
+
+		// WebKit pages translate with the feature flag, whose scripts run in a world of their own;
+		// they run no developer-world scripts (DEV-1356).
 		let isWebKit = MainActor.assumeIsolated { [pageEngines] in pageEngines.engine(tabID) == .webKit }
 		guard
-			!isWebKit,
+			flag || !isWebKit,
 			let context = state.translationContext(tabID),
 			flag || !context.isPrivate
 		else {

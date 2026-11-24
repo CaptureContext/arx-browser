@@ -142,6 +142,10 @@ public struct SiteMenuFeature {
 		/// the Hidden Elements section. Off by default.
 		public var hideElementEnabled: Bool
 
+		/// Whether WebKit pages translate: only with the `ARX_TRANSLATE` feature flag, whose
+		/// scripts run in a world of their own (DEV-1356). Set by the app.
+		public var translatesWebKitPages: Bool
+
 		/// The filters that hide elements on the page's site, read when the menu opens (DEV-1019);
 		/// nil while they're read or when Hide Element isn't available for the page.
 		public var hiddenElements: [String]?
@@ -190,6 +194,7 @@ public struct SiteMenuFeature {
 			self._general = SharedReader(.general)
 			self.devices = []
 			self.hideElementEnabled = false
+			self.translatesWebKitPages = false
 			self.hiddenElements = nil
 			self.pageLanguage = nil
 			self.translatedTabs = [:]
@@ -200,12 +205,13 @@ public struct SiteMenuFeature {
 		}
 
 		/// The Translate row (DEV-904): a translated tab, or a page in another language than the
-		/// person's that isn't a Never translate site.
+		/// person's that isn't a Never translate site. WebKit pages have it with the feature flag
+		/// (DEV-1356).
 		fileprivate var translationRow: SiteMenu.Translation? {
 			guard
 				let context,
 				!context.isPrivate,
-				!context.usesWebKit,
+				!context.usesWebKit || translatesWebKitPages,
 				let tabID = context.tabID
 			else { return nil }
 
@@ -452,7 +458,7 @@ public struct SiteMenuFeature {
 				loadExtensions(&state),
 				loadSettings(&state),
 				observe(context.profileID),
-				host.shows(.translation) ? detectLanguage(context) : .none,
+				host.shows(.translation) && (!context.usesWebKit || state.translatesWebKitPages) ? detectLanguage(context) : .none,
 				host.shows(.hiddenElements)
 				? loadHiddenElements(context, blocksContent: state.hideElementEnabled && state.general.blocksContent)
 				: .none
@@ -1240,13 +1246,18 @@ public struct SiteMenuFeature {
 
 extension SiteMenuFeature {
 	/// Reads the page's language with a sample of its text, for the Translate row (DEV-904).
-	/// Only Chromium pages on the web; nothing for a private or WebKit page.
+	/// Pages on the web, Chromium's and WebKit's (DEV-1356); nothing for a private page. A WebKit
+	/// page is read in the translation world: it runs no developer-world scripts.
 	fileprivate func detectLanguage(_ context: Context) -> Effect<Action> {
-		guard let tabID = context.tabID, !context.isPrivate, !context.usesWebKit, context.url.hasWebScheme
+		guard let tabID = context.tabID, !context.isPrivate, context.url.hasWebScheme
 		else { return .none }
 
+		let usesWebKit = context.usesWebKit
 		return .run { [engine, pageTranslation] send in
-			let outcome = try? await engine.evaluateScript(tabID, PageTranslationScripts.sample, 16 * 1024, 2000, { true })
+			let script = PageTranslationScripts.sample
+			let outcome = usesWebKit
+			? try? await engine.evaluateTranslationScript(tabID, script, 16 * 1024, 2000)
+			: try? await engine.evaluateScript(tabID, script, 16 * 1024, 2000, { true })
 			guard
 				case let .value(json) = outcome,
 				let sample = try? JSONDecoder().decode(PageTranslationScripts.Sample.self, from: Data(json.utf8)),

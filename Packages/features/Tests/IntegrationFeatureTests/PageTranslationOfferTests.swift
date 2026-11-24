@@ -103,6 +103,40 @@ internal struct PageTranslationOfferTests {
 		)
 	}
 
+	/// DEV-1356: a WebKit page's language is read once it loads, and Translate runs its scripts
+	/// in the translation world, which the router gives the WebKit page.
+	@Test
+	internal func aLoadedWebKitPageOffersTranslationAndTranslates() async throws {
+		let page = FakePage()
+		let store = TestStore(initialState: Self.state()) { AppFeature() } withDependencies: {
+			$0.continuousClock = TestClock()
+			$0.pageTranslation = Self.translation()
+			$0.pageEngines.engine = { _ in .webKit }
+			$0.browserEngine.evaluateTranslationScript = { _, script, _, _ in page.run(script) }
+		}
+		store.exhaustivity = .off
+		var loaded = Self.loaded
+		loaded.engine = .webKit
+
+		await store.send(.main(.viewer(.item(.delegate(.navigation(Self.tab, loaded))))))
+		await store.receive(\.translation.languageRead)
+		await store.skipReceivedActions(strict: false)
+		let offer = try #require(store.state.main.translationOffers[Self.tab])
+		#expect(offer.source == "fr")
+		#expect(offer.phase == .available)
+
+		await store.send(.translation(.offer(Self.tab, .translate(target: nil))))
+		await store.receive(\.translation.start)
+		await store.receive(\.translation.detected)
+		await store.receive(\.translation.progressed)
+		#expect(page.applied.isEmpty == false)
+
+		await store.send(.translation(.offer(Self.tab, .showOriginal)))
+		await store.receive(\.translation.showOriginal)
+		await store.finish()
+		#expect(page.scripts.last == "restore")
+	}
+
 	@Test
 	internal func aLoadedPageInAnotherLanguageOffersTranslationAndTranslatesWholeSentences() async throws {
 		let page = FakePage()

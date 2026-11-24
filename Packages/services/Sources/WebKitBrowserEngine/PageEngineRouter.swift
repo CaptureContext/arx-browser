@@ -246,6 +246,32 @@ public final class PageEngineRouter {
 			engine(id) == .webKit ? nil : await chromium.formEdits(id)
 		}
 
+		// Translation's scripts run in a WebKit page in a world of their own (DEV-1356), in
+		// ordinary and private pages, as Chromium's translation world runs them. They are the
+		// app's own fixed scripts.
+		client.evaluateTranslationScript = { [self] id, script, maximumBytes, timeout throws(BrowserDeveloperFailure) in
+			guard engine(id) == .webKit else {
+				return try await chromium.evaluateTranslationScript(id, script, maximumBytes, timeout)
+			}
+			guard let page = pages.page(id) else { throw .stale }
+			return try await page.evaluate(
+				script,
+				in: WebKitPage.translationWorld,
+				maximumBytes: maximumBytes,
+				timeout: .milliseconds(timeout)
+			)
+		}
+
+		// The developer world takes any script an agent or AppleScript sends, and Chromium's hides
+		// cookies, passwords and cards from it. A WebKit content world shares the page's DOM and
+		// cookies, so a WebKit page runs no such script until it can hide them too (DEV-1356).
+		client.evaluateScript = { [self] id, script, maximumBytes, timeout, authorize throws(BrowserDeveloperFailure) in
+			guard engine(id) == .webKit else {
+				return try await chromium.evaluateScript(id, script, maximumBytes, timeout, authorize)
+			}
+			throw .unavailable
+		}
+
 		// A WebKit page's data goes with the profile's and the site's (DEV-877).
 		client.clearBrowsingData = { [self] profile, kinds, since throws(ProfileDataFailure) in
 			let remaining = try await chromium.clearBrowsingData(profile, kinds, since)

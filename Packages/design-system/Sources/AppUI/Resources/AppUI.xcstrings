@@ -157544,55 +157544,55 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Website wird in WebKit geöffnet, das geschützte Videos und Musik wiedergibt. WebKit-Seiten unterstützen keine Erweiterungen, kein automatisches Ausfüllen von Passwörtern, keine Chrome-Website-Einstellungen, keine Übersetzung, keine Mitteilungen und keine Passkeys."
+            "value": "Diese Website wird in WebKit geöffnet, das geschützte Videos und Musik wiedergibt. WebKit-Seiten unterstützen keine Erweiterungen, kein automatisches Ausfüllen von Passwörtern, keine Chrome-Website-Einstellungen, keine Mitteilungen und keine Passkeys."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This site opens in WebKit, which plays protected video and music. WebKit pages don't have extensions, password autofill, Chrome site settings, translation, notifications or passkeys."
+            "value": "This site opens in WebKit, which plays protected video and music. WebKit pages don't have extensions, password autofill, Chrome site settings, notifications or passkeys."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Este sitio se abre en WebKit, que reproduce vídeo y música protegidos. Las páginas de WebKit no tienen extensiones, autorrelleno de contraseñas, ajustes del sitio de Chrome, traducción, notificaciones ni llaves de acceso."
+            "value": "Este sitio se abre en WebKit, que reproduce vídeo y música protegidos. Las páginas de WebKit no tienen extensiones, autorrelleno de contraseñas, ajustes del sitio de Chrome, notificaciones ni llaves de acceso."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ce site s’ouvre dans WebKit, qui lit les vidéos et la musique protégées. Les pages WebKit n’ont ni extensions, ni remplissage automatique des mots de passe, ni réglages de sites de Chrome, ni traduction, ni notifications, ni clés d’accès."
+            "value": "Ce site s’ouvre dans WebKit, qui lit les vidéos et la musique protégées. Les pages WebKit n’ont ni extensions, ni remplissage automatique des mots de passe, ni réglages de sites de Chrome, ni notifications, ni clés d’accès."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このサイトは、保護されたビデオや音楽を再生できるWebKitで開きます。WebKitページでは、機能拡張、パスワードの自動入力、Chromeのサイトの設定、翻訳、通知、パスキーは使用できません。"
+            "value": "このサイトは、保護されたビデオや音楽を再生できるWebKitで開きます。WebKitページでは、機能拡張、パスワードの自動入力、Chromeのサイトの設定、通知、パスキーは使用できません。"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ta witryna otwiera się w WebKit, który odtwarza chronione wideo i muzykę. Strony WebKit nie mają rozszerzeń, wypełniania haseł, ustawień witryn Chrome, tłumaczenia, powiadomień ani kluczy dostępu."
+            "value": "Ta witryna otwiera się w WebKit, który odtwarza chronione wideo i muzykę. Strony WebKit nie mają rozszerzeń, wypełniania haseł, ustawień witryn Chrome, powiadomień ani kluczy dostępu."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Этот сайт открывается в WebKit, который воспроизводит защищенные видео и музыку. На страницах WebKit нет расширений, автозаполнения паролей, настроек сайта Chrome, перевода, уведомлений и ключей входа."
+            "value": "Этот сайт открывается в WebKit, который воспроизводит защищенные видео и музыку. На страницах WebKit нет расширений, автозаполнения паролей, настроек сайта Chrome, уведомлений и ключей входа."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Цей сайт відкривається в WebKit, який відтворює захищене відео й музику. Сторінки WebKit не мають розширень, автозаповнення паролів, параметрів вебсайтів Chrome, перекладу, сповіщень чи ключів допуску."
+            "value": "Цей сайт відкривається в WebKit, який відтворює захищене відео й музику. Сторінки WebKit не мають розширень, автозаповнення паролів, параметрів вебсайтів Chrome, сповіщень чи ключів допуску."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此网站会在 WebKit 中打开，它可以播放受保护的视频和音乐。WebKit 页面没有扩展、密码自动填充、Chrome 网站设置、翻译、通知或通行密钥。"
+            "value": "此网站会在 WebKit 中打开，它可以播放受保护的视频和音乐。WebKit 页面没有扩展、密码自动填充、Chrome 网站设置、通知或通行密钥。"
           }
         }
       }

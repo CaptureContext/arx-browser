@@ -447,7 +447,7 @@ extension AppFeature.State {
 			let context = commandContext(for: target)
 		else { return [] }
 
-		let commands: [BrowserCommand] = [.goBack, .goForward, .reload, .savePageAs, .printPage, .viewSource, .sharePage]
+		let commands: [BrowserCommand] = [.goBack, .goForward, .reload, .savePageAs, .printPage, .viewSource, .sharePage, .translatePage]
 		return Set(commands.filter { $0.isEnabled(in: context) })
 	}
 }

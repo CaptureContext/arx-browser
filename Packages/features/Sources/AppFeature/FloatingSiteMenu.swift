@@ -92,6 +92,7 @@ internal struct FloatingSiteMenuRouting {
 				let main = state.main.siteMenu
 				state.floatingSiteMenus[id: id]?.siteMenu.host = page.host
 				state.floatingSiteMenus[id: id]?.siteMenu.hideElementEnabled = main.hideElementEnabled
+				state.floatingSiteMenus[id: id]?.siteMenu.translatesWebKitPages = main.translatesWebKitPages
 				state.floatingSiteMenus[id: id]?.siteMenu.translatedTabs = main.translatedTabs
 				state.floatingSiteMenus[id: id]?.siteMenu.fairPlayOrigins = main.fairPlayOrigins
 				return .send(.floatingSiteMenus(.element(id: id, action: .siteMenu(.ui(.open(page.context))))))

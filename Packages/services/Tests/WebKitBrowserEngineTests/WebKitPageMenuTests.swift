@@ -57,7 +57,7 @@ internal struct WebKitPageMenuTests {
 
 		#expect(titles(menu) == [
 			"goBack", "goForward", "reload",
-			"—", "savePageAs", "printPage", "sharePage",
+			"—", "savePageAs", "printPage", "sharePage", "translatePage",
 			"—", "viewSource",
 			"—", "webKit.InspectElement",
 		])
@@ -74,15 +74,16 @@ internal struct WebKitPageMenuTests {
 	}
 
 	@Test
-	internal func castAndTranslateNeverShow() {
+	internal func castNeverShowsAndTranslateFollowsShare() {
 		#expect(!WebKitPageMenu.allCommands.contains(.castTab))
-		#expect(!WebKitPageMenu.allCommands.contains(.translatePage))
+		#expect(WebKitPageMenu.allCommands.contains(.translatePage))
 		let menu = webKitMenu(["WKMenuItemIdentifierReload"])
 
 		self.menu(Set(BrowserCommand.allCases)).adjust(menu, for: tabID, exitFullScreen: nil)
 
-		#expect(!titles(menu).contains("castTab"))
-		#expect(!titles(menu).contains("translatePage"))
+		let titles = titles(menu)
+		#expect(!titles.contains("castTab"))
+		#expect(titles.firstIndex(of: "translatePage") == titles.firstIndex(of: "sharePage").map { $0 + 1 })
 	}
 
 	@Test

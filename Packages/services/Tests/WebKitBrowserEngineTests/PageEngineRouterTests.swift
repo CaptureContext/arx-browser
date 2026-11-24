@@ -1324,6 +1324,95 @@ internal struct PageEngineRouterTests {
 		#expect(fixture.chromium.permitsClosingAsked.isEmpty)
 	}
 
+	// MARK: - Scripts (DEV-1356)
+
+	/// A WebKit tab showing `text` at the listed address, with no network: the page's own
+	/// document stands in for the site.
+	private func webKitPage(
+		_ fixture: RouterFixture,
+		profile: Profile.ID? = nil,
+		text: String = "Hallo Welt"
+	) async throws -> Tab {
+		let netflix = Tab(
+			id: .init(rawValue: UUID()),
+			profileID: profile ?? self.profile,
+			restoration: .init(title: "", url: URL(string: "https://www.netflix.com/browse")!)
+		)
+		try await fixture.client.open(netflix)
+		let page = try #require(fixture.router.pages.page(netflix.id))
+		page.webView.loadHTMLString(
+			"<html lang=de><title>Netflix</title><p>\(text)</p></html>",
+			baseURL: URL(string: "https://www.netflix.com/browse")!
+		)
+		try await fixture.waitFor {
+			!page.webView.isLoading && page.webView.url?.host() == "www.netflix.com" && page.webView.title == "Netflix"
+		}
+		return netflix
+	}
+
+	@Test
+	internal func translationScriptsRunInTheWebKitPage() async throws {
+		let fixture = RouterFixture()
+		let netflix = try await webKitPage(fixture)
+		let news = tab("https://news.example/")
+		try await fixture.client.open(news)
+
+		let text = try await fixture.client.evaluateTranslationScript(
+			netflix.id,
+			"return document.querySelector('p').textContent",
+			1024,
+			5000
+		)
+		#expect(text == .value("\"Hallo Welt\""))
+		#expect(fixture.chromium.translationScripts.isEmpty)
+
+		// A Chromium tab's scripts stay Chromium's.
+		#expect(try await fixture.client.evaluateTranslationScript(news.id, "return 1", 1024, 5000) == .value("\"chromium\""))
+		#expect(fixture.chromium.translationScripts == [news.id])
+	}
+
+	/// The developer world takes agents' and AppleScript's scripts, and only Chromium's hides
+	/// cookies and passwords from them.
+	@Test
+	internal func developerScriptsNeverReachAWebKitPage() async throws {
+		let fixture = RouterFixture()
+		let netflix = try await webKitPage(fixture)
+		let news = tab("https://news.example/")
+		try await fixture.client.open(news)
+
+		await #expect(throws: BrowserDeveloperFailure.unavailable) {
+			try await fixture.client.evaluateScript(netflix.id, "return document.cookie", 1024, 5000, { true })
+		}
+		#expect(fixture.chromium.scripts.isEmpty)
+		#expect(try await fixture.client.evaluateScript(news.id, "return 1", 1024, 5000, { true }) == .value("\"chromium\""))
+		#expect(fixture.chromium.scripts == [news.id])
+	}
+
+	@Test
+	internal func privateWebKitPagesTranslate() async throws {
+		let fixture = RouterFixture()
+		let privateProfile = Profile.ID(rawValue: UUID())
+		try fixture.client.preparePrivateProfile(privateProfile, profile)
+		let page = try await webKitPage(fixture, profile: privateProfile)
+		#expect(fixture.router.pages.page(page.id)?.isPrivate == true)
+
+		#expect(try await fixture.client.evaluateTranslationScript(page.id, "return document.title", 1024, 5000) == .value("\"Netflix\""))
+		#expect(fixture.chromium.translationScripts.isEmpty)
+	}
+
+	@Test
+	internal func aClosedWebKitPagesScriptsAreStale() async throws {
+		let fixture = RouterFixture()
+		let netflix = try await webKitPage(fixture)
+		let script = Task { @MainActor in
+			try await fixture.client.evaluateTranslationScript(netflix.id, "await new Promise(() => {})", 1024, 5000)
+		}
+		try await Task.sleep(for: .milliseconds(50))
+		fixture.client.close(netflix.id)
+
+		await #expect(throws: BrowserDeveloperFailure.self) { try await script.value }
+	}
+
 	@Test
 	internal func storeIdentifiersAreStableAndPerProfile() async throws {
 		let first = WebKitPages.dataStoreIdentifier(for: profile)
@@ -1416,6 +1505,10 @@ private final class FakeChromium {
 	internal var closingAnswerDelay: Duration?
 	private var closingAnswers: [Tab.ID: Task<Bool, Never>] = [:]
 	internal var detachedHosts: [NSView] = []
+
+	/// The tabs whose developer-world and translation-world scripts reached Chromium (DEV-1356).
+	internal var scripts: [Tab.ID] = []
+	internal var translationScripts: [Tab.ID] = []
 
 	/// What the router last told each page's own swipe about the WebKit pages beside it.
 	internal var sharedHistory: [Tab.ID: (back: Bool, forward: Bool)] = [:]
@@ -1570,6 +1663,15 @@ private final class FakeChromium {
 		)
 		client.setSharedHistory = { [weak self] id, back, forward in
 			self?.sharedHistory[id] = (back, forward)
+		}
+		client.preparePrivateProfile = { _, _ in }
+		client.evaluateScript = { [weak self] id, _, _, _, _ in
+			self?.scripts.append(id)
+			return .value("\"chromium\"")
+		}
+		client.evaluateTranslationScript = { [weak self] id, _, _, _ in
+			self?.translationScripts.append(id)
+			return .value("\"chromium\"")
 		}
 		client.entryChanges = { [weak self] id in
 			let (stream, continuation) = AsyncStream<BrowserNavigation>.makeStream()
