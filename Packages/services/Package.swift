@@ -761,6 +761,7 @@ let package = Package(
 		.testTarget(
 			name: "WebKitBrowserEngineTests",
 			dependencies: .group(
+				.services("PageTranslationClient"),
 				.services("WebKitBrowserEngine"),
 				.testSupport,
 			),

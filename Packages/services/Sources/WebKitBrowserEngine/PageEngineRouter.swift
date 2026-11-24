@@ -234,6 +234,36 @@ public final class PageEngineRouter {
 			engine(id) == .webKit ? nil : await chromium.formEdits(id)
 		}
 
+		// Arx's own scripts run in a WebKit page in worlds of their own (DEV-1356): translation's
+		// in ordinary and private pages, as Chromium's translation world runs them; the developer
+		// world's in ordinary pages only, after the final authorization, as Chromium's.
+		client.evaluateTranslationScript = { [self] id, script, maximumBytes, timeout throws(BrowserDeveloperFailure) in
+			guard engine(id) == .webKit else {
+				return try await chromium.evaluateTranslationScript(id, script, maximumBytes, timeout)
+			}
+			guard let page = pages.page(id) else { throw .stale }
+			return try await page.evaluate(
+				script,
+				in: WebKitPage.translationWorld,
+				maximumBytes: maximumBytes,
+				timeout: .milliseconds(timeout)
+			)
+		}
+		client.evaluateScript = { [self] id, script, maximumBytes, timeout, authorize throws(BrowserDeveloperFailure) in
+			guard engine(id) == .webKit else {
+				return try await chromium.evaluateScript(id, script, maximumBytes, timeout, authorize)
+			}
+			guard let page = pages.page(id) else { throw .stale }
+			guard !page.isPrivate else { throw .unavailable }
+			guard authorize() else { throw .denied }
+			return try await page.evaluate(
+				script,
+				in: WebKitPage.scriptWorld,
+				maximumBytes: maximumBytes,
+				timeout: .milliseconds(timeout)
+			)
+		}
+
 		// A WebKit page's data goes with the profile's and the site's (DEV-877).
 		client.clearBrowsingData = { [self] profile, kinds, since throws(ProfileDataFailure) in
 			let remaining = try await chromium.clearBrowsingData(profile, kinds, since)
