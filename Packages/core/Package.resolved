@@ -1,5 +1,5 @@
 {
-  "originHash" : "845862cacca5ac9250f4c4a180586450886e82487a762d3af183a38a19755993",
+  "originHash" : "83993abacf48cdc1603ac811ad280b66096d96de22dccd9275bd2af04906c418",
   "pins" : [
     {
       "identity" : "combine-schedulers",
@@ -26,15 +26,6 @@
       "state" : {
         "revision" : "af845bf5653b0c67e877a2030546fd7adf9fead4",
         "version" : "4.1.1"
-      }
-    },
-    {
-      "identity" : "swift-case-paths",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/pointfreeco/swift-case-paths.git",
-      "state" : {
-        "revision" : "cb4cba6a8a46a86db0d37dbe09935ead6b24c91a",
-        "version" : "1.10.0"
       }
     },
     {

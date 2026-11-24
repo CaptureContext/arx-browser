@@ -42,10 +42,10 @@ internal struct CommandBarRaisedPanel: View {
 
 internal enum CommandBarGlassPalette {
 	/// Over the material: dark enough on dark that a busy page reads as texture, not content;
-	/// on light, a milky white.
+	/// on light, a bright milky white, so the panel reads lighter than the window behind it.
 	internal static let tint: Color = dynamic(
 		dark: .black.withAlphaComponent(0.32),
-		light: .white.withAlphaComponent(0.42)
+		light: .white.withAlphaComponent(0.62)
 	)
 
 	/// The bezel's outer edge.
