@@ -112,6 +112,35 @@ internal struct WebKitPopupOpenerTests {
 	}
 
 	@Test
+	internal func aPopupThatClosedItselfBeforeItsTabOpenedAsksOnceAdopted() async throws {
+		let server = try LoopbackPageServer(pages: [
+			"/opener": "<!doctype html><script>window.open('/child')</script>",
+			"/child": "<!doctype html><script>window.close()</script>",
+		])
+		let base = try await server.start()
+		defer { server.stop() }
+		let router = try await router(base: base)
+		var opened: [Tab] = []
+		router.onNewTab = { [profile] _, url, _ in
+			opened.append(Tab(id: .init(rawValue: UUID()), profileID: profile, restoration: .init(title: "", url: url)))
+		}
+		var closeRequests: [Tab.ID] = []
+		router.onPageCloseRequest = { closeRequests.append($0) }
+
+		let opener = tab(base.appending(path: "opener"))
+		try await router.client.open(opener)
+		try await waitFor { !opened.isEmpty && server.requestedPaths.contains("/child") }
+		try await Task.sleep(for: .milliseconds(300))
+		#expect(closeRequests.isEmpty)
+
+		try await router.client.open(opened[0])
+
+		#expect(closeRequests == [opened[0].id])
+		router.client.close(opened[0].id)
+		router.client.close(opener.id)
+	}
+
+	@Test
 	internal func aTabInAnotherProfileDoesntAdoptThePopup() async throws {
 		let server = try LoopbackPageServer(pages: [
 			"/opener": "<!doctype html><script>window.open('/child')</script>",

@@ -104,7 +104,7 @@ public final class PageEngineRouter {
 
 	/// Pop-ups' views WebKit made and already loads (DEV-1365), by the address they opened at: the
 	/// next tab opening one adopts its view instead of loading the address again.
-	private var pendingPopups: [(url: URL, profileID: Profile.ID, view: WebKitPageView)] = []
+	private var pendingPopups: [(url: URL, profileID: Profile.ID, view: WebKitPageView, holder: PendingPopup)] = []
 
 	/// How long a pop-up's view waits for its tab before it's let go.
 	internal var popupAdoptionLimit: Duration = .seconds(30)
@@ -388,9 +388,10 @@ public final class PageEngineRouter {
 	internal func addPendingPopup(
 		_ view: WebKitPageView,
 		at url: URL,
-		profileID: Profile.ID
+		profileID: Profile.ID,
+		holder: PendingPopup
 	) {
-		pendingPopups.append((url, profileID, view))
+		pendingPopups.append((url, profileID, view, holder))
 	}
 
 	/// Takes a pending pop-up's view out; false when a tab already adopted it.
@@ -405,11 +406,12 @@ public final class PageEngineRouter {
 	private func adoptPopup(
 		at url: URL,
 		profileID: Profile.ID
-	) -> WebKitPageView? {
+	) -> (view: WebKitPageView, holder: PendingPopup)? {
 		guard let index = pendingPopups.firstIndex(where: { $0.url == url && $0.profileID == profileID })
 		else { return nil }
 
-		return pendingPopups.remove(at: index).view
+		let popup = pendingPopups.remove(at: index)
+		return (popup.view, popup.holder)
 	}
 
 	/// Chromium reported a page whose protected media failed. A listed site's page the router
@@ -468,7 +470,7 @@ public final class PageEngineRouter {
 				url: url,
 				from: nil,
 				returnURL: nil,
-				adopting: popup,
+				adopting: popup?.view,
 				generation: generation,
 				authorize: authorize
 			)
@@ -476,6 +478,9 @@ public final class PageEngineRouter {
 				try Task.checkCancellation()
 				throw AutomationFailure.denied
 			}
+
+			// It closed itself before its tab adopted it.
+			if popup?.holder.closeRequested == true { onPageCloseRequest?(tab.id) }
 		}
 	}
 
@@ -729,6 +734,7 @@ public final class PageEngineRouter {
 		}
 		page.onPopup = { [weak self] view, url, isPageRequest in
 			guard let self else { return }
+			self.contentRulesForPopup(view, at: url, profileID: tab.profileID)
 			self.holdPopup(view, at: url, profileID: tab.profileID)
 			self.inheritedWebKitURLs.append(url)
 			self.onNewTab?(tab.id, url, isPageRequest)
