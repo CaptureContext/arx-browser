@@ -788,6 +788,11 @@ extension EnvironmentValues {
 	@Entry
 	public var browserPageFillOpacity: Double = 1
 
+	/// On while the sidebar is hidden: the page fills the window edge to edge, so its card drops
+	/// the hairline and the shadow that lift it off the margin.
+	@Entry
+	public var browserPageIsFullBleed: Bool = false
+
 	/// Set on a window for a see-through page card's ground to follow a swipe between spaces,
 	/// as `browserChromeReveal` is on its background (DEV-1310).
 	@Entry
@@ -875,6 +880,9 @@ private struct BrowserPageCard: ViewModifier {
 	@State
 	private var isSeeThrough: Bool = false
 
+	@Environment(\.browserPageIsFullBleed)
+	private var isFullBleed
+
 	fileprivate init(cornerRadius: CGFloat) {
 		self.cornerRadius = cornerRadius
 	}
@@ -888,13 +896,15 @@ private struct BrowserPageCard: ViewModifier {
 			.background(BrowserPageGround(opacity: opacity))
 			.clipShape(shape)
 			.overlay {
-				shape
-					.strokeBorder(BrowserTheme.pageBorder, lineWidth: BrowserMetrics.PageCard.borderWidth)
-					.allowsHitTesting(false)
+				if !isFullBleed {
+					shape
+						.strokeBorder(BrowserTheme.pageBorder, lineWidth: BrowserMetrics.PageCard.borderWidth)
+						.allowsHitTesting(false)
+				}
 			}
 			.background {
 				// A see-through card casts no shadow: it would show through the card itself.
-				if !isSeeThrough {
+				if !isSeeThrough, !isFullBleed {
 					shape
 						.fill(BrowserTheme.page)
 						.browserShadow(BrowserMetrics.PageCard.shadow)

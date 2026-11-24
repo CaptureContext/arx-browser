@@ -35,6 +35,11 @@ public struct ViewerView: View {
 	@Environment(\.isEnabled)
 	private var isEnabled
 
+	/// With the sidebar hidden there's no margin above the card, so the loading line runs along
+	/// the page's top edge instead.
+	@Environment(\.browserPageIsFullBleed)
+	private var isFullBleed
+
 	/// Divider drags stay here; the store receives the shares once, when the drag ends.
 	@SwiftUI.State
 	private var dragFractions: [Double]?
@@ -157,10 +162,10 @@ public struct ViewerView: View {
 		}
 		.browserPageCard()
 
-		// In the margin above the card, centred on it.
+		// In the margin above the card, centred on it; along the page's top edge without one.
 		.overlay(alignment: .top) {
 			BrowserLoadingLine(isLoading: pane.item.navigation.isLoading)
-				.offset(y: -(BrowserMetrics.PageCard.inset + BrowserMetrics.LoadingLine.height) / 2)
+				.offset(y: isFullBleed ? 0 : -(BrowserMetrics.PageCard.inset + BrowserMetrics.LoadingLine.height) / 2)
 		}
 		.overlay {
 			if store.isSplit, store.activePaneID == pane.id {

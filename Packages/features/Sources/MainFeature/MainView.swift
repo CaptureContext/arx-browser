@@ -405,8 +405,9 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 					} panel: {
 						chatPanel
 					}
-					.padding([.top, .bottom, .trailing], BrowserMetrics.PageCard.inset)
-					.padding(.leading, isSidebarPinned ? 0 : BrowserMetrics.PageCard.inset)
+					// With the sidebar hidden, the page fills the window edge to edge.
+					.padding([.top, .bottom, .trailing], isSidebarPinned ? BrowserMetrics.PageCard.inset : 0)
+					.environment(\.browserPageIsFullBleed, !isSidebarPinned)
 
 					// Under a page in full screen, only the sidebar beside it is there to use.
 					.allowsHitTesting(!showsOnlySidebar)
