@@ -301,6 +301,19 @@ extension BrowserWindow {
 						baseURL: baseURL
 					)
 				}
+
+				// DEV-1360, overnight only: a WebKit page's zoom is the site's, in its site settings.
+				if environment["ARX_WEBKIT_ZOOM_SMOKE"] == "1" {
+					smokeStage = "WebKitZoomSmoke"
+					try await WebKitZoomSmoke.run(
+						store: store,
+						engine: pageRouter.client,
+						pageEngines: pageRouter.pageEngines,
+						pages: pageRouter.pages,
+						window: window,
+						baseURL: baseURL
+					)
+				}
 				#endif
 				smokeStage = "validateDownloads"
 				try await validateDownloads()
