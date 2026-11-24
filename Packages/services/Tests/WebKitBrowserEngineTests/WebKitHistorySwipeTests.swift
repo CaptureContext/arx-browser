@@ -195,6 +195,88 @@ internal struct WebKitHistorySwipeTests {
 		#expect(fixture.performed == [.returnToChromium])
 	}
 
+	/// DEV-1278: each row shows its entry's site icon once it arrives, and a globe without one.
+	@Test
+	internal func theListShowsEachEntrysIconAsItArrives() async throws {
+		let fixture = Fixture()
+		let one = URL(string: "https://one.example/")!
+		let two = URL(string: "https://two.example/")!
+		fixture.list = [
+			.init(title: "One", navigation: .entry(-1), url: one),
+			.init(title: "Two", navigation: .entry(-2), url: two),
+			.init(title: "One again", navigation: .entry(-3), url: one),
+			.init(title: "Google", navigation: .returnToChromium),
+		]
+		var asked: [URL] = []
+		fixture.swipe.icons = { url in
+			asked.append(url)
+			return AsyncStream { continuation in
+				continuation.yield(url == one ? Self.png() : nil)
+			}
+		}
+		fixture.scroll(.began, x: 1)
+		fixture.answer()
+		for _ in 0 ..< 5 { fixture.scroll(.changed, x: 40) }
+		let panel = try #require(fixture.swipe.panel)
+
+		for _ in 0 ..< 100 where panel.rowIcons.first.flatMap(\.self) == nil {
+			try await Task.sleep(for: .milliseconds(10))
+		}
+		#expect(panel.rowIcons.map { $0 != nil } == [true, false, true, false])
+
+		// Each address is asked for once.
+		#expect(asked == [one, two])
+	}
+
+	/// DEV-1278: the next swipe shows an icon the list already had at once.
+	@Test
+	internal func theNextSwipeShowsTheIconsTheListHad() async throws {
+		let fixture = Fixture()
+		let one = URL(string: "https://one.example/")!
+		fixture.list = [.init(title: "One", navigation: .entry(-1), url: one)]
+		var answers = 0
+		fixture.swipe.icons = { _ in
+			answers += 1
+			let png = answers == 1 ? Self.png() : nil
+			return AsyncStream { continuation in
+				if let png { continuation.yield(png) }
+			}
+		}
+		fixture.scroll(.began, x: 1)
+		fixture.answer()
+		for _ in 0 ..< 5 { fixture.scroll(.changed, x: 40) }
+		let first = try #require(fixture.swipe.panel)
+		for _ in 0 ..< 100 where first.rowIcons.first.flatMap(\.self) == nil {
+			try await Task.sleep(for: .milliseconds(10))
+		}
+		#expect(first.rowIcons.first.flatMap(\.self) != nil)
+		fixture.scroll(.cancelled)
+
+		fixture.scroll(.began, x: 1)
+		fixture.answer()
+		for _ in 0 ..< 5 { fixture.scroll(.changed, x: 40) }
+		let second = try #require(fixture.swipe.panel)
+		#expect(second !== first)
+		#expect(second.rowIcons.first.flatMap(\.self) != nil)
+	}
+
+	/// A 16 × 16 PNG.
+	internal static func png() -> Data {
+		let bitmap = NSBitmapImageRep(
+			bitmapDataPlanes: nil,
+			pixelsWide: 16,
+			pixelsHigh: 16,
+			bitsPerSample: 8,
+			samplesPerPixel: 4,
+			hasAlpha: true,
+			isPlanar: false,
+			colorSpaceName: .deviceRGB,
+			bytesPerRow: 0,
+			bitsPerPixel: 0
+		)!
+		return bitmap.representation(using: .png, properties: [:])!
+	}
+
 	/// DEV-1292: down goes back through history and up goes forward. Each list moves away from the
 	/// current page in its own direction, one row per `rowPitch` of travel.
 	@Test

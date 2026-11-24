@@ -18,6 +18,7 @@ extension WebKitPage {
 		view.historySwipe = swipe
 		swipe.entries = { [weak self] direction in self?.swipeEntries(direction) ?? [] }
 		swipe.historyIdentity = { [weak self] in self?.historyIdentity ?? [] }
+		swipe.icons = { [weak self] url in self?.siteIcons?(url) ?? .finished }
 	}
 
 	/// The history list for a swipe, nearest first; Back ends at the Chromium page the tab came
@@ -30,12 +31,18 @@ extension WebKitPage {
 				WebKitHistorySwipe.Entry(
 					title: Self.title(of: item),
 					host: Self.host(of: item),
-					navigation: .entry(-(offset + 1))
+					navigation: .entry(-(offset + 1)),
+					url: item.url
 				)
 			}
 			if returnsToChromium {
 				entries.append(
-					.init(title: chromiumReturnTitle, host: chromiumReturnTitle, navigation: .returnToChromium)
+					.init(
+						title: chromiumReturnTitle,
+						host: chromiumReturnTitle,
+						navigation: .returnToChromium,
+						url: chromiumReturnURL
+					)
 				)
 			}
 			return entries
@@ -45,7 +52,8 @@ extension WebKitPage {
 				WebKitHistorySwipe.Entry(
 					title: Self.title(of: item),
 					host: Self.host(of: item),
-					navigation: .entry(offset + 1)
+					navigation: .entry(offset + 1),
+					url: item.url
 				)
 			}
 
@@ -53,12 +61,25 @@ extension WebKitPage {
 			if let forward = chromiumForward {
 				let host = forward.url.host() ?? forward.url.absoluteString
 				entries.append(
-					.init(title: forward.title.isEmpty ? host : forward.title, host: host, navigation: .forwardToChromium)
+					.init(
+						title: forward.title.isEmpty ? host : forward.title,
+						host: host,
+						navigation: .forwardToChromium,
+						url: forward.url
+					)
 				)
 			}
 			return entries
 		}
 	}
+
+	#if DEBUG
+	/// Whether each row of the swipe's open history list shows a site icon, nearest first; nil
+	/// while no list is open. For the app smoke (DEV-1278).
+	public var swipeListShowsIcons: [Bool]? {
+		historySwipe?.panel.map { $0.rowIcons.map { $0 != nil } }
+	}
+	#endif
 
 	/// The history entries in order, the current one, and whether Back or Forward leaves for
 	/// Chromium.

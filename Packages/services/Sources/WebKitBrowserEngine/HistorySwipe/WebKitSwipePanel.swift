@@ -54,6 +54,7 @@ internal final class WebKitSwipePanel {
 	private var column: NSView?
 	private var rowViews: [NSView] = []
 	private var highlights: [NSView] = []
+	private var iconViews: [NSImageView] = []
 
 	/// Frosted backings so glass stays legible over busy pages: the circle's, then the list's.
 	private var frosts: [NSView] = []
@@ -198,6 +199,21 @@ internal final class WebKitSwipePanel {
 		self.layout(animated: false)
 	}
 
+	/// The rows' icons, nearest first; nil where a globe stands in.
+	internal var rowIcons: [NSImage?] { self.rows.map(\.icon) }
+
+	/// An icon that arrived after the list opened (DEV-1278), for the rows at `indices`.
+	internal func setIcon(
+		_ icon: NSImage,
+		at indices: [Int]
+	) {
+		for index in indices where self.rows.indices.contains(index) {
+			self.rows[index].icon = icon
+			guard self.iconViews.indices.contains(index) else { continue }
+			Self.show(icon, in: self.iconViews[index])
+		}
+	}
+
 	internal func update(
 		progress: Double,
 		armed: Bool,
@@ -241,6 +257,7 @@ internal final class WebKitSwipePanel {
 		self.column = nil
 		self.rowViews = []
 		self.highlights = []
+		self.iconViews = []
 		self.frosts = []
 		self.armed = false
 	}
@@ -274,6 +291,7 @@ internal final class WebKitSwipePanel {
 		}
 		self.rowViews = []
 		self.highlights = []
+		self.iconViews = []
 
 		let width: CGFloat = Metrics.listWidth - 2 * Metrics.listPadding
 		let textX: CGFloat = Metrics.rowLeading + Metrics.iconTile + Metrics.iconGap
@@ -291,16 +309,9 @@ internal final class WebKitSwipePanel {
 			highlight.alphaValue = 0
 			row.addSubview(highlight)
 
-			let icon: NSImageView = .init(
-				image: entry.icon
-				?? NSImage(systemSymbolName: "globe", accessibilityDescription: nil)
-				?? NSImage()
-			)
+			let icon: NSImageView = .init(frame: .zero)
 			icon.imageScaling = .scaleProportionallyUpOrDown
-			if entry.icon == nil {
-				icon.symbolConfiguration = .init(pointSize: 12, weight: .regular)
-				icon.contentTintColor = Self.chromeText(alpha: 0.52)
-			}
+			Self.show(entry.icon, in: icon)
 			icon.frame = NSRect(
 				x: Metrics.rowLeading + (Metrics.iconTile - Metrics.icon) / 2,
 				y: (Metrics.rowHeight - Metrics.icon) / 2,
@@ -323,6 +334,23 @@ internal final class WebKitSwipePanel {
 			column.addSubview(row)
 			self.rowViews.append(row)
 			self.highlights.append(highlight)
+			self.iconViews.append(icon)
+		}
+	}
+
+	/// A row's icon, or a tinted globe without one.
+	private static func show(
+		_ icon: NSImage?,
+		in view: NSImageView
+	) {
+		if let icon {
+			view.symbolConfiguration = nil
+			view.contentTintColor = nil
+			view.image = icon
+		} else {
+			view.image = NSImage(systemSymbolName: "globe", accessibilityDescription: nil) ?? NSImage()
+			view.symbolConfiguration = .init(pointSize: 12, weight: .regular)
+			view.contentTintColor = Self.chromeText(alpha: 0.52)
 		}
 	}
 

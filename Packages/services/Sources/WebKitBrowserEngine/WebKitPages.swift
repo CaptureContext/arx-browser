@@ -25,6 +25,10 @@ public final class WebKitPages {
 	/// the app sets them from its catalog (DEV-1291), which this package can't read.
 	public var dialogButtons: WebKitDialogButtons = .untranslated
 
+	/// The profile's site icon for a page, as PNG data (DEV-1278): the swipe's history list shows
+	/// it. The app answers from its icon store, as the sidebar's rows do. Private pages never ask.
+	public var siteIcons: (@MainActor (Profile.ID, URL) -> AsyncStream<Data?>)?
+
 	/// Whether Safari's Web Inspector can inspect pages, which puts WebKit's Inspect Element in
 	/// their context menus (DEV-1199). Arx turns it on with developer mode.
 	public var isInspectable: Bool = false {
@@ -72,6 +76,11 @@ public final class WebKitPages {
 		}
 		page.pageMenu = { [weak self] in self?.pageMenu }
 		page.dialogButtons = { [weak self] in self?.dialogButtons ?? .untranslated }
+		if !isPrivate {
+			page.siteIcons = { [weak self, profileID = tab.profileID] url in
+				self?.siteIcons?(profileID, url) ?? .finished
+			}
+		}
 		page.webView.isInspectable = isInspectable
 		pages[tab.id] = page
 		return page

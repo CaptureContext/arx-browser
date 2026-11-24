@@ -33,14 +33,19 @@ internal final class WebKitHistorySwipe {
 		internal var host: String
 		internal var navigation: Navigation
 
+		/// The entry's address, whose site icon the row shows (DEV-1278); nil shows a globe.
+		internal var url: URL?
+
 		internal init(
 			title: String,
 			host: String = "",
-			navigation: Navigation
+			navigation: Navigation,
+			url: URL? = nil
 		) {
 			self.title = title
 			self.host = host
 			self.navigation = navigation
+			self.url = url
 		}
 	}
 
@@ -105,6 +110,13 @@ internal final class WebKitHistorySwipe {
 	/// Navigates through the router.
 	internal var perform: @MainActor (Navigation) -> Void = { _ in }
 
+	/// An entry's site icon as PNG data, nil while there's none (DEV-1278): the page asks its
+	/// profile's icons, and a private page has none to ask.
+	internal var icons: @MainActor (URL) -> AsyncStream<Data?> = { _ in .finished }
+
+	/// How many of the nearest entries' icons a list asks for; rows past them show a globe.
+	internal static let iconLimit = 32
+
 	internal private(set) var ownership = WebKitSwipeOwnership()
 	private weak var view: NSView?
 	private var began: Double = 0
@@ -120,6 +132,10 @@ internal final class WebKitHistorySwipe {
 	private var revealTask: Task<Void, Never>?
 	private var monitor: Any?
 	private var focus = Focus()
+
+	/// Icons the list showed, kept across gestures for the entries it still has.
+	private var iconCache: [URL: NSImage] = [:]
+	private var iconTasks: [Task<Void, Never>] = []
 	private(set) var panel: WebKitSwipePanel?
 
 	internal init() {}
@@ -182,6 +198,8 @@ internal final class WebKitHistorySwipe {
 		revealTask?.cancel()
 		revealTask = nil
 		revealDue = false
+		for task in iconTasks { task.cancel() }
+		iconTasks = []
 		panel?.dismiss()
 		panel = nil
 		list = []
@@ -318,8 +336,11 @@ internal final class WebKitHistorySwipe {
 		}
 		if panel == nil {
 			let panel = WebKitSwipePanel(source: view, direction: direction)
-			panel.setEntries(list.map { WebKitSwipePanel.Row(title: $0.title, host: $0.host) })
+			panel.setEntries(list.map { entry in
+				WebKitSwipePanel.Row(title: entry.title, host: entry.host, icon: entry.url.flatMap { iconCache[$0] })
+			})
 			self.panel = panel
+			loadIcons()
 		}
 		if ownership.owner == .scrubber || !ownership.revealReached {
 			revealTask?.cancel()
@@ -358,6 +379,27 @@ internal final class WebKitHistorySwipe {
 		}
 		selected = 0
 		panel?.update(progress: ownership.progress, armed: false, selected: 0)
+	}
+
+	/// Asks for the icons of the list's nearest entries and puts each one in its rows as it arrives.
+	private func loadIcons() {
+		var urls: [URL] = []
+		for url in list.compactMap(\.url) where !urls.contains(url) && urls.count < Self.iconLimit {
+			urls.append(url)
+		}
+		iconCache = iconCache.filter { urls.contains($0.key) }
+		for task in iconTasks { task.cancel() }
+		iconTasks = urls.map { url in
+			let stream = icons(url)
+			return Task { [weak self] in
+				for await png in stream {
+					guard let self, !Task.isCancelled else { return }
+					guard let png, let image = NSImage(data: png) else { continue }
+					iconCache[url] = image
+					panel?.setIcon(image, at: list.indices.filter { list[$0].url == url })
+				}
+			}
+		}
 	}
 
 	/// The selected row, unrounded, for finger travel since the anchor (`Controller::UpdateSelection`).
