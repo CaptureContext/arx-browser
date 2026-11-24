@@ -87,6 +87,22 @@ internal struct PageEngineRouterUnloadTests {
 	}
 
 	@Test
+	internal func aFragmentOfTheSameDocumentAsksNothing() async throws {
+		let fixture = RouterFixture()
+		let asked = Asked()
+		let (tab, page) = try await webKitPage(fixture, body: Self.cancels, leaves: false, asked: asked)
+
+		try await fixture.client.command(tab.id, .navigate(URL(string: "https://www.netflix.com/browse#row")!))
+
+		#expect(asked.questions.isEmpty)
+		try await fixture.waitFor { page.webView.url?.fragment == "row" }
+
+		// The same address without a fragment loads the document again, which asks.
+		try await fixture.client.command(tab.id, .navigate(URL(string: "https://www.netflix.com/browse")!))
+		#expect(asked.questions.count == 1)
+	}
+
+	@Test
 	internal func aTypedAddressLoadsAfterLeave() async throws {
 		let fixture = RouterFixture()
 		fixture.preferences.sites.append("next.example")

@@ -455,9 +455,11 @@ public final class PageEngineRouter {
 				return
 			}
 
-			// The page's before-unload asks about unsaved input; a refusal keeps it (DEV-1361).
+			// The page's before-unload asks about unsaved input; a refusal keeps it (DEV-1361). A
+			// fragment of the same document keeps it, and asks nothing.
+			let permitted = page.staysInDocument(at: url) ? true : await page.permitsLeaving()
 			guard
-				await page.permitsLeaving(),
+				permitted,
 				generations[id] == generation,
 				pages.page(id) === page
 			else { return }

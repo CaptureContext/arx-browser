@@ -40,6 +40,20 @@ extension WebKitPage {
 		return await task.value
 	}
 
+	/// Whether loading `url` only scrolls the current document to a fragment, as the HTML spec
+	/// navigates to one: the same address apart from a fragment it has. The document stays, so there's
+	/// nothing to ask.
+	public func staysInDocument(at url: URL) -> Bool {
+		guard url.fragment != nil, let current = webView.url else { return false }
+		return Self.removingFragment(url) == Self.removingFragment(current)
+	}
+
+	private static func removingFragment(_ url: URL) -> URL? {
+		guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+		parts.fragment = nil
+		return parts.url
+	}
+
 	/// Whether a person typed into the page's current document, in any frame: an `input` or `change`
 	/// event from the person, not one a script dispatched. Committing another document clears it.
 	public var holdsTypedInput: Bool { unload.holdsTypedInput }
