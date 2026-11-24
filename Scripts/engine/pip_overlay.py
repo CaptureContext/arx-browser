@@ -773,6 +773,50 @@ gfx::Rect VideoOverlayWindowViews::GetBackToTabControlsBounds() {
 """
 
 
+# Hovering lights a rounded square under a button, not Chromium's circle
+# (Max, 24 November, Figma 470:50566): its corners are the side over 2.8, as
+# Arx's own raised controls'. A tree patched before it holds DEV-1295's controls.
+CONTROLS_DEV1295 = CONTROLS
+CONTROLS = CONTROLS_DEV1295.replace(
+    """void ArxPlace(views::View* view, int x, int y, int size) {""",
+    """// Hovering lights a rounded square under a button `size` points wide, not
+// Chromium's circle: its corners are the side over 2.8, as Arx's own raised
+// controls'.
+void ArxRoundHighlight(views::View* view, int size) {
+  if (view) {
+    views::InstallRoundRectHighlightPathGenerator(
+        view, gfx::Insets(), static_cast<int>(size / 2.8f + 0.5f));
+  }
+}
+
+void ArxPlace(views::View* view, int x, int y, int size) {""",
+).replace(
+    """  // The buttons are bare white symbols over the video. Chromium's circular
+  // ink drop, in the same white, lights the one under the pointer.
+  ArxGlass(hang_up_button_, kArxPlay / 2.f,
+           SkColorSetARGB(0xd9, 0xd9, 0x30, 0x25));
+""",
+    """  // The buttons are bare white symbols over the video. Chromium's ink drop,
+  // in the same white, lights the one under the pointer, in a rounded square.
+  ArxGlass(hang_up_button_, kArxPlay / 2.f,
+           SkColorSetARGB(0xd9, 0xd9, 0x30, 0x25));
+  for (views::View* view : std::initializer_list<views::View*>{
+           close_controls_view_, minimize_button_, back_to_tab_button_,
+           toggle_mute_button_, live_caption_button_,
+           previous_track_controls_view_, next_track_controls_view_}) {
+    ArxRoundHighlight(view, kArxSmall);
+  }
+  for (views::View* view : std::initializer_list<views::View*>{
+           replay_10_seconds_button_, forward_10_seconds_button_,
+           toggle_camera_button_, toggle_microphone_button_}) {
+    ArxRoundHighlight(view, kArxSkip);
+  }
+  ArxRoundHighlight(play_pause_controls_view_, kArxPlay);
+""",
+)
+assert CONTROLS != CONTROLS_DEV1295 and CONTROLS.count("ArxRoundHighlight(") == 4
+
+
 def patches():
     yield VIEWS_H, "  void SetUpViews();\n", """  void SetUpViews();
 
@@ -790,6 +834,11 @@ def patches():
     yield VIEWS_H, MEMBERS_ANCHOR, MEMBERS
 
     # DEV-852: string widths for the time labels.
+    # Rounded hover highlights (ArxRoundHighlight).
+    yield VIEWS, '#include "ui/views/controls/image_view.h"\n', """#include "ui/views/controls/image_view.h"
+#include "ui/views/controls/highlight_path_generator.h"
+"""
+
     yield VIEWS, '#include "ui/views/controls/label.h"\n', """#include "ui/views/controls/label.h"
 
 #include <cmath>
@@ -1223,6 +1272,7 @@ PREVIOUS += tuple(
 # DEV-852's members and controls, or, older still, those controls with the
 # 16-point time labels.
 PREVIOUS += (
+    (VIEWS, CONTROLS_ANCHOR, CONTROLS_DEV1295),
     (VIEWS_H, MEMBERS_ANCHOR, MEMBERS_DEV852),
     (VIEWS, CONTROLS_ANCHOR, _with_time_label_height_reverted(CONTROLS_DEV852)),
     (VIEWS, CONTROLS_ANCHOR, CONTROLS_DEV852),

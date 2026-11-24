@@ -137,6 +137,17 @@ class PipOverlayTests(unittest.TestCase):
         self.assertIn((pip_overlay.VIEWS, pip_overlay.CONTROLS_ANCHOR, pip_overlay.CONTROLS_DEV852), pip_overlay.PREVIOUS)
         self.assertIn((pip_overlay.VIEWS_H, pip_overlay.MEMBERS_ANCHOR, pip_overlay.MEMBERS_DEV852), pip_overlay.PREVIOUS)
 
+    def test_buttons_light_a_rounded_square_on_hover(self):
+        # Figma 470:50566: a rounded square under the hovered button, its
+        # corners the side over 2.8, not Chromium's circle.
+        views = "".join(after for relative, _, after in pip_overlay.patches() if relative == pip_overlay.VIEWS)
+        self.assertIn("views::InstallRoundRectHighlightPathGenerator(", views)
+        self.assertIn("static_cast<int>(size / 2.8f + 0.5f)", views)
+        self.assertIn("ArxRoundHighlight(play_pause_controls_view_, kArxPlay);", views)
+        self.assertIn('#include "ui/views/controls/highlight_path_generator.h"', views)
+        # A tree patched with DEV-1295's controls gets them put back first.
+        self.assertIn((pip_overlay.VIEWS, pip_overlay.CONTROLS_ANCHOR, pip_overlay.CONTROLS_DEV1295), pip_overlay.PREVIOUS)
+
     def test_settles_follow_the_target_screen_and_display_changes(self):
         motion = (PACKAGE / "Native/pip/arx_pip_window_motion.mm").read_text()
         self.assertIn("[screen displayLinkWithTarget:self", motion)
