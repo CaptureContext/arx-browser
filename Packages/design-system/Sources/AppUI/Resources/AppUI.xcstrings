@@ -157538,61 +157538,62 @@
       }
     },
     "siteMenu.webKitNote": {
+      "comment": "Site menu on a page that opens in WebKit (Netflix, Spotify…): what WebKit pages play, and what they lack compared with other tabs.",
       "extractionState": "manual",
       "generatesSymbol": false,
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Website wird in WebKit geöffnet, das geschützte Videos und Musik wiedergibt. WebKit-Seiten unterstützen keine Erweiterungen, kein automatisches Ausfüllen von Passwörtern, keine Chrome-Website-Einstellungen, keine Mitteilungen und keine Passkeys."
+            "value": "Diese Website wird in WebKit geöffnet, das geschützte Videos und Musik wiedergibt. WebKit-Seiten unterstützen keine Erweiterungen, kein automatisches Ausfüllen von Passwörtern, keine Mitteilungen und keine Passkeys, und nur einige Website-Einstellungen gelten."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This site opens in WebKit, which plays protected video and music. WebKit pages don't have extensions, password autofill, Chrome site settings, notifications or passkeys."
+            "value": "This site opens in WebKit, which plays protected video and music. WebKit pages don't have extensions, password autofill, notifications or passkeys, and only some site settings apply."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Este sitio se abre en WebKit, que reproduce vídeo y música protegidos. Las páginas de WebKit no tienen extensiones, autorrelleno de contraseñas, ajustes del sitio de Chrome, notificaciones ni llaves de acceso."
+            "value": "Este sitio se abre en WebKit, que reproduce vídeo y música protegidos. Las páginas de WebKit no tienen extensiones, autorrelleno de contraseñas, notificaciones ni llaves de acceso, y solo se aplican algunos ajustes del sitio."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ce site s’ouvre dans WebKit, qui lit les vidéos et la musique protégées. Les pages WebKit n’ont ni extensions, ni remplissage automatique des mots de passe, ni réglages de sites de Chrome, ni notifications, ni clés d’accès."
+            "value": "Ce site s’ouvre dans WebKit, qui lit les vidéos et la musique protégées. Les pages WebKit n’ont ni extensions, ni remplissage automatique des mots de passe, ni notifications, ni clés d’accès, et seuls certains réglages du site s’appliquent."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このサイトは、保護されたビデオや音楽を再生できるWebKitで開きます。WebKitページでは、機能拡張、パスワードの自動入力、Chromeのサイトの設定、通知、パスキーは使用できません。"
+            "value": "このサイトは、保護されたビデオや音楽を再生できるWebKitで開きます。WebKitページでは、機能拡張、パスワードの自動入力、通知、パスキーは使用できず、一部のサイトの設定のみが適用されます。"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ta witryna otwiera się w WebKit, który odtwarza chronione wideo i muzykę. Strony WebKit nie mają rozszerzeń, wypełniania haseł, ustawień witryn Chrome, powiadomień ani kluczy dostępu."
+            "value": "Ta witryna otwiera się w WebKit, który odtwarza chronione wideo i muzykę. Strony WebKit nie mają rozszerzeń, wypełniania haseł, powiadomień ani kluczy dostępu, a obowiązują tylko niektóre ustawienia witryn."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Этот сайт открывается в WebKit, который воспроизводит защищенные видео и музыку. На страницах WebKit нет расширений, автозаполнения паролей, настроек сайта Chrome, уведомлений и ключей входа."
+            "value": "Этот сайт открывается в WebKit, который воспроизводит защищенные видео и музыку. На страницах WebKit нет расширений, автозаполнения паролей, уведомлений и ключей входа, и действуют только некоторые настройки сайта."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Цей сайт відкривається в WebKit, який відтворює захищене відео й музику. Сторінки WebKit не мають розширень, автозаповнення паролів, параметрів вебсайтів Chrome, сповіщень чи ключів допуску."
+            "value": "Цей сайт відкривається в WebKit, який відтворює захищене відео й музику. Сторінки WebKit не мають розширень, автозаповнення паролів, сповіщень чи ключів допуску, і діють лише деякі параметри вебсайту."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此网站会在 WebKit 中打开，它可以播放受保护的视频和音乐。WebKit 页面没有扩展、密码自动填充、Chrome 网站设置、通知或通行密钥。"
+            "value": "此网站会在 WebKit 中打开，它可以播放受保护的视频和音乐。WebKit 页面没有扩展、密码自动填充、通知或通行密钥，且只有部分网站设置生效。"
           }
         }
       }
@@ -157779,61 +157780,62 @@
       }
     },
     "settings.webKitPagesExplanation": {
+      "comment": "Settings › WebKit pages: the explanation under the list of sites that open in WebKit, and what WebKit pages lack.",
       "extractionState": "manual",
       "generatesSymbol": false,
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Netflix, Spotify, Disney+ und andere Dienste, die ihre Videos und Musik schützen, werden wie in Safari in WebKit mit FairPlay wiedergegeben. Eine Website umfasst ihre https-Seiten und Subdomains. WebKit-Seiten unterstützen keine Erweiterungen, kein automatisches Ausfüllen von Passwörtern, keine Chrome-Website-Einstellungen, keine Übersetzung, keine Mitteilungen und keine Passkeys."
+            "value": "Netflix, Spotify, Disney+ und andere Dienste, die ihre Videos und Musik schützen, werden wie in Safari in WebKit mit FairPlay wiedergegeben. Eine Website umfasst ihre https-Seiten und Subdomains. WebKit-Seiten unterstützen keine Erweiterungen, kein automatisches Ausfüllen von Passwörtern, keine Mitteilungen und keine Passkeys, und nur einige Website-Einstellungen gelten."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Netflix, Spotify, Disney+ and other services that protect their video and music play in WebKit, as in Safari, with FairPlay. A site matches its https pages and its subdomains. WebKit pages don’t have extensions, password autofill, Chrome site settings, translation, notifications or passkeys."
+            "value": "Netflix, Spotify, Disney+ and other services that protect their video and music play in WebKit, as in Safari, with FairPlay. A site matches its https pages and its subdomains. WebKit pages don't have extensions, password autofill, notifications or passkeys, and only some site settings apply."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Netflix, Spotify, Disney+ y otros servicios que protegen su vídeo y su música se reproducen en WebKit, como en Safari, con FairPlay. Un sitio abarca sus páginas https y sus subdominios. Las páginas de WebKit no tienen extensiones, autorrelleno de contraseñas, ajustes del sitio de Chrome, traducción, notificaciones ni llaves de acceso."
+            "value": "Netflix, Spotify, Disney+ y otros servicios que protegen su vídeo y su música se reproducen en WebKit, como en Safari, con FairPlay. Un sitio abarca sus páginas https y sus subdominios. Las páginas de WebKit no tienen extensiones, autorrelleno de contraseñas, notificaciones ni llaves de acceso, y solo se aplican algunos ajustes del sitio."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Netflix, Spotify, Disney+ et d’autres services qui protègent leurs vidéos et leur musique sont lus dans WebKit, comme dans Safari, avec FairPlay. Un site correspond à ses pages https et à ses sous-domaines. Les pages WebKit n’ont ni extensions, ni remplissage automatique des mots de passe, ni réglages de sites de Chrome, ni traduction, ni notifications, ni clés d’accès."
+            "value": "Netflix, Spotify, Disney+ et d’autres services qui protègent leurs vidéos et leur musique sont lus dans WebKit, comme dans Safari, avec FairPlay. Un site correspond à ses pages https et à ses sous-domaines. Les pages WebKit n’ont ni extensions, ni remplissage automatique des mots de passe, ni notifications, ni clés d’accès, et seuls certains réglages du site s’appliquent."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Netflix、Spotify、Disney+など、ビデオや音楽を保護しているサービスは、Safariと同様に、FairPlayを使ってWebKitで再生されます。サイトは、そのhttpsのページとサブドメインに一致します。WebKitページでは、機能拡張、パスワードの自動入力、Chromeのサイトの設定、翻訳、通知、パスキーは使用できません。"
+            "value": "Netflix、Spotify、Disney+など、ビデオや音楽を保護しているサービスは、Safariと同様に、FairPlayを使ってWebKitで再生されます。サイトは、そのhttpsのページとサブドメインに一致します。WebKitページでは、機能拡張、パスワードの自動入力、通知、パスキーは使用できず、一部のサイトの設定のみが適用されます。"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Netflix, Spotify, Disney+ i inne usługi chroniące swoje wideo i muzykę odtwarzają je w WebKit, jak w Safari, z FairPlay. Witryna obejmuje swoje strony https i subdomeny. Strony WebKit nie mają rozszerzeń, wypełniania haseł, ustawień witryn Chrome, tłumaczenia, powiadomień ani kluczy dostępu."
+            "value": "Netflix, Spotify, Disney+ i inne usługi chroniące swoje wideo i muzykę odtwarzają je w WebKit, jak w Safari, z FairPlay. Witryna obejmuje swoje strony https i subdomeny. Strony WebKit nie mają rozszerzeń, wypełniania haseł, powiadomień ani kluczy dostępu, a obowiązują tylko niektóre ustawienia witryn."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Netflix, Spotify, Disney+ и другие сервисы, защищающие свое видео и музыку, воспроизводятся в WebKit с FairPlay, как в Safari. Сайт охватывает свои страницы https и поддомены. На страницах WebKit нет расширений, автозаполнения паролей, настроек сайта Chrome, перевода, уведомлений и ключей входа."
+            "value": "Netflix, Spotify, Disney+ и другие сервисы, защищающие свое видео и музыку, воспроизводятся в WebKit с FairPlay, как в Safari. Сайт охватывает свои страницы https и поддомены. На страницах WebKit нет расширений, автозаполнения паролей, уведомлений и ключей входа, и действуют только некоторые настройки сайта."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Netflix, Spotify, Disney+ та інші служби, що захищають своє відео й музику, відтворюються в WebKit, як у Safari, з FairPlay. Сайт охоплює свої сторінки https і піддомени. Сторінки WebKit не мають розширень, автозаповнення паролів, параметрів вебсайтів Chrome, перекладу, сповіщень чи ключів допуску."
+            "value": "Netflix, Spotify, Disney+ та інші служби, що захищають своє відео й музику, відтворюються в WebKit, як у Safari, з FairPlay. Сайт охоплює свої сторінки https і піддомени. Сторінки WebKit не мають розширень, автозаповнення паролів, сповіщень чи ключів допуску, і діють лише деякі параметри вебсайту."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Netflix、Spotify、Disney+ 以及其他保护其视频和音乐的服务，会像在 Safari 中一样，使用 FairPlay 在 WebKit 中播放。网站会匹配其 https 页面及其子域名。WebKit 页面没有扩展、密码自动填充、Chrome 网站设置、翻译、通知或通行密钥。"
+            "value": "Netflix、Spotify、Disney+ 以及其他保护其视频和音乐的服务，会像在 Safari 中一样，使用 FairPlay 在 WebKit 中播放。网站会匹配其 https 页面及其子域名。WebKit 页面没有扩展、密码自动填充、通知或通行密钥，且只有部分网站设置生效。"
           }
         }
       }
