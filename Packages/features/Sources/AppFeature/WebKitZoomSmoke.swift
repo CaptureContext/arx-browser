@@ -110,7 +110,7 @@ internal enum WebKitZoomSmoke {
 		_ = try await engine.changeSiteSettings(profile, .setZoom(host: listedHost, factor: 1.25))
 		try await engine.command(tab.id, .navigate(address))
 		let second = try await webKitPage(tab.id, at: address, engine: engine, pageEngines: pageEngines, pages: pages, window: window)
-		guard second !== first || pages.page(tab.id) === second else { throw Failure.noWebKitPage }
+		guard second !== first else { throw Failure.timedOut("The tab kept its first WebKit page after leaving WebKit") }
 
 		try await wait("The new WebKit page did not open at the site's zoom") {
 			SiteSettings.sameZoom(second.zoom, 1.25)
