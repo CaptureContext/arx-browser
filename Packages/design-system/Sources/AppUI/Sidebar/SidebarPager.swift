@@ -218,6 +218,11 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 	@SwiftUI.State
 	private var urlBarHeight: CGFloat
 
+	/// The footer's height: the media stack and the space switcher, which float over the pages'
+	/// bottom (`SidebarFooterInset`).
+	@SwiftUI.State
+	private var footerHeight: CGFloat = 0
+
 	/// Once anything has been pinned anywhere, the hint has done its job for good.
 	@AppStorage("sidebar.hasPinnedItem")
 	private var hasPinnedItem: Bool = false
@@ -566,13 +571,26 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 	private var spacesLayer: some View {
 		VStack(spacing: 0) {
 			Color.clear.frame(height: BrowserMetrics.Toolbar.height)
+
+			// The footer floats over the pages' bottom rather than taking height from them. The
+			// pages live in a hosting view of their own that takes its size at once, so a footer
+			// growing or shrinking under an animation, as the media stack does on hover, made the
+			// rows jump to where they'd end up. Each page follows the footer frame by frame instead.
 			pages
-			footer
-				.environment(\.sidebarSpaceSlide, .init(driver: track, spaces: spaces.map(\.id)))
-				.background {
-					// Rows scrolling down under the footer get the same progressive edge as under
-					// the header, from the bottom (DEV-826).
-					SidebarFooterEdge(edges: footerEdge)
+
+			// A row of no height the footer draws up from, over the pages' bottom. An overlay on
+			// the whole stack would sit in front of the pages' drop destinations.
+			Color.clear
+				.frame(height: 0)
+				.overlay(alignment: .bottom) {
+					footer
+						.environment(\.sidebarSpaceSlide, .init(driver: track, spaces: spaces.map(\.id)))
+						.background {
+							// Rows scrolling down under the footer get the same progressive edge as
+							// under the header, from the bottom (DEV-826).
+							SidebarFooterEdge(edges: footerEdge)
+						}
+						.onGeometryChange(for: CGFloat.self, of: \.size.height) { footerHeight = $0 }
 				}
 				.zIndex(1)
 		}
@@ -699,6 +717,8 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 			let pinnedHeights: [CGFloat] = spaces.indices.map(pinnedHeight(ofSpaceAt:))
 			let showsPinnedHint: Bool = !hasPinnedItem
 			let pageHeight: CGFloat = geometry.size.height
+			let footerHeight: CGFloat = footerHeight
+			let footerAnimation: Animation? = reduceMotion ? nil : SidebarFooterInset.animation
 			let drags: SidebarPagerDrags = drags
 			let mounts: SidebarPagerMounts = mounts
 			let scrollMemory: SidebarScrollMemory = scrollMemory
@@ -738,6 +758,7 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 					}
 					.environment(\.sidebarDragOrigin, .init(drags: drags, spaceID: space.id))
 					.environment(\.sidebarScrollSlot, .init(memory: scrollMemory, spaceID: space.id))
+					.animation(footerAnimation) { $0.modifier(SidebarFooterInset(inset: footerHeight)) }
 					.frame(width: pageWidth, height: pageHeight)
 					.transformPreference(SidebarFooterOverlapKey.self) { overlap in
 						if !isActive(space) { overlap = 0 }
@@ -763,6 +784,7 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 							onCancel: { track.closeCreation() }
 						)
 					}
+					.animation(footerAnimation) { $0.modifier(SidebarFooterInset(inset: footerHeight)) }
 					.frame(width: pageWidth, height: pageHeight)
 					.accessibilityHidden(!track.isCreationOpen)
 					.allowsHitTesting(track.isCreationOpen)
@@ -780,7 +802,7 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 				favorites(
 					group,
 					pageWidth: pageWidth,
-					availableHeight: geometry.size.height
+					availableHeight: max(0, geometry.size.height - footerHeight)
 				)
 			}
 
@@ -826,6 +848,27 @@ extension SidebarPager where LibraryPanel == EmptyView {
 
 /// The progressive edge over the pager's footer, as strong as the active space's rows have
 /// scrolled under it.
+/// A page's room above the footer, which floats over the pages' bottom. Animatable, so a footer
+/// that grows or shrinks under an animation moves the page's bottom edge with it frame by frame,
+/// and a list scrolled to its end follows rather than jumping to where it'll end up.
+///
+/// The page's sidebar clips its rows at its own frame, so they end at that edge.
+internal struct SidebarFooterInset: ViewModifier, Animatable {
+	/// The media stack's own animation, so the page's edge keeps step with it.
+	internal static let animation: Animation = .snappy(duration: 0.2)
+
+	internal var inset: CGFloat
+
+	internal nonisolated var animatableData: CGFloat {
+		get { inset }
+		set { inset = newValue }
+	}
+
+	internal func body(content: Content) -> some View {
+		content.padding(.bottom, inset)
+	}
+}
+
 private struct SidebarFooterEdge: View {
 	private let edges: SidebarScrollEdges
 
