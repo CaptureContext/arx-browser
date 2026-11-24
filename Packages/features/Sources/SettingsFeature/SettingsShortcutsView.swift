@@ -104,6 +104,7 @@ internal struct SettingsShortcutsView: View {
 				)
 			}
 			.settingsAnchor(.commands)
+			undoSection
 			Button(String.localized(.appUI.settings.shortcutResetAll)) {
 				store.send(.ui(.resetKeyboardShortcuts))
 			}
@@ -112,6 +113,40 @@ internal struct SettingsShortcutsView: View {
 		.onChange(of: store.recordingCommand, initial: true) { _, command in holdSections(recording: command) }
 		.onChange(of: store.shortcutConflict?.command) { _, _ in holdSections(recording: store.recordingCommand) }
 		.onDisappear { store.send(.ui(.recordKeyboardShortcut(nil))) }
+	}
+
+	/// Undo and Redo (DEV-1341): macOS's own keys, listed so ⌘Z can be found here, with who gets
+	/// them, and why they can't be rebound.
+	@ViewBuilder
+	private var undoSection: some View {
+		let shown = SettingsShortcut.undoAndRedo.filter { $0.matches(store.shortcutQuery) }
+		if !shown.isEmpty {
+			SettingsSection(
+				String.localized(.appUI.settings.shortcutsUndo),
+				content: {
+					ForEach(shown) { shortcut in
+						HStack(spacing: 10) {
+							Image(systemName: shortcut.id == "undo" ? "arrow.uturn.backward" : "arrow.uturn.forward")
+								.font(.system(size: 13))
+								.foregroundStyle(.secondary)
+								.frame(width: 20)
+								.accessibilityHidden(true)
+							Text(shortcut.title)
+								.lineLimit(1)
+							Spacer(minLength: 12)
+							Text(shortcut.keys)
+								.foregroundStyle(.secondary)
+						}
+						.padding(.vertical, 6)
+						.frame(minHeight: 40)
+						.accessibilityElement(children: .combine)
+					}
+				},
+				footer: {
+					Text(localized: .appUI.settings.shortcutsUndoDescription(BrowserCommand.undoOrganization.title))
+				}
+			)
+		}
 	}
 
 	@ViewBuilder

@@ -209522,6 +209522,128 @@
           }
         }
       }
+    },
+    "settings.shortcutsUndo": {
+      "comment": "Settings › Shortcuts: the section listing Undo (⌘Z) and Redo (⇧⌘Z), which are macOS's own keys and can't be rebound.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widerrufen und Wiederholen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo and Redo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deshacer y rehacer"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annuler et rétablir"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取り消しとやり直し"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cofnij i powtórz"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отменить и повторить"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Відмінити й повторити"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "撤销和重做"
+          }
+        }
+      }
+    },
+    "settings.shortcutsUndoDescription": {
+      "comment": "Settings › Shortcuts: under Undo and Redo. Says who gets ⌘Z and ⇧⌘Z, and why they can't be changed. %@ is the name of Arx's own command for undoing a change to the sidebar, such as “Undo Organization Change”.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Seite erhält diese Tasten zuerst, damit ein Editor wie Google Docs im Dokument widerruft. Verwendet die Seite sie nicht, widerrufen sie deine Eingabe oder die letzte Änderung an der Seitenleiste (%@). Es sind Tasten von macOS, daher können sie nicht geändert werden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The page gets these keys first, so an editor such as Google Docs undoes in the document. If the page doesn't use them, they undo your typing, or the last change to the sidebar (%@). They're macOS's own keys, so they can't be changed."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La página recibe estas teclas primero, para que un editor como Google Docs deshaga en el documento. Si la página no las usa, deshacen lo que has escrito o el último cambio en la barra lateral (%@). Son teclas de macOS, así que no se pueden cambiar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La page reçoit ces touches en premier, pour qu’un éditeur comme Google Docs annule dans le document. Si la page ne les utilise pas, elles annulent votre saisie ou la dernière modification de la barre latérale (%@). Ce sont des touches de macOS, elles ne peuvent donc pas être modifiées."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "これらのキーは最初にページに送られるため、Google Docs などのエディタでは書類内で取り消されます。ページが使わない場合は、入力内容またはサイドバーへの最後の変更（%@）が取り消されます。macOS のキーのため、変更できません。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strona dostaje te klawisze jako pierwsza, więc edytor taki jak Google Docs cofa zmiany w dokumencie. Jeśli strona ich nie użyje, cofają wpisany tekst lub ostatnią zmianę na pasku bocznym (%@). To klawisze systemu macOS, więc nie można ich zmienić."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Страница получает эти клавиши первой, поэтому редактор вроде Google Docs отменяет действие в документе. Если страница их не использует, они отменяют набранный текст или последнее изменение в боковом меню (%@). Это клавиши macOS, поэтому их нельзя изменить."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сторінка отримує ці клавіші першою, тож редактор на кшталт Google Docs відміняє дію в документі. Якщо сторінка їх не використовує, вони відміняють набраний текст або останню зміну в бічній панелі (%@). Це клавіші macOS, тому їх не можна змінити."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这些按键会先交给页面，因此 Google Docs 等编辑器会在文稿中撤销。如果页面不使用它们，则会撤销你的输入或对边栏的最后一次更改（%@）。它们是 macOS 自带的按键，因此无法更改。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

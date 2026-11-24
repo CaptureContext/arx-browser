@@ -79,13 +79,19 @@ extension BrowserCommand {
 	internal func settingsShortcut(bindings: [ShortcutBinding]) -> SettingsShortcut {
 		// Every shortcut the command has, the menu's first (DEV-920).
 		let shortcuts = bindings.shortcuts(for: self)
+
+		// ⌘Z and ⇧⌘Z take back a sidebar change when the page and its text don't (DEV-1341).
+		let undoKeys: [BrowserCore.KeyboardShortcut] = self == .undoOrganization
+		? [.init(key: "z"), .init(key: "z", modifiers: [.command, .shift])]
+		: []
 		return .init(
 			id: rawValue,
 			title: title,
 			keys: shortcuts.isEmpty
 			? String.localized(.appUI.settings.shortcutNone)
 			: shortcuts.map(\.display).joined(separator: ", "),
-			searchTerms: shortcuts.map(\.searchTerms).joined(separator: " ")
+			searchTerms: shortcuts.map(\.searchTerms).joined(separator: " "),
+			keywords: (undoKeys.map(\.display) + undoKeys.map(\.searchTerms)).joined(separator: " ")
 		)
 	}
 }

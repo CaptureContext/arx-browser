@@ -45,4 +45,19 @@ internal struct SettingsNavigationTests {
 		#expect(shortcuts.allSatisfy { $0.matches("  ") })
 		#expect(shortcuts.filter { $0.matches("nonexistent") }.isEmpty)
 	}
+
+	/// DEV-1341: ⌘Z is findable in Settings › Shortcuts. Undo and Redo are listed apart, as macOS's
+	/// own keys, and Arx's sidebar undo, which ⌘Z runs, is found by its keys and by "undo".
+	@Test
+	internal func undoIsFoundByItsKeysAndItsName() {
+		let commands = BrowserCommand.allCases.map { $0.settingsShortcut(bindings: []) }
+		let undo = SettingsShortcut.undoAndRedo
+
+		expectNoDifference(undo.map(\.keys), ["⌘Z", "⇧⌘Z"])
+		for query in ["⌘Z", "cmd z", "undo"] {
+			#expect(commands.contains { $0.id == BrowserCommand.undoOrganization.rawValue && $0.matches(query) }, "\(query)")
+			#expect(undo.contains { $0.id == "undo" && $0.matches(query) }, "\(query)")
+		}
+		#expect(undo.contains { $0.id == "redo" && $0.matches("cmd shift z") })
+	}
 }
