@@ -344,6 +344,18 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 			ok: String.localized(.appUI.common.ok),
 			cancel: String.localized(.appUI.common.cancel)
 		)
+
+		// A WebKit page whose before-unload cancels asks with these (DEV-1361).
+		webKitPages.leaveQuestion = { site in
+			.init(
+				title: String.localized(.appUI.webKitLeave.title),
+				message: site.isEmpty
+				? String.localized(.appUI.webKitLeave.message)
+				: String.localized(.appUI.webKitLeave.siteMessage(site)),
+				leave: String.localized(.appUI.webKitLeave.leave),
+				stay: String.localized(.appUI.common.cancel)
+			)
+		}
 		let pageRouter = PageEngineRouter(chromium: engine.client, chromiumSurface: engine.surface, pages: webKitPages)
 		self.pageRouter = pageRouter
 		let webKitContentBlocking = WebKitContentBlockingSites(client: engine.client)
