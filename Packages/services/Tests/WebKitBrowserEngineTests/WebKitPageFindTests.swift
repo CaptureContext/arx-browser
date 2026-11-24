@@ -145,6 +145,25 @@ internal struct WebKitPageFindTests {
 	}
 
 	@Test
+	internal func blocksLineBreaksAndPreservedSpacesKeepTheirBoundaries() async throws {
+		// A trailing space doesn't join two paragraphs; preformatted spaces stay as they are.
+		let page = try await loadedPage("<p>red </p><p>fox</p><pre>red   fox</pre><p>red fox</p>")
+		defer { page.close() }
+
+		await page.find("red fox", forward: true, newSession: true)
+		#expect(page.navigation.findResult == result(1, 1))
+		await page.find("red   fox", forward: true, newSession: true)
+		#expect(page.navigation.findResult == result(1, 1))
+
+		// A line break that isn't rendered doesn't split the text around it.
+		let breaks = try await loadedPage("<p>foo<br hidden>bar</p><p>foo<br>bar</p><p>foobar</p>")
+		defer { breaks.close() }
+
+		await breaks.find("foobar", forward: true, newSession: true)
+		#expect(breaks.navigation.findResult == result(2, 1))
+	}
+
+	@Test
 	internal func shadowRootsAndSameOriginFramesAreCounted() async throws {
 		let page = try await loadedPage("""
 		<p>kiwi one</p>

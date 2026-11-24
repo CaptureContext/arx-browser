@@ -148,7 +148,8 @@ extension WebKitPage {
 	/// Counts `query` (declared before it) in the rendered text and finds the match WebKit
 	/// selected. It reads the text as WebKit's find does: rendered text only (no scripts, styles,
 	/// form fields, or hidden or `display: none` content), runs of white space collapsed to one
-	/// space, a line break between blocks, case and curly quotes ignored. Matches don't overlap.
+	/// space unless the style preserves them, a line break between blocks and for each `<br>`, case
+	/// and curly quotes ignored. Matches don't overlap.
 	/// Open shadow roots are read through their slots, and same-origin frames after the page, in
 	/// the order WebKit searches them.
 	internal static let findCountScript: String = findDocumentsScript + """
@@ -170,39 +171,60 @@ extension WebKitPage {
 		}
 		return out;
 	};
-	const needle = fold(query).replace(/[ \\t\\n\\r\\f]+/g, ' ');
+	const needle = fold(query);
 	if (needle.length === 0) return { m: 0, a: 0 };
 
 	const parts = [];
 	const segments = [];
 	let length = 0;
+
+	// `lastSpace`: a collapsible space would add nothing here. `lastBreak`: a line break would
+	// add nothing, at the start or right after another; a trailing space doesn't stop one.
 	let lastSpace = true;
+	let lastBreak = true;
 	const separate = () => {
-		if (lastSpace) return;
+		if (lastBreak) return;
 		parts.push('\\n');
 		length += 1;
 		lastSpace = true;
+		lastBreak = true;
 	};
-	const addText = (node) => {
+
+	// `spaces`: the style preserves spaces and tabs (`pre`, `pre-wrap`, `break-spaces`).
+	// `breaks`: it preserves line breaks too, as those and `pre-line` do.
+	const addText = (node, spaces, breaks) => {
 		const text = fold(node.data);
 		let chunk = '';
 		const offsets = [];
+		const push = (ch, at) => {
+			chunk += ch;
+			offsets.push(at);
+		};
 		for (let i = 0; i < text.length; i++) {
 			const code = text.charCodeAt(i);
-			if (code === 32 || code === 9 || code === 10 || code === 13 || code === 12) {
-				if (node.data.charCodeAt(i) === 0xA0) {
-					chunk += ' ';
-					offsets.push(i);
-					lastSpace = false;
+			if (code === 10 || code === 13) {
+				if (breaks) {
+					if (code === 13 && text.charCodeAt(i + 1) === 10) continue;
+					push('\\n', i);
+					lastSpace = true;
+					lastBreak = true;
 				} else if (!lastSpace) {
-					chunk += ' ';
-					offsets.push(i);
+					push(' ', i);
+					lastSpace = true;
+				}
+			} else if (code === 32 || code === 9 || code === 12) {
+				if (node.data.charCodeAt(i) === 0xA0 || spaces) {
+					push(text[i], i);
+					lastSpace = false;
+					lastBreak = false;
+				} else if (!lastSpace) {
+					push(' ', i);
 					lastSpace = true;
 				}
 			} else {
-				chunk += text[i];
-				offsets.push(i);
+				push(text[i], i);
 				lastSpace = false;
+				lastBreak = false;
 			}
 		}
 		if (chunk.length === 0) return;
@@ -217,9 +239,9 @@ extension WebKitPage {
 	]);
 	const shadowRoots = [];
 	let frames = [];
-	const walk = (node, shown) => {
+	const walk = (node, shown, spaces, breaks) => {
 		if (node.nodeType === Node.TEXT_NODE) {
-			if (shown) addText(node);
+			if (shown) addText(node, spaces, breaks);
 			return;
 		}
 		if (node.nodeType !== Node.ELEMENT_NODE) return;
@@ -227,16 +249,22 @@ extension WebKitPage {
 		const element = node;
 		const name = element.localName;
 		if (skipped.has(name)) return;
-		if (name === 'br') {
-			if (shown) separate();
-			return;
-		}
 		const view = element.ownerDocument.defaultView;
 		const style = view ? view.getComputedStyle(element) : null;
 		if (!style || style.display === 'none') return;
 		if (style.display !== 'contents' && element.checkVisibility && !element.checkVisibility()) return;
+		if (name === 'br') {
+			if (style.visibility === 'visible') separate();
+			return;
+		}
 
 		const visible = style.visibility === 'visible';
+		const collapse = style.whiteSpaceCollapse || '';
+		const whiteSpace = style.whiteSpace || '';
+		const keepsSpaces = collapse === 'preserve' || collapse === 'break-spaces'
+			|| ['pre', 'pre-wrap', 'break-spaces'].includes(whiteSpace);
+		const keepsBreaks = keepsSpaces || collapse === 'preserve-breaks' || whiteSpace === 'pre-line';
+		const read = (child) => walk(child, visible, keepsSpaces, keepsBreaks);
 		const block = !style.display.startsWith('inline') && style.display !== 'contents';
 		if (block) separate();
 		if (name === 'iframe' || name === 'frame') {
@@ -245,12 +273,12 @@ extension WebKitPage {
 			if (inner) frames.push(inner);
 		} else if (name === 'slot') {
 			const assigned = element.assignedNodes({ flatten: true });
-			for (const child of (assigned.length > 0 ? assigned : element.childNodes)) walk(child, visible);
+			for (const child of (assigned.length > 0 ? assigned : element.childNodes)) read(child);
 		} else if (element.shadowRoot) {
 			shadowRoots.push(element.shadowRoot);
-			for (const child of element.shadowRoot.childNodes) walk(child, visible);
+			for (const child of element.shadowRoot.childNodes) read(child);
 		} else {
-			for (const child of element.childNodes) walk(child, visible);
+			for (const child of element.childNodes) read(child);
 		}
 		if (block) separate();
 	};
@@ -263,7 +291,7 @@ extension WebKitPage {
 		const outer = frames;
 		frames = [];
 		separate();
-		walk(root, true);
+		walk(root, true, false, false);
 		separate();
 		const inner = frames;
 		frames = outer;
