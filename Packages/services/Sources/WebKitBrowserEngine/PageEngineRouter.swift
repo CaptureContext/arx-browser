@@ -95,6 +95,9 @@ public final class PageEngineRouter {
 	private var changeObservers: [UUID: AsyncStream<PageEngineChange>.Continuation] = [:]
 	private var mediaObservers: [UUID: AsyncStream<ProtectedMediaRequest>.Continuation] = [:]
 
+	/// Each profile's zoom levels from its site settings, for WebKit pages (DEV-1360).
+	internal let siteZoom: WebKitSiteZoom
+
 	public init(
 		chromium: BrowserEngineClient,
 		chromiumSurface: BrowserSurfaceClient,
@@ -103,6 +106,31 @@ public final class PageEngineRouter {
 		self.chromium = chromium
 		self.chromiumSurface = chromiumSurface
 		self.pages = pages
+		self.siteZoom = .init(
+			read: { profile in
+				guard chromium.siteSettingsAreAvailable() else { return nil }
+				return try? await chromium.siteSettings(profile)
+			},
+			write: { profile, edit in
+				guard chromium.siteSettingsAreAvailable() else { return nil }
+				return try? await chromium.changeSiteSettings(profile, edit)
+			},
+			changes: { chromium.siteSettingsChanges() }
+		)
+
+		// WebKit pages open at their site's zoom, and follow it as it changes (DEV-1360). A
+		// private window's pages start from the zoom of the profile that opened it.
+		pages.siteZoom = { [weak self] page, url in
+			guard let self else { return nil }
+			let opener = page.isPrivate ? self.privateOpeners[page.profileID] ?? page.profileID : nil
+			return self.siteZoom.factor(page.profileID, opener: opener, for: url)
+		}
+		siteZoom.onChange = { [weak self] profile in
+			guard let self else { return }
+			self.pages.applySiteZoom { page in
+				page.profileID == profile || (page.isPrivate && self.privateOpeners[page.profileID] == profile)
+			}
+		}
 
 		// WebKit pages' downloads follow Chromium's settings for the profile (DEV-1357).
 		pages.downloads.settings = { [weak self, chromium] profile, isPrivate in
@@ -187,6 +215,7 @@ public final class PageEngineRouter {
 			chromium.releasePrivateProfile(profile)
 			privateProfiles.remove(profile)
 			privateOpeners[profile] = nil
+			siteZoom.endPrivateProfile(profile)
 			pages.releasePrivateProfile(profile)
 		}
 		client.unloadTab = { [self] id, reason in
@@ -220,8 +249,20 @@ public final class PageEngineRouter {
 		client.setPageZoom = { [self] id, factor in
 			guard engine(id) == .webKit else { return chromium.setPageZoom(id, factor) }
 			guard let page = pages.page(id) else { return nil }
-			page.webView.pageZoom = CGFloat(factor == 0 ? 1 : factor)
+
+			// As Chromium's: the level is the site's, and 0 returns it to the default (DEV-1360).
+			let level: Double? = factor == 0 ? nil : factor
+			page.setZoom(level ?? defaultZoom(of: page))
+			Task { await rememberZoom(level, of: page) }
 			return page.zoom
+		}
+
+		// The site menu's Reset Zoom and Settings › Site Settings reach WebKit pages at once
+		// (DEV-1360), without waiting for the change to be read again.
+		client.changeSiteSettings = { [self] profile, edit throws(SiteSettingsFailure) in
+			let settings = try await chromium.changeSiteSettings(profile, edit)
+			if case .setZoom = edit { siteZoom.update(settings, in: profile) }
+			return settings
 		}
 		client.documentType = { [self] id in
 			engine(id) == .webKit ? .web : chromium.documentType(id)
@@ -468,7 +509,11 @@ public final class PageEngineRouter {
 
 		case .stopFind: page.stopFind()
 
-		case let .zoom(step): page.zoom(step)
+		case let .zoom(step):
+			// Remembered for the site in the profile's site settings, as a Chromium tab's zoom is
+			// (DEV-1360). Actual Size takes the site's own level away.
+			let factor = page.zoom(step, default: defaultZoom(of: page))
+			await rememberZoom(step == .actualSize ? nil : factor, of: page)
 
 		case .exitFullScreen: page.exitFullScreen()
 
@@ -480,6 +525,25 @@ public final class PageEngineRouter {
 	private func close(_ id: Tab.ID) {
 		chromium.close(id)
 		forget(id)
+	}
+
+	// MARK: - Zoom
+
+	/// The profile's default zoom for the page, or a private window's opener's; 1 until known.
+	private func defaultZoom(of page: WebKitPage) -> Double {
+		let profile = page.isPrivate ? privateOpeners[page.profileID] ?? page.profileID : page.profileID
+		return siteZoom.defaultFactor(profile) ?? 1
+	}
+
+	/// Remembers the page's zoom for its site: in the profile's site settings for an ordinary
+	/// page, and for the private window's life for a private one, as Chromium keeps it.
+	private func rememberZoom(
+		_ factor: Double?,
+		of page: WebKitPage
+	) async {
+		guard let url = page.webView.url else { return }
+
+		await siteZoom.set(factor, for: url, in: page.profileID, isPrivate: page.isPrivate)
 	}
 
 	/// Drops the tab's WebKit page and everything the router knew of it; Chromium's side is

@@ -70,6 +70,10 @@ public final class WebKitPage: NSObject {
 	/// list; `mayFetch` lets a missing one be fetched from its site. Private pages have none: they
 	/// never read or fill the profile's icons.
 	internal var siteIcons: (@MainActor (URL, _ mayFetch: Bool) -> AsyncStream<Data?>)?
+
+	/// The zoom the profile's site settings give a page at an address (DEV-1360), applied as each
+	/// document commits; nil while they aren't known, which keeps the page's zoom.
+	internal var siteZoom: (@MainActor (URL) -> Double?)?
 	private var errorCode: Int?
 
 	/// Each find step's number, so a step that finishes after a later one doesn't report (DEV-1358).
@@ -255,17 +259,6 @@ public final class WebKitPage: NSObject {
 		pageMenu.adjust(menu, for: tabID, exitFullScreen: exitFullScreen)
 	}
 
-	public var zoom: Double { Double(webView.pageZoom) }
-
-	/// Steps the page's zoom through Chrome's levels, as Chromium pages do; WebKit keeps it
-	/// for this page only.
-	@discardableResult
-	public func zoom(_ step: PageZoom) -> Double {
-		let factor = step.factor(from: zoom) ?? 1
-		webView.pageZoom = CGFloat(factor)
-		return factor
-	}
-
 	public func close() {
 		observations = []
 		webView.stopLoading()
@@ -277,6 +270,7 @@ public final class WebKitPage: NSObject {
 		onNewTab = nil
 		onReturnToChromium = nil
 		willNavigate = nil
+		siteZoom = nil
 		pageMenu = nil
 		(webView as? WebKitPageView)?.willOpenMenu = nil
 		if let historySwipe {
@@ -525,6 +519,7 @@ extension WebKitPage: WKNavigationDelegate {
 	) {
 		defer { pendingResponseIsPDF = nil }
 		historySwipe?.invalidate()
+		applySiteZoom()
 		guard
 			let isPDF = pendingResponseIsPDF,
 			let entry = webView.backForwardList.currentItem

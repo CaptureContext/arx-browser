@@ -1475,6 +1475,118 @@ internal struct PageEngineRouterTests {
 		await #expect(throws: BrowserDeveloperFailure.self) { try await script.value }
 	}
 
+	// MARK: - Zoom (DEV-1360)
+
+	private static let netflixHost: String = "www.netflix.com"
+
+	@Test
+	internal func zoomStepsAreRememberedForTheSite() async throws {
+		let fixture = RouterFixture()
+		let netflix = try await webKitPage(fixture)
+		let page = try #require(fixture.router.pages.page(netflix.id))
+		try await fixture.waitFor { fixture.chromium.siteSettingsReads.contains(profile) }
+
+		try await fixture.client.command(netflix.id, .zoom(.zoomIn))
+		#expect(page.zoom == 1.1)
+		#expect(fixture.client.pageZoom(netflix.id) == 1.1)
+		try await fixture.client.command(netflix.id, .zoom(.zoomIn))
+		#expect(page.zoom == 1.25)
+		#expect(fixture.chromium.siteSettings[profile]?.zoom(for: Self.netflixHost) == 1.25)
+
+		// Actual Size takes the site's own level away.
+		try await fixture.client.command(netflix.id, .zoom(.actualSize))
+		#expect(page.zoom == 1)
+		#expect(fixture.chromium.siteEdits.map(\.edit) == [
+			.setZoom(host: Self.netflixHost, factor: 1.1),
+			.setZoom(host: Self.netflixHost, factor: 1.25),
+			.setZoom(host: Self.netflixHost, factor: nil),
+		])
+		#expect(fixture.chromium.siteEdits.allSatisfy { $0.profile == profile })
+		#expect(fixture.chromium.siteSettings[profile]?.zoom(for: Self.netflixHost) == nil)
+		#expect(fixture.chromium.commands.isEmpty)
+	}
+
+	@Test
+	internal func aWebKitPageOpensAtItsSitesZoom() async throws {
+		let fixture = RouterFixture()
+		fixture.chromium.siteSettings[profile] = .init(zoom: [.init(host: Self.netflixHost, factor: 1.5)])
+		let netflix = try await webKitPage(fixture)
+		let page = try #require(fixture.router.pages.page(netflix.id))
+		try await fixture.waitFor { page.zoom == 1.5 }
+
+		// The next document at the site commits at the same level.
+		page.webView.loadHTMLString("<title>Netflix</title><p>Again</p>", baseURL: URL(string: "https://www.netflix.com/title/1")!)
+		try await fixture.waitFor { !page.webView.isLoading && page.webView.url?.path() == "/title/1" }
+		#expect(page.zoom == 1.5)
+	}
+
+	@Test
+	internal func theProfilesDefaultZoomAppliesAndStepsInclude() async throws {
+		let fixture = RouterFixture()
+		fixture.chromium.siteSettings[profile] = .init(defaultZoom: 1.2)
+		let netflix = try await webKitPage(fixture)
+		let page = try #require(fixture.router.pages.page(netflix.id))
+		try await fixture.waitFor { page.zoom == 1.2 }
+
+		// Chrome's steps take the default in among its levels, as a Chromium tab's do.
+		try await fixture.client.command(netflix.id, .zoom(.zoomIn))
+		#expect(page.zoom == 1.25)
+		try await fixture.client.command(netflix.id, .zoom(.zoomOut))
+		#expect(page.zoom == 1.2)
+
+		// Back at the default the site has no level of its own, as Chromium stores it.
+		#expect(fixture.chromium.siteEdits.last?.edit == .setZoom(host: Self.netflixHost, factor: nil))
+		try await fixture.client.command(netflix.id, .zoom(.actualSize))
+		#expect(page.zoom == 1.2)
+	}
+
+	@Test
+	internal func siteSettingsChangesReachOpenPages() async throws {
+		let fixture = RouterFixture()
+		let netflix = try await webKitPage(fixture)
+		let page = try #require(fixture.router.pages.page(netflix.id))
+		try await fixture.waitFor { fixture.chromium.siteSettingsReads.contains(profile) }
+
+		// Settings or a Chromium tab of the site changed it.
+		fixture.chromium.changeElsewhere(profile) { $0.zoom = [.init(host: Self.netflixHost, factor: 2)] }
+		try await fixture.waitFor { page.zoom == 2 }
+
+		// The site menu's Reset Zoom, through the router's client: at once, without a change event.
+		_ = try await fixture.client.changeSiteSettings(profile, .setZoom(host: Self.netflixHost, factor: nil))
+		#expect(page.zoom == 1)
+
+		// Another profile's change leaves the page alone; its own default zoom reaches it.
+		fixture.chromium.changeElsewhere(Profile.ID(rawValue: UUID())) { $0.defaultZoom = 3 }
+		fixture.chromium.changeElsewhere(profile) { $0.defaultZoom = 0.9 }
+		try await fixture.waitFor { page.zoom == 0.9 }
+	}
+
+	@Test
+	internal func privatePagesKeepTheirZoomInTheWindow() async throws {
+		let fixture = RouterFixture()
+		fixture.chromium.siteSettings[profile] = .init(zoom: [.init(host: Self.netflixHost, factor: 1.5)])
+		let privateProfile = Profile.ID(rawValue: UUID())
+		try fixture.client.preparePrivateProfile(privateProfile, profile)
+		let first = try await webKitPage(fixture, profile: privateProfile)
+		let firstPage = try #require(fixture.router.pages.page(first.id))
+
+		// From the profile that opened the window.
+		try await fixture.waitFor { firstPage.zoom == 1.5 }
+		try await fixture.client.command(first.id, .zoom(.zoomIn))
+		#expect(firstPage.zoom == 1.75)
+
+		// The window's other pages of the site follow it; the profile's site settings don't.
+		let second = try await webKitPage(fixture, profile: privateProfile)
+		let secondPage = try #require(fixture.router.pages.page(second.id))
+		try await fixture.waitFor { secondPage.zoom == 1.75 }
+		#expect(fixture.chromium.siteEdits.isEmpty)
+		#expect(fixture.chromium.siteSettings[profile]?.zoom(for: Self.netflixHost) == 1.5)
+
+		try await fixture.client.command(second.id, .zoom(.actualSize))
+		try await fixture.waitFor { firstPage.zoom == 1 && secondPage.zoom == 1 }
+		#expect(fixture.chromium.siteEdits.isEmpty)
+	}
+
 	@Test
 	internal func storeIdentifiersAreStableAndPerProfile() async throws {
 		let first = WebKitPages.dataStoreIdentifier(for: profile)
@@ -1574,6 +1686,22 @@ private final class FakeChromium {
 
 	/// What the router last told each page's own swipe about the WebKit pages beside it.
 	internal var sharedHistory: [Tab.ID: (back: Bool, forward: Bool)] = [:]
+
+	/// Each profile's site settings (DEV-1360), the edits written to them, and the profiles read.
+	internal var siteSettings: [Profile.ID: SiteSettings] = [:]
+	internal var siteEdits: [(profile: Profile.ID, edit: SiteSettingsEdit)] = []
+	internal var siteSettingsReads: [Profile.ID] = []
+	private var privateProfiles: Set<Profile.ID> = []
+	private var siteSettingsObservers: [AsyncStream<Profile.ID>.Continuation] = []
+
+	/// Settings or a Chromium tab changed the profile's site settings.
+	internal func changeElsewhere(
+		_ profile: Profile.ID,
+		_ change: (inout SiteSettings) -> Void
+	) {
+		change(&siteSettings[profile, default: .init()])
+		for observer in siteSettingsObservers { observer.yield(profile) }
+	}
 
 	/// What each page shows when a test set it; otherwise the last opened address.
 	internal var navigations: [Tab.ID: BrowserNavigation] = [:]
@@ -1726,7 +1854,38 @@ private final class FakeChromium {
 		client.setSharedHistory = { [weak self] id, back, forward in
 			self?.sharedHistory[id] = (back, forward)
 		}
-		client.preparePrivateProfile = { _, _ in }
+		client.preparePrivateProfile = { [weak self] profile, _ in self?.privateProfiles.insert(profile) }
+		client.siteSettingsAreAvailable = { true }
+
+		// A private profile has no site settings, as Chromium's.
+		client.siteSettings = { [weak self] profile throws(SiteSettingsFailure) in
+			guard let self, !self.privateProfiles.contains(profile) else { throw .unavailable }
+			self.siteSettingsReads.append(profile)
+			return self.siteSettings[profile] ?? .init()
+		}
+		client.changeSiteSettings = { [weak self] profile, edit throws(SiteSettingsFailure) in
+			guard let self, !self.privateProfiles.contains(profile) else { throw .unavailable }
+			self.siteEdits.append((profile, edit))
+			var settings = self.siteSettings[profile] ?? .init()
+			if case let .setZoom(host, factor) = edit {
+				if let host {
+					var levels = settings.zoom.filter { $0.host != host }
+					if let factor, !SiteSettings.sameZoom(factor, settings.defaultZoom) {
+						levels.append(.init(host: host, factor: factor))
+					}
+					settings.zoom = levels
+				} else if let factor {
+					settings.defaultZoom = factor
+				}
+			}
+			self.siteSettings[profile] = settings
+			return settings
+		}
+		client.siteSettingsChanges = { [weak self] in
+			let (stream, continuation) = AsyncStream<Profile.ID>.makeStream()
+			self?.siteSettingsObservers.append(continuation)
+			return stream
+		}
 		client.evaluateScript = { [weak self] id, _, _, _, _ in
 			self?.scripts.append(id)
 			return .value("\"chromium\"")
