@@ -68,6 +68,19 @@ extension WebKitPage: WKUIDelegate {
 		) == .alertFirstButtonReturn
 	}
 
+	/// The camera and microphone follow the profile's site settings and Arx's own prompt
+	/// (DEV-1362). A grant goes on to macOS's own camera and microphone permission, as a Chromium
+	/// page's does.
+	public func webView(
+		_ webView: WKWebView,
+		requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+		initiatedByFrame frame: WKFrameInfo,
+		type: WKMediaCaptureType
+	) async -> WKPermissionDecision {
+		guard let mediaCapture else { return .deny }
+		return await mediaCapture(origin, frame, type) ? .grant : .deny
+	}
+
 	public func webView(
 		_ webView: WKWebView,
 		runOpenPanelWith parameters: WKOpenPanelParameters,
@@ -96,5 +109,19 @@ extension WebKitPage: WKUIDelegate {
 		else { return alert.runModal() }
 
 		return await alert.beginSheetModal(for: window)
+	}
+}
+
+// MARK: - Pop-ups
+
+extension WebKitPage {
+	/// Lets the page open windows without a click when its site allows pop-ups (DEV-1362), for
+	/// the address it's going to, or the one it shows. WebKit reads the preference when a script
+	/// asks, so a change reaches the page at once.
+	internal func applyPopupSetting(for url: URL? = nil) {
+		let allows = allowsPopups?(url ?? webView.url) ?? false
+		let preferences = webView.configuration.preferences
+		guard preferences.javaScriptCanOpenWindowsAutomatically != allows else { return }
+		preferences.javaScriptCanOpenWindowsAutomatically = allows
 	}
 }

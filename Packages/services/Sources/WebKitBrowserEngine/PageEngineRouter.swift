@@ -38,6 +38,14 @@ public final class PageEngineRouter {
 	/// popup size, so a Favorite's or pinned tab's link settings apply (DEV-1312).
 	public var onNewTab: (@MainActor (Tab.ID, URL, Bool) -> Void)?
 
+	/// A WebKit page's camera or microphone prompt for a tab (DEV-1362): its token, or 0 when it
+	/// went away. The app shows it as it shows a Chromium page's and answers through the client.
+	public var onPagePermissionPrompt: (@MainActor (Tab.ID, UInt64) -> Void)?
+
+	/// WebKit pages' camera, microphone and pop-ups, from the profiles' site settings (DEV-1362).
+	internal let sitePermissions: WebKitSitePermissions
+	private var siteSettingsObservation: Task<Void, Never>?
+
 	private var engines: [Tab.ID: PageEngine] = [:]
 	private var tabs: [Tab.ID: Tab] = [:]
 	private var revisions: [Tab.ID: UInt64] = [:]
@@ -103,6 +111,11 @@ public final class PageEngineRouter {
 		self.chromium = chromium
 		self.chromiumSurface = chromiumSurface
 		self.pages = pages
+		self.sitePermissions = .init(
+			read: { [chromium] profile in try? await chromium.siteSettings(profile) },
+			write: { [chromium] profile, edit in try? await chromium.changeSiteSettings(profile, edit) }
+		)
+		observeSiteSettings()
 
 		// WebKit pages' downloads follow Chromium's settings for the profile (DEV-1357).
 		pages.downloads.settings = { [weak self, chromium] profile, isPrivate in
@@ -188,6 +201,7 @@ public final class PageEngineRouter {
 			privateProfiles.remove(profile)
 			privateOpeners[profile] = nil
 			pages.releasePrivateProfile(profile)
+			sitePermissions.endPrivateSession(profile)
 		}
 		client.unloadTab = { [self] id, reason in
 			guard engine(id) == .webKit else { return chromium.unloadTab(id, reason) }
@@ -230,12 +244,17 @@ public final class PageEngineRouter {
 			engine(id) == .webKit ? nil : chromium.pageDialog(id)
 		}
 
-		// Site permission prompts the app draws (DEV-963) come only from Chromium pages.
+		// Site permission prompts the app draws (DEV-963): a WebKit page's are the router's own,
+		// for the camera and microphone (DEV-1362).
 		client.pagePermissionPrompt = { [self] id, token in
-			engine(id) == .webKit ? nil : chromium.pagePermissionPrompt(id, token)
+			guard engine(id) == .webKit else { return chromium.pagePermissionPrompt(id, token) }
+			return sitePermissions.prompt(id, token: token)
 		}
 		client.answerPagePermissionPrompt = { [self] id, token, decision, accuracy in
-			engine(id) == .webKit ? .stale : chromium.answerPagePermissionPrompt(id, token, decision, accuracy)
+			guard engine(id) == .webKit else {
+				return chromium.answerPagePermissionPrompt(id, token, decision, accuracy)
+			}
+			return sitePermissions.answer(id, token: token, decision: decision)
 		}
 		client.focusedLink = { [self] id in
 			engine(id) == .webKit ? nil : await chromium.focusedLink(id)
@@ -343,6 +362,16 @@ public final class PageEngineRouter {
 
 	public func engine(_ id: Tab.ID) -> PageEngine {
 		engines[id] ?? .chromium
+	}
+
+	/// Profiles whose site settings changed in Chromium's store (DEV-1362).
+	internal func chromiumSiteSettingsChanges() -> AsyncStream<Profile.ID> {
+		chromium.siteSettingsChanges()
+	}
+
+	/// The ordinary profile that opened a private window.
+	internal func privateOpener(of profile: Profile.ID) -> Profile.ID? {
+		privateOpeners[profile]
 	}
 
 	/// Chromium reported a page whose protected media failed. A listed site's page the router
@@ -486,6 +515,7 @@ public final class PageEngineRouter {
 	/// the caller's.
 	private func forget(_ id: Tab.ID) {
 		let wasWebKit = engine(id) == .webKit
+		sitePermissions.withdraw(id)
 		pages.close(id)
 		engines[id] = nil
 		tabs[id] = nil
@@ -648,6 +678,7 @@ public final class PageEngineRouter {
 		}
 		page.onReturnToChromium = { [weak self] in self?.returnToChromium(tab.id) }
 		page.onForwardToChromium = { [weak self] in self?.forwardToChromium(tab.id) }
+		connectSitePermissions(page, tab: tab, isPrivate: isPrivate)
 
 		// Back from WebKit lands on the page before the listed site when there is one.
 		page.chromiumReturnTitle = (previousURL ?? returnURL).flatMap { $0.host() ?? $0.absoluteString } ?? ""
@@ -995,6 +1026,7 @@ public final class PageEngineRouter {
 		// Shown here on purpose: a listed address stays in Chromium until the page leaves its site.
 		keptInChromium[id] = keeping(id, at: url)
 		if let view = pages.page(id)?.webView { view.removeFromSuperview() }
+		sitePermissions.withdraw(id)
 		pages.close(id)
 		ensureForwarder(id)
 		if let host = hosts[id]?.view { chromiumSurface.attach(id, host) }
@@ -1377,6 +1409,7 @@ public final class PageEngineRouter {
 		for id: Tab.ID
 	) {
 		revisions[id, default: 0] &+= 1
+		sitePermissions.pageShows(navigation.url, in: id)
 		yield(navigation, for: id)
 	}
 

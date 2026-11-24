@@ -301,6 +301,20 @@ extension BrowserWindow {
 						baseURL: baseURL
 					)
 				}
+
+				// DEV-1362, overnight only: a WebKit page's microphone and pop-ups follow the site
+				// settings, with Arx's own prompt.
+				if environment["ARX_WEBKIT_PERMISSIONS_SMOKE"] == "1" {
+					smokeStage = "WebKitPermissionsSmoke"
+					try await WebKitPermissionsSmoke.run(
+						store: store,
+						engine: pageRouter.client,
+						pageEngines: pageRouter.pageEngines,
+						pages: pageRouter.pages,
+						window: window,
+						baseURL: baseURL
+					)
+				}
 				#endif
 				smokeStage = "validateDownloads"
 				try await validateDownloads()

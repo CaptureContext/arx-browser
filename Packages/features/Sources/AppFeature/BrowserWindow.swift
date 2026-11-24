@@ -954,6 +954,12 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 			store?.send(.event(.pagePermissionPromptChanged(tabID, token)))
 		}
 
+		// A WebKit page's camera and microphone prompt is Arx's own too (DEV-1362), answered
+		// through the router as a Chromium page's is through the engine.
+		pageRouter.onPagePermissionPrompt = { [weak store] tabID, token in
+			store?.send(.event(.pagePermissionPromptChanged(tabID, token)))
+		}
+
 		// Web notifications (DEV-885): a click shows the site's tab, the one its service worker
 		// opened, or the site's newest tab in that profile.
 		engine.onPageActivationRequest = { [weak store] tabID in

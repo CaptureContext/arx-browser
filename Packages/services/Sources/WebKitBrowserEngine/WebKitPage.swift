@@ -97,6 +97,18 @@ public final class WebKitPage: NSObject {
 	/// A navigation became a download (DEV-1357); the pages' shared ``WebKitDownloads`` lists it.
 	internal var onDownload: (@MainActor (WebKitPage, WKDownload) -> Void)?
 
+	/// Answers the page's request for the camera or microphone (DEV-1362): the requesting
+	/// frame's origin, the page's and what it asks for. Without one the page gets neither.
+	internal var mediaCapture: (@MainActor (
+		_ origin: WKSecurityOrigin,
+		_ frame: WKFrameInfo,
+		WKMediaCaptureType
+	) async -> Bool)?
+
+	/// Whether a page at an address may open windows without a click, by the pop-ups site
+	/// setting (DEV-1362). Without one only a click opens them, as WebKit does on its own.
+	internal var allowsPopups: (@MainActor (URL?) -> Bool)?
+
 	internal init(
 		tabID: Tab.ID,
 		profileID: Profile.ID,
@@ -278,6 +290,8 @@ public final class WebKitPage: NSObject {
 		onReturnToChromium = nil
 		willNavigate = nil
 		pageMenu = nil
+		mediaCapture = nil
+		allowsPopups = nil
 		(webView as? WebKitPageView)?.willOpenMenu = nil
 		if let historySwipe {
 			historySwipe.invalidate()
@@ -456,6 +470,7 @@ extension WebKitPage: WKNavigationDelegate {
 		if navigationAction.targetFrame?.isMainFrame == true {
 			errorCode = nil
 			willNavigate?(self, url)
+			applyPopupSetting(for: url)
 		}
 		return (.allow, preferences)
 	}

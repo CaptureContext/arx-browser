@@ -96,6 +96,36 @@ internal struct PagePermissionPromptRoutingTests {
 		}
 	}
 
+	/// A WebKit page's camera and microphone prompt (DEV-1362) comes from the router, named by the
+	/// permissions themselves, and shows and answers as a Chromium page's.
+	@Test
+	internal func aWebKitPagesCameraAndMicrophonePromptShowsAndAnswersLikeAChromiumPages() async {
+		let answers = LockIsolated<[Answer]>([])
+		let webKitPrompt = BrowserPagePermissionPrompt(
+			token: 2,
+			variant: .ask,
+			requestingOrigin: "https://meet.example",
+			embeddingOrigin: nil,
+			permissions: ["camera", "microphone"],
+			fragments: ["camera", "microphone"],
+			allowOnce: true,
+			location: nil,
+			quiet: false
+		)
+		let store = Self.store(prompts: [2: webKitPrompt], answers: answers)
+
+		await store.send(.event(.pagePermissionPromptChanged(Self.tab, 2)))
+		let prompt = store.state.pagePermissionPrompts.first
+		expectNoDifference(prompt?.request.site, "meet.example")
+		expectNoDifference(prompt?.request.permissions, [.camera, .microphone])
+		expectNoDifference(prompt?.request.otherRequests, [])
+		#expect(prompt?.request.offersAllowOnce == true)
+
+		await store.send(.pagePermissionPrompts(.element(id: "2", action: .ui(.block))))
+		await store.finish()
+		expectNoDifference(answers.value, [.init(tab: Self.tab, token: 2, decision: .block, accuracy: nil)])
+	}
+
 	@Test
 	internal func aLocationPromptAnswersWithThePickedAccuracy() async {
 		let answers = LockIsolated<[Answer]>([])

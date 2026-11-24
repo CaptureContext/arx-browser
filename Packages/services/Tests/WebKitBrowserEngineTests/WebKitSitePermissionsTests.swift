@@ -1,0 +1,341 @@
+import BrowserCore
+import BrowserEngineClient
+import BrowserSurfaceClient
+import Foundation
+import Testing
+import WebKit
+
+@testable import WebKitBrowserEngine
+
+/// Camera, microphone and pop-ups on WebKit pages (DEV-1362): the site settings decide, Arx's
+/// prompt asks, and the answer is written back.
+///
+/// WebKit holds a windowless page's `getUserMedia` until the page is shown, so it never reaches the
+/// delegate here: the decisions are tested on ``WebKitSitePermissions`` and through the router,
+/// and the app smoke's `webkit-permissions` phase asks from a page in a window. Pop-ups are tested
+/// on a real page.
+@Suite(.serialized, .timeLimit(.minutes(1)))
+@MainActor
+internal struct WebKitSitePermissionsTests {
+	private let profile: Profile.ID = .init(rawValue: UUID())
+	private let opener: Profile.ID = .init(rawValue: UUID())
+	private let tabID: Tab.ID = .init(rawValue: UUID())
+	private let site: String = "https://meet.example"
+
+	private func request(
+		_ permissions: [SitePermission],
+		tab: Tab.ID? = nil,
+		isPrivate: Bool = false,
+		origin: String? = nil
+	) -> WebKitSitePermissions.Request {
+		.init(
+			tabID: tab ?? tabID,
+			profileID: profile,
+			settingsProfileID: isPrivate ? opener : nil,
+			isPrivate: isPrivate,
+			origin: origin ?? site,
+			embedder: nil,
+			pageOrigin: origin ?? site,
+			permissions: permissions
+		)
+	}
+
+	@Test
+	internal func theSitesRuleThenTheProfilesDefaultThenChromiumsDecide() {
+		let listing = SiteSettings(
+			defaults: [.init(permission: .camera, setting: .block)],
+			exceptions: [
+				.init(origin: "https://meet.example", permission: .camera, setting: .allow),
+				.init(origin: "[*.]wide.example", permission: .popups, setting: .allow),
+			]
+		)
+		#expect(WebKitSitePermissions.setting(for: .camera, origin: "https://meet.example", in: listing) == .allow)
+		#expect(WebKitSitePermissions.setting(for: .camera, origin: "https://other.example", in: listing) == .block)
+		#expect(WebKitSitePermissions.setting(for: .microphone, origin: "https://other.example", in: listing) == .ask)
+		#expect(WebKitSitePermissions.setting(for: .popups, origin: "https://other.example", in: listing) == .block)
+		#expect(WebKitSitePermissions.setting(for: .popups, origin: "https://www.wide.example", in: listing) == .allow)
+	}
+
+	@Test
+	internal func originsAreTheSiteSettingsForm() {
+		#expect(WebKitSitePermissions.origin(of: URL(string: "https://Meet.Example:443/room?x")!) == "https://meet.example")
+		#expect(WebKitSitePermissions.origin(of: URL(string: "http://127.0.0.1:8080/")!) == "http://127.0.0.1:8080")
+		#expect(WebKitSitePermissions.origin(of: URL(string: "data:text/html,x")!) == nil)
+		#expect(WebKitSitePermissions.permissions(.cameraAndMicrophone) == [.camera, .microphone])
+	}
+
+	@Test
+	internal func allowedAndBlockedSitesAreAnsweredWithoutAPrompt() async {
+		let fixture = PermissionsFixture(listing: .init(exceptions: [
+			.init(origin: site, permission: .camera, setting: .allow),
+			.init(origin: site, permission: .microphone, setting: .block),
+		]))
+
+		#expect(await fixture.permissions.decide(request([.camera])))
+		#expect(await !fixture.permissions.decide(request([.microphone])))
+		#expect(await !fixture.permissions.decide(request([.camera, .microphone])))
+		#expect(fixture.prompts.isEmpty)
+		#expect(fixture.edits.isEmpty)
+	}
+
+	@Test
+	internal func aSiteThatAsksShowsThePromptAndAllowIsRemembered() async throws {
+		let fixture = PermissionsFixture(listing: .init(exceptions: [
+			.init(origin: site, permission: .camera, setting: .allow),
+		]))
+		let decision = Task { await fixture.permissions.decide(request([.camera, .microphone])) }
+		try await fixture.waitFor { !fixture.prompts.isEmpty }
+
+		// Only what isn't allowed yet is asked.
+		let token = try #require(fixture.prompts.last?.token)
+		let prompt = try #require(fixture.permissions.prompt(tabID, token: token))
+		#expect(prompt.permissions == ["microphone"])
+		#expect(prompt.requestingOrigin == site)
+		#expect(prompt.allowOnce)
+		#expect(fixture.permissions.prompt(tabID, token: token + 1) == nil)
+
+		#expect(fixture.permissions.answer(tabID, token: token, decision: .allow) == .answered)
+		#expect(await decision.value)
+		#expect(fixture.edits == [.setPermission(origin: site, .microphone, .allow)])
+
+		// Answered once, it's gone.
+		#expect(fixture.permissions.answer(tabID, token: token, decision: .allow) == .stale)
+		#expect(await fixture.permissions.decide(request([.microphone])))
+		#expect(fixture.prompts.count == 1)
+	}
+
+	@Test(arguments: [
+		(BrowserPagePermissionDecision.allowOnce, true, SitePermissionSetting?.none),
+		(.block, false, .block),
+		(.dismiss, false, nil),
+	])
+	internal func eachAnswerGrantsAndRemembersWhatItSays(
+		decision: BrowserPagePermissionDecision,
+		grants: Bool,
+		remembered: SitePermissionSetting?
+	) async throws {
+		let fixture = PermissionsFixture(listing: .init())
+		let answer = Task { await fixture.permissions.decide(request([.camera])) }
+		try await fixture.waitFor { !fixture.prompts.isEmpty }
+		let token = try #require(fixture.prompts.last?.token)
+
+		#expect(fixture.permissions.answer(tabID, token: token, decision: decision) == .answered)
+
+		#expect(await answer.value == grants)
+		#expect(fixture.edits == remembered.map { [.setPermission(origin: site, .camera, $0)] } ?? [])
+	}
+
+	@Test
+	internal func aNewerRequestOrALeavingPageWithdrawsThePrompt() async throws {
+		let fixture = PermissionsFixture(listing: .init())
+		let first = Task { await fixture.permissions.decide(request([.camera])) }
+		try await fixture.waitFor { fixture.prompts.count == 1 }
+		let second = Task { await fixture.permissions.decide(request([.microphone])) }
+		try await fixture.waitFor { fixture.prompts.count == 2 }
+
+		#expect(await !first.value)
+		let token = try #require(fixture.prompts.last?.token)
+		#expect(fixture.permissions.prompt(tabID, token: fixture.prompts[0].token) == nil)
+
+		// The same origin keeps it; another one withdraws it, and the app hears 0.
+		fixture.permissions.pageShows(URL(string: "https://meet.example/room/2"), in: tabID)
+		#expect(fixture.permissions.prompt(tabID, token: token) != nil)
+		fixture.permissions.pageShows(URL(string: "https://elsewhere.example/"), in: tabID)
+
+		#expect(await !second.value)
+		#expect(fixture.prompts.last?.token == 0)
+		#expect(fixture.edits.isEmpty)
+	}
+
+	@Test
+	internal func aPrivatePageTakesItsOpenersBlocksAndRemembersItsOwnAnswersOnlyForTheWindow() async throws {
+		let fixture = PermissionsFixture(listing: .init(exceptions: [
+			.init(origin: site, permission: .camera, setting: .allow),
+			.init(origin: site, permission: .microphone, setting: .block),
+		]))
+		#expect(await !fixture.permissions.decide(request([.microphone], isPrivate: true)))
+		#expect(fixture.prompts.isEmpty)
+		#expect(fixture.reads == [opener])
+
+		// The opener's grant isn't the window's: it asks.
+		let answer = Task { await fixture.permissions.decide(request([.camera], isPrivate: true)) }
+		try await fixture.waitFor { !fixture.prompts.isEmpty }
+		_ = fixture.permissions.answer(tabID, token: fixture.prompts[0].token, decision: .allow)
+		#expect(await answer.value)
+		#expect(fixture.edits.isEmpty)
+
+		#expect(await fixture.permissions.decide(request([.camera], isPrivate: true)))
+		#expect(fixture.prompts.count == 1)
+
+		fixture.permissions.endPrivateSession(profile)
+		let again = Task { await fixture.permissions.decide(request([.camera], isPrivate: true)) }
+		try await fixture.waitFor { fixture.prompts.count == 2 }
+		fixture.permissions.withdraw(tabID)
+		#expect(await !again.value)
+	}
+
+	@Test
+	internal func popUpsFollowTheSettingOnceItsRead() async throws {
+		let fixture = PermissionsFixture(listing: .init(exceptions: [
+			.init(origin: site, permission: .popups, setting: .allow),
+		]))
+		var changed: [Profile.ID] = []
+		fixture.permissions.onChange = { changed.append($0) }
+		let url = URL(string: "https://meet.example/room")!
+
+		// Not read yet: only a click opens one, and the read reports when it's done.
+		#expect(!fixture.permissions.allowsPopups(at: url, profile: profile, settingsProfile: nil))
+		try await fixture.waitFor { changed == [profile] }
+		#expect(fixture.permissions.allowsPopups(at: url, profile: profile, settingsProfile: nil))
+		#expect(!fixture.permissions.allowsPopups(at: URL(string: "https://other.example/")!, profile: profile, settingsProfile: nil))
+
+		// A change elsewhere is read again.
+		fixture.listing = .init()
+		fixture.permissions.settingsChanged(for: profile)
+		try await fixture.waitFor { changed.count == 2 }
+		#expect(!fixture.permissions.allowsPopups(at: url, profile: profile, settingsProfile: nil))
+	}
+
+	// MARK: - The router
+
+	@Test
+	internal func theRouterHandsAWebKitPagesPromptToTheAppAndTakesItsAnswer() async throws {
+		let chromium = SiteSettingsChromium(listing: .init())
+		let router = PageEngineRouter(
+			chromium: chromium.client,
+			chromiumSurface: .init(attach: { _, _ in }, detach: { _ in }),
+			pages: .init(stores: .inMemory)
+		)
+		router.siteCookies = { _, _, _ in [] }
+		var prompts: [(Tab.ID, UInt64)] = []
+		router.onPagePermissionPrompt = { prompts.append(($0, $1)) }
+		let netflix = "https://www.netflix.com"
+		let tab = Tab(
+			id: .init(rawValue: UUID()),
+			profileID: profile,
+			restoration: .init(title: "", url: URL(string: "https://www.netflix.com")!)
+		)
+		try await router.client.open(tab)
+		#expect(router.engine(tab.id) == .webKit)
+		let page = try #require(router.pages.page(tab.id))
+		#expect(page.mediaCapture != nil)
+		#expect(page.allowsPopups != nil)
+
+		let decision = Task { await router.sitePermissions.decide(request([.camera], tab: tab.id, origin: netflix)) }
+		for _ in 0 ..< 200 where prompts.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+		let token = try #require(prompts.last?.1)
+		#expect(prompts.last?.0 == tab.id)
+		#expect(router.client.pagePermissionPrompt(tab.id, token)?.permissions == ["camera"])
+
+		#expect(router.client.answerPagePermissionPrompt(tab.id, token, .allow, nil) == .answered)
+		#expect(await decision.value)
+		#expect(chromium.edits == [.setPermission(origin: netflix, .camera, .allow)])
+		#expect(router.client.answerPagePermissionPrompt(tab.id, token, .allow, nil) == .stale)
+
+		// Closing the tab withdraws a prompt still waiting.
+		let closing = Task { await router.sitePermissions.decide(request([.microphone], tab: tab.id, origin: netflix)) }
+		for _ in 0 ..< 200 where prompts.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
+		router.client.close(tab.id)
+		#expect(await !closing.value)
+		#expect(prompts.last?.1 == 0)
+	}
+
+	// MARK: - A real page
+
+	@Test
+	internal func aPageOpensAWindowWithoutAClickOnlyWhenItsSiteAllowsPopUps() async throws {
+		let server = try LoopbackPageServer(pages: [
+			"/opener": "<!doctype html><script>setTimeout(() => window.open('/popup'), 50)</script>",
+		])
+		let base = try await server.start()
+		defer { server.stop() }
+
+		for allows in [false, true] {
+			let page = WebKitPage(
+				tabID: .init(rawValue: UUID()),
+				profileID: profile,
+				isPrivate: true,
+				dataStore: .nonPersistent(),
+				returnsToChromium: false,
+				swipes: false
+			)
+			var asked: [URL?] = []
+			page.allowsPopups = { url in
+				asked.append(url)
+				return allows
+			}
+			var opened: [URL] = []
+			page.onNewTab = { url, _ in opened.append(url) }
+
+			page.load(base.appending(path: "opener"))
+			for _ in 0 ..< 100 where opened.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+
+			#expect(asked.first??.path() == "/opener")
+			#expect(opened.map { $0.path() } == (allows ? ["/popup"] : []))
+			#expect(page.webView.configuration.preferences.javaScriptCanOpenWindowsAutomatically == allows)
+			page.close()
+		}
+	}
+}
+
+@MainActor
+private final class PermissionsFixture {
+	internal var listing: SiteSettings
+	internal var reads: [Profile.ID] = []
+	internal var edits: [SiteSettingsEdit] = []
+	internal var prompts: [(tab: Tab.ID, token: UInt64)] = []
+	internal var permissions: WebKitSitePermissions!
+
+	internal init(listing: SiteSettings) {
+		self.listing = listing
+		permissions = .init(
+			read: { [weak self] profile in
+				self?.reads.append(profile)
+				return self?.listing
+			},
+			write: { [weak self] _, edit in
+				guard let self else { return nil }
+				self.edits.append(edit)
+				if case let .setPermission(origin?, permission, setting) = edit {
+					var exceptions = self.listing.exceptions.filter { $0.origin != origin || $0.permission != permission }
+					if let setting { exceptions.append(.init(origin: origin, permission: permission, setting: setting)) }
+					self.listing = .init(defaults: self.listing.defaults, exceptions: exceptions)
+				}
+				return self.listing
+			}
+		)
+		permissions.onPrompt = { [weak self] tab, token in self?.prompts.append((tab, token)) }
+	}
+
+	internal func waitFor(_ condition: @MainActor () -> Bool) async throws {
+		for _ in 0 ..< 200 where !condition() {
+			try await Task.sleep(for: .milliseconds(10))
+		}
+		#expect(condition())
+	}
+}
+
+/// A Chromium client with site settings and nothing else; WebKit pages need no Chromium page.
+@MainActor
+private final class SiteSettingsChromium {
+	internal var listing: SiteSettings
+	internal var edits: [SiteSettingsEdit] = []
+
+	internal init(listing: SiteSettings) {
+		self.listing = listing
+	}
+
+	internal var client: BrowserEngineClient {
+		var client = BrowserEngineClient(status: { .ready })
+		client.siteSettings = { [weak self] _ throws(SiteSettingsFailure) in
+			guard let self else { throw .unavailable }
+			return self.listing
+		}
+		client.changeSiteSettings = { [weak self] _, edit throws(SiteSettingsFailure) in
+			guard let self else { throw .unavailable }
+			self.edits.append(edit)
+			return self.listing
+		}
+		return client
+	}
+}
