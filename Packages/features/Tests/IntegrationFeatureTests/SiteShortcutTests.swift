@@ -198,6 +198,37 @@ extension IntegrationFeatureTests {
 		}
 	}
 
+	/// DEV-1341: while text is being edited, as in Google Docs, ⌘Z and ⇧⌘Z go to the page first
+	/// with Site's rules: the page undoes in script and there's never a toast, even just after
+	/// arriving; a plain field that leaves the key gets its native undo through Edit › Undo.
+	@Test(arguments: [PageFirstKey.undo, .redo])
+	internal func undoWhileEditingTextIsAlwaysTheSitesWithNoToast(_ action: PageFirstKey) async throws {
+		let now: LockIsolated<Date> = .init(.init(timeIntervalSinceReferenceDate: 1_000))
+		let state = siteShortcutState()
+		let store = TestStore(initialState: state) { AppFeature() } withDependencies: {
+			$0.date = .init { now.value }
+		}
+
+		expectNoDifference(PageFirstKey.undoResolution(editsText: true), .site)
+		expectNoDifference(PageFirstKey.undoResolution(editsText: false), .both)
+
+		await store.send(.siteShortcuts(.ui(.pageTookKeyFocus(Self.sitePage)))) {
+			$0.siteShortcuts.focus = .init(page: Self.sitePage, since: now.value)
+		}
+		now.withValue { $0.addTimeInterval(0.5) }
+		var pressed = press(action, at: 1, window: state.main.id, shortcut: action == .undo ? "⌘Z" : "⇧⌘Z")
+		pressed.resolution = PageFirstKey.undoResolution(editsText: true)
+		await store.send(.siteShortcuts(.ui(.pageFirstKeyPressed(pressed)))) {
+			$0.siteShortcuts.offered = [pressed]
+		}
+		#expect(store.state.siteShortcuts.letsThrough(pressed.key))
+		await store.send(.siteShortcuts(.ui(.pageUsedKey(pressed.key)))) {
+			$0.siteShortcuts.offered = []
+		}
+		#expect(store.state.siteShortcuts.notice == nil)
+		#expect(store.state.siteShortcuts.armed == nil)
+	}
+
 	@Test(arguments: [PageFirstKey.undo, .redo])
 	internal func undoJustAfterArrivingGoesToTheSiteOnceThenToArx(_ action: PageFirstKey) async throws {
 		let clock: TestClock<Duration> = .init()

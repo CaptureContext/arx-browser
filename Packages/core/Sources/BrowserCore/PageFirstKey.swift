@@ -11,7 +11,9 @@ public enum PageFirstKey: Equatable, Hashable, Sendable {
 	/// A command's current shortcut, whatever it's bound to, while its resolution isn't Arx.
 	case command(BrowserCommand)
 
-	/// ⌘Z, while no text is being edited in the page. Text keeps its own undo.
+	/// ⌘Z. While text is being edited the page gets it first too (DEV-1341): an editor that
+	/// draws its own text, as Google Docs does, undoes in script, and a plain field that leaves the
+	/// key gets its native undo through Edit › Undo.
 	case undo
 
 	/// ⇧⌘Z, likewise.
@@ -37,4 +39,12 @@ public enum PageFirstKey: Equatable, Hashable, Sendable {
 
 	/// How long a page must have had focus before it keeps ⌘Z and ⇧⌘Z without a toast.
 	public static let settledFocusInterval: TimeInterval = 2
+
+	/// How ⌘Z and ⇧⌘Z are shared with the page (DEV-1341). Both, while no text is being edited: a
+	/// canvas editor that uses them gets a toast until the person has settled on it. Site, while
+	/// text is: the page always gets them first and never a toast, as in Chrome and Safari, and a
+	/// key it leaves goes on to Edit › Undo or Redo, which undoes the typing natively.
+	public static func undoResolution(editsText: Bool) -> ShortcutConflictResolution {
+		editsText ? .site : .both
+	}
 }
