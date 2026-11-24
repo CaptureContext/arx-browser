@@ -194,6 +194,46 @@ internal struct WebKitPageUnloadTests {
 	}
 
 	@Test
+	internal func leaveHoldsOnlyForTheDocumentItWasAskedAbout() async throws {
+		let (page, questions) = try await page(
+			"<script>addEventListener('beforeunload', (event) => event.preventDefault())</script>"
+		)
+		defer { page.close() }
+
+		// While the first question is up, the page replaces its document with another that cancels.
+		var navigated = false
+		page.unload.present = { question, _ in
+			questions.asked.append(question)
+			if !navigated {
+				navigated = true
+				page.load(URL(string: "data:text/html,<title>Second</title><script>addEventListener('beforeunload', (event) => event.preventDefault())</script>")!)
+				try? await waitFor { page.webView.title == "Second" && !page.webView.isLoading }
+			}
+			return true
+		}
+
+		#expect(await page.permitsLeaving())
+		#expect(questions.asked.count == 2)
+	}
+
+	@Test
+	internal func cancelKeepsThePageThoughItsDocumentChanged() async throws {
+		let (page, questions) = try await page(
+			"<script>addEventListener('beforeunload', (event) => event.preventDefault())</script>"
+		)
+		defer { page.close() }
+		page.unload.present = { question, _ in
+			questions.asked.append(question)
+			page.load(URL(string: "data:text/html,<title>Second</title><p>Nothing to ask")!)
+			try? await waitFor { page.webView.title == "Second" && !page.webView.isLoading }
+			return false
+		}
+
+		#expect(await !page.permitsLeaving())
+		#expect(questions.asked.count == 1)
+	}
+
+	@Test
 	internal func aClosedPageLetsGo() async throws {
 		let (page, questions) = try await page(
 			"<script>addEventListener('beforeunload', (event) => event.preventDefault())</script>"

@@ -65,7 +65,20 @@ extension WebKitPage {
 		return holdsTypedInput ? .typed : .clean
 	}
 
+	/// A Leave holds only for the document it was asked about: when the page committed another one
+	/// meanwhile, that one is asked in turn. Cancel always keeps the page.
 	private func askLeaving() async -> Bool {
+		for _ in 0 ..< 3 {
+			let document = unload.document
+			guard await askLeavingOnce() else { return false }
+			guard unload.document != document else { return true }
+		}
+
+		// A page that keeps replacing its document isn't held, as one that doesn't answer.
+		return true
+	}
+
+	private func askLeavingOnce() async -> Bool {
 		guard !unload.requiresUse || unload.wasUsed || holdsTypedInput else { return true }
 
 		let answer: Bool
@@ -128,6 +141,7 @@ extension WebKitPage {
 	/// A new document in the main frame holds nothing typed yet; one WebKit restores from its
 	/// back/forward cache says again what it held.
 	internal func didCommitDocument() {
+		unload.document &+= 1
 		unload.wasUsed = false
 		unload.holdsTypedInput = false
 	}
@@ -184,6 +198,9 @@ internal final class WebKitPageUnload {
 	/// Whether the page is asked only once the person used it. Tests turn it off: a windowless
 	/// page never has the person's activation.
 	internal var requiresUse: Bool = true
+
+	/// Counts the main frame's committed documents, so an answer is held to the one it was about.
+	internal var document: UInt64 = 0
 
 	/// The person clicked or pressed a key in the page's current document, in any frame.
 	internal var wasUsed: Bool = false
