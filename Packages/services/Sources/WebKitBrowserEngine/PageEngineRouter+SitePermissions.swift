@@ -69,17 +69,19 @@ extension PageEngineRouter {
 			guard page.profileID == profile || settingsProfile == profile else { continue }
 
 			page.applyPopupSetting()
-			let url = page.webView.url
-			if
-				page.webView.cameraCaptureState != .none,
-				sitePermissions.blocks(.camera, at: url, profile: page.profileID, settingsProfile: settingsProfile, isPrivate: isPrivate)
-			{
+			func revokes(_ permission: SitePermission) -> Bool {
+				sitePermissions.revokes(
+					permission,
+					in: id,
+					profile: page.profileID,
+					settingsProfile: settingsProfile,
+					isPrivate: isPrivate
+				)
+			}
+			if page.webView.cameraCaptureState != .none, revokes(.camera) {
 				page.webView.setCameraCaptureState(.none, completionHandler: nil)
 			}
-			if
-				page.webView.microphoneCaptureState != .none,
-				sitePermissions.blocks(.microphone, at: url, profile: page.profileID, settingsProfile: settingsProfile, isPrivate: isPrivate)
-			{
+			if page.webView.microphoneCaptureState != .none, revokes(.microphone) {
 				page.webView.setMicrophoneCaptureState(.none, completionHandler: nil)
 			}
 		}

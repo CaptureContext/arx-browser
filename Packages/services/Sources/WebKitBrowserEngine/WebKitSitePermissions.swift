@@ -54,8 +54,21 @@ internal final class WebKitSitePermissions {
 
 	private var settings: [Profile.ID: SiteSettings] = [:]
 	private var reading: [Profile.ID: Task<SiteSettings?, Never>] = [:]
+
+	/// Moves on with each change to a profile's settings, so a read that started before it is
+	/// read again rather than kept.
+	private var settingsGenerations: [Profile.ID: UInt64] = [:]
 	private var pending: [Tab.ID: Pending] = [:]
 	private var lastToken: UInt64 = 0
+
+	/// The origin each tab's page shows, and a number that moves on whenever it changes or the
+	/// tab's page goes, so a request that waited for the settings is dropped when its document has.
+	private var shownOrigins: [Tab.ID: String] = [:]
+	private var documents: [Tab.ID: UInt64] = [:]
+
+	/// The origins each tab's page was granted the camera or microphone for, so a site blocked
+	/// later stops capturing, a frame's as well as the page's.
+	private var grants: [Tab.ID: [SitePermission: Set<String>]] = [:]
 
 	/// Each private profile's answers, by origin, while its window lasts.
 	private var sessionRules: [Profile.ID: [String: [SitePermission: SitePermissionSetting]]] = [:]
@@ -75,20 +88,33 @@ internal final class WebKitSitePermissions {
 		if let cached = settings[profile] { return cached }
 		if let task = reading[profile] { return await task.value }
 
-		let task = Task { [read] in await read(profile) }
+		let task = Task { [weak self] in await self?.load(profile) }
 		reading[profile] = task
 		let listing = await task.value
 		reading[profile] = nil
-		if let listing { store(listing, for: profile) }
 		return listing
 	}
 
+	/// Reads the profile's settings until no change arrived during the read.
+	private func load(_ profile: Profile.ID) async -> SiteSettings? {
+		while true {
+			let generation = settingsGenerations[profile, default: 0]
+			let listing = await read(profile)
+			guard settingsGenerations[profile, default: 0] == generation else { continue }
+			if let listing { store(listing, for: profile) }
+			return listing
+		}
+	}
+
 	/// The profile's site settings changed somewhere (Settings, the site menu, automation, a
-	/// Chromium page's prompt): read them again when they were read before.
+	/// Chromium page's prompt): read them again when they were read before or are being read.
 	internal func settingsChanged(for profile: Profile.ID) {
-		guard settings[profile] != nil else { return }
+		guard settings[profile] != nil || reading[profile] != nil else { return }
+		settingsGenerations[profile, default: 0] &+= 1
 		settings[profile] = nil
-		Task { [weak self] in _ = await self?.siteSettings(for: profile) }
+		if reading[profile] == nil {
+			Task { [weak self] in _ = await self?.siteSettings(for: profile) }
+		}
 	}
 
 	private func store(
@@ -132,19 +158,21 @@ internal final class WebKitSitePermissions {
 
 	// MARK: - Camera and microphone
 
-	/// Whether the site settings now block `permission` for a page at `url`, so a page capturing
-	/// when they change stops.
-	internal func blocks(
+	/// Whether the site settings now block `permission` for an origin the tab's page was granted
+	/// it for, the page's own or a frame's, so a page capturing when they change stops.
+	internal func revokes(
 		_ permission: SitePermission,
-		at url: URL?,
+		in tabID: Tab.ID,
 		profile: Profile.ID,
 		settingsProfile: Profile.ID?,
 		isPrivate: Bool
 	) -> Bool {
-		guard let url, let origin = Self.origin(of: url) else { return false }
-		if isPrivate, sessionRules[profile]?[origin]?[permission] == .block { return true }
-		guard let listing = settings[settingsProfile ?? profile] else { return false }
-		return Self.setting(for: permission, origin: origin, in: listing) == .block
+		let listing = settings[settingsProfile ?? profile]
+		return grants[tabID]?[permission, default: []].contains { origin in
+			if isPrivate, sessionRules[profile]?[origin]?[permission] == .block { return true }
+			guard let listing else { return false }
+			return Self.setting(for: permission, origin: origin, in: listing) == .block
+		} ?? false
 	}
 
 	/// The answer to a page's request: the site's settings when they allow or block, and the
@@ -152,7 +180,11 @@ internal final class WebKitSitePermissions {
 	internal func decide(_ request: Request) async -> Bool {
 		guard !request.permissions.isEmpty else { return false }
 
+		let document = documents[request.tabID, default: 0]
 		let listing = await siteSettings(for: request.settingsProfileID ?? request.profileID)
+
+		// The page left, or the tab closed, while the settings were read.
+		guard document == documents[request.tabID, default: 0] else { return false }
 		var asked: [SitePermission] = []
 		for permission in request.permissions {
 			let setting = setting(for: permission, request: request, listing: listing)
@@ -162,16 +194,16 @@ internal final class WebKitSitePermissions {
 			case .ask: asked.append(permission)
 			}
 		}
-		guard !asked.isEmpty else { return true }
+		guard !asked.isEmpty else { return grant(request) }
 
 		let decision = await prompt(request, asking: asked)
 		switch decision {
 		case .allow:
 			await remember(.allow, for: asked, request: request)
-			return true
+			return grant(request)
 
 		case .allowOnce:
-			return true
+			return grant(request)
 
 		case .block:
 			await remember(.block, for: asked, request: request)
@@ -182,23 +214,27 @@ internal final class WebKitSitePermissions {
 		}
 	}
 
-	/// What decides `permission` for the request: a private window's own answer first, then the
-	/// site settings it follows.
+	/// Notes what the page was granted, for the site settings to take back, and grants it.
+	private func grant(_ request: Request) -> Bool {
+		for permission in request.permissions {
+			grants[request.tabID, default: [:]][permission, default: []].insert(request.origin)
+		}
+		return true
+	}
+
+	/// What decides `permission` for the request: the site settings, and for a private window its
+	/// opener's blocks first, then its own answers.
 	private func setting(
 		for permission: SitePermission,
 		request: Request,
 		listing: SiteSettings?
 	) -> SitePermissionSetting {
-		if request.isPrivate, let answer = sessionRules[request.profileID]?[request.origin]?[permission] {
-			return answer
-		}
-		guard let listing else { return .ask }
-
-		let setting = Self.setting(for: permission, origin: request.origin, in: listing)
+		let inherited = listing.map { Self.setting(for: permission, origin: request.origin, in: $0) }
+		guard request.isPrivate else { return inherited ?? .ask }
 
 		// A private window takes its opener's blocks, never its grants.
-		if request.isPrivate, setting == .allow { return .ask }
-		return setting
+		if inherited == .block { return .block }
+		return sessionRules[request.profileID]?[request.origin]?[permission] ?? .ask
 	}
 
 	/// The site's rule, then the profile's default, then Chromium's own default: ask, and for
@@ -227,6 +263,9 @@ internal final class WebKitSitePermissions {
 		for permission in permissions {
 			guard let listing = await write(request.profileID, .setPermission(origin: request.origin, permission, setting))
 			else { continue }
+
+			// Newer than any read still running.
+			settingsGenerations[request.profileID, default: 0] &+= 1
 			store(listing, for: request.profileID)
 		}
 	}
@@ -285,9 +324,12 @@ internal final class WebKitSitePermissions {
 		return .answered
 	}
 
-	/// Dismisses the tab's prompt, which the page then doesn't get: the tab closed, left WebKit,
-	/// or another request took its place.
+	/// The tab's page went: it closed or left WebKit. Its prompt is dismissed, a request still
+	/// reading the settings is dropped, and what it was granted is forgotten.
 	internal func withdraw(_ tabID: Tab.ID) {
+		documents[tabID, default: 0] &+= 1
+		shownOrigins[tabID] = nil
+		grants[tabID] = nil
 		withdraw(tabID, announces: true)
 	}
 
@@ -300,15 +342,20 @@ internal final class WebKitSitePermissions {
 		if announces { onPrompt?(tabID, 0) }
 	}
 
-	/// The tab's page now shows `url`: a prompt for another origin goes.
+	/// The tab's page now shows `url`: on another origin, a prompt or request for the one it left
+	/// goes, and so do its grants.
 	internal func pageShows(
 		_ url: URL?,
 		in tabID: Tab.ID
 	) {
-		guard let waiting = pending[tabID] else { return }
 		let origin = url.flatMap(Self.origin(of:))
-		guard origin != waiting.request.pageOrigin else { return }
-		withdraw(tabID)
+		if shownOrigins[tabID] != origin {
+			shownOrigins[tabID] = origin
+			documents[tabID, default: 0] &+= 1
+			grants[tabID] = nil
+		}
+		guard let waiting = pending[tabID], origin != waiting.request.pageOrigin else { return }
+		withdraw(tabID, announces: true)
 	}
 
 	/// A private window's profile was released: its answers go with it.

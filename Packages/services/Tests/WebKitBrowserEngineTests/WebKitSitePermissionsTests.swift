@@ -175,6 +175,75 @@ internal struct WebKitSitePermissionsTests {
 	}
 
 	@Test
+	internal func aPrivateWindowsOwnGrantGivesWayToItsOpenersLaterBlock() async throws {
+		let fixture = PermissionsFixture(listing: .init())
+		let answer = Task { await fixture.permissions.decide(request([.camera], isPrivate: true)) }
+		try await fixture.waitFor { !fixture.prompts.isEmpty }
+		_ = fixture.permissions.answer(tabID, token: fixture.prompts[0].token, decision: .allow)
+		#expect(await answer.value)
+
+		fixture.listing = .init(exceptions: [.init(origin: site, permission: .camera, setting: .block)])
+		fixture.permissions.settingsChanged(for: opener)
+
+		#expect(await !fixture.permissions.decide(request([.camera], isPrivate: true)))
+		#expect(fixture.prompts.count == 1)
+	}
+
+	@Test
+	internal func aBlockTakesBackWhatAFrameWasGranted() async throws {
+		let frame = "https://widget.example"
+		let fixture = PermissionsFixture(listing: .init(exceptions: [
+			.init(origin: frame, permission: .microphone, setting: .allow),
+		]))
+		var framed = request([.microphone], origin: frame)
+		framed.pageOrigin = site
+		#expect(await fixture.permissions.decide(framed))
+		#expect(!fixture.permissions.revokes(.microphone, in: tabID, profile: profile, settingsProfile: nil, isPrivate: false))
+
+		fixture.listing = .init(exceptions: [.init(origin: frame, permission: .microphone, setting: .block)])
+		fixture.permissions.settingsChanged(for: profile)
+		_ = await fixture.permissions.siteSettings(for: profile)
+
+		#expect(fixture.permissions.revokes(.microphone, in: tabID, profile: profile, settingsProfile: nil, isPrivate: false))
+		#expect(!fixture.permissions.revokes(.camera, in: tabID, profile: profile, settingsProfile: nil, isPrivate: false))
+		#expect(!fixture.permissions.revokes(.microphone, in: .init(rawValue: UUID()), profile: profile, settingsProfile: nil, isPrivate: false))
+
+		// A page on another origin keeps nothing it was granted.
+		fixture.permissions.pageShows(URL(string: "https://elsewhere.example/"), in: tabID)
+		#expect(!fixture.permissions.revokes(.microphone, in: tabID, profile: profile, settingsProfile: nil, isPrivate: false))
+	}
+
+	@Test
+	internal func aRequestWhosePageWentWhileTheSettingsWereReadIsDropped() async throws {
+		let fixture = PermissionsFixture(listing: .init())
+		fixture.readDelay = .milliseconds(200)
+		fixture.permissions.pageShows(URL(string: "https://meet.example/"), in: tabID)
+		let answer = Task { await fixture.permissions.decide(request([.camera])) }
+		try await fixture.waitFor { !fixture.reads.isEmpty }
+
+		fixture.permissions.withdraw(tabID)
+
+		#expect(await !answer.value)
+		#expect(fixture.prompts.allSatisfy { $0.token == 0 })
+		#expect(fixture.permissions.prompt(tabID, token: 1) == nil)
+	}
+
+	@Test
+	internal func aChangeDuringAReadIsReadAgain() async throws {
+		let fixture = PermissionsFixture(listing: .init())
+		fixture.readDelay = .milliseconds(200)
+		let first = Task { await fixture.permissions.siteSettings(for: profile) }
+		try await fixture.waitFor { fixture.reads.count == 1 }
+
+		fixture.listing = .init(exceptions: [.init(origin: site, permission: .popups, setting: .allow)])
+		fixture.permissions.settingsChanged(for: profile)
+
+		#expect(await first.value == fixture.listing)
+		#expect(fixture.reads.count == 2)
+		#expect(fixture.permissions.allowsPopups(at: URL(string: site), profile: profile, settingsProfile: nil))
+	}
+
+	@Test
 	internal func popUpsFollowTheSettingOnceItsRead() async throws {
 		let fixture = PermissionsFixture(listing: .init(exceptions: [
 			.init(origin: site, permission: .popups, setting: .allow),
@@ -282,6 +351,9 @@ internal struct WebKitSitePermissionsTests {
 private final class PermissionsFixture {
 	internal var listing: SiteSettings
 	internal var reads: [Profile.ID] = []
+
+	/// How long a read takes; it answers the listing as it was when it started.
+	internal var readDelay: Duration?
 	internal var edits: [SiteSettingsEdit] = []
 	internal var prompts: [(tab: Tab.ID, token: UInt64)] = []
 	internal var permissions: WebKitSitePermissions!
@@ -290,8 +362,11 @@ private final class PermissionsFixture {
 		self.listing = listing
 		permissions = .init(
 			read: { [weak self] profile in
-				self?.reads.append(profile)
-				return self?.listing
+				guard let self else { return nil }
+				self.reads.append(profile)
+				let listing = self.listing
+				if let delay = self.readDelay { try? await Task.sleep(for: delay) }
+				return listing
 			},
 			write: { [weak self] _, edit in
 				guard let self else { return nil }
