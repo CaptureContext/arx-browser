@@ -288,7 +288,54 @@ internal struct PagePictureInPictureDragArea: NSViewRepresentable {
 		internal override var mouseDownCanMoveWindow: Bool { false }
 
 		internal override func mouseDown(with event: NSEvent) {
-			(window as? any PagePictureInPictureMoving)?.pictureInPictureMover?.track(event)
+			let mover = (window as? any PagePictureInPictureMoving)?.pictureInPictureMover
+
+			// The top edge and top corners resize, as the other edges do (DEV-1342); then the
+			// window settles in its corner, as after any resize.
+			if let window, let edge = resizeEdge(at: event.locationInWindow, in: window) {
+				edge.track(event, in: window)
+				mover?.settle(velocity: .zero)
+				return
+			}
+			mover?.track(event)
+		}
+
+		internal override func resetCursorRects() {
+			super.resetCursorRects()
+			guard let window else { return }
+
+			let width = window.frame.width
+			let band = PagePictureInPictureResize.band
+			let corner = PagePictureInPictureResize.corner
+			let rects: [(CGRect, PagePictureInPictureResize)] = [
+				(.init(x: 0, y: 0, width: corner, height: band), .topLeft),
+				(.init(x: corner, y: 0, width: width - corner * 2, height: band), .top),
+				(.init(x: width - corner, y: 0, width: corner, height: band), .topRight),
+			]
+			for (rect, edge) in rects {
+				// From the window's top edge, in this view's coordinates.
+				let top = window.contentView.map { $0.bounds.height } ?? window.frame.height
+				let windowRect = CGRect(x: rect.minX, y: top - rect.maxY, width: rect.width, height: rect.height)
+				addCursorRect(convert(windowRect, from: nil).intersection(bounds), cursor: edge.cursor)
+			}
+		}
+
+		internal override func viewDidMoveToWindow() {
+			super.viewDidMoveToWindow()
+			window?.invalidateCursorRects(for: self)
+		}
+
+		internal override func setFrameSize(_ newSize: NSSize) {
+			super.setFrameSize(newSize)
+			window?.invalidateCursorRects(for: self)
+		}
+
+		private func resizeEdge(
+			at point: CGPoint,
+			in window: NSWindow
+		) -> PagePictureInPictureResize? {
+			let height = window.contentView?.bounds.height ?? window.frame.height
+			return PagePictureInPictureResize.edge(fromTop: height - point.y, x: point.x, width: window.frame.width)
 		}
 	}
 }
