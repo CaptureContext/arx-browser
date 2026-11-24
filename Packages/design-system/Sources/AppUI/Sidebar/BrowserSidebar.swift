@@ -74,6 +74,15 @@ public struct BrowserSidebar: View {
 	@SwiftUI.State
 	private var newTabFrame: CGRect
 
+	/// Where the selected row is, for the button that scrolls back to it. Only the button reads
+	/// it, so a scroll or a row laid out doesn't run this view's body (DEV-1235).
+	@SwiftUI.State
+	private var selectedRowTracker: SidebarSelectedRowTracker = .init()
+
+	/// Presses of the button that scrolls back to the selected row.
+	@SwiftUI.State
+	private var selectedRowRequests: Int = 0
+
 	@SwiftUI.State
 	private var dropPlacement: SidebarDropPlacement?
 
@@ -323,7 +332,13 @@ public struct BrowserSidebar: View {
 				.onChange(of: rowReveal) { _, reveal in
 					guard let reveal else { return }
 					withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) {
-						proxy.scrollTo(reveal.id)
+						proxy.scrollTo(rowID(containing: reveal.id))
+					}
+				}
+				.onChange(of: selectedRowRequests) {
+					guard let selectedID else { return }
+					withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) {
+						proxy.scrollTo(rowID(containing: selectedID))
 					}
 				}
 
@@ -375,7 +390,32 @@ public struct BrowserSidebar: View {
 		} action: { [scrollEdges] _, progress in
 			scrollEdges.footer = progress
 		}
+		.onScrollGeometryChange(for: SidebarSelectedRowPlacement.self) {
+			[tracker = selectedRowTracker, selectedID, estimate = selectedRowEstimate] geometry in
+			let top: CGFloat = geometry.contentOffset.y + geometry.contentInsets.top
+			let bottom: CGFloat = geometry.contentOffset.y + geometry.containerSize.height - geometry.contentInsets.bottom
+			let measured: CGRect? = tracker.frame.flatMap { $0.id == selectedID ? $0.frame : nil }
+			return .init(
+				side: .side(of: estimate == nil ? nil : measured ?? estimate, visible: top ... max(top, bottom)),
+				topInset: geometry.contentInsets.top
+			)
+		} action: { [tracker = selectedRowTracker, reduceMotion] old, new in
+			// It comes in with a bounce and goes at once.
+			var transaction = Transaction(
+				animation: new.side != old.side && new.side != .visible && !reduceMotion
+				? SidebarSelectedRowButton.appearance
+				: nil
+			)
+			transaction.disablesAnimations = new.side == .visible
+			withTransaction(transaction) { tracker.placement = new }
+		}
 		.safeAreaInset(edge: .top, spacing: 0) { pinnedHeader }
+		.overlay(alignment: .top) {
+			SidebarSelectedRowOverlay(tracker: selectedRowTracker, side: .above) { selectedRowRequests &+= 1 }
+		}
+		.overlay(alignment: .bottom) {
+			SidebarSelectedRowOverlay(tracker: selectedRowTracker, side: .below) { selectedRowRequests &+= 1 }
+		}
 		.clipped()
 		.onHover { sidebarHovered = $0 }
 		.background { SidebarFooterOverlapReport(edges: scrollEdges) }
@@ -633,6 +673,32 @@ public struct BrowserSidebar: View {
 	/// A pending new tab takes over the highlight until the command bar resolves it.
 	private var highlightedID: SidebarItem.ID? { isNewTabPending ? nil : selectedID }
 
+	/// The row that shows `id`: its own, or the Split View row it's a member of, which takes its
+	/// first member's ID.
+	private func rowID(containing id: SidebarItem.ID) -> SidebarItem.ID {
+		(visibleSavedRows + openRows).first { $0.item.contains(id) }?.item.id ?? id
+	}
+
+	/// About where the selected row is in the list, for while the lazy stack hasn't built it; its
+	/// measured frame wins once it has. Nil while it isn't in the list at all, as a Favorite, or
+	/// the list doesn't scroll to it, as a collapsed space or a Library column.
+	private var selectedRowEstimate: CGRect? {
+		guard let selectedID, isExpanded, !isColumn else { return nil }
+
+		let pitch: CGFloat = BrowserMetrics.Row.height + BrowserMetrics.Row.spacing
+		let saved = visibleSavedRows
+		let index: Int
+		if let savedIndex = saved.firstIndex(where: { $0.item.contains(selectedID) }) {
+			index = savedIndex
+		} else if let openIndex = openRows.firstIndex(where: { $0.item.contains(selectedID) }) {
+			// The divider and New Tab come first.
+			index = saved.count + 2 + openIndex
+		} else {
+			return nil
+		}
+		return CGRect(x: 0, y: CGFloat(index) * pitch, width: 1, height: pitch)
+	}
+
 	private var highlightedSplitIDs: Set<SidebarItem.ID> { isNewTabPending ? [] : splitIDs }
 
 	private func isHighlighted(_ item: SidebarItem) -> Bool {
@@ -701,6 +767,17 @@ public struct BrowserSidebar: View {
 		measured: Bool
 	) -> some View {
 		measuredRow(row.item, depth: row.depth, isPartlyRevealed: row.isPartlyRevealed, measured: measured && !row.isFolded)
+
+			// Where the selected row is, for the button that scrolls back to it.
+			.background {
+				if !row.isFolded, let selectedID, row.item.contains(selectedID) {
+					Color.clear.onGeometryChange(for: CGRect.self) { [dropCoordinateSpace] geometry in
+						geometry.frame(in: .named(dropCoordinateSpace))
+					} action: { [tracker = selectedRowTracker] frame in
+						tracker.frame = .init(id: selectedID, frame: frame)
+					}
+				}
+			}
 
 			// The space below it, which folds with it.
 			.padding(.bottom, BrowserMetrics.Row.spacing)
