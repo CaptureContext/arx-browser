@@ -426,7 +426,7 @@ public final class PageEngineRouter {
 
 		case let .historyEntry(entry): page.goToEntry(entry)
 
-		case let .find(text, forward, _): await page.find(text, forward: forward)
+		case let .find(text, forward, newSession): await page.find(text, forward: forward, newSession: newSession)
 
 		case .stopFind: page.stopFind()
 
