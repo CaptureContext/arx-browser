@@ -34,6 +34,10 @@ public final class WebKitDownloads: NSObject {
 	/// A WebKit transfer: the download running now, if any, and what Resume needs.
 	private struct Transfer {
 		var source: Source
+
+		/// Where WebKit writes: the record's target, or a hidden file beside it when the person
+		/// chose to replace a file that's there, which takes its place once the download finishes.
+		var partial: URL
 		var resumeData: Data?
 		var progress: NSKeyValueObservation?
 	}
@@ -88,7 +92,16 @@ public final class WebKitDownloads: NSObject {
 	internal func endPrivateSession(_ profileID: Profile.ID) {
 		for (id, transfer) in transfers where id.profileID == profileID && transfer.source.isPrivate {
 			stop(id)
+			try? FileManager.default.removeItem(at: transfer.partial)
 			transfers[id] = nil
+		}
+
+		// Those still waiting for a folder or the person's answer never get listed.
+		for (key, source) in pendingSources where source.profileID == profileID && source.isPrivate {
+			if let download = running[key]?.download {
+				detach(download)
+				download.cancel { _ in }
+			}
 		}
 		ledger.removePrivate(of: profileID)
 		publish()
@@ -164,20 +177,51 @@ public final class WebKitDownloads: NSObject {
 				knownTabSpaces[tab.id] = name
 			}
 		}
-		ledger.configure(profileIDs: Set(organization.profiles.map(\.id))) { id in
+		let profileIDs = Set(organization.profiles.map(\.id))
+		let kept: (Profile.ID) -> Profile.ID = { id in
 			.init(rawValue: ProfileStorageAliases.shared.profileID(forStorage: id.rawValue))
 		}
+
+		// A transfer of a profile merged into another goes on under the kept one (DEV-1216); one
+		// of a deleted profile stops. The ledger then moves or drops their records.
+		if !profileIDs.isEmpty {
+			for (id, transfer) in transfers where !transfer.source.isPrivate && !profileIDs.contains(id.profileID) {
+				let keptID = kept(id.profileID)
+				guard keptID != id.profileID, profileIDs.contains(keptID) else {
+					if ledger.records[id]?.status == .inProgress {
+						stop(id)
+						try? FileManager.default.removeItem(at: transfer.partial)
+					}
+					transfers[id] = nil
+					continue
+				}
+				let moved = BrowserDownload.ID(profileID: keptID, guid: id.guid)
+				var transfer = transfer
+				transfer.source.profileID = keptID
+				transfers[id] = nil
+				transfers[moved] = transfer
+				for (key, entry) in running where entry.transfer == id {
+					running[key] = (entry.download, moved)
+				}
+			}
+			for (key, source) in pendingSources where !source.isPrivate && !profileIDs.contains(source.profileID) {
+				let keptID = kept(source.profileID)
+				pendingSources[key]?.profileID = profileIDs.contains(keptID) ? keptID : source.profileID
+			}
+		}
+		ledger.configure(profileIDs: profileIDs, kept: kept)
 		publish()
 	}
 
 	// MARK: - Actions
 
 	private func cancel(_ id: BrowserDownload.ID) throws {
-		guard let record = ledger.records[id], record.status == .inProgress
+		guard ledger.records[id]?.status == .inProgress
 		else { throw BrowserDownloadsClient.Failure.missingDownload }
 
 		stop(id)
 		transfers[id]?.resumeData = nil
+		let partial = transfers[id]?.partial
 		ledger.update(id) { record in
 			record.status = .cancelled
 			record.isPaused = false
@@ -185,10 +229,9 @@ public final class WebKitDownloads: NSObject {
 			record.canResume = false
 		}
 
-		// The partial file is Arx's, under a name it picked; nothing can finish it now.
-		if let target = record.target, target.isFileURL {
-			try? FileManager.default.removeItem(at: target)
-		}
+		// The partial file is Arx's, under a name it picked or beside the file it would replace;
+		// nothing can finish it now.
+		if let partial { try? FileManager.default.removeItem(at: partial) }
 		publish()
 	}
 
@@ -423,24 +466,33 @@ extension WebKitDownloads: WKDownloadDelegate {
 		let key = ObjectIdentifier(download)
 
 		// A resumed transfer saves where it saved before.
-		if let id = running[key]?.transfer { return ledger.records[id]?.target }
-		guard let source = pendingSources[key] else { return nil }
+		if let id = running[key]?.transfer { return transfers[id]?.partial }
+		guard let asked = pendingSources[key] else { return nil }
 
-		let settings = await settings(source.profileID, source.isPrivate)
+		let settings = await settings(asked.profileID, asked.isPrivate)
 		let folder = settings?.directory
 			?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
 			?? FileManager.default.homeDirectoryForCurrentUser
 		try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 		let proposed = Self.freeDestination(for: suggestedFilename, in: folder)
 		let destination: URL? = settings?.asksWhereToSave == true
-		? await chooseDestination(proposed, source.window)
+		? await chooseDestination(proposed, asked.window)
 		: proposed
 
-		// Cancelled while it waited for the folder or the person.
-		guard running[key] != nil, let destination else {
+		// Cancelled while it waited for the folder or the person, or its private session ended.
+		guard running[key] != nil, let source = pendingSources[key], let destination else {
 			detach(download)
 			return nil
 		}
+
+		// WebKit writes only to a file that isn't there: a file the person chose to replace stays
+		// until the download has finished.
+		let partial = FileManager.default.fileExists(atPath: destination.path(percentEncoded: false))
+		? Self.freeDestination(
+			for: "." + destination.lastPathComponent + ".download",
+			in: destination.deletingLastPathComponent()
+		)
+		: destination
 
 		let id = BrowserDownload.ID(profileID: source.profileID, guid: Self.guidPrefix + makeGUID())
 		let tab = source.isPrivate ? nil : source.tabID
@@ -462,17 +514,32 @@ extension WebKitDownloads: WKDownloadDelegate {
 		)
 		pendingSources[key] = nil
 		running[key] = (download, id)
-		transfers[id] = .init(source: source)
+		transfers[id] = .init(source: source, partial: partial)
 		ledger.insert(record)
 		observeProgress(download, id)
 		publish()
-		return destination
+		return partial
 	}
 
 	public func downloadDidFinish(_ download: WKDownload) {
 		guard let id = running.removeValue(forKey: ObjectIdentifier(download))?.transfer else { return }
 		transfers[id]?.progress = nil
 		transfers[id]?.resumeData = nil
+		if let partial = transfers[id]?.partial, let target = ledger.records[id]?.target, partial != target {
+			do {
+				_ = try FileManager.default.replaceItemAt(target, withItemAt: partial)
+			} catch {
+				try? FileManager.default.removeItem(at: partial)
+				ledger.update(id) { record in
+					record.status = .interrupted
+					record.interruptReason = Self.fileFailed
+					record.canPause = false
+					record.canResume = false
+				}
+				publish()
+				return
+			}
+		}
 		ledger.update(id) { record in
 			record.status = .complete
 			if record.totalBytes > 0 { record.receivedBytes = record.totalBytes }

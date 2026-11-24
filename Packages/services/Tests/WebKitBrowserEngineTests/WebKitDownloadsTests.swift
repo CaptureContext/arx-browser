@@ -400,4 +400,89 @@ internal struct WebKitDownloadsTests {
 		#expect(done.filename == "chosen.bin")
 		#expect(FileManager.default.fileExists(atPath: folder.appending(path: "chosen.bin").path))
 	}
+
+	@Test
+	internal func replacingAFileThePersonChoseKeepsItUntilTheDownloadFinishes() async throws {
+		let folder = try temporaryDirectory()
+		defer { try? FileManager.default.removeItem(at: folder) }
+		let existing = folder.appending(path: "existing.bin")
+		try Data("old".utf8).write(to: existing)
+		let server = try LoopbackFileServer(size: 5_000)
+		defer { server.stop() }
+		let base = try await server.start()
+
+		let downloads = WebKitDownloads()
+		let page = page(downloads: downloads, folder: folder, asks: true)
+		defer { page.close() }
+		downloads.chooseDestination = { _, _ in existing }
+
+		page.load(base.appending(path: "plain"))
+		let done = try await waitFor(downloads) { $0.status == .complete }
+		#expect(done.target == existing)
+		#expect(done.filename == "existing.bin")
+		#expect(try Data(contentsOf: existing) == LoopbackFileServer.payload(0 ..< 5_000))
+		#expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["existing.bin"])
+	}
+
+	@Test
+	internal func aPrivateSessionThatEndsWhileTheDownloadWaitsListsNothing() async throws {
+		let folder = try temporaryDirectory()
+		defer { try? FileManager.default.removeItem(at: folder) }
+		let server = try LoopbackFileServer(size: 5_000)
+		defer { server.stop() }
+		let base = try await server.start()
+
+		let downloads = WebKitDownloads()
+		let page = WebKitPage(
+			tabID: .init(rawValue: UUID()),
+			profileID: profileID,
+			isPrivate: true,
+			dataStore: .nonPersistent(),
+			returnsToChromium: false,
+			swipes: false
+		)
+		defer { page.close() }
+		page.onDownload = { page, download in
+			downloads.adopt(download, from: .init(tabID: page.tabID, profileID: page.profileID, isPrivate: true))
+		}
+		let (asked, asking) = AsyncStream<Void>.makeStream()
+		let (answer, answering) = AsyncStream<Void>.makeStream()
+		downloads.settings = { _, _ in .init(directory: folder, asksWhereToSave: true, defaultDirectory: folder) }
+		downloads.chooseDestination = { proposed, _ in
+			asking.yield()
+			for await _ in answer { break }
+			return proposed
+		}
+
+		page.load(base.appending(path: "plain"))
+		for await _ in asked { break }
+		downloads.endPrivateSession(profileID)
+		answering.yield()
+		try await Task.sleep(for: .milliseconds(500))
+		#expect(downloads.ledger.records.isEmpty)
+		#expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
+	}
+
+	@Test
+	internal func aDeletedProfilesRunningDownloadStops() async throws {
+		let folder = try temporaryDirectory()
+		defer { try? FileManager.default.removeItem(at: folder) }
+		let server = try LoopbackFileServer(size: 2_000_000, chunks: 100, delay: .milliseconds(40))
+		defer { server.stop() }
+		let base = try await server.start()
+
+		let downloads = WebKitDownloads()
+		let page = page(downloads: downloads, folder: folder)
+		defer { page.close() }
+
+		page.load(base.appending(path: "file"))
+		_ = try await waitFor(downloads) { $0.status == .inProgress && $0.receivedBytes > 0 }
+		let other = Profile(id: .init(rawValue: UUID()), name: "Other")
+		try await downloads.client.configure(.init(profiles: [other]))
+		#expect(downloads.ledger.records.isEmpty)
+		#expect(downloads.client.activeCount() == 0)
+		try await Task.sleep(for: .milliseconds(300))
+		#expect(downloads.ledger.records.isEmpty)
+		#expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
+	}
 }
