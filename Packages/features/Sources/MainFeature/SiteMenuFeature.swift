@@ -142,6 +142,10 @@ public struct SiteMenuFeature {
 		/// the Hidden Elements section. Off by default.
 		public var hideElementEnabled: Bool
 
+		/// Whether WebKit pages translate: only with the `ARX_TRANSLATE` feature flag, whose
+		/// scripts run in a world of their own (DEV-1356). Set by the app.
+		public var translatesWebKitPages: Bool
+
 		/// The filters that hide elements on the page's site, read when the menu opens (DEV-1019);
 		/// nil while they're read or when Hide Element isn't available for the page.
 		public var hiddenElements: [String]?
@@ -190,6 +194,7 @@ public struct SiteMenuFeature {
 			self._general = SharedReader(.general)
 			self.devices = []
 			self.hideElementEnabled = false
+			self.translatesWebKitPages = false
 			self.hiddenElements = nil
 			self.pageLanguage = nil
 			self.translatedTabs = [:]
@@ -200,11 +205,13 @@ public struct SiteMenuFeature {
 		}
 
 		/// The Translate row (DEV-904): a translated tab, or a page in another language than the
-		/// person's that isn't a Never translate site. WebKit pages have it too (DEV-1356).
+		/// person's that isn't a Never translate site. WebKit pages have it with the feature flag
+		/// (DEV-1356).
 		fileprivate var translationRow: SiteMenu.Translation? {
 			guard
 				let context,
 				!context.isPrivate,
+				!context.usesWebKit || translatesWebKitPages,
 				let tabID = context.tabID
 			else { return nil }
 
@@ -451,7 +458,7 @@ public struct SiteMenuFeature {
 				loadExtensions(&state),
 				loadSettings(&state),
 				observe(context.profileID),
-				host.shows(.translation) ? detectLanguage(context) : .none,
+				host.shows(.translation) && (!context.usesWebKit || state.translatesWebKitPages) ? detectLanguage(context) : .none,
 				host.shows(.hiddenElements)
 				? loadHiddenElements(context, blocksContent: state.hideElementEnabled && state.general.blocksContent)
 				: .none

@@ -420,7 +420,9 @@ internal struct WebKitPagesTests {
 			profileID: Self.profile,
 			usesWebKit: true
 		)
-		let store = TestStore(initialState: SiteMenuFeature.State()) { SiteMenuFeature() } withDependencies: {
+		var state = SiteMenuFeature.State()
+		state.translatesWebKitPages = true
+		let store = TestStore(initialState: state) { SiteMenuFeature() } withDependencies: {
 			$0.browserEngine.evaluateTranslationScript = { tabID, _, _, _ in
 				read.withValue { $0.append(tabID) }
 				return .value(#"{"lang":"fr","text":"Bonjour tout le monde"}"#)
@@ -439,6 +441,11 @@ internal struct WebKitPagesTests {
 		#expect(read.value == [Self.tab])
 		#expect(store.state.pageLanguage == "fr")
 		#expect(store.state.menu?.translation?.isTranslated == false)
+
+		// Without the feature flag a WebKit page isn't translated, so the row stays away.
+		var off = store.state
+		off.translatesWebKitPages = false
+		#expect(off.menu?.translation == nil)
 	}
 
 	@Test

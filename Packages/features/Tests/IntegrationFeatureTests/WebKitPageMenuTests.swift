@@ -23,6 +23,10 @@ internal struct WebKitPageMenuTests {
 		state.main.viewer.item.navigation = .init(url: page)
 		state.main.viewer.item.navigation.title = "Netflix"
 		state.main.viewer.item.navigation.engine = .webKit
+
+		// The `ARX_TRANSLATE` feature flag, on by default, as the app publishes it.
+		state.translationFeatureFlag = true
+		state.main.pageTranslationEnabled = true
 		let source = try #require(state.captureSource(for: .window(state.main.id)))
 		return (state, source)
 	}
@@ -41,9 +45,14 @@ internal struct WebKitPageMenuTests {
 	/// DEV-1356: Translate Page from a WebKit page's menu translates that tab, as the View menu's.
 	@Test
 	internal func translateFromTheWebKitPageMenuTranslatesTheTab() async throws {
-		var (state, source) = try state()
-		state.translationFeatureFlag = true
+		let (state, source) = try state()
 		#expect(state.pageMenuCommands(showing: source.tabID).contains(.translatePage))
+
+		// Without the feature flag a WebKit page isn't translated: no Translate Page.
+		var off = state
+		off.translationFeatureFlag = false
+		off.main.pageTranslationEnabled = false
+		#expect(!off.pageMenuCommands(showing: source.tabID).contains(.translatePage))
 
 		let store = TestStore(initialState: state) { AppFeature() } withDependencies: {
 			$0.pageEngines = PageEngineClient(engine: { _ in .webKit })
