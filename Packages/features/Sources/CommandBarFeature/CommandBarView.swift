@@ -45,6 +45,12 @@ public struct CommandBarView: View {
 				store.send(.ui(.tabPressed))
 				return true
 			},
+			// → at the end of the text fills the field with the highlighted result (DEV-1343).
+			onAcceptCompletion: {
+				guard store.state.highlightedCompletion != nil else { return false }
+				store.send(.ui(.completionAccepted))
+				return true
+			},
 			onDeleteWhenEmpty: { store.send(.ui(.deletedWhenEmpty)) },
 			// Clicking the hint is pressing Tab, so it can never disagree with the key.
 			onAskAgent: store.state.showsAgentHint ? { store.send(.ui(.tabPressed)) } : nil,

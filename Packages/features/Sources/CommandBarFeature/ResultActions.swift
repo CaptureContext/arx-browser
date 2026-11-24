@@ -113,6 +113,13 @@ extension CommandBarFeature.State {
 		return entries.first { $0.presentation.id == selectedID }
 	}
 
+	/// What → puts in the field with the highlighted result (DEV-1343), when it differs from what's
+	/// typed.
+	public var highlightedCompletion: String? {
+		guard let completion = selectedEntry?.completion, completion != query else { return nil }
+		return completion
+	}
+
 	/// The result the open panel belongs to.
 	public var actionPanelEntry: CommandBarFeature.Entry? {
 		guard let actionPanel else { return nil }

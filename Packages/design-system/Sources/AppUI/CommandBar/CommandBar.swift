@@ -233,6 +233,7 @@ public struct CommandBar: View {
 	/// The site a scoped search searches, shown in the field while the search is scoped (DEV-1311).
 	private var scopeIcon: SidebarItem.SiteIcon?
 	private var onTab: () -> Bool
+	private var onAcceptCompletion: (() -> Bool)?
 	private var onDeleteWhenEmpty: (() -> Void)?
 	private var onAskAgent: (() -> Void)?
 	private var focusRequest: Int
@@ -321,6 +322,7 @@ public struct CommandBar: View {
 		self.inputSymbol = "magnifyingglass"
 		self.scopeIcon = nil
 		self.onTab = { false }
+		self.onAcceptCompletion = nil
 		self.onDeleteWhenEmpty = nil
 		self.onAskAgent = nil
 		self.focusRequest = 0
@@ -353,6 +355,7 @@ public struct CommandBar: View {
 		inputSymbol: String = "magnifyingglass",
 		scopeIcon: SidebarItem.SiteIcon? = nil,
 		onTab: @escaping () -> Bool = { false },
+		onAcceptCompletion: (() -> Bool)? = nil,
 		onDeleteWhenEmpty: (() -> Void)? = nil,
 		onAskAgent: (() -> Void)? = nil,
 		focusRequest: Int = 0,
@@ -384,6 +387,7 @@ public struct CommandBar: View {
 		self.inputSymbol = inputSymbol
 		self.scopeIcon = scopeIcon
 		self.onTab = onTab
+		self.onAcceptCompletion = onAcceptCompletion
 		self.onDeleteWhenEmpty = onDeleteWhenEmpty
 		self.onAskAgent = onAskAgent
 		self.focusRequest = focusRequest
@@ -537,6 +541,7 @@ public struct CommandBar: View {
 			placeholder: placeholder,
 			fontSize: style.inputFontSize,
 			onTab: onTab,
+			onAcceptCompletion: onAcceptCompletion,
 			onDeleteWhenEmpty: onDeleteWhenEmpty,
 			onMove: moveSelection,
 			onShortcut: onShortcut,

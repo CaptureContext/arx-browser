@@ -953,6 +953,10 @@ public struct CommandBarFeature {
 			case dismissed
 			case tabPressed
 
+			/// → with the caret at the end of the text: the highlighted result's text, address or
+			/// name goes into the field, and the results follow it as if typed (DEV-1343).
+			case completionAccepted
+
 			/// ⌫ in an already-empty field, outside text composition: removes a search scope,
 			/// then closes the bar like Esc when the setting allows it.
 			case deletedWhenEmpty
@@ -1151,6 +1155,11 @@ public struct CommandBarFeature {
 			state.siteSearchKeyword = nil
 			state.selectedID = state.entries.first?.presentation.id
 			return .merge(stop, stopPageText(&state))
+		}
+
+		Pullback(\.ui.completionAccepted) { state in
+			guard let completion = state.highlightedCompletion else { return .none }
+			return .send(.ui(.queryChanged(completion)))
 		}
 
 		Pullback(\.ui.queryChanged) { state, query in
@@ -1506,6 +1515,26 @@ extension CommandBarFeature.State {
 }
 
 extension CommandBarFeature.Entry {
+	/// What → puts in the field with this result highlighted (DEV-1343): a search suggestion's
+	/// text, a page's, tab's or history entry's address, or a command's, setting's, space's or
+	/// folder's name. Nil for the rest, such as the search for what's typed, which is the text
+	/// already.
+	public var completion: String? {
+		switch intent {
+		case .open(let url):
+			if presentation.id.hasPrefix("suggestion-") { return presentation.title }
+			return isSearch ? nil : url.absoluteString
+		case .openHistory(let selection):
+			return selection.url.absoluteString
+		case .selectTab:
+			return presentation.siteIcon?.pageURL.absoluteString
+		case .command, .disabledCommand, .newFolder, .toggleSidebar, .undo, .openSettings, .selectSpace, .revealFolder:
+			return presentation.title
+		case .useShortcut, .openInNewTab, .openInPeek, .openInLittleArx, .copyURL, .copyText:
+			return nil
+		}
+	}
+
 	/// Tabs and pages, as opposed to commands and spaces, which only appear on a text match.
 	internal var isDestination: Bool {
 		switch intent {
