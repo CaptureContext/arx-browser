@@ -258,7 +258,9 @@ public struct SiteMenuFeature {
 				guard ordinary, settingsAvailable, let origin else { return nil }
 				guard let settings else { return [] }
 
-				return SitePermission.allCases.map { settings.menuRow($0, origin: origin) }
+				return SitePermission.allCases
+					.filter { !context.usesWebKit || !SiteMenuFeature.webKitIgnores.contains($0) }
+					.map { settings.menuRow($0, origin: origin) }
 			}()
 			let zoom = context.zoomHost.flatMap { settings?.zoom(for: $0) }
 			let blocksContent: Bool? = {
@@ -304,7 +306,8 @@ public struct SiteMenuFeature {
 				: nil,
 				darkPage: context.darkPage,
 				unreadBadges: unreadBadgesRow,
-				devices: ordinary ? devices.map { grant in
+				// WebKit pages have no WebUSB, WebHID, Web Serial or Web Bluetooth (DEV-1360).
+				devices: ordinary && !context.usesWebKit ? devices.map { grant in
 					.init(id: grant.id, name: grant.name, symbol: grant.kind.symbol)
 				} : nil,
 				hiddenElements: ordinary && hideElementEnabled && general.blocksContent ? hiddenElements.map { filters in
@@ -1381,6 +1384,11 @@ extension SiteMenuFeature {
 	/// Whether `url` opens in WebKit as the router decides it (DEV-1151): a FairPlay site the
 	/// helper can play now stays in Chromium under "FairPlay in the tab" though the list covers
 	/// it (DEV-1144); without the bridge, or after a failed track, the list decides.
+	/// The permissions a WebKit page never asks Arx about, so their rows would change nothing
+	/// there (DEV-1360): WebKit answers location and clipboard reads with its own prompts, and
+	/// a WebKit page has no web notifications.
+	internal static let webKitIgnores: Set<SitePermission> = [.location, .notifications, .clipboard]
+
 	internal static func opensInWebKit(
 		_ url: URL,
 		_ preferences: WebKitPagePreferences,

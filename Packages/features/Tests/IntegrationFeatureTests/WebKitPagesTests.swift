@@ -448,6 +448,52 @@ internal struct WebKitPagesTests {
 		#expect(off.menu?.translation == nil)
 	}
 
+	/// DEV-1360: a WebKit page's site menu shows its site's zoom and Reset Zoom takes it away, as
+	/// on a Chromium tab; the router applies both to the page. Permission rows a WebKit page never
+	/// asks Arx about, and the devices WebKit can't reach, stay away.
+	@Test
+	internal func aWebKitPagesSiteMenuShowsItsZoomAndOnlyRowsThatWorkThere() async throws {
+		let edits = LockIsolated<[SiteSettingsEdit]>([])
+		let settings = SiteSettings(
+			defaults: SitePermission.allCases.map { .init(permission: $0, setting: $0 == .popups ? .block : .ask) },
+			zoom: [.init(host: "www.netflix.com", factor: 1.5)]
+		)
+		let context = SiteMenuFeature.Context(
+			url: URL(string: "https://www.netflix.com/browse")!,
+			tabID: Self.tab,
+			profileID: Self.profile,
+			usesWebKit: true
+		)
+		var state = SiteMenuFeature.State()
+		state.context = context
+		state.settings = settings
+		state.settingsAvailable = true
+		state.devices = [.init(kind: .usb, origin: "https://www.netflix.com", key: "1", name: "Key")]
+		let store = TestStore(initialState: state) { SiteMenuFeature() } withDependencies: {
+			$0.browserEngine.changeSiteSettings = { _, edit in
+				edits.withValue { $0.append(edit) }
+				return .init(defaults: settings.defaults)
+			}
+		}
+		store.exhaustivity = .off
+
+		let menu = try #require(store.state.menu)
+		expectNoDifference(menu.zoom, 1.5)
+		expectNoDifference(menu.permissions?.map(\.permission), [.camera, .microphone, .popups])
+		#expect(menu.devices == nil)
+
+		// The same page in Chromium keeps every row.
+		var chromium = store.state
+		chromium.context?.usesWebKit = false
+		expectNoDifference(chromium.menu?.permissions?.map(\.permission), SitePermission.allCases)
+		#expect(chromium.menu?.devices?.count == 1)
+
+		await store.send(.ui(.menu(.resetZoom)))
+		await store.receive(\.event.settingsApplied)
+		expectNoDifference(edits.value, [.setZoom(host: "www.netflix.com", factor: nil)])
+		expectNoDifference(store.state.menu?.zoom, nil)
+	}
+
 	@Test
 	internal func settingsEditsTheList() async throws {
 		let state = SettingsFeature.State()
