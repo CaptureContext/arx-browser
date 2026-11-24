@@ -251,8 +251,8 @@ public struct ChromePalette: Equatable, Sendable {
 			)
 		case (.sidebar, true):
 			.init(
-				top: .init(red: 0.152941, green: 0.152941, blue: 0.180392),
-				bottom: .init(red: 0.172549, green: 0.156863, blue: 0.180392)
+				top: .init(red: 0.122941, green: 0.122941, blue: 0.150392),
+				bottom: .init(red: 0.142549, green: 0.126863, blue: 0.150392)
 			)
 		case (.page, false):
 			.init(
