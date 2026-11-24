@@ -119,6 +119,39 @@ internal struct TabInsertionOrderTests {
 		expectNoDifference(store.state.sidebar.organization.folders[0].children, [.tab(Source.folder.tabID)])
 	}
 
+	// MARK: - Reveal
+
+	/// A tab chosen on purpose scrolls into view in the sidebar; a copy just made does too, though
+	/// it isn't selected.
+	@Test
+	internal func aChosenTabAndADuplicateAreRevealed() async throws {
+		let store = mainStore(selecting: regular[0])
+		#expect(store.state.sidebar.rowReveal == nil)
+
+		await store.send(.ui(.selectTab(regular[2])))
+		let chosen = try #require(store.state.sidebar.rowReveal)
+		expectNoDifference(chosen.id, .tab(regular[2].rawValue))
+
+		await store.send(.ui(.selectTab(regular[2])))
+		let again = try #require(store.state.sidebar.rowReveal)
+		#expect(again.serial != chosen.serial)
+
+		await store.send(.ui(.duplicateTab(regular[0])))
+		await store.finish()
+		let copy = try #require(store.state.sidebar.space.unpinnedTabs.first { !regular.contains($0) })
+		expectNoDifference(store.state.sidebar.rowReveal?.id, .tab(copy.rawValue))
+		expectNoDifference(store.state.sidebar.selectedTab?.id, regular[2])
+	}
+
+	/// Choosing a space isn't choosing a tab: the space comes back scrolled where it was left.
+	@Test
+	internal func choosingASpaceRevealsNothing() async throws {
+		let store = mainStore(selecting: regular[0])
+		await store.send(.sidebar(.ui(.spaceSelected(spaceID))))
+		await store.finish()
+		#expect(store.state.sidebar.rowReveal == nil)
+	}
+
 	// MARK: - Open in a split
 
 	@Test

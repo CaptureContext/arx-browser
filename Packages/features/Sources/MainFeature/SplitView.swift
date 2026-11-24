@@ -320,6 +320,7 @@ internal struct SplitView {
 						organization.placeOpenedTab(copy.id, inSpaceAt: index, opener: tab.id)
 					}
 					state.knownTabIDs.insert(copy.id)
+					state.sidebar.revealRow(copy.id)
 
 					// The copy's first page takes the tab's back/forward history (DEV-878). The pane
 					// keeps its tab: duplicating makes a copy, it doesn't switch to it.

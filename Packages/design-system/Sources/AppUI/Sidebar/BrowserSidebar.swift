@@ -22,6 +22,7 @@ public struct BrowserSidebar: View {
 	private let isNewTabPending: Bool
 	private let canClearTabs: Bool
 	private let pinnedHeight: CGFloat
+	private let rowReveal: SidebarScrollReveal?
 	private let onAction: (SidebarAction) -> Void
 	private let onDragAtEdge: (SidebarDragEdge) -> Void
 	private let spaceMenu: AnyView?
@@ -161,6 +162,7 @@ public struct BrowserSidebar: View {
 		isNewTabPending: Bool = false,
 		canClearTabs: Bool = true,
 		pinnedHeight: CGFloat = 0,
+		rowReveal: SidebarScrollReveal? = nil,
 		spaceMenu: AnyView? = nil,
 		showsPinnedHint: Bool = true,
 		canRenameSpace: Bool = true,
@@ -178,6 +180,7 @@ public struct BrowserSidebar: View {
 		self.isNewTabPending = isNewTabPending
 		self.canClearTabs = canClearTabs
 		self.pinnedHeight = pinnedHeight
+		self.rowReveal = rowReveal
 		self.onAction = onAction
 		self.onDragAtEdge = onDragAtEdge
 		self.spaceMenu = spaceMenu
@@ -241,6 +244,7 @@ public struct BrowserSidebar: View {
 							.foregroundStyle(isNewTabPending ? BrowserTheme.text : BrowserTheme.secondary)
 						}
 					}
+					.id(SidebarNewTabScrollID())
 					.onGeometryChange(for: CGRect.self) { [dropCoordinateSpace] geometry in
 						geometry.frame(in: .named(dropCoordinateSpace))
 					} action: { newTabFrame = $0 }
@@ -311,6 +315,23 @@ public struct BrowserSidebar: View {
 					guard let id else { return }
 					withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) {
 						proxy.scrollTo(id)
+					}
+				}
+
+				// A tab chosen on purpose, or a copy just made, scrolls into view by as little as it
+				// takes; a row already in view stays put.
+				.onChange(of: rowReveal) { _, reveal in
+					guard let reveal else { return }
+					withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) {
+						proxy.scrollTo(reveal.id)
+					}
+				}
+
+				// ⌘T: New Tab, which highlights while the command bar opens for it, comes into view.
+				.onChange(of: isNewTabPending) { _, isPending in
+					guard isPending, !isColumn else { return }
+					withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) {
+						proxy.scrollTo(SidebarNewTabScrollID())
 					}
 				}
 			}
@@ -1166,3 +1187,6 @@ internal struct SidebarFooterOverlapKey: PreferenceKey {
 		value = max(value, nextValue())
 	}
 }
+
+/// The New Tab button's place in a space's list, for scrolling to it.
+private struct SidebarNewTabScrollID: Hashable {}

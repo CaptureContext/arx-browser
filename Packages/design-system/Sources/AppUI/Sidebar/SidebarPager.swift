@@ -161,6 +161,9 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 	/// Where the window's background reads which spaces the sidebar stands between (DEV-1310).
 	private let reveal: SidebarSpaceReveal?
 
+	/// A row to scroll into view, handed only to its own space's page.
+	private let rowReveal: SidebarScrollReveal?
+
 	/// A space's appearance over its profile's, which its page takes on while another space is
 	/// selected; nil leaves every page the window's.
 	private let spaceAppearance: ((UUID) -> AppearanceOverride?)?
@@ -247,6 +250,7 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 		spaceCreation: SidebarSpaceCreation? = nil,
 		spaceReselections: Int = 0,
 		reveal: SidebarSpaceReveal? = nil,
+		rowReveal: SidebarScrollReveal? = nil,
 		spaceAppearance: ((UUID) -> AppearanceOverride?)? = nil,
 		onSelectSpace: @escaping (UUID) -> Void,
 		onRevealSpace: @escaping (_ spaceID: UUID?, _ isLanding: Bool) -> Void = { _, _ in },
@@ -259,6 +263,7 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 		self.space = space
 		self.spaceReselections = spaceReselections
 		self.reveal = reveal
+		self.rowReveal = rowReveal
 		self.spaceAppearance = spaceAppearance
 		self.selectedSpaceID = selectedSpaceID
 		self.onSelectSpace = onSelectSpace
@@ -718,6 +723,7 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 			let showsPinnedHint: Bool = !hasPinnedItem
 			let pageHeight: CGFloat = geometry.size.height
 			let footerHeight: CGFloat = footerHeight
+			let rowReveal: SidebarScrollReveal? = rowReveal
 			let footerAnimation: Animation? = reduceMotion ? nil : SidebarFooterInset.animation
 			let drags: SidebarPagerDrags = drags
 			let mounts: SidebarPagerMounts = mounts
@@ -749,6 +755,7 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 							isNewTabPending: isNewTabPending && space.id == selectedSpaceID,
 							canClearTabs: canClearTabs,
 							pinnedHeight: pinnedHeights[index],
+							rowReveal: rowReveal?.spaceID == space.id ? rowReveal : nil,
 							spaceMenu: spaceMenu.map { menu in { menu(space.id) } },
 							showsPinnedHint: showsPinnedHint,
 							canRenameSpace: canRenameSpaces,

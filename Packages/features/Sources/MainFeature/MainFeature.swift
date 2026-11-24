@@ -856,6 +856,7 @@ public struct MainFeature {
 					// The selection stays: duplicating makes a copy, it doesn't switch to it.
 					organization.placeOpenedTab(id, inSpaceAt: index, opener: source.id)
 				}
+				state.sidebar.revealRow(id)
 
 				// The copy's first page takes the tab's back/forward history (DEV-878).
 				return .concatenate(
@@ -962,6 +963,7 @@ public struct MainFeature {
 				guard state.sidebar.windowShows(id) else { return .send(.delegate(.selectTabInOtherWindow(id))) }
 
 				state.sidebar.select(id)
+				state.sidebar.revealRow(id)
 				return .merge(
 					state.viewerSynchronization(selected: state.sidebar.selectedTab, paneID: state.viewer.activePaneID),
 					.send(.delegate(.organizationChanged(state.sidebar.organization)))
@@ -1208,6 +1210,7 @@ public struct MainFeature {
 						_ = state.gatherTabForPane(id)
 					}
 					state.sidebar.select(id)
+					state.sidebar.revealRow(id)
 
 				case let .selectSpace(id):
 					// Another space slides in first and is selected once the slide lands, as from
@@ -1539,6 +1542,7 @@ public struct MainFeature {
 			organization.spaces[index].selectedTabID = tabID
 			if let anchor { try? organization.gatherForSplit([tabID], joining: anchor) }
 		}
+		state.sidebar.revealRow(tabID)
 		return .merge(
 			state.viewerSynchronization(selected: state.sidebar.selectedTab, paneID: paneID),
 			.send(.delegate(.organizationChanged(state.sidebar.organization)))

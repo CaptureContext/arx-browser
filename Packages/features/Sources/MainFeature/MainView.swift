@@ -301,6 +301,7 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 							spaceCreation: spaceCreation,
 							spaceReselections: store.sidebar.spaceReselections,
 							reveal: spaceReveal,
+							rowReveal: store.sidebar.rowReveal,
 							spaceAppearance: { [store] id in
 								store.sidebar.organization.appearance(ofSpace: .init(rawValue: id))
 							},

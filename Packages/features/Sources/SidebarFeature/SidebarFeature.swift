@@ -77,6 +77,10 @@ public struct SidebarFeature {
 		/// no selection: the sidebar leaves the Create a Space page for it (DEV-1126).
 		public var spaceReselections: Int = 0
 
+		/// The row the space's list scrolls into view next: a tab chosen on purpose or a copy just
+		/// made, never a space switch (`revealRow(_:)`).
+		public var rowReveal: SidebarScrollReveal?
+
 		/// How many times each pin or Favorite was reset to its saved page, which shakes its row
 		/// (DEV-1225). Empty with `ARX_PIN_RESET_SHAKE` off.
 		public var resetPulses: [SidebarItem.ID: Int] = [:]

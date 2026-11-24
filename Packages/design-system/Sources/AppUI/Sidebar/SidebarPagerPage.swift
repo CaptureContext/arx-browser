@@ -56,6 +56,7 @@ internal struct SidebarPagerPage: View {
 	private let isNewTabPending: Bool
 	private let canClearTabs: Bool
 	private let pinnedHeight: CGFloat
+	private let rowReveal: SidebarScrollReveal?
 	private let spaceMenu: (() -> AnyView)?
 	private let showsPinnedHint: Bool
 	private let canRenameSpace: Bool
@@ -73,6 +74,7 @@ internal struct SidebarPagerPage: View {
 		isNewTabPending: Bool,
 		canClearTabs: Bool,
 		pinnedHeight: CGFloat,
+		rowReveal: SidebarScrollReveal?,
 		spaceMenu: (() -> AnyView)?,
 		showsPinnedHint: Bool,
 		canRenameSpace: Bool,
@@ -85,6 +87,7 @@ internal struct SidebarPagerPage: View {
 		self.isNewTabPending = isNewTabPending
 		self.canClearTabs = canClearTabs
 		self.pinnedHeight = pinnedHeight
+		self.rowReveal = rowReveal
 		self.spaceMenu = spaceMenu
 		self.showsPinnedHint = showsPinnedHint
 		self.canRenameSpace = canRenameSpace
@@ -106,6 +109,7 @@ internal struct SidebarPagerPage: View {
 				isNewTabPending: isNewTabPending,
 				canClearTabs: canClearTabs,
 				pinnedHeight: pinnedHeight,
+				rowReveal: rowReveal,
 				hasSpaceMenu: spaceMenu != nil,
 				showsPinnedHint: showsPinnedHint,
 				canRenameSpace: canRenameSpace,
@@ -129,6 +133,7 @@ private struct SidebarPageContent: View, Equatable {
 	private let isNewTabPending: Bool
 	private let canClearTabs: Bool
 	private let pinnedHeight: CGFloat
+	private let rowReveal: SidebarScrollReveal?
 	private let hasSpaceMenu: Bool
 	private let showsPinnedHint: Bool
 	private let canRenameSpace: Bool
@@ -140,6 +145,7 @@ private struct SidebarPageContent: View, Equatable {
 		isNewTabPending: Bool,
 		canClearTabs: Bool,
 		pinnedHeight: CGFloat,
+		rowReveal: SidebarScrollReveal?,
 		hasSpaceMenu: Bool,
 		showsPinnedHint: Bool,
 		canRenameSpace: Bool,
@@ -155,6 +161,7 @@ private struct SidebarPageContent: View, Equatable {
 		self.isNewTabPending = isNewTabPending
 		self.canClearTabs = canClearTabs
 		self.pinnedHeight = pinnedHeight
+		self.rowReveal = rowReveal
 		self.hasSpaceMenu = hasSpaceMenu
 		self.showsPinnedHint = showsPinnedHint
 		self.canRenameSpace = canRenameSpace
@@ -173,6 +180,7 @@ private struct SidebarPageContent: View, Equatable {
 			isNewTabPending: isNewTabPending,
 			canClearTabs: canClearTabs,
 			pinnedHeight: pinnedHeight,
+			rowReveal: rowReveal,
 			spaceMenu: hasSpaceMenu ? AnyView(SidebarRelayedMenu(relay: relay)) : nil,
 			showsPinnedHint: showsPinnedHint,
 			canRenameSpace: canRenameSpace,
@@ -190,6 +198,7 @@ private struct SidebarPageContent: View, Equatable {
 		&& lhs.isNewTabPending == rhs.isNewTabPending
 		&& lhs.canClearTabs == rhs.canClearTabs
 		&& lhs.pinnedHeight == rhs.pinnedHeight
+		&& lhs.rowReveal == rhs.rowReveal
 		&& lhs.hasSpaceMenu == rhs.hasSpaceMenu
 		&& lhs.showsPinnedHint == rhs.showsPinnedHint
 		&& lhs.canRenameSpace == rhs.canRenameSpace

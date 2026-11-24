@@ -197,6 +197,7 @@ extension MainFeature.State {
 			sidebar.selectSpace(space)
 		}
 		sidebar.select(entry.tabID)
+		sidebar.revealRow(entry.tabID)
 		if sidebar.spaceID != previousSpace { isLibraryOpen = false }
 		return .merge(
 			viewerSynchronization(selected: sidebar.selectedTab, paneID: viewer.activePaneID),

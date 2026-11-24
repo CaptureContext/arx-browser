@@ -180,6 +180,7 @@ internal struct TabArchiving {
 				state.sidebar.organization = updated
 				if let tab = opened.first {
 					state.sidebar.select(tab.id)
+					state.sidebar.revealRow(tab.id)
 					return .send(.synchronizeSelecting(tab.id))
 				}
 				return .send(.synchronize)
