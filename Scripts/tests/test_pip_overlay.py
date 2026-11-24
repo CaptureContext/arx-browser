@@ -153,6 +153,12 @@ class PipOverlayTests(unittest.TestCase):
         self.assertIn("kStraightProgressIndicatorSize = gfx::SizeF(10, 10);", progress)
         self.assertIn("kStraightProgressIndicatorGap = 0.0f;", progress)
 
+    def test_a_double_click_on_the_video_returns_it_to_its_tab(self):
+        views = "".join(after for relative, _, after in pip_overlay.patches() if relative == pip_overlay.VIEWS)
+        self.assertIn("event->GetClickCount() == 2", views)
+        self.assertIn("views::Button::AsButton(target)", views)
+        self.assertIn("kCloseWindowAndFocusOpener", views)
+
     def test_settles_follow_the_target_screen_and_display_changes(self):
         motion = (PACKAGE / "Native/pip/arx_pip_window_motion.mm").read_text()
         self.assertIn("[screen displayLinkWithTarget:self", motion)

@@ -820,6 +820,32 @@ assert CONTROLS != CONTROLS_DEV1295 and CONTROLS.count("ArxRoundHighlight(") == 
 
 
 def patches():
+    # A double-click on the video, not on a control, returns it to its tab, as
+    # Back to Tab does (Max, 24 November).
+    yield VIEWS, """    case ui::EventType::kMousePressed:
+      // Hide the live caption dialog if it's visible and the user clicks
+""", """    case ui::EventType::kMousePressed:
+      // Arx: a double-click on the video, not on a control or the bar,
+      // returns it to its tab, as Back to Tab does.
+      if (event->GetClickCount() == 2 && event->IsOnlyLeftMouseButton() &&
+          GetRootView()) {
+        views::View* target =
+            GetRootView()->GetEventHandlerForPoint(event->location());
+        const bool on_control =
+            views::Button::AsButton(target) ||
+            (target && progress_view_ && progress_view_->Contains(target));
+        if (!on_control) {
+          PictureInPictureWindowManager::GetInstance()
+              ->ExitPictureInPictureViaWindowUi(
+                  PictureInPictureWindowManager::UiBehavior::
+                      kCloseWindowAndFocusOpener);
+          event->SetHandled();
+          return;
+        }
+      }
+      // Hide the live caption dialog if it's visible and the user clicks
+"""
+
     # The scrubber's knob is a white circle on the bar, as in Figma (Arx
     # Browser, 470:50566), not Chromium's upright pill set off by a gap. Arx
     # draws no other media controls with this view.
