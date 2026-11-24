@@ -809,6 +809,13 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 		)
 		if showsWebKitPages { startFairPlay(document: document) }
 
+		// The swipe's history list on a WebKit page shows each entry's icon (DEV-1278) from the
+		// profile's icons, as the sidebar's rows do: one Chromium has never seen is fetched from
+		// its site. WebKitPages never asks for a private page.
+		webKitPages.siteIcons = { [siteIcons] profile, url in
+			siteIcons.icons(.init(profileID: profile, pageURL: url))
+		}
+
 		// The Widevine answer is the engine's, read at launch from Arx's defaults (DEV-1144).
 		Self.storeWidevineAnswer(document.preferences.webKitPages.answersWidevine)
 		_ = document.observe(origin: nil) { old, new in
