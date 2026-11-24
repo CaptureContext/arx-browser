@@ -399,7 +399,9 @@ internal final class WebKitHistorySwipe {
 			return Task { [weak self] in
 				for await png in stream {
 					guard let self, !Task.isCancelled else { return }
-					guard let png, let image = NSImage(data: png) else { continue }
+
+					// None, or none any more: the profile forgot it, and the globe returns.
+					let image = png.flatMap(NSImage.init(data:))
 					iconCache[url] = image
 					panel?.setIcon(image, at: list.indices.filter { list[$0].url == url })
 				}

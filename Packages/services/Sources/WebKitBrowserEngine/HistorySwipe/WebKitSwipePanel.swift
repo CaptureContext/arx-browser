@@ -202,9 +202,10 @@ internal final class WebKitSwipePanel {
 	/// The rows' icons, nearest first; nil where a globe stands in.
 	internal var rowIcons: [NSImage?] { self.rows.map(\.icon) }
 
-	/// An icon that arrived after the list opened (DEV-1278), for the rows at `indices`.
+	/// An icon that arrived after the list opened (DEV-1278), for the rows at `indices`; nil puts
+	/// the globe back.
 	internal func setIcon(
-		_ icon: NSImage,
+		_ icon: NSImage?,
 		at indices: [Int]
 	) {
 		for index in indices where self.rows.indices.contains(index) {

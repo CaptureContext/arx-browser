@@ -255,6 +255,42 @@ internal struct WebKitHistorySwipeTests {
 		#expect(fixture.performed.isEmpty)
 	}
 
+	/// DEV-1278: an icon the profile forgets goes from the list and from the next swipe's.
+	@Test
+	internal func anIconTheProfileForgetsGoes() async throws {
+		let fixture = Fixture()
+		let one = URL(string: "https://one.example/")!
+		fixture.list = [.init(title: "One", navigation: .entry(-1), url: one)]
+		var forget: AsyncStream<Data?>.Continuation?
+		fixture.swipe.icons = { _, _ in
+			AsyncStream { continuation in
+				continuation.yield(Self.png())
+				forget = continuation
+			}
+		}
+		fixture.scroll(.began, x: 1)
+		fixture.answer()
+		for _ in 0 ..< 5 { fixture.scroll(.changed, x: 40) }
+		let panel = try #require(fixture.swipe.panel)
+		for _ in 0 ..< 100 where panel.rowIcons.first.flatMap(\.self) == nil {
+			try await Task.sleep(for: .milliseconds(10))
+		}
+		#expect(panel.rowIcons.first.flatMap(\.self) != nil)
+
+		forget?.yield(nil)
+		for _ in 0 ..< 100 where panel.rowIcons.first.flatMap(\.self) != nil {
+			try await Task.sleep(for: .milliseconds(10))
+		}
+		#expect(panel.rowIcons.first.flatMap(\.self) == nil)
+		fixture.scroll(.cancelled)
+
+		fixture.swipe.icons = { _, _ in .finished }
+		fixture.scroll(.began, x: 1)
+		fixture.answer()
+		for _ in 0 ..< 5 { fixture.scroll(.changed, x: 40) }
+		#expect(fixture.swipe.panel?.rowIcons.first.flatMap(\.self) == nil)
+	}
+
 	/// DEV-1278: the next swipe shows an icon the list already had at once.
 	@Test
 	internal func theNextSwipeShowsTheIconsTheListHad() async throws {
