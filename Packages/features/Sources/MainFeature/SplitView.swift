@@ -321,13 +321,11 @@ internal struct SplitView {
 					}
 					state.knownTabIDs.insert(copy.id)
 
-					// The copy's first page takes the tab's back/forward history before it opens (DEV-878).
+					// The copy's first page takes the tab's back/forward history (DEV-878). The pane
+					// keeps its tab: duplicating makes a copy, it doesn't switch to it.
 					return .concatenate(
 						.run { @MainActor [engine, copyID = copy.id] _ in engine.cloneNavigation(tab, copyID) },
-						.merge(
-							.send(.viewer(.show(copy, in: paneID))),
-							.send(.delegate(.organizationChanged(state.sidebar.organization)))
-						)
+						.send(.delegate(.organizationChanged(state.sidebar.organization)))
 					)
 
 				case .commandBar where state.commandBar.isPresented:

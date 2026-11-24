@@ -62,12 +62,16 @@ internal struct TabInsertionOrderTests {
 	@Test
 	internal func eachDuplicateGoesDirectlyAfterItsTab() async throws {
 		let store = mainStore(selecting: regular[0])
-		await store.send(.ui(.duplicateTab))
-		let first = try #require(store.state.sidebar.selectedTab?.id)
-		await store.send(.sidebar(.ui(.sidebar(.select(.tab(regular[0].rawValue))))))
-		await store.send(.ui(.duplicateTab))
-		let second = try #require(store.state.sidebar.selectedTab?.id)
+		await store.send(.ui(.duplicateTab(regular[0])))
+		let first = try #require(store.state.sidebar.space.unpinnedTabs.first { !regular.contains($0) })
+		await store.send(.ui(.duplicateTab(regular[0])))
+		let second = try #require(
+			store.state.sidebar.space.unpinnedTabs.first { !regular.contains($0) && $0 != first }
+		)
 		await store.finish()
+
+		// Duplicating never moves the selection.
+		expectNoDifference(store.state.sidebar.selectedTab?.id, regular[0])
 
 		expectNoDifference(
 			store.state.sidebar.space.unpinnedTabs,
@@ -90,6 +94,10 @@ internal struct TabInsertionOrderTests {
 		let open = store.state.sidebar.space.unpinnedTabs
 		let copy = try #require(open.first { !regular.contains($0) })
 		expectNoDifference(open, [regular[0], regular[1], copy, regular[2]])
+
+		// The copy is made, not switched to: the pane and the sidebar keep the tab.
+		expectNoDifference(store.state.sidebar.selectedTab?.id, regular[1])
+		expectNoDifference(store.state.viewer.item.tab?.id, regular[1])
 	}
 
 	@Test(arguments: [Source.favorite, .pinned, .folder])

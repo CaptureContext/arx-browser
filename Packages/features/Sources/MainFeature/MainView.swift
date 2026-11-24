@@ -513,8 +513,7 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 			store.send(.sidebar(.ui(.spaceSelected(.init(rawValue: spaceID)))))
 		}
 		if case let .duplicate(id) = action {
-			store.send(.sidebar(.ui(.sidebar(.select(id)))))
-			store.send(.ui(.duplicateTab))
+			if case let .tab(tabID) = id { store.send(.ui(.duplicateTab(.init(rawValue: tabID)))) }
 			return
 		}
 		if case let .addSplit(.tab(id)) = action {

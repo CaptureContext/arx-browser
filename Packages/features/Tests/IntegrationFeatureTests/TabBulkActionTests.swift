@@ -191,13 +191,13 @@ extension IntegrationFeatureTests {
 		#expect(!afterOpen.contains(afterPinned[0]))
 		expectNoDifference(store.state.sidebar.organization.tabs[id: afterPinned[0]]?.restoration.url, URL(string: "https://saved.example")!)
 
-		// ⌘D on the selected tab: the copy is below it and selected.
+		// Duplicate on the selected tab: the copy is below it, and the selection stays.
 		let selected = try #require(store.state.sidebar.selectedTab?.id)
-		await store.send(.ui(.duplicateTab))
+		await store.send(.ui(.duplicateTab(selected)))
 		await store.finish()
 		let afterCommand = store.state.sidebar.organization.spaces[0].unpinnedTabs
-		let copied = try #require(store.state.sidebar.selectedTab?.id)
-		#expect(copied != selected)
+		expectNoDifference(store.state.sidebar.selectedTab?.id, selected)
+		let copied = try #require(Set(afterCommand).subtracting(afterPinned).first)
 		if let position = afterCommand.firstIndex(of: selected) {
 			expectNoDifference(afterCommand[position + 1], copied)
 		} else {
@@ -221,7 +221,7 @@ extension IntegrationFeatureTests {
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
 		await store.send(.sidebar(.ui(.sidebar(.duplicateTabs([.tab(open[2].rawValue), .tab(open[0].rawValue)])))))
-		await store.send(.ui(.duplicateTab))
+		await store.send(.ui(.duplicateTab(open[0])))
 		await store.finish()
 
 		expectNoDifference(cloned.value, [open[0], open[2], open[0]])

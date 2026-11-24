@@ -95,11 +95,15 @@ extension IntegrationFeatureTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.ui(.duplicateTab))
+		await store.send(.ui(.duplicateTab(organization.tabs[0].id)))
 		await store.receive(\.synchronize)
 		await store.finish()
-		let copy = try #require(store.state.sidebar.selectedTab)
-		#expect(copy.id != organization.tabs[0].id)
+
+		// The copy doesn't take the selection.
+		expectNoDifference(store.state.sidebar.selectedTab?.id, organization.tabs[0].id)
+		let copy = try #require(store.state.sidebar.organization.tabs[id: .init(rawValue: UUID(20))])
+		await store.send(.sidebar(.ui(.sidebar(.select(.tab(copy.id.rawValue))))))
+		await store.skipReceivedActions()
 		expectNoDifference(copy.restoration.url, url)
 		expectNoDifference(copy.profileID, organization.profiles[0].id)
 		#expect(copy.savedDestination == nil)

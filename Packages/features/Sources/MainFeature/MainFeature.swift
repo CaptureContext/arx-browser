@@ -409,7 +409,8 @@ public struct MainFeature {
 			/// the tab is the press's own; any other ends the press (DEV-994).
 			case tabDragStarted(BrowserCore.Tab.ID)
 
-			case duplicateTab
+			/// A copy of the tab right below it, which leaves the selection where it was.
+			case duplicateTab(BrowserCore.Tab.ID)
 			case pinTab
 			case copyURL
 			case closeTab
@@ -830,8 +831,8 @@ public struct MainFeature {
 				return .send(.delegate(.sidebarWidthChanged(width)))
 			}
 
-			Pullback(\.ui.duplicateTab) { state in
-				guard let source = state.sidebar.selectedTab else { return .none }
+			Pullback(\.ui.duplicateTab) { state, sourceID in
+				guard let source = state.sidebar.organization.tabs[id: sourceID] else { return .none }
 				let id = BrowserCore.Tab.ID(rawValue: uuid())
 				let spaceID = state.sidebar.spaceID
 				let navigation: BrowserNavigation = state.viewer.item.tab?.id == source.id
@@ -852,8 +853,8 @@ public struct MainFeature {
 					))
 
 					// Directly below the tab it copies, or first for a bookmark's copy (DEV-1310, DEV-1325).
+					// The selection stays: duplicating makes a copy, it doesn't switch to it.
 					organization.placeOpenedTab(id, inSpaceAt: index, opener: source.id)
-					organization.spaces[index].selectedTabID = id
 				}
 
 				// The copy's first page takes the tab's back/forward history (DEV-878).

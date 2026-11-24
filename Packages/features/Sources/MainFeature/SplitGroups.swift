@@ -83,10 +83,7 @@ internal struct SplitGroups {
 					return state.duplicateSplit(.init(rawValue: group), ids: { uuid() })
 
 				case let .duplicateTab(tab):
-					return .concatenate(
-						.send(.sidebar(.ui(.sidebar(.select(.tab(tab)))))),
-						.send(.ui(.duplicateTab))
-					)
+					return .send(.ui(.duplicateTab(.init(rawValue: tab))))
 
 				case let .toggleMute(tab):
 					return .send(.delegate(.toggleMute(.init(rawValue: tab))))
