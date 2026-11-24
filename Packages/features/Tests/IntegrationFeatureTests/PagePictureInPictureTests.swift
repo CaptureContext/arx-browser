@@ -801,6 +801,51 @@ internal struct PagePictureInPictureTests {
 		await store.skipReceivedActions()
 	}
 
+	// MARK: - WebKit pages (DEV-1182)
+
+	/// ⌥⌘P floats a WebKit page as it does a Chromium one: its window lets go of it, the header
+	/// follows it, the floating window's site menu knows it's WebKit's, and Close closes its tab.
+	@Test
+	internal func theCommandFloatsAWebKitPageAndCloseClosesItsTab() async throws {
+		var state = fixture()
+		let tab = try #require(state.main.sidebar.organization.tabs.first { $0.savedDestination == nil })
+		state.main.viewer.item.tab = tab
+		let navigation = BrowserNavigation(
+			url: URL(string: "https://www.netflix.com/browse")!,
+			title: "Netflix",
+			engine: .webKit
+		)
+		let released = LockIsolated<[BrowserCore.Tab.ID]>([])
+		let store = makeStore(
+			state,
+			released: released,
+			navigation: navigation,
+			snapshot: { _ in .init(navigation: navigation, revision: 1) }
+		)
+		#expect(state.canPresentTabInPictureInPicture(tab.id, in: state.main.id, engine: store.dependencies.browserEngine))
+
+		await store.send(.ui(.command(.pagePictureInPicture, .window(state.main.id))))
+		await store.receive(\.pictureInPicture.ui.openPagePictureInPicture) {
+			$0.pagePictureInPicture = .init(tabID: tab.id, windowID: state.main.id)
+		}
+		await store.receive(\.pictureInPicture.event.pagePictureInPictureReleased) {
+			$0.pagePictureInPicture?.phase = .open
+		}
+		await store.receive(\.pictureInPicture.event.pagePictureInPictureNavigation) {
+			$0.pagePictureInPicture?.navigation = navigation
+		}
+		expectNoDifference(released.value, [tab.id])
+
+		let page = try #require(store.state.floatingSiteMenuPage(.pagePictureInPicture))
+		#expect(page.context.usesWebKit)
+		expectNoDifference(page.context.url, navigation.url)
+		expectNoDifference(page.host, .pagePictureInPicture)
+
+		await store.send(.pictureInPicture(.ui(.closePagePictureInPictureTab)))
+		await store.receive(\.main.sidebar.ui.sidebar.close, .tab(tab.id.rawValue))
+		await store.skipReceivedActions()
+	}
+
 	// MARK: - Fixture
 
 	/// An engine with no pages, as the menus' check reads it.
