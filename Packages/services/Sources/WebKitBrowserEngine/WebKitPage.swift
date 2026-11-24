@@ -97,6 +97,9 @@ public final class WebKitPage: NSObject {
 	/// A navigation became a download (DEV-1357); the pages' shared ``WebKitDownloads`` lists it.
 	internal var onDownload: (@MainActor (WebKitPage, WKDownload) -> Void)?
 
+	/// Whether the person typed into the page, and the before-unload question being asked (DEV-1361).
+	internal let unload: WebKitPageUnload = .init()
+
 	internal init(
 		tabID: Tab.ID,
 		profileID: Profile.ID,
@@ -121,6 +124,7 @@ public final class WebKitPage: NSObject {
 		if let historySwipe { installSwipe(historySwipe, in: view) }
 		webView.allowsMagnification = true
 		webView.autoresizingMask = [.width, .height]
+		watchTypedInput()
 		observe()
 	}
 
@@ -268,6 +272,7 @@ public final class WebKitPage: NSObject {
 
 	public func close() {
 		observations = []
+		stopWatchingTypedInput()
 		webView.stopLoading()
 		webView.navigationDelegate = nil
 		webView.uiDelegate = nil
@@ -525,6 +530,7 @@ extension WebKitPage: WKNavigationDelegate {
 	) {
 		defer { pendingResponseIsPDF = nil }
 		historySwipe?.invalidate()
+		didCommitDocument()
 		guard
 			let isPDF = pendingResponseIsPDF,
 			let entry = webView.backForwardList.currentItem
