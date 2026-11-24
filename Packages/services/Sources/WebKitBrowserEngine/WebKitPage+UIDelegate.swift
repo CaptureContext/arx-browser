@@ -147,11 +147,12 @@ extension WebKitPage: WKUIDelegate {
 // MARK: - Pop-ups
 
 extension WebKitPage {
-	/// Lets the page open windows without a click when its site allows pop-ups (DEV-1362), for
-	/// the address it's going to, or the one it shows. WebKit reads the preference when a script
-	/// asks, so a change reaches the page at once.
-	internal func applyPopupSetting(for url: URL? = nil) {
-		let allows = allowsPopups?(url ?? webView.url) ?? false
+	/// Lets the page open windows without a click when the site of the document it shows allows
+	/// pop-ups (DEV-1362). WebKit reads the preference when a script asks, so a change reaches the
+	/// page at once. A navigation that never commits, or becomes a download, leaves the document's
+	/// own setting in place.
+	internal func applyPopupSetting() {
+		let allows = allowsPopups?(webView.url) ?? false
 		let preferences = webView.configuration.preferences
 		guard preferences.javaScriptCanOpenWindowsAutomatically != allows else { return }
 		preferences.javaScriptCanOpenWindowsAutomatically = allows

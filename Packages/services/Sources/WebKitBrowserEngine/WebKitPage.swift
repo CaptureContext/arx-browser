@@ -474,7 +474,6 @@ extension WebKitPage: WKNavigationDelegate {
 		if navigationAction.targetFrame?.isMainFrame == true {
 			errorCode = nil
 			willNavigate?(self, url)
-			applyPopupSetting(for: url)
 		}
 		return (.allow, preferences)
 	}
@@ -544,6 +543,10 @@ extension WebKitPage: WKNavigationDelegate {
 	) {
 		defer { pendingResponseIsPDF = nil }
 		historySwipe?.invalidate()
+
+		// The committed document opens windows as its own site's pop-ups setting says (DEV-1362),
+		// before any of its scripts run.
+		applyPopupSetting()
 		guard
 			let isPDF = pendingResponseIsPDF,
 			let entry = webView.backForwardList.currentItem
