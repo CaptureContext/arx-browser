@@ -1,0 +1,100 @@
+import AppKit
+import WebKit
+
+// MARK: - WKUIDelegate
+
+extension WebKitPage: WKUIDelegate {
+	public func webView(
+		_ webView: WKWebView,
+		createWebViewWith configuration: WKWebViewConfiguration,
+		for navigationAction: WKNavigationAction,
+		windowFeatures: WKWindowFeatures
+	) -> WKWebView? {
+		// Popups open as tabs in WebKit; a script's window.opener doesn't follow them.
+		if let url = navigationAction.request.url, url.hasWebScheme {
+			onNewTab?(url, Self.isPageRequest(navigationAction, windowFeatures: windowFeatures))
+		}
+		return nil
+	}
+
+	/// Whether the page asked for the new window on its own, as `target="_blank"` or
+	/// `window.open` without a size does (DEV-1312): no modifier key and no middle button, which
+	/// are the person's choice of a tab, and no width or height, which make a popup such as a
+	/// sign-in's.
+	internal static func isPageRequest(
+		_ action: WKNavigationAction,
+		windowFeatures: WKWindowFeatures?
+	) -> Bool {
+		isPageRequest(
+			modifiers: action.modifierFlags,
+			buttonNumber: action.buttonNumber,
+			isSized: windowFeatures?.width != nil || windowFeatures?.height != nil
+		)
+	}
+
+	/// Whether a new window comes from a script (`window.open`) rather than a link or a form, so
+	/// its window features decide whether it's a popup.
+	internal static func isScriptWindow(_ type: WKNavigationType) -> Bool {
+		type != .linkActivated && type != .formSubmitted
+	}
+
+	internal static func isPageRequest(
+		modifiers: NSEvent.ModifierFlags,
+		buttonNumber: Int,
+		isSized: Bool
+	) -> Bool {
+		modifiers.intersection([.shift, .option, .command, .control]).isEmpty
+		&& buttonNumber < 2
+		&& !isSized
+	}
+
+	public func webView(
+		_ webView: WKWebView,
+		runJavaScriptAlertPanelWithMessage message: String,
+		initiatedByFrame frame: WKFrameInfo
+	) async {
+		_ = await present(message, buttons: [dialogButtons().ok], host: frame.securityOrigin.host)
+	}
+
+	public func webView(
+		_ webView: WKWebView,
+		runJavaScriptConfirmPanelWithMessage message: String,
+		initiatedByFrame frame: WKFrameInfo
+	) async -> Bool {
+		await present(
+			message,
+			buttons: [dialogButtons().ok, dialogButtons().cancel],
+			host: frame.securityOrigin.host
+		) == .alertFirstButtonReturn
+	}
+
+	public func webView(
+		_ webView: WKWebView,
+		runOpenPanelWith parameters: WKOpenPanelParameters,
+		initiatedByFrame frame: WKFrameInfo
+	) async -> [URL]? {
+		let panel = NSOpenPanel()
+		panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+		panel.canChooseDirectories = parameters.allowsDirectories
+		panel.canChooseFiles = true
+		guard let window = webView.window else {
+			return panel.runModal() == .OK ? panel.urls : nil
+		}
+		return await panel.beginSheetModal(for: window) == .OK ? panel.urls : nil
+	}
+
+	private func present(
+		_ message: String,
+		buttons: [String],
+		host: String
+	) async -> NSApplication.ModalResponse {
+		let alert = NSAlert()
+		alert.messageText = host.isEmpty ? message : host
+		alert.informativeText = host.isEmpty ? "" : message
+		for title in buttons { alert.addButton(withTitle: title) }
+		guard let window = webView.window
+		else { return alert.runModal() }
+
+		return await alert.beginSheetModal(for: window)
+	}
+}
