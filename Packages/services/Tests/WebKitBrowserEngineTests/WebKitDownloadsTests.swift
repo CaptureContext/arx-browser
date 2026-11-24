@@ -485,4 +485,43 @@ internal struct WebKitDownloadsTests {
 		#expect(downloads.ledger.records.isEmpty)
 		#expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
 	}
+
+	@Test
+	internal func aFinishedPrivateDownloadKeepsItsFileWhenTheSessionEnds() async throws {
+		let folder = try temporaryDirectory()
+		defer { try? FileManager.default.removeItem(at: folder) }
+		let server = try LoopbackFileServer(size: 5_000)
+		defer { server.stop() }
+		let base = try await server.start()
+
+		let downloads = WebKitDownloads()
+		let page = WebKitPage(
+			tabID: .init(rawValue: UUID()),
+			profileID: profileID,
+			isPrivate: true,
+			dataStore: .nonPersistent(),
+			returnsToChromium: false,
+			swipes: false
+		)
+		defer { page.close() }
+		page.onDownload = { page, download in
+			downloads.adopt(download, from: .init(tabID: page.tabID, profileID: page.profileID, isPrivate: true))
+		}
+		downloads.settings = { _, _ in .init(directory: folder, defaultDirectory: folder) }
+
+		page.load(base.appending(path: "plain"))
+		var done: BrowserDownload?
+		for _ in 0 ..< 500 {
+			done = downloads.ledger.snapshot.privateDownloads.first { $0.status == .complete }
+			if done != nil { break }
+			try await Task.sleep(for: .milliseconds(20))
+		}
+		#expect(done?.isPrivate == true)
+		#expect(done?.spaceName == nil)
+		#expect(downloads.client.snapshot().downloads.isEmpty)
+
+		downloads.endPrivateSession(profileID)
+		#expect(downloads.ledger.records.isEmpty)
+		#expect(FileManager.default.fileExists(atPath: folder.appending(path: "fixture.bin").path))
+	}
 }

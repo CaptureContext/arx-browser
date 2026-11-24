@@ -91,8 +91,11 @@ public final class WebKitDownloads: NSObject {
 	/// A private session ended: its transfers stop and leave the list.
 	internal func endPrivateSession(_ profileID: Profile.ID) {
 		for (id, transfer) in transfers where id.profileID == profileID && transfer.source.isPrivate {
-			stop(id)
-			try? FileManager.default.removeItem(at: transfer.partial)
+			// A finished file stays; only an unfinished one goes with the session.
+			if ledger.records[id]?.status == .inProgress {
+				stop(id)
+				try? FileManager.default.removeItem(at: transfer.partial)
+			}
 			transfers[id] = nil
 		}
 
@@ -202,11 +205,21 @@ public final class WebKitDownloads: NSObject {
 				transfers[moved] = transfer
 				for (key, entry) in running where entry.transfer == id {
 					running[key] = (entry.download, moved)
+
+					// Progress reports under the moved ID.
+					observeProgress(entry.download, moved)
 				}
 			}
+
+			// Those still waiting for a folder or the person's answer follow too, or never get listed.
 			for (key, source) in pendingSources where !source.isPrivate && !profileIDs.contains(source.profileID) {
 				let keptID = kept(source.profileID)
-				pendingSources[key]?.profileID = profileIDs.contains(keptID) ? keptID : source.profileID
+				if profileIDs.contains(keptID) {
+					pendingSources[key]?.profileID = keptID
+				} else if let download = running[key]?.download {
+					detach(download)
+					download.cancel { _ in }
+				}
 			}
 		}
 		ledger.configure(profileIDs: profileIDs, kept: kept)
