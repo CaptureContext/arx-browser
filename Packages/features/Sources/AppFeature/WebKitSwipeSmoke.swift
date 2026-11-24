@@ -27,7 +27,10 @@ import _ComposableArchitecture
 ///    phase.
 /// 4. Forward into WebKit shows the WebKit page as it was: C is still ahead of B (DEV-1293).
 /// 5. A swipe back that stops short of the threshold leaves the page on B in WebKit.
-/// 6. An unlisted address typed on B opens in Chromium with B behind it: Back (⌘[) shows B in
+/// 6. Held past the reveal distance on B, the swipe's history list opens and shows A's site icon
+///    in A's row, from the profile's icons (DEV-1278); A declares one. The scroll is then
+///    cancelled, which navigates nowhere.
+/// 7. An unlisted address typed on B opens in Chromium with B behind it: Back (⌘[) shows B in
 ///    WebKit again, and a swipe forward from there returns to the Chromium page (DEV-1293).
 ///
 /// A swipe is a precise scroll: a began phase, changed phases whose horizontal travel is the
@@ -166,6 +169,13 @@ internal enum WebKitSwipeSmoke {
 		try await inWebKit("A short swipe back from B navigated", at: b)
 		print("ARX_WEBKIT_SWIPE_SMOKE short swipe stayed")
 
+		// DEV-1278: the list's row for A, the Chromium page behind B, shows A's icon from the
+		// profile's icons, not the globe. A declared it each time it loaded in Chromium.
+		try await swipeListIcon(tab.id, pages: pages)
+		try await Task.sleep(for: .seconds(1))
+		try await inWebKit("Cancelling a swipe back on B after reading its list's icons navigated", at: b)
+		print("ARX_WEBKIT_SWIPE_SMOKE list icons")
+
 		// DEV-1293: an unlisted address typed on B opens it in Chromium, with B behind it. Back (⌘[)
 		// shows B in WebKit again, and a swipe forward from B's last entry returns to Chromium.
 		let typed = try Self.address(pageA, on: baseURL.host() ?? "127.0.0.1", baseURL: baseURL)
@@ -227,10 +237,42 @@ internal enum WebKitSwipeSmoke {
 		try deliver(phase: .ended, deltaX: 0, to: view)
 	}
 
+	/// Swipes back on the tab's WebKit page past the list's reveal distance and holds until the
+	/// history list shows with an icon in its first row, then cancels the scroll, which navigates
+	/// nowhere.
+	private static func swipeListIcon(
+		_ id: BrowserCore.Tab.ID,
+		pages: WebKitPages
+	) async throws {
+		guard let page = pages.page(id) else { throw Failure.noWebKitPage }
+
+		try deliver(phase: .began, deltaX: 0, to: page.webView)
+		try await Task.sleep(for: .milliseconds(200))
+		for _ in 0 ..< fullSwipe.steps {
+			try deliver(phase: .changed, deltaX: Direction.back.sign * fullSwipe.points, to: page.webView)
+			try await Task.sleep(for: .milliseconds(16))
+		}
+
+		// The list opens 300 ms past the reveal distance; then the icon is read, or fetched.
+		var icons: [Bool]?
+		for _ in 0 ..< 100 {
+			icons = page.swipeListShowsIcons
+			if icons?.first == true { break }
+			try await Task.sleep(for: .milliseconds(100))
+		}
+		try deliver(phase: .cancelled, deltaX: 0, to: page.webView)
+		guard icons?.first == true else {
+			throw Failure.timedOut(
+				"The swipe list's row for the Chromium page behind B shows no icon: \(icons.map(String.init(describing:)) ?? "no list showed")"
+			)
+		}
+	}
+
 	private enum Phase: Int64 {
 		case began = 1
 		case changed = 2
 		case ended = 4
+		case cancelled = 8
 	}
 
 	private typealias SetWindowLocation = @convention(c) (CGEvent, CGPoint) -> Void

@@ -25,6 +25,9 @@ class WebKitSwipeSmokeTests(unittest.TestCase):
             self.assertIn("new URL('" + webkit_swipe_smoke.PAGE_C + "', location.href)", b)
             self.assertNotIn("hostname", b)
             self.assertNotIn("location.assign", b)
+            # DEV-1278: A declares the icon the swipe list on B shows in A's row.
+            self.assertIn(webkit_swipe_smoke.ICON, a)
+            self.assertNotIn('rel="icon"', b)
             for page in (a, b):
                 self.assertIn('id="next"', page)
                 self.assertIn("overflow-x:hidden", page)

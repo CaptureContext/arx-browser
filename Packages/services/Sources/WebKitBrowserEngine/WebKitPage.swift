@@ -65,6 +65,11 @@ public final class WebKitPage: NSObject {
 	/// Arx's page menu for this page's context menus (DEV-1199); none keeps WebKit's own.
 	internal var pageMenu: (@MainActor () -> WebKitPageMenu?)?
 	internal var dialogButtons: @MainActor () -> WebKitDialogButtons = { .untranslated }
+
+	/// A page's site icon from its profile's icons, as PNG data (DEV-1278), for the swipe's history
+	/// list; `mayFetch` lets a missing one be fetched from its site. Private pages have none: they
+	/// never read or fill the profile's icons.
+	internal var siteIcons: (@MainActor (URL, _ mayFetch: Bool) -> AsyncStream<Data?>)?
 	private var errorCode: Int?
 
 	/// Whether the main frame's response being committed is a PDF, which WebKit shows in its viewer
