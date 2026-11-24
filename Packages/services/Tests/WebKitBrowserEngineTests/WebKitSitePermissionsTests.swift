@@ -54,6 +54,17 @@ internal struct WebKitSitePermissionsTests {
 		#expect(WebKitSitePermissions.setting(for: .microphone, origin: "https://other.example", in: listing) == .ask)
 		#expect(WebKitSitePermissions.setting(for: .popups, origin: "https://other.example", in: listing) == .block)
 		#expect(WebKitSitePermissions.setting(for: .popups, origin: "https://www.wide.example", in: listing) == .allow)
+
+		// A managed default wins over the person's own site rule; a managed site rule over both.
+		let managed = SiteSettings(
+			defaults: [.init(permission: .camera, setting: .block, isManaged: true)],
+			exceptions: [
+				.init(origin: "https://meet.example", permission: .camera, setting: .allow),
+				.init(origin: "https://school.example", permission: .camera, setting: .allow, isManaged: true),
+			]
+		)
+		#expect(WebKitSitePermissions.setting(for: .camera, origin: "https://meet.example", in: managed) == .block)
+		#expect(WebKitSitePermissions.setting(for: .camera, origin: "https://school.example", in: managed) == .allow)
 	}
 
 	@Test
@@ -241,6 +252,20 @@ internal struct WebKitSitePermissionsTests {
 		#expect(await first.value == fixture.listing)
 		#expect(fixture.reads.count == 2)
 		#expect(fixture.permissions.allowsPopups(at: URL(string: site), profile: profile, settingsProfile: nil))
+	}
+
+	@Test
+	internal func aBlockThatArrivesWhileThePromptWaitsWins() async throws {
+		let fixture = PermissionsFixture(listing: .init())
+		let answer = Task { await fixture.permissions.decide(request([.camera])) }
+		try await fixture.waitFor { !fixture.prompts.isEmpty }
+
+		fixture.listing = .init(exceptions: [.init(origin: site, permission: .camera, setting: .block)])
+		fixture.permissions.settingsChanged(for: profile)
+		_ = fixture.permissions.answer(tabID, token: fixture.prompts[0].token, decision: .allowOnce)
+
+		#expect(await !answer.value)
+		#expect(!fixture.permissions.revokes(.camera, in: tabID, profile: profile, settingsProfile: nil, isPrivate: false))
 	}
 
 	@Test

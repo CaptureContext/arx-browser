@@ -200,10 +200,10 @@ internal final class WebKitSitePermissions {
 		switch decision {
 		case .allow:
 			await remember(.allow, for: asked, request: request)
-			return grant(request)
+			return await grantIfStillAllowed(request, document: document)
 
 		case .allowOnce:
-			return grant(request)
+			return await grantIfStillAllowed(request, document: document)
 
 		case .block:
 			await remember(.block, for: asked, request: request)
@@ -212,6 +212,20 @@ internal final class WebKitSitePermissions {
 		case .dismiss:
 			return false
 		}
+	}
+
+	/// Grants a request the person allowed, unless its page went or the settings blocked one of
+	/// its permissions while the prompt waited (Allow can't override a managed Block).
+	private func grantIfStillAllowed(
+		_ request: Request,
+		document: UInt64
+	) async -> Bool {
+		let listing = await siteSettings(for: request.settingsProfileID ?? request.profileID)
+		guard document == documents[request.tabID, default: 0] else { return false }
+		for permission in request.permissions where setting(for: permission, request: request, listing: listing) == .block {
+			return false
+		}
+		return grant(request)
 	}
 
 	/// Notes what the page was granted, for the site settings to take back, and grants it.
@@ -237,16 +251,18 @@ internal final class WebKitSitePermissions {
 		return sessionRules[request.profileID]?[request.origin]?[permission] ?? .ask
 	}
 
-	/// The site's rule, then the profile's default, then Chromium's own default: ask, and for
-	/// pop-ups block.
+	/// As Chromium decides: a managed site rule, then a managed default, then the site's own
+	/// rule, the profile's default, and Chromium's own default: ask, and for pop-ups block.
 	internal static func setting(
 		for permission: SitePermission,
 		origin: String,
 		in listing: SiteSettings
 	) -> SitePermissionSetting {
-		listing.rule(for: permission, origin: origin)?.setting
-		?? listing.defaultSetting(for: permission)?.setting
-		?? (permission == .popups ? .block : .ask)
+		let rule = listing.rule(for: permission, origin: origin)
+		let profileDefault = listing.defaultSetting(for: permission)
+		if let rule, rule.isManaged { return rule.setting }
+		if let profileDefault, profileDefault.isManaged { return profileDefault.setting }
+		return rule?.setting ?? profileDefault?.setting ?? (permission == .popups ? .block : .ask)
 	}
 
 	private func remember(
