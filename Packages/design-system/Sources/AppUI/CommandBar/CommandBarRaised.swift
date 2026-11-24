@@ -66,6 +66,20 @@ internal enum CommandBarGlassPalette {
 		light: .black.withAlphaComponent(0.07)
 	)
 
+	/// Behind the floating controls' glass: a dark shade on dark, so Actions and the profile
+	/// picker sit a step below the panel's glass; nothing on light.
+	internal static let floatingShade: Color = dynamic(
+		dark: .black.withAlphaComponent(0.2),
+		light: .clear
+	)
+
+	/// The raised bits inside a row (the → button, icon tiles and keycaps): darker than the glass
+	/// on dark; on light, the surface color's faint wash it always had.
+	internal static let raisedFill: Color = dynamic(
+		dark: .black.withAlphaComponent(0.22),
+		light: NSColor(srgbRed: 0.439216, green: 0.411765, blue: 0.509804, alpha: 0.05)
+	)
+
 	/// The highlighted result and action: the raised group's selected squircle.
 	internal static var selectedFill: Color { ArxRaisedPalette.selectedFill }
 	internal static var selectedEdge: Color { ArxRaisedPalette.selectedEdge }
@@ -92,6 +106,7 @@ internal struct CommandBarRaisedGlass<S: Shape>: View {
 	internal var body: some View {
 		BrowserChromeBackground(textured: false)
 			.clipShape(shape)
+			.overlay { shape.fill(CommandBarGlassPalette.floatingShade) }
 			.overlay {
 				ArxGlassTile(
 					cornerRadius: cornerRadius,
