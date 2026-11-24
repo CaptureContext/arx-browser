@@ -2,7 +2,7 @@
 MISE ?= mise
 TASKS = $(MISE) exec -- python3 -m Scripts.tasks
 
-.PHONY: help bootstrap project workspace check bangs test build-package build-app build-app-runtime build-app-signed run run-preview run-dev signing-check signing-setup release-signing-check release-signing-setup release-signing-cleanup test-all test-runtime test-mcp open submodules resolve check-toolchain engine-tools engine-checkout engine-prepare engine-overlay-report engine-upstream engine-bump engine-anchor-check engine-check engine-build engine-cache engine-restore engine-fetch engine-validate engine-hosts engine-host engine-smoke extension-install-smoke webstore-install-smoke extensions-smoke close-smoke inspection-smoke reference-click-smoke reference-form-smoke reference-keypress-smoke reference-scroll-smoke link-context-smoke focused-link-smoke back-forward-cache-smoke cross-site-link-smoke site-settings-smoke browsing-data-smoke document-capture-smoke gesture-smoke background-visibility-smoke external-consent-smoke extension-settings-smoke app-smoke password-smoke routing-smoke profile-retirement-smoke migration-clear-smoke developer-tools-smoke local-failure-smoke profile-release-smoke tab-unload-smoke headless-smoke little-arx-space-smoke notification-smoke component-updates-smoke sign-in-smoke sign-in-interface-smoke build-preview preview test-preview tour-videos dmg dmg-verify appcast install update cloudkit-probe cloudkit-schema benchmark sidebar-scroll hand-check-smoke load-ladder perf-gate agent-evals version credits hang-smoke
+.PHONY: help bootstrap project workspace check bangs test build-package build-app build-app-runtime build-app-signed run run-preview run-dev signing-check signing-setup release-signing-check release-signing-setup release-signing-cleanup test-all test-runtime test-mcp open submodules resolve check-toolchain engine-tools engine-checkout engine-prepare engine-overlay-report engine-upstream engine-bump engine-anchor-check engine-check engine-build engine-cache engine-restore engine-fetch engine-validate engine-hosts engine-host engine-smoke extension-install-smoke webstore-install-smoke extensions-smoke close-smoke inspection-smoke reference-click-smoke reference-form-smoke reference-keypress-smoke reference-scroll-smoke link-context-smoke focused-link-smoke back-forward-cache-smoke cross-site-link-smoke site-settings-smoke browsing-data-smoke document-capture-smoke gesture-smoke background-visibility-smoke external-consent-smoke extension-settings-smoke app-smoke password-smoke routing-smoke profile-retirement-smoke migration-clear-smoke developer-tools-smoke local-failure-smoke profile-release-smoke tab-unload-smoke headless-smoke little-arx-space-smoke notification-smoke component-updates-smoke sign-in-smoke sign-in-interface-smoke build-preview preview test-preview tour-videos dmg dmg-verify appcast install update cloudkit-probe cloudkit-schema benchmark quit-timing sidebar-scroll hand-check-smoke load-ladder perf-gate agent-evals version credits hang-smoke
 help:
 	@$(TASKS) help
 bootstrap:
@@ -43,6 +43,10 @@ cloudkit-schema:
 	@$(TASKS) $@ $(ARGS)
 # make benchmark [ARGS='--app path/to/Arx.app --launches 5 --tabs 10,50,100']; see Scripts/README.md
 benchmark:
+	@$(TASKS) $@ $(ARGS)
+# make quit-timing [ARGS='--app path/to/Arx.app | --ref COMMIT, --restored 50 --live 10 --runs 3']: how long a quit takes,
+# from the quit request to windows gone, exit and helpers gone, with Arx's Quit signposts (DEV-1359). Needs the screen.
+quit-timing:
 	@$(TASKS) $@ $(ARGS)
 # make sidebar-scroll [ARGS='--app path/to/Arx.app | --ref COMMIT, --tabs 30,150,400 --runs 3']: frame drops while the
 # sidebar scrolls in the real window (DEV-1238). Needs the screen and nobody at the Mac; see Scripts/README.md.

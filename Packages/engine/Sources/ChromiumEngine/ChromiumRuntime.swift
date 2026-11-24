@@ -359,6 +359,7 @@ public final class ChromiumRuntime {
 				}
 			},
 			stopping: { context in
+				EngineQuitSignposts.stopping()
 				MainActor.assumeIsolated {
 					guard let context else { return }
 					Unmanaged<ChromiumRuntime>.fromOpaque(context).takeUnretainedValue().finish()
