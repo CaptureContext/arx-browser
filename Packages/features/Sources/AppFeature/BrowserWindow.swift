@@ -953,6 +953,11 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 			store?.send(.littleArx(.event(.pageCloseRequested(tabID))))
 		}
 
+		// A WebKit pop-up that closes itself (DEV-1365) closes as a Chromium page's does.
+		pageRouter.onPageCloseRequest = { [weak store] tabID in
+			store?.send(.littleArx(.event(.pageCloseRequested(tabID))))
+		}
+
 		engine.onUnreadBadge = { [weak store] tabID, badge in
 			store?.send(.event(.unreadBadgeChanged(tabID, badge)))
 		}
@@ -963,6 +968,12 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 			store?.send(.event(.pageFullScreenChanged(tabID, isFullScreen)))
 		}
 		engine.onPagePermissionPrompt = { [weak store] tabID, token in
+			store?.send(.event(.pagePermissionPromptChanged(tabID, token)))
+		}
+
+		// A WebKit page's camera and microphone prompt is Arx's own too (DEV-1362), answered
+		// through the router as a Chromium page's is through the engine.
+		pageRouter.onPagePermissionPrompt = { [weak store] tabID, token in
 			store?.send(.event(.pagePermissionPromptChanged(tabID, token)))
 		}
 

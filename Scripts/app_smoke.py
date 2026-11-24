@@ -18,6 +18,7 @@ from .core import (
     site_icon_smoke, smoke, translation_smoke, wait_fixture, external_consent_smoke, webkit_fallback_smoke,
     webkit_swipe_smoke, webkit_download_smoke, webkit_find_smoke, webkit_translation_smoke,
     webkit_page_picture_smoke, webkit_zoom_smoke, webkit_unload_smoke,
+    webkit_permissions_smoke, webkit_prompt_smoke,
 )
 from .core.process_smoke import ProcessProbe
 from .engine.config import WORK
@@ -189,6 +190,12 @@ def run(log, external_consent=False):
         webkit_zoom_environment = webkit_zoom_smoke.prepare(root) if webkit_zoom_smoke.enabled() else {}
         # DEV-1361: overnight only, like the translation phase: a WebKit page asks before it goes.
         webkit_unload_environment = webkit_unload_smoke.prepare(root) if webkit_unload_smoke.enabled() else {}
+        # DEV-1362: overnight only: a WebKit page's microphone and pop-ups follow the site settings.
+        webkit_permissions_environment = (
+            webkit_permissions_smoke.prepare(root) if webkit_permissions_smoke.enabled() else {}
+        )
+        # DEV-1363: overnight only: window.prompt on a WebKit page.
+        webkit_prompt_environment = webkit_prompt_smoke.prepare(root) if webkit_prompt_smoke.enabled() else {}
         prepare_page_menus(root)
         page_consent_fixture.prepare(root)
         (root / "index.html").write_text(
@@ -283,6 +290,8 @@ def run(log, external_consent=False):
             env.update(webkit_page_picture_environment)
             env.update(webkit_zoom_environment)
             env.update(webkit_unload_environment)
+            env.update(webkit_permissions_environment)
+            env.update(webkit_prompt_environment)
             env.update(capture_smoke.environment())
             env.update(developer_fixture.environment())
             env.update(page_menus_environment())
@@ -338,6 +347,10 @@ def run(log, external_consent=False):
                 webkit_zoom_smoke.verify(result.stdout)
             if webkit_unload_environment:
                 webkit_unload_smoke.verify(result.stdout)
+            if webkit_permissions_environment:
+                webkit_permissions_smoke.verify(result.stdout)
+            if webkit_prompt_environment:
+                webkit_prompt_smoke.verify(result.stdout)
             if external_handler:
                 external_consent_smoke.verify(root, result.stdout, result.stderr)
                 env.pop("ARX_EXTERNAL_CONSENT_FIXTURE_ROOT", None)

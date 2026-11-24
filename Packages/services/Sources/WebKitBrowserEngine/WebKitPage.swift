@@ -66,6 +66,10 @@ public final class WebKitPage: NSObject {
 	internal var pageMenu: (@MainActor () -> WebKitPageMenu?)?
 	internal var dialogButtons: @MainActor () -> WebKitDialogButtons = { .untranslated }
 
+	/// Shows a page's JavaScript dialog and answers which button was chosen and the text field's
+	/// text (DEV-1363). Nil shows Arx's sheet; tests answer without a window.
+	internal var presentDialog: (@MainActor (WebKitPageDialog) async -> WebKitPageDialog.Answer)?
+
 	/// A page's site icon from its profile's icons, as PNG data (DEV-1278), for the swipe's history
 	/// list; `mayFetch` lets a missing one be fetched from its site. Private pages have none: they
 	/// never read or fill the profile's icons.
@@ -104,11 +108,53 @@ public final class WebKitPage: NSObject {
 	/// Whether the person typed into the page, and the before-unload question being asked (DEV-1361).
 	internal let unload: WebKitPageUnload = .init()
 
-	internal init(
+	/// Answers the page's request for the camera or microphone (DEV-1362): the requesting
+	/// frame's origin, the page's and what it asks for. Without one the page gets neither.
+	internal var mediaCapture: (@MainActor (
+		_ origin: WKSecurityOrigin,
+		_ frame: WKFrameInfo,
+		WKMediaCaptureType
+	) async -> Bool)?
+
+	/// Whether a page at an address may open windows without a click, by the pop-ups site
+	/// setting (DEV-1362). Without one only a click opens them, as WebKit does on its own.
+	internal var allowsPopups: (@MainActor (URL?) -> Bool)?
+
+	/// A script opened a window at an address, in the view WebKit made for it (DEV-1365), which
+	/// keeps the window's `window.opener`; the flag is `onNewTab`'s. The app opens the tab, which
+	/// adopts the view. Without one, the window opens as a new page through `onNewTab`, without
+	/// an opener.
+	internal var onPopup: (@MainActor (WebKitPageView, URL, Bool) -> Void)?
+
+	/// The page closed itself with `window.close()`, which WebKit allows only for a window a
+	/// script opened (DEV-1365).
+	internal var onCloseRequest: (@MainActor () -> Void)?
+
+	internal convenience init(
 		tabID: Tab.ID,
 		profileID: Profile.ID,
 		isPrivate: Bool,
 		dataStore: WKWebsiteDataStore,
+		returnsToChromium: Bool,
+		swipes: Bool = FeatureFlag.webKitSwipe.isOn()
+	) {
+		self.init(
+			tabID: tabID,
+			profileID: profileID,
+			isPrivate: isPrivate,
+			adopting: WebKitPageView(frame: .zero, configuration: Self.configuration(dataStore)),
+			returnsToChromium: returnsToChromium,
+			swipes: swipes
+		)
+	}
+
+	/// The tab's page in a view WebKit already made: a pop-up another page opened, which keeps its
+	/// `window.opener` and is already loading (DEV-1365).
+	internal init(
+		tabID: Tab.ID,
+		profileID: Profile.ID,
+		isPrivate: Bool,
+		adopting view: WebKitPageView,
 		returnsToChromium: Bool,
 		swipes: Bool = FeatureFlag.webKitSwipe.isOn()
 	) {
@@ -117,7 +163,6 @@ public final class WebKitPage: NSObject {
 		self.isPrivate = isPrivate
 		self.returnsToChromium = returnsToChromium
 		self.navigation = .init(engine: .webKit)
-		let view = WebKitPageView(frame: .zero, configuration: Self.configuration(dataStore))
 		self.webView = view
 		self.historySwipe = swipes ? WebKitHistorySwipe() : nil
 		super.init()
@@ -277,6 +322,10 @@ public final class WebKitPage: NSObject {
 		willNavigate = nil
 		siteZoom = nil
 		pageMenu = nil
+		mediaCapture = nil
+		allowsPopups = nil
+		onPopup = nil
+		onCloseRequest = nil
 		(webView as? WebKitPageView)?.willOpenMenu = nil
 		if let historySwipe {
 			historySwipe.invalidate()
@@ -526,6 +575,10 @@ extension WebKitPage: WKNavigationDelegate {
 		historySwipe?.invalidate()
 		applySiteZoom()
 		didCommitDocument()
+
+		// The committed document opens windows as its own site's pop-ups setting says (DEV-1362),
+		// before any of its scripts run.
+		applyPopupSetting()
 		guard
 			let isPDF = pendingResponseIsPDF,
 			let entry = webView.backForwardList.currentItem

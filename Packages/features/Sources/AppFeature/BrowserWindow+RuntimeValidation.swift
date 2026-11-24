@@ -327,6 +327,33 @@ extension BrowserWindow {
 						baseURL: baseURL
 					)
 				}
+
+				// DEV-1362, overnight only: a WebKit page's microphone and pop-ups follow the site
+				// settings, with Arx's own prompt.
+				if environment["ARX_WEBKIT_PERMISSIONS_SMOKE"] == "1" {
+					smokeStage = "WebKitPermissionsSmoke"
+					try await WebKitPermissionsSmoke.run(
+						store: store,
+						engine: pageRouter.client,
+						pageEngines: pageRouter.pageEngines,
+						pages: pageRouter.pages,
+						window: window,
+						baseURL: baseURL
+					)
+				}
+
+				// DEV-1363, overnight only: a WebKit page's window.prompt shows a sheet with a field.
+				if environment["ARX_WEBKIT_PROMPT_SMOKE"] == "1" {
+					smokeStage = "WebKitPromptSmoke"
+					try await WebKitPromptSmoke.run(
+						store: store,
+						engine: pageRouter.client,
+						pageEngines: pageRouter.pageEngines,
+						pages: pageRouter.pages,
+						window: window,
+						baseURL: baseURL
+					)
+				}
 				#endif
 				smokeStage = "validateDownloads"
 				try await validateDownloads()

@@ -38,6 +38,18 @@ public final class PageEngineRouter {
 	/// popup size, so a Favorite's or pinned tab's link settings apply (DEV-1312).
 	public var onNewTab: (@MainActor (Tab.ID, URL, Bool) -> Void)?
 
+	/// A WebKit page that a script opened closed itself with `window.close()` (DEV-1365). The app
+	/// handles it as a Chromium page's request: a Little Arx it shows closes.
+	public var onPageCloseRequest: (@MainActor (Tab.ID) -> Void)?
+
+	/// A WebKit page's camera or microphone prompt for a tab (DEV-1362): its token, or 0 when it
+	/// went away. The app shows it as it shows a Chromium page's and answers through the client.
+	public var onPagePermissionPrompt: (@MainActor (Tab.ID, UInt64) -> Void)?
+
+	/// WebKit pages' camera, microphone and pop-ups, from the profiles' site settings (DEV-1362).
+	internal let sitePermissions: WebKitSitePermissions
+	private var siteSettingsObservation: Task<Void, Never>?
+
 	private var engines: [Tab.ID: PageEngine] = [:]
 	private var tabs: [Tab.ID: Tab] = [:]
 	private var revisions: [Tab.ID: UInt64] = [:]
@@ -89,6 +101,13 @@ public final class PageEngineRouter {
 
 	/// Addresses a WebKit page asked to open in a new tab; the next tab opening one goes to WebKit.
 	private var inheritedWebKitURLs: [URL] = []
+
+	/// Pop-ups' views WebKit made and already loads (DEV-1365), by the address they opened at: the
+	/// next tab opening one adopts its view instead of loading the address again.
+	private var pendingPopups: [(url: URL, profileID: Profile.ID, view: WebKitPageView, holder: PendingPopup)] = []
+
+	/// How long a pop-up's view waits for its tab before it's let go.
+	internal var popupAdoptionLimit: Duration = .seconds(30)
 	private var hosts: [Tab.ID: WeakView] = [:]
 	private var observers: [Tab.ID: [UUID: AsyncStream<BrowserNavigation>.Continuation]] = [:]
 	private var forwarders: [Tab.ID: Task<Void, Never>] = [:]
@@ -131,6 +150,12 @@ public final class PageEngineRouter {
 				page.profileID == profile || (page.isPrivate && self.privateOpeners[page.profileID] == profile)
 			}
 		}
+
+		self.sitePermissions = .init(
+			read: { [chromium] profile in try? await chromium.siteSettings(profile) },
+			write: { [chromium] profile, edit in try? await chromium.changeSiteSettings(profile, edit) }
+		)
+		observeSiteSettings()
 
 		// WebKit pages' downloads follow Chromium's settings for the profile (DEV-1357).
 		pages.downloads.settings = { [weak self, chromium] profile, isPrivate in
@@ -219,6 +244,7 @@ public final class PageEngineRouter {
 			privateOpeners[profile] = nil
 			siteZoom.endPrivateProfile(profile)
 			pages.releasePrivateProfile(profile)
+			sitePermissions.endPrivateSession(profile)
 		}
 		client.unloadTab = { [self] id, reason in
 			guard engine(id) == .webKit else { return chromium.unloadTab(id, reason) }
@@ -274,12 +300,17 @@ public final class PageEngineRouter {
 			engine(id) == .webKit ? nil : chromium.pageDialog(id)
 		}
 
-		// Site permission prompts the app draws (DEV-963) come only from Chromium pages.
+		// Site permission prompts the app draws (DEV-963): a WebKit page's are the router's own,
+		// for the camera and microphone (DEV-1362).
 		client.pagePermissionPrompt = { [self] id, token in
-			engine(id) == .webKit ? nil : chromium.pagePermissionPrompt(id, token)
+			guard engine(id) == .webKit else { return chromium.pagePermissionPrompt(id, token) }
+			return sitePermissions.prompt(id, token: token)
 		}
 		client.answerPagePermissionPrompt = { [self] id, token, decision, accuracy in
-			engine(id) == .webKit ? .stale : chromium.answerPagePermissionPrompt(id, token, decision, accuracy)
+			guard engine(id) == .webKit else {
+				return chromium.answerPagePermissionPrompt(id, token, decision, accuracy)
+			}
+			return sitePermissions.answer(id, token: token, decision: decision)
 		}
 		client.focusedLink = { [self] id in
 			engine(id) == .webKit ? nil : await chromium.focusedLink(id)
@@ -390,6 +421,45 @@ public final class PageEngineRouter {
 		engines[id] ?? .chromium
 	}
 
+	/// Profiles whose site settings changed in Chromium's store (DEV-1362).
+	internal func chromiumSiteSettingsChanges() -> AsyncStream<Profile.ID> {
+		chromium.siteSettingsChanges()
+	}
+
+	/// The ordinary profile that opened a private window.
+	internal func privateOpener(of profile: Profile.ID) -> Profile.ID? {
+		privateOpeners[profile]
+	}
+
+	internal func addPendingPopup(
+		_ view: WebKitPageView,
+		at url: URL,
+		profileID: Profile.ID,
+		holder: PendingPopup
+	) {
+		pendingPopups.append((url, profileID, view, holder))
+	}
+
+	/// Takes a pending pop-up's view out; false when a tab already adopted it.
+	internal func removePendingPopup(_ view: WebKitPageView) -> Bool {
+		guard let index = pendingPopups.firstIndex(where: { $0.view === view }) else { return false }
+		pendingPopups.remove(at: index)
+		return true
+	}
+
+	/// The oldest pop-up waiting at `url`, taken for the tab opening it. Only a tab in the opener's
+	/// profile adopts it: the view is in that profile's store, and nothing crosses profiles.
+	private func adoptPopup(
+		at url: URL,
+		profileID: Profile.ID
+	) -> (view: WebKitPageView, holder: PendingPopup)? {
+		guard let index = pendingPopups.firstIndex(where: { $0.url == url && $0.profileID == profileID })
+		else { return nil }
+
+		let popup = pendingPopups.remove(at: index)
+		return (popup.view, popup.holder)
+	}
+
 	/// Chromium reported a page whose protected media failed. A listed site's page the router
 	/// missed moves to WebKit, as it would have when it loaded (DEV-1000). Any other goes to the
 	/// app, which offers WebKit with a prompt: a streaming site's video falls back to WebKit, never
@@ -440,11 +510,23 @@ public final class PageEngineRouter {
 			}
 			guard authorize() else { throw AutomationFailure.denied }
 			let generation = advance(tab.id)
-			guard await showWebKit(tab, url: url, from: nil, returnURL: nil, generation: generation, authorize: authorize)
+			let popup = inherited == nil ? nil : adoptPopup(at: url, profileID: tab.profileID)
+			guard await showWebKit(
+				tab,
+				url: url,
+				from: nil,
+				returnURL: nil,
+				adopting: popup?.view,
+				generation: generation,
+				authorize: authorize
+			)
 			else {
 				try Task.checkCancellation()
 				throw AutomationFailure.denied
 			}
+
+			// It closed itself before its tab adopted it.
+			if popup?.holder.closeRequested == true { onPageCloseRequest?(tab.id) }
 		}
 	}
 
@@ -563,6 +645,7 @@ public final class PageEngineRouter {
 	/// the caller's.
 	private func forget(_ id: Tab.ID) {
 		let wasWebKit = engine(id) == .webKit
+		sitePermissions.withdraw(id)
 		pages.close(id)
 		engines[id] = nil
 		tabs[id] = nil
@@ -700,11 +783,15 @@ public final class PageEngineRouter {
 		returnStepCount: Int = 1,
 		restoring: (session: SharedHistory.WebKitSession, offset: Int)? = nil,
 		forward: SharedHistory.ChromiumPage? = nil,
+		adopting popup: WebKitPageView? = nil,
 		generation: UInt64,
 		authorize: @escaping @MainActor @Sendable () -> Bool = { true }
 	) async -> Bool {
 		let isPrivate = privateProfiles.contains(tab.profileID)
-		let cookies = await withCookieTimeLimit {
+
+		// A pop-up's view is loading already, in the opener's store: it takes no cookies and waits
+		// for nothing (DEV-1365).
+		let cookies = popup != nil ? [] : await withCookieTimeLimit {
 			await self.siteCookies(tab.profileID, from == nil ? nil : tab.id, url)
 		}
 		guard isCurrent(tab.id, generation, authorize, from) else { return false }
@@ -725,7 +812,7 @@ public final class PageEngineRouter {
 		// The Chromium page's neighbors go with it.
 		webKitAhead[tab.id] = nil
 		webKitBehind[tab.id] = nil
-		let page = pages.make(tab, isPrivate: isPrivate, returnsToChromium: returnURL != nil)
+		let page = pages.make(tab, isPrivate: isPrivate, returnsToChromium: returnURL != nil, adopting: popup)
 		page.onNavigation = { [weak self] navigation in self?.publish(navigation, for: tab.id) }
 
 		// A color-only change (DEV-1101) reaches observers without moving the session's revision.
@@ -735,8 +822,17 @@ public final class PageEngineRouter {
 			self.inheritedWebKitURLs.append(url)
 			self.onNewTab?(tab.id, url, isPageRequest)
 		}
+		page.onPopup = { [weak self] view, url, isPageRequest in
+			guard let self else { return }
+			self.contentRulesForPopup(view, at: url, profileID: tab.profileID)
+			self.holdPopup(view, at: url, profileID: tab.profileID)
+			self.inheritedWebKitURLs.append(url)
+			self.onNewTab?(tab.id, url, isPageRequest)
+		}
+		page.onCloseRequest = { [weak self] in self?.onPageCloseRequest?(tab.id) }
 		page.onReturnToChromium = { [weak self] in self?.returnToChromium(tab.id) }
 		page.onForwardToChromium = { [weak self] in self?.forwardToChromium(tab.id) }
+		connectSitePermissions(page, tab: tab, isPrivate: isPrivate)
 
 		// Back from WebKit lands on the page before the listed site when there is one.
 		page.chromiumReturnTitle = (previousURL ?? returnURL).flatMap { $0.host() ?? $0.absoluteString } ?? ""
@@ -767,6 +863,9 @@ public final class PageEngineRouter {
 			? 0 : restoring.session.boundary - restoring.session.current
 			page.chromiumForward = forward
 			if restoring.session.state != nil, restoring.offset != 0 { page.goToEntry(restoring.offset) }
+		} else if popup != nil {
+			// WebKit loads the pop-up's address itself, once.
+			page.chromiumForward = forward
 		} else {
 			page.load(url)
 			page.chromiumForward = forward
@@ -1084,6 +1183,7 @@ public final class PageEngineRouter {
 		// Shown here on purpose: a listed address stays in Chromium until the page leaves its site.
 		keptInChromium[id] = keeping(id, at: url)
 		if let view = pages.page(id)?.webView { view.removeFromSuperview() }
+		sitePermissions.withdraw(id)
 		pages.close(id)
 		ensureForwarder(id)
 		if let host = hosts[id]?.view { chromiumSurface.attach(id, host) }
@@ -1466,6 +1566,7 @@ public final class PageEngineRouter {
 		for id: Tab.ID
 	) {
 		revisions[id, default: 0] &+= 1
+		sitePermissions.pageShows(navigation.url, in: id)
 		yield(navigation, for: id)
 	}
 

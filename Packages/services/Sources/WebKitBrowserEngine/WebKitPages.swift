@@ -70,23 +70,35 @@ public final class WebKitPages {
 
 	public var tabIDs: Set<Tab.ID> { Set(pages.keys) }
 
-	/// The tab's page, made in its profile's store when it has none.
+	/// The tab's page, made in its profile's store when it has none, or in `adopting`, a pop-up's
+	/// view WebKit made in that store (DEV-1365).
 	internal func make(
 		_ tab: Tab,
 		isPrivate: Bool,
-		returnsToChromium: Bool
+		returnsToChromium: Bool,
+		adopting view: WebKitPageView? = nil
 	) -> WebKitPage {
 		if let page = pages[tab.id] {
 			page.returnsToChromium = returnsToChromium
 			return page
 		}
-		let page = WebKitPage(
-			tabID: tab.id,
-			profileID: tab.profileID,
-			isPrivate: isPrivate,
-			dataStore: dataStore(for: tab.profileID, isPrivate: isPrivate),
-			returnsToChromium: returnsToChromium
-		)
+		let page = if let view {
+			WebKitPage(
+				tabID: tab.id,
+				profileID: tab.profileID,
+				isPrivate: isPrivate,
+				adopting: view,
+				returnsToChromium: returnsToChromium
+			)
+		} else {
+			WebKitPage(
+				tabID: tab.id,
+				profileID: tab.profileID,
+				isPrivate: isPrivate,
+				dataStore: dataStore(for: tab.profileID, isPrivate: isPrivate),
+				returnsToChromium: returnsToChromium
+			)
+		}
 		page.willNavigate = { [weak self] page, url in
 			self?.contentRules?.apply(
 				to: page.webView.configuration.userContentController,
