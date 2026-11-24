@@ -169,9 +169,10 @@ public struct BrowserScreenPointProbe: NSViewRepresentable {
 
 // MARK: - Controls
 
-/// Peek's buttons, with a hint beside them on hover. Arx buttons (DEV-743, DEV-1224): a filled
-/// rounded square with continuous corners and no stroke, lighter when hovered and darker when
-/// pressed, on a solid backing so they read over any page.
+/// Peek's buttons, with a hint beside them on hover. Raised buttons, as a sheet's Close: a glassy
+/// squircle with an inset fill that lightens when hovered and darkens when pressed (DEV-806), on a
+/// solid backing so they read over any page. Their corners are a little rounder than other raised
+/// controls', and the Peek card's match them.
 public struct BrowserPeekControlStyle: ButtonStyle {
 	private let hint: String
 
@@ -226,29 +227,47 @@ private struct BrowserPeekControl: View {
 		let hovered: Bool = isEnabled && (stateOverride.isHovered ?? isHovered)
 		let pressed: Bool = isEnabled && (stateOverride.isPressed ?? configuration.isPressed)
 		let focused: Bool = isEnabled && (stateOverride.isFocused ?? (isFocused && showsFocusRing))
+		let shape = RoundedRectangle(cornerRadius: Metrics.cornerRadius, style: .continuous)
+		let fillShape = RoundedRectangle(
+			cornerRadius: ArxRaisedPalette.insetRadius(tileRadius: Metrics.cornerRadius),
+			style: .continuous
+		)
 		configuration.label
-			.font(.system(size: Metrics.symbolSize, weight: .semibold))
-			.foregroundStyle(.primary)
+			.font(.system(size: Metrics.symbolSize, weight: .medium))
+			.foregroundStyle(BrowserTheme.text.opacity(0.85))
 			.frame(width: Metrics.size, height: Metrics.size)
-			.background(ArxControlPalette.subtleFill(hovered: hovered, pressed: pressed), in: ArxControlShape())
-			.background(BrowserTheme.page, in: ArxControlShape())
+			.background {
+				if pressed {
+					fillShape
+						.fill(ArxRaisedPalette.itemPressedFill)
+						.padding(ArxRaisedPalette.inset)
+				} else if hovered {
+					fillShape
+						.fill(ArxRaisedPalette.itemHoverFill)
+						.padding(ArxRaisedPalette.inset)
+				}
+			}
+			.background { ArxGlassTile(cornerRadius: Metrics.cornerRadius, isHovered: hovered, isPressed: pressed) }
+			.background(BrowserTheme.page, in: shape)
 			.overlay {
 				if focused {
-					ArxControlShape()
+					shape
 						.inset(by: -ArxControlPalette.focusRingWidth / 2 - 1)
 						.stroke(ArxControlPalette.focusRing, lineWidth: ArxControlPalette.focusRingWidth)
 				}
 			}
-			.browserShadow(Metrics.shadow)
-			.contentShape(.focusEffect, ArxControlShape())
-			.contentShape(ArxControlShape())
+			.contentShape(.focusEffect, shape)
+			.contentShape(shape)
 			.opacity(isEnabled ? 1 : ArxControlPalette.disabledOpacity)
 			.animation(reduceMotion ? nil : .easeOut(duration: 0.08), value: pressed)
 			.animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovered)
+
+			// Beside the button, never over it: the hint's trailing edge sits `hintSpacing` left of
+			// the button's leading edge, however wide the hint is.
 			.overlay(alignment: .trailing) {
 				if showsHint {
 					BrowserPeekHint(text: hint)
-						.alignmentGuide(.trailing) { $0[.trailing] + Metrics.size + Metrics.hintSpacing }
+						.offset(x: -(Metrics.size + Metrics.hintSpacing))
 						.transition(.opacity)
 				}
 			}

@@ -564,7 +564,9 @@ public enum BrowserMetrics {
 		public static let controlsSpacing: CGFloat = 10
 		public static let insetFraction: CGFloat = 0.05
 		public static let minimumInset: CGFloat = 24
-		public static let cornerRadius: CGFloat = 12
+
+		/// The card's corners match its buttons', so the two read as one set.
+		public static var cornerRadius: CGFloat { Control.cornerRadius }
 		public static let shadow: BrowserShadow = .init(opacity: 0.30, radius: 40, y: 16)
 
 		/// The page behind an open Peek recedes by this much.
@@ -602,9 +604,12 @@ public enum BrowserMetrics {
 		/// The Arx buttons beside the card (DEV-1224).
 		public enum Control {
 			public static let size: CGFloat = 36
+
+			/// A little rounder than other raised controls (`ArxRaisedShape`): the side over 2.8.
+			public static let cornerRadius: CGFloat = size / 2.8
+
 			public static let spacing: CGFloat = 10
-			public static let symbolSize: CGFloat = 13
-			public static let shadow: BrowserShadow = .init(opacity: 0.25, radius: 6, y: 2)
+			public static let symbolSize: CGFloat = 14
 			public static let hintDelay: Duration = .milliseconds(500)
 			public static let hintSpacing: CGFloat = 8
 		}
