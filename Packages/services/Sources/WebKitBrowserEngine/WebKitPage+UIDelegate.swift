@@ -10,11 +10,27 @@ extension WebKitPage: WKUIDelegate {
 		for navigationAction: WKNavigationAction,
 		windowFeatures: WKWindowFeatures
 	) -> WKWebView? {
-		// Popups open as tabs in WebKit; a script's window.opener doesn't follow them.
-		if let url = navigationAction.request.url, url.hasWebScheme {
-			onNewTab?(url, Self.isPageRequest(navigationAction, windowFeatures: windowFeatures))
+		guard let url = navigationAction.request.url, url.hasWebScheme else { return nil }
+		let isPageRequest = Self.isPageRequest(navigationAction, windowFeatures: windowFeatures)
+
+		// A script's window keeps its opener (DEV-1365): WebKit loads it in the view returned here,
+		// with the opener's configuration, once, and the tab the app opens adopts it. The view
+		// gets content of its own: scripts and handlers are each page's.
+		if let onPopup {
+			configuration.userContentController = WKUserContentController()
+			let view = WebKitPageView(frame: .zero, configuration: configuration)
+			onPopup(view, url, isPageRequest)
+			return view
 		}
+
+		// Without one, it opens as a new page in a tab, without `window.opener`.
+		onNewTab?(url, isPageRequest)
 		return nil
+	}
+
+	/// `window.close()` from a window a script opened (DEV-1365).
+	public func webViewDidClose(_ webView: WKWebView) {
+		onCloseRequest?()
 	}
 
 	/// Whether the page asked for the new window on its own, as `target="_blank"` or

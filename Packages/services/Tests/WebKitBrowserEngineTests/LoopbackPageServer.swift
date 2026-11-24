@@ -9,6 +9,8 @@ internal final class LoopbackPageServer: @unchecked Sendable {
 	private let pages: [String: String]
 	private let listener: NWListener
 	private let queue: DispatchQueue = .init(label: "LoopbackPageServer")
+	private let lock: NSLock = .init()
+	private var paths: [String] = []
 
 	internal init(pages: [String: String]) throws {
 		self.pages = pages
@@ -36,6 +38,11 @@ internal final class LoopbackPageServer: @unchecked Sendable {
 			listener.start(queue: queue)
 		}
 		return URL(string: "http://127.0.0.1:\(port)")!
+	}
+
+	/// Every path requested, in order.
+	internal var requestedPaths: [String] {
+		lock.withLock { paths }
 	}
 
 	internal func stop() {
@@ -72,6 +79,7 @@ internal final class LoopbackPageServer: @unchecked Sendable {
 	) {
 		let path = head.components(separatedBy: "\r\n").first?
 			.split(separator: " ").dropFirst().first.map(String.init) ?? "/"
+		lock.withLock { paths.append(path) }
 		let body = Data((pages[path] ?? "<!doctype html><title>empty</title>").utf8)
 		var response = "HTTP/1.1 200 OK\r\n"
 		response += "Content-Type: text/html; charset=utf-8\r\n"

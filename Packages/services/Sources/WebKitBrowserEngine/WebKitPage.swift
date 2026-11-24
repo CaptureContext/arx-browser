@@ -113,11 +113,41 @@ public final class WebKitPage: NSObject {
 	/// setting (DEV-1362). Without one only a click opens them, as WebKit does on its own.
 	internal var allowsPopups: (@MainActor (URL?) -> Bool)?
 
-	internal init(
+	/// A script opened a window at an address, in the view WebKit made for it (DEV-1365), which
+	/// keeps the window's `window.opener`; the flag is `onNewTab`'s. The app opens the tab, which
+	/// adopts the view. Without one, the window opens as a new page through `onNewTab`, without
+	/// an opener.
+	internal var onPopup: (@MainActor (WebKitPageView, URL, Bool) -> Void)?
+
+	/// The page closed itself with `window.close()`, which WebKit allows only for a window a
+	/// script opened (DEV-1365).
+	internal var onCloseRequest: (@MainActor () -> Void)?
+
+	internal convenience init(
 		tabID: Tab.ID,
 		profileID: Profile.ID,
 		isPrivate: Bool,
 		dataStore: WKWebsiteDataStore,
+		returnsToChromium: Bool,
+		swipes: Bool = FeatureFlag.webKitSwipe.isOn()
+	) {
+		self.init(
+			tabID: tabID,
+			profileID: profileID,
+			isPrivate: isPrivate,
+			adopting: WebKitPageView(frame: .zero, configuration: Self.configuration(dataStore)),
+			returnsToChromium: returnsToChromium,
+			swipes: swipes
+		)
+	}
+
+	/// The tab's page in a view WebKit already made: a pop-up another page opened, which keeps its
+	/// `window.opener` and is already loading (DEV-1365).
+	internal init(
+		tabID: Tab.ID,
+		profileID: Profile.ID,
+		isPrivate: Bool,
+		adopting view: WebKitPageView,
 		returnsToChromium: Bool,
 		swipes: Bool = FeatureFlag.webKitSwipe.isOn()
 	) {
@@ -126,7 +156,6 @@ public final class WebKitPage: NSObject {
 		self.isPrivate = isPrivate
 		self.returnsToChromium = returnsToChromium
 		self.navigation = .init(engine: .webKit)
-		let view = WebKitPageView(frame: .zero, configuration: Self.configuration(dataStore))
 		self.webView = view
 		self.historySwipe = swipes ? WebKitHistorySwipe() : nil
 		super.init()
@@ -296,6 +325,8 @@ public final class WebKitPage: NSObject {
 		pageMenu = nil
 		mediaCapture = nil
 		allowsPopups = nil
+		onPopup = nil
+		onCloseRequest = nil
 		(webView as? WebKitPageView)?.willOpenMenu = nil
 		if let historySwipe {
 			historySwipe.invalidate()
