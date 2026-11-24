@@ -275,6 +275,19 @@ extension BrowserWindow {
 						baseURL: baseURL
 					)
 				}
+
+				// DEV-1356, overnight only: Translate on a WebKit page.
+				if environment["ARX_WEBKIT_TRANSLATE_SMOKE"] == "1" {
+					smokeStage = "WebKitTranslationSmoke"
+					try await WebKitTranslationSmoke.run(
+						store: store,
+						engine: pageRouter.client,
+						pageEngines: pageRouter.pageEngines,
+						pages: pageRouter.pages,
+						window: window,
+						baseURL: baseURL
+					)
+				}
 				#endif
 				smokeStage = "validateDownloads"
 				try await validateDownloads()

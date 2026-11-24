@@ -16,7 +16,7 @@ from .core import (
     history_smoke, hover_preview_smoke, inspection_fixture, little_peek_smoke, loopback_server, site_shortcuts_smoke, media_fixture, media_smoke, page_consent_fixture,
     reference_click_fixture, reference_form_fixture, reference_scroll_fixture, reference_keypress_fixture,
     site_icon_smoke, smoke, translation_smoke, wait_fixture, external_consent_smoke, webkit_fallback_smoke,
-    webkit_swipe_smoke,
+    webkit_swipe_smoke, webkit_translation_smoke,
 )
 from .core.process_smoke import ProcessProbe
 from .engine.config import WORK
@@ -172,6 +172,10 @@ def run(log, external_consent=False):
         webkit_environment = webkit_fallback_smoke.prepare(root) if webkit_fallback_smoke.enabled() else {}
         # DEV-1203: overnight only, like the fallback phase: Arx's swipe on a WebKit page.
         webkit_swipe_environment = webkit_swipe_smoke.prepare(root) if webkit_swipe_smoke.enabled() else {}
+        # DEV-1356: overnight only, like the swipe phase: Translate on a WebKit page.
+        webkit_translation_environment = (
+            webkit_translation_smoke.prepare(root) if webkit_translation_smoke.enabled() else {}
+        )
         prepare_page_menus(root)
         page_consent_fixture.prepare(root)
         (root / "index.html").write_text(
@@ -260,6 +264,7 @@ def run(log, external_consent=False):
             env.update(app_link_environment)
             env.update(webkit_environment)
             env.update(webkit_swipe_environment)
+            env.update(webkit_translation_environment)
             env.update(capture_smoke.environment())
             env.update(developer_fixture.environment())
             env.update(page_menus_environment())
@@ -303,6 +308,8 @@ def run(log, external_consent=False):
                 webkit_fallback_smoke.verify(result.stdout)
             if webkit_swipe_environment:
                 webkit_swipe_smoke.verify(result.stdout)
+            if webkit_translation_environment:
+                webkit_translation_smoke.verify(result.stdout)
             if external_handler:
                 external_consent_smoke.verify(root, result.stdout, result.stderr)
                 env.pop("ARX_EXTERNAL_CONSENT_FIXTURE_ROOT", None)
