@@ -164,6 +164,43 @@ internal struct WebKitPageFindTests {
 	}
 
 	@Test
+	internal func textSplitAcrossElementsFoldsAsItWouldWhole() async throws {
+		// Lowercased whole, "ΟΣ" ends in a final sigma; split, it doesn't.
+		let page = try await loadedPage("<p>ΟΣ</p><p>Ο<b>Σ</b></p>")
+		defer { page.close() }
+
+		await page.find("ΟΣ", forward: true, newSession: true)
+		#expect(page.navigation.findResult == result(2, 1))
+		await page.find("ΟΣ", forward: true, newSession: false)
+		#expect(page.navigation.findResult == result(2, 2))
+	}
+
+	@Test
+	internal func aFrameInsideAShadowRootHasItsMatchPlaced() async throws {
+		let page = try await loadedPage("""
+		<p>plum one</p>
+		<div id=host></div>
+		<script>
+		document.getElementById('host').attachShadow({ mode: 'open' }).innerHTML =
+			'<iframe srcdoc="<p>plum in a framed shadow</p>"></iframe>';
+		</script>
+		""")
+		defer { page.close() }
+		for _ in 0 ..< 100 {
+			let ready = try await page.webView.evaluateJavaScript(
+				"document.getElementById('host').shadowRoot.querySelector('iframe').contentDocument?.body?.textContent.includes('plum') === true"
+			) as? Bool
+			if ready == true { break }
+			try await Task.sleep(for: .milliseconds(20))
+		}
+
+		await page.find("plum", forward: true, newSession: true)
+		#expect(page.navigation.findResult == result(2, 1))
+		await page.find("plum", forward: true, newSession: false)
+		#expect(page.navigation.findResult == result(2, 2))
+	}
+
+	@Test
 	internal func shadowRootsAndSameOriginFramesAreCounted() async throws {
 		let page = try await loadedPage("""
 		<p>kiwi one</p>

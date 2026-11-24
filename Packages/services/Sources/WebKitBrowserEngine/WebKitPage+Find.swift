@@ -117,17 +117,24 @@ extension WebKitPage {
 
 	// MARK: - Scripts
 
-	/// The documents the counter walks: the page and every same-origin frame in it, at any depth.
+	/// The documents the counter walks: the page and every same-origin frame in it, at any depth,
+	/// open shadow roots included.
 	private static let findDocumentsScript: String = """
 	const findDocuments = () => {
 		const documents = [];
+		const scan = (root) => {
+			for (const element of root.querySelectorAll('*')) {
+				if (element.localName === 'iframe' || element.localName === 'frame') {
+					let inner = null;
+					try { inner = element.contentDocument; } catch (error) {}
+					if (inner) visit(inner);
+				}
+				if (element.shadowRoot) scan(element.shadowRoot);
+			}
+		};
 		const visit = (doc) => {
 			documents.push(doc);
-			for (const frame of doc.querySelectorAll('iframe, frame')) {
-				let inner = null;
-				try { inner = frame.contentDocument; } catch (error) {}
-				if (inner) visit(inner);
-			}
+			scan(doc);
 		};
 		visit(document);
 		return documents;
@@ -154,15 +161,14 @@ extension WebKitPage {
 	/// the order WebKit searches them.
 	internal static let findCountScript: String = findDocumentsScript + """
 
-	const quotes = { 0x2018: 39, 0x2019: 39, 0x201C: 34, 0x201D: 34, 0xA0: 32 };
+	// Each character is folded on its own, never by its neighbours (a final sigma), so text split
+	// across elements folds as it would whole; the folded text keeps the original's length.
+	const quotes = { 0x2018: 39, 0x2019: 39, 0x201C: 34, 0x201D: 34, 0xA0: 32, 0x3C2: 0x3C3 };
 	const fold = (text) => {
-		let lower = text.toLowerCase();
-		if (lower.length !== text.length) {
-			lower = '';
-			for (const ch of text) {
-				const folded = ch.toLowerCase();
-				lower += folded.length === ch.length ? folded : ch;
-			}
+		let lower = '';
+		for (const ch of text) {
+			const folded = ch.toLowerCase();
+			lower += folded.length === ch.length ? folded : ch;
 		}
 		let out = '';
 		for (let i = 0; i < lower.length; i++) {
