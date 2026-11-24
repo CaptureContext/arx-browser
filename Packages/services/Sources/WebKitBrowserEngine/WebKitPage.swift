@@ -66,6 +66,10 @@ public final class WebKitPage: NSObject {
 	internal var pageMenu: (@MainActor () -> WebKitPageMenu?)?
 	internal var dialogButtons: @MainActor () -> WebKitDialogButtons = { .untranslated }
 
+	/// Shows a page's JavaScript dialog and answers which button was chosen and the text field's
+	/// text (DEV-1363). Nil shows Arx's sheet; tests answer without a window.
+	internal var presentDialog: (@MainActor (WebKitPageDialog) async -> WebKitPageDialog.Answer)?
+
 	/// A page's site icon from its profile's icons, as PNG data (DEV-1278), for the swipe's history
 	/// list; `mayFetch` lets a missing one be fetched from its site. Private pages have none: they
 	/// never read or fill the profile's icons.

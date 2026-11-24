@@ -53,7 +53,7 @@ extension WebKitPage: WKUIDelegate {
 		runJavaScriptAlertPanelWithMessage message: String,
 		initiatedByFrame frame: WKFrameInfo
 	) async {
-		_ = await present(message, buttons: [dialogButtons().ok], host: frame.securityOrigin.host)
+		_ = await present(.init(message: message, host: frame.securityOrigin.host, buttons: [dialogButtons().ok]))
 	}
 
 	public func webView(
@@ -61,11 +61,28 @@ extension WebKitPage: WKUIDelegate {
 		runJavaScriptConfirmPanelWithMessage message: String,
 		initiatedByFrame frame: WKFrameInfo
 	) async -> Bool {
-		await present(
-			message,
+		await present(.init(
+			message: message,
+			host: frame.securityOrigin.host,
+			buttons: [dialogButtons().ok, dialogButtons().cancel]
+		)).button == 0
+	}
+
+	/// `window.prompt` (DEV-1363): the page's message with a text field holding its suggested text.
+	/// OK answers the field's text, Cancel `null`.
+	public func webView(
+		_ webView: WKWebView,
+		runJavaScriptTextInputPanelWithPrompt prompt: String,
+		defaultText: String?,
+		initiatedByFrame frame: WKFrameInfo
+	) async -> String? {
+		let answer = await present(.init(
+			message: prompt,
+			host: frame.securityOrigin.host,
 			buttons: [dialogButtons().ok, dialogButtons().cancel],
-			host: frame.securityOrigin.host
-		) == .alertFirstButtonReturn
+			text: defaultText ?? ""
+		))
+		return answer.button == 0 ? answer.text ?? "" : nil
 	}
 
 	/// The camera and microphone follow the profile's site settings and Arx's own prompt
@@ -96,19 +113,34 @@ extension WebKitPage: WKUIDelegate {
 		return await panel.beginSheetModal(for: window) == .OK ? panel.urls : nil
 	}
 
-	private func present(
-		_ message: String,
-		buttons: [String],
-		host: String
-	) async -> NSApplication.ModalResponse {
-		let alert = NSAlert()
-		alert.messageText = host.isEmpty ? message : host
-		alert.informativeText = host.isEmpty ? "" : message
-		for title in buttons { alert.addButton(withTitle: title) }
-		guard let window = webView.window
-		else { return alert.runModal() }
+	/// The dialog as a sheet on the page's window, or a modal alert without one.
+	private func present(_ dialog: WebKitPageDialog) async -> WebKitPageDialog.Answer {
+		if let presentDialog { return await presentDialog(dialog) }
 
-		return await alert.beginSheetModal(for: window)
+		let alert = NSAlert()
+		alert.messageText = dialog.host.isEmpty ? dialog.message : dialog.host
+		alert.informativeText = dialog.host.isEmpty ? "" : dialog.message
+		for title in dialog.buttons { alert.addButton(withTitle: title) }
+		var field: NSTextField?
+		if let text = dialog.text {
+			let input = NSTextField(string: text)
+			input.frame = NSRect(x: 0, y: 0, width: 300, height: 24)
+			input.lineBreakMode = .byClipping
+			input.usesSingleLineMode = true
+			input.cell?.isScrollable = true
+			input.identifier = WebKitPageDialog.textFieldIdentifier
+			alert.accessoryView = input
+			alert.window.initialFirstResponder = input
+			field = input
+		}
+		let response: NSApplication.ModalResponse
+		if let window = webView.window {
+			response = await alert.beginSheetModal(for: window)
+		} else {
+			response = alert.runModal()
+		}
+		let button = response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+		return .init(button: button, text: field?.stringValue)
 	}
 }
 
