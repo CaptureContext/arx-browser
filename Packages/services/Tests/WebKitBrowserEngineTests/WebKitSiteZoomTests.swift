@@ -43,6 +43,7 @@ internal struct WebKitSiteZoomTests {
 
 		store.writeDelay = .milliseconds(100)
 		store.readDelay = .milliseconds(30)
+		store.changedProfiles = []
 		let first = Task { await zoom.set(1.1, for: page, in: profile) }
 		let second = Task { await zoom.set(1.25, for: page, in: profile) }
 		try await Task.sleep(for: .milliseconds(10))
@@ -57,6 +58,9 @@ internal struct WebKitSiteZoomTests {
 		await second.value
 		#expect(store.edits == [.setZoom(host: "www.example.com", factor: 1.1), .setZoom(host: "www.example.com", factor: 1.25)])
 		try await wait { zoom.factor(profile, for: page) == 1.25 && store.settings.zoom(for: "www.example.com") == 1.25 }
+
+		// Open pages hear of it once the writes are done, though the read set aside finds nothing new.
+		#expect(store.changedProfiles == [profile])
 	}
 
 	@Test
@@ -79,8 +83,12 @@ internal struct WebKitSiteZoomTests {
 		try await wait { zoom.factor(profile, for: page) == 2 }
 
 		store.failsWrites = true
+		store.changedProfiles = []
 		await zoom.set(3, for: page, in: profile)
 		try await wait { store.reads == 2 }
+
+		// The page that zoomed returns to the stored level.
+		#expect(store.changedProfiles == [profile])
 		#expect(zoom.factor(profile, for: page) == 2)
 	}
 

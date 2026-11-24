@@ -174,13 +174,12 @@ internal final class WebKitSiteZoom {
 		pending[profile] = nil
 		lastWrite[profile] = nil
 
-		// A failed write leaves the levels as they were, and a read set aside for it may have
-		// brought other changes: read them again.
-		if settings == nil || readsAfterWrites.remove(profile) != nil {
-			reload(profile)
-		} else {
-			onChange(profile)
-		}
+		// The pages show what the writes left, and a failed write's page returns to the stored
+		// level. A failed write may have left the levels as they were, and a read set aside for a
+		// write may have brought other changes: both are read again.
+		let readsAgain = settings == nil || readsAfterWrites.remove(profile) != nil
+		onChange(profile)
+		if readsAgain { reload(profile) }
 	}
 
 	/// Settings another part of the app just changed, such as the site menu's Reset Zoom: they
