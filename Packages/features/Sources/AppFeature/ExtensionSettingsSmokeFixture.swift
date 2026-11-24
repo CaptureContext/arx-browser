@@ -82,7 +82,7 @@ internal struct ExtensionSettingsSmokeFixture: Sendable {
 		case invalidFixture, unavailable, timedOut, invalidInventory, invalidPrompt, staleInventory
 		case unexpectedConsent, unexpectedProfile, worker, invalidPackageAccepted, cleanup
 		case developerControls, unpackedError, unpackedLoad, unpackedReload, unpackedRelaunch
-		case siteMenu, extensionsPill, extensionWindow
+		case siteMenu, extensionsPill, extensionWindow, extensionWebTab
 	}
 
 	internal static func isRequested(

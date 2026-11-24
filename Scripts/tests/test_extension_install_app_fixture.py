@@ -81,7 +81,8 @@ class ExtensionInstallAppFixtureTests(unittest.TestCase):
                         # needs no permission beyond storage (its session storage).
                         self.assertEqual(manifest["content_scripts"][1],
                                          {"matches": ["http://127.0.0.1/extension-window-probe.html*",
-                                                      "http://127.0.0.1/extension-tab-probe.html*"],
+                                                      "http://127.0.0.1/extension-tab-probe.html*",
+                                                      "http://127.0.0.1/extension-web-tab-probe.html*"],
                                           "js": ["window-probe.js"], "run_at": "document_idle"})
                         worker = archive.read("worker.js").decode()
                         self.assertIn("chrome.windows.create({url:'window.html',type:'popup'", worker)
@@ -89,6 +90,10 @@ class ExtensionInstallAppFixtureTests(unittest.TestCase):
                         # DEV-1314: the same page opened with chrome.tabs.create.
                         self.assertIn("chrome.tabs.create({url:'window.html'}", worker)
                         self.assertIn("'owned-tab-open'", archive.read("window-probe.js").decode())
+                        # DEV-1354: a web address on the probe's own server, through chrome.tabs.create.
+                        self.assertIn("chrome.tabs.create({url:target.href}", worker)
+                        self.assertIn("target.pathname!=='/extension-web-target.html'", worker)
+                        self.assertIn("'owned-web-tab-open'", archive.read("window-probe.js").decode())
             self.assertEqual(identities["v1.crx"], identities["v2.crx"])
             self.assertNotEqual(identities["v1.crx"], identities["other-key.crx"])
             self.assertEqual(identities["v1.crx"], identities["corrupt.crx"])
