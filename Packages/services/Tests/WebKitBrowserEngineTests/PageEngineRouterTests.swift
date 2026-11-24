@@ -1614,7 +1614,7 @@ private struct KeptPage {
 }
 
 @MainActor
-private final class RouterFixture {
+internal final class RouterFixture {
 	internal let chromium: FakeChromium = .init()
 	internal let router: PageEngineRouter
 	internal var preferences: WebKitPagePreferences = .init()
@@ -1658,7 +1658,7 @@ private final class RouterFixture {
 }
 
 @MainActor
-private final class RequestRecorder {
+internal final class RequestRecorder {
 	internal var urls: [URL] = []
 	internal var task: Task<Void, Never>?
 
@@ -1666,7 +1666,7 @@ private final class RequestRecorder {
 }
 
 @MainActor
-private final class FakeChromium {
+internal final class FakeChromium {
 	internal var opened: [Tab.ID] = []
 	internal var openedURLs: [URL] = []
 	internal var commands: [BrowserEngineClient.Command] = []

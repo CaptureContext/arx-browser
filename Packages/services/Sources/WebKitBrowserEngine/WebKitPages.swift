@@ -31,6 +31,10 @@ public final class WebKitPages {
 	/// the app sets them from its catalog (DEV-1291), which this package can't read.
 	public var dialogButtons: WebKitDialogButtons = .untranslated
 
+	/// The question a page that cancels its before-unload asks, for its site's host, in the
+	/// interface's language (DEV-1361); the app sets it from its catalog.
+	public var leaveQuestion: @MainActor (_ site: String) -> WebKitLeaveQuestion = { .untranslated(site: $0) }
+
 	/// The profile's site icon for a page, as PNG data (DEV-1278): the swipe's history list shows
 	/// it. The app answers from its icon store, as the sidebar's rows do; `mayFetch` lets a missing
 	/// one be fetched from its site, which only an open list asks for. Private pages never ask.
@@ -104,6 +108,7 @@ public final class WebKitPages {
 			return self.siteZoom?(page, url)
 		}
 		page.dialogButtons = { [weak self] in self?.dialogButtons ?? .untranslated }
+		page.unload.question = { [weak self] site in self?.leaveQuestion(site) ?? .untranslated(site: site) }
 		if !isPrivate {
 			page.siteIcons = { [weak self, profileID = tab.profileID] url, mayFetch in
 				self?.siteIcons?(profileID, url, mayFetch) ?? .finished

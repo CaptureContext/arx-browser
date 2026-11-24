@@ -200,9 +200,11 @@ public final class PageEngineRouter {
 			}
 		}
 
-		// WebKit has no public way to run a page's before-unload, so a WebKit page always closes.
+		// A WebKit page is asked through a before-unload event of Arx's own, and shows the question
+		// itself when it cancels (DEV-1361).
 		client.permitsClosing = { [self] id in
-			engine(id) == .webKit ? true : await chromium.permitsClosing(id)
+			guard engine(id) == .webKit else { return await chromium.permitsClosing(id) }
+			return await pages.page(id)?.permitsLeaving() ?? true
 		}
 		client.close = { [self] id in close(id) }
 		client.events = { [self] id in events(id) }
@@ -233,7 +235,8 @@ public final class PageEngineRouter {
 			return .kept
 		}
 
-		// WebKit pages never unload, so a closing window has nothing to ask them (DEV-1107).
+		// WebKit pages never unload, so a closing window has nothing to ask them (DEV-1107): one
+		// holding typed input stays loaded with it, and closing its tab or quitting asks (DEV-1361).
 		client.tabHoldsUnsavedInput = { [self] id in
 			engine(id) != .webKit && chromium.tabHoldsUnsavedInput(id)
 		}
@@ -282,9 +285,10 @@ public final class PageEngineRouter {
 			engine(id) == .webKit ? nil : await chromium.focusedLink(id)
 		}
 
-		// WebKit pages have no all-frames check; the app keeps its own script for them (DEV-1084).
+		// A WebKit page says whether the person typed into it, in any frame (DEV-1361), so an agent's
+		// tab or an idle Little Arx holding a draft isn't tidied away (DEV-1084).
 		client.formEdits = { [self] id in
-			engine(id) == .webKit ? nil : await chromium.formEdits(id)
+			engine(id) == .webKit ? pages.page(id)?.formEdits : await chromium.formEdits(id)
 		}
 
 		// Translation's scripts run in a WebKit page in a world of their own (DEV-1356), in
@@ -483,15 +487,24 @@ public final class PageEngineRouter {
 			return try await chromium.command(id, command)
 		}
 
-		advance(id)
+		let generation = advance(id)
 		switch command {
 		case let .navigate(url):
 			// A typed address picks its engine by the list, as a new tab would.
 			if url.hasWebScheme, !preferences().opensInWebKit(url) {
 				_ = await move(id, to: .chromium, url: url)
-			} else {
-				page.load(url)
+				return
 			}
+
+			// The page's before-unload asks about unsaved input; a refusal keeps it (DEV-1361). A
+			// fragment of the same document keeps it, and asks nothing.
+			let permitted = page.staysInDocument(at: url) ? true : await page.permitsLeaving()
+			guard
+				permitted,
+				generations[id] == generation,
+				pages.page(id) === page
+			else { return }
+			page.load(url)
 
 		case .back: page.goBack()
 
@@ -642,6 +655,18 @@ public final class PageEngineRouter {
 			)
 
 		case (.webKit, .chromium):
+			let generation = advance(id)
+
+			// The WebKit page's before-unload asks about unsaved input; a refusal keeps it there
+			// (DEV-1361).
+			if let page = pages.page(id) {
+				guard
+					await page.permitsLeaving(),
+					generations[id] == generation,
+					pages.page(id) === page,
+					self.engine(id) == .webKit
+				else { return false }
+			}
 			let target = url ?? pages.page(id)?.navigation.url ?? tab.reopeningURL
 			let session = pages.page(id).map { webKitSession(of: $0, for: id) }
 			advance(id)
