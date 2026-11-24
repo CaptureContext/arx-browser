@@ -301,6 +301,19 @@ extension BrowserWindow {
 						baseURL: baseURL
 					)
 				}
+
+				// DEV-1361, overnight only: a WebKit page with an unsent form asks before it goes.
+				if environment["ARX_WEBKIT_UNLOAD_SMOKE"] == "1" {
+					smokeStage = "WebKitUnloadSmoke"
+					try await WebKitUnloadSmoke.run(
+						store: store,
+						engine: pageRouter.client,
+						pageEngines: pageRouter.pageEngines,
+						pages: pageRouter.pages,
+						window: window,
+						baseURL: baseURL
+					)
+				}
 				#endif
 				smokeStage = "validateDownloads"
 				try await validateDownloads()
