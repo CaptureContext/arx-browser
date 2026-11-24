@@ -234,9 +234,9 @@ public final class PageEngineRouter {
 			engine(id) == .webKit ? nil : await chromium.formEdits(id)
 		}
 
-		// Arx's own scripts run in a WebKit page in worlds of their own (DEV-1356): translation's
-		// in ordinary and private pages, as Chromium's translation world runs them; the developer
-		// world's in ordinary pages only, after the final authorization, as Chromium's.
+		// Translation's scripts run in a WebKit page in a world of their own (DEV-1356), in
+		// ordinary and private pages, as Chromium's translation world runs them. They are the
+		// app's own fixed scripts.
 		client.evaluateTranslationScript = { [self] id, script, maximumBytes, timeout throws(BrowserDeveloperFailure) in
 			guard engine(id) == .webKit else {
 				return try await chromium.evaluateTranslationScript(id, script, maximumBytes, timeout)
@@ -249,19 +249,15 @@ public final class PageEngineRouter {
 				timeout: .milliseconds(timeout)
 			)
 		}
+
+		// The developer world takes any script an agent or AppleScript sends, and Chromium's hides
+		// cookies, passwords and cards from it. A WebKit content world shares the page's DOM and
+		// cookies, so a WebKit page runs no such script until it can hide them too (DEV-1356).
 		client.evaluateScript = { [self] id, script, maximumBytes, timeout, authorize throws(BrowserDeveloperFailure) in
 			guard engine(id) == .webKit else {
 				return try await chromium.evaluateScript(id, script, maximumBytes, timeout, authorize)
 			}
-			guard let page = pages.page(id) else { throw .stale }
-			guard !page.isPrivate else { throw .unavailable }
-			guard authorize() else { throw .denied }
-			return try await page.evaluate(
-				script,
-				in: WebKitPage.scriptWorld,
-				maximumBytes: maximumBytes,
-				timeout: .milliseconds(timeout)
-			)
+			throw .unavailable
 		}
 
 		// A WebKit page's data goes with the profile's and the site's (DEV-877).

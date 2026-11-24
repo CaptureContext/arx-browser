@@ -1371,32 +1371,25 @@ internal struct PageEngineRouterTests {
 		#expect(fixture.chromium.translationScripts == [news.id])
 	}
 
+	/// The developer world takes agents' and AppleScript's scripts, and only Chromium's hides
+	/// cookies and passwords from them.
 	@Test
-	internal func developerScriptsRunInTheWebKitPageAfterTheFinalAuthorization() async throws {
+	internal func developerScriptsNeverReachAWebKitPage() async throws {
 		let fixture = RouterFixture()
 		let netflix = try await webKitPage(fixture)
+		let news = tab("https://news.example/")
+		try await fixture.client.open(news)
 
-		await #expect(throws: BrowserDeveloperFailure.denied) {
-			try await fixture.client.evaluateScript(netflix.id, "return 1", 1024, 5000, { false })
+		await #expect(throws: BrowserDeveloperFailure.unavailable) {
+			try await fixture.client.evaluateScript(netflix.id, "return document.cookie", 1024, 5000, { true })
 		}
-		let text = try await fixture.client.evaluateScript(
-			netflix.id,
-			"return document.title",
-			1024,
-			5000,
-			{ true }
-		)
-		#expect(text == .value("\"Netflix\""))
 		#expect(fixture.chromium.scripts.isEmpty)
-
-		// Each world keeps its own variables: translation's state isn't the developer world's.
-		_ = try await fixture.client.evaluateTranslationScript(netflix.id, "globalThis.mark = 1", 1024, 5000)
-		#expect(try await fixture.client.evaluateScript(netflix.id, "return typeof mark", 1024, 5000, { true }) == .value("\"undefined\""))
-		#expect(try await fixture.client.evaluateTranslationScript(netflix.id, "return mark", 1024, 5000) == .value("1"))
+		#expect(try await fixture.client.evaluateScript(news.id, "return 1", 1024, 5000, { true }) == .value("\"chromium\""))
+		#expect(fixture.chromium.scripts == [news.id])
 	}
 
 	@Test
-	internal func privateWebKitPagesTranslateButRunNoDeveloperScripts() async throws {
+	internal func privateWebKitPagesTranslate() async throws {
 		let fixture = RouterFixture()
 		let privateProfile = Profile.ID(rawValue: UUID())
 		try fixture.client.preparePrivateProfile(privateProfile, profile)
@@ -1404,10 +1397,7 @@ internal struct PageEngineRouterTests {
 		#expect(fixture.router.pages.page(page.id)?.isPrivate == true)
 
 		#expect(try await fixture.client.evaluateTranslationScript(page.id, "return document.title", 1024, 5000) == .value("\"Netflix\""))
-		await #expect(throws: BrowserDeveloperFailure.unavailable) {
-			try await fixture.client.evaluateScript(page.id, "return 1", 1024, 5000, { true })
-		}
-		#expect(fixture.chromium.scripts.isEmpty)
+		#expect(fixture.chromium.translationScripts.isEmpty)
 	}
 
 	@Test

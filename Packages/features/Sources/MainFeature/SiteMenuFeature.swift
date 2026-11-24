@@ -1239,13 +1239,18 @@ public struct SiteMenuFeature {
 
 extension SiteMenuFeature {
 	/// Reads the page's language with a sample of its text, for the Translate row (DEV-904).
-	/// Pages on the web, Chromium's and WebKit's (DEV-1356); nothing for a private page.
+	/// Pages on the web, Chromium's and WebKit's (DEV-1356); nothing for a private page. A WebKit
+	/// page is read in the translation world: it runs no developer-world scripts.
 	fileprivate func detectLanguage(_ context: Context) -> Effect<Action> {
 		guard let tabID = context.tabID, !context.isPrivate, context.url.hasWebScheme
 		else { return .none }
 
+		let usesWebKit = context.usesWebKit
 		return .run { [engine, pageTranslation] send in
-			let outcome = try? await engine.evaluateScript(tabID, PageTranslationScripts.sample, 16 * 1024, 2000, { true })
+			let script = PageTranslationScripts.sample
+			let outcome = usesWebKit
+			? try? await engine.evaluateTranslationScript(tabID, script, 16 * 1024, 2000)
+			: try? await engine.evaluateScript(tabID, script, 16 * 1024, 2000, { true })
 			guard
 				case let .value(json) = outcome,
 				let sample = try? JSONDecoder().decode(PageTranslationScripts.Sample.self, from: Data(json.utf8)),

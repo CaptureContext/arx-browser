@@ -409,7 +409,8 @@ internal struct WebKitPagesTests {
 		#expect(plain.menu?.webKit == nil)
 	}
 
-	/// DEV-1356: a WebKit page's site menu reads the page's language and offers the Translate row.
+	/// DEV-1356: a WebKit page's site menu reads the page's language, in the translation world,
+	/// and offers the Translate row.
 	@Test
 	internal func aWebKitPagesSiteMenuOffersTranslate() async throws {
 		let read = LockIsolated<[BrowserCore.Tab.ID]>([])
@@ -420,9 +421,13 @@ internal struct WebKitPagesTests {
 			usesWebKit: true
 		)
 		let store = TestStore(initialState: SiteMenuFeature.State()) { SiteMenuFeature() } withDependencies: {
-			$0.browserEngine.evaluateScript = { tabID, _, _, _, _ in
+			$0.browserEngine.evaluateTranslationScript = { tabID, _, _, _ in
 				read.withValue { $0.append(tabID) }
 				return .value(#"{"lang":"fr","text":"Bonjour tout le monde"}"#)
+			}
+			$0.browserEngine.evaluateScript = { _, _, _, _, _ in
+				Issue.record("A WebKit page runs no developer-world scripts")
+				return .undefined
 			}
 			$0.pageTranslation.detectLanguage = { _ in "fr" }
 			$0.pageTranslation.targetLanguage = { "en" }

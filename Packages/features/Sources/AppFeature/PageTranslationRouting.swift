@@ -29,6 +29,9 @@ internal struct PageTranslationRouting {
 	@Dependency(\.pageTranslation)
 	private var translation
 
+	@Dependency(\.pageEngines)
+	private var pageEngines
+
 	@Dependency(\.continuousClock)
 	private var clock
 
@@ -412,8 +415,11 @@ internal struct PageTranslationRouting {
 	) -> Effect<Action> {
 		let flag = state.translationFeatureFlag
 
-		// WebKit pages translate too, in a world of their own (DEV-1356).
+		// WebKit pages translate with the feature flag, whose scripts run in a world of their own;
+		// they run no developer-world scripts (DEV-1356).
+		let isWebKit = MainActor.assumeIsolated { [pageEngines] in pageEngines.engine(tabID) == .webKit }
 		guard
+			flag || !isWebKit,
 			let context = state.translationContext(tabID),
 			flag || !context.isPrivate
 		else {
