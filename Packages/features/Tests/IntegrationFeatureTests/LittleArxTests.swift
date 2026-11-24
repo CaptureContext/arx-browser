@@ -25,12 +25,60 @@ extension IntegrationFeatureTests {
 			$0.uuid = .init { ids.withValue { $0.removeFirst() } }
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.littleArx(.ui(.openLittleArx())))
-		await store.send(.littleArx(.ui(.openLittleArx())))
+
+		// Two links, each its own Little Arx. Two presses of the launcher shortcut make one
+		// launcher until it becomes a page (DEV-1346).
+		await store.send(.littleArx(.ui(.openLittleArx(nil, URL(string: "https://capturecontext.dev/one")))))
+		await store.send(.littleArx(.ui(.openLittleArx(nil, URL(string: "https://capturecontext.dev/two")))))
 		expectNoDifference(store.state.littleWindows.count, 2)
 		#expect(store.state.littleWindows[0].tab.id != store.state.littleWindows[1].tab.id)
 		#expect(!store.state.windowIsOpen)
 		expectNoDifference(store.state.workspace, organization)
+	}
+
+	/// DEV-1346: the New Little Arx Window command opens another launcher while a Little Arx
+	/// that has become a page is open and focused, whether it comes from that window or from
+	/// elsewhere; an open, still empty launcher takes the keyboard instead of getting a twin.
+	@Test
+	internal func theLauncherCommandOpensAnotherLauncherBesideALittleArxPage() async throws {
+		let organization = fixture()
+		let ids = LockIsolated((30...40).map { UUID($0) })
+		var initial = AppFeature.State(main: .init(organization: organization, spaceID: organization.spaces[0].id))
+		initial.littleWindows.append(.init(
+			id: UUID(20),
+			spaceID: organization.spaces[0].id,
+			tab: .init(
+				id: .init(rawValue: UUID(21)),
+				profileID: organization.profiles[0].id,
+				restoration: .init(title: "Page", url: URL(string: "https://capturecontext.dev/page")!)
+			)
+		))
+		initial.focusedWindowID = UUID(20)
+		let store = TestStore(initialState: initial) { AppFeature() } withDependencies: {
+			$0.uuid = .init { ids.withValue { $0.removeFirst() } }
+			$0.browserEngine.open = { _ in }
+		}
+		store.exhaustivity = .off(showSkippedAssertions: false)
+
+		await store.send(.ui(.command(.littleArx, .window(UUID(20), paneID: nil))))
+		await store.skipReceivedActions()
+		expectNoDifference(store.state.littleWindows.count, 2)
+		let launcher = try #require(store.state.littleWindows.last)
+		#expect(launcher.isCommandOnly)
+		expectNoDifference(store.state.focusedWindowID, launcher.id)
+
+		// Again, with that launcher still empty: it keeps the keyboard, and no twin opens.
+		await store.send(.ui(.command(.littleArx, .window(launcher.id, paneID: nil))))
+		await store.skipReceivedActions()
+		expectNoDifference(store.state.littleWindows.count, 2)
+		expectNoDifference(store.state.focusedWindowID, launcher.id)
+
+		// From the page's window once more: still the one launcher.
+		await store.send(.ui(.focusWindow(UUID(20))))
+		await store.send(.ui(.command(.littleArx, .window(UUID(20), paneID: nil))))
+		await store.skipReceivedActions()
+		expectNoDifference(store.state.littleWindows.count, 2)
+		expectNoDifference(store.state.focusedWindowID, launcher.id)
 	}
 
 	@Test

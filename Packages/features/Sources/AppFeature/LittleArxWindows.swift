@@ -84,6 +84,17 @@ internal struct LittleArxWindows {
 		CombineReducers(filter: \.littleArx) {
 			Pullback(\.littleArx.ui.openLittleArx) { state, value in
 				let (spaceID, requestedURL) = value
+
+				// Another press while a launcher is open and still empty takes the keyboard back to
+				// it rather than stacking a twin (DEV-1346). One that has become a page doesn't
+				// count: every press then opens a new launcher.
+				if
+					requestedURL == nil,
+					let empty = state.littleWindows.last(where: { $0.isCommandOnly && $0.commandBar.query.isEmpty })
+				{
+					state.focusedWindowID = empty.id
+					return .none
+				}
 				let focusedSpace = state.focusedWindowID.flatMap { windowID in
 					state.littleWindows[id: windowID]?.spaceID
 					?? state.windows[id: windowID]?.sidebar.spaceID
