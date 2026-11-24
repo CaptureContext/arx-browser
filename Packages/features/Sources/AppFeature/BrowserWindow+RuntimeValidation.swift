@@ -320,6 +320,20 @@ extension BrowserWindow {
 					)
 				}
 
+				// DEV-1182, overnight only: Page PiP floats a WebKit page, returns it, and its Close
+				// closes the tab.
+				if environment["ARX_WEBKIT_PAGE_PICTURE_SMOKE"] == "1" {
+					smokeStage = "WebKitPagePictureSmoke"
+					try await WebKitPagePictureSmoke.run(
+						store: store,
+						engine: pageRouter.client,
+						pageEngines: pageRouter.pageEngines,
+						pages: pageRouter.pages,
+						window: window,
+						baseURL: baseURL
+					)
+				}
+
 				// DEV-996: Translation Available, translating and Show Original, in an ordinary
 				// window and a private one, with the feature flag on by default (DEV-1143).
 				smokeStage = "TranslationSmoke"
