@@ -275,6 +275,19 @@ extension BrowserWindow {
 						baseURL: baseURL
 					)
 				}
+
+				// DEV-1358, overnight only: find in page on a WebKit page shows "2/4".
+				if environment["ARX_WEBKIT_FIND_SMOKE"] == "1" {
+					smokeStage = "WebKitFindSmoke"
+					try await WebKitFindSmoke.run(
+						store: store,
+						engine: pageRouter.client,
+						pageEngines: pageRouter.pageEngines,
+						pages: pageRouter.pages,
+						window: window,
+						baseURL: baseURL
+					)
+				}
 				#endif
 				smokeStage = "validateDownloads"
 				try await validateDownloads()
