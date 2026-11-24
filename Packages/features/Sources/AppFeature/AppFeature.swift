@@ -1234,22 +1234,27 @@ public struct AppFeature {
 					}
 					guard !state.checkingQuit else { return .none }
 					state.checkingQuit = true
+					QuitSignposts.confirmed()
 					let ids = state.allTabIDs
 					let acceptedLosses = state.quitAcceptedLosses
 
 					// Downloads in progress aren't cancelled: the engine's shutdown leaves them interrupted,
 					// to be resumed from Downloads next time, as a headless quit always has (DEV-966).
 					return .run { @MainActor [engine, quitAuthorization, quitConfirmation, downloads] send in
-						for id in ids {
-							guard !Task.isCancelled else { return }
-							let permitted = await engine.permitsClosing(id)
-							guard !Task.isCancelled else { return }
-							guard permitted else {
-								send(.quit(.event(.quitDecision(false, ids))))
-								return
+						// One page at a time: a page that asks shows its question alone, and its Stay ends
+						// the quit before any other page is asked.
+						let refused: Bool = await QuitSignposts.checkingPages {
+							for id in ids {
+								guard !Task.isCancelled else { return false }
+								guard await engine.permitsClosing(id) else { return true }
 							}
+							return false
 						}
 						guard !Task.isCancelled else { return }
+						guard !refused else {
+							send(.quit(.event(.quitDecision(false, ids))))
+							return
+						}
 
 						// The native count, decision and cancellation share one actor turn. A modal
 						// confirmation can run a nested event loop, so revalidate its page approvals.
@@ -1293,6 +1298,7 @@ public struct AppFeature {
 				// ⌘Q asks while the warning is on, saying which downloads quitting stops; a download quitting
 				// would lose makes it ask with the warning off too (DEV-966).
 				Pullback(\.quit.ui.confirmQuit) { state in
+					QuitSignposts.requested()
 					guard !state.checkingQuit else { return .send(.quit(.ui(.quit))) }
 
 					return confirmingQuit(warns: state.settings.general.warnsBeforeQuitting)
@@ -1368,6 +1374,7 @@ public struct AppFeature {
 					else { return .send(.quit(.ui(.quit))) }
 
 					let peekIDs = state.peeks.map(\.id)
+					QuitSignposts.decided()
 					state.shouldQuit = true
 					state.peeks.removeAll()
 					state.peekTransitions.removeAll()

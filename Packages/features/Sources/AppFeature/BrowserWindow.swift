@@ -1313,13 +1313,16 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 			let chatProfiles = store.workspace.profiles.map(\.id)
 
 			Task { [self] in
-				await history.flush()
+				await QuitSignposts.flushing {
+					await history.flush()
 
-				// Ephemeral chats end with the browser, including what their provider kept.
-				await AgentChatLifecycle.sweep(chatProfiles)
-				await automationHost.stop()
-				engine.closeAll()
+					// Ephemeral chats end with the browser, including what their provider kept.
+					await AgentChatLifecycle.sweep(chatProfiles)
+					await automationHost.stop()
+				}
+				QuitSignposts.closingPages { engine.closeAll() }
 				runtime.requestQuit()
+				QuitSignposts.engineQuitRequested()
 			}
 			return
 		}

@@ -118,6 +118,18 @@ make sidebar-scroll ARGS='--compare build/sidebar-scroll/<before>/results.json b
 
 `--ref` builds that commit in a detached worktree under `build/sidebar-scroll/ref-<commit>` with its own build scripts (signed Release, as `make benchmark` builds), sharing this checkout's engine and `.env`; a commit whose build fails there can be built by hand and measured with `--app`; `--app PATH` measures an existing build. `--self-test` checks the driver's frame statistics, scroll script and CPU counters and this script's options and report without the screen or Arx; `make test` runs the same unit tests (`test_sidebar_scroll`). The driver's `clock-check` prints the display link's own pacing on this Mac, which is worth a look before trusting a run on a busy one. Its numbers aren't in the perf gate yet: they go there once a few quiet runs show how much they vary.
 
+## Quit timing
+
+`make quit-timing` (`quit_timing.py`, DEV-1359) times a quit the way a person sees it, and phase by phase. Windowed Arx starts on fresh throwaway storage under `~/Library/Caches/arx-benchmark/` with `--restored` restored loopback fixture tabs (50, not loaded until selected), and the benchmark driver opens `--live` more with ⌘T (10), so they have renderers. After `--settle` seconds (5), a watcher (`quit_watcher.swift`, compiled with `swiftc` into `build/quit-timing/`) sends that process, by PID, the quit Apple event that ⌘Q's quit sends once the Quit warning agreed, and times from outside: windows gone (none of its windows on screen), deactivated (another app active), exit, and helpers gone (every child process it had has ended). Arx's own `Quit` signposts (category `Quit`, `QuitSignposts` in AppFeature), read with `log stream`, add the phases: `Decided`, `WindowsHidden`, the end of `Flushing` and `ClosingPages`, `EngineQuitRequested`, `EngineStopping`, `EngineStopped`, the end of `WaitingForHelpers` and `Exit`. Builds before DEV-1359 have no Quit signposts, so their rows show the watcher's columns only. Every number is milliseconds after the quit request; each of `--runs` runs (3) starts from the same tabs, and the table shows medians.
+
+```sh
+make quit-timing ARGS='--ref fc3efb2'
+make quit-timing
+make quit-timing ARGS='--compare build/quit-timing/<before>/results.json build/quit-timing/<after>/results.json'
+```
+
+`--ref` and `--app` work as in `make sidebar-scroll`. It needs the screen and nobody at the Mac, since the live tabs are opened with keys in Arx's window.
+
 ## Load ladder
 
 `make load-ladder` (`load_ladder.py`, DEV-1027) finds how many tabs Arx holds on this Mac before the Mac feels it, and names the limit that broke first. It climbs two ladders in `Arx --headless`, each on fresh throwaway storage that first runs with one tab for `--warmup` seconds (180, as the benchmark's warm-up: Chromium's component updater and uBlock's list update write their data in the first minutes, and uBlock compiles its lists after every launch until it has saved them), under `~/Library/Caches/arx-benchmark/` with the benchmark's loopback fixture pages (each tab its own `t<N>.localhost` site), and builds the signed app in Release as `make benchmark` does (`--app PATH` measures an existing build).
