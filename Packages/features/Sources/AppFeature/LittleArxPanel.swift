@@ -213,9 +213,14 @@ internal final class LittleArxPanel: NSPanel, PagePictureInPictureMoving {
 	internal override var canBecomeKey: Bool { true }
 
 	internal override func sendEvent(_ event: NSEvent) {
-		let header = WindowControlDrag.Header(
-			height: BrowserMetrics.LittleArx.toolbarHeight,
-			isHidden: commandOnly || isPageFullScreen || isPageFullScreenTransitioning
+		// The launcher bar is all header (DEV-1348): a press anywhere on it that turns into a drag
+		// moves it, on a result, a floating control or the field's padding alike, while a click
+		// still selects and the text being edited still selects text. The bar's own background
+		// view covered only the strips between them, which a person never found.
+		let header: WindowControlDrag.Header = Self.dragHeader(
+			commandOnly: commandOnly,
+			contentHeight: contentView?.bounds.height ?? frame.height,
+			isPageFullScreen: isPageFullScreen || isPageFullScreenTransitioning
 		)
 		let handles = controlDrag.filter(
 			event,
@@ -233,6 +238,18 @@ internal final class LittleArxPanel: NSPanel, PagePictureInPictureMoving {
 			}
 		)
 		if handles { super.sendEvent(event) }
+	}
+
+	/// Where a press can start a drag that moves the panel: the whole launcher bar, or a browser
+	/// window's header unless a page is full screen.
+	internal static func dragHeader(
+		commandOnly: Bool,
+		contentHeight: CGFloat,
+		isPageFullScreen: Bool
+	) -> WindowControlDrag.Header {
+		commandOnly
+		? .init(height: contentHeight)
+		: .init(height: BrowserMetrics.LittleArx.toolbarHeight, isHidden: isPageFullScreen)
 	}
 
 	internal override func close() {
