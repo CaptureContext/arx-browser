@@ -336,6 +336,25 @@ internal struct WebKitSitePermissionsTests {
 
 	// MARK: - A real page
 
+	/// WebKit asks only a delegate that answers its Objective-C selector; a Swift method under
+	/// another name is never called, and WebKit shows its own prompt.
+	@Test
+	internal func thePageAnswersWebKitsMediaCaptureRequest() {
+		let page = WebKitPage(
+			tabID: .init(rawValue: UUID()),
+			profileID: profile,
+			isPrivate: true,
+			dataStore: .nonPersistent(),
+			returnsToChromium: false,
+			swipes: false
+		)
+		defer { page.close() }
+
+		#expect(page.responds(to: NSSelectorFromString(
+			"webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:"
+		)))
+	}
+
 	@Test
 	internal func aPageOpensAWindowWithoutAClickOnlyWhenItsSiteAllowsPopUps() async throws {
 		let server = try LoopbackPageServer(pages: [
