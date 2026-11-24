@@ -757,6 +757,50 @@ internal struct PagePictureInPictureTests {
 		expectNoDifference(profiles.options.map(\.id), [tab.profileID])
 	}
 
+	// MARK: - Close (DEV-1345)
+
+	/// Close closes the tab as ⌘W does in its window: an ordinary tab goes through the window's
+	/// close, which asks the page and archives it, and Page PiP follows it out.
+	@Test
+	internal func closeClosesAnOrdinaryTabThroughItsWindow() async throws {
+		var state = fixture()
+		let tab = try #require(state.main.sidebar.organization.tabs.first { $0.savedDestination == nil })
+		state.pagePictureInPicture = .init(tabID: tab.id, windowID: state.main.id, phase: .open)
+		let store = makeStore(state, released: .init([]))
+		store.exhaustivity = .off(showSkippedAssertions: false)
+
+		await store.send(.pictureInPicture(.ui(.closePagePictureInPictureTab)))
+		await store.receive(\.main.sidebar.ui.sidebar.close, .tab(tab.id.rawValue))
+
+		// Nothing ends Page PiP before the page agrees to close.
+		#expect(store.state.pagePictureInPicture?.isFloating == true)
+		await store.skipReceivedActions()
+	}
+
+	/// A pinned tab or a Favorite stays in place, unloaded, as ⌘W leaves it, and its page returns.
+	@Test
+	internal func closeLeavesAPinnedTabInPlaceAndEndsPictureInPicture() async throws {
+		var organization = IntegrationFeatureTests().fixture()
+		let pinnedID = organization.tabs[0].id
+		organization.tabs[id: pinnedID]?.savedDestination = .init(title: "Saved", url: URL(string: "https://capturecontext.dev/saved")!)
+		organization.spaces[0].unpinnedTabs.removeAll { $0 == pinnedID }
+		organization.spaces[0].savedItems.append(.tab(pinnedID))
+		var state = AppFeature.State(main: .init(organization: organization, spaceID: organization.spaces[0].id))
+		let tab = try #require(organization.tabs[id: pinnedID])
+		state.main.viewer.item.tab = tab
+		state.pagePictureInPicture = .init(tabID: tab.id, windowID: state.main.id, phase: .open)
+		let store = makeStore(state, released: .init([]))
+		store.exhaustivity = .off(showSkippedAssertions: false)
+
+		await store.send(.pictureInPicture(.ui(.closePagePictureInPictureTab)))
+		await store.receive(\.pictureInPicture.ui.closePagePictureInPicture) {
+			$0.pagePictureInPicture?.phase = .returning(focusesTab: false)
+		}
+		await store.receive(\.main.sidebar.ui.sidebar.reset, .tab(tab.id.rawValue))
+		#expect(store.state.main.sidebar.organization.tabs[id: tab.id] != nil)
+		await store.skipReceivedActions()
+	}
+
 	// MARK: - Fixture
 
 	/// An engine with no pages, as the menus' check reads it.

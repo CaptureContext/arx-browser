@@ -16,8 +16,9 @@ public struct LittleWindowHeader<
 		/// Little Arx: the window's own buttons.
 		case windowControls
 
-		/// Page PiP: Return to Tab, which moves the page back to its source.
-		case returnToTab(() -> Void)
+		/// Page PiP: Return to Tab, which moves the page back to its source, after Close, which
+		/// closes the window and its tab (DEV-1345).
+		case returnToTab(() -> Void, close: (() -> Void)? = nil)
 	}
 
 	/// The history buttons after the leading control.
@@ -114,7 +115,19 @@ public struct LittleWindowHeader<
 					height: BrowserMetrics.LittleArx.toolbarHeight
 				)
 
-		case let .returnToTab(action):
+		case let .returnToTab(action, close):
+			// Close first, then Return to Tab (DEV-1345). Its label says Close Tab, so it isn't
+			// taken for closing Picture in Picture alone.
+			if let close {
+				Button(action: close) {
+					Image(systemName: "xmark").font(.system(size: 13, weight: .semibold))
+				}
+				.buttonStyle(BrowserToolbarButtonStyle())
+				.help(BrowserCommand.closeTab.title)
+				.accessibilityLabel(BrowserCommand.closeTab.title)
+				.accessibilityIdentifier("page-picture-close-tab")
+			}
+
 			// Media PiP's own return symbol, as a square icon button (DEV-1105).
 			Button(action: action) {
 				Image(systemName: "pip.exit").font(.system(size: 13, weight: .semibold))
@@ -301,6 +314,7 @@ public struct PagePictureInPictureHeader<ProfilePicker: View, DragArea: View>: V
 	private let url: URL?
 	private let isLoading: Bool
 	private let onReturnToTab: () -> Void
+	private let onCloseTab: (() -> Void)?
 	private let onBack: (() -> Void)?
 	private let onForward: (() -> Void)?
 	private let onActivate: (() -> Void)?
@@ -311,6 +325,7 @@ public struct PagePictureInPictureHeader<ProfilePicker: View, DragArea: View>: V
 	private let dragArea: DragArea
 
 	/// - Parameters:
+	///   - onCloseTab: Closes the window and its tab (DEV-1345); `nil` shows no Close.
 	///   - onBack: `nil` while there's nowhere to go back to, which disables Back.
 	///   - onForward: `nil` while there's nowhere to go forward to, which disables Forward.
 	///   - onActivate: Edits the address, on a click on it; `nil` leaves it showing only.
@@ -320,6 +335,7 @@ public struct PagePictureInPictureHeader<ProfilePicker: View, DragArea: View>: V
 		url: URL?,
 		isLoading: Bool,
 		onReturnToTab: @escaping () -> Void,
+		onCloseTab: (() -> Void)? = nil,
 		onBack: (() -> Void)?,
 		onForward: (() -> Void)?,
 		onActivate: (() -> Void)? = nil,
@@ -332,6 +348,7 @@ public struct PagePictureInPictureHeader<ProfilePicker: View, DragArea: View>: V
 		self.url = url
 		self.isLoading = isLoading
 		self.onReturnToTab = onReturnToTab
+		self.onCloseTab = onCloseTab
 		self.onBack = onBack
 		self.onForward = onForward
 		self.onActivate = onActivate
@@ -344,7 +361,7 @@ public struct PagePictureInPictureHeader<ProfilePicker: View, DragArea: View>: V
 
 	public var body: some View {
 		LittleWindowHeader(
-			leading: .returnToTab(onReturnToTab),
+			leading: .returnToTab(onReturnToTab, close: onCloseTab),
 			url: url,
 			isLoading: isLoading,
 			history: .backAndForward(back: onBack, forward: onForward),

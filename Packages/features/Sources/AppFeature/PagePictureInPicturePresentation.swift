@@ -131,6 +131,12 @@ public enum PagePictureInPictureAction: Sendable {
 		/// `focusesTab` (Return to Tab).
 		case closePagePictureInPicture(focusesTab: Bool)
 
+		/// Page PiP's Close (DEV-1345), and ⌘W while it's key: closes the tab as ⌘W does in its
+		/// window. An ordinary tab goes to the Tab Archive, after the page's own prompt, and Page
+		/// PiP ends with it; a pinned tab or a Favorite stays in place, unloaded, and its page
+		/// returns to it.
+		case closePagePictureInPictureTab
+
 		/// Present Tab in Picture in Picture from a tab's menu in `windowID` (DEV-1105): floats
 		/// the tab's page whether or not a window shows it. The tab keeps its place.
 		case presentTabInPictureInPicture(BrowserCore.Tab.ID, windowID: UUID)
@@ -500,6 +506,32 @@ internal struct PagePictureInPicturePresentation {
 					break
 				}
 				return .none
+			}
+
+			Pullback(\.pictureInPicture.ui.closePagePictureInPictureTab) { state in
+				guard let current = state.pagePictureInPicture, current.isFloating else { return .none }
+
+				let tabID = current.tabID
+				let item: SidebarItem.ID = .tab(tabID.rawValue)
+				let windowID: UUID? = state.window(current.windowID)?.sidebar.organization.tabs[id: tabID] != nil
+				&& state.isPagePictureInPictureHostOpen(current.windowID)
+				? current.windowID
+				: state.pagePictureInPictureHome(of: tabID)
+
+				// A tab no window keeps, such as a Peek's: only Page PiP ends.
+				guard let windowID, let tab = state.window(windowID)?.sidebar.organization.tabs[id: tabID] else {
+					return .send(.pictureInPicture(.ui(.closePagePictureInPicture(focusesTab: false))))
+				}
+
+				// Closing asks the page first, and Page PiP follows its tab out once it's gone, so
+				// a page that keeps itself open keeps Page PiP too.
+				guard tab.savedDestination != nil else {
+					return state.send(.sidebar(.ui(.sidebar(.close(item)))), to: windowID)
+				}
+				return .merge(
+					.send(.pictureInPicture(.ui(.closePagePictureInPicture(focusesTab: false)))),
+					state.send(.sidebar(.ui(.sidebar(.reset(item)))), to: windowID)
+				)
 			}
 
 			Pullback(\.pictureInPicture.event.pagePictureInPictureClosed) { state, tabID in

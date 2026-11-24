@@ -197,6 +197,7 @@ public struct LittleArxView: View {
 			url: store.viewer.navigation.url,
 			isLoading: store.viewer.navigation.isLoading,
 			onReturnToTab: { store.send(.ui(.setPictureInPicture(false))) },
+			onCloseTab: { store.send(.ui(.close)) },
 			onBack: store.viewer.navigation.canGoBack ? { store.send(.dispatchCommand(.goBack)) } : nil,
 			onForward: store.viewer.navigation.canGoForward ? { store.send(.dispatchCommand(.goForward)) } : nil,
 			// Its address edits as the main window's (DEV-1124).

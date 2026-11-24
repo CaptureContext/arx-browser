@@ -141,6 +141,7 @@ internal struct PagePictureInPictureContent: View {
 			spaces: PagePictureInPictureSpacesFeatureFlag.isOn() ? store.state.pagePictureInPictureSpaces() : nil,
 			onSelectSpace: { store.send(.pictureInPicture(.ui(.pagePictureInPictureMoveToSpace($0)))) },
 			onReturnToTab: { store.send(.pictureInPicture(.ui(.closePagePictureInPicture(focusesTab: true)))) },
+			onCloseTab: { store.send(.pictureInPicture(.ui(.closePagePictureInPictureTab))) },
 			onBack: navigation.canGoBack ? { store.send(.pictureInPicture(.ui(.pagePictureInPictureBack))) } : nil,
 			onForward: navigation.canGoForward ? { store.send(.pictureInPicture(.ui(.pagePictureInPictureForward))) } : nil,
 			// Its address edits as the main window's (DEV-1124).
@@ -214,6 +215,9 @@ internal struct PagePictureInPictureView: View {
 	internal var spaces: (options: [PagePictureInPictureSpacePicker.Option], current: Space.ID?)? = nil
 	internal var onSelectSpace: (Space.ID) -> Void = { _ in }
 	internal let onReturnToTab: () -> Void
+
+	/// Closes the window and its tab (DEV-1345).
+	internal var onCloseTab: (() -> Void)? = nil
 	internal let onBack: (() -> Void)?
 	internal let onForward: (() -> Void)?
 
@@ -231,6 +235,7 @@ internal struct PagePictureInPictureView: View {
 					url: url,
 					isLoading: isLoading,
 					onReturnToTab: onReturnToTab,
+					onCloseTab: onCloseTab,
 					onBack: onBack,
 					onForward: onForward,
 					onActivate: onActivate,
