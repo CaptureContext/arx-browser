@@ -223,6 +223,68 @@ internal struct PageEngineRouterTests {
 		#expect(view.superview === second.host)
 	}
 
+	/// DEV-1182: Page PiP floats a WebKit page as it does a Chromium one. Its window lets go of
+	/// the page (`release`), the floating window takes the same view, and back again, with no
+	/// new page and no reload.
+	@Test
+	internal func aReleasedWebKitPageFloatsInAnotherWindowAndComesBack() async throws {
+		let fixture = RouterFixture()
+		let netflix = tab("https://www.netflix.com")
+		try await fixture.client.open(netflix)
+		let tabWindow = Self.windowHost()
+		let floating = Self.windowHost()
+		fixture.router.surface.attach(netflix.id, tabWindow.host)
+		let view = try #require(fixture.router.pages.page(netflix.id)?.webView)
+		#expect(view.superview === tabWindow.host)
+
+		// The tab's window lets go first, while its page area is still on screen.
+		fixture.router.surface.release(netflix.id)
+		#expect(view.superview == nil)
+
+		fixture.router.surface.attach(netflix.id, floating.host)
+		#expect(view.superview === floating.host)
+		#expect(view.frame == floating.host.bounds)
+		#expect(fixture.router.pages.page(netflix.id)?.webView === view)
+
+		// The page area it left goes away later; that takes nothing from the floating window.
+		fixture.router.surface.detach(tabWindow.host)
+		#expect(view.superview === floating.host)
+
+		// While it floats, the tab's window can't take it back on its own.
+		let reopened = Self.windowHost()
+		fixture.router.surface.attach(netflix.id, reopened.host)
+		#expect(view.superview === floating.host)
+		#expect(reopened.host.subviews.isEmpty)
+
+		// Return to Tab: the floating window lets go, and the tab's window shows the same page.
+		fixture.router.surface.release(netflix.id)
+		fixture.router.surface.detach(floating.host)
+		fixture.router.surface.attach(netflix.id, reopened.host)
+		#expect(view.superview === reopened.host)
+		#expect(fixture.router.engine(netflix.id) == .webKit)
+		#expect(fixture.router.pages.page(netflix.id)?.webView === view)
+	}
+
+	/// DEV-1182: Page PiP's Close closes the floating WebKit page's tab: the page leaves the
+	/// floating window with it, and a late release finds nothing to let go.
+	@Test
+	internal func closingAFloatingWebKitPageTakesItFromItsWindow() async throws {
+		let fixture = RouterFixture()
+		let netflix = tab("https://www.netflix.com")
+		try await fixture.client.open(netflix)
+		let floating = Self.windowHost()
+		fixture.router.surface.attach(netflix.id, floating.host)
+		let view = try #require(fixture.router.pages.page(netflix.id)?.webView)
+
+		fixture.client.close(netflix.id)
+		#expect(view.superview == nil)
+		#expect(fixture.router.pages.page(netflix.id) == nil)
+
+		fixture.router.surface.release(netflix.id)
+		fixture.router.surface.detach(floating.host)
+		#expect(floating.host.subviews.isEmpty)
+	}
+
 	private static func windowHost() -> (window: NSWindow, host: NSView) {
 		let window = NSWindow(
 			contentRect: .init(x: 0, y: 0, width: 400, height: 300),
