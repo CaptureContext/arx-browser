@@ -47,6 +47,22 @@ internal enum HideElementToastSmoke {
 		// 23 Nov, the same press taken two seconds later). The phase is about the toast, so it
 		// waits for the page to take the mode before pressing.
 		try await HandCheckSmoke.wait("the page takes Hide Element", seconds: 30) { engine.canHideElementsFixture(tab) }
+
+		// The menu takes ⇧⌘H only while the window's command context enables it. On 25 Nov three
+		// presses in five came while it said the page showed no web page, with the fixture loaded
+		// before and after; the wait names the address the window held if that lasts.
+		try await HandCheckSmoke.wait(
+			"Hide Element enabled",
+			context: {
+				let main = store.main
+				let context = store.state.commandContext(for: store.state.commandTarget(in: main.id))
+				return "address \(main.viewer.item.navigation.url?.absoluteString ?? "none"), "
+				+ "can save page \(context?.canSavePage == true)"
+			}
+		) {
+			let context = store.state.commandContext(for: store.state.commandTarget(in: store.main.id))
+			return context.map { BrowserCommand.hideElement.isEnabled(in: $0) } == true
+		}
 		try HandCheckSmoke.press(.hideElement, store: store, window: window)
 
 		// The engine lays its picker over the page a moment after the session starts.
