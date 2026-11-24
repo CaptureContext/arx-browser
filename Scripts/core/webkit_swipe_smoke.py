@@ -16,10 +16,10 @@ WebKit on B, since a swipe forward on A is Chromium's own, which the gesture smo
 fixture covers, and the WebKit page it shows still has C ahead of B (DEV-1293); a swipe back
 short of the threshold leaves B where it is. Across engines the other way (DEV-1293), A typed on B
 opens in Chromium, Back from it (as ⌘[ sends it) shows B in WebKit again, and a swipe forward from
-B returns to A in Chromium, where the phase ends. Before that, a swipe back held short of the
-threshold on B opens the list, whose row for A must show A's icon (DEV-1278): A declares a PNG,
-which Chromium keeps in the profile's icons each time A loads. The pages are no
-wider than the window, so they never take the swipe's first wheel as a sideways scroll.
+B returns to A in Chromium, where the phase ends. Before that, a swipe back held past the
+reveal distance on B opens the list, whose row for A must show A's icon (DEV-1278), and is then
+cancelled: A declares a PNG, which Chromium keeps in the profile's icons each time A loads. The
+pages are no wider than the window, so they never take the swipe's first wheel as a sideways scroll.
 
 With the `ARX_WEBKIT_SWIPE` flag off, WebKit's own swipe returns; that run is out of scope.
 """
