@@ -1311,19 +1311,26 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 			isQuitting = true
 			capabilities.stop()
 			let chatProfiles = store.workspace.profiles.map(\.id)
-
-			Task { [self] in
-				await QuitSignposts.flushing {
-					await history.flush()
+			let sequence = QuitSequence(
+				hideApplication: { [self] in hideForQuit() },
+				stopHelpers: { [self] in
+					// The FairPlay helper ends only when its input closes; left alone, that is the
+					// process's exit, and the wait for helpers at exit would sit out its deadline.
+					fairPlay?.stop()
+					fairPlay = nil
+				},
+				flushes: [
+					{ [history] in await history.flush() },
 
 					// Ephemeral chats end with the browser, including what their provider kept.
-					await AgentChatLifecycle.sweep(chatProfiles)
-					await automationHost.stop()
-				}
-				QuitSignposts.closingPages { engine.closeAll() }
-				runtime.requestQuit()
-				QuitSignposts.engineQuitRequested()
-			}
+					{ await AgentChatLifecycle.sweep(chatProfiles) },
+					{ [automationHost] in await automationHost.stop() },
+				],
+				closePages: { [engine] in engine.closeAll() },
+				quitEngine: { [runtime] in runtime.requestQuit() }
+			)
+
+			Task { await sequence.run() }
 			return
 		}
 
