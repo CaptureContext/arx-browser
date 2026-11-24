@@ -136,6 +136,11 @@ public final class PageEngineRouter {
 			},
 			changes: { chromium.siteSettingsChanges() }
 		)
+		self.sitePermissions = .init(
+			read: { [chromium] profile in try? await chromium.siteSettings(profile) },
+			write: { [chromium] profile, edit in try? await chromium.changeSiteSettings(profile, edit) }
+		)
+		observeSiteSettings()
 
 		// WebKit pages open at their site's zoom, and follow it as it changes (DEV-1360). A
 		// private window's pages start from the zoom of the profile that opened it.
@@ -150,12 +155,6 @@ public final class PageEngineRouter {
 				page.profileID == profile || (page.isPrivate && self.privateOpeners[page.profileID] == profile)
 			}
 		}
-
-		self.sitePermissions = .init(
-			read: { [chromium] profile in try? await chromium.siteSettings(profile) },
-			write: { [chromium] profile, edit in try? await chromium.changeSiteSettings(profile, edit) }
-		)
-		observeSiteSettings()
 
 		// WebKit pages' downloads follow Chromium's settings for the profile (DEV-1357).
 		pages.downloads.settings = { [weak self, chromium] profile, isPrivate in
