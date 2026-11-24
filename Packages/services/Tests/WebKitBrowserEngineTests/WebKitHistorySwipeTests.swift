@@ -208,7 +208,7 @@ internal struct WebKitHistorySwipeTests {
 			.init(title: "Google", navigation: .returnToChromium),
 		]
 		var asked: [URL] = []
-		fixture.swipe.icons = { url in
+		fixture.swipe.icons = { url, _ in
 			asked.append(url)
 			return AsyncStream { continuation in
 				continuation.yield(url == one ? Self.png() : nil)
@@ -228,6 +228,33 @@ internal struct WebKitHistorySwipeTests {
 		#expect(asked == [one, two])
 	}
 
+	/// DEV-1278: the arrow alone reads only the icons the profile has; an icon is fetched from its
+	/// site only once the list opens, so an ordinary swipe sends no requests.
+	@Test
+	internal func onlyAnOpenListFetchesIcons() async throws {
+		let fixture = Fixture()
+		let one = URL(string: "https://one.example/")!
+		fixture.list = [.init(title: "One", navigation: .entry(-1), url: one)]
+		var asked: [Bool] = []
+		fixture.swipe.icons = { _, mayFetch in
+			asked.append(mayFetch)
+			return .finished
+		}
+		fixture.scroll(.began, x: 1)
+		fixture.answer()
+		for _ in 0 ..< 5 { fixture.scroll(.changed, x: 40) }
+		#expect(fixture.swipe.panel != nil)
+		#expect(asked == [false])
+
+		for _ in 0 ..< 2 { fixture.scroll(.changed, x: 40) }
+		try await Task.sleep(for: .milliseconds(450))
+		fixture.scroll(.changed, x: 1)
+		#expect(fixture.swipe.ownership.owner == .scrubber)
+		#expect(asked == [false, true])
+		fixture.scroll(.cancelled)
+		#expect(fixture.performed.isEmpty)
+	}
+
 	/// DEV-1278: the next swipe shows an icon the list already had at once.
 	@Test
 	internal func theNextSwipeShowsTheIconsTheListHad() async throws {
@@ -235,7 +262,7 @@ internal struct WebKitHistorySwipeTests {
 		let one = URL(string: "https://one.example/")!
 		fixture.list = [.init(title: "One", navigation: .entry(-1), url: one)]
 		var answers = 0
-		fixture.swipe.icons = { _ in
+		fixture.swipe.icons = { _, _ in
 			answers += 1
 			let png = answers == 1 ? Self.png() : nil
 			return AsyncStream { continuation in

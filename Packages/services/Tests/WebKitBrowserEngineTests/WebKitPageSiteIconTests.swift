@@ -34,13 +34,13 @@ internal struct WebKitPageSiteIconTests {
 	/// Every key the pages asked for.
 	@MainActor
 	private final class Asked {
-		var keys: [(Profile.ID, URL)] = []
+		var keys: [(Profile.ID, URL, Bool)] = []
 	}
 
 	private func pages(_ asked: Asked) -> WebKitPages {
 		let pages = WebKitPages(stores: .inMemory)
-		pages.siteIcons = { profile, url in
-			asked.keys.append((profile, url))
+		pages.siteIcons = { profile, url, mayFetch in
+			asked.keys.append((profile, url, mayFetch))
 			return AsyncStream { $0.yield(WebKitHistorySwipeTests.png()) }
 		}
 		return pages
@@ -61,13 +61,14 @@ internal struct WebKitPageSiteIconTests {
 
 		let swipe = try #require(page.historySwipe)
 		var icons: [Data?] = []
-		for await png in swipe.icons(document("one")) {
+		for await png in swipe.icons(document("one"), true) {
 			icons.append(png)
 			break
 		}
 		#expect(icons == [WebKitHistorySwipeTests.png()])
 		#expect(asked.keys.map(\.0) == [profile])
 		#expect(asked.keys.map(\.1) == [document("one")])
+		#expect(asked.keys.map(\.2) == [true])
 		withExtendedLifetime(pages) {}
 	}
 
@@ -93,7 +94,7 @@ internal struct WebKitPageSiteIconTests {
 
 		let swipe = try #require(page.historySwipe)
 		var icons: [Data?] = []
-		for await png in swipe.icons(document("one")) { icons.append(png) }
+		for await png in swipe.icons(document("one"), true) { icons.append(png) }
 		#expect(icons.isEmpty)
 		#expect(asked.keys.isEmpty)
 		withExtendedLifetime(pages) {}

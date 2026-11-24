@@ -67,8 +67,9 @@ public final class WebKitPage: NSObject {
 	internal var dialogButtons: @MainActor () -> WebKitDialogButtons = { .untranslated }
 
 	/// A page's site icon from its profile's icons, as PNG data (DEV-1278), for the swipe's history
-	/// list. Private pages have none: they never read or fill the profile's icons.
-	internal var siteIcons: (@MainActor (URL) -> AsyncStream<Data?>)?
+	/// list; `mayFetch` lets a missing one be fetched from its site. Private pages have none: they
+	/// never read or fill the profile's icons.
+	internal var siteIcons: (@MainActor (URL, _ mayFetch: Bool) -> AsyncStream<Data?>)?
 	private var errorCode: Int?
 
 	/// Whether the main frame's response being committed is a PDF, which WebKit shows in its viewer

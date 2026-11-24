@@ -18,7 +18,7 @@ extension WebKitPage {
 		view.historySwipe = swipe
 		swipe.entries = { [weak self] direction in self?.swipeEntries(direction) ?? [] }
 		swipe.historyIdentity = { [weak self] in self?.historyIdentity ?? [] }
-		swipe.icons = { [weak self] url in self?.siteIcons?(url) ?? .finished }
+		swipe.icons = { [weak self] url, mayFetch in self?.siteIcons?(url, mayFetch) ?? .finished }
 	}
 
 	/// The history list for a swipe, nearest first; Back ends at the Chromium page the tab came
@@ -74,10 +74,11 @@ extension WebKitPage {
 	}
 
 	#if DEBUG
-	/// Whether each row of the swipe's open history list shows a site icon, nearest first; nil
-	/// while no list is open. For the app smoke (DEV-1278).
+	/// Whether each row of the swipe's history list shows a site icon, nearest first; nil while
+	/// the list doesn't show. For the app smoke (DEV-1278).
 	public var swipeListShowsIcons: [Bool]? {
-		historySwipe?.panel.map { $0.rowIcons.map { $0 != nil } }
+		guard let panel = historySwipe?.panel, panel.isListVisible else { return nil }
+		return panel.rowIcons.map { $0 != nil }
 	}
 	#endif
 

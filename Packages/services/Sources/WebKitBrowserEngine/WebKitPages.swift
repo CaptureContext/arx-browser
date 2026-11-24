@@ -26,8 +26,9 @@ public final class WebKitPages {
 	public var dialogButtons: WebKitDialogButtons = .untranslated
 
 	/// The profile's site icon for a page, as PNG data (DEV-1278): the swipe's history list shows
-	/// it. The app answers from its icon store, as the sidebar's rows do. Private pages never ask.
-	public var siteIcons: (@MainActor (Profile.ID, URL) -> AsyncStream<Data?>)?
+	/// it. The app answers from its icon store, as the sidebar's rows do; `mayFetch` lets a missing
+	/// one be fetched from its site, which only an open list asks for. Private pages never ask.
+	public var siteIcons: (@MainActor (Profile.ID, URL, _ mayFetch: Bool) -> AsyncStream<Data?>)?
 
 	/// Whether Safari's Web Inspector can inspect pages, which puts WebKit's Inspect Element in
 	/// their context menus (DEV-1199). Arx turns it on with developer mode.
@@ -77,8 +78,8 @@ public final class WebKitPages {
 		page.pageMenu = { [weak self] in self?.pageMenu }
 		page.dialogButtons = { [weak self] in self?.dialogButtons ?? .untranslated }
 		if !isPrivate {
-			page.siteIcons = { [weak self, profileID = tab.profileID] url in
-				self?.siteIcons?(profileID, url) ?? .finished
+			page.siteIcons = { [weak self, profileID = tab.profileID] url, mayFetch in
+				self?.siteIcons?(profileID, url, mayFetch) ?? .finished
 			}
 		}
 		page.webView.isInspectable = isInspectable
