@@ -72,6 +72,9 @@ public final class WebKitPage: NSObject {
 	internal var siteIcons: (@MainActor (URL, _ mayFetch: Bool) -> AsyncStream<Data?>)?
 	private var errorCode: Int?
 
+	/// Each find step's number, so a step that finishes after a later one doesn't report (DEV-1358).
+	internal var findSerial: Int = 0
+
 	/// Whether the main frame's response being committed is a PDF, which WebKit shows in its viewer
 	/// (DEV-1101); nil until a response arrives. A page WebKit restores from its back/forward cache
 	/// commits without one.
