@@ -200,12 +200,11 @@ public struct SiteMenuFeature {
 		}
 
 		/// The Translate row (DEV-904): a translated tab, or a page in another language than the
-		/// person's that isn't a Never translate site.
+		/// person's that isn't a Never translate site. WebKit pages have it too (DEV-1356).
 		fileprivate var translationRow: SiteMenu.Translation? {
 			guard
 				let context,
 				!context.isPrivate,
-				!context.usesWebKit,
 				let tabID = context.tabID
 			else { return nil }
 
@@ -1240,9 +1239,9 @@ public struct SiteMenuFeature {
 
 extension SiteMenuFeature {
 	/// Reads the page's language with a sample of its text, for the Translate row (DEV-904).
-	/// Only Chromium pages on the web; nothing for a private or WebKit page.
+	/// Pages on the web, Chromium's and WebKit's (DEV-1356); nothing for a private page.
 	fileprivate func detectLanguage(_ context: Context) -> Effect<Action> {
-		guard let tabID = context.tabID, !context.isPrivate, !context.usesWebKit, context.url.hasWebScheme
+		guard let tabID = context.tabID, !context.isPrivate, context.url.hasWebScheme
 		else { return .none }
 
 		return .run { [engine, pageTranslation] send in

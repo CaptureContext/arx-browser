@@ -35,7 +35,25 @@ internal struct WebKitPageMenuTests {
 
 		// A command the page menu gains needs a place, or a reason to stay out, in WebKit's.
 		expectNoDifference(state.pageMenuCommands(showing: source.tabID), WebKitPageMenu.allCommands)
-		#expect(WebKitPageMenu.allCommands.isDisjoint(with: [.castTab, .translatePage]))
+		#expect(!WebKitPageMenu.allCommands.contains(.castTab))
+	}
+
+	/// DEV-1356: Translate Page from a WebKit page's menu translates that tab, as the View menu's.
+	@Test
+	internal func translateFromTheWebKitPageMenuTranslatesTheTab() async throws {
+		let (state, source) = try state()
+		#expect(state.pageMenuCommands(showing: source.tabID).contains(.translatePage))
+
+		let store = TestStore(initialState: state) { AppFeature() } withDependencies: {
+			$0.pageEngines = PageEngineClient(engine: { _ in .webKit })
+			$0.browserEngine.evaluateTranslationScript = { _, _, _, _ in .undefined }
+			$0.browserEngine.evaluateScript = { _, _, _, _, _ in .undefined }
+		}
+		store.exhaustivity = .off(showSkippedAssertions: false)
+		await store.send(.pageMenus(.ui(.pageMenu(source.tabID, .translatePage))))
+		await store.receive(\.translation.toggle)
+		await store.receive(\.translation.start)
+		await store.skipInFlightEffects(strict: false)
 	}
 
 	@Test

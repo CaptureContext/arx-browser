@@ -119,16 +119,40 @@ internal struct PageTranslationTests {
 	}
 
 	@Test
-	internal func webKitAndUnknownTabsArentTranslated() async throws {
+	internal func unknownTabsArentTranslated() async throws {
 		let store = TestStore(initialState: Self.state()) { AppFeature() } withDependencies: {
 			$0.pageTranslation = Self.translation()
+		}
+		store.exhaustivity = .off
+
+		let unknown = BrowserCore.Tab.ID(rawValue: UUID(77))
+		await store.send(.translation(.toggle(unknown)))
+		await store.receive(\.translation.stopped)
+		#expect(store.state.translations.isEmpty)
+	}
+
+	/// DEV-1356: a WebKit page translates as a Chromium page does; the router runs the scripts
+	/// in the WebKit page.
+	@Test
+	internal func webKitPagesTranslate() async throws {
+		let page = FakePage()
+		let store = TestStore(initialState: Self.state()) { AppFeature() } withDependencies: {
+			$0.continuousClock = TestClock()
+			$0.pageTranslation = Self.translation()
 			$0.pageEngines.engine = { _ in .webKit }
+			$0.browserEngine.evaluateScript = { _, script, _, _, _ in page.run(script) }
 		}
 		store.exhaustivity = .off
 
 		await store.send(.translation(.toggle(Self.tab)))
-		await store.receive(\.translation.stopped)
-		#expect(store.state.translations.isEmpty)
+		await store.receive(\.translation.detected)
+		await store.receive(\.translation.progressed)
+		#expect(store.state.translations[Self.tab]?.source == "fr")
+		#expect(page.applied == [.init(id: 1, text: "BONJOUR"), .init(id: 2, text: "MERCI")])
+
+		await store.send(.translation(.showOriginal(Self.tab)))
+		await store.finish()
+		#expect(page.scripts.last == "restore")
 	}
 
 	@Test

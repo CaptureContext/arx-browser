@@ -4,6 +4,7 @@ import BrowserEngineClient
 import CustomDump
 import Foundation
 import MainFeature
+import PageTranslationClient
 import SettingsFeature
 import Testing
 import _ComposableArchitecture
@@ -406,6 +407,33 @@ internal struct WebKitPagesTests {
 		var plain = store.state
 		plain.context?.url = URL(string: "http://plain.example")!
 		#expect(plain.menu?.webKit == nil)
+	}
+
+	/// DEV-1356: a WebKit page's site menu reads the page's language and offers the Translate row.
+	@Test
+	internal func aWebKitPagesSiteMenuOffersTranslate() async throws {
+		let read = LockIsolated<[BrowserCore.Tab.ID]>([])
+		let context = SiteMenuFeature.Context(
+			url: URL(string: "https://www.netflix.com/browse")!,
+			tabID: Self.tab,
+			profileID: Self.profile,
+			usesWebKit: true
+		)
+		let store = TestStore(initialState: SiteMenuFeature.State()) { SiteMenuFeature() } withDependencies: {
+			$0.browserEngine.evaluateScript = { tabID, _, _, _, _ in
+				read.withValue { $0.append(tabID) }
+				return .value(#"{"lang":"fr","text":"Bonjour tout le monde"}"#)
+			}
+			$0.pageTranslation.detectLanguage = { _ in "fr" }
+			$0.pageTranslation.targetLanguage = { "en" }
+		}
+		store.exhaustivity = .off
+
+		await store.send(.ui(.open(context)))
+		await store.receive(\.event.languageDetected)
+		#expect(read.value == [Self.tab])
+		#expect(store.state.pageLanguage == "fr")
+		#expect(store.state.menu?.translation?.isTranslated == false)
 	}
 
 	@Test

@@ -29,9 +29,6 @@ internal struct PageTranslationRouting {
 	@Dependency(\.pageTranslation)
 	private var translation
 
-	@Dependency(\.pageEngines)
-	private var pageEngines
-
 	@Dependency(\.continuousClock)
 	private var clock
 
@@ -242,7 +239,7 @@ internal struct PageTranslationRouting {
 				state.translations[tabID] = nil
 				effects.append(.cancel(id: Cancellation.translation(tabID)))
 			}
-			let finished = !navigation.isLoading && navigation.errorCode == nil && navigation.engine == .chromium
+			let finished = !navigation.isLoading && navigation.errorCode == nil
 			if state.translationFeatureFlag {
 				guard let url = navigation.url, url.hasWebScheme, finished else {
 					if navigation.isLoading || navigation.url?.hasWebScheme != true {
@@ -414,9 +411,9 @@ internal struct PageTranslationRouting {
 		state: inout State
 	) -> Effect<Action> {
 		let flag = state.translationFeatureFlag
-		let isWebKit = MainActor.assumeIsolated { [pageEngines] in pageEngines.engine(tabID) == .webKit }
+
+		// WebKit pages translate too, in a world of their own (DEV-1356).
 		guard
-			!isWebKit,
 			let context = state.translationContext(tabID),
 			flag || !context.isPrivate
 		else {

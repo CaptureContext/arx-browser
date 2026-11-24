@@ -82,7 +82,7 @@ For a FairPlay site (DEV-1144, DEV-1151) the switch shows where the router sends
 
 The site menu's Devices rows (DEV-905) list the devices the site may use in its profile, read when the menu opens, each with Forget.
 
-The site menu's Translate row (DEV-904) shows when the page's language, read when the menu opens, isn't the person's, or the tab is translated: its switch is Translate Page or Show Original (a `translatePage` delegate to the app), with Never translate this site and, once translated, Always translate the language, saved per profile in `translation`.
+The site menu's Translate row (DEV-904) shows when the page's language, read when the menu opens, isn't the person's, or the tab is translated, on Chromium and WebKit pages alike (DEV-1356): its switch is Translate Page or Show Original (a `translatePage` delegate to the app), with Never translate this site and, once translated, Always translate the language, saved per profile in `translation`.
 
 `translationOffers` (DEV-996, behind `ARX_TRANSLATE`) holds the app's Translation Available offers by tab; the URL bar's environment gets the active pane's (`MainSiteMenuEnvironment`), and the popover's actions go to the app as a `pageTranslation` delegate for that tab.
 
