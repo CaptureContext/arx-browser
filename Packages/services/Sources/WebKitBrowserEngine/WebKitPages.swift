@@ -36,6 +36,10 @@ public final class WebKitPages {
 	/// one be fetched from its site, which only an open list asks for. Private pages never ask.
 	public var siteIcons: (@MainActor (Profile.ID, URL, _ mayFetch: Bool) -> AsyncStream<Data?>)?
 
+	/// The zoom a page shows at an address, from its profile's site settings (DEV-1360); nil
+	/// while it isn't known, which leaves the page's zoom as it is.
+	internal var siteZoom: (@MainActor (WebKitPage, URL) -> Double?)?
+
 	/// Whether Safari's Web Inspector can inspect pages, which puts WebKit's Inspect Element in
 	/// their context menus (DEV-1199). Arx turns it on with developer mode.
 	public var isInspectable: Bool = false {
@@ -95,6 +99,10 @@ public final class WebKitPages {
 			))
 		}
 		page.pageMenu = { [weak self] in self?.pageMenu }
+		page.siteZoom = { [weak self, weak page] url in
+			guard let self, let page else { return nil }
+			return self.siteZoom?(page, url)
+		}
 		page.dialogButtons = { [weak self] in self?.dialogButtons ?? .untranslated }
 		if !isPrivate {
 			page.siteIcons = { [weak self, profileID = tab.profileID] url, mayFetch in
@@ -108,6 +116,13 @@ public final class WebKitPages {
 
 	internal func close(_ id: Tab.ID) {
 		pages.removeValue(forKey: id)?.close()
+	}
+
+	/// The pages `isIncluded` picks apply their site's zoom again, after it changed (DEV-1360).
+	internal func applySiteZoom(where isIncluded: (WebKitPage) -> Bool) {
+		for page in pages.values where isIncluded(page) {
+			page.applySiteZoom()
+		}
 	}
 
 	/// Lets a private profile's store go once its last page has closed: its cookies and site
