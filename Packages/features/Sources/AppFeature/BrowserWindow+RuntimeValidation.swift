@@ -279,6 +279,21 @@ extension BrowserWindow {
 				smokeStage = "validateDownloads"
 				try await validateDownloads()
 				#if DEBUG
+				// DEV-1357, overnight only: a WebKit page's downloads in the Downloads list. After the
+				// download smoke, which expects the list to hold only its own transfers.
+				if environment["ARX_WEBKIT_DOWNLOAD_SMOKE"] == "1" {
+					smokeStage = "WebKitDownloadSmoke"
+					try await WebKitDownloadSmoke.run(
+						store: store,
+						engine: pageRouter.client,
+						pageEngines: pageRouter.pageEngines,
+						pages: pageRouter.pages,
+						downloads: downloads,
+						baseURL: baseURL,
+						environment: environment
+					)
+				}
+
 				// DEV-996: Translation Available, translating and Show Original, in an ordinary
 				// window and a private one, with the feature flag on by default (DEV-1143).
 				smokeStage = "TranslationSmoke"
