@@ -387,6 +387,43 @@ extension BrowserWindow {
 					)
 				}
 
+				// Overnight only: the hand checks owed on the changes merged on 24 November
+				// (`Scripts/core/overnight_hand_check_smoke.py`).
+				// The ⌘Z ticket (DEV-1341): an editor that handles ⌘Z in script gets it.
+				if environment["ARX_UNDO_KEY_SMOKE"] == "1" {
+					smokeStage = "UndoKeySmoke"
+					try await UndoKeySmoke.run(store: store, engine: engine, window: window, baseURL: baseURL)
+				}
+
+				// The → fill ticket (DEV-1343): → fills the command bar with the highlighted result.
+				if environment["ARX_COMMAND_BAR_FILL_SMOKE"] == "1" {
+					smokeStage = "CommandBarFillSmoke"
+					try await CommandBarFillSmoke.run(store: store, window: window, baseURL: baseURL)
+				}
+
+				// The sidebar's Duplicate, reveal and Show Selected Tab (the overnight ticket, DEV-1355).
+				if environment["ARX_SIDEBAR_REVEAL_SMOKE"] == "1" {
+					smokeStage = "SidebarRevealSmoke"
+					try await SidebarRevealSmoke.run(store: store, window: window, baseURL: baseURL)
+				}
+
+				// The Page PiP Close ticket (DEV-1345): Close on an ordinary, a pinned and an asking tab.
+				if environment["ARX_PAGE_PICTURE_CLOSE_SMOKE"] == "1" {
+					smokeStage = "PagePictureCloseSmoke"
+					try await PagePictureCloseSmoke.run(store: store, engine: engine, window: window, baseURL: baseURL)
+				}
+
+				// The launcher drag ticket (DEV-1348): the launcher moves from a row, the field's
+				// padding and its edge, and a click still chooses.
+				if environment["ARX_LAUNCHER_DRAG_SMOKE"] == "1" {
+					smokeStage = "LauncherDragSmoke"
+					try await LauncherDragSmoke.run(
+						store: store,
+						littleWindow: { [weak self] id in self?.littleWindows[id] },
+						baseURL: baseURL
+					)
+				}
+
 				// DEV-996: Translation Available, translating and Show Original, in an ordinary
 				// window and a private one, with the feature flag on by default (DEV-1143).
 				smokeStage = "TranslationSmoke"

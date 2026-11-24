@@ -26,6 +26,7 @@ MARKERS = (
     "ARX_EXTENSION_SETTINGS_APP_SITE_MENU_POPUP",
     "ARX_EXTENSION_SETTINGS_APP_EXTENSION_WINDOW",
     "ARX_EXTENSION_SETTINGS_APP_EXTENSION_TAB",
+    "ARX_EXTENSION_SETTINGS_APP_EXTENSION_WEB_TAB",
     "ARX_EXTENSION_SETTINGS_APP_UPDATED_ISOLATED_CLEANED",
     "ARX_EXTENSION_SETTINGS_APP_UNPACKED_HIDDEN",
     "ARX_EXTENSION_SETTINGS_APP_UNPACKED_ERRORS",
@@ -47,19 +48,26 @@ COMPLETION = "completion.json"
 RELAUNCH_COMPLETION = "relaunch-completion.json"
 
 
+# DEV-1354: the web page the extension opens with chrome.tabs.create, which Arx shows in Little Arx.
+WEB_TARGET = "/extension-web-target.html"
+WEB_TARGET_TITLE = b"Arx extension web target"
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         request = urlsplit(self.path)
         query = parse_qs(request.query, keep_blank_values=True)
         valid = request.path == "/index.html" and not request.query
-        probes = ("/extension-settings-probe.html", "/extension-window-probe.html", "/extension-tab-probe.html")
+        probes = ("/extension-settings-probe.html", "/extension-window-probe.html", "/extension-tab-probe.html",
+                  "/extension-web-tab-probe.html", WEB_TARGET)
         if request.path in probes and set(query) == {"run"} and len(query["run"]) == 1:
             try:
                 valid = str(uuid.UUID(query["run"][0])) == query["run"][0]
             except ValueError:
                 valid = False
         valid = valid and not request.scheme and not request.netloc and not request.fragment
-        body = b"<!doctype html><meta charset=utf-8><title>Arx extension Settings fixture</title>" if valid else b""
+        title = WEB_TARGET_TITLE if request.path == WEB_TARGET else b"Arx extension Settings fixture"
+        body = b"<!doctype html><meta charset=utf-8><title>" + title + b"</title>" if valid else b""
         self.send_response(200 if valid else 404)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
