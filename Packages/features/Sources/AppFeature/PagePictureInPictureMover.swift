@@ -215,6 +215,11 @@ internal final class PagePictureInPictureMover: NSObject {
 		))
 	}
 
+	/// Stops a settle under way, for a gesture that takes the window over.
+	internal func stop() {
+		stopSettling()
+	}
+
 	private func stopSettling() {
 		settle?.link?.invalidate()
 		settle = nil

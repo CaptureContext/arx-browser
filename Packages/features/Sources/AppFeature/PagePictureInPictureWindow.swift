@@ -81,10 +81,21 @@ internal final class PagePictureInPicturePanel: NSPanel, PagePictureInPictureMov
 		self.pictureInPictureMover = .init(window: self, corner: corner)
 	}
 
+	/// Two-finger moves and pinches over the header (DEV-1342).
+	private let gestures = PagePictureInPictureGestures()
+
 	internal override var canBecomeKey: Bool { true }
 	internal override var canBecomeMain: Bool { false }
 
 	internal override func sendEvent(_ event: NSEvent) {
+		// Two fingers over the header move or resize the window (DEV-1342).
+		if gestures.handle(
+			event,
+			in: self,
+			mover: pictureInPictureMover,
+			headerHeight: BrowserMetrics.LittleArx.toolbarHeight
+		) { return }
+
 		let handles = controlDrag.filter(
 			event,
 			in: self,
