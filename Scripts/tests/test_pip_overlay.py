@@ -148,6 +148,11 @@ class PipOverlayTests(unittest.TestCase):
         # A tree patched with DEV-1295's controls gets them put back first.
         self.assertIn((pip_overlay.VIEWS, pip_overlay.CONTROLS_ANCHOR, pip_overlay.CONTROLS_DEV1295), pip_overlay.PREVIOUS)
 
+    def test_the_scrubber_knob_is_a_circle_on_the_bar(self):
+        progress = "".join(after for relative, _, after in pip_overlay.patches() if relative == pip_overlay.MEDIA_PROGRESS)
+        self.assertIn("kStraightProgressIndicatorSize = gfx::SizeF(10, 10);", progress)
+        self.assertIn("kStraightProgressIndicatorGap = 0.0f;", progress)
+
     def test_settles_follow_the_target_screen_and_display_changes(self):
         motion = (PACKAGE / "Native/pip/arx_pip_window_motion.mm").read_text()
         self.assertIn("[screen displayLinkWithTarget:self", motion)

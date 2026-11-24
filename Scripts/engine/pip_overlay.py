@@ -54,6 +54,8 @@ DOCUMENT_WIDGET = "chrome/browser/ui/views/picture_in_picture/document_pip_nativ
 # DEV-962: every views window on macOS; see the module's notes.
 NSWINDOW = "components/remote_cocoa/app_shim/native_widget_mac_nswindow.mm"
 OVERLAY = "chrome/browser/ui/views/overlay"
+# The progress bar Media PiP draws its scrubber with.
+MEDIA_PROGRESS = "components/global_media_controls/public/views/media_progress_view.cc"
 
 # DEV-825's whole files: the motion math and the AppKit motion controller,
 # copied from Packages/engine/Native/pip on every application.
@@ -818,6 +820,16 @@ assert CONTROLS != CONTROLS_DEV1295 and CONTROLS.count("ArxRoundHighlight(") == 
 
 
 def patches():
+    # The scrubber's knob is a white circle on the bar, as in Figma (Arx
+    # Browser, 470:50566), not Chromium's upright pill set off by a gap. Arx
+    # draws no other media controls with this view.
+    yield MEDIA_PROGRESS, "constexpr gfx::SizeF kStraightProgressIndicatorSize = gfx::SizeF(4, 16);\n", """// Arx: a round knob, as Media PiP's design has it.
+constexpr gfx::SizeF kStraightProgressIndicatorSize = gfx::SizeF(10, 10);
+"""
+    yield MEDIA_PROGRESS, "constexpr float kStraightProgressIndicatorGap = 4.0f;\n", """// Arx: the bar runs into the knob.
+constexpr float kStraightProgressIndicatorGap = 0.0f;
+"""
+
     yield VIEWS_H, "  void SetUpViews();\n", """  void SetUpViews();
 
   // Arx: glass controls in Arx's layout, applied after Chromium's own.
