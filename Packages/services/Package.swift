@@ -460,6 +460,7 @@ let package = Package(
 			name: "WebKitBrowserEngine",
 			product: .library(),
 			dependencies: .group(
+				.services("BrowserDownloadsClient"),
 				.services("BrowserEngineClient"),
 				.services("BrowserSurfaceClient"),
 				.core("BrowserCore"),
@@ -761,6 +762,7 @@ let package = Package(
 		.testTarget(
 			name: "WebKitBrowserEngineTests",
 			dependencies: .group(
+				.services("BrowserDownloadsClient"),
 				.services("WebKitBrowserEngine"),
 				.testSupport,
 			),
