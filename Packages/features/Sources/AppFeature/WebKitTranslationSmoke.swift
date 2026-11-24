@@ -80,7 +80,16 @@ internal enum WebKitTranslationSmoke {
 			store.main.viewer.item.navigation.title == title && !store.main.viewer.item.navigation.isLoading
 		}
 		guard let tab = store.main.viewer.item.tab?.id else { throw Failure.timedOut("The page has no tab") }
-		defer { store.send(.main(.ui(.closeTab))) }
+		var closed = false
+		defer { if !closed { store.send(.main(.ui(.closeTab))) } }
+
+		// Closing asks the page first, so the tab outlives the send. The next phase reads the
+		// window's tab as it starts, so the phase ends only once this one is gone.
+		func close() async throws {
+			closed = true
+			store.send(.main(.ui(.closeTab)))
+			try await wait("The WebKit tab did not close") { store.main.viewer.item.tab?.id != tab }
+		}
 
 		try await wait("The page did not open in WebKit, in the window") {
 			guard pageEngines.engine(tab) == .webKit, let view = pages.page(tab)?.webView else { return false }
@@ -95,6 +104,7 @@ internal enum WebKitTranslationSmoke {
 		}
 		guard offer.phase == .available else {
 			print("ARX_WEBKIT_TRANSLATE_SMOKE_SKIPPED French to English isn't downloaded on this Mac (\(offer.phase))")
+			try await close()
 			return
 		}
 		print("ARX_WEBKIT_TRANSLATE_SMOKE offered")
@@ -122,6 +132,7 @@ internal enum WebKitTranslationSmoke {
 		store.send(.pageMenus(.ui(.pageMenu(tab, .translatePage))))
 		try await waitForOriginal(original, of: tab, store: store, engine: engine, pages: pages)
 		print("ARX_WEBKIT_TRANSLATE_SMOKE page menu")
+		try await close()
 
 		print("ARX_WEBKIT_TRANSLATE_SMOKE_SUCCESS")
 		fflush(stdout)
