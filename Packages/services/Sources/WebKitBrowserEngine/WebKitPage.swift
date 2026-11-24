@@ -90,7 +90,9 @@ public final class WebKitPage: NSObject {
 
 	/// Where that Chromium page is, for the history list (DEV-1293).
 	internal var chromiumReturnURL: URL?
-	private var downloads: WebKitDownloads = .init()
+
+	/// A navigation became a download (DEV-1357); the pages' shared ``WebKitDownloads`` lists it.
+	internal var onDownload: (@MainActor (WebKitPage, WKDownload) -> Void)?
 
 	internal init(
 		tabID: Tab.ID,
@@ -472,7 +474,7 @@ extension WebKitPage: WKNavigationDelegate {
 		navigationAction: WKNavigationAction,
 		didBecome download: WKDownload
 	) {
-		downloads.adopt(download)
+		onDownload?(self, download)
 	}
 
 	public func webView(
@@ -480,7 +482,7 @@ extension WebKitPage: WKNavigationDelegate {
 		navigationResponse: WKNavigationResponse,
 		didBecome download: WKDownload
 	) {
-		downloads.adopt(download)
+		onDownload?(self, download)
 	}
 
 	public func webView(

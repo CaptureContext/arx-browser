@@ -337,7 +337,8 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 		let webKitPages = WebKitPages(
 			contentRules: headless == nil
 			? WebKitContentRules(directory: profileDirectory.appendingPathComponent("WebKit Content Rules", isDirectory: true))
-			: nil
+			: nil,
+			downloads: WebKitDownloads(file: profileDirectory.appendingPathComponent("webkit-downloads.json"))
 		)
 		webKitPages.dialogButtons = .init(
 			ok: String.localized(.appUI.common.ok),
@@ -361,7 +362,13 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 
 		let downloadsFile = profileDirectory.appendingPathComponent("arx-downloads.json")
 		self.downloadsFile = downloadsFile
-		let downloads = engine.downloads(metadataFile: downloadsFile, organization: organization)
+
+		// WebKit pages' downloads join Chromium's in the one Downloads list (DEV-1357).
+		let downloads = BrowserDownloadsClient.combining(
+			engine.downloads(metadataFile: downloadsFile, organization: organization),
+			webKitPages.downloads.client,
+			ownsSecondary: WebKitDownloads.owns
+		)
 		self.downloads = downloads
 		let siteIcons = engine.siteIcons(
 			organization: organization,

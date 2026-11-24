@@ -83,6 +83,10 @@ public final class PageEngineRouter {
 	private var sharedSwipes: [Tab.ID: (back: Bool, forward: Bool)] = [:]
 	private var privateProfiles: Set<Profile.ID> = []
 
+	/// The ordinary profile that opened each private window: its download folder and "Ask where
+	/// to save" apply to the window's WebKit downloads too (DEV-729, DEV-1357).
+	private var privateOpeners: [Profile.ID: Profile.ID] = [:]
+
 	/// Addresses a WebKit page asked to open in a new tab; the next tab opening one goes to WebKit.
 	private var inheritedWebKitURLs: [URL] = []
 	private var hosts: [Tab.ID: WeakView] = [:]
@@ -99,6 +103,12 @@ public final class PageEngineRouter {
 		self.chromium = chromium
 		self.chromiumSurface = chromiumSurface
 		self.pages = pages
+
+		// WebKit pages' downloads follow Chromium's settings for the profile (DEV-1357).
+		pages.downloads.settings = { [weak self, chromium] profile, isPrivate in
+			let owner = isPrivate ? self?.privateOpeners[profile] ?? profile : profile
+			return try? await chromium.downloadSettings(owner)
+		}
 	}
 
 	// MARK: - Clients
@@ -170,11 +180,13 @@ public final class PageEngineRouter {
 		client.events = { [self] id in events(id) }
 		client.preparePrivateProfile = { [self] profile, opener in
 			privateProfiles.insert(profile)
+			privateOpeners[profile] = opener
 			try chromium.preparePrivateProfile(profile, opener)
 		}
 		client.releasePrivateProfile = { [self] profile in
 			chromium.releasePrivateProfile(profile)
 			privateProfiles.remove(profile)
+			privateOpeners[profile] = nil
 			pages.releasePrivateProfile(profile)
 		}
 		client.unloadTab = { [self] id, reason in

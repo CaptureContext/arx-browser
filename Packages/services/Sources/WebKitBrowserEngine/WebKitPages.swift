@@ -15,6 +15,12 @@ public final class WebKitPages {
 	private var privateStores: [Profile.ID: WKWebsiteDataStore] = [:]
 	private let stores: WebKitDataStores
 
+	/// Every page's downloads, for Arx's Downloads list (DEV-1357).
+	public let downloads: WebKitDownloads
+
+	/// Hidden web views in profiles' stores that resume paused downloads whose page has closed.
+	private var downloadViews: [Profile.ID: WKWebView] = [:]
+
 	/// Applies the content blocker's rules to pages, when there is one.
 	public var contentRules: WebKitContentRules?
 
@@ -41,10 +47,15 @@ public final class WebKitPages {
 
 	public init(
 		contentRules: WebKitContentRules? = nil,
-		stores: WebKitDataStores = .live
+		stores: WebKitDataStores = .live,
+		downloads: WebKitDownloads = .init()
 	) {
 		self.contentRules = contentRules
 		self.stores = stores
+		self.downloads = downloads
+		downloads.resumingWebView = { [weak self] profile, isPrivate in
+			self?.downloadWebView(for: profile, isPrivate: isPrivate)
+		}
 	}
 
 	public func page(_ id: Tab.ID) -> WebKitPage? { pages[id] }
@@ -75,6 +86,14 @@ public final class WebKitPages {
 				for: url
 			)
 		}
+		page.onDownload = { [weak self] page, download in
+			self?.downloads.adopt(download, from: .init(
+				tabID: page.tabID,
+				profileID: page.profileID,
+				isPrivate: page.isPrivate,
+				window: page.webView.window
+			))
+		}
 		page.pageMenu = { [weak self] in self?.pageMenu }
 		page.dialogButtons = { [weak self] in self?.dialogButtons ?? .untranslated }
 		if !isPrivate {
@@ -95,7 +114,25 @@ public final class WebKitPages {
 	/// data go with it.
 	public func releasePrivateProfile(_ id: Profile.ID) {
 		guard !pages.values.contains(where: { $0.profileID == id }) else { return }
+		downloadViews[id] = nil
 		privateStores[id] = nil
+		downloads.endPrivateSession(id)
+	}
+
+	/// A web view in the profile's store for resuming a download: a page of the profile's, or a
+	/// hidden one. None for a private profile whose store has gone.
+	private func downloadWebView(
+		for id: Profile.ID,
+		isPrivate: Bool
+	) -> WKWebView? {
+		if let page = pages.values.first(where: { $0.profileID == id }) { return page.webView }
+		if let view = downloadViews[id] { return view }
+		if isPrivate, privateStores[id] == nil { return nil }
+		let configuration = WKWebViewConfiguration()
+		configuration.websiteDataStore = dataStore(for: id, isPrivate: isPrivate)
+		let view = WKWebView(frame: .zero, configuration: configuration)
+		downloadViews[id] = view
+		return view
 	}
 
 	/// Removes an ordinary profile's WebKit data, for a profile that's being deleted.
@@ -103,6 +140,7 @@ public final class WebKitPages {
 		for page in pages.values where page.profileID == id {
 			close(page.tabID)
 		}
+		downloadViews[id] = nil
 		persistentStores[id] = nil
 		try? await stores.remove(Self.dataStoreIdentifier(for: id))
 	}
