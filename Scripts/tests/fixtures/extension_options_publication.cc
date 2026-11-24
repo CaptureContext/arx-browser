@@ -30,6 +30,8 @@ Runtime& State(){static Runtime state;return state;}void CheckThread(){}
 Profile* current_profile;
 Profile* ExtensionProfile(const char*){return current_profile&&current_profile->current?current_profile:nullptr;}
 bool IsEnabledExtensionPage(Profile* p,const GURL&){return p->enabled;}
+// Every fixture page is the extension's own, never a web address.
+bool IsExtensionOpenedWebPage(const GURL&){return false;}
 // PRODUCTION_PUBLICATION
 int main(){
  Profile profile;current_profile=&profile;extensions::Extension extension,replacement;extensions::ExtensionRegistry::enabled=&extension;

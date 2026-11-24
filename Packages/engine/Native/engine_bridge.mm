@@ -5171,15 +5171,26 @@ bool ExtensionProfileIsCurrent(Profile* profile, const std::string& key) {
 }
 
 
+bool IsExtensionOpenedWebPage(const GURL& url) {
+  return url.is_valid() && url.SchemeIsHTTPOrHTTPS() && !url.host().empty() &&
+      !url.has_username() && !url.has_password();
+}
+
 bool AdoptExtensionOptionsImpl(Profile* profile, const std::string& key,
     const std::string& extension_id, const GURL& url, std::optional<uint64_t> request,
     const extensions::Extension* exact_extension = nullptr) {
   CheckThread();
   auto& state = State();
+  // The extension's own page; or, from the extension's own tabs.create or
+  // windows.create call (`exact_extension`), a web address, such as an identity
+  // provider's sign-in page.
+  const auto adoptable = [&] {
+    return (IsEnabledExtensionPage(profile, url) && url.host() == extension_id) ||
+        (exact_extension && !request && IsExtensionOpenedWebPage(url));
+  };
   if (!state.running || !state.next_page || (request ? !state.callbacks.extension_view_created :
           (!state.callbacks.extension_options_requested || !state.callbacks.extension_options_revoked)) ||
-      profile != ExtensionProfile(key.c_str()) || !IsEnabledExtensionPage(profile, url) ||
-      url.host() != extension_id) return false;
+      profile != ExtensionProfile(key.c_str()) || !adoptable()) return false;
   const std::string target = url.spec();
   if (target.empty() || target.size() > 32768) return false;
   const uint64_t id = state.next_page++;
@@ -5204,7 +5215,7 @@ bool AdoptExtensionOptionsImpl(Profile* profile, const std::string& key,
   }
   if (!state.running || found == state.pages.end() || found->second.get() != exact) return false;
   if (!request && (profile != ExtensionProfile(key.c_str()) ||
-      !IsEnabledExtensionPage(profile, url) ||
+      !adoptable() ||
       extensions::ExtensionRegistry::Get(profile)->enabled_extensions().GetByID(extension_id) != exact_extension)) {
     // Native/Swift/model publication is one transaction. Revoke before erasing
     // the native page so the host can release exactly the ownership it accepted.

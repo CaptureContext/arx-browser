@@ -3645,6 +3645,28 @@ public final class ChromiumRuntime {
 		)
 	}
 
+	/// What an extension's page may show: one of its own pages; or, from the extension's own
+	/// `tabs.create` or `windows.create` call, a web address, such as an identity provider's
+	/// sign-in page (1Password's Google sign-in). Never with credentials in it.
+	internal static func adoptsExtensionTarget(
+		_ parts: URLComponents,
+		extensionID: String,
+		fromExtensionCall: Bool
+	) -> Bool {
+		guard parts.user == nil, parts.password == nil else { return false }
+
+		switch parts.scheme?.lowercased() {
+		case "chrome-extension":
+			return parts.host == extensionID && parts.port == nil
+
+		case "http", "https":
+			return fromExtensionCall && parts.host?.isEmpty == false
+
+		default:
+			return false
+		}
+	}
+
 	private func adoptExtensionOptions(
 		request: UInt64?,
 		profileKey: String,
@@ -3663,11 +3685,7 @@ public final class ChromiumRuntime {
 			target.utf8.count <= 32_768,
 			let url = URL(string: target, encodingInvalidCharacters: false),
 			let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
-			parts.scheme == "chrome-extension",
-			parts.host == extensionID,
-			parts.user == nil,
-			parts.password == nil,
-			parts.port == nil,
+			Self.adoptsExtensionTarget(parts, extensionID: extensionID, fromExtensionCall: request == nil),
 			ChromiumExtension.validID(extensionID),
 			request.map({
 				extensionBridge.consumeOptionsOffer(request: $0, profileKey: profileKey, extensionID: extensionID)

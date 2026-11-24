@@ -159,6 +159,19 @@ extension ChromiumBrowserEngine {
 		return true
 	}
 
+	/// The extension's own page, or a web address it opened with `tabs.create` or `windows.create`,
+	/// which the runtime took only from the extension's own call.
+	internal static func extensionMayShow(
+		_ url: URL,
+		extensionID: String
+	) -> Bool {
+		switch url.scheme?.lowercased() {
+		case "chrome-extension": url.host == extensionID
+		case "http", "https": url.host?.isEmpty == false
+		default: false
+		}
+	}
+
 	internal func adoptExtensionOptions(
 		_ child: ChromiumPage,
 		profileID: Profile.ID,
@@ -170,8 +183,7 @@ extension ChromiumBrowserEngine {
 			!retirementIntents.contains(profileID),
 			!child.isPrivate,
 			let url = child.navigation.url,
-			url.scheme == "chrome-extension",
-			url.host == extensionID
+			Self.extensionMayShow(url, extensionID: extensionID)
 		else { return false }
 
 		let tab = Tab(

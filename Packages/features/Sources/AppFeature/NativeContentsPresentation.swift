@@ -31,8 +31,7 @@ internal struct NativeContentsPresentation {
 					!state.shouldQuit,
 					!state.checkingQuit,
 					offer.tab.profileID == offer.profileID,
-					offer.tab.reopeningURL.scheme == "chrome-extension",
-					offer.tab.reopeningURL.host == offer.extensionID,
+					offer.opensExtensionPageOrWebAddress,
 					state.workspace.profiles.ids.contains(offer.profileID),
 					let spaceID = state.extensionOptionsSpace(offer.profileID),
 					!state.containsTab(offer.tab.id),
@@ -79,8 +78,11 @@ internal struct NativeContentsPresentation {
 					let little = state.littleWindows[id: initial.windowID],
 					little.tab.id == offer.tab.id,
 					little.tab.profileID == offer.profileID,
-					little.tab.reopeningURL.scheme == "chrome-extension",
-					little.tab.reopeningURL.host == offer.extensionID
+					// Still the page offered: the extension's own, or the same web address. A Little
+					// Arx that went elsewhere is the person's now.
+					little.tab.reopeningURL.scheme == "chrome-extension"
+					? little.tab.reopeningURL.host == offer.extensionID
+					: little.tab.reopeningURL == offer.tab.reopeningURL
 				else { return .none }
 
 				state.littleWindows.remove(id: little.id)
@@ -459,6 +461,26 @@ extension AppFeature.State {
 		case .backgroundTab: return .foregroundTab
 		case .foregroundTab: return shiftHeld ? .backgroundTab : .foregroundTab
 		case .window, .popup: return disposition
+		}
+	}
+}
+
+extension BrowserExtensionViewOffer {
+	/// The extension's own page, or a web address it opened with `tabs.create` or
+	/// `windows.create`, such as an identity provider's sign-in page, which the engine took only
+	/// from the extension's own call.
+	fileprivate var opensExtensionPageOrWebAddress: Bool {
+		Self.opens(tab.reopeningURL, extensionID: extensionID)
+	}
+
+	fileprivate static func opens(
+		_ url: URL,
+		extensionID: String
+	) -> Bool {
+		switch url.scheme?.lowercased() {
+		case "chrome-extension": url.host == extensionID
+		case "http", "https": url.host?.isEmpty == false
+		default: false
 		}
 	}
 }

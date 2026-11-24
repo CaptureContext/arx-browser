@@ -36,6 +36,12 @@
 //
 // DEV-1314. tabs.create for one of the extension's own pages, when Chrome has
 // no browser window for it, opens it the same way and answers with its tab.
+//
+// A web address opens the same way too, in its own Little Arx: an extension's
+// sign-in through another site (1Password's Google sign-in opens the
+// identity provider's page with tabs.create and then watches for its redirect
+// with tabs.query, which lists Little Arx's tab), as Chrome and Arc open it in a
+// tab of their own.
 
 namespace arx {
 namespace {
@@ -100,16 +106,18 @@ void AwaitPlacement(base::WeakPtr<content::WebContents> contents, int polls,
       kPlacementPoll);
 }
 
-// Adopts `url`, a page of `extension`'s own, in an ordinary Arx profile, and
-// returns the page the adoption made; null when Arx doesn't take it.
+// Adopts `url`, a page of `extension`'s own or a web address, in an ordinary Arx
+// profile, and returns the page the adoption made; null when Arx doesn't take it.
 content::WebContents* AdoptExtensionPage(content::BrowserContext* context,
                                          const extensions::Extension& extension,
                                          const GURL& url) {
   if (!context || !IsEmbedded() || context->IsOffTheRecord()) return nullptr;
-  // Only the extension's own pages; a web address keeps Chrome's handling.
-  if (!url.is_valid() || !url.SchemeIs(extensions::kExtensionScheme) ||
-      url.host() != extension.id() || url.has_username() || url.has_password() ||
-      url.has_port()) return nullptr;
+  // The extension's own pages, and web addresses; any other scheme keeps
+  // Chrome's handling.
+  const bool own_page = url.is_valid() && url.SchemeIs(extensions::kExtensionScheme) &&
+      url.host() == extension.id() && !url.has_username() && !url.has_password() &&
+      !url.has_port();
+  if (!own_page && !IsExtensionOpenedWebPage(url)) return nullptr;
   Profile* profile = Profile::FromBrowserContext(context);
   const auto key = CurrentExtensionProfileKey(profile);
   if (!key || OpenedWindows().size() >= kMaximumWindows) return nullptr;
