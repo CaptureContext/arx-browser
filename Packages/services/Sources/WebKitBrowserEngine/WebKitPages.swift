@@ -75,28 +75,22 @@ public final class WebKitPages {
 	internal func make(
 		_ tab: Tab,
 		isPrivate: Bool,
-		returnsToChromium: Bool,
 		adopting view: WebKitPageView? = nil
 	) -> WebKitPage {
-		if let page = pages[tab.id] {
-			page.returnsToChromium = returnsToChromium
-			return page
-		}
+		if let page = pages[tab.id] { return page }
 		let page = if let view {
 			WebKitPage(
 				tabID: tab.id,
 				profileID: tab.profileID,
 				isPrivate: isPrivate,
-				adopting: view,
-				returnsToChromium: returnsToChromium
+				adopting: view
 			)
 		} else {
 			WebKitPage(
 				tabID: tab.id,
 				profileID: tab.profileID,
 				isPrivate: isPrivate,
-				dataStore: dataStore(for: tab.profileID, isPrivate: isPrivate),
-				returnsToChromium: returnsToChromium
+				dataStore: dataStore(for: tab.profileID, isPrivate: isPrivate)
 			)
 		}
 		page.willNavigate = { [weak self] page, url in

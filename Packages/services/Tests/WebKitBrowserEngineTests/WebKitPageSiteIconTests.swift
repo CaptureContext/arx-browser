@@ -50,7 +50,7 @@ internal struct WebKitPageSiteIconTests {
 	internal func theSwipeListAsksTheProfilesIconForEachEntry() async throws {
 		let asked = Asked()
 		let pages = pages(asked)
-		let page = pages.make(tab(), isPrivate: false, returnsToChromium: false)
+		let page = pages.make(tab(), isPrivate: false)
 		page.load(document("one"))
 		try await waitFor { page.webView.backForwardList.currentItem?.url == document("one") && !page.webView.isLoading }
 		page.load(document("two"))
@@ -75,12 +75,19 @@ internal struct WebKitPageSiteIconTests {
 	@Test
 	internal func theChromiumPagesInTheListCarryTheirAddresses() {
 		let pages = pages(Asked())
-		let page = pages.make(tab(), isPrivate: false, returnsToChromium: true)
-		page.chromiumReturnTitle = "Search"
-		page.chromiumReturnURL = URL(string: "https://search.example/?q=film")
-		page.chromiumForward = .init(url: URL(string: "https://typed.example/")!, title: "Typed")
+		let page = pages.make(tab(), isPrivate: false)
+		page.sharedBehind = [
+			.init(url: URL(string: "https://search.example/?q=film")!, title: "Search"),
+			.init(url: URL(string: "https://search.example/")!, title: ""),
+		]
+		page.sharedAhead = [.init(url: URL(string: "https://typed.example/")!, title: "Typed")]
 
-		#expect(page.swipeEntries(.back).map(\.url) == [URL(string: "https://search.example/?q=film")])
+		#expect(page.swipeEntries(.back).map(\.url) == [
+			URL(string: "https://search.example/?q=film"),
+			URL(string: "https://search.example/"),
+		])
+		// An entry without a title shows its host.
+		#expect(page.swipeEntries(.back).map(\.title) == ["Search", "search.example"])
 		#expect(page.swipeEntries(.forward).map(\.url) == [URL(string: "https://typed.example/")])
 	}
 
@@ -89,7 +96,7 @@ internal struct WebKitPageSiteIconTests {
 	internal func aPrivatePageNeverAsks() async throws {
 		let asked = Asked()
 		let pages = pages(asked)
-		let page = pages.make(tab(), isPrivate: true, returnsToChromium: false)
+		let page = pages.make(tab(), isPrivate: true)
 		#expect(page.siteIcons == nil)
 
 		let swipe = try #require(page.historySwipe)

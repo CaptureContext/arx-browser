@@ -14,16 +14,17 @@ public final class WebKitPage: NSObject {
 	/// What the page shows now, reported to the router after every change.
 	public internal(set) var navigation: BrowserNavigation
 
-	/// The tab came from a Chromium page that's still there: Back from this page's first entry
-	/// returns to it.
-	internal var returnsToChromium: Bool {
+	/// The tab's history before this page's first entry, nearest first (DEV-1293): the Chromium
+	/// pages and other WebKit pages it showed. Back from the first entry, and the history list,
+	/// reach them through `onShared`.
+	internal var sharedBehind: [SharedHistory.Foreign] = [] {
 		didSet { publish() }
 	}
 
-	/// The Chromium page the tab left this page for (DEV-1293): it comes right after the entry the
-	/// page showed then, in place of WebKit's entries after it, and Forward from there returns to
-	/// it.
-	internal var chromiumForward: SharedHistory.ChromiumPage? {
+	/// The tab's history after this page's last entry, nearest first (DEV-1293): it comes right
+	/// after the entry the page showed when the tab left it, in place of WebKit's entries after
+	/// that one, and Forward from there reaches it.
+	internal var sharedAhead: [SharedHistory.Foreign] = [] {
 		didSet {
 			hasForwardEdge = false
 			captureForwardEdge()
@@ -31,11 +32,11 @@ public final class WebKitPage: NSObject {
 		}
 	}
 
-	/// Where the entry the Chromium page comes after is, from the current one, when it's set.
-	internal var chromiumForwardEdgeOffset: Int = 0
+	/// Where the entry the shared history ahead comes after is, from the current one, when it's set.
+	internal var sharedAheadEdgeOffset: Int = 0
 
-	/// The entry the Chromium page comes after, and the one WebKit had after it then. A navigation
-	/// from there to another page replaces them, the Chromium page included.
+	/// The entry the shared history ahead comes after, and the one WebKit had after it then. A
+	/// navigation from there to another page replaces them, and the shared history ahead with them.
 	private weak var forwardEdge: WKBackForwardListItem?
 	private weak var forwardEdgeNext: WKBackForwardListItem?
 	private var forwardEdgeHasNext = false
@@ -52,11 +53,12 @@ public final class WebKitPage: NSObject {
 	/// modifier key or the middle button, and not for a popup it sizes (DEV-1312).
 	internal var onNewTab: (@MainActor (URL, Bool) -> Void)?
 
-	/// Back on the first entry of a page that came from Chromium.
-	internal var onReturnToChromium: (@MainActor () -> Void)?
+	/// Back, Forward or the history list reached an entry of the shared history (DEV-1293), by its
+	/// id: `SharedHistory.behindID` counting down, `aheadID` counting up, nearest first.
+	internal var onShared: (@MainActor (Int) -> Void)?
 
-	/// Forward on the last entry of a page with a Chromium page ahead of it (DEV-1293).
-	internal var onForwardToChromium: (@MainActor () -> Void)?
+	/// A navigation replaced the entries the shared history ahead came after, which it drops.
+	internal var onSharedAheadCut: (@MainActor () -> Void)?
 
 	/// Called before each main-frame navigation with its URL, so content rules can follow the
 	/// site's own exception.
@@ -95,12 +97,6 @@ public final class WebKitPage: NSObject {
 	/// Arx's own back and forward swipe (DEV-1203); nil with `ARX_WEBKIT_SWIPE` off, where WebKit's
 	/// own swipe runs.
 	internal let historySwipe: WebKitHistorySwipe?
-
-	/// What the history list calls the Chromium page the tab came from.
-	internal var chromiumReturnTitle: String = ""
-
-	/// Where that Chromium page is, for the history list (DEV-1293).
-	internal var chromiumReturnURL: URL?
 
 	/// A navigation became a download (DEV-1357); the pages' shared ``WebKitDownloads`` lists it.
 	internal var onDownload: (@MainActor (WebKitPage, WKDownload) -> Void)?
@@ -147,7 +143,6 @@ public final class WebKitPage: NSObject {
 		profileID: Profile.ID,
 		isPrivate: Bool,
 		dataStore: WKWebsiteDataStore,
-		returnsToChromium: Bool,
 		swipes: Bool = FeatureFlag.webKitSwipe.isOn()
 	) {
 		self.init(
@@ -155,7 +150,6 @@ public final class WebKitPage: NSObject {
 			profileID: profileID,
 			isPrivate: isPrivate,
 			adopting: WebKitPageView(frame: .zero, configuration: Self.configuration(dataStore)),
-			returnsToChromium: returnsToChromium,
 			swipes: swipes
 		)
 	}
@@ -167,13 +161,11 @@ public final class WebKitPage: NSObject {
 		profileID: Profile.ID,
 		isPrivate: Bool,
 		adopting view: WebKitPageView,
-		returnsToChromium: Bool,
 		swipes: Bool = FeatureFlag.webKitSwipe.isOn()
 	) {
 		self.tabID = tabID
 		self.profileID = profileID
 		self.isPrivate = isPrivate
-		self.returnsToChromium = returnsToChromium
 		self.navigation = .init(engine: .webKit)
 		self.webView = view
 		self.historySwipe = swipes ? WebKitHistorySwipe() : nil
@@ -218,40 +210,40 @@ public final class WebKitPage: NSObject {
 	public func goBack() {
 		if webView.canGoBack {
 			webView.goBack()
-		} else if returnsToChromium {
-			onReturnToChromium?()
+		} else if !sharedBehind.isEmpty {
+			onShared?(SharedHistory.behindID)
 		}
 	}
 
 	public func goForward() {
-		if chromiumForward != nil, forwardItems.isEmpty {
-			onForwardToChromium?()
+		if !sharedAhead.isEmpty, forwardItems.isEmpty {
+			onShared?(SharedHistory.aheadID)
 		} else if webView.canGoForward {
 			webView.goForward()
 		}
 	}
 
-	/// WebKit's entries after the current one that Forward reaches before the Chromium page ahead,
+	/// WebKit's entries after the current one that Forward reaches before the shared history ahead,
 	/// or all of them without one.
 	internal var forwardItems: [WKBackForwardListItem] {
 		let list = webView.backForwardList
-		guard chromiumForward != nil else { return list.forwardList }
-		return itemsBeforeChromium(in: list) ?? list.forwardList
+		guard !sharedAhead.isEmpty else { return list.forwardList }
+		return itemsBeforeShared(in: list) ?? list.forwardList
 	}
 
 	private func captureForwardEdge() {
 		let list = webView.backForwardList
-		guard chromiumForward != nil, !hasForwardEdge, let current = list.currentItem else { return }
-		let offset = list.item(at: chromiumForwardEdgeOffset) == nil ? 0 : chromiumForwardEdgeOffset
+		guard !sharedAhead.isEmpty, !hasForwardEdge, let current = list.currentItem else { return }
+		let offset = list.item(at: sharedAheadEdgeOffset) == nil ? 0 : sharedAheadEdgeOffset
 		forwardEdge = list.item(at: offset) ?? current
 		forwardEdgeNext = list.item(at: offset + 1)
 		forwardEdgeHasNext = forwardEdgeNext != nil
 		hasForwardEdge = true
 	}
 
-	/// The entries from the current one's next to the one the Chromium page comes after; nil when
-	/// the page navigated past it or replaced what came after it, which drops the Chromium page.
-	private func itemsBeforeChromium(in list: WKBackForwardList) -> [WKBackForwardListItem]? {
+	/// The entries from the current one's next to the one the shared history ahead comes after; nil
+	/// when the page navigated past it or replaced what came after it, which drops that history.
+	private func itemsBeforeShared(in list: WKBackForwardList) -> [WKBackForwardListItem]? {
 		captureForwardEdge()
 		guard hasForwardEdge else { return [] }
 		guard let current = list.currentItem else { return [] }
@@ -289,12 +281,12 @@ public final class WebKitPage: NSObject {
 	/// `id` is the entry's offset from the current one, as `navigation.history` numbers them, or
 	/// the Chromium page behind or ahead of them (`SharedHistory`).
 	public func goToEntry(_ id: Int) {
-		if SharedHistory.behindIndex(id) != nil {
-			if returnsToChromium { onReturnToChromium?() }
+		if let index = SharedHistory.behindIndex(id) {
+			if sharedBehind.indices.contains(index) { onShared?(id) }
 			return
 		}
-		if SharedHistory.aheadIndex(id) != nil {
-			if chromiumForward != nil { onForwardToChromium?() }
+		if let index = SharedHistory.aheadIndex(id) {
+			if sharedAhead.indices.contains(index) { onShared?(id) }
 			return
 		}
 		guard let item = webView.backForwardList.item(at: id) else { return }
@@ -332,7 +324,8 @@ public final class WebKitPage: NSObject {
 		onNavigation = nil
 		onColors = nil
 		onNewTab = nil
-		onReturnToChromium = nil
+		onShared = nil
+		onSharedAheadCut = nil
 		willNavigate = nil
 		siteZoom = nil
 		pageMenu = nil
@@ -374,10 +367,11 @@ public final class WebKitPage: NSObject {
 	internal func publish() {
 		let list = webView.backForwardList
 		var forwardItems = list.forwardList
-		if chromiumForward != nil {
-			guard let items = itemsBeforeChromium(in: list) else {
-				// Publishes again without it.
-				chromiumForward = nil
+		if !sharedAhead.isEmpty {
+			guard let items = itemsBeforeShared(in: list) else {
+				// Publishes again without it, once the router has dropped it too.
+				onSharedAheadCut?()
+				sharedAhead = []
 				return
 			}
 			forwardItems = items
@@ -398,13 +392,14 @@ public final class WebKitPage: NSObject {
 			history.append(.init(id: offset + 1, url: item.url, title: item.title ?? "", isCurrent: false))
 		}
 
-		// The Chromium pages on either side, which the history list offers as the router reaches
-		// them (DEV-1293).
-		if returnsToChromium, let url = chromiumReturnURL {
-			history.insert(.init(id: SharedHistory.behindID, url: url, title: chromiumReturnTitle, isCurrent: false), at: 0)
+		// The rest of the tab's history on either side, which the history list offers as the router
+		// reaches it (DEV-1293).
+		let behind = sharedBehind.enumerated().reversed().map { index, entry in
+			BrowserNavigation.Entry(id: SharedHistory.behindID - index, url: entry.url, title: entry.title, isCurrent: false)
 		}
-		if let forward = chromiumForward {
-			history.append(.init(id: SharedHistory.aheadID, url: forward.url, title: forward.title, isCurrent: false))
+		history.insert(contentsOf: behind, at: 0)
+		history += sharedAhead.enumerated().map { index, entry in
+			BrowserNavigation.Entry(id: SharedHistory.aheadID + index, url: entry.url, title: entry.title, isCurrent: false)
 		}
 		let previous = navigation
 
@@ -416,8 +411,8 @@ public final class WebKitPage: NSObject {
 			isLoading: webView.isLoading,
 			errorCode: errorCode,
 			findResult: navigation.findResult,
-			canGoBack: webView.canGoBack || returnsToChromium,
-			canGoForward: !forwardItems.isEmpty || chromiumForward != nil,
+			canGoBack: webView.canGoBack || !sharedBehind.isEmpty,
+			canGoForward: !forwardItems.isEmpty || !sharedAhead.isEmpty,
 			history: history,
 			engine: .webKit,
 			colors: colors

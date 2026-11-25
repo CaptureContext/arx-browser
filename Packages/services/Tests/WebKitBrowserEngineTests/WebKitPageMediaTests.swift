@@ -53,7 +53,6 @@ internal struct WebKitPageMediaTests {
 			profileID: .init(rawValue: UUID()),
 			isPrivate: false,
 			dataStore: .nonPersistent(),
-			returnsToChromium: false,
 			swipes: false
 		)
 		page.load(base.appending(path: "/"))

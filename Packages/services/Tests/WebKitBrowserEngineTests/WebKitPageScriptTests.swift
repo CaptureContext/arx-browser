@@ -17,7 +17,6 @@ internal struct WebKitPageScriptTests {
 			profileID: .init(rawValue: UUID()),
 			isPrivate: true,
 			dataStore: .nonPersistent(),
-			returnsToChromium: false,
 			swipes: false
 		)
 		page.load(URL(string: "data:text/html,<title>Fixture</title><p id=x>Hello</p><script>var pageSecret = 1</script>")!)

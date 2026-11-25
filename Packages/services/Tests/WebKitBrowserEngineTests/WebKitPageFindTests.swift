@@ -16,7 +16,6 @@ internal struct WebKitPageFindTests {
 			profileID: .init(rawValue: UUID()),
 			isPrivate: true,
 			dataStore: .nonPersistent(),
-			returnsToChromium: false,
 			swipes: false
 		)
 		let encoded = try #require(html.addingPercentEncoding(withAllowedCharacters: .alphanumerics))

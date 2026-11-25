@@ -24,7 +24,6 @@ internal struct WebKitPageUnloadTests {
 			profileID: .init(rawValue: UUID()),
 			isPrivate: true,
 			dataStore: .nonPersistent(),
-			returnsToChromium: false,
 			swipes: false
 		)
 		let questions = Questions()

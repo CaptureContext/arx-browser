@@ -4,58 +4,176 @@ import Testing
 
 @testable import WebKitBrowserEngine
 
-/// One tab's history across its two engines (DEV-1293), as the router joins it.
+/// One tab's whole history across its two engines (DEV-1293), as the router keeps it.
 internal struct SharedHistoryTests {
-	private func entry(
-		_ id: Int,
-		_ address: String,
-		current: Bool = false
-	) -> BrowserNavigation.Entry {
-		.init(id: id, url: URL(string: "https://\(address)/")!, title: address, isCurrent: current)
+	private func url(_ host: String) -> URL {
+		URL(string: "https://\(host)/")!
 	}
 
-	private func session(
-		_ entries: [BrowserNavigation.Entry],
+	/// A Chromium page's navigation showing `hosts[current]`, with ids from `firstID`.
+	private func chromium(
+		_ hosts: [String],
 		current: Int,
-		boundary: Int? = nil
-	) -> SharedHistory.WebKitSession {
-		.init(state: nil, entries: entries, current: current, boundary: boundary, returnURL: nil, previousURL: nil)
+		firstID: Int = 1,
+		isLoading: Bool = false
+	) -> BrowserNavigation {
+		.init(
+			url: url(hosts[current]),
+			isLoading: isLoading,
+			history: hosts.enumerated().map { index, host in
+				.init(id: firstID + index, url: url(host), title: host, isCurrent: index == current)
+			}
+		)
+	}
+
+	/// The hosts of the timeline's entries, a WebKit run's as `W<run>:<host>`.
+	private func hosts(_ timeline: SharedHistory.Timeline) -> [String] {
+		timeline.items.map { item in
+			let host = item.url.host() ?? ""
+			return item.place.run.map { "W\($0):\(host)" } ?? host
+		}
+	}
+
+	/// a, b, c in Chromium, then a WebKit page from c: what Max saw on Spotify.
+	private func chromiumThenWebKit() -> SharedHistory.Timeline {
+		var timeline = SharedHistory.Timeline(chromium: chromium(["a", "b", "c"], current: 2))
+		timeline.reopening = (2, url("c"), 3)
+		timeline.cut(after: 2)
+		timeline.insertRun(at: 3, url: url("spotify"))
+		timeline.webKitReported(run: 0, entries: [.init(id: 0, url: url("spotify"), title: "spotify", isCurrent: true)])
+		return timeline
 	}
 
 	@Test
-	internal func aWebKitPageLeftFromALaterEntryKeepsTheEntriesUpToIt() {
-		// W1, W2, then the Chromium page, reached from W1 through the history list.
-		let pages = [entry(-1, "w1", current: true), entry(0, "w2")]
-		let behind = SharedHistory.WebKitNeighbor(session: session(pages, current: 0, boundary: 1), side: .behind)
+	internal func aWebKitPageListsEveryChromiumPageBeforeIt() {
+		let timeline = chromiumThenWebKit()
 
-		#expect(behind.entries.map(\.url.host) == ["w2", "w1"])
-		// Back reaches W2 first: one entry ahead of the one WebKit shows when it's restored.
-		#expect(behind.offset(to: 0) == 1)
-		#expect(behind.offset(to: 1) == 0)
+		#expect(hosts(timeline) == ["a", "b", "c", "W0:spotify"])
+		#expect(timeline.foreignBehind.map(\.item.url.host) == ["c", "b", "a"])
+		#expect(timeline.foreignAhead.isEmpty)
+		// The history list's third entry back is the first Chromium page.
+		#expect(timeline.position(ofShared: SharedHistory.behindID - 2) == 0)
+		#expect(timeline.position(ofShared: SharedHistory.behindID - 3) == nil)
 	}
 
 	@Test
-	internal func theWebKitPageAheadTakesThePlaceOfChromiumsEntriesPastTheAnchor() {
-		var ahead = SharedHistory.WebKitNeighbor(
-			session: session([entry(0, "w1", current: true), entry(1, "w2")], current: 0),
-			side: .ahead
-		)
-		ahead.anchor = .init(entryID: 1, neighbors: [2])
-		let navigation = BrowserNavigation(
-			url: URL(string: "https://home/")!,
-			history: [entry(1, "home", current: true), entry(2, "player")]
-		)
+	internal func aChromiumPageListsEveryWebKitEntryAndThePagesAroundThem() {
+		var timeline = chromiumThenWebKit()
+		timeline.webKitReported(run: 0, entries: [
+			.init(id: -1, url: url("spotify"), title: "spotify", isCurrent: false),
+			.init(id: 0, url: url("album"), title: "album", isCurrent: true),
+		])
 
-		let joined = SharedHistory.joined(navigation, behind: nil, ahead: ahead)
+		// Back to b: Chromium reopens with its saved history and shows b.
+		timeline.sessions[0] = .init(state: nil, entries: [], current: 1)
+		timeline.current = 1
+		timeline.liveRun = nil
+		timeline.chromiumIDs = []
+		#expect(timeline.chromiumReported(chromium(["a", "b", "c"], current: 1, firstID: 7)) == .followed)
 
-		#expect(joined.canGoForward)
-		#expect(joined.history.map(\.id) == [1, SharedHistory.aheadID, SharedHistory.aheadID + 1])
-		// A link from the anchor replaces what was ahead of it.
-		let moved = BrowserNavigation(
-			url: URL(string: "https://story/")!,
-			history: [entry(1, "home"), entry(3, "story", current: true)]
-		)
-		#expect(!ahead.holds(in: moved.history))
-		#expect(SharedHistory.joined(moved, behind: nil, ahead: ahead).history.map(\.id) == [1, 3])
+		let joined = timeline.joined(chromium(["a", "b", "c"], current: 1, firstID: 7))
+		#expect(joined?.history.map(\.id) == [7, 8, 9, SharedHistory.aheadID, SharedHistory.aheadID + 1])
+		#expect(joined?.history.map(\.url.host) == ["a", "b", "c", "spotify", "album"])
+		#expect(joined?.canGoForward == true)
+		#expect(timeline.position(ofShared: SharedHistory.aheadID + 1) == 4)
+	}
+
+	@Test
+	internal func aTypedAddressComesAfterTheWebKitPageAndKeepsTheChromiumPagesBeforeIt() {
+		var timeline = chromiumThenWebKit()
+
+		// "x", typed in WebKit: Chromium reopens at c and navigates there.
+		timeline.cut(after: timeline.current)
+		timeline.appendAwaited(url("x"))
+		timeline.chromiumIDs = []
+		_ = timeline.chromiumReported(chromium(["a", "b", "c"], current: 2), holding: 2)
+		#expect(timeline.awaiting == 4)
+		let committed = chromium(["a", "b", "c", "x"], current: 3)
+		#expect(timeline.chromiumReported(committed) == .followed)
+
+		#expect(hosts(timeline) == ["a", "b", "c", "W0:spotify", "x"])
+		#expect(timeline.items.last?.place == .chromium(3))
+		let joined = timeline.joined(committed)
+		#expect(joined?.history.map(\.id) == [1, 2, 3, SharedHistory.behindID, 4])
+
+		// Another listed site from x: a second WebKit page, with everything before it listed.
+		timeline.cut(after: timeline.current)
+		timeline.insertRun(at: timeline.current + 1, url: url("netflix"))
+		#expect(hosts(timeline) == ["a", "b", "c", "W0:spotify", "x", "W1:netflix"])
+		#expect(timeline.foreignBehind.map(\.item.url.host) == ["x", "spotify", "c", "b", "a"])
+
+		// The first WebKit page, shown again, has both sides.
+		timeline.current = 3
+		timeline.liveRun = 0
+		#expect(timeline.foreignBehind.map(\.item.url.host) == ["c", "b", "a"])
+		#expect(timeline.foreignAhead.map(\.item.url.host) == ["x", "netflix"])
+	}
+
+	@Test
+	internal func aTypedAddressAfterAStepBackLeavesTheEntriesTheStepPassed() {
+		// The Chromium page was on a when it closed; the WebKit page comes after c.
+		var timeline = chromiumThenWebKit()
+		timeline.reopening = (0, url("a"), 3)
+		#expect(timeline.chromiumAnchor(ofRun: 0) == 2)
+	}
+
+	@Test
+	internal func aNewNavigationInChromiumDropsEverythingAfterIt() {
+		var timeline = chromiumThenWebKit()
+		timeline.cut(after: timeline.current)
+		timeline.appendAwaited(url("x"))
+		_ = timeline.chromiumReported(chromium(["a", "b", "c", "x"], current: 3))
+
+		// Back to b within Chromium, then a link: c, the WebKit page and x go.
+		_ = timeline.chromiumReported(chromium(["a", "b", "c", "x"], current: 1))
+		#expect(timeline.current == 1)
+		_ = timeline.chromiumReported(.init(
+			url: url("y"),
+			history: [
+				.init(id: 1, url: url("a"), title: "a", isCurrent: false),
+				.init(id: 2, url: url("b"), title: "b", isCurrent: false),
+				.init(id: 9, url: url("y"), title: "y", isCurrent: true),
+			]
+		))
+		#expect(hosts(timeline) == ["a", "b", "y"])
+		#expect(timeline.sessions.isEmpty)
+		#expect(timeline.current == 2)
+	}
+
+	@Test
+	internal func aListedSiteChromiumReachedItselfIsItsWebKitPage() {
+		// Home, then the player Chromium followed a link to, then a page after it.
+		var timeline = SharedHistory.Timeline(chromium: chromium(["home", "player", "after"], current: 1))
+		let run = timeline.standIn(at: 1, url: url("player"))
+		#expect(hosts(timeline) == ["home", "W0:player", "after"])
+		#expect(timeline.foreignBehind.map(\.item.url.host) == ["home"])
+		#expect(timeline.foreignAhead.map(\.item.url.host) == ["after"])
+
+		// Back to home in Chromium; its own Forward reaches the player's entry again.
+		timeline.current = 0
+		timeline.liveRun = nil
+		_ = timeline.chromiumReported(chromium(["home", "player", "after"], current: 0))
+		#expect(timeline.joined(chromium(["home", "player", "after"], current: 0))?.history.map(\.id) == [
+			1,
+			SharedHistory.aheadID,
+			3,
+		])
+		#expect(timeline.chromiumReported(chromium(["home", "player", "after"], current: 1, isLoading: true)) == .standIn(run: run))
+	}
+
+	@Test
+	internal func aPageWithoutItsHistoryKeepsOnlyTheEntryItOpens() {
+		var timeline = chromiumThenWebKit()
+
+		// A private window: Chromium reopens at b afresh.
+		timeline.current = 1
+		timeline.liveRun = nil
+		timeline.loseChromium(keeping: 1)
+		#expect(hosts(timeline) == ["b", "W0:spotify"])
+		#expect(timeline.awaiting == 0)
+
+		_ = timeline.chromiumReported(chromium(["b"], current: 0))
+		#expect(timeline.items.first?.place == .chromium(0))
+		#expect(timeline.joined(chromium(["b"], current: 0))?.canGoForward == true)
 	}
 }

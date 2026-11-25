@@ -108,8 +108,13 @@ internal struct PageEngineRouterTests {
 		let other = URL(string: "https://other.example/")!
 		try await fixture.client.command(news.id, .navigate(other))
 
+		// The Chromium page reopens with its saved history, and goes on to the address from there,
+		// so the pages before WebKit stay behind it (DEV-1293).
 		#expect(fixture.router.engine(news.id) == .chromium)
-		try await fixture.waitFor { fixture.chromium.openedURLs.last == other }
+		try await fixture.waitFor { fixture.chromium.openedURLs.count == 2 }
+		#expect(fixture.chromium.openedURLs.last == news.reopeningURL)
+		fixture.chromium.show(news.id, news.reopeningURL)
+		try await fixture.waitFor { fixture.chromium.commands == [.navigate(other)] }
 	}
 
 	@Test
@@ -406,7 +411,7 @@ internal struct PageEngineRouterTests {
 		try await fixture.client.command(news.id, .forward)
 		try await fixture.waitFor { fixture.router.engine(news.id) == .webKit }
 		#expect(fixture.chromium.commands.isEmpty)
-		#expect(fixture.router.pages.page(news.id)?.returnsToChromium == true)
+		#expect(fixture.router.pages.page(news.id)?.sharedBehind.isEmpty == false)
 	}
 
 	@Test
@@ -484,7 +489,7 @@ internal struct PageEngineRouterTests {
 		fixture.chromium.traverse(home.id, to: player, back: [homeURL])
 
 		try await fixture.waitFor { fixture.router.engine(home.id) == .webKit }
-		#expect(fixture.router.pages.page(home.id)?.returnsToChromium == true)
+		#expect(fixture.router.pages.page(home.id)?.sharedBehind.isEmpty == false)
 	}
 
 	@Test
@@ -497,32 +502,42 @@ internal struct PageEngineRouterTests {
 		#expect(await fixture.router.move(news.id, to: .webKit, url: netflix))
 
 		try await fixture.client.command(news.id, .navigate(other))
-		try await fixture.waitFor { fixture.chromium.openedURLs.last == other }
-		fixture.chromium.show(news.id, other)
+		try await fixture.waitFor { fixture.chromium.openedURLs.count == 2 }
+		fixture.chromium.show(news.id, news.reopeningURL)
+		try await fixture.waitFor { fixture.chromium.commands == [.navigate(other)] }
+		fixture.chromium.show(news.id, other, back: [news.reopeningURL], entryID: 1)
 
-		// Back is enabled on the Chromium page, and the history list has the WebKit page.
-		try await fixture.waitFor { fixture.client.snapshot(news.id)?.navigation.canGoBack == true }
+		// Back is enabled on the Chromium page, and the history list has the WebKit page between
+		// the two Chromium pages.
+		try await fixture.waitFor {
+			fixture.client.snapshot(news.id)?.navigation.history.map(\.id) == [0, SharedHistory.behindID, 1]
+		}
 		let chromium = try #require(fixture.client.snapshot(news.id)?.navigation)
-		#expect(chromium.history.first?.id == SharedHistory.behindID)
-		#expect(chromium.history.first?.url == netflix)
+		#expect(chromium.canGoBack)
+		#expect(chromium.history.map(\.url) == [news.reopeningURL, netflix, other])
 
 		try await fixture.client.command(news.id, .back)
 		try await fixture.waitFor { fixture.router.engine(news.id) == .webKit }
-		#expect(fixture.chromium.commands.isEmpty)
+		#expect(fixture.chromium.commands == [.navigate(other)])
 
-		// Forward from the WebKit page returns to the Chromium page, by the list and the swipe too.
+		// Forward from the WebKit page returns to the Chromium page, by the list and the swipe too,
+		// and Back reaches the page before it.
 		let webKit = try #require(fixture.client.snapshot(news.id)?.navigation)
 		#expect(webKit.canGoForward)
+		#expect(webKit.canGoBack)
 		#expect(webKit.history.last?.id == SharedHistory.aheadID)
 		#expect(webKit.history.last?.url == other)
+		#expect(webKit.history.first?.id == SharedHistory.behindID)
+		#expect(webKit.history.first?.url == news.reopeningURL)
 		let page = try #require(fixture.router.pages.page(news.id))
-		#expect(page.swipeEntries(.forward).last?.navigation == .forwardToChromium)
+		#expect(page.swipeEntries(.forward).last?.navigation == .shared(SharedHistory.aheadID))
 
 		try await fixture.client.command(news.id, .forward)
 		try await fixture.waitFor { fixture.router.engine(news.id) == .chromium }
 		try await fixture.waitFor { fixture.chromium.openedURLs.last == other }
-		fixture.chromium.show(news.id, other)
+		fixture.chromium.show(news.id, other, back: [news.reopeningURL], entryID: 1)
 		try await fixture.waitFor { fixture.client.snapshot(news.id)?.navigation.canGoBack == true }
+		#expect(fixture.chromium.commands == [.navigate(other)])
 	}
 
 	@Test
@@ -535,27 +550,32 @@ internal struct PageEngineRouterTests {
 		try await fixture.client.open(news)
 		#expect(await fixture.router.move(news.id, to: .webKit, url: netflix))
 		try await fixture.client.command(news.id, .navigate(first))
-		try await fixture.waitFor { fixture.chromium.openedURLs.last == first }
-		fixture.chromium.show(news.id, first)
+		try await fixture.waitFor { fixture.chromium.openedURLs.count == 2 }
+		fixture.chromium.show(news.id, news.reopeningURL)
+		try await fixture.waitFor { fixture.chromium.commands == [.navigate(first)] }
+		fixture.chromium.show(news.id, first, back: [news.reopeningURL], entryID: 1)
 
 		// The router has seen the first page: the page's own swipe heard of the WebKit page behind.
 		try await fixture.waitFor { fixture.chromium.sharedHistory[news.id]?.back == true }
-		fixture.chromium.show(news.id, second, back: [first], entryID: 1)
+		fixture.chromium.show(news.id, second, back: [news.reopeningURL, first], entryID: 2)
 		try await fixture.waitFor { fixture.chromium.sharedHistory[news.id]?.back == false }
 
 		// The history list jumps from the second Chromium page straight to the WebKit page.
 		try await fixture.client.command(news.id, .historyEntry(SharedHistory.behindID))
 		try await fixture.waitFor { fixture.router.engine(news.id) == .webKit }
 		let webKit = try #require(fixture.client.snapshot(news.id)?.navigation)
-		#expect(webKit.history.last?.url == first)
+		#expect(webKit.history.filter { SharedHistory.aheadIndex($0.id) != nil }.map(\.url) == [first, second])
+		#expect(webKit.history.first?.url == news.reopeningURL)
 
 		// Forward reopens the Chromium page where it was and steps back to the first page.
 		try await fixture.client.command(news.id, .forward)
 		try await fixture.waitFor { fixture.chromium.openedURLs.last == second }
-		fixture.chromium.show(news.id, second, back: [first], entryID: 1)
-		try await fixture.waitFor { fixture.chromium.commands == [.back] }
-		fixture.chromium.show(news.id, first, forward: [second])
-		try await fixture.waitFor { fixture.client.snapshot(news.id)?.navigation.history.first?.id == SharedHistory.behindID }
+		fixture.chromium.show(news.id, second, back: [news.reopeningURL, first], entryID: 2)
+		try await fixture.waitFor { fixture.chromium.commands == [.navigate(first), .back] }
+		fixture.chromium.show(news.id, first, back: [news.reopeningURL], entryID: 1, forward: [second])
+		try await fixture.waitFor {
+			fixture.client.snapshot(news.id)?.navigation.history.map(\.id) == [0, SharedHistory.behindID, 1, 2]
+		}
 	}
 
 	@Test
@@ -579,7 +599,8 @@ internal struct PageEngineRouterTests {
 
 		try await fixture.client.command(news.id, .historyEntry(SharedHistory.aheadID))
 		try await fixture.waitFor { fixture.router.engine(news.id) == .webKit }
-		#expect(fixture.client.snapshot(news.id)?.navigation.history.first?.url == second)
+		let webKit = try #require(fixture.client.snapshot(news.id)?.navigation)
+		#expect(webKit.history.filter { SharedHistory.behindIndex($0.id) != nil }.map(\.url) == [first, second])
 
 		// Back reopens the Chromium page where it was and steps forward to the second page.
 		try await fixture.client.command(news.id, .back)
@@ -687,6 +708,167 @@ internal struct PageEngineRouterTests {
 		#expect(fixture.chromium.commands == [.forward])
 	}
 
+	// MARK: - The whole history across engines (DEV-1293)
+
+	@Test
+	internal func aWebKitPageListsAndReachesEveryChromiumPageBeforeIt() async throws {
+		let fixture = RouterFixture()
+		let a = URL(string: "https://a.example/")!
+		let b = URL(string: "https://b.example/")!
+		let c = URL(string: "https://c.example/")!
+		let spotify = URL(string: "https://open.spotify.com/album/1")!
+		let tab = tab(c.absoluteString)
+		try await fixture.client.open(tab)
+		fixture.chromium.show(tab.id, c, back: [a, b])
+		try await fixture.client.command(tab.id, .navigate(spotify))
+		#expect(fixture.router.engine(tab.id) == .webKit)
+
+		// Every Chromium page is in the WebKit page's history list and swipe, in order.
+		let webKit = try #require(fixture.client.snapshot(tab.id)?.navigation)
+		let behind = webKit.history.filter { SharedHistory.behindIndex($0.id) != nil }
+		#expect(behind.map(\.url) == [a, b, c])
+		#expect(behind.map(\.id) == [SharedHistory.behindID - 2, SharedHistory.behindID - 1, SharedHistory.behindID])
+		let page = try #require(fixture.router.pages.page(tab.id))
+		#expect(page.swipeEntries(.back).map(\.url) == [c, b, a])
+
+		// The list jumps three entries back: Chromium reopens where it was and steps to a.
+		try await fixture.client.command(tab.id, .historyEntry(SharedHistory.behindID - 2))
+		try await fixture.waitFor { fixture.chromium.openedURLs.count == 2 }
+		#expect(fixture.chromium.openedURLs.last == c)
+		fixture.chromium.show(tab.id, c, back: [a, b])
+		try await fixture.waitFor { fixture.chromium.commands == [.historyEntry(-2)] }
+		fixture.chromium.show(tab.id, a, entryID: -2, forward: [b, c])
+
+		// b and c stay between, with the WebKit page after them.
+		try await fixture.waitFor { fixture.client.snapshot(tab.id)?.navigation.history.map(\.url) == [a, b, c, spotify] }
+		#expect(fixture.client.snapshot(tab.id)?.navigation.history.last?.id == SharedHistory.aheadID)
+
+		// Forward is Chromium's own, to b; the list reaches the WebKit page again.
+		try await fixture.client.command(tab.id, .forward)
+		#expect(fixture.chromium.commands == [.historyEntry(-2), .forward])
+		try await fixture.client.command(tab.id, .historyEntry(SharedHistory.aheadID))
+		try await fixture.waitFor { fixture.router.engine(tab.id) == .webKit }
+		#expect(fixture.router.pages.page(tab.id)?.swipeEntries(.back).map(\.url) == [c, b, a])
+	}
+
+	@Test
+	internal func aChromiumPageListsAndReachesTheWebKitPageAndEveryPageAroundIt() async throws {
+		let fixture = RouterFixture()
+		let news = tab("https://news.example/")
+		let netflix = URL(string: "https://www.netflix.com/title/1")!
+		let x = URL(string: "https://x.example/")!
+		let y = URL(string: "https://y.example/")!
+		try await fixture.client.open(news)
+		fixture.chromium.show(news.id, news.reopeningURL)
+		#expect(await fixture.router.move(news.id, to: .webKit, url: netflix))
+		try await fixture.client.command(news.id, .navigate(x))
+		try await fixture.waitFor { fixture.chromium.openedURLs.count == 2 }
+		fixture.chromium.show(news.id, news.reopeningURL)
+		try await fixture.waitFor { fixture.chromium.commands == [.navigate(x)] }
+		fixture.chromium.show(news.id, x, back: [news.reopeningURL], entryID: 1)
+		fixture.chromium.show(news.id, y, back: [news.reopeningURL, x], entryID: 2)
+
+		// News, the WebKit page, x, then y: Back from y is Chromium's own.
+		try await fixture.waitFor {
+			fixture.client.snapshot(news.id)?.navigation.history.map(\.id) == [0, SharedHistory.behindID, 1, 2]
+		}
+		try await fixture.waitFor { fixture.chromium.sharedHistory[news.id].map { !$0.back && !$0.forward } ?? true }
+
+		// The list jumps from y to the WebKit page, which lists both sides.
+		try await fixture.client.command(news.id, .historyEntry(SharedHistory.behindID))
+		try await fixture.waitFor { fixture.router.engine(news.id) == .webKit }
+		let page = try #require(fixture.router.pages.page(news.id))
+		#expect(page.sharedBehind.map(\.url) == [news.reopeningURL])
+		#expect(page.sharedAhead.map(\.url) == [x, y])
+		#expect(page.swipeEntries(.forward).map(\.navigation) == [
+			.shared(SharedHistory.aheadID),
+			.shared(SharedHistory.aheadID + 1),
+		])
+
+		// Two entries ahead: Chromium reopens at y, where it was, with x between.
+		page.goToEntry(SharedHistory.aheadID + 1)
+		try await fixture.waitFor { fixture.chromium.openedURLs.count == 3 }
+		#expect(fixture.chromium.openedURLs.last == y)
+		fixture.chromium.show(news.id, y, back: [news.reopeningURL, x], entryID: 2)
+		try await fixture.waitFor {
+			fixture.client.snapshot(news.id)?.navigation.history.map(\.url) == [news.reopeningURL, netflix, x, y]
+		}
+		#expect(fixture.chromium.commands == [.navigate(x)])
+
+		// Back within Chromium to x; from there Chromium's own swipe crosses to the WebKit page.
+		fixture.chromium.show(news.id, x, back: [news.reopeningURL], entryID: 1, forward: [y])
+		try await fixture.waitFor { fixture.chromium.sharedHistory[news.id]?.back == true }
+		fixture.router.sharedHistorySwiped(news.id, forward: false)
+		try await fixture.waitFor { fixture.router.engine(news.id) == .webKit }
+	}
+
+	@Test
+	internal func twoWebKitPagesInOneTabReachEachOther() async throws {
+		let fixture = RouterFixture()
+		let news = tab("https://news.example/")
+		let netflix = URL(string: "https://www.netflix.com/title/1")!
+		let spotify = URL(string: "https://open.spotify.com/album/1")!
+		let x = URL(string: "https://x.example/")!
+		try await fixture.client.open(news)
+		fixture.chromium.show(news.id, news.reopeningURL)
+		#expect(await fixture.router.move(news.id, to: .webKit, url: netflix))
+		try await fixture.client.command(news.id, .navigate(x))
+		try await fixture.waitFor { fixture.chromium.openedURLs.count == 2 }
+		fixture.chromium.show(news.id, news.reopeningURL)
+		try await fixture.waitFor { fixture.chromium.commands == [.navigate(x)] }
+		fixture.chromium.show(news.id, x, back: [news.reopeningURL], entryID: 1)
+		try await fixture.waitFor { fixture.client.snapshot(news.id)?.navigation.canGoBack == true }
+		try await fixture.client.command(news.id, .navigate(spotify))
+		#expect(fixture.router.engine(news.id) == .webKit)
+
+		// The second WebKit page lists x, the first one and news, nearest first.
+		let second = try #require(fixture.router.pages.page(news.id))
+		#expect(second.sharedBehind.map(\.url) == [x, netflix, news.reopeningURL])
+
+		// The list goes straight to the first WebKit page, which has the rest on either side.
+		try await fixture.client.command(news.id, .historyEntry(SharedHistory.behindID - 1))
+		try await fixture.waitFor { fixture.router.pages.page(news.id).map { $0 !== second } ?? false }
+		let first = try #require(fixture.router.pages.page(news.id))
+		#expect(fixture.router.engine(news.id) == .webKit)
+		#expect(first.sharedBehind.map(\.url) == [news.reopeningURL])
+		#expect(first.sharedAhead.map(\.url) == [x, spotify])
+
+		// Forward twice over: the second WebKit page again, past x.
+		first.goToEntry(SharedHistory.aheadID + 1)
+		try await fixture.waitFor { fixture.router.pages.page(news.id).map { $0 !== first } ?? false }
+		#expect(fixture.router.pages.page(news.id)?.sharedBehind.map(\.url) == [x, netflix, news.reopeningURL])
+
+		// Back reaches x in Chromium, reopened where it was.
+		try await fixture.client.command(news.id, .back)
+		try await fixture.waitFor { fixture.chromium.openedURLs.count == 3 }
+		#expect(fixture.chromium.openedURLs.last == x)
+	}
+
+	@Test
+	internal func openInChromiumKeepsThePagesBeforeAndTheSiteInChromium() async throws {
+		let fixture = RouterFixture()
+		let news = tab("https://news.example/")
+		let player = URL(string: "https://open.spotify.com/album/1")!
+		try await fixture.client.open(news)
+		fixture.chromium.show(news.id, news.reopeningURL)
+		#expect(await fixture.router.move(news.id, to: .webKit, url: player))
+
+		// The site menu's Open in Chromium: the saved history reopens and goes on to the player.
+		#expect(await fixture.router.move(news.id, to: .chromium, url: player))
+		try await fixture.waitFor { fixture.chromium.openedURLs.count == 2 }
+		#expect(fixture.chromium.openedURLs.last == news.reopeningURL)
+		fixture.chromium.show(news.id, news.reopeningURL)
+		try await fixture.waitFor { fixture.chromium.commands == [.navigate(player)] }
+
+		// The listed site stays in Chromium, after news and the WebKit page.
+		fixture.chromium.show(news.id, player, back: [news.reopeningURL], entryID: 1)
+		try await fixture.waitFor {
+			fixture.client.snapshot(news.id)?.navigation.history.map(\.id) == [0, SharedHistory.behindID, 1]
+		}
+		try await Task.sleep(for: .milliseconds(50))
+		#expect(fixture.router.engine(news.id) == .chromium)
+	}
+
 	// MARK: - Listed sites reached in Chromium (DEV-1000)
 
 	@Test
@@ -765,7 +947,8 @@ internal struct PageEngineRouterTests {
 
 		// A site the person listed: its protected media may play in Chromium some other way.
 		fixture.preferences.sites.append("video.example")
-		let news = tab("https://news.example/")
+		// Opened in WebKit, so Chromium has nothing before the page and the move opens it afresh.
+		let news = tab("https://www.netflix.com/")
 		try await fixture.client.open(news)
 		let forwarded = fixture.forwardedRequests()
 		let player = URL(string: "https://video.example/watch/1")!
@@ -801,7 +984,8 @@ internal struct PageEngineRouterTests {
 
 		// A site the person added, as the smoke's loopback one is.
 		fixture.preferences.sites.append("video.example")
-		let news = tab("https://news.example/")
+		// Opened in WebKit, so Chromium has nothing before the page and the move opens it afresh.
+		let news = tab("https://www.netflix.com/")
 		try await fixture.client.open(news)
 		let forwarded = fixture.forwardedRequests()
 		let player = URL(string: "https://video.example/watch/1")!
@@ -867,7 +1051,8 @@ internal struct PageEngineRouterTests {
 	@Test
 	internal func aKeptPageWhoseVideoPlaysOnlyInWebKitIsPassedOnWhenItFails() async throws {
 		let fixture = RouterFixture()
-		let news = tab("https://news.example/")
+		// Opened in WebKit, so Chromium has nothing before the page and the move opens it afresh.
+		let news = tab("https://www.netflix.com/")
 		try await fixture.client.open(news)
 		let forwarded = fixture.forwardedRequests()
 		let title = URL(string: "https://www.netflix.com/title/1")!
@@ -1001,7 +1186,8 @@ internal struct PageEngineRouterTests {
 	@Test
 	internal func leavingTheKeptSiteForALocalFileEndsTheKeeping() async throws {
 		let fixture = RouterFixture()
-		let news = tab("https://news.example/")
+		// Opened in WebKit, so Chromium has nothing before the page and the move opens it afresh.
+		let news = tab("https://www.netflix.com/")
 		try await fixture.client.open(news)
 		let player = URL(string: "https://open.spotify.com/album/1")!
 		#expect(await fixture.router.move(news.id, to: .webKit, url: player))
@@ -1017,7 +1203,8 @@ internal struct PageEngineRouterTests {
 	@Test
 	internal func aKeptSiteWithATrailingDotStaysInChromium() async throws {
 		let fixture = RouterFixture()
-		let news = tab("https://news.example/")
+		// Opened in WebKit, so Chromium has nothing before the page and the move opens it afresh.
+		let news = tab("https://www.netflix.com/")
 		try await fixture.client.open(news)
 		let player = URL(string: "https://open.spotify.com./album/1")!
 		#expect(await fixture.router.move(news.id, to: .webKit, url: player))
@@ -1033,7 +1220,8 @@ internal struct PageEngineRouterTests {
 	@Test
 	internal func leavingTheKeptSiteCountsWhileThePageStillLoads() async throws {
 		let fixture = RouterFixture()
-		let news = tab("https://news.example/")
+		// Opened in WebKit, so Chromium has nothing before the page and the move opens it afresh.
+		let news = tab("https://www.netflix.com/")
 		try await fixture.client.open(news)
 		let player = URL(string: "https://open.spotify.com/album/1")!
 		#expect(await fixture.router.move(news.id, to: .webKit, url: player))
@@ -1093,7 +1281,8 @@ internal struct PageEngineRouterTests {
 	/// page at the player's entry 0 with news.example before it (DEV-1000).
 	private func keptPlayer() async throws -> KeptPage {
 		let fixture = RouterFixture()
-		let news = tab("https://news.example/")
+		// Opened in WebKit, so Chromium has nothing before the page and the move opens it afresh.
+		let news = tab("https://www.netflix.com/")
 		try await fixture.client.open(news)
 		let player = URL(string: "https://open.spotify.com/album/1")!
 		#expect(await fixture.router.move(news.id, to: .webKit, url: player))

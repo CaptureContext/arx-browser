@@ -345,7 +345,6 @@ internal struct WebKitSitePermissionsTests {
 			profileID: profile,
 			isPrivate: true,
 			dataStore: .nonPersistent(),
-			returnsToChromium: false,
 			swipes: false
 		)
 		defer { page.close() }
@@ -369,7 +368,6 @@ internal struct WebKitSitePermissionsTests {
 				profileID: profile,
 				isPrivate: true,
 				dataStore: .nonPersistent(),
-				returnsToChromium: false,
 				swipes: false
 			)
 			var asked: [URL?] = []

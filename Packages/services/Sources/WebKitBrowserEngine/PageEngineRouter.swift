@@ -66,9 +66,6 @@ public final class PageEngineRouter {
 	/// nothing newer started meanwhile.
 	private var generations: [Tab.ID: UInt64] = [:]
 
-	/// Where Back from WebKit's first entry goes: the Chromium page the tab moved from.
-	private var returnURLs: [Tab.ID: URL] = [:]
-
 	/// The listed site each tab was shown in Chromium at, by Back or a move to Chromium: it
 	/// stays in Chromium until it leaves that site (DEV-1000).
 	private var keptInChromium: [Tab.ID: ChromiumKeeping] = [:]
@@ -76,30 +73,20 @@ public final class PageEngineRouter {
 	/// Tabs the router is moving to WebKit on its own, so later events don't start another move.
 	private var followingListedSites: Set<Tab.ID> = []
 
-	/// For a page the router moved on its own: the address before the listed site, where Back
-	/// from WebKit's first entry lands (DEV-1000).
-	private var previousURLs: [Tab.ID: URL] = [:]
+	/// Each tab's whole history across its engines, from its first move between them (DEV-1293).
+	private var timelines: [Tab.ID: SharedHistory.Timeline] = [:]
 
-	/// Chromium pages reopened at a listed site by Back that then step back to this address,
-	/// once they report a committed one. Reopening at the listed address keeps the history.
-	private var pendingStepsBack: [Tab.ID: URL] = [:]
+	/// Chromium pages reopening with their saved history, and where each goes once it reports.
+	private var reopens: [Tab.ID: Reopen] = [:]
 
-	/// How many entries back those pages step, when not one; negative steps forward (DEV-1293).
-	private var pendingStepCounts: [Tab.ID: Int] = [:]
+	/// The Chromium entry, by index, a page is stepping or navigating away from: until it leaves it,
+	/// its reports don't move the tab's place in its history.
+	private var stepping: [Tab.ID: Int] = [:]
 
-	/// How many entries back from `returnURLs` the page Back reopens steps to `previousURLs`, when
-	/// not one; negative steps forward (DEV-1293).
-	private var returnSteps: [Tab.ID: Int] = [:]
+	/// An address a reopened Chromium page goes on to once it has stepped to the entry at `index`.
+	private var navigationsAfterStep: [Tab.ID: (index: Int, url: URL)] = [:]
 
-	/// The WebKit page Back from its first entry left, ahead of the Chromium page it reopened:
-	/// Forward from there shows it again (DEV-1293).
-	private var webKitAhead: [Tab.ID: SharedHistory.WebKitNeighbor] = [:]
-
-	/// The WebKit page the tab left for an address off the list, behind the Chromium page it
-	/// opened: Back from there shows it again (DEV-1293).
-	private var webKitBehind: [Tab.ID: SharedHistory.WebKitNeighbor] = [:]
-
-	/// What each Chromium page's own swipe was last told about the WebKit pages beside it.
+	/// What each Chromium page's own swipe was last told: whether Back or Forward is the router's.
 	private var sharedSwipes: [Tab.ID: (back: Bool, forward: Bool)] = [:]
 	private var privateProfiles: Set<Profile.ID> = []
 
@@ -184,9 +171,10 @@ public final class PageEngineRouter {
 		client.command = { [self] id, command in try await self.command(id, command) }
 		client.commandAuthorized = { [self] id, revision, command, authorize in
 			guard engine(id) == .webKit else {
-				// Back or Forward to the WebKit page beside this one (DEV-1293), for the session
-				// the caller saw.
-				if crossesToWebKit(id, command) {
+				// Back, Forward or the history list across the tab's history (DEV-1293), for the
+				// session the caller saw.
+				switch sharedMove(id, command) {
+				case let .show(position):
 					guard authorize() else { throw AutomationFailure.denied }
 					guard chromium.snapshot(id)?.revision == revision else { throw AutomationFailure.staleTarget }
 
@@ -194,11 +182,21 @@ public final class PageEngineRouter {
 					let stillAuthorized: @MainActor @Sendable () -> Bool = { [weak self] in
 						authorize() && self?.chromium.snapshot(id)?.revision == revision
 					}
-					guard await crossToWebKit(id, command, authorize: stillAuthorized) else {
+					guard await showShared(id, at: position, authorize: stillAuthorized) else {
 						try Task.checkCancellation()
 						throw AutomationFailure.denied
 					}
 					return
+
+				case let .chromium(entry):
+					advance(id)
+					return try await chromium.commandAuthorized(id, revision, entry, authorize)
+
+				case .nowhere:
+					guard authorize() else { throw AutomationFailure.denied }
+					return
+
+				case nil: break
 				}
 				if Self.navigates(command) { advance(id) }
 				return try await chromium.commandAuthorized(id, revision, command, authorize)
@@ -518,11 +516,13 @@ public final class PageEngineRouter {
 			guard authorize() else { throw AutomationFailure.denied }
 			let generation = advance(tab.id)
 			let popup = inherited == nil ? nil : adoptPopup(at: url, profileID: tab.profileID)
+			var timeline = SharedHistory.Timeline()
+			timeline.insertRun(at: 0, url: url)
 			guard await showWebKit(
 				tab,
 				url: url,
 				from: nil,
-				returnURL: nil,
+				timeline: timeline,
 				adopting: popup?.view,
 				generation: generation,
 				authorize: authorize
@@ -548,9 +548,10 @@ public final class PageEngineRouter {
 	/// Starts a newer operation on the tab; older ones waiting for cookies give up.
 	@discardableResult
 	private func advance(_ id: Tab.ID) -> UInt64 {
-		// Something newer drives the page: a step back that hasn't happened yet is dropped.
-		pendingStepsBack[id] = nil
-		pendingStepCounts[id] = nil
+		// Something newer drives the page: a step that hasn't happened yet is dropped.
+		reopens[id] = nil
+		stepping[id] = nil
+		navigationsAfterStep[id] = nil
 		generations[id, default: 0] &+= 1
 		return generations[id, default: 0]
 	}
@@ -566,9 +567,18 @@ public final class PageEngineRouter {
 				await move(id, to: .webKit, url: url)
 				return
 			}
-			if crossesToWebKit(id, command) {
-				await crossToWebKit(id, command)
+			switch sharedMove(id, command) {
+			case let .show(position):
+				await showShared(id, at: position)
 				return
+
+			case let .chromium(entry):
+				advance(id)
+				return try await chromium.command(id, entry)
+
+			case .nowhere: return
+
+			case nil: break
 			}
 
 			// A navigation of its own supersedes a move still waiting for cookies.
@@ -658,13 +668,10 @@ public final class PageEngineRouter {
 		engines[id] = nil
 		tabs[id] = nil
 		revisions[id] = nil
-		returnURLs[id] = nil
-		previousURLs[id] = nil
-		returnSteps[id] = nil
-		pendingStepsBack[id] = nil
-		pendingStepCounts[id] = nil
-		webKitAhead[id] = nil
-		webKitBehind[id] = nil
+		timelines[id] = nil
+		reopens[id] = nil
+		stepping[id] = nil
+		navigationsAfterStep[id] = nil
 		sharedSwipes[id] = nil
 		keptInChromium[id] = nil
 		followingListedSites.remove(id)
@@ -708,8 +715,8 @@ public final class PageEngineRouter {
 		await move(id, to: engine, url: url, followsSite: false)
 	}
 
-	/// `followsSite`: the Chromium page itself reached the listed site at `url`, so Back from
-	/// WebKit's first entry returns to the page before it rather than to that address.
+	/// `followsSite`: the Chromium page itself reached the listed site at `url`, so its WebKit page
+	/// takes the place of that entry, and Back from it reaches the page before.
 	private func move(
 		_ id: Tab.ID,
 		to engine: PageEngine,
@@ -723,12 +730,6 @@ public final class PageEngineRouter {
 			let current = chromium.snapshot(id)?.navigation
 			let target = url ?? current?.url ?? tab.reopeningURL
 			guard target.hasWebScheme else { return false }
-
-			// A page that reached the listed site itself goes Back to the page before it, by
-			// reopening its history at the listed address and stepping back; with none, Back
-			// from WebKit has nowhere to go.
-			let previous = followsSite ? current?.entries(in: .back).first?.url : nil
-			let back = followsSite && previous == nil ? nil : current?.url
 			let generation = advance(id)
 
 			// The page's before-unload asks about unsaved input; a refusal keeps it here.
@@ -736,12 +737,28 @@ public final class PageEngineRouter {
 				await chromium.permitsClosing(id),
 				generations[id] == generation
 			else { return false }
+
+			// The WebKit page comes after the entry the Chromium page shows, which drops what was
+			// ahead of it, as any new page does; one the page reached itself takes that entry's place.
+			var timeline = timeline(of: id, chromium: current)
+			let shown = current.flatMap(SharedHistory.Timeline.reopening(of:))
+			timeline.reopening = shown
+			if let shown, let position = timeline.position(ofChromium: shown.index) {
+				if followsSite {
+					timeline.standIn(at: position, url: target)
+				} else {
+					timeline.cut(after: position)
+					timeline.insertRun(at: position + 1, url: target)
+				}
+			} else {
+				timeline.cut(after: timeline.current)
+				timeline.insertRun(at: timeline.current + 1, url: target)
+			}
 			return await showWebKit(
 				tab,
 				url: target,
 				from: current?.url,
-				returnURL: back,
-				previousURL: previous,
+				timeline: timeline,
 				generation: generation
 			)
 
@@ -759,12 +776,35 @@ public final class PageEngineRouter {
 				else { return false }
 			}
 			let target = url ?? pages.page(id)?.navigation.url ?? tab.reopeningURL
-			let session = pages.page(id).map { webKitSession(of: $0, for: id) }
-			advance(id)
-			showChromium(id, url: target)
 
-			// Back from the Chromium page shows the WebKit page again (DEV-1293).
-			if let session { webKitBehind[id] = .init(session: session, side: .behind) }
+			// A new page from the entry WebKit shows: what came after it goes, and the Chromium page
+			// that opens keeps the history before the WebKit page (DEV-1293).
+			var timeline = timelines[id] ?? .init()
+			var anchor: Int?
+			if let page = pages.page(id), let run = timeline.liveRun {
+				var session = webKitSession(of: page)
+				session.boundary = session.current
+				timeline.sessions[run] = session
+				timeline.cut(after: timeline.current)
+				anchor = timeline.chromiumAnchor(ofRun: run)
+			}
+			timeline.appendAwaited(target)
+			advance(id)
+
+			// The saved history reopens where it was and goes on to the address from the last
+			// Chromium entry before the WebKit page, stepping forward to it first when it's later.
+			if let saved = timeline.reopening, !isPrivate(id) {
+				timelines[id] = timeline
+				let step = max(anchor ?? saved.index, saved.index)
+				showChromium(id, url: saved.url, reopen: .init(expected: saved, target: step, navigation: target))
+
+				// Where it goes on to is what's shown, and kept in Chromium at a listed site.
+				keptInChromium[id] = keeping(id, at: target)
+			} else {
+				timeline.loseChromium(keeping: timeline.awaiting)
+				timelines[id] = timeline
+				showChromium(id, url: target)
+			}
 			return true
 
 		default:
@@ -773,24 +813,41 @@ public final class PageEngineRouter {
 		}
 	}
 
+	/// The tab's history, following `navigation`, the Chromium page's, when the tab has crossed
+	/// before; from that page's own history when it hasn't.
+	private func timeline(
+		of id: Tab.ID,
+		chromium navigation: BrowserNavigation?
+	) -> SharedHistory.Timeline {
+		guard var timeline = timelines[id] else { return .init(chromium: navigation) }
+		if let navigation { _ = timeline.chromiumReported(navigation, holding: holding(id)) }
+		return timeline
+	}
+
+	/// The Chromium entry, by index, a reopened page is stepping away from or toward on its way to a
+	/// typed address: the tab doesn't show it, and it moves nothing.
+	private func holding(_ id: Tab.ID) -> Int? {
+		stepping[id] ?? navigationsAfterStep[id]?.index
+	}
+
+	private func isPrivate(_ id: Tab.ID) -> Bool {
+		tabs[id].map { privateProfiles.contains($0.profileID) } ?? false
+	}
+
 	/// Shows `url` in a WebKit page for the tab, once the site's cookies are copied. False when
 	/// a newer operation, closing the tab or the authorization stopped it first.
 	///
-	/// `from` is the address of the Chromium page the tab moves from, nil for a new tab;
-	/// `returnURL` is where Back from WebKit's first entry reopens Chromium, nil for nowhere,
-	/// and `previousURL` the address it then steps back to, if any. `restoring` is the history a
-	/// WebKit page the tab left had, shown at the entry `offset` from the one it showed, and
-	/// `forward` the Chromium page Forward from its last entry returns to (DEV-1293).
+	/// `from` is the address of the Chromium page the tab moves from, nil for a new tab or from
+	/// another WebKit page. `timeline` is the tab's history with the WebKit page as its live run
+	/// (DEV-1293). `restoring` is the history a WebKit page the tab left had, shown at the entry
+	/// `offset` from the one it showed.
 	@discardableResult
 	private func showWebKit(
 		_ tab: Tab,
 		url: URL,
 		from: URL?,
-		returnURL: URL?,
-		previousURL: URL? = nil,
-		returnStepCount: Int = 1,
+		timeline: SharedHistory.Timeline,
 		restoring: (session: SharedHistory.WebKitSession, offset: Int)? = nil,
-		forward: SharedHistory.ChromiumPage? = nil,
 		adopting popup: WebKitPageView? = nil,
 		generation: UInt64,
 		authorize: @escaping @MainActor @Sendable () -> Bool = { true }
@@ -807,20 +864,22 @@ public final class PageEngineRouter {
 		guard isCurrent(tab.id, generation, authorize, from) else { return false }
 
 		// Nothing reaches a Chromium document the tab no longer shows, an adopted one included;
-		// Back opens the address it moved from.
+		// it reopens with its saved history.
 		if chromium.snapshot(tab.id) != nil { chromium.close(tab.id) }
 
 		// That page's events end; reopening one subscribes afresh.
 		forwarders.removeValue(forKey: tab.id)?.cancel()
-		returnURLs[tab.id] = returnURL
-		previousURLs[tab.id] = previousURL
-		returnSteps[tab.id] = returnStepCount == 1 ? nil : returnStepCount
 		keptInChromium[tab.id] = nil
 
-		// The Chromium page's neighbors go with it.
-		webKitAhead[tab.id] = nil
-		webKitBehind[tab.id] = nil
-		let page = pages.make(tab, isPrivate: isPrivate, returnsToChromium: returnURL != nil, adopting: popup)
+		// Another WebKit page of the tab's history gives way to this one.
+		if let previous = pages.page(tab.id) {
+			previous.webView.removeFromSuperview()
+			sitePermissions.withdraw(tab.id)
+			pages.close(tab.id)
+			mediaChanged(tab.id, profile: tab.profileID, isPrivate: isPrivate, to: nil)
+		}
+		timelines[tab.id] = timeline
+		let page = pages.make(tab, isPrivate: isPrivate, adopting: popup)
 		page.onNavigation = { [weak self] navigation in self?.publish(navigation, for: tab.id) }
 
 		// A color-only change (DEV-1101) reaches observers without moving the session's revision.
@@ -841,16 +900,12 @@ public final class PageEngineRouter {
 		page.onMedia = { [weak self] media in
 			self?.mediaChanged(tab.id, profile: tab.profileID, isPrivate: isPrivate, to: media)
 		}
-		page.onReturnToChromium = { [weak self] in self?.returnToChromium(tab.id) }
-		page.onForwardToChromium = { [weak self] in self?.forwardToChromium(tab.id) }
+		page.onShared = { [weak self] shared in self?.showShared(tab.id, from: shared) }
+		page.onSharedAheadCut = { [weak self] in self?.cutAfterLiveRun(tab.id) }
 		connectSitePermissions(page, tab: tab, isPrivate: isPrivate)
 
-		// Back from WebKit lands on the page before the listed site when there is one.
-		page.chromiumReturnTitle = (previousURL ?? returnURL).flatMap { $0.host() ?? $0.absoluteString } ?? ""
-		page.chromiumReturnURL = previousURL ?? returnURL
-
 		// Arx's swipe asks the router where Back and Forward go, and goes there as ⌘[ and ⌘] do,
-		// so a swipe back from the first WebKit entry reopens the Chromium page (DEV-1203).
+		// so a swipe back from the first WebKit entry reaches the page before it (DEV-1203).
 		if let swipe = page.historySwipe {
 			swipe.availability = { [weak self] in
 				let navigation = self?.snapshot(tab.id)?.navigation
@@ -865,21 +920,25 @@ public final class PageEngineRouter {
 			profile: tab.profileID,
 			for: url
 		)
+
+		// The rest of the tab's history on either side, whichever engine it belongs to (DEV-1293).
+		page.sharedBehind = timeline.foreignBehind.map(\.item.foreign)
+		let ahead = timeline.foreignAhead.map(\.item.foreign)
 		if let restoring {
 			page.restore(restoring.session.state, url: url)
 
-			// The Chromium page ahead comes after the last entry before it when the tab left, counted
-			// from the one the page shows again until the step to the chosen entry commits.
-			page.chromiumForwardEdgeOffset = restoring.session.state == nil
-			? 0 : restoring.session.boundary - restoring.session.current
-			page.chromiumForward = forward
+			// The history ahead comes after the page's last entry in the tab's history, counted from
+			// the one it shows again until the step to the chosen entry commits.
+			page.sharedAheadEdgeOffset = restoring.session.state == nil
+				? 0 : restoring.session.boundary - restoring.session.current
+			page.sharedAhead = ahead
 			if restoring.session.state != nil, restoring.offset != 0 { page.goToEntry(restoring.offset) }
 		} else if popup != nil {
 			// WebKit loads the pop-up's address itself, once.
-			page.chromiumForward = forward
+			page.sharedAhead = ahead
 		} else {
 			page.load(url)
-			page.chromiumForward = forward
+			page.sharedAhead = ahead
 		}
 		page.publish()
 		announce(tab.id, .webKit)
@@ -902,244 +961,220 @@ public final class PageEngineRouter {
 		return chromium.snapshot(id)?.navigation.url == from
 	}
 
-	/// Back from the first entry of a WebKit page that came from Chromium: reopens that page,
-	/// with the WebKit page ahead of it (DEV-1293).
-	private func returnToChromium(_ id: Tab.ID) {
-		guard engine(id) == .webKit, let back = returnURLs[id] else { return }
-		let previous = previousURLs[id]
-		let steps = returnSteps[id] ?? 1
-		let session = pages.page(id).map { webKitSession(of: $0, for: id) }
-		advance(id)
-		showChromium(id, url: back, steppingBackTo: previous, steps: steps)
-		if let session { webKitAhead[id] = .init(session: session, side: .ahead) }
-	}
-
-	/// Forward from the last entry of a WebKit page that Back from Chromium showed: reopens the
-	/// Chromium page, with the WebKit page behind it (DEV-1293).
-	private func forwardToChromium(_ id: Tab.ID) {
-		guard engine(id) == .webKit, let page = pages.page(id), let forward = page.chromiumForward else { return }
-		var session = webKitSession(of: page, for: id)
-
-		// The page lists its own entries up to the Chromium page; from an earlier one the jump
-		// keeps those between.
-		session.boundary = max(session.current, session.entries.count - 1)
-		advance(id)
-		showChromium(
-			id,
-			url: forward.reopenURL,
-			steppingBackTo: forward.stepsBack > 0 ? forward.url : nil,
-			steps: forward.stepsBack
-		)
-		webKitBehind[id] = .init(session: session, side: .behind)
-	}
-
-	/// What a WebKit page the tab leaves has, so Back or Forward can show it again.
-	private func webKitSession(
-		of page: WebKitPage,
-		for id: Tab.ID
-	) -> SharedHistory.WebKitSession {
-		// Its own entries; the Chromium pages beside them are the router's. A page that hasn't
+	/// What a WebKit page the tab leaves has, so the tab can show it again.
+	private func webKitSession(of page: WebKitPage) -> SharedHistory.WebKitSession {
+		// Its own entries; the rest of the tab's history is the router's. A page that hasn't
 		// committed one yet is its address.
-		var entries = page.navigation.history.filter {
-			SharedHistory.aheadIndex($0.id) == nil && SharedHistory.behindIndex($0.id) == nil
-		}
+		var entries = page.navigation.history.filter { !SharedHistory.isShared($0.id) }
 		if entries.isEmpty, let url = page.navigation.url {
 			entries = [.init(id: 0, url: url, title: page.navigation.title, isCurrent: true)]
 		}
 		return .init(
 			state: page.webView.interactionState,
 			entries: entries,
-			current: entries.firstIndex(where: \.isCurrent) ?? 0,
-			returnURL: returnURLs[id],
-			previousURL: previousURLs[id],
-			returnSteps: returnSteps[id] ?? 1
+			current: entries.firstIndex(where: \.isCurrent) ?? 0
 		)
 	}
 
 	// MARK: - Shared history (DEV-1293)
 
-	/// The Chromium page's navigation with the WebKit pages beside it.
+	/// The Chromium page's navigation with the rest of the tab's history in its place.
 	private func joined(
 		_ navigation: BrowserNavigation,
 		for id: Tab.ID
 	) -> BrowserNavigation {
-		guard webKitAhead[id] != nil || webKitBehind[id] != nil else { return navigation }
-		return SharedHistory.joined(navigation, behind: webKitBehind[id], ahead: webKitAhead[id])
+		timelines[id]?.joined(navigation) ?? navigation
 	}
 
-	/// Whether `command` on the tab's Chromium page goes to the WebKit page beside it: Back or
-	/// Forward from the entry it sits next to, or its entry in the history list.
-	private func crossesToWebKit(
+	/// Where a command on the tab's Chromium page goes in the tab's history.
+	private enum SharedMove {
+		/// To the entry at this position, of a WebKit page.
+		case show(Int)
+
+		/// To a Chromium entry other than the one Chromium's own command reaches.
+		case chromium(BrowserEngineClient.Command)
+
+		/// Nowhere: the tab's history has no such entry, though Chromium might.
+		case nowhere
+	}
+
+	/// Where Back, Forward or a history entry of the router's goes from the tab's Chromium page;
+	/// nil when it's Chromium's own command.
+	private func sharedMove(
 		_ id: Tab.ID,
 		_ command: BrowserEngineClient.Command
-	) -> Bool {
-		guard engine(id) == .chromium, let navigation = chromium.snapshot(id)?.navigation else { return false }
+	) -> SharedMove? {
+		guard
+			engine(id) == .chromium,
+			let timeline = timelines[id],
+			let navigation = chromium.snapshot(id)?.navigation,
+			timeline.joined(navigation) != nil,
+			let shown = navigation.history.firstIndex(where: \.isCurrent)
+		else { return nil }
+
+		let position: Int
 		switch command {
-		case .back:
-			return webKitBehind[id].map { $0.isAtAnchor(navigation) } ?? false
-		case .forward:
-			return webKitAhead[id].map { $0.isAtAnchor(navigation) } ?? false
+		case .back: position = timeline.current - 1
+		case .forward: position = timeline.current + 1
 		case let .historyEntry(entry):
-			if let index = SharedHistory.aheadIndex(entry) {
-				return webKitAhead[id].map { $0.holds(in: navigation.history) && $0.entries.indices.contains(index) } ?? false
-			}
-			if let index = SharedHistory.behindIndex(entry) {
-				return webKitBehind[id].map { $0.holds(in: navigation.history) && $0.entries.indices.contains(index) } ?? false
-			}
-			return false
-		default:
-			return false
+			guard SharedHistory.isShared(entry) else { return nil }
+			guard let found = timeline.position(ofShared: entry) else { return .nowhere }
+			position = found
+		default: return nil
+		}
+		guard timeline.items.indices.contains(position) else { return nil }
+
+		switch timeline.items[position].place {
+		case .webKit:
+			return .show(position)
+
+		case let .chromium(index):
+			guard navigation.history.indices.contains(index) else { return .nowhere }
+			if command == .back, index == shown - 1 { return nil }
+			if command == .forward, index == shown + 1 { return nil }
+			return .chromium(.historyEntry(navigation.history[index].id))
 		}
 	}
 
-	/// Shows the WebKit page beside the Chromium one again, at the entry `command` names. False
+	/// Shows the entry at `position` of the tab's history, from whichever page the tab shows. False
 	/// when a newer operation, the page or the authorization stopped it.
 	@discardableResult
-	private func crossToWebKit(
+	private func showShared(
 		_ id: Tab.ID,
-		_ command: BrowserEngineClient.Command,
+		at position: Int,
 		authorize: @escaping @MainActor @Sendable () -> Bool = { true }
 	) async -> Bool {
-		let (neighbor, index): (SharedHistory.WebKitNeighbor?, Int) = switch command {
-		case .back: (webKitBehind[id], 0)
-		case .forward: (webKitAhead[id], 0)
-		case let .historyEntry(entry):
-			if let index = SharedHistory.aheadIndex(entry) {
-				(webKitAhead[id], index)
-			} else {
-				(webKitBehind[id], SharedHistory.behindIndex(entry) ?? 0)
-			}
-		default: (nil, 0)
-		}
-		guard let neighbor, let tab = tabs[id], neighbor.entries.indices.contains(index) else { return false }
-		return await showWebKit(id, beside: neighbor, at: index, tab: tab, authorize: authorize)
-	}
-
-	/// Moves the tab from its Chromium page to the WebKit page beside it, at its entry `index`
-	/// entries away. Back from the WebKit page's first entry returns to the Chromium page; one
-	/// behind it keeps its own way back, and Forward from its last entry returns here.
-	@discardableResult
-	private func showWebKit(
-		_ id: Tab.ID,
-		beside neighbor: SharedHistory.WebKitNeighbor,
-		at index: Int,
-		tab: Tab,
-		authorize: @escaping @MainActor @Sendable () -> Bool = { true }
-	) async -> Bool {
-		let current = chromium.snapshot(id)?.navigation
-		let target = neighbor.entries[index].url
+		guard let tab = tabs[id], let item = timelines[id]?.item(at: position) else { return false }
 		let generation = advance(id)
-		guard
-			await chromium.permitsClosing(id),
-			generations[id] == generation,
-			authorize()
-		else { return false }
 
-		let here = current.flatMap(Self.committedAddress(of:)) ?? current?.url
-		let anchor = neighbor.anchor.flatMap { anchor in current?.history.first { $0.id == anchor.entryID } }
+		switch engine(id) {
+		case .chromium:
+			let current = chromium.snapshot(id)?.navigation
+			guard
+				await chromium.permitsClosing(id),
+				generations[id] == generation,
+				authorize(),
+				var timeline = timelines[id],
+				timeline.item(at: position) == item,
+				case let .webKit(run, entry) = item.place,
+				let session = timeline.sessions[run]
+			else { return false }
 
-		// Forward from the WebKit page returns to the Chromium entry beside it, reopening the page
-		// where it is now, with its history, and stepping back to that entry.
-		let history = current?.history ?? []
-
-		// Negative when the page shows an entry before the anchor.
-		let offsetFromAnchor = anchor.flatMap { anchor in
-			history.firstIndex(where: \.isCurrent).flatMap { now in
-				history.firstIndex(where: { $0.id == anchor.id }).map { now - $0 }
-			}
-		} ?? 0
-		let stepsBack = max(offsetFromAnchor, 0)
-		let forward: SharedHistory.ChromiumPage? = switch neighbor.side {
-		case .ahead: nil
-		case .behind: here.map { here in
-			.init(
-				url: stepsBack > 0 ? anchor?.url ?? here : here,
-				title: stepsBack > 0 ? anchor?.title ?? "" : current?.title ?? "",
-				reopenURL: here,
-				stepsBack: stepsBack
+			// The Chromium page closes with its history saved, and reopens at the entry it shows.
+			timeline.reopening = current.flatMap(SharedHistory.Timeline.reopening(of:))
+			timeline.current = position
+			timeline.liveRun = run
+			return await showWebKit(
+				tab,
+				url: item.url,
+				from: current?.url,
+				timeline: timeline,
+				restoring: (session, entry - session.current),
+				generation: generation,
+				authorize: authorize
 			)
-		}
-		}
 
-		// From the entry that stands for the WebKit page, Back returns to the anchor before it, as
-		// it did when the page first reached the listed site.
-		let atPlaceholder = neighbor.anchor?.neighbors.first != nil
-			&& current?.history.first(where: \.isCurrent)?.id == neighbor.anchor?.neighbors.first
+		case .webKit:
+			guard
+				authorize(),
+				let page = pages.page(id),
+				var timeline = timelines[id],
+				let run = timeline.liveRun
+			else { return false }
 
-		// From an entry before the anchor, Back reopens the page there, with its history, and steps
-		// forward to the anchor, so the entries between stay.
-		let (returnURL, previousURL, returnStepCount): (URL?, URL?, Int) = switch neighbor.side {
-		case .ahead where offsetFromAnchor < 0: (here, anchor?.url, offsetFromAnchor)
-		case .ahead: (here, atPlaceholder ? anchor?.url : nil, 1)
-		case .behind: (neighbor.session.returnURL, neighbor.session.previousURL, neighbor.session.returnSteps)
+			timeline.sessions[run] = webKitSession(of: page)
+			timeline.current = position
+			switch item.place {
+			case let .webKit(other, entry):
+				guard let session = timeline.sessions[other] else { return false }
+				timeline.liveRun = other
+				return await showWebKit(
+					tab,
+					url: item.url,
+					from: nil,
+					timeline: timeline,
+					restoring: (session, entry - session.current),
+					generation: generation,
+					authorize: authorize
+				)
+
+			case let .chromium(index):
+				timeline.liveRun = nil
+				if let saved = timeline.reopening, !isPrivate(id) {
+					timelines[id] = timeline
+					showChromium(id, url: saved.url, reopen: .init(expected: saved, target: index, navigation: nil))
+				} else {
+					// Without saved history (a private window keeps none), the entry opens afresh.
+					timeline.loseChromium(keeping: position)
+					timelines[id] = timeline
+					showChromium(id, url: item.url)
+				}
+				return true
+			}
 		}
-		return await showWebKit(
-			tab,
-			url: target,
-			from: current?.url,
-			returnURL: returnURL,
-			previousURL: previousURL,
-			returnStepCount: returnStepCount,
-			restoring: (neighbor.session, neighbor.offset(to: index)),
-			forward: forward,
-			generation: generation,
-			authorize: authorize
-		)
 	}
 
-	/// Notes where the WebKit pages beside the Chromium page sit, once it shows that entry, and
-	/// forgets one the page navigated away from. True when the page reached the entry that stands
-	/// for the WebKit page ahead, which then shows instead.
+	/// An entry of the shared history a WebKit page's Back, Forward, list or swipe reached, by the
+	/// id the page lists it with.
+	private func showShared(
+		_ id: Tab.ID,
+		from shared: Int
+	) {
+		guard engine(id) == .webKit, let position = timelines[id]?.position(ofShared: shared) else { return }
+		Task { [weak self] in await self?.showShared(id, at: position) }
+	}
+
+	/// A navigation in the tab's WebKit page replaced what came after its entry: the rest of the
+	/// tab's history after it goes.
+	private func cutAfterLiveRun(_ id: Tab.ID) {
+		guard
+			var timeline = timelines[id],
+			let run = timeline.liveRun,
+			let range = timeline.range(ofRun: run)
+		else { return }
+
+		timeline.cut(after: range.upperBound)
+		timelines[id] = timeline
+	}
+
+	/// Follows the Chromium page's history in the tab's. True when the page reached the entry that
+	/// stands for a WebKit page (a listed site it reached itself), which then shows instead.
 	private func followSharedHistory(
 		_ navigation: BrowserNavigation,
 		for id: Tab.ID
 	) -> Bool {
-		for side in [SharedHistory.Side.ahead, .behind] {
-			guard var neighbor = side == .ahead ? webKitAhead[id] : webKitBehind[id] else { continue }
-			if neighbor.anchor == nil {
-				guard let anchor = neighbor.anchored(at: navigation) else { continue }
-				neighbor.anchor = anchor
-				swipeHistoryLog.notice(
-					"Shared history anchored the WebKit page \(side == .ahead ? "ahead" : "behind", privacy: .public) in \(navigation.history.count, privacy: .public) Chromium entries"
-				)
-			} else if !neighbor.holds(in: navigation.history) {
-				swipeHistoryLog.notice(
-					"Shared history dropped the WebKit page \(side == .ahead ? "ahead" : "behind", privacy: .public): the Chromium history (\(navigation.history.count, privacy: .public) entries) no longer holds its anchor"
-				)
-				if side == .ahead { webKitAhead[id] = nil } else { webKitBehind[id] = nil }
-				continue
-			}
-			if side == .ahead { webKitAhead[id] = neighbor } else { webKitBehind[id] = neighbor }
-		}
-
-		// A Chromium page that reached the listed site itself keeps that entry after Back from
-		// WebKit; reaching it again, by its own Forward, swipe or history list, shows the WebKit
-		// page as it was rather than loading the site in Chromium.
+		guard var timeline = timelines[id] else { return false }
+		let report = timeline.chromiumReported(navigation, holding: holding(id))
+		timelines[id] = timeline
 		guard
-			let ahead = webKitAhead[id],
-			let anchor = ahead.anchor,
-			let placeholder = anchor.neighbors.first,
-			let entry = Self.currentEntry(of: navigation),
-			entry.id == placeholder,
-			let tab = tabs[id]
+			case let .standIn(run) = report,
+			let range = timeline.range(ofRun: run)
 		else { return false }
 
-		Task { [weak self] in await self?.showWebKit(id, beside: ahead, at: 0, tab: tab) }
+		swipeHistoryLog.notice("Shared history: the Chromium page reached the entry a WebKit page stands for")
+		Task { [weak self] in await self?.showShared(id, at: range.lowerBound) }
 		return true
 	}
 
-	/// Tells the Chromium page's own swipe whether Back or Forward reaches a WebKit page.
+	/// Tells the Chromium page's own swipe whether Back or Forward is the router's to perform: a
+	/// WebKit page, or a Chromium entry other than the next one in Chromium's own history.
 	private func updateSharedSwipe(
 		_ navigation: BrowserNavigation,
 		for id: Tab.ID
 	) {
-		let back = webKitBehind[id].map { $0.isAtAnchor(navigation) } ?? false
-		let forward = webKitAhead[id].map { $0.isAtAnchor(navigation) } ?? false
+		func isShared(_ move: SharedMove?) -> Bool {
+			switch move {
+			case .show, .chromium: true
+			case .nowhere, nil: false
+			}
+		}
+		let back = isShared(sharedMove(id, .back))
+		let forward = isShared(sharedMove(id, .forward))
 		guard sharedSwipes[id].map({ $0.back != back || $0.forward != forward }) ?? (back || forward) else {
 			// Nothing new to tell, which is also what a stale cache would look like (DEV-1293).
-			if webKitAhead[id] != nil || webKitBehind[id] != nil {
+			if let timeline = timelines[id] {
 				swipeHistoryLog.notice(
-					"Chromium swipe unchanged: back \(back, privacy: .public), forward \(forward, privacy: .public), ahead anchored \(self.webKitAhead[id]?.anchor != nil, privacy: .public), behind anchored \(self.webKitBehind[id]?.anchor != nil, privacy: .public)"
+					"Chromium swipe unchanged: back \(back, privacy: .public), forward \(forward, privacy: .public), \(timeline.items.count, privacy: .public) entries in the tab's history, at \(timeline.current, privacy: .public)"
 				)
 			}
 			return
@@ -1149,14 +1184,22 @@ public final class PageEngineRouter {
 		chromium.setSharedHistory(id, back, forward)
 	}
 
-	/// A swipe on the tab's Chromium page was released toward the WebKit page beside it.
+	/// A swipe on the tab's Chromium page was released toward an entry the router told it of.
 	public func sharedHistorySwiped(
 		_ id: Tab.ID,
 		forward: Bool
 	) {
-		let command: BrowserEngineClient.Command = forward ? .forward : .back
-		guard crossesToWebKit(id, command) else { return }
-		Task { [weak self] in await self?.crossToWebKit(id, command) }
+		switch sharedMove(id, forward ? .forward : .back) {
+		case let .show(position):
+			Task { [weak self] in await self?.showShared(id, at: position) }
+
+		case let .chromium(entry):
+			advance(id)
+			Task { [chromium] in try? await chromium.command(id, entry) }
+
+		case .nowhere, nil:
+			break
+		}
 	}
 
 	/// Where a released swipe on a WebKit page goes, by the commands ⌘[, ⌘] and the history
@@ -1166,45 +1209,31 @@ public final class PageEngineRouter {
 		to navigation: WebKitHistorySwipe.Navigation
 	) {
 		switch navigation {
-		case .returnToChromium:
-			returnToChromium(id)
-
-		case .forwardToChromium:
-			forwardToChromium(id)
+		case let .shared(shared):
+			showShared(id, from: shared)
 
 		case .back, .forward, .entry:
 			let command: BrowserEngineClient.Command = switch navigation {
 			case .back: .back
 			case .forward: .forward
 			case let .entry(offset): .historyEntry(offset)
-			case .returnToChromium: .back
-			case .forwardToChromium: .forward
+			case let .shared(shared): .historyEntry(shared)
 			}
 			Task { [weak self] in try? await self?.command(id, command) }
 		}
 	}
 
-	/// Opens the tab's Chromium page again at `url`, with its saved history when that ends there,
-	/// then steps back to `previous` when there is one.
+	/// Opens the tab's Chromium page again at `url`: with its saved history when that ends there,
+	/// which `reopen` then steps through, or afresh.
 	private func showChromium(
 		_ id: Tab.ID,
 		url: URL,
-		steppingBackTo previous: URL? = nil,
-		steps: Int = 1
+		reopen: Reopen? = nil
 	) {
 		guard var tab = tabs[id] else { return }
 		engines[id] = .chromium
-		returnURLs[id] = nil
-		previousURLs[id] = nil
-		returnSteps[id] = nil
-
-		// The caller says which WebKit page, if any, sits beside the reopened one; the page it
-		// opens hears of them with its first navigation.
-		webKitAhead[id] = nil
-		webKitBehind[id] = nil
 		sharedSwipes[id] = nil
-		pendingStepsBack[id] = previous
-		pendingStepCounts[id] = previous == nil || steps == 1 || steps == 0 ? nil : steps
+		reopens[id] = reopen
 
 		// Shown here on purpose: a listed address stays in Chromium until the page leaves its site.
 		keptInChromium[id] = keeping(id, at: url)
@@ -1375,13 +1404,10 @@ public final class PageEngineRouter {
 		return keeping
 	}
 
-	/// Back from a followed page's WebKit entry: the Chromium page, reopened at the listed site
-	/// with its history, goes back one entry, or to `previous` when its history didn't come back.
-	private func stepBack(
+	/// Sends a step of a reopened Chromium page, unless something newer drives the page.
+	private func step(
 		_ id: Tab.ID,
-		to previous: URL,
-		canGoBack: Bool,
-		entry: Int? = nil
+		_ command: BrowserEngineClient.Command
 	) {
 		let generation = generations[id, default: 0]
 		Task { [weak self, chromium] in
@@ -1391,12 +1417,56 @@ public final class PageEngineRouter {
 				self.generations[id] == generation
 			else { return }
 
-			let command: BrowserEngineClient.Command = if let entry {
-				.historyEntry(entry)
-			} else {
-				canGoBack ? .back : .navigate(previous)
-			}
 			try? await chromium.command(id, command)
+		}
+	}
+
+	/// A Chromium page reopened with its saved history reported the entry it reopened at: it steps
+	/// to the entry the tab goes to, then goes on to an address when there is one. One whose
+	/// history didn't come back (a private window's, or a failed load) opens that entry afresh.
+	private func finishReopening(
+		_ id: Tab.ID,
+		_ reopen: Reopen,
+		_ navigation: BrowserNavigation
+	) {
+		guard var timeline = timelines[id] else { return }
+		let history = navigation.history
+		let shown = navigation.errorCode == nil ? history.firstIndex(where: \.isCurrent) : nil
+		guard
+			let shown,
+			shown == reopen.expected.index,
+			history[shown].url == reopen.expected.url
+		else {
+			let goal = timeline.awaiting ?? timeline.position(ofChromium: reopen.target)
+			let url = goal.flatMap { timeline.item(at: $0)?.url } ?? reopen.navigation
+			timeline.loseChromium(keeping: goal)
+			swipeHistoryLog.notice("Shared history: the reopened Chromium page lost its history; opening its entry afresh")
+			if let shown { stepping[id] = shown }
+			if let url, shown.map({ history[$0].url != url }) ?? true {
+				timelines[id] = timeline
+				step(id, .navigate(url))
+			} else {
+				_ = timeline.chromiumReported(navigation)
+				timelines[id] = timeline
+			}
+			return
+		}
+
+		// Its entries came back: the tab's history takes their ids.
+		timeline.chromiumIDs = []
+		let current = timeline.awaiting ?? timeline.position(ofChromium: reopen.target)
+		_ = timeline.chromiumReported(navigation, holding: shown)
+		timeline.current = timeline.awaiting ?? timeline.position(ofChromium: reopen.target) ?? current ?? timeline.current
+		timelines[id] = timeline
+
+		let target = reopen.target
+		if target != shown, history.indices.contains(target) {
+			stepping[id] = shown
+			if let url = reopen.navigation { navigationsAfterStep[id] = (target, url) }
+			step(id, target == shown - 1 && navigation.canGoBack ? .back : .historyEntry(history[target].id))
+		} else if let url = reopen.navigation {
+			stepping[id] = shown
+			step(id, .navigate(url))
 		}
 	}
 
@@ -1542,35 +1612,41 @@ public final class PageEngineRouter {
 	) {
 		guard engine(id) == .chromium else { return }
 
-		// A page Back reopened at the listed site steps back as soon as it shows its entry there
-		// (its history has come back by then, or never will), or fails to.
-		if let previous = pendingStepsBack[id] {
+		// A page reopened with its saved history goes to its entry as soon as it shows the one it
+		// reopened at (its history has come back by then, or never will), or fails to.
+		if let reopen = reopens[id] {
 			yield(joined(navigation, for: id), for: id)
 			let reopened = Self.currentEntryAddress(of: navigation)?.hasWebScheme == true
 			guard reopened || navigation.errorCode != nil else { return }
 
-			pendingStepsBack[id] = nil
-			let steps = pendingStepCounts.removeValue(forKey: id) ?? 1
+			reopens[id] = nil
+			finishReopening(id, reopen, navigation)
 
-			// The entry it steps back from isn't where the WebKit page sits beside it.
-			let from = Self.currentEntry(of: navigation)?.id
-			webKitAhead[id]?.steppedFrom = from
-			webKitBehind[id]?.steppedFrom = from
-			let target = navigation.history.firstIndex(where: \.isCurrent).flatMap { current in
-				navigation.history.indices.contains(current - steps) ? navigation.history[current - steps].id : nil
-			}
+			// A page at its entry already goes on as any report does.
+			guard stepping[id] == nil, reopens[id] == nil else { return }
+		}
 
-			// More than one step, or a step forward, goes to that entry, or opens `previous` when the
-			// history didn't come back.
-			stepBack(id, to: previous, canGoBack: steps == 1 && navigation.canGoBack, entry: steps != 1 ? target : nil)
-			return
+		// A step under way ends once the page leaves the entry it stepped from.
+		let shown = navigation.history.firstIndex(where: \.isCurrent)
+		if let from = stepping[id], shown != from || navigation.errorCode != nil { stepping[id] = nil }
+
+		// A reopened page that stepped to the entry before a typed address goes on to it there.
+		if
+			let next = navigationsAfterStep[id],
+			shown == next.index,
+			Self.committedAddress(of: navigation) != nil
+		{
+			navigationsAfterStep[id] = nil
+			stepping[id] = next.index
+			step(id, .navigate(next.url))
 		}
 		if followSharedHistory(navigation, for: id) { return }
 		updateSharedSwipe(navigation, for: id)
 		yield(joined(navigation, for: id), for: id)
 
 		// A loaded address off the kept site, a local file's too, ends the keeping; only a loaded
-		// address moves the page.
+		// address moves the page. The entry a reopened page steps away from does neither.
+		guard holding(id) == nil else { return }
 		if let url = Self.committedAddress(of: navigation) { followListedSite(id, at: url) }
 	}
 
@@ -1581,7 +1657,8 @@ public final class PageEngineRouter {
 	) {
 		guard
 			engine(id) == .chromium,
-			pendingStepsBack[id] == nil,
+			reopens[id] == nil,
+			holding(id) == nil,
 			let entry = Self.currentEntry(of: navigation)
 		else { return }
 
@@ -1594,6 +1671,12 @@ public final class PageEngineRouter {
 	) {
 		revisions[id, default: 0] &+= 1
 		sitePermissions.pageShows(navigation.url, in: id)
+
+		// The tab's history follows the WebKit page's own entries (DEV-1293).
+		if engine(id) == .webKit, var timeline = timelines[id], let run = timeline.liveRun {
+			timeline.webKitReported(run: run, entries: navigation.history.filter { !SharedHistory.isShared($0.id) })
+			timelines[id] = timeline
+		}
 		yield(navigation, for: id)
 	}
 
@@ -1657,6 +1740,18 @@ private struct ChromiumKeeping {
 	internal func isOpening(_ url: URL) -> Bool {
 		entryID == nil && url.scheme?.lowercased() == "about"
 	}
+}
+
+/// A Chromium page reopening with its saved history (DEV-1293), and where it goes once it reports.
+private struct Reopen {
+	/// The entry the page reopens at: its index, address, and how many entries it had.
+	internal var expected: (index: Int, url: URL, count: Int)
+
+	/// The index of the entry it steps to; `expected`'s to stay.
+	internal var target: Int
+
+	/// An address it then navigates to, typed in WebKit.
+	internal var navigation: URL?
 }
 
 /// Resumes a cookie read once: with the cookies, or with none when the time limit wins.

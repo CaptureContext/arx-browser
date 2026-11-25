@@ -173,12 +173,12 @@ internal struct WebKitHistorySwipeTests {
 	}
 
 	@Test
-	internal func theHistoryListCanPickTheChromiumPage() async throws {
+	internal func theHistoryListCanPickAnEntryOfTheOtherEngine() async throws {
 		let fixture = Fixture()
 		fixture.list = [
 			.init(title: "Two", navigation: .entry(-1)),
 			.init(title: "One", navigation: .entry(-2)),
-			.init(title: "Google", navigation: .returnToChromium),
+			.init(title: "Google", navigation: .shared(SharedHistory.behindID)),
 		]
 		fixture.scroll(.began, x: 1)
 		fixture.answer()
@@ -192,7 +192,7 @@ internal struct WebKitHistorySwipeTests {
 		// Natural scrolling: fingers moving down scroll down and pick older entries.
 		for _ in 0 ..< 4 { fixture.scroll(.changed, y: 40) }
 		fixture.scroll(.ended)
-		#expect(fixture.performed == [.returnToChromium])
+		#expect(fixture.performed == [.shared(SharedHistory.behindID)])
 	}
 
 	/// DEV-1278: each row shows its entry's site icon once it arrives, and a globe without one.
@@ -205,7 +205,7 @@ internal struct WebKitHistorySwipeTests {
 			.init(title: "One", navigation: .entry(-1), url: one),
 			.init(title: "Two", navigation: .entry(-2), url: two),
 			.init(title: "One again", navigation: .entry(-3), url: one),
-			.init(title: "Google", navigation: .returnToChromium),
+			.init(title: "Google", navigation: .shared(SharedHistory.behindID)),
 		]
 		var asked: [URL] = []
 		fixture.swipe.icons = { url, _ in
