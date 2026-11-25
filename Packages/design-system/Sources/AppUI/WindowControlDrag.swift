@@ -1,4 +1,5 @@
 import AppKit
+import os
 
 /// A press on a floating window's header that turns into a drag moves the window, whatever it
 /// started on: the URL bar, a button or the background. Its release then never reaches the
@@ -168,7 +169,15 @@ extension WindowControlDrag {
 		switch event.type {
 		case .leftMouseDown:
 			let point = window.convertPoint(toScreen: event.locationInWindow)
-			switch place(of: event, in: window, header: header) {
+			let place = place(of: event, in: window, header: header)
+
+			// DEV-1348: where a press on the launcher bar landed, for a person reproducing a drag
+			// that didn't happen. The view's class only.
+			if header.dragsFieldsBesideText {
+				let hit = window.contentView.flatMap { $0.hitTest($0.convert(event.locationInWindow, from: nil)) }
+				dragLog.notice("Launcher press on \(hit.map { String(describing: type(of: $0)) } ?? "nothing", privacy: .public): \(String(describing: place), privacy: .public)")
+			}
+			switch place {
 			case .off:
 				return mouseDown(at: point, onHeader: false) == .deliver
 
@@ -192,6 +201,8 @@ extension WindowControlDrag {
 				return true
 
 			case let .startDrag(start):
+				if header.dragsFieldsBesideText { dragLog.notice("Launcher drag started") }
+
 				// The control sees its press end outside itself, so it doesn't act.
 				if let cancel = Self.cancellation(of: event, in: window) { send(cancel) }
 
@@ -362,3 +373,6 @@ extension WindowControlDrag {
 		)
 	}
 }
+
+/// DEV-1348: the launcher bar's drags, in the Swipe log's subsystem.
+private let dragLog: Logger = .init(subsystem: "dev.capturecontext.arx", category: "Drag")
