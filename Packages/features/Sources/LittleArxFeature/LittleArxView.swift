@@ -71,7 +71,10 @@ public struct LittleArxView: View {
 					store: store.scope(state: \.commandBar, action: \.commandBar),
 					style: .launcher,
 					profilePicker: launcherProfilePicker,
-					onClose: { store.send(.commandBar(.ui(.dismissed))) }
+
+					// No Close: Esc, a choice, or another window taking the keyboard closes the
+					// launcher, and a press anywhere on it keeps it open.
+					onClose: nil
 				)
 
 				// The bar moves by its background (DEV-1335): the field, the rows, Close and the two
@@ -82,6 +85,12 @@ public struct LittleArxView: View {
 				// The panel draws its own corners, and its shadow needs the room around it (DEV-1277).
 				.mask { Rectangle().padding(-BrowserMetrics.LittleArx.Launcher.panelPadding) }
 				.padding(BrowserMetrics.LittleArx.Launcher.panelPadding)
+
+				// The shadow's margin is transparent, and macOS passes a press on a transparent
+				// part of a window through to the window behind: the launcher lost the keyboard and
+				// closed when a press landed on its edge. A fill too faint to see keeps the press
+				// here, where it can drag the bar.
+				.background(Color.black.opacity(0.001))
 				.fixedSize(horizontal: false, vertical: true)
 				.onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
 					onCommandHeightChange($0)
