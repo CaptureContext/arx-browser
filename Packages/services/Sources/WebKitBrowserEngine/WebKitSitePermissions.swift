@@ -3,8 +3,9 @@ import BrowserEngineClient
 import Foundation
 import WebKit
 
-/// Camera, microphone and pop-ups on WebKit pages (DEV-1362), from the profile's site settings,
-/// the same ones Chromium pages follow, with Arx's own permission prompt for a site set to ask.
+/// Camera, microphone and pop-ups on WebKit pages (DEV-1362), and location, notifications and the
+/// clipboard through the page's site-access shim, from the profile's site settings, the same ones
+/// Chromium pages follow, with Arx's own permission prompt for a site set to ask.
 ///
 /// An ordinary profile's answer to the prompt is written back to its site settings, as
 /// Chromium's prompt writes it. A private window's profile has no site settings of its own: it
@@ -12,7 +13,8 @@ import WebKit
 /// only until the window's profile is released, as an Incognito window does.
 @MainActor
 internal final class WebKitSitePermissions {
-	/// One page's request for the camera, the microphone or both.
+	/// One page's request for the camera, the microphone or both, or for location, notifications
+	/// or the clipboard.
 	internal struct Request: Equatable, Sendable {
 		internal var tabID: Tab.ID
 		internal var profileID: Profile.ID
@@ -214,6 +216,50 @@ internal final class WebKitSitePermissions {
 		}
 	}
 
+	/// What a page's `permissions.query()` and `Notification.permission` say, without asking:
+	/// granted when the settings allow every permission or the page was already granted it,
+	/// denied when they block one, and prompt otherwise.
+	internal func state(_ request: Request) async -> WebKitSiteAccessState {
+		guard !request.permissions.isEmpty else { return .denied }
+
+		let listing = await siteSettings(for: request.settingsProfileID ?? request.profileID)
+		var state: WebKitSiteAccessState = .granted
+		for permission in request.permissions {
+			switch setting(for: permission, request: request, listing: listing) {
+			case .block:
+				return .denied
+
+			case .allow:
+				continue
+
+			case .ask:
+				if grants[request.tabID]?[permission]?.contains(request.origin) != true { state = .prompt }
+			}
+		}
+		return state
+	}
+
+	/// A shim's request (location, notifications, the clipboard): what the page was already
+	/// granted holds for the rest of its document, Allow this time included, and anything else
+	/// is decided as `decide` does. The answer says whether the site now blocks it, which
+	/// `Notification.requestPermission()` tells apart from a dismissed prompt.
+	internal func access(_ request: Request) async -> WebKitSiteAccessState {
+		switch await state(request) {
+		case .granted:
+			_ = grant(request)
+			return .granted
+
+		case .denied:
+			return .denied
+
+		case .prompt:
+			guard await decide(request) else {
+				return await state(request) == .denied ? .denied : .prompt
+			}
+			return .granted
+		}
+	}
+
 	/// Grants a request the person allowed, unless its page went or the settings blocked one of
 	/// its permissions while the prompt waited (Allow can't override a managed Block).
 	private func grantIfStillAllowed(
@@ -296,7 +342,11 @@ internal final class WebKitSitePermissions {
 		withdraw(request.tabID, announces: false)
 		lastToken &+= 1
 		let token = lastToken
-		let names = permissions.map(\.rawValue)
+		let names = permissions.map(Self.engineName)
+
+		// Chromium offers Allow this time for location, the camera and the microphone, not for
+		// notifications or the clipboard.
+		let allowOnce = !permissions.contains(.notifications) && !permissions.contains(.clipboard)
 		let prompt = BrowserPagePermissionPrompt(
 			token: token,
 			variant: .ask,
@@ -304,7 +354,7 @@ internal final class WebKitSitePermissions {
 			embeddingOrigin: request.embedder,
 			permissions: names,
 			fragments: names,
-			allowOnce: true,
+			allowOnce: allowOnce,
 			location: nil,
 			quiet: false
 		)
@@ -395,6 +445,12 @@ internal final class WebKitSitePermissions {
 		return SiteSettings.origin("\(origin.protocol)://\(origin.host)\(port)")
 	}
 
+	/// The engine's name for a permission in a prompt (ABI56), which the app reads: location is
+	/// `geolocation` there.
+	internal static func engineName(_ permission: SitePermission) -> String {
+		permission == .location ? "geolocation" : permission.rawValue
+	}
+
 	/// Arx's names for what WebKit asks for.
 	internal static func permissions(_ type: WKMediaCaptureType) -> [SitePermission] {
 		switch type {
@@ -404,4 +460,11 @@ internal final class WebKitSitePermissions {
 		@unknown default: []
 		}
 	}
+}
+
+/// What a site may do with one permission now, as the web's Permissions API says it.
+internal enum WebKitSiteAccessState: String, Equatable, Sendable {
+	case granted
+	case denied
+	case prompt
 }

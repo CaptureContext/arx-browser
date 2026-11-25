@@ -56,6 +56,9 @@ public final class PageEngineRouter {
 
 	/// WebKit pages' camera, microphone and pop-ups, from the profiles' site settings (DEV-1362).
 	internal let sitePermissions: WebKitSitePermissions
+
+	/// WebKit pages' positions, notifications and what a click on one shows.
+	public let siteAccess: WebKitSiteAccess = .init()
 	private var siteSettingsObservation: Task<Void, Never>?
 
 	private var engines: [Tab.ID: PageEngine] = [:]

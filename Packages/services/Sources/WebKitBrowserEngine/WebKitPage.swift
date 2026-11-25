@@ -148,6 +148,34 @@ public final class WebKitPage: NSObject {
 	/// The user script that hides the profile's hidden elements as each document starts (DEV-1019).
 	internal var hiddenElementsScript: WKUserScript?
 
+	/// The state of a site permission for an origin the page's site-access shim asks about, the
+	/// person asked when the flag says so and the site is set to ask. Without one the page gets
+	/// no location, notifications or clipboard reads.
+	internal var sitePermission: (@MainActor (
+		SitePermission,
+		_ origin: String,
+		_ asks: Bool
+	) async -> WebKitSiteAccessState)?
+
+	/// A position for a page its site's setting let have one.
+	internal var locate: (@MainActor (_ precise: Bool, _ maximumAge: Duration) async throws(WebKitLocationFailure) -> WebKitPosition)?
+
+	/// Shows a page's notification; false when it couldn't be posted.
+	internal var notify: (@MainActor (WebKitPageNotification) async -> Bool)?
+
+	/// The page closed its notification.
+	internal var closeNotification: (@MainActor (String) -> Void)?
+
+	/// The pasteboard clipboard reads come from; tests and the app smoke use one of their own.
+	public var pasteboard: NSPasteboard = .general
+
+	/// Counts the main frame's documents, so a notification click after the page moved on finds
+	/// its page gone.
+	internal var siteAccessDocument: UInt64 = 1
+
+	/// The frame that showed each of the page's notifications, where its `click` fires.
+	internal var notificationFrames: [String: WKFrameInfo] = [:]
+
 	internal convenience init(
 		tabID: Tab.ID,
 		profileID: Profile.ID,
@@ -193,6 +221,7 @@ public final class WebKitPage: NSObject {
 		webView.autoresizingMask = [.width, .height]
 		watchTypedInput()
 		watchMedia()
+		watchSiteAccess()
 		observe()
 	}
 
@@ -331,6 +360,7 @@ public final class WebKitPage: NSObject {
 		observations = []
 		stopWatchingTypedInput()
 		stopWatchingMedia()
+		stopWatchingSiteAccess()
 		webView.stopLoading()
 		webView.navigationDelegate = nil
 		webView.uiDelegate = nil
@@ -599,6 +629,7 @@ extension WebKitPage: WKNavigationDelegate {
 		applyDarkPages()
 		didCommitDocument()
 		mediaDocumentCommitted()
+		siteAccessDocumentCommitted()
 
 		// The committed document opens windows as its own site's pop-ups setting says (DEV-1362),
 		// before any of its scripts run.

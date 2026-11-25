@@ -1025,6 +1025,15 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 			store?.send(.event(.notificationClicked(click)))
 		}
 
+		// A WebKit page's notification (its site-access shim) does the same: a click while the
+		// page is open shows its tab, and one after it's gone opens the site.
+		pageRouter.siteAccess.onNotificationActivation = { [weak store] tabID in
+			store?.send(.event(.pageActivationRequested(tabID)))
+		}
+		pageRouter.siteAccess.onNotificationClick = { [weak store] click in
+			store?.send(.event(.notificationClicked(click)))
+		}
+
 		engine.onNewContents = { [weak store, engine] offer in
 			guard let store else { return false }
 

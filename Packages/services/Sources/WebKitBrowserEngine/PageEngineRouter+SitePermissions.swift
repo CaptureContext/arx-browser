@@ -6,10 +6,12 @@ import WebKit
 
 extension PageEngineRouter {
 	/// Reads the profiles' site settings again whenever they change, and has open WebKit pages
-	/// follow them: pop-ups at once, and a camera or microphone the site now blocks stops.
+	/// follow them: pop-ups at once, a camera or microphone the site now blocks stops, and the
+	/// pages' permission states are read again.
 	internal func observeSiteSettings() {
 		sitePermissions.onPrompt = { [weak self] id, token in self?.onPagePermissionPrompt?(id, token) }
 		sitePermissions.onChange = { [weak self] profile in self?.siteSettingsChanged(profile) }
+		observeSiteAccess()
 		let changes = chromiumSiteSettingsChanges()
 		Task { [weak self] in
 			for await profile in changes {
@@ -50,11 +52,12 @@ extension PageEngineRouter {
 		page.allowsPopups = { [weak self] url in
 			self?.sitePermissions.allowsPopups(at: url, profile: tab.profileID, settingsProfile: settingsProfile) ?? false
 		}
+		connectSiteAccess(page, tab: tab, isPrivate: isPrivate, settingsProfile: settingsProfile)
 	}
 
 	/// The ordinary profile a private page's site settings come from: the one that opened its
 	/// window. Nil for an ordinary page, which uses its own.
-	private func settingsProfile(
+	internal func settingsProfile(
 		for profile: Profile.ID,
 		isPrivate: Bool
 	) -> Profile.ID? {
@@ -69,6 +72,7 @@ extension PageEngineRouter {
 			guard page.profileID == profile || settingsProfile == profile else { continue }
 
 			page.applyPopupSetting()
+			page.siteAccessChanged()
 			func revokes(_ permission: SitePermission) -> Bool {
 				sitePermissions.revokes(
 					permission,

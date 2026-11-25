@@ -449,8 +449,9 @@ internal struct WebKitPagesTests {
 	}
 
 	/// DEV-1360: a WebKit page's site menu shows its site's zoom and Reset Zoom takes it away, as
-	/// on a Chromium tab; the router applies both to the page. Permission rows a WebKit page never
-	/// asks Arx about, and the devices WebKit can't reach, stay away.
+	/// on a Chromium tab; the router applies both to the page. Every permission row works there
+	/// (location, notifications and the clipboard through the page's site-access shim), and the
+	/// devices WebKit can't reach stay away.
 	@Test
 	internal func aWebKitPagesSiteMenuShowsItsZoomAndOnlyRowsThatWorkThere() async throws {
 		let edits = LockIsolated<[SiteSettingsEdit]>([])
@@ -479,7 +480,7 @@ internal struct WebKitPagesTests {
 
 		let menu = try #require(store.state.menu)
 		expectNoDifference(menu.zoom, 1.5)
-		expectNoDifference(menu.permissions?.map(\.permission), [.camera, .microphone, .popups])
+		expectNoDifference(menu.permissions?.map(\.permission), SitePermission.allCases)
 		#expect(menu.devices == nil)
 
 		// The same page in Chromium keeps every row.
