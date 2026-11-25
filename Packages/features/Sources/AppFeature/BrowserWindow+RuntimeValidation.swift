@@ -315,6 +315,19 @@ extension BrowserWindow {
 					)
 				}
 
+				// DEV-1019, overnight only: Hide Element on a page forced into WebKit.
+				if environment["ARX_WEBKIT_HIDE_ELEMENT_SMOKE"] == "1" {
+					smokeStage = "WebKitHideElementSmoke"
+					try await WebKitHideElementSmoke.run(
+						store: store,
+						engine: pageRouter.client,
+						pageEngines: pageRouter.pageEngines,
+						pages: pageRouter.pages,
+						window: window,
+						baseURL: baseURL
+					)
+				}
+
 				// DEV-1361, overnight only: a WebKit page with an unsent form asks before it goes.
 				if environment["ARX_WEBKIT_UNLOAD_SMOKE"] == "1" {
 					smokeStage = "WebKitUnloadSmoke"

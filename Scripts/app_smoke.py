@@ -17,7 +17,7 @@ from .core import (
     reference_click_fixture, reference_form_fixture, reference_scroll_fixture, reference_keypress_fixture,
     site_icon_smoke, smoke, translation_smoke, wait_fixture, external_consent_smoke, webkit_fallback_smoke,
     webkit_swipe_smoke, webkit_download_smoke, webkit_find_smoke, webkit_translation_smoke,
-    webkit_page_picture_smoke, webkit_zoom_smoke, webkit_unload_smoke,
+    webkit_page_picture_smoke, webkit_zoom_smoke, webkit_unload_smoke, webkit_hide_element_smoke,
     webkit_permissions_smoke, webkit_prompt_smoke, webkit_media_smoke, overnight_hand_check_smoke,
 )
 from .core.process_smoke import ProcessProbe
@@ -197,6 +197,10 @@ def run(log, external_consent=False):
         )
         # DEV-1360: overnight only: a WebKit page's zoom is the site's, in its site settings.
         webkit_zoom_environment = webkit_zoom_smoke.prepare(root) if webkit_zoom_smoke.enabled() else {}
+        # DEV-1019: overnight only: Hide Element on a page forced into WebKit.
+        webkit_hide_element_environment = (
+            webkit_hide_element_smoke.prepare(root) if webkit_hide_element_smoke.enabled() else {}
+        )
         # DEV-1361: overnight only, like the translation phase: a WebKit page asks before it goes.
         webkit_unload_environment = webkit_unload_smoke.prepare(root) if webkit_unload_smoke.enabled() else {}
         # DEV-1362: overnight only: a WebKit page's microphone and pop-ups follow the site settings.
@@ -305,6 +309,7 @@ def run(log, external_consent=False):
             env.update(webkit_translation_environment)
             env.update(webkit_page_picture_environment)
             env.update(webkit_zoom_environment)
+            env.update(webkit_hide_element_environment)
             env.update(webkit_unload_environment)
             env.update(webkit_permissions_environment)
             env.update(webkit_prompt_environment)
@@ -363,6 +368,8 @@ def run(log, external_consent=False):
                 webkit_page_picture_smoke.verify(result.stdout)
             if webkit_zoom_environment:
                 webkit_zoom_smoke.verify(result.stdout)
+            if webkit_hide_element_environment:
+                webkit_hide_element_smoke.verify(result.stdout)
             if webkit_unload_environment:
                 webkit_unload_smoke.verify(result.stdout)
             if webkit_permissions_environment:
