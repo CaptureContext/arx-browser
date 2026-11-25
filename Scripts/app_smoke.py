@@ -16,7 +16,7 @@ from .core import (
     history_smoke, hover_preview_smoke, inspection_fixture, little_peek_smoke, loopback_server, site_shortcuts_smoke, media_fixture, media_smoke, page_consent_fixture,
     reference_click_fixture, reference_form_fixture, reference_scroll_fixture, reference_keypress_fixture,
     site_icon_smoke, smoke, translation_smoke, wait_fixture, external_consent_smoke, webkit_fallback_smoke,
-    webkit_swipe_smoke, webkit_download_smoke, webkit_find_smoke, webkit_translation_smoke,
+    webkit_swipe_smoke, webkit_download_smoke, webkit_find_smoke, webkit_agents_smoke, webkit_translation_smoke,
     webkit_page_picture_smoke, webkit_zoom_smoke, webkit_unload_smoke,
     webkit_permissions_smoke, webkit_prompt_smoke, webkit_media_smoke, overnight_hand_check_smoke,
 )
@@ -187,6 +187,8 @@ def run(log, external_consent=False):
         webkit_download_environment = webkit_download_smoke.prepare(root) if webkit_download_smoke.enabled() else {}
         # DEV-1358: overnight only: find in page on a WebKit page counts its matches.
         webkit_find_environment = webkit_find_smoke.prepare(root) if webkit_find_smoke.enabled() else {}
+        # DEV-1373: overnight only: an agent reads and acts on a WebKit page through the MCP helper.
+        webkit_agents_environment = webkit_agents_smoke.prepare(root) if webkit_agents_smoke.enabled() else {}
         # DEV-1356: overnight only, like the swipe phase: Translate on a WebKit page.
         webkit_translation_environment = (
             webkit_translation_smoke.prepare(root) if webkit_translation_smoke.enabled() else {}
@@ -302,6 +304,7 @@ def run(log, external_consent=False):
             env.update(webkit_swipe_environment)
             env.update(webkit_download_environment)
             env.update(webkit_find_environment)
+            env.update(webkit_agents_environment)
             env.update(webkit_translation_environment)
             env.update(webkit_page_picture_environment)
             env.update(webkit_zoom_environment)
@@ -357,6 +360,8 @@ def run(log, external_consent=False):
                 webkit_download_smoke.verify(result.stdout)
             if webkit_find_environment:
                 webkit_find_smoke.verify(result.stdout)
+            if webkit_agents_environment:
+                webkit_agents_smoke.verify(result.stdout)
             if webkit_translation_environment:
                 webkit_translation_smoke.verify(result.stdout)
             if webkit_page_picture_environment:
