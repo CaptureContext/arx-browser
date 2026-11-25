@@ -115,7 +115,10 @@ public enum AutomationTools {
 				and is not failed; its progress is in browser_downloads. \
 				When each Arx window keeps its own open tabs, an open tab has windowID, the window that keeps it \
 				(one of windows, where isMain marks the main window; a closed main window keeps its ID); pinned \
-				tabs and Favorites are in every window and have none.
+				tabs and Favorites are in every window and have none. \
+				A tab with a page has engine: webKit for sites on Settings › Advanced › WebKit's list (protected \
+				video and music such as Netflix and Spotify), chromium otherwise. The page tools work on both; \
+				browser_evaluate refuses WebKit pages. browser_tabs setPageEngine moves a tab's site between them.
 				""",
 				inputSchema: schema(properties: [
 					"cursor": string(maximum: 96),
@@ -641,7 +644,7 @@ public enum AutomationTools {
 					"operationID", "action", "targetID", "expectedRevision",
 					"destinationID", "destinationRevision", "url", "name", "focus", "route",
 					"sourceTabID", "sourceRevision", "presentationID", "presentationRevision", "icon", "theme",
-					"appearance", "clearAppearance", "splitTabs", "orientation", "windowID",
+					"appearance", "clearAppearance", "splitTabs", "orientation", "windowID", "engine",
 				]),
 				let operationID = try optionalString("operationID", in: arguments, maximum: 36)
 					.flatMap(UUID.init(uuidString:)),
@@ -733,7 +736,8 @@ public enum AutomationTools {
 				appearance: try appearanceChange(arguments),
 				splitTabs: try splitTabs(arguments),
 				orientation: try splitOrientation(arguments),
-				windowID: try optionalUUID("windowID", in: arguments)
+				windowID: try optionalUUID("windowID", in: arguments),
+				engine: try pageEngine(arguments)
 			)
 			try command.validate()
 
@@ -742,6 +746,13 @@ public enum AutomationTools {
 		default:
 			throw AutomationFailure.unsupported
 		}
+	}
+
+	/// `setPageEngine`'s `engine`: `webKit` or `chromium` (DEV-1373).
+	private static func pageEngine(_ arguments: [String: Value]) throws -> PageEngine? {
+		guard let text = try optionalString("engine", in: arguments, maximum: 16) else { return nil }
+		guard let engine = PageEngine(rawValue: text) else { throw AutomationFailure.invalidRequest }
+		return engine
 	}
 
 	/// `openTab`'s `windowID`: the listed window that keeps the new tab (DEV-1157).

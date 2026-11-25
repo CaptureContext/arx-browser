@@ -57,7 +57,7 @@ extension AutomationTools {
 			case .tabs:
 				[
 					.openTab, .selectTab, .navigate, .reload, .back, .forward, .stop, .closeTab, .pinTab, .unpinTab,
-					.moveTab, .addFavorite, .removeFavorite, .updateSavedURL, .removeSavedEntry,
+					.moveTab, .addFavorite, .removeFavorite, .updateSavedURL, .removeSavedEntry, .setPageEngine,
 				]
 
 			case .folders:
@@ -148,7 +148,11 @@ extension AutomationTools {
 				another profile reopens the URL and saved metadata there; the live session and cookies stay behind. \
 				addFavorite adds the tab to its profile's Favorites (destinationID: the Favorite to insert before), \
 				removeFavorite returns a Favorite to destinationID's open tabs, updateSavedURL saves a pin's current URL, \
-				and removeSavedEntry deletes a pin or Favorite (destructive; Undo is in Arx).
+				and removeSavedEntry deletes a pin or Favorite (destructive; Undo is in Arx). \
+				setPageEngine (browser admin class) targets a loaded tab and takes engine webKit or chromium: it puts \
+				the tab's site on Settings › Advanced › WebKit's list or takes it off, as the site menu's Open in \
+				WebKit does, and reloads the tab's page in that engine (alreadyCommitted when it's there already). \
+				WebKit takes https sites and this Mac's own addresses; inventory's engine says where each tab is.
 				"""
 
 			case .folders:
@@ -268,6 +272,11 @@ extension AutomationTools {
 					"description": .string("openTab only: apply Air Traffic Control rules; targetID is the source space."),
 				])
 				properties["windowID"] = AutomationTools.windowIDSchema
+				properties["engine"] = .object([
+					"type": .string("string"),
+					"enum": .array(["webKit", "chromium"].map(Value.string)),
+					"description": .string("setPageEngine only: the engine the tab's site opens in."),
+				])
 
 			case .folders:
 				properties["name"] = AutomationTools.string(maximum: 256)
