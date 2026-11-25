@@ -141,6 +141,15 @@ def main():
 # the old 180 s before the later phases could run (DEV-965).
 SMOKE_TIMEOUT_SECONDS = 420
 
+# `ARX_SMOKE_OVERNIGHT` adds about twenty WebKit and hand-check phases after the media ones; on
+# 25 Nov a run that passed them all reached the time limit in the launcher drag phase at 499 s.
+OVERNIGHT_SMOKE_TIMEOUT_SECONDS = 900
+
+
+def smoke_timeout(environment=os.environ):
+    overnight = environment.get("ARX_SMOKE_OVERNIGHT") == "1"
+    return OVERNIGHT_SMOKE_TIMEOUT_SECONDS if overnight else SMOKE_TIMEOUT_SECONDS
+
 
 def run(log, external_consent=False):
     if os.environ.get("CONFIGURATION", "Debug") != "Debug":
@@ -322,7 +331,7 @@ def run(log, external_consent=False):
                 probe_thread = threading.Thread(target=process_probe.monitor, args=(process, stopped), daemon=True)
                 probe_thread.start()
                 try:
-                    stdout, stderr = process.communicate(timeout=SMOKE_TIMEOUT_SECONDS)
+                    stdout, stderr = process.communicate(timeout=smoke_timeout())
                 except subprocess.TimeoutExpired as error:
                     process.kill()
                     stdout, stderr = process.communicate()
