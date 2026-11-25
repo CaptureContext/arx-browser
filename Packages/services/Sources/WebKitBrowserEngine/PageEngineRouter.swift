@@ -1099,7 +1099,13 @@ public final class PageEngineRouter {
 			if neighbor.anchor == nil {
 				guard let anchor = neighbor.anchored(at: navigation) else { continue }
 				neighbor.anchor = anchor
+				swipeHistoryLog.notice(
+					"Shared history anchored the WebKit page \(side == .ahead ? "ahead" : "behind", privacy: .public) in \(navigation.history.count, privacy: .public) Chromium entries"
+				)
 			} else if !neighbor.holds(in: navigation.history) {
+				swipeHistoryLog.notice(
+					"Shared history dropped the WebKit page \(side == .ahead ? "ahead" : "behind", privacy: .public): the Chromium history (\(navigation.history.count, privacy: .public) entries) no longer holds its anchor"
+				)
 				if side == .ahead { webKitAhead[id] = nil } else { webKitBehind[id] = nil }
 				continue
 			}
@@ -1129,8 +1135,17 @@ public final class PageEngineRouter {
 	) {
 		let back = webKitBehind[id].map { $0.isAtAnchor(navigation) } ?? false
 		let forward = webKitAhead[id].map { $0.isAtAnchor(navigation) } ?? false
-		guard sharedSwipes[id].map({ $0.back != back || $0.forward != forward }) ?? (back || forward) else { return }
+		guard sharedSwipes[id].map({ $0.back != back || $0.forward != forward }) ?? (back || forward) else {
+			// Nothing new to tell, which is also what a stale cache would look like (DEV-1293).
+			if webKitAhead[id] != nil || webKitBehind[id] != nil {
+				swipeHistoryLog.notice(
+					"Chromium swipe unchanged: back \(back, privacy: .public), forward \(forward, privacy: .public), ahead anchored \(self.webKitAhead[id]?.anchor != nil, privacy: .public), behind anchored \(self.webKitBehind[id]?.anchor != nil, privacy: .public)"
+				)
+			}
+			return
+		}
 		sharedSwipes[id] = (back, forward)
+		swipeHistoryLog.notice("Chromium swipe told: back \(back, privacy: .public), forward \(forward, privacy: .public)")
 		chromium.setSharedHistory(id, back, forward)
 	}
 
@@ -1709,3 +1724,7 @@ extension PageEngineRouter {
 		onPageMedia?(id, profile, isPrivate, media)
 	}
 }
+
+/// DEV-1293: what Chromium's own swipe hears of the WebKit page beside it, in the Swipe category.
+/// Never a page's address.
+private let swipeHistoryLog: Logger = .init(subsystem: "dev.capturecontext.arx", category: "Swipe")

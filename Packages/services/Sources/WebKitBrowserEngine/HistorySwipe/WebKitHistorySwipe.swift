@@ -1,4 +1,5 @@
 import AppKit
+import os
 
 /// Arx's own back and forward swipe on a WebKit page (DEV-1203), in place of WebKit's: the
 /// Chromium pages' arrow, ring and history list, their thresholds, and the page's say over its
@@ -10,6 +11,9 @@ import AppKit
 /// WebKit entry reopens the Chromium page the tab came from.
 @MainActor
 internal final class WebKitHistorySwipe {
+	/// The gesture whose kept swipe was last logged, by its start.
+	private var loggedGesture: Double = -1
+
 	/// Where a released swipe goes.
 	internal enum Navigation: Equatable, Sendable {
 		case back
@@ -189,6 +193,13 @@ internal final class WebKitHistorySwipe {
 	/// The page's answer for one of its wheels (`WebKitSwipeScript`).
 	internal func acknowledge(_ answer: WebKitSwipeScript.Answer) {
 		guard isCurrent, answer.time >= began - Self.answerSlack else { return }
+
+		// Why a page kept a swipe, once per gesture: `log stream --predicate 'subsystem ==
+		// "dev.capturecontext.arx" AND category == "Swipe"'`. No address, only an element's tag.
+		if let reason = answer.reason, loggedGesture != began {
+			loggedGesture = began
+			swipeLog.notice("WebKit page kept the swipe: \(reason, privacy: .public)")
+		}
 		ownership.acknowledge(consumed: answer.consumed, propagatesX: answer.propagatesX)
 		updateOverlay()
 	}
@@ -252,6 +263,7 @@ internal final class WebKitHistorySwipe {
 		guard isEnabled(), let pointer = scroll.pointer, view.bounds.contains(pointer), view.window != nil else { return }
 
 		let (canGoBack, canGoForward) = availability()
+		swipeLog.notice("WebKit swipe began: back \(canGoBack, privacy: .public), forward \(canGoForward, privacy: .public)")
 		ownership.begin(inverted: scroll.inverted, canGoBack: canGoBack, canGoForward: canGoForward)
 		self.view = view
 		focus = Focus(view)
@@ -452,3 +464,6 @@ internal final class WebKitHistorySwipe {
 		)
 	}
 }
+
+/// DEV-1203: why a swipe didn't happen, for a person reproducing it.
+private let swipeLog: Logger = .init(subsystem: "dev.capturecontext.arx", category: "Swipe")
