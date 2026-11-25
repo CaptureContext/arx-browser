@@ -178,6 +178,23 @@ public struct BrowserEngineClient: Sendable {
 		_ scale: Float
 	) -> Data? = { _, _, _ in nil }
 
+	/// DEV-1371: the extensions whose popup would open with no tab in the ordinary profile now:
+	/// enabled, Manifest V3, not a component, no permission increase waiting, with an action popup.
+	/// Empty for a private profile and with an engine that can't.
+	public var extensionPopupsWithoutTab: @MainActor @Sendable (Profile.ID) -> [BrowserExtensionPopupItem] = { _ in [] }
+
+	/// DEV-1371: opens an extension's action popup with no tab under it, in the ordinary profile,
+	/// placed as asked. The extension finds no current window, so it finds no active tab to fill;
+	/// its own pages, such as 1Password's vault, work. Asked for again, the open popup comes
+	/// forward. Only for the person's own choice.
+	public var openExtensionPopupWithoutTab: @MainActor @Sendable (
+		Profile.ID,
+		_ extensionID: String,
+		BrowserExtensionPopupPlacement
+	) throws(BrowserExtensionActionFailure) -> Void = { _, _, _ throws(BrowserExtensionActionFailure) in
+		throw .unavailable
+	}
+
 	/// DEV-1316: extensions' action popups open in the app's windows, closing on losing focus as
 	/// the windows' rule says; nil goes back to the engine's own window. False when the engine
 	/// can't, as one built before it, which keeps its popover.

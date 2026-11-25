@@ -1067,6 +1067,7 @@ public struct AppFeature {
 			LinkActionsForwarding().cached()
 			CombineReducers(filter: \.siteShortcuts) { SiteShortcuts().cached() }
 			SiteMenuRouting().cached()
+			ExtensionPopupRouting().cached()
 			FloatingSiteMenuRouting().cached()
 			WebstoreRouting().cached()
 			LittleArxWindows().cached()

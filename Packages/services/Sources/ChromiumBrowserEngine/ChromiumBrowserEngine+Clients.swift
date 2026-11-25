@@ -215,6 +215,24 @@ extension ChromiumBrowserEngine {
 			guard let page = pages[id] else { return nil }
 			return runtime.extensionActionIcon(extensionID, on: page, scale: scale)
 		}
+		client.extensionPopupsWithoutTab = { [runtime] profileID in
+			runtime.extensionPopupsWithoutPage(in: profileID.rawValue).map { .init(id: $0.id, name: $0.name) }
+		}
+		client.openExtensionPopupWithoutTab = { [runtime] profileID, extensionID, placement throws(BrowserExtensionActionFailure) in
+			let native: ChromiumExtensionPopupPlacement = switch placement {
+			case let .anchored(point): .anchored(point)
+			case .centered: .centered
+			}
+			do throws(ChromiumExtensionActionFailure) {
+				try runtime.openExtensionPopupWithoutPage(extensionID, in: profileID.rawValue, placement: native)
+			} catch {
+				switch error {
+				case .unavailable: throw .unavailable
+				case .invalid: throw .invalid
+				case .refused: throw .refused
+				}
+			}
+		}
 		client.setExtensionPopupWindows = { [runtime] windows in
 			runtime.setExtensionPopupWindows(windows.map(Self.extensionPopupWindows))
 		}
