@@ -288,6 +288,11 @@ extension AutomationCalls {
 		]
 		if source.loaded { fields["loadedInBackground"] = .bool(true) }
 
+		// DEV-1377: what the page asks of the person, only when it asks something.
+		if let needs = inspection.needs, !needs.isEmpty {
+			fields["needs"] = .array(needs.map { .string($0.rawValue) })
+		}
+
 		func cursor(at next: Int?) throws -> Value {
 			guard let next else { return .null }
 			return .string(try AutomationPageCursor(

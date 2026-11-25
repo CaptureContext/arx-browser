@@ -43,3 +43,5 @@ Besides `hello`, `ping`, `request`, `cancel` and `disconnect`, the IPC carries `
 `RealHomeGuard.check(_:)` runs before every agent-tools write (`CommandLineTool`, `AgentSetup.write`, AgentToolsClient's files and `claude`). While tests run, it reports and throws for any path inside the real home folder, resolving `..` and symbolic links first.
 
 DEV-899: a client whose grant the user paused with Stop gets `paused` for every request, focused-tab lookup and change poll, and for a request already in the app when it was stopped.
+
+`AutomationPageNeeds` (DEV-1377) is the app's fixed script that finds a password field, a one-time code field or a captcha a page shows, by the kind of field and never its value, run in Chromium's translation world or a WebKit page's; an agent's inspection carries what it finds as `needs`.

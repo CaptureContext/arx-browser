@@ -1,6 +1,7 @@
 import BrowserAutomationClient
 import BrowserPageInspectionClient
 import BrowserCore
+import BrowserEngineClient
 import CustomDump
 import Foundation
 import Testing
@@ -43,6 +44,31 @@ internal struct AutomationInspectionFeatureTests {
 		expectNoDifference(fixture.store.focusedWindowID, before.focusedWindowID)
 		expectNoDifference(fixture.calls.count, 1)
 		#expect(fixture.store.automation.activity.allSatisfy { $0.operation == "inspect" && $0.outcome == "inspected" })
+	}
+
+	@Test
+	internal func aReadSaysWhatThePageAsksOfThePerson() async throws {
+		let fixture = Fixture()
+		fixture.needsAnswer = .value(#"["password","oneTimeCode"]"#)
+		await fixture.send(try fixture.request()).finish()
+		guard case let .inspection(result) = fixture.responses.first else {
+			Issue.record("Authorized read did not return a snapshot")
+			return
+		}
+		expectNoDifference(result.needs, [.password, .oneTimeCode])
+		expectNoDifference(fixture.needsScripts.map(\.0), [fixture.tab.id])
+		expectNoDifference(fixture.needsScripts.map(\.1), [AutomationPageNeeds.script])
+	}
+
+	@Test
+	internal func aReadWhoseEngineCantRunTheNeedsScriptStillAnswers() async throws {
+		let fixture = Fixture()
+		await fixture.send(try fixture.request()).finish()
+		guard case let .inspection(result) = fixture.responses.first else {
+			Issue.record("Authorized read did not return a snapshot")
+			return
+		}
+		expectNoDifference(result.needs, nil)
 	}
 
 	@Test(arguments: [
@@ -149,6 +175,10 @@ private final class Fixture {
 	private var requests: [UUID: AutomationRequest] = [:]
 	private var clients: [UUID: AutomationClient] = [:]
 
+	/// What the page's needs script answers (DEV-1377); nil when the engine can't run it.
+	fileprivate var needsAnswer: BrowserScriptOutcome?
+	fileprivate var needsScripts: [(BrowserCore.Tab.ID, String)] = []
+
 	fileprivate init(contentAllowed: Bool = true) {
 		let organization = IntegrationFeatureTests().fixture()
 		self.tab = organization.tabs[0]
@@ -176,6 +206,11 @@ private final class Fixture {
 			dependencies.browserEngine.snapshot = { self?.snapshots[$0] }
 			dependencies.browserEngine.open = { _ in Issue.record("Inspection loaded a tab") }
 			dependencies.browserEngine.command = { _, _ in Issue.record("Inspection navigated or scrolled") }
+			dependencies.browserEngine.evaluateTranslationScript = { id, script, _, _ throws(BrowserDeveloperFailure) in
+				guard let self, let answer = self.needsAnswer else { throw .unavailable }
+				self.needsScripts.append((id, script))
+				return answer
+			}
 			dependencies.browserPageInspection.isAvailable = { self?.available == true }
 			dependencies.browserPageInspection.documentIsCurrent = { _ in self?.nativeCurrent == true }
 			dependencies.browserPageInspection.revokeScope = { self?.revokedScopes.append($0) }
