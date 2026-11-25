@@ -2071,6 +2071,8 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 			current.panel.onResignKey = nil
 			current.panel.onCancel = nil
 			current.panel.onOpenNumber = nil
+			current.panel.isCopyLinkKey = nil
+			current.panel.onCopyLink = nil
 			current.panel.contentView = nil
 			current.panel.close()
 		}
@@ -2085,6 +2087,11 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 		panel.onBecomeKey = { [weak self] in self?.store.send(.ui(.windowBecameKey)) }
 		panel.onCancel = { [weak self] in self?.store.send(.profilePicker(.ui(.cancel))) }
 		panel.onOpenNumber = { [weak self] in self?.store.send(.profilePicker(.ui(.openNumber($0)))) }
+		panel.isCopyLinkKey = { [weak self] event in
+			guard let self, let shortcut = BrowserCommands.shortcut(for: event) else { return false }
+			return store.settings.keyboardShortcuts.command(for: shortcut) == .copyURL
+		}
+		panel.onCopyLink = { [weak self] in self?.store.send(.profilePicker(.ui(.copyLink))) }
 		panel.onResignKey = { [weak self] in
 			self?.store.send(.profilePicker(.ui(.lostFocus(requestID))))
 		}

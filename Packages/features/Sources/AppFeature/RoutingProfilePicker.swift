@@ -143,6 +143,10 @@ public enum RoutingProfilePickerAction: Sendable {
 	public enum UI: Sendable {
 		case setQuery(String)
 
+		/// The window's Copy URL shortcut (⇧⌘C unless rebound): the link is copied and dropped, and
+		/// nothing opens.
+		case copyLink
+
 		/// The arrow keys: -1 up, 1 down, stopping at either end.
 		case move(Int)
 		case highlight(Profile.ID)
@@ -261,6 +265,16 @@ internal struct RoutingProfilePicking {
 			}
 			state.routingInbox.picker = picker
 			return .send(.profilePicker(.ui(.confirm)))
+		}
+
+		Pullback(\.profilePicker.ui.copyLink) { state in
+			guard let picker = state.routingInbox.picker else { return .none }
+
+			// Copied through the app's own Copy URL, as any window copies a page's link.
+			return .merge(
+				.send(.delegate(.copyURL(picker.url))),
+				state.dismissProfilePicker(picker.requestID)
+			)
 		}
 
 		Pullback(\.profilePicker.ui.cancel) { state in

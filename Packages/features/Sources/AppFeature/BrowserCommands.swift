@@ -110,9 +110,9 @@ internal final class BrowserCommands: NSObject, NSMenuItemValidation {
 			// closes it.
 			if Self.ownsItsKeys(NSApplication.shared.keyWindow) { return event }
 
-			// The profile picker opens its profiles with ⌘1–⌘9 and Incognito with ⌘0, which Select Tab
-			// and Actual Size would take first.
-			if NSApplication.shared.keyWindow is RoutingProfilePickerPanel, RoutingProfilePickerPanel.number(in: event) != nil {
+			// The profile picker opens its profiles with ⌘1–⌘9 and Incognito with ⌘0, and copies its
+			// link with Copy URL's shortcut, which Select Tab, Actual Size and Copy URL would take first.
+			if let picker = NSApplication.shared.keyWindow as? RoutingProfilePickerPanel, picker.takesKey(event) {
 				return event
 			}
 			let input = NSApplication.shared.keyWindow?.firstResponder as? NSTextInputClient

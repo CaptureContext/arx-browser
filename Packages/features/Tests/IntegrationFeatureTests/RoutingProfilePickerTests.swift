@@ -144,6 +144,30 @@ extension IntegrationFeatureTests {
 		expectNoDifference(harness.opened.value.map(\.profileID), [])
 	}
 
+	/// The window's Copy URL shortcut copies the link the picker asks about, through the app's own
+	/// Copy URL, and drops it: nothing opens and the picker closes.
+	@Test(.renderTurn)
+	internal func profilePickerCopyLinkCopiesAndDropsTheLink() async throws {
+		let harness = ProfilePickerHarness()
+		let store = harness.store()
+		store.exhaustivity = .off
+		let copied = LockIsolated<[String]>([])
+		store.dependencies.linkSharing.copy = { text in
+			copied.withValue { $0.append(text) }
+			return true
+		}
+
+		await store.send(.routing(.ui(.routeURLs([harness.askURL(1)]))))
+		await store.receive(\.routing.processRouteQueue)
+		await store.send(.profilePicker(.ui(.copyLink)))
+		await store.receive(\.delegate.copyURL, harness.askURL(1))
+		expectNoDifference(copied.value, [harness.askURL(1).absoluteString])
+		#expect(store.state.routingInbox.picker == nil)
+		#expect(store.state.routingInbox.requests.isEmpty)
+		expectNoDifference(harness.prepared.value, [])
+		expectNoDifference(harness.opened.value.map(\.profileID), [])
+	}
+
 	/// ⌘2 reaches the picker from its panel before the main menu, whose ⌘2 is a space's.
 	@Test(.renderTurn)
 	internal func profilePickerPanelTakesCommandNumbers() async throws {
