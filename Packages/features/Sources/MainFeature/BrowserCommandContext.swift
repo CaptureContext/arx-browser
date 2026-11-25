@@ -149,8 +149,8 @@ extension MainFeature.State {
 			tabCount: sidebar.windowTabOrder.count,
 			captureAvailable: captureAvailable,
 			downloadsAvailable: downloadsAvailable,
-			// WebKit pages aren't darkened, so the command doesn't turn their site off (DEV-1020).
-			darkPagesOffered: darkPagesOffered && navigation.engine != .webKit,
+			// A WebKit page is darkened by Arx's own stylesheet, with the same sites (DEV-1369).
+			darkPagesOffered: darkPagesOffered,
 			mediaAvailable: mediaAvailable,
 			canPresentMedia: tab.map { presentableMediaTabs.contains($0.id) } ?? false,
 			developerModeEnabled: developerModeEnabled,

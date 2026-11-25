@@ -457,11 +457,12 @@ public enum BrowserCommand: String, Codable, CaseIterable, Sendable {
 			&& (!context.usesWebKit || context.pageTranslationEnabled)
 			&& !context.isBusy && context.hasTab && context.canSavePage
 
-		// An ordinary web page in a window, Peek or Little Arx, with its feature flag on. Private
-		// pages aren't read: the engine runs no script in them.
+		// An ordinary web page in a window, Peek or Little Arx, with its feature flag on; a WebKit
+		// page too, whose article is read in Arx's own script world (DEV-1369). Private pages
+		// aren't read: the engine runs no script in them.
 		case .readingMode:
 			return context.readingModeEnabled && !context.isPrivate && !context.isBusy && context.hasTab
-			&& ((context.canSavePage && !context.usesWebKit) || context.isReading)
+			&& (context.canSavePage || context.isReading)
 
 		// The page's own http(s) address, as the site menu shares it; private pages too.
 		case .sharePage: return !context.isBusy && context.hasTab && context.canSavePage
