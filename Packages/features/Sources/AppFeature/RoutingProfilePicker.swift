@@ -50,18 +50,35 @@ public struct RoutingProfilePicker: Equatable, Sendable {
 		public let spaceName: String
 		public let spaceIcon: String?
 
+		/// Incognito: the link opens in a private Little Arx, on a profile made for it alone
+		/// (DEV-1329). Its `id` stands for no profile, and `spaceName` says what it keeps.
+		public let isIncognito: Bool
+
 		public init(
 			id: Profile.ID,
 			name: String,
 			spaceID: Space.ID,
 			spaceName: String,
-			spaceIcon: String? = nil
+			spaceIcon: String? = nil,
+			isIncognito: Bool = false
 		) {
 			self.id = id
 			self.name = name
 			self.spaceID = spaceID
 			self.spaceName = spaceName
 			self.spaceIcon = spaceIcon
+			self.isIncognito = isIncognito
+		}
+
+		/// The ID the Incognito row goes by in the list; it names no profile.
+		public static let incognitoID: Profile.ID = .init(rawValue: UUID(uuidString: "00000000-0000-0000-0000-00000000AC0C")!)
+
+		/// The Incognito row, last in the list.
+		public static func incognito(
+			name: String,
+			note: String
+		) -> Self {
+			.init(id: incognitoID, name: name, spaceID: .init(rawValue: incognitoID.rawValue), spaceName: note, isIncognito: true)
 		}
 
 		public func matches(_ query: String) -> Bool {
@@ -163,6 +180,9 @@ internal struct RoutingProfilePicking {
 	internal typealias State = AppFeature.State
 	internal typealias Action = AppFeature.Action
 
+	@Dependency(\.uuid)
+	private var uuid
+
 	internal var body: some ReducerOf<Self> {
 		Pullback(\.profilePicker.event.hostAvailable) { state in
 			state.routingInbox.picksProfileAtPointer = true
@@ -209,6 +229,17 @@ internal struct RoutingProfilePicking {
 				state.routingInbox.requests[index].status == .choosingProfile
 			else { return .send(.routing(.processRouteQueue)) }
 
+			// Incognito: a private Little Arx on a profile of its own, which no route names and
+			// nothing of reaches a profile (DEV-1329).
+			if option.isIncognito {
+				let url = state.routingInbox.requests[index].url
+				state.routingInbox.requests.remove(at: index)
+				return .merge(
+					.send(.privateLittleArx(.open(uuid(), url))),
+					.send(.routing(.processRouteQueue))
+				)
+			}
+
 			// The same route the Incoming Links list would take: this profile's most recent
 			// space, which the queue resolves again when it opens.
 			state.routingInbox.requests[index].override = .init(scope: .profile(option.id), mode: .littleArx)
@@ -217,11 +248,17 @@ internal struct RoutingProfilePicking {
 		}
 
 		Pullback(\.profilePicker.ui.openNumber) { state, number in
-			guard
-				var picker = state.routingInbox.picker,
-				picker.results.indices.contains(number - 1)
-			else { return .none }
-			picker.highlightedID = picker.results[number - 1].id
+			guard var picker = state.routingInbox.picker else { return .none }
+
+			// ⌘0 is Incognito; ⌘1–⌘9 the profiles in their order.
+			let profiles = picker.results.filter { !$0.isIncognito }
+			if number == 0 {
+				guard picker.results.contains(where: \.isIncognito) else { return .none }
+				picker.highlightedID = RoutingProfilePicker.Option.incognitoID
+			} else {
+				guard profiles.indices.contains(number - 1) else { return .none }
+				picker.highlightedID = profiles[number - 1].id
+			}
 			state.routingInbox.picker = picker
 			return .send(.profilePicker(.ui(.confirm)))
 		}

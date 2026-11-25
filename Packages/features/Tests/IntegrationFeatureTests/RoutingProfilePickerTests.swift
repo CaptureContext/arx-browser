@@ -22,8 +22,11 @@ extension IntegrationFeatureTests {
 		await store.finish()
 
 		let picker = try #require(store.state.routingInbox.picker)
-		expectNoDifference(picker.options.map(\.id), [harness.work.id, harness.club.id, harness.personal])
-		expectNoDifference(picker.options.map(\.spaceID), [harness.workSpace.id, harness.clubSpace.id, harness.personalSpace])
+		// The profiles, then Incognito (DEV-1329).
+		let profiles = picker.options.filter { !$0.isIncognito }
+		expectNoDifference(profiles.map(\.id), [harness.work.id, harness.club.id, harness.personal])
+		expectNoDifference(profiles.map(\.spaceID), [harness.workSpace.id, harness.clubSpace.id, harness.personalSpace])
+		expectNoDifference(picker.options.last?.id, RoutingProfilePicker.Option.incognitoID)
 		expectNoDifference(picker.highlightedID, harness.work.id)
 		expectNoDifference(picker.url, harness.askURL(1))
 		expectNoDifference(store.state.routingInbox.requests.map(\.status), [.choosingProfile])
@@ -71,10 +74,13 @@ extension IntegrationFeatureTests {
 		await store.send(.profilePicker(.ui(.move(1))))
 		expectNoDifference(store.state.routingInbox.picker?.highlightedID, harness.club.id)
 		await store.send(.profilePicker(.ui(.move(1))))
-		await store.send(.profilePicker(.ui(.move(1))))
-
-		// The last stays highlighted at the end of the list.
 		expectNoDifference(store.state.routingInbox.picker?.highlightedID, harness.personal)
+
+		// Incognito ends the list, and stays highlighted at its end (DEV-1329).
+		await store.send(.profilePicker(.ui(.move(1))))
+		await store.send(.profilePicker(.ui(.move(1))))
+		expectNoDifference(store.state.routingInbox.picker?.highlightedID, RoutingProfilePicker.Option.incognitoID)
+		await store.send(.profilePicker(.ui(.move(-1))))
 		await store.send(.profilePicker(.ui(.move(-1))))
 		expectNoDifference(store.state.routingInbox.picker?.highlightedID, harness.club.id)
 
@@ -115,6 +121,27 @@ extension IntegrationFeatureTests {
 		#expect(store.state.routingInbox.picker == nil)
 		expectNoDifference(harness.prepared.value, [harness.personal])
 		expectNoDifference(harness.opened.value.map(\.profileID), [harness.personal])
+	}
+
+	/// ⌘0 opens the link in Incognito (DEV-1329): a private Little Arx, and no profile's route.
+	@Test(.renderTurn)
+	internal func profilePickerCommandZeroOpensIncognito() async throws {
+		let harness = ProfilePickerHarness()
+		let store = harness.store()
+		store.exhaustivity = .off
+
+		await store.send(.routing(.ui(.routeURLs([harness.askURL(1)]))))
+		await store.receive(\.routing.processRouteQueue)
+		let incognito = try #require(store.state.routingInbox.picker?.results.last)
+		#expect(incognito.isIncognito)
+
+		await store.send(.profilePicker(.ui(.openNumber(0))))
+		await store.receive(\.profilePicker.ui.confirm)
+		await store.receive(\.privateLittleArx.open)
+		#expect(store.state.routingInbox.picker == nil)
+		#expect(store.state.routingInbox.requests.isEmpty)
+		expectNoDifference(harness.prepared.value, [])
+		expectNoDifference(harness.opened.value.map(\.profileID), [])
 	}
 
 	/// ⌘2 reaches the picker from its panel before the main menu, whose ⌘2 is a space's.

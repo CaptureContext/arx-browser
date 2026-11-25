@@ -9,16 +9,21 @@ public struct RunwayOption: Identifiable, Equatable, Sendable {
 	public let spaceName: String
 	public let spaceIcon: String?
 
+	/// The Incognito row: the link opens in a private Little Arx, and ⌘0 picks it.
+	public let isIncognito: Bool
+
 	public init(
 		id: Profile.ID,
 		name: String,
 		spaceName: String,
-		spaceIcon: String? = nil
+		spaceIcon: String? = nil,
+		isIncognito: Bool = false
 	) {
 		self.id = id
 		self.name = name
 		self.spaceName = spaceName
 		self.spaceIcon = spaceIcon
+		self.isIncognito = isIncognito
 	}
 }
 
@@ -265,9 +270,15 @@ public struct RunwayView: View {
 		let itemPadding = ArxRaisedPalette.itemPadding(.regular)
 		return Button { onOpen(option.id) } label: {
 			HStack(spacing: Metrics.rowIconSpacing) {
-				SpaceIconImage(rawValue: option.spaceIcon ?? SpaceIcon.dot.rawValue)
-					.font(.system(size: 13, weight: .medium))
-					.frame(width: Metrics.rowIconSize, height: Metrics.rowIconSize)
+				Group {
+					if option.isIncognito {
+						Image(systemName: "eyeglasses")
+					} else {
+						SpaceIconImage(rawValue: option.spaceIcon ?? SpaceIcon.dot.rawValue)
+					}
+				}
+				.font(.system(size: 13, weight: .medium))
+				.frame(width: Metrics.rowIconSize, height: Metrics.rowIconSize)
 				VStack(alignment: .leading, spacing: 0) {
 					Text(verbatim: option.name)
 						.font(.system(size: 13, weight: .medium))
@@ -277,7 +288,9 @@ public struct RunwayView: View {
 				}
 				.lineLimit(1)
 				.frame(maxWidth: .infinity, alignment: .leading)
-				if number <= Metrics.numberedRows {
+				if option.isIncognito {
+					Self.shortcut(0)
+				} else if number <= Metrics.numberedRows {
 					Self.shortcut(number)
 				}
 			}
@@ -294,7 +307,7 @@ public struct RunwayView: View {
 		.accessibilityAddTraits(isSelected ? .isSelected : [])
 	}
 
-	/// A row's ⌘1–⌘9: `ChromeKeyHint`'s chip, as wide for any digit, its text centered, and
+	/// A row's ⌘1–⌘9, or Incognito's ⌘0: `ChromeKeyHint`'s chip, as wide for any digit, its text centered, and
 	/// rounded to sit concentric in the row's corner.
 	private static func shortcut(_ number: Int) -> some View {
 		Text(verbatim: "⌘\(number)")

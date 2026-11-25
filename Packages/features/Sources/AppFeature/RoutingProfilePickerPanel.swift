@@ -21,7 +21,7 @@ internal final class RoutingProfilePickerPanel: NSPanel {
 	/// the panel closes itself.
 	internal var onCancel: (() -> Void)?
 
-	/// Called for ⌘1–⌘9 with the digit, before the menu bar can take the keys.
+	/// Called for ⌘0–⌘9 with the digit, before the menu bar can take the keys.
 	internal var onOpenNumber: ((Int) -> Void)?
 
 	/// `size` is the content's, shadow room included: the Runway's fitting size with every
@@ -121,7 +121,7 @@ internal final class RoutingProfilePickerPanel: NSPanel {
 		}
 	}
 
-	/// ⌘1–⌘9 open a profile directly. Taken here, before the main menu's key equivalents, which
+	/// ⌘1–⌘9 open a profile directly, and ⌘0 Incognito. Taken here, before the main menu's key equivalents, which
 	/// use the same keys; Arx's key monitor leaves them to the panel (`number(in:)`).
 	internal override func performKeyEquivalent(with event: NSEvent) -> Bool {
 		if let digit = Self.number(in: event), let onOpenNumber {
@@ -131,13 +131,13 @@ internal final class RoutingProfilePickerPanel: NSPanel {
 		return super.performKeyEquivalent(with: event)
 	}
 
-	/// The profile number ⌘1–⌘9 asks for, or nil for any other key.
+	/// The row number ⌘0–⌘9 asks for (0 is Incognito), or nil for any other key.
 	internal static func number(in event: NSEvent) -> Int? {
 		guard
 			event.type == .keyDown,
 			event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
 			let digit = event.charactersIgnoringModifiers.flatMap(Int.init),
-			(1...9).contains(digit)
+			(0...9).contains(digit)
 		else { return nil }
 
 		return digit

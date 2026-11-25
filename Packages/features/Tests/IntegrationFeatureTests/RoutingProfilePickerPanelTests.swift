@@ -12,10 +12,10 @@ import _ComposableArchitecture
 @MainActor
 @Suite(.renderTurn, .dependencies, .serialized)
 internal struct RoutingProfilePickerPanelTests {
-	/// ⌘1–⌘9 name a profile, and nothing else does: Arx's key monitor leaves exactly these to the
-	/// open picker, which Select Tab took before (26 Nov).
+	/// ⌘0–⌘9 name a row (⌘0 Incognito), and nothing else does: Arx's key monitor leaves exactly
+	/// these to the open picker, which Select Tab took before (26 Nov).
 	@Test
-	internal func onlyCommandAndADigitNameAProfile() throws {
+	internal func onlyCommandAndADigitNameARow() throws {
 		func key(_ characters: String, _ flags: NSEvent.ModifierFlags) throws -> NSEvent {
 			try #require(NSEvent.keyEvent(
 				with: .keyDown,
@@ -33,7 +33,7 @@ internal struct RoutingProfilePickerPanelTests {
 
 		#expect(RoutingProfilePickerPanel.number(in: try key("1", .command)) == 1)
 		#expect(RoutingProfilePickerPanel.number(in: try key("9", .command)) == 9)
-		#expect(RoutingProfilePickerPanel.number(in: try key("0", .command)) == nil)
+		#expect(RoutingProfilePickerPanel.number(in: try key("0", .command)) == 0)
 		#expect(RoutingProfilePickerPanel.number(in: try key("1", [.command, .shift])) == nil)
 		#expect(RoutingProfilePickerPanel.number(in: try key("1", [])) == nil)
 		#expect(RoutingProfilePickerPanel.number(in: try key("k", .command)) == nil)

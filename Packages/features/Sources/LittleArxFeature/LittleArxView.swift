@@ -281,7 +281,9 @@ public struct LittleArxView: View {
 	private var launcherProfilePicker: CommandBarProfilePickerContent? {
 		guard store.state.offersProfilePicker else { return nil }
 
-		let current = profiles[id: store.tab.profileID]?.name ?? ""
+		let current = store.opensIncognito
+		? String.localized(.appUI.littleArx.incognito)
+		: profiles[id: store.tab.profileID]?.name ?? ""
 		return .init(
 			title: current,
 			key: store.state.profilePickerKey,
@@ -297,12 +299,17 @@ public struct LittleArxView: View {
 					selectedID: Binding(
 						get: {
 							let selected = store.profilePicker?.selectedID?.rawValue.uuidString
+							?? (store.opensIncognito ? Self.incognitoItemID : nil)
 							return options.contains { $0.id == selected } ? selected : options.first?.id
 						},
 						set: { store.send(.ui(.profilePickerHighlighted($0))) }
 					),
 					actions: options,
 					onSelect: { id in
+						guard id != Self.incognitoItemID else {
+							store.send(.ui(.launcherIncognitoSelected))
+							return
+						}
 						guard let uuid = UUID(uuidString: id) else { return }
 						store.send(.ui(.launcherProfileSelected(.init(rawValue: uuid))))
 					},
@@ -319,10 +326,14 @@ public struct LittleArxView: View {
 		)
 	}
 
-	/// The workspace's profiles with a space, filtered by what's typed; the current one checked.
+	/// The Incognito item's ID in the launcher's profile list; it names no profile.
+	private static let incognitoItemID: String = "incognito"
+
+	/// The workspace's profiles with a space, then Incognito (DEV-1329), filtered by what's typed;
+	/// the current one checked.
 	private func launcherProfileOptions(matching query: String) -> [CommandBarActionItem] {
 		let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
-		return store.launcherProfileIDs.compactMap { id -> CommandBarActionItem? in
+		let profileItems = store.launcherProfileIDs.compactMap { id -> CommandBarActionItem? in
 			guard
 				let profile = profiles[id: id],
 				query.isEmpty || profile.name.localizedCaseInsensitiveContains(query)
@@ -331,9 +342,15 @@ public struct LittleArxView: View {
 			return .init(
 				id: id.rawValue.uuidString,
 				title: profile.name,
-				symbol: id == store.tab.profileID ? "checkmark" : "person.crop.circle"
+				symbol: id == store.tab.profileID && !store.opensIncognito ? "checkmark" : "person.crop.circle"
 			)
 		}
+		let incognito = String.localized(.appUI.littleArx.incognito)
+		guard query.isEmpty || incognito.localizedCaseInsensitiveContains(query) else { return profileItems }
+
+		return profileItems + [
+			.init(id: Self.incognitoItemID, title: incognito, symbol: store.opensIncognito ? "checkmark" : "eyeglasses"),
+		]
 	}
 
 	private var promotionButton: some View {

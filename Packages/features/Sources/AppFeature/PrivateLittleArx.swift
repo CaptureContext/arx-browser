@@ -29,8 +29,9 @@ public enum PrivateLittleArxAction: Sendable {
 /// private profile prepared for it alone, as a private window's does, and released when it
 /// closes. The window never joins the workspace or the archive (`LittleArxFeature.State.isPrivate`).
 ///
-/// Nothing a person can do opens one yet: no command, menu, shortcut, setting or tool. Its only
-/// caller is the member number's sign-in (`MemberSignInWindows`). Offering it to people is DEV-1329.
+/// People open one from Incognito in the link's profile picker (⌘0) and in the Little Arx
+/// launcher's profile list (DEV-1329); the member number's sign-in (`MemberSignInWindows`) uses one
+/// too. No command, menu or tool opens one on its own.
 @Reducer
 internal struct PrivateLittleArx {
 	internal typealias State = AppFeature.State

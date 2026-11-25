@@ -110,7 +110,8 @@ internal final class BrowserCommands: NSObject, NSMenuItemValidation {
 			// closes it.
 			if Self.ownsItsKeys(NSApplication.shared.keyWindow) { return event }
 
-			// The profile picker opens its profiles with ⌘1–⌘9, which Select Tab would take first.
+			// The profile picker opens its profiles with ⌘1–⌘9 and Incognito with ⌘0, which Select Tab
+			// and Actual Size would take first.
 			if NSApplication.shared.keyWindow is RoutingProfilePickerPanel, RoutingProfilePickerPanel.number(in: event) != nil {
 				return event
 			}

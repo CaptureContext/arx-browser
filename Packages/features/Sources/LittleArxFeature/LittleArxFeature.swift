@@ -41,6 +41,10 @@ public struct LittleArxFeature {
 		/// The launcher's profile list, while it's open over the bar (DEV-1331).
 		public var profilePicker: ProfilePicker?
 
+		/// Incognito was chosen in the launcher's profile list (DEV-1329): what the bar opens goes to
+		/// a private Little Arx, and the bar offers nothing from any profile.
+		public var opensIncognito: Bool = false
+
 		/// The profiles the launcher's picker offers, in the workspace's order: those with a space
 		/// to open in (DEV-1331). Set by AppFeature when the launcher opens; a private Little Arx
 		/// has none.
@@ -179,6 +183,9 @@ public struct LittleArxFeature {
 			/// Esc in the list: closes it and leaves the bar open.
 			case profilePickerDismissed
 			case launcherProfileSelected(Profile.ID)
+
+			/// Incognito in the launcher's profile list (DEV-1329).
+			case launcherIncognitoSelected
 		}
 
 		@CasePathable
@@ -222,6 +229,10 @@ public struct LittleArxFeature {
 			/// The launcher's profile picker chose another profile (DEV-1331); AppFeature answers
 			/// with `useLauncherProfile`.
 			case launcherProfileRequested(Profile.ID)
+
+			/// An incognito launcher opens this address in a private Little Arx (DEV-1329), and
+			/// closes.
+			case openIncognito(URL)
 		}
 
 		@CasePathable
@@ -314,9 +325,33 @@ public struct LittleArxFeature {
 
 			state.profilePicker = nil
 			state.commandBar.inputRefocusRequest += 1
-			guard state.offersProfilePicker, profileID != state.tab.profileID else { return .none }
+			guard state.offersProfilePicker else { return .none }
+
+			// Back from Incognito, the profile's own pages are listed again, the same profile's too.
+			let wasIncognito = state.opensIncognito
+			state.opensIncognito = false
+			guard profileID != state.tab.profileID || wasIncognito else { return .none }
 
 			return .send(.delegate(.launcherProfileRequested(profileID)))
+		}
+
+		Pullback(\.ui.launcherIncognitoSelected) { state in
+			guard state.profilePicker != nil else { return .none }
+
+			state.profilePicker = nil
+			state.commandBar.inputRefocusRequest += 1
+			guard state.offersProfilePicker, !state.opensIncognito else { return .none }
+
+			// Nothing from a profile: no recent pages, open tabs or favorites, no site icons.
+			state.opensIncognito = true
+			state.launcherSuggestions = []
+			state.commandBar.bangIconProfileID = nil
+			guard state.commandBar.isPresented else { return .none }
+
+			let mode = state.commandBar.mode
+			let query = state.commandBar.query
+			state.commandBarContext = .init(window: state, mode: mode)
+			return .send(.commandBar(.present(mode, query, state.commandCandidates)))
 		}
 
 		Pullback(\.useLauncherProfile) { state, profile in
@@ -504,6 +539,12 @@ public struct LittleArxFeature {
 			case let .command(command):
 				guard command.isEnabled(in: state.commandContext) else { return .none }
 				return .send(.delegate(.command(command, source: context)))
+
+			case let .open(url) where state.isCommandOnly && state.opensIncognito:
+				// An incognito launcher hands the address to a private Little Arx: nothing reaches
+				// this profile's history (DEV-1329).
+				state.invalidateCommandBar()
+				return .merge(.send(.delegate(.openIncognito(url))), .send(.delegate(.close)))
 
 			case let .open(url):
 				// History counts a typed address's visit as typed (DEV-1015).

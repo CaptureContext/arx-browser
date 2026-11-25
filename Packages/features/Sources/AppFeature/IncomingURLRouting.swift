@@ -158,7 +158,12 @@ internal struct IncomingURLRouting {
 						organization: state.workspace,
 						currentSpaceID: request.currentSpaceID,
 						recentSpaceIDs: state.recentSpaceIDs
-					)
+					) + [
+						.incognito(
+							name: String.localized(.appUI.routing.incognito),
+							note: String.localized(.appUI.routing.incognitoNote)
+						),
+					]
 				)
 				return .none
 			}

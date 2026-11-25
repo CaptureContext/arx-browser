@@ -72,6 +72,6 @@ internal struct RoutingProfilePickerView: View {
 
 extension RoutingProfilePicker.Option {
 	fileprivate var runwayOption: RunwayOption {
-		.init(id: id, name: name, spaceName: spaceName, spaceIcon: spaceIcon)
+		.init(id: id, name: name, spaceName: spaceName, spaceIcon: spaceIcon, isIncognito: isIncognito)
 	}
 }
