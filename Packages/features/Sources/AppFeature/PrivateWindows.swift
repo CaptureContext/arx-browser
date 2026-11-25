@@ -88,7 +88,13 @@ internal struct PrivateWindows {
 			let title = String.localized(.appUI.menu.privateTitle)
 			let organization = BrowserOrganization(
 				profiles: [.init(id: profileID, name: title)],
-				spaces: [.init(id: spaceID, profileID: profileID, name: title)]
+				spaces: [.init(
+					id: spaceID,
+					profileID: profileID,
+					name: title,
+					icon: .incognito,
+					appearance: .privateWindow
+				)]
 			)
 			var window = MainFeature.State(
 				organization: organization,

@@ -34,6 +34,37 @@ internal struct BrowserEmptyPageSnapshotTests {
 		try write(view, dark: dark, name: "empty-page-\(dark ? "dark" : "light").png")
 	}
 
+	/// A private window beside an ordinary dark one (25 Nov 2026): near-black chrome, and with the
+	/// sidebar hidden, the page edge to edge under the eyeglasses badge.
+	@Test
+	internal func privateWindow() throws {
+		let view = HStack(spacing: 16) {
+			ForEach([false, true], id: \.self) { isPrivate in
+				VStack(spacing: 16) {
+					page(tint: .default)
+						.padding(8)
+						.background { BrowserChromeBackground(textured: true) }
+					ZStack {
+						BrowserPageGround()
+						BrowserEmptyPage()
+					}
+					.frame(width: 560, height: 320)
+					.overlay(alignment: .topLeading) {
+						if isPrivate { PrivateWindowBadge() }
+					}
+				}
+				.appearanceOverride(isPrivate ? .privateWindow : .init(theme: .dark))
+				.environment(\.browserChromeIsPrivate, isPrivate)
+			}
+		}
+		.environment(\.sidebarIsStatic, true)
+		.padding(16)
+		.background(.black)
+		.fixedSize()
+
+		try write(view, dark: true, name: "private-window.png")
+	}
+
 	/// DEV-1263: the three longest tips with the default keys, held still, each in its full box,
 	/// so a tip too long for it shows clipped.
 	@Test(arguments: [false, true])

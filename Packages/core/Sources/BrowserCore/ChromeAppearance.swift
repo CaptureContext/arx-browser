@@ -267,6 +267,19 @@ public struct ChromePalette: Equatable, Sendable {
 		}
 	}
 
+	/// How much of its lightness a private window's chrome keeps: its stops dimmed towards black, so
+	/// the window reads near-black (25 Nov 2026).
+	public static let privateDimming: Double = 0.45
+
+	/// The same stops nearer black, keeping their color and the step between them.
+	public func dimmed(by factor: Double) -> Self {
+		let factor = min(max(factor, 0), 1)
+		func dim(_ rgb: RGB) -> RGB {
+			.init(red: rgb.red * factor, green: rgb.green * factor, blue: rgb.blue * factor)
+		}
+		return .init(top: dim(top), bottom: dim(bottom))
+	}
+
 	/// How far light stops darken at full intensity, so a vibrant tint has room for color.
 	private static let lightDarkening: Double = 0.04
 

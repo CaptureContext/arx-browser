@@ -236,6 +236,7 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 				transitionKey: store.sidebar.spaceID.rawValue,
 				siteColor: MatchSiteBackground.isEnabled() ? store.siteChromeColor : nil
 			)
+			.environment(\.browserChromeIsPrivate, store.isPrivate)
 	}
 
 	/// The window's sidebar setting, or pinned while a page in full screen shows it (DEV-991).
@@ -409,6 +410,15 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 					// With the sidebar hidden, the page fills the window edge to edge.
 					.padding([.top, .bottom, .trailing], isSidebarPinned ? BrowserMetrics.PageCard.inset : 0)
 					.environment(\.browserPageIsFullBleed, !isSidebarPinned)
+
+					// A private window says so where the sidebar's space would, while it's hidden.
+					.overlay(alignment: .topLeading) {
+						if store.isPrivate, !isSidebarPinned {
+							PrivateWindowBadge()
+								.transition(.opacity)
+						}
+					}
+					.animation(.snappy, value: isSidebarPinned)
 
 					// Under a page in full screen, only the sidebar beside it is there to use.
 					.allowsHitTesting(!showsOnlySidebar)

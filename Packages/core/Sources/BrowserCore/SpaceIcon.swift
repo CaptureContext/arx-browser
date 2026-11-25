@@ -15,6 +15,9 @@ public struct SpaceIcon: RawRepresentable, Hashable, Codable, Sendable {
 	public static let game: Self = .init(symbol: "gamecontroller")
 	public static let plane: Self = .init(symbol: "airplane")
 
+	/// A private window's space, as the pickers mark Incognito.
+	public static let incognito: Self = .init(symbol: "eyeglasses")
+
 	/// What a space with no icon of its own shows (DEV-1251): the dot the collapsed space switcher
 	/// draws. Only for drawing; a space without a chosen icon stores none.
 	public static let dot: Self = .init(symbol: "arx.dot")

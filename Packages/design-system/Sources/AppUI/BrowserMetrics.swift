@@ -2,6 +2,13 @@ import SwiftUI
 
 /// Shared chrome dimensions, in points. Colors live in `BrowserTheme`.
 public enum BrowserMetrics {
+	/// The private window's corner badge while its sidebar is hidden (`PrivateWindowBadge`).
+	public enum PrivateWindowBadge {
+		public static let size: CGFloat = 28
+		public static let symbolSize: CGFloat = 13
+		public static let inset: CGFloat = 10
+	}
+
 	/// The page inset in the tinted window.
 	public enum PageCard {
 		public static let inset: CGFloat = 8

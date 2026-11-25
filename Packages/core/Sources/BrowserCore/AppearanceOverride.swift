@@ -53,6 +53,15 @@ public struct AppearanceOverride: Equatable, Hashable, Codable, Sendable {
 		self.accent = accent
 	}
 
+	/// A private window's look (25 Nov 2026): dark, neutral and plain whatever the app-wide
+	/// appearance is. The window dims it further, near black (`ChromePalette.privateDimming`).
+	public static let privateWindow: Self = .init(
+		theme: .dark,
+		tintIntensity: 0,
+		gradient: .plain,
+		matchesSite: false
+	)
+
 	/// Every chrome setting chosen, as when editing the app-wide appearance.
 	public init(_ appearance: ChromeAppearance) {
 		self.init(

@@ -41,19 +41,26 @@ extension EnvironmentValues {
 	@Entry
 	public var browserAccentIsEnabled: Bool = false
 
+	/// Whether the chrome is a private window's, which dims every surface near black
+	/// (`ChromePalette.privateDimming`).
+	@Entry
+	public var browserChromeIsPrivate: Bool = false
+
 	/// A surface's two stops: the site's color adjusted for legibility while the chrome matches the
 	/// site, the tint's otherwise.
 	internal func browserChromePalette(_ surface: ChromePalette.Surface) -> ChromePalette {
 		let isDark = colorScheme == .dark
-		guard let site = browserChromeSiteColor else {
-			return ChromePalette(tint: browserChromeTint, surface: surface, isDark: isDark)
+		let palette = if let site = browserChromeSiteColor {
+			ChromePalette(
+				site: site,
+				surface: surface,
+				isDark: isDark,
+				increasedContrast: colorSchemeContrast == .increased
+			)
+		} else {
+			ChromePalette(tint: browserChromeTint, surface: surface, isDark: isDark)
 		}
-		return ChromePalette(
-			site: site,
-			surface: surface,
-			isDark: isDark,
-			increasedContrast: colorSchemeContrast == .increased
-		)
+		return browserChromeIsPrivate ? palette.dimmed(by: ChromePalette.privateDimming) : palette
 	}
 }
 
@@ -298,6 +305,9 @@ public struct BrowserChromeBackground: View {
 	@Environment(\.browserChromeInherited)
 	private var inherited
 
+	@Environment(\.browserChromeIsPrivate)
+	private var isPrivate
+
 	@State
 	private var isFullScreen: Bool = false
 
@@ -431,15 +441,17 @@ public struct BrowserChromeBackground: View {
 	}
 
 	private var palette: ChromePalette {
-		guard let siteColor else {
-			return ChromePalette(tint: tint, surface: .sidebar, isDark: colorScheme == .dark)
+		let palette = if let siteColor {
+			ChromePalette(
+				site: siteColor,
+				surface: .sidebar,
+				isDark: colorScheme == .dark,
+				increasedContrast: contrast == .increased
+			)
+		} else {
+			ChromePalette(tint: tint, surface: .sidebar, isDark: colorScheme == .dark)
 		}
-		return ChromePalette(
-			site: siteColor,
-			surface: .sidebar,
-			isDark: colorScheme == .dark,
-			increasedContrast: contrast == .increased
-		)
+		return isPrivate ? palette.dimmed(by: ChromePalette.privateDimming) : palette
 	}
 }
 
