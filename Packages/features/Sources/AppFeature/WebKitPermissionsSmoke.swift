@@ -1,5 +1,6 @@
 #if DEBUG
 import AppKit
+import AVFoundation
 import BrowserCore
 import BrowserEngineClient
 import Foundation
@@ -78,10 +79,27 @@ internal enum WebKitPermissionsSmoke {
 		guard let webView = pages.page(tab.id)?.webView else { throw Failure.noWebKitPage }
 		print("ARX_WEBKIT_PERMISSIONS_SMOKE in WebKit")
 
+		// WebKit asks the system for the microphone before it asks Arx, and an unattended run can't
+		// answer the system's dialog: the request would wait on it, and Arx would see nothing.
+		let system = AVCaptureDevice.authorizationStatus(for: .audio)
+		guard system == .authorized else {
+			throw Failure.timedOut(
+				"Arx Dev has no system microphone permission (status \(system.rawValue)), which WebKit asks for "
+				+ "before Arx's prompt. Allow it once in System Settings › Privacy & Security › Microphone"
+			)
+		}
+
 		// 1. Arx's prompt, answered Block.
 		_ = try await webView.evaluateJavaScript("window.askMicrophone(); true")
-		try await wait("The microphone request showed no prompt") {
-			store.pagePermissionPrompts.contains { $0.tabID == tab.id && $0.isRevealed }
+		do {
+			try await wait("The microphone request showed no prompt") {
+				store.pagePermissionPrompts.contains { $0.tabID == tab.id && $0.isRevealed }
+			}
+		} catch {
+			// The fixture titles the page with the request's error, so a refusal WebKit made before
+			// asking Arx (the system's own microphone permission, say) reads apart from a lost prompt.
+			let prompts = store.pagePermissionPrompts.filter { $0.tabID == tab.id }.map(\.isRevealed)
+			throw Failure.timedOut("The microphone request showed no prompt: page title \(webView.title ?? "none"), prompts revealed \(prompts)")
 		}
 		guard let prompt = store.pagePermissionPrompts.first(where: { $0.tabID == tab.id }) else {
 			throw Failure.timedOut("The prompt went away")
