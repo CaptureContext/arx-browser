@@ -699,8 +699,10 @@ public enum BrowserMetrics {
 			/// Profiles ⌘1–⌘9 open.
 			public static let numberedRows: Int = 9
 
-			/// Room around the Runway for its shadow inside the borderless panel.
-			public static let shadowInset: CGFloat = 24
+			/// Room around the Runway for its shadow inside the borderless panel: the shadow's blur
+			/// (`FloatingSidebar.shadow`, 20 pt dropped 4 pt) fades out about twice its radius away,
+			/// and 24 pt cut it off at the panel's edge.
+			public static let shadowInset: CGFloat = 48
 		}
 
 		/// The command-only panel that opens before a page exists.
