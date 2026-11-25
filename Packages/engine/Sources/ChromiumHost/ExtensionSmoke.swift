@@ -198,6 +198,18 @@ internal final class ExtensionSmoke: NSObject, NSWindowDelegate {
 			count: 1
 		)
 		diagnostic("ARX_EXTENSION_SMOKE_POPUP_WINDOW")
+		phase("pageless-popup")
+		let bareProfile = UUID()
+		let bare = try await makePage(profile: bareProfile)
+		try await ExtensionPagelessPopupSmoke.run(
+			runtime: runtime,
+			profileID: secondProfile,
+			otherProfileID: bareProfile,
+			privateProfileID: nil,
+			extensionID: extensionID
+		)
+		_ = bare
+		diagnostic("ARX_EXTENSION_SMOKE_PAGELESS_POPUP")
 
 		// Every action phase above checked the native button draws nothing (DEV-849).
 		diagnostic("ARX_EXTENSION_SMOKE_BUTTON_INVISIBLE")
@@ -247,6 +259,15 @@ internal final class ExtensionSmoke: NSObject, NSWindowDelegate {
 		let privateWindowID = UUID()
 		try runtime.preparePrivateProfile(privateWindowID, followingDownloadsOf: firstProfile)
 		let privateWindow = try await makePage(profile: privateWindowID)
+		// DEV-1371: a private profile lists no extension popups and opens none with no page,
+		// even one allowed in private windows.
+		guard runtime.extensionPopupsWithoutPage(in: privateWindowID).isEmpty
+		else { throw Failure.privateProfile }
+		do {
+			try runtime.openExtensionPopupWithoutPage(extensionID, in: privateWindowID, placement: .centered)
+			throw Failure.privateProfile
+		} catch let error as ChromiumExtensionActionFailure where error == .unavailable {}
+		diagnostic("ARX_EXTENSION_SMOKE_PAGELESS_POPUP_PRIVATE")
 		try privateWindow.navigate(to: url)
 		try await wait(privateWindow, titlePrefix: "ARX_EXTENSION_READY:worker=true:dnr=true:count=")
 		try await ExtensionPrivateSmoke.runAllowed(
