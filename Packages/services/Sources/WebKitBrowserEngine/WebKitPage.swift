@@ -130,6 +130,18 @@ public final class WebKitPage: NSObject {
 	/// script opened (DEV-1365).
 	internal var onCloseRequest: (@MainActor () -> Void)?
 
+	/// What the page plays now, from its media script (DEV-1366); nil when it plays nothing.
+	public internal(set) var media: WebKitPageMedia?
+
+	/// Where that media was at its last report.
+	public internal(set) var mediaPosition: WebKitPageMediaPosition?
+
+	/// Hears each change to `media`.
+	internal var onMedia: (@MainActor (WebKitPageMedia?) -> Void)?
+
+	/// Counts the main frame's documents, so each document's media is a track of its own.
+	internal var mediaDocument: UInt64 = 1
+
 	internal convenience init(
 		tabID: Tab.ID,
 		profileID: Profile.ID,
@@ -174,6 +186,7 @@ public final class WebKitPage: NSObject {
 		webView.allowsMagnification = true
 		webView.autoresizingMask = [.width, .height]
 		watchTypedInput()
+		watchMedia()
 		observe()
 	}
 
@@ -311,6 +324,7 @@ public final class WebKitPage: NSObject {
 	public func close() {
 		observations = []
 		stopWatchingTypedInput()
+		stopWatchingMedia()
 		webView.stopLoading()
 		webView.navigationDelegate = nil
 		webView.uiDelegate = nil
@@ -575,6 +589,7 @@ extension WebKitPage: WKNavigationDelegate {
 		historySwipe?.invalidate()
 		applySiteZoom()
 		didCommitDocument()
+		mediaDocumentCommitted()
 
 		// The committed document opens windows as its own site's pop-ups setting says (DEV-1362),
 		// before any of its scripts run.

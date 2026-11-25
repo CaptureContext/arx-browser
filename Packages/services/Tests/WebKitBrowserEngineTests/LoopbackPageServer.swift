@@ -4,16 +4,27 @@ import Synchronization
 
 /// A loopback HTTP server for page tests (DEV-1362): answers each path with its HTML, and an empty
 /// page for any other, so a page has a real `http://127.0.0.1` origin, which site settings and
-/// secure-context APIs need and a `data:` page lacks.
+/// secure-context APIs need and a `data:` page lacks. A file (DEV-1366) answers with its type and
+/// byte ranges, as WebKit's media loader asks for them.
 internal final class LoopbackPageServer: @unchecked Sendable {
+	internal struct File: Sendable {
+		internal var type: String
+		internal var data: Data
+	}
+
 	private let pages: [String: String]
+	private let files: [String: File]
 	private let listener: NWListener
 	private let queue: DispatchQueue = .init(label: "LoopbackPageServer")
 	private let lock: NSLock = .init()
 	private var paths: [String] = []
 
-	internal init(pages: [String: String]) throws {
+	internal init(
+		pages: [String: String],
+		files: [String: File] = [:]
+	) throws {
 		self.pages = pages
+		self.files = files
 		self.listener = try NWListener(using: .tcp, on: .any)
 	}
 
@@ -77,16 +88,50 @@ internal final class LoopbackPageServer: @unchecked Sendable {
 		to head: String,
 		on connection: NWConnection
 	) {
-		let path = head.components(separatedBy: "\r\n").first?
-			.split(separator: " ").dropFirst().first.map(String.init) ?? "/"
+		let lines = head.components(separatedBy: "\r\n")
+		let path = lines.first?.split(separator: " ").dropFirst().first.map(String.init) ?? "/"
 		lock.withLock { paths.append(path) }
-		let body = Data((pages[path] ?? "<!doctype html><title>empty</title>").utf8)
-		var response = "HTTP/1.1 200 OK\r\n"
-		response += "Content-Type: text/html; charset=utf-8\r\n"
+		var response: String
+		let body: Data
+		if let file = files[path] {
+			let range = lines.lazy
+				.first { $0.lowercased().hasPrefix("range: bytes=") }
+				.flatMap { Self.range($0, count: file.data.count) }
+			if let range {
+				body = file.data.subdata(in: range)
+				response = "HTTP/1.1 206 Partial Content\r\n"
+				response += "Content-Range: bytes \(range.lowerBound)-\(range.upperBound - 1)/\(file.data.count)\r\n"
+			} else {
+				body = file.data
+				response = "HTTP/1.1 200 OK\r\n"
+			}
+			response += "Content-Type: \(file.type)\r\n"
+			response += "Accept-Ranges: bytes\r\n"
+		} else {
+			body = Data((pages[path] ?? "<!doctype html><title>empty</title>").utf8)
+			response = "HTTP/1.1 200 OK\r\n"
+			response += "Content-Type: text/html; charset=utf-8\r\n"
+		}
 		response += "Content-Length: \(body.count)\r\n"
 		response += "Connection: close\r\n\r\n"
 		var data = Data(response.utf8)
 		data.append(body)
 		connection.send(content: data, isComplete: true, completion: .contentProcessed { _ in connection.cancel() })
+	}
+
+	/// The byte range a `Range: bytes=a-b` line asks for, within `count` bytes.
+	private static func range(
+		_ line: String,
+		count: Int
+	) -> Range<Int>? {
+		let spec = line.split(separator: "=", maxSplits: 1).last.map(String.init) ?? ""
+		let parts = spec.split(separator: "-", omittingEmptySubsequences: false).map { Int($0.trimmingCharacters(in: .whitespaces)) }
+		guard parts.count == 2, count > 0 else { return nil }
+
+		let start = parts[0] ?? max(count - (parts[1] ?? count), 0)
+		let end = parts[0] == nil ? count - 1 : min(parts[1] ?? count - 1, count - 1)
+		guard start <= end, start < count else { return nil }
+
+		return start ..< end + 1
 	}
 }

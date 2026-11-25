@@ -354,6 +354,18 @@ extension BrowserWindow {
 						baseURL: baseURL
 					)
 				}
+
+				// DEV-1366, overnight only: a WebKit page's media among the media sources.
+				if environment["ARX_WEBKIT_MEDIA_SMOKE"] == "1" {
+					smokeStage = "WebKitMediaSmoke"
+					try await WebKitMediaSmoke.run(
+						store: store,
+						engine: pageRouter.client,
+						pageEngines: pageRouter.pageEngines,
+						pages: pageRouter.pages,
+						baseURL: baseURL
+					)
+				}
 				#endif
 				smokeStage = "validateDownloads"
 				try await validateDownloads()

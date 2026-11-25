@@ -52,6 +52,15 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 	/// engine, the helper app or the script is missing; those sites then open in WebKit.
 	private var fairPlay: FairPlayBridge?
 
+	/// The FairPlay helper's track in a Chromium tab (DEV-1147) and the media of WebKit pages
+	/// (DEV-1366), which share the engine's outside media.
+	private var fairPlayMedia: [BrowserCore.Tab.ID: OutsideChromiumMedia] = [:] {
+		didSet { publishOutsideMedia() }
+	}
+	private var webKitMedia: [BrowserCore.Tab.ID: OutsideChromiumMedia] = [:] {
+		didSet { publishOutsideMedia() }
+	}
+
 	/// The bridged sites whose track failed this run: they open in WebKit pages until quit.
 	private var fairPlayFallbacks: Set<String> = []
 	internal let capabilities: BrowserCapabilities
@@ -975,6 +984,21 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 		// through the router as a Chromium page's is through the engine.
 		pageRouter.onPagePermissionPrompt = { [weak store] tabID, token in
 			store?.send(.event(.pagePermissionPromptChanged(tabID, token)))
+		}
+
+		// A WebKit page's media joins the media sources as an outside track (DEV-1366): the
+		// sidebar's player, the Media list and Picture in Picture see it, and their controls reach
+		// the page. A private page's stays out, as a private Chromium tab's.
+		pageRouter.onPageMedia = { [weak self] tabID, profileID, isPrivate, media in
+			self?.showWebKitMedia(media, of: tabID, profile: profileID, isPrivate: isPrivate)
+		}
+		engine.outsideMediaPosition = { [weak pageRouter] tabID in
+			pageRouter?.mediaPosition(tabID).map {
+				.init(position: $0.position, duration: $0.duration, playbackRate: $0.playbackRate, isMuted: $0.isMuted)
+			}
+		}
+		engine.performOutsideMedia = { [weak self] tabID, action, position in
+			self?.performOutsideMedia(action, at: position, in: tabID) ?? false
 		}
 
 		// Web notifications (DEV-885): a click shows the site's tab, the one its service worker
@@ -2571,9 +2595,6 @@ extension BrowserWindow {
 		bridge.onTrackChange = { [weak self] track in
 			self?.showFairPlayTrack(track)
 		}
-		engine.performOutsideMedia = { [weak bridge] tab, action in
-			bridge?.control(action, tab: tab) ?? false
-		}
 		let started = engine.setPageMediaBridge(origins: FairPlayInChromium.origins, script: script) { [weak bridge] message in
 			bridge?.receive(.init(tabID: message.tabID, document: message.document, text: message.text, isPrivate: message.isPrivate))
 		}
@@ -2588,11 +2609,11 @@ extension BrowserWindow {
 
 	private func showFairPlayTrack(_ track: FairPlayBridge.Track?) {
 		guard let track else {
-			engine.outsideMedia = [:]
+			fairPlayMedia = [:]
 			return
 		}
 
-		engine.outsideMedia = [
+		fairPlayMedia = [
 			track.tabID: .init(
 				track: UInt64(max(track.number, 0)),
 				title: track.metadata.title,
@@ -2602,6 +2623,58 @@ extension BrowserWindow {
 				actions: [.play, .pause, .nextTrack, .previousTrack]
 			),
 		]
+	}
+
+	private func showWebKitMedia(
+		_ media: WebKitPageMedia?,
+		of tabID: BrowserCore.Tab.ID,
+		profile: Profile.ID,
+		isPrivate: Bool
+	) {
+		guard let media, !isPrivate else {
+			webKitMedia[tabID] = nil
+			return
+		}
+
+		webKitMedia[tabID] = .init(
+			profileID: profile,
+			track: media.track,
+			title: media.title,
+			artist: media.artist,
+			site: engine.client.snapshot(tabID)?.navigation.url.flatMap(MediaSite.init(url:))
+			?? pageRouter.client.snapshot(tabID)?.navigation.url.flatMap(MediaSite.init(url:)),
+			playback: media.isPlaying ? .playing : .paused,
+			actions: media.actions,
+			hasVideo: media.hasVideo,
+			isInPictureInPicture: media.isInPictureInPicture
+		)
+	}
+
+	private func publishOutsideMedia() {
+		engine.outsideMedia = fairPlayMedia.merging(webKitMedia) { _, webKit in webKit }
+	}
+
+	/// A control for an outside track: a WebKit page's media takes it from its own script, the
+	/// FairPlay helper's track from Spotify's player.
+	private func performOutsideMedia(
+		_ action: BrowserMediaSource.Action,
+		at position: Double?,
+		in tabID: BrowserCore.Tab.ID
+	) -> Bool {
+		guard webKitMedia[tabID] != nil else { return fairPlay?.control(action, tab: tabID) ?? false }
+
+		let control: WebKitPageMediaControl
+		switch action {
+		case .play: control = .play
+		case .pause: control = .pause
+		case .seek:
+			guard let position else { return false }
+			control = .seek(position)
+		case .enterPictureInPicture, .enterAutomaticPictureInPicture: control = .enterPictureInPicture
+		case .exitPictureInPicture: control = .exitPictureInPicture
+		case .nextTrack, .previousTrack, .toggleMicrophone, .toggleCamera, .hangUp: return false
+		}
+		return pageRouter.controlMedia(tabID, control)
 	}
 
 	/// Tells every window's site menu which FairPlay sites stay in Chromium, as the router has

@@ -42,6 +42,14 @@ public final class PageEngineRouter {
 	/// handles it as a Chromium page's request: a Little Arx it shows closes.
 	public var onPageCloseRequest: (@MainActor (Tab.ID) -> Void)?
 
+	/// What a tab's WebKit page plays now, or nil when it stopped playing or the page went
+	/// (DEV-1366), with the tab's profile and whether it's private. The app shows it among the
+	/// media sources, as a Chromium page's media session.
+	public var onPageMedia: (@MainActor (Tab.ID, Profile.ID, Bool, WebKitPageMedia?) -> Void)?
+
+	/// Tabs whose WebKit page last reported media, so its going away is reported once.
+	internal var mediaTabs: Set<Tab.ID> = []
+
 	/// A WebKit page's camera or microphone prompt for a tab (DEV-1362): its token, or 0 when it
 	/// went away. The app shows it as it shows a Chromium page's and answers through the client.
 	public var onPagePermissionPrompt: (@MainActor (Tab.ID, UInt64) -> Void)?
@@ -646,6 +654,7 @@ public final class PageEngineRouter {
 		let wasWebKit = engine(id) == .webKit
 		sitePermissions.withdraw(id)
 		pages.close(id)
+		mediaChanged(id, profile: tabs[id]?.profileID, isPrivate: false, to: nil)
 		engines[id] = nil
 		tabs[id] = nil
 		revisions[id] = nil
@@ -829,6 +838,9 @@ public final class PageEngineRouter {
 			self.onNewTab?(tab.id, url, isPageRequest)
 		}
 		page.onCloseRequest = { [weak self] in self?.onPageCloseRequest?(tab.id) }
+		page.onMedia = { [weak self] media in
+			self?.mediaChanged(tab.id, profile: tab.profileID, isPrivate: isPrivate, to: media)
+		}
 		page.onReturnToChromium = { [weak self] in self?.returnToChromium(tab.id) }
 		page.onForwardToChromium = { [weak self] in self?.forwardToChromium(tab.id) }
 		connectSitePermissions(page, tab: tab, isPrivate: isPrivate)
@@ -1184,6 +1196,7 @@ public final class PageEngineRouter {
 		if let view = pages.page(id)?.webView { view.removeFromSuperview() }
 		sitePermissions.withdraw(id)
 		pages.close(id)
+		mediaChanged(id, profile: tabs[id]?.profileID, isPrivate: false, to: nil)
 		ensureForwarder(id)
 		if let host = hosts[id]?.view { chromiumSurface.attach(id, host) }
 		tab.restoration.url = url
@@ -1658,3 +1671,41 @@ private struct WeakView {
 /// (`log stream --predicate 'subsystem == "dev.capturecontext.arx" AND category == "FairPlay"'`).
 /// Never a page's address.
 private let log: Logger = .init(subsystem: "dev.capturecontext.arx", category: "FairPlay")
+
+// MARK: - Media (DEV-1366)
+
+extension PageEngineRouter {
+	/// Hands `control` to the media of the tab's WebKit page. False when it plays nothing.
+	public func controlMedia(
+		_ id: Tab.ID,
+		_ control: WebKitPageMediaControl
+	) -> Bool {
+		pages.page(id)?.control(control) ?? false
+	}
+
+	/// Where the media of the tab's WebKit page is now, run on from its last report.
+	public func mediaPosition(_ id: Tab.ID) -> WebKitPageMediaPosition? {
+		guard let page = pages.page(id), let position = page.mediaPosition else { return nil }
+
+		var now = position
+		now.position = position.position(isPlaying: page.media?.isPlaying ?? false)
+		return now
+	}
+
+	/// Passes a page's media on, and its going away once.
+	internal func mediaChanged(
+		_ id: Tab.ID,
+		profile: Profile.ID?,
+		isPrivate: Bool,
+		to media: WebKitPageMedia?
+	) {
+		guard let media, let profile else {
+			guard mediaTabs.remove(id) != nil, let profile else { return }
+
+			onPageMedia?(id, profile, isPrivate, nil)
+			return
+		}
+		mediaTabs.insert(id)
+		onPageMedia?(id, profile, isPrivate, media)
+	}
+}

@@ -114,9 +114,12 @@ public final class ChromiumBrowserEngine {
 		didSet { mediaService?.setOutside(outsideMedia) }
 	}
 
-	/// DEV-1147. Hands a control for a tab's outside track to its page's own player; false when the
-	/// tab has none.
-	public var performOutsideMedia: (@MainActor @Sendable (Tab.ID, BrowserMediaSource.Action) -> Bool)?
+	/// DEV-1147. Hands a control for a tab's outside track to its page's own player, with a seek's
+	/// target in seconds; false when the tab has none.
+	public var performOutsideMedia: (@MainActor @Sendable (Tab.ID, BrowserMediaSource.Action, Double?) -> Bool)?
+
+	/// DEV-1366. Where the outside track of a tab Chromium has no page for (a WebKit page's) is now.
+	public var outsideMediaPosition: (@MainActor @Sendable (Tab.ID) -> OutsideChromiumMediaPosition?)?
 	internal let enableAuthorizedClosing: Bool
 	internal var sessionRevisions: [Tab.ID: UInt64] = [:]
 #if DEBUG
