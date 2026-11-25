@@ -373,7 +373,6 @@ internal struct WebKitSiteAccessTests {
 			profileID: .init(rawValue: UUID()),
 			isPrivate: true,
 			dataStore: .nonPersistent(),
-			returnsToChromium: false,
 			swipes: false
 		)
 		defer { page.close() }
@@ -463,7 +462,6 @@ private final class SiteAccessFixture {
 			profileID: profile,
 			isPrivate: false,
 			dataStore: .nonPersistent(),
-			returnsToChromium: false,
 			swipes: false
 		)
 		page.pasteboard = NSPasteboard(name: .init("arx-site-access-\(UUID().uuidString)"))

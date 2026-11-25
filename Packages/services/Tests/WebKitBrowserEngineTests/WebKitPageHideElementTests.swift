@@ -38,7 +38,7 @@ internal struct WebKitPageHideElementTests {
 		let server = try LoopbackPageServer(pages: ["/": Self.html])
 		let base = try await server.start()
 		let tab = Tab(id: .init(rawValue: UUID()), profileID: profile, restoration: .init(title: "", url: base))
-		let page = pages.make(tab, isPrivate: isPrivate, returnsToChromium: false)
+		let page = pages.make(tab, isPrivate: isPrivate)
 		page.load(base.appending(path: "/"))
 		try await waitForLoad(page)
 		return (page, server)

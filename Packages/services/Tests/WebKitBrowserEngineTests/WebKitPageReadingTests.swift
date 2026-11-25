@@ -56,7 +56,6 @@ internal struct WebKitPageReadingTests {
 			profileID: .init(rawValue: UUID()),
 			isPrivate: false,
 			dataStore: .nonPersistent(),
-			returnsToChromium: false,
 			swipes: false
 		)
 		page.webView.frame = .init(x: 0, y: 0, width: 800, height: 600)
@@ -240,7 +239,7 @@ internal struct WebKitPageReadingTests {
 			profileID: profile,
 			restoration: .init(title: "", url: URL(string: "https://www.netflix.com")!)
 		)
-		let page = pages.make(tab, isPrivate: false, returnsToChromium: false)
+		let page = pages.make(tab, isPrivate: false)
 		defer { pages.close(tab.id) }
 
 		let netflix = try #require(URL(string: "https://www.netflix.com/browse"))
@@ -254,8 +253,7 @@ internal struct WebKitPageReadingTests {
 		// A page made afterwards follows it too.
 		let later = pages.make(
 			Tab(id: .init(rawValue: UUID()), profileID: profile, restoration: .init(title: "", url: news)),
-			isPrivate: false,
-			returnsToChromium: false
+			isPrivate: false
 		)
 		defer { pages.close(later.tabID) }
 		#expect(later.darkens(news))
