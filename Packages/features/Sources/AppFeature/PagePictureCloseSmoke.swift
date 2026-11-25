@@ -142,7 +142,13 @@ internal enum PagePictureCloseSmoke {
 		store: StoreOf<AppFeature>
 	) async throws -> NSWindow {
 		if byCommand {
-			store.send(.ui(.command(.pagePictureInPicture, .window(store.main.id, paneID: store.main.viewer.activePaneID))))
+			// A command the window's context doesn't enable yet does nothing; right after the page
+			// loads it sometimes isn't (as with Hide Element's key).
+			let target = AppFeature.CommandTarget.window(store.main.id, paneID: store.main.viewer.activePaneID)
+			try await HandCheckSmoke.wait("Picture in Picture is enabled") {
+				store.state.commandContext(for: target).map { BrowserCommand.pagePictureInPicture.isEnabled(in: $0) } == true
+			}
+			store.send(.ui(.command(.pagePictureInPicture, target)))
 		} else {
 			store.send(.pictureInPicture(.ui(.presentTabInPictureInPicture(tab, windowID: store.main.id))))
 		}
