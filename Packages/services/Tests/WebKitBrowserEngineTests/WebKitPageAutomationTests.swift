@@ -214,9 +214,15 @@ internal struct WebKitPageAutomationTests {
 		#expect(clicked.failure == nil)
 		#expect(try await evaluate("document.getElementById('status').textContent", on: loaded.page) == "Clicked")
 
-		// The same operation returns its first receipt and doesn't click again.
-		let replayed = await loaded.clients.interaction.clickAuthorized(request, result) { true }
-		#expect(replayed == clicked)
+		// The same operation returns its first receipt every time and doesn't click again. A replay
+		// returns before it reaches the page, so many cost nothing; JSONEncoder's key order varied
+		// in a few in a thousand encodings, which once made an identical replay another operation.
+		var replays: [AutomationClickResult] = []
+		for _ in 0 ..< 2_000 {
+			replays.append(await loaded.clients.interaction.clickAuthorized(request, result) { true })
+		}
+		#expect(replays.allSatisfy { $0 == clicked })
+		#expect(try await evaluate("document.getElementById('status').textContent", on: loaded.page) == "Clicked")
 
 		// Another operation on the used snapshot is refused; the DOM changed besides.
 		var another = request
