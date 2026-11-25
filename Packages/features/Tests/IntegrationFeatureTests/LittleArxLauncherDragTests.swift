@@ -73,7 +73,7 @@ internal struct LittleArxLauncherDragRegionTests {
 	@Test
 	internal func theWholeLauncherBarStartsADrag() {
 		let launcher = LittleArxPanel.dragHeader(commandOnly: true, contentHeight: 420, isPageFullScreen: false)
-		expectNoDifference(launcher, .init(height: 420))
+		expectNoDifference(launcher, .init(height: 420, dragsFieldsBesideText: true))
 	}
 
 	@Test

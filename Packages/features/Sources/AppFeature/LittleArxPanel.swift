@@ -224,9 +224,10 @@ internal final class LittleArxPanel: NSPanel, PagePictureInPictureMoving {
 		) { return }
 
 		// The launcher bar is all header (DEV-1348): a press anywhere on it that turns into a drag
-		// moves it, on a result, a floating control or the field's padding alike, while a click
-		// still selects and the text being edited still selects text. The bar's own background
-		// view covered only the strips between them, which a person never found.
+		// moves it, on a result, a floating control or the search field beside its text alike,
+		// while a click still selects or places the caret and a drag on the typed text still
+		// selects it. The bar's own background view covered only the strips between them, which
+		// a person never found.
 		let header: WindowControlDrag.Header = Self.dragHeader(
 			commandOnly: commandOnly,
 			contentHeight: contentView?.bounds.height ?? frame.height,
@@ -258,7 +259,7 @@ internal final class LittleArxPanel: NSPanel, PagePictureInPictureMoving {
 		isPageFullScreen: Bool
 	) -> WindowControlDrag.Header {
 		commandOnly
-		? .init(height: contentHeight)
+		? .init(height: contentHeight, dragsFieldsBesideText: true)
 		: .init(height: BrowserMetrics.LittleArx.toolbarHeight, isHidden: isPageFullScreen)
 	}
 

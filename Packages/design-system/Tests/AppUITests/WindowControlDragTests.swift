@@ -1,6 +1,8 @@
-import AppUI
+import AppKit
 import CoreGraphics
 import Testing
+
+@testable import AppUI
 
 /// A drag from a floating window's header controls moves the window, and its release never
 /// triggers the control (DEV-1247).
@@ -66,5 +68,64 @@ internal struct WindowControlDragTests {
 		_ = drag.mouseDown(at: .init(x: 500, y: 500), onHeader: false)
 		#expect(drag.mouseDragged(to: .init(x: 40, y: 0)) == .deliver)
 		#expect(!drag.isTracking)
+	}
+
+	// MARK: - A field beside its text (DEV-1348)
+
+	private static let held = WindowControlDrag.HeldPress(location: .init(x: 30, y: 12), clickCount: 1)
+
+	@Test
+	internal func aHeldPressReachesNothingWhileItMoves() {
+		var drag = WindowControlDrag()
+
+		#expect(drag.mouseDown(at: .zero, onHeader: true, holding: Self.held) == .hold)
+		#expect(drag.mouseDragged(to: .init(x: 2, y: 1)) == .hold)
+		#expect(drag.isTracking)
+	}
+
+	@Test
+	internal func aHeldPressThatMovesDragsTheWindowAndTheFieldNeverSeesIt() {
+		var drag = WindowControlDrag()
+
+		_ = drag.mouseDown(at: .init(x: 10, y: 10), onHeader: true, holding: Self.held)
+		#expect(drag.mouseDragged(to: .init(x: 30, y: 10)) == .startDrag(from: .init(x: 10, y: 10)))
+		#expect(drag.mouseUp() == .drop)
+		#expect(!drag.isTracking)
+	}
+
+	@Test
+	internal func aHeldClickHandsTheFieldItsPressThenTheRelease() {
+		var drag = WindowControlDrag()
+
+		_ = drag.mouseDown(at: .zero, onHeader: true, holding: Self.held)
+		_ = drag.mouseDragged(to: .init(x: 1, y: 1))
+		#expect(drag.mouseUp() == .releaseHeld(Self.held))
+		#expect(!drag.isTracking)
+	}
+
+	@Test
+	internal func aPressOffTheHeaderIsNeverHeld() {
+		var drag = WindowControlDrag()
+
+		#expect(drag.mouseDown(at: .zero, onHeader: false, holding: Self.held) == .deliver)
+		#expect(drag.mouseUp() == .deliver)
+	}
+
+	@Test
+	@MainActor
+	internal func onlyTheTypedTextIsText() {
+		let field = NSTextField(frame: .init(x: 0, y: 0, width: 400, height: 30))
+		field.font = .systemFont(ofSize: 15)
+		let window = NSWindow(contentRect: field.frame, styleMask: [.borderless], backing: .buffered, defer: true)
+		window.contentView?.addSubview(field)
+		let title = field.cell?.titleRect(forBounds: field.bounds) ?? field.bounds
+
+		#expect(!WindowControlDrag.isOnText(field, at: .init(x: title.minX + 2, y: 15)), "An empty field has no text")
+
+		field.stringValue = "arxbrowser"
+		let width = field.attributedStringValue.size().width
+		#expect(WindowControlDrag.isOnText(field, at: .init(x: title.minX + width / 2, y: 15)))
+		#expect(!WindowControlDrag.isOnText(field, at: .init(x: title.minX + width + 40, y: 15)))
+		#expect(!WindowControlDrag.isOnText(field, at: .init(x: 390, y: 15)))
 	}
 }

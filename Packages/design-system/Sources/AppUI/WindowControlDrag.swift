@@ -7,6 +7,11 @@ import AppKit
 /// Little Arx and Page PiP both run their header's mouse events through one of these from
 /// `sendEvent(_:)`, so the two windows can't drift apart again. The decisions are plain values,
 /// tested on their own; `filter(_:in:)` is the AppKit glue.
+///
+/// A text field runs a tracking loop of its own once it has a press, which would take the drag
+/// away. Where the header lets fields move the window (the launcher bar), a press on a field
+/// beside its text is held back instead: past `threshold` it moves the window, and a click hands
+/// the field its press and release then, so it still places the caret.
 public struct WindowControlDrag: Equatable, Sendable {
 	/// How far the mouse travels, in points, before a press becomes a drag.
 	public static let threshold: CGFloat = 4
@@ -14,6 +19,13 @@ public struct WindowControlDrag: Equatable, Sendable {
 	public enum Decision: Equatable, Sendable {
 		/// The window handles the event as usual.
 		case deliver
+
+		/// A press held back from a text field until it's known to be a click or a drag: nothing
+		/// gets the event yet.
+		case hold
+
+		/// A held press ended without moving: the field gets the press, then this release.
+		case releaseHeld(HeldPress)
 
 		/// The press became a drag that started at this screen point: the control's press is
 		/// cancelled and the window moves.
@@ -23,9 +35,34 @@ public struct WindowControlDrag: Equatable, Sendable {
 		case drop
 	}
 
+	/// A press held back from a text field, kept as values so it can be sent again.
+	public struct HeldPress: Equatable, Sendable {
+		/// Where it landed, in the window's coordinates.
+		public var location: CGPoint
+		public var timestamp: TimeInterval
+		public var modifierFlags: UInt
+		public var clickCount: Int
+		public var eventNumber: Int
+
+		public init(
+			location: CGPoint,
+			timestamp: TimeInterval = 0,
+			modifierFlags: UInt = 0,
+			clickCount: Int = 1,
+			eventNumber: Int = 0
+		) {
+			self.location = location
+			self.timestamp = timestamp
+			self.modifierFlags = modifierFlags
+			self.clickCount = clickCount
+			self.eventNumber = eventNumber
+		}
+	}
+
 	private enum Phase: Equatable, Sendable {
 		case idle
 		case pressed(at: CGPoint)
+		case held(at: CGPoint, HeldPress)
 		case dragging
 	}
 
@@ -36,13 +73,23 @@ public struct WindowControlDrag: Equatable, Sendable {
 	/// Whether a press is being watched or a drag is under way.
 	public var isTracking: Bool { phase != .idle }
 
-	/// A press at `point`, in screen coordinates. Only a press on the header is watched.
+	/// A press at `point`, in screen coordinates. Only a press on the header is watched; one that
+	/// comes with `held` is kept from the window until it's a click or a drag.
 	public mutating func mouseDown(
 		at point: CGPoint,
-		onHeader: Bool
+		onHeader: Bool,
+		holding held: HeldPress? = nil
 	) -> Decision {
-		phase = onHeader ? .pressed(at: point) : .idle
-		return .deliver
+		guard onHeader else {
+			phase = .idle
+			return .deliver
+		}
+		guard let held else {
+			phase = .pressed(at: point)
+			return .deliver
+		}
+		phase = .held(at: point, held)
+		return .hold
 	}
 
 	/// The mouse moved to `point` with the button down.
@@ -56,6 +103,11 @@ public struct WindowControlDrag: Equatable, Sendable {
 			phase = .dragging
 			return .startDrag(from: start)
 
+		case let .held(start, _):
+			guard hypot(point.x - start.x, point.y - start.y) >= Self.threshold else { return .hold }
+			phase = .dragging
+			return .startDrag(from: start)
+
 		case .dragging:
 			return .drop
 		}
@@ -65,7 +117,11 @@ public struct WindowControlDrag: Equatable, Sendable {
 	/// release leaves the drag to end with the next press.
 	public mutating func mouseUp() -> Decision {
 		defer { phase = .idle }
-		return phase == .dragging ? .drop : .deliver
+		switch phase {
+		case .dragging: return .drop
+		case let .held(_, press): return .releaseHeld(press)
+		case .idle, .pressed: return .deliver
+		}
 	}
 }
 
@@ -78,12 +134,19 @@ extension WindowControlDrag {
 		/// The window shows no header now (page full screen, the launcher bar).
 		public var isHidden: Bool
 
+		/// A press on a text field beside its text moves the window when dragged, as anywhere
+		/// else on the header; a press on the text itself still selects it. Off, a field the
+		/// person is typing in never moves the window.
+		public var dragsFieldsBesideText: Bool
+
 		public init(
 			height: CGFloat,
-			isHidden: Bool = false
+			isHidden: Bool = false,
+			dragsFieldsBesideText: Bool = false
 		) {
 			self.height = height
 			self.isHidden = isHidden
+			self.dragsFieldsBesideText = dragsFieldsBesideText
 		}
 	}
 
@@ -105,7 +168,23 @@ extension WindowControlDrag {
 		switch event.type {
 		case .leftMouseDown:
 			let point = window.convertPoint(toScreen: event.locationInWindow)
-			return mouseDown(at: point, onHeader: isOnHeader(event, in: window, header: header)) == .deliver
+			switch place(of: event, in: window, header: header) {
+			case .off:
+				return mouseDown(at: point, onHeader: false) == .deliver
+
+			case .header:
+				return mouseDown(at: point, onHeader: true) == .deliver
+
+			case .fieldBesideText:
+				let held = HeldPress(
+					location: event.locationInWindow,
+					timestamp: event.timestamp,
+					modifierFlags: event.modifierFlags.rawValue,
+					clickCount: event.clickCount,
+					eventNumber: event.eventNumber
+				)
+				return mouseDown(at: point, onHeader: true, holding: held) == .deliver
+			}
 
 		case .leftMouseDragged:
 			switch mouseDragged(to: NSEvent.mouseLocation) {
@@ -120,12 +199,26 @@ extension WindowControlDrag {
 				move(event, start)
 				return false
 
-			case .drop:
+			case .drop, .hold, .releaseHeld:
 				return false
 			}
 
 		case .leftMouseUp:
-			return mouseUp() == .deliver
+			switch mouseUp() {
+			case let .releaseHeld(press):
+				// The field's own tracking loop reads the release from the queue, so it goes back
+				// there before the field gets its press.
+				guard let down = Self.press(press, in: window) else { return true }
+				NSApp.postEvent(event, atStart: true)
+				send(down)
+				return false
+
+			case .deliver:
+				return true
+
+			case .hold, .startDrag, .drop:
+				return false
+			}
 
 		default:
 			return true
@@ -153,24 +246,101 @@ extension WindowControlDrag {
 		}
 	}
 
-	/// On the header and not in text being edited, where a drag selects text instead.
+	/// Where a press lands, for `filter(_:in:header:send:move:)`.
+	private enum Place {
+		/// Off the header, or on text a drag selects: the window handles it as usual.
+		case off
+
+		/// On the header: a drag moves the window.
+		case header
+
+		/// On a text field beside its text: held back until it's a click or a drag.
+		case fieldBesideText
+	}
+
+	/// On the header and not in text being edited, where a drag selects text instead. With
+	/// `dragsFieldsBesideText`, a press on a field away from its text is the header's too.
 	@MainActor
-	private func isOnHeader(
-		_ event: NSEvent,
+	private func place(
+		of event: NSEvent,
 		in window: NSWindow,
 		header: Header
-	) -> Bool {
+	) -> Place {
 		guard
 			!header.isHidden,
 			!window.styleMask.contains(.fullScreen),
 			let content = window.contentView
-		else { return false }
+		else { return .off }
 
 		let point = content.convert(event.locationInWindow, from: nil)
 		let fromTop = content.isFlipped ? point.y : content.bounds.height - point.y
-		guard fromTop >= 0, fromTop <= header.height else { return false }
+		guard fromTop >= 0, fromTop <= header.height else { return .off }
 
-		return !(content.hitTest(point) is NSText)
+		let hit = content.hitTest(point)
+		guard header.dragsFieldsBesideText else { return hit is NSText ? .off : .header }
+		guard let field = Self.textField(from: hit) else { return .header }
+
+		return Self.isOnText(field, at: event.locationInWindow) ? .off : .fieldBesideText
+	}
+
+	/// The text view or text field `view` belongs to, if it's part of one.
+	@MainActor
+	private static func textField(from view: NSView?) -> NSView? {
+		var current = view
+		for _ in 0 ..< 6 {
+			guard let view = current else { return nil }
+			if view is NSText || view is NSTextField { return view }
+			current = view.superview
+		}
+		return nil
+	}
+
+	/// Whether `location`, in window coordinates, is on the field's typed text (with a few points
+	/// to spare at each end), where a drag selects. An empty field has none.
+	@MainActor
+	internal static func isOnText(
+		_ field: NSView,
+		at location: CGPoint
+	) -> Bool {
+		let point = field.convert(location, from: nil)
+		let spare: CGFloat = 4
+		if
+			let text = field as? NSTextView,
+			let layout = text.layoutManager,
+			let container = text.textContainer
+		{
+			guard !text.string.isEmpty else { return false }
+
+			let used = layout.usedRect(for: container).offsetBy(dx: text.textContainerOrigin.x, dy: 0)
+			return point.x >= used.minX - spare && point.x <= used.maxX + spare
+		}
+		if let text = field as? NSTextField {
+			guard !text.stringValue.isEmpty else { return false }
+
+			let title = text.cell?.titleRect(forBounds: text.bounds) ?? text.bounds
+			let width = text.attributedStringValue.size().width
+			return point.x >= title.minX - spare && point.x <= title.minX + width + spare
+		}
+		return false
+	}
+
+	/// The held press, made again for the window to send once it turned out to be a click.
+	@MainActor
+	private static func press(
+		_ press: HeldPress,
+		in window: NSWindow
+	) -> NSEvent? {
+		NSEvent.mouseEvent(
+			with: .leftMouseDown,
+			location: press.location,
+			modifierFlags: .init(rawValue: press.modifierFlags),
+			timestamp: press.timestamp,
+			windowNumber: window.windowNumber,
+			context: nil,
+			eventNumber: press.eventNumber,
+			clickCount: press.clickCount,
+			pressure: 1
+		)
 	}
 
 	/// A mouse up far outside the window, ending the control's press without its action.
