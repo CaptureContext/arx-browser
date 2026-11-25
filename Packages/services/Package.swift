@@ -762,6 +762,7 @@ let package = Package(
 			name: "WebKitBrowserEngineTests",
 			dependencies: .group(
 				.services("BrowserDownloadsClient"),
+				.services("PageReaderClient"),
 				.services("PageTranslationClient"),
 				.services("WebKitBrowserEngine"),
 				.testSupport,

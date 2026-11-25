@@ -164,6 +164,13 @@ public final class PageEngineRouter {
 			}
 		}
 
+		// WebKit pages darken with their profile's sites, a private window's with its opener's
+		// (DEV-1369), as Chromium's pages do.
+		pages.darkPagesProfile = { [weak self] page in
+			guard page.isPrivate else { return page.profileID }
+			return self?.privateOpeners[page.profileID] ?? page.profileID
+		}
+
 		// WebKit pages' downloads follow Chromium's settings for the profile (DEV-1357).
 		pages.downloads.settings = { [weak self, chromium] profile, isPrivate in
 			let owner = isPrivate ? self?.privateOpeners[profile] ?? profile : profile
@@ -340,6 +347,29 @@ public final class PageEngineRouter {
 			return try await page.evaluate(
 				script,
 				in: WebKitPage.translationWorld,
+				maximumBytes: maximumBytes,
+				timeout: .milliseconds(timeout)
+			)
+		}
+
+		// Dark pages (DEV-1020) darken WebKit pages with Arx's own stylesheet (DEV-1369).
+		client.setDarkPages = { [self] configuration in
+			chromium.setDarkPages(configuration)
+			pages.setDarkPages(configuration)
+		}
+
+		// Reading mode's article scripts run in a WebKit page in Arx's own script world (DEV-1369),
+		// as Chromium's developer world runs them. They are the app's own fixed scripts.
+		client.evaluateReaderScript = { [self] id, script, maximumBytes, timeout throws(BrowserDeveloperFailure) in
+			guard engine(id) == .webKit else {
+				return try await chromium.evaluateReaderScript(id, script, maximumBytes, timeout)
+			}
+			guard let page = pages.page(id) else { throw .stale }
+			// Private pages aren't read, as on Chromium.
+			guard !page.isPrivate else { throw .unavailable }
+			return try await page.evaluate(
+				script,
+				in: WebKitPage.scriptWorld,
 				maximumBytes: maximumBytes,
 				timeout: .milliseconds(timeout)
 			)

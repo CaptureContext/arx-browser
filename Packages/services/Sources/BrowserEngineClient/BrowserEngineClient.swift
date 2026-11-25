@@ -308,6 +308,13 @@ public struct BrowserEngineClient: Sendable {
 		throw .unavailable
 	}
 
+	/// Reading mode's article scripts (DEV-1369), the app's own fixed scripts: a Chromium page runs
+	/// them in its developer world as `evaluateScript` does, so a private page has none; a WebKit
+	/// page in Arx's own script world, which `evaluateScript` keeps closed to every other script.
+	public var evaluateReaderScript: EvaluateTranslationScript = { _, _, _, _ throws(BrowserDeveloperFailure) in
+		throw .unavailable
+	}
+
 	/// Starts or stops keeping the tab's console and network logs. Stopping drops them.
 	public var setDeveloperLog: @MainActor @Sendable (Tab.ID, Bool) -> Bool = { _, enabled in !enabled }
 

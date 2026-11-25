@@ -44,6 +44,12 @@ public final class WebKitPages {
 	/// while it isn't known, which leaves the page's zoom as it is.
 	internal var siteZoom: (@MainActor (WebKitPage, URL) -> Double?)?
 
+	/// What dark pages darken (DEV-1369), as Chromium's pages have it.
+	public private(set) var darkPages: DarkPagesConfiguration = .off
+
+	/// The profile whose sites a page's dark pages follow: a private page's are its opener's.
+	internal var darkPagesProfile: @MainActor (WebKitPage) -> Profile.ID = { $0.profileID }
+
 	/// Whether Safari's Web Inspector can inspect pages, which puts WebKit's Inspect Element in
 	/// their context menus (DEV-1199). Arx turns it on with developer mode.
 	public var isInspectable: Bool = false {
@@ -127,8 +133,28 @@ public final class WebKitPages {
 			}
 		}
 		page.webView.isInspectable = isInspectable
+		page.darkening.darkens = darkens(page)
 		pages[tab.id] = page
 		return page
+	}
+
+	/// Darkens every page as `configuration` says, restyling open pages without reloading them.
+	public func setDarkPages(_ configuration: DarkPagesConfiguration) {
+		guard configuration != darkPages else { return }
+
+		darkPages = configuration
+		for page in pages.values {
+			page.darkening.darkens = darkens(page)
+			page.applyDarkPages()
+		}
+	}
+
+	private func darkens(_ page: WebKitPage) -> (@MainActor (URL) -> Bool)? {
+		guard darkPages.isActive else { return nil }
+
+		let configuration = darkPages
+		let profile = darkPagesProfile(page)
+		return { url in configuration.darkens(url, in: profile) }
 	}
 
 	internal func close(_ id: Tab.ID) {

@@ -108,6 +108,9 @@ public final class WebKitPage: NSObject {
 	/// Whether the person typed into the page, and the before-unload question being asked (DEV-1361).
 	internal let unload: WebKitPageUnload = .init()
 
+	/// Dark pages on this page (DEV-1369).
+	internal let darkening: WebKitPageDarkening = .init()
+
 	/// Answers the page's request for the camera or microphone (DEV-1362): the requesting
 	/// frame's origin, the page's and what it asks for. Without one the page gets neither.
 	internal var mediaCapture: (@MainActor (
@@ -335,6 +338,7 @@ public final class WebKitPage: NSObject {
 		onReturnToChromium = nil
 		willNavigate = nil
 		siteZoom = nil
+		darkening.darkens = nil
 		pageMenu = nil
 		mediaCapture = nil
 		allowsPopups = nil
@@ -530,6 +534,7 @@ extension WebKitPage: WKNavigationDelegate {
 
 		if navigationResponse.isForMainFrame {
 			pendingResponseIsPDF = navigationResponse.response.mimeType?.lowercased() == "application/pdf"
+			prepareDarkPages(for: navigationResponse.response.url)
 		}
 		return .allow
 	}
@@ -588,6 +593,7 @@ extension WebKitPage: WKNavigationDelegate {
 		defer { pendingResponseIsPDF = nil }
 		historySwipe?.invalidate()
 		applySiteZoom()
+		applyDarkPages()
 		didCommitDocument()
 		mediaDocumentCommitted()
 

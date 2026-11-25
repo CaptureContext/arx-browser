@@ -1683,6 +1683,8 @@ internal final class FakeChromium {
 	/// The tabs whose developer-world and translation-world scripts reached Chromium (DEV-1356).
 	internal var scripts: [Tab.ID] = []
 	internal var translationScripts: [Tab.ID] = []
+	internal var readerScripts: [Tab.ID] = []
+	internal var darkPages: [DarkPagesConfiguration] = []
 
 	/// What the router last told each page's own swipe about the WebKit pages beside it.
 	internal var sharedHistory: [Tab.ID: (back: Bool, forward: Bool)] = [:]
@@ -1894,6 +1896,11 @@ internal final class FakeChromium {
 			self?.translationScripts.append(id)
 			return .value("\"chromium\"")
 		}
+		client.evaluateReaderScript = { [weak self] id, _, _, _ in
+			self?.readerScripts.append(id)
+			return .value("\"chromium\"")
+		}
+		client.setDarkPages = { [weak self] in self?.darkPages.append($0) }
 		client.entryChanges = { [weak self] id in
 			let (stream, continuation) = AsyncStream<BrowserNavigation>.makeStream()
 			self?.entryObservers[id, default: []].append(continuation)
