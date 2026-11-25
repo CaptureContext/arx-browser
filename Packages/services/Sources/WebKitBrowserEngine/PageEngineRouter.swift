@@ -677,7 +677,7 @@ public final class PageEngineRouter {
 		if wasWebKit { announce(id, .chromium) }
 	}
 
-	private func snapshot(_ id: Tab.ID) -> BrowserSessionSnapshot? {
+	internal func snapshot(_ id: Tab.ID) -> BrowserSessionSnapshot? {
 		guard engine(id) == .webKit else {
 			guard var snapshot = chromium.snapshot(id) else { return nil }
 			snapshot.navigation = joined(snapshot.navigation, for: id)
@@ -685,12 +685,12 @@ public final class PageEngineRouter {
 		}
 		guard let page = pages.page(id) else { return nil }
 
-		// No document revision: agents' document-bound reads and actions refuse WebKit pages.
+		// Agents read and act on an ordinary WebKit page through Arx's own script (DEV-1373).
 		return .init(
 			navigation: page.navigation,
 			revision: revisions[id, default: 0],
-			documentRevision: nil,
-			isVisibleForCapture: false,
+			documentRevision: automationDocumentRevision(of: page),
+			isVisibleForCapture: page.isVisibleForAutomationCapture,
 			nativePageID: nil,
 			nativeProfileID: page.profileID
 		)
