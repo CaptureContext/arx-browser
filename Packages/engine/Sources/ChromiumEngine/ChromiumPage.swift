@@ -1,5 +1,6 @@
 import AppKit
 import ChromiumBridge
+import ElementPicker
 
 @MainActor
 public final class ChromiumPage {
@@ -288,7 +289,7 @@ public final class ChromiumPage {
 		else { return false }
 
 		// While the element picker is open, its view over the page has the keys (DEV-1206).
-		if let picker = view.subviews.last(where: { $0 is ChromiumElementPickerInput }) {
+		if let picker = ElementPicker.inputView(over: view) {
 			return window.makeFirstResponder(picker)
 		}
 		let render = view.subviews.first(where: { !($0 is NSControl) && $0.acceptsFirstResponder })

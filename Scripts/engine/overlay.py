@@ -63,6 +63,7 @@ EXTRA_EXPORTS = [
     "_ArxEngineAddFixtureFilters",
     "_ArxEngineShowHiddenElement",
     "_ArxEngineHideElement",
+    "_ArxEngineSetPageDocumentStartScript",
     "_ArxEngineCopyExtensionActionIcon",
     # DEV-1107.
     "_ArxEnginePageUnloadBlockers",
@@ -137,6 +138,9 @@ def apply(source=SOURCE, team=""):
         shutil.copy2(PACKAGE / "Native" / name, destination / name)
     # DEV-1240.
     for name in ["extension_window_hooks.h", "extension_window_bridge.mm"]:
+        shutil.copy2(PACKAGE / "Native" / name, destination / name)
+    # DEV-1019.
+    for name in ["document_start_bridge.h", "document_start_bridge.mm"]:
         shutil.copy2(PACKAGE / "Native" / name, destination / name)
     shutil.copytree(PACKAGE / "Native/profile_erasure", destination / "profile_erasure", dirs_exist_ok=True)
     shutil.copy2(PACKAGE / "Sources/ChromiumBridge/include/ChromiumBridge.h", destination)

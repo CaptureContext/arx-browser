@@ -159,7 +159,7 @@ extension MainFeature.State {
 			usesWebKit: navigation.engine == .webKit,
 			// Hide Element is uBlock's picker, so it needs content blocking on, and its feature flag
 			// while the picker is proven (DEV-1019).
-			canHideElements: siteMenu.hideElementEnabled && siteMenu.general.blocksContent,
+			canHideElements: siteMenu.hideElementEnabled,
 			pageTranslationEnabled: pageTranslationEnabled,
 			// The page's address, as the proxy link commands copy it (DEV-1262).
 			canProxyLink: (navigation.url ?? tab?.restoration.url)

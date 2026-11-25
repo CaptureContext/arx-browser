@@ -142,6 +142,9 @@ public final class WebKitPage: NSObject {
 	/// Counts the main frame's documents, so each document's media is a track of its own.
 	internal var mediaDocument: UInt64 = 1
 
+	/// The user script that hides the profile's hidden elements as each document starts (DEV-1019).
+	internal var hiddenElementsScript: WKUserScript?
+
 	internal convenience init(
 		tabID: Tab.ID,
 		profileID: Profile.ID,

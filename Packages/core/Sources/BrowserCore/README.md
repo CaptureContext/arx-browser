@@ -89,7 +89,7 @@ The proxy link items show only on a site a proxy link rule matches (DEV-1262): `
 
 `HideElementFeatureFlag.swift` (DEV-1019) is the `ARX_HIDE_ELEMENT` feature flag, read through `FeatureFlag` and on by default since DEV-1143: Hide Element's menu item, shortcut and command bar entry, and the site menu's Hidden Elements.
 
-`ElementPickerFeatureFlag.swift` (DEV-1201) is the `ARX_ELEMENT_PICKER` feature flag, on by default: Hide Element opens Arx's own element picker where the engine has it; off, uBlock Origin's picker.
+`BrowserCommand.hideElement` is enabled on WebKit pages too (DEV-1019): Arx's own picker runs on both engines. The `ARX_ELEMENT_PICKER` flag, which chose between it and uBlock Origin's picker, is gone.
 
 PageCapture values bind a tab revision and captured document token to immutable viewport pixels and bounded top-left coordinate mapping. Full-document capture is not exposed until its native behavior is validated.
 

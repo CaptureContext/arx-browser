@@ -32,6 +32,7 @@ May depend on core, engine, dependencies, and extensions. BrowserSurfaceClient i
 - [FairPlayBridge](Sources/FairPlayBridge/README.md): FairPlay in Chromium tabs, the app's side: the page script and the pairing of a Spotify tab with Arx's FairPlay helper (DEV-1144).
 - [FairPlayPlayer](Sources/FairPlayPlayer/README.md): the FairPlay helper app's player, Now Playing and media keys (DEV-1144).
 - [FairPlayProtocol](Sources/FairPlayProtocol/README.md): the bounded messages between page, app and helper (DEV-1144).
+- [HiddenElementsStore](Sources/HiddenElementsStore/README.md): each profile's hidden elements for Hide Element, applied by both engines, and the one-time move from uBlock Origin's My filters (DEV-1019).
 - [LiveFolderClient](Sources/LiveFolderClient/README.md): live folders' items from their sources (GitHub pull requests first), behind an account seam that holds none yet.
 - [MigrationAssistant](Sources/MigrationAssistant/README.md): import discovery, preview, staged execution, cancellation and reports. No source adapters yet.
 - [PageTranslationClient](Sources/PageTranslationClient/README.md): page translation on this Mac with Apple's Translation framework (DEV-904).
@@ -51,6 +52,7 @@ May depend on core, engine, dependencies, and extensions. BrowserSurfaceClient i
 - [DefaultBrowserTests](Tests/DefaultBrowserTests/README.md)
 - [DiagnosticsTests](Tests/DiagnosticsTests/README.md)
 - [FairPlayBridgeTests](Tests/FairPlayBridgeTests/README.md)
+- [HiddenElementsStoreTests](Tests/HiddenElementsStoreTests/README.md)
 - [LiveFolderTests](Tests/LiveFolderTests/README.md)
 - [MemberNumberTests](Tests/MemberNumberTests/README.md)
 - [MigrationAssistantTests](Tests/MigrationAssistantTests/README.md)

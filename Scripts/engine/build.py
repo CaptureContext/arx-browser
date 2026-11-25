@@ -146,6 +146,8 @@ def check_native(env):
                 "file_chooser_bridge.mm",
                 # DEV-1240.
                 "extension_window_bridge.mm",
+                # DEV-1019.
+                "document_start_bridge.mm",
                 "gestures/controller.mm", "gestures/panel.mm", "gestures/fixture.mm"]]
     sources += ["//content/browser/renderer_host/render_frame_host_impl.cc",
                 "//content/browser/renderer_host/navigation_request.cc",

@@ -3,7 +3,7 @@ import AppKit
 /// The view Arx's element picker lays over a page while it's open (DEV-1206): it takes the
 /// mouse and the keys, so the page's document never gets an event a pick makes and none of the
 /// page's own listeners, capture-phase ones on its window included, can act on it. What it sees
-/// becomes ``ChromiumElementPicker/Command``s that the picker's session hands the page's script,
+/// becomes ``ElementPicker/Command``s that the picker's session hands the page's script,
 /// which finds and outlines what's under the pointer.
 ///
 /// The wheel, trackpad scrolling and pinching still reach the page, so the person can scroll
@@ -14,13 +14,13 @@ import AppKit
 /// view instead; something else in the window, such as the sidebar, keeps it until the person
 /// clicks the page again.
 @MainActor
-internal final class ChromiumElementPickerInput: NSView {
+internal final class ElementPickerInput: NSView {
 	/// The identifier it goes by, so the app's Edit › Undo leaves ⌘Z to it while it has the
 	/// keyboard in Hide Element's mode (DEV-1298).
-	internal static let identifier: NSUserInterfaceItemIdentifier = .init(ChromiumElementPicker.inputIdentifier)
+	internal static let identifier: NSUserInterfaceItemIdentifier = .init(ElementPicker.inputIdentifier)
 
 	/// What it saw since the session last looked, in order.
-	internal private(set) var pending: [ChromiumElementPicker.Command] = []
+	internal private(set) var pending: [ElementPicker.Command] = []
 
 	/// The pointer over the page while it's open: Hide Element's scope (DEV-1298), else a crosshair.
 	internal var cursor: NSCursor = .crosshair {
@@ -50,11 +50,11 @@ internal final class ChromiumElementPickerInput: NSView {
 
 	/// Covers `pageView` and takes the keyboard. A page has one at a time: one an earlier session
 	/// hasn't taken away yet gives way, handing on what had the keyboard before it.
-	internal static func install(over pageView: NSView) -> ChromiumElementPickerInput {
-		let input = ChromiumElementPickerInput(frame: pageView.bounds)
+	internal static func install(over pageView: NSView) -> ElementPickerInput {
+		let input = ElementPickerInput(frame: pageView.bounds)
 		input.identifier = identifier
 		input.autoresizingMask = [.width, .height]
-		for earlier in pageView.subviews.compactMap({ $0 as? ChromiumElementPickerInput }) {
+		for earlier in pageView.subviews.compactMap({ $0 as? ElementPickerInput }) {
 			input.previousResponder = input.previousResponder ?? earlier.previousResponder
 			earlier.retire()
 		}
@@ -89,8 +89,8 @@ internal final class ChromiumElementPickerInput: NSView {
 	}
 
 	/// The commands seen since the last look; moves in a row count as the last of them.
-	internal func drain() -> [ChromiumElementPicker.Command] {
-		var drained: [ChromiumElementPicker.Command] = []
+	internal func drain() -> [ElementPicker.Command] {
+		var drained: [ElementPicker.Command] = []
 		for command in pending {
 			if case .pointer = command, case .pointer = drained.last {
 				drained[drained.count - 1] = command
@@ -103,17 +103,17 @@ internal final class ChromiumElementPickerInput: NSView {
 	}
 
 	/// Adds a command the app asks for, such as showing an element again (DEV-1298).
-	internal func enqueue(_ command: ChromiumElementPicker.Command) {
+	internal func enqueue(_ command: ElementPicker.Command) {
 		pending.append(command)
 	}
 
 	/// The one over `pageView`, while a picker is open there.
-	internal static func current(over pageView: NSView) -> ChromiumElementPickerInput? {
-		pageView.subviews.last { $0 is ChromiumElementPickerInput } as? ChromiumElementPickerInput
+	internal static func current(over pageView: NSView) -> ElementPickerInput? {
+		pageView.subviews.last { $0 is ElementPickerInput } as? ElementPickerInput
 	}
 
 	/// Puts back commands a busy page didn't take, ahead of any seen since.
-	internal func restore(_ commands: [ChromiumElementPicker.Command]) {
+	internal func restore(_ commands: [ElementPicker.Command]) {
 		pending = commands + pending
 	}
 
@@ -296,7 +296,7 @@ internal final class ChromiumElementPickerInput: NSView {
 	/// what's outlined; ↑ and ↓ widen and narrow, or move through the list while it's open, where
 	/// Delete shows the element again.
 	private func handleModeKey(_ event: NSEvent) {
-		let handler: (ChromiumElementPicker.Key) -> Void = { [weak self] key in self?.pending.append(.app(key)) }
+		let handler: (ElementPicker.Key) -> Void = { [weak self] key in self?.pending.append(.app(key)) }
 		let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
 		switch event.keyCode {
 		case 53: handler(.escape)
@@ -341,7 +341,7 @@ internal final class ChromiumElementPickerInput: NSView {
 	/// Keeps the first thing it took the keyboard from, to give it back to.
 	private func takeKeyboard() {
 		guard let window, window.firstResponder !== self else { return }
-		if previousResponder == nil, !(window.firstResponder is ChromiumElementPickerInput) {
+		if previousResponder == nil, !(window.firstResponder is ElementPickerInput) {
 			previousResponder = window.firstResponder
 		}
 		window.makeFirstResponder(self)
@@ -370,7 +370,7 @@ internal final class ChromiumElementPickerInput: NSView {
 		guard let host = superview else { return nil }
 
 		let point = convert(location(of: event), to: host)
-		let page = host.subviews.filter { !($0 is ChromiumElementPickerInput) && !$0.isHidden }
+		let page = host.subviews.filter { !($0 is ElementPickerInput) && !$0.isHidden }
 		for view in page.reversed() {
 			if let hit = view.hitTest(point) { return hit }
 		}
@@ -378,7 +378,7 @@ internal final class ChromiumElementPickerInput: NSView {
 	}
 }
 
-extension ChromiumElementPickerInput: NSMenuItemValidation {
+extension ElementPickerInput: NSMenuItemValidation {
 	internal func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
 		menuItem.action == #selector(undo(_:)) ? takesAppKeys : true
 	}

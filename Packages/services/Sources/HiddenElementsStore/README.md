@@ -1,0 +1,7 @@
+# HiddenElementsStore
+
+Each profile's hidden elements for Hide Element (DEV-1019): the `site##selector` lines the element picker saved, one JSON file per profile, `<directory>/<profile UUID>.json` (`{version, lines, convertedFromMyFilters}`), which the app keeps in `Hidden Elements` beside its other per-profile files. Profiles are sandboxes: a profile's lines hide only on its own pages. Private profiles keep none (`setPrivate`), and a store made without a directory, as a headless run's, keeps lines in memory only.
+
+`HiddenElementsStore` reads a profile's file once its lines are first needed and writes each change on a background queue, the file replaced whole (`flush()` waits for the writes as the app quits). `add(_:to:)` takes only a line with a site and a plain selector (`isValid`, `ElementPicker.selector(of:)`), at most 4,096 a profile; `remove(_:from:)` takes one out. `lines(for:)`, `lines(for:site:)` (the site's own and its parent domains', as the site menu lists them) and `sites(for:)` (by site, for `HiddenElementStyles`) read them, and `observe(_:)` hears each profile whose lines changed: both engines apply the new sheet to that profile's open pages at once. `retain(_:)` forgets the files of profiles that are gone.
+
+Before this store, Hide Element saved into uBlock Origin's My filters. `convertFromMyFilters(_:for:)` brings a profile's lines over once (`hasConvertedFromMyFilters`); `ChromiumBrowserEngine` reads them from the profile's first page and then takes each one out of My filters, so showing an element again in Arx shows it.

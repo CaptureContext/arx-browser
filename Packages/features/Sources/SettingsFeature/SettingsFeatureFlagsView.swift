@@ -112,7 +112,6 @@ extension FeatureFlag {
 		case .scrollPocketAdaptive: String.localized(.appUI.featureFlags.scrollPocketAdaptive)
 		case .translate: String.localized(.appUI.featureFlags.translate)
 		case .hideElement: String.localized(.appUI.featureFlags.hideElement)
-		case .elementPicker: String.localized(.appUI.featureFlags.elementPicker)
 		case .collapsedFolderShowsSelection: String.localized(.appUI.featureFlags.collapsedFolderShowsSelection)
 		case .swipeToCreateSpace: String.localized(.appUI.featureFlags.swipeToCreateSpace)
 		case .idleTrim: String.localized(.appUI.featureFlags.idleTrim)
@@ -170,7 +169,6 @@ extension FeatureFlag {
 		case .scrollPocketAdaptive: String.localized(.appUI.featureFlags.scrollPocketAdaptiveDetail)
 		case .translate: String.localized(.appUI.featureFlags.translateDetail)
 		case .hideElement: String.localized(.appUI.featureFlags.hideElementDetail)
-		case .elementPicker: String.localized(.appUI.featureFlags.elementPickerDetail)
 		case .collapsedFolderShowsSelection: String.localized(.appUI.featureFlags.collapsedFolderShowsSelectionDetail)
 		case .swipeToCreateSpace: String.localized(.appUI.featureFlags.swipeToCreateSpaceDetail)
 		case .idleTrim: String.localized(.appUI.featureFlags.idleTrimDetail)
@@ -219,7 +217,7 @@ extension FeatureFlag {
 		case .iCloudSync: String.localized(.appUI.featureFlags.iCloudSyncWarning)
 		case .iCloudSyncMerge: String.localized(.appUI.featureFlags.iCloudSyncMergeWarning)
 		case .agentTabs, .readingMode, .liveCalendar, .pagePrompts, .deviceCapture, .sidebarPressSelects,
-			.scrollPocketHider, .scrollPocketAdaptive, .translate, .hideElement, .elementPicker, .collapsedFolderShowsSelection,
+			.scrollPocketHider, .scrollPocketAdaptive, .translate, .hideElement, .collapsedFolderShowsSelection,
 			.swipeToCreateSpace, .idleTrim, .bootstrapBackgroundPages, .spareRenderer, .spareLiveConnections,
 			.littleArxAutoArchive, .sitePreviewImages, .darkPages, .linkStatus, .matchSiteBackground, .accentColor,
 			.pendingSettings,

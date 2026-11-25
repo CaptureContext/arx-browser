@@ -109,9 +109,9 @@ internal struct MenuCommandInvariantTests {
 			let listed = CommandBarFeature.Entry.commands(in: context, bindings: []).compactMap(\.command)
 			expectNoDifference(listed.contains(.hideElement), isOn, "\(context.isSplit ? "split" : "single") window")
 
-			// uBlock's picker is Chromium's: a page WebKit shows has none.
+			// Arx's own picker runs on a page WebKit shows too (DEV-1019).
 			context.usesWebKit = true
-			#expect(!BrowserCommand.hideElement.isEnabled(in: context))
+			expectNoDifference(BrowserCommand.hideElement.isEnabled(in: context), isOn)
 		}
 	}
 

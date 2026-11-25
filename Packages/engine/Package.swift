@@ -44,6 +44,7 @@ let package = Package(
 			dependencies: .group(
 				.bootstrap,
 				.bridge,
+				.elementPicker,
 				.issueReporting,
 			),
 			exclude: ["README.md"]
@@ -53,8 +54,18 @@ let package = Package(
 			name: "ChromiumHost",
 			product: .executable,
 			dependencies: .group(
+				.elementPicker,
 				.engine,
 			),
+			exclude: ["README.md"]
+		),
+
+		// MARK: - E
+
+		.target(
+			name: "ElementPicker",
+			product: .library(),
+			dependencies: [],
 			exclude: ["README.md"]
 		),
 
@@ -76,6 +87,16 @@ let package = Package(
 			dependencies: .group(
 				.host,
 				.customDump,
+			),
+			exclude: ["README.md"]
+		),
+
+		// MARK: - E
+
+		.testTarget(
+			name: "ElementPickerTests",
+			dependencies: .group(
+				.elementPicker,
 			),
 			exclude: ["README.md"]
 		),
@@ -117,6 +138,7 @@ extension TargetDependenciesProvider where Self == Target.Dependency {
 	static var bridge: Self { .target("ChromiumBridge") }
 	static var engine: Self { .target("ChromiumEngine") }
 	static var host: Self { .target("ChromiumHost") }
+	static var elementPicker: Self { .target("ElementPicker") }
 }
 
 // MARK: - Helpers (SwiftPM)

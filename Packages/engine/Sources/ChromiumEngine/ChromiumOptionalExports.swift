@@ -83,6 +83,7 @@ internal struct ChromiumOptionalExports {
 
 	/// DEV-1019.
 	internal var elementHiding: ChromiumElementHidingFunctions?
+	internal var documentStartScript: ChromiumDocumentStartScriptFunction?
 
 	/// DEV-1130.
 	internal var lostOnQuitDownloadCount: ChromiumLostOnQuitDownloadCountFunction?
@@ -123,6 +124,7 @@ internal struct ChromiumOptionalExports {
 		deviceChoosers: ChromiumDeviceChooserFunctions? = nil,
 		cast: ChromiumCastFunctions? = nil,
 		elementHiding: ChromiumElementHidingFunctions? = nil,
+		documentStartScript: ChromiumDocumentStartScriptFunction? = nil,
 		lostOnQuitDownloadCount: ChromiumLostOnQuitDownloadCountFunction? = nil,
 		pageMedia: ChromiumPageMediaFunctions? = nil,
 		endPictureInPicture: ChromiumEndPictureInPictureFunction? = nil,
@@ -146,6 +148,7 @@ internal struct ChromiumOptionalExports {
 		self.deviceChoosers = deviceChoosers
 		self.cast = cast
 		self.elementHiding = elementHiding
+		self.documentStartScript = documentStartScript
 		self.lostOnQuitDownloadCount = lostOnQuitDownloadCount
 		self.pageMedia = pageMedia
 		self.endPictureInPicture = endPictureInPicture
@@ -189,6 +192,8 @@ extension ChromiumFramework {
 			deviceChoosers: ChromiumDeviceChooserFunctions.load(handle),
 			cast: ChromiumCastFunctions.load(handle),
 			elementHiding: ChromiumElementHidingFunctions.load(handle),
+			documentStartScript: dlsym(handle, ChromiumDocumentStartScriptSymbol)
+				.map { unsafeBitCast($0, to: ChromiumDocumentStartScriptFunction.self) },
 			lostOnQuitDownloadCount: dlsym(handle, ChromiumLostOnQuitDownloadCountSymbol)
 				.map { unsafeBitCast($0, to: ChromiumLostOnQuitDownloadCountFunction.self) },
 			pageMedia: ChromiumPageMediaFunctions.load(handle),

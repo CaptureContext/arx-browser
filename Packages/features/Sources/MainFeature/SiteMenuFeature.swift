@@ -310,10 +310,9 @@ public struct SiteMenuFeature {
 				devices: ordinary && !context.usesWebKit ? devices.map { grant in
 					.init(id: grant.id, name: grant.name, symbol: grant.kind.symbol)
 				} : nil,
-				hiddenElements: ordinary && hideElementEnabled && general.blocksContent ? hiddenElements.map { filters in
+				hiddenElements: ordinary && hideElementEnabled ? hiddenElements.map { filters in
 					filters.map { .init(id: $0, selector: BrowserHiddenElements.selector(of: $0)) }
 				} : nil,
-				canHideElement: blocksContent != false,
 				translation: translationRow,
 				zoom: zoom,
 				isLoading: isLoadingExtensions || isLoadingSettings,
@@ -413,14 +412,6 @@ public struct SiteMenuFeature {
 	@Dependency(\.pageTranslation)
 	private var pageTranslation
 
-	@Dependency(\.continuousClock)
-	private var clock
-
-	/// How often Show looks for uBlock to have reloaded its filters (DEV-1019), and how many
-	/// times, about five seconds, before it reloads the tab's page anyway.
-	internal static let showPollInterval: Duration = .milliseconds(150)
-	internal static let showPolls: Int = 33
-
 	public init() {}
 
 	public var body: some ReducerOf<Self> {
@@ -463,7 +454,7 @@ public struct SiteMenuFeature {
 				observe(context.profileID),
 				host.shows(.translation) && (!context.usesWebKit || state.translatesWebKitPages) ? detectLanguage(context) : .none,
 				host.shows(.hiddenElements)
-				? loadHiddenElements(context, blocksContent: state.hideElementEnabled && state.general.blocksContent)
+				? loadHiddenElements(context, isEnabled: state.hideElementEnabled)
 				: .none
 			)
 		}
@@ -772,7 +763,7 @@ public struct SiteMenuFeature {
 			return .none
 
 		case .hideElement:
-			guard let menu = state.menu, menu.hiddenElements != nil, menu.canHideElement else { return .none }
+			guard let menu = state.menu, menu.hiddenElements != nil else { return .none }
 			return .send(.delegate(.command(.hideElement)))
 
 		case let .showHiddenElement(filter):
@@ -782,26 +773,12 @@ public struct SiteMenuFeature {
 				state.hiddenElements?.contains(filter) == true
 			else { return .none }
 
-			let (shown, document) = MainActor.assumeIsolated { [engine] in
-				(engine.showHiddenElement(tabID, filter), engine.snapshot(tabID)?.documentRevision)
-			}
+			// The line leaves the profile, and every open page of the profile shows the element
+			// again at once: no reload (DEV-1019).
+			let shown = MainActor.assumeIsolated { [engine] in engine.showHiddenElement(tabID, filter) }
 			guard shown else { return .none }
 			state.hiddenElements?.removeAll { $0 == filter }
-
-			// The element comes back once the page loads again with uBlock's filters reloaded
-			// without the line. uBlock says so by listing the site's elements again without it.
-			return .run { [engine, clock] _ in
-				for _ in 0..<Self.showPolls {
-					let hidden = await engine.hiddenElements(tabID)
-					guard hidden?.sites.values.contains(where: { $0.contains(filter) }) == true else { break }
-					try await clock.sleep(for: Self.showPollInterval)
-				}
-
-				// That tab, wherever it is now, while it still shows the same page: the person may
-				// have moved on, or browsed on in it, meanwhile.
-				guard await engine.snapshot(tabID)?.documentRevision == document else { return }
-				try? await engine.command(tabID, .reload)
-			}
+			return .none
 
 		case let .forgetDevice(id):
 			guard
@@ -1278,12 +1255,11 @@ extension SiteMenuFeature {
 	/// with Hide Element's feature flag and content blocking on, on an engine that hides elements.
 	fileprivate func loadHiddenElements(
 		_ context: Context,
-		blocksContent: Bool
+		isEnabled: Bool
 	) -> Effect<Action> {
 		guard
-			blocksContent,
+			isEnabled,
 			!context.isPrivate,
-			!context.usesWebKit,
 			let tabID = context.tabID,
 			let scheme = context.url.scheme?.lowercased(),
 			scheme == "http" || scheme == "https",
@@ -1291,7 +1267,7 @@ extension SiteMenuFeature {
 			MainActor.assumeIsolated({ [engine] in engine.elementHidingIsAvailable() })
 		else { return .none }
 
-		// uBlock names an IPv6 site with its brackets, as the address writes it.
+		// An IPv6 site goes in brackets, as the address and the saved lines write it.
 		let site = host.contains(":") ? "[\(host)]" : host
 		return .run { [engine] send in
 			let hidden = await engine.hiddenElements(tabID)

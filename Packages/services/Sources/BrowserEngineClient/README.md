@@ -68,9 +68,7 @@ Device choosers (DEV-905, `BrowserDeviceChooserClient.swift`): `deviceChoosers` 
 
 `BrowserCastClient` (DEV-927, `\.cast`): a tab's Cast picker (`BrowserCastPicker`: the devices found, each with its state, kind, the modes it takes, what it casts and any problem) as `events(menuTitle)`, and `show`, `choose`, `stop` and `close`. Unavailable by default: with nobody listening the engine opens no picker and a site's Cast button fails at once.
 
-Hide Element (DEV-1019): `elementHidingIsAvailable`, `startElementPicker(tabID)`, `hiddenElements(tabID)` (`BrowserHiddenElements`: `{hostname: [filter]}`, with `filters(for:)` taking a host's own and its parent domains' lines, as uBlock applies them, and `selector(of:)` for what follows `##`) and `showHiddenElement(tabID, filter)`.
-
-Arx's own element picker (DEV-1201): `elementPickerIsAvailable` and `pickElement(tabID, accent)`, which runs until the picker ends and answers `BrowserElementPick`: `unavailable`, `closed`, `hidden(filter:)` or `refused(filter:)` (the element went from the page, but the engine wouldn't save its line).
+Hide Element (DEV-1019): `elementHidingIsAvailable` (the engine runs Arx's own picker and keeps the profiles' hidden elements, on Chromium and WebKit pages alike), `hiddenElements(tabID)` (`BrowserHiddenElements`: `{hostname: [line]}`, the tab's profile's `site##selector` lines, with `filters(for:)` taking a host's own and its parent domains' lines, as uBlock Origin applies its cosmetic filters, and `selector(of:)` for what follows `##`) and `showHiddenElement(tabID, line)`, which takes a line out of the tab's profile, so every open page of the profile shows the element again at once. uBlock Origin's picker and the one-pick `pickElement` are gone: the mode below is Hide Element.
 
 Hide Element's mode (DEV-1298): `hideElements(tabID, accent, cursor)` is an `AsyncStream` of `BrowserElementHidingEvent` (`unavailable`, `opened`, `hidden` with the element's `BrowserHiddenElementDescription`, `refused`, `target`, `described`, `shown`, `key`) that ends when the picker closes; `elementHidingCommand(tabID, _)` sends `unhide`, `describe`, `listOpen` and `close`.
 

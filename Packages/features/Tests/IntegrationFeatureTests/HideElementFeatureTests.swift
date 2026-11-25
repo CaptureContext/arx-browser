@@ -19,7 +19,7 @@ internal struct HideElementFeatureTests {
 	nonisolated private static let footer = "capturecontext.dev##footer"
 	nonisolated private static let tab = BrowserCore.Tab.ID(rawValue: UUID())
 
-	/// The engine as the mode sees it: My filters' lines for the site, and what the app asked.
+	/// The engine as the mode sees it: the profile's lines for the site, and what the app asked.
 	private final class Engine: Sendable {
 		let lines = LockIsolated<[String]>([HideElementFeatureTests.earlier])
 		let commands = LockIsolated<[BrowserElementHidingCommand]>([])
@@ -131,7 +131,7 @@ internal struct HideElementFeatureTests {
 			$0.undoable = []
 		}
 
-		// Nothing to take out of My filters; only the element to show.
+		// Nothing to take out of the profile; only the element to show.
 		expectNoDifference(engine.shown.value, [])
 		expectNoDifference(engine.commands.value, [.unhide(Self.banner)])
 	}
@@ -149,7 +149,7 @@ internal struct HideElementFeatureTests {
 		}
 		await store.receive(\.event.entriesLoaded)
 
-		// My filters' order first, then this session's pick.
+		// The saved order first, then this session's pick.
 		expectNoDifference(store.state.entries.ids.elements, [Self.earlier, Self.banner])
 		#expect(engine.commands.value.contains(.listOpen(true)))
 
@@ -177,7 +177,7 @@ internal struct HideElementFeatureTests {
 		#expect(!store.state.isFinishing)
 	}
 
-	/// A list read before uBlock drops a line shown again doesn't bring it back (Codex, round 4).
+	/// A list read before the profile drops a line shown again doesn't bring it back (Codex, round 4).
 	@Test
 	internal func anEntryShownAgainStaysOffAStaleList() async {
 		let engine = Engine()
@@ -189,7 +189,7 @@ internal struct HideElementFeatureTests {
 			$0.removing = [Self.earlier]
 		}
 
-		// uBlock hasn't dropped it yet.
+		// The profile hasn't dropped it yet.
 		await store.send(.event(.entriesLoaded([Self.earlier]))) {
 			$0.entries = []
 		}
@@ -285,7 +285,6 @@ internal struct HideElementFeatureTests {
 		state.main.viewer.item.tab = shown
 		state.main.viewer.item.navigation = .init(url: URL(string: "https://CaptureContext.dev/arx")!)
 		state.hideElementEnabled = true
-		state.elementPickerEnabled = true
 		return state
 	}
 
@@ -295,9 +294,10 @@ internal struct HideElementFeatureTests {
 		let tab = try #require(state.main.viewer.item.tab)
 		let engine = Engine()
 		var client = engine.client
-		client.elementPickerIsAvailable = { true }
+		client.elementHidingIsAvailable = { true }
 		let store = TestStore(initialState: state) { AppFeature() } withDependencies: {
 			$0.browserEngine = client
+			$0.uuid = .incrementing
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
@@ -321,27 +321,53 @@ internal struct HideElementFeatureTests {
 		#expect(store.state.hideElementSessions.isEmpty)
 	}
 
-	/// A page the mode can't run on, such as a site with blocking off, gets uBlock's picker.
+	/// A page the mode can't run on opens nothing: uBlock Origin's picker is gone (DEV-1019).
 	@Test
-	internal func aPageTheModeCantRunOnFallsBackToUBlocksPicker() async throws {
+	internal func aPageTheModeCantRunOnOpensNothing() async throws {
 		let state = appState()
 		let tab = try #require(state.main.viewer.item.tab)
-		let uBlockPicks = LockIsolated<[BrowserCore.Tab.ID]>([])
+		let asked = LockIsolated<[BrowserCore.Tab.ID]>([])
 		var client = BrowserEngineClient(status: { .ready })
-		client.elementPickerIsAvailable = { true }
-		client.startElementPicker = { id in
-			uBlockPicks.withValue { $0.append(id) }
-			return true
+		client.elementHidingIsAvailable = { true }
+		client.hideElements = { id, _, _ in
+			asked.withValue { $0.append(id) }
+			return AsyncStream { continuation in
+				continuation.yield(.unavailable)
+				continuation.finish()
+			}
 		}
 		let store = TestStore(initialState: state) { AppFeature() } withDependencies: {
 			$0.browserEngine = client
+			$0.uuid = .incrementing
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
 		await store.send(.ui(.command(.hideElement, .window(state.main.id))))
 		await store.finish()
 		await store.skipReceivedActions()
-		expectNoDifference(uBlockPicks.value, [tab.id])
+		expectNoDifference(asked.value, [tab.id])
+		#expect(store.state.hideElementSessions.isEmpty)
+	}
+
+	/// An engine without Hide Element opens no mode at all.
+	@Test
+	internal func anEngineWithoutHideElementOpensNothing() async throws {
+		let state = appState()
+		let asked = LockIsolated(0)
+		var client = BrowserEngineClient(status: { .ready })
+		client.hideElements = { _, _, _ in
+			asked.withValue { $0 += 1 }
+			return AsyncStream { $0.finish() }
+		}
+		let store = TestStore(initialState: state) { AppFeature() } withDependencies: {
+			$0.browserEngine = client
+			$0.uuid = .incrementing
+		}
+		store.exhaustivity = .off(showSkippedAssertions: false)
+
+		await store.send(.ui(.command(.hideElement, .window(state.main.id))))
+		await store.finish()
+		expectNoDifference(asked.value, 0)
 		#expect(store.state.hideElementSessions.isEmpty)
 	}
 }

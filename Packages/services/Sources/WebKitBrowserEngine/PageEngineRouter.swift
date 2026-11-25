@@ -240,6 +240,7 @@ public final class PageEngineRouter {
 		}
 		client.close = { [self] id in close(id) }
 		client.events = { [self] id in events(id) }
+		routeHideElement(&client)
 		client.preparePrivateProfile = { [self] profile, opener in
 			privateProfiles.insert(profile)
 			privateOpeners[profile] = opener

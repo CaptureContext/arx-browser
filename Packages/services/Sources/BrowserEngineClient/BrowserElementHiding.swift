@@ -3,7 +3,7 @@ import BrowserCore
 import Foundation
 
 /// What Hide Element's mode tells the app as it goes on a tab (DEV-1298): the picker stays open
-/// over the page, each pick hidden and saved to My filters, until Done.
+/// over the page, each pick hidden and saved to the tab's profile, until Done.
 public enum BrowserElementHidingEvent: Equatable, Sendable {
 	/// The engine can't run the mode on the tab's page; nothing opened.
 	case unavailable
@@ -11,10 +11,10 @@ public enum BrowserElementHidingEvent: Equatable, Sendable {
 	/// The mode is open over the page and takes commands.
 	case opened
 
-	/// A pick went from the page and `filter`, `site##selector`, into My filters.
+	/// A pick went from the page and `filter`, `site##selector`, into the profile's hidden elements.
 	case hidden(filter: String, element: BrowserHiddenElementDescription)
 
-	/// A pick went from the page, but the engine wouldn't save `filter`.
+	/// A pick went from the page, but `filter` couldn't be saved.
 	case refused(filter: String)
 
 	/// The outline's box in the page's points from its top-left corner; nil while there's none.
@@ -23,7 +23,8 @@ public enum BrowserElementHidingEvent: Equatable, Sendable {
 	/// What each line hides on the page, nil where nothing on it matches.
 	case described([String: BrowserHiddenElementDescription?])
 
-	/// An element shown again: whether it shows now, or waits for the page to load again.
+	/// An element shown again: whether it shows now; false where something else hides it, such as
+	/// a filter list or the page itself.
 	case shown(filter: String, isVisible: Bool)
 
 	/// A key the app answers.
@@ -96,8 +97,8 @@ public enum BrowserElementHidingKey: Equatable, Sendable {
 
 /// What the app asks of Hide Element's mode on a tab (DEV-1298).
 public enum BrowserElementHidingCommand: Equatable, Sendable {
-	/// Shows the element of a line this session hid again. Taking the line out of My filters is
-	/// `showHiddenElement`'s.
+	/// Shows the element of a line this session hid again. Taking the line out of the profile
+	/// is `showHiddenElement`'s.
 	case unhide(String)
 
 	/// Names what each line hides on the page.

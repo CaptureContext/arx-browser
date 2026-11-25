@@ -20,6 +20,8 @@ class EngineBuildTests(unittest.TestCase):
                "file_chooser_bridge",
                # DEV-1240.
                "extension_window_bridge",
+               # DEV-1019.
+               "document_start_bridge",
                "gestures/controller", "gestures/panel", "gestures/fixture", "render_frame_host_impl", "navigation_request", "inspector", "script_runner", "page_media_agent",
                "frame_loader", "create_window", "remote_frame", "chrome_browser_interface_binders",
                "web_document", "web_element", "web_form_control_element", "chrome_content_renderer_client", "crx_installer", "webstore_private_api", "chrome_runtime_api_delegate", "extension_keybinding_registry", "extension_tab_util", "tabs_api", "windows_api", "http_auth_coordinator", "chrome_password_manager_client", "chrome_autofill_client", "chrome_payments_autofill_client", "configuration_policy_handler_list_factory", "chrome_authenticator_request_delegate", "identity_dialog_controller", "shutdown_watchdog_mac", "extension_prefs", "permission_request_manager", "web_contents_modal_dialog_manager_delegate",

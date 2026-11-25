@@ -3,13 +3,13 @@ import Foundation
 import Testing
 import WebKit
 
-@testable import ChromiumEngine
+@testable import ElementPicker
 
 /// DEV-1201: Arx's own element picker. Its script runs here in WebKit's client world, an
 /// isolated world as the engine's translation world is, on pages loaded offscreen.
 @MainActor
 @Suite
-internal struct ChromiumElementPickerTests {
+internal struct ElementPickerTests {
 	// MARK: - The rule each pick makes
 
 	private static let rules: String = """
@@ -97,9 +97,9 @@ internal struct ChromiumElementPickerTests {
 		let page = try await Page(html: """
 		<!doctype html><html><body><p>Behind</p><dialog id="consent"><p>We use cookies</p></dialog></body></html>
 		""")
-		let _: Bool = try await page.run(ChromiumElementPicker.close)
+		let _: Bool = try await page.run(ElementPicker.close)
 		try await page.runInPage("document.getElementById('consent').showModal(); return true;")
-		let _: ChromiumElementPicker.Event = try await page.run(ChromiumElementPicker.open(style: Self.style()))
+		let _: ElementPicker.Event = try await page.run(ElementPicker.open(style: Self.style()))
 		let layer: String = try await page.run("""
 		const host = document.querySelector('arx-element-picker');
 		return host && host.parentElement ? host.parentElement.id : '';
@@ -153,22 +153,22 @@ internal struct ChromiumElementPickerTests {
 
 	@Test
 	internal func filtersNameThePagesSiteAndOnlyAPlainSelector() {
-		#expect(ChromiumElementPicker.site(of: URL(string: "https://News.Example/a")!) == "news.example")
-		#expect(ChromiumElementPicker.site(of: URL(string: "http://[::1]:8080/")!) == "[::1]")
-		#expect(ChromiumElementPicker.site(of: URL(string: "https://xn--bcher-kva.example/")!) == "xn--bcher-kva.example")
-		#expect(ChromiumElementPicker.site(of: URL(string: "file:///tmp/a.html")!) == nil)
-		#expect(ChromiumElementPicker.site(of: URL(string: "chrome-extension://abc/options.html")!) == nil)
+		#expect(ElementPicker.site(of: URL(string: "https://News.Example/a")!) == "news.example")
+		#expect(ElementPicker.site(of: URL(string: "http://[::1]:8080/")!) == "[::1]")
+		#expect(ElementPicker.site(of: URL(string: "https://xn--bcher-kva.example/")!) == "xn--bcher-kva.example")
+		#expect(ElementPicker.site(of: URL(string: "file:///tmp/a.html")!) == nil)
+		#expect(ElementPicker.site(of: URL(string: "chrome-extension://abc/options.html")!) == nil)
 
-		#expect(ChromiumElementPicker.filter(site: "news.example", selector: "#promo") == "news.example###promo")
-		#expect(ChromiumElementPicker.filter(site: "[::1]", selector: "aside.ad") == "[::1]##aside.ad")
+		#expect(ElementPicker.filter(site: "news.example", selector: "#promo") == "news.example###promo")
+		#expect(ElementPicker.filter(site: "[::1]", selector: "aside.ad") == "[::1]##aside.ad")
 		for selector in [
 			"", "+js(noop)", "^script", "div\nexample.com##body", "a##b", "div#@#x", "div:style(color: red)",
 			"div:remove()", "div:remove-attr(href)", "div:remove-class(x)", "div:watch-attr(x)",
 			String(repeating: "a", count: 8 * 1024 + 1),
 		] {
-			#expect(ChromiumElementPicker.filter(site: "news.example", selector: selector) == nil, "\(selector.prefix(40))")
+			#expect(ElementPicker.filter(site: "news.example", selector: selector) == nil, "\(selector.prefix(40))")
 		}
-		#expect(ChromiumElementPicker.filter(site: "a#b", selector: "div") == nil)
+		#expect(ElementPicker.filter(site: "a#b", selector: "div") == nil)
 	}
 
 	// MARK: - Labels
@@ -273,11 +273,11 @@ internal struct ChromiumElementPickerTests {
 		)
 		#expect(picked == "picked")
 
-		let first: ChromiumElementPicker.Event = try await page.run(ChromiumElementPicker.poll(session: session))
+		let first: ElementPicker.Event = try await page.run(ElementPicker.poll(session: session))
 		#expect(first.state == "picked")
 		#expect(first.selector == "#promo")
 		#expect(first.label == "Spring sale")
-		let second: ChromiumElementPicker.Event = try await page.run(ChromiumElementPicker.poll(session: session))
+		let second: ElementPicker.Event = try await page.run(ElementPicker.poll(session: session))
 		#expect(second.state == "closed")
 
 		let display: String = try await page.run("return getComputedStyle(document.getElementById('promo')).display;")
@@ -295,7 +295,7 @@ internal struct ChromiumElementPickerTests {
 		let _: Drawn? = try await page.run(
 			"return globalThis.__arxElementPicker.pickForTesting(document.getElementById('promo')) && null;"
 		)
-		let polled: ChromiumElementPicker.Event = try await page.run(ChromiumElementPicker.poll(session: session))
+		let polled: ElementPicker.Event = try await page.run(ElementPicker.poll(session: session))
 		#expect(polled.state == "active")
 		#expect(polled.picks == [.init(selector: "#promo", label: "Spring sale", kind: "element")])
 		let display: String = try await page.run("return getComputedStyle(document.getElementById('promo')).display;")
@@ -307,12 +307,12 @@ internal struct ChromiumElementPickerTests {
 		let _: Drawn? = try await page.run(
 			"return globalThis.__arxElementPicker.pickForTesting(document.querySelector('ul.feed')) && null;"
 		)
-		let next: ChromiumElementPicker.Event = try await page.run(ChromiumElementPicker.poll(session: session))
+		let next: ElementPicker.Event = try await page.run(ElementPicker.poll(session: session))
 		#expect(next.picks == [.init(selector: "ul.feed", label: "First", kind: "list")])
 
 		// Escape, which the app sends for Done, closes it.
-		let closed: ChromiumElementPicker.Event = try await page.run(
-			ChromiumElementPicker.poll(session: session, commands: [.key("Escape")])
+		let closed: ElementPicker.Event = try await page.run(
+			ElementPicker.poll(session: session, commands: [.key("Escape")])
 		)
 		#expect(closed.state == "closed")
 	}
@@ -330,10 +330,10 @@ internal struct ChromiumElementPickerTests {
 		let _: Drawn? = try await page.run(
 			"return globalThis.__arxElementPicker.pickForTesting(document.getElementById('promo')) && null;"
 		)
-		let _: ChromiumElementPicker.Event = try await page.run(ChromiumElementPicker.poll(session: session))
+		let _: ElementPicker.Event = try await page.run(ElementPicker.poll(session: session))
 
-		let shown: ChromiumElementPicker.Event = try await page.run(
-			ChromiumElementPicker.poll(session: session, commands: [.unhide("#promo"), .unhide("#earlier")])
+		let shown: ElementPicker.Event = try await page.run(
+			ElementPicker.poll(session: session, commands: [.unhide("#promo"), .unhide("#earlier")])
 		)
 		#expect(shown.shown == ["#promo": true, "#earlier": false])
 		// Its own inline display comes back.
@@ -349,8 +349,8 @@ internal struct ChromiumElementPickerTests {
 		let _: Drawn? = try await page.run(
 			"return globalThis.__arxElementPicker.pickForTesting(document.getElementById('promo')) && null;"
 		)
-		let shown: ChromiumElementPicker.Event = try await page.run(
-			ChromiumElementPicker.poll(session: session, commands: [.unhide("#promo")])
+		let shown: ElementPicker.Event = try await page.run(
+			ElementPicker.poll(session: session, commands: [.unhide("#promo")])
 		)
 		#expect(shown.shown == ["#promo": true])
 		try await Task.sleep(for: .milliseconds(500))
@@ -367,8 +367,8 @@ internal struct ChromiumElementPickerTests {
 		</body></html>
 		""", keepsOpen: true)
 		let session = try #require(page.session)
-		let described: ChromiumElementPicker.Event = try await page.run(
-			ChromiumElementPicker.poll(session: session, commands: [.describe(["nav", "img.ad", "#missing"])])
+		let described: ElementPicker.Event = try await page.run(
+			ElementPicker.poll(session: session, commands: [.describe(["nav", "img.ad", "#missing"])])
 		)
 		#expect(described.described == [
 			"nav": .init(label: "Main menu", kind: "navigation"),
@@ -390,8 +390,8 @@ internal struct ChromiumElementPickerTests {
 			"return globalThis.__arxElementPicker.hoverForTesting(document.getElementById('t'), true);"
 		)
 		let backing = Double(page.window.backingScaleFactor)
-		let polled: ChromiumElementPicker.Event = try await page.run(
-			ChromiumElementPicker.poll(session: session, backing: backing)
+		let polled: ElementPicker.Event = try await page.run(
+			ElementPicker.poll(session: session, backing: backing)
 		)
 		let target = try #require(polled.target)
 
@@ -404,18 +404,18 @@ internal struct ChromiumElementPickerTests {
 
 	@Test
 	internal func selectorsComeBackFromTheirLines() {
-		#expect(ChromiumElementPicker.selector(of: "news.example##div.banner") == "div.banner")
-		#expect(ChromiumElementPicker.selector(of: "news.example##+js(set)") == nil)
-		#expect(ChromiumElementPicker.selector(of: "news.example") == nil)
+		#expect(ElementPicker.selector(of: "news.example##div.banner") == "div.banner")
+		#expect(ElementPicker.selector(of: "news.example##+js(set)") == nil)
+		#expect(ElementPicker.selector(of: "news.example") == nil)
 	}
 
 	@Test
 	internal func openingAgainClosesThePickerAndLeavesNothingBehind() async throws {
 		let page = try await Page(html: Self.rules)
 		let session = try #require(page.session)
-		let again: ChromiumElementPicker.Event = try await page.run(ChromiumElementPicker.open(style: Self.style()))
+		let again: ElementPicker.Event = try await page.run(ElementPicker.open(style: Self.style()))
 		#expect(again.state == "closed")
-		let polled: ChromiumElementPicker.Event = try await page.run(ChromiumElementPicker.poll(session: session))
+		let polled: ElementPicker.Event = try await page.run(ElementPicker.poll(session: session))
 		#expect(polled.state == "closed")
 		let left: Bool = try await page.run("""
 		return document.querySelector('arx-element-picker') === null && document.adoptedStyleSheets.length === 0;
@@ -423,7 +423,7 @@ internal struct ChromiumElementPickerTests {
 		#expect(left)
 
 		// A third time opens a new session.
-		let reopened: ChromiumElementPicker.Event = try await page.run(ChromiumElementPicker.open(style: Self.style()))
+		let reopened: ElementPicker.Event = try await page.run(ElementPicker.open(style: Self.style()))
 		#expect(reopened.state == "active")
 		#expect(reopened.session == session + 1)
 	}
@@ -435,9 +435,9 @@ internal struct ChromiumElementPickerTests {
 		let _: String = try await page.run(
 			"return globalThis.__arxElementPicker.pickForTesting(document.getElementById('promo')).state;"
 		)
-		let reopened: ChromiumElementPicker.Event = try await page.run(ChromiumElementPicker.open(style: Self.style()))
+		let reopened: ElementPicker.Event = try await page.run(ElementPicker.open(style: Self.style()))
 		#expect(reopened.state == "active")
-		let told: ChromiumElementPicker.Event = try await page.run(ChromiumElementPicker.poll(session: session))
+		let told: ElementPicker.Event = try await page.run(ElementPicker.poll(session: session))
 		#expect(told.state == "picked")
 		#expect(told.selector == "#promo")
 	}
@@ -464,12 +464,12 @@ internal struct ChromiumElementPickerTests {
 		return true;
 		""")
 		let ratio: Double = try await page.run("return devicePixelRatio;")
-		let moved: ChromiumElementPicker.Event = try await page.run(
-			ChromiumElementPicker.poll(session: session, commands: [.pointer(.init(x: 30, y: 60))], backing: ratio)
+		let moved: ElementPicker.Event = try await page.run(
+			ElementPicker.poll(session: session, commands: [.pointer(.init(x: 30, y: 60))], backing: ratio)
 		)
 		#expect(moved.state == "active")
-		let picked: ChromiumElementPicker.Event = try await page.run(
-			ChromiumElementPicker.poll(session: session, commands: [.click(.init(x: 30, y: 60))], backing: ratio)
+		let picked: ElementPicker.Event = try await page.run(
+			ElementPicker.poll(session: session, commands: [.click(.init(x: 30, y: 60))], backing: ratio)
 		)
 		#expect(picked.state == "picked")
 		#expect(picked.selector == "#t")
@@ -489,27 +489,27 @@ internal struct ChromiumElementPickerTests {
 		let _: Drawn = try await page.run(
 			"return globalThis.__arxElementPicker.hoverForTesting(document.querySelector('#sidebar > div'));"
 		)
-		let _: ChromiumElementPicker.Event = try await page.run(
-			ChromiumElementPicker.poll(session: session, commands: [.key("ArrowUp")])
+		let _: ElementPicker.Event = try await page.run(
+			ElementPicker.poll(session: session, commands: [.key("ArrowUp")])
 		)
 		let widened: String = try await page.run("return globalThis.__arxElementPicker.currentForTesting().id;")
 		#expect(widened == "sidebar")
-		let _: ChromiumElementPicker.Event = try await page.run(
-			ChromiumElementPicker.poll(session: session, commands: [.key("ArrowDown")])
+		let _: ElementPicker.Event = try await page.run(
+			ElementPicker.poll(session: session, commands: [.key("ArrowDown")])
 		)
 		let narrowed: String = try await page.run("return globalThis.__arxElementPicker.currentForTesting().className;")
 		#expect(narrowed == "card")
-		let picked: ChromiumElementPicker.Event = try await page.run(
-			ChromiumElementPicker.poll(session: session, commands: [.key("Enter")])
+		let picked: ElementPicker.Event = try await page.run(
+			ElementPicker.poll(session: session, commands: [.key("Enter")])
 		)
 		#expect(picked.state == "picked")
 		#expect(picked.selector == "#sidebar > div.card:nth-of-type(1)")
 
-		for command in [ChromiumElementPicker.Command.key("Escape"), .menu] {
-			let reopened: ChromiumElementPicker.Event = try await page.run(ChromiumElementPicker.open(style: Self.style()))
+		for command in [ElementPicker.Command.key("Escape"), .menu] {
+			let reopened: ElementPicker.Event = try await page.run(ElementPicker.open(style: Self.style()))
 			let next = try #require(reopened.session)
-			let closed: ChromiumElementPicker.Event = try await page.run(
-				ChromiumElementPicker.poll(session: next, commands: [command])
+			let closed: ElementPicker.Event = try await page.run(
+				ElementPicker.poll(session: next, commands: [command])
 			)
 			#expect(closed.state == "closed")
 			let gone: Bool = try await page.run("return document.querySelector('arx-element-picker') === null;")
@@ -527,12 +527,12 @@ internal struct ChromiumElementPickerTests {
 		""")
 		let session = try #require(page.session)
 		let ratio: Double = try await page.run("return devicePixelRatio;")
-		let _: ChromiumElementPicker.Event = try await page.run(
-			ChromiumElementPicker.poll(session: session, commands: [.pointer(.init(x: 10, y: 50))], backing: ratio)
+		let _: ElementPicker.Event = try await page.run(
+			ElementPicker.poll(session: session, commands: [.pointer(.init(x: 10, y: 50))], backing: ratio)
 		)
 		let _: Drawn = try await page.run("return globalThis.__arxElementPicker.hoverForTesting(document.getElementById('a'));")
-		let picked: ChromiumElementPicker.Event = try await page.run(
-			ChromiumElementPicker.poll(session: session, commands: [.pointer(.init(x: 10, y: 150)), .key("Enter")], backing: ratio)
+		let picked: ElementPicker.Event = try await page.run(
+			ElementPicker.poll(session: session, commands: [.pointer(.init(x: 10, y: 150)), .key("Enter")], backing: ratio)
 		)
 		#expect(picked.selector == "#b")
 	}
@@ -542,13 +542,13 @@ internal struct ChromiumElementPickerTests {
 	@Test
 	internal func theSameOpenAskTwiceKeepsItsSession() async throws {
 		let page = try await Page(html: Self.rules)
-		let _: Bool = try await page.run(ChromiumElementPicker.close)
-		let first: ChromiumElementPicker.Event = try await page.run(ChromiumElementPicker.open(style: Self.style(), request: "ask"))
+		let _: Bool = try await page.run(ElementPicker.close)
+		let first: ElementPicker.Event = try await page.run(ElementPicker.open(style: Self.style(), request: "ask"))
 		#expect(first.state == "active")
-		let again: ChromiumElementPicker.Event = try await page.run(ChromiumElementPicker.open(style: Self.style(), request: "ask"))
+		let again: ElementPicker.Event = try await page.run(ElementPicker.open(style: Self.style(), request: "ask"))
 		#expect(again.state == "active")
 		#expect(again.session == first.session)
-		let other: ChromiumElementPicker.Event = try await page.run(ChromiumElementPicker.open(style: Self.style(), request: "another"))
+		let other: ElementPicker.Event = try await page.run(ElementPicker.open(style: Self.style(), request: "another"))
 		#expect(other.state == "closed")
 	}
 
@@ -565,11 +565,11 @@ internal struct ChromiumElementPickerTests {
 		let ratio: Double = try await page.run("return devicePixelRatio;")
 
 		// As if the screen had twice the pixels per point the page does: point 75 is page 150.
-		let _: ChromiumElementPicker.Event = try await page.run(
-			ChromiumElementPicker.poll(session: session, commands: [.pointer(.init(x: 10, y: 75))], backing: ratio * 2)
+		let _: ElementPicker.Event = try await page.run(
+			ElementPicker.poll(session: session, commands: [.pointer(.init(x: 10, y: 75))], backing: ratio * 2)
 		)
-		let picked: ChromiumElementPicker.Event = try await page.run(
-			ChromiumElementPicker.poll(session: session, commands: [.click(.init(x: 10, y: 75))], backing: ratio * 2)
+		let picked: ElementPicker.Event = try await page.run(
+			ElementPicker.poll(session: session, commands: [.click(.init(x: 10, y: 75))], backing: ratio * 2)
 		)
 		#expect(picked.selector == "#b")
 	}
@@ -583,13 +583,13 @@ internal struct ChromiumElementPickerTests {
 		document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 		return true;
 		""")
-		let polled: ChromiumElementPicker.Event = try await page.run(ChromiumElementPicker.poll(session: session))
+		let polled: ElementPicker.Event = try await page.run(ElementPicker.poll(session: session))
 		#expect(polled.state == "active")
 	}
 
 	@Test
 	internal func theStyleReachesTheScriptAsJSON() {
-		let style = ChromiumElementPicker.Style(
+		let style = ElementPicker.Style(
 			accent: .init(red: 1, green: 0.5, blue: -2),
 			onAccent: .init(red: 1, green: 1, blue: .nan),
 			zoom: 0,
@@ -637,7 +637,7 @@ internal struct ChromiumElementPickerTests {
 		zoom: Double = 1,
 		keepsOpen: Bool = false,
 		reduceMotion: Bool = true
-	) -> ChromiumElementPicker.Style {
+	) -> ElementPicker.Style {
 		.init(
 			accent: keepsOpen ? hidingRed : .init(red: 0.04, green: 0.52, blue: 1),
 			onAccent: .init(red: 1, green: 1, blue: 1),
@@ -648,7 +648,7 @@ internal struct ChromiumElementPickerTests {
 	}
 
 	/// Hide Element's red (DEV-1298): the design system's red accent preset.
-	internal static let hidingRed: ChromiumElementPicker.Style.Color = .init(red: 0.913725, green: 0.258824, blue: 0.247059)
+	internal static let hidingRed: ElementPicker.Style.Color = .init(red: 0.913725, green: 0.258824, blue: 0.247059)
 
 	private static func literal(_ string: String) -> String {
 		let data = try! JSONSerialization.data(withJSONObject: [string])
@@ -687,9 +687,9 @@ internal struct ChromiumElementPickerTests {
 			for _ in 0 ..< 100 where view.isLoading {
 				try await Task.sleep(for: .milliseconds(50))
 			}
-			let opened: ChromiumElementPicker.Event = try await run(
-				ChromiumElementPicker.open(
-					style: ChromiumElementPickerTests.style(zoom: zoom, keepsOpen: keepsOpen, reduceMotion: reduceMotion)
+			let opened: ElementPicker.Event = try await run(
+				ElementPicker.open(
+					style: ElementPickerTests.style(zoom: zoom, keepsOpen: keepsOpen, reduceMotion: reduceMotion)
 				)
 			)
 			session = opened.session
@@ -723,7 +723,7 @@ internal struct ChromiumElementPickerTests {
 /// `ARX_DESIGN_SNAPSHOTS` names a directory: a light and a dark page.
 @MainActor
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["ARX_DESIGN_SNAPSHOTS"] != nil))
-internal struct ChromiumElementPickerSnapshotTests {
+internal struct ElementPickerSnapshotTests {
 	@Test(arguments: [false, true])
 	internal func outlineAndChip(dark: Bool) async throws {
 		let directory = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["ARX_DESIGN_SNAPSHOTS"]))
@@ -742,13 +742,13 @@ internal struct ChromiumElementPickerSnapshotTests {
 		</section>
 		</body></html>
 		"""
-		let page = try await ChromiumElementPickerTests.Page(
+		let page = try await ElementPickerTests.Page(
 			html: html,
 			size: .init(width: 760, height: 320),
 			dark: dark,
 			keepsOpen: true
 		)
-		let _: ChromiumElementPickerTests.Drawn = try await page.run(
+		let _: ElementPickerTests.Drawn = try await page.run(
 			"return globalThis.__arxElementPicker.hoverForTesting(document.getElementById('t'), true);"
 		)
 		try await Task.sleep(for: .milliseconds(200))

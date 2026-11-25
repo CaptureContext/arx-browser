@@ -11,6 +11,7 @@ import BrowserPageWaitClient
 import BrowserSurfaceClient
 import BrowserSiteIconClient
 import ChromiumEngine
+import HiddenElementsStore
 
 /// One registry per runtime. A tab keeps its page while its presentation changes.
 @MainActor
@@ -157,6 +158,13 @@ public final class ChromiumBrowserEngine {
 
 	/// DEV-1020: what pages darken, as the app last set it.
 	internal var darkPages: DarkPagesConfiguration = .off
+
+	/// DEV-1019: each profile's hidden elements, which every page of the profile hides.
+	internal var hiddenElementsStore: HiddenElementsStore?
+	internal var hiddenElementsObservation: HiddenElementsStore.Observation?
+
+	/// DEV-1019: profiles whose lines from uBlock's My filters are being brought over.
+	internal var convertingMyFilters: Set<Profile.ID> = []
 	internal var pages: [Tab.ID: ChromiumPage] = [:] {
 		didSet {
 			scheduleExtensionTabPlacements()
@@ -590,6 +598,7 @@ public final class ChromiumBrowserEngine {
 		pages[id] = page
 		tabIDsByPage[page.identifier] = id
 		applyDarkPages(to: id)
+		setHiddenElements(on: id)
 	}
 
 	@discardableResult
@@ -619,6 +628,7 @@ public final class ChromiumBrowserEngine {
 			close(id)
 		}
 		navigationStore?.flush()
+		hiddenElementsStore?.flush()
 	}
 
 	// MARK: - Unread badges (DEV-907)

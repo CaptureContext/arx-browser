@@ -46,7 +46,7 @@ internal enum UndoRoute: Equatable {
 	}
 
 	/// The identifier of the view Hide Element's mode lays over a page, which has the keyboard
-	/// while the mode is on (`ChromiumElementPicker.inputIdentifier`, DEV-1298).
+	/// while the mode is on (`ElementPicker.inputIdentifier`, DEV-1298).
 	internal static let hideElementInput: String = "dev.capturecontext.arx.elementPicker"
 
 	/// The route for the key window as it is now.
