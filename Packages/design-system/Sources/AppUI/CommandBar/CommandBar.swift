@@ -157,9 +157,12 @@ public struct CommandBarStyle: Equatable, Sendable {
 
 	public static let launcher: Self = {
 		let metrics = BrowserMetrics.LittleArx.Launcher.self
+		let palette = BrowserMetrics.CommandBar.self
 		let rows = metrics.visibleRows * metrics.rowHeight + (metrics.visibleRows - 1) * metrics.rowSpacing
-		return .init(
-			cornerRadius: BrowserMetrics.LittleArx.cornerRadius,
+		var style = Self(
+			// The palette's corners, concentric with Actions ⌘K and the profile button floating
+			// in them, as the palette's are.
+			cornerRadius: palette.cornerRadius,
 			inputHeight: metrics.inputHeight,
 			rowHeight: metrics.rowHeight,
 			rowSpacing: metrics.rowSpacing,
@@ -169,6 +172,12 @@ public struct CommandBarStyle: Equatable, Sendable {
 			borderWidth: metrics.borderWidth,
 			showsRowHints: false
 		)
+
+		// Inside the bezel, as the palette: rows, highlights and icons stop at it, and the rows'
+		// corners are concentric with the panel's.
+		style.contentInset = palette.contentInset
+		style.rowCornerRadius = palette.cornerRadius - palette.contentInset - metrics.resultsPadding
+		return style
 	}()
 
 	public var cornerRadius: CGFloat
