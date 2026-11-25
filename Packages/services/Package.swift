@@ -791,6 +791,7 @@ let package = Package(
 			dependencies: .group(
 				.services("BrowserDownloadsClient"),
 				.services("HiddenElementsStore"),
+				.services("PageReaderClient"),
 				.services("PageTranslationClient"),
 				.services("WebKitBrowserEngine"),
 				.engine("ElementPicker"),

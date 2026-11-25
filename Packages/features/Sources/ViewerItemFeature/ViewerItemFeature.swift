@@ -507,8 +507,7 @@ public struct ViewerItemFeature {
 				pageReader.isEnabled(),
 				let id = state.tab?.id,
 				let url = state.navigation.url,
-				Self.isReadableAddress(url),
-				state.navigation.engine != .webKit
+				Self.isReadableAddress(url)
 			else { return .none }
 
 			// The page's Find closes first: in reading mode, Find searches the article.
@@ -928,7 +927,6 @@ extension ViewerItemFeature {
 	internal static func readabilityPage(of navigation: BrowserNavigation) -> String? {
 		guard
 			navigation.errorCode == nil,
-			navigation.engine != .webKit,
 			let url = navigation.url,
 			isReadableAddress(url)
 		else { return nil }

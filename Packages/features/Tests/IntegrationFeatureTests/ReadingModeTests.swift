@@ -88,6 +88,30 @@ internal struct ReadingModeTests {
 		#expect(commands.value.isEmpty)
 	}
 
+	/// A WebKit page reads its article and opens reading mode as a Chromium page does (DEV-1369).
+	@Test
+	internal func aWebKitPageOpensReadingMode() async throws {
+		let tab = try #require(IntegrationFeatureTests().fixture().tabs.first)
+		var initial = ViewerItemFeature.State(tab: tab, generation: 1)
+		initial.navigation = loaded()
+		initial.navigation.engine = .webKit
+		let store = TestStore(initialState: initial) {
+			ViewerItemFeature()
+		} withDependencies: {
+			$0.pageReader.isEnabled = { true }
+			$0.pageReader.article = { _ in Self.article }
+		}
+
+		await store.send(.ui(.readerToggled)) {
+			$0.reader = .reading
+			$0.urlBarPageButton = .readingMode(isReading: true)
+		}
+		await store.receive(\.event.articleRead) {
+			$0.reader = .article(Self.article)
+			$0.isReadable = true
+		}
+	}
+
 	/// A page without an article says so; going to another page closes reading mode, and moving
 	/// within the page doesn't.
 	@Test
@@ -492,8 +516,7 @@ internal struct ReadingModeTests {
 		expectNoDifference(commands.value, [.stopFind])
 	}
 
-	/// With the feature flag off, or on a page that isn't on the web or shows in WebKit, there's
-	/// no reading mode.
+	/// With the feature flag off, or on a page that isn't on the web, there's no reading mode.
 	@Test
 	internal func nothingReadsWithTheFlagOffOrOffTheWeb() async throws {
 		let tab = try #require(IntegrationFeatureTests().fixture().tabs.first)
@@ -505,15 +528,6 @@ internal struct ReadingModeTests {
 			$0.pageReader.isEnabled = { false }
 		}
 		await off.send(.ui(.readerToggled))
-
-		var webKit = initial
-		webKit.navigation.engine = .webKit
-		let onWebKit = TestStore(initialState: webKit) {
-			ViewerItemFeature()
-		} withDependencies: {
-			$0.pageReader.isEnabled = { true }
-		}
-		await onWebKit.send(.ui(.readerToggled))
 
 		var file = initial
 		file.navigation.url = URL(fileURLWithPath: "/Users/me/story.html")
@@ -547,9 +561,10 @@ internal struct ReadingModeTests {
 		var isPrivate = page
 		isPrivate.isPrivate = true
 		#expect(!BrowserCommand.readingMode.isEnabled(in: isPrivate))
+		// A WebKit page's article is read in Arx's own script world (DEV-1369).
 		var webKit = page
 		webKit.usesWebKit = true
-		#expect(!BrowserCommand.readingMode.isEnabled(in: webKit))
+		#expect(BrowserCommand.readingMode.isEnabled(in: webKit))
 		var notAPage = page
 		notAPage.canSavePage = false
 		#expect(!BrowserCommand.readingMode.isEnabled(in: notAPage))

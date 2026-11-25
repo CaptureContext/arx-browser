@@ -735,6 +735,12 @@ extension ChromiumBrowserEngine {
 				throw .failed
 			}
 		}
+		// Reading mode's scripts run in the developer world, with the app's own authorization
+		// (DEV-1028); the router sends a WebKit page's to its own world (DEV-1369).
+		let evaluateScript = client.evaluateScript
+		client.evaluateReaderScript = { id, script, maximumBytes, timeout throws(BrowserDeveloperFailure) in
+			try await evaluateScript(id, script, maximumBytes, timeout, { true })
+		}
 		client.evaluateTranslationScript = { [self] id, script, maximumBytes, timeout throws(BrowserDeveloperFailure) in
 			guard let page = pages[id] else { throw .stale }
 			guard runtime.supportsTranslationScripts else { throw .unavailable }

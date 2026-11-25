@@ -1316,7 +1316,7 @@ extension MainFeature.State {
 			: nil,
 			loadFailed: shown != nil && viewer.item.navigation.errorCode != nil,
 			usesWebKit: shown != nil && viewer.item.navigation.engine == .webKit,
-			darkPage: darkPagesOffered && !isPrivate && !(shown != nil && viewer.item.navigation.engine == .webKit)
+			darkPage: darkPagesOffered && !isPrivate
 				&& KeptLoadedSite.site(of: url) != nil
 			? !(sidebar.organization.profiles[id: tab.profileID]?.darkPagesOffSites ?? []).contains {
 				KeptLoadedSite.matches(url, site: $0)

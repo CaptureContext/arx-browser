@@ -20,7 +20,7 @@ Profile retirement is unavailable by default. Its explicit request binds a profi
 
 `ProfileRetirementPersistenceClient` supplies private durable consent/acknowledgment operations and a live transaction authorization predicate. `blockProfileRetirement` prevents future admissions before authorized closes begin. A durable native record with the exact profile/request and a revision newer than consent acknowledges irrevocable retirement, including blocked cleanup of an already retired record. A rejected queue, active record, different request or undurable snapshot never acknowledges consent. Acknowledgment means the profile cannot reopen; only the native erased state confirms website-data removal.
 
-ABI34 developer tier (DEV-668): `developerTierIsAvailable`, `evaluateScript` (checks the final authorization immediately before the engine call and returns a `BrowserScriptOutcome`), `setDeveloperLog` and `readDeveloperLog` (`BrowserDeveloperLog` with typed console or network entries). All default to unavailable.
+ABI34 developer tier (DEV-668): `developerTierIsAvailable`, `evaluateScript` (checks the final authorization immediately before the engine call and returns a `BrowserScriptOutcome`), `setDeveloperLog` and `readDeveloperLog` (`BrowserDeveloperLog` with typed console or network entries). All default to unavailable. `evaluateReaderScript` runs reading mode's own article scripts (DEV-1369): Chromium's developer world, as `evaluateScript` runs them, or a WebKit page's own script world.
 
 ABI57 (DEV-996): `evaluateTranslationScript` runs the app's page translation scripts in the tab's translation world, private tabs included, with no authorization step: only the app's own translation calls it.
 
