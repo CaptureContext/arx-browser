@@ -159,7 +159,7 @@ extension AutomationCommand.Action {
 	public var capability: AutomationCapability {
 		switch self {
 		case .createProfile, .renameProfile, .deleteProfile, .createSpace, .renameSpace, .setSpaceTheme,
-			.setSpaceAppearance, .setProfileAppearance, .moveSpace, .deleteSpace:
+			.setSpaceAppearance, .setProfileAppearance, .moveSpace, .deleteSpace, .setPageEngine:
 			.browserAdmin
 		case .cancelDownload, .revealDownload, .startDownload:
 			.downloads

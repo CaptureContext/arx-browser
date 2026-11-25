@@ -35,7 +35,8 @@ internal struct PageEngineRouterTests {
 		#expect(fixture.chromium.opened == [news.id])
 		let snapshot = try #require(fixture.client.snapshot(netflix.id))
 		#expect(snapshot.navigation.engine == .webKit)
-		#expect(snapshot.documentRevision == nil)
+		// Agents read the page through Arx's own script, bound to its document (DEV-1373).
+		#expect(snapshot.documentRevision == fixture.router.pages.page(netflix.id)?.automationDocument)
 		#expect(snapshot.nativeProfileID == profile)
 		// A tab that never had a Chromium page reads cookies from the profile's store.
 		#expect(fixture.cookieReads.map(\.tab) == [nil])

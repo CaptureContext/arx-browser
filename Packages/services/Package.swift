@@ -474,8 +474,12 @@ let package = Package(
 			name: "WebKitBrowserEngine",
 			product: .library(),
 			dependencies: .group(
+				.services("BrowserCaptureClient"),
 				.services("BrowserDownloadsClient"),
 				.services("BrowserEngineClient"),
+				.services("BrowserPageInspectionClient"),
+				.services("BrowserPageInteractionClient"),
+				.services("BrowserPageWaitClient"),
 				.services("BrowserSurfaceClient"),
 				.services("HiddenElementsStore"),
 				.core("BrowserCore"),
@@ -789,7 +793,11 @@ let package = Package(
 		.testTarget(
 			name: "WebKitBrowserEngineTests",
 			dependencies: .group(
+				.services("BrowserCaptureClient"),
 				.services("BrowserDownloadsClient"),
+				.services("BrowserPageInspectionClient"),
+				.services("BrowserPageInteractionClient"),
+				.services("BrowserPageWaitClient"),
 				.services("HiddenElementsStore"),
 				.services("PageReaderClient"),
 				.services("PageTranslationClient"),

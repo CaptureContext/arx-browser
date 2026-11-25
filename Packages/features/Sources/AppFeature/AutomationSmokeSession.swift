@@ -202,6 +202,7 @@ internal final class AutomationSmokeSession {
 		if let revision = command.presentationRevision {
 			arguments["presentationRevision"] = .string(revision)
 		}
+		if let engine = command.engine { arguments["engine"] = .string(engine.rawValue) }
 		return try await call("browser_command", arguments: arguments)
 	}
 

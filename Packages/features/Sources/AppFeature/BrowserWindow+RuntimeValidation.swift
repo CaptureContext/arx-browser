@@ -302,6 +302,18 @@ extension BrowserWindow {
 					)
 				}
 
+				// DEV-1373, overnight only: an agent reads and acts on a WebKit page through the MCP helper.
+				if environment["ARX_WEBKIT_AGENTS_SMOKE"] == "1" {
+					smokeStage = "WebKitAgentsSmoke"
+					try await WebKitAgentsSmoke.run(
+						store: store,
+						engine: pageRouter.client,
+						pageEngines: pageRouter.pageEngines,
+						pages: pageRouter.pages,
+						baseURL: baseURL
+					)
+				}
+
 				// DEV-1356, overnight only: Translate on a WebKit page.
 				if environment["ARX_WEBKIT_TRANSLATE_SMOKE"] == "1" {
 					smokeStage = "WebKitTranslationSmoke"

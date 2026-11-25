@@ -17,11 +17,13 @@ extension AutomationTools {
 	UUID; returnSnapshot:true also returns the next snapshot. browser_batch runs up to 16 known steps \
 	under one approval; steps can't use earlier results (browser_run chains tool calls). openSplit's splitTabs moves each member \
 	into the target's list (open, Pinned or its folder); Favorites join, never as the target. openTab targets a space and opens in the background unless \
-	focus:true. Re-read the inventory after any tree change. Subscribe to arx://events (navigation, \
-	loads, errors, dialogs, permission prompts, downloads) instead of polling. Chromium freezes \
+	focus:true. Re-read the inventory after any tree change. Subscribe to arx://events \
+	 instead of polling. Chromium freezes \
 	background tabs beyond the five most recently shown or opened, headless too; reads, captures, \
 	scripts and browser_wait don't wake them, so selectTab a page to wait for it to change. An answer's \
-	siteSkill names the site's skill (installed, or arx://skills): read it before acting there.
+	siteSkill names the site's skill: read it before acting there. A \
+	tab's engine is chromium or webKit (protected-media sites): page tools work on both (WebKit limits: \
+	the skill); browser_tabs setPageEngine moves a site between them.
 
 	Results: committed is done; acceptedLoading, navigation started: re-read the inventory before \
 	browser_wait; dispatched, the page got the input: look at what it did; possiblyDispatched, it may \
@@ -31,7 +33,7 @@ extension AutomationTools {
 	browser_wait or offscreen:true; pageNotAnswering, Arx reloaded a page that stopped answering: read \
 	it again before repeating a change; approvalDeclined, stop and tell the user; waitingForUser, Arx \
 	still asks the user what `asking` says: tell them, then call again with the same arguments and \
-	operationID (Claude Code waits 10 minutes with progress, others 15 seconds); paused, the user \
+	operationID; paused, the user \
 	pressed Stop on the page: stop, tell them, wait to be resumed; userActionRequired or \
 	authenticationProtected, the user must act in Arx; limitExceeded, ask for less.
 

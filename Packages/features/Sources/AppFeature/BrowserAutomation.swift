@@ -47,6 +47,9 @@ internal struct BrowserAutomation {
 	@Dependency(\.uuid)
 	internal var uuid
 
+	@Dependency(\.pageEngines)
+	internal var pageEngines
+
 	private enum Cancellation: Hashable {
 		/// Every server transition, cancelled before a newer one starts.
 		case server

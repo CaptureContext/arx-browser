@@ -382,14 +382,21 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 		let webKitContentBlocking = WebKitContentBlockingSites(client: engine.client)
 		self.webKitContentBlocking = webKitContentBlocking
 
-		let capabilities = BrowserCapabilities(
-			isRunning: { runtime.state == .running },
-			capture: engine.capture,
-			media: { try engine.media() },
-			extensions: { engine.extensions(ordinaryProfileExists: $0) },
+		// Agents read, act on and capture WebKit pages as Chromium ones (DEV-1373).
+		let pageAutomation = pageRouter.automation(
 			inspection: engine.inspection,
 			interaction: engine.interaction,
-			pageWait: engine.pageWait
+			pageWait: engine.pageWait,
+			capture: engine.capture
+		)
+		let capabilities = BrowserCapabilities(
+			isRunning: { runtime.state == .running },
+			capture: pageAutomation.capture,
+			media: { try engine.media() },
+			extensions: { engine.extensions(ordinaryProfileExists: $0) },
+			inspection: pageAutomation.inspection,
+			interaction: pageAutomation.interaction,
+			pageWait: pageAutomation.pageWait
 		)
 		self.capabilities = capabilities
 

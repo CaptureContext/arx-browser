@@ -399,6 +399,10 @@ public struct AutomationCommand: Codable, Equatable, Sendable {
 	/// `AutomationInventory.windows`; the main window when absent (DEV-1157).
 	public var windowID: UUID?
 
+	/// `setPageEngine`: the engine the tab's site opens in from now on, as the site menu's Open in
+	/// WebKit sets it.
+	public var engine: PageEngine?
+
 	public init(
 		operationID: UUID,
 		action: Action,
@@ -419,7 +423,8 @@ public struct AutomationCommand: Codable, Equatable, Sendable {
 		appearance: AutomationAppearanceChange? = nil,
 		splitTabs: [AutomationSplitTab]? = nil,
 		orientation: BrowserSpacePresentation.Orientation? = nil,
-		windowID: UUID? = nil
+		windowID: UUID? = nil,
+		engine: PageEngine? = nil
 	) {
 		self.operationID = operationID
 		self.action = action
@@ -441,6 +446,7 @@ public struct AutomationCommand: Codable, Equatable, Sendable {
 		self.splitTabs = splitTabs
 		self.orientation = orientation
 		self.windowID = windowID
+		self.engine = engine
 	}
 
 	public func validate() throws {
@@ -489,6 +495,10 @@ public struct AutomationCommand: Codable, Equatable, Sendable {
 			else { throw AutomationFailure.invalidRequest }
 		}
 		if orientation != nil, action != .openSplit || splitTabs == nil { throw AutomationFailure.invalidRequest }
+		if (engine != nil) != (action == .setPageEngine) { throw AutomationFailure.invalidRequest }
+		if action == .setPageEngine, url != nil || name != nil || destinationID != nil {
+			throw AutomationFailure.invalidRequest
+		}
 		let setsAppearance = action == .setSpaceAppearance || action == .setProfileAppearance
 		if let appearance {
 			guard setsAppearance else { throw AutomationFailure.invalidRequest }
@@ -569,6 +579,11 @@ public struct AutomationCommand: Codable, Equatable, Sendable {
 		case back
 		case forward
 		case stop
+
+		/// Moves the tab's site to WebKit or back to Chromium, adding it to Settings › Advanced ›
+		/// WebKit's list or taking it off, and shows the tab's page in that engine, as the site
+		/// menu's Open in WebKit does. Needs `engine`.
+		case setPageEngine
 		case closeTab
 		case pinTab
 		case unpinTab
@@ -728,6 +743,10 @@ public struct AutomationInventoryItem: Codable, Equatable, Identifiable, Sendabl
 	/// closed. Absent for pinned tabs and Favorites, which every window shares, and when windows
 	/// share their open tabs.
 	public var windowID: UUID?
+
+	/// Tabs with a page: the engine showing it, `webKit` for sites on Settings › Advanced ›
+	/// WebKit's list and `chromium` otherwise (DEV-877).
+	public var engine: PageEngine?
 
 	public init(
 		id: UUID,
