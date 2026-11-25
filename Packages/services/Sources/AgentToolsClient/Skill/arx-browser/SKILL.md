@@ -89,7 +89,7 @@ Arx shows most pages in Chromium and the sites on Settings › Advanced › WebK
 - Child frames aren't read: an iframe appears without a `frame` to read.
 - `browser_drag` and `browser_upload` answer `unsupported`; so do PDFs and `browser_capture` of the whole page. A capture shows what the tab's view shows; protected video is black in it.
 - `browser_evaluate` and `browser_logs` answer `unsupported`: a script there could read cookies and password fields, which Arx's developer world on Chromium hides.
-- If a site works better in the other engine, `setPageEngine` moves it, with the user's approval.
+- A site can behave differently in the two engines. If it works better in the other one, or you need to check it in both (a front-end change, say), `setPageEngine` moves it, with the user's approval, and moves it back the same way.
 
 ## Background tabs can be frozen
 

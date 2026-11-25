@@ -18,7 +18,7 @@ import _ComposableArchitecture
 /// 1. The inventory names the tab's engine, `webKit`.
 /// 2. `browser_inspect` reads the heading's text and the button's name, with references, and
 ///    leaves the password field out.
-/// 3. `browser_click` on the button changes the page; `browser_replace_text` and `browser_type`
+/// 3. `browser_click` on the button changes the page and puts the agent's pill on the tab; `browser_replace_text` and `browser_type`
 ///    fill fields; `browser_keypress` Enter submits the form; `browser_scroll` moves the page.
 /// 4. `browser_wait` returns at once on the loaded page, and `browser_capture` returns the
 ///    view's own picture.
@@ -152,6 +152,10 @@ internal enum WebKitAgentsSmoke {
 		let clicked = try await session.click(try target("Count"))
 		guard clicked.disposition == .dispatched else { throw Failure.mismatch("The click was \(clicked.disposition)") }
 		try await waitForTitle("Count 1", engine: engine, tab: tab)
+
+		// The page shows the agent's pill and its sidebar row the badge, as on a Chromium tab.
+		guard store.automation.presence[tab.id] != nil
+		else { throw Failure.mismatch("The WebKit tab shows no agent presence after the click") }
 
 		item = try await inventoryItem(session, tab: tab)
 		snapshot = try await inspect(session, tab: tab, revision: item.revision)
