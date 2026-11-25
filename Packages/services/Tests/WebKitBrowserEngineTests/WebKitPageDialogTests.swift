@@ -16,7 +16,6 @@ internal struct WebKitPageDialogTests {
 			profileID: .init(rawValue: UUID()),
 			isPrivate: true,
 			dataStore: .nonPersistent(),
-			returnsToChromium: false,
 			swipes: false
 		)
 		page.dialogButtons = { .init(ok: "Fine", cancel: "Never mind") }

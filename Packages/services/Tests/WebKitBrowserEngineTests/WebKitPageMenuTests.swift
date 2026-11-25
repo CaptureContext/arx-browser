@@ -165,11 +165,11 @@ internal struct WebKitPageMenuTests {
 		func tab() -> Tab {
 			.init(id: .init(rawValue: UUID()), profileID: profile, restoration: .init(title: "", url: URL(string: "https://www.netflix.com")!))
 		}
-		let before = pages.make(tab(), isPrivate: true, returnsToChromium: false)
+		let before = pages.make(tab(), isPrivate: true)
 		#expect(!before.webView.isInspectable)
 
 		pages.isInspectable = true
-		let after = pages.make(tab(), isPrivate: true, returnsToChromium: false)
+		let after = pages.make(tab(), isPrivate: true)
 		#expect(before.webView.isInspectable)
 		#expect(after.webView.isInspectable)
 
@@ -188,7 +188,7 @@ internal struct WebKitPageMenuTests {
 			profileID: .init(rawValue: UUID()),
 			restoration: .init(title: "", url: URL(string: "https://www.netflix.com")!)
 		)
-		let page = pages.make(tab, isPrivate: true, returnsToChromium: false)
+		let page = pages.make(tab, isPrivate: true)
 		#expect(page.pageMenu?() == nil)
 
 		pages.pageMenu = menu()

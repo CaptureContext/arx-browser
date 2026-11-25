@@ -250,7 +250,6 @@ internal struct WebKitDownloadsTests {
 			profileID: profileID,
 			isPrivate: false,
 			dataStore: .nonPersistent(),
-			returnsToChromium: false,
 			swipes: false
 		)
 		page.onDownload = { page, download in
@@ -438,7 +437,6 @@ internal struct WebKitDownloadsTests {
 			profileID: profileID,
 			isPrivate: true,
 			dataStore: .nonPersistent(),
-			returnsToChromium: false,
 			swipes: false
 		)
 		defer { page.close() }
@@ -500,7 +498,6 @@ internal struct WebKitDownloadsTests {
 			profileID: profileID,
 			isPrivate: true,
 			dataStore: .nonPersistent(),
-			returnsToChromium: false,
 			swipes: false
 		)
 		defer { page.close() }

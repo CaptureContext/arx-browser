@@ -22,11 +22,10 @@ internal final class WebKitHistorySwipe {
 		/// A WebKit history entry, by its offset from the current one.
 		case entry(Int)
 
-		/// The Chromium page the tab came from, before the first WebKit entry.
-		case returnToChromium
-
-		/// The Chromium page the tab went back from, after the last WebKit entry (DEV-1293).
-		case forwardToChromium
+		/// An entry of the tab's history beyond the page's own (DEV-1293), by the id the page's
+		/// history lists it with: a Chromium page, or another WebKit page, before the first WebKit
+		/// entry or after the last.
+		case shared(Int)
 	}
 
 	/// One row of the history list.

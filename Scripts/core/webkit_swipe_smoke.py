@@ -14,9 +14,12 @@ a swipe back lands on B in WebKit, forward on C and back on B again; a swipe bac
 first entry reopens A in Chromium; the Forward command (as ⌘] sends it) from A moves the tab to
 WebKit on B, since a swipe forward on A is Chromium's own, which the gesture smoke's engine
 fixture covers, and the WebKit page it shows still has C ahead of B (DEV-1293); a swipe back
-short of the threshold leaves B where it is. Across engines the other way (DEV-1293), A typed on B
-opens in Chromium, Back from it (as ⌘[ sends it) shows B in WebKit again, and a swipe forward from
-B returns to A in Chromium, where the phase ends. Before that, a swipe back held past the
+short of the threshold leaves B where it is. Across engines the other way (DEV-1293), C on
+`127.0.0.1` typed on B opens in Chromium after A, Back from it (as ⌘[ sends it) shows B in WebKit
+again, and a swipe forward from B returns to that C in Chromium. Then the whole history (DEV-1293):
+C on `localhost` typed there opens a second WebKit page listing A, B, both C pages in order; its
+history list jumps to A in Chromium and back, a swipe back and ⌘[ reach the first WebKit page,
+and the list jumps from it to the second one; a swipe back ends the phase in Chromium. Before that, a swipe back held past the
 reveal distance on B opens the list, whose row for A must show A's icon (DEV-1278), and is then
 cancelled: A declares a PNG, which Chromium keeps in the profile's icons each time A loads. The
 pages are no wider than the window, so they never take the swipe's first wheel as a sideways scroll.
@@ -46,6 +49,10 @@ STAGES = (
     "ARX_WEBKIT_SWIPE_SMOKE list icons",
     "ARX_WEBKIT_SWIPE_SMOKE back into WebKit",
     "ARX_WEBKIT_SWIPE_SMOKE forward out of WebKit",
+    "ARX_WEBKIT_SWIPE_SMOKE whole history listed",
+    "ARX_WEBKIT_SWIPE_SMOKE jumped back across",
+    "ARX_WEBKIT_SWIPE_SMOKE jumped forward across",
+    "ARX_WEBKIT_SWIPE_SMOKE jumped between WebKit pages",
 )
 
 STYLE = (

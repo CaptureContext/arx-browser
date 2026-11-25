@@ -5,7 +5,7 @@ import WebKit
 
 @testable import WebKitBrowserEngine
 
-/// A WebKit page's side of the history it shares with the tab's Chromium page (DEV-1293).
+/// A WebKit page's side of the history it shares with the rest of the tab's (DEV-1293).
 @Suite(.serialized)
 @MainActor
 internal struct WebKitPageSharedHistoryTests {
@@ -15,13 +15,16 @@ internal struct WebKitPageSharedHistoryTests {
 			profileID: .init(rawValue: UUID()),
 			isPrivate: true,
 			dataStore: .nonPersistent(),
-			returnsToChromium: false,
 			swipes: true
 		)
 	}
 
 	private func document(_ name: String) -> URL {
 		URL(string: "data:text/html,<title>\(name)</title><p>\(name)")!
+	}
+
+	private func foreign(_ host: String) -> SharedHistory.Foreign {
+		.init(url: URL(string: "https://\(host)/")!, title: host)
 	}
 
 	private func waitFor(_ condition: @MainActor () -> Bool) async throws {
@@ -32,7 +35,7 @@ internal struct WebKitPageSharedHistoryTests {
 	}
 
 	@Test
-	internal func aChromiumPageAheadTakesThePlaceOfTheEntriesAfterTheOneShown() async throws {
+	internal func theHistoryAheadTakesThePlaceOfTheEntriesAfterTheOneShown() async throws {
 		let page = page()
 		page.load(document("one"))
 		try await waitFor { page.webView.backForwardList.currentItem?.url == document("one") && !page.webView.isLoading }
@@ -42,53 +45,70 @@ internal struct WebKitPageSharedHistoryTests {
 		try await waitFor { page.webView.backForwardList.currentItem?.url == document("one") && !page.webView.isLoading }
 		#expect(page.navigation.canGoForward)
 
-		// The tab left "one" for a typed address in Chromium, and came back to it.
-		var forwarded = 0
-		page.onForwardToChromium = { forwarded += 1 }
-		page.chromiumForward = .init(url: URL(string: "https://typed.example/")!, title: "Typed")
+		// The tab left "one" for a typed address in Chromium, went on from there, and came back.
+		var reached: [Int] = []
+		page.onShared = { reached.append($0) }
+		page.sharedAhead = [foreign("typed.example"), foreign("story.example")]
 
-		// "two" is no longer ahead; the Chromium page is.
+		// "two" is no longer ahead; both Chromium pages are, nearest first.
 		#expect(page.forwardItems.isEmpty)
 		#expect(page.navigation.canGoForward)
-		#expect(page.navigation.history.map(\.id) == [0, SharedHistory.aheadID])
-		#expect(page.navigation.history.last?.url == URL(string: "https://typed.example/"))
-		#expect(page.swipeEntries(.forward).map(\.navigation) == [.forwardToChromium])
+		#expect(page.navigation.history.map(\.id) == [0, SharedHistory.aheadID, SharedHistory.aheadID + 1])
+		#expect(page.navigation.history.map(\.url.host) == [nil, "typed.example", "story.example"])
+		#expect(page.swipeEntries(.forward).map(\.navigation) == [
+			.shared(SharedHistory.aheadID),
+			.shared(SharedHistory.aheadID + 1),
+		])
 
 		page.goForward()
-		#expect(forwarded == 1)
+		page.goToEntry(SharedHistory.aheadID + 1)
+		// One that isn't listed goes nowhere.
+		page.goToEntry(SharedHistory.aheadID + 2)
+		#expect(reached == [SharedHistory.aheadID, SharedHistory.aheadID + 1])
 		#expect(page.webView.backForwardList.currentItem?.url == document("one"))
 	}
 
 	@Test
-	internal func aNewPageFromTheEntryShownDropsTheChromiumPageAhead() async throws {
+	internal func aNewPageFromTheEntryShownDropsTheHistoryAhead() async throws {
 		let page = page()
 		page.load(document("one"))
 		try await waitFor { page.webView.backForwardList.currentItem?.url == document("one") && !page.webView.isLoading }
-		page.chromiumForward = .init(url: URL(string: "https://typed.example/")!, title: "Typed")
+		var cut = 0
+		page.onSharedAheadCut = { cut += 1 }
+		page.sharedAhead = [foreign("typed.example"), foreign("story.example")]
 		#expect(page.navigation.canGoForward)
 
 		page.load(document("three"))
 		try await waitFor { page.webView.backForwardList.currentItem?.url == document("three") && !page.webView.isLoading }
 
-		#expect(page.chromiumForward == nil)
+		#expect(page.sharedAhead.isEmpty)
+		#expect(cut == 1)
 		#expect(!page.navigation.canGoForward)
 		#expect(page.navigation.history.allSatisfy { SharedHistory.aheadIndex($0.id) == nil })
 	}
 
 	@Test
-	internal func theChromiumPageBehindIsInTheHistoryList() async throws {
+	internal func everyEntryBehindIsInTheHistoryListAndTheSwipe() async throws {
 		let page = page()
-		page.returnsToChromium = true
-		page.chromiumReturnURL = URL(string: "https://news.example/")!
-		page.chromiumReturnTitle = "news.example"
-		var returned = 0
-		page.onReturnToChromium = { returned += 1 }
+		page.sharedBehind = [foreign("story.example"), foreign("w1.example"), foreign("news.example")]
+		var reached: [Int] = []
+		page.onShared = { reached.append($0) }
 		page.load(document("one"))
 		try await waitFor { page.webView.backForwardList.currentItem?.url == document("one") && !page.webView.isLoading }
 
-		#expect(page.navigation.history.first?.id == SharedHistory.behindID)
-		#expect(page.navigation.history.first?.url == URL(string: "https://news.example/"))
-		page.goToEntry(SharedHistory.behindID)
-		#expect(returned == 1)
+		// In order, oldest first in the list, and nearest first in the swipe.
+		#expect(page.navigation.history.map(\.id) == [
+			SharedHistory.behindID - 2,
+			SharedHistory.behindID - 1,
+			SharedHistory.behindID,
+			0,
+		])
+		#expect(page.navigation.history.first?.url.host == "news.example")
+		#expect(page.swipeEntries(.back).map(\.url?.host) == ["story.example", "w1.example", "news.example"])
+		#expect(page.navigation.canGoBack)
+
+		page.goBack()
+		page.goToEntry(SharedHistory.behindID - 2)
+		#expect(reached == [SharedHistory.behindID, SharedHistory.behindID - 2])
 	}
 }
