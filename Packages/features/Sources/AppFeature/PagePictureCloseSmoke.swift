@@ -66,8 +66,14 @@ internal enum PagePictureCloseSmoke {
 		try await HandCheckSmoke.wait("the tab is pinned") {
 			store.main.sidebar.organization.tabs[id: pinned]?.savedDestination != nil
 		}
-		if let shown, shown != pinned { store.send(.main(.ui(.selectTab(shown)))) }
-		try await HandCheckSmoke.wait("another tab is shown") { store.main.viewer.item.tab?.id != pinned }
+		// A tab of the phase's own to show instead: the one shown when the phase began may have
+		// been an earlier phase's, closed since, or none.
+		let other = try await open("other", store: store, baseURL: baseURL)
+		try await HandCheckSmoke.wait("another tab is shown", context: {
+			"shown=\(store.main.viewer.item.tab?.id.rawValue.uuidString ?? "nil") began=\(shown?.rawValue.uuidString ?? "nil")"
+		}) {
+			store.main.viewer.item.tab?.id == other
+		}
 		let pinnedPanel = try await float(pinned, byCommand: false, store: store)
 		try pressClose(in: pinnedPanel)
 		try await HandCheckSmoke.wait(
