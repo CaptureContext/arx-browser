@@ -844,6 +844,177 @@ internal struct PageEngineRouterTests {
 		#expect(fixture.chromium.openedURLs.last == x)
 	}
 
+	/// Max's path (DEV-1368): Chromium, WebKit, Chromium, Chromium, WebKit, WebKit, Chromium. From
+	/// every position, the list has all seven entries in order; Back walks to the start, Forward to
+	/// the end, and jumps land in the middle of each engine's stretches with the rest intact. The
+	/// WebKit entries are real pages on a loopback server the list sends to WebKit.
+	@Test
+	internal func aPathThatSwitchesEnginesSeveralTimesKeepsEveryEntry() async throws {
+		let server = try LoopbackPageServer(pages: [
+			"/w1": "<!doctype html><title>w1</title>",
+			"/w2": "<!doctype html><title>w2</title>",
+			"/w3": "<!doctype html><title>w3</title>",
+		])
+		let base = try await server.start()
+		defer { server.stop() }
+
+		let fixture = RouterFixture()
+		fixture.preferences.isEnabled = true
+		fixture.preferences.add(base)
+		let c1 = URL(string: "https://c1.example/")!
+		let x = URL(string: "https://x.example/")!
+		let y = URL(string: "https://y.example/")!
+		let z = URL(string: "https://z.example/")!
+		let w1 = base.appending(path: "w1")
+		let w2 = base.appending(path: "w2")
+		let w3 = base.appending(path: "w3")
+		let path = [c1, w1, x, y, w2, w3, z]
+		let tab = tab(c1.absoluteString)
+		let id = tab.id
+
+		func list() -> [URL] {
+			fixture.client.snapshot(id)?.navigation.history.map(\.url) ?? []
+		}
+
+		func current() -> URL? {
+			fixture.client.snapshot(id)?.navigation.history.first(where: \.isCurrent)?.url
+		}
+
+		/// The tab shows `url` in WebKit, loaded, with the whole path listed around it.
+		func inWebKit(_ url: URL) async throws {
+			try await fixture.waitFor {
+				fixture.router.engine(id) == .webKit
+					&& fixture.router.pages.page(id)?.webView.isLoading == false
+					&& current() == url
+					&& list() == path
+			}
+		}
+
+		/// The tab shows `url` in Chromium with the whole path listed around it.
+		func inChromium(_ url: URL) async throws {
+			try await fixture.waitFor { fixture.router.engine(id) == .chromium && current() == url && list() == path }
+		}
+
+		/// Chromium's page at `url`, the entry at `index` of c1, x, y, z.
+		func chromiumShows(_ index: Int) {
+			let pages = [c1, x, y, z]
+			fixture.chromium.show(id, pages[index], back: Array(pages[..<index]), entryID: index, forward: Array(pages[(index + 1)...]))
+		}
+
+		/// Chromium reopened at its saved entry `saved`, and the router stepped with `command`.
+		func reopened(at saved: Int, then command: BrowserEngineClient.Command?) async throws {
+			let opened = fixture.chromium.openedURLs.count
+			try await fixture.waitFor { fixture.chromium.openedURLs.count == opened + 1 || fixture.chromium.openedURLs.count > opened }
+			chromiumShows(saved)
+			if let command { try await fixture.waitFor { fixture.chromium.commands.last == command } }
+		}
+
+		// C: c1.
+		try await fixture.client.open(tab)
+		fixture.chromium.show(id, c1)
+
+		// W: w1, typed.
+		try await fixture.client.command(id, .navigate(w1))
+		try await fixture.waitFor { fixture.router.pages.page(id)?.navigation.url == w1 && fixture.router.pages.page(id)?.webView.isLoading == false }
+
+		// C, C: x typed in WebKit, then y in Chromium.
+		try await fixture.client.command(id, .navigate(x))
+		try await fixture.waitFor { fixture.chromium.openedURLs.count == 2 }
+		fixture.chromium.show(id, c1)
+		try await fixture.waitFor { fixture.chromium.commands == [.navigate(x)] }
+		fixture.chromium.show(id, x, back: [c1], entryID: 1)
+		fixture.chromium.show(id, y, back: [c1, x], entryID: 2)
+
+		// W, W: w2 typed in Chromium, then w3 in the same WebKit page.
+		try await fixture.waitFor { current() == y }
+		try await fixture.client.command(id, .navigate(w2))
+		try await fixture.waitFor { fixture.router.pages.page(id)?.navigation.url == w2 && fixture.router.pages.page(id)?.webView.isLoading == false }
+		try await fixture.client.command(id, .navigate(w3))
+		try await fixture.waitFor { fixture.router.pages.page(id)?.navigation.url == w3 && fixture.router.pages.page(id)?.webView.isLoading == false }
+
+		// C: z typed in WebKit; Chromium reopens at y and goes on to it.
+		try await fixture.client.command(id, .navigate(z))
+		try await reopened(at: 2, then: .navigate(z))
+		chromiumShows(3)
+		try await inChromium(z)
+
+		// Back to the start, one entry at a time.
+		try await fixture.client.command(id, .back)
+		try await inWebKit(w3)
+		try await fixture.client.command(id, .back)
+		try await inWebKit(w2)
+		try await fixture.client.command(id, .back)
+		try await reopened(at: 3, then: .back)
+		chromiumShows(2)
+		try await inChromium(y)
+		try await fixture.client.command(id, .back)
+		#expect(fixture.chromium.commands.last == .back)
+		chromiumShows(1)
+		try await inChromium(x)
+		try await fixture.client.command(id, .back)
+		try await inWebKit(w1)
+		try await fixture.client.command(id, .back)
+		try await reopened(at: 1, then: .back)
+		chromiumShows(0)
+		try await inChromium(c1)
+		#expect(fixture.client.snapshot(id)?.navigation.canGoBack == false)
+
+		// Forward to the end.
+		try await fixture.client.command(id, .forward)
+		try await inWebKit(w1)
+		try await fixture.client.command(id, .forward)
+		try await reopened(at: 0, then: .historyEntry(1))
+		chromiumShows(1)
+		try await inChromium(x)
+		try await fixture.client.command(id, .forward)
+		#expect(fixture.chromium.commands.last == .forward)
+		chromiumShows(2)
+		try await inChromium(y)
+		try await fixture.client.command(id, .forward)
+		try await inWebKit(w2)
+
+		// The swipe's lists from there go through every entry each way, nearest first.
+		let middle = try #require(fixture.router.pages.page(id))
+		#expect(middle.swipeEntries(.back).map(\.url) == [y, x, w1, c1])
+		#expect(middle.swipeEntries(.forward).map(\.url) == [w3, z])
+		try await fixture.client.command(id, .forward)
+		try await inWebKit(w3)
+		try await fixture.client.command(id, .forward)
+		try await reopened(at: 2, then: .historyEntry(3))
+		chromiumShows(3)
+		try await inChromium(z)
+		#expect(fixture.client.snapshot(id)?.navigation.canGoForward == false)
+
+		/// The id the list gives `url` now.
+		func entry(_ url: URL) throws -> Int {
+			try #require(fixture.client.snapshot(id)?.navigation.history.first { $0.url == url }).id
+		}
+
+		// Jumps: from z to w2, the middle WebKit stretch's first entry.
+		try await fixture.client.command(id, .historyEntry(entry(w2)))
+		try await inWebKit(w2)
+
+		// From w2 to x, the middle Chromium stretch's first entry, two Chromium entries away.
+		try await fixture.client.command(id, .historyEntry(entry(x)))
+		try await reopened(at: 3, then: .historyEntry(1))
+		chromiumShows(1)
+		try await inChromium(x)
+
+		// From x to w3, the second entry of the second WebKit page.
+		try await fixture.client.command(id, .historyEntry(entry(w3)))
+		try await inWebKit(w3)
+
+		// From w3 back to w1, the first WebKit page, past both Chromium stretches' entries.
+		try await fixture.client.command(id, .historyEntry(entry(w1)))
+		try await inWebKit(w1)
+
+		// And from w1 to y, the middle Chromium stretch's second entry.
+		try await fixture.client.command(id, .historyEntry(entry(y)))
+		try await reopened(at: 1, then: .historyEntry(2))
+		chromiumShows(2)
+		try await inChromium(y)
+	}
+
 	@Test
 	internal func openInChromiumKeepsThePagesBeforeAndTheSiteInChromium() async throws {
 		let fixture = RouterFixture()

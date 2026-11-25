@@ -386,25 +386,31 @@ internal enum SharedHistory {
 			guard !history.isEmpty, let shown = history.firstIndex(where: \.isCurrent) else { return .followed }
 			let ids = history.map(\.id)
 
-			// The address it was on its way to is the entry it shows now.
+			// The address it was on its way to is an entry now: the one it shows, or one before it
+			// when the page went on before this report (reports keep only the newest).
 			if let awaiting, items.indices.contains(awaiting) {
-				guard history[shown].url == items[awaiting].url, navigation.url == items[awaiting].url, shown != holding
-				else {
+				let url = items[awaiting].url
+				let floor = items[..<awaiting].compactMap(\.place.chromiumIndex).max() ?? -1
+				let reached = history.indices.first { index in
+					index > floor && index != holding && history[index].url == url
+						&& (index != shown || navigation.url == url)
+				}
+				guard let reached, shown >= reached else {
 					chromiumIDs = ids
 					return .followed
 				}
 				remap { offset, item in
-					if offset == awaiting { return Item(place: .chromium(shown), url: item.url, title: history[shown].title) }
-					if let index = item.place.chromiumIndex, index >= shown { return nil }
+					if offset == awaiting { return Item(place: .chromium(reached), url: item.url, title: history[reached].title) }
+					if let index = item.place.chromiumIndex, index >= reached { return nil }
 					return item
 				}
 				self.awaiting = nil
-				standIns = standIns.filter { $0.key < shown }
-				chromiumIDs = ids
-				current = position(ofChromium: shown) ?? current
+				standIns = standIns.filter { $0.key < reached }
 				liveRun = nil
 				tidy()
-				return .followed
+
+				// Entries after it are new pages it went on to.
+				chromiumIDs = Array(ids[...reached])
 			}
 
 			if chromiumIDs.isEmpty {

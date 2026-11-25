@@ -118,6 +118,24 @@ internal struct SharedHistoryTests {
 	}
 
 	@Test
+	internal func aTypedAddressIsFoundWhenThePageWentOnBeforeItWasReported() {
+		var timeline = chromiumThenWebKit()
+		timeline.cut(after: timeline.current)
+		timeline.appendAwaited(url("x"))
+		_ = timeline.chromiumReported(chromium(["a", "b", "c"], current: 2), holding: 2)
+
+		// Reports keep only the newest: the router hears y, a link from x, without hearing x.
+		#expect(timeline.chromiumReported(chromium(["a", "b", "c", "x", "y"], current: 4)) == .followed)
+
+		#expect(hosts(timeline) == ["a", "b", "c", "W0:spotify", "x", "y"])
+		#expect(timeline.awaiting == nil)
+		#expect(timeline.current == 5)
+		#expect(timeline.joined(chromium(["a", "b", "c", "x", "y"], current: 4))?.history.map(\.id) == [
+			1, 2, 3, SharedHistory.behindID, 4, 5,
+		])
+	}
+
+	@Test
 	internal func aNewNavigationInChromiumDropsEverythingAfterIt() {
 		var timeline = chromiumThenWebKit()
 		timeline.cut(after: timeline.current)
