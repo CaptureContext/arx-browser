@@ -343,7 +343,7 @@ internal struct LittleArxWindows {
 			}
 
 			// An incognito launcher's address opens in a private Little Arx (DEV-1329).
-			Pullback(\.littleWindows) { [uuid] state, action in
+			Pullback(\.littleWindows) { state, action in
 				guard case let .element(_, .delegate(.openIncognito(url))) = action else { return .none }
 
 				return .send(.privateLittleArx(.open(uuid(), url)))
