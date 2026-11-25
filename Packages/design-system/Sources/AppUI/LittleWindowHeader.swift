@@ -16,8 +16,10 @@ public struct LittleWindowHeader<
 		/// Little Arx: the window's own buttons.
 		case windowControls
 
-		/// Page PiP: Return to Tab, which moves the page back to its source, after Close, which
-		/// closes the window and its tab (DEV-1345).
+		/// Page PiP: Return to Tab, which moves the page back to its source. Close, which closes the
+		/// window and its tab (DEV-1345), sits at the header's trailing corner instead: the more
+		/// final action takes the less handy place, and Return to Tab keeps the corner a person
+		/// reaches for first.
 		case returnToTab(() -> Void, close: (() -> Void)? = nil)
 	}
 
@@ -95,6 +97,7 @@ public struct LittleWindowHeader<
 			.frame(minWidth: BrowserMetrics.LittleArx.addressMinimumWidth, maxWidth: .infinity)
 			.layoutPriority(1)
 			accessory
+			trailingClose
 		}
 		.font(.system(size: 12, weight: .medium))
 		.foregroundStyle(BrowserTheme.secondary)
@@ -115,19 +118,7 @@ public struct LittleWindowHeader<
 					height: BrowserMetrics.LittleArx.toolbarHeight
 				)
 
-		case let .returnToTab(action, close):
-			// Close first, then Return to Tab (DEV-1345). Its label says Close Tab, so it isn't
-			// taken for closing Picture in Picture alone.
-			if let close {
-				Button(action: close) {
-					Image(systemName: "xmark").font(.system(size: 13, weight: .semibold))
-				}
-				.buttonStyle(BrowserToolbarButtonStyle())
-				.help(BrowserCommand.closeTab.title)
-				.accessibilityLabel(BrowserCommand.closeTab.title)
-				.accessibilityIdentifier("page-picture-close-tab")
-			}
-
+		case let .returnToTab(action, _):
 			// Media PiP's own return symbol, as a square icon button (DEV-1105).
 			Button(action: action) {
 				Image(systemName: "pip.exit").font(.system(size: 13, weight: .semibold))
@@ -136,6 +127,21 @@ public struct LittleWindowHeader<
 			.help(String.localized(.appUI.pagePicture.backToTab))
 			.accessibilityLabel(String.localized(.appUI.pagePicture.backToTab))
 			.accessibilityIdentifier("page-picture-return-to-tab")
+		}
+	}
+
+	/// Page PiP's Close at the header's trailing corner (DEV-1345). Its label says Close Tab, so
+	/// it isn't taken for closing Picture in Picture alone.
+	@ViewBuilder
+	private var trailingClose: some View {
+		if case let .returnToTab(_, close?) = leading {
+			Button(action: close) {
+				Image(systemName: "xmark").font(.system(size: 13, weight: .semibold))
+			}
+			.buttonStyle(BrowserToolbarButtonStyle())
+			.help(BrowserCommand.closeTab.title)
+			.accessibilityLabel(BrowserCommand.closeTab.title)
+			.accessibilityIdentifier("page-picture-close-tab")
 		}
 	}
 

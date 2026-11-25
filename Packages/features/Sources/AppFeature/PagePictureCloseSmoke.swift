@@ -167,7 +167,7 @@ internal enum PagePictureCloseSmoke {
 	/// A click on the header's Close, as a person's.
 	private static func pressClose(in panel: NSWindow) throws {
 		let point = PagePictureInPictureSmoke.headerPoint(of: closeIdentifier, in: panel)
-			?? PagePictureInPictureSmoke.headerButton(.leading, in: panel)
+			?? PagePictureInPictureSmoke.headerButton(.trailing, in: panel)
 		try PagePictureInPictureSmoke.click(header: point, in: panel)
 	}
 

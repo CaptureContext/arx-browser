@@ -163,7 +163,7 @@ internal enum PagePictureInPictureSmoke {
 
 		// 4. The same from Return to Tab: the window moves and the page stays floating.
 		phase = "drag-button"
-		let returnToTab = headerPoint(of: "page-picture-return-to-tab", in: panel) ?? headerButton(.second, in: panel)
+		let returnToTab = headerPoint(of: "page-picture-return-to-tab", in: panel) ?? headerButton(.leading, in: panel)
 		before = panel.frame.origin
 		try drag(from: returnToTab, across: screen, in: panel)
 		try await rests(panel, awayFrom: before)
@@ -179,7 +179,7 @@ internal enum PagePictureInPictureSmoke {
 		// without moving still works.
 		phase = "return"
 		try click(
-			header: headerPoint(of: "page-picture-return-to-tab", in: panel) ?? headerButton(.second, in: panel),
+			header: headerPoint(of: "page-picture-return-to-tab", in: panel) ?? headerButton(.leading, in: panel),
 			in: panel
 		)
 		try await wait {
@@ -301,11 +301,9 @@ internal enum PagePictureInPictureSmoke {
 		return .init(x: local.x, y: content.isFlipped ? local.y : content.bounds.height - local.y)
 	}
 
+	/// Page PiP's Return to Tab is the first button, and Close Tab the last (DEV-1345).
 	internal enum HeaderEdge {
 		case leading
-
-		/// The button after the first: Page PiP's Return to Tab, after Close Tab (DEV-1345).
-		case second
 		case trailing
 	}
 
@@ -323,7 +321,6 @@ internal enum PagePictureInPictureSmoke {
 		// The header's row puts 6 points between its buttons.
 		let x: CGFloat = switch edge {
 		case .leading: inset
-		case .second: inset + BrowserMetrics.Toolbar.buttonSize + 6
 		case .trailing: width - inset
 		}
 		return .init(x: x, y: BrowserMetrics.LittleArx.toolbarHeight / 2)
