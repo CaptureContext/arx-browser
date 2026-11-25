@@ -18,7 +18,7 @@ from .core import (
     site_icon_smoke, smoke, translation_smoke, wait_fixture, external_consent_smoke, webkit_fallback_smoke,
     webkit_swipe_smoke, webkit_download_smoke, webkit_find_smoke, webkit_translation_smoke,
     webkit_page_picture_smoke, webkit_zoom_smoke, webkit_unload_smoke,
-    webkit_permissions_smoke, webkit_prompt_smoke, webkit_media_smoke, overnight_hand_check_smoke,
+    webkit_permissions_smoke, webkit_site_settings_smoke, webkit_prompt_smoke, webkit_media_smoke, overnight_hand_check_smoke,
 )
 from .core.process_smoke import ProcessProbe
 from .engine.config import WORK
@@ -203,6 +203,11 @@ def run(log, external_consent=False):
         webkit_permissions_environment = (
             webkit_permissions_smoke.prepare(root) if webkit_permissions_smoke.enabled() else {}
         )
+        # Overnight only: a WebKit page's location, notifications and clipboard reads follow the
+        # site settings.
+        webkit_site_settings_environment = (
+            webkit_site_settings_smoke.prepare(root) if webkit_site_settings_smoke.enabled() else {}
+        )
         # DEV-1366: overnight only: a WebKit page's media among the media sources.
         webkit_media_environment = webkit_media_smoke.prepare(root) if webkit_media_smoke.enabled() else {}
         # DEV-1363: overnight only: window.prompt on a WebKit page.
@@ -307,6 +312,7 @@ def run(log, external_consent=False):
             env.update(webkit_zoom_environment)
             env.update(webkit_unload_environment)
             env.update(webkit_permissions_environment)
+            env.update(webkit_site_settings_environment)
             env.update(webkit_prompt_environment)
             env.update(webkit_media_environment)
             env.update(overnight_hand_check_environment)
@@ -367,6 +373,8 @@ def run(log, external_consent=False):
                 webkit_unload_smoke.verify(result.stdout)
             if webkit_permissions_environment:
                 webkit_permissions_smoke.verify(result.stdout)
+            if webkit_site_settings_environment:
+                webkit_site_settings_smoke.verify(result.stdout)
             if webkit_prompt_environment:
                 webkit_prompt_smoke.verify(result.stdout)
             if webkit_media_environment:

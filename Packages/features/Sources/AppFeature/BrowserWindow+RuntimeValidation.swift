@@ -342,6 +342,21 @@ extension BrowserWindow {
 					)
 				}
 
+				// Overnight only: a WebKit page's location, notifications and clipboard reads follow
+				// the site settings, with Arx's own prompt.
+				if environment["ARX_WEBKIT_SITE_SETTINGS_SMOKE"] == "1" {
+					smokeStage = "WebKitSiteSettingsSmoke"
+					try await WebKitSiteSettingsSmoke.run(
+						store: store,
+						engine: pageRouter.client,
+						pageEngines: pageRouter.pageEngines,
+						pages: pageRouter.pages,
+						siteAccess: pageRouter.siteAccess,
+						window: window,
+						baseURL: baseURL
+					)
+				}
+
 				// DEV-1363, overnight only: a WebKit page's window.prompt shows a sheet with a field.
 				if environment["ARX_WEBKIT_PROMPT_SMOKE"] == "1" {
 					smokeStage = "WebKitPromptSmoke"
