@@ -166,6 +166,13 @@ internal struct SchemeAddressTests {
 			("chrome://extensions", .command(.extensions)),
 			("chrome://password-manager/passwords", .profile(.passwords)),
 			("CHROME://SETTINGS/PASSWORDS", .profile(.passwords)),
+
+			// The same pages under Arx's own scheme.
+			("arx://password-manager/passwords", .profile(.passwords)),
+			("arx://password-manager", .profile(.passwords)),
+			("arx://downloads", .command(.downloads)),
+			("arx://history", .command(.showHistory)),
+			("arx://extensions", .command(.extensions)),
 		]
 		for (text, address) in expected {
 			expectNoDifference(SettingsAddress(string: text), address, "\(text)")
@@ -174,6 +181,7 @@ internal struct SchemeAddressTests {
 		// Chromium's other pages aren't settings: the engine shows them.
 		#expect(SettingsAddress(string: "chrome://version") == nil)
 		#expect(SettingsAddress(string: "chrome://flags") == nil)
+		#expect(SettingsAddress(string: "arx://version") == nil)
 	}
 
 	@Test

@@ -10,7 +10,8 @@ import Foundation
 /// `arx://settings/advanced/protectedMedia`. A path neither knows opens Settings at its top.
 ///
 /// `chrome://downloads`, `chrome://history`, `chrome://extensions` and `chrome://password-manager`
-/// lead to Arx's own places for them too. Other `chrome://` pages aren't settings: nil.
+/// lead to Arx's own places for them too, and so do the same pages under `arx://`, such as
+/// `arx://password-manager/passwords`. Other `chrome://` and `arx://` pages aren't settings: nil.
 public enum SettingsAddress: Hashable, Sendable {
 	/// Settings, at its top.
 	case top
@@ -55,8 +56,9 @@ public enum SettingsAddress: Hashable, Sendable {
 		case Self.chromeScheme where host == Self.host:
 			self = Self.chromeSettings(path)
 
-		case Self.chromeScheme:
-			// `chrome://password-manager/passwords` and the like: the page decides, not its path.
+		case Self.chromeScheme, Self.arxScheme:
+			// `chrome://password-manager/passwords`, `arx://password-manager/passwords` and the
+			// like: the page decides, not its path.
 			guard let address = Self.chromePages[host] else { return nil }
 			self = address
 
@@ -121,7 +123,7 @@ public enum SettingsAddress: Hashable, Sendable {
 		"about": .destination("pane/arx"),
 	]
 
-	/// `chrome://<host>` pages with a place in Arx.
+	/// `chrome://<host>` and `arx://<host>` pages with a place in Arx.
 	public static let chromePages: [String: Self] = [
 		"downloads": .command(.downloads),
 		"history": .command(.showHistory),
