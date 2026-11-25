@@ -1,6 +1,6 @@
 ---
 name: arx-browser
-version: 21
+version: 22
 description: Arx is the user's Chromium browser on this Mac, reached through the `arx` MCP server (tools named browser_*). Use it to read, search, screenshot or act on pages the user granted, to organize their tabs, folders, spaces and profiles, and to read or change Arx settings. Read this before the first browser_* call. It covers the inventory → snapshot → act loop, grants and approvals, error recovery, and handing sign-ins to the user.
 ---
 
@@ -61,6 +61,7 @@ Most actions use up their snapshot: inspect again, or use `returnSnapshot`, befo
 - `closeTab` sends open tabs to the Tab Archive; `restoreArchived` brings one back.
 - `browser_windows` `openSplit` with `splitTabs` takes any tab of the target's profile. The split shares the target's list: each member moves next to the target, so beside an open target a pinned tab becomes open, and beside a pinned target, or in its folder, an open tab is pinned there. A Favorite joins as a member and stays in Favorites; a Favorite as the target answers `invalidRequest`.
 - Read the inventory again after any change to the tree.
+- `browser_tabs` `setPageEngine` (`browserAdmin`) moves a loaded tab's site to WebKit or back to Chromium with `engine: "webKit"` or `"chromium"`, as the site menu's Open in WebKit does: the site goes on Settings › Advanced › WebKit's list, or comes off it, and the tab's page reloads in that engine. It answers `alreadyCommitted` when the tab is there already, and `cancelled` when the page's leave question kept it. Read the inventory again afterwards: the tab has a new revision.
 
 `browser_history` searches visited pages, `browser_links` cleans a link or resolves a bang (`!w swift`) without opening anything, and `browser_settings` reads and changes listed preferences, Air Traffic Control rules, search and keyboard shortcuts, extensions, **site permissions** (`sitePermissions`, `setSitePermission`) and **per-site zoom** (`zoom`, `setSiteZoom`). The preferences section includes hover previews: `hoverPreviewsEnabled`, `hoverPageDetails` (the picture and description a site publishes for a tab whose page isn't loaded, fetched without cookies) `fullHoverPreviews` (loads such a page off screen to take its picture) and `shiftHoverLoadsPages` (Shift-hover loads such a page off screen at once for a fresh picture). It also has where each link gesture opens a link: `shiftClickLinkAction` (`peek`, `littleArx`, `newTab` or `newWindow`), `forceClickLinkAction` (`peek`, `littleArx`, `newTab`, or `off` for macOS Look Up) and `crossSiteLinkFromFavorites` and `crossSiteLinkFromPinnedTabs`, a plain click on a link to another site in a Favorite or in a pinned tab (`peek`, `littleArx`, `newTab` or `currentTab`). It also lists `rows`: every row Settings' search finds, with its `access`: `agent` (its `keys` or `section` say how you change it), `user` (only the person changes it; don't ask them to let you) or `ui` (nothing to set). To find a setting, match the row's `title` or `path`, then change its keys. `undo` with `undoOperationID` puts back your own earlier `setPreferences` while nothing else has changed those preferences. Settings changes pass the section's `revision` and can't be batched. Each `keyboardShortcuts` command also has a `conflictResolution`, who gets its keys when the page would handle them too: `arx` (the page never sees them), `site` (the page gets them; Arx's command runs only if the page doesn't use them), `both` (the page gets them; pressed again within 1 to 2 seconds they run Arx's command) or `delayed` (Arx holds them for 1 to 2 seconds: pressed again they run its command, otherwise the page gets them); change it with `setShortcutConflictResolution` (`command`, `resolution`), refused while `conflictResolutionIsFixed` (tab, window and quit commands, New Little Arx window, and shortcuts without ⌘).
 
@@ -79,6 +80,16 @@ To **install an extension**, read the profile's `extensions` section first: `ins
 ## Site skills
 
 Arx has skills for the sites agents use most: `arx-gmail`, `arx-google-docs`, `arx-google-sheets`, `arx-linear`, `arx-github` and `arx-notion`. They say how each site works in these tools' terms: which address reads a Google Sheet as a table, which controls change a Linear issue. The first answer about a page on one of those sites (`browser_inspect`, `browser_read`, `browser_find`, or `browser_tabs` `openTab`, `navigate` or `selectTab`) carries `siteSkill` with the skill's `name`, `description` and `resource`. Read that skill before acting on the site: `arx setup` installs it beside this one, and the `arx://skills/<name>` resource has the same text. Each is named once per connection, and only when Arx is sure of the page's address: from your `openTab` or `navigate`, or from the inventory you read before reading or selecting the tab. When those calls are `browser_run` steps, the run's answer lists their hints as `siteSkills`, in order.
+
+## WebKit pages
+
+Arx shows most pages in Chromium and the sites on Settings › Advanced › WebKit's list, such as Netflix and Spotify, in WebKit, so their protected video and music play. A tab's inventory item says which in `engine` (`chromium` or `webKit`). The page tools work the same on both: inspect, read, find, capture, click, type, replace text, select, set checked, keypress, hover, scroll and wait, with the same references, snapshots, revisions and errors. On a WebKit page:
+
+- Clicks, typing and keys are events Arx's script sends, not real input: a site that checks for real input may ignore them, and nothing gets the user activation a real click gives (a link that opens a new window may be blocked).
+- Child frames aren't read: an iframe appears without a `frame` to read.
+- `browser_drag` and `browser_upload` answer `unsupported`; so do PDFs and `browser_capture` of the whole page. A capture shows what the tab's view shows; protected video is black in it.
+- `browser_evaluate` and `browser_logs` answer `unsupported`: a script there could read cookies and password fields, which Arx's developer world on Chromium hides.
+- If a site works better in the other engine, `setPageEngine` moves it, with the user's approval.
 
 ## Background tabs can be frozen
 
