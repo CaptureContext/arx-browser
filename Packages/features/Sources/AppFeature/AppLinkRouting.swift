@@ -129,10 +129,16 @@ internal struct AppLinkRouting {
 				let request = prompt.request
 				let client = engine
 				let isCurrent = MainActor.assumeIsolated {
-					client.snapshot(request.sourceTabID)?.documentRevision == request.sourceDocumentRevision
+					// A private WebKit page's snapshot names no document revision; its engine's
+					// token check below still knows the document that asked.
+					let snapshot = client.snapshot(request.sourceTabID)
+					let sameDocument = snapshot.map { snapshot in
+						snapshot.documentRevision.map { $0 == request.sourceDocumentRevision } ?? true
+					} ?? false
 
-					// The frame that asked, checked natively with Chrome's own source guard.
-					&& client.externalLinkIsCurrent(request.sourceTabID, request.sourceToken)
+					// The frame that asked, checked natively with Chrome's own source guard, or by
+					// the WebKit router's own token.
+					return sameDocument && client.externalLinkIsCurrent(request.sourceTabID, request.sourceToken)
 				}
 				guard !isCurrent else { return .none }
 

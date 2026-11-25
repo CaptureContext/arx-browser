@@ -931,7 +931,7 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 		// handler in Air Traffic Control or, when none matches, with the app macOS assigns to the
 		// scheme (DEV-1259). Only a link no app on this Mac opens stays with Chrome, which then
 		// neither asks nor opens anything.
-		engine.onExternalLink = { [weak store, weak self] link in
+		let externalLink: @MainActor @Sendable (BrowserExternalLink) -> Bool = { [weak store, weak self] link in
 
 			// The member number's sign-in window (DEV-1323): Arx's server's redirect to the sign-in
 			// scheme is Apple's answer, taken here with no prompt. Nothing else from that window
@@ -976,6 +976,11 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 			store.send(.presentAppLink(presentation))
 			return true
 		}
+		engine.onExternalLink = externalLink
+
+		// A WebKit page's link for another app takes the same way (DEV-857), with the router's own
+		// check that the page still shows the document that asked.
+		pageRouter.onExternalLink = externalLink
 
 		engine.onPageCloseRequest = { [weak store] tabID in
 			store?.send(.littleArx(.event(.pageCloseRequested(tabID))))

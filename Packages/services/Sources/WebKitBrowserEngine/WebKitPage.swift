@@ -138,6 +138,10 @@ public final class WebKitPage: NSObject {
 	/// Hears each change to `media`.
 	internal var onMedia: (@MainActor (WebKitPageMedia?) -> Void)?
 
+	/// A link for another app (`mailto:`, `slack://`, …) the page asked to follow: the router
+	/// offers it to the app's App Links prompt, as a Chromium page's. Nothing follows it here.
+	internal var onExternalLink: (@MainActor (WebKitExternalLinkRequest) -> Void)?
+
 	/// Counts the main frame's documents, so each document's media is a track of its own.
 	internal var mediaDocument: UInt64 = 1
 
@@ -536,9 +540,12 @@ extension WebKitPage: WKNavigationDelegate {
 		if navigationAction.shouldPerformDownload { return (.download, preferences) }
 		let scheme = url.scheme?.lowercased() ?? ""
 
-		// Other apps' links (mailto:, zoommtg:, …) aren't followed from a WebKit page.
-		guard ["http", "https", "about", "blob", "data", "file"].contains(scheme)
-		else { return (.cancel, preferences) }
+		// Other apps' links (mailto:, zoommtg:, …) aren't followed here: they go to the App Links
+		// prompt, which asks, opens the app or runs its handler.
+		guard ["http", "https", "about", "blob", "data", "file"].contains(scheme) else {
+			onExternalLink?(.init(navigationAction, url: url))
+			return (.cancel, preferences)
+		}
 
 		if navigationAction.targetFrame == nil {
 			// A script's window may have a popup's size, which only `createWebViewWith` sees, so
@@ -652,5 +659,47 @@ extension WebKitPage: WKNavigationDelegate {
 	public func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
 		errorCode = BrowserNavigation.Failure.rendererStoppedCode
 		publish()
+	}
+}
+
+/// A WebKit page's link for another app, as its navigation asked for it (DEV-857).
+internal struct WebKitExternalLinkRequest: Equatable, Sendable {
+	internal var url: URL
+
+	/// The asking frame's origin, never its full address.
+	internal var sourceOrigin: String?
+
+	/// A click or a form the person sent, rather than a script's or a server's redirect.
+	internal var hasUserGesture: Bool
+	internal var isRedirect: Bool
+
+	internal init(
+		url: URL,
+		sourceOrigin: String?,
+		hasUserGesture: Bool,
+		isRedirect: Bool
+	) {
+		self.url = url
+		self.sourceOrigin = sourceOrigin
+		self.hasUserGesture = hasUserGesture
+		self.isRedirect = isRedirect
+	}
+
+	@MainActor
+	internal init(
+		_ action: WKNavigationAction,
+		url: URL
+	) {
+		let origin = action.sourceFrame.securityOrigin
+		let source: String? = origin.host.isEmpty ? nil : {
+			let port = origin.port == 0 ? "" : ":\(origin.port)"
+			return "\(origin.protocol)://\(origin.host)\(port)"
+		}()
+		self.init(
+			url: url,
+			sourceOrigin: source,
+			hasUserGesture: action.navigationType == .linkActivated || action.navigationType == .formSubmitted,
+			isRedirect: action.navigationType == .other
+		)
 	}
 }

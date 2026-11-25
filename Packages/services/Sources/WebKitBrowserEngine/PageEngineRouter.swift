@@ -50,6 +50,15 @@ public final class PageEngineRouter {
 	/// Tabs whose WebKit page last reported media, so its going away is reported once.
 	internal var mediaTabs: Set<Tab.ID> = []
 
+	/// A WebKit page's link for another app (DEV-857), as Chromium's `onExternalLink` hands the
+	/// app a Chromium page's: the same App Links prompt takes both. True when the app took it.
+	public var onExternalLink: (@MainActor @Sendable (BrowserExternalLink) -> Bool)?
+
+	/// Each WebKit tab's latest offered link: its token and the document that asked, which
+	/// `externalLinkIsCurrent` checks before the prompt acts.
+	internal var externalLinks: [Tab.ID: (token: UInt64, document: UInt64)] = [:]
+	internal var lastExternalLinkToken: UInt64 = 0
+
 	/// A WebKit page's camera or microphone prompt for a tab (DEV-1362): its token, or 0 when it
 	/// went away. The app shows it as it shows a Chromium page's and answers through the client.
 	public var onPagePermissionPrompt: (@MainActor (Tab.ID, UInt64) -> Void)?
@@ -281,6 +290,15 @@ public final class PageEngineRouter {
 		// holding typed input stays loaded with it, and closing its tab or quitting asks (DEV-1361).
 		client.tabHoldsUnsavedInput = { [self] id in
 			engine(id) != .webKit && chromium.tabHoldsUnsavedInput(id)
+		}
+
+		// A WebKit page's link for another app is current while its page shows the document that
+		// asked and it's the page's latest offer, as Chrome's source guard keeps a Chromium one.
+		client.externalLinkIsCurrent = { [self] id, token in
+			guard engine(id) == .webKit else { return chromium.externalLinkIsCurrent(id, token) }
+			guard let page = pages.page(id), let offered = externalLinks[id] else { return false }
+
+			return offered.token == token && offered.document == page.automationDocument
 		}
 
 		// WebKit's own picture in picture isn't the engine's; its paused media ends it (DEV-1128).
@@ -707,6 +725,7 @@ public final class PageEngineRouter {
 		stepping[id] = nil
 		navigationsAfterStep[id] = nil
 		sharedSwipes[id] = nil
+		externalLinks[id] = nil
 		keptInChromium[id] = nil
 		followingListedSites.remove(id)
 		advance(id)
@@ -931,6 +950,10 @@ public final class PageEngineRouter {
 			self.onNewTab?(tab.id, url, isPageRequest)
 		}
 		page.onCloseRequest = { [weak self] in self?.onPageCloseRequest?(tab.id) }
+		page.onExternalLink = { [weak self, weak page] request in
+			guard let self, let page else { return }
+			self.offerExternalLink(request, from: page, tab: tab, isPrivate: isPrivate)
+		}
 		page.onMedia = { [weak self] media in
 			self?.mediaChanged(tab.id, profile: tab.profileID, isPrivate: isPrivate, to: media)
 		}
@@ -1857,3 +1880,32 @@ extension PageEngineRouter {
 /// DEV-1293: what Chromium's own swipe hears of the WebKit page beside it, in the Swipe category.
 /// Never a page's address.
 private let swipeHistoryLog: Logger = .init(subsystem: "dev.capturecontext.arx", category: "Swipe")
+
+// MARK: - App links (DEV-857)
+
+extension PageEngineRouter {
+	/// Offers a WebKit page's link for another app to the app, with a token the prompt checks
+	/// before it opens or runs anything. A link nobody takes is dropped, as Chrome drops one no
+	/// app on this Mac opens.
+	internal func offerExternalLink(
+		_ request: WebKitExternalLinkRequest,
+		from page: WebKitPage,
+		tab: Tab,
+		isPrivate: Bool
+	) {
+		lastExternalLinkToken &+= 1
+		let token = lastExternalLinkToken
+		externalLinks[tab.id] = (token, page.automationDocument)
+		_ = onExternalLink?(.init(
+			sourceTabID: tab.id,
+			profileID: tab.profileID,
+			isPrivate: isPrivate,
+			sourceDocumentRevision: page.automationDocument,
+			sourceToken: token,
+			link: request.url.absoluteString,
+			sourceOrigin: request.sourceOrigin,
+			hasUserGesture: request.hasUserGesture,
+			isRedirect: request.isRedirect
+		))
+	}
+}
