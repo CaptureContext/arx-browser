@@ -201,13 +201,31 @@ internal struct EmptyPageColors: Sendable {
 	internal let tint: Color
 	internal let dark: Float
 
+	/// How far toward black the window's own stops go for a dark empty page: a step below the
+	/// window, where a page would be lighter than it.
+	internal static let darkDepth: Double = 0.3
+
 	@MainActor
 	internal init(tint: ChromeTint, isDark: Bool) {
-		let page: ChromePalette = .init(tint: tint, surface: .page, isDark: isDark)
+		let page: ChromePalette = isDark ? Self.darkPage(tint) : .init(tint: tint, surface: .page, isDark: false)
 		self.top = Color(page.top)
 		self.bottom = Color(page.bottom)
 		self.tint = SidebarTint.lavender.color
 		self.dark = isDark ? 1 : 0
+	}
+
+	/// In dark mode the empty page is darker than the window around it, not lighter as a page
+	/// is: the window's (sidebar's) stops, a step toward black.
+	internal static func darkPage(_ tint: ChromeTint) -> ChromePalette {
+		let window: ChromePalette = .init(tint: tint, surface: .sidebar, isDark: true)
+		func darker(_ rgb: ChromePalette.RGB) -> ChromePalette.RGB {
+			.init(
+				red: rgb.red * (1 - darkDepth),
+				green: rgb.green * (1 - darkDepth),
+				blue: rgb.blue * (1 - darkDepth)
+			)
+		}
+		return .init(top: darker(window.top), bottom: darker(window.bottom))
 	}
 
 	internal var pageArguments: [Shader.Argument] {

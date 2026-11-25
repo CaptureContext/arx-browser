@@ -55,8 +55,9 @@ internal struct BrowserEmptyPageSnapshotTests {
 	}
 
 	private func page(tint: ChromeTint) -> some View {
+		// As the app's viewer lays it out: the page's ground, which a see-through card thins.
 		ZStack {
-			BrowserTheme.page
+			BrowserPageGround()
 			BrowserEmptyPage()
 		}
 		.frame(width: 560, height: 320)

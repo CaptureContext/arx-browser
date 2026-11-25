@@ -13,6 +13,11 @@ public enum BrowserMetrics {
 		/// window's background, the space's theme, shows through it.
 		public static let seeThroughOpacity: Double = 0.55
 
+		/// In dark mode a see-through card shades the window this much toward black instead:
+		/// the page's own color is lighter than the window, and an empty pane should sit below
+		/// it, not above it. The card's ground and the viewer's both shade, about 30% together.
+		public static let darkSeeThroughShade: Double = 0.16
+
 		/// The web viewport's clip. Under a header, such as the developer header, its top
 		/// corners are square so the page meets the header; the card keeps its outer corners
 		/// (DEV-786).
@@ -825,6 +830,9 @@ public struct BrowserPageGround: View {
 	@Environment(\.browserChromeTransitionKey)
 	private var selectedSpace
 
+	@Environment(\.colorScheme)
+	private var colorScheme
+
 	/// - Parameters:
 	///   - opacity: How solid it is; nil reads `browserPageFillOpacity`.
 	public init(opacity: Double? = nil) {
@@ -833,6 +841,15 @@ public struct BrowserPageGround: View {
 
 	public var body: some View {
 		let opacity: Double = fixedOpacity ?? environmentOpacity
+		if opacity < 1, colorScheme == .dark {
+			// A see-through card in dark mode: the window, a step darker.
+			Rectangle().fill(.black.opacity(BrowserMetrics.PageCard.darkSeeThroughShade))
+		} else {
+			ground(opacity)
+		}
+	}
+
+	private func ground(_ opacity: Double) -> some View {
 		Rectangle()
 			.fill(BrowserTheme.page)
 			.overlay {
