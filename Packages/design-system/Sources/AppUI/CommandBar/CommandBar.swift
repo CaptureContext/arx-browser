@@ -471,6 +471,10 @@ public struct CommandBar: View {
 				pickerRoom
 			}
 		}
+
+		// Inside the bezel's band and its rounded corners: a scrolled row, its highlight and its
+		// icon stop at the bezel instead of drawing over it.
+		.clipShape(.rect(cornerRadius: max(0, style.cornerRadius - style.contentInset), style: .continuous))
 		.padding(style.contentInset)
 	}
 
@@ -520,7 +524,6 @@ public struct CommandBar: View {
 		content
 			.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
 			.background { CommandBarRaisedPanel(cornerRadius: style.cornerRadius) }
-			.clipShape(.rect(cornerRadius: style.cornerRadius, style: .continuous))
 			.overlay(alignment: .bottomTrailing) {
 				floatingActions
 					.padding(BrowserMetrics.CommandBar.Raised.floatingInset)
@@ -529,6 +532,10 @@ public struct CommandBar: View {
 				floatingProfilePicker
 					.padding(BrowserMetrics.CommandBar.Raised.floatingInset)
 			}
+
+			// The floating controls' shadows stay on the bar: past its edge, the launcher's window
+			// cut them off in flat grey strips under the bar.
+			.clipShape(.rect(cornerRadius: style.cornerRadius, style: .continuous))
 			.animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: showsActionsButton)
 	}
 
