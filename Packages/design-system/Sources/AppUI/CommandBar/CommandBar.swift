@@ -533,6 +533,17 @@ public struct CommandBar: View {
 		content
 			.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
 			.background { CommandBarRaisedPanel(cornerRadius: style.cornerRadius) }
+
+			// Open, Actions ⌘K or the profile list is modal over the bar: a click anywhere else on it
+			// only closes the list, and reaches no row, field or button under it. Nothing is drawn.
+			.overlay {
+				if let dismiss = openPanelDismiss {
+					Color.clear
+						.contentShape(.rect)
+						.onTapGesture { dismiss() }
+						.accessibilityHidden(true)
+				}
+			}
 			.overlay(alignment: .bottomTrailing) {
 				floatingActions
 					.padding(BrowserMetrics.CommandBar.Raised.floatingInset)
@@ -627,6 +638,11 @@ public struct CommandBar: View {
 
 			// Clear of the bezel's band where the content isn't inset from it.
 			.padding(.horizontal, max(0, BrowserMetrics.CommandBar.Raised.bezelWidth - style.contentInset))
+	}
+
+	/// How the open Actions ⌘K or profile list closes, while one is open over the bar.
+	private var openPanelDismiss: (() -> Void)? {
+		actionsPanel?.onDismiss ?? profilePicker?.panel?.onDismiss
 	}
 
 	/// Actions ⌘K, or ⌘K's search field with the actions over it while they're open.
