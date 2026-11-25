@@ -242,9 +242,9 @@ AppLinkPromptTests cover Arx's prompt for app links (DEV-857) with an injected `
 
 `CastPickerTests` (DEV-927): a site's picker opens on the window showing its tab and goes when the engine closes it, a picker no window shows or another tab's while one is up closes at once, the media controls open it on their window for a hidden tab, choices and Stop reach the engine for that tab only, a window that closes takes its picker with it, observing needs an engine that casts, and Cast… is a web-page command.
 
-`SiteMenuFeatureTests` also cover Hide Element (DEV-1019): the site menu lists the filters hiding elements on the page's site and its parent domains, Show takes only a listed one out and reloads that tab's page once uBlock lists the site without it (not once the tab has gone on to another document), a site with blocking off offers no Hide Element…, a refused Show keeps the row, Hide Element… sends the command, and the section needs the engine, content blocking on and an ordinary window.
+`SiteMenuFeatureTests` also cover Hide Element (DEV-1019): the site menu lists the lines hiding elements on the page's site and its parent domains, Show takes only a listed one out with no reload, a refused Show keeps the row, Hide Element… sends the command, and the section needs the engine and an ordinary window but not content blocking, on the site or at all.
 
-`ElementPickerRoutingTests` (DEV-1201): Hide Element opens Arx's own element picker on the window's tab in the space's accent while `ARX_ELEMENT_PICKER` is on and the engine has it, and uBlock Origin's picker otherwise, or when Arx's answers `unavailable`.
+`HideElementFeatureTests` also cover the command with no uBlock Origin fallback (DEV-1019): a page the mode can't run on, and an engine without Hide Element, open nothing. `MenuCommandInvariantTests` check Hide Element is enabled on a WebKit page too.
 
 Newest-wins races (DEV-606): `ClearBrowsingDataFeatureTests` changes the range back to back a thousand times on a real store and expects the newest range counted every time (about one pair in a hundred registers its effect out of order), and `TabUnloadingTests` shows a tab right after a sweep is reduced, before its task registers, and expects the tab to stay loaded. `SpaceReturnTests` keeps returning to a space at one selectSpace, resume and show.
 

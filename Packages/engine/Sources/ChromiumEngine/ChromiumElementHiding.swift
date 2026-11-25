@@ -30,13 +30,11 @@ internal typealias ChromiumAddFixtureFiltersFunction = @convention(c) (UInt64, U
 /// `bool ArxEngineShowHiddenElement(uint64_t page, const char* filter)` (DEV-1019).
 internal typealias ChromiumShowHiddenElementFunction = @convention(c) (UInt64, UnsafePointer<CChar>?) -> Bool
 
-/// `bool ArxEngineHideElement(uint64_t page, const char* filter)` (DEV-1201), the line Arx's
-/// own element picker picked.
-internal typealias ChromiumHideElementFunction = @convention(c) (UInt64, UnsafePointer<CChar>?) -> Bool
-
-/// Hide Element (DEV-1019): uBlock Origin's element picker on a page, and the elements hidden
-/// on sites in a page's profile, from uBlock's My filters. Outside the ABI table: an engine
-/// built before it has none of them.
+/// uBlock Origin's element picker on a page, and the elements hidden on sites in a page's
+/// profile, from uBlock's My filters (DEV-1019). Arx's own picker and its own store took over
+/// Hide Element; what's left reads My filters' lines once, to move them into that store, and
+/// keeps uBlock's picker for the extensions smoke. Outside the ABI table: an engine built before
+/// it has none of them.
 internal struct ChromiumElementHidingFunctions {
 	internal var startPicker: ChromiumStartElementPickerFunction
 	internal var copyHidden: ChromiumCopyHiddenElementsFunction
@@ -46,23 +44,18 @@ internal struct ChromiumElementHidingFunctions {
 	internal var copyPickerStatus: ChromiumCopyElementPickerStatusFunction?
 	internal var addFixtureFilters: ChromiumAddFixtureFiltersFunction?
 
-	/// Arx's own element picker's (DEV-1201); engines built before it have the rest without it.
-	internal var hide: ChromiumHideElementFunction?
-
 	internal init(
 		startPicker: ChromiumStartElementPickerFunction,
 		copyHidden: ChromiumCopyHiddenElementsFunction,
 		show: ChromiumShowHiddenElementFunction,
 		copyPickerStatus: ChromiumCopyElementPickerStatusFunction? = nil,
-		addFixtureFilters: ChromiumAddFixtureFiltersFunction? = nil,
-		hide: ChromiumHideElementFunction? = nil
+		addFixtureFilters: ChromiumAddFixtureFiltersFunction? = nil
 	) {
 		self.startPicker = startPicker
 		self.copyHidden = copyHidden
 		self.show = show
 		self.copyPickerStatus = copyPickerStatus
 		self.addFixtureFilters = addFixtureFilters
-		self.hide = hide
 	}
 
 	internal static func load(_ handle: UnsafeMutableRawPointer) -> Self? {
@@ -81,9 +74,6 @@ internal struct ChromiumElementHidingFunctions {
 			},
 			addFixtureFilters: dlsym(handle, "ArxEngineAddFixtureFilters").map {
 				unsafeBitCast($0, to: ChromiumAddFixtureFiltersFunction.self)
-			},
-			hide: dlsym(handle, "ArxEngineHideElement").map {
-				unsafeBitCast($0, to: ChromiumHideElementFunction.self)
 			}
 		)
 	}

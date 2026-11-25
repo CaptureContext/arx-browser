@@ -303,12 +303,10 @@ extension ChromiumBrowserEngine {
 	}
 
 #if DEBUG
-	/// Whether Hide Element would start on the tab's page now: its profile's content blocker is
-	/// running and filters the page's site. A new profile's blocker restarts once soon after its
-	/// first launch, and until it's back the command does nothing; the hand-check smoke waits
-	/// for this before pressing it.
+	/// Whether Hide Element would start on the tab's page now: an ordinary http(s) page the picker
+	/// runs on (DEV-1019). The hand-check smoke waits for this before pressing it.
 	public func canHideElementsFixture(_ tabID: Tab.ID) -> Bool {
-		pages[tabID].map { runtime.canHideElements(on: $0) } ?? false
+		pages[tabID].map { runtime.canPickElements(on: $0) } ?? false
 	}
 
 	/// Owned app acceptance uses the actual source view for native event delivery.

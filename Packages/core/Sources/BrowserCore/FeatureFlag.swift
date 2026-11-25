@@ -52,11 +52,8 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 	/// Translation Available in the address bar, private windows and Google (DEV-996).
 	case translate = "ARX_TRANSLATE"
 
-	/// View › Hide Element… with uBlock Origin's element picker (DEV-1019).
+	/// View › Hide Element… with Arx's own element picker, on Chromium and WebKit pages (DEV-1019).
 	case hideElement = "ARX_HIDE_ELEMENT"
-
-	/// Hide Element opens Arx's own element picker instead of uBlock Origin's (DEV-1201).
-	case elementPicker = "ARX_ELEMENT_PICKER"
 
 	/// A collapsed folder keeps showing its selected tab (DEV-1110).
 	case collapsedFolderShowsSelection = "ARX_COLLAPSED_FOLDER_SHOWS_SELECTION"
@@ -231,7 +228,7 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 		switch self {
 		case .feedbackForm: false
 		case .agentTabs, .readingMode, .liveCalendar, .pagePrompts, .deviceCapture, .sqliteWorkspace, .iCloudSync, .iCloudSyncMerge,
-			.sidebarPressSelects, .scrollPocketHider, .scrollPocketAdaptive, .translate, .hideElement, .elementPicker,
+			.sidebarPressSelects, .scrollPocketHider, .scrollPocketAdaptive, .translate, .hideElement,
 			.collapsedFolderShowsSelection, .swipeToCreateSpace, .idleTrim, .bootstrapBackgroundPages, .spareRenderer,
 			.spareLiveConnections,
 			.littleArxAutoArchive, .sitePreviewImages, .darkPages, .linkStatus, .matchSiteBackground, .accentColor,
@@ -247,7 +244,7 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 		switch self {
 		case .sqliteWorkspace, .iCloudSync, .iCloudSyncMerge: true
 		case .agentTabs, .readingMode, .liveCalendar, .pagePrompts, .deviceCapture, .sidebarPressSelects,
-			.scrollPocketHider, .scrollPocketAdaptive, .translate, .hideElement, .elementPicker, .collapsedFolderShowsSelection,
+			.scrollPocketHider, .scrollPocketAdaptive, .translate, .hideElement, .collapsedFolderShowsSelection,
 			.swipeToCreateSpace, .idleTrim, .bootstrapBackgroundPages, .spareRenderer, .spareLiveConnections,
 			.littleArxAutoArchive, .sitePreviewImages, .darkPages, .linkStatus, .matchSiteBackground, .accentColor,
 			.pendingSettings,
@@ -272,7 +269,7 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 		switch self {
 		case .idleTrim, .bootstrapBackgroundPages, .spareRenderer, .spareLiveConnections: true
 		case .agentTabs, .readingMode, .liveCalendar, .pagePrompts, .deviceCapture, .sqliteWorkspace, .iCloudSync, .iCloudSyncMerge,
-			.sidebarPressSelects, .scrollPocketHider, .scrollPocketAdaptive, .translate, .hideElement, .elementPicker,
+			.sidebarPressSelects, .scrollPocketHider, .scrollPocketAdaptive, .translate, .hideElement,
 			.collapsedFolderShowsSelection, .swipeToCreateSpace,
 			.littleArxAutoArchive, .sitePreviewImages, .darkPages, .linkStatus, .matchSiteBackground, .accentColor,
 			.pendingSettings,

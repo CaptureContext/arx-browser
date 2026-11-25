@@ -42,10 +42,8 @@ internal enum HideElementToastSmoke {
 			return HandCheckSmoke.views(under: root).first { $0.identifier?.rawValue == UndoRoute.hideElementInput }
 		}
 
-		// A new profile's content blocker restarts once soon after its first launch; until it's
-		// back the engine refuses the mode and the command does nothing (one run in seven on
-		// 23 Nov, the same press taken two seconds later). The phase is about the toast, so it
-		// waits for the page to take the mode before pressing.
+		// The phase is about the toast, so it waits for the page to take the mode before pressing:
+		// an ordinary page the picker runs on, with no content blocker to wait for (DEV-1019).
 		try await HandCheckSmoke.wait("the page takes Hide Element", seconds: 30) { engine.canHideElementsFixture(tab) }
 
 		// The menu takes ⇧⌘H only while the window's command context enables it. On 25 Nov three
@@ -81,6 +79,10 @@ internal enum HideElementToastSmoke {
 			session()?.entries.count == 1 && session()?.undoable.count == 1
 		}
 
+		// Arx keeps the line in the profile itself (DEV-1019), not uBlock's My filters.
+		guard let picked = session()?.entries.first?.id else { throw HandCheckSmoke.Failure("the pick has no line") }
+		try await waitForLine(picked, listed: true, tab: tab, engine: engine)
+
 		// Over the footer the toast fades, and over the toast it's solid and nothing's outlined.
 		let collapsed = try toast(in: window).frame
 		try post(.mouseMoved, at: .init(x: collapsed.midX, y: collapsed.minY - 4), in: window)
@@ -109,6 +111,7 @@ internal enum HideElementToastSmoke {
 		try await HandCheckSmoke.wait("the eye showed it again", context: { describe(session()) }) {
 			session()?.entries.isEmpty == true
 		}
+		try await waitForLine(picked, listed: false, tab: tab, engine: engine)
 
 		// Undo takes back a second pick.
 		try post(.mouseMoved, at: content, in: window)
@@ -122,6 +125,21 @@ internal enum HideElementToastSmoke {
 		try post(click: try control(String.localized(.appUI.common.done), in: window), in: window)
 		try await HandCheckSmoke.wait("Done") { session() == nil }
 		print(HandCheckSmoke.Phase.hideElementToast.successMarker)
+	}
+
+	/// Waits for the profile's hidden elements to list `line`, or no longer to.
+	private static func waitForLine(
+		_ line: String,
+		listed: Bool,
+		tab: BrowserCore.Tab.ID,
+		engine: ChromiumBrowserEngine
+	) async throws {
+		for _ in 0 ..< 50 {
+			let hidden = await engine.client.hiddenElements(tab)
+			if hidden?.sites.values.contains(where: { $0.contains(line) }) == listed { return }
+			try await Task.sleep(for: .milliseconds(100))
+		}
+		throw HandCheckSmoke.Failure("\(line) \(listed ? "never reached" : "stayed in") the profile's hidden elements")
 	}
 
 	/// Clicks on the toast that land on no control: inside each corner, along each edge, on its

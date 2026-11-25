@@ -241,7 +241,7 @@ private struct FakePage: View {
 	}
 }
 
-/// The engine's outline and label as the page script draws them (`ChromiumElementPicker`), in
+/// The engine's outline and label as the page script draws them (`ElementPicker`), in
 /// Hide Element's red, for the composite render.
 private struct Outline: View {
 	let target: CGRect

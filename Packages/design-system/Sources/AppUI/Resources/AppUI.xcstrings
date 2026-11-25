@@ -181829,177 +181829,55 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "View › Hide Element… picks something on a page for uBlock Origin to hide."
+            "value": "View › Hide Element… picks something on a page, in Chromium or WebKit, to hide on that site."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "View › Hide Element… picks something on a page for uBlock Origin to hide."
+            "value": "View › Hide Element… picks something on a page, in Chromium or WebKit, to hide on that site."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "View › Hide Element… picks something on a page for uBlock Origin to hide."
+            "value": "View › Hide Element… picks something on a page, in Chromium or WebKit, to hide on that site."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "View › Hide Element… picks something on a page for uBlock Origin to hide."
+            "value": "View › Hide Element… picks something on a page, in Chromium or WebKit, to hide on that site."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "View › Hide Element… picks something on a page for uBlock Origin to hide."
+            "value": "View › Hide Element… picks something on a page, in Chromium or WebKit, to hide on that site."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "View › Hide Element… picks something on a page for uBlock Origin to hide."
+            "value": "View › Hide Element… picks something on a page, in Chromium or WebKit, to hide on that site."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "View › Hide Element… picks something on a page for uBlock Origin to hide."
+            "value": "View › Hide Element… picks something on a page, in Chromium or WebKit, to hide on that site."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "View › Hide Element… picks something on a page for uBlock Origin to hide."
+            "value": "View › Hide Element… picks something on a page, in Chromium or WebKit, to hide on that site."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "View › Hide Element… picks something on a page for uBlock Origin to hide."
-          }
-        }
-      },
-      "shouldTranslate": false
-    },
-    "featureFlags.elementPicker": {
-      "extractionState": "manual",
-      "generatesSymbol": false,
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Arx's element picker"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Arx's element picker"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Arx's element picker"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Arx's element picker"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Arx's element picker"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Arx's element picker"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Arx's element picker"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Arx's element picker"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Arx's element picker"
-          }
-        }
-      },
-      "shouldTranslate": false
-    },
-    "featureFlags.elementPickerDetail": {
-      "extractionState": "manual",
-      "generatesSymbol": false,
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hide Element outlines and names what's under the pointer in Arx's own style; off, it opens uBlock Origin's picker."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hide Element outlines and names what's under the pointer in Arx's own style; off, it opens uBlock Origin's picker."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hide Element outlines and names what's under the pointer in Arx's own style; off, it opens uBlock Origin's picker."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hide Element outlines and names what's under the pointer in Arx's own style; off, it opens uBlock Origin's picker."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hide Element outlines and names what's under the pointer in Arx's own style; off, it opens uBlock Origin's picker."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hide Element outlines and names what's under the pointer in Arx's own style; off, it opens uBlock Origin's picker."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hide Element outlines and names what's under the pointer in Arx's own style; off, it opens uBlock Origin's picker."
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hide Element outlines and names what's under the pointer in Arx's own style; off, it opens uBlock Origin's picker."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hide Element outlines and names what's under the pointer in Arx's own style; off, it opens uBlock Origin's picker."
+            "value": "View › Hide Element… picks something on a page, in Chromium or WebKit, to hide on that site."
           }
         }
       },

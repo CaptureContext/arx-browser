@@ -21,6 +21,7 @@ import ChromiumBrowserEngine
 import ChromiumEngine
 import DownloadsFeature
 import FairPlayBridge
+import HiddenElementsStore
 import MainFeature
 import MigrationAssistant
 import MigrationAssistantFeature
@@ -367,6 +368,17 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 		}
 		let pageRouter = PageEngineRouter(chromium: engine.client, chromiumSurface: engine.surface, pages: webKitPages)
 		self.pageRouter = pageRouter
+
+		// Hide Element's hidden elements, each profile's own, for Chromium and WebKit pages alike
+		// (DEV-1019). A headless run's disposable profile keeps them in memory only.
+		let hiddenElements = HiddenElementsStore(
+			directory: headless == nil || headless?.configuration.profile != nil
+			? profileDirectory.appendingPathComponent("Hidden Elements", isDirectory: true)
+			: nil
+		)
+		hiddenElements.retain(Set(organization.profiles.map(\.id)))
+		engine.keepHiddenElements(hiddenElements)
+		webKitPages.hiddenElements = hiddenElements
 		let webKitContentBlocking = WebKitContentBlockingSites(client: engine.client)
 		self.webKitContentBlocking = webKitContentBlocking
 
@@ -489,9 +501,6 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 
 		// DEV-1019: Hide Element, with the feature flag on.
 		initialState.hideElementEnabled = HideElementFeatureFlag.isOn(environment: ProcessInfo.processInfo.environment)
-
-		// DEV-1201: Arx's own element picker for it, with its feature flag on.
-		initialState.elementPickerEnabled = ElementPickerFeatureFlag.isOn(environment: ProcessInfo.processInfo.environment)
 
 		// DEV-1208: whole-page frames and Capture Area's scrolling, with the feature flag on.
 		initialState.captureBeyondViewportEnabled = CaptureBeyondViewportFeatureFlag.isOn(

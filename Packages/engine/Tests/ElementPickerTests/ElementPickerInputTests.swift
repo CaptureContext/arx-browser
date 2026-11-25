@@ -2,14 +2,14 @@ import AppKit
 import Foundation
 import Testing
 
-@testable import ChromiumEngine
+@testable import ElementPicker
 
 /// DEV-1206: the view the element picker lays over a page takes the mouse and the keys, so the
 /// page's own view never gets them, and hands them on as commands; the wheel still scrolls the
 /// page.
 @MainActor
 @Suite
-internal struct ChromiumElementPickerInputTests {
+internal struct ElementPickerInputTests {
 	@Test
 	internal func itCoversThePageAndTakesItsClicks() throws {
 		let fixture = Fixture()
@@ -55,7 +55,7 @@ internal struct ChromiumElementPickerInputTests {
 		#expect(fixture.input.performKeyEquivalent(with: try #require(fixture.key(6, characters: "z", modifiers: .command))))
 		#expect(fixture.input.drain() == [.click(.init(x: 100, y: 100)), .app(.undo)])
 
-		for (code, key) in [(53, ChromiumElementPicker.Key.escape), (36, .return)] {
+		for (code, key) in [(53, ElementPicker.Key.escape), (36, .return)] {
 			fixture.input.keyDown(with: try #require(fixture.key(UInt16(code))))
 			#expect(fixture.input.drain() == [.app(key)])
 		}
@@ -192,8 +192,8 @@ internal struct ChromiumElementPickerInputTests {
 		let fixture = Fixture()
 		defer { fixture.window.close() }
 
-		let newer = ChromiumElementPickerInput.install(over: fixture.pageView)
-		#expect(fixture.pageView.subviews.filter { $0 is ChromiumElementPickerInput }.count == 1)
+		let newer = ElementPickerInput.install(over: fixture.pageView)
+		#expect(fixture.pageView.subviews.filter { $0 is ElementPickerInput }.count == 1)
 		#expect(fixture.input.superview == nil)
 		#expect(fixture.window.firstResponder === newer)
 
@@ -247,7 +247,7 @@ internal struct ChromiumElementPickerInputTests {
 
 		/// Something else in the window, such as the sidebar.
 		let outside: PageContent
-		let input: ChromiumElementPickerInput
+		let input: ElementPickerInput
 
 		/// Something the window draws over the page, such as Hide Element's toast, when there's one.
 		let cover: PageContent?
@@ -271,7 +271,7 @@ internal struct ChromiumElementPickerInputTests {
 			if let cover { container.addSubview(cover, positioned: .above, relativeTo: pageView) }
 			window.contentView = container
 			window.makeFirstResponder(content)
-			input = ChromiumElementPickerInput.install(over: pageView)
+			input = ElementPickerInput.install(over: pageView)
 		}
 
 		func event(

@@ -1,9 +1,12 @@
 import ChromiumEngine
+import ElementPicker
 import Foundation
 
 /// Arx's own element picker (DEV-1201) on a page whose content security policy allows no
-/// scripts or styles: its outline mounts, a pick saves `site##selector` to My filters, the site
-/// menu's list has it, and the element is still hidden after a reload, by uBlock now.
+/// scripts or styles: its outline mounts, a pick hands `site##selector` to the app's store (here
+/// a list of the smoke's own), and the element is still hidden after a reload, by the
+/// hidden-elements sheet the page gets as each document starts (DEV-1019), or once it has
+/// committed on an engine without document-start scripts.
 ///
 /// The smoke can't move a pointer, so it picks through the picker's own testing hook in the
 /// translation world, the same pick a click makes.
@@ -26,16 +29,17 @@ internal enum ExtensionSmokeOwnElementPicker {
 		try await waitForLoad(page, path: fixture.path())
 
 		guard
-			let site = ChromiumElementPicker.site(of: fixture),
-			let expected = ChromiumElementPicker.filter(site: site, selector: "aside.arx-pick-target")
+			let site = ElementPicker.site(of: fixture),
+			let expected = ElementPicker.filter(site: site, selector: "aside.arx-pick-target")
 		else { throw Failure.navigation }
 
-		let style = ChromiumElementPicker.Style(
+		let style = ElementPicker.Style(
 			accent: .init(red: 0.04, green: 0.52, blue: 1),
 			onAccent: .init(red: 1, green: 1, blue: 1),
 			reduceMotion: true
 		)
-		let session = Task { await runtime.pickElement(on: page, style: style) }
+		let saved = SavedLines()
+		let session = Task { await runtime.pickElement(on: page, style: style) { saved.add($0) } }
 
 		phase("own-element-picker-overlay")
 		try await waitFor(runtime: runtime, page: page, script: "return document.querySelector('arx-element-picker') !== null;")
@@ -48,13 +52,16 @@ internal enum ExtensionSmokeOwnElementPicker {
 		else { throw Failure.outcome(String(describing: outcome), expected: expected) }
 
 		phase("own-element-picker-listed")
-		try await waitForListing(expected, site: site, runtime: runtime, page: page)
+		guard saved.lines == [expected] else { throw Failure.notListed(expected) }
 
-		// The picker hid it at once; after a reload only uBlock's filter can.
+		// The picker hid it at once; after a reload only the hidden-elements sheet can.
 		phase("own-element-picker-reload")
+		runtime.setHiddenElements(saved.sites, on: page)
+		defer { runtime.setHiddenElements([:], on: page) }
 		for _ in 0..<6 {
 			try page.reload()
 			try await waitForLoad(page, path: fixture.path())
+			if !runtime.supportsDocumentStartScripts { await runtime.applyHiddenElements(saved.sites, on: page) }
 			if try await isHidden(runtime: runtime, page: page) { return }
 		}
 
@@ -76,19 +83,22 @@ internal enum ExtensionSmokeOwnElementPicker {
 		try await waitForLoad(page, path: fixture.path())
 
 		guard
-			let site = ChromiumElementPicker.site(of: fixture),
-			let undone = ChromiumElementPicker.filter(site: site, selector: "div.arx-mode-undo"),
-			let kept = ChromiumElementPicker.filter(site: site, selector: "footer.arx-mode-target")
+			let site = ElementPicker.site(of: fixture),
+			let undone = ElementPicker.filter(site: site, selector: "div.arx-mode-undo"),
+			let kept = ElementPicker.filter(site: site, selector: "footer.arx-mode-target")
 		else { throw Failure.navigation }
 
 		let events = ModeEvents()
-		let style = ChromiumElementPicker.Style(
+		let style = ElementPicker.Style(
 			accent: .init(red: 0.913725, green: 0.258824, blue: 0.247059),
 			onAccent: .init(red: 1, green: 1, blue: 1),
 			reduceMotion: true,
 			keepsOpen: true
 		)
-		let session = Task { await runtime.hideElements(on: page, style: style) { events.list.append($0) } }
+		let saved = SavedLines()
+		let session = Task {
+			await runtime.hideElements(on: page, style: style, save: { saved.add($0) }) { events.list.append($0) }
+		}
 
 		phase("hide-element-mode-opened")
 		try await events.waitFor { $0 == .opened }
@@ -97,13 +107,13 @@ internal enum ExtensionSmokeOwnElementPicker {
 		phase("hide-element-mode-pick")
 		try await pick(".arx-mode-undo", runtime: runtime, page: page, expecting: "active")
 		try await events.waitFor { if case .hidden(undone, _) = $0 { true } else { false } }
-		try await waitForListing(undone, site: site, runtime: runtime, page: page)
+		guard saved.lines.contains(undone) else { throw Failure.notListed(undone) }
 
 		phase("hide-element-mode-undo")
-		guard runtime.sendHidingCommand(.unhide(undone), on: page), runtime.showHiddenElement(undone, on: page)
+		guard runtime.sendHidingCommand(.unhide(undone), on: page)
 		else { throw Failure.mode("Undo wasn't taken") }
+		saved.remove(undone)
 		try await events.waitFor { $0 == .shown(filter: undone, isVisible: true) }
-		try await waitForUnlisting(undone, site: site, runtime: runtime, page: page)
 
 		phase("hide-element-mode-second-pick")
 		try await pick(".arx-mode-target", runtime: runtime, page: page, expecting: "active")
@@ -122,12 +132,15 @@ internal enum ExtensionSmokeOwnElementPicker {
 		guard runtime.sendHidingCommand(.close, on: page) else { throw Failure.mode("Done wasn't taken") }
 		guard await session.value else { throw Failure.mode("the mode never opened") }
 		try await waitFor(runtime: runtime, page: page, script: "return document.querySelector('arx-element-picker') === null;")
-		try await waitForListing(kept, site: site, runtime: runtime, page: page)
+		guard saved.lines == [kept] else { throw Failure.mode("the saved lines are \(saved.lines), expected only \(kept)") }
 
 		phase("hide-element-mode-reload")
+		runtime.setHiddenElements(saved.sites, on: page)
+		defer { runtime.setHiddenElements([:], on: page) }
 		for _ in 0..<6 {
 			try page.reload()
 			try await waitForLoad(page, path: fixture.path())
+			if !runtime.supportsDocumentStartScripts { await runtime.applyHiddenElements(saved.sites, on: page) }
 			let value = try await runtime.evaluateScript(
 				page,
 				source: """
@@ -145,12 +158,29 @@ internal enum ExtensionSmokeOwnElementPicker {
 		throw Failure.mode("after a reload, only the second pick should be hidden")
 	}
 
+	/// The lines a session saved, as the app's store would keep them.
+	@MainActor
+	private final class SavedLines {
+		var lines: [String] = []
+
+		var sites: [String: [String]] { HiddenElementStyles.sites(from: lines) }
+
+		func add(_ line: String) -> Bool {
+			if !lines.contains(line) { lines.append(line) }
+			return true
+		}
+
+		func remove(_ line: String) {
+			lines.removeAll { $0 == line }
+		}
+	}
+
 	/// What Hide Element's mode told the smoke, in order.
 	@MainActor
 	private final class ModeEvents {
-		var list: [ChromiumElementPicker.HidingEvent] = []
+		var list: [ElementPicker.HidingEvent] = []
 
-		func waitFor(_ matches: (ChromiumElementPicker.HidingEvent) -> Bool) async throws {
+		func waitFor(_ matches: (ElementPicker.HidingEvent) -> Bool) async throws {
 			for _ in 0..<100 {
 				if list.contains(where: matches) { return }
 				try await Task.sleep(for: .milliseconds(100))
@@ -187,20 +217,6 @@ internal enum ExtensionSmokeOwnElementPicker {
 		throw Failure.pick("the translation world stayed busy")
 	}
 
-	private static func waitForUnlisting(
-		_ filter: String,
-		site: String,
-		runtime: ChromiumRuntime,
-		page: ChromiumPage
-	) async throws {
-		for _ in 0..<100 {
-			if await runtime.hiddenElements(on: page)?.sites[site]?.contains(filter) != true { return }
-			try await Task.sleep(for: .milliseconds(100))
-		}
-
-		throw Failure.mode("\(filter) stayed in the hidden elements after Undo")
-	}
-
 	/// Picks the fixture's target through the picker's hook; the session's polls may hold the
 	/// page's translation world for a moment.
 	private static func pick(
@@ -225,20 +241,6 @@ internal enum ExtensionSmokeOwnElementPicker {
 		}
 
 		throw Failure.pick("the translation world stayed busy")
-	}
-
-	private static func waitForListing(
-		_ filter: String,
-		site: String,
-		runtime: ChromiumRuntime,
-		page: ChromiumPage
-	) async throws {
-		for _ in 0..<100 {
-			if await runtime.hiddenElements(on: page)?.sites[site]?.contains(filter) == true { return }
-			try await Task.sleep(for: .milliseconds(100))
-		}
-
-		throw Failure.notListed(filter)
 	}
 
 	private static func isHidden(
@@ -305,7 +307,7 @@ internal enum ExtensionSmokeOwnElementPicker {
 			case .overlay: "own element picker: its outline never mounted on the page"
 			case let .pick(value): "own element picker: the pick didn't happen (\(value))"
 			case let .outcome(outcome, expected): "own element picker: ended \(outcome), expected hidden(\(expected))"
-			case let .notListed(filter): "own element picker: \(filter) never reached the hidden elements"
+			case let .notListed(filter): "own element picker: \(filter) never reached the saved lines"
 			case .notHiddenAfterReload: "own element picker: the element shows again after a reload"
 			case let .mode(what): "hide element mode: \(what)"
 			}

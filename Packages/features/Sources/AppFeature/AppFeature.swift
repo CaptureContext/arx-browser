@@ -48,11 +48,6 @@ public struct AppFeature {
 		/// (DEV-1143); off in a new state until BrowserWindow reads it.
 		public var hideElementEnabled: Bool
 
-		/// The `ARX_ELEMENT_PICKER` feature flag, read at launch: Hide Element opens Arx's own
-		/// element picker, where the engine has it, instead of uBlock Origin's (DEV-1201). On by
-		/// default (DEV-1143); off in a new state until BrowserWindow reads it.
-		public var elementPickerEnabled: Bool
-
 		/// The `ARX_CAPTURE_BEYOND_VIEWPORT` feature flag, read at launch: Capture Page's frame shows
 		/// the whole page it took, and Capture Area scrolls the page near its edges (DEV-1208). On by
 		/// default (DEV-1143); off in a new state until BrowserWindow reads it.
@@ -433,7 +428,6 @@ public struct AppFeature {
 			self.hideElementSessions = []
 			self.deviceCaptureEnabled = false
 			self.hideElementEnabled = false
-			self.elementPickerEnabled = false
 			self.captureBeyondViewportEnabled = false
 			self.independentWindows = false
 			self.windowTabOwners = [:]

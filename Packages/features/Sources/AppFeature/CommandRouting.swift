@@ -83,8 +83,8 @@ extension AppFeature.State {
 				developerModeEnabled: settings.general.developerModeEnabled,
 				isReading: peek.viewer.reader != nil,
 				usesWebKit: peek.viewer.navigation.engine == .webKit,
-				// Content blocking keeps what Hide Element hides (DEV-1298).
-				canHideElements: hideElementEnabled && settings.general.blocksContent,
+				// Hide Element's feature flag (DEV-1019).
+				canHideElements: hideElementEnabled,
 				// The page's address, as the proxy link commands copy it (DEV-1262).
 				canProxyLink: LinkTransformer.proxies(
 					peek.viewer.navigation.url ?? peek.tab.restoration.url,
@@ -100,9 +100,8 @@ extension AppFeature.State {
 				guard var value else { return nil }
 				value.canReopenClosedWindow = canReopenClosedWindow
 
-				// Hide Element is uBlock's picker, so it needs content blocking on, and its feature
-				// flag while the picker is proven (DEV-1019).
-				value.canHideElements = hideElementEnabled && settings.general.blocksContent
+				// Hide Element's feature flag (DEV-1019).
+				value.canHideElements = hideElementEnabled
 				return value
 			}
 			if id == main.id, windowIsOpen {
@@ -115,8 +114,8 @@ extension AppFeature.State {
 			}
 			guard paneID == nil, var little = littleWindows[id: id]?.commandContext else { return nil }
 
-			// Content blocking keeps what Hide Element hides (DEV-1298).
-			little.canHideElements = hideElementEnabled && settings.general.blocksContent
+			// Hide Element's feature flag (DEV-1019).
+			little.canHideElements = hideElementEnabled
 			return available(little)
 		}
 	}
@@ -132,9 +131,8 @@ internal struct CommandRouting {
 
 	internal init() {}
 
-	/// Hide Element on `target`'s page (DEV-1298): Arx's own mode where its feature flag is on and
-	/// the engine has it, outlined in the mode's red, else uBlock's picker (DEV-1019). Again on a
-	/// page in the mode, it's Done.
+	/// Hide Element on `target`'s page (DEV-1298): Arx's own mode, outlined in the mode's red, on a
+	/// Chromium or WebKit page alike (DEV-1019). Again on a page in the mode, it's Done.
 	private func hideElement(
 		on target: AppFeature.CommandTarget,
 		state: inout AppFeature.State
@@ -149,17 +147,14 @@ internal struct CommandRouting {
 			return .send(.hideElementSessions(.element(id: tab.id, action: .ui(.done))))
 		}
 
-		let ownMode = state.elementPickerEnabled && MainActor.assumeIsolated { [engine] in engine.elementPickerIsAvailable() }
 		guard
-			ownMode,
+			MainActor.assumeIsolated({ [engine] in engine.elementHidingIsAvailable() }),
 			let url = page.item.navigation.url ?? Optional(tab.restoration.url),
 			let host = url.host(),
 			["http", "https"].contains(url.scheme?.lowercased())
-		else {
-			return .run { [engine] _ in _ = await engine.startElementPicker(tab.id) }
-		}
+		else { return .none }
 
-		// uBlock names an IPv6 site with its brackets, as the site menu does.
+		// An IPv6 site goes in brackets, as the site menu and the saved lines name it.
 		let site = host.contains(":") ? "[\(host.lowercased())]" : host.lowercased()
 		state.hideElementSessions.append(.init(id: tab.id, site: site))
 		let red = ChromeAccent.Preset.red.accent.rgb
@@ -174,10 +169,9 @@ internal struct CommandRouting {
 				return .none
 
 			case let .element(id, .delegate(.unavailable)):
-				// A page Arx's mode can't run on, such as a site with blocking off, gets uBlock's
-				// picker, which refuses as before where nothing picked would apply.
+				// A page the picker can't run on: nothing opens.
 				state.hideElementSessions.remove(id: id)
-				return .run { [engine] _ in _ = await engine.startElementPicker(id) }
+				return .none
 
 			default:
 				return .none
@@ -397,9 +391,8 @@ internal struct CommandRouting {
 					return .send(.cast(.open(request.tabID, windowID: request.windowID)))
 
 				// Hide Element (DEV-1019) on the page of the pane, Peek or Little Arx it came from, from the
-				// menu, its keys, the command bar or the site menu alike: Arx's own mode, where its
-				// feature flag is on and the engine has it (DEV-1201, DEV-1298), else uBlock's picker.
-				// Again on a page in the mode, it's Done.
+				// menu, its keys, the command bar or the site menu alike: Arx's own mode, in Chromium
+				// and WebKit pages (DEV-1201, DEV-1298). Again on a page in the mode, it's Done.
 				case .hideElement:
 					return hideElement(on: target, state: &state)
 

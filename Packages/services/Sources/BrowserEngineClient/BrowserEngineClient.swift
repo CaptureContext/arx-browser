@@ -183,33 +183,20 @@ public struct BrowserEngineClient: Sendable {
 	/// can't, as one built before it, which keeps its popover.
 	public var setExtensionPopupWindows: @MainActor @Sendable (BrowserExtensionPopupWindows?) -> Bool = { _ in false }
 
-	/// DEV-1019: whether the engine hides elements with uBlock Origin's element picker.
+	/// DEV-1019: whether the engine runs Arx's own element picker and keeps the profiles' hidden
+	/// elements, on Chromium and WebKit pages alike.
 	public var elementHidingIsAvailable: @MainActor @Sendable () -> Bool = { false }
 
-	/// DEV-1019: opens uBlock Origin's element picker on the tab's page, an ordinary http(s)
-	/// page in a profile with content blocking on. False when it can't.
-	public var startElementPicker: @MainActor @Sendable (Tab.ID) -> Bool = { _ in false }
-
-	/// DEV-1019: the elements hidden on sites in the tab's profile, from uBlock's My filters.
-	/// Nil when the engine can't read them.
+	/// DEV-1019: the elements hidden in the tab's profile, by site, each a `site##selector` line.
+	/// Nil when the engine keeps none.
 	public var hiddenElements: @MainActor @Sendable (Tab.ID) async -> BrowserHiddenElements? = { _ in nil }
 
-	/// DEV-1019: takes one of `hiddenElements`' filters out of My filters in the tab's profile.
-	/// The element shows once the page reloads. False when it can't.
+	/// DEV-1019: takes one of `hiddenElements`' lines out of the tab's profile. Every open page of
+	/// the profile shows the element again at once. False when it can't.
 	public var showHiddenElement: @MainActor @Sendable (Tab.ID, _ filter: String) -> Bool = { _, _ in false }
 
-	/// DEV-1201: whether the engine runs Arx's own element picker, which saves to My filters.
-	public var elementPickerIsAvailable: @MainActor @Sendable () -> Bool = { false }
-
-	/// DEV-1201: Arx's own element picker on the tab's page, drawn in `accent`, until it ends: a
-	/// pick saves its line to My filters in the tab's profile. ⇧⌘H again closes it.
-	public var pickElement: @MainActor @Sendable (
-		Tab.ID,
-		_ accent: ChromePalette.RGB
-	) async -> BrowserElementPick = { _, _ in .unavailable }
-
 	/// DEV-1298: Hide Element's mode on the tab's page, outlined in `accent`, with `cursor`'s
-	/// pointer over the page: the picker stays open, each pick hidden and saved to My filters,
+	/// pointer over the page: the picker stays open, each pick hidden and saved to the profile,
 	/// until Done (`elementHidingCommand(.close)`), ⇧⌘H again or the page going away, when the
 	/// stream ends. It starts with `unavailable` and ends where the engine can't run it.
 	public var hideElements: @MainActor @Sendable (

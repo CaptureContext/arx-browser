@@ -1,6 +1,7 @@
 import BrowserCore
 import CryptoKit
 import Foundation
+import HiddenElementsStore
 import WebKit
 
 /// Every tab's WebKit page and every profile's WebKit data store (DEV-877).
@@ -26,6 +27,21 @@ public final class WebKitPages {
 
 	/// Arx's page menu on every page's context menus (DEV-1199); nil keeps WebKit's own menu.
 	public var pageMenu: WebKitPageMenu?
+
+	/// Each profile's hidden elements (DEV-1019): every ordinary page hides its profile's as each
+	/// document starts, and a change reaches the documents open now at once. Nil hides nothing.
+	public var hiddenElements: HiddenElementsStore? {
+		didSet {
+			hiddenElementsObservation = hiddenElements?.observe { [weak self] profile in
+				self?.hiddenElementsChanged(profile)
+			}
+			for page in pages.values where !page.isPrivate {
+				page.setHiddenElements(hiddenElements?.sites(for: page.profileID) ?? [:])
+			}
+		}
+	}
+
+	private var hiddenElementsObservation: HiddenElementsStore.Observation?
 
 	/// The buttons of a page's JavaScript alert and confirm dialogs, in the interface's language:
 	/// the app sets them from its catalog (DEV-1291), which this package can't read.
@@ -127,8 +143,25 @@ public final class WebKitPages {
 			}
 		}
 		page.webView.isInspectable = isInspectable
+		if isPrivate {
+			hiddenElements?.setPrivate(tab.profileID)
+		} else if let hiddenElements {
+			page.setHiddenElements(hiddenElements.sites(for: tab.profileID))
+		}
 		pages[tab.id] = page
 		return page
+	}
+
+	/// A profile's hidden elements changed: its pages hide the new set from their next document,
+	/// and in the one they show now (DEV-1019).
+	private func hiddenElementsChanged(_ profile: Profile.ID) {
+		guard let hiddenElements else { return }
+
+		let sites = hiddenElements.sites(for: profile)
+		for page in pages.values where page.profileID == profile && !page.isPrivate {
+			page.setHiddenElements(sites)
+			Task { @MainActor in await page.applyHiddenElements(sites) }
+		}
 	}
 
 	internal func close(_ id: Tab.ID) {

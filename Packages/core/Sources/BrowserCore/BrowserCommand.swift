@@ -472,11 +472,12 @@ public enum BrowserCommand: String, Codable, CaseIterable, Sendable {
 		// The tab plays a video the site lets float (DEV-1106).
 		case .mediaPictureInPicture: return !context.isBusy && context.hasTab && context.canPresentMedia
 
-		// An ordinary web page in a window, a Split View pane, Peek or Little Arx (DEV-1298), while
-		// content blocking is on: uBlock keeps what's hidden, so a page WebKit shows has none.
+		// An ordinary web page in a window, a Split View pane, Peek or Little Arx (DEV-1298), in
+		// Chromium or WebKit (DEV-1019): Arx keeps what's hidden itself, whatever content blocking
+		// does on the site.
 		case .hideElement:
 			return [.main, .peek, .little].contains(context.host) && !context.isPrivate && !context.isBusy && context.hasTab
-			&& context.canSavePage && !context.usesWebKit && context.canHideElements
+			&& context.canSavePage && context.canHideElements
 
 		case .openFile: return context.host == .main && !context.isBusy
 
