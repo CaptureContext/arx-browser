@@ -157,7 +157,10 @@ internal struct CommandBarFloatingButton: View {
 	private typealias Metrics = BrowserMetrics.CommandBar.Raised
 
 	internal var body: some View {
-		ArxRaisedGroup {
+		// The group's inset and height without its own glass tile: the button stands on
+		// `CommandBarRaisedGlass` alone, the same glass the actions open onto, so the two match.
+		// The group's tile over it made the closed button a layer lighter.
+		HStack(spacing: 0) {
 			Button(action: action) {
 				HStack(spacing: Metrics.labelSpacing) {
 					if let symbol {
@@ -184,6 +187,8 @@ internal struct CommandBarFloatingButton: View {
 			.focusable(false)
 			.accessibilityLabel(Text(verbatim: accessibilityLabel))
 		}
+		.padding(ArxRaisedPalette.inset)
+		.frame(minHeight: Metrics.floatingHeight)
 		.background {
 			CommandBarRaisedGlass(
 				shape: ArxRaisedShape(),
