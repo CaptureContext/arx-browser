@@ -122,19 +122,25 @@ internal final class RoutingProfilePickerPanel: NSPanel {
 	}
 
 	/// ⌘1–⌘9 open a profile directly. Taken here, before the main menu's key equivalents, which
-	/// use the same keys.
+	/// use the same keys; Arx's key monitor leaves them to the panel (`number(in:)`).
 	internal override func performKeyEquivalent(with event: NSEvent) -> Bool {
-		if
-			event.type == .keyDown,
-			event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
-			let digit = event.charactersIgnoringModifiers.flatMap(Int.init),
-			(1...9).contains(digit),
-			let onOpenNumber
-		{
+		if let digit = Self.number(in: event), let onOpenNumber {
 			onOpenNumber(digit)
 			return true
 		}
 		return super.performKeyEquivalent(with: event)
+	}
+
+	/// The profile number ⌘1–⌘9 asks for, or nil for any other key.
+	internal static func number(in event: NSEvent) -> Int? {
+		guard
+			event.type == .keyDown,
+			event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+			let digit = event.charactersIgnoringModifiers.flatMap(Int.init),
+			(1...9).contains(digit)
+		else { return nil }
+
+		return digit
 	}
 
 	internal override func cancelOperation(_ sender: Any?) {

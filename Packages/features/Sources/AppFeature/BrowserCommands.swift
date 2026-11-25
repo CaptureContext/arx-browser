@@ -109,6 +109,11 @@ internal final class BrowserCommands: NSObject, NSMenuItemValidation {
 			// does an extension's popup window (DEV-1316): its page gets them, and Close Window
 			// closes it.
 			if Self.ownsItsKeys(NSApplication.shared.keyWindow) { return event }
+
+			// The profile picker opens its profiles with ⌘1–⌘9, which Select Tab would take first.
+			if NSApplication.shared.keyWindow is RoutingProfilePickerPanel, RoutingProfilePickerPanel.number(in: event) != nil {
+				return event
+			}
 			let input = NSApplication.shared.keyWindow?.firstResponder as? NSTextInputClient
 			if input?.hasMarkedText() == true { return event }
 
