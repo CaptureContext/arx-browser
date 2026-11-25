@@ -5,7 +5,7 @@ extension AgentSkill {
 	public static let text: String = #"""
 ---
 name: arx-browser
-version: 22
+version: 23
 description: Arx is the user's Chromium browser on this Mac, reached through the `arx` MCP server (tools named browser_*). Use it to read, search, screenshot or act on pages the user granted, to organize their tabs, folders, spaces and profiles, and to read or change Arx settings. Read this before the first browser_* call. It covers the inventory → snapshot → act loop, grants and approvals, error recovery, and handing sign-ins to the user.
 ---
 
@@ -171,6 +171,7 @@ With `returnSnapshot`, check the action's own result first: a rejected action ca
 
 ## Handing off to the user
 
+- **What a page asks of the user.** The first answer of `browser_inspect`, `browser_read` or `browser_find` about a page has `needs` when the page shows one: `password` (a sign-in field), `oneTimeCode` (a verification code) or `captcha`. Arx finds them without reading any field's value, on Chromium and WebKit pages alike. Don't type into them: `password` is for `browser_password_sign_in`, and `oneTimeCode`, `captcha`, or a password Arx doesn't have, for `browser_sign_in`, so the user does that part. No `needs` means the page shows none of them.
 - **Signing in.** With `signIn`, first try `browser_password_sign_in` on the sign-in page with its exact `origin` (scheme, host, port). You never pass or see a username or password. `signedIn`: take a fresh snapshot and carry on. `needsUser` (a one-time code, the user must confirm, several accounts): hand off with `browser_sign_in` `action: "begin"`. It follows the handoff inside the call, with progress, until `userConfirmed`, `cancelled`, `expired` or `blocked`; if it returns while the user is still at it (`approvalRequired`, `securingPrivacy` or `userActionRequired`), call `action: "status"` with the same `operationID` to follow it again. `failed` with `noSavedPassword`: hand off too. `rejected`: tell the user and don't retry.
 - While the user signs in, **every** assistant is paused and all calls are denied. Afterwards you may be disconnected; reconnect and start from the inventory.
 - **Never type a password or a one-time code** with `browser_type`, and never try to read one. Those paths are refused on purpose.
