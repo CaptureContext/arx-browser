@@ -213,7 +213,7 @@ extension PageEngineRouter {
 	private func act(
 		_ action: WebKitAutomationAction,
 		operationID: UUID,
-		binding: some Encodable,
+		binding: some Equatable & Sendable,
 		target: AutomationClickRequest,
 		inspection: AutomationInspectionResult,
 		ledger: WebKitAutomationLedger,
@@ -232,9 +232,11 @@ extension PageEngineRouter {
 		}
 		guard !Task.isCancelled else { return refused(.cancelled) }
 
-		let bindingData = (try? JSONEncoder().encode(binding)) ?? Data()
+		// The request itself, compared with ==. Its JSON isn't stable: JSONEncoder orders a struct's
+		// keys differently from one encoding to the next, which once made an identical replay look
+		// like another operation under load.
 		if let receipt = ledger.receipts[operationID] {
-			return receipt.binding == bindingData
+			return receipt.binds(binding)
 			? receipt.outcome
 			: .init(disposition: .possiblyDispatched, failure: .duplicateOperation)
 		}
@@ -263,7 +265,7 @@ extension PageEngineRouter {
 			snapshotID: target.snapshotID,
 			reference: target.reference
 		)
-		ledger.receipts[operationID] = .init(binding: bindingData, outcome: outcome)
+		ledger.receipts[operationID] = .init(binding: binding, outcome: outcome)
 		return outcome
 	}
 
@@ -396,8 +398,13 @@ private final class WebKitAutomationLedger {
 	}
 
 	struct Receipt {
-		var binding: Data
+		var binding: any Equatable & Sendable
 		var outcome: WebKitAutomationOutcome
+
+		/// Whether `request` is the one this receipt is for.
+		func binds<Request: Equatable>(_ request: Request) -> Bool {
+			(binding as? Request) == request
+		}
 	}
 
 	/// The document each tab's latest read saw, so a result from an earlier one is stale.

@@ -793,6 +793,7 @@ let package = Package(
 		.testTarget(
 			name: "WebKitBrowserEngineTests",
 			dependencies: .group(
+				.services("BrowserAutomationClient"),
 				.services("BrowserCaptureClient"),
 				.services("BrowserDownloadsClient"),
 				.services("BrowserPageInspectionClient"),

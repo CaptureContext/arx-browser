@@ -346,7 +346,7 @@ public enum BrowserMCPServer {
 
 		case let .inspection(inspection):
 			let snapshot = inspection.snapshot
-			return .object([
+			var fields: [String: Value] = [
 				"kind": .string("inspection"),
 				"targetID": .string(inspection.request.targetID.uuidString),
 				"expectedRevision": .string(inspection.request.expectedRevision),
@@ -361,7 +361,11 @@ public enum BrowserMCPServer {
 				"referencesAuthorizeActions": .bool(false),
 				"nodes": try Value(encoding: snapshot.nodes),
 				"omissions": try Value(encoding: snapshot.omissions),
-			])
+			]
+			if let needs = inspection.needs, !needs.isEmpty {
+				fields["needs"] = .array(needs.map { .string($0.rawValue) })
+			}
+			return .object(fields)
 
 		case let .capture(capture):
 			return .object([
