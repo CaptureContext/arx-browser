@@ -511,6 +511,10 @@ public struct MainFeature {
 			/// A Settings row chosen in the command bar, by its destination's ID (DEV-1015).
 			case openSettingsRow(String)
 
+			/// An extension's popup chosen in the command bar (DEV-1371), opened with no tab for the
+			/// window's space profile.
+			case openExtensionPopup(Profile.ID, extensionID: String)
+
 			/// An `arx://settings/…` or `chrome://settings/…` address opened from this window
 			/// (DEV-1189): Settings at its place, for the window's profile.
 			case openSettingsAddress(SettingsAddress)
@@ -581,6 +585,9 @@ public struct MainFeature {
 
 	@Dependency(\.commandBarSettingsRows)
 	private var settingsRows
+
+	@Dependency(\.commandBarExtensionRows)
+	private var extensionRows
 
 	@Dependency(\.sidebarSpaceSlide)
 	private var sidebarSpaceSlide
@@ -949,8 +956,11 @@ public struct MainFeature {
 					+ state.tabCandidates
 
 				default:
-					// Settings rows answer typed text, with each toggle's state as it is now (DEV-1015).
-					state.commandCandidates + MainActor.assumeIsolated { [settingsRows] in settingsRows.entries() }
+					// Settings rows answer typed text, with each toggle's state as it is now (DEV-1015), and
+					// so do the space profile's extensions whose popup opens with no tab (DEV-1371).
+					state.commandCandidates + MainActor.assumeIsolated { [settingsRows, extensionRows, profile = state.extensionPopupProfileID] in
+						settingsRows.entries() + (profile.map(extensionRows.entries) ?? [])
+					}
 				}
 				return .send(.commandBar(.present(mode, query, candidates)))
 			}
@@ -1261,6 +1271,11 @@ public struct MainFeature {
 
 				case let .openSettings(id):
 					return .merge(.send(.delegate(.openSettingsRow(id))), closeEmptyPane)
+
+				case let .openExtensionPopup(extensionID, profileID):
+					// Profiles are sandboxes: only the window's own space profile, never a private one.
+					guard !state.isPrivate, profileID == state.sidebar.space.profileID else { return closeEmptyPane }
+					return .merge(.send(.delegate(.openExtensionPopup(profileID, extensionID: extensionID))), closeEmptyPane)
 
 				case let .open(url):
 					if let opened = Self.openOutsidePages(url) {
@@ -1669,6 +1684,13 @@ extension MainFeature.State {
 	/// What the command bar lists, with history ranked as of the profile's latest visit: what
 	/// was seen together keeps its order however long the Mac sat idle, and nothing reads the
 	/// clock.
+	/// The profile whose extensions' popups the command bar opens with no tab (DEV-1371): the
+	/// space profile. None in a private window, whose extensions stay as they were: the site menu
+	/// runs those over its page.
+	internal var extensionPopupProfileID: Profile.ID? {
+		isPrivate ? nil : sidebar.space.profileID
+	}
+
 	public var commandCandidates: [CommandBarFeature.Entry] {
 		let latest = browsingHistory[sidebar.space.profileID]?.entries.lazy.map(\.lastVisited).max()
 		return commandCandidates(at: latest ?? .distantPast)

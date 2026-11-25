@@ -72,6 +72,9 @@ internal struct SplitView {
 	@Dependency(\.commandBarSettingsRows)
 	private var settingsRows
 
+	@Dependency(\.commandBarExtensionRows)
+	private var extensionRows
+
 	internal var body: some ReducerOf<Self> {
 		Pullback(\.present) { state, value in
 			let (id, paneID) = value
@@ -348,7 +351,9 @@ internal struct SplitView {
 					return .send(.commandBar(.present(
 						mode,
 						mode == .currentTab ? (pane.item.navigation.url?.absoluteString ?? "") : "",
-						origin.commandCandidates + MainActor.assumeIsolated { [settingsRows] in settingsRows.entries() }
+						origin.commandCandidates + MainActor.assumeIsolated { [settingsRows, extensionRows, profile = origin.extensionPopupProfileID] in
+							settingsRows.entries() + (profile.map(extensionRows.entries) ?? [])
+						}
 					)))
 
 				default: return .none

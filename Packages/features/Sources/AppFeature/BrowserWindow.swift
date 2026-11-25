@@ -583,6 +583,9 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 
 			// Settings rows in every window's command bar (DEV-1015).
 			$0.commandBarSettingsRows = .settingsIndex(initialState.settings.featureFlags)
+
+			// Installed extensions' popups, opened with no tab (DEV-1371).
+			$0.commandBarExtensionRows = .engine(pageRouter.client)
 			$0.pageCaptureAuthorization = .init(authorize: { captureAuthorization.check($0, $1) })
 			$0.browserEngine = pageRouter.client
 			$0.pageEngines = pageRouter.pageEngines
@@ -1559,18 +1562,23 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 	}
 
 	/// An extension's popup floats above the window it was opened from, but steps aside while
-	/// that window shows its command bar, so it never covers it (DEV-1316).
+	/// that window shows its command bar, so it never covers it (DEV-1316). A popup opened with no
+	/// tab belongs to no window (DEV-1371): it steps aside while a window it overlaps shows its
+	/// command bar.
 	private func renderExtensionPopups() {
-		var covered: Set<Int> = []
-		if let window, store.main.commandBar.isPresented { covered.insert(window.windowNumber) }
+		var covered: [Int: CGRect] = [:]
+		func cover(_ window: NSWindow) { covered[window.windowNumber] = window.frame }
+
+		if let window, store.main.commandBar.isPresented { cover(window) }
 		for host in store.windows where host.commandBar.isPresented {
-			if let window = additionalWindows[host.id] { covered.insert(window.windowNumber) }
+			if let window = additionalWindows[host.id] { cover(window) }
 		}
 		for little in store.littleWindows where little.commandBar.isPresented {
-			if let window = littleWindows[little.id] { covered.insert(window.windowNumber) }
+			if let window = littleWindows[little.id] { cover(window) }
 		}
 		for case let popup as ExtensionPopupPanel in NSApplication.shared.windows {
-			let aside = popup.parent.map { covered.contains($0.windowNumber) } ?? false
+			let aside = popup.parent.map { covered[$0.windowNumber] != nil }
+			?? covered.values.contains { $0.intersects(popup.frame) }
 			if popup.stepsAside != aside { popup.stepsAside = aside }
 		}
 	}

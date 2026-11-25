@@ -2442,6 +2442,11 @@ extensions::ExtensionTabUtil::EmbedderWindows ExtensionWindows(
   std::map<size_t, extensions::ExtensionTabUtil::EmbedderWindow> windows;
   std::map<int64_t, int> numbers;
   bool sender_found = false;
+  // DEV-1371: a popup opened with no page has no current window, nor a last
+  // focused one, so tabs.query({active: true, currentWindow: true}) finds no
+  // tab and filling a page does nothing, as with no tab open.
+  const bool pageless_sender = sender && IsPagelessExtensionPopup(sender);
+  if (pageless_sender) sender_found = true;
   const CGFloat screen = NSScreen.screens.firstObject.frame.size.height;
   for (const auto& [id, page] : pages) {
     const auto placed = ExtensionPlacementOf(id);
@@ -2477,6 +2482,7 @@ extensions::ExtensionTabUtil::EmbedderWindows ExtensionWindows(
   if (result.last_focused < 0 && !result.windows.empty())
     result.last_focused = result.windows.front().id;
   if (!sender_found) result.current = result.last_focused;
+  if (pageless_sender) result.current = result.last_focused = extension_misc::kUnknownWindowId;
   return result;
 }
 
@@ -5288,6 +5294,51 @@ size_t ArxEngineCopyExtensionActionIcon(uint64_t page, const char* extension_id,
   if (buffer && capacity >= png.size() && !png.empty())
     std::memcpy(buffer, png.data(), png.size());
   return png.size();
+}
+
+// DEV-1371: an extension's action popup with no page, for an ordinary
+// profile; see arx::OpenPagelessExtensionPopup. Outside the ABI table, so the
+// app looks them up and engines built before them lack them. Main thread.
+// Returns an ArxExtensionActionRunStatus: POPUP when it opens or comes forward,
+// REFUSED for an extension with no popup, INVALID for one Arx can't run,
+// UNAVAILABLE for a profile that isn't loaded, current or ordinary.
+extern "C" __attribute__((visibility("default")))
+uint32_t ArxEngineOpenExtensionPopup(const char* profile_key, const char* extension_id,
+                                     double screen_x, double screen_y, bool anchored) {
+  CHECK([NSThread isMainThread]);
+  if (!profile_key || !extension_id || strnlen(extension_id, 33) != 32)
+    return ARX_EXTENSION_ACTION_RUN_INVALID;
+  Profile* profile = arx::ExtensionProfile(profile_key);
+  if (!profile || !arx::ExtensionActionsProfileIsCurrent(profile))
+    return ARX_EXTENSION_ACTION_RUN_UNAVAILABLE;
+  return arx::OpenPagelessExtensionPopup(profile, profile_key, extension_id, screen_x, screen_y,
+                                         anchored);
+}
+
+// DEV-1371: the extensions whose popup ArxEngineOpenExtensionPopup would open
+// in that profile now (enabled, Manifest V3, not a component, no permission
+// increase waiting, with an action popup), one "id<TAB>name<LF>" line each in
+// UTF-8, a name's control characters made spaces. Copies the list into
+// `buffer` only when `capacity` holds it all, and returns its length either
+// way; 0 for none, or a profile that isn't loaded, current or ordinary.
+// Main thread.
+extern "C" __attribute__((visibility("default")))
+size_t ArxEngineCopyExtensionPopups(const char* profile_key, char* buffer, size_t capacity) {
+  CHECK([NSThread isMainThread]);
+  if (!profile_key) return 0;
+  Profile* profile = arx::ExtensionProfile(profile_key);
+  if (!profile || !arx::ExtensionActionsProfileIsCurrent(profile)) return 0;
+  std::string list;
+  for (auto [id, name] : arx::PagelessExtensionPopups(profile)) {
+    for (char& character : name)
+      if (static_cast<unsigned char>(character) < 0x20 || character == 0x7f) character = ' ';
+    std::string shown;
+    base::TruncateUTF8ToByteSize(name, 256, &shown);
+    list += id + "\t" + shown + "\n";
+  }
+  if (buffer && capacity >= list.size() && !list.empty())
+    std::memcpy(buffer, list.data(), list.size());
+  return list.size();
 }
 
 // DEV-880: like the volume export, outside the ABI table, so the app looks it

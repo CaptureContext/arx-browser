@@ -316,6 +316,10 @@ extension CommandBarFeature.State {
 		case .openSettings:
 			title = entry.presentation.actionTitle
 			symbol = "gearshape"
+
+		case .openExtensionPopup:
+			title = entry.presentation.actionTitle
+			symbol = entry.presentation.symbol
 		}
 		return .init(
 			id: "primary",

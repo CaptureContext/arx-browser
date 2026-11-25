@@ -30,6 +30,8 @@ EXTRA_EXPORTS = [
     "_ArxEngineReadNetworkCapture",
     "_ArxEngineSetContentBlocking",
     "_ArxEngineSetExtensionPopupPresenter",
+    "_ArxEngineOpenExtensionPopup",
+    "_ArxEngineCopyExtensionPopups",
     "_ArxEngineFollowsAllShortcutKeys",
     "_ArxEngineAppendLinkExtensionItems",
     "_ArxEngineCopyNavigationState",

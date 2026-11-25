@@ -28,3 +28,24 @@ public enum BrowserExtensionActionFailure: Error, Equatable, Sendable {
 	/// Chromium wouldn't run it here: the page needs a reload first, or it opens a side panel.
 	case refused
 }
+
+/// Where an extension's popup opened with no tab goes (DEV-1371).
+public enum BrowserExtensionPopupPlacement: Equatable, Sendable {
+	/// Hung by the middle of its top edge from a point in AppKit screen coordinates, inside that
+	/// screen: under the window or launcher it was opened from.
+	case anchored(CGPoint)
+
+	/// Centred on the key window's screen, when nothing anchors it.
+	case centered
+}
+
+/// An extension whose popup opens with no tab (DEV-1371): its ID and name.
+public struct BrowserExtensionPopupItem: Equatable, Sendable, Identifiable {
+	public var id: String
+	public var name: String
+
+	public init(id: String, name: String) {
+		self.id = id
+		self.name = name
+	}
+}

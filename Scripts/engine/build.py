@@ -148,6 +148,8 @@ def check_native(env):
                 "extension_window_bridge.mm",
                 # DEV-1019.
                 "document_start_bridge.mm",
+                # DEV-1316, DEV-1371: the action popup's hosts, a page's and one with no page.
+                "extension_action_host.mm",
                 "gestures/controller.mm", "gestures/panel.mm", "gestures/fixture.mm"]]
     sources += ["//content/browser/renderer_host/render_frame_host_impl.cc",
                 "//content/browser/renderer_host/navigation_request.cc",

@@ -38,4 +38,11 @@ extension LittleArxFeature.State {
 		)
 		return isCommandOnly ? launcherSuggestions + commands : commands
 	}
+
+	/// The profile whose extensions' popups the bar opens with no tab (DEV-1371): the launcher's
+	/// chosen profile, or the page's. None in a private Little Arx or an incognito launcher, whose
+	/// extensions stay as they were.
+	internal var extensionPopupProfileID: Profile.ID? {
+		isPrivate || opensIncognito ? nil : tab.profileID
+	}
 }

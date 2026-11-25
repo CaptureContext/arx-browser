@@ -110,6 +110,9 @@ internal struct ChromiumOptionalExports {
 	/// DEV-1332.
 	internal var followsAllShortcutKeys: ChromiumFollowsAllShortcutKeysFunction?
 
+	/// DEV-1371.
+	internal var pagelessPopups: ChromiumPagelessPopupFunctions?
+
 	internal init(
 		contentBlocking: ChromiumContentBlockingFunction? = nil,
 		linkExtensionItems: ChromiumLinkExtensionItemsFunction? = nil,
@@ -133,7 +136,8 @@ internal struct ChromiumOptionalExports {
 		setPageSharedHistory: ChromiumSetPageSharedHistoryFunction? = nil,
 		setSharedHistoryHandler: ChromiumSetSharedHistoryHandlerFunction? = nil,
 		setExtensionPopupPresenter: ChromiumSetExtensionPopupPresenterFunction? = nil,
-		followsAllShortcutKeys: ChromiumFollowsAllShortcutKeysFunction? = nil
+		followsAllShortcutKeys: ChromiumFollowsAllShortcutKeysFunction? = nil,
+		pagelessPopups: ChromiumPagelessPopupFunctions? = nil
 	) {
 		self.contentBlocking = contentBlocking
 		self.linkExtensionItems = linkExtensionItems
@@ -158,6 +162,7 @@ internal struct ChromiumOptionalExports {
 		self.setSharedHistoryHandler = setSharedHistoryHandler
 		self.setExtensionPopupPresenter = setExtensionPopupPresenter
 		self.followsAllShortcutKeys = followsAllShortcutKeys
+		self.pagelessPopups = pagelessPopups
 	}
 }
 
@@ -209,7 +214,8 @@ extension ChromiumFramework {
 			setExtensionPopupPresenter: dlsym(handle, ChromiumSetExtensionPopupPresenterSymbol)
 				.map { unsafeBitCast($0, to: ChromiumSetExtensionPopupPresenterFunction.self) },
 			followsAllShortcutKeys: dlsym(handle, ChromiumFollowsAllShortcutKeysSymbol)
-				.map { unsafeBitCast($0, to: ChromiumFollowsAllShortcutKeysFunction.self) }
+				.map { unsafeBitCast($0, to: ChromiumFollowsAllShortcutKeysFunction.self) },
+			pagelessPopups: ChromiumPagelessPopupFunctions.load(handle)
 		)
 	}
 }

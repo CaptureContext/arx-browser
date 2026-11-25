@@ -35,6 +35,10 @@
 #include "chrome/browser/extensions/extension_view.h"
 #include "chrome/browser/extensions/extension_view_host.h"
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/profiles/profile_observer.h"
+#include "base/no_destructor.h"
+#include "base/scoped_observation.h"
+#include "chrome/browser/arx/engine_bridge.h"
 #include "components/input/native_web_keyboard_event.h"
 #include "components/sessions/content/session_tab_helper.h"
 #include "content/public/browser/devtools_agent_host.h"
@@ -226,6 +230,25 @@ constexpr int kPopupMaximumHeight = 600;
 // At most this many popups stay open over one page: one per extension, and
 // the others only because the person moved them.
 constexpr size_t kMaximumPopups = 8;
+
+// DEV-1316: the path of the action's default icon or the manifest icon nearest
+// 64 pixels, joined to the extension's folder and never resolved, so nothing
+// touches the disk here. A path with ".." is left out; the app then draws the
+// extension's letter, as the site menu's tile does.
+std::string DefaultPopupIconPath(const extensions::Extension& extension) {
+  const ExtensionIconSet* sets[2] = {nullptr, &extensions::IconsInfo::GetIcons(&extension)};
+  if (const auto* action = extensions::ActionInfo::GetExtensionActionInfo(&extension))
+    sets[0] = &action->default_icon;
+  for (const auto* icons : sets) {
+    if (!icons) continue;
+    std::string relative = icons->Get(64, ExtensionIconSet::Match::kBigger);
+    if (relative.empty()) relative = icons->Get(64, ExtensionIconSet::Match::kSmaller);
+    if (relative.empty() || relative.find("..") != std::string::npos) continue;
+    const auto path = extension.path().Append(base::FilePath::FromUTF8Unsafe(relative)).value();
+    if (base::IsStringUTF8(path) && path.size() <= 4096) return path;
+  }
+  return {};
+}
 
 bool Visible(content::WebContents* contents) {
   NSView* view = contents->GetNativeView().GetNativeNSView();
@@ -961,18 +984,7 @@ class ExtensionActionHost::Impl final : public extensions::ExtensionRegistryObse
   // touches the disk here. A path with ".." is left out; the app then draws
   // the extension's letter, as the site menu's tile does.
   std::string PopupIconPath(const extensions::Extension& extension) const {
-    const ExtensionIconSet* sets[2] = {nullptr, &extensions::IconsInfo::GetIcons(&extension)};
-    if (const auto* action = extensions::ActionInfo::GetExtensionActionInfo(&extension))
-      sets[0] = &action->default_icon;
-    for (const auto* icons : sets) {
-      if (!icons) continue;
-      std::string relative = icons->Get(64, ExtensionIconSet::Match::kBigger);
-      if (relative.empty()) relative = icons->Get(64, ExtensionIconSet::Match::kSmaller);
-      if (relative.empty() || relative.find("..") != std::string::npos) continue;
-      const auto path = extension.path().Append(base::FilePath::FromUTF8Unsafe(relative)).value();
-      if (base::IsStringUTF8(path) && path.size() <= 4096) return path;
-    }
-    return {};
+    return DefaultPopupIconPath(extension);
   }
   // The app's window when it gives one, else the engine's own panel.
   NSWindow* MakeWindow(const Popup& popup, NSView* view) {
@@ -1199,6 +1211,431 @@ class ExtensionActionHost::Impl final : public extensions::ExtensionRegistryObse
   ARXExtensionActionButton* __strong button_;
   base::WeakPtrFactory<Impl> weak_factory_{this};
 };
+// DEV-1371. An extension's action popup with no page under it: 1Password's
+// vault, viewed and copied from with no tab open or chosen. It is the same
+// ExtensionViewHost popup (kExtensionPopup) in the same window as a page's, but
+// nothing ties it to a page: it lives while its profile is current and the
+// extension stays enabled, and closes as a page's popup does otherwise (its
+// Close, Escape, window.close(), losing focus as the presenter says). Its links
+// go nowhere, as PopupDelegate drops them; an extension opens its pages with
+// tabs.create or windows.create, which Arx shows in Little Arx.
+namespace {
+class PagelessPopups;
+
+class PagelessPopup final : public extensions::ExtensionView, public ProfileObserver {
+ public:
+  PagelessPopup(PagelessPopups* owner, uint64_t id, Profile* profile, std::string key,
+                scoped_refptr<const extensions::Extension> extension,
+                std::optional<NSPoint> anchor)
+      : owner_(owner), id_(id), profile_(profile), key_(std::move(key)),
+        extension_(std::move(extension)), anchor_(anchor) {
+    profile_observation_.Observe(profile);
+  }
+  gfx::NativeView GetNativeView() override { return host_->host_contents()->GetNativeView(); }
+  void ResizeDueToAutoResize(content::WebContents*, const gfx::Size& size) override;
+  void RenderFrameCreated(content::RenderFrameHost*) override;
+  bool HandleKeyboardEvent(content::WebContents*,
+                           const input::NativeWebKeyboardEvent& event) override;
+  void OnLoaded() override;
+  void OnProfileWillBeDestroyed(Profile*) override;
+
+  const raw_ptr<PagelessPopups> owner_;
+  const uint64_t id_;
+  raw_ptr<Profile> profile_;
+  const std::string key_;
+  const scoped_refptr<const extensions::Extension> extension_;
+  // The screen point the window hangs from, or none to centre it.
+  const std::optional<NSPoint> anchor_;
+  std::unique_ptr<extensions::ExtensionViewHost> host_;
+  std::unique_ptr<PopupProofObserver> proof_observer_;
+  ExtensionPopupEpoch epoch_;
+  NSWindow* __strong window_ = nil;
+  ARXExtensionPopupWindowObserver* __strong observer_ = nil;
+  NSSize size_ = NSMakeSize(320, 240);
+  bool moved_ = false;
+  bool positioning_ = false;
+  base::ScopedObservation<Profile, ProfileObserver> profile_observation_{this};
+};
+
+// The bounds on page-less popups: one per extension in a profile, and at most
+// this many in all.
+constexpr size_t kMaximumPagelessPopups = 8;
+
+class PagelessPopups {
+ public:
+  static PagelessPopups& Get() {
+    static base::NoDestructor<PagelessPopups> popups;
+    return *popups;
+  }
+
+  static bool Allowed(Profile* profile, const extensions::Extension* extension) {
+    if (!profile || profile->IsOffTheRecord() || !extension || !ExtensionViewsAvailable() ||
+        extension->manifest_version() != 3 ||
+        extensions::Manifest::IsComponentLocation(extension->location()) ||
+        extensions::ExtensionPrefs::Get(profile)->DidExtensionEscalatePermissions(extension->id()))
+      return false;
+    return extensions::ExtensionRegistry::Get(profile)->enabled_extensions().GetByID(
+        extension->id()) == extension;
+  }
+
+  // The action's default popup, or an empty URL when it has none Arx may open.
+  static GURL PopupURL(Profile* profile, const extensions::Extension& extension) {
+    auto* action =
+        extensions::ExtensionActionManager::Get(profile)->GetExtensionAction(extension);
+    if (!action || !action->HasPopup(extensions::ExtensionAction::kDefaultTabId)) return GURL();
+    const GURL url = action->GetPopupUrl(extensions::ExtensionAction::kDefaultTabId);
+    if (!url.is_valid() || url.host() != extension.id() || !IsEnabledExtensionPage(profile, url))
+      return GURL();
+    return url;
+  }
+
+  static scoped_refptr<const extensions::Extension> Enabled(Profile* profile,
+                                                            const std::string& extension_id) {
+    if (!profile) return nullptr;
+    return extensions::ExtensionRegistry::Get(profile)->enabled_extensions().GetByID(
+        extension_id);
+  }
+
+  std::vector<std::pair<std::string, std::string>> List(Profile* profile) {
+    std::vector<std::pair<std::string, std::string>> result;
+    if (!profile || profile->IsOffTheRecord()) return result;
+    for (const auto& extension : extensions::ExtensionRegistry::Get(profile)->enabled_extensions()) {
+      if (!Allowed(profile, extension.get()) || !PopupURL(profile, *extension).is_valid()) continue;
+      result.emplace_back(extension->id(), extension->name());
+    }
+    return result;
+  }
+
+  ArxExtensionActionRunStatus Open(Profile* profile, const std::string& key,
+                                   const std::string& extension_id,
+                                   std::optional<NSPoint> anchor) {
+    if (!profile || profile->IsOffTheRecord() || !ExtensionProfileIsCurrent(profile, key))
+      return ARX_EXTENSION_ACTION_RUN_UNAVAILABLE;
+    const auto extension = Enabled(profile, extension_id);
+    if (!Allowed(profile, extension.get())) return ARX_EXTENSION_ACTION_RUN_INVALID;
+    const GURL url = PopupURL(profile, *extension);
+    // No page to click for: action.onClicked would have no tab to name.
+    if (!url.is_valid()) return ARX_EXTENSION_ACTION_RUN_REFUSED;
+    // Asked for again, the open one comes forward; one still loading shows
+    // when it has loaded.
+    if (PagelessPopup* open = Find(profile, extension_id)) {
+      if (Current(*open)) {
+        Focus(*open);
+        return ARX_EXTENSION_ACTION_RUN_POPUP;
+      }
+      Close(*open);
+    }
+    if (popups_.size() >= kMaximumPagelessPopups) return ARX_EXTENSION_ACTION_RUN_UNAVAILABLE;
+
+    auto popup = std::make_unique<PagelessPopup>(this, ++next_id_, profile, key, extension, anchor);
+    const uint64_t id = popup->id_;
+    const auto weak = weak_factory_.GetWeakPtr();
+    popup->host_ = std::make_unique<ConsentExtensionViewHost>(extension.get(), profile, url,
+        std::make_unique<PopupDelegate>(),
+        base::BindRepeating([](base::WeakPtr<PagelessPopups> owner, uint64_t id) {
+          PagelessPopup* popup = owner ? owner->Find(id) : nullptr;
+          return popup && owner->Current(*popup);
+        }, weak, id));
+    popup->host_->set_view(popup.get());
+    popup->proof_observer_ = std::make_unique<PopupProofObserver>(popup->host_->host_contents(),
+        base::BindRepeating(&PagelessPopups::UpdateFixtureProof, weak, id));
+    popup->host_->SetCloseHandler(base::BindOnce([](base::WeakPtr<PagelessPopups> owner,
+                                                    uint64_t id, extensions::ExtensionHost*) {
+      if (PagelessPopup* popup = owner ? owner->Find(id) : nullptr) owner->PostClose(*popup);
+    }, weak, id));
+    content::WebContents* contents = popup->host_->host_contents();
+    NSView* view = contents->GetNativeView().GetNativeNSView();
+    view.frame = NSMakeRect(0, 0, 320, 240);
+    auto* host = popup->host_.get();
+    popups_.push_back(std::move(popup));
+    if (!lifecycle_.IsRunning())
+      lifecycle_.Start(FROM_HERE, base::Milliseconds(100), this, &PagelessPopups::Check);
+    ConfigurePageConsentHosting(contents, true);
+    host->CreateRendererSoon();
+    return ARX_EXTENSION_ACTION_RUN_POPUP;
+  }
+
+  bool Hosts(const content::WebContents* contents) const {
+    if (!contents) return false;
+    for (const auto& popup : popups_)
+      if (popup->host_ && popup->host_->host_contents() == contents) return true;
+    return false;
+  }
+
+  PagelessPopup* Find(uint64_t id) const {
+    for (const auto& popup : popups_) if (popup->id_ == id) return popup.get();
+    return nullptr;
+  }
+  PagelessPopup* Find(Profile* profile, const std::string& extension_id) const {
+    for (const auto& popup : popups_)
+      if (popup->profile_ == profile && popup->extension_->id() == extension_id)
+        return popup.get();
+    return nullptr;
+  }
+
+  bool Current(const PagelessPopup& popup) const {
+    return popup.host_ && popup.profile_ && ExtensionProfileIsCurrent(popup.profile_, popup.key_) &&
+        Allowed(popup.profile_, popup.extension_.get());
+  }
+
+  void Show(PagelessPopup& popup) {
+    if (!Current(popup)) { PostClose(popup); return; }
+    if (popup.window_) return;
+    content::WebContents* contents = popup.host_->host_contents();
+    NSView* view = contents->GetNativeView().GetNativeNSView();
+    if (!view) { PostClose(popup); return; }
+    NSWindow* window = MakeWindow(popup, view);
+    if (!window) { PostClose(popup); return; }
+    popup.window_ = window;
+    const auto weak = weak_factory_.GetWeakPtr();
+    const uint64_t id = popup.id_;
+    popup.observer_ = [[ARXExtensionPopupWindowObserver alloc] initWithWindow:window
+        resigned:base::BindRepeating([](base::WeakPtr<PagelessPopups> owner, uint64_t id) {
+          base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(FROM_HERE,
+              base::BindOnce(&PagelessPopups::CheckFocus, owner, id));
+        }, weak, id)
+        moved:base::BindRepeating([](base::WeakPtr<PagelessPopups> owner, uint64_t id) {
+          PagelessPopup* popup = owner ? owner->Find(id) : nullptr;
+          if (popup && !popup->positioning_) popup->moved_ = true;
+        }, weak, id)
+        closed:base::BindRepeating([](base::WeakPtr<PagelessPopups> owner, uint64_t id) {
+          if (PagelessPopup* popup = owner ? owner->Find(id) : nullptr) owner->PostClose(*popup);
+        }, weak, id)];
+    Place(popup);
+    [window makeKeyAndOrderFront:nil];
+    contents->WasShown();
+    if (auto* widget = contents->GetRenderWidgetHostView()) {
+      widget->EnableAutoResize(gfx::Size(kPopupMinimumSide, kPopupMinimumSide),
+                               gfx::Size(kPopupMaximumWidth, kPopupMaximumHeight));
+      widget->Focus();
+    }
+  }
+
+  // The app's window when it gives one, else the engine's own panel. There is
+  // no page, so the header shows the action's default icon.
+  NSWindow* MakeWindow(const PagelessPopup& popup, NSView* view) {
+    const std::string title = popup.extension_->name().substr(0, 256);
+    const auto& presenter = Presenter();
+    if (presenter.make_window) {
+      const std::string icon_path = DefaultPopupIconPath(*popup.extension_);
+      void* made = presenter.make_window(presenter.context, (__bridge void*)view, title.c_str(),
+                                         nullptr, 0, icon_path.c_str(), popup.size_.width,
+                                         popup.size_.height);
+      id object = made ? CFBridgingRelease(made) : nil;
+      if ([object isKindOfClass:[NSWindow class]] && view.window == object) {
+        NSWindow* window = object;
+        window.releasedWhenClosed = NO;
+        return window;
+      }
+      [view removeFromSuperview];
+      if ([object isKindOfClass:[NSWindow class]]) [(NSWindow*)object close];
+    }
+    ARXExtensionPopupPanel* panel = [[ARXExtensionPopupPanel alloc]
+        initWithContentRect:NSMakeRect(0, 0, popup.size_.width, popup.size_.height)
+                  styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
+                            NSWindowStyleMaskUtilityWindow
+                    backing:NSBackingStoreBuffered
+                      defer:NO];
+    panel.releasedWhenClosed = NO;
+    panel.hidesOnDeactivate = NO;
+    panel.becomesKeyOnlyIfNeeded = NO;
+    panel.collectionBehavior = NSWindowCollectionBehaviorFullScreenAuxiliary;
+    panel.title = base::SysUTF8ToNSString(title);
+    view.frame = NSMakeRect(0, 0, popup.size_.width, popup.size_.height);
+    panel.contentView = view;
+    return panel;
+  }
+
+  // Hangs the window from its anchor, or centres it on the key window's screen,
+  // inside the screen's visible frame, until the person moves it.
+  void Place(PagelessPopup& popup) {
+    NSWindow* window = popup.window_;
+    if (!window || popup.moved_) return;
+    const NSRect frame = window.frame;
+    NSScreen* screen = NSApp.keyWindow.screen ?: NSScreen.mainScreen;
+    if (popup.anchor_) {
+      for (NSScreen* candidate in NSScreen.screens) {
+        if (NSPointInRect(*popup.anchor_, candidate.frame)) { screen = candidate; break; }
+      }
+    }
+    const NSRect visible = screen ? screen.visibleFrame : frame;
+    NSPoint origin = popup.anchor_
+        ? NSMakePoint(popup.anchor_->x - NSWidth(frame) / 2, popup.anchor_->y - NSHeight(frame))
+        : NSMakePoint(NSMidX(visible) - NSWidth(frame) / 2, NSMidY(visible) - NSHeight(frame) / 2);
+    origin.x = std::max(NSMinX(visible), std::min(origin.x, NSMaxX(visible) - NSWidth(frame)));
+    origin.y = std::max(NSMinY(visible), std::min(origin.y, NSMaxY(visible) - NSHeight(frame)));
+    popup.positioning_ = true;
+    [window setFrameOrigin:origin];
+    popup.positioning_ = false;
+  }
+
+  void Resize(PagelessPopup& popup, const gfx::Size& size) {
+    if (!Current(popup)) { PostClose(popup); return; }
+    popup.size_ = NSMakeSize(std::clamp(size.width(), kPopupMinimumSide, kPopupMaximumWidth),
+                             std::clamp(size.height(), kPopupMinimumSide, kPopupMaximumHeight));
+    NSWindow* window = popup.window_;
+    if (!window) return;
+    const auto& presenter = Presenter();
+    popup.positioning_ = true;
+    if (presenter.make_window && presenter.resize_window &&
+        ![window isKindOfClass:[ARXExtensionPopupPanel class]]) {
+      presenter.resize_window(presenter.context, (__bridge void*)window, popup.size_.width,
+                              popup.size_.height);
+    } else {
+      const NSRect frame = window.frame;
+      [window setContentSize:popup.size_];
+      [window setFrameTopLeftPoint:NSMakePoint(NSMinX(frame), NSMaxY(frame))];
+    }
+    popup.positioning_ = false;
+    Place(popup);
+  }
+
+  void Focus(PagelessPopup& popup) {
+    NSWindow* window = popup.window_;
+    if (!window) return;
+    if (window.miniaturized) [window deminiaturize:nil];
+    [window makeKeyAndOrderFront:nil];
+    popup.host_->host_contents()->Focus();
+  }
+
+  bool Key(PagelessPopup& popup, const input::NativeWebKeyboardEvent& event) {
+    constexpr int kModifiers = blink::WebInputEvent::kShiftKey |
+        blink::WebInputEvent::kControlKey | blink::WebInputEvent::kAltKey |
+        blink::WebInputEvent::kMetaKey;
+    if (event.GetType() != blink::WebInputEvent::Type::kRawKeyDown ||
+        event.windows_key_code != ui::VKEY_ESCAPE || (event.GetModifiers() & kModifiers))
+      return false;
+    PostClose(popup);
+    return true;
+  }
+
+  bool StaysOnFocusLoss(const PagelessPopup& popup) const {
+    switch (Presenter().closing) {
+      case ARX_EXTENSION_POPUP_STAYS_OPEN: return true;
+      case ARX_EXTENSION_POPUP_CLOSES_ON_FOCUS_LOSS: return false;
+      default: return popup.moved_;
+    }
+  }
+
+  void CheckFocus(uint64_t id) {
+    PagelessPopup* popup = Find(id);
+    if (!popup || !popup->window_ || StaysOnFocusLoss(*popup)) return;
+    NSWindow* window = popup->window_;
+    NSWindow* key = NSApp.keyWindow;
+    if (window.keyWindow || window.attachedSheet || NSApp.modalWindow) return;
+    if (key && (key.sheetParent == window || key.parentWindow == window)) return;
+    if (content::DevToolsAgentHost::IsDebuggerAttached(popup->host_->host_contents())) return;
+    PostClose(*popup);
+  }
+
+  void PostClose(PagelessPopup& popup) {
+    const auto epoch = popup.epoch_.ScheduleClose();
+    if (!epoch) return;
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(FROM_HERE,
+        base::BindOnce([](base::WeakPtr<PagelessPopups> owner, uint64_t id, uint64_t epoch) {
+          PagelessPopup* popup = owner ? owner->Find(id) : nullptr;
+          if (popup && popup->epoch_.Current(epoch)) owner->Close(*popup);
+        }, weak_factory_.GetWeakPtr(), popup.id_, epoch));
+  }
+
+  // Closes at once: the profile is going, or the popup is replaced.
+  void Close(PagelessPopup& popup) {
+    auto found = std::find_if(popups_.begin(), popups_.end(),
+        [&](const auto& candidate) { return candidate.get() == &popup; });
+    if (found == popups_.end()) return;
+    auto closing = std::move(*found);
+    popups_.erase(found);
+    TearDown(*closing);
+    if (popups_.empty()) lifecycle_.Stop();
+  }
+
+  static void TearDown(PagelessPopup& popup) {
+    popup.epoch_.Advance();
+    popup.profile_observation_.Reset();
+    [popup.observer_ stop];
+    popup.observer_ = nil;
+    NSWindow* window = popup.window_;
+    popup.window_ = nil;
+    if (window) {
+      [window orderOut:nil];
+      [window close];
+    }
+    popup.proof_observer_.reset();
+    if (popup.host_) {
+      content::WebContents* contents = popup.host_->host_contents();
+      TearDownPageConsentHosting(contents);
+      [contents->GetNativeView().GetNativeNSView() removeFromSuperview];
+      popup.host_->set_view(nullptr);
+    }
+    popup.host_.reset();
+    popup.profile_ = nullptr;
+  }
+
+  void Check() {
+    if (popups_.empty()) { lifecycle_.Stop(); return; }
+    for (const auto& popup : popups_) if (!Current(*popup)) PostClose(*popup);
+  }
+
+  // The fixture's popup title, on its view, for make extensions-smoke.
+  void UpdateFixtureProof(uint64_t id) {
+    PagelessPopup* popup = Find(id);
+    if (!popup || !Current(*popup) || !IsOwnedExtensionFixture(popup->extension_.get())) return;
+    content::WebContents* contents = popup->host_->host_contents();
+    const auto& url = contents->GetLastCommittedURL();
+    if (url.host() != popup->extension_->id() || url.path() != "/popup.html") return;
+    const auto title = base::UTF16ToUTF8(contents->GetTitle());
+    const auto prefix = "ARX_EXTENSION_ACTION:" + popup->extension_->id() + ":count=";
+    if (!title.starts_with(prefix) || title.size() > prefix.size() + 40) return;
+    contents->GetNativeView().GetNativeNSView().identifier = base::SysUTF8ToNSString(title);
+  }
+
+ private:
+  friend class base::NoDestructor<PagelessPopups>;
+  PagelessPopups() = default;
+
+  std::vector<std::unique_ptr<PagelessPopup>> popups_;
+  uint64_t next_id_ = 0;
+  base::RepeatingTimer lifecycle_;
+  base::WeakPtrFactory<PagelessPopups> weak_factory_{this};
+};
+
+void PagelessPopup::ResizeDueToAutoResize(content::WebContents*, const gfx::Size& size) {
+  owner_->Resize(*this, size);
+}
+void PagelessPopup::RenderFrameCreated(content::RenderFrameHost*) {
+  if (!owner_->Current(*this)) owner_->PostClose(*this);
+}
+bool PagelessPopup::HandleKeyboardEvent(content::WebContents*,
+                                        const input::NativeWebKeyboardEvent& event) {
+  return owner_->Key(*this, event);
+}
+void PagelessPopup::OnLoaded() { owner_->Show(*this); }
+// The profile goes before the next check could see it: close now, while the
+// host can still let go of its contents.
+void PagelessPopup::OnProfileWillBeDestroyed(Profile*) { owner_->Close(*this); }
+}  // namespace
+
+ArxExtensionActionRunStatus OpenPagelessExtensionPopup(Profile* profile, const std::string& key,
+                                                       const std::string& extension_id,
+                                                       double screen_x, double screen_y,
+                                                       bool anchored) {
+  CHECK([NSThread isMainThread]);
+  if (anchored && (!std::isfinite(screen_x) || !std::isfinite(screen_y)))
+    return ARX_EXTENSION_ACTION_RUN_INVALID;
+  const std::optional<NSPoint> anchor =
+      anchored ? std::optional<NSPoint>(NSMakePoint(screen_x, screen_y)) : std::nullopt;
+  return PagelessPopups::Get().Open(profile, key, extension_id, anchor);
+}
+
+std::vector<std::pair<std::string, std::string>> PagelessExtensionPopups(Profile* profile) {
+  CHECK([NSThread isMainThread]);
+  return PagelessPopups::Get().List(profile);
+}
+
+bool IsPagelessExtensionPopup(const content::WebContents* contents) {
+  return PagelessPopups::Get().Hosts(contents);
+}
+
 ExtensionActionHost::ExtensionActionHost(content::WebContents* source, Current current, RunScoped run, Offer offer)
     : impl_(std::make_unique<Impl>(source, std::move(current), std::move(run), std::move(offer))) {}
 ExtensionActionHost::~ExtensionActionHost() = default;

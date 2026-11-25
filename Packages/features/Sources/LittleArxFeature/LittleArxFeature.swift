@@ -233,6 +233,10 @@ public struct LittleArxFeature {
 			/// An incognito launcher opens this address in a private Little Arx (DEV-1329), and
 			/// closes.
 			case openIncognito(URL)
+
+			/// An extension's popup chosen in the bar (DEV-1371), opened with no tab for this
+			/// window's profile.
+			case openExtensionPopup(Profile.ID, extensionID: String)
 		}
 
 		@CasePathable
@@ -244,6 +248,16 @@ public struct LittleArxFeature {
 
 	@Dependency(\.uuid)
 	private var uuid
+
+	@Dependency(\.commandBarExtensionRows)
+	private var extensionRows
+
+	/// The bar's rows: commands, and the profile's extensions' popups (DEV-1371).
+	private func extensionCandidates(_ state: State) -> [CommandBarFeature.Entry] {
+		let profile = state.extensionPopupProfileID
+		let rows = MainActor.assumeIsolated { [extensionRows] in profile.map(extensionRows.entries) ?? [] }
+		return state.commandCandidates + rows
+	}
 
 	public init() {}
 
@@ -351,7 +365,7 @@ public struct LittleArxFeature {
 			let mode = state.commandBar.mode
 			let query = state.commandBar.query
 			state.commandBarContext = .init(window: state, mode: mode)
-			return .send(.commandBar(.present(mode, query, state.commandCandidates)))
+			return .send(.commandBar(.present(mode, query, extensionCandidates(state))))
 		}
 
 		Pullback(\.useLauncherProfile) { state, profile in
@@ -375,7 +389,7 @@ public struct LittleArxFeature {
 			let query = state.commandBar.query
 			state.commandBarContext = .init(window: state, mode: mode)
 			state.commandBar.bangIconProfileID = profile.profileID
-			return .send(.commandBar(.present(mode, query, state.commandCandidates)))
+			return .send(.commandBar(.present(mode, query, extensionCandidates(state))))
 		}
 
 		Pullback(\.commandBar.delegate.dismissed) { state in
@@ -506,7 +520,7 @@ public struct LittleArxFeature {
 			return .send(.commandBar(.present(
 				mode,
 				query,
-				state.commandCandidates
+				extensionCandidates(state)
 			)))
 		}
 
@@ -562,6 +576,21 @@ public struct LittleArxFeature {
 				guard state.isCommandOnly else { return .send(.delegate(.copyURL(url))) }
 				state.invalidateCommandBar()
 				return .merge(.send(.delegate(.copyURL(url))), .send(.delegate(.close)))
+
+			case let .openExtensionPopup(extensionID, profileID):
+				// Profiles are sandboxes: only this window's profile, never a private one.
+				guard
+					!state.isPrivate,
+					!state.opensIncognito,
+					profileID == state.tab.profileID
+				else { return .none }
+
+				let open: Effect<Action> = .send(.delegate(.openExtensionPopup(profileID, extensionID: extensionID)))
+				guard state.isCommandOnly else { return open }
+
+				// The launcher has nothing left to show: the popup opens where it was, and it closes.
+				state.invalidateCommandBar()
+				return .concatenate(open, .send(.delegate(.close)))
 
 			default:
 				return .none

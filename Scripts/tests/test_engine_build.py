@@ -19,7 +19,7 @@ class EngineBuildTests(unittest.TestCase):
                # DEV-1309.
                "file_chooser_bridge",
                # DEV-1240.
-               "extension_window_bridge",
+               "extension_window_bridge", "extension_action_host",
                # DEV-1019.
                "document_start_bridge",
                "gestures/controller", "gestures/panel", "gestures/fixture", "render_frame_host_impl", "navigation_request", "inspector", "script_runner", "page_media_agent",
