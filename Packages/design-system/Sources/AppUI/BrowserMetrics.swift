@@ -601,9 +601,13 @@ public enum BrowserMetrics {
 		/// The page behind an open Peek recedes by this much.
 		public static let backgroundScale: CGFloat = 0.96
 
-		/// The page behind an open Peek dims to this opacity, so the Peek reads as the focus
-		/// (DEV-1224). Only the page dims: the Peek is drawn over it, not inside it (DEV-1173).
-		public static let backgroundOpacity: Double = 0.55
+		/// The page behind an open Peek fades to this opacity and blurs (`backgroundBlurRadius`), so
+		/// the Peek reads as the focus (DEV-1224; 0.55 and sharp until 25 Nov 2026). Only the page
+		/// fades: the Peek is drawn over it, not inside it (DEV-1173).
+		public static let backgroundOpacity: Double = 0.7
+
+		/// How far the page behind an open Peek blurs.
+		public static let backgroundBlurRadius: CGFloat = 12
 
 		/// Inside its source pane, the card keeps this share of the width free on each side.
 		public static let paneInsetFraction: CGFloat = 0.07

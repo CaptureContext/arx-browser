@@ -58,6 +58,13 @@ private struct BrowserPeekRecede: ViewModifier {
 	fileprivate func body(content: Content) -> some View {
 		let recedes = recedingPaneID == paneID
 		content
+			// Blurred rather than covered (25 Nov 2026): the page stays itself, out of focus.
+			.overlay {
+				if recedes {
+					ArxBackdropBlur(radius: BrowserMetrics.Peek.backgroundBlurRadius)
+						.transition(.opacity)
+				}
+			}
 			.scaleEffect(recedes && !reduceMotion ? BrowserMetrics.Peek.backgroundScale : 1)
 
 			// Dimming isn't motion: it stays under Reduce Motion, as a crossfade.
