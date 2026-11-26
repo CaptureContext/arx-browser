@@ -362,4 +362,41 @@ internal struct SidebarTrackQuickJumpTests {
 		#expect(surface.shown.count == 2)
 		#expect(surface.plays.count == 1)
 	}
+
+	/// The render server's word that it took a landing reaches a busy main thread late. Once the
+	/// track has published where the landing stands, that word doesn't start the clock over:
+	/// it pulled the Library's slide back toward where it began before it finished (26 Nov 2026).
+	@Test
+	internal func aLateLandingStartDoesntPullTheSlideBack() {
+		let hosted = Self.unshownWindow()
+		defer { hosted.window.close() }
+		let surface = NotedSurface()
+		var progress: [CGFloat] = []
+
+		let driver = SidebarTrackDriver(track: Self.track(at: 2))
+		driver.view = hosted.view
+		driver.selectedIndex = 2
+		driver.handlers = .init(
+			isEnabled: true,
+			reduceMotion: false,
+			progressChanged: { progress.append($0) },
+			committed: { _, _ in }
+		)
+		driver.attach(surface)
+
+		driver.present(spaceIndex: 2, isLibraryOpen: true)
+		#expect(surface.plays.count == 1)
+
+		// The main thread is held up, as it was by a page laid out on every frame.
+		Thread.sleep(forTimeInterval: 0.12)
+		let now = CACurrentMediaTime()
+		driver.advanceFrame(at: now, target: now)
+		let published = progress.last ?? 0
+		#expect(published > 0)
+
+		driver.landingBegan()
+		let later = CACurrentMediaTime()
+		driver.advanceFrame(at: later, target: later)
+		#expect((progress.last ?? 0) >= published)
+	}
 }

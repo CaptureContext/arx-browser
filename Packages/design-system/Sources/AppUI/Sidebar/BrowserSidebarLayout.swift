@@ -188,7 +188,27 @@ public struct BrowserSidebarLayout<Sidebar: View, Page: View>: View {
 	}
 
 	private var pageInset: CGFloat {
-		min(currentWidth, panelWidth)
+		Self.pageInset(
+			libraryProgress: libraryProgress,
+			sidebarWidth: width,
+			panelWidth: panelWidth,
+			currentWidth: currentWidth
+		)
+	}
+
+	/// The page's inset beside the docked sidebar. It changes only at rest: the sidebar's width
+	/// with the Library shut, the Library panel's once it's fully open. While the Library slides,
+	/// the page keeps its size and only moves (`currentWidth - pageInset`), so the page isn't
+	/// resized and laid out again on every frame of the slide, which held it to about 8 frames a
+	/// second on a real site (26 Nov 2026). Past the window's edge it's clipped.
+	internal static func pageInset(
+		libraryProgress: CGFloat,
+		sidebarWidth: CGFloat,
+		panelWidth: CGFloat,
+		currentWidth: CGFloat
+	) -> CGFloat {
+		guard libraryProgress >= 1 else { return sidebarWidth }
+		return min(currentWidth, panelWidth)
 	}
 
 	/// The Spaces overview has opened over the whole window and is in view: a floating sidebar
