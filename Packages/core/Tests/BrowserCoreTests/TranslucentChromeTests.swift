@@ -2,17 +2,35 @@ import BrowserCore
 import Foundation
 import Testing
 
-/// How see-through the browser window's chrome is (DEV-1286): the tint's intensity sets it, never
-/// below 0.7, and it's solid with the flag off, Reduce Transparency or Increase Contrast.
+/// How see-through the browser window's chrome is (DEV-1286): the tint's intensity sets it, from
+/// nothing at intensity 0 (only the system's blur shows), 0.8 at the default, to solid, and it's solid with the flag
+/// off, Reduce Transparency or Increase Contrast. A private window never goes below 0.7.
 internal struct TranslucentChromeTests {
 	@Test
-	internal func intensityZeroIsTheClearestTheChromeGets() {
-		#expect(opacity(0) == 0.7)
+	internal func atIntensityZeroTheColorLayerAddsNothing() {
+		#expect(opacity(0) == 0)
 	}
 
 	@Test
-	internal func theDefaultIntensityIsAThirdOfTheWayToSolid() {
+	internal func theDefaultIntensityKeepsItsOpacity() {
 		#expect(abs(opacity(ChromeTint.default.intensity) - 0.8) < 1e-9)
+	}
+
+	@Test
+	internal func belowTheDefaultItComesInFromNothing() {
+		#expect(abs(opacity(0.1) - 0.4) < 1e-9)
+	}
+
+	@Test
+	internal func aPrivateWindowKeepsItsDarkLayer() {
+		let value = TranslucentChrome.opacity(
+			intensity: 0,
+			isEnabled: true,
+			reduceTransparency: false,
+			increaseContrast: false,
+			minimum: TranslucentChrome.privateMinimumOpacity
+		)
+		#expect(value == 0.7)
 	}
 
 	@Test(arguments: [0.6, 0.8, 1])

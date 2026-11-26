@@ -336,9 +336,6 @@ public struct BrowserChromeBackground: View {
 				ChromeGradientLayer(stops: .init(palette))
 				fill
 			}
-				.overlay {
-					if isTextured { FilmGrain(style: grain) }
-				}
 				.overlay { revealLayers }
 				.compositingGroup()
 				.modifier(ChromeRevealOpacity(
@@ -347,6 +344,11 @@ public struct BrowserChromeBackground: View {
 					selectedSpace: transitionKey,
 					opacity: revealOpacity
 				))
+
+				// Over the faded color, so a tint without color still has its texture.
+				.overlay {
+					if isTextured { FilmGrain(style: grain) }
+				}
 				.background {
 					if blursBehindWindow { ChromeBehindWindowBlur() }
 				}
@@ -389,7 +391,7 @@ public struct BrowserChromeBackground: View {
 
 	/// How solid a space's chrome is, for the translucent chrome to follow a swipe too.
 	private var revealOpacity: (UUID) -> Double? {
-		{ [chromeReveal, inherited, isTranslucent, isFullScreen, reduceTransparency, contrast] space in
+		{ [chromeReveal, inherited, isTranslucent, isFullScreen, reduceTransparency, contrast, isPrivate] space in
 			guard
 				let inherited,
 				let override = chromeReveal?.appearance(space)
@@ -398,9 +400,14 @@ public struct BrowserChromeBackground: View {
 				intensity: inherited.look(of: override).appearance.tint.intensity,
 				isEnabled: isTranslucent && !isFullScreen,
 				reduceTransparency: reduceTransparency,
-				increaseContrast: contrast == .increased
+				increaseContrast: contrast == .increased,
+				minimum: Self.minimumOpacity(isPrivate: isPrivate)
 			)
 		}
+	}
+
+	private static func minimumOpacity(isPrivate: Bool) -> Double {
+		isPrivate ? TranslucentChrome.privateMinimumOpacity : TranslucentChrome.minimumOpacity
 	}
 
 	/// A space selected as the sidebar lands on it is already drawn, by the layers that
@@ -431,7 +438,8 @@ public struct BrowserChromeBackground: View {
 			intensity: tint.intensity,
 			isEnabled: isTranslucent && siteColor == nil && !isFullScreen,
 			reduceTransparency: reduceTransparency,
-			increaseContrast: contrast == .increased
+			increaseContrast: contrast == .increased,
+			minimum: Self.minimumOpacity(isPrivate: isPrivate)
 		)
 	}
 
