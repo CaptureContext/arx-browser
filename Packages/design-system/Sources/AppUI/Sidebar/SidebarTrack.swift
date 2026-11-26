@@ -813,8 +813,14 @@ internal final class SidebarTrackDriver: NSObject {
 		let start: TimeInterval = track.settlingStart ?? CACurrentMediaTime()
 		let positions: [CGFloat] = track.landing(from: start, every: Self.landingInterval)
 		awaitsLandingStart = true
+		hasPublishedLanding = false
 		eachSurface { $0.play(positions: positions, every: Self.landingInterval) }
 	}
+
+	/// Whether the display link has already published a position of this landing, as the
+	/// Library's slide and the window follow (26 Nov 2026).
+	@ObservationIgnored
+	private var hasPublishedLanding: Bool = false
 
 	/// Whether a landing has been handed over and the render server hasn't taken it yet.
 	@ObservationIgnored
@@ -822,9 +828,15 @@ internal final class SidebarTrackDriver: NSObject {
 
 	/// The render server has taken the landing: the track's own clock starts from here too, so
 	/// it stands where the layers are drawn when fingers catch it or it comes to rest.
+	///
+	/// Once the display link has published a position of the landing, the clock stays: a busy
+	/// main thread hears of the start late, and starting over from then pulled the Library's slide
+	/// back toward where it began before it finished (26 Nov 2026).
 	internal func landingBegan() {
 		guard awaitsLandingStart else { return }
 		awaitsLandingStart = false
+		guard !hasPublishedLanding else { return }
+
 		track.restartSettling(at: CACurrentMediaTime())
 	}
 
@@ -1175,13 +1187,22 @@ internal final class SidebarTrackDriver: NSObject {
 
 	@objc
 	private func step(_ link: CADisplayLink) {
+		advanceFrame(at: link.timestamp, target: link.targetTimestamp)
+	}
+
+	/// One frame of the settling: `time` is the frame's, `target` when it shows.
+	internal func advanceFrame(
+		at time: TimeInterval,
+		target: TimeInterval
+	) {
 		// With layers the render server starts the landing when it takes it (`landingBegan`);
 		// starting the clock over here as well would play its first frames twice.
 		if restartsClock {
 			restartsClock = false
-			if surfaces.count == 0 { track.restartSettling(at: link.timestamp) }
+			if surfaces.count == 0 { track.restartSettling(at: time) }
 		}
-		let isMoving = track.advance(to: link.targetTimestamp)
+		let isMoving = track.advance(to: target)
+		hasPublishedLanding = true
 		publish()
 		guard !isMoving else { return }
 		stopLink()
