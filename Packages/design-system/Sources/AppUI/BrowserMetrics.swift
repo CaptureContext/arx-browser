@@ -2,15 +2,23 @@ import SwiftUI
 
 /// Shared chrome dimensions, in points. Colors live in `BrowserTheme`.
 public enum BrowserMetrics {
+	/// The browser window's own corner. Anything inset from it takes this radius less its inset,
+	/// so the corners stay concentric: the page card, the floating sidebar, the private badge.
+	public enum Window {
+		public static let cornerRadius: CGFloat = 18
+
+		public static func concentricRadius(inset: CGFloat) -> CGFloat {
+			max(cornerRadius - inset, 0)
+		}
+	}
+
 	/// The private window's corner badge while its sidebar is hidden (`PrivateWindowBadge`).
 	public enum PrivateWindowBadge {
 		public static let size: CGFloat = 30
 		public static let symbolSize: CGFloat = 13
 		public static let inset: CGFloat = 8
 
-		/// Concentric with the window's corner, which the floating sidebar's inset and corners
-		/// follow too.
-		public static let cornerRadius: CGFloat = FloatingSidebar.inset + FloatingSidebar.cornerRadius - inset
+		public static let cornerRadius: CGFloat = Window.concentricRadius(inset: inset)
 
 		/// Faint, so it marks the window without competing with the page.
 		public static let opacity: Double = 0.3
@@ -19,7 +27,9 @@ public enum BrowserMetrics {
 	/// The page inset in the tinted window.
 	public enum PageCard {
 		public static let inset: CGFloat = 8
-		public static let cornerRadius: CGFloat = 8
+
+		/// Concentric with the window's corner (it was 8, a little tight for the window's).
+		public static let cornerRadius: CGFloat = Window.concentricRadius(inset: inset)
 		public static let borderWidth: CGFloat = 0.5
 		public static let shadow: BrowserShadow = .init(opacity: 0.12, radius: 3, y: 1)
 
@@ -563,7 +573,7 @@ public enum BrowserMetrics {
 	/// The revealed sidebar reads as its own panel over a full-width page.
 	public enum FloatingSidebar {
 		public static let inset: CGFloat = 6
-		public static let cornerRadius: CGFloat = 12
+		public static let cornerRadius: CGFloat = Window.concentricRadius(inset: inset)
 		public static let borderWidth: CGFloat = 1
 		public static let shadow: BrowserShadow = .init(opacity: 0.45, radius: 20, y: 4)
 	}
