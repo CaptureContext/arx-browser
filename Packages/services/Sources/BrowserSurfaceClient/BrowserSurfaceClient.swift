@@ -74,6 +74,9 @@ public struct BrowserSurface: NSViewRepresentable {
 	@Environment(\.browserSurfaceVisibilityObserver)
 	private var visibilityObserver
 
+	@Environment(\.browserSurfaceBlurRadius)
+	private var blurRadius
+
 	public init(
 		tabID: BrowserCore.Tab.ID,
 		client: BrowserSurfaceClient,
@@ -97,6 +100,7 @@ public struct BrowserSurface: NSViewRepresentable {
 		context: Context
 	) {
 		let isSuppressed = suppressedTabs.contains(tabID)
+		SurfaceBlur.apply(radius: blurRadius, to: view)
 		context.coordinator.onVisibility = { visibilityObserver?($0) }
 		if isInteractive && !isSuppressed {
 			context.coordinator.onFocus = onFocus
@@ -504,7 +508,58 @@ private final class SurfaceHost: NSView {
 	}
 }
 
+/// Blurs the page itself (25 Nov 2026), as behind an open Peek: a Gaussian filter on the host's own
+/// layer, which reaches the engine's page where SwiftUI's `blur` and a backdrop layer above it
+/// don't. Core Animation's `gaussianBlur` filter is private; where it's missing, as on a future
+/// macOS, the page stays sharp.
+@MainActor
+private enum SurfaceBlur {
+	private static let filterName: String = "arxSurfaceBlur"
+
+	static func apply(
+		radius: CGFloat,
+		to view: NSView
+	) {
+		view.wantsLayer = true
+		guard let layer = view.layer else { return }
+
+		let current = (layer.filters?.first { ($0 as? NSObject)?.value(forKey: "name") as? String == filterName } as? NSObject)
+		let currentRadius = (current?.value(forKey: "inputRadius") as? CGFloat) ?? 0
+		guard currentRadius != radius else { return }
+
+		if radius <= 0 {
+			layer.filters = layer.filters?.filter { ($0 as? NSObject)?.value(forKey: "name") as? String != filterName }
+			return
+		}
+		let filter = current ?? make()
+		guard let filter else { return }
+
+		filter.setValue(radius, forKey: "inputRadius")
+		var filters = (layer.filters ?? []).filter { ($0 as? NSObject)?.value(forKey: "name") as? String != filterName }
+		filters.append(filter)
+		layer.filters = filters
+	}
+
+	private static func make() -> NSObject? {
+		guard
+			let filterClass = NSClassFromString("CAFilter") as? NSObject.Type,
+			filterClass.responds(to: NSSelectorFromString("filterWithType:")),
+			let filter = filterClass.perform(NSSelectorFromString("filterWithType:"), with: "gaussianBlur")?
+				.takeUnretainedValue() as? NSObject
+		else { return nil }
+
+		filter.setValue(filterName, forKey: "name")
+		filter.setValue(true, forKey: "inputNormalizeEdges")
+		return filter
+	}
+}
+
 extension EnvironmentValues {
+	/// How far the page is blurred, in points; 0 keeps it sharp. The page behind an open Peek
+	/// sets it (25 Nov 2026).
+	@Entry
+	public var browserSurfaceBlurRadius: CGFloat = 0
+
 	/// Temporarily return a native page to another explicit host without replacing its session.
 	@Entry
 	public var suppressedBrowserTabs: Set<BrowserCore.Tab.ID> = []

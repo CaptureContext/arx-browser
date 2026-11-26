@@ -6,6 +6,10 @@ import ViewerItemFeature
 import _ComposableArchitecture
 
 public struct ViewerView: View {
+	/// The pane a Peek was opened from, whose page blurs behind it (25 Nov 2026).
+	@Environment(\.browserRecedingPaneID)
+	private var recedingPaneID
+
 	public let store: StoreOf<ViewerFeature>
 	private let surface: BrowserSurfaceClient
 	private let onOpenEmptyPane: (UUID) -> Void
@@ -175,6 +179,13 @@ public struct ViewerView: View {
 			}
 		}
 		.commandBarPaneAnchor(isActive: store.isSplit && store.activePaneID == pane.id)
+
+		// The engine's page blurs its own layer behind an open Peek; SwiftUI's blur in
+		// `browserRecedesBehindPeek` doesn't reach it.
+		.environment(
+			\.browserSurfaceBlurRadius,
+			recedingPaneID == pane.id ? BrowserMetrics.Peek.backgroundBlurRadius : 0
+		)
 		.browserRecedesBehindPeek(paneID: pane.id)
 		.browserPeekPaneBounds(pane.id)
 	}

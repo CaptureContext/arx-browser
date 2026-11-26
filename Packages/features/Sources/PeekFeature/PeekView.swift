@@ -38,6 +38,11 @@ public struct PeekView: View {
 	/// Beside the page rather than above it, so the page keeps all of its own space.
 	private var controls: some View {
 		VStack(spacing: BrowserMetrics.Peek.Control.spacing) {
+			// One empty slot first, so the buttons start a step below the card's top edge
+			// (25 Nov 2026).
+			Color.clear
+				.frame(width: BrowserMetrics.Peek.Control.size, height: BrowserMetrics.Peek.Control.size)
+				.accessibilityHidden(true)
 			control(String.localized(.appUI.peek.close), symbol: "xmark") {
 				store.send(.ui(.close))
 			}
