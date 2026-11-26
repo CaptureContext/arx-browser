@@ -17,6 +17,8 @@ internal struct FeatureFlagRegistryTests {
 		// The scroll edge's style, one of four, and its tuner, a developer tool (DEV-790).
 		"ARX_SCROLL_EDGE",
 		"ARX_SCROLL_EDGE_TUNER",
+		// The window material tuner, a developer tool (25 Nov 2026).
+		"ARX_CHROME_MATERIAL_TUNER",
 		// Settings › Advanced › WebKit's Widevine answer, a setting the app writes for the engine
 		// (DEV-1144).
 		"ARX_WIDEVINE_ANSWER",

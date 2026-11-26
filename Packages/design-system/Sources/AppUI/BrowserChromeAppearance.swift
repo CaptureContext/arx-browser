@@ -350,7 +350,19 @@ public struct BrowserChromeBackground: View {
 					if isTextured { FilmGrain(style: grain) }
 				}
 				.background {
-					if blursBehindWindow { ChromeBehindWindowBlur() }
+					if blursBehindWindow {
+						ZStack {
+							ChromeBehindWindowBlur(tuning: ChromeMaterialTuning.isEnabled ? .shared : nil)
+
+							// The tuner's veil, to try darkening the material (25 Nov 2026).
+							if ChromeMaterialTuning.isEnabled {
+								Color.black.opacity(ChromeMaterialTuning.shared.veil)
+							}
+						}
+					}
+				}
+				.task {
+					if ChromeMaterialTuning.isEnabled { ChromeMaterialTuner.show() }
 				}
 				.background {
 					BrowserFullScreenObserver { isFullScreen in
@@ -407,7 +419,8 @@ public struct BrowserChromeBackground: View {
 	}
 
 	private static func minimumOpacity(isPrivate: Bool) -> Double {
-		isPrivate ? TranslucentChrome.privateMinimumOpacity : TranslucentChrome.minimumOpacity
+		if isPrivate { return TranslucentChrome.privateMinimumOpacity }
+		return ChromeMaterialTuning.isEnabled ? ChromeMaterialTuning.shared.colorFloor : TranslucentChrome.minimumOpacity
 	}
 
 	/// A space selected as the sidebar lands on it is already drawn, by the layers that
@@ -557,6 +570,9 @@ private struct ChromeRevealOpacity: ViewModifier {
 /// stays readable over a busy desktop. It follows the window's active state, as AppKit's own
 /// window backgrounds do.
 private struct ChromeBehindWindowBlur: NSViewRepresentable {
+	/// The material tuner's choices while it's on, applied over the built-in ones.
+	fileprivate let tuning: ChromeMaterialTuning?
+
 	fileprivate func makeNSView(context: Context) -> BlurView {
 		let view = BlurView()
 		view.blendingMode = .behindWindow
@@ -568,7 +584,12 @@ private struct ChromeBehindWindowBlur: NSViewRepresentable {
 	fileprivate func updateNSView(
 		_ view: BlurView,
 		context: Context
-	) {}
+	) {
+		guard let tuning else { return }
+		view.material = tuning.material
+		view.state = tuning.state.effectState
+		view.isEmphasized = tuning.isEmphasized
+	}
 
 	/// Never takes a click or a window drag, as the solid chrome it stands behind doesn't.
 	fileprivate final class BlurView: NSVisualEffectView {
