@@ -5175,55 +5175,55 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Was hinter der Fensterfarbe zu sehen ist, wenn Fenster durchscheinend sind: die Unschärfe des Schreibtischs durch das System, darüber ein schwarzer Schleier. Helles und dunkles Erscheinungsbild haben jeweils eigene Einstellungen."
+            "value": "Was hinter der Fensterfarbe zu sehen ist, wenn Fenster durchscheinend sind: die Unschärfe des Schreibtischs durch das System, darüber ein Schleier, schwarz im dunklen und weiß im hellen Erscheinungsbild. Helles und dunkles Erscheinungsbild haben jeweils eigene Einstellungen."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "What shows behind the window's color while windows are see-through: the system's blur of the desktop, with a black veil over it. Light and dark appearance each have their own."
+            "value": "What shows behind the window's color while windows are see-through: the system's blur of the desktop, with a veil over it, black in dark appearance and white in light. Light and dark appearance each have their own."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lo que se ve detrás del color de la ventana cuando las ventanas son translúcidas: el desenfoque del escritorio del sistema, con un velo negro encima. El aspecto claro y el oscuro tienen cada uno el suyo."
+            "value": "Lo que se ve detrás del color de la ventana cuando las ventanas son translúcidas: el desenfoque del escritorio del sistema, con un velo encima, negro en el aspecto oscuro y blanco en el claro. El aspecto claro y el oscuro tienen cada uno el suyo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ce qui apparaît derrière la couleur de la fenêtre lorsque les fenêtres sont translucides : le flou du bureau par le système, avec un voile noir par-dessus. Les apparences claire et sombre ont chacune le leur."
+            "value": "Ce qui apparaît derrière la couleur de la fenêtre lorsque les fenêtres sont translucides : le flou du bureau par le système, avec un voile par-dessus, noir en apparence sombre et blanc en apparence claire. Les apparences claire et sombre ont chacune le leur."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ウインドウが透けて見えるときに、ウインドウの色の背後に表示されるもの：システムによるデスクトップのぼかしと、その上の黒いベール。ライトとダークの外観でそれぞれ設定できます。"
+            "value": "ウインドウが透けて見えるときに、ウインドウの色の背後に表示されるもの：システムによるデスクトップのぼかしと、その上のベール（ダークでは黒、ライトでは白）。ライトとダークの外観でそれぞれ設定できます。"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Co widać za kolorem okna, gdy okna są przezroczyste: systemowe rozmycie biurka z czarną zasłoną na wierzchu. Jasny i ciemny wygląd mają własne ustawienia."
+            "value": "Co widać za kolorem okna, gdy okna są przezroczyste: systemowe rozmycie biurka z zasłoną na wierzchu, czarną w ciemnym wyglądzie i białą w jasnym. Jasny i ciemny wygląd mają własne ustawienia."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Что видно за цветом окна, когда окна полупрозрачны: системное размытие рабочего стола и чёрная вуаль поверх него. У светлого и тёмного оформления свои настройки."
+            "value": "Что видно за цветом окна, когда окна полупрозрачны: системное размытие рабочего стола и вуаль поверх него — чёрная в тёмном оформлении и белая в светлом. У светлого и тёмного оформления свои настройки."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Що видно за кольором вікна, коли вікна напівпрозорі: системне розмиття робочого столу й чорна вуаль поверх нього. Світле й темне оформлення мають власні налаштування."
+            "value": "Що видно за кольором вікна, коли вікна напівпрозорі: системне розмиття робочого столу й вуаль поверх нього — чорна в темному оформленні й біла у світлому. Світле й темне оформлення мають власні налаштування."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "窗口为半透明时，窗口颜色后面显示的内容：系统对桌面的模糊效果，以及覆盖其上的黑色遮罩。浅色和深色外观各有各的设置。"
+            "value": "窗口为半透明时，窗口颜色后面显示的内容：系统对桌面的模糊效果，以及覆盖其上的遮罩（深色外观中为黑色，浅色外观中为白色）。浅色和深色外观各有各的设置。"
           }
         }
       }
@@ -5655,115 +5655,115 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schwarzer Schleier"
+            "value": "Schleier"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Black veil"
+            "value": "Veil"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Velo negro"
+            "value": "Velo"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Voile noir"
+            "value": "Voile"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "黒いベール"
+            "value": "ベール"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Czarna zasłona"
+            "value": "Zasłona"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Чёрная вуаль"
+            "value": "Вуаль"
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Чорна вуаль"
+            "value": "Вуаль"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "黑色遮罩"
+            "value": "遮罩"
           }
         }
       }
     },
-    "appearance.windowMaterialColorFloor": {
+    "appearance.windowMaterialEmptyPage": {
       "extractionState": "manual",
       "generatesSymbol": false,
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Farbe bei Intensität null"
+            "value": "Leere Seite"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Color at zero intensity"
+            "value": "Empty page"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Color con intensidad cero"
+            "value": "Página vacía"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couleur à intensité nulle"
+            "value": "Page vide"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "強度0のときの色"
+            "value": "空のページ"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kolor przy zerowej intensywności"
+            "value": "Pusta strona"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Цвет при нулевой интенсивности"
+            "value": "Пустая страница"
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Колір за нульової інтенсивності"
+            "value": "Порожня сторінка"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "强度为零时的颜色"
+            "value": "空白页"
           }
         }
       }
@@ -157771,6 +157771,66 @@
           "stringUnit": {
             "state": "translated",
             "value": "匹配网站"
+          }
+        }
+      }
+    },
+    "appearance.matchSiteIntensity": {
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Intensität der Websitefarbe"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Site color intensity"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Intensidad del color del sitio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Intensité de la couleur du site"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サイトの色の強度"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Intensywność koloru witryny"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Интенсивность цвета сайта"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Інтенсивність кольору сайту"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网站颜色强度"
           }
         }
       }

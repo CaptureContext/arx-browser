@@ -15,22 +15,23 @@ internal struct WindowMaterialTests {
 	}
 
 	@Test
-	internal func theDefaultIsTheSystemsBlurWithNothingOverIt() {
-		#expect(WindowMaterial.default.material == .underWindowBackground)
-		#expect(WindowMaterial.default.state == .followsWindow)
-		#expect(WindowMaterial.default.veil == 0)
-		#expect(WindowMaterial.default.colorFloor == TranslucentChrome.minimumOpacity)
+	internal func theDefaultIsTheHUDMaterialAlwaysActiveUnderAVeil() {
+		#expect(WindowMaterial.default.material == .hudWindow)
+		#expect(WindowMaterial.default.state == .active)
+		#expect(!WindowMaterial.default.isEmphasized)
+		#expect(WindowMaterial.default.veil == 0.45)
+		#expect(WindowMaterials.default.siteColorOpacity == 0.1)
 	}
 
 	@Test
 	internal func aMaterialALaterArxAddedReadsAsTheDefaultAndNumbersAreClamped() throws {
-		let json = #"{"dark": {"material": "liquidGlass", "state": "active", "veil": 4, "colorFloor": "x"}}"#
+		let json = #"{"dark": {"material": "liquidGlass", "state": "inactive", "veil": 4}, "siteColorOpacity": 7}"#
 		let materials = try JSONDecoder().decode(WindowMaterials.self, from: Data(json.utf8))
-		#expect(materials.dark.material == .underWindowBackground)
-		#expect(materials.dark.state == .active)
+		#expect(materials.dark.material == WindowMaterial.default.material)
+		#expect(materials.dark.state == .inactive)
 		#expect(materials.dark.veil == 1)
-		#expect(materials.dark.colorFloor == WindowMaterial.default.colorFloor)
 		#expect(materials.light == .default)
+		#expect(materials.siteColorOpacity == 1)
 	}
 
 	@Test

@@ -207,6 +207,8 @@ public struct SettingsView: View {
 		}
 		.font(SettingsTypography.body)
 		.settingsControls()
+		// Its soft edges copy the see-through window, as the sidebar's do.
+		.environment(\.browserChromeIsSeeThrough, SettingsBarStyle.isTranslucent)
 		.background {
 			// The window material and the chrome's color, as the browser window's (25 Nov 2026).
 			if SettingsBarStyle.isTranslucent {

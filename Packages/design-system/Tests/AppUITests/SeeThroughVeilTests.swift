@@ -1,32 +1,31 @@
-import BrowserCore
-import SwiftUI
 import Testing
 
 @testable import AppUI
 
-/// The scroll edge's veil over see-through chrome (25 Nov 2026) is the chrome's color at its
-/// opacity over the material's black veil, as one color.
+/// A soft edge over see-through chrome (25 Nov 2026) is a copy of the window's background, faded
+/// by the edge's stops; the window material's mask image follows the same stops.
 @Suite
 internal struct SeeThroughVeilTests {
-	private let grey: ChromePalette.RGB = .init(red: 0.2, green: 0.2, blue: 0.2)
+	private let stops: [WindowMaterialFade.Stop] = [
+		.init(location: 0, opacity: 1),
+		.init(location: 0.5, opacity: 0.6),
+		.init(location: 1, opacity: 0),
+	]
 
 	@Test
-	internal func withNeitherColorNorVeilItIsClear() {
-		#expect(ArxProgressiveEdge.seeThroughVeil(color: grey, opacity: 0, veil: 0) == .clear)
+	internal func itIsSolidAtTheEdgeAndClearAtTheFarEnd() {
+		#expect(WindowMaterialFade.opacity(at: 0, stops: stops) == 1)
+		#expect(WindowMaterialFade.opacity(at: 1, stops: stops) == 0)
 	}
 
 	@Test
-	internal func solidChromeGivesItsOwnColor() throws {
-		let resolved = ArxProgressiveEdge.seeThroughVeil(color: grey, opacity: 1, veil: 0.5)
-			.resolve(in: EnvironmentValues())
-		#expect(abs(Double(resolved.opacity) - 1) < 0.001)
+	internal func itEasesStraightBetweenStops() {
+		#expect(abs(WindowMaterialFade.opacity(at: 0.25, stops: stops) - 0.8) < 1e-9)
+		#expect(abs(WindowMaterialFade.opacity(at: 0.75, stops: stops) - 0.3) < 1e-9)
 	}
 
 	@Test
-	internal func aVeilAloneIsBlackAtItsStrength() throws {
-		let resolved = ArxProgressiveEdge.seeThroughVeil(color: grey, opacity: 0, veil: 0.6)
-			.resolve(in: EnvironmentValues())
-		#expect(abs(Double(resolved.opacity) - 0.6) < 0.001)
-		#expect(resolved.red < 0.001)
+	internal func withoutStopsItIsSolid() {
+		#expect(WindowMaterialFade.opacity(at: 0.4, stops: []) == 1)
 	}
 }

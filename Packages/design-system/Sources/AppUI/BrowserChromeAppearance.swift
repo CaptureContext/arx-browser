@@ -308,8 +308,8 @@ public struct BrowserChromeBackground: View {
 	@Environment(\.browserChromeIsPrivate)
 	private var isPrivate
 
-	@Environment(\.browserWindowMaterial)
-	private var windowMaterial
+	@Environment(\.browserWindowMaterials)
+	private var windowMaterials
 
 	@State
 	private var isFullScreen: Bool = false
@@ -416,10 +416,10 @@ public struct BrowserChromeBackground: View {
 		}
 	}
 
-	/// The color's opacity at intensity 0: the window material's choice, or a private window's
-	/// floor, which keeps it near black.
+	/// The color's opacity at intensity 0: none, or a private window's floor, which keeps it
+	/// near black.
 	private var minimumOpacity: Double {
-		isPrivate ? TranslucentChrome.privateMinimumOpacity : windowMaterial.colorFloor
+		isPrivate ? TranslucentChrome.privateMinimumOpacity : TranslucentChrome.minimumOpacity
 	}
 
 	/// A space selected as the sidebar lands on it is already drawn, by the layers that
@@ -446,7 +446,11 @@ public struct BrowserChromeBackground: View {
 	/// solid, as the page's color stands for the page; so does full screen, with nothing behind
 	/// the window but the OS workspace's black.
 	private var opacity: Double {
-		TranslucentChrome.opacity(
+		// A matched site's color lies over the material at its own opacity (25 Nov 2026).
+		if siteColor != nil, isTranslucent, !isFullScreen, !reduceTransparency, contrast != .increased {
+			return windowMaterials.siteColorOpacity
+		}
+		return TranslucentChrome.opacity(
 			intensity: tint.intensity,
 			isEnabled: isTranslucent && siteColor == nil && !isFullScreen,
 			reduceTransparency: reduceTransparency,

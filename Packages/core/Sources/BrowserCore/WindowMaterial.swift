@@ -1,9 +1,9 @@
 import Foundation
 
 /// What Arx's see-through surfaces draw behind their color (25 Nov 2026): the system material,
-/// how it's drawn, a black veil over it, and how much of the tint's color lies over that at
-/// intensity 0. One for light and one for dark (``WindowMaterials``), app-wide. Windows, the
-/// command bar, raised controls and the scroll edge's veil all follow it.
+/// how it's drawn, and a veil over it, black in dark appearance and white in light. One for light
+/// and one for dark (``WindowMaterials``), app-wide. Windows, the command bar, floating glass and
+/// the soft edges content scrolls under all follow it.
 public struct WindowMaterial: Codable, Hashable, Sendable {
 	/// The system materials, by AppKit's names.
 	public enum Material: String, CaseIterable, Codable, Sendable {
@@ -33,25 +33,37 @@ public struct WindowMaterial: Codable, Hashable, Sendable {
 	public var state: State
 	public var isEmphasized: Bool
 
-	/// Black over the material, under the color, `0 ... 1`.
+	/// Over the material, under the color, `0 ... 1`: black in dark appearance, white in light.
 	public var veil: Double
 
-	/// The tint's color over the material at intensity 0, `0 ... 1`; it grows to the usual
-	/// opacity at the default intensity (`TranslucentChrome`).
-	public var colorFloor: Double
+	/// How strongly an empty pane covers the window, `0 ... 1`, or nil for the appearance's
+	/// default (`defaultEmptyPage(isDark:)`): in light appearance how solid the page's color is,
+	/// in dark how far it shades the window toward black.
+	public var emptyPage: Double?
 
 	public init(
-		material: Material = .underWindowBackground,
-		state: State = .followsWindow,
+		material: Material = .hudWindow,
+		state: State = .active,
 		isEmphasized: Bool = false,
-		veil: Double = 0,
-		colorFloor: Double = TranslucentChrome.minimumOpacity
+		veil: Double = 0.45,
+		emptyPage: Double? = nil
 	) {
 		self.material = material
 		self.state = state
 		self.isEmphasized = isEmphasized
 		self.veil = veil
-		self.colorFloor = colorFloor
+		self.emptyPage = emptyPage
+	}
+
+	/// An empty pane in light appearance: the page's color, a little more than half solid. In
+	/// dark: the window, a step darker.
+	public static func defaultEmptyPage(isDark: Bool) -> Double {
+		isDark ? 0.16 : 0.55
+	}
+
+	/// `emptyPage`, or the appearance's default.
+	public func emptyPageStrength(isDark: Bool) -> Double {
+		emptyPage ?? Self.defaultEmptyPage(isDark: isDark)
 	}
 
 	public static let `default`: Self = .init()
@@ -60,7 +72,7 @@ public struct WindowMaterial: Codable, Hashable, Sendable {
 	public var normalized: Self {
 		var copy = self
 		copy.veil = veil.isFinite ? min(max(veil, 0), 1) : Self.default.veil
-		copy.colorFloor = colorFloor.isFinite ? min(max(colorFloor, 0), 1) : Self.default.colorFloor
+		copy.emptyPage = emptyPage.flatMap { $0.isFinite ? min(max($0, 0), 1) : nil }
 		return copy
 	}
 
@@ -74,7 +86,7 @@ public struct WindowMaterial: Codable, Hashable, Sendable {
 			state: (try? values.decodeIfPresent(State.self, forKey: .state)) ?? standard.state,
 			isEmphasized: (try? values.decodeIfPresent(Bool.self, forKey: .isEmphasized)) ?? standard.isEmphasized,
 			veil: (try? values.decodeIfPresent(Double.self, forKey: .veil)) ?? standard.veil,
-			colorFloor: (try? values.decodeIfPresent(Double.self, forKey: .colorFloor)) ?? standard.colorFloor
+			emptyPage: try? values.decodeIfPresent(Double.self, forKey: .emptyPage)
 		)
 		self = normalized
 	}
@@ -84,21 +96,31 @@ public struct WindowMaterial: Codable, Hashable, Sendable {
 		case state
 		case isEmphasized
 		case veil
-		case colorFloor
+		case emptyPage
 	}
 }
 
-/// The window material for light and for dark appearance.
+/// The window material for light and for dark appearance, and how strongly a matched site's
+/// color lies over it.
 public struct WindowMaterials: Codable, Hashable, Sendable {
 	public var light: WindowMaterial
 	public var dark: WindowMaterial
 
+	/// The site's color over the material while the chrome matches the site (DEV-1101), `0 ... 1`.
+	public var siteColorOpacity: Double
+
+	public static let defaultSiteColorOpacity: Double = 0.1
+
 	public init(
 		light: WindowMaterial = .default,
-		dark: WindowMaterial = .default
+		dark: WindowMaterial = .default,
+		siteColorOpacity: Double = Self.defaultSiteColorOpacity
 	) {
 		self.light = light
 		self.dark = dark
+		self.siteColorOpacity = siteColorOpacity.isFinite
+			? min(max(siteColorOpacity, 0), 1)
+			: Self.defaultSiteColorOpacity
 	}
 
 	public static let `default`: Self = .init()
@@ -114,12 +136,15 @@ public struct WindowMaterials: Codable, Hashable, Sendable {
 		let values = try decoder.container(keyedBy: CodingKeys.self)
 		self.init(
 			light: (try? values.decodeIfPresent(WindowMaterial.self, forKey: .light)) ?? .default,
-			dark: (try? values.decodeIfPresent(WindowMaterial.self, forKey: .dark)) ?? .default
+			dark: (try? values.decodeIfPresent(WindowMaterial.self, forKey: .dark)) ?? .default,
+			siteColorOpacity: (try? values.decodeIfPresent(Double.self, forKey: .siteColorOpacity))
+				?? Self.defaultSiteColorOpacity
 		)
 	}
 
 	private enum CodingKeys: String, CodingKey {
 		case light
 		case dark
+		case siteColorOpacity
 	}
 }

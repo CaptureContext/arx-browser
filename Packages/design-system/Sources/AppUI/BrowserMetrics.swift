@@ -1,3 +1,4 @@
+import BrowserCore
 import SwiftUI
 
 /// Shared chrome dimensions, in points. Colors live in `BrowserTheme`.
@@ -35,12 +36,12 @@ public enum BrowserMetrics {
 
 		/// How solid the card is under a homepage that paints no ground of its own, so the
 		/// window's background, the space's theme, shows through it.
-		public static let seeThroughOpacity: Double = 0.55
+		public static let seeThroughOpacity: Double = WindowMaterial.defaultEmptyPage(isDark: false)
 
 		/// In dark mode a see-through card shades the window this much toward black instead:
 		/// the page's own color is lighter than the window, and an empty pane should sit below
 		/// it, not above it. The card's ground and the viewer's both shade, about 30% together.
-		public static let darkSeeThroughShade: Double = 0.16
+		public static let darkSeeThroughShade: Double = WindowMaterial.defaultEmptyPage(isDark: true)
 
 		/// The web viewport's clip. Under a header, such as the developer header, its top
 		/// corners are square so the page meets the header; the card keeps its outer corners
@@ -861,6 +862,9 @@ public struct BrowserPageGround: View {
 	@Environment(\.colorScheme)
 	private var colorScheme
 
+	@Environment(\.browserWindowMaterial)
+	private var windowMaterial
+
 	/// - Parameters:
 	///   - opacity: How solid it is; nil reads `browserPageFillOpacity`.
 	public init(opacity: Double? = nil) {
@@ -870,8 +874,9 @@ public struct BrowserPageGround: View {
 	public var body: some View {
 		let opacity: Double = fixedOpacity ?? environmentOpacity
 		if opacity < 1, colorScheme == .dark {
-			// A see-through card in dark mode: the window, a step darker.
-			Rectangle().fill(.black.opacity(BrowserMetrics.PageCard.darkSeeThroughShade))
+			// A see-through card in dark mode: the window, a step darker, as far as the window
+			// material's Empty page says (25 Nov 2026).
+			Rectangle().fill(.black.opacity(windowMaterial.emptyPageStrength(isDark: true)))
 		} else {
 			ground(opacity)
 		}
@@ -935,13 +940,27 @@ private struct BrowserPageCard: ViewModifier {
 	@Environment(\.browserPageIsFullBleed)
 	private var isFullBleed
 
+	@Environment(\.browserWindowMaterial)
+	private var windowMaterial
+
+	@Environment(\.colorScheme)
+	private var colorScheme
+
 	fileprivate init(cornerRadius: CGFloat) {
 		self.cornerRadius = cornerRadius
 	}
 
+	/// How solid a see-through card's ground is: in light appearance the window material's
+	/// Empty page (25 Nov 2026), kept under 1 so it stays see-through; dark shades the window
+	/// instead (`BrowserPageGround`), so any see-through value does.
+	private var seeThroughOpacity: Double {
+		guard colorScheme != .dark else { return BrowserMetrics.PageCard.seeThroughOpacity }
+		return min(windowMaterial.emptyPageStrength(isDark: false), 0.99)
+	}
+
 	fileprivate func body(content: Content) -> some View {
 		let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-		let opacity: Double = isSeeThrough ? BrowserMetrics.PageCard.seeThroughOpacity : 1
+		let opacity: Double = isSeeThrough ? seeThroughOpacity : 1
 		content
 			.environment(\.browserPageFillOpacity, opacity)
 			.onPreferenceChange(BrowserPageSeeThroughKey.self) { isSeeThrough = $0 }

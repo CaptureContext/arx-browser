@@ -72,6 +72,9 @@ public struct SettingsAppearance {
 			/// Light's or dark's window material.
 			case windowMaterial(WindowMaterial, isDark: Bool)
 			case resetWindowMaterial(isDark: Bool)
+
+			/// How strongly a matched site's color lies over the window material.
+			case siteColorOpacity(Double)
 		}
 
 		@CasePathable
@@ -160,6 +163,16 @@ public struct SettingsAppearance {
 
 		Pullback(\.ui.resetWindowMaterial) { state, isDark in
 			state.$windowMaterials.withLock { $0[isDark: isDark] = .default }
+			return .none
+		}
+
+		Pullback(\.ui.siteColorOpacity) { state, value in
+			guard value.isFinite else { return .none }
+
+			let clamped = min(max(value, 0), 1)
+			guard state.windowMaterials.siteColorOpacity != clamped else { return .none }
+
+			state.$windowMaterials.withLock { $0.siteColorOpacity = clamped }
 			return .none
 		}
 

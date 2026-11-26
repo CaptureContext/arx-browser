@@ -70,7 +70,17 @@ internal struct WindowMaterialSettingsSection: View {
 				isOn: binding(\.isEmphasized)
 			)
 			slider(String.localized(.appUI.appearance.windowMaterialVeil), value: binding(\.veil))
-			slider(String.localized(.appUI.appearance.windowMaterialColorFloor), value: binding(\.colorFloor))
+			slider(
+				String.localized(.appUI.appearance.windowMaterialEmptyPage),
+				value: Binding(
+					get: { material.emptyPageStrength(isDark: isDark) },
+					set: { value in
+						var changed = material
+						changed.emptyPage = value
+						store.send(.ui(.windowMaterial(changed, isDark: isDark)))
+					}
+				)
+			)
 			if material != .default {
 				SettingsRow("") {
 					Button(String.localized(.appUI.appearance.reset)) {

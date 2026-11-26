@@ -250,8 +250,8 @@ internal struct ArxProgressiveEdge: View {
 	@Environment(\.browserChromeIsPrivate)
 	private var isPrivate: Bool
 
-	@Environment(\.browserWindowMaterial)
-	private var windowMaterial: WindowMaterial
+	@Environment(\.browserWindowMaterials)
+	private var windowMaterials: WindowMaterials
 
 	@Environment(\.browserChromeIsSeeThrough)
 	private var chromeIsSeeThrough: Bool
@@ -309,7 +309,21 @@ internal struct ArxProgressiveEdge: View {
 	) -> some View {
 		let color: Color = veilColor(values)
 		return ZStack {
-			ArxVariableBlur(radius: values.radius, plateau: plateau, edge: edge)
+			if drawsWindow {
+				windowCopy(values, plateau: plateau)
+			} else {
+				ArxVariableBlur(radius: values.radius, plateau: plateau, edge: edge)
+				veilGradient(color, values, plateau: plateau)
+			}
+		}
+	}
+
+	private func veilGradient(
+		_ color: Color,
+		_ values: Style,
+		plateau: CGFloat
+	) -> some View {
+		Group {
 			LinearGradient(
 				stops: [
 					.init(color: color.opacity(values.veilTop), location: 0),
@@ -352,46 +366,56 @@ internal struct ArxProgressiveEdge: View {
 			Color.black.opacity(values.translucentVeil)
 
 		case .chrome:
-			chromeVeil
+			Self.chromeColor(palette: chromePalette, edge: edge)
 		}
 	}
 
-	/// The chrome's own color where the edge sits. Over see-through chrome (25 Nov 2026) it's
-	/// as see-through as the chrome's color and veil are together, so content fades into the
-	/// window rather than into a slab of the tint's grey; the window material under both isn't
-	/// something a color can match, and the content under the edge is blurred anyway.
-	private var chromeVeil: Color {
-		let color = Self.chromeRGB(palette: chromePalette, edge: edge)
-		guard chromeIsSeeThrough else { return Color(color) }
+	/// Over see-through chrome (25 Nov 2026) the edge is a copy of the window's background,
+	/// faded as the veil would be: the window material with its veil, and the chrome's color at
+	/// the chrome's opacity. Content under it is covered by the window itself, so it blends in at
+	/// any material, veil or color, where a tinted gradient would stand out as a band.
+	private var drawsWindow: Bool {
+		guard chromeIsSeeThrough else { return false }
 
-		let opacity = TranslucentChrome.opacity(
+		switch veil {
+		case .chrome, .translucent: return true
+		case .color: return false
+		}
+	}
+
+	/// The chrome's color over the material, as the window's background lays it.
+	private var chromeOpacity: Double {
+		if siteColor != nil, !reduceTransparency, contrast != .increased {
+			return windowMaterials.siteColorOpacity
+		}
+		return TranslucentChrome.opacity(
 			intensity: chromeTint.intensity,
 			isEnabled: siteColor == nil,
 			reduceTransparency: reduceTransparency,
 			increaseContrast: contrast == .increased,
-			minimum: isPrivate ? TranslucentChrome.privateMinimumOpacity : windowMaterial.colorFloor
+			minimum: isPrivate ? TranslucentChrome.privateMinimumOpacity : TranslucentChrome.minimumOpacity
 		)
-		return Self.seeThroughVeil(color: color, opacity: opacity, veil: windowMaterial.veil)
 	}
 
-	/// `color` at `opacity` over black at `veil`, as one color: what the chrome draws over its
-	/// window material.
-	internal static func seeThroughVeil(
-		color: ChromePalette.RGB,
-		opacity: Double,
-		veil: Double
-	) -> Color {
-		let alpha = 1 - (1 - veil) * (1 - opacity)
-		guard alpha > 0 else { return .clear }
-
-		let share = opacity / alpha
-		return Color(
-			.sRGB,
-			red: color.red * share,
-			green: color.green * share,
-			blue: color.blue * share,
-			opacity: alpha
+	private func windowCopy(
+		_ values: Style,
+		plateau: CGFloat
+	) -> some View {
+		let fade = WindowMaterialFade(
+			stops: [
+				.init(location: 0, opacity: values.veilTop),
+				.init(location: plateau, opacity: values.veilPlateau),
+				.init(location: max(plateau, 0.75), opacity: values.veilLate),
+				.init(location: 1, opacity: 0),
+			],
+			edge: edge
 		)
+		return ZStack {
+			WindowMaterialBackground(blending: .behindWindow, fade: fade)
+			Color(Self.chromeRGB(palette: chromePalette, edge: edge))
+				.opacity(chromeOpacity)
+				.mask(fade.gradient)
+		}
 	}
 
 	/// The sidebar's stops: the site's color while the chrome matches the site, the tint's otherwise.
