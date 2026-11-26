@@ -418,7 +418,6 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 								.transition(.opacity)
 						}
 					}
-					.animation(.snappy, value: isSidebarPinned)
 
 					// Under a page in full screen, only the sidebar beside it is there to use.
 					.allowsHitTesting(!showsOnlySidebar)

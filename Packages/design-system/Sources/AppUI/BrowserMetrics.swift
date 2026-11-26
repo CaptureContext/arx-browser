@@ -4,9 +4,16 @@ import SwiftUI
 public enum BrowserMetrics {
 	/// The private window's corner badge while its sidebar is hidden (`PrivateWindowBadge`).
 	public enum PrivateWindowBadge {
-		public static let size: CGFloat = 28
+		public static let size: CGFloat = 30
 		public static let symbolSize: CGFloat = 13
-		public static let inset: CGFloat = 10
+		public static let inset: CGFloat = 8
+
+		/// Concentric with the window's corner, which the floating sidebar's inset and corners
+		/// follow too.
+		public static let cornerRadius: CGFloat = FloatingSidebar.inset + FloatingSidebar.cornerRadius - inset
+
+		/// Faint, so it marks the window without competing with the page.
+		public static let opacity: Double = 0.3
 	}
 
 	/// The page inset in the tinted window.
@@ -926,19 +933,23 @@ private struct BrowserPageCard: ViewModifier {
 			.onPreferenceChange(BrowserPageSeeThroughKey.self) { isSeeThrough = $0 }
 			.background(BrowserPageGround(opacity: opacity))
 			.clipShape(shape)
+			// The hairline and the shadow stay laid out and only fade as the page goes edge to
+			// edge, so they move with it as the sidebar opens or closes. Added back when the
+			// sidebar opened, they took the page's final frame at once and stood apart from the
+			// page while it still moved.
 			.overlay {
-				if !isFullBleed {
-					shape
-						.strokeBorder(BrowserTheme.pageBorder, lineWidth: BrowserMetrics.PageCard.borderWidth)
-						.allowsHitTesting(false)
-				}
+				shape
+					.strokeBorder(BrowserTheme.pageBorder, lineWidth: BrowserMetrics.PageCard.borderWidth)
+					.opacity(isFullBleed ? 0 : 1)
+					.allowsHitTesting(false)
 			}
 			.background {
 				// A see-through card casts no shadow: it would show through the card itself.
-				if !isSeeThrough, !isFullBleed {
+				if !isSeeThrough {
 					shape
 						.fill(BrowserTheme.page)
 						.browserShadow(BrowserMetrics.PageCard.shadow)
+						.opacity(isFullBleed ? 0 : 1)
 				}
 			}
 	}
