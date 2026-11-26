@@ -207,7 +207,14 @@ public struct SettingsView: View {
 		}
 		.font(SettingsTypography.body)
 		.settingsControls()
-		.background(Color(nsColor: .windowBackgroundColor))
+		.background {
+			// The window material and the chrome's color, as the browser window's (25 Nov 2026).
+			if SettingsBarStyle.isTranslucent {
+				BrowserChromeBackground(textured: true, isTranslucent: true).ignoresSafeArea()
+			} else {
+				Color(nsColor: .windowBackgroundColor)
+			}
+		}
 		.frame(width: SettingsWindowSize.width, height: SettingsWindowSize.height)
 		.sheet(item: $store.panel.sending(\.ui.panelPresented)) { panel in
 			SettingsDetailView(store: store, panel: panel)
@@ -246,7 +253,7 @@ public struct SettingsView: View {
 			// The categories scroll under the search, which stays put, and fade out
 			// softly beneath it. The scroll view spans the whole sidebar, from the window's
 			// top edge under the window controls (DEV-782, DEV-790).
-			.arxScrollBar(background: SettingsBarStyle.sidebarBackground) {
+			.arxScrollBar(background: SettingsBarStyle.sidebarBarBackground) {
 				BrowserSearchField(
 					placeholder: String.localized(.appUI.spaceIcon.search),
 					query: $categoryQuery
@@ -264,7 +271,7 @@ public struct SettingsView: View {
 		}
 		.frame(width: SettingsWindowSize.sidebarWidth)
 		.frame(maxHeight: .infinity, alignment: .top)
-		.background(SettingsBarStyle.sidebarBackground)
+		.background(SettingsBarStyle.sidebarSurface)
 	}
 
 	@ViewBuilder
@@ -452,7 +459,7 @@ public struct SettingsView: View {
 					.padding(.bottom, 16)
 					.frame(maxWidth: .infinity)
 			}
-			.arxScrollBar(background: SettingsBarStyle.background) { subpageBar(page) }
+			.arxScrollBar(background: SettingsBarStyle.paneBarBackground) { subpageBar(page) }
 
 			// ← goes back once a row was opened from the keyboard, like ⌘[ on the Back tile; a
 			// field that has focus keeps its arrows.
@@ -528,7 +535,7 @@ public struct SettingsView: View {
 		.settingsPaneScroll($paneScroll, category: store.category, reading: paneOffset)
 
 		// No opaque bar and no divider: rows blur under the bar's soft edge (DEV-790, DEV-807).
-		.arxScrollBar(background: SettingsBarStyle.background) { navigationBar }
+		.arxScrollBar(background: SettingsBarStyle.paneBarBackground) { navigationBar }
 		.id(store.category)
 	}
 

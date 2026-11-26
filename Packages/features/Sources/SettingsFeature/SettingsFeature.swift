@@ -85,6 +85,10 @@ public struct SettingsFeature {
 		@Shared
 		public var chromeAppearance: ChromeAppearance
 
+		/// What see-through surfaces draw behind their color, for light and for dark.
+		@Shared
+		public var windowMaterials: WindowMaterials
+
 		/// The user's search shortcuts. Validated before every write.
 		@Shared
 		public var searchShortcuts: [SearchShortcut]
@@ -188,6 +192,7 @@ public struct SettingsFeature {
 
 			self.iCloudSync = .init(isAvailable: workspaceSync.isAvailable())
 			self._chromeAppearance = Shared(.chromeAppearance)
+			self._windowMaterials = Shared(.windowMaterials)
 			self._searchShortcuts = Shared(.searchShortcuts)
 			self._routingPreferences = Shared(.routing)
 			self._proxyLinkRules = Shared(.proxyLinkRules)

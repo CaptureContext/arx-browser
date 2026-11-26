@@ -532,7 +532,12 @@ public struct CommandBar: View {
 	private var panel: some View {
 		content
 			.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-			.background { CommandBarRaisedPanel(cornerRadius: style.cornerRadius) }
+			.background {
+				CommandBarRaisedPanel(
+					cornerRadius: style.cornerRadius,
+					blending: style == .launcher ? .behindWindow : .withinWindow
+				)
+			}
 
 			// Open, Actions ⌘K or the profile list is modal over the bar: a click anywhere else on it
 			// only closes the list, and reaches no row, field or button under it. Nothing is drawn.

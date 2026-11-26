@@ -14,6 +14,9 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 	/// The app-wide Match site (DEV-1101, DEV-1170): whether the chrome takes the shown page's
 	/// color. Profiles and spaces can override it.
 	public var chromeMatchesSite: Bool
+
+	/// What see-through surfaces draw behind their color, for light and for dark (25 Nov 2026).
+	public var windowMaterials: WindowMaterials
 	public var searchShortcuts: [SearchShortcut]
 	public var keyboardShortcuts: [ShortcutBinding]
 
@@ -220,6 +223,7 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		chromeTint: ChromeTint = .default,
 		chromeAccent: ChromeAccent? = nil,
 		chromeMatchesSite: Bool = false,
+		windowMaterials: WindowMaterials = .default,
 		searchShortcuts: [SearchShortcut] = [],
 		keyboardShortcuts: [ShortcutBinding] = [],
 		commandAliases: [CommandAlias] = [],
@@ -291,6 +295,7 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		self.chromeTint = chromeTint
 		self.chromeAccent = chromeAccent
 		self.chromeMatchesSite = chromeMatchesSite
+		self.windowMaterials = windowMaterials
 		self.searchShortcuts = searchShortcuts
 		self.keyboardShortcuts = keyboardShortcuts
 		self.commandAliases = commandAliases
@@ -377,6 +382,9 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 
 		// Saved before Match site had a browser default: off, as every space without its own was.
 		self.chromeMatchesSite = (try? values.decodeIfPresent(Bool.self, forKey: .chromeMatchesSite)) ?? false
+
+		// Saved before window materials were configurable: the system's blur, as it was.
+		self.windowMaterials = (try? values.decodeIfPresent(WindowMaterials.self, forKey: .windowMaterials)) ?? .default
 		self.searchShortcuts = try values.decode([SearchShortcut].self, forKey: .searchShortcuts)
 		self.keyboardShortcuts = try values.decodeIfPresent([ShortcutBinding].self, forKey: .keyboardShortcuts) ?? []
 		self.commandAliases = try values.decodeIfPresent([CommandAlias].self, forKey: .commandAliases) ?? []

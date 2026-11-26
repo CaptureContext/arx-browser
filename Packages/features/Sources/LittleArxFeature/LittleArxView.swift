@@ -110,7 +110,7 @@ public struct LittleArxView: View {
 	private var browserBody: some View {
 		GeometryReader { _ in
 			ZStack {
-				BrowserChromeBackground(textured: true).ignoresSafeArea()
+				BrowserChromeBackground(textured: true, isTranslucent: TranslucentChrome.isEnabledForThisLaunch).ignoresSafeArea()
 				VStack(spacing: 0) {
 					if store.isPictureInPicture {
 						pictureInPictureHeader

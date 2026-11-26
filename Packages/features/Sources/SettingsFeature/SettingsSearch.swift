@@ -275,6 +275,7 @@ public enum SettingsAnchor: String, CaseIterable, Hashable, Sendable {
 	case darkPages
 	case windowBackground
 	case matchSite
+	case windowMaterial
 	case sidebarPosition
 	case sound
 	case appIcon

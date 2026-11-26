@@ -1681,6 +1681,11 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 			window.title = store.settings.category.title
 			window.titleVisibility = .hidden
 			window.titlebarAppearsTransparent = true
+			if TranslucentChrome.isEnabledForThisLaunch {
+				// See-through, as the browser window, for its window material (25 Nov 2026).
+				window.isOpaque = false
+				window.backgroundColor = .clear
+			}
 			window.delegate = self
 			window.isReleasedWhenClosed = false
 			window.contentView = NSHostingView(rootView: AppSettingsView(store: store))

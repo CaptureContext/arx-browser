@@ -308,10 +308,14 @@ public struct BrowserChromeBackground: View {
 	@Environment(\.browserChromeIsPrivate)
 	private var isPrivate
 
+	@Environment(\.browserWindowMaterial)
+	private var windowMaterial
+
 	@State
 	private var isFullScreen: Bool = false
 
 	private let isTranslucent: Bool
+	private let blending: WindowMaterialBlending
 
 	/// - Parameters:
 	///   - textured: True for a window's background or a picture of one; false for a surface
@@ -319,12 +323,17 @@ public struct BrowserChromeBackground: View {
 	///   - isTranslucent: Whether it lets what's behind the window through, as the browser
 	///     window's own chrome does with `TranslucentChrome`'s feature flag on. Off, it's solid, as
 	///     it always was.
+	///   - blending: What the window material samples while it's translucent: the desktop
+	///     behind a window's own background, or the window's content under a surface floating
+	///     over it.
 	public init(
 		textured: Bool,
-		isTranslucent: Bool = false
+		isTranslucent: Bool = false,
+		blending: WindowMaterialBlending = .behindWindow
 	) {
 		self.isTextured = textured
 		self.isTranslucent = isTranslucent
+		self.blending = blending
 	}
 
 	public var body: some View {
@@ -350,19 +359,8 @@ public struct BrowserChromeBackground: View {
 					if isTextured { FilmGrain(style: grain) }
 				}
 				.background {
-					if blursBehindWindow {
-						ZStack {
-							ChromeBehindWindowBlur(tuning: ChromeMaterialTuning.isEnabled ? .shared : nil)
-
-							// The tuner's veil, to try darkening the material (25 Nov 2026).
-							if ChromeMaterialTuning.isEnabled {
-								Color.black.opacity(ChromeMaterialTuning.shared.veil)
-							}
-						}
-					}
-				}
-				.task {
-					if ChromeMaterialTuning.isEnabled { ChromeMaterialTuner.show() }
+					// The window material (25 Nov 2026): the system's blur as chosen, and its veil.
+					if blursBehindWindow { WindowMaterialBackground(blending: blending) }
 				}
 				.background {
 					BrowserFullScreenObserver { isFullScreen in
@@ -403,7 +401,7 @@ public struct BrowserChromeBackground: View {
 
 	/// How solid a space's chrome is, for the translucent chrome to follow a swipe too.
 	private var revealOpacity: (UUID) -> Double? {
-		{ [chromeReveal, inherited, isTranslucent, isFullScreen, reduceTransparency, contrast, isPrivate] space in
+		{ [chromeReveal, inherited, isTranslucent, isFullScreen, reduceTransparency, contrast, minimumOpacity] space in
 			guard
 				let inherited,
 				let override = chromeReveal?.appearance(space)
@@ -413,14 +411,15 @@ public struct BrowserChromeBackground: View {
 				isEnabled: isTranslucent && !isFullScreen,
 				reduceTransparency: reduceTransparency,
 				increaseContrast: contrast == .increased,
-				minimum: Self.minimumOpacity(isPrivate: isPrivate)
+				minimum: minimumOpacity
 			)
 		}
 	}
 
-	private static func minimumOpacity(isPrivate: Bool) -> Double {
-		if isPrivate { return TranslucentChrome.privateMinimumOpacity }
-		return ChromeMaterialTuning.isEnabled ? ChromeMaterialTuning.shared.colorFloor : TranslucentChrome.minimumOpacity
+	/// The color's opacity at intensity 0: the window material's choice, or a private window's
+	/// floor, which keeps it near black.
+	private var minimumOpacity: Double {
+		isPrivate ? TranslucentChrome.privateMinimumOpacity : windowMaterial.colorFloor
 	}
 
 	/// A space selected as the sidebar lands on it is already drawn, by the layers that
@@ -452,7 +451,7 @@ public struct BrowserChromeBackground: View {
 			isEnabled: isTranslucent && siteColor == nil && !isFullScreen,
 			reduceTransparency: reduceTransparency,
 			increaseContrast: contrast == .increased,
-			minimum: Self.minimumOpacity(isPrivate: isPrivate)
+			minimum: minimumOpacity
 		)
 	}
 
@@ -563,37 +562,6 @@ private struct ChromeRevealOpacity: ViewModifier {
 		let lower: Double = solid(reveal.lower)
 		guard reveal.upper != nil else { return lower }
 		return lower + (solid(reveal.upper) - lower) * Double(reveal.fraction)
-	}
-}
-
-/// What's behind the window, blurred, under the translucent chrome (DEV-1286), so text on it
-/// stays readable over a busy desktop. It follows the window's active state, as AppKit's own
-/// window backgrounds do.
-private struct ChromeBehindWindowBlur: NSViewRepresentable {
-	/// The material tuner's choices while it's on, applied over the built-in ones.
-	fileprivate let tuning: ChromeMaterialTuning?
-
-	fileprivate func makeNSView(context: Context) -> BlurView {
-		let view = BlurView()
-		view.blendingMode = .behindWindow
-		view.material = .underWindowBackground
-		view.state = .followsWindowActiveState
-		return view
-	}
-
-	fileprivate func updateNSView(
-		_ view: BlurView,
-		context: Context
-	) {
-		guard let tuning else { return }
-		view.material = tuning.material
-		view.state = tuning.state.effectState
-		view.isEmphasized = tuning.isEmphasized
-	}
-
-	/// Never takes a click or a window drag, as the solid chrome it stands behind doesn't.
-	fileprivate final class BlurView: NSVisualEffectView {
-		fileprivate override func hitTest(_ point: NSPoint) -> NSView? { nil }
 	}
 }
 

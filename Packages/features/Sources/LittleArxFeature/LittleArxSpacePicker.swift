@@ -69,7 +69,7 @@ internal struct LittleArxSpacePicker: View {
 		.frame(width: metrics.width)
 		.frame(maxHeight: metrics.maximumHeight)
 		.fixedSize(horizontal: false, vertical: true)
-		.background { BrowserChromeBackground(textured: false) }
+		.background { BrowserChromeBackground(textured: false, isTranslucent: TranslucentChrome.isEnabledForThisLaunch, blending: .withinWindow) }
 		.clipShape(.rect(cornerRadius: metrics.cornerRadius, style: .continuous))
 		.overlay {
 			RoundedRectangle(cornerRadius: metrics.cornerRadius, style: .continuous)

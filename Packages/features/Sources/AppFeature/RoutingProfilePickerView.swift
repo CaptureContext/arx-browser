@@ -48,6 +48,10 @@ internal struct RoutingProfilePickerView: View {
 		.padding(BrowserMetrics.LittleArx.Runway.shadowInset)
 		.frame(maxHeight: .infinity, alignment: .top)
 
+		// The window's look, which its panel has no window of its own to inherit.
+		.browserChromeAppearance(store.settings.chromeAppearance)
+		.browserWindowMaterials(store.settings.windowMaterials)
+
 		// The search field is the only thing here that takes the keyboard: the arrow keys move
 		// the selection without any focus ring, Tab stays put, and nothing else draws one (DEV-953).
 		.focusEffectDisabled()

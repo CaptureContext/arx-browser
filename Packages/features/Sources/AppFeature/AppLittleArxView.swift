@@ -60,6 +60,7 @@ internal struct AppLittleArxView: View {
 			: []
 		)
 		.browserChromeAppearance(child.chromeAppearance)
+		.browserWindowMaterials(app.settings.windowMaterials)
 		.environment(\.browserAccentIsEnabled, ChromeAccent.isEnabled())
 		.environment(\.browserChatTab, chatTabContent(store: app, windowID: child.id))
 		.environment(\.browserSiteIcons, siteIcons.presentation)

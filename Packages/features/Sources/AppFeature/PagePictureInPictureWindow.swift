@@ -189,6 +189,7 @@ internal struct PagePictureInPictureContent: View {
 			onConfirm: { store.send(.pictureInPicture(.ui(.confirmPagePictureInPictureSpaceMove))) }
 		)
 		.browserChromeAppearance(store.settings.chromeAppearance)
+		.browserWindowMaterials(store.settings.windowMaterials)
 
 		// The profile's Show Full URL, as Little Arx's address shows it.
 		.environment(\.showsFullURL, profile?.showsWholeURL ?? false)
@@ -240,7 +241,7 @@ internal struct PagePictureInPictureView: View {
 
 	internal var body: some View {
 		ZStack {
-			BrowserChromeBackground(textured: true)
+			BrowserChromeBackground(textured: true, isTranslucent: TranslucentChrome.isEnabledForThisLaunch)
 			VStack(spacing: 0) {
 				PagePictureInPictureHeader(
 					url: url,

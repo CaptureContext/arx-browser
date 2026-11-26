@@ -31,6 +31,12 @@ extension SettingsView {
 				destination: .row(.appearance, .windowBackground)
 			),
 			.init(
+				String.localized(.appUI.appearance.windowMaterial),
+				keywords: SettingsSearchEntry.keywords(String.localized(.appUI.settingsSearch.keywords.windowMaterial)),
+				in: .appearance,
+				destination: .row(.appearance, .windowMaterial)
+			),
+			.init(
 				String.localized(.appUI.appearance.matchSite),
 				keywords: SettingsSearchEntry.keywords(String.localized(.appUI.settingsSearch.keywords.matchSite)),
 				in: .appearance,
@@ -108,6 +114,10 @@ internal struct SettingsAppearancePane: View {
 			}
 			AppearanceSettingsSection(store: store)
 				.settingsAnchor(.windowBackground)
+			if TranslucentChrome.isEnabledForThisLaunch {
+				WindowMaterialSettingsSection(store: store)
+					.settingsAnchor(.windowMaterial)
+			}
 			SettingsSection(String.localized(.appUI.settings.section.sidebar)) {
 				SettingsRow(String.localized(.appUI.settings.sidebarPosition)) {
 					Picker(

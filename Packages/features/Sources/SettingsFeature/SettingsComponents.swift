@@ -1,5 +1,6 @@
 import AppKit
 import AppUI
+import BrowserCore
 import SwiftUI
 
 /// A card of rows that lays out its own dividers, in the grouped style every section uses.
@@ -109,6 +110,20 @@ internal enum SettingsTypography {
 /// (DEV-790, DEV-806).
 internal enum SettingsBarStyle {
 	internal static let background: Color = ArxModalMetrics.background
+
+	/// Whether the Settings window is see-through, as the browser window is with
+	/// `TranslucentChrome` on (25 Nov 2026): its window material shows through, so the bars veil
+	/// with the translucent veil and the sidebar is only a faint tint.
+	internal static let isTranslucent: Bool = TranslucentChrome.isEnabledForThisLaunch
+
+	/// What a pane's bar veils with.
+	internal static var paneBarBackground: Color? { isTranslucent ? nil : background }
+
+	/// What the sidebar's bar veils with.
+	internal static var sidebarBarBackground: Color? { isTranslucent ? nil : sidebarBackground }
+
+	/// The sidebar's own surface.
+	internal static var sidebarSurface: Color { isTranslucent ? .primary.opacity(0.03) : sidebarBackground }
 
 	/// The sidebar's surface: the window's background with a faint tint of the text color, as
 	/// one opaque color.

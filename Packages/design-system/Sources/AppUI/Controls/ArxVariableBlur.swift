@@ -247,6 +247,18 @@ internal struct ArxProgressiveEdge: View {
 	@Environment(\.colorScheme)
 	private var colorScheme: ColorScheme
 
+	@Environment(\.browserChromeIsPrivate)
+	private var isPrivate: Bool
+
+	@Environment(\.browserWindowMaterial)
+	private var windowMaterial: WindowMaterial
+
+	@Environment(\.browserChromeIsSeeThrough)
+	private var chromeIsSeeThrough: Bool
+
+	@Environment(\.accessibilityReduceTransparency)
+	private var reduceTransparency: Bool
+
 	private var tuning: ArxProgressiveEdgeTuning { .shared }
 
 	internal init(
@@ -340,21 +352,63 @@ internal struct ArxProgressiveEdge: View {
 			Color.black.opacity(values.translucentVeil)
 
 		case .chrome:
-			Self.chromeColor(palette: chromePalette, edge: edge)
+			chromeVeil
 		}
+	}
+
+	/// The chrome's own color where the edge sits. Over see-through chrome (25 Nov 2026) it's
+	/// as see-through as the chrome's color and veil are together, so content fades into the
+	/// window rather than into a slab of the tint's grey; the window material under both isn't
+	/// something a color can match, and the content under the edge is blurred anyway.
+	private var chromeVeil: Color {
+		let color = Self.chromeRGB(palette: chromePalette, edge: edge)
+		guard chromeIsSeeThrough else { return Color(color) }
+
+		let opacity = TranslucentChrome.opacity(
+			intensity: chromeTint.intensity,
+			isEnabled: siteColor == nil,
+			reduceTransparency: reduceTransparency,
+			increaseContrast: contrast == .increased,
+			minimum: isPrivate ? TranslucentChrome.privateMinimumOpacity : windowMaterial.colorFloor
+		)
+		return Self.seeThroughVeil(color: color, opacity: opacity, veil: windowMaterial.veil)
+	}
+
+	/// `color` at `opacity` over black at `veil`, as one color: what the chrome draws over its
+	/// window material.
+	internal static func seeThroughVeil(
+		color: ChromePalette.RGB,
+		opacity: Double,
+		veil: Double
+	) -> Color {
+		let alpha = 1 - (1 - veil) * (1 - opacity)
+		guard alpha > 0 else { return .clear }
+
+		let share = opacity / alpha
+		return Color(
+			.sRGB,
+			red: color.red * share,
+			green: color.green * share,
+			blue: color.blue * share,
+			opacity: alpha
+		)
 	}
 
 	/// The sidebar's stops: the site's color while the chrome matches the site, the tint's otherwise.
 	private var chromePalette: ChromePalette {
-		guard let siteColor else {
-			return ChromePalette(tint: chromeTint, surface: .sidebar, isDark: colorScheme == .dark)
+		let palette = if let siteColor {
+			ChromePalette(
+				site: siteColor,
+				surface: .sidebar,
+				isDark: colorScheme == .dark,
+				increasedContrast: contrast == .increased
+			)
+		} else {
+			ChromePalette(tint: chromeTint, surface: .sidebar, isDark: colorScheme == .dark)
 		}
-		return ChromePalette(
-			site: siteColor,
-			surface: .sidebar,
-			isDark: colorScheme == .dark,
-			increasedContrast: contrast == .increased
-		)
+
+		// A private window's chrome is dimmed near black, and so is its edge.
+		return isPrivate ? palette.dimmed(by: ChromePalette.privateDimming) : palette
 	}
 
 	/// The sidebar's gradient where the edge sits: near its top for a header, toward its middle
@@ -363,10 +417,16 @@ internal struct ArxProgressiveEdge: View {
 		palette: ChromePalette,
 		edge: VerticalEdge
 	) -> Color {
+		Color(chromeRGB(palette: palette, edge: edge))
+	}
+
+	internal static func chromeRGB(
+		palette: ChromePalette,
+		edge: VerticalEdge
+	) -> ChromePalette.RGB {
 		let share: Double = edge == .top ? 0.1 : 0.45
 		func mix(_ top: Double, _ bottom: Double) -> Double { top + (bottom - top) * share }
-		return Color(
-			.sRGB,
+		return .init(
 			red: mix(palette.top.red, palette.bottom.red),
 			green: mix(palette.top.green, palette.bottom.green),
 			blue: mix(palette.top.blue, palette.bottom.blue)

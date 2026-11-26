@@ -105,6 +105,13 @@ extension SharedKey where Self == WorkspacePreferenceKey<ChromeAppearance>.Defau
 	}
 }
 
+extension SharedKey where Self == WorkspacePreferenceKey<WindowMaterials>.Default {
+	/// What see-through surfaces draw behind their color, for light and for dark (25 Nov 2026).
+	public static var windowMaterials: Self {
+		.workspacePreference(\.windowMaterials)
+	}
+}
+
 extension SharedKey where Self == WorkspacePreferenceKey<[SearchShortcut]>.Default {
 	/// The user's search shortcuts, consulted before Helium's bundled !bangs.
 	/// Validated: write it only from a reducer, after `BrowserPreferences.validate()`.

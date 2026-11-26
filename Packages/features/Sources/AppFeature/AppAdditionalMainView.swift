@@ -68,6 +68,7 @@ internal struct AppAdditionalMainView: View {
 			.environment(\.browserPageNotice, pageNotices(store: store, windowID: child.id))
 			.environment(\.browserChatTab, child.isPrivate ? nil : chatTabContent(store: store, windowID: child.id))
 			.browserChromeAppearance(store.settings.chromeAppearance)
+			.browserWindowMaterials(store.settings.windowMaterials)
 			.environment(\.browserAccentIsEnabled, ChromeAccent.isEnabled())
 			.environment(\.reorderHapticsEnabled, store.settings.general.hapticsEnabled)
 			.environment(\.highlightsLocalTabs, store.settings.general.localTabHighlightEnabled)

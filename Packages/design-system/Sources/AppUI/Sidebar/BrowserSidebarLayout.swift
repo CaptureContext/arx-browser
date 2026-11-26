@@ -107,6 +107,9 @@ public struct BrowserSidebarLayout<Sidebar: View, Page: View>: View {
 
 				// A hidden sidebar's rows stay mounted off the window's edge.
 				.siteIconsShown(isVisible)
+
+				// Docked over a see-through window, its scroll edges veil to match (25 Nov 2026).
+				.environment(\.browserChromeIsSeeThrough, isPinned && chromeIsTranslucent)
 				.environment(\.sidebarWidths, .init(base: width, expanded: expandedWidth))
 				.environment(\.browserWindowIsFullScreen, isFullScreen)
 				.onPreferenceChange(SidebarHoverPreviewOpen.self) { isPreviewOpen = $0 }

@@ -1,4 +1,5 @@
 import AppKit
+import BrowserCore
 import SwiftUI
 
 /// The command bar's panel (DEV-1277): the window's content blurred through a tinted glass, in a
@@ -7,12 +8,15 @@ import SwiftUI
 internal struct CommandBarRaisedPanel: View {
 	internal let cornerRadius: CGFloat
 
+	/// What the window material samples: the window under the bar, or, for the launcher in a
+	/// window of its own, the desktop.
+	internal var blending: WindowMaterialBlending = .withinWindow
+
 	private typealias Metrics = BrowserMetrics.CommandBar.Raised
 
 	internal var body: some View {
 		let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-		shape
-			.fill(.regularMaterial)
+		glass(shape)
 			.overlay { shape.fill(CommandBarGlassPalette.tint) }
 			.browserShadow(BrowserMetrics.CommandBar.shadow)
 			.overlay { shape.strokeBorder(CommandBarGlassPalette.bezelBand, lineWidth: Metrics.bezelWidth) }
@@ -37,6 +41,17 @@ internal struct CommandBarRaisedPanel: View {
 			}
 			.overlay { shape.strokeBorder(CommandBarGlassPalette.bezelEdge, lineWidth: 1) }
 			.allowsHitTesting(false)
+	}
+
+	/// The window material (25 Nov 2026) while the chrome is see-through; the system's regular
+	/// material otherwise, as before.
+	@ViewBuilder
+	private func glass(_ shape: RoundedRectangle) -> some View {
+		if TranslucentChrome.isEnabledForThisLaunch {
+			WindowMaterialBackground(blending: blending).clipShape(shape)
+		} else {
+			shape.fill(.regularMaterial)
+		}
 	}
 }
 
@@ -104,7 +119,11 @@ internal struct CommandBarRaisedGlass<S: Shape>: View {
 	internal var castsShadow: Bool = true
 
 	internal var body: some View {
-		BrowserChromeBackground(textured: false)
+		BrowserChromeBackground(
+			textured: false,
+			isTranslucent: TranslucentChrome.isEnabledForThisLaunch,
+			blending: .withinWindow
+		)
 			.clipShape(shape)
 			.overlay { shape.fill(CommandBarGlassPalette.floatingShade) }
 			.overlay {

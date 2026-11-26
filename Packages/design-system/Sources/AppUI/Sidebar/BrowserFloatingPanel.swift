@@ -516,6 +516,7 @@ extension View {
 			.environment(\.browserAccentIsEnabled, environment.browserAccentIsEnabled)
 			.environment(\.browserFilmGrain, environment.browserFilmGrain)
 			.environment(\.browserChromeIsPrivate, environment.browserChromeIsPrivate)
+			.environment(\.browserWindowMaterials, environment.browserWindowMaterials)
 	}
 }
 

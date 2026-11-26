@@ -190,16 +190,21 @@ public struct SettingsFeatureFlags: Equatable, Sendable {
 	/// (`ARX_NEW_TABS_AT_TOP`, DEV-1174).
 	public var newTabsAtTop: Bool
 
+	/// Appearance › Window material, while windows are see-through (`ARX_TRANSLUCENT_CHROME`).
+	public var windowMaterial: Bool
+
 	public init(
 		linkStatus: Bool = false,
 		darkPages: Bool = false,
 		matchSite: Bool = false,
-		newTabsAtTop: Bool = false
+		newTabsAtTop: Bool = false,
+		windowMaterial: Bool = false
 	) {
 		self.linkStatus = linkStatus
 		self.darkPages = darkPages
 		self.matchSite = matchSite
 		self.newTabsAtTop = newTabsAtTop
+		self.windowMaterial = windowMaterial
 	}
 
 	/// Every flagged row shown. The one New tabs open row, which `newTabsAtTop` replaces, isn't.
@@ -207,7 +212,8 @@ public struct SettingsFeatureFlags: Equatable, Sendable {
 		linkStatus: true,
 		darkPages: true,
 		matchSite: true,
-		newTabsAtTop: true
+		newTabsAtTop: true,
+		windowMaterial: true
 	)
 }
 
@@ -219,7 +225,8 @@ extension SettingsFeature.State {
 			linkStatus: links.linkStatusAvailable,
 			darkPages: appearance.darkPagesAvailable,
 			matchSite: appearance.matchSiteAvailable,
-			newTabsAtTop: generalPane.newTabsAtTopAvailable
+			newTabsAtTop: generalPane.newTabsAtTopAvailable,
+			windowMaterial: TranslucentChrome.isEnabledForThisLaunch
 		)
 	}
 }
@@ -231,6 +238,7 @@ extension SettingsSearchEntry {
 		case .row(.links, .linkStatus): flags.linkStatus
 		case .row(.appearance, .darkPages): flags.darkPages
 		case .row(.appearance, .matchSite): flags.matchSite
+		case .row(.appearance, .windowMaterial): flags.windowMaterial
 		case .row(.general, .newTabPlacement): !flags.newTabsAtTop
 		case .row(.general, .openedTabPlacement): flags.newTabsAtTop
 		default: true
@@ -437,6 +445,10 @@ extension SettingsAnchor {
 
 		// The browser default; profiles and spaces choose theirs through their appearance (DEV-1170).
 		case .matchSite: .agent(.matchesSite)
+
+		// How see-through windows look (25 Nov 2026): the person's own choice for now, while it's
+		// tried out.
+		case .windowMaterial: .user
 
 		case .sidebarPosition: .agent(.sidebarPosition)
 

@@ -110,7 +110,7 @@ public struct RunwayView: View {
 		}
 		.padding(Metrics.panelPadding)
 		.frame(width: Metrics.regularWidth)
-		.background { BrowserChromeBackground(textured: false) }
+		.background { BrowserChromeBackground(textured: false, isTranslucent: TranslucentChrome.isEnabledForThisLaunch, blending: .behindWindow) }
 		.clipShape(.rect(cornerRadius: Metrics.panelCornerRadius, style: .continuous))
 		.overlay {
 			RoundedRectangle(cornerRadius: Metrics.panelCornerRadius, style: .continuous)
@@ -141,7 +141,7 @@ public struct RunwayView: View {
 	/// The chrome behind a compact control's glass, so the glass reads the same over any page,
 	/// with the shadow a panel would cast.
 	private static func backing(_ shape: some Shape) -> some View {
-		BrowserChromeBackground(textured: false)
+		BrowserChromeBackground(textured: false, isTranslucent: TranslucentChrome.isEnabledForThisLaunch, blending: .behindWindow)
 			.clipShape(shape)
 			.browserShadow(BrowserMetrics.FloatingSidebar.shadow)
 	}

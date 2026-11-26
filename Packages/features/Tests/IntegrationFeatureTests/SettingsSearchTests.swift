@@ -82,6 +82,8 @@ internal struct SettingsSearchTests {
 		("darken", .row(.appearance, .darkPages)),
 		("Match site", .row(.appearance, .matchSite)),
 		("website color", .row(.appearance, .matchSite)),
+		("Window material", .row(.appearance, .windowMaterial)),
+		("blur", .row(.appearance, .windowMaterial)),
 	])
 	func queriesFindTheirSetting(_ query: String, _ destination: SettingsDestination) {
 		let results = SettingsCategory.searchIndex.matching(query)
@@ -89,7 +91,8 @@ internal struct SettingsSearchTests {
 	}
 
 	/// Rows behind a feature flag are found only while it shows them: Link Status (DEV-1111),
-	/// Dark pages (DEV-1141), Match site (DEV-1170) and General › Tabs' two placement rows, which
+	/// Dark pages (DEV-1141), Match site (DEV-1170), Window material (while windows are
+	/// see-through) and General › Tabs' two placement rows, which
 	/// replace the one (DEV-1174). Dark mode still finds the theme first.
 	@Test
 	func flaggedRowsAreFoundOnlyWithTheirFeatureFlag() {
@@ -100,6 +103,7 @@ internal struct SettingsSearchTests {
 				.row(.links, .linkStatus),
 				.row(.appearance, .darkPages),
 				.row(.appearance, .matchSite),
+				.row(.appearance, .windowMaterial),
 				.row(.general, .openedTabPlacement),
 			]
 		)

@@ -25,6 +25,10 @@ public struct SettingsAppearance {
 		@Shared
 		public var general: GeneralPreferences
 
+		/// What see-through windows draw behind their color, for light and for dark (25 Nov 2026).
+		@Shared
+		public var windowMaterials: WindowMaterials
+
 		public init(
 			darkPagesAvailable: Bool = false,
 			matchSiteAvailable: Bool = false
@@ -33,6 +37,7 @@ public struct SettingsAppearance {
 			self.matchSiteAvailable = matchSiteAvailable
 			self._chromeAppearance = Shared(.chromeAppearance)
 			self._general = Shared(.general)
+			self._windowMaterials = Shared(.windowMaterials)
 		}
 	}
 
@@ -63,6 +68,10 @@ public struct SettingsAppearance {
 			/// The app-wide tint and film grain, committed once an edit ends.
 			case chromeAppearance(ChromeAppearance)
 			case resetAppearance
+
+			/// Light's or dark's window material.
+			case windowMaterial(WindowMaterial, isDark: Bool)
+			case resetWindowMaterial(isDark: Bool)
 		}
 
 		@CasePathable
@@ -137,6 +146,20 @@ public struct SettingsAppearance {
 			guard appearance != state.chromeAppearance else { return .none }
 
 			state.$chromeAppearance.withLock { $0 = appearance }
+			return .none
+		}
+
+		Pullback(\.ui.windowMaterial) { state, value in
+			let (material, isDark) = value
+			let normalized = material.normalized
+			guard state.windowMaterials[isDark: isDark] != normalized else { return .none }
+
+			state.$windowMaterials.withLock { $0[isDark: isDark] = normalized }
+			return .none
+		}
+
+		Pullback(\.ui.resetWindowMaterial) { state, isDark in
+			state.$windowMaterials.withLock { $0[isDark: isDark] = .default }
 			return .none
 		}
 
