@@ -234,6 +234,16 @@ internal struct AppLinkPromptView: View {
 				store.send(.ui(.cancel))
 			}
 			.keyboardShortcut(.cancelAction)
+
+			// DEV-1367: the main action, and the page that asked closes once the app opens.
+			if store.phase == .asking, !store.opensInArx {
+				AppLinkPromptButton(String.localized(.appUI.appLinks.openAndCloseTab)) {
+					store.send(.ui(.confirmAndClose))
+				}
+				.keyboardShortcut(.return, modifiers: .option)
+				.disabled(!isArmed)
+				.help(String.localized(.appUI.appLinks.openAndCloseTabHelp))
+			}
 			switch store.phase {
 			case .asking:
 				confirm(confirmTitle) { store.send(.ui(.confirm)) }

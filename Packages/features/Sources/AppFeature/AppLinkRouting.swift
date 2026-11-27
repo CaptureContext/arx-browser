@@ -1,4 +1,5 @@
 import AppLinkClient
+import AppUI
 import BrowserCore
 import BrowserEngineClient
 import Foundation
@@ -21,6 +22,32 @@ public struct AppLinkPresentation: Equatable, Sendable {
 }
 
 extension AppFeature.State {
+	/// A Little Arx showing `tabID` whose page hasn't been anywhere else yet: one a link from
+	/// another app opened, which only leads to the app (DEV-1367).
+	internal func isFreshLittleArx(showing tabID: BrowserCore.Tab.ID) -> Bool {
+		guard let little = littleWindows.first(where: { $0.tab.id == tabID }) else { return false }
+
+		return !little.viewer.navigation.canGoBack
+	}
+
+	/// Closes the page an app link came from, once the app opened (DEV-1367): its Little Arx, or
+	/// its tab as ⌘W would, a pinned tab or Favorite going back to its saved page.
+	internal func closeAppLinkSource(_ tabID: BrowserCore.Tab.ID) -> Effect<AppFeature.Action> {
+		if let little = littleWindows.first(where: { $0.tab.id == tabID }) {
+			return .send(.littleWindows(.element(id: little.id, action: .ui(.close))))
+		}
+		let browserWindows: [MainFeature.State] = (windowIsOpen ? [main] : []) + Array(windows)
+		guard
+			let window = browserWindows.first(where: { $0.sidebar.organization.tabs[id: tabID] != nil }),
+			let tab = window.sidebar.organization.tabs[id: tabID]
+		else { return .none }
+
+		let item: SidebarItem.ID = .tab(tabID.rawValue)
+		return tab.savedDestination == nil
+		? send(.sidebar(.ui(.sidebar(.close(item)))), to: window.id)
+		: send(.sidebar(.ui(.sidebar(.reset(item)))), to: window.id)
+	}
+
 	/// The prompt's window when Arx takes `link`: a handler matches it, or none does and macOS
 	/// has an app for its scheme (DEV-1259), and its tab is on screen in a window. Nil leaves
 	/// the link to Chrome, which without an app for the scheme neither asks nor opens anything.
@@ -128,6 +155,7 @@ internal struct AppLinkRouting {
 
 				let request = prompt.request
 				let client = engine
+				let opensAppOnly = prompt.script == nil && !prompt.opensInArx
 				let isCurrent = MainActor.assumeIsolated {
 					// A private WebKit page's snapshot names no document revision; its engine's
 					// token check below still knows the document that asked.
@@ -138,7 +166,12 @@ internal struct AppLinkRouting {
 
 					// The frame that asked, checked natively with Chrome's own source guard, or by
 					// the WebKit router's own token.
-					return sameDocument && client.externalLinkIsCurrent(request.sourceTabID, request.sourceToken)
+					if sameDocument, client.externalLinkIsCurrent(request.sourceTabID, request.sourceToken) { return true }
+
+					// A site that hands off to its app and moves on before the answer, as Slack's
+					// does (DEV-1367): a prompt that only opens the app still may while the tab
+					// shows the same site that asked. A script or Arx's own place needs the page.
+					return opensAppOnly && Self.isSameSite(snapshot?.navigation.url, as: request.sourceOrigin)
 				}
 				guard !isCurrent else { return .none }
 
@@ -163,6 +196,12 @@ internal struct AppLinkRouting {
 				else { return .none }
 
 				state.appLinkPrompt = prompt
+
+				// A Little Arx that has only led to an app the site is always allowed to open goes
+				// once the app opens, leaving nothing behind (DEV-1367).
+				if prompt.skipsPrompt, state.isFreshLittleArx(showing: presentation.link.sourceTabID) {
+					state.appLinkPrompt?.closesSourceAfter = true
+				}
 				return prompt.skipsPrompt ? .send(.appLinkPrompt(.start)) : .none
 			}
 
@@ -204,6 +243,10 @@ internal struct AppLinkRouting {
 					return .none
 				}
 
+				Pullback(\.appLinkPrompt.delegate.closeSource) { state, tabID in
+					state.closeAppLinkSource(tabID)
+				}
+
 				Pullback(\.appLinkPrompt.delegate.finished) { state in
 					state.appLinkPrompt = nil
 					return .none
@@ -222,6 +265,32 @@ internal struct AppLinkRouting {
 	private func openApp(_ url: URL) -> Effect<Action> {
 		.run { [appLinks] _ in
 			_ = await appLinks.openApp(url, nil)
+		}
+	}
+
+	/// Whether `url` is on `origin`, the site that asked: scheme, host and port.
+	internal static func isSameSite(
+		_ url: URL?,
+		as origin: String?
+	) -> Bool {
+		guard
+			let url,
+			let origin,
+			let asked = URL(string: origin),
+			let scheme = url.scheme?.lowercased(),
+			let host = url.host()?.lowercased()
+		else { return false }
+
+		return scheme == asked.scheme?.lowercased()
+		&& host == asked.host()?.lowercased()
+		&& (url.port ?? Self.defaultPort(scheme)) == (asked.port ?? Self.defaultPort(scheme))
+	}
+
+	private static func defaultPort(_ scheme: String) -> Int? {
+		switch scheme {
+		case "https": 443
+		case "http": 80
+		default: nil
 		}
 	}
 
