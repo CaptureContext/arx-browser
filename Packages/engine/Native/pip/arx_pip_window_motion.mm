@@ -310,9 +310,31 @@ bool SameFrame(NSRect a, NSRect b) {
   content.layer.cornerRadius = arx_pip::kCornerRadius;
   content.layer.cornerCurve = kCACornerCurveContinuous;
   content.layer.masksToBounds = YES;
-  // The shadow follows the rounded content.
+
+  // DEV-1396: the window's frame view behind the content and its background
+  // are square, and an edge drawn along them showed past the rounded corners.
+  // The frame view is rounded and clipped the same way, and the background is
+  // clear, so the window is only its rounded content.
+  NSView* frameView = content.superview;
+  if (frameView) {
+    frameView.wantsLayer = YES;
+    frameView.layer.cornerRadius = arx_pip::kCornerRadius;
+    frameView.layer.cornerCurve = kCACornerCurveContinuous;
+    frameView.layer.masksToBounds = YES;
+  }
+  window.opaque = NO;
+  window.backgroundColor = NSColor.clearColor;
+
+  // The shadow follows the rounded content: AppKit reads its shape from what
+  // the window shows, so it's read again once the content has drawn, rather
+  // than kept from the square window Chromium first showed.
   window.hasShadow = YES;
   [window invalidateShadow];
+  __weak NSWindow* weakWindow = window;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 200 * NSEC_PER_MSEC),
+                 dispatch_get_main_queue(), ^{
+                   [weakWindow invalidateShadow];
+                 });
 }
 
 #pragma mark - Events
