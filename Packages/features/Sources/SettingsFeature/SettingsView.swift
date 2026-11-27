@@ -449,47 +449,55 @@ public struct SettingsView: View {
 		}
 	}
 
-	/// A page inside a pane replaces it under a Back bar; every pane scrolls whole.
-	@ViewBuilder
+	/// A page inside a pane slides in over it under a Back bar, and a swipe takes it back
+	/// (DEV-1388); every pane scrolls whole.
 	private var detail: some View {
-		if let page = store.page, page.category == store.category {
-			ScrollView {
-				pageContent(page)
-					.frame(maxWidth: 620, alignment: .leading)
-					.padding(.horizontal, 24)
-					.padding(.top, SettingsMetrics.contentTopInset)
-					.padding(.bottom, 16)
-					.frame(maxWidth: .infinity)
-			}
-			.arxScrollBar(background: SettingsBarStyle.paneBarBackground) { subpageBar(page) }
+		SettingsPageStack(
+			page: store.page.flatMap { $0.category == store.category ? $0 : nil },
+			goBack: { store.send(.ui(.pagePresented(nil))) },
+			pane: { paneLayer },
+			page: { page in pageLayer(page) }
+		)
+	}
 
-			// ← goes back once a row was opened from the keyboard, like ⌘[ on the Back tile; a
-			// field that has focus keeps its arrows.
-			.focusable()
-			.focusEffectDisabled()
-			.focused($isPageFocused)
-			.onKeyPress(.leftArrow) {
-				guard isPageFocused else { return .ignored }
-
-				store.send(.ui(.pagePresented(nil)))
-				return .handled
-			}
-			.onAppear { isPageFocused = true }
-			.id(page)
-
-		} else {
-			ScrollViewReader { proxy in
-				paneScrollView
-					.task(id: store.highlightedAnchor) {
-						guard let anchor = store.highlightedAnchor else { return }
-
-						// Once the pane has laid out, in case the result switched panes.
-						try? await Task.sleep(for: .milliseconds(60))
-						withAnimation(.smooth) { proxy.scrollTo(anchor, anchor: anchor.scrollAlignment) }
-					}
-			}
-			.environment(\.settingsHighlightedAnchor, store.highlightedAnchor)
+	private func pageLayer(_ page: SettingsPage) -> some View {
+		ScrollView {
+			pageContent(page)
+				.frame(maxWidth: 620, alignment: .leading)
+				.padding(.horizontal, 24)
+				.padding(.top, SettingsMetrics.contentTopInset)
+				.padding(.bottom, 16)
+				.frame(maxWidth: .infinity)
 		}
+		.arxScrollBar(background: SettingsBarStyle.paneBarBackground) { subpageBar(page) }
+
+		// ← goes back once a row was opened from the keyboard, like ⌘[ on the Back tile; a
+		// field that has focus keeps its arrows.
+		.focusable()
+		.focusEffectDisabled()
+		.focused($isPageFocused)
+		.onKeyPress(.leftArrow) {
+			guard isPageFocused else { return .ignored }
+
+			store.send(.ui(.pagePresented(nil)))
+			return .handled
+		}
+		.onAppear { isPageFocused = true }
+		.id(page)
+	}
+
+	private var paneLayer: some View {
+		ScrollViewReader { proxy in
+			paneScrollView
+				.task(id: store.highlightedAnchor) {
+					guard let anchor = store.highlightedAnchor else { return }
+
+					// Once the pane has laid out, in case the result switched panes.
+					try? await Task.sleep(for: .milliseconds(60))
+					withAnimation(.smooth) { proxy.scrollTo(anchor, anchor: anchor.scrollAlignment) }
+				}
+		}
+		.environment(\.settingsHighlightedAnchor, store.highlightedAnchor)
 	}
 
 	private var location: SettingsLocation {
