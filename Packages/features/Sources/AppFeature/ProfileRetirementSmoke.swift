@@ -219,6 +219,13 @@ internal struct ProfileRetirementSmoke: Sendable {
 		}
 
 		if phase == .clearForImport { return try await runClearForImport(store: store, engine: engine) }
+		// Launch opens to the empty page (DEV-1234), which drops the seeded selection, so the
+		// survivor tab is opened here rather than by the window.
+		if engine.snapshot(Self.survivorTab) == nil {
+			guard let survivor = store.workspace.tabs[id: Self.survivorTab]
+			else { throw Failure.invalidReceipt }
+			try await engine.open(survivor)
+		}
 		try await wait {
 			store.settings.organization.retirementAvailable && engine.snapshot(Self.survivorTab)?.navigation.isLoading == false
 		}
