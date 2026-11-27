@@ -161,7 +161,7 @@ internal struct LittleWindowHeaderSnapshotTests {
 	private static var pagePicture: some View { pagePicture(profile: "Personal") }
 
 	private static func pagePicture(profile: String) -> some View {
-		// Back can go; Forward has nowhere to go, so it's disabled.
+		// Back can go; Forward has nowhere to go, so it's hidden (DEV-1395).
 		PagePictureInPictureHeader(
 			url: url,
 			isLoading: false,

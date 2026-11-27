@@ -28,9 +28,16 @@ public struct LittleWindowHeader<
 		/// Little Arx: Back only, and only once there is somewhere to go back to.
 		case back((() -> Void)?)
 
-		/// Page PiP: Back and Forward, each disabled while there's nowhere to go, as a browser
-		/// window's.
+		/// Page PiP: Back and Forward, each shown only while there's somewhere to go (DEV-1395).
 		case backAndForward(back: (() -> Void)?, forward: (() -> Void)?)
+
+		/// Which buttons show, for the fade between them.
+		fileprivate var shown: [Bool] {
+			switch self {
+			case let .back(back): [back != nil]
+			case let .backAndForward(back, forward): [back != nil, forward != nil]
+			}
+		}
 	}
 
 	private let leading: Leading
@@ -104,6 +111,7 @@ public struct LittleWindowHeader<
 		.padding(.horizontal, 8)
 		.frame(height: BrowserMetrics.LittleArx.toolbarHeight)
 		.background { dragArea }
+		.animation(.easeOut(duration: 0.15), value: history.shown)
 	}
 
 	/// The window's buttons in a slot of their width, or Return to Tab in its own button's width,
@@ -152,8 +160,8 @@ public struct LittleWindowHeader<
 			if let onBack { historyButton(.back, action: onBack) }
 
 		case let .backAndForward(onBack, onForward):
-			historyButton(.back, action: onBack)
-			historyButton(.forward, action: onForward)
+			if let onBack { historyButton(.back, action: onBack).transition(.opacity) }
+			if let onForward { historyButton(.forward, action: onForward).transition(.opacity) }
 		}
 	}
 
@@ -332,8 +340,8 @@ public struct PagePictureInPictureHeader<ProfilePicker: View, DragArea: View>: V
 
 	/// - Parameters:
 	///   - onCloseTab: Closes the window and its tab (DEV-1345); `nil` shows no Close.
-	///   - onBack: `nil` while there's nowhere to go back to, which disables Back.
-	///   - onForward: `nil` while there's nowhere to go forward to, which disables Forward.
+	///   - onBack: `nil` while there's nowhere to go back to, which hides Back.
+	///   - onForward: `nil` while there's nowhere to go forward to, which hides Forward.
 	///   - onActivate: Edits the address, on a click on it; `nil` leaves it showing only.
 	///   - readingMode: The page's reading mode, where the window can show the article.
 	///   - translation: Translation Available and its popover.
