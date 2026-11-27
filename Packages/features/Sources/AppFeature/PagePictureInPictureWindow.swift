@@ -99,7 +99,11 @@ internal final class PagePictureInPicturePanel: NSPanel, PagePictureInPictureMov
 		let handles = controlDrag.filter(
 			event,
 			in: self,
-			header: .init(height: BrowserMetrics.LittleArx.toolbarHeight),
+			header: .init(
+				height: BrowserMetrics.LittleArx.toolbarHeight,
+				sideBand: PagePictureInPictureResize.sideBand,
+				topBand: PagePictureInPictureResize.band
+			),
 			send: { super.sendEvent($0) },
 			move: { [pictureInPictureMover] event, start in pictureInPictureMover?.track(event, from: start) }
 		)
@@ -212,8 +216,9 @@ internal struct PagePictureInPictureContent: View {
 
 /// What Page PiP's window shows (DEV-1105): Little Arx's window, its header with Return to Tab
 /// where the window's buttons would be, Back and Forward, the space picker (DEV-1184) or Little
-/// Arx's profile picker, and no "Open in", above the page in Little Arx's card. The header is outside the page, which keeps
-/// every click.
+/// Arx's profile picker, and no "Open in", above the page in Little Arx's card. The header is
+/// outside the page, which keeps every click; while the pointer is away it fades with the window
+/// around the page, which stays where it is (DEV-1389).
 internal struct PagePictureInPictureView: View {
 	internal let tabID: BrowserCore.Tab.ID
 	internal let surface: BrowserSurfaceClient
@@ -248,59 +253,58 @@ internal struct PagePictureInPictureView: View {
 	@State
 	private var hideTask: Task<Void, Never>?
 
+	@State
+	private var window: NSWindow?
+
 	internal var body: some View {
 		ZStack(alignment: .top) {
+			// Little Arx's window around the page: its header above the page and a thin frame
+			// around it. While the pointer is away both fade, and only the page shows, where it
+			// was (DEV-1389).
 			BrowserChromeBackground(textured: true, isTranslucent: TranslucentChrome.isEnabledForThisLaunch)
-			ZStack(alignment: .top) {
-				BrowserSurface(tabID: tabID, client: surface)
-				if let notice {
-					notice
-				}
-			}
-
-			// A card on the chrome, as Little Arx's page, filling the window: the header floats
-			// over its top while the pointer is over the window (DEV-1389).
-			.browserPageCard(cornerRadius: BrowserMetrics.LittleArx.pageCornerRadius)
-			.padding(BrowserMetrics.LittleArx.pageInset)
-			PagePictureInPictureHeader(
-				url: url,
-				isLoading: isLoading,
-				onReturnToTab: onReturnToTab,
-				onCloseTab: onCloseTab,
-				onBack: onBack,
-				onForward: onForward,
-				onActivate: onActivate,
-				onCopy: onCopy,
-				profilePicker: {
-					if let spaces {
-						PagePictureInPictureSpacePicker(
-							options: spaces.options,
-							currentID: spaces.current,
-							onSelect: onSelectSpace
-						)
-					} else {
-						LittleWindowProfilePicker(
-							options: profiles.options,
-							currentID: profiles.current,
-							onSelect: onSelectProfile
-						)
-					}
-				},
-				dragArea: { PagePictureInPictureDragArea() }
-			)
-			.background {
-				BrowserChromeBackground(
-					textured: true,
-					isTranslucent: TranslucentChrome.isEnabledForThisLaunch,
-					blending: .withinWindow
+				.opacity(showsHeader ? 1 : 0)
+			VStack(spacing: 0) {
+				PagePictureInPictureHeader(
+					url: url,
+					isLoading: isLoading,
+					onReturnToTab: onReturnToTab,
+					onCloseTab: onCloseTab,
+					onBack: onBack,
+					onForward: onForward,
+					onActivate: onActivate,
+					onCopy: onCopy,
+					profilePicker: {
+						if let spaces {
+							PagePictureInPictureSpacePicker(
+								options: spaces.options,
+								currentID: spaces.current,
+								onSelect: onSelectSpace
+							)
+						} else {
+							LittleWindowProfilePicker(
+								options: profiles.options,
+								currentID: profiles.current,
+								onSelect: onSelectProfile
+							)
+						}
+					},
+					dragArea: { PagePictureInPictureDragArea() }
 				)
+				.opacity(showsHeader ? 1 : 0)
+				.offset(y: showsHeader ? 0 : -BrowserMetrics.PagePictureInPictureChrome.hiddenOffset)
+				.allowsHitTesting(showsHeader)
+				ZStack(alignment: .top) {
+					BrowserSurface(tabID: tabID, client: surface)
+					if let notice {
+						notice
+					}
+				}
+				.browserPageCard(cornerRadius: BrowserMetrics.LittleArx.pageCornerRadius)
+				.padding([.horizontal, .bottom], BrowserMetrics.LittleArx.pageInset)
 			}
-			.opacity(showsHeader ? 1 : 0)
-			.offset(y: showsHeader ? 0 : -BrowserMetrics.PagePictureInPictureChrome.hiddenOffset)
-			.allowsHitTesting(showsHeader)
 		}
 		.background {
-			PagePictureInPicturePointerTracker { isPointerInside = $0 }
+			PagePictureInPicturePointerTracker(onChange: { isPointerInside = $0 }, onWindow: { window = $0 })
 		}
 		.onChange(of: isPointerInside, initial: true) { _, inside in pointerMoved(inside: inside) }
 		.clipShape(.rect(cornerRadius: PagePictureInPicturePanel.cornerRadius, style: .continuous))
@@ -315,14 +319,22 @@ extension PagePictureInPictureView {
 	fileprivate func pointerMoved(inside: Bool) {
 		hideTask?.cancel()
 		guard !inside, !PagePictureInPictureHeaderVisibility.isAlwaysShown else {
-			withAnimation(.easeOut(duration: 0.15)) { showsHeader = true }
+			withAnimation(.easeOut(duration: 0.15)) { showsHeader = true } completion: { refreshShadow() }
 			return
 		}
 		hideTask = Task { @MainActor in
 			try? await Task.sleep(for: .seconds(BrowserMetrics.PagePictureInPictureChrome.hideDelay))
 			guard !Task.isCancelled else { return }
-			withAnimation(.easeInOut(duration: 0.25)) { showsHeader = false }
+			withAnimation(.easeInOut(duration: 0.25)) { showsHeader = false } completion: { refreshShadow() }
 		}
+	}
+}
+
+extension PagePictureInPictureView {
+	/// The window's shadow follows what it shows: the whole window with its header, or the page
+	/// alone.
+	fileprivate func refreshShadow() {
+		window?.invalidateShadow()
 	}
 }
 
@@ -339,6 +351,9 @@ internal enum PagePictureInPictureHeaderVisibility {
 internal struct PagePictureInPicturePointerTracker: NSViewRepresentable {
 	internal let onChange: @MainActor (Bool) -> Void
 
+	/// The window it's in, once it's in one.
+	internal var onWindow: @MainActor (NSWindow?) -> Void = { _ in }
+
 	internal func makeNSView(context: Context) -> TrackerView {
 		TrackerView(onChange: onChange)
 	}
@@ -348,10 +363,18 @@ internal struct PagePictureInPicturePointerTracker: NSViewRepresentable {
 		context: Context
 	) {
 		view.onChange = onChange
+		view.onWindow = onWindow
 	}
 
 	internal final class TrackerView: NSView {
 		internal var onChange: @MainActor (Bool) -> Void
+		internal var onWindow: @MainActor (NSWindow?) -> Void = { _ in }
+
+		internal override func viewDidMoveToWindow() {
+			super.viewDidMoveToWindow()
+			let window = window
+			DispatchQueue.main.async { [weak self] in self?.onWindow(window) }
+		}
 
 		internal init(onChange: @escaping @MainActor (Bool) -> Void) {
 			self.onChange = onChange
@@ -411,14 +434,15 @@ internal struct PagePictureInPictureDragArea: NSViewRepresentable {
 
 			let width = window.frame.width
 			let band = PagePictureInPictureResize.band
+			let side = PagePictureInPictureResize.sideBand
 			let corner = PagePictureInPictureResize.corner
 			let height = bounds.height
 			let rects: [(CGRect, PagePictureInPictureResize)] = [
 				(.init(x: 0, y: 0, width: corner, height: band), .topLeft),
 				(.init(x: corner, y: 0, width: width - corner * 2, height: band), .top),
 				(.init(x: width - corner, y: 0, width: corner, height: band), .topRight),
-				(.init(x: 0, y: band, width: band, height: max(height - band, 0)), .left),
-				(.init(x: width - band, y: band, width: band, height: max(height - band, 0)), .right),
+				(.init(x: 0, y: band, width: side, height: max(height - band, 0)), .left),
+				(.init(x: width - side, y: band, width: side, height: max(height - band, 0)), .right),
 			]
 			for (rect, edge) in rects {
 				// From the window's top edge, in this view's coordinates.
