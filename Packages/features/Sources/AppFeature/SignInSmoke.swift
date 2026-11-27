@@ -530,13 +530,22 @@ internal final class SignInSmoke {
 	}
 
 	/// Appends the exact encoded reply, including image data, before it is inspected.
+	/// A sign-in call follows the user inside the call for up to 15 seconds before it answers
+	/// with the latest status, for a client that doesn't hear progress, as this one doesn't
+	/// (DEV-1024, `BrowserMCPServer.userWaitLimit`). Its reply is waited for longer than that.
+	private static let signInDeadline: Duration = .seconds(20)
+
 	private func record(
 		_ session: AutomationSmokeSession,
 		_ call: Call
 	) async throws -> CallTool.Result {
 		let result: CallTool.Result
 		do {
-			result = try await session.rawCall(call.name, arguments: call.arguments)
+			result = try await session.rawCall(
+				call.name,
+				arguments: call.arguments,
+				deadline: call.name == "browser_sign_in" ? Self.signInDeadline : AutomationSmokeSession.replyDeadline
+			)
 		} catch {
 			emit("ARX_SIGN_IN_HELPER_ERROR phase=\(phase) tool=\(call.name)")
 			throw error
