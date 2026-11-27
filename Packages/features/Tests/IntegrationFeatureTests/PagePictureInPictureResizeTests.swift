@@ -11,24 +11,26 @@ internal struct PagePictureInPictureResizeTests {
 	@Test
 	internal func theTopStripResizesAndTheHeaderBelowItMoves() {
 		expectNoDifference(PagePictureInPictureResize.edge(fromTop: 0, x: 200, width: 480), .top)
-		expectNoDifference(PagePictureInPictureResize.edge(fromTop: 4, x: 200, width: 480), .top)
+		expectNoDifference(PagePictureInPictureResize.edge(fromTop: 6, x: 200, width: 480), .top)
 		expectNoDifference(PagePictureInPictureResize.edge(fromTop: 2, x: 3, width: 480), .topLeft)
 		expectNoDifference(PagePictureInPictureResize.edge(fromTop: 2, x: 476, width: 480), .topRight)
 
 		// The header under the strip moves the window, and a press outside it is nothing of this.
-		#expect(PagePictureInPictureResize.edge(fromTop: 5, x: 200, width: 480) == nil)
+		#expect(PagePictureInPictureResize.edge(fromTop: 7, x: 200, width: 480) == nil)
 		#expect(PagePictureInPictureResize.edge(fromTop: 22, x: 200, width: 480) == nil)
 		#expect(PagePictureInPictureResize.edge(fromTop: -1, x: 200, width: 480) == nil)
 	}
 
-	/// DEV-1394: the sides beside the header resize where the resize cursor shows, instead of
-	/// moving the window.
+	/// DEV-1394: the header's padding around its controls resizes, so the resize cursor's edge never
+	/// moves the window; only a press among the controls does.
 	@Test
-	internal func theSidesBesideTheHeaderResize() {
+	internal func theHeadersPaddingResizes() {
+		#expect(PagePictureInPictureResize.band == 7)
 		expectNoDifference(PagePictureInPictureResize.edge(fromTop: 20, x: 2, width: 480), .left)
-		expectNoDifference(PagePictureInPictureResize.edge(fromTop: 20, x: 477, width: 480), .right)
-		#expect(PagePictureInPictureResize.edge(fromTop: 20, x: 5, width: 480) == nil)
-		#expect(PagePictureInPictureResize.edge(fromTop: 20, x: 475, width: 480) == nil)
+		expectNoDifference(PagePictureInPictureResize.edge(fromTop: 20, x: 7, width: 480), .left)
+		expectNoDifference(PagePictureInPictureResize.edge(fromTop: 20, x: 473, width: 480), .right)
+		#expect(PagePictureInPictureResize.edge(fromTop: 20, x: 8, width: 480) == nil)
+		#expect(PagePictureInPictureResize.edge(fromTop: 20, x: 472, width: 480) == nil)
 
 		let start = CGRect(x: 100, y: 100, width: 480, height: 345)
 		let minimum = CGSize(width: 300, height: 201)

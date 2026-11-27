@@ -140,14 +140,24 @@ extension WindowControlDrag {
 		/// person is typing in never moves the window.
 		public var dragsFieldsBesideText: Bool
 
+		/// How far in from a resizable window's sides and its top edge presses resize rather than
+		/// move it: AppKit's resize band, or the header's own padding where its window resizes
+		/// from there itself (Page PiP, DEV-1394).
+		public var sideBand: CGFloat
+		public var topBand: CGFloat
+
 		public init(
 			height: CGFloat,
 			isHidden: Bool = false,
-			dragsFieldsBesideText: Bool = false
+			dragsFieldsBesideText: Bool = false,
+			sideBand: CGFloat = WindowControlDrag.resizeBand,
+			topBand: CGFloat = WindowControlDrag.resizeBand
 		) {
 			self.height = height
 			self.isHidden = isHidden
 			self.dragsFieldsBesideText = dragsFieldsBesideText
+			self.sideBand = sideBand
+			self.topBand = topBand
 		}
 	}
 
@@ -291,7 +301,9 @@ extension WindowControlDrag {
 				x: point.x,
 				width: content.bounds.width,
 				headerHeight: header.height,
-				isResizable: window.styleMask.contains(.resizable)
+				isResizable: window.styleMask.contains(.resizable),
+				sideBand: header.sideBand,
+				topBand: header.topBand
 			)
 		else { return .off }
 
@@ -315,7 +327,9 @@ extension WindowControlDrag {
 		x: CGFloat,
 		width: CGFloat,
 		headerHeight: CGFloat,
-		isResizable: Bool
+		isResizable: Bool,
+		sideBand: CGFloat = resizeBand,
+		topBand: CGFloat = resizeBand
 	) -> Bool {
 		guard
 			fromTop >= 0,
@@ -325,7 +339,7 @@ extension WindowControlDrag {
 		else { return false }
 		guard isResizable else { return true }
 
-		return fromTop >= resizeBand && x >= resizeBand && x <= width - resizeBand
+		return fromTop >= topBand && x >= sideBand && x <= width - sideBand
 	}
 
 	/// The text view or text field `view` belongs to, if it's part of one.

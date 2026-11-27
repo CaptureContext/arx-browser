@@ -1,4 +1,5 @@
 import AppKit
+import AppUI
 
 /// Resizing Page PiP from its header's edges: the top edge and top corners (DEV-1342), and the
 /// sides beside the header (DEV-1394). The header fills the top of the window and moves it, so
@@ -12,9 +13,12 @@ internal enum PagePictureInPictureResize: Equatable, Sendable {
 	case left
 	case right
 
-	/// How far down from the top edge a press resizes, and how far in from a side a press in
-	/// that strip counts as the corner.
-	internal static let band: CGFloat = 5
+	/// How far down from the top edge, and in from a side, a press resizes: the header's own
+	/// padding around its controls, so only a press among them moves the window and the resize
+	/// cursor's edge never does (DEV-1394). And how far in from a side a press in the top strip
+	/// counts as the corner.
+	internal static let band: CGFloat = (BrowserMetrics.LittleArx.toolbarHeight - BrowserMetrics.LittleArx.addressHeight) / 2
+	internal static let sideBand: CGFloat = 8
 	internal static let corner: CGFloat = 14
 
 	/// Which edge a press on the header resizes, `fromTop` points below the window's top edge and
@@ -31,8 +35,8 @@ internal enum PagePictureInPictureResize: Equatable, Sendable {
 			if x > width - corner { return .topRight }
 			return .top
 		}
-		if x < band { return .left }
-		if x > width - band { return .right }
+		if x < sideBand { return .left }
+		if x > width - sideBand { return .right }
 		return nil
 	}
 
