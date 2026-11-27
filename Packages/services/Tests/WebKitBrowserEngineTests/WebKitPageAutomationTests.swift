@@ -39,6 +39,61 @@ internal struct WebKitPageAutomationTests {
 	</body></html>
 	"""
 
+	private static let drag = """
+	<!doctype html><html><head><title>Drag</title></head><body style="margin:0">
+	<div id=card draggable=true aria-label="Card" tabindex=0 style="width:80px;height:40px">Card</div>
+	<div id=done aria-label="Done" tabindex=0 style="margin-top:100px;width:200px;height:100px">Done</div>
+	<div id=handle aria-label="Handle" tabindex=0 style="width:40px;height:40px">Handle</div>
+	<script>
+	const card = document.getElementById('card');
+	const done = document.getElementById('done');
+	card.addEventListener('dragstart', (event) => event.dataTransfer.setData('text/plain', 'card'));
+	done.addEventListener('dragover', (event) => event.preventDefault());
+	done.addEventListener('drop', (event) => { event.preventDefault(); document.title = 'dropped:' + event.dataTransfer.getData('text/plain'); });
+	const handle = document.getElementById('handle');
+	let moves = 0;
+	handle.addEventListener('mousedown', () => {
+		const move = () => { moves += 1; handle.dataset.moves = String(moves); };
+		const up = (event) => {
+			handle.dataset.up = event.clientX + ',' + event.clientY;
+			document.removeEventListener('mousemove', move);
+			document.removeEventListener('mouseup', up);
+		};
+		document.addEventListener('mousemove', move);
+		document.addEventListener('mouseup', up);
+	});
+	</script></body></html>
+	"""
+
+	private static let upload = """
+	<!doctype html><html><head><title>Upload</title></head><body>
+	<input id=attachments type=file multiple aria-label="Attachments">
+	<input id=avatar type=file aria-label="Avatar">
+	<button>Send</button>
+	<script>
+	for (const input of document.querySelectorAll('input')) {
+		input.addEventListener('change', () => {
+			document.title = 'files:' + Array.from(input.files, (file) => file.name + '=' + file.size).join(',');
+		});
+	}
+	</script></body></html>
+	"""
+
+	private static let frames = """
+	<!doctype html><html><head><title>Frames</title></head><body>
+	<iframe id=same aria-label="Same" srcdoc="<button onclick=&quot;top.document.title = 'same clicked'&quot;>Inside</button>"></iframe>
+	<iframe id=other aria-label="Other"></iframe>
+	<script>
+	document.getElementById('other').src = location.href.replace('127.0.0.1', 'localhost').replace('/frames', '/child');
+	</script></body></html>
+	"""
+
+	private static let child = """
+	<!doctype html><html><head><title>Child</title></head><body>
+	<button onclick="this.textContent = 'Pressed'">Elsewhere</button>
+	</body></html>
+	"""
+
 	private static let long = """
 	<!doctype html><html><head><title>Long</title></head><body style="margin:0">
 	<button id=top>Top</button><div style="height:5000px">Tall</div></body></html>
@@ -58,7 +113,14 @@ internal struct WebKitPageAutomationTests {
 	}
 
 	private func loaded(_ path: String = "/form") async throws -> Loaded {
-		let server = try LoopbackPageServer(pages: ["/form": Self.form, "/long": Self.long])
+		let server = try LoopbackPageServer(pages: [
+			"/form": Self.form,
+			"/long": Self.long,
+			"/drag": Self.drag,
+			"/upload": Self.upload,
+			"/frames": Self.frames,
+			"/child": Self.child,
+		])
 		let base = try await server.start()
 		let fixture = RouterFixture()
 		fixture.preferences = .init(sites: ["127.0.0.1"])
@@ -100,12 +162,14 @@ internal struct WebKitPageAutomationTests {
 		formValues: Bool = false,
 		bounds: Bool = false,
 		maximumNodes: Int = 256,
-		windowStart: Int = 0
+		windowStart: Int = 0,
+		frameID: String? = nil
 	) async throws -> AutomationInspectionResult {
 		let request = AutomationInspectionRequest(
 			targetID: loaded.tab.id.rawValue,
 			expectedRevision: revision,
 			maximumNodes: maximumNodes,
+			frameID: frameID,
 			windowStart: windowStart,
 			includesFormValues: formValues,
 			includesBounds: bounds
@@ -341,22 +405,182 @@ internal struct WebKitPageAutomationTests {
 	}
 
 	@Test
-	internal func dragAndUploadAreRefused() async throws {
-		let loaded = try await loaded()
+	internal func dragDropsADraggableOntoItsDestination() async throws {
+		let loaded = try await loaded("/drag")
 		defer { loaded.server.stop() }
 
 		let result = try await inspect(loaded)
 		let drag = await loaded.clients.interaction.formAuthorized(
 			.init(
-				target: target(result, try reference(result, named: "Go now")),
+				target: target(result, try reference(result, named: "Card")),
 				kind: .drag,
 				value: "",
-				pointer: .init(destinationPoint: .init(x: 10, y: 10))
+				pointer: .init(destinationReference: try reference(result, named: "Done"), steps: 4)
 			),
 			result
 		) { true }
-		#expect(drag.disposition == .notDispatched)
-		#expect(drag.failure == .unsupported)
+		#expect(drag.disposition == .dispatched)
+		#expect(drag.failure == nil)
+		#expect(try await evaluate("document.title", on: loaded.page) == "dropped:card")
+	}
+
+	@Test
+	internal func dragMovesAMouseDrivenHandleToAPoint() async throws {
+		let loaded = try await loaded("/drag")
+		defer { loaded.server.stop() }
+
+		let result = try await inspect(loaded)
+		let drag = await loaded.clients.interaction.formAuthorized(
+			.init(
+				target: target(result, try reference(result, named: "Handle")),
+				kind: .drag,
+				value: "",
+				pointer: .init(destinationPoint: .init(x: 400, y: 300), steps: 3)
+			),
+			result
+		) { true }
+		#expect(drag.disposition == .dispatched)
+		#expect(try await evaluate("document.getElementById('handle').dataset.moves", on: loaded.page) == "3")
+		#expect(try await evaluate("document.getElementById('handle').dataset.up", on: loaded.page) == "400,300")
+	}
+
+	@Test
+	internal func childFramesAreReadAndActedInByTheirFrameID() async throws {
+		let loaded = try await loaded("/frames")
+		defer { loaded.server.stop() }
+
+		// Both frames have loaded once each tells Arx it exists.
+		var main = try await inspect(loaded)
+		for _ in 0 ..< 100 where main.snapshot.nodes.filter({ $0.frame != nil }).count < 2 {
+			try await Task.sleep(for: .milliseconds(50))
+			main = try await inspect(loaded)
+		}
+		let same = try #require(main.snapshot.nodes.first { $0.name == "Same" }?.frame)
+		let other = try #require(main.snapshot.nodes.first { $0.name == "Other" }?.frame)
+		#expect(same != other)
+		#expect(same != main.snapshot.frameID)
+		#expect(!main.snapshot.nodes.contains { $0.name == "Inside" })
+
+		// A same-site frame.
+		let inside = try await inspect(loaded, frameID: same)
+		#expect(inside.snapshot.frameID == same)
+		let click = await loaded.clients.interaction.clickAuthorized(
+			target(inside, try reference(inside, named: "Inside")),
+			inside
+		) { true }
+		#expect(click.disposition == .dispatched)
+		try await waitFor { try await evaluate("document.title", on: loaded.page) == "same clicked" }
+
+		// Another origin's frame.
+		var elsewhere = try await inspect(loaded, frameID: other)
+		let press = await loaded.clients.interaction.clickAuthorized(
+			target(elsewhere, try reference(elsewhere, named: "Elsewhere")),
+			elsewhere
+		) { true }
+		#expect(press.disposition == .dispatched)
+		elsewhere = try await inspect(loaded, frameID: other)
+		#expect(elsewhere.snapshot.nodes.contains { $0.name == "Pressed" })
+
+		// The main frame's snapshot is still its own after the frames' reads, and a frame that
+		// isn't there is stale.
+		main = try await inspect(loaded)
+		#expect(main.snapshot.nodes.contains { $0.name == "Same" })
+		await #expect(throws: AutomationFailure.staleTarget) {
+			_ = try await inspect(loaded, frameID: String(repeating: "0", count: 32))
+		}
+	}
+
+	@Test
+	internal func uploadHandsTheFilesToTheInputWithoutAPanel() async throws {
+		let loaded = try await loaded("/upload")
+		defer { loaded.server.stop() }
+		let folder = FileManager.default.temporaryDirectory.appending(path: "arx-upload-\(UUID().uuidString)")
+		try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+		defer { try? FileManager.default.removeItem(at: folder) }
+		let first = folder.appending(path: "notes.txt")
+		let second = folder.appending(path: "more.txt")
+		try Data("hello".utf8).write(to: first)
+		try Data("world!".utf8).write(to: second)
+
+		var result = try await inspect(loaded)
+		let uploaded = await loaded.clients.interaction.formAuthorized(
+			.init(
+				target: target(result, try reference(result, named: "Attachments")),
+				kind: .upload,
+				value: "",
+				values: [first.path, second.path]
+			),
+			result
+		) { true }
+		#expect(uploaded.disposition == .dispatched)
+		#expect(uploaded.failure == nil)
+		try await waitFor { try await evaluate("document.title", on: loaded.page) == "files:notes.txt=5,more.txt=6" }
+
+		// One input takes one file, and a path that isn't there takes none.
+		result = try await inspect(loaded)
+		let tooMany = await loaded.clients.interaction.formAuthorized(
+			.init(
+				target: target(result, try reference(result, named: "Avatar")),
+				kind: .upload,
+				value: "",
+				values: [first.path, second.path]
+			),
+			result
+		) { true }
+		#expect(tooMany.disposition == .notDispatched)
+		#expect(tooMany.failure == .invalidValue)
+
+		result = try await inspect(loaded)
+		let missing = await loaded.clients.interaction.formAuthorized(
+			.init(
+				target: target(result, try reference(result, named: "Avatar")),
+				kind: .upload,
+				value: "",
+				values: [folder.appending(path: "absent.png").path]
+			),
+			result
+		) { true }
+		#expect(missing.failure == .invalidValue)
+
+		// Anything but a file input isn't uploaded to.
+		result = try await inspect(loaded)
+		let button = await loaded.clients.interaction.formAuthorized(
+			.init(
+				target: target(result, try reference(result, named: "Send")),
+				kind: .upload,
+				value: "",
+				values: [first.path]
+			),
+			result
+		) { true }
+		#expect(button.failure == .unsupportedControl)
+	}
+
+	@Test
+	internal func uploadAnswersTheChooserTheAgentsClickOpened() async throws {
+		let loaded = try await loaded("/upload")
+		defer { loaded.server.stop() }
+		let file = FileManager.default.temporaryDirectory.appending(path: "arx-upload-\(UUID().uuidString).txt")
+		try Data("abc".utf8).write(to: file)
+		defer { try? FileManager.default.removeItem(at: file) }
+
+		// A windowless page's chooser waits for the agent rather than a panel.
+		_ = try await evaluate("(document.getElementById('avatar').click(), 'opened')", on: loaded.page)
+		try await waitFor { loaded.page.fileChooser != nil }
+
+		let result = try await inspect(loaded)
+		let uploaded = await loaded.clients.interaction.formAuthorized(
+			.init(
+				target: target(result, try reference(result, named: "Avatar")),
+				kind: .upload,
+				value: "",
+				values: [file.path]
+			),
+			result
+		) { true }
+		#expect(uploaded.disposition == .dispatched)
+		try await waitFor { loaded.page.fileChooser == nil }
+		try await waitFor { try await evaluate("document.title", on: loaded.page)?.hasPrefix("files:arx-upload-") == true }
 	}
 
 	@Test

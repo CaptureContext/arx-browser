@@ -106,7 +106,12 @@ extension PageEngineRouter {
 				else { throw AutomationFailure.staleTarget }
 
 				try snapshot.validate(for: request)
-				ledger.documents[source.tabID] = .init(revision: source.documentRevision, id: snapshot.documentID)
+				ledger.remember(
+					.init(revision: source.documentRevision, id: snapshot.documentID),
+					frameID: snapshot.frameID,
+					isChildFrame: page.automationFrames[snapshot.frameID] != nil,
+					in: source.tabID
+				)
 				return snapshot
 			},
 			documentIsCurrent: { [weak self] result in
@@ -115,7 +120,7 @@ extension PageEngineRouter {
 				}
 				return automationPage(result.source) != nil
 				&& !ledger.revokedScopes.contains(result.source.scopeID)
-				&& ledger.documents[result.source.tabID] == .init(
+				&& ledger.document(of: result.snapshot, in: result.source.tabID) == .init(
 					revision: result.source.documentRevision,
 					id: result.snapshot.documentID
 				)
@@ -161,11 +166,6 @@ extension PageEngineRouter {
 			formAuthorized: { [weak self] request, inspection, authorize in
 				guard let self, engine(inspection.source.tabID) == .webKit else {
 					return await chromium.formAuthorized(request, inspection, authorize)
-				}
-
-				// Nothing drags or chooses files in a WebKit page for an agent.
-				guard request.kind != .drag, request.kind != .upload else {
-					return .init(operationID: request.operationID, disposition: .notDispatched, failure: .unsupported)
 				}
 				let outcome = await act(
 					.form(request),
@@ -249,7 +249,7 @@ extension PageEngineRouter {
 			target.snapshotID == inspection.snapshot.snapshotID,
 			names,
 			let page = automationPage(inspection.source),
-			ledger.documents[inspection.source.tabID]?.id == inspection.snapshot.documentID
+			ledger.document(of: inspection.snapshot, in: inspection.source.tabID)?.id == inspection.snapshot.documentID
 		else { return refused(.staleReference) }
 
 		guard !ledger.revokedScopes.contains(inspection.source.scopeID) else { return refused(.denied) }
@@ -262,6 +262,7 @@ extension PageEngineRouter {
 		let outcome = await page.automationAct(
 			action,
 			scope: inspection.source.scopeID,
+			frameID: inspection.snapshot.frameID,
 			snapshotID: target.snapshotID,
 			reference: target.reference
 		)
@@ -407,8 +408,35 @@ private final class WebKitAutomationLedger {
 		}
 	}
 
-	/// The document each tab's latest read saw, so a result from an earlier one is stale.
+	/// The document each tab's latest read of its main frame saw, so a result from an earlier one
+	/// is stale.
 	var documents: [Tab.ID: Document] = [:]
+
+	/// The same for each child frame read (DEV-1375), by tab and frame ID.
+	var frameDocuments: [Tab.ID: [String: Document]] = [:]
+
+	/// Remembers the document a read saw, in the page's main frame or in a child frame.
+	func remember(
+		_ document: Document,
+		frameID: String,
+		isChildFrame: Bool,
+		in tab: Tab.ID
+	) {
+		if isChildFrame {
+			frameDocuments[tab, default: [:]][frameID] = document
+		} else {
+			documents[tab] = document
+		}
+	}
+
+	/// The document the latest read of a snapshot's frame saw.
+	func document(
+		of snapshot: PageInspectionSnapshot,
+		in tab: Tab.ID
+	) -> Document? {
+		frameDocuments[tab]?[snapshot.frameID] ?? documents[tab]
+	}
+
 	var revokedScopes: Set<UUID> = []
 
 	/// Every action's outcome by operation ID, for the app's lifetime: a retry returns it, and a

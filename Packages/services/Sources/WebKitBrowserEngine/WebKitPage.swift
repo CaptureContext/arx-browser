@@ -72,6 +72,21 @@ public final class WebKitPage: NSObject {
 	/// text (DEV-1363). Nil shows Arx's sheet; tests answer without a window.
 	internal var presentDialog: (@MainActor (WebKitPageDialog) async -> WebKitPageDialog.Answer)?
 
+	/// The JavaScript dialog the page is waiting on, for agents to read and answer (DEV-1375).
+	internal var pendingDialog: WebKitPendingDialog?
+
+	/// The child frames that told Arx they exist, for agents (DEV-1375).
+	internal var knownFrames: [WKFrameInfo] = []
+
+	/// The child frames of the latest read, by the ID agents know each by.
+	internal var automationFrames: [String: WKFrameInfo] = [:]
+
+	/// The file chooser the page is waiting on, for an agent's upload to answer (DEV-1375).
+	internal var fileChooser: WebKitPendingFileChooser?
+
+	/// The files an agent's upload hands the chooser its click opens; empty cancels it.
+	internal var armedUpload: [URL]?
+
 	/// A page's site icon from its profile's icons, as PNG data (DEV-1278), for the swipe's history
 	/// list; `mayFetch` lets a missing one be fetched from its site. Private pages have none: they
 	/// never read or fill the profile's icons.
@@ -216,6 +231,7 @@ public final class WebKitPage: NSObject {
 		webView.allowsMagnification = true
 		webView.autoresizingMask = [.width, .height]
 		watchTypedInput()
+		watchFrames()
 		watchMedia()
 		watchSiteAccess()
 		observe()
@@ -354,7 +370,14 @@ public final class WebKitPage: NSObject {
 
 	public func close() {
 		observations = []
+		pendingDialog?.cancel()
+		pendingDialog = nil
+		fileChooser?.finish(nil)
+		fileChooser = nil
+		armedUpload = nil
+		(webView as? WebKitPageView)?.windowWaiters = []
 		stopWatchingTypedInput()
+		stopWatchingFrames()
 		stopWatchingMedia()
 		stopWatchingSiteAccess()
 		webView.stopLoading()

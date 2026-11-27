@@ -1616,6 +1616,7 @@ extension ChromiumBrowserEngine {
 			self?.performOutsideMedia?(tabID, action, position) ?? false
 		}
 		service.readOutsidePosition = { [weak self] tabID in self?.outsideMediaPosition?(tabID) }
+		service.muteOutside = { [weak self] tabID, isMuted in self?.muteOutsideMedia?(tabID, isMuted) ?? false }
 		service.setOutside(outsideMedia)
 		service.start(events: runtime.mediaEvents(), activations: runtime.mediaActivations())
 		mediaService = service

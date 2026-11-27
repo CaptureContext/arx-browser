@@ -11,6 +11,19 @@ internal final class WebKitPageView: WKWebView {
 	/// Arx's back and forward swipe, which reads the view's scrolls first (DEV-1203).
 	internal var historySwipe: WebKitHistorySwipe?
 
+	/// What runs once the view is in a window: a dialog or file chooser waiting for one shows
+	/// there (DEV-1375).
+	internal var windowWaiters: [@MainActor () -> Void] = []
+
+	override internal func viewDidMoveToWindow() {
+		super.viewDidMoveToWindow()
+		guard window != nil, !windowWaiters.isEmpty else { return }
+
+		let waiters = windowWaiters
+		windowWaiters = []
+		for waiter in waiters { waiter() }
+	}
+
 	/// A tab switch or a move takes the view from its window: its swipe ends with it, list and all.
 	override internal func viewWillMove(toWindow newWindow: NSWindow?) {
 		if newWindow !== window { historySwipe?.invalidate() }

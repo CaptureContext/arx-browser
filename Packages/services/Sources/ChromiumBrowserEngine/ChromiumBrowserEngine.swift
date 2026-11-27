@@ -119,6 +119,9 @@ public final class ChromiumBrowserEngine {
 	/// target in seconds; false when the tab has none.
 	public var performOutsideMedia: (@MainActor @Sendable (Tab.ID, BrowserMediaSource.Action, Double?) -> Bool)?
 
+	/// Mutes or unmutes the tab playing an outside track that Chromium has no page for (DEV-1375).
+	public var muteOutsideMedia: (@MainActor @Sendable (Tab.ID, Bool) -> Bool)?
+
 	/// DEV-1366. Where the outside track of a tab Chromium has no page for (a WebKit page's) is now.
 	public var outsideMediaPosition: (@MainActor @Sendable (Tab.ID) -> OutsideChromiumMediaPosition?)?
 	internal let enableAuthorizedClosing: Bool

@@ -17,7 +17,7 @@ extension WebKitPage {
 	/// asking about unsent input.
 	internal static let scriptWorld: WKContentWorld = .world(name: "arx-scripts")
 
-	/// Runs `script` in `world` and returns what it produced.
+	/// Runs `script` in `world`, in the main frame or `frame`, and returns what it produced.
 	///
 	/// - Throws: `.limitExceeded` when the JSON is longer than `maximumBytes`, `.timedOut` when
 	///   it hasn't finished within `timeout` (the script may still finish in the page), `.stale`
@@ -27,7 +27,8 @@ extension WebKitPage {
 		_ script: String,
 		in world: WKContentWorld,
 		maximumBytes: Int,
-		timeout: Duration
+		timeout: Duration,
+		frame: WKFrameInfo? = nil
 	) async throws(BrowserDeveloperFailure) -> BrowserScriptOutcome {
 		guard maximumBytes > 0, timeout > .zero else { throw .invalid }
 		guard let url = webView.url, url.hasWebScheme || url.scheme == "data" else { throw .unsupported }
@@ -42,7 +43,7 @@ extension WebKitPage {
 					let value = try await webView.callAsyncJavaScript(
 						source,
 						arguments: [:],
-						in: nil,
+						in: frame,
 						contentWorld: world
 					)
 					race.finish(.value(Self.outcome(from: value, maximumBytes: maximumBytes)))

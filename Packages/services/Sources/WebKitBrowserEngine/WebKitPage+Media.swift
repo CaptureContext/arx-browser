@@ -107,6 +107,10 @@ public enum WebKitPageMediaControl: Equatable, Sendable {
 	case seek(Double)
 	case enterPictureInPicture
 	case exitPictureInPicture
+
+	/// Mutes or unmutes every audio and video element of the page (DEV-1375): what an agent's
+	/// mute does to a WebKit tab, which has no Chromium page to mute.
+	case setMuted(Bool)
 }
 
 extension WebKitPage {
@@ -190,6 +194,7 @@ extension WebKitPage {
 		case let .seek(seconds): ("seek", seconds)
 		case .enterPictureInPicture: ("enterPictureInPicture", 0)
 		case .exitPictureInPicture: ("exitPictureInPicture", 0)
+		case let .setMuted(isMuted): ("mute", isMuted ? 1 : 0)
 		}
 		let webView = webView
 		Task { @MainActor in
@@ -296,6 +301,9 @@ internal enum WebKitPageMediaScript {
 		element.webkitSetPresentationMode('picture-in-picture');
 		break;
 	case 'exitPictureInPicture': element.webkitSetPresentationMode('inline'); break;
+	case 'mute':
+		for (const each of document.querySelectorAll('audio, video')) each.muted = value !== 0;
+		break;
 	}
 	media.report();
 	return true;

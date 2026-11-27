@@ -1,6 +1,6 @@
 ---
 name: arx-browser
-version: 23
+version: 24
 description: Arx is the user's Chromium browser on this Mac, reached through the `arx` MCP server (tools named browser_*). Use it to read, search, screenshot or act on pages the user granted, to organize their tabs, folders, spaces and profiles, and to read or change Arx settings. Read this before the first browser_* call. It covers the inventory → snapshot → act loop, grants and approvals, error recovery, and handing sign-ins to the user.
 ---
 
@@ -83,11 +83,14 @@ Arx has skills for the sites agents use most: `arx-gmail`, `arx-google-docs`, `a
 
 ## WebKit pages
 
-Arx shows most pages in Chromium and the sites on Settings › Advanced › WebKit's list, such as Netflix and Spotify, in WebKit, so their protected video and music play. A tab's inventory item says which in `engine` (`chromium` or `webKit`). The page tools work the same on both: inspect, read, find, capture, click, type, replace text, select, set checked, keypress, hover, scroll and wait, with the same references, snapshots, revisions and errors. On a WebKit page:
+Arx shows most pages in Chromium and the sites on Settings › Advanced › WebKit's list, such as Netflix and Spotify, in WebKit, so their protected video and music play. A tab's inventory item says which in `engine` (`chromium` or `webKit`). The page tools work the same on both: inspect, read, find, capture, click, type, replace text, select, set checked, keypress, hover, drag, upload, scroll, wait, dialogs and media, with the same references, snapshots, revisions and errors. On a WebKit page:
 
 - Clicks, typing and keys are events Arx's script sends, not real input: a site that checks for real input may ignore them, and nothing gets the user activation a real click gives (a link that opens a new window may be blocked).
-- Child frames aren't read: an iframe appears without a `frame` to read.
-- `browser_drag` and `browser_upload` answer `unsupported`; so do PDFs and `browser_capture` of the whole page. A capture shows what the tab's view shows; protected video is black in it.
+- Child frames, other sites' included, are read as on Chromium: an iframe's node has a `frame`, and `browser_inspect` with that `frameID` reads it, with references to act on there. Points and bounds in a frame are in the frame's own viewport.
+- `browser_drag` sends the press, the moves and the release from Arx's script; a draggable source (with `draggable`, a link or an image) also gets HTML drag and drop's events with one data transfer.
+- `browser_upload` hands the files to the file input the reference names without a file panel, or answers the chooser the page already opened; with no files it cancels that chooser.
+- `browser_dialog` reads and answers `alert`, `confirm` and `prompt` as on Chromium. A page's leave question when a tab closes isn't one of them there: Arx asks the user.
+- PDFs and `browser_capture` of the whole page answer `unsupported`. A capture shows what the tab's view shows; protected video is black in it.
 - `browser_evaluate` and `browser_logs` answer `unsupported`: a script there could read cookies and password fields, which Arx's developer world on Chromium hides.
 - A site can behave differently in the two engines. If it works better in the other one, or you need to check it in both (a front-end change, say), `setPageEngine` moves it, with the user's approval, and moves it back the same way.
 

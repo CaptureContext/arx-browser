@@ -121,6 +121,12 @@ internal struct WebKitPageMediaTests {
 
 		#expect(page.control(.play))
 		try await wait { page.media?.isPlaying == true }
+
+		// An agent's mute (DEV-1375) mutes the page's media and its report says so.
+		#expect(page.control(.setMuted(true)))
+		try await wait { page.mediaPosition?.isMuted == true }
+		#expect(page.control(.setMuted(false)))
+		try await wait { page.mediaPosition?.isMuted == false }
 	}
 
 	@Test

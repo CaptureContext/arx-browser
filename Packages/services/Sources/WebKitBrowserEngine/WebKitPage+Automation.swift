@@ -75,7 +75,13 @@ extension WebKitPage {
 		_ request: AutomationInspectionRequest,
 		scope: UUID
 	) async throws(AutomationFailure) -> PageInspectionSnapshot {
+		// Child frames are read where they are, and each iframe names the frame it shows
+		// (DEV-1375).
+		let children = await childFrames()
+		var frame: WKFrameInfo?
+		if let frameID = request.frameID, let child = automationFrames[frameID] { frame = child }
 		let command: [String: Any] = [
+			"frames": Dictionary(children.map { ($0.path, $0.id) }, uniquingKeysWith: { first, _ in first }),
 			"action": "inspect",
 			"scope": scope.uuidString,
 			"frameID": request.frameID ?? NSNull(),
@@ -89,7 +95,7 @@ extension WebKitPage {
 		]
 		let text: String
 		do throws(BrowserDeveloperFailure) {
-			text = try await run(command, maximumBytes: 262_144)
+			text = try await run(command, maximumBytes: 262_144, frame: frame)
 		} catch {
 			throw Self.inspectionFailure(error)
 		}
@@ -113,9 +119,11 @@ extension WebKitPage {
 	internal func automationAct(
 		_ action: WebKitAutomationAction,
 		scope: UUID,
+		frameID: String,
 		snapshotID: String,
 		reference: String
 	) async -> WebKitAutomationOutcome {
+		let frame = automationFrames[frameID]
 		var command: [String: Any] = [
 			"action": "act",
 			"scope": scope.uuidString,
@@ -135,8 +143,16 @@ extension WebKitPage {
 			if let modifiers = request.keyModifiers { command["modifiers"] = modifiers.map(\.rawValue) }
 			if let pointer = request.pointer {
 				if let point = pointer.point { command["point"] = ["x": point.x, "y": point.y] }
+				if let destination = pointer.destinationPoint {
+					command["destinationPoint"] = ["x": destination.x, "y": destination.y]
+				}
+				if let destination = pointer.destinationReference { command["destinationReference"] = destination }
 				command["clickCount"] = pointer.clickCount
 				command["modifiers"] = pointer.modifiers.map(\.rawValue)
+				command["steps"] = pointer.steps
+			}
+			if request.kind == .upload {
+				return await automationUpload(request, command: command, frame: frame)
 			}
 
 		case let .scroll(axis, delta):
@@ -145,9 +161,17 @@ extension WebKitPage {
 			command["delta"] = delta
 		}
 
+		return await run(act: command, frame: frame)
+	}
+
+	/// Runs an action's command and reads what the script says it did.
+	private func run(
+		act command: [String: Any],
+		frame: WKFrameInfo?
+	) async -> WebKitAutomationOutcome {
 		let text: String
 		do throws(BrowserDeveloperFailure) {
-			text = try await run(command, maximumBytes: 1_024)
+			text = try await run(command, maximumBytes: 1_024, frame: frame)
 		} catch {
 			switch error {
 			case .unsupported: return .init(disposition: .notDispatched, failure: .unsupported)
@@ -172,6 +196,65 @@ extension WebKitPage {
 		)
 	}
 
+	/// An upload (DEV-1375): answers the file chooser the page holds with the files, or cancels it
+	/// with none. Without one, the script clicks the file input the reference names, and the
+	/// chooser that click opens takes the files at once, with no panel, as Yab's upload does.
+	private func automationUpload(
+		_ request: AutomationFormRequest,
+		command: [String: Any],
+		frame: WKFrameInfo?
+	) async -> WebKitAutomationOutcome {
+		let paths = request.values ?? []
+		var files: [URL] = []
+		for path in paths {
+			var isDirectory: ObjCBool = false
+			guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else {
+				return .init(disposition: .notDispatched, failure: .invalidValue)
+			}
+			if isDirectory.boolValue, fileChooser.map({ !$0.allowsDirectories }) ?? true {
+				return .init(disposition: .notDispatched, failure: .invalidValue)
+			}
+			files.append(URL(fileURLWithPath: path, isDirectory: isDirectory.boolValue))
+		}
+
+		if let chooser = fileChooser {
+			if files.count > 1, !chooser.allowsMultipleSelection {
+				return .init(disposition: .notDispatched, failure: .invalidValue)
+			}
+
+			// The reference still has to name a file input the page shows.
+			var command = command
+			command["opens"] = false
+			let checked = await run(act: command, frame: frame)
+			guard checked.disposition == .dispatched else { return checked }
+
+			chooser.finish(files)
+			return .init(disposition: .dispatched)
+		}
+
+		// No chooser to cancel.
+		guard !files.isEmpty else { return .init(disposition: .unchanged) }
+
+		var command = command
+		command["opens"] = true
+		armedUpload = files
+		let outcome = await run(act: command, frame: frame)
+		guard outcome.disposition == .dispatched else {
+			armedUpload = nil
+			return outcome
+		}
+
+		// WebKit asks for the files once the click's event has run.
+		for _ in 0 ..< 50 where armedUpload != nil {
+			try? await Task.sleep(for: .milliseconds(20))
+		}
+		guard armedUpload == nil else {
+			armedUpload = nil
+			return .init(disposition: .possiblyDispatched, failure: .notInteractable)
+		}
+		return .init(disposition: .dispatched)
+	}
+
 	/// The view's own snapshot of what it shows, in device pixels. Protected video is black in
 	/// it, as in any screenshot.
 	internal func automationScreenshot() async throws -> (image: PageCaptureImage, width: Double, height: Double) {
@@ -191,7 +274,8 @@ extension WebKitPage {
 
 	private func run(
 		_ command: [String: Any],
-		maximumBytes: Int
+		maximumBytes: Int,
+		frame: WKFrameInfo? = nil
 	) async throws(BrowserDeveloperFailure) -> String {
 		guard
 			let data = try? JSONSerialization.data(withJSONObject: command),
@@ -202,7 +286,8 @@ extension WebKitPage {
 			WebKitPageAutomationScript.script(json),
 			in: Self.scriptWorld,
 			maximumBytes: maximumBytes,
-			timeout: .seconds(2)
+			timeout: .seconds(2),
+			frame: frame
 		)
 		guard case let .value(text) = outcome else { throw .failed }
 

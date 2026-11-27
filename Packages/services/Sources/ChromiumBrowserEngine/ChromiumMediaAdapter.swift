@@ -51,6 +51,10 @@ internal final class ChromiumMediaAdapter {
 	/// seconds; false when the tab has none.
 	internal var performOutside: (@MainActor @Sendable (Tab.ID, BrowserMediaSource.Action, Double?) -> Bool)?
 
+	/// Mutes or unmutes the page playing an outside track, for a tab Chromium has no page for
+	/// (DEV-1375); false when the tab has none.
+	internal var muteOutside: (@MainActor @Sendable (Tab.ID, Bool) -> Bool)?
+
 	/// Where an outside track of a tab Chromium has no page for is now (DEV-1366).
 	internal var readOutsidePosition: (@MainActor @Sendable (Tab.ID) -> OutsideChromiumMediaPosition?)?
 
@@ -202,8 +206,11 @@ internal final class ChromiumMediaAdapter {
 				)
 			},
 			setMuted: { [self] tabID, isMuted in
-				guard !stopped, let match = ordinaryPage(tabID)
-				else { throw BrowserMediaClient.Failure.staleSource }
+				guard !stopped else { throw BrowserMediaClient.Failure.staleSource }
+				guard let match = ordinaryPage(tabID) else {
+					guard muteOutside?(tabID, isMuted) == true else { throw BrowserMediaClient.Failure.staleSource }
+					return
+				}
 
 				do {
 					try setMuted(match.page, isMuted)

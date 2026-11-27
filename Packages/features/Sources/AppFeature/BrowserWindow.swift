@@ -1025,6 +1025,13 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 			self?.performOutsideMedia(action, at: position, in: tabID) ?? false
 		}
 
+		// An agent's mute reaches a WebKit page's media (DEV-1375).
+		engine.muteOutsideMedia = { [weak self] tabID, isMuted in
+			guard let self, webKitMedia[tabID] != nil else { return false }
+
+			return pageRouter.controlMedia(tabID, .setMuted(isMuted))
+		}
+
 		// Web notifications (DEV-885): a click shows the site's tab, the one its service worker
 		// opened, or the site's newest tab in that profile.
 		engine.onPageActivationRequest = { [weak store] tabID in

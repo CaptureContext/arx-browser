@@ -1,8 +1,9 @@
 // MARK: - Agents' script (DEV-1373)
 
 /// The script behind agents' reads and actions on a WebKit page: `browser_inspect`, `browser_read`
-/// and `browser_find`, clicks, typing, key presses, form state, hover and scrolling. It runs in
-/// Arx's own world (`WebKitPage.scriptWorld`), so the page's scripts can't see or redefine it.
+/// and `browser_find`, clicks, typing, key presses, form state, hover, drag, uploads and scrolling.
+/// It runs in Arx's own world (`WebKitPage.scriptWorld`), so the page's scripts can't see or
+/// redefine it.
 ///
 /// It keeps Chromium's inspector contract (`Packages/engine/Native/inspection/README.md`) as far
 /// as a script can:
@@ -15,7 +16,9 @@
 /// - Password and former password controls are never projected, their values are never read,
 ///   and nothing acts on them. Text inside form controls, editable regions and canvases is left
 ///   out, and names are only an element's own `aria-label`, `alt` or `title`, or a button's words.
-/// - Child frames aren't read: `subframes` stays an omission and no node names a frame.
+/// - Each child frame runs the script in its own document (DEV-1375): an iframe's node names the
+///   frame it shows, and a read with that frame ID reads it, cross-origin ones included. Points and
+///   bounds there are in the frame's own viewport.
 ///
 /// Events it dispatches are untrusted: a page that checks `isTrusted` ignores them, and nothing
 /// gets the user activation a real click or key gives. Typing goes through the editing commands,
@@ -233,10 +236,27 @@ internal enum WebKitPageAutomationScript {
 			return Array.from(element.childNodes);
 		};
 
+		// The frame's place in the page's frame tree: its index in each parent's `frames` from the
+		// top, joined with dots; empty for the main frame. Reading a parent's `frames` is allowed
+		// across origins.
+		const framePath = () => {
+			const path = [];
+			for (let view = window, depth = 0; view !== view.parent && depth < 32; view = view.parent, depth += 1) {
+				path.unshift(Array.prototype.indexOf.call(view.parent, view));
+			}
+			return path.join('.');
+		};
+		const childFramePath = (element) => {
+			const index = Array.prototype.indexOf.call(window, element.contentWindow);
+			if (index < 0) return null;
+			const own = framePath();
+			return own ? own + '.' + index : String(index);
+		};
+
 		const inspect = (command) => {
 			state.scopes.delete(command.scope);
 			if (!document.documentElement) return { f: 'notReady' };
-			if (command.frameID && command.frameID !== state.frameID) return { f: 'unsupported' };
+			if (command.frameID && command.frameID !== state.frameID) return { f: 'staleTarget' };
 			rememberPasswords();
 			const version = state.version;
 			const start = command.windowStart;
@@ -254,6 +274,7 @@ internal enum WebKitPageAutomationScript {
 				if (projected > maximumTreeNodes) throw new RangeError('limit');
 				if (closed || index < start || index >= end) return index;
 				const node = { index, role: entry.role };
+				if (entry.frame) node.frame = entry.frame;
 				if (parent >= 0) node.parent = parent;
 				let text = 0;
 				for (const key of ['name', 'text']) {
@@ -319,7 +340,12 @@ internal enum WebKitPageAutomationScript {
 					const label = ownName(element) || buttonLabel(element);
 					let role = roleOf(element);
 					if (!role && (focusable || label)) role = 'genericContainer';
-					if (role) next = add(parent, { role, name: label, focusable }, element);
+					let frame = null;
+					if ((name === 'iframe' || name === 'frame') && command.frames) {
+						const path = childFramePath(element);
+						if (path !== null && typeof command.frames[path] === 'string') frame = command.frames[path];
+					}
+					if (role) next = add(parent, { role, name: label, focusable, frame }, element);
 				}
 				if (foreignBoundaries.has(name) || name === 'select') continue;
 				const children = childrenOf(element);
@@ -488,19 +514,113 @@ internal enum WebKitPageAutomationScript {
 			key(element, 'keyup', value, flags);
 		};
 
+		const at = (point) => {
+			const target = document.elementFromPoint(point.x, point.y);
+			return target && target.ownerDocument === document && !inPassword(target) ? target : null;
+		};
+		const move = (target, point, flags) => {
+			const init = {
+				bubbles: true, cancelable: true, composed: true, view: window,
+				clientX: point.x, clientY: point.y, button: 0, buttons: 1, ...flags,
+			};
+			target.dispatchEvent(new PointerEvent('pointermove', { ...init, pointerId: 1, pointerType: 'mouse', isPrimary: true }));
+			target.dispatchEvent(new MouseEvent('mousemove', init));
+		};
+		const dragEvent = (target, type, point, transfer, flags) => target.dispatchEvent(new DragEvent(type, {
+			bubbles: true, cancelable: !['dragleave', 'dragend'].includes(type), composed: true, view: window,
+			clientX: point.x, clientY: point.y, button: 0, buttons: type === 'dragend' ? 0 : 1,
+			dataTransfer: transfer, ...flags,
+		}));
+
+		// A press, moves in `steps` and a release from the source to the destination. A draggable
+		// source (an element with draggable, a link or an image) gets HTML drag and drop's events
+		// with one data transfer, as a real drag would, and its pointer is cancelled; anything else
+		// gets the mouse and pointer moves a script-driven drag follows.
+		const drag = (command, element, scope, zoom, flags) => {
+			let source = element;
+			let from = null;
+			if (command.point) {
+				from = { x: command.point.x / zoom, y: command.point.y / zoom };
+				source = at(from);
+			} else if (element && isShown(element)) {
+				from = center(element);
+			}
+			if (!source || !from) return refuse('notInteractable');
+			let to = null;
+			if (command.destinationReference) {
+				const reference = scope && scope.references.get(command.destinationReference);
+				const destination = reference && reference.deref();
+				if (!destination || !destination.isConnected || destination.ownerDocument !== document) {
+					return refuse('staleReference');
+				}
+				if (inPassword(destination) || !isShown(destination)) return refuse('notInteractable');
+				to = center(destination);
+			} else if (command.destinationPoint) {
+				to = { x: command.destinationPoint.x / zoom, y: command.destinationPoint.y / zoom };
+			} else {
+				return refuse('invalidValue');
+			}
+			const steps = Math.min(Math.max(command.steps || 1, 1), 32);
+			hover(source, from, flags);
+			const pressed = pointer(source, 'pointerdown', from, flags, 1) && pointer(source, 'mousedown', from, flags, 1);
+			const draggable = source.closest && source.closest('[draggable="true"], a[href], img');
+			let transfer = null;
+			if (pressed && draggable && draggable.getAttribute('draggable') !== 'false') {
+				transfer = new DataTransfer();
+				if (draggable.href) transfer.setData('text/uri-list', draggable.href);
+				if (dragEvent(draggable, 'dragstart', from, transfer, flags)) {
+					pointer(source, 'pointercancel', from, flags, 0);
+				} else {
+					transfer = null;
+				}
+			}
+			let over = null;
+			let accepts = false;
+			let last = source;
+			for (let step = 1; step <= steps; step += 1) {
+				const point = { x: from.x + (to.x - from.x) * step / steps, y: from.y + (to.y - from.y) * step / steps };
+				const target = at(point) || document.documentElement;
+				if (transfer) {
+					dragEvent(draggable, 'drag', point, transfer, flags);
+					if (target !== over) {
+						dragEvent(target, 'dragenter', point, transfer, flags);
+						if (over) dragEvent(over, 'dragleave', point, transfer, flags);
+						over = target;
+					}
+					accepts = !dragEvent(target, 'dragover', point, transfer, flags);
+				} else {
+					move(target, point, flags);
+				}
+				last = target;
+			}
+			if (transfer) {
+				if (accepts) {
+					dragEvent(last, 'drop', to, transfer, flags);
+				} else if (over) {
+					dragEvent(over, 'dragleave', to, transfer, flags);
+				}
+				dragEvent(draggable, 'dragend', to, transfer, flags);
+				return { d: 'dispatched' };
+			}
+			pointer(last, 'pointerup', to, flags, 1);
+			pointer(last, 'mouseup', to, flags, 1);
+			return { d: 'dispatched' };
+		};
+
 		const act = (command) => {
 			const resolved = resolve(command);
 			if (resolved.f) return { d: 'notDispatched', f: resolved.f };
 			const keeps = command.kind === 'hover';
 			if (!keeps) state.scopes.delete(command.scope);
-			const outcome = perform(command, resolved.element);
+			const outcome = perform(command, resolved.element, resolved.scope);
 			if (keeps && outcome.d !== 'dispatched') state.scopes.delete(command.scope);
 			return outcome;
 		};
 		const refuse = (failure) => ({ d: 'notDispatched', f: failure });
-		const perform = (command, element) => {
+		const perform = (command, element, scope) => {
 			const zoom = command.zoom > 0 ? command.zoom : 1;
 			const flags = modifierFlags(command.modifiers || []);
+			if (command.kind === 'drag') return drag(command, element, scope, zoom, flags);
 			if (command.kind === 'hover' || command.kind === 'pointerClick') {
 				let target = element;
 				let point;
@@ -609,6 +729,15 @@ internal enum WebKitPageAutomationScript {
 				performKey(element, command.value, command.kind === 'keyChord' ? flags : {});
 				return { d: 'dispatched' };
 			}
+			case 'upload': {
+				if (tag(element) !== 'input' || String(element.type).toLowerCase() !== 'file') {
+					return refuse('unsupportedControl');
+				}
+				if (isDisabled(element)) return refuse('notInteractable');
+				if (command.values.length > 1 && !element.multiple) return refuse('invalidValue');
+				if (command.opens) element.click();
+				return { d: 'dispatched' };
+			}
 			case 'scroll': {
 				const vertical = command.axis === 'vertical';
 				let target = null;
@@ -644,6 +773,7 @@ internal enum WebKitPageAutomationScript {
 		return {
 			run(command) {
 				try {
+					if (command.action === 'frame') return { id: state.frameID, path: framePath() };
 					return command.action === 'inspect' ? inspect(command) : act(command);
 				} catch (error) {
 					if (error instanceof RangeError && error.message === 'limit') return { f: 'limitExceeded' };

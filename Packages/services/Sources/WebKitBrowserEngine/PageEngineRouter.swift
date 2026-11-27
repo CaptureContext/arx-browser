@@ -330,8 +330,25 @@ public final class PageEngineRouter {
 		client.documentType = { [self] id in
 			engine(id) == .webKit ? .web : chromium.documentType(id)
 		}
+		// A WebKit page's alert, confirm and prompt reach agents as a Chromium page's do (DEV-1375).
 		client.pageDialog = { [self] id in
-			engine(id) == .webKit ? nil : chromium.pageDialog(id)
+			guard engine(id) == .webKit else { return chromium.pageDialog(id) }
+			return pages.page(id)?.pendingDialog?.dialog
+		}
+		client.answerPageDialog = { [self] id, dialog, accept, text, authorize in
+			guard engine(id) == .webKit else {
+				return chromium.answerPageDialog(id, dialog, accept, text, authorize)
+			}
+			guard
+				let page = pages.page(id),
+				let current = page.pendingDialog?.dialog,
+				current.token == dialog.token
+			else { return .stale }
+			guard text == nil || current.kind == .prompt else { return .invalid }
+			guard authorize() else { return .denied }
+
+			page.answerDialog(accept: accept, text: text)
+			return .answered
 		}
 
 		// Site permission prompts the app draws (DEV-963): a WebKit page's are the router's own,

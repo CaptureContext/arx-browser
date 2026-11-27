@@ -1,4 +1,5 @@
 import AppKit
+import BrowserCore
 import WebKit
 
 // MARK: - WKUIDelegate
@@ -114,25 +115,100 @@ extension WebKitPage: WKUIDelegate {
 		return await mediaCapture(origin, frame, type) ? .grant : .deny
 	}
 
+	/// The page's file chooser (DEV-1375): an open panel on the page's window for the person, or
+	/// the files an agent's upload names. A page in no window shows the panel once it's in one and
+	/// meanwhile waits for an agent's upload.
 	public func webView(
 		_ webView: WKWebView,
 		runOpenPanelWith parameters: WKOpenPanelParameters,
 		initiatedByFrame frame: WKFrameInfo
 	) async -> [URL]? {
-		let panel = NSOpenPanel()
-		panel.allowsMultipleSelection = parameters.allowsMultipleSelection
-		panel.canChooseDirectories = parameters.allowsDirectories
-		panel.canChooseFiles = true
-		guard let window = webView.window else {
-			return panel.runModal() == .OK ? panel.urls : nil
+		if let files = armedUpload {
+			armedUpload = nil
+			return files.isEmpty ? nil : files
 		}
-		return await panel.beginSheetModal(for: window) == .OK ? panel.urls : nil
+
+		let chooser = WebKitPendingFileChooser(
+			allowsMultipleSelection: parameters.allowsMultipleSelection,
+			allowsDirectories: parameters.allowsDirectories
+		)
+		fileChooser?.finish(nil)
+		fileChooser = chooser
+		defer { if fileChooser === chooser { fileChooser = nil } }
+
+		return await withCheckedContinuation { continuation in
+			chooser.resume = { continuation.resume(returning: $0) }
+			showOpenPanel(chooser)
+		}
 	}
 
-	/// The dialog as a sheet on the page's window, or a modal alert without one.
-	private func present(_ dialog: WebKitPageDialog) async -> WebKitPageDialog.Answer {
-		if let presentDialog { return await presentDialog(dialog) }
+	private func showOpenPanel(_ chooser: WebKitPendingFileChooser) {
+		guard !chooser.isFinished else { return }
+		guard let window = webView.window else {
+			whenInWindow { [weak self, weak chooser] in
+				guard let self, let chooser, fileChooser === chooser else { return }
 
+				showOpenPanel(chooser)
+			}
+			return
+		}
+
+		let panel = NSOpenPanel()
+		panel.allowsMultipleSelection = chooser.allowsMultipleSelection
+		panel.canChooseDirectories = chooser.allowsDirectories
+		panel.canChooseFiles = true
+		chooser.endSheet = { [weak window, weak panel] in
+			guard let panel else { return }
+
+			window?.endSheet(panel, returnCode: .abort)
+		}
+		panel.beginSheetModal(for: window) { [weak chooser, weak panel] response in
+			guard let chooser else { return }
+
+			chooser.finish(response == .OK ? panel?.urls : nil)
+		}
+	}
+
+	/// Runs `action` once the page's view is in a window.
+	private func whenInWindow(_ action: @escaping @MainActor () -> Void) {
+		guard let view = webView as? WebKitPageView else { return }
+
+		view.windowWaiters.append(action)
+	}
+
+	/// Shows the dialog and waits for its answer, which comes from the person or from an agent
+	/// (DEV-1375). It's a sheet on the page's window; a page in no window, such as a tab in the
+	/// background or an agent's windowless page, shows it once it's in one and meanwhile waits for
+	/// an agent, as a Chromium page's dialog does, instead of a modal alert that would stop the app.
+	private func present(_ dialog: WebKitPageDialog) async -> WebKitPageDialog.Answer {
+		let pending = WebKitPendingDialog(dialog)
+		pendingDialog?.cancel()
+		pendingDialog = pending
+		defer { if pendingDialog === pending { pendingDialog = nil } }
+
+		return await withCheckedContinuation { continuation in
+			pending.resume = { continuation.resume(returning: $0) }
+			show(pending)
+		}
+	}
+
+	private func show(_ pending: WebKitPendingDialog) {
+		guard !pending.isFinished else { return }
+
+		if let presentDialog {
+			Task { @MainActor in pending.finish(await presentDialog(pending.page)) }
+			return
+		}
+		guard let window = webView.window else {
+			whenInWindow { [weak self, weak pending] in
+				guard let self, let pending, pendingDialog === pending else { return }
+
+				show(pending)
+			}
+			return
+		}
+
+		let dialog = pending.page
 		let alert = NSAlert()
 		alert.messageText = dialog.host.isEmpty ? dialog.message : dialog.host
 		alert.informativeText = dialog.host.isEmpty ? "" : dialog.message
@@ -149,14 +225,80 @@ extension WebKitPage: WKUIDelegate {
 			alert.window.initialFirstResponder = input
 			field = input
 		}
-		let response: NSApplication.ModalResponse
-		if let window = webView.window {
-			response = await alert.beginSheetModal(for: window)
-		} else {
-			response = alert.runModal()
+
+		let first = NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+		pending.endSheet = { [weak window] answer in
+			if let text = answer.text { field?.stringValue = text }
+			window?.endSheet(alert.window, returnCode: .init(rawValue: first + answer.button))
 		}
-		let button = response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
-		return .init(button: button, text: field?.stringValue)
+		alert.beginSheetModal(for: window) { [weak pending] response in
+			pending?.finish(.init(button: response.rawValue - first, text: field?.stringValue))
+		}
+	}
+
+	/// Answers the dialog the page is showing, as its OK or Cancel (DEV-1375); an accepted prompt
+	/// answers `text`, or the page's suggested text without one.
+	internal func answerDialog(
+		accept: Bool,
+		text: String?
+	) {
+		pendingDialog?.answer(accept: accept, text: text)
+	}
+}
+
+/// A JavaScript dialog a WebKit page is waiting on (DEV-1375): what agents read of it, with the
+/// token that binds an answer to it, and how an answer reaches it, by ending its sheet or, with
+/// none showing, the wait itself.
+@MainActor
+internal final class WebKitPendingDialog {
+	internal let page: WebKitPageDialog
+	internal let dialog: BrowserPageDialog
+
+	/// Hands the answer to WebKit; set once the page waits.
+	internal var resume: ((WebKitPageDialog.Answer) -> Void)?
+
+	/// Ends the sheet showing the dialog with an answer, which then finishes it.
+	internal var endSheet: ((WebKitPageDialog.Answer) -> Void)?
+
+	internal private(set) var isFinished: Bool = false
+
+	internal init(_ page: WebKitPageDialog) {
+		self.page = page
+		self.dialog = .init(
+			token: UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased(),
+			kind: page.text != nil ? .prompt : page.buttons.count > 1 ? .confirm : .alert,
+			message: page.message,
+			defaultPrompt: page.text
+		)
+	}
+
+	internal func answer(
+		accept: Bool,
+		text: String?
+	) {
+		let answer = WebKitPageDialog.Answer(
+			button: accept || page.buttons.count < 2 ? 0 : 1,
+			text: page.text == nil ? nil : accept ? text ?? page.text : nil
+		)
+		if let endSheet {
+			endSheet(answer)
+		} else {
+			finish(answer)
+		}
+	}
+
+	/// Answers as Cancel, or OK for an alert: the page closed or asked again.
+	internal func cancel() {
+		answer(accept: false, text: nil)
+	}
+
+	internal func finish(_ answer: WebKitPageDialog.Answer) {
+		guard !isFinished else { return }
+
+		isFinished = true
+		endSheet = nil
+		resume?(answer)
+		resume = nil
 	}
 }
 
@@ -172,5 +314,41 @@ extension WebKitPage {
 		let preferences = webView.configuration.preferences
 		guard preferences.javaScriptCanOpenWindowsAutomatically != allows else { return }
 		preferences.javaScriptCanOpenWindowsAutomatically = allows
+	}
+}
+
+/// A file chooser a WebKit page is waiting on (DEV-1375), answered by the person's open panel or
+/// an agent's upload.
+@MainActor
+internal final class WebKitPendingFileChooser {
+	internal let allowsMultipleSelection: Bool
+	internal let allowsDirectories: Bool
+
+	/// Hands the files, or nil for Cancel, to WebKit.
+	internal var resume: (([URL]?) -> Void)?
+
+	/// Closes the open panel showing the chooser, if any.
+	internal var endSheet: (() -> Void)?
+
+	internal private(set) var isFinished: Bool = false
+
+	internal init(
+		allowsMultipleSelection: Bool,
+		allowsDirectories: Bool
+	) {
+		self.allowsMultipleSelection = allowsMultipleSelection
+		self.allowsDirectories = allowsDirectories
+	}
+
+	/// Answers with `files`, closing the panel first when one shows; nil or none cancels.
+	internal func finish(_ files: [URL]?) {
+		guard !isFinished else { return }
+
+		isFinished = true
+		let ending = endSheet
+		endSheet = nil
+		ending?()
+		resume?(files.flatMap { $0.isEmpty ? nil : $0 })
+		resume = nil
 	}
 }
