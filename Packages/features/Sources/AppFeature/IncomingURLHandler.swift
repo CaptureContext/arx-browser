@@ -37,6 +37,7 @@ internal final class IncomingURLHandler: NSObject {
 			)
 		}
 		self.install()
+		LinkActivationHandback.shared.start()
 	}
 
 	internal func install() {
@@ -122,6 +123,7 @@ internal final class IncomingURLHandler: NSObject {
 		let accepted = urls.filter { url in
 			url.isFileURL || Self.takesLink(url)
 		}
+		if !accepted.isEmpty { LinkActivationHandback.shared.linkArrived() }
 		for url in accepted { receive(url) }
 		return !accepted.isEmpty
 	}
@@ -203,6 +205,7 @@ internal final class IncomingURLHandler: NSObject {
 			)
 			return
 		}
+		LinkActivationHandback.shared.linkArrived()
 		receive(url)
 	}
 }

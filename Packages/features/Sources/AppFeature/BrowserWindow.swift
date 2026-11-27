@@ -2051,8 +2051,7 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 			// active macOS desktop Space, where the link was clicked, and takes the keyboard
 			// without activating Arx, which would switch to its main window's Space (DEV-931).
 			if store.focusedWindowID == child.id {
-				panel.orderFrontRegardless()
-				panel.makeKey()
+				LinkActivationHandback.shared.present(panel)
 			} else if let focused = store.focusedWindowID.flatMap({ littleWindows[$0] }) {
 				panel.order(.below, relativeTo: focused.windowNumber)
 			} else {
@@ -2108,9 +2107,9 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 		profilePicker = (requestID, panel)
 
 		// Key without activating Arx, as Little Arx opens over another app, on the active macOS
-		// desktop Space, so the picker and the Little Arx it opens stay on one (DEV-931).
-		panel.orderFrontRegardless()
-		panel.makeKey()
+		// desktop Space, so the picker and the Little Arx it opens stay on one (DEV-931). A link
+		// that activated Arx hands activation back to its app first (DEV-1392).
+		LinkActivationHandback.shared.present(panel)
 	}
 
 	// MARK: - Focus and titles
