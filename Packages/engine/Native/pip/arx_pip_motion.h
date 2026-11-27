@@ -471,6 +471,27 @@ inline Rect ScaledFrame(Rect frame,
   };
 }
 
+// DEV-1399: `frame` reshaped to the video's `ratio` (width over height) about its
+// centre, with the same area. Every pinch step and settle scales the window's
+// current frame and AppKit rounds it to whole points, so its shape drifted
+// from the video's until the video showed black bars; reshaping to the
+// video's own ratio each time keeps the drift under a point. A ratio of zero
+// or less (not known yet) or an empty frame is returned unchanged.
+inline Rect ShapedFrame(Rect frame, double ratio) {
+  if (!(ratio > 0) || frame.width <= 0 || frame.height <= 0) {
+    return frame;
+  }
+  const double area = frame.width * frame.height;
+  const double width = std::sqrt(area * ratio);
+  const double height = width / ratio;
+  return {
+      frame.x + (frame.width - width) / 2,
+      frame.y + (frame.height - height) / 2,
+      width,
+      height,
+  };
+}
+
 // `frame` shrunk, keeping its aspect ratio, until it fits `area`, then moved
 // inside it. An empty area or frame is returned unchanged.
 inline Rect ConstrainedFrame(Rect frame, Rect area) {

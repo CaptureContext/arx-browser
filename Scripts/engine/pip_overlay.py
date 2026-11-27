@@ -1150,6 +1150,28 @@ gfx::ImageSkia ArxSymbolImage(const char* name, int point_size);
 
 #endif  // CHROME_BROWSER_UI_VIEWS_OVERLAY_VIDEO_OVERLAY_WINDOW_NATIVE_WIDGET_MAC_H_"""
     yield WIDGET, WIDGET_MOTION_ANCHOR, WIDGET_MOTION
+    # Media PiP keeps the video's shape (DEV-1399): the aspect ratio Chromium
+    # gives the widget goes to the motion too, which reshapes the window to it
+    # on every pinch step and settle.
+    yield WIDGET_H, "  ~VideoOverlayWindowNativeWidgetMac() override;\n", """  ~VideoOverlayWindowNativeWidgetMac() override;
+
+  // NativeWidgetMac, Arx (DEV-1399): also hands the video's shape to the
+  // window's motion.
+  void SetAspectRatio(const gfx::SizeF& aspect_ratio,
+                      const gfx::Size& excluded_margin) override;
+"""
+    yield WIDGET, "void VideoOverlayWindowNativeWidgetMac::PopulateCreateWindowParams(\n", """void VideoOverlayWindowNativeWidgetMac::SetAspectRatio(
+    const gfx::SizeF& aspect_ratio,
+    const gfx::Size& excluded_margin) {
+  views::NativeWidgetMac::SetAspectRatio(aspect_ratio, excluded_margin);
+  ArxPiPWindowMotion* motion = (__bridge ArxPiPWindowMotion*)arx_motion_;
+  if (motion && aspect_ratio.height() > 0) {
+    motion.aspectRatio = aspect_ratio.width() / aspect_ratio.height();
+  }
+}
+
+void VideoOverlayWindowNativeWidgetMac::PopulateCreateWindowParams(
+"""
     yield WIDGET, '#include "chrome/browser/ui/views/overlay/video_overlay_window_native_widget_mac.h"\n', """#include "chrome/browser/ui/views/overlay/video_overlay_window_native_widget_mac.h"
 
 #import "chrome/browser/ui/views/overlay/arx_pip_window_motion.h"

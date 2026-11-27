@@ -485,8 +485,9 @@ bool SameFrame(NSRect a, NSRect b) {
         ToRect(window.frame), 1 + event.magnification,
         ToPoint(NSEvent.mouseLocation), ToLimit(window.contentMinSize),
         ToLimit(window.contentMaxSize));
-    const arx_pip::Rect frame =
-        arx_pip::ConstrainedFrame(scaled, ToRect(VisibleFrame(window)));
+    const arx_pip::Rect frame = arx_pip::ConstrainedFrame(
+        arx_pip::ShapedFrame(scaled, _aspectRatio),
+        ToRect(VisibleFrame(window)));
     [window setFrame:ToNSRect(frame) display:YES];
   }
   if ((phase & (NSEventPhaseEnded | NSEventPhaseCancelled)) ||
@@ -528,7 +529,7 @@ bool SameFrame(NSRect a, NSRect b) {
   // window takes there: its aspect ratio within Chromium's limits for that
   // screen, so Chromium needn't resize it.
   const arx_pip::SnapTarget snap =
-      arx_pip::Snap(VisibleFrames(), ToRect(window.frame), velocity,
+      arx_pip::Snap(VisibleFrames(), [self shapedFrame:window], velocity,
                     ToLimit(window.contentMinSize));
   [self settleOnto:snap velocity:velocity];
 }
@@ -574,7 +575,7 @@ bool SameFrame(NSRect a, NSRect b) {
   }
   const std::vector<arx_pip::Rect> areas = VisibleFrames();
   const arx_pip::SnapTarget snap =
-      arx_pip::Snap(areas, ToRect(window.frame), arx_pip::Point(),
+      arx_pip::Snap(areas, [self shapedFrame:window], arx_pip::Point(),
                     ToLimit(window.contentMinSize));
   [self restAt:snap window:window];
 }
@@ -672,7 +673,7 @@ bool SameFrame(NSRect a, NSRect b) {
     index = ScreenIndex(DisplayID(NearestScreen(window)));
   }
   const arx_pip::SnapTarget snap =
-      arx_pip::Resnap(areas, ToRect(window.frame), index, corner,
+      arx_pip::Resnap(areas, [self shapedFrame:window], index, corner,
                       ToLimit(window.contentMinSize));
   if (!window.screen) {
     [self stopSettling];
@@ -680,6 +681,30 @@ bool SameFrame(NSRect a, NSRect b) {
     return;
   }
   [self settleOnto:snap velocity:arx_pip::Point()];
+}
+
+// The window's frame in the video's shape, which every settle starts from.
+- (arx_pip::Rect)shapedFrame:(NSWindow*)window {
+  return arx_pip::ShapedFrame(ToRect(window.frame), _aspectRatio);
+}
+
+- (void)setAspectRatio:(double)aspectRatio {
+  if (std::abs(aspectRatio - _aspectRatio) < 1e-4) {
+    return;
+  }
+  _aspectRatio = aspectRatio;
+  NSWindow* window = _window;
+  if (!window || !(aspectRatio > 0)) {
+    return;
+  }
+  const NSRect frame = window.frame;
+  const arx_pip::Rect shaped = [self shapedFrame:window];
+  // A window already in the video's shape stays where it is.
+  if (std::abs(shaped.width - NSWidth(frame)) < 1 &&
+      std::abs(shaped.height - NSHeight(frame)) < 1) {
+    return;
+  }
+  [self scheduleResnap];
 }
 
 - (void)apply:(NSRect)frame to:(NSWindow*)window {

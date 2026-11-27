@@ -214,6 +214,41 @@ void TestScaling() {
              400));
 }
 
+// A pinch scales the window's current frame step by step and AppKit keeps
+// each frame in whole points, so its shape wandered from the video's: black
+// bars showed after a few pinches. Reshaped to the video's ratio at each step,
+// it stays the video's shape.
+void TestShaping() {
+  const double ratio = 16.0 / 9;
+  const auto whole = [](Rect frame) {
+    return Rect{std::round(frame.x), std::round(frame.y),
+                std::round(frame.width), std::round(frame.height)};
+  };
+  Rect drifting{100, 100, 284, 160};
+  Rect shaped = drifting;
+  for (int step = 0; step < 400; ++step) {
+    const double factor = step % 40 < 20 ? 1.017 : 0.983;
+    drifting = whole(arx_pip::ScaledFrame(drifting, factor, drifting.Center(),
+                                          {}, {}));
+    shaped = whole(arx_pip::ShapedFrame(
+        arx_pip::ScaledFrame(shaped, factor, shaped.Center(), {}, {}), ratio));
+  }
+  CHECK(std::abs(drifting.width / drifting.height - ratio) > 0.02);
+  CHECK(Near(shaped.width / shaped.height, ratio, 0.01));
+
+  // A frame of the wrong shape takes the video's, about its centre, with
+  // the same area.
+  const Rect square{0, 0, 600, 600};
+  const Rect reshaped = arx_pip::ShapedFrame(square, ratio);
+  CHECK(Near(reshaped.width / reshaped.height, ratio));
+  CHECK(Near(reshaped.width * reshaped.height, 600 * 600, 1));
+  CHECK(Same(reshaped.Center(), square.Center()));
+
+  // Not known yet, or nothing to shape: unchanged.
+  CHECK(Near(arx_pip::ShapedFrame(square, 0).width, 600));
+  CHECK(Near(arx_pip::ShapedFrame({0, 0, 0, 0}, ratio).width, 0));
+}
+
 void TestConstraining() {
   const Rect area{0, 0, 1440, 900};
   // Inside already: unchanged.
@@ -900,6 +935,7 @@ int main() {
   TestSnapping();
   TestMultipleScreens();
   TestScaling();
+  TestShaping();
   TestConstraining();
   TestSpring();
   TestReduceMotion();

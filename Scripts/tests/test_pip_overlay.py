@@ -159,6 +159,16 @@ class PipOverlayTests(unittest.TestCase):
         self.assertIn("views::Button::AsButton(target)", views)
         self.assertIn("kCloseWindowAndFocusOpener", views)
 
+    def test_the_window_keeps_the_videos_shape(self):
+        # The aspect ratio Chromium sets on the widget reaches the motion, which
+        # reshapes every pinch step and settle to it.
+        widget = "".join(after for relative, _, after in pip_overlay.patches() if relative == pip_overlay.WIDGET)
+        self.assertIn("views::NativeWidgetMac::SetAspectRatio(aspect_ratio, excluded_margin);", widget)
+        self.assertIn("motion.aspectRatio = aspect_ratio.width() / aspect_ratio.height();", widget)
+        motion = (PACKAGE / "Native/pip/arx_pip_window_motion.mm").read_text()
+        self.assertIn("arx_pip::ShapedFrame(scaled, _aspectRatio)", motion)
+        self.assertEqual(motion.count("[self shapedFrame:window]"), 4)
+
     def test_settles_follow_the_target_screen_and_display_changes(self):
         motion = (PACKAGE / "Native/pip/arx_pip_window_motion.mm").read_text()
         self.assertIn("[screen displayLinkWithTarget:self", motion)
