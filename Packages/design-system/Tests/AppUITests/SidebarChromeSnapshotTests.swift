@@ -26,6 +26,18 @@ internal struct SidebarChromeSnapshotTests {
 		}
 	}
 
+	/// DEV-1387: at rest, with nothing scrolled under the header or the footer, neither soft
+	/// edge shows.
+	@Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
+	internal func edgesAtRest(_ appearance: NSAppearance.Name) throws {
+		try SidebarChromeSnapshot.write(
+			SidebarChromeFixture.sidebar(),
+			size: .init(width: 416, height: 480),
+			appearance: appearance,
+			name: "sidebar-edges-at-rest"
+		)
+	}
+
 	/// DEV-752: the header at the narrow widths, with a short and a long profile name.
 	@Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
 	internal func profileBadge(_ appearance: NSAppearance.Name) throws {

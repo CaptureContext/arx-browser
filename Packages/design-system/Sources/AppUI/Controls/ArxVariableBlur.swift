@@ -250,14 +250,8 @@ internal struct ArxProgressiveEdge: View {
 	@Environment(\.browserChromeIsPrivate)
 	private var isPrivate: Bool
 
-	@Environment(\.browserWindowMaterials)
-	private var windowMaterials: WindowMaterials
-
 	@Environment(\.browserChromeIsSeeThrough)
 	private var chromeIsSeeThrough: Bool
-
-	@Environment(\.accessibilityReduceTransparency)
-	private var reduceTransparency: Bool
 
 	private var tuning: ArxProgressiveEdgeTuning { .shared }
 
@@ -309,10 +303,11 @@ internal struct ArxProgressiveEdge: View {
 	) -> some View {
 		let color: Color = veilColor(values)
 		return ZStack {
-			if drawsWindow {
-				windowCopy(values, plateau: plateau)
-			} else {
-				ArxVariableBlur(radius: values.radius, plateau: plateau, edge: edge)
+			ArxVariableBlur(radius: values.radius, plateau: plateau, edge: edge)
+
+			// Over see-through chrome the rows themselves fade under the edge (the sidebar's
+			// `SidebarSeeThroughFade`), so the window shows there; a veil can't match it.
+			if !drawsWindow {
 				veilGradient(color, values, plateau: plateau)
 			}
 		}
@@ -370,52 +365,13 @@ internal struct ArxProgressiveEdge: View {
 		}
 	}
 
-	/// Over see-through chrome (25 Nov 2026) the edge is a copy of the window's background,
-	/// faded as the veil would be: the window material with its veil, and the chrome's color at
-	/// the chrome's opacity. Content under it is covered by the window itself, so it blends in at
-	/// any material, veil or color, where a tinted gradient would stand out as a band.
+	/// Over see-through chrome the sidebar's own edges keep only their blur: its rows fade under
+	/// them (DEV-1387). Other surfaces keep their veil.
 	private var drawsWindow: Bool {
 		guard chromeIsSeeThrough else { return false }
 
-		switch veil {
-		case .chrome, .translucent: return true
-		case .color: return false
-		}
-	}
-
-	/// The chrome's color over the material, as the window's background lays it.
-	private var chromeOpacity: Double {
-		if siteColor != nil, !reduceTransparency, contrast != .increased {
-			return windowMaterials.siteColorOpacity
-		}
-		return TranslucentChrome.opacity(
-			intensity: chromeTint.intensity,
-			isEnabled: siteColor == nil,
-			reduceTransparency: reduceTransparency,
-			increaseContrast: contrast == .increased,
-			minimum: isPrivate ? TranslucentChrome.privateMinimumOpacity : TranslucentChrome.minimumOpacity
-		)
-	}
-
-	private func windowCopy(
-		_ values: Style,
-		plateau: CGFloat
-	) -> some View {
-		let fade = WindowMaterialFade(
-			stops: [
-				.init(location: 0, opacity: values.veilTop),
-				.init(location: plateau, opacity: values.veilPlateau),
-				.init(location: max(plateau, 0.75), opacity: values.veilLate),
-				.init(location: 1, opacity: 0),
-			],
-			edge: edge
-		)
-		return ZStack {
-			WindowMaterialBackground(blending: .behindWindow, fade: fade)
-			Color(Self.chromeRGB(palette: chromePalette, edge: edge))
-				.opacity(chromeOpacity)
-				.mask(fade.gradient)
-		}
+		if case .chrome = veil { return true }
+		return false
 	}
 
 	/// The sidebar's stops: the site's color while the chrome matches the site, the tint's otherwise.

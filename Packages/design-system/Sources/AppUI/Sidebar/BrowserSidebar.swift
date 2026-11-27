@@ -150,6 +150,10 @@ public struct BrowserSidebar: View {
 	@Environment(\.accessibilityReduceMotion)
 	private var reduceMotion
 
+	/// Docked over see-through chrome: rows fade under the header and footer (DEV-1387).
+	@Environment(\.browserChromeIsSeeThrough)
+	private var isSeeThrough
+
 	@Environment(\.sidebarHoverPreviews)
 	private var hoverPreviews
 
@@ -374,6 +378,11 @@ public struct BrowserSidebar: View {
 		} action: { [scrollEdges] _, progress in
 			scrollEdges.header = progress
 		}
+		.onScrollGeometryChange(for: EdgeInsets.self) { $0.contentInsets } action: { [scrollEdges] _, insets in
+			if scrollEdges.topInset != insets.top { scrollEdges.topInset = insets.top }
+			if scrollEdges.bottomInset != insets.bottom { scrollEdges.bottomInset = insets.bottom }
+		}
+		.modifier(SidebarSeeThroughFade(edges: scrollEdges, isEnabled: isSeeThrough))
 		.onScrollGeometryChange(for: CGFloat.self) { geometry in
 			max(
 				geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom,
@@ -1150,6 +1159,9 @@ internal enum SidebarScrollEdgeMetrics {
 
 	/// How far past the header or footer they reach, so its last row stays over full strength.
 	internal static let overhang: CGFloat = 16
+
+	/// How far past the list's sides the see-through fade reaches.
+	internal static let maskOutset: CGFloat = 48
 }
 
 /// How far a sidebar's rows have scrolled under its header and its footer, from 0 at rest to 1.
@@ -1160,9 +1172,85 @@ internal final class SidebarScrollEdges {
 	internal var header: CGFloat
 	internal var footer: CGFloat
 
+	/// The scroll view's top and bottom insets: the header's and the footer's heights, where
+	/// rows scroll under them.
+	internal var topInset: CGFloat
+	internal var bottomInset: CGFloat
+
 	internal init() {
 		self.header = 0
 		self.footer = 0
+		self.topInset = 0
+		self.bottomInset = 0
+	}
+}
+
+/// Over see-through chrome (DEV-1387), rows fade out where they scroll under the header and the
+/// footer, so the window itself shows there: a veil can't match a window whose background is the
+/// desktop's blur, and one drawn over the edges stood out as a band. Each fade is as strong as
+/// its edge, nothing at rest. Over solid chrome the edges' veil does it, as before.
+private struct SidebarSeeThroughFade: ViewModifier {
+	private let edges: SidebarScrollEdges
+	private let isEnabled: Bool
+
+	fileprivate init(
+		edges: SidebarScrollEdges,
+		isEnabled: Bool
+	) {
+		self.edges = edges
+		self.isEnabled = isEnabled
+	}
+
+	fileprivate func body(content: Content) -> some View {
+		if isEnabled {
+			content.mask {
+				GeometryReader { geometry in
+					LinearGradient(
+						stops: SidebarSeeThroughFadeStops.stops(
+							height: geometry.size.height,
+							topInset: edges.topInset,
+							bottomInset: edges.bottomInset,
+							header: edges.header,
+							footer: edges.footer
+						),
+						startPoint: .top,
+						endPoint: .bottom
+					)
+				}
+
+				// Rows may draw past the list's sides, as a dragged row's lift does.
+				.padding(.horizontal, -SidebarScrollEdgeMetrics.maskOutset)
+			}
+		} else {
+			content
+		}
+	}
+}
+
+/// The see-through fade's stops, top to bottom: hidden under the header as far as rows scrolled
+/// there, easing back in over the edges' ramp below it, and the same toward the footer.
+internal enum SidebarSeeThroughFadeStops {
+	internal static func stops(
+		height: CGFloat,
+		topInset: CGFloat,
+		bottomInset: CGFloat,
+		header: CGFloat,
+		footer: CGFloat
+	) -> [Gradient.Stop] {
+		guard height > 0 else { return [.init(color: .black, location: 0)] }
+
+		let ramp = SidebarScrollEdgeMetrics.ramp
+		func at(_ y: CGFloat) -> CGFloat { min(max(y / height, 0), 1) }
+		let top = 1 - min(max(header, 0), 1)
+		let bottom = 1 - min(max(footer, 0), 1)
+		return [
+			.init(color: .black.opacity(top), location: 0),
+			.init(color: .black.opacity(top), location: at(topInset)),
+			.init(color: .black, location: at(topInset + ramp)),
+			.init(color: .black, location: at(height - bottomInset - ramp)),
+			.init(color: .black.opacity(bottom), location: at(height - bottomInset)),
+			.init(color: .black.opacity(bottom), location: 1),
+		]
 	}
 }
 
