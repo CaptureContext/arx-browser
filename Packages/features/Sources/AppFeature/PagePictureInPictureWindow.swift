@@ -259,40 +259,20 @@ internal struct PagePictureInPictureView: View {
 	internal var body: some View {
 		ZStack(alignment: .top) {
 			// Little Arx's window around the page: its header above the page and a thin frame
-			// around it. While the pointer is away both fade, and only the page shows, where it
-			// was (DEV-1389).
-			BrowserChromeBackground(textured: true, isTranslucent: TranslucentChrome.isEnabledForThisLaunch)
-				.opacity(showsHeader ? 1 : 0)
+			// around it. While the pointer is away the frame closes onto the page, which stays
+			// where it was, and the header slides down behind it; it opens out again from the
+			// page to the window, with no fade (DEV-1389).
+			ZStack(alignment: .top) {
+				BrowserChromeBackground(textured: true, isTranslucent: TranslucentChrome.isEnabledForThisLaunch)
+				header
+					.offset(y: showsHeader ? 0 : BrowserMetrics.LittleArx.toolbarHeight)
+					.allowsHitTesting(showsHeader)
+			}
+			.clipShape(PagePictureInPictureChromeShape(progress: showsHeader ? 1 : 0))
 			VStack(spacing: 0) {
-				PagePictureInPictureHeader(
-					url: url,
-					isLoading: isLoading,
-					onReturnToTab: onReturnToTab,
-					onCloseTab: onCloseTab,
-					onBack: onBack,
-					onForward: onForward,
-					onActivate: onActivate,
-					onCopy: onCopy,
-					profilePicker: {
-						if let spaces {
-							PagePictureInPictureSpacePicker(
-								options: spaces.options,
-								currentID: spaces.current,
-								onSelect: onSelectSpace
-							)
-						} else {
-							LittleWindowProfilePicker(
-								options: profiles.options,
-								currentID: profiles.current,
-								onSelect: onSelectProfile
-							)
-						}
-					},
-					dragArea: { PagePictureInPictureDragArea() }
-				)
-				.opacity(showsHeader ? 1 : 0)
-				.offset(y: showsHeader ? 0 : -BrowserMetrics.PagePictureInPictureChrome.hiddenOffset)
-				.allowsHitTesting(showsHeader)
+				Color.clear
+					.frame(height: BrowserMetrics.LittleArx.toolbarHeight)
+					.allowsHitTesting(false)
 				ZStack(alignment: .top) {
 					BrowserSurface(tabID: tabID, client: surface)
 					if let notice {
@@ -314,18 +294,76 @@ internal struct PagePictureInPictureView: View {
 }
 
 extension PagePictureInPictureView {
+	private var header: some View {
+		PagePictureInPictureHeader(
+			url: url,
+			isLoading: isLoading,
+			onReturnToTab: onReturnToTab,
+			onCloseTab: onCloseTab,
+			onBack: onBack,
+			onForward: onForward,
+			onActivate: onActivate,
+			onCopy: onCopy,
+			profilePicker: {
+				if let spaces {
+					PagePictureInPictureSpacePicker(
+						options: spaces.options,
+						currentID: spaces.current,
+						onSelect: onSelectSpace
+					)
+				} else {
+					LittleWindowProfilePicker(
+						options: profiles.options,
+						currentID: profiles.current,
+						onSelect: onSelectProfile
+					)
+				}
+			},
+			dragArea: { PagePictureInPictureDragArea() }
+		)
+	}
+}
+
+/// Page PiP's chrome, from the page card's frame and corners (`progress` 0) out to the whole
+/// window and its corners (1). The header and the frame show through it, so they open out of
+/// the page as it grows rather than fading in (DEV-1389).
+internal struct PagePictureInPictureChromeShape: Shape {
+	internal var progress: CGFloat
+
+	internal var animatableData: CGFloat {
+		get { progress }
+		set { progress = newValue }
+	}
+
+	internal func path(in rect: CGRect) -> Path {
+		let metrics = BrowserMetrics.LittleArx.self
+		let closed = 1 - min(max(progress, 0), 1)
+		let side = metrics.pageInset * closed
+		let top = metrics.toolbarHeight * closed
+		let frame = CGRect(
+			x: rect.minX + side,
+			y: rect.minY + top,
+			width: max(rect.width - 2 * side, 0),
+			height: max(rect.height - top - side, 0)
+		)
+		let radius = metrics.cornerRadius - (metrics.cornerRadius - metrics.pageCornerRadius) * closed
+		return RoundedRectangle(cornerRadius: radius, style: .continuous).path(in: frame)
+	}
+}
+
+extension PagePictureInPictureView {
 	/// Shows the header at once as the pointer comes in, and hides it a moment after it leaves.
 	/// Smokes keep it shown: their clicks don't move the pointer.
 	fileprivate func pointerMoved(inside: Bool) {
 		hideTask?.cancel()
 		guard !inside, !PagePictureInPictureHeaderVisibility.isAlwaysShown else {
-			withAnimation(.easeOut(duration: 0.15)) { showsHeader = true } completion: { refreshShadow() }
+			withAnimation(.smooth(duration: 0.3)) { showsHeader = true } completion: { refreshShadow() }
 			return
 		}
 		hideTask = Task { @MainActor in
 			try? await Task.sleep(for: .seconds(BrowserMetrics.PagePictureInPictureChrome.hideDelay))
 			guard !Task.isCancelled else { return }
-			withAnimation(.easeInOut(duration: 0.25)) { showsHeader = false } completion: { refreshShadow() }
+			withAnimation(.smooth(duration: 0.3)) { showsHeader = false } completion: { refreshShadow() }
 		}
 	}
 }

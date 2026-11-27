@@ -23,9 +23,6 @@ public enum BrowserMetrics {
 	/// Page PiP's header, which floats over the page while the pointer is over the window and
 	/// hides a moment after it leaves (DEV-1389).
 	public enum PagePictureInPictureChrome {
-		/// How far up it slides as it hides.
-		public static let hiddenOffset: CGFloat = 6
-
 		/// Seconds after the pointer leaves before it hides.
 		public static let hideDelay: Double = 0.8
 	}
