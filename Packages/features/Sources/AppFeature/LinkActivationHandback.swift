@@ -55,7 +55,12 @@ internal final class LinkActivationHandback {
 			object: nil,
 			queue: .main
 		) { [weak self] _ in
-			MainActor.assumeIsolated { self?.flushPendingKeys() }
+			// A turn later: Chromium's page views replay a window's deferred "resigned key" on
+			// this same notification, and the panel taking the keyboard has to come after it, or
+			// the page counts as inactive and draws no caret (DEV-1393).
+			DispatchQueue.main.async {
+				MainActor.assumeIsolated { self?.flushPendingKeys() }
+			}
 		})
 	}
 
