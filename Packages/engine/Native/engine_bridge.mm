@@ -2862,6 +2862,12 @@ int RunWithOptions(const char* executable, const char* profile,
   // asked LocalAuthentication about device re-auth for every page it created.
   AppendFeatures(arguments, "--disable-features=",
                  "AutofillAiWalletPrivatePasses,GatherProcessRequirementMetrics");
+  // DEV-1386, DEV-1385: no Document Picture in Picture. A site that asks for it
+  // (x.com's player) got Chromium's own document PiP window, a browser window
+  // Arx doesn't host, whose site settings crashed Arx. Without the API, sites
+  // fall back to video Picture in Picture, which floats in Arx's Media PiP.
+  AppendFeatures(arguments, "--disable-blink-features=",
+                 "DocumentPictureInPictureAPI");
   if (const std::string purge = MemoryPurgeOnFreezeFeatures(); !purge.empty()) {
     AppendFeatures(arguments, "--enable-features=", purge);
     std::fprintf(stderr, "ARX_MEMORY_PURGE_ON_FREEZE %s\n", purge.c_str());
