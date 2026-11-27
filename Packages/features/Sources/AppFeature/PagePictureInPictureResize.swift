@@ -40,6 +40,38 @@ internal enum PagePictureInPictureResize: Equatable, Sendable {
 		return nil
 	}
 
+	/// Where a view in the header shows each edge's resize cursor, in its own coordinates: the
+	/// header's bands, `headerHeight` tall, in a window `windowWidth` by `windowHeight`, clipped to
+	/// the view's `bounds`. `convert` takes a rect from the window's coordinates to the view's.
+	///
+	/// A band the view doesn't reach is left out. The view sits among the header's controls, away
+	/// from the sides, and AppKit throws for the null rect a missed intersection gives, which
+	/// crashed Arx the first time the pointer entered the window.
+	internal static func cursorRects(
+		windowWidth width: CGFloat,
+		windowHeight: CGFloat,
+		headerHeight: CGFloat,
+		in bounds: CGRect,
+		convert: (CGRect) -> CGRect
+	) -> [(CGRect, Self)] {
+		let sideHeight = max(headerHeight - band, 0)
+		let bands: [(CGRect, Self)] = [
+			(.init(x: 0, y: 0, width: corner, height: band), .topLeft),
+			(.init(x: corner, y: 0, width: max(width - corner * 2, 0), height: band), .top),
+			(.init(x: width - corner, y: 0, width: corner, height: band), .topRight),
+			(.init(x: 0, y: band, width: sideBand, height: sideHeight), .left),
+			(.init(x: width - sideBand, y: band, width: sideBand, height: sideHeight), .right),
+		]
+		return bands.compactMap { rect, edge in
+			// Measured from the window's top edge; the window's coordinates start at its bottom.
+			let windowRect = CGRect(x: rect.minX, y: windowHeight - rect.maxY, width: rect.width, height: rect.height)
+			let visible = convert(windowRect).intersection(bounds)
+			guard !visible.isNull, !visible.isEmpty else { return nil }
+
+			return (visible, edge)
+		}
+	}
+
 	/// The window's frame, in screen coordinates, after the mouse moved by `delta` from where the
 	/// press began on this edge, `start` being the frame then. The bottom edge stays put, and the
 	/// side a corner doesn't hold; the size never goes under `minimum`.

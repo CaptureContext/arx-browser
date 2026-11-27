@@ -46,6 +46,36 @@ internal struct PagePictureInPictureResizeTests {
 		)
 	}
 
+	/// A drag view among the header's controls reaches neither side, so only the top bands it
+	/// overlaps get a cursor, and no rect is null: AppKit throws for one, which crashed Arx as the
+	/// pointer entered Page PiP.
+	@Test
+	internal func cursorRectsSkipTheBandsAViewDoesntReach() {
+		// A 480 × 345 window; the view is 300 × 30 at x 90, from the window's top edge down.
+		let view = CGRect(x: 90, y: 345 - 30, width: 300, height: 30)
+		let rects = PagePictureInPictureResize.cursorRects(
+			windowWidth: 480,
+			windowHeight: 345,
+			headerHeight: 30,
+			in: .init(origin: .zero, size: view.size),
+			convert: { $0.offsetBy(dx: -view.minX, dy: -view.minY) }
+		)
+
+		expectNoDifference(rects.map(\.1), [.top])
+		expectNoDifference(rects.map(\.0), [.init(x: 0, y: 30 - 7, width: 300, height: 7)])
+
+		// A view over the whole header gets every band.
+		let header = PagePictureInPictureResize.cursorRects(
+			windowWidth: 480,
+			windowHeight: 345,
+			headerHeight: 30,
+			in: .init(x: 0, y: 0, width: 480, height: 30),
+			convert: { $0.offsetBy(dx: 0, dy: -(345 - 30)) }
+		)
+		expectNoDifference(header.map(\.1), [.topLeft, .top, .topRight, .left, .right])
+		#expect(header.allSatisfy { !$0.0.isNull && !$0.0.isEmpty })
+	}
+
 	@Test
 	internal func theTopEdgeGrowsUpAndTheBottomStays() {
 		let start = CGRect(x: 100, y: 100, width: 480, height: 345)

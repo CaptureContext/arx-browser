@@ -470,23 +470,15 @@ internal struct PagePictureInPictureDragArea: NSViewRepresentable {
 			super.resetCursorRects()
 			guard let window else { return }
 
-			let width = window.frame.width
-			let band = PagePictureInPictureResize.band
-			let side = PagePictureInPictureResize.sideBand
-			let corner = PagePictureInPictureResize.corner
-			let height = bounds.height
-			let rects: [(CGRect, PagePictureInPictureResize)] = [
-				(.init(x: 0, y: 0, width: corner, height: band), .topLeft),
-				(.init(x: corner, y: 0, width: width - corner * 2, height: band), .top),
-				(.init(x: width - corner, y: 0, width: corner, height: band), .topRight),
-				(.init(x: 0, y: band, width: side, height: max(height - band, 0)), .left),
-				(.init(x: width - side, y: band, width: side, height: max(height - band, 0)), .right),
-			]
+			let rects = PagePictureInPictureResize.cursorRects(
+				windowWidth: window.frame.width,
+				windowHeight: window.contentView.map { $0.bounds.height } ?? window.frame.height,
+				headerHeight: bounds.height,
+				in: bounds,
+				convert: { [unowned self] rect in convert(rect, from: nil) }
+			)
 			for (rect, edge) in rects {
-				// From the window's top edge, in this view's coordinates.
-				let top = window.contentView.map { $0.bounds.height } ?? window.frame.height
-				let windowRect = CGRect(x: rect.minX, y: top - rect.maxY, width: rect.width, height: rect.height)
-				addCursorRect(convert(windowRect, from: nil).intersection(bounds), cursor: edge.cursor)
+				addCursorRect(rect, cursor: edge.cursor)
 			}
 		}
 
