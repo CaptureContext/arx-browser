@@ -685,9 +685,22 @@ public enum BrowserMetrics {
 	}
 
 	public enum LittleArx {
-		public static let cornerRadius: CGFloat = 12
+		/// A titled window's corner on macOS 27, which the main window and Little Arx get from the
+		/// system; Page PiP and Little Arx floating as Page PiP draw the same (DEV-1400).
+		public static let cornerRadius: CGFloat = 16
 		public static let toolbarHeight: CGFloat = 44
 		public static let addressHeight: CGFloat = 30
+
+		/// Between the window's sides and the header's controls.
+		public static let headerPadding: CGFloat = 8
+
+		/// How much further in the window's buttons sit than the header's other leading control,
+		/// so the close button's centre is as far from the window's left edge as from its top, on
+		/// the corner's diagonal, as Return to Tab's centre is (DEV-1400).
+		public static let windowControlsInset: CGFloat = toolbarHeight / 2 - headerPadding - closeButtonWidth / 2
+
+		/// The window's close button, as AppKit draws it.
+		public static let closeButtonWidth: CGFloat = 14
 
 		/// The narrowest the header's URL bar gets; everything in it, the profile picker
 		/// included, fits there (DEV-1153).

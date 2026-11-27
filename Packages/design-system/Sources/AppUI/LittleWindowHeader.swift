@@ -108,7 +108,7 @@ public struct LittleWindowHeader<
 		}
 		.font(.system(size: 12, weight: .medium))
 		.foregroundStyle(BrowserTheme.secondary)
-		.padding(.horizontal, 8)
+		.padding(.horizontal, BrowserMetrics.LittleArx.headerPadding)
 		.frame(height: BrowserMetrics.LittleArx.toolbarHeight)
 		.background { dragArea }
 		.animation(.easeOut(duration: 0.15), value: history.shown)
@@ -125,6 +125,7 @@ public struct LittleWindowHeader<
 					width: BrowserMetrics.Toolbar.windowControlsWidth,
 					height: BrowserMetrics.LittleArx.toolbarHeight
 				)
+				.padding(.leading, BrowserMetrics.LittleArx.windowControlsInset)
 
 		case let .returnToTab(action, _):
 			// Media PiP's own return symbol, as a square icon button (DEV-1105).
