@@ -239,51 +239,143 @@ internal struct PagePictureInPictureView: View {
 	internal let notice: AnyView?
 	internal let onVisibility: @MainActor @Sendable (BrowserSurfaceVisibility) -> Void
 
-	internal var body: some View {
-		ZStack {
-			BrowserChromeBackground(textured: true, isTranslucent: TranslucentChrome.isEnabledForThisLaunch)
-			VStack(spacing: 0) {
-				PagePictureInPictureHeader(
-					url: url,
-					isLoading: isLoading,
-					onReturnToTab: onReturnToTab,
-					onCloseTab: onCloseTab,
-					onBack: onBack,
-					onForward: onForward,
-					onActivate: onActivate,
-					onCopy: onCopy,
-					profilePicker: {
-						if let spaces {
-							PagePictureInPictureSpacePicker(
-								options: spaces.options,
-								currentID: spaces.current,
-								onSelect: onSelectSpace
-							)
-						} else {
-							LittleWindowProfilePicker(
-								options: profiles.options,
-								currentID: profiles.current,
-								onSelect: onSelectProfile
-							)
-						}
-					},
-					dragArea: { PagePictureInPictureDragArea() }
-				)
-				ZStack(alignment: .top) {
-					BrowserSurface(tabID: tabID, client: surface)
-					if let notice {
-						notice
-					}
-				}
+	@State
+	private var isPointerInside: Bool = true
 
-				// A card on the chrome, as Little Arx's page.
-				.browserPageCard(cornerRadius: BrowserMetrics.LittleArx.pageCornerRadius)
-				.padding([.horizontal, .bottom], BrowserMetrics.LittleArx.pageInset)
+	@State
+	private var showsHeader: Bool = true
+
+	@State
+	private var hideTask: Task<Void, Never>?
+
+	internal var body: some View {
+		ZStack(alignment: .top) {
+			BrowserChromeBackground(textured: true, isTranslucent: TranslucentChrome.isEnabledForThisLaunch)
+			ZStack(alignment: .top) {
+				BrowserSurface(tabID: tabID, client: surface)
+				if let notice {
+					notice
+				}
 			}
+
+			// A card on the chrome, as Little Arx's page, filling the window: the header floats
+			// over its top while the pointer is over the window (DEV-1389).
+			.browserPageCard(cornerRadius: BrowserMetrics.LittleArx.pageCornerRadius)
+			.padding(BrowserMetrics.LittleArx.pageInset)
+			PagePictureInPictureHeader(
+				url: url,
+				isLoading: isLoading,
+				onReturnToTab: onReturnToTab,
+				onCloseTab: onCloseTab,
+				onBack: onBack,
+				onForward: onForward,
+				onActivate: onActivate,
+				onCopy: onCopy,
+				profilePicker: {
+					if let spaces {
+						PagePictureInPictureSpacePicker(
+							options: spaces.options,
+							currentID: spaces.current,
+							onSelect: onSelectSpace
+						)
+					} else {
+						LittleWindowProfilePicker(
+							options: profiles.options,
+							currentID: profiles.current,
+							onSelect: onSelectProfile
+						)
+					}
+				},
+				dragArea: { PagePictureInPictureDragArea() }
+			)
+			.background {
+				BrowserChromeBackground(
+					textured: true,
+					isTranslucent: TranslucentChrome.isEnabledForThisLaunch,
+					blending: .withinWindow
+				)
+			}
+			.opacity(showsHeader ? 1 : 0)
+			.offset(y: showsHeader ? 0 : -BrowserMetrics.PagePictureInPictureChrome.hiddenOffset)
+			.allowsHitTesting(showsHeader)
 		}
+		.background {
+			PagePictureInPicturePointerTracker { isPointerInside = $0 }
+		}
+		.onChange(of: isPointerInside, initial: true) { _, inside in pointerMoved(inside: inside) }
 		.clipShape(.rect(cornerRadius: PagePictureInPicturePanel.cornerRadius, style: .continuous))
 		.environment(\.browserSurfaceVisibilityObserver, .init(report: onVisibility))
 		.ignoresSafeArea()
+	}
+}
+
+extension PagePictureInPictureView {
+	/// Shows the header at once as the pointer comes in, and hides it a moment after it leaves.
+	/// Smokes keep it shown: their clicks don't move the pointer.
+	fileprivate func pointerMoved(inside: Bool) {
+		hideTask?.cancel()
+		guard !inside, !PagePictureInPictureHeaderVisibility.isAlwaysShown else {
+			withAnimation(.easeOut(duration: 0.15)) { showsHeader = true }
+			return
+		}
+		hideTask = Task { @MainActor in
+			try? await Task.sleep(for: .seconds(BrowserMetrics.PagePictureInPictureChrome.hideDelay))
+			guard !Task.isCancelled else { return }
+			withAnimation(.easeInOut(duration: 0.25)) { showsHeader = false }
+		}
+	}
+}
+
+/// Whether Page PiP's header stays shown whatever the pointer does: in the smokes, which click it
+/// with events of their own.
+internal enum PagePictureInPictureHeaderVisibility {
+	internal static let isAlwaysShown: Bool = ProcessInfo.processInfo.environment.keys.contains { name in
+		name.hasPrefix("ARX_") && name.hasSuffix("_SMOKE")
+	}
+}
+
+/// Reports the pointer entering and leaving Page PiP's window, also while the window isn't key,
+/// as it floats over another app. It takes no clicks.
+internal struct PagePictureInPicturePointerTracker: NSViewRepresentable {
+	internal let onChange: @MainActor (Bool) -> Void
+
+	internal func makeNSView(context: Context) -> TrackerView {
+		TrackerView(onChange: onChange)
+	}
+
+	internal func updateNSView(
+		_ view: TrackerView,
+		context: Context
+	) {
+		view.onChange = onChange
+	}
+
+	internal final class TrackerView: NSView {
+		internal var onChange: @MainActor (Bool) -> Void
+
+		internal init(onChange: @escaping @MainActor (Bool) -> Void) {
+			self.onChange = onChange
+			super.init(frame: .zero)
+		}
+
+		@available(*, unavailable)
+		internal required init?(coder: NSCoder) {
+			fatalError("init(coder:) is not supported")
+		}
+
+		internal override func updateTrackingAreas() {
+			super.updateTrackingAreas()
+			for area in trackingAreas { removeTrackingArea(area) }
+			addTrackingArea(NSTrackingArea(
+				rect: .zero,
+				options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+				owner: self
+			))
+		}
+
+		internal override func mouseEntered(with event: NSEvent) { onChange(true) }
+		internal override func mouseExited(with event: NSEvent) { onChange(false) }
+		internal override func hitTest(_ point: NSPoint) -> NSView? { nil }
 	}
 }
 
