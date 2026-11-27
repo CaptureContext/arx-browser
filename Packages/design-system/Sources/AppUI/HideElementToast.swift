@@ -36,6 +36,19 @@ public struct HideElementToast: View {
 		}
 	}
 
+	/// The names of the toast's smoke markers (`smokeMarker`): the toast, and each of its
+	/// buttons, which all start with `control`.
+	public enum Marker {
+		public static let toast: String = "dev.capturecontext.arx.hideElementToast"
+		public static let control: String = toast + ".control."
+		public static let hiddenElements: String = control + "hiddenElements"
+		public static let undo: String = control + "undo"
+		public static let done: String = control + "done"
+
+		/// The eye that shows the element `id` again.
+		public static func show(_ id: Entry.ID) -> String { control + "show." + id }
+	}
+
 	/// A line under what a click does, in place of the hint.
 	public enum Note: Equatable, Sendable {
 		/// The last pick went from the page but couldn't be saved.
@@ -94,6 +107,7 @@ public struct HideElementToast: View {
 		}
 		.frame(width: Metrics.width)
 		.arxFloatingGlass(cornerRadius: Metrics.cornerRadius)
+		.smokeMarker(Marker.toast)
 		.focusEffectDisabled()
 		.accessibilityElement(children: .contain)
 		.accessibilityLabel(Text(localized: .appUI.hideElement.command))
@@ -124,15 +138,18 @@ public struct HideElementToast: View {
 				.help(String.localized(.appUI.siteMenu.hiddenElements))
 				.accessibilityLabel(Text(localized: .appUI.siteMenu.hiddenElements))
 				.accessibilityAddTraits(isExpanded ? .isSelected : [])
+				.smokeMarker(Marker.hiddenElements)
 				Button(action: undo) {
 					keyLabel(String.localized(.appUI.menu.undo), key: "⌘Z")
 				}
 				.buttonStyle(.arxRaised(size: .small))
 				.disabled(!canUndo)
+				.smokeMarker(Marker.undo)
 				Button(action: done) {
 					keyLabel(String.localized(.appUI.common.done), key: "esc")
 				}
 				.buttonStyle(.arxRaised(size: .small))
+				.smokeMarker(Marker.done)
 			}
 			.fixedSize()
 		}
@@ -251,6 +268,7 @@ public struct HideElementToast: View {
 			.buttonStyle(.arxRaised(.square, size: .small))
 			.help(String.localized(.appUI.hideElement.toast.showAgain))
 			.accessibilityLabel(Text(localized: .appUI.siteMenu.showHiddenElementNamed(entry.title)))
+			.smokeMarker(Marker.show(entry.id))
 		}
 		.padding(.horizontal, Metrics.rowPadding)
 		.frame(height: Metrics.rowHeight - Metrics.rowGap)

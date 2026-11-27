@@ -84,7 +84,7 @@ internal enum HideElementToastSmoke {
 		try await waitForLine(picked, listed: true, tab: tab, engine: engine)
 
 		// Over the footer the toast fades, and over the toast it's solid and nothing's outlined.
-		let collapsed = try toast(in: window).frame
+		let collapsed = try toast(in: window)
 		try post(.mouseMoved, at: .init(x: collapsed.midX, y: collapsed.minY - 4), in: window)
 		try await Task.sleep(for: .milliseconds(300))
 		try post(.mouseMoved, at: .init(x: collapsed.minX + 3, y: collapsed.midY), in: window)
@@ -92,22 +92,21 @@ internal enum HideElementToastSmoke {
 			session()?.target == nil
 		}
 		try await Task.sleep(for: .milliseconds(400))
-		let held = try toast(in: window).frame
+		let held = try toast(in: window)
 		guard held == collapsed else { throw HandCheckSmoke.Failure("the toast moved under the pointer: \(collapsed) → \(held)") }
 
 		try await clickNothing(around: try controls(in: window), toast: held, store: store, session: session, window: window)
 
 		// The chevron opens the list; its padding and its header change nothing either.
-		try post(click: try control(String.localized(.appUI.siteMenu.hiddenElements), in: window), in: window)
+		try post(click: try control(HideElementToast.Marker.hiddenElements, in: window), in: window)
 		try await HandCheckSmoke.wait("the list open") { session()?.isExpanded == true }
 		try await Task.sleep(for: .milliseconds(400))
-		let expanded = try toast(in: window).frame
+		let expanded = try toast(in: window)
 		try await clickNothing(around: try controls(in: window), toast: expanded, store: store, session: session, window: window)
 
 		// The entry's eye shows its element again.
 		guard let entry = session()?.entries.first else { throw HandCheckSmoke.Failure("the list lost its entry") }
-		let title = entry.presentation.title
-		try post(click: try control(String.localized(.appUI.siteMenu.showHiddenElementNamed(title)), in: window), in: window)
+		try post(click: try control(HideElementToast.Marker.show(entry.presentation.id), in: window), in: window)
 		try await HandCheckSmoke.wait("the eye showed it again", context: { describe(session()) }) {
 			session()?.entries.isEmpty == true
 		}
@@ -118,11 +117,11 @@ internal enum HideElementToastSmoke {
 		try await Task.sleep(for: .milliseconds(200))
 		try post(click: content, in: window)
 		try await HandCheckSmoke.wait("the second pick", context: { describe(session()) }) { session()?.undoable.count == 1 }
-		try post(click: try control(String.localized(.appUI.menu.undo), in: window), in: window)
+		try post(click: try control(HideElementToast.Marker.undo, in: window), in: window)
 		try await HandCheckSmoke.wait("Undo", context: { describe(session()) }) { session()?.undoable.isEmpty == true }
 
 		// Done ends the mode.
-		try post(click: try control(String.localized(.appUI.common.done), in: window), in: window)
+		try post(click: try control(HideElementToast.Marker.done, in: window), in: window)
 		try await HandCheckSmoke.wait("Done") { session() == nil }
 		print(HandCheckSmoke.Phase.hideElementToast.successMarker)
 	}
@@ -183,47 +182,45 @@ internal enum HideElementToastSmoke {
 
 	// MARK: - The toast
 
-	/// The toast's accessibility element, which contains its controls, and its frame in window points.
-	private static func toast(in window: NSWindow) throws -> (element: NSAccessibilityProtocol, frame: NSRect) {
-		let label = String.localized(.appUI.hideElement.command)
-		let elements = HandCheckSmoke.accessibilityElements(in: window)
-		guard
-			let element = elements
-				.first(where: { $0.accessibilityLabel() == label && $0.accessibilityFrame().width >= HideElementToast.Metrics.width - 1 })
-		else {
-			// SwiftUI builds the toast's accessibility elements only while an assistive client
-			// (VoiceOver, Accessibility Inspector, a screen-control tool) is asking the app.
-			let labelled = elements.filter { $0.accessibilityLabel()?.isEmpty == false }.count
-			throw HandCheckSmoke.Failure("no toast in the window's accessibility: \(labelled) of \(elements.count) elements have a label")
-		}
-		return (element, window.convertFromScreen(element.accessibilityFrame()))
+	/// The toast's frame in window points, from its smoke marker. Accessibility can't find it:
+	/// SwiftUI builds the toast's elements only while an assistive client is asking the app.
+	private static func toast(in window: NSWindow) throws -> NSRect {
+		guard let frame = marked(HideElementToast.Marker.toast, in: window).first
+		else { throw HandCheckSmoke.Failure("no toast in the window") }
+		return frame
 	}
 
 	/// The frames of the toast's buttons, in window points.
 	private static func controls(in window: NSWindow) throws -> [NSRect] {
-		let toast = try toast(in: window).frame
-		return HandCheckSmoke.accessibilityElements(in: window)
-			.filter { $0.accessibilityRole() == .button }
-			.map { window.convertFromScreen($0.accessibilityFrame()) }
-			.filter { toast.contains($0) && $0.width < toast.width / 2 }
+		let toast = try toast(in: window)
+		return marked(prefix: HideElementToast.Marker.control, in: window).filter { toast.contains($0) }
 	}
 
-	/// The centre of the toast's button labelled `text`, in window points.
+	/// The centre of the toast's button marked `marker`, in window points.
 	private static func control(
-		_ text: String,
+		_ marker: String,
 		in window: NSWindow
 	) throws -> NSPoint {
-		let toast = try toast(in: window).frame
-		guard
-			let element = HandCheckSmoke.accessibilityElements(in: window).first(where: { element in
-				let frame = window.convertFromScreen(element.accessibilityFrame())
-				return element.accessibilityRole() == .button && toast.contains(frame)
-					&& (element.accessibilityLabel() == text || element.accessibilityTitle()?.hasPrefix(text) == true
-						|| element.accessibilityLabel()?.hasPrefix(text) == true)
-			})
-		else { throw HandCheckSmoke.Failure("no \(text) button on the toast") }
-		let frame = window.convertFromScreen(element.accessibilityFrame())
+		let toast = try toast(in: window)
+		guard let frame = marked(marker, in: window).first(where: { toast.contains($0) })
+		else { throw HandCheckSmoke.Failure("no \(marker) button on the toast") }
 		return .init(x: frame.midX, y: frame.midY)
+	}
+
+	/// The window frames of the views marked `identifier`, or every marker starting with `prefix`.
+	private static func marked(
+		_ identifier: String? = nil,
+		prefix: String? = nil,
+		in window: NSWindow
+	) -> [NSRect] {
+		guard let root = window.contentView else { return [] }
+		return HandCheckSmoke.views(under: root)
+			.filter { view in
+				guard let name = view.identifier?.rawValue, !view.isHiddenOrHasHiddenAncestor else { return false }
+				if let identifier { return name == identifier }
+				return prefix.map(name.hasPrefix) ?? false
+			}
+			.map { $0.convert($0.bounds, to: nil) }
 	}
 
 	// MARK: - The mouse
