@@ -65,6 +65,29 @@ internal struct BrowserEmptyPageSnapshotTests {
 		try write(view, dark: true, name: "private-window.png")
 	}
 
+	/// The Library button's download ring (DEV-1391): none, one running at 60 %, size unknown.
+	@Test(arguments: [false, true])
+	internal func downloadRing(dark: Bool) throws {
+		let summaries: [SidebarDownloadActivity.Summary] = [
+			.init(),
+			.init(activeCount: 1, fraction: 0.6),
+			.init(activeCount: 1, fraction: nil),
+		]
+		let view = HStack(spacing: 24) {
+			ForEach(summaries.indices, id: \.self) { index in
+				SidebarDownloadIndicator(summary: summaries[index]) {
+					Image(systemName: "archivebox").foregroundStyle(BrowserTheme.secondary)
+				}
+				.frame(width: 28, height: 28)
+			}
+		}
+		.padding(16)
+		.background { BrowserChromeBackground(textured: true) }
+		.fixedSize()
+
+		try write(view, dark: dark, name: "download-ring-\(dark ? "dark" : "light").png")
+	}
+
 	/// DEV-1263: the three longest tips with the default keys, held still, each in its full box,
 	/// so a tip too long for it shows clipped.
 	@Test(arguments: [false, true])

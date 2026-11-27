@@ -134,7 +134,14 @@ internal func recentDownloads(
 		},
 		open: { store.send(.downloads(.ui(.openRecent($0)))) },
 		// The queue is observed only while something shows it, as the Library's panel does.
-		watchingChanged: { store.send(.downloads(.ui($0 ? .panelAppeared : .panelDisappeared))) }
+		watchingChanged: { store.send(.downloads(.ui($0 ? .panelAppeared : .panelDisappeared))) },
+		activity: {
+			DownloadActivityFeed.start()
+			let scope: SidebarDownloadActivity.Scope = window.isPrivate
+			? .privateTransfers
+			: .profile(window.sidebar.space.profileID.rawValue)
+			return DownloadActivityFeed.activity.summary(for: scope)
+		}
 	)
 }
 

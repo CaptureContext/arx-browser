@@ -90,8 +90,10 @@ public struct SidebarLibraryButton: View {
 			closeDownloads()
 			action()
 		} label: {
-			Image(systemName: isOpen ? "archivebox.fill" : "archivebox")
-				.foregroundStyle(isOpen || isHovered ? BrowserTheme.text : BrowserTheme.secondary)
+			SidebarDownloadIndicator(summary: recentDownloads?.activity() ?? .init()) {
+				Image(systemName: isOpen ? "archivebox.fill" : "archivebox")
+					.foregroundStyle(isOpen || isHovered ? BrowserTheme.text : BrowserTheme.secondary)
+			}
 		}
 		.buttonStyle(SidebarLibraryButtonStyle(isHovered: isHovered))
 		.onContinuousHover { phase in

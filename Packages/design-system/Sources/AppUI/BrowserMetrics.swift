@@ -3,6 +3,23 @@ import SwiftUI
 
 /// Shared chrome dimensions, in points. Colors live in `BrowserTheme`.
 public enum BrowserMetrics {
+	/// The Library button's download ring (DEV-1391).
+	public enum DownloadIndicator {
+		public static let diameter: CGFloat = 22
+		public static let lineWidth: CGFloat = 1.75
+		public static let trackOpacity: Double = 0.25
+
+		/// A transfer that just started still shows a sliver.
+		public static let minimumTrim: Double = 0.03
+
+		/// How long the ring takes to catch up with new progress, so it moves continuously.
+		public static let progressEase: Double = 0.35
+		public static let liftScale: CGFloat = 1.15
+		public static let liftOffset: CGFloat = 2
+		public static let checkSize: CGFloat = 11
+		public static let checkDuration: Duration = .milliseconds(1200)
+	}
+
 	/// Page PiP's header, which floats over the page while the pointer is over the window and
 	/// hides a moment after it leaves (DEV-1389).
 	public enum PagePictureInPictureChrome {

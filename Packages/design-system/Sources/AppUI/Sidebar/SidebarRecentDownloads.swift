@@ -18,14 +18,20 @@ public struct SidebarRecentDownloads {
 	/// `true` while the button or its rows are hovered: the app keeps the downloads current only then.
 	public var watchingChanged: @MainActor (Bool) -> Void
 
+	/// The window's running transfers, for the button's progress ring (DEV-1391). Read while the
+	/// button draws, so a transfer's progress redraws only the button.
+	public var activity: @MainActor () -> SidebarDownloadActivity.Summary
+
 	public init(
 		downloads: @escaping @MainActor () -> [BrowserDownload],
 		open: @escaping @MainActor (BrowserDownload.ID) -> Void,
-		watchingChanged: @escaping @MainActor (Bool) -> Void = { _ in }
+		watchingChanged: @escaping @MainActor (Bool) -> Void = { _ in },
+		activity: @escaping @MainActor () -> SidebarDownloadActivity.Summary = { .init() }
 	) {
 		self.downloads = downloads
 		self.open = open
 		self.watchingChanged = watchingChanged
+		self.activity = activity
 	}
 
 	/// The rows to fan out: finished files that can still be opened, newest first.
