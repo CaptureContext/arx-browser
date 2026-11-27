@@ -394,8 +394,9 @@ internal struct PagePictureInPictureDragArea: NSViewRepresentable {
 		internal override func mouseDown(with event: NSEvent) {
 			let mover = (window as? any PagePictureInPictureMoving)?.pictureInPictureMover
 
-			// The top edge and top corners resize, as the other edges do (DEV-1342); then the
-			// window settles in its corner, as after any resize.
+			// The top edge, top corners and the sides beside the header resize, as the other
+			// edges do (DEV-1342, DEV-1394); then the window settles in its corner, as after any
+			// resize.
 			if let window, let edge = resizeEdge(at: event.locationInWindow, in: window) {
 				edge.track(event, in: window)
 				mover?.settle(velocity: .zero)
@@ -411,10 +412,13 @@ internal struct PagePictureInPictureDragArea: NSViewRepresentable {
 			let width = window.frame.width
 			let band = PagePictureInPictureResize.band
 			let corner = PagePictureInPictureResize.corner
+			let height = bounds.height
 			let rects: [(CGRect, PagePictureInPictureResize)] = [
 				(.init(x: 0, y: 0, width: corner, height: band), .topLeft),
 				(.init(x: corner, y: 0, width: width - corner * 2, height: band), .top),
 				(.init(x: width - corner, y: 0, width: corner, height: band), .topRight),
+				(.init(x: 0, y: band, width: band, height: max(height - band, 0)), .left),
+				(.init(x: width - band, y: band, width: band, height: max(height - band, 0)), .right),
 			]
 			for (rect, edge) in rects {
 				// From the window's top edge, in this view's coordinates.

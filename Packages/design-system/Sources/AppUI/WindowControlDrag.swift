@@ -285,13 +285,47 @@ extension WindowControlDrag {
 
 		let point = content.convert(event.locationInWindow, from: nil)
 		let fromTop = content.isFlipped ? point.y : content.bounds.height - point.y
-		guard fromTop >= 0, fromTop <= header.height else { return .off }
+		guard
+			Self.isOnHeader(
+				fromTop: fromTop,
+				x: point.x,
+				width: content.bounds.width,
+				headerHeight: header.height,
+				isResizable: window.styleMask.contains(.resizable)
+			)
+		else { return .off }
 
 		let hit = content.hitTest(point)
 		guard header.dragsFieldsBesideText else { return hit is NSText ? .off : .header }
 		guard let field = Self.textField(from: hit) else { return .header }
 
 		return Self.isOnText(field, at: event.locationInWindow) ? .off : .fieldBesideText
+	}
+
+	/// How far in from a resizable window's sides and top edge a press is AppKit's, or the
+	/// window's own, to resize with (DEV-1394): the resize cursor shows there.
+	public static let resizeBand: CGFloat = 5
+
+	/// Whether a press `fromTop` points below the content's top and `x` points from its left edge,
+	/// in content `width` wide, is on a header `headerHeight` tall. A press outside the content
+	/// (a borderless window's resize margin) or in a resizable window's resize band never is, so
+	/// a drag from there resizes rather than moving the window (DEV-1394).
+	public static func isOnHeader(
+		fromTop: CGFloat,
+		x: CGFloat,
+		width: CGFloat,
+		headerHeight: CGFloat,
+		isResizable: Bool
+	) -> Bool {
+		guard
+			fromTop >= 0,
+			fromTop <= headerHeight,
+			x >= 0,
+			x <= width
+		else { return false }
+		guard isResizable else { return true }
+
+		return fromTop >= resizeBand && x >= resizeBand && x <= width - resizeBand
 	}
 
 	/// The text view or text field `view` belongs to, if it's part of one.

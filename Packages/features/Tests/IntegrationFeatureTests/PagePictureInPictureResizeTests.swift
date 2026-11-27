@@ -21,6 +21,29 @@ internal struct PagePictureInPictureResizeTests {
 		#expect(PagePictureInPictureResize.edge(fromTop: -1, x: 200, width: 480) == nil)
 	}
 
+	/// DEV-1394: the sides beside the header resize where the resize cursor shows, instead of
+	/// moving the window.
+	@Test
+	internal func theSidesBesideTheHeaderResize() {
+		expectNoDifference(PagePictureInPictureResize.edge(fromTop: 20, x: 2, width: 480), .left)
+		expectNoDifference(PagePictureInPictureResize.edge(fromTop: 20, x: 477, width: 480), .right)
+		#expect(PagePictureInPictureResize.edge(fromTop: 20, x: 5, width: 480) == nil)
+		#expect(PagePictureInPictureResize.edge(fromTop: 20, x: 475, width: 480) == nil)
+
+		let start = CGRect(x: 100, y: 100, width: 480, height: 345)
+		let minimum = CGSize(width: 300, height: 201)
+
+		// A side changes only the width, from the edge it holds; the height stays.
+		expectNoDifference(
+			PagePictureInPictureResize.left.frame(from: start, by: .init(dx: -30, dy: 50), minimum: minimum),
+			.init(x: 70, y: 100, width: 510, height: 345)
+		)
+		expectNoDifference(
+			PagePictureInPictureResize.right.frame(from: start, by: .init(dx: -400, dy: 0), minimum: minimum),
+			.init(x: 100, y: 100, width: 300, height: 345)
+		)
+	}
+
 	@Test
 	internal func theTopEdgeGrowsUpAndTheBottomStays() {
 		let start = CGRect(x: 100, y: 100, width: 480, height: 345)

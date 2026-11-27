@@ -30,6 +30,34 @@ internal struct WindowControlDragTests {
 		#expect(!drag.isTracking)
 	}
 
+	/// DEV-1394: where the resize cursor shows, a press resizes; it never starts a header drag.
+	@Test
+	internal func pressesOnAResizeEdgeOrOutsideTheContentAreNotOnTheHeader() {
+		func onHeader(fromTop: CGFloat, x: CGFloat, resizable: Bool = true) -> Bool {
+			WindowControlDrag.isOnHeader(fromTop: fromTop, x: x, width: 400, headerHeight: 44, isResizable: resizable)
+		}
+
+		#expect(onHeader(fromTop: 20, x: 200))
+		#expect(onHeader(fromTop: WindowControlDrag.resizeBand, x: WindowControlDrag.resizeBand))
+
+		// The top edge and the sides of a resizable window.
+		#expect(!onHeader(fromTop: 2, x: 200))
+		#expect(!onHeader(fromTop: 20, x: 2))
+		#expect(!onHeader(fromTop: 20, x: 398))
+
+		// A borderless window's resize margin, outside its content.
+		#expect(!onHeader(fromTop: 20, x: -3))
+		#expect(!onHeader(fromTop: 20, x: 403))
+		#expect(!onHeader(fromTop: -2, x: 200))
+
+		// Below the header.
+		#expect(!onHeader(fromTop: 60, x: 200))
+
+		// A window that doesn't resize (the launcher bar) is header to its edges.
+		#expect(onHeader(fromTop: 1, x: 1, resizable: false))
+		#expect(!onHeader(fromTop: 20, x: -3, resizable: false))
+	}
+
 	@Test
 	internal func theThresholdCountsDiagonalDistance() {
 		var drag = WindowControlDrag()
