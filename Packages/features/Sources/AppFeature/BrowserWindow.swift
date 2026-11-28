@@ -137,6 +137,9 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 	/// Page PiP's floating window (DEV-950).
 	private let pagePictureInPictureWindows: PagePictureInPictureWindows = .init()
 	internal var window: NSWindow?
+
+	/// The main window opened ahead of the engine, still empty, until `createWindow()` fills it.
+	private var aheadWindow: NSWindow?
 	private var observation: ObserveToken?
 	private var titleObservation: ObserveToken?
 	private var placementObservation: ObserveToken?
@@ -1246,6 +1249,12 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 		)
 		if presentsOnboarding { store.send(.onboardingHost(.presentOnboardingIfNeeded)) }
 		observation = observe { [weak self] in self?.render() }
+
+		// The first render fills a window opened ahead; one it didn't want goes.
+		if let ahead = aheadWindow {
+			aheadWindow = nil
+			ahead.orderOut(nil)
+		}
 
 		// Titles follow navigation and placements follow tab order; observing them separately
 		// keeps page loads from re-running every window's lifecycle rendering.
@@ -2385,10 +2394,66 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 
 	// MARK: - Main window
 
+	/// Shows the main window before the engine loads its profiles, at its saved frame and in its
+	/// space's chrome, with nothing in it yet; `createWindow()` then puts the browser in that same
+	/// window. Called by the engine from its `PreProfileInit`, on the main thread, before the run
+	/// loop runs, so the window is drawn and sent to the screen here and now.
+	///
+	/// It isn't opened for a run that would show something else first or decides its windows
+	/// itself: headless runs, a first launch's onboarding, the smokes and their fixtures, a
+	/// window restored in full screen, or no display. A second copy of Arx never gets here: it
+	/// hands over to the running one and quits before profiles load.
+	internal func openAhead() {
+		guard
+			headless == nil,
+			aheadWindow == nil,
+			window == nil,
+			store.windowIsOpen,
+			LaunchWindowAhead.isAllowed(environment: environment, arguments: CommandLine.arguments),
+			!NSScreen.screens.isEmpty,
+			savedGeometry(store.main.id)?.isFullScreen != true || !store.settings.general.restoresWindowsAtStartup
+		else { return }
+
+		// Onboarding comes first on a first launch (DEV-838), and its window isn't this one.
+		let presentsOnboarding: Bool = OnboardingLaunchPolicy.presentsAutomatically(
+			environment: environment,
+			isHeadless: false
+		)
+		guard !presentsOnboarding || store.onboardingProgress.introductionDismissed else { return }
+
+		applyAppTheme()
+		let window = makeWindow()
+
+		// Nothing answers for it until it holds the browser: until then it's no window of the store's.
+		window.delegate = nil
+		window.contentView = BrowserHostingView(
+			rootView: LaunchPlaceholderView(store: store),
+			minimumSize: BrowserWindowSize.mainMinimum
+		)
+		if let frame = restoredFrame(of: window, id: store.main.id) {
+			window.setFrame(frame, display: false)
+		} else {
+			window.center()
+		}
+		window.makeKeyAndOrderFront(nil)
+		NSApplication.shared.activate(ignoringOtherApps: true)
+
+		// The run loop doesn't turn until the engine has started: draw now and commit, or the
+		// window would reach the screen only with the browser in it.
+		window.contentView?.layoutSubtreeIfNeeded()
+		window.displayIfNeeded()
+		CATransaction.flush()
+		aheadWindow = window
+		LaunchSignposts.windowShown()
+	}
+
 	private func createWindow() {
 		geometryReadyWindows.remove(store.main.id)
-		let window = makeWindow()
+		let ahead = aheadWindow
+		aheadWindow = nil
+		let window = ahead ?? makeWindow()
 		if headless != nil { return createHeadlessWindow(window) }
+		window.delegate = self
 		window.identifier = LinkSharingClient.windowIdentifier(for: store.main.id)
 		self.window = window
 		window.contentView = BrowserHostingView(
@@ -2405,6 +2470,12 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 		window.makeKeyAndOrderFront(nil)
 		NSApplication.shared.activate(ignoringOtherApps: true)
 		LaunchSignposts.windowShown()
+		LaunchSignposts.contentInstalled()
+
+		// A window opened ahead became key before anything listened for it.
+		if ahead != nil, window.isKeyWindow {
+			windowDidBecomeKey(.init(name: NSWindow.didBecomeKeyNotification, object: window))
+		}
 	}
 
 	// MARK: - NSWindowDelegate

@@ -220,6 +220,9 @@ public final class ChromiumRuntime {
 	/// withdraws it: the engine's own withdrawal arrives after the page is gone.
 	private var hostedPromptPages: Set<UInt64> = []
 	private var onReady: (@MainActor (ChromiumRuntime) -> Void)?
+
+	/// Called once as the engine begins loading profiles, before `onReady`.
+	private var beforeProfiles: (@MainActor () -> Void)?
 	private var gestureFixtureEnabled: Bool = false
 
 	/// Loads an Arx-built Helium framework executable, never an Ardia or stock Helium binary.
@@ -296,6 +299,7 @@ public final class ChromiumRuntime {
 		gestureFixtureForTesting: Bool = false,
 		extensionInstallFixtureForTesting: Bool = false,
 		webstoreFixtureOriginForTesting: URL? = nil,
+		beforeProfiles: (@MainActor () -> Void)? = nil,
 		onReady: @escaping @MainActor (ChromiumRuntime) -> Void
 	) throws -> Int32 {
 		guard state == .idle else { throw ChromiumError.alreadyStarted }
@@ -341,6 +345,15 @@ public final class ChromiumRuntime {
 
 		state = .starting
 		self.onReady = onReady
+		if let beforeProfiles, let setHandler = optionalExports.setBeforeProfilesHandler {
+			self.beforeProfiles = beforeProfiles
+			setHandler({ context in
+				MainActor.assumeIsolated {
+					guard let context else { return }
+					Unmanaged<ChromiumRuntime>.fromOpaque(context).takeUnretainedValue().didReachProfiles()
+				}
+			}, Unmanaged.passUnretained(self).toOpaque())
+		}
 		self.gestureFixtureEnabled = gestureFixtureForTesting
 		extensionBridge.configure(
 			enabled: enableExtensions,
@@ -1144,6 +1157,16 @@ public final class ChromiumRuntime {
 
 		return api.run(executable.path, profileDirectory.path, &callbacks)
 	}
+
+	internal func didReachProfiles() {
+		let beforeProfiles = beforeProfiles
+		self.beforeProfiles = nil
+		beforeProfiles?()
+	}
+
+	/// Whether this engine calls `run`'s `beforeProfiles`, so the app can open its window ahead of
+	/// the engine.
+	public var supportsBeforeProfiles: Bool { optionalExports.setBeforeProfilesHandler != nil }
 
 	internal func didBecomeReady() {
 		state = .running
@@ -4207,6 +4230,10 @@ public final class ChromiumRuntime {
 		finishedLinkDownloads.removeAll()
 		linkDownloadHolds.removeAll()
 		onReady = nil
+		if beforeProfiles != nil {
+			beforeProfiles = nil
+			optionalExports.setBeforeProfilesHandler?(nil, nil)
+		}
 		state = .stopped
 	}
 

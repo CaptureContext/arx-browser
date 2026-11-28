@@ -248,6 +248,11 @@ struct EngineState {
   std::map<std::string, size_t> preparing_profiles;
   std::map<Profile*, RetiredPrivateProfile> retired_private_profiles;
   uint64_t next_private_retirement = 1;
+  // ArxEngineSetBeforeProfilesHandler (outside the ABI table): called once,
+  // as PreProfileInit begins, so the app can open its window ahead of the
+  // engine.
+  void (*before_profiles)(void*) = nullptr;
+  void* before_profiles_context = nullptr;
 };
 
 EngineState& State() {
@@ -2646,6 +2651,15 @@ class EngineParts final : public ChromeBrowserMainExtraParts {
     safe_storage::Prepare(State().unattended);
   }
   void PreProfileInit() override {
+    // The app's main window, ahead of the engine (28 Nov 2026): NSApp,
+    // AppController and the main menu exist (ChromeBrowserMainPartsMac's
+    // PreCreateThreads), the process singleton is held, so a second copy has
+    // already handed over and quit, and no profile has loaded. The app draws
+    // the window and commits it to the screen itself: the run loop doesn't
+    // turn until PostBrowserStart.
+    if (auto* handler = std::exchange(State().before_profiles, nullptr)) {
+      handler(std::exchange(State().before_profiles_context, nullptr));
+    }
     erasure::BeforeProfiles();
     // DEV-927: Arx's Cast picker, after Chrome's views parts set their dialog.
     StartCastPicker();
@@ -5444,6 +5458,16 @@ uint32_t ArxEngineDownloadControl(const char* key, const char* guid) {
   CHECK([NSThread isMainThread]);
   if (!key || !guid) return 0;
   return arx::DownloadControl(key, guid);
+}
+
+// The app's handler for the moment the engine begins loading profiles, before
+// it's ready: set on the main thread before ArxEngineRun, called once there.
+// NULL clears it. Outside the ABI table, so engines built before it lack it.
+extern "C" __attribute__((visibility("default")))
+void ArxEngineSetBeforeProfilesHandler(void (*handler)(void*), void* context) {
+  CHECK([NSThread isMainThread]);
+  arx::State().before_profiles = handler;
+  arx::State().before_profiles_context = handler ? context : nullptr;
 }
 
 extern "C" __attribute__((visibility("default")))

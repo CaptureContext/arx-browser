@@ -52,6 +52,19 @@ internal typealias ChromiumFollowsAllShortcutKeysFunction = @convention(c) () ->
 
 internal let ChromiumFollowsAllShortcutKeysSymbol: String = "ArxEngineFollowsAllShortcutKeys"
 
+/// `void ArxEngineSetBeforeProfilesHandler(void (*handler)(void* context), void* context)`
+/// (28 Nov 2026): main thread, before the engine runs. The engine calls `handler` once, on the
+/// main thread, as its `PreProfileInit` begins: AppKit's application and Chromium's menu exist,
+/// another copy of Arx has already been handed the launch, and no profile has loaded. The app
+/// opens its main window there, ahead of the engine. Outside the ABI table: engines built before
+/// it lack it, and the window opens with the browser in it once the engine is ready.
+internal typealias ChromiumSetBeforeProfilesHandlerFunction = @convention(c) (
+	(@convention(c) (UnsafeMutableRawPointer?) -> Void)?,
+	UnsafeMutableRawPointer?
+) -> Void
+
+internal let ChromiumSetBeforeProfilesHandlerSymbol: String = "ArxEngineSetBeforeProfilesHandler"
+
 /// Exports newer than the ABI table, looked up once after loading the framework.
 internal struct ChromiumOptionalExports {
 	internal var contentBlocking: ChromiumContentBlockingFunction?
@@ -113,6 +126,9 @@ internal struct ChromiumOptionalExports {
 	/// DEV-1371.
 	internal var pagelessPopups: ChromiumPagelessPopupFunctions?
 
+	/// The window ahead of the engine.
+	internal var setBeforeProfilesHandler: ChromiumSetBeforeProfilesHandlerFunction?
+
 	internal init(
 		contentBlocking: ChromiumContentBlockingFunction? = nil,
 		linkExtensionItems: ChromiumLinkExtensionItemsFunction? = nil,
@@ -137,7 +153,8 @@ internal struct ChromiumOptionalExports {
 		setSharedHistoryHandler: ChromiumSetSharedHistoryHandlerFunction? = nil,
 		setExtensionPopupPresenter: ChromiumSetExtensionPopupPresenterFunction? = nil,
 		followsAllShortcutKeys: ChromiumFollowsAllShortcutKeysFunction? = nil,
-		pagelessPopups: ChromiumPagelessPopupFunctions? = nil
+		pagelessPopups: ChromiumPagelessPopupFunctions? = nil,
+		setBeforeProfilesHandler: ChromiumSetBeforeProfilesHandlerFunction? = nil
 	) {
 		self.contentBlocking = contentBlocking
 		self.linkExtensionItems = linkExtensionItems
@@ -163,6 +180,7 @@ internal struct ChromiumOptionalExports {
 		self.setExtensionPopupPresenter = setExtensionPopupPresenter
 		self.followsAllShortcutKeys = followsAllShortcutKeys
 		self.pagelessPopups = pagelessPopups
+		self.setBeforeProfilesHandler = setBeforeProfilesHandler
 	}
 }
 
@@ -215,7 +233,9 @@ extension ChromiumFramework {
 				.map { unsafeBitCast($0, to: ChromiumSetExtensionPopupPresenterFunction.self) },
 			followsAllShortcutKeys: dlsym(handle, ChromiumFollowsAllShortcutKeysSymbol)
 				.map { unsafeBitCast($0, to: ChromiumFollowsAllShortcutKeysFunction.self) },
-			pagelessPopups: ChromiumPagelessPopupFunctions.load(handle)
+			pagelessPopups: ChromiumPagelessPopupFunctions.load(handle),
+			setBeforeProfilesHandler: dlsym(handle, ChromiumSetBeforeProfilesHandlerSymbol)
+				.map { unsafeBitCast($0, to: ChromiumSetBeforeProfilesHandlerFunction.self) }
 		)
 	}
 }

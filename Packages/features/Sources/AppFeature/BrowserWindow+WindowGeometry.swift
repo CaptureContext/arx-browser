@@ -48,18 +48,27 @@ extension BrowserWindow {
 		return additionalWindows.first { $0.value === window }?.key
 	}
 
-	internal func placeBrowserWindow(_ window: NSWindow, id: UUID) {
-		let saved = store.windowLayout.windowPresentations.first { $0.id == id }?.geometry
+	/// The window's saved geometry, if it has one.
+	internal func savedGeometry(_ id: UUID) -> BrowserWindowGeometry? {
+		store.windowLayout.windowPresentations.first { $0.id == id }?.geometry
+	}
+
+	/// Where a browser window reopens when Settings restores windows at startup: its saved frame,
+	/// fitted to the displays there are now, or nil without one.
+	internal func restoredFrame(of window: NSWindow, id: UUID) -> CGRect? {
+		guard store.settings.general.restoresWindowsAtStartup, let saved = savedGeometry(id) else { return nil }
+
 		let displays = NSScreen.screens.compactMap { screen -> BrowserWindowGeometry.Display? in
 			guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
 			else { return nil }
 			return .init(id: number.uint32Value, visibleFrame: screen.visibleFrame)
 		}
-		if
-			store.settings.general.restoresWindowsAtStartup,
-			let saved,
-			let frame = saved.restoredFrame(on: displays, minimumSize: window.minSize)
-		{
+		return saved.restoredFrame(on: displays, minimumSize: window.minSize)
+	}
+
+	internal func placeBrowserWindow(_ window: NSWindow, id: UUID) {
+		let saved = savedGeometry(id)
+		if let frame = restoredFrame(of: window, id: id) {
 			window.setFrame(frame, display: false)
 		} else if let front = NSApplication.shared.orderedWindows.first(where: {
 			$0 !== window && $0.isVisible && !$0.isMiniaturized

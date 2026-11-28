@@ -325,7 +325,7 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(warm["ProcessStart"]["median"], 0.2)
         self.assertEqual(warm["WindowShown"]["n"], 1)
         self.assertNotIn("FirstPagePainted", warm)
-        self.assertEqual(benchmark.marks({"ProcessStart": 0.1, "WindowShown": 0.5}), "0.10 / 0.50 / – s")
+        self.assertEqual(benchmark.marks({"ProcessStart": 0.1, "WindowShown": 0.5}), "0.10 / 0.50 / – / – s")
 
     def test_page_renderer_is_the_busy_one_and_the_rest_are_named(self):
         def usage(cpu):
@@ -399,8 +399,8 @@ class ReportTests(unittest.TestCase):
                    }}}
         text = benchmark.report(results)
         self.assertIn("one site (`t<N>.arx-bench.test`)", text)
-        self.assertIn("| First launch: exec → process start / window shown / first paint | 0.05 / 0.60 / 0.90 s |", text)
-        self.assertIn("(medians) | 0.04 / – / – s |", text)
+        self.assertIn("| First launch: exec → process start / window shown / content installed / first paint | 0.05 / 0.60 / – / 0.90 s |", text)
+        self.assertIn("(medians) | 0.04 / – / – / – s |", text)
         self.assertIn("| Idle, 1 tab: renderers (extension) | 4 (2) |", text)
         self.assertIn("| 10 tabs, windowed: new tab, ⌘T → page ready (median) | 120 ms |", text)
         self.assertIn("| 10 tabs, windowed: switch, ⌃Tab → page shown (median) | 40 ms |", text)

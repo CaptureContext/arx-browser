@@ -81,7 +81,7 @@ FEATURE_FLAGS = ("ARX_BACK_FORWARD_CACHE_SIZE", "ARX_BOOTSTRAP_BACKGROUND_PAGES"
 WARMUP_S = 180
 QUICK = {"launches": 1, "idle": 5, "tabs": "3", "switches": 3, "freeze_wait": 20, "skip_chrome": True,
          "warmup": 5}
-LAUNCH_MARKS = ("ProcessStart", "WindowShown", "FirstPagePainted")
+LAUNCH_MARKS = ("ProcessStart", "WindowShown", "ContentInstalled", "FirstPagePainted")
 # Extensions every Chromium profile has; named here because their manifests aren't in the profile.
 COMPONENT_EXTENSIONS = {
     "mhjfbmdgcfjbbpaeojofohoefgiehjai": "Chromium PDF Viewer",
@@ -1321,9 +1321,9 @@ TAB_ROWS = object()  # Where the rows for each measured tab count go.
 NATIVE_ROWS = object()  # Where the windowed native rows for each tab count go.
 ROWS = [
     ("First launch, new profile → page usable", ("first_launch_s",), seconds),
-    ("First launch: exec → process start / window shown / first paint", ("launch_marks", "first"), marks),
+    ("First launch: exec → process start / window shown / content installed / first paint", ("launch_marks", "first"), marks),
     ("Warm launch → page usable (median)", ("warm_launch_s", "median"), seconds),
-    ("Warm launch: exec → process start / window shown / first paint (medians)", ("launch_marks", "warm"),
+    ("Warm launch: exec → process start / window shown / content installed / first paint (medians)", ("launch_marks", "warm"),
      lambda value: marks({name: entry["median"] for name, entry in (value or {}).items()} if value else None)),
     ("Idle, 1 tab: memory (all processes)", ("idle_one_tab", "footprint_mb"), megabytes),
     ("Idle, 1 tab: processes", ("idle_one_tab", "processes"), plain),

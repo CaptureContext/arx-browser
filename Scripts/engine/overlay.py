@@ -22,6 +22,7 @@ EXTRA_EXPORTS = [
     "_ArxEngineSetDownloadPaused",
     "_ArxEngineRemoveDownload",
     "_ArxEngineLostOnQuitDownloadCount",
+    "_ArxEngineSetBeforeProfilesHandler",
     "_ArxEngineEndPictureInPicture",
     "_ArxEngineCaptureWholePage",
     "_ArxEngineCancelWholePageCapture",

@@ -118,6 +118,12 @@ public enum BrowserApplication {
 			window.configureExtensionSettingsSmoke(extensionSettingsFixture)
 			#endif
 
+			// The main window, empty, before the engine loads profiles; its content once it's ready.
+			// A fixture with a mock Keychain opens its window only then, as it always did.
+			var beforeProfiles: (@MainActor () -> Void)?
+			if !mockKeychainForTesting {
+				beforeProfiles = { window.openAhead() }
+			}
 			let result = try {
 				defer {
 					window.stopCapabilities()
@@ -129,7 +135,8 @@ public enum BrowserApplication {
 					profileDirectory: window.runtimeProfileDirectory,
 					mockKeychainForTesting: mockKeychainForTesting,
 					enableExtensions: true,
-					profileRetirement: window.profileRetirementConfiguration
+					profileRetirement: window.profileRetirementConfiguration,
+					beforeProfiles: beforeProfiles
 				) { _ in
 					window.open()
 				}
