@@ -862,7 +862,7 @@ extension SidebarPager where LibraryPanel == EmptyView {
 /// The page's sidebar clips its rows at its own frame, so they end at that edge.
 internal struct SidebarFooterInset: ViewModifier, Animatable {
 	/// The media stack's own animation, so the page's edge keeps step with it.
-	internal static let animation: Animation = .snappy(duration: 0.2)
+	internal static let animation: Animation = SidebarMediaMotion.animation
 
 	internal var inset: CGFloat
 
