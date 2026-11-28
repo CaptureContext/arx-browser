@@ -183,12 +183,31 @@ public struct BrowserAccentMix: ShapeStyle {
 	}
 }
 
-/// `BrowserTheme.selection` composited over the middle of the sidebar's gradient into one opaque
-/// color, as the translucent fill reads over the chrome, without the chrome's grain behind it.
+/// The selected row's and the open favorite's fill.
+///
+/// Over solid chrome it's `BrowserTheme.selection` composited over the middle of the sidebar's
+/// gradient into one opaque color, as the translucent fill reads over the chrome, without the
+/// chrome's grain behind it. Over see-through chrome (DEV-1390) that opaque color was a slab in a
+/// window that lets the desktop through everywhere else, so there it's the same color, partly
+/// see-through: `BrowserMetrics.Row.seeThroughSelectedOpacity` of it at intensity 0, and solid
+/// again as the tint makes the chrome solid (`browserChromeSeeThroughShare`). The same color
+/// rather than a white lift, so the title on it is never harder to read than on the opaque
+/// fill or on the bare chrome, whichever is worse, over any desktop.
 public struct BrowserSelectionFill: ShapeStyle {
 	public init() {}
 
 	public func resolve(in environment: EnvironmentValues) -> Color.Resolved {
+		var fill: Color.Resolved = Self.solid(in: environment)
+		let share: Double = environment.browserChromeSeeThroughShare
+		guard share > 0 else { return fill }
+
+		let seeThrough: Double = BrowserMetrics.Row.seeThroughSelectedOpacity(isDark: environment.colorScheme == .dark)
+		fill.opacity = Float(1 - share * (1 - seeThrough))
+		return fill
+	}
+
+	/// The opaque fill, which solid chrome always has.
+	private static func solid(in environment: EnvironmentValues) -> Color.Resolved {
 		let palette = environment.browserChromePalette(.sidebar)
 		let selection = BrowserTheme.selection.resolve(in: environment)
 		let alpha = Double(selection.opacity)
@@ -207,6 +226,72 @@ public struct BrowserSelectionFill: ShapeStyle {
 			red: over(palette.top.red, palette.bottom.red, selection.red),
 			green: over(palette.top.green, palette.bottom.green, selection.green),
 			blue: over(palette.top.blue, palette.bottom.blue, selection.blue)
+		)
+	}
+}
+
+/// The hairline around a selected row over see-through chrome (DEV-1390): the see-through fill
+/// casts a fainter shadow, so this holds its edge over a busy desktop. Clear over solid chrome,
+/// where the opaque fill and its shadow do.
+public struct BrowserSelectionEdge: ShapeStyle {
+	public init() {}
+
+	public func resolve(in environment: EnvironmentValues) -> Color.Resolved {
+		BrowserTheme.text
+			.opacity(BrowserMetrics.Row.seeThroughSelectedEdgeOpacity * environment.browserChromeSeeThroughShare)
+			.resolve(in: environment)
+	}
+}
+
+extension EnvironmentValues {
+	/// How much of what's behind the window the chrome under this lets through, `0 ... 1`
+	/// (DEV-1390): nothing unless the chrome is see-through (`browserChromeIsSeeThrough`), and
+	/// nothing in full screen or with Reduce Transparency or Increase Contrast, which keep it
+	/// solid. Otherwise what `BrowserChromeBackground` leaves of it: all at intensity 0, none
+	/// from `TranslucentChrome.solidIntensity`, a private window's floor, and a matched site's
+	/// color at the window materials' `siteColorOpacity`.
+	internal var browserChromeSeeThroughShare: Double {
+		BrowserChromeSeeThrough.share(
+			isSeeThrough: browserChromeIsSeeThrough,
+			isFullScreen: browserWindowIsFullScreen,
+			reduceTransparency: accessibilityReduceTransparency,
+			increaseContrast: colorSchemeContrast == .increased,
+			intensity: browserChromeTint.intensity,
+			isPrivate: browserChromeIsPrivate,
+			siteColorOpacity: browserChromeSiteColor == nil ? nil : browserWindowMaterials.siteColorOpacity
+		)
+	}
+}
+
+/// `EnvironmentValues.browserChromeSeeThroughShare`, from plain values.
+internal enum BrowserChromeSeeThrough {
+	/// - Parameters:
+	///   - intensity: The chrome tint's.
+	///   - siteColorOpacity: How solid a matched site's color lies over the material, or nil
+	///     while the chrome doesn't match the site.
+	internal static func share(
+		isSeeThrough: Bool,
+		isFullScreen: Bool,
+		reduceTransparency: Bool,
+		increaseContrast: Bool,
+		intensity: Double,
+		isPrivate: Bool,
+		siteColorOpacity: Double?
+	) -> Double {
+		guard
+			isSeeThrough,
+			!isFullScreen,
+			!reduceTransparency,
+			!increaseContrast
+		else { return 0 }
+
+		if let siteColorOpacity { return 1 - min(max(siteColorOpacity, 0), 1) }
+		return 1 - TranslucentChrome.opacity(
+			intensity: intensity,
+			isEnabled: true,
+			reduceTransparency: false,
+			increaseContrast: false,
+			minimum: isPrivate ? TranslucentChrome.privateMinimumOpacity : TranslucentChrome.minimumOpacity
 		)
 	}
 }
