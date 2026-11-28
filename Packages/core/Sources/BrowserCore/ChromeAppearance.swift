@@ -134,7 +134,8 @@ public struct ChromeAppearance: Codable, Equatable, Hashable, Sendable {
 	public var accent: ChromeAccent?
 
 	/// Match site (DEV-1101, DEV-1170): the chrome takes the color of the page it shows, and the
-	/// tint stays for pages without one. Off by default.
+	/// tint stays for pages without one. Off unless chosen; a new install's preferences choose it
+	/// (`BrowserPreferences.chromeMatchesSite`, DEV-1408).
 	public var matchesSite: Bool
 
 	public init(

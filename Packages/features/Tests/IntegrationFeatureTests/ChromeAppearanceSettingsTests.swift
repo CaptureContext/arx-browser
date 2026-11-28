@@ -25,8 +25,11 @@ extension IntegrationFeatureTests {
 		await store.send(.appearance(.ui(.chromeAppearance(appearance))))
 
 		await store.send(.appearance(.ui(.resetAppearance))) {
-			$0.$chromeAppearance.withLock { $0 = .default }
+			$0.$chromeAppearance.withLock { $0 = BrowserPreferences().chromeAppearance }
 		}
+
+		// A new install's appearance, Match site on (DEV-1408).
+		#expect(store.state.chromeAppearance == ChromeAppearance(matchesSite: true))
 	}
 
 	/// DEV-1286: removing the theme panel's added colors in Settings goes back to one color, and
@@ -143,6 +146,12 @@ extension IntegrationFeatureTests {
 				space: store.state.workspace.spaces[id: space.id]?.appearance
 			).matchesSite
 		}
+
+		// A new install matches the site (DEV-1408); off first.
+		#expect(resolved())
+		var nowhere = store.state.settings.chromeAppearance
+		nowhere.matchesSite = false
+		await store.send(.settings(.appearance(.ui(.chromeAppearance(nowhere)))))
 		#expect(!resolved())
 
 		var everywhere = store.state.settings.chromeAppearance
