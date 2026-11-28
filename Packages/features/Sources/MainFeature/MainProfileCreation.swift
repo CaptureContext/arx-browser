@@ -109,7 +109,7 @@ internal struct MainProfileCreation {
 				case .spaceCreation:
 					guard let id = createProfile(named: name, in: &state) else { return .none }
 					state.spaceCreationProfile = id
-					return .none
+					return .send(.synchronize)
 
 				case let .moveSpace(spaceID):
 					// A move already under way would refuse this one and leave the profile unused.
@@ -121,7 +121,12 @@ internal struct MainProfileCreation {
 						return .none
 					}
 					guard let id = createProfile(named: name, in: &state) else { return .none }
-					return .send(.transfer(.ui(.moveSpaceToProfile(spaceID, id))))
+
+					// The profile is published by itself: it stays when the move is cancelled.
+					return .concatenate(
+						.send(.synchronize),
+						.send(.transfer(.ui(.moveSpaceToProfile(spaceID, id))))
+					)
 				}
 			}
 		}
@@ -135,7 +140,8 @@ internal struct MainProfileCreation {
 		}
 	}
 
-	/// A profile with no space yet, as Settings makes one. Its own undo step.
+	/// A profile with no space yet, as Settings makes one. Its own undo step. The caller
+	/// synchronizes, as a sidebar edit does, so the app saves it and the other windows get it.
 	private func createProfile(
 		named name: String,
 		in state: inout State

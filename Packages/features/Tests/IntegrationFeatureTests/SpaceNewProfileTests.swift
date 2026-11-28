@@ -25,6 +25,10 @@ internal struct SpaceNewProfileTests {
 		expectNoDifference(store.state.profileCreation, .init(purpose: .spaceCreation))
 		await store.send(.profileCreation(.ui(.nameChanged(" Client "))))
 		await store.send(.profileCreation(.ui(.create)))
+
+		// The app saves it and the other windows get it, before any space uses it.
+		await store.receive(\.synchronize)
+		await store.receive(\.delegate.organizationChanged)
 		await store.finish()
 
 		// The profile alone: no space of its own, and the window stays where it was.
@@ -138,6 +142,29 @@ internal struct SpaceNewProfileTests {
 		let profile = try #require(result.profiles.last)
 		expectNoDifference(profile.name, "Client")
 		expectNoDifference(result.spaces[id: personal.id]?.profileID, profile.id)
+		#expect(store.state.pendingTabMove == nil)
+	}
+
+	/// Cancel on the question leaves the space where it was. The profile was made and published
+	/// before the question, so it stays, with no space yet.
+	@Test
+	internal func cancellingTheQuestionKeepsThePublishedProfile() async throws {
+		let (store, organization) = makeStore()
+		let work = organization.spaces[0]
+		await store.send(.profileCreation(.ui(.present(.moveSpace(work.id)))))
+		await store.send(.profileCreation(.ui(.nameChanged("Client"))))
+		await store.send(.profileCreation(.ui(.create)))
+		await store.receive(\.synchronize)
+		await store.receive(\.delegate.organizationChanged)
+		await store.skipReceivedActions(strict: false)
+		#expect(store.state.pendingTabMove != nil)
+		await store.send(.transfer(.ui(.cancelProfileMove)))
+		await store.finish()
+
+		let result = store.state.sidebar.organization
+		try result.validate()
+		expectNoDifference(result.profiles.last?.name, "Client")
+		expectNoDifference(result.spaces, organization.spaces)
 		#expect(store.state.pendingTabMove == nil)
 	}
 
