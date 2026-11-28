@@ -2,12 +2,14 @@ import AppUI
 import BrowserCore
 import _ComposableArchitecture
 
-/// Settings › Shortcuts: every command's shortcuts, recorded in a popover, with conflicts, Reset,
-/// the alias field and the Conflict resolution picker (DEV-1332), and the list's search.
+/// Settings › Shortcuts: the list's selection, which the panel beside it edits (DEV-1416): the
+/// command's shortcuts, recorded in the panel, with conflicts and Reset, its alias, its Conflict
+/// resolution (DEV-1332) and its own option; and the list's search.
 @Reducer
 public struct SettingsShortcuts {
 	@ObservableState
 	public struct State: Equatable {
+		/// The command the panel shows, or nil while it explains the conflict choices (DEV-1416).
 		public var selectedCommand: BrowserCommand?
 		public var recordingCommand: BrowserCommand?
 
@@ -41,8 +43,13 @@ public struct SettingsShortcuts {
 		@Shared
 		public var shortcutConflictChoices: [ShortcutConflictOverride]
 
+		/// New Little Arx window's own option, the global shortcut, which Settings › Links edits
+		/// too (DEV-1416).
+		@Shared
+		public var linkClicks: LinkClickPreferences
+
 		public init(query: String = "") {
-			self.selectedCommand = .newTab
+			self.selectedCommand = nil
 			self.recordingCommand = nil
 			self.recordingAddsShortcut = false
 			self.shortcutConflictResets = false
@@ -53,6 +60,7 @@ public struct SettingsShortcuts {
 			self._keyboardShortcuts = Shared(.keyboardShortcuts)
 			self._commandAliases = Shared(.commandAliases)
 			self._shortcutConflictChoices = Shared(.shortcutConflictChoices)
+			self._linkClicks = Shared(.linkClicks)
 		}
 
 		/// Whether the person changed anything of the command (DEV-1332): its shortcuts (recorded or
@@ -74,8 +82,22 @@ public struct SettingsShortcuts {
 		@CasePathable
 		public enum UI: Sendable {
 			case shortcutQueryChanged(String)
-			case selectKeyboardCommand(BrowserCommand)
+
+			/// A row was chosen, or nil for none: the panel shows it (DEV-1416).
+			case selectKeyboardCommand(BrowserCommand?)
+
+			/// ↑ or ↓ in the list: the selection moves by `offset` through `commands`, the rows in
+			/// the order the list shows them. With nothing selected among them, ↓ takes the first
+			/// row and ↑ the last.
+			case moveKeyboardSelection(by: Int, among: [BrowserCommand])
 			case recordKeyboardShortcut(BrowserCommand?)
+
+			/// Return in the list: records the selected command's shortcut.
+			case recordSelectedKeyboardShortcut
+
+			/// The recorder stopped being where keys go, such as after a click in the alias field:
+			/// recording ends, unless a conflict is waiting for its answer.
+			case keyboardRecordingLostFocus(BrowserCommand)
 
 			/// Add Shortcut: records another shortcut for the command (DEV-920).
 			case addKeyboardShortcut(BrowserCommand)
@@ -91,6 +113,10 @@ public struct SettingsShortcuts {
 			/// A command's Conflict resolution picker (DEV-1332): who gets its keys when the page
 			/// would handle them too.
 			case shortcutConflictResolutionChanged(BrowserCommand, ShortcutConflictResolution)
+
+			/// New Little Arx window's own option in the panel (DEV-1416): the same setting as
+			/// Settings › Links' "Enable global Little Arx shortcut".
+			case globalLittleArxEnabled(Bool)
 		}
 
 		@CasePathable
@@ -115,9 +141,35 @@ public struct SettingsShortcuts {
 		}
 
 		Pullback(\.ui.selectKeyboardCommand) { state, command in
-			state.selectedCommand = command
+			state.select(command)
+			return .none
+		}
+
+		Pullback(\.ui.moveKeyboardSelection) { state, value in
+			let (offset, commands) = value
+			guard !commands.isEmpty, offset != 0 else { return .none }
+
+			guard let index = state.selectedCommand.flatMap(commands.firstIndex(of:)) else {
+				state.select(offset > 0 ? commands.first : commands.last)
+				return .none
+			}
+
+			let moved = min(max(index + offset, 0), commands.count - 1)
+			if moved != index { state.select(commands[moved]) }
+			return .none
+		}
+
+		Pullback(\.ui.recordSelectedKeyboardShortcut) { state in
+			guard let command = state.selectedCommand, state.recordingCommand == nil else { return .none }
+
+			return .send(.ui(.recordKeyboardShortcut(command)))
+		}
+
+		Pullback(\.ui.keyboardRecordingLostFocus) { state, command in
+			guard state.recordingCommand == command, state.shortcutConflict == nil else { return .none }
+
 			state.recordingCommand = nil
-			state.shortcutConflict = nil
+			state.recordingAddsShortcut = false
 			state.shortcutError = nil
 			return .none
 		}
@@ -215,6 +267,9 @@ public struct SettingsShortcuts {
 		Pullback(\.ui.resetKeyboardShortcut) { state, command in
 			state.recordingCommand = nil
 			state.shortcutError = nil
+
+			// The panel shows the command, so a conflict with its defaults is asked about there.
+			state.selectedCommand = command
 			let conflictingShortcut = command.defaultShortcuts.first { shortcut in
 				!state.keyboardShortcuts.conflicts(for: shortcut, excluding: command).isEmpty
 			}
@@ -273,9 +328,28 @@ public struct SettingsShortcuts {
 			return .none
 		}
 
+		// A shared key: AppFeature registers the shortcut when it changes.
+		Pullback(\.ui.globalLittleArxEnabled) { state, enabled in
+			state.$linkClicks.withLock { $0.globalLittleArxEnabled = enabled }
+			return .none
+		}
+
 		Pullback(\.event.followsAllShortcutKeys) { state, follows in
 			state.followsAllShortcutKeys = follows
 			return .none
 		}
+	}
+}
+
+extension SettingsShortcuts.State {
+	/// Shows `command` in the panel, and ends the recording, the conflict and the errors on screen.
+	fileprivate mutating func select(_ command: BrowserCommand?) {
+		selectedCommand = command
+		recordingCommand = nil
+		recordingAddsShortcut = false
+		shortcutConflict = nil
+		shortcutConflictResets = false
+		shortcutError = nil
+		aliasError = nil
 	}
 }

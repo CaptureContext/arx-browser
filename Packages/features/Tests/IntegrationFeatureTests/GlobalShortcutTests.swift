@@ -121,7 +121,12 @@ internal struct GlobalShortcutTests {
 				Scope(state: \.settings, action: \.settings) { SettingsFeature() }
 			}
 		}
-		await store.send(.settings(.shortcuts(.ui(.recordKeyboardShortcut(.newTab))))) { $0.settings.shortcuts.recordingCommand = .newTab }
+		await store.send(.settings(.shortcuts(.ui(.recordKeyboardShortcut(.newTab))))) {
+			$0.settings.shortcuts.recordingCommand = .newTab
+
+			// The panel shows the command being recorded (DEV-1416).
+			$0.settings.shortcuts.selectedCommand = .newTab
+		}
 		await store.receive(\.configureGlobalShortcut) {
 			$0.globalShortcutBinding = nil
 			$0.globalShortcutGeneration = 2
@@ -129,6 +134,35 @@ internal struct GlobalShortcutTests {
 		}
 		await store.send(.event(.globalShortcut(1, .pressed)))
 		expectNoDifference(store.state.settings.keyboardShortcuts.shortcut(for: .littleArx), BrowserCommand.littleArx.shortcut)
+	}
+
+	/// A recording that ends without Escape or a shortcut, by choosing another row or by the keys
+	/// going elsewhere, gives the global hotkey back (DEV-1416).
+	@Test(arguments: [false, true])
+	internal func aRecordingEndedFromThePanelTakesTheGlobalBindingAgain(byLosingTheKeys: Bool) async throws {
+		let organization = IntegrationFeatureTests().fixture()
+		var state = AppFeature.State(main: .init(organization: organization, spaceID: organization.spaces[0].id))
+		state.settings.$linkClicks.withLock { $0.globalLittleArxEnabled = true }
+		let store = TestStore(initialState: state) {
+			CombineReducers {
+				GlobalShortcuts()
+				Scope(state: \.settings, action: \.settings) { SettingsFeature() }
+			}
+		} withDependencies: {
+			$0.globalShortcut.events = { _ in .finished }
+		}
+		store.exhaustivity = .off(showSkippedAssertions: false)
+
+		await store.send(.settings(.shortcuts(.ui(.recordKeyboardShortcut(.reload)))))
+		await store.receive(\.configureGlobalShortcut)
+		#expect(store.state.globalShortcutBinding == nil)
+
+		await store.send(
+			.settings(.shortcuts(.ui(byLosingTheKeys ? .keyboardRecordingLostFocus(.reload) : .selectKeyboardCommand(.pinTab))))
+		)
+		await store.receive(\.configureGlobalShortcut)
+		#expect(store.state.settings.shortcuts.recordingCommand == nil)
+		#expect(store.state.globalShortcutBinding == BrowserCommand.littleArx.shortcut)
 	}
 
 	@Test
