@@ -127,12 +127,15 @@ extension ChromeAccent {
 	}
 
 	/// Automatic: Arx's accent turned to the tint's hue, with its saturation and brightness, so the
-	/// default tint keeps the accent Arx shipped with exactly.
+	/// default tint keeps the accent Arx shipped with exactly. A grey tint has no hue to turn to
+	/// and takes Graphite, as macOS pairs its grey accent (DEV-1409).
 	public static func automatic(
 		tint: ChromeTint,
 		isDark: Bool
 	) -> ChromePalette.RGB {
 		let tint = tint.normalized ?? .default
+		guard !tint.isMonochrome else { return Preset.graphite.accent.rgb }
+
 		let shipped = HSB(shipped(isDark: isDark))
 		let turn = tint.hue - ChromeTint.default.hue
 		guard abs(turn) > 0.000_1 else { return Self.shipped(isDark: isDark) }

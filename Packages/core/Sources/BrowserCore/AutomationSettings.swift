@@ -584,7 +584,10 @@ extension BrowserPreferences {
 				preferences.runwayAppearance = try Self.choice(value)
 			case let (.identityCardStyle, .string(value)):
 				preferences.identityCardStyle = try Self.choice(value)
-			case let (.tintHue, .number(value)): appearance.tint.hue = value
+			case let (.tintHue, .number(value)):
+				// A hue is a color: an agent choosing one leaves a grey (DEV-1409).
+				appearance.tint.hue = value
+				appearance.tint.isMonochrome = false
 			case let (.tintIntensity, .number(value)): appearance.tint.intensity = value
 			case let (.grainEnabled, .bool(value)): appearance.grain.isEnabled = value
 			case let (.grainIntensity, .number(value)): appearance.grain.intensity = value
@@ -1371,7 +1374,9 @@ public struct AutomationAppearanceChange: Codable, Equatable, Hashable, Sendable
 		for field in inherit {
 			switch field {
 			case .theme: result.theme = nil
-			case .tintHue: result.tintHue = nil
+			case .tintHue:
+				result.tintHue = nil
+				result.tintMonochrome = nil
 			case .tintIntensity: result.tintIntensity = nil
 			case .grainEnabled: result.grainEnabled = nil
 			case .grainIntensity: result.grainIntensity = nil
@@ -1382,7 +1387,11 @@ public struct AutomationAppearanceChange: Codable, Equatable, Hashable, Sendable
 			}
 		}
 		if let theme = set.theme { result.theme = theme }
-		if let hue = set.tintHue { result.tintHue = hue.truncatingRemainder(dividingBy: 360) }
+		if let hue = set.tintHue {
+			// A hue is a color: choosing one leaves a grey (DEV-1409).
+			result.tintHue = hue.truncatingRemainder(dividingBy: 360)
+			result.tintMonochrome = nil
+		}
 		if let intensity = set.tintIntensity { result.tintIntensity = intensity }
 		if let enabled = set.grainEnabled { result.grainEnabled = enabled }
 		if let intensity = set.grainIntensity { result.grainIntensity = intensity }

@@ -35,6 +35,58 @@ internal struct SpaceThemeEditorSnapshotTests {
 		)
 	}
 
+	/// The greys page of the preset row (DEV-1409): a space's six greys with one chosen, three
+	/// ways, and the browser default's three in Settings' arrangement.
+	@Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
+	internal func theGreysPage(_ appearance: NSAppearance.Name) throws {
+		try SidebarChromeSnapshot.write(
+			VStack(alignment: .leading, spacing: 0) {
+				Self.row(Self.greySamples)
+					.frame(height: 540)
+				VStack(alignment: .leading, spacing: 8) {
+					Text(verbatim: "Settings: the browser default, Gray 60%")
+						.font(.headline)
+					SpaceThemeEditor(
+						level: .global,
+						layout: .settings,
+						choices: .init(Self.grey(0.6).applied(to: Self.profile)),
+						inherited: Self.profile,
+						onCommit: { _ in },
+						onClear: {}
+					)
+				}
+				.padding(14)
+				.frame(width: 620, alignment: .topLeading)
+				.background(Color(nsColor: .windowBackgroundColor), in: .rect(cornerRadius: 12))
+				.padding(16)
+			}
+			.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading),
+			size: .init(width: 1_100, height: 980),
+			appearance: appearance,
+			name: "space-theme-editor-greys"
+		)
+	}
+
+	private static func grey(
+		_ intensity: Double,
+		theme: AppearanceOverride.Theme? = nil
+	) -> AppearanceOverride {
+		AppearanceOverride(theme: theme).settingThemeDots(
+			.init(
+				angle: ChromeTint.default.hue,
+				distance: ThemeDots.distance(forIntensity: intensity),
+				isMonochrome: true
+			),
+			over: profile
+		)
+	}
+
+	private static let greySamples: [Sample] = [
+		.init(title: "Gray 20%, follows the appearance", choices: grey(0.2)),
+		.init(title: "Gray 100%, follows the appearance", choices: grey(1)),
+		.init(title: "Dark Gray 60%", choices: grey(0.6, theme: .dark)),
+	]
+
 	private struct Sample {
 		internal let title: String
 		internal let choices: AppearanceOverride

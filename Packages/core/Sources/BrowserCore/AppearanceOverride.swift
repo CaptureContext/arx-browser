@@ -9,6 +9,11 @@ public struct AppearanceOverride: Equatable, Hashable, Codable, Sendable {
 	public var theme: Theme?
 	public var tintHue: Double?
 	public var tintIntensity: Double?
+
+	/// Whether the tint is a grey (DEV-1409, `ChromeTint.isMonochrome`). It goes with the hue: a
+	/// level that chooses a hue chooses a color unless this is true, and a level that inherits
+	/// its hue inherits this too unless it's set.
+	public var tintMonochrome: Bool?
 	public var grainEnabled: Bool?
 	public var grainIntensity: Double?
 	public var grainSize: Double?
@@ -33,6 +38,7 @@ public struct AppearanceOverride: Equatable, Hashable, Codable, Sendable {
 		theme: Theme? = nil,
 		tintHue: Double? = nil,
 		tintIntensity: Double? = nil,
+		tintMonochrome: Bool? = nil,
 		grainEnabled: Bool? = nil,
 		grainIntensity: Double? = nil,
 		grainSize: Double? = nil,
@@ -44,6 +50,7 @@ public struct AppearanceOverride: Equatable, Hashable, Codable, Sendable {
 		self.theme = theme
 		self.tintHue = tintHue
 		self.tintIntensity = tintIntensity
+		self.tintMonochrome = tintMonochrome
 		self.grainEnabled = grainEnabled
 		self.grainIntensity = grainIntensity
 		self.grainSize = grainSize
@@ -67,6 +74,7 @@ public struct AppearanceOverride: Equatable, Hashable, Codable, Sendable {
 		self.init(
 			tintHue: appearance.tint.hue,
 			tintIntensity: appearance.tint.intensity,
+			tintMonochrome: appearance.tint.isMonochrome ? true : nil,
 			grainEnabled: appearance.grain.isEnabled,
 			grainIntensity: appearance.grain.intensity,
 			grainSize: appearance.grain.size,
@@ -80,8 +88,16 @@ public struct AppearanceOverride: Equatable, Hashable, Codable, Sendable {
 	/// Chooses nothing, so it follows the level above entirely.
 	public var isEmpty: Bool { self == .init() }
 
-	/// Whether it chooses the tint's hue or intensity, or a gradient.
-	public var overridesTint: Bool { tintHue != nil || tintIntensity != nil || gradient != nil }
+	/// Whether it chooses the tint's hue or intensity, a grey, or a gradient.
+	public var overridesTint: Bool {
+		tintHue != nil || tintIntensity != nil || tintMonochrome != nil || gradient != nil
+	}
+
+	/// Whether the tint is a grey over `inherited`, the level above's: this level's choice, a
+	/// color where it chooses a hue, and the level above's otherwise.
+	public func isTintMonochrome(over inherited: Bool) -> Bool {
+		tintMonochrome ?? (tintHue == nil && inherited)
+	}
 
 	/// Whether it chooses any film-grain setting.
 	public var overridesGrain: Bool {
@@ -94,6 +110,8 @@ public struct AppearanceOverride: Equatable, Hashable, Codable, Sendable {
 			theme: theme ?? broader?.theme,
 			tintHue: tintHue ?? broader?.tintHue,
 			tintIntensity: tintIntensity ?? broader?.tintIntensity,
+			// A hue of this level's own is a color unless this level says it's a grey.
+			tintMonochrome: tintMonochrome ?? (tintHue == nil ? broader?.tintMonochrome : nil),
 			grainEnabled: grainEnabled ?? broader?.grainEnabled,
 			grainIntensity: grainIntensity ?? broader?.grainIntensity,
 			grainSize: grainSize ?? broader?.grainSize,
@@ -108,7 +126,8 @@ public struct AppearanceOverride: Equatable, Hashable, Codable, Sendable {
 	public func applied(to global: ChromeAppearance) -> ChromeAppearance {
 		let tint = ChromeTint(
 			hue: tintHue ?? global.tint.hue,
-			intensity: tintIntensity ?? global.tint.intensity
+			intensity: tintIntensity ?? global.tint.intensity,
+			isMonochrome: isTintMonochrome(over: global.tint.isMonochrome)
 		)
 		let grain = ChromeGrain(
 			isEnabled: grainEnabled ?? global.grain.isEnabled,
@@ -135,6 +154,7 @@ public struct AppearanceOverride: Equatable, Hashable, Codable, Sendable {
 		var copy = self
 		copy.tintHue = nil
 		copy.tintIntensity = nil
+		copy.tintMonochrome = nil
 		copy.gradient = nil
 		return copy
 	}
@@ -177,6 +197,7 @@ extension AppearanceOverride {
 		case theme
 		case tintHue
 		case tintIntensity
+		case tintMonochrome
 		case grainEnabled
 		case grainIntensity
 		case grainSize
@@ -209,6 +230,8 @@ extension AppearanceOverride {
 			theme: try values.decodeIfPresent(Theme.self, forKey: .theme),
 			tintHue: try values.decodeIfPresent(Double.self, forKey: .tintHue),
 			tintIntensity: try values.decodeIfPresent(Double.self, forKey: .tintIntensity),
+			// Absent in everything saved before greys (DEV-1409).
+			tintMonochrome: try? values.decodeIfPresent(Bool.self, forKey: .tintMonochrome),
 			grainEnabled: try values.decodeIfPresent(Bool.self, forKey: .grainEnabled),
 			grainIntensity: try values.decodeIfPresent(Double.self, forKey: .grainIntensity),
 			grainSize: try values.decodeIfPresent(Double.self, forKey: .grainSize),
@@ -224,6 +247,7 @@ extension AppearanceOverride {
 		try values.encodeIfPresent(theme, forKey: .theme)
 		try values.encodeIfPresent(tintHue, forKey: .tintHue)
 		try values.encodeIfPresent(tintIntensity, forKey: .tintIntensity)
+		try values.encodeIfPresent(tintMonochrome, forKey: .tintMonochrome)
 		try values.encodeIfPresent(grainEnabled, forKey: .grainEnabled)
 		try values.encodeIfPresent(grainIntensity, forKey: .grainIntensity)
 		try values.encodeIfPresent(grainSize, forKey: .grainSize)
