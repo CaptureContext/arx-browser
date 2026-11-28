@@ -18,6 +18,21 @@ internal enum SidebarSelectedRowSide: Equatable, Sendable {
 		if frame.midY > visible.upperBound { return .below }
 		return .visible
 	}
+
+	/// The content between the list's header and its bottom edge. `visibleRect` is the scroll
+	/// view's whole frame in content coordinates, the part under the header included, and
+	/// `insets` what the header and anything like it cover.
+	///
+	/// A scroll geometry's `containerSize` already leaves those insets out while its offset
+	/// starts above them, so a bottom edge taken from the two counted the header twice and
+	/// called the rows in the last header's height of the list scrolled past (DEV-1413).
+	internal static func visibleRows(
+		in visibleRect: CGRect,
+		insets: EdgeInsets
+	) -> ClosedRange<CGFloat> {
+		let top: CGFloat = visibleRect.minY + insets.top
+		return top ... max(top, visibleRect.maxY - insets.bottom)
+	}
 }
 
 /// The selected row's side, and how far the list's pinned header reaches down over it, so a
@@ -47,20 +62,37 @@ internal final class SidebarSelectedRowTracker {
 	internal init() {}
 }
 
+extension EnvironmentValues {
+	/// A tracker a sidebar uses in place of its own, so a test that hosts the sidebar can read
+	/// back where it measured the selected row and which button it shows.
+	@Entry
+	internal var sidebarSelectedRowTracker: SidebarSelectedRowTracker?
+}
+
 /// The button at one edge of the list, shown while the selected row lies past it.
 internal struct SidebarSelectedRowOverlay: View {
 	internal let tracker: SidebarSelectedRowTracker
 	internal let side: SidebarSelectedRowSide
 	internal let action: () -> Void
 
+	@Environment(\.accessibilityReduceMotion)
+	private var reduceMotion
+
 	internal var body: some View {
 		let placement = tracker.placement
-		if placement.side == side {
-			SidebarSelectedRowButton(side: side, action: action)
-				.padding(.top, side == .above ? placement.topInset + SidebarSelectedRowButton.margin : 0)
-				.padding(.bottom, side == .below ? SidebarSelectedRowButton.margin : 0)
-				.transition(SidebarSelectedRowButton.transition(side))
+
+		// The button's place stays laid out while it is away, and the padding that puts it
+		// under the header is outside what comes and goes: the button grows where it stands,
+		// not from the top of the padding, which is the top of the sidebar.
+		ZStack {
+			if placement.side == side {
+				SidebarSelectedRowButton(side: side, action: action)
+					.transition(SidebarSelectedRowButton.Entrance(reduceMotion: reduceMotion).transition)
+			}
 		}
+		.frame(width: SidebarSelectedRowButton.size, height: SidebarSelectedRowButton.size)
+		.padding(.top, side == .above ? placement.topInset + SidebarSelectedRowButton.margin : 0)
+		.padding(.bottom, side == .below ? SidebarSelectedRowButton.margin : 0)
 	}
 }
 
@@ -98,17 +130,45 @@ internal struct SidebarSelectedRowButton: View {
 	/// Clear of the list's edge, and of the pinned header or the footer beside it.
 	internal static let margin: CGFloat = 8
 
-	/// It grows out of the edge it points past with a bounce, and goes at once.
-	internal static func transition(_ side: SidebarSelectedRowSide) -> AnyTransition {
-		.asymmetric(
-			insertion: .scale(scale: 0.4, anchor: side == .above ? .top : .bottom)
-				.combined(with: .move(edge: side == .above ? .top : .bottom))
-				.combined(with: .opacity),
-			removal: .identity
-		)
+	/// How the button comes in: in place, never moved in from an edge.
+	internal enum Entrance: Equatable, Sendable {
+		/// Growing from its own middle as it fades in.
+		case scaleAndFade
+
+		/// Fading in alone, with Reduce Motion.
+		case fade
+
+		internal init(reduceMotion: Bool) {
+			self = reduceMotion ? .fade : .scaleAndFade
+		}
+
+		/// It goes at once either way.
+		internal var transition: AnyTransition {
+			switch self {
+			case .scaleAndFade:
+				.asymmetric(
+					insertion: .scale(scale: Self.startScale).combined(with: .opacity),
+					removal: .identity
+				)
+
+			case .fade:
+				.asymmetric(insertion: .opacity, removal: .identity)
+			}
+		}
+
+		internal var animation: Animation {
+			switch self {
+			case .scaleAndFade: .bouncy(duration: 0.45, extraBounce: 0.2)
+			case .fade: .easeOut(duration: 0.15)
+			}
+		}
+
+		internal static let startScale: CGFloat = 0.4
 	}
 
-	internal static let appearance: Animation = .bouncy(duration: 0.45, extraBounce: 0.2)
+	internal static func appearance(reduceMotion: Bool) -> Animation {
+		Entrance(reduceMotion: reduceMotion).animation
+	}
 }
 
 extension SidebarItem {
