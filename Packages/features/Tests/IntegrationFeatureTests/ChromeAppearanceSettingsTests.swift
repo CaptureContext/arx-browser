@@ -116,7 +116,7 @@ extension IntegrationFeatureTests {
 				profile: store.state.workspace.profiles[id: space.profileID]?.appearance,
 				space: store.state.workspace.spaces[id: space.id]?.appearance
 			),
-			.init(tint: .init(hue: 200, intensity: 0.6), grain: .default)
+			.init(tint: .init(hue: 200, intensity: 0.6), grain: .default, matchesSite: true)
 		)
 
 		await store.send(.main(.library(.ui(.changeOrganization(.setSpaceAppearance(space.id, .init()))))))
