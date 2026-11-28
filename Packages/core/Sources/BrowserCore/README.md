@@ -34,6 +34,10 @@ BrowserEngineStatus distinguishes ready and notIntegrated. BrowserNavigation car
 
 `WorkProbe` counts work that must grow with what changed rather than with the number of tabs, archived tabs or history entries, on paths that run for every store action, keystroke or edit (DEV-682). Production code calls `WorkProbe.record(_:)`, which costs one task-local read; nothing counts unless a test binds `WorkProbe.$counts` around the work. Each module names its own `WorkProbe.Work` values; BrowserCore's are `tabLocationSearch` (`location(of:)`) and `archiveValidation`.
 
+## Interaction signposts
+
+`InteractionSignposts` marks the phases of ⌘T's command bar and of a tab switch (subsystem `dev.capturecontext.arx`, category `Interaction`): AppFeature's key monitor and command dispatch, the command bar and sidebar reducers, AppUI's command bar and sidebar press, and the services' page hosts each emit theirs, which is why it lives here. `reducing(_:_:)` wraps each action the app's store reduces in an `Action` interval named by `actionName(_:depth:)`: its case names, outermost first, without identified elements' IDs or any payload. `make benchmark`'s native step reads them (`Scripts/README.md` › Benchmark).
+
 ## Boundaries and validation
 
 May depend on foundational extensions. Must not depend on features, UI frameworks, service implementations, or Chromium. `BrowserCoreTests` covers model invariants, serialization, saved/current destinations, session ownership, and rollback without launching an engine. Run `make test` or `make test-all`.

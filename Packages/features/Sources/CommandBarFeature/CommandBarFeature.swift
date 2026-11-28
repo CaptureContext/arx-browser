@@ -1161,6 +1161,7 @@ public struct CommandBarFeature {
 			state.focusRequest += 1
 			state.siteSearchKeyword = nil
 			state.selectedID = state.entries.first?.presentation.id
+			InteractionSignposts.commandBarPresented()
 			return .merge(stop, stopPageText(&state))
 		}
 

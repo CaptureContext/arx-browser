@@ -945,6 +945,7 @@ public struct AppFeature {
 		.publishingUnreadBadges()
 		.reconfiguringGlobalShortcut()
 		.mirroringIntoWorkspaceDocument()
+		.signpostingActions()
 	}
 
 	private var behavior: some ReducerOf<Self> {

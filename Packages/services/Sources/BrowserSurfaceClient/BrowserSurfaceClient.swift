@@ -225,6 +225,7 @@ public struct BrowserSurface: NSViewRepresentable {
 			)
 			guard lastVisibility != report else { return }
 			lastVisibility = report
+			if visible == true { InteractionSignposts.surfaceVisible() }
 
 			// Defer out of SwiftUI/AppKit updates. A newer binding supersedes queued reports.
 			Task { @MainActor [weak self] in
