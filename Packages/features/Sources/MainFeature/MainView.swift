@@ -315,9 +315,10 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 							// neither reaches the chrome.
 							VStack(spacing: 0) {
 								if let mediaPlayer {
+									// The player keeps its own gap to the switcher, so it takes no
+									// room while nothing plays.
 									mediaPlayer
 										.padding(.horizontal, BrowserMetrics.Sidebar.horizontalPadding)
-										.padding(.bottom, 4)
 								}
 								MainLeaf { spaceSwitcher }
 							}

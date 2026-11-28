@@ -72,7 +72,7 @@ DEV-1325: every tab MainFeature makes out of another tab goes through `BrowserOr
 
 DEV-913: `openNewTab` places a new tab with `BrowserOrganization.placeNewTab` and the `newTabPlacement` setting, read through `@SharedReader(.newTabPlacement)`. DEV-1174: a tab the command bar opens, which is how the New Tab button, ⌘T and ⌘K open one, goes where `openedTabPlacement` says instead: Settings › General › New tabs open (`@SharedReader(.openedTabPlacement)`, at the top by default) while `newTabsAtTop` (the `ARX_NEW_TABS_AT_TOP` flag as Arx launched with it, `NewTabsAtTopFeatureFlag.atLaunch`, which Settings shows too) is on, else `newTabPlacement`. The tab is added in one `sidebar.edit`, so one Undo Organization Change closes it. `ui.openInNewTab`, which links, the site menu and other windows send, and chat tabs keep `newTabPlacement`.
 
-DEV-906: MainView takes an optional `mediaPlayer` view from the app and shows it above the sidebar's footer.
+DEV-906: MainView takes an optional `mediaPlayer` view from the app and shows it above the sidebar's footer. The player keeps its own gap to the space switcher, so it takes no room while nothing plays (DEV-1383).
 
 Dark pages (DEV-1020): the site menu shows a Dark page switch while `darkPagesOffered` is on, for an ordinary window's web page (`SiteMenuFeature.Context.darkPage`, whether dark pages darken the site in its profile). The switch sends the Dark Page command, and the open menu follows the profile's sites.
 
