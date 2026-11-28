@@ -160,3 +160,89 @@ internal struct MovableFloatingPanelSnapshotTests {
 		)
 	}
 }
+
+/// DEV-1407: a movable panel's handle hands the press to AppKit's own window drag, so moving the
+/// panel is the window's frame and nothing else. Here the panel's surface sits in a window far off
+/// every screen that moves as a drag moves it, and none of its content is evaluated.
+@MainActor
+@Suite(.renderTurn, .enabled(if: !NSScreen.screens.isEmpty, "Needs a window server to lay out views"))
+internal struct MovableFloatingPanelMoveTests {
+	@Test
+	internal func movingThePanelEvaluatesNoneOfItsContent() {
+		let evaluations = Evaluations()
+		let host = NSHostingView(rootView: FloatingPanelChrome(
+			isMovable: true,
+			content: AnyView(
+				VStack(spacing: 0) {
+					CountedContent(evaluations: evaluations)
+					SpaceThemeEditor(
+						choices: AppearanceOverride().settingThemeColors([.init(hue: 205, intensity: 0.35)], over: .default),
+						inherited: .default,
+						onCommit: { _ in },
+						onClear: {}
+					)
+				}
+				.frame(width: SpaceThemeEditor.width)
+			)
+		))
+		let size = host.fittingSize
+		host.frame = CGRect(origin: .zero, size: size)
+
+		// Never shown: the window only gives the hosting view somewhere to lay out.
+		let window = NSWindow(
+			contentRect: .init(origin: .init(x: -10_000, y: -10_000), size: size),
+			styleMask: [.borderless],
+			backing: .buffered,
+			defer: false
+		)
+		window.isReleasedWhenClosed = false
+		window.contentView = host
+		defer { window.close() }
+		settle(host)
+		#expect(evaluations.count > 0)
+
+		var moves: Int = 0
+		let observer = NotificationCenter.default.addObserver(
+			forName: NSWindow.didMoveNotification,
+			object: window,
+			queue: nil
+		) { _ in
+			MainActor.assumeIsolated { moves += 1 }
+		}
+		defer { NotificationCenter.default.removeObserver(observer) }
+
+		evaluations.count = 0
+		let traced = RenderTrace.recording {
+			for step in 1...60 {
+				window.setFrameOrigin(.init(x: -10_000 + CGFloat(step) * 4, y: -10_000 - CGFloat(step) * 2))
+				host.layoutSubtreeIfNeeded()
+				RunLoop.main.run(until: .now.addingTimeInterval(0.005))
+			}
+			settle(host)
+		}
+		#expect(moves == 60)
+		#expect(evaluations.count == 0)
+		#expect(traced.isEmpty, "\(traced)")
+	}
+
+	private func settle(_ host: NSView) {
+		for _ in 0..<4 {
+			host.layoutSubtreeIfNeeded()
+			RunLoop.main.run(until: .now.addingTimeInterval(0.02))
+		}
+	}
+}
+
+@MainActor
+private final class Evaluations {
+	fileprivate var count: Int = 0
+}
+
+private struct CountedContent: View {
+	fileprivate let evaluations: Evaluations
+
+	fileprivate var body: some View {
+		let _ = evaluations.count += 1
+		Color.clear.frame(height: 1)
+	}
+}

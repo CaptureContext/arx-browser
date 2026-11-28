@@ -68,8 +68,10 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 	@Environment(\.showsOnlySidebar)
 	private var showsOnlySidebar
 
+	/// The appearance a drag in the space's appearance panel previews. Read only by what draws it,
+	/// never in this view's body, so a drag doesn't re-evaluate the window (DEV-1407).
 	@SwiftUI.State
-	private var appearancePreview: SpaceAppearancePreview?
+	private var appearancePreview: SpaceAppearancePreviewModel
 
 	/// The open tab a sidebar row is dragging, so the page shows drop zones while it lasts.
 	@SwiftUI.State
@@ -107,6 +109,29 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 		@ViewBuilder downloadsPanel: () -> DownloadsPanel,
 		@ViewBuilder mediaPanel: () -> MediaPanel
 	) {
+		self.init(
+			store: store,
+			surface: surface,
+			chatPanel: chatPanel,
+			recentDownloads: recentDownloads,
+			mediaPlayer: mediaPlayer,
+			appearancePreview: .init(),
+			downloadsPanel: downloadsPanel,
+			mediaPanel: mediaPanel
+		)
+	}
+
+	/// With the appearance panel's preview handed in, so a test can drive it as a drag does.
+	internal init(
+		store: StoreOf<MainFeature>,
+		surface: BrowserSurfaceClient,
+		chatPanel: AnyView? = nil,
+		recentDownloads: SidebarRecentDownloads? = nil,
+		mediaPlayer: AnyView? = nil,
+		appearancePreview: SpaceAppearancePreviewModel,
+		@ViewBuilder downloadsPanel: () -> DownloadsPanel,
+		@ViewBuilder mediaPanel: () -> MediaPanel
+	) {
 		self.store = store
 		self.surface = surface
 		self.chatPanel = chatPanel
@@ -124,7 +149,7 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 		self._pickingIconFor = .init(initialValue: nil)
 		self._spacePanelsInOverview = .init(initialValue: false)
 		self._editingAppearanceFor = .init(initialValue: nil)
-		self._appearancePreview = .init(initialValue: nil)
+		self._appearancePreview = .init(initialValue: appearancePreview)
 		self._draggedTabID = .init(initialValue: nil)
 		self._pageStaging = .init(initialValue: .init(store: store, surface: surface))
 		self._spaceReveal = .init(initialValue: .init())
@@ -231,11 +256,7 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 			.environment(\.browserPageReveal, .init(reveal: spaceReveal) { [store] id in
 				store.sidebar.organization.appearance(ofSpace: .init(rawValue: id))
 			})
-			.appearanceOverride(
-				store.sidebar.organization.appearance(ofSpace: store.sidebar.spaceID, preview: appearancePreview),
-				transitionKey: store.sidebar.spaceID.rawValue,
-				siteColor: MatchSiteBackground.isEnabled() ? store.siteChromeColor : nil
-			)
+			.modifier(SelectedSpaceAppearance(store: store, preview: appearancePreview))
 			.environment(\.browserChromeIsPrivate, store.isPrivate)
 	}
 
@@ -337,8 +358,9 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 										canEdit: !store.isPrivate,
 										spaceMenu: { id in AnyView(spaceMenuContent(id, offersManage: false)) },
 										menuAnchor: { id in AnyView(overviewMenuAnchor(id)) },
-										appearance: { id in
-											store.sidebar.organization.appearance(ofSpace: .init(rawValue: id), preview: appearancePreview)
+										// Each column reads the preview where it draws, so a drag reaches only the columns.
+										appearance: { [preview = appearancePreview] id in
+											store.sidebar.organization.appearance(ofSpace: .init(rawValue: id), preview: preview.preview)
 										},
 										globalAppearance: .init(tint: chromeTint, grain: .init(filmGrain), accent: chromeAccent, matchesSite: chromeMatchesSite),
 										globalColorScheme: appColorScheme,
@@ -916,7 +938,7 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 							set: { isPresented in
 								guard !isPresented else { return }
 								editingAppearanceFor = nil
-								appearancePreview = nil
+								appearancePreview.show(nil)
 							}
 						),
 						placement: .vertical(.top)
@@ -925,8 +947,8 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 							store: store,
 							spaceID: space.id,
 							global: .init(tint: chromeTint, grain: .init(filmGrain), accent: chromeAccent, matchesSite: chromeMatchesSite)
-						) { override in
-							appearancePreview = override.map { .init(spaceID: space.id, override: $0) }
+						) { [preview = appearancePreview] override in
+							preview.show(override.map { .init(spaceID: space.id, override: $0) })
 						}
 					}
 			)
