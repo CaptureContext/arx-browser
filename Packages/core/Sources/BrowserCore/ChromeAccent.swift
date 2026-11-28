@@ -137,7 +137,7 @@ extension ChromeAccent {
 		guard !tint.isMonochrome else { return Preset.graphite.accent.rgb }
 
 		let shipped = HSB(shipped(isDark: isDark))
-		let turn = tint.hue - ChromeTint.default.hue
+		let turn = tint.hue - ChromeTint.shipped.hue
 		guard abs(turn) > 0.000_1 else { return Self.shipped(isDark: isDark) }
 
 		return HSB(hue: shipped.hue + turn, saturation: shipped.saturation, brightness: shipped.brightness).rgb

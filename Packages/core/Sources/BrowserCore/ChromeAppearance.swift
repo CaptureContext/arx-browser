@@ -48,8 +48,14 @@ public struct ChromeTint: Codable, Equatable, Hashable, Sendable {
 		case isMonochrome
 	}
 
-	/// The muted lavender Arx ships with.
-	public static let `default`: Self = .init(hue: 240, intensity: 0.2)
+	/// The muted lavender a new install starts with (DEV-1408): the lavender Arx first shipped
+	/// with, at a lower intensity, so the window lets more of the desktop through.
+	public static let `default`: Self = .init(hue: shipped.hue, intensity: 0.16)
+
+	/// The tint Arx first shipped with and had as its default until DEV-1408. `ChromePalette`
+	/// measures every tint from it, so it reproduces `ChromePalette.shipped` exactly and a saved
+	/// tint draws as it always did, whatever the default becomes.
+	public static let shipped: Self = .init(hue: 240, intensity: 0.2)
 
 	/// Wraps the hue onto the wheel and clamps the intensity, or nil when either isn't a number.
 	public var normalized: Self? {
@@ -272,7 +278,7 @@ public struct ChromePalette: Equatable, Sendable {
 		)
 	}
 
-	/// The colors from before tints were configurable, which the default tint reproduces.
+	/// The colors from before tints were configurable, which `ChromeTint.shipped` reproduces.
 	public static func shipped(
 		_ surface: Surface,
 		isDark: Bool
@@ -338,12 +344,12 @@ public struct ChromePalette: Equatable, Sendable {
 		}
 
 		let chroma = ChromaPlane.coordinates(of: stop, luma: luma)
-		let turn = ChromaPlane.angle(ofHue: tint.hue) - ChromaPlane.angle(ofHue: ChromeTint.default.hue)
-		let scale = tint.intensity / ChromeTint.default.intensity
+		let turn = ChromaPlane.angle(ofHue: tint.hue) - ChromaPlane.angle(ofHue: ChromeTint.shipped.hue)
+		let scale = tint.intensity / ChromeTint.shipped.intensity
 		let a = scale * (chroma.a * cos(turn) - chroma.b * sin(turn))
 		let b = scale * (chroma.a * sin(turn) + chroma.b * cos(turn))
 
-		let excess = max(tint.intensity - ChromeTint.default.intensity, 0) / (1 - ChromeTint.default.intensity)
+		let excess = max(tint.intensity - ChromeTint.shipped.intensity, 0) / (1 - ChromeTint.shipped.intensity)
 		let lightness = isDark ? luma : luma - lightDarkening * excess
 		return ChromaPlane.color(a: a, b: b, luma: lightness)
 	}

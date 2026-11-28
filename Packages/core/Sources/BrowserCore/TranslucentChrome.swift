@@ -19,8 +19,8 @@ public enum TranslucentChrome {
 	/// The intensity from which the chrome is solid.
 	public static let solidIntensity: Double = 0.6
 
-	/// Up to the default tint's intensity, the color layer comes in from nothing; from there it's
-	/// as it always was, `kneeOpacity` at the default and solid at `solidIntensity`.
+	/// Up to the shipped tint's intensity (`ChromeTint.shipped`), the color layer comes in from nothing; from there it's
+	/// as it always was, `kneeOpacity` there and solid at `solidIntensity`.
 	public static let kneeIntensity: Double = 0.2
 	public static let kneeOpacity: Double = 0.8
 
