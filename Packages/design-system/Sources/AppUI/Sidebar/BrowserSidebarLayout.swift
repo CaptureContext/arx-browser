@@ -54,6 +54,18 @@ public struct BrowserSidebarLayout<Sidebar: View, Page: View>: View {
 	@SwiftUI.State
 	private var isFullScreen: Bool
 
+	/// The page is drawn beside the docked sidebar. It follows `isPinned` with the slide's animation.
+	@SwiftUI.State
+	private var isPageDocked: Bool
+
+	/// The page is laid out at the docked width. It changes only at rest, never during a slide.
+	@SwiftUI.State
+	private var isPageSizedForDock: Bool
+
+	/// Counts pin changes, so a slide that was reversed doesn't resize the page when it ends.
+	@SwiftUI.State
+	private var pinSlide: Int
+
 	@Environment(\.accessibilityReduceMotion)
 	private var reduceMotion
 
@@ -83,6 +95,9 @@ public struct BrowserSidebarLayout<Sidebar: View, Page: View>: View {
 		self._isHoverRevealed = .init(initialValue: false)
 		self._isPreviewOpen = .init(initialValue: false)
 		self._isFullScreen = .init(initialValue: false)
+		self._isPageDocked = .init(initialValue: isPinned)
+		self._isPageSizedForDock = .init(initialValue: isPinned)
+		self._pinSlide = .init(initialValue: 0)
 		self._isAwaitingDragEnd = .init(initialValue: false)
 		self._availableWidth = .init(initialValue: 1120)
 		self._resizeOrigin = .init(initialValue: nil)
@@ -91,17 +106,17 @@ public struct BrowserSidebarLayout<Sidebar: View, Page: View>: View {
 
 	public var body: some View {
 		ZStack(alignment: edge == .leading ? .leading : .trailing) {
-			HStack(spacing: 0) {
-				if edge == .leading { Color.clear.frame(width: isPinned ? pageInset : 0) }
-				page
+			page
+				.frame(maxWidth: .infinity, maxHeight: .infinity)
 
-					// Slides out under the Spaces overview rather than squeezing a live page to nothing.
-					.offset(x: direction * (isPinned ? currentWidth - pageInset : 0))
+				// Its width changes only at rest; past the window's far edge it's clipped.
+				.padding(edge == .leading ? .trailing : .leading, pagePlacement.narrowing)
 
-					// Once the overview covers it, the empty page stops moving (DEV-1248).
-					.transformEnvironment(\.emptyPageMotionPaused) { $0 = $0 || isPageCovered }
-				if edge == .trailing { Color.clear.frame(width: isPinned ? pageInset : 0) }
-			}
+				// Slides with the sidebar, and out under the Spaces overview, at one size.
+				.offset(x: direction * pagePlacement.offset)
+
+				// Once the overview covers it, the empty page stops moving (DEV-1248).
+				.transformEnvironment(\.emptyPageMotionPaused) { $0 = $0 || isPageCovered }
 
 			sidebar
 
@@ -164,11 +179,14 @@ public struct BrowserSidebarLayout<Sidebar: View, Page: View>: View {
 		}
 		.task(id: [hoverRequested, isPreviewOpen]) { await hoverRequestChanged() }
 		.task(id: isAwaitingDragEnd) { await awaitDragEnd() }
-		.onChange(of: isPinned) { _, _ in resetHover() }
+		.onChange(of: isPinned) { _, isPinned in
+			resetHover()
+			slidePage(isPinned: isPinned)
+		}
 		.onChange(of: isSuspended) { _, _ in
 			if !keepsSidebarRevealed { resetHover() }
 		}
-		.animation(reduceMotion ? nil : .smooth(duration: 0.24), value: isPinned)
+		.animation(reduceMotion ? nil : Self.pinAnimation, value: isPinned)
 		.animation(
 			reduceMotion ? nil : .smooth(duration: BrowserMetrics.Library.transitionDuration),
 			value: libraryFillsWindow
@@ -190,21 +208,12 @@ public struct BrowserSidebarLayout<Sidebar: View, Page: View>: View {
 		width + (expandedWidth - width) * libraryProgress
 	}
 
-	private var pageInset: CGFloat {
-		Self.pageInset(
-			libraryProgress: libraryProgress,
-			sidebarWidth: width,
-			panelWidth: panelWidth,
-			currentWidth: currentWidth
-		)
-	}
-
 	/// The page's inset beside the docked sidebar. It changes only at rest: the sidebar's width
 	/// with the Library shut, the Library panel's once it's fully open. While the Library slides,
-	/// the page keeps its size and only moves (`currentWidth - pageInset`), so the page isn't
+	/// the page keeps its size and only moves (drawn at `currentWidth`), so the page isn't
 	/// resized and laid out again on every frame of the slide, which held it to about 8 frames a
 	/// second on a real site (26 Nov 2026). Past the window's edge it's clipped.
-	internal static func pageInset(
+	internal nonisolated static func pageInset(
 		libraryProgress: CGFloat,
 		sidebarWidth: CGFloat,
 		panelWidth: CGFloat,
@@ -212,6 +221,81 @@ public struct BrowserSidebarLayout<Sidebar: View, Page: View>: View {
 	) -> CGFloat {
 		guard libraryProgress >= 1 else { return sidebarWidth }
 		return min(currentWidth, panelWidth)
+	}
+
+	private var pagePlacement: SidebarPagePlacement {
+		Self.pagePlacement(
+			isDocked: isPageDocked,
+			isSizedForDock: isPageSizedForDock,
+			libraryProgress: libraryProgress,
+			sidebarWidth: width,
+			panelWidth: panelWidth,
+			currentWidth: currentWidth
+		)
+	}
+
+	/// Where the page sits beside the sidebar. It's drawn from the docked sidebar's edge, or the
+	/// window's with the sidebar hidden, and laid out narrower by the docked inset only once the
+	/// page is sized for the dock. Its width and its position change apart: the position slides,
+	/// the width waits for rest.
+	internal nonisolated static func pagePlacement(
+		isDocked: Bool,
+		isSizedForDock: Bool,
+		libraryProgress: CGFloat,
+		sidebarWidth: CGFloat,
+		panelWidth: CGFloat,
+		currentWidth: CGFloat
+	) -> SidebarPagePlacement {
+		let narrowing = isSizedForDock
+			? pageInset(
+				libraryProgress: libraryProgress,
+				sidebarWidth: sidebarWidth,
+				panelWidth: panelWidth,
+				currentWidth: currentWidth
+			)
+			: 0
+		return .init(
+			narrowing: narrowing,
+			offset: isDocked ? currentWidth : 0
+		)
+	}
+
+	/// Whether the page is sized for the dock as soon as the sidebar pins or unpins, or `nil` when
+	/// that waits for the slide to end. Unpinning, the page grows first and slides out from where it
+	/// was; pinning, it slides aside at its width, clipped at the window's edge, and narrows at rest
+	/// (28 Nov 2026). Resizing a live page on every frame of the slide sends it through a layout
+	/// each frame. Without motion, it switches at once.
+	internal nonisolated static func isPageSizedForDock(
+		whenPinnedChangesTo isPinned: Bool,
+		animated: Bool
+	) -> Bool? {
+		guard isPinned, animated else { return isPinned }
+		return nil
+	}
+
+	private static var pinAnimation: Animation { .smooth(duration: 0.24) }
+
+	private func slidePage(isPinned: Bool) {
+		pinSlide += 1
+		let slide = pinSlide
+		let sizedNow = Self.isPageSizedForDock(whenPinnedChangesTo: isPinned, animated: !reduceMotion)
+		if let sizedNow { withoutAnimation { isPageSizedForDock = sizedNow } }
+
+		guard !reduceMotion else { return withoutAnimation { isPageDocked = isPinned } }
+
+		// Started from the same update as the sidebar's slide, with the same curve.
+		withAnimation(Self.pinAnimation, completionCriteria: .removed) {
+			isPageDocked = isPinned
+		} completion: {
+			guard sizedNow == nil, pinSlide == slide else { return }
+			withoutAnimation { isPageSizedForDock = true }
+		}
+	}
+
+	private func withoutAnimation(_ body: () -> Void) {
+		var transaction = Transaction(animation: nil)
+		transaction.disablesAnimations = true
+		withTransaction(transaction, body)
 	}
 
 	/// The Spaces overview has opened over the whole window and is in view: a floating sidebar
@@ -356,6 +440,21 @@ public struct BrowserSidebarLayout<Sidebar: View, Page: View>: View {
 		isAwaitingDragEnd = false
 		hoverRequested = false
 		isHoverRevealed = false
+	}
+}
+
+/// The page's place beside the sidebar: laid out `narrowing` short of the window on the side away from
+/// the sidebar, and drawn `offset` in from the sidebar's edge of the window.
+internal struct SidebarPagePlacement: Equatable {
+	internal var narrowing: CGFloat
+	internal var offset: CGFloat
+
+	internal init(
+		narrowing: CGFloat,
+		offset: CGFloat
+	) {
+		self.narrowing = narrowing
+		self.offset = offset
 	}
 }
 
