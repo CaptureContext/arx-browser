@@ -407,8 +407,9 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 					} panel: {
 						chatPanel
 					}
-					// With the sidebar hidden, the page fills the window edge to edge.
-					.padding([.top, .bottom, .trailing], isSidebarPinned ? BrowserMetrics.PageCard.inset : 0)
+					// With the sidebar hidden, the page fills the window edge to edge. The margin
+					// slides without resizing the page, and pads it at rest.
+					.browserPageCardInset(isDocked: isSidebarPinned)
 					.environment(\.browserPageIsFullBleed, !isSidebarPinned)
 
 					// A private window says so where the sidebar's space would, while it's hidden.

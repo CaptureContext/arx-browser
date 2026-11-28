@@ -118,6 +118,9 @@ public struct BrowserSidebarLayout<Sidebar: View, Page: View>: View {
 				// Once the overview covers it, the empty page stops moving (DEV-1248).
 				.transformEnvironment(\.emptyPageMotionPaused) { $0 = $0 || isPageCovered }
 
+				// Its card margin waits for rest too (`browserPageCardInset`).
+				.environment(\.browserPageIsSizedForDock, isPageSizedForDock)
+
 			sidebar
 
 				// A hidden sidebar's rows stay mounted off the window's edge.
