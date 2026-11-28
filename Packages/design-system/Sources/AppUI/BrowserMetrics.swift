@@ -64,7 +64,7 @@ public enum BrowserMetrics {
 
 		/// In dark mode a see-through card shades the window this much toward black instead:
 		/// the page's own color is lighter than the window, and an empty pane should sit below
-		/// it, not above it. The card's ground and the viewer's both shade, about 30% together.
+		/// it, not above it. The card's ground and the viewer's both shade, about 15% together.
 		public static let darkSeeThroughShade: Double = WindowMaterial.defaultEmptyPage(isDark: true)
 
 		/// The web viewport's clip. Under a header, such as the developer header, its top

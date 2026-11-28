@@ -27,8 +27,15 @@ extension IntegrationFeatureTests {
 		await store.send(.appearance(.ui(.windowMaterial(dark, isDark: true))))
 
 		await store.send(.appearance(.ui(.resetWindowMaterial(isDark: true)))) {
-			$0.$windowMaterials.withLock { $0.dark = .default }
+			$0.$windowMaterials.withLock { $0.dark = .default(isDark: true) }
 		}
+		#expect(store.state.windowMaterials.dark.veil == 0.05)
+
+		// Light goes back to its own default, which has no veil (DEV-1408).
+		await store.send(.appearance(.ui(.resetWindowMaterial(isDark: false)))) {
+			$0.$windowMaterials.withLock { $0.light = .default(isDark: false) }
+		}
+		#expect(store.state.windowMaterials == .default)
 
 		// A matched site's color has its own strength, 0.1 at first.
 		await store.send(.appearance(.ui(.siteColorOpacity(0.25)))) {
@@ -37,12 +44,12 @@ extension IntegrationFeatureTests {
 		await store.send(.appearance(.ui(.siteColorOpacity(.nan))))
 	}
 
-	/// An empty pane's strength defaults per appearance: the page's color a little over half
-	/// solid in light, a 16% shade in dark.
+	/// An empty pane's strength defaults per appearance (DEV-1408): the page's color 30% solid
+	/// in light, an 8% shade in dark.
 	@Test
 	internal func emptyPageStrengthDefaultsPerAppearance() {
-		#expect(WindowMaterial.default.emptyPageStrength(isDark: false) == 0.55)
-		#expect(WindowMaterial.default.emptyPageStrength(isDark: true) == 0.16)
+		#expect(WindowMaterial.default(isDark: false).emptyPageStrength(isDark: false) == 0.3)
+		#expect(WindowMaterial.default(isDark: true).emptyPageStrength(isDark: true) == 0.08)
 		#expect(WindowMaterial(emptyPage: 0.3).emptyPageStrength(isDark: true) == 0.3)
 	}
 }

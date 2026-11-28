@@ -12,8 +12,11 @@ internal struct TranslucentChromeTests {
 	}
 
 	@Test
-	internal func theDefaultIntensityKeepsItsOpacity() {
-		#expect(abs(opacity(ChromeTint.default.intensity) - 0.8) < 1e-9)
+	internal func theShippedIntensityKeepsItsOpacity() {
+		#expect(abs(opacity(ChromeTint.shipped.intensity) - 0.8) < 1e-9)
+
+		// A new install's tint is fainter (DEV-1408), so its window is more see-through.
+		#expect(abs(opacity(ChromeTint.default.intensity) - 0.64) < 1e-9)
 	}
 
 	@Test

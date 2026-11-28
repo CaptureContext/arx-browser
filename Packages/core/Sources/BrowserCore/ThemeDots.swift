@@ -65,14 +65,21 @@ public struct ThemeDots: Equatable, Hashable, Sendable {
 	public var distance: Double
 	public var arrangement: Arrangement
 
+	/// A grey (DEV-1409): the one dot keeps its place on the field, which gives its intensity,
+	/// and shows no color. Dragging it over the field picks a color again; a grey takes no more
+	/// dots, since every one would be the same grey.
+	public var isMonochrome: Bool
+
 	public init(
 		angle: Double,
 		distance: Double,
-		arrangement: Arrangement = .single
+		arrangement: Arrangement = .single,
+		isMonochrome: Bool = false
 	) {
 		self.angle = Self.wrapped(angle.isFinite ? angle : 0)
 		self.distance = distance.isFinite ? min(max(distance, 0), 1) : 0
 		self.arrangement = arrangement
+		self.isMonochrome = isMonochrome
 	}
 
 	/// The dots for a main color.
@@ -84,7 +91,8 @@ public struct ThemeDots: Equatable, Hashable, Sendable {
 		self.init(
 			angle: main.hue,
 			distance: Self.distance(forIntensity: main.intensity),
-			arrangement: arrangement
+			arrangement: arrangement,
+			isMonochrome: main.isMonochrome
 		)
 	}
 
@@ -118,7 +126,7 @@ public struct ThemeDots: Equatable, Hashable, Sendable {
 	/// Every dot's color, the main dot's first: the tint, then the gradient's stops.
 	public var colors: [ChromeTint] {
 		let intensity = Self.intensity(atDistance: distance)
-		return angles.map { ChromeTint(hue: $0, intensity: intensity) }
+		return angles.map { ChromeTint(hue: $0, intensity: intensity, isMonochrome: isMonochrome) }
 	}
 
 	// MARK: - Editing
@@ -130,6 +138,7 @@ public struct ThemeDots: Equatable, Hashable, Sendable {
 
 		let length = (point.x * point.x + point.y * point.y).squareRoot()
 		var copy = self
+		copy.isMonochrome = false
 		copy.distance = min(length, 1)
 		if length > 0 { copy.angle = Self.wrapped(atan2(point.y, point.x) * 180 / .pi) }
 		return copy
@@ -162,6 +171,8 @@ public struct ThemeDots: Equatable, Hashable, Sendable {
 
 	/// Plus: one dot gains its opposite, two become three at 150° and 210°. Nil at three.
 	public func adding() -> Self? {
+		guard !isMonochrome else { return nil }
+
 		var copy = self
 		switch arrangement {
 		case .single: copy.arrangement = .complementary
