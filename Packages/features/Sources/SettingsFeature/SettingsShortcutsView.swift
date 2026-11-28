@@ -140,13 +140,12 @@ internal struct SettingsShortcutsView: View {
 			return .handled
 		}
 
-		// A chosen row, or a recording that ended, hands the keys back to the list.
+		// A chosen row hands the keys to the list, and so does a recording that ended by a
+		// shortcut or Escape; one that ended by a click in a field leaves them there.
 		.onChange(of: store.selectedCommand) { _, command in
 			if command != nil, store.recordingCommand == nil { isListFocused = true }
 		}
-		.onChange(of: store.recordingCommand) { old, command in
-			if old != nil, command == nil { isListFocused = true }
-		}
+		.onChange(of: store.listFocusRequests) { _, _ in isListFocused = true }
 		.onChange(of: store.recordingCommand, initial: true) { _, command in holdSections(recording: command) }
 		.onChange(of: store.shortcutConflict?.command) { _, _ in holdSections(recording: store.recordingCommand) }
 		.onDisappear { store.send(.ui(.recordKeyboardShortcut(nil))) }

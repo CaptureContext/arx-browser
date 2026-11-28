@@ -103,8 +103,10 @@ internal struct ShortcutPanelTests {
 		await store.receive(\.shortcuts.ui.recordKeyboardShortcut)
 		#expect(store.state.shortcuts.recordingCommand == .reload)
 
-		// Escape in the recorder.
+		// Escape in the recorder, which hands the keys back to the list.
+		#expect(store.state.shortcuts.listFocusRequests == 0)
 		await store.send(.shortcuts(.ui(.recordKeyboardShortcut(nil))))
+		#expect(store.state.shortcuts.listFocusRequests == 1)
 		#expect(store.state.shortcuts.recordingCommand == nil)
 		#expect(store.state.shortcuts.selectedCommand == .reload)
 		expectNoDifference(store.state.keyboardShortcuts, [])
@@ -116,6 +118,7 @@ internal struct ShortcutPanelTests {
 		let shortcut = BrowserCore.KeyboardShortcut(key: "y", modifiers: [.command, .shift])
 		await store.send(.shortcuts(.ui(.recordKeyboardShortcut(.reload))))
 		await store.send(.shortcuts(.ui(.assignKeyboardShortcut(.reload, shortcut))))
+		#expect(store.state.shortcuts.listFocusRequests == 1)
 		#expect(store.state.shortcuts.recordingCommand == nil)
 		#expect(store.state.shortcuts.selectedCommand == .reload)
 		expectNoDifference(store.state.keyboardShortcuts.shortcuts(for: .reload), [shortcut])
@@ -142,6 +145,9 @@ internal struct ShortcutPanelTests {
 		await store.send(.shortcuts(.ui(.keyboardRecordingLostFocus(.reload))))
 		#expect(store.state.shortcuts.recordingCommand == nil)
 		#expect(store.state.shortcuts.selectedCommand == .reload)
+
+		// Whatever took the keys, such as the Alias field, keeps them: the list isn't asked to.
+		#expect(store.state.shortcuts.listFocusRequests == 0)
 
 		// While "already assigned" waits for its answer, a click on its buttons mustn't end it.
 		await store.send(.shortcuts(.ui(.recordKeyboardShortcut(.reload))))

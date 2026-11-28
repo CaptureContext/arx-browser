@@ -16,6 +16,11 @@ public struct SettingsShortcuts {
 		/// The shortcut being recorded goes beside the command's others (DEV-920).
 		public var recordingAddsShortcut: Bool
 
+		/// Counts the recordings that ended with the keys going back to the list: by a shortcut,
+		/// Escape or Reset, not by the keys going elsewhere, such as into the Alias field, which
+		/// keeps them (DEV-1416). The list takes the keys when it changes.
+		public var listFocusRequests: Int = 0
+
 		/// The conflict on screen came from Reset to Default: Replace restores every default.
 		public var shortcutConflictResets: Bool
 		public var shortcutConflict: ShortcutBinding?
@@ -168,16 +173,20 @@ public struct SettingsShortcuts {
 		Pullback(\.ui.keyboardRecordingLostFocus) { state, command in
 			guard state.recordingCommand == command, state.shortcutConflict == nil else { return .none }
 
-			state.recordingCommand = nil
-			state.recordingAddsShortcut = false
+			// Whatever took the keys keeps them.
+			state.endRecording(returningKeysToList: false)
 			state.shortcutError = nil
 			return .none
 		}
 
 		Pullback(\.ui.recordKeyboardShortcut) { state, command in
-			if let command { state.selectedCommand = command }
-			state.recordingCommand = command
-			state.recordingAddsShortcut = false
+			if let command {
+				state.selectedCommand = command
+				state.recordingCommand = command
+				state.recordingAddsShortcut = false
+			} else {
+				state.endRecording()
+			}
 			state.shortcutConflict = nil
 			state.shortcutError = nil
 			return .none
@@ -222,8 +231,7 @@ public struct SettingsShortcuts {
 					bindings.setShortcut(shortcut, for: command)
 				}
 			}
-			state.recordingCommand = nil
-			state.recordingAddsShortcut = false
+			state.endRecording()
 			state.shortcutError = nil
 			return .none
 		}
@@ -251,8 +259,7 @@ public struct SettingsShortcuts {
 					bindings.setShortcut(shortcut, for: pending.command)
 				}
 			}
-			state.recordingCommand = nil
-			state.recordingAddsShortcut = false
+			state.endRecording()
 			state.shortcutConflict = nil
 			state.shortcutError = nil
 			return .none
@@ -265,7 +272,7 @@ public struct SettingsShortcuts {
 		}
 
 		Pullback(\.ui.resetKeyboardShortcut) { state, command in
-			state.recordingCommand = nil
+			state.endRecording()
 			state.shortcutError = nil
 
 			// The panel shows the command, so a conflict with its defaults is asked about there.
@@ -288,7 +295,7 @@ public struct SettingsShortcuts {
 
 			// The page's reset starts over: every command's Conflict resolution too (DEV-1332).
 			state.$shortcutConflictChoices.withLock { $0 = [] }
-			state.recordingCommand = nil
+			state.endRecording()
 			state.shortcutConflict = nil
 			state.shortcutError = nil
 			return .none
@@ -345,11 +352,20 @@ extension SettingsShortcuts.State {
 	/// Shows `command` in the panel, and ends the recording, the conflict and the errors on screen.
 	fileprivate mutating func select(_ command: BrowserCommand?) {
 		selectedCommand = command
-		recordingCommand = nil
-		recordingAddsShortcut = false
+		endRecording()
 		shortcutConflict = nil
 		shortcutConflictResets = false
 		shortcutError = nil
 		aliasError = nil
+	}
+
+	/// Ends a recording, if there is one. The list gets the keys back unless something else has
+	/// taken them.
+	fileprivate mutating func endRecording(returningKeysToList: Bool = true) {
+		guard recordingCommand != nil else { return }
+
+		recordingCommand = nil
+		recordingAddsShortcut = false
+		if returningKeysToList { listFocusRequests += 1 }
 	}
 }

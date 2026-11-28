@@ -60,6 +60,9 @@ internal struct ShortcutPanelRecorderTests {
 		Self.settle(host)
 		#expect(store.shortcuts.recordingCommand == nil)
 		#expect(store.shortcuts.selectedCommand == .reload)
+
+		// The list doesn't take the keys back from whatever has them now.
+		#expect(window.firstResponder === window)
 	}
 
 	private func makeWindow() -> (StoreOf<SettingsFeature>, NSWindow, NSView) {
