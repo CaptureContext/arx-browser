@@ -3,10 +3,22 @@ import BrowserCore
 import SwiftUI
 import _ComposableArchitecture
 
-/// Every command, with its conflict resolution, its alias, which finds it in the command bar, and
-/// its hotkey, in two sections (DEV-1332): Customized Shortcuts, the commands the person changed,
-/// shown only while there are any, then Default Shortcuts, the rest. A row moves between them when
-/// its edit ends, never while its shortcut is being recorded.
+/// Settings › Shortcuts' measures (DEV-1416): the list and the panel beside it share the pane's
+/// content width.
+internal enum SettingsShortcutsMetrics {
+	internal static let panelWidth: CGFloat = 232
+
+	/// Between the list and the panel.
+	internal static let panelGap: CGFloat = 16
+}
+
+/// Every command with its hotkey, in two sections (DEV-1332): Customized Shortcuts, the commands
+/// the person changed, shown only while there are any, then Default Shortcuts, the rest. A row
+/// moves between them when its edit ends, never while its shortcut is being recorded.
+///
+/// A row is chosen with a click or with ↑ and ↓, and `SettingsShortcutPanel`, pinned beside the
+/// list, edits it (DEV-1416). Return records the chosen row's shortcut and Escape lets it go. The
+/// list leaves the panel's room on its trailing side.
 internal struct SettingsShortcutsView: View {
 	internal let store: StoreOf<SettingsShortcuts>
 	internal let shortcuts: [SettingsShortcut]
@@ -14,6 +26,14 @@ internal struct SettingsShortcutsView: View {
 	/// Where each row was when its recording started, so it stays there until the recording ends.
 	@SwiftUI.State
 	private var heldSections: [BrowserCommand: Bool] = [:]
+
+	/// The list takes the arrows, Return and Escape while keys go to it.
+	@FocusState
+	private var isListFocused: Bool
+
+	/// The pane's scroll view, which brings in a row the arrows moved to.
+	@Environment(\.settingsPaneScrollProxy)
+	private var scrollProxy: ScrollViewProxy?
 
 	internal init(
 		store: StoreOf<SettingsShortcuts>,
@@ -90,17 +110,7 @@ internal struct SettingsShortcutsView: View {
 						}
 						rows(others)
 					},
-					footer: {
-						VStack(alignment: .leading, spacing: 6) {
-							Text("\(Text(localized: .appUI.settings.aliasHelp)) \(Text(localized: .appUI.settings.shortcutLocal))")
-
-							// Conflict resolution, the pickers' column (DEV-1332).
-							Text(localized: .appUI.settings.conflictResolution)
-								.bold()
-								.padding(.top, 4)
-							Text(localized: .appUI.settings.conflictResolutionHelp)
-						}
-					}
+					footer: { Text(localized: .appUI.settings.shortcutLocal) }
 				)
 			}
 			.settingsAnchor(.commands)
@@ -110,6 +120,32 @@ internal struct SettingsShortcutsView: View {
 			}
 			.padding(.horizontal, 14)
 		}
+		.padding(.trailing, SettingsShortcutsMetrics.panelWidth + SettingsShortcutsMetrics.panelGap)
+		.contentShape(.rect)
+		.focusable()
+		.focusEffectDisabled()
+		.focused($isListFocused)
+		.onKeyPress(.upArrow) { moveSelection(by: -1, among: customized + others) }
+		.onKeyPress(.downArrow) { moveSelection(by: 1, among: customized + others) }
+		.onKeyPress(.return) {
+			guard store.selectedCommand != nil else { return .ignored }
+
+			store.send(.ui(.recordSelectedKeyboardShortcut))
+			return .handled
+		}
+		.onKeyPress(.escape) {
+			guard store.selectedCommand != nil else { return .ignored }
+
+			store.send(.ui(.selectKeyboardCommand(nil)))
+			return .handled
+		}
+
+		// A chosen row hands the keys to the list, and so does a recording that ended by a
+		// shortcut or Escape; one that ended by a click in a field leaves them there.
+		.onChange(of: store.selectedCommand) { _, command in
+			if command != nil, store.recordingCommand == nil { isListFocused = true }
+		}
+		.onChange(of: store.listFocusRequests) { _, _ in isListFocused = true }
 		.onChange(of: store.recordingCommand, initial: true) { _, command in holdSections(recording: command) }
 		.onChange(of: store.shortcutConflict?.command) { _, _ in holdSections(recording: store.recordingCommand) }
 		.onDisappear { store.send(.ui(.recordKeyboardShortcut(nil))) }
@@ -158,6 +194,32 @@ internal struct SettingsShortcutsView: View {
 		}
 	}
 
+	/// ↑ and ↓ walk the rows on screen, in their order.
+	private func moveSelection(
+		by offset: Int,
+		among shortcuts: [SettingsShortcut]
+	) -> KeyPress.Result {
+		let commands = shortcuts.compactMap { BrowserCommand(rawValue: $0.id) }
+		guard !commands.isEmpty else { return .ignored }
+
+		store.send(.ui(.moveKeyboardSelection(by: offset, among: commands)))
+		reveal(store.selectedCommand, movingDown: offset > 0)
+		return .handled
+	}
+
+	/// Scrolls the row in whole, with its padding (DESIGN.md › Lists). A scroll view asked for a
+	/// row only brings in the edge it reaches first, so going down it is asked for the row's end.
+	private func reveal(
+		_ command: BrowserCommand?,
+		movingDown: Bool
+	) {
+		guard let command, let scrollProxy else { return }
+
+		withAnimation(.smooth(duration: 0.2)) {
+			scrollProxy.scrollTo(SettingsShortcutRowID(command, edge: movingDown ? .bottom : .top))
+		}
+	}
+
 	/// Keeps a row whose shortcut is being recorded, or waits on a conflict, where it is.
 	private func holdSections(recording command: BrowserCommand?) {
 		let editing = Set([command, store.shortcutConflict?.command].compactMap(\.self))
@@ -176,17 +238,37 @@ extension SettingsFeature.State {
 	}
 }
 
-/// A command's icon and name, its alias field and its hotkey, which records in a popover.
+/// What an edge of a row of the list is called when Settings scrolls to it.
+internal struct SettingsShortcutRowID: Hashable {
+	internal enum Edge: Hashable {
+		case top
+		case bottom
+	}
+
+	internal let command: BrowserCommand
+	internal let edge: Edge
+
+	internal init(
+		_ command: BrowserCommand,
+		edge: Edge
+	) {
+		self.command = command
+		self.edge = edge
+	}
+}
+
+extension EnvironmentValues {
+	/// The scroll view a Settings pane is in, for a pane that scrolls to its own rows.
+	@Entry
+	internal var settingsPaneScrollProxy: ScrollViewProxy? = nil
+}
+
+/// A command in the list (DEV-1416): its icon and name, its alias as a grey tag, and its hotkey.
+/// A click chooses it for the panel; the hotkey starts recording.
 private struct SettingsShortcutRow: View {
 	internal let store: StoreOf<SettingsShortcuts>
 	internal let command: BrowserCommand
 	internal let keys: String
-
-	@SwiftUI.State
-	private var aliasDraft: String
-
-	@FocusState
-	private var isAliasFocused: Bool
 
 	internal init(
 		store: StoreOf<SettingsShortcuts>,
@@ -196,121 +278,74 @@ private struct SettingsShortcutRow: View {
 		self.store = store
 		self.command = command
 		self.keys = keys
-		self._aliasDraft = .init(initialValue: store.commandAliases.alias(for: command) ?? "")
-	}
-
-	internal var body: some View {
-		VStack(alignment: .leading, spacing: 4) {
-			HStack(spacing: 10) {
-				Image(systemName: command.symbol)
-					.font(.system(size: 13))
-					.foregroundStyle(.secondary)
-					.frame(width: 20)
-					.accessibilityHidden(true)
-				Text(command.title)
-					.lineLimit(1)
-				Spacer(minLength: 12)
-				conflictPicker
-				aliasField
-				hotkeyButton
-			}
-			if let error = store.aliasError, error.command == command {
-				Text(error.message)
-					.font(SettingsTypography.caption)
-					.foregroundStyle(.red)
-					.padding(.leading, 30)
-			}
-		}
-		.padding(.vertical, 6)
-		.frame(minHeight: 40)
-		.onChange(of: store.commandAliases.alias(for: command)) { _, alias in
-			if !isAliasFocused { aliasDraft = alias ?? "" }
-		}
-	}
-
-	/// Conflict resolution (DEV-1332): Arx, Site, Both or Delayed, left of the alias. Shown disabled
-	/// at Arx for the commands that always keep their keys, and while the command has no ⌘ shortcut,
-	/// which a page can't be asked about first. Hovering it shows what the chosen mode does, as a
-	/// tooltip: a line that came and went under the row would move every row below it.
-	@ViewBuilder
-	private var conflictPicker: some View {
-		// No shortcut, nothing to resolve: no picker, its room kept so the columns line up.
-		if store.keyboardShortcuts.shortcuts(for: command).isEmpty {
-			Color.clear
-				.frame(width: Self.pickerWidth, height: 1)
-				.accessibilityHidden(true)
-		} else {
-			conflictDropdown
-		}
-	}
-
-	private static let pickerWidth: CGFloat = 100
-
-	private var conflictDropdown: some View {
-		let offers = command.offersConflictResolution(
-			shortcuts: store.keyboardShortcuts.shortcuts(for: command),
-			followsAllKeys: store.followsAllShortcutKeys
-		)
-		let resolution = offers ? store.shortcutConflictChoices.resolution(for: command) : .arx
-		return ArxDropdown(
-			String.localized(.appUI.settings.conflictResolution),
-			selection: Binding(
-				get: { resolution },
-				set: { store.send(.ui(.shortcutConflictResolutionChanged(command, $0))) }
-			),
-			options: ShortcutConflictResolution.allCases.map { .init(id: $0, title: $0.title) },
-			size: .small
-		)
-		.frame(width: Self.pickerWidth)
-		.disabled(!offers)
-		.help(conflictHint(resolution, offers: offers))
-	}
-
-	private func conflictHint(
-		_ resolution: ShortcutConflictResolution,
-		offers: Bool
-	) -> String {
-		if BrowserCommand.keepsItsKeys.contains(command) {
-			return String.localized(.appUI.settings.conflictKept)
-		}
-		guard offers else { return String.localized(.appUI.settings.conflictNeedsCommand) }
-
-		return resolution.hint
-	}
-
-	/// Saved on Return or when the field loses focus.
-	private var aliasField: some View {
-		TextField(
-			String.localized(.appUI.settings.alias),
-			text: $aliasDraft,
-			prompt: Text(localized: .appUI.settings.alias)
-		)
-		.textFieldStyle(.arx(size: .small))
-		.multilineTextAlignment(.center)
-		.focused($isAliasFocused)
-		.frame(width: 96)
-		.onSubmit(commitAlias)
-		.onChange(of: isAliasFocused) { _, focused in
-			if !focused { commitAlias() }
-		}
-		.accessibilityLabel(Text(localized: .appUI.settings.alias))
-	}
-
-	private func commitAlias() {
-		guard aliasDraft != (store.commandAliases.alias(for: command) ?? "") else { return }
-		store.send(.ui(.commandAliasChanged(command, aliasDraft)))
 	}
 
 	private var isRecording: Bool { store.recordingCommand == command }
 
-	/// Recording, or showing why the shortcut just pressed wasn't saved.
-	private var showsRecorder: Bool {
-		isRecording
-			|| store.shortcutConflict?.command == command
-			|| (store.selectedCommand == command && store.shortcutError != nil)
-	}
+	private var isSelected: Bool { store.selectedCommand == command }
 
 	private var hasShortcut: Bool { store.keyboardShortcuts.shortcut(for: command) != nil }
+
+	private var alias: String? { store.commandAliases.alias(for: command) }
+
+	internal var body: some View {
+		HStack(spacing: 10) {
+			Image(systemName: command.symbol)
+				.font(.system(size: 13))
+				.foregroundStyle(.secondary)
+				.frame(width: 20)
+			Text(command.title)
+				.lineLimit(1)
+			Spacer(minLength: 0)
+			if let alias {
+				Text(alias)
+					.font(SettingsTypography.caption)
+					.foregroundStyle(.secondary)
+					.lineLimit(1)
+			}
+			hotkeyButton
+		}
+		.padding(.vertical, 6)
+		.frame(minHeight: 40)
+		.settingsGroupRowSelection(isSelected)
+		.onTapGesture { store.send(.ui(.selectKeyboardCommand(command))) }
+		.contextMenu {
+			Button(String.localized(.appUI.settings.shortcutAdd)) {
+				store.send(.ui(.addKeyboardShortcut(command)))
+			}
+			Button(String.localized(.appUI.settings.shortcutRemove)) {
+				store.send(.ui(.assignKeyboardShortcut(command, nil)))
+			}
+			Button(String.localized(.appUI.settings.shortcutReset)) {
+				store.send(.ui(.resetKeyboardShortcut(command)))
+			}
+		}
+		.accessibilityElement(children: .ignore)
+		.accessibilityLabel(Text(command.title))
+		.accessibilityValue(Text(accessibilityValue))
+		.accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+		.accessibilityAction { store.send(.ui(.selectKeyboardCommand(command))) }
+		.accessibilityAction(named: Text(localized: .appUI.settings.shortcutRecord)) {
+			store.send(.ui(.recordKeyboardShortcut(command)))
+		}
+		.background {
+			// Marks of the row's edges, for scrolling to it.
+			VStack(spacing: 0) {
+				Color.clear.frame(height: 0).id(SettingsShortcutRowID(command, edge: .top))
+				Spacer(minLength: 0)
+				Color.clear.frame(height: 0).id(SettingsShortcutRowID(command, edge: .bottom))
+			}
+			.accessibilityHidden(true)
+		}
+	}
+
+	/// The keys, then the alias when there is one.
+	private var accessibilityValue: String {
+		let keys = hasShortcut ? keys : String.localized(.appUI.settings.shortcutNone)
+		guard let alias else { return keys }
+
+		return [keys, String.localized(.appUI.settings.shortcutRowAlias(alias))].formatted(.list(type: .and, width: .narrow))
+	}
 
 	private var hotkeyButton: some View {
 		Button {
@@ -323,120 +358,8 @@ private struct SettingsShortcutRow: View {
 				.frame(minWidth: 92)
 		}
 
-		// Recording reads as pressed, until a shortcut is pressed or the popover closes.
+		// Recording reads as pressed, until a shortcut is pressed or the recording is cancelled.
 		.buttonStyle(.arx(isRecording ? .primary : .secondary, size: .small))
-		.accessibilityLabel(Text(command.title))
-		.accessibilityValue(Text(hasShortcut ? keys : String.localized(.appUI.settings.shortcutNone)))
-		.popover(
-			isPresented: Binding(
-				get: { showsRecorder },
-				set: { if !$0, showsRecorder { store.send(.ui(.recordKeyboardShortcut(nil))) } }
-			),
-			arrowEdge: .bottom
-		) {
-			SettingsShortcutRecording(store: store, command: command)
-		}
-		.contextMenu {
-			Button(String.localized(.appUI.settings.shortcutAdd)) {
-				store.send(.ui(.addKeyboardShortcut(command)))
-			}
-			Button(String.localized(.appUI.settings.shortcutRemove)) {
-				store.send(.ui(.assignKeyboardShortcut(command, nil)))
-			}
-			Button(String.localized(.appUI.settings.shortcutReset)) {
-				store.send(.ui(.resetKeyboardShortcut(command)))
-			}
-		}
-	}
-}
-
-/// Records a new hotkey: press it, or Escape to cancel. Conflicts and errors show here too.
-private struct SettingsShortcutRecording: View {
-	internal let store: StoreOf<SettingsShortcuts>
-	internal let command: BrowserCommand
-
-	internal var body: some View {
-		VStack(spacing: 12) {
-			Text(localized: .appUI.settings.shortcutRecording)
-				.font(.callout)
-				.foregroundStyle(.secondary)
-			Text(recordedKeys)
-				.font(.title2.monospaced())
-				.foregroundStyle(.secondary)
-				.padding(.horizontal, 16)
-				.padding(.vertical, 10)
-				.frame(minWidth: 160)
-				.background(.quaternary.opacity(0.5), in: ArxControlShape())
-				.overlay {
-					// Only while recording: the browser's own shortcuts are held back just then.
-					if store.recordingCommand == command {
-						ShortcutRecorder { shortcut in
-							if let shortcut {
-								store.send(.ui(.assignKeyboardShortcut(command, shortcut)))
-							} else {
-								store.send(.ui(.recordKeyboardShortcut(nil)))
-							}
-						}
-					}
-				}
-			if let error = store.shortcutError {
-				Text(error)
-					.font(.caption)
-					.foregroundStyle(.red)
-					.multilineTextAlignment(.center)
-			}
-			if let pending = store.shortcutConflict, pending.command == command, let shortcut = pending.shortcut {
-				Text(conflictMessage(for: shortcut))
-					.font(.caption)
-					.multilineTextAlignment(.center)
-				HStack {
-					Button(String.localized(.appUI.common.cancel)) {
-						store.send(.ui(.cancelKeyboardConflict))
-					}
-					Button(String.localized(.appUI.settings.shortcutReplace)) {
-						store.send(.ui(.replaceKeyboardShortcut))
-					}
-					.buttonStyle(.arx(.primary))
-				}
-			}
-			Divider()
-			HStack {
-				Button(String.localized(.appUI.settings.shortcutRemove)) {
-					store.send(.ui(.assignKeyboardShortcut(command, nil)))
-				}
-				Spacer()
-
-				// Another shortcut beside these, as Next Tab ⌘⇧] and ⌃Tab (DEV-920).
-				if !store.recordingAddsShortcut, store.keyboardShortcuts.shortcut(for: command) != nil {
-					Button(String.localized(.appUI.settings.shortcutAdd)) {
-						store.send(.ui(.addKeyboardShortcut(command)))
-					}
-					Spacer()
-				}
-				Button(String.localized(.appUI.settings.shortcutReset)) {
-					store.send(.ui(.resetKeyboardShortcut(command)))
-				}
-			}
-			.buttonStyle(.link)
-			.font(.caption)
-		}
-		.padding(16)
-		.frame(width: 280)
-	}
-
-	/// While adding, an empty field; otherwise the command's shortcuts, or the modifiers.
-	private var recordedKeys: String {
-		let shortcuts = store.keyboardShortcuts.shortcuts(for: command)
-		guard !store.recordingAddsShortcut, !shortcuts.isEmpty else { return "⌘ ⌥ ⇧ ⌃" }
-		return shortcuts.map(\.display).joined(separator: ", ")
-	}
-
-	private func conflictMessage(for shortcut: BrowserCore.KeyboardShortcut) -> String {
-		let conflicts = store.keyboardShortcuts
-			.conflicts(for: shortcut, excluding: command)
-			.map(\.title)
-			.joined(separator: ", ")
-		return String.localized(.appUI.settings.shortcutConflict) + " " + conflicts
 	}
 }
 
@@ -451,7 +374,7 @@ extension ShortcutConflictResolution {
 		}
 	}
 
-	/// What it does, for the picker's tooltip (DEV-1332).
+	/// What it does, under the panel's picker (DEV-1332).
 	internal var hint: String {
 		switch self {
 		case .arx: String.localized(.appUI.settings.conflictHintArx)
