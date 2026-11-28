@@ -302,6 +302,21 @@ public enum BrowserMetrics {
 		/// Close under the row: a wider one read as a glow around it.
 		public static let selectedShadow: BrowserShadow = .init(opacity: 0.12, radius: 1.25, y: 1)
 
+		/// How solid the selected row's and the open favorite's fill is over see-through chrome at
+		/// intensity 0 (DEV-1390), where solid chrome has it opaque: lower lets more of the window
+		/// through, 1 is the opaque fill.
+		public static func seeThroughSelectedOpacity(isDark: Bool) -> Double {
+			isDark ? seeThroughSelectedOpacityDark : seeThroughSelectedOpacityLight
+		}
+
+		public static let seeThroughSelectedOpacityDark: Double = 0.45
+		public static let seeThroughSelectedOpacityLight: Double = 0.55
+
+		/// The selected row's hairline over see-through chrome at intensity 0, a share of
+		/// `BrowserTheme.text` as `ControlSurface.hairlineOpacity` is (DEV-1390).
+		public static let seeThroughSelectedEdgeOpacity: Double = 0.07
+		public static let seeThroughSelectedEdgeWidth: CGFloat = 0.5
+
 		/// An unloaded tab's icon and title (DEV-873).
 		public static let unloadedOpacity: Double = 0.5
 

@@ -522,6 +522,15 @@ public struct SidebarRow: View {
 				.padding(.bottom, joinedEdges.contains(.bottom) ? -BrowserMetrics.Row.spacing / 2 : 0)
 		}
 		.overlay {
+			// Only the selected row has it, and only over see-through chrome is it drawn
+			// (DEV-1390). Joined split members go without: it would rule a line between them.
+			if isRaised, joinedEdges.isEmpty {
+				UnevenRoundedRectangle(cornerRadii: backgroundRadii, style: .continuous)
+					.strokeBorder(BrowserTheme.selectedRowEdge, lineWidth: BrowserMetrics.Row.seeThroughSelectedEdgeWidth)
+					.allowsHitTesting(false)
+			}
+		}
+		.overlay {
 			if localHost != nil, !isDropTarget {
 				ConstructionTapeBorder(cornerRadii: backgroundRadii)
 			}
