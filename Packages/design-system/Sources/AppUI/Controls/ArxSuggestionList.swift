@@ -7,14 +7,19 @@ public struct ArxSuggestion<ID: Hashable>: Identifiable {
 	public var title: String
 	public var symbol: String?
 
+	/// A divider above the row, as before a menu's "New…" item.
+	public var startsSection: Bool
+
 	public init(
 		id: ID,
 		title: String,
-		symbol: String? = nil
+		symbol: String? = nil,
+		startsSection: Bool = false
 	) {
 		self.id = id
 		self.title = title
 		self.symbol = symbol
+		self.startsSection = startsSection
 	}
 }
 
@@ -49,6 +54,15 @@ public struct ArxSuggestionList<ID: Hashable>: View {
 	public var body: some View {
 		VStack(spacing: 0) {
 			ForEach(suggestions) { suggestion in
+				if suggestion.startsSection {
+					// The create menu's divider.
+					Rectangle()
+						.fill(BrowserTheme.divider.opacity(BrowserMetrics.Section.dividerOpacity))
+						.frame(height: BrowserMetrics.Section.dividerThickness)
+						.padding(.vertical, BrowserMetrics.CreateMenu.dividerSpacing)
+						.padding(.horizontal, BrowserMetrics.CreateMenu.rowHorizontalPadding)
+						.accessibilityHidden(true)
+				}
 				row(suggestion)
 			}
 		}

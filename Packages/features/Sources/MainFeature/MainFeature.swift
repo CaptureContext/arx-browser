@@ -115,6 +115,13 @@ public struct MainFeature {
 		public var pendingTabMove: TabMoveRequest?
 		public var activeTabMove: TabMoveRequest?
 		public var movePicker: TabMovePicker?
+
+		/// The window's New Profile sheet, while it's open (DEV-1410).
+		public var profileCreation: ProfileCreation?
+
+		/// The profile New Profile… made for the Create a Space page, which takes it as its
+		/// Profile pop-up's choice. Nil once the page's space exists.
+		public var spaceCreationProfile: Profile.ID?
 		public var transferInProgress: Bool
 		public var pendingFolderDeletion: Folder.ID?
 		public var automationCloseRequests: [BrowserCore.Tab.ID: UUID]
@@ -264,6 +271,8 @@ public struct MainFeature {
 			self.pendingTabMove = nil
 			self.activeTabMove = nil
 			self.movePicker = nil
+			self.profileCreation = nil
+			self.spaceCreationProfile = nil
 			self.transferInProgress = false
 			self.pendingFolderDeletion = nil
 			self.automationCloseRequests = [:]
@@ -356,6 +365,9 @@ public struct MainFeature {
 
 		/// The window's Library and its spaces.
 		case library(LibraryAction)
+
+		/// The window's New Profile sheet.
+		case profileCreation(ProfileCreationAction)
 
 		/// The window's chat panel and chat pins.
 		case chatPanel(ChatPanelAction)
@@ -665,6 +677,7 @@ public struct MainFeature {
 		Scope(state: \.siteMenu, action: \.siteMenu) { SiteMenuFeature().cached() }
 
 		ProfileTabTransfer().cached()
+		MainProfileCreation().cached()
 		FolderLifecycle().cached()
 		SplitView().cached()
 		SplitGroups().cached()
