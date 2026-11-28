@@ -1,8 +1,9 @@
 """Package the completed local framework as a release asset (DEV-1282).
 
-The archive goes to the ignored .build/engine-archives/<source fingerprint>/, where
-make engine-fetch finds it, and the tracked manifest records its size, SHA-256 and release URL.
-Nothing is uploaded: the gh command that publishes it is printed.
+The archive and its manifest (size, SHA-256 and release URL) go to the ignored
+.build/engine-archives/<source fingerprint>/, where make engine-restore and make engine-fetch find
+them. Nothing is uploaded and nothing tracked changes: the gh command that publishes the archive
+is printed, and make engine-manifest copies the manifest into Artifacts/Engine once it's published.
 """
 
 import gzip
@@ -14,7 +15,7 @@ from pathlib import Path
 
 from ..core.paths import ROOT
 from ..core.process import run
-from . import artifact, cache
+from . import artifact, cache, fetch
 from .config import LOCK, SOURCE, WORK
 
 
@@ -37,7 +38,7 @@ def main():
     args = SOURCE / "out/Default/args.gn"
     build = {"xcode": run(["xcodebuild", "-version"], capture=True).strip(),
              "gn_args_sha256": cache.checksum(args)}
-    _, manifest = cache.paths()
+    manifest = cache.local_manifest()
     archive = cache.local_archive()
     archive.parent.mkdir(parents=True, exist_ok=True)
     WORK.mkdir(parents=True, exist_ok=True)
@@ -56,9 +57,27 @@ def main():
                 "url": cache.release_url(identity, archive.name)}
         packed.replace(archive)
         manifest.write_text(json.dumps(data, indent=2) + "\n")
-    print(f"Packaged {archive}: {data['bytes'] / 1024 / 1024:.1f} MiB")
-    print(f"Commit {manifest.relative_to(ROOT)}. To publish the archive as a release asset, run:")
+    print(f"Packaged {archive}: {data['bytes'] / 1024 / 1024:.1f} MiB, with its manifest beside it")
+    print("Builds, make engine-restore and installs here use it as it is. To share it, publish it as a release asset:")
     print(publish_command(identity, archive))
+    _, tracked = cache.paths()
+    print(f"then run make engine-manifest to update {tracked.relative_to(ROOT)} and commit it.")
+
+
+def manifest_main():
+    """make engine-manifest: the local manifest into Artifacts/Engine, once its archive is published."""
+    local = cache.local_manifest()
+    if not local.is_file():
+        raise ValueError("No local manifest for the current engine sources. Run make engine-build and make engine-cache first.")
+    data = json.loads(local.read_text())
+    if not cache.describes_current(data):
+        raise ValueError(f"{local} isn't for the current engine sources. Run make engine-cache again.")
+    if not fetch.published(data["url"]):
+        raise ValueError(f"The archive isn't published at {data['url']} yet, so the tracked manifest stays as it is. "
+                         "Publish it with:\n" + publish_command(data["identity"], cache.local_archive()))
+    _, tracked = cache.paths()
+    tracked.write_text(local.read_text())
+    print(f"Updated {tracked.relative_to(ROOT)} for the published archive; commit it.")
 
 
 def publish_command(identity, archive):

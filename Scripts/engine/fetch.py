@@ -31,6 +31,26 @@ def missing(url, destination):
     )
 
 
+def published(url):
+    """Whether anything answers at ``url`` without downloading it: a HEAD request for https, the
+    file itself for file URLs. A 404 is False; any other failure is an error."""
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme not in SCHEMES:
+        raise ValueError(f"Refusing to check {url}: only https and file URLs are allowed.")
+    if parts.scheme == "file":
+        return os.path.isfile(urllib.request.url2pathname(parts.path))
+    request = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "arx-engine-fetch"})
+    try:
+        with urllib.request.urlopen(request, timeout=30):
+            return True
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return False
+        raise ValueError(f"Checking {url} failed: HTTP {error.code} {error.reason}") from error
+    except urllib.error.URLError as error:
+        raise ValueError(f"Checking {url} failed: {error.reason}") from error
+
+
 def download(data):
     """Download the manifest's URL into the local archive folder and verify it there."""
     url = data.get("url")

@@ -16,6 +16,8 @@ make build-app-runtime
 
 Xcode 27 with Swift 6.4 and the repository's mise setup are still required for the Swift app. None of the engine commands needs a Chromium source checkout, Chromium toolchain, or Helium Python environment.
 
+The manifest is the one `make engine-cache` kept beside a local archive of the current engine sources, in `.build/engine-archives/<source fingerprint>/`, else this folder's tracked one. A Mac that built its own engine uses it without any commit; the tracked manifest names only published archives.
+
 `make engine-fetch` first checks that the manifest matches the current engine sources and architecture, so a stale manifest fails before any download. If the matching engine is already restored, it stops there. Otherwise it takes the first archive that matches the manifest's size and SHA-256, in this order:
 
 1. `.build/engine-archives/<source fingerprint>/arx-engine-macos-<architecture>.tar.gz`: built here by `make engine-cache`, or downloaded earlier.
@@ -56,14 +58,14 @@ make engine-build
 make engine-cache
 ```
 
-`make engine-cache` writes the archive to `.build/engine-archives/<source fingerprint>/`, updates the manifest (fingerprint, checksum, size, URL), and prints the `gh` command that uploads the archive. It uploads nothing itself. The command looks like this:
+`make engine-cache` writes the archive and its manifest (fingerprint, checksum, size, URL) to `.build/engine-archives/<source fingerprint>/`, which Git ignores, and prints the `gh` command that uploads the archive. It uploads nothing and changes nothing tracked: builds, `make engine-restore` and installs on this Mac use the archive as it is. The command looks like this:
 
 ```sh
 gh release create engine-<fingerprint> .build/engine-archives/<fingerprint>/arx-engine-macos-arm64.tar.gz \
   --repo capturecontext/arx-browser-engine --title '…' --notes '…'
 ```
 
-When the release exists already because another architecture was published first, `gh release upload engine-<fingerprint> <archive> --repo capturecontext/arx-browser-engine` adds the asset. Publish the asset, then commit the manifest: a manifest whose asset is missing fails `make engine-fetch` everywhere except on the Mac that built it.
+When the release exists already because another architecture was published first, `gh release upload engine-<fingerprint> <archive> --repo capturecontext/arx-browser-engine` adds the asset. Then `make engine-manifest` copies the local manifest into this folder, and you commit it. It checks first that the asset answers at the manifest's URL and refuses otherwise, since a manifest whose asset is missing fails `make engine-fetch` everywhere except on the Mac that built it.
 
 `ENGINE_ARCH=arm64` or `ENGINE_ARCH=x86_64` selects the intended architecture for the engine commands. Export verifies the Mach-O architecture and requires a matching completed source build.
 

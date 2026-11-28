@@ -197,7 +197,9 @@ jobs:
           fi
           make engine-cache
           # The asset first: a manifest whose asset is missing fails make engine-fetch everywhere.
-          sources="$(python3 -c 'import json; print(json.load(open("Artifacts/Engine/arx-engine-macos-arm64.json"))["identity"]["sources"])')"
+          # make engine-cache keeps the manifest beside the archive; make engine-manifest below
+          # copies it into Artifacts/Engine once the asset is published.
+          sources="$(mise exec -- python3 -c 'from Scripts.engine import artifact; print(artifact.identity()["sources"])')"
           tag="engine-${sources:0:16}"
           archive=".build/engine-archives/$sources/arx-engine-macos-arm64.tar.gz"
           # The archives' repository is another one, which the run's own token can't write to.
@@ -212,6 +214,7 @@ jobs:
               --title "Arx engine ($tag)" \
               --notes "Prebuilt Arx engine for source fingerprint $sources. Fetched by make engine-fetch."
           fi
+          make engine-manifest
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add Artifacts/Engine

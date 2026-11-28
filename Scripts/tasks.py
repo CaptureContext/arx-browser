@@ -102,6 +102,7 @@ COMMANDS = {
     "engine-check": engine_build.check,
     "engine-build": engine_build.main,
     "engine-cache": engine_archive.main,
+    "engine-manifest": engine_archive.manifest_main,
     "engine-restore": engine_cache.restore,
     "engine-fetch": engine_fetch.main,
     "engine-validate": engine_bundle.require,

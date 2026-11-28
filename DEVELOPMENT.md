@@ -68,7 +68,8 @@ XcodeGen 2.45.4 has no JSON project-output setting. JSON input specifications ar
 | `make preview` | Build and launch the standalone AppUI preview without Chromium |
 | `make build-preview` | Build the AppUI preview |
 | `make test-preview` | Build the preview and test its organization-editing commands |
-| `make engine-cache` | Package the completed local engine into ignored `.build/engine-archives/`, update the manifest and print the `gh release` command that publishes it |
+| `make engine-cache` | Package the completed local engine and its manifest into ignored `.build/engine-archives/` and print the `gh release` command that publishes it; nothing tracked changes |
+| `make engine-manifest` | Once that archive is published, copy its manifest into `Artifacts/Engine/` to commit; refuses while the release asset is missing |
 | `make engine-restore` | Verify and unpack a local engine archive (built here, downloaded, or placed beside the manifest) without compiling Chromium or downloading |
 | `make engine-fetch` | Use a verified local archive, or download the manifest's release asset and check its size and SHA-256, then restore it |
 | `make engine-validate` | Validate the selected engine's helpers, resources, version links and architectures |
@@ -112,7 +113,7 @@ This is how DEV-886 moved the engine from Chromium 156 to 157. The automation ru
 4. **Fix the overlays.** `engine-prepare` stops at the first changed anchor; `make engine-overlay-report` then lists every missing anchor at once. Re-anchor each overlay on the new upstream text and keep what it does; where upstream rewrote the code, redo the edit for the new code and say so in the overlay's docstring. Refresh the overlay's test fixtures (upstream excerpts) and run `Scripts/tests`; tests that check anchors against a prepared tree use this checkout's `.build/engine`. Run `make engine-prepare` again until it passes.
 5. **Fix the native bridge.** `make engine-check` compiles the bridge and the patched Chromium files; fix `Packages/engine/Native` for upstream API changes until it's clean.
 6. **Build and verify.** `make engine-build` (it ends with `make engine-hosts`, which fails on any Helium host), then `make build-app-runtime`, `make test-all`, the engine smokes, `make headless-smoke` and `make component-updates-smoke`. Check by hand that the Dock menu still shows Arx's items: `BrowserDockMenu.swift` replaces `applicationDockMenu:` on Chromium's app delegate. Measure memory with `make benchmark ARGS='--tabs 1,20'` before and after.
-7. **Cache.** `make engine-cache`, publish the archive with the `gh release` command it prints, and commit the manifest ([Publish a new engine](Artifacts/Engine/README.md#publish-a-new-engine)).
+7. **Cache.** `make engine-cache`, publish the archive with the `gh release` command it prints, then `make engine-manifest` and commit the manifest ([Publish a new engine](Artifacts/Engine/README.md#publish-a-new-engine)).
 
 #### Automated bumps
 
