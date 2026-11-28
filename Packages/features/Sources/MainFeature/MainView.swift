@@ -335,6 +335,7 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 									SidebarSpacesOverview(
 										spaces: store.sidebar.sidebarSpaces,
 										canEdit: !store.isPrivate,
+										chromeIsTranslucent: TranslucentChrome.isEnabledForThisLaunch,
 										spaceMenu: { id in AnyView(spaceMenuContent(id, offersManage: false)) },
 										menuAnchor: { id in AnyView(overviewMenuAnchor(id)) },
 										appearance: { id in
