@@ -592,10 +592,13 @@ def interaction(events, begun, end, phases):
 
 
 def phase_summary(interactions, phases):
-    """Medians over several interactions: each mark, the action count and the actions' time."""
+    """Medians over several interactions: each mark, the action count and the actions' time. A
+    mark's `n` below `count` says some interactions never reached it, such as a press the sidebar
+    took on release (no `SidebarPressReduced`)."""
     if not interactions:
         return None
-    return {"marks": {name: summary([item["marks"][name] for item in interactions if name in item["marks"]])
+    return {"count": len(interactions),
+            "marks": {name: summary([item["marks"][name] for item in interactions if name in item["marks"]])
                       for name, _ in phases if any(name in item["marks"] for item in interactions)},
             "actions": summary([item["actions"] for item in interactions]),
             "action_ms": summary([item["action_ms"] for item in interactions]),
@@ -1381,7 +1384,7 @@ def phase_tables(name, browser):
                   "| Mark (ms after the input, median) | " + " | ".join(f"{tabs} tabs" for tabs, _ in found) + " |",
                   "|---" * (len(found) + 1) + "|"]
         for key, label in phases:
-            cells = [fine_milliseconds(lookup(value, ("marks", key, "median"))) for _, value in found]
+            cells = [phase_cell(value, key) for _, value in found]
             if any(cell != "–" for cell in cells):
                 lines.append(f"| {label} (`{key}`) | " + " | ".join(cells) + " |")
         lines.append("| store actions in that time | "
@@ -1397,6 +1400,15 @@ def phase_tables(name, browser):
         if error:
             lines.append(f"\n{name}, {step['tabs']} tabs: sidebar presses stopped ({error}).")
     return lines
+
+
+def phase_cell(phases, key):
+    """A mark's median, with how many of the interactions reached it when some didn't."""
+    cell = fine_milliseconds(lookup(phases, ("marks", key, "median")))
+    seen, count = lookup(phases, ("marks", key, "n")), phases.get("count")
+    if seen is not None and count is not None and seen < count:
+        cell += f" ({seen} of {count})"
+    return cell
 
 
 def incomplete_steps(browser):

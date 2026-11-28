@@ -361,6 +361,7 @@ class ReportTests(unittest.TestCase):
         summary = benchmark.phase_summary([found, other], benchmark.NEW_TAB_PHASES)
         self.assertAlmostEqual(summary["marks"]["KeyReceived"]["median"], 3.0, places=2)
         self.assertEqual(summary["marks"]["FieldFocused"]["n"], 1)
+        self.assertEqual(summary["count"], 2)
         self.assertNotIn("CommandFieldInWindow", summary["marks"])
         self.assertEqual(summary["actions"]["median"], 3)
         self.assertEqual(list(summary["action_kinds"])[0], "windows.sidebar.ui")
@@ -368,7 +369,9 @@ class ReportTests(unittest.TestCase):
         self.assertIsNone(benchmark.phase_summary([], benchmark.NEW_TAB_PHASES))
 
     def test_report_splits_the_native_interactions_into_phases(self):
-        phases = {"marks": {"KeyReceived": {"median": 0.4}, "FieldFocused": {"median": 61.25}, "seen": {"median": 70.0}},
+        phases = {"count": 10,
+                  "marks": {"KeyReceived": {"median": 0.4, "n": 10}, "FieldFocused": {"median": 61.25, "n": 7},
+                            "seen": {"median": 70.0}},
                   "actions": {"median": 5}, "action_ms": {"median": 6.5}, "action_kinds": {"windows.ui": 2.0}}
         switch = {"marks": {"KeyReceived": {"median": 0.3}, "shown": {"median": 90.0}},
                   "actions": {"median": 3}, "action_ms": {"median": 1.0}, "action_kinds": {}}
@@ -389,7 +392,7 @@ class ReportTests(unittest.TestCase):
         self.assertIn("## Arx: ⌘T → command bar focused, phase by phase", text)
         self.assertIn("| Mark (ms after the input, median) | 10 tabs |", text)
         self.assertIn("| key monitor got ⌘T (`KeyReceived`) | 0.4 ms |", text)
-        self.assertIn("| field first responder (`FieldFocused`) | 61.2 ms |", text)
+        self.assertIn("| field first responder (`FieldFocused`) | 61.2 ms (7 of 10) |", text)
         self.assertIn("| store actions in that time | 5 |", text)
         self.assertIn("| time inside those actions | 6.5 ms |", text)
         self.assertIn("Actions per interaction at 10 tabs: `windows.ui` ×2.0.", text)

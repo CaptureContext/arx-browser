@@ -127,7 +127,12 @@ internal final class BenchmarkDriver {
 			// The sidebar selects on press only for a hovered row, and hover follows the real pointer.
 			let screen: NSPoint = window.convertPoint(toScreen: row.point)
 			let height: CGFloat = NSScreen.screens.first?.frame.height ?? 0
-			CGWarpMouseCursorPosition(CGPoint(x: screen.x, y: height - screen.y))
+			let point: CGPoint = .init(x: screen.x, y: height - screen.y)
+			CGWarpMouseCursorPosition(point)
+			// A warp posts no event, so tracking areas, and the row's hover, wait for a move.
+			guard Self.postMouseMoved(to: point, in: window)
+			else { return reply(.init(id: command.id, ok: false, detail: "noEvent")) }
+
 			hovered = (window, row.point)
 			try? await Task.sleep(for: .milliseconds(150))
 			reply(.init(id: command.id, ok: true, detail: row.title))
@@ -222,6 +227,30 @@ internal final class BenchmarkDriver {
 
 			NSApplication.shared.postEvent(event, atStart: false)
 		}
+		return true
+	}
+
+	/// Posts a mouse move to `point` (global display coordinates) through the window server, as
+	/// `Scripts/sidebar_scroll_driver.swift` does, so the window's tracking areas see the pointer.
+	private static func postMouseMoved(
+		to point: CGPoint,
+		in window: NSWindow
+	) -> Bool {
+		guard let event = CGEvent(
+			mouseEventSource: nil,
+			mouseType: .mouseMoved,
+			mouseCursorPosition: point,
+			mouseButton: .left
+		)
+		else { return false }
+
+		// kCGMouseEventWindowUnderMousePointer and …ThatCanHandleThisEvent.
+		for field in [51, 52] {
+			if let key = CGEventField(rawValue: UInt32(field)) {
+				event.setIntegerValueField(key, value: Int64(window.windowNumber))
+			}
+		}
+		event.postToPid(ProcessInfo.processInfo.processIdentifier)
 		return true
 	}
 
