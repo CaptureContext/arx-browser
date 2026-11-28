@@ -77,7 +77,15 @@ public struct BrowserSidebar: View {
 	/// Where the selected row is, for the button that scrolls back to it. Only the button reads
 	/// it, so a scroll or a row laid out doesn't run this view's body (DEV-1235).
 	@SwiftUI.State
-	private var selectedRowTracker: SidebarSelectedRowTracker = .init()
+	private var ownSelectedRowTracker: SidebarSelectedRowTracker = .init()
+
+	/// A test's tracker, which it reads the row and the button back from.
+	@Environment(\.sidebarSelectedRowTracker)
+	private var givenSelectedRowTracker
+
+	private var selectedRowTracker: SidebarSelectedRowTracker {
+		givenSelectedRowTracker ?? ownSelectedRowTracker
+	}
 
 	/// Presses of the button that scrolls back to the selected row.
 	@SwiftUI.State
@@ -384,18 +392,23 @@ public struct BrowserSidebar: View {
 		}
 		.onScrollGeometryChange(for: SidebarSelectedRowPlacement.self) {
 			[tracker = selectedRowTracker, selectedID, estimate = selectedRowEstimate] geometry in
-			let top: CGFloat = geometry.contentOffset.y + geometry.contentInsets.top
-			let bottom: CGFloat = geometry.contentOffset.y + geometry.containerSize.height - geometry.contentInsets.bottom
 			let measured: CGRect? = tracker.frame.flatMap { $0.id == selectedID ? $0.frame : nil }
 			return .init(
-				side: .side(of: estimate == nil ? nil : measured ?? estimate, visible: top ... max(top, bottom)),
+				side: .side(
+					of: estimate == nil ? nil : measured ?? estimate,
+					visible: SidebarSelectedRowSide.visibleRows(
+						in: geometry.visibleRect,
+						insets: geometry.contentInsets
+					)
+				),
 				topInset: geometry.contentInsets.top
 			)
 		} action: { [tracker = selectedRowTracker, reduceMotion] old, new in
-			// It comes in with a bounce and goes at once.
+			// It comes in where it stands and goes at once. Passing from one edge to the other
+			// is one button going and another coming, so nothing crosses the list.
 			var transaction = Transaction(
-				animation: new.side != old.side && new.side != .visible && !reduceMotion
-				? SidebarSelectedRowButton.appearance
+				animation: new.side != old.side && new.side != .visible
+				? SidebarSelectedRowButton.appearance(reduceMotion: reduceMotion)
 				: nil
 			)
 			transaction.disablesAnimations = new.side == .visible
