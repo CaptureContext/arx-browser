@@ -2861,8 +2861,17 @@ int RunWithOptions(const char* executable, const char* profile,
   // DEV-894: a code-signing self-check that only records histograms Arx never
   // uploads, and Google Wallet passes in Autofill AI, whose autofill client
   // asked LocalAuthentication about device re-auth for every page it created.
+  // MacAppCodeSignClone: at every start Chromium hard-links the app bundle
+  // into the temporary folder, so an update staged under a running copy
+  // leaves it a bundle whose signature still checks out. Arx's updater only
+  // installs after quit, so there's nothing to keep valid; the clone's cleanup
+  // never runs on Arx's quit path, which leaves a folder per launch under
+  // $(dirname $TMPDIR)/X (dev.capturecontext.arx*.code_sign_clone), and
+  // Orbit measured about 180 ms per launch from the re-verification a fresh
+  // hard link causes. macOS clears that area at boot.
   AppendFeatures(arguments, "--disable-features=",
-                 "AutofillAiWalletPrivatePasses,GatherProcessRequirementMetrics");
+                 "AutofillAiWalletPrivatePasses,GatherProcessRequirementMetrics,"
+                 "MacAppCodeSignClone");
   // DEV-1386, DEV-1385: no Document Picture in Picture. A site that asks for it
   // (x.com's player) got Chromium's own document PiP window, a browser window
   // Arx doesn't host, whose site settings crashed Arx. Without the API, sites
