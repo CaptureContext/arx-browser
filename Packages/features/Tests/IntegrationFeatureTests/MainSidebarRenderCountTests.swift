@@ -48,6 +48,47 @@ internal struct MainSidebarRenderCountTests {
 		#expect(rendered[.sidebar(HostedMainWindow.names[1])] == nil, "\(rendered)")
 		#expect(rendered[.sidebar(HostedMainWindow.names[2])] == nil, "\(rendered)")
 	}
+
+	/// DEV-1407: a drag in the space's appearance panel previews on the window's chrome for every
+	/// pointer event. The chrome's background takes each one, and neither the pager, a space's
+	/// sidebar nor a row is evaluated for it. As the window's own state, the preview re-evaluated
+	/// the pager and every mounted sidebar per event.
+	@Test
+	internal func anAppearancePanelDragRendersTheChromeAndNoSidebar() {
+		let window = HostedMainWindow()
+		defer { window.close() }
+
+		let space = window.store.sidebar.spaceID
+		let events: Int = 60
+		var chrome: Int = 0
+		var sidebars: [SidebarRenderTrace.Subject: Int] = [:]
+		var rows: Int = 0
+		var nanoseconds: UInt64 = 0
+		for event in 0..<events {
+			let rendered = window.recordingAll {
+				window.preview.show(.init(
+					spaceID: space,
+					override: .init(tintHue: Double(event) * 3, tintIntensity: 0.6)
+				))
+			}
+			chrome += rendered.chrome
+			sidebars.merge(rendered.views, uniquingKeysWith: +)
+			rows += rendered.rows
+			nanoseconds += rendered.nanoseconds
+		}
+		let milliseconds = Double(nanoseconds) / 1_000_000 / Double(events)
+		print("DEV-1407 appearance preview x\(events): chrome \(chrome), views \(sidebars), rows \(rows), \(milliseconds) ms of main thread per event for the change and its layout")
+
+		#expect(chrome >= events, "Each preview reaches the chrome's background")
+		#expect(sidebars[.pager] == nil, "\(sidebars)")
+		#expect(!sidebars.keys.contains { if case .sidebar = $0 { true } else { false } }, "\(sidebars)")
+		#expect(rows == 0)
+
+		// The drag's end shows the saved appearance again.
+		let ended = window.recordingAll { window.preview.show(nil) }
+		#expect(ended.chrome >= 1)
+		#expect(ended.views.isEmpty, "\(ended.views)")
+	}
 }
 
 @MainActor
@@ -57,6 +98,9 @@ private final class HostedMainWindow {
 	private static let tabsPerSpace: Int = 30
 
 	let store: StoreOf<MainFeature>
+
+	/// The appearance panel's preview, set as a drag in the panel sets it.
+	let preview: SpaceAppearancePreviewModel = .init()
 	private let window: NSWindow
 	private let host: NSHostingView<AnyView>
 
@@ -107,7 +151,10 @@ private final class HostedMainWindow {
 		host.rootView = AnyView(
 			MainView(
 				store: store,
-				surface: .init(attach: { _, _ in }, detach: { _ in })
+				surface: .init(attach: { _, _ in }, detach: { _ in }),
+				appearancePreview: preview,
+				downloadsPanel: { EmptyView() },
+				mediaPanel: { EmptyView() }
 			)
 		)
 		settleUntilQuiet()
@@ -130,6 +177,30 @@ private final class HostedMainWindow {
 		change(store)
 		settle()
 		return SidebarRenderTrace.views ?? [:]
+	}
+
+	/// The chrome's background, the views above the rows and the rows that `change` evaluated, and
+	/// the main thread's own time for the change and the layout pass that follows it. The time
+	/// leaves out the settling after, which runs the run loop whatever the change cost.
+	func recordingAll(
+		_ change: () -> Void
+	) -> (chrome: Int, views: [SidebarRenderTrace.Subject: Int], rows: Int, nanoseconds: UInt64) {
+		SidebarRenderTrace.startRecording()
+		defer { SidebarRenderTrace.stopRecording() }
+		var nanoseconds: UInt64 = 0
+		let traced = RenderTrace.recording {
+			let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+			change()
+			host.layoutSubtreeIfNeeded()
+			nanoseconds = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start
+			settle()
+		}
+		return (
+			traced["BrowserChromeBackground.body", default: 0],
+			SidebarRenderTrace.views ?? [:],
+			SidebarRenderTrace.counts?.values.reduce(0, +) ?? 0,
+			nanoseconds
+		)
 	}
 
 	func close() {

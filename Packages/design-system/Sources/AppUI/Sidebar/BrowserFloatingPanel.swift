@@ -305,6 +305,9 @@ private final class BrowserFloatingPanelPresenter {
 	private var panel: BrowserFloatingPanel?
 	private var host: NSHostingView<AnyView>?
 	private var position: FloatingPanelPosition = .init()
+
+	/// The scheme the panel's appearance was last set for.
+	private var colorScheme: ColorScheme?
 	private var observer: (any NSObjectProtocol)?
 
 	/// A movable panel's moves and resizes, so it keeps its place.
@@ -324,7 +327,13 @@ private final class BrowserFloatingPanelPresenter {
 			// A movable panel shows the anchor's current state, as a popover's content would.
 			guard isMovable else { return }
 			host.rootView = Self.root(content(), isMovable: true, environment: environment)
-			panel.appearance = Self.appearance(environment.colorScheme)
+
+			// Only for a new scheme: a drag in the content brings an update for every pointer
+			// event (DEV-1407), and none of them needs the window's appearance set again.
+			if colorScheme != environment.colorScheme {
+				colorScheme = environment.colorScheme
+				panel.appearance = Self.appearance(environment.colorScheme)
+			}
 			return
 		}
 		guard let parent = view.window else { return }
@@ -358,6 +367,7 @@ private final class BrowserFloatingPanelPresenter {
 		panel.makeKeyAndOrderFront(nil)
 		self.panel = panel
 		self.host = host
+		self.colorScheme = environment.colorScheme
 
 		// A click anywhere else takes key status, which is how the panel knows to leave.
 		observer = NotificationCenter.default.addObserver(
