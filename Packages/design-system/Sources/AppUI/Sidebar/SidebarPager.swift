@@ -217,6 +217,10 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 	@SwiftUI.State
 	private var favoritesBridges: SidebarLayerBridges
 
+	/// Shut while the Library covers the spaces or slides over them (DEV-1405).
+	@SwiftUI.State
+	private var previewGate: SidebarHoverPreviewGate
+
 	/// The pinned URL bar's height, which every space's rows start under.
 	@SwiftUI.State
 	private var urlBarHeight: CGFloat
@@ -302,6 +306,9 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 		self._scrollMemory = .init(initialValue: .init())
 		self._pagesBridge = .init(initialValue: .init())
 		self._favoritesBridges = .init(initialValue: .init())
+		self._previewGate = .init(initialValue: .init(
+			isShut: library?.isOpen == true || (library?.progress.wrappedValue ?? 0) > 0
+		))
 		self._urlBarHeight = .init(initialValue: 0)
 	}
 
@@ -367,6 +374,10 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 
 				// The Library's Spaces page shows the same tabs; only the surface on screen opens a picker.
 				.environment(\.sidebarPresentsTabIconPicker, !isLibraryOpen)
+
+				// The rows under the Library still hear the pointer, in hosting views of their
+				// own that hit-testing here doesn't reach (DEV-1405).
+				.environment(\.sidebarHoverPreviewGate, previewGate)
 				.accessibilityHidden(isLibraryOpen)
 
 			// Always mounted, so the first frame of a swipe has nothing to build.
@@ -440,6 +451,7 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 				track.present(spaceIndex: placement.index, isLibraryOpen: placement.isLibraryOpen)
 			}
 		}
+		.onChange(of: libraryCoversSpaces, initial: true) { _, covers in previewGate.isShut = covers }
 		.onChange(of: spaceReselections) { track.closeCreation() }
 		.onChange(of: activeSpaceID, initial: true) { _, id in activeSpace.id = id }
 		.task(id: SidebarMountRequest(selected: selectedSpaceID, spaces: spaces.map(\.id))) { [mounts, track] in
@@ -507,6 +519,9 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 	private var libraryWidth: CGFloat { widths.expanded ?? BrowserMetrics.Library.minimumWidth }
 
 	private var isLibraryOpen: Bool { library?.isOpen == true }
+
+	/// The Library is open or anywhere on its way: over the spaces, or part of the way over them.
+	private var libraryCoversSpaces: Bool { isLibraryOpen || libraryProgress > 0 }
 
 	private var placement: SidebarPlacement {
 		.init(
