@@ -81,7 +81,7 @@ internal struct WindowMaterialSettingsSection: View {
 					}
 				)
 			)
-			if material != .default {
+			if !material.isDefault(isDark: isDark) {
 				SettingsRow("") {
 					Button(String.localized(.appUI.appearance.reset)) {
 						store.send(.ui(.resetWindowMaterial(isDark: isDark)))

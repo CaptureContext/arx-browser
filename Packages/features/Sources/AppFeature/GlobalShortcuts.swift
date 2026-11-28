@@ -35,6 +35,20 @@ internal struct GlobalShortcuts {
 				state.settings.linkClicks.globalLittleArxEnabled ? .send(.configureGlobalShortcut) : .none
 			}
 
+			// Choosing another row, or the recorder losing the keys, ends a recording (DEV-1416):
+			// the global hotkey comes back.
+			Pullback(\.settings.shortcuts.ui.selectKeyboardCommand) { state, _ in
+				state.settings.linkClicks.globalLittleArxEnabled ? .send(.configureGlobalShortcut) : .none
+			}
+
+			Pullback(\.settings.shortcuts.ui.moveKeyboardSelection) { state, _ in
+				state.settings.linkClicks.globalLittleArxEnabled ? .send(.configureGlobalShortcut) : .none
+			}
+
+			Pullback(\.settings.shortcuts.ui.keyboardRecordingLostFocus) { state, _ in
+				state.settings.linkClicks.globalLittleArxEnabled ? .send(.configureGlobalShortcut) : .none
+			}
+
 			Pullback(\.settings.ui.categorySelected) { state, _ in
 				state.settings.linkClicks.globalLittleArxEnabled ? .send(.configureGlobalShortcut) : .none
 			}

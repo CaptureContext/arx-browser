@@ -99,7 +99,8 @@ public struct ArxToast<Actions: View>: View {
 	private var tintColor: Color {
 		let vivid: ChromeTint = .init(
 			hue: tint.hue,
-			intensity: min(tint.intensity * ArxToastMetrics.tintBoost, 1)
+			intensity: min(tint.intensity * ArxToastMetrics.tintBoost, 1),
+			isMonochrome: tint.isMonochrome
 		)
 		let palette: ChromePalette = .init(tint: vivid, surface: .sidebar, isDark: colorScheme == .dark)
 		let top: ChromePalette.RGB = palette.top

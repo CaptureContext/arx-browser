@@ -7457,6 +7457,67 @@
         }
       }
     },
+    "appearance.hueGray": {
+      "comment": "Theme editor, preset colors' last page and the color field: the name of a gray, a theme color with no hue. Read by VoiceOver and shown in a preset's tooltip together with its intensity (appearance.colorValue), and inside appearance.darkPreset.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grau"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gray"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gris"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gris"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "グレイ"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Szary"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Серый"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сірий"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "灰色"
+          }
+        }
+      }
+    },
     "appearance.hueGreen": {
       "comment": "Shown in the window appearance editor and a space's theme editor.",
       "extractionState": "manual",
@@ -63430,6 +63491,67 @@
         }
       }
     },
+    "profile.createMenu": {
+      "comment": "Menu item, last after a divider, in Create a Space's Profile pop-up and in the menus that move a space to a profile. Opens the New Profile sheet.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neues Profil …"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Profile…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuevo perfil…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nouveau profil…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新規プロファイル…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nowy profil…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый профиль…"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новий профіль…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新建用户场景…"
+          }
+        }
+      }
+    },
     "profile.createNote": {
       "extractionState": "manual",
       "generatesSymbol": false,
@@ -82961,66 +83083,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ 已使用此别名。"
-          }
-        }
-      }
-    },
-    "settings.aliasHelp": {
-      "extractionState": "manual",
-      "generatesSymbol": false,
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gib einen Alias in der Befehlsleiste ein, um seinen Befehl zu finden. Der Zeilenschalter bei einem exakten Alias führt ihn aus."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Type an alias in the command bar to find its command. Return on an exact alias runs it."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Escribe un alias en la barra de comandos para encontrar su comando. Retorno sobre un alias exacto lo ejecuta."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saisissez un alias dans la barre de commandes pour trouver sa commande. Retour sur un alias exact l’exécute."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "コマンドバーにエイリアスを入力すると、そのコマンドが見つかります。完全に一致するエイリアスでReturnキーを押すと、実行されます。"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wpisz alias na pasku poleceń, aby znaleźć jego polecenie. Return przy dokładnym aliasie uruchamia je."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Введите псевдоним в панели команд, чтобы найти его команду. Return на точном псевдониме выполняет ее."
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Введіть псевдонім у панелі команд, щоб знайти його команду. Return на точному псевдонімі виконує її."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在命令栏中输入别名即可找到其命令。对完全匹配的别名按下 Return 键即可运行它。"
           }
         }
       }
@@ -209497,7 +209559,7 @@
       }
     },
     "settings.conflictResolution": {
-      "comment": "Settings › Shortcuts: the name of the picker beside each command's alias (Arx, Site or Both), and the footer's term for it (DEV-1332).",
+      "comment": "Settings › Shortcuts: the name of the picker in the chosen command's panel (Arx, Site, Both or Delayed), and the heading of the panel's guide to the four choices (DEV-1332, DEV-1416).",
       "extractionState": "manual",
       "generatesSymbol": false,
       "localizations": {
@@ -209553,67 +209615,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "冲突处理"
-          }
-        }
-      }
-    },
-    "settings.conflictResolutionHelp": {
-      "comment": "Settings › Shortcuts footer, under the bold heading \"Conflict resolution\" (settings.conflictResolution). Arx, Site, Both and Delayed are the picker's choices (settings.conflictArx, settings.conflictSite, settings.conflictBoth, settings.conflictDelayed): use the same words (DEV-1332).",
-      "extractionState": "manual",
-      "generatesSymbol": false,
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wer die Tasten eines Befehls bekommt, wenn eine Website sie ebenfalls verwendet. „Arx“: Der Befehl von Arx wird ausgeführt, die Website bekommt die Tasten nie. „Website“: Die Website bekommt sie, und der Befehl von Arx wird nur ausgeführt, wenn die Website sie nicht verwendet. „Beide“: Die Website bekommt sie; drücke sie innerhalb kurzer Zeit erneut, um den Befehl von Arx auszuführen. „Verzögert“: Arx wartet einen Moment auf einen zweiten Tastendruck, der den Befehl ausführt; andernfalls bekommt die Website die Tasten. Dieser Moment dauert beim ersten Mal in einem Tab 2 Sekunden, danach 1. Tab-, Fenster- und Beenden-Befehle sowie „Neues Little Arx-Fenster“ bleiben immer bei Arx."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Who gets a command's keys when a site uses them too. Arx: Arx's command runs, and the site never gets the keys. Site: the site gets them, and Arx's command runs only if the site doesn't use them. Both: the site gets them; press them again within a moment for Arx's command. Delayed: Arx waits a moment for a second press, which runs its command; otherwise the site gets the keys. The moment is 2 seconds the first time on a tab, then 1. Tab, window and quit commands and New Little Arx window always stay Arx's."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quién recibe las teclas de un comando cuando un sitio también las usa. “Arx”: se ejecuta el comando de Arx y el sitio nunca recibe las teclas. “Sitio”: el sitio las recibe y el comando de Arx se ejecuta solo si el sitio no las usa. “Ambos”: el sitio las recibe; púlsalas de nuevo enseguida para ejecutar el comando de Arx. “Diferido”: Arx espera un momento a una segunda pulsación, que ejecuta su comando; si no, el sitio recibe las teclas. Ese momento es de 2 segundos la primera vez en una pestaña y de 1 después. Los comandos de pestañas, ventanas y salir y Nueva ventana de Little Arx siempre se quedan en Arx."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Qui reçoit les touches d’une commande lorsqu’un site les utilise aussi. « Arx » : la commande d’Arx est exécutée et le site ne reçoit jamais les touches. « Site » : le site les reçoit, et la commande d’Arx n’est exécutée que si le site ne les utilise pas. « Les deux » : le site les reçoit ; appuyez de nouveau dessus rapidement pour exécuter la commande d’Arx. « Différé » : Arx attend un instant une seconde pression, qui exécute sa commande ; sinon, le site reçoit les touches. Cet instant dure 2 secondes la première fois dans un onglet, puis 1. Les commandes d’onglets, de fenêtres et de fermeture et Nouvelle fenêtre Little Arx restent toujours à Arx."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "サイトもコマンドと同じキーを使う場合に、どちらにキーを渡すかを選びます。「Arx」：Arxがコマンドを実行し、サイトにはキーが渡りません。「サイト」：サイトにキーを渡し、サイトが使わない場合のみArxがコマンドを実行します。「両方」：サイトにキーを渡します。少しの間にもう一度押すと、Arxのコマンドを実行します。「遅延」：Arxは2回目のキー操作を少し待ち、押されたらコマンドを実行します。押されなければサイトにキーが渡ります。待つ時間は、タブで最初は2秒、以降は1秒です。タブ、ウインドウ、終了のコマンドとLittle Arxの新規ウインドウは常にArxが処理します。"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kto dostaje klawisze polecenia, gdy używa ich także witryna. „Arx”: Arx wykonuje polecenie, a witryna nigdy nie dostaje klawiszy. „Witryna”: witryna je dostaje, a polecenie Arx jest wykonywane tylko wtedy, gdy witryna ich nie używa. „Oba”: witryna je dostaje; naciśnij je ponownie w krótkim czasie, aby wykonać polecenie Arx. „Opóźnione”: Arx chwilę czeka na drugie naciśnięcie, które wykonuje jego polecenie; w przeciwnym razie klawisze dostaje witryna. Ta chwila trwa 2 sekundy za pierwszym razem w karcie, a potem 1. Polecenia kart, okien i zakończenia oraz Nowe okno Little Arx zawsze zostają przy Arx."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Кто получает клавиши команды, если их использует и сайт. «Arx»: выполняется команда Arx, а сайт никогда не получает клавиши. «Сайт»: клавиши получает сайт, а команда Arx выполняется, только если сайт их не использует. «Оба»: клавиши получает сайт; нажмите их ещё раз вскоре, чтобы выполнить команду Arx. «Отложено»: Arx немного ждёт второго нажатия, которое выполняет его команду; иначе клавиши получает сайт. Это время составляет 2 секунды при первом нажатии во вкладке, затем 1. Команды вкладок, окон и завершения и «Новое окно Little Arx» всегда остаются за Arx."
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Хто отримує клавіші команди, якщо їх використовує й сайт. «Arx»: виконується команда Arx, а сайт ніколи не отримує клавіші. «Сайт»: клавіші отримує сайт, а команда Arx виконується, лише якщо сайт їх не використовує. «Обидва»: клавіші отримує сайт; натисніть їх ще раз невдовзі, щоб виконати команду Arx. «Відкладено»: Arx трохи чекає на друге натискання, яке виконує його команду; інакше клавіші отримує сайт. Цей час становить 2 секунди під час першого натискання у вкладці, потім 1. Команди вкладок, вікон і завершення та «Нове вікно Little Arx» завжди залишаються за Arx."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "当网站也使用某个命令的按键时，决定由谁接收按键。“Arx”：执行 Arx 的命令，网站不会收到按键。“网站”：网站接收按键，仅在网站不使用时才执行 Arx 的命令。“两者”：网站接收按键；稍后再按一次，则执行 Arx 的命令。“延迟”：Arx 会稍等片刻，等待第二次按键并执行其命令，否则网站会收到按键。这段时间在标签页中首次为 2 秒，之后为 1 秒。标签页、窗口和退出命令以及“新建 Little Arx 窗口”始终由 Arx 处理。"
           }
         }
       }
@@ -209802,123 +209803,123 @@
       }
     },
     "settings.conflictKept": {
-      "comment": "Tooltip on a disabled Conflict resolution picker: tab, window and quit commands and New Little Arx window (DEV-1332).",
+      "comment": "Settings › Shortcuts: under the dimmed Conflict resolution picker in the panel of a command that always keeps its keys: tab, window and quit commands and New Little Arx window (DEV-1332, DEV-1416).",
       "extractionState": "manual",
       "generatesSymbol": false,
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Arx behält diese Tasten immer"
+            "value": "Arx behält diese Tasten immer."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Arx always keeps these keys"
+            "value": "Arx always keeps these keys."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Arx siempre conserva estas teclas"
+            "value": "Arx siempre conserva estas teclas."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Arx conserve toujours ces touches"
+            "value": "Arx conserve toujours ces touches."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Arxは常にこれらのキーを保持します"
+            "value": "Arxは常にこれらのキーを保持します。"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Arx zawsze zachowuje te klawisze"
+            "value": "Arx zawsze zachowuje te klawisze."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Arx всегда оставляет эти клавиши себе"
+            "value": "Arx всегда оставляет эти клавиши себе."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Arx завжди залишає ці клавіші собі"
+            "value": "Arx завжди залишає ці клавіші собі."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Arx 始终保留这些按键"
+            "value": "Arx 始终保留这些按键。"
           }
         }
       }
     },
     "settings.conflictNeedsCommand": {
-      "comment": "Tooltip on a disabled Conflict resolution picker, for a command whose shortcut has no ⌘ key (DEV-1332).",
+      "comment": "Settings › Shortcuts: under the dimmed Conflict resolution picker in the panel of a command whose shortcut has no ⌘ key (DEV-1332, DEV-1416).",
       "extractionState": "manual",
       "generatesSymbol": false,
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur Tastaturkurzbefehle mit ⌘ können zuerst an die Website gehen"
+            "value": "Nur Tastaturkurzbefehle mit ⌘ können zuerst an die Website gehen."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Only shortcuts with ⌘ can go to the site first"
+            "value": "Only shortcuts with ⌘ can go to the site first."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Solo los atajos con ⌘ pueden ir primero al sitio"
+            "value": "Solo los atajos con ⌘ pueden ir primero al sitio."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seuls les raccourcis avec ⌘ peuvent aller d’abord au site"
+            "value": "Seuls les raccourcis avec ⌘ peuvent aller d’abord au site."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "⌘を使うショートカットのみ、サイトに先に渡せます"
+            "value": "⌘を使うショートカットのみ、サイトに先に渡せます。"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tylko skróty z ⌘ mogą trafić najpierw do witryny"
+            "value": "Tylko skróty z ⌘ mogą trafić najpierw do witryny."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Только сочетания с ⌘ могут сначала попадать на сайт"
+            "value": "Только сочетания с ⌘ могут сначала попадать на сайт."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Лише скорочення з ⌘ можуть спершу потрапляти на сайт"
+            "value": "Лише скорочення з ⌘ можуть спершу потрапляти на сайт."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "只有带 ⌘ 的快捷键才能先交给网站"
+            "value": "只有带 ⌘ 的快捷键才能先交给网站。"
           }
         }
       }
@@ -210046,7 +210047,7 @@
       }
     },
     "settings.conflictHintArx": {
-      "comment": "Tooltip on the Conflict resolution picker while Arx is chosen (DEV-1332).",
+      "comment": "Settings › Shortcuts: under the Conflict resolution picker in the panel while Arx is chosen, and under \"Arx\" in the panel's guide to the choices (DEV-1332, DEV-1416).",
       "extractionState": "manual",
       "generatesSymbol": false,
       "localizations": {
@@ -210107,7 +210108,7 @@
       }
     },
     "settings.conflictHintSite": {
-      "comment": "Tooltip on the Conflict resolution picker while Site is chosen (DEV-1332).",
+      "comment": "Settings › Shortcuts: under the Conflict resolution picker in the panel while Site is chosen, and under \"Site\" in the panel's guide to the choices (DEV-1332, DEV-1416).",
       "extractionState": "manual",
       "generatesSymbol": false,
       "localizations": {
@@ -210168,7 +210169,7 @@
       }
     },
     "settings.conflictHintBoth": {
-      "comment": "Tooltip on the Conflict resolution picker while Both is chosen (DEV-1332).",
+      "comment": "Settings › Shortcuts: under the Conflict resolution picker in the panel while Both is chosen, and under \"Both\" in the panel's guide to the choices (DEV-1332, DEV-1416).",
       "extractionState": "manual",
       "generatesSymbol": false,
       "localizations": {
@@ -210229,7 +210230,7 @@
       }
     },
     "settings.conflictHintDelayed": {
-      "comment": "Tooltip on the Conflict resolution picker while Delayed is chosen (DEV-1332).",
+      "comment": "Settings › Shortcuts: under the Conflict resolution picker in the panel while Delayed is chosen, and under \"Delayed\" in the panel's guide to the choices (DEV-1332, DEV-1416).",
       "extractionState": "manual",
       "generatesSymbol": false,
       "localizations": {
@@ -210285,6 +210286,433 @@
           "stringUnit": {
             "state": "translated",
             "value": "Arx 会稍等片刻：再按一次这些按键即可执行其命令，否则网站会收到按键。"
+          }
+        }
+      }
+    },
+    "settings.shortcutPanelSelect": {
+      "comment": "Settings › Shortcuts: the title of the panel beside the list while no command is chosen (DEV-1416).",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Befehl auswählen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select a command"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selecciona un comando"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sélectionnez une commande"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コマンドを選択"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybierz polecenie"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите команду"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Виберіть команду"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择一个命令"
+          }
+        }
+      }
+    },
+    "settings.shortcutPanelSelectDetail": {
+      "comment": "Settings › Shortcuts: under the panel's title \"Select a command\" while no command is chosen; \"its\" is that command's (DEV-1416).",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ändere Tastaturkurzbefehl und Alias und lege fest, wer die Tasten bekommt, wenn eine Website sie ebenfalls verwendet."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change its shortcut and alias, and choose who gets its keys when a site uses them too."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambia su atajo y su alias, y elige quién recibe sus teclas cuando un sitio también las usa."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modifiez son raccourci et son alias, et choisissez qui reçoit ses touches lorsqu’un site les utilise aussi."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ショートカットとエイリアスを変更し、サイトも同じキーを使う場合にどちらにキーを渡すかを選びます。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmień jego skrót i alias oraz wybierz, kto dostaje jego klawisze, gdy używa ich także witryna."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Измените ее сочетание клавиш и псевдоним и выберите, кто получает ее клавиши, если их использует и сайт."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Змініть її скорочення та псевдонім і виберіть, хто отримує її клавіші, якщо їх використовує й сайт."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更改其快捷键和别名，并选择当网站也使用其按键时由谁接收。"
+          }
+        }
+      }
+    },
+    "settings.conflictResolutionNote": {
+      "comment": "Settings › Shortcuts: the last lines of the panel's guide to Conflict resolution, under the hints for Arx, Site, Both and Delayed, whose \"a moment\" it explains (DEV-1416).",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Moment dauert beim ersten Mal in einem Tab 2 Sekunden, danach 1. Tab-, Fenster- und Beenden-Befehle sowie „Neues Little Arx-Fenster“ bleiben immer bei Arx."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The moment is 2 seconds the first time on a tab, then 1. Tab, window and quit commands and New Little Arx window always stay Arx's."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ese momento es de 2 segundos la primera vez en una pestaña y de 1 después. Los comandos de pestañas, ventanas y salir y Nueva ventana de Little Arx siempre se quedan en Arx."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cet instant dure 2 secondes la première fois dans un onglet, puis 1. Les commandes d’onglets, de fenêtres et de fermeture et Nouvelle fenêtre Little Arx restent toujours à Arx."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待つ時間は、タブで最初は2秒、以降は1秒です。タブ、ウインドウ、終了のコマンドとLittle Arxの新規ウインドウは常にArxが処理します。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ta chwila trwa 2 sekundy za pierwszym razem w karcie, a potem 1. Polecenia kart, okien i zakończenia oraz Nowe okno Little Arx zawsze zostają przy Arx."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это время составляет 2 секунды при первом нажатии во вкладке, затем 1. Команды вкладок, окон и завершения и «Новое окно Little Arx» всегда остаются за Arx."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Цей час становить 2 секунди під час першого натискання у вкладці, потім 1. Команди вкладок, вікон і завершення та «Нове вікно Little Arx» завжди залишаються за Arx."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这段时间在标签页中首次为 2 秒，之后为 1 秒。标签页、窗口和退出命令以及“新建 Little Arx 窗口”始终由 Arx 处理。"
+          }
+        }
+      }
+    },
+    "settings.aliasCommandHelp": {
+      "comment": "Settings › Shortcuts: under the Alias field in the chosen command's panel; \"it\" is the alias (DEV-1416).",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib ihn in der Befehlsleiste ein, um diesen Befehl zu finden. Der Zeilenschalter bei einem exakten Alias führt ihn aus."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type it in the command bar to find this command. Return on an exact alias runs it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escríbelo en la barra de comandos para encontrar este comando. Retorno sobre un alias exacto lo ejecuta."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saisissez-le dans la barre de commandes pour trouver cette commande. Retour sur un alias exact l’exécute."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コマンドバーに入力すると、このコマンドが見つかります。完全に一致するエイリアスでReturnキーを押すと、実行されます。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wpisz go na pasku poleceń, aby znaleźć to polecenie. Return przy dokładnym aliasie uruchamia je."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введите его в панели команд, чтобы найти эту команду. Return на точном псевдониме выполняет ее."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введіть його в панелі команд, щоб знайти цю команду. Return на точному псевдонімі виконує її."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在命令栏中输入它即可找到此命令。对完全匹配的别名按下 Return 键即可运行它。"
+          }
+        }
+      }
+    },
+    "settings.shortcutResetOne": {
+      "comment": "Settings › Shortcuts: the button in the chosen command's panel that restores that command's default shortcut. A narrow button; where it doesn't fit, the shorter settings.shortcutReset is shown (DEV-1416).",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tastaturkurzbefehl auf Standard zurücksetzen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset Shortcut to Default"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restablecer el atajo por omisión"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rétablir le raccourci par défaut"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ショートカットをデフォルトに戻す"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przywróć domyślny skrót klawiszowy"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Восстановить сочетание по умолчанию"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Відновити типове скорочення"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将快捷键恢复为默认值"
+          }
+        }
+      }
+    },
+    "settings.shortcutMore": {
+      "comment": "Settings › Shortcuts: VoiceOver label of the \"…\" button in the chosen command's panel, which opens Add Shortcut and Remove Shortcut (DEV-1416).",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weitere Aktionen für Tastaturkurzbefehle"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More Shortcut Actions"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más acciones del atajo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autres actions du raccourci"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ショートカットのその他の操作"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Więcej czynności skrótu"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Другие действия с сочетанием клавиш"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Інші дії зі скороченням"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多快捷键操作"
+          }
+        }
+      }
+    },
+    "settings.shortcutRowAlias": {
+      "comment": "Settings › Shortcuts: VoiceOver reads it after a command's keys in the list, as in \"⌘S, with the alias sb\". %@ is the command's alias (DEV-1416).",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mit dem Alias %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "with the alias %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "con el alias %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "avec l’alias %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エイリアスは%@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "z aliasem %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "с псевдонимом %@"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "з псевдонімом %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "别名为 %@"
           }
         }
       }

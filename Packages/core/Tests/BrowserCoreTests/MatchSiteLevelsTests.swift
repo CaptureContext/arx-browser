@@ -145,7 +145,9 @@ internal struct MatchSiteLevelsTests {
 		object.removeValue(forKey: "chromeMatchesSite")
 		let older = try JSONSerialization.data(withJSONObject: object)
 		#expect(try !JSONDecoder().decode(BrowserPreferences.self, from: older).chromeMatchesSite)
-		#expect(!BrowserPreferences().chromeAppearance.matchesSite)
+
+		// A new install has it on (DEV-1408).
+		#expect(BrowserPreferences().chromeAppearance.matchesSite)
 	}
 
 	@Test
@@ -167,7 +169,7 @@ internal struct MatchSiteLevelsTests {
 
 	@Test
 	internal func agentsReadAndChooseTheAppWideDefault() throws {
-		var preferences = BrowserPreferences()
+		var preferences = BrowserPreferences(chromeMatchesSite: false)
 		expectNoDifference(AutomationPreferenceKey.matchesSite.value(in: preferences), .bool(false))
 		#expect(AutomationPreferenceKey.matchesSite.isAppearance)
 

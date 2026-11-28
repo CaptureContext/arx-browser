@@ -12,6 +12,9 @@ internal struct AppearanceSettingsSection: View {
 	}
 
 	internal var body: some View {
+		// What a new install starts with and Reset to Default returns to, Match site on
+		// (DEV-1408): the editor offers Reset once the appearance differs from it.
+		let standard: ChromeAppearance = BrowserPreferences().chromeAppearance
 		SettingsSection(
 			String.localized(.appUI.appearance.windowBackground),
 			caption: String.localized(.appUI.appearance.backgroundDescription)
@@ -21,10 +24,10 @@ internal struct AppearanceSettingsSection: View {
 				level: .global,
 				layout: .settings,
 				choices: .init(store.chromeAppearance),
-				inherited: .default,
+				inherited: standard,
 				offersMatchSite: store.matchSiteAvailable,
 				offersAccent: ChromeAccent.isEnabled(),
-				onCommit: { store.send(.ui(.chromeAppearance($0.applied(to: .default)))) },
+				onCommit: { store.send(.ui(.chromeAppearance($0.applied(to: standard)))) },
 				onClear: { store.send(.ui(.resetAppearance)) },
 				matchSiteRow: { AnyView($0.settingsAnchor(.matchSite)) }
 			)

@@ -42,16 +42,27 @@ public struct SidebarSpaceCreation {
 	/// environment's, which already has the shown space's on it.
 	public var global: ChromeAppearance
 
+	/// The profile New Profile… made for the open page (DEV-1410). The page takes it as its
+	/// choice when it changes.
+	public var createdProfileID: UUID?
+
+	/// Opens New Profile from the Profile pop-up, which offers it when this is set.
+	public var newProfile: (@MainActor () -> Void)?
+
 	/// Makes the space, after the others, with its name, profile and theme, and shows it.
 	public var create: @MainActor (_ name: String, _ profileID: UUID, _ appearance: AppearanceOverride?) -> Void
 
 	public init(
 		profiles: [Profile],
 		global: ChromeAppearance,
+		createdProfileID: UUID? = nil,
+		newProfile: (@MainActor () -> Void)? = nil,
 		create: @escaping @MainActor (_ name: String, _ profileID: UUID, _ appearance: AppearanceOverride?) -> Void
 	) {
 		self.profiles = profiles
 		self.global = global
+		self.createdProfileID = createdProfileID
+		self.newProfile = newProfile
 		self.create = create
 	}
 }
@@ -124,6 +135,11 @@ internal struct SidebarSpaceCreationPage: View {
 			return .handled
 		}
 		.onAppear { isNameFocused = true }
+
+		// The profile New Profile… made becomes the choice; cancelling it changes nothing.
+		.onChange(of: creation.createdProfileID) { _, created in
+			if let created { profileID = created }
+		}
 		.accessibilityElement(children: .contain)
 		.accessibilityLabel(String.localized(.appUI.sidebar.createSpace.title))
 	}
@@ -168,10 +184,21 @@ internal struct SidebarSpaceCreationPage: View {
 				Spacer(minLength: 0)
 				ArxDropdown(
 					String.localized(.appUI.sidebar.createSpace.profile),
-					selection: Binding(get: { chosenProfileID }, set: { profileID = $0 }),
-					options: creation.profiles.map { .init(id: $0.id, title: $0.name) }
+					selection: Binding(
+						get: { ProfileChoice.profile(chosenProfileID) },
+						set: { choice in
+							switch choice {
+							case let .profile(id): profileID = id
+							case .new: creation.newProfile?()
+							}
+						}
+					),
+					options: creation.profiles.map { .init(id: .profile($0.id), title: $0.name) },
+					commands: creation.newProfile == nil
+					? []
+					: [.init(id: .new, title: String.localized(.appUI.profile.createMenu))]
 				)
-				.disabled(creation.profiles.count < 2)
+				.disabled(creation.profiles.count < 2 && creation.newProfile == nil)
 			}
 			.padding(.leading, 12)
 			.padding(.trailing, 4)
@@ -225,6 +252,12 @@ internal struct SidebarSpaceCreationPage: View {
 			}
 			.buttonStyle(.arx(.plain, size: .large))
 		}
+	}
+
+	/// What the Profile pop-up lists: the profiles, then New Profile… (DEV-1410).
+	private enum ProfileChoice: Hashable {
+		case profile(UUID)
+		case new
 	}
 
 	/// The draft's profile, or the first one left once it's removed while the page is open.

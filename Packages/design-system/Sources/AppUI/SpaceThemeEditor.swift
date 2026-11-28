@@ -197,7 +197,9 @@ public struct SpaceThemeEditor: View {
 				let next = ThemeDots(
 					angle: dots.angle + hue,
 					distance: ThemeDots.distance(forIntensity: ThemeDots.intensity(atDistance: dots.distance) + intensity),
-					arrangement: dots.arrangement
+					arrangement: dots.arrangement,
+					// Turning the hue picks a color; the intensity alone keeps a grey a grey.
+					isMonochrome: dots.isMonochrome && hue == 0
 				)
 				commit(current.settingThemeDots(next, over: inherited))
 			},
@@ -211,8 +213,9 @@ public struct SpaceThemeEditor: View {
 		ThemeSwatchNavigator(
 			dots: dots,
 			isDark: current.theme == .dark,
+			showsDark: previewScheme == .dark,
 			// The browser default's light or dark is Settings' own Theme, so it has no dark presets.
-			pages: level == .global ? Array(ThemePreset.pages.prefix(2)) : ThemePreset.pages,
+			pages: ThemePreset.pages(offersDark: level != .global, showsDark: previewScheme == .dark),
 			isCompact: isCompact,
 			onSelect: applyPreset
 		)
@@ -409,6 +412,7 @@ private struct ThemeColorField: View {
 						let index = slot.index
 						ThemeColorDot(
 							tint: dots.colors[index],
+							isDark: scheme == .dark,
 							index: index,
 							// Offsets from the main dot unwrapped, so a spring turns the short way.
 							angle: dots.angle + (index == 0 ? 0 : dots.arrangement.offsets[index - 1]),
@@ -607,6 +611,9 @@ private struct ThemeColorField: View {
 /// hue and offers the rest as actions.
 private struct ThemeColorDot: View {
 	fileprivate let tint: ChromeTint
+
+	/// Whether the theme shows dark: a grey dot is drawn as that appearance gives it (DEV-1409).
+	fileprivate let isDark: Bool
 	fileprivate let index: Int
 
 	/// Degrees, not wrapped, so a spring between two angles turns the short way round.
@@ -646,7 +653,7 @@ private struct ThemeColorDot: View {
 	fileprivate var body: some View {
 		let diameter = (isMain ? Self.mainDiameter : Self.secondaryDiameter) * circle.radius / 146
 		Circle()
-			.fill(Color(themeSwatch: tint))
+			.fill(Color(themeSwatch: tint, dark: tint.isMonochrome && isDark))
 			.frame(width: diameter, height: diameter)
 			.overlay { Circle().strokeBorder(.white, lineWidth: isMain ? 4 : 3) }
 			.shadow(color: .black.opacity(0.25), radius: 3, y: 1)
@@ -695,7 +702,7 @@ private struct ThemeColorDot: View {
 			.accessibilityElement()
 			.accessibilityLabel(Text(localized: .appUI.appearance.gradientColor(index + 1)))
 			.accessibilityValue(Text(localized: .appUI.appearance.colorValue(
-				TintName(hue: tint.hue).title,
+				tint.isMonochrome ? String.localized(.appUI.appearance.hueGray) : TintName(hue: tint.hue).title,
 				Int((tint.intensity * 100).rounded())
 			)))
 			.accessibilityAddTraits(isMain ? .isSelected : [])
@@ -754,10 +761,14 @@ private struct PolarPosition: ViewModifier, Animatable {
 
 // MARK: - Presets
 
-/// Pages of presets: single colors, gradients and dark colors.
+/// Pages of presets: single colors, gradients, dark colors and greys.
 private struct ThemeSwatchNavigator: View {
 	fileprivate let dots: ThemeDots?
 	fileprivate let isDark: Bool
+
+	/// Whether the theme shows dark, chosen or not: a grey that follows the appearance is drawn
+	/// as that appearance gives it.
+	fileprivate let showsDark: Bool
 	fileprivate let pages: [[ThemePreset]]
 
 	/// Tighter, beside the field in Settings.
@@ -765,7 +776,27 @@ private struct ThemeSwatchNavigator: View {
 	fileprivate let onSelect: (ThemePreset) -> Void
 
 	@SwiftUI.State
-	private var page: Int = 0
+	private var page: Int
+
+	/// Opens on the page that holds the theme's preset, so a chosen grey is in view (DEV-1409).
+	fileprivate init(
+		dots: ThemeDots?,
+		isDark: Bool,
+		showsDark: Bool,
+		pages: [[ThemePreset]],
+		isCompact: Bool,
+		onSelect: @escaping (ThemePreset) -> Void
+	) {
+		self.dots = dots
+		self.isDark = isDark
+		self.showsDark = showsDark
+		self.pages = pages
+		self.isCompact = isCompact
+		self.onSelect = onSelect
+		self._page = .init(
+			initialValue: pages.firstIndex { $0.contains { $0.matches(dots, isDark: isDark) } } ?? 0
+		)
+	}
 
 	/// The compact row's width: nine 24-point swatches, the gaps between them and the arrows.
 	fileprivate static let compactWidth: CGFloat = 9 * 24 + 8 * compactSpacing + 2 * compactArrow + 2 * 4
@@ -782,7 +813,7 @@ private struct ThemeSwatchNavigator: View {
 					let isSelected = preset.matches(dots, isDark: isDark)
 					Button { onSelect(preset) } label: {
 						Circle()
-							.fill(preset.swatch)
+							.fill(preset.swatch(showsDark: showsDark))
 							.frame(width: 20, height: 20)
 							.overlay {
 								Circle().strokeBorder(
@@ -829,7 +860,7 @@ private struct ThemeSwatchNavigator: View {
 	}
 }
 
-/// A preset: a named hue as one dot, a gradient of three, or one dark color.
+/// A preset: a named hue as one dot, a gradient of three, one dark color, or a grey (DEV-1409).
 private struct ThemePreset: Hashable {
 	fileprivate enum Kind: Hashable {
 		case single
@@ -843,17 +874,29 @@ private struct ThemePreset: Hashable {
 
 	fileprivate var isDark: Bool { kind == .dark }
 
+	/// A color's name; a grey's with its intensity, which is all that tells two greys apart.
 	fileprivate var title: String {
-		switch kind {
-		case .single: name.title
-		case .gradient: String.localized(.appUI.appearance.gradientPreset(name.title))
-		case .dark: String.localized(.appUI.appearance.darkPreset(name.title))
+		let name = dots.isMonochrome
+			? String.localized(.appUI.appearance.colorValue(
+				String.localized(.appUI.appearance.hueGray),
+				Int((ThemeDots.intensity(atDistance: dots.distance) * 100).rounded())
+			))
+			: name.title
+		return switch kind {
+		case .single: name
+		case .gradient: String.localized(.appUI.appearance.gradientPreset(name))
+		case .dark: String.localized(.appUI.appearance.darkPreset(name))
 		}
 	}
 
 	/// The swatch: the color, or the gradient's three across it.
-	fileprivate var swatch: AnyShapeStyle {
-		let colors = dots.colors.map { Color(themeSwatch: $0, dark: isDark) }
+	///
+	/// - Parameters:
+	///   - showsDark: Whether the theme shows dark. A dark preset is drawn dark whatever it is.
+	fileprivate func swatch(showsDark: Bool) -> AnyShapeStyle {
+		let colors = dots.colors.map {
+			Color(themeSwatch: $0, dark: isDark || (dots.isMonochrome && showsDark))
+		}
 		guard colors.count == 3 else { return AnyShapeStyle(colors[0]) }
 
 		// The dot 40° behind the main one, the main one, the one 40° ahead.
@@ -865,17 +908,67 @@ private struct ThemePreset: Hashable {
 		_ other: ThemeDots?,
 		isDark: Bool
 	) -> Bool {
-		guard let other, other.arrangement == dots.arrangement, isDark == self.isDark else { return false }
+		guard
+			let other,
+			other.arrangement == dots.arrangement,
+			other.isMonochrome == dots.isMonochrome,
+			isDark == self.isDark
+		else { return false }
 
-		let difference = abs(other.angle - dots.angle).truncatingRemainder(dividingBy: 360)
+		// A grey has no hue to tell it by.
+		let difference = dots.isMonochrome ? 0 : abs(other.angle - dots.angle).truncatingRemainder(dividingBy: 360)
 		return min(difference, 360 - difference) < 1 && abs(other.distance - dots.distance) < 0.01
 	}
 
 	private static let names: [TintName] = [.white, .pink, .purple, .red, .orange, .yellow, .green, .sky, .slate]
 
-	/// The pages: single colors at half the radius, gradients nearer the centre and so stronger,
+	/// The greys' intensities, light to dark in light appearance (DEV-1409): where see-through
+	/// chrome is 80% solid, where it turns solid, and the deepest grey.
+	private static let grayIntensities: [Double] = [0.2, 0.6, 1]
+
+	/// The greys: three that follow the appearance, then, where dark presets are offered, three
+	/// that choose Dark too. Each three runs lightest first as the theme shows them.
+	private static func grays(
+		offersDark: Bool,
+		showsDark: Bool
+	) -> [Self] {
+		func gray(
+			_ intensity: Double,
+			kind: Kind
+		) -> Self {
+			.init(
+				name: .slate,
+				kind: kind,
+				dots: .init(
+					angle: ChromeTint.default.hue,
+					distance: ThemeDots.distance(forIntensity: intensity),
+					isMonochrome: true
+				)
+			)
+		}
+
+		// In dark appearance a grey lightens with its intensity, so the lightest is the strongest.
+		let darkOrder: [Double] = grayIntensities.reversed()
+		return (showsDark ? darkOrder : grayIntensities).map { gray($0, kind: .single) }
+			+ (offersDark ? darkOrder.map { gray($0, kind: .dark) } : [])
+	}
+
+	/// The pages for a level: every color page, the dark one only where the level can choose
+	/// Dark, and the greys last.
+	///
+	/// - Parameters:
+	///   - showsDark: Whether the theme shows dark, which orders the greys that follow it.
+	fileprivate static func pages(
+		offersDark: Bool,
+		showsDark: Bool
+	) -> [[Self]] {
+		(offersDark ? colorPages : Array(colorPages.prefix(2)))
+			+ [grays(offersDark: offersDark, showsDark: showsDark)]
+	}
+
+	/// The color pages: single colors at half the radius, gradients nearer the centre and so stronger,
 	/// and dark colors. White sits near the edge, where colors fade to neutral.
-	fileprivate static let pages: [[Self]] = [
+	private static let colorPages: [[Self]] = [
 		names.map { .init(name: $0, kind: .single, dots: .init(angle: $0.hue, distance: $0.isNeutral ? 0.95 : 0.5)) },
 		names.map {
 			.init(
@@ -1258,6 +1351,13 @@ extension Color {
 		dark: Bool = false
 	) {
 		let tint = tint.normalized ?? .default
+		guard !tint.isMonochrome else {
+			// A grey (DEV-1409): no color, and a wider step of lightness than the chrome takes,
+			// so three greys stay tellable apart. Darker with intensity in light, lighter in dark.
+			self.init(white: dark ? 0.14 + 0.3 * tint.intensity : 0.97 - 0.34 * tint.intensity)
+			return
+		}
+
 		self.init(
 			hue: tint.hue / 360,
 			saturation: 0.06 + 0.6 * tint.intensity,

@@ -154,7 +154,7 @@ public struct SettingsAppearance {
 
 		Pullback(\.ui.windowMaterial) { state, value in
 			let (material, isDark) = value
-			let normalized = material.normalized
+			let normalized = material.normalized(isDark: isDark)
 			guard state.windowMaterials[isDark: isDark] != normalized else { return .none }
 
 			state.$windowMaterials.withLock { $0[isDark: isDark] = normalized }
@@ -162,7 +162,7 @@ public struct SettingsAppearance {
 		}
 
 		Pullback(\.ui.resetWindowMaterial) { state, isDark in
-			state.$windowMaterials.withLock { $0[isDark: isDark] = .default }
+			state.$windowMaterials.withLock { $0[isDark: isDark] = .default(isDark: isDark) }
 			return .none
 		}
 

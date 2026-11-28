@@ -64,7 +64,7 @@ public enum BrowserMetrics {
 
 		/// In dark mode a see-through card shades the window this much toward black instead:
 		/// the page's own color is lighter than the window, and an empty pane should sit below
-		/// it, not above it. The card's ground and the viewer's both shade, about 30% together.
+		/// it, not above it. The card's ground and the viewer's both shade, about 15% together.
 		public static let darkSeeThroughShade: Double = WindowMaterial.defaultEmptyPage(isDark: true)
 
 		/// The web viewport's clip. Under a header, such as the developer header, its top
@@ -370,13 +370,19 @@ public enum BrowserMetrics {
 		/// The widest of those icons, such as `person.2.fill`.
 		public static let iconMaximumWidth: CGFloat = 20
 
-		/// Kept at both ends of the picker so an icon or a nudged dot drawn past its cell isn't clipped.
-		public static let edgeInset: CGFloat = 4
+		/// Kept at both ends of the picker, from its edge to the first and last dots' hit areas,
+		/// so an icon drawn over an end dot, or an end dot nudged outward, isn't clipped.
+		public static let edgeInset: CGFloat = 5
 		public static let dotSize: CGFloat = 5
 
 		/// The footer picker's gaps follow the sidebar's width between these.
 		public static let minimumSpacing: CGFloat = 3
 		public static let maximumSpacing: CGFloat = 12
+
+		/// The widest gap between dots. Dots spread further than icons, until they're as far
+		/// apart as the first one is from the Library button, so a row of dots reaches the
+		/// picker's ends instead of bunching in its middle (DEV-1406).
+		public static let maximumDotSpacing: CGFloat = 20
 	}
 
 	/// The Library, measured from a 2x recording.

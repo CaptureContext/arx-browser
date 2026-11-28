@@ -496,6 +496,10 @@ public struct SettingsView: View {
 					try? await Task.sleep(for: .milliseconds(60))
 					withAnimation(.smooth) { proxy.scrollTo(anchor, anchor: anchor.scrollAlignment) }
 				}
+
+
+				// Shortcuts' list scrolls a row in when the arrows move to it (DEV-1416).
+				.environment(\.settingsPaneScrollProxy, proxy)
 		}
 		.environment(\.settingsHighlightedAnchor, store.highlightedAnchor)
 	}
@@ -541,12 +545,31 @@ public struct SettingsView: View {
 			.frame(maxWidth: .infinity, alignment: .top)
 		}
 
+		// Shortcuts' panel stays beside its list while the list scrolls (DEV-1416).
+		.overlay(alignment: .top) { shortcutPanel }
+
 		// Back from a page starts the pane where it was (`SettingsScrollRestore`).
 		.settingsPaneScroll($paneScroll, category: store.category, reading: paneOffset)
 
 		// No opaque bar and no divider: rows blur under the bar's soft edge (DEV-790, DEV-807).
 		.arxScrollBar(background: SettingsBarStyle.paneBarBackground) { navigationBar }
 		.id(store.category)
+	}
+
+	/// The panel on the trailing side of Shortcuts' content column, where its list leaves room.
+	@ViewBuilder
+	private var shortcutPanel: some View {
+		if store.category == .shortcuts {
+			SettingsShortcutPanel(
+				store: store.scope(state: \.shortcuts, action: \.shortcuts),
+				globalShortcutMessage: store.links.globalShortcutMessage
+			)
+			.frame(maxWidth: 620, alignment: .topTrailing)
+			.padding(.horizontal, 24)
+			.padding(.top, SettingsMetrics.contentTopInset)
+			.padding(.bottom, 16)
+			.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+		}
 	}
 
 	@ViewBuilder

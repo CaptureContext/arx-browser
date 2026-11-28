@@ -297,6 +297,35 @@ internal struct SidebarSpaceCreationDriverTests {
 	}
 }
 
+/// DEV-1410: the Profile pop-up lists New Profile… after the profiles, under a divider.
+@MainActor
+@Suite
+internal struct SidebarSpaceCreationProfileChoiceTests {
+	@Test
+	internal func commandsFollowTheOptionsUnderOneDivider() {
+		let rows = ArxDropdown<Int>.rows(
+			options: [.init(id: 1, title: "Personal"), .init(id: 2, title: "Work")],
+			commands: [.init(id: 0, title: "New Profile…"), .init(id: -1, title: "Manage…")]
+		)
+		#expect(rows.map(\.id) == [1, 2, 0, -1])
+		#expect(rows.map(\.startsSection) == [false, false, true, false])
+	}
+
+	/// With no options above them, the commands need no divider.
+	@Test
+	internal func commandsAloneHaveNoDivider() {
+		let rows = ArxDropdown<Int>.rows(options: [], commands: [.init(id: 0, title: "New Profile…")])
+		#expect(rows.map(\.startsSection) == [false])
+	}
+
+	@Test
+	internal func noCommandsLeaveTheOptionsAsTheyAre() {
+		let rows = ArxDropdown<Int>.rows(options: [.init(id: 1, title: "Personal")], commands: [])
+		#expect(rows.map(\.id) == [1])
+		#expect(rows.map(\.startsSection) == [false])
+	}
+}
+
 /// Writes offscreen PNGs of the + bubble as a pull gathers and once letting go would open the
 /// page, and of the Create a Space page, light and dark, when `ARX_DESIGN_SNAPSHOTS` names a
 /// directory (DEV-1109).
@@ -342,6 +371,26 @@ internal struct SidebarSpaceCreationSnapshotTests {
 			size: .init(width: 260, height: 520),
 			appearance: appearance,
 			name: "space-creation-page"
+		)
+	}
+
+	/// The Profile pop-up's open list: the profiles, the chosen one checked, then New Profile…
+	/// under a divider (DEV-1410).
+	@Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
+	internal func profileChoices(_ appearance: NSAppearance.Name) throws {
+		let rows = ArxDropdown<Int>.rows(
+			options: [.init(id: 1, title: "Personal"), .init(id: 2, title: "Work")],
+			commands: [.init(id: 0, title: String.localized(.appUI.profile.createMenu))]
+		)
+		let view = ArxSuggestionList(rows, highlighted: 0, checked: 1, minWidth: 120) { _ in }
+			.padding(16)
+			.frame(maxWidth: .infinity, maxHeight: .infinity)
+			.background(BrowserChromeBackground(textured: true))
+		try SidebarChromeSnapshot.write(
+			view,
+			size: .init(width: 260, height: 180),
+			appearance: appearance,
+			name: "space-creation-profile-choices"
 		)
 	}
 

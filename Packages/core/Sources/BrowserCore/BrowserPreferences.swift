@@ -12,7 +12,8 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 	public var chromeAccent: ChromeAccent?
 
 	/// The app-wide Match site (DEV-1101, DEV-1170): whether the chrome takes the shown page's
-	/// color. Profiles and spaces can override it.
+	/// color. Profiles and spaces can override it. On for a new install (DEV-1408); preferences
+	/// saved before it existed read as off.
 	public var chromeMatchesSite: Bool
 
 	/// What see-through surfaces draw behind their color, for light and for dark (25 Nov 2026).
@@ -222,7 +223,7 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		grainSize: Double = 1,
 		chromeTint: ChromeTint = .default,
 		chromeAccent: ChromeAccent? = nil,
-		chromeMatchesSite: Bool = false,
+		chromeMatchesSite: Bool = true,
 		windowMaterials: WindowMaterials = .default,
 		searchShortcuts: [SearchShortcut] = [],
 		keyboardShortcuts: [ShortcutBinding] = [],

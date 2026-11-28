@@ -15,7 +15,8 @@ extension AppearanceOverride {
 
 		let tint = ChromeTint(
 			hue: tintHue ?? inherited.tint.hue,
-			intensity: tintIntensity ?? inherited.tint.intensity
+			intensity: tintIntensity ?? inherited.tint.intensity,
+			isMonochrome: isTintMonochrome(over: inherited.tint.isMonochrome)
 		)
 		let stops = (gradient ?? inherited.gradient)?.stops ?? []
 		return [tint] + stops.prefix(ChromeGradient.maximumStops)
@@ -32,6 +33,9 @@ extension AppearanceOverride {
 		var copy = self
 		copy.tintHue = first.hue
 		copy.tintIntensity = first.intensity
+
+		// A color needs no mark: this level's own hue is one (DEV-1409).
+		copy.tintMonochrome = first.isMonochrome ? true : nil
 		let angle = (gradient ?? inherited.gradient)?.angle ?? ChromeGradient.defaultAngle
 		copy.gradient = .init(
 			stops: Array(colors.dropFirst().prefix(ChromeGradient.maximumStops)),
@@ -52,7 +56,7 @@ extension AppearanceOverride {
 			colors = [inherited.tint] + (inherited.gradient?.stops ?? [])
 		}
 		return settingThemeColors(
-			colors.map { .init(hue: $0.hue, intensity: intensity) },
+			colors.map { .init(hue: $0.hue, intensity: intensity, isMonochrome: $0.isMonochrome) },
 			over: inherited
 		)
 	}

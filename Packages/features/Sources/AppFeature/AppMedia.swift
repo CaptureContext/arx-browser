@@ -490,12 +490,44 @@ extension AppFeature.State {
 	}
 
 	/// A profile's ordinary media in stack order, muted pages that left their session included:
-	/// what the sidebar's stack and the Media page list.
+	/// what the Media page lists.
 	internal func mediaStack(of profileID: Profile.ID) -> [BrowserMediaSource] {
-		let visible = media.visibleSources.filter { $0.id.profileID == profileID && !$0.isPrivate }
+		mediaStack { $0.profileID == profileID }
+	}
+
+	/// What a window's sidebar player lists (DEV-1412): the media playing or paused in any space
+	/// the window shows, whichever profile the space belongs to, in stack order. The window's
+	/// current space plays no part, so the list stays as it is through a space switch.
+	///
+	/// Windows split the list as they split tabs (DEV-822): Favorites' and pinned tabs' media
+	/// shows in every ordinary window, an open tab's only in the windows that show the tab. A
+	/// private window lists nothing, and a private page's media is never observed, so it reaches
+	/// no window's player. Media outside every space (Little Arx, a Peek) isn't listed.
+	internal func sidebarMediaStack(of windowID: UUID) -> [BrowserMediaSource] {
+		guard let window = openWindow(windowID), !window.isPrivate
+		else { return [] }
+
+		let profiles = window.sidebar.organization.profiles
+		return mediaStack { profiles.ids.contains($0.profileID) }.filter { source in
+			guard source.playback != .inactive
+			else { return false }
+
+			return switch window.sidebar.organization.location(of: source.id.tabID) {
+			case .unpinned: window.sidebar.openTabFilter.shows(source.id.tabID)
+			case .favorite, .pinned: true
+			case nil: false
+			}
+		}
+	}
+
+	/// Ordinary media in stack order, muted pages that left their session included.
+	private func mediaStack(
+		where includes: (BrowserMediaSource.ID) -> Bool
+	) -> [BrowserMediaSource] {
+		let visible = media.visibleSources.filter { includes($0.id) && !$0.isPrivate }
 		let visibleTabs = Set(visible.map(\.id.tabID))
 		let muted = mutedMedia.values.filter {
-			$0.id.profileID == profileID && !$0.isPrivate && !visibleTabs.contains($0.id.tabID)
+			includes($0.id) && !$0.isPrivate && !visibleTabs.contains($0.id.tabID)
 		}
 		return mediaStackOrder.sorted(visible + muted.sorted { $0.title < $1.title })
 	}

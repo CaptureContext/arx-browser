@@ -123,7 +123,7 @@ public struct SidebarMediaPlayer<Menu: View>: View {
 		.onTapGesture(perform: onOpen)
 		.contextMenu { menu }
 		.onHover { isHovered in
-			withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { isPointerInside = isHovered }
+			withAnimation(reduceMotion ? nil : SidebarMediaMotion.animation) { isPointerInside = isHovered }
 		}
 		.accessibilityElement(children: .contain)
 		.accessibilityLabel(item.title)

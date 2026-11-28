@@ -61,6 +61,51 @@ internal struct SpaceAppearancePreview: Equatable {
 	}
 }
 
+/// Holds the appearance a drag in the space's appearance panel previews (DEV-1407).
+///
+/// A drag sets it for every pointer event. Only the views that draw the appearance read it: the
+/// window's chrome through `SelectedSpaceAppearance`, and the Library's space columns. As the
+/// window's own state it re-evaluated the whole window for each event: the pager and every
+/// mounted space's sidebar.
+@MainActor
+@Observable
+internal final class SpaceAppearancePreviewModel {
+	internal private(set) var preview: SpaceAppearancePreview?
+
+	internal init() {}
+
+	/// Shows `preview`, or the space's saved appearance for nil. The same preview again changes nothing.
+	internal func show(_ preview: SpaceAppearancePreview?) {
+		guard self.preview != preview else { return }
+
+		self.preview = preview
+	}
+}
+
+/// The selected space's appearance over the window's chrome, with a drag in the appearance panel
+/// standing in for the space's saved choices. It reads the preview in its own body, so a drag
+/// re-evaluates this modifier and what draws the chrome's colors, not the window's view.
+internal struct SelectedSpaceAppearance: ViewModifier {
+	private let store: StoreOf<MainFeature>
+	private let preview: SpaceAppearancePreviewModel
+
+	internal init(
+		store: StoreOf<MainFeature>,
+		preview: SpaceAppearancePreviewModel
+	) {
+		self.store = store
+		self.preview = preview
+	}
+
+	internal func body(content: Content) -> some View {
+		content.appearanceOverride(
+			store.sidebar.organization.appearance(ofSpace: store.sidebar.spaceID, preview: preview.preview),
+			transitionKey: store.sidebar.spaceID.rawValue,
+			siteColor: MatchSiteBackground.isEnabled() ? store.siteChromeColor : nil
+		)
+	}
+}
+
 extension BrowserOrganization {
 	/// The selected space's appearance, with a drag in progress standing in for its own choices.
 	internal func appearance(

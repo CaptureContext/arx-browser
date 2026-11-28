@@ -326,7 +326,7 @@ extension MainFeature.Action {
 		switch self {
 		// The action groups' ui cases, as the window's own.
 		case .ui, .transfer(.ui), .panes(.ui), .tabArchiving(.ui), .library(.ui),
-			.chatPanel(.ui), .notices(.ui), .sidebar(.ui), .commandBar(.ui), .archive(.ui),
+			.chatPanel(.ui), .notices(.ui), .sidebar(.ui), .commandBar(.ui), .archive(.ui), .profileCreation(.ui),
 			.dispatchCommand, .present, .folders(.openFolderTabs), .transfer(.transferTabs), .transfer(.performTabMove),
 			.archiveInactiveTabs:
 			false
