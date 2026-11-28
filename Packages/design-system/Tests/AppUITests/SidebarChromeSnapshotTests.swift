@@ -38,6 +38,20 @@ internal struct SidebarChromeSnapshotTests {
 		)
 	}
 
+	/// DEV-1404: over see-through chrome, a small scroll fades rows under the header and over
+	/// its ramp, and no row below that.
+	@Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
+	internal func seeThroughFadeScrolled(_ appearance: NSAppearance.Name) throws {
+		try SidebarChromeSnapshot.write(
+			SidebarChromeFixture.sidebar(savedItemCount: 14)
+				.environment(\.browserChromeIsSeeThrough, true),
+			size: .init(width: 416, height: 480),
+			appearance: appearance,
+			name: "sidebar-see-through-fade-scrolled",
+			prepare: { try SidebarChromeSnapshot.scrollRows(in: $0, by: 24) }
+		)
+	}
+
 	/// DEV-752: the header at the narrow widths, with a short and a long profile name.
 	@Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
 	internal func profileBadge(_ appearance: NSAppearance.Name) throws {
@@ -180,11 +194,12 @@ internal enum SidebarChromeSnapshot {
 		_ view: some View,
 		size: CGSize,
 		appearance: NSAppearance.Name,
-		name: String
+		name: String,
+		prepare: (NSView) throws -> Void = { _ in }
 	) throws {
 		let directory = try #require(directory)
 		try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-		let representation = try render(view, size: size, appearance: appearance)
+		let representation = try render(view, size: size, appearance: appearance, prepare: prepare)
 		let data = try #require(representation.representation(using: .png, properties: [:]))
 		try data.write(to: directory.appending(path: "\(name)-\(appearance == .darkAqua ? "dark" : "light").png"))
 	}
@@ -192,7 +207,8 @@ internal enum SidebarChromeSnapshot {
 	internal static func render(
 		_ view: some View,
 		size: CGSize,
-		appearance: NSAppearance.Name
+		appearance: NSAppearance.Name,
+		prepare: (NSView) throws -> Void = { _ in }
 	) throws -> NSBitmapImageRep {
 		let window = NSWindow(
 			contentRect: .init(origin: .init(x: -10_000, y: -10_000), size: size),
@@ -213,14 +229,36 @@ internal enum SidebarChromeSnapshot {
 		host.safeAreaRegions = []
 		host.frame = .init(origin: .zero, size: size)
 		window.contentView = host
+		defer { window.close() }
+		settle(host)
+		try prepare(host)
+		let representation = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+		host.cacheDisplay(in: host.bounds, to: representation)
+		return representation
+	}
+
+	/// Lets SwiftUI lay `host` out and act on what it measured.
+	internal static func settle(_ host: NSView) {
 		for _ in 0..<6 {
 			host.layoutSubtreeIfNeeded()
 			RunLoop.main.run(until: .now.addingTimeInterval(0.05))
 		}
-		let representation = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-		host.cacheDisplay(in: host.bounds, to: representation)
-		window.close()
-		return representation
+	}
+
+	/// Scrolls the tallest list in `host` down by `offset` from where it rests.
+	internal static func scrollRows(
+		in host: NSView,
+		by offset: CGFloat
+	) throws {
+		func scrollViews(in view: NSView) -> [NSScrollView] {
+			if let scrollView = view as? NSScrollView { return [scrollView] }
+			return view.subviews.flatMap(scrollViews(in:))
+		}
+		let scrollView = try #require(scrollViews(in: host).max { $0.frame.height < $1.frame.height })
+		let origin: CGPoint = scrollView.contentView.bounds.origin
+		scrollView.contentView.scroll(to: .init(x: origin.x, y: origin.y + offset))
+		scrollView.reflectScrolledClipView(scrollView.contentView)
+		settle(host)
 	}
 }
 
@@ -251,7 +289,10 @@ internal enum SidebarChromeFixture {
 		UUID(uuid: (value, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
 	}
 
-	internal static func space(profileName: String? = nil) -> SidebarSpace {
+	internal static func space(
+		profileName: String? = nil,
+		savedItemCount: Int = 2
+	) -> SidebarSpace {
 		.init(
 			id: id(1),
 			name: "Work",
@@ -264,7 +305,9 @@ internal enum SidebarChromeFixture {
 			savedItems: [
 				.init(id: .tab(id(20)), title: "Pull requests", symbol: "arrow.triangle.pull", tint: .lavender),
 				.init(id: .tab(id(21)), title: "Documentation", symbol: "book.closed", tint: .blue),
-			],
+			] + (2..<max(savedItemCount, 2)).map { index in
+				.init(id: .tab(id(UInt8(100 + index))), title: "Page \(index + 1)", symbol: "doc", tint: .blue)
+			},
 			unpinnedTabs: [
 				.init(id: .tab(id(40)), title: "Release notes", symbol: "doc.text", tint: .green),
 			],
@@ -277,10 +320,11 @@ internal enum SidebarChromeFixture {
 		libraryProgress: CGFloat = 0,
 		profileName: String? = nil,
 		width: CGFloat = 286,
+		savedItemCount: Int = 2,
 		@ViewBuilder footer: () -> Footer
 	) -> some View {
 		SidebarPager(
-			spaces: [space(profileName: profileName)],
+			spaces: [space(profileName: profileName, savedItemCount: savedItemCount)],
 			selectedSpaceID: id(1),
 			navigation: .init(canGoBack: true, isAvailable: true),
 			library: .init(
@@ -306,8 +350,14 @@ extension SidebarChromeFixture {
 	internal static func sidebar(
 		libraryProgress: CGFloat = 0,
 		profileName: String? = nil,
-		width: CGFloat = 286
+		width: CGFloat = 286,
+		savedItemCount: Int = 2
 	) -> some View {
-		sidebar(libraryProgress: libraryProgress, profileName: profileName, width: width) { Color.clear.frame(height: 40) }
+		sidebar(
+			libraryProgress: libraryProgress,
+			profileName: profileName,
+			width: width,
+			savedItemCount: savedItemCount
+		) { Color.clear.frame(height: 40) }
 	}
 }

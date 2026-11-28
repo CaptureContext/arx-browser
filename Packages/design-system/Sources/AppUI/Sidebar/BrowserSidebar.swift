@@ -373,16 +373,7 @@ public struct BrowserSidebar: View {
 		.onScrollPhaseChange { [scrollLatch] _, phase in
 			scrollLatch.phaseChanged(phase)
 		}
-		.onScrollGeometryChange(for: CGFloat.self) { geometry in
-			min(max(geometry.contentOffset.y + geometry.contentInsets.top, 0) / 24, 1)
-		} action: { [scrollEdges] _, progress in
-			scrollEdges.header = progress
-		}
-		.onScrollGeometryChange(for: EdgeInsets.self) { $0.contentInsets } action: { [scrollEdges] _, insets in
-			if scrollEdges.topInset != insets.top { scrollEdges.topInset = insets.top }
-			if scrollEdges.bottomInset != insets.bottom { scrollEdges.bottomInset = insets.bottom }
-		}
-		.modifier(SidebarSeeThroughFade(edges: scrollEdges, isEnabled: isSeeThrough))
+		.modifier(SidebarScrollEdgeTracking(edges: scrollEdges, isSeeThrough: isSeeThrough))
 		.onScrollGeometryChange(for: CGFloat.self) { geometry in
 			max(
 				geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom,
@@ -390,14 +381,6 @@ public struct BrowserSidebar: View {
 			)
 		} action: { _, height in
 			viewportHeight = height
-		}
-		.onScrollGeometryChange(for: CGFloat.self) { geometry in
-			let contentBottom = geometry.contentSize.height + geometry.contentInsets.bottom
-			let visibleBottom = geometry.contentOffset.y + geometry.containerSize.height
-			let remaining = contentBottom - visibleBottom
-			return min(max(remaining / 24, 0), 1)
-		} action: { [scrollEdges] _, progress in
-			scrollEdges.footer = progress
 		}
 		.onScrollGeometryChange(for: SidebarSelectedRowPlacement.self) {
 			[tracker = selectedRowTracker, selectedID, estimate = selectedRowEstimate] geometry in
@@ -1172,16 +1155,43 @@ internal final class SidebarScrollEdges {
 	internal var header: CGFloat
 	internal var footer: CGFloat
 
-	/// The scroll view's top and bottom insets: the header's and the footer's heights, where
-	/// rows scroll under them.
-	internal var topInset: CGFloat
-	internal var bottomInset: CGFloat
-
 	internal init() {
 		self.header = 0
 		self.footer = 0
-		self.topInset = 0
-		self.bottomInset = 0
+	}
+}
+
+/// Follows a sidebar's scroll view into its ``SidebarScrollEdges``, and over see-through chrome
+/// fades its rows under the header and the footer. Goes on the scroll view, inside the header's
+/// safe-area inset.
+internal struct SidebarScrollEdgeTracking: ViewModifier {
+	private let edges: SidebarScrollEdges
+	private let isSeeThrough: Bool
+
+	internal init(
+		edges: SidebarScrollEdges,
+		isSeeThrough: Bool
+	) {
+		self.edges = edges
+		self.isSeeThrough = isSeeThrough
+	}
+
+	internal func body(content: Content) -> some View {
+		content
+			.onScrollGeometryChange(for: CGFloat.self) { geometry in
+				min(max(geometry.contentOffset.y + geometry.contentInsets.top, 0) / 24, 1)
+			} action: { [edges] _, progress in
+				edges.header = progress
+			}
+			.modifier(SidebarSeeThroughFade(edges: edges, isEnabled: isSeeThrough))
+			.onScrollGeometryChange(for: CGFloat.self) { geometry in
+				let contentBottom = geometry.contentSize.height + geometry.contentInsets.bottom
+				let visibleBottom = geometry.contentOffset.y + geometry.containerSize.height
+				let remaining = contentBottom - visibleBottom
+				return min(max(remaining / 24, 0), 1)
+			} action: { [edges] _, progress in
+				edges.footer = progress
+			}
 	}
 }
 
@@ -1204,18 +1214,26 @@ private struct SidebarSeeThroughFade: ViewModifier {
 	fileprivate func body(content: Content) -> some View {
 		if isEnabled {
 			content.mask {
+				// A mask is laid out inside the safe area, which starts at the header's bottom:
+				// the header is a safe-area inset of the scroll view. So the mask's own insets
+				// are the header's and the footer's heights, and the gradient reaches out over
+				// them, since a mask hides whatever it doesn't cover. Measuring them from the
+				// mask's top once more hid a header's height of rows below the header (DEV-1404).
 				GeometryReader { geometry in
+					let insets: EdgeInsets = geometry.safeAreaInsets
 					LinearGradient(
 						stops: SidebarSeeThroughFadeStops.stops(
-							height: geometry.size.height,
-							topInset: edges.topInset,
-							bottomInset: edges.bottomInset,
+							height: geometry.size.height + insets.top + insets.bottom,
+							topInset: insets.top,
+							bottomInset: insets.bottom,
 							header: edges.header,
 							footer: edges.footer
 						),
 						startPoint: .top,
 						endPoint: .bottom
 					)
+					.padding(.top, -insets.top)
+					.padding(.bottom, -insets.bottom)
 				}
 
 				// Rows may draw past the list's sides, as a dragged row's lift does.
@@ -1227,8 +1245,9 @@ private struct SidebarSeeThroughFade: ViewModifier {
 	}
 }
 
-/// The see-through fade's stops, top to bottom: hidden under the header as far as rows scrolled
-/// there, easing back in over the edges' ramp below it, and the same toward the footer.
+/// The see-through fade's stops, top to bottom of the scroll view with the header and the footer
+/// over it: hidden under the header as far as rows scrolled there, easing back in over the edges'
+/// ramp below it, and the same toward the footer.
 internal enum SidebarSeeThroughFadeStops {
 	internal static func stops(
 		height: CGFloat,
