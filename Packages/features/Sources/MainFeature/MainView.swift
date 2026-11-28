@@ -28,12 +28,6 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 	/// media; it reads media in its own view, so playback never renders the sidebar.
 	private let mediaPlayer: AnyView?
 
-	@SwiftUI.State
-	private var creatingProfile: Bool
-
-	@SwiftUI.State
-	private var profileName: String
-
 	/// Survives the Library's close, because the fade out still reads it.
 	@SwiftUI.State
 	private var libraryProgress: CGFloat
@@ -116,8 +110,6 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 		self.mediaPanel = mediaPanel()
 		self._libraryProgress = .init(initialValue: store.isLibraryOpen ? 1 : 0)
 		self._footerHintTimer = .init(initialValue: .init())
-		self._creatingProfile = .init(initialValue: false)
-		self._profileName = .init(initialValue: "")
 		self._spaceName = .init(initialValue: "")
 		self._renamingSpace = .init(initialValue: nil)
 		self._removingSpace = .init(initialValue: nil)
@@ -178,15 +170,17 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 					surface.focus(id)
 				}
 			}
-			.sheet(isPresented: $creatingProfile) {
+			.sheet(isPresented: Binding(
+				get: { store.profileCreation != nil },
+				set: { if !$0 { store.send(.profileCreation(.ui(.cancel))) } }
+			)) {
 				ProfileCreationView(
-					name: $profileName,
-					onCancel: { creatingProfile = false },
-					onCreate: {
-						guard creatingProfile else { return }
-						creatingProfile = false
-						store.send(.sidebar(.ui(.createProfile(profileName))))
-					}
+					name: Binding(
+						get: { store.profileCreation?.name ?? "" },
+						set: { store.send(.profileCreation(.ui(.nameChanged($0)))) }
+					),
+					onCancel: { store.send(.profileCreation(.ui(.cancel))) },
+					onCreate: { store.send(.profileCreation(.ui(.create))) }
 				)
 			}
 			.alert(String.localized(.appUI.management.renameSpace), isPresented: isPresented($renamingSpace)) {
@@ -618,8 +612,7 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 		Divider()
 		Menu(String.localized(.appUI.profile.profiles)) {
 			Button(String.localized(.appUI.profile.create)) {
-				profileName = ""
-				creatingProfile = true
+				store.send(.profileCreation(.ui(.present(.profile))))
 			}
 			.disabled(store.isPrivate)
 		}
@@ -693,28 +686,43 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 			},
 			// As the space appearance panel resolves it: the app's, not the shown space's.
 			global: .init(tint: chromeTint, grain: .init(filmGrain)),
+			createdProfileID: store.spaceCreationProfile?.rawValue,
+			newProfile: { [store] in store.send(.profileCreation(.ui(.present(.spaceCreation)))) },
 			create: { [store] name, profileID, appearance in
 				store.send(.sidebar(.ui(.createSpace(name: name, profileID: .init(rawValue: profileID), appearance: appearance))))
 			}
 		)
 	}
 
+	/// A private window's spaces stay in its own profile. Any other window can move a space, to a
+	/// new profile when it has only one (DEV-1410).
 	private var canMoveSpacesBetweenProfiles: Bool {
-		!store.isPrivate && store.sidebar.organization.profiles.count > 1
+		!store.isPrivate
 	}
 
-	/// The capsule's menu: every other profile the current space can move to.
+	/// The capsule's menu: every other profile the current space can move to, and a new one.
 	@ViewBuilder
 	private func profileMoveMenu(_ id: UUID) -> some View {
 		if let space = store.sidebar.organization.spaces.first(where: { $0.id.rawValue == id }) {
+			let others = store.sidebar.organization.profiles.filter { $0.id != space.profileID }
 			Section(String.localized(.appUI.sidebar.moveSpaceToProfile)) {
-				ForEach(store.sidebar.organization.profiles.filter { $0.id != space.profileID }) { profile in
+				ForEach(others) { profile in
 					Button(profile.name) {
 						store.send(.transfer(.ui(.moveSpaceToProfile(space.id, profile.id))))
 					}
 				}
+				if !others.isEmpty { Divider() }
+				newProfileChoice(space)
 			}
 			.disabled(store.transferInProgress)
+		}
+	}
+
+	/// New Profile…, last where a space's profile is chosen: the space moves to the profile once
+	/// it's made (DEV-1410).
+	private func newProfileChoice(_ space: Space) -> some View {
+		Button(String.localized(.appUI.profile.createMenu)) {
+			store.send(.profileCreation(.ui(.present(.moveSpace(space.id)))))
 		}
 	}
 
@@ -730,7 +738,7 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 			.buttonStyle(.plain)
 			.menuIndicator(.hidden)
 			.fixedSize()
-			.disabled(store.isPrivate || store.sidebar.organization.profiles.count < 2)
+			.disabled(store.isPrivate)
 		}
 	}
 
@@ -746,6 +754,9 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 				}
 			))
 		}
+		Divider()
+		newProfileChoice(space)
+			.disabled(store.transferInProgress)
 	}
 
 	@ViewBuilder
@@ -818,7 +829,7 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 		Menu(String.localized(.appUI.management.setProfile)) {
 			profileChoices(space)
 		}
-		.disabled(store.isPrivate || store.sidebar.organization.profiles.count < 2)
+		.disabled(store.isPrivate)
 		Button(String.localized(.appUI.appearance.edit)) {
 			spacePanelsInOverview = !offersManage
 			editingAppearanceFor = space.id
