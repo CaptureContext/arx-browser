@@ -2654,15 +2654,16 @@ class EngineParts final : public ChromeBrowserMainExtraParts {
         base::BindRepeating(&ProfileReloadKeepsSession));
     // Without erasure the startup profile is Default, which shows pages.
     if (!erasure::Enabled()) return;
-    // ARX_BOOTSTRAP_BACKGROUND_PAGES keeps Chrome's behaviour, on by default
-    // like every feature flag (DEV-1143); =off refuses the bootstrap profile's
-    // background pages, which saves a renderer.
-    if (FeatureFlag("ARX_BOOTSTRAP_BACKGROUND_PAGES") == "off") {
-      extensions::ChromeProcessManagerDelegate::SetEmbedderBackgroundPageRefusal(
-          &RefuseBootstrapBackgroundPages);
+    // ARX_BOOTSTRAP_BACKGROUND_PAGES=on keeps Chrome's behaviour. It's off by
+    // default, one of the few flags that are (DEV-1143): the bootstrap
+    // profile's background pages filter nothing, and refusing them saves a
+    // renderer (uBlock's, about 135 MB).
+    if (FeatureFlag("ARX_BOOTSTRAP_BACKGROUND_PAGES") == "on") {
+      std::fputs("ARX_BOOTSTRAP_BACKGROUND_PAGES on\n", stderr);
       return;
     }
-    std::fputs("ARX_BOOTSTRAP_BACKGROUND_PAGES on\n", stderr);
+    extensions::ChromeProcessManagerDelegate::SetEmbedderBackgroundPageRefusal(
+        &RefuseBootstrapBackgroundPages);
   }
   void PreBrowserStart() override {
     State().keep_alive = std::make_unique<ScopedKeepAlive>(

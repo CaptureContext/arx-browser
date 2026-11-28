@@ -146,7 +146,7 @@ Only this repository's branches build. `pull_request_target` takes the workflow 
 
 ### Feature flags
 
-The engine reads its `ARX_*` feature flags once at launch, from the environment or else from Arx's defaults under the same name (`defaults write dev.capturecontext.arx ARX_IDLE_TRIM -string on`, or `dev.capturecontext.arx.dev` for [Arx Dev](#arx-dev)), and prints each one it applies to stderr. `make benchmark` records the ones set in its environment, so an A/B is one build run twice. These were measured on Chromium 157 on 2026-11-14 (DEV-682). For the beta every feature flag is on by default (DEV-1143), so `ARX_IDLE_TRIM` and `ARX_BOOTSTRAP_BACKGROUND_PAGES` are too, and `off` turns either back; [the engine's native README](Packages/engine/Native/README.md) has the tables:
+The engine reads its `ARX_*` feature flags once at launch, from the environment or else from Arx's defaults under the same name (`defaults write dev.capturecontext.arx ARX_IDLE_TRIM -string on`, or `dev.capturecontext.arx.dev` for [Arx Dev](#arx-dev)), and prints each one it applies to stderr. `make benchmark` records the ones set in its environment, so an A/B is one build run twice. These were measured on Chromium 157 on 2026-11-14 (DEV-682). For the beta almost every feature flag is on by default (DEV-1143), so `ARX_IDLE_TRIM` is too and `off` turns it back; `ARX_BOOTSTRAP_BACKGROUND_PAGES` is off by default, and `on` gives Chrome's behaviour back; [the engine's native README](Packages/engine/Native/README.md) has the tables:
 
 | Flag | Default | Measured |
 |---|---|---|

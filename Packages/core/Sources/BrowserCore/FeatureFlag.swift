@@ -186,7 +186,8 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 	case idleTrim = "ARX_IDLE_TRIM"
 
 	/// The engine lets extensions' background pages start with the bootstrap profile, as Chrome
-	/// does (DEV-944), read by the engine.
+	/// does (DEV-944), read by the engine. Off by default: that profile never shows a page, and
+	/// its uBlock Origin page, about 135 MB, filters nothing.
 	case bootstrapBackgroundPages = "ARX_BOOTSTRAP_BACKGROUND_PAGES"
 
 	/// The engine keeps a spare renderer ready (DEV-916), read by the engine.
@@ -208,13 +209,14 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 	public var name: String { rawValue }
 
 	/// The flags that stay off by default (DEV-1143). For the beta every flag is on but the
-	/// Customizable homepage (Max, 20 Nov), and which to turn off for 1.0.0 is decided later.
+	/// Customizable homepage (Max, 20 Nov) and the bootstrap profile's background pages, which
+	/// cost a renderer and filter nothing (28 Nov); which to turn off for 1.0.0 is decided later.
 	/// Adding one here turns it off for everyone who hasn't turned it on themselves, and
 	/// Settings › Advanced › Feature Flags says so.
 	///
 	/// An engine flag's default is also the engine's own, in `engine_bridge.mm`, and moves only
 	/// with it: `FeatureFlagRegistryTests` checks they agree.
-	public static let offByDefault: Set<Self> = [.customizableHomepage]
+	public static let offByDefault: Set<Self> = [.customizableHomepage, .bootstrapBackgroundPages]
 
 	/// Whether it's on when nothing sets it.
 	public var isOnByDefault: Bool {

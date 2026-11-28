@@ -228,10 +228,14 @@ extension FeatureFlag {
 	}
 
 	/// Why it's off by default, for a flag in `FeatureFlag.offByDefault` (DEV-1143): for the beta,
-	/// only the Customizable homepage is.
+	/// the Customizable homepage isn't ready, and the bootstrap profile's background pages cost a
+	/// renderer and filter nothing.
 	internal var offReason: String? {
 		guard Self.offByDefault.contains(self) else { return nil }
 
+		if self == .bootstrapBackgroundPages {
+			return String.localized(.appUI.featureFlags.offSavesRenderer)
+		}
 		return String.localized(.appUI.featureFlags.offUntilReady)
 	}
 }

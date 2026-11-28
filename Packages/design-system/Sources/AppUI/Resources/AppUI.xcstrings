@@ -181795,6 +181795,67 @@
       },
       "shouldTranslate": false
     },
+    "featureFlags.offSavesRenderer": {
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off by default: it costs a renderer and filters nothing."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off by default: it costs a renderer and filters nothing."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off by default: it costs a renderer and filters nothing."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off by default: it costs a renderer and filters nothing."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off by default: it costs a renderer and filters nothing."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off by default: it costs a renderer and filters nothing."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off by default: it costs a renderer and filters nothing."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off by default: it costs a renderer and filters nothing."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off by default: it costs a renderer and filters nothing."
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
     "featureFlags.offUntilReady": {
       "extractionState": "manual",
       "generatesSymbol": false,
