@@ -722,6 +722,7 @@ public final class ChromiumBrowserEngine {
 		page.view.frame = host.bounds
 		page.view.autoresizingMask = [.width, .height]
 		host.addSubview(page.view)
+		InteractionSignposts.pageAttached()
 		if let id = tabID(of: page) { placeDeveloperTools(id) }
 	}
 

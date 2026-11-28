@@ -317,6 +317,7 @@ extension SidebarFeature.State {
 		}
 		if let index = organization.spaces.index(id: spaceID) {
 			organization.spaces[index].selectedTabID = id
+			InteractionSignposts.tabSelected()
 		}
 		message = nil
 	}

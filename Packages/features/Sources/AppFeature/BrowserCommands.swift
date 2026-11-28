@@ -103,6 +103,7 @@ internal final class BrowserCommands: NSObject, NSMenuItemValidation {
 			guard let commands, !event.modifierFlags.intersection([.command, .control]).isEmpty || Self.isFunctionKey(event)
 			else { return event }
 
+			InteractionSignposts.keyReceived()
 			if commands.store.settings.shortcuts.recordingCommand != nil { return event }
 
 			// The inspector window owns its keys; Close Tab must never reach the inspected page. So
@@ -452,7 +453,9 @@ internal final class BrowserCommands: NSObject, NSMenuItemValidation {
 			return
 		}
 		if slidesSidebar(for: command) { return }
+		InteractionSignposts.commandDispatched(command.rawValue)
 		store.send(.ui(.command(command, target)))
+		InteractionSignposts.commandReduced(command.rawValue)
 	}
 
 	/// Next Space, Previous Space and Switch to Space in a browser window slide its sidebar

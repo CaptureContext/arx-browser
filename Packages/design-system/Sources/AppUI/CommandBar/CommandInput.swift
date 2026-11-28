@@ -1,4 +1,5 @@
 import AppKit
+import BrowserCore
 import SwiftUI
 
 /// Leaves marked-text commands with the input method before handling result navigation.
@@ -129,6 +130,7 @@ internal struct CommandInput: NSViewRepresentable {
 			updateKeyMonitor()
 			guard self.window != nil, !self.requestedFocus else { return }
 
+			InteractionSignposts.commandFieldInWindow()
 			self.requestedFocus = true
 			self.requestFocus()
 		}
@@ -190,9 +192,10 @@ internal struct CommandInput: NSViewRepresentable {
 
 		/// Takes focus and selects all the text, or `range` when one is given.
 		internal func requestFocus(selecting range: NSRange? = nil) {
+			InteractionSignposts.focusRequested()
 			DispatchQueue.main.async { [weak self] in
 				guard let self, let window = self.window else { return }
-				window.makeFirstResponder(self)
+				if window.makeFirstResponder(self) { InteractionSignposts.fieldFocused() }
 				guard let range, let editor = self.currentEditor() else {
 					self.selectText(nil)
 					return

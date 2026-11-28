@@ -79,6 +79,7 @@ internal enum SidebarPressActivation {
 		else { return }
 
 		target.activate()
+		InteractionSignposts.sidebarPressReduced()
 		pressed = target.id
 	}
 
@@ -95,6 +96,7 @@ internal enum SidebarPressActivation {
 
 		if let down = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown, handler: { event in
 			MainActor.assumeIsolated {
+				InteractionSignposts.mouseDown()
 				press(clickCount: event.clickCount, modifiers: event.modifierFlags)
 			}
 			return event
