@@ -14,8 +14,10 @@ import _ComposableArchitecture
 internal struct SpacePickerTests {
 	private let order = (0..<5).map { UUID($0) }
 
-	// Icons are 26 wide and dots 10; gaps run from 3 to 12 with the room. Each space's cell is
-	// its icon or dot with half a gap on either side, so five spaces have five gaps' worth.
+	// Icons are 26 wide and dots 10; gaps run from 3 to 12 with the room, to 20 between dots.
+	// Each space's cell is its icon or dot with half a gap on either side, so five spaces'
+	// cells have five gaps' worth. The room is measured from the first icon or dot to the
+	// last (DEV-1406), so it holds four of those gaps and the outer half gaps lie past it.
 
 	@Test
 	internal func spacesThatFitShowAsIconsWithRoomyGaps() {
@@ -47,16 +49,17 @@ internal struct SpacePickerTests {
 		let wide = SidebarSpacePickerLayout(count: 5, selectedIndex: 0, available: 160)
 		let narrower = SidebarSpacePickerLayout(count: 5, selectedIndex: 0, available: 150)
 
-		expectNoDifference(wide.spacing, 6)
-		expectNoDifference(narrower.spacing, 4)
+		// Four gaps share what the five icons leave: 30 points, then 20.
+		expectNoDifference(wide.spacing, 7.5)
+		expectNoDifference(narrower.spacing, 5)
 		#expect(!wide.isDotted && !narrower.isDotted)
 	}
 
 	@Test
 	internal func onceTheIconsDontFitEveryInactiveSpaceIsADot() {
-		// All icons need 5 * 26 + 5 * 3 = 145.
-		#expect(!SidebarSpacePickerLayout(count: 5, selectedIndex: 2, available: 145).isDotted)
-		let dotted = SidebarSpacePickerLayout(count: 5, selectedIndex: 2, available: 144)
+		// All icons need 5 * 26 + 4 * 3 = 142.
+		#expect(!SidebarSpacePickerLayout(count: 5, selectedIndex: 2, available: 142).isDotted)
+		let dotted = SidebarSpacePickerLayout(count: 5, selectedIndex: 2, available: 141)
 
 		#expect(dotted.isDotted)
 		expectNoDifference(dotted.collapsed, [0, 1, 3, 4])
@@ -109,7 +112,9 @@ internal struct SpacePickerTests {
 		expectNoDifference(resting.collapsed.count, 10)
 		expectNoDifference(resting.iconIndex, nil)
 		expectNoDifference(hovered.iconIndex, 2)
-		#expect(hovered.contentWidth <= 150 + 0.001)
+
+		// From the first dot to the last, the row is as wide as the room.
+		#expect(hovered.contentWidth - 2 * hovered.edgePadding <= 150 + 0.001)
 		#expect(!hovered.scrolls)
 	}
 
@@ -223,15 +228,17 @@ internal struct SpacePickerTests {
 		expectNoDifference(SidebarSpacePickerLayout(count: 5, selectedIndex: 2, available: 300).nudge(3), 0)
 	}
 
-	/// What draws past a cell, at the tightest dots: half the widest icon beyond half the cell,
-	/// or a dot nudged toward the row's end. The picker keeps that much room at both ends.
+	/// What draws past an end dot's own width, at the tightest dots: half the widest icon beyond
+	/// half the dot's hit area, or a dot nudged toward the row's end. The picker keeps that much
+	/// room at both ends, measured from the dot now that its outer half gap lies in that room
+	/// (DEV-1406).
 	@Test
-	internal func theRowsEndsLeaveRoomForWhatDrawsPastACell() {
+	internal func theRowsEndsLeaveRoomForWhatDrawsPastAnEndDot() {
 		typealias Metrics = BrowserMetrics.SpaceSwitcher
 		let cell = Metrics.dotWidth + Metrics.minimumSpacing
-		let iconOverhang = (Metrics.iconMaximumWidth - cell) / 2
+		let iconOverhang = (Metrics.iconMaximumWidth - Metrics.dotWidth) / 2
 		let nudge = SidebarSpacePickerLayout.iconReach - cell
-		let dotOverhang = nudge + Metrics.dotSize / 2 - cell / 2
+		let dotOverhang = nudge + Metrics.dotSize / 2 - Metrics.dotWidth / 2
 
 		#expect(Metrics.edgeInset >= iconOverhang)
 		#expect(Metrics.edgeInset >= dotOverhang)
@@ -294,6 +301,7 @@ internal struct SpacePickerTests {
 	internal func theSlotIsTheSpaceUnderThePointer() {
 		// Cells are 38 points wide: a 26-point icon with 6 points on either side.
 		let layout = SidebarSpacePickerLayout(count: 5, selectedIndex: 0, available: 200)
+		expectNoDifference(layout.cellWidth(0), 38)
 
 		expectNoDifference(layout.slot(at: -20), 0)
 		expectNoDifference(layout.slot(at: 12), 0)
