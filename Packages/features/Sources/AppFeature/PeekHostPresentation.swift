@@ -56,21 +56,19 @@ internal struct PeekHostPresentation: ViewModifier {
 							if child.source.windowID == windowID {
 								// Positioned rather than offset: the reveal scales the whole positioned
 								// view, so its anchor is measured in the overlay, where the click is.
-								PeekView(
+								PeekCard(
 									store: child,
 									surface: surface,
-									loadingLineSitsAbove: card.minY >= BrowserMetrics.PageCard.inset
-								)
-									.frame(width: card.width, height: card.height)
-									.environment(\.browserSurfaceIsInteractive, true)
+									card: card,
+									expanded: expandedFrame(for: peek, panes: panes, in: geometry),
 
 									// The find bar's Previous and Next name the keys bound to them (DEV-1297).
-									.environment(\.browserShortcuts, store.settings.keyboardShortcuts)
-									.position(x: card.midX, y: card.midY)
-									.transition(.browserPeekReveal(
-										anchor: anchor(for: child.state, card: card, in: geometry.size),
-										reduceMotion: reduceMotion
-									))
+									shortcuts: store.settings.keyboardShortcuts
+								)
+								.transition(.browserPeekReveal(
+									anchor: anchor(for: child.state, card: card, in: geometry.size),
+									reduceMotion: reduceMotion
+								))
 							}
 						}
 					}
@@ -108,6 +106,17 @@ internal struct PeekHostPresentation: ViewModifier {
 		)
 	}
 
+	/// Where the card's page fills what the Peek is over, as the tab it becomes does: the pane, or
+	/// the whole of a Little Arx window.
+	private func expandedFrame(
+		for peek: PeekFeature.State?,
+		panes: [UUID: Anchor<CGRect>],
+		in geometry: GeometryProxy
+	) -> CGRect {
+		let pane = peek.flatMap { panes[$0.source.paneID] }.map { geometry[$0] }
+		return BrowserMetrics.Peek.expandedFrame(inPane: pane ?? CGRect(origin: .zero, size: geometry.size))
+	}
+
 	/// The clicked link in the overlay's unit space, kept on the card so a link in the
 	/// pane's margin grows the card from its nearest edge. A promotion keeps the page where it is.
 	private func anchor(
@@ -125,6 +134,105 @@ internal struct PeekHostPresentation: ViewModifier {
 		return UnitPoint(
 			x: min(max(point.x, card.minX), card.maxX) / size.width,
 			y: min(max(point.y, card.minY), card.maxY) / size.height
+		)
+	}
+}
+
+/// A Peek's card in its place, following a trackpad pinch over it (DEV-1425): fingers apart
+/// grow it toward `expanded` and open it as a tab, fingers together shrink and fade it and close
+/// it, each behind its own feature flag. The card is resized, not scaled, so its page is laid
+/// out at the size it's shown at, and reaches the tab's size as it becomes one.
+private struct PeekCard: View {
+	private let store: StoreOf<PeekFeature>
+	private let surface: BrowserSurfaceClient
+	private let card: CGRect
+	private let expanded: CGRect
+	private let shortcuts: [ShortcutBinding]
+
+	@Environment(\.accessibilityReduceMotion)
+	private var reduceMotion
+
+	/// The fingers' scale while a pinch has the card, and where it settles: 1 at rest.
+	@SwiftUI.State
+	private var pinchScale: CGFloat
+
+	fileprivate init(
+		store: StoreOf<PeekFeature>,
+		surface: BrowserSurfaceClient,
+		card: CGRect,
+		expanded: CGRect,
+		shortcuts: [ShortcutBinding]
+	) {
+		self.store = store
+		self.surface = surface
+		self.card = card
+		self.expanded = expanded
+		self.shortcuts = shortcuts
+		self._pinchScale = .init(initialValue: 1)
+	}
+
+	fileprivate var body: some View {
+		// Reduce Motion: the pinch still opens or closes the Peek, and the card stays its size.
+		let frame = reduceMotion ? card : BrowserPeekPinch.frame(card: card, expanded: expanded, scale: pinchScale)
+		PeekView(
+			store: store,
+			surface: surface,
+			loadingLineSitsAbove: frame.minY >= BrowserMetrics.PageCard.inset
+		)
+		.frame(width: frame.width, height: frame.height)
+		.environment(\.browserSurfaceIsInteractive, true)
+		.environment(\.browserShortcuts, shortcuts)
+
+		// Fading isn't motion: it stays under Reduce Motion.
+		.opacity(BrowserPeekPinch.opacity(scale: pinchScale))
+		.background {
+			BrowserPeekPinchTracker(
+				isEnabled: store.phase == .idle,
+				allows: { PeekPinchFlags.allowed() },
+				changed: { pinchScale = $0 },
+				ended: pinchEnded
+			)
+		}
+		.position(x: frame.midX, y: frame.midY)
+
+		// A close the page refused, or a promotion that failed, leaves the Peek open.
+		.onChange(of: store.phase) { _, phase in
+			if phase == .idle { settle(at: 1) }
+		}
+	}
+
+	private func pinchEnded(_ outcome: BrowserPeekPinch.Outcome) {
+		switch outcome {
+		case .expand:
+			// On to the pane's size while the page is handed to its tab.
+			settle(at: BrowserMetrics.Peek.Pinch.fullExpansionScale)
+			store.send(.ui(.promote(.tab)))
+
+		case .dismiss:
+			// Left where the fingers let go; closing takes it from there.
+			store.send(.ui(.close))
+
+		case .springBack:
+			settle(at: 1)
+		}
+	}
+
+	private func settle(at scale: CGFloat) {
+		guard pinchScale != scale else { return }
+		withAnimation(reduceMotion ? BrowserPeekMotion.fade : BrowserPeekMotion.pinchSettle) { pinchScale = scale }
+	}
+}
+
+/// Peek's two pinch feature flags (DEV-1425), read as a pinch begins, so Settings turns them on
+/// and off without a relaunch.
+internal enum PeekPinchFlags {
+	internal static func allowed(
+		environment: [String: String] = ProcessInfo.processInfo.environment,
+		defaults: UserDefaults = .standard
+	) -> (expand: Bool, dismiss: Bool) {
+		(
+			expand: FeatureFlag.peekPinchExpand.isOn(environment: environment, defaults: defaults),
+			dismiss: FeatureFlag.peekPinchDismiss.isOn(environment: environment, defaults: defaults)
 		)
 	}
 }

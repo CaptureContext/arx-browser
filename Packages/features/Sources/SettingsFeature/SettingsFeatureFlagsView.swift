@@ -151,6 +151,8 @@ extension FeatureFlag {
 		case .translucentChrome: String.localized(.appUI.featureFlags.translucentChrome)
 		case .feedbackForm: String.localized(.appUI.featureFlags.feedbackForm)
 		case .peekLoadingBlur: String.localized(.appUI.featureFlags.peekLoadingBlur)
+		case .peekPinchExpand: String.localized(.appUI.featureFlags.peekPinchExpand)
+		case .peekPinchDismiss: String.localized(.appUI.featureFlags.peekPinchDismiss)
 		}
 	}
 
@@ -209,6 +211,8 @@ extension FeatureFlag {
 		case .translucentChrome: String.localized(.appUI.featureFlags.translucentChromeDetail)
 		case .feedbackForm: String.localized(.appUI.featureFlags.feedbackFormDetail)
 		case .peekLoadingBlur: String.localized(.appUI.featureFlags.peekLoadingBlurDetail)
+		case .peekPinchExpand: String.localized(.appUI.featureFlags.peekPinchExpandDetail)
+		case .peekPinchDismiss: String.localized(.appUI.featureFlags.peekPinchDismissDetail)
 		}
 	}
 
@@ -226,19 +230,20 @@ extension FeatureFlag {
 			.independentWindows, .fairPlayInChromium, .sidebarRowPolish, .inlineButtons, .copySubmenu,
 			.settingsScrollRestore, .settingsToolbarAdd, .pagePictureInPictureAddress, .recentTabSwitcher, .returnToPreviousTab, .pinResetShake, .shiftHoverPreview, .newTabsAtTop, .sidebarRowAnimations, .pagePictureInPictureSpaces, .schemeAddresses, .windowUndo, .browserLinks,
 			.captureBeyondViewport, .extensionUpdateReview, .onboardingICloud, .customizableHomepage, .webKitSwipe, .translucentChrome, .feedbackForm,
-			.peekLoadingBlur: nil
+			.peekLoadingBlur, .peekPinchExpand, .peekPinchDismiss: nil
 		}
 	}
 
 	/// Why it's off by default, for a flag in `FeatureFlag.offByDefault` (DEV-1143): for the beta,
-	/// the Customizable homepage isn't ready, and the bootstrap profile's background pages cost a
-	/// renderer and filter nothing.
+	/// the Customizable homepage isn't ready, the bootstrap profile's background pages cost a
+	/// renderer and filter nothing, and Peek's pinches take a pinch away from the page's zoom.
 	internal var offReason: String? {
 		guard Self.offByDefault.contains(self) else { return nil }
 
-		if self == .bootstrapBackgroundPages {
-			return String.localized(.appUI.featureFlags.offSavesRenderer)
+		switch self {
+		case .bootstrapBackgroundPages: return String.localized(.appUI.featureFlags.offSavesRenderer)
+		case .peekPinchExpand, .peekPinchDismiss: return String.localized(.appUI.featureFlags.offTakesPagePinch)
+		default: return String.localized(.appUI.featureFlags.offUntilReady)
 		}
-		return String.localized(.appUI.featureFlags.offUntilReady)
 	}
 }
