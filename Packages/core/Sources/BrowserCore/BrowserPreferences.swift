@@ -117,7 +117,9 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 	public var closesCommandBarOnEmptyDelete: Bool
 
 	/// Favorites and pinned tabs that haven't loaded get their icon from the site when the
-	/// profile has none yet, without cookies (DEV-796). On by default.
+	/// profile has none yet (DEV-796). The request for the site's page carries the profile's
+	/// cookies for that site, as loading it would (DEV-1108); the icon file itself is fetched
+	/// without them. On by default.
 	public var fetchesUnloadedSiteIcons: Bool
 
 	/// How long a hidden tab keeps its page loaded before Arx unloads it to free memory
