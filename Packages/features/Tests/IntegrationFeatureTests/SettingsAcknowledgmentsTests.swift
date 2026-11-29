@@ -34,6 +34,25 @@ internal struct SettingsAcknowledgmentsTests {
 		expectNoDifference(SettingsAcknowledgment.orbit.url.absoluteString, "https://browsewithorbit.com")
 	}
 
+	/// Only the marks Max supplied or chose are bundled; the rest show their first letter.
+	@Test
+	internal func theBundledLogosBelongToTheirRows() {
+		let logos = SettingsAcknowledgment.Group.allCases.flatMap(\.entries).map { "\($0.id): \($0.logo.map { "\($0)" } ?? "letter")" }
+		expectNoDifference(
+			logos,
+			[
+				"arc: arc", "craft: craft", "raycast: raycast",
+				"yab: yab",
+				"composableArchitecture: pointFree", "pointFree: pointFree",
+				"chromium: letter", "helium: helium",
+				"ardia: ardia", "orbit: orbit",
+			]
+		)
+		#expect(SettingsAcknowledgment.Logo.pointFree.fillsTile)
+		#expect(!SettingsAcknowledgment.Logo.helium.fillsTile)
+		#expect(SettingsAcknowledgment.Logo.orbit.interpolation == .none)
+	}
+
 	@Test(arguments: ["acknowledgments", "Acknowledgments", "credits", "thanks", "inspiration"])
 	internal func searchFindsThePage(_ query: String) {
 		let results = SettingsCategory.searchIndex.matching(query)

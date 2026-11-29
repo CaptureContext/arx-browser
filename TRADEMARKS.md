@@ -20,6 +20,10 @@ If you distribute a changed build to other people, give it its own name and its 
 
 A browser handles passwords, payments and private pages. People who install something called Arx should be able to trust that it is the build this project signed and published.
 
+## Other projects' names and logos
+
+Settings › Arx › Acknowledgments names the products and projects that inspired or enabled Arx and shows the logos of Arc (The Browser Company), Craft, Raycast, Yab, Point-Free, Helium (imput), Ardia and Orbit Browser beside their names. Those names and logos belong to their owners. Arx uses them only to name each project and to thank it, as each owner publishes them, with no change to their shapes or colours beyond converting their format, drawing Craft's one-colour mark in each appearance's label colour and inverting Orbit Browser's pixel-art mark for light backgrounds; it claims no endorsement or affiliation. [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) says where each file came from. A fork keeps them only as long as it uses them the same way.
+
 ## Questions
 
 Open a discussion on the repository if you are unsure whether a use is fine.

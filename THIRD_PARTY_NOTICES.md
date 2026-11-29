@@ -110,3 +110,16 @@ Reading mode reads a page's article with Mozilla Readability 0.6.0 (<https://git
 ## Arx Wordmark font
 
 `Packages/design-system/Sources/AppUI/Resources/Fonts/ArxWordmark-Regular.ttf` is a modified version of Comfortaa, renamed "Arx Wordmark", with its weight axis extended to 1000. Copyright 2011 The Comfortaa Project Authors (<https://github.com/alexeiva/comfortaa>), with Reserved Font Name "Comfortaa". It is licensed under the SIL Open Font License 1.1. The full licence ships beside the font as `ArxWordmark-OFL.txt` and is available at <https://openfontlicense.org>.
+
+## Logos in Settings › Arx › Acknowledgments
+
+Settings › Arx › Acknowledgments names the products and projects that inspired or enabled Arx, and shows their logos beside their names. The files are in `Packages/design-system/Sources/AppUI/Resources/Images.xcassets/acknowledgment.*`. Vector marks are converted from their owners' SVG files to PDF with `rsvg-convert`, which keeps their shapes and colours; the rest are unchanged except where noted. Each logo belongs to its owner and is used only to name that project; it doesn't mean the project endorses Arx or is affiliated with it. Chromium's entry shows the first letter of its name.
+
+- **Arc**: `arc-favicon.png`, the site icon <https://arc.net> declares (<https://arc.net/favicon.png>, 32 × 32 pixels), by The Browser Company.
+- **Craft**: `craft_logo_black.pdf`, from `craft_logo_black.svg` in Craft's logo pack (<https://www.craft.do/brand>). The file is black; Arx draws it in the label colour of each appearance, black on light and white on dark, as Craft's own black and white files are.
+- **Raycast**: `raycast-logo-light.pdf` and `raycast-logo-dark.pdf`, from the Raycast logo files on Raycast's press page (<https://www.raycast.com/press>), each on the background it's drawn for.
+- **Yab**: `yab-icon.png`, Yab's icon (320 × 320 pixels), by Serafim Korablev (<https://yetanotherbrowser.com>), supplied by the Arx maintainer.
+- **Point-Free**: `pointfree-apple-touch-icon.png`, the site icon <https://www.pointfree.co> declares (<https://d3rccdn33rt8ze.cloudfront.net/favicons/apple-touch-icon.png>, 180 × 180 pixels), shown for Point-Free and for its Composable Architecture.
+- **Helium**: `helium-logo-dark.pdf` and `helium-logo-light.pdf`, from the Helium logo by imput in Helium's brand kit (<https://helium.computer/brand>), the dark logo on light backgrounds and the light one on dark, as the kit asks.
+- **Ardia**: `ardia-mark-colour.pdf`, from the Ardia mark on Ardia's press page (<https://ardia.dev/press>; also `apps/site/src/assets/ardia-mark.svg` in <https://github.com/ardia-browser/ardia>), not redrawn, recoloured or stretched, as the page asks.
+- **Orbit Browser**: `orbit-mark-dark.png`, Orbit Browser's pixel-art mark (764 × 558 pixels; <https://browsewithorbit.com>, <https://github.com/emilnator/orbit>), supplied by the Arx maintainer, shown on dark backgrounds; `orbit-mark-light.png` is the same image with its colours inverted, for light backgrounds.
