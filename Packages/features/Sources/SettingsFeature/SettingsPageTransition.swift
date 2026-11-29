@@ -123,6 +123,32 @@ internal enum SettingsPageStackMetrics {
 	/// Points a second: a flick this fast goes back wherever it's let go.
 	internal static let commitVelocity: CGFloat = 600
 
+	/// How far the fingers travel before a gesture is read as a swipe back or as something else.
+	internal static let axisDistance: CGFloat = 6
+
+	/// What a two-finger gesture is, from how far it has gone since the fingers came down.
+	internal enum SwipeAxis: Equatable {
+		/// Too short to tell yet.
+		case undecided
+
+		/// To the trailing edge and mostly sideways: the page's swipe back.
+		case back
+
+		/// A vertical scroll, or a swipe the other way: the page's own, for the rest of the gesture.
+		case other
+	}
+
+	/// Decided once, from the whole distance so far and not from one event (29 Nov 2026): a
+	/// vertical scroll whose fingers drift sideways for a moment stays a scroll, where a single
+	/// sideways event used to turn it into a swipe back.
+	internal static func swipeAxis(
+		deltaX: CGFloat,
+		deltaY: CGFloat
+	) -> SwipeAxis {
+		guard hypot(deltaX, deltaY) >= axisDistance else { return .undecided }
+		return deltaX > 0 && abs(deltaX) > abs(deltaY) * 1.5 ? .back : .other
+	}
+
 	/// Whether a swipe let go at `offset`, moving at `velocity`, goes back.
 	internal static func commits(
 		offset: CGFloat,
@@ -180,6 +206,12 @@ private struct SettingsPageSwipe: NSViewRepresentable {
 
 		private var monitor: Any?
 		private var isTracking: Bool = false
+
+		/// The gesture turned out not to be a swipe back; nothing of it is taken until the next one.
+		private var isPassedOn: Bool = false
+
+		/// How far the fingers have gone while the gesture is still undecided.
+		private var undecided: CGSize = .zero
 		private var offset: CGFloat = 0
 		private var velocity: CGFloat = 0
 		private var lastTime: TimeInterval = 0
@@ -215,19 +247,37 @@ private struct SettingsPageSwipe: NSViewRepresentable {
 
 			if event.phase.contains(.began) {
 				isTracking = false
+				isPassedOn = false
+				undecided = .zero
 				offset = 0
 				velocity = 0
 				lastTime = event.timestamp
 			}
+			var delta = event.scrollingDeltaX
 			if !isTracking {
-				// A swipe that starts to the trailing edge and mostly sideways is the page's.
+				// Decided once a gesture: a scroll that began up or down stays the page's however
+				// the fingers drift afterwards.
 				guard
-					event.phase.contains(.changed) || event.phase.contains(.began),
-					event.scrollingDeltaX > 0,
-					abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) * 1.5
+					!isPassedOn,
+					event.phase.contains(.changed) || event.phase.contains(.began)
 				else { return false }
 
-				isTracking = true
+				undecided.width += event.scrollingDeltaX
+				undecided.height += event.scrollingDeltaY
+				switch SettingsPageStackMetrics.swipeAxis(deltaX: undecided.width, deltaY: undecided.height) {
+				case .undecided:
+					return false
+
+				case .other:
+					isPassedOn = true
+					return false
+
+				case .back:
+					isTracking = true
+
+					// All of it so far, so the page starts where the fingers are.
+					delta = undecided.width
+				}
 			}
 
 			if event.momentumPhase.isEmpty == false {
@@ -243,7 +293,6 @@ private struct SettingsPageSwipe: NSViewRepresentable {
 				return true
 			}
 
-			let delta = event.scrollingDeltaX
 			offset = min(max(offset + delta, 0), width)
 			let elapsed = max(event.timestamp - lastTime, 1.0 / 240)
 			velocity = delta / elapsed
