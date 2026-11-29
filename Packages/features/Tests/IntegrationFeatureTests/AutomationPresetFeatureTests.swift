@@ -399,7 +399,29 @@ internal struct AutomationPresetFeatureTests {
 		unbound.id = UUID(402)
 		expectNoDifference(state.automationClient(for: unbound)?.capabilities, Self.reading)
 
-		// Only the last 64 are kept.
+		// The same ID sent again with an app-wide operation is a new request: binding it as it
+		// arrives drops Personal's, so the careful grant of every reached profile applies.
+		var reused = close
+		reused.operation = .inventory(cursor: nil, limit: 1)
+		state.bindAutomationProfiles(of: reused)
+		expectNoDifference(state.automationProfiles(of: reused), [])
+		expectNoDifference(state.automationClient(for: reused)?.capabilities, Self.reading)
+		#expect(!state.automation.requestProfiles.contains { $0.requestID == close.id })
+
+		// Routing rewrites a pending request's operation under the same ID: its binding stays.
+		state.workspace.tabs.append(tab)
+		state.bindAutomationProfiles(of: close)
+		state.workspace.tabs.remove(id: tab.id)
+		var routed = close
+		routed.operation = .inspect(.init(targetID: workTab.rawValue, expectedRevision: ""))
+		expectNoDifference(state.automationProfiles(of: routed), [personal, work])
+
+		// Sent once more as the close while its tab is there, it waits for approval: 70 later
+		// requests don't evict its binding, and the tab can go again.
+		state.workspace.tabs.append(tab)
+		state.bindAutomationProfiles(of: close)
+		state.workspace.tabs.remove(id: tab.id)
+		state.automation.pending[close.id] = .init(request: close, grantRevision: agent.grantRevision)
 		for number in 0 ..< 70 {
 			var other = close
 			other.id = UUID(500 + number)
@@ -407,6 +429,8 @@ internal struct AutomationPresetFeatureTests {
 			state.bindAutomationProfiles(of: other)
 		}
 		expectNoDifference(state.automation.requestProfiles.count, 64)
+		expectNoDifference(state.automationProfiles(of: close), [personal])
+		state.automation.pending[close.id] = nil
 
 		// Sign-in begins on a Personal tab; its status names no tab and stays in Personal.
 		let status = AutomationOperation.signIn(.init(operationID: UUID(410), action: .status))

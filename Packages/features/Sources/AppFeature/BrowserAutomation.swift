@@ -674,6 +674,9 @@ internal struct BrowserAutomation {
 
 			Pullback(\.automation.event.replyReleased) { state, id in
 				state.automation.unreleasedReplies.removeAll { $0.requestID == id }
+
+				// The request is over: its ID sent again names a new one.
+				state.unbindAutomationProfiles(of: id)
 				return .none
 			}
 
@@ -1008,13 +1011,17 @@ internal struct BrowserAutomation {
 			return .none
 
 		case let .request(request):
+			// Bound first (DEV-1428): an ID sent again is a new request, so nothing bound to it
+			// before may judge it.
+			state.bindAutomationProfiles(of: request)
 			guard
 				state.automation.pending.count < 16,
 				let client = state.automationClient(for: request)
-			else { return .run { [control] _ in await control.respond(request.id, .failure(.denied)) } }
+			else {
+				state.unbindAutomationProfiles(of: request.id)
+				return .run { [control] _ in await control.respond(request.id, .failure(.denied)) }
+			}
 
-
-			state.bindAutomationProfiles(of: request)
 			state.automation.pending[request.id] = .init(request: request, grantRevision: client.grantRevision)
 			if let operationID = request.operation.mutationID {
 				let key = AutomationState.OperationKey(clientID: client.id, operationID: operationID)

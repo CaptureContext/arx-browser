@@ -97,15 +97,22 @@ public struct AutomationState: Equatable, Sendable {
 		}
 	}
 
+	/// A request's ID and client, never its content: a form's text stays out of the state. An
+	/// agent can send a finished request's ID again, so a binding is replaced as a request
+	/// arrives and dropped once its reply is released; routing rewrites a pending request's
+	/// operation under the same ID and keeps it.
 	internal struct RequestProfiles: Equatable, Sendable {
 		internal var requestID: UUID
+		internal var clientID: UUID
 		internal var profiles: Set<Profile.ID>
 
 		internal init(
 			requestID: UUID,
+			clientID: UUID,
 			profiles: Set<Profile.ID>
 		) {
 			self.requestID = requestID
+			self.clientID = clientID
 			self.profiles = profiles
 		}
 	}

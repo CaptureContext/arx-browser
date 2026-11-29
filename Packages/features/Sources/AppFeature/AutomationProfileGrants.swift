@@ -49,20 +49,36 @@ extension AppFeature.State {
 	/// arrived. Both must allow it, so a target that has since gone, such as a tab the request
 	/// closed, keeps its profile, and a request routed into another profile needs that one too.
 	internal func automationProfiles(of request: AutomationRequest) -> Set<Profile.ID> {
-		let bound = automation.requestProfiles.last { $0.requestID == request.id }?.profiles ?? []
+		let bound = automation.requestProfiles
+			.last { $0.requestID == request.id && $0.clientID == request.clientID }?
+			.profiles ?? []
 		return automationProfiles(of: request.operation).union(bound)
 	}
 
-	/// Remembers the profiles a request acts in as it arrives. The last 64 are kept: at most 16
-	/// requests are pending, and a result is checked moments after its request ends.
+	/// Remembers the profiles a request acts in as it arrives, in place of anything bound to its
+	/// ID before: an ID sent again names a new request, app-wide ones included. A binding stays
+	/// while its request is pending or its reply unreleased; past 64, the oldest of the others go.
 	internal mutating func bindAutomationProfiles(of request: AutomationRequest) {
+		unbindAutomationProfiles(of: request.id)
 		let profiles = automationProfiles(of: request.operation)
 		guard !profiles.isEmpty else { return }
 
-		automation.requestProfiles.append(.init(requestID: request.id, profiles: profiles))
-		if automation.requestProfiles.count > 64 {
-			automation.requestProfiles.removeFirst(automation.requestProfiles.count - 64)
+		automation.requestProfiles.append(.init(requestID: request.id, clientID: request.clientID, profiles: profiles))
+		var excess = automation.requestProfiles.count - 64
+		guard excess > 0 else { return }
+
+		let active = Set(automation.pending.keys)
+			.union(automation.unreleasedReplies.map(\.requestID))
+			.union([request.id])
+		automation.requestProfiles.removeAll { binding in
+			guard excess > 0, !active.contains(binding.requestID) else { return false }
+			excess -= 1
+			return true
 		}
+	}
+
+	internal mutating func unbindAutomationProfiles(of requestID: UUID) {
+		automation.requestProfiles.removeAll { $0.requestID == requestID }
 	}
 
 	/// The client as the checks of `request` see it: holding its own grant under the ceilings of
