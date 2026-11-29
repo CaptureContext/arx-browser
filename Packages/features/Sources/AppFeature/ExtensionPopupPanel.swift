@@ -4,8 +4,8 @@ import BrowserEngineClient
 import SwiftUI
 
 /// An extension's action popup in a small window of its own (DEV-1316), as Settings' sheets look:
-/// the window's own background, a header with the raised Close tile and the extension's name, and
-/// the popup's page under it at the size the page asks for. Dragging the header moves it.
+/// the window's own background, a header with the extension's icon and name and the raised Close
+/// tile, and the popup's page under it at the size the page asks for. Dragging the header moves it.
 ///
 /// The engine places it where the popover's arrow would have pointed, as a child window of the
 /// window it was opened from, so it stays above that window (clicking the page or the sidebar
@@ -148,9 +148,9 @@ internal final class ExtensionPopupPanel: NSPanel {
 	}
 }
 
-/// A Settings sheet's header for an extension's popup: the raised Close tile, the extension's own
-/// icon, as its site menu tile draws it (its letter when it has none), then its name, in the order
-/// every Arx header bar has. The window is where an extension may ask for passwords or payment
+/// A Settings sheet's header for an extension's popup: the extension's own icon, as its site menu
+/// tile draws it (its letter when it has none), its name, then the raised Close tile alone on the
+/// trailing edge, in the order every Arx header bar has. The window is where an extension may ask for passwords or payment
 /// details, so the icon and name say whose window it is; they come from the engine, and the page
 /// inside can't change them. The icon is decorative: the name already says it.
 ///
@@ -163,7 +163,6 @@ internal struct ExtensionPopupHeader: View {
 
 	var body: some View {
 		HStack(spacing: ArxHeaderBarMetrics.spacing) {
-			ArxHeaderIconButton(String.localized(.appUI.common.close), systemImage: "xmark", action: close)
 			ExtensionIconTile(name: title, icon: icon, side: ArxHeaderBarMetrics.iconSize)
 				.accessibilityHidden(true)
 			Text(verbatim: title)
@@ -172,6 +171,7 @@ internal struct ExtensionPopupHeader: View {
 				.truncationMode(.tail)
 				.accessibilityAddTraits(.isHeader)
 				.frame(maxWidth: .infinity, alignment: .leading)
+			ArxHeaderIconButton(String.localized(.appUI.common.close), systemImage: "xmark", action: close)
 		}
 		.controlSize(.regular)
 		.arxRaisedControlHeight(ArxHeaderBarMetrics.controlHeight)

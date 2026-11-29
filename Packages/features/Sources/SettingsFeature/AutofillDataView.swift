@@ -17,9 +17,10 @@ public struct AutofillDataView: View {
 	public var body: some View {
 		ArxModalScaffold(contentPadding: SettingsSheetMetrics.contentPadding) {
 			SettingsNavigationBar(
-				.close { store.send(.ui(.done)) },
+				icon: SettingsCategory.profiles.headerIcon(row: .autofill),
 				title: String.localized(.appUI.autofill.title),
-				trail: [SettingsCategory.profiles.title, store.profileName]
+				trail: [SettingsCategory.profiles.title, store.profileName],
+				close: { store.send(.ui(.done)) }
 			) {
 				Button(String.localized(.appUI.autofill.addAddress)) {
 					store.send(.ui(.addAddress))

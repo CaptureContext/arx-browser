@@ -1,9 +1,14 @@
 import SwiftUI
 
-/// A modal's or pane's collapsed header bar (DEV-782, DEV-790, DEV-797): a glassy
-/// squircle Close or Back button on the leading edge, an optional icon tile, the title in bold
-/// with an optional subtitle under it, then raised controls and a squircle search button on the
-/// trailing edge. Every raised control on the bar is ``ArxHeaderBarMetrics/controlHeight`` tall.
+/// A modal's or pane's collapsed header bar (DEV-782, DEV-790, DEV-797): a glassy squircle Back
+/// button on the leading edge for a page inside a pane, an optional icon tile, the title in bold
+/// with an optional subtitle under it, then raised controls and a squircle search button, and
+/// last, standing alone on the trailing edge, a glassy squircle Close for a modal. Every raised
+/// control on the bar is ``ArxHeaderBarMetrics/controlHeight`` tall.
+///
+/// Close is never grouped with other controls: the trailing controls keep their own group, and
+/// Close sits ``ArxHeaderBarMetrics/spacing`` after it. Without Back the bar starts with its icon
+/// tile, or with the title at the bar's leading inset.
 ///
 /// The title takes whatever room the controls leave and truncates first: the controls, an
 /// expanded search included, always keep their full size.
@@ -13,38 +18,41 @@ import SwiftUI
 /// the system's soft scroll edge blurs it beneath the bar.
 ///
 /// ```swift
-/// ArxHeaderBar(.close { dismiss() }, title: "Search Shortcuts", subtitle: "General") {
+/// ArxHeaderBar(title: "Search Shortcuts", subtitle: "General", close: { dismiss() }) {
 ///     Button("Add") { add() }
 ///         .buttonStyle(.arxRaised(.capsule))
 ///     ArxHeaderSearch("Search built-in bangs", query: $query)
 /// }
 /// ```
 public struct ArxHeaderBar<Trailing: View>: View {
-	public typealias Leading = ArxHeaderBarLeading
-
-	private let leading: Leading
+	private let back: (() -> Void)?
 	private let icon: ArxHeaderBarIcon?
 	private let title: String
 	private let subtitle: String?
 	private let height: CGFloat
+	private let close: (() -> Void)?
 	private let trailing: Trailing
 	private var titleReveal: CGFloat
 
-	/// `icon` is a pane's own icon tile, beside its title. `height` is the bar's own: a modal's
-	/// by default, or a pane's when it spans the title-bar area.
+	/// `back` puts Back on the leading edge, for a page inside a pane; ⌘[ goes back too. `close`
+	/// puts Close last on the trailing edge, for a modal; Escape closes it too. `icon` is the
+	/// header's own icon tile, beside its title. `height` is the bar's own: a modal's by default,
+	/// or a pane's when it spans the title-bar area.
 	public init(
-		_ leading: Leading,
+		back: (() -> Void)? = nil,
 		icon: ArxHeaderBarIcon? = nil,
 		title: String,
 		subtitle: String? = nil,
 		height: CGFloat = ArxHeaderBarMetrics.height,
+		close: (() -> Void)? = nil,
 		@ViewBuilder trailing: () -> Trailing
 	) {
-		self.leading = leading
+		self.back = back
 		self.icon = icon
 		self.title = title
 		self.subtitle = subtitle
 		self.height = height
+		self.close = close
 		self.trailing = trailing()
 		self.titleReveal = 1
 	}
@@ -60,7 +68,11 @@ public struct ArxHeaderBar<Trailing: View>: View {
 
 	public var body: some View {
 		HStack(spacing: ArxHeaderBarMetrics.spacing) {
-			leadingButton
+			if let back {
+				ArxHeaderIconButton(String.localized(.appUI.navigation.back), systemImage: "chevron.left", action: back)
+					.keyboardShortcut("[", modifiers: .command)
+					.modifier(ArxHeaderBarSlotFrame(slot: .back))
+			}
 			HStack(spacing: ArxHeaderBarMetrics.spacing) {
 				if let icon {
 					icon
@@ -81,6 +93,7 @@ public struct ArxHeaderBar<Trailing: View>: View {
 				}
 			}
 			.accessibilityElement(children: .combine)
+			.modifier(ArxHeaderBarSlotFrame(slot: .title))
 			.opacity(titleReveal)
 			.offset(y: (1 - titleReveal) * 6)
 			.accessibilityHidden(titleReveal < 0.5)
@@ -88,11 +101,24 @@ public struct ArxHeaderBar<Trailing: View>: View {
 			// The title takes the slack and is the first to give way.
 			.frame(maxWidth: .infinity, alignment: .leading)
 			.layoutPriority(0)
-			HStack(spacing: ArxHeaderBarMetrics.controlSpacing) {
-				trailing
+
+			// A bar with no controls of its own leaves no empty slot, which would double the gap
+			// before Close.
+			if Trailing.self != EmptyView.self {
+				HStack(spacing: ArxHeaderBarMetrics.controlSpacing) {
+					trailing
+				}
+				.fixedSize()
+				.modifier(ArxHeaderBarSlotFrame(slot: .controls))
+				.layoutPriority(1)
 			}
-			.fixedSize()
-			.layoutPriority(1)
+
+			// Last and on its own, never inside the trailing controls' group.
+			if let close {
+				ArxHeaderIconButton(String.localized(.appUI.common.close), systemImage: "xmark", action: close)
+					.keyboardShortcut(.cancelAction)
+					.modifier(ArxHeaderBarSlotFrame(slot: .close))
+			}
 		}
 		.controlSize(.regular)
 		.arxRaisedControlHeight(ArxHeaderBarMetrics.controlHeight)
@@ -100,33 +126,18 @@ public struct ArxHeaderBar<Trailing: View>: View {
 		.frame(maxWidth: .infinity)
 		.frame(height: height)
 	}
-
-	@ViewBuilder
-	private var leadingButton: some View {
-		switch leading {
-		case let .close(action):
-			ArxHeaderIconButton(String.localized(.appUI.common.close), systemImage: "xmark", action: action)
-				.keyboardShortcut(.cancelAction)
-
-		case let .back(action):
-			ArxHeaderIconButton(String.localized(.appUI.navigation.back), systemImage: "chevron.left", action: action)
-				.keyboardShortcut("[", modifiers: .command)
-
-		case .none:
-			EmptyView()
-		}
-	}
 }
 
 extension ArxHeaderBar where Trailing == EmptyView {
 	public init(
-		_ leading: Leading,
+		back: (() -> Void)? = nil,
 		icon: ArxHeaderBarIcon? = nil,
 		title: String,
 		subtitle: String? = nil,
-		height: CGFloat = ArxHeaderBarMetrics.height
+		height: CGFloat = ArxHeaderBarMetrics.height,
+		close: (() -> Void)? = nil
 	) {
-		self.init(leading, icon: icon, title: title, subtitle: subtitle, height: height) { EmptyView() }
+		self.init(back: back, icon: icon, title: title, subtitle: subtitle, height: height, close: close) { EmptyView() }
 	}
 }
 
@@ -191,16 +202,34 @@ public struct ArxGlyphTile: View {
 	}
 }
 
-/// What a header bar's leading button does.
-public enum ArxHeaderBarLeading {
-	/// Close, for a modal. Escape closes it too.
-	case close(() -> Void)
+/// A part of a header bar, as ``ArxHeaderBarLayoutTests`` reads where the bar puts it.
+internal enum ArxHeaderBarSlot: Hashable {
+	case back
+	case title
+	case controls
+	case close
+}
 
-	/// Back, for a page inside a pane. ⌘[ goes back too.
-	case back(() -> Void)
+extension EnvironmentValues {
+	/// Told each slot's frame in global coordinates. Nil, as everywhere outside a test, the bar
+	/// measures nothing.
+	@Entry
+	internal var arxHeaderBarSlotFrame: (@MainActor (ArxHeaderBarSlot, CGRect) -> Void)?
+}
 
-	/// No button, for a pane's own bar.
-	case none
+private struct ArxHeaderBarSlotFrame: ViewModifier {
+	let slot: ArxHeaderBarSlot
+
+	@Environment(\.arxHeaderBarSlotFrame)
+	private var report
+
+	func body(content: Content) -> some View {
+		if let report {
+			content.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { report(slot, $0) }
+		} else {
+			content
+		}
+	}
 }
 
 /// A header bar's raised icon button, such as Close, Back or a bar's own action: a glassy squircle
@@ -352,13 +381,13 @@ public enum ArxHeaderBarMetrics {
 
 	public static let horizontalPadding: CGFloat = 14
 
-	/// Between the leading button and the title, and the title and the controls.
+	/// Between Back and the title, the title and the controls, and the controls and Close.
 	public static let spacing: CGFloat = 10
 
 	/// Between the trailing controls.
 	public static let controlSpacing: CGFloat = 6
 
-	/// Every raised control on the bar: the leading squircle, text controls and the search (DEV-790).
+	/// Every raised control on the bar: Back, Close, text controls and the search (DEV-790).
 	public static let controlHeight: CGFloat = 36
 
 	/// A pane's icon tile beside its title.

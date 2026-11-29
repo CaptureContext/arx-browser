@@ -124,7 +124,7 @@ internal struct ExtensionPopupPanelTests {
 	}
 
 	/// The top and bottom, in points from the window's top, of what the header draws over its
-	/// background in its left part: the Close tile, the icon and the title.
+	/// background in its left part: the icon and the title.
 	internal static func drawnRows(in view: NSView, band: CGFloat) -> (top: CGFloat, bottom: CGFloat)? {
 		guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
 

@@ -29,11 +29,11 @@ public struct MigrationAssistantView: View {
 	public var body: some View {
 		ArxModalScaffold(barTopInset: barTopInset) {
 			ArxHeaderBar(
-				.close { store.send(.ui(.dismiss)) },
 				title: store.showsCredentials
 				? String.localized(.appUI.migration.credentials.title)
 				: String.localized(.appUI.migration.title),
-				subtitle: store.selectedSource?.name
+				subtitle: store.selectedSource?.name,
+				close: { store.send(.ui(.dismiss)) }
 			) {
 				if store.phase == .selecting {
 					Button(String.localized(.appUI.migration.chooseFile), action: chooseFile)

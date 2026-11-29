@@ -28,9 +28,10 @@ public struct SavedPasswordsView: View {
 	public var body: some View {
 		ArxModalScaffold(contentPadding: SettingsSheetMetrics.contentPadding) {
 			SettingsNavigationBar(
-				.close { store.send(.ui(.done)) },
+				icon: SettingsCategory.profiles.headerIcon(row: .passwords),
 				title: String.localized(.appUI.savedPasswords.title),
-				trail: [SettingsCategory.profiles.title, store.profileName]
+				trail: [SettingsCategory.profiles.title, store.profileName],
+				close: { store.send(.ui(.done)) }
 			) {
 				Button(String.localized(.appUI.savedPasswords.add)) {
 					store.send(.ui(.addPassword))

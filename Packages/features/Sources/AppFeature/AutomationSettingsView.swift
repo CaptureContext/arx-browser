@@ -24,6 +24,7 @@ internal struct AutomationSettingsView: View {
 		SettingsSheet(
 			String.localized(.appUI.automation.title),
 			trail: [SettingsCategory.advanced.title],
+			icon: SettingsCategory.advanced.headerIcon,
 			width: 680,
 			height: height,
 			close: { store.send(.automation(.ui(.present(false)))) }

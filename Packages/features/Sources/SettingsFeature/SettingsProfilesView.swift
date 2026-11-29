@@ -310,13 +310,13 @@ internal struct SettingsProfileView: View {
 	private func dataSection(_ profile: Profile) -> some View {
 		let canManageExtensions = store.extensions.isAvailable && store.extensions.profile?.id == profile.id
 		return SettingsSection(String.localized(.appUI.settings.profileData)) {
-			drillRow(String.localized(.appUI.settings.siteSettings), symbol: "hand.raised") {
+			drillRow(String.localized(.appUI.settings.siteSettings), symbol: .siteSettings) {
 				store.send(.profileData(.ui(.showSiteSettings(profile.id))))
 			}
-			drillRow(String.localized(.appUI.settings.passwords), symbol: "key") {
+			drillRow(String.localized(.appUI.settings.passwords), symbol: .passwords) {
 				store.send(.profileData(.ui(.showSavedPasswords(profile.id))))
 			}
-			drillRow(String.localized(.appUI.autofill.title), symbol: "creditcard") {
+			drillRow(String.localized(.appUI.autofill.title), symbol: .autofill) {
 				store.send(.profileData(.ui(.showAutofill(profile.id))))
 			}
 			if canManageExtensions {
@@ -324,13 +324,13 @@ internal struct SettingsProfileView: View {
 				let reviews = store.extensions.pendingUpdateReviews.count
 				SettingsDrillDownRow(
 					String.localized(.appUI.extensions.title),
-					symbol: "puzzlepiece.extension",
+					symbol: ProfileDataRowSymbol.extensions.rawValue,
 					summary: reviews == 0 ? nil : String.localized(.appUI.extensions.updatesNeedReview(reviews))
 				) {
 					store.send(.extensions(.ui(.present)))
 				}
 			}
-			drillRow(String.localized(.appUI.settings.clearData), symbol: "trash") {
+			drillRow(String.localized(.appUI.settings.clearData), symbol: .clearData) {
 				store.send(.profileData(.ui(.showClearBrowsingData(profile.id))))
 			}
 			if PageTranslationFeatureFlag.isEnabled() {
@@ -423,10 +423,10 @@ internal struct SettingsProfileView: View {
 
 	private func drillRow(
 		_ title: String,
-		symbol: String,
+		symbol: ProfileDataRowSymbol,
 		action: @escaping () -> Void
 	) -> some View {
-		SettingsDrillDownRow(title, symbol: symbol, action: action)
+		SettingsDrillDownRow(title, symbol: symbol.rawValue, action: action)
 	}
 }
 
