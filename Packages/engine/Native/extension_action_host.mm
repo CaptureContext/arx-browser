@@ -394,7 +394,7 @@ class NavigableExtensionViewHost final : public ConsentExtensionViewHost {
     content::WebContents::CreateParams creation(source->GetBrowserContext(), initiator->GetSiteInstance());
     creation.opener_id = initiator->GetGlobalId();
     creation.opened_by_another_window = true;
-    creation.initially_hidden = params.disposition == WindowOpenDisposition::NEW_BACKGROUND_TAB;
+    creation.initially_hidden = params.disposition == WindowOpenDisposition::kNewBackgroundTab;
     auto* accepted = offer_.Run(content::WebContents::Create(creation), params.url, params.disposition);
     if (!accepted) return;
     // Publication can reenter and invalidate the popup. The accepted child is
@@ -410,9 +410,9 @@ class NavigableExtensionViewHost final : public ConsentExtensionViewHost {
         !target.has_username() && !target.has_password() && target.spec().size() <= 32768;
   }
   static bool Target(const GURL& target, WindowOpenDisposition disposition) {
-    return HTTP(target) && (disposition == WindowOpenDisposition::NEW_FOREGROUND_TAB ||
-        disposition == WindowOpenDisposition::NEW_BACKGROUND_TAB ||
-        disposition == WindowOpenDisposition::NEW_WINDOW || disposition == WindowOpenDisposition::NEW_POPUP);
+    return HTTP(target) && (disposition == WindowOpenDisposition::kNewForegroundTab ||
+        disposition == WindowOpenDisposition::kNewBackgroundTab ||
+        disposition == WindowOpenDisposition::kNewWindow || disposition == WindowOpenDisposition::kNewPopup);
   }
   bool NavigationCurrent() const {
     const auto& url = host_contents()->GetLastCommittedURL();

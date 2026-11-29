@@ -94,13 +94,16 @@ def patches():
     # Register only Arx's components. This replaces Helium's allowlist, which
     # allowed the CRLSet and Widevine and nothing else.
     yield INSTALLER, '#include "base/containers/fixed_flat_set.h"\n', '#include "base/containers/fixed_flat_set.h"\n' + INCLUDE
+    # Helium 0.22 (Chromium 158) lists PKI Metadata and the SSL Error Assistant
+    # beside CRLSet and Widevine and drops base::sorted_unique; Arx's own
+    # allowlist still replaces the set.
     yield INSTALLER, '''  static constexpr auto kAllowedComponents =
-      base::MakeFixedFlatSet<std::string_view>(
-          base::sorted_unique,
-          {
-              "hfnkpimlhhgieaddgfemjhofmfblmnib",  // CRLSet
-              "oimompecagnajdejgnnjijobebaeigek",  // WidevineCdm
-          });
+      base::MakeFixedFlatSet<std::string_view>({
+          "hfnkpimlhhgieaddgfemjhofmfblmnib",  // CRLSet
+          "efniojlnjndmcbiieegkicadnoecjjef",  // PKI Metadata
+          "giekcmmlnklenlaomppkphknjmnnpneh",  // SSL Error Assistant
+          "oimompecagnajdejgnnjijobebaeigek",  // WidevineCdm
+      });
 ''', "  // Arx registers only the components it keeps updated (DEV-874).\n"
     yield INSTALLER, "  if (!kAllowedComponents.contains(registration_info->crx_id)) {\n", \
         "  if (!arx::IsNetworkUpdatedComponent(registration_info->crx_id)) {\n"
