@@ -372,6 +372,18 @@ internal struct SettingsSnapshotTests {
 		if shot == .clientsEmptyOff {
 			state.automationPreferences.clients = []
 		}
+		if shot == .clientsByProfile || shot == .clientAllProfiles {
+			// DEV-1428: Claude Code given All profiles, following the presets, with the second
+			// profile on Read only of its own: its row says From Settings, and its page names
+			// each profile's preset with the profile switches held on.
+			let profiles = organization.profiles.map(\.id)
+			var all = claude
+			all.scopes = all.scopes.reachingAllProfiles(profiles)
+			all.reachesAllProfiles = true
+			all.capabilities = AutomationPreset.standard.capabilities(developerMode: false)
+			state.automationPreferences.clients[0] = all
+			state.automationPreferences.setPresetOverride(.readOnly, for: organization.profiles[1].id)
+		}
 		if shot != .paneOff, shot != .clientsEmptyOff {
 			state.automationPreferences.isEnabled = true
 			state.automation.socketPath = "/tmp/ipc.sock"
@@ -380,9 +392,9 @@ internal struct SettingsSnapshotTests {
 		switch shot {
 		case .paneTop, .paneBottom, .paneOff:
 			break
-		case .clients, .clientsEmptyOff:
+		case .clients, .clientsEmptyOff, .clientsByProfile:
 			state.settings.page = .agentClients
-		case .clientCollapsed, .clientExpanded, .clientBottom:
+		case .clientCollapsed, .clientExpanded, .clientBottom, .clientAllProfiles:
 			state.settings.selectedAgentClientID = claude.id
 			state.settings.page = .agentClient
 		}
@@ -436,6 +448,10 @@ internal struct SettingsSnapshotTests {
 		case clientCollapsed = "client-collapsed"
 		case clientExpanded = "client-expanded"
 		case clientBottom = "client-bottom"
+
+		/// DEV-1428: a client given All profiles, with one profile on a preset of its own.
+		case clientsByProfile = "clients-by-profile"
+		case clientAllProfiles = "client-all-profiles"
 
 		/// How far the pane or page is scrolled, from its top.
 		internal var offset: CGFloat? {

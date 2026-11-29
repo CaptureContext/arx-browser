@@ -47,6 +47,26 @@ extension AppFeature.State {
 			.map(\.0.id)
 		guard !changed.isEmpty, (try? updated.validate()) != nil else { return .none }
 
+		// A 15-minute pass was given under the old presets: it ends with them wherever a profile
+		// the client already reached now gives it something else, as Stop ends it. A profile it
+		// only gains, such as one created under All profiles, leaves the pass alone, and so does
+		// a headless run's grant, which lasts for the run.
+		@Dependency(\.date.now)
+		var now
+		for index in updated.clients.indices where changed.contains(updated.clients[index].id) {
+			let client = updated.clients[index]
+			guard
+				case .temporary = automation.mutationGrant(for: client, now: now),
+				let old = before.clients.first(where: { $0.id == client.id })
+			else { continue }
+
+			let was = before.grantsByProfile(of: old, developerMode: developerModeWas ?? settings.general.developerModeEnabled)
+			let grants = updated.grantsByProfile(of: client, developerMode: settings.general.developerModeEnabled)
+			if was.contains(where: { profile, grant in grants[profile].map { $0 != grant } ?? false }) {
+				updated.clients[index].mutationGrantUntil = nil
+			}
+		}
+
 		automationPreferences = updated
 		return .send(.automation(.event(.presetGrantsChanged(changed))))
 	}

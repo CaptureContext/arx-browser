@@ -181,7 +181,8 @@ public struct AutomationClient: Codable, Equatable, Identifiable, Sendable {
 	public var isPaused: Bool
 
 	/// Whether `capabilities` and `approvalPolicy` come from the presets in Settings (DEV-1421):
-	/// the most careful preset among the profiles `scopes` reach, kept current as the presets,
+	/// the widest preset among the profiles `scopes` reach, which each profile's own then caps
+	/// per action (DEV-1428), kept current as the presets,
 	/// the scopes or developer mode change. Off for a hand-made grant, which nothing but the
 	/// person changes; every client saved before presets is one.
 	public var followsPresets: Bool

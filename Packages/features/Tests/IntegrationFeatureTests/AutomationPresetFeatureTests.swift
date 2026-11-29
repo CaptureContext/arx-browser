@@ -312,6 +312,26 @@ internal struct AutomationPresetFeatureTests {
 		#expect(!seen.capabilities.contains(.browserAdmin))
 	}
 
+	/// A 15-minute pass was given under the old presets: a profile it reached getting more
+	/// careful ends it, as Stop does, and a change that leaves its profiles as they were doesn't.
+	@Test
+	internal func aMoreCarefulProfileEndsAFifteenMinutePass() async throws {
+		let until = Date(timeIntervalSince1970: 100 + 600)
+		var inWork = client(1, capabilities: Self.everything, policy: .alwaysAsk, scopes: [.profile(work)])
+		inWork.mutationGrantUntil = until
+		var inPersonal = client(2, capabilities: Self.everything, policy: .alwaysAsk, scopes: [.profile(personal)])
+		inPersonal.mutationGrantUntil = until
+		let store = store(clients: [inWork, inPersonal], preset: .full)
+
+		await store.send(.automation(.ui(.profilePreset(work, .askFirst))))
+		await store.receive(\.automation.event.presetGrantsChanged, [inWork.id])
+		await store.finish()
+
+		let clients = store.state.automationPreferences.clients
+		#expect(clients[0].mutationGrantUntil == nil)
+		expectNoDifference(clients[1].mutationGrantUntil, until)
+	}
+
 	/// A request is judged by the profile its target was in when it arrived, so a result for a
 	/// tab it closed isn't refused as if it were app-wide; and a sign-in's status and cancel,
 	/// which name no tab, belong to the handoff's profile.

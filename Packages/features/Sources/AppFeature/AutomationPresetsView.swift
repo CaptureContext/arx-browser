@@ -3,11 +3,11 @@ import BrowserCore
 import SwiftUI
 import _ComposableArchitecture
 
-/// Local assistants › Permission presets (DEV-1421): the preset for all profiles, and a button
+/// Settings › MCP › Permission presets (DEV-1421): the preset for all profiles, and a button
 /// that puts every client on the presets. Each profile's own preset is in its settings.
 ///
-/// The person's own security decision: the sheet is the `automation` destination, a `user` row
-/// in `SettingsRowIndex.swift`, and `browser_settings` has no key or section for it.
+/// The person's own security decision: `agentPresets` is a `user` row in `SettingsRowIndex.swift`,
+/// and `browser_settings` has no key or section for it.
 internal struct AutomationPresetsSection: View {
 	internal let store: StoreOf<AppFeature>
 
