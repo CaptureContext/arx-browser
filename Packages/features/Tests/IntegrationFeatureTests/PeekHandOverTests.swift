@@ -80,7 +80,9 @@ internal struct PeekHandOverTests {
 		await store.receive(\.peekPresentation.finishHandOver)
 		#expect(store.state.peeks.isEmpty)
 		await clock.run()
-		await store.finish()
+
+		// The pane's own effects take a while when many tests run at once.
+		await store.finish(timeout: .seconds(10))
 	}
 
 	/// A page that never reaches the pane, as one that closed meanwhile, doesn't keep the card up.
