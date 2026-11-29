@@ -140,12 +140,14 @@ private struct SettingsShortcutCommandPanel: View {
 			}
 		}
 
-		// No shortcut, nothing to resolve.
+		// No shortcut, nothing to resolve. With one, the alias follows the conflict's choice with no
+		// line between them (29 Nov 2026): both are about how the command is reached.
 		if !shortcuts.isEmpty {
 			Divider()
 			conflictResolution
+		} else {
+			Divider()
 		}
-		Divider()
 		alias
 		if command == .littleArx {
 			Divider()
