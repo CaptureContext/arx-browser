@@ -51,6 +51,18 @@ public struct ViewerView: View {
 	@SwiftUI.State
 	private var dragFractions: [Double]?
 
+	/// Counts the page's resizes while it's split, which is when the panes and the dividers are
+	/// laid out from its size: each one renders them again. A count, not the size, so a size the
+	/// page had before it was last split still renders.
+	@SwiftUI.State
+	private var splitResizes: Int
+
+	/// The page's size as it changes. A pane alone doesn't use it, so a resize of an unsplit page,
+	/// as on each frame of the Library's slide with live resize on, renders no pane again
+	/// (29 Nov 2026): each `ViewerItemView` takes new closures, so it can't be skipped as unchanged.
+	@SwiftUI.State
+	private var measuredSize: UnrenderedValue<CGSize>
+
 	public init(
 		store: StoreOf<ViewerFeature>,
 		surface: BrowserSurfaceClient,
@@ -76,6 +88,8 @@ public struct ViewerView: View {
 		self.deviceCapture = deviceCapture
 		self.onDeveloperHeader = onDeveloperHeader
 		self._dragFractions = .init(initialValue: nil)
+		self._splitResizes = .init(initialValue: 0)
+		self._measuredSize = .init(initialValue: .init(.zero))
 	}
 
 	private var fractions: [Double] {
@@ -84,10 +98,15 @@ public struct ViewerView: View {
 	}
 
 	public var body: some View {
-		GeometryReader { geometry in
-			paneStack(size: geometry.size)
-		}
-		.coordinateSpace(name: "split-view")
+		paneStack(size: splitSize)
+
+			// Takes the size offered, as the page shrinks too, whatever the panes' extents were.
+			.frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
+			.onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+				measuredSize.value = size
+				if store.isSplit { splitResizes &+= 1 }
+			}
+			.coordinateSpace(name: "split-view")
 		.overlay {
 			SplitDropZones(
 				draggedTabID: draggedTabID,
@@ -108,6 +127,13 @@ public struct ViewerView: View {
 		}
 	}
 
+	/// The size the split's panes are laid out at: measured, current as the page splits too. Reading
+	/// the count renders the panes again when a split page resizes.
+	private var splitSize: CGSize {
+		_ = splitResizes
+		return measuredSize.value
+	}
+
 	private func paneStack(size: CGSize) -> some View {
 		let horizontal = store.orientation == .horizontal
 		let length = horizontal ? size.width : size.height
@@ -120,7 +146,8 @@ public struct ViewerView: View {
 		return layout {
 			ForEach(panes, id: \.element.id) { index, pane in
 				if index > 0 { divider(after: index - 1, length: length, horizontal: horizontal) }
-				let extent: CGFloat? = isSplit ? extents[safe: index].map { CGFloat($0) } : nil
+				// Until the page is measured, the panes share it evenly.
+				let extent: CGFloat? = isSplit && length > 0 ? extents[safe: index].map { CGFloat($0) } : nil
 				paneView(pane)
 					.frame(
 						width: horizontal ? extent : nil,

@@ -249,6 +249,130 @@
       },
       "shouldTranslate": false
     },
+    "featureFlags.pageLiveResize": {
+      "comment": "Settings › Advanced › Feature Flags: the name of the ARX_PAGE_LIVE_RESIZE flag.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page Resizes with the Sidebar"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page Resizes with the Sidebar"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page Resizes with the Sidebar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page Resizes with the Sidebar"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page Resizes with the Sidebar"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page Resizes with the Sidebar"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page Resizes with the Sidebar"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page Resizes with the Sidebar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page Resizes with the Sidebar"
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
+    "featureFlags.pageLiveResizeDetail": {
+      "comment": "Settings › Advanced › Feature Flags: what the ARX_PAGE_LIVE_RESIZE flag does.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As the Library slides open or shut beside a docked sidebar, the page narrows or widens with it. Off, the page slides at one size and changes size when the slide ends."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As the Library slides open or shut beside a docked sidebar, the page narrows or widens with it. Off, the page slides at one size and changes size when the slide ends."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As the Library slides open or shut beside a docked sidebar, the page narrows or widens with it. Off, the page slides at one size and changes size when the slide ends."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As the Library slides open or shut beside a docked sidebar, the page narrows or widens with it. Off, the page slides at one size and changes size when the slide ends."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As the Library slides open or shut beside a docked sidebar, the page narrows or widens with it. Off, the page slides at one size and changes size when the slide ends."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As the Library slides open or shut beside a docked sidebar, the page narrows or widens with it. Off, the page slides at one size and changes size when the slide ends."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As the Library slides open or shut beside a docked sidebar, the page narrows or widens with it. Off, the page slides at one size and changes size when the slide ends."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As the Library slides open or shut beside a docked sidebar, the page narrows or widens with it. Off, the page slides at one size and changes size when the slide ends."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As the Library slides open or shut beside a docked sidebar, the page narrows or widens with it. Off, the page slides at one size and changes size when the slide ends."
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
     "featureFlags.peekPinchExpand": {
       "comment": "Settings › Advanced › Feature Flags: the name of the ARX_PEEK_PINCH_EXPAND flag.",
       "extractionState": "manual",

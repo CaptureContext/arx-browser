@@ -9,6 +9,11 @@ public struct BrowserSidebarLayout<Sidebar: View, Page: View>: View {
 	private let keepsSidebarRevealed: Bool
 	private let libraryFillsWindow: Bool
 	private let chromeIsTranslucent: Bool
+
+	/// The docked page's width follows the Library's slide on every frame, rather than changing
+	/// at rest (`PageLiveResize`).
+	private let pageFollowsLibrary: Bool
+
 	private let onWidthCommitted: (Double) -> Void
 	private let sidebar: Sidebar
 	private let page: Page
@@ -76,6 +81,7 @@ public struct BrowserSidebarLayout<Sidebar: View, Page: View>: View {
 		libraryMotion: SidebarLibraryMotion = .init(),
 		libraryFillsWindow: Bool = false,
 		chromeIsTranslucent: Bool = false,
+		pageFollowsLibrary: Bool = PageLiveResize.isEnabled,
 		width: Double = BrowserSidebarWidth.standard,
 		onWidthCommitted: @escaping (Double) -> Void = { _ in },
 		@ViewBuilder sidebar: () -> Sidebar,
@@ -87,6 +93,7 @@ public struct BrowserSidebarLayout<Sidebar: View, Page: View>: View {
 		self.libraryMotion = libraryMotion
 		self.libraryFillsWindow = libraryFillsWindow
 		self.chromeIsTranslucent = chromeIsTranslucent
+		self.pageFollowsLibrary = pageFollowsLibrary
 		self.onWidthCommitted = onWidthCommitted
 		self._width = .init(initialValue: width)
 		self.sidebar = sidebar()
@@ -110,10 +117,16 @@ public struct BrowserSidebarLayout<Sidebar: View, Page: View>: View {
 			page
 				.frame(maxWidth: .infinity, maxHeight: .infinity)
 
-				// Its width changes only at rest; past the window's far edge it's clipped.
-				.padding(edge == .leading ? .trailing : .leading, pagePlacement.narrowing)
+				// Its width changes at rest, or with live resize by as much as it moves on the way,
+				// so its far edge stays at the window's. Past that edge it's clipped.
+				.modifier(SidebarLibraryNarrowing(
+					motion: libraryMotion,
+					edges: edge == .leading ? .trailing : .leading,
+					base: pagePlacement.narrowing,
+					travel: pageNarrowingTravel
+				))
 
-				// Slides with the sidebar, and out under the Spaces overview, at one size.
+				// Slides with the sidebar, and out under the Spaces overview.
 				.modifier(SidebarLibraryOffset(
 					motion: libraryMotion,
 					start: .init(width: direction * pagePlacement.offset, height: 0),
@@ -237,11 +250,27 @@ public struct BrowserSidebarLayout<Sidebar: View, Page: View>: View {
 		return direction * (expandedWidth - width)
 	}
 
+	/// How much narrower the page gets for each unit of the Library's progress, on the way: as
+	/// much as it moves, with live resize on and the Library opening beside a page sized for the
+	/// dock. A pin or unpin mid-slide resizes it as it does without live resize. The Spaces
+	/// overview covers the page, which slides out under it at one size.
+	private var pageNarrowingTravel: CGFloat {
+		guard
+			pageFollowsLibrary,
+			!libraryFillsWindow,
+			isPageSizedForDock,
+			libraryMotion.phase != .open
+		else { return 0 }
+
+		return expandedWidth - width
+	}
+
 	/// The page's inset beside the docked sidebar. It changes only at rest: the sidebar's width
 	/// with the Library shut, the Library panel's once it's fully open. While the Library slides,
-	/// the page keeps its size and only moves (drawn at `currentWidth`), so the page isn't
-	/// resized and laid out again on every frame of the slide, which held it to about 8 frames a
-	/// second on a real site (26 Nov 2026). Past the window's edge it's clipped.
+	/// the page keeps this inset and moves (drawn at `currentWidth`), so the page isn't resized
+	/// and laid out again on every frame of the slide, which held it to about 8 frames a second
+	/// on a real site (26 Nov 2026); with live resize on, `SidebarLibraryNarrowing` narrows it on
+	/// purpose. Past the window's edge it's clipped.
 	internal nonisolated static func pageInset(
 		libraryProgress: CGFloat,
 		sidebarWidth: CGFloat,
@@ -486,6 +515,46 @@ internal struct SidebarPagePlacement: Equatable {
 	) {
 		self.narrowing = narrowing
 		self.offset = offset
+	}
+}
+
+/// Narrows what it wraps on `edges` by `base`, plus `travel` for each unit of the Library's
+/// progress, read here so that a frame of the slide renders this modifier alone: the page it wraps
+/// is laid out again at each width, which is the point (`PageLiveResize`). Without
+/// `travel` it doesn't read the progress, and the slide doesn't render it.
+///
+/// `base` and `travel` animate as one, as `SidebarLibraryOffset`'s do: as a close sets out, one
+/// takes from the other what it gives, so the width stays where it was whatever the transaction.
+internal struct SidebarLibraryNarrowing: ViewModifier, Animatable {
+	private let motion: SidebarLibraryMotion
+	private let edges: Edge.Set
+	private var base: CGFloat
+	private var travel: CGFloat
+
+	internal nonisolated var animatableData: AnimatablePair<CGFloat, CGFloat> {
+		get { .init(base, travel) }
+		set {
+			base = newValue.first
+			travel = newValue.second
+		}
+	}
+
+	internal init(
+		motion: SidebarLibraryMotion,
+		edges: Edge.Set,
+		base: CGFloat,
+		travel: CGFloat
+	) {
+		self.motion = motion
+		self.edges = edges
+		self.base = base
+		self.travel = travel
+	}
+
+	internal func body(content: Content) -> some View {
+		let _ = RenderTrace.body("SidebarLibraryMotion")
+		let narrowing: CGFloat = travel == 0 ? base : base + travel * motion.progress
+		content.padding(edges, narrowing)
 	}
 }
 
