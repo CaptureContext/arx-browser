@@ -91,8 +91,7 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 	/// of moving to a WebKit page (DEV-1144).
 	case fairPlayInChromium = "ARX_FAIRPLAY_IN_CHROMIUM"
 
-	/// Sidebar row details: the close button on hover, bold folder titles, light folders
-	/// (DEV-1161).
+	/// Sidebar row details: the close button on hover and light folders (DEV-1161).
 	case sidebarRowPolish = "ARX_SIDEBAR_ROW_POLISH"
 
 	/// The URL bar's buttons and other buttons inside a control draw only a darker shape under

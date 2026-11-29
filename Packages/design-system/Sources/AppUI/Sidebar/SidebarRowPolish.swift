@@ -3,8 +3,9 @@ import Foundation
 import SwiftUI
 
 /// Sidebar rows (17 Nov): a tab's close button takes room only while the row is
-/// hovered, sits closer to the title and shows its shape on the selected row too; folder titles
-/// are bold, and folders draw a light body in an accent outline. On by default, as every flag is
+/// hovered, sits closer to the title and shows its shape on the selected row too, and folders
+/// draw a light body in an accent outline. Folder titles were bold with it until 29 Nov 2026;
+/// they're medium either way now. On by default, as every flag is
 /// for the beta. `ARX_SIDEBAR_ROW_POLISH` set to `0`, `false`, `no` or `off` brings back the
 /// earlier rows.
 public enum SidebarRowPolish {

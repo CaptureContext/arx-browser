@@ -713,9 +713,9 @@ public struct SidebarRow: View {
 		}
 	}
 
+	/// A folder's title is medium (29 Nov 2026); polished rows had it bold.
 	private var titleWeight: Font.Weight {
-		guard item.isFolder else { return .regular }
-		return polish ? .bold : .medium
+		item.isFolder ? .medium : .regular
 	}
 
 	private var tabAction: SidebarItem.TabAction { item.tabAction(isSelected: selected) }
