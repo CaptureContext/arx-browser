@@ -269,6 +269,54 @@ internal struct AutomationRoutingTests {
 		#expect(AutomationFailure.crossProfileTransferUnsupported.message?.contains("move it") == true)
 	}
 
+	/// DEV-1428: a batch approved an `openTab` in its source profile; routed into a profile whose
+	/// own preset asks first, the step is decided again there and waits for the person.
+	@Test
+	internal func aBatchStepRoutedIntoAnAskFirstProfileAsksAgain() async throws {
+		var state = fixture()
+		let work = Profile(id: .init(rawValue: UUID(90)), name: "Work")
+		let office = Space(id: .init(rawValue: UUID(91)), profileID: work.id, name: "Office")
+		state.workspace.profiles.append(work)
+		state.workspace.spaces.append(office)
+		state.main.sidebar.organization = state.workspace
+		state.automationPreferences.clients[0].scopes.append(.space(office.id, profileID: work.id))
+		state.automationPreferences.clients[0].capabilities = AutomationPreset.full.capabilities(developerMode: false)
+		state.automationPreferences.clients[0].approvalPolicy = .never
+		state.automationPreferences.clients[0].mutationGrantUntil = nil
+		state.automationPreferences.setPresetOverride(.askFirst, for: work.id)
+		state.settings.$routingPreferences.withLock { $0 = .init(
+			rules: [rule(to: .space(office.id))],
+			fallback: .init(scope: .currentSpace, mode: .mainBrowser)
+		) }
+		let command = try command(route: true, state: state)
+		let request = AutomationRequest(id: UUID(84), clientID: UUID(80), sessionID: UUID(81), operation: .command(command))
+		var pending = AutomationState.Pending(request: request, grantRevision: UUID(82))
+		pending.approved = true
+		pending.batchAskedUser = false
+		state.automation.pending[request.id] = pending
+		state.bindAutomationProfiles(of: request)
+		let tabs = state.workspace.tabs.count
+		let responses = LockIsolated<[AutomationResult]>([])
+
+		let store = Store(initialState: state) { AppFeature() } withDependencies: {
+			$0.uuid = .incrementing
+			$0.date.now = Date(timeIntervalSince1970: 100)
+			$0.automationControl.respond = { _, value in responses.withValue { $0.append(value) } }
+			$0.automationControl.authorize = { _ in true }
+			$0.browserEngine.snapshot = { _ in nil }
+			$0.browserEngine.openAuthorized = { _, authorize in
+				guard authorize() else { throw AutomationFailure.denied }
+			}
+			$0.browserEngine.open = { _ in }
+			$0.browserEngine.events = { _ in .finished }
+			$0.browserSurface = .init(attach: { _, _ in }, detach: { _ in })
+		}
+		await store.send(.automation(.event(.inspected(request.id, [:])))).finish()
+		expectNoDifference(responses.value, [])
+		expectNoDifference(store.automation.pending[request.id]?.awaitingApproval, true)
+		expectNoDifference(store.workspace.tabs.count, tabs)
+	}
+
 	// MARK: - Fixture
 
 	private func fixture() -> AppFeature.State {

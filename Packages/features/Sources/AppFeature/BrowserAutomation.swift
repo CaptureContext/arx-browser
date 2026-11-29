@@ -429,8 +429,18 @@ internal struct BrowserAutomation {
 							clientID: pending.request.clientID,
 							snapshots: snapshots
 						)
+						let source = state.automationProfiles(of: pending.request.operation)
 						pending.request.operation = .command(routed.command)
 						pending.route = routed.route
+
+						// A batch approved this step where it was (DEV-1428). Routed into a profile it
+						// wasn't in, it is decided again under both presets, as a request on its own is.
+						let destination = state.automationProfiles(of: pending.request.operation)
+						if pending.batchAskedUser != nil, !destination.isSubset(of: source) {
+							pending.approved = false
+							pending.approvalExpiresAt = nil
+							pending.batchAskedUser = nil
+						}
 					} catch {
 						return finish(id, result: .failure(error), state: &state)
 					}
