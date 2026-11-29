@@ -5,7 +5,7 @@ import SwiftUI
 internal struct SidebarToolbar: View {
 	/// Read only by the navigation buttons, so a page's loads re-render nothing else.
 	private let navigation: () -> SidebarNavigation
-	private let libraryProgress: CGFloat
+	private let libraryMotion: SidebarLibraryMotion?
 	private let isLibraryOpen: Bool
 	private let profileName: String?
 	private let profileMenu: (() -> AnyView)?
@@ -17,14 +17,14 @@ internal struct SidebarToolbar: View {
 
 	internal init(
 		navigation: @escaping () -> SidebarNavigation,
-		libraryProgress: CGFloat = 0,
+		libraryMotion: SidebarLibraryMotion? = nil,
 		isLibraryOpen: Bool = false,
 		profileName: String? = nil,
 		profileMenu: (() -> AnyView)? = nil,
 		toggleSidebar: @escaping () -> Void
 	) {
 		self.navigation = navigation
-		self.libraryProgress = libraryProgress
+		self.libraryMotion = libraryMotion
 		self.isLibraryOpen = isLibraryOpen
 		self.profileName = profileName
 		self.profileMenu = profileMenu
@@ -36,13 +36,17 @@ internal struct SidebarToolbar: View {
 	private var isFullScreen
 
 	internal var body: some View {
+		let _ = RenderTrace.body("SidebarToolbar")
 		HStack(spacing: BrowserMetrics.Toolbar.spacing) {
 			// In full screen the controls go back to the title bar macOS reveals at the top edge, over
 			// the page, and their space closes (DEV-912).
 			if !isFullScreen {
 				BrowserWindowControls()
 					.frame(width: BrowserMetrics.Toolbar.windowControlsWidth, height: BrowserMetrics.Toolbar.height)
-					.offset(y: BrowserMetrics.Library.windowControlsDrop * libraryProgress)
+					.modifier(SidebarLibraryOffset(
+						motion: libraryMotion,
+						travel: .init(width: 0, height: BrowserMetrics.Library.windowControlsDrop)
+					))
 					.transition(.opacity)
 			}
 			controls
@@ -80,8 +84,8 @@ internal struct SidebarToolbar: View {
 			Spacer(minLength: 0)
 			SidebarNavigationControls(navigation: navigation)
 		}
-		.modifier(SidebarLibraryTransition(
-			progress: libraryProgress,
+		.modifier(SidebarLibraryMotionTransition(
+			motion: libraryMotion,
 			range: 0...0.3,
 			travel: 0,
 			isOutgoing: true

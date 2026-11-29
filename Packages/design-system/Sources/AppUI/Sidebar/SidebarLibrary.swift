@@ -6,27 +6,128 @@ import SwiftUI
 public struct SidebarLibrary {
 	public var isOpen: Bool
 
-	/// 0 shows the spaces and 1 the Library. A swipe drives it directly, so it can rest between them.
-	public var progress: Binding<CGFloat>
+	/// How far the Library has slid over the spaces. A swipe drives it directly, so it can rest
+	/// between them.
+	public var motion: SidebarLibraryMotion
 	public var sections: [LibrarySection]
 	public var selection: LibrarySection?
 	public var setOpen: (Bool) -> Void
 	public var select: (LibrarySection) -> Void
 
+	/// A Library that stays where `progress` puts it, as previews and snapshots show it.
+	@MainActor
 	public init(
 		isOpen: Bool,
-		progress: Binding<CGFloat>,
+		progress: CGFloat,
+		sections: [LibrarySection],
+		selection: LibrarySection?,
+		setOpen: @escaping (Bool) -> Void,
+		select: @escaping (LibrarySection) -> Void
+	) {
+		self.init(
+			isOpen: isOpen,
+			motion: .init(progress: progress),
+			sections: sections,
+			selection: selection,
+			setOpen: setOpen,
+			select: select
+		)
+	}
+
+	public init(
+		isOpen: Bool,
+		motion: SidebarLibraryMotion,
 		sections: [LibrarySection],
 		selection: LibrarySection?,
 		setOpen: @escaping (Bool) -> Void,
 		select: @escaping (LibrarySection) -> Void
 	) {
 		self.isOpen = isOpen
-		self.progress = progress
+		self.motion = motion
 		self.sections = sections
 		self.selection = selection
 		self.setOpen = setOpen
 		self.select = select
+	}
+}
+
+/// How far the Library has slid over the spaces, which the track's driver sets on every frame of
+/// the slide (29 Nov 2026).
+///
+/// The progress used to be state at the top of the window, so each frame of the slide ran the
+/// sidebar's layout, the pager and the toolbar, handed every slid layer's hosting view its content
+/// again and laid the sidebar out at a new width: the slide redrew on about one frame in four.
+/// Now only the small modifiers that draw the slide read `progress`, and what's built and laid out
+/// above them reads `phase`, which changes as the slide sets out and once it comes to rest.
+@MainActor
+@Observable
+public final class SidebarLibraryMotion {
+	/// Where the slide stands, as what's mounted and laid out sees it.
+	public enum Phase: Equatable, Sendable {
+		/// The spaces show, and nothing of the Library.
+		case shut
+
+		/// On its way, under the fingers or the spring, or held between the ends.
+		case sliding
+
+		/// The Library shows, and nothing of the spaces.
+		case open
+
+		/// Where a slide that has come to rest at `progress` stands.
+		public init(progress: CGFloat) {
+			if progress <= 0 {
+				self = .shut
+			} else if progress >= 1 {
+				self = .open
+			} else {
+				self = .sliding
+			}
+		}
+	}
+
+	/// 0 shows the spaces and 1 the Library. Read only where the slide is drawn, in a modifier of
+	/// its own (`SidebarLibraryOffset`, `SidebarLibraryMotionTransition`): whatever reads it runs
+	/// on every frame of the slide.
+	public private(set) var progress: CGFloat
+
+	/// Changes only as a slide sets out from either end and once it rests, never on a frame
+	/// between, however the fingers rock at an end.
+	public private(set) var phase: Phase
+
+	/// `progress`, for code that runs while a body is built, such as an initializer, or in an
+	/// event handler, and mustn't follow every frame of the slide.
+	@ObservationIgnored
+	public private(set) var untrackedProgress: CGFloat
+
+	public init(progress: CGFloat = 0) {
+		self.progress = progress
+		self.phase = .init(progress: progress)
+		self.untrackedProgress = progress
+	}
+
+	/// Moves the slide to `progress`. Until it rests, it leaves an end only once it has moved
+	/// off it, and reaches one only when it rests there.
+	public func set(
+		_ progress: CGFloat,
+		isAtRest: Bool
+	) {
+		if self.progress != progress {
+			self.progress = progress
+			self.untrackedProgress = progress
+		}
+		let phase: Phase = isAtRest ? .init(progress: progress) : Self.moving(from: self.phase, to: progress)
+		if self.phase != phase { self.phase = phase }
+	}
+
+	private static func moving(
+		from phase: Phase,
+		to progress: CGFloat
+	) -> Phase {
+		switch phase {
+		case .shut where progress <= 0: .shut
+		case .open where progress >= 1: .open
+		default: .sliding
+		}
 	}
 }
 
@@ -132,6 +233,81 @@ internal struct SidebarLibraryTransition: ViewModifier, Animatable {
 	}
 }
 
+/// `SidebarLibraryTransition` at the slide's progress, read here so that a frame of the slide
+/// renders this modifier alone and nothing it wraps.
+internal struct SidebarLibraryMotionTransition: ViewModifier {
+	private let motion: SidebarLibraryMotion?
+	private let range: ClosedRange<CGFloat>
+	private let travel: CGFloat
+	private let hiddenScale: CGFloat
+	private let isOutgoing: Bool
+	private let reducesMotion: Bool
+
+	internal init(
+		motion: SidebarLibraryMotion?,
+		range: ClosedRange<CGFloat>,
+		travel: CGFloat,
+		hiddenScale: CGFloat = 1,
+		isOutgoing: Bool = false,
+		reducesMotion: Bool = false
+	) {
+		self.motion = motion
+		self.range = range
+		self.travel = travel
+		self.hiddenScale = hiddenScale
+		self.isOutgoing = isOutgoing
+		self.reducesMotion = reducesMotion
+	}
+
+	internal func body(content: Content) -> some View {
+		let _ = RenderTrace.body("SidebarLibraryMotion")
+		content.modifier(SidebarLibraryTransition(
+			progress: motion?.progress ?? 0,
+			range: range,
+			travel: travel,
+			hiddenScale: hiddenScale,
+			isOutgoing: isOutgoing,
+			reducesMotion: reducesMotion
+		))
+	}
+}
+
+/// Moves what it wraps by `start` plus `travel` for each unit of the slide's progress, read here
+/// so that a frame of the slide renders this modifier alone and lays nothing out. `start` and
+/// `travel` animate, so a pin or unpin that changes them mid-slide moves the page smoothly.
+internal struct SidebarLibraryOffset: ViewModifier, Animatable {
+	private let motion: SidebarLibraryMotion?
+	private var start: CGSize
+	private var travel: CGSize
+
+	internal nonisolated var animatableData: AnimatablePair<CGSize.AnimatableData, CGSize.AnimatableData> {
+		get { .init(start.animatableData, travel.animatableData) }
+		set {
+			start.animatableData = newValue.first
+			travel.animatableData = newValue.second
+		}
+	}
+
+	internal init(
+		motion: SidebarLibraryMotion?,
+		start: CGSize = .zero,
+		travel: CGSize
+	) {
+		self.motion = motion
+		self.start = start
+		self.travel = travel
+	}
+
+	internal func body(content: Content) -> some View {
+		let _ = RenderTrace.body("SidebarLibraryMotion")
+		let progress: CGFloat = motion?.progress ?? 0
+		content.offset(
+			x: start.width + travel.width * progress,
+			y: start.height + travel.height * progress
+		)
+	}
+}
+
 /// One solid page: it enters from the left, so its rail is the last thing to arrive.
 internal struct SidebarLibraryPage<Panel: View>: View {
 	private let library: SidebarLibrary
@@ -146,6 +322,7 @@ internal struct SidebarLibraryPage<Panel: View>: View {
 	}
 
 	internal var body: some View {
+		let _ = RenderTrace.body("SidebarLibraryPage")
 		HStack(spacing: 0) {
 			rail
 			panelColumn

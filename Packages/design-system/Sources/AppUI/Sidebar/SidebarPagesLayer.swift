@@ -146,6 +146,7 @@ internal struct SidebarSlidLayer<Content: View>: NSViewRepresentable {
 		_ view: SidebarSlidLayerView,
 		context: Context
 	) {
+		RenderTrace.body("SidebarSlidLayer.update")
 		let environment: EnvironmentValues = context.environment
 		let isFitted: Bool = if case .fitted = size { true } else { false }
 		view.host.rootView = AnyView(

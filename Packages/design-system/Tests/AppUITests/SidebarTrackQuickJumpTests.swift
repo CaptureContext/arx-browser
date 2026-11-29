@@ -118,7 +118,7 @@ internal struct SidebarTrackQuickJumpTests {
 		driver.handlers = .init(
 			isEnabled: true,
 			reduceMotion: false,
-			progressChanged: { _ in },
+			progressChanged: { _, _ in },
 			committed: { _, index in commits.append(index) },
 			tracked: { _ in tracked += 1 },
 			landing: { landings.append($0) }
@@ -241,7 +241,7 @@ internal struct SidebarTrackQuickJumpTests {
 		driver.handlers = .init(
 			isEnabled: true,
 			reduceMotion: false,
-			progressChanged: { _ in },
+			progressChanged: { _, _ in },
 			committed: { _, index in commits.append(index) },
 			landing: { landings.append($0) },
 			willSlide: { built.append($0) }
@@ -282,7 +282,7 @@ internal struct SidebarTrackQuickJumpTests {
 			driver.handlers = .init(
 				isEnabled: true,
 				reduceMotion: reduceMotion,
-				progressChanged: { _ in },
+				progressChanged: { _, _ in },
 				committed: { _, _ in },
 				landing: { landings.append($0) }
 			)
@@ -338,7 +338,7 @@ internal struct SidebarTrackQuickJumpTests {
 		driver.handlers = .init(
 			isEnabled: true,
 			reduceMotion: false,
-			progressChanged: { _ in },
+			progressChanged: { _, _ in },
 			committed: { _, _ in }
 		)
 		driver.attach(surface)
@@ -379,7 +379,7 @@ internal struct SidebarTrackQuickJumpTests {
 		driver.handlers = .init(
 			isEnabled: true,
 			reduceMotion: false,
-			progressChanged: { progress.append($0) },
+			progressChanged: { value, _ in progress.append(value) },
 			committed: { _, _ in }
 		)
 		driver.attach(surface)
