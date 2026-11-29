@@ -79,6 +79,58 @@ internal struct SidebarFolderFoldingTests {
 		)
 	}
 
+	/// DEV-1418: a closing folder's rows fold as one sheet, each knowing its place in it; the tab
+	/// it keeps showing is counted, and stays whole.
+	@Test
+	internal func aClosingFoldersRowsAreOneBlock() {
+		let rows = SidebarTreeRow.flatten(
+			[Self.above, Self.folder, Self.below],
+			revealing: [Self.two.id],
+			folding: [Self.folder.id]
+		)
+		expectNoDifference(rows.map(\.block), [
+			nil,
+			nil,
+			.init(index: 0, count: 4),
+			.init(index: 1, count: 4),
+			.init(index: 2, count: 4),
+			.init(index: 3, count: 4),
+			nil,
+		])
+	}
+
+	/// An opening folder's rows are one sheet too, the rows of an open folder inside it included,
+	/// in the same places as when it closes, so opening it again mid-fold carries on.
+	@Test
+	internal func anOpeningFoldersRowsAreOneBlock() {
+		var open = Self.folder
+		open.isExpanded = true
+		let rows = SidebarTreeRow.flatten([Self.above, open, Self.below], unfolding: [open.id, Self.inner.id])
+		expectNoDifference(rows.map(\.block), [
+			nil,
+			nil,
+			.init(index: 0, count: 4),
+			.init(index: 1, count: 4),
+			.init(index: 2, count: 4),
+			.init(index: 3, count: 4),
+			nil,
+		])
+		expectNoDifference(
+			rows.map(\.block),
+			SidebarTreeRow.flatten([Self.above, Self.folder, Self.below], folding: [Self.folder.id]).map(\.block)
+		)
+	}
+
+	/// Rows that aren't opening or closing stand on their own, as do a folder's once it's open.
+	@Test
+	internal func settledRowsAreInNoBlock() {
+		var open = Self.folder
+		open.isExpanded = true
+		#expect(SidebarTreeRow.flatten([Self.above, open, Self.below]).allSatisfy { $0.block == nil })
+		#expect(SidebarTreeRow.flatten([Self.above, open, Self.below], folding: [open.id]).allSatisfy { $0.block == nil })
+		#expect(SidebarTreeRow.flatten([Self.above, Self.folder, Self.below], unfolding: [Self.folder.id]).allSatisfy { $0.block == nil })
+	}
+
 	@Test
 	internal func theOpenFoldersAreFoundAtEveryDepth() {
 		var open = Self.folder

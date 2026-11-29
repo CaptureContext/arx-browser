@@ -17,18 +17,24 @@ internal struct SidebarTreeRow: Identifiable {
 	/// VoiceOver.
 	internal let isFolded: Bool
 
+	/// The row's place among the rows of a folder that is opening or closing, which come and go
+	/// as one sheet (DEV-1418). Nil for a row that comes or goes on its own.
+	internal let block: SidebarRowBlock?
+
 	internal init(
 		item: SidebarItem,
 		depth: Int,
 		isPartlyRevealed: Bool = false,
 		shownParentID: SidebarItem.ID? = nil,
-		isFolded: Bool = false
+		isFolded: Bool = false,
+		block: SidebarRowBlock? = nil
 	) {
 		self.item = item
 		self.depth = depth
 		self.isPartlyRevealed = isPartlyRevealed
 		self.shownParentID = shownParentID
 		self.isFolded = isFolded
+		self.block = block
 	}
 
 	internal var id: SidebarItem.ID { item.id }
@@ -40,18 +46,28 @@ internal struct SidebarTreeRow: Identifiable {
 	///     still shows it, and only it, one level in (DEV-1110).
 	///   - folding: folders that are closing. A collapsed one still lists the rows it showed
 	///     open, folded, around the ones it keeps showing (DEV-1249).
+	///   - unfolding: folders that are opening. An expanded one's rows open as one sheet, as a
+	///     closing one's fold (DEV-1418); the outermost folder in motion decides.
 	internal static func flatten(
 		_ items: [SidebarItem],
 		depth: Int = 0,
 		revealing revealed: Set<SidebarItem.ID> = [],
-		folding: Set<SidebarItem.ID> = []
+		folding: Set<SidebarItem.ID> = [],
+		unfolding: Set<SidebarItem.ID> = []
 	) -> [Self] {
 		items.flatMap { item in
 			guard item.isFolder else { return [Self(item: item, depth: depth)] }
 
 			if item.isExpanded {
+				let rows: [Self] = flatten(
+					item.children,
+					depth: depth + 1,
+					revealing: revealed,
+					folding: folding,
+					unfolding: unfolding
+				)
 				return [Self(item: item, depth: depth)]
-				+ flatten(item.children, depth: depth + 1, revealing: revealed, folding: folding)
+				+ (unfolding.contains(item.id) ? asOneBlock(rows) : rows)
 			}
 
 			let shown: [Self] = revealedDescendants(of: item, revealed)
@@ -67,7 +83,22 @@ internal struct SidebarTreeRow: Identifiable {
 				.map { row in
 					shownByID[row.id] ?? Self(item: row.item, depth: row.depth, isFolded: true)
 				}
-			return [folder] + open
+			return [folder] + asOneBlock(open)
+		}
+	}
+
+	/// `rows`, each with its place among them, so they open or close as one sheet. A row a
+	/// collapsed folder keeps showing is counted too: it stays whole and the rest fold around it.
+	private static func asOneBlock(_ rows: [Self]) -> [Self] {
+		rows.enumerated().map { index, row in
+			Self(
+				item: row.item,
+				depth: row.depth,
+				isPartlyRevealed: row.isPartlyRevealed,
+				shownParentID: row.shownParentID,
+				isFolded: row.isFolded,
+				block: .init(index: index, count: rows.count)
+			)
 		}
 	}
 
