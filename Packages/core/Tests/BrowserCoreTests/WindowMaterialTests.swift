@@ -14,13 +14,13 @@ internal struct WindowMaterialTests {
 		#expect(materials[isDark: false] == .default(isDark: false))
 	}
 
-	/// DEV-1408: always active; a 20% veil in light and 5% in dark; an empty page 10% solid in
+	/// DEV-1408: always active; a 60% veil in light (29 Nov 2026; it was 20%) and 5% in dark; an empty page 10% solid in
 	/// light and an 8% shade in dark; a site's color at 10%.
 	@Test(arguments: [false, true])
 	internal func eachAppearanceHasItsOwnDefault(_ isDark: Bool) {
 		let material = WindowMaterial.default(isDark: isDark)
 		#expect(material.state == .active)
-		#expect(material.veil == (isDark ? 0.05 : 0.2))
+		#expect(material.veil == (isDark ? 0.05 : 0.6))
 		#expect(material.emptyPage == nil)
 		#expect(material.emptyPageStrength(isDark: isDark) == (isDark ? 0.08 : 0.1))
 		#expect(WindowMaterials.default[isDark: isDark] == material)
@@ -96,7 +96,7 @@ internal struct WindowMaterialTests {
 	internal func aFieldNeverSavedTakesItsAppearancesDefault() throws {
 		let json = #"{"light": {"state": "inactive"}, "dark": {"state": "inactive"}}"#
 		let materials = try JSONDecoder().decode(WindowMaterials.self, from: Data(json.utf8))
-		#expect(materials.light == WindowMaterial(state: .inactive, veil: 0.2))
+		#expect(materials.light == WindowMaterial(state: .inactive, veil: 0.6))
 		#expect(materials.dark == WindowMaterial(state: .inactive, veil: 0.05))
 
 		let dark = #"{"veil": null, "light": 3}"#

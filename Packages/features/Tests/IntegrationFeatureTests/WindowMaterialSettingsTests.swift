@@ -31,7 +31,7 @@ extension IntegrationFeatureTests {
 		}
 		#expect(store.state.windowMaterials.dark.veil == 0.05)
 
-		// Light goes back to its own default, a 20% veil (DEV-1408).
+		// Light goes back to its own default, a 60% veil (DEV-1408; 20% until 29 Nov 2026).
 		await store.send(.appearance(.ui(.resetWindowMaterial(isDark: false)))) {
 			$0.$windowMaterials.withLock { $0.light = .default(isDark: false) }
 		}

@@ -38,10 +38,10 @@ public struct WindowMaterial: Codable, Hashable, Sendable {
 		self.emptyPage = emptyPage
 	}
 
-	/// The veil an appearance starts with (DEV-1408): a fifth of white in light, a trace of
-	/// black in dark.
+	/// The veil an appearance starts with (DEV-1408): three fifths of white in light (29 Nov 2026;
+	/// it was a fifth), a trace of black in dark.
 	public static func defaultVeil(isDark: Bool) -> Double {
-		isDark ? 0.05 : 0.2
+		isDark ? 0.05 : 0.6
 	}
 
 	/// An empty pane in light appearance: the page's color, a tenth solid. In dark: the window,

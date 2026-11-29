@@ -72,7 +72,7 @@ internal struct PrivateWindowAppearanceTests {
 
 		// Dark's material is its own: a 5% veil and an 8% empty page, whatever light has.
 		var materials = WindowMaterials.default
-		#expect(materials.light.veil == 0.2)
+		#expect(materials.light.veil == 0.6)
 		materials.light = .init(veil: 1, emptyPage: 1)
 		#expect(materials[isDark: true] == WindowMaterial(veil: 0.05))
 		#expect(materials[isDark: true].emptyPageStrength(isDark: true) == 0.08)
