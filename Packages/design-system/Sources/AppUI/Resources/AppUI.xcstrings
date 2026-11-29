@@ -198303,55 +198303,55 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Assistenten wie Claude Code können Arx über seinen lokalen MCP-Server verwenden. Aktiviere ihn unter Einstellungen › Erweitert."
+            "value": "Assistenten wie Claude Code können Arx über seinen lokalen MCP-Server verwenden. Aktiviere ihn unter Einstellungen › MCP."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Assistants such as Claude Code can use Arx through its local MCP server. Turn it on in Settings › Advanced."
+            "value": "Assistants such as Claude Code can use Arx through its local MCP server. Turn it on in Settings › MCP."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Asistentes como Claude Code pueden usar Arx a través de su servidor MCP local. Actívalo en Ajustes › Avanzado."
+            "value": "Asistentes como Claude Code pueden usar Arx a través de su servidor MCP local. Actívalo en Ajustes › MCP."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Des assistants tels que Claude Code peuvent utiliser Arx via son serveur MCP local. Activez-le dans Réglages › Avancés."
+            "value": "Des assistants tels que Claude Code peuvent utiliser Arx via son serveur MCP local. Activez-le dans Réglages › MCP."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude Codeなどのアシスタントは、ローカルのMCPサーバ経由でArxを使用できます。「設定」＞「詳細」でオンにします。"
+            "value": "Claude Codeなどのアシスタントは、ローカルのMCPサーバ経由でArxを使用できます。「設定」＞「MCP」でオンにします。"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Asystenci tacy jak Claude Code mogą używać Arx przez jego lokalny serwer MCP. Włącz go w Ustawieniach › Zaawansowane."
+            "value": "Asystenci tacy jak Claude Code mogą używać Arx przez jego lokalny serwer MCP. Włącz go w Ustawieniach › MCP."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ассистенты вроде Claude Code могут использовать Arx через его локальный сервер MCP. Включите его в «Настройки › Дополнения»."
+            "value": "Ассистенты вроде Claude Code могут использовать Arx через его локальный сервер MCP. Включите его в «Настройки › MCP»."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Асистенти на кшталт Claude Code можуть користуватися Arx через його локальний сервер MCP. Увімкніть його в «Параметри › Експертні»."
+            "value": "Асистенти на кшталт Claude Code можуть користуватися Arx через його локальний сервер MCP. Увімкніть його в «Параметри › MCP»."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude Code 等助理可以通过本地 MCP 服务器使用 Arx。请在“设置”>“高级”中打开。"
+            "value": "Claude Code 等助理可以通过本地 MCP 服务器使用 Arx。请在“设置”>“MCP”中打开。"
           }
         }
       }

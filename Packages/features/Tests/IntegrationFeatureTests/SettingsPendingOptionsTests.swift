@@ -29,7 +29,10 @@ internal struct SettingsPendingOptionsTests {
 		// Without the flag, the pages holding only unfinished options aren't listed.
 		expectNoDifference(
 			SettingsPage.available(showingPendingOptions: false, hasAICommands: false),
-			[.profile, .searchShortcuts, .proxyLinks, .routing, .appLinks, .keptLoadedSites, .webKitSites, .featureFlags, .acknowledgments]
+			[
+				.profile, .searchShortcuts, .proxyLinks, .routing, .appLinks, .keptLoadedSites, .webKitSites, .featureFlags,
+				.acknowledgments, .agentClients, .agentClient,
+			]
 		)
 	}
 
