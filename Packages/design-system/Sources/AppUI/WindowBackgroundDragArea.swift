@@ -2,7 +2,8 @@ import AppKit
 import SwiftUI
 
 /// A background a floating panel moves by, in the app's own event loop (DEV-1335). Little Arx's
-/// launcher bar sits behind its field, rows and pills on one of these.
+/// launcher bar sits behind its field, rows and pills on one of these, and a movable floating
+/// panel's handle moves its panel with the same loop (`WindowBackgroundDragView.track`).
 ///
 /// SwiftUI's `WindowDragGesture` hands the move to the window server, and the launcher bar, a
 /// non-activating panel that closes when it loses the keyboard, lost it as that move began, so it
@@ -43,10 +44,22 @@ public final class WindowBackgroundDragView: NSView {
 	/// event's position in the window would move with the window. Tests hand their steps over
 	/// directly, since queued synthetic events end a test host's run early: it never runs
 	/// `NSApplication.run()`.
+	///
+	/// Drags that queued up while the last step was applied are skipped for the newest one, so a
+	/// slow step leaves the window one step behind the pointer and never further (DEV-1407).
 	internal static var nextStep: (NSWindow) -> Step? = { window in
-		window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]).map {
-			.init(location: NSEvent.mouseLocation, isRelease: $0.type == .leftMouseUp)
+		let events: NSEvent.EventTypeMask = [.leftMouseDragged, .leftMouseUp]
+		guard var event = window.nextEvent(matching: events) else { return nil }
+
+		while
+			event.type == .leftMouseDragged,
+			let queued = window.nextEvent(matching: events, until: .distantPast, inMode: .eventTracking, dequeue: false),
+			queued.type == .leftMouseDragged,
+			let newer = window.nextEvent(matching: events, until: .distantPast, inMode: .eventTracking, dequeue: true)
+		{
+			event = newer
 		}
+		return .init(location: NSEvent.mouseLocation, isRelease: event.type == .leftMouseUp)
 	}
 
 	/// Moves `window` with the pointer from the press `down` until the button is up, once the

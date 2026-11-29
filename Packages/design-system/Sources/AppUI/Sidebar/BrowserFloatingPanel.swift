@@ -230,18 +230,29 @@ private struct FloatingPanelDragArea: NSViewRepresentable {
 	) {}
 }
 
-/// Hands a press to the window server's own window drag, which follows the pointer without lag.
-private final class FloatingPanelDragView: NSView {
-	fileprivate override var mouseDownCanMoveWindow: Bool { true }
+/// Moves its panel with the pointer in the app's own event loop (DEV-1407), once the press has
+/// gone past the drag threshold.
+///
+/// It used to hand the press to AppKit's window drag (`NSWindow.performDrag`). In a recording
+/// that drag moved this panel, a child of the browser window, only every 100 to 180 ms, to where
+/// the pointer had been 60 to 95 ms before, so it sat up to 250 pt behind; one move of the
+/// panel's window costs the app under a millisecond, so the wait was between the steps, not in
+/// them. `WindowBackgroundDragView.track` takes only the drag's own events until the button is
+/// up, and places the panel by where the pointer is now.
+internal final class FloatingPanelDragView: NSView {
+	internal override var mouseDownCanMoveWindow: Bool { false }
 
-	fileprivate override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+	internal override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-	fileprivate override func mouseDown(with event: NSEvent) {
+	internal override func mouseDown(with event: NSEvent) {
 		guard let window else { return super.mouseDown(with: event) }
-		window.performDrag(with: event)
+
+		NSCursor.closedHand.push()
+		defer { NSCursor.pop() }
+		WindowBackgroundDragView.track(window, from: event)
 	}
 
-	fileprivate override func resetCursorRects() {
+	internal override func resetCursorRects() {
 		addCursorRect(bounds, cursor: .openHand)
 	}
 }
