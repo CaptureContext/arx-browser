@@ -249,11 +249,13 @@ internal struct PagePictureInPictureView: View {
 	internal let notice: AnyView?
 	internal let onVisibility: @MainActor @Sendable (BrowserSurfaceVisibility) -> Void
 
+	/// The window opens as the page alone: the header shows once the pointer is over it, and
+	/// the tracker says at once when it already is (29 Nov 2026).
 	@State
-	private var isPointerInside: Bool = true
+	private var isPointerInside: Bool = false
 
 	@State
-	private var showsHeader: Bool = true
+	private var showsHeader: Bool = PagePictureInPictureHeaderVisibility.isAlwaysShown
 
 	@State
 	private var hideTask: Task<Void, Never>?
@@ -417,7 +419,13 @@ internal struct PagePictureInPicturePointerTracker: NSViewRepresentable {
 		internal override func viewDidMoveToWindow() {
 			super.viewDidMoveToWindow()
 			let window = window
-			DispatchQueue.main.async { [weak self] in self?.onWindow(window) }
+			DispatchQueue.main.async { [weak self] in
+				self?.onWindow(window)
+
+				// Entered and exited events only say what changes: a window that opens under
+				// the pointer says so itself.
+				if let window { self?.onChange(window.frame.contains(NSEvent.mouseLocation)) }
+			}
 		}
 
 		internal init(onChange: @escaping @MainActor (Bool) -> Void) {

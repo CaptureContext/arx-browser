@@ -613,6 +613,9 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 				.overlay(alignment: .bottom) {
 					footer
 						.environment(\.sidebarSpaceSlide, .init(driver: track, spaces: spaces.map(\.id)))
+
+						// The space picker there follows a swipe as the window's background does.
+						.environment(\.sidebarSpaceReveal, reveal)
 						.background {
 							// Rows scrolling down under the footer get the same progressive edge as
 							// under the header, from the bottom (DEV-826).

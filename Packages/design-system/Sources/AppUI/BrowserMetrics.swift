@@ -384,6 +384,12 @@ public enum BrowserMetrics {
 		public static let buttonSize: CGFloat = 26
 		public static let inactiveOpacity: Double = 0.45
 
+		/// The Update pill (DEV-1437): a little shorter than the footer's buttons, so it sits
+		/// inside their row, with the sidebar's small label size.
+		public static let updateHeight: CGFloat = 22
+		public static let updateFontSize: CGFloat = 12
+		public static let updateHorizontalPadding: CGFloat = 9
+
 		/// A collapsed space: its hit area, and the dot drawn in it.
 		public static let dotWidth: CGFloat = 10
 
@@ -990,6 +996,34 @@ public struct BrowserPageGround: View {
 	}
 }
 
+/// The ground of an empty page's see-through card, for a surface beside the page that should
+/// read as the same one, such as the chat panel: the window showing through as far as the
+/// window material's Empty page says.
+public struct BrowserEmptyPageGround: View {
+	@Environment(\.colorScheme)
+	private var colorScheme
+
+	@Environment(\.browserWindowMaterial)
+	private var windowMaterial
+
+	public init() {}
+
+	public var body: some View {
+		BrowserPageGround(opacity: Self.opacity(windowMaterial, isDark: colorScheme == .dark))
+	}
+
+	/// How solid a see-through card's ground is: in light appearance the window material's
+	/// Empty page (25 Nov 2026), kept under 1 so it stays see-through; dark shades the window
+	/// instead (`BrowserPageGround`), so any see-through value does.
+	internal static func opacity(
+		_ material: WindowMaterial,
+		isDark: Bool
+	) -> Double {
+		guard !isDark else { return BrowserMetrics.PageCard.seeThroughOpacity }
+		return min(material.emptyPageStrength(isDark: false), 0.99)
+	}
+}
+
 /// The page color of the spaces the sidebar stands between: the earlier one whole, unless it's
 /// the selected space, whose color is under these already, and the later one over it as far as
 /// the sidebar has gone. It reads the swipe itself, so a frame of one runs this body alone.
@@ -1044,12 +1078,9 @@ private struct BrowserPageCard: ViewModifier {
 		self.cornerRadius = cornerRadius
 	}
 
-	/// How solid a see-through card's ground is: in light appearance the window material's
-	/// Empty page (25 Nov 2026), kept under 1 so it stays see-through; dark shades the window
-	/// instead (`BrowserPageGround`), so any see-through value does.
+	/// How solid a see-through card's ground is (`BrowserEmptyPageGround.opacity`).
 	private var seeThroughOpacity: Double {
-		guard colorScheme != .dark else { return BrowserMetrics.PageCard.seeThroughOpacity }
-		return min(windowMaterial.emptyPageStrength(isDark: false), 0.99)
+		BrowserEmptyPageGround.opacity(windowMaterial, isDark: colorScheme == .dark)
 	}
 
 	fileprivate func body(content: Content) -> some View {

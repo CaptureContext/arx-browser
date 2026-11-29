@@ -137,6 +137,23 @@ internal struct AgentsSettingsTests {
 	}
 
 	@Test
+	internal func clientsPlusOpensAddClientOnlyWhileTheServerRuns() async throws {
+		// The bar's "+" asks the app, which opens the same form the list's row did.
+		let organization = IntegrationFeatureTests().fixture()
+		#expect(SettingsAddTarget(page: .agentClients) == .agentClient)
+		let settings = Store(initialState: SettingsFeature.State()) { SettingsFeature() }
+		#expect(SettingsAddTarget.agentClient.isDisabled(settings, organization: organization, canAddAgentClient: false))
+		#expect(!SettingsAddTarget.agentClient.isDisabled(settings, organization: organization, canAddAgentClient: true))
+		#expect(SettingsAddTarget.agentClient.action(organization: organization).isUI)
+
+		let store = store(clients: [])
+		await store.send(.settings(SettingsAddTarget.agentClient.action(organization: organization)))
+		await store.receive(\.automation.ui.newClient) {
+			$0.automation.isAddingClient = true
+		}
+	}
+
+	@Test
 	internal func theCredentialShownOnceGoesWhenSettingsLeavesAgents() async {
 		var state = appState(clients: [])
 		state.settingsIsOpen = true

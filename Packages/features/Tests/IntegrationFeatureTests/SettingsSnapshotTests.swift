@@ -369,7 +369,10 @@ internal struct SettingsSnapshotTests {
 			.init(agent: .codex, isInstalled: true, isConfigured: true, change: .file(path: "~/.codex/config.toml", entry: "[mcp_servers.arx]"), snippet: "[mcp_servers.arx]"),
 			.init(agent: .cursor, isInstalled: false, isConfigured: false, change: .file(path: "~/.cursor/mcp.json", entry: "{}"), snippet: "{}"),
 		]
-		if shot != .paneOff {
+		if shot == .clientsEmptyOff {
+			state.automationPreferences.clients = []
+		}
+		if shot != .paneOff, shot != .clientsEmptyOff {
 			state.automationPreferences.isEnabled = true
 			state.automation.socketPath = "/tmp/ipc.sock"
 			state.outsideAgents.mcp = .on
@@ -377,7 +380,7 @@ internal struct SettingsSnapshotTests {
 		switch shot {
 		case .paneTop, .paneBottom, .paneOff:
 			break
-		case .clients:
+		case .clients, .clientsEmptyOff:
 			state.settings.page = .agentClients
 		case .clientCollapsed, .clientExpanded, .clientBottom:
 			state.settings.selectedAgentClientID = claude.id
@@ -427,6 +430,9 @@ internal struct SettingsSnapshotTests {
 		case paneBottom = "pane-bottom"
 		case paneOff = "pane-off"
 		case clients
+
+		/// No clients, with outside agents off: the "+" greyed and the page saying why.
+		case clientsEmptyOff = "clients-empty-off"
 		case clientCollapsed = "client-collapsed"
 		case clientExpanded = "client-expanded"
 		case clientBottom = "client-bottom"

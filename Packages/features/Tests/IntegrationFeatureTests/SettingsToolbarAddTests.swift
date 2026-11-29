@@ -20,14 +20,14 @@ internal struct SettingsToolbarAddTests {
 		let pages = SettingsPage.allCases.compactMap { page in
 			SettingsAddTarget(page: page).map { (page, $0) }
 		}
-		expectNoDifference(pages.map(\.0), [.proxyLinks, .routing, .appLinks, .keptLoadedSites, .webKitSites])
+		expectNoDifference(pages.map(\.0), [.proxyLinks, .routing, .appLinks, .keptLoadedSites, .webKitSites, .agentClients])
 		expectNoDifference(
 			pages.map(\.1),
-			[.proxyLinkRule, .route, .appLink, .keptLoadedSite, .webKitSite]
+			[.proxyLinkRule, .route, .appLink, .keptLoadedSite, .webKitSite, .agentClient]
 		)
 		expectNoDifference(
 			SettingsAddTarget.allCases.map(\.title),
-			["New Profile", "New Rule", "New Route", "New Handler", "Add Site", "Add Site"]
+			["New Profile", "New Rule", "New Route", "New Handler", "Add Site", "Add Site", "Add Client"]
 		)
 	}
 

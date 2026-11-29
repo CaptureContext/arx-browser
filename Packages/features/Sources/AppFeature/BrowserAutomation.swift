@@ -702,6 +702,11 @@ internal struct BrowserAutomation {
 		}
 
 		CombineReducers(filter: \.settings) {
+			// MCP › Clients' "+" opens Add Client's form, as the row over the list did (DEV-1435).
+			Pullback(\.settings.delegate.addAgentClient) { _ in
+				.send(.automation(.ui(.newClient)))
+			}
+
 			Pullback(\.settings.extensions.delegate.automationInstallInventoryLoaded) { state, value in
 				extensionInstallInventoryLoaded(value.0, inventory: value.1, state: &state)
 			}

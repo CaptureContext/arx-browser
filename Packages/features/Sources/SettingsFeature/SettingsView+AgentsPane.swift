@@ -26,13 +26,17 @@ public struct SettingsAgents {
 	/// How many clients there are, for the Clients row.
 	public var clientCount: Int
 
+	/// Whether Clients' "+" may add one: outside agents may use Arx and the server runs.
+	public var canAddClient: Bool
+
 	public init(
 		overview: AnyView,
 		details: AnyView,
 		clients: AnyView,
 		client: @escaping (UUID) -> AnyView,
 		clientName: @escaping (UUID) -> String?,
-		clientCount: Int
+		clientCount: Int,
+		canAddClient: Bool = false
 	) {
 		self.overview = overview
 		self.details = details
@@ -40,6 +44,7 @@ public struct SettingsAgents {
 		self.client = client
 		self.clientName = clientName
 		self.clientCount = clientCount
+		self.canAddClient = canAddClient
 	}
 }
 

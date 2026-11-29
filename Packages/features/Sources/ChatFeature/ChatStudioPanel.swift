@@ -194,7 +194,8 @@ internal struct ChatStudioMessage: View {
 					.fixedSize(horizontal: false, vertical: true)
 					.padding(.horizontal, 12)
 					.padding(.vertical, 9)
-					.background { ArxRaisedTile(cornerRadius: 14) }
+					// The header's glass, so a message and the header's controls are one material.
+					.background { ArxGlassTile(cornerRadius: 14) }
 				if !message.attachments.isEmpty {
 					ChatAttachmentChips(attachments: message.attachments, profileID: profileID)
 						.fixedSize(horizontal: true, vertical: false)
@@ -494,8 +495,12 @@ private struct ChatStudioComposer: View {
 			}
 			.padding(10)
 
-			// See-through, so a transcript scrolled under it stays visible (DEV-826).
-			.background { ArxRaisedTile(cornerRadius: 16, isTranslucent: true) }
+			// See-through, so a transcript scrolled under it stays visible, blurred (DEV-826),
+			// under the same glass as the header's controls.
+			.background {
+				RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.ultraThinMaterial)
+				ArxGlassTile(cornerRadius: 16)
+			}
 			.overlay {
 				if isDropTargeted {
 					RoundedRectangle(cornerRadius: 16, style: .continuous)

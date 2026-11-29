@@ -288,7 +288,7 @@ internal struct AutomationPresetFeatureTests {
 
 	@Test
 	internal func agentsCannotReachThePresetsThroughBrowserSettings() async throws {
-		// Settings › MCP' presets and a profile's settings are the person's own rows.
+		// Settings › MCP's presets and a profile's settings are the person's own rows.
 		expectNoDifference(SettingsDestination.row(.agents, .agentPresets).access, .user)
 		expectNoDifference(SettingsDestination.page(.profile).access, .user)
 

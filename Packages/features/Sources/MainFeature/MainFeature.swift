@@ -24,6 +24,11 @@ public struct MainFeature {
 		public var downloadsAvailable: Bool
 		public var mediaAvailable: Bool
 
+		/// An app update waiting for the person, shown as the sidebar footer's Update button
+		/// (DEV-1437). AppFeature keeps it current in ordinary windows only: private windows and
+		/// Little Arx never have one, nor does a build that can't update.
+		public var waitingUpdate: SidebarUpdateStage?
+
 		/// Tabs whose video can be presented in Media PiP now, which the app keeps current, for
 		/// Present Media in Picture in Picture (DEV-1106).
 		public var presentableMediaTabs: Set<BrowserCore.Tab.ID> = []
@@ -235,6 +240,7 @@ public struct MainFeature {
 			self.privateOpenerProfileID = nil
 			self.downloadsAvailable = downloadsAvailable
 			self.mediaAvailable = mediaAvailable
+			self.waitingUpdate = nil
 			self.captureAvailable = captureAvailable
 			self.canReopenClosedWindow = false
 			self.developerModeEnabled = developerModeEnabled
@@ -443,6 +449,9 @@ public struct MainFeature {
 			case duplicateTab(BrowserCore.Tab.ID)
 			case pinTab
 			case copyURL
+
+			/// The sidebar footer's Update button (DEV-1437).
+			case installUpdate
 			case closeTab
 
 			case sidebarWidthCommitted(Double)
@@ -484,6 +493,9 @@ public struct MainFeature {
 			/// applies.
 			case keepMarked(Set<UUID>)
 			case copyURL(URL)
+
+			/// The Update button's next step for the waiting update, which the app takes (DEV-1437).
+			case installUpdate
 
 			/// Open in Peek from ⌘K's panel (DEV-810), over this pane.
 			case openInPeek(URL, paneID: UUID)
@@ -960,6 +972,13 @@ public struct MainFeature {
 				guard let url else { return .none }
 
 				return .send(.delegate(.copyURL(url)))
+			}
+
+			Pullback(\.ui.installUpdate) { state in
+				guard state.waitingUpdate != nil, !state.isPrivate
+				else { return .none }
+
+				return .send(.delegate(.installUpdate))
 			}
 
 			Pullback(\.ui.closeTab) { state in

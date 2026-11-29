@@ -1,5 +1,6 @@
 import AppKit
 import AppUI
+import AppUpdaterClient
 import BrowserCore
 import BrowserSiteIconClient
 import MainFeature
@@ -329,7 +330,13 @@ internal final class BrowserCommands: NSObject, NSMenuItemValidation {
 		}
 		if menuItem.action == #selector(openDockSpace(_:)) { return isEnabled(.newWindow) }
 		if menuItem.action == #selector(checkForUpdates(_:)) {
-			return NSApplication.shared.modalWindow == nil && store.settings.updates.status?.canCheck == true
+			// Reads as the next step while an update waits (DEV-1437).
+			let status = store.settings.updates.status
+			menuItem.title = Self.updateMenuTitle(for: status)
+			guard NSApplication.shared.modalWindow == nil else { return false }
+			if status?.isReadyToInstall == true, status?.isAvailable == true { return true }
+
+			return status?.canCheck == true
 		}
 		if menuItem.action == #selector(moveToApplications(_:)) { return NSApplication.shared.modalWindow == nil }
 		if menuItem.action == #selector(toggleKeepWindowOnTop(_:)) {
@@ -436,7 +443,22 @@ internal final class BrowserCommands: NSObject, NSMenuItemValidation {
 
 	@objc
 	private func checkForUpdates(_ sender: NSMenuItem) {
-		store.send(.settings(.updates(.ui(.checkForUpdates))))
+		if store.settings.updates.status?.hasWaitingUpdate == true {
+			store.send(.settings(.updates(.ui(.installWaitingUpdate))))
+		} else {
+			store.send(.settings(.updates(.ui(.checkForUpdates))))
+		}
+	}
+
+	/// Check for Updates…, or the next step for a waiting update: Install Update… for a found
+	/// one, Quit and Install Update for a downloaded one (DEV-1437).
+	internal static func updateMenuTitle(for status: AppUpdaterClient.Status?) -> String {
+		guard let status, status.hasWaitingUpdate
+		else { return String.localized(.appUI.menu.checkForUpdates) }
+
+		return status.isReadyToInstall
+		? String.localized(.appUI.menu.quitAndInstallUpdate)
+		: String.localized(.appUI.menu.installUpdate)
 	}
 
 	@objc
@@ -552,7 +574,7 @@ internal final class BrowserCommands: NSObject, NSMenuItemValidation {
 
 		// Enabled only while Sparkle can check, which a Debug, unsigned or unconfigured build never can.
 		let checkForUpdates = NSMenuItem(
-			title: String.localized(.appUI.menu.checkForUpdates),
+			title: Self.updateMenuTitle(for: store.settings.updates.status),
 			action: #selector(checkForUpdates(_:)),
 			keyEquivalent: ""
 		)
