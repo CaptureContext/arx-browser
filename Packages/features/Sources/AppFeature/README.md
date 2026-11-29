@@ -271,7 +271,11 @@ BrowserWindow still sends `appMedia(.event(.browserActivityChanged(isActive:)))`
 a main, additional or Little Arx window becomes key while Arx is active, so clicking ArxPiP
 itself never counts as coming back. AppMedia forwards it to MediaFeature's
 `event(.applicationActivityChanged)`, except a resign while quitting; it decides when a
-floating video's return may fold it away. ChromiumBrowserEngine keeps ArxPiP on every
+floating video's return may fold it away. A source first seen already floating with its tab
+showing sends no `sourceBecameVisible`, since that isn't a return (DEV-1386): Chromium adds a
+paused or silent video to the media session only as it floats, as from a site's own PiP button,
+and a session's new generation is a new source too. Its visibility is recorded, so leaving the
+tab and coming back folds it away as usual. ChromiumBrowserEngine keeps ArxPiP on every
 Space and over full-screen apps.
 
 What floats (DEV-1246): `AutomaticPiPPreferences.kind(for:)` picks Page PiP for a call

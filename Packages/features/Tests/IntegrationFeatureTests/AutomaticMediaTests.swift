@@ -655,6 +655,59 @@ internal struct AutomaticMediaTests {
 		expectNoDifference(store.media.automaticEntry.deactivationEntries, [])
 	}
 
+	// MARK: - A site's own Picture in Picture on its showing tab (DEV-1386)
+
+	/// A video Chromium only adds to the media session as it floats (paused, or with no sound
+	/// track) first reaches Arx already floating, with its tab showing. That isn't coming back to
+	/// its tab, so Close Picture in Picture When Returning to Its Tab leaves it floating; leaving
+	/// the tab and coming back still folds it away.
+	@Test
+	internal func aVideoFirstSeenFloatingOnItsShowingTabStaysUntilTheTabIsLeftAndShownAgain() async throws {
+		var state = fixture(enabled: true)
+		var source = state.media.snapshot.sources[0]
+		state.media.snapshot = .init(revision: 1, sources: [])
+		let requests = LockIsolated<[BrowserMediaRequest]>([])
+		let store = Store(initialState: state) { AppFeature() } withDependencies: {
+			$0.uuid = .constant(UUID(100))
+			$0.browserMedia = .init(isAvailable: true, perform: { request in requests.withValue { $0.append(request) } })
+		}
+		await store.send(report(source, window: state.main.id, visible: true)).finish()
+
+		source.revision = 2
+		source.isInPictureInPicture = true
+		source.actions.insert(.exitPictureInPicture)
+		await store.send(.media(.event(.changed(.init(revision: 2, sources: [source]), observationID: 1)))).finish()
+		expectNoDifference(store.mediaSourceVisibility[source.id], true)
+		expectNoDifference(requests.value, [])
+
+		await store.send(report(source, window: state.main.id, visible: false)).finish()
+		await store.send(report(source, window: state.main.id, visible: true)).finish()
+		expectNoDifference(requests.value, [.init(source: source, action: .exitPictureInPicture)])
+	}
+
+	/// A floating video whose media session generation changes while its tab shows (new
+	/// metadata, a replaced player) is the same video on the same tab: it keeps floating.
+	@Test
+	internal func aFloatingVideosNewGenerationOnItsShowingTabStaysFloating() async throws {
+		var state = fixture(enabled: true)
+		state.media.snapshot.sources[0].isInPictureInPicture = true
+		state.media.snapshot.sources[0].actions.insert(.exitPictureInPicture)
+		var source = state.media.snapshot.sources[0]
+		let requests = LockIsolated<[BrowserMediaRequest]>([])
+		let store = Store(initialState: state) { AppFeature() } withDependencies: {
+			$0.uuid = .constant(UUID(100))
+			$0.browserMedia = .init(isAvailable: true, perform: { request in requests.withValue { $0.append(request) } })
+		}
+		await store.send(report(source, window: state.main.id, visible: true)).finish()
+		expectNoDifference(store.mediaSourceVisibility[source.id], true)
+
+		source.id.generation += 1
+		source.revision = 2
+		await store.send(.media(.event(.changed(.init(revision: 2, sources: [source]), observationID: 1)))).finish()
+		expectNoDifference(store.mediaSourceVisibility[source.id], true)
+		expectNoDifference(requests.value, [])
+	}
+
 	private func report(
 		_ source: BrowserMediaSource,
 		window: UUID,
