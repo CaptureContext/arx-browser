@@ -95,8 +95,7 @@ internal struct FeatureFlagRegistryTests {
 
 	/// DEV-1143: with nothing set, a flag is on unless the registry lists it as off, and for the
 	/// beta only the Customizable homepage (Max, 17 and 20 Nov), the bootstrap profile's
-	/// background pages (28 Nov), Peek's two pinches (DEV-1425) and keeping the old page while the
-	/// next draws (Max, 29 Nov) are.
+	/// background pages (28 Nov) and Peek's two pinches (DEV-1425) are.
 	@Test
 	internal func eachFlagStartsAtTheRegistrysDefault() throws {
 		let defaults = try #require(UserDefaults(suiteName: "FeatureFlagRegistryTests.\(UUID())"))
@@ -107,7 +106,7 @@ internal struct FeatureFlagRegistryTests {
 		}
 		expectNoDifference(
 			FeatureFlag.offByDefault,
-			[.customizableHomepage, .bootstrapBackgroundPages, .pageSwapHold]
+			[.customizableHomepage, .bootstrapBackgroundPages]
 		)
 	}
 

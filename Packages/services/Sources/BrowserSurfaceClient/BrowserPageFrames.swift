@@ -17,7 +17,7 @@ import QuartzCore
 /// last frame while it was hidden and the page has to draw a new one: only the engine can tell
 /// (see this target's README).
 /// Whether changing a pane's page keeps the old page on screen until the new one has drawn
-/// (`ARX_PAGE_SWAP_HOLD`, off by default until Max has tried it, 29 Nov 2026). On, a host keeps
+/// (`ARX_PAGE_SWAP_HOLD`, on by default, 29 Nov 2026). On, a host keeps
 /// its old page over the new one, the viewer's first pane keeps its host from space to space, and
 /// the stage shows a landing space's page only once it has drawn. Off, each does as before.
 public enum BrowserPageSwap {

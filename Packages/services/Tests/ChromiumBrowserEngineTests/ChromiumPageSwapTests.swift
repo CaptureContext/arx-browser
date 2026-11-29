@@ -89,6 +89,14 @@ internal struct ChromiumPageSwapTests {
 		host.dismantle()
 	}
 
+	/// The hold is on for everyone unless `ARX_PAGE_SWAP_HOLD` turns it off (Max, 29 Nov).
+	@Test
+	internal func theHoldIsOnByDefault() {
+		#expect(FeatureFlag.pageSwapHold.isOnByDefault)
+		#expect(!FeatureFlag.offByDefault.contains(.pageSwapHold))
+		#expect(FeatureFlag.pageSwapHold.needsRelaunch)
+	}
+
 	/// With `ARX_PAGE_SWAP_HOLD` off, the old page leaves its host and the window at once, as on
 	/// `develop`, and nothing is kept or watched.
 	@Test

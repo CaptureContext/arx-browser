@@ -225,8 +225,9 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 	/// Changing a pane's page, as a tab or an Arx space change does, keeps the old page on screen
 	/// until the new one has drawn, the first pane keeps its page host whichever space's pane it
 	/// shows, and a landing space's page shows on the stage only once it has drawn (29 Nov 2026).
-	/// Off, the old page leaves at once and the card is empty until the new page draws. Read by
-	/// BrowserSurfaceClient's `BrowserPageSwap`.
+	/// On by default, as every flag is for the beta (Max, 29 Nov). Off, the old page leaves at once
+	/// and the card is empty until the new page draws. Read by BrowserSurfaceClient's
+	/// `BrowserPageSwap`.
 	case pageSwapHold = "ARX_PAGE_SWAP_HOLD"
 
 	/// The name read from the environment and user defaults.
@@ -237,7 +238,6 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 	/// cost a renderer and filter nothing (28 Nov); which to turn off for 1.0.0 is decided later.
 	/// Peek's two pinches, which take a pinch over a Peek away from the page's own zoom
 	/// (DEV-1425), started here and are on since 29 Nov, to be tried by everyone on the beta.
-	/// Keeping the old page while the next draws waits for Max to try it (29 Nov).
 	/// Adding one here turns it off for everyone who hasn't turned it on themselves, and
 	/// Settings › Advanced › Feature Flags says so.
 	///
@@ -246,7 +246,6 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 	public static let offByDefault: Set<Self> = [
 		.customizableHomepage,
 		.bootstrapBackgroundPages,
-		.pageSwapHold,
 	]
 
 	/// Whether it's on when nothing sets it.
