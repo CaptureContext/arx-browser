@@ -226,10 +226,10 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 	public var name: String { rawValue }
 
 	/// The flags that stay off by default (DEV-1143). For the beta every flag is on but the
-	/// Customizable homepage (Max, 20 Nov), the bootstrap profile's background pages, which
-	/// cost a renderer and filter nothing (28 Nov), and Peek's two pinches, which take a pinch
-	/// over a Peek away from the page's own zoom (DEV-1425); which to turn off for 1.0.0 is
-	/// decided later.
+	/// Customizable homepage (Max, 20 Nov) and the bootstrap profile's background pages, which
+	/// cost a renderer and filter nothing (28 Nov); which to turn off for 1.0.0 is decided later.
+	/// Peek's two pinches, which take a pinch over a Peek away from the page's own zoom
+	/// (DEV-1425), started here and are on since 29 Nov, to be tried by everyone on the beta.
 	/// Adding one here turns it off for everyone who hasn't turned it on themselves, and
 	/// Settings › Advanced › Feature Flags says so.
 	///
@@ -238,8 +238,6 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 	public static let offByDefault: Set<Self> = [
 		.customizableHomepage,
 		.bootstrapBackgroundPages,
-		.peekPinchExpand,
-		.peekPinchDismiss,
 	]
 
 	/// Whether it's on when nothing sets it.

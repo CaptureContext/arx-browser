@@ -151,13 +151,14 @@ internal struct PeekPinchTests {
 		expectNoDifference(reversed.scale, 1)
 	}
 
+	/// On by default since 29 Nov 2026; each can still be turned off on its own.
 	@Test
-	internal func theGestureFlagsAreOffUntilTurnedOn() async throws {
+	internal func theGestureFlagsAreOnUntilTurnedOff() async throws {
 		let defaults = try #require(UserDefaults(suiteName: "PeekPinchTests.\(UUID())"))
 		var allowed = PeekPinchFlags.allowed(environment: [:], defaults: defaults)
-		#expect(!allowed.expand && !allowed.dismiss)
+		#expect(allowed.expand && allowed.dismiss)
 
-		FeatureFlag.peekPinchExpand.set(true, defaults: defaults)
+		FeatureFlag.peekPinchDismiss.set(false, defaults: defaults)
 		allowed = PeekPinchFlags.allowed(environment: [:], defaults: defaults)
 		#expect(allowed.expand && !allowed.dismiss)
 

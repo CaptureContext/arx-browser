@@ -106,7 +106,7 @@ internal struct FeatureFlagRegistryTests {
 		}
 		expectNoDifference(
 			FeatureFlag.offByDefault,
-			[.customizableHomepage, .bootstrapBackgroundPages, .peekPinchExpand, .peekPinchDismiss]
+			[.customizableHomepage, .bootstrapBackgroundPages]
 		)
 	}
 
