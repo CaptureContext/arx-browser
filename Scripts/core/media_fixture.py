@@ -23,7 +23,8 @@ def document(case):
     delay = 6_000 if case == "late" else 750 if case == "automatic-delayed" else 0
     portrait = case == "portrait"
     source = "/media/pattern-portrait.webm" if portrait else "/media/pattern.webm"
-    # Either way the video ends above the Start button, which stays where the runner clicks.
+    # Either way the video ends above the Start and Picture in Picture buttons, which stay where the
+    # runner clicks.
     size = "width:152px;height:270px" if portrait else "width:480px;height:270px"
     # Controlled metadata is constant; document.title is the observable test state. Beside it, for
     # a runner's timeout to tell a load that never started (a page still hidden), a stalled fetch
@@ -31,12 +32,14 @@ def document(case):
     # network states, and how many reports the page has made (DEV-1177).
     return f'''<!doctype html><meta charset="utf-8"><title>Arx media loading</title>
 <style>body{{margin:0;background:#123;color:white;font:16px system-ui}}video{{{size}}}
-#start{{position:absolute;left:16px;top:286px;width:200px;height:44px}}</style>
+#start{{position:absolute;left:16px;top:286px;width:200px;height:44px}}
+#float{{position:absolute;left:232px;top:286px;width:200px;height:44px}}</style>
 <video id="video" preload="auto" loop playsinline src="{source}"></video>
 <button id="start" type="button">Start controlled media</button>
+<button id="float" type="button">Picture in Picture</button>
 <script>
 const video=document.querySelector('video');
-const state={{case:{case!r},ready:false,starts:0,trustedStarts:0,playing:false,pip:false,loads:0,plays:0,pauses:0,entered:0,left:0,requests:0,error:null,active:false,activeAtRequest:null,entryReason:null,reports:0}};
+const state={{case:{case!r},ready:false,starts:0,trustedStarts:0,playing:false,pip:false,loads:0,plays:0,pauses:0,entered:0,left:0,requests:0,error:null,active:false,activeAtRequest:null,entryReason:null,reports:0,pageRequests:0,pageError:null}};
 const report=()=>{{state.active=navigator.userActivation.isActive;state.time=Math.round(video.currentTime*1000)/1000;
  state.visibility=document.visibilityState;state.videoReady=video.readyState;state.network=video.networkState;state.reports++;
  document.title='Arx media '+JSON.stringify(state)}};
@@ -45,6 +48,12 @@ document.querySelector('#start').addEventListener('click',event=>{{
  if(!event.isTrusted||state.starts!==0)return;
  state.starts++;state.trustedStarts++;event.currentTarget.disabled=true;report();
  video.play().catch(()=>{{state.error='start';report()}});
+}});
+// DEV-1386: the site's own Picture in Picture button, as x.com's player has, asking from a trusted click.
+document.querySelector('#float').addEventListener('click',event=>{{
+ if(!event.isTrusted)return;
+ state.pageRequests++;state.pageError=null;report();
+ video.requestPictureInPicture().catch(error=>{{state.pageError=error.name;report()}});
 }});
 video.addEventListener('canplay',()=>{{state.ready=true;report()}});
 navigator.mediaSession.metadata=new MediaMetadata({{title:'Arx {case} media sentinel',artist:'Controlled fixture'}});

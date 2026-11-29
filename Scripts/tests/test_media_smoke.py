@@ -99,3 +99,7 @@ class MediaSmokeTests(unittest.TestCase):
         for marker in ("ARX_PAGE_PICTURE_CLICK_SUCCESS", "ARX_PAGE_PICTURE_TYPING_SUCCESS",
                        "ARX_PAGE_PICTURE_RETURN_SUCCESS", "ARX_PAGE_PICTURE_SMOKE_SUCCESS"):
             self.assertIn(marker, media_smoke.MARKERS)
+
+    def test_dev1386_page_button_phases_are_required(self):
+        for marker in ("ARX_MEDIA_PAGE_BUTTON_SUCCESS", "ARX_MEDIA_PAGE_BUTTON_AFTER_CANCEL_SUCCESS"):
+            self.assertIn(marker, media_smoke.MARKERS)

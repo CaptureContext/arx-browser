@@ -113,6 +113,12 @@ class MediaFreezeTests(unittest.TestCase):
         self.assertIn("!Supported(action_)", entry)
         self.assertIn("request_generation_ != value_.generation", entry)
         self.assertIn("IsOffTheRecord()", entry)
+        # DEV-1386: a page's own request needs the person's fresh input, after any quarantine.
+        self.assertLess(entry.index("IsOffTheRecord()"), entry.index("EnterForPage()"))
+        page = method(bridge, "content::PictureInPictureResult EnterForPage()")
+        self.assertIn("blink::kActivationLifespan", page)
+        self.assertIn("!entry_quarantined_ || last_input_ > quarantined_at_", page)
+        self.assertIn("quarantined_at_ = base::TimeTicks::Now();", method(bridge, "void Complete("))
         before_hide = method(bridge, "void OnVisibilityWillChange(")
         self.assertIn("Refresh();", before_hide)
         invalidation = method(bridge, "void Invalidate(")
@@ -147,6 +153,8 @@ template <class T> class WeakPtr {
   T* object_ = nullptr;
   std::weak_ptr<int> lifetime_;
 };
+// Complete() notes when it quarantined entry (DEV-1386).
+struct TimeTicks { static TimeTicks Now() { return {}; } };
 }
 namespace content {
 struct BrowserContext { bool private_mode = false; bool IsOffTheRecord() const { return private_mode; } };
@@ -222,6 +230,7 @@ struct Observer {
   content::WebContents contents;
   bool crashed_ = false, awaiting_player_ = false, entry_quarantined_ = false;
   uint64_t request_ = 0, request_generation_ = 1;
+  base::TimeTicks quarantined_at_;
   Value value_;
   ArxMediaAction action_ = ARX_MEDIA_PLAY;
   struct Timer { void Stop() {} } timeout_, seek_poll_;

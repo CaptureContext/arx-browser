@@ -28,6 +28,8 @@
 #include "services/media_session/public/cpp/media_image_manager.h"
 #include "services/media_session/public/cpp/media_metadata.h"
 #include "services/media_session/public/mojom/media_session.mojom.h"
+#include "third_party/blink/public/common/frame/user_activation_state.h"
+#include "third_party/blink/public/common/input/web_input_event.h"
 #include "third_party/skia/include/core/SkBitmap.h"
 #include "ui/gfx/codec/png_codec.h"
 #include "url/origin.h"
@@ -157,12 +159,33 @@ class Observer final : public MediaBridge,
   }
   content::PictureInPictureResult Enter() override {
     Refresh();
-    // Reject direct private/page-script entry and late site handlers after cancellation.
-    if (entry_quarantined_ || !request_ || !IsEntry(action_) ||
-        request_generation_ != value_.generation ||
-        (action_ == ARX_MEDIA_ENTER_AUTOMATIC_PICTURE && !Supported(action_)) ||
-        web_contents()->GetBrowserContext()->IsOffTheRecord())
+    // Private pages never float, whoever asks.
+    if (!web_contents() || web_contents()->GetBrowserContext()->IsOffTheRecord())
       return content::PictureInPictureResult::kNotSupported;
+    // No Arx entry pending: the page's own request, as from a site's PiP button (DEV-1386).
+    if (!request_ || !IsEntry(action_)) return EnterForPage();
+    // Arx's command. Reject late site handlers after cancellation.
+    if (entry_quarantined_ || request_generation_ != value_.generation ||
+        (action_ == ARX_MEDIA_ENTER_AUTOMATIC_PICTURE && !Supported(action_)))
+      return content::PictureInPictureResult::kNotSupported;
+    return EnterVideo();
+  }
+  // DEV-1386. Blink has already consumed the page's user activation or PiP request token
+  // before asking. Arx itself grants both when it sends a media-session action (play, or an
+  // entry whose late handler may still run), so the person's own click, key or touch on this
+  // page must also have come within an activation's lifespan, and after a failed or cancelled
+  // entry only input since then counts. A page already floating may switch its video, which
+  // Blink allows without a gesture.
+  content::PictureInPictureResult EnterForPage() {
+    const bool floating =
+        PictureInPictureWindowManager::GetInstance()->GetWebContents() == web_contents();
+    const bool fresh_input = !last_input_.is_null() &&
+        base::TimeTicks::Now() - last_input_ <= blink::kActivationLifespan &&
+        (!entry_quarantined_ || last_input_ > quarantined_at_);
+    if (!floating && !fresh_input) return content::PictureInPictureResult::kNotSupported;
+    return EnterVideo();
+  }
+  content::PictureInPictureResult EnterVideo() {
     ++picture_epoch_;
     auto result = PictureInPictureWindowManager::GetInstance()->EnterVideoPictureInPicture(web_contents());
     ScheduleRefresh();
@@ -317,6 +340,12 @@ class Observer final : public MediaBridge,
     if (!has_player) Exit();
   }
   void MediaPictureInPictureChanged(bool) override { ScheduleRefresh(); }
+  // Mouse and key downs and touches on this page (DEV-1386). A scroll's start is reported
+  // too but isn't user activation.
+  void DidGetUserInteraction(const blink::WebInputEvent& event) override {
+    if (event.GetType() == blink::WebInputEvent::Type::kGestureScrollBegin) return;
+    last_input_ = base::TimeTicks::Now();
+  }
   // ABI54 (DEV-948). MediaStreamCaptureIndicator::Observer. A call may play
   // nothing through a media player (WebRTC audio, a muted room): its capture
   // stands in for the player a new document otherwise waits for.
@@ -557,6 +586,7 @@ class Observer final : public MediaBridge,
       // never borrow a newer request's authority, including after BFCache restore.
       // Keep this page quarantined until its native session is recreated.
       entry_quarantined_ = true;
+      quarantined_at_ = base::TimeTicks::Now();
       media_runnable_lease_.reset();
       ScheduleRefresh();
     }
@@ -568,6 +598,8 @@ class Observer final : public MediaBridge,
   ArxMediaAction action_ = ARX_MEDIA_PLAY;
   bool crashed_ = false, awaiting_player_ = false, refresh_posted_ = false;
   bool entry_quarantined_ = false;
+  // DEV-1386: when the person last pressed on this page, and when entry was quarantined.
+  base::TimeTicks last_input_, quarantined_at_;
   std::unique_ptr<performance_manager::freezing::ScopedMediaRunnableLease>
       media_runnable_lease_;
   std::optional<media_session::MediaMetadata> metadata_;

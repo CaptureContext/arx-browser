@@ -243,6 +243,7 @@ extension MediaSmoke {
 			}
 			close(removed)
 			print("ARX_MEDIA_INVALIDATION_SUCCESS")
+			try await pageButton()
 			try await positionAndSound()
 			try await automaticEntry()
 
@@ -278,6 +279,20 @@ extension MediaSmoke {
 				expectedURL: url("private")
 			)
 			try await wait { self.runtime.privateMediaMetadataIsHidden(page) == true }
+
+			// DEV-1386: a private page's own Picture in Picture button floats nothing.
+			try await wait { PictureInPictureWindow.visible() == nil }
+			try await click(
+				.pictureInPicture,
+				in: ownedPrivateWindow,
+				content: page.view,
+				currentURL: page.navigation.url,
+				expectedURL: url("private")
+			)
+			try await Task.sleep(for: .seconds(1))
+
+			guard PictureInPictureWindow.visible() == nil
+			else { throw MediaSmokeFailure.privatePolicyMismatch }
 
 			do {
 				try runtime.observeMedia(page)
@@ -533,6 +548,21 @@ extension MediaSmoke {
 				guard source(tab)?.isInPictureInPicture == false
 				else { throw lateEntryAccepted(tab) }
 
+				// DEV-1386: the cancelled entry's handler stays refused, but the person's own
+				// click on the page's button afterwards still floats the video.
+				try await clickPictureInPicture(tab)
+				try await wait {
+					self.source(tab)?.isInPictureInPicture == true
+					&& self.state(tab)?.pip == true
+					&& self.state(tab)?.pageRequests == 1
+					&& self.state(tab)?.pageError == nil
+				}
+				try await perform(tab, .exitPictureInPicture)
+				try await wait {
+					self.source(tab)?.isInPictureInPicture == false
+					&& self.state(tab)?.pip == false
+				}
+				print("ARX_MEDIA_PAGE_BUTTON_AFTER_CANCEL_SUCCESS")
 			} else if interruption == .navigate {
 				try await start(tab, fixtureCase: "normal")
 
@@ -543,6 +573,62 @@ extension MediaSmoke {
 				guard source(tab)?.isInPictureInPicture == false
 				else { throw lateEntryAccepted(tab) }
 			}
+		}
+
+		/// DEV-1386: the page's own Picture in Picture button, as x.com's player has, floats its
+		/// video in Arx's Media PiP from the person's click, with no Arx command. The source is
+		/// listed as floating like any other, and Arx's exit brings it back as after its own entry.
+		private func pageButton() async throws {
+			let tab = try await open("normal")
+			defer { close(tab) }
+
+			try await wait { self.source(tab)?.supports(.enterPictureInPicture) == true }
+			let before = try pageState(tab)
+			try await clickPictureInPicture(tab)
+			try await wait {
+				self.source(tab)?.isInPictureInPicture == true
+				&& self.state(tab)?.pip == true
+			}
+			try await wait { Self.isPictureInPictureWindowPlaced() }
+
+			guard
+				snapshot.sources.filter(\.isInPictureInPicture).map(\.id.tabID) == [tab],
+				let floating = state(tab),
+				floating.pageRequests == 1,
+				floating.pageError == nil,
+				floating.requests == before.requests
+			else { throw MediaSmokeFailure.pageButtonMismatch }
+
+			try await perform(tab, .exitPictureInPicture)
+			try await wait {
+				self.source(tab)?.isInPictureInPicture == false
+				&& self.state(tab)?.pip == false
+			}
+
+			guard
+				let after = state(tab),
+				after.playing,
+				after.entered == before.entered + 1,
+				after.left == before.left + 1
+			else { throw MediaSmokeFailure.pageButtonMismatch }
+
+			print("ARX_MEDIA_PAGE_BUTTON_SUCCESS")
+		}
+
+		private func clickPictureInPicture(_ tab: Tab.ID) async throws {
+			guard
+				let window = windows[tab],
+				let host = window.contentView,
+				let fixtureCase = fixtureCases[tab]
+			else { throw MediaSmokeFailure.invalidFixture }
+
+			try await click(
+				.pictureInPicture,
+				in: window,
+				content: host,
+				currentURL: engine.client.snapshot(tab)?.navigation.url,
+				expectedURL: url(fixtureCase)
+			)
 		}
 
 		private func rejectQuarantinedRetry(_ tab: Tab.ID) async throws {
@@ -634,6 +720,22 @@ extension MediaSmoke {
 			currentURL: URL?,
 			expectedURL: URL
 		) async throws {
+			try await click(
+				.start,
+				in: window,
+				content: content,
+				currentURL: currentURL,
+				expectedURL: expectedURL
+			)
+		}
+
+		private func click(
+			_ button: MediaSmokeInput.Button,
+			in window: NSWindow,
+			content: NSView,
+			currentURL: URL?,
+			expectedURL: URL
+		) async throws {
 			guard
 				windows.values.contains(where: { $0 === window }) || privateWindow === window,
 				window.contentView === content,
@@ -652,7 +754,8 @@ extension MediaSmoke {
 				window.windowNumber > 0
 			else { throw MediaSmokeFailure.invalidFixture }
 
-			let point = try MediaSmokeInput.startPoint(
+			let point = try MediaSmokeInput.point(
+				of: button,
 				currentURL: currentURL,
 				expectedURL: expectedURL,
 				bounds: content.bounds,
@@ -1048,6 +1151,7 @@ internal enum MediaSmokeFailure: Error {
 	case lateEntryAccepted, privatePolicyMismatch, sourceIdentityMismatch
 	case visibleAutomaticEntryAccepted, automaticEntryMismatch
 	case positionMismatch, volumeMismatch
+	case pageButtonMismatch
 }
 
 internal struct MediaSmokePageState: Decodable {
@@ -1081,6 +1185,11 @@ internal struct MediaSmokePageState: Decodable {
 	internal let network: Int?
 	internal let reports: Int?
 
+	/// DEV-1386: trusted clicks on the page's own Picture in Picture button, and the name of the
+	/// error its last `requestPictureInPicture()` was rejected with.
+	internal let pageRequests: Int?
+	internal let pageError: String?
+
 	private enum CodingKeys: String, CodingKey {
 		case fixtureCase = "case"
 		case ready, starts, trustedStarts
@@ -1088,6 +1197,7 @@ internal struct MediaSmokePageState: Decodable {
 		case entered, left, requests, error
 		case active, activeAtRequest, entryReason, time
 		case visibility, videoReady, network, reports
+		case pageRequests, pageError
 	}
 
 	internal init(title: String) throws {
@@ -1107,14 +1217,44 @@ internal struct MediaSmokePageState: Decodable {
 			visibility.map({ ["visible", "hidden"].contains($0) }) != false,
 			videoReady.map({ (0...4).contains($0) }) != false,
 			network.map({ (0...3).contains($0) }) != false,
-			reports.map({ $0 >= 0 }) != false
+			reports.map({ $0 >= 0 }) != false,
+			pageRequests.map({ (0...100).contains($0) }) != false
 		else { throw MediaSmokeFailure.invalidPageState }
 	}
 }
 
 internal enum MediaSmokeInput {
-	/// The fixture's fixed Start button occupies CSS points (16, 286, 200, 44).
+	/// The fixture's fixed buttons: Start occupies CSS points (16, 286, 200, 44), and the page's
+	/// own Picture in Picture button (DEV-1386) (232, 286, 200, 44).
+	internal enum Button {
+		case start
+		case pictureInPicture
+
+		fileprivate var centerX: CGFloat {
+			switch self {
+			case .start: 116
+			case .pictureInPicture: 332
+			}
+		}
+	}
+
 	internal static func startPoint(
+		currentURL: URL?,
+		expectedURL: URL,
+		bounds: CGRect,
+		isFlipped: Bool
+	) throws -> CGPoint {
+		try point(
+			of: .start,
+			currentURL: currentURL,
+			expectedURL: expectedURL,
+			bounds: bounds,
+			isFlipped: isFlipped
+		)
+	}
+
+	internal static func point(
+		of button: Button,
 		currentURL: URL?,
 		expectedURL: URL,
 		bounds: CGRect,
@@ -1145,7 +1285,7 @@ internal enum MediaSmokeInput {
 			(330...2048).contains(bounds.height)
 		else { throw MediaSmokeFailure.invalidFixture }
 
-		return .init(x: 116, y: isFlipped ? 308 : bounds.height - 308)
+		return .init(x: button.centerX, y: isFlipped ? 308 : bounds.height - 308)
 	}
 }
 
