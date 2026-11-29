@@ -70,7 +70,13 @@ extension AppFeature.State {
 			let previous = mediaSourceVisibility[source.id]
 			mediaSourceVisibility[source.id] = visible
 
-			if visible, previous != true {
+			// Seen for the first time already floating, its tab showing, isn't coming back to its
+			// tab, which would fold its Picture in Picture away: a site's own button floated it
+			// (Chromium adds a paused or silent video to the media session only as it floats), or
+			// its session's generation changed while it floated (DEV-1386). Leaving the tab and
+			// coming back still does.
+			let isFirstSeenFloating = previous == nil && source.isInPictureInPicture
+			if visible, previous != true, !isFirstSeenFloating {
 				effects.append(.send(.media(.ui(.sourceBecameVisible(source.id)))))
 
 			} else if !visible, previous == true, !shouldQuit, !checkingQuit {
