@@ -69,7 +69,15 @@ internal struct SpaceCreationPageTests {
 		await store.send(.spaceCreation(.ui(.draftChanged(profileID: profile.id, appearance: Self.theme))))
 		#expect(store.state.chromeAppearance() != resting)
 
-		// Cancel, Esc, a swipe back and a space chosen elsewhere all end here.
+		// Cancel and Esc drop the page's theme as it starts to leave.
+		await store.send(.spaceCreation(.ui(.draftChanged(profileID: profile.id, appearance: nil))))
+		expectNoDifference(store.state.chromeAppearance(), resting)
+
+		// A swipe back or a space chosen elsewhere leaves with the theme still chosen.
+		await store.send(.spaceCreation(.ui(.draftChanged(profileID: profile.id, appearance: Self.theme))))
+		#expect(store.state.chromeAppearance() != resting)
+
+		// The page is taken down once the sidebar rests on a space, however it was left.
 		await store.send(.spaceCreation(.ui(.dismissed)))
 		#expect(store.state.spaceCreationDraft == nil)
 		expectNoDifference(store.state.chromeAppearance(), resting)

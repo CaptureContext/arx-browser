@@ -57,7 +57,8 @@ public struct SidebarSpaceCreation {
 	/// the window's chrome takes the theme while the page shows.
 	public var draftChanged: @MainActor (_ profileID: UUID, _ appearance: AppearanceOverride?) -> Void
 
-	/// The page was cancelled or left: the window's chrome goes back to its space's.
+	/// The page was taken down, after Cancel, a swipe back or a space chosen elsewhere: the
+	/// window's chrome goes back to its space's.
 	public var dismissed: @MainActor () -> Void
 
 	/// Makes the space, after the others, with its name, profile and theme, and shows it.
@@ -309,10 +310,12 @@ internal struct SidebarSpaceCreationPage: View {
 		return (profile?.appearance ?? .init()).applied(to: creation.global)
 	}
 
-	/// The chrome goes back to the space's look as the page starts to leave, not once it has.
+	/// Cancel drops the draft's theme, so the chrome goes back to the space's look as the page
+	/// starts to leave, not once it has. A swipe that catches the page on its way out finds it
+	/// without a theme, as the chrome is.
 	private func cancel() {
 		creation.preview(nil)
-		creation.dismissed()
+		appearance = nil
 		onCancel()
 	}
 

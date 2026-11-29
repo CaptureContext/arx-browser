@@ -37,7 +37,7 @@ public enum SpaceCreationAction: Sendable {
 		/// The page opened, or its profile or theme changed.
 		case draftChanged(profileID: Profile.ID, appearance: AppearanceOverride?)
 
-		/// The page was cancelled or left.
+		/// The page was taken down: after Cancel, a swipe back, or a space chosen elsewhere.
 		case dismissed
 	}
 
