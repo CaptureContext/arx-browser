@@ -64,7 +64,7 @@ public struct AppFeature {
 		public var globalShortcutBinding: BrowserCore.KeyboardShortcut?
 		public var automation: AutomationState
 
-		/// The command, MCP switch and agent apps in Settings › Agents (DEV-1435).
+		/// The command, MCP switch and agent apps in Settings › MCP (DEV-1435).
 		public var outsideAgents: OutsideAgents.State
 		public var downloads: DownloadsFeature.State
 

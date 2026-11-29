@@ -58,8 +58,11 @@ internal struct SettingsSearchTests {
 	}
 
 	@Test(arguments: [
-		("MCP", SettingsDestination.row(.agents, .agentsEnabled)),
-		("Local assistants", .row(.agents, .agentsEnabled)),
+		("MCP", SettingsDestination.pane(.agents)),
+		// The pane's earlier names still land in it (DEV-1435).
+		("Agents", .row(.agents, .agentsEnabled)),
+		("Let outside agents", .row(.agents, .agentsEnabled)),
+		("Local assistants", .pane(.agents)),
 		("Permitted context", .page(.agentClients)),
 		("Agent apps", .row(.agents, .agentApps)),
 		("Command-line tool", .row(.agents, .commandLineTool)),
@@ -136,7 +139,7 @@ internal struct SettingsSearchTests {
 	@Test
 	func matchingIgnoresCaseAccentsAndSurroundingSpace() {
 		let index = SettingsCategory.searchIndex
-		expectNoDifference(index.matching("  mcp ").first?.destination, .row(.agents, .agentsEnabled))
+		expectNoDifference(index.matching("  mcp ").first?.destination, .pane(.agents))
 		expectNoDifference(index.matching("HÁPTIC").first?.destination, .row(.advanced, .haptics))
 		#expect(index.matching("   ").isEmpty)
 		#expect(index.matching("zzzzqqq").isEmpty)

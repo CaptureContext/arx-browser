@@ -14,7 +14,7 @@ import _ComposableArchitecture
 ///   window, so turns keep running while a panel is hidden or its window closes. Private
 ///   windows have no chat.
 /// - Each profile's assistant uses its own automation client, scoped to that profile and
-///   listed in Settings › Agents like any other, so it gets the same checks as outside
+///   listed in Settings › MCP like any other, so it gets the same checks as outside
 ///   agents. The person allows it from the panel.
 /// - The client's credential is issued again every time the MCP server starts and is kept
 ///   only in ``EmbeddedAgentConnections``, never in state, actions, files or logs.
@@ -335,7 +335,7 @@ internal struct AppChats {
 }
 
 /// What a profile's assistant client may do when the person allows it. They can widen or
-/// narrow it in Settings › Agents like any other client.
+/// narrow it in Settings › MCP like any other client.
 internal enum AssistantAutomation {
 	internal static let capabilities: Set<AutomationCapability> = [.read, .pageContent, .screenshots]
 

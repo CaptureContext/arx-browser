@@ -78,7 +78,7 @@ internal struct SetupCommand: AsyncParsableCommand {
 					"Installed the \(AgentSkill.name) skill at \(skill.path), with \(AgentSiteSkill.all.count) site skills beside it.\n"
 				)
 			}
-			Terminal.write("Connected \(agent.title). Grant it access in Arx under Settings > Agents > Clients, then restart it.\n")
+			Terminal.write("Connected \(agent.title). Grant it access in Arx under Settings > MCP > Clients, then restart it.\n")
 		} catch let exit as ExitCode {
 			throw exit
 		} catch {

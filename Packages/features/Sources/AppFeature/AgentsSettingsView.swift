@@ -6,7 +6,7 @@ import SettingsFeature
 import SwiftUI
 import _ComposableArchitecture
 
-// Settings › Agents (DEV-1435): what used to be the Local assistants (MCP) sheet on Advanced, as a
+// Settings › MCP (DEV-1435): what used to be the Local assistants (MCP) sheet on Advanced, as a
 // pane of its own. The pane holds the switch, a Clients row, the presets, the agent apps, the
 // command and what an agent can do; Clients is a page, and each client a page under it.
 
@@ -129,7 +129,7 @@ internal struct AgentsDetails: View {
 
 // MARK: - Clients
 
-/// Agents › Clients: a row for each client, with its state and preset, that opens its page; Add
+/// MCP › Clients: a row for each client, with its state and preset, that opens its page; Add
 /// Client…; the credential a new client is shown once; and recent activity.
 internal struct AgentClientsPage: View {
 	internal let store: StoreOf<AppFeature>
@@ -280,7 +280,7 @@ internal struct AgentClientsPage: View {
 
 // MARK: - A client
 
-/// Agents › Clients › a client: its status with Pause, its permitted context and preset, what it
+/// MCP › Clients › a client: its status with Pause, its permitted context and preset, what it
 /// can see and do, and Revoke client last, apart from the rest.
 internal struct AgentClientPage: View {
 	internal let store: StoreOf<AppFeature>

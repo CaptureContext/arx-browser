@@ -63,7 +63,7 @@ public struct SettingsView: View {
 	/// The built-in assistant's chat settings, supplied by the app, which owns the chats.
 	public let assistant: AnyView?
 
-	/// Settings › Agents' sections and pages, supplied by the app, which owns the MCP server and
+	/// Settings › MCP' sections and pages, supplied by the app, which owns the MCP server and
 	/// its clients (DEV-1435).
 	public let agents: SettingsAgents?
 
@@ -461,7 +461,7 @@ public struct SettingsView: View {
 	/// A page inside a pane slides in over it under a Back bar, and a swipe takes it back
 	/// (DEV-1388); every pane scrolls whole.
 	///
-	/// A page with a parent, such as a client's under Agents › Clients, slides in over its parent
+	/// A page with a parent, such as a client's under MCP › Clients, slides in over its parent
 	/// the same way, one stack inside the other; only the page in front takes the swipe.
 	private var detail: some View {
 		let page: SettingsPage? = store.page.flatMap { $0.category == store.category ? $0 : nil }

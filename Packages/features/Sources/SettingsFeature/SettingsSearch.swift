@@ -36,7 +36,7 @@ public struct SettingsSearchEntry: Identifiable, Equatable, Sendable {
 		self.destination = destination
 	}
 
-	/// Where it lives, ending with itself, such as "Agents › Clients". A pane's
+	/// Where it lives, ending with itself, such as "MCP › Clients". A pane's
 	/// own entry has none.
 	public var path: String? {
 		if case .pane = destination { return nil }
@@ -116,10 +116,10 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
 	/// Arx › Acknowledgments: the products and projects that inspired or enabled Arx.
 	case acknowledgments
 
-	/// Agents › Clients: every outside agent's client, and Add Client… (DEV-1435).
+	/// MCP › Clients: every outside agent's client, and Add Client… (DEV-1435).
 	case agentClients = "clients"
 
-	/// Agents › Clients › a client: the one `selectedAgentClientID` names, one level below Clients.
+	/// MCP › Clients › a client: the one `selectedAgentClientID` names, one level below Clients.
 	case agentClient = "client"
 
 	/// The pages this build shows.
@@ -387,7 +387,21 @@ extension SettingsCategory {
 		// Unlisted while it has no experiments, so nothing searches it.
 		case .experimental: []
 		}
-		return [.init(title, keywords: [detail], in: self, destination: .pane(self))] + entries
+		return [.init(title, keywords: [detail] + paneKeywords, in: self, destination: .pane(self))] + entries
+	}
+
+	/// Words that find the pane besides its title and description: MCP's earlier names, Agents and
+	/// Local assistants (MCP), so old searches still land there (DEV-1435).
+	private var paneKeywords: [String] {
+		switch self {
+		case .agents:
+			[
+				String.localized(.appUI.automation.preset.profileSection),
+				String.localized(.appUI.automation.title),
+			] + SettingsSearchEntry.keywords(String.localized(.appUI.settingsSearch.keywords.automation))
+		default:
+			[]
+		}
 	}
 
 	/// Every pane's entries, in the sidebar's order.
