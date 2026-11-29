@@ -480,7 +480,9 @@ public enum BrowserCommand: String, Codable, CaseIterable, Sendable {
 			return [.main, .peek, .little].contains(context.host) && !context.isPrivate && !context.isBusy && context.hasTab
 			&& context.canSavePage && context.canHideElements
 
-		case .openFile: return context.host == .main && !context.isBusy
+		// In a Peek, ⌘O opens it as a tab, as ⌘W closes it: no host has keys of its own, and the
+		// menu item says so there (29 Nov 2026).
+		case .openFile: return [.main, .peek].contains(context.host) && !context.isBusy
 
 		// A page whose site a proxy link rule matches (DEV-1262).
 		case .copyProxyLink, .copyMarkdownProxy, .shareProxyLink:

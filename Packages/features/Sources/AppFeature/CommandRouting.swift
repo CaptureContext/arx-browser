@@ -401,6 +401,10 @@ internal struct CommandRouting {
 					return .send(.pageMenus(.ui(command == .printPage ? .printPage(source) : .savePage(source))))
 
 				case .openFile:
+					// The focused Peek opens as a tab, as its Open as Tab button does.
+					if case let .peek(id) = target {
+						return .send(.peeks(.element(id: id, action: .ui(.promote(.tab)))))
+					}
 					guard case let .window(id, _) = target else { return .none }
 					return .send(.pageMenus(.ui(.openFile(id))))
 
