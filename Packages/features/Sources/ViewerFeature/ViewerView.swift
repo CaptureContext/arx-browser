@@ -47,6 +47,11 @@ public struct ViewerView: View {
 	@Environment(\.browserPageIsFullBleed)
 	private var isFullBleed
 
+	/// Whether the first pane keeps its host from space to space (`BrowserPageSwap`); off, each
+	/// pane has a view of its own, as before.
+	@Environment(\.browserPageSwapKeepsHost)
+	private var keepsLeadingHost
+
 	/// Divider drags stay here; the store receives the shares once, when the drag ends.
 	@SwiftUI.State
 	private var dragFractions: [Double]?
@@ -142,9 +147,13 @@ public struct ViewerView: View {
 		let layout: AnyLayout = horizontal
 		? AnyLayout(HStackLayout(spacing: 0))
 		: AnyLayout(VStackLayout(spacing: 0))
-		let panes = Array(store.scope(state: \.panes, action: \.panes).enumerated())
+		let panes = store.scope(state: \.panes, action: \.panes).enumerated().map { index, pane in
+			PaneEntry(id: keepsLeadingHost && index == 0 ? PaneEntry.leadingID : pane.id, index: index, pane: pane)
+		}
 		return layout {
-			ForEach(panes, id: \.element.id) { index, pane in
+			ForEach(panes) { entry in
+				let index = entry.index
+				let pane = entry.pane
 				if index > 0 { divider(after: index - 1, length: length, horizontal: horizontal) }
 				// Until the page is measured, the panes share it evenly.
 				let extent: CGFloat? = isSplit && length > 0 ? extents[safe: index].map { CGFloat($0) } : nil
@@ -364,4 +373,20 @@ extension Array {
 	fileprivate subscript(safe index: Int) -> Element? {
 		indices.contains(index) ? self[index] : nil
 	}
+}
+
+/// A pane as the split lays it out.
+///
+/// The first pane keeps one view, whichever pane it is: each space's pane has its own identity, so
+/// changing space made a new page host and took the old one, and its page, out of the window at
+/// once, which showed an empty card until the new page had drawn (29 Nov 2026). In one host the
+/// engine keeps the old page over the new one until the new one has drawn. A page split to the
+/// right, or the first pane left when a split closes, keeps its host as before. Only with
+/// `ARX_PAGE_SWAP_HOLD` on; off, every pane is identified by its own ID.
+private struct PaneEntry: Identifiable {
+	static let leadingID: UUID = .init(uuidString: "00000000-0000-0000-0000-00000000A110")!
+
+	let id: UUID
+	let index: Int
+	let pane: StoreOf<ViewerPaneFeature>
 }

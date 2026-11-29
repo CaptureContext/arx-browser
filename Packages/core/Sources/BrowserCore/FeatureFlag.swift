@@ -222,6 +222,14 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 	/// way. Read by AppUI's `PageLiveResize`.
 	case pageLiveResize = "ARX_PAGE_LIVE_RESIZE"
 
+	/// Changing a pane's page, as a tab or an Arx space change does, keeps the old page on screen
+	/// until the new one has drawn, the first pane keeps its page host whichever space's pane it
+	/// shows, and a landing space's page shows on the stage only once it has drawn (29 Nov 2026).
+	/// On by default, as every flag is for the beta (Max, 29 Nov). Off, the old page leaves at once
+	/// and the card is empty until the new page draws. Read by BrowserSurfaceClient's
+	/// `BrowserPageSwap`.
+	case pageSwapHold = "ARX_PAGE_SWAP_HOLD"
+
 	/// The name read from the environment and user defaults.
 	public var name: String { rawValue }
 
@@ -259,7 +267,7 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 			.pendingSettings,
 			.independentWindows, .fairPlayInChromium, .sidebarRowPolish, .inlineButtons, .copySubmenu,
 			.settingsScrollRestore, .settingsToolbarAdd, .pagePictureInPictureAddress, .recentTabSwitcher, .returnToPreviousTab, .pinResetShake, .shiftHoverPreview, .newTabsAtTop, .sidebarRowAnimations, .pagePictureInPictureSpaces, .schemeAddresses, .windowUndo, .browserLinks,
-			.captureBeyondViewport, .extensionUpdateReview, .onboardingICloud, .customizableHomepage, .webKitSwipe, .translucentChrome, .pageLiveResize: true
+			.captureBeyondViewport, .extensionUpdateReview, .onboardingICloud, .customizableHomepage, .webKitSwipe, .translucentChrome, .pageLiveResize, .pageSwapHold: true
 		}
 	}
 
@@ -275,7 +283,7 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 			.independentWindows, .fairPlayInChromium, .sidebarRowPolish, .inlineButtons, .copySubmenu,
 			.settingsScrollRestore, .settingsToolbarAdd, .pagePictureInPictureAddress, .recentTabSwitcher, .returnToPreviousTab, .pinResetShake, .shiftHoverPreview, .newTabsAtTop, .sidebarRowAnimations, .pagePictureInPictureSpaces, .schemeAddresses, .windowUndo, .browserLinks,
 			.captureBeyondViewport, .extensionUpdateReview, .onboardingICloud, .customizableHomepage, .webKitSwipe, .translucentChrome, .feedbackForm,
-			.peekLoadingBlur, .peekPinchExpand, .peekPinchDismiss, .pageLiveResize: false
+			.peekLoadingBlur, .peekPinchExpand, .peekPinchDismiss, .pageLiveResize, .pageSwapHold: false
 		}
 	}
 
@@ -301,7 +309,7 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 			.independentWindows, .fairPlayInChromium, .sidebarRowPolish, .inlineButtons, .copySubmenu,
 			.settingsScrollRestore, .settingsToolbarAdd, .pagePictureInPictureAddress, .recentTabSwitcher, .returnToPreviousTab, .pinResetShake, .shiftHoverPreview, .newTabsAtTop, .sidebarRowAnimations, .pagePictureInPictureSpaces, .schemeAddresses, .windowUndo, .browserLinks,
 			.captureBeyondViewport, .extensionUpdateReview, .onboardingICloud, .customizableHomepage, .webKitSwipe, .translucentChrome, .feedbackForm,
-			.peekLoadingBlur, .peekPinchExpand, .peekPinchDismiss, .pageLiveResize: false
+			.peekLoadingBlur, .peekPinchExpand, .peekPinchDismiss, .pageLiveResize, .pageSwapHold: false
 		}
 	}
 
