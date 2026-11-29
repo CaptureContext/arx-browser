@@ -1,0 +1,234 @@
+import AppUI
+import Foundation
+import SwiftUI
+import _ComposableArchitecture
+
+/// Settings › Arx › Acknowledgments: the products and projects that inspired or enabled Arx, each
+/// with what Arx owes it and its site. A thank-you, apart from the license credits that About Arx
+/// shows (`Containers/macOS/Credits.rtf`, `make credits`).
+internal struct SettingsAcknowledgment: Identifiable, Equatable, Sendable {
+	internal let id: String
+	internal let name: String
+	internal let reason: String
+	internal let url: URL
+
+	internal init(
+		id: String,
+		name: String,
+		reason: String,
+		url: URL
+	) {
+		self.id = id
+		self.name = name
+		self.reason = reason
+		self.url = url
+	}
+
+	/// The site as the row shows it: the host without `www.`.
+	internal var site: String {
+		let host = url.host() ?? url.absoluteString
+		return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+	}
+}
+
+extension SettingsAcknowledgment {
+	/// A heading on the page, in the order the page lists them.
+	internal enum Group: String, CaseIterable, Sendable {
+		case design
+		case agents
+		case engineering
+		case engine
+		case alternatives
+
+		internal var title: String {
+			switch self {
+			case .design: String.localized(.appUI.settings.acknowledgments.section.design)
+			case .agents: String.localized(.appUI.settings.acknowledgments.section.agents)
+			case .engineering: String.localized(.appUI.settings.acknowledgments.section.engineering)
+			case .engine: String.localized(.appUI.settings.acknowledgments.section.engine)
+			case .alternatives: String.localized(.appUI.settings.acknowledgments.section.alternatives)
+			}
+		}
+
+		internal var caption: String? {
+			switch self {
+			case .alternatives: String.localized(.appUI.settings.acknowledgments.section.alternativesCaption)
+			case .design, .agents, .engineering, .engine: nil
+			}
+		}
+
+		/// Yab is listed once, under Agents, with both reasons in its sentence: it inspired Arx's
+		/// agent features and is one of the browsers Arx follows.
+		internal var entries: [SettingsAcknowledgment] {
+			switch self {
+			case .design: [.arc, .craft, .raycast]
+			case .agents: [.yab]
+			case .engineering: [.composableArchitecture, .pointFree]
+			case .engine: [.chromium, .helium]
+			case .alternatives: [.ardia, .orbit]
+			}
+		}
+	}
+
+	// Each site was checked by hand on 29 November 2026.
+
+	internal static var arc: Self {
+		.init(
+			id: "arc",
+			name: String.localized(.appUI.settings.acknowledgments.arc.name),
+			reason: String.localized(.appUI.settings.acknowledgments.arc.reason),
+			url: URL(string: "https://arc.net")!
+		)
+	}
+
+	internal static var craft: Self {
+		.init(
+			id: "craft",
+			name: String.localized(.appUI.settings.acknowledgments.craft.name),
+			reason: String.localized(.appUI.settings.acknowledgments.craft.reason),
+			url: URL(string: "https://www.craft.do")!
+		)
+	}
+
+	internal static var raycast: Self {
+		.init(
+			id: "raycast",
+			name: String.localized(.appUI.settings.acknowledgments.raycast.name),
+			reason: String.localized(.appUI.settings.acknowledgments.raycast.reason),
+			url: URL(string: "https://www.raycast.com")!
+		)
+	}
+
+	internal static var yab: Self {
+		.init(
+			id: "yab",
+			name: String.localized(.appUI.settings.acknowledgments.yab.name),
+			reason: String.localized(.appUI.settings.acknowledgments.yab.reason),
+			url: URL(string: "https://yetanotherbrowser.com")!
+		)
+	}
+
+	internal static var composableArchitecture: Self {
+		.init(
+			id: "composableArchitecture",
+			name: String.localized(.appUI.settings.acknowledgments.composableArchitecture.name),
+			reason: String.localized(.appUI.settings.acknowledgments.composableArchitecture.reason),
+			url: URL(string: "https://github.com/pointfreeco/swift-composable-architecture")!
+		)
+	}
+
+	internal static var pointFree: Self {
+		.init(
+			id: "pointFree",
+			name: String.localized(.appUI.settings.acknowledgments.pointFree.name),
+			reason: String.localized(.appUI.settings.acknowledgments.pointFree.reason),
+			url: URL(string: "https://www.pointfree.co")!
+		)
+	}
+
+	internal static var chromium: Self {
+		.init(
+			id: "chromium",
+			name: String.localized(.appUI.settings.acknowledgments.chromium.name),
+			reason: String.localized(.appUI.settings.acknowledgments.chromium.reason),
+			url: URL(string: "https://www.chromium.org")!
+		)
+	}
+
+	internal static var helium: Self {
+		.init(
+			id: "helium",
+			name: String.localized(.appUI.settings.acknowledgments.helium.name),
+			reason: String.localized(.appUI.settings.acknowledgments.helium.reason),
+			url: URL(string: "https://helium.computer")!
+		)
+	}
+
+	internal static var ardia: Self {
+		.init(
+			id: "ardia",
+			name: String.localized(.appUI.settings.acknowledgments.ardia.name),
+			reason: String.localized(.appUI.settings.acknowledgments.ardia.reason),
+			url: URL(string: "https://ardia.dev")!
+		)
+	}
+
+	internal static var orbit: Self {
+		.init(
+			id: "orbit",
+			name: String.localized(.appUI.settings.acknowledgments.orbit.name),
+			reason: String.localized(.appUI.settings.acknowledgments.orbit.reason),
+			url: URL(string: "https://orbit-browser.app")!
+		)
+	}
+}
+
+/// The Acknowledgments page: a section per group, each entry a row that opens its site in a new
+/// tab, and a note that points to the license credits.
+internal struct SettingsAcknowledgmentsView: View {
+	internal let store: StoreOf<SettingsArx>
+
+	internal var body: some View {
+		VStack(alignment: .leading, spacing: SettingsMetrics.cardSpacing) {
+			Text(localized: .appUI.settings.acknowledgments.caption)
+				.font(SettingsTypography.caption)
+				.foregroundStyle(.secondary)
+				.fixedSize(horizontal: false, vertical: true)
+				.padding(.horizontal, 14)
+			ForEach(SettingsAcknowledgment.Group.allCases, id: \.self) { group in
+				SettingsSection(group.title, caption: group.caption) {
+					ForEach(group.entries) { entry in
+						SettingsAcknowledgmentRow(entry: entry) {
+							store.send(.ui(.openAcknowledgment(entry.url)))
+						}
+					}
+				}
+			}
+			Text(localized: .appUI.settings.acknowledgments.licensesNote)
+				.font(SettingsTypography.caption)
+				.foregroundStyle(.secondary)
+				.fixedSize(horizontal: false, vertical: true)
+				.padding(.horizontal, 14)
+		}
+	}
+}
+
+/// One entry: its name, what Arx owes it, and its site with an arrow on the trailing edge. The
+/// whole row opens the site.
+private struct SettingsAcknowledgmentRow: View {
+	internal let entry: SettingsAcknowledgment
+	internal let open: () -> Void
+
+	internal var body: some View {
+		Button(action: open) {
+			HStack(alignment: .firstTextBaseline, spacing: 12) {
+				VStack(alignment: .leading, spacing: 2) {
+					Text(entry.name)
+					Text(entry.reason)
+						.font(SettingsTypography.caption)
+						.foregroundStyle(.secondary)
+						.fixedSize(horizontal: false, vertical: true)
+				}
+				Spacer(minLength: 16)
+				HStack(spacing: 4) {
+					Text(entry.site)
+					Image(systemName: "arrow.up.right")
+						.font(.system(size: 10, weight: .semibold))
+						.accessibilityHidden(true)
+				}
+				.font(SettingsTypography.caption)
+				.foregroundStyle(.secondary)
+				.lineLimit(1)
+			}
+			.settingsRow()
+			.contentShape(.rect)
+		}
+		.buttonStyle(.settingsGroupRow)
+		.help(entry.url.absoluteString)
+		.accessibilityElement(children: .ignore)
+		.accessibilityLabel(Text(entry.name))
+		.accessibilityValue(Text(entry.reason))
+		.accessibilityHint(Text(localized: .appUI.settings.acknowledgments.openHint))
+		.accessibilityAddTraits(.isLink)
+	}
+}

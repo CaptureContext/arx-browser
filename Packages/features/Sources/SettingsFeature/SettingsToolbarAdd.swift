@@ -57,7 +57,7 @@ internal enum SettingsAddTarget: CaseIterable, Equatable, Sendable {
 		case .appLinks: self = .appLink
 		case .keptLoadedSites: self = .keptLoadedSite
 		case .webKitSites: self = .webKitSite
-		case .aiCommands, .assistantFeatures, .profile, .searchShortcuts, .featureFlags: return nil
+		case .aiCommands, .assistantFeatures, .profile, .searchShortcuts, .featureFlags, .acknowledgments: return nil
 		}
 	}
 

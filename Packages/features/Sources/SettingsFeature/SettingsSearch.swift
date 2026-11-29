@@ -118,6 +118,9 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
 	/// Advanced › Feature Flags: every `ARX_*` feature flag with its toggle (DEV-1115).
 	case featureFlags
 
+	/// Arx › Acknowledgments: the products and projects that inspired or enabled Arx.
+	case acknowledgments
+
 	/// The pages this build shows.
 	public static var available: [Self] {
 		available(
@@ -138,7 +141,8 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
 			switch page {
 			case .aiCommands: showingPendingOptions || hasAICommands
 			case .assistantFeatures: showingPendingOptions
-			case .profile, .searchShortcuts, .proxyLinks, .routing, .appLinks, .keptLoadedSites, .webKitSites, .featureFlags: true
+			case .profile, .searchShortcuts, .proxyLinks, .routing, .appLinks, .keptLoadedSites, .webKitSites, .featureFlags,
+				.acknowledgments: true
 			}
 		}
 	}
@@ -166,6 +170,7 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
 		case .searchShortcuts: .general
 		case .proxyLinks, .routing, .appLinks: .links
 		case .keptLoadedSites, .webKitSites, .featureFlags: .advanced
+		case .acknowledgments: .arx
 		}
 	}
 
@@ -186,6 +191,7 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
 		case .keptLoadedSites: String.localized(.appUI.settings.keptLoadedSites)
 		case .webKitSites: String.localized(.appUI.settings.webKitSites)
 		case .featureFlags: String.localized(.appUI.featureFlags.title)
+		case .acknowledgments: String.localized(.appUI.settings.acknowledgments.title)
 		}
 	}
 
@@ -201,6 +207,7 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
 		case .keptLoadedSites: "pin"
 		case .webKitSites: "safari"
 		case .featureFlags: "flag"
+		case .acknowledgments: "heart"
 		}
 	}
 }

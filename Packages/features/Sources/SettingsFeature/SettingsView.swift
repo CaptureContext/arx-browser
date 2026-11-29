@@ -581,7 +581,10 @@ public struct SettingsView: View {
 	@ViewBuilder
 	private var pane: some View {
 		switch store.category {
-		case .arx: SettingsArxPane(store: store.scope(state: \.arx, action: \.arx), organization: organization)
+		case .arx:
+			SettingsArxPane(store: store.scope(state: \.arx, action: \.arx), organization: organization) {
+				pageRow(.acknowledgments)
+			}
 		case .general: generalPane
 		case .profiles: SettingsProfilesView(store: store, organization: organization)
 		case .sync: syncPane

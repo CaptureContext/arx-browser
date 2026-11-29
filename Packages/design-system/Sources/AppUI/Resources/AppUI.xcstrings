@@ -213546,6 +213546,1907 @@
           }
         }
       }
+    },
+    "settings.acknowledgments.title": {
+      "comment": "Settings › Arx › Acknowledgments: the page's title, and the row in Settings › Arx that opens it.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Danksagungen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acknowledgments"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agradecimientos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remerciements"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "謝辞"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podziękowania"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Благодарности"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подяки"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "致谢"
+          }
+        }
+      }
+    },
+    "settings.acknowledgments.caption": {
+      "comment": "Settings › Arx › Acknowledgments: the line under the page's title.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Produkte und Projekte, die Arx geprägt oder möglich gemacht haben, mit Dank an die Menschen, die sie entwickeln."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The products and projects that shaped Arx or made it possible, with thanks to the people who make them."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los productos y proyectos que dieron forma a Arx o lo hicieron posible, con gracias a las personas que los crean."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les produits et projets qui ont façonné Arx ou l’ont rendu possible, avec nos remerciements aux personnes qui les créent."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arxを形づくり、Arxを可能にした製品とプロジェクト。それらを作る人々に感謝します。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Produkty i projekty, które ukształtowały Arx lub umożliwiły jego powstanie, z podziękowaniami dla ludzi, którzy je tworzą."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Продукты и проекты, которые повлияли на Arx или сделали его возможным, и благодарность людям, которые их создают."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Продукти й проєкти, які вплинули на Arx або зробили його можливим, і подяка людям, які їх створюють."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "塑造了 Arx 或让 Arx 得以实现的产品与项目，感谢创造它们的人。"
+          }
+        }
+      }
+    },
+    "settings.acknowledgments.licensesNote": {
+      "comment": "Settings › Arx › Acknowledgments: the note at the end of the page, and under the row that opens it. 'Arx › About Arx' is the app menu's About item; use the menu's translated name.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Lizenzen für den Code, den Arx enthält, stehen gesondert unter Arx › Über Arx."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Licenses for the code Arx includes are listed separately, in Arx › About Arx."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las licencias del código que incluye Arx se muestran aparte, en Arx › Acerca de Arx."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les licences du code inclus dans Arx sont indiquées séparément, dans Arx › À propos d’Arx."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arxに含まれるコードのライセンスは、「Arx」＞「Arxについて」に別途記載しています。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Licencje kodu zawartego w Arx są podane osobno, w Arx › Arx — informacje."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лицензии на код, входящий в Arx, указаны отдельно: Arx › О приложении Arx."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ліцензії на код, що входить до Arx, указано окремо: Arx › Про Arx."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx 所含代码的许可证另行列出，见“Arx”>“关于 Arx”。"
+          }
+        }
+      }
+    },
+    "settings.acknowledgments.openHint": {
+      "comment": "Settings › Arx › Acknowledgments: VoiceOver hint for an entry, which opens its website.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffnet die Website in einem neuen Tab"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens the site in a new tab"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre el sitio en una pestaña nueva"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvre le site dans un nouvel onglet"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しいタブでサイトを開きます"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otwiera witrynę w nowej karcie"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открывает сайт в новой вкладке"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Відкриває сайт у новій вкладці"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在新标签页中打开网站"
+          }
+        }
+      }
+    },
+    "settings.acknowledgments.section.design": {
+      "comment": "Settings › Arx › Acknowledgments: the heading of the products whose design inspired Arx's.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Design"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Design"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diseño"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Design"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "デザイン"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projekt"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дизайн"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дизайн"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设计"
+          }
+        }
+      }
+    },
+    "settings.acknowledgments.section.agents": {
+      "comment": "Settings › Arx › Acknowledgments: the heading of the product that inspired Arx's features for AI agents.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agenten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agents"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agentes"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agents"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エージェント"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agenci"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенти"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "智能体"
+          }
+        }
+      }
+    },
+    "settings.acknowledgments.section.engineering": {
+      "comment": "Settings › Arx › Acknowledgments: the heading of the libraries and teaching Arx's code is built with.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entwicklung"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Engineering"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingeniería"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingénierie"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エンジニアリング"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inżynieria"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разработка"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Розробка"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工程"
+          }
+        }
+      }
+    },
+    "settings.acknowledgments.section.engine": {
+      "comment": "Settings › Arx › Acknowledgments: the heading of the browser engine projects Arx runs on.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Engine"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Engine"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Motor"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moteur"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エンジン"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silnik"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Движок"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рушій"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引擎"
+          }
+        }
+      }
+    },
+    "settings.acknowledgments.section.alternatives": {
+      "comment": "Settings › Arx › Acknowledgments: the heading of other browsers Arx keeps up with.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Browser, denen Arx folgt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Browsers Arx follows"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Navegadores que Arx sigue"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Navigateurs que suit Arx"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arxが注目するブラウザ"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przeglądarki, które Arx śledzi"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Браузеры, за которыми следит Arx"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Браузери, за якими стежить Arx"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx 关注的浏览器"
+          }
+        }
+      }
+    },
+    "settings.acknowledgments.section.alternativesCaption": {
+      "comment": "Settings › Arx › Acknowledgments: the line under 'Browsers Arx follows'. Arc is a browser's name.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Andere Browser, die auf den Ideen von Arc aufbauen. Arx verfolgt ihre Arbeit und lernt davon."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other browsers building on Arc's ideas. Arx follows their work and learns from it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otros navegadores que parten de las ideas de Arc. Arx sigue su trabajo y aprende de él."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "D’autres navigateurs qui reprennent les idées d’Arc. Arx suit leur travail et en tire des leçons."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arcのアイデアを受け継ぐほかのブラウザ。Arxはその取り組みを追い、学んでいます。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inne przeglądarki rozwijające pomysły Arc. Arx śledzi ich pracę i uczy się od nich."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Другие браузеры, развивающие идеи Arc. Arx следит за их работой и учится у них."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Інші браузери, що розвивають ідеї Arc. Arx стежить за їхньою роботою і вчиться в них."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他延续 Arc 理念的浏览器。Arx 关注它们的工作并从中学习。"
+          }
+        }
+      }
+    },
+    "settings.acknowledgments.arc.name": {
+      "comment": "Settings › Arx › Acknowledgments: a browser's name.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arc"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arc"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arc"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arc"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arc"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arc"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arc"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arc"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arc"
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
+    "settings.acknowledgments.arc.reason": {
+      "comment": "Settings › Arx › Acknowledgments: what Arx owes Arc, a browser by The Browser Company. 'Spaces' are Arc's groups of tabs: use the word for an Arx space.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Von seiner Seitenleiste, seinen Räumen und seiner Befehlsleiste hat das Design von Arx am meisten gelernt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its sidebar, spaces and command bar are where Arx's design learned the most."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Su barra lateral, sus secciones y su barra de comandos son de donde más aprendió el diseño de Arx."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sa barre latérale, ses sections et sa barre de commandes sont ce dont le design d’Arx a le plus appris."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "そのサイドバー、スペース、コマンドバーから、Arxのデザインは最も多くを学びました。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Od jego paska bocznego, stref i paska poleceń projekt Arx nauczył się najwięcej."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Его боковое меню, разделы и панель команд — то, у чего дизайн Arx научился больше всего."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Його бічна панель, розділи й панель команд — те, у чого дизайн Arx навчився найбільше."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它的边栏、分区和命令栏，是 Arx 的设计学到最多的地方。"
+          }
+        }
+      }
+    },
+    "settings.acknowledgments.craft.name": {
+      "comment": "Settings › Arx › Acknowledgments: an app's name.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Craft"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Craft"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Craft"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Craft"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Craft"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Craft"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Craft"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Craft"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Craft"
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
+    "settings.acknowledgments.craft.reason": {
+      "comment": "Settings › Arx › Acknowledgments: what Arx owes Craft, a notes and documents app.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seine Abstände, seine Schrift und seine ruhigen Details sind das Vorbild für die Bereiche und Listen von Arx."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its spacing, type and quiet detail are the model for how Arx's panels and lists look."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sus espacios, su tipografía y sus detalles discretos son el modelo para los paneles y las listas de Arx."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ses espacements, sa typographie et ses détails discrets sont le modèle des panneaux et des listes d’Arx."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "その余白、文字組み、控えめな細部が、Arxのパネルとリストの手本です。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jego odstępy, typografia i spokojne detale są wzorem dla paneli i list Arx."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Его отступы, шрифты и спокойные детали — образец для панелей и списков Arx."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Його відступи, шрифти й спокійні деталі — зразок для панелей і списків Arx."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它的留白、字体和克制的细节，是 Arx 面板和列表的范本。"
+          }
+        }
+      }
+    },
+    "settings.acknowledgments.raycast.name": {
+      "comment": "Settings › Arx › Acknowledgments: an app's name.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Raycast"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Raycast"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Raycast"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Raycast"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Raycast"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Raycast"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Raycast"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Raycast"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Raycast"
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
+    "settings.acknowledgments.raycast.reason": {
+      "comment": "Settings › Arx › Acknowledgments: what Arx owes Raycast, a Mac launcher.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sein Design für die Tastatur ist das Vorbild für die Befehlsleiste von Arx und ihre Aktionen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its keyboard-first design is the model for Arx's command bar and its actions."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Su diseño pensado para el teclado es el modelo para la barra de comandos de Arx y sus acciones."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sa conception pensée pour le clavier est le modèle de la barre de commandes d’Arx et de ses actions."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キーボード中心のデザインが、Arxのコマンドバーとそのアクションの手本です。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jego projekt nastawiony na klawiaturę jest wzorem dla paska poleceń Arx i jego czynności."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Его дизайн, рассчитанный на клавиатуру, — образец для панели команд Arx и её действий."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Його дизайн, розрахований на клавіатуру, — зразок для панелі команд Arx і її дій."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它以键盘为先的设计，是 Arx 命令栏及其操作的范本。"
+          }
+        }
+      }
+    },
+    "settings.acknowledgments.yab.name": {
+      "comment": "Settings › Arx › Acknowledgments: a browser's name.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yab"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yab"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yab"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yab"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yab"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yab"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yab"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yab"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yab"
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
+    "settings.acknowledgments.yab.reason": {
+      "comment": "Settings › Arx › Acknowledgments: what Arx owes Yab, a Mac browser.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hat gezeigt, wie viel ein Browser einem KI-Agenten sicher überlassen kann, und Arx folgt ihm auch als Alternative."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Showed how much a browser can safely let an AI agent do, and Arx follows it as an alternative too."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostró cuánto puede dejar hacer un navegador a un agente de IA con seguridad, y Arx también lo sigue como alternativa."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A montré tout ce qu’un navigateur peut confier sans risque à un agent d’IA, et Arx le suit aussi comme alternative."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ブラウザがAIエージェントにどこまで安全に任せられるかを示しました。Arxは代替ブラウザとしても注目しています。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokazał, ile przeglądarka może bezpiecznie powierzyć agentowi AI, a Arx śledzi go też jako alternatywę."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показал, сколько браузер может безопасно доверить ИИ-агенту, и Arx следит за ним и как за альтернативой."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показав, скільки браузер може безпечно довірити ШІ-агенту, і Arx стежить за ним і як за альтернативою."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它展示了浏览器能安全地让 AI 智能体做多少事，Arx 也把它作为替代浏览器来关注。"
+          }
+        }
+      }
+    },
+    "settings.acknowledgments.composableArchitecture.name": {
+      "comment": "Settings › Arx › Acknowledgments: a programming library's name, kept in English.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Composable Architecture"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Composable Architecture"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Composable Architecture"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Composable Architecture"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Composable Architecture"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Composable Architecture"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Composable Architecture"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Composable Architecture"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Composable Architecture"
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
+    "settings.acknowledgments.composableArchitecture.reason": {
+      "comment": "Settings › Arx › Acknowledgments: what Arx owes the Composable Architecture, a Swift library by Point-Free.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jede Funktion von Arx ist damit gebaut und damit getestet."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every Arx feature is built with it, and tested with it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cada función de Arx está hecha con ella y probada con ella."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chaque fonctionnalité d’Arx est construite avec elle, et testée avec elle."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arxのすべての機能がこれで作られ、これでテストされています。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Każda funkcja Arx jest z nią zbudowana i z nią testowana."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждая функция Arx построена на ней и протестирована с ней."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кожну функцію Arx побудовано на ній і протестовано з нею."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx 的每项功能都用它构建，也用它测试。"
+          }
+        }
+      }
+    },
+    "settings.acknowledgments.pointFree.name": {
+      "comment": "Settings › Arx › Acknowledgments: the name of a video series and its company.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Point-Free"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Point-Free"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Point-Free"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Point-Free"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Point-Free"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Point-Free"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Point-Free"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Point-Free"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Point-Free"
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
+    "settings.acknowledgments.pointFree.reason": {
+      "comment": "Settings › Arx › Acknowledgments: what Arx owes Point-Free, a video series about Swift. Dependencies, Sharing and Swift Navigation are library names: keep them in English.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seine Episoden haben viel davon gelehrt, wie Arx geschrieben ist, und Arx nutzt auch seine anderen Bibliotheken, etwa Dependencies, Sharing und Swift Navigation."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its episodes taught much of how Arx is written, and Arx uses its other libraries too, such as Dependencies, Sharing and Swift Navigation."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sus episodios enseñaron mucho de cómo está escrito Arx, y Arx usa también sus otras bibliotecas, como Dependencies, Sharing y Swift Navigation."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ses épisodes ont appris beaucoup de la façon dont Arx est écrit, et Arx utilise aussi ses autres bibliothèques, comme Dependencies, Sharing et Swift Navigation."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "そのエピソードからArxの書き方の多くを学びました。Dependencies、Sharing、Swift Navigationなど、ほかのライブラリもArxで使っています。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jego odcinki nauczyły wiele z tego, jak napisany jest Arx, a Arx korzysta też z innych jego bibliotek, takich jak Dependencies, Sharing i Swift Navigation."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Их выпуски во многом научили тому, как написан Arx, и Arx использует и другие их библиотеки, например Dependencies, Sharing и Swift Navigation."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Їхні випуски багато в чому навчили того, як написано Arx, і Arx використовує також інші їхні бібліотеки, як-от Dependencies, Sharing і Swift Navigation."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx 的许多写法都学自它的节目，Arx 也在使用它的其他库，例如 Dependencies、Sharing 和 Swift Navigation。"
+          }
+        }
+      }
+    },
+    "settings.acknowledgments.chromium.name": {
+      "comment": "Settings › Arx › Acknowledgments: a browser project's name.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium"
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
+    "settings.acknowledgments.chromium.reason": {
+      "comment": "Settings › Arx › Acknowledgments: what Arx owes Chromium.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Open-Source-Browserprojekt im Kern von Arx, das jede Seite lädt und darstellt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The open-source browser project at the core of Arx, which loads and draws every page."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El proyecto de navegador de código abierto en el núcleo de Arx, que carga y dibuja cada página."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le projet de navigateur open source au cœur d’Arx, qui charge et affiche chaque page."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arxの中核にあるオープンソースのブラウザプロジェクトで、すべてのページを読み込み、描画します。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projekt przeglądarki open source w sercu Arx, który wczytuje i rysuje każdą stronę."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Браузерный проект с открытым исходным кодом в основе Arx, который загружает и отрисовывает каждую страницу."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Браузерний проєкт із відкритим кодом в основі Arx, який завантажує й відтворює кожну сторінку."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx 核心的开源浏览器项目，负责加载和绘制每个网页。"
+          }
+        }
+      }
+    },
+    "settings.acknowledgments.helium.name": {
+      "comment": "Settings › Arx › Acknowledgments: a browser's name.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Helium"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Helium"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Helium"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Helium"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Helium"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Helium"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Helium"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Helium"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Helium"
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
+    "settings.acknowledgments.helium.reason": {
+      "comment": "Settings › Arx › Acknowledgments: what Arx owes Helium, a browser. uBlock Origin is a product name.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx nutzt die Patches von Helium für Chromium, darunter seine Datenschutzänderungen und das integrierte uBlock Origin."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx uses Helium's patches to Chromium, including its privacy changes and built-in uBlock Origin."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx usa los parches de Helium para Chromium, entre ellos sus cambios de privacidad y uBlock Origin integrado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx utilise les correctifs d’Helium pour Chromium, dont ses changements pour la confidentialité et uBlock Origin intégré."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arxは、プライバシーに関する変更や内蔵のuBlock Originを含む、HeliumのChromium向けパッチを使っています。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx korzysta z poprawek Helium do Chromium, w tym ze zmian dotyczących prywatności i wbudowanego uBlock Origin."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx использует патчи Helium для Chromium, в том числе его изменения для конфиденциальности и встроенный uBlock Origin."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx використовує патчі Helium для Chromium, зокрема його зміни для конфіденційності та вбудований uBlock Origin."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx 使用 Helium 对 Chromium 的补丁，包括其隐私方面的改动和内置的 uBlock Origin。"
+          }
+        }
+      }
+    },
+    "settings.acknowledgments.ardia.name": {
+      "comment": "Settings › Arx › Acknowledgments: a browser's name.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ardia"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ardia"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ardia"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ardia"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ardia"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ardia"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ardia"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ardia"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ardia"
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
+    "settings.acknowledgments.ardia.reason": {
+      "comment": "Settings › Arx › Acknowledgments: Ardia, a browser Arx follows. Arc is a browser's name.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Open-Source-Browser auf Chromium-Basis mit einer Seitenleiste im Stil von Arc."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An open-source Chromium browser with an Arc-style sidebar."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un navegador de código abierto basado en Chromium con una barra lateral al estilo de Arc."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un navigateur open source basé sur Chromium, avec une barre latérale à la manière d’Arc."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arc風のサイドバーを備えた、Chromiumベースのオープンソースブラウザ。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przeglądarka open source oparta na Chromium, z paskiem bocznym w stylu Arc."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Браузер с открытым исходным кодом на основе Chromium с боковым меню в стиле Arc."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Браузер із відкритим кодом на основі Chromium з бічною панеллю в стилі Arc."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "基于 Chromium 的开源浏览器，带有 Arc 风格的边栏。"
+          }
+        }
+      }
+    },
+    "settings.acknowledgments.orbit.name": {
+      "comment": "Settings › Arx › Acknowledgments: a browser's name.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orbit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orbit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orbit"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orbit"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orbit"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orbit"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orbit"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orbit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orbit"
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
+    "settings.acknowledgments.orbit.reason": {
+      "comment": "Settings › Arx › Acknowledgments: Orbit, a browser Arx follows. Use the words for an Arx space, Split View and the command bar.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Open-Source-Browser für den Mac im Geist von Arc, mit Räumen, Split View und einer Befehlsleiste."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An open-source Mac browser in Arc's spirit, with spaces, split view and a command bar."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un navegador de código abierto para Mac en el espíritu de Arc, con secciones, Split View y una barra de comandos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un navigateur open source pour Mac dans l’esprit d’Arc, avec des sections, Split View et une barre de commandes."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arcの精神を受け継ぐMac用のオープンソースブラウザで、スペース、Split View、コマンドバーを備えています。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przeglądarka open source na Maca w duchu Arc, ze strefami, widokiem Split View i paskiem poleceń."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Браузер с открытым исходным кодом для Mac в духе Arc, с разделами, режимом Split View и панелью команд."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Браузер із відкритим кодом для Mac у дусі Arc, з розділами, режимом Split View і панеллю команд."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "延续 Arc 精神的开源 Mac 浏览器，带有分区、分屏浏览和命令栏。"
+          }
+        }
+      }
+    },
+    "settingsSearch.keywords.acknowledgments": {
+      "comment": "Settings search: comma-separated words that find Settings › Arx › Acknowledgments. Translate the first three; keep the product names.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Danke, Credits, Inspiration, Danksagung, Arc, Craft, Raycast, Yab, Chromium, Helium, Point-Free, Composable Architecture, Ardia, Orbit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "thanks, credits, inspiration, Arc, Craft, Raycast, Yab, Chromium, Helium, Point-Free, Composable Architecture, Ardia, Orbit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gracias, créditos, inspiración, agradecimientos, Arc, Craft, Raycast, Yab, Chromium, Helium, Point-Free, Composable Architecture, Ardia, Orbit"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "merci, crédits, inspiration, remerciements, Arc, Craft, Raycast, Yab, Chromium, Helium, Point-Free, Composable Architecture, Ardia, Orbit"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "感謝, クレジット, インスピレーション, 謝辞, Arc, Craft, Raycast, Yab, Chromium, Helium, Point-Free, Composable Architecture, Ardia, Orbit"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dziękujemy, podziękowania, autorzy, inspiracja, Arc, Craft, Raycast, Yab, Chromium, Helium, Point-Free, Composable Architecture, Ardia, Orbit"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "спасибо, авторы, вдохновение, благодарности, Arc, Craft, Raycast, Yab, Chromium, Helium, Point-Free, Composable Architecture, Ardia, Orbit"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "дякуємо, автори, натхнення, подяки, Arc, Craft, Raycast, Yab, Chromium, Helium, Point-Free, Composable Architecture, Ardia, Orbit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "感谢, 鸣谢, 灵感, 致谢, Arc, Craft, Raycast, Yab, Chromium, Helium, Point-Free, Composable Architecture, Ardia, Orbit"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

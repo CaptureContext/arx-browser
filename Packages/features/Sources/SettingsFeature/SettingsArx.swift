@@ -6,7 +6,8 @@ import _ComposableArchitecture
 
 /// Settings › Arx: the identity card (its style, sharing it and the member number, DEV-701) and
 /// the Default Browser row, which shows whether Arx opens links from other apps and offers Make
-/// Default when it doesn't, checking again whenever the app becomes active.
+/// Default when it doesn't, checking again whenever the app becomes active. Its Acknowledgments
+/// page opens each entry's site through `delegate(.openAcknowledgment)`.
 @Reducer
 public struct SettingsArx {
 	@ObservableState
@@ -74,6 +75,9 @@ public struct SettingsArx {
 
 			/// The identity card's share sheet closed.
 			case identityCardShareFinished
+
+			/// An entry on the Acknowledgments page was chosen: opens its site.
+			case openAcknowledgment(URL)
 		}
 
 		@CasePathable
@@ -85,7 +89,11 @@ public struct SettingsArx {
 		}
 
 		@CasePathable
-		public enum Delegate: Sendable {}
+		public enum Delegate: Sendable {
+			/// Opens an acknowledged project's site in a new tab of the front window, which
+			/// AppFeature does.
+			case openAcknowledgment(URL)
+		}
 
 		@CasePathable
 		public enum Observation: Sendable {}
@@ -165,6 +173,10 @@ public struct SettingsArx {
 		Pullback(\.ui.identityCardShareFinished) { state in
 			state.isSharingIdentityCard = false
 			return .none
+		}
+
+		Pullback(\.ui.openAcknowledgment) { _, url in
+			.send(.delegate(.openAcknowledgment(url)))
 		}
 	}
 
