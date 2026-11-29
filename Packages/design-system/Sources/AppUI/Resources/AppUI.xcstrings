@@ -215569,6 +215569,67 @@
           }
         }
       }
+    },
+    "settings.acknowledgments.logosNote": {
+      "comment": "Settings › Arx › Acknowledgments: the note at the end of the page about the projects' logos shown beside their names.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Logos gehören ihren Inhabern und sind möglicherweise nicht mehr aktuell."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The logos belong to their owners and may be out of date."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los logotipos pertenecen a sus propietarios y pueden estar desactualizados."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les logos appartiennent à leurs propriétaires et peuvent ne plus être à jour."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ロゴは各所有者に帰属し、最新でない場合があります。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logo należą do ich właścicieli i mogą być nieaktualne."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Логотипы принадлежат их владельцам и могут быть устаревшими."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Логотипи належать їхнім власникам і можуть бути застарілими."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这些标志归其各自所有者所有，可能不是最新版本。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

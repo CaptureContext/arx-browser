@@ -110,3 +110,12 @@ Reading mode reads a page's article with Mozilla Readability 0.6.0 (<https://git
 ## Arx Wordmark font
 
 `Packages/design-system/Sources/AppUI/Resources/Fonts/ArxWordmark-Regular.ttf` is a modified version of Comfortaa, renamed "Arx Wordmark", with its weight axis extended to 1000. Copyright 2011 The Comfortaa Project Authors (<https://github.com/alexeiva/comfortaa>), with Reserved Font Name "Comfortaa". It is licensed under the SIL Open Font License 1.1. The full licence ships beside the font as `ArxWordmark-OFL.txt` and is available at <https://openfontlicense.org>.
+
+## Logos in Settings › Arx › Acknowledgments
+
+Settings › Arx › Acknowledgments names the products and projects that inspired or enabled Arx, and shows some of their logos beside their names. The files are in `Packages/design-system/Sources/AppUI/Resources/Images.xcassets/acknowledgment.*`, unchanged from their sources. Each logo belongs to its owner and is used only to name that project; it doesn't mean the project endorses Arx or is affiliated with it. The other entries show the first letter of their name.
+
+- **Ardia**: `ardia-mark-colour.svg`, the Ardia mark, from Ardia's press page (<https://ardia.dev/press>; also `apps/site/src/assets/ardia-mark.svg` in <https://github.com/ardia-browser/ardia>), used as the page asks: as it is, not redrawn, recoloured or stretched.
+- **Helium**: `helium-logo-dark.svg` and `helium-logo-light.svg`, the Helium logo by imput, from Helium's brand kit (<https://helium.computer/brand>), the dark logo on light backgrounds and the light one on dark, unaltered, as the kit asks.
+- **Raycast**: `raycast-logo-light.svg` and `raycast-logo-dark.svg`, the Raycast logo, from Raycast's press page (<https://www.raycast.com/press>), each on the background it's drawn for.
+- **Point-Free**: `pointfree-apple-touch-icon.png`, the site icon <https://www.pointfree.co> declares (<https://d3rccdn33rt8ze.cloudfront.net/favicons/apple-touch-icon.png>, 180 × 180 pixels), shown for Point-Free and for its Composable Architecture.

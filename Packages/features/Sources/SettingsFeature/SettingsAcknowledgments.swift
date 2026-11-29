@@ -12,16 +12,21 @@ internal struct SettingsAcknowledgment: Identifiable, Equatable, Sendable {
 	internal let reason: String
 	internal let url: URL
 
+	/// The project's mark, or nil for the letter tile.
+	internal let logo: Logo?
+
 	internal init(
 		id: String,
 		name: String,
 		reason: String,
-		url: URL
+		url: URL,
+		logo: Logo? = nil
 	) {
 		self.id = id
 		self.name = name
 		self.reason = reason
 		self.url = url
+		self.logo = logo
 	}
 
 	/// The site as the row shows it: the host without `www.`.
@@ -32,6 +37,40 @@ internal struct SettingsAcknowledgment: Identifiable, Equatable, Sendable {
 }
 
 extension SettingsAcknowledgment {
+	/// A mark bundled in AppUI's `Images.xcassets` (`acknowledgment.*`), as its owner publishes
+	/// it: `THIRD_PARTY_NOTICES.md` and `TRADEMARKS.md` say where each came from.
+	internal enum Logo: Equatable, Sendable {
+		/// Ardia's colour mark, the same in both appearances.
+		case ardia
+
+		/// Helium's mark, dark on light and light on dark.
+		case helium
+
+		/// Raycast's mark, in its drawing for a light or a dark background.
+		case raycast
+
+		/// Point-Free's site icon, a square with its own background.
+		case pointFree
+
+		internal var image: Image {
+			switch self {
+			case .ardia: .resource(decorative: .acknowledgment.ardia)
+			case .helium: .resource(decorative: .acknowledgment.helium)
+			case .raycast: .resource(decorative: .acknowledgment.raycast)
+			case .pointFree: .resource(decorative: .acknowledgment.pointFree)
+			}
+		}
+
+		/// Whether it fills the tile: an icon with its own background does, a bare mark sits
+		/// inside with the tile's padding.
+		internal var fillsTile: Bool {
+			switch self {
+			case .pointFree: true
+			case .ardia, .helium, .raycast: false
+			}
+		}
+	}
+
 	/// A heading on the page, in the order the page lists them.
 	internal enum Group: String, CaseIterable, Sendable {
 		case design
@@ -95,7 +134,8 @@ extension SettingsAcknowledgment {
 			id: "raycast",
 			name: String.localized(.appUI.settings.acknowledgments.raycast.name),
 			reason: String.localized(.appUI.settings.acknowledgments.raycast.reason),
-			url: URL(string: "https://www.raycast.com")!
+			url: URL(string: "https://www.raycast.com")!,
+			logo: .raycast
 		)
 	}
 
@@ -113,7 +153,8 @@ extension SettingsAcknowledgment {
 			id: "composableArchitecture",
 			name: String.localized(.appUI.settings.acknowledgments.composableArchitecture.name),
 			reason: String.localized(.appUI.settings.acknowledgments.composableArchitecture.reason),
-			url: URL(string: "https://github.com/pointfreeco/swift-composable-architecture")!
+			url: URL(string: "https://github.com/pointfreeco/swift-composable-architecture")!,
+			logo: .pointFree
 		)
 	}
 
@@ -122,7 +163,8 @@ extension SettingsAcknowledgment {
 			id: "pointFree",
 			name: String.localized(.appUI.settings.acknowledgments.pointFree.name),
 			reason: String.localized(.appUI.settings.acknowledgments.pointFree.reason),
-			url: URL(string: "https://www.pointfree.co")!
+			url: URL(string: "https://www.pointfree.co")!,
+			logo: .pointFree
 		)
 	}
 
@@ -140,7 +182,8 @@ extension SettingsAcknowledgment {
 			id: "helium",
 			name: String.localized(.appUI.settings.acknowledgments.helium.name),
 			reason: String.localized(.appUI.settings.acknowledgments.helium.reason),
-			url: URL(string: "https://helium.computer")!
+			url: URL(string: "https://helium.computer")!,
+			logo: .helium
 		)
 	}
 
@@ -149,7 +192,8 @@ extension SettingsAcknowledgment {
 			id: "ardia",
 			name: String.localized(.appUI.settings.acknowledgments.ardia.name),
 			reason: String.localized(.appUI.settings.acknowledgments.ardia.reason),
-			url: URL(string: "https://ardia.dev")!
+			url: URL(string: "https://ardia.dev")!,
+			logo: .ardia
 		)
 	}
 
@@ -184,41 +228,47 @@ internal struct SettingsAcknowledgmentsView: View {
 					}
 				}
 			}
-			Text(localized: .appUI.settings.acknowledgments.licensesNote)
-				.font(SettingsTypography.caption)
-				.foregroundStyle(.secondary)
-				.fixedSize(horizontal: false, vertical: true)
-				.padding(.horizontal, 14)
+			VStack(alignment: .leading, spacing: 6) {
+				Text(localized: .appUI.settings.acknowledgments.logosNote)
+				Text(localized: .appUI.settings.acknowledgments.licensesNote)
+			}
+			.font(SettingsTypography.caption)
+			.foregroundStyle(.secondary)
+			.fixedSize(horizontal: false, vertical: true)
+			.padding(.horizontal, 14)
 		}
 	}
 }
 
-/// One entry: its name, what Arx owes it, and its site with an arrow on the trailing edge. The
-/// whole row opens the site.
+/// One entry: its tile, its name, what Arx owes it, and its site with an arrow on the trailing
+/// edge. The whole row opens the site.
 private struct SettingsAcknowledgmentRow: View {
 	internal let entry: SettingsAcknowledgment
 	internal let open: () -> Void
 
 	internal var body: some View {
 		Button(action: open) {
-			HStack(alignment: .firstTextBaseline, spacing: 12) {
-				VStack(alignment: .leading, spacing: 2) {
-					Text(entry.name)
-					Text(entry.reason)
-						.font(SettingsTypography.caption)
-						.foregroundStyle(.secondary)
-						.fixedSize(horizontal: false, vertical: true)
+			HStack(spacing: 12) {
+				SettingsAcknowledgmentTile(name: entry.name, logo: entry.logo)
+				HStack(alignment: .firstTextBaseline, spacing: 12) {
+					VStack(alignment: .leading, spacing: 2) {
+						Text(entry.name)
+						Text(entry.reason)
+							.font(SettingsTypography.caption)
+							.foregroundStyle(.secondary)
+							.fixedSize(horizontal: false, vertical: true)
+					}
+					Spacer(minLength: 16)
+					HStack(spacing: 4) {
+						Text(entry.site)
+						Image(systemName: "arrow.up.right")
+							.font(.system(size: 10, weight: .semibold))
+							.accessibilityHidden(true)
+					}
+					.font(SettingsTypography.caption)
+					.foregroundStyle(.secondary)
+					.lineLimit(1)
 				}
-				Spacer(minLength: 16)
-				HStack(spacing: 4) {
-					Text(entry.site)
-					Image(systemName: "arrow.up.right")
-						.font(.system(size: 10, weight: .semibold))
-						.accessibilityHidden(true)
-				}
-				.font(SettingsTypography.caption)
-				.foregroundStyle(.secondary)
-				.lineLimit(1)
 			}
 			.settingsRow()
 			.contentShape(.rect)
@@ -230,5 +280,41 @@ private struct SettingsAcknowledgmentRow: View {
 		.accessibilityValue(Text(entry.reason))
 		.accessibilityHint(Text(localized: .appUI.settings.acknowledgments.openHint))
 		.accessibilityAddTraits(.isLink)
+	}
+}
+
+/// An entry's mark on the quiet tile Settings' extension list draws (``ExtensionIconTile``), or
+/// the first letter of its name when Arx bundles no mark for it.
+private struct SettingsAcknowledgmentTile: View {
+	internal let name: String
+	internal let logo: SettingsAcknowledgment.Logo?
+
+	/// The tile's side in points; a bare mark fills five-eighths of it, as an extension's icon.
+	private let side: CGFloat = 32
+
+	internal var body: some View {
+		Group {
+			if let logo, logo.fillsTile {
+				logo.image
+					.resizable()
+					.interpolation(.high)
+					.scaledToFill()
+					.frame(width: side, height: side)
+					.clipShape(ArxControlShape())
+			} else if let logo {
+				logo.image
+					.resizable()
+					.interpolation(.high)
+					.scaledToFit()
+					.frame(width: (side * 5 / 8).rounded(), height: (side * 5 / 8).rounded())
+			} else {
+				Text(ExtensionIconImage.initial(name))
+					.font(.system(size: (side * 13 / 32).rounded(), weight: .semibold, design: .rounded))
+					.foregroundStyle(.secondary)
+			}
+		}
+		.frame(width: side, height: side)
+		.background(.quaternary, in: ArxControlShape())
+		.accessibilityHidden(true)
 	}
 }
