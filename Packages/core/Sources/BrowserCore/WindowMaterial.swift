@@ -1,27 +1,14 @@
 import Foundation
 
-/// What Arx's see-through surfaces draw behind their color (25 Nov 2026): the system material,
-/// how it's drawn, and a veil over it, black in dark appearance and white in light. One for light
-/// and one for dark (``WindowMaterials``), app-wide. Windows, the command bar, floating glass and
-/// the soft edges content scrolls under all follow it.
+/// What Arx's see-through surfaces draw behind their color (25 Nov 2026): the system's HUD window
+/// material, how it's drawn, and a veil over it, black in dark appearance and white in light.
+/// One for light and one for dark (``WindowMaterials``), app-wide. Windows, the command bar,
+/// floating glass and the soft edges content scrolls under all follow it.
+///
+/// The material itself and its emphasis were choices until DEV-1408. They're always the HUD
+/// window material, not emphasized, now: what an earlier build saved for them still decodes,
+/// is ignored, and isn't written again.
 public struct WindowMaterial: Codable, Hashable, Sendable {
-	/// The system materials, by AppKit's names.
-	public enum Material: String, CaseIterable, Codable, Sendable {
-		case underWindowBackground
-		case windowBackground
-		case sidebar
-		case headerView
-		case contentBackground
-		case underPageBackground
-		case titlebar
-		case menu
-		case popover
-		case sheet
-		case hudWindow
-		case fullScreenUI
-		case toolTip
-	}
-
 	/// Whether the material shows the window as active, as inactive, or as it is.
 	public enum State: String, CaseIterable, Codable, Sendable {
 		case followsWindow
@@ -29,9 +16,7 @@ public struct WindowMaterial: Codable, Hashable, Sendable {
 		case inactive
 	}
 
-	public var material: Material
 	public var state: State
-	public var isEmphasized: Bool
 
 	/// Over the material, under the color, `0 ... 1`: black in dark appearance, white in light.
 	public var veil: Double
@@ -44,28 +29,25 @@ public struct WindowMaterial: Codable, Hashable, Sendable {
 	/// - Parameters:
 	///   - veil: None unless given; an appearance's own default is `defaultVeil(isDark:)`.
 	public init(
-		material: Material = .hudWindow,
 		state: State = .active,
-		isEmphasized: Bool = false,
 		veil: Double = 0,
 		emptyPage: Double? = nil
 	) {
-		self.material = material
 		self.state = state
-		self.isEmphasized = isEmphasized
 		self.veil = veil
 		self.emptyPage = emptyPage
 	}
 
-	/// The veil an appearance starts with (DEV-1408): none in light, a trace of black in dark.
+	/// The veil an appearance starts with (DEV-1408): a fifth of white in light, a trace of
+	/// black in dark.
 	public static func defaultVeil(isDark: Bool) -> Double {
-		isDark ? 0.05 : 0
+		isDark ? 0.05 : 0.2
 	}
 
-	/// An empty pane in light appearance: the page's color, about a third solid. In dark: the
-	/// window, a touch darker (DEV-1408; they were 0.55 and 0.16).
+	/// An empty pane in light appearance: the page's color, a tenth solid. In dark: the window,
+	/// a touch darker (DEV-1408; they were 0.55 and 0.16).
 	public static func defaultEmptyPage(isDark: Bool) -> Double {
-		isDark ? 0.08 : 0.3
+		isDark ? 0.08 : 0.1
 	}
 
 	/// `emptyPage`, or the appearance's default.
@@ -73,9 +55,8 @@ public struct WindowMaterial: Codable, Hashable, Sendable {
 		emptyPage ?? Self.defaultEmptyPage(isDark: isDark)
 	}
 
-	/// What an appearance starts with and Reset to Default returns to (DEV-1408): the HUD
-	/// material, always active, not emphasized, under the appearance's own veil, with the
-	/// appearance's own empty page.
+	/// What an appearance starts with and Reset to Default returns to (DEV-1408): always active,
+	/// under the appearance's own veil, with the appearance's own empty page.
 	public static func `default`(isDark: Bool) -> Self {
 		.init(veil: defaultVeil(isDark: isDark))
 	}
@@ -112,11 +93,10 @@ public struct WindowMaterial: Codable, Hashable, Sendable {
 		let values = try decoder.container(keyedBy: CodingKeys.self)
 		let standard = Self.default(isDark: isDark)
 
-		// A material or state a later Arx added reads as the default here.
+		// A state a later Arx added reads as the default here. A saved `material` or
+		// `isEmphasized` (builds before DEV-1408) is left unread.
 		self.init(
-			material: (try? values.decodeIfPresent(Material.self, forKey: .material)) ?? standard.material,
 			state: (try? values.decodeIfPresent(State.self, forKey: .state)) ?? standard.state,
-			isEmphasized: (try? values.decodeIfPresent(Bool.self, forKey: .isEmphasized)) ?? standard.isEmphasized,
 			veil: (try? values.decodeIfPresent(Double.self, forKey: .veil)) ?? standard.veil,
 			emptyPage: try? values.decodeIfPresent(Double.self, forKey: .emptyPage)
 		)
@@ -124,9 +104,7 @@ public struct WindowMaterial: Codable, Hashable, Sendable {
 	}
 
 	private enum CodingKeys: String, CodingKey {
-		case material
 		case state
-		case isEmphasized
 		case veil
 		case emptyPage
 	}

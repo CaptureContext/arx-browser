@@ -32,7 +32,8 @@ extension MainFeature.State {
 	/// Commands that change the window's organization, shared by the command bar and the menus.
 	public func organizationAction(for command: BrowserCommand) -> MainFeature.Action? {
 		switch command {
-		case .newSpace: .sidebar(.ui(.newSpace))
+		// The Create a Space page, which makes the space once it has a name (DEV-1423).
+		case .newSpace: .spaceCreation(.ui(.present))
 
 		case .nextSpace: adjacentSpace(by: 1).map { .sidebar(.ui(.spaceSelected($0))) }
 

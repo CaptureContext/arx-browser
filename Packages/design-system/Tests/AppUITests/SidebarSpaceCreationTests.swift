@@ -172,6 +172,53 @@ internal struct SidebarSpaceCreationTrackTests {
 		#expect(track.isCreationOpen)
 	}
 
+	/// DEV-1423: New Space slides to the page from any space, and out of an open Library, and
+	/// lands there as a swipe past the last space does.
+	@Test
+	internal func newSpaceOpensThePageFromAnySpaceAndFromTheLibrary() {
+		var track = track(spaceIndex: 0)
+		let opened = track.openCreation(at: 100)
+		#expect(opened)
+		#expect(track.isCreationOpen)
+		settle(&track)
+		#expect(track.position == track.creationPosition)
+		#expect(track.isCreationOpen)
+
+		// Asked again with the page open, nothing moves.
+		let reopened = track.openCreation(at: 200)
+		#expect(!reopened)
+		#expect(!track.isSettling)
+
+		// Cancel leaves it for the last space, as after a swipe.
+		track.closeCreation(at: 300)
+		settle(&track)
+		#expect(track.position == 2)
+		#expect(!track.isCreationOpen)
+
+		var library = SidebarTrack(
+			spaceIndex: 1,
+			libraryProgress: 1,
+			pageCount: 3,
+			pageWidth: 300,
+			libraryWidth: 400,
+			offersCreation: true
+		)
+		#expect(library.libraryProgress == 1)
+		let openedFromLibrary = library.openCreation(at: 100)
+		#expect(openedFromLibrary)
+		settle(&library)
+		#expect(library.position == library.creationPosition)
+		#expect(library.spacesPosition == library.creationPosition)
+		#expect(library.libraryProgress == 0)
+
+		// Not offered, as in a private window: nothing opens.
+		var plain = self.track(spaceIndex: 0, offersCreation: false)
+		let openedPlain = plain.openCreation(at: 100)
+		#expect(!openedPlain)
+		#expect(!plain.isCreationOpen)
+		#expect(!plain.isSettling)
+	}
+
 	@Test
 	internal func aWheelPastTheLastSpaceStepsOntoThePage() {
 		var track = track()
@@ -243,7 +290,7 @@ internal struct SidebarSpaceCreationDriverTests {
 		driver.handlers = .init(
 			isEnabled: true,
 			reduceMotion: false,
-			progressChanged: { _ in },
+			progressChanged: { _, _ in },
 			committed: { isLibraryOpen, index in commits.append("\(isLibraryOpen ? "library" : "space") \(index)") },
 			creationLanded: { last in
 				commits.append("space \(last)")
@@ -266,8 +313,50 @@ internal struct SidebarSpaceCreationDriverTests {
 		#expect(commits == ["space 2", "space 2"])
 	}
 
+	/// DEV-1423: New Space slides to the page from another space with the Library open, and
+	/// lands as a swipe there does: the last space is committed with the Library shut, and the
+	/// window showing that leaves the page.
+	@Test
+	internal func newSpaceLandsOnThePageAndCommitsTheLastSpace() {
+		var commits: [String] = []
+		var landings: [SidebarTrack.Stop?] = []
+		let driver = SidebarTrackDriver(track: .init(
+			spaceIndex: 0,
+			libraryProgress: 1,
+			pageCount: 3,
+			pageWidth: 300,
+			libraryWidth: 400,
+			offersCreation: true
+		))
+		driver.handlers = .init(
+			isEnabled: true,
+			reduceMotion: false,
+			progressChanged: { _, _ in },
+			committed: { isLibraryOpen, index in commits.append("\(isLibraryOpen ? "library" : "space") \(index)") },
+			landing: { landings.append($0) },
+			creationLanded: { last in
+				commits.append("space \(last)")
+				return true
+			}
+		)
+		driver.openCreation()
+		#expect(driver.isCreationOpen)
+		#expect(driver.track.position == driver.track.creationPosition)
+		#expect(driver.track.libraryProgress == 0)
+		#expect(commits == ["space 2"])
+		#expect(landings == [.creation])
+
+		driver.present(spaceIndex: 2, isLibraryOpen: false)
+		#expect(driver.isCreationOpen)
+
+		// Asked again on the open page, nothing more is committed.
+		driver.openCreation()
+		#expect(commits == ["space 2"])
+		#expect(driver.isCreationOpen)
+	}
+
 	/// Only the window presenting what landing selected leaves the page; a space chosen after
-	/// that, such as one New Space just made at the end, is shown.
+	/// that, such as one another window just made at the end, is shown.
 	@Test
 	internal func aSpaceChosenWhileThePageIsOpenIsShown() {
 		let driver = SidebarTrackDriver(track: .init(
@@ -280,7 +369,7 @@ internal struct SidebarSpaceCreationDriverTests {
 		driver.handlers = .init(
 			isEnabled: true,
 			reduceMotion: false,
-			progressChanged: { _ in },
+			progressChanged: { _, _ in },
 			committed: { _, _ in },
 			creationLanded: { _ in false }
 		)
@@ -289,7 +378,7 @@ internal struct SidebarSpaceCreationDriverTests {
 		driver.release(at: 2)
 		#expect(driver.isCreationOpen)
 
-		// New Space adds a space after the others and selects it.
+		// A space added after the others and selected.
 		driver.configure(pageCount: 4, libraryWidth: 400, hasLibrary: true, offersCreation: true)
 		driver.present(spaceIndex: 3, isLibraryOpen: false)
 		#expect(!driver.isCreationOpen)

@@ -134,9 +134,10 @@ public struct AppLinkScriptField<Status: View>: View {
 				.focused($isFocused)
 				.onSubmit(onCommit)
 
-				// Only while the ghost text shows: otherwise Tab moves focus as usual.
-				.onKeyPress(.tab) { useExample() }
-				.onKeyPress(.rightArrow) { useExample() }
+				// Only while the ghost text shows: otherwise Tab moves focus as usual. An input
+				// method composing in the still-empty field keeps both keys (DEV-1419).
+				.onKeyPress(.tab, unless: .composingText) { useExample() }
+				.onKeyPress(.rightArrow, unless: .composingText) { useExample() }
 				.onChange(of: isFocused) { _, focused in
 					if !focused { onCommit() }
 				}

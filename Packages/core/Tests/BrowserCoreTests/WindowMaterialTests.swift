@@ -8,23 +8,21 @@ internal struct WindowMaterialTests {
 	@Test
 	internal func lightAndDarkAreTheirOwn() {
 		var materials = WindowMaterials()
-		materials[isDark: true].material = .sidebar
-		#expect(materials.dark.material == .sidebar)
+		materials[isDark: true].state = .inactive
+		#expect(materials.dark.state == .inactive)
 		#expect(materials.light == .default(isDark: false))
 		#expect(materials[isDark: false] == .default(isDark: false))
 	}
 
-	/// DEV-1408: the HUD material, always active, not emphasized; no veil in light and 5% in
-	/// dark; an empty page 30% solid in light and an 8% shade in dark; a site's color at 10%.
+	/// DEV-1408: always active; a 20% veil in light and 5% in dark; an empty page 10% solid in
+	/// light and an 8% shade in dark; a site's color at 10%.
 	@Test(arguments: [false, true])
 	internal func eachAppearanceHasItsOwnDefault(_ isDark: Bool) {
 		let material = WindowMaterial.default(isDark: isDark)
-		#expect(material.material == .hudWindow)
 		#expect(material.state == .active)
-		#expect(!material.isEmphasized)
-		#expect(material.veil == (isDark ? 0.05 : 0))
+		#expect(material.veil == (isDark ? 0.05 : 0.2))
 		#expect(material.emptyPage == nil)
-		#expect(material.emptyPageStrength(isDark: isDark) == (isDark ? 0.08 : 0.3))
+		#expect(material.emptyPageStrength(isDark: isDark) == (isDark ? 0.08 : 0.1))
 		#expect(WindowMaterials.default[isDark: isDark] == material)
 		#expect(WindowMaterials.default.siteColorOpacity == 0.1)
 		#expect(BrowserPreferences().windowMaterials == .default)
@@ -45,14 +43,28 @@ internal struct WindowMaterialTests {
 	}
 
 	@Test
-	internal func aMaterialALaterArxAddedReadsAsTheDefaultAndNumbersAreClamped() throws {
-		let json = #"{"dark": {"material": "liquidGlass", "state": "inactive", "veil": 4}, "siteColorOpacity": 7}"#
+	internal func aStateALaterArxAddedReadsAsTheDefaultAndNumbersAreClamped() throws {
+		let json = #"{"dark": {"state": "inactive", "veil": 4}, "light": {"state": "asleep"}, "siteColorOpacity": 7}"#
 		let materials = try JSONDecoder().decode(WindowMaterials.self, from: Data(json.utf8))
-		#expect(materials.dark.material == .hudWindow)
 		#expect(materials.dark.state == .inactive)
 		#expect(materials.dark.veil == 1)
 		#expect(materials.light == .default(isDark: false))
 		#expect(materials.siteColorOpacity == 1)
+	}
+
+	/// DEV-1408: the material and its emphasis were choices in builds before; what they saved
+	/// still reads, is ignored, and isn't written back.
+	@Test
+	internal func aSavedMaterialAndEmphasisAreReadAndDropped() throws {
+		let saved = #"{"material": "sidebar", "state": "followsWindow", "isEmphasized": true, "veil": 0.3, "emptyPage": 0.4}"#
+		let json = #"{"light": \#(saved), "dark": \#(saved), "siteColorOpacity": 0.1}"#
+		let materials = try JSONDecoder().decode(WindowMaterials.self, from: Data(json.utf8))
+		let kept = WindowMaterial(state: .followsWindow, veil: 0.3, emptyPage: 0.4)
+		#expect(materials == WindowMaterials(light: kept, dark: kept))
+
+		let written = String(decoding: try JSONEncoder().encode(materials), as: UTF8.self)
+		#expect(!written.contains("material"))
+		#expect(!written.contains("isEmphasized"))
 	}
 
 	/// DEV-1408: what a build with the old defaults saved (a 45% veil for both, no empty page)
@@ -71,8 +83,8 @@ internal struct WindowMaterialTests {
 
 		// A chosen empty page is kept too, and reads back as saved.
 		let chosen = WindowMaterials(
-			light: .init(material: .sidebar, veil: 0.2, emptyPage: 0.55),
-			dark: .init(state: .followsWindow, isEmphasized: true, veil: 0.45, emptyPage: 0.16),
+			light: .init(veil: 0, emptyPage: 0.55),
+			dark: .init(state: .followsWindow, veil: 0.45, emptyPage: 0.16),
 			siteColorOpacity: 0.4
 		)
 		let data = try JSONEncoder().encode(chosen)
@@ -82,10 +94,10 @@ internal struct WindowMaterialTests {
 	/// A field that was never saved takes its own appearance's default, not the other's.
 	@Test
 	internal func aFieldNeverSavedTakesItsAppearancesDefault() throws {
-		let json = #"{"light": {"material": "menu"}, "dark": {"material": "menu"}}"#
+		let json = #"{"light": {"state": "inactive"}, "dark": {"state": "inactive"}}"#
 		let materials = try JSONDecoder().decode(WindowMaterials.self, from: Data(json.utf8))
-		#expect(materials.light == WindowMaterial(material: .menu, veil: 0))
-		#expect(materials.dark == WindowMaterial(material: .menu, veil: 0.05))
+		#expect(materials.light == WindowMaterial(state: .inactive, veil: 0.2))
+		#expect(materials.dark == WindowMaterial(state: .inactive, veil: 0.05))
 
 		let dark = #"{"veil": null, "light": 3}"#
 		let unreadable = try JSONDecoder().decode(WindowMaterials.self, from: Data(dark.utf8))

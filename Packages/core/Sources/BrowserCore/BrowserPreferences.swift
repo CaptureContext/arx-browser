@@ -218,7 +218,7 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 	public var installedAt: Date?
 
 	public init(
-		grainEnabled: Bool = true,
+		grainEnabled: Bool = false,
 		grainIntensity: Double = 0.18,
 		grainSize: Double = 1,
 		chromeTint: ChromeTint = .default,

@@ -87,34 +87,15 @@ private struct WindowMaterialEffect: NSViewRepresentable {
 		case .withinWindow: .withinWindow
 		}
 		if view.blendingMode != blendingMode { view.blendingMode = blendingMode }
-		if view.material != material.material.effectMaterial { view.material = material.material.effectMaterial }
+		// Always the HUD window material, never emphasized (DEV-1408).
+		if view.material != .hudWindow { view.material = .hudWindow }
 		if view.state != material.state.effectState { view.state = material.state.effectState }
-		if view.isEmphasized != material.isEmphasized { view.isEmphasized = material.isEmphasized }
+		if view.isEmphasized { view.isEmphasized = false }
 	}
 
 	/// Never takes a click or a window drag, as the solid chrome it stands behind doesn't.
 	fileprivate final class EffectView: NSVisualEffectView {
 		fileprivate override func hitTest(_ point: NSPoint) -> NSView? { nil }
-	}
-}
-
-extension WindowMaterial.Material {
-	public var effectMaterial: NSVisualEffectView.Material {
-		switch self {
-		case .underWindowBackground: .underWindowBackground
-		case .windowBackground: .windowBackground
-		case .sidebar: .sidebar
-		case .headerView: .headerView
-		case .contentBackground: .contentBackground
-		case .underPageBackground: .underPageBackground
-		case .titlebar: .titlebar
-		case .menu: .menu
-		case .popover: .popover
-		case .sheet: .sheet
-		case .hudWindow: .hudWindow
-		case .fullScreenUI: .fullScreenUI
-		case .toolTip: .toolTip
-		}
 	}
 }
 

@@ -77,7 +77,8 @@ public struct SettingsView: View {
 	@SwiftUI.State
 	private var resultSelection: Int
 
-	/// Whether a page itself has focus, rather than a control on it, so ← goes back.
+	/// Whether a page has focus, so ← goes back. It stays true while a field on the page is
+	/// edited, which `TextInputState.editingText` tells apart.
 	@FocusState
 	private var isPageFocused: Bool
 
@@ -260,8 +261,10 @@ public struct SettingsView: View {
 					placeholder: String.localized(.appUI.spaceIcon.search),
 					query: $categoryQuery
 				)
-				.onKeyPress(.downArrow) { moveResultSelection(by: 1, proxy: proxy) }
-				.onKeyPress(.upArrow) { moveResultSelection(by: -1, proxy: proxy) }
+
+				// ↑ and ↓ pick an input method's candidate while it composes (DEV-1419).
+				.onKeyPress(.downArrow, unless: .composingText) { moveResultSelection(by: 1, proxy: proxy) }
+				.onKeyPress(.upArrow, unless: .composingText) { moveResultSelection(by: -1, proxy: proxy) }
 				.onSubmit { chooseSelectedResult() }
 				.padding(.horizontal, 12)
 
@@ -471,12 +474,13 @@ public struct SettingsView: View {
 		}
 		.arxScrollBar(background: SettingsBarStyle.paneBarBackground) { subpageBar(page) }
 
-		// ← goes back once a row was opened from the keyboard, like ⌘[ on the Back tile; a
-		// field that has focus keeps its arrows.
+		// ← goes back once a row was opened from the keyboard, like ⌘[ on the Back tile. A field
+		// being edited keeps its arrows: the page's focus state stays true while a field inside
+		// it has the keys, and this runs before the field's editor, so AppKit is asked (DEV-1419).
 		.focusable()
 		.focusEffectDisabled()
 		.focused($isPageFocused)
-		.onKeyPress(.leftArrow) {
+		.onKeyPress(.leftArrow, unless: .editingText) {
 			guard isPageFocused else { return .ignored }
 
 			store.send(.ui(.pagePresented(nil)))

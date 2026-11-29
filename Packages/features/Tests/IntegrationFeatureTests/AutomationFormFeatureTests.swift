@@ -77,6 +77,18 @@ internal struct AutomationFormFeatureTests {
 		expectNoDifference(fixture.writes, 1)
 	}
 
+	/// DEV-1421: Full may upload and asks for nothing else, and every upload still asks.
+	@Test
+	internal func uploadsAskUnderTheFullPreset() async throws {
+		let full = AutomationPreset.full.grant(developerMode: true)
+		#expect(full.capabilities.contains(.files))
+		let fixture = try FormFixture(temporaryApproval: false, grantsFiles: true, approvalPolicy: full.approvalPolicy)
+		let request = fixture.request(kind: .upload)
+		await fixture.send(request).finish()
+		expectNoDifference(fixture.writes, 0)
+		expectNoDifference(fixture.store.automation.pending[request.id]?.awaitingApproval, true)
+	}
+
 	@Test(arguments: [AutomationApprovalPolicy.alwaysAsk, .never])
 	internal func acceptingADialogAlwaysAsksAndDismissingNever(policy: AutomationApprovalPolicy) async throws {
 		let fixture = try FormFixture(temporaryApproval: false, approvalPolicy: policy)

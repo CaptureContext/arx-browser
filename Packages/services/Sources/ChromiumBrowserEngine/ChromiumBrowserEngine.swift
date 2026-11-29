@@ -226,6 +226,9 @@ public final class ChromiumBrowserEngine {
 	/// Each tab's next save, 2.5 s after its page last changed.
 	internal var navigationSaves: [Tab.ID: Task<Void, Never>] = [:]
 
+	/// DEV-1427: keeps Media PiP's window outside Arx's own set of windows.
+	private let pictureInPictureWindowKeeper: PictureInPictureWindowKeeper = .init()
+
 	public init(
 		runtime: ChromiumRuntime,
 		profileID: Profile.ID,

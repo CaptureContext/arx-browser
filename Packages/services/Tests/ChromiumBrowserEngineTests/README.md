@@ -75,3 +75,5 @@ its native revision does not change.
 `ChromiumCastAdapterTests` (DEV-927): the engine's Cast picker maps to `BrowserCastPicker`, dropping modes the app doesn't offer and reading unknown states and kinds as unavailable and generic.
 
 `BrowserHiddenElementsTests` (DEV-1019): a site gets its own and its parent domains' filters once, in order, and the selector is what follows the sites.
+
+`PictureInPictureWindowTests` (DEV-1427) give a window the behaviour Chromium's Media PiP window had in the app smoke's log (managed, raw value 262437) and check the rule: it becomes transient and keeps what the rule doesn't cover, and the keeper puts the rule back after each reset Chromium can make (managed again, moved to the active OS workspace, primary, hidden on deactivation) on each path: shown, OS workspace changed, Arx resigned or activated. Whether macOS then shows the window over another stage or a full-screen app needs the screen.

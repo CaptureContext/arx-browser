@@ -54,13 +54,21 @@ public struct SettingsSection<Content: View, Footer: View>: View {
 					}
 				}
 			}
-			footer
-				.font(SettingsGroupMetrics.footerFont)
-				.foregroundStyle(.secondary)
-				.fixedSize(horizontal: false, vertical: true)
-				.padding(.horizontal, SettingsGroupMetrics.inset)
+			footer.settingsSectionFooter()
 		}
 		.frame(maxWidth: .infinity, alignment: .leading)
+	}
+}
+
+extension View {
+	/// A section's footnote, for one that belongs to several cards in a row and so sits under
+	/// the last of them, such as the note under App Links' handlers (DEV-1420): the footnote's
+	/// font and color, inset like the card's rows.
+	public func settingsSectionFooter() -> some View {
+		font(SettingsGroupMetrics.footerFont)
+			.foregroundStyle(.secondary)
+			.fixedSize(horizontal: false, vertical: true)
+			.padding(.horizontal, SettingsGroupMetrics.inset)
 	}
 }
 

@@ -16,6 +16,35 @@ internal struct SidebarHoverPanelTests {
 		#expect(origin.y + Self.card.height / 2 == row.midY)
 	}
 
+	/// A folder's preview (29 Nov 2026): its top edge is level with the row's.
+	@Test
+	internal func aTopAlignedCardHangsFromTheRowsTopEdge() {
+		let row = CGRect(x: 10, y: 500, width: 260, height: 34)
+		let origin = SidebarHoverPanelPlacement.origin(
+			of: Self.card,
+			beside: row,
+			alignment: .top,
+			within: Self.screen,
+			gap: 8
+		)
+		#expect(origin.x == row.maxX + 8)
+		#expect(origin.y + Self.card.height == row.maxY)
+	}
+
+	/// Near the screen's bottom there's no room below the row, so the card moves up to fit.
+	@Test
+	internal func aTopAlignedCardStaysOnScreenNearTheBottom() {
+		let row = CGRect(x: 10, y: 40, width: 260, height: 34)
+		let origin = SidebarHoverPanelPlacement.origin(
+			of: Self.card,
+			beside: row,
+			alignment: .top,
+			within: Self.screen,
+			gap: 8
+		)
+		#expect(origin.y == CGFloat(8))
+	}
+
 	@Test
 	internal func itGoesBeforeTheRowWhenAfterDoesntFit() {
 		let row = CGRect(x: 1200, y: 500, width: 220, height: 34)

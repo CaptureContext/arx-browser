@@ -576,6 +576,24 @@ internal struct SettingsSnapshotTests {
 					destination: .init(scope: .ask)
 				),
 			]
+
+			// Two app links (DEV-1420): one handled per profile, one by a script.
+			$0.appLinks.handlers = [
+				.init(
+					id: UUID(),
+					name: "Claude",
+					scheme: "claude",
+					overrides: [.init(profileID: organization.profiles[0].id, handling: .systemDefault)]
+				),
+				.init(
+					id: UUID(),
+					name: "Zoom",
+					scheme: "zoommtg",
+					host: "zoom.us",
+					pathPrefix: "/join",
+					defaultHandling: .runScript("open -a zoom.us \"$1\"")
+				),
+			]
 		}
 	}
 
@@ -795,6 +813,62 @@ internal struct SettingsSnapshotTests {
 			.frame(width: 640)
 			.settingsControls(),
 			name: "settings-site-lists",
+			dark: dark
+		)
+	}
+
+	/// DEV-1421: the agent permission preset rows. Local assistants' section with a hand-made
+	/// client to move; a client that follows the presets, one with no scope yet and one set by
+	/// hand; and a profile's Agents section, using the preset for all profiles and with its own.
+	@Test(arguments: [false, true])
+	internal func agentPermissionPresets(dark: Bool) throws {
+		let organization = IntegrationFeatureTests().fixture()
+		let profile = organization.profiles[0]
+		func client(
+			_ name: String,
+			_ capabilities: Set<AutomationCapability>,
+			scoped: Bool = true,
+			follows: Bool
+		) -> AutomationClient {
+			.init(
+				id: UUID(),
+				name: name,
+				credentialDigest: "",
+				scopes: scoped ? [.profile(profile.id)] : [],
+				capabilities: capabilities,
+				approvalPolicy: follows ? .destructiveOnly : .alwaysAsk,
+				grantRevision: UUID(),
+				followsPresets: follows
+			)
+		}
+
+		let following = client("Claude Code", AutomationPreset.standard.capabilities(developerMode: false), follows: true)
+		let unscoped = client("Codex", [], scoped: false, follows: true)
+		let custom = client("My script", [.read, .history], follows: false)
+		var state = AppFeature.State(main: .init(organization: organization, spaceID: organization.spaces[0].id))
+		state.automationPreferences.isEnabled = true
+		state.automationPreferences.clients = [following, unscoped, custom]
+		var overridden = state.automationPreferences
+		overridden.setPresetOverride(.readOnly, for: profile.id)
+		let store = Store(initialState: state) { EmptyReducer<AppFeature.State, AppFeature.Action>() }
+		try writeView(
+			VStack(alignment: .leading, spacing: 22) {
+				AutomationPresetsSection(store: store)
+				ForEach([following, unscoped, custom]) { client in
+					SettingsSection(client.name) {
+						AutomationClientPresetRow(store: store, client: client)
+					}
+				}
+				SettingsProfileAgentsSection(profile: profile)
+					.environment(\.settingsAgentPresets, .init(state.automationPreferences) { _, _ in })
+				SettingsProfileAgentsSection(profile: profile)
+					.environment(\.settingsAgentPresets, .init(overridden) { _, _ in })
+			}
+			.padding(20)
+			.frame(width: 640)
+			.background(Color(nsColor: .windowBackgroundColor))
+			.settingsControls(),
+			name: "agent-presets-rows",
 			dark: dark
 		)
 	}

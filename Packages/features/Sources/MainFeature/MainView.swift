@@ -28,9 +28,10 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 	/// media; it reads media in its own view, so playback never renders the sidebar.
 	private let mediaPlayer: AnyView?
 
-	/// Survives the Library's close, because the fade out still reads it.
+	/// Survives the Library's close, because the fade out still reads it. Only the modifiers that
+	/// draw the slide read its progress, so a frame of the slide renders none of the chrome.
 	@SwiftUI.State
-	private var libraryProgress: CGFloat
+	private var libraryMotion: SidebarLibraryMotion
 
 	@SwiftUI.State
 	private var footerHintTimer: SidebarSpaceHintTimer
@@ -133,7 +134,7 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 		self.mediaPlayer = mediaPlayer
 		self.downloadsPanel = downloadsPanel()
 		self.mediaPanel = mediaPanel()
-		self._libraryProgress = .init(initialValue: store.isLibraryOpen ? 1 : 0)
+		self._libraryMotion = .init(initialValue: .init(progress: store.isLibraryOpen ? 1 : 0))
 		self._footerHintTimer = .init(initialValue: .init())
 		self._spaceName = .init(initialValue: "")
 		self._renamingSpace = .init(initialValue: nil)
@@ -283,7 +284,7 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 					isPinned: isSidebarPinned,
 					isSuspended: store.commandBar.isPresented,
 					keepsSidebarRevealed: store.commandBar.mode == .currentTab,
-					libraryProgress: $libraryProgress,
+					libraryMotion: libraryMotion,
 					// Not tied to being open, so the page leaves the window 1:1 with the swipe that opens the section.
 					libraryFillsWindow: store.state.libraryPanel == .spaces,
 					chromeIsTranslucent: TranslucentChrome.isEnabledForThisLaunch,
@@ -303,7 +304,7 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 							canClearTabs: !store.isPrivate,
 							library: .init(
 								isOpen: store.isLibraryOpen,
-								progress: $libraryProgress,
+								motion: libraryMotion,
 								sections: store.state.librarySections,
 								selection: store.state.libraryPanel,
 								setOpen: { store.send(.library(.ui(.libraryOpenChanged($0)))) },
@@ -316,6 +317,7 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 							canRenameSpaces: !store.isPrivate,
 							spaceCreation: spaceCreation,
 							spaceReselections: store.sidebar.spaceReselections,
+							spaceCreationRequests: store.spaceCreationRequests,
 							reveal: spaceReveal,
 							rowReveal: store.sidebar.rowReveal,
 							spaceAppearance: { [store] id in
@@ -593,7 +595,7 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 		Button(String.localized(.appUI.sidebar.newFolder)) {
 			store.send(.sidebar(.ui(.sidebar(.newFolder(nil)))))
 		}
-		Button(String.localized(.appUI.sidebar.newSpace)) { store.send(.sidebar(.ui(.newSpace))) }
+		Button(String.localized(.appUI.sidebar.newSpace)) { store.send(.spaceCreation(.ui(.present))) }
 		Divider()
 		if store.mediaAvailable, !store.isPrivate {
 			Button(String.localized(.appUI.media.title)) { store.send(.library(.ui(.openLibrary(.media)))) }
@@ -711,6 +713,17 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 			global: .init(tint: chromeTint, grain: .init(filmGrain)),
 			createdProfileID: store.spaceCreationProfile?.rawValue,
 			newProfile: { [store] in store.send(.profileCreation(.ui(.present(.spaceCreation)))) },
+
+			// A drag reaches the chrome through the preview model alone, as a space's own theme
+			// panel does (DEV-1407); only a choice reaches the window's state (DEV-1423).
+			preview: { [preview = appearancePreview] in preview.showDraft($0) },
+			draftChanged: { [store] profileID, appearance in
+				store.send(.spaceCreation(.ui(.draftChanged(profileID: .init(rawValue: profileID), appearance: appearance))))
+			},
+			dismissed: { [store, preview = appearancePreview] in
+				preview.showDraft(nil)
+				store.send(.spaceCreation(.ui(.dismissed)))
+			},
 			create: { [store] name, profileID, appearance in
 				store.send(.sidebar(.ui(.createSpace(name: name, profileID: .init(rawValue: profileID), appearance: appearance))))
 			}
@@ -803,7 +816,7 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 					symbol: BrowserCommand.newSpace.symbol,
 					shortcut: shortcut(.newSpace)
 				) {
-					store.send(.sidebar(.ui(.newSpace)))
+					store.send(.spaceCreation(.ui(.present)))
 				},
 				.init(
 					title: BrowserCommand.newFolder.title,

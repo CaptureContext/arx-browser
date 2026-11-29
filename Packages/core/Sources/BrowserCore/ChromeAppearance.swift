@@ -96,7 +96,7 @@ public struct ChromeGrain: Codable, Equatable, Hashable, Sendable {
 	public var texture: Texture
 
 	public init(
-		isEnabled: Bool = Self.default.isEnabled,
+		isEnabled: Bool = true,
 		intensity: Double = Self.default.intensity,
 		size: Double = Self.default.size,
 		texture: Texture = .noise
@@ -118,7 +118,9 @@ public struct ChromeGrain: Codable, Equatable, Hashable, Sendable {
 		)
 	}
 
-	public static let `default`: Self = .init(isEnabled: true, intensity: 0.18, size: 1)
+	/// What a new install starts with (DEV-1408): no texture, the theme editor's Clear. Turning
+	/// one on finds the faint grain Arx shipped with.
+	public static let `default`: Self = .init(isEnabled: false, intensity: 0.18, size: 1)
 
 	public static let intensityRange: ClosedRange<Double> = 0 ... 1
 	public static let sizeRange: ClosedRange<Double> = 1 ... 3
