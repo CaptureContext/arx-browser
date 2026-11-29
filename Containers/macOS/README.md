@@ -44,4 +44,6 @@ fixture process. It does not validate real external-application launch.
 
 `main.swift` also declares `ArxAppIntents`, the app target's `AppIntentsPackage`, so Xcode's App Intents metadata includes the packages' Shortcuts actions (DEV-929). The Info.plist registers the `arx` URL scheme beside http and https for `arx://open`, `arx://little` and `arx://space`.
 
+Info.plist declares `CFBundleDocumentTypes` for HTML and XHTML documents beside the `http` and `https` URL types: System Settings › Desktop & Dock › Default web browser lists only apps that have both (`Scripts/tests/test_default_browser.py`).
+
 `Arx.sdef` is Arx's AppleScript dictionary (DEV-909), named by the Info.plist's `OSAScriptingDefinition` with `NSAppleScriptEnabled`; its Cocoa classes live in AppFeature's `AppleScripting.swift`.
