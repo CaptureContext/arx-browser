@@ -41,18 +41,6 @@ internal struct WindowMaterialSettingsSection: View {
 				.labelsHidden()
 				.fixedSize()
 			}
-			SettingsRow(String.localized(.appUI.appearance.windowMaterialKind)) {
-				Picker(
-					String.localized(.appUI.appearance.windowMaterialKind),
-					selection: binding(\.material)
-				) {
-					ForEach(WindowMaterial.Material.allCases, id: \.self) { kind in
-						Text(kind.title).tag(kind)
-					}
-				}
-				.labelsHidden()
-				.fixedSize()
-			}
 			SettingsRow(String.localized(.appUI.appearance.windowMaterialState)) {
 				Picker(
 					String.localized(.appUI.appearance.windowMaterialState),
@@ -65,10 +53,6 @@ internal struct WindowMaterialSettingsSection: View {
 				.labelsHidden()
 				.fixedSize()
 			}
-			SettingsToggle(
-				String.localized(.appUI.appearance.windowMaterialEmphasized),
-				isOn: binding(\.isEmphasized)
-			)
 			slider(String.localized(.appUI.appearance.windowMaterialVeil), value: binding(\.veil))
 			slider(
 				String.localized(.appUI.appearance.windowMaterialEmptyPage),
@@ -117,26 +101,6 @@ internal struct WindowMaterialSettingsSection: View {
 					.foregroundStyle(.secondary)
 					.frame(width: 40, alignment: .trailing)
 			}
-		}
-	}
-}
-
-extension WindowMaterial.Material {
-	internal var title: String {
-		switch self {
-		case .underWindowBackground: String.localized(.appUI.appearance.material.underWindowBackground)
-		case .windowBackground: String.localized(.appUI.appearance.material.windowBackground)
-		case .sidebar: String.localized(.appUI.appearance.material.sidebar)
-		case .headerView: String.localized(.appUI.appearance.material.headerView)
-		case .contentBackground: String.localized(.appUI.appearance.material.contentBackground)
-		case .underPageBackground: String.localized(.appUI.appearance.material.underPageBackground)
-		case .titlebar: String.localized(.appUI.appearance.material.titlebar)
-		case .menu: String.localized(.appUI.appearance.material.menu)
-		case .popover: String.localized(.appUI.appearance.material.popover)
-		case .sheet: String.localized(.appUI.appearance.material.sheet)
-		case .hudWindow: String.localized(.appUI.appearance.material.hudWindow)
-		case .fullScreenUI: String.localized(.appUI.appearance.material.fullScreenUI)
-		case .toolTip: String.localized(.appUI.appearance.material.toolTip)
 		}
 	}
 }
