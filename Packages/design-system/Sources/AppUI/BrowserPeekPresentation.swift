@@ -1,4 +1,5 @@
 import AppKit
+import BrowserCore
 import SwiftUI
 
 // MARK: - Receding page
@@ -34,50 +35,65 @@ extension View {
 		}
 	}
 
-	/// Reports how far below the top of its pane this page starts, under any header the pane
-	/// has, so a Peek opened as a tab with a pinch grows to exactly the page the tab will have
-	/// (29 Nov 2026). Measured in the pane's own space (`browserPeekPaneSpace(_:)`), which the
-	/// pane's recede doesn't scale.
-	public func browserPeekPanePageBounds(_ paneID: UUID) -> some View {
+	/// Reports which headers this pane draws over its page, so a Peek opened as a tab with a
+	/// pinch grows to exactly the page that tab will have, under the header the tab will show,
+	/// which may not be the one shown now (29 Nov 2026).
+	public func browserPeekPaneHeaders(
+		_ paneID: UUID,
+		_ headers: BrowserPeekPaneHeaders
+	) -> some View {
 		background {
-			GeometryReader { proxy in
-				Color.clear.preference(
-					key: BrowserPeekPaneBoundsKey.self,
-					value: [paneID: .init(pageTopInset: proxy.frame(in: .named(browserPeekPaneSpaceName(paneID))).minY)]
-				)
-			}
+			Color.clear.preference(key: BrowserPeekPaneBoundsKey.self, value: [paneID: .init(headers: headers)])
 		}
 	}
+}
 
-	/// The space `browserPeekPanePageBounds(_:)` measures in: the pane, inside its recede.
-	public func browserPeekPaneSpace(_ paneID: UUID) -> some View {
-		coordinateSpace(.named(browserPeekPaneSpaceName(paneID)))
+/// The header a viewer pane draws over its page: the developer header over a local page, with
+/// developer headers on (DEV-786), else a split pane's navigation row, else none.
+public struct BrowserPeekPaneHeaders: Equatable, Sendable {
+	public var showsDeveloperHeaders: Bool
+	public var isSplit: Bool
+
+	public init(
+		showsDeveloperHeaders: Bool,
+		isSplit: Bool
+	) {
+		self.showsDeveloperHeaders = showsDeveloperHeaders
+		self.isSplit = isSplit
+	}
+
+	/// Whether the pane draws the developer header over a page at `url`.
+	public func showsDeveloperHeader(over url: URL?) -> Bool {
+		showsDeveloperHeaders && LocalDevelopment.isLocal(url)
+	}
+
+	/// How tall the header over a page at `url` is.
+	public func height(over url: URL?) -> CGFloat {
+		if showsDeveloperHeader(over: url) { return BrowserMetrics.PaneHeader.developerHeight }
+		return isSplit ? BrowserMetrics.PaneHeader.height : 0
 	}
 }
 
-/// The name of a pane's own coordinate space.
-private func browserPeekPaneSpaceName(_ paneID: UUID) -> String {
-	"browser-peek-pane-\(paneID.uuidString)"
-}
-
-/// A viewer pane's frame in the window, and where its page starts in it.
+/// A viewer pane's frame in the window, and the headers it draws over its page.
 public struct BrowserPeekPaneAnchors: Sendable {
 	public var pane: Anchor<CGRect>?
-
-	/// How far below the pane's top its page starts: a header's height, or 0.
-	public var pageTopInset: CGFloat?
+	public var headers: BrowserPeekPaneHeaders?
 
 	public init(
 		pane: Anchor<CGRect>? = nil,
-		pageTopInset: CGFloat? = nil
+		headers: BrowserPeekPaneHeaders? = nil
 	) {
 		self.pane = pane
-		self.pageTopInset = pageTopInset
+		self.headers = headers
 	}
 
-	/// The pane's page, from the pane's frame.
-	public func page(inPane pane: CGRect) -> CGRect {
-		let inset: CGFloat = min(max(pageTopInset ?? 0, 0), pane.height)
+	/// Where the pane would show a page at `url`, from the pane's frame: below the header it
+	/// would draw over that page.
+	public func page(
+		inPane pane: CGRect,
+		showing url: URL?
+	) -> CGRect {
+		let inset: CGFloat = min(headers?.height(over: url) ?? 0, pane.height)
 		return CGRect(x: pane.minX, y: pane.minY + inset, width: pane.width, height: pane.height - inset)
 	}
 }
@@ -91,7 +107,7 @@ public struct BrowserPeekPaneBoundsKey: PreferenceKey {
 		nextValue: () -> [UUID: BrowserPeekPaneAnchors]
 	) {
 		value.merge(nextValue()) { old, new in
-			.init(pane: new.pane ?? old.pane, pageTopInset: new.pageTopInset ?? old.pageTopInset)
+			.init(pane: new.pane ?? old.pane, headers: new.headers ?? old.headers)
 		}
 	}
 }

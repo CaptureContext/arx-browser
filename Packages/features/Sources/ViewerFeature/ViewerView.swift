@@ -158,7 +158,8 @@ public struct ViewerView: View {
 	}
 
 	private func paneView(_ pane: StoreOf<ViewerPaneFeature>) -> some View {
-		let showsHeader = showsDeveloperHeader && LocalDevelopment.isLocal(pane.item.navigation.url)
+		let headers = BrowserPeekPaneHeaders(showsDeveloperHeaders: showsDeveloperHeader, isSplit: store.isSplit)
+		let showsHeader = headers.showsDeveloperHeader(over: pane.item.navigation.url)
 		return VStack(spacing: 0) {
 			if showsHeader {
 				DeveloperHeader(
@@ -182,11 +183,7 @@ public struct ViewerView: View {
 				showsLoading: false,
 				squaresTopCorners: showsHeader
 			)
-
-			// Where the tab's page is, for a Peek opened as this tab with a pinch (29 Nov 2026).
-			.browserPeekPanePageBounds(pane.id)
 		}
-		.browserPeekPaneSpace(pane.id)
 
 		// A click anywhere in a pane selects it, the page's included, and still reaches what's
 		// under the pointer (DEV-993).
@@ -222,6 +219,9 @@ public struct ViewerView: View {
 		)
 		.browserRecedesBehindPeek(paneID: pane.id)
 		.browserPeekPaneBounds(pane.id)
+
+		// Which header a page here has, for a Peek opened as a tab with a pinch (29 Nov 2026).
+		.browserPeekPaneHeaders(pane.id, headers)
 	}
 
 	private func paneHeader(_ pane: StoreOf<ViewerPaneFeature>) -> some View {

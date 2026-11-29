@@ -256,6 +256,14 @@ public final class BrowserPeekPinchMotion {
 		settle = .init(start: untrackedScale, target: target, velocity: velocity, landed: landed)
 	}
 
+	/// Stops the spring where the card is now, as fingers touching down catch it, and says where
+	/// that is: the scale a new pinch starts from. Caught at touch-down, not at the first
+	/// movement, so the card never moves on under resting fingers and then jumps back.
+	public func catchSettle() -> CGFloat {
+		stopSettling()
+		return untrackedScale
+	}
+
 	/// Puts the card back at rest at once, as when `owner`'s Peek has gone; nil for any.
 	public func reset(owner: UUID? = nil) {
 		guard owner == nil || owner == ownerID else { return }

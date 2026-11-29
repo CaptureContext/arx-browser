@@ -301,9 +301,11 @@ public struct BrowserPeekPinchTracker: NSViewRepresentable {
 				pinch = .init()
 				guard isEnabled, bounds.contains(convert(locationInWindow, from: nil)) else { return false }
 
-				// A card still settling from this Peek's last pinch is caught where it is.
-				let start: CGFloat = motion?.ownerID == peekID ? motion?.untrackedScale ?? 1 : 1
+				// A card still settling from this Peek's last pinch is caught where it is, as the
+				// fingers touch down, when the Peek takes the pinch.
 				let allowed = allows()
+				let takesPinch: Bool = allowed.expand || allowed.dismiss
+				let start: CGFloat = motion?.ownerID == peekID && takesPinch ? motion?.catchSettle() ?? 1 : 1
 				pinch.began(allowsExpand: allowed.expand, allowsDismiss: allowed.dismiss, from: start, at: timestamp)
 				return false
 			}

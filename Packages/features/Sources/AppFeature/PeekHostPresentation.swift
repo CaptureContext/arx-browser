@@ -145,14 +145,16 @@ internal struct PeekHostPresentation: ViewModifier {
 	}
 
 	/// Where the card's page fills what the Peek is over, as the tab it becomes does: the pane's
-	/// page, below a split pane's or a developer header, or the whole of a Little Arx window.
+	/// page, below the header the pane will draw over the Peek's page as a tab (a split pane's,
+	/// or the developer header over a local page), or the whole of a Little Arx window.
 	private func expandedFrame(
 		for peek: PeekFeature.State?,
 		panes: [UUID: BrowserPeekPaneAnchors],
 		in geometry: GeometryProxy
 	) -> CGRect {
 		let anchors = peek.flatMap { panes[$0.source.paneID] }
-		let pane = anchors.flatMap { anchors in anchors.pane.map { anchors.page(inPane: geometry[$0]) } }
+		let url: URL? = peek.map { $0.viewer.navigation.url ?? $0.tab.restoration.url }
+		let pane = anchors.flatMap { anchors in anchors.pane.map { anchors.page(inPane: geometry[$0], showing: url) } }
 		return BrowserMetrics.Peek.expandedFrame(inPane: pane ?? CGRect(origin: .zero, size: geometry.size))
 	}
 

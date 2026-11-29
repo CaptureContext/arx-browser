@@ -352,6 +352,75 @@ internal struct PeekPinchTests {
 		expectNoDifference(motion.layout, .rest)
 	}
 
+	/// Fingers that touch down on a settling card catch it there, at once: the spring doesn't
+	/// carry it on under resting fingers, so their first movement doesn't jump it back (Codex,
+	/// 29 Nov 2026).
+	@Test
+	internal func touchingDownOnASettlingCardStopsItWhereItIs() async throws {
+		let peek = UUID(7)
+		let motion = BrowserPeekPinchMotion()
+		motion.track(1.2, owner: peek)
+		motion.settleByHand(to: 1, velocity: -0.5)
+		motion.stepSettle(at: 0)
+		motion.stepSettle(at: 0.05)
+		let caught = motion.untrackedScale
+
+		let tracker = BrowserPeekPinchTracker.TrackerView(frame: .init(x: 0, y: 0, width: 400, height: 300))
+		tracker.peekID = peek
+		tracker.motion = motion
+		tracker.allows = { (true, true) }
+		let inside = NSPoint(x: 200, y: 150)
+		#expect(!tracker.handle(phase: .began, magnification: 0, locationInWindow: inside, timestamp: 1))
+		#expect(!motion.isSettling)
+
+		// Resting fingers: frames pass, the card stays.
+		motion.stepSettle(at: 0.2)
+		motion.stepSettle(at: 0.4)
+		expectNoDifference(motion.untrackedScale, caught)
+
+		// The first movement starts from where the card is.
+		#expect(tracker.handle(phase: .changed, magnification: 0.01, locationInWindow: inside, timestamp: 1.5))
+		#expect(abs(motion.untrackedScale - caught * 1.01) < 0.000_1, "\(motion.untrackedScale) from \(caught)")
+
+		// A pinch the Peek doesn't take leaves another Peek's spring alone.
+		motion.settleByHand(to: 1)
+		tracker.peekID = UUID(8)
+		#expect(!tracker.handle(phase: .began, magnification: 0, locationInWindow: inside, timestamp: 2))
+		#expect(motion.isSettling)
+	}
+
+	/// The card grows to the page the tab will have, under the header the pane will draw over
+	/// that page, which may not be the header over the page shown now (Codex, 29 Nov 2026): a
+	/// site's Peek over a local page loses the developer header, a local page's Peek over a site
+	/// gains it, and a split pane keeps its row.
+	@Test
+	internal func theCardGrowsToThePageUnderTheHeaderTheTabWillHave() async throws {
+		let pane = CGRect(x: 240, y: 8, width: 1000, height: 700)
+		let local = URL(string: "http://localhost:3000/")
+		let site = URL(string: "https://example.com/")
+		func page(
+			developer: Bool,
+			split: Bool,
+			_ url: URL?
+		) -> CGRect {
+			BrowserPeekPaneAnchors(headers: .init(showsDeveloperHeaders: developer, isSplit: split))
+				.page(inPane: pane, showing: url)
+		}
+		let developer = BrowserMetrics.PaneHeader.developerHeight
+		let row = BrowserMetrics.PaneHeader.height
+
+		expectNoDifference(page(developer: true, split: false, site), pane)
+		expectNoDifference(page(developer: true, split: false, local).minY, pane.minY + developer)
+		expectNoDifference(page(developer: true, split: false, local).height, pane.height - developer)
+		expectNoDifference(page(developer: true, split: true, site).minY, pane.minY + row)
+		expectNoDifference(page(developer: true, split: true, local).minY, pane.minY + developer)
+		expectNoDifference(page(developer: false, split: false, local), pane)
+		expectNoDifference(page(developer: false, split: true, local).minY, pane.minY + row)
+
+		// A pane that reported no headers is all page.
+		expectNoDifference(BrowserPeekPaneAnchors().page(inPane: pane, showing: local), pane)
+	}
+
 	@Test
 	internal func thePageFillsThePaneWhenTheCardIsExpanded() async throws {
 		let pane = CGRect(x: 240, y: 6, width: 1000, height: 700)
