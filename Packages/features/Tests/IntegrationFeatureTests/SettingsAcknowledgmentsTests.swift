@@ -29,6 +29,9 @@ internal struct SettingsAcknowledgmentsTests {
 			#expect(!entry.name.isEmpty && !entry.reason.isEmpty, "\(entry.id)")
 		}
 		expectNoDifference(SettingsAcknowledgment.pointFree.site, "pointfree.co")
+
+		// Orbit Browser, the Chromium browser by emilnator, not another project of the same name.
+		expectNoDifference(SettingsAcknowledgment.orbit.url.absoluteString, "https://browsewithorbit.com")
 	}
 
 	@Test(arguments: ["acknowledgments", "Acknowledgments", "credits", "thanks", "inspiration"])

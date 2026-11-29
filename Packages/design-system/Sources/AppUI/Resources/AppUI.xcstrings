@@ -215387,124 +215387,124 @@
       }
     },
     "settings.acknowledgments.orbit.name": {
-      "comment": "Settings › Arx › Acknowledgments: a browser's name.",
+      "comment": "Settings › Arx › Acknowledgments: a browser's name, as its project writes it.",
       "extractionState": "manual",
       "generatesSymbol": false,
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Orbit"
+            "value": "Orbit Browser"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Orbit"
+            "value": "Orbit Browser"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Orbit"
+            "value": "Orbit Browser"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Orbit"
+            "value": "Orbit Browser"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Orbit"
+            "value": "Orbit Browser"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Orbit"
+            "value": "Orbit Browser"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Orbit"
+            "value": "Orbit Browser"
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Orbit"
+            "value": "Orbit Browser"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Orbit"
+            "value": "Orbit Browser"
           }
         }
       },
       "shouldTranslate": false
     },
     "settings.acknowledgments.orbit.reason": {
-      "comment": "Settings › Arx › Acknowledgments: Orbit, a browser Arx follows. Use the words for an Arx space, Split View and the command bar.",
+      "comment": "Settings › Arx › Acknowledgments: Orbit Browser, a browser Arx follows. Rust is a programming language; Chromium is a browser project.",
       "extractionState": "manual",
       "generatesSymbol": false,
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein Open-Source-Browser für den Mac im Geist von Arc, mit Räumen, Split View und einer Befehlsleiste."
+            "value": "Ein Open-Source-Browser für den Mac, dessen in Rust geschriebene Oberfläche auf Chromium läuft."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "An open-source Mac browser in Arc's spirit, with spaces, split view and a command bar."
+            "value": "An open-source Mac browser whose interface, written in Rust, runs over Chromium."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un navegador de código abierto para Mac en el espíritu de Arc, con secciones, Split View y una barra de comandos."
+            "value": "Un navegador de código abierto para Mac cuya interfaz, escrita en Rust, funciona sobre Chromium."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un navigateur open source pour Mac dans l’esprit d’Arc, avec des sections, Split View et une barre de commandes."
+            "value": "Un navigateur open source pour Mac dont l’interface, écrite en Rust, fonctionne au-dessus de Chromium."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Arcの精神を受け継ぐMac用のオープンソースブラウザで、スペース、Split View、コマンドバーを備えています。"
+            "value": "Rustで書かれたインターフェイスがChromiumの上で動く、Mac用のオープンソースブラウザ。"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Przeglądarka open source na Maca w duchu Arc, ze strefami, widokiem Split View i paskiem poleceń."
+            "value": "Przeglądarka open source na Maca, której interfejs napisany w Rust działa na Chromium."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Браузер с открытым исходным кодом для Mac в духе Arc, с разделами, режимом Split View и панелью команд."
+            "value": "Браузер с открытым исходным кодом для Mac, интерфейс которого написан на Rust и работает поверх Chromium."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Браузер із відкритим кодом для Mac у дусі Arc, з розділами, режимом Split View і панеллю команд."
+            "value": "Браузер із відкритим кодом для Mac, інтерфейс якого написано на Rust і який працює поверх Chromium."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "延续 Arc 精神的开源 Mac 浏览器，带有分区、分屏浏览和命令栏。"
+            "value": "一款开源 Mac 浏览器，其界面用 Rust 编写，运行在 Chromium 之上。"
           }
         }
       }
