@@ -85,7 +85,8 @@ internal struct ViewerPageHostTests {
 		let size: CGSize = .init(width: 800, height: 600)
 		let window = NSWindow(
 			contentRect: .init(origin: .init(x: -10_000, y: -10_000), size: size),
-			styleMask: [.titled],
+			// No title bar: nothing here needs one, and AppKit lays a title bar out as windows close.
+			styleMask: [.borderless],
 			backing: .buffered,
 			defer: false
 		)
