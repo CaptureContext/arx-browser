@@ -22,14 +22,15 @@ internal struct LittleWindowHeaderSnapshotTests {
 		#expect(picture.fittingSize.height == little.fittingSize.height)
 	}
 
-	/// Page PiP's narrowest window, 300 points, holds every control of its header.
+	/// Page PiP's narrowest window holds every control of its header, with Back and Forward,
+	/// Minimize and Close all showing.
 	@Test
 	internal func pagePictureInPicturesHeaderFitsItsNarrowestWindow() async throws {
 		// Proposed almost no width, the header takes the least it can.
-		let narrowest = NSHostingController(rootView: Self.pagePicture)
+		let narrowest = NSHostingController(rootView: Self.pagePicture(profile: Self.longName, canGoForward: true))
 			.sizeThatFits(in: .init(width: 1, height: BrowserMetrics.LittleArx.toolbarHeight))
 		#expect(narrowest.width > 200)
-		#expect(narrowest.width <= 300)
+		#expect(narrowest.width <= Self.narrowestWidth)
 	}
 
 	/// Everything in the URL bar fits its narrowest width, a long profile name included
@@ -80,10 +81,10 @@ internal struct LittleWindowHeaderSnapshotTests {
 		let directory = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["ARX_DESIGN_SNAPSHOTS"]))
 		let appearance = dark ? "dark" : "light"
 		let headers = VStack(alignment: .leading, spacing: 12) {
-			Text(verbatim: "Page PiP, 300 pt, a long profile name").font(.caption).foregroundStyle(.secondary)
-			Self.window(Self.pagePicture(profile: Self.longName), width: 300)
-			Text(verbatim: "Page PiP, 300 pt").font(.caption).foregroundStyle(.secondary)
-			Self.window(Self.pagePicture(profile: "Personal"), width: 300)
+			Text(verbatim: "Page PiP, narrowest, Back and Forward, a long profile name").font(.caption).foregroundStyle(.secondary)
+			Self.window(Self.pagePicture(profile: Self.longName, canGoForward: true), width: Self.narrowestWidth)
+			Text(verbatim: "Page PiP, narrowest").font(.caption).foregroundStyle(.secondary)
+			Self.window(Self.pagePicture(profile: "Personal"), width: Self.narrowestWidth)
 			Text(verbatim: "Page PiP, 420 pt, a long profile name").font(.caption).foregroundStyle(.secondary)
 			Self.window(Self.pagePicture(profile: Self.longName), width: 420)
 			Text(verbatim: "Little Arx, a long profile name").font(.caption).foregroundStyle(.secondary)
@@ -158,16 +159,25 @@ internal struct LittleWindowHeaderSnapshotTests {
 		)
 	}
 
+	/// Page PiP's narrowest window, `PagePictureInPicturePanel.minimumSize` in AppFeature.
+	private static let narrowestWidth: CGFloat = 334
+
 	private static var pagePicture: some View { pagePicture(profile: "Personal") }
 
-	private static func pagePicture(profile: String) -> some View {
-		// Back can go; Forward has nowhere to go, so it's hidden (DEV-1395).
+	private static func pagePicture(
+		profile: String,
+		canGoForward: Bool = false
+	) -> some View {
+		// Back can go; Forward has nowhere to go unless asked, so it's hidden (DEV-1395).
+		// Minimize and Close sit at the trailing end, Close in the corner.
 		PagePictureInPictureHeader(
 			url: url,
 			isLoading: false,
 			onReturnToTab: {},
+			onMinimize: {},
+			onCloseTab: {},
 			onBack: {},
-			onForward: nil,
+			onForward: canGoForward ? {} : nil,
 			onCopy: {},
 			profilePicker: { picker(named: profile) },
 			dragArea: { Color.clear }

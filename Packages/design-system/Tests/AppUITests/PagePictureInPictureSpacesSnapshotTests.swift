@@ -24,15 +24,15 @@ internal struct PagePictureInPictureSpacesSnapshotTests {
 	]
 
 	/// The header with the space picker is as tall as Little Arx's and fits Page PiP's narrowest
-	/// window, 300 points.
+	/// window, 334 points, with Back and Forward, Minimize and Close all showing.
 	@Test
 	internal func theHeaderFitsItsNarrowestWindow() async throws {
-		let header = Self.header(current: 1)
+		let header = Self.header(options: Self.options, current: Self.spaces[1].id, canGoForward: true)
 		let fitting = NSHostingView(rootView: header.frame(width: 480)).fittingSize
 		#expect(fitting.height == BrowserMetrics.LittleArx.toolbarHeight)
 		let narrowest = NSHostingController(rootView: header)
 			.sizeThatFits(in: .init(width: 1, height: BrowserMetrics.LittleArx.toolbarHeight))
-		#expect(narrowest.width <= 300)
+		#expect(narrowest.width <= 334)
 	}
 
 	/// The options carry each space's shortcut and, for another profile's space, its profile.
@@ -70,10 +70,10 @@ internal struct PagePictureInPictureSpacesSnapshotTests {
 		let headers = VStack(alignment: .leading, spacing: 12) {
 			Text(verbatim: "Page PiP, 480 pt, space 2").font(.caption).foregroundStyle(.secondary)
 			Self.window(Self.header(current: 1), width: 480)
-			Text(verbatim: "Page PiP, 300 pt, space 1").font(.caption).foregroundStyle(.secondary)
-			Self.window(Self.header(current: 0), width: 300)
-			Text(verbatim: "Page PiP, 300 pt, space 12").font(.caption).foregroundStyle(.secondary)
-			Self.window(Self.header(shortcut: "12"), width: 300)
+			Text(verbatim: "Page PiP, 334 pt, space 1").font(.caption).foregroundStyle(.secondary)
+			Self.window(Self.header(current: 0), width: 334)
+			Text(verbatim: "Page PiP, 334 pt, space 12").font(.caption).foregroundStyle(.secondary)
+			Self.window(Self.header(shortcut: "12"), width: 334)
 		}
 		.padding(16)
 		.background(Color.gray.opacity(0.3))
@@ -127,14 +127,17 @@ internal struct PagePictureInPictureSpacesSnapshotTests {
 
 	private static func header(
 		options: [PagePictureInPictureSpacePicker.Option],
-		current: Space.ID
+		current: Space.ID,
+		canGoForward: Bool = false
 	) -> some View {
 		PagePictureInPictureHeader(
 			url: url,
 			isLoading: false,
 			onReturnToTab: {},
+			onMinimize: {},
+			onCloseTab: {},
 			onBack: {},
-			onForward: nil,
+			onForward: canGoForward ? {} : nil,
 			onActivate: {},
 			onCopy: {},
 			profilePicker: {
