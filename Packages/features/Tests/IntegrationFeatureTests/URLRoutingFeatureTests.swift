@@ -28,13 +28,13 @@ extension IntegrationFeatureTests {
 			$0.browserEngine.open = { opened.append($0) }
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.routeURLs(urls)))
-		await store.receive(\.processRouteQueue)
+		await store.send(.routing(.ui(.routeURLs(urls))))
+		await store.receive(\.routing.processRouteQueue)
 		expectNoDifference(opened, [])
 		expectNoDifference(store.state.routingInbox.requests.map(\.url), urls)
-		await store.send(.event(.routingReady))
-		await store.receive(\.event.routedSessionReady)
-		await store.receive(\.event.routedSessionReady)
+		await store.send(.routing(.event(.routingReady)))
+		await store.receive(\.routing.event.routedSessionReady)
+		await store.receive(\.routing.event.routedSessionReady)
 		await store.finish()
 		expectNoDifference(opened.map(\.restoration.url), urls)
 		expectNoDifference(prepared, [organization.profiles[0].id, organization.profiles[0].id])
@@ -62,11 +62,11 @@ extension IntegrationFeatureTests {
 			$0.browserEngine.open = { _ in }
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.routeURLs([URL(string: "https://capturecontext.dev")!], sourceWindowID: UUID(10))))
-		await store.receive(\.processRouteQueue)
+		await store.send(.routing(.ui(.routeURLs([URL(string: "https://capturecontext.dev")!], sourceWindowID: UUID(10)))))
+		await store.receive(\.routing.processRouteQueue)
 		expectNoDifference(store.state.routingInbox.requests.first?.currentSpaceID, organization.spaces[0].id)
-		await store.send(.event(.routingReady))
-		await store.receive(\.event.routedSessionReady)
+		await store.send(.routing(.event(.routingReady)))
+		await store.receive(\.routing.event.routedSessionReady)
 		await store.finish()
 		expectNoDifference(store.state.littleWindows.first?.spaceID, organization.spaces[0].id)
 	}
@@ -97,16 +97,16 @@ extension IntegrationFeatureTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 		let urls = ["https://missing.example/a", "https://good.example/b"].map { URL(string: $0)! }
-		await store.send(.ui(.routeURLs(urls)))
-		await store.receive(\.event.routedSessionReady)
+		await store.send(.routing(.ui(.routeURLs(urls))))
+		await store.receive(\.routing.event.routedSessionReady)
 		await store.finish()
 		let pending = try #require(store.state.routingInbox.requests.first)
 		expectNoDifference(pending.url, urls[0])
 		expectNoDifference(pending.status, .needsDestination(.missingSpace))
 		expectNoDifference(pending.matchedRuleID, UUID(90))
 		expectNoDifference(opened, [urls[1]])
-		await store.send(.ui(.chooseRouteDestination(pending.id, .init(scope: .space(organization.spaces[1].id)))))
-		await store.receive(\.event.routedSessionReady)
+		await store.send(.routing(.ui(.chooseRouteDestination(pending.id, .init(scope: .space(organization.spaces[1].id))))))
+		await store.receive(\.routing.event.routedSessionReady)
 		await store.finish()
 		expectNoDifference(opened, [urls[1], urls[0]])
 		expectNoDifference(store.state.littleWindows.last?.spaceID, organization.spaces[1].id)
@@ -125,8 +125,8 @@ extension IntegrationFeatureTests {
 		)]
 		let store = TestStore(initialState: state) { AppFeature() }
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.chooseRouteDestination(UUID(20), .init(scope: .currentSpace))))
-		await store.receive(\.processRouteQueue)
+		await store.send(.routing(.ui(.chooseRouteDestination(UUID(20), .init(scope: .currentSpace)))))
+		await store.receive(\.routing.processRouteQueue)
 		expectNoDifference(store.state.routingInbox.requests.first?.currentSpaceID, organization.spaces[1].id)
 		expectNoDifference(store.state.routingInbox.requests.first?.status, .queued)
 	}
@@ -155,8 +155,8 @@ extension IntegrationFeatureTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 		let url = URL(string: "https://capturecontext.dev/a?exact=%2f#hash")!
-		await store.send(.ui(.routeURLs([url])))
-		await store.receive(\.event.routedSessionFailed)
+		await store.send(.routing(.ui(.routeURLs([url]))))
+		await store.receive(\.routing.event.routedSessionFailed)
 		await store.finish()
 		let pending = try #require(store.state.routingInbox.requests.first)
 		expectNoDifference(pending.url, url)
@@ -165,8 +165,8 @@ extension IntegrationFeatureTests {
 			return
 		}
 		expectNoDifference(closed, [opened[0]])
-		await store.send(.ui(.retryRoute(pending.id)))
-		await store.receive(\.event.routedSessionReady)
+		await store.send(.routing(.ui(.retryRoute(pending.id))))
+		await store.receive(\.routing.event.routedSessionReady)
 		await store.finish()
 		#expect(opened.count == 2 && opened[0] != opened[1])
 		expectNoDifference(store.state.littleWindows.first?.tab.restoration.url, url)
@@ -199,7 +199,7 @@ extension IntegrationFeatureTests {
 			$0.browserEngine.close = { closed.append($0) }
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.event(.routedSessionReady(UUID(20), target, tab)))
+		await store.send(.routing(.event(.routedSessionReady(UUID(20), target, tab))))
 		await store.finish()
 		expectNoDifference(closed, [tab.id])
 		expectNoDifference(
@@ -234,18 +234,18 @@ extension IntegrationFeatureTests {
 			$0.browserEngine.close = { closed.append($0) }
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.routeURLs([URL(string: "https://capturecontext.dev")!])))
-		await store.receive(\.processRouteQueue)
+		await store.send(.routing(.ui(.routeURLs([URL(string: "https://capturecontext.dev")!]))))
+		await store.receive(\.routing.processRouteQueue)
 		await Task.yield()
 		let request = try #require(store.state.routingInbox.requests.first)
-		await store.send(.ui(.cancelRoute(request.id)))
+		await store.send(.routing(.ui(.cancelRoute(request.id))))
 		await store.finish()
 		#expect(store.state.routingInbox.requests.isEmpty)
 		#expect(store.state.littleWindows.isEmpty)
 		let tab = try #require(opened.first)
 		expectNoDifference(closed, [tab.id])
 		let lateTarget = RoutingTarget(profileID: tab.profileID, spaceID: organization.spaces[0].id, mode: .littleArx)
-		await store.send(.event(.routedSessionReady(request.id, lateTarget, tab)))
+		await store.send(.routing(.event(.routedSessionReady(request.id, lateTarget, tab))))
 		await store.finish()
 		expectNoDifference(closed, [tab.id, tab.id])
 		#expect(store.state.littleWindows.isEmpty)
@@ -274,8 +274,8 @@ extension IntegrationFeatureTests {
 			$0.browserEngine.events = { _ in .finished }
 		}
 		let urls = ["https://first.example", "https://second.example"].map { URL(string: $0)! }
-		await store.send(.ui(.openURLInSpace(urls[0], organization.spaces[1].id, .mainBrowser))).finish()
-		await store.send(.ui(.openURLInSpace(urls[1], organization.spaces[1].id, .mainBrowser))).finish()
+		await store.send(.routing(.ui(.openURLInSpace(urls[0], organization.spaces[1].id, .mainBrowser)))).finish()
+		await store.send(.routing(.ui(.openURLInSpace(urls[1], organization.spaces[1].id, .mainBrowser)))).finish()
 		expectNoDifference(store.state.workspace.tabs.suffix(2).map(\.restoration.url), urls)
 		expectNoDifference(store.state.workspace.spaces[1].unpinnedTabs, store.state.workspace.tabs.suffix(2).map(\.id))
 		expectNoDifference(store.state.main.sidebar.spaceID, organization.spaces[1].id)
@@ -299,15 +299,15 @@ extension IntegrationFeatureTests {
 			}
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.routing(.changed(.init(name: "One", host: "capturecontext.dev")))))
-		await store.send(.ui(.routing(.save(organization))))
-		await store.send(.ui(.routing(.changed(.init(name: "Two", host: "other.example")))))
-		await store.send(.ui(.routing(.save(organization))))
-		await store.send(.ui(.routing(.move(UUID(21), -1))))
+		await store.send(.links(.ui(.routing(.changed(.init(name: "One", host: "capturecontext.dev"))))))
+		await store.send(.links(.ui(.routing(.save(organization)))))
+		await store.send(.links(.ui(.routing(.changed(.init(name: "Two", host: "other.example"))))))
+		await store.send(.links(.ui(.routing(.save(organization)))))
+		await store.send(.links(.ui(.routing(.move(UUID(21), -1)))))
 		expectNoDifference(store.state.routingPreferences.rules.map(\.name), ["Two", "One"])
-		await store.send(.ui(.routing(.toggle(UUID(21)))))
+		await store.send(.links(.ui(.routing(.toggle(UUID(21))))))
 		#expect(!store.state.routingPreferences.rules[0].isEnabled)
-		await store.send(.ui(.routing(.delete(UUID(21)))))
+		await store.send(.links(.ui(.routing(.delete(UUID(21))))))
 		expectNoDifference(store.state.routingPreferences.rules.map(\.name), ["One"])
 	}
 
@@ -346,16 +346,16 @@ extension IntegrationFeatureTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.ui(.routeURLs([url])))
-		await store.receive(\.processRouteQueue)
+		await store.send(.routing(.ui(.routeURLs([url]))))
+		await store.receive(\.routing.processRouteQueue)
 		await store.finish()
 		let request = try #require(store.state.routingInbox.requests.first)
 		expectNoDifference(request.status, .needsDestination(.missingDestination))
 		expectNoDifference(prepared.value, [])
 		expectNoDifference(opened.value, [])
 
-		await store.send(.ui(.chooseRouteDestination(request.id, .init(scope: .space(workSpace.id), mode: .mainBrowser))))
-		await store.receive(\.event.routedSessionReady)
+		await store.send(.routing(.ui(.chooseRouteDestination(request.id, .init(scope: .space(workSpace.id), mode: .mainBrowser)))))
+		await store.receive(\.routing.event.routedSessionReady)
 		await store.finish()
 
 		// Routing prepares the chosen profile, and the window then showing its space prepares it

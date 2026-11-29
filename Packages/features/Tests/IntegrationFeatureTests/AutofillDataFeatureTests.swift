@@ -20,18 +20,18 @@ internal struct AutofillDataFeatureTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.ui(.showAutofill(.init(rawValue: UUID()))))
-		#expect(store.state.autofillData == nil)
+		await store.send(.profileData(.ui(.showAutofill(.init(rawValue: UUID())))))
+		#expect(store.state.profileData.autofillData == nil)
 
-		await store.send(.ui(.showAutofill(profile.id)))
-		#expect(store.state.autofillData == .init(profileID: profile.id, profileName: "Work"))
+		await store.send(.profileData(.ui(.showAutofill(profile.id))))
+		#expect(store.state.profileData.autofillData == .init(profileID: profile.id, profileName: "Work"))
 
-		await store.send(.autofillData(.delegate(.dismiss)))
-		#expect(store.state.autofillData == nil)
+		await store.send(.profileData(.autofillData(.delegate(.dismiss))))
+		#expect(store.state.profileData.autofillData == nil)
 
-		await store.send(.ui(.showAutofill(profile.id)))
+		await store.send(.profileData(.ui(.showAutofill(profile.id))))
 		await store.send(.configureExtensions([]))
-		#expect(store.state.autofillData == nil)
+		#expect(store.state.profileData.autofillData == nil)
 	}
 
 	@Test

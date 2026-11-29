@@ -44,12 +44,12 @@ internal struct PageDocuments {
 	internal init() {}
 
 	internal var body: some ReducerOf<Self> {
-		Pullback(\.ui.pageSetup) { _ in
+		Pullback(\.pageMenus.ui.pageSetup) { _ in
 			.run { [documents] _ in await documents.pageSetup() }
 		}
 
 		// DEV-971: a private page prints too; its PDF stays in memory until the print panel.
-		Pullback(\.ui.printPage) { state, source in
+		Pullback(\.pageMenus.ui.printPage) { state, source in
 			guard
 				let viewer = state.captureViewer(for: source),
 				viewer.navigation.showsWebPage
@@ -84,7 +84,7 @@ internal struct PageDocuments {
 			}
 		}
 
-		Pullback(\.ui.savePage) { state, source in
+		Pullback(\.pageMenus.ui.savePage) { state, source in
 			guard
 				let viewer = state.captureViewer(for: source),
 				viewer.navigation.showsWebPage
@@ -202,7 +202,7 @@ internal struct PageDocuments {
 			}
 		}
 
-		Pullback(\.ui.openFile) { state, windowID in
+		Pullback(\.pageMenus.ui.openFile) { state, windowID in
 			guard state.window(windowID) != nil else { return .none }
 			let isMain = windowID == state.main.id
 			return .run { [documents] send in
@@ -214,7 +214,7 @@ internal struct PageDocuments {
 			}
 		}
 
-		Pullback(\.ui.pageMenu) { state, value in
+		Pullback(\.pageMenus.ui.pageMenu) { state, value in
 			let (tabID, command) = value
 			guard let target = state.commandTarget(showing: tabID) else { return .none }
 			return .send(.ui(.command(command, target)))
@@ -447,7 +447,7 @@ extension AppFeature.State {
 			let context = commandContext(for: target)
 		else { return [] }
 
-		let commands: [BrowserCommand] = [.goBack, .goForward, .reload, .savePageAs, .printPage, .viewSource, .sharePage]
+		let commands: [BrowserCommand] = [.goBack, .goForward, .reload, .savePageAs, .printPage, .viewSource, .sharePage, .translatePage]
 		return Set(commands.filter { $0.isEnabled(in: context) })
 	}
 }

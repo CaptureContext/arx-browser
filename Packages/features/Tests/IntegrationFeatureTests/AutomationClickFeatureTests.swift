@@ -238,6 +238,18 @@ internal struct AutomationClickFeatureTests {
 		expectNoDifference(fixture.outcomes.last?.disposition, .dispatched)
 	}
 
+	/// DEV-1421: the Full preset asks for nothing but this, and still asks for it.
+	@Test(arguments: ["Pay now", "Send", "Post", "Delete"])
+	internal func consequentialClickAsksUnderTheFullPreset(label: String) async throws {
+		let fixture = try Fixture(temporaryApproval: false, label: label, policy: AutomationPreset.full.approvalPolicy)
+		let request = try fixture.request()
+		await fixture.send(request).finish()
+		expectNoDifference(fixture.clicks, 0)
+		let pending = try #require(fixture.store.automation.pending[request.id])
+		#expect(pending.awaitingApproval && !pending.approved)
+		expectNoDifference(pending.consequence?.label, label)
+	}
+
 	@Test(arguments: [AutomationApprovalPolicy.destructiveOnly, .never])
 	internal func ordinaryClickFollowsThePolicy(policy: AutomationApprovalPolicy) async throws {
 		let fixture = try Fixture(temporaryApproval: false, label: "Next", policy: policy)

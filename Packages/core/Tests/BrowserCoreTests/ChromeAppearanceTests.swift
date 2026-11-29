@@ -154,11 +154,11 @@ internal struct ChromeAppearanceTests {
 	// MARK: - Palette
 
 	@Test(arguments: ChromePalette.Surface.allCases, [false, true])
-	internal func theDefaultTintKeepsTheShippedColors(
+	internal func theShippedTintKeepsTheShippedColors(
 		surface: ChromePalette.Surface,
 		isDark: Bool
 	) {
-		let derived = ChromePalette(tint: .default, surface: surface, isDark: isDark)
+		let derived = ChromePalette(tint: .shipped, surface: surface, isDark: isDark)
 		let shipped = ChromePalette.shipped(surface, isDark: isDark)
 		for (lhs, rhs) in [(derived.top, shipped.top), (derived.bottom, shipped.bottom)] {
 			#expect(abs(lhs.red - rhs.red) < 1e-6)
@@ -201,6 +201,19 @@ internal struct ChromeAppearanceTests {
 				}
 			}
 		}
+	}
+
+	/// DEV-1408: a new install starts with the shipped lavender at a lower intensity, and a tint
+	/// saved as the old default still draws the shipped colors.
+	@Test
+	internal func theDefaultTintIsTheShippedLavenderLessIntense() throws {
+		expectNoDifference(ChromeTint.default, .init(hue: 240, intensity: 0.16))
+		expectNoDifference(ChromeTint.shipped, .init(hue: 240, intensity: 0.2))
+		expectNoDifference(BrowserPreferences().chromeTint, .default)
+
+		let saved = try JSONEncoder().encode(BrowserPreferences(chromeTint: .shipped))
+		let loaded = try JSONDecoder().decode(BrowserPreferences.self, from: saved)
+		expectNoDifference(loaded.chromeTint, .shipped)
 	}
 
 	@Test

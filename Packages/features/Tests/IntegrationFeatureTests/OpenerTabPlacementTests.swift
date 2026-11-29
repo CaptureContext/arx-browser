@@ -100,7 +100,7 @@ internal struct OpenerTabPlacementTests {
 		let store = store(kind) { $0.uuid = .constant(UUID(80)) }
 		let id = BrowserCore.Tab.ID(rawValue: UUID(80))
 
-		await store.send(.openLinkInBackgroundTab(URL(string: "https://x.com/linked")!, opener: opener, windowID: store.state.main.id))
+		await store.send(.pageMenus(.openLinkInBackgroundTab(URL(string: "https://x.com/linked")!, opener: opener, windowID: store.state.main.id)))
 		await store.skipReceivedActions()
 		await store.finish()
 

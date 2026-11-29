@@ -21,8 +21,14 @@ internal final class RoutingProfilePickerPanel: NSPanel {
 	/// the panel closes itself.
 	internal var onCancel: (() -> Void)?
 
-	/// Called for ⌘1–⌘9 with the digit, before the menu bar can take the keys.
+	/// Called for ⌘0–⌘9 with the digit, before the menu bar can take the keys.
 	internal var onOpenNumber: ((Int) -> Void)?
+
+	/// Whether a key press is the window's Copy URL shortcut, as the person bound it.
+	internal var isCopyLinkKey: ((NSEvent) -> Bool)?
+
+	/// Called for the Copy URL shortcut, before the menu bar copies the main window's page instead.
+	internal var onCopyLink: (() -> Void)?
 
 	/// `size` is the content's, shadow room included: the Runway's fitting size with every
 	/// option listed. Filtering only shortens the list inside it.
@@ -121,20 +127,36 @@ internal final class RoutingProfilePickerPanel: NSPanel {
 		}
 	}
 
-	/// ⌘1–⌘9 open a profile directly. Taken here, before the main menu's key equivalents, which
-	/// use the same keys.
+	/// ⌘1–⌘9 open a profile directly, and ⌘0 Incognito. Taken here, before the main menu's key equivalents, which
+	/// use the same keys; Arx's key monitor leaves them to the panel (`number(in:)`).
 	internal override func performKeyEquivalent(with event: NSEvent) -> Bool {
-		if
-			event.type == .keyDown,
-			event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
-			let digit = event.charactersIgnoringModifiers.flatMap(Int.init),
-			(1...9).contains(digit),
-			let onOpenNumber
-		{
+		if let digit = Self.number(in: event), let onOpenNumber {
 			onOpenNumber(digit)
 			return true
 		}
+		if event.type == .keyDown, isCopyLinkKey?(event) == true, let onCopyLink {
+			onCopyLink()
+			return true
+		}
 		return super.performKeyEquivalent(with: event)
+	}
+
+	/// Whether the panel answers this key itself, which Arx's key monitor then leaves to it:
+	/// ⌘0–⌘9 and the Copy URL shortcut.
+	internal func takesKey(_ event: NSEvent) -> Bool {
+		Self.number(in: event) != nil || (event.type == .keyDown && isCopyLinkKey?(event) == true)
+	}
+
+	/// The row number ⌘0–⌘9 asks for (0 is Incognito), or nil for any other key.
+	internal static func number(in event: NSEvent) -> Int? {
+		guard
+			event.type == .keyDown,
+			event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+			let digit = event.charactersIgnoringModifiers.flatMap(Int.init),
+			(0...9).contains(digit)
+		else { return nil }
+
+		return digit
 	}
 
 	internal override func cancelOperation(_ sender: Any?) {

@@ -98,7 +98,7 @@ internal struct MediaPictureInPictureTests {
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
 		// Any action brings the windows up to date with the media, as its events do in the app.
-		await store.send(.event(.pagePictureInPictureNavigation(tab, .init())))
+		await store.send(.pictureInPicture(.event(.pagePictureInPictureNavigation(tab, .init()))))
 
 		// The window learned the tab can present, so its command bar and menu bar offer it.
 		expectNoDifference(store.state.main.presentableMediaTabs, [tab])

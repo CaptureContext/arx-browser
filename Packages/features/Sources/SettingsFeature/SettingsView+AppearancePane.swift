@@ -3,6 +3,7 @@ import AppUpdaterClient
 import BrowserCore
 import DefaultBrowserClient
 import SwiftUI
+import _ComposableArchitecture
 
 extension SettingsView {
 	internal static var appearanceSearchIndex: [SettingsSearchEntry] {
@@ -28,6 +29,12 @@ extension SettingsView {
 				keywords: SettingsSearchEntry.keywords(String.localized(.appUI.settingsSearch.keywords.windowBackground)),
 				in: .appearance,
 				destination: .row(.appearance, .windowBackground)
+			),
+			.init(
+				String.localized(.appUI.appearance.windowMaterial),
+				keywords: SettingsSearchEntry.keywords(String.localized(.appUI.settingsSearch.keywords.windowMaterial)),
+				in: .appearance,
+				destination: .row(.appearance, .windowMaterial)
 			),
 			.init(
 				String.localized(.appUI.appearance.matchSite),
@@ -62,6 +69,12 @@ extension SettingsView {
 		]
 	}
 
+}
+
+/// Settings › Appearance & Sound, on the Appearance group's store.
+internal struct SettingsAppearancePane: View {
+	internal let store: StoreOf<SettingsAppearance>
+
 	/// Dark pages (DEV-1020), while their feature flag is on and the engine has them.
 	private var darkPagesSection: some View {
 		SettingsSection(
@@ -87,7 +100,7 @@ extension SettingsView {
 		}
 	}
 
-	internal var appearancePane: some View {
+	internal var body: some View {
 		VStack(alignment: .leading, spacing: SettingsMetrics.cardSpacing) {
 			AppThemePicker(
 				selection: store.general.appTheme,
@@ -101,6 +114,10 @@ extension SettingsView {
 			}
 			AppearanceSettingsSection(store: store)
 				.settingsAnchor(.windowBackground)
+			if TranslucentChrome.isEnabledForThisLaunch {
+				WindowMaterialSettingsSection(store: store)
+					.settingsAnchor(.windowMaterial)
+			}
 			SettingsSection(String.localized(.appUI.settings.section.sidebar)) {
 				SettingsRow(String.localized(.appUI.settings.sidebarPosition)) {
 					Picker(

@@ -27,7 +27,7 @@ internal struct UpdateChannelSettingsTests {
 
 	private static func settings(_ updates: AppUpdaterClient.Status?) -> SettingsFeature.State {
 		var state: SettingsFeature.State = .init()
-		state.updates = updates
+		state.updates.status = updates
 		return state
 	}
 
@@ -42,14 +42,14 @@ internal struct UpdateChannelSettingsTests {
 			$0.appUpdater.setChannel = { channel in channels.withValue { $0.append(channel) } }
 		}
 
-		await store.send(.ui(.updateChannel(.beta))) {
-			$0.updates?.channel = .beta
+		await store.send(.updates(.ui(.updateChannel(.beta)))) {
+			$0.updates.status?.channel = .beta
 		}
 
 		// Already on Beta: nothing to tell Sparkle.
-		await store.send(.ui(.updateChannel(.beta)))
-		await store.send(.ui(.updateChannel(.stable))) {
-			$0.updates?.channel = .stable
+		await store.send(.updates(.ui(.updateChannel(.beta))))
+		await store.send(.updates(.ui(.updateChannel(.stable)))) {
+			$0.updates.status?.channel = .stable
 		}
 		await store.finish()
 		#expect(channels.value == [.beta, .stable])
@@ -62,13 +62,13 @@ internal struct UpdateChannelSettingsTests {
 
 		// testValue's setChannel is unimplemented, so reaching it would fail the test.
 		let store = TestStore(initialState: Self.settings(stableOnly)) { SettingsFeature() }
-		await store.send(.ui(.updateChannel(.beta)))
+		await store.send(.updates(.ui(.updateChannel(.beta))))
 
 		let unavailable = TestStore(initialState: Self.settings(.unavailable(.debugBuild))) { SettingsFeature() }
-		await unavailable.send(.ui(.updateChannel(.beta)))
+		await unavailable.send(.updates(.ui(.updateChannel(.beta))))
 
 		let notStarted = TestStore(initialState: Self.settings(nil)) { SettingsFeature() }
-		await notStarted.send(.ui(.updateChannel(.beta)))
+		await notStarted.send(.updates(.ui(.updateChannel(.beta))))
 	}
 
 	// MARK: - What's New
@@ -87,29 +87,29 @@ internal struct UpdateChannelSettingsTests {
 			}
 		}
 
-		await store.send(.ui(.startUpdates))
-		await store.receive(\.event.updatesChanged) { $0.updates = Self.ready }
-		await store.receive(\.event.whatsNewReady) { $0.whatsNew = Self.whatsNew }
-		await store.send(.ui(.dismissWhatsNew)) { $0.whatsNew = nil }
+		await store.send(.updates(.ui(.startUpdates)))
+		await store.receive(\.updates.event.updatesChanged) { $0.updates.status = Self.ready }
+		await store.receive(\.updates.event.whatsNewReady) { $0.updates.whatsNew = Self.whatsNew }
+		await store.send(.updates(.ui(.dismissWhatsNew))) { $0.updates.whatsNew = nil }
 
 		// Closed already: the link does nothing.
-		await store.send(.ui(.openReleaseNotes))
+		await store.send(.updates(.ui(.openReleaseNotes)))
 	}
 
 	@Test
 	internal func theFullNotesOpenInANewTab() async {
 		let organization = IntegrationFeatureTests().fixture()
 		var initial: AppFeature.State = .init(main: .init(organization: organization, spaceID: organization.spaces[0].id))
-		initial.settings.whatsNew = Self.whatsNew
+		initial.settings.updates.whatsNew = Self.whatsNew
 		let store = TestStore(initialState: initial) { AppFeature() } withDependencies: {
 			$0.uuid = .incrementing
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.settings(.ui(.openReleaseNotes))) {
-			$0.settings.whatsNew = nil
+		await store.send(.settings(.updates(.ui(.openReleaseNotes)))) {
+			$0.settings.updates.whatsNew = nil
 		}
-		await store.receive(\.settings.delegate.openReleaseNotes)
+		await store.receive(\.settings.updates.delegate.openReleaseNotes)
 		await store.receive(\.main.ui.openInNewTab)
 		await store.skipReceivedActions()
 		#expect(store.state.main.sidebar.selectedTab?.restoration.url == Self.whatsNew.fullNotesURL)

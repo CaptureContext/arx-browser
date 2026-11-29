@@ -8,7 +8,6 @@ import _ComposableArchitecture
 
 public struct AutomationState: Equatable, Sendable {
 	public var signIn: AutomationSignInState
-	public var isPresented: Bool
 	public var socketPath: String?
 	public var error: AutomationFailure?
 	public var sessions: [UUID: UUID]
@@ -74,6 +73,50 @@ public struct AutomationState: Equatable, Sendable {
 	/// Cross-profile moves started by automation that committed, by request ID.
 	internal var completedTransfers: Set<UUID>
 
+	/// The profiles each recent request acted in when it arrived (DEV-1428), newest last. A
+	/// request whose target is gone by the time its result is checked, such as a closed tab, is
+	/// still judged by the profile it was in, and one that was routed elsewhere by both.
+	internal var requestProfiles: [RequestProfiles]
+
+	/// Requests whose reply is on its way to the agent, by request ID with its client, newest
+	/// last (DEV-1428). The host checks the stored client again as it releases the reply, so
+	/// `reconcileAgentProfiles()` leaves these clients alone until `replyReleased`. The last 64
+	/// are kept, so one whose reply never got out can't hold its client back for good.
+	internal var unreleasedReplies: [UnreleasedReply]
+
+	internal struct UnreleasedReply: Equatable, Sendable {
+		internal var requestID: UUID
+		internal var clientID: UUID
+
+		internal init(
+			requestID: UUID,
+			clientID: UUID
+		) {
+			self.requestID = requestID
+			self.clientID = clientID
+		}
+	}
+
+	/// A request's ID and client, never its content: a form's text stays out of the state. An
+	/// agent can send a finished request's ID again, so a binding is replaced as a request
+	/// arrives and dropped once its reply is released; routing rewrites a pending request's
+	/// operation under the same ID and keeps it.
+	internal struct RequestProfiles: Equatable, Sendable {
+		internal var requestID: UUID
+		internal var clientID: UUID
+		internal var profiles: Set<Profile.ID>
+
+		internal init(
+			requestID: UUID,
+			clientID: UUID,
+			profiles: Set<Profile.ID>
+		) {
+			self.requestID = requestID
+			self.clientID = clientID
+			self.profiles = profiles
+		}
+	}
+
 	/// Agents' settled preference changes, oldest first, that `undo` can put back (DEV-1023).
 	public var preferenceChanges: [PreferenceChange]
 	public var usedOperations: Set<OperationKey>
@@ -88,6 +131,9 @@ public struct AutomationState: Equatable, Sendable {
 
 	/// An `arx setup` waiting for a person's answer.
 	public var pendingAgentSetup: AgentSetup.Request?
+
+	/// Which rows of a client's Permitted context are open in Settings › MCP (DEV-1435).
+	public var contextOutline: AutomationContextOutline
 
 	/// An approved setup waiting for the server to start.
 	public var approvedAgentSetup: AgentSetup.Request?
@@ -107,9 +153,9 @@ public struct AutomationState: Equatable, Sendable {
 
 	public init() {
 		self.signIn = .init()
-		self.isPresented = false
 		self.socketPath = nil
 		self.pendingAgentSetup = nil
+		self.contextOutline = .init()
 		self.approvedAgentSetup = nil
 		self.error = nil
 		self.sessions = [:]
@@ -143,6 +189,8 @@ public struct AutomationState: Equatable, Sendable {
 		self.passwordQuarantine = [:]
 		self.passwordSave = nil
 		self.completedTransfers = []
+		self.requestProfiles = []
+		self.unreleasedReplies = []
 		self.preferenceChanges = []
 		self.usedOperations = []
 		self.hangChecks = []
@@ -384,9 +432,15 @@ public enum AutomationAction: Sendable {
 	case delegate(Delegate)
 	case observation(ObservationAction<Observation>)
 
+	/// Starts tracking the tabs agents opened and tidying unused ones, every minute the Mac
+	/// is awake (DEV-1022). Sent once at launch, with `ARX_AGENT_TABS` on.
+	case startAgentTabs
+
+	/// A minute of awake time passed: agent tabs unused past Settings' delay go to the archive.
+	case tidyAgentTabs
+
 	@CasePathable
 	public enum UI: Sendable {
-		case present(Bool)
 		case enabled(Bool)
 		case clientName(String)
 
@@ -432,6 +486,24 @@ public enum AutomationAction: Sendable {
 
 		/// How long an agent's tab may sit unused before it's tidied (DEV-1022).
 		case agentTabCleanup(AgentTabCleanup)
+
+		/// The preset for all profiles (DEV-1421).
+		case preset(AutomationPreset)
+
+		/// A profile's own preset, or none to use the one for all profiles.
+		case profilePreset(Profile.ID, AutomationPreset?)
+
+		/// A client's grant: none to follow the presets in Settings, or a preset applied once.
+		case clientPreset(UUID, AutomationPreset?)
+
+		/// Puts every outside agent on the presets in Settings, replacing its hand-made grant.
+		case followPresets
+
+		/// Opens or closes a row of a client's Permitted context (DEV-1435). Grants nothing.
+		case contextExpanded(AutomationContextOutline.Node, Bool)
+
+		/// Gives a client every profile, ones created later included, or stops doing so (DEV-1428).
+		case clientAllProfiles(UUID, Bool)
 	}
 
 	@CasePathable
@@ -441,6 +513,9 @@ public enum AutomationAction: Sendable {
 		case clientCreated(AutomationClient, String)
 		case agentSetupRequested(AgentSetup.Request)
 		case agentSetupClientCreated(AutomationClient, String, AgentSetup.Request)
+
+		/// The presets gave these clients a new grant (DEV-1421).
+		case presetGrantsChanged([UUID])
 		case host(AutomationHostEvent)
 		case inspected(UUID, [BrowserCore.Tab.ID: BrowserSessionSnapshot])
 		case finished(UUID, AutomationResult)
@@ -457,6 +532,9 @@ public enum AutomationAction: Sendable {
 		case clickReceiptReleased(UUID)
 		case formReceiptReleased(UUID)
 		case scrollReceiptReleased(UUID)
+
+		/// A request's reply reached the host (DEV-1428): its client may be reconciled again.
+		case replyReleased(UUID)
 		case managementApproved(UUID, BrowserOrganization, BrowserOrganization, [BrowserCore.Tab.ID])
 		case folderDeletionApproved(UUID, BrowserOrganization, BrowserOrganization, [BrowserCore.Tab.ID])
 		case managementSettled(UUID)
@@ -536,12 +614,12 @@ extension AppFeature.State {
 			!shouldQuit,
 			!checkingQuit
 		else { return .disabled }
-		let clients = automationPreferences.clients
 		guard
 			automation.sessions[request.sessionID] == request.clientID,
-			let client = clients.first(where: { $0.id == request.clientID }),
-			client.allows(request.operation.requiredCapabilities)
+			let client = automationClient(for: request)
 		else { return .denied }
+		guard client.allows(request.operation.requiredCapabilities)
+		else { return automationDenial(request) }
 
 		if client.isPaused { return .paused }
 		if automationPrivacyIsLocked, !request.operation.isSignInStatusOrCancel {
@@ -853,7 +931,7 @@ extension AppFeature.State {
 			!checkingQuit,
 			!automationPrivacyIsLocked,
 			automation.sessions[pending.request.sessionID] == pending.request.clientID,
-			let client = automationPreferences.clients.first(where: { $0.id == pending.request.clientID }),
+			let client = automationClient(for: pending.request),
 			client.grantRevision == pending.grantRevision,
 			!client.isPaused
 		else { return false }
@@ -886,13 +964,13 @@ extension AppFeature.State {
 			!shouldQuit,
 			!checkingQuit
 		else { return .disabled }
-		let clients = automationPreferences.clients
 		guard
 			automation.sessions[pending.request.sessionID] == pending.request.clientID,
-			let client = clients.first(where: { $0.id == pending.request.clientID }),
-			client.grantRevision == pending.grantRevision,
-			client.allows(pending.request.operation.requiredCapabilities)
+			let client = automationClient(for: pending.request),
+			client.grantRevision == pending.grantRevision
 		else { return .denied }
+		guard client.allows(pending.request.operation.requiredCapabilities)
+		else { return automationDenial(pending.request) }
 
 		if client.isPaused { return .paused }
 		if automationPrivacyIsLocked, !pending.request.operation.isSignInStatusOrCancel {
@@ -1024,7 +1102,7 @@ extension AppFeature.State {
 		}
 		guard
 			peeks.isEmpty || command.action.isHostOperation,
-			!settings.isManagingOrganization,
+			!settings.organization.isManagingOrganization,
 			!isBusy(main),
 			!windows.contains(where: isBusy),
 			!littleWindowIsBusy

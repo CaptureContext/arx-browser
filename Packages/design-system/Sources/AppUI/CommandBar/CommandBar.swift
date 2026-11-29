@@ -157,9 +157,12 @@ public struct CommandBarStyle: Equatable, Sendable {
 
 	public static let launcher: Self = {
 		let metrics = BrowserMetrics.LittleArx.Launcher.self
+		let palette = BrowserMetrics.CommandBar.self
 		let rows = metrics.visibleRows * metrics.rowHeight + (metrics.visibleRows - 1) * metrics.rowSpacing
-		return .init(
-			cornerRadius: BrowserMetrics.LittleArx.cornerRadius,
+		var style = Self(
+			// The palette's corners, concentric with Actions ⌘K and the profile button floating
+			// in them, as the palette's are.
+			cornerRadius: palette.cornerRadius,
 			inputHeight: metrics.inputHeight,
 			rowHeight: metrics.rowHeight,
 			rowSpacing: metrics.rowSpacing,
@@ -169,6 +172,12 @@ public struct CommandBarStyle: Equatable, Sendable {
 			borderWidth: metrics.borderWidth,
 			showsRowHints: false
 		)
+
+		// Inside the bezel, as the palette: rows, highlights and icons stop at it, and the rows'
+		// corners are concentric with the panel's.
+		style.contentInset = palette.contentInset
+		style.rowCornerRadius = palette.cornerRadius - palette.contentInset - metrics.resultsPadding
+		return style
 	}()
 
 	public var cornerRadius: CGFloat
@@ -233,6 +242,7 @@ public struct CommandBar: View {
 	/// The site a scoped search searches, shown in the field while the search is scoped (DEV-1311).
 	private var scopeIcon: SidebarItem.SiteIcon?
 	private var onTab: () -> Bool
+	private var onAcceptCompletion: (() -> Bool)?
 	private var onDeleteWhenEmpty: (() -> Void)?
 	private var onAskAgent: (() -> Void)?
 	private var focusRequest: Int
@@ -321,6 +331,7 @@ public struct CommandBar: View {
 		self.inputSymbol = "magnifyingglass"
 		self.scopeIcon = nil
 		self.onTab = { false }
+		self.onAcceptCompletion = nil
 		self.onDeleteWhenEmpty = nil
 		self.onAskAgent = nil
 		self.focusRequest = 0
@@ -353,6 +364,7 @@ public struct CommandBar: View {
 		inputSymbol: String = "magnifyingglass",
 		scopeIcon: SidebarItem.SiteIcon? = nil,
 		onTab: @escaping () -> Bool = { false },
+		onAcceptCompletion: (() -> Bool)? = nil,
 		onDeleteWhenEmpty: (() -> Void)? = nil,
 		onAskAgent: (() -> Void)? = nil,
 		focusRequest: Int = 0,
@@ -384,6 +396,7 @@ public struct CommandBar: View {
 		self.inputSymbol = inputSymbol
 		self.scopeIcon = scopeIcon
 		self.onTab = onTab
+		self.onAcceptCompletion = onAcceptCompletion
 		self.onDeleteWhenEmpty = onDeleteWhenEmpty
 		self.onAskAgent = onAskAgent
 		self.focusRequest = focusRequest
@@ -467,6 +480,10 @@ public struct CommandBar: View {
 				pickerRoom
 			}
 		}
+
+		// Inside the bezel's band and its rounded corners: a scrolled row, its highlight and its
+		// icon stop at the bezel instead of drawing over it.
+		.clipShape(.rect(cornerRadius: max(0, style.cornerRadius - style.contentInset), style: .continuous))
 		.padding(style.contentInset)
 	}
 
@@ -515,8 +532,23 @@ public struct CommandBar: View {
 	private var panel: some View {
 		content
 			.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-			.background { CommandBarRaisedPanel(cornerRadius: style.cornerRadius) }
-			.clipShape(.rect(cornerRadius: style.cornerRadius, style: .continuous))
+			.background {
+				CommandBarRaisedPanel(
+					cornerRadius: style.cornerRadius,
+					blending: style == .launcher ? .behindWindow : .withinWindow
+				)
+			}
+
+			// Open, Actions ⌘K or the profile list is modal over the bar: a click anywhere else on it
+			// only closes the list, and reaches no row, field or button under it. Nothing is drawn.
+			.overlay {
+				if let dismiss = openPanelDismiss {
+					Color.clear
+						.contentShape(.rect)
+						.onTapGesture { dismiss() }
+						.accessibilityHidden(true)
+				}
+			}
 			.overlay(alignment: .bottomTrailing) {
 				floatingActions
 					.padding(BrowserMetrics.CommandBar.Raised.floatingInset)
@@ -525,6 +557,10 @@ public struct CommandBar: View {
 				floatingProfilePicker
 					.padding(BrowserMetrics.CommandBar.Raised.floatingInset)
 			}
+
+			// The floating controls' shadows stay on the bar: past its edge, the launcher's window
+			// cut them off in flat grey strips under the bar.
+			.clipShape(.rect(cornerRadius: style.cornerRadius, style: .continuous))
 			.animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: showsActionsButton)
 	}
 
@@ -537,6 +573,7 @@ public struct CommandBar: View {
 			placeholder: placeholder,
 			fontSize: style.inputFontSize,
 			onTab: onTab,
+			onAcceptCompletion: onAcceptCompletion,
 			onDeleteWhenEmpty: onDeleteWhenEmpty,
 			onMove: moveSelection,
 			onShortcut: onShortcut,
@@ -606,6 +643,11 @@ public struct CommandBar: View {
 
 			// Clear of the bezel's band where the content isn't inset from it.
 			.padding(.horizontal, max(0, BrowserMetrics.CommandBar.Raised.bezelWidth - style.contentInset))
+	}
+
+	/// How the open Actions ⌘K or profile list closes, while one is open over the bar.
+	private var openPanelDismiss: (() -> Void)? {
+		actionsPanel?.onDismiss ?? profilePicker?.panel?.onDismiss
 	}
 
 	/// Actions ⌘K, or ⌘K's search field with the actions over it while they're open.

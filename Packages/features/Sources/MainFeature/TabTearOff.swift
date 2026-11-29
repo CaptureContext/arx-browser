@@ -14,7 +14,7 @@ internal struct TabTearOff {
 
 	internal var body: some ReducerOf<Self> {
 		// The window can't see Peeks or other windows; the app answers with `tearOff`.
-		Pullback(\.ui.dropTabOutsideWindows) { state, value in
+		Pullback(\.transfer.ui.dropTabOutsideWindows) { state, value in
 			let (id, point) = value
 			guard state.tabTearingOff(id) != nil
 			else { return .none }
@@ -22,7 +22,7 @@ internal struct TabTearOff {
 			return .send(.delegate(.requestTearOff(id, at: point)))
 		}
 
-		Pullback(\.tearOff) { state, value in
+		Pullback(\.transfer.tearOff) { state, value in
 			let (id, point) = value
 			guard
 				let tab = state.tabTearingOff(id),

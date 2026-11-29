@@ -54,7 +54,7 @@ extension AppFeature.State {
 					conflictResolution: preferences.shortcutConflictChoices.resolution(for: command),
 					conflictResolutionIsFixed: !command.offersConflictResolution(
 						shortcuts: preferences.keyboardShortcuts.shortcuts(for: command),
-						followsAllKeys: settings.followsAllShortcutKeys
+						followsAllKeys: settings.shortcuts.followsAllShortcutKeys
 					)
 				)
 			}
@@ -118,7 +118,7 @@ extension AppFeature.State {
 			case let .settings(request) = pending.request.operation,
 			let change = request.change,
 			case let .installExtension(profileID, extensionID) = change.edit,
-			let client = automationPreferences.clients.first(where: { $0.id == pending.request.clientID })
+			let client = automationClient(for: pending.request)
 		else { return nil }
 		return (client, change, profileID, extensionID)
 	}
@@ -225,9 +225,9 @@ extension AppFeature.State {
 	internal func automationSettingsPlan(
 		_ edit: AutomationSettingsEdit,
 		client: AutomationClient
-	) throws(AutomationFailure) -> (expected: BrowserPreferences, actions: [SettingsFeature.Action.UI]) {
+	) throws(AutomationFailure) -> (expected: BrowserPreferences, actions: [SettingsFeature.Action]) {
 		var preferences = persistedPreferences
-		var actions: [SettingsFeature.Action.UI] = []
+		var actions: [SettingsFeature.Action] = []
 		let rules = preferences.routing.rules
 
 		func visibleRuleIndex(_ id: UUID) throws(AutomationFailure) -> Int {
@@ -265,46 +265,46 @@ extension AppFeature.State {
 			}
 			for setting in values where !setting.key.isAppearance {
 				switch (setting.key, setting.value) {
-				case let (.warnsBeforeQuitting, .bool(value)): actions.append(.warnsBeforeQuitting(value))
-				case let (.globalLittleArxEnabled, .bool(value)): actions.append(.globalLittleArxEnabled(value))
-				case let (.automaticPictureInPicture, .bool(value)): actions.append(.automaticPictureInPicture(value))
-				case let (.closesPictureInPictureOnReturn, .bool(value)): actions.append(.closesPictureInPictureOnReturn(value))
-				case let (.hoverPreviewsEnabled, .bool(value)): actions.append(.hoverPreviewsEnabled(value))
-				case let (.switchesToLinkTabs, .bool(value)): actions.append(.switchesToLinkTabs(value))
-				case let (.fetchesUnloadedSiteIcons, .bool(value)): actions.append(.fetchesUnloadedSiteIcons(value))
-				case let (.showsLinkStatus, .bool(value)): actions.append(.showsLinkStatus(value))
-				case (.darkPages, _): actions.append(.darkPages(preferences.darkPages))
-				case let (.soundsEnabled, .bool(value)): actions.append(.soundsEnabled(value))
-				case let (.restoresWindowsAtStartup, .bool(value)): actions.append(.restoresWindowsAtStartup(value))
-				case let (.opensEmptyPageAtLaunch, .bool(value)): actions.append(.opensEmptyPageAtLaunch(value))
-				case let (.showsUnreadBadges, .bool(value)): actions.append(.showsUnreadBadges(value))
-				case let (.hapticsEnabled, .bool(value)): actions.append(.hapticsEnabled(value))
-				case let (.keepsPinnedTabsLoaded, .bool(value)): actions.append(.keepsPinnedTabsLoaded(value))
+				case let (.warnsBeforeQuitting, .bool(value)): actions.append(.generalPane(.ui(.warnsBeforeQuitting(value))))
+				case let (.globalLittleArxEnabled, .bool(value)): actions.append(.links(.ui(.globalLittleArxEnabled(value))))
+				case let (.automaticPictureInPicture, .bool(value)): actions.append(.generalPane(.ui(.automaticPictureInPicture(value))))
+				case let (.closesPictureInPictureOnReturn, .bool(value)): actions.append(.generalPane(.ui(.closesPictureInPictureOnReturn(value))))
+				case let (.hoverPreviewsEnabled, .bool(value)): actions.append(.generalPane(.ui(.hoverPreviewsEnabled(value))))
+				case let (.switchesToLinkTabs, .bool(value)): actions.append(.generalPane(.ui(.switchesToLinkTabs(value))))
+				case let (.fetchesUnloadedSiteIcons, .bool(value)): actions.append(.generalPane(.ui(.fetchesUnloadedSiteIcons(value))))
+				case let (.showsLinkStatus, .bool(value)): actions.append(.links(.ui(.showsLinkStatus(value))))
+				case (.darkPages, _): actions.append(.appearance(.ui(.darkPages(preferences.darkPages))))
+				case let (.soundsEnabled, .bool(value)): actions.append(.appearance(.ui(.soundsEnabled(value))))
+				case let (.restoresWindowsAtStartup, .bool(value)): actions.append(.advanced(.ui(.restoresWindowsAtStartup(value))))
+				case let (.opensEmptyPageAtLaunch, .bool(value)): actions.append(.generalPane(.ui(.opensEmptyPageAtLaunch(value))))
+				case let (.showsUnreadBadges, .bool(value)): actions.append(.generalPane(.ui(.showsUnreadBadges(value))))
+				case let (.hapticsEnabled, .bool(value)): actions.append(.advanced(.ui(.hapticsEnabled(value))))
+				case let (.keepsPinnedTabsLoaded, .bool(value)): actions.append(.advanced(.ui(.keepsPinnedTabsLoaded(value))))
 				case (.protectedMediaPlayback, _):
-					actions.append(.protectedMediaPlayback(preferences.webKitPages.protectedMedia))
-				case let (.widevineAnswer, .bool(value)): actions.append(.widevineAnswer(value))
-				case (.newTabPlacement, _): actions.append(.newTabPlacement(preferences.newTabPlacement))
-				case (.openedTabPlacement, _): actions.append(.openedTabPlacement(preferences.openedTabPlacement))
-				case (.appTheme, _): actions.append(.appTheme(preferences.appTheme))
-				case (.sidebarPosition, _): actions.append(.sidebarPosition(preferences.sidebarPosition))
+					actions.append(.advanced(.ui(.protectedMediaPlayback(preferences.webKitPages.protectedMedia))))
+				case let (.widevineAnswer, .bool(value)): actions.append(.advanced(.ui(.widevineAnswer(value))))
+				case (.newTabPlacement, _): actions.append(.generalPane(.ui(.newTabPlacement(preferences.newTabPlacement))))
+				case (.openedTabPlacement, _): actions.append(.generalPane(.ui(.openedTabPlacement(preferences.openedTabPlacement))))
+				case (.appTheme, _): actions.append(.appearance(.ui(.appTheme(preferences.appTheme))))
+				case (.sidebarPosition, _): actions.append(.appearance(.ui(.sidebarPosition(preferences.sidebarPosition))))
 				case (.hoverPageDetails, _), (.fullHoverPreviews, _), (.shiftHoverLoadsPages, _):
-					actions.append(.hoverPreviewSources(preferences.hoverPreviewSources))
-				case (.littleArxLinkBinding, _): actions.append(.littleArxLinkBinding(preferences.littleArxLinkBinding))
-				case (.shiftClickLinkAction, _): actions.append(.shiftClickLinkAction(preferences.shiftClickLinkAction))
-				case (.forceClickLinkAction, _): actions.append(.forceClickLinkAction(preferences.forceClickLinkAction))
+					actions.append(.generalPane(.ui(.hoverPreviewSources(preferences.hoverPreviewSources))))
+				case (.littleArxLinkBinding, _): actions.append(.links(.ui(.littleArxLinkBinding(preferences.littleArxLinkBinding))))
+				case (.shiftClickLinkAction, _): actions.append(.links(.ui(.shiftClickLinkAction(preferences.shiftClickLinkAction))))
+				case (.forceClickLinkAction, _): actions.append(.links(.ui(.forceClickLinkAction(preferences.forceClickLinkAction))))
 				case (.crossSiteLinkFromFavorites, _):
-					actions.append(.crossSiteLinkFromFavorites(preferences.crossSiteLinkFromFavorites))
+					actions.append(.links(.ui(.crossSiteLinkFromFavorites(preferences.crossSiteLinkFromFavorites))))
 				case (.crossSiteLinkFromPinnedTabs, _):
-					actions.append(.crossSiteLinkFromPinnedTabs(preferences.crossSiteLinkFromPinnedTabs))
+					actions.append(.links(.ui(.crossSiteLinkFromPinnedTabs(preferences.crossSiteLinkFromPinnedTabs))))
 				case (.littleArxLauncherPosition, _):
-					actions.append(.littleArxLauncherPosition(preferences.littleArxLauncherPosition))
+					actions.append(.links(.ui(.littleArxLauncherPosition(preferences.littleArxLauncherPosition))))
 				case (.runwayAppearance, _):
-					actions.append(.runwayAppearance(preferences.runwayAppearance))
+					actions.append(.links(.ui(.runwayAppearance(preferences.runwayAppearance))))
 				case (.identityCardStyle, _):
 					// Settings only cycles the style; cycle until it is the chosen one.
 					var style = persistedPreferences.identityCardStyle
 					while style != preferences.identityCardStyle {
-						actions.append(.cycleIdentityCardStyle)
+						actions.append(.arx(.ui(.cycleIdentityCardStyle)))
 						style = style.next
 					}
 				default:
@@ -312,7 +312,7 @@ extension AppFeature.State {
 				}
 			}
 			if values.contains(where: \.key.isAppearance) {
-				actions.append(.chromeAppearance(preferences.chromeAppearance))
+				actions.append(.appearance(.ui(.chromeAppearance(preferences.chromeAppearance))))
 			}
 
 		case let .saveRoutingRule(value):
@@ -350,15 +350,19 @@ extension AppFeature.State {
 				pathPrefix: rule.pathPrefix ?? "",
 				destination: rule.destination,
 				editingID: rule.id,
-				testURL: settings.routing.testURL
+				testURL: settings.links.routing.testURL
 			)
 
 			// The user's own draft in the routing editor comes back afterwards.
-			actions += [.routing(.changed(editor)), .routing(.save(workspace)), .routing(.changed(settings.routing))]
+			actions += [
+				.links(.ui(.routing(.changed(editor)))),
+				.links(.ui(.routing(.save(workspace)))),
+				.links(.ui(.routing(.changed(settings.links.routing)))),
+			]
 
 		case let .deleteRoutingRule(id):
 			preferences.routing.rules.remove(at: try visibleRuleIndex(id))
-			actions.append(.routing(.delete(id)))
+			actions.append(.links(.ui(.routing(.delete(id)))))
 
 		case let .moveRoutingRule(id, offset):
 			let index = try visibleRuleIndex(id)
@@ -368,13 +372,13 @@ extension AppFeature.State {
 			// Never reorder around a rule the client can't see.
 			guard automationPermitsRule(rules[neighbour], client: client) else { throw .denied }
 			preferences.routing.rules.swapAt(index, neighbour)
-			actions.append(.routing(.move(id, offset)))
+			actions.append(.links(.ui(.routing(.move(id, offset)))))
 
 		case let .setRoutingRuleEnabled(id, enabled):
 			let index = try visibleRuleIndex(id)
 			if rules[index].isEnabled != enabled {
 				preferences.routing.rules[index].isEnabled = enabled
-				actions.append(.routing(.toggle(id)))
+				actions.append(.links(.ui(.routing(.toggle(id)))))
 			}
 
 		case let .saveSearchShortcut(value, replacing):
@@ -393,28 +397,28 @@ extension AppFeature.State {
 				throw .invalidValue
 			}
 			let replacedID = replacing?.lowercased()
-			actions += replacedID.map { [.editShortcut($0)] } ?? []
-			actions += [.draftChanged(shortcut), .saveShortcut]
+			actions += replacedID.map { [.searchShortcutsPage(.ui(.editShortcut($0)))] } ?? []
+			actions += [.searchShortcutsPage(.ui(.draftChanged(shortcut))), .searchShortcutsPage(.ui(.saveShortcut))]
 
 			// The user's own draft in Settings comes back afterwards.
 			// When the client replaced the shortcut being edited, the editor stays open on the
 			// replacement, under its new keyword.
-			if let editing = settings.editingKeyword {
-				actions.append(.editShortcut(editing == replacedID ? shortcut.id : editing))
-			} else if settings.isEditingShortcut {
-				actions.append(.addShortcut)
+			if let editing = settings.searchShortcutsPage.editingKeyword {
+				actions.append(.searchShortcutsPage(.ui(.editShortcut(editing == replacedID ? shortcut.id : editing))))
+			} else if settings.searchShortcutsPage.isEditingShortcut {
+				actions.append(.searchShortcutsPage(.ui(.addShortcut)))
 			}
-			actions.append(.draftChanged(settings.draft))
+			actions.append(.searchShortcutsPage(.ui(.draftChanged(settings.searchShortcutsPage.draft))))
 
 		case let .deleteSearchShortcut(keyword):
 			preferences.searchShortcuts.remove(at: try shortcutIndex(keyword))
-			actions.append(.deleteShortcut(keyword.lowercased()))
+			actions.append(.searchShortcutsPage(.ui(.deleteShortcut(keyword.lowercased()))))
 
 		case let .setSearchShortcutEnabled(keyword, enabled):
 			let index = try shortcutIndex(keyword)
 			if preferences.searchShortcuts[index].isEnabled != enabled {
 				preferences.searchShortcuts[index].isEnabled = enabled
-				actions.append(.toggleShortcut(keyword.lowercased()))
+				actions.append(.searchShortcutsPage(.ui(.toggleShortcut(keyword.lowercased()))))
 			}
 
 		case let .setKeyboardShortcut(command, shortcut, replacesConflicts):
@@ -426,31 +430,31 @@ extension AppFeature.State {
 			if !conflicts.isEmpty, !replacesConflicts { throw .shortcutConflict }
 			for conflict in conflicts { preferences.setShortcut(nil, for: conflict) }
 			preferences.setShortcut(shortcut, for: command)
-			actions.append(.assignKeyboardShortcut(command, shortcut))
-			if !conflicts.isEmpty { actions.append(.replaceKeyboardShortcut) }
+			actions.append(.shortcuts(.ui(.assignKeyboardShortcut(command, shortcut))))
+			if !conflicts.isEmpty { actions.append(.shortcuts(.ui(.replaceKeyboardShortcut))) }
 
 		case let .resetKeyboardShortcut(command, replacesConflicts):
 			let conflicts = command.shortcut.map { preferences.conflicts(for: $0, excluding: command) } ?? []
 			if !conflicts.isEmpty, !replacesConflicts { throw .shortcutConflict }
-			actions.append(.resetKeyboardShortcut(command))
+			actions.append(.shortcuts(.ui(.resetKeyboardShortcut(command))))
 			if conflicts.isEmpty {
 				preferences.keyboardShortcuts.removeAll { $0.command == command }
 			} else {
 				for conflict in conflicts { preferences.setShortcut(nil, for: conflict) }
 				preferences.setShortcut(command.shortcut, for: command)
-				actions.append(.replaceKeyboardShortcut)
+				actions.append(.shortcuts(.ui(.replaceKeyboardShortcut)))
 			}
 
 		case let .setShortcutConflictResolution(command, resolution):
 			// As Settings' picker: none for a command that keeps its keys or has no ⌘ shortcut.
 			guard command.offersConflictResolution(
 				shortcuts: preferences.keyboardShortcuts.shortcuts(for: command),
-				followsAllKeys: settings.followsAllShortcutKeys
+				followsAllKeys: settings.shortcuts.followsAllShortcutKeys
 			)
 			else { throw .invalidValue }
 
 			preferences.shortcutConflictChoices.setResolution(resolution, for: command)
-			actions.append(.shortcutConflictResolutionChanged(command, resolution))
+			actions.append(.shortcuts(.ui(.shortcutConflictResolutionChanged(command, resolution))))
 
 		case .setExtensionEnabled, .installExtension, .setSitePermission, .setSiteZoom:
 			throw .invalidRequest
@@ -620,7 +624,7 @@ extension BrowserAutomation {
 			)
 		}
 
-		let plan: (expected: BrowserPreferences, actions: [SettingsFeature.Action.UI])
+		let plan: (expected: BrowserPreferences, actions: [SettingsFeature.Action])
 		do throws(AutomationFailure) {
 			plan = try state.automationSettingsPlan(change.edit, client: client)
 		} catch {
@@ -636,7 +640,7 @@ extension BrowserAutomation {
 				.init(key: setting.key, value: setting.key.value(in: before))
 			}
 		}
-		let sent = plan.actions.map { Effect<Action>.send(.settings(.ui($0))) }
+		let sent = plan.actions.map { Effect<Action>.send(.settings($0)) }
 		return .concatenate(sent + [.send(.automation(.event(.managementSettled(id))))])
 	}
 
@@ -646,11 +650,10 @@ extension BrowserAutomation {
 		request: AutomationSettingsRequest,
 		state: inout State
 	) -> Effect<Action> {
-		let clients = state.automationPreferences.clients
 		guard
 			let pending = state.automation.pending[id],
 			let change = request.change,
-			let client = clients.first(where: { $0.id == pending.request.clientID }),
+			let client = state.automationClient(for: pending.request),
 			var result = state.automationSettings(request.section, client: client)
 		else { return finish(id, result: .failure(.denied), state: &state) }
 
@@ -941,8 +944,8 @@ extension BrowserAutomation {
 		result: AutomationResult,
 		state: inout State
 	) -> Effect<Action> {
-		let refresh: Effect<Action> = state.settings.siteSettings?.profileID == profileID
-		? .send(.settings(.siteSettings(.ui(.refresh))))
+		let refresh: Effect<Action> = state.settings.profileData.siteSettings?.profileID == profileID
+		? .send(.settings(.profileData(.siteSettings(.ui(.refresh)))))
 		: .none
 		return .merge(refresh, finish(id, result: result, state: &state))
 	}

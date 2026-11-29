@@ -67,11 +67,11 @@ internal struct LaunchEmptyPageFeatureTests {
 		store.exhaustivity = .off(showSkippedAssertions: false)
 		#expect(store.state.settings.general.opensEmptyPageAtLaunch)
 
-		await store.send(.settings(.ui(.opensEmptyPageAtLaunch(false))))
+		await store.send(.settings(.generalPane(.ui(.opensEmptyPageAtLaunch(false)))))
 		#expect(!store.state.settings.general.opensEmptyPageAtLaunch)
 		#expect(!document.preferences.opensEmptyPageAtLaunch)
 
-		await store.send(.settings(.ui(.opensEmptyPageAtLaunch(true))))
+		await store.send(.settings(.generalPane(.ui(.opensEmptyPageAtLaunch(true)))))
 		#expect(document.preferences.opensEmptyPageAtLaunch)
 	}
 

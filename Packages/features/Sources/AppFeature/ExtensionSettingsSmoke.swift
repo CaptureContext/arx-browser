@@ -169,6 +169,10 @@ internal enum ExtensionSettingsSmoke {
 				marker: "ARX_EXTENSION_SETTINGS_APP_EXTENSION_TAB"
 			)
 
+			// DEV-1354: a web address from `chrome.tabs.create`, as 1Password opens its identity
+			// provider's sign-in page, opens in a Little Arx of its own.
+			try await exerciseExtensionWebTab()
+
 			phase = "cleanup"
 			try await removeInstalled()
 			try await selectProfile(ExtensionSettingsSmokeFixture.profileB)
@@ -242,7 +246,7 @@ internal enum ExtensionSettingsSmoke {
 			let url = fixture.configuration.baseURL.deletingLastPathComponent()
 				.appendingPathComponent(probe)
 				.appending(queryItems: [.init(name: "run", value: UUID().uuidString.lowercased())])
-			store.send(.ui(.openURLInSpace(url, ExtensionSettingsSmokeFixture.spaceA, .mainBrowser)))
+			store.send(.routing(.ui(.openURLInSpace(url, ExtensionSettingsSmokeFixture.spaceA, .mainBrowser))))
 
 			func probeTitle() -> String? {
 				guard
@@ -304,6 +308,61 @@ internal enum ExtensionSettingsSmoke {
 			else { throw Failure.extensionWindow }
 
 			print(marker)
+		}
+
+		/// DEV-1354: the web tab probe page has the worker call `chrome.tabs.create` with a web
+		/// address on the fixture's own server. The call answers with a tab, and a new Little Arx
+		/// in profile A shows that page, not a main window or a space's tab. Closing it ends the
+		/// check.
+		private func exerciseExtensionWebTab() async throws {
+			let probe = "extension-web-tab-probe.html"
+			phase = probe
+			let windows = store.windows.ids
+			let littleWindows = Set(store.littleWindows.ids)
+			let run = UUID().uuidString.lowercased()
+			let base = fixture.configuration.baseURL.deletingLastPathComponent()
+			let url = base.appendingPathComponent(probe).appending(queryItems: [.init(name: "run", value: run)])
+			let target = base.appendingPathComponent("extension-web-target.html")
+				.appending(queryItems: [.init(name: "run", value: run)])
+			store.send(.routing(.ui(.openURLInSpace(url, ExtensionSettingsSmokeFixture.spaceA, .mainBrowser))))
+
+			func probeTitle() -> String? {
+				guard
+					let tab = store.main.viewer.item.tab,
+					tab.profileID == ExtensionSettingsSmokeFixture.profileA,
+					let snapshot = engine.client.snapshot(tab.id),
+					snapshot.navigation.url == url
+				else { return nil }
+
+				return snapshot.navigation.title
+			}
+
+			let created = "ARX_EXTENSION_WINDOW_CREATED:"
+			try await wait { probeTitle()?.hasPrefix(created) == true }
+			guard probeTitle()?.hasSuffix(":1") == true else { throw Failure.extensionWebTab }
+			let tabs = store.workspace.tabs.ids
+
+			var windowID: UUID?
+			try await wait {
+				guard let little = self.store.littleWindows.first(where: { !littleWindows.contains($0.id) })
+				else { return false }
+
+				windowID = little.id
+				return little.tab.profileID == ExtensionSettingsSmokeFixture.profileA
+				&& self.engine.client.snapshot(little.tab.id)?.navigation.url == target
+				&& self.engine.client.snapshot(little.tab.id)?.navigation.title == "Arx extension web target"
+			}
+			guard let windowID else { throw Failure.extensionWebTab }
+
+			// Closed, it leaves no main window and no tab in a space behind.
+			store.send(.littleWindows(.element(id: windowID, action: .ui(.close))))
+			try await wait { self.store.littleWindows[id: windowID] == nil }
+			guard
+				store.windows.ids == windows,
+				store.workspace.tabs.ids == tabs,
+				Set(store.littleWindows.ids) == littleWindows
+			else { throw Failure.extensionWebTab }
+			print("ARX_EXTENSION_SETTINGS_APP_EXTENSION_WEB_TAB")
 		}
 
 		private func typeKey(_ characters: String, in window: NSWindow) throws {
@@ -525,7 +584,7 @@ internal enum ExtensionSettingsSmoke {
 		}
 
 		private func setDeveloperMode(_ enabled: Bool) async throws {
-			store.send(.settings(.ui(.developerModeEnabled(enabled))))
+			store.send(.settings(.developer(.ui(.developerModeEnabled(enabled)))))
 			try await wait { self.store.settings.extensions.developerModeEnabled == enabled }
 		}
 
@@ -797,7 +856,7 @@ internal enum ExtensionSettingsSmoke {
 			let url = fixture.configuration.baseURL.deletingLastPathComponent()
 				.appendingPathComponent("extension-settings-probe.html")
 				.appending(queryItems: [.init(name: "run", value: UUID().uuidString.lowercased())])
-			store.send(.ui(.openURLInSpace(url, space, .mainBrowser)))
+			store.send(.routing(.ui(.openURLInSpace(url, space, .mainBrowser))))
 			let prefix = "ARX_EXTENSION_SETTINGS_WORKER:v=\(version):count="
 			try await wait {
 				guard

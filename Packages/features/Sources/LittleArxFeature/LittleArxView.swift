@@ -71,7 +71,10 @@ public struct LittleArxView: View {
 					store: store.scope(state: \.commandBar, action: \.commandBar),
 					style: .launcher,
 					profilePicker: launcherProfilePicker,
-					onClose: { store.send(.commandBar(.ui(.dismissed))) }
+
+					// No Close: Esc, a choice, or another window taking the keyboard closes the
+					// launcher, and a press anywhere on it keeps it open.
+					onClose: nil
 				)
 
 				// The bar moves by its background (DEV-1335): the field, the rows, Close and the two
@@ -82,6 +85,12 @@ public struct LittleArxView: View {
 				// The panel draws its own corners, and its shadow needs the room around it (DEV-1277).
 				.mask { Rectangle().padding(-BrowserMetrics.LittleArx.Launcher.panelPadding) }
 				.padding(BrowserMetrics.LittleArx.Launcher.panelPadding)
+
+				// The shadow's margin is transparent, and macOS passes a press on a transparent
+				// part of a window through to the window behind: the launcher lost the keyboard and
+				// closed when a press landed on its edge. A fill too faint to see keeps the press
+				// here, where it can drag the bar.
+				.background(Color.black.opacity(0.001))
 				.fixedSize(horizontal: false, vertical: true)
 				.onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
 					onCommandHeightChange($0)
@@ -101,7 +110,7 @@ public struct LittleArxView: View {
 	private var browserBody: some View {
 		GeometryReader { _ in
 			ZStack {
-				BrowserChromeBackground(textured: true).ignoresSafeArea()
+				BrowserChromeBackground(textured: true, isTranslucent: TranslucentChrome.isEnabledForThisLaunch).ignoresSafeArea()
 				VStack(spacing: 0) {
 					if store.isPictureInPicture {
 						pictureInPictureHeader
@@ -197,6 +206,7 @@ public struct LittleArxView: View {
 			url: store.viewer.navigation.url,
 			isLoading: store.viewer.navigation.isLoading,
 			onReturnToTab: { store.send(.ui(.setPictureInPicture(false))) },
+			onCloseTab: { store.send(.ui(.close)) },
 			onBack: store.viewer.navigation.canGoBack ? { store.send(.dispatchCommand(.goBack)) } : nil,
 			onForward: store.viewer.navigation.canGoForward ? { store.send(.dispatchCommand(.goForward)) } : nil,
 			// Its address edits as the main window's (DEV-1124).
@@ -280,7 +290,9 @@ public struct LittleArxView: View {
 	private var launcherProfilePicker: CommandBarProfilePickerContent? {
 		guard store.state.offersProfilePicker else { return nil }
 
-		let current = profiles[id: store.tab.profileID]?.name ?? ""
+		let current = store.opensIncognito
+		? String.localized(.appUI.littleArx.incognito)
+		: profiles[id: store.tab.profileID]?.name ?? ""
 		return .init(
 			title: current,
 			key: store.state.profilePickerKey,
@@ -296,12 +308,17 @@ public struct LittleArxView: View {
 					selectedID: Binding(
 						get: {
 							let selected = store.profilePicker?.selectedID?.rawValue.uuidString
+							?? (store.opensIncognito ? Self.incognitoItemID : nil)
 							return options.contains { $0.id == selected } ? selected : options.first?.id
 						},
 						set: { store.send(.ui(.profilePickerHighlighted($0))) }
 					),
 					actions: options,
 					onSelect: { id in
+						guard id != Self.incognitoItemID else {
+							store.send(.ui(.launcherIncognitoSelected))
+							return
+						}
 						guard let uuid = UUID(uuidString: id) else { return }
 						store.send(.ui(.launcherProfileSelected(.init(rawValue: uuid))))
 					},
@@ -318,10 +335,14 @@ public struct LittleArxView: View {
 		)
 	}
 
-	/// The workspace's profiles with a space, filtered by what's typed; the current one checked.
+	/// The Incognito item's ID in the launcher's profile list; it names no profile.
+	private static let incognitoItemID: String = "incognito"
+
+	/// The workspace's profiles with a space, then Incognito (DEV-1329), filtered by what's typed;
+	/// the current one checked.
 	private func launcherProfileOptions(matching query: String) -> [CommandBarActionItem] {
 		let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
-		return store.launcherProfileIDs.compactMap { id -> CommandBarActionItem? in
+		let profileItems = store.launcherProfileIDs.compactMap { id -> CommandBarActionItem? in
 			guard
 				let profile = profiles[id: id],
 				query.isEmpty || profile.name.localizedCaseInsensitiveContains(query)
@@ -330,9 +351,15 @@ public struct LittleArxView: View {
 			return .init(
 				id: id.rawValue.uuidString,
 				title: profile.name,
-				symbol: id == store.tab.profileID ? "checkmark" : "person.crop.circle"
+				symbol: id == store.tab.profileID && !store.opensIncognito ? "checkmark" : "person.crop.circle"
 			)
 		}
+		let incognito = String.localized(.appUI.littleArx.incognito)
+		guard query.isEmpty || incognito.localizedCaseInsensitiveContains(query) else { return profileItems }
+
+		return profileItems + [
+			.init(id: Self.incognitoItemID, title: incognito, symbol: store.opensIncognito ? "checkmark" : "eyeglasses"),
+		]
 	}
 
 	private var promotionButton: some View {

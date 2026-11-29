@@ -122,20 +122,67 @@ class PipOverlayTests(unittest.TestCase):
 
     def test_controls_are_bare_symbols_over_scrims(self):
         # DEV-1295, Figma's "Scrim" variant: no glass behind the buttons or the
-        # time, Chromium's scrims behind everything, close alone top left.
+        # time, Chromium's scrims behind everything.
         views = "".join(after for relative, _, after in pip_overlay.patches() if relative == pip_overlay.VIEWS)
         self.assertNotIn("arx_progress_backing_", views)
         self.assertEqual(views.count("ArxGlass(hang_up_button_"), 1)
         # The definition and the hang-up button: nothing else is glass.
         self.assertEqual(views.count("ArxGlass("), 2)
         self.assertIn("controls_top_scrim_view_->SetBounds(0, 0, width, kArxTopScrim);", views)
-        self.assertIn("minimize_button_->SetVisible(false);", views)
         self.assertIn("CreateRoundedRectBackground(kArxLive", views)
         header = "".join(after for relative, _, after in pip_overlay.patches() if relative == pip_overlay.VIEWS_H)
         self.assertNotIn("arx_progress_backing_", header)
         # A tree patched with the glass controls gets them put back first.
         self.assertIn((pip_overlay.VIEWS, pip_overlay.CONTROLS_ANCHOR, pip_overlay.CONTROLS_DEV852), pip_overlay.PREVIOUS)
         self.assertIn((pip_overlay.VIEWS_H, pip_overlay.MEMBERS_ANCHOR, pip_overlay.MEMBERS_DEV852), pip_overlay.PREVIOUS)
+
+    def test_buttons_light_a_rounded_square_on_hover(self):
+        # Figma 470:50566: a rounded square under the hovered button, its
+        # corners the side over 2.8, not Chromium's circle.
+        views = "".join(after for relative, _, after in pip_overlay.patches() if relative == pip_overlay.VIEWS)
+        self.assertIn("views::InstallRoundRectHighlightPathGenerator(", views)
+        self.assertIn("static_cast<int>(size / 2.8f + 0.5f)", views)
+        self.assertIn("ArxRoundHighlight(play_pause_controls_view_, kArxPlay);", views)
+        self.assertIn('#include "ui/views/controls/highlight_path_generator.h"', views)
+        # A tree patched with DEV-1295's controls gets them put back first.
+        self.assertIn((pip_overlay.VIEWS, pip_overlay.CONTROLS_ANCHOR, pip_overlay.CONTROLS_DEV1295), pip_overlay.PREVIOUS)
+
+    def test_return_mute_and_captions_lead_and_minimize_and_close_trail(self):
+        # Max, 29 November: Back to Tab, mute and captions top left; Minimize,
+        # then Close in the top right corner. Minimize is Chromium's own button.
+        views = "".join(after for relative, _, after in pip_overlay.patches() if relative == pip_overlay.VIEWS)
+        self.assertNotIn("minimize_button_->SetVisible", views)
+        self.assertIn("int left_x = kArxMargin;", views)
+        self.assertLess(views.index("back_to_tab_button_, toggle_mute_button_, live_caption_button_}) {\n"
+                                    "    if (!view || !view->GetVisible()) {\n      continue;\n    }\n"
+                                    "    ArxPlace(view, left_x"),
+                        views.index("ArxPlace(close_controls_view_, width - kArxMargin - kArxSmall"))
+        self.assertIn("ArxPlace(minimize_button_, width - kArxMargin - 2 * kArxSmall - kArxGap", views)
+        self.assertIn("{live_caption_button_->bounds().x(), kArxMargin + kArxSmall + kArxGap}", views)
+        # A tree patched with the round highlights' layout gets it put back first.
+        self.assertIn((pip_overlay.VIEWS, pip_overlay.CONTROLS_ANCHOR, pip_overlay.CONTROLS_ROUND_HIGHLIGHT),
+                      pip_overlay.PREVIOUS)
+
+    def test_the_scrubber_knob_is_a_circle_on_the_bar(self):
+        progress = "".join(after for relative, _, after in pip_overlay.patches() if relative == pip_overlay.MEDIA_PROGRESS)
+        self.assertIn("kStraightProgressIndicatorSize = gfx::SizeF(10, 10);", progress)
+        self.assertIn("kStraightProgressIndicatorGap = 0.0f;", progress)
+
+    def test_a_double_click_on_the_video_returns_it_to_its_tab(self):
+        views = "".join(after for relative, _, after in pip_overlay.patches() if relative == pip_overlay.VIEWS)
+        self.assertIn("event->GetClickCount() == 2", views)
+        self.assertIn("views::Button::AsButton(target)", views)
+        self.assertIn("kCloseWindowAndFocusOpener", views)
+
+    def test_the_window_keeps_the_videos_shape(self):
+        # The aspect ratio Chromium sets on the widget reaches the motion, which
+        # reshapes every pinch step and settle to it.
+        widget = "".join(after for relative, _, after in pip_overlay.patches() if relative == pip_overlay.WIDGET)
+        self.assertIn("views::NativeWidgetMac::SetAspectRatio(aspect_ratio, excluded_margin);", widget)
+        self.assertIn("motion.aspectRatio = aspect_ratio.width() / aspect_ratio.height();", widget)
+        motion = (PACKAGE / "Native/pip/arx_pip_window_motion.mm").read_text()
+        self.assertIn("arx_pip::ShapedFrame(scaled, _aspectRatio)", motion)
+        self.assertEqual(motion.count("[self shapedFrame:window]"), 4)
 
     def test_settles_follow_the_target_screen_and_display_changes(self):
         motion = (PACKAGE / "Native/pip/arx_pip_window_motion.mm").read_text()

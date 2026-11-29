@@ -4,6 +4,7 @@ import BrowserDownloadsClient
 import BrowserEngineClient
 import Foundation
 import MainFeature
+import PageCaptureFeature
 import _ComposableArchitecture
 
 /// An item of a page's context menu the app carries out (DEV-814): the engine runs the
@@ -38,6 +39,61 @@ public enum PageContextAction: Equatable, Sendable {
 	}
 }
 
+/// Page menus: the page menu, Page Setup, Print, Save and Open File, and what the engine's
+/// context menus hand the app. An action group on the app's state (`CombineReducers(filter:)`).
+@CasePathable
+public enum PageMenusAction: Sendable {
+	case ui(UI)
+	case event(Event)
+	case delegate(Delegate)
+	case observation(Observation)
+
+	/// Open Link in New Window: a window on that space with the link in a new tab (DEV-815).
+	case openInNewWindow(URL, Space.ID)
+
+	/// Open in New Tab from the link menu, kept behind the page (DEV-952): a new tab right
+	/// after the tab `opener` names, loading without being shown.
+	case openLinkInBackgroundTab(URL, opener: BrowserCore.Tab.ID, windowID: UUID)
+
+	/// Download Linked File from the link menu, with the link's page as its referrer (DEV-851).
+	case downloadLink(BrowserLinkContext)
+
+	/// Download Linked File, Download Image, Video or Audio, in an ordinary profile (DEV-814, DEV-815).
+	case downloadURL(URL, Profile.ID)
+
+	@CasePathable
+	public enum UI: Sendable {
+		/// Page Setup… for the paper and orientation Print uses (DEV-795).
+		case pageSetup
+
+		/// Print…: the page as PDF, or the PDF document it shows, in the print panel (DEV-795).
+		case printPage(CaptureSource)
+
+		/// Save Page As… (DEV-795).
+		case savePage(CaptureSource)
+
+		/// Open File… in this window (DEV-795).
+		case openFile(UUID)
+
+		/// An item chosen in a tab's page menu, carried out as that command for the tab (DEV-795).
+		case pageMenu(BrowserCore.Tab.ID, BrowserCommand)
+
+		/// An app item chosen in a tab's context menu, carried out for the host showing the tab
+		/// (DEV-814).
+		case pageContextMenu(BrowserCore.Tab.ID, PageContextAction)
+	}
+
+	@CasePathable
+	public enum Event: Sendable {
+	}
+
+	@CasePathable
+	public enum Delegate: Sendable {}
+
+	@CasePathable
+	public enum Observation: Sendable {}
+}
+
 /// Context menu choices, Share… for a page, and the link menu's background tab, window and
 /// download items (DEV-814, DEV-815, DEV-818, DEV-952). Save Image, Video or Audio As run in the engine.
 @Reducer
@@ -60,34 +116,142 @@ internal struct PageContextMenus {
 	internal init() {}
 
 	internal var body: some ReducerOf<Self> {
-		Pullback(\.ui.pageContextMenu) { state, value in
-			let (tabID, action) = value
-			guard
-				let host = state.pageContextHost(showing: tabID),
-				host.actions.contains(action.kind)
-			else { return .none }
+		CombineReducers(filter: \.pageMenus) {
+			Pullback(\.pageMenus.ui.pageContextMenu) { state, value in
+				let (tabID, action) = value
+				guard
+					let host = state.pageContextHost(showing: tabID),
+					host.actions.contains(action.kind)
+				else { return .none }
 
-			switch action {
-			case let .search(text):
-				let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
-				guard !query.isEmpty, let url = host.searchEngine.url(for: query) else { return .none }
-				return state.openInNewTab(url, host: host)
+				switch action {
+				case let .search(text):
+					let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
+					guard !query.isEmpty, let url = host.searchEngine.url(for: query) else { return .none }
+					return state.openInNewTab(url, host: host)
 
-			case let .openInNewTab(url):
-				return state.openInNewTab(url, host: host)
+				case let .openInNewTab(url):
+					return state.openInNewTab(url, host: host)
 
-			case .pictureInPicture:
-				guard let source = state.pictureInPictureSource(for: tabID) else { return .none }
-				let action: BrowserMediaSource.Action = source.isInPictureInPicture
-				? .exitPictureInPicture
-				: .enterPictureInPicture
-				return .send(.media(.ui(.perform(source.id, action))))
+				case .pictureInPicture:
+					guard let source = state.pictureInPictureSource(for: tabID) else { return .none }
+					let action: BrowserMediaSource.Action = source.isInPictureInPicture
+					? .exitPictureInPicture
+					: .enterPictureInPicture
+					return .send(.media(.ui(.perform(source.id, action))))
 
-			case let .shareText(text):
-				let windowID = host.windowID
-				return .run { [sharing] send in
-					if case let .failed(message) = await sharing.shareContent(.text(text), windowID) {
-						await send(.delegate(.commandFailed(message)))
+				case let .shareText(text):
+					let windowID = host.windowID
+					return .run { [sharing] send in
+						if case let .failed(message) = await sharing.shareContent(.text(text), windowID) {
+							await send(.delegate(.commandFailed(message)))
+						}
+					}
+				}
+			}
+
+			Pullback(\.pageMenus.openInNewWindow) { state, value in
+				let (url, spaceID) = value
+				guard
+					url.hasWebScheme,
+					state.workspace.spaces[id: spaceID] != nil
+				else { return .none }
+
+				// Launch onboarding comes first; a browser window opens when it ends (DEV-838).
+				guard !state.mainWindowWaitsForOnboarding else {
+					state.bringOnboardingForward()
+					return .none
+				}
+
+				let id = uuid()
+				state.appendBrowserWindow(id, spaceID: spaceID)
+				return .send(.windows(.element(id: id, action: .ui(.openInNewTab(url)))))
+			}
+
+			Pullback(\.pageMenus.openLinkInBackgroundTab) { state, value in
+				let (url, openerID, windowID) = value
+				guard
+					url.hasWebScheme,
+					let host = state.window(windowID),
+					!host.isPrivate,
+					let opener = state.workspace.tabs[id: openerID],
+					// The opener's own space, which a page floating in Page PiP keeps whatever its
+					// window shows (DEV-1105). A Favorite has none: the window's while it shows the
+					// Favorite's profile, else that profile's first space.
+					let spaceIndex = state.workspace.spaces.firstIndex(where: {
+						$0.id == state.workspace.spaceID(of: openerID) && $0.profileID == opener.profileID
+					})
+					?? state.workspace.spaces.firstIndex(where: {
+						$0.id == host.sidebar.spaceID && $0.profileID == opener.profileID
+					})
+					?? state.workspace.spaces.firstIndex(where: { $0.profileID == opener.profileID })
+				else { return .none }
+
+				let tab = BrowserCore.Tab(
+					id: .init(rawValue: uuid()),
+					profileID: opener.profileID,
+					restoration: .init(title: url.host() ?? url.absoluteString, url: url)
+				)
+				var organization = state.workspace
+				organization.tabs.append(tab)
+				AppFeature.State.placeLinkTab(
+					tab.id,
+					opener: opener.id,
+					in: &organization,
+					spaceIndex: spaceIndex
+				)
+				do {
+					try organization.validate()
+				} catch {
+					return .none
+				}
+
+				state.publishAdditiveOrganization(organization, openedIn: windowID)
+				return .merge(
+					.send(.delegate(.save(state.workspace))),
+					// It loads behind the page, as a ⌘-clicked link does. A page that can't load now
+					// loads when its tab is shown.
+					.run { [engine] _ in
+						await withErrorReporting { try await engine.open(tab) }
+					}
+				)
+			}
+
+			// DEV-851: started here, while the link's menu is still current (it ends right after the
+			// choice), from the link's own frame with its page's referrer, as Chrome's Save Link As.
+			// An engine that can't starts a plain download, as before.
+			Pullback(\.pageMenus.downloadLink) { state, context in
+				guard
+					context.item.url.hasWebScheme,
+					state.workspace.profiles[id: context.profileID] != nil,
+					state.downloadsReady
+				else { return .none }
+
+				let request = MainActor.assumeIsolated { [engine] in engine.startLinkContextDownload(context) }
+				guard let request else { return .send(.pageMenus(.downloadURL(context.item.url, context.profileID))) }
+
+				return .run { [engine] send in
+					do {
+						_ = try await engine.linkContextDownload(context, request)
+					} catch {
+						await send(.delegate(.commandFailed(String.localized(.appUI.contextMenu.downloadFailed))))
+					}
+				}
+			}
+
+			Pullback(\.pageMenus.downloadURL) { state, value in
+				let (url, profileID) = value
+				guard
+					url.hasWebScheme,
+					state.workspace.profiles[id: profileID] != nil,
+					state.downloadsReady
+				else { return .none }
+
+				return .run { [downloads] send in
+					do {
+						_ = try await downloads.start(profileID, url)
+					} catch {
+						await send(.delegate(.commandFailed(String.localized(.appUI.contextMenu.downloadFailed))))
 					}
 				}
 			}
@@ -103,118 +267,12 @@ internal struct PageContextMenus {
 			let paneID = state.linkFeedbackPaneID(in: windowID)
 			return .run { [sharing] send in
 				let outcome = await sharing.shareContent(.page(item.url, title: item.title), windowID)
-				await send(.event(.linkActionFinished(generation, .init(
+				await send(.linkActions(.event(.linkActionFinished(generation, .init(
 					windowID: windowID,
 					paneID: paneID,
 					result: result,
 					status: .share(outcome)
-				))))
-			}
-		}
-
-		Pullback(\.openInNewWindow) { state, value in
-			let (url, spaceID) = value
-			guard
-				url.hasWebScheme,
-				state.workspace.spaces[id: spaceID] != nil
-			else { return .none }
-
-			// Launch onboarding comes first; a browser window opens when it ends (DEV-838).
-			guard !state.mainWindowWaitsForOnboarding else {
-				state.bringOnboardingForward()
-				return .none
-			}
-
-			let id = uuid()
-			state.appendBrowserWindow(id, spaceID: spaceID)
-			return .send(.windows(.element(id: id, action: .ui(.openInNewTab(url)))))
-		}
-
-		Pullback(\.openLinkInBackgroundTab) { state, value in
-			let (url, openerID, windowID) = value
-			guard
-				url.hasWebScheme,
-				let host = state.window(windowID),
-				!host.isPrivate,
-				let opener = state.workspace.tabs[id: openerID],
-				// The opener's own space, which a page floating in Page PiP keeps whatever its
-				// window shows (DEV-1105). A Favorite has none: the window's while it shows the
-				// Favorite's profile, else that profile's first space.
-				let spaceIndex = state.workspace.spaces.firstIndex(where: {
-					$0.id == state.workspace.spaceID(of: openerID) && $0.profileID == opener.profileID
-				})
-				?? state.workspace.spaces.firstIndex(where: {
-					$0.id == host.sidebar.spaceID && $0.profileID == opener.profileID
-				})
-				?? state.workspace.spaces.firstIndex(where: { $0.profileID == opener.profileID })
-			else { return .none }
-
-			let tab = BrowserCore.Tab(
-				id: .init(rawValue: uuid()),
-				profileID: opener.profileID,
-				restoration: .init(title: url.host() ?? url.absoluteString, url: url)
-			)
-			var organization = state.workspace
-			organization.tabs.append(tab)
-			AppFeature.State.placeLinkTab(
-				tab.id,
-				opener: opener.id,
-				in: &organization,
-				spaceIndex: spaceIndex
-			)
-			do {
-				try organization.validate()
-			} catch {
-				return .none
-			}
-
-			state.publishAdditiveOrganization(organization, openedIn: windowID)
-			return .merge(
-				.send(.delegate(.save(state.workspace))),
-				// It loads behind the page, as a ⌘-clicked link does. A page that can't load now
-				// loads when its tab is shown.
-				.run { [engine] _ in
-					await withErrorReporting { try await engine.open(tab) }
-				}
-			)
-		}
-
-		// DEV-851: started here, while the link's menu is still current (it ends right after the
-		// choice), from the link's own frame with its page's referrer, as Chrome's Save Link As.
-		// An engine that can't starts a plain download, as before.
-		Pullback(\.downloadLink) { state, context in
-			guard
-				context.item.url.hasWebScheme,
-				state.workspace.profiles[id: context.profileID] != nil,
-				state.downloadsReady
-			else { return .none }
-
-			let request = MainActor.assumeIsolated { [engine] in engine.startLinkContextDownload(context) }
-			guard let request else { return .send(.downloadURL(context.item.url, context.profileID)) }
-
-			return .run { [engine] send in
-				do {
-					_ = try await engine.linkContextDownload(context, request)
-				} catch {
-					await send(.delegate(.commandFailed(String.localized(.appUI.contextMenu.downloadFailed))))
-				}
-			}
-		}
-
-		Pullback(\.downloadURL) { state, value in
-			let (url, profileID) = value
-			guard
-				url.hasWebScheme,
-				state.workspace.profiles[id: profileID] != nil,
-				state.downloadsReady
-			else { return .none }
-
-			return .run { [downloads] send in
-				do {
-					_ = try await downloads.start(profileID, url)
-				} catch {
-					await send(.delegate(.commandFailed(String.localized(.appUI.contextMenu.downloadFailed))))
-				}
+				)))))
 			}
 		}
 	}
@@ -359,7 +417,7 @@ extension AppFeature.State {
 
 		// A private window has one organization, so its new tab is the floating page's too.
 		if let floating = host.floatingTabID, !host.isPrivate {
-			return .send(.openLinkInBackgroundTab(url, opener: floating, windowID: host.windowID))
+			return .send(.pageMenus(.openLinkInBackgroundTab(url, opener: floating, windowID: host.windowID)))
 		}
 		return openInNewTab(url, windowID: host.windowID)
 	}

@@ -60,7 +60,7 @@ internal enum HoverPreviewSmoke {
 		guard saved != nil else { throw Failure.savedPictureMissing }
 
 		// Clearing the profile's recent history deletes it.
-		store.send(.settings(.delegate(.clearHistorySince(profileID, started))))
+		store.send(.settings(.profileData(.delegate(.clearHistorySince(profileID, started)))))
 		try await wait("Clearing history did not delete the saved picture") {
 			await clients.pagePreviews.picture(key) == nil
 		}

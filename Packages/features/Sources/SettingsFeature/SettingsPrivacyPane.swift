@@ -1,6 +1,7 @@
 import AppUI
 import DiagnosticsClient
 import SwiftUI
+import _ComposableArchitecture
 
 // MARK: - Privacy
 
@@ -22,8 +23,13 @@ extension SettingsView {
 		]
 	}
 
-	/// The crash reports kept on this Mac, and Report a Problem….
-	internal var privacyPane: some View {
+}
+
+/// The crash reports kept on this Mac, and Report a Problem….
+internal struct SettingsPrivacyPane: View {
+	internal let store: StoreOf<SettingsPrivacy>
+
+	internal var body: some View {
 		VStack(alignment: .leading, spacing: SettingsMetrics.cardSpacing) {
 			SettingsSection(
 				String.localized(.appUI.settings.section.crashReports),

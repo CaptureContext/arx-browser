@@ -42,16 +42,45 @@ public struct SidebarSpaceCreation {
 	/// environment's, which already has the shown space's on it.
 	public var global: ChromeAppearance
 
+	/// The profile New Profile… made for the open page (DEV-1410). The page takes it as its
+	/// choice when it changes.
+	public var createdProfileID: UUID?
+
+	/// Opens New Profile from the Profile pop-up, which offers it when this is set.
+	public var newProfile: (@MainActor () -> Void)?
+
+	/// The theme a drag in the theme panel has reached, then nil once it ends (DEV-1423). The
+	/// window shows it on its chrome without saving anything.
+	public var preview: @MainActor (AppearanceOverride?) -> Void
+
+	/// The draft's profile and theme, as the page opens and whenever either changes (DEV-1423):
+	/// the window's chrome takes the theme while the page shows.
+	public var draftChanged: @MainActor (_ profileID: UUID, _ appearance: AppearanceOverride?) -> Void
+
+	/// The page was taken down, after Cancel, a swipe back or a space chosen elsewhere: the
+	/// window's chrome goes back to its space's.
+	public var dismissed: @MainActor () -> Void
+
 	/// Makes the space, after the others, with its name, profile and theme, and shows it.
 	public var create: @MainActor (_ name: String, _ profileID: UUID, _ appearance: AppearanceOverride?) -> Void
 
 	public init(
 		profiles: [Profile],
 		global: ChromeAppearance,
+		createdProfileID: UUID? = nil,
+		newProfile: (@MainActor () -> Void)? = nil,
+		preview: @escaping @MainActor (AppearanceOverride?) -> Void = { _ in },
+		draftChanged: @escaping @MainActor (_ profileID: UUID, _ appearance: AppearanceOverride?) -> Void = { _, _ in },
+		dismissed: @escaping @MainActor () -> Void = {},
 		create: @escaping @MainActor (_ name: String, _ profileID: UUID, _ appearance: AppearanceOverride?) -> Void
 	) {
 		self.profiles = profiles
 		self.global = global
+		self.createdProfileID = createdProfileID
+		self.newProfile = newProfile
+		self.preview = preview
+		self.draftChanged = draftChanged
+		self.dismissed = dismissed
 		self.create = create
 	}
 }
@@ -114,7 +143,7 @@ internal struct SidebarSpaceCreationPage: View {
 		}
 		.padding(.horizontal, BrowserMetrics.Sidebar.horizontalPadding)
 		.frame(maxWidth: .infinity, maxHeight: .infinity)
-		.onExitCommand(perform: onCancel)
+		.onExitCommand(perform: cancel)
 
 		// Return creates from anywhere in the page, not only the name field; focus outside the
 		// sidebar, such as in the web page, keeps its own Return.
@@ -124,8 +153,29 @@ internal struct SidebarSpaceCreationPage: View {
 			return .handled
 		}
 		.onAppear { isNameFocused = true }
+
+		// The profile New Profile… made becomes the choice; cancelling it changes nothing.
+		.onChange(of: creation.createdProfileID) { _, created in
+			if let created { profileID = created }
+		}
+
+		// The window's chrome takes the draft's theme while the page shows, and gives it up once
+		// the page has gone, however it was left (DEV-1423).
+		.onChange(of: Draft(profileID: chosenProfileID, appearance: appearance), initial: true) { _, draft in
+			creation.draftChanged(draft.profileID, draft.appearance)
+		}
+		.onDisappear {
+			creation.preview(nil)
+			creation.dismissed()
+		}
 		.accessibilityElement(children: .contain)
 		.accessibilityLabel(String.localized(.appUI.sidebar.createSpace.title))
+	}
+
+	/// What the window's chrome previews: the theme, over the chosen profile's.
+	private struct Draft: Equatable {
+		fileprivate var profileID: UUID
+		fileprivate var appearance: AppearanceOverride?
 	}
 
 	private static let topPadding: CGFloat = 28
@@ -168,10 +218,21 @@ internal struct SidebarSpaceCreationPage: View {
 				Spacer(minLength: 0)
 				ArxDropdown(
 					String.localized(.appUI.sidebar.createSpace.profile),
-					selection: Binding(get: { chosenProfileID }, set: { profileID = $0 }),
-					options: creation.profiles.map { .init(id: $0.id, title: $0.name) }
+					selection: Binding(
+						get: { ProfileChoice.profile(chosenProfileID) },
+						set: { choice in
+							switch choice {
+							case let .profile(id): profileID = id
+							case .new: creation.newProfile?()
+							}
+						}
+					),
+					options: creation.profiles.map { .init(id: .profile($0.id), title: $0.name) },
+					commands: creation.newProfile == nil
+					? []
+					: [.init(id: .new, title: String.localized(.appUI.profile.createMenu))]
 				)
-				.disabled(creation.profiles.count < 2)
+				.disabled(creation.profiles.count < 2 && creation.newProfile == nil)
 			}
 			.padding(.leading, 12)
 			.padding(.trailing, 4)
@@ -198,6 +259,7 @@ internal struct SidebarSpaceCreationPage: View {
 				SpaceThemeEditor(
 					choices: appearance ?? .init(),
 					inherited: inheritedAppearance,
+					onPreview: { creation.preview($0) },
 					onCommit: { appearance = $0 },
 					onClear: { appearance = nil }
 				)
@@ -219,12 +281,18 @@ internal struct SidebarSpaceCreationPage: View {
 			.buttonStyle(.arx(.primary, size: .large))
 			.disabled(trimmedName.isEmpty)
 
-			Button(action: onCancel) {
+			Button(action: cancel) {
 				ArxButtonLabel(String.localized(.appUI.common.cancel), keyHint: .escape)
 					.frame(maxWidth: .infinity)
 			}
 			.buttonStyle(.arx(.plain, size: .large))
 		}
+	}
+
+	/// What the Profile pop-up lists: the profiles, then New Profile… (DEV-1410).
+	private enum ProfileChoice: Hashable {
+		case profile(UUID)
+		case new
 	}
 
 	/// The draft's profile, or the first one left once it's removed while the page is open.
@@ -240,6 +308,15 @@ internal struct SidebarSpaceCreationPage: View {
 	private var inheritedAppearance: ChromeAppearance {
 		let profile = creation.profiles.first { $0.id == chosenProfileID }
 		return (profile?.appearance ?? .init()).applied(to: creation.global)
+	}
+
+	/// Cancel drops the draft's theme, so the chrome goes back to the space's look as the page
+	/// starts to leave, not once it has. A swipe that catches the page on its way out finds it
+	/// without a theme, as the chrome is.
+	private func cancel() {
+		creation.preview(nil)
+		appearance = nil
+		onCancel()
 	}
 
 	private func create() {

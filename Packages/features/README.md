@@ -3,6 +3,9 @@ Browser screens, state, and application composition. Requires macOS 27 or later 
 ## Boundaries
 
 May depend on core, engine, services, design-system, dependencies, extensions, and lower-level features. Lower layers must not import this package.
+## Composition
+
+A reducer's `body` is rebuilt on every action unless it is cached, and Arx's bodies hold over a thousand `Pullback`s. Every store root and every child feature created inside a body is wrapped with `.cached()` (`composable-architecture-extensions`), which builds the body on the first action and keeps it: `Store(initialState:) { AppFeature().cached() }`, `Scope(state: \.child, action: \.child) { ChildFeature().cached() }`, and the same in `ifLet` and `forEach`. A child reducer a closure runs directly is built once, in the closure's capture list (`Reduce { [panes = ViewerPanes().cached()] state, action in … }`), not inside the closure. So is a feature a handler runs synchronously for one action, including a feature's own re-entry (`Pullback(\.dispatchCommand) { [main = MainFeature().cached()] state, value in … }`); a helper method keeps it as a stored property of a reducer built once in a body, as BrowserAutomation does. A cached body must not depend on a dependency, a global or a changing property while it's built; `@Dependency` properties still resolve when they are read. `ReducerCostTests` in IntegrationFeatureTests measures the result.
 ## Targets
 
 - [AppFeature](Sources/AppFeature/README.md)

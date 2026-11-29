@@ -64,7 +64,7 @@ extension AppFeature.State {
 			|| host.pendingTabCloses.contains(tabID)
 		}
 		guard
-			!settings.isManagingOrganization,
+			!settings.organization.isManagingOrganization,
 			!isBusy(main),
 			!windows.contains(where: isBusy),
 			// ArxPiP's own control is in flight; the engine runs one at a time.
@@ -198,7 +198,7 @@ extension BrowserAutomation {
 					result = .init(action: request.action, operationID: operationID, performed: true)
 
 					// The tab's speaker in the sidebar follows (DEV-800).
-					await send(.event(.mediaMuteChanged(.init(rawValue: targetID), isMuted)))
+					await send(.appMedia(.event(.mediaMuteChanged(.init(rawValue: targetID), isMuted))))
 
 				} catch is CancellationError {
 					await send(.automation(.event(.finished(requestID, .failure(.cancelled)))))

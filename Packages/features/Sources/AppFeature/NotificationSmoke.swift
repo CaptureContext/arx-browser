@@ -299,12 +299,12 @@ internal enum NotificationSmoke {
 	) async throws {
 		let home = store.main.sidebar.spaceID
 		let other = Space.ID(rawValue: UUID())
-		store.send(.settings(.delegate(.changeOrganization(.createSpace(
+		store.send(.settings(.organization(.delegate(.changeOrganization(.createSpace(
 			other,
 			profileID: tab.profileID,
 			name: "Notification smoke",
 			icon: .stack
-		)))))
+		))))))
 		try await wait(or: .spaceNotCreated) { store.main.sidebar.organization.spaces.ids.contains(other) }
 
 		try await leave(to: other, store: store)
@@ -409,7 +409,7 @@ internal enum NotificationSmoke {
 		store: StoreOf<AppFeature>,
 		url: URL
 	) async throws {
-		let preparation = store.send(.ui(.newPrivateWindow))
+		let preparation = store.send(.privateWindows(.ui(.newPrivateWindow)))
 		defer { preparation.cancel() }
 		try await wait(or: .privateWindow) { store.windows.contains(where: \.isPrivate) }
 		guard let window = store.windows.first(where: \.isPrivate)?.id else { throw Failure.privateWindow }
@@ -430,7 +430,7 @@ internal enum NotificationSmoke {
 		guard answer == PageTitle.privatePrefix + "denied" else { throw Failure.privateNotDenied }
 		print("ARX_NOTIFICATION_SMOKE_PHASE_PRIVATE")
 
-		store.send(.ui(.requestClosePrivateWindow(window)))
+		store.send(.privateWindows(.ui(.requestClosePrivateWindow(window))))
 		try await wait(or: .privateWindow) { store.windows[id: window] == nil }
 	}
 
@@ -488,7 +488,7 @@ extension BrowserWindow {
 				let failure = (error as? NotificationSmoke.Failure)?.rawValue ?? "\(error)"
 				FileHandle.standardError.write(Data("ARX_NOTIFICATION_SMOKE_FAILED: \(failure)\n".utf8))
 			}
-			store.send(.ui(.quit))
+			store.send(.quit(.ui(.quit)))
 		}
 	}
 }

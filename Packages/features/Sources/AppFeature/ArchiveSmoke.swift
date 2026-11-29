@@ -96,7 +96,7 @@ internal enum ArchiveSmoke {
 		initial.sidebar.moveSelection = [.tab(tabs[1].id.rawValue), .tab(tabs[0].id.rawValue)]
 
 		// MainFeature emits persistence delegates; this isolated store has no AppFeature parent or file client.
-		let store = Store(initialState: initial) { MainFeature() } withDependencies: {
+		let store = Store(initialState: initial) { MainFeature().cached() } withDependencies: {
 			$0.browserEngine = engine
 			$0.browserEngine.open = { tab in
 				observation.ownedIDs.insert(tab.id)
@@ -106,7 +106,7 @@ internal enum ArchiveSmoke {
 			}
 		}
 		observation.store = store
-		store.send(.ui(.paneCommand(.archiveSelectedTabs, initial.viewer.activePaneID)))
+		store.send(.panes(.ui(.paneCommand(.archiveSelectedTabs, initial.viewer.activePaneID))))
 		try await wait("Selected archive close did not commit") {
 			!store.archive.isWorking
 			&& store.sidebar.organization.archive.map(\.tab.id) == tabs.prefix(2).map(\.id)
@@ -121,7 +121,7 @@ internal enum ArchiveSmoke {
 
 		let entries = store.sidebar.organization.archive
 		observation.expectedArchiveIDs = Set(entries.map(\.id))
-		store.send(.ui(.openArchive))
+		store.send(.tabArchiving(.ui(.openArchive)))
 		store.send(.archive(.ui(.restoreGroup(
 			entries[0].groupID,
 			.init(spaceID: destinationSpace, profileID: destinationProfile)

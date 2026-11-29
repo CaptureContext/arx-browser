@@ -44,6 +44,7 @@ from Scripts.engine.dark_pages_overlay import patches as dark_pages_patches
 from Scripts.engine.native_messaging_overlay import patches as native_messaging_patches
 from Scripts.engine.extension_uninstall_overlay import patches as extension_uninstall_patches
 from Scripts.engine.content_blocking_overlay import patches as content_blocking_patches
+from Scripts.engine.content_blocking_overlay import LIST_INPUT as CONTENT_BLOCKING_LIST_INPUT
 from Scripts.engine.private_extension_routing_overlay import patches as private_extension_routing_patches
 from Scripts.engine.protected_media_overlay import patches as protected_media_patches
 from Scripts.engine.widevine_answer_overlay import patches as widevine_answer_patches
@@ -52,6 +53,8 @@ from Scripts.engine.device_chooser_overlay import patches as device_chooser_patc
 from Scripts.engine.live_connection_overlay import patches as live_connection_patches
 from Scripts.engine.bfcache_media_session_overlay import patches as bfcache_media_session_patches
 from Scripts.engine.file_stream_guard_overlay import patches as file_stream_guard_patches
+from Scripts.engine.occluded_frame_overlay import patches as occluded_frame_patches
+from Scripts.engine.popup_blocker_overlay import patches as popup_blocker_patches
 from Scripts.engine.extension_window_create_overlay import patches as extension_window_create_patches
 from Scripts.engine.extension_tab_create_overlay import patches as extension_tab_create_patches
 
@@ -160,7 +163,11 @@ class EngineOverlayTests(unittest.TestCase):
                 with path.open("a") as stream:
                     stream.write(old + "\n")
             append_audio_volume_anchors(root)
-            for relative, old, _ in [*session_cookies_patches(), *native_messaging_patches(), *extension_uninstall_patches(), *content_blocking_patches(), *private_extension_routing_patches(), *notification_patches(), *protected_media_patches(), *device_chooser_patches(), *cast_patches(), *live_connection_patches(), *bfcache_media_session_patches(), *dark_pages_patches(), *widevine_answer_patches(), *file_stream_guard_patches(),
+            for relative, old, _ in [*session_cookies_patches(), *native_messaging_patches(), *extension_uninstall_patches(),
+                                     # The unbreak list's line is anchored on a line the patch before it writes,
+                                     # so an upstream tree doesn't have that anchor.
+                                     *(patch for patch in content_blocking_patches() if patch[1] != CONTENT_BLOCKING_LIST_INPUT),
+                                     *private_extension_routing_patches(), *notification_patches(), *protected_media_patches(), *device_chooser_patches(), *cast_patches(), *live_connection_patches(), *bfcache_media_session_patches(), *dark_pages_patches(), *widevine_answer_patches(), *file_stream_guard_patches(), *occluded_frame_patches(), *popup_blocker_patches(),
                                      # DEV-1144: the page media overlay's renderer anchors come from inspection_overlay.py.
                                      *page_media_overlay.upstream_patches(),
                                      # DEV-1193: pages' refused chrome:// links.

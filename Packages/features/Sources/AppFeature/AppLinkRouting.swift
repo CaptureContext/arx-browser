@@ -1,4 +1,5 @@
 import AppLinkClient
+import AppUI
 import BrowserCore
 import BrowserEngineClient
 import Foundation
@@ -21,6 +22,32 @@ public struct AppLinkPresentation: Equatable, Sendable {
 }
 
 extension AppFeature.State {
+	/// A Little Arx showing `tabID` whose page hasn't been anywhere else yet: one a link from
+	/// another app opened, which only leads to the app (DEV-1367).
+	internal func isFreshLittleArx(showing tabID: BrowserCore.Tab.ID) -> Bool {
+		guard let little = littleWindows.first(where: { $0.tab.id == tabID }) else { return false }
+
+		return !little.viewer.navigation.canGoBack
+	}
+
+	/// Closes the page an app link came from, once the app opened (DEV-1367): its Little Arx, or
+	/// its tab as ⌘W would, a pinned tab or Favorite going back to its saved page.
+	internal func closeAppLinkSource(_ tabID: BrowserCore.Tab.ID) -> Effect<AppFeature.Action> {
+		if let little = littleWindows.first(where: { $0.tab.id == tabID }) {
+			return .send(.littleWindows(.element(id: little.id, action: .ui(.close))))
+		}
+		let browserWindows: [MainFeature.State] = (windowIsOpen ? [main] : []) + Array(windows)
+		guard
+			let window = browserWindows.first(where: { $0.sidebar.organization.tabs[id: tabID] != nil }),
+			let tab = window.sidebar.organization.tabs[id: tabID]
+		else { return .none }
+
+		let item: SidebarItem.ID = .tab(tabID.rawValue)
+		return tab.savedDestination == nil
+		? send(.sidebar(.ui(.sidebar(.close(item)))), to: window.id)
+		: send(.sidebar(.ui(.sidebar(.reset(item)))), to: window.id)
+	}
+
 	/// The prompt's window when Arx takes `link`: a handler matches it, or none does and macOS
 	/// has an app for its scheme (DEV-1259), and its tab is on screen in a window. Nil leaves
 	/// the link to Chrome, which without an app for the scheme neither asks nor opens anything.
@@ -119,25 +146,39 @@ internal struct AppLinkRouting {
 	internal var body: some ReducerOf<Self> {
 		// Before the prompt acts: the page that asked must still show the same document, as
 		// Chrome's guarded dialog requires.
-		Reduce { state, action in
-			guard
-				let prompt = state.appLinkPrompt,
-				Self.actsOnTheLink(action)
-			else { return .none }
+		CombineReducers(filter: \.appLinkPrompt) {
+			Reduce { state, action in
+				guard
+					let prompt = state.appLinkPrompt,
+					Self.actsOnTheLink(action)
+				else { return .none }
 
-			let request = prompt.request
-			let client = engine
-			let isCurrent = MainActor.assumeIsolated {
-				client.snapshot(request.sourceTabID)?.documentRevision == request.sourceDocumentRevision
+				let request = prompt.request
+				let client = engine
+				let opensAppOnly = prompt.script == nil && !prompt.opensInArx
+				let isCurrent = MainActor.assumeIsolated {
+					// A private WebKit page's snapshot names no document revision; its engine's
+					// token check below still knows the document that asked.
+					let snapshot = client.snapshot(request.sourceTabID)
+					let sameDocument = snapshot.map { snapshot in
+						snapshot.documentRevision.map { $0 == request.sourceDocumentRevision } ?? true
+					} ?? false
 
-				// The frame that asked, checked natively with Chrome's own source guard.
-				&& client.externalLinkIsCurrent(request.sourceTabID, request.sourceToken)
+					// The frame that asked, checked natively with Chrome's own source guard, or by
+					// the WebKit router's own token.
+					if sameDocument, client.externalLinkIsCurrent(request.sourceTabID, request.sourceToken) { return true }
+
+					// A site that hands off to its app and moves on before the answer, as Slack's
+					// does (DEV-1367): a prompt that only opens the app still may while the tab
+					// shows the same site that asked. A script or Arx's own place needs the page.
+					return opensAppOnly && Self.isSameSite(snapshot?.navigation.url, as: request.sourceOrigin)
+				}
+				guard !isCurrent else { return .none }
+
+				// Changed here, before the prompt sees the action, so it runs and opens nothing.
+				state.appLinkPrompt?.sourceDidChange()
+				return .none
 			}
-			guard !isCurrent else { return .none }
-
-			// Changed here, before the prompt sees the action, so it runs and opens nothing.
-			state.appLinkPrompt?.sourceDidChange()
-			return .none
 		}
 
 		CombineReducers {
@@ -155,73 +196,101 @@ internal struct AppLinkRouting {
 				else { return .none }
 
 				state.appLinkPrompt = prompt
+
+				// A Little Arx that has only led to an app the site is always allowed to open goes
+				// once the app opens, leaving nothing behind (DEV-1367).
+				if prompt.skipsPrompt, state.isFreshLittleArx(showing: presentation.link.sourceTabID) {
+					state.appLinkPrompt?.closesSourceAfter = true
+				}
 				return prompt.skipsPrompt ? .send(.appLinkPrompt(.start)) : .none
 			}
 
-			Pullback(\.appLinkPrompt.delegate.alwaysAllow) { state, value in
-				state.settings.$routingPreferences.withLock { preferences in
-					guard
-						let index = preferences.appLinks.handlers.firstIndex(where: { $0.id == value.handlerID }),
-						!preferences.appLinks.handlers[index].alwaysAllowedOrigins.contains(value.origin)
-					else { return }
-					preferences.appLinks.handlers[index].alwaysAllowedOrigins.append(value.origin)
+			CombineReducers(filter: \.appLinkPrompt) {
+				Pullback(\.appLinkPrompt.delegate.alwaysAllow) { state, value in
+					state.settings.$routingPreferences.withLock { preferences in
+						guard
+							let index = preferences.appLinks.handlers.firstIndex(where: { $0.id == value.handlerID }),
+							!preferences.appLinks.handlers[index].alwaysAllowedOrigins.contains(value.origin)
+						else { return }
+						preferences.appLinks.handlers[index].alwaysAllowedOrigins.append(value.origin)
+					}
+					return .none
 				}
-				return .none
-			}
 
-			// Always allow on a link no handler took (DEV-1259) saves its handler as the person's
-			// own app link, with the site. When a handler that takes the link was saved or switched
-			// on while the prompt was open, nothing is saved: the site was allowed only the Open
-			// the prompt showed, never that handler's own handling.
-			Pullback(\.appLinkPrompt.delegate.saveHandler) { state, value in
-				let (handler, link) = value
-				state.settings.$routingPreferences.withLock { preferences in
-					guard
-						!preferences.appLinks.handlers.contains(where: { $0.id == handler.id }),
-						preferences.appLinks.unmatchedScheme(link: link) == handler.scheme,
-						(try? handler.validate()) != nil
-					else { return }
-					preferences.appLinks.handlers.append(handler)
+				// Always allow on a link no handler took (DEV-1259) saves its handler as the person's
+				// own app link, with the site. When a handler that takes the link was saved or switched
+				// on while the prompt was open, nothing is saved: the site was allowed only the Open
+				// the prompt showed, never that handler's own handling.
+				Pullback(\.appLinkPrompt.delegate.saveHandler) { state, value in
+					let (handler, link) = value
+					state.settings.$routingPreferences.withLock { preferences in
+						guard
+							!preferences.appLinks.handlers.contains(where: { $0.id == handler.id }),
+							preferences.appLinks.unmatchedScheme(link: link) == handler.scheme,
+							(try? handler.validate()) != nil
+						else { return }
+						preferences.appLinks.handlers.append(handler)
+					}
+					return .none
 				}
-				return .none
-			}
 
-			// Every handler and handling that opens the app that moved follows it.
-			Pullback(\.appLinkPrompt.delegate.applicationMoved) { state, value in
-				let (old, moved) = value
-				state.settings.$routingPreferences.withLock { preferences in
-					preferences.appLinks.handlers = preferences.appLinks.handlers.map { $0.replacingApplication(old, with: moved) }
+				// Every handler and handling that opens the app that moved follows it.
+				Pullback(\.appLinkPrompt.delegate.applicationMoved) { state, value in
+					let (old, moved) = value
+					state.settings.$routingPreferences.withLock { preferences in
+						preferences.appLinks.handlers = preferences.appLinks.handlers.map { $0.replacingApplication(old, with: moved) }
+					}
+					return .none
 				}
-				return .none
-			}
 
-			Pullback(\.appLinkPrompt.delegate.finished) { state in
-				state.appLinkPrompt = nil
-				return .none
+				Pullback(\.appLinkPrompt.delegate.closeSource) { state, tabID in
+					state.closeAppLinkSource(tabID)
+				}
+
+				Pullback(\.appLinkPrompt.delegate.finished) { state in
+					state.appLinkPrompt = nil
+					return .none
+				}
 			}
 		}
-		.ifLet(\.appLinkPrompt, action: \.appLinkPrompt) { AppLinkPrompt() }
+		.ifLet(\.appLinkPrompt, action: \.appLinkPrompt) { AppLinkPrompt().cached() }
 
 		// Another app's link typed in a window's command bar (DEV-1189): the app macOS assigns
 		// opens it, as the prompt's Open does. No page asked for it, so nothing asks again.
-		Pullback(\.main.delegate.openAppLink) { _, url in
+		WindowDelegate(\.openAppLink, little: \.openAppLink) { _, _, url in
 			openApp(url)
-		}
-
-		Pullback(\.windows) { _, action in
-			guard case let .element(_, .delegate(.openAppLink(url))) = action else { return .none }
-			return openApp(url)
-		}
-
-		Pullback(\.littleWindows) { _, action in
-			guard case let .element(_, .delegate(.openAppLink(url))) = action else { return .none }
-			return openApp(url)
 		}
 	}
 
 	private func openApp(_ url: URL) -> Effect<Action> {
 		.run { [appLinks] _ in
 			_ = await appLinks.openApp(url, nil)
+		}
+	}
+
+	/// Whether `url` is on `origin`, the site that asked: scheme, host and port.
+	internal static func isSameSite(
+		_ url: URL?,
+		as origin: String?
+	) -> Bool {
+		guard
+			let url,
+			let origin,
+			let asked = URL(string: origin),
+			let scheme = url.scheme?.lowercased(),
+			let host = url.host()?.lowercased()
+		else { return false }
+
+		return scheme == asked.scheme?.lowercased()
+		&& host == asked.host()?.lowercased()
+		&& (url.port ?? Self.defaultPort(scheme)) == (asked.port ?? Self.defaultPort(scheme))
+	}
+
+	private static func defaultPort(_ scheme: String) -> Int? {
+		switch scheme {
+		case "https": 443
+		case "http": 80
+		default: nil
 		}
 	}
 

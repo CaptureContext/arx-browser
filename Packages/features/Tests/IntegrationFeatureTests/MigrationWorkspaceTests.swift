@@ -250,7 +250,7 @@ internal struct MigrationWorkspaceTests {
 			return UUID(nextID)
 		}
 		let createProfile = OrganizationChange.createProfile(.init(rawValue: UUID(960)), name: "Other")
-		await store.send(.settings(.delegate(.changeOrganization(createProfile)))).finish()
+		await store.send(.settings(.organization(.delegate(.changeOrganization(createProfile))))).finish()
 		#expect(store.workspace != previous)
 
 		await store.send(.migrationWorkspace(.approved(UUID(901), previous, updated, ledger, nil))).finish()

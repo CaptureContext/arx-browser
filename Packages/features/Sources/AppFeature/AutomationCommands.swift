@@ -71,6 +71,9 @@ extension BrowserAutomation {
 		case .restoreArchived:
 			return restoreArchived(id, command: command, state: &state)
 
+		case .setPageEngine:
+			return setPageEngine(id, command: command, state: &state)
+
 		case .cancelDownload, .revealDownload:
 			return downloadCommand(id, command: command, state: &state)
 

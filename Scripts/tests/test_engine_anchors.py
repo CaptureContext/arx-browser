@@ -246,6 +246,33 @@ class CheckTests(unittest.TestCase):
         self.assertIn("Every overlay applies (200 upstream files checked).", report)
         self.assertIn("- `chrome/app/generated_resources.grd`", report)
 
+    def test_grit_is_in_the_tree_before_the_overlays_run(self):
+        # branding_overlay imports grit's fingerprint from the tree; a missing module is a
+        # ModuleNotFoundError, which the lazy fetch never sees.
+        def fetch_helium(destination, lock):
+            macos, helium = destination / "helium-macos", destination / "helium-macos/helium-chromium"
+            for patches in (helium / "patches", macos / "patches"):
+                patches.mkdir(parents=True)
+                (patches / "series").write_text("")
+            for name in ("domain_substitution.list", "domain_regex.list", "deps.ini"):
+                (helium / name).write_text("")
+            return macos, helium
+
+        seen = []
+
+        def apply(source, team=""):
+            seen.extend(relative for relative in anchors.GRIT_MODULES if (source / relative).is_file())
+
+        upstream = {relative: "# grit\n" for relative in anchors.GRIT_MODULES}
+        chromium = mock.Mock(read=lambda relative: upstream.get(relative))
+        lock = {"helium_macos": {"version": "0.22.5.1"}, "chromium": "158.0.8127.88"}
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(overlay, "apply", apply):
+            work = Path(directory)
+            manifest = work / "manifest.json"
+            manifest.write_text(json.dumps({"files": []}))
+            anchors.check(work=work, lock=lock, chromium=chromium, fetch_helium=fetch_helium, manifest=manifest)
+        self.assertEqual(seen, list(anchors.GRIT_MODULES))
+
 
 if __name__ == "__main__":
     unittest.main()

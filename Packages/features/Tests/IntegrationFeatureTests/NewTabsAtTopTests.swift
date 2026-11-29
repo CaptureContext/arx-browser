@@ -210,10 +210,10 @@ internal struct NewTabsAtTopTests {
 		let document = WorkspaceDocument.unsaved()
 		let store = makeStore(organization, document: document)
 
-		await store.send(.settings(.ui(.openedTabPlacement(.belowCurrent)))).finish()
+		await store.send(.settings(.generalPane(.ui(.openedTabPlacement(.belowCurrent))))).finish()
 		expectNoDifference(document.preferences.openedTabPlacement, .belowCurrent)
 		expectNoDifference(document.preferences.newTabPlacement, .bottom)
-		await store.send(.settings(.ui(.newTabPlacement(.top)))).finish()
+		await store.send(.settings(.generalPane(.ui(.newTabPlacement(.top))))).finish()
 		expectNoDifference(document.preferences.openedTabPlacement, .belowCurrent)
 		expectNoDifference(document.preferences.newTabPlacement, .top)
 
@@ -339,7 +339,7 @@ internal struct NewTabsAtTopTests {
 			)
 			main.viewer.item.tab = organization.tabs[0]
 			var state = AppFeature.State(main: main)
-			state.settings.newTabsAtTopAvailable = newTabsAtTop
+			state.settings.generalPane.newTabsAtTopAvailable = newTabsAtTop
 			return Store(initialState: state) { AppFeature() } withDependencies: {
 				$0.workspaceDocument = document
 				$0.uuid = .incrementing

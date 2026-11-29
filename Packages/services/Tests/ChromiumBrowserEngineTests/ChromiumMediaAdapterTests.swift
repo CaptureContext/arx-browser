@@ -243,7 +243,7 @@ internal struct ChromiumMediaAdapterTests {
 	@Test
 	internal func anOutsideTracksControlsReachItsPageAndNeverChromium() async throws {
 		let fixture = Fixture()
-		fixture.adapter.performOutside = { [fixture] tabID, action in
+		fixture.adapter.performOutside = { [fixture] tabID, action, _ in
 			fixture.outsideControls.append((tabID, action))
 			return true
 		}
@@ -267,16 +267,84 @@ internal struct ChromiumMediaAdapterTests {
 		expectNoDifference(fixture.calls, 0)
 
 		// The page no longer holds it: the control fails.
-		fixture.adapter.performOutside = { _, _ in false }
+		fixture.adapter.performOutside = { _, _, _ in false }
 		await #expect(throws: BrowserMediaClient.Failure.staleSource) {
 			try await fixture.adapter.client.perform(.init(source: paused, action: .play))
 		}
 	}
 
+	/// DEV-1366: a WebKit page's video. Chromium has no page for its tab, so the track names its own
+	/// profile, and its controls, seek target and position go to the WebKit page.
+	@Test
+	internal func aTabWithoutAChromiumPageShowsItsOutsideVideo() async throws {
+		let fixture = Fixture()
+		let webKitTab = Tab.ID(rawValue: UUID(uuidString: "00000000-0000-0000-0000-000000000031")!)
+		var seeks: [Double?] = []
+		fixture.adapter.performOutside = { tabID, action, position in
+			guard tabID == webKitTab else { return false }
+			if action == .seek { seeks.append(position) }
+			return true
+		}
+		fixture.adapter.readOutsidePosition = { tabID in
+			tabID == webKitTab ? .init(position: 12, duration: 60, playbackRate: 1) : nil
+		}
+		fixture.adapter.setOutside([
+			webKitTab: .init(
+				profileID: fixture.profileID,
+				track: 3,
+				title: "Film",
+				playback: .playing,
+				actions: [.pause, .seek, .enterPictureInPicture],
+				hasVideo: true
+			),
+		])
+		var events = fixture.adapter.client.events().makeAsyncIterator()
+		let source = try #require(await events.next()?.sources.first { $0.id.tabID == webKitTab })
+		expectNoDifference(source.id.profileID, fixture.profileID)
+		#expect(source.hasVideo)
+		#expect(source.supports(.enterPictureInPicture))
+		#expect(fixture.adapter.client.isSourceCurrent(source.id))
+
+		try await fixture.adapter.client.perform(.init(source: source, seekingTo: 30))
+		expectNoDifference(seeks, [30])
+		let position = try #require(fixture.adapter.client.position(webKitTab))
+		expectNoDifference(position.sourceID, source.id)
+		expectNoDifference(position.position, 12)
+		expectNoDifference(position.duration, 60)
+		expectNoDifference(fixture.calls, 0)
+
+		// Floating in WebKit's own window, it offers the way back instead.
+		fixture.adapter.setOutside([
+			webKitTab: .init(
+				profileID: fixture.profileID,
+				track: 3,
+				title: "Film",
+				playback: .playing,
+				actions: [.pause, .exitPictureInPicture],
+				hasVideo: true,
+				isInPictureInPicture: true
+			),
+		])
+		events = fixture.adapter.client.events().makeAsyncIterator()
+		let floating = try #require(await events.next()?.sources.first { $0.id.tabID == webKitTab })
+		#expect(floating.isInPictureInPicture)
+		#expect(floating.supports(.exitPictureInPicture))
+	}
+
+	/// Without a Chromium page and without a profile of its own, a track has nobody to belong to.
+	@Test
+	internal func anOutsideTrackWithNoOwnerNeverShows() async throws {
+		let fixture = Fixture()
+		let orphan = Tab.ID(rawValue: UUID(uuidString: "00000000-0000-0000-0000-000000000032")!)
+		fixture.adapter.setOutside([orphan: fixture.outside(.playing)])
+		#expect(fixture.adapter.client.position(orphan) == nil)
+		#expect(!fixture.adapter.isActive(tabID: orphan))
+	}
+
 	@Test
 	internal func aNewOutsideTrackRetiresThePreviousOnesControls() async throws {
 		let fixture = Fixture()
-		fixture.adapter.performOutside = { _, _ in true }
+		fixture.adapter.performOutside = { _, _, _ in true }
 		fixture.adapter.setOutside([fixture.tabID: fixture.outside(.playing)])
 		var events = fixture.adapter.client.events().makeAsyncIterator()
 		let first = try #require(await events.next()?.sources.first)

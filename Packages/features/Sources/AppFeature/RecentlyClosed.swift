@@ -50,77 +50,79 @@ internal struct RecentlyClosed {
 	internal var body: some ReducerOf<Self> {
 		// Runs before the window-lifecycle reducers remove the window. A window with a Peek
 		// open closes the Peek first and is asked to close again afterwards.
-		Pullback(\.ui.closeWindow) { state in
-			guard
-				state.windowIsOpen,
-				!state.peeks.contains(where: { $0.source.windowID == state.main.id })
-			else { return .none }
+		CombineReducers(filter: \.ui) {
+			Pullback(\.ui.closeWindow) { state in
+				guard
+					state.windowIsOpen,
+					!state.peeks.contains(where: { $0.source.windowID == state.main.id && !$0.isHidden })
+				else { return .none }
 
-			state.rememberClosedWindow(state.main, isMain: true)
-			return .none
-		}
-
-		Pullback(\.ui.closeAdditionalWindow) { state, id in
-			guard
-				let window = state.windows[id: id],
-				!window.isPrivate,
-				!state.peeks.contains(where: { $0.source.windowID == id })
-			else { return .none }
-
-			state.rememberClosedWindow(window, isMain: false)
-			return .none
-		}
-
-		Pullback(\.ui.reopenClosedWindow) { state, id in
-			guard
-				!state.shouldQuit,
-				!state.checkingQuit,
-				!state.mainWindowWaitsForOnboarding,
-				let closed = state.reopenableClosedWindow(id)
-			else { return .none }
-
-			state.recentlyClosedWindows.removeAll { $0.id == closed.id }
-
-			if closed.isMain {
-				guard state.openMainWindow() else { return .none }
-				state.focusedWindowID = state.main.id
-				return .send(.main(.ui(.task)))
+				state.rememberClosedWindow(state.main, isMain: true)
+				return .none
 			}
 
-			let windowID = uuid()
-			state.appendBrowserWindow(windowID, spaceID: closed.spaceID)
+			Pullback(\.ui.closeAdditionalWindow) { state, id in
+				guard
+					let window = state.windows[id: id],
+					!window.isPrivate,
+					!state.peeks.contains(where: { $0.source.windowID == id && !$0.isHidden })
+				else { return .none }
 
-			// Its open tabs the main window still has come back to it; one moved elsewhere since
-			// stays where it is (DEV-822).
-			// One the main window shows or has selected stays there.
-			state.giveOpenTabs(
-				closed.openTabs.filter { state.windowTabOwners[$0] == nil && !state.isInUse($0, excluding: windowID) },
-				to: windowID
-			)
-			guard
-				let tabID = closed.tabID,
-				state.workspace.canPresent(tabID, in: closed.spaceID),
-				let window = state.windows[id: windowID],
-				window.sidebar.windowShows(tabID)
-			else { return .none }
+				state.rememberClosedWindow(window, isMain: false)
+				return .none
+			}
 
-			return .send(.windows(.element(
-				id: windowID,
-				action: .present(tabID, in: window.viewer.activePaneID)
-			)))
-		}
+			Pullback(\.ui.reopenClosedWindow) { state, id in
+				guard
+					!state.shouldQuit,
+					!state.checkingQuit,
+					!state.mainWindowWaitsForOnboarding,
+					let closed = state.reopenableClosedWindow(id)
+				else { return .none }
 
-		Pullback(\.ui.reopenArchivedTab) { state, id in
-			guard
-				!state.shouldQuit,
-				!state.checkingQuit,
-				let target = state.recentlyClosedTabTarget
-			else { return .none }
+				state.recentlyClosedWindows.removeAll { $0.id == closed.id }
 
-			let action = MainFeature.Action.ui(.reopenArchivedTab(id))
-			return target == state.main.id
-			? .send(.main(action))
-			: .send(.windows(.element(id: target, action: action)))
+				if closed.isMain {
+					guard state.openMainWindow() else { return .none }
+					state.focusedWindowID = state.main.id
+					return .send(.main(.ui(.task)))
+				}
+
+				let windowID = uuid()
+				state.appendBrowserWindow(windowID, spaceID: closed.spaceID)
+
+				// Its open tabs the main window still has come back to it; one moved elsewhere since
+				// stays where it is (DEV-822).
+				// One the main window shows or has selected stays there.
+				state.giveOpenTabs(
+					closed.openTabs.filter { state.windowTabOwners[$0] == nil && !state.isInUse($0, excluding: windowID) },
+					to: windowID
+				)
+				guard
+					let tabID = closed.tabID,
+					state.workspace.canPresent(tabID, in: closed.spaceID),
+					let window = state.windows[id: windowID],
+					window.sidebar.windowShows(tabID)
+				else { return .none }
+
+				return .send(.windows(.element(
+					id: windowID,
+					action: .present(tabID, in: window.viewer.activePaneID)
+				)))
+			}
+
+			Pullback(\.ui.reopenArchivedTab) { state, id in
+				guard
+					!state.shouldQuit,
+					!state.checkingQuit,
+					let target = state.recentlyClosedTabTarget
+				else { return .none }
+
+				let action = MainFeature.Action.ui(.reopenArchivedTab(id))
+				return target == state.main.id
+				? .send(.main(action))
+				: .send(.windows(.element(id: target, action: action)))
+			}
 		}
 	}
 }

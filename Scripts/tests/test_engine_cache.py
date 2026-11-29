@@ -116,6 +116,25 @@ class EngineCacheTests(ArchiveFixture, unittest.TestCase):
             cache.restore()
         self.assertFalse(cache.restored_directory().exists())
 
+    def test_a_local_manifest_for_the_current_sources_wins_over_the_tracked_one(self):
+        # The tracked manifest names an older engine; the one make engine-cache kept here is current.
+        local = cache.local_manifest()
+        local.parent.mkdir(parents=True)
+        local.write_text(self.manifest.read_text())
+        data = json.loads(self.manifest.read_text())
+        data["identity"]["sources"] = "old"
+        self.manifest.write_text(json.dumps(data))
+        cache.restore()
+        self.assertTrue(cache.available())
+
+    def test_a_local_manifest_for_other_sources_is_passed_over(self):
+        local = cache.local_manifest()
+        local.parent.mkdir(parents=True)
+        data = json.loads(self.manifest.read_text())
+        data["identity"]["sources"] = "old"
+        local.write_text(json.dumps(data))
+        self.assertEqual(cache.metadata(), json.loads(self.manifest.read_text()))
+
     def test_completed_local_build_takes_precedence(self):
         with patch.object(artifact, "available", return_value=True), patch.object(artifact, "require", return_value=Path("local")):
             self.assertEqual(cache.require(), Path("local"))
@@ -249,10 +268,15 @@ class EngineArchiveTests(ArchiveFixture, unittest.TestCase):
             redirect_stdout(output),
         ):
             archive.main()
-        return json.loads(self.manifest.read_text()), output.getvalue()
+        return json.loads(cache.local_manifest().read_text()), output.getvalue()
 
     def test_cache_writes_the_ignored_archive_and_the_manifest_url(self):
+        tracked = self.manifest.read_text()
         data, output = self.package()
+        # Nothing tracked changes until the archive is published (make engine-manifest).
+        self.assertEqual(self.manifest.read_text(), tracked)
+        self.assertEqual(cache.metadata(), data)
+        self.assertIn("make engine-manifest", output)
         local = cache.local_archive()
         self.assertEqual(local.parent, self.root / "downloads" / ("a" * 64))
         self.assertEqual((data["sha256"], data["bytes"]), (cache.checksum(local), local.stat().st_size))
@@ -262,3 +286,38 @@ class EngineArchiveTests(ArchiveFixture, unittest.TestCase):
         self.assertIn("--repo capturecontext/arx-browser-engine", output)
         self.assertIn("gh release upload engine-aaaaaaaaaaaaaaaa", output)
         self.assertEqual(cache.locate(data)[0], local)
+
+
+class EngineManifestTests(ArchiveFixture, unittest.TestCase):
+    """make engine-manifest updates the tracked manifest only for a published archive."""
+
+    def setUp(self):
+        super().setUp()
+        self.release = self.root / "release" / self.archive.name
+        self.local = cache.local_manifest()
+        self.local.parent.mkdir(parents=True)
+        self.tracked = self.manifest.read_text()
+        data = json.loads(self.tracked)
+        data["url"] = self.release.as_uri()
+        data["sha256"] = "c" * 64
+        self.local.write_text(json.dumps(data))
+
+    def run_task(self):
+        with patch.object(archive, "ROOT", self.root):
+            archive.manifest_main()
+
+    def test_an_unpublished_archive_leaves_the_tracked_manifest(self):
+        with self.assertRaisesRegex(ValueError, "isn't published"):
+            self.run_task()
+        self.assertEqual(self.manifest.read_text(), self.tracked)
+
+    def test_a_published_archive_updates_the_tracked_manifest(self):
+        self.release.parent.mkdir()
+        self.release.write_bytes(b"published")
+        self.run_task()
+        self.assertEqual(self.manifest.read_text(), self.local.read_text())
+
+    def test_without_a_local_manifest_it_says_how_to_make_one(self):
+        self.local.unlink()
+        with self.assertRaisesRegex(ValueError, "make engine-cache"):
+            self.run_task()

@@ -129,7 +129,7 @@ private struct ArxModalKeyShortcut: ViewModifier {
 ///
 /// ```swift
 /// ArxModalScaffold {
-///     ArxHeaderBar(.close { dismiss() }, title: "Site Settings", subtitle: "Profiles › Work") {
+///     ArxHeaderBar(title: "Site Settings", subtitle: "Profiles › Work", close: { dismiss() }) {
 ///         ArxHeaderSearch("Search sites", query: $query)
 ///     }
 /// } content: {

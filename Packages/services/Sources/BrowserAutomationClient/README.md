@@ -34,7 +34,7 @@ Form interactions share click submission uncertainty and existing host admission
 
 Click, form and scroll submissions share one host phase guard, pending limit and response boundary. beginScroll can mark only a matching scroll request under the current session/grant/deadline. Cancellation, revocation or transport loss preserves possible dispatch after that mark; known unchanged remains precise. Scroll digests use explicit axis plus the normalized-zero IEEE-754 bit pattern inside canonical length-prefixed fields. No page offsets are retained in receipts.
 
-Besides `hello`, `ping`, `request`, `cancel` and `disconnect`, the IPC carries `grants`, which returns the client's `AutomationGrantSummary` so the helper can follow grant edits without reconnecting, `changes`, which returns the granted tabs' revisions (`AutomationChangeDigest`) through the app-supplied `changes` callback for resource subscriptions, and `focusedTab`, which resolves the opt-in focused-tab alias through the app-supplied `focusedTab` callback (denied without the opt-in, `notReady` when no granted tab is focused, `authenticationProtected` during the sign-in lock).
+Besides `hello`, `ping`, `request`, `cancel` and `disconnect`, the IPC carries `grants`, which returns the client's `AutomationGrantSummary` (what at least one profile it reaches allows, DEV-1428) so the helper can follow grant edits without reconnecting, `changes`, which returns the granted tabs' revisions (`AutomationChangeDigest`) through the app-supplied `changes` callback for resource subscriptions, and `focusedTab`, which resolves the opt-in focused-tab alias through the app-supplied `focusedTab` callback (denied without the opt-in, `notReady` when no granted tab is focused, `authenticationProtected` during the sign-in lock).
 
 `AutomationInventoryBuilder.profiles` names the profiles a client can see, and `changes` builds the digest from the same permitted projection as inventory, so it never contains ungranted tabs.
 
@@ -43,3 +43,5 @@ Besides `hello`, `ping`, `request`, `cancel` and `disconnect`, the IPC carries `
 `RealHomeGuard.check(_:)` runs before every agent-tools write (`CommandLineTool`, `AgentSetup.write`, AgentToolsClient's files and `claude`). While tests run, it reports and throws for any path inside the real home folder, resolving `..` and symbolic links first.
 
 DEV-899: a client whose grant the user paused with Stop gets `paused` for every request, focused-tab lookup and change poll, and for a request already in the app when it was stopped.
+
+`AutomationPageNeeds` (DEV-1377) is the app's fixed script that finds a password field, a one-time code field or a captcha a page shows, by the kind of field and never its value, run in Chromium's translation world or a WebKit page's; an agent's inspection carries what it finds as `needs`.

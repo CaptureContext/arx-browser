@@ -31,7 +31,7 @@ internal struct TabAutoArchiving {
 	private enum Cancellation: Hashable { case sweep }
 
 	internal var body: some ReducerOf<Self> {
-		Pullback(\.startTabArchiving) { state in
+		Pullback(\.tabLifecycle.startTabArchiving) { state in
 			state.archivesInactiveTabs = true
 			return .run { [clock] send in
 				await send(.archiveInactiveTabs)
@@ -69,9 +69,9 @@ internal struct TabAutoArchiving {
 			for id in entries.map(\.tab.id) + refused { state.automation.agentTabsArchiving[id] = nil }
 			let approved = entries.filter { due.contains($0.tab.id) }
 			guard !approved.isEmpty
-			else { return .send(.main(.event(.archiveFailed("")))) }
+			else { return .send(.main(.tabArchiving(.event(.archiveFailed(""))))) }
 
-			return .send(.main(.event(.archiveApproved(approved))))
+			return .send(.main(.tabArchiving(.event(.archiveApproved(approved)))))
 		}
 	}
 }

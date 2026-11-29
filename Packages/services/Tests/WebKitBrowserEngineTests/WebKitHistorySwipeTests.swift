@@ -173,12 +173,12 @@ internal struct WebKitHistorySwipeTests {
 	}
 
 	@Test
-	internal func theHistoryListCanPickTheChromiumPage() async throws {
+	internal func theHistoryListCanPickAnEntryOfTheOtherEngine() async throws {
 		let fixture = Fixture()
 		fixture.list = [
 			.init(title: "Two", navigation: .entry(-1)),
 			.init(title: "One", navigation: .entry(-2)),
-			.init(title: "Google", navigation: .returnToChromium),
+			.init(title: "Google", navigation: .shared(SharedHistory.behindID)),
 		]
 		fixture.scroll(.began, x: 1)
 		fixture.answer()
@@ -192,7 +192,152 @@ internal struct WebKitHistorySwipeTests {
 		// Natural scrolling: fingers moving down scroll down and pick older entries.
 		for _ in 0 ..< 4 { fixture.scroll(.changed, y: 40) }
 		fixture.scroll(.ended)
-		#expect(fixture.performed == [.returnToChromium])
+		#expect(fixture.performed == [.shared(SharedHistory.behindID)])
+	}
+
+	/// DEV-1278: each row shows its entry's site icon once it arrives, and a globe without one.
+	@Test
+	internal func theListShowsEachEntrysIconAsItArrives() async throws {
+		let fixture = Fixture()
+		let one = URL(string: "https://one.example/")!
+		let two = URL(string: "https://two.example/")!
+		fixture.list = [
+			.init(title: "One", navigation: .entry(-1), url: one),
+			.init(title: "Two", navigation: .entry(-2), url: two),
+			.init(title: "One again", navigation: .entry(-3), url: one),
+			.init(title: "Google", navigation: .shared(SharedHistory.behindID)),
+		]
+		var asked: [URL] = []
+		fixture.swipe.icons = { url, _ in
+			asked.append(url)
+			return AsyncStream { continuation in
+				continuation.yield(url == one ? Self.png() : nil)
+			}
+		}
+		fixture.scroll(.began, x: 1)
+		fixture.answer()
+		for _ in 0 ..< 5 { fixture.scroll(.changed, x: 40) }
+		let panel = try #require(fixture.swipe.panel)
+
+		for _ in 0 ..< 100 where panel.rowIcons.first.flatMap(\.self) == nil {
+			try await Task.sleep(for: .milliseconds(10))
+		}
+		#expect(panel.rowIcons.map { $0 != nil } == [true, false, true, false])
+
+		// Each address is asked for once.
+		#expect(asked == [one, two])
+	}
+
+	/// DEV-1278: the arrow alone reads only the icons the profile has; an icon is fetched from its
+	/// site only once the list opens, so an ordinary swipe sends no requests.
+	@Test
+	internal func onlyAnOpenListFetchesIcons() async throws {
+		let fixture = Fixture()
+		let one = URL(string: "https://one.example/")!
+		fixture.list = [.init(title: "One", navigation: .entry(-1), url: one)]
+		var asked: [Bool] = []
+		fixture.swipe.icons = { _, mayFetch in
+			asked.append(mayFetch)
+			return .finished
+		}
+		fixture.scroll(.began, x: 1)
+		fixture.answer()
+		for _ in 0 ..< 5 { fixture.scroll(.changed, x: 40) }
+		#expect(fixture.swipe.panel != nil)
+		#expect(asked == [false])
+
+		for _ in 0 ..< 2 { fixture.scroll(.changed, x: 40) }
+		try await Task.sleep(for: .milliseconds(450))
+		fixture.scroll(.changed, x: 1)
+		#expect(fixture.swipe.ownership.owner == .scrubber)
+		#expect(asked == [false, true])
+		fixture.scroll(.cancelled)
+		#expect(fixture.performed.isEmpty)
+	}
+
+	/// DEV-1278: an icon the profile forgets goes from the list and from the next swipe's.
+	@Test
+	internal func anIconTheProfileForgetsGoes() async throws {
+		let fixture = Fixture()
+		let one = URL(string: "https://one.example/")!
+		fixture.list = [.init(title: "One", navigation: .entry(-1), url: one)]
+		var forget: AsyncStream<Data?>.Continuation?
+		fixture.swipe.icons = { _, _ in
+			AsyncStream { continuation in
+				continuation.yield(Self.png())
+				forget = continuation
+			}
+		}
+		fixture.scroll(.began, x: 1)
+		fixture.answer()
+		for _ in 0 ..< 5 { fixture.scroll(.changed, x: 40) }
+		let panel = try #require(fixture.swipe.panel)
+		for _ in 0 ..< 100 where panel.rowIcons.first.flatMap(\.self) == nil {
+			try await Task.sleep(for: .milliseconds(10))
+		}
+		#expect(panel.rowIcons.first.flatMap(\.self) != nil)
+
+		forget?.yield(nil)
+		for _ in 0 ..< 100 where panel.rowIcons.first.flatMap(\.self) != nil {
+			try await Task.sleep(for: .milliseconds(10))
+		}
+		#expect(panel.rowIcons.first.flatMap(\.self) == nil)
+		fixture.scroll(.cancelled)
+
+		fixture.swipe.icons = { _, _ in .finished }
+		fixture.scroll(.began, x: 1)
+		fixture.answer()
+		for _ in 0 ..< 5 { fixture.scroll(.changed, x: 40) }
+		#expect(fixture.swipe.panel?.rowIcons.first.flatMap(\.self) == nil)
+	}
+
+	/// DEV-1278: the next swipe shows an icon the list already had at once.
+	@Test
+	internal func theNextSwipeShowsTheIconsTheListHad() async throws {
+		let fixture = Fixture()
+		let one = URL(string: "https://one.example/")!
+		fixture.list = [.init(title: "One", navigation: .entry(-1), url: one)]
+		var answers = 0
+		fixture.swipe.icons = { _, _ in
+			answers += 1
+			let png = answers == 1 ? Self.png() : nil
+			return AsyncStream { continuation in
+				if let png { continuation.yield(png) }
+			}
+		}
+		fixture.scroll(.began, x: 1)
+		fixture.answer()
+		for _ in 0 ..< 5 { fixture.scroll(.changed, x: 40) }
+		let first = try #require(fixture.swipe.panel)
+		for _ in 0 ..< 100 where first.rowIcons.first.flatMap(\.self) == nil {
+			try await Task.sleep(for: .milliseconds(10))
+		}
+		#expect(first.rowIcons.first.flatMap(\.self) != nil)
+		fixture.scroll(.cancelled)
+
+		fixture.scroll(.began, x: 1)
+		fixture.answer()
+		for _ in 0 ..< 5 { fixture.scroll(.changed, x: 40) }
+		let second = try #require(fixture.swipe.panel)
+		#expect(second !== first)
+		#expect(second.rowIcons.first.flatMap(\.self) != nil)
+	}
+
+	/// A 16 × 16 PNG.
+	internal static func png() -> Data {
+		let bitmap = NSBitmapImageRep(
+			bitmapDataPlanes: nil,
+			pixelsWide: 16,
+			pixelsHigh: 16,
+			bitsPerSample: 8,
+			samplesPerPixel: 4,
+			hasAlpha: true,
+			isPlanar: false,
+			colorSpaceName: .deviceRGB,
+			bytesPerRow: 0,
+			bitsPerPixel: 0
+		)!
+		return bitmap.representation(using: .png, properties: [:])!
 	}
 
 	/// DEV-1292: down goes back through history and up goes forward. Each list moves away from the

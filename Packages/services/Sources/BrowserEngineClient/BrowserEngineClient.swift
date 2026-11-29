@@ -178,38 +178,42 @@ public struct BrowserEngineClient: Sendable {
 		_ scale: Float
 	) -> Data? = { _, _, _ in nil }
 
+	/// DEV-1371: the extensions whose popup would open with no tab in the ordinary profile now:
+	/// enabled, Manifest V3, not a component, no permission increase waiting, with an action popup.
+	/// Empty for a private profile and with an engine that can't.
+	public var extensionPopupsWithoutTab: @MainActor @Sendable (Profile.ID) -> [BrowserExtensionPopupItem] = { _ in [] }
+
+	/// DEV-1371: opens an extension's action popup with no tab under it, in the ordinary profile,
+	/// placed as asked. The extension finds no current window, so it finds no active tab to fill;
+	/// its own pages, such as 1Password's vault, work. Asked for again, the open popup comes
+	/// forward. Only for the person's own choice.
+	public var openExtensionPopupWithoutTab: @MainActor @Sendable (
+		Profile.ID,
+		_ extensionID: String,
+		BrowserExtensionPopupPlacement
+	) throws(BrowserExtensionActionFailure) -> Void = { _, _, _ throws(BrowserExtensionActionFailure) in
+		throw .unavailable
+	}
+
 	/// DEV-1316: extensions' action popups open in the app's windows, closing on losing focus as
 	/// the windows' rule says; nil goes back to the engine's own window. False when the engine
 	/// can't, as one built before it, which keeps its popover.
 	public var setExtensionPopupWindows: @MainActor @Sendable (BrowserExtensionPopupWindows?) -> Bool = { _ in false }
 
-	/// DEV-1019: whether the engine hides elements with uBlock Origin's element picker.
+	/// DEV-1019: whether the engine runs Arx's own element picker and keeps the profiles' hidden
+	/// elements, on Chromium and WebKit pages alike.
 	public var elementHidingIsAvailable: @MainActor @Sendable () -> Bool = { false }
 
-	/// DEV-1019: opens uBlock Origin's element picker on the tab's page, an ordinary http(s)
-	/// page in a profile with content blocking on. False when it can't.
-	public var startElementPicker: @MainActor @Sendable (Tab.ID) -> Bool = { _ in false }
-
-	/// DEV-1019: the elements hidden on sites in the tab's profile, from uBlock's My filters.
-	/// Nil when the engine can't read them.
+	/// DEV-1019: the elements hidden in the tab's profile, by site, each a `site##selector` line.
+	/// Nil when the engine keeps none.
 	public var hiddenElements: @MainActor @Sendable (Tab.ID) async -> BrowserHiddenElements? = { _ in nil }
 
-	/// DEV-1019: takes one of `hiddenElements`' filters out of My filters in the tab's profile.
-	/// The element shows once the page reloads. False when it can't.
+	/// DEV-1019: takes one of `hiddenElements`' lines out of the tab's profile. Every open page of
+	/// the profile shows the element again at once. False when it can't.
 	public var showHiddenElement: @MainActor @Sendable (Tab.ID, _ filter: String) -> Bool = { _, _ in false }
 
-	/// DEV-1201: whether the engine runs Arx's own element picker, which saves to My filters.
-	public var elementPickerIsAvailable: @MainActor @Sendable () -> Bool = { false }
-
-	/// DEV-1201: Arx's own element picker on the tab's page, drawn in `accent`, until it ends: a
-	/// pick saves its line to My filters in the tab's profile. ⇧⌘H again closes it.
-	public var pickElement: @MainActor @Sendable (
-		Tab.ID,
-		_ accent: ChromePalette.RGB
-	) async -> BrowserElementPick = { _, _ in .unavailable }
-
 	/// DEV-1298: Hide Element's mode on the tab's page, outlined in `accent`, with `cursor`'s
-	/// pointer over the page: the picker stays open, each pick hidden and saved to My filters,
+	/// pointer over the page: the picker stays open, each pick hidden and saved to the profile,
 	/// until Done (`elementHidingCommand(.close)`), ⇧⌘H again or the page going away, when the
 	/// stream ends. It starts with `unavailable` and ends where the engine can't run it.
 	public var hideElements: @MainActor @Sendable (
@@ -305,6 +309,13 @@ public struct BrowserEngineClient: Sendable {
 	/// ABI57 (DEV-996): runs the app's page translation scripts in the tab's translation world,
 	/// apart from agents' developer world, in ordinary and private tabs.
 	public var evaluateTranslationScript: EvaluateTranslationScript = { _, _, _, _ throws(BrowserDeveloperFailure) in
+		throw .unavailable
+	}
+
+	/// Reading mode's article scripts (DEV-1369), the app's own fixed scripts: a Chromium page runs
+	/// them in its developer world as `evaluateScript` does, so a private page has none; a WebKit
+	/// page in Arx's own script world, which `evaluateScript` keeps closed to every other script.
+	public var evaluateReaderScript: EvaluateTranslationScript = { _, _, _, _ throws(BrowserDeveloperFailure) in
 		throw .unavailable
 	}
 

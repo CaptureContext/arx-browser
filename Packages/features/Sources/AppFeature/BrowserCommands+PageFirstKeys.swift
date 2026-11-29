@@ -19,7 +19,7 @@ extension BrowserCommands {
 			event.type == .keyDown,
 			// An older engine follows ⌘ keys only, and a shortcut without ⌘ stays Arx's; one that
 			// follows every key Arx can bind takes ⌃ keys and F-keys too (DEV-1332).
-			event.modifierFlags.contains(.command) || store.settings.followsAllShortcutKeys,
+			event.modifierFlags.contains(.command) || store.settings.shortcuts.followsAllShortcutKeys,
 			!Self.developerToolsHaveFocus,
 			let window = NSApplication.shared.keyWindow,
 			let responder = window.firstResponder as? NSView,
@@ -42,10 +42,10 @@ extension BrowserCommands {
 			windowID: window.identifier?.rawValue == PagePictureInPicturePanel.identifier ? nil : store.focusedWindowID,
 			// The keys pressed, which may be a command's second binding.
 			shortcut: Self.shortcut(for: event)?.display ?? shortcutText(for: action),
-			resolution: resolution(for: action, event: event),
+			resolution: resolution(for: action, event: event, responder: responder),
 			url: pageURL?(page)
 		)
-		store.send(.ui(.pageFirstKeyPressed(press)))
+		store.send(.siteShortcuts(.ui(.pageFirstKeyPressed(press))))
 
 		// Delayed: Arx keeps the press until the window ends, or the second press (DEV-1332).
 		if store.siteShortcuts.holds(press.key) {
@@ -79,10 +79,10 @@ extension BrowserCommands {
 
 		let event = offeredEvents.removeValue(forKey: key)
 		if consumed {
-			store.send(.ui(.pageUsedKey(key)))
+			store.send(.siteShortcuts(.ui(.pageUsedKey(key))))
 			return false
 		}
-		store.send(.ui(.pageLeftKey(key)))
+		store.send(.siteShortcuts(.ui(.pageLeftKey(key))))
 		guard let event else { return false }
 
 		// Only the latest press decides where a held key's repeats go.
@@ -93,8 +93,7 @@ extension BrowserCommands {
 	}
 
 	/// Which page-first key the event is, if any: a command whose Conflict resolution is Site or
-	/// Both (DEV-1332), by its current shortcut, or ⌘Z and ⇧⌘Z while no text is being edited in
-	/// the page.
+	/// Both (DEV-1332), by its current shortcut, or ⌘Z and ⇧⌘Z.
 	private func pageFirstKey(for event: NSEvent, responder: NSView) -> PageFirstKey? {
 		guard let shortcut = Self.shortcut(for: event) else { return nil }
 
@@ -102,7 +101,7 @@ extension BrowserCommands {
 			let resolution = store.settings.shortcutConflictChoices.resolution(
 				for: command,
 				shortcut: shortcut,
-				followsAllKeys: store.settings.followsAllShortcutKeys
+				followsAllKeys: store.settings.shortcuts.followsAllShortcutKeys
 			)
 			return resolution != .arx && isEnabled(command) ? .command(command) : nil
 		}
@@ -110,23 +109,33 @@ extension BrowserCommands {
 		let isRedo = shortcut == .init(key: "z", modifiers: [.command, .shift])
 		guard isUndo || isRedo else { return nil }
 
-		// Text being edited keeps its own undo, as before (DEV-1030): a page's view has an input
-		// context only while a text field or an editable element has focus. A password field turns
-		// secure input on.
+		// A password field turns secure input on, and keeps its own undo.
 		if IsSecureEventInputEnabled() { return nil }
-		if responder is NSTextInputClient, responder.inputContext != nil { return nil }
 		return isUndo ? .undo : .redo
 	}
 
-	/// Site, Both or Delayed for a command's keys (DEV-1332); ⌘Z and ⇧⌘Z follow Both's rules.
-	private func resolution(for action: PageFirstKey, event: NSEvent) -> ShortcutConflictResolution {
-		guard case let .command(command) = action, let shortcut = Self.shortcut(for: event) else { return .both }
+	/// Site, Both or Delayed for a command's keys (DEV-1332). ⌘Z and ⇧⌘Z follow Both's rules, and
+	/// Site's while text is being edited (`PageFirstKey.undoResolution`).
+	private func resolution(
+		for action: PageFirstKey,
+		event: NSEvent,
+		responder: NSView
+	) -> ShortcutConflictResolution {
+		guard case let .command(command) = action, let shortcut = Self.shortcut(for: event) else {
+			return PageFirstKey.undoResolution(editsText: Self.editsText(responder))
+		}
 
 		return store.settings.shortcutConflictChoices.resolution(
 			for: command,
 			shortcut: shortcut,
-			followsAllKeys: store.settings.followsAllShortcutKeys
+			followsAllKeys: store.settings.shortcuts.followsAllShortcutKeys
 		)
+	}
+
+	/// Whether text is being edited in the page: its view has an input context only while a text
+	/// field or an editable element has focus, such as the hidden one Google Docs types through.
+	private static func editsText(_ responder: NSView) -> Bool {
+		responder is NSTextInputClient && responder.inputContext != nil
 	}
 
 	private func shortcutText(for action: PageFirstKey) -> String {
@@ -183,7 +192,7 @@ extension BrowserCommands {
 
 		for press in released {
 			guard let event = heldEvents.removeValue(forKey: press.key) else {
-				store.send(.ui(.heldKeyDropped(press.key)))
+				store.send(.siteShortcuts(.ui(.heldKeyDropped(press.key))))
 				continue
 			}
 			let focused = NSApplication.shared.keyWindow.flatMap { window in
@@ -195,10 +204,10 @@ extension BrowserCommands {
 				currentURL: focused.flatMap { pageURL?($0) }
 			)
 			else {
-				store.send(.ui(.heldKeyDropped(press.key)))
+				store.send(.siteShortcuts(.ui(.heldKeyDropped(press.key))))
 				continue
 			}
-			store.send(.ui(.heldKeyDelivered(press)))
+			store.send(.siteShortcuts(.ui(.heldKeyDelivered(press))))
 			offeredEvents[press.key] = event
 			releasingEvent = event
 			if heldPageFirstKey?.timestamp == event.timestamp {
@@ -233,7 +242,7 @@ extension BrowserCommands {
 		guard let arrived = pageFocusArrivals.note(page, windowBecameKey: windowBecameKey)
 		else { return }
 
-		store.send(.ui(.pageTookKeyFocus(arrived)))
+		store.send(.siteShortcuts(.ui(.pageTookKeyFocus(arrived))))
 	}
 }
 

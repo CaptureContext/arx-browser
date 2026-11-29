@@ -35,7 +35,7 @@ public struct ProfileCreationView: View {
 		// The Close bar every Settings sheet uses (DEV-772): × (Escape) cancels, and Create
 		// stays under the field.
 		VStack(alignment: .leading, spacing: 0) {
-			ArxHeaderBar(.close(onCancel), title: String.localized(.appUI.profile.create))
+			ArxHeaderBar(title: String.localized(.appUI.profile.create), close: onCancel)
 			form
 				.padding(.horizontal, 36)
 				.padding(.top, 8)

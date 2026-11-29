@@ -170,7 +170,7 @@ internal struct AutomationOwnershipTests {
 			await store.send(.ui(.openSettings)).finish()
 
 		case "downloads":
-			await store.send(.ui(.openDownloads())).finish()
+			await store.send(.appDownloads(.ui(.openDownloads()))).finish()
 
 		case "little":
 			let tab = try #require(store.littleWindows[id: UUID(75)]?.tab)

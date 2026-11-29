@@ -144,9 +144,9 @@ internal struct SchemeAddressTests {
 
 				// The sheets load the profile's data from the engine; only which one opens matters.
 				switch action {
-				case let .settings(.ui(.showSiteSettings(id))) where id == fixture.work.id: shown.append("site")
-				case let .settings(.ui(.showSavedPasswords(id))) where id == fixture.work.id: shown.append("passwords")
-				case let .settings(.ui(.showClearBrowsingData(id))) where id == fixture.work.id: shown.append("clear")
+				case let .settings(.profileData(.ui(.showSiteSettings(id)))) where id == fixture.work.id: shown.append("site")
+				case let .settings(.profileData(.ui(.showSavedPasswords(id)))) where id == fixture.work.id: shown.append("passwords")
+				case let .settings(.profileData(.ui(.showClearBrowsingData(id)))) where id == fixture.work.id: shown.append("clear")
 				default: return AppFeature()._reduce(into: &state, action: action)
 				}
 				return .none

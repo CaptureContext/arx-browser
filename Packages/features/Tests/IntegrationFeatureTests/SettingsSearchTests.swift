@@ -58,7 +58,15 @@ internal struct SettingsSearchTests {
 	}
 
 	@Test(arguments: [
-		("MCP", SettingsDestination.automation),
+		("MCP", SettingsDestination.pane(.agents)),
+		// The pane's earlier names still land in it (DEV-1435).
+		("Agents", .row(.agents, .agentsEnabled)),
+		("Let outside agents", .row(.agents, .agentsEnabled)),
+		("Local assistants", .pane(.agents)),
+		("Permitted context", .page(.agentClients)),
+		("Agent apps", .row(.agents, .agentApps)),
+		("Command-line tool", .row(.agents, .commandLineTool)),
+		("Permission presets", .row(.agents, .agentPresets)),
 		("air", .page(.routing)),
 		("Air Traffic", .page(.routing)),
 		("App Links", .page(.appLinks)),
@@ -82,6 +90,8 @@ internal struct SettingsSearchTests {
 		("darken", .row(.appearance, .darkPages)),
 		("Match site", .row(.appearance, .matchSite)),
 		("website color", .row(.appearance, .matchSite)),
+		("Window material", .row(.appearance, .windowMaterial)),
+		("blur", .row(.appearance, .windowMaterial)),
 	])
 	func queriesFindTheirSetting(_ query: String, _ destination: SettingsDestination) {
 		let results = SettingsCategory.searchIndex.matching(query)
@@ -89,7 +99,8 @@ internal struct SettingsSearchTests {
 	}
 
 	/// Rows behind a feature flag are found only while it shows them: Link Status (DEV-1111),
-	/// Dark pages (DEV-1141), Match site (DEV-1170) and General › Tabs' two placement rows, which
+	/// Dark pages (DEV-1141), Match site (DEV-1170), Window material (while windows are
+	/// see-through) and General › Tabs' two placement rows, which
 	/// replace the one (DEV-1174). Dark mode still finds the theme first.
 	@Test
 	func flaggedRowsAreFoundOnlyWithTheirFeatureFlag() {
@@ -100,6 +111,7 @@ internal struct SettingsSearchTests {
 				.row(.links, .linkStatus),
 				.row(.appearance, .darkPages),
 				.row(.appearance, .matchSite),
+				.row(.appearance, .windowMaterial),
 				.row(.general, .openedTabPlacement),
 			]
 		)
@@ -127,7 +139,7 @@ internal struct SettingsSearchTests {
 	@Test
 	func matchingIgnoresCaseAccentsAndSurroundingSpace() {
 		let index = SettingsCategory.searchIndex
-		expectNoDifference(index.matching("  mcp ").first?.destination, .automation)
+		expectNoDifference(index.matching("  mcp ").first?.destination, .pane(.agents))
 		expectNoDifference(index.matching("HÁPTIC").first?.destination, .row(.advanced, .haptics))
 		#expect(index.matching("   ").isEmpty)
 		#expect(index.matching("zzzzqqq").isEmpty)
@@ -135,10 +147,10 @@ internal struct SettingsSearchTests {
 
 	@Test
 	func pathsNameThePaneAndTheSetting() throws {
-		let automation = try #require(SettingsCategory.searchIndex.first { $0.destination == .automation })
+		let clients = try #require(SettingsCategory.searchIndex.first { $0.destination == .page(.agentClients) })
 		expectNoDifference(
-			automation.path,
-			SettingsCategory.advanced.title + " › " + String.localized(.appUI.automation.title)
+			clients.path,
+			SettingsCategory.agents.title + " › " + String.localized(.appUI.automation.clients)
 		)
 	}
 
@@ -224,12 +236,11 @@ internal struct SettingsSearchTests {
 			$0.category = .assistant
 			$0.page = isListed ? .aiCommands : nil
 		}
-		await store.send(.ui(.searchResultChosen(.automation))) {
-			$0.category = .advanced
+		await store.send(.ui(.searchResultChosen(.row(.agents, .agentsEnabled)))) {
+			$0.category = .agents
 			$0.page = nil
-			$0.highlightedAnchor = .automation
+			$0.highlightedAnchor = .agentsEnabled
 		}
-		await store.receive(\.delegate.openAutomation)
 		await clock.advance(by: SettingsFeature.highlightDuration)
 		await store.receive(\.event.highlightEnded) {
 			$0.highlightedAnchor = nil
@@ -245,19 +256,19 @@ internal struct SettingsSearchTests {
 	) throws -> Set<SettingsAnchor> {
 		var state = SettingsFeature.State()
 		state.category = category
-		state.newTabsAtTopAvailable = newTabsAtTop
+		state.generalPane.newTabsAtTopAvailable = newTabsAtTop
 
 		// Content blocking's section shows only with an engine that has it (DEV-884).
-		state.contentBlockingAvailable = true
+		state.generalPane.contentBlockingAvailable = true
 
 		// Link Status shows only with its feature flag (DEV-1111).
-		state.linkStatusAvailable = true
+		state.links.linkStatusAvailable = true
 
 		// Dark pages shows only with its feature flag and an engine that has them (DEV-1020).
-		state.darkPagesAvailable = true
+		state.appearance.darkPagesAvailable = true
 
 		// Match site shows only with its feature flag (DEV-1170).
-		state.matchSiteAvailable = true
+		state.appearance.matchSiteAvailable = true
 		let store = Store(initialState: state) {
 			SettingsFeature()
 		} withDependencies: {
@@ -276,7 +287,24 @@ internal struct SettingsSearchTests {
 				store: store,
 				shortcuts: BrowserCommand.allCases.map { .init(id: $0.rawValue, title: $0.rawValue, keys: "", searchTerms: "") },
 				// The app's chat settings, which Assistant shows.
-				assistant: AnyView(Text(verbatim: "Providers"))
+				assistant: AnyView(Text(verbatim: "Providers")),
+
+				// The app's Agents sections stand in here with the anchors they place;
+				// `AgentsPaneAnchorTests` checks the app's own (DEV-1435).
+				agents: .init(
+					overview: AnyView(Text(verbatim: "Switch").settingsAnchor(.agentsEnabled)),
+					details: AnyView(
+						VStack {
+							Text(verbatim: "Presets").settingsAnchor(.agentPresets)
+							Text(verbatim: "Apps").settingsAnchor(.agentApps)
+							Text(verbatim: "Command").settingsAnchor(.commandLineTool)
+						}
+					),
+					clients: AnyView(EmptyView()),
+					client: { _ in AnyView(EmptyView()) },
+					clientName: { _ in nil },
+					clientCount: 0
+				)
 			)
 			.onPreferenceChange(SettingsAnchorsKey.self) { anchors in
 				MainActor.assumeIsolated { sink.anchors.formUnion(anchors) }

@@ -18,6 +18,17 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 	/// How long an agent's tab may sit unused before it's tidied (DEV-1022).
 	public var agentTabCleanup: AgentTabCleanup
 
+	/// The preset for all profiles (DEV-1421), which clients that follow the presets hold.
+	public var preset: AutomationPreset
+
+	/// The profiles that have a preset of their own.
+	public var profilePresets: [AutomationProfilePreset]
+
+	/// Whether these preferences were saved since each profile's preset applies in that profile
+	/// alone (DEV-1428). False only for ones an earlier version saved, which
+	/// `migratingToPerProfilePresets` moves over once.
+	public var presetsApplyPerProfile: Bool
+
 	public init(
 		isEnabled: Bool = false,
 		clients: [AutomationClient] = [],
@@ -25,7 +36,10 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 		authenticationTransitionID: UUID? = nil,
 		agentSignInSites: [AgentSignInSite] = [],
 		assistantClients: [AssistantAutomationClient] = [],
-		agentTabCleanup: AgentTabCleanup = .default
+		agentTabCleanup: AgentTabCleanup = .default,
+		preset: AutomationPreset = .default,
+		profilePresets: [AutomationProfilePreset] = [],
+		presetsApplyPerProfile: Bool = true
 	) {
 		self.isEnabled = isEnabled
 		self.clients = clients
@@ -34,6 +48,9 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 		self.agentSignInSites = agentSignInSites
 		self.assistantClients = assistantClients
 		self.agentTabCleanup = agentTabCleanup
+		self.preset = preset
+		self.profilePresets = profilePresets
+		self.presetsApplyPerProfile = presetsApplyPerProfile
 	}
 
 	public init(from decoder: any Decoder) throws {
@@ -46,13 +63,31 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 			agentSignInSites: try values.decodeIfPresent([AgentSignInSite].self, forKey: .agentSignInSites) ?? [],
 			assistantClients: try values.decodeIfPresent([AssistantAutomationClient].self, forKey: .assistantClients) ?? [],
 			// An unknown value, from a later version, falls back to the default.
-			agentTabCleanup: (try? values.decodeIfPresent(AgentTabCleanup.self, forKey: .agentTabCleanup)) ?? .default
+			agentTabCleanup: (try? values.decodeIfPresent(AgentTabCleanup.self, forKey: .agentTabCleanup)) ?? .default,
+
+			// A preset this version doesn't know is never read as a wider one: all profiles fall
+			// back to the default, and a profile's own falls back to the one for all profiles.
+			preset: (try? values.decodeIfPresent(AutomationPreset.self, forKey: .preset)) ?? .default,
+			profilePresets: (try? values.decodeIfPresent([LossyProfilePreset].self, forKey: .profilePresets))?
+				.compactMap(\.value) ?? [],
+
+			// Saved before it existed: an earlier version's, which migrates once.
+			presetsApplyPerProfile: (try? values.decodeIfPresent(Bool.self, forKey: .presetsApplyPerProfile)) ?? false
 		)
 	}
 
 	private enum CodingKeys: String, CodingKey {
 		case isEnabled, clients, authenticationLockID, authenticationTransitionID, agentSignInSites, assistantClients
-		case agentTabCleanup
+		case agentTabCleanup, preset, profilePresets, presetsApplyPerProfile
+	}
+
+	/// A profile's preset that decodes to nothing when this version doesn't know it.
+	private struct LossyProfilePreset: Decodable {
+		fileprivate var value: AutomationProfilePreset?
+
+		fileprivate init(from decoder: any Decoder) throws {
+			self.value = try? AutomationProfilePreset(from: decoder)
+		}
 	}
 
 	/// The client of the profile's built-in assistant, while it's still registered.
@@ -78,6 +113,10 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 			preferences.clients[index].capabilities.removeAll()
 			preferences.clients[index].approvalPolicy = .alwaysAsk
 			preferences.clients[index].allowsFocusedTab = false
+
+			// Nor may a preset give them back: the client holds nothing until the person chooses.
+			preferences.clients[index].followsPresets = false
+			preferences.clients[index].reachesAllProfiles = false
 			preferences.clients[index].mutationGrantUntil = nil
 			preferences.clients[index].grantRevision = makeID()
 		}
@@ -110,6 +149,11 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 		guard
 			assistantClients.count <= 32,
 			Set(assistantClients.map(\.profileID)).count == assistantClients.count
+		else { throw AutomationFailure.invalidRequest }
+
+		guard
+			profilePresets.count <= 256,
+			Set(profilePresets.map(\.profileID)).count == profilePresets.count
 		else { throw AutomationFailure.invalidRequest }
 
 		guard
@@ -146,6 +190,18 @@ public struct AutomationClient: Codable, Equatable, Identifiable, Sendable {
 	/// until the user resumes the client in Settings. The grant itself is kept.
 	public var isPaused: Bool
 
+	/// Whether `capabilities` and `approvalPolicy` come from the presets in Settings (DEV-1421):
+	/// the widest preset among the profiles `scopes` reach, which each profile's own then caps
+	/// per action (DEV-1428), kept current as the presets,
+	/// the scopes or developer mode change. Off for a hand-made grant, which nothing but the
+	/// person changes; every client saved before presets is one.
+	public var followsPresets: Bool
+
+	/// Whether the person gave the client every profile (DEV-1428): it then holds a
+	/// whole-profile scope for each one, and gets one for a profile created later. Private
+	/// windows are never part of it.
+	public var reachesAllProfiles: Bool
+
 	public init(
 		id: UUID,
 		name: String,
@@ -156,7 +212,9 @@ public struct AutomationClient: Codable, Equatable, Identifiable, Sendable {
 		allowsFocusedTab: Bool = false,
 		mutationGrantUntil: Date? = nil,
 		grantRevision: UUID,
-		isPaused: Bool = false
+		isPaused: Bool = false,
+		followsPresets: Bool = false,
+		reachesAllProfiles: Bool = false
 	) {
 		self.id = id
 		self.name = name
@@ -168,6 +226,8 @@ public struct AutomationClient: Codable, Equatable, Identifiable, Sendable {
 		self.mutationGrantUntil = mutationGrantUntil
 		self.grantRevision = grantRevision
 		self.isPaused = isPaused
+		self.followsPresets = followsPresets
+		self.reachesAllProfiles = reachesAllProfiles
 	}
 
 	public init(
@@ -234,7 +294,9 @@ public struct AutomationClient: Codable, Equatable, Identifiable, Sendable {
 			allowsFocusedTab: try values.decodeIfPresent(Bool.self, forKey: .allowsFocusedTab) ?? false,
 			mutationGrantUntil: try values.decodeIfPresent(Date.self, forKey: .mutationGrantUntil),
 			grantRevision: try values.decode(UUID.self, forKey: .grantRevision),
-			isPaused: try values.decodeIfPresent(Bool.self, forKey: .isPaused) ?? false
+			isPaused: try values.decodeIfPresent(Bool.self, forKey: .isPaused) ?? false,
+			followsPresets: try values.decodeIfPresent(Bool.self, forKey: .followsPresets) ?? false,
+			reachesAllProfiles: try values.decodeIfPresent(Bool.self, forKey: .reachesAllProfiles) ?? false
 		)
 	}
 
@@ -252,6 +314,10 @@ public struct AutomationClient: Codable, Equatable, Identifiable, Sendable {
 
 		// Written only while paused, so saved grants of running clients stay as they were.
 		if isPaused { try values.encode(isPaused, forKey: .isPaused) }
+
+		// Written only for a client that follows the presets, so a hand-made grant stays as saved.
+		if followsPresets { try values.encode(followsPresets, forKey: .followsPresets) }
+		if reachesAllProfiles { try values.encode(reachesAllProfiles, forKey: .reachesAllProfiles) }
 	}
 
 	public var allowsRead: Bool {
@@ -330,7 +396,7 @@ public struct AutomationClient: Codable, Equatable, Identifiable, Sendable {
 
 	private enum CodingKeys: String, CodingKey {
 		case id, name, credentialDigest, scopes, capabilities, approvalPolicy, allowsFocusedTab
-		case mutationGrantUntil, grantRevision, isPaused
+		case mutationGrantUntil, grantRevision, isPaused, followsPresets, reachesAllProfiles
 	}
 
 	private enum LegacyCodingKeys: String, CodingKey {
@@ -399,6 +465,10 @@ public struct AutomationCommand: Codable, Equatable, Sendable {
 	/// `AutomationInventory.windows`; the main window when absent (DEV-1157).
 	public var windowID: UUID?
 
+	/// `setPageEngine`: the engine the tab's site opens in from now on, as the site menu's Open in
+	/// WebKit sets it.
+	public var engine: PageEngine?
+
 	public init(
 		operationID: UUID,
 		action: Action,
@@ -419,7 +489,8 @@ public struct AutomationCommand: Codable, Equatable, Sendable {
 		appearance: AutomationAppearanceChange? = nil,
 		splitTabs: [AutomationSplitTab]? = nil,
 		orientation: BrowserSpacePresentation.Orientation? = nil,
-		windowID: UUID? = nil
+		windowID: UUID? = nil,
+		engine: PageEngine? = nil
 	) {
 		self.operationID = operationID
 		self.action = action
@@ -441,6 +512,7 @@ public struct AutomationCommand: Codable, Equatable, Sendable {
 		self.splitTabs = splitTabs
 		self.orientation = orientation
 		self.windowID = windowID
+		self.engine = engine
 	}
 
 	public func validate() throws {
@@ -489,6 +561,10 @@ public struct AutomationCommand: Codable, Equatable, Sendable {
 			else { throw AutomationFailure.invalidRequest }
 		}
 		if orientation != nil, action != .openSplit || splitTabs == nil { throw AutomationFailure.invalidRequest }
+		if (engine != nil) != (action == .setPageEngine) { throw AutomationFailure.invalidRequest }
+		if action == .setPageEngine, url != nil || name != nil || destinationID != nil {
+			throw AutomationFailure.invalidRequest
+		}
 		let setsAppearance = action == .setSpaceAppearance || action == .setProfileAppearance
 		if let appearance {
 			guard setsAppearance else { throw AutomationFailure.invalidRequest }
@@ -569,6 +645,11 @@ public struct AutomationCommand: Codable, Equatable, Sendable {
 		case back
 		case forward
 		case stop
+
+		/// Moves the tab's site to WebKit or back to Chromium, adding it to Settings › Advanced ›
+		/// WebKit's list or taking it off, and shows the tab's page in that engine, as the site
+		/// menu's Open in WebKit does. Needs `engine`.
+		case setPageEngine
 		case closeTab
 		case pinTab
 		case unpinTab
@@ -728,6 +809,10 @@ public struct AutomationInventoryItem: Codable, Equatable, Identifiable, Sendabl
 	/// closed. Absent for pinned tabs and Favorites, which every window shares, and when windows
 	/// share their open tabs.
 	public var windowID: UUID?
+
+	/// Tabs with a page: the engine showing it, `webKit` for sites on Settings › Advanced ›
+	/// WebKit's list and `chromium` otherwise (DEV-877).
+	public var engine: PageEngine?
 
 	public init(
 		id: UUID,
@@ -931,6 +1016,10 @@ public enum AutomationFailure: String, Error, Codable, Equatable, Sendable {
 	case authenticationProtected
 	case disabled
 	case denied
+
+	/// The client's own grant allows it, and the permission preset of the profile it acts in
+	/// doesn't (DEV-1428). Another profile the client reaches may allow the same call.
+	case deniedByProfile
 	case invalidRequest
 	case invalidCredential
 	case staleSession
@@ -1041,7 +1130,7 @@ public enum AutomationFailure: String, Error, Codable, Equatable, Sendable {
 
 		case .paused:
 			"The user stopped this assistant in Arx. Don't retry; ask them to resume it in Settings › "
-			+ "Local assistants (MCP) when they want you to continue."
+			+ "MCP › Clients when they want you to continue."
 
 		case .installationUnavailable:
 			"This Arx can't install extensions from the Chrome Web Store, so installExtension isn't offered "

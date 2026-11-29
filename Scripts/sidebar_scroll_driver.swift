@@ -9,6 +9,8 @@
 //   sidebar_scroll_driver run --pid PID [--seconds 6] [--pointer inside|outside] [--speed 840]
 //              (--rows N | --leg POINTS) [--window 1280x800] [--sidebar-width 286] [--output PATH]
 //   sidebar_scroll_driver preflight      the two permissions it needs, exit 3 without them
+//   sidebar_scroll_driver rows --pid PID TITLE...   where each titled sidebar row on screen is, for
+//              `make benchmark`'s sidebar presses (Accessibility only; exit 3 without it)
 //   sidebar_scroll_driver self-test      the frame statistics and the CPU counters, no screen needed
 //   sidebar_scroll_driver clock-check    that the main display's link ticks at its refresh rate; posts nothing
 //
@@ -650,6 +652,14 @@ func selfTest() -> [String] {
 	var failures: [String] = []
 	func check(_ condition: Bool, _ message: String) { if !condition { failures.append(message) } }
 
+	// A window titled like a tab is not its row, nor is a page's content; a group in the list is.
+	check(!isRowCandidate(role: kAXWindowRole, insideScrollArea: false, insideWebArea: false), "a window passed for a row")
+	check(!isRowCandidate(role: kAXWindowRole, insideScrollArea: true, insideWebArea: false), "a window in a scroll area passed for a row")
+	check(!isRowCandidate(role: "AXWebArea", insideScrollArea: true, insideWebArea: true), "a page passed for a row")
+	check(!isRowCandidate(role: kAXStaticTextRole, insideScrollArea: true, insideWebArea: true), "a page's text passed for a row")
+	check(!isRowCandidate(role: kAXGroupRole, insideScrollArea: false, insideWebArea: false), "a group outside the list passed for a row")
+	check(isRowCandidate(role: kAXGroupRole, insideScrollArea: true, insideWebArea: false), "a row in the sidebar's list wasn't a row")
+
 	// Sixty frames a sixtieth apart: none dropped.
 	let refresh = 1.0 / 60
 	let steady = (0 ..< 60).map { Double($0) * refresh }
@@ -754,6 +764,73 @@ func selfTest() -> [String] {
 
 // MARK: - Main
 
+// MARK: - Rows by title
+
+/// The middle of each of `titles`' sidebar rows that's on screen, in Quartz's global space, read as
+/// an assistive client: without one attached, SwiftUI's in-process tree gives its elements frames
+/// but no labels, so Arx can't find its own rows by title (`make benchmark`'s sidebar presses).
+/// A row is on screen when its middle is inside its window and every scroll area around it, so a
+/// lazy list's rows scrolled away are left out. Querying makes SwiftUI build its full tree, which
+/// costs the main thread: the benchmark asks once per step, before the presses it times.
+/// Whether an element may be a sidebar row: one inside a scroll area (the sidebar's list), and
+/// neither a window nor anything of a page. The window's title is the selected page's, so it,
+/// or the page's own web area, would otherwise pass for that tab's row.
+func isRowCandidate(role: String?, insideScrollArea: Bool, insideWebArea: Bool) -> Bool {
+	insideScrollArea && !insideWebArea && role != kAXWindowRole && role != kAXScrollAreaRole && role != "AXWebArea"
+}
+
+func sidebarRows(pid: pid_t, titles: [String]) -> [String: [Double]] {
+	func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+		var value: CFTypeRef?
+		return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
+	}
+	func frame(of element: AXUIElement) -> CGRect? {
+		guard let position = attribute(element, kAXPositionAttribute), let size = attribute(element, kAXSizeAttribute)
+		else { return nil }
+		var origin = CGPoint.zero
+		var extent = CGSize.zero
+		guard AXValueGetValue(position as! AXValue, .cgPoint, &origin), AXValueGetValue(size as! AXValue, .cgSize, &extent)
+		else { return nil }
+		return CGRect(origin: origin, size: extent)
+	}
+	// `Benchmark tab 1` isn't in `Benchmark tab 12`.
+	func names(_ label: String, _ title: String) -> Bool {
+		guard let range = label.range(of: title) else { return false }
+		return label[range.upperBound...].first?.isNumber != true
+	}
+
+	let app = AXUIElementCreateApplication(pid)
+	AXUIElementSetMessagingTimeout(app, 2)
+	var found: [String: [Double]] = [:]
+	for window in attribute(app, kAXWindowsAttribute) as? [AXUIElement] ?? [] {
+		guard let bounds = frame(of: window) else { continue }
+		var queue: [(element: AXUIElement, visible: CGRect, scrolled: Bool, web: Bool)] = [
+			(window, bounds.insetBy(dx: 0, dy: 8), false, false),
+		]
+		var visited = 0
+		while !queue.isEmpty, visited < 50_000, found.count < titles.count {
+			let (element, visible, scrolled, web) = queue.removeFirst()
+			visited += 1
+			let own = frame(of: element)
+			let role = attribute(element, kAXRoleAttribute) as? String
+			var clip = visible
+			if role == kAXScrollAreaRole, let own { clip = clip.intersection(own) }
+			let inWeb = web || role == "AXWebArea"
+			if isRowCandidate(role: role, insideScrollArea: scrolled, insideWebArea: inWeb) {
+				let labels = [kAXDescriptionAttribute, kAXTitleAttribute, kAXValueAttribute].compactMap { attribute(element, $0) as? String }
+				if let own, own.width > 0, clip.contains(CGPoint(x: own.midX, y: own.midY)),
+				   let title = titles.first(where: { title in found[title] == nil && labels.contains { names($0, title) } }) {
+					found[title] = [own.midX, own.midY]
+				}
+			}
+			for child in attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? [] {
+				queue.append((child, clip, scrolled || role == kAXScrollAreaRole, inWeb))
+			}
+		}
+	}
+	return found
+}
+
 func write(_ object: [String: Any], to path: String?) {
 	guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]) else { return }
 	if let path {
@@ -785,6 +862,21 @@ case "clock-check":
 	let clock = FrameStatistics(times: pacer.ticks, refresh: pacer.interval, start: pacer.ticks.first ?? 0, end: pacer.ticks.last ?? 0)
 	write(["ticks": pacer.ticks.count, "screen_max_fps": screen.maximumFramesPerSecond].merging(clock.json) { $1 }, to: nil)
 	exit(pacer.ticks.count > 20 ? 0 : 1)
+case "rows":
+	guard arguments.count >= 3, arguments.dropFirst().first == "--pid", let pid = pid_t(arguments.dropFirst(2).first ?? "")
+	else {
+		FileHandle.standardError.write(Data("usage: sidebar_scroll_driver rows --pid PID TITLE...\n".utf8))
+		exit(2)
+	}
+	guard AXIsProcessTrusted() else {
+		write(["error": "the app running this command needs Accessibility in System Settings › Privacy & Security",
+		       "permission": true], to: nil)
+		exit(3)
+	}
+	// Whether Arx is the active app: a press then reaches it as a person's would.
+	let active = NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
+	write(["rows": sidebarRows(pid: pid, titles: Array(arguments.dropFirst(3))), "active": active], to: nil)
+	exit(0)
 case "preflight":
 	let missing = preflight()
 	write(["missing": missing], to: nil)
@@ -810,6 +902,6 @@ case "run":
 		exit(1)
 	}
 default:
-	FileHandle.standardError.write(Data("usage: sidebar_scroll_driver run --pid PID [options] | preflight | self-test\n".utf8))
+	FileHandle.standardError.write(Data("usage: sidebar_scroll_driver run --pid PID [options] | rows --pid PID TITLE... | preflight | self-test\n".utf8))
 	exit(2)
 }

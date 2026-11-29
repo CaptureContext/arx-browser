@@ -17,8 +17,8 @@ internal struct AppMediaTests {
 		var state = fixture()
 		state.media.isAvailable = false
 		let store = Store(initialState: state) { AppFeature() }
-		await store.send(.configureMedia).finish()
-		await store.send(.ui(.openMediaLibrary(nil))).finish()
+		await store.send(.appMedia(.configureMedia)).finish()
+		await store.send(.appMedia(.ui(.openMediaLibrary(nil)))).finish()
 		#expect(!store.main.isLibraryOpen)
 		#expect(!store.main.librarySections.contains(.media))
 		#expect(!store.main.commandCandidates.contains { $0.intent == .command(.media) })
@@ -57,7 +57,7 @@ internal struct AppMediaTests {
 		privateWindow.mediaAvailable = true
 		state.windows.append(privateWindow)
 		let store = Store(initialState: state) { AppFeature() }
-		await store.send(.ui(.openMediaLibrary(privateID))).finish()
+		await store.send(.appMedia(.ui(.openMediaLibrary(privateID)))).finish()
 		#expect(store.windows[id: privateID]?.isLibraryOpen == false)
 		#expect(store.main.isLibraryOpen)
 		expectNoDifference(store.main.libraryPanel, .media)
@@ -75,11 +75,11 @@ internal struct AppMediaTests {
 			}
 			$0.browserMedia.position = { id in .init(sourceID: nil, isMuted: muted.value.contains(id)) }
 		}
-		await store.send(.ui(.toggleMediaMute(source.id.tabID))).finish()
+		await store.send(.appMedia(.ui(.toggleMediaMute(source.id.tabID)))).finish()
 		#expect(muted.value == [source.id.tabID])
 		expectNoDifference(store.mutedMedia, [source.id.tabID: source])
 
-		await store.send(.ui(.toggleMediaMute(source.id.tabID))).finish()
+		await store.send(.appMedia(.ui(.toggleMediaMute(source.id.tabID)))).finish()
 		#expect(muted.value.isEmpty)
 		expectNoDifference(store.mutedMedia, [:])
 	}
@@ -133,7 +133,7 @@ internal struct AppMediaTests {
 
 		// Muting the second, which then leaves its media session, keeps its place.
 		muted.withValue { _ = $0.insert(second.id.tabID) }
-		await store.send(.event(.mediaMuteChanged(second.id.tabID, true))).finish()
+		await store.send(.appMedia(.event(.mediaMuteChanged(second.id.tabID, true)))).finish()
 		await store.send(.media(.event(.changed(.init(revision: 6, sources: [third, paused]), observationID: 1)))).finish()
 		expectNoDifference(order(), expected)
 
@@ -142,13 +142,129 @@ internal struct AppMediaTests {
 		resumed.id.generation += 1
 		muted.withValue { _ = $0.remove(second.id.tabID) }
 		await store.send(.media(.event(.changed(.init(revision: 7, sources: [resumed, third, first]), observationID: 1)))).finish()
-		await store.send(.event(.mediaMuteChanged(second.id.tabID, false))).finish()
+		await store.send(.appMedia(.event(.mediaMuteChanged(second.id.tabID, false)))).finish()
 		expectNoDifference(order(), expected)
 
 		// Media that leaves its page goes to the end when it comes back.
 		await store.send(.media(.event(.changed(.init(revision: 8, sources: [resumed, third]), observationID: 1)))).finish()
 		await store.send(.media(.event(.changed(.init(revision: 9, sources: [resumed, third, first]), observationID: 1)))).finish()
 		expectNoDifference(order(), [second, third, first].map(\.id.tabID))
+	}
+
+	/// The sidebar's player lists the window's media from every space and profile, not only the
+	/// current space's (DEV-1412). On `2f40d20` it listed the current space's tabs of the current
+	/// space's profile, so this had the first tab alone.
+	@Test
+	internal func theSidebarPlayerListsMediaFromEverySpaceAndProfile() async {
+		var state = footerFixture()
+		let tabs = state.workspace.tabs
+		let outside = stackSource(9, profileID: tabs[0].profileID)
+		var ended = media(tabs[1])
+		ended.playback = .inactive
+		var paused = media(tabs[2])
+		paused.playback = .paused
+		var privateSource = media(tabs[0])
+		privateSource.id.generation += 1
+		privateSource.isPrivate = true
+		state.media.snapshot = .init(
+			revision: 2,
+			sources: [media(tabs[0]), ended, paused, media(tabs[3]), outside, privateSource]
+		)
+		state.updateMediaStackOrder()
+
+		// Its own space, another space of the profile and another profile's space, in the order
+		// their media was opened. Media that ended, a page outside every space (Little Arx, a
+		// Peek) and a private page's aren't listed.
+		expectNoDifference(
+			state.sidebarMediaStack(of: state.main.id).map(\.id.tabID),
+			[tabs[0], tabs[2], tabs[3]].map(\.id)
+		)
+
+		// The Media page still lists the window's profile, media that ended last.
+		expectNoDifference(
+			state.mediaStack(of: tabs[0].profileID).map(\.id.tabID),
+			[tabs[0].id, tabs[2].id, outside.id.tabID, tabs[1].id]
+		)
+	}
+
+	/// Switching spaces leaves the player as it is (DEV-1412): the same sources, in the same
+	/// order, so the stack keeps its rows and nothing animates out and in.
+	@Test
+	internal func aSpaceSwitchLeavesTheSidebarPlayersListAsItIs() async {
+		var state = footerFixture()
+		let tabs = state.workspace.tabs
+		state.media.snapshot = .init(revision: 2, sources: [media(tabs[0]), media(tabs[2]), media(tabs[3])])
+		state.updateMediaStackOrder()
+		let before = state.sidebarMediaStack(of: state.main.id)
+		expectNoDifference(before.map(\.id.tabID), [tabs[0], tabs[2], tabs[3]].map(\.id))
+
+		for space in state.workspace.spaces.reversed() {
+			state.main.sidebar.selectSpace(space.id)
+			expectNoDifference(state.main.sidebar.spaceID, space.id)
+			expectNoDifference(state.sidebarMediaStack(of: state.main.id), before)
+		}
+	}
+
+	/// A private window has no player, and windows that keep their own open tabs (DEV-822) list
+	/// only the media of the tabs they show; a pinned tab's media shows in each (DEV-1412).
+	@Test
+	internal func windowsSplitTheSidebarPlayersListAsTheySplitTabs() async {
+		var state = footerFixture()
+		let tabs = state.workspace.tabs
+		state.workspace.spaces[1].unpinnedTabs = []
+		state.workspace.spaces[1].savedItems = [.tab(tabs[2].id)]
+		state.main.sidebar.organization = state.workspace
+		var additional = MainFeature.State(organization: state.workspace, spaceID: state.workspace.spaces[1].id, id: UUID(72))
+		additional.sidebar.openTabFilter = .only([tabs[3].id])
+		state.main.sidebar.openTabFilter = .excluding([tabs[3].id])
+		state.windows.append(additional)
+		state.windows.append(.init(
+			organization: state.workspace,
+			spaceID: state.workspace.spaces[0].id,
+			isPrivate: true,
+			id: UUID(73)
+		))
+		state.media.snapshot = .init(revision: 2, sources: [media(tabs[0]), media(tabs[2]), media(tabs[3])])
+		state.updateMediaStackOrder()
+
+		expectNoDifference(state.sidebarMediaStack(of: state.main.id).map(\.id.tabID), [tabs[0].id, tabs[2].id])
+		expectNoDifference(state.sidebarMediaStack(of: UUID(72)).map(\.id.tabID), [tabs[2].id, tabs[3].id])
+		expectNoDifference(state.sidebarMediaStack(of: UUID(73)), [])
+
+		// Windows that share their open tabs list the same media.
+		state.main.sidebar.openTabFilter = .all
+		state.windows[id: UUID(72)]?.sidebar.openTabFilter = .all
+		expectNoDifference(state.sidebarMediaStack(of: state.main.id), state.sidebarMediaStack(of: UUID(72)))
+		expectNoDifference(state.sidebarMediaStack(of: state.main.id).count, 3)
+	}
+
+	/// Pressing a row whose tab is in another space goes to that space and tab, as the Media
+	/// page's row does (DEV-1412).
+	@Test
+	internal func aSidebarPlayerRowInAnotherSpaceGoesToThatSpaceAndTab() async throws {
+		var state = footerFixture()
+		let tab = state.workspace.tabs[2]
+		let space = state.workspace.spaces[1].id
+		state.media.snapshot = .init(revision: 2, sources: [media(state.workspace.tabs[0]), media(tab)])
+		state.updateMediaStackOrder()
+		let source = try #require(state.sidebarMediaStack(of: state.main.id).last)
+		expectNoDifference(source.id.tabID, tab.id)
+		#expect(state.main.sidebar.spaceID != space)
+		let store = Store(initialState: state) { AppFeature() } withDependencies: {
+			$0.browserMedia.isSourceCurrent = { _ in true }
+			$0.browserEngine.open = { _ in }
+			$0.browserEngine.events = { _ in .finished }
+		}
+		await store.send(.media(.ui(.returnToTab(source.id)))).finish()
+		expectNoDifference(store.main.sidebar.spaceID, space)
+		expectNoDifference(store.main.viewer.item.tab?.id, tab.id)
+		#expect(store.mediaSourceFocusRequest == 1)
+
+		// The player lists the same media from the space it went to.
+		expectNoDifference(
+			store.state.sidebarMediaStack(of: store.main.id).map(\.id),
+			state.sidebarMediaStack(of: state.main.id).map(\.id)
+		)
 	}
 
 	@Test
@@ -163,7 +279,7 @@ internal struct AppMediaTests {
 			$0.browserEngine.events = { _ in .finished }
 			$0.browserSurface.focus = { _ in }
 		}
-		await store.send(.ui(.returnToMutedMedia(tab.id))).finish()
+		await store.send(.appMedia(.ui(.returnToMutedMedia(tab.id)))).finish()
 		expectNoDifference(store.main.viewer.item.tab?.id, tab.id)
 		#expect(store.mediaSourceFocusRequest == 1)
 	}
@@ -428,6 +544,32 @@ internal struct AppMediaTests {
 		state.media.isObserving = true
 		state.media.observationID = 1
 		state.media.snapshot = .init(revision: 1, sources: [media(organization.tabs[0])])
+		return state
+	}
+
+	/// The fixture with its window open, a tab in the profile's second space and a tab in a
+	/// space of another profile: tabs 0 and 1 in the current space, 2 in the second, 3 in Work's.
+	private func footerFixture() -> AppFeature.State {
+		var state = fixture()
+		let profile = state.workspace.profiles[0].id
+		let work = Profile.ID(rawValue: UUID(90))
+		let elsewhere = BrowserCore.Tab(
+			id: .init(rawValue: UUID(93)),
+			profileID: profile,
+			restoration: .init(title: "Personal video", url: URL(string: "https://capturecontext.dev/personal")!)
+		)
+		let workTab = BrowserCore.Tab(
+			id: .init(rawValue: UUID(92)),
+			profileID: work,
+			restoration: .init(title: "Work video", url: URL(string: "https://capturecontext.dev/video")!)
+		)
+		state.workspace.profiles.append(.init(id: work, name: "Work"))
+		state.workspace.spaces[1].unpinnedTabs = [elsewhere.id]
+		state.workspace.spaces.append(.init(id: .init(rawValue: UUID(91)), profileID: work, name: "Video", unpinnedTabs: [workTab.id]))
+		state.workspace.tabs.append(elsewhere)
+		state.workspace.tabs.append(workTab)
+		state.main.sidebar.organization = state.workspace
+		state.windowIsOpen = true
 		return state
 	}
 

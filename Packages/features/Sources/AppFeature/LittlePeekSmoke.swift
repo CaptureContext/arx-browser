@@ -57,7 +57,7 @@ internal enum LittlePeekSmoke {
 		guard sourceIsPreserved()
 		else { throw Failure.sourceChanged }
 
-		store.send(.ui(.dismissPeek(windowID: windowID)))
+		store.send(.peekPresentation(.ui(.dismissPeek(windowID: windowID))))
 		try await wait("Dismissal did not restore the original Little native view") {
 			store.peeks[id: dismissed.id] == nil
 			&& engine.client.snapshot(dismissed.tab.id) == nil
@@ -101,7 +101,7 @@ internal enum LittlePeekSmoke {
 			previewView.window === littleWindow
 		else { throw Failure.missingNativeView }
 
-		store.send(.ui(.promotePeek(windowID: windowID, destination: .tab)))
+		store.send(.peekPresentation(.ui(.promotePeek(windowID: windowID, destination: .tab))))
 		do {
 			try await wait("Promotion attachment and focus invariants did not settle in the normal browser") {
 				store.peeks[id: promoted.id] == nil
@@ -177,7 +177,7 @@ internal enum LittlePeekSmoke {
 		store: StoreOf<AppFeature>,
 		engine: ChromiumBrowserEngine
 	) async throws -> PeekFeature.State {
-		store.send(.ui(.peekURLFromSource(url, source)))
+		store.send(.peekPresentation(.ui(.peekURLFromSource(url, source))))
 		try await wait("Little Peek did not load its controlled document: \(phase)") {
 			guard let peek = store.peeks.first(where: { $0.source.windowID == source.windowID })
 			else { return false }

@@ -15,6 +15,10 @@ public enum SettingsCategory: String, CaseIterable, Identifiable, Sendable {
 	case shortcuts
 	case appearance
 	case privacy
+
+	/// Outside agents: the MCP switch, the command, agent apps, permission presets and clients
+	/// (DEV-1435). Not Assistant, Arx's own AI.
+	case agents
 	case developer
 	case advanced
 	case experimental
@@ -47,6 +51,7 @@ public enum SettingsCategory: String, CaseIterable, Identifiable, Sendable {
 		case .shortcuts: String.localized(.appUI.settings.category.shortcuts)
 		case .appearance: String.localized(.appUI.settings.category.appearance)
 		case .privacy: String.localized(.appUI.settings.category.privacy)
+		case .agents: String.localized(.appUI.settings.category.agents)
 		case .developer: String.localized(.appUI.settings.category.developer)
 		case .advanced: String.localized(.appUI.settings.category.advanced)
 		case .experimental: String.localized(.appUI.settings.category.experimental)
@@ -64,6 +69,7 @@ public enum SettingsCategory: String, CaseIterable, Identifiable, Sendable {
 		case .shortcuts: String.localized(.appUI.settings.categoryDetail.shortcuts)
 		case .appearance: String.localized(.appUI.settings.categoryDetail.appearance)
 		case .privacy: String.localized(.appUI.settings.categoryDetail.privacy)
+		case .agents: String.localized(.appUI.settings.categoryDetail.agents)
 		case .developer: String.localized(.appUI.settings.categoryDetail.developer)
 		case .advanced: String.localized(.appUI.settings.categoryDetail.advanced)
 		case .experimental: String.localized(.appUI.settings.categoryDetail.experimental)
@@ -81,10 +87,22 @@ public enum SettingsCategory: String, CaseIterable, Identifiable, Sendable {
 		case .shortcuts: .gray
 		case .appearance: .pink
 		case .privacy: .blue
+		case .agents: .mint
 		case .developer: .orange
 		case .advanced: .gray
 		case .experimental: .green
 		}
+	}
+
+	/// The pane's icon tile on a header bar: its own bar's, and a sheet's that opens from it.
+	public var headerIcon: ArxHeaderBarIcon {
+		ArxHeaderBarIcon(glyph: glyph, tint: tint)
+	}
+
+	/// A sheet's icon tile on its header bar when it opens from one of this pane's rows: the row's
+	/// symbol on the pane's tint.
+	internal func headerIcon(row symbol: ProfileDataRowSymbol) -> ArxHeaderBarIcon {
+		ArxHeaderBarIcon(systemImage: symbol.rawValue, tint: tint)
 	}
 
 	/// The Arx pane shows the Arx mark: it stands for Arx itself, not a website (DEV-829).
@@ -99,6 +117,9 @@ public enum SettingsCategory: String, CaseIterable, Identifiable, Sendable {
 		case .shortcuts: .symbol("command")
 		case .appearance: .symbol("paintpalette.fill")
 		case .privacy: .symbol("hand.raised.fill")
+
+		// Apps connected to apps: not Assistant's sparkles.
+		case .agents: .symbol("app.connected.to.app.below.fill")
 		case .developer: .symbol("hammer.fill")
 		case .advanced: .symbol("slider.horizontal.3")
 		case .experimental: .symbol("flask.fill")
@@ -117,4 +138,14 @@ public enum SettingsPanel: String, Identifiable, Sendable {
 		case .previews: String.localized(.appUI.settings.previews)
 		}
 	}
+}
+
+/// The symbols of a profile page's Your Data and Settings rows, which the sheets they open show on
+/// their header bars too.
+internal enum ProfileDataRowSymbol: String {
+	case siteSettings = "hand.raised"
+	case passwords = "key"
+	case autofill = "creditcard"
+	case extensions = "puzzlepiece.extension"
+	case clearData = "trash"
 }

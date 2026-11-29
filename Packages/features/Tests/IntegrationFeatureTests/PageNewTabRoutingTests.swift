@@ -32,7 +32,7 @@ internal struct PageNewTabRoutingTests {
 		let store = store(state, offer: offer) { tab in opened.withValue { $0.append(tab) } }
 
 		await store.send(.event(.browserNewContents(offer, origin: Self.pointer)))
-		await store.receive(\.peekNewContents)
+		await store.receive(\.peekPresentation.peekNewContents)
 		await store.finish()
 
 		let peek = try #require(store.state.peeks.first)
@@ -95,7 +95,7 @@ internal struct PageNewTabRoutingTests {
 		let fromPeeking = offer(peeking)
 		let peekingStore = store(peeking, offer: fromPeeking)
 		await peekingStore.send(.event(.browserNewContents(fromPeeking)))
-		await peekingStore.receive(\.peekNewContents)
+		await peekingStore.receive(\.peekPresentation.peekNewContents)
 		await peekingStore.finish()
 		expectNoDifference(peekingStore.state.peeks.first?.tab, fromPeeking.tab)
 
@@ -196,12 +196,12 @@ internal struct PageNewTabRoutingTests {
 		let closed = LockIsolated<[BrowserCore.Tab.ID]>([])
 		let store = store(state, offer: offer, close: { id in closed.withValue { $0.append(id) } })
 		await store.send(.event(.browserNewContents(offer)))
-		await store.receive(\.peekNewContents)
+		await store.receive(\.peekPresentation.peekNewContents)
 		await store.finish()
 		#expect(store.state.peeks.count == 1)
 
-		await store.send(.ui(.dismissPeek(windowID: state.main.id)))
-		await store.receive(\.event.peekReleased)
+		await store.send(.peekPresentation(.ui(.dismissPeek(windowID: state.main.id))))
+		await store.receive(\.peekPresentation.event.peekReleased)
 		#expect(store.state.peeks.isEmpty)
 		expectNoDifference(closed.value, [offer.tab.id])
 		expectNoDifference(store.state.workspace, state.workspace)
@@ -215,7 +215,7 @@ internal struct PageNewTabRoutingTests {
 		let source = try #require(favorite.main.viewer.item.tab?.id)
 		let peekStore = webKitStore(favorite)
 		await peekStore.send(.webKitPages(.openNewTab(source: source, Self.otherAccount, isPageRequest: true)))
-		await peekStore.receive(\.ui.peekURLFromSource)
+		await peekStore.receive(\.peekPresentation.ui.peekURLFromSource)
 
 		// A modified click, a middle click or a sized popup keeps the tab.
 		let tabStore = webKitStore(favorite)
@@ -225,7 +225,7 @@ internal struct PageNewTabRoutingTests {
 		let little = state(.favorite, preferences: .init(crossSiteLinkFromFavorites: .littleArx))
 		let littleStore = webKitStore(little)
 		await littleStore.send(.webKitPages(.openNewTab(source: source, Self.otherAccount, isPageRequest: true)))
-		await littleStore.receive(\.ui.openLittleArx)
+		await littleStore.receive(\.littleArx.ui.openLittleArx)
 	}
 
 	// MARK: - Fixture

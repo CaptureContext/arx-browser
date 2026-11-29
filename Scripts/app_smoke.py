@@ -16,7 +16,10 @@ from .core import (
     history_smoke, hover_preview_smoke, inspection_fixture, little_peek_smoke, loopback_server, site_shortcuts_smoke, media_fixture, media_smoke, page_consent_fixture,
     reference_click_fixture, reference_form_fixture, reference_scroll_fixture, reference_keypress_fixture,
     site_icon_smoke, smoke, translation_smoke, wait_fixture, external_consent_smoke, webkit_fallback_smoke,
-    webkit_swipe_smoke,
+    webkit_swipe_smoke, webkit_download_smoke, webkit_find_smoke, webkit_reading_smoke, webkit_agents_smoke,
+    webkit_translation_smoke, webkit_page_picture_smoke, webkit_zoom_smoke, webkit_unload_smoke,
+    webkit_hide_element_smoke, webkit_permissions_smoke, webkit_site_settings_smoke, webkit_prompt_smoke,
+    webkit_media_smoke, overnight_hand_check_smoke,
 )
 from .core.process_smoke import ProcessProbe
 from .engine.config import WORK
@@ -139,6 +142,15 @@ def main():
 # the old 180 s before the later phases could run (DEV-965).
 SMOKE_TIMEOUT_SECONDS = 420
 
+# `ARX_SMOKE_OVERNIGHT` adds about twenty WebKit and hand-check phases after the media ones; on
+# 25 Nov a run that passed them all reached the time limit in the launcher drag phase at 499 s.
+OVERNIGHT_SMOKE_TIMEOUT_SECONDS = 900
+
+
+def smoke_timeout(environment=os.environ):
+    overnight = environment.get("ARX_SMOKE_OVERNIGHT") == "1"
+    return OVERNIGHT_SMOKE_TIMEOUT_SECONDS if overnight else SMOKE_TIMEOUT_SECONDS
+
 
 def run(log, external_consent=False):
     if os.environ.get("CONFIGURATION", "Debug") != "Debug":
@@ -172,6 +184,48 @@ def run(log, external_consent=False):
         webkit_environment = webkit_fallback_smoke.prepare(root) if webkit_fallback_smoke.enabled() else {}
         # DEV-1203: overnight only, like the fallback phase: Arx's swipe on a WebKit page.
         webkit_swipe_environment = webkit_swipe_smoke.prepare(root) if webkit_swipe_smoke.enabled() else {}
+        # DEV-1357: overnight only, like the other WebKit phases: a WebKit page's downloads in the list.
+        webkit_download_environment = webkit_download_smoke.prepare(root) if webkit_download_smoke.enabled() else {}
+        # DEV-1358: overnight only: find in page on a WebKit page counts its matches.
+        webkit_find_environment = webkit_find_smoke.prepare(root) if webkit_find_smoke.enabled() else {}
+        # DEV-1369: overnight only: Reader and Dark pages on a WebKit page.
+        webkit_reading_environment = webkit_reading_smoke.prepare(root) if webkit_reading_smoke.enabled() else {}
+        # DEV-1373: overnight only: an agent reads and acts on a WebKit page through the MCP helper.
+        webkit_agents_environment = webkit_agents_smoke.prepare(root) if webkit_agents_smoke.enabled() else {}
+        # DEV-1356: overnight only, like the swipe phase: Translate on a WebKit page.
+        webkit_translation_environment = (
+            webkit_translation_smoke.prepare(root) if webkit_translation_smoke.enabled() else {}
+        )
+        # DEV-1182: overnight only, like the other WebKit phases: Page PiP floats a WebKit page.
+        webkit_page_picture_environment = (
+            webkit_page_picture_smoke.prepare(root) if webkit_page_picture_smoke.enabled() else {}
+        )
+        # DEV-1360: overnight only: a WebKit page's zoom is the site's, in its site settings.
+        webkit_zoom_environment = webkit_zoom_smoke.prepare(root) if webkit_zoom_smoke.enabled() else {}
+        # DEV-1019: overnight only: Hide Element on a page forced into WebKit.
+        webkit_hide_element_environment = (
+            webkit_hide_element_smoke.prepare(root) if webkit_hide_element_smoke.enabled() else {}
+        )
+        # DEV-1361: overnight only, like the translation phase: a WebKit page asks before it goes.
+        webkit_unload_environment = webkit_unload_smoke.prepare(root) if webkit_unload_smoke.enabled() else {}
+        # DEV-1362: overnight only: a WebKit page's microphone and pop-ups follow the site settings.
+        webkit_permissions_environment = (
+            webkit_permissions_smoke.prepare(root) if webkit_permissions_smoke.enabled() else {}
+        )
+        # Overnight only: a WebKit page's location, notifications and clipboard reads follow the
+        # site settings.
+        webkit_site_settings_environment = (
+            webkit_site_settings_smoke.prepare(root) if webkit_site_settings_smoke.enabled() else {}
+        )
+        # DEV-1366: overnight only: a WebKit page's media among the media sources.
+        webkit_media_environment = webkit_media_smoke.prepare(root) if webkit_media_smoke.enabled() else {}
+        # DEV-1363: overnight only: window.prompt on a WebKit page.
+        webkit_prompt_environment = webkit_prompt_smoke.prepare(root) if webkit_prompt_smoke.enabled() else {}
+        # Overnight only, after the WebKit phases: the hand checks owed on 24 Nov's changes (⌘Z,
+        # → in the command bar, the sidebar, Page PiP's Close, the launcher's drag).
+        overnight_hand_check_environment = (
+            overnight_hand_check_smoke.prepare(root) if overnight_hand_check_smoke.enabled() else {}
+        )
         prepare_page_menus(root)
         page_consent_fixture.prepare(root)
         (root / "index.html").write_text(
@@ -260,6 +314,20 @@ def run(log, external_consent=False):
             env.update(app_link_environment)
             env.update(webkit_environment)
             env.update(webkit_swipe_environment)
+            env.update(webkit_download_environment)
+            env.update(webkit_find_environment)
+            env.update(webkit_reading_environment)
+            env.update(webkit_agents_environment)
+            env.update(webkit_translation_environment)
+            env.update(webkit_page_picture_environment)
+            env.update(webkit_zoom_environment)
+            env.update(webkit_hide_element_environment)
+            env.update(webkit_unload_environment)
+            env.update(webkit_permissions_environment)
+            env.update(webkit_site_settings_environment)
+            env.update(webkit_prompt_environment)
+            env.update(webkit_media_environment)
+            env.update(overnight_hand_check_environment)
             env.update(capture_smoke.environment())
             env.update(developer_fixture.environment())
             env.update(page_menus_environment())
@@ -284,7 +352,7 @@ def run(log, external_consent=False):
                 probe_thread = threading.Thread(target=process_probe.monitor, args=(process, stopped), daemon=True)
                 probe_thread.start()
                 try:
-                    stdout, stderr = process.communicate(timeout=SMOKE_TIMEOUT_SECONDS)
+                    stdout, stderr = process.communicate(timeout=smoke_timeout())
                 except subprocess.TimeoutExpired as error:
                     process.kill()
                     stdout, stderr = process.communicate()
@@ -303,6 +371,34 @@ def run(log, external_consent=False):
                 webkit_fallback_smoke.verify(result.stdout)
             if webkit_swipe_environment:
                 webkit_swipe_smoke.verify(result.stdout)
+            if webkit_download_environment:
+                webkit_download_smoke.verify(result.stdout)
+            if webkit_find_environment:
+                webkit_find_smoke.verify(result.stdout)
+            if webkit_reading_environment:
+                webkit_reading_smoke.verify(result.stdout)
+            if webkit_agents_environment:
+                webkit_agents_smoke.verify(result.stdout)
+            if webkit_translation_environment:
+                webkit_translation_smoke.verify(result.stdout)
+            if webkit_page_picture_environment:
+                webkit_page_picture_smoke.verify(result.stdout)
+            if webkit_zoom_environment:
+                webkit_zoom_smoke.verify(result.stdout)
+            if webkit_hide_element_environment:
+                webkit_hide_element_smoke.verify(result.stdout)
+            if webkit_unload_environment:
+                webkit_unload_smoke.verify(result.stdout)
+            if webkit_permissions_environment:
+                webkit_permissions_smoke.verify(result.stdout)
+            if webkit_site_settings_environment:
+                webkit_site_settings_smoke.verify(result.stdout)
+            if webkit_prompt_environment:
+                webkit_prompt_smoke.verify(result.stdout)
+            if webkit_media_environment:
+                webkit_media_smoke.verify(result.stdout)
+            if overnight_hand_check_environment:
+                overnight_hand_check_smoke.verify(result.stdout)
             if external_handler:
                 external_consent_smoke.verify(root, result.stdout, result.stderr)
                 env.pop("ARX_EXTERNAL_CONSENT_FIXTURE_ROOT", None)

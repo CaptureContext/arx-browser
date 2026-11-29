@@ -39,11 +39,11 @@ internal struct LinkTabSwitchingTests {
 	internal func theToggleSavesTheSetting() async throws {
 		let store = store(state())
 
-		await store.send(.settings(.ui(.switchesToLinkTabs(true))))
+		await store.send(.settings(.generalPane(.ui(.switchesToLinkTabs(true)))))
 		#expect(store.state.settings.general.switchesToLinkTabs)
 		#expect(document.preferences.switchesToLinkTabs)
 
-		await store.send(.settings(.ui(.switchesToLinkTabs(false))))
+		await store.send(.settings(.generalPane(.ui(.switchesToLinkTabs(false)))))
 		#expect(!document.preferences.switchesToLinkTabs)
 	}
 
@@ -142,7 +142,7 @@ internal struct LinkTabSwitchingTests {
 
 		let action = try #require(state.linkOpenAction(url, route: .newTab, placement: placement, origin: nil))
 
-		let request = try #require(action[case: \.openLinkInBackgroundTab])
+		let request = try #require(action[case: \.pageMenus.openLinkInBackgroundTab])
 		expectNoDifference(request.0, url)
 		expectNoDifference(request.opener, state.workspace.tabs[0].id)
 		expectNoDifference(request.windowID, state.main.id)
@@ -173,7 +173,7 @@ internal struct LinkTabSwitchingTests {
 			$0.browserEngine.open = { tab in opened.withValue { $0.append(tab) } }
 		}
 
-		await store.send(.openLinkInBackgroundTab(url, opener: opener, windowID: state.main.id))
+		await store.send(.pageMenus(.openLinkInBackgroundTab(url, opener: opener, windowID: state.main.id)))
 		await store.skipReceivedActions()
 		await store.finish()
 
@@ -194,13 +194,13 @@ internal struct LinkTabSwitchingTests {
 		let store = store(state)
 		let tabs = state.workspace.tabs
 
-		await store.send(.openLinkInBackgroundTab(URL(string: "file:///etc/hosts")!, opener: opener, windowID: state.main.id))
-		await store.send(.openLinkInBackgroundTab(URL(string: "https://x.com/")!, opener: opener, windowID: UUID(999)))
-		await store.send(.openLinkInBackgroundTab(
+		await store.send(.pageMenus(.openLinkInBackgroundTab(URL(string: "file:///etc/hosts")!, opener: opener, windowID: state.main.id)))
+		await store.send(.pageMenus(.openLinkInBackgroundTab(URL(string: "https://x.com/")!, opener: opener, windowID: UUID(999))))
+		await store.send(.pageMenus(.openLinkInBackgroundTab(
 			URL(string: "https://x.com/")!,
 			opener: .init(rawValue: UUID(998)),
 			windowID: state.main.id
-		))
+		)))
 
 		expectNoDifference(store.state.workspace.tabs, tabs)
 	}

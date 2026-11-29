@@ -217,10 +217,10 @@ internal struct SplitViewTests {
 		)
 		await store.send(.commandBar(.delegate(.execute(execution)))) { $0.commandBarContext = nil }
 		await store.receive(\.delegate.commandFromPane)
-		await store.send(.ui(.paneCommand(.copyURL, firstID)))
+		await store.send(.panes(.ui(.paneCommand(.copyURL, firstID))))
 		await store.receive(\.delegate.copyURL)
 		await store.send(.viewer(.ui(.closePane(firstID)))) { $0.viewer.panes.remove(id: firstID) }
-		await store.send(.ui(.paneCommand(.reload, firstID)))
+		await store.send(.panes(.ui(.paneCommand(.reload, firstID))))
 		await store.send(.commandBar(.delegate(.execute(execution))))
 		await store.finish()
 	}
@@ -237,7 +237,7 @@ internal struct SplitViewTests {
 		other.viewer.item.tab = organization.tabs[0]
 		initial.windows.append(other)
 		let store = TestStore(initialState: initial) { AppFeature() }
-		await store.send(.main(.ui(.splitTab(organization.tabs[0].id))))
+		await store.send(.main(.panes(.ui(.splitTab(organization.tabs[0].id)))))
 		await store.receive(\.main.delegate.requestSplit) { $0.focusedWindowID = otherID }
 		await store.receive(\.windows)
 		expectNoDifference(store.state.main.viewer.panes.count, 1)

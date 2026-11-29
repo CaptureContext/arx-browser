@@ -45,9 +45,22 @@ This overlay adds `js/arx.js` to uBlock and loads it from its background page.
    URL Blocklist. Applying them later would make uBlock load every list again
    while the first page waits on it (DEV-682's benchmark: one to two seconds
    on a new profile).
+5. Arx's own unbreak list (`arx-unbreak`, `assets/arx/unbreak.txt`): fixes for
+   pages the default lists break, kept as narrow as the breakage. arx.js
+   registers it each start with `submitter: 'arx'`, so it outlives upstream's
+   registry replacing Helium's (uBlock drops only entries with no submitter,
+   which is how Helium's own two lists go), and makes it part of a fresh
+   profile's first pick. A profile that already has lists selects it once;
+   turned off in uBlock's dashboard, it stays off. uBlock keeps a list's text
+   in its cache and only reloads bundled files when its own version changes,
+   which Arx's builds don't do, so `ARX_UNBREAK_VERSION` (stored in
+   `arxContentBlockingApplied.arxUnbreak`) purges the cached copy when the
+   list changes. It is a digest of `ARX_UNBREAK`, so it changes with the list.
 
 If an anchor changes, the build stops.
 """
+import hashlib
+
 from .overlay import replace_once
 
 BACKGROUND = "third_party/ublock/background.html"
@@ -65,6 +78,39 @@ ARX_INPUTS = '''    inputs = [
         "manifest.json",
         "js/arx.js",  # Arx (DEV-884)
 '''
+
+# A separate edit anchored on the line above, so a tree prepared before the list
+# existed gets the line once instead of a second copy of ARX_INPUTS.
+LIST_INPUT = '''        "js/arx.js",  # Arx (DEV-884)
+'''
+
+ARX_LIST_INPUT = '''        "js/arx.js",  # Arx (DEV-884)
+        "assets/arx/unbreak.txt",  # Arx's unbreak list
+'''
+
+UNBREAK = "third_party/ublock/assets/arx/unbreak.txt"
+
+# Each fix names the breakage and why it isn't fixed upstream yet. Prefer a
+# `redirect-rule`: it applies only where another list already blocks the
+# request, and answers it locally, so nothing more reaches the site.
+ARX_UNBREAK = """! Title: Arx – Unbreak
+! Description: Arx's fixes for pages its default filter lists break.
+! Homepage: https://github.com/capturecontext/arx-browser
+!
+! Each fix says what broke and why it isn't upstream.
+
+! figma.com: Open in Figma, Log in and Sign up showed only a dimmed overlay.
+! EasyPrivacy blocks ||figma.com/api/figment-proxy/ (Figma's event logging);
+! the sign-in modal waits for that request and stays at opacity 0 when it
+! fails. Answering it locally opens the modal and still sends nothing.
+! Not reported upstream as of 29 Nov 2026.
+||figma.com/api/figment-proxy/$xhr,redirect-rule=noop.txt
+"""
+
+# A digest of the list, so it changes whenever the list does: profiles that have
+# the list purge their cached copy and load this one (see the module docstring,
+# item 5).
+ARX_UNBREAK_VERSION = hashlib.sha256(ARX_UNBREAK.encode()).hexdigest()[:12]
 
 START = '<script src="js/start.js" type="module"></script>\n'
 
@@ -94,6 +140,12 @@ ARX_SCRIPT = r"""/**************************************************************
     - phishingList (DEV-923) selects the Phishing URL Blocklist once, so it's
       on by default next to uBlock's badware and URLhaus lists. A person who
       turns it off in the dashboard afterwards keeps it off.
+
+    Arx's unbreak list (`arx-unbreak`) is registered as uBlock reads its list
+    selection, with a submitter so upstream's registry doesn't drop it, and is
+    part of a fresh profile's first pick. A profile that has lists already
+    selects it once; a person who turns it off keeps it off. When its version
+    changes, the cached copy is purged so the new text loads.
 
     DEV-1019, Hide Element: `arxElementPicker` = { tabId, request } opens
     uBlock's element picker on that tab, in the instance that has the tab.
@@ -143,6 +195,20 @@ const COOKIE_LISTS = [ 'fanboy-cookiemonster', 'ublock-cookies-easylist' ];
 const ALL_COOKIE_LISTS = [ ...COOKIE_LISTS, 'adguard-cookies', 'ublock-cookies-adguard' ];
 // DEV-923: on by default in Arx; uBlock's registry ships it off.
 const PHISHING_LIST = 'curben-phishing';
+// Arx's own fixes for pages the default lists break. The submitter keeps it
+// registered when upstream's registry replaces the bundled one; `off` keeps
+// uBlock from counting it among the registry's defaults, which a registry
+// change would deselect. Arx selects it itself.
+const ARX_LIST = 'arx-unbreak';
+const ARX_LIST_VERSION = '__ARX_UNBREAK_VERSION__';
+const ARX_LIST_ENTRY = {
+    content: 'filters',
+    group: 'default',
+    title: 'Arx – Unbreak',
+    contentURL: [ 'assets/arx/unbreak.txt' ],
+    submitter: 'arx',
+    off: true,
+};
 // A hostname, or an IPv6 address in brackets.
 const HOSTNAME = /^(?:[0-9a-z._-]{1,253}|\[[0-9a-f:.]{2,45}\])$/;
 // /^https:\/\/news\.example(:8080)?\//, or /^http:\/\/\[::1\]\//, as
@@ -184,7 +250,19 @@ const withArxLists = (keys, settings) => {
     if ( known === false || settings.phishingList !== false ) {
         selected.push(PHISHING_LIST);
     }
+    selected.push(ARX_LIST);
     return Array.from(new Set(selected));
+};
+
+// Registered as uBlock reads its selection, every start: its metadata then
+// lists Arx's list for a fresh profile's first pick, and a list Arx renamed or
+// whose entry changed is current again. Nothing is fetched; the file is local.
+let arxListRegistered;
+const registerArxList = ( ) => {
+    arxListRegistered ??= io.registerAssetSource(ARX_LIST, ARX_LIST_ENTRY).catch(reason => {
+        console.error('Arx content blocking:', reason);
+    });
+    return arxListRegistered;
 };
 
 // DEV-682: uBlock picks its default lists once, on its first start in a
@@ -199,6 +277,7 @@ const selectArxListsFirst = µb => {
     let settings;
     µb.loadSelectedFilterLists = async function(...args) {
         settings = await settingsAtStart;
+        await registerArxList();
         return loadSelected.apply(this, args);
     };
     µb.autoSelectRegionalFilterLists = function(...args) {
@@ -245,7 +324,19 @@ const applyNow = async settings => {
     if ( selectPhishing ) {
         µb.applyFilterListSelection({ toSelect: [ PHISHING_LIST ], merge: true });
     }
-    if ( changed || selectPhishing ) {
+    // Arx's unbreak list: selected once (a fresh profile's first pick has it
+    // already), and a cached copy older than this build's list is purged.
+    await registerArxList();
+    const arxListSelected = µb.selectedFilterLists.includes(ARX_LIST);
+    const selectArxList = applied.arxUnbreak === undefined && arxListSelected === false;
+    const refreshArxList = applied.arxUnbreak !== undefined &&
+        applied.arxUnbreak !== ARX_LIST_VERSION && arxListSelected;
+    if ( selectArxList ) {
+        µb.applyFilterListSelection({ toSelect: [ ARX_LIST ], merge: true });
+    } else if ( refreshArxList ) {
+        µb.removeFilterList(ARX_LIST);
+    }
+    if ( changed || selectPhishing || selectArxList || refreshArxList ) {
         await µb.loadFilterLists();
     }
 
@@ -273,6 +364,7 @@ const applyNow = async settings => {
 
     applied = { cookieBanners, trustedSites: Array.from(new Set(stillOwned)) };
     if ( phishingList ) { applied.phishingList = true; }
+    applied.arxUnbreak = ARX_LIST_VERSION;
     await chrome.storage.local.set({ [APPLIED]: applied });
 };
 
@@ -541,19 +633,21 @@ publishHiddenElements().catch(reason => {
 chrome.storage.local.get(SETTINGS).then(bin => {
     apply(bin[SETTINGS]);
 });
-"""
+""".replace("__ARX_UNBREAK_VERSION__", str(ARX_UNBREAK_VERSION))
 
 
 def patches():
     yield BACKGROUND, START, ARX_START
     yield BUILD, INPUTS, ARX_INPUTS
+    yield BUILD, LIST_INPUT, ARX_LIST_INPUT
 
 
 def apply(source):
     for relative, before, after in patches():
         replace_once(source / relative, before, after)
     # uBlock's BUILD.gn lists its files at build time, so a new file is enough.
-    script = source / SCRIPT
-    if not script.exists() or script.read_text() != ARX_SCRIPT:
-        script.parent.mkdir(parents=True, exist_ok=True)
-        script.write_text(ARX_SCRIPT)
+    for relative, text in ((SCRIPT, ARX_SCRIPT), (UNBREAK, ARX_UNBREAK)):
+        path = source / relative
+        if not path.exists() or path.read_text() != text:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)

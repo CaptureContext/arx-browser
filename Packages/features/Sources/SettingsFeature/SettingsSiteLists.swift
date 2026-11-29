@@ -103,8 +103,8 @@ public struct SettingsSiteDraft: Equatable, Sendable {
 
 @Reducer
 internal struct SettingsSiteLists {
-	internal typealias State = SettingsFeature.State
-	internal typealias Action = SettingsFeature.Action
+	internal typealias State = SettingsAdvanced.State
+	internal typealias Action = SettingsAdvanced.Action
 
 	internal var body: some ReducerOf<Self> {
 		Pullback(\.ui.siteDraft.new) { state, value in
@@ -166,17 +166,18 @@ internal struct SettingsSiteLists {
 				guard let profileID = draft.profileID else { return .none }
 				state.siteDraft = nil
 
-				// Organization changes go through AppFeature, which validates and saves them.
+				// Organization changes go through the organization group and AppFeature, which validates
+				// and saves them.
 				if let original = draft.original, let originalProfile = original.profileID {
 					guard original.site != site || originalProfile != profileID else { return .none }
-					return .send(.ui(.changeOrganization(.replaceKeptLoadedSite(
+					return .send(.delegate(.changeOrganization(.replaceKeptLoadedSite(
 						originalProfile,
 						site: original.site,
 						newProfile: profileID,
 						newSite: site
 					))))
 				}
-				return .send(.ui(.changeOrganization(.setKeptLoadedSite(profileID, site: site, kept: true))))
+				return .send(.delegate(.changeOrganization(.setKeptLoadedSite(profileID, site: site, kept: true))))
 			}
 		}
 
@@ -191,7 +192,7 @@ internal struct SettingsSiteLists {
 
 			case .keptLoaded:
 				guard let profileID = original.profileID else { return .none }
-				return .send(.ui(.changeOrganization(.setKeptLoadedSite(profileID, site: original.site, kept: false))))
+				return .send(.delegate(.changeOrganization(.setKeptLoadedSite(profileID, site: original.site, kept: false))))
 			}
 		}
 	}

@@ -6,7 +6,8 @@ import _ComposableArchitecture
 
 /// The chat panel's body: a tactile, quiet panel ("Studio"). Every button is a raised tile
 /// (AppUI's `ArxRaisedButtonStyle`) and related ones share a tile. The header is a list button,
-/// a centered title tile with the model under it, and the chat's actions. A new chat's body stays
+/// a centered title tile with the model under it, the chat's actions, and Hide last on a tile of
+/// its own. A new chat's body stays
 /// empty down to suggestions by the composer, a raised card with the model in a grouped tile.
 /// Your Chats lists chats by month, each with its latest answer and time.
 internal struct ChatStudioPanel: View {
@@ -20,6 +21,10 @@ internal struct ChatStudioPanel: View {
 
 	@SwiftUI.State
 	private var isDropTargeted: Bool = false
+
+	/// The header's trailing buttons, which the centered title tile keeps clear of.
+	@SwiftUI.State
+	private var trailingWidth: CGFloat = 0
 
 	internal init(
 		store: StoreOf<ChatFeature>,
@@ -86,40 +91,12 @@ internal struct ChatStudioPanel: View {
 			.help(String.localized(.appUI.chat.history))
 			.accessibilityLabel(String.localized(.appUI.chat.history))
 			Spacer(minLength: 0)
-			if context.placement.kind == .pinned, let unpin = context.placement.unpin {
-				// Shows the chat is pinned to this tab; clicking it unpins.
-				Button(action: unpin) {
-					Image(systemName: "pin.fill")
-						.fontWeight(.medium)
-				}
-				.buttonStyle(.arxRaised(.square))
-				.focusEffectDisabled()
-				.help(String.localized(.appUI.chat.unpinFromTab))
-				.accessibilityLabel(String.localized(.appUI.chat.pinnedToTab))
-				.accessibilityHint(String.localized(.appUI.chat.unpinFromTab))
-			}
-			ArxRaisedGroup {
-				// Equal square hit areas with the same glyph weight, so ⋯ and × read as a pair.
-				ChatActionsButton(actions: context.actions, isPresented: $isActionsPresented) {
-					Image(systemName: "ellipsis")
-						.fontWeight(.medium)
-				}
-				.buttonStyle(.arxRaised(.item, isSquare: true))
-
-				// A chat tab closes like any tab, so it has no ×.
-				if context.placement.kind != .tab {
-					Button(action: context.onHide) {
-						Image(systemName: "xmark")
-							.fontWeight(.medium)
-					}
-					.buttonStyle(.arxRaised(.item, isSquare: true))
-					.help(String.localized(.appUI.chat.hide))
-					.accessibilityLabel(String.localized(.appUI.chat.hide))
-				}
-			}
+			trailingButtons
+				.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { trailingWidth = $0 }
 		}
 		.overlay {
-			// The title tile, centered whatever the sides hold.
+			// The title tile, centered whatever the sides hold, and truncated before it reaches the
+			// wider side.
 			Button { store.send(.ui(.infoTapped)) } label: {
 				VStack(spacing: 0) {
 					Text(store.selected?.title ?? String.localized(.appUI.chat.newChat))
@@ -132,19 +109,56 @@ internal struct ChatStudioPanel: View {
 						}
 						.font(.system(size: 10))
 						.foregroundStyle(.secondary)
+						.lineLimit(1)
 					}
 				}
 				.padding(.horizontal, 6)
-				.frame(maxWidth: 180)
-				.fixedSize(horizontal: true, vertical: false)
 			}
 			.buttonStyle(.arxRaised)
 			.allowsHitTesting(store.selected != nil)
+			.frame(maxWidth: 180)
+			.padding(.horizontal, trailingWidth + 8)
 		}
 		.foregroundStyle(BrowserTheme.text)
 		.padding(.horizontal, 12)
 		.padding(.top, 12)
 		.padding(.bottom, 8)
+	}
+
+	/// Pin, ⋯, and Hide last on a tile of its own, as every header's Close.
+	private var trailingButtons: some View {
+		HStack(spacing: 8) {
+			if context.placement.kind == .pinned, let unpin = context.placement.unpin {
+				// Shows the chat is pinned to this tab; clicking it unpins.
+				Button(action: unpin) {
+					Image(systemName: "pin.fill")
+						.fontWeight(.medium)
+				}
+				.buttonStyle(.arxRaised(.square))
+				.focusEffectDisabled()
+				.help(String.localized(.appUI.chat.unpinFromTab))
+				.accessibilityLabel(String.localized(.appUI.chat.pinnedToTab))
+				.accessibilityHint(String.localized(.appUI.chat.unpinFromTab))
+			}
+			ChatActionsButton(actions: context.actions, isPresented: $isActionsPresented) {
+				Image(systemName: "ellipsis")
+					.fontWeight(.medium)
+			}
+			.buttonStyle(.arxRaised(.square))
+			.focusEffectDisabled()
+
+			// A chat tab closes like any tab, so it has no ×.
+			if context.placement.kind != .tab {
+				Button(action: context.onHide) {
+					Image(systemName: "xmark")
+						.fontWeight(.medium)
+				}
+				.buttonStyle(.arxRaised(.square))
+				.focusEffectDisabled()
+				.help(String.localized(.appUI.chat.hide))
+				.accessibilityLabel(String.localized(.appUI.chat.hide))
+			}
+		}
 	}
 }
 
@@ -180,7 +194,8 @@ internal struct ChatStudioMessage: View {
 					.fixedSize(horizontal: false, vertical: true)
 					.padding(.horizontal, 12)
 					.padding(.vertical, 9)
-					.background { ArxRaisedTile(cornerRadius: 14) }
+					// The header's glass, so a message and the header's controls are one material.
+					.background { ArxGlassTile(cornerRadius: 14) }
 				if !message.attachments.isEmpty {
 					ChatAttachmentChips(attachments: message.attachments, profileID: profileID)
 						.fixedSize(horizontal: true, vertical: false)
@@ -480,8 +495,12 @@ private struct ChatStudioComposer: View {
 			}
 			.padding(10)
 
-			// See-through, so a transcript scrolled under it stays visible (DEV-826).
-			.background { ArxRaisedTile(cornerRadius: 16, isTranslucent: true) }
+			// See-through, so a transcript scrolled under it stays visible, blurred (DEV-826),
+			// under the same glass as the header's controls.
+			.background {
+				RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.ultraThinMaterial)
+				ArxGlassTile(cornerRadius: 16)
+			}
 			.overlay {
 				if isDropTargeted {
 					RoundedRectangle(cornerRadius: 16, style: .continuous)

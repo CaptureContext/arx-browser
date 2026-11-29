@@ -118,7 +118,7 @@ internal struct AutomationSettingsFeatureTests {
 	@Test
 	func darkPagesChangeThroughTheSettingsReducerWhileTheirFlagIsOn() async throws {
 		var state = Fixture.state()
-		state.settings.darkPagesAvailable = true
+		state.settings.appearance.darkPagesAvailable = true
 		let (store, responses) = Fixture.store(state)
 		let read = try #require(Self.settings(state, .read(.preferences, profileID: nil)))
 		await store.send(.automation(.event(.host(.request(read)))))
@@ -149,7 +149,7 @@ internal struct AutomationSettingsFeatureTests {
 	@Test
 	func darkPagesAreOutOfReachWhileTheirFlagIsOff() async throws {
 		let state = Fixture.state()
-		#expect(!state.settings.darkPagesAvailable)
+		#expect(!state.settings.appearance.darkPagesAvailable)
 		let client = state.automationPreferences.clients[0]
 		let section = try #require(state.automationSettings(.preferences, client: client))
 		#expect(section.preferences?.contains { $0.key == .darkPages } == false)
@@ -228,7 +228,7 @@ internal struct AutomationSettingsFeatureTests {
 		let operationID = try #require(change.operation.mutationID)
 
 		// The person turns it back on in Settings.
-		await store.send(.settings(.ui(.hapticsEnabled(true))))
+		await store.send(.settings(.advanced(.ui(.hapticsEnabled(true)))))
 		await store.finish()
 		await store.skipReceivedActions(strict: false)
 
@@ -279,7 +279,7 @@ internal struct AutomationSettingsFeatureTests {
 		await store.skipReceivedActions(strict: false)
 		expectNoDifference(store.state.settings.keyboardShortcuts.shortcut(for: .newTab), commandK)
 		expectNoDifference(store.state.settings.keyboardShortcuts.shortcut(for: .commandBar), nil)
-		#expect(store.state.settings.shortcutConflict == nil)
+		#expect(store.state.settings.shortcuts.shortcutConflict == nil)
 		guard case let .settings(result) = responses.value.last else {
 			Issue.record("No result: \(String(describing: responses.value.last))")
 			return
@@ -312,7 +312,7 @@ internal struct AutomationSettingsFeatureTests {
 			destination: .init(scope: .space(Fixture.first), mode: .mainBrowser)
 		)
 		state.settings.$routingPreferences.withLock { $0.rules = [hidden, visible] }
-		state.settings.routing.name = "User draft"
+		state.settings.links.routing.name = "User draft"
 		let client = state.automationPreferences.clients[0]
 
 		let section = try #require(state.automationSettings(.routing, client: client))
@@ -359,7 +359,7 @@ internal struct AutomationSettingsFeatureTests {
 		expectNoDifference(store.state.settings.routingPreferences.rules.map(\.id), [hidden.id, visible.id, created.id])
 
 		// The user's own draft in the routing editor survives.
-		expectNoDifference(store.state.settings.routing.name, "User draft")
+		expectNoDifference(store.state.settings.links.routing.name, "User draft")
 		guard case let .settings(result) = responses.value.last else {
 			Issue.record("No result: \(String(describing: responses.value.last))")
 			return
@@ -384,7 +384,7 @@ internal struct AutomationSettingsFeatureTests {
 		SearchShortcut.useFixtures()
 		var state = Fixture.state()
 		let draft = SearchShortcut(name: "Mine", keyword: "mine", template: "https://capturecontext.dev/?q={query}")
-		state.settings.draft = draft
+		state.settings.searchShortcutsPage.draft = draft
 		let taken = try #require(state.settings.searchShortcuts.first)
 		let duplicate = SearchShortcut(name: "Again", keyword: taken.keyword, template: "https://capturecontext.dev/?q={query}")
 		expectNoDifference(Self.failure(state, .saveSearchShortcut(duplicate, replacing: nil)), .shortcutConflict)
@@ -395,7 +395,7 @@ internal struct AutomationSettingsFeatureTests {
 		await store.finish()
 		await store.skipReceivedActions(strict: false)
 		#expect(store.state.settings.searchShortcuts.contains(added))
-		expectNoDifference(store.state.settings.draft, draft)
+		expectNoDifference(store.state.settings.searchShortcutsPage.draft, draft)
 
 		let renamed = SearchShortcut(name: "CC", keyword: "ccx", template: "https://capturecontext.dev/?q={query}")
 		let replace = Self.change(store.state, .saveSearchShortcut(renamed, replacing: "cc"), id: UUID(95))
@@ -414,18 +414,18 @@ internal struct AutomationSettingsFeatureTests {
 		let edited = try #require(state.settings.searchShortcuts.first)
 		var draft = edited
 		draft.name = "Unsaved"
-		state.settings.editingKeyword = edited.id
-		state.settings.isEditingShortcut = true
-		state.settings.draft = draft
+		state.settings.searchShortcutsPage.editingKeyword = edited.id
+		state.settings.searchShortcutsPage.isEditingShortcut = true
+		state.settings.searchShortcutsPage.draft = draft
 		let (store, _) = Fixture.store(state)
 		let renamed = SearchShortcut(name: "Renamed", keyword: "renamed", template: "https://capturecontext.dev/?q={query}")
 		let replace = Self.change(store.state, .saveSearchShortcut(renamed, replacing: edited.keyword), id: UUID(96))
 		await store.send(.automation(.event(.host(.request(replace)))))
 		await store.finish()
 		await store.skipReceivedActions(strict: false)
-		#expect(store.state.settings.isEditingShortcut)
-		expectNoDifference(store.state.settings.editingKeyword, renamed.id)
-		expectNoDifference(store.state.settings.draft, draft)
+		#expect(store.state.settings.searchShortcutsPage.isEditingShortcut)
+		expectNoDifference(store.state.settings.searchShortcutsPage.editingKeyword, renamed.id)
+		expectNoDifference(store.state.settings.searchShortcutsPage.draft, draft)
 	}
 
 	@Test
@@ -513,7 +513,7 @@ internal struct AutomationSettingsFeatureTests {
 	@Test
 	func sitePermissionsAndZoomBelongToGrantedProfilesOnly() async throws {
 		var state = Fixture.state()
-		state.settings.siteSettings = .init(profileID: Fixture.work, profileName: "Work", isLoading: false)
+		state.settings.profileData.siteSettings = .init(profileID: Fixture.work, profileName: "Work", isLoading: false)
 		let stored = LockIsolated(SiteSettings(
 			defaults: [.init(permission: .camera, setting: .ask)],
 			zoom: [.init(host: "docs.example", factor: 1.5)]
@@ -575,7 +575,7 @@ internal struct AutomationSettingsFeatureTests {
 		expectNoDifference(result.sitePermissions?.sites.map(\.setting), [.block])
 		#expect(result.revision != permissions.revision)
 		// The open Site Settings sheet for that profile read the change too.
-		expectNoDifference(store.state.settings.siteSettings?.settings.exceptions.map(\.setting), [.block])
+		expectNoDifference(store.state.settings.profileData.siteSettings?.settings.exceptions.map(\.setting), [.block])
 
 		// The old revision is stale, so nothing else changes.
 		var again = block

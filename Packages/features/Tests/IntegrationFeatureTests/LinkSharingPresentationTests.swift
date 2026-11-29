@@ -34,13 +34,13 @@ extension IntegrationFeatureTests {
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
 		// Explicit originating window differs from the currently focused window.
-		await store.send(.ui(.shareProxyLinks(sourceWindowID: source.id)))
+		await store.send(.linkActions(.ui(.shareProxyLinks(sourceWindowID: source.id))))
 		for await _ in started { break }
 		await store.send(.ui(.focusWindow(source.id)))
 		await store.send(.ui(.focusWindow(state.main.id)))
 		complete.yield(())
 		complete.finish()
-		await store.receive(\.event.linkActionFinished)
+		await store.receive(\.linkActions.event.linkActionFinished)
 		await store.finish()
 		expectNoDifference(shared, [URL(string: "https://source.example/current")!])
 		expectNoDifference(sourceID, source.id)
@@ -56,7 +56,7 @@ extension IntegrationFeatureTests {
 			organization: organization,
 			spaceID: organization.spaces[0].id
 		))) { AppFeature() }
-		await store.send(.ui(.shareProxyLinks(sourceWindowID: UUID(901))))
+		await store.send(.linkActions(.ui(.shareProxyLinks(sourceWindowID: UUID(901)))))
 		await store.finish()
 	}
 
@@ -75,8 +75,8 @@ extension IntegrationFeatureTests {
 			}
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.copyLinks(.original, sourceWindowID: source.id)))
-		await store.receive(\.event.linkActionFinished)
+		await store.send(.linkActions(.ui(.copyLinks(.original, sourceWindowID: source.id))))
+		await store.receive(\.linkActions.event.linkActionFinished)
 		await store.finish()
 		expectNoDifference(copied, organization.tabs[1].restoration.url.absoluteString)
 		expectNoDifference(store.state.linkActionFeedback?.windowID, source.id)

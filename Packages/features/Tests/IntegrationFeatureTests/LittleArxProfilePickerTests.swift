@@ -92,6 +92,47 @@ internal struct LittleArxProfilePickerTests {
 		#expect(!launcher.commandBar.entries.contains { $0.presentation.subtitle.contains("work.example") })
 	}
 
+	/// Incognito in the launcher's list (DEV-1329): the bar offers nothing from any profile, and
+	/// what it opens goes to a private Little Arx, never into this profile's history.
+	@Test
+	internal func incognitoListsNothingAndOpensInAPrivateLittleArx() async throws {
+		var state = twoProfiles(showing: homeSpace)
+		state.main.browsingHistory[home] = .init(profileID: home, entries: [entry(2, homePage)])
+		let store = launcherStore(state)
+		let id = try await openLauncher(store)
+		#expect(store.state.littleWindows[id: id]?.commandBar.candidates.contains { $0.intent == .open(homePage) } == true)
+
+		await store.send(.littleWindows(.element(id: id, action: .ui(.profilePickerToggled))))
+		await store.send(.littleWindows(.element(id: id, action: .ui(.launcherIncognitoSelected))))
+		await store.skipReceivedActions(strict: false)
+		var launcher = try #require(store.state.littleWindows[id: id])
+		#expect(launcher.opensIncognito)
+		#expect(launcher.profilePicker == nil)
+		#expect(launcher.launcherSuggestions.isEmpty)
+		#expect(launcher.commandBar.bangIconProfileID == nil)
+		#expect(!launcher.commandBar.candidates.contains { $0.intent == .open(homePage) })
+
+		// Back to the profile, its pages are listed again.
+		await store.send(.littleWindows(.element(id: id, action: .ui(.profilePickerToggled))))
+		await store.send(.littleWindows(.element(id: id, action: .ui(.launcherProfileSelected(home)))))
+		await store.skipReceivedActions(strict: false)
+		launcher = try #require(store.state.littleWindows[id: id])
+		#expect(!launcher.opensIncognito)
+		#expect(launcher.commandBar.candidates.contains { $0.intent == .open(homePage) })
+
+		// Incognito again, an address opens in a private Little Arx and the launcher closes.
+		let address = URL(string: "https://incognito.example/")!
+		await store.send(.littleWindows(.element(id: id, action: .ui(.profilePickerToggled))))
+		await store.send(.littleWindows(.element(id: id, action: .ui(.launcherIncognitoSelected))))
+		await store.skipReceivedActions(strict: false)
+		await store.send(.littleWindows(.element(id: id, action: .commandBar(.ui(.queryChanged(address.absoluteString))))))
+		await store.send(.littleWindows(.element(id: id, action: .commandBar(.ui(.selected("destination"))))))
+		await store.receive(\.privateLittleArx.open)
+		await store.skipReceivedActions(strict: false)
+		#expect(store.state.main.browsingHistory[home]?.entries.contains { $0.url == address } != true)
+		#expect(store.state.littleWindows[id: id]?.tab.restoration.url != address)
+	}
+
 	@Test
 	internal func choosingTheSameProfileOnlyClosesTheList() async throws {
 		let store = launcherStore(twoProfiles(showing: homeSpace))
@@ -178,7 +219,7 @@ internal struct LittleArxProfilePickerTests {
 
 	/// Opens a launcher with ⌥⌘A's action and presents its bar, as its window does when it appears.
 	private func openLauncher(_ store: TestStoreOf<AppFeature>) async throws -> UUID {
-		await store.send(.ui(.openLittleArx()))
+		await store.send(.littleArx(.ui(.openLittleArx())))
 		let id = try #require(store.state.littleWindows.last?.id)
 		await store.send(.littleWindows(.element(id: id, action: .ui(.task))))
 		await store.skipReceivedActions(strict: false)

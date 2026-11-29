@@ -24,9 +24,13 @@
 //   kept (arx_pip::Settler), and the corner stays exact through any resize,
 //   Chromium's included.
 //   Phase-less precise scrolling (some mice) doesn't move the window.
-// - A pinch resizes the window about the pointer, keeping its aspect ratio
-//   and Chromium's size limits, inside the visible frame of its screen (or
-//   the nearest one), then settles it on the nearest resting position.
+// - A pinch resizes the window about the pointer, keeping the video's
+//   aspect ratio and Chromium's size limits, inside the visible frame of its
+//   screen (or the nearest one), then settles it on the nearest resting
+//   position.
+// - Every settle takes the video's aspect ratio again, so rounding, a
+//   resize Chromium applied late, or a video that changed shape never leaves
+//   black bars at its sides or above and below it.
 // - After Chromium's own edge resize the window settles the same way.
 // - When displays change, it settles back to the same corner of the same
 //   display, or the nearest corner of the nearest display.
@@ -65,6 +69,10 @@
 // Whether, for each [elapsed, duration] in seconds, the time labels show
 // the whole time; set by the native widget.
 @property(nonatomic, copy) BOOL (^timeLabelsFit)(double elapsed, double duration);
+
+// The video's width over its height, as Chromium gives it to the widget; 0
+// until it's known. A new one settles a resting window into that shape.
+@property(nonatomic) double aspectRatio;
 
 @end
 

@@ -7,8 +7,8 @@ import _ComposableArchitecture
 /// key: AppFeature saves the edits.
 @Reducer
 internal struct SettingsWebKitPages {
-	internal typealias State = SettingsFeature.State
-	internal typealias Action = SettingsFeature.Action
+	internal typealias State = SettingsAdvanced.State
+	internal typealias Action = SettingsAdvanced.Action
 
 	internal var body: some ReducerOf<Self> {
 		Pullback(\.ui.webKitPagesEnabled) { state, isEnabled in

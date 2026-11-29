@@ -41,8 +41,12 @@ internal struct SettingsRowAccessTests {
 		let index = SettingsCategory.searchIndex
 		for destination: SettingsDestination in [
 			.row(.developer, .developerMode),
-			.row(.advanced, .automation),
-			.automation,
+			.row(.agents, .agentsEnabled),
+			.row(.agents, .agentPresets),
+			.row(.agents, .agentApps),
+			.row(.agents, .commandLineTool),
+			.page(.agentClients),
+			.page(.agentClient),
 			.row(.general, .autofillAuthentication),
 			.row(.assistant, .assistantProviders),
 			.page(.proxyLinks),

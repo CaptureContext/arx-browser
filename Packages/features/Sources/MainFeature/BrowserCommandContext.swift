@@ -32,26 +32,27 @@ extension MainFeature.State {
 	/// Commands that change the window's organization, shared by the command bar and the menus.
 	public func organizationAction(for command: BrowserCommand) -> MainFeature.Action? {
 		switch command {
-		case .newSpace: .sidebar(.ui(.newSpace))
+		// The Create a Space page, which makes the space once it has a name (DEV-1423).
+		case .newSpace: .spaceCreation(.ui(.present))
 
 		case .nextSpace: adjacentSpace(by: 1).map { .sidebar(.ui(.spaceSelected($0))) }
 
 		case .previousSpace: adjacentSpace(by: -1).map { .sidebar(.ui(.spaceSelected($0))) }
 
-		case .toggleLibrary: .ui(.libraryOpenChanged(!isLibraryOpen))
+		case .toggleLibrary: .library(.ui(.libraryOpenChanged(!isLibraryOpen)))
 
-		case .chats: .ui(.chatOpenChanged(!isChatOpen))
+		case .chats: .chatPanel(.ui(.chatOpenChanged(!isChatOpen)))
 
-		case .pinChatToTab: .ui(.chatPlacement(.togglePinToTab))
+		case .pinChatToTab: .chatPanel(.ui(.chatPlacement(.togglePinToTab)))
 
-		case .openChatInTab: .ui(.chatPlacement(.openInTab))
+		case .openChatInTab: .chatPanel(.ui(.chatPlacement(.openInTab)))
 
 		case .moveItems: .sidebar(.ui(.sidebar(.chooseMoveDestination(nil))))
 
-		case .archiveAllInSpace: .ui(.archiveSelectedTabs(sidebar.windowOpenTabs))
+		case .archiveAllInSpace: .tabArchiving(.ui(.archiveSelectedTabs(sidebar.windowOpenTabs)))
 
 		// The Library's History page (DEV-817). The command bar's history-only mode stays.
-		case .showHistory: .ui(.openLibrary(.history))
+		case .showHistory: .library(.ui(.openLibrary(.history)))
 
 		case .nextTab: adjacentTab(by: 1).map { .ui(.selectTab($0)) }
 
@@ -149,8 +150,8 @@ extension MainFeature.State {
 			tabCount: sidebar.windowTabOrder.count,
 			captureAvailable: captureAvailable,
 			downloadsAvailable: downloadsAvailable,
-			// WebKit pages aren't darkened, so the command doesn't turn their site off (DEV-1020).
-			darkPagesOffered: darkPagesOffered && navigation.engine != .webKit,
+			// A WebKit page is darkened by Arx's own stylesheet, with the same sites (DEV-1369).
+			darkPagesOffered: darkPagesOffered,
 			mediaAvailable: mediaAvailable,
 			canPresentMedia: tab.map { presentableMediaTabs.contains($0.id) } ?? false,
 			developerModeEnabled: developerModeEnabled,
@@ -159,7 +160,7 @@ extension MainFeature.State {
 			usesWebKit: navigation.engine == .webKit,
 			// Hide Element is uBlock's picker, so it needs content blocking on, and its feature flag
 			// while the picker is proven (DEV-1019).
-			canHideElements: siteMenu.hideElementEnabled && siteMenu.general.blocksContent,
+			canHideElements: siteMenu.hideElementEnabled,
 			pageTranslationEnabled: pageTranslationEnabled,
 			// The page's address, as the proxy link commands copy it (DEV-1262).
 			canProxyLink: (navigation.url ?? tab?.restoration.url)

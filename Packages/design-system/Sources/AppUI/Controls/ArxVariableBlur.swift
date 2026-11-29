@@ -247,6 +247,12 @@ internal struct ArxProgressiveEdge: View {
 	@Environment(\.colorScheme)
 	private var colorScheme: ColorScheme
 
+	@Environment(\.browserChromeIsPrivate)
+	private var isPrivate: Bool
+
+	@Environment(\.browserChromeIsSeeThrough)
+	private var chromeIsSeeThrough: Bool
+
 	private var tuning: ArxProgressiveEdgeTuning { .shared }
 
 	internal init(
@@ -298,6 +304,21 @@ internal struct ArxProgressiveEdge: View {
 		let color: Color = veilColor(values)
 		return ZStack {
 			ArxVariableBlur(radius: values.radius, plateau: plateau, edge: edge)
+
+			// Over see-through chrome the rows themselves fade under the edge (the sidebar's
+			// `SidebarSeeThroughFade`), so the window shows there; a veil can't match it.
+			if !drawsWindow {
+				veilGradient(color, values, plateau: plateau)
+			}
+		}
+	}
+
+	private func veilGradient(
+		_ color: Color,
+		_ values: Style,
+		plateau: CGFloat
+	) -> some View {
+		Group {
 			LinearGradient(
 				stops: [
 					.init(color: color.opacity(values.veilTop), location: 0),
@@ -344,17 +365,30 @@ internal struct ArxProgressiveEdge: View {
 		}
 	}
 
+	/// Over see-through chrome the sidebar's own edges keep only their blur: its rows fade under
+	/// them (DEV-1387). Other surfaces keep their veil.
+	private var drawsWindow: Bool {
+		guard chromeIsSeeThrough else { return false }
+
+		if case .chrome = veil { return true }
+		return false
+	}
+
 	/// The sidebar's stops: the site's color while the chrome matches the site, the tint's otherwise.
 	private var chromePalette: ChromePalette {
-		guard let siteColor else {
-			return ChromePalette(tint: chromeTint, surface: .sidebar, isDark: colorScheme == .dark)
+		let palette = if let siteColor {
+			ChromePalette(
+				site: siteColor,
+				surface: .sidebar,
+				isDark: colorScheme == .dark,
+				increasedContrast: contrast == .increased
+			)
+		} else {
+			ChromePalette(tint: chromeTint, surface: .sidebar, isDark: colorScheme == .dark)
 		}
-		return ChromePalette(
-			site: siteColor,
-			surface: .sidebar,
-			isDark: colorScheme == .dark,
-			increasedContrast: contrast == .increased
-		)
+
+		// A private window's chrome is dimmed near black, and so is its edge.
+		return isPrivate ? palette.dimmed(by: ChromePalette.privateDimming) : palette
 	}
 
 	/// The sidebar's gradient where the edge sits: near its top for a header, toward its middle
@@ -363,10 +397,16 @@ internal struct ArxProgressiveEdge: View {
 		palette: ChromePalette,
 		edge: VerticalEdge
 	) -> Color {
+		Color(chromeRGB(palette: palette, edge: edge))
+	}
+
+	internal static func chromeRGB(
+		palette: ChromePalette,
+		edge: VerticalEdge
+	) -> ChromePalette.RGB {
 		let share: Double = edge == .top ? 0.1 : 0.45
 		func mix(_ top: Double, _ bottom: Double) -> Double { top + (bottom - top) * share }
-		return Color(
-			.sRGB,
+		return .init(
 			red: mix(palette.top.red, palette.bottom.red),
 			green: mix(palette.top.green, palette.bottom.green),
 			blue: mix(palette.top.blue, palette.bottom.blue)

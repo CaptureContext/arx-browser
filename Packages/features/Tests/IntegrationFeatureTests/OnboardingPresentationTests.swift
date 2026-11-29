@@ -29,7 +29,7 @@ internal struct OnboardingPresentationTests {
 			$0.continuousClock = ImmediateClock()
 		}
 
-		await store.send(.presentOnboardingIfNeeded) {
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded)) {
 			$0.onboarding = .init(destination: self.destination, spaceOptions: self.spaceOptions(organization))
 			$0.onboardingFocusRequest = 1
 
@@ -51,7 +51,7 @@ internal struct OnboardingPresentationTests {
 		await store.receive(\.delegate.save)
 
 		// The main window held back for onboarding opens, then the links that waited (DEV-838).
-		await store.receive(\.processRouteQueue)
+		await store.receive(\.routing.processRouteQueue)
 		await store.receive(\.flushWorkspaceSave)
 		await store.receive(\.event.saveSucceeded) {
 			$0.unsavedOrganization = nil
@@ -67,7 +67,7 @@ internal struct OnboardingPresentationTests {
 		let relaunched = TestStore(initialState: state(organization, preferences: saved.preferences)) {
 			AppFeature()
 		}
-		await relaunched.send(.presentOnboardingIfNeeded)
+		await relaunched.send(.onboardingHost(.presentOnboardingIfNeeded))
 	}
 
 	@Test
@@ -75,7 +75,7 @@ internal struct OnboardingPresentationTests {
 		let organization = fixture()
 		let store = TestStore(initialState: state(organization)) { AppFeature() }
 
-		await store.send(.presentOnboardingIfNeeded) {
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded)) {
 			$0.onboarding = .init(destination: self.destination, spaceOptions: self.spaceOptions(organization))
 			$0.onboardingFocusRequest = 1
 
@@ -87,7 +87,7 @@ internal struct OnboardingPresentationTests {
 			// Shared state: the delegate action runs inside this send.
 			$0.$onboardingProgress.withLock { $0.introductionDismissed = true }
 		}
-		await store.receive(\.ui.closeOnboarding) {
+		await store.receive(\.onboardingHost.ui.closeOnboarding) {
 			$0.onboarding = nil
 			$0.windowIsOpen = true
 			$0.mainWindowWaitsForOnboarding = false
@@ -97,10 +97,10 @@ internal struct OnboardingPresentationTests {
 		await store.receive(\.delegate.save)
 
 		// The main window held back for onboarding opens, then the links that waited (DEV-838).
-		await store.receive(\.processRouteQueue)
+		await store.receive(\.routing.processRouteQueue)
 
 		// A late native close notification after dismissal is ignored.
-		await store.send(.ui(.closeOnboarding))
+		await store.send(.onboardingHost(.ui(.closeOnboarding)))
 		expectNoDifference(store.state.onboardingProgress.completedSteps, [])
 	}
 
@@ -113,9 +113,9 @@ internal struct OnboardingPresentationTests {
 			AppFeature()
 		}
 
-		await store.send(.presentOnboardingIfNeeded)
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded))
 		await store.send(.ui(.command(.onboarding, .application)))
-		await store.receive(\.ui.openOnboarding) {
+		await store.receive(\.onboardingHost.ui.openOnboarding) {
 			$0.onboarding = .init(
 				completedSteps: [.migration],
 				destination: self.destination,
@@ -125,7 +125,7 @@ internal struct OnboardingPresentationTests {
 		}
 
 		// Reopening an already presented window only refocuses it.
-		await store.send(.ui(.openOnboarding)) {
+		await store.send(.onboardingHost(.ui(.openOnboarding))) {
 			$0.onboardingFocusRequest = 2
 		}
 
@@ -159,7 +159,7 @@ internal struct OnboardingPresentationTests {
 		let organization = fixture()
 		let store = TestStore(initialState: state(organization)) { AppFeature() }
 
-		await store.send(.ui(.openOnboarding)) {
+		await store.send(.onboardingHost(.ui(.openOnboarding))) {
 			$0.onboarding = .init(destination: self.destination, spaceOptions: self.spaceOptions(organization))
 			$0.onboardingFocusRequest = 1
 		}
@@ -186,9 +186,9 @@ internal struct OnboardingPresentationTests {
 		initial.onboarding = onboarding
 		let store = TestStore(initialState: initial) { AppFeature() }
 
-		await store.send(.ui(.closeOnboarding))
+		await store.send(.onboardingHost(.ui(.closeOnboarding)))
 		await store.send(.ui(.command(.closeTab, .onboarding)))
-		await store.receive(\.ui.closeOnboarding)
+		await store.receive(\.onboardingHost.ui.closeOnboarding)
 		#expect(store.state.onboarding != nil)
 		#expect(!store.state.onboardingProgress.introductionDismissed)
 	}
@@ -198,7 +198,7 @@ internal struct OnboardingPresentationTests {
 		let organization = fixture()
 		let store = TestStore(initialState: state(organization)) { AppFeature() }
 
-		await store.send(.presentOnboardingIfNeeded) {
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded)) {
 			$0.onboarding = .init(destination: self.destination, spaceOptions: self.spaceOptions(organization))
 			$0.onboardingFocusRequest = 1
 
@@ -233,7 +233,7 @@ internal struct OnboardingPresentationTests {
 		) {
 			AppFeature()
 		}
-		await relaunched.send(.presentOnboardingIfNeeded) {
+		await relaunched.send(.onboardingHost(.presentOnboardingIfNeeded)) {
 			$0.onboarding = .init(
 				completedSteps: [.welcome],
 				destination: self.destination,
@@ -258,7 +258,7 @@ internal struct OnboardingPresentationTests {
 			AppFeature()
 		}
 
-		await store.send(.presentOnboardingIfNeeded) {
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded)) {
 			$0.onboarding = .init(
 				completedSteps: preferences.onboarding.completedSteps,
 				destination: self.destination,
@@ -287,7 +287,7 @@ internal struct OnboardingPresentationTests {
 		await store.receive(\.delegate.save)
 
 		// The main window held back for onboarding opens, then the links that waited (DEV-838).
-		await store.receive(\.processRouteQueue)
+		await store.receive(\.routing.processRouteQueue)
 		expectNoDifference(
 			store.state.onboardingProgress.completedSteps,
 			preferences.onboarding.completedSteps
@@ -300,7 +300,7 @@ internal struct OnboardingPresentationTests {
 		let store = TestStore(initialState: state(organization)) { AppFeature() }
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.ui(.openOnboarding))
+		await store.send(.onboardingHost(.ui(.openOnboarding)))
 		await store.send(.onboarding(.event(.importCreatedSpace(imported))))
 		await store.send(.onboarding(.ui(.skipSetup)))
 		await store.receive(\.onboarding.delegate.handOff, imported)
@@ -316,7 +316,7 @@ internal struct OnboardingPresentationTests {
 		let organization = fixture()
 		let store = TestStore(initialState: state(organization)) { AppFeature() }
 
-		await store.send(.ui(.openOnboardingStep(.defaultBrowser))) {
+		await store.send(.onboardingHost(.ui(.openOnboardingStep(.defaultBrowser)))) {
 			$0.onboarding = .init(
 				mode: .step(.defaultBrowser),
 				destination: self.destination,

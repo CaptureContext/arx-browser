@@ -180,7 +180,7 @@ internal struct AgentTabsTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.tidyAgentTabs)
+		await store.send(.automation(.tidyAgentTabs))
 		await store.receive(\.automation.event.agentTabsChecked)
 		await store.receive(\.main.archiveInactiveTabs, [Self.agentTabID])
 		await store.finish()
@@ -205,7 +205,7 @@ internal struct AgentTabsTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.tidyAgentTabs)
+		await store.send(.automation(.tidyAgentTabs))
 		await store.receive(\.automation.event.agentTabsChecked)
 		await store.finish()
 		await store.skipReceivedActions(strict: false)
@@ -291,7 +291,7 @@ internal struct AgentTabsTests {
 		let store = TestStore(initialState: state) { AppFeature() }
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.tidyAgentTabs)
+		await store.send(.automation(.tidyAgentTabs))
 		expectNoDifference(store.state.automation.agentTabs[Self.agentTabID]?.idle, .zero)
 		await store.finish()
 	}
@@ -315,7 +315,7 @@ internal struct AgentTabsTests {
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
 		await store.send(.main(.event(.inactiveArchivePermitted(entries, refused: []))))
-		await store.receive(\.main.event.archiveFailed)
+		await store.receive(\.main.tabArchiving.event.archiveFailed)
 		await store.finish()
 		#expect(store.state.automation.agentTabsArchiving.isEmpty)
 	}
@@ -484,7 +484,7 @@ internal struct AgentTabsTests {
 		let store = TestStore(initialState: state) { AppFeature() }
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.tidyAgentTabs)
+		await store.send(.automation(.tidyAgentTabs))
 		await store.finish()
 		await store.skipReceivedActions(strict: false)
 		#expect(store.state.workspace.tabs[id: Self.agentTabID]?.automationClientID == nil)
@@ -533,7 +533,7 @@ internal struct AgentTabsTests {
 		#expect(pinned.savedDestination != nil)
 		expectNoDifference(store.state.automation.agentTabs[Self.agentTabID]?.agentOrganization, .init(pinned))
 
-		await store.send(.tidyAgentTabs)
+		await store.send(.automation(.tidyAgentTabs))
 		await store.finish()
 		await store.skipReceivedActions(strict: false)
 		expectNoDifference(store.state.workspace.tabs[id: Self.agentTabID]?.automationClientID, Self.clientID)
@@ -563,7 +563,7 @@ internal struct AgentTabsTests {
 		let store = TestStore(initialState: state) { AppFeature() }
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.tidyAgentTabs)
+		await store.send(.automation(.tidyAgentTabs))
 		await store.finish()
 		await store.skipReceivedActions(strict: false)
 		#expect(store.state.workspace.tabs[id: Self.agentTabID]?.automationClientID == nil)
@@ -616,9 +616,9 @@ internal struct AgentTabsTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.startAgentTabs)
+		await store.send(.automation(.startAgentTabs))
 		await clock.advance(by: AgentTabTidying.interval)
-		await store.receive(\.tidyAgentTabs)
+		await store.receive(\.automation.tidyAgentTabs)
 		expectNoDifference(store.state.automation.agentTabs[Self.agentTabID]?.idle, AgentTabTidying.interval)
 		await store.skipInFlightEffects()
 	}

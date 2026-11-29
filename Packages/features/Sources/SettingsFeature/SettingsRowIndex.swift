@@ -8,7 +8,7 @@ import _ComposableArchitecture
 
 extension SettingsDestination {
 	/// A stable, readable identity: `pane/general`, `row/general/warnBeforeQuitting`,
-	/// `page/aiCommands`, `panel/previews/previews`, `automation` or `extensions`. Command bar
+	/// `page/aiCommands`, `panel/previews/previews` or `extensions`. Command bar
 	/// results carry it, and `init(id:)` reads it back.
 	public var id: String {
 		switch self {
@@ -16,7 +16,6 @@ extension SettingsDestination {
 		case let .row(category, anchor): "row/" + category.rawValue + "/" + anchor.rawValue
 		case let .page(page): "page/" + page.rawValue
 		case let .panel(panel, anchor): "panel/" + panel.rawValue + "/" + anchor.rawValue
-		case .automation: "automation"
 		case .extensions: "extensions"
 		}
 	}
@@ -30,6 +29,11 @@ extension SettingsDestination {
 			self = .pane(category)
 
 		case "row" where parts.count == 3:
+			// Local assistants (MCP) was a sheet on Advanced before it got Settings › MCP (DEV-1435).
+			if parts[1] == SettingsCategory.advanced.rawValue, parts[2] == Self.formerAgentsAnchor {
+				self = .pane(.agents)
+				return
+			}
 			guard
 				let category = SettingsCategory(rawValue: parts[1]),
 				let anchor = SettingsAnchor(rawValue: parts[2])
@@ -52,8 +56,9 @@ extension SettingsDestination {
 			else { return nil }
 			self = .panel(panel, anchor)
 
+		// The sheet's own identity before DEV-1435.
 		case "automation" where parts.count == 1:
-			self = .automation
+			self = .pane(.agents)
 
 		case "extensions" where parts.count == 1:
 			self = .extensions
@@ -62,6 +67,9 @@ extension SettingsDestination {
 			return nil
 		}
 	}
+
+	/// Advanced's row that opened Local assistants (MCP), which Settings › MCP replaced.
+	internal static let formerAgentsAnchor: String = "automation"
 
 	/// The sheets that became pages, by their old name.
 	private static let formerPanelPages: [String: SettingsPage] = [
@@ -190,16 +198,21 @@ public struct SettingsFeatureFlags: Equatable, Sendable {
 	/// (`ARX_NEW_TABS_AT_TOP`, DEV-1174).
 	public var newTabsAtTop: Bool
 
+	/// Appearance › Window material, while windows are see-through (`ARX_TRANSLUCENT_CHROME`).
+	public var windowMaterial: Bool
+
 	public init(
 		linkStatus: Bool = false,
 		darkPages: Bool = false,
 		matchSite: Bool = false,
-		newTabsAtTop: Bool = false
+		newTabsAtTop: Bool = false,
+		windowMaterial: Bool = false
 	) {
 		self.linkStatus = linkStatus
 		self.darkPages = darkPages
 		self.matchSite = matchSite
 		self.newTabsAtTop = newTabsAtTop
+		self.windowMaterial = windowMaterial
 	}
 
 	/// Every flagged row shown. The one New tabs open row, which `newTabsAtTop` replaces, isn't.
@@ -207,7 +220,8 @@ public struct SettingsFeatureFlags: Equatable, Sendable {
 		linkStatus: true,
 		darkPages: true,
 		matchSite: true,
-		newTabsAtTop: true
+		newTabsAtTop: true,
+		windowMaterial: true
 	)
 }
 
@@ -216,10 +230,11 @@ extension SettingsFeature.State {
 	/// has them.
 	public var featureFlags: SettingsFeatureFlags {
 		.init(
-			linkStatus: linkStatusAvailable,
-			darkPages: darkPagesAvailable,
-			matchSite: matchSiteAvailable,
-			newTabsAtTop: newTabsAtTopAvailable
+			linkStatus: links.linkStatusAvailable,
+			darkPages: appearance.darkPagesAvailable,
+			matchSite: appearance.matchSiteAvailable,
+			newTabsAtTop: generalPane.newTabsAtTopAvailable,
+			windowMaterial: TranslucentChrome.isEnabledForThisLaunch
 		)
 	}
 }
@@ -231,6 +246,7 @@ extension SettingsSearchEntry {
 		case .row(.links, .linkStatus): flags.linkStatus
 		case .row(.appearance, .darkPages): flags.darkPages
 		case .row(.appearance, .matchSite): flags.matchSite
+		case .row(.appearance, .windowMaterial): flags.windowMaterial
 		case .row(.general, .newTabPlacement): !flags.newTabsAtTop
 		case .row(.general, .openedTabPlacement): flags.newTabsAtTop
 		default: true
@@ -302,9 +318,6 @@ extension SettingsDestination {
 
 		case let .panel(panel, _): panel.access
 
-		// The MCP grants: never an agent's to change.
-		case .automation: .user
-
 		case .extensions: .agent(section: .extensions)
 		}
 	}
@@ -331,6 +344,12 @@ extension SettingsPage {
 
 		// Unfinished features, some with risks: never an agent's to turn on (DEV-1115).
 		case .featureFlags: .user
+
+		// A thank-you list whose rows only open sites.
+		case .acknowledgments: .ui
+
+		// The MCP grants: never an agent's to change (DEV-1435).
+		case .agentClients, .agentClient: .user
 		}
 	}
 }
@@ -438,6 +457,10 @@ extension SettingsAnchor {
 		// The browser default; profiles and spaces choose theirs through their appearance (DEV-1170).
 		case .matchSite: .agent(.matchesSite)
 
+		// How see-through windows look (25 Nov 2026): the person's own choice for now, while it's
+		// tried out.
+		case .windowMaterial: .user
+
 		case .sidebarPosition: .agent(.sidebarPosition)
 
 		case .sound: .agent(.soundsEnabled)
@@ -456,8 +479,11 @@ extension SettingsAnchor {
 
 		case .localTabHighlight: .user
 
+		// Agents: the MCP server, the command, agent apps and the presets are the person's own
+		// security decisions; no agent may change who reaches Arx or how far (DEV-1435).
+		case .agentsEnabled, .agentPresets, .agentApps, .commandLineTool: .user
+
 		// Advanced
-		case .automation: .user
 
 		case .restoreWindows: .agent(.restoresWindowsAtStartup)
 
@@ -530,10 +556,17 @@ extension SettingsDestination {
 		pane: String,
 		item: String
 	) {
-		guard let category = SettingsCategory.available.first(where: { $0.rawValue.lowercased() == pane.lowercased() })
+		let pane: String = SettingsAddress.paneAliases[pane.lowercased()] ?? pane.lowercased()
+		guard let category = SettingsCategory.available.first(where: { $0.rawValue.lowercased() == pane })
 		else { return nil }
 
 		let item: String = item.lowercased()
+
+		// `arx://settings/advanced/automation`, the sheet before Settings › MCP (DEV-1435).
+		if category == .advanced, item == Self.formerAgentsAnchor {
+			self = .pane(.agents)
+			return
+		}
 		if let page = SettingsPage.available.first(where: { $0.category == category && $0.rawValue.lowercased() == item }) {
 			self = .page(page)
 			return

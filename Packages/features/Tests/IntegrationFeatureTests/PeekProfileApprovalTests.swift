@@ -46,7 +46,7 @@ extension IntegrationFeatureTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 		await store.send(.event(.organizationChangeApproved(previous, updated, previous.tabs.map(\.id))))
-		await store.receive(\.settings.event.organizationChangeFailed)
+		await store.receive(\.settings.organization.event.organizationChangeFailed)
 		await store.finish()
 		expectNoDifference(store.state.workspace, previous)
 		expectNoDifference(store.state.peeks, initial.peeks)

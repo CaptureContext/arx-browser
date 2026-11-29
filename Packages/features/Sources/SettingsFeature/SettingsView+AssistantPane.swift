@@ -101,7 +101,9 @@ extension SettingsView {
 			))
 		case .webKitSites:
 			String.localized(.appUI.settings.siteCount(store.webKitPages.sites.count))
-		case .featureFlags:
+		case .agentClients:
+			agents.map { String.localized(.appUI.automation.clientCount($0.clientCount)) }
+		case .featureFlags, .acknowledgments, .agentClient:
 			nil
 		}
 	}
@@ -112,13 +114,25 @@ extension SettingsView {
 		case .aiCommands: aiCommandsPage
 		case .assistantFeatures: assistantFeaturesPage
 		case .profile: SettingsProfileView(store: store, organization: organization)
-		case .searchShortcuts: SearchShortcutsSettingsView(store: store)
-		case .proxyLinks: ProxyLinksSettingsView(store: store)
-		case .routing: RoutingSettingsView(store: store, organization: organization, context: routingContext)
-		case .appLinks: AppLinkSettingsView(store: store, organization: organization)
+		case .searchShortcuts:
+			SearchShortcutsSettingsView(
+				store: store.scope(state: \.searchShortcutsPage, action: \.searchShortcutsPage),
+				bangs: store.bangs
+			)
+		case .proxyLinks: ProxyLinksSettingsView(store: store.scope(state: \.links, action: \.links))
+		case .routing:
+			RoutingSettingsView(
+				store: store.scope(state: \.links, action: \.links),
+				organization: organization,
+				context: routingContext
+			)
+		case .appLinks: AppLinkSettingsView(store: store.scope(state: \.links, action: \.links), organization: organization)
 		case .keptLoadedSites: SettingsKeptLoadedSitesView(store: store, organization: organization)
-		case .webKitSites: SettingsWebKitSitesView(store: store)
-		case .featureFlags: SettingsFeatureFlagsView(store: store)
+		case .webKitSites: SettingsWebKitSitesView(store: store.scope(state: \.advanced, action: \.advanced))
+		case .featureFlags: SettingsFeatureFlagsView(store: store.scope(state: \.advanced, action: \.advanced))
+		case .acknowledgments: SettingsAcknowledgmentsView(store: store.scope(state: \.arx, action: \.arx))
+		case .agentClients: agents?.clients
+		case .agentClient: store.selectedAgentClientID.flatMap { agents?.client($0) }
 		}
 	}
 

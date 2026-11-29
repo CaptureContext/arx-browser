@@ -9,10 +9,14 @@ import _ComposableArchitecture
 /// bundled bangs follow, read-only. The sheet's bar searches them (DEV-782): while it holds a
 /// query, only the matching bangs show.
 internal struct SearchShortcutsSettingsView: View {
-	internal let store: StoreOf<SettingsFeature>
+	internal let store: StoreOf<SettingsSearchShortcuts>
 
-	internal init(store: StoreOf<SettingsFeature>) {
+	/// Helium's bundled bangs, which AppFeature reads at launch.
+	internal let bangs: BangCatalog
+
+	internal init(store: StoreOf<SettingsSearchShortcuts>, bangs: BangCatalog) {
 		self.store = store
+		self.bangs = bangs
 	}
 
 	internal var body: some View {
@@ -24,7 +28,7 @@ internal struct SearchShortcutsSettingsView: View {
 					.fixedSize(horizontal: false, vertical: true)
 				shortcuts
 			}
-			BundledBangsSection(store: store)
+			BundledBangsSection(store: store, bangs: bangs)
 		}
 	}
 
@@ -46,12 +50,12 @@ internal struct SearchShortcutsSettingsView: View {
 
 			// Arx starts with none: the bundled bangs below work without any (DEV-1321).
 			SettingsSection {
-				if store.searchShortcuts.isEmpty, !isAddingShortcut {
+				if store.shortcuts.isEmpty, !isAddingShortcut {
 					Text(localized: .appUI.search.empty)
 						.foregroundStyle(.secondary)
 						.settingsRow()
 				}
-				ForEach(store.searchShortcuts) { shortcut in
+				ForEach(store.shortcuts) { shortcut in
 					SearchShortcutRow(
 						shortcut: shortcut,
 						onToggle: { store.send(.ui(.toggleShortcut(shortcut.id))) },
@@ -135,7 +139,7 @@ private struct SearchShortcutRow: View {
 /// A shortcut being added or edited, in its own sheet (DEV-1001): its fields, then Cancel (Esc)
 /// and Add or Save (↩), and Delete for a saved one.
 internal struct SearchShortcutEditor: View {
-	internal let store: StoreOf<SettingsFeature>
+	internal let store: StoreOf<SettingsSearchShortcuts>
 	internal let isNew: Bool
 
 	internal var body: some View {
@@ -203,18 +207,19 @@ internal struct SearchShortcutEditor: View {
 /// Helium's bundled bangs: read-only, filtered by the sheet bar's search. The user's own
 /// shortcuts stay above.
 private struct BundledBangsSection: View {
-	internal let store: StoreOf<SettingsFeature>
+	internal let store: StoreOf<SettingsSearchShortcuts>
+	internal let bangs: BangCatalog
 
 	internal var body: some View {
 		SettingsSection(
 			String.localized(.appUI.search.bundled),
 			content: {
-				if store.bangs.bangs.isEmpty {
+				if bangs.bangs.isEmpty {
 					Text(localized: .appUI.search.bundledLoading)
 						.foregroundStyle(.secondary)
 						.settingsRow()
 				} else {
-					let results = store.bundledBangResults
+					let results = SettingsSearchShortcuts.bundledBangResults(bangs, query: store.bangQuery)
 					if results.isEmpty {
 						Text(localized: .appUI.search.bundledNoMatches)
 							.foregroundStyle(.secondary)
@@ -224,13 +229,13 @@ private struct BundledBangsSection: View {
 						BundledBangRow(
 							bang: bang,
 							overridden: bang.keywords.filter { keyword in
-								store.searchShortcuts.contains { $0.id == keyword }
+								store.shortcuts.contains { $0.id == keyword }
 							}
 						)
 					}
 				}
 			},
-			footer: { Text(localized: .appUI.search.bundledFooter(store.bangs.keywordCount)) }
+			footer: { Text(localized: .appUI.search.bundledFooter(bangs.keywordCount)) }
 		)
 	}
 }

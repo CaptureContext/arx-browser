@@ -1,4 +1,5 @@
 import AppKit
+import BrowserCore
 import SwiftUI
 
 /// Leaves marked-text commands with the input method before handling result navigation.
@@ -18,6 +19,10 @@ internal struct CommandInput: NSViewRepresentable {
 	internal var fontSize: CGFloat
 	internal var onTab: () -> Bool
 
+	/// → with the caret after the last character and nothing selected: fills the field with the
+	/// highlighted result (DEV-1343). Returns whether it did; otherwise the caret moves as usual.
+	internal var onAcceptCompletion: (() -> Bool)?
+
 	/// ⌫ in a field that was already empty, outside text composition and key repeat.
 	internal var onDeleteWhenEmpty: (() -> Void)?
 	internal var onMove: (Int) -> Void
@@ -36,6 +41,7 @@ internal struct CommandInput: NSViewRepresentable {
 		placeholder: String? = nil,
 		fontSize: CGFloat = BrowserMetrics.CommandBar.inputFontSize,
 		onTab: @escaping () -> Bool = { false },
+		onAcceptCompletion: (() -> Bool)? = nil,
 		onDeleteWhenEmpty: (() -> Void)? = nil,
 		onMove: @escaping (Int) -> Void,
 		onShortcut: ((String) -> Bool)? = nil,
@@ -49,6 +55,7 @@ internal struct CommandInput: NSViewRepresentable {
 		self.placeholder = placeholder
 		self.fontSize = fontSize
 		self.onTab = onTab
+		self.onAcceptCompletion = onAcceptCompletion
 		self.onDeleteWhenEmpty = onDeleteWhenEmpty
 		self.onMove = onMove
 		self.onShortcut = onShortcut
@@ -123,6 +130,7 @@ internal struct CommandInput: NSViewRepresentable {
 			updateKeyMonitor()
 			guard self.window != nil, !self.requestedFocus else { return }
 
+			InteractionSignposts.commandFieldInWindow()
 			self.requestedFocus = true
 			self.requestFocus()
 		}
@@ -184,9 +192,10 @@ internal struct CommandInput: NSViewRepresentable {
 
 		/// Takes focus and selects all the text, or `range` when one is given.
 		internal func requestFocus(selecting range: NSRange? = nil) {
+			InteractionSignposts.focusRequested()
 			DispatchQueue.main.async { [weak self] in
 				guard let self, let window = self.window else { return }
-				window.makeFirstResponder(self)
+				if window.makeFirstResponder(self) { InteractionSignposts.fieldFocused() }
 				guard let range, let editor = self.currentEditor() else {
 					self.selectText(nil)
 					return
@@ -239,6 +248,13 @@ internal struct CommandInput: NSViewRepresentable {
 				if !Self.isKeyRepeat { onDeleteWhenEmpty() }
 				return true
 			}
+			if
+				selector == #selector(NSResponder.moveRight(_:)),
+				Self.caretIsAtEnd(textView.selectedRange(), length: (textView.string as NSString).length),
+				let onAcceptCompletion = parent.onAcceptCompletion
+			{
+				return onAcceptCompletion()
+			}
 			switch selector {
 			case #selector(NSResponder.insertTab(_:)): return parent.onTab()
 			case #selector(NSResponder.moveDown(_:)): parent.onMove(1)
@@ -248,6 +264,15 @@ internal struct CommandInput: NSViewRepresentable {
 			default: return false
 			}
 			return true
+		}
+
+		/// A caret after the last character with nothing selected: where → fills the field rather
+		/// than moving the caret (DEV-1343).
+		internal static func caretIsAtEnd(
+			_ selection: NSRange,
+			length: Int
+		) -> Bool {
+			selection.length == 0 && selection.location == length
 		}
 
 		/// Deletions toward the start of the field: ⌫, ⌥⌫ and ⌘⌫.

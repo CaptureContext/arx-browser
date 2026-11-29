@@ -16,22 +16,24 @@ internal struct AppTaskManager {
 	private var extensions
 
 	internal var body: some ReducerOf<Self> {
-		Scope(state: \.taskManager, action: \.taskManager) {
-			TaskManagerFeature()
-		}
+		CombineReducers(filter: \.taskManager) {
+			Scope(state: \.taskManager, action: \.taskManager) {
+				TaskManagerFeature().cached()
+			}
 
-		// Extension names for the rows, read once as the window opens.
-		Pullback(\.taskManager.ui.present) { state in
-			let profiles = state.workspace.profiles.map(\.id)
-			return .run { [extensions] send in
-				guard await MainActor.run(body: { extensions.availability() }) else { return }
+			// Extension names for the rows, read once as the window opens.
+			Pullback(\.taskManager.ui.present) { state in
+				let profiles = state.workspace.profiles.map(\.id)
+				return .run { [extensions] send in
+					guard await MainActor.run(body: { extensions.availability() }) else { return }
 
-				var names: [String: String] = [:]
-				for profile in profiles {
-					guard let inventory = try? await extensions.inspect(profile) else { continue }
-					for item in inventory.extensions { names[item.id] = item.name }
+					var names: [String: String] = [:]
+					for profile in profiles {
+						guard let inventory = try? await extensions.inspect(profile) else { continue }
+						for item in inventory.extensions { names[item.id] = item.name }
+					}
+					await send(.taskManager(.event(.extensionNames(names))))
 				}
-				await send(.taskManager(.event(.extensionNames(names))))
 			}
 		}
 	}

@@ -49,7 +49,7 @@ internal struct AppMainView: View {
 		}
 			.modifier(PeekHostPresentation(store: store, windowID: store.main.id, surface: surface))
 			.environment(\.browserSurfaceVisibilityObserver, .init { report in
-				store.send(.event(.mediaSurfaceVisibility(store.main.id, report)))
+				store.send(.appMedia(.event(.mediaSurfaceVisibility(store.main.id, report))))
 			})
 			.modifier(RoutePreviewPresentation(store: store, windowID: store.main.id))
 			.modifier(AppLinkPromptPresentation(store: store, windowID: store.main.id))
@@ -65,6 +65,7 @@ internal struct AppMainView: View {
 			.environment(\.browserPageNotice, pageNotices(store: store, windowID: store.main.id))
 			.environment(\.browserChatTab, chatTabContent(store: store, windowID: store.main.id))
 			.browserChromeAppearance(store.settings.chromeAppearance)
+			.browserWindowMaterials(store.settings.windowMaterials)
 			.environment(\.browserAccentIsEnabled, ChromeAccent.isEnabled())
 			.environment(\.reorderHapticsEnabled, store.settings.general.hapticsEnabled)
 			.environment(\.highlightsLocalTabs, store.settings.general.localTabHighlightEnabled)
@@ -133,7 +134,14 @@ internal func recentDownloads(
 		},
 		open: { store.send(.downloads(.ui(.openRecent($0)))) },
 		// The queue is observed only while something shows it, as the Library's panel does.
-		watchingChanged: { store.send(.downloads(.ui($0 ? .panelAppeared : .panelDisappeared))) }
+		watchingChanged: { store.send(.downloads(.ui($0 ? .panelAppeared : .panelDisappeared))) },
+		activity: {
+			DownloadActivityFeed.start()
+			let scope: SidebarDownloadActivity.Scope = window.isPrivate
+			? .privateTransfers
+			: .profile(window.sidebar.space.profileID.rawValue)
+			return DownloadActivityFeed.activity.summary(for: scope)
+		}
 	)
 }
 

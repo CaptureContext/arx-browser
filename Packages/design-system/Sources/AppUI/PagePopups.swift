@@ -44,6 +44,24 @@ public enum PagePopupMetrics {
 		return area.isNull || area.isEmpty ? bounds : area
 	}
 
+	/// Where pop-ups `sizes` big go in `bounds`, in the order given: the first at the bottom,
+	/// each next one ``spacing`` above the last, all centred. A pop-up that arrives later goes
+	/// above the ones already shown, so they stay where they are.
+	public static func stack(
+		_ sizes: [CGSize],
+		in bounds: CGRect,
+		spacing: CGFloat = PagePopupMetrics.spacing
+	) -> [CGRect] {
+		var bottom: CGFloat = bounds.maxY
+		return sizes.map { size in
+			let frame = CGRect(x: bounds.midX - size.width / 2, y: bottom - size.height, width: size.width, height: size.height)
+
+			// One that shows nothing takes no room and no spacing.
+			if size.height > 0 { bottom = frame.minY - spacing }
+			return frame
+		}
+	}
+
 	/// The frame of a pop-up `size` big at the bottom of `area`: centred, ``bottomInset`` above
 	/// its bottom edge, and no wider than the area less ``sideInset`` on each side.
 	public static func frame(
@@ -100,7 +118,7 @@ private struct PagePopupPlacement<Popups: View>: ViewModifier {
 					page: anchor.map { proxy[$0] },
 					in: CGRect(origin: .zero, size: proxy.size)
 				)
-				VStack(spacing: PagePopupMetrics.spacing) {
+				PagePopupStack {
 					popups
 				}
 				.frame(maxWidth: max(area.width - 2 * PagePopupMetrics.sideInset, 0))
@@ -116,6 +134,45 @@ private struct PagePopupPlacement<Popups: View>: ViewModifier {
 			// Measured from the view's own edges, as toasts are (DEV-823): a browser window's
 			// content runs under its title bar.
 			.ignoresSafeArea()
+		}
+	}
+}
+
+/// Lays pop-ups out from the bottom up in the order given (``PagePopupMetrics/stack(_:in:spacing:)``).
+/// A bottom-aligned `VStack` put the last one at the bottom instead, so a pop-up that arrived
+/// later pushed the one already shown up the page.
+private struct PagePopupStack: Layout {
+	internal func sizeThatFits(
+		proposal: ProposedViewSize,
+		subviews: Subviews,
+		cache: inout ()
+	) -> CGSize {
+		let sizes = sizes(of: subviews, width: proposal.width)
+		let shown = sizes.filter { $0.height > 0 }
+		let height = shown.map(\.height).reduce(0, +) + PagePopupMetrics.spacing * CGFloat(max(shown.count - 1, 0))
+		return .init(width: proposal.width ?? sizes.map(\.width).max() ?? 0, height: height)
+	}
+
+	internal func placeSubviews(
+		in bounds: CGRect,
+		proposal: ProposedViewSize,
+		subviews: Subviews,
+		cache: inout ()
+	) {
+		let sizes = sizes(of: subviews, width: bounds.width)
+		let frames = PagePopupMetrics.stack(sizes, in: bounds)
+		for (subview, frame) in zip(subviews, frames) {
+			subview.place(at: frame.origin, proposal: .init(frame.size))
+		}
+	}
+
+	private func sizes(
+		of subviews: Subviews,
+		width: CGFloat?
+	) -> [CGSize] {
+		subviews.map { subview in
+			let size = subview.sizeThatFits(.init(width: width, height: nil))
+			return .init(width: min(size.width, width ?? size.width), height: size.height)
 		}
 	}
 }

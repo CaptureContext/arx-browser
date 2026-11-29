@@ -401,7 +401,7 @@ internal struct WorkspaceSyncReloadTests {
 		#expect(store.state.syncReloadPending)
 
 		// Cancelling the move saves nothing, and the change is read then.
-		await store.send(.main(.event(.moveFailed(moveID, ""))))
+		await store.send(.main(.transfer(.event(.moveFailed(moveID, "")))))
 		await store.skipReceivedActions(strict: false)
 		#expect(store.state.syncReloadPending == false)
 		#expect(store.state.workspace.spaces[0].name == "From another Mac")

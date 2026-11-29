@@ -36,15 +36,15 @@ internal struct TabResetPresentation {
 	private var engine
 
 	internal var body: some ReducerOf<Self> {
-		Pullback(\.unloadResetTab) { state, reset in
+		Pullback(\.tabClose.unloadResetTab) { state, reset in
 			guard reset.matches(state) else { return .none }
 			return .run { @MainActor [engine] send in
 				guard engine.snapshot(reset.tabID) == nil else { return }
-				send(.applyResetTab(reset))
+				send(.tabClose(.applyResetTab(reset)))
 			}
 		}
 
-		Pullback(\.applyResetTab) { state, reset in
+		Pullback(\.tabClose.applyResetTab) { state, reset in
 			guard reset.matches(state) else { return .none }
 			state.clearResetTabPlacements(reset)
 			let effects: [Effect<Action>] = reset.generations.map { paneID, generation in

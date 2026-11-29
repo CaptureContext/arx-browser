@@ -8,8 +8,8 @@ import SwiftUI
 import _ComposableArchitecture
 
 /// Hide Element's mode on one page (DEV-1298): the engine's picker stays open over the page,
-/// outlined in red with the scope pointer, each click hiding an element and saving it to My
-/// filters, while a toast at the page's bottom right offers Undo and Done and opens into the
+/// outlined in red with the scope pointer, each click hiding an element and saving it to the
+/// profile's hidden elements (DEV-1019), on a Chromium or WebKit page alike, while a toast at the page's bottom right offers Undo and Done and opens into the
 /// list of the elements hidden on the site, the same entries as the site menu's Hidden Elements.
 @Reducer
 public struct HideElementFeature {
@@ -18,10 +18,10 @@ public struct HideElementFeature {
 		/// The page's tab: one mode per page.
 		public var id: BrowserCore.Tab.ID
 
-		/// The page's site as uBlock names it, whose lines the list shows.
+		/// The page's site as its lines name it, whose lines the list shows.
 		public var site: String
 
-		/// The elements hidden on the site, in My filters' order, then this session's picks.
+		/// The elements hidden on the site, in the order they were saved, then this session's picks.
 		public var entries: IdentifiedArrayOf<Entry>
 		public var isExpanded: Bool
 
@@ -31,11 +31,12 @@ public struct HideElementFeature {
 		/// The lines this session hid, the last at the end, which Undo takes back in turn.
 		public var undoable: [String]
 
-		/// Lines shown again whose elements the page keeps hidden until it loads again.
+		/// Lines shown again whose elements the page still hides some other way, such as by a filter
+		/// list or its own styles: Done reloads the page for them.
 		public var waitingForReload: [String]
 
-		/// Lines on their way out of My filters, which a list read before uBlock drops them still
-		/// has: they stay off the list until one read without them.
+		/// Lines on their way out of the profile, which a list read before they went still has:
+		/// they stay off the list until one read without them.
 		public var removing: Set<String> = []
 		public var note: HideElementToast.Note?
 
@@ -48,8 +49,7 @@ public struct HideElementFeature {
 		/// The page's document when the mode opened: Done reloads only that one.
 		public var documentRevision: UInt64?
 
-		/// The engine can't run the mode on the page: once its stream ends, the host opens
-		/// uBlock's picker instead.
+		/// The engine can't run the mode on the page: once its stream ends, the host lets it go.
 		public var isUnavailable: Bool = false
 
 		public init(
@@ -79,7 +79,7 @@ public struct HideElementFeature {
 		public var canUndo: Bool { !undoable.isEmpty && !isFinishing }
 	}
 
-	/// A line of My filters hiding an element on the site, and what it hides when the page has it.
+	/// A line of the profile's hidden elements on the site, and what it hides when the page has it.
 	public struct Entry: Equatable, Identifiable, Sendable {
 		/// The line, `site##selector`.
 		public var id: String
@@ -118,7 +118,7 @@ public struct HideElementFeature {
 		public enum Event: Sendable {
 			case engine(BrowserElementHidingEvent)
 
-			/// The site's lines, read from My filters.
+			/// The site's lines, read from the profile.
 			case entriesLoaded([String]?)
 
 			/// The picker closed.
@@ -127,7 +127,7 @@ public struct HideElementFeature {
 
 		@CasePathable
 		public enum Delegate: Sendable {
-			/// The engine can't run the mode on this page: the host opens uBlock's picker instead.
+			/// The engine can't run the mode on this page: nothing opens.
 			case unavailable
 
 			/// The mode is over: the host lets the session go.
@@ -135,7 +135,7 @@ public struct HideElementFeature {
 		}
 	}
 
-	/// How many times Done waits for uBlock to drop a line shown again before reloading.
+	/// How many times Done waits for a line shown again to leave the profile before reloading.
 	public static let reloadPolls: Int = 20
 	public static let reloadPollInterval: Duration = .milliseconds(100)
 
@@ -166,12 +166,12 @@ public struct HideElementFeature {
 			case let .event(.entriesLoaded(filters)):
 				guard let filters else { return .none }
 
-				// Lines shown again stay off the list until uBlock has dropped them.
+				// Lines shown again stay off the list until the profile has dropped them.
 				state.removing.formIntersection(filters)
 				let listed = filters.filter { !state.removing.contains($0) }
 
-				// The site's lines in My filters' order; this session's picks the engine hasn't
-				// listed yet stay at the end.
+				// The site's lines in the order they were saved; this session's picks the engine
+				// hasn't listed yet stay at the end.
 				var entries: IdentifiedArrayOf<Entry> = .init(uniqueElements: listed.map { filter in
 					state.entries[id: filter] ?? .init(id: filter)
 				})
@@ -197,8 +197,8 @@ public struct HideElementFeature {
 				let document = state.documentRevision
 				guard !waiting.isEmpty, document != nil else { return .send(.delegate(.ended)) }
 
-				// An element hidden before this time comes back only once the page loads again
-				// without its line, which uBlock says by listing the site without it.
+				// An element something else still hides comes back only once the page loads again,
+				// after its line has left the profile.
 				return .run { [engine, clock] send in
 					for _ in 0..<Self.reloadPolls {
 						let hidden = await engine.hiddenElements(id)
@@ -327,7 +327,7 @@ public struct HideElementFeature {
 		}
 	}
 
-	/// Takes `filter` out of My filters and shows its element on the page again.
+	/// Takes `filter` out of the profile and shows its element on the page again.
 	private func show(
 		_ filter: String,
 		state: inout State
@@ -347,13 +347,12 @@ public struct HideElementFeature {
 			return (removed, engine.elementHidingCommand(id, .unhide(filter)))
 		}
 
-		// A line the page can't show at once, such as one of uBlock's `:remove()` lines, comes
-		// back when Done reloads the page.
+		// An element the page can't show at once comes back when Done reloads the page.
 		if shown, wasListed, !unhidden, !state.waitingForReload.contains(filter) {
 			state.waitingForReload.append(filter)
 		}
 		if !shown {
-			// It's still in My filters: list it again on the next look.
+			// It's still in the profile: list it again on the next look.
 			return loadEntries(state)
 		}
 		if wasListed { state.removing.insert(filter) }
@@ -397,11 +396,13 @@ internal struct HideElementSessions {
 
 	internal var body: some ReducerOf<Self> {
 		EmptyReducer()
-			.forEach(\.hideElementSessions, action: \.hideElementSessions) { HideElementFeature() }
+			.forEach(\.hideElementSessions, action: \.hideElementSessions) { HideElementFeature().cached() }
 
 		// Little Arx's own command bar offers Hide Element as its menu does.
 		Reduce { state, _ in
-			let available = state.hideElementEnabled && state.settings.general.blocksContent
+			guard !state.littleWindows.isEmpty else { return .none }
+
+			let available = state.hideElementEnabled
 			for id in state.littleWindows.ids where state.littleWindows[id: id]?.canHideElements != available {
 				state.littleWindows[id: id]?.canHideElements = available
 			}

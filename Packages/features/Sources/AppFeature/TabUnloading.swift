@@ -58,6 +58,73 @@ public struct TabUnloadingState: Equatable, Sendable {
 	}
 }
 
+/// Tab lifecycle: unloading idle and windowless tabs under memory pressure and Settings' rules,
+/// and the archive timer's start. An action group on the app's state (`CombineReducers(filter:)`).
+@CasePathable
+public enum TabLifecycleAction: Sendable {
+	case ui(UI)
+	case event(Event)
+	case delegate(Delegate)
+	case observation(Observation)
+
+	/// Starts unloading idle tabs: every minute, and when memory pressure turns critical
+	/// (DEV-873).
+	case startTabUnloading
+
+	/// Unloads hidden tabs past Settings' delay, or every one the rules allow while memory
+	/// pressure is critical.
+	case unloadIdleTabs
+
+	/// Unloads the tabs closed windows held that no open window, Peek, Little Arx or agent
+	/// holds now (DEV-1104).
+	case releaseWindowlessTabs
+
+	/// Starts checking for tabs to archive automatically, now and then every few minutes.
+	case startTabArchiving
+
+	@CasePathable
+	public enum UI: Sendable {
+	}
+
+	@CasePathable
+	public enum Event: Sendable {
+		/// The system's memory pressure changed (DEV-873).
+		case memoryPressureChanged(MemoryPressureLevel)
+
+		/// A tab unloading sweep is about to read and unload, unless a newer one replaced it.
+		case tabUnloadSweepStarted(Int)
+
+		/// A tab unloading sweep read which tabs are loaded and which unloaded (DEV-873).
+		case tabUnloadSweepFinished(
+			loaded: Set<BrowserCore.Tab.ID>,
+			unloaded: Set<BrowserCore.Tab.ID>,
+			at: Date
+		)
+
+		/// A release of closed windows' tabs is about to unload, unless a newer one replaced it.
+		case windowlessTabReleaseStarted(Int)
+
+		/// The wait before asking the engine again about kept tabs is about to start, unless
+		/// a window opening or a newer release replaced it.
+		case windowlessTabReleaseRetryStarted(Int)
+
+		/// A release of closed windows' tabs finished: the tabs no longer waiting (unloaded, or
+		/// with no page), and which tabs are loaded and which unloaded (DEV-1104).
+		case windowlessTabsReleased(
+			released: Set<BrowserCore.Tab.ID>,
+			loaded: Set<BrowserCore.Tab.ID>,
+			unloaded: Set<BrowserCore.Tab.ID>,
+			at: Date
+		)
+	}
+
+	@CasePathable
+	public enum Delegate: Sendable {}
+
+	@CasePathable
+	public enum Observation: Sendable {}
+}
+
 /// Unloads tabs hidden longer than Settings allows (General › Tabs, or Advanced › Memory), and,
 /// once memory pressure turns critical, every tab it may that has been hidden past Advanced ›
 /// Memory's grace (DEV-873), as Ardia's Memory Saver does.
@@ -134,138 +201,180 @@ internal struct TabUnloading {
 		guard !state.tabUnloading.releasing.isEmpty else { return .none }
 
 		state.tabUnloading.release &+= 1
-		return .concatenate(.cancel(id: Cancellation.pendingRelease), .send(.releaseWindowlessTabs))
+		return .concatenate(.cancel(id: Cancellation.pendingRelease), .send(.tabLifecycle(.releaseWindowlessTabs)))
 	}
 
 	internal var body: some ReducerOf<Self> {
-		Pullback(\.startTabUnloading) { state in
-			state.tabUnloading.isRunning = true
-			return .merge(
-				.run { [clock] send in
-					for await _ in clock.timer(interval: TabUnloadPolicy.sweepInterval) {
-						await send(.unloadIdleTabs)
+		CombineReducers(filter: \.tabLifecycle) {
+			Pullback(\.tabLifecycle.startTabUnloading) { state in
+				state.tabUnloading.isRunning = true
+				return .merge(
+					.run { [clock] send in
+						for await _ in clock.timer(interval: TabUnloadPolicy.sweepInterval) {
+							await send(.tabLifecycle(.unloadIdleTabs))
+						}
 					}
-				}
-				.cancellable(id: Cancellation.sweep, cancelInFlight: true),
-				.run { [memoryPressure] send in
-					for await level in memoryPressure.levels() {
-						await send(.event(.memoryPressureChanged(level)))
+					.cancellable(id: Cancellation.sweep, cancelInFlight: true),
+					.run { [memoryPressure] send in
+						for await level in memoryPressure.levels() {
+							await send(.tabLifecycle(.event(.memoryPressureChanged(level))))
+						}
 					}
-				}
-				.cancellable(id: Cancellation.pressure, cancelInFlight: true)
-			)
-		}
-
-		Pullback(\.event.memoryPressureChanged) { state, level in
-			let previous = state.tabUnloading.memoryPressure
-			state.tabUnloading.memoryPressure = level
-			guard level == .critical, previous != .critical else { return .none }
-
-			return .send(.unloadIdleTabs)
-		}
-
-		// Every minute, tabs still waiting since their window closed are asked again: an agent's
-		// grace may have ended, or a page finished loading without settling (DEV-1104).
-		Pullback(\.unloadIdleTabs) { state in
-			Self.restartPendingRelease(&state)
-		}
-
-		Pullback(\.unloadIdleTabs) { state in
-			let now = date.now
-			let reason: TabUnloadReason = state.tabUnloading.memoryPressure == .critical
-			? .memoryPressure
-			: .inactive
-			let delay = state.settings.general.tabUnloadDelay
-			let pressureGrace = state.settings.general.tabUnloadPressureGrace
-			let candidates = state.tabUnloadCandidates(now: now)
-			let keptSites = state.keptLoadedSitesByTab
-			state.tabUnloading.sweep &+= 1
-			let number = state.tabUnloading.sweep
-
-			let unload: Effect<Action> = .run { @MainActor [engine] send in
-
-				// Both cancellation IDs are registered by now. Report in first, so a newer sweep or
-				// a change to what keeps tabs loaded reduced before that registration stops this one.
-				send(.event(.tabUnloadSweepStarted(number)))
-
-				// Runs without suspending from here on, so no action lands between this check and
-				// the unloads.
-				guard !Task.isCancelled, engine.tabUnloadingIsAvailable() else { return }
-
-				let sweep = TabUnloadSweep.run(
-					candidates,
-					delay: delay,
-					pressureGrace: pressureGrace,
-					reason: reason,
-					now: now,
-					keptSites: keptSites,
-					engine: engine
+					.cancellable(id: Cancellation.pressure, cancelInFlight: true)
 				)
-				send(.event(.tabUnloadSweepFinished(loaded: sweep.loaded, unloaded: sweep.unloaded, at: now)))
 			}
-			.cancellable(id: Cancellation.sweepRun(number))
-			.cancellable(id: Cancellation.pendingSweep)
 
-			// `cancelInFlight` cancels when the task registers, off the main actor, so an older
-			// sweep with older facts could cancel this one and unload instead. Cancel pending
-			// sweeps synchronously in reducer order; one that registers later is stopped when
-			// it reports in.
-			return .concatenate(.cancel(id: Cancellation.pendingSweep), unload)
-		}
+			Pullback(\.tabLifecycle.event.memoryPressureChanged) { state, level in
+				let previous = state.tabUnloading.memoryPressure
+				state.tabUnloading.memoryPressure = level
+				guard level == .critical, previous != .critical else { return .none }
 
-		Pullback(\.event.tabUnloadSweepStarted) { state, number in
-			guard state.tabUnloading.sweep != number else { return .none }
+				return .send(.tabLifecycle(.unloadIdleTabs))
+			}
 
-			return .cancel(id: Cancellation.sweepRun(number))
-		}
+			// Every minute, tabs still waiting since their window closed are asked again: an agent's
+			// grace may have ended, or a page finished loading without settling (DEV-1104).
+			Pullback(\.tabLifecycle.unloadIdleTabs) { state in
+				Self.restartPendingRelease(&state)
+			}
 
-		Pullback(\.event.tabUnloadSweepFinished) { state, value in
-			let (loaded, unloaded, now) = value
-			state.finishTabUnloadSweep(loaded: loaded, unloaded: unloaded, now: now)
-			return .none
-		}
+			Pullback(\.tabLifecycle.unloadIdleTabs) { state in
+				let now = date.now
+				let reason: TabUnloadReason = state.tabUnloading.memoryPressure == .critical
+				? .memoryPressure
+				: .inactive
+				let delay = state.settings.general.tabUnloadDelay
+				let pressureGrace = state.settings.general.tabUnloadPressureGrace
+				let candidates = state.tabUnloadCandidates(now: now)
+				let keptSites = state.keptLoadedSitesByTab
+				state.tabUnloading.sweep &+= 1
+				let number = state.tabUnloading.sweep
 
-		Pullback(\.releaseWindowlessTabs) { state in
-			let now = date.now
+				let unload: Effect<Action> = .run { @MainActor [engine] send in
 
-			// Tabs an open window holds again stop waiting; those on screen or in an agent's use
-			// wait for that to end.
-			state.tabUnloading.releasing = state.windowlessTabsWaiting
-			let due = state.windowlessTabs(now: now)
-			guard !due.isEmpty else {
-				// Nothing left to ask: moving the number on stops a retry whose task hasn't started
-				// yet, which a cancel alone can miss (it reports in with the older number).
+					// Both cancellation IDs are registered by now. Report in first, so a newer sweep or
+					// a change to what keeps tabs loaded reduced before that registration stops this one.
+					send(.tabLifecycle(.event(.tabUnloadSweepStarted(number))))
+
+					// Runs without suspending from here on, so no action lands between this check and
+					// the unloads.
+					guard !Task.isCancelled, engine.tabUnloadingIsAvailable() else { return }
+
+					let sweep = TabUnloadSweep.run(
+						candidates,
+						delay: delay,
+						pressureGrace: pressureGrace,
+						reason: reason,
+						now: now,
+						keptSites: keptSites,
+						engine: engine
+					)
+					send(.tabLifecycle(.event(.tabUnloadSweepFinished(loaded: sweep.loaded, unloaded: sweep.unloaded, at: now))))
+				}
+				.cancellable(id: Cancellation.sweepRun(number))
+				.cancellable(id: Cancellation.pendingSweep)
+
+				// `cancelInFlight` cancels when the task registers, off the main actor, so an older
+				// sweep with older facts could cancel this one and unload instead. Cancel pending
+				// sweeps synchronously in reducer order; one that registers later is stopped when
+				// it reports in.
+				return .concatenate(.cancel(id: Cancellation.pendingSweep), unload)
+			}
+
+			Pullback(\.tabLifecycle.event.tabUnloadSweepStarted) { state, number in
+				guard state.tabUnloading.sweep != number else { return .none }
+
+				return .cancel(id: Cancellation.sweepRun(number))
+			}
+
+			Pullback(\.tabLifecycle.event.tabUnloadSweepFinished) { state, value in
+				let (loaded, unloaded, now) = value
+				state.finishTabUnloadSweep(loaded: loaded, unloaded: unloaded, now: now)
+				return .none
+			}
+
+			Pullback(\.tabLifecycle.releaseWindowlessTabs) { state in
+				let now = date.now
+
+				// Tabs an open window holds again stop waiting; those on screen or in an agent's use
+				// wait for that to end.
+				state.tabUnloading.releasing = state.windowlessTabsWaiting
+				let due = state.windowlessTabs(now: now)
+				guard !due.isEmpty else {
+					// Nothing left to ask: moving the number on stops a retry whose task hasn't started
+					// yet, which a cancel alone can miss (it reports in with the older number).
+					state.tabUnloading.release &+= 1
+					state.tabUnloading.forgetAnswersOutsideReleasing()
+					return .cancel(id: Cancellation.releaseRetry)
+				}
+
 				state.tabUnloading.release &+= 1
+				let number = state.tabUnloading.release
+				let tabs = Array(state.workspace.tabs.ids)
+				let answered = state.tabUnloading.answered.filter { due.contains($0.key) }
+				let release: Effect<Action> = .run { @MainActor [engine] send in
+
+					// As a sweep does: report in first, so a newer release stops this one.
+					send(.tabLifecycle(.event(.windowlessTabReleaseStarted(number))))
+					guard !Task.isCancelled, engine.tabUnloadingIsAvailable() else { return }
+
+					let result = TabUnloadSweep.release(due, answered: answered, among: tabs, engine: engine)
+					send(.tabLifecycle(.event(.windowlessTabsReleased(
+						released: result.released,
+						loaded: result.loaded,
+						unloaded: result.unloaded,
+						at: now
+					))))
+				}
+				.cancellable(id: Cancellation.releaseRun(number))
+				.cancellable(id: Cancellation.pendingRelease)
+
+				return .concatenate(
+					.cancel(id: Cancellation.pendingRelease),
+					.cancel(id: Cancellation.releaseRetry),
+					release
+				)
+			}
+
+			Pullback(\.tabLifecycle.event.windowlessTabReleaseStarted) { state, number in
+				guard state.tabUnloading.release != number else { return .none }
+
+				return .cancel(id: Cancellation.releaseRun(number))
+			}
+
+			Pullback(\.tabLifecycle.event.windowlessTabReleaseRetryStarted) { state, number in
+				guard state.tabUnloading.release != number else { return .none }
+
+				return .cancel(id: Cancellation.releaseRetryRun(number))
+			}
+
+			Pullback(\.tabLifecycle.event.windowlessTabsReleased) { state, value in
+				let (released, loaded, unloaded, now) = value
+				state.finishTabUnloadSweep(loaded: loaded, unloaded: unloaded, now: now)
+				state.tabUnloading.releasing.subtract(released)
 				state.tabUnloading.forgetAnswersOutsideReleasing()
-				return .cancel(id: Cancellation.releaseRetry)
+				let retry = state.tabUnloading.releaseRetries
+				guard
+					!state.tabUnloading.releasing.isEmpty,
+					retry < Self.releaseRetryDelays.count
+				else { return .none }
+
+				state.tabUnloading.releaseRetries += 1
+
+				// A cancel only reaches an effect whose task has started, so the wait reports in
+				// first, as a release does: a window opening or a newer release before it started
+				// has moved the number on and stops it before it sleeps.
+				let number = state.tabUnloading.release
+				return .run { @MainActor [clock] send in
+					send(.tabLifecycle(.event(.windowlessTabReleaseRetryStarted(number))))
+					guard !Task.isCancelled else { return }
+
+					try await clock.sleep(for: Self.releaseRetryDelays[retry])
+					send(.tabLifecycle(.releaseWindowlessTabs))
+				}
+				.cancellable(id: Cancellation.releaseRetryRun(number))
+				.cancellable(id: Cancellation.releaseRetry)
 			}
-
-			state.tabUnloading.release &+= 1
-			let number = state.tabUnloading.release
-			let tabs = Array(state.workspace.tabs.ids)
-			let answered = state.tabUnloading.answered.filter { due.contains($0.key) }
-			let release: Effect<Action> = .run { @MainActor [engine] send in
-
-				// As a sweep does: report in first, so a newer release stops this one.
-				send(.event(.windowlessTabReleaseStarted(number)))
-				guard !Task.isCancelled, engine.tabUnloadingIsAvailable() else { return }
-
-				let result = TabUnloadSweep.release(due, answered: answered, among: tabs, engine: engine)
-				send(.event(.windowlessTabsReleased(
-					released: result.released,
-					loaded: result.loaded,
-					unloaded: result.unloaded,
-					at: now
-				)))
-			}
-			.cancellable(id: Cancellation.releaseRun(number))
-			.cancellable(id: Cancellation.pendingRelease)
-
-			return .concatenate(
-				.cancel(id: Cancellation.pendingRelease),
-				.cancel(id: Cancellation.releaseRetry),
-				release
-			)
 		}
 
 		// A page that was still loading or opening while the release ran asks again once it
@@ -275,46 +384,6 @@ internal struct TabUnloading {
 			guard state.tabUnloading.releasing.contains(tabID) else { return .none }
 
 			return Self.restartPendingRelease(&state)
-		}
-
-		Pullback(\.event.windowlessTabReleaseStarted) { state, number in
-			guard state.tabUnloading.release != number else { return .none }
-
-			return .cancel(id: Cancellation.releaseRun(number))
-		}
-
-		Pullback(\.event.windowlessTabReleaseRetryStarted) { state, number in
-			guard state.tabUnloading.release != number else { return .none }
-
-			return .cancel(id: Cancellation.releaseRetryRun(number))
-		}
-
-		Pullback(\.event.windowlessTabsReleased) { state, value in
-			let (released, loaded, unloaded, now) = value
-			state.finishTabUnloadSweep(loaded: loaded, unloaded: unloaded, now: now)
-			state.tabUnloading.releasing.subtract(released)
-			state.tabUnloading.forgetAnswersOutsideReleasing()
-			let retry = state.tabUnloading.releaseRetries
-			guard
-				!state.tabUnloading.releasing.isEmpty,
-				retry < Self.releaseRetryDelays.count
-			else { return .none }
-
-			state.tabUnloading.releaseRetries += 1
-
-			// A cancel only reaches an effect whose task has started, so the wait reports in
-			// first, as a release does: a window opening or a newer release before it started
-			// has moved the number on and stops it before it sleeps.
-			let number = state.tabUnloading.release
-			return .run { @MainActor [clock] send in
-				send(.event(.windowlessTabReleaseRetryStarted(number)))
-				guard !Task.isCancelled else { return }
-
-				try await clock.sleep(for: Self.releaseRetryDelays[retry])
-				send(.releaseWindowlessTabs)
-			}
-			.cancellable(id: Cancellation.releaseRetryRun(number))
-			.cancellable(id: Cancellation.releaseRetry)
 		}
 	}
 }
@@ -651,12 +720,12 @@ extension AppFeature.State {
 			return .merge(
 				endsPictureInPicture,
 				.concatenate(
-					.send(.ui(.closePagePictureInPicture(focusesTab: false))),
-					.send(.releaseWindowlessTabs)
+					.send(.pictureInPicture(.ui(.closePagePictureInPicture(focusesTab: false)))),
+					.send(.tabLifecycle(.releaseWindowlessTabs))
 				)
 			)
 		}
-		return .merge(endsPictureInPicture, .send(.releaseWindowlessTabs))
+		return .merge(endsPictureInPicture, .send(.tabLifecycle(.releaseWindowlessTabs)))
 	}
 
 	/// Whether an open window's pane shows the tab.

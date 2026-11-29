@@ -11,6 +11,8 @@ import BrowserPageWaitClient
 import BrowserSurfaceClient
 import BrowserSiteIconClient
 import ChromiumEngine
+import ElementPicker
+import HiddenElementsStore
 
 extension ChromiumBrowserEngine {
 	// MARK: - Clients
@@ -215,57 +217,57 @@ extension ChromiumBrowserEngine {
 			guard let page = pages[id] else { return nil }
 			return runtime.extensionActionIcon(extensionID, on: page, scale: scale)
 		}
+		client.extensionPopupsWithoutTab = { [runtime] profileID in
+			runtime.extensionPopupsWithoutPage(in: profileID.rawValue).map { .init(id: $0.id, name: $0.name) }
+		}
+		client.openExtensionPopupWithoutTab = { [runtime] profileID, extensionID, placement throws(BrowserExtensionActionFailure) in
+			let native: ChromiumExtensionPopupPlacement = switch placement {
+			case let .anchored(point): .anchored(point)
+			case .centered: .centered
+			}
+			do throws(ChromiumExtensionActionFailure) {
+				try runtime.openExtensionPopupWithoutPage(extensionID, in: profileID.rawValue, placement: native)
+			} catch {
+				switch error {
+				case .unavailable: throw .unavailable
+				case .invalid: throw .invalid
+				case .refused: throw .refused
+				}
+			}
+		}
 		client.setExtensionPopupWindows = { [runtime] windows in
 			runtime.setExtensionPopupWindows(windows.map(Self.extensionPopupWindows))
 		}
-		client.elementHidingIsAvailable = { [runtime] in runtime.supportsElementHiding }
-		client.startElementPicker = { [self] id in
-			guard let page = pages[id] else { return false }
-			return runtime.startElementPicker(on: page)
-		}
+		client.elementHidingIsAvailable = { [self] in hiddenElementsStore != nil && runtime.supportsElementPicker }
 		client.hiddenElements = { [self] id in
-			guard let page = pages[id] else { return nil }
-			return await runtime.hiddenElements(on: page).map { BrowserHiddenElements(sites: $0.sites) }
+			guard let store = hiddenElementsStore, let profile = pageProfiles[id] else { return nil }
+			return BrowserHiddenElements(lines: store.lines(for: profile))
 		}
 		client.showHiddenElement = { [self] id, filter in
-			guard let page = pages[id] else { return false }
-			return runtime.showHiddenElement(filter, on: page)
-		}
-		client.elementPickerIsAvailable = { [runtime] in runtime.supportsElementPicker }
-		client.pickElement = { [self] id, accent in
-			guard let page = pages[id] else { return .unavailable }
-			let style = ChromiumElementPicker.Style(
-				accent: .init(red: accent.red, green: accent.green, blue: accent.blue),
-				onAccent: Self.onAccent(accent),
-				zoom: runtime.pageZoom(page) ?? 1,
-				reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-			)
-			return switch await runtime.pickElement(on: page, style: style) {
-			case .unavailable: .unavailable
-			case .closed: .closed
-			case let .hidden(filter): .hidden(filter: filter)
-			case let .refused(filter): .refused(filter: filter)
-			}
+			guard let store = hiddenElementsStore, let profile = pageProfiles[id] else { return false }
+			return store.remove(filter, from: profile)
 		}
 		client.hideElements = { [self] id, accent, cursor in
 			AsyncStream { continuation in
-				guard let page = pages[id] else {
+				guard
+					let page = pages[id],
+					let store = hiddenElementsStore,
+					let profile = pageProfiles[id]
+				else {
 					continuation.yield(.unavailable)
 					continuation.finish()
 					return
 				}
 
-				let style = ChromiumElementPicker.Style(
-					accent: .init(red: accent.red, green: accent.green, blue: accent.blue),
-					onAccent: Self.onAccent(accent),
-					zoom: runtime.pageZoom(page) ?? 1,
-					reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
-					keepsOpen: true
-				)
+				let style = ElementPicker.Style.hiding(accent: accent, zoom: runtime.pageZoom(page) ?? 1)
 				let task = Task { @MainActor [runtime] in
-					let opened = await runtime.hideElements(on: page, style: style, cursor: cursor()) { event in
-						continuation.yield(Self.hidingEvent(event))
-					}
+					let opened = await runtime.hideElements(
+						on: page,
+						style: style,
+						cursor: cursor(),
+						save: { store.add($0, to: profile) },
+						events: { continuation.yield(BrowserElementHidingEvent($0)) }
+					)
 					if !opened { continuation.yield(.unavailable) }
 					continuation.finish()
 				}
@@ -274,13 +276,7 @@ extension ChromiumBrowserEngine {
 		}
 		client.elementHidingCommand = { [self] id, command in
 			guard let page = pages[id] else { return false }
-			let engineCommand: ChromiumElementPicker.HidingCommand = switch command {
-			case let .unhide(filter): .unhide(filter)
-			case let .describe(filters): .describe(filters)
-			case let .listOpen(isOpen): .listOpen(isOpen)
-			case .close: .close
-			}
-			return runtime.sendHidingCommand(engineCommand, on: page)
+			return runtime.sendHidingCommand(command.picker, on: page)
 		}
 		client.pageZoom = { [self] id in pages[id].flatMap { runtime.pageZoom($0) } }
 		client.processTable = { [self] in
@@ -757,6 +753,12 @@ extension ChromiumBrowserEngine {
 				throw .failed
 			}
 		}
+		// Reading mode's scripts run in the developer world, with the app's own authorization
+		// (DEV-1028); the router sends a WebKit page's to its own world (DEV-1369).
+		let evaluateScript = client.evaluateScript
+		client.evaluateReaderScript = { id, script, maximumBytes, timeout throws(BrowserDeveloperFailure) in
+			try await evaluateScript(id, script, maximumBytes, timeout, { true })
+		}
 		client.evaluateTranslationScript = { [self] id, script, maximumBytes, timeout throws(BrowserDeveloperFailure) in
 			guard let page = pages[id] else { throw .stale }
 			guard runtime.supportsTranslationScripts else { throw .unavailable }
@@ -1203,39 +1205,6 @@ extension ChromiumBrowserEngine {
 		}
 	}
 
-	/// Text on the element picker's accent chip (DEV-1201): white or near black, whichever reads
-	/// better, as Arx's own text on an accent fill does.
-	/// Hide Element's mode's events as the client tells them (DEV-1298).
-	private static func hidingEvent(_ event: ChromiumElementPicker.HidingEvent) -> BrowserElementHidingEvent {
-		func element(_ description: ChromiumElementPicker.Description) -> BrowserHiddenElementDescription {
-			.init(label: description.label, kind: .init(script: description.kind))
-		}
-		return switch event {
-		case .opened: .opened
-		case let .hidden(filter, description): .hidden(filter: filter, element: element(description))
-		case let .refused(filter): .refused(filter: filter)
-		case let .target(box): .target(box)
-		case let .described(found): .described(found.mapValues { $0.map(element) })
-		case let .shown(filter, isVisible): .shown(filter: filter, isVisible: isVisible)
-		case let .key(key):
-			switch key {
-			case .escape: .key(.escape)
-			case .return: .key(.return)
-			case .undo: .key(.undo)
-			case .up: .key(.up)
-			case .down: .key(.down)
-			case .delete: .key(.delete)
-			}
-		}
-	}
-
-	private static func onAccent(_ accent: ChromePalette.RGB) -> ChromiumElementPicker.Style.Color {
-		let white = ChromePalette.RGB(red: 1, green: 1, blue: 1)
-		let dark = ChromePalette.RGB(red: 0.08, green: 0.08, blue: 0.1)
-		let text = accent.contrast(with: white) >= accent.contrast(with: dark) ? white : dark
-		return .init(red: text.red, green: text.green, blue: text.blue)
-	}
-
 	private static func developerFailure(_ failure: ChromiumDeveloperFailure) -> BrowserDeveloperFailure {
 		switch failure {
 		case .unavailable: .unavailable
@@ -1643,9 +1612,11 @@ extension ChromiumBrowserEngine {
 			)
 		}
 
-		service.performOutside = { [weak self] tabID, action in
-			self?.performOutsideMedia?(tabID, action) ?? false
+		service.performOutside = { [weak self] tabID, action, position in
+			self?.performOutsideMedia?(tabID, action, position) ?? false
 		}
+		service.readOutsidePosition = { [weak self] tabID in self?.outsideMediaPosition?(tabID) }
+		service.muteOutside = { [weak self] tabID, isMuted in self?.muteOutsideMedia?(tabID, isMuted) ?? false }
 		service.setOutside(outsideMedia)
 		service.start(events: runtime.mediaEvents(), activations: runtime.mediaActivations())
 		mediaService = service
@@ -1744,11 +1715,15 @@ extension ChromiumBrowserEngine {
 			attach: { [self] in attach($0, to: $1) },
 			detach: { [self] in detach($0) },
 			stage: { [self] in stage($0, in: $1) },
+			hasFrame: { [self] in hasFrame($0) },
 			release: { [self] id in
 				unmount(id)
 				hosts[id] = nil
 			},
 			focus: { [self] id in
+
+				// A page on its way out of its host never takes the keyboard back.
+				if pages[id]?.view.superview is BrowserLeavingPage { return }
 
 				// Typing in the page's docked DevTools stays there when its pane activates.
 				if

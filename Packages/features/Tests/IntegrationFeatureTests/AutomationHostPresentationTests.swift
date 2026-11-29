@@ -153,6 +153,19 @@ extension IntegrationFeatureTests {
 		expectNoDifference(state.automationPresentations(for: foreign, snapshots: loaded, now: Date(timeIntervalSince1970: 100)), [])
 		expectNoDifference(state.automationPresentations(for: request, snapshots: loaded, now: Date(timeIntervalSince1970: 200)), [])
 		#expect(state.peeks.count == 1) // Expiration never closes content.
+		// DEV-1428: each presentation is judged by its own profile's preset. Another reached
+		// profile on Read only doesn't hide a Peek in this one; this one on Read only does.
+		let work = Profile(id: .init(rawValue: UUID(98)), name: "Work")
+		state.workspace.profiles.append(work)
+		state.automationPreferences.clients[0].scopes.append(.profile(work.id))
+		state.automationPreferences.setPresetOverride(.readOnly, for: work.id)
+		var listing = request
+		listing.operation = .inventory(cursor: nil, limit: 10)
+		#expect(state.automationPresentations(for: listing, snapshots: loaded, now: Date(timeIntervalSince1970: 100)).count == 1)
+		state.automationPreferences.setPresetOverride(.readOnly, for: tab.profileID)
+		expectNoDifference(state.automationPresentations(for: listing, snapshots: loaded, now: Date(timeIntervalSince1970: 100)), [])
+		state.automationPreferences.setPresetOverride(nil, for: tab.profileID)
+
 		state.automationPreferences.clients[0].grantRevision = UUID(97)
 		expectNoDifference(state.automationPresentations(for: request, snapshots: loaded, now: Date(timeIntervalSince1970: 100)), [])
 	}
@@ -491,8 +504,8 @@ extension IntegrationFeatureTests {
 		}
 
 		// A delayed callback of a canceled MCP attempt carries a request ID the fence no longer holds.
-		await store.send(.event(.peekPromotionReady(UUID(91), .tab, automationRequestID: UUID(99)))).finish()
-		await store.send(.event(.peekReleased(UUID(91), automationRequestID: UUID(99)))).finish()
+		await store.send(.peekPresentation(.event(.peekPromotionReady(UUID(91), .tab, automationRequestID: UUID(99))))).finish()
+		await store.send(.peekPresentation(.event(.peekReleased(UUID(91), automationRequestID: UUID(99))))).finish()
 
 		expectNoDifference(store.peeks.map(\.id), [UUID(91)])
 		expectNoDifference(store.workspace, state.workspace)

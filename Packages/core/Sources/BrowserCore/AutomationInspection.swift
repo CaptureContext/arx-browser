@@ -259,19 +259,40 @@ public struct PageInspectionSnapshot: Codable, Equatable, Sendable {
 	}
 }
 
+/// What a page asks of the person before an agent can go on (DEV-1377): a sign-in field, a code
+/// or a captcha the page shows now. Read without any field's value; the agent's answer is a sign-in
+/// tool, never typing a secret.
+public enum AutomationPageNeed: String, Codable, CaseIterable, Hashable, Sendable {
+	/// A password field: `browser_password_sign_in` with a password the person saved, or
+	/// `browser_sign_in` to hand it to them.
+	case password
+
+	/// A one-time or verification code field: the person's to fill, through `browser_sign_in`.
+	case oneTimeCode
+
+	/// A captcha: the person's to solve, through `browser_sign_in`.
+	case captcha
+}
+
 public struct AutomationInspectionResult: Codable, Equatable, Sendable {
 	public var request: AutomationInspectionRequest
 	public var source: PageInspectionSource
 	public var snapshot: PageInspectionSnapshot
 
+	/// What the page asks of the person, read with the main frame's first window (DEV-1377); nil
+	/// when it wasn't read, empty when the page asks nothing.
+	public var needs: [AutomationPageNeed]?
+
 	public init(
 		request: AutomationInspectionRequest,
 		source: PageInspectionSource,
-		snapshot: PageInspectionSnapshot
+		snapshot: PageInspectionSnapshot,
+		needs: [AutomationPageNeed]? = nil
 	) {
 		self.request = request
 		self.source = source
 		self.snapshot = snapshot
+		self.needs = needs
 	}
 
 	public func validate() throws {

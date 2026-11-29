@@ -45,7 +45,6 @@ public struct SettingsView: View {
 
 	public let organization: BrowserOrganization
 	public let shortcuts: [SettingsShortcut]
-	public let openAutomation: () -> Void
 	public let exportArchive: () -> Void
 	public let exportBookmarks: () -> Void
 	public let browserDataExport: SettingsBrowserDataExport
@@ -64,6 +63,10 @@ public struct SettingsView: View {
 	/// The built-in assistant's chat settings, supplied by the app, which owns the chats.
 	public let assistant: AnyView?
 
+	/// Settings › MCP's sections and pages, supplied by the app, which owns the MCP server and
+	/// its clients (DEV-1435).
+	public let agents: SettingsAgents?
+
 	/// The space in front and recent spaces, so Air Traffic Control's tester matches real routing.
 	public let routingContext: SettingsRoutingContext
 
@@ -77,9 +80,11 @@ public struct SettingsView: View {
 	@SwiftUI.State
 	private var resultSelection: Int
 
-	/// Whether a page itself has focus, rather than a control on it, so ← goes back.
+	/// The page that has focus, so ← goes back from it. It stays while a field on the page is
+	/// edited, which `TextInputState.editingText` tells apart. A page over another page, such as
+	/// a client's over Clients, has its own.
 	@FocusState
-	private var isPageFocused: Bool
+	private var focusedPage: SettingsPage?
 
 	/// The pane's scroll while a page covers it, so Back returns to it (`SettingsScrollRestore`).
 	@SwiftUI.State
@@ -93,7 +98,6 @@ public struct SettingsView: View {
 		store: StoreOf<SettingsFeature>,
 		organization: BrowserOrganization = .init(),
 		shortcuts: [SettingsShortcut] = [],
-		openAutomation: @escaping () -> Void = {},
 		exportArchive: @escaping () -> Void = {},
 		exportBookmarks: @escaping () -> Void = {},
 		browserDataExport: SettingsBrowserDataExport = .init(),
@@ -103,6 +107,7 @@ public struct SettingsView: View {
 		onboardingSteps: [OnboardingStep] = [],
 		openOnboarding: @escaping (OnboardingStep?) -> Void = { _ in },
 		assistant: AnyView? = nil,
+		agents: SettingsAgents? = nil,
 		routingContext: SettingsRoutingContext = .init(),
 		searchQuery: String = "",
 		isPaneSearchExpanded: Bool = false
@@ -110,7 +115,6 @@ public struct SettingsView: View {
 		self.store = store
 		self.organization = organization
 		self.shortcuts = shortcuts
-		self.openAutomation = openAutomation
 		self.exportArchive = exportArchive
 		self.exportBookmarks = exportBookmarks
 		self.browserDataExport = browserDataExport
@@ -120,6 +124,7 @@ public struct SettingsView: View {
 		self.onboardingSteps = onboardingSteps
 		self.openOnboarding = openOnboarding
 		self.assistant = assistant
+		self.agents = agents
 		self.routingContext = routingContext
 		self._categoryQuery = .init(initialValue: searchQuery)
 		self.isPaneSearchExpanded = isPaneSearchExpanded
@@ -140,12 +145,12 @@ public struct SettingsView: View {
 		.ignoresSafeArea(.container, edges: .top)
 		.onChange(of: location) { old, new in navigated(from: old, to: new) }
 		.overlay(alignment: .bottom) {
-			if let error = store.organizationError, !store.organizationEditorIsPresented {
+			if let error = store.organization.organizationError, !store.organization.organizationEditorIsPresented {
 				Text(error).foregroundStyle(.red).padding()
 			}
 		}
-		.sheet(isPresented: $store.organizationEditorIsPresented.sending(\.ui.organizationEditorPresented)) {
-			OrganizationEditorView(store: store, organization: organization)
+		.sheet(isPresented: $store.organization.organizationEditorIsPresented.sending(\.organization.ui.organizationEditorPresented)) {
+			OrganizationEditorView(store: store.scope(state: \.organization, action: \.organization), organization: organization)
 				.settingsControls()
 		}
 		.sheet(
@@ -154,16 +159,19 @@ public struct SettingsView: View {
 				set: { if !$0 { store.send(.extensions(.ui(.dismiss))) } }
 			)
 		) {
-			ExtensionsView(store: store.scope(state: \.extensions, action: \.extensions))
+			ExtensionsView(
+				store: store.scope(state: \.extensions, action: \.extensions),
+				icon: SettingsCategory.profiles.headerIcon(row: .extensions)
+			)
 				.settingsControls()
 		}
 		.sheet(
 			isPresented: Binding(
-				get: { store.savedPasswords != nil },
-				set: { store.send(.ui(.savedPasswordsPresented($0))) }
+				get: { store.profileData.savedPasswords != nil },
+				set: { store.send(.profileData(.ui(.savedPasswordsPresented($0)))) }
 			)
 		) {
-			if let passwords = store.scope(state: \.savedPasswords, action: \.savedPasswords) {
+			if let passwords = store.scope(state: \.profileData.savedPasswords, action: \.profileData.savedPasswords) {
 				SavedPasswordsView(
 					store: passwords,
 					agentSignInSites: agentSignInSites.filter { $0.profileID == passwords.profileID },
@@ -174,40 +182,49 @@ public struct SettingsView: View {
 		}
 		.sheet(
 			isPresented: Binding(
-				get: { store.autofillData != nil },
-				set: { store.send(.ui(.autofillPresented($0))) }
+				get: { store.profileData.autofillData != nil },
+				set: { store.send(.profileData(.ui(.autofillPresented($0)))) }
 			)
 		) {
-			if let autofill = store.scope(state: \.autofillData, action: \.autofillData) {
+			if let autofill = store.scope(state: \.profileData.autofillData, action: \.profileData.autofillData) {
 				AutofillDataView(store: autofill)
 					.settingsControls()
 			}
 		}
 		.sheet(
 			isPresented: Binding(
-				get: { store.siteSettings != nil },
-				set: { store.send(.ui(.siteSettingsPresented($0))) }
+				get: { store.profileData.siteSettings != nil },
+				set: { store.send(.profileData(.ui(.siteSettingsPresented($0)))) }
 			)
 		) {
-			if let siteSettings = store.scope(state: \.siteSettings, action: \.siteSettings) {
+			if let siteSettings = store.scope(state: \.profileData.siteSettings, action: \.profileData.siteSettings) {
 				SiteSettingsView(store: siteSettings)
 					.settingsControls()
 			}
 		}
 		.sheet(
 			isPresented: Binding(
-				get: { store.clearBrowsingData != nil },
-				set: { store.send(.ui(.clearBrowsingDataPresented($0))) }
+				get: { store.profileData.clearBrowsingData != nil },
+				set: { store.send(.profileData(.ui(.clearBrowsingDataPresented($0)))) }
 			)
 		) {
-			if let clearBrowsingData = store.scope(state: \.clearBrowsingData, action: \.clearBrowsingData) {
+			if let clearBrowsingData = store.scope(state: \.profileData.clearBrowsingData, action: \.profileData.clearBrowsingData) {
 				ClearBrowsingDataView(store: clearBrowsingData)
 					.settingsControls()
 			}
 		}
 		.font(SettingsTypography.body)
 		.settingsControls()
-		.background(Color(nsColor: .windowBackgroundColor))
+		// Its soft edges copy the see-through window, as the sidebar's do.
+		.environment(\.browserChromeIsSeeThrough, SettingsBarStyle.isTranslucent)
+		.background {
+			// The window material and the chrome's color, as the browser window's (25 Nov 2026).
+			if SettingsBarStyle.isTranslucent {
+				BrowserChromeBackground(textured: true, isTranslucent: true).ignoresSafeArea()
+			} else {
+				Color(nsColor: .windowBackgroundColor)
+			}
+		}
 		.frame(width: SettingsWindowSize.width, height: SettingsWindowSize.height)
 		.sheet(item: $store.panel.sending(\.ui.panelPresented)) { panel in
 			SettingsDetailView(store: store, panel: panel)
@@ -246,13 +263,15 @@ public struct SettingsView: View {
 			// The categories scroll under the search, which stays put, and fade out
 			// softly beneath it. The scroll view spans the whole sidebar, from the window's
 			// top edge under the window controls (DEV-782, DEV-790).
-			.arxScrollBar(background: SettingsBarStyle.sidebarBackground) {
+			.arxScrollBar(background: SettingsBarStyle.sidebarBarBackground) {
 				BrowserSearchField(
 					placeholder: String.localized(.appUI.spaceIcon.search),
 					query: $categoryQuery
 				)
-				.onKeyPress(.downArrow) { moveResultSelection(by: 1, proxy: proxy) }
-				.onKeyPress(.upArrow) { moveResultSelection(by: -1, proxy: proxy) }
+
+				// ↑ and ↓ pick an input method's candidate while it composes (DEV-1419).
+				.onKeyPress(.downArrow, unless: .composingText) { moveResultSelection(by: 1, proxy: proxy) }
+				.onKeyPress(.upArrow, unless: .composingText) { moveResultSelection(by: -1, proxy: proxy) }
 				.onSubmit { chooseSelectedResult() }
 				.padding(.horizontal, 12)
 
@@ -264,7 +283,7 @@ public struct SettingsView: View {
 		}
 		.frame(width: SettingsWindowSize.sidebarWidth)
 		.frame(maxHeight: .infinity, alignment: .top)
-		.background(SettingsBarStyle.sidebarBackground)
+		.background(SettingsBarStyle.sidebarSurface)
 	}
 
 	@ViewBuilder
@@ -375,8 +394,7 @@ public struct SettingsView: View {
 	/// a raised capsule that expands into a wide field (DEV-782). Profiles keeps its "+" there.
 	private var navigationBar: some View {
 		ArxHeaderBar(
-			.none,
-			icon: ArxHeaderBarIcon(glyph: store.category.glyph, tint: store.category.tint),
+			icon: store.category.headerIcon,
 			title: store.category.title,
 			subtitle: store.category.detail,
 			height: SettingsMetrics.navigationBarHeight
@@ -396,9 +414,9 @@ public struct SettingsView: View {
 	/// the built-in bangs' search on the bar's trailing edge (DEV-782), and a list's page its "+".
 	private func subpageBar(_ page: SettingsPage) -> some View {
 		SettingsNavigationBar(
-			.back { store.send(.ui(.pagePresented(nil))) },
+			back: { store.send(.ui(.pagePresented(page.parent))) },
 			title: pageTitle(page),
-			trail: [page.category.title],
+			trail: pageTrail(page),
 			height: SettingsMetrics.navigationBarHeight
 		) {
 			SettingsToolbarAddButton(
@@ -410,8 +428,8 @@ public struct SettingsView: View {
 				ArxHeaderSearch(
 					String.localized(.appUI.search.bundledSearch),
 					query: Binding(
-						get: { store.bangQuery },
-						set: { store.send(.ui(.bangQueryChanged($0))) }
+						get: { store.searchShortcutsPage.bangQuery },
+						set: { store.send(.searchShortcutsPage(.ui(.bangQueryChanged($0)))) }
 					),
 					isExpanded: isPaneSearchExpanded
 				)
@@ -431,8 +449,8 @@ public struct SettingsView: View {
 			ArxHeaderSearch(
 				String.localized(.appUI.settings.shortcutSearch),
 				query: Binding(
-					get: { store.shortcutQuery },
-					set: { store.send(.ui(.shortcutQueryChanged($0))) }
+					get: { store.shortcuts.shortcutQuery },
+					set: { store.send(.shortcuts(.ui(.shortcutQueryChanged($0)))) }
 				),
 				isExpanded: isPaneSearchExpanded
 			)
@@ -440,47 +458,80 @@ public struct SettingsView: View {
 		}
 	}
 
-	/// A page inside a pane replaces it under a Back bar; every pane scrolls whole.
-	@ViewBuilder
+	/// A page inside a pane slides in over it under a Back bar, and a swipe takes it back
+	/// (DEV-1388); every pane scrolls whole.
+	///
+	/// A page with a parent, such as a client's under MCP › Clients, slides in over its parent
+	/// the same way, one stack inside the other; only the page in front takes the swipe.
 	private var detail: some View {
-		if let page = store.page, page.category == store.category {
-			ScrollView {
-				pageContent(page)
-					.frame(maxWidth: 620, alignment: .leading)
-					.padding(.horizontal, 24)
-					.padding(.top, SettingsMetrics.contentTopInset)
-					.padding(.bottom, 16)
-					.frame(maxWidth: .infinity)
+		let page: SettingsPage? = store.page.flatMap { $0.category == store.category ? $0 : nil }
+		return SettingsPageStack(
+			page: page.map { $0.parent ?? $0 },
+			goBack: { store.send(.ui(.pagePresented(nil))) },
+			swipes: page?.parent == nil,
+			pane: { paneLayer },
+			page: { base in
+				SettingsPageStack(
+					page: page.flatMap { $0.parent == base ? $0 : nil },
+					goBack: { store.send(.ui(.pagePresented(base))) },
+					pane: { pageLayer(base) },
+					page: { child in pageLayer(child) }
+				)
 			}
-			.arxScrollBar(background: SettingsBarStyle.background) { subpageBar(page) }
+		)
+	}
 
-			// ← goes back once a row was opened from the keyboard, like ⌘[ on the Back tile; a
-			// field that has focus keeps its arrows.
-			.focusable()
-			.focusEffectDisabled()
-			.focused($isPageFocused)
-			.onKeyPress(.leftArrow) {
-				guard isPageFocused else { return .ignored }
-
-				store.send(.ui(.pagePresented(nil)))
-				return .handled
-			}
-			.onAppear { isPageFocused = true }
-			.id(page)
-
-		} else {
-			ScrollViewReader { proxy in
-				paneScrollView
-					.task(id: store.highlightedAnchor) {
-						guard let anchor = store.highlightedAnchor else { return }
-
-						// Once the pane has laid out, in case the result switched panes.
-						try? await Task.sleep(for: .milliseconds(60))
-						withAnimation(.smooth) { proxy.scrollTo(anchor, anchor: anchor.scrollAlignment) }
-					}
-			}
-			.environment(\.settingsHighlightedAnchor, store.highlightedAnchor)
+	private func pageLayer(_ page: SettingsPage) -> some View {
+		ScrollView {
+			pageContent(page)
+				.frame(maxWidth: 620, alignment: .leading)
+				.padding(.horizontal, 24)
+				.padding(.top, SettingsMetrics.contentTopInset)
+				.padding(.bottom, 16)
+				.frame(maxWidth: .infinity)
 		}
+		.arxScrollBar(background: SettingsBarStyle.paneBarBackground) {
+			subpageBar(page)
+				.environment(\.settingsCanAddAgentClient, agents?.canAddClient ?? false)
+		}
+
+		// ← goes back once a row was opened from the keyboard, like ⌘[ on the Back tile. A field
+		// being edited keeps its arrows: the page's focus state stays true while a field inside
+		// it has the keys, and this runs before the field's editor, so AppKit is asked (DEV-1419).
+		.focusable()
+		.focusEffectDisabled()
+		.focused($focusedPage, equals: page)
+		.onKeyPress(.leftArrow, unless: .editingText) {
+			guard focusedPage == page else { return .ignored }
+
+			store.send(.ui(.pagePresented(page.parent)))
+			return .handled
+		}
+		.onAppear { focusedPage = page }
+
+		// Back from a page over this one gives this one the keys again.
+		.onChange(of: store.page) { _, current in
+			if current == page { focusedPage = page }
+		}
+		.id(page)
+	}
+
+	private var paneLayer: some View {
+		ScrollViewReader { proxy in
+			paneScrollView
+				.task(id: store.highlightedAnchor) {
+					guard let anchor = store.highlightedAnchor else { return }
+
+					// Once the pane has laid out, in case the result switched panes.
+					try? await Task.sleep(for: .milliseconds(60))
+					withAnimation(.smooth) { proxy.scrollTo(anchor, anchor: anchor.scrollAlignment) }
+				}
+
+
+				// Shortcuts' list scrolls a row in when the arrows move to it (DEV-1416).
+				.environment(\.settingsPaneScrollProxy, proxy)
+		}
+		.environment(\.settingsHighlightedAnchor, store.highlightedAnchor)
 	}
 
 	private var location: SettingsLocation {
@@ -500,16 +551,27 @@ public struct SettingsView: View {
 		}
 	}
 
-	/// A profile's page is titled with its name.
+	/// A profile's page is titled with its name, and a client's with the client's.
 	private func pageTitle(_ page: SettingsPage) -> String {
-		guard
-			page == .profile,
-			let profile = organization.profiles[id: store.selectedProfileID]
-		else {
-			return page.title
-		}
+		switch page {
+		case .profile:
+			organization.profiles[id: store.selectedProfileID]?.name ?? page.title
 
-		return profile.name
+		case .agentClient:
+			store.selectedAgentClientID.flatMap { agents?.clientName($0) } ?? page.title
+
+		default:
+			page.title
+		}
+	}
+
+	/// The way to a page, under its title: its pane, and the page it's inside, if any.
+	/// Acknowledgments says what the page is instead of its pane's name.
+	private func pageTrail(_ page: SettingsPage) -> [String] {
+		if page == .acknowledgments {
+			return [String.localized(.appUI.settings.acknowledgments.caption)]
+		}
+		return [page.category.title] + (page.parent.map { [$0.title] } ?? [])
 	}
 
 	private var paneScrollView: some View {
@@ -524,27 +586,50 @@ public struct SettingsView: View {
 			.frame(maxWidth: .infinity, alignment: .top)
 		}
 
+		// Shortcuts' panel stays beside its list while the list scrolls (DEV-1416).
+		.overlay(alignment: .top) { shortcutPanel }
+
 		// Back from a page starts the pane where it was (`SettingsScrollRestore`).
 		.settingsPaneScroll($paneScroll, category: store.category, reading: paneOffset)
 
 		// No opaque bar and no divider: rows blur under the bar's soft edge (DEV-790, DEV-807).
-		.arxScrollBar(background: SettingsBarStyle.background) { navigationBar }
+		.arxScrollBar(background: SettingsBarStyle.paneBarBackground) { navigationBar }
 		.id(store.category)
+	}
+
+	/// The panel on the trailing side of Shortcuts' content column, where its list leaves room.
+	@ViewBuilder
+	private var shortcutPanel: some View {
+		if store.category == .shortcuts {
+			SettingsShortcutPanel(
+				store: store.scope(state: \.shortcuts, action: \.shortcuts),
+				globalShortcutMessage: store.links.globalShortcutMessage
+			)
+			.frame(maxWidth: 620, alignment: .topTrailing)
+			.padding(.horizontal, 24)
+			.padding(.top, SettingsMetrics.contentTopInset)
+			.padding(.bottom, 16)
+			.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+		}
 	}
 
 	@ViewBuilder
 	private var pane: some View {
 		switch store.category {
-		case .arx: arxPane
+		case .arx:
+			SettingsArxPane(store: store.scope(state: \.arx, action: \.arx), organization: organization) {
+				pageRow(.acknowledgments)
+			}
 		case .general: generalPane
 		case .profiles: SettingsProfilesView(store: store, organization: organization)
 		case .sync: syncPane
 		case .assistant: assistantPane
 		case .links: linksPane
-		case .shortcuts: SettingsShortcutsView(store: store, shortcuts: shortcuts)
-		case .appearance: appearancePane
-		case .privacy: privacyPane
-		case .developer: developerPane
+		case .shortcuts: SettingsShortcutsView(store: store.scope(state: \.shortcuts, action: \.shortcuts), shortcuts: shortcuts)
+		case .appearance: SettingsAppearancePane(store: store.scope(state: \.appearance, action: \.appearance))
+		case .privacy: SettingsPrivacyPane(store: store.scope(state: \.privacy, action: \.privacy))
+		case .agents: agentsPane
+		case .developer: SettingsDeveloperPane(store: store.scope(state: \.developer, action: \.developer), shortcuts: shortcuts)
 		case .advanced: advancedPane
 		case .experimental: experimentalPane
 		}

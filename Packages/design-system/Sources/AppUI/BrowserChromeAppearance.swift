@@ -41,19 +41,26 @@ extension EnvironmentValues {
 	@Entry
 	public var browserAccentIsEnabled: Bool = false
 
+	/// Whether the chrome is a private window's, which dims every surface near black
+	/// (`ChromePalette.privateDimming`).
+	@Entry
+	public var browserChromeIsPrivate: Bool = false
+
 	/// A surface's two stops: the site's color adjusted for legibility while the chrome matches the
 	/// site, the tint's otherwise.
 	internal func browserChromePalette(_ surface: ChromePalette.Surface) -> ChromePalette {
 		let isDark = colorScheme == .dark
-		guard let site = browserChromeSiteColor else {
-			return ChromePalette(tint: browserChromeTint, surface: surface, isDark: isDark)
+		let palette = if let site = browserChromeSiteColor {
+			ChromePalette(
+				site: site,
+				surface: surface,
+				isDark: isDark,
+				increasedContrast: colorSchemeContrast == .increased
+			)
+		} else {
+			ChromePalette(tint: browserChromeTint, surface: surface, isDark: isDark)
 		}
-		return ChromePalette(
-			site: site,
-			surface: surface,
-			isDark: isDark,
-			increasedContrast: colorSchemeContrast == .increased
-		)
+		return browserChromeIsPrivate ? palette.dimmed(by: ChromePalette.privateDimming) : palette
 	}
 }
 
@@ -176,12 +183,58 @@ public struct BrowserAccentMix: ShapeStyle {
 	}
 }
 
-/// `BrowserTheme.selection` composited over the middle of the sidebar's gradient into one opaque
-/// color, as the translucent fill reads over the chrome, without the chrome's grain behind it.
+/// The selected row's and the open favorite's fill.
+///
+/// Over solid chrome it's `BrowserTheme.selection` composited over the middle of the sidebar's
+/// gradient into one opaque color, as the translucent fill reads over the chrome, without the
+/// chrome's grain behind it. Over see-through chrome (DEV-1390) that opaque color was a slab in a
+/// window that lets the desktop through everywhere else, so there it's the same color, partly
+/// see-through: `BrowserMetrics.Row.seeThroughSelectedOpacity` of it at intensity 0, and solid
+/// again as the tint makes the chrome solid (`browserChromeSeeThroughShare`). The same color
+/// or a darker one, never a white lift, so the title on it is never harder to read than on the
+/// opaque fill or on the bare chrome, whichever is worse, over any desktop.
 public struct BrowserSelectionFill: ShapeStyle {
-	public init() {}
+	/// What the fill is behind. The two differ only over see-through chrome in dark appearance
+	/// (29 Nov 2026): a favorite's tile is thinner, and a row is darker than the chrome.
+	public enum Surface: Sendable {
+		/// A tab's, folder's or split's row in the sidebar's list.
+		case row
+
+		/// An open favorite's tile.
+		case tile
+	}
+
+	private let surface: Surface
+
+	public init(_ surface: Surface = .row) {
+		self.surface = surface
+	}
 
 	public func resolve(in environment: EnvironmentValues) -> Color.Resolved {
+		var fill: Color.Resolved = Self.solid(in: environment)
+		let share: Double = environment.browserChromeSeeThroughShare
+		guard share > 0 else { return fill }
+
+		let isDark: Bool = environment.colorScheme == .dark
+		let seeThrough: Double = switch surface {
+		case .row: BrowserMetrics.Row.seeThroughSelectedOpacity(isDark: isDark)
+		case .tile: BrowserMetrics.Row.seeThroughSelectedTileOpacity(isDark: isDark)
+		}
+		fill.opacity = Float(1 - share * (1 - seeThrough))
+
+		// A dark row is darker than the chrome it's on, as far as the chrome is see-through:
+		// at the opaque fill's own grey it barely parted from a dark window material.
+		if isDark, surface == .row {
+			let kept = Float(1 - share * BrowserMetrics.Row.seeThroughSelectedDarkening)
+			fill.red *= kept
+			fill.green *= kept
+			fill.blue *= kept
+		}
+		return fill
+	}
+
+	/// The opaque fill, which solid chrome always has.
+	private static func solid(in environment: EnvironmentValues) -> Color.Resolved {
 		let palette = environment.browserChromePalette(.sidebar)
 		let selection = BrowserTheme.selection.resolve(in: environment)
 		let alpha = Double(selection.opacity)
@@ -200,6 +253,73 @@ public struct BrowserSelectionFill: ShapeStyle {
 			red: over(palette.top.red, palette.bottom.red, selection.red),
 			green: over(palette.top.green, palette.bottom.green, selection.green),
 			blue: over(palette.top.blue, palette.bottom.blue, selection.blue)
+		)
+	}
+}
+
+/// The hairline around a selected row over see-through chrome (DEV-1390): the see-through fill
+/// casts a fainter shadow, so this holds its edge over a busy desktop. Clear over solid chrome,
+/// where the opaque fill and its shadow do.
+public struct BrowserSelectionEdge: ShapeStyle {
+	public init() {}
+
+	public func resolve(in environment: EnvironmentValues) -> Color.Resolved {
+		let opacity: Double = BrowserMetrics.Row.seeThroughSelectedEdgeOpacity(isDark: environment.colorScheme == .dark)
+		return BrowserTheme.text
+			.opacity(opacity * environment.browserChromeSeeThroughShare)
+			.resolve(in: environment)
+	}
+}
+
+extension EnvironmentValues {
+	/// How much of what's behind the window the chrome under this lets through, `0 ... 1`
+	/// (DEV-1390): nothing unless the chrome is see-through (`browserChromeIsSeeThrough`), and
+	/// nothing in full screen or with Reduce Transparency or Increase Contrast, which keep it
+	/// solid. Otherwise what `BrowserChromeBackground` leaves of it: all at intensity 0, none
+	/// from `TranslucentChrome.solidIntensity`, a private window's floor, and a matched site's
+	/// color at the window materials' `siteColorOpacity`.
+	internal var browserChromeSeeThroughShare: Double {
+		BrowserChromeSeeThrough.share(
+			isSeeThrough: browserChromeIsSeeThrough,
+			isFullScreen: browserWindowIsFullScreen,
+			reduceTransparency: accessibilityReduceTransparency,
+			increaseContrast: colorSchemeContrast == .increased,
+			intensity: browserChromeTint.intensity,
+			isPrivate: browserChromeIsPrivate,
+			siteColorOpacity: browserChromeSiteColor == nil ? nil : browserWindowMaterials.siteColorOpacity
+		)
+	}
+}
+
+/// `EnvironmentValues.browserChromeSeeThroughShare`, from plain values.
+internal enum BrowserChromeSeeThrough {
+	/// - Parameters:
+	///   - intensity: The chrome tint's.
+	///   - siteColorOpacity: How solid a matched site's color lies over the material, or nil
+	///     while the chrome doesn't match the site.
+	internal static func share(
+		isSeeThrough: Bool,
+		isFullScreen: Bool,
+		reduceTransparency: Bool,
+		increaseContrast: Bool,
+		intensity: Double,
+		isPrivate: Bool,
+		siteColorOpacity: Double?
+	) -> Double {
+		guard
+			isSeeThrough,
+			!isFullScreen,
+			!reduceTransparency,
+			!increaseContrast
+		else { return 0 }
+
+		if let siteColorOpacity { return 1 - min(max(siteColorOpacity, 0), 1) }
+		return 1 - TranslucentChrome.opacity(
+			intensity: intensity,
+			isEnabled: true,
+			reduceTransparency: false,
+			increaseContrast: false,
+			minimum: isPrivate ? TranslucentChrome.privateMinimumOpacity : TranslucentChrome.minimumOpacity
 		)
 	}
 }
@@ -298,10 +418,17 @@ public struct BrowserChromeBackground: View {
 	@Environment(\.browserChromeInherited)
 	private var inherited
 
+	@Environment(\.browserChromeIsPrivate)
+	private var isPrivate
+
+	@Environment(\.browserWindowMaterials)
+	private var windowMaterials
+
 	@State
 	private var isFullScreen: Bool = false
 
 	private let isTranslucent: Bool
+	private let blending: WindowMaterialBlending
 
 	/// - Parameters:
 	///   - textured: True for a window's background or a picture of one; false for a surface
@@ -309,12 +436,17 @@ public struct BrowserChromeBackground: View {
 	///   - isTranslucent: Whether it lets what's behind the window through, as the browser
 	///     window's own chrome does with `TranslucentChrome`'s feature flag on. Off, it's solid, as
 	///     it always was.
+	///   - blending: What the window material samples while it's translucent: the desktop
+	///     behind a window's own background, or the window's content under a surface floating
+	///     over it.
 	public init(
 		textured: Bool,
-		isTranslucent: Bool = false
+		isTranslucent: Bool = false,
+		blending: WindowMaterialBlending = .behindWindow
 	) {
 		self.isTextured = textured
 		self.isTranslucent = isTranslucent
+		self.blending = blending
 	}
 
 	public var body: some View {
@@ -326,9 +458,6 @@ public struct BrowserChromeBackground: View {
 				ChromeGradientLayer(stops: .init(palette))
 				fill
 			}
-				.overlay {
-					if isTextured { FilmGrain(style: grain) }
-				}
 				.overlay { revealLayers }
 				.compositingGroup()
 				.modifier(ChromeRevealOpacity(
@@ -337,8 +466,14 @@ public struct BrowserChromeBackground: View {
 					selectedSpace: transitionKey,
 					opacity: revealOpacity
 				))
+
+				// Over the faded color, so a tint without color still has its texture.
+				.overlay {
+					if isTextured { FilmGrain(style: grain) }
+				}
 				.background {
-					if blursBehindWindow { ChromeBehindWindowBlur() }
+					// The window material (25 Nov 2026): the system's blur as chosen, and its veil.
+					if blursBehindWindow { WindowMaterialBackground(blending: blending) }
 				}
 				.background {
 					BrowserFullScreenObserver { isFullScreen in
@@ -379,7 +514,7 @@ public struct BrowserChromeBackground: View {
 
 	/// How solid a space's chrome is, for the translucent chrome to follow a swipe too.
 	private var revealOpacity: (UUID) -> Double? {
-		{ [chromeReveal, inherited, isTranslucent, isFullScreen, reduceTransparency, contrast] space in
+		{ [chromeReveal, inherited, isTranslucent, isFullScreen, reduceTransparency, contrast, minimumOpacity] space in
 			guard
 				let inherited,
 				let override = chromeReveal?.appearance(space)
@@ -388,9 +523,16 @@ public struct BrowserChromeBackground: View {
 				intensity: inherited.look(of: override).appearance.tint.intensity,
 				isEnabled: isTranslucent && !isFullScreen,
 				reduceTransparency: reduceTransparency,
-				increaseContrast: contrast == .increased
+				increaseContrast: contrast == .increased,
+				minimum: minimumOpacity
 			)
 		}
+	}
+
+	/// The color's opacity at intensity 0: none, or a private window's floor, which keeps it
+	/// near black.
+	private var minimumOpacity: Double {
+		isPrivate ? TranslucentChrome.privateMinimumOpacity : TranslucentChrome.minimumOpacity
 	}
 
 	/// A space selected as the sidebar lands on it is already drawn, by the layers that
@@ -417,11 +559,16 @@ public struct BrowserChromeBackground: View {
 	/// solid, as the page's color stands for the page; so does full screen, with nothing behind
 	/// the window but the OS workspace's black.
 	private var opacity: Double {
-		TranslucentChrome.opacity(
+		// A matched site's color lies over the material at its own opacity (25 Nov 2026).
+		if siteColor != nil, isTranslucent, !isFullScreen, !reduceTransparency, contrast != .increased {
+			return windowMaterials.siteColorOpacity
+		}
+		return TranslucentChrome.opacity(
 			intensity: tint.intensity,
 			isEnabled: isTranslucent && siteColor == nil && !isFullScreen,
 			reduceTransparency: reduceTransparency,
-			increaseContrast: contrast == .increased
+			increaseContrast: contrast == .increased,
+			minimum: minimumOpacity
 		)
 	}
 
@@ -431,15 +578,17 @@ public struct BrowserChromeBackground: View {
 	}
 
 	private var palette: ChromePalette {
-		guard let siteColor else {
-			return ChromePalette(tint: tint, surface: .sidebar, isDark: colorScheme == .dark)
+		let palette = if let siteColor {
+			ChromePalette(
+				site: siteColor,
+				surface: .sidebar,
+				isDark: colorScheme == .dark,
+				increasedContrast: contrast == .increased
+			)
+		} else {
+			ChromePalette(tint: tint, surface: .sidebar, isDark: colorScheme == .dark)
 		}
-		return ChromePalette(
-			site: siteColor,
-			surface: .sidebar,
-			isDark: colorScheme == .dark,
-			increasedContrast: contrast == .increased
-		)
+		return isPrivate ? palette.dimmed(by: ChromePalette.privateDimming) : palette
 	}
 }
 
@@ -530,29 +679,6 @@ private struct ChromeRevealOpacity: ViewModifier {
 		let lower: Double = solid(reveal.lower)
 		guard reveal.upper != nil else { return lower }
 		return lower + (solid(reveal.upper) - lower) * Double(reveal.fraction)
-	}
-}
-
-/// What's behind the window, blurred, under the translucent chrome (DEV-1286), so text on it
-/// stays readable over a busy desktop. It follows the window's active state, as AppKit's own
-/// window backgrounds do.
-private struct ChromeBehindWindowBlur: NSViewRepresentable {
-	fileprivate func makeNSView(context: Context) -> BlurView {
-		let view = BlurView()
-		view.blendingMode = .behindWindow
-		view.material = .underWindowBackground
-		view.state = .followsWindowActiveState
-		return view
-	}
-
-	fileprivate func updateNSView(
-		_ view: BlurView,
-		context: Context
-	) {}
-
-	/// Never takes a click or a window drag, as the solid chrome it stands behind doesn't.
-	fileprivate final class BlurView: NSVisualEffectView {
-		fileprivate override func hitTest(_ point: NSPoint) -> NSView? { nil }
 	}
 }
 

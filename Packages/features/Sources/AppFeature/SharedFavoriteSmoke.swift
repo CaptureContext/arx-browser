@@ -21,12 +21,12 @@ internal enum SharedFavoriteSmoke {
 
 		let sourceSpace = store.main.sidebar.spaceID
 		let otherSpace = Space.ID(rawValue: UUID())
-		store.send(.settings(.delegate(.changeOrganization(.createSpace(
+		store.send(.settings(.organization(.delegate(.changeOrganization(.createSpace(
 			otherSpace,
 			profileID: favorite.profileID,
 			name: "Favorite smoke",
 			icon: .stack
-		)))))
+		))))))
 		try await wait("Second space was not reconciled") {
 			store.main.sidebar.organization.spaces.ids.contains(otherSpace)
 		}

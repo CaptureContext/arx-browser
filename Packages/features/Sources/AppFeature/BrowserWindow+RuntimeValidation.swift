@@ -275,10 +275,220 @@ extension BrowserWindow {
 						baseURL: baseURL
 					)
 				}
+
+				// DEV-1358, overnight only: find in page on a WebKit page shows "2/4".
+				if environment["ARX_WEBKIT_FIND_SMOKE"] == "1" {
+					smokeStage = "WebKitFindSmoke"
+					try await WebKitFindSmoke.run(
+						store: store,
+						engine: pageRouter.client,
+						pageEngines: pageRouter.pageEngines,
+						pages: pageRouter.pages,
+						window: window,
+						baseURL: baseURL
+					)
+				}
+
+				// DEV-1369, overnight only: Reader and Dark pages on a WebKit page.
+				if environment["ARX_WEBKIT_READING_SMOKE"] == "1" {
+					smokeStage = "WebKitReadingSmoke"
+					try await WebKitReadingSmoke.run(
+						store: store,
+						engine: pageRouter.client,
+						pageEngines: pageRouter.pageEngines,
+						pages: pageRouter.pages,
+						window: window,
+						baseURL: baseURL
+					)
+				}
+
+				// DEV-1373, overnight only: an agent reads and acts on a WebKit page through the MCP helper.
+				if environment["ARX_WEBKIT_AGENTS_SMOKE"] == "1" {
+					smokeStage = "WebKitAgentsSmoke"
+					try await WebKitAgentsSmoke.run(
+						store: store,
+						engine: pageRouter.client,
+						pageEngines: pageRouter.pageEngines,
+						pages: pageRouter.pages,
+						baseURL: baseURL
+					)
+				}
+
+				// DEV-1356, overnight only: Translate on a WebKit page.
+				if environment["ARX_WEBKIT_TRANSLATE_SMOKE"] == "1" {
+					smokeStage = "WebKitTranslationSmoke"
+					try await WebKitTranslationSmoke.run(
+						store: store,
+						engine: pageRouter.client,
+						pageEngines: pageRouter.pageEngines,
+						pages: pageRouter.pages,
+						window: window,
+						baseURL: baseURL
+					)
+				}
+
+				// DEV-1360, overnight only: a WebKit page's zoom is the site's, in its site settings.
+				if environment["ARX_WEBKIT_ZOOM_SMOKE"] == "1" {
+					smokeStage = "WebKitZoomSmoke"
+					try await WebKitZoomSmoke.run(
+						store: store,
+						engine: pageRouter.client,
+						pageEngines: pageRouter.pageEngines,
+						pages: pageRouter.pages,
+						window: window,
+						baseURL: baseURL
+					)
+				}
+
+				// DEV-1019, overnight only: Hide Element on a page forced into WebKit.
+				if environment["ARX_WEBKIT_HIDE_ELEMENT_SMOKE"] == "1" {
+					smokeStage = "WebKitHideElementSmoke"
+					try await WebKitHideElementSmoke.run(
+						store: store,
+						engine: pageRouter.client,
+						pageEngines: pageRouter.pageEngines,
+						pages: pageRouter.pages,
+						window: window,
+						baseURL: baseURL
+					)
+				}
+
+				// DEV-1361, overnight only: a WebKit page with an unsent form asks before it goes.
+				if environment["ARX_WEBKIT_UNLOAD_SMOKE"] == "1" {
+					smokeStage = "WebKitUnloadSmoke"
+					try await WebKitUnloadSmoke.run(
+						store: store,
+						engine: pageRouter.client,
+						pageEngines: pageRouter.pageEngines,
+						pages: pageRouter.pages,
+						window: window,
+						baseURL: baseURL
+					)
+				}
+
+				// DEV-1362, overnight only: a WebKit page's microphone and pop-ups follow the site
+				// settings, with Arx's own prompt.
+				if environment["ARX_WEBKIT_PERMISSIONS_SMOKE"] == "1" {
+					smokeStage = "WebKitPermissionsSmoke"
+					try await WebKitPermissionsSmoke.run(
+						store: store,
+						engine: pageRouter.client,
+						pageEngines: pageRouter.pageEngines,
+						pages: pageRouter.pages,
+						window: window,
+						baseURL: baseURL
+					)
+				}
+
+				// Overnight only: a WebKit page's location, notifications and clipboard reads follow
+				// the site settings, with Arx's own prompt.
+				if environment["ARX_WEBKIT_SITE_SETTINGS_SMOKE"] == "1" {
+					smokeStage = "WebKitSiteSettingsSmoke"
+					try await WebKitSiteSettingsSmoke.run(
+						store: store,
+						engine: pageRouter.client,
+						pageEngines: pageRouter.pageEngines,
+						pages: pageRouter.pages,
+						siteAccess: pageRouter.siteAccess,
+						window: window,
+						baseURL: baseURL
+					)
+				}
+
+				// DEV-1363, overnight only: a WebKit page's window.prompt shows a sheet with a field.
+				if environment["ARX_WEBKIT_PROMPT_SMOKE"] == "1" {
+					smokeStage = "WebKitPromptSmoke"
+					try await WebKitPromptSmoke.run(
+						store: store,
+						engine: pageRouter.client,
+						pageEngines: pageRouter.pageEngines,
+						pages: pageRouter.pages,
+						window: window,
+						baseURL: baseURL
+					)
+				}
+
+				// DEV-1366, overnight only: a WebKit page's media among the media sources.
+				if environment["ARX_WEBKIT_MEDIA_SMOKE"] == "1" {
+					smokeStage = "WebKitMediaSmoke"
+					try await WebKitMediaSmoke.run(
+						store: store,
+						engine: pageRouter.client,
+						pageEngines: pageRouter.pageEngines,
+						pages: pageRouter.pages,
+						baseURL: baseURL
+					)
+				}
 				#endif
 				smokeStage = "validateDownloads"
 				try await validateDownloads()
 				#if DEBUG
+				// DEV-1357, overnight only: a WebKit page's downloads in the Downloads list. After the
+				// download smoke, which expects the list to hold only its own transfers.
+				if environment["ARX_WEBKIT_DOWNLOAD_SMOKE"] == "1" {
+					smokeStage = "WebKitDownloadSmoke"
+					try await WebKitDownloadSmoke.run(
+						store: store,
+						engine: pageRouter.client,
+						pageEngines: pageRouter.pageEngines,
+						pages: pageRouter.pages,
+						downloads: downloads,
+						baseURL: baseURL,
+						environment: environment
+					)
+				}
+
+				// DEV-1182, overnight only: Page PiP floats a WebKit page, returns it, and its Close
+				// closes the tab.
+				if environment["ARX_WEBKIT_PAGE_PICTURE_SMOKE"] == "1" {
+					smokeStage = "WebKitPagePictureSmoke"
+					try await WebKitPagePictureSmoke.run(
+						store: store,
+						engine: pageRouter.client,
+						pageEngines: pageRouter.pageEngines,
+						pages: pageRouter.pages,
+						window: window,
+						baseURL: baseURL
+					)
+				}
+
+				// Overnight only: the hand checks owed on the changes merged on 24 November
+				// (`Scripts/core/overnight_hand_check_smoke.py`).
+				// The ⌘Z ticket (DEV-1341): an editor that handles ⌘Z in script gets it.
+				if environment["ARX_UNDO_KEY_SMOKE"] == "1" {
+					smokeStage = "UndoKeySmoke"
+					try await UndoKeySmoke.run(store: store, engine: engine, window: window, baseURL: baseURL)
+				}
+
+				// The → fill ticket (DEV-1343): → fills the command bar with the highlighted result.
+				if environment["ARX_COMMAND_BAR_FILL_SMOKE"] == "1" {
+					smokeStage = "CommandBarFillSmoke"
+					try await CommandBarFillSmoke.run(store: store, window: window, baseURL: baseURL)
+				}
+
+				// The sidebar's Duplicate, reveal and Show Selected Tab (the overnight ticket, DEV-1355).
+				if environment["ARX_SIDEBAR_REVEAL_SMOKE"] == "1" {
+					smokeStage = "SidebarRevealSmoke"
+					try await SidebarRevealSmoke.run(store: store, window: window, baseURL: baseURL)
+				}
+
+				// The Page PiP Close ticket (DEV-1345): Close on an ordinary, a pinned and an asking tab.
+				if environment["ARX_PAGE_PICTURE_CLOSE_SMOKE"] == "1" {
+					smokeStage = "PagePictureCloseSmoke"
+					try await PagePictureCloseSmoke.run(store: store, engine: engine, window: window, baseURL: baseURL)
+				}
+
+				// The launcher drag ticket (DEV-1348): the launcher moves from a row, the field's
+				// padding and its edge, and a click still chooses.
+				if environment["ARX_LAUNCHER_DRAG_SMOKE"] == "1" {
+					smokeStage = "LauncherDragSmoke"
+					try await LauncherDragSmoke.run(
+						store: store,
+						littleWindow: { [weak self] id in self?.littleWindows[id] },
+						baseURL: baseURL
+					)
+				}
+
 				// DEV-996: Translation Available, translating and Show Original, in an ordinary
 				// window and a private one, with the feature flag on by default (DEV-1143).
 				smokeStage = "TranslationSmoke"
@@ -299,14 +509,14 @@ extension BrowserWindow {
 
 			print("ARX_APP_SMOKE_SUCCESS")
 			fflush(stdout)
-			store.send(.ui(.quit))
+			store.send(.quit(.ui(.quit)))
 		}
 	}
 
 	private func reportSmokeFailure(_ message: String) {
 		failed = true
 		FileHandle.standardError.write(Data("Arx smoke failed: \(message)\n".utf8))
-		store.send(.ui(.quit))
+		store.send(.quit(.ui(.quit)))
 	}
 
 	/// Send real reopen Apple events through AppKit, including the formerly crashing route.
@@ -540,7 +750,7 @@ extension BrowserWindow {
 
 		let firstPaneID = store.main.viewer.activePaneID
 		let secondURL = originalURL.appending(queryItems: [.init(name: "split", value: "second")])
-		store.send(.main(.ui(.splitURL(secondURL))))
+		store.send(.main(.panes(.ui(.splitURL(secondURL)))))
 		try await waitForSplitPresentation("Both Chromium panes must mount") {
 			store.main.viewer.panes.count == 2
 			&& store.main.viewer.panes.allSatisfy { pane in
@@ -663,7 +873,7 @@ extension BrowserWindow {
 		guard store.main.viewerDropRefusal(other, edge: .leading) == nil
 		else { throw BrowserLaunchError.splitValidationFailed("The page refuses an ordinary tab") }
 
-		store.send(.main(.ui(.dropTabInViewer(other, .leading))))
+		store.send(.main(.panes(.ui(.dropTabInViewer(other, .leading)))))
 		try await waitForSplitPresentation("A tab dropped on the leading edge must become the first pane") {
 			store.main.viewer.panes.map { $0.item.tab?.id } == [other, original.id]
 			&& store.main.sidebar.organization.split(containing: other)?.tabIDs == [other, original.id]
@@ -679,7 +889,7 @@ extension BrowserWindow {
 
 		// Open in Tab puts a chat where the page was; dropping the chat on that page's trailing
 		// edge splits it with the page it opened over.
-		store.send(.main(.ui(.openChatTab(.init(conversationID: nil), title: "Page Drop Chat"))))
+		store.send(.main(.chatPanel(.ui(.openChatTab(.init(conversationID: nil), title: "Page Drop Chat")))))
 		try await waitForSplitPresentation("Open in Tab must show a chat tab") {
 			store.main.viewer.item.tab?.isChat == true
 		}
@@ -688,7 +898,7 @@ extension BrowserWindow {
 		guard store.main.viewerDropRefusal(chat, edge: .trailing) == nil
 		else { throw BrowserLaunchError.splitValidationFailed("The chat's own page refuses it") }
 
-		store.send(.main(.ui(.dropTabInViewer(chat, .trailing))))
+		store.send(.main(.panes(.ui(.dropTabInViewer(chat, .trailing)))))
 		try await waitForSplitPresentation("A chat dropped on its page's trailing edge must split with that page") {
 			store.main.viewer.panes.map { $0.item.tab?.id } == [original.id, chat]
 			&& store.main.sidebar.organization.split(containing: chat)?.tabIDs == [original.id, chat]
@@ -705,7 +915,7 @@ extension BrowserWindow {
 		// The same chat tab, dropped from the sidebar on another tab's leading edge.
 		guard store.main.viewerDropRefusal(chat, edge: .leading) == nil
 		else { throw BrowserLaunchError.splitValidationFailed("Another tab's page refuses a chat tab") }
-		store.send(.main(.ui(.dropTabInViewer(chat, .leading))))
+		store.send(.main(.panes(.ui(.dropTabInViewer(chat, .leading)))))
 		try await waitForSplitPresentation("A chat tab dropped on the leading edge must become the first pane") {
 			store.main.viewer.panes.map { $0.item.tab?.id } == [chat, original.id]
 			&& store.main.sidebar.organization.split(containing: chat)?.tabIDs == [chat, original.id]
@@ -748,7 +958,7 @@ extension BrowserWindow {
 		store.send(.main(.sidebar(.ui(.sidebar(.select(.tab(original.id.rawValue)))))))
 
 		// A chat tab moves the same way, and Little Arx shows its chat.
-		store.send(.main(.ui(.openChatTab(.init(conversationID: nil), title: "Tear Off Chat"))))
+		store.send(.main(.chatPanel(.ui(.openChatTab(.init(conversationID: nil), title: "Tear Off Chat")))))
 		try await waitForSplitPresentation("Open in Tab must show a chat tab") {
 			store.main.viewer.item.tab?.isChat == true
 		}
@@ -771,7 +981,7 @@ extension BrowserWindow {
 		expectsPage: Bool
 	) async throws {
 		let profileID = store.main.sidebar.organization.tabs[id: tabID]?.profileID
-		store.send(.main(.ui(.dropTabOutsideWindows(tabID, point))))
+		store.send(.main(.transfer(.ui(.dropTabOutsideWindows(tabID, point)))))
 		try await waitForSplitPresentation("A tab dropped outside the windows must open in Little Arx at the drop point") {
 			guard
 				let little = store.littleWindows.first(where: { $0.tab.id == tabID }),
@@ -822,7 +1032,7 @@ extension BrowserWindow {
 
 		let paneID = store.main.viewer.activePaneID
 		let previewURL = originalURL.appending(queryItems: [.init(name: "peek", value: "temporary")])
-		store.send(.ui(.peekURL(previewURL, sourceWindowID: store.main.id, sourcePaneID: paneID)))
+		store.send(.peekPresentation(.ui(.peekURL(previewURL, sourceWindowID: store.main.id, sourcePaneID: paneID))))
 		try await waitForSplitPresentation("Peek must mount its own Chromium surface") {
 			store.peeks.first.map { engine.isAttached($0.tab.id) } == true
 		}
@@ -1055,7 +1265,7 @@ extension BrowserWindow {
 		else { throw BrowserLaunchError.invalidWorkspace }
 
 		let destination = store.main.sidebar.spaceID
-		store.send(.ui(.openLittleArx(destination, url)))
+		store.send(.littleArx(.ui(.openLittleArx(destination, url))))
 		render()
 
 		guard let little = store.littleWindows.first

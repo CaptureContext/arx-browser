@@ -1,4 +1,5 @@
 import AgentClient
+import AgentToolsClient
 import AppKit
 @testable import AppFeature
 import BrowserCore
@@ -7,6 +8,7 @@ import DefaultBrowserClient
 import DiagnosticsClient
 import Foundation
 import MemberNumberClient
+@testable import OutsideAgentsFeature
 @testable import SettingsFeature
 import SwiftUI
 import Testing
@@ -323,48 +325,203 @@ internal struct SettingsSnapshotTests {
 		window.close()
 	}
 
-	/// Local assistants (MCP) with one client that can read and see page text.
-	@Test(arguments: [false, true])
-	internal func automation(dark: Bool) throws {
+	/// Settings › MCP (DEV-1435): the pane on and off, Clients, and a client's page with its
+	/// Permitted context collapsed as it starts and with a space opened. Each in the whole Settings
+	/// window, as the app shows it.
+	@Test(arguments: AgentsShot.allCases, [false, true])
+	internal func agents(_ shot: AgentsShot, dark: Bool) throws {
 		let directory = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["ARX_DESIGN_SNAPSHOTS"]))
-		let organization = IntegrationFeatureTests().fixture()
-		var state = AppFeature.State(main: .init(organization: organization, spaceID: organization.spaces[0].id))
-		state.automation.socketPath = "/tmp/ipc.sock"
-		state.automationPreferences.isEnabled = true
-		state.automationPreferences.clients = [
-			.init(
-				id: UUID(),
-				name: "Assistant",
-				credentialDigest: "",
-				capabilities: [.read, .pageContent],
-				grantRevision: UUID()
-			),
-		]
-		let store = Store(initialState: state) { EmptyReducer<AppFeature.State, AppFeature.Action>() }
-		let host = NSHostingView(
-			rootView: AutomationSettingsView(store: store, height: 1600)
-				.background(Color(nsColor: .windowBackgroundColor))
+		let organization = Self.agentsOrganization
+		let personal = organization.profiles[0].id
+		let work = organization.spaces[0]
+		let claude = AutomationClient(
+			id: UUID(500),
+			name: "Claude Code",
+			credentialDigest: "",
+			scopes: [
+				.space(organization.spaces[1].id, profileID: personal),
+				.tab(work.unpinnedTabs[1], profileID: personal, location: .space(work.id)),
+				.tab(work.unpinnedTabs[4], profileID: personal, location: .space(work.id)),
+			],
+			capabilities: AutomationPreset.standard.capabilities(developerMode: false),
+			approvalPolicy: .destructiveOnly,
+			grantRevision: UUID(501),
+			followsPresets: true
 		)
-		host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-		let size = CGSize(width: 680, height: 1600)
-		host.frame = .init(origin: .zero, size: size)
+		let codex = AutomationClient(
+			id: UUID(510),
+			name: "Codex",
+			credentialDigest: "",
+			scopes: [.profile(organization.profiles[1].id)],
+			capabilities: [.read, .pageContent],
+			grantRevision: UUID(511),
+			isPaused: true
+		)
+		var state = AppFeature.State(main: .init(organization: organization, spaceID: organization.spaces[0].id))
+		state.settingsIsOpen = true
+		state.settings.category = .agents
+		state.automationPreferences.clients = [claude, codex]
+		state.automation.sessions = [UUID(600): claude.id]
+		state.outsideAgents.tool = .init(installation: .current, isOnPath: true)
+		state.outsideAgents.apps = [
+			.init(agent: .claude, isInstalled: true, isConfigured: true, change: .command(line: "claude mcp add arx", file: "~/.claude.json"), snippet: "claude mcp add arx -- arx mcp"),
+			.init(agent: .claudeDesktop, isInstalled: true, isConfigured: false, change: .file(path: "~/Library/Application Support/Claude/claude_desktop_config.json", entry: "{}"), snippet: "{}"),
+			.init(agent: .codex, isInstalled: true, isConfigured: true, change: .file(path: "~/.codex/config.toml", entry: "[mcp_servers.arx]"), snippet: "[mcp_servers.arx]"),
+			.init(agent: .cursor, isInstalled: false, isConfigured: false, change: .file(path: "~/.cursor/mcp.json", entry: "{}"), snippet: "{}"),
+		]
+		if shot == .clientsEmptyOff {
+			state.automationPreferences.clients = []
+		}
+		if shot == .clientsByProfile || shot == .clientAllProfiles {
+			// DEV-1428: Claude Code given All profiles, following the presets, with the second
+			// profile on Read only of its own: its row says From Settings, and its page names
+			// each profile's preset with the profile switches held on.
+			let profiles = organization.profiles.map(\.id)
+			var all = claude
+			all.scopes = all.scopes.reachingAllProfiles(profiles)
+			all.reachesAllProfiles = true
+			all.capabilities = AutomationPreset.standard.capabilities(developerMode: false)
+			state.automationPreferences.clients[0] = all
+			state.automationPreferences.setPresetOverride(.readOnly, for: organization.profiles[1].id)
+		}
+		if shot != .paneOff, shot != .clientsEmptyOff {
+			state.automationPreferences.isEnabled = true
+			state.automation.socketPath = "/tmp/ipc.sock"
+			state.outsideAgents.mcp = .on
+		}
+		switch shot {
+		case .paneTop, .paneBottom, .paneOff:
+			break
+		case .clients, .clientsEmptyOff, .clientsByProfile:
+			state.settings.page = .agentClients
+		case .clientCollapsed, .clientExpanded, .clientBottom, .clientAllProfiles:
+			state.settings.selectedAgentClientID = claude.id
+			state.settings.page = .agentClient
+		}
+		if shot == .clientExpanded {
+			state.automation.contextOutline.setExpanded(.space(work.id), true)
+			state.automation.contextOutline.setExpanded(.favorites(personal), true)
+		}
+		let store = Store(initialState: state) { EmptyReducer<AppFeature.State, AppFeature.Action>() }
+		let size = CGSize(width: SettingsWindowSize.width, height: SettingsWindowSize.height)
 		let window = NSWindow(
 			contentRect: .init(origin: .init(x: -10_000, y: -10_000), size: size),
-			styleMask: [.borderless],
+			styleMask: [.titled, .fullSizeContentView],
 			backing: .buffered,
 			defer: false
 		)
+		window.titlebarAppearsTransparent = true
 		window.isReleasedWhenClosed = false
+		window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+		let host = NSHostingView(rootView: AppSettingsView(store: store))
+		host.frame = .init(origin: .zero, size: size)
 		window.contentView = host
-		for _ in 0..<6 {
+		for _ in 0..<8 {
 			host.layoutSubtreeIfNeeded()
 			RunLoop.main.run(until: .now.addingTimeInterval(0.05))
+		}
+		if let offset = shot.offset {
+			// The page in front is the last and widest scroll view laid out.
+			let scrollView = try #require(Self.scrollViews(in: host).filter { $0.frame.width > 400 }.last)
+			scrollView.contentView.scroll(to: .init(x: 0, y: offset - scrollView.contentInsets.top))
+			scrollView.reflectScrolledClipView(scrollView.contentView)
+			for _ in 0..<6 {
+				host.layoutSubtreeIfNeeded()
+				RunLoop.main.run(until: .now.addingTimeInterval(0.05))
+			}
 		}
 		let representation = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
 		host.cacheDisplay(in: host.bounds, to: representation)
 		let data = try #require(representation.representation(using: .png, properties: [:]))
-		try data.write(to: directory.appending(path: "automation-\(dark ? "dark" : "light").png"))
+		try data.write(to: directory.appending(path: "settings-agents-\(shot.rawValue)-\(dark ? "dark" : "light").png"))
 		window.close()
+	}
+
+	internal enum AgentsShot: String, CaseIterable, Sendable {
+		case paneTop = "pane"
+		case paneBottom = "pane-bottom"
+		case paneOff = "pane-off"
+		case clients
+
+		/// No clients, with outside agents off: the "+" greyed and the page saying why.
+		case clientsEmptyOff = "clients-empty-off"
+		case clientCollapsed = "client-collapsed"
+		case clientExpanded = "client-expanded"
+		case clientBottom = "client-bottom"
+
+		/// DEV-1428: a client given All profiles, with one profile on a preset of its own.
+		case clientsByProfile = "clients-by-profile"
+		case clientAllProfiles = "client-all-profiles"
+
+		/// How far the pane or page is scrolled, from its top.
+		internal var offset: CGFloat? {
+			switch self {
+			case .paneBottom: 520
+			case .clientBottom: 900
+			default: nil
+			}
+		}
+	}
+
+	/// Two profiles; Personal with Favorites, a space of twelve tabs and two more spaces.
+	private static var agentsOrganization: BrowserOrganization {
+		let personal = Profile.ID(rawValue: UUID(700))
+		let work = Profile.ID(rawValue: UUID(701))
+		let titles = [
+			"Inbox", "Linear", "Figma", "Notion", "Calendar", "Swift Forums", "Point-Free",
+			"GitHub Pull Requests", "Apple Developer Documentation", "Slack", "Stack Overflow", "Hacker News",
+			"Spotify", "YouTube", "Wikipedia",
+		]
+		let tabs: [BrowserCore.Tab] = titles.enumerated().map { index, title in
+			.init(
+				id: .init(rawValue: UUID(800 + index)),
+				profileID: index < 14 ? personal : work,
+				restoration: .init(title: title, url: URL(string: "https://example.com/\(index)")!)
+			)
+		}
+		let ids = tabs.map(\.id)
+		return .init(
+			profiles: [
+				.init(id: personal, name: "Personal", favorites: [ids[12], ids[13]]),
+				.init(id: work, name: "Work"),
+			],
+			spaces: [
+				.init(id: .init(rawValue: UUID(710)), profileID: personal, name: "Arx Browser", unpinnedTabs: Array(ids[0..<12]), selectedTabID: ids[0]),
+				.init(id: .init(rawValue: UUID(711)), profileID: personal, name: "Reading"),
+				.init(id: .init(rawValue: UUID(712)), profileID: personal, name: "Shops"),
+				.init(id: .init(rawValue: UUID(713)), profileID: work, name: "Studio", unpinnedTabs: [ids[14]], selectedTabID: ids[14]),
+			],
+			tabs: tabs
+		)
+	}
+
+	/// What Add… opens on an agent app (DEV-1435): adding again to an app Arx is already in, and an
+	/// app that isn't on this Mac, with only its setup to copy.
+	@Test(arguments: [false, true])
+	internal func agentAppReview(dark: Bool) throws {
+		let again = AgentApp(
+			agent: .codex,
+			isInstalled: true,
+			isConfigured: true,
+			change: .file(path: "~/.codex/config.toml", entry: "[mcp_servers.arx]\ncommand = \"/Users/me/.local/bin/arx\"\nargs = [\"mcp\"]"),
+			snippet: "[mcp_servers.arx]\ncommand = \"/Users/me/.local/bin/arx\"\nargs = [\"mcp\"]"
+		)
+		let missing = AgentApp(
+			agent: .cursor,
+			isInstalled: false,
+			isConfigured: false,
+			change: .file(path: "~/.cursor/mcp.json", entry: "{}"),
+			snippet: #"{ "mcpServers": { "arx": { "command": "arx", "args": ["mcp"] } } }"#
+		)
+		for (name, app) in [("again", again), ("not-found", missing)] {
+			try writeView(
+				OutsideAgentsReview(app: app, blocker: nil, canAdd: app.isInstalled, add: {}, copySetup: {}, cancel: {})
+					.background(Color(nsColor: .windowBackgroundColor))
+					.settingsControls(),
+				name: "settings-agents-add-\(name)",
+				dark: dark
+			)
+		}
 	}
 
 	/// Previews, the one sheet a pane's row still opens (DEV-1114).
@@ -396,7 +553,7 @@ internal struct SettingsSnapshotTests {
 		Self.fillLists(state, organization: organization)
 
 		// Arx launched with reading mode off, so turning it on waits for Relaunch.
-		state.launchFeatureFlags = [.readingMode: false]
+		state.advanced.launchFeatureFlags = [.readingMode: false]
 		let store = Store(initialState: state) {
 			SettingsFeature()
 		} withDependencies: {
@@ -419,6 +576,61 @@ internal struct SettingsSnapshotTests {
 		}
 
 		try writeSettings(store, organization: organization, name: "settings-page-\(page.rawValue)", dark: dark)
+	}
+
+	/// Settings › Arx › Acknowledgments from top to bottom, under the Back bar.
+	@Test(arguments: [false, true])
+	internal func acknowledgmentsPage(dark: Bool) throws {
+		let organization = IntegrationFeatureTests().fixture()
+		var state = SettingsFeature.State()
+		state.category = .arx
+		state.page = .acknowledgments
+		let store = Store(initialState: state) {
+			SettingsFeature()
+		} withDependencies: {
+			$0.defaultBrowser = .unavailable
+
+			// The Arx pane under the page reads the member number.
+			$0.memberNumber = .previewValue
+		}
+		let directory = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["ARX_DESIGN_SNAPSHOTS"]))
+		let size = CGSize(width: SettingsWindowSize.width, height: SettingsWindowSize.height)
+		let window = NSWindow(
+			contentRect: .init(origin: .init(x: -10_000, y: -10_000), size: size),
+			styleMask: [.titled, .fullSizeContentView],
+			backing: .buffered,
+			defer: false
+		)
+		window.titlebarAppearsTransparent = true
+		window.isReleasedWhenClosed = false
+		window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+		let host = NSHostingView(rootView: SettingsView(store: store, organization: organization))
+		host.frame = .init(origin: .zero, size: size)
+		window.contentView = host
+
+		// The top of the page, then its end: the page lies over its pane, so every full-width
+		// scroll view goes to its end, the page's among them.
+		for name in ["top", "bottom"] {
+			if name == "bottom" {
+				let scrollViews = Self.scrollViews(in: host)
+				let width = scrollViews.map(\.frame.width).max() ?? 0
+				for scrollView in scrollViews where scrollView.frame.width == width {
+					let content = scrollView.documentView?.frame.height ?? 0
+					let visible = scrollView.contentView.bounds.height
+					scrollView.contentView.scroll(to: .init(x: 0, y: max(content - visible, 0)))
+					scrollView.reflectScrolledClipView(scrollView.contentView)
+				}
+			}
+			for _ in 0..<8 {
+				host.layoutSubtreeIfNeeded()
+				RunLoop.main.run(until: .now.addingTimeInterval(0.05))
+			}
+			let representation = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+			host.cacheDisplay(in: host.bounds, to: representation)
+			let data = try #require(representation.representation(using: .png, properties: [:]))
+			try data.write(to: directory.appending(path: "settings-page-acknowledgments-\(name)-\(dark ? "dark" : "light").png"))
+		}
+		window.close()
 	}
 
 	/// Every pane from top to bottom, one window's height at a time, for reviewing spacing and
@@ -519,7 +731,7 @@ internal struct SettingsSnapshotTests {
 		let organization = IntegrationFeatureTests().fixture()
 		var state = SettingsFeature.State()
 		state.category = .general
-		state.newTabsAtTopAvailable = newTabsAtTop
+		state.generalPane.newTabsAtTopAvailable = newTabsAtTop
 		state.$general.withLock { general in
 			general.openedTabPlacement = .top
 			general.newTabPlacement = .bottom
@@ -574,6 +786,24 @@ internal struct SettingsSnapshotTests {
 					name: "accounts.google.com",
 					host: "accounts.google.com",
 					destination: .init(scope: .ask)
+				),
+			]
+
+			// Two app links (DEV-1420): one handled per profile, one by a script.
+			$0.appLinks.handlers = [
+				.init(
+					id: UUID(),
+					name: "Claude",
+					scheme: "claude",
+					overrides: [.init(profileID: organization.profiles[0].id, handling: .systemDefault)]
+				),
+				.init(
+					id: UUID(),
+					name: "Zoom",
+					scheme: "zoommtg",
+					host: "zoom.us",
+					pathPrefix: "/join",
+					defaultHandling: .runScript("open -a zoom.us \"$1\"")
 				),
 			]
 		}
@@ -731,8 +961,15 @@ internal struct SettingsSnapshotTests {
 	@Test(arguments: [false, true])
 	internal func searchShortcutEditor(dark: Bool) throws {
 		let store = Store(initialState: SettingsFeature.State()) { SettingsFeature() }
-		store.send(.ui(.addShortcut))
-		try writeView(SearchShortcutEditor(store: store, isNew: true), name: "settings-form-search-new", dark: dark)
+		store.send(.searchShortcutsPage(.ui(.addShortcut)))
+		try writeView(
+			SearchShortcutEditor(
+				store: store.scope(state: \.searchShortcutsPage, action: \.searchShortcutsPage),
+				isNew: true
+			),
+			name: "settings-form-search-new",
+			dark: dark
+		)
 	}
 
 	/// DEV-1001: Settings › Advanced's site form, new, edited with a message, and for a kept-loaded
@@ -745,18 +982,18 @@ internal struct SettingsSnapshotTests {
 		let store = Store(initialState: state) { SettingsFeature() }
 		switch name {
 		case "webkit-new":
-			store.send(.ui(.siteDraft(.new(.webKit, profileID: nil))))
+			store.send(.advanced(.ui(.siteDraft(.new(.webKit, profileID: nil)))))
 
 		case "webkit-edit-duplicate":
-			store.send(.ui(.siteDraft(.edit(.webKit, site: "max.com", profileID: nil))))
-			if var draft = store.siteDraft {
+			store.send(.advanced(.ui(.siteDraft(.edit(.webKit, site: "max.com", profileID: nil)))))
+			if var draft = store.advanced.siteDraft {
 				draft.site = "netflix.com"
-				store.send(.ui(.siteDraft(.changed(draft))))
+				store.send(.advanced(.ui(.siteDraft(.changed(draft)))))
 			}
-			store.send(.ui(.siteDraft(.save)))
+			store.send(.advanced(.ui(.siteDraft(.save))))
 
 		default:
-			store.send(.ui(.siteDraft(.new(.keptLoaded, profileID: organization.profiles.first?.id))))
+			store.send(.advanced(.ui(.siteDraft(.new(.keptLoaded, profileID: organization.profiles.first?.id)))))
 		}
 
 		// Two profiles, so the kept-loaded form shows its profile picker.
@@ -764,7 +1001,11 @@ internal struct SettingsSnapshotTests {
 		if profiles.count < 2 {
 			profiles.append(Profile(id: .init(rawValue: UUID()), name: "Personal"))
 		}
-		try writeView(SettingsSiteForm(store: store, profiles: profiles), name: "settings-form-\(name)", dark: dark)
+		try writeView(
+			SettingsSiteForm(store: store.scope(state: \.advanced, action: \.advanced), profiles: profiles),
+			name: "settings-form-\(name)",
+			dark: dark
+		)
 	}
 
 	/// DEV-1001: Advanced's two site lists, on their pages (DEV-1114), with their Add Site… buttons.
@@ -777,13 +1018,80 @@ internal struct SettingsSnapshotTests {
 		let store = Store(initialState: state) { SettingsFeature() }
 		try writeView(
 			VStack(spacing: 16) {
-				SettingsWebKitSitesView(store: store)
+				SettingsWebKitSitesView(store: store.scope(state: \.advanced, action: \.advanced))
 				SettingsKeptLoadedSitesView(store: store, organization: organization)
 			}
 			.padding(20)
 			.frame(width: 640)
 			.settingsControls(),
 			name: "settings-site-lists",
+			dark: dark
+		)
+	}
+
+	/// DEV-1421, DEV-1428: the agent permission preset rows. Local assistants' section with a
+	/// hand-made agent to move; an agent's All profiles switch and Preset row for one that follows
+	/// the presets in two profiles with different presets, one with no context yet, one given
+	/// Full by hand that a profile caps, and a custom one; and a profile's Agents section, using
+	/// the preset for all profiles and with its own.
+	@Test(arguments: [false, true])
+	internal func agentPermissionPresets(dark: Bool) throws {
+		var organization = IntegrationFeatureTests().fixture()
+		organization.profiles[0].name = "Personal"
+		let personal = organization.profiles[0]
+		let work = Profile(id: .init(rawValue: UUID()), name: "Work")
+		organization.profiles.append(work)
+		func client(
+			_ name: String,
+			_ preset: AutomationPreset?,
+			capabilities: Set<AutomationCapability> = [],
+			profiles: [Profile] = [],
+			follows: Bool
+		) -> AutomationClient {
+			.init(
+				id: UUID(),
+				name: name,
+				credentialDigest: "",
+				scopes: profiles.map { .profile($0.id) },
+				capabilities: preset?.capabilities(developerMode: false) ?? capabilities,
+				approvalPolicy: preset?.approvalPolicy ?? .alwaysAsk,
+				grantRevision: UUID(),
+				followsPresets: follows,
+				reachesAllProfiles: profiles.count == 2
+			)
+		}
+
+		let following = client("Claude Code", .extensive, profiles: [personal, work], follows: true)
+		let unscoped = client("Codex", nil, follows: true)
+		let capped = client("Cursor", .full, profiles: [personal, work], follows: false)
+		let custom = client("My script", nil, capabilities: [.read, .history], profiles: [personal], follows: false)
+		var state = AppFeature.State(main: .init(organization: organization, spaceID: organization.spaces[0].id))
+		state.automationPreferences.isEnabled = true
+		state.automationPreferences.preset = .extensive
+		state.automationPreferences.setPresetOverride(.readOnly, for: work.id)
+		state.automationPreferences.clients = [following, unscoped, capped, custom]
+		var inherited = state.automationPreferences
+		inherited.setPresetOverride(nil, for: work.id)
+		let store = Store(initialState: state) { EmptyReducer<AppFeature.State, AppFeature.Action>() }
+		try writeView(
+			VStack(alignment: .leading, spacing: 22) {
+				AutomationPresetsSection(store: store)
+				ForEach([following, unscoped, capped, custom]) { client in
+					SettingsSection(client.name) {
+						AutomationClientAllProfilesRow(store: store, client: client)
+						AutomationClientPresetRow(store: store, client: client)
+					}
+				}
+				SettingsProfileAgentsSection(profile: work)
+					.environment(\.settingsAgentPresets, .init(inherited) { _, _ in })
+				SettingsProfileAgentsSection(profile: work)
+					.environment(\.settingsAgentPresets, .init(state.automationPreferences) { _, _ in })
+			}
+			.padding(20)
+			.frame(width: 640)
+			.background(Color(nsColor: .windowBackgroundColor))
+			.settingsControls(),
+			name: "agent-presets-rows",
 			dark: dark
 		)
 	}
@@ -814,7 +1122,7 @@ internal struct SettingsSnapshotTests {
 		state.category = .general
 		state.page = .searchShortcuts
 		let store = Store(initialState: state) { SettingsFeature() }
-		store.send(.ui(.bangQueryChanged(query)))
+		store.send(.searchShortcutsPage(.ui(.bangQueryChanged(query))))
 		try writeSettings(
 			store,
 			organization: IntegrationFeatureTests().fixture(),
@@ -848,7 +1156,7 @@ internal struct SettingsSnapshotTests {
 		let organization = IntegrationFeatureTests().fixture()
 		var state = SettingsFeature.State()
 		state.category = .shortcuts
-		state.shortcutQuery = search == "query" ? "tab" : ""
+		state.shortcuts.shortcutQuery = search == "query" ? "tab" : ""
 		let store = Store(initialState: state) {
 			SettingsFeature()
 		} withDependencies: {
@@ -948,7 +1256,7 @@ internal struct SettingsSnapshotTests {
 		let organization = IntegrationFeatureTests().fixture()
 		var state = SettingsFeature.State()
 		state.category = .shortcuts
-		state.shortcutQuery = query
+		state.shortcuts.shortcutQuery = query
 		state.$keyboardShortcuts.withLock { $0 = [] }
 		state.$shortcutConflictChoices.withLock { $0 = [.init(command: .findNext, resolution: .delayed), .init(command: .findPrevious, resolution: .site)] }
 		let store = Store(initialState: state) {
@@ -1128,18 +1436,18 @@ internal struct SettingsSnapshotTests {
 	internal func modal(_ name: String, dark: Bool) throws {
 		let organization = IntegrationFeatureTests().fixture()
 		var state = SettingsFeature.State()
-		state.organizationEditorIsPresented = true
+		state.organization.organizationEditorIsPresented = true
 		switch name {
-		case "profile-filled": state.organizationEditor = .init(kind: .profile(nil), name: "Work")
+		case "profile-filled": state.organization.organizationEditor = .init(kind: .profile(nil), name: "Work")
 		case "edit-space":
 			let space = organization.spaces[0]
-			state.organizationEditor = .init(kind: .space(space.id), name: space.name)
-		case "remove-space": state.organizationEditor = .init(kind: .removeSpace(organization.spaces[0].id), name: organization.spaces[0].name)
-		default: state.organizationEditor = .init(kind: .profile(nil))
+			state.organization.organizationEditor = .init(kind: .space(space.id), name: space.name)
+		case "remove-space": state.organization.organizationEditor = .init(kind: .removeSpace(organization.spaces[0].id), name: organization.spaces[0].name)
+		default: state.organization.organizationEditor = .init(kind: .profile(nil))
 		}
 		let store = Store(initialState: state) { SettingsFeature() }
 		try writeView(
-			OrganizationEditorView(store: store, organization: organization)
+			OrganizationEditorView(store: store.scope(state: \.organization, action: \.organization), organization: organization)
 				.settingsControls(),
 			name: "modal-\(name)",
 			dark: dark
@@ -1187,12 +1495,12 @@ internal struct SettingsSnapshotTests {
 	internal func linksRuleForm(editing: Bool, dark: Bool) throws {
 		var state = SettingsFeature.State()
 		state.$proxyLinkRules.withLock { $0 = Self.proxyRules }
-		state.proxyLinkEditor = editing
+		state.links.proxyLinkEditor = editing
 		? .init(rule: Self.proxyRules[0])
 		: .init(name: "Posts on a mirror", sourceHosts: "x.com", testURL: "https://x.com/arx/status/1?utm_source=share")
 		let store = Store(initialState: state) { SettingsFeature() }
 		try writeView(
-			ProxyLinkEditorView(store: store),
+			ProxyLinkEditorView(store: store.scope(state: \.links, action: \.links)),
 			name: "links-form-\(editing ? "edit" : "new")",
 			dark: dark
 		)

@@ -25,12 +25,14 @@ Options (`make benchmark ARGS='…'`):
   --freeze-wait S     how long the native step leaves its shown tabs before counting frozen
                       pages (default 390: Chromium protects a tab for 5 minutes after it was visible)
   --skip-native       leave out the windowed native step (shortcut timings and freezing)
+  --native-only       only the windowed native step: no launch series, headless tabs, restore or Chrome
+  --clicks N          sidebar presses to time at each tab count of the native step (default 10)
   --no-warmup         start the headless tab steps at once instead of after the warm-up (see WARMUP_S)
   --live-connections F  the fraction of tabs, 0 to 1 (default 0), whose page keeps a WebSocket open
                       to the fixture server, spread evenly (DEV-879); the freezing step then
                       counts their frozen pages and open connections apart
   --quick             a short check that every step runs: 1 warm launch, 5 s idle, 3 tabs,
-                      3 switches, 20 s freeze wait, no Chrome. Its numbers are not a baseline.
+                      3 switches, 3 clicks, 20 s freeze wait, no Chrome. Its numbers are not a baseline.
 """
 
 import argparse
@@ -79,9 +81,45 @@ FEATURE_FLAGS = ("ARX_BACK_FORWARD_CACHE_SIZE", "ARX_BOOTSTRAP_BACKGROUND_PAGES"
 # saves its selfie 53 s after its last list change, 150 to 170 MB about 150 s in. Either would
 # otherwise land in a tab step's idle window (DEV-682). `--no-warmup` turns it off.
 WARMUP_S = 180
-QUICK = {"launches": 1, "idle": 5, "tabs": "3", "switches": 3, "freeze_wait": 20, "skip_chrome": True,
+QUICK = {"launches": 1, "idle": 5, "tabs": "3", "switches": 3, "clicks": 3, "freeze_wait": 20, "skip_chrome": True,
          "warmup": 5}
-LAUNCH_MARKS = ("ProcessStart", "WindowShown", "FirstPagePainted")
+LAUNCH_MARKS = ("ProcessStart", "WindowShown", "ContentInstalled", "FirstPagePainted")
+# The native step's phases, from BrowserCore's `InteractionSignposts` (category `Interaction`) and,
+# after them, the page's own `visible` and `shown` beacons: (key, label), in the order they happen.
+NEW_TAB_PHASES = (
+    ("KeyReceived", "key monitor got ⌘T"),
+    ("CommandDispatched", "command sent to the store"),
+    ("CommandBarPresented", "reducer set isPresented"),
+    ("CommandReduced", "store returned"),
+    ("CommandBarAppeared", "command bar appeared"),
+    ("CommandFieldInWindow", "field joined the window"),
+    ("FocusRequested", "focus requested"),
+    ("FieldFocused", "field first responder"),
+    ("seen", "driver saw the empty field"),
+)
+SWITCH_PHASES = (
+    ("KeyReceived", "key monitor got ⌃Tab"),
+    ("CommandDispatched", "command sent to the store"),
+    ("TabSelected", "space selected the tab"),
+    ("CommandReduced", "store returned"),
+    ("PageAttached", "page view in its host"),
+    ("SurfaceVisible", "host on screen"),
+    ("IncomingFrame", "page drew in the window"),
+    ("OutgoingHidden", "previous page left the window"),
+    ("visible", "page visible (visibilitychange)"),
+    ("shown", "page painted twice"),
+)
+CLICK_PHASES = (
+    ("MouseDown", "mouse down"),
+    ("TabSelected", "space selected the tab"),
+    ("SidebarPressReduced", "store returned"),
+    ("PageAttached", "page view in its host"),
+    ("SurfaceVisible", "host on screen"),
+    ("IncomingFrame", "page drew in the window"),
+    ("OutgoingHidden", "previous page left the window"),
+    ("visible", "page visible (visibilitychange)"),
+    ("shown", "page painted twice"),
+)
 # Extensions every Chromium profile has; named here because their manifests aren't in the profile.
 COMPONENT_EXTENSIONS = {
     "mhjfbmdgcfjbbpaeojofohoefgiehjai": "Chromium PDF Viewer",
@@ -164,6 +202,7 @@ def parse(arguments):
     parser.add_argument("--idle", type=int, default=30)
     parser.add_argument("--tabs", default="10,50,100")
     parser.add_argument("--switches", type=int, default=30)
+    parser.add_argument("--clicks", type=int, default=10)
     parser.add_argument("--chrome")
     parser.add_argument("--skip-chrome", action="store_true")
     parser.add_argument("--keep", action="store_true")
@@ -171,6 +210,7 @@ def parse(arguments):
     parser.add_argument("--fixture-hosts", choices=benchmark_fixture.HOSTS, default="loopback")
     parser.add_argument("--freeze-wait", type=int, default=390)
     parser.add_argument("--skip-native", action="store_true")
+    parser.add_argument("--native-only", action="store_true")
     parser.add_argument("--live-connections", type=float, default=0.0)
     parser.add_argument("--no-warmup", dest="warmup", action="store_const", const=0, default=WARMUP_S)
     parser.add_argument("--quick", action="store_true")
@@ -181,6 +221,10 @@ def parse(arguments):
         for name, value in QUICK.items():
             if name != "warmup" or options.warmup:  # --no-warmup stays off in a quick run
                 setattr(options, name, value)
+    if options.native_only and options.skip_native:
+        parser.error("--native-only and --skip-native leave nothing to measure")
+    if options.native_only:
+        options.skip_chrome = True
     options.tabs = sorted({int(value) for value in options.tabs.split(",") if value})
     return options
 
@@ -505,6 +549,76 @@ class LaunchMarks:
         return launch_offsets(self.lines, pid, begun)
 
 
+class InteractionMarks(LaunchMarks):
+    """`log stream` of Arx's Interaction signposts for the whole native step (BrowserCore's
+    `InteractionSignposts`): each ⌘T and tab switch is read from it by its own time window."""
+
+    PREDICATE = 'subsystem == "dev.capturecontext.arx" AND category == "Interaction"'
+
+    def events(self, pid):
+        return signpost_events(list(self.lines), pid)
+
+
+def signpost_events(lines, pid):
+    """`pid`'s signposts in time order: Mach continuous seconds, name, type, signpost ID and message."""
+    events = []
+    for line in lines:
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if event.get("processID") != pid or "machTimestamp" not in event:
+            continue
+        events.append({"at": event["machTimestamp"] * process_metrics.TICKS_TO_SECONDS,
+                       "name": event.get("signpostName"), "type": event.get("signpostType"),
+                       "id": event.get("signpostID"), "message": event.get("eventMessage") or ""})
+    events.sort(key=lambda event: event["at"])
+    return events
+
+
+def interaction(events, begun, end, phases):
+    """One interaction from `begun` to `end` (Mach continuous seconds): milliseconds from `begun` to
+    the first of each phase's mark in that window, and the store's actions begun in it, their count,
+    the time they took between them, and how many of each kind."""
+    names = {name for name, _ in phases}
+    marks, began, ended, kinds = {}, {}, {}, {}
+    for event in events:
+        if event["name"] == "Action":
+            if event["type"] == "begin" and begun <= event["at"] <= end:
+                began[event["id"]] = event["at"]
+                kinds[event["message"]] = kinds.get(event["message"], 0) + 1
+            elif event["type"] == "end" and event["id"] in began and event["id"] not in ended:
+                ended[event["id"]] = event["at"]
+        elif event["name"] in names and event["name"] not in marks and begun <= event["at"] <= end:
+            marks[event["name"]] = (event["at"] - begun) * 1000
+    busy = sum(ended[key] - began[key] for key in ended)
+    return {"marks": marks, "actions": len(began), "action_ms": busy * 1000, "action_kinds": kinds}
+
+
+def phase_summary(interactions, phases):
+    """Medians over several interactions: each mark, the action count and the actions' time. A
+    mark's `n` below `count` says some interactions never reached it, such as a press the sidebar
+    took on release (no `SidebarPressReduced`)."""
+    if not interactions:
+        return None
+    return {"count": len(interactions),
+            "marks": {name: summary([item["marks"][name] for item in interactions if name in item["marks"]])
+                      for name, _ in phases if any(name in item["marks"] for item in interactions)},
+            "actions": summary([item["actions"] for item in interactions]),
+            "action_ms": summary([item["action_ms"] for item in interactions]),
+            "action_kinds": top_kinds(interactions)}
+
+
+def top_kinds(interactions, limit=8):
+    """The kinds of action seen most over the interactions, with how many each one sent on average."""
+    totals = {}
+    for item in interactions:
+        for kind, count in item["action_kinds"].items():
+            totals[kind] = totals.get(kind, 0) + count
+    ranked = sorted(totals.items(), key=lambda entry: (-entry[1], entry[0]))[:limit]
+    return {kind: count / len(interactions) for kind, count in ranked}
+
+
 def launch_offsets(lines, pid, begun):
     """Seconds from `begun` (Mach continuous seconds) to the first of each launch mark `pid` emitted."""
     offsets = {}
@@ -577,12 +691,13 @@ class Arx(Browser):
         result = self.partial
         result.update(version=bundle_version(self.app), app=str(self.app), engine=engine_version(self.app))
         try:
-            self.log("launch series (windowed)")
-            self.launch_series()
-            self.log("tab scaling (headless, through the bundled MCP helper)")
-            result["tabs"] = Headless(self).run()
-            self.log("large workspace restore (windowed)")
-            result["restore"] = self.restore()
+            if not self.options.native_only:
+                self.log("launch series (windowed)")
+                self.launch_series()
+                self.log("tab scaling (headless, through the bundled MCP helper)")
+                result["tabs"] = Headless(self).run()
+                self.log("large workspace restore (windowed)")
+                result["restore"] = self.restore()
             if not self.options.skip_native:
                 self.log("native tab commands, shortcuts and freezing (windowed)")
                 result["native"] = Native(self).run()
@@ -932,16 +1047,25 @@ class Native:
 
     New tab: from ⌘T until the new page reports `ready` (loaded and painted twice); the
     command bar's part is until its empty field has focus. Switch: from ⌃Tab until the newly
-    selected page reports `shown` (visible and painted twice). Keys go through Arx's own event
-    queue (`BenchmarkDriver`), not the WindowServer, so the run needs no Accessibility permission;
-    the window must be visible and Arx frontmost, so leave the Mac alone while it runs.
+    selected page reports `shown` (visible and painted twice). Click: a press on a sidebar tab, until
+    that page reports `shown`. Keys go through Arx's own event queue (`BenchmarkDriver`), not the
+    WindowServer, so the run needs no Accessibility permission; a click moves the pointer over its
+    row first. The window must be visible and Arx frontmost, so leave the Mac alone while it runs.
+
+    Arx's `Interaction` signposts, read for the whole step, split each of the three into phases
+    (`NEW_TAB_PHASES`, `SWITCH_PHASES`, `CLICK_PHASES`) and count the store's actions in each.
     """
 
     def __init__(self, arx):
         self.arx = arx
 
     def run(self):
+        with InteractionMarks() as self.marks:  # one stream for the whole step
+            return self.measure()
+
+    def measure(self):
         arx, server, options = self.arx, self.arx.server, self.arx.options
+        self.rows_driver = rows_driver() if options.clicks > 0 else None
         run = f"native-{uuid.uuid4().hex[:6]}"
         begun = time.monotonic()
         arx.launch(server.start_url(run), profile=arx.storage / "native", driver=True)
@@ -958,13 +1082,14 @@ class Native:
         result = arx.partial["native"] = {"steps": steps}  # kept if a later count fails
         try:
             for count in options.tabs:
-                new_tab, command_bar = [], []
+                new_tab, command_bar, windows = [], [], []
                 while opened < count:
                     opened += 1
                     identifiers.append(server.tab_id(opened, run))
-                    shown, bar = self.new_tab(driver, arx.tab_url(opened, run), identifiers[-1])
+                    shown, bar, window = self.new_tab(driver, arx.tab_url(opened, run), identifiers[-1])
                     new_tab.append(shown * 1000)
                     command_bar.append(bar * 1000)
+                    windows.append(window)
                 time.sleep(SETTLE)
                 before, quiet_begun = process_metrics.sample_tree(arx.process.pid), time.monotonic()
                 time.sleep(options.idle)
@@ -975,7 +1100,9 @@ class Native:
                 step = {"tabs": count, "new_tab_ms": summary(new_tab), "command_bar_ms": summary(command_bar),
                         **memory(after), "idle": idle}
                 steps.append(step)  # before the switches, so their failure keeps this step's numbers
+                step["command_bar_phases"] = self.phases(windows, NEW_TAB_PHASES)
                 step["switch"] = self.switches(driver, count)
+                step["click"] = self.clicks(driver, identifiers)
                 arx.log(f"{count} tabs, native: new tab {step['new_tab_ms']['median']:.0f} ms, "
                         f"switch {lookup(step, ('switch', 'shown_ms', 'median')) or float('nan'):.0f} ms, "
                         f"{step['footprint_mb']:.0f} MB, {step['renderers']} renderers")
@@ -984,9 +1111,27 @@ class Native:
         finally:
             arx.stop()
 
+    def phases(self, windows, phases):
+        """Each interaction's phases from the signposts, as medians; None for a build without them."""
+        found = self.interactions(windows, phases)
+        if not any(item["marks"].keys() - {"seen", "visible", "shown"} for item in found):
+            return None
+        return phase_summary(found, phases)
+
+    def interactions(self, windows, phases):
+        """Each interaction's marks from the signposts, with its beacons."""
+        time.sleep(self.marks.settle)  # the stream delivers a little after the event
+        events = self.marks.events(self.arx.process.pid)
+        found = [interaction(events, begun, end, phases) for begun, end, _ in windows]
+        for item, (_, _, beacons) in zip(found, windows):
+            item["marks"].update(beacons)
+        return found
+
     def new_tab(self, driver, url, identifier):
+        """Seconds to the page's `ready` and to the empty field, and the window to read phases in."""
         server = self.arx.server
         begun = time.monotonic()
+        begun_continuous = process_metrics.continuous_seconds()
         driver.key("t", "t", "command")
         driver.require("awaitTextInput", timeout=5)
         bar = time.monotonic() - begun
@@ -996,20 +1141,25 @@ class Native:
         if arrived is None:
             hint = (" Same-site hosts need an engine with DEV-939's host rule." if server.hosts == "same-site" else "")
             raise ValueError(f"native new tab {identifier} never reported ready.{hint}")
-        return arrived - begun, bar
+        return arrived - begun, bar, (begun_continuous, begun_continuous + bar, {"seen": bar * 1000})
 
     def switches(self, driver, count):
         """⌃Tab to the next tab, timed until that page is shown again."""
         if count < 2:
             return None
-        visible, shown, missed = [], [], 0
+        visible, shown, missed, windows = [], [], 0, []
         for _ in range(self.arx.options.switches):
             begun = time.monotonic()
+            begun_continuous = process_metrics.continuous_seconds()
             driver.key("tab", "\t", "control")
             arrived = self.arx.server.beacons.wait_any_since("shown", begun, 3)
             seen = self.arx.server.beacons.wait_any_since("visible", begun, 0)
             if arrived is not None:
                 shown.append((arrived - begun) * 1000)
+                beacons = {"shown": (arrived - begun) * 1000}
+                if seen is not None and seen <= arrived:
+                    beacons["visible"] = (seen - begun) * 1000
+                windows.append((begun_continuous, begun_continuous + arrived - begun, beacons))
             else:
                 missed += 1  # slower than 3 s or no switch at all: counted, never left out silently
             if seen is not None:
@@ -1018,7 +1168,61 @@ class Native:
         if self.arx.options.switches and not shown:
             raise ValueError(f"native step, {count} tabs: no ⌃Tab showed a page within 3 s")
         return {"shown_ms": summary(shown), "visible_ms": summary(visible), "shown_reported": len(shown),
-                "missed": missed}
+                "missed": missed, "phases": self.phases(windows, SWITCH_PHASES)}
+
+    def clicks(self, driver, identifiers):
+        """Presses on sidebar tabs that aren't shown, each timed until its page is shown.
+
+        The driver aims at the first of the offered tabs whose row is on screen, so a long list
+        needs no scrolling, and the press alone is timed. It's the release path: SwiftUI's hover
+        ignores a synthesized pointer, so no row selects on the press. A build without `aimTab`,
+        or a sidebar the driver can't read, records why instead of failing the step: the switches
+        above are measured without it.
+        """
+        clicks = self.arx.options.clicks
+        if clicks < 1 or len(identifiers) < 2:
+            return None
+        beacons = self.arx.server.beacons
+        # Asked once, before the timed presses: an assistive client makes SwiftUI build its whole
+        # accessibility tree, and that work stays out of the presses it measures.
+        queried = time.monotonic()
+        rows, active = sidebar_rows(self.rows_driver, self.arx.process.pid,
+                            [f"Benchmark tab {identifier}" for identifier in identifiers])
+        query = {"ms": (time.monotonic() - queried) * 1000, "ended": time.monotonic()}
+        shown, missed, windows, offset, presses = [], 0, [], 0, []
+        for _ in range(clicks):
+            current = latest_shown(beacons, identifiers)
+            offset += 1
+            ordered = identifiers[offset % len(identifiers):] + identifiers[:offset % len(identifiers)]
+            titles = [f"Benchmark tab {identifier}" for identifier in ordered if identifier != current]
+            reply = driver.send("aimTab", **aim_arguments(rows, titles))
+            if reply.get("ok"):
+                identifier = reply["detail"].removeprefix("Benchmark tab ")
+                begun = time.monotonic()
+                begun_continuous = process_metrics.continuous_seconds()
+                presses.append(begun)
+                reply = driver.send("press")
+            if not reply.get("ok"):
+                return {"error": reply.get("detail") or "press failed", "rows": rows, "active": active,
+                        "rows_query": rows_query(query, presses), "shown_reported": len(shown),
+                        "missed": missed, "shown_ms": summary(shown), "phases": self.phases(windows, CLICK_PHASES)}
+            arrived = beacons.wait_since("shown", identifier, begun, 3)
+            seen = beacons.wait_since("visible", identifier, begun, 0)
+            if arrived is None:
+                missed += 1
+            else:
+                shown.append((arrived - begun) * 1000)
+                marks = {"shown": (arrived - begun) * 1000}
+                if seen is not None and seen <= arrived:
+                    marks["visible"] = (seen - begun) * 1000
+                windows.append((begun_continuous, begun_continuous + arrived - begun, marks))
+            time.sleep(0.3)
+        released, pressed = release_path(self.interactions(windows, CLICK_PHASES))
+        has_marks = any(item["marks"].keys() - {"seen", "visible", "shown"} for item in released + pressed)
+        return {"shown_ms": summary([item["marks"]["shown"] for item in released]), "shown_reported": len(shown),
+                "missed": missed, "discarded": len(pressed), "rows": rows, "active": active,
+                "rows_query": rows_query(query, presses),
+                "phases": phase_summary(released, CLICK_PHASES) if has_marks and released else None}
 
     def freezing(self, identifiers):
         """After every tab was shown, waits `--freeze-wait`, measuring the last idle window of it."""
@@ -1047,6 +1251,68 @@ class Native:
             arx.log(f"live pages: {live_frozen} of {len(live)} frozen ({live_ever} ever), "
                     f"{connected} still connected ({opened} ever)")
         return result
+
+
+def rows_driver():
+    """`make sidebar-scroll`'s driver, which finds sidebar rows by title as an assistive client.
+    The native step's sidebar presses need its Accessibility permission, so a missing one stops
+    the benchmark before Arx launches, by name rather than as a row nobody could find."""
+    from . import sidebar_scroll
+    driver = sidebar_scroll.build_driver()
+    result = subprocess.run([str(driver), "rows", "--pid", str(os.getpid())], capture_output=True, text=True)
+    if result.returncode == 3:
+        message = json.loads(result.stdout or "{}").get("error") or "Accessibility permission is missing"
+        raise ValueError(f"native step's sidebar presses: {message} (or run with --clicks 0)")
+    return driver
+
+
+def sidebar_rows(driver, pid, titles):
+    """({title: [x, y]} for the titled sidebar rows on screen, in global display coordinates, and
+    whether Arx was the active app), or ({}, None) without an answer."""
+    if driver is None or not titles:
+        return {}, None
+    try:
+        result = subprocess.run([str(driver), "rows", "--pid", str(pid), *titles], capture_output=True,
+                                text=True, timeout=30)
+        found = json.loads(result.stdout or "{}")
+    except (subprocess.TimeoutExpired, ValueError):
+        return {}, None
+    return found.get("rows") or {}, found.get("active")
+
+
+def rows_query(query, presses):
+    """How long the outside row query took and how long before the first timed press it ended:
+    it must end before any press begins, so its accessibility work stays out of the timings."""
+    first = min(presses) if presses else None
+    return {"ms": query["ms"], "before_first_press_ms": None if first is None else (first - query["ended"]) * 1000}
+
+
+def release_path(items):
+    """(release-path clicks, the rest): a click whose marks include `MouseDown` or
+    `SidebarPressReduced` met a row that was registered for press-to-select, which only the real
+    pointer resting on an unselected sidebar row does in a benchmark run. That row selects on the
+    button going down and the aimed one on release, so the sample has an extra selection in it."""
+    pressed = [item for item in items if {"MouseDown", "SidebarPressReduced"} & item["marks"].keys()]
+    return [item for item in items if item not in pressed], pressed
+
+
+def aim_arguments(rows, titles):
+    """`aimTab`'s arguments: the first of `titles` with a row on screen and its point, or the
+    titles alone, so the driver says why it found none."""
+    for title in titles:
+        if title in rows:
+            x, y = rows[title]
+            return {"titles": [title], "x": x, "y": y}
+    return {"titles": titles}
+
+
+def latest_shown(beacons, identifiers):
+    """The page among `identifiers` that reported `shown` last, or None."""
+    wanted = set(identifiers)
+    with beacons.condition:
+        arrivals = [(values[-1], identifier) for (event, identifier), values in beacons.arrivals.items()
+                    if event == "shown" and identifier in wanted and values]
+    return max(arrivals)[1] if arrivals else None
 
 
 # MARK: - Chrome
@@ -1168,8 +1434,73 @@ def report(results):
             lines.append(f"\n{name}, {step['tabs']} tabs: only {step['loaded']} pages loaded, so that step's "
                          "numbers aren't comparable.")
     for name in names:
+        lines += phase_tables(name, browsers[name])
+    for name in names:
         lines += role_table(name, browsers[name]) + listing_table(name, browsers[name])
     return "\n".join(lines) + "\n"
+
+
+# Why the sidebar click is the release path: SwiftUI's hover never fires for a synthesized pointer.
+RELEASE_PATH_NOTE = (
+    "The click selects on the button's release, not on the press: press-to-select needs the row "
+    "hovered first, and SwiftUI's hover never fires for a synthesized pointer, posted to Arx or "
+    "through the HID stream (`RowHovered` stays absent). The press path needs a real mouse: an "
+    "Instruments recording of the `Interaction` signposts."
+)
+
+
+PHASE_SECTIONS = (
+    ("⌘T → command bar focused", ("command_bar_phases",), NEW_TAB_PHASES),
+    ("⌃Tab → page shown", ("switch", "phases"), SWITCH_PHASES),
+    ("sidebar click (release path) → page shown", ("click", "phases"), CLICK_PHASES),
+)
+
+
+def phase_tables(name, browser):
+    """The native step's interactions phase by phase: the median milliseconds from the key or
+    press to each mark, a column per tab count, then the store's actions in that time."""
+    steps = lookup(browser, ("native", "steps")) or []
+    lines = []
+    for title, path, phases in PHASE_SECTIONS:
+        found = [(step["tabs"], lookup(step, path)) for step in steps if lookup(step, path)]
+        if not found:
+            continue
+        lines += ["", f"## {name}: {title}, phase by phase", "",
+                  "| Mark (ms after the input, median) | " + " | ".join(f"{tabs} tabs" for tabs, _ in found) + " |",
+                  "|---" * (len(found) + 1) + "|"]
+        for key, label in phases:
+            cells = [phase_cell(value, key) for _, value in found]
+            if any(cell != "–" for cell in cells):
+                lines.append(f"| {label} (`{key}`) | " + " | ".join(cells) + " |")
+        lines.append("| store actions in that time | "
+                     + " | ".join(plain(lookup(value, ("actions", "median"))) for _, value in found) + " |")
+        lines.append("| time inside those actions | "
+                     + " | ".join(fine_milliseconds(lookup(value, ("action_ms", "median"))) for _, value in found) + " |")
+        largest = found[-1][1].get("action_kinds") or {}
+        if largest:
+            lines += ["", f"Actions per interaction at {found[-1][0]} tabs: "
+                      + ", ".join(f"`{kind or '?'}` ×{count:.1f}" for kind, count in largest.items()) + "."]
+        if phases is CLICK_PHASES:
+            lines += ["", RELEASE_PATH_NOTE]
+    for step in steps:
+        error = lookup(step, ("click", "error"))
+        if error:
+            lines.append(f"\n{name}, {step['tabs']} tabs: sidebar clicks stopped ({error}).")
+        discarded = lookup(step, ("click", "discarded"))
+        if discarded:
+            lines.append(f"\n{name}, {step['tabs']} tabs: {discarded} sidebar "
+                         f"{'click' if discarded == 1 else 'clicks'} left out of the release path: the real "
+                         "pointer was resting on a sidebar row, which selected on the press.")
+    return lines
+
+
+def phase_cell(phases, key):
+    """A mark's median, with how many of the interactions reached it when some didn't."""
+    cell = fine_milliseconds(lookup(phases, ("marks", key, "median")))
+    seen, count = lookup(phases, ("marks", key, "n")), phases.get("count")
+    if seen is not None and count is not None and seen < count:
+        cell += f" ({seen} of {count})"
+    return cell
 
 
 def incomplete_steps(browser):
@@ -1248,6 +1579,10 @@ def milliseconds(value):
     return "–" if value is None else f"{value:.0f} ms"
 
 
+def fine_milliseconds(value):
+    return "–" if value is None else f"{value:.1f} ms"
+
+
 def megabytes(value):
     return "–" if value is None else f"{value:,.0f} MB"
 
@@ -1309,6 +1644,8 @@ def native_rows(count):
          ("native", "steps", count, "command_bar_ms", "median"), milliseconds),
         (f"{count} tabs, windowed: switch, ⌃Tab → page shown (median)", ("native", "steps", count, "switch"),
          switch_cell),
+        (f"{count} tabs, windowed: sidebar click, release path → page shown (median)", ("native", "steps", count, "click"),
+         switch_cell),
         (f"{count} tabs, windowed, every tab shown: memory", ("native", "steps", count, "footprint_mb"), megabytes),
         (f"{count} tabs, windowed: renderers (extension)", ("native", "steps", count),
          lambda step: "–" if not step else f"{step['renderers']} ({step['extension_renderers']})"),
@@ -1321,9 +1658,9 @@ TAB_ROWS = object()  # Where the rows for each measured tab count go.
 NATIVE_ROWS = object()  # Where the windowed native rows for each tab count go.
 ROWS = [
     ("First launch, new profile → page usable", ("first_launch_s",), seconds),
-    ("First launch: exec → process start / window shown / first paint", ("launch_marks", "first"), marks),
+    ("First launch: exec → process start / window shown / content installed / first paint", ("launch_marks", "first"), marks),
     ("Warm launch → page usable (median)", ("warm_launch_s", "median"), seconds),
-    ("Warm launch: exec → process start / window shown / first paint (medians)", ("launch_marks", "warm"),
+    ("Warm launch: exec → process start / window shown / content installed / first paint (medians)", ("launch_marks", "warm"),
      lambda value: marks({name: entry["median"] for name, entry in (value or {}).items()} if value else None)),
     ("Idle, 1 tab: memory (all processes)", ("idle_one_tab", "footprint_mb"), megabytes),
     ("Idle, 1 tab: processes", ("idle_one_tab", "processes"), plain),

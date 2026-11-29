@@ -54,7 +54,7 @@ internal enum PageFullScreenSmoke {
 		var initial = AppFeature.State(main: .init(organization: organization, spaceID: space.id))
 		initial.main.viewer.item.tab = page
 		let media = try engine.media()
-		let store = Store(initialState: initial) { AppFeature() } withDependencies: {
+		let store = Store(initialState: initial) { AppFeature().cached() } withDependencies: {
 			$0.browserEngine = engine.client
 			$0.browserSurface = engine.surface
 			$0.browserMedia = media
@@ -87,7 +87,7 @@ internal enum PageFullScreenSmoke {
 		// still entering full screen leaves it there (DEV-965). The store hears of them as the
 		// app's does, so automatic PiP waits them out (DEV-991).
 		let transitions = FullScreenTransitions(window: window) { isTransitioning in
-			store.send(.event(.windowFullScreenTransition(store.main.id, isTransitioning: isTransitioning)))
+			store.send(.appMedia(.event(.windowFullScreenTransition(store.main.id, isTransitioning: isTransitioning))))
 		}
 		let reconcile = {
 			windows.update(
@@ -152,7 +152,7 @@ internal enum PageFullScreenSmoke {
 		try await engine.client.open(spare)
 		NSApp.activate(ignoringOtherApps: true)
 		window.makeKeyAndOrderFront(nil)
-		store.send(.configureMedia)
+		store.send(.appMedia(.configureMedia))
 		let windowed = window.frame
 
 		// 1. The video plays and fills the screen, and the window enters macOS full screen for it.
@@ -892,7 +892,7 @@ internal enum PageFullScreenSmoke {
 
 			// What AppMainView reports, so automatic PiP sees the page as the app's would.
 			.environment(\.browserSurfaceVisibilityObserver, .init { report in
-				store.send(.event(.mediaSurfaceVisibility(store.main.id, report)))
+				store.send(.appMedia(.event(.mediaSurfaceVisibility(store.main.id, report))))
 			})
 			.modifier(PageFullScreenHostPresentation(store: store, windowID: store.main.id, surface: surface))
 		}

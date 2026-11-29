@@ -22,7 +22,7 @@ internal struct WebKitPagesDataTests {
 			profileID: profile,
 			restoration: .init(title: "News", url: URL(string: "https://news.example")!)
 		)
-		_ = pages.make(tab, isPrivate: false, returnsToChromium: false)
+		_ = pages.make(tab, isPrivate: false)
 
 		await pages.removeData(of: profile)
 

@@ -19,119 +19,115 @@ internal struct ChatPlacements {
 	internal typealias Action = AppFeature.Action
 
 	internal var body: some ReducerOf<Self> {
-		Pullback(\.chat.pinToTab) { state, value in
-			let (windowID, tabID, conversationID) = value
-			guard
-				let window = state.window(windowID),
-				!window.isPrivate,
-				let tab = window.sidebar.organization.tabs[id: tabID],
-				!tab.isChat
-			else { return .none }
+		CombineReducers(filter: \.chat) {
+			Pullback(\.chat.pinToTab) { state, value in
+				let (windowID, tabID, conversationID) = value
+				guard
+					let window = state.window(windowID),
+					!window.isPrivate,
+					let tab = window.sidebar.organization.tabs[id: tabID],
+					!tab.isChat
+				else { return .none }
 
-			let profileID: Profile.ID = window.sidebar.space.profileID
-			state.prepareChat(profileID)
+				let profileID: Profile.ID = window.sidebar.space.profileID
+				state.prepareChat(profileID)
 
-			// The pinned chat leaves the window's global chat, which starts a new one.
-			return .concatenate(
-				state.send(.ui(.chatPinned(tabID, conversationID.rawValue)), to: windowID),
-				.send(.chats(.element(id: profileID, action: .surfaces(.element(
-					id: .pinned(tabID.rawValue),
-					action: .ui(.show(conversationID))
-				))))),
-				.send(.chats(.element(id: profileID, action: .surfaces(.element(
-					id: .window(windowID),
-					action: .ui(.show(nil))
-				)))))
-			)
-		}
-
-		Pullback(\.chat.unpin) { state, value in
-			let (windowID, tabID) = value
-			guard
-				let window = state.window(windowID),
-				let conversationID = window.chatPins[tabID]
-			else { return .none }
-
-			let profileID: Profile.ID = window.sidebar.space.profileID
-			state.chats[id: profileID]?.surfaces[.pinned(tabID.rawValue)] = nil
-
-			// The chat stays in view: it becomes the window's global chat.
-			return .concatenate(
-				state.send(.ui(.chatUnpinned(tabID)), to: windowID),
-				.send(.chats(.element(id: profileID, action: .surfaces(.element(
-					id: .window(windowID),
-					action: .ui(.show(.init(rawValue: conversationID)))
-				)))))
-			)
-		}
-
-		Pullback(\.chat.openInTab) { state, value in
-			let (windowID, surfaceID, conversationID) = value
-			guard
-				let window = state.window(windowID),
-				!window.isPrivate
-			else { return .none }
-
-			let profileID: Profile.ID = window.sidebar.space.profileID
-			state.prepareChat(profileID)
-			let title: String = state.chatTabTitle(conversationID, in: profileID)
-			var effects: [Effect<Action>] = [
-				state.send(.ui(.chatOpenChanged(false)), to: windowID),
-				state.send(
-					.ui(.openChatTab(.init(conversationID: conversationID?.rawValue), title: title)),
-					to: windowID
-				),
-			]
-
-			// The chat moves into the tab: a pin goes, and the global chat starts a new one.
-			switch surfaceID {
-			case let .pinned(tabID):
-				state.chats[id: profileID]?.surfaces[surfaceID] = nil
-				effects.append(state.send(.ui(.chatUnpinned(.init(rawValue: tabID))), to: windowID))
-
-			case .window:
-				effects.append(.send(.chats(.element(id: profileID, action: .surfaces(.element(
-					id: surfaceID,
-					action: .ui(.show(nil))
-				))))))
-
-			case .standalone, .tab:
-				break
+				// The pinned chat leaves the window's global chat, which starts a new one.
+				return .concatenate(
+					state.send(.chatPanel(.ui(.chatPinned(tabID, conversationID.rawValue))), to: windowID),
+					.send(.chats(.element(id: profileID, action: .surfaces(.element(
+						id: .pinned(tabID.rawValue),
+						action: .ui(.show(conversationID))
+					))))),
+					.send(.chats(.element(id: profileID, action: .surfaces(.element(
+						id: .window(windowID),
+						action: .ui(.show(nil))
+					)))))
+				)
 			}
-			return .concatenate(effects)
-		}
 
-		Pullback(\.chat.moveToSidebar) { state, value in
-			let (windowID, tabID, conversationID) = value
-			guard
-				let window = state.window(windowID),
-				!window.isPrivate,
-				window.sidebar.organization.tabs[id: tabID]?.isChat == true
-			else { return .none }
+			Pullback(\.chat.unpin) { state, value in
+				let (windowID, tabID) = value
+				guard
+					let window = state.window(windowID),
+					let conversationID = window.chatPins[tabID]
+				else { return .none }
 
-			let profileID: Profile.ID = window.sidebar.space.profileID
-			state.prepareChat(profileID)
-			state.chats[id: profileID]?.surfaces[.tab(tabID.rawValue)] = nil
-			return .concatenate(
-				.send(.chats(.element(id: profileID, action: .surfaces(.element(
-					id: .window(windowID),
-					action: .ui(.show(conversationID))
-				))))),
-				state.send(.ui(.chatOpenChanged(true)), to: windowID),
-				state.send(.sidebar(.ui(.sidebar(.close(.tab(tabID.rawValue))))), to: windowID)
-			)
+				let profileID: Profile.ID = window.sidebar.space.profileID
+				state.chats[id: profileID]?.surfaces[.pinned(tabID.rawValue)] = nil
+
+				// The chat stays in view: it becomes the window's global chat.
+				return .concatenate(
+					state.send(.chatPanel(.ui(.chatUnpinned(tabID))), to: windowID),
+					.send(.chats(.element(id: profileID, action: .surfaces(.element(
+						id: .window(windowID),
+						action: .ui(.show(.init(rawValue: conversationID)))
+					)))))
+				)
+			}
+
+			Pullback(\.chat.openInTab) { state, value in
+				let (windowID, surfaceID, conversationID) = value
+				guard
+					let window = state.window(windowID),
+					!window.isPrivate
+				else { return .none }
+
+				let profileID: Profile.ID = window.sidebar.space.profileID
+				state.prepareChat(profileID)
+				let title: String = state.chatTabTitle(conversationID, in: profileID)
+				var effects: [Effect<Action>] = [
+					state.send(.chatPanel(.ui(.chatOpenChanged(false))), to: windowID),
+					state.send(
+						.chatPanel(.ui(.openChatTab(.init(conversationID: conversationID?.rawValue), title: title))),
+						to: windowID
+					),
+				]
+
+				// The chat moves into the tab: a pin goes, and the global chat starts a new one.
+				switch surfaceID {
+				case let .pinned(tabID):
+					state.chats[id: profileID]?.surfaces[surfaceID] = nil
+					effects.append(state.send(.chatPanel(.ui(.chatUnpinned(.init(rawValue: tabID)))), to: windowID))
+
+				case .window:
+					effects.append(.send(.chats(.element(id: profileID, action: .surfaces(.element(
+						id: surfaceID,
+						action: .ui(.show(nil))
+					))))))
+
+				case .standalone, .tab:
+					break
+				}
+				return .concatenate(effects)
+			}
+
+			Pullback(\.chat.moveToSidebar) { state, value in
+				let (windowID, tabID, conversationID) = value
+				guard
+					let window = state.window(windowID),
+					!window.isPrivate,
+					window.sidebar.organization.tabs[id: tabID]?.isChat == true
+				else { return .none }
+
+				let profileID: Profile.ID = window.sidebar.space.profileID
+				state.prepareChat(profileID)
+				state.chats[id: profileID]?.surfaces[.tab(tabID.rawValue)] = nil
+				return .concatenate(
+					.send(.chats(.element(id: profileID, action: .surfaces(.element(
+						id: .window(windowID),
+						action: .ui(.show(conversationID))
+					))))),
+					state.send(.chatPanel(.ui(.chatOpenChanged(true))), to: windowID),
+					state.send(.sidebar(.ui(.sidebar(.close(.tab(tabID.rawValue))))), to: windowID)
+				)
+			}
 		}
 
 		// Closed tabs take their placements with them; the chats stay.
-		Pullback(\.main.delegate.organizationChanged) { state, organization in
-			state.forgetClosedChatPlacements(keeping: organization)
-			return .none
-		}
-
-		Pullback(\.windows) { state, action in
-			guard
-				case let .element(id, .delegate(.organizationChanged(organization))) = action,
-				state.windows[id: id]?.isPrivate == false
+		// A private additional window's organization isn't the workspace's.
+		WindowDelegate(\.organizationChanged) { state, windowID, organization in
+			guard windowID == state.main.id || state.windows[id: windowID]?.isPrivate == false
 			else { return .none }
 
 			state.forgetClosedChatPlacements(keeping: organization)
@@ -181,12 +177,12 @@ extension AppFeature.State {
 
 			// A new, empty chat has nothing to pin yet; the panel opens so it can start.
 			guard let shown else {
-				return send(.ui(.chatOpenChanged(true)), to: windowID)
+				return send(.chatPanel(.ui(.chatOpenChanged(true))), to: windowID)
 			}
 
 			return .concatenate(
 				.send(.chat(.pinToTab(windowID: windowID, tabID: tab.id, conversationID: shown))),
-				send(.ui(.chatOpenChanged(true)), to: windowID)
+				send(.chatPanel(.ui(.chatOpenChanged(true))), to: windowID)
 			)
 
 		case .openInTab:
@@ -211,7 +207,7 @@ extension AppFeature.State {
 				let window = ([main] + Array(windows)).first(where: { $0.chatPins[tabID] != nil })
 			else { return .none }
 
-			return send(.ui(.chatPinned(tabID, conversationID.rawValue)), to: window.id)
+			return send(.chatPanel(.ui(.chatPinned(tabID, conversationID.rawValue))), to: window.id)
 
 		case let .tab(rawTabID):
 			let tabID = BrowserCore.Tab.ID(rawValue: rawTabID)
@@ -221,7 +217,7 @@ extension AppFeature.State {
 			// A chat tab dropped outside every window lives in Little Arx, not in the sidebar.
 			if retargetLittleChatTab(tabID, address, title: title) { return .none }
 
-			return .send(.main(.retargetChatTab(tabID, address, title: title)))
+			return .send(.main(.chatPanel(.retargetChatTab(tabID, address, title: title))))
 
 		case .standalone, .window:
 			return .none
@@ -248,7 +244,7 @@ extension AppFeature.State {
 				guard title != tab.restoration.title
 				else { return nil }
 
-				return .send(.main(.retargetChatTab(tab.id, address, title: title)))
+				return .send(.main(.chatPanel(.retargetChatTab(tab.id, address, title: title))))
 			}
 		return .merge(effects)
 	}

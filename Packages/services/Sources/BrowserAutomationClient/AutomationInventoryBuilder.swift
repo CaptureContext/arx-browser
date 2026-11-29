@@ -214,6 +214,9 @@ fileprivate struct TabItemInput: Hashable, Sendable {
 
 		/// DEV-1016: why its renderer ended, when the tab failed that way.
 		internal var failureReason: String?
+
+		/// DEV-877: the engine showing the page.
+		internal var engine: PageEngine = .chromium
 	}
 
 	internal var grantRevision: UUID
@@ -258,6 +261,9 @@ fileprivate struct TabItemInput: Hashable, Sendable {
 			revisionValues.append(session?.documentRevision.map(String.init) ?? "no-document-authority")
 		}
 
+		// A page that moves to the other engine is another page, even at the same address.
+		if session?.engine == .webKit { revisionValues.append("webKit") }
+
 		var item = AutomationInventoryItem(
 			id: tabID,
 			kind: .tab,
@@ -274,6 +280,7 @@ fileprivate struct TabItemInput: Hashable, Sendable {
 			automationClientID: automationClientID
 		)
 		if state == .failed { item.failureReason = session?.failureReason }
+		item.engine = session?.engine
 		return item
 	}
 }
@@ -458,7 +465,8 @@ private struct Pass {
 					notAnswering: $0.navigation.isUnresponsive,
 					failureReason: $0.navigation.failure == .rendererStopped
 					? $0.navigation.rendererEnd.map(AutomationInventoryBuilder.failureReason)
-					: nil
+					: nil,
+					engine: $0.navigation.engine
 				)
 			}
 		)

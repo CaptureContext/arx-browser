@@ -3,7 +3,46 @@ import Foundation
 import MigrationAssistant
 import MigrationAssistantFeature
 import OnboardingFeature
+import WorkspaceSync
 import _ComposableArchitecture
+
+/// Onboarding's window: presenting onboarding at launch, opening it or one of its steps or the
+/// importer, and closing it. An action group on the app's state (`CombineReducers(filter:)`).
+@CasePathable
+public enum OnboardingHostAction: Sendable {
+	case ui(UI)
+	case event(Event)
+	case delegate(Delegate)
+	case observation(Observation)
+
+	/// Presents onboarding on launch until the user finishes, skips or closes it.
+	case presentOnboardingIfNeeded
+
+	@CasePathable
+	public enum UI: Sendable {
+		case openOnboarding
+
+		/// Opens one onboarding step on its own, from Settings.
+		case openOnboardingStep(OnboardingStep)
+
+		case openImport
+
+		case closeOnboarding
+	}
+
+	@CasePathable
+	public enum Event: Sendable {
+		/// The wait onboarding kept after Continue without waiting heard what iCloud had, or
+		/// that sync was turned off (`nil`) (DEV-1215).
+		case onboardingICloudFetched(OnboardingSyncResult?)
+	}
+
+	@CasePathable
+	public enum Delegate: Sendable {}
+
+	@CasePathable
+	public enum Observation: Sendable {}
+}
 
 /// Owns when onboarding is shown, persists its progress and hands off to the main window.
 ///
@@ -20,81 +59,85 @@ internal struct OnboardingPresentation {
 	internal init() {}
 
 	internal var body: some ReducerOf<Self> {
-		Pullback(\.presentOnboardingIfNeeded) { state in
+		CombineReducers(filter: \.onboardingHost) {
+			Pullback(\.onboardingHost.presentOnboardingIfNeeded) { state in
 
-			// An onboarding that ended but quit before settling Default finishes that now (DEV-841),
-			// and lets a Default held for "Sync with iCloud" sync (DEV-1215).
-			guard !state.onboardingProgress.introductionDismissed else {
+				// An onboarding that ended but quit before settling Default finishes that now (DEV-841),
+				// and lets a Default held for "Sync with iCloud" sync (DEV-1215).
+				guard !state.onboardingProgress.introductionDismissed else {
+					return .merge(
+						state.releaseProfileHeldForICloud(),
+						state.resumeProvisionalProfileSettlement()
+					)
+				}
+
+				// A Default held for a step this run can't show, or still held after Continue without
+				// waiting before a relaunch, syncs again.
+				let release: Effect<Action> = state.offersOnboardingICloud && !state.onboardingProgress.isCompleted(.iCloud)
+				? .none
+				: state.releaseProfileHeldForICloud()
+				state.presentOnboarding(.flow)
+
+				// Onboarding comes first on a first launch: the main window opens when it ends (DEV-838).
+				if state.windowIsOpen, state.windows.isEmpty {
+					state.windowIsOpen = false
+					state.mainWindowWaitsForOnboarding = true
+				}
+				return release
+			}
+
+			Pullback(\.onboardingHost.ui.openOnboarding) { state in
+				state.presentOnboarding(.flow)
+				return .none
+			}
+
+			Pullback(\.onboardingHost.ui.openOnboardingStep) { state, step in
+				state.presentOnboarding(.step(step))
+				return .none
+			}
+
+			Pullback(\.onboardingHost.ui.openImport) { state in
+				state.presentOnboarding(.step(.migration))
+				return .send(.onboarding(.ui(.importData)))
+			}
+
+			Pullback(\.onboardingHost.ui.closeOnboarding) { state in
+				state.dismissOnboarding()
+			}
+		}
+
+		CombineReducers(filter: \.onboarding) {
+			Pullback(\.onboarding.delegate.dismissed) { state in
+				state.dismissOnboarding()
+			}
+
+			Pullback(\.onboarding.delegate.handOff) { state, spaceID in
+				guard state.onboarding?.canClose == true else { return .none }
+
+				let dismissal: Effect<Action> = state.dismissOnboarding()
+				state.onboardingHandOffRequest += 1
+
+				guard
+					let spaceID,
+					state.main.sidebar.organization.spaces.ids.contains(spaceID),
+					state.main.sidebar.spaceID != spaceID
+				else { return dismissal }
+
 				return .merge(
-					state.releaseProfileHeldForICloud(),
-					state.resumeProvisionalProfileSettlement()
+					dismissal,
+					.send(.main(.sidebar(.ui(.spaceSelected(spaceID)))))
 				)
 			}
 
-			// A Default held for a step this run can't show, or still held after Continue without
-			// waiting before a relaunch, syncs again.
-			let release: Effect<Action> = state.offersOnboardingICloud && !state.onboardingProgress.isCompleted(.iCloud)
-			? .none
-			: state.releaseProfileHeldForICloud()
-			state.presentOnboarding(.flow)
+			Pullback(\.onboarding.delegate.stepCompleted) { state, step in
+				guard
+					!state.onboardingProgress.isCompleted(step),
+					!state.profileRetirement.isBusy
+				else { return .none }
 
-			// Onboarding comes first on a first launch: the main window opens when it ends (DEV-838).
-			if state.windowIsOpen, state.windows.isEmpty {
-				state.windowIsOpen = false
-				state.mainWindowWaitsForOnboarding = true
+				state.$onboardingProgress.withLock { $0.complete(step) }
+				return state.saveOnboardingPreferences()
 			}
-			return release
-		}
-
-		Pullback(\.ui.openOnboarding) { state in
-			state.presentOnboarding(.flow)
-			return .none
-		}
-
-		Pullback(\.ui.openOnboardingStep) { state, step in
-			state.presentOnboarding(.step(step))
-			return .none
-		}
-
-		Pullback(\.ui.openImport) { state in
-			state.presentOnboarding(.step(.migration))
-			return .send(.onboarding(.ui(.importData)))
-		}
-
-		Pullback(\.ui.closeOnboarding) { state in
-			state.dismissOnboarding()
-		}
-
-		Pullback(\.onboarding.delegate.dismissed) { state in
-			state.dismissOnboarding()
-		}
-
-		Pullback(\.onboarding.delegate.handOff) { state, spaceID in
-			guard state.onboarding?.canClose == true else { return .none }
-
-			let dismissal: Effect<Action> = state.dismissOnboarding()
-			state.onboardingHandOffRequest += 1
-
-			guard
-				let spaceID,
-				state.main.sidebar.organization.spaces.ids.contains(spaceID),
-				state.main.sidebar.spaceID != spaceID
-			else { return dismissal }
-
-			return .merge(
-				dismissal,
-				.send(.main(.sidebar(.ui(.spaceSelected(spaceID)))))
-			)
-		}
-
-		Pullback(\.onboarding.delegate.stepCompleted) { state, step in
-			guard
-				!state.onboardingProgress.isCompleted(step),
-				!state.profileRetirement.isBusy
-			else { return .none }
-
-			state.$onboardingProgress.withLock { $0.complete(step) }
-			return state.saveOnboardingPreferences()
 		}
 	}
 }

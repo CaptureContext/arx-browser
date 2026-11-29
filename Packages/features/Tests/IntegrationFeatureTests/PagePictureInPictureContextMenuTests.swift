@@ -95,12 +95,12 @@ internal struct PagePictureInPictureContextMenuTests {
 
 		let engine = state.workspace.profiles[id: hidden.profileID]?.searchEngine ?? .google
 		let search = try #require(engine.url(for: "arx"))
-		await store.send(.ui(.pageContextMenu(hidden.id, .search("arx"))))
-		await store.receive(\.openLinkInBackgroundTab)
+		await store.send(.pageMenus(.ui(.pageContextMenu(hidden.id, .search("arx")))))
+		await store.receive(\.pageMenus.openLinkInBackgroundTab)
 		let image = URL(string: "https://capturecontext.dev/image.png")!
-		await store.send(.ui(.pageContextMenu(hidden.id, .openInNewTab(image))))
-		await store.receive(\.openLinkInBackgroundTab)
-		await store.send(.ui(.pageContextMenu(hidden.id, .shareText("selected"))))
+		await store.send(.pageMenus(.ui(.pageContextMenu(hidden.id, .openInNewTab(image)))))
+		await store.receive(\.pageMenus.openLinkInBackgroundTab)
+		await store.send(.pageMenus(.ui(.pageContextMenu(hidden.id, .shareText("selected")))))
 		await store.skipReceivedActions(strict: false)
 		await store.finish()
 

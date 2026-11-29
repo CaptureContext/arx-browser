@@ -18,27 +18,14 @@ internal struct IndependentWindows {
 	internal var body: some ReducerOf<Self> {
 		// Another window's open tab chosen from the command bar or a shortcut: that window comes
 		// forward with it. A tab of the closed main window comes to the window that chose it.
-		Pullback(\.main.delegate.selectTabInOtherWindow) { state, tabID in
-			state.selectTabInOwningWindow(tabID, from: state.main.id)
-		}
-
-		Pullback(\.windows) { state, action in
-			switch action {
-			case let .element(id, .delegate(.selectTabInOtherWindow(tabID))):
-				return state.selectTabInOwningWindow(tabID, from: id)
-
-			case let .element(id, .delegate(.takeOpenTabsFromOtherWindows(tabs))):
-				return state.takeDroppedOpenTabs(tabs, into: id)
-
-			default:
-				return .none
-			}
+		WindowDelegate(\.selectTabInOtherWindow) { state, windowID, tabID in
+			state.selectTabInOwningWindow(tabID, from: windowID)
 		}
 
 		// Another window's open tabs dropped among this window's: this window keeps them, and the
 		// windows they left let them go, as Move to Window does.
-		Pullback(\.main.delegate.takeOpenTabsFromOtherWindows) { state, tabs in
-			state.takeDroppedOpenTabs(tabs, into: state.main.id)
+		WindowDelegate(\.takeOpenTabsFromOtherWindows) { state, windowID, tabs in
+			state.takeDroppedOpenTabs(tabs, into: windowID)
 		}
 
 		// A closed window's open tabs go back to the main window, as they are. Reopen Closed Window
@@ -253,7 +240,7 @@ extension AppFeature.State {
 
 		giveOpenTabs(tabs, to: windowID)
 		return .merge(sources.compactMap { source, tabs in
-			window(source) == nil ? nil : send(.releaseTabsForWindowMove(tabs), to: source)
+			window(source) == nil ? nil : send(.transfer(.releaseTabsForWindowMove(tabs)), to: source)
 		})
 	}
 
@@ -278,7 +265,7 @@ extension AppFeature.State {
 			let held = shared.filter { tab in
 				host.sidebar.selectedTab?.id == tab || host.viewer.panes.contains { $0.item.tab?.id == tab }
 			}
-			return held.isEmpty ? nil : send(.releaseTabsForWindowMove(held), to: id)
+			return held.isEmpty ? nil : send(.transfer(.releaseTabsForWindowMove(held)), to: id)
 		}
 		return .merge([taken] + releases)
 	}

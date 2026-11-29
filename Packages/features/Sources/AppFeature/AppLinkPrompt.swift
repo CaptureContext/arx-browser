@@ -51,6 +51,10 @@ public struct AppLinkPrompt {
 		/// browser's pages, such as `chrome://settings/passwords`. Open in Arx offers it.
 		public let arxPlace: SettingsAddress?
 		public var phase: Phase
+
+		/// Once the app opens, the page that asked goes: its tab closes, or its Little Arx
+		/// (DEV-1367). Set by ⌥Return, or by Arx for a Little Arx that only led to the app.
+		public var closesSourceAfter: Bool = false
 		public var showsScript: Bool
 		public var alwaysAllow: Bool
 		public var copied: Bool
@@ -170,6 +174,9 @@ public struct AppLinkPrompt {
 			/// The main button: Land in ‹handler› ‹profile›, or Open ‹app›.
 			case confirm
 
+			/// The main button's action, and then the page that asked closes (DEV-1367, ⌥Return).
+			case confirmAndClose
+
 			/// Open app, the fallback after a script failed.
 			case openApp
 
@@ -203,6 +210,9 @@ public struct AppLinkPrompt {
 			case openInArx(SettingsAddress, windowID: UUID, profileID: Profile.ID?)
 
 			/// The prompt is done; the app removes it.
+			/// The app opened, and the page that asked is to close (DEV-1367).
+			case closeSource(BrowserCore.Tab.ID)
+
 			case finished
 		}
 
@@ -224,6 +234,12 @@ public struct AppLinkPrompt {
 		Pullback(\.start) { state in
 			guard state.skipsPrompt, state.phase == .asking else { return .none }
 			return carryOut(&state)
+		}
+
+		Pullback(\.ui.confirmAndClose) { state in
+			guard state.phase == .asking else { return .none }
+			state.closesSourceAfter = true
+			return .send(.ui(.confirm))
 		}
 
 		Pullback(\.ui.confirm) { state in
@@ -300,7 +316,7 @@ public struct AppLinkPrompt {
 			guard state.phase == .running else { return .none }
 			switch outcome {
 			case .succeeded:
-				return .send(.delegate(.finished))
+				return finish(state)
 			case let .failed(status, message, log):
 				state.phase = .failed(.script(status: status, message: message, log: log))
 			case let .timedOut(log):
@@ -316,12 +332,12 @@ public struct AppLinkPrompt {
 			guard state.phase == .running else { return .none }
 			switch outcome {
 			case .opened:
-				return .send(.delegate(.finished))
+				return finish(state)
 			case let .openedMoved(moved):
-				guard let application else { return .send(.delegate(.finished)) }
+				guard let application else { return finish(state) }
 				return .concatenate(
 					.send(.delegate(.applicationMoved(from: application, to: moved))),
-					.send(.delegate(.finished))
+					finish(state)
 				)
 			case .didNotOpen:
 				state.phase = .failed(.appDidNotOpen)
@@ -330,6 +346,16 @@ public struct AppLinkPrompt {
 			}
 			return .none
 		}
+	}
+
+	/// Done, and the page that asked closes when that was asked for (DEV-1367).
+	private func finish(_ state: State) -> Effect<Action> {
+		guard state.closesSourceAfter else { return .send(.delegate(.finished)) }
+
+		return .concatenate(
+			.send(.delegate(.closeSource(state.request.sourceTabID))),
+			.send(.delegate(.finished))
+		)
 	}
 
 	/// Runs the script for this profile, or opens Arx's place or the app when there's none to run.

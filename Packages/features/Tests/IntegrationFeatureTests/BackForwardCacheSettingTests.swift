@@ -17,7 +17,7 @@ internal struct BackForwardCacheSettingTests {
 		let state = state()
 
 		expectNoDifference(state.backForwardCachePages, 3)
-		expectNoDifference(state.backForwardCachePagesAtLaunch, 3)
+		expectNoDifference(state.advanced.backForwardCachePagesAtLaunch, 3)
 
 		// Sharing writes the default; the engine's own default is the same.
 		#expect([nil, "3"].contains(defaults.string(forKey: "ARX_BACK_FORWARD_CACHE_SIZE")))
@@ -27,16 +27,16 @@ internal struct BackForwardCacheSettingTests {
 	internal func choosingANumberSavesItForTheEngineFromTheNextLaunch() async throws {
 		let store = store(state())
 
-		await store.send(.ui(.backForwardCachePages(0)))
+		await store.send(.advanced(.ui(.backForwardCachePages(0))))
 		expectNoDifference(store.state.backForwardCachePages, 0)
 
 		// The engine reads it as a string (`stringForKey:` turns numbers into strings).
 		expectNoDifference(defaults.string(forKey: "ARX_BACK_FORWARD_CACHE_SIZE"), "0")
 
 		// This run keeps the number it started with.
-		expectNoDifference(store.state.backForwardCachePagesAtLaunch, 3)
+		expectNoDifference(store.state.advanced.backForwardCachePagesAtLaunch, 3)
 
-		await store.send(.ui(.backForwardCachePages(6)))
+		await store.send(.advanced(.ui(.backForwardCachePages(6))))
 		expectNoDifference(defaults.string(forKey: "ARX_BACK_FORWARD_CACHE_SIZE"), "6")
 	}
 
@@ -44,7 +44,7 @@ internal struct BackForwardCacheSettingTests {
 	internal func numbersOutsideTheRangeAreIgnored(_ count: Int) async throws {
 		let store = store(state())
 
-		await store.send(.ui(.backForwardCachePages(count)))
+		await store.send(.advanced(.ui(.backForwardCachePages(count))))
 
 		expectNoDifference(store.state.backForwardCachePages, 3)
 		#expect([nil, "3"].contains(defaults.string(forKey: "ARX_BACK_FORWARD_CACHE_SIZE")))
@@ -57,7 +57,7 @@ internal struct BackForwardCacheSettingTests {
 		let state = state()
 
 		expectNoDifference(state.backForwardCachePages, 1)
-		expectNoDifference(state.backForwardCachePagesAtLaunch, 1)
+		expectNoDifference(state.advanced.backForwardCachePagesAtLaunch, 1)
 	}
 
 	private func state() -> SettingsFeature.State {

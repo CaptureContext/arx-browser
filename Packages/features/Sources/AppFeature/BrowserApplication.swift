@@ -118,6 +118,12 @@ public enum BrowserApplication {
 			window.configureExtensionSettingsSmoke(extensionSettingsFixture)
 			#endif
 
+			// The main window, empty, before the engine loads profiles; its content once it's ready.
+			// A fixture with a mock Keychain opens its window only then, as it always did.
+			var beforeProfiles: (@MainActor () -> Void)?
+			if !mockKeychainForTesting {
+				beforeProfiles = { window.openAhead() }
+			}
 			let result = try {
 				defer {
 					window.stopCapabilities()
@@ -129,7 +135,8 @@ public enum BrowserApplication {
 					profileDirectory: window.runtimeProfileDirectory,
 					mockKeychainForTesting: mockKeychainForTesting,
 					enableExtensions: true,
-					profileRetirement: window.profileRetirementConfiguration
+					profileRetirement: window.profileRetirementConfiguration,
+					beforeProfiles: beforeProfiles
 				) { _ in
 					window.open()
 				}
@@ -137,10 +144,12 @@ public enum BrowserApplication {
 
 			// Chromium has stopped. An update that installs on quit waits for the engine's
 			// helpers to exit first, so Sparkle never replaces the app under one of them.
+			QuitSignposts.engineStopped()
 			@Dependency(\.appUpdater)
 			var updater
 
-			updater.prepareForTermination()
+			// Arx's windows went when the quit was decided; only the process is left to end (DEV-1359).
+			QuitSignposts.waitingForHelpers { updater.prepareForTermination() }
 			ledger.end()
 
 			#if DEBUG
@@ -150,6 +159,7 @@ public enum BrowserApplication {
 				try extensionSettingsFixture?.recordCleanExit()
 			}
 			#endif
+			QuitSignposts.exit()
 			exit(window.failed ? 1 : result)
 		} catch {
 			// Startup failing is reported here, not as an unclean exit.

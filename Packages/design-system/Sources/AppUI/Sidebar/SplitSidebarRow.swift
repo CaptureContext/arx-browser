@@ -127,6 +127,14 @@ public struct SplitSidebarRow: View {
 				.fill(background)
 				.browserShadow(selected && !isDropTarget ? BrowserMetrics.Row.selectedShadow : .none)
 		}
+		.overlay {
+			// Only the selected row has it, and only over see-through chrome is it drawn (DEV-1390).
+			if selected, !isDropTarget {
+				RoundedRectangle(cornerRadius: BrowserMetrics.Row.cornerRadius, style: .continuous)
+					.strokeBorder(BrowserTheme.selectedRowEdge, lineWidth: BrowserMetrics.Row.seeThroughSelectedEdgeWidth)
+					.allowsHitTesting(false)
+			}
+		}
 		.contentShape(.rect)
 		.onHover { hovered = $0 }
 		.contextMenu { menu }

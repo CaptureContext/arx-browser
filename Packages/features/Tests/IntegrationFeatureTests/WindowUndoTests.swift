@@ -193,7 +193,7 @@ extension IntegrationFeatureTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.settings(.delegate(.changeOrganization(.removeSpace(work)))))
+		await store.send(.settings(.organization(.delegate(.changeOrganization(.removeSpace(work))))))
 		await store.finish()
 		await store.skipReceivedActions(strict: false)
 		#expect(store.state.main.sidebar.undo.isEmpty)
@@ -217,7 +217,7 @@ extension IntegrationFeatureTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.settings(.delegate(.changeOrganization(.removeSpace(work)))))
+		await store.send(.settings(.organization(.delegate(.changeOrganization(.removeSpace(work))))))
 		await store.finish()
 		await store.skipReceivedActions(strict: false)
 		#expect(store.state.workspace.spaces[id: work] == nil)
@@ -266,7 +266,7 @@ extension IntegrationFeatureTests {
 		await store.skipReceivedActions(strict: false)
 		expectNoDifference(store.state.sidebar.organization.archive.map(\.tab.id), [closed])
 
-		await store.send(.ui(.reopenLastClosedTab))
+		await store.send(.tabArchiving(.ui(.reopenLastClosedTab)))
 		await store.finish()
 		await store.skipReceivedActions(strict: false)
 		let reopened = try #require(store.state.sidebar.space.unpinnedTabs.last)
@@ -360,7 +360,7 @@ extension IntegrationFeatureTests {
 		let store = TestStore(initialState: state) { MainFeature() }
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.dropUndo(again))
+		await store.send(.windowUndo(.dropUndo(again)))
 		#expect(store.state.sidebar.undo.count == 1)
 		#expect(store.state.sidebar.undo.first?.isSameChange(as: first) == true)
 	}
@@ -387,7 +387,7 @@ extension IntegrationFeatureTests {
 		let store = TestStore(initialState: state) { MainFeature() }
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.dropWindowMoves([tabs[0]], keeping: onward))
+		await store.send(.windowUndo(.dropWindowMoves([tabs[0]], keeping: onward)))
 		expectNoDifference(store.state.sidebar.undo.map { $0.windowMove?.tabs }, [[tabs[0]]])
 	}
 

@@ -65,183 +65,191 @@ internal struct MigrationDataClearing {
 	internal init() {}
 
 	internal var body: some ReducerOf<Self> {
-		Pullback(\.onboarding.page.migration.migration.delegate.clearExistingData) { state, confirmed in
-			guard
-				state.migrationClearing == nil,
-				state.canClearForMigration
-			else { return Self.answer(cleared: nil) }
+		CombineReducers(filter: \.onboarding) {
+			Pullback(\.onboarding.page.migration.migration.delegate.clearExistingData) { state, confirmed in
+				guard
+					state.migrationClearing == nil,
+					state.canClearForMigration
+				else { return Self.answer(cleared: nil) }
 
-			// Arx changed since the assistant counted it: the user confirmed something else.
-			// Show what's there now; the next confirmation names it.
-			guard confirmed == state.migrationExistingData else {
-				state.refreshMigrationTargets(preferring: nil)
-				return Self.answer(cleared: nil)
-			}
-
-			let fresh: ProvisionalProfile = .init(
-				profileID: .init(rawValue: uuid()),
-				spaceID: .init(rawValue: uuid())
-			)
-			let previous: BrowserOrganization = state.workspace
-			let updated: BrowserOrganization
-			do {
-				updated = try previous.replacingSpaces(with: fresh, uuid: { uuid() })
-			} catch {
-				return Self.answer(cleared: nil)
-			}
-
-			// Every tab of the old profiles, favorites too, closes here, each page asked in the same
-			// step that closes it, so a page that reloads after agreeing is asked again. Retirement
-			// would otherwise ask a loaded favorite once the spaces are gone.
-			let closing: [BrowserCore.Tab.ID] = previous.tabs.map(\.id)
-			state.migrationClearing = .init(
-				fresh: fresh,
-				retiring: previous.profiles.map(\.id),
-				step: .approving
-			)
-
-			// The question Settings asks before removing a space with tabs, bound to the document
-			// that answers it. A refusal stops here, and nothing else changes.
-			return .run { @MainActor [engine] send in
-				guard let close = engine.closeAuthorized else {
-					send(.migrationClearing(.refused(closed: [])))
-					return
+				// Arx changed since the assistant counted it: the user confirmed something else.
+				// Show what's there now; the next confirmation names it.
+				guard confirmed == state.migrationExistingData else {
+					state.refreshMigrationTargets(preferring: nil)
+					return Self.answer(cleared: nil)
 				}
 
-				var closed: [BrowserCore.Tab.ID] = []
+				let fresh: ProvisionalProfile = .init(
+					profileID: .init(rawValue: uuid()),
+					spaceID: .init(rawValue: uuid())
+				)
+				let previous: BrowserOrganization = state.workspace
+				let updated: BrowserOrganization
+				do {
+					updated = try previous.replacingSpaces(with: fresh, uuid: { uuid() })
+				} catch {
+					return Self.answer(cleared: nil)
+				}
 
-				// A page shown again while a later one was asking is asked again, a few times at most.
-				// Every tab goes through the engine, also one without a page yet: a pending open
-				// is refused there rather than finishing after the tab is gone.
-				for _ in 0..<3 {
-					for id in closing {
-						let revision: UInt64? = engine.snapshot(id)?.revision
-						let agreed: Bool = (try? await close(id, revision, { true }, {})) ?? false
-						guard agreed, !Task.isCancelled else {
-							send(.migrationClearing(.refused(closed: closed)))
-							return
-						}
-						if revision != nil { closed.append(id) }
-					}
+				// Every tab of the old profiles, favorites too, closes here, each page asked in the same
+				// step that closes it, so a page that reloads after agreeing is asked again. Retirement
+				// would otherwise ask a loaded favorite once the spaces are gone.
+				let closing: [BrowserCore.Tab.ID] = previous.tabs.map(\.id)
+				state.migrationClearing = .init(
+					fresh: fresh,
+					retiring: previous.profiles.map(\.id),
+					step: .approving
+				)
 
-					// Checked and published in this one main-actor turn, so nothing reopens in between;
-					// once published, the old tabs are gone from every window.
-					if closing.allSatisfy({ engine.snapshot($0) == nil }) {
-						send(.migrationClearing(.approved(previous: previous, updated: updated, closed: closed)))
+				// The question Settings asks before removing a space with tabs, bound to the document
+				// that answers it. A refusal stops here, and nothing else changes.
+				return .run { @MainActor [engine] send in
+					guard let close = engine.closeAuthorized else {
+						send(.migrationClearing(.refused(closed: [])))
 						return
 					}
+
+					var closed: [BrowserCore.Tab.ID] = []
+
+					// A page shown again while a later one was asking is asked again, a few times at most.
+					// Every tab goes through the engine, also one without a page yet: a pending open
+					// is refused there rather than finishing after the tab is gone.
+					for _ in 0..<3 {
+						for id in closing {
+							let revision: UInt64? = engine.snapshot(id)?.revision
+							let agreed: Bool = (try? await close(id, revision, { true }, {})) ?? false
+							guard agreed, !Task.isCancelled else {
+								send(.migrationClearing(.refused(closed: closed)))
+								return
+							}
+							if revision != nil { closed.append(id) }
+						}
+
+						// Checked and published in this one main-actor turn, so nothing reopens in between;
+						// once published, the old tabs are gone from every window.
+						if closing.allSatisfy({ engine.snapshot($0) == nil }) {
+							send(.migrationClearing(.approved(previous: previous, updated: updated, closed: closed)))
+							return
+						}
+					}
+					send(.migrationClearing(.refused(closed: closed)))
 				}
-				send(.migrationClearing(.refused(closed: closed)))
+			}
+
+			// A new assistant offers what Arx holds now, after imports or clears since onboarding opened.
+			Pullback(\.onboarding.page.migration.ui.importData) { state in
+				state.refreshMigrationExistingData()
+				return .none
+			}
+
+			Pullback(\.onboarding.page.migration.ui.customize) { state in
+				state.refreshMigrationExistingData()
+				return .none
 			}
 		}
 
-		Pullback(\.migrationClearing.refused) { state, closed in
-			guard state.migrationClearing?.step == .approving else { return .none }
+		CombineReducers(filter: \.migrationClearing) {
+			Pullback(\.migrationClearing.refused) { state, closed in
+				guard state.migrationClearing?.step == .approving else { return .none }
 
-			state.migrationClearing = nil
-			return .merge(state.reshowing(Set(closed)), Self.answer(cleared: nil))
-		}
-
-		Pullback(\.migrationClearing.approved) { state, value in
-			let (previous, updated, closed) = value
-			guard
-				let clearing = state.migrationClearing,
-				clearing.step == .approving
-			else { return .none }
-			guard state.workspace == previous, state.canClearForMigration else {
 				state.migrationClearing = nil
 				return .merge(state.reshowing(Set(closed)), Self.answer(cleared: nil))
 			}
 
-			state.migrationClearing?.step = .saving
-			state.workspace = updated
-			state.unsavedOrganization = updated
-			state.settings.selectedProfileID = clearing.fresh.profileID
+			Pullback(\.migrationClearing.approved) { state, value in
+				let (previous, updated, closed) = value
+				guard
+					let clearing = state.migrationClearing,
+					clearing.step == .approving
+				else { return .none }
+				guard state.workspace == previous, state.canClearForMigration else {
+					state.migrationClearing = nil
+					return .merge(state.reshowing(Set(closed)), Self.answer(cleared: nil))
+				}
 
-			// A first onboarding's provisional Default is about to be retired; the fresh Default
-			// takes its place, so an import that makes its own profiles can settle it the same way.
-			if state.onboardingProgress.provisionalProfile != nil {
-				state.$onboardingProgress.withLock { $0.provisionalProfile = clearing.fresh }
+				state.migrationClearing?.step = .saving
+				state.workspace = updated
+				state.unsavedOrganization = updated
+				state.settings.selectedProfileID = clearing.fresh.profileID
+
+				// A first onboarding's provisional Default is about to be retired; the fresh Default
+				// takes its place, so an import that makes its own profiles can settle it the same way.
+				if state.onboardingProgress.provisionalProfile != nil {
+					state.$onboardingProgress.withLock { $0.provisionalProfile = clearing.fresh }
+				}
+
+				// Reconciling moves every window whose space went to the first space left: the fresh one.
+				var effects: [Effect<Action>] = [
+					.send(.settings(.organization(.event(.organizationChanged)))),
+					.send(.main(.reconcile(updated))),
+				]
+				for id in state.windows.filter({ !$0.isPrivate }).map(\.id) {
+					effects.append(.send(.windows(.element(id: id, action: .reconcile(updated)))))
+				}
+
+				// Written at once while clearing; retiring starts once it's on disk.
+				effects.append(.send(.delegate(.save(updated))))
+				return .concatenate(effects)
 			}
-
-			// Reconciling moves every window whose space went to the first space left: the fresh one.
-			var effects: [Effect<Action>] = [
-				.send(.settings(.event(.organizationChanged))),
-				.send(.main(.reconcile(updated))),
-			]
-			for id in state.windows.filter({ !$0.isPrivate }).map(\.id) {
-				effects.append(.send(.windows(.element(id: id, action: .reconcile(updated)))))
-			}
-
-			// Written at once while clearing; retiring starts once it's on disk.
-			effects.append(.send(.delegate(.save(updated))))
-			return .concatenate(effects)
-		}
-
-		// A new assistant offers what Arx holds now, after imports or clears since onboarding opened.
-		Pullback(\.onboarding.page.migration.ui.importData) { state in
-			state.refreshMigrationExistingData()
-			return .none
-		}
-
-		Pullback(\.onboarding.page.migration.ui.customize) { state in
-			state.refreshMigrationExistingData()
-			return .none
 		}
 
 		// Onboarding can open before retirement's availability is known; offer the option once it is.
-		Pullback(\.profileRetirement.refreshed) { state, _ in
-			state.refreshMigrationExistingData()
-			return .none
+		CombineReducers(filter: \.profileRetirement) {
+			Pullback(\.profileRetirement.refreshed) { state, _ in
+				state.refreshMigrationExistingData()
+				return .none
+			}
+
+			Pullback(\.profileRetirement.refreshFailed) { state, _ in
+				state.refreshMigrationExistingData()
+				return .none
+			}
+
+			Pullback(\.profileRetirement.ended) { state, value in
+				let (id, retired) = value
+				guard
+					let clearing = state.migrationClearing,
+					clearing.step == .retiring,
+					clearing.retiring.first == id
+				else { return .none }
+
+				// The fresh space and the profiles retired so far stay; import into what's left.
+				guard retired else {
+					state.migrationClearing = nil
+					state.refreshMigrationTargets(preferring: clearing.fresh)
+					return Self.answer(cleared: nil)
+				}
+
+				state.migrationClearing?.retiring.removeFirst()
+				return retireNext(&state)
+			}
 		}
 
-		Pullback(\.profileRetirement.refreshFailed) { state, _ in
-			state.refreshMigrationExistingData()
-			return .none
-		}
+		CombineReducers(filter: \.event) {
+			Pullback(\.event.saveSucceeded) { state, value in
+				let (organization, _) = value
+				guard
+					let clearing = state.migrationClearing,
+					clearing.step == .saving,
+					organization.profiles.ids.contains(clearing.fresh.profileID),
+					organization.spaces.ids.contains(clearing.fresh.spaceID)
+				else { return .none }
 
-		Pullback(\.event.saveSucceeded) { state, value in
-			let (organization, _) = value
-			guard
-				let clearing = state.migrationClearing,
-				clearing.step == .saving,
-				organization.profiles.ids.contains(clearing.fresh.profileID),
-				organization.spaces.ids.contains(clearing.fresh.spaceID)
-			else { return .none }
+				state.migrationClearing?.step = .retiring
+				return retireNext(&state)
+			}
 
-			state.migrationClearing?.step = .retiring
-			return retireNext(&state)
-		}
+			// Nothing retired yet: the fresh space stays, and the old profiles stay without spaces.
+			Pullback(\.event.saveFailed) { state, _ in
+				guard
+					let clearing = state.migrationClearing,
+					clearing.step == .saving
+				else { return .none }
 
-		// Nothing retired yet: the fresh space stays, and the old profiles stay without spaces.
-		Pullback(\.event.saveFailed) { state, _ in
-			guard
-				let clearing = state.migrationClearing,
-				clearing.step == .saving
-			else { return .none }
-
-			state.migrationClearing = nil
-			state.refreshMigrationTargets(preferring: clearing.fresh)
-			return Self.answer(cleared: nil)
-		}
-
-		Pullback(\.profileRetirement.ended) { state, value in
-			let (id, retired) = value
-			guard
-				let clearing = state.migrationClearing,
-				clearing.step == .retiring,
-				clearing.retiring.first == id
-			else { return .none }
-
-			// The fresh space and the profiles retired so far stay; import into what's left.
-			guard retired else {
 				state.migrationClearing = nil
 				state.refreshMigrationTargets(preferring: clearing.fresh)
 				return Self.answer(cleared: nil)
 			}
-
-			state.migrationClearing?.retiring.removeFirst()
-			return retireNext(&state)
 		}
 	}
 
@@ -282,7 +290,7 @@ extension AppFeature.State {
 		// What came from iCloud in this onboarding (DEV-1215) isn't offered for clearing: retiring
 		// it would reach every Mac.
 		guard
-			settings.retirementAvailable,
+			settings.organization.retirementAvailable,
 			!workspaceHoldsOnlyFreshInstallDefaults,
 			onboarding?.workspaceCameFromICloud != true,
 			!onboardingProgress.adoptedICloudWorkspace
@@ -385,7 +393,7 @@ extension AppFeature.State {
 	/// retiring or quitting, and no Little Arx, Peek or private window uses one of them.
 	fileprivate var canClearForMigration: Bool {
 		let profiles: Set<Profile.ID> = Set(workspace.profiles.map(\.id))
-		return settings.retirementAvailable
+		return settings.organization.retirementAvailable
 		&& !profileRetirement.isBusy
 		&& !checkingQuit
 		&& !shouldQuit

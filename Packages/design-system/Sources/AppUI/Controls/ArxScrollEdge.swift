@@ -81,7 +81,7 @@ extension View {
 	///     content.padding(24)
 	/// }
 	/// .arxScrollBar {
-	///     ArxHeaderBar(.close { dismiss() }, title: "Extensions")
+	///     ArxHeaderBar(title: "Extensions", close: { dismiss() })
 	/// }
 	/// ```
 	public func arxScrollBar<Bar: View>(

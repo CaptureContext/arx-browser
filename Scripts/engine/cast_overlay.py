@@ -215,11 +215,12 @@ void SetCastDialogFactory(CastDialogFactory factory) {
 }  // namespace arx
 #endif
 '''
+    # Chromium 158 checks web_contents with CHECK(..., NotFatalUntil::M162).
     yield VIEWS_PARTS, """      base::BindRepeating([](content::WebContents* web_contents) {
-        DCHECK(web_contents);
+        CHECK(web_contents, base::NotFatalUntil::M162);
         media_router::MediaRouterDialogController* controller = nullptr;""", \
         """      base::BindRepeating([](content::WebContents* web_contents) {
-        DCHECK(web_contents);
+        CHECK(web_contents, base::NotFatalUntil::M162);
 #if BUILDFLAG(IS_MAC)
         // Arx (DEV-927) shows its own Cast picker; Chrome's would need a
         // Chrome browser window.

@@ -34,10 +34,10 @@ extension IntegrationFeatureTests {
 		store.exhaustivity = .off(showSkippedAssertions: false)
 		expectNoDifference(store.state.sidebar.sidebarSpaces.first { $0.id == source.id.rawValue }?.profileName, "Default")
 
-		await store.send(.ui(.moveSpaceToProfile(source.id, profile.id)))
+		await store.send(.transfer(.ui(.moveSpaceToProfile(source.id, profile.id))))
 		expectNoDifference(store.state.pendingProfileMove, source.id)
-		await store.send(.ui(.confirmProfileMove))
-		await store.receive(\.event.movedAcrossProfiles)
+		await store.send(.transfer(.ui(.confirmProfileMove)))
+		await store.receive(\.transfer.event.movedAcrossProfiles)
 		await store.finish()
 
 		let result = store.state.sidebar.organization
@@ -100,9 +100,9 @@ extension IntegrationFeatureTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.ui(.moveSpaceToProfile(organization.spaces[0].id, organization.profiles[1].id)))
-		await store.send(.ui(.confirmProfileMove))
-		await store.receive(\.event.moveFailed)
+		await store.send(.transfer(.ui(.moveSpaceToProfile(organization.spaces[0].id, organization.profiles[1].id))))
+		await store.send(.transfer(.ui(.confirmProfileMove)))
+		await store.receive(\.transfer.event.moveFailed)
 		await store.finish()
 		expectNoDifference(store.state.sidebar.organization, organization)
 		expectNoDifference(store.state.transferInProgress, false)
@@ -121,8 +121,8 @@ extension IntegrationFeatureTests {
 			$0.uuid = .constant(UUID(100))
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.moveSpaceToProfile(empty.id, organization.profiles[1].id)))
-		await store.receive(\.performTabMove)
+		await store.send(.transfer(.ui(.moveSpaceToProfile(empty.id, organization.profiles[1].id))))
+		await store.receive(\.transfer.performTabMove)
 		await store.finish()
 		let result = store.state.sidebar.organization
 		try result.validate()
@@ -140,7 +140,7 @@ extension IntegrationFeatureTests {
 			isPrivate: true
 		)) { MainFeature() }
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.moveSpaceToProfile(organization.spaces[0].id, organization.profiles[1].id)))
+		await store.send(.transfer(.ui(.moveSpaceToProfile(organization.spaces[0].id, organization.profiles[1].id))))
 		await store.finish()
 		expectNoDifference(store.state.pendingTabMove, nil)
 		expectNoDifference(store.state.sidebar.organization, organization)

@@ -52,11 +52,8 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 	/// Translation Available in the address bar, private windows and Google (DEV-996).
 	case translate = "ARX_TRANSLATE"
 
-	/// View › Hide Element… with uBlock Origin's element picker (DEV-1019).
+	/// View › Hide Element… with Arx's own element picker, on Chromium and WebKit pages (DEV-1019).
 	case hideElement = "ARX_HIDE_ELEMENT"
-
-	/// Hide Element opens Arx's own element picker instead of uBlock Origin's (DEV-1201).
-	case elementPicker = "ARX_ELEMENT_PICKER"
 
 	/// A collapsed folder keeps showing its selected tab (DEV-1110).
 	case collapsedFolderShowsSelection = "ARX_COLLAPSED_FOLDER_SHOWS_SELECTION"
@@ -94,8 +91,7 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 	/// of moving to a WebKit page (DEV-1144).
 	case fairPlayInChromium = "ARX_FAIRPLAY_IN_CHROMIUM"
 
-	/// Sidebar row details: the close button on hover, bold folder titles, light folders
-	/// (DEV-1161).
+	/// Sidebar row details: the close button on hover and light folders (DEV-1161).
 	case sidebarRowPolish = "ARX_SIDEBAR_ROW_POLISH"
 
 	/// The URL bar's buttons and other buttons inside a control draw only a darker shape under
@@ -189,7 +185,8 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 	case idleTrim = "ARX_IDLE_TRIM"
 
 	/// The engine lets extensions' background pages start with the bootstrap profile, as Chrome
-	/// does (DEV-944), read by the engine.
+	/// does (DEV-944), read by the engine. Off by default: that profile never shows a page, and
+	/// its uBlock Origin page, about 135 MB, filters nothing.
 	case bootstrapBackgroundPages = "ARX_BOOTSTRAP_BACKGROUND_PAGES"
 
 	/// The engine keeps a spare renderer ready (DEV-916), read by the engine.
@@ -207,38 +204,70 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 	/// backend (DEV-1284). Off, Send Feedback opens Report a Problem instead.
 	case feedbackForm = "ARX_FEEDBACK_FORM"
 
+	/// While a Peek's page loads, the page behind the card blurs further, and eases back once
+	/// the page has loaded or failed (DEV-1424). Off, the page behind keeps its usual blur.
+	case peekLoadingBlur = "ARX_PEEK_LOADING_BLUR"
+
+	/// A trackpad pinch apart over a Peek grows its card and opens it as a tab (DEV-1425). Off,
+	/// that pinch is the page's own zoom, as anywhere else.
+	case peekPinchExpand = "ARX_PEEK_PINCH_EXPAND"
+
+	/// A trackpad pinch together over a Peek shrinks and fades its card and closes it (DEV-1425).
+	/// Off, that pinch is the page's own zoom, as anywhere else.
+	case peekPinchDismiss = "ARX_PEEK_PINCH_DISMISS"
+
+	/// As the Library slides open or shut beside a docked sidebar, the page narrows or widens with
+	/// it on every frame (29 Nov 2026). Off, the page slides at one size and takes its new width
+	/// once the slide ends, or as a close sets out. The pin and unpin slide resizes it at rest either
+	/// way. Read by AppUI's `PageLiveResize`.
+	case pageLiveResize = "ARX_PAGE_LIVE_RESIZE"
+
+	/// Changing a pane's page, as a tab or an Arx space change does, keeps the old page on screen
+	/// until the new one has drawn, the first pane keeps its page host whichever space's pane it
+	/// shows, and a landing space's page shows on the stage only once it has drawn (29 Nov 2026).
+	/// On by default, as every flag is for the beta (Max, 29 Nov). Off, the old page leaves at once
+	/// and the card is empty until the new page draws. Read by BrowserSurfaceClient's
+	/// `BrowserPageSwap`.
+	case pageSwapHold = "ARX_PAGE_SWAP_HOLD"
+
 	/// The name read from the environment and user defaults.
 	public var name: String { rawValue }
 
 	/// The flags that stay off by default (DEV-1143). For the beta every flag is on but the
-	/// Customizable homepage (Max, 20 Nov), and which to turn off for 1.0.0 is decided later.
+	/// Customizable homepage (Max, 20 Nov) and the bootstrap profile's background pages, which
+	/// cost a renderer and filter nothing (28 Nov); which to turn off for 1.0.0 is decided later.
+	/// Peek's two pinches, which take a pinch over a Peek away from the page's own zoom
+	/// (DEV-1425), started here and are on since 29 Nov, to be tried by everyone on the beta.
 	/// Adding one here turns it off for everyone who hasn't turned it on themselves, and
 	/// Settings › Advanced › Feature Flags says so.
 	///
 	/// An engine flag's default is also the engine's own, in `engine_bridge.mm`, and moves only
 	/// with it: `FeatureFlagRegistryTests` checks they agree.
-	public static let offByDefault: Set<Self> = [.customizableHomepage]
+	public static let offByDefault: Set<Self> = [
+		.customizableHomepage,
+		.bootstrapBackgroundPages,
+	]
 
 	/// Whether it's on when nothing sets it.
 	public var isOnByDefault: Bool {
 		!Self.offByDefault.contains(self)
 	}
 
-	/// Whether Arx reads it only at launch, so a change waits for a relaunch. Every flag does
-	/// for now: Live Calendar's previews read it as the window draws, which a change in Settings
-	/// doesn't redraw.
+	/// Whether Arx reads it only at launch, so a change waits for a relaunch. Nearly every flag
+	/// does for now: Live Calendar's previews read it as the window draws, which a change in
+	/// Settings doesn't redraw. Send Feedback and Peek's flags are read as they're used.
 	public var needsRelaunch: Bool {
 		switch self {
-		case .feedbackForm: false
+		case .feedbackForm, .peekLoadingBlur, .peekPinchExpand, .peekPinchDismiss: false
 		case .agentTabs, .readingMode, .liveCalendar, .pagePrompts, .deviceCapture, .sqliteWorkspace, .iCloudSync, .iCloudSyncMerge,
-			.sidebarPressSelects, .scrollPocketHider, .scrollPocketAdaptive, .translate, .hideElement, .elementPicker,
+			.sidebarPressSelects, .scrollPocketHider, .scrollPocketAdaptive, .translate, .hideElement,
 			.collapsedFolderShowsSelection, .swipeToCreateSpace, .idleTrim, .bootstrapBackgroundPages, .spareRenderer,
 			.spareLiveConnections,
 			.littleArxAutoArchive, .sitePreviewImages, .darkPages, .linkStatus, .matchSiteBackground, .accentColor,
 			.pendingSettings,
 			.independentWindows, .fairPlayInChromium, .sidebarRowPolish, .inlineButtons, .copySubmenu,
 			.settingsScrollRestore, .settingsToolbarAdd, .pagePictureInPictureAddress, .recentTabSwitcher, .returnToPreviousTab, .pinResetShake, .shiftHoverPreview, .newTabsAtTop, .sidebarRowAnimations, .pagePictureInPictureSpaces, .schemeAddresses, .windowUndo, .browserLinks,
-			.captureBeyondViewport, .extensionUpdateReview, .onboardingICloud, .customizableHomepage, .webKitSwipe, .translucentChrome: true
+			.captureBeyondViewport, .extensionUpdateReview, .onboardingICloud, .customizableHomepage, .webKitSwipe, .translucentChrome, .pageLiveResize, .pageSwapHold: true
 		}
 	}
 
@@ -247,13 +276,14 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 		switch self {
 		case .sqliteWorkspace, .iCloudSync, .iCloudSyncMerge: true
 		case .agentTabs, .readingMode, .liveCalendar, .pagePrompts, .deviceCapture, .sidebarPressSelects,
-			.scrollPocketHider, .scrollPocketAdaptive, .translate, .hideElement, .elementPicker, .collapsedFolderShowsSelection,
+			.scrollPocketHider, .scrollPocketAdaptive, .translate, .hideElement, .collapsedFolderShowsSelection,
 			.swipeToCreateSpace, .idleTrim, .bootstrapBackgroundPages, .spareRenderer, .spareLiveConnections,
 			.littleArxAutoArchive, .sitePreviewImages, .darkPages, .linkStatus, .matchSiteBackground, .accentColor,
 			.pendingSettings,
 			.independentWindows, .fairPlayInChromium, .sidebarRowPolish, .inlineButtons, .copySubmenu,
 			.settingsScrollRestore, .settingsToolbarAdd, .pagePictureInPictureAddress, .recentTabSwitcher, .returnToPreviousTab, .pinResetShake, .shiftHoverPreview, .newTabsAtTop, .sidebarRowAnimations, .pagePictureInPictureSpaces, .schemeAddresses, .windowUndo, .browserLinks,
-			.captureBeyondViewport, .extensionUpdateReview, .onboardingICloud, .customizableHomepage, .webKitSwipe, .translucentChrome, .feedbackForm: false
+			.captureBeyondViewport, .extensionUpdateReview, .onboardingICloud, .customizableHomepage, .webKitSwipe, .translucentChrome, .feedbackForm,
+			.peekLoadingBlur, .peekPinchExpand, .peekPinchDismiss, .pageLiveResize, .pageSwapHold: false
 		}
 	}
 
@@ -272,13 +302,14 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 		switch self {
 		case .idleTrim, .bootstrapBackgroundPages, .spareRenderer, .spareLiveConnections: true
 		case .agentTabs, .readingMode, .liveCalendar, .pagePrompts, .deviceCapture, .sqliteWorkspace, .iCloudSync, .iCloudSyncMerge,
-			.sidebarPressSelects, .scrollPocketHider, .scrollPocketAdaptive, .translate, .hideElement, .elementPicker,
+			.sidebarPressSelects, .scrollPocketHider, .scrollPocketAdaptive, .translate, .hideElement,
 			.collapsedFolderShowsSelection, .swipeToCreateSpace,
 			.littleArxAutoArchive, .sitePreviewImages, .darkPages, .linkStatus, .matchSiteBackground, .accentColor,
 			.pendingSettings,
 			.independentWindows, .fairPlayInChromium, .sidebarRowPolish, .inlineButtons, .copySubmenu,
 			.settingsScrollRestore, .settingsToolbarAdd, .pagePictureInPictureAddress, .recentTabSwitcher, .returnToPreviousTab, .pinResetShake, .shiftHoverPreview, .newTabsAtTop, .sidebarRowAnimations, .pagePictureInPictureSpaces, .schemeAddresses, .windowUndo, .browserLinks,
-			.captureBeyondViewport, .extensionUpdateReview, .onboardingICloud, .customizableHomepage, .webKitSwipe, .translucentChrome, .feedbackForm: false
+			.captureBeyondViewport, .extensionUpdateReview, .onboardingICloud, .customizableHomepage, .webKitSwipe, .translucentChrome, .feedbackForm,
+			.peekLoadingBlur, .peekPinchExpand, .peekPinchDismiss, .pageLiveResize, .pageSwapHold: false
 		}
 	}
 

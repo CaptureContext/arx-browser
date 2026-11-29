@@ -3,6 +3,7 @@ import AppUpdaterClient
 import BrowserCore
 import DefaultBrowserClient
 import SwiftUI
+import _ComposableArchitecture
 
 extension SettingsView {
 	internal static var arxSearchIndex: [SettingsSearchEntry] {
@@ -23,10 +24,37 @@ extension SettingsView {
 				in: .arx,
 				destination: .row(.arx, .defaultBrowser)
 			),
+			.init(
+				SettingsPage.acknowledgments.title,
+				keywords: SettingsSearchEntry.keywords(String.localized(.appUI.settingsSearch.keywords.acknowledgments)),
+				in: .arx,
+				destination: .page(.acknowledgments)
+			),
 		]
 	}
 
-	internal var arxPane: some View {
+}
+
+/// Settings › Arx, on the Arx group's store, with the row that opens Acknowledgments last.
+internal struct SettingsArxPane<AcknowledgmentsRow: View>: View {
+	private let store: StoreOf<SettingsArx>
+
+	/// The workspace the card counts.
+	private let organization: BrowserOrganization
+
+	private let acknowledgmentsRow: AcknowledgmentsRow
+
+	internal init(
+		store: StoreOf<SettingsArx>,
+		organization: BrowserOrganization,
+		@ViewBuilder acknowledgmentsRow: () -> AcknowledgmentsRow
+	) {
+		self.store = store
+		self.organization = organization
+		self.acknowledgmentsRow = acknowledgmentsRow()
+	}
+
+	internal var body: some View {
 		VStack(alignment: .leading, spacing: SettingsMetrics.cardSpacing) {
 			HStack(alignment: .top, spacing: 16) {
 				SettingsGroupCard {
@@ -55,6 +83,12 @@ extension SettingsView {
 					defaultBrowserSection
 					memberNumberSection
 				}
+			}
+
+			// Its own section, apart from the card: a thank-you, which points to the license
+			// credits in About Arx so the two aren't mistaken for each other.
+			SettingsSection(footer: String.localized(.appUI.settings.acknowledgments.licensesNote)) {
+				acknowledgmentsRow
 			}
 			#if DEBUG
 			if SettingsPage.showsPendingOptions {

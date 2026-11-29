@@ -30,6 +30,6 @@ internal struct AppLibraryDownloadsPanel: View {
 			store: store.scope(state: \.downloads, action: \.downloads),
 			profiles: store.workspace.profiles
 		)
-			.onAppear { store.send(.ui(.downloadsPanelAppeared(windowID))) }
+			.onAppear { store.send(.appDownloads(.ui(.downloadsPanelAppeared(windowID)))) }
 	}
 }

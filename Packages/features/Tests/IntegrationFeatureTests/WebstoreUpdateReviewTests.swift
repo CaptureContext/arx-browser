@@ -79,14 +79,14 @@ extension IntegrationFeatureTests {
 		let store = TestStore(initialState: state) { AppFeature() }
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.event(.webstoreUpdatesChecked(
+		await store.send(.extensions(.event(.webstoreUpdatesChecked(
 			profileID,
 			needsReview: [increaseID, declinedID, changedID].map {
 				.init(profileID: profileID, extensionID: $0, installedVersion: "1", version: "2", permissions: ["tabs"])
 			},
 			upToDate: [withdrawnID],
 			inventory: inventory
-		)))
+		))))
 
 		let reviews = store.state.settings.extensions.updateReviews
 		guard enabled else {

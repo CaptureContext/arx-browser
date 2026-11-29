@@ -25,6 +25,9 @@ internal final class LittleArxPanel: NSPanel, PagePictureInPictureMoving {
 	/// A drag from the header's controls moves the window, as Page PiP's does (DEV-1247).
 	private var controlDrag = WindowControlDrag()
 
+	/// As Page PiP, two fingers over the header move or resize it (DEV-1342).
+	private let gestures = PagePictureInPictureGestures()
+
 	/// Never activates Arx. Activating would raise its other windows and leave a
 	/// full-screen app's Space, and this panel takes the keyboard without it.
 	private static let browserStyle: NSWindow.StyleMask = [
@@ -213,9 +216,22 @@ internal final class LittleArxPanel: NSPanel, PagePictureInPictureMoving {
 	internal override var canBecomeKey: Bool { true }
 
 	internal override func sendEvent(_ event: NSEvent) {
-		let header = WindowControlDrag.Header(
-			height: BrowserMetrics.LittleArx.toolbarHeight,
-			isHidden: commandOnly || isPageFullScreen || isPageFullScreenTransitioning
+		if gestures.handle(
+			event,
+			in: self,
+			mover: pictureInPictureMover,
+			headerHeight: BrowserMetrics.LittleArx.toolbarHeight
+		) { return }
+
+		// The launcher bar is all header (DEV-1348): a press anywhere on it that turns into a drag
+		// moves it, on a result, a floating control or the search field beside its text alike,
+		// while a click still selects or places the caret and a drag on the typed text still
+		// selects it. The bar's own background view covered only the strips between them, which
+		// a person never found.
+		let header: WindowControlDrag.Header = Self.dragHeader(
+			commandOnly: commandOnly,
+			contentHeight: contentView?.bounds.height ?? frame.height,
+			isPageFullScreen: isPageFullScreen || isPageFullScreenTransitioning
 		)
 		let handles = controlDrag.filter(
 			event,
@@ -233,6 +249,18 @@ internal final class LittleArxPanel: NSPanel, PagePictureInPictureMoving {
 			}
 		)
 		if handles { super.sendEvent(event) }
+	}
+
+	/// Where a press can start a drag that moves the panel: the whole launcher bar, or a browser
+	/// window's header unless a page is full screen.
+	internal static func dragHeader(
+		commandOnly: Bool,
+		contentHeight: CGFloat,
+		isPageFullScreen: Bool
+	) -> WindowControlDrag.Header {
+		commandOnly
+		? .init(height: contentHeight, dragsFieldsBesideText: true)
+		: .init(height: BrowserMetrics.LittleArx.toolbarHeight, isHidden: isPageFullScreen)
 	}
 
 	internal override func close() {

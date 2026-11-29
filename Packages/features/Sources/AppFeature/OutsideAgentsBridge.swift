@@ -20,33 +20,37 @@ internal struct OutsideAgentsBridge {
 	internal init() {}
 
 	internal var body: some ReducerOf<Self> {
-		Pullback(\.outsideAgents.delegate.setMCPEnabled) { _, isEnabled in
-			.send(.automation(.ui(.enabled(isEnabled))))
+		CombineReducers(filter: \.outsideAgents) {
+			Pullback(\.outsideAgents.delegate.setMCPEnabled) { _, isEnabled in
+				.send(.automation(.ui(.enabled(isEnabled))))
+			}
+
+			Pullback(\.outsideAgents.delegate.connect) { _, agent in
+				.send(.automation(.ui(.connectAgent(agent))))
+			}
+
+			Pullback(\.outsideAgents.delegate.copy) { _, text in
+				copy(text)
+			}
 		}
 
-		Pullback(\.onboarding.page.outsideAgents.delegate.setMCPEnabled) { _, isEnabled in
-			.send(.automation(.ui(.enabled(isEnabled))))
-		}
+		CombineReducers(filter: \.onboarding) {
+			Pullback(\.onboarding.page.outsideAgents.delegate.setMCPEnabled) { _, isEnabled in
+				.send(.automation(.ui(.enabled(isEnabled))))
+			}
 
-		Pullback(\.outsideAgents.delegate.connect) { _, agent in
-			.send(.automation(.ui(.connectAgent(agent))))
-		}
+			Pullback(\.onboarding.page.outsideAgents.delegate.connect) { _, agent in
+				.send(.automation(.ui(.connectAgent(agent))))
+			}
 
-		Pullback(\.onboarding.page.outsideAgents.delegate.connect) { _, agent in
-			.send(.automation(.ui(.connectAgent(agent))))
-		}
-
-		Pullback(\.outsideAgents.delegate.copy) { _, text in
-			copy(text)
-		}
-
-		Pullback(\.onboarding.page.outsideAgents.delegate.copy) { _, text in
-			copy(text)
+			Pullback(\.onboarding.page.outsideAgents.delegate.copy) { _, text in
+				copy(text)
+			}
 		}
 
 		Pullback(\.event.applicationBecameActive) { state in
 			var effects: [Effect<Action>] = []
-			if state.automation.isPresented {
+			if state.agentsSettingsAreShown {
 				effects.append(.send(.outsideAgents(.event(.applicationBecameActive))))
 			}
 			if state.onboarding?.page.outsideAgents != nil {
@@ -67,6 +71,12 @@ internal struct OutsideAgentsBridge {
 }
 
 extension AppFeature.State {
+	/// Whether Settings shows the Agents pane or one of its pages, where the outside-agents
+	/// component is (DEV-1435). It was the Local assistants sheet's own flag before.
+	internal var agentsSettingsAreShown: Bool {
+		settingsIsOpen && settings.category == .agents
+	}
+
 	/// The MCP server as the component shows it.
 	internal var mcpStatus: OutsideAgents.MCPStatus {
 		guard automationPreferences.isEnabled
@@ -81,8 +91,11 @@ extension AppFeature.State {
 
 	/// Copies the server's state into each visible component, writing only on a change.
 	fileprivate mutating func mirrorMCPStatus() {
+		// Neither shows the status while it's hidden.
+		guard agentsSettingsAreShown || onboarding?.page.outsideAgents?.mcp != nil else { return }
+
 		let status: OutsideAgents.MCPStatus = mcpStatus
-		if automation.isPresented, outsideAgents.mcp != status {
+		if agentsSettingsAreShown, outsideAgents.mcp != status {
 			outsideAgents.mcp = status
 		}
 		if onboarding?.page.outsideAgents?.mcp != nil, onboarding?.page.outsideAgents?.mcp != status {

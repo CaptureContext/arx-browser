@@ -21,7 +21,7 @@ internal struct ContentBlockingSettingTests {
 		} operation: {
 			AppFeature.State(main: .init(organization: organization, spaceID: organization.spaces[0].id))
 		}
-		state.settings.contentBlockingAvailable = true
+		state.settings.generalPane.contentBlockingAvailable = true
 		let calls = LockIsolated<[[Bool]]>([])
 		let store = TestStore(initialState: state) { AppFeature() } withDependencies: {
 			$0.workspaceDocument = document
@@ -31,12 +31,12 @@ internal struct ContentBlockingSettingTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.settings(.ui(.blocksCookieBanners(true))))
+		await store.send(.settings(.generalPane(.ui(.blocksCookieBanners(true)))))
 		#expect(document.preferences.blocksCookieBanners)
-		await store.send(.settings(.ui(.blocksContent(false))))
+		await store.send(.settings(.generalPane(.ui(.blocksContent(false)))))
 		#expect(!store.state.settings.general.blocksContent)
 		#expect(!document.preferences.blocksContent)
-		await store.send(.settings(.ui(.blocksContent(true))))
+		await store.send(.settings(.generalPane(.ui(.blocksContent(true)))))
 
 		expectNoDifference(calls.value, [[true, true], [false, true], [true, true]])
 	}
@@ -57,7 +57,7 @@ internal struct ContentBlockingSettingTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.settings(.ui(.blocksContent(false))))
+		await store.send(.settings(.generalPane(.ui(.blocksContent(false)))))
 		#expect(calls.value == 0)
 		#expect(store.state.settings.general.blocksContent)
 	}
@@ -71,15 +71,15 @@ internal struct ContentBlockingSettingTests {
 		} operation: {
 			AppFeature.State(main: .init(organization: organization, spaceID: organization.spaces[0].id))
 		}
-		state.settings.contentBlockingAvailable = true
+		state.settings.generalPane.contentBlockingAvailable = true
 		let store = TestStore(initialState: state) { AppFeature() } withDependencies: {
 			$0.workspaceDocument = document
 			$0.uuid = .incrementing
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.settings(.ui(.openContentBlockingDashboard)))
-		await store.receive(\.settings.delegate.openContentBlockingDashboard)
-		await store.receive(\.ui.openExtensionOptions)
+		await store.send(.settings(.generalPane(.ui(.openContentBlockingDashboard))))
+		await store.receive(\.settings.generalPane.delegate.openContentBlockingDashboard)
+		await store.receive(\.extensions.ui.openExtensionOptions)
 	}
 }

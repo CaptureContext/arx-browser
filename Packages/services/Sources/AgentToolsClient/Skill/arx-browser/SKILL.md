@@ -1,6 +1,6 @@
 ---
 name: arx-browser
-version: 21
+version: 27
 description: Arx is the user's Chromium browser on this Mac, reached through the `arx` MCP server (tools named browser_*). Use it to read, search, screenshot or act on pages the user granted, to organize their tabs, folders, spaces and profiles, and to read or change Arx settings. Read this before the first browser_* call. It covers the inventory → snapshot → act loop, grants and approvals, error recovery, and handing sign-ins to the user.
 ---
 
@@ -8,7 +8,7 @@ description: Arx is the user's Chromium browser on this Mac, reached through the
 
 # Arx, the user's browser
 
-Arx runs a local MCP server named `arx`. You see only what the user granted, and the tool list shows only the tools that grant covers. If the `browser_*` tools are missing, the user hasn't connected you or hasn't granted anything yet: tell them to open **Settings → Advanced → Local assistants (MCP)** in Arx. `arx guide` prints this text for the installed Arx version.
+Arx runs a local MCP server named `arx`. You see only what the user granted, and the tool list shows only the tools that grant covers. If the `browser_*` tools are missing, the user hasn't connected you or hasn't granted anything yet: tell them to open **Settings → MCP** in Arx, where **Clients** lists each agent and what it may reach. `arx guide` prints this text for the installed Arx version.
 
 ## The loop
 
@@ -61,6 +61,7 @@ Most actions use up their snapshot: inspect again, or use `returnSnapshot`, befo
 - `closeTab` sends open tabs to the Tab Archive; `restoreArchived` brings one back.
 - `browser_windows` `openSplit` with `splitTabs` takes any tab of the target's profile. The split shares the target's list: each member moves next to the target, so beside an open target a pinned tab becomes open, and beside a pinned target, or in its folder, an open tab is pinned there. A Favorite joins as a member and stays in Favorites; a Favorite as the target answers `invalidRequest`.
 - Read the inventory again after any change to the tree.
+- `browser_tabs` `setPageEngine` (`browserAdmin`) moves a loaded tab's site to WebKit or back to Chromium with `engine: "webKit"` or `"chromium"`, as the site menu's Open in WebKit does: the site goes on Settings › Advanced › WebKit's list, or comes off it, and the tab's page reloads in that engine. It answers `alreadyCommitted` when the tab is there already, and `cancelled` when the page's leave question kept it. Read the inventory again afterwards: the tab has a new revision.
 
 `browser_history` searches visited pages, `browser_links` cleans a link or resolves a bang (`!w swift`) without opening anything, and `browser_settings` reads and changes listed preferences, Air Traffic Control rules, search and keyboard shortcuts, extensions, **site permissions** (`sitePermissions`, `setSitePermission`) and **per-site zoom** (`zoom`, `setSiteZoom`). The preferences section includes hover previews: `hoverPreviewsEnabled`, `hoverPageDetails` (the picture and description a site publishes for a tab whose page isn't loaded, fetched without cookies) `fullHoverPreviews` (loads such a page off screen to take its picture) and `shiftHoverLoadsPages` (Shift-hover loads such a page off screen at once for a fresh picture). It also has where each link gesture opens a link: `shiftClickLinkAction` (`peek`, `littleArx`, `newTab` or `newWindow`), `forceClickLinkAction` (`peek`, `littleArx`, `newTab`, or `off` for macOS Look Up) and `crossSiteLinkFromFavorites` and `crossSiteLinkFromPinnedTabs`, a plain click on a link to another site in a Favorite or in a pinned tab (`peek`, `littleArx`, `newTab` or `currentTab`). It also lists `rows`: every row Settings' search finds, with its `access`: `agent` (its `keys` or `section` say how you change it), `user` (only the person changes it; don't ask them to let you) or `ui` (nothing to set). To find a setting, match the row's `title` or `path`, then change its keys. `undo` with `undoOperationID` puts back your own earlier `setPreferences` while nothing else has changed those preferences. Settings changes pass the section's `revision` and can't be batched. Each `keyboardShortcuts` command also has a `conflictResolution`, who gets its keys when the page would handle them too: `arx` (the page never sees them), `site` (the page gets them; Arx's command runs only if the page doesn't use them), `both` (the page gets them; pressed again within 1 to 2 seconds they run Arx's command) or `delayed` (Arx holds them for 1 to 2 seconds: pressed again they run its command, otherwise the page gets them); change it with `setShortcutConflictResolution` (`command`, `resolution`), refused while `conflictResolutionIsFixed` (tab, window and quit commands, New Little Arx window, and shortcuts without ⌘).
 
@@ -79,6 +80,19 @@ To **install an extension**, read the profile's `extensions` section first: `ins
 ## Site skills
 
 Arx has skills for the sites agents use most: `arx-gmail`, `arx-google-docs`, `arx-google-sheets`, `arx-linear`, `arx-github` and `arx-notion`. They say how each site works in these tools' terms: which address reads a Google Sheet as a table, which controls change a Linear issue. The first answer about a page on one of those sites (`browser_inspect`, `browser_read`, `browser_find`, or `browser_tabs` `openTab`, `navigate` or `selectTab`) carries `siteSkill` with the skill's `name`, `description` and `resource`. Read that skill before acting on the site: `arx setup` installs it beside this one, and the `arx://skills/<name>` resource has the same text. Each is named once per connection, and only when Arx is sure of the page's address: from your `openTab` or `navigate`, or from the inventory you read before reading or selecting the tab. When those calls are `browser_run` steps, the run's answer lists their hints as `siteSkills`, in order.
+
+## WebKit pages
+
+Arx shows most pages in Chromium and the sites on Settings › Advanced › WebKit's list, such as Netflix and Spotify, in WebKit, so their protected video and music play. A tab's inventory item says which in `engine` (`chromium` or `webKit`). The page tools work the same on both: inspect, read, find, capture, click, type, replace text, select, set checked, keypress, hover, drag, upload, scroll, wait, dialogs and media, with the same references, snapshots, revisions and errors. On a WebKit page:
+
+- Clicks, typing and keys are events Arx's script sends, not real input: a site that checks for real input may ignore them, and nothing gets the user activation a real click gives (a link that opens a new window may be blocked).
+- Child frames, other sites' included, are read as on Chromium: an iframe's node has a `frame`, and `browser_inspect` with that `frameID` reads it, with references to act on there. Points and bounds in a frame are in the frame's own viewport.
+- `browser_drag` sends the press, the moves and the release from Arx's script; a draggable source (with `draggable`, a link or an image) also gets HTML drag and drop's events with one data transfer.
+- `browser_upload` hands the files to the file input the reference names without a file panel, or answers the chooser the page already opened; with no files it cancels that chooser.
+- `browser_dialog` reads and answers `alert`, `confirm` and `prompt` as on Chromium. A page's leave question when a tab closes isn't one of them there: Arx asks the user.
+- PDFs and `browser_capture` of the whole page answer `unsupported`. A capture shows what the tab's view shows; protected video is black in it.
+- `browser_evaluate` and `browser_logs` answer `unsupported`: a script there could read cookies and password fields, which Arx's developer world on Chromium hides.
+- A site can behave differently in the two engines. If it works better in the other one, or you need to check it in both (a front-end change, say), `setPageEngine` moves it, with the user's approval, and moves it back the same way.
 
 ## Background tabs can be frozen
 
@@ -111,6 +125,7 @@ The user grants **context** (profiles, spaces or single tabs) and **classes**:
 - If the user turned on the focused-tab shortcut, reading and organizing tools (their descriptions say so) take `"focused"` as both `targetID` and `expectedRevision` for "the tab I'm looking at". The result's `focusedTab` is that tab's ID. Page actions such as `browser_click` and `browser_type` don't take `"focused"`: pass that ID with its revision from the inventory.
 - Some clients, Claude Code among them, start with the core tools: inventory, tabs, inspect, read, wait, the page actions, dialogs, batches, `browser_run` and sign-in. When a tool this guide names is missing, call `browser_more_tools` with its group (`find`, `pdf`, `screenshots`, `pointer`, `upload`, `media`, `organize`, `history`, `downloads`, `links`, `settings`, `developer`, or `all`); your tool list updates by itself, and the result says which groups the grant doesn't cover.
 - A missing tool that `browser_more_tools` doesn't add, or `denied`, means the grant doesn't cover it. Say what you need and why ("Read page text for the Work space"), and ask the user to grant it in Arx. When they do, your tool list updates by itself; you stay connected.
+- **A profile can have its own permission preset**, the most any agent may do in it, whatever your own access says. Your tool list shows a tool when at least one profile you can reach allows it. A call in a profile whose preset doesn't allow it fails with `deniedByProfile`: the target's `profileID` in the inventory names that profile, and the same call may work in another profile. History, downloads and archive lists leave out the profiles whose preset doesn't allow them. A call that names no profile (app settings, creating a profile, listing media) or that touches two profiles (a move, a batch across them) has to be allowed in every profile involved.
 - You can't grant yourself anything, approve your own setup or change assistant access through `browser_settings`.
 
 ## Approvals
@@ -140,6 +155,7 @@ The user chose when Arx asks before a change: every time, only for closing or re
 | `pageNotAnswering` | The page stopped answering (a tab's `sessionState` is `notAnswering`); Arx ended it and loaded it again. | Read the inventory and the page again; what your call did there is unknown, so check before repeating a change. |
 | `notInteractable`, `unsupportedControl`, `obscured` | The element can't take that action, or something covers it. | Pick another element; close the overlay; scroll. |
 | `denied` | Outside the grant. | Ask the user for that grant. |
+| `deniedByProfile` | Your grant covers it, and the permission preset of the target's profile doesn't. | Don't retry there. Tell the user which profile (the target's `profileID`); they can change its preset in Arx under Settings → Profiles → the profile → Agents. Another profile may allow the same call. |
 | `approvalDeclined` | The user said no. | Stop that action; tell them. |
 | `waitingForUser` | Arx is still asking the user; `asking` says what. | Tell the user, then call again with the same arguments and `operationID`. |
 | `paused` | The user pressed Stop on the page, or Pause in Settings. | Stop working. Tell the user, and wait until they resume you in Arx; don't retry. |
@@ -155,6 +171,7 @@ With `returnSnapshot`, check the action's own result first: a rejected action ca
 
 ## Handing off to the user
 
+- **What a page asks of the user.** The first answer of `browser_inspect`, `browser_read` or `browser_find` about a page has `needs` when the page shows one: `password` (a sign-in field), `oneTimeCode` (a verification code) or `captcha`. Arx finds them without reading any field's value, on Chromium and WebKit pages alike. Don't type into them: `password` is for `browser_password_sign_in`, and `oneTimeCode`, `captcha`, or a password Arx doesn't have, for `browser_sign_in`, so the user does that part. No `needs` means the page shows none of them.
 - **Signing in.** With `signIn`, first try `browser_password_sign_in` on the sign-in page with its exact `origin` (scheme, host, port). You never pass or see a username or password. `signedIn`: take a fresh snapshot and carry on. `needsUser` (a one-time code, the user must confirm, several accounts): hand off with `browser_sign_in` `action: "begin"`. It follows the handoff inside the call, with progress, until `userConfirmed`, `cancelled`, `expired` or `blocked`; if it returns while the user is still at it (`approvalRequired`, `securingPrivacy` or `userActionRequired`), call `action: "status"` with the same `operationID` to follow it again. `failed` with `noSavedPassword`: hand off too. `rejected`: tell the user and don't retry.
 - While the user signs in, **every** assistant is paused and all calls are denied. Afterwards you may be disconnected; reconnect and start from the inventory.
 - **Never type a password or a one-time code** with `browser_type`, and never try to read one. Those paths are refused on purpose.

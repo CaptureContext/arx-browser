@@ -38,14 +38,8 @@ internal struct ICloudRemovalStatus {
 			.cancellable(id: Cancellation.status, cancelInFlight: true)
 		}
 
-		Pullback(\.main.delegate.keepMarked) { _, ids in
+		WindowDelegate(\.keepMarked) { _, _, ids in
 			keep(ids)
-		}
-
-		Pullback(\.windows) { _, action in
-			guard case let .element(_, .delegate(.keepMarked(ids))) = action else { return .none }
-
-			return keep(ids)
 		}
 	}
 

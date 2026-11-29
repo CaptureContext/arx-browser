@@ -82,7 +82,9 @@ def identity():
                PACKAGE.parents[1] / "Scripts/engine/cast_overlay.py",
                PACKAGE.parents[1] / "Scripts/engine/bfcache_media_session_overlay.py",
                PACKAGE.parents[1] / "Scripts/engine/dark_pages_overlay.py",
-               PACKAGE.parents[1] / "Scripts/engine/file_stream_guard_overlay.py"]
+               PACKAGE.parents[1] / "Scripts/engine/file_stream_guard_overlay.py",
+               PACKAGE.parents[1] / "Scripts/engine/occluded_frame_overlay.py",
+               PACKAGE.parents[1] / "Scripts/engine/popup_blocker_overlay.py"]
     # DEV-1094: the dark pages overlay's record of DEV-1077's first insertions.
     inputs.append(PACKAGE.parents[1] / "Scripts/engine/dark_pages_dev1077.py")
     for path in map(Path, inputs):

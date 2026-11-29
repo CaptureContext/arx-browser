@@ -44,7 +44,7 @@ internal struct HandoffTests {
 		store.exhaustivity = .off(showSkippedAssertions: false)
 		store.state.$general.withLock { $0.handoffEnabled = true }
 
-		await store.send(.ui(.handoffEnabled(false)))
+		await store.send(.generalPane(.ui(.handoffEnabled(false))))
 		#expect(!store.state.general.handoffEnabled)
 	}
 }

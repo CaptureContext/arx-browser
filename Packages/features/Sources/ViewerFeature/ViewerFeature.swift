@@ -191,7 +191,8 @@ public struct ViewerFeature {
 	public var body: some ReducerOf<Self> {
 		// Normalize compatibility actions before entering forEach, so child cancellation IDs
 		// and every emitted action are scoped to the pane that received the original action.
-		Reduce { state, action in
+		// The panes reducer is built with the body rather than on every action.
+		Reduce { [panes = ViewerPanes().cached()] state, action in
 			state.preserveObservationGeneration()
 			defer { state.preserveObservationGeneration() }
 			let routed: Action
@@ -252,7 +253,7 @@ public struct ViewerFeature {
 				let generation = state.observationGeneration
 				state.panes[id: id]?.item.generation = generation
 			}
-			return ViewerPanes()._reduce(into: &state, action: routed)
+			return panes._reduce(into: &state, action: routed)
 		}
 	}
 }

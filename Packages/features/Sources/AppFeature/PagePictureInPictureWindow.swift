@@ -14,10 +14,10 @@ import _ComposableArchitecture
 /// takes clicks and the keyboard without bringing Arx's other windows forward.
 @MainActor
 internal final class PagePictureInPicturePanel: NSPanel, PagePictureInPictureMoving {
-	/// The header and a page of at least 300 × 156: the header's controls, Return to Tab, Back,
-	/// Forward and the URL bar with its profile and actions, need 258 points.
+	/// The header and a page of at least 334 × 156: the header's controls, Return to Tab, Back,
+	/// Forward, the URL bar with its profile and actions, Minimize and Close, need 332 points.
 	internal static let minimumSize: NSSize = .init(
-		width: 300,
+		width: 334,
 		height: 156 + BrowserMetrics.LittleArx.toolbarHeight + BrowserMetrics.LittleArx.pageInset
 	)
 	internal static let defaultSize: NSSize = .init(
@@ -81,14 +81,29 @@ internal final class PagePictureInPicturePanel: NSPanel, PagePictureInPictureMov
 		self.pictureInPictureMover = .init(window: self, corner: corner)
 	}
 
+	/// Two-finger moves and pinches over the header (DEV-1342).
+	private let gestures = PagePictureInPictureGestures()
+
 	internal override var canBecomeKey: Bool { true }
 	internal override var canBecomeMain: Bool { false }
 
 	internal override func sendEvent(_ event: NSEvent) {
+		// Two fingers over the header move or resize the window (DEV-1342).
+		if gestures.handle(
+			event,
+			in: self,
+			mover: pictureInPictureMover,
+			headerHeight: BrowserMetrics.LittleArx.toolbarHeight
+		) { return }
+
 		let handles = controlDrag.filter(
 			event,
 			in: self,
-			header: .init(height: BrowserMetrics.LittleArx.toolbarHeight),
+			header: .init(
+				height: BrowserMetrics.LittleArx.toolbarHeight,
+				sideBand: PagePictureInPictureResize.sideBand,
+				topBand: PagePictureInPictureResize.band
+			),
 			send: { super.sendEvent($0) },
 			move: { [pictureInPictureMover] event, start in pictureInPictureMover?.track(event, from: start) }
 		)
@@ -136,23 +151,26 @@ internal struct PagePictureInPictureContent: View {
 			url: navigation.url,
 			isLoading: navigation.isLoading,
 			profiles: store.state.pagePictureInPictureProfiles(),
-			onSelectProfile: { store.send(.ui(.pagePictureInPictureSelectProfile($0))) },
+			onSelectProfile: { store.send(.pictureInPicture(.ui(.pagePictureInPictureSelectProfile($0)))) },
 			// The tab's space instead of its profile, where it has one (DEV-1184).
 			spaces: PagePictureInPictureSpacesFeatureFlag.isOn() ? store.state.pagePictureInPictureSpaces() : nil,
-			onSelectSpace: { store.send(.ui(.pagePictureInPictureMoveToSpace($0))) },
-			onReturnToTab: { store.send(.ui(.closePagePictureInPicture(focusesTab: true))) },
-			onBack: navigation.canGoBack ? { store.send(.ui(.pagePictureInPictureBack)) } : nil,
-			onForward: navigation.canGoForward ? { store.send(.ui(.pagePictureInPictureForward)) } : nil,
+			onSelectSpace: { store.send(.pictureInPicture(.ui(.pagePictureInPictureMoveToSpace($0)))) },
+			onReturnToTab: { store.send(.pictureInPicture(.ui(.closePagePictureInPicture(focusesTab: true)))) },
+			// The page goes back to its tab, which isn't shown (Max, 29 November).
+			onMinimize: { store.send(.pictureInPicture(.ui(.closePagePictureInPicture(focusesTab: false)))) },
+			onCloseTab: { store.send(.pictureInPicture(.ui(.closePagePictureInPictureTab))) },
+			onBack: navigation.canGoBack ? { store.send(.pictureInPicture(.ui(.pagePictureInPictureBack))) } : nil,
+			onForward: navigation.canGoForward ? { store.send(.pictureInPicture(.ui(.pagePictureInPictureForward))) } : nil,
 			// Its address edits as the main window's (DEV-1124).
 			onActivate: PagePictureInPictureAddressFeatureFlag.isOn()
-			? { store.send(.ui(.editPagePictureInPictureAddress)) }
+			? { store.send(.pictureInPicture(.ui(.editPagePictureInPictureAddress))) }
 			: nil,
-			onCopy: { store.send(.ui(.copyPagePictureInPictureURL)) },
+			onCopy: { store.send(.pictureInPicture(.ui(.copyPagePictureInPictureURL))) },
 			// The agent indicator, its Stop, and the link toast stay with the page.
 			notice: pageNotices(store: store, windowID: windowID).content(tabID),
 			// The page's media visibility follows it, so automatic PiP doesn't take a floating
 			// video for a hidden one. Reported for the window it left, which Arx keeps.
-			onVisibility: { store.send(.event(.mediaSurfaceVisibility(windowID, $0))) }
+			onVisibility: { store.send(.appMedia(.event(.mediaSurfaceVisibility(windowID, $0)))) }
 		)
 
 		// Over the URL bar, as the main window edits its address.
@@ -173,10 +191,11 @@ internal struct PagePictureInPictureContent: View {
 		// Moving the tab to another profile's space asks over the page first (DEV-1184).
 		.profileMoveConfirmationOverlay(
 			store.state.pagePictureInPictureProfileMoveConfirmation(),
-			onCancel: { store.send(.ui(.cancelPagePictureInPictureSpaceMove)) },
-			onConfirm: { store.send(.ui(.confirmPagePictureInPictureSpaceMove)) }
+			onCancel: { store.send(.pictureInPicture(.ui(.cancelPagePictureInPictureSpaceMove))) },
+			onConfirm: { store.send(.pictureInPicture(.ui(.confirmPagePictureInPictureSpaceMove))) }
 		)
 		.browserChromeAppearance(store.settings.chromeAppearance)
+		.browserWindowMaterials(store.settings.windowMaterials)
 
 		// The profile's Show Full URL, as Little Arx's address shows it.
 		.environment(\.showsFullURL, profile?.showsWholeURL ?? false)
@@ -199,8 +218,9 @@ internal struct PagePictureInPictureContent: View {
 
 /// What Page PiP's window shows (DEV-1105): Little Arx's window, its header with Return to Tab
 /// where the window's buttons would be, Back and Forward, the space picker (DEV-1184) or Little
-/// Arx's profile picker, and no "Open in", above the page in Little Arx's card. The header is outside the page, which keeps
-/// every click.
+/// Arx's profile picker, and no "Open in", above the page in Little Arx's card. The header is
+/// outside the page, which keeps every click; while the pointer is away it fades with the window
+/// around the page, which stays where it is (DEV-1389).
 internal struct PagePictureInPictureView: View {
 	internal let tabID: BrowserCore.Tab.ID
 	internal let surface: BrowserSurfaceClient
@@ -214,6 +234,12 @@ internal struct PagePictureInPictureView: View {
 	internal var spaces: (options: [PagePictureInPictureSpacePicker.Option], current: Space.ID?)? = nil
 	internal var onSelectSpace: (Space.ID) -> Void = { _ in }
 	internal let onReturnToTab: () -> Void
+
+	/// Closes the window and leaves the page in its tab, without showing the tab.
+	internal var onMinimize: (() -> Void)? = nil
+
+	/// Closes the window and its tab (DEV-1345).
+	internal var onCloseTab: (() -> Void)? = nil
 	internal let onBack: (() -> Void)?
 	internal let onForward: (() -> Void)?
 
@@ -223,50 +249,208 @@ internal struct PagePictureInPictureView: View {
 	internal let notice: AnyView?
 	internal let onVisibility: @MainActor @Sendable (BrowserSurfaceVisibility) -> Void
 
+	/// The window opens as the page alone: the header shows once the pointer is over it, and
+	/// the tracker says at once when it already is (29 Nov 2026).
+	@State
+	private var isPointerInside: Bool = false
+
+	@State
+	private var showsHeader: Bool = PagePictureInPictureHeaderVisibility.isAlwaysShown
+
+	@State
+	private var hideTask: Task<Void, Never>?
+
+	@State
+	private var window: NSWindow?
+
 	internal var body: some View {
-		ZStack {
-			BrowserChromeBackground(textured: true)
+		ZStack(alignment: .top) {
+			// Little Arx's window around the page: its header above the page and a thin frame
+			// around it. While the pointer is away the frame closes onto the page, which stays
+			// where it was, and the header slides down behind it; it opens out again from the
+			// page to the window, with no fade (DEV-1389).
+			ZStack(alignment: .top) {
+				BrowserChromeBackground(textured: true, isTranslucent: TranslucentChrome.isEnabledForThisLaunch)
+				header
+					.offset(y: showsHeader ? 0 : BrowserMetrics.LittleArx.toolbarHeight)
+					.allowsHitTesting(showsHeader)
+			}
+			.clipShape(PagePictureInPictureChromeShape(progress: showsHeader ? 1 : 0))
 			VStack(spacing: 0) {
-				PagePictureInPictureHeader(
-					url: url,
-					isLoading: isLoading,
-					onReturnToTab: onReturnToTab,
-					onBack: onBack,
-					onForward: onForward,
-					onActivate: onActivate,
-					onCopy: onCopy,
-					profilePicker: {
-						if let spaces {
-							PagePictureInPictureSpacePicker(
-								options: spaces.options,
-								currentID: spaces.current,
-								onSelect: onSelectSpace
-							)
-						} else {
-							LittleWindowProfilePicker(
-								options: profiles.options,
-								currentID: profiles.current,
-								onSelect: onSelectProfile
-							)
-						}
-					},
-					dragArea: { PagePictureInPictureDragArea() }
-				)
+				Color.clear
+					.frame(height: BrowserMetrics.LittleArx.toolbarHeight)
+					.allowsHitTesting(false)
 				ZStack(alignment: .top) {
 					BrowserSurface(tabID: tabID, client: surface)
 					if let notice {
 						notice
 					}
 				}
-
-				// A card on the chrome, as Little Arx's page.
 				.browserPageCard(cornerRadius: BrowserMetrics.LittleArx.pageCornerRadius)
 				.padding([.horizontal, .bottom], BrowserMetrics.LittleArx.pageInset)
 			}
 		}
+		.background {
+			PagePictureInPicturePointerTracker(onChange: { isPointerInside = $0 }, onWindow: { window = $0 })
+		}
+		.onChange(of: isPointerInside, initial: true) { _, inside in pointerMoved(inside: inside) }
 		.clipShape(.rect(cornerRadius: PagePictureInPicturePanel.cornerRadius, style: .continuous))
 		.environment(\.browserSurfaceVisibilityObserver, .init(report: onVisibility))
 		.ignoresSafeArea()
+	}
+}
+
+extension PagePictureInPictureView {
+	private var header: some View {
+		PagePictureInPictureHeader(
+			url: url,
+			isLoading: isLoading,
+			onReturnToTab: onReturnToTab,
+			onMinimize: onMinimize,
+			onCloseTab: onCloseTab,
+			onBack: onBack,
+			onForward: onForward,
+			onActivate: onActivate,
+			onCopy: onCopy,
+			profilePicker: {
+				if let spaces {
+					PagePictureInPictureSpacePicker(
+						options: spaces.options,
+						currentID: spaces.current,
+						onSelect: onSelectSpace
+					)
+				} else {
+					LittleWindowProfilePicker(
+						options: profiles.options,
+						currentID: profiles.current,
+						onSelect: onSelectProfile
+					)
+				}
+			},
+			dragArea: { PagePictureInPictureDragArea() }
+		)
+	}
+}
+
+/// Page PiP's chrome, from the page card's frame and corners (`progress` 0) out to the whole
+/// window and its corners (1). The header and the frame show through it, so they open out of
+/// the page as it grows rather than fading in (DEV-1389).
+internal struct PagePictureInPictureChromeShape: Shape {
+	internal var progress: CGFloat
+
+	internal var animatableData: CGFloat {
+		get { progress }
+		set { progress = newValue }
+	}
+
+	internal func path(in rect: CGRect) -> Path {
+		let metrics = BrowserMetrics.LittleArx.self
+		let closed = 1 - min(max(progress, 0), 1)
+		let side = metrics.pageInset * closed
+		let top = metrics.toolbarHeight * closed
+		let frame = CGRect(
+			x: rect.minX + side,
+			y: rect.minY + top,
+			width: max(rect.width - 2 * side, 0),
+			height: max(rect.height - top - side, 0)
+		)
+		let radius = metrics.cornerRadius - (metrics.cornerRadius - metrics.pageCornerRadius) * closed
+		return RoundedRectangle(cornerRadius: radius, style: .continuous).path(in: frame)
+	}
+}
+
+extension PagePictureInPictureView {
+	/// Shows the header at once as the pointer comes in, and hides it a moment after it leaves.
+	/// Smokes keep it shown: their clicks don't move the pointer.
+	fileprivate func pointerMoved(inside: Bool) {
+		hideTask?.cancel()
+		guard !inside, !PagePictureInPictureHeaderVisibility.isAlwaysShown else {
+			withAnimation(.smooth(duration: 0.3)) { showsHeader = true } completion: { refreshShadow() }
+			return
+		}
+		hideTask = Task { @MainActor in
+			try? await Task.sleep(for: .seconds(BrowserMetrics.PagePictureInPictureChrome.hideDelay))
+			guard !Task.isCancelled else { return }
+			withAnimation(.smooth(duration: 0.3)) { showsHeader = false } completion: { refreshShadow() }
+		}
+	}
+}
+
+extension PagePictureInPictureView {
+	/// The window's shadow follows what it shows: the whole window with its header, or the page
+	/// alone.
+	fileprivate func refreshShadow() {
+		window?.invalidateShadow()
+	}
+}
+
+/// Whether Page PiP's header stays shown whatever the pointer does: in the smokes, which click it
+/// with events of their own.
+internal enum PagePictureInPictureHeaderVisibility {
+	internal static let isAlwaysShown: Bool = ProcessInfo.processInfo.environment.keys.contains { name in
+		name.hasPrefix("ARX_") && name.hasSuffix("_SMOKE")
+	}
+}
+
+/// Reports the pointer entering and leaving Page PiP's window, also while the window isn't key,
+/// as it floats over another app. It takes no clicks.
+internal struct PagePictureInPicturePointerTracker: NSViewRepresentable {
+	internal let onChange: @MainActor (Bool) -> Void
+
+	/// The window it's in, once it's in one.
+	internal var onWindow: @MainActor (NSWindow?) -> Void = { _ in }
+
+	internal func makeNSView(context: Context) -> TrackerView {
+		TrackerView(onChange: onChange)
+	}
+
+	internal func updateNSView(
+		_ view: TrackerView,
+		context: Context
+	) {
+		view.onChange = onChange
+		view.onWindow = onWindow
+	}
+
+	internal final class TrackerView: NSView {
+		internal var onChange: @MainActor (Bool) -> Void
+		internal var onWindow: @MainActor (NSWindow?) -> Void = { _ in }
+
+		internal override func viewDidMoveToWindow() {
+			super.viewDidMoveToWindow()
+			let window = window
+			DispatchQueue.main.async { [weak self] in
+				self?.onWindow(window)
+
+				// Entered and exited events only say what changes: a window that opens under
+				// the pointer says so itself.
+				if let window { self?.onChange(window.frame.contains(NSEvent.mouseLocation)) }
+			}
+		}
+
+		internal init(onChange: @escaping @MainActor (Bool) -> Void) {
+			self.onChange = onChange
+			super.init(frame: .zero)
+		}
+
+		@available(*, unavailable)
+		internal required init?(coder: NSCoder) {
+			fatalError("init(coder:) is not supported")
+		}
+
+		internal override func updateTrackingAreas() {
+			super.updateTrackingAreas()
+			for area in trackingAreas { removeTrackingArea(area) }
+			addTrackingArea(NSTrackingArea(
+				rect: .zero,
+				options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+				owner: self
+			))
+		}
+
+		internal override func mouseEntered(with event: NSEvent) { onChange(true) }
+		internal override func mouseExited(with event: NSEvent) { onChange(false) }
+		internal override func hitTest(_ point: NSPoint) -> NSView? { nil }
 	}
 }
 
@@ -283,7 +467,51 @@ internal struct PagePictureInPictureDragArea: NSViewRepresentable {
 		internal override var mouseDownCanMoveWindow: Bool { false }
 
 		internal override func mouseDown(with event: NSEvent) {
-			(window as? any PagePictureInPictureMoving)?.pictureInPictureMover?.track(event)
+			let mover = (window as? any PagePictureInPictureMoving)?.pictureInPictureMover
+
+			// The top edge, top corners and the sides beside the header resize, as the other
+			// edges do (DEV-1342, DEV-1394); then the window settles in its corner, as after any
+			// resize.
+			if let window, let edge = resizeEdge(at: event.locationInWindow, in: window) {
+				edge.track(event, in: window)
+				mover?.settle(velocity: .zero)
+				return
+			}
+			mover?.track(event)
+		}
+
+		internal override func resetCursorRects() {
+			super.resetCursorRects()
+			guard let window else { return }
+
+			let rects = PagePictureInPictureResize.cursorRects(
+				windowWidth: window.frame.width,
+				windowHeight: window.contentView.map { $0.bounds.height } ?? window.frame.height,
+				headerHeight: bounds.height,
+				in: bounds,
+				convert: { [unowned self] rect in convert(rect, from: nil) }
+			)
+			for (rect, edge) in rects {
+				addCursorRect(rect, cursor: edge.cursor)
+			}
+		}
+
+		internal override func viewDidMoveToWindow() {
+			super.viewDidMoveToWindow()
+			window?.invalidateCursorRects(for: self)
+		}
+
+		internal override func setFrameSize(_ newSize: NSSize) {
+			super.setFrameSize(newSize)
+			window?.invalidateCursorRects(for: self)
+		}
+
+		private func resizeEdge(
+			at point: CGPoint,
+			in window: NSWindow
+		) -> PagePictureInPictureResize? {
+			let height = window.contentView?.bounds.height ?? window.frame.height
+			return PagePictureInPictureResize.edge(fromTop: height - point.y, x: point.x, width: window.frame.width)
 		}
 	}
 }

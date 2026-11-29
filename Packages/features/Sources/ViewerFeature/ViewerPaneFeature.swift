@@ -44,6 +44,6 @@ public struct ViewerPaneFeature {
 	public init() {}
 
 	public var body: some ReducerOf<Self> {
-		Scope(state: \.item, action: \.item) { ViewerItemFeature() }
+		Scope(state: \.item, action: \.item) { ViewerItemFeature().cached() }
 	}
 }

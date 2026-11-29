@@ -35,6 +35,10 @@ public struct CommandBarFeature {
 
 		/// A Settings row, by its destination's stable ID (DEV-1015). The host opens Settings there.
 		case openSettings(String)
+
+		/// An installed extension's popup, opened with no tab (DEV-1371): the extension's ID and
+		/// the profile it's installed in. The host opens it if the window still lists that profile.
+		case openExtensionPopup(extensionID: String, profileID: Profile.ID)
 	}
 
 	public enum Mode: Equatable, Sendable {
@@ -614,8 +618,11 @@ public struct CommandBarFeature {
 				let matches: (Int) -> Bool = { [mode] index in
 					let entry = candidates[index]
 
-					// Settings rows only answer typed text (DEV-1015): there are too many to list.
-					guard !filter.isEmpty else { return (mode == .commands && !entry.isSetting) || entry.isDestination }
+					// Settings rows only answer typed text (DEV-1015): there are too many to list. So do
+					// the rows that open extensions' popups (DEV-1371).
+					guard !filter.isEmpty else {
+						return (mode == .commands && !entry.isSetting && !entry.opensExtensionPopup) || entry.isDestination
+					}
 
 					return entry.presentation.title.localizedCaseInsensitiveContains(filter)
 					|| entry.presentation.subtitle.localizedCaseInsensitiveContains(filter)
@@ -953,6 +960,10 @@ public struct CommandBarFeature {
 			case dismissed
 			case tabPressed
 
+			/// → with the caret at the end of the text: the highlighted result's text, address or
+			/// name goes into the field, and the results follow it as if typed (DEV-1343).
+			case completionAccepted
+
 			/// ⌫ in an already-empty field, outside text composition: removes a search scope,
 			/// then closes the bar like Esc when the setting allows it.
 			case deletedWhenEmpty
@@ -1150,7 +1161,13 @@ public struct CommandBarFeature {
 			state.focusRequest += 1
 			state.siteSearchKeyword = nil
 			state.selectedID = state.entries.first?.presentation.id
+			InteractionSignposts.commandBarPresented()
 			return .merge(stop, stopPageText(&state))
+		}
+
+		Pullback(\.ui.completionAccepted) { state in
+			guard let completion = state.highlightedCompletion else { return .none }
+			return .send(.ui(.queryChanged(completion)))
 		}
 
 		Pullback(\.ui.queryChanged) { state, query in
@@ -1506,6 +1523,27 @@ extension CommandBarFeature.State {
 }
 
 extension CommandBarFeature.Entry {
+	/// What → puts in the field with this result highlighted (DEV-1343): a search suggestion's
+	/// text, a page's, tab's or history entry's address, or a command's, setting's, space's or
+	/// folder's name. Nil for the rest, such as the search for what's typed, which is the text
+	/// already.
+	public var completion: String? {
+		switch intent {
+		case .open(let url):
+			if presentation.id.hasPrefix("suggestion-") { return presentation.title }
+			return isSearch ? nil : url.absoluteString
+		case .openHistory(let selection):
+			return selection.url.absoluteString
+		case .selectTab:
+			return presentation.siteIcon?.pageURL.absoluteString
+		case .command, .disabledCommand, .newFolder, .toggleSidebar, .undo, .openSettings, .selectSpace, .revealFolder,
+			.openExtensionPopup:
+			return presentation.title
+		case .useShortcut, .openInNewTab, .openInPeek, .openInLittleArx, .copyURL, .copyText:
+			return nil
+		}
+	}
+
 	/// Tabs and pages, as opposed to commands and spaces, which only appear on a text match.
 	internal var isDestination: Bool {
 		switch intent {
@@ -1523,10 +1561,11 @@ extension CommandBarFeature.Entry {
 		}
 	}
 
-	/// A command, by title, or a Settings row: what an exact title match puts first (DEV-1015).
+	/// A command, by title, a Settings row or an extension's popup: what an exact title match puts
+	/// first (DEV-1015).
 	internal var isCommandOrSetting: Bool {
 		switch intent {
-		case .command, .disabledCommand, .newFolder, .toggleSidebar, .undo, .openSettings: true
+		case .command, .disabledCommand, .newFolder, .toggleSidebar, .undo, .openSettings, .openExtensionPopup: true
 		default: false
 		}
 	}
@@ -1543,6 +1582,12 @@ extension CommandBarFeature.Entry {
 	/// A Settings row (DEV-1015).
 	internal var isSetting: Bool {
 		if case .openSettings = intent { return true }
+		return false
+	}
+
+	/// A row that opens an extension's popup with no tab (DEV-1371).
+	internal var opensExtensionPopup: Bool {
+		if case .openExtensionPopup = intent { return true }
 		return false
 	}
 

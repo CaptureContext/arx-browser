@@ -56,6 +56,50 @@ internal struct PagePopupPlacementTests {
 		#expect(frame.maxY == area.maxY - PagePopupMetrics.bottomInset)
 	}
 
+	/// Pop-ups stack from the bottom up in the order given, so one that arrives later goes above
+	/// the ones shown and doesn't push them up the page. A bottom-aligned stack put the last at
+	/// the bottom: Save Password, arriving during a sign-in handoff, lifted the handoff's prompt.
+	@Test
+	internal func theFirstPopupStaysAtTheBottom() {
+		let bounds: CGRect = .init(x: 0, y: 0, width: 600, height: 400)
+		let frames = PagePopupMetrics.stack(
+			[.init(width: 500, height: 120), .zero, .init(width: 300, height: 80)],
+			in: bounds,
+			spacing: 10
+		)
+		#expect(frames[0] == .init(x: 50, y: 280, width: 500, height: 120))
+		// One that shows nothing takes no room and no spacing.
+		#expect(frames[1].height == 0)
+		#expect(frames[2] == .init(x: 150, y: 190, width: 300, height: 80))
+	}
+
+	@Test
+	internal func aLaterPopupGoesAboveTheFirstInTheWindow() throws {
+		let first: FrameBox = .init()
+		let second: FrameBox = .init()
+		let view = Color.gray
+			.pagePopupArea()
+			.frame(width: Self.size.width, height: Self.size.height)
+			.ignoresSafeArea()
+			.pagePopups {
+				Color.blue
+					.frame(width: 400, height: 120)
+					.onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { first.value = $0 }
+				if Bool(false) { Color.red.frame(width: 100, height: 100) }
+				Color.green
+					.frame(width: Self.popup.width, height: Self.popup.height)
+					.onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { second.value = $0 }
+			}
+		let window = Self.host(view)
+		defer { window.close() }
+
+		let bottom = try #require(first.value)
+		let top = try #require(second.value)
+		#expect(abs(bottom.maxY - (Self.size.height - PagePopupMetrics.bottomInset)) < 0.5)
+		#expect(abs(top.maxY - (bottom.minY - PagePopupMetrics.spacing)) < 0.5)
+		#expect(abs(top.midX - bottom.midX) < 0.5)
+	}
+
 	/// The page card's frame in the window for a sidebar `sidebar`, as the browser lays it out.
 	private static func page(sidebar: Sidebar) -> CGRect {
 		switch sidebar {
@@ -91,6 +135,10 @@ internal struct PagePopupPlacementTests {
 				.frame(width: popup.width, height: popup.height)
 				.onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame.value = $0 }
 		}
+		return host(view)
+	}
+
+	private static func host(_ view: some View) -> NSWindow {
 		let host = NSHostingView(rootView: view)
 		let window = NSWindow(
 			contentRect: .init(origin: .init(x: -10_000, y: -10_000), size: size),

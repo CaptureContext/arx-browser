@@ -18,7 +18,7 @@ internal struct SidebarNoticeToast: ViewModifier {
 			isPresented: notice != nil,
 			topInset: BrowserMetrics.PageCard.inset + ArxToastMetrics.edgeInset,
 			trailingInset: BrowserMetrics.PageCard.inset + ArxToastMetrics.edgeInset,
-			onHover: { store.send(.ui(.noticeHovered($0))) }
+			onHover: { store.send(.notices(.ui(.noticeHovered($0)))) }
 		) {
 			if let notice {
 				ArxToast(notice.text, systemImage: "exclamationmark.circle")
@@ -27,10 +27,10 @@ internal struct SidebarNoticeToast: ViewModifier {
 					.frame(maxWidth: ArxToastMetrics.maximumWidth, alignment: .trailing)
 
 					// Again for each notice, even the same text again, so it gets its full time.
-					.task(id: notice.id) { store.send(.ui(.noticeShown(notice.id))) }
+					.task(id: notice.id) { store.send(.notices(.ui(.noticeShown(notice.id)))) }
 
 					// A replacement keeps the toast, and its hover; only leaving the window ends it.
-					.onDisappear { store.send(.ui(.noticeRemoved(notice.id))) }
+					.onDisappear { store.send(.notices(.ui(.noticeRemoved(notice.id)))) }
 			}
 		}
 	}

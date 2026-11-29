@@ -20,10 +20,10 @@ internal struct ShortcutConflictResolutionFeatureTests {
 		store.state.$keyboardShortcuts.withLock { $0 = [] }
 		store.state.$shortcutConflictChoices.withLock { $0 = [] }
 
-		await store.send(.ui(.shortcutConflictResolutionChanged(.reload, .delayed)))
+		await store.send(.shortcuts(.ui(.shortcutConflictResolutionChanged(.reload, .delayed))))
 		expectNoDifference(store.state.shortcutConflictChoices, [.init(command: .reload, resolution: .delayed)])
 
-		await store.send(.ui(.shortcutConflictResolutionChanged(.reload, .site)))
+		await store.send(.shortcuts(.ui(.shortcutConflictResolutionChanged(.reload, .site))))
 		expectNoDifference(store.state.shortcutConflictChoices, [])
 
 		// The recorded shortcuts are untouched by either.
@@ -38,20 +38,20 @@ internal struct ShortcutConflictResolutionFeatureTests {
 		store.state.$shortcutConflictChoices.withLock { $0 = [] }
 
 		// New Little Arx window always stays Arx's, and so does Quit.
-		await store.send(.ui(.shortcutConflictResolutionChanged(.littleArx, .site)))
-		await store.send(.ui(.shortcutConflictResolutionChanged(.quit, .both)))
+		await store.send(.shortcuts(.ui(.shortcutConflictResolutionChanged(.littleArx, .site))))
+		await store.send(.shortcuts(.ui(.shortcutConflictResolutionChanged(.quit, .both))))
 
 		// Space 1's ⌃1 can't be offered to a page first.
-		await store.send(.ui(.shortcutConflictResolutionChanged(.space1, .delayed)))
+		await store.send(.shortcuts(.ui(.shortcutConflictResolutionChanged(.space1, .delayed))))
 
 		// Nor can a command whose only key was removed.
-		await store.send(.ui(.assignKeyboardShortcut(.reload, nil)))
-		await store.send(.ui(.shortcutConflictResolutionChanged(.reload, .both)))
+		await store.send(.shortcuts(.ui(.assignKeyboardShortcut(.reload, nil))))
+		await store.send(.shortcuts(.ui(.shortcutConflictResolutionChanged(.reload, .both))))
 		expectNoDifference(store.state.shortcutConflictChoices, [])
 
 		// Given a ⌘ key again, it can.
-		await store.send(.ui(.assignKeyboardShortcut(.reload, .init(key: "r"))))
-		await store.send(.ui(.shortcutConflictResolutionChanged(.reload, .both)))
+		await store.send(.shortcuts(.ui(.assignKeyboardShortcut(.reload, .init(key: "r")))))
+		await store.send(.shortcuts(.ui(.shortcutConflictResolutionChanged(.reload, .both))))
 		expectNoDifference(store.state.shortcutConflictChoices, [.init(command: .reload, resolution: .both)])
 	}
 
@@ -62,7 +62,7 @@ internal struct ShortcutConflictResolutionFeatureTests {
 		store.state.$keyboardShortcuts.withLock { $0 = [] }
 		store.state.$shortcutConflictChoices.withLock { $0 = [.init(command: .reload, resolution: .arx)] }
 
-		await store.send(.ui(.resetKeyboardShortcuts))
+		await store.send(.shortcuts(.ui(.resetKeyboardShortcuts)))
 		expectNoDifference(store.state.shortcutConflictChoices, [])
 	}
 
@@ -95,15 +95,15 @@ internal struct ShortcutConflictResolutionFeatureTests {
 		store.state.$keyboardShortcuts.withLock { $0 = [] }
 		store.state.$shortcutConflictChoices.withLock { $0 = [] }
 
-		await store.send(.ui(.shortcutConflictResolutionChanged(.space1, .both)))
+		await store.send(.shortcuts(.ui(.shortcutConflictResolutionChanged(.space1, .both))))
 		expectNoDifference(store.state.shortcutConflictChoices, [])
 
-		await store.send(.event(.followsAllShortcutKeys(true)))
-		await store.send(.ui(.shortcutConflictResolutionChanged(.space1, .both)))
+		await store.send(.shortcuts(.event(.followsAllShortcutKeys(true))))
+		await store.send(.shortcuts(.ui(.shortcutConflictResolutionChanged(.space1, .both))))
 		expectNoDifference(store.state.shortcutConflictChoices, [.init(command: .space1, resolution: .both)])
 
 		// Still never for a command that keeps its keys.
-		await store.send(.ui(.shortcutConflictResolutionChanged(.littleArx, .site)))
+		await store.send(.shortcuts(.ui(.shortcutConflictResolutionChanged(.littleArx, .site))))
 		expectNoDifference(store.state.shortcutConflictChoices, [.init(command: .space1, resolution: .both)])
 	}
 
@@ -115,20 +115,20 @@ internal struct ShortcutConflictResolutionFeatureTests {
 	internal func siteGivesThePageTheKeysWithNoToastOrSecondPress() async {
 		let (store, clock, now) = keyStore()
 		let first = press(.reload, .site, at: 1)
-		await store.send(.ui(.pageFirstKeyPressed(first)))
+		await store.send(.siteShortcuts(.ui(.pageFirstKeyPressed(first))))
 		#expect(store.state.siteShortcuts.letsThrough(first.key))
-		await store.send(.ui(.pageUsedKey(first.key)))
+		await store.send(.siteShortcuts(.ui(.pageUsedKey(first.key))))
 		#expect(store.state.siteShortcuts.armed == nil)
 		#expect(store.state.siteShortcuts.notice == nil)
 
 		// Pressed again at once: still the page's.
 		now.withValue { $0.addTimeInterval(0.2) }
 		let second = press(.reload, .site, at: 2)
-		await store.send(.ui(.pageFirstKeyPressed(second)))
+		await store.send(.siteShortcuts(.ui(.pageFirstKeyPressed(second))))
 		#expect(store.state.siteShortcuts.letsThrough(second.key))
 
 		// The page doesn't use it: the key monitor runs Arx's command.
-		await store.send(.ui(.pageLeftKey(second.key)))
+		await store.send(.siteShortcuts(.ui(.pageLeftKey(second.key))))
 		#expect(!store.state.siteShortcuts.letsThrough(second.key))
 		await clock.advance(by: .seconds(3))
 	}
@@ -139,8 +139,8 @@ internal struct ShortcutConflictResolutionFeatureTests {
 	internal func bothArmsTheSecondPressForTwoSecondsTheFirstTimeOnATabThenOne() async throws {
 		let (store, clock, now) = keyStore()
 		let first = press(.findInPage, .both, at: 1)
-		await store.send(.ui(.pageFirstKeyPressed(first)))
-		await store.send(.ui(.pageUsedKey(first.key)))
+		await store.send(.siteShortcuts(.ui(.pageFirstKeyPressed(first))))
+		await store.send(.siteShortcuts(.ui(.pageUsedKey(first.key))))
 		expectNoDifference(store.state.siteShortcuts.armed?.until, now.value.addingTimeInterval(2))
 		let title = SiteShortcutToast.title(try #require(store.state.siteShortcuts.notice))
 		#expect(title.contains("⌘F"))
@@ -148,7 +148,7 @@ internal struct ShortcutConflictResolutionFeatureTests {
 		// Inside the window: Arx's command, and the page doesn't get the keys.
 		now.withValue { $0.addTimeInterval(1.9) }
 		let second = press(.findInPage, .both, at: 2)
-		await store.send(.ui(.pageFirstKeyPressed(second)))
+		await store.send(.siteShortcuts(.ui(.pageFirstKeyPressed(second))))
 		#expect(!store.state.siteShortcuts.letsThrough(second.key))
 		#expect(store.state.siteShortcuts.armed == nil)
 		#expect(store.state.siteShortcuts.notice == nil)
@@ -156,14 +156,14 @@ internal struct ShortcutConflictResolutionFeatureTests {
 		// Used again on this tab: a 1-second window now.
 		now.withValue { $0.addTimeInterval(5) }
 		let third = press(.findInPage, .both, at: 3)
-		await store.send(.ui(.pageFirstKeyPressed(third)))
-		await store.send(.ui(.pageUsedKey(third.key)))
+		await store.send(.siteShortcuts(.ui(.pageFirstKeyPressed(third))))
+		await store.send(.siteShortcuts(.ui(.pageUsedKey(third.key))))
 		expectNoDifference(store.state.siteShortcuts.armed?.until, now.value.addingTimeInterval(1))
 
 		// Outside it: the page gets the keys again.
 		now.withValue { $0.addTimeInterval(1.2) }
 		let fourth = press(.findInPage, .both, at: 4)
-		await store.send(.ui(.pageFirstKeyPressed(fourth)))
+		await store.send(.siteShortcuts(.ui(.pageFirstKeyPressed(fourth))))
 		#expect(store.state.siteShortcuts.letsThrough(fourth.key))
 		await clock.advance(by: .seconds(3))
 	}
@@ -174,8 +174,8 @@ internal struct ShortcutConflictResolutionFeatureTests {
 	internal func bothWithoutThePageUsingTheKeysRunsArxsAtOnceWithNoToast() async {
 		let (store, clock, _) = keyStore()
 		let first = press(.findInPage, .both, at: 1)
-		await store.send(.ui(.pageFirstKeyPressed(first)))
-		await store.send(.ui(.pageLeftKey(first.key)))
+		await store.send(.siteShortcuts(.ui(.pageFirstKeyPressed(first))))
+		await store.send(.siteShortcuts(.ui(.pageLeftKey(first.key))))
 		#expect(store.state.siteShortcuts.armed == nil)
 		#expect(store.state.siteShortcuts.notice == nil)
 		#expect(!store.state.siteShortcuts.letsThrough(first.key))
@@ -186,14 +186,14 @@ internal struct ShortcutConflictResolutionFeatureTests {
 	internal func theToastGoesWhenTheWindowEnds() async {
 		let (store, clock, _) = keyStore()
 		let first = press(.findInPage, .both, at: 1)
-		await store.send(.ui(.pageFirstKeyPressed(first)))
-		await store.send(.ui(.pageUsedKey(first.key)))
+		await store.send(.siteShortcuts(.ui(.pageFirstKeyPressed(first))))
+		await store.send(.siteShortcuts(.ui(.pageUsedKey(first.key))))
 		#expect(store.state.siteShortcuts.notice != nil)
 
 		await clock.advance(by: .milliseconds(1_999))
 		#expect(store.state.siteShortcuts.notice != nil)
 		await clock.advance(by: .milliseconds(1))
-		await store.receive(\.event.siteShortcutNoticeExpired)
+		await store.receive(\.siteShortcuts.event.siteShortcutNoticeExpired)
 		#expect(store.state.siteShortcuts.notice == nil)
 	}
 
@@ -203,14 +203,14 @@ internal struct ShortcutConflictResolutionFeatureTests {
 	internal func delayedHoldsTheKeysAndASecondPressRunsArxsWithoutThePage() async {
 		let (store, clock, now) = keyStore()
 		let first = press(.findInPage, .delayed, at: 1)
-		await store.send(.ui(.pageFirstKeyPressed(first)))
+		await store.send(.siteShortcuts(.ui(.pageFirstKeyPressed(first))))
 		#expect(store.state.siteShortcuts.holds(first.key))
 		#expect(!store.state.siteShortcuts.letsThrough(first.key))
 		#expect(store.state.siteShortcuts.notice != nil)
 
 		now.withValue { $0.addTimeInterval(1.5) }
 		let second = press(.findInPage, .delayed, at: 2)
-		await store.send(.ui(.pageFirstKeyPressed(second)))
+		await store.send(.siteShortcuts(.ui(.pageFirstKeyPressed(second))))
 		#expect(store.state.siteShortcuts.held == nil)
 		#expect(store.state.siteShortcuts.notice == nil)
 		#expect(store.state.siteShortcuts.release.isEmpty)
@@ -225,18 +225,18 @@ internal struct ShortcutConflictResolutionFeatureTests {
 	internal func delayedGivesThePageTheKeysWhenTheWindowEnds() async {
 		let (store, clock, now) = keyStore()
 		let first = press(.findInPage, .delayed, at: 1)
-		await store.send(.ui(.pageFirstKeyPressed(first)))
+		await store.send(.siteShortcuts(.ui(.pageFirstKeyPressed(first))))
 
 		await clock.advance(by: .milliseconds(1_999))
 		#expect(store.state.siteShortcuts.holds(first.key))
 		await clock.advance(by: .milliseconds(1))
-		await store.receive(\.event.siteShortcutHeldKeyExpired)
+		await store.receive(\.siteShortcuts.event.siteShortcutHeldKeyExpired)
 		#expect(store.state.siteShortcuts.held == nil)
 		#expect(store.state.siteShortcuts.notice == nil)
 		expectNoDifference(store.state.siteShortcuts.release.map(\.key), [first.key])
 
 		// The key monitor gives it to the page, which answers as for Site.
-		await store.send(.ui(.heldKeyDelivered(first)))
+		await store.send(.siteShortcuts(.ui(.heldKeyDelivered(first))))
 		#expect(store.state.siteShortcuts.release.isEmpty)
 		#expect(store.state.siteShortcuts.letsThrough(first.key))
 		expectNoDifference(store.state.siteShortcuts.offered.last?.resolution, .site)
@@ -244,15 +244,15 @@ internal struct ShortcutConflictResolutionFeatureTests {
 		// Used again on the tab: 1 second.
 		now.withValue { $0.addTimeInterval(5) }
 		let again = press(.findInPage, .delayed, at: 5)
-		await store.send(.ui(.pageFirstKeyPressed(again)))
+		await store.send(.siteShortcuts(.ui(.pageFirstKeyPressed(again))))
 		expectNoDifference(store.state.siteShortcuts.held?.until, now.value.addingTimeInterval(1))
 
 		// A second press after the window is a new first press, held again.
 		await clock.advance(by: .seconds(1))
-		await store.receive(\.event.siteShortcutHeldKeyExpired)
+		await store.receive(\.siteShortcuts.event.siteShortcutHeldKeyExpired)
 		now.withValue { $0.addTimeInterval(1.1) }
 		let late = press(.findInPage, .delayed, at: 6)
-		await store.send(.ui(.pageFirstKeyPressed(late)))
+		await store.send(.siteShortcuts(.ui(.pageFirstKeyPressed(late))))
 		#expect(store.state.siteShortcuts.holds(late.key))
 		await clock.advance(by: .seconds(3))
 	}
@@ -261,10 +261,10 @@ internal struct ShortcutConflictResolutionFeatureTests {
 	internal func aTabSwitchDuringTheWindowDropsTheHeldKeys() async {
 		let (store, clock, _) = keyStore()
 		let first = press(.findInPage, .delayed, at: 1)
-		await store.send(.ui(.pageFirstKeyPressed(first)))
+		await store.send(.siteShortcuts(.ui(.pageFirstKeyPressed(first))))
 		#expect(store.state.siteShortcuts.holds(first.key))
 
-		await store.send(.ui(.pageTookKeyFocus(.init(2))))
+		await store.send(.siteShortcuts(.ui(.pageTookKeyFocus(.init(2)))))
 		#expect(store.state.siteShortcuts.held == nil)
 		#expect(store.state.siteShortcuts.notice == nil)
 
@@ -288,9 +288,9 @@ internal struct ShortcutConflictResolutionFeatureTests {
 	internal func anotherKeyWhileOneIsHeldReleasesTheHeldOneFirst() async {
 		let (store, clock, _) = keyStore()
 		let held = press(.findInPage, .delayed, at: 1)
-		await store.send(.ui(.pageFirstKeyPressed(held)))
+		await store.send(.siteShortcuts(.ui(.pageFirstKeyPressed(held))))
 		let other = press(.printPage, .both, at: 2)
-		await store.send(.ui(.pageFirstKeyPressed(other)))
+		await store.send(.siteShortcuts(.ui(.pageFirstKeyPressed(other))))
 		#expect(store.state.siteShortcuts.held == nil)
 		expectNoDifference(store.state.siteShortcuts.release.map(\.key), [held.key])
 		#expect(store.state.siteShortcuts.letsThrough(other.key))

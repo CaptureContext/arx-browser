@@ -420,7 +420,7 @@ internal final class ArxOpenPageScriptCommand: NSScriptCommand {
 		let command: ArxURLCommand = (arguments["little"] as? Bool) == true
 		? .littleArx(url, space: space)
 		: .open(url, space: space, profile: arguments["profile"] as? String)
-		if !MainActor.assumeIsolated({ AppleScriptBridge.send(.ui(.arxURLCommand(command))) }) {
+		if !MainActor.assumeIsolated({ AppleScriptBridge.send(.arxLinks(.ui(.arxURLCommand(command)))) }) {
 			scriptErrorNumber = errAEEventFailed
 			scriptErrorString = "Arx isn't open in a window."
 		}
@@ -435,7 +435,7 @@ internal final class ArxSwitchSpaceScriptCommand: NSScriptCommand {
 			scriptErrorNumber = errAEParamMissed
 			return nil
 		}
-		if !MainActor.assumeIsolated({ AppleScriptBridge.send(.ui(.arxURLCommand(.switchSpace(name)))) }) {
+		if !MainActor.assumeIsolated({ AppleScriptBridge.send(.arxLinks(.ui(.arxURLCommand(.switchSpace(name))))) }) {
 			scriptErrorNumber = errAEEventFailed
 			scriptErrorString = "Arx isn't open in a window."
 		}
@@ -502,7 +502,7 @@ internal struct ScriptedTabs {
 				guard case let .unpinned(spaceID) = state.workspace.tabLocations[id]
 				else { return .none }
 
-				let action = MainFeature.Action.ui(.archiveSelectedTabs([id]))
+				let action = MainFeature.Action.tabArchiving(.ui(.archiveSelectedTabs([id])))
 				if state.windowIsOpen, state.main.sidebar.space.profileID == tab.profileID {
 					return .send(.main(action))
 				}

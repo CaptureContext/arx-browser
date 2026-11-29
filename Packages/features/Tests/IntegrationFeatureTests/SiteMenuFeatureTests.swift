@@ -340,41 +340,24 @@ internal struct SiteMenuFeatureTests {
 		])
 		expectNoDifference(engine.hiddenReads, [organization.tabs[0].id])
 
-		// Only a filter the menu lists reaches the engine. The page reloads once uBlock lists
-		// the site without it, after its filters reload.
-		engine.readsUntilShown = 2
+		// Only a line the menu lists reaches the engine, which takes it out of the profile: every
+		// page shows the element again at once, so nothing reloads (DEV-1019).
 		await store.send(.ui(.siteMenu(.showHiddenElement("other.example##.ad"))))
 		#expect(engine.shown.isEmpty)
 		await store.send(.ui(.siteMenu(.showHiddenElement("capturecontext.dev##.ad"))))
 		await settle(store)
-
-		// The read when the menu opened, two that still listed it, and the one without it;
-		// then that tab's page reloads, wherever the window has moved on to.
-		expectNoDifference(engine.hiddenReads.count, 4)
-		expectNoDifference(engine.reloaded, [organization.tabs[0].id])
+		expectNoDifference(engine.hiddenReads.count, 1)
+		expectNoDifference(engine.reloaded, [])
 		expectNoDifference(engine.shown.map(\.filter), ["capturecontext.dev##.ad"])
 		expectNoDifference(engine.shown.map(\.tabID), [organization.tabs[0].id])
 		expectNoDifference(store.state.siteMenu.menu?.hiddenElements?.map(\.selector), ["div.banner"])
 
-		// A page the person moved on from in that tab while Show waited isn't reloaded.
-		engine.document = 7
-		engine.navigatesWhileShowing = true
-		await store.send(.ui(.siteMenu(.opened)))
-		await settle(store)
-		await store.send(.ui(.siteMenu(.showHiddenElement("capturecontext.dev,shop.example##div.banner"))))
-		await settle(store)
-		expectNoDifference(engine.reloaded.count, 1)
-		engine.navigatesWhileShowing = false
-		engine.hidden?.sites["capturecontext.dev"] = ["capturecontext.dev,shop.example##div.banner"]
-		await store.send(.ui(.siteMenu(.opened)))
-		await settle(store)
-
-		// An engine that refuses keeps the row and reloads nothing.
+		// An engine that refuses keeps the row.
 		engine.showSucceeds = false
 		await store.send(.ui(.siteMenu(.showHiddenElement("capturecontext.dev,shop.example##div.banner"))))
 		await settle(store)
 		expectNoDifference(store.state.siteMenu.menu?.hiddenElements?.count, 1)
-		expectNoDifference(engine.reloaded.count, 1)
+		expectNoDifference(engine.reloaded, [])
 
 		await store.send(.ui(.siteMenu(.hideElement)))
 		await store.receive(\.delegate.command, .hideElement)
@@ -400,7 +383,7 @@ internal struct SiteMenuFeatureTests {
 	}
 
 	@Test
-	internal func hiddenElementsNeedTheEngineContentBlockingAndAnOrdinaryWindow() async throws {
+	internal func hiddenElementsNeedTheEngineAndAnOrdinaryWindowButNotContentBlocking() async throws {
 		let engine = SiteMenuEngineDouble()
 		let (store, _) = makeStore(engine)
 		await store.send(.ui(.siteMenu(.opened)))
@@ -414,38 +397,29 @@ internal struct SiteMenuFeatureTests {
 
 		engine.hidingAvailable = true
 
+		// Arx keeps what's hidden itself (DEV-1019): content blocking off, or off on the site,
+		// still lists it and offers Hide Element….
 		@Shared(.general)
 		var general
 
 		$general.withLock { $0.blocksContent = false }
-		await store.send(.ui(.siteMenu(.opened)))
-		await settle(store)
-		expectNoDifference(store.state.siteMenu.menu?.hiddenElements, nil)
-		#expect(engine.hiddenReads.isEmpty)
-		$general.withLock { $0.blocksContent = true }
-
-		// A site with nothing hidden still offers Hide Element….
-		await store.send(.ui(.siteMenu(.opened)))
-		await settle(store)
-		expectNoDifference(store.state.siteMenu.menu?.hiddenElements, [])
-		#expect(store.state.siteMenu.menu?.canHideElement == true)
-
-		// Not on a site with blocking off: uBlock wouldn't apply what's picked there.
 		engine.settings.contentBlockingIsAvailable = true
 		engine.settings.contentBlockingOff = [Self.origin]
 		await store.send(.ui(.siteMenu(.opened)))
 		await settle(store)
-		#expect(store.state.siteMenu.menu?.canHideElement == false)
+		expectNoDifference(store.state.siteMenu.menu?.hiddenElements, [])
+		#expect(store.state.siteMenu.menu?.canHideElement == true)
+		$general.withLock { $0.blocksContent = true }
 		await store.send(.ui(.siteMenu(.hideElement)))
-		await settle(store)
+		await store.receive(\.delegate.command, .hideElement)
 
 		let (privateStore, _) = makeStore(engine, isPrivate: true)
 		await privateStore.send(.ui(.siteMenu(.opened)))
 		await settle(privateStore)
 		expectNoDifference(privateStore.state.siteMenu.menu?.hiddenElements, nil)
 
-		// The two ordinary opens with the engine and content blocking on read; the private one doesn't.
-		expectNoDifference(engine.hiddenReads.count, 2)
+		// The ordinary open with the engine reads; the private one doesn't.
+		expectNoDifference(engine.hiddenReads.count, 1)
 	}
 
 	@Test
@@ -734,11 +708,11 @@ internal struct SiteMenuFeatureTests {
 		await store.send(.ui(.closeSettings)).finish()
 		await store.send(.main(.delegate(.openSiteSettings(profileID)))).finish()
 		#expect(store.settingsIsOpen)
-		expectNoDifference(store.settings.siteSettings?.profileID, profileID)
+		expectNoDifference(store.settings.profileData.siteSettings?.profileID, profileID)
 
 		// A profile the workspace doesn't have opens nothing.
 		await store.send(.ui(.closeSettings)).finish()
-		await store.send(.ui(.openExtensions(.init(rawValue: UUID(99))))).finish()
+		await store.send(.extensions(.ui(.openExtensions(.init(rawValue: UUID(99)))))).finish()
 		#expect(!store.settingsIsOpen)
 	}
 
@@ -958,16 +932,10 @@ private final class SiteMenuEngineDouble {
 	var shown: [(tabID: BrowserCore.Tab.ID, filter: String)] = []
 	var showSucceeds = true
 
-	/// How many reads still list a shown filter before uBlock's filters reload.
-	var readsUntilShown = 0
 	var reloaded: [BrowserCore.Tab.ID] = []
 
 	/// The page's document, as the engine numbers it; nil keeps the snapshot nil.
 	var document: UInt64?
-
-	/// A page that changes document while Show waits.
-	var navigatesWhileShowing = false
-	var pendingShow: (filter: String, reads: Int)?
 
 	var client: BrowserEngineClient {
 		var client = BrowserEngineClient(status: { .ready })
@@ -984,27 +952,13 @@ private final class SiteMenuEngineDouble {
 		}
 		client.hiddenElements = { [self] tabID in
 			hiddenReads.append(tabID)
-			if let pending = pendingShow {
-				if pending.reads == 0 {
-					let remaining = hidden?.sites.mapValues { $0.filter { $0 != pending.filter } } ?? [:]
-					hidden?.sites = remaining
-					pendingShow = nil
-				} else {
-					pendingShow = (pending.filter, pending.reads - 1)
-				}
-			}
 			return hidden
 		}
 		client.showHiddenElement = { [self] tabID, filter in
 			shown.append((tabID, filter))
 			guard showSucceeds else { return false }
-			if navigatesWhileShowing, let current = document {
-				// The snapshot taken with Show sees the page before; the next read, after.
-				Task { @MainActor in self.document = current + 1 }
-			}
-
-			// uBlock lists the site again without it once its filters reload, a few reads later.
-			pendingShow = (filter, readsUntilShown)
+			let remaining = hidden?.sites.mapValues { $0.filter { $0 != filter } } ?? [:]
+			hidden?.sites = remaining
 			return true
 		}
 		client.siteSettings = { [self] id throws(SiteSettingsFailure) in

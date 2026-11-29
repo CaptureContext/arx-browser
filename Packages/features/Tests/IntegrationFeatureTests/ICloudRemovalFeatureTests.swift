@@ -79,7 +79,7 @@ internal struct ICloudRemovalFeatureTests {
 			}
 			store.exhaustivity = .off(showSkippedAssertions: false)
 
-			await store.send(.ui(.removeSpace(space.id, keepingElsewhere: keepingElsewhere)))
+			await store.send(.library(.ui(.removeSpace(space.id, keepingElsewhere: keepingElsewhere))))
 			await store.receive(\.delegate.changeOrganization, .removeSpace(space.id))
 			await store.finish()
 		}
@@ -95,9 +95,9 @@ internal struct ICloudRemovalFeatureTests {
 			}
 			store.exhaustivity = .off(showSkippedAssertions: false)
 
-			await store.send(.ui(.editOrganization(.init(kind: .removeSpace(space.id), name: space.name, keepsElsewhere: keepsElsewhere))))
-			await store.send(.ui(.submitOrganizationEditor))
-			await store.receive(\.delegate.changeOrganization, .removeSpace(space.id))
+			await store.send(.organization(.ui(.editOrganization(.init(kind: .removeSpace(space.id), name: space.name, keepsElsewhere: keepsElsewhere)))))
+			await store.send(.organization(.ui(.submitOrganizationEditor)))
+			await store.receive(\.organization.delegate.changeOrganization, .removeSpace(space.id))
 			await store.finish()
 		}
 	}
@@ -119,7 +119,7 @@ internal struct ICloudRemovalFeatureTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.main(.ui(.keepMarkedSpace(space.id))))
+		await store.send(.main(.library(.ui(.keepMarkedSpace(space.id)))))
 		await store.receive(\.main.delegate.keepMarked)
 		await store.finish()
 		expectNoDifference(kept.value, [organization.itemsCovered(by: space.id.rawValue)])
@@ -137,7 +137,7 @@ internal struct ICloudRemovalFeatureTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.ui(.keepMarked([UUID(10), UUID(11)])))
+		await store.send(.organization(.ui(.keepMarked([UUID(10), UUID(11)]))))
 		await store.finish()
 		expectNoDifference(kept.value, [[UUID(10), UUID(11)]])
 	}

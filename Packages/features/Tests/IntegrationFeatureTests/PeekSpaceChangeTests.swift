@@ -1,0 +1,394 @@
+import AppKit
+import AppUI
+import BrowserCore
+import BrowserEngineClient
+import BrowserSurfaceClient
+import CustomDump
+import Foundation
+import MainFeature
+import PeekFeature
+import SwiftUI
+import Testing
+import _ComposableArchitecture
+import _TestSupport
+
+@testable import AppFeature
+
+/// DEV-1426: a Peek belongs to the tab it was opened over, in that tab's space. Going to another
+/// space parks it, with no close and no animation of one, and coming back shows it again; closing
+/// its space or its source tab ends it.
+@MainActor
+@Suite(.renderTurn, .dependencies, .serialized)
+internal struct PeekSpaceChangeTests {
+	private static let otherProfile: Profile.ID = .init(rawValue: UUID(40))
+	private static let otherProfileSpace: Space.ID = .init(rawValue: UUID(41))
+
+	@Test
+	internal func aSpaceChangeParksThePeekAndComingBackShowsIt() async throws {
+		let fixture = try await Self.openPeek()
+		let store = fixture.store
+		let peek = fixture.peek
+		let work = fixture.organization.spaces[0].id
+		let personal = fixture.organization.spaces[1].id
+
+		await store.send(.main(.sidebar(.ui(.spaceSelected(personal)))))
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+		let parked = try #require(store.state.peeks[id: peek.id], "the space change closed the Peek")
+		#expect(parked.isHidden)
+
+		// Nothing closed it: no close was asked, no transition began, its page is the engine's still.
+		expectNoDifference(parked.phase, .idle)
+		expectNoDifference(store.state.peekTransitions[peek.id] == nil, true)
+		expectNoDifference(fixture.closed.value, [])
+		expectNoDifference(parked.viewer.tab?.id, peek.tab.id)
+
+		// The window is the other space's: its commands and clicks aren't the Peek's.
+		expectNoDifference(store.state.frontPeek(in: store.state.main.id)?.id, nil)
+		expectNoDifference(store.state.commandTarget(in: store.state.main.id), .window(store.state.main.id, paneID: store.state.main.viewer.activePaneID))
+
+		await store.send(.main(.sidebar(.ui(.spaceSelected(work)))))
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+		let shown = try #require(store.state.peeks[id: peek.id])
+		#expect(!shown.isHidden)
+		expectNoDifference(shown.phase, .idle)
+		expectNoDifference(store.state.frontPeek(in: store.state.main.id)?.id, peek.id)
+		expectNoDifference(store.state.commandTarget(in: store.state.main.id), .peek(peek.id))
+		expectNoDifference(shown.tab, peek.tab)
+		expectNoDifference(fixture.closed.value, [])
+
+		// It's over the pane that shows its tab now, and nothing else about its source moved.
+		let pane = try #require(store.state.main.viewer.panes.first { $0.item.tab?.id == peek.source.tabID })
+		expectNoDifference(shown.source.paneID, pane.id)
+		expectNoDifference(shown.source.tabID, peek.source.tabID)
+		expectNoDifference(shown.source.spaceID, work)
+		expectNoDifference(shown.source.profileID, peek.source.profileID)
+	}
+
+	@Test
+	internal func aPeekNeverShowsOverASpaceOfAnotherProfile() async throws {
+		let fixture = try await Self.openPeek()
+		let store = fixture.store
+
+		await store.send(.main(.sidebar(.ui(.spaceSelected(Self.otherProfileSpace)))))
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+		expectNoDifference(store.state.main.sidebar.spaceID, Self.otherProfileSpace)
+		expectNoDifference(store.state.peeks[id: fixture.peek.id]?.isHidden, true)
+		expectNoDifference(store.state.frontPeek(in: store.state.main.id)?.id, nil)
+	}
+
+	@Test
+	internal func aParkedPeekStillClosesOnPurposeOnceItIsBack() async throws {
+		let fixture = try await Self.openPeek()
+		let store = fixture.store
+		await store.send(.main(.sidebar(.ui(.spaceSelected(fixture.organization.spaces[1].id)))))
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+
+		// Parked, the window's Close Peek has nothing to close.
+		await store.send(.peekPresentation(.ui(.dismissPeek(windowID: store.state.main.id))))
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+		#expect(store.state.peeks[id: fixture.peek.id] != nil)
+
+		await store.send(.main(.sidebar(.ui(.spaceSelected(fixture.organization.spaces[0].id)))))
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+		await store.send(.peekPresentation(.ui(.dismissPeek(windowID: store.state.main.id))))
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+		expectNoDifference(store.state.peeks.count, 0)
+		expectNoDifference(fixture.closed.value, [fixture.peek.tab.id])
+	}
+
+	@Test
+	internal func closingTheSourceTabEndsAParkedPeek() async throws {
+		let fixture = try await Self.openPeek()
+		let store = fixture.store
+		await store.send(.main(.sidebar(.ui(.spaceSelected(fixture.organization.spaces[1].id)))))
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+		#expect(store.state.peeks[id: fixture.peek.id]?.isHidden == true)
+
+		var organization = store.state.workspace
+		let source = try #require(fixture.peek.source.tabID)
+		organization.tabs.remove(id: source)
+		organization.spaces[0].unpinnedTabs.removeAll { $0 == source }
+		organization.spaces[0].selectedTabID = organization.spaces[0].unpinnedTabs.first
+		await store.send(.main(.reconcile(organization)))
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+		await store.send(.main(.delegate(.organizationChanged(organization))))
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+
+		expectNoDifference(store.state.peeks.count, 0)
+		expectNoDifference(fixture.closed.value, [fixture.peek.tab.id])
+
+		// It ended without asking its page: there was no card to ask from.
+		expectNoDifference(fixture.asked.value, [])
+	}
+
+	@Test
+	internal func closingItsSpaceEndsAParkedPeek() async throws {
+		let fixture = try await Self.openPeek()
+		let store = fixture.store
+		await store.send(.main(.sidebar(.ui(.spaceSelected(fixture.organization.spaces[1].id)))))
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+
+		var organization = store.state.workspace
+		let space = organization.spaces[0]
+		for tab in space.unpinnedTabs { organization.tabs.remove(id: tab) }
+		organization.spaces.remove(id: space.id)
+		await store.send(.main(.reconcile(organization)))
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+		await store.send(.main(.delegate(.organizationChanged(organization))))
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+
+		expectNoDifference(store.state.peeks.count, 0)
+		expectNoDifference(fixture.closed.value, [fixture.peek.tab.id])
+	}
+
+	/// The review round: a closed window's own actions stop, so nothing else ends its parked Peek.
+	@Test
+	internal func closingAnAdditionalWindowEndsItsParkedPeek() async throws {
+		let organization = IntegrationFeatureTests().fixture()
+		var main = MainFeature.State(organization: organization, spaceID: organization.spaces[1].id)
+		main.viewer.item.tab = nil
+		var state = AppFeature.State(main: main)
+		let windowID = UUID(77)
+		var additional = MainFeature.State(organization: organization, spaceID: organization.spaces[0].id, id: windowID)
+		additional.viewer.item.tab = organization.tabs[0]
+		state.windows.append(additional)
+		let closed: LockIsolated<[BrowserCore.Tab.ID]> = .init([])
+		let store = TestStore(initialState: state) { AppFeature() } withDependencies: {
+			$0.browserSurface = .init(attach: { _, _ in }, detach: { _ in })
+			$0.uuid = .incrementing
+			$0.browserEngine.open = { _ in }
+			$0.browserEngine.close = { id in closed.withValue { $0.append(id) } }
+			$0.browserEngine.permitsClosing = { _ in true }
+		}
+		store.exhaustivity = .off(showSkippedAssertions: false)
+		let paneID = try #require(state.windows[id: windowID]?.viewer.activePaneID)
+		await store.send(.peekPresentation(.ui(.peekURL(
+			URL(string: "https://preview.example/")!,
+			sourceWindowID: windowID,
+			sourcePaneID: paneID
+		))))
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+		let peek = try #require(store.state.peeks.first)
+		expectNoDifference(peek.source.windowID, windowID)
+
+		await store.send(.windows(.element(id: windowID, action: .sidebar(.ui(.spaceSelected(organization.spaces[1].id))))))
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+		expectNoDifference(store.state.peeks[id: peek.id]?.isHidden, true)
+
+		await store.send(.ui(.closeAdditionalWindow(windowID)))
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+		expectNoDifference(store.state.windows[id: windowID] == nil, true)
+		expectNoDifference(store.state.peeks.count, 0)
+		expectNoDifference(closed.value.contains(peek.tab.id), true)
+	}
+
+	/// The review round: a Peek kept up because its page refused to close still has the window,
+	/// so a parked Peek whose tab is on screen waits.
+	@Test
+	internal func aPeekWhosePageRefusedToCloseKeepsTheWindowToItself() async throws {
+		let organization = IntegrationFeatureTests().fixture()
+		var main = MainFeature.State(organization: organization, spaceID: organization.spaces[0].id)
+		main.viewer.item.tab = organization.tabs[0]
+		let otherPane = UUID(70)
+		main.viewer.panes.append(.init(id: otherPane, item: .init(tab: organization.tabs[1])))
+		var state = AppFeature.State(main: main)
+		let firstPane = state.main.viewer.activePaneID
+
+		// A Peek parked over the second pane's tab, waiting its turn.
+		let waitingTab = BrowserCore.Tab(
+			id: .init(rawValue: UUID(90)),
+			profileID: organization.profiles[0].id,
+			restoration: .init(title: "Waiting", url: URL(string: "https://waiting.example/")!)
+		)
+		var waiting = PeekFeature.State(
+			id: UUID(91),
+			source: .init(
+				windowID: state.main.id,
+				paneID: otherPane,
+				tabID: organization.tabs[1].id,
+				spaceID: organization.spaces[0].id,
+				profileID: organization.profiles[0].id,
+				identity: "Default · Work"
+			),
+			tab: waitingTab,
+			isTemporary: true
+		)
+		waiting.isHidden = true
+		state.peeks.append(waiting)
+		let store = TestStore(initialState: state) { AppFeature() } withDependencies: {
+			$0.browserSurface = .init(attach: { _, _ in }, detach: { _ in })
+			$0.uuid = .incrementing
+			$0.browserEngine.open = { _ in }
+			$0.browserEngine.close = { _ in }
+			$0.browserEngine.permitsClosing = { _ in false }
+		}
+		store.exhaustivity = .off(showSkippedAssertions: false)
+		await store.send(.peekPresentation(.ui(.peekURL(
+			URL(string: "https://preview.example/")!,
+			sourceWindowID: state.main.id,
+			sourcePaneID: firstPane
+		))))
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+		expectNoDifference(store.state.peeks.filter { !$0.isHidden }.count, 1)
+
+		// Its pane closes and its page refuses: it stays, and the other still waits.
+		await store.send(.main(.viewer(.ui(.closePane(firstPane)))))
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+		await store.send(.main(.viewer(.ui(.focus(store.state.main.viewer.activePaneID)))))
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+		expectNoDifference(store.state.peeks.count, 2)
+		expectNoDifference(store.state.peeks.filter { !$0.isHidden }.map(\.id) == [store.state.frontPeek(in: state.main.id)?.id], true)
+		expectNoDifference(store.state.peeks[id: waiting.id]?.isHidden, true)
+	}
+
+	@Test
+	internal func closingTheMainWindowEndsItsParkedPeek() async throws {
+		let fixture = try await Self.openPeek()
+		let store = fixture.store
+		await store.send(.main(.sidebar(.ui(.spaceSelected(fixture.organization.spaces[1].id)))))
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+		expectNoDifference(store.state.peeks[id: fixture.peek.id]?.isHidden, true)
+
+		await store.send(.ui(.closeWindow))
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+		expectNoDifference(store.state.windowIsOpen, false)
+		expectNoDifference(store.state.peeks.count, 0)
+		expectNoDifference(fixture.closed.value, [fixture.peek.tab.id])
+	}
+
+	@Test
+	internal func aPeekOfAnExistingTabStillEndsWhenItsSpaceIsLeft() async throws {
+		let fixture = try await Self.openPeek(ofExistingTab: true)
+		let store = fixture.store
+		#expect(!fixture.peek.isTemporary)
+
+		await store.send(.main(.sidebar(.ui(.spaceSelected(fixture.organization.spaces[1].id)))))
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+		expectNoDifference(store.state.peeks.count, 0)
+
+		// The tab is its space's again; its page was never closed.
+		expectNoDifference(fixture.closed.value, [])
+	}
+
+	/// The card over the window: gone with its page while the Peek is parked, back with it after.
+	@Test
+	internal func aParkedPeeksPageIsOutOfTheWindowAndBackWithItsSpace() async throws {
+		let fixture = try await Self.openPeek()
+		let store = fixture.store
+		var hosts: [BrowserCore.Tab.ID: NSView] = [:]
+		let surface = BrowserSurfaceClient(
+			attach: { id, view in hosts[id] = view },
+			detach: { view in hosts = hosts.filter { $0.value !== view } }
+		)
+		let window = NSWindow(
+			contentRect: .init(x: -10_000, y: -10_000, width: 900, height: 600),
+			styleMask: [.borderless],
+			backing: .buffered,
+			defer: false
+		)
+		window.isReleasedWhenClosed = false
+		let content = NSHostingView(
+			rootView: Color.gray
+				.frame(maxWidth: .infinity, maxHeight: .infinity)
+				.modifier(PeekHostPresentation(store: fixture.viewStore, windowID: store.state.main.id, surface: surface))
+		)
+		window.contentView = content
+		defer {
+			window.contentView = nil
+			window.close()
+		}
+		let page = fixture.peek.tab.id
+		try await pollUntil("the Peek's page in the window", within: .seconds(5)) {
+			content.layoutSubtreeIfNeeded()
+			return hosts[page]?.window === window
+		}
+
+		fixture.viewStore.send(.main(.sidebar(.ui(.spaceSelected(fixture.organization.spaces[1].id)))))
+		try await pollUntil("the parked Peek's page out of the window", within: .seconds(5)) {
+			content.layoutSubtreeIfNeeded()
+			return fixture.viewStore.withState { $0.peeks.first?.isHidden == true } && hosts[page] == nil
+		}
+
+		fixture.viewStore.send(.main(.sidebar(.ui(.spaceSelected(fixture.organization.spaces[0].id)))))
+		try await pollUntil("the Peek's page back in the window", within: .seconds(5)) {
+			content.layoutSubtreeIfNeeded()
+			return fixture.viewStore.withState { $0.peeks.first?.isHidden == false } && hosts[page]?.window === window
+		}
+	}
+
+	// MARK: - Fixture
+
+	private struct Fixture {
+		let store: TestStoreOf<AppFeature>
+
+		/// A live store on the same starting state, for the hosted view.
+		let viewStore: StoreOf<AppFeature>
+		let organization: BrowserOrganization
+		let peek: PeekFeature.State
+		let closed: LockIsolated<[BrowserCore.Tab.ID]>
+		let asked: LockIsolated<[BrowserCore.Tab.ID]>
+	}
+
+	/// A window in the first space with a Peek open over its tab: of a link, or of the space's
+	/// other tab.
+	private static func openPeek(ofExistingTab: Bool = false) async throws -> Fixture {
+		var organization = IntegrationFeatureTests().fixture()
+		organization.profiles.append(.init(id: Self.otherProfile, name: "Other"))
+		organization.spaces.append(.init(id: Self.otherProfileSpace, profileID: Self.otherProfile, name: "Elsewhere"))
+		var main = MainFeature.State(organization: organization, spaceID: organization.spaces[0].id)
+		main.viewer.item.tab = organization.tabs[0]
+		let state = AppFeature.State(main: main)
+		let closed: LockIsolated<[BrowserCore.Tab.ID]> = .init([])
+		let asked: LockIsolated<[BrowserCore.Tab.ID]> = .init([])
+		let dependencies: (inout DependencyValues) -> Void = {
+			$0.browserSurface = .init(attach: { _, _ in }, detach: { _ in })
+			$0.uuid = .incrementing
+			$0.browserEngine.open = { _ in }
+			$0.browserEngine.close = { id in closed.withValue { $0.append(id) } }
+			$0.browserEngine.permitsClosing = { id in
+				asked.withValue { $0.append(id) }
+				return true
+			}
+		}
+		let store = TestStore(initialState: state, reducer: { AppFeature() }, withDependencies: dependencies)
+		store.exhaustivity = .off(showSkippedAssertions: false)
+		let viewStore = Store(initialState: state, reducer: { AppFeature() }, withDependencies: dependencies)
+		let paneID = state.main.viewer.activePaneID
+		let open: AppFeature.Action = ofExistingTab
+		? .peekPresentation(.ui(.peekTab(organization.tabs[1].id, sourceWindowID: state.main.id, sourcePaneID: paneID)))
+		: .peekPresentation(.ui(.peekURL(URL(string: "https://preview.example/")!, sourceWindowID: state.main.id, sourcePaneID: paneID)))
+		await store.send(open)
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+		viewStore.send(open)
+		let peek = try #require(store.state.peeks.first)
+		expectNoDifference(peek.source.spaceID, organization.spaces[0].id)
+		expectNoDifference(peek.source.tabID, organization.tabs[0].id)
+		#expect(!peek.isHidden)
+		closed.setValue([])
+		asked.setValue([])
+		return .init(store: store, viewStore: viewStore, organization: organization, peek: peek, closed: closed, asked: asked)
+	}
+}

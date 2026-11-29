@@ -202,6 +202,7 @@ internal final class AutomationSmokeSession {
 		if let revision = command.presentationRevision {
 			arguments["presentationRevision"] = .string(revision)
 		}
+		if let engine = command.engine { arguments["engine"] = .string(engine.rawValue) }
 		return try await call("browser_command", arguments: arguments)
 	}
 
@@ -390,12 +391,14 @@ internal final class AutomationSmokeSession {
 		return false
 	}
 
-	/// The undecoded reply, for fixtures that audit every returned byte.
+	/// The undecoded reply, for fixtures that audit every returned byte. `deadline` is how long
+	/// it waits for the reply: longer for a call Arx follows while the user acts (DEV-1024).
 	internal func rawCall(
 		_ name: String,
-		arguments: [String: Value]
+		arguments: [String: Value],
+		deadline: Duration = AutomationSmokeSession.replyDeadline
 	) async throws -> CallTool.Result {
-		try await request { [client] in
+		try await request(deadline: deadline) { [client] in
 			let context: RequestContext<CallTool.Result> = try await client.callTool(
 				name: name,
 				arguments: arguments
@@ -417,15 +420,19 @@ internal final class AutomationSmokeSession {
 		}
 	}
 
+	/// How long a call waits for its reply unless it says otherwise.
+	internal static let replyDeadline: Duration = .seconds(8)
+
 	private func request<Value: Sendable>(
 		caller: StaticString = #function,
+		deadline: Duration = AutomationSmokeSession.replyDeadline,
 		_ operation: @escaping @MainActor @Sendable () async throws -> Value
 	) async throws -> Value {
 		guard !closed else { throw AutomationSmokeFailure.helperFailed }
 		let start = ContinuousClock.now
 		do {
 			return try await AutomationSmokeDeadline.run(
-				for: .seconds(8),
+				for: deadline,
 				expire: { [self] in
 					_ = await close()
 				},
@@ -439,7 +446,7 @@ internal final class AutomationSmokeSession {
 			throw SmokeDiagnostics.timeout(
 				site: "AutomationSmokeSession.\(caller)",
 				since: start,
-				state: "no MCP reply within 8s; helper disconnected"
+				state: "no MCP reply within \(deadline.components.seconds)s; helper disconnected"
 			)
 		} catch {
 			throw error as? AutomationSmokeFailure ?? .helperFailed

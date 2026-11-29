@@ -127,6 +127,7 @@ let package = Package(
 			product: .library(),
 			dependencies: .group(
 				.core("BrowserCore"),
+				.engine("ElementPicker"),
 				.dependencies,
 			),
 			exclude: ["README.md"]
@@ -277,8 +278,10 @@ let package = Package(
 				.services("BrowserDownloadsClient"),
 				.services("BrowserEngineClient"),
 				.services("BrowserSurfaceClient"),
+				.services("HiddenElementsStore"),
 				.core("BrowserCore"),
 				.engine("ChromiumEngine"),
+				.engine("ElementPicker"),
 			),
 			exclude: ["README.md"]
 		),
@@ -342,6 +345,18 @@ let package = Package(
 		.target(
 			name: "FairPlayProtocol",
 			product: .library(),
+			exclude: ["README.md"]
+		),
+
+		// MARK: - H
+
+		.target(
+			name: "HiddenElementsStore",
+			product: .library(),
+			dependencies: .group(
+				.core("BrowserCore"),
+				.engine("ElementPicker"),
+			),
 			exclude: ["README.md"]
 		),
 
@@ -459,9 +474,16 @@ let package = Package(
 			name: "WebKitBrowserEngine",
 			product: .library(),
 			dependencies: .group(
+				.services("BrowserCaptureClient"),
+				.services("BrowserDownloadsClient"),
 				.services("BrowserEngineClient"),
+				.services("BrowserPageInspectionClient"),
+				.services("BrowserPageInteractionClient"),
+				.services("BrowserPageWaitClient"),
 				.services("BrowserSurfaceClient"),
+				.services("HiddenElementsStore"),
 				.core("BrowserCore"),
+				.engine("ElementPicker"),
 			),
 			exclude: ["README.md"]
 		),
@@ -672,6 +694,17 @@ let package = Package(
 			exclude: ["README.md"]
 		),
 
+		// MARK: - H
+
+		.testTarget(
+			name: "HiddenElementsStoreTests",
+			dependencies: .group(
+				.services("HiddenElementsStore"),
+				.testSupport,
+			),
+			exclude: ["README.md"]
+		),
+
 		// MARK: - L
 
 		.testTarget(
@@ -760,7 +793,17 @@ let package = Package(
 		.testTarget(
 			name: "WebKitBrowserEngineTests",
 			dependencies: .group(
+				.services("BrowserAutomationClient"),
+				.services("BrowserCaptureClient"),
+				.services("BrowserDownloadsClient"),
+				.services("BrowserPageInspectionClient"),
+				.services("BrowserPageInteractionClient"),
+				.services("BrowserPageWaitClient"),
+				.services("HiddenElementsStore"),
+				.services("PageReaderClient"),
+				.services("PageTranslationClient"),
 				.services("WebKitBrowserEngine"),
+				.engine("ElementPicker"),
 				.testSupport,
 			),
 			exclude: ["README.md"]

@@ -280,7 +280,7 @@ internal struct IndependentWindowsTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.settings(.delegate(.changeOrganization(.removeSpace(work)))))
+		await store.send(.settings(.organization(.delegate(.changeOrganization(.removeSpace(work))))))
 		await store.finish()
 		await store.skipReceivedActions(strict: false)
 		#expect(store.state.workspace.spaces[id: work] == nil)
@@ -422,14 +422,14 @@ internal struct IndependentWindowsTests {
 		let store = makeStore(state)
 		_ = try await openTab(in: windowID, store)
 
-		await store.send(.windows(.element(id: windowID, action: .ui(.splitTab(mainTab)))))
+		await store.send(.windows(.element(id: windowID, action: .panes(.ui(.splitTab(mainTab))))))
 		await store.finish()
 		await store.skipReceivedActions(strict: false)
 		#expect(store.state.windows[id: windowID]?.viewer.isSplit == false)
 		#expect(store.state.windowTabOwners[mainTab] == nil)
 
 		// A Favorite still joins.
-		await store.send(.windows(.element(id: windowID, action: .ui(.splitTab(.init(rawValue: UUID(5)))))))
+		await store.send(.windows(.element(id: windowID, action: .panes(.ui(.splitTab(.init(rawValue: UUID(5))))))))
 		await store.finish()
 		await store.skipReceivedActions(strict: false)
 		#expect(store.state.windows[id: windowID]?.viewer.isSplit == true)
@@ -624,7 +624,7 @@ internal struct IndependentWindowsTests {
 		// The window has the keyboard, then Little Arx does.
 		await store.send(.ui(.focusWindow(windowID)))
 		await store.send(.ui(.focusWindow(littleID)))
-		await store.send(.event(.littlePromotionReady(littleID, tab, tab, spaceID)))
+		await store.send(.littleArx(.event(.littlePromotionReady(littleID, tab, tab, spaceID))))
 		await store.finish()
 		await store.skipReceivedActions(strict: false)
 
@@ -646,7 +646,7 @@ internal struct IndependentWindowsTests {
 		await store.send(.ui(.focusWindow(windowID)))
 		await store.send(.ui(.focusWindow(state.main.id)))
 		await store.send(.ui(.focusWindow(littleID)))
-		await store.send(.event(.littlePromotionReady(littleID, tab, tab, spaceID)))
+		await store.send(.littleArx(.event(.littlePromotionReady(littleID, tab, tab, spaceID))))
 		await store.finish()
 		await store.skipReceivedActions(strict: false)
 
@@ -663,7 +663,7 @@ internal struct IndependentWindowsTests {
 		await other.send(.ui(.closeAdditionalWindow(windowID)))
 		await other.finish()
 		await other.skipReceivedActions(strict: false)
-		await other.send(.event(.littlePromotionReady(otherLittleID, otherTab, otherTab, spaceID)))
+		await other.send(.littleArx(.event(.littlePromotionReady(otherLittleID, otherTab, otherTab, spaceID))))
 		await other.finish()
 		await other.skipReceivedActions(strict: false)
 
@@ -819,7 +819,7 @@ internal struct IndependentWindowsTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.openLinkInBackgroundTab(url, opener: opener, windowID: windowID))
+		await store.send(.pageMenus(.openLinkInBackgroundTab(url, opener: opener, windowID: windowID)))
 		await store.finish()
 		await store.skipReceivedActions(strict: false)
 

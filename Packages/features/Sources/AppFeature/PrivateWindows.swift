@@ -12,6 +12,45 @@ public struct PrivateWindowCloseRequest: Equatable, Sendable {
 	public let profileIDs: [Profile.ID]
 }
 
+/// Private windows: opening one, closing it after asking, and opening a link in one. An action group on the app's state (`CombineReducers(filter:)`).
+@CasePathable
+public enum PrivateWindowsAction: Sendable {
+	case ui(UI)
+	case event(Event)
+	case delegate(Delegate)
+	case observation(Observation)
+
+	/// Open Link in Private Window (DEV-815). Its downloads follow the source's ordinary
+	/// profile, when known, as a private window opened from that window's would.
+	case openInPrivateWindow(URL, opener: Profile.ID?)
+
+	@CasePathable
+	public enum UI: Sendable {
+		case newPrivateWindow
+
+		case requestClosePrivateWindow(UUID)
+	}
+
+	@CasePathable
+	public enum Event: Sendable {
+		/// The window, its private profile and space, and the opener its context was made a
+		/// child of (DEV-956): nil when the opener couldn't be prepared, so the window shows no
+		/// extensions, as its context runs none of that profile's.
+		case privateWindowReady(UUID, Profile.ID, Space.ID, linkedOpener: Profile.ID?)
+
+		/// The window, the private profile it would have had, and why it didn't open.
+		case privateWindowFailed(UUID, Profile.ID, String)
+
+		case privateWindowCloseDecision(UUID, PrivateWindowCloseRequest, Bool)
+	}
+
+	@CasePathable
+	public enum Delegate: Sendable {}
+
+	@CasePathable
+	public enum Observation: Sendable {}
+}
+
 /// Private organization never enters the canonical workspace or save delegates.
 @Reducer
 internal struct PrivateWindows {
@@ -27,18 +66,18 @@ internal struct PrivateWindows {
 	internal init() {}
 
 	internal var body: some ReducerOf<Self> {
-		Pullback(\.ui.newPrivateWindow) { state in
+		Pullback(\.privateWindows.ui.newPrivateWindow) { state in
 			openPrivateWindow(showing: nil, state: &state)
 		}
 
 		// Open Link in Private Window: the window shows the link once its profile is ready (DEV-815).
-		Pullback(\.openInPrivateWindow) { state, value in
+		Pullback(\.privateWindows.openInPrivateWindow) { state, value in
 			let (url, opener) = value
 			guard url.hasWebScheme else { return .none }
 			return openPrivateWindow(showing: url, opener: opener, state: &state)
 		}
 
-		Pullback(\.event.privateWindowReady) { state, value in
+		Pullback(\.privateWindows.event.privateWindowReady) { state, value in
 			let (windowID, profileID, spaceID, linkedOpener) = value
 			let url = state.privateWindowURLs.removeValue(forKey: windowID)
 			guard !state.shouldQuit else {
@@ -49,7 +88,13 @@ internal struct PrivateWindows {
 			let title = String.localized(.appUI.menu.privateTitle)
 			let organization = BrowserOrganization(
 				profiles: [.init(id: profileID, name: title)],
-				spaces: [.init(id: spaceID, profileID: profileID, name: title)]
+				spaces: [.init(
+					id: spaceID,
+					profileID: profileID,
+					name: title,
+					icon: .incognito,
+					appearance: .privateWindow
+				)]
 			)
 			var window = MainFeature.State(
 				organization: organization,
@@ -71,7 +116,7 @@ internal struct PrivateWindows {
 			return .send(.windows(.element(id: windowID, action: .ui(.openCommand(.newTab)))))
 		}
 
-		Pullback(\.event.privateWindowFailed) { state, value in
+		Pullback(\.privateWindows.event.privateWindowFailed) { state, value in
 			let (windowID, profileID, message) = value
 			state.privateWindowURLs[windowID] = nil
 
@@ -80,7 +125,7 @@ internal struct PrivateWindows {
 			return .send(.delegate(.commandFailed(message)))
 		}
 
-		Pullback(\.ui.requestClosePrivateWindow) { state, id in
+		Pullback(\.privateWindows.ui.requestClosePrivateWindow) { state, id in
 			guard
 				!state.shouldQuit,
 				let window = state.windows[id: id],
@@ -98,16 +143,16 @@ internal struct PrivateWindows {
 					let approved = await engine.permitsClosing(tab)
 					guard !Task.isCancelled else { return }
 					if !approved {
-						await send(.event(.privateWindowCloseDecision(id, request, false)))
+						await send(.privateWindows(.event(.privateWindowCloseDecision(id, request, false))))
 						return
 					}
 				}
 				guard !Task.isCancelled else { return }
-				await send(.event(.privateWindowCloseDecision(id, request, true)))
+				await send(.privateWindows(.event(.privateWindowCloseDecision(id, request, true))))
 			}.cancellable(id: CloseEffectID(windowID: id), cancelInFlight: true)
 		}
 
-		Pullback(\.event.privateWindowCloseDecision) { state, value in
+		Pullback(\.privateWindows.event.privateWindowCloseDecision) { state, value in
 			let (id, request, approved) = value
 			guard
 				state.privateWindowCloseRequests[id] == request,
@@ -121,7 +166,7 @@ internal struct PrivateWindows {
 			guard
 				window.sidebar.organization.tabs.map(\.id) == request.tabIDs,
 				window.sidebar.organization.profiles.map(\.id) == request.profileIDs
-			else { return .send(.ui(.requestClosePrivateWindow(id))) }
+			else { return .send(.privateWindows(.ui(.requestClosePrivateWindow(id)))) }
 			state.discardLinkFeedback(in: id)
 			state.windows.remove(id: id)
 			if state.focusedWindowID == id { state.focusedWindowID = nil }
@@ -180,9 +225,9 @@ internal struct PrivateWindows {
 					}
 				}
 				try await engine.preparePrivateProfile(profileID, linkedOpener)
-				await send(.event(.privateWindowReady(windowID, profileID, spaceID, linkedOpener: linkedOpener)))
+				await send(.privateWindows(.event(.privateWindowReady(windowID, profileID, spaceID, linkedOpener: linkedOpener))))
 			} catch {
-				await send(.event(.privateWindowFailed(windowID, profileID, error.localizedDescription)))
+				await send(.privateWindows(.event(.privateWindowFailed(windowID, profileID, error.localizedDescription))))
 			}
 		}
 	}

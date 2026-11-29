@@ -27,7 +27,7 @@ internal struct ProvisionalProfileTests {
 	internal func withoutAnImportDefaultStaysAndStopsBeingProvisional() async {
 		let (store, document) = makeStore()
 
-		await store.send(.presentOnboardingIfNeeded).finish()
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded)).finish()
 		await store.send(.onboarding(.ui(.dismiss))).finish()
 
 		expectNoDifference(store.workspace, Self.provisional.organization)
@@ -40,7 +40,7 @@ internal struct ProvisionalProfileTests {
 	internal func anImportIntoDefaultKeepsIt() async {
 		let (store, _) = makeStore()
 
-		await store.send(.presentOnboardingIfNeeded).finish()
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded)).finish()
 
 		// The current-space layout: no route, so everything lands in Default's space.
 		await store.send(.migrationWorkspace(.request(.commit(UUID(901), batch(route: nil))))).finish()
@@ -56,7 +56,7 @@ internal struct ProvisionalProfileTests {
 	internal func anImportWithItsOwnProfilesRemovesAnUntouchedDefault() async throws {
 		let (store, _) = makeStore()
 
-		await store.send(.presentOnboardingIfNeeded).finish()
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded)).finish()
 		await store.send(.migrationWorkspace(.request(.commit(UUID(901), batch(route: .newProfile))))).finish()
 		let imported = try #require(store.migrationLedger.createdProfiles["Default"])
 		await store.send(.onboarding(.ui(.skipSetup))).finish()
@@ -79,7 +79,7 @@ internal struct ProvisionalProfileTests {
 	internal func aDefaultWithATabIsKept() async throws {
 		let (store, document) = makeStore()
 
-		await store.send(.presentOnboardingIfNeeded).finish()
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded)).finish()
 		await store.send(.migrationWorkspace(.request(.commit(UUID(901), batch(route: .newProfile))))).finish()
 		await store.send(.event(.saveSucceeded(store.workspace, persisted(store, document)))).finish()
 
@@ -115,7 +115,7 @@ internal struct ProvisionalProfileTests {
 			})
 		})
 
-		await store.send(.presentOnboardingIfNeeded).finish()
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded)).finish()
 		await store.send(.migrationWorkspace(.request(.commit(UUID(901), batch(route: .newProfile))))).finish()
 		await store.send(.onboarding(.ui(.skipSetup))).finish()
 
@@ -133,7 +133,7 @@ internal struct ProvisionalProfileTests {
 			}
 		})
 
-		await store.send(.presentOnboardingIfNeeded).finish()
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded)).finish()
 		await store.send(.migrationWorkspace(.request(.commit(UUID(901), batch(route: .newProfile))))).finish()
 		await store.send(.onboarding(.ui(.skipSetup))).finish()
 
@@ -144,7 +144,7 @@ internal struct ProvisionalProfileTests {
 	@Test
 	internal func aRelaunchPartwayThroughOnboardingStillRemovesDefault() async throws {
 		let (first, firstDocument) = makeStore()
-		await first.send(.presentOnboardingIfNeeded).finish()
+		await first.send(.onboardingHost(.presentOnboardingIfNeeded)).finish()
 		await first.send(.migrationWorkspace(.request(.commit(UUID(901), batch(route: .newProfile))))).finish()
 		let imported = try #require(first.migrationLedger.createdProfiles["Default"])
 
@@ -157,10 +157,10 @@ internal struct ProvisionalProfileTests {
 		#expect(!saved.onboarding.introductionDismissed)
 
 		let (relaunched, _) = makeStore(organization: first.workspace, preferences: saved)
-		await relaunched.send(.presentOnboardingIfNeeded).finish()
+		await relaunched.send(.onboardingHost(.presentOnboardingIfNeeded)).finish()
 		#expect(relaunched.onboarding != nil)
 		// Closing the window ends onboarding too; it lands in the imported space.
-		await relaunched.send(.ui(.closeOnboarding)).finish()
+		await relaunched.send(.onboardingHost(.ui(.closeOnboarding))).finish()
 
 		expectNoDifference(relaunched.workspace.profiles.map(\.id), [imported])
 		#expect(relaunched.workspace.spaces[id: relaunched.main.sidebar.spaceID]?.profileID == imported)
@@ -180,12 +180,12 @@ internal struct ProvisionalProfileTests {
 			}
 		})
 
-		await store.send(.presentOnboardingIfNeeded).finish()
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded)).finish()
 		await store.send(.migrationWorkspace(.request(.commit(UUID(901), batch(route: .newProfile))))).finish()
-		await store.send(.settings(.ui(.chooseDownloadFolder(
+		await store.send(.settings(.profileData(.ui(.chooseDownloadFolder(
 			Self.provisional.profileID,
 			URL(filePath: "/Users/me/Elsewhere")
-		)))).finish()
+		))))).finish()
 		expectNoDifference(store.onboardingProgress.provisionalProfile, nil)
 		await store.send(.onboarding(.ui(.skipSetup))).finish()
 
@@ -197,11 +197,11 @@ internal struct ProvisionalProfileTests {
 	internal func aRoutingFallbackToDefaultKeepsIt() async {
 		let (store, _) = makeStore()
 
-		await store.send(.presentOnboardingIfNeeded).finish()
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded)).finish()
 		await store.send(.migrationWorkspace(.request(.commit(UUID(901), batch(route: .newProfile))))).finish()
 
 		// Air Traffic Control lives in the preferences, outside the workspace.
-		await store.send(.settings(.ui(.routing(.fallbackChanged(.init(scope: .profile(Self.provisional.profileID)))))))
+		await store.send(.settings(.links(.ui(.routing(.fallbackChanged(.init(scope: .profile(Self.provisional.profileID))))))))
 		expectNoDifference(store.onboardingProgress.provisionalProfile, nil)
 		await store.send(.onboarding(.ui(.skipSetup))).finish()
 
@@ -213,7 +213,7 @@ internal struct ProvisionalProfileTests {
 	internal func aChatInDefaultKeepsIt() async {
 		let (store, _) = makeStore()
 
-		await store.send(.presentOnboardingIfNeeded).finish()
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded)).finish()
 		await store.send(.migrationWorkspace(.request(.commit(UUID(901), batch(route: .newProfile))))).finish()
 
 		// Preparing a profile's chats is what reducers do for it; it doesn't count.
@@ -236,7 +236,7 @@ internal struct ProvisionalProfileTests {
 	internal func anyActivityOutsideOnboardingKeepsDefault() async {
 		let (store, _) = makeStore()
 
-		await store.send(.presentOnboardingIfNeeded).finish()
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded)).finish()
 		await store.send(.migrationWorkspace(.request(.commit(UUID(901), batch(route: .newProfile))))).finish()
 
 		// Onboarding's own commands don't count.
@@ -252,17 +252,17 @@ internal struct ProvisionalProfileTests {
 	@Test
 	internal func onlyActivityOutsideOnboardingCounts() {
 		#expect(AppFeature.Action.ui(.openSettings).isActivityOutsideOnboarding)
-		#expect(AppFeature.Action.ui(.openLittleArx()).isActivityOutsideOnboarding)
-		#expect(AppFeature.Action.ui(.routeURLs([URL(string: "https://example.org")!])).isActivityOutsideOnboarding)
+		#expect(AppFeature.Action.littleArx(.ui(.openLittleArx())).isActivityOutsideOnboarding)
+		#expect(AppFeature.Action.routing(.ui(.routeURLs([URL(string: "https://example.org")!]))).isActivityOutsideOnboarding)
 		#expect(AppFeature.Action.ui(.command(.newTab, .application)).isActivityOutsideOnboarding)
 		#expect(!AppFeature.Action.ui(.command(.closeTab, .onboarding)).isActivityOutsideOnboarding)
-		#expect(!AppFeature.Action.ui(.closeOnboarding).isActivityOutsideOnboarding)
-		#expect(!AppFeature.Action.ui(.openImport).isActivityOutsideOnboarding)
+		#expect(!AppFeature.Action.onboardingHost(.ui(.closeOnboarding)).isActivityOutsideOnboarding)
+		#expect(!AppFeature.Action.onboardingHost(.ui(.openImport)).isActivityOutsideOnboarding)
 		#expect(!AppFeature.Action.ui(.windowBecameKey).isActivityOutsideOnboarding)
 		#expect(!AppFeature.Action.event(.applicationBecameActive).isActivityOutsideOnboarding)
 		#expect(!AppFeature.Action.onboarding(.ui(.skipSetup)).isActivityOutsideOnboarding)
 		#expect(!AppFeature.Action.automation(.ui(.connectAgent(.claude))).isActivityOutsideOnboarding)
-		#expect(!AppFeature.Action.presentOnboardingIfNeeded.isActivityOutsideOnboarding)
+		#expect(!AppFeature.Action.onboardingHost(.presentOnboardingIfNeeded).isActivityOutsideOnboarding)
 	}
 
 	@Test
@@ -279,7 +279,7 @@ internal struct ProvisionalProfileTests {
 			})
 		})
 
-		await store.send(.presentOnboardingIfNeeded).finish()
+		await store.send(.onboardingHost(.presentOnboardingIfNeeded)).finish()
 		await store.send(.migrationWorkspace(.request(.commit(UUID(901), batch(route: .newProfile))))).finish()
 		let settling = store.send(.onboarding(.ui(.skipSetup)))
 		#expect(!store.windowIsOpen)
@@ -298,7 +298,7 @@ internal struct ProvisionalProfileTests {
 	@Test
 	internal func aLaunchAfterAnUnsettledOnboardingRemovesDefault() async throws {
 		let (first, firstDocument) = makeStore()
-		await first.send(.presentOnboardingIfNeeded).finish()
+		await first.send(.onboardingHost(.presentOnboardingIfNeeded)).finish()
 		await first.send(.migrationWorkspace(.request(.commit(UUID(901), batch(route: .newProfile))))).finish()
 		let imported = try #require(first.migrationLedger.createdProfiles["Default"])
 
@@ -306,7 +306,7 @@ internal struct ProvisionalProfileTests {
 		var saved = persisted(first, firstDocument)
 		saved.onboarding.introductionDismissed = true
 		let (relaunched, relaunchedDocument) = makeStore(organization: first.workspace, preferences: saved)
-		await relaunched.send(.presentOnboardingIfNeeded).finish()
+		await relaunched.send(.onboardingHost(.presentOnboardingIfNeeded)).finish()
 
 		#expect(relaunched.onboarding == nil)
 		expectNoDifference(relaunched.workspace.profiles.map(\.id), [imported])

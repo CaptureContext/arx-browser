@@ -22,6 +22,7 @@ EXTRA_EXPORTS = [
     "_ArxEngineSetDownloadPaused",
     "_ArxEngineRemoveDownload",
     "_ArxEngineLostOnQuitDownloadCount",
+    "_ArxEngineSetBeforeProfilesHandler",
     "_ArxEngineEndPictureInPicture",
     "_ArxEngineCaptureWholePage",
     "_ArxEngineCancelWholePageCapture",
@@ -30,6 +31,8 @@ EXTRA_EXPORTS = [
     "_ArxEngineReadNetworkCapture",
     "_ArxEngineSetContentBlocking",
     "_ArxEngineSetExtensionPopupPresenter",
+    "_ArxEngineOpenExtensionPopup",
+    "_ArxEngineCopyExtensionPopups",
     "_ArxEngineFollowsAllShortcutKeys",
     "_ArxEngineAppendLinkExtensionItems",
     "_ArxEngineCopyNavigationState",
@@ -63,6 +66,7 @@ EXTRA_EXPORTS = [
     "_ArxEngineAddFixtureFilters",
     "_ArxEngineShowHiddenElement",
     "_ArxEngineHideElement",
+    "_ArxEngineSetPageDocumentStartScript",
     "_ArxEngineCopyExtensionActionIcon",
     # DEV-1107.
     "_ArxEnginePageUnloadBlockers",
@@ -137,6 +141,9 @@ def apply(source=SOURCE, team=""):
         shutil.copy2(PACKAGE / "Native" / name, destination / name)
     # DEV-1240.
     for name in ["extension_window_hooks.h", "extension_window_bridge.mm"]:
+        shutil.copy2(PACKAGE / "Native" / name, destination / name)
+    # DEV-1019.
+    for name in ["document_start_bridge.h", "document_start_bridge.mm"]:
         shutil.copy2(PACKAGE / "Native" / name, destination / name)
     shutil.copytree(PACKAGE / "Native/profile_erasure", destination / "profile_erasure", dirs_exist_ok=True)
     shutil.copy2(PACKAGE / "Sources/ChromiumBridge/include/ChromiumBridge.h", destination)
@@ -332,6 +339,12 @@ def apply(source=SOURCE, team=""):
     apply_dark_pages(source)
     from .file_stream_guard_overlay import apply as apply_file_stream_guard
     apply_file_stream_guard(source)
+    # Chromium 158: Arx pages, which have no Chrome tab, keep their popup blocker.
+    from .popup_blocker_overlay import apply as apply_popup_blocker
+    apply_popup_blocker(source)
+    # OS workspace flash: a page keeps its compositor and frame while only occluded.
+    from .occluded_frame_overlay import apply as apply_occluded_frame
+    apply_occluded_frame(source)
     # DEV-1240: extension windows in Little Arx; after extension_windows_overlay, whose helper it calls.
     from .extension_window_create_overlay import apply as apply_extension_window_create
     apply_extension_window_create(source)

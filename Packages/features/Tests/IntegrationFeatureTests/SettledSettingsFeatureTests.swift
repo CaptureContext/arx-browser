@@ -134,7 +134,7 @@ internal struct SettledSettingsFeatureTests {
 		)
 
 		await store.send(.main(.event(.inactiveArchivePermitted(entries, refused: []))))
-		await store.receive(\.main.event.archiveFailed)
+		await store.receive(\.main.tabArchiving.event.archiveFailed)
 		await store.finish()
 		await store.skipReceivedActions(strict: false)
 
@@ -351,11 +351,11 @@ internal struct SettledSettingsFeatureTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.settings(.ui(.restoresWindowsAtStartup(false))))
-		await store.send(.settings(.ui(.hapticsEnabled(false))))
-		await store.send(.settings(.ui(.soundsEnabled(true))))
-		await store.send(.settings(.ui(.hoverPreviewsEnabled(false))))
-		await store.send(.settings(.ui(.hoverPreviewSources(.init(folders: false, mail: true, recentPages: false)))))
+		await store.send(.settings(.advanced(.ui(.restoresWindowsAtStartup(false)))))
+		await store.send(.settings(.advanced(.ui(.hapticsEnabled(false)))))
+		await store.send(.settings(.appearance(.ui(.soundsEnabled(true)))))
+		await store.send(.settings(.generalPane(.ui(.hoverPreviewsEnabled(false)))))
+		await store.send(.settings(.generalPane(.ui(.hoverPreviewSources(.init(folders: false, mail: true, recentPages: false))))))
 
 		#expect(!store.state.settings.general.restoresWindowsAtStartup)
 		#expect(!store.state.settings.general.hapticsEnabled)

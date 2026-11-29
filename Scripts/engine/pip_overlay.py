@@ -4,8 +4,8 @@ Chromium's views overlay window stays the PiP surface. Arx restyles its
 controls in its own layout (DEV-1295, Figma's "Scrim" variant; round glass
 buttons and a glass progress capsule before it): bare white SF Symbols over
 Chromium's scrims, a light dim over the video that darkens towards the top
-and bottom edges. Close top left (no minimize); captions, mute and
-back-to-tab top right; play/pause between the skip buttons in the centre;
+and bottom edges. Back to Tab, mute and captions top left; Minimize and
+Close top right, Close in the corner (Max, 29 November); play/pause between the skip buttons in the centre;
 the elapsed time and the duration over a progress bar across the bottom, or
 a red badge for live media. Chromium's circular ink drop lights the hovered
 button. Chromium lays the controls out first and Arx moves them afterwards,
@@ -54,6 +54,8 @@ DOCUMENT_WIDGET = "chrome/browser/ui/views/picture_in_picture/document_pip_nativ
 # DEV-962: every views window on macOS; see the module's notes.
 NSWINDOW = "components/remote_cocoa/app_shim/native_widget_mac_nswindow.mm"
 OVERLAY = "chrome/browser/ui/views/overlay"
+# The progress bar Media PiP draws its scrubber with.
+MEDIA_PROGRESS = "components/global_media_controls/public/views/media_progress_view.cc"
 
 # DEV-825's whole files: the motion math and the AppKit motion controller,
 # copied from Packages/engine/Native/pip on every application.
@@ -773,7 +775,146 @@ gfx::Rect VideoOverlayWindowViews::GetBackToTabControlsBounds() {
 """
 
 
+# Hovering lights a rounded square under a button, not Chromium's circle
+# (Max, 24 November, Figma 470:50566): its corners are the side over 2.8, as
+# Arx's own raised controls'. A tree patched before it holds DEV-1295's controls.
+CONTROLS_DEV1295 = CONTROLS
+CONTROLS = CONTROLS_DEV1295.replace(
+    """void ArxPlace(views::View* view, int x, int y, int size) {""",
+    """// Hovering lights a rounded square under a button `size` points wide, not
+// Chromium's circle: its corners are the side over 2.8, as Arx's own raised
+// controls'.
+void ArxRoundHighlight(views::View* view, int size) {
+  if (view) {
+    views::InstallRoundRectHighlightPathGenerator(
+        view, gfx::Insets(), static_cast<int>(size / 2.8f + 0.5f));
+  }
+}
+
+void ArxPlace(views::View* view, int x, int y, int size) {""",
+).replace(
+    """  // The buttons are bare white symbols over the video. Chromium's circular
+  // ink drop, in the same white, lights the one under the pointer.
+  ArxGlass(hang_up_button_, kArxPlay / 2.f,
+           SkColorSetARGB(0xd9, 0xd9, 0x30, 0x25));
+""",
+    """  // The buttons are bare white symbols over the video. Chromium's ink drop,
+  // in the same white, lights the one under the pointer, in a rounded square.
+  ArxGlass(hang_up_button_, kArxPlay / 2.f,
+           SkColorSetARGB(0xd9, 0xd9, 0x30, 0x25));
+  for (views::View* view : std::initializer_list<views::View*>{
+           close_controls_view_, minimize_button_, back_to_tab_button_,
+           toggle_mute_button_, live_caption_button_,
+           previous_track_controls_view_, next_track_controls_view_}) {
+    ArxRoundHighlight(view, kArxSmall);
+  }
+  for (views::View* view : std::initializer_list<views::View*>{
+           replay_10_seconds_button_, forward_10_seconds_button_,
+           toggle_camera_button_, toggle_microphone_button_}) {
+    ArxRoundHighlight(view, kArxSkip);
+  }
+  ArxRoundHighlight(play_pause_controls_view_, kArxPlay);
+""",
+)
+assert CONTROLS != CONTROLS_DEV1295 and CONTROLS.count("ArxRoundHighlight(") == 4
+
+
+# Max, 29 November: Back to Tab, mute and captions top left; Minimize and
+# Close top right, Close in the corner. Minimize is Chromium's own button,
+# which closes the window and leaves the video playing in its tab without
+# showing the tab (kCloseWindowOnly); Close still closes and pauses
+# (CloseAndPauseIfAvailable). A tree patched before it holds the round
+# highlights' controls.
+CONTROLS_ROUND_HIGHLIGHT = CONTROLS
+CONTROLS = CONTROLS_ROUND_HIGHLIGHT.replace(
+    """  // Top left: close alone. The design has no minimize; Back to Tab and Close
+  // remain the ways out.
+  ArxPlace(close_controls_view_, kArxMargin, kArxMargin, kArxSmall);
+  if (minimize_button_) {
+    minimize_button_->SetVisible(false);
+  }
+
+  // Top right, from the edge inwards: back to tab, mute, captions.
+  int x = width - kArxMargin - kArxSmall;
+  for (views::View* view : std::initializer_list<views::View*>{
+           back_to_tab_button_, toggle_mute_button_, live_caption_button_}) {
+    if (!view || !view->GetVisible()) {
+      continue;
+    }
+    ArxPlace(view, x, kArxMargin, kArxSmall);
+    x -= kArxSmall + kArxGap;
+  }
+  if (live_caption_button_ && live_caption_dialog_) {
+    live_caption_dialog_->SetPosition(
+        {live_caption_button_->bounds().right() - live_caption_dialog_->width(),
+         kArxMargin + kArxSmall + kArxGap});
+  }
+""",
+    """  // Top left, from the edge inwards: back to tab, mute, captions. Chromium
+  // keeps its captions button (Live Caption) hidden, and Helium disables
+  // Live Caption, so it takes no room until something shows it.
+  int left_x = kArxMargin;
+  for (views::View* view : std::initializer_list<views::View*>{
+           back_to_tab_button_, toggle_mute_button_, live_caption_button_}) {
+    if (!view || !view->GetVisible()) {
+      continue;
+    }
+    ArxPlace(view, left_x, kArxMargin, kArxSmall);
+    left_x += kArxSmall + kArxGap;
+  }
+  if (live_caption_button_ && live_caption_dialog_) {
+    live_caption_dialog_->SetPosition(
+        {live_caption_button_->bounds().x(), kArxMargin + kArxSmall + kArxGap});
+  }
+
+  // Top right: minimize, then close in the corner. Minimize closes the
+  // window and leaves the video playing in its tab; close also pauses it.
+  ArxPlace(close_controls_view_, width - kArxMargin - kArxSmall, kArxMargin,
+           kArxSmall);
+  ArxPlace(minimize_button_, width - kArxMargin - 2 * kArxSmall - kArxGap,
+           kArxMargin, kArxSmall);
+""",
+)
+assert CONTROLS != CONTROLS_ROUND_HIGHLIGHT and "minimize_button_->SetVisible" not in CONTROLS
+
+
 def patches():
+    # A double-click on the video, not on a control, returns it to its tab, as
+    # Back to Tab does (Max, 24 November).
+    yield VIEWS, """    case ui::EventType::kMousePressed:
+      // Hide the live caption dialog if it's visible and the user clicks
+""", """    case ui::EventType::kMousePressed:
+      // Arx: a double-click on the video, not on a control or the bar,
+      // returns it to its tab, as Back to Tab does.
+      if (event->GetClickCount() == 2 && event->IsOnlyLeftMouseButton() &&
+          GetRootView()) {
+        views::View* target =
+            GetRootView()->GetEventHandlerForPoint(event->location());
+        const bool on_control =
+            views::Button::AsButton(target) ||
+            (target && progress_view_ && progress_view_->Contains(target));
+        if (!on_control) {
+          PictureInPictureWindowManager::GetInstance()
+              ->ExitPictureInPictureViaWindowUi(
+                  PictureInPictureWindowManager::UiBehavior::
+                      kCloseWindowAndFocusOpener);
+          event->SetHandled();
+          return;
+        }
+      }
+      // Hide the live caption dialog if it's visible and the user clicks
+"""
+
+    # The scrubber's knob is a white circle on the bar, as in Figma (Arx
+    # Browser, 470:50566), not Chromium's upright pill set off by a gap. Arx
+    # draws no other media controls with this view.
+    yield MEDIA_PROGRESS, "constexpr gfx::SizeF kStraightProgressIndicatorSize = gfx::SizeF(4, 16);\n", """// Arx: a round knob, as Media PiP's design has it.
+constexpr gfx::SizeF kStraightProgressIndicatorSize = gfx::SizeF(10, 10);
+"""
+    yield MEDIA_PROGRESS, "constexpr float kStraightProgressIndicatorGap = 4.0f;\n", """// Arx: the bar runs into the knob.
+constexpr float kStraightProgressIndicatorGap = 0.0f;
+"""
+
     yield VIEWS_H, "  void SetUpViews();\n", """  void SetUpViews();
 
   // Arx: glass controls in Arx's layout, applied after Chromium's own.
@@ -790,6 +931,11 @@ def patches():
     yield VIEWS_H, MEMBERS_ANCHOR, MEMBERS
 
     # DEV-852: string widths for the time labels.
+    # Rounded hover highlights (ArxRoundHighlight).
+    yield VIEWS, '#include "ui/views/controls/image_view.h"\n', """#include "ui/views/controls/image_view.h"
+#include "ui/views/controls/highlight_path_generator.h"
+"""
+
     yield VIEWS, '#include "ui/views/controls/label.h"\n', """#include "ui/views/controls/label.h"
 
 #include <cmath>
@@ -1063,6 +1209,28 @@ gfx::ImageSkia ArxSymbolImage(const char* name, int point_size);
 
 #endif  // CHROME_BROWSER_UI_VIEWS_OVERLAY_VIDEO_OVERLAY_WINDOW_NATIVE_WIDGET_MAC_H_"""
     yield WIDGET, WIDGET_MOTION_ANCHOR, WIDGET_MOTION
+    # Media PiP keeps the video's shape (DEV-1399): the aspect ratio Chromium
+    # gives the widget goes to the motion too, which reshapes the window to it
+    # on every pinch step and settle.
+    yield WIDGET_H, "  ~VideoOverlayWindowNativeWidgetMac() override;\n", """  ~VideoOverlayWindowNativeWidgetMac() override;
+
+  // NativeWidgetMac, Arx (DEV-1399): also hands the video's shape to the
+  // window's motion.
+  void SetAspectRatio(const gfx::SizeF& aspect_ratio,
+                      const gfx::Size& excluded_margin) override;
+"""
+    yield WIDGET, "void VideoOverlayWindowNativeWidgetMac::PopulateCreateWindowParams(\n", """void VideoOverlayWindowNativeWidgetMac::SetAspectRatio(
+    const gfx::SizeF& aspect_ratio,
+    const gfx::Size& excluded_margin) {
+  views::NativeWidgetMac::SetAspectRatio(aspect_ratio, excluded_margin);
+  ArxPiPWindowMotion* motion = (__bridge ArxPiPWindowMotion*)arx_motion_;
+  if (motion && aspect_ratio.height() > 0) {
+    motion.aspectRatio = aspect_ratio.width() / aspect_ratio.height();
+  }
+}
+
+void VideoOverlayWindowNativeWidgetMac::PopulateCreateWindowParams(
+"""
     yield WIDGET, '#include "chrome/browser/ui/views/overlay/video_overlay_window_native_widget_mac.h"\n', """#include "chrome/browser/ui/views/overlay/video_overlay_window_native_widget_mac.h"
 
 #import "chrome/browser/ui/views/overlay/arx_pip_window_motion.h"
@@ -1223,6 +1391,8 @@ PREVIOUS += tuple(
 # DEV-852's members and controls, or, older still, those controls with the
 # 16-point time labels.
 PREVIOUS += (
+    (VIEWS, CONTROLS_ANCHOR, CONTROLS_ROUND_HIGHLIGHT),
+    (VIEWS, CONTROLS_ANCHOR, CONTROLS_DEV1295),
     (VIEWS_H, MEMBERS_ANCHOR, MEMBERS_DEV852),
     (VIEWS, CONTROLS_ANCHOR, _with_time_label_height_reverted(CONTROLS_DEV852)),
     (VIEWS, CONTROLS_ANCHOR, CONTROLS_DEV852),

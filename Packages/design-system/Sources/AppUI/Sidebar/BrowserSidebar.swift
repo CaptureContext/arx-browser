@@ -22,6 +22,7 @@ public struct BrowserSidebar: View {
 	private let isNewTabPending: Bool
 	private let canClearTabs: Bool
 	private let pinnedHeight: CGFloat
+	private let rowReveal: SidebarScrollReveal?
 	private let onAction: (SidebarAction) -> Void
 	private let onDragAtEdge: (SidebarDragEdge) -> Void
 	private let spaceMenu: AnyView?
@@ -73,6 +74,23 @@ public struct BrowserSidebar: View {
 	@SwiftUI.State
 	private var newTabFrame: CGRect
 
+	/// Where the selected row is, for the button that scrolls back to it. Only the button reads
+	/// it, so a scroll or a row laid out doesn't run this view's body (DEV-1235).
+	@SwiftUI.State
+	private var ownSelectedRowTracker: SidebarSelectedRowTracker = .init()
+
+	/// A test's tracker, which it reads the row and the button back from.
+	@Environment(\.sidebarSelectedRowTracker)
+	private var givenSelectedRowTracker
+
+	private var selectedRowTracker: SidebarSelectedRowTracker {
+		givenSelectedRowTracker ?? ownSelectedRowTracker
+	}
+
+	/// Presses of the button that scrolls back to the selected row.
+	@SwiftUI.State
+	private var selectedRowRequests: Int = 0
+
 	@SwiftUI.State
 	private var dropPlacement: SidebarDropPlacement?
 
@@ -117,6 +135,10 @@ public struct BrowserSidebar: View {
 	@SwiftUI.State
 	private var foldingFolderIDs: Set<SidebarItem.ID>
 
+	/// Those that opened since and are still sliding their rows out (DEV-1418).
+	@SwiftUI.State
+	private var unfoldingFolderIDs: Set<SidebarItem.ID>
+
 	@Environment(\.sidebarDragPreview)
 	private var dragPreview
 
@@ -140,6 +162,10 @@ public struct BrowserSidebar: View {
 	@Environment(\.accessibilityReduceMotion)
 	private var reduceMotion
 
+	/// Docked over see-through chrome: rows fade under the header and footer (DEV-1387).
+	@Environment(\.browserChromeIsSeeThrough)
+	private var isSeeThrough
+
 	@Environment(\.sidebarHoverPreviews)
 	private var hoverPreviews
 
@@ -161,6 +187,7 @@ public struct BrowserSidebar: View {
 		isNewTabPending: Bool = false,
 		canClearTabs: Bool = true,
 		pinnedHeight: CGFloat = 0,
+		rowReveal: SidebarScrollReveal? = nil,
 		spaceMenu: AnyView? = nil,
 		showsPinnedHint: Bool = true,
 		canRenameSpace: Bool = true,
@@ -178,6 +205,7 @@ public struct BrowserSidebar: View {
 		self.isNewTabPending = isNewTabPending
 		self.canClearTabs = canClearTabs
 		self.pinnedHeight = pinnedHeight
+		self.rowReveal = rowReveal
 		self.onAction = onAction
 		self.onDragAtEdge = onDragAtEdge
 		self.spaceMenu = spaceMenu
@@ -203,6 +231,7 @@ public struct BrowserSidebar: View {
 		self._lingeringRevealedIDs = .init(initialValue: [])
 		self._openFolderIDs = .init(initialValue: SidebarTreeRow.expandedFolderIDs(in: savedItems + unpinnedTabs))
 		self._foldingFolderIDs = .init(initialValue: [])
+		self._unfoldingFolderIDs = .init(initialValue: [])
 	}
 
 	public var body: some View {
@@ -241,6 +270,7 @@ public struct BrowserSidebar: View {
 							.foregroundStyle(isNewTabPending ? BrowserTheme.text : BrowserTheme.secondary)
 						}
 					}
+					.id(SidebarNewTabScrollID())
 					.onGeometryChange(for: CGRect.self) { [dropCoordinateSpace] geometry in
 						geometry.frame(in: .named(dropCoordinateSpace))
 					} action: { newTabFrame = $0 }
@@ -249,7 +279,7 @@ public struct BrowserSidebar: View {
 					.onDisappear { newTabFrame = .zero }
 					.padding(.bottom, BrowserMetrics.Row.spacing)
 
-					ForEach(SidebarTreeRow.flatten(unpinnedTabs, revealing: revealedIDs, folding: folding)) { row in
+					ForEach(SidebarTreeRow.flatten(unpinnedTabs, revealing: revealedIDs, folding: folding, unfolding: unfolding)) { row in
 						shownRow(row, measured: measuresRows)
 					}
 				}
@@ -300,8 +330,9 @@ public struct BrowserSidebar: View {
 
 					// A folder open again stops folding, so closing it once more starts its wait over.
 					foldingFolderIDs = foldingFolderIDs.subtracting(new).union(old.subtracting(new))
+					unfoldingFolderIDs = unfoldingFolderIDs.intersection(new).union(new.subtracting(old))
 				}
-				.task(id: foldingFolderIDs) { await endFolding() }
+				.task(id: [foldingFolderIDs, unfoldingFolderIDs]) { await endFolding() }
 				.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { listWidth = $0 }
 				.onKeyPress(
 					keys: [.upArrow, .downArrow, .leftArrow, .rightArrow],
@@ -311,6 +342,29 @@ public struct BrowserSidebar: View {
 					guard let id else { return }
 					withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) {
 						proxy.scrollTo(id)
+					}
+				}
+
+				// A tab chosen on purpose, or a copy just made, scrolls into view by as little as it
+				// takes; a row already in view stays put.
+				.onChange(of: rowReveal) { _, reveal in
+					guard let reveal else { return }
+					withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) {
+						proxy.scrollTo(rowID(containing: reveal.id))
+					}
+				}
+				.onChange(of: selectedRowRequests) {
+					guard let selectedID else { return }
+					withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) {
+						proxy.scrollTo(rowID(containing: selectedID))
+					}
+				}
+
+				// ⌘T: New Tab, which highlights while the command bar opens for it, comes into view.
+				.onChange(of: isNewTabPending) { _, isPending in
+					guard isPending, !isColumn else { return }
+					withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) {
+						proxy.scrollTo(SidebarNewTabScrollID())
 					}
 				}
 			}
@@ -333,11 +387,7 @@ public struct BrowserSidebar: View {
 		.onScrollPhaseChange { [scrollLatch] _, phase in
 			scrollLatch.phaseChanged(phase)
 		}
-		.onScrollGeometryChange(for: CGFloat.self) { geometry in
-			min(max(geometry.contentOffset.y + geometry.contentInsets.top, 0) / 24, 1)
-		} action: { [scrollEdges] _, progress in
-			scrollEdges.header = progress
-		}
+		.modifier(SidebarScrollEdgeTracking(edges: scrollEdges, isSeeThrough: isSeeThrough))
 		.onScrollGeometryChange(for: CGFloat.self) { geometry in
 			max(
 				geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom,
@@ -346,15 +396,37 @@ public struct BrowserSidebar: View {
 		} action: { _, height in
 			viewportHeight = height
 		}
-		.onScrollGeometryChange(for: CGFloat.self) { geometry in
-			let contentBottom = geometry.contentSize.height + geometry.contentInsets.bottom
-			let visibleBottom = geometry.contentOffset.y + geometry.containerSize.height
-			let remaining = contentBottom - visibleBottom
-			return min(max(remaining / 24, 0), 1)
-		} action: { [scrollEdges] _, progress in
-			scrollEdges.footer = progress
+		.onScrollGeometryChange(for: SidebarSelectedRowPlacement.self) {
+			[tracker = selectedRowTracker, selectedID, estimate = selectedRowEstimate] geometry in
+			let measured: CGRect? = tracker.frame.flatMap { $0.id == selectedID ? $0.frame : nil }
+			return .init(
+				side: .side(
+					of: estimate == nil ? nil : measured ?? estimate,
+					visible: SidebarSelectedRowSide.visibleRows(
+						in: geometry.visibleRect,
+						insets: geometry.contentInsets
+					)
+				),
+				topInset: geometry.contentInsets.top
+			)
+		} action: { [tracker = selectedRowTracker, reduceMotion] old, new in
+			// It comes in where it stands and goes at once. Passing from one edge to the other
+			// is one button going and another coming, so nothing crosses the list.
+			var transaction = Transaction(
+				animation: new.side != old.side && new.side != .visible
+				? SidebarSelectedRowButton.appearance(reduceMotion: reduceMotion)
+				: nil
+			)
+			transaction.disablesAnimations = new.side == .visible
+			withTransaction(transaction) { tracker.placement = new }
 		}
 		.safeAreaInset(edge: .top, spacing: 0) { pinnedHeader }
+		.overlay(alignment: .top) {
+			SidebarSelectedRowOverlay(tracker: selectedRowTracker, side: .above) { selectedRowRequests &+= 1 }
+		}
+		.overlay(alignment: .bottom) {
+			SidebarSelectedRowOverlay(tracker: selectedRowTracker, side: .below) { selectedRowRequests &+= 1 }
+		}
 		.clipped()
 		.onHover { sidebarHovered = $0 }
 		.background { SidebarFooterOverlapReport(edges: scrollEdges) }
@@ -612,6 +684,32 @@ public struct BrowserSidebar: View {
 	/// A pending new tab takes over the highlight until the command bar resolves it.
 	private var highlightedID: SidebarItem.ID? { isNewTabPending ? nil : selectedID }
 
+	/// The row that shows `id`: its own, or the Split View row it's a member of, which takes its
+	/// first member's ID.
+	private func rowID(containing id: SidebarItem.ID) -> SidebarItem.ID {
+		(visibleSavedRows + openRows).first { $0.item.contains(id) }?.item.id ?? id
+	}
+
+	/// About where the selected row is in the list, for while the lazy stack hasn't built it; its
+	/// measured frame wins once it has. Nil while it isn't in the list at all, as a Favorite, or
+	/// the list doesn't scroll to it, as a collapsed space or a Library column.
+	private var selectedRowEstimate: CGRect? {
+		guard let selectedID, isExpanded, !isColumn else { return nil }
+
+		let pitch: CGFloat = BrowserMetrics.Row.height + BrowserMetrics.Row.spacing
+		let saved = visibleSavedRows
+		let index: Int
+		if let savedIndex = saved.firstIndex(where: { $0.item.contains(selectedID) }) {
+			index = savedIndex
+		} else if let openIndex = openRows.firstIndex(where: { $0.item.contains(selectedID) }) {
+			// The divider and New Tab come first.
+			index = saved.count + 2 + openIndex
+		} else {
+			return nil
+		}
+		return CGRect(x: 0, y: CGFloat(index) * pitch, width: 1, height: pitch)
+	}
+
 	private var highlightedSplitIDs: Set<SidebarItem.ID> { isNewTabPending ? [] : splitIDs }
 
 	private func isHighlighted(_ item: SidebarItem) -> Bool {
@@ -660,8 +758,10 @@ public struct BrowserSidebar: View {
 	/// The rows the saved section draws: those a person sees, and while a folder closes, the rows it
 	/// is folding away (DEV-1249).
 	private var shownSavedRows: [SidebarTreeRow] {
-		guard isExpanded, !folding.isEmpty else { return visibleSavedRows }
-		return SidebarTreeRow.flatten(savedItems, revealing: revealedIDs, folding: folding)
+		let folding = folding
+		let unfolding = unfolding
+		guard isExpanded, !(folding.isEmpty && unfolding.isEmpty) else { return visibleSavedRows }
+		return SidebarTreeRow.flatten(savedItems, revealing: revealedIDs, folding: folding, unfolding: unfolding)
 	}
 
 	/// Folders that may be closing: those open at the last change, which a change that closes them
@@ -669,6 +769,15 @@ public struct BrowserSidebar: View {
 	private var folding: Set<SidebarItem.ID> {
 		guard rowMotion, !reduceMotion else { return [] }
 		return openFolderIDs.union(foldingFolderIDs)
+	}
+
+	/// Folders that may be opening: those open now that weren't at the last change, which the
+	/// change that opens them finds here, and those sliding their rows out since (DEV-1418).
+	private var unfolding: Set<SidebarItem.ID> {
+		guard rowMotion, !reduceMotion else { return [] }
+		return SidebarTreeRow.expandedFolderIDs(in: savedItems + unpinnedTabs)
+			.subtracting(openFolderIDs)
+			.union(unfoldingFolderIDs)
 	}
 
 	/// A row as the list draws it. A lazy stack lays out only the rows it lists: a row it no
@@ -681,21 +790,33 @@ public struct BrowserSidebar: View {
 	) -> some View {
 		measuredRow(row.item, depth: row.depth, isPartlyRevealed: row.isPartlyRevealed, measured: measured && !row.isFolded)
 
+			// Where the selected row is, for the button that scrolls back to it.
+			.background {
+				if !row.isFolded, let selectedID, row.item.contains(selectedID) {
+					Color.clear.onGeometryChange(for: CGRect.self) { [dropCoordinateSpace] geometry in
+						geometry.frame(in: .named(dropCoordinateSpace))
+					} action: { [tracker = selectedRowTracker] frame in
+						tracker.frame = .init(id: selectedID, frame: frame)
+					}
+				}
+			}
+
 			// The space below it, which folds with it.
 			.padding(.bottom, BrowserMetrics.Row.spacing)
-			.modifier(SidebarRowReveal(progress: row.isFolded ? 0 : 1))
+			.modifier(SidebarRowReveal(progress: row.isFolded ? 0 : 1, block: row.block))
 			.allowsHitTesting(!row.isFolded)
 
 			// Out of keyboard focus and its keys too, which hit testing doesn't cover.
 			.disabled(row.isFolded)
 			.accessibilityHidden(row.isFolded)
-			.transition(.sidebarRow(isEnabled: rowMotion))
+			.transition(.sidebarRow(isEnabled: rowMotion, block: row.block))
 	}
 
 	/// Drops a closed folder's folded rows once its spring has settled, at once: they have no
-	/// height left to lose.
+	/// height left to lose. An opened folder's rows are in place by then and stand on their own
+	/// again.
 	private func endFolding() async {
-		guard !foldingFolderIDs.isEmpty else { return }
+		guard !(foldingFolderIDs.isEmpty && unfoldingFolderIDs.isEmpty) else { return }
 		do {
 			try await Task.sleep(for: SidebarRowMotion.foldDuration)
 		} catch {
@@ -705,6 +826,7 @@ public struct BrowserSidebar: View {
 		transaction.disablesAnimations = true
 		withTransaction(transaction) {
 			foldingFolderIDs = []
+			unfoldingFolderIDs = []
 		}
 	}
 
@@ -1052,6 +1174,9 @@ internal enum SidebarScrollEdgeMetrics {
 
 	/// How far past the header or footer they reach, so its last row stays over full strength.
 	internal static let overhang: CGFloat = 16
+
+	/// How far past the list's sides the see-through fade reaches.
+	internal static let maskOutset: CGFloat = 48
 }
 
 /// How far a sidebar's rows have scrolled under its header and its footer, from 0 at rest to 1.
@@ -1065,6 +1190,118 @@ internal final class SidebarScrollEdges {
 	internal init() {
 		self.header = 0
 		self.footer = 0
+	}
+}
+
+/// Follows a sidebar's scroll view into its ``SidebarScrollEdges``, and over see-through chrome
+/// fades its rows under the header and the footer. Goes on the scroll view, inside the header's
+/// safe-area inset.
+internal struct SidebarScrollEdgeTracking: ViewModifier {
+	private let edges: SidebarScrollEdges
+	private let isSeeThrough: Bool
+
+	internal init(
+		edges: SidebarScrollEdges,
+		isSeeThrough: Bool
+	) {
+		self.edges = edges
+		self.isSeeThrough = isSeeThrough
+	}
+
+	internal func body(content: Content) -> some View {
+		content
+			.onScrollGeometryChange(for: CGFloat.self) { geometry in
+				min(max(geometry.contentOffset.y + geometry.contentInsets.top, 0) / 24, 1)
+			} action: { [edges] _, progress in
+				edges.header = progress
+			}
+			.modifier(SidebarSeeThroughFade(edges: edges, isEnabled: isSeeThrough))
+			.onScrollGeometryChange(for: CGFloat.self) { geometry in
+				let contentBottom = geometry.contentSize.height + geometry.contentInsets.bottom
+				let visibleBottom = geometry.contentOffset.y + geometry.containerSize.height
+				let remaining = contentBottom - visibleBottom
+				return min(max(remaining / 24, 0), 1)
+			} action: { [edges] _, progress in
+				edges.footer = progress
+			}
+	}
+}
+
+/// Over see-through chrome (DEV-1387), rows fade out where they scroll under the header and the
+/// footer, so the window itself shows there: a veil can't match a window whose background is the
+/// desktop's blur, and one drawn over the edges stood out as a band. Each fade is as strong as
+/// its edge, nothing at rest. Over solid chrome the edges' veil does it, as before.
+private struct SidebarSeeThroughFade: ViewModifier {
+	private let edges: SidebarScrollEdges
+	private let isEnabled: Bool
+
+	fileprivate init(
+		edges: SidebarScrollEdges,
+		isEnabled: Bool
+	) {
+		self.edges = edges
+		self.isEnabled = isEnabled
+	}
+
+	fileprivate func body(content: Content) -> some View {
+		if isEnabled {
+			content.mask {
+				// A mask is laid out inside the safe area, which starts at the header's bottom:
+				// the header is a safe-area inset of the scroll view. So the mask's own insets
+				// are the header's and the footer's heights, and the gradient reaches out over
+				// them, since a mask hides whatever it doesn't cover. Measuring them from the
+				// mask's top once more hid a header's height of rows below the header (DEV-1404).
+				GeometryReader { geometry in
+					let insets: EdgeInsets = geometry.safeAreaInsets
+					LinearGradient(
+						stops: SidebarSeeThroughFadeStops.stops(
+							height: geometry.size.height + insets.top + insets.bottom,
+							topInset: insets.top,
+							bottomInset: insets.bottom,
+							header: edges.header,
+							footer: edges.footer
+						),
+						startPoint: .top,
+						endPoint: .bottom
+					)
+					.padding(.top, -insets.top)
+					.padding(.bottom, -insets.bottom)
+				}
+
+				// Rows may draw past the list's sides, as a dragged row's lift does.
+				.padding(.horizontal, -SidebarScrollEdgeMetrics.maskOutset)
+			}
+		} else {
+			content
+		}
+	}
+}
+
+/// The see-through fade's stops, top to bottom of the scroll view with the header and the footer
+/// over it: hidden under the header as far as rows scrolled there, easing back in over the edges'
+/// ramp below it, and the same toward the footer.
+internal enum SidebarSeeThroughFadeStops {
+	internal static func stops(
+		height: CGFloat,
+		topInset: CGFloat,
+		bottomInset: CGFloat,
+		header: CGFloat,
+		footer: CGFloat
+	) -> [Gradient.Stop] {
+		guard height > 0 else { return [.init(color: .black, location: 0)] }
+
+		let ramp = SidebarScrollEdgeMetrics.ramp
+		func at(_ y: CGFloat) -> CGFloat { min(max(y / height, 0), 1) }
+		let top = 1 - min(max(header, 0), 1)
+		let bottom = 1 - min(max(footer, 0), 1)
+		return [
+			.init(color: .black.opacity(top), location: 0),
+			.init(color: .black.opacity(top), location: at(topInset)),
+			.init(color: .black, location: at(topInset + ramp)),
+			.init(color: .black, location: at(height - bottomInset - ramp)),
+			.init(color: .black.opacity(bottom), location: at(height - bottomInset)),
+			.init(color: .black.opacity(bottom), location: 1),
+		]
 	}
 }
 
@@ -1166,3 +1403,6 @@ internal struct SidebarFooterOverlapKey: PreferenceKey {
 		value = max(value, nextValue())
 	}
 }
+
+/// The New Tab button's place in a space's list, for scrolling to it.
+private struct SidebarNewTabScrollID: Hashable {}

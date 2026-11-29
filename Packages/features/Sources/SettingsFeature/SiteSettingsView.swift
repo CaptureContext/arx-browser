@@ -15,9 +15,10 @@ public struct SiteSettingsView: View {
 	public var body: some View {
 		ArxModalScaffold(contentPadding: SettingsSheetMetrics.contentPadding) {
 			SettingsNavigationBar(
-				.close { store.send(.ui(.done)) },
+				icon: SettingsCategory.profiles.headerIcon(row: .siteSettings),
 				title: String.localized(.appUI.siteSettings.title),
-				trail: [SettingsCategory.profiles.title, store.profileName]
+				trail: [SettingsCategory.profiles.title, store.profileName],
+				close: { store.send(.ui(.done)) }
 			) {
 				ArxHeaderSearch(
 					String.localized(.appUI.siteSettings.search),

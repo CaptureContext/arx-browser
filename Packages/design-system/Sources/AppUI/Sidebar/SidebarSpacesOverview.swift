@@ -4,9 +4,15 @@ import SwiftUI
 /// Every space side by side, which the Library's Spaces section shows across the whole window.
 /// Each column is the space's real list, so its rows can be used, edited and dragged to another column.
 /// A column's move handle drags the whole space to another place in the row.
+///
+/// A column is drawn as its space's docked sidebar is (DEV-1411): with `chromeIsTranslucent`, its
+/// color is as solid as `TranslucentChrome` makes its tint, over the app-wide window material,
+/// which is one layer behind the whole row for each of light and dark, clipped to the columns
+/// that show it (`SpaceCardBackground`).
 public struct SidebarSpacesOverview: View {
 	private let spaces: [SidebarSpace]
 	private let canEdit: Bool
+	private let chromeIsTranslucent: Bool
 	private let spaceMenu: (UUID) -> AnyView
 	private let menuAnchor: (UUID) -> AnyView
 	private let appearance: ((UUID) -> AppearanceOverride)?
@@ -28,8 +34,27 @@ public struct SidebarSpacesOverview: View {
 	@SwiftUI.State
 	private var reorder: SidebarSpaceReorder?
 
+	@SwiftUI.State
+	private var isFullScreen: Bool
+
 	@Environment(\.accessibilityReduceMotion)
 	private var reduceMotion
+
+	@Environment(\.accessibilityReduceTransparency)
+	private var reduceTransparency
+
+	@Environment(\.colorSchemeContrast)
+	private var contrast
+
+	@Environment(\.colorScheme)
+	private var colorScheme
+
+	@Environment(\.browserChromeIsPrivate)
+	private var isPrivate
+
+	/// Off in offscreen snapshots, where the blur has no desktop to show.
+	@Environment(\.browserChromeBlursBehindWindow)
+	private var blursBehindWindow
 
 	/// Where the pointer is across the visible row while a column is dragged.
 	@SwiftUI.State
@@ -49,9 +74,14 @@ public struct SidebarSpacesOverview: View {
 	private static let autoscrollEdge: CGFloat = 64
 	private static let autoscrollStep: CGFloat = 14
 
+	/// - Parameter chromeIsTranslucent: Whether the window's chrome is see-through, as the
+	///   browser window passes it to its own `BrowserChromeBackground`. A column then lets the
+	///   window material through as its space's sidebar does; it needs `appearance` and
+	///   `globalAppearance` to know the space's tint.
 	public init(
 		spaces: [SidebarSpace],
 		canEdit: Bool = true,
+		chromeIsTranslucent: Bool = false,
 		spaceMenu: @escaping (UUID) -> AnyView,
 		menuAnchor: @escaping (UUID) -> AnyView = { _ in AnyView(EmptyView()) },
 		appearance: ((UUID) -> AppearanceOverride)? = nil,
@@ -64,6 +94,7 @@ public struct SidebarSpacesOverview: View {
 	) {
 		self.spaces = spaces
 		self.canEdit = canEdit
+		self.chromeIsTranslucent = chromeIsTranslucent
 		self.spaceMenu = spaceMenu
 		self.menuAnchor = menuAnchor
 		self.appearance = appearance
@@ -76,6 +107,7 @@ public struct SidebarSpacesOverview: View {
 		self._nestedScroll = .init(initialValue: .init())
 		self._pickingIconFor = .init(initialValue: nil)
 		self._reorder = .init(initialValue: nil)
+		self._isFullScreen = .init(initialValue: false)
 		self._pointerX = .init(initialValue: 0)
 		self._preview = .init(initialValue: (.zero, .zero))
 		self._scrollPosition = .init(initialValue: .init())
@@ -106,6 +138,9 @@ public struct SidebarSpacesOverview: View {
 					column(space)
 				}
 			}
+
+			// Inside the scrolled content, so the material moves with the columns it's behind.
+			.background { cardMaterials }
 			.padding(.horizontal, BrowserMetrics.Library.columnSpacing)
 			.padding(.vertical, BrowserMetrics.Library.columnVerticalPadding)
 		}
@@ -144,6 +179,14 @@ public struct SidebarSpacesOverview: View {
 
 		// The dragged column follows the pointer as a translucent copy, like a native drag image.
 		.overlay(alignment: .topLeading) { dragPreview }
+		.background {
+			if seesThrough {
+				BrowserFullScreenObserver { isFullScreen in
+					guard self.isFullScreen != isFullScreen else { return }
+					self.isFullScreen = isFullScreen
+				}
+			}
+		}
 		.onChange(of: spaces.map(\.id)) { _, ids in
 			if let reorder, !ids.contains(reorder.id) { self.reorder = nil }
 		}
@@ -153,15 +196,94 @@ public struct SidebarSpacesOverview: View {
 		.preference(key: SidebarNestedScrollKey.self, value: nestedScroll)
 	}
 
+	/// Whether columns can let the window material through at all.
+	private var seesThrough: Bool {
+		chromeIsTranslucent && appearance != nil && globalAppearance != nil
+	}
+
+	/// What a space's column draws behind its rows, or nil where the caller gave no appearance to
+	/// work it out from.
+	private func cardBackground(_ id: UUID) -> SpaceCardBackground? {
+		guard let appearance, let globalAppearance else { return nil }
+		let inherited = BrowserChromeInherited(
+			appearance: globalAppearance,
+			colorScheme: globalColorScheme ?? colorScheme
+		)
+		let look = inherited.look(of: appearance(id))
+		return .init(
+			intensity: look.appearance.tint.intensity,
+			isDark: look.colorScheme == .dark,
+			isTranslucent: chromeIsTranslucent,
+			isFullScreen: isFullScreen,
+			reduceTransparency: reduceTransparency,
+			increaseContrast: contrast == .increased,
+			isPrivate: isPrivate
+		)
+	}
+
+	/// The window material behind the row: one layer for the light columns and one for the dark,
+	/// each clipped to the columns that show it, rather than a material in every column. The
+	/// dragged column's slot shows none: its copy under the pointer carries its own.
+	@ViewBuilder
+	private var cardMaterials: some View {
+		if seesThrough {
+			let displayed: [UUID] = displayedSpaces.map(\.id)
+			ZStack {
+				ForEach([false, true], id: \.self) { isDark in
+					let ids: [UUID] = spaces.map(\.id).filter { id in
+						guard id != reorder?.id, let background = cardBackground(id) else { return false }
+						return background.showsMaterial && background.isDark == isDark
+					}
+					if !ids.isEmpty {
+						cardMaterial(isDark: isDark)
+							.clipShape(SpaceCardsShape(
+								origins: .init(
+									of: ids,
+									displayed: displayed,
+									columnWidth: BrowserMetrics.Library.columnWidth,
+									spacing: BrowserMetrics.Library.columnSpacing
+								),
+								columnWidth: BrowserMetrics.Library.columnWidth,
+								cornerRadius: BrowserMetrics.Library.tileCornerRadius
+							))
+					}
+				}
+			}
+		}
+	}
+
+	@ViewBuilder
+	private func cardMaterial(isDark: Bool) -> some View {
+		if blursBehindWindow {
+			WindowMaterialBackground(blending: .behindWindow)
+				.environment(\.colorScheme, isDark ? .dark : .light)
+		}
+	}
+
 	@ViewBuilder
 	private var dragPreview: some View {
 		if let reorder, let space = spaces.first(where: { $0.id == reorder.id }) {
+			let shape = RoundedRectangle(cornerRadius: BrowserMetrics.Library.tileCornerRadius, style: .continuous)
+			let background: SpaceCardBackground? = cardBackground(space.id)
+			let showsMaterial: Bool = seesThrough && background?.showsMaterial == true
 			tile(space)
 				.frame(
 					height: max(scrollGeometry.height - BrowserMetrics.Library.columnVerticalPadding * 2, 0)
 				)
-				.opacity(0.72)
-				.shadow(color: .black.opacity(0.25), radius: 16, y: 6)
+				.opacity(SpaceCardBackground.liftedOpacity)
+
+				// A solid column casts its own shadow. A see-through one has nothing to cast it
+				// with, so its outline does, around the material the copy carries with it.
+				.shadow(color: .black.opacity(showsMaterial ? 0 : 0.25), radius: 16, y: 6)
+				.background {
+					if showsMaterial, let background {
+						cardMaterial(isDark: background.isDark)
+							.clipShape(shape)
+							.background {
+								SpaceCardLiftShadow(cornerRadius: BrowserMetrics.Library.tileCornerRadius)
+							}
+					}
+				}
 				.offset(
 					x: preview.origin.x + preview.translation.width,
 					y: preview.origin.y + preview.translation.height
@@ -208,7 +330,10 @@ public struct SidebarSpacesOverview: View {
 		.frame(width: BrowserMetrics.Library.columnWidth)
 		.frame(maxHeight: .infinity, alignment: .top)
 		.padding(.top, BrowserMetrics.Sidebar.horizontalPadding)
-		.background { columnBackground }
+		.background { columnBackground(cardBackground(space.id)) }
+
+		// Its rows and edges then behave as over the docked sidebar's see-through chrome.
+		.environment(\.browserChromeIsSeeThrough, seesThrough)
 		.modifier(SpaceColumnAppearance(
 			override: appearance?(space.id),
 			global: globalAppearance,
@@ -218,15 +343,19 @@ public struct SidebarSpacesOverview: View {
 	}
 
 	/// The space's own chrome, tint and grain included, when the caller supplies its appearance.
+	/// See-through, it's only as solid as the space's sidebar is, and the row's shared material
+	/// shows under it (`cardMaterials`), so it draws no blur of its own.
 	@ViewBuilder
-	private var columnBackground: some View {
+	private func columnBackground(_ background: SpaceCardBackground?) -> some View {
 		let shape = RoundedRectangle(cornerRadius: BrowserMetrics.Library.tileCornerRadius, style: .continuous)
 		if appearance == nil {
 			shape.fill(BrowserTheme.hover)
 		} else {
-			BrowserChromeBackground(textured: true)
+			let edgeOpacity: Double = background?.edgeOpacity ?? SpaceCardBackground.edgeOpacity
+			BrowserChromeBackground(textured: true, isTranslucent: seesThrough)
+				.environment(\.browserChromeBlursBehindWindow, false)
 				.clipShape(shape)
-				.overlay { shape.strokeBorder(BrowserTheme.divider.opacity(0.18), lineWidth: 0.5) }
+				.overlay { shape.strokeBorder(BrowserTheme.divider.opacity(edgeOpacity), lineWidth: 0.5) }
 		}
 	}
 

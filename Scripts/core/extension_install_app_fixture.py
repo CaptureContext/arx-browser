@@ -40,6 +40,19 @@ WORKER = """chrome.runtime.onMessage.addListener((message,sender,reply)=>{
   });
   return true;
  }
+ // DEV-1354: a web address on the probe's own server, as 1Password opens its identity
+ // provider's sign-in page with chrome.tabs.create.
+ if(message?.kind==='owned-web-tab-open'&&sender.tab&&sender.url){
+  const target=new URL(String(message.url));
+  if(target.origin!==new URL(sender.url).origin||target.pathname!=='/extension-web-target.html'){
+   reply({error:'foreign'});return false;
+  }
+  chrome.tabs.create({url:target.href},tab=>{
+   if(chrome.runtime.lastError||!tab){reply({error:chrome.runtime.lastError?.message||'none'});return;}
+   reply({id:tab.windowId,tabs:tab.id>=0?1:0});
+  });
+  return true;
+ }
  if(message?.kind==='owned-window-typed'){
   chrome.storage.session.get({extensionWindow:-1,probeTab:-1},state=>{
    chrome.windows.remove(state.extensionWindow,()=>{
@@ -98,8 +111,12 @@ WINDOW_PROBE = """chrome.runtime.onMessage.addListener(message=>{
 });
 // DEV-1314: the tab probe page has the worker open the same page with chrome.tabs.create
 // instead (1Password's welcome and sign-in page); the answer is the window its tab is in.
-const kind=location.pathname==='/extension-tab-probe.html'?'owned-tab-open':'owned-window-open';
-chrome.runtime.sendMessage({kind},result=>{
+// DEV-1354: the web tab probe has the worker open a web page on this server with
+// chrome.tabs.create, which Arx shows in a Little Arx of its own.
+const kind=location.pathname==='/extension-tab-probe.html'?'owned-tab-open'
+ :location.pathname==='/extension-web-tab-probe.html'?'owned-web-tab-open':'owned-window-open';
+const url=location.origin+'/extension-web-target.html'+location.search;
+chrome.runtime.sendMessage({kind,url},result=>{
  if(chrome.runtime.lastError||!result||result.error){document.title='ARX_EXTENSION_WINDOW_FAILED';return;}
  document.title='ARX_EXTENSION_WINDOW_CREATED:'+result.id+':'+result.tabs;
 });"""
@@ -123,7 +140,8 @@ def _archive(version):
         "host_permissions": ["http://127.0.0.1/*"],
         "background": {"service_worker": "worker.js"},
         "content_scripts": [{"matches": ["http://127.0.0.1/extension-settings-probe.html*"], "js": ["content.js"], "run_at": "document_idle"},
-                            {"matches": ["http://127.0.0.1/extension-window-probe.html*", "http://127.0.0.1/extension-tab-probe.html*"],
+                            {"matches": ["http://127.0.0.1/extension-window-probe.html*", "http://127.0.0.1/extension-tab-probe.html*",
+                                         "http://127.0.0.1/extension-web-tab-probe.html*"],
                              "js": ["window-probe.js"], "run_at": "document_idle"}],
         # A toolbar popup, which the site menu's tile opens (DEV-828). It asks for no permission.
         "action": {"default_popup": "popup.html"},

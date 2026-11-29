@@ -1,6 +1,7 @@
 import Foundation
 
-/// The window chrome's color: a hue, and how far it moves from neutral grey towards vibrant.
+/// The window chrome's color: a hue, and how far it moves from neutral grey towards vibrant. Or a
+/// grey (DEV-1409), which keeps its hue unused and moves from the neutral towards a deeper grey.
 public struct ChromeTint: Codable, Equatable, Hashable, Sendable {
 	/// Degrees on the color wheel, `0 ..< 360`. Red is 0, green 120, blue 240.
 	public var hue: Double
@@ -8,16 +9,53 @@ public struct ChromeTint: Codable, Equatable, Hashable, Sendable {
 	/// `0` is neutral grey and `1` is the most color the chrome takes.
 	public var intensity: Double
 
+	/// A grey (DEV-1409): no color at any intensity. The intensity deepens the grey instead, darker
+	/// in light appearance and lighter in dark, and makes see-through chrome more solid as it
+	/// does for a color. Saved only when true, so a tint saved before greys reads back the same
+	/// and is written the same.
+	public var isMonochrome: Bool
+
 	public init(
 		hue: Double = Self.default.hue,
-		intensity: Double = Self.default.intensity
+		intensity: Double = Self.default.intensity,
+		isMonochrome: Bool = false
 	) {
 		self.hue = hue
 		self.intensity = intensity
+		self.isMonochrome = isMonochrome
 	}
 
-	/// The muted lavender Arx ships with.
-	public static let `default`: Self = .init(hue: 240, intensity: 0.2)
+	public init(from decoder: any Decoder) throws {
+		let values = try decoder.container(keyedBy: CodingKeys.self)
+		self.init(
+			hue: try values.decode(Double.self, forKey: .hue),
+			intensity: try values.decode(Double.self, forKey: .intensity),
+			// Encoded before greys (DEV-1409), or a color: not one.
+			isMonochrome: (try? values.decodeIfPresent(Bool.self, forKey: .isMonochrome)) ?? false
+		)
+	}
+
+	public func encode(to encoder: any Encoder) throws {
+		var values = encoder.container(keyedBy: CodingKeys.self)
+		try values.encode(hue, forKey: .hue)
+		try values.encode(intensity, forKey: .intensity)
+		if isMonochrome { try values.encode(true, forKey: .isMonochrome) }
+	}
+
+	private enum CodingKeys: String, CodingKey {
+		case hue
+		case intensity
+		case isMonochrome
+	}
+
+	/// The muted lavender a new install starts with (DEV-1408): the lavender Arx first shipped
+	/// with, at a lower intensity, so the window lets more of the desktop through.
+	public static let `default`: Self = .init(hue: shipped.hue, intensity: 0.16)
+
+	/// The tint Arx first shipped with and had as its default until DEV-1408. `ChromePalette`
+	/// measures every tint from it, so it reproduces `ChromePalette.shipped` exactly and a saved
+	/// tint draws as it always did, whatever the default becomes.
+	public static let shipped: Self = .init(hue: 240, intensity: 0.2)
 
 	/// Wraps the hue onto the wheel and clamps the intensity, or nil when either isn't a number.
 	public var normalized: Self? {
@@ -25,7 +63,8 @@ public struct ChromeTint: Codable, Equatable, Hashable, Sendable {
 		let hue = hue.truncatingRemainder(dividingBy: 360)
 		return .init(
 			hue: hue < 0 ? hue + 360 : hue,
-			intensity: min(max(intensity, 0), 1)
+			intensity: min(max(intensity, 0), 1),
+			isMonochrome: isMonochrome
 		)
 	}
 }
@@ -57,7 +96,7 @@ public struct ChromeGrain: Codable, Equatable, Hashable, Sendable {
 	public var texture: Texture
 
 	public init(
-		isEnabled: Bool = Self.default.isEnabled,
+		isEnabled: Bool = true,
 		intensity: Double = Self.default.intensity,
 		size: Double = Self.default.size,
 		texture: Texture = .noise
@@ -79,7 +118,9 @@ public struct ChromeGrain: Codable, Equatable, Hashable, Sendable {
 		)
 	}
 
-	public static let `default`: Self = .init(isEnabled: true, intensity: 0.18, size: 1)
+	/// What a new install starts with (DEV-1408): no texture, the theme editor's Clear. Turning
+	/// one on finds the faint grain Arx shipped with.
+	public static let `default`: Self = .init(isEnabled: false, intensity: 0.18, size: 1)
 
 	public static let intensityRange: ClosedRange<Double> = 0 ... 1
 	public static let sizeRange: ClosedRange<Double> = 1 ... 3
@@ -134,7 +175,8 @@ public struct ChromeAppearance: Codable, Equatable, Hashable, Sendable {
 	public var accent: ChromeAccent?
 
 	/// Match site (DEV-1101, DEV-1170): the chrome takes the color of the page it shows, and the
-	/// tint stays for pages without one. Off by default.
+	/// tint stays for pages without one. Off unless chosen; a new install's preferences choose it
+	/// (`BrowserPreferences.chromeMatchesSite`, DEV-1408).
 	public var matchesSite: Bool
 
 	public init(
@@ -238,7 +280,7 @@ public struct ChromePalette: Equatable, Sendable {
 		)
 	}
 
-	/// The colors from before tints were configurable, which the default tint reproduces.
+	/// The colors from before tints were configurable, which `ChromeTint.shipped` reproduces.
 	public static func shipped(
 		_ surface: Surface,
 		isDark: Bool
@@ -251,8 +293,8 @@ public struct ChromePalette: Equatable, Sendable {
 			)
 		case (.sidebar, true):
 			.init(
-				top: .init(red: 0.152941, green: 0.152941, blue: 0.180392),
-				bottom: .init(red: 0.172549, green: 0.156863, blue: 0.180392)
+				top: .init(red: 0.122941, green: 0.122941, blue: 0.150392),
+				bottom: .init(red: 0.142549, green: 0.126863, blue: 0.150392)
 			)
 		case (.page, false):
 			.init(
@@ -267,8 +309,27 @@ public struct ChromePalette: Equatable, Sendable {
 		}
 	}
 
+	/// How much of its lightness a private window's chrome keeps: its stops dimmed towards black, so
+	/// the window reads near-black, about #121212 (25 Nov 2026).
+	public static let privateDimming: Double = 0.31
+
+	/// The same stops nearer black, keeping their color and the step between them.
+	public func dimmed(by factor: Double) -> Self {
+		let factor = min(max(factor, 0), 1)
+		func dim(_ rgb: RGB) -> RGB {
+			.init(red: rgb.red * factor, green: rgb.green * factor, blue: rgb.blue * factor)
+		}
+		return .init(top: dim(top), bottom: dim(bottom))
+	}
+
 	/// How far light stops darken at full intensity, so a vibrant tint has room for color.
 	private static let lightDarkening: Double = 0.04
+
+	/// How far a grey's stops move from the shipped lightness at full intensity (DEV-1409): darker
+	/// in light appearance, lighter in dark. Both keep every surface's top stop inside
+	/// `SiteAdjustment.lightness`, the band where Arx's text keeps its contrast.
+	public static let monochromeLightDarkening: Double = 0.11
+	public static let monochromeDarkLightening: Double = 0.08
 
 	private static func derive(
 		_ stop: RGB,
@@ -276,13 +337,21 @@ public struct ChromePalette: Equatable, Sendable {
 		isDark: Bool
 	) -> RGB {
 		let luma = stop.luma
+		if tint.isMonochrome {
+			// A grey: the stop's lightness with no color, deeper as the intensity grows. At no
+			// intensity it's the neutral every color fades to.
+			let shift = isDark ? monochromeDarkLightening : -monochromeLightDarkening
+			let lightness = min(max(luma + shift * tint.intensity, 0), 1)
+			return .init(red: lightness, green: lightness, blue: lightness)
+		}
+
 		let chroma = ChromaPlane.coordinates(of: stop, luma: luma)
-		let turn = ChromaPlane.angle(ofHue: tint.hue) - ChromaPlane.angle(ofHue: ChromeTint.default.hue)
-		let scale = tint.intensity / ChromeTint.default.intensity
+		let turn = ChromaPlane.angle(ofHue: tint.hue) - ChromaPlane.angle(ofHue: ChromeTint.shipped.hue)
+		let scale = tint.intensity / ChromeTint.shipped.intensity
 		let a = scale * (chroma.a * cos(turn) - chroma.b * sin(turn))
 		let b = scale * (chroma.a * sin(turn) + chroma.b * cos(turn))
 
-		let excess = max(tint.intensity - ChromeTint.default.intensity, 0) / (1 - ChromeTint.default.intensity)
+		let excess = max(tint.intensity - ChromeTint.shipped.intensity, 0) / (1 - ChromeTint.shipped.intensity)
 		let lightness = isDark ? luma : luma - lightDarkening * excess
 		return ChromaPlane.color(a: a, b: b, luma: lightness)
 	}

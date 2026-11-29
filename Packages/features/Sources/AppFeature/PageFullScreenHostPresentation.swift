@@ -61,7 +61,7 @@ internal struct PageFullScreenHostPresentation: ViewModifier {
 						// The page's media visibility follows it here, so leaving the window's
 						// layout for full screen never reads as the video's tab being hidden.
 						.environment(\.browserSurfaceVisibilityObserver, .init { [store, windowID] report in
-							store.send(.event(.mediaSurfaceVisibility(windowID, report)))
+							store.send(.appMedia(.event(.mediaSurfaceVisibility(windowID, report))))
 						})
 						.padding(sidebar?.edge ?? .leading, sidebar?.width ?? 0)
 						.animation(reduceMotion ? nil : .smooth(duration: 0.24), value: sidebar)

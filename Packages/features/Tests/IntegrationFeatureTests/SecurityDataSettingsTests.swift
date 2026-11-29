@@ -75,9 +75,9 @@ internal struct SecurityDataSettingsTests {
 			$0.browserEngine.securityComponents = { installed }
 		}
 
-		await store.send(.ui(.loadSecurityComponents))
-		await store.receive(\.event.securityComponentsLoaded) {
-			$0.securityComponents = installed
+		await store.send(.developer(.ui(.loadSecurityComponents)))
+		await store.receive(\.developer.event.securityComponentsLoaded) {
+			$0.developer.securityComponents = installed
 		}
 	}
 

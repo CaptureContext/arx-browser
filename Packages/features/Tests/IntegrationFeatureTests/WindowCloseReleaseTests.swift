@@ -42,8 +42,8 @@ internal struct WindowCloseReleaseTests {
 		let store = store(state(), engine: engine)
 
 		await store.send(.ui(.closeWindow))
-		await store.receive(\.releaseWindowlessTabs)
-		await store.receive(\.event.windowlessTabsReleased)
+		await store.receive(\.tabLifecycle.releaseWindowlessTabs)
+		await store.receive(\.tabLifecycle.event.windowlessTabsReleased)
 
 		#expect(engine.unloaded(.windowClosed) == Self.tabs(1, 2, 3, 4, 5))
 		#expect(engine.calls.value.allSatisfy { $0.reason == .windowClosed })
@@ -62,8 +62,8 @@ internal struct WindowCloseReleaseTests {
 		let store = store(state, engine: engine)
 
 		await store.send(.ui(.closeAdditionalWindow(Self.other)))
-		await store.receive(\.releaseWindowlessTabs)
-		await store.receive(\.event.windowlessTabsReleased)
+		await store.receive(\.tabLifecycle.releaseWindowlessTabs)
+		await store.receive(\.tabLifecycle.event.windowlessTabsReleased)
 
 		// Tabs 1 to 3 are the open window's space.
 		#expect(engine.unloaded(.windowClosed) == Self.tabs(4, 5))
@@ -80,7 +80,7 @@ internal struct WindowCloseReleaseTests {
 		let store = store(state, engine: engine)
 
 		await store.send(.ui(.closeAdditionalWindow(Self.other)))
-		await store.receive(\.releaseWindowlessTabs)
+		await store.receive(\.tabLifecycle.releaseWindowlessTabs)
 
 		#expect(engine.calls.value.isEmpty)
 		#expect(store.state.tabUnloading.releasing.isEmpty)
@@ -101,8 +101,8 @@ internal struct WindowCloseReleaseTests {
 		let store = store(state, engine: engine) { $0.continuousClock = clock }
 
 		await store.send(.ui(.closeWindow))
-		await store.receive(\.releaseWindowlessTabs)
-		await store.receive(\.event.windowlessTabsReleased)
+		await store.receive(\.tabLifecycle.releaseWindowlessTabs)
+		await store.receive(\.tabLifecycle.event.windowlessTabsReleased)
 
 		#expect(engine.unloaded(.windowClosed) == Self.tabs(1, 4))
 		// The agents' tabs wait for their use and grace to end.
@@ -128,15 +128,15 @@ internal struct WindowCloseReleaseTests {
 		}
 
 		await store.send(.ui(.closeWindow))
-		await store.receive(\.releaseWindowlessTabs)
-		await store.receive(\.event.windowlessTabsReleased)
+		await store.receive(\.tabLifecycle.releaseWindowlessTabs)
+		await store.receive(\.tabLifecycle.event.windowlessTabsReleased)
 		#expect(engine.unloaded(.windowClosed) == Self.tabs(1))
 		#expect(store.state.tabUnloading.releasing == Self.tabs(2))
 
 		now.setValue(graceEnded)
-		await store.send(.unloadIdleTabs)
-		await store.receive(\.releaseWindowlessTabs)
-		await store.receive(\.event.windowlessTabsReleased)
+		await store.send(.tabLifecycle(.unloadIdleTabs))
+		await store.receive(\.tabLifecycle.releaseWindowlessTabs)
+		await store.receive(\.tabLifecycle.event.windowlessTabsReleased)
 
 		#expect(engine.unloaded(.windowClosed) == Self.tabs(1, 2))
 		#expect(store.state.tabUnloading.releasing.isEmpty)
@@ -152,12 +152,12 @@ internal struct WindowCloseReleaseTests {
 		let store = store(state, engine: engine) { $0.continuousClock = clock }
 
 		await store.send(.ui(.closeAdditionalWindow(Self.other)))
-		await store.receive(\.releaseWindowlessTabs)
-		await store.receive(\.event.windowlessTabsReleased)
+		await store.receive(\.tabLifecycle.releaseWindowlessTabs)
+		await store.receive(\.tabLifecycle.event.windowlessTabsReleased)
 		#expect(store.state.tabUnloading.releasing == Self.tabs(4, 5))
 
 		await store.send(.main(.sidebar(.ui(.spaceSelected(Self.home)))))
-		await store.receive(\.releaseWindowlessTabs)
+		await store.receive(\.tabLifecycle.releaseWindowlessTabs)
 		await clock.run(timeout: Self.patience)
 
 		#expect(store.state.tabUnloading.releasing.isEmpty)
@@ -174,8 +174,8 @@ internal struct WindowCloseReleaseTests {
 		let store = store(state, engine: engine) { $0.continuousClock = clock }
 
 		await store.send(.ui(.closeAdditionalWindow(Self.other)))
-		await store.receive(\.releaseWindowlessTabs)
-		await store.receive(\.event.windowlessTabsReleased)
+		await store.receive(\.tabLifecycle.releaseWindowlessTabs)
+		await store.receive(\.tabLifecycle.event.windowlessTabsReleased)
 		#expect(store.state.tabUnloading.releasing == Self.tabs(4, 5))
 
 		// As an approved change from Settings or an agent moves it.
@@ -184,7 +184,7 @@ internal struct WindowCloseReleaseTests {
 		moved.spaces[id: Self.home]?.unpinnedTabs.removeAll { $0 == Self.tab(5) }
 		moved.spaces[id: Self.work]?.unpinnedTabs.append(Self.tab(5))
 		await store.send(.event(.organizationChangeApproved(previous, moved, [])))
-		await store.receive(\.releaseWindowlessTabs)
+		await store.receive(\.tabLifecycle.releaseWindowlessTabs)
 
 		#expect(store.state.tabUnloading.releasing == Self.tabs(4))
 	}
@@ -245,15 +245,15 @@ internal struct WindowCloseReleaseTests {
 		let store = store(state(), engine: engine) { $0.continuousClock = clock }
 
 		await store.send(.ui(.closeWindow))
-		await store.receive(\.releaseWindowlessTabs)
-		await store.receive(\.event.windowlessTabsReleased)
+		await store.receive(\.tabLifecycle.releaseWindowlessTabs)
+		await store.receive(\.tabLifecycle.event.windowlessTabsReleased)
 		#expect(store.state.tabUnloading.releasing == Self.tabs(2))
 
 		for delay in TabUnloading.releaseRetryDelays {
 			await sleeping(on: clock)
 			await clock.advance(by: delay)
-			await store.receive(\.releaseWindowlessTabs)
-			await store.receive(\.event.windowlessTabsReleased)
+			await store.receive(\.tabLifecycle.releaseWindowlessTabs)
+			await store.receive(\.tabLifecycle.event.windowlessTabsReleased)
 		}
 		await clock.run(timeout: Self.patience)
 
@@ -272,13 +272,13 @@ internal struct WindowCloseReleaseTests {
 		let url = try #require(URL(string: "https://example.com/slow"))
 
 		await store.send(.ui(.closeWindow))
-		await store.receive(\.releaseWindowlessTabs)
-		await store.receive(\.event.windowlessTabsReleased)
+		await store.receive(\.tabLifecycle.releaseWindowlessTabs)
+		await store.receive(\.tabLifecycle.event.windowlessTabsReleased)
 		for delay in TabUnloading.releaseRetryDelays {
 			await sleeping(on: clock)
 			await clock.advance(by: delay)
-			await store.receive(\.releaseWindowlessTabs)
-			await store.receive(\.event.windowlessTabsReleased)
+			await store.receive(\.tabLifecycle.releaseWindowlessTabs)
+			await store.receive(\.tabLifecycle.event.windowlessTabsReleased)
 		}
 		engine.stopKeeping(Self.tab(2))
 
@@ -287,8 +287,8 @@ internal struct WindowCloseReleaseTests {
 		#expect(engine.calls.value.filter { $0.id == Self.tab(2) }.count == 1 + TabUnloading.releaseRetryDelays.count)
 
 		await store.send(.event(.pageSettled(Self.tab(2), .init(url: url, title: "Slow"))))
-		await store.receive(\.releaseWindowlessTabs)
-		await store.receive(\.event.windowlessTabsReleased)
+		await store.receive(\.tabLifecycle.releaseWindowlessTabs)
+		await store.receive(\.tabLifecycle.event.windowlessTabsReleased)
 
 		#expect(engine.unloaded(.windowClosed) == Self.tabs(1, 2))
 		#expect(store.state.tabUnloading.releasing.isEmpty)
@@ -304,9 +304,9 @@ internal struct WindowCloseReleaseTests {
 		let store = store(state, engine: engine)
 
 		await store.send(.ui(.closeAdditionalWindow(Self.other)))
-		await store.receive(\.ui.closePagePictureInPicture)
-		await store.receive(\.releaseWindowlessTabs)
-		await store.receive(\.event.windowlessTabsReleased)
+		await store.receive(\.pictureInPicture.ui.closePagePictureInPicture)
+		await store.receive(\.tabLifecycle.releaseWindowlessTabs)
+		await store.receive(\.tabLifecycle.event.windowlessTabsReleased)
 
 		// Main still shows the window's space; tab 4 was home's.
 		#expect(engine.unloaded(.windowClosed) == Self.tabs(4))
@@ -324,17 +324,17 @@ internal struct WindowCloseReleaseTests {
 		let store = store(state, engine: engine) { $0.continuousClock = clock }
 
 		await store.send(.ui(.closeWindow))
-		await store.receive(\.ui.closePagePictureInPicture)
-		await store.receive(\.releaseWindowlessTabs)
-		await store.receive(\.event.windowlessTabsReleased)
+		await store.receive(\.pictureInPicture.ui.closePagePictureInPicture)
+		await store.receive(\.tabLifecycle.releaseWindowlessTabs)
+		await store.receive(\.tabLifecycle.event.windowlessTabsReleased)
 		#expect(store.state.pagePictureInPicture?.phase == .returning(focusesTab: false))
 		#expect(engine.calls.value.contains(.init(id: Self.tab(2), reason: .windowClosed)))
 		#expect(store.state.tabUnloading.releasing == Self.tabs(2))
 
 		engine.stopKeeping(Self.tab(2))
-		await store.send(.event(.pagePictureInPictureClosed(Self.tab(2))))
-		await store.receive(\.releaseWindowlessTabs)
-		await store.receive(\.event.windowlessTabsReleased)
+		await store.send(.pictureInPicture(.event(.pagePictureInPictureClosed(Self.tab(2)))))
+		await store.receive(\.tabLifecycle.releaseWindowlessTabs)
+		await store.receive(\.tabLifecycle.event.windowlessTabsReleased)
 
 		#expect(store.state.pagePictureInPicture == nil)
 		#expect(store.state.tabUnloading.releasing.isEmpty)
@@ -350,8 +350,8 @@ internal struct WindowCloseReleaseTests {
 		let store = store(state, engine: engine)
 
 		await store.send(.ui(.closeAdditionalWindow(Self.other)))
-		await store.receive(\.releaseWindowlessTabs)
-		await store.receive(\.event.windowlessTabsReleased)
+		await store.receive(\.tabLifecycle.releaseWindowlessTabs)
+		await store.receive(\.tabLifecycle.event.windowlessTabsReleased)
 
 		#expect(store.state.pagePictureInPicture?.phase == .open)
 		#expect(engine.unloaded(.windowClosed) == Self.tabs(4, 5))
@@ -367,7 +367,7 @@ internal struct WindowCloseReleaseTests {
 		let store = store(state, engine: engine)
 
 		await store.send(.ui(.closeAdditionalWindow(Self.other)))
-		await store.receive(\.releaseWindowlessTabs)
+		await store.receive(\.tabLifecycle.releaseWindowlessTabs)
 
 		#expect(store.state.pagePictureInPicture?.phase == .open)
 		#expect(engine.calls.value.isEmpty)
@@ -380,8 +380,8 @@ internal struct WindowCloseReleaseTests {
 		let store = store(state(), engine: engine) { $0.continuousClock = clock }
 
 		await store.send(.ui(.closeWindow))
-		await store.receive(\.releaseWindowlessTabs)
-		await store.receive(\.event.windowlessTabsReleased)
+		await store.receive(\.tabLifecycle.releaseWindowlessTabs)
+		await store.receive(\.tabLifecycle.event.windowlessTabsReleased)
 		#expect(store.state.tabUnloading.releasing == Self.tabs(2))
 
 		await store.send(.ui(.openWindow))

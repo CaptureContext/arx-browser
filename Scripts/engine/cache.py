@@ -1,5 +1,10 @@
 """Find, verify and restore a prebuilt development engine without fetching Chromium sources.
 
+Its manifest is the one beside a local archive of the current engine sources, written by
+``make engine-cache``, else the tracked ``Artifacts/Engine`` one. The tracked manifest changes
+only once its archive is published (``make engine-manifest``), so a local engine never needs a
+commit and a commit never names an archive nobody can download.
+
 An archive is looked for in this order (DEV-1282):
 
 1. ``.build/engine-archives/<source fingerprint>/``: built here by ``make engine-cache`` or
@@ -58,6 +63,12 @@ def local_archive():
     return DOWNLOADS / artifact.identity()["sources"] / archive.name
 
 
+def local_manifest():
+    """The manifest make engine-cache writes beside the local archive; ignored by Git."""
+    _, manifest = paths()
+    return DOWNLOADS / artifact.identity()["sources"] / manifest.name
+
+
 def problem(path, data):
     """Why ``path`` isn't the manifest's archive, or None when its size and SHA-256 match."""
     if not path.is_file():
@@ -82,16 +93,25 @@ def locate(data):
     return None, problems
 
 
+def describes_current(data):
+    """Whether manifest ``data`` is for the current engine sources, architecture and framework."""
+    archive, _ = paths()
+    return (data.get("schema") == 1 and data.get("identity") == artifact.identity()
+            and data.get("framework") == LOCK["framework"] and data.get("chromium") == LOCK["chromium"]
+            and data.get("archive") == archive.name)
+
+
 def metadata():
-    archive, manifest = paths()
-    if not manifest.is_file():
+    """The current engine's manifest: the local one make engine-cache wrote, else the tracked one."""
+    _, tracked = paths()
+    candidates = [path for path in (local_manifest(), tracked) if path.is_file()]
+    if not candidates:
         raise ValueError(f"No cached engine for {artifact.identity()['architecture']}. Build it with make engine-build first.")
-    data = json.loads(manifest.read_text())
-    if (data.get("schema") != 1 or data.get("identity") != artifact.identity()
-            or data.get("framework") != LOCK["framework"] or data.get("chromium") != LOCK["chromium"]
-            or data.get("archive") != archive.name):
-        raise ValueError("Cached engine does not match the current engine sources/architecture. Rebuild and run make engine-cache.")
-    return data
+    for path in candidates:
+        data = json.loads(path.read_text())
+        if describes_current(data):
+            return data
+    raise ValueError("Cached engine does not match the current engine sources/architecture. Rebuild and run make engine-cache.")
 
 
 def restored_directory():

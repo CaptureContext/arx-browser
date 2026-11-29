@@ -1,5 +1,6 @@
 import AppKit
 import AppUI
+import AppUpdaterClient
 import BrowserCore
 import BrowserSiteIconClient
 import MainFeature
@@ -103,12 +104,19 @@ internal final class BrowserCommands: NSObject, NSMenuItemValidation {
 			guard let commands, !event.modifierFlags.intersection([.command, .control]).isEmpty || Self.isFunctionKey(event)
 			else { return event }
 
-			if commands.store.settings.recordingCommand != nil { return event }
+			InteractionSignposts.keyReceived()
+			if commands.store.settings.shortcuts.recordingCommand != nil { return event }
 
 			// The inspector window owns its keys; Close Tab must never reach the inspected page. So
 			// does an extension's popup window (DEV-1316): its page gets them, and Close Window
 			// closes it.
 			if Self.ownsItsKeys(NSApplication.shared.keyWindow) { return event }
+
+			// The profile picker opens its profiles with ⌘1–⌘9 and Incognito with ⌘0, and copies its
+			// link with Copy URL's shortcut, which Select Tab, Actual Size and Copy URL would take first.
+			if let picker = NSApplication.shared.keyWindow as? RoutingProfilePickerPanel, picker.takesKey(event) {
+				return event
+			}
 			let input = NSApplication.shared.keyWindow?.firstResponder as? NSTextInputClient
 			if input?.hasMarkedText() == true { return event }
 
@@ -240,7 +248,7 @@ internal final class BrowserCommands: NSObject, NSMenuItemValidation {
 		guard
 			case let .window(id, _) = target,
 			NSApplication.shared.modalWindow == nil,
-			store.settings.recordingCommand == nil,
+			store.settings.shortcuts.recordingCommand == nil,
 			store.state.window(id)?.recentTabSwitcherEnabled == true,
 			let context = store.state.commandContext(for: target),
 			context.host == .main,
@@ -286,7 +294,7 @@ internal final class BrowserCommands: NSObject, NSMenuItemValidation {
 		}
 		guard
 			NSApplication.shared.modalWindow == nil,
-			store.settings.recordingCommand == nil,
+			store.settings.shortcuts.recordingCommand == nil,
 			let context = store.state.commandContext(for: target)
 		else { return false }
 
@@ -299,7 +307,7 @@ internal final class BrowserCommands: NSObject, NSMenuItemValidation {
 	/// Whether `command`, a Select Tab command, moves Page PiP's tab to a space now (DEV-1184).
 	private func movesPagePictureInPictureToSpace(_ command: BrowserCommand) -> Bool {
 		NSApplication.shared.modalWindow == nil
-		&& store.settings.recordingCommand == nil
+		&& store.settings.shortcuts.recordingCommand == nil
 		&& store.state.pagePictureInPictureSpaceShortcut(for: command, target: target) != nil
 	}
 
@@ -322,7 +330,13 @@ internal final class BrowserCommands: NSObject, NSMenuItemValidation {
 		}
 		if menuItem.action == #selector(openDockSpace(_:)) { return isEnabled(.newWindow) }
 		if menuItem.action == #selector(checkForUpdates(_:)) {
-			return NSApplication.shared.modalWindow == nil && store.settings.updates?.canCheck == true
+			// Reads as the next step while an update waits (DEV-1437).
+			let status = store.settings.updates.status
+			menuItem.title = Self.updateMenuTitle(for: status)
+			guard NSApplication.shared.modalWindow == nil else { return false }
+			if status?.isReadyToInstall == true, status?.isAvailable == true { return true }
+
+			return status?.canCheck == true
 		}
 		if menuItem.action == #selector(moveToApplications(_:)) { return NSApplication.shared.modalWindow == nil }
 		if menuItem.action == #selector(toggleKeepWindowOnTop(_:)) {
@@ -340,6 +354,12 @@ internal final class BrowserCommands: NSObject, NSMenuItemValidation {
 			let command = BrowserCommand(rawValue: raw)
 		else { return false }
 
+		// In a Peek, Open File's ⌘O opens the Peek as a tab, and its item says so.
+		if command == .openFile {
+			let opensPeek: Bool = if case .peek = target { true } else { false }
+			let title: String = opensPeek ? String.localized(.appUI.peek.openTab) : command.title
+			if menuItem.title != title { menuItem.title = title }
+		}
 		return isEnabled(command)
 	}
 
@@ -406,7 +426,7 @@ internal final class BrowserCommands: NSObject, NSMenuItemValidation {
 	@objc
 	private func toggleFullURL(_ sender: NSMenuItem) {
 		guard let profile = fullURLProfile else { return }
-		store.send(.settings(.delegate(.changeOrganization(.setShowsFullURL(profile.id, !profile.showsWholeURL)))))
+		store.send(.settings(.organization(.delegate(.changeOrganization(.setShowsFullURL(profile.id, !profile.showsWholeURL))))))
 	}
 
 	private var fullURLProfile: Profile? {
@@ -423,7 +443,22 @@ internal final class BrowserCommands: NSObject, NSMenuItemValidation {
 
 	@objc
 	private func checkForUpdates(_ sender: NSMenuItem) {
-		store.send(.settings(.ui(.checkForUpdates)))
+		if store.settings.updates.status?.hasWaitingUpdate == true {
+			store.send(.settings(.updates(.ui(.installWaitingUpdate))))
+		} else {
+			store.send(.settings(.updates(.ui(.checkForUpdates))))
+		}
+	}
+
+	/// Check for Updates…, or the next step for a waiting update: Install Update… for a found
+	/// one, Quit and Install Update for a downloaded one (DEV-1437).
+	internal static func updateMenuTitle(for status: AppUpdaterClient.Status?) -> String {
+		guard let status, status.hasWaitingUpdate
+		else { return String.localized(.appUI.menu.checkForUpdates) }
+
+		return status.isReadyToInstall
+		? String.localized(.appUI.menu.quitAndInstallUpdate)
+		: String.localized(.appUI.menu.installUpdate)
 	}
 
 	@objc
@@ -446,7 +481,9 @@ internal final class BrowserCommands: NSObject, NSMenuItemValidation {
 			return
 		}
 		if slidesSidebar(for: command) { return }
+		InteractionSignposts.commandDispatched(command.rawValue)
 		store.send(.ui(.command(command, target)))
+		InteractionSignposts.commandReduced(command.rawValue)
 	}
 
 	/// Next Space, Previous Space and Switch to Space in a browser window slide its sidebar
@@ -537,7 +574,7 @@ internal final class BrowserCommands: NSObject, NSMenuItemValidation {
 
 		// Enabled only while Sparkle can check, which a Debug, unsigned or unconfigured build never can.
 		let checkForUpdates = NSMenuItem(
-			title: String.localized(.appUI.menu.checkForUpdates),
+			title: Self.updateMenuTitle(for: store.settings.updates.status),
 			action: #selector(checkForUpdates(_:)),
 			keyEquivalent: ""
 		)

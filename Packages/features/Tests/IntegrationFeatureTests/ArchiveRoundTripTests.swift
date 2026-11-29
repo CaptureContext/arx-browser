@@ -258,7 +258,7 @@ internal struct ArchiveRoundTripTests {
 		)
 		exporter.send(.browserDataExport(.includesHistoryChanged(true)))
 		exporter.send(.browserDataExport(.includesArchivedTabsChanged(true)))
-		await exporter.send(.ui(.exportBrowserData(.archive))).finish()
+		await exporter.send(.browserDataExport(.exportBrowserData(.archive))).finish()
 		#expect(FileManager.default.fileExists(atPath: archive.path))
 
 		// The second install starts clean.

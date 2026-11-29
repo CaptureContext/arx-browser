@@ -29,7 +29,7 @@ internal struct PaneCommandTests {
 		}
 		await store.send(.main(.delegate(.commandFromPane(.goBack, originID))))
 		await store.receive(\.ui.command)
-		await store.receive(\.main.ui.paneCommand)
+		await store.receive(\.main.panes.ui.paneCommand)
 		await store.receive(\.main.viewer.command)
 		await store.finish()
 		expectNoDifference(invoked.value, [tabID])
@@ -52,7 +52,7 @@ internal struct PaneCommandTests {
 			$0.browserEngine.close = { _ in Issue.record("Closing a pane must retain the browser session") }
 		}
 		await store.send(.ui(.command(.closePane, .window(initial.main.id, paneID: originID))))
-		await store.receive(\.main.ui.paneCommand)
+		await store.receive(\.main.panes.ui.paneCommand)
 		await store.receive(\.main.viewer.ui.closePane) { $0.main.viewer.panes.remove(id: originID) }
 		expectNoDifference(store.state.main.viewer.activePaneID, otherID)
 		expectNoDifference(store.state.main.viewer.panes.count, 1)

@@ -22,8 +22,8 @@ extension IntegrationFeatureTests {
 		}
 
 		#expect(!BrowserCommand.archiveSelectedTabs.isEnabled(in: store.state.commandContext))
-		await store.send(.ui(.paneCommand(.archiveSelectedTabs, state.viewer.activePaneID)))
-		await store.send(.ui(.archiveSelectedTabs([])))
+		await store.send(.panes(.ui(.paneCommand(.archiveSelectedTabs, state.viewer.activePaneID))))
+		await store.send(.tabArchiving(.ui(.archiveSelectedTabs([]))))
 		await store.finish()
 		expectNoDifference(closed, [])
 	}
@@ -46,8 +46,8 @@ extension IntegrationFeatureTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.ui(.archiveSelectedTabs([])))
-		await store.receive(\.event.archiveFailed)
+		await store.send(.tabArchiving(.ui(.archiveSelectedTabs([]))))
+		await store.receive(\.tabArchiving.event.archiveFailed)
 		await store.finish()
 
 		expectNoDifference(requested, organization.tabs.map(\.id))
@@ -90,11 +90,11 @@ extension IntegrationFeatureTests {
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
 		#expect(BrowserCommand.archiveSelectedTabs.isEnabled(in: store.state.commandContext))
-		await store.send(.ui(.paneCommand(.archiveSelectedTabs, paneID)))
-		await store.receive(\.ui.archiveSelectedTabs)
-		await store.receive(\.event.archiveApproved)
+		await store.send(.panes(.ui(.paneCommand(.archiveSelectedTabs, paneID))))
+		await store.receive(\.tabArchiving.ui.archiveSelectedTabs)
+		await store.receive(\.tabArchiving.event.archiveApproved)
 		expectNoDifference(store.state.sidebar.organization, organization)
-		await store.receive(\.event.archiveClosed)
+		await store.receive(\.tabArchiving.event.archiveClosed)
 		await store.finish()
 
 		expectNoDifference(requested, selected.map(\.id))

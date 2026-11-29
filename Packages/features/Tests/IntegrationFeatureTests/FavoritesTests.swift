@@ -235,7 +235,7 @@ internal struct FavoritesTests {
 		let peek = try #require(initial.peeks.first)
 		initial.peeks[id: peek.id]?.phase = .promoting
 		let store = TestStore(initialState: initial) { AppFeature() }
-		await store.send(.resetPeekPresentation(peek.id, tabID: peek.tab.id, generation: peek.viewer.generation))
+		await store.send(.peekPresentation(.resetPeekPresentation(peek.id, tabID: peek.tab.id, generation: peek.viewer.generation)))
 		await store.finish()
 		expectNoDifference(store.state.peeks[id: peek.id]?.phase, .promoting)
 
@@ -246,7 +246,7 @@ internal struct FavoritesTests {
 		window.viewer.item.generation += 1
 		window.viewer.observationGeneration = window.viewer.item.generation
 		let reopened = TestStore(initialState: window) { MainFeature() }
-		await reopened.send(.unloadResetTab(reset))
+		await reopened.send(.tabClose(.unloadResetTab(reset)))
 		await reopened.send(.viewer(.unload(tab.id, in: window.viewer.activePaneID, generation: window.viewer.item.generation - 1)))
 		await reopened.finish()
 		expectNoDifference(reopened.state.viewer.item.tab?.id, tab.id)

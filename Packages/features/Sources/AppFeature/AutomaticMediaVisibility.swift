@@ -18,7 +18,19 @@ internal struct MediaSurfaceRecord: Equatable {
 
 extension AppFeature.State {
 	internal mutating func reconcileAutomaticMediaVisibility() -> Effect<AppFeature.Action> {
-		// Runs for every action, so it looks up only the media's tabs rather than listing every tab.
+		// Runs for every action. With no media and nothing remembered about any, every step below
+		// leaves the state as it is and sends nothing.
+		guard
+			!media.visibleSources.isEmpty
+			|| !mediaRehostingSources.isEmpty
+			|| !mediaSourceVisibility.isEmpty
+			|| !mediaSurfaces.isEmpty
+			|| !mediaHostWindows.isEmpty
+			|| !fullScreenTransitionWindows.isEmpty
+			|| automaticPagePictureInPicture != nil
+		else { return .none }
+
+		// It looks up only the media's tabs rather than listing every tab.
 		let mediaTabs = Set(media.visibleSources.filter { !$0.isPrivate }.map { $0.id.tabID })
 		mediaRehostingSources.formIntersection(mediaTabs.filter { containsTab($0) || tabsTearingOff.contains($0) })
 
@@ -58,7 +70,13 @@ extension AppFeature.State {
 			let previous = mediaSourceVisibility[source.id]
 			mediaSourceVisibility[source.id] = visible
 
-			if visible, previous != true {
+			// Seen for the first time already floating, its tab showing, isn't coming back to its
+			// tab, which would fold its Picture in Picture away: a site's own button floated it
+			// (Chromium adds a paused or silent video to the media session only as it floats), or
+			// its session's generation changed while it floated (DEV-1386). Leaving the tab and
+			// coming back still does.
+			let isFirstSeenFloating = previous == nil && source.isInPictureInPicture
+			if visible, previous != true, !isFirstSeenFloating {
 				effects.append(.send(.media(.ui(.sourceBecameVisible(source.id)))))
 
 			} else if !visible, previous == true, !shouldQuit, !checkingQuit {
@@ -90,7 +108,7 @@ extension AppFeature.State {
 		else { return nil }
 
 		automaticPagePictureInPicture = nil
-		return .send(.ui(.closePagePictureInPicture(focusesTab: false)))
+		return .send(.pictureInPicture(.ui(.closePagePictureInPicture(focusesTab: false))))
 	}
 
 	/// Nil means a source is moving or its expected native host has not reported yet.
@@ -127,7 +145,9 @@ extension AppFeature.State {
 		for little in littleForSource where little.viewer.tab?.id == id && !little.isCommandOnly {
 			hosts.insert(little.id)
 		}
-		for peek in peeksForSource where peek.viewer.tab?.id == id && hasMediaHost(peek.source.windowID) {
+
+		// A parked Peek shows nothing: its media is a background tab's (DEV-1426).
+		for peek in peeksForSource where peek.viewer.tab?.id == id && !peek.isHidden && hasMediaHost(peek.source.windowID) {
 			hosts.insert(peek.source.windowID)
 		}
 

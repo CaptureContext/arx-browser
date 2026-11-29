@@ -242,7 +242,9 @@ internal struct WorkspaceDatabaseTests {
 	internal func changingOnePreferenceWritesOneRow() async throws {
 		let (database, organization) = try saved()
 		var preferences: BrowserPreferences = Fixture.preferences
-		preferences.grainEnabled = false
+
+		// Whatever the default is: off for a new install since DEV-1408.
+		preferences.grainEnabled.toggle()
 
 		expectNoDifference(
 			try database.save(organization, preferences: preferences),

@@ -39,133 +39,137 @@ internal struct AutomationSignIn {
 	internal init() {}
 
 	internal var body: some ReducerOf<Self> {
-		Pullback(\.automation.signIn.ui.approve) { state, id in
-			guard
-				var record = state.automation.signIn.records[id],
-				record.status == .approvalRequired,
-				!state.automationPrivacyIsLocked
-			else { return .none }
+		CombineReducers(filter: \.automation) {
+			Pullback(\.automation.signIn.ui.approve) { state, id in
+				guard
+					var record = state.automation.signIn.records[id],
+					record.status == .approvalRequired,
+					!state.automationPrivacyIsLocked
+				else { return .none }
 
-			let isCurrent = state.signInSourceIsCurrent(
-				record,
-				engine: engine,
-				strictRevision: true,
-				now: now
-			)
-			guard isCurrent else {
+				let isCurrent = state.signInSourceIsCurrent(
+					record,
+					engine: engine,
+					strictRevision: true,
+					now: now
+				)
+				guard isCurrent else {
+					state.automation.signIn.records[id]?.status = .cancelled
+					return .cancel(id: Monitor.operation(id))
+				}
+
+				let lock = uuid()
+				record.lockID = lock
+				record.status = .securingPrivacy
+				state.automation.signIn.records[id] = record
+				state.automation.signIn.keptClientIDs = [record.clientID]
+				state.automationPreferences.authenticationLockID = lock
+				state.automationPreferences.authenticationTransitionID = lock
+
+				// Withdraw everything already released or in flight. The host also
+				// rechecks the lock before any captured reply leaves the app.
+				let scopes = state.automation.inspectionScopes.values.map(\.id)
+				state.automation.inspectionScopes.removeAll()
+				state.automation.releasedInspections.removeAll()
+				state.automation.batchApprovals.removeAll()
+				var effects: [Effect<Action>] = []
+				for request in Array(state.automation.pending.keys) {
+					effects.append(BrowserAutomation().finish(
+						request,
+						result: .failure(.authenticationProtected),
+						state: &state
+					))
+					effects.append(.cancel(id: request))
+				}
+				return .merge(effects + [
+					.run { [inspection] _ in
+						await MainActor.run {
+							for scope in scopes { inspection.revokeScope(scope) }
+						}
+					},
+					state.saveWorkspace(),
+				])
+			}
+
+			Pullback(\.automation.signIn.event.tick) { state, id in
+				guard var record = state.automation.signIn.records[id], record.isActive
+				else { return .none }
+
+				if record.expiresAt <= now {
+					record.status = .expired
+				} else if !state.signInSourceIsCurrent(record, engine: engine, now: now) {
+					record.status = .cancelled
+				}
+				state.automation.signIn.records[id] = record
+				return record.isActive ? .none : .cancel(id: Monitor.operation(id))
+			}
+
+			Pullback(\.automation.signIn.ui.confirm) { state, id in
+				guard
+					var record = state.automation.signIn.records[id],
+					record.status == .userActionRequired,
+					state.signInSourceIsCurrent(record, engine: engine, now: now)
+				else { return .none }
+
+				record.status = .userConfirmed
+				state.automation.signIn.records[id] = record
+				return .cancel(id: Monitor.operation(id))
+			}
+
+			Pullback(\.automation.signIn.ui.cancel) { state, id in
+				guard state.automation.signIn.records[id]?.isActive == true
+				else { return .none }
+
 				state.automation.signIn.records[id]?.status = .cancelled
 				return .cancel(id: Monitor.operation(id))
 			}
 
-			let lock = uuid()
-			record.lockID = lock
-			record.status = .securingPrivacy
-			state.automation.signIn.records[id] = record
-			state.automation.signIn.keptClientIDs = [record.clientID]
-			state.automationPreferences.authenticationLockID = lock
-			state.automationPreferences.authenticationTransitionID = lock
+			Pullback(\.automation.signIn.ui.keepClient) { state, value in
+				guard state.automationPrivacyIsLocked, state.automation.signIn.resumingLockID == nil
+				else { return .none }
 
-			// Withdraw everything already released or in flight. The host also
-			// rechecks the lock before any captured reply leaves the app.
-			let scopes = state.automation.inspectionScopes.values.map(\.id)
-			state.automation.inspectionScopes.removeAll()
-			state.automation.releasedInspections.removeAll()
-			state.automation.batchApprovals.removeAll()
-			var effects: [Effect<Action>] = []
-			for request in Array(state.automation.pending.keys) {
-				effects.append(BrowserAutomation().finish(
-					request,
-					result: .failure(.authenticationProtected),
-					state: &state
-				))
-				effects.append(.cancel(id: request))
+				let (id, keeps) = value
+				if keeps {
+					state.automation.signIn.keptClientIDs.insert(id)
+				} else {
+					state.automation.signIn.keptClientIDs.remove(id)
+				}
+				return .none
 			}
-			return .merge(effects + [
-				.run { [inspection] _ in
-					await MainActor.run {
-						for scope in scopes { inspection.revokeScope(scope) }
-					}
-				},
-				state.saveWorkspace(),
-			])
-		}
 
-		Pullback(\.event.saveSucceeded) { state, value in
-			let (organization, preferences) = value
-			guard organization == state.workspace, preferences == state.persistedPreferences
-			else { return .none }
+			Pullback(\.automation.signIn.ui.resume) { state in
+				guard
+					state.automationPreferences.authenticationLockID != nil,
+					state.automation.signIn.resumingLockID == nil,
+					!state.automation.signIn.records.values.contains(where: \.isActive)
+				else { return .none }
 
-			let resumeTransitionID = state.automation.signIn.resumeTransitionID
-			let resumed = state.automation.signIn.resumingLockID != nil
-			&& preferences.automation.authenticationLockID == nil
-			&& preferences.automation.authenticationTransitionID == resumeTransitionID
-			guard !resumed
-			else { return finishResume(state: &state) }
-
-			return readiness(state: &state)
-		}
-
-		Pullback(\.event.saveFailed) { state, _ in
-			for (id, record) in state.automation.signIn.records where record.status == .securingPrivacy {
-				state.automation.signIn.records[id]?.status = .cancelled
+				return beginResume(state: &state)
 			}
-			return .none
 		}
 
-		Pullback(\.automation.signIn.event.tick) { state, id in
-			guard var record = state.automation.signIn.records[id], record.isActive
-			else { return .none }
+		CombineReducers(filter: \.event) {
+			Pullback(\.event.saveSucceeded) { state, value in
+				let (organization, preferences) = value
+				guard organization == state.workspace, preferences == state.persistedPreferences
+				else { return .none }
 
-			if record.expiresAt <= now {
-				record.status = .expired
-			} else if !state.signInSourceIsCurrent(record, engine: engine, now: now) {
-				record.status = .cancelled
+				let resumeTransitionID = state.automation.signIn.resumeTransitionID
+				let resumed = state.automation.signIn.resumingLockID != nil
+				&& preferences.automation.authenticationLockID == nil
+				&& preferences.automation.authenticationTransitionID == resumeTransitionID
+				guard !resumed
+				else { return finishResume(state: &state) }
+
+				return readiness(state: &state)
 			}
-			state.automation.signIn.records[id] = record
-			return record.isActive ? .none : .cancel(id: Monitor.operation(id))
-		}
 
-		Pullback(\.automation.signIn.ui.confirm) { state, id in
-			guard
-				var record = state.automation.signIn.records[id],
-				record.status == .userActionRequired,
-				state.signInSourceIsCurrent(record, engine: engine, now: now)
-			else { return .none }
-
-			record.status = .userConfirmed
-			state.automation.signIn.records[id] = record
-			return .cancel(id: Monitor.operation(id))
-		}
-
-		Pullback(\.automation.signIn.ui.cancel) { state, id in
-			guard state.automation.signIn.records[id]?.isActive == true
-			else { return .none }
-
-			state.automation.signIn.records[id]?.status = .cancelled
-			return .cancel(id: Monitor.operation(id))
-		}
-
-		Pullback(\.automation.signIn.ui.keepClient) { state, value in
-			guard state.automationPrivacyIsLocked, state.automation.signIn.resumingLockID == nil
-			else { return .none }
-
-			let (id, keeps) = value
-			if keeps {
-				state.automation.signIn.keptClientIDs.insert(id)
-			} else {
-				state.automation.signIn.keptClientIDs.remove(id)
+			Pullback(\.event.saveFailed) { state, _ in
+				for (id, record) in state.automation.signIn.records where record.status == .securingPrivacy {
+					state.automation.signIn.records[id]?.status = .cancelled
+				}
+				return .none
 			}
-			return .none
-		}
-
-		Pullback(\.automation.signIn.ui.resume) { state in
-			guard
-				state.automationPreferences.authenticationLockID != nil,
-				state.automation.signIn.resumingLockID == nil,
-				!state.automation.signIn.records.values.contains(where: \.isActive)
-			else { return .none }
-
-			return beginResume(state: &state)
 		}
 	}
 
@@ -403,7 +407,7 @@ extension AppFeature.State {
 
 		guard
 			automationWorkspaceIsSynchronized,
-			!settings.isManagingOrganization,
+			!settings.organization.isManagingOrganization,
 			!main.transferInProgress,
 			!main.isClosing,
 			!windows.contains(where: { $0.transferInProgress || $0.isClosing }),
@@ -446,7 +450,7 @@ extension AppFeature.State {
 		strictRevision: Bool = false,
 		now: Date
 	) -> Bool {
-		let clients = automationPreferences.clients
+		let stored = automationPreferences.clients.first { $0.id == record.clientID }
 		guard
 			automationWorkspaceIsSynchronized,
 			record.expiresAt > now,
@@ -454,7 +458,9 @@ extension AppFeature.State {
 			!shouldQuit,
 			!checkingQuit,
 			automation.sessions[record.sessionID] == record.clientID,
-			let client = clients.first(where: { $0.id == record.clientID }),
+
+			// Under the preset of the profile the sign-in is in (DEV-1428).
+			let client = stored.map({ automationClient($0, in: record.profileID) }),
 			client.allowsRead,
 			client.allowsSignIn,
 			client.grantRevision == record.grantRevision,

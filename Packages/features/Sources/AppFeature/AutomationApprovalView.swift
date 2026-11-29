@@ -426,10 +426,9 @@ internal struct AutomationApprovalView: View {
 			&& ($0.request.operation.mutationID != nil || $0.request.operation.isBatch)
 		}
 
-		let clients = store.automationPreferences.clients
 		guard
 			let pending,
-			let client = clients.first(where: { $0.id == pending.request.clientID })
+			let client = store.state.automationClient(for: pending.request)
 		else { return nil }
 
 		return (pending, client)
@@ -490,6 +489,7 @@ extension AutomationCommand.Action {
 		case .back: String.localized(.appUI.automation.back)
 		case .forward: String.localized(.appUI.automation.forward)
 		case .stop: String.localized(.appUI.automation.stop)
+		case .setPageEngine: String.localized(.appUI.automation.setPageEngine)
 		case .pinTab: String.localized(.appUI.automation.pinTab)
 		case .unpinTab: String.localized(.appUI.automation.unpinTab)
 		case .moveTab: String.localized(.appUI.automation.moveTab)

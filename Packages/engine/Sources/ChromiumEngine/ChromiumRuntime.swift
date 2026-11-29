@@ -220,6 +220,9 @@ public final class ChromiumRuntime {
 	/// withdraws it: the engine's own withdrawal arrives after the page is gone.
 	private var hostedPromptPages: Set<UInt64> = []
 	private var onReady: (@MainActor (ChromiumRuntime) -> Void)?
+
+	/// Called once as the engine begins loading profiles, before `onReady`.
+	private var beforeProfiles: (@MainActor () -> Void)?
 	private var gestureFixtureEnabled: Bool = false
 
 	/// Loads an Arx-built Helium framework executable, never an Ardia or stock Helium binary.
@@ -296,6 +299,7 @@ public final class ChromiumRuntime {
 		gestureFixtureForTesting: Bool = false,
 		extensionInstallFixtureForTesting: Bool = false,
 		webstoreFixtureOriginForTesting: URL? = nil,
+		beforeProfiles: (@MainActor () -> Void)? = nil,
 		onReady: @escaping @MainActor (ChromiumRuntime) -> Void
 	) throws -> Int32 {
 		guard state == .idle else { throw ChromiumError.alreadyStarted }
@@ -341,6 +345,15 @@ public final class ChromiumRuntime {
 
 		state = .starting
 		self.onReady = onReady
+		if let beforeProfiles, let setHandler = optionalExports.setBeforeProfilesHandler {
+			self.beforeProfiles = beforeProfiles
+			setHandler({ context in
+				MainActor.assumeIsolated {
+					guard let context else { return }
+					Unmanaged<ChromiumRuntime>.fromOpaque(context).takeUnretainedValue().didReachProfiles()
+				}
+			}, Unmanaged.passUnretained(self).toOpaque())
+		}
 		self.gestureFixtureEnabled = gestureFixtureForTesting
 		extensionBridge.configure(
 			enabled: enableExtensions,
@@ -359,6 +372,7 @@ public final class ChromiumRuntime {
 				}
 			},
 			stopping: { context in
+				EngineQuitSignposts.stopping()
 				MainActor.assumeIsolated {
 					guard let context else { return }
 					Unmanaged<ChromiumRuntime>.fromOpaque(context).takeUnretainedValue().finish()
@@ -1143,6 +1157,16 @@ public final class ChromiumRuntime {
 
 		return api.run(executable.path, profileDirectory.path, &callbacks)
 	}
+
+	internal func didReachProfiles() {
+		let beforeProfiles = beforeProfiles
+		self.beforeProfiles = nil
+		beforeProfiles?()
+	}
+
+	/// Whether this engine calls `run`'s `beforeProfiles`, so the app can open its window ahead of
+	/// the engine.
+	public var supportsBeforeProfiles: Bool { optionalExports.setBeforeProfilesHandler != nil }
 
 	internal func didBecomeReady() {
 		state = .running
@@ -3645,6 +3669,28 @@ public final class ChromiumRuntime {
 		)
 	}
 
+	/// What an extension's page may show: one of its own pages; or, from the extension's own
+	/// `tabs.create` or `windows.create` call, a web address, such as an identity provider's
+	/// sign-in page (1Password's Google sign-in). Never with credentials in it.
+	internal static func adoptsExtensionTarget(
+		_ parts: URLComponents,
+		extensionID: String,
+		fromExtensionCall: Bool
+	) -> Bool {
+		guard parts.user == nil, parts.password == nil else { return false }
+
+		switch parts.scheme?.lowercased() {
+		case "chrome-extension":
+			return parts.host == extensionID && parts.port == nil
+
+		case "http", "https":
+			return fromExtensionCall && parts.host?.isEmpty == false
+
+		default:
+			return false
+		}
+	}
+
 	private func adoptExtensionOptions(
 		request: UInt64?,
 		profileKey: String,
@@ -3663,11 +3709,7 @@ public final class ChromiumRuntime {
 			target.utf8.count <= 32_768,
 			let url = URL(string: target, encodingInvalidCharacters: false),
 			let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
-			parts.scheme == "chrome-extension",
-			parts.host == extensionID,
-			parts.user == nil,
-			parts.password == nil,
-			parts.port == nil,
+			Self.adoptsExtensionTarget(parts, extensionID: extensionID, fromExtensionCall: request == nil),
 			ChromiumExtension.validID(extensionID),
 			request.map({
 				extensionBridge.consumeOptionsOffer(request: $0, profileKey: profileKey, extensionID: extensionID)
@@ -4188,6 +4230,10 @@ public final class ChromiumRuntime {
 		finishedLinkDownloads.removeAll()
 		linkDownloadHolds.removeAll()
 		onReady = nil
+		if beforeProfiles != nil {
+			beforeProfiles = nil
+			optionalExports.setBeforeProfilesHandler?(nil, nil)
+		}
 		state = .stopped
 	}
 

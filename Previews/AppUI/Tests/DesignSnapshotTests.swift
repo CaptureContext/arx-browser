@@ -54,7 +54,7 @@ internal struct DesignSnapshotTests {
 				DesignSnapshotSidebar(
 					library: .init(
 						isOpen: true,
-						progress: .constant(1),
+						progress: 1,
 						sections: [.media, .downloads, .spaces, .archive],
 						selection: .downloads,
 						setOpen: { _ in },
@@ -126,7 +126,7 @@ internal struct DesignSnapshotTests {
 				DesignSnapshotSidebar(
 					library: .init(
 						isOpen: false,
-						progress: .constant(0.5),
+						progress: 0.5,
 						sections: [.media, .downloads, .spaces, .archive],
 						selection: .downloads,
 						setOpen: { _ in },
@@ -275,7 +275,7 @@ internal struct SidebarLayoutRenderingTests {
 			DesignSnapshotSidebar(
 				library: .init(
 					isOpen: false,
-					progress: .constant(0),
+					progress: 0,
 					sections: [.media, .downloads, .spaces, .archive],
 					selection: .downloads,
 					setOpen: { _ in },

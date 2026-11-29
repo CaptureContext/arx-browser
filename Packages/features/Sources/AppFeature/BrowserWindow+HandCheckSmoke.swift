@@ -14,7 +14,7 @@ extension BrowserWindow {
 			if environment[HandCheckSmoke.environmentKey] != nil {
 				failed = true
 				FileHandle.standardError.write(Data("ARX_HAND_CHECK_SMOKE_FAILED: setup: unknown phase or no disposable profile\n".utf8))
-				store.send(.ui(.quit))
+				store.send(.quit(.ui(.quit)))
 			}
 			return
 		}
@@ -61,7 +61,7 @@ extension BrowserWindow {
 				FileHandle.standardError.write(Data("ARX_HAND_CHECK_SMOKE_FAILED: \(current): \(error)\n".utf8))
 			}
 			fflush(stdout)
-			store.send(.ui(.quit))
+			store.send(.quit(.ui(.quit)))
 		}
 	}
 }

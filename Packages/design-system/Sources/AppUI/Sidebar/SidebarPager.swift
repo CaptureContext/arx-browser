@@ -158,8 +158,14 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 	/// choose the space already selected, so they never count.
 	private let spaceReselections: Int
 
+	/// Counts New Space, which opens the Create a Space page (DEV-1423).
+	private let spaceCreationRequests: Int
+
 	/// Where the window's background reads which spaces the sidebar stands between (DEV-1310).
 	private let reveal: SidebarSpaceReveal?
+
+	/// A row to scroll into view, handed only to its own space's page.
+	private let rowReveal: SidebarScrollReveal?
 
 	/// A space's appearance over its profile's, which its page takes on while another space is
 	/// selected; nil leaves every page the window's.
@@ -214,9 +220,18 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 	@SwiftUI.State
 	private var favoritesBridges: SidebarLayerBridges
 
+	/// Shut while the Library covers the spaces or slides over them (DEV-1405).
+	@SwiftUI.State
+	private var previewGate: SidebarHoverPreviewGate
+
 	/// The pinned URL bar's height, which every space's rows start under.
 	@SwiftUI.State
 	private var urlBarHeight: CGFloat
+
+	/// The footer's height: the media stack and the space switcher, which float over the pages'
+	/// bottom (`SidebarFooterInset`).
+	@SwiftUI.State
+	private var footerHeight: CGFloat = 0
 
 	/// Once anything has been pinned anywhere, the hint has done its job for good.
 	@AppStorage("sidebar.hasPinnedItem")
@@ -241,7 +256,9 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 		canRenameSpaces: Bool = true,
 		spaceCreation: SidebarSpaceCreation? = nil,
 		spaceReselections: Int = 0,
+		spaceCreationRequests: Int = 0,
 		reveal: SidebarSpaceReveal? = nil,
+		rowReveal: SidebarScrollReveal? = nil,
 		spaceAppearance: ((UUID) -> AppearanceOverride?)? = nil,
 		onSelectSpace: @escaping (UUID) -> Void,
 		onRevealSpace: @escaping (_ spaceID: UUID?, _ isLanding: Bool) -> Void = { _, _ in },
@@ -253,7 +270,9 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 		self.spaces = spaces
 		self.space = space
 		self.spaceReselections = spaceReselections
+		self.spaceCreationRequests = spaceCreationRequests
 		self.reveal = reveal
+		self.rowReveal = rowReveal
 		self.spaceAppearance = spaceAppearance
 		self.selectedSpaceID = selectedSpaceID
 		self.onSelectSpace = onSelectSpace
@@ -272,7 +291,7 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 		self.spaceCreation = spaceCreation
 		let track: SidebarTrack = .init(
 			spaceIndex: spaces.firstIndex { $0.id == selectedSpaceID } ?? 0,
-			libraryProgress: library?.progress.wrappedValue ?? 0,
+			libraryProgress: library?.motion.untrackedProgress ?? 0,
 			pageCount: spaces.count,
 			pageWidth: BrowserMetrics.Library.minimumWidth,
 			libraryWidth: BrowserMetrics.Library.minimumWidth,
@@ -292,6 +311,9 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 		self._scrollMemory = .init(initialValue: .init())
 		self._pagesBridge = .init(initialValue: .init())
 		self._favoritesBridges = .init(initialValue: .init())
+		self._previewGate = .init(initialValue: .init(
+			isShut: library?.isOpen == true || (library?.motion.untrackedProgress ?? 0) > 0
+		))
 		self._urlBarHeight = .init(initialValue: 0)
 	}
 
@@ -343,8 +365,8 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 			spacesLayer
 				.frame(width: widths.base)
 				.frame(maxWidth: .infinity, alignment: .leading)
-				.modifier(SidebarLibraryTransition(
-					progress: libraryProgress,
+				.modifier(SidebarLibraryMotionTransition(
+					motion: library?.motion,
 					range: 0...0.5,
 					travel: BrowserMetrics.Library.spacesTravel,
 					hiddenScale: BrowserMetrics.Library.spacesHiddenScale,
@@ -352,11 +374,15 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 					reducesMotion: reduceMotion
 				))
 				.allowsHitTesting(!isLibraryOpen)
-				.siteIconsShown(libraryProgress < 1)
+				.modifier(SidebarLibrarySiteIcons(motion: library?.motion, hiddenWhen: .open))
 				.environment(\.sidebarAcceptsDrops, acceptsDrops && !isLibraryOpen)
 
 				// The Library's Spaces page shows the same tabs; only the surface on screen opens a picker.
 				.environment(\.sidebarPresentsTabIconPicker, !isLibraryOpen)
+
+				// The rows under the Library still hear the pointer, in hosting views of their
+				// own that hit-testing here doesn't reach (DEV-1405).
+				.environment(\.sidebarHoverPreviewGate, previewGate)
 				.accessibilityHidden(isLibraryOpen)
 
 			// Always mounted, so the first frame of a swipe has nothing to build.
@@ -367,9 +393,13 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 						SidebarLibraryPage(library: library, panel: libraryPanel)
 
 							// Its panel stays mounted while the Library is shut.
-							.siteIconsShown(libraryProgress > 0)
+							.modifier(SidebarLibrarySiteIcons(motion: library.motion, hiddenWhen: .shut))
 							.frame(width: libraryWidth)
-							.offset(x: (libraryProgress - 1) * libraryWidth)
+							.modifier(SidebarLibraryOffset(
+								motion: library.motion,
+								start: .init(width: -libraryWidth, height: 0),
+								travel: .init(width: libraryWidth, height: 0)
+							))
 					}
 					.allowsHitTesting(library.isOpen)
 					.environment(\.sidebarAcceptsDrops, acceptsDrops && library.isOpen)
@@ -381,7 +411,7 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 			// Above both layers: the window controls keep their place across the transition.
 			SidebarToolbar(
 				navigation: navigation,
-				libraryProgress: libraryProgress,
+				libraryMotion: library?.motion,
 				isLibraryOpen: isLibraryOpen,
 				profileName: spaces.first { $0.id == selectedSpaceID }?.profileName,
 				profileMenu: profileMenu.map { menu in { [selectedSpaceID] in menu(selectedSpaceID) } }
@@ -430,7 +460,9 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 				track.present(spaceIndex: placement.index, isLibraryOpen: placement.isLibraryOpen)
 			}
 		}
+		.modifier(SidebarLibraryCover(motion: library?.motion, isOpen: isLibraryOpen, gate: previewGate))
 		.onChange(of: spaceReselections) { track.closeCreation() }
+		.onChange(of: spaceCreationRequests) { track.openCreation() }
 		.onChange(of: activeSpaceID, initial: true) { _, id in activeSpace.id = id }
 		.task(id: SidebarMountRequest(selected: selectedSpaceID, spaces: spaces.map(\.id))) { [mounts, track] in
 			await Self.mount(
@@ -492,8 +524,6 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 		}
 	}
 
-	private var libraryProgress: CGFloat { library?.progress.wrappedValue ?? 0 }
-
 	private var libraryWidth: CGFloat { widths.expanded ?? BrowserMetrics.Library.minimumWidth }
 
 	private var isLibraryOpen: Bool { library?.isOpen == true }
@@ -554,25 +584,44 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 		onRevealSpace(spaces[index].id, true)
 	}
 
-	private func setLibraryProgress(_ progress: CGFloat) {
-		guard library?.progress.wrappedValue != progress else { return }
+	private func setLibraryProgress(
+		_ progress: CGFloat,
+		isAtRest: Bool
+	) {
+		guard let motion = library?.motion else { return }
 		var transaction = Transaction()
 		transaction.disablesAnimations = true
 		withTransaction(transaction) {
-			library?.progress.wrappedValue = progress
+			motion.set(progress, isAtRest: isAtRest)
 		}
 	}
 
 	private var spacesLayer: some View {
 		VStack(spacing: 0) {
 			Color.clear.frame(height: BrowserMetrics.Toolbar.height)
+
+			// The footer floats over the pages' bottom rather than taking height from them. The
+			// pages live in a hosting view of their own that takes its size at once, so a footer
+			// growing or shrinking under an animation, as the media stack does on hover, made the
+			// rows jump to where they'd end up. Each page follows the footer frame by frame instead.
 			pages
-			footer
-				.environment(\.sidebarSpaceSlide, .init(driver: track, spaces: spaces.map(\.id)))
-				.background {
-					// Rows scrolling down under the footer get the same progressive edge as under
-					// the header, from the bottom (DEV-826).
-					SidebarFooterEdge(edges: footerEdge)
+
+			// A row of no height the footer draws up from, over the pages' bottom. An overlay on
+			// the whole stack would sit in front of the pages' drop destinations.
+			Color.clear
+				.frame(height: 0)
+				.overlay(alignment: .bottom) {
+					footer
+						.environment(\.sidebarSpaceSlide, .init(driver: track, spaces: spaces.map(\.id)))
+
+						// The space picker there follows a swipe as the window's background does.
+						.environment(\.sidebarSpaceReveal, reveal)
+						.background {
+							// Rows scrolling down under the footer get the same progressive edge as
+							// under the header, from the bottom (DEV-826).
+							SidebarFooterEdge(edges: footerEdge)
+						}
+						.onGeometryChange(for: CGFloat.self, of: \.size.height) { footerHeight = $0 }
 				}
 				.zIndex(1)
 		}
@@ -699,6 +748,9 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 			let pinnedHeights: [CGFloat] = spaces.indices.map(pinnedHeight(ofSpaceAt:))
 			let showsPinnedHint: Bool = !hasPinnedItem
 			let pageHeight: CGFloat = geometry.size.height
+			let footerHeight: CGFloat = footerHeight
+			let rowReveal: SidebarScrollReveal? = rowReveal
+			let footerAnimation: Animation? = reduceMotion ? nil : SidebarFooterInset.animation
 			let drags: SidebarPagerDrags = drags
 			let mounts: SidebarPagerMounts = mounts
 			let scrollMemory: SidebarScrollMemory = scrollMemory
@@ -729,6 +781,7 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 							isNewTabPending: isNewTabPending && space.id == selectedSpaceID,
 							canClearTabs: canClearTabs,
 							pinnedHeight: pinnedHeights[index],
+							rowReveal: rowReveal?.spaceID == space.id ? rowReveal : nil,
 							spaceMenu: spaceMenu.map { menu in { menu(space.id) } },
 							showsPinnedHint: showsPinnedHint,
 							canRenameSpace: canRenameSpaces,
@@ -738,6 +791,7 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 					}
 					.environment(\.sidebarDragOrigin, .init(drags: drags, spaceID: space.id))
 					.environment(\.sidebarScrollSlot, .init(memory: scrollMemory, spaceID: space.id))
+					.animation(footerAnimation) { $0.modifier(SidebarFooterInset(inset: footerHeight)) }
 					.frame(width: pageWidth, height: pageHeight)
 					.transformPreference(SidebarFooterOverlapKey.self) { overlap in
 						if !isActive(space) { overlap = 0 }
@@ -763,6 +817,7 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 							onCancel: { track.closeCreation() }
 						)
 					}
+					.animation(footerAnimation) { $0.modifier(SidebarFooterInset(inset: footerHeight)) }
 					.frame(width: pageWidth, height: pageHeight)
 					.accessibilityHidden(!track.isCreationOpen)
 					.allowsHitTesting(track.isCreationOpen)
@@ -780,7 +835,7 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 				favorites(
 					group,
 					pageWidth: pageWidth,
-					availableHeight: geometry.size.height
+					availableHeight: max(0, geometry.size.height - footerHeight)
 				)
 			}
 
@@ -826,6 +881,27 @@ extension SidebarPager where LibraryPanel == EmptyView {
 
 /// The progressive edge over the pager's footer, as strong as the active space's rows have
 /// scrolled under it.
+/// A page's room above the footer, which floats over the pages' bottom. Animatable, so a footer
+/// that grows or shrinks under an animation moves the page's bottom edge with it frame by frame,
+/// and a list scrolled to its end follows rather than jumping to where it'll end up.
+///
+/// The page's sidebar clips its rows at its own frame, so they end at that edge.
+internal struct SidebarFooterInset: ViewModifier, Animatable {
+	/// The media stack's own animation, so the page's edge keeps step with it.
+	internal static let animation: Animation = SidebarMediaMotion.animation
+
+	internal var inset: CGFloat
+
+	internal nonisolated var animatableData: CGFloat {
+		get { inset }
+		set { inset = newValue }
+	}
+
+	internal func body(content: Content) -> some View {
+		content.padding(.bottom, inset)
+	}
+}
+
 private struct SidebarFooterEdge: View {
 	private let edges: SidebarScrollEdges
 
@@ -842,5 +918,48 @@ private struct SidebarFooterEdge: View {
 		)
 		.padding(.top, -SidebarScrollEdgeMetrics.overhang)
 		.opacity(edges.footer)
+	}
+}
+
+/// Shows site icons except while the Library's slide is at `hiddenWhen`. The pager's body never
+/// reads the slide, so neither its frames nor its ends run it (29 Nov 2026).
+private struct SidebarLibrarySiteIcons: ViewModifier {
+	private let motion: SidebarLibraryMotion?
+	private let hiddenWhen: SidebarLibraryMotion.Phase
+
+	fileprivate init(
+		motion: SidebarLibraryMotion?,
+		hiddenWhen: SidebarLibraryMotion.Phase
+	) {
+		self.motion = motion
+		self.hiddenWhen = hiddenWhen
+	}
+
+	fileprivate func body(content: Content) -> some View {
+		content.siteIconsShown((motion?.phase ?? .shut) != hiddenWhen)
+	}
+}
+
+/// Shuts the hover previews of the rows under the Library while it's open or anywhere on its
+/// way over them (DEV-1405).
+private struct SidebarLibraryCover: ViewModifier {
+	private let motion: SidebarLibraryMotion?
+	private let isOpen: Bool
+	private let gate: SidebarHoverPreviewGate
+
+	fileprivate init(
+		motion: SidebarLibraryMotion?,
+		isOpen: Bool,
+		gate: SidebarHoverPreviewGate
+	) {
+		self.motion = motion
+		self.isOpen = isOpen
+		self.gate = gate
+	}
+
+	fileprivate func body(content: Content) -> some View {
+		content.onChange(of: isOpen || (motion?.phase ?? .shut) != .shut, initial: true) { _, covers in
+			gate.isShut = covers
+		}
 	}
 }

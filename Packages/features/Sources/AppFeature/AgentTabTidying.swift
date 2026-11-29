@@ -30,89 +30,95 @@ internal struct AgentTabTidying {
 	}
 
 	internal var body: some ReducerOf<Self> {
-		Pullback(\.startAgentTabs) { state in
-			guard state.automation.agentTabsEnabled else { return .none }
-			state.trackAgentTabs()
-			return .run { [clock] send in
-				for await _ in clock.timer(interval: Self.interval) {
-					await send(.tidyAgentTabs)
+		CombineReducers(filter: \.automation) {
+			Pullback(\.automation.startAgentTabs) { state in
+				guard state.automation.agentTabsEnabled else { return .none }
+				state.trackAgentTabs()
+				return .run { [clock] send in
+					for await _ in clock.timer(interval: Self.interval) {
+						await send(.automation(.tidyAgentTabs))
+					}
 				}
+				.cancellable(id: Cancellation.ticker, cancelInFlight: true)
 			}
-			.cancellable(id: Cancellation.ticker, cancelInFlight: true)
-		}
 
-		Pullback(\.tidyAgentTabs) { state in
-			guard state.automation.agentTabsEnabled else { return .none }
-			state.trackAgentTabs()
+			Pullback(\.automation.tidyAgentTabs) { state in
+				guard state.automation.agentTabsEnabled else { return .none }
+				state.trackAgentTabs()
 
-			// A tab the person pinned or renamed is theirs from then on. One the agent pinned or
-			// renamed itself, through MCP, stays the agent's while it's as the agent left it: the
-			// sweep can't tell who pinned, and an agent's own pin lost its client a minute later
-			// (engine batch 8's AutomationSmoke, organization.moveFolder).
-			let adopted = state.automation.agentTabs.compactMap { id, record -> BrowserCore.Tab.ID? in
-				guard let tab = state.workspace.tabs[id: id] else { return nil }
+				// A tab the person pinned or renamed is theirs from then on. One the agent pinned or
+				// renamed itself, through MCP, stays the agent's while it's as the agent left it: the
+				// sweep can't tell who pinned, and an agent's own pin lost its client a minute later
+				// (engine batch 8's AutomationSmoke, organization.moveFolder).
+				let adopted = state.automation.agentTabs.compactMap { id, record -> BrowserCore.Tab.ID? in
+					guard let tab = state.workspace.tabs[id: id] else { return nil }
 
-				return state.isPersonsOrganization(tab, record: record) ? id : nil
-			}
-			let adopting = state.keepAgentTabs(adopted)
-
-			// A tab in use counts no unused time: its delay starts when the use ends.
-			let inUse = state.agentTabsInUse
-			for id in state.automation.agentTabs.keys {
-				if inUse.contains(id) {
-					state.automation.agentTabs[id]?.idle = .zero
-				} else {
-					state.automation.agentTabs[id]?.idle += Self.interval
+					return state.isPersonsOrganization(tab, record: record) ? id : nil
 				}
-			}
-			guard let delay = state.automationPreferences.agentTabCleanup.delay else { return adopting }
+				let adopting = state.keepAgentTabs(adopted)
 
-			let due = state.automation.agentTabs
-				.filter { id, tab in tab.idle >= delay && state.isTidyable(id) }
-				.mapValues(\.uses)
-			guard !due.isEmpty else { return adopting }
-
-			// Each looked at starts over: one that stays waits a whole delay before the next look.
-			for id in due.keys { state.automation.agentTabs[id]?.idle = .zero }
-			let policy = state.automation.agentTabsPolicy
-			return .merge(adopting, .run { [engine] send in
-				var drafted: Set<BrowserCore.Tab.ID> = []
-				for id in due.keys where await Self.holdsDraft(id, engine: engine) {
-					drafted.insert(id)
+				// A tab in use counts no unused time: its delay starts when the use ends.
+				let inUse = state.agentTabsInUse
+				for id in state.automation.agentTabs.keys {
+					if inUse.contains(id) {
+						state.automation.agentTabs[id]?.idle = .zero
+					} else {
+						state.automation.agentTabs[id]?.idle += Self.interval
+					}
 				}
-				await send(.automation(.event(.agentTabsChecked(due, drafted: drafted, policy: policy))))
-			})
-		}
+				guard let delay = state.automationPreferences.agentTabCleanup.delay else { return adopting }
 
-		Pullback(\.automation.event.agentTabsChecked) { state, value in
-			let (due, drafted, policy) = value
+				let due = state.automation.agentTabs
+					.filter { id, tab in tab.idle >= delay && state.isTidyable(id) }
+					.mapValues(\.uses)
+				guard !due.isEmpty else { return adopting }
 
-			// Only those still due go: one picked, kept, shown or used meanwhile stays, and so
-			// does everything once Settings' delay changed.
-			guard
-				policy == state.automation.agentTabsPolicy,
-				state.automationPreferences.agentTabCleanup.delay != nil
-			else { return .none }
-			let tidied = due.filter { id, uses in
-				!drafted.contains(id) && state.isTidyable(id, unusedSince: uses)
+				// Each looked at starts over: one that stays waits a whole delay before the next look.
+				for id in due.keys { state.automation.agentTabs[id]?.idle = .zero }
+				let policy = state.automation.agentTabsPolicy
+				return .merge(adopting, .run { [engine] send in
+					var drafted: Set<BrowserCore.Tab.ID> = []
+					for id in due.keys where await Self.holdsDraft(id, engine: engine) {
+						drafted.insert(id)
+					}
+					await send(.automation(.event(.agentTabsChecked(due, drafted: drafted, policy: policy))))
+				})
 			}
-			guard !tidied.isEmpty else { return .none }
 
-			state.automation.agentTabsArchiving.merge(tidied) { _, new in new }
-			return .send(.main(.archiveInactiveTabs(Array(tidied.keys))))
+			Pullback(\.automation.event.agentTabsChecked) { state, value in
+				let (due, drafted, policy) = value
+
+				// Only those still due go: one picked, kept, shown or used meanwhile stays, and so
+				// does everything once Settings' delay changed.
+				guard
+					policy == state.automation.agentTabsPolicy,
+					state.automationPreferences.agentTabCleanup.delay != nil
+				else { return .none }
+				let tidied = due.filter { id, uses in
+					!drafted.contains(id) && state.isTidyable(id, unusedSince: uses)
+				}
+				guard !tidied.isEmpty else { return .none }
+
+				state.automation.agentTabsArchiving.merge(tidied) { _, new in new }
+				return .send(.main(.archiveInactiveTabs(Array(tidied.keys))))
+			}
+
+			Pullback(\.automation.ui.agentTabCleanup) { state, cleanup in
+				guard state.automationPreferences.agentTabCleanup != cleanup else { return .none }
+				state.automationPreferences.agentTabCleanup = cleanup
+
+				// Decisions taken under the old delay are dropped.
+				state.automation.agentTabsPolicy &+= 1
+				state.automation.agentTabsArchiving = [:]
+				return state.saveWorkspace()
+			}
+
+			Pullback(\.automation.event.agentTabKept) { state, id in
+				state.keepAgentTab(id)
+			}
 		}
 
-		Pullback(\.automation.ui.agentTabCleanup) { state, cleanup in
-			guard state.automationPreferences.agentTabCleanup != cleanup else { return .none }
-			state.automationPreferences.agentTabCleanup = cleanup
-
-			// Decisions taken under the old delay are dropped.
-			state.automation.agentTabsPolicy &+= 1
-			state.automation.agentTabsArchiving = [:]
-			return state.saveWorkspace()
-		}
-
-		Pullback(\.main.delegate.keepAgentTab) { state, id in
+		WindowDelegate(\.keepAgentTab) { state, _, id in
 			state.keepAgentTab(id)
 		}
 
@@ -124,21 +130,9 @@ internal struct AgentTabTidying {
 		}
 
 		Pullback(\.windows) { state, action in
-			switch action {
-			case let .element(_, .delegate(.keepAgentTab(id))):
-				return state.keepAgentTab(id)
-
-			case let .element(_, .sidebar(.ui(.sidebar(action)))):
-				guard let id = state.pickedAgentTab(action) else { return .none }
-				return .send(.automation(.event(.agentTabKept(id))))
-
-			default:
-				return .none
-			}
-		}
-
-		Pullback(\.automation.event.agentTabKept) { state, id in
-			state.keepAgentTab(id)
+			guard case let .element(_, .sidebar(.ui(.sidebar(action)))) = action else { return .none }
+			guard let id = state.pickedAgentTab(action) else { return .none }
+			return .send(.automation(.event(.agentTabKept(id))))
 		}
 	}
 

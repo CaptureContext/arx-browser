@@ -35,7 +35,7 @@ internal struct MigrationClearingTests {
 
 		state.onboarding = nil
 		let store = fixture.store(state)
-		await store.send(.ui(.openOnboardingStep(.migration)))
+		await store.send(.onboardingHost(.ui(.openOnboardingStep(.migration))))
 		#expect(store.state.onboarding?.existingData == nil)
 		await store.send(.onboarding(.page(.migration(.ui(.importData)))))
 		#expect(store.state.onboarding?.page.migration?.migration?.existingData == nil)
@@ -114,7 +114,7 @@ internal struct MigrationClearingTests {
 			.init(profileNames: ["Work", "Home"], spaceCount: 2, tabCount: 2)
 		)
 
-		state.settings.retirementAvailable = false
+		state.settings.organization.retirementAvailable = false
 		#expect(state.migrationExistingData == nil)
 	}
 
@@ -125,7 +125,7 @@ internal struct MigrationClearingTests {
 		state.onboarding = nil
 		let store = fixture.store(state)
 
-		await store.send(.ui(.openOnboardingStep(.migration)))
+		await store.send(.onboardingHost(.ui(.openOnboardingStep(.migration))))
 		let existing = MigrationAssistantFeature.ExistingData(profileNames: ["Work", "Home"], spaceCount: 2, tabCount: 2)
 		expectNoDifference(store.state.onboarding?.existingData, existing)
 		expectNoDifference(store.state.onboarding?.page.migration?.existingData, existing)
@@ -209,7 +209,7 @@ internal struct MigrationClearingTests {
 		await store.receive(\.migrationClearing.approved)
 		await store.send(fixture.saved(store))
 		try await fixture.waitForRetirement()
-		await store.send(.ui(.closeOnboarding))
+		await store.send(.onboardingHost(.ui(.closeOnboarding)))
 		#expect(store.state.onboarding != nil)
 		#expect(store.state.migrationClearing != nil)
 
@@ -218,7 +218,7 @@ internal struct MigrationClearingTests {
 		await store.receive(\.onboarding.page.migration.migration.event.cleared)
 		await store.finish()
 
-		await store.send(.ui(.closeOnboarding))
+		await store.send(.onboardingHost(.ui(.closeOnboarding)))
 		#expect(store.state.onboarding == nil)
 	}
 
@@ -305,7 +305,7 @@ internal struct MigrationClearingTests {
 		// Choosing another space waits until the clear ends, like any change while a profile retires.
 		await store.send(.main(.sidebar(.ui(.spaceSelected(fixture.homeSpace)))))
 		expectNoDifference(store.state.main.sidebar.spaceID, fixture.workSpace)
-		expectNoDifference(store.state.settings.organizationError, String.localized(.appUI.retirement.busy))
+		expectNoDifference(store.state.settings.organization.organizationError, String.localized(.appUI.retirement.busy))
 
 		// Work's page closed and is shown again anyway, as an open already under way would.
 		fixture.closed.removeAll { $0 == fixture.workTab }
@@ -379,7 +379,7 @@ internal struct MigrationClearingTests {
 	internal func onboardingOffersTheClearOnceRetirementTurnsOutDurable() async {
 		let fixture = MigrationClearingFixture()
 		var state = fixture.state()
-		state.settings.retirementAvailable = false
+		state.settings.organization.retirementAvailable = false
 		let destination = state.onboarding?.destination
 		state.onboarding?.updateMigrationTargets(destination: destination, spaceOptions: [], existingData: nil)
 		let store = fixture.store(state)
@@ -403,7 +403,7 @@ internal struct MigrationClearingTests {
 		}
 		let store = fixture.store(state)
 
-		await store.send(.ui(.openImport))
+		await store.send(.onboardingHost(.ui(.openImport)))
 		await store.skipReceivedActions()
 
 		expectNoDifference(store.state.onboarding?.existingData, fixture.existing)
@@ -613,7 +613,7 @@ private final class MigrationClearingFixture {
 		} operation: {
 			AppFeature.State(main: .init(organization: organization, spaceID: workSpace))
 		}
-		state.settings.retirementAvailable = true
+		state.settings.organization.retirementAvailable = true
 		let destination = MigrationDestination(profileID: work, spaceID: workSpace)
 		var page = OnboardingImport.State(destination: destination, existingData: existing)
 		page.migration = .init(

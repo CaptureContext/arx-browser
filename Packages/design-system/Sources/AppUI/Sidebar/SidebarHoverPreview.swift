@@ -282,6 +282,32 @@ internal struct SidebarHoverPreviewOpen: PreferenceKey {
 	}
 }
 
+/// Whether the sidebar's items may open hover previews now (DEV-1405).
+///
+/// While the Library is open or sliding, the spaces' rows, folders and Favorites stay laid out
+/// under it, and the pointer still reaches them: they're in hosting views of their own
+/// (`SidebarSlidLayer`), whose hover tracking hears nothing of the hit-testing the pager turns
+/// off around them or of what's drawn over them. The pager shuts the gate then, which closes a
+/// preview that is open or waiting to open and keeps every other one closed.
+///
+/// An object, read only by an item the pointer is on: an environment value that changed with
+/// the Library would run every row of every mounted space again (DEV-1235).
+@MainActor
+@Observable
+internal final class SidebarHoverPreviewGate {
+	internal var isShut: Bool
+
+	internal init(isShut: Bool = false) {
+		self.isShut = isShut
+	}
+}
+
+extension EnvironmentValues {
+	/// The gate of the sidebar these items are in, or nil where nothing ever covers them.
+	@Entry
+	internal var sidebarHoverPreviewGate: SidebarHoverPreviewGate? = nil
+}
+
 extension View {
 	/// Opens a tab's preview card or a folder's contents after the pointer rests on the item.
 	public func sidebarHoverPreview(
@@ -360,6 +386,30 @@ private enum SidebarHoverPreviewWarmth {
 	}
 }
 
+#if DEBUG
+/// The items the pointer is on, as their hover previews hear it. A test can't see a hover, and
+/// one that expects no preview proves nothing unless the pointer did reach an item (DEV-1405).
+@MainActor
+internal enum SidebarHoverPreviewTrace {
+	internal private(set) static var hovered: Set<SidebarItem.ID> = []
+
+	internal static func hoverChanged(
+		_ id: SidebarItem.ID,
+		_ isHovered: Bool
+	) {
+		if isHovered {
+			hovered.insert(id)
+		} else {
+			hovered.remove(id)
+		}
+	}
+
+	internal static func reset() {
+		hovered = []
+	}
+}
+#endif
+
 /// Watches the pointer over an item and, while it's there or the item's preview is open, mounts
 /// the preview's session behind it. An item nobody points at carries only this: the session's
 /// state, panel anchor and observers were built with every row, which made each row scrolled
@@ -398,7 +448,12 @@ private struct SidebarHoverPreviewModifier: ViewModifier {
 	fileprivate func body(content: Content) -> some View {
 		if let previews, previews.covers(item) {
 			content
-				.onHover { itemHovered = $0 }
+				.onHover { isHovered in
+					itemHovered = isHovered
+					#if DEBUG
+					SidebarHoverPreviewTrace.hoverChanged(item.id, isHovered)
+					#endif
+				}
 				.background {
 					if itemHovered || isOpen {
 						SidebarHoverPreviewSession(
@@ -423,7 +478,7 @@ private struct SidebarHoverPreviewModifier: ViewModifier {
 private struct SidebarHoverPreviewSession: View {
 	private let item: SidebarItem
 	private let selected: Bool
-	private let isSuspended: Bool
+	private let isItemSuspended: Bool
 	private let isItemHovered: Bool
 	private let previews: SidebarHoverPreviews
 	private let isOpen: Binding<Bool>
@@ -431,6 +486,9 @@ private struct SidebarHoverPreviewSession: View {
 
 	@Environment(\.sidebarInteraction)
 	private var interaction
+
+	@Environment(\.sidebarHoverPreviewGate)
+	private var gate
 
 	@SwiftUI.State
 	private var isPresented: Bool
@@ -477,7 +535,7 @@ private struct SidebarHoverPreviewSession: View {
 	) {
 		self.item = item
 		self.selected = selected
-		self.isSuspended = isSuspended
+		self.isItemSuspended = isSuspended
 		self.isItemHovered = isItemHovered
 		self.previews = previews
 		self.isOpen = isOpen
@@ -493,6 +551,12 @@ private struct SidebarHoverPreviewSession: View {
 		self._isTurnedAway = .init(initialValue: false)
 	}
 
+	/// The item is busy, as while it's renamed, or something covers the sidebar's items, as the
+	/// Library does (DEV-1405): the preview closes and stays closed.
+	private var isSuspended: Bool {
+		isItemSuspended || gate?.isShut == true
+	}
+
 	fileprivate var body: some View {
 		Color.clear
 			.allowsHitTesting(false)
@@ -503,6 +567,10 @@ private struct SidebarHoverPreviewSession: View {
 				isPresented: $isPresented,
 				acceptsKeyboard: holdsPointer,
 				keyboard: isInteractive ? keyboard(previews) : (holdsPointer ? calendarKeyboard : nil),
+
+				// A folder's preview hangs from its row's top edge, its search field level with
+				// the folder (29 Nov 2026); a tab's stays centered on its row.
+				alignment: item.isFolder ? .top : .center,
 				// A Live Calendar keeps its card; other previews float as raised glass (DEV-1275).
 				drawsCard: isCalendar,
 				margin: isCalendar ? 0 : SidebarPreviewGlassMetrics.shadowMargin,
@@ -531,7 +599,8 @@ private struct SidebarHoverPreviewSession: View {
 			.onChange(of: isSuspended) { _, suspended in
 
 				// Shift is watched only while the item isn't suspended, such as while it's
-				// being renamed and Shift types a capital letter.
+				// being renamed and Shift types a capital letter. Once it's no longer
+				// suspended, a pointer still on it opens nothing until it comes back.
 				if suspended {
 					dismiss()
 					stopWatchingShift()

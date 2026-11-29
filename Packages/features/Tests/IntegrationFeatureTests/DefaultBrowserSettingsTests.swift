@@ -22,9 +22,9 @@ internal struct DefaultBrowserSettingsTests {
 			$0.defaultBrowser = system.client
 		}
 
-		await store.send(.ui(.checkDefaultBrowser))
-		await store.receive(\.event.defaultBrowserChecked) {
-			$0.defaultBrowser = .otherBrowser("Safari")
+		await store.send(.arx(.ui(.checkDefaultBrowser)))
+		await store.receive(\.arx.event.defaultBrowserChecked) {
+			$0.arx.defaultBrowser = .otherBrowser("Safari")
 		}
 	}
 
@@ -38,18 +38,18 @@ internal struct DefaultBrowserSettingsTests {
 			$0.defaultBrowser = system.client
 		}
 
-		await store.send(.ui(.makeDefaultBrowser)) {
-			$0.isRequestingDefaultBrowser = true
+		await store.send(.arx(.ui(.makeDefaultBrowser))) {
+			$0.arx.isRequestingDefaultBrowser = true
 		}
-		await store.receive(\.event.defaultBrowserRequestFinished, .accepted) {
-			$0.isRequestingDefaultBrowser = false
-			$0.defaultBrowserOutcome = .accepted
-			$0.defaultBrowser = .isDefault
+		await store.receive(\.arx.event.defaultBrowserRequestFinished, .accepted) {
+			$0.arx.isRequestingDefaultBrowser = false
+			$0.arx.defaultBrowserOutcome = .accepted
+			$0.arx.defaultBrowser = .isDefault
 		}
 		#expect(system.requests == [.http])
 
 		// Arx is the default now, so there's nothing left to ask.
-		await store.send(.ui(.makeDefaultBrowser))
+		await store.send(.arx(.ui(.makeDefaultBrowser)))
 		#expect(system.requests == [.http])
 	}
 
@@ -63,15 +63,15 @@ internal struct DefaultBrowserSettingsTests {
 			$0.defaultBrowser = system.client
 		}
 
-		await store.send(.ui(.makeDefaultBrowser)) {
-			$0.isRequestingDefaultBrowser = true
+		await store.send(.arx(.ui(.makeDefaultBrowser))) {
+			$0.arx.isRequestingDefaultBrowser = true
 		}
-		await store.receive(\.event.defaultBrowserRequestFinished, .declined) {
-			$0.isRequestingDefaultBrowser = false
-			$0.defaultBrowserOutcome = .declined
+		await store.receive(\.arx.event.defaultBrowserRequestFinished, .declined) {
+			$0.arx.isRequestingDefaultBrowser = false
+			$0.arx.defaultBrowserOutcome = .declined
 		}
-		await store.receive(\.event.defaultBrowserChecked)
-		#expect(store.state.defaultBrowser == .otherBrowser("Safari"))
+		await store.receive(\.arx.event.defaultBrowserChecked)
+		#expect(store.state.arx.defaultBrowser == .otherBrowser("Safari"))
 	}
 
 	@Test
@@ -84,13 +84,13 @@ internal struct DefaultBrowserSettingsTests {
 			$0.defaultBrowser = system.client
 		}
 
-		await store.send(.ui(.makeDefaultBrowser)) {
-			$0.isRequestingDefaultBrowser = true
+		await store.send(.arx(.ui(.makeDefaultBrowser))) {
+			$0.arx.isRequestingDefaultBrowser = true
 		}
-		await store.receive(\.event.defaultBrowserRequestFinished, .alreadyDefault) {
-			$0.isRequestingDefaultBrowser = false
-			$0.defaultBrowserOutcome = .alreadyDefault
-			$0.defaultBrowser = .isDefault
+		await store.receive(\.arx.event.defaultBrowserRequestFinished, .alreadyDefault) {
+			$0.arx.isRequestingDefaultBrowser = false
+			$0.arx.defaultBrowserOutcome = .alreadyDefault
+			$0.arx.defaultBrowser = .isDefault
 		}
 		#expect(system.requests.isEmpty)
 	}
@@ -106,16 +106,16 @@ internal struct DefaultBrowserSettingsTests {
 
 		// The person made Arx the default in System Settings meanwhile.
 		system.handled = [.http, .https]
-		await store.send(.event(.applicationBecameActive))
-		await store.receive(\.event.defaultBrowserChecked) {
-			$0.defaultBrowser = .isDefault
+		await store.send(.arx(.event(.applicationBecameActive)))
+		await store.receive(\.arx.event.defaultBrowserChecked) {
+			$0.arx.defaultBrowser = .isDefault
 		}
 
 		var requesting: SettingsFeature.State = settings(.otherBrowser(nil))
-		requesting.isRequestingDefaultBrowser = true
+		requesting.arx.isRequestingDefaultBrowser = true
 		let prompting = TestStore(initialState: requesting) { SettingsFeature() }
-		await prompting.send(.event(.applicationBecameActive))
-		await prompting.send(.ui(.makeDefaultBrowser))
+		await prompting.send(.arx(.event(.applicationBecameActive)))
+		await prompting.send(.arx(.ui(.makeDefaultBrowser)))
 	}
 
 	@Test
@@ -126,11 +126,11 @@ internal struct DefaultBrowserSettingsTests {
 			$0.defaultBrowser = .unavailable
 		}
 
-		await store.send(.ui(.checkDefaultBrowser))
-		await store.receive(\.event.defaultBrowserChecked) {
-			$0.defaultBrowser = .unavailable
+		await store.send(.arx(.ui(.checkDefaultBrowser)))
+		await store.receive(\.arx.event.defaultBrowserChecked) {
+			$0.arx.defaultBrowser = .unavailable
 		}
-		await store.send(.ui(.makeDefaultBrowser))
+		await store.send(.arx(.ui(.makeDefaultBrowser)))
 	}
 
 	// MARK: - App activation
@@ -161,11 +161,11 @@ internal struct DefaultBrowserSettingsTests {
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
 		await store.send(.event(.applicationBecameActive))
-		await store.receive(\.settings.event.applicationBecameActive)
+		await store.receive(\.settings.arx.event.applicationBecameActive)
 		await store.receive(\.onboarding.page.defaultBrowser.event.applicationBecameActive)
-		await store.receive(\.settings.event.defaultBrowserChecked)
+		await store.receive(\.settings.arx.event.defaultBrowserChecked)
 		await store.receive(\.onboarding.page.defaultBrowser.event.statusChecked)
-		#expect(store.state.settings.defaultBrowser == .otherBrowser("Safari"))
+		#expect(store.state.settings.arx.defaultBrowser == .otherBrowser("Safari"))
 		#expect(store.state.onboarding?.page.defaultBrowser?.status == .otherBrowser("Safari"))
 	}
 
@@ -190,7 +190,7 @@ internal struct DefaultBrowserSettingsTests {
 
 	private func settings(_ status: DefaultBrowserClient.Status) -> SettingsFeature.State {
 		var state: SettingsFeature.State = .init()
-		state.defaultBrowser = status
+		state.arx.defaultBrowser = status
 		return state
 	}
 }

@@ -384,10 +384,10 @@ public struct OnboardingImport {
 			access
 		}
 		.ifLet(\.migration, action: \.migration) {
-			MigrationAssistantFeature()
+			MigrationAssistantFeature().cached()
 		}
 		.ifLet(\.extensionImport, action: \.extensionImport) {
-			ExtensionImportFeature()
+			ExtensionImportFeature().cached()
 		}
 	}
 

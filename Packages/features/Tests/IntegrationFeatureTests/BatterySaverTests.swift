@@ -18,9 +18,9 @@ internal struct BatterySaverSettingsTests {
 		let store = TestStore(initialState: state) { SettingsFeature() }
 		store.exhaustivity = .off
 
-		await store.send(.ui(.batterySaverMode(.whenUnplugged)))
+		await store.send(.generalPane(.ui(.batterySaverMode(.whenUnplugged))))
 		#expect(store.state.batterySaver == .whenUnplugged)
-		await store.send(.ui(.batterySaverMode(.never)))
+		await store.send(.generalPane(.ui(.batterySaverMode(.never))))
 		#expect(store.state.batterySaver == .never)
 	}
 

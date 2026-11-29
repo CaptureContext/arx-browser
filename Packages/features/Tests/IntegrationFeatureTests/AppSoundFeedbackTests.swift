@@ -45,7 +45,7 @@ internal struct AppSoundFeedbackTests {
 			$0.browserMedia = media(snapshots: snapshots, finishes: false)
 		}
 
-		let watch = store.send(.configureMedia)
+		let watch = store.send(.appMedia(.configureMedia))
 		try await until { reports.value.count == 3 && store.media.snapshot.revision == 3 }
 		expectNoDifference(reports.value, [
 			.init(playsSound: true),
@@ -72,7 +72,7 @@ internal struct AppSoundFeedbackTests {
 			$0.browserMedia = media(snapshots: [[source(tab: tab.id, profile: tab.profileID, playback: .playing)]])
 		}
 
-		await store.send(.configureMedia).finish()
+		await store.send(.appMedia(.configureMedia)).finish()
 		expectNoDifference(reports.value, [.init(playsSound: true), .init()])
 		expectNoDifference(store.tabsMakingSound.playing, [])
 		expectNoDifference(store.tabsMakingSound.inCall, [])
@@ -92,7 +92,7 @@ internal struct AppSoundFeedbackTests {
 			)
 		}
 
-		let observing = store.send(.configureMedia)
+		let observing = store.send(.appMedia(.configureMedia))
 
 		// The report leaves in an effect of its own, so wait for it too.
 		try await until { reports.value == [.init(playsSound: true)] }
@@ -112,7 +112,7 @@ internal struct AppSoundFeedbackTests {
 			$0.browserMedia = media(snapshots: [[source(tab: tab.id, profile: tab.profileID, playback: .playing)]])
 		}
 
-		await store.send(.configureMedia).finish()
+		await store.send(.appMedia(.configureMedia)).finish()
 		expectNoDifference(reports.value, [])
 	}
 
@@ -127,7 +127,7 @@ internal struct AppSoundFeedbackTests {
 			$0.browserMedia.position = { _ in .init(sourceID: nil, isMuted: true) }
 		}
 
-		await store.send(.configureMedia).finish()
+		await store.send(.appMedia(.configureMedia)).finish()
 		expectNoDifference(reports.value, [])
 	}
 
@@ -148,7 +148,7 @@ internal struct AppSoundFeedbackTests {
 			$0.browserDownloads.events = { stream }
 		}
 
-		let ready = store.send(.event(.downloadsReady))
+		let ready = store.send(.appDownloads(.event(.downloadsReady)))
 		continuation.yield(.init(downloads: [download]))
 		download.status = .complete
 		continuation.yield(.init(downloads: [download]))

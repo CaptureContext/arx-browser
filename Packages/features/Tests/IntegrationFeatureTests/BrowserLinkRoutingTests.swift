@@ -215,7 +215,7 @@ internal struct BrowserLinkRoutingTests {
 		let store = Self.store(installed: [], opened: opened)
 
 		await store.send(.browserLinks(.pageLink(Self.request("chrome://extensions"))))
-		await store.receive(\.ui.openExtensions, Self.profile)
+		await store.receive(\.extensions.ui.openExtensions, Self.profile)
 		#expect(store.state.appLinkPrompt == nil)
 		#expect(store.state.browserLinkPrompt == nil)
 		#expect(opened.value.isEmpty)
@@ -261,7 +261,7 @@ internal struct BrowserLinkRoutingTests {
 		await store.receive(\.settings.ui.searchResultChosen)
 
 		await store.send(.browserLinks(.pageLink(Self.request("arc://extensions"))))
-		await store.receive(\.ui.openExtensions, Self.profile)
+		await store.receive(\.extensions.ui.openExtensions, Self.profile)
 		#expect(store.state.appLinkPrompt == nil)
 		#expect(store.state.browserLinkPrompt == nil)
 		#expect(opened.value.isEmpty)
@@ -366,10 +366,10 @@ internal struct BrowserLinkRoutingTests {
 		#expect(store.state.windowIsOpen)
 		#expect(store.state.focusedWindowID == store.state.main.id)
 		#expect(store.state.mediaSourceFocusRequest == focusRequests + 1)
-		await store.receive(\.main.ui.openLibrary, .history)
+		await store.receive(\.main.library.ui.openLibrary, .history)
 
 		await store.send(.browserLinks(.outsideLink(URL(string: "arc://downloads")!)))
-		await store.receive(\.ui.openDownloads, store.state.main.id)
+		await store.receive(\.appDownloads.ui.openDownloads, store.state.main.id)
 	}
 
 	@Test

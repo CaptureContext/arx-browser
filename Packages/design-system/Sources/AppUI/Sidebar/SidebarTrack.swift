@@ -546,6 +546,21 @@ public struct SidebarTrack: Equatable, Sendable {
 		return hasLibrary ? [home - 1] + spaces : spaces
 	}
 
+	/// Opens the Create a Space page from wherever the track stands, as New Space does (DEV-1423):
+	/// past the spaces between, and out of an open Library, in one slide. Returns whether it set
+	/// out; it doesn't where the page isn't offered, and the open page stays as it is.
+	@discardableResult
+	public mutating func openCreation(at time: TimeInterval) -> Bool {
+		guard offersCreation, !isCreationOpen else { return false }
+		let velocity = settling?.velocity(at: time) ?? 0
+
+		// With the Library shut it has no place among the spaces, as when a swipe sets out.
+		if position >= home { home = 0 }
+		isCreationOpen = true
+		settle(to: creationPosition, velocity: velocity, at: time)
+		return true
+	}
+
 	/// Leaves the Create a Space page for the last space, as Cancel and Esc do.
 	public mutating func closeCreation(at time: TimeInterval) {
 		guard isCreationOpen else { return }
@@ -700,7 +715,9 @@ internal final class SidebarTrackDriver: NSObject {
 	internal struct Handlers {
 		internal var isEnabled: Bool
 		internal var reduceMotion: Bool
-		internal var progressChanged: (CGFloat) -> Void
+
+		/// The Library's progress, on every frame it moves, and whether the track is at rest.
+		internal var progressChanged: (_ progress: CGFloat, _ isAtRest: Bool) -> Void
 
 		/// Where the track came to rest, once the spring has settled there.
 		internal var committed: (_ isLibraryOpen: Bool, _ spaceIndex: Int) -> Void
@@ -722,7 +739,7 @@ internal final class SidebarTrackDriver: NSObject {
 		internal init(
 			isEnabled: Bool,
 			reduceMotion: Bool,
-			progressChanged: @escaping (CGFloat) -> Void,
+			progressChanged: @escaping (_ progress: CGFloat, _ isAtRest: Bool) -> Void,
 			committed: @escaping (_ isLibraryOpen: Bool, _ spaceIndex: Int) -> Void,
 			tracked: @escaping (SidebarTrack) -> Void = { _ in },
 			landing: @escaping (SidebarTrack.Stop?) -> Void = { _ in },
@@ -813,8 +830,14 @@ internal final class SidebarTrackDriver: NSObject {
 		let start: TimeInterval = track.settlingStart ?? CACurrentMediaTime()
 		let positions: [CGFloat] = track.landing(from: start, every: Self.landingInterval)
 		awaitsLandingStart = true
+		hasPublishedLanding = false
 		eachSurface { $0.play(positions: positions, every: Self.landingInterval) }
 	}
+
+	/// Whether the display link has already published a position of this landing, as the
+	/// Library's slide and the window follow (26 Nov 2026).
+	@ObservationIgnored
+	private var hasPublishedLanding: Bool = false
 
 	/// Whether a landing has been handed over and the render server hasn't taken it yet.
 	@ObservationIgnored
@@ -822,9 +845,15 @@ internal final class SidebarTrackDriver: NSObject {
 
 	/// The render server has taken the landing: the track's own clock starts from here too, so
 	/// it stands where the layers are drawn when fingers catch it or it comes to rest.
+	///
+	/// Once the display link has published a position of the landing, the clock stays: a busy
+	/// main thread hears of the start late, and starting over from then pulled the Library's slide
+	/// back toward where it began before it finished (26 Nov 2026).
 	internal func landingBegan() {
 		guard awaitsLandingStart else { return }
 		awaitsLandingStart = false
+		guard !hasPublishedLanding else { return }
+
 		track.restartSettling(at: CACurrentMediaTime())
 	}
 
@@ -887,6 +916,12 @@ internal final class SidebarTrackDriver: NSObject {
 
 	/// Whether neither fingers nor the spring are moving the track.
 	internal var isAtRest: Bool { !isTracking && link == nil }
+
+	/// How much of the sidebar shows, from its leading edge: the spaces' width with the Library
+	/// shut, the Library's open, and between them as far as the slide has gone.
+	internal var visibleWidth: CGFloat {
+		track.pageWidth + (track.libraryWidth - track.pageWidth) * track.libraryProgress
+	}
 
 	internal init(track: SidebarTrack) {
 		self.track = track
@@ -1117,6 +1152,18 @@ internal final class SidebarTrackDriver: NSObject {
 		startSettling()
 	}
 
+	/// Slides to the Create a Space page, as New Space asks (DEV-1423): it lands as a swipe past
+	/// the last space does, which shows that space under it and shuts the Library.
+	internal func openCreation() {
+		guard !isTracking, track.openCreation(at: CACurrentMediaTime()) else { return }
+		holdsLanding = false
+		pendingStop = .creation
+		handlers?.landing(.creation)
+		if !isPassingSpaces { isPassingSpaces = true }
+		restartsClock = true
+		startSettling()
+	}
+
 	/// The page asked for its space: the next space added takes the page's place.
 	internal func creationSubmitted() {
 		submittedCreation = true
@@ -1135,6 +1182,7 @@ internal final class SidebarTrackDriver: NSObject {
 	}
 
 	internal func viewLeftWindow() {
+		isTracking = false
 		if holdsLanding {
 			holdsLanding = false
 			handlers?.landing(nil)
@@ -1142,7 +1190,7 @@ internal final class SidebarTrackDriver: NSObject {
 		stopLink()
 		track.finish()
 		rested()
-		publish()
+		publish(isAtRest: true)
 		flushPendingStop()
 	}
 
@@ -1175,17 +1223,28 @@ internal final class SidebarTrackDriver: NSObject {
 
 	@objc
 	private func step(_ link: CADisplayLink) {
+		advanceFrame(at: link.timestamp, target: link.targetTimestamp)
+	}
+
+	/// One frame of the settling: `time` is the frame's, `target` when it shows.
+	internal func advanceFrame(
+		at time: TimeInterval,
+		target: TimeInterval
+	) {
 		// With layers the render server starts the landing when it takes it (`landingBegan`);
 		// starting the clock over here as well would play its first frames twice.
 		if restartsClock {
 			restartsClock = false
-			if surfaces.count == 0 { track.restartSettling(at: link.timestamp) }
+			if surfaces.count == 0 { track.restartSettling(at: time) }
 		}
-		let isMoving = track.advance(to: link.targetTimestamp)
-		publish()
-		guard !isMoving else { return }
+		let isMoving = track.advance(to: target)
+		hasPublishedLanding = true
+		guard !isMoving else { return publish() }
 		stopLink()
 		rested()
+
+		// At rest, so the Library's slide reaches its end (`SidebarLibraryMotion.phase`).
+		publish()
 
 		// After the landed frame is drawn, which the commit's work would otherwise hold back.
 		RunLoop.main.perform { [weak self] in
@@ -1206,8 +1265,8 @@ internal final class SidebarTrackDriver: NSObject {
 		eachSurface { $0.rest(at: track.spacesPosition) }
 	}
 
-	private func publish() {
-		handlers?.progressChanged(track.libraryProgress)
+	private func publish(isAtRest: Bool? = nil) {
+		handlers?.progressChanged(track.libraryProgress, isAtRest ?? self.isAtRest)
 	}
 }
 
@@ -1326,6 +1385,8 @@ internal final class SidebarTrackView: NSView {
 
 		// Began and ended still reach the lists below, so they never wait on a gesture they saw start.
 		if event.phase.contains(.began) {
+			// A swipe whose end never came lets go of the track first, so it comes to rest.
+			if gesture == .tracking { driver?.release(at: event.timestamp) }
 			gesture = isInside(event) ? .idle : .passedOn
 			undecided = .zero
 			return event
@@ -1383,8 +1444,12 @@ internal final class SidebarTrackView: NSView {
 		return nil
 	}
 
+	/// Over the part of the sidebar that shows: while the Library slides, the sidebar is laid out
+	/// at its full width and shows only as much as the slide has reached (`SidebarLibraryReveal`).
 	private func isInside(_ event: NSEvent) -> Bool {
-		bounds.contains(convert(event.locationInWindow, from: nil))
+		let point: NSPoint = convert(event.locationInWindow, from: nil)
+		return bounds.contains(point)
+		&& point.x - bounds.minX <= driver?.visibleWidth ?? bounds.width
 		&& !SidebarTrackExclusionView.contains(event.locationInWindow, in: window)
 	}
 

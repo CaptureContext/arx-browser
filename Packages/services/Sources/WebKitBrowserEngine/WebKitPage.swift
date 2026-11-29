@@ -12,18 +12,19 @@ public final class WebKitPage: NSObject {
 	public let webView: WKWebView
 
 	/// What the page shows now, reported to the router after every change.
-	public private(set) var navigation: BrowserNavigation
+	public internal(set) var navigation: BrowserNavigation
 
-	/// The tab came from a Chromium page that's still there: Back from this page's first entry
-	/// returns to it.
-	internal var returnsToChromium: Bool {
+	/// The tab's history before this page's first entry, nearest first (DEV-1293): the Chromium
+	/// pages and other WebKit pages it showed. Back from the first entry, and the history list,
+	/// reach them through `onShared`.
+	internal var sharedBehind: [SharedHistory.Foreign] = [] {
 		didSet { publish() }
 	}
 
-	/// The Chromium page the tab left this page for (DEV-1293): it comes right after the entry the
-	/// page showed then, in place of WebKit's entries after it, and Forward from there returns to
-	/// it.
-	internal var chromiumForward: SharedHistory.ChromiumPage? {
+	/// The tab's history after this page's last entry, nearest first (DEV-1293): it comes right
+	/// after the entry the page showed when the tab left it, in place of WebKit's entries after
+	/// that one, and Forward from there reaches it.
+	internal var sharedAhead: [SharedHistory.Foreign] = [] {
 		didSet {
 			hasForwardEdge = false
 			captureForwardEdge()
@@ -31,11 +32,11 @@ public final class WebKitPage: NSObject {
 		}
 	}
 
-	/// Where the entry the Chromium page comes after is, from the current one, when it's set.
-	internal var chromiumForwardEdgeOffset: Int = 0
+	/// Where the entry the shared history ahead comes after is, from the current one, when it's set.
+	internal var sharedAheadEdgeOffset: Int = 0
 
-	/// The entry the Chromium page comes after, and the one WebKit had after it then. A navigation
-	/// from there to another page replaces them, the Chromium page included.
+	/// The entry the shared history ahead comes after, and the one WebKit had after it then. A
+	/// navigation from there to another page replaces them, and the shared history ahead with them.
 	private weak var forwardEdge: WKBackForwardListItem?
 	private weak var forwardEdgeNext: WKBackForwardListItem?
 	private var forwardEdgeHasNext = false
@@ -52,11 +53,12 @@ public final class WebKitPage: NSObject {
 	/// modifier key or the middle button, and not for a popup it sizes (DEV-1312).
 	internal var onNewTab: (@MainActor (URL, Bool) -> Void)?
 
-	/// Back on the first entry of a page that came from Chromium.
-	internal var onReturnToChromium: (@MainActor () -> Void)?
+	/// Back, Forward or the history list reached an entry of the shared history (DEV-1293), by its
+	/// id: `SharedHistory.behindID` counting down, `aheadID` counting up, nearest first.
+	internal var onShared: (@MainActor (Int) -> Void)?
 
-	/// Forward on the last entry of a page with a Chromium page ahead of it (DEV-1293).
-	internal var onForwardToChromium: (@MainActor () -> Void)?
+	/// A navigation replaced the entries the shared history ahead came after, which it drops.
+	internal var onSharedAheadCut: (@MainActor () -> Void)?
 
 	/// Called before each main-frame navigation with its URL, so content rules can follow the
 	/// site's own exception.
@@ -65,7 +67,38 @@ public final class WebKitPage: NSObject {
 	/// Arx's page menu for this page's context menus (DEV-1199); none keeps WebKit's own.
 	internal var pageMenu: (@MainActor () -> WebKitPageMenu?)?
 	internal var dialogButtons: @MainActor () -> WebKitDialogButtons = { .untranslated }
+
+	/// Shows a page's JavaScript dialog and answers which button was chosen and the text field's
+	/// text (DEV-1363). Nil shows Arx's sheet; tests answer without a window.
+	internal var presentDialog: (@MainActor (WebKitPageDialog) async -> WebKitPageDialog.Answer)?
+
+	/// The JavaScript dialog the page is waiting on, for agents to read and answer (DEV-1375).
+	internal var pendingDialog: WebKitPendingDialog?
+
+	/// The child frames that told Arx they exist, for agents (DEV-1375).
+	internal var knownFrames: [WKFrameInfo] = []
+
+	/// The child frames of the latest read, by the ID agents know each by.
+	internal var automationFrames: [String: WKFrameInfo] = [:]
+
+	/// The file chooser the page is waiting on, for an agent's upload to answer (DEV-1375).
+	internal var fileChooser: WebKitPendingFileChooser?
+
+	/// The files an agent's upload hands the chooser its click opens; empty cancels it.
+	internal var armedUpload: [URL]?
+
+	/// A page's site icon from its profile's icons, as PNG data (DEV-1278), for the swipe's history
+	/// list; `mayFetch` lets a missing one be fetched from its site. Private pages have none: they
+	/// never read or fill the profile's icons.
+	internal var siteIcons: (@MainActor (URL, _ mayFetch: Bool) -> AsyncStream<Data?>)?
+
+	/// The zoom the profile's site settings give a page at an address (DEV-1360), applied as each
+	/// document commits; nil while they aren't known, which keeps the page's zoom.
+	internal var siteZoom: (@MainActor (URL) -> Double?)?
 	private var errorCode: Int?
+
+	/// Each find step's number, so a step that finishes after a later one doesn't report (DEV-1358).
+	internal var findSerial: Int = 0
 
 	/// Whether the main frame's response being committed is a PDF, which WebKit shows in its viewer
 	/// (DEV-1101); nil until a response arrives. A page WebKit restores from its back/forward cache
@@ -80,27 +113,113 @@ public final class WebKitPage: NSObject {
 	/// own swipe runs.
 	internal let historySwipe: WebKitHistorySwipe?
 
-	/// What the history list calls the Chromium page the tab came from.
-	internal var chromiumReturnTitle: String = ""
+	/// A navigation became a download (DEV-1357); the pages' shared ``WebKitDownloads`` lists it.
+	internal var onDownload: (@MainActor (WebKitPage, WKDownload) -> Void)?
 
-	/// Where that Chromium page is, for the history list (DEV-1293).
-	internal var chromiumReturnURL: URL?
-	private var downloads: WebKitDownloads = .init()
+	/// Whether the person typed into the page, and the before-unload question being asked (DEV-1361).
+	internal let unload: WebKitPageUnload = .init()
 
-	internal init(
+	/// Dark pages on this page (DEV-1369).
+	internal let darkening: WebKitPageDarkening = .init()
+
+	/// Answers the page's request for the camera or microphone (DEV-1362): the requesting
+	/// frame's origin, the page's and what it asks for. Without one the page gets neither.
+	internal var mediaCapture: (@MainActor (
+		_ origin: WKSecurityOrigin,
+		_ frame: WKFrameInfo,
+		WKMediaCaptureType
+	) async -> Bool)?
+
+	/// Whether a page at an address may open windows without a click, by the pop-ups site
+	/// setting (DEV-1362). Without one only a click opens them, as WebKit does on its own.
+	internal var allowsPopups: (@MainActor (URL?) -> Bool)?
+
+	/// A script opened a window at an address, in the view WebKit made for it (DEV-1365), which
+	/// keeps the window's `window.opener`; the flag is `onNewTab`'s. The app opens the tab, which
+	/// adopts the view. Without one, the window opens as a new page through `onNewTab`, without
+	/// an opener.
+	internal var onPopup: (@MainActor (WebKitPageView, URL, Bool) -> Void)?
+
+	/// The page closed itself with `window.close()`, which WebKit allows only for a window a
+	/// script opened (DEV-1365).
+	internal var onCloseRequest: (@MainActor () -> Void)?
+
+	/// What the page plays now, from its media script (DEV-1366); nil when it plays nothing.
+	public internal(set) var media: WebKitPageMedia?
+
+	/// Where that media was at its last report.
+	public internal(set) var mediaPosition: WebKitPageMediaPosition?
+
+	/// Hears each change to `media`.
+	internal var onMedia: (@MainActor (WebKitPageMedia?) -> Void)?
+
+	/// A link for another app (`mailto:`, `slack://`, …) the page asked to follow: the router
+	/// offers it to the app's App Links prompt, as a Chromium page's. Nothing follows it here.
+	internal var onExternalLink: (@MainActor (WebKitExternalLinkRequest) -> Void)?
+
+	/// Counts the main frame's documents, so each document's media is a track of its own.
+	internal var mediaDocument: UInt64 = 1
+
+	/// The user script that hides the profile's hidden elements as each document starts (DEV-1019).
+	internal var hiddenElementsScript: WKUserScript?
+
+	/// The state of a site permission for an origin the page's site-access shim asks about, the
+	/// person asked when the flag says so and the site is set to ask. Without one the page gets
+	/// no location, notifications or clipboard reads.
+	internal var sitePermission: (@MainActor (
+		SitePermission,
+		_ origin: String,
+		_ asks: Bool
+	) async -> WebKitSiteAccessState)?
+
+	/// A position for a page its site's setting let have one.
+	internal var locate: (@MainActor (_ precise: Bool, _ maximumAge: Duration) async throws(WebKitLocationFailure) -> WebKitPosition)?
+
+	/// Shows a page's notification; false when it couldn't be posted.
+	internal var notify: (@MainActor (WebKitPageNotification) async -> Bool)?
+
+	/// The page closed its notification.
+	internal var closeNotification: (@MainActor (String) -> Void)?
+
+	/// The pasteboard clipboard reads come from; tests and the app smoke use one of their own.
+	public var pasteboard: NSPasteboard = .general
+
+	/// Counts the main frame's documents, so a notification click after the page moved on finds
+	/// its page gone.
+	internal var siteAccessDocument: UInt64 = 1
+
+	/// The frame that showed each of the page's notifications, where its `click` fires.
+	internal var notificationFrames: [String: WKFrameInfo] = [:]
+
+	internal convenience init(
 		tabID: Tab.ID,
 		profileID: Profile.ID,
 		isPrivate: Bool,
 		dataStore: WKWebsiteDataStore,
-		returnsToChromium: Bool,
+		swipes: Bool = FeatureFlag.webKitSwipe.isOn()
+	) {
+		self.init(
+			tabID: tabID,
+			profileID: profileID,
+			isPrivate: isPrivate,
+			adopting: WebKitPageView(frame: .zero, configuration: Self.configuration(dataStore)),
+			swipes: swipes
+		)
+	}
+
+	/// The tab's page in a view WebKit already made: a pop-up another page opened, which keeps its
+	/// `window.opener` and is already loading (DEV-1365).
+	internal init(
+		tabID: Tab.ID,
+		profileID: Profile.ID,
+		isPrivate: Bool,
+		adopting view: WebKitPageView,
 		swipes: Bool = FeatureFlag.webKitSwipe.isOn()
 	) {
 		self.tabID = tabID
 		self.profileID = profileID
 		self.isPrivate = isPrivate
-		self.returnsToChromium = returnsToChromium
 		self.navigation = .init(engine: .webKit)
-		let view = WebKitPageView(frame: .zero, configuration: Self.configuration(dataStore))
 		self.webView = view
 		self.historySwipe = swipes ? WebKitHistorySwipe() : nil
 		super.init()
@@ -111,6 +230,10 @@ public final class WebKitPage: NSObject {
 		if let historySwipe { installSwipe(historySwipe, in: view) }
 		webView.allowsMagnification = true
 		webView.autoresizingMask = [.width, .height]
+		watchTypedInput()
+		watchFrames()
+		watchMedia()
+		watchSiteAccess()
 		observe()
 	}
 
@@ -142,40 +265,40 @@ public final class WebKitPage: NSObject {
 	public func goBack() {
 		if webView.canGoBack {
 			webView.goBack()
-		} else if returnsToChromium {
-			onReturnToChromium?()
+		} else if !sharedBehind.isEmpty {
+			onShared?(SharedHistory.behindID)
 		}
 	}
 
 	public func goForward() {
-		if chromiumForward != nil, forwardItems.isEmpty {
-			onForwardToChromium?()
+		if !sharedAhead.isEmpty, forwardItems.isEmpty {
+			onShared?(SharedHistory.aheadID)
 		} else if webView.canGoForward {
 			webView.goForward()
 		}
 	}
 
-	/// WebKit's entries after the current one that Forward reaches before the Chromium page ahead,
+	/// WebKit's entries after the current one that Forward reaches before the shared history ahead,
 	/// or all of them without one.
 	internal var forwardItems: [WKBackForwardListItem] {
 		let list = webView.backForwardList
-		guard chromiumForward != nil else { return list.forwardList }
-		return itemsBeforeChromium(in: list) ?? list.forwardList
+		guard !sharedAhead.isEmpty else { return list.forwardList }
+		return itemsBeforeShared(in: list) ?? list.forwardList
 	}
 
 	private func captureForwardEdge() {
 		let list = webView.backForwardList
-		guard chromiumForward != nil, !hasForwardEdge, let current = list.currentItem else { return }
-		let offset = list.item(at: chromiumForwardEdgeOffset) == nil ? 0 : chromiumForwardEdgeOffset
+		guard !sharedAhead.isEmpty, !hasForwardEdge, let current = list.currentItem else { return }
+		let offset = list.item(at: sharedAheadEdgeOffset) == nil ? 0 : sharedAheadEdgeOffset
 		forwardEdge = list.item(at: offset) ?? current
 		forwardEdgeNext = list.item(at: offset + 1)
 		forwardEdgeHasNext = forwardEdgeNext != nil
 		hasForwardEdge = true
 	}
 
-	/// The entries from the current one's next to the one the Chromium page comes after; nil when
-	/// the page navigated past it or replaced what came after it, which drops the Chromium page.
-	private func itemsBeforeChromium(in list: WKBackForwardList) -> [WKBackForwardListItem]? {
+	/// The entries from the current one's next to the one the shared history ahead comes after; nil
+	/// when the page navigated past it or replaced what came after it, which drops that history.
+	private func itemsBeforeShared(in list: WKBackForwardList) -> [WKBackForwardListItem]? {
 		captureForwardEdge()
 		guard hasForwardEdge else { return [] }
 		guard let current = list.currentItem else { return [] }
@@ -213,36 +336,16 @@ public final class WebKitPage: NSObject {
 	/// `id` is the entry's offset from the current one, as `navigation.history` numbers them, or
 	/// the Chromium page behind or ahead of them (`SharedHistory`).
 	public func goToEntry(_ id: Int) {
-		if SharedHistory.behindIndex(id) != nil {
-			if returnsToChromium { onReturnToChromium?() }
+		if let index = SharedHistory.behindIndex(id) {
+			if sharedBehind.indices.contains(index) { onShared?(id) }
 			return
 		}
-		if SharedHistory.aheadIndex(id) != nil {
-			if chromiumForward != nil { onForwardToChromium?() }
+		if let index = SharedHistory.aheadIndex(id) {
+			if sharedAhead.indices.contains(index) { onShared?(id) }
 			return
 		}
 		guard let item = webView.backForwardList.item(at: id) else { return }
 		webView.go(to: item)
-	}
-
-	public func find(
-		_ text: String,
-		forward: Bool
-	) async {
-		let configuration = WKFindConfiguration()
-		configuration.backwards = !forward
-		configuration.caseSensitive = false
-		configuration.wraps = true
-		let found = (try? await webView.find(text, configuration: configuration))?.matchFound ?? false
-
-		// WebKit tells whether there's a match, not how many.
-		navigation.findResult = found ? .init(matches: 1, active: 1) : .init(matches: 0, active: 0)
-		onNavigation?(navigation)
-	}
-
-	public func stopFind() {
-		navigation.findResult = nil
-		onNavigation?(navigation)
 	}
 
 	/// Leaves the page's element full screen, as Escape would (DEV-949). Nothing happens when
@@ -265,19 +368,18 @@ public final class WebKitPage: NSObject {
 		pageMenu.adjust(menu, for: tabID, exitFullScreen: exitFullScreen)
 	}
 
-	public var zoom: Double { Double(webView.pageZoom) }
-
-	/// Steps the page's zoom through Chrome's levels, as Chromium pages do; WebKit keeps it
-	/// for this page only.
-	@discardableResult
-	public func zoom(_ step: PageZoom) -> Double {
-		let factor = step.factor(from: zoom) ?? 1
-		webView.pageZoom = CGFloat(factor)
-		return factor
-	}
-
 	public func close() {
 		observations = []
+		pendingDialog?.cancel()
+		pendingDialog = nil
+		fileChooser?.finish(nil)
+		fileChooser = nil
+		armedUpload = nil
+		(webView as? WebKitPageView)?.windowWaiters = []
+		stopWatchingTypedInput()
+		stopWatchingFrames()
+		stopWatchingMedia()
+		stopWatchingSiteAccess()
 		webView.stopLoading()
 		webView.navigationDelegate = nil
 		webView.uiDelegate = nil
@@ -285,9 +387,16 @@ public final class WebKitPage: NSObject {
 		onNavigation = nil
 		onColors = nil
 		onNewTab = nil
-		onReturnToChromium = nil
+		onShared = nil
+		onSharedAheadCut = nil
 		willNavigate = nil
+		siteZoom = nil
+		darkening.darkens = nil
 		pageMenu = nil
+		mediaCapture = nil
+		allowsPopups = nil
+		onPopup = nil
+		onCloseRequest = nil
 		(webView as? WebKitPageView)?.willOpenMenu = nil
 		if let historySwipe {
 			historySwipe.invalidate()
@@ -322,10 +431,11 @@ public final class WebKitPage: NSObject {
 	internal func publish() {
 		let list = webView.backForwardList
 		var forwardItems = list.forwardList
-		if chromiumForward != nil {
-			guard let items = itemsBeforeChromium(in: list) else {
-				// Publishes again without it.
-				chromiumForward = nil
+		if !sharedAhead.isEmpty {
+			guard let items = itemsBeforeShared(in: list) else {
+				// Publishes again without it, once the router has dropped it too.
+				onSharedAheadCut?()
+				sharedAhead = []
 				return
 			}
 			forwardItems = items
@@ -346,13 +456,14 @@ public final class WebKitPage: NSObject {
 			history.append(.init(id: offset + 1, url: item.url, title: item.title ?? "", isCurrent: false))
 		}
 
-		// The Chromium pages on either side, which the history list offers as the router reaches
-		// them (DEV-1293).
-		if returnsToChromium, let url = chromiumReturnURL {
-			history.insert(.init(id: SharedHistory.behindID, url: url, title: chromiumReturnTitle, isCurrent: false), at: 0)
+		// The rest of the tab's history on either side, which the history list offers as the router
+		// reaches it (DEV-1293).
+		let behind = sharedBehind.enumerated().reversed().map { index, entry in
+			BrowserNavigation.Entry(id: SharedHistory.behindID - index, url: entry.url, title: entry.title, isCurrent: false)
 		}
-		if let forward = chromiumForward {
-			history.append(.init(id: SharedHistory.aheadID, url: forward.url, title: forward.title, isCurrent: false))
+		history.insert(contentsOf: behind, at: 0)
+		history += sharedAhead.enumerated().map { index, entry in
+			BrowserNavigation.Entry(id: SharedHistory.aheadID + index, url: entry.url, title: entry.title, isCurrent: false)
 		}
 		let previous = navigation
 
@@ -364,8 +475,8 @@ public final class WebKitPage: NSObject {
 			isLoading: webView.isLoading,
 			errorCode: errorCode,
 			findResult: navigation.findResult,
-			canGoBack: webView.canGoBack || returnsToChromium,
-			canGoForward: !forwardItems.isEmpty || chromiumForward != nil,
+			canGoBack: webView.canGoBack || !sharedBehind.isEmpty,
+			canGoForward: !forwardItems.isEmpty || !sharedAhead.isEmpty,
 			history: history,
 			engine: .webKit,
 			colors: colors
@@ -452,9 +563,12 @@ extension WebKitPage: WKNavigationDelegate {
 		if navigationAction.shouldPerformDownload { return (.download, preferences) }
 		let scheme = url.scheme?.lowercased() ?? ""
 
-		// Other apps' links (mailto:, zoommtg:, …) aren't followed from a WebKit page.
-		guard ["http", "https", "about", "blob", "data", "file"].contains(scheme)
-		else { return (.cancel, preferences) }
+		// Other apps' links (mailto:, zoommtg:, …) aren't followed here: they go to the App Links
+		// prompt, which asks, opens the app or runs its handler.
+		guard ["http", "https", "about", "blob", "data", "file"].contains(scheme) else {
+			onExternalLink?(.init(navigationAction, url: url))
+			return (.cancel, preferences)
+		}
 
 		if navigationAction.targetFrame == nil {
 			// A script's window may have a popup's size, which only `createWebViewWith` sees, so
@@ -478,6 +592,7 @@ extension WebKitPage: WKNavigationDelegate {
 
 		if navigationResponse.isForMainFrame {
 			pendingResponseIsPDF = navigationResponse.response.mimeType?.lowercased() == "application/pdf"
+			prepareDarkPages(for: navigationResponse.response.url)
 		}
 		return .allow
 	}
@@ -487,7 +602,7 @@ extension WebKitPage: WKNavigationDelegate {
 		navigationAction: WKNavigationAction,
 		didBecome download: WKDownload
 	) {
-		downloads.adopt(download)
+		onDownload?(self, download)
 	}
 
 	public func webView(
@@ -495,7 +610,7 @@ extension WebKitPage: WKNavigationDelegate {
 		navigationResponse: WKNavigationResponse,
 		didBecome download: WKDownload
 	) {
-		downloads.adopt(download)
+		onDownload?(self, download)
 	}
 
 	public func webView(
@@ -535,6 +650,15 @@ extension WebKitPage: WKNavigationDelegate {
 	) {
 		defer { pendingResponseIsPDF = nil }
 		historySwipe?.invalidate()
+		applySiteZoom()
+		applyDarkPages()
+		didCommitDocument()
+		mediaDocumentCommitted()
+		siteAccessDocumentCommitted()
+
+		// The committed document opens windows as its own site's pop-ups setting says (DEV-1362),
+		// before any of its scripts run.
+		applyPopupSetting()
 		guard
 			let isPDF = pendingResponseIsPDF,
 			let entry = webView.backForwardList.currentItem
@@ -561,100 +685,44 @@ extension WebKitPage: WKNavigationDelegate {
 	}
 }
 
-// MARK: - WKUIDelegate
+/// A WebKit page's link for another app, as its navigation asked for it (DEV-857).
+internal struct WebKitExternalLinkRequest: Equatable, Sendable {
+	internal var url: URL
 
-extension WebKitPage: WKUIDelegate {
-	public func webView(
-		_ webView: WKWebView,
-		createWebViewWith configuration: WKWebViewConfiguration,
-		for navigationAction: WKNavigationAction,
-		windowFeatures: WKWindowFeatures
-	) -> WKWebView? {
-		// Popups open as tabs in WebKit; a script's window.opener doesn't follow them.
-		if let url = navigationAction.request.url, url.hasWebScheme {
-			onNewTab?(url, Self.isPageRequest(navigationAction, windowFeatures: windowFeatures))
-		}
-		return nil
+	/// The asking frame's origin, never its full address.
+	internal var sourceOrigin: String?
+
+	/// A click or a form the person sent, rather than a script's or a server's redirect.
+	internal var hasUserGesture: Bool
+	internal var isRedirect: Bool
+
+	internal init(
+		url: URL,
+		sourceOrigin: String?,
+		hasUserGesture: Bool,
+		isRedirect: Bool
+	) {
+		self.url = url
+		self.sourceOrigin = sourceOrigin
+		self.hasUserGesture = hasUserGesture
+		self.isRedirect = isRedirect
 	}
 
-	/// Whether the page asked for the new window on its own, as `target="_blank"` or
-	/// `window.open` without a size does (DEV-1312): no modifier key and no middle button, which
-	/// are the person's choice of a tab, and no width or height, which make a popup such as a
-	/// sign-in's.
-	internal static func isPageRequest(
+	@MainActor
+	internal init(
 		_ action: WKNavigationAction,
-		windowFeatures: WKWindowFeatures?
-	) -> Bool {
-		isPageRequest(
-			modifiers: action.modifierFlags,
-			buttonNumber: action.buttonNumber,
-			isSized: windowFeatures?.width != nil || windowFeatures?.height != nil
+		url: URL
+	) {
+		let origin = action.sourceFrame.securityOrigin
+		let source: String? = origin.host.isEmpty ? nil : {
+			let port = origin.port == 0 ? "" : ":\(origin.port)"
+			return "\(origin.protocol)://\(origin.host)\(port)"
+		}()
+		self.init(
+			url: url,
+			sourceOrigin: source,
+			hasUserGesture: action.navigationType == .linkActivated || action.navigationType == .formSubmitted,
+			isRedirect: action.navigationType == .other
 		)
-	}
-
-	/// Whether a new window comes from a script (`window.open`) rather than a link or a form, so
-	/// its window features decide whether it's a popup.
-	internal static func isScriptWindow(_ type: WKNavigationType) -> Bool {
-		type != .linkActivated && type != .formSubmitted
-	}
-
-	internal static func isPageRequest(
-		modifiers: NSEvent.ModifierFlags,
-		buttonNumber: Int,
-		isSized: Bool
-	) -> Bool {
-		modifiers.intersection([.shift, .option, .command, .control]).isEmpty
-		&& buttonNumber < 2
-		&& !isSized
-	}
-
-	public func webView(
-		_ webView: WKWebView,
-		runJavaScriptAlertPanelWithMessage message: String,
-		initiatedByFrame frame: WKFrameInfo
-	) async {
-		_ = await present(message, buttons: [dialogButtons().ok], host: frame.securityOrigin.host)
-	}
-
-	public func webView(
-		_ webView: WKWebView,
-		runJavaScriptConfirmPanelWithMessage message: String,
-		initiatedByFrame frame: WKFrameInfo
-	) async -> Bool {
-		await present(
-			message,
-			buttons: [dialogButtons().ok, dialogButtons().cancel],
-			host: frame.securityOrigin.host
-		) == .alertFirstButtonReturn
-	}
-
-	public func webView(
-		_ webView: WKWebView,
-		runOpenPanelWith parameters: WKOpenPanelParameters,
-		initiatedByFrame frame: WKFrameInfo
-	) async -> [URL]? {
-		let panel = NSOpenPanel()
-		panel.allowsMultipleSelection = parameters.allowsMultipleSelection
-		panel.canChooseDirectories = parameters.allowsDirectories
-		panel.canChooseFiles = true
-		guard let window = webView.window else {
-			return panel.runModal() == .OK ? panel.urls : nil
-		}
-		return await panel.beginSheetModal(for: window) == .OK ? panel.urls : nil
-	}
-
-	private func present(
-		_ message: String,
-		buttons: [String],
-		host: String
-	) async -> NSApplication.ModalResponse {
-		let alert = NSAlert()
-		alert.messageText = host.isEmpty ? message : host
-		alert.informativeText = host.isEmpty ? "" : message
-		for title in buttons { alert.addButton(withTitle: title) }
-		guard let window = webView.window
-		else { return alert.runModal() }
-
-		return await alert.beginSheetModal(for: window)
 	}
 }

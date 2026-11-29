@@ -1,6 +1,7 @@
 import BrowserCore
 import CryptoKit
 import Foundation
+import HiddenElementsStore
 import WebKit
 
 /// Every tab's WebKit page and every profile's WebKit data store (DEV-877).
@@ -15,15 +16,55 @@ public final class WebKitPages {
 	private var privateStores: [Profile.ID: WKWebsiteDataStore] = [:]
 	private let stores: WebKitDataStores
 
+	/// Every page's downloads, for Arx's Downloads list (DEV-1357).
+	public let downloads: WebKitDownloads
+
+	/// Hidden web views in profiles' stores that resume paused downloads whose page has closed.
+	private var downloadViews: [Profile.ID: WKWebView] = [:]
+
 	/// Applies the content blocker's rules to pages, when there is one.
 	public var contentRules: WebKitContentRules?
 
 	/// Arx's page menu on every page's context menus (DEV-1199); nil keeps WebKit's own menu.
 	public var pageMenu: WebKitPageMenu?
 
+	/// Each profile's hidden elements (DEV-1019): every ordinary page hides its profile's as each
+	/// document starts, and a change reaches the documents open now at once. Nil hides nothing.
+	public var hiddenElements: HiddenElementsStore? {
+		didSet {
+			hiddenElementsObservation = hiddenElements?.observe { [weak self] profile in
+				self?.hiddenElementsChanged(profile)
+			}
+			for page in pages.values where !page.isPrivate {
+				page.setHiddenElements(hiddenElements?.sites(for: page.profileID) ?? [:])
+			}
+		}
+	}
+
+	private var hiddenElementsObservation: HiddenElementsStore.Observation?
+
 	/// The buttons of a page's JavaScript alert and confirm dialogs, in the interface's language:
 	/// the app sets them from its catalog (DEV-1291), which this package can't read.
 	public var dialogButtons: WebKitDialogButtons = .untranslated
+
+	/// The question a page that cancels its before-unload asks, for its site's host, in the
+	/// interface's language (DEV-1361); the app sets it from its catalog.
+	public var leaveQuestion: @MainActor (_ site: String) -> WebKitLeaveQuestion = { .untranslated(site: $0) }
+
+	/// The profile's site icon for a page, as PNG data (DEV-1278): the swipe's history list shows
+	/// it. The app answers from its icon store, as the sidebar's rows do; `mayFetch` lets a missing
+	/// one be fetched from its site, which only an open list asks for. Private pages never ask.
+	public var siteIcons: (@MainActor (Profile.ID, URL, _ mayFetch: Bool) -> AsyncStream<Data?>)?
+
+	/// The zoom a page shows at an address, from its profile's site settings (DEV-1360); nil
+	/// while it isn't known, which leaves the page's zoom as it is.
+	internal var siteZoom: (@MainActor (WebKitPage, URL) -> Double?)?
+
+	/// What dark pages darken (DEV-1369), as Chromium's pages have it.
+	public private(set) var darkPages: DarkPagesConfiguration = .off
+
+	/// The profile whose sites a page's dark pages follow: a private page's are its opener's.
+	internal var darkPagesProfile: @MainActor (WebKitPage) -> Profile.ID = { $0.profileID }
 
 	/// Whether Safari's Web Inspector can inspect pages, which puts WebKit's Inspect Element in
 	/// their context menus (DEV-1199). Arx turns it on with developer mode.
@@ -36,33 +77,44 @@ public final class WebKitPages {
 
 	public init(
 		contentRules: WebKitContentRules? = nil,
-		stores: WebKitDataStores = .live
+		stores: WebKitDataStores = .live,
+		downloads: WebKitDownloads = .init()
 	) {
 		self.contentRules = contentRules
 		self.stores = stores
+		self.downloads = downloads
+		downloads.resumingWebView = { [weak self] profile, isPrivate in
+			self?.downloadWebView(for: profile, isPrivate: isPrivate)
+		}
 	}
 
 	public func page(_ id: Tab.ID) -> WebKitPage? { pages[id] }
 
 	public var tabIDs: Set<Tab.ID> { Set(pages.keys) }
 
-	/// The tab's page, made in its profile's store when it has none.
+	/// The tab's page, made in its profile's store when it has none, or in `adopting`, a pop-up's
+	/// view WebKit made in that store (DEV-1365).
 	internal func make(
 		_ tab: Tab,
 		isPrivate: Bool,
-		returnsToChromium: Bool
+		adopting view: WebKitPageView? = nil
 	) -> WebKitPage {
-		if let page = pages[tab.id] {
-			page.returnsToChromium = returnsToChromium
-			return page
+		if let page = pages[tab.id] { return page }
+		let page = if let view {
+			WebKitPage(
+				tabID: tab.id,
+				profileID: tab.profileID,
+				isPrivate: isPrivate,
+				adopting: view
+			)
+		} else {
+			WebKitPage(
+				tabID: tab.id,
+				profileID: tab.profileID,
+				isPrivate: isPrivate,
+				dataStore: dataStore(for: tab.profileID, isPrivate: isPrivate)
+			)
 		}
-		let page = WebKitPage(
-			tabID: tab.id,
-			profileID: tab.profileID,
-			isPrivate: isPrivate,
-			dataStore: dataStore(for: tab.profileID, isPrivate: isPrivate),
-			returnsToChromium: returnsToChromium
-		)
 		page.willNavigate = { [weak self] page, url in
 			self?.contentRules?.apply(
 				to: page.webView.configuration.userContentController,
@@ -70,22 +122,102 @@ public final class WebKitPages {
 				for: url
 			)
 		}
+		page.onDownload = { [weak self] page, download in
+			self?.downloads.adopt(download, from: .init(
+				tabID: page.tabID,
+				profileID: page.profileID,
+				isPrivate: page.isPrivate,
+				window: page.webView.window
+			))
+		}
 		page.pageMenu = { [weak self] in self?.pageMenu }
+		page.siteZoom = { [weak self, weak page] url in
+			guard let self, let page else { return nil }
+			return self.siteZoom?(page, url)
+		}
 		page.dialogButtons = { [weak self] in self?.dialogButtons ?? .untranslated }
+		page.unload.question = { [weak self] site in self?.leaveQuestion(site) ?? .untranslated(site: site) }
+		if !isPrivate {
+			page.siteIcons = { [weak self, profileID = tab.profileID] url, mayFetch in
+				self?.siteIcons?(profileID, url, mayFetch) ?? .finished
+			}
+		}
 		page.webView.isInspectable = isInspectable
+		if isPrivate {
+			hiddenElements?.setPrivate(tab.profileID)
+		} else if let hiddenElements {
+			page.setHiddenElements(hiddenElements.sites(for: tab.profileID))
+		}
+		page.darkening.darkens = darkens(page)
 		pages[tab.id] = page
 		return page
+	}
+
+	/// A profile's hidden elements changed: its pages hide the new set from their next document,
+	/// and in the one they show now (DEV-1019).
+	private func hiddenElementsChanged(_ profile: Profile.ID) {
+		guard let hiddenElements else { return }
+
+		let sites = hiddenElements.sites(for: profile)
+		for page in pages.values where page.profileID == profile && !page.isPrivate {
+			page.setHiddenElements(sites)
+			Task { @MainActor in await page.applyHiddenElements(sites) }
+		}
+	}
+
+	/// Darkens every page as `configuration` says, restyling open pages without reloading them.
+	public func setDarkPages(_ configuration: DarkPagesConfiguration) {
+		guard configuration != darkPages else { return }
+
+		darkPages = configuration
+		for page in pages.values {
+			page.darkening.darkens = darkens(page)
+			page.applyDarkPages()
+		}
+	}
+
+	private func darkens(_ page: WebKitPage) -> (@MainActor (URL) -> Bool)? {
+		guard darkPages.isActive else { return nil }
+
+		let configuration = darkPages
+		let profile = darkPagesProfile(page)
+		return { url in configuration.darkens(url, in: profile) }
 	}
 
 	internal func close(_ id: Tab.ID) {
 		pages.removeValue(forKey: id)?.close()
 	}
 
+	/// The pages `isIncluded` picks apply their site's zoom again, after it changed (DEV-1360).
+	internal func applySiteZoom(where isIncluded: (WebKitPage) -> Bool) {
+		for page in pages.values where isIncluded(page) {
+			page.applySiteZoom()
+		}
+	}
+
 	/// Lets a private profile's store go once its last page has closed: its cookies and site
 	/// data go with it.
 	public func releasePrivateProfile(_ id: Profile.ID) {
 		guard !pages.values.contains(where: { $0.profileID == id }) else { return }
+		downloadViews[id] = nil
 		privateStores[id] = nil
+		downloads.endPrivateSession(id)
+	}
+
+	/// A web view in the profile's store for resuming a download: a page of the profile's, or a
+	/// hidden one. None for a private profile whose store has gone.
+	private func downloadWebView(
+		for id: Profile.ID,
+		isPrivate: Bool
+	) -> WKWebView? {
+		if let page = pages.values.first(where: { $0.profileID == id }) { return page.webView }
+		if let view = downloadViews[id] { return view }
+		if isPrivate, privateStores[id] == nil { return nil }
+		let configuration = WKWebViewConfiguration()
+		configuration.websiteDataStore = dataStore(for: id, isPrivate: isPrivate)
+		let view = WKWebView(frame: .zero, configuration: configuration)
+		downloadViews[id] = view
+		return view
 	}
 
 	/// Removes an ordinary profile's WebKit data, for a profile that's being deleted.
@@ -93,6 +225,7 @@ public final class WebKitPages {
 		for page in pages.values where page.profileID == id {
 			close(page.tabID)
 		}
+		downloadViews[id] = nil
 		persistentStores[id] = nil
 		try? await stores.remove(Self.dataStoreIdentifier(for: id))
 	}

@@ -8,6 +8,29 @@ import Testing
 @Suite(.serialized)
 @MainActor
 internal struct ChromiumRuntimeTests {
+	/// An extension's page shows its own pages, and, only from the extension's own `tabs.create` or
+	/// `windows.create` call, a web address such as an identity provider's sign-in page.
+	@Test
+	internal func anExtensionShowsItsOwnPagesAndWebAddressesItOpens() throws {
+		let id = String(repeating: "a", count: 32)
+		func adopts(_ target: String, fromCall: Bool) throws -> Bool {
+			let parts = try #require(URLComponents(string: target))
+			return ChromiumRuntime.adoptsExtensionTarget(parts, extensionID: id, fromExtensionCall: fromCall)
+		}
+
+		#expect(try adopts("chrome-extension://\(id)/app.html", fromCall: true))
+		#expect(try adopts("chrome-extension://\(id)/options.html", fromCall: false))
+		#expect(try adopts("https://accounts.google.com/o/oauth2/v2/auth", fromCall: true))
+		#expect(try adopts("http://localhost:8080/sso/oidc/redirect/", fromCall: true))
+
+		// Settings' options requests never show a web address.
+		#expect(try !adopts("https://accounts.google.com/", fromCall: false))
+		#expect(try !adopts("chrome-extension://\(String(repeating: "b", count: 32))/app.html", fromCall: true))
+		#expect(try !adopts("https://user:secret@example.com/", fromCall: true))
+		#expect(try !adopts("file:///etc/hosts", fromCall: true))
+		#expect(try !adopts("javascript:alert(1)", fromCall: true))
+	}
+
 	/// A page from the fixture runtime. `onReady` can't throw, so a failure is recorded rather
 	/// than letting the test pass without its page.
 	private static func makePage(in runtime: ChromiumRuntime) -> ChromiumPage? {

@@ -9,37 +9,40 @@ internal struct WindowPresentationPersistence {
 	internal typealias Action = AppFeature.Action
 
 	internal var body: some ReducerOf<Self> {
-		Pullback(\.event.windowGeometryChanged) { state, value in
-			let (id, geometry) = value
-			guard id == state.main.id || state.windows[id: id]?.isPrivate == false
-			else { return .none }
-			_ = state.persistWindowPresentations()
-			guard
-				let index = state.windowLayout.windowPresentations.firstIndex(where: { $0.id == id }),
-				state.windowLayout.windowPresentations[index].geometry != geometry
-			else { return .none }
-			state.$windowLayout.withLock { $0.windowPresentations[index].geometry = geometry }
-			return state.saveWorkspace()
+		CombineReducers(filter: \.event) {
+			Pullback(\.event.windowGeometryChanged) { state, value in
+				let (id, geometry) = value
+				guard id == state.main.id || state.windows[id: id]?.isPrivate == false
+				else { return .none }
+				_ = state.persistWindowPresentations()
+				guard
+					let index = state.windowLayout.windowPresentations.firstIndex(where: { $0.id == id }),
+					state.windowLayout.windowPresentations[index].geometry != geometry
+				else { return .none }
+				state.$windowLayout.withLock { $0.windowPresentations[index].geometry = geometry }
+				return state.saveWorkspace()
+			}
+
+			Pullback(\.event.additionalWindowClosed) { state, id in
+				guard
+					state.windows[id: id] == nil,
+					state.windowLayout.windowPresentations.contains(where: { $0.id == id })
+				else { return .none }
+				state.$windowLayout.withLock { $0.windowPresentations.removeAll { $0.id == id } }
+				state.unsavedOrganization = state.workspace
+				return .send(.delegate(.save(state.workspace)))
+			}
 		}
 
-		Pullback(\.main.delegate.presentationChanged) { state in state.persistWindowPresentations() }
-
-		Pullback(\.windows) { state, action in
-			guard
-				case let .element(id, .delegate(.presentationChanged)) = action,
-				state.windows[id: id]?.isPrivate == false
+		// A private additional window's presentation and width aren't remembered.
+		WindowDelegate(\.presentationChanged) { state, windowID, _ in
+			guard windowID == state.main.id || state.windows[id: windowID]?.isPrivate == false
 			else { return .none }
 			return state.persistWindowPresentations()
 		}
 
-		Pullback(\.main.delegate.sidebarWidthChanged) { state, width in
-			state.rememberSidebarWidth(width)
-		}
-
-		Pullback(\.windows) { state, action in
-			guard
-				case let .element(id, .delegate(.sidebarWidthChanged(width))) = action,
-				state.windows[id: id]?.isPrivate == false
+		WindowDelegate(\.sidebarWidthChanged) { state, windowID, width in
+			guard windowID == state.main.id || state.windows[id: windowID]?.isPrivate == false
 			else { return .none }
 			return state.rememberSidebarWidth(width)
 		}
@@ -48,16 +51,6 @@ internal struct WindowPresentationPersistence {
 			.merge(state.windows.filter { $0.viewer.preservesPresentation }.map {
 				.send(.windows(.element(id: $0.id, action: .ui(.task))))
 			})
-		}
-
-		Pullback(\.event.additionalWindowClosed) { state, id in
-			guard
-				state.windows[id: id] == nil,
-				state.windowLayout.windowPresentations.contains(where: { $0.id == id })
-			else { return .none }
-			state.$windowLayout.withLock { $0.windowPresentations.removeAll { $0.id == id } }
-			state.unsavedOrganization = state.workspace
-			return .send(.delegate(.save(state.workspace)))
 		}
 	}
 }
@@ -91,6 +84,7 @@ extension AppFeature.State {
 		for saved in additional {
 			var window = MainFeature.State(organization: workspace, spaceID: saved.activeSpaceID, id: saved.id)
 			window.commandBar.bangs = settings.bangs
+			window.waitingUpdate = waitingUpdateStage
 			window.sidebarWidth = newWindowSidebarWidth
 			window.sidebar.windowUndo = windowUndo
 			window.restore(saved, excluding: claimed.union(keptElsewhere(saved.id)))

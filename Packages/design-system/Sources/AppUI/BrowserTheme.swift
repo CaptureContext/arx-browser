@@ -21,8 +21,17 @@ public enum BrowserTheme {
 	public static var selection: Color { .resource(.browser.selection) }
 
 	/// `selection` laid over the sidebar's own color, opaque, for selected rows: the chrome's grain
-	/// doesn't show through. It follows the sidebar's tint and light or dark appearance.
+	/// doesn't show through. It follows the sidebar's tint and light or dark appearance. Over
+	/// see-through chrome it's partly see-through, so the window shows through the row as it does
+	/// around it (DEV-1390).
 	public static var selectedRow: BrowserSelectionFill { .init() }
+
+	/// The open favorite's fill: `selectedRow`'s, thinner over see-through chrome in dark
+	/// appearance and never darkened (29 Nov 2026).
+	public static var selectedFavorite: BrowserSelectionFill { .init(.tile) }
+
+	/// A selected row's hairline over see-through chrome; clear over solid chrome (DEV-1390).
+	public static var selectedRowEdge: BrowserSelectionEdge { .init() }
 
 	/// Resting fill for the URL pill and favorite tiles.
 	public static var fill: Color { .resource(.browser.fill) }

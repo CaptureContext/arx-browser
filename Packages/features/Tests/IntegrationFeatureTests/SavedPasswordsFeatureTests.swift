@@ -23,18 +23,18 @@ internal struct SavedPasswordsFeatureTests {
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
 		// A private or unknown profile isn't listed, so nothing opens.
-		await store.send(.ui(.showSavedPasswords(.init(rawValue: UUID()))))
-		#expect(store.state.savedPasswords == nil)
+		await store.send(.profileData(.ui(.showSavedPasswords(.init(rawValue: UUID())))))
+		#expect(store.state.profileData.savedPasswords == nil)
 
-		await store.send(.ui(.showSavedPasswords(profile.id)))
-		#expect(store.state.savedPasswords == .init(profileID: profile.id, profileName: "Work"))
+		await store.send(.profileData(.ui(.showSavedPasswords(profile.id))))
+		#expect(store.state.profileData.savedPasswords == .init(profileID: profile.id, profileName: "Work"))
 
-		await store.send(.savedPasswords(.delegate(.dismiss)))
-		#expect(store.state.savedPasswords == nil)
+		await store.send(.profileData(.savedPasswords(.delegate(.dismiss))))
+		#expect(store.state.profileData.savedPasswords == nil)
 
-		await store.send(.ui(.showSavedPasswords(profile.id)))
+		await store.send(.profileData(.ui(.showSavedPasswords(profile.id))))
 		await store.send(.configureExtensions([]))
-		#expect(store.state.savedPasswords == nil)
+		#expect(store.state.profileData.savedPasswords == nil)
 	}
 
 	// MARK: - Listing

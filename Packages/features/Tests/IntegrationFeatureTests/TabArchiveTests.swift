@@ -41,14 +41,14 @@ extension IntegrationFeatureTests {
 		continuation.yield(permitted)
 		continuation.finish()
 		if permitted {
-			await store.receive(\.event.closePermissionGranted)
+			await store.receive(\.tabArchiving.event.closePermissionGranted)
 			await store.receive(\.sidebar.event.closeApproved)
 			if pinned {
 				expectNoDifference(store.state.pendingTabCloses, [tabID])
-				await store.receive(\.event.tabResetCompleted)
+				await store.receive(\.tabClose.event.tabResetCompleted)
 			}
 		} else {
-			await store.receive(\.event.closePermissionDenied)
+			await store.receive(\.tabClose.event.closePermissionDenied)
 		}
 		await store.finish()
 		expectNoDifference(requested, [tabID])
@@ -90,8 +90,8 @@ extension IntegrationFeatureTests {
 			$0.browserEngine.close = { closed.append($0) }
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.archiveSelectedTabs(organization.tabs.map(\.id))))
-		await store.receive(\.event.archiveFailed)
+		await store.send(.tabArchiving(.ui(.archiveSelectedTabs(organization.tabs.map(\.id)))))
+		await store.receive(\.tabArchiving.event.archiveFailed)
 		await store.finish()
 		expectNoDifference(store.state.sidebar.organization, organization)
 		expectNoDifference(closed, [])
@@ -126,9 +126,9 @@ extension IntegrationFeatureTests {
 			$0.browserEngine.close = { closed.append($0) }
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.openArchive))
+		await store.send(.tabArchiving(.ui(.openArchive)))
 		await store.send(.archive(.delegate(.restore(entries.map(\.id), nil))))
-		await store.receive(\.event.archiveFailed)
+		await store.receive(\.tabArchiving.event.archiveFailed)
 		expectNoDifference(store.state.sidebar.organization, organization)
 		#expect(closed.count == 2)
 		#expect(closed.contains(opened[0]))
@@ -138,7 +138,7 @@ extension IntegrationFeatureTests {
 		// A repeated request while the first is pending must not start another restoration.
 		await store.send(.archive(.delegate(.restore(entries.map(\.id), nil))))
 		continueRetry.yield(())
-		await store.receive(\.event.archiveRestored)
+		await store.receive(\.tabArchiving.event.archiveRestored)
 		await store.finish()
 		expectNoDifference(store.state.sidebar.organization.archive, [])
 		expectNoDifference(store.state.sidebar.organization.tabs.map(\.restoration), tabs.map(\.restoration))
@@ -173,7 +173,7 @@ extension IntegrationFeatureTests {
 		await store.send(.reconcile(updated))
 		continuation.yield(true)
 		continuation.finish()
-		await store.receive(\.event.closePermissionGranted)
+		await store.receive(\.tabArchiving.event.closePermissionGranted)
 		await store.finish()
 		expectNoDifference(store.state.sidebar.organization, updated)
 		expectNoDifference(store.state.sidebar.organization.archive, [])
@@ -266,7 +266,7 @@ extension IntegrationFeatureTests {
 			MainFeature()
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.openArchive))
+		await store.send(.tabArchiving(.ui(.openArchive)))
 		expectNoDifference(store.state.archive.entries.count, 2)
 		await store.send(.archive(.delegate(.restore([otherEntry.id], .init(spaceID: otherSpace, profileID: otherProfile)))))
 		expectNoDifference(store.state.sidebar.organization, organization)
@@ -295,8 +295,8 @@ extension IntegrationFeatureTests {
 			$0.browserEngine.close = { closed.append($0) }
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.openArchive))
-		await store.send(.event(.archiveRestored(previous, candidate, Array(candidate.tabs))))
+		await store.send(.tabArchiving(.ui(.openArchive)))
+		await store.send(.tabArchiving(.event(.archiveRestored(previous, candidate, Array(candidate.tabs)))))
 		await store.finish()
 		expectNoDifference(store.state.sidebar.organization, changed)
 		expectNoDifference(closed, candidate.tabs.map(\.id))

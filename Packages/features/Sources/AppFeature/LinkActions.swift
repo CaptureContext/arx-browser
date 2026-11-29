@@ -32,6 +32,57 @@ public struct LinkActionFeedback: Equatable, Sendable {
 	}
 }
 
+/// Copy and Share of links and the link toast: an action group on the app's state (`CombineReducers(filter:)`).
+@CasePathable
+public enum LinkActionsAction: Sendable {
+	case ui(UI)
+	case event(Event)
+	case delegate(Delegate)
+	case observation(Observation)
+
+	@CasePathable
+	public enum UI: Sendable {
+		case copyLinks(
+			LinkCopyMode,
+			items: [LinkCopyItem]? = nil,
+			preferredRuleID: UUID? = nil,
+			sourceWindowID: UUID? = nil,
+			sourcePaneID: UUID? = nil
+		)
+		case shareProxyLinks(
+			items: [LinkCopyItem]? = nil,
+			preferredRuleID: UUID? = nil,
+			sourceWindowID: UUID? = nil,
+			sourcePaneID: UUID? = nil
+		)
+
+		/// Shares links as they are, as the site menu's Share does.
+		case shareLinks(items: [LinkCopyItem], sourceWindowID: UUID)
+
+		case dismissLinkFeedback
+
+		/// The link toast came on screen, or changed to new feedback: its timer starts.
+		case linkFeedbackShown
+
+		/// The pointer entered or left the link toast; while it's over it, the toast stays.
+		case linkFeedbackHovered(Bool)
+	}
+
+	@CasePathable
+	public enum Event: Sendable {
+		case linkActionFinished(Int, LinkActionFeedback)
+
+		/// The link toast's time ran out.
+		case linkFeedbackExpired(Int)
+	}
+
+	@CasePathable
+	public enum Delegate: Sendable {}
+
+	@CasePathable
+	public enum Observation: Sendable {}
+}
+
 @Reducer
 internal struct LinkActions {
 	internal typealias State = AppFeature.State
@@ -48,7 +99,7 @@ internal struct LinkActions {
 	}
 
 	internal var body: some ReducerOf<Self> {
-		Pullback(\.ui.copyLinks) { state, value in
+		Pullback(\.linkActions.ui.copyLinks) { state, value in
 			let (mode, suppliedItems, preferredRuleID, sourceWindowID, sourcePaneID) = value
 			let items = suppliedItems ?? state.linkItems(in: sourceWindowID ?? state.focusedWindowID, paneID: sourcePaneID)
 			guard !items.isEmpty else { return .none }
@@ -61,13 +112,13 @@ internal struct LinkActions {
 			let paneID = state.linkFeedbackPaneID(in: windowID, preferring: sourcePaneID)
 			return .run { [sharing] send in
 				let copied = await sharing.copy(result.text)
-				await send(.event(.linkActionFinished(generation, .init(
+				await send(.linkActions(.event(.linkActionFinished(generation, .init(
 					windowID: windowID, paneID: paneID, result: result, status: copied ? .copied : .copyFailed
-				))))
+				)))))
 			}
 		}
 
-		Pullback(\.ui.shareProxyLinks) { state, value in
+		Pullback(\.linkActions.ui.shareProxyLinks) { state, value in
 			let (suppliedItems, preferredRuleID, sourceWindowID, sourcePaneID) = value
 			let items = suppliedItems ?? state.linkItems(in: sourceWindowID ?? state.focusedWindowID, paneID: sourcePaneID)
 			guard !items.isEmpty else { return .none }
@@ -86,13 +137,13 @@ internal struct LinkActions {
 				} catch {
 					outcome = .failed(linkErrorMessage(error as? LinkTransformationError ?? .invalidURL))
 				}
-				await send(.event(.linkActionFinished(generation, .init(
+				await send(.linkActions(.event(.linkActionFinished(generation, .init(
 					windowID: windowID, paneID: paneID, result: result, status: .share(outcome)
-				))))
+				)))))
 			}
 		}
 
-		Pullback(\.ui.shareLinks) { state, value in
+		Pullback(\.linkActions.ui.shareLinks) { state, value in
 			let (items, windowID) = value
 			guard !items.isEmpty else { return .none }
 
@@ -102,17 +153,13 @@ internal struct LinkActions {
 			let paneID = state.linkFeedbackPaneID(in: windowID)
 			return .run { [sharing] send in
 				let outcome = await sharing.share(result.transformations.map(\.output), windowID)
-				await send(.event(.linkActionFinished(generation, .init(
+				await send(.linkActions(.event(.linkActionFinished(generation, .init(
 					windowID: windowID, paneID: paneID, result: result, status: .share(outcome)
-				))))
+				)))))
 			}
 		}
 
-		Pullback(\.delegate.copyURL) { _, url in
-			.send(.ui(.copyLinks(.original, items: [.init(title: "", url: url)])))
-		}
-
-		Pullback(\.event.linkActionFinished) { state, value in
+		Pullback(\.linkActions.event.linkActionFinished) { state, value in
 			let (generation, feedback) = value
 			guard generation == state.linkActionGeneration else { return .none }
 			if let id = feedback.windowID {
@@ -122,18 +169,18 @@ internal struct LinkActions {
 			return .none
 		}
 
-		Pullback(\.ui.linkFeedbackShown) { state in
+		Pullback(\.linkActions.ui.linkFeedbackShown) { state in
 			guard state.linkActionFeedback != nil, !state.linkFeedbackIsHovered else { return .none }
 			return expireFeedback(state.linkActionGeneration, after: ArxToastMetrics.duration)
 		}
 
-		Pullback(\.ui.dismissLinkFeedback) { state in
+		Pullback(\.linkActions.ui.dismissLinkFeedback) { state in
 			state.linkActionFeedback = nil
 			state.linkFeedbackIsHovered = false
 			return .cancel(id: Cancellation.feedbackTimer)
 		}
 
-		Pullback(\.ui.linkFeedbackHovered) { state, isHovered in
+		Pullback(\.linkActions.ui.linkFeedbackHovered) { state, isHovered in
 			guard
 				state.linkActionFeedback != nil,
 				state.linkFeedbackIsHovered != isHovered
@@ -147,7 +194,7 @@ internal struct LinkActions {
 			: expireFeedback(state.linkActionGeneration, after: ArxToastMetrics.resumeDuration)
 		}
 
-		Pullback(\.event.linkFeedbackExpired) { state, generation in
+		Pullback(\.linkActions.event.linkFeedbackExpired) { state, generation in
 			guard generation == state.linkActionGeneration, !state.linkFeedbackIsHovered
 			else { return .none }
 
@@ -164,7 +211,7 @@ extension LinkActions {
 	) -> Effect<Action> {
 		let timer: Effect<Action> = .run { [clock] send in
 			try await clock.sleep(for: duration)
-			await send(.event(.linkFeedbackExpired(generation)))
+			await send(.linkActions(.event(.linkFeedbackExpired(generation))))
 		}
 		.cancellable(id: Cancellation.feedbackTimer)
 
@@ -194,7 +241,7 @@ extension AppFeature.State {
 	) -> UUID? {
 		let id = windowID ?? main.id
 		guard
-			!peeks.contains(where: { $0.source.windowID == id }),
+			!peeks.contains(where: { $0.source.windowID == id && !$0.isHidden }),
 			let host = id == main.id ? main : windows[id: id],
 			host.viewer.isSplit
 		else { return nil }
@@ -226,7 +273,7 @@ extension AppFeature.State {
 		saved: Bool = false,
 		paneID: UUID? = nil
 	) -> [LinkCopyItem] {
-		let peek = peeks.first(where: { $0.source.windowID == (windowID ?? main.id) })
+		let peek = peeks.first(where: { $0.source.windowID == (windowID ?? main.id) && !$0.isHidden })
 		if tabIDs == nil, paneID == nil, !saved, let peek {
 			guard peek.phase == .idle else { return [] }
 
@@ -275,13 +322,13 @@ internal func browserLinkActions(
 			let items = ids.map { store.state.sidebarLinkItems(in: windowID, tabIDs: $0, saved: saved) }
 			?? store.state.linkItems(in: windowID, saved: saved)
 			let paneID = ids.flatMap { store.state.linkSourcePaneID(in: windowID, tabIDs: $0) }
-			store.send(.ui(.copyLinks(mode, items: items, sourceWindowID: windowID, sourcePaneID: paneID)))
+			store.send(.linkActions(.ui(.copyLinks(mode, items: items, sourceWindowID: windowID, sourcePaneID: paneID))))
 		},
 		share: { ids in
 			let items = ids.map { store.state.sidebarLinkItems(in: windowID, tabIDs: $0) }
 			?? store.state.linkItems(in: windowID)
 			let paneID = ids.flatMap { store.state.linkSourcePaneID(in: windowID, tabIDs: $0) }
-			store.send(.ui(.shareProxyLinks(items: items, sourceWindowID: windowID, sourcePaneID: paneID)))
+			store.send(.linkActions(.ui(.shareProxyLinks(items: items, sourceWindowID: windowID, sourcePaneID: paneID))))
 		},
 		// Asked as the menu is built (DEV-1262).
 		proxies: { ids in
@@ -302,5 +349,19 @@ extension AppFeature.State {
 		guard tabIDs.count == 1, let host = windowID == main.id ? main : windows[id: windowID]
 		else { return nil }
 		return host.viewer.panes.first(where: { $0.item.tab?.id.rawValue == tabIDs[0] })?.id
+	}
+}
+
+/// The root's `delegate(.copyURL)`, which the windows forward, copies through the group: it
+/// listens outside the group, so it isn't behind its gate.
+@Reducer
+internal struct LinkActionsForwarding {
+	internal typealias State = AppFeature.State
+	internal typealias Action = AppFeature.Action
+
+	internal var body: some ReducerOf<Self> {
+		Pullback(\.delegate.copyURL) { _, url in
+			.send(.linkActions(.ui(.copyLinks(.original, items: [.init(title: "", url: url)]))))
+		}
 	}
 }

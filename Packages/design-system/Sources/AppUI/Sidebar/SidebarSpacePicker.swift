@@ -13,6 +13,11 @@ import SwiftUI
 /// on its dot, over the gaps; so a hover only swaps a dot for an icon in place and the row never
 /// moves. Only when even the dots don't fit does the row scroll. Positions run from the row's
 /// leading edge.
+///
+/// The room is measured between the first icon or dot and the last, so a row that fills it
+/// starts and ends on one. The half gaps outside them, `edgePadding`, reach past the room: the
+/// picker lets them lie over the space it keeps at its ends, and the row's ends sit as close to
+/// the buttons beside it as the picker allows (DEV-1406).
 public struct SidebarSpacePickerLayout: Equatable, Sendable {
 	/// Whether the row has collapsed into dots.
 	public let isDotted: Bool
@@ -28,13 +33,20 @@ public struct SidebarSpacePickerLayout: Equatable, Sendable {
 
 	/// The room between two neighbouring icons or dots, split between their cells.
 	public let spacing: CGFloat
+
+	/// The cells' width together, which is `edgePadding` wider than the room at each end when
+	/// the row fills it.
 	public let contentWidth: CGFloat
 
 	/// Whether even the dots are wider than the room, so the row scrolls.
 	public let scrolls: Bool
 
 	/// - Parameters:
+	///   - available: The room from the first icon's or dot's leading edge to the last one's
+	///     trailing edge.
 	///   - hoveredIndex: The space under the pointer, which shows its icon among dots.
+	///   - maximumSpacing: The widest gap between icons.
+	///   - maximumDotSpacing: The widest gap between dots.
 	public init(
 		count: Int,
 		selectedIndex: Int?,
@@ -43,12 +55,14 @@ public struct SidebarSpacePickerLayout: Equatable, Sendable {
 		iconWidth: CGFloat = BrowserMetrics.SpaceSwitcher.buttonSize,
 		dotWidth: CGFloat = BrowserMetrics.SpaceSwitcher.dotWidth,
 		minimumSpacing: CGFloat = BrowserMetrics.SpaceSwitcher.minimumSpacing,
-		maximumSpacing: CGFloat = BrowserMetrics.SpaceSwitcher.maximumSpacing
+		maximumSpacing: CGFloat = BrowserMetrics.SpaceSwitcher.maximumSpacing,
+		maximumDotSpacing: CGFloat = BrowserMetrics.SpaceSwitcher.maximumDotSpacing
 	) {
 		let count = max(count, 0)
 
-		// Half a gap on each side of every item, so the row has as many gaps as items.
-		let gaps = CGFloat(count)
+		// The room holds the items and the gaps between them. The half gaps outside the first
+		// and last items lie past it.
+		let gaps = CGFloat(max(count - 1, 0))
 		let indices = 0 ..< count
 		let isDotted = CGFloat(count) * iconWidth + gaps * minimumSpacing > available + 0.5
 		let iconIndex: Int? = isDotted
@@ -60,9 +74,15 @@ public struct SidebarSpacePickerLayout: Equatable, Sendable {
 		let itemWidth = isDotted ? dotWidth : iconWidth
 		let itemsWidth = CGFloat(count) * itemWidth
 		let scrolls = itemsWidth + gaps * minimumSpacing > available + 0.5
-		let spacing = gaps > 0
-		? min(max((available - itemsWidth) / gaps, minimumSpacing), maximumSpacing)
-		: 0
+
+		// Dots may sit further apart than icons, so a row of dots still reaches the row's ends.
+		// A space alone keeps the widest cell, for its hit area.
+		let widestSpacing = isDotted ? maximumDotSpacing : maximumSpacing
+		let spacing: CGFloat = switch count {
+		case 0: 0
+		case 1: widestSpacing
+		default: min(max((available - itemsWidth) / gaps, minimumSpacing), widestSpacing)
+		}
 
 		var frames: [ClosedRange<CGFloat>] = []
 		var x: CGFloat = 0
@@ -83,6 +103,12 @@ public struct SidebarSpacePickerLayout: Equatable, Sendable {
 		self.scrolls = scrolls
 	}
 
+	/// The half gap outside the first and last icons or dots: how far the row's cells reach
+	/// past what it draws at each end.
+	public var edgePadding: CGFloat {
+		spacing / 2
+	}
+
 	public func isCollapsed(_ index: Int) -> Bool {
 		collapsed.contains(index)
 	}
@@ -91,17 +117,31 @@ public struct SidebarSpacePickerLayout: Equatable, Sendable {
 	/// the dots next to it move out a little, the ones after them half as much. Only the drawing
 	/// moves; the cells, and so the hit areas and the icon's own center, stay where they are.
 	public func nudge(_ index: Int) -> CGFloat {
-		guard isDotted, let iconIndex, let cell = frames.first else { return 0 }
+		guard let iconIndex else { return 0 }
+		return Self.nudgeShare(index - iconIndex) * nudgeRoom
+	}
+
+	/// How far the dot next to the icon moves out: what an icon's reach has over the cells'
+	/// pitch. Zero among icons, where nothing is nudged.
+	public var nudgeRoom: CGFloat {
+		guard isDotted, let cell = frames.first else { return 0 }
 		let pitch = cell.upperBound - cell.lowerBound
-		let room = max(Self.iconReach - pitch, 0)
-		let distance = index - iconIndex
+		return max(Self.iconReach - pitch, 0)
+	}
+
+	/// How much of `nudgeRoom` a dot moves when it's `distance` cells after the icon: all of it
+	/// next to the icon, half of it one further, and away from the icon either way.
+	public static func nudgeShare(_ distance: Int) -> CGFloat {
 		let sign: CGFloat = distance < 0 ? -1 : 1
 		switch abs(distance) {
-		case 1: return sign * room
-		case 2: return sign * room / 2
+		case 1: return sign
+		case 2: return sign / 2
 		default: return 0
 		}
 	}
+
+	/// How many cells from the icon a nudge reaches.
+	public static let nudgeReach: Int = 2
 
 	/// From the icon's center to the center of a neighbouring dot that sits clear of it.
 	public static let iconReach: CGFloat = 19
@@ -222,7 +262,10 @@ public struct SidebarSpacePicker<Item: View>: View {
 	@Environment(\.sidebarFooterHintTimer)
 	private var footerHintTimer
 
-
+	/// Where the sidebar stands between spaces, in a pager's footer: the items follow it while
+	/// a swipe moves it, rather than the selection, which changes only once the swipe lands.
+	@Environment(\.sidebarSpaceReveal)
+	private var reveal
 
 	@Environment(\.accessibilityReduceMotion)
 	private var reduceMotion
@@ -271,15 +314,22 @@ public struct SidebarSpacePicker<Item: View>: View {
 		.init(
 			count: shown.count,
 			selectedIndex: shown.firstIndex { $0.id == selectedID },
-			// Room is kept at both ends for an icon or a nudged dot drawn past its cell.
+			// Room is kept at both ends for an icon or a nudged dot drawn past its own width.
 			available: max(available - 2 * BrowserMetrics.SpaceSwitcher.edgeInset, 0),
 			hoveredIndex: reorder == nil ? shown.firstIndex { $0.id == hovered } : nil
 		)
 	}
 
 	public var body: some View {
+		let _ = RenderTrace.body("SidebarSpacePicker")
 		let shown = self.shown
 		let layout = self.layout(shown)
+
+		// The items follow the sidebar only while the window has a space selected and none is
+		// being dragged: with the Library open nothing is selected, and a drag's order is its own.
+		let follows: Bool = selectedID != nil && reorder == nil
+		let morphs: Bool = layout.isDotted && hovered == nil
+		let room: CGFloat = layout.nudgeRoom
 
 		ScrollViewReader { reader in
 			ScrollView(.horizontal) {
@@ -294,7 +344,10 @@ public struct SidebarSpacePicker<Item: View>: View {
 								nudge: layout.nudge(index)
 							),
 							isDotted: layout.isDotted,
-							distance: abs(index - (shown.firstIndex { $0.id == selectedID } ?? index))
+							distance: abs(index - (shown.firstIndex { $0.id == selectedID } ?? index)),
+							follow: follows
+							? reveal.map { .init(emphasis: $0.emphasis(of: space.id), room: room, morphs: morphs) }
+							: nil
 						)
 					}
 				}
@@ -324,8 +377,10 @@ public struct SidebarSpacePicker<Item: View>: View {
 				}
 				.overlay(alignment: .leading) { dragPreview(shown: shown) }
 
-				// Centered while the row fits; leading once it scrolls.
-				.padding(.horizontal, BrowserMetrics.SpaceSwitcher.edgeInset)
+				// The end cells' outer half gaps lie over the room kept at the ends, and past it
+				// when they're wider, so the first and last icons or dots sit `edgeInset` from the
+				// picker's edges whatever the gap. Centered while the row fits; leading once it scrolls.
+				.padding(.horizontal, BrowserMetrics.SpaceSwitcher.edgeInset - layout.edgePadding)
 				.frame(minWidth: available, alignment: .center)
 			}
 			.scrollIndicators(.never)
@@ -351,12 +406,16 @@ public struct SidebarSpacePicker<Item: View>: View {
 		_ space: SidebarSpacePickerEntry,
 		state: SidebarSpacePickerItemState,
 		isDotted: Bool,
-		distance: Int
+		distance: Int,
+		follow: SidebarSpaceFollow?
 	) -> some View {
 		let isDragged = reorder?.id == space.id
 
 		// The inner animation wins when both values change, so the stagger comes first.
 		return item(space, state)
+
+			// What the item's icon or dot follows a swipe with; the item itself only passes it on.
+			.environment(\.sidebarSpaceFollow, follow)
 
 			// Collapsing or expanding the row runs outward from the selected space, one item
 			// after another, so a resize changes the items one at a time.

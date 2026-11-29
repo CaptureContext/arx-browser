@@ -123,7 +123,7 @@ internal struct LinkContextTests {
 		let origin = CGPoint(x: 12, y: 34)
 
 		let peek = try #require(presenter.openAction(fixture.context, placement: placement, route: .peek, origin: origin))
-		guard case let .ui(.peekURLFromSource(url, source, from)) = peek else {
+		guard case let .peekPresentation(.ui(.peekURLFromSource(url, source, from))) = peek else {
 			Issue.record("Expected Peek, got \(peek)")
 			return
 		}
@@ -135,7 +135,7 @@ internal struct LinkContextTests {
 		expectNoDifference(from, origin)
 
 		let little = try #require(presenter.openAction(fixture.context, placement: placement, route: .littleArx, origin: origin))
-		guard case let .ui(.openLittleArx(space, littleURL)) = little else {
+		guard case let .littleArx(.ui(.openLittleArx(space, littleURL))) = little else {
 			Issue.record("Expected Little Arx, got \(little)")
 			return
 		}
@@ -405,11 +405,11 @@ internal struct LinkContextTests {
 		#expect(fixture.state.linkContextPlacement(fixture.context) == nil)
 		fixture.state.windows.removeAll()
 		let store = Store(initialState: fixture.state) { AppFeature() }
-		await store.send(.event(.linkActionFinished(0, .init(
+		await store.send(.linkActions(.event(.linkActionFinished(0, .init(
 			windowID: host.id,
 			result: LinkTransformer.copy([context.item], mode: .original),
 			status: .copied
-		)))).finish()
+		))))).finish()
 		#expect(store.linkActionFeedback == nil)
 	}
 }

@@ -60,6 +60,7 @@ internal struct AppLittleArxView: View {
 			: []
 		)
 		.browserChromeAppearance(child.chromeAppearance)
+		.browserWindowMaterials(app.settings.windowMaterials)
 		.environment(\.browserAccentIsEnabled, ChromeAccent.isEnabled())
 		.environment(\.browserChatTab, chatTabContent(store: app, windowID: child.id))
 		.environment(\.browserSiteIcons, siteIcons.presentation)
@@ -68,7 +69,7 @@ internal struct AppLittleArxView: View {
 		// Outside the Peek modifier, so a Peek opened from Little Arx gets the overlay too.
 		.environment(\.browserPageOverlay, pageOverlay(store: app))
 		.environment(\.browserSurfaceVisibilityObserver, .init { report in
-			app.send(.event(.mediaSurfaceVisibility(child.id, report)))
+			app.send(.appMedia(.event(.mediaSurfaceVisibility(child.id, report))))
 		})
 		.modifier(RoutePreviewPresentation(store: app, windowID: child.id))
 		.modifier(AppLinkPromptPresentation(store: app, windowID: child.id))

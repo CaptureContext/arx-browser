@@ -62,7 +62,7 @@ internal struct PagePermissionPromptRouting {
 				)
 			}
 		}
-		.forEach(\.pagePermissionPrompts, action: \.pagePermissionPrompts) { PagePermissionPrompt() }
+		.forEach(\.pagePermissionPrompts, action: \.pagePermissionPrompts) { PagePermissionPrompt().cached() }
 	}
 
 	/// A stale answer needs nothing more: the engine already withdrew that prompt.

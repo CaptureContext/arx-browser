@@ -29,35 +29,37 @@ internal struct DeviceChooserRouting {
 
 	internal var body: some ReducerOf<Self> {
 		CombineReducers {
-			Pullback(\.deviceChoosers.observe) { _ in
-				.run { [deviceChoosers] send in
-					for await event in await deviceChoosers.events() {
-						await send(.deviceChoosers(.changed(event)))
+			CombineReducers(filter: \.deviceChoosers) {
+				Pullback(\.deviceChoosers.observe) { _ in
+					.run { [deviceChoosers] send in
+						for await event in await deviceChoosers.events() {
+							await send(.deviceChoosers(.changed(event)))
+						}
 					}
+					.cancellable(id: Cancellation.observe, cancelInFlight: true)
 				}
-				.cancellable(id: Cancellation.observe, cancelInFlight: true)
-			}
 
-			Pullback(\.deviceChoosers.changed) { state, event in
-				guard let chooser = event.chooser else {
-					// The page closed its request, or it was answered.
-					if state.deviceChooser?.tabID == event.tabID { state.deviceChooser = nil }
+				Pullback(\.deviceChoosers.changed) { state, event in
+					guard let chooser = event.chooser else {
+						// The page closed its request, or it was answered.
+						if state.deviceChooser?.tabID == event.tabID { state.deviceChooser = nil }
+						return .none
+					}
+					if var current = state.deviceChooser, current.tabID == event.tabID, current.chooser.token == chooser.token {
+						// Indices may now name other devices: a changed list clears the choice.
+						if current.chooser.options != chooser.options { current.selection = [] }
+						current.chooser = chooser
+						state.deviceChooser = current
+						return .none
+					}
+					guard let prompt = state.deviceChooserPrompt(for: event) else {
+						let (tabID, token) = (event.tabID, chooser.token)
+						MainActor.assumeIsolated { [deviceChoosers] in _ = deviceChoosers.answer(tabID, token, 0, []) }
+						return .none
+					}
+					state.deviceChooser = prompt
 					return .none
 				}
-				if var current = state.deviceChooser, current.tabID == event.tabID, current.chooser.token == chooser.token {
-					// Indices may now name other devices: a changed list clears the choice.
-					if current.chooser.options != chooser.options { current.selection = [] }
-					current.chooser = chooser
-					state.deviceChooser = current
-					return .none
-				}
-				guard let prompt = state.deviceChooserPrompt(for: event) else {
-					let (tabID, token) = (event.tabID, chooser.token)
-					MainActor.assumeIsolated { [deviceChoosers] in _ = deviceChoosers.answer(tabID, token, 0, []) }
-					return .none
-				}
-				state.deviceChooser = prompt
-				return .none
 			}
 
 			Pullback(\.deviceChooser.delegate.answered) { state in
@@ -65,7 +67,7 @@ internal struct DeviceChooserRouting {
 				return .none
 			}
 		}
-		.ifLet(\.deviceChooser, action: \.deviceChooser) { DeviceChooserPrompt() }
+		.ifLet(\.deviceChooser, action: \.deviceChooser) { DeviceChooserPrompt().cached() }
 	}
 
 	private enum Cancellation: Hashable {

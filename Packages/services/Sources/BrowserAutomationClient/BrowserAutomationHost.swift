@@ -341,7 +341,9 @@ public final class BrowserAutomationHost {
 			return .acknowledged
 
 		case .grants:
-			return .grants(.init(client))
+			// Under the presets of the profiles the client reaches (DEV-1428): a tool is listed
+			// when some profile allows it.
+			return .grants(settings.grantSummary(for: client))
 
 		case .focusedTab:
 			if client.isPaused { return .failure(.paused) }

@@ -30,14 +30,14 @@ extension IntegrationFeatureTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.ui(.newPrivateWindow))
-		await store.receive(\.event.privateWindowReady)
+		await store.send(.privateWindows(.ui(.newPrivateWindow)))
+		await store.receive(\.privateWindows.event.privateWindowReady)
 		let firstWindow = try #require(store.state.windows.last)
 		#expect(firstWindow.isPrivate && store.state.focusedWindowID == firstWindow.id)
 
 		// From the private window, the new one follows the same ordinary profile.
-		await store.send(.ui(.newPrivateWindow))
-		await store.receive(\.event.privateWindowReady)
+		await store.send(.privateWindows(.ui(.newPrivateWindow)))
+		await store.receive(\.privateWindows.event.privateWindowReady)
 		await store.skipReceivedActions()
 
 		expectNoDifference(prepared.value, [opener, opener])
@@ -65,8 +65,8 @@ extension IntegrationFeatureTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.ui(.newPrivateWindow))
-		await store.receive(\.event.privateWindowReady)
+		await store.send(.privateWindows(.ui(.newPrivateWindow)))
+		await store.receive(\.privateWindows.event.privateWindowReady)
 		await store.skipReceivedActions()
 
 		expectNoDifference(prepared.value, [nil])
@@ -93,8 +93,8 @@ extension IntegrationFeatureTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.ui(.newPrivateWindow))
-		await store.receive(\.event.privateWindowReady)
+		await store.send(.privateWindows(.ui(.newPrivateWindow)))
+		await store.receive(\.privateWindows.event.privateWindowReady)
 		await store.skipReceivedActions()
 
 		expectNoDifference(prepared.value, [mainProfile])

@@ -47,6 +47,26 @@ internal struct MediaSmokeTests {
 		}
 	}
 
+	/// DEV-1386: the page's own button's requests and error, bounded, and absent from older titles.
+	@Test
+	internal func readsThePagesOwnPictureInPictureRequests() async throws {
+		let older = try MediaSmokePageState(title: title())
+		#expect(older.pageRequests == nil && older.pageError == nil)
+
+		let rejected = try MediaSmokePageState(
+			title: title().replacingOccurrences(of: "Arx media {", with: #"Arx media { "pageRequests": 1, "pageError": "NotSupportedError","#)
+		)
+		#expect(rejected.pageRequests == 1 && rejected.pageError == "NotSupportedError")
+
+		for invalid in [-1, 101] {
+			#expect(throws: (any Error).self) {
+				try MediaSmokePageState(
+					title: title().replacingOccurrences(of: "Arx media {", with: "Arx media { \"pageRequests\": \(invalid),")
+				)
+			}
+		}
+	}
+
 	@Test
 	internal func requiresExactlyOneTrustedStartBeforePlayback() async throws {
 		let waiting = try MediaSmokePageState(title: title(playing: false, starts: 0, trustedStarts: 0))
@@ -81,6 +101,25 @@ internal struct MediaSmokeTests {
 		)
 		expectNoDifference(flippedPoint, CGPoint(x: 116, y: 308))
 		expectNoDifference(unflippedPoint, CGPoint(x: 116, y: 112))
+
+		// DEV-1386: the page's own Picture in Picture button, beside Start, under the same checks.
+		let pictureInPicturePoint = try MediaSmokeInput.point(
+			of: .pictureInPicture,
+			currentURL: url,
+			expectedURL: url,
+			bounds: bounds,
+			isFlipped: true
+		)
+		expectNoDifference(pictureInPicturePoint, CGPoint(x: 332, y: 308))
+		#expect(throws: MediaSmokeFailure.self) {
+			try MediaSmokeInput.point(
+				of: .pictureInPicture,
+				currentURL: URL(string: "http://127.0.0.1:12345/media/second.html"),
+				expectedURL: url,
+				bounds: bounds,
+				isFlipped: true
+			)
+		}
 
 		for current in [
 			nil,

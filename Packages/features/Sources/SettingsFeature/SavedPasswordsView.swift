@@ -28,9 +28,10 @@ public struct SavedPasswordsView: View {
 	public var body: some View {
 		ArxModalScaffold(contentPadding: SettingsSheetMetrics.contentPadding) {
 			SettingsNavigationBar(
-				.close { store.send(.ui(.done)) },
+				icon: SettingsCategory.profiles.headerIcon(row: .passwords),
 				title: String.localized(.appUI.savedPasswords.title),
-				trail: [SettingsCategory.profiles.title, store.profileName]
+				trail: [SettingsCategory.profiles.title, store.profileName],
+				close: { store.send(.ui(.done)) }
 			) {
 				Button(String.localized(.appUI.savedPasswords.add)) {
 					store.send(.ui(.addPassword))
@@ -322,6 +323,10 @@ private struct SavedPasswordEditorView: View {
 	internal let store: StoreOf<SavedPasswordsFeature>
 	internal let editor: SavedPasswordsFeature.Editor
 
+	/// The password field has the keyboard: its frame shows it as the other fields' frames do.
+	@State
+	private var isEditingPassword: Bool = false
+
 	internal var body: some View {
 		VStack(alignment: .leading, spacing: 14) {
 			Text(localized: editor.mode == .add ? .appUI.savedPasswords.addTitle : .appUI.savedPasswords.editTitle)
@@ -351,9 +356,13 @@ private struct SavedPasswordEditorView: View {
 					),
 					prompt: String.localized(.appUI.settings.example.username)
 				)
-				SettingsFieldFrame(String.localized(.appUI.savedPasswords.password)) {
-					LentPasswordField(id: editor.passwordField, kind: .entry)
-						.accessibilityLabel(Text(localized: .appUI.savedPasswords.password))
+				SettingsFieldFrame(String.localized(.appUI.savedPasswords.password), isEditing: isEditingPassword) {
+					LentPasswordField(
+						id: editor.passwordField,
+						kind: .entry,
+						onEditingChanged: { isEditingPassword = $0 }
+					)
+					.accessibilityLabel(Text(localized: .appUI.savedPasswords.password))
 				}
 				if editor.mode != .add {
 					Text(localized: .appUI.savedPasswords.keepPassword)
@@ -434,30 +443,41 @@ internal struct LentPasswordField: NSViewRepresentable {
 	/// Called once the field is in a window, so the engine can write to it.
 	internal var inWindow: @MainActor () -> Void = {}
 
+	/// The entry field took the keyboard (true) or gave it up (false). Its frame draws the
+	/// focus, as the Settings fields beside it do, in place of AppKit's ring.
+	internal var onEditingChanged: @MainActor (Bool) -> Void = { _ in }
+
 	internal init(
 		id: BrowserPasswordFieldID,
 		kind: Kind,
-		inWindow: @escaping @MainActor () -> Void = {}
+		inWindow: @escaping @MainActor () -> Void = {},
+		onEditingChanged: @escaping @MainActor (Bool) -> Void = { _ in }
 	) {
 		self.id = id
 		self.kind = kind
 		self.inWindow = inWindow
+		self.onEditingChanged = onEditingChanged
 	}
 
 	internal func makeCoordinator() -> Coordinator {
-		.init(id: id)
+		.init(id: id, onEditingChanged: onEditingChanged)
 	}
 
 	internal func makeNSView(context: Context) -> NSTextField {
 		let field: NSTextField
 		switch kind {
 		case .entry:
-			field = NSSecureTextField()
-			field.contentType = .password
+			let entry = FocusReportingSecureField()
+			entry.contentType = .password
 
-			// Drawn inside a Settings field frame, keeping the native focus ring.
-			field.isBordered = false
-			field.drawsBackground = false
+			// Drawn inside a Settings field frame, which shows its focus as the other Settings
+			// fields' frames do: no AppKit ring of its own.
+			entry.isBordered = false
+			entry.drawsBackground = false
+			entry.focusRingType = .none
+			entry.onFocus = { [coordinator = context.coordinator] in coordinator.onEditingChanged(true) }
+			entry.delegate = context.coordinator
+			field = entry
 
 		case .reveal:
 			let reveal = WindowAwareTextField()
@@ -476,7 +496,9 @@ internal struct LentPasswordField: NSViewRepresentable {
 	internal func updateNSView(
 		_ field: NSTextField,
 		context: Context
-	) {}
+	) {
+		context.coordinator.onEditingChanged = onEditingChanged
+	}
 
 	internal static func dismantleNSView(
 		_ field: NSTextField,
@@ -486,11 +508,33 @@ internal struct LentPasswordField: NSViewRepresentable {
 		BrowserPasswordFields.unregister(coordinator.id)
 	}
 
-	internal final class Coordinator {
+	internal final class Coordinator: NSObject, NSTextFieldDelegate {
 		internal let id: BrowserPasswordFieldID
+		internal var onEditingChanged: @MainActor (Bool) -> Void
 
-		internal init(id: BrowserPasswordFieldID) {
+		internal init(
+			id: BrowserPasswordFieldID,
+			onEditingChanged: @escaping @MainActor (Bool) -> Void
+		) {
 			self.id = id
+			self.onEditingChanged = onEditingChanged
+		}
+
+		/// The field editor gave the keyboard up: a click elsewhere, Tab or the sheet closing.
+		internal func controlTextDidEndEditing(_ notification: Notification) {
+			MainActor.assumeIsolated { onEditingChanged(false) }
+		}
+	}
+
+	/// The secure field, saying when it takes the keyboard: AppKit's editing notices only come
+	/// once something is typed.
+	private final class FocusReportingSecureField: NSSecureTextField {
+		internal var onFocus: (@MainActor () -> Void)?
+
+		internal override func becomeFirstResponder() -> Bool {
+			let became = super.becomeFirstResponder()
+			if became { onFocus?() }
+			return became
 		}
 	}
 

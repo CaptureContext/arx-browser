@@ -174,7 +174,7 @@ public struct FavoriteTile: View {
 	/// The open favorite takes the selected row's fill, as a selected tab does; the others the
 	/// chrome's quiet control tint, a little stronger on hover.
 	private var background: AnyShapeStyle {
-		if selected { return AnyShapeStyle(BrowserTheme.selectedRow) }
+		if selected { return AnyShapeStyle(BrowserTheme.selectedFavorite) }
 		return AnyShapeStyle(SidebarControlFill.tint(hovered: isHovered))
 	}
 

@@ -278,10 +278,10 @@ extension BrowserAutomation {
 
 				let orientation = command.orientation ?? .horizontal
 				state.automation.pending[id]?.settlement = .split(windowID: windowID, tabs, orientation)
-				return settle(id, after: .send(.main(.ui(.openSplit(tabs, orientation)))))
+				return settle(id, after: .send(.main(.panes(.ui(.openSplit(tabs, orientation))))))
 			}
 			state.automation.pending[id]?.settlement = .pane(windowID: windowID, tabID: tabID)
-			return settle(id, after: .send(.main(.ui(.splitTab(tabID)))))
+			return settle(id, after: .send(.main(.panes(.ui(.splitTab(tabID))))))
 
 		case .swapSplit, .closeSplit:
 			let windowID = targetID
@@ -290,10 +290,10 @@ extension BrowserAutomation {
 
 			let action: MainFeature.Action
 			if command.action == .swapSplit {
-				action = .ui(.swapPanes)
+				action = .panes(.ui(.swapPanes))
 				state.automation.pending[id]?.settlement = .panes(windowID: windowID, host.viewer.panes.map(\.id).reversed())
 			} else {
-				action = .ui(.closePane)
+				action = .panes(.ui(.closePane))
 				let remaining = host.viewer.panes.map(\.id).filter { $0 != host.viewer.activePaneID }
 				state.automation.pending[id]?.settlement = .panes(windowID: windowID, remaining)
 			}
@@ -329,7 +329,7 @@ extension BrowserAutomation {
 
 		let requestID = uuid()
 		state.automation.pending[id]?.settlement = .transfer(requestID)
-		return .send(.main(.transferConfirmedTabs(requestID, [.tab(command.targetID)], nil, space.id)))
+		return .send(.main(.transfer(.transferConfirmedTabs(requestID, [.tab(command.targetID)], nil, space.id))))
 	}
 
 	/// Settles a pending management command once its awaited change is visible, or fails it.

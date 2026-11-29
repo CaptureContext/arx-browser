@@ -19,10 +19,10 @@ internal struct SidebarNoticeTests {
 		let clock: TestClock<Duration> = .init()
 		let store = makeStore(clock: clock)
 
-		await store.send(.ui(.noticeShown(1)))
+		await store.send(.notices(.ui(.noticeShown(1))))
 		await clock.advance(by: .seconds(2))
 		await clock.advance(by: .milliseconds(500))
-		await store.receive(\.event.noticeExpired) {
+		await store.receive(\.notices.event.noticeExpired) {
 			$0.sidebar.message = nil
 		}
 	}
@@ -32,19 +32,19 @@ internal struct SidebarNoticeTests {
 		let clock: TestClock<Duration> = .init()
 		let store = makeStore(clock: clock)
 
-		await store.send(.ui(.noticeShown(1)))
+		await store.send(.notices(.ui(.noticeShown(1))))
 		await clock.advance(by: .seconds(2))
-		await store.send(.ui(.noticeHovered(true))) {
+		await store.send(.notices(.ui(.noticeHovered(true)))) {
 			$0.noticeIsHovered = true
 		}
 		await clock.advance(by: .seconds(30))
 
-		await store.send(.ui(.noticeHovered(false))) {
+		await store.send(.notices(.ui(.noticeHovered(false)))) {
 			$0.noticeIsHovered = false
 		}
 		await clock.advance(by: .seconds(1))
 		await clock.advance(by: .milliseconds(500))
-		await store.receive(\.event.noticeExpired) {
+		await store.receive(\.notices.event.noticeExpired) {
 			$0.sidebar.message = nil
 		}
 	}
@@ -75,12 +75,12 @@ internal struct SidebarNoticeTests {
 		let store = makeStore(clock: clock) { $0.sidebar.message = notice }
 
 		// The earlier notice's timer changes nothing.
-		await store.send(.event(.noticeExpired(1)))
-		await store.send(.ui(.noticeShown(1)))
-		await store.send(.ui(.noticeShown(2)))
+		await store.send(.notices(.event(.noticeExpired(1))))
+		await store.send(.notices(.ui(.noticeShown(1))))
+		await store.send(.notices(.ui(.noticeShown(2))))
 		await clock.advance(by: .seconds(2))
 		await clock.advance(by: .milliseconds(500))
-		await store.receive(\.event.noticeExpired) {
+		await store.receive(\.notices.event.noticeExpired) {
 			$0.sidebar.message = nil
 		}
 	}
@@ -91,19 +91,19 @@ internal struct SidebarNoticeTests {
 		let store = makeStore(clock: clock) { $0.sidebar.message = "There's no room for another pane." }
 
 		// Notice 2 replaced notice 1 while the pointer was over the toast; the toast stays.
-		await store.send(.ui(.noticeHovered(true))) {
+		await store.send(.notices(.ui(.noticeHovered(true)))) {
 			$0.noticeIsHovered = true
 		}
 
 		// The replacement's task keeps the hover and starts no timer.
-		await store.send(.ui(.noticeShown(2)))
+		await store.send(.notices(.ui(.noticeShown(2))))
 		await clock.advance(by: .seconds(30))
 
-		await store.send(.ui(.noticeHovered(false))) {
+		await store.send(.notices(.ui(.noticeHovered(false)))) {
 			$0.noticeIsHovered = false
 		}
 		await clock.advance(by: .milliseconds(1_500))
-		await store.receive(\.event.noticeExpired) {
+		await store.receive(\.notices.event.noticeExpired) {
 			$0.sidebar.message = nil
 		}
 	}
@@ -114,17 +114,17 @@ internal struct SidebarNoticeTests {
 		let store = makeStore(clock: clock) { $0.noticeIsHovered = true }
 
 		// Notice 1's toast was hovered when it left; notice 1 shows in a new toast.
-		await store.send(.ui(.noticeShown(1)))
-		await store.send(.ui(.noticeRemoved(0))) {
+		await store.send(.notices(.ui(.noticeShown(1))))
+		await store.send(.notices(.ui(.noticeRemoved(0)))) {
 			$0.noticeIsHovered = false
 		}
 		await clock.advance(by: .milliseconds(2_500))
-		await store.receive(\.event.noticeExpired) {
+		await store.receive(\.notices.event.noticeExpired) {
 			$0.sidebar.message = nil
 		}
 
 		// Its own toast leaving afterwards changes nothing.
-		await store.send(.ui(.noticeRemoved(1)))
+		await store.send(.notices(.ui(.noticeRemoved(1))))
 	}
 
 	private func makeStore(

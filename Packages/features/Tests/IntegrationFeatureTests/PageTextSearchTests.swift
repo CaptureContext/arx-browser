@@ -162,7 +162,7 @@ internal struct PageTextSearchTests {
 
 		// Read, then history cleared or a page deleted before it arrived: it isn't kept.
 		let late = PageText(url: url, title: "The mill", text: "late", visited: Date(timeIntervalSince1970: 100))
-		await store.send(.settings(.delegate(.clearHistory(profile))))
+		await store.send(.settings(.profileData(.delegate(.clearHistory(profile)))))
 		await store.send(.history(.pageTextRead(tab.id, profile, late, generation: 0)))
 		await store.send(.main(.delegate(.removeHistory(profile, .site("news.example")))))
 		await store.send(.history(.pageTextRead(tab.id, profile, late, generation: 1)))
@@ -300,7 +300,7 @@ internal struct PageTextSearchTests {
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
 		await store.send(.main(.delegate(.removeHistory(profile, .entries([removed.id])))))
-		await store.send(.settings(.delegate(.clearHistorySince(profile, Date(timeIntervalSince1970: 50)))))
+		await store.send(.settings(.profileData(.delegate(.clearHistorySince(profile, Date(timeIntervalSince1970: 50))))))
 		await store.finish()
 		expectNoDifference(retained.value, [[Self.mill], [Self.mill]])
 		expectNoDifference(since.value, [])

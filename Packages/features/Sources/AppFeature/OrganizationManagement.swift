@@ -22,7 +22,7 @@ internal struct OrganizationManagement {
 	internal init() {}
 
 	internal var body: some ReducerOf<Self> {
-		Pullback(\.settings.delegate.changeOrganization) { state, change in
+		Pullback(\.settings.organization.delegate.changeOrganization) { state, change in
 			let removedProfileID: Profile.ID? = if case let .removeProfile(id) = change { id } else { nil }
 			if let removedProfileID, state.profileRetirement.intents.contains(where: { $0.profileID == removedProfileID }) {
 				return failure(String.localized(.appUI.retirement.blocked))
@@ -71,17 +71,17 @@ internal struct OrganizationManagement {
 				do {
 					for profile in changedProfiles { try await engine.prepareProfile(profile) }
 				} catch {
-					await send(.settings(.event(.organizationChangeFailed(
+					await send(.settings(.organization(.event(.organizationChangeFailed(
 						String.localized(.appUI.management.profilePreparationFailed)
-					))))
+					)))))
 					return
 				}
 
 				for id in removed {
 					guard await engine.permitsClosing(id), !Task.isCancelled else {
-						await send(.settings(.event(.organizationChangeFailed(
+						await send(.settings(.organization(.event(.organizationChangeFailed(
 							String.localized(.appUI.management.closeCancelled)
-						))))
+						)))))
 						return
 					}
 				}
@@ -111,7 +111,7 @@ internal struct OrganizationManagement {
 	}
 
 	private func failure(_ message: String) -> Effect<Action> {
-		.send(.settings(.event(.organizationChangeFailed(message))))
+		.send(.settings(.organization(.event(.organizationChangeFailed(message)))))
 	}
 
 	private func commit(
@@ -137,7 +137,7 @@ internal struct OrganizationManagement {
 		}
 
 		var effects: [Effect<Action>] = [
-			.send(.settings(.event(.organizationChanged))),
+			.send(.settings(.organization(.event(.organizationChanged)))),
 			.send(.main(.reconcile(organization))),
 		]
 		for id in state.windows.filter({ !$0.isPrivate }).map(\.id) {

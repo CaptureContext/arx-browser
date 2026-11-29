@@ -24,15 +24,15 @@ extension IntegrationFeatureTests {
 		main.viewer.fractions = [0.65, 0.35]
 		let originalLayout = try #require(main.viewer.currentPresentation)
 		let store = presentationMoveStore(main)
-		await store.send(.main(.transferTabs([.folder(organization.folders[0].id.rawValue)], nil, destination))).finish()
-		await store.send(.main(.ui(.confirmProfileMove))).finish()
+		await store.send(.main(.transfer(.transferTabs([.folder(organization.folders[0].id.rawValue)], nil, destination)))).finish()
+		await store.send(.main(.transfer(.ui(.confirmProfileMove)))).finish()
 		let moved = try #require(store.main.sidebar.selectedTab?.id)
 		expectNoDifference(store.main.viewer.item.tab?.id, moved)
 		#expect(moved != organization.tabs[0].id)
 		#expect(store.main.viewer.presentations.contains(originalLayout))
 
 		await store.send(.main(.sidebar(.ui(.undo)))).finish()
-		await store.send(.main(.ui(.confirmProfileMove))).finish()
+		await store.send(.main(.transfer(.ui(.confirmProfileMove)))).finish()
 		let restored = try #require(
 			store.main.sidebar.organization.tabs.first { $0.restoration.url == organization.tabs[0].restoration.url }
 		)
@@ -64,8 +64,8 @@ extension IntegrationFeatureTests {
 		)
 		main.viewer.presentations = [layout]
 		let store = presentationMoveStore(main)
-		await store.send(.main(.transferTabs([.folder(organization.folders[0].id.rawValue)], nil, destination))).finish()
-		if crossProfile { await store.send(.main(.ui(.confirmProfileMove))).finish() }
+		await store.send(.main(.transfer(.transferTabs([.folder(organization.folders[0].id.rawValue)], nil, destination)))).finish()
+		if crossProfile { await store.send(.main(.transfer(.ui(.confirmProfileMove)))).finish() }
 		let moved = try #require(
 			store.main.sidebar.organization.tabs.first { $0.restoration.url == organization.tabs[0].restoration.url }
 		)

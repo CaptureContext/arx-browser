@@ -62,12 +62,16 @@ internal struct TabInsertionOrderTests {
 	@Test
 	internal func eachDuplicateGoesDirectlyAfterItsTab() async throws {
 		let store = mainStore(selecting: regular[0])
-		await store.send(.ui(.duplicateTab))
-		let first = try #require(store.state.sidebar.selectedTab?.id)
-		await store.send(.sidebar(.ui(.sidebar(.select(.tab(regular[0].rawValue))))))
-		await store.send(.ui(.duplicateTab))
-		let second = try #require(store.state.sidebar.selectedTab?.id)
+		await store.send(.ui(.duplicateTab(regular[0])))
+		let first = try #require(store.state.sidebar.space.unpinnedTabs.first { !regular.contains($0) })
+		await store.send(.ui(.duplicateTab(regular[0])))
+		let second = try #require(
+			store.state.sidebar.space.unpinnedTabs.first { !regular.contains($0) && $0 != first }
+		)
 		await store.finish()
+
+		// Duplicating never moves the selection.
+		expectNoDifference(store.state.sidebar.selectedTab?.id, regular[0])
 
 		expectNoDifference(
 			store.state.sidebar.space.unpinnedTabs,
@@ -84,12 +88,16 @@ internal struct TabInsertionOrderTests {
 		let store = TestStore(initialState: shown) { MainFeature() }
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.ui(.paneCommand(.duplicateTab, paneID)))
+		await store.send(.panes(.ui(.paneCommand(.duplicateTab, paneID))))
 		await store.finish()
 
 		let open = store.state.sidebar.space.unpinnedTabs
 		let copy = try #require(open.first { !regular.contains($0) })
 		expectNoDifference(open, [regular[0], regular[1], copy, regular[2]])
+
+		// The copy is made, not switched to: the pane and the sidebar keep the tab.
+		expectNoDifference(store.state.sidebar.selectedTab?.id, regular[1])
+		expectNoDifference(store.state.viewer.item.tab?.id, regular[1])
 	}
 
 	@Test(arguments: [Source.favorite, .pinned, .folder])
@@ -101,7 +109,7 @@ internal struct TabInsertionOrderTests {
 		let store = TestStore(initialState: shown) { MainFeature() }
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.ui(.paneCommand(.duplicateTab, paneID)))
+		await store.send(.panes(.ui(.paneCommand(.duplicateTab, paneID))))
 		await store.finish()
 
 		let open = store.state.sidebar.space.unpinnedTabs
@@ -109,6 +117,39 @@ internal struct TabInsertionOrderTests {
 		expectNoDifference(open, [copy] + regular)
 		expectNoDifference(store.state.sidebar.organization.profiles[0].favorites, [Source.favorite.tabID])
 		expectNoDifference(store.state.sidebar.organization.folders[0].children, [.tab(Source.folder.tabID)])
+	}
+
+	// MARK: - Reveal
+
+	/// A tab chosen on purpose scrolls into view in the sidebar; a copy just made does too, though
+	/// it isn't selected.
+	@Test
+	internal func aChosenTabAndADuplicateAreRevealed() async throws {
+		let store = mainStore(selecting: regular[0])
+		#expect(store.state.sidebar.rowReveal == nil)
+
+		await store.send(.ui(.selectTab(regular[2])))
+		let chosen = try #require(store.state.sidebar.rowReveal)
+		expectNoDifference(chosen.id, .tab(regular[2].rawValue))
+
+		await store.send(.ui(.selectTab(regular[2])))
+		let again = try #require(store.state.sidebar.rowReveal)
+		#expect(again.serial != chosen.serial)
+
+		await store.send(.ui(.duplicateTab(regular[0])))
+		await store.finish()
+		let copy = try #require(store.state.sidebar.space.unpinnedTabs.first { !regular.contains($0) })
+		expectNoDifference(store.state.sidebar.rowReveal?.id, .tab(copy.rawValue))
+		expectNoDifference(store.state.sidebar.selectedTab?.id, regular[2])
+	}
+
+	/// Choosing a space isn't choosing a tab: the space comes back scrolled where it was left.
+	@Test
+	internal func choosingASpaceRevealsNothing() async throws {
+		let store = mainStore(selecting: regular[0])
+		await store.send(.sidebar(.ui(.spaceSelected(spaceID))))
+		await store.finish()
+		#expect(store.state.sidebar.rowReveal == nil)
 	}
 
 	// MARK: - Open in a split
@@ -121,7 +162,7 @@ internal struct TabInsertionOrderTests {
 		let store = TestStore(initialState: shown) { MainFeature() }
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.ui(.splitURL(URL(string: "https://example.com/split")!)))
+		await store.send(.panes(.ui(.splitURL(URL(string: "https://example.com/split")!))))
 		await store.finish()
 
 		let open = store.state.sidebar.space.unpinnedTabs
@@ -141,7 +182,7 @@ internal struct TabInsertionOrderTests {
 		)
 		state.littleWindows.append(.init(id: UUID(20), spaceID: spaceID, tab: tab))
 
-		_ = AppFeature()._reduce(into: &state, action: .event(.littlePromotionReady(UUID(20), tab, tab, spaceID)))
+		_ = AppFeature()._reduce(into: &state, action: .littleArx(.event(.littlePromotionReady(UUID(20), tab, tab, spaceID))))
 
 		expectNoDifference(state.workspace.spaces[0].unpinnedTabs, [tab.id] + regular)
 	}
@@ -254,7 +295,7 @@ internal struct TabInsertionOrderTests {
 		state.peeks.append(peek)
 		state.peekTransitions[peek.id] = .promote(.tab)
 
-		_ = AppFeature()._reduce(into: &state, action: .event(.peekReleased(peek.id)))
+		_ = AppFeature()._reduce(into: &state, action: .peekPresentation(.event(.peekReleased(peek.id))))
 		#expect(state.peeks.isEmpty)
 
 		// The source pane keeps showing the tab it was over, as the next Peek's source.

@@ -310,9 +310,31 @@ bool SameFrame(NSRect a, NSRect b) {
   content.layer.cornerRadius = arx_pip::kCornerRadius;
   content.layer.cornerCurve = kCACornerCurveContinuous;
   content.layer.masksToBounds = YES;
-  // The shadow follows the rounded content.
+
+  // DEV-1396: the window's frame view behind the content and its background
+  // are square, and an edge drawn along them showed past the rounded corners.
+  // The frame view is rounded and clipped the same way, and the background is
+  // clear, so the window is only its rounded content.
+  NSView* frameView = content.superview;
+  if (frameView) {
+    frameView.wantsLayer = YES;
+    frameView.layer.cornerRadius = arx_pip::kCornerRadius;
+    frameView.layer.cornerCurve = kCACornerCurveContinuous;
+    frameView.layer.masksToBounds = YES;
+  }
+  window.opaque = NO;
+  window.backgroundColor = NSColor.clearColor;
+
+  // The shadow follows the rounded content: AppKit reads its shape from what
+  // the window shows, so it's read again once the content has drawn, rather
+  // than kept from the square window Chromium first showed.
   window.hasShadow = YES;
   [window invalidateShadow];
+  __weak NSWindow* weakWindow = window;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 200 * NSEC_PER_MSEC),
+                 dispatch_get_main_queue(), ^{
+                   [weakWindow invalidateShadow];
+                 });
 }
 
 #pragma mark - Events
@@ -463,8 +485,9 @@ bool SameFrame(NSRect a, NSRect b) {
         ToRect(window.frame), 1 + event.magnification,
         ToPoint(NSEvent.mouseLocation), ToLimit(window.contentMinSize),
         ToLimit(window.contentMaxSize));
-    const arx_pip::Rect frame =
-        arx_pip::ConstrainedFrame(scaled, ToRect(VisibleFrame(window)));
+    const arx_pip::Rect frame = arx_pip::ConstrainedFrame(
+        arx_pip::ShapedFrame(scaled, _aspectRatio),
+        ToRect(VisibleFrame(window)));
     [window setFrame:ToNSRect(frame) display:YES];
   }
   if ((phase & (NSEventPhaseEnded | NSEventPhaseCancelled)) ||
@@ -506,7 +529,7 @@ bool SameFrame(NSRect a, NSRect b) {
   // window takes there: its aspect ratio within Chromium's limits for that
   // screen, so Chromium needn't resize it.
   const arx_pip::SnapTarget snap =
-      arx_pip::Snap(VisibleFrames(), ToRect(window.frame), velocity,
+      arx_pip::Snap(VisibleFrames(), [self shapedFrame:window], velocity,
                     ToLimit(window.contentMinSize));
   [self settleOnto:snap velocity:velocity];
 }
@@ -552,7 +575,7 @@ bool SameFrame(NSRect a, NSRect b) {
   }
   const std::vector<arx_pip::Rect> areas = VisibleFrames();
   const arx_pip::SnapTarget snap =
-      arx_pip::Snap(areas, ToRect(window.frame), arx_pip::Point(),
+      arx_pip::Snap(areas, [self shapedFrame:window], arx_pip::Point(),
                     ToLimit(window.contentMinSize));
   [self restAt:snap window:window];
 }
@@ -650,7 +673,7 @@ bool SameFrame(NSRect a, NSRect b) {
     index = ScreenIndex(DisplayID(NearestScreen(window)));
   }
   const arx_pip::SnapTarget snap =
-      arx_pip::Resnap(areas, ToRect(window.frame), index, corner,
+      arx_pip::Resnap(areas, [self shapedFrame:window], index, corner,
                       ToLimit(window.contentMinSize));
   if (!window.screen) {
     [self stopSettling];
@@ -658,6 +681,30 @@ bool SameFrame(NSRect a, NSRect b) {
     return;
   }
   [self settleOnto:snap velocity:arx_pip::Point()];
+}
+
+// The window's frame in the video's shape, which every settle starts from.
+- (arx_pip::Rect)shapedFrame:(NSWindow*)window {
+  return arx_pip::ShapedFrame(ToRect(window.frame), _aspectRatio);
+}
+
+- (void)setAspectRatio:(double)aspectRatio {
+  if (std::abs(aspectRatio - _aspectRatio) < 1e-4) {
+    return;
+  }
+  _aspectRatio = aspectRatio;
+  NSWindow* window = _window;
+  if (!window || !(aspectRatio > 0)) {
+    return;
+  }
+  const NSRect frame = window.frame;
+  const arx_pip::Rect shaped = [self shapedFrame:window];
+  // A window already in the video's shape stays where it is.
+  if (std::abs(shaped.width - NSWidth(frame)) < 1 &&
+      std::abs(shaped.height - NSHeight(frame)) < 1) {
+    return;
+  }
+  [self scheduleResnap];
 }
 
 - (void)apply:(NSRect)frame to:(NSWindow*)window {

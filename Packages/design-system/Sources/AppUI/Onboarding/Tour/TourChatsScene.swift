@@ -158,17 +158,13 @@ private struct TourChatPanel: View {
 		}
 	}
 
-	/// The list button, the centered title tile, and ⋯ with × sharing a tile.
+	/// The list button, the centered title tile, ⋯, and × on a tile of its own.
 	private func header(isSent: Bool) -> some View {
 		HStack(spacing: 6) {
 			TourRaisedIcon(symbol: "line.3.horizontal")
 			Spacer(minLength: 0)
-			HStack(spacing: 0) {
-				TourRaisedIcon(symbol: "ellipsis", isGrouped: true)
-				TourRaisedIcon(symbol: "xmark", isGrouped: true)
-			}
-			.padding(2)
-			.background { ArxRaisedTile(cornerRadius: ArxControlShape.cornerRadius(forSide: 26)) }
+			TourRaisedIcon(symbol: "ellipsis")
+			TourRaisedIcon(symbol: "xmark")
 		}
 		.overlay {
 			Group {
@@ -181,11 +177,13 @@ private struct TourChatPanel: View {
 			.font(.system(size: 10, weight: .semibold))
 			.lineLimit(1)
 
-			// Clear of the buttons on either side, as the panel's title tile stays.
 			.frame(maxWidth: 62)
 			.padding(.horizontal, 8)
 			.frame(height: 24)
 			.background { ArxRaisedTile(cornerRadius: ArxControlShape.cornerRadius(forSide: 24)) }
+
+			// Clear of ⋯ and ×, the wider side, as the panel's title tile stays.
+			.padding(.horizontal, 26 * 2 + 6 + 6)
 		}
 		.padding(.horizontal, 10)
 		.padding(.top, 8)
@@ -345,20 +343,17 @@ private struct TourChatTranscript: View {
 /// An icon on a raised tile, as `.arxRaised` draws a button at rest, without being a button.
 private struct TourRaisedIcon: View {
 	internal let symbol: String
-	internal var isGrouped: Bool
 	internal var side: CGFloat
 	internal var weight: Font.Weight
 	internal var size: CGFloat
 
 	internal init(
 		symbol: String,
-		isGrouped: Bool = false,
 		side: CGFloat = 26,
 		weight: Font.Weight = .medium,
 		size: CGFloat = 11
 	) {
 		self.symbol = symbol
-		self.isGrouped = isGrouped
 		self.side = side
 		self.weight = weight
 		self.size = size
@@ -367,11 +362,7 @@ private struct TourRaisedIcon: View {
 	internal var body: some View {
 		Image(systemName: symbol)
 			.font(.system(size: size, weight: weight))
-			.frame(width: isGrouped ? side - 4 : side, height: isGrouped ? side - 4 : side)
-			.background {
-				if !isGrouped {
-					ArxRaisedTile(cornerRadius: ArxControlShape.cornerRadius(forSide: side))
-				}
-			}
+			.frame(width: side, height: side)
+			.background { ArxRaisedTile(cornerRadius: ArxControlShape.cornerRadius(forSide: side)) }
 	}
 }

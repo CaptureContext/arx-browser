@@ -19,8 +19,8 @@ extension IntegrationFeatureTests {
 		}
 		store.exhaustivity = .off
 
-		await store.send(.ui(.copyLinks(.original)))
-		await store.receive(\.event.linkActionFinished)
+		await store.send(.linkActions(.ui(.copyLinks(.original))))
+		await store.receive(\.linkActions.event.linkActionFinished)
 		let feedback = try #require(store.state.linkActionFeedback)
 		expectNoDifference(feedback.windowID, state.main.id)
 		expectNoDifference(feedback.paneID, panes[1].id)
@@ -38,7 +38,7 @@ extension IntegrationFeatureTests {
 
 		// A command from the unfocused pane, such as its own menu, reports on that pane.
 		await store.send(.ui(.command(.copyURL, .window(state.main.id, paneID: panes[0].id))))
-		await store.receive(\.event.linkActionFinished)
+		await store.receive(\.linkActions.event.linkActionFinished)
 		let feedback = try #require(store.state.linkActionFeedback)
 		expectNoDifference(feedback.paneID, panes[0].id)
 		expectNoDifference(store.state.linkFeedbackTabID(feedback), panes[0].tabID)
@@ -74,8 +74,8 @@ extension IntegrationFeatureTests {
 		}
 		store.exhaustivity = .off
 
-		await store.send(.ui(.copyLinks(.original)))
-		await store.receive(\.event.linkActionFinished)
+		await store.send(.linkActions(.ui(.copyLinks(.original))))
+		await store.receive(\.linkActions.event.linkActionFinished)
 		let feedback = try #require(store.state.linkActionFeedback)
 		expectNoDifference(feedback.windowID, state.main.id)
 		expectNoDifference(feedback.paneID, nil)

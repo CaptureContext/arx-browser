@@ -8,7 +8,7 @@ May depend on extensions and selected external libraries. Must not depend on bro
 
 ## Public surface
 
-The imported products are listed in Exports.swift. This target contains no copied helper implementations.
+The imported products are listed in Exports.swift. This target contains no copied helper implementations; its one helper of its own is `CombineReducers(filter:)`, which runs a group of reducers only for one case of their action, with a single check, so every other action skips the group. AppFeature and MainFeature gate their action groups with it.
 
 ## Validation
 

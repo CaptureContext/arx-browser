@@ -5,9 +5,9 @@ import _ComposableArchitecture
 
 /// The Battery Saver picker, under tab unloading.
 internal struct SettingsBatterySaverRow: View {
-	private let store: StoreOf<SettingsFeature>
+	private let store: StoreOf<SettingsGeneral>
 
-	internal init(store: StoreOf<SettingsFeature>) {
+	internal init(store: StoreOf<SettingsGeneral>) {
 		self.store = store
 	}
 

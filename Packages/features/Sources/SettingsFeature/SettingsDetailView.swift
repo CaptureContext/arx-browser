@@ -17,7 +17,7 @@ internal struct SettingsDetailView: View {
 	}
 
 	internal var body: some View {
-		SettingsSheet(panel.title, trail: [panel.category.title], height: height) {
+		SettingsSheet(panel.title, trail: [panel.category.title], icon: panel.category.headerIcon, height: height) {
 			store.send(.ui(.panelPresented(nil)))
 		} content: {
 			switch panel {
@@ -102,7 +102,7 @@ internal struct SettingsDetailView: View {
 					set: { choice in
 						var sources = store.general.hoverPreviewSources
 						sources.unloadedPages = choice
-						store.send(.ui(.hoverPreviewSources(sources)))
+						store.send(.generalPane(.ui(.hoverPreviewSources(sources))))
 					}
 				)
 			) {
@@ -125,7 +125,7 @@ internal struct SettingsDetailView: View {
 					var sources = store.general.hoverPreviewSources
 					sources.calendars = isOn
 					if isOn { sources.disabledCalendars = [] }
-					store.send(.ui(.hoverPreviewSources(sources)))
+					store.send(.generalPane(.ui(.hoverPreviewSources(sources))))
 				}
 			)
 		)
@@ -142,7 +142,7 @@ internal struct SettingsDetailView: View {
 				set: { isOn in
 					var sources = store.general.hoverPreviewSources
 					sources[keyPath: source] = isOn
-					store.send(.ui(.hoverPreviewSources(sources)))
+					store.send(.generalPane(.ui(.hoverPreviewSources(sources))))
 				}
 			)
 		)

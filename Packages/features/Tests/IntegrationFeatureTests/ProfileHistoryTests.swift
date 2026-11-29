@@ -195,7 +195,7 @@ extension IntegrationFeatureTests {
 				expectNoDifference(command, .navigate(entry.url))
 			}
 		}
-		await store.send(.ui(.paneCommand(.address, source))).finish()
+		await store.send(.panes(.ui(.paneCommand(.address, source)))).finish()
 		await store.send(.commandBar(.ui(.queryChanged("history.example")))).finish()
 		let resultID = try #require(
 			store.commandBar.entries.first { if case .openHistory = $0.intent { true } else { false } }?.presentation.id
@@ -245,7 +245,7 @@ extension IntegrationFeatureTests {
 			$0.browserHistory = .init(remove: { id in calls.withValue { $0.append(id) } })
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.settings(.delegate(.changeOrganization(.removeProfile(removed)))))
+		await store.send(.settings(.organization(.delegate(.changeOrganization(.removeProfile(removed))))))
 		await store.receive(\.history.removed)
 		await store.finish()
 		await store.send(.history(.received(.init(snapshot: .init(profileID: removed, entries: [entry])), epoch: 0)))
@@ -285,12 +285,12 @@ extension IntegrationFeatureTests {
 			await store.send(.main(.sidebar(.ui(.spaceSelected(organization.spaces[1].id))))).finish()
 
 		default:
-			await store.send(.settings(.delegate(.changeOrganization(.updateSpace(
+			await store.send(.settings(.organization(.delegate(.changeOrganization(.updateSpace(
 				organization.spaces[0].id,
 				profileID: other,
 				name: organization.spaces[0].name,
 				icon: .stack
-			))))).finish()
+			)))))).finish()
 		}
 		let previous = store.workspace
 		await store.send(.main(.commandBar(.ui(.selected(resultID))))).finish()
@@ -324,13 +324,13 @@ extension IntegrationFeatureTests {
 			)
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.settings(.ui(.requestClearHistory(profile))))
+		await store.send(.settings(.profileData(.ui(.requestClearHistory(profile)))))
 		expectNoDifference(clears.value, [])
-		await store.send(.settings(.ui(.cancelClearHistory)))
+		await store.send(.settings(.profileData(.ui(.cancelClearHistory))))
 		expectNoDifference(store.state.history.snapshots[profile], snapshot)
-		await store.send(.settings(.ui(.requestClearHistory(profile))))
-		await store.send(.settings(.ui(.confirmClearHistory)))
-		await store.receive(\.settings.delegate.clearHistory)
+		await store.send(.settings(.profileData(.ui(.requestClearHistory(profile)))))
+		await store.send(.settings(.profileData(.ui(.confirmClearHistory))))
+		await store.receive(\.settings.profileData.delegate.clearHistory)
 		#expect(store.state.main.browsingHistory[profile]?.entries.isEmpty == true)
 		await store.send(.history(.received(.init(snapshot: snapshot), epoch: 0)))
 		#expect(store.state.main.browsingHistory[profile]?.entries.isEmpty == true)
@@ -346,7 +346,7 @@ extension IntegrationFeatureTests {
 		expectNoDifference(store.state.history.snapshots[profile]?.entries, visitDuringClear ? [next] : [])
 		expectNoDifference(clears.value, [profile])
 		#expect(store.state.history.pendingClear.isEmpty)
-		#expect(store.state.settings.historyStatus[profile]?.isWorking == false)
+		#expect(store.state.settings.profileData.historyStatus[profile]?.isWorking == false)
 	}
 
 	@Test
@@ -366,7 +366,7 @@ extension IntegrationFeatureTests {
 			})
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.settings(.delegate(.clearHistorySince(profile, since))))
+		await store.send(.settings(.profileData(.delegate(.clearHistorySince(profile, since)))))
 
 		// The visible list updates before the store answers.
 		expectNoDifference(store.state.history.snapshots[profile]?.entries, [old])
@@ -398,7 +398,7 @@ extension IntegrationFeatureTests {
 		await store.finish()
 		expectNoDifference(asked.value, [Set(state.workspace.profiles.map(\.id))])
 		expectNoDifference(store.state.main.browsingHistory[profile]?.entries, [theirs, mine])
-		#expect(store.state.settings.historyStatus[profile]?.count == 2)
+		#expect(store.state.settings.profileData.historyStatus[profile]?.count == 2)
 	}
 
 	@Test
@@ -423,7 +423,7 @@ extension IntegrationFeatureTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 		await store.send(.event(.historySyncChanged))
-		await store.send(.settings(.delegate(.clearHistorySince(profile, Date(timeIntervalSince1970: 50)))))
+		await store.send(.settings(.profileData(.delegate(.clearHistorySince(profile, Date(timeIntervalSince1970: 50))))))
 		await store.receive(\.history.received)
 		open.yield()
 		open.finish()
@@ -469,12 +469,12 @@ extension IntegrationFeatureTests {
 			.init(snapshot: state.history.snapshots[profile]!, failure: .writeFailed),
 			epoch: 0
 		)))
-		#expect(store.state.settings.historyStatus[profile]?.error != nil)
+		#expect(store.state.settings.profileData.historyStatus[profile]?.error != nil)
 		expectNoDifference(store.state.main.browsingHistory[profile]?.entries, [entry])
-		await store.send(.settings(.ui(.retryHistory(profile))))
+		await store.send(.settings(.profileData(.ui(.retryHistory(profile)))))
 		await store.receive(\.history.received)
 		await store.finish()
-		#expect(store.state.settings.historyStatus[profile]?.error == nil)
+		#expect(store.state.settings.profileData.historyStatus[profile]?.error == nil)
 		expectNoDifference(store.state.history.snapshots[profile]?.entries, [entry])
 	}
 

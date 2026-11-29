@@ -140,6 +140,45 @@ internal struct AppLinkPromptTests {
 		#expect(opened.value == [URL(string: "claude://login/callback?code=1")!])
 	}
 
+	/// DEV-1367: ⌥Return opens the app, then the page that asked closes.
+	@Test
+	internal func openAndCloseClosesThePageOnceTheAppOpened() async throws {
+		let other = Profile.ID(rawValue: UUID(uuidString: "00000000-0000-0000-0000-00000000000C")!)
+		let initial = try Self.prompt(Self.request(profileID: other))
+		let store = TestStore(initialState: initial) { AppLinkPrompt() } withDependencies: {
+			$0.appLinks.openApp = { _, _ in .opened }
+		}
+		await store.send(.ui(.confirmAndClose)) { $0.closesSourceAfter = true }
+		await store.receive(\.ui.confirm) { $0.phase = .running }
+		await store.receive(\.appOpened)
+		await store.receive(\.delegate.closeSource, Self.request().sourceTabID)
+		await store.receive(\.delegate.finished)
+	}
+
+	/// DEV-1367: an app that didn't open leaves the page where it is.
+	@Test
+	internal func openAndCloseKeepsThePageWhenTheAppDidntOpen() async throws {
+		let other = Profile.ID(rawValue: UUID(uuidString: "00000000-0000-0000-0000-00000000000C")!)
+		let initial = try Self.prompt(Self.request(profileID: other))
+		let store = TestStore(initialState: initial) { AppLinkPrompt() } withDependencies: {
+			$0.appLinks.openApp = { _, _ in .didNotOpen }
+		}
+		await store.send(.ui(.confirmAndClose)) { $0.closesSourceAfter = true }
+		await store.receive(\.ui.confirm) { $0.phase = .running }
+		await store.receive(\.appOpened) { $0.phase = .failed(.appDidNotOpen) }
+	}
+
+	/// DEV-1367: a site that moved on within itself, as Slack's hand-off page does, still counts as
+	/// the one that asked; another site doesn't.
+	@Test
+	internal func theSameSiteIsTheOneThatAsked() {
+		#expect(AppLinkRouting.isSameSite(URL(string: "https://app.slack.com/client/T1"), as: "https://app.slack.com"))
+		#expect(AppLinkRouting.isSameSite(URL(string: "https://app.slack.com:443/x"), as: "https://app.slack.com"))
+		#expect(!AppLinkRouting.isSameSite(URL(string: "https://slack.com/x"), as: "https://app.slack.com"))
+		#expect(!AppLinkRouting.isSameSite(URL(string: "http://app.slack.com/x"), as: "https://app.slack.com"))
+		#expect(!AppLinkRouting.isSameSite(nil, as: "https://app.slack.com"))
+	}
+
 	@Test
 	internal func privateWindowOpensTheAppAndNeverRunsTheScript() async throws {
 		var handler = Self.handler

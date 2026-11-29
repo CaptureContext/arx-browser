@@ -157,7 +157,7 @@ public struct TabPresentationContext: Equatable, Sendable {
 		self.mediaSourceFocusRequest = state.mediaSourceFocusRequest
 		self.captureIDs = state.captureSessions.map(\.id)
 		self.routePreviewID = state.routePreview?.id
-		self.automationIsPresented = state.automation.isPresented
+		self.automationIsPresented = state.agentsSettingsAreShown
 		self.peeks = state.peeks.map { peek in
 			.init(
 				id: peek.id,
@@ -217,7 +217,7 @@ internal struct OrdinaryTabPresentation {
 	internal typealias Action = AppFeature.Action
 
 	internal var body: some ReducerOf<Self> {
-		Pullback(\.resumeTabPresentation) { state, context in
+		Pullback(\.resumeTabPresentation) { [app = AppFeature().cached()] state, context in
 			var current = TabPresentationContext(state)
 
 			// Native activation can acknowledge the focus this layout already committed.
@@ -230,7 +230,7 @@ internal struct OrdinaryTabPresentation {
 			let continuing = state.main.viewer.continuingPaneIDs
 			state.main.viewer.continuingPaneIDs = []
 			return .merge(state.main.viewer.panes.filter { !continuing.contains($0.id) }.map { pane in
-				AppFeature()._reduce(
+				app._reduce(
 					into: &state,
 					action: .main(.viewer(.panes(.element(
 						id: pane.id,

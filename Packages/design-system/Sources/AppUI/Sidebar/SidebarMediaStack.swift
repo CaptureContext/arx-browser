@@ -7,8 +7,12 @@ import SwiftUI
 ///
 /// The rows live in one scroll view at all times, so the row under the pointer keeps its identity
 /// and its own hover as the stack expands around it; the caller rests on the last row that plays,
-/// so the stack mostly grows upward from it, and a long stack opens scrolled to it. The scroll view's height follows its rows
-/// and clips them, so a row that arrives shows only inside the frame as it grows (DEV-1244).
+/// so the stack mostly grows upward from it, and a long stack opens scrolled to it.
+///
+/// The stack's height is its rows' height, taken in the same layout pass that lays them out
+/// (`SidebarMediaStackFit`, DEV-1383), so rows arriving or leaving, a row growing under the
+/// pointer and the stack's own frame are one transaction with one animation. It clips its rows,
+/// so a row that arrives shows only inside the frame as it grows (DEV-1244).
 public struct SidebarMediaStack<Row: View>: View {
 	private let ids: [BrowserMediaSource.ID]
 	private let restingID: BrowserMediaSource.ID
@@ -20,8 +24,10 @@ public struct SidebarMediaStack<Row: View>: View {
 	@Environment(\.sidebarMediaStackHover)
 	private var hoverOverride
 
+	/// Whether the rows are taller than the stack may be, so it scrolls. It changes only as the
+	/// rows cross that height, and sizes nothing.
 	@SwiftUI.State
-	private var contentHeight: CGFloat
+	private var scrolls: Bool
 
 	/// The row the scroll view keeps at its bottom edge: the resting one, where the pointer is.
 	@SwiftUI.State
@@ -48,33 +54,37 @@ public struct SidebarMediaStack<Row: View>: View {
 		self.restingID = restingID
 		self.row = row
 		self._isPointerInside = .init(initialValue: false)
-		self._contentHeight = .init(initialValue: 0)
+		self._scrolls = .init(initialValue: false)
 		self._scrolledID = .init(initialValue: restingID)
 	}
 
 	public var body: some View {
-		ScrollView(.vertical) {
-			VStack(spacing: Self.spacing) {
-				ForEach(shownIDs, id: \.self) { id in
-					row(id)
-						.transition(.opacity)
+		SidebarMediaStackFit(maxHeight: Self.maxHeight) {
+			ScrollView(.vertical) {
+				VStack(spacing: Self.spacing) {
+					ForEach(shownIDs, id: \.self) { id in
+						row(id)
+							.transition(.opacity)
+					}
+				}
+				.scrollTargetLayout()
+				.onGeometryChange(for: Bool.self) { $0.size.height > Self.maxHeight } action: {
+					scrolls = $0
 				}
 			}
-			.scrollTargetLayout()
-			.onGeometryChange(for: CGFloat.self, of: \.size.height) { height in
-				withAnimation(animation) { contentHeight = height }
-			}
-		}
-		.scrollDisabled(contentHeight <= Self.maxHeight)
-		.scrollBounceBehavior(.basedOnSize)
-		.defaultScrollAnchor(.bottom)
+			.scrollDisabled(!scrolls)
+			.scrollBounceBehavior(.basedOnSize)
+			.defaultScrollAnchor(.bottom)
 
-		// A long stack opens scrolled to the resting row, so the rows that arrive go around it
-		// rather than under the pointer.
-		.scrollPosition(id: $scrolledID, anchor: .bottom)
+			// A long stack opens scrolled to the resting row, so the rows that arrive go around it
+			// rather than under the pointer.
+			.scrollPosition(id: $scrolledID, anchor: .bottom)
+		}
 		.onChange(of: hovered) { scrolledID = restingID }
-		.frame(height: min(max(contentHeight, 1), Self.maxHeight))
 		.clipped()
+
+		// Media starting or ending while the stack shows moves it as the pointer does.
+		.animation(animation, value: shownIDs)
 		.onHover { isHovered in
 			withAnimation(animation) { isPointerInside = isHovered }
 		}
@@ -93,7 +103,48 @@ public struct SidebarMediaStack<Row: View>: View {
 	}
 
 	private var animation: Animation? {
-		reduceMotion ? nil : .snappy(duration: 0.2)
+		reduceMotion ? nil : SidebarMediaMotion.animation
+	}
+}
+
+/// The one animation of the sidebar's media stack (DEV-1383): the player appearing and going, the
+/// stack expanding and collapsing, a row growing under the pointer, and the tab list above making
+/// room. A spring, so moving the pointer away mid-way turns it round from where it is.
+public enum SidebarMediaMotion {
+	public static let animation: Animation = .snappy(duration: 0.2)
+}
+
+/// Gives a scroll view its content's height up to `maxHeight`, in the layout pass that lays the
+/// content out (DEV-1383).
+///
+/// Measuring the rows and setting a height from the measurement took a second transaction: for
+/// the update in between the rows were taller than the scroll view, which scrolled them to keep
+/// its bottom edge, and the height then animated on its own, relaid out every frame.
+private struct SidebarMediaStackFit: Layout {
+	fileprivate let maxHeight: CGFloat
+
+	fileprivate func sizeThatFits(
+		proposal: ProposedViewSize,
+		subviews: Subviews,
+		cache: inout Void
+	) -> CGSize {
+		guard let content = subviews.first
+		else { return .zero }
+
+		let ideal = content.sizeThatFits(.init(width: proposal.width, height: nil))
+		return .init(
+			width: proposal.width ?? ideal.width,
+			height: min(ideal.height, maxHeight)
+		)
+	}
+
+	fileprivate func placeSubviews(
+		in bounds: CGRect,
+		proposal: ProposedViewSize,
+		subviews: Subviews,
+		cache: inout Void
+	) {
+		subviews.first?.place(at: bounds.origin, proposal: .init(bounds.size))
 	}
 }
 

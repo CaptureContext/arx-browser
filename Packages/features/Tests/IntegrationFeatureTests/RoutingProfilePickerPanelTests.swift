@@ -12,6 +12,33 @@ import _ComposableArchitecture
 @MainActor
 @Suite(.renderTurn, .dependencies, .serialized)
 internal struct RoutingProfilePickerPanelTests {
+	/// ⌘0–⌘9 name a row (⌘0 Incognito), and nothing else does: Arx's key monitor leaves exactly
+	/// these to the open picker, which Select Tab took before (26 Nov).
+	@Test
+	internal func onlyCommandAndADigitNameARow() throws {
+		func key(_ characters: String, _ flags: NSEvent.ModifierFlags) throws -> NSEvent {
+			try #require(NSEvent.keyEvent(
+				with: .keyDown,
+				location: .zero,
+				modifierFlags: flags,
+				timestamp: 0,
+				windowNumber: 0,
+				context: nil,
+				characters: characters,
+				charactersIgnoringModifiers: characters,
+				isARepeat: false,
+				keyCode: 18
+			))
+		}
+
+		#expect(RoutingProfilePickerPanel.number(in: try key("1", .command)) == 1)
+		#expect(RoutingProfilePickerPanel.number(in: try key("9", .command)) == 9)
+		#expect(RoutingProfilePickerPanel.number(in: try key("0", .command)) == 0)
+		#expect(RoutingProfilePickerPanel.number(in: try key("1", [.command, .shift])) == nil)
+		#expect(RoutingProfilePickerPanel.number(in: try key("1", [])) == nil)
+		#expect(RoutingProfilePickerPanel.number(in: try key("k", .command)) == nil)
+	}
+
 	/// The picker's search field didn't take the keyboard when SwiftUI's focus on appear missed
 	/// the panel becoming key: typing went nowhere until the field was clicked (DEV-858).
 	@Test
@@ -53,7 +80,7 @@ internal struct RoutingProfilePickerPanelTests {
 	internal func escAsItOpensOpensNothing() async throws {
 		let harness = ProfilePickerHarness()
 		let store = harness.liveStore()
-		store.send(.ui(.routeURLs([harness.askURL(1)])))
+		store.send(.routing(.ui(.routeURLs([harness.askURL(1)]))))
 		let panel = try await harness.openPanel(store)
 		defer { harness.close(panel) }
 
@@ -71,7 +98,7 @@ internal struct RoutingProfilePickerPanelTests {
 	internal func returnAsItOpensOpensTheLink() async throws {
 		let harness = ProfilePickerHarness()
 		let store = harness.liveStore()
-		store.send(.ui(.routeURLs([harness.askURL(1)])))
+		store.send(.routing(.ui(.routeURLs([harness.askURL(1)]))))
 		let panel = try await harness.openPanel(store)
 		defer { harness.close(panel) }
 
@@ -89,7 +116,7 @@ internal struct RoutingProfilePickerPanelTests {
 	internal func arrowsAndTabKeepTheSearchField() async throws {
 		let harness = ProfilePickerHarness()
 		let store = harness.liveStore()
-		store.send(.ui(.routeURLs([harness.askURL(1)])))
+		store.send(.routing(.ui(.routeURLs([harness.askURL(1)]))))
 		let panel = try await harness.openPanel(store)
 		defer { harness.close(panel) }
 
@@ -116,7 +143,7 @@ internal struct RoutingProfilePickerPanelTests {
 	internal func viewFocusesTheSearchFieldOnAppear() async throws {
 		let harness = ProfilePickerHarness()
 		let store = harness.liveStore()
-		store.send(.ui(.routeURLs([harness.askURL(1)])))
+		store.send(.routing(.ui(.routeURLs([harness.askURL(1)]))))
 		try await harness.waitUntil { store.routingInbox.picker != nil }
 		let picker = try #require(store.routingInbox.picker)
 		let content = NSHostingView(rootView: RoutingProfilePickerView(store: store, picker: picker))
@@ -133,7 +160,7 @@ internal struct RoutingProfilePickerPanelTests {
 	internal func searchFieldTakesTheKeyboardBackFromAnotherWindow() async throws {
 		let harness = ProfilePickerHarness()
 		let store = harness.liveStore()
-		store.send(.ui(.routeURLs([harness.askURL(1)])))
+		store.send(.routing(.ui(.routeURLs([harness.askURL(1)]))))
 		let panel = try await harness.openPanel(store)
 		defer { harness.close(panel) }
 

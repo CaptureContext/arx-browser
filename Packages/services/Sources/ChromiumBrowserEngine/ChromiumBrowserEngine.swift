@@ -11,6 +11,7 @@ import BrowserPageWaitClient
 import BrowserSurfaceClient
 import BrowserSiteIconClient
 import ChromiumEngine
+import HiddenElementsStore
 
 /// One registry per runtime. A tab keeps its page while its presentation changes.
 @MainActor
@@ -114,9 +115,15 @@ public final class ChromiumBrowserEngine {
 		didSet { mediaService?.setOutside(outsideMedia) }
 	}
 
-	/// DEV-1147. Hands a control for a tab's outside track to its page's own player; false when the
-	/// tab has none.
-	public var performOutsideMedia: (@MainActor @Sendable (Tab.ID, BrowserMediaSource.Action) -> Bool)?
+	/// DEV-1147. Hands a control for a tab's outside track to its page's own player, with a seek's
+	/// target in seconds; false when the tab has none.
+	public var performOutsideMedia: (@MainActor @Sendable (Tab.ID, BrowserMediaSource.Action, Double?) -> Bool)?
+
+	/// Mutes or unmutes the tab playing an outside track that Chromium has no page for (DEV-1375).
+	public var muteOutsideMedia: (@MainActor @Sendable (Tab.ID, Bool) -> Bool)?
+
+	/// DEV-1366. Where the outside track of a tab Chromium has no page for (a WebKit page's) is now.
+	public var outsideMediaPosition: (@MainActor @Sendable (Tab.ID) -> OutsideChromiumMediaPosition?)?
 	internal let enableAuthorizedClosing: Bool
 	internal var sessionRevisions: [Tab.ID: UInt64] = [:]
 #if DEBUG
@@ -154,6 +161,13 @@ public final class ChromiumBrowserEngine {
 
 	/// DEV-1020: what pages darken, as the app last set it.
 	internal var darkPages: DarkPagesConfiguration = .off
+
+	/// DEV-1019: each profile's hidden elements, which every page of the profile hides.
+	internal var hiddenElementsStore: HiddenElementsStore?
+	internal var hiddenElementsObservation: HiddenElementsStore.Observation?
+
+	/// DEV-1019: profiles whose lines from uBlock's My filters are being brought over.
+	internal var convertingMyFilters: Set<Profile.ID> = []
 	internal var pages: [Tab.ID: ChromiumPage] = [:] {
 		didSet {
 			scheduleExtensionTabPlacements()
@@ -179,6 +193,26 @@ public final class ChromiumBrowserEngine {
 
 	/// A page kept in the window behind the shown one, so it is already drawing when it's shown.
 	private var staged: (id: Tab.ID, stage: WeakHost)?
+
+	/// What each page's layers drew as it last left a window (`BrowserPageFrames`), until it
+	/// has drawn something else since coming back into one.
+	internal var frameBaselines: [Tab.ID: Set<UInt64>] = [:]
+
+	/// When a page back in a window was first seen drawing; it counts as drawn a moment later.
+	internal var framesSeen: [Tab.ID: ContinuousClock.Instant] = [:]
+
+	/// When a page that hasn't drawn since came into a window from outside one.
+	internal var windowEntries: [Tab.ID: ContinuousClock.Instant] = [:]
+
+	/// Each host's page that another page took the host from, kept over it until it has drawn.
+	internal var leavingPages: [ObjectIdentifier: LeavingPage] = [:]
+
+	/// Whether a host keeps its old page over a new one until it has drawn (`BrowserPageSwap`).
+	/// Off, `attach` takes the old page out at once, as before.
+	internal var holdsLeavingPages: Bool = BrowserPageSwap.isEnabled
+
+	/// Reads what a page's view draws; tests stand in for Chromium's layers.
+	internal var frameSignature: @MainActor (NSView) -> Set<UInt64> = { BrowserPageFrames.signature(of: $0) }
 	internal let escapeHosts: BrowserUnhandledEscapeHosts = .init()
 	internal var observers: [Tab.ID: [UUID: AsyncStream<BrowserNavigation>.Continuation]] = [:]
 
@@ -211,6 +245,9 @@ public final class ChromiumBrowserEngine {
 
 	/// Each tab's next save, 2.5 s after its page last changed.
 	internal var navigationSaves: [Tab.ID: Task<Void, Never>] = [:]
+
+	/// DEV-1427: keeps Media PiP's window outside Arx's own set of windows.
+	private let pictureInPictureWindowKeeper: PictureInPictureWindowKeeper = .init()
 
 	public init(
 		runtime: ChromiumRuntime,
@@ -477,7 +514,8 @@ public final class ChromiumBrowserEngine {
 	}
 
 	public func isAttached(_ id: Tab.ID) -> Bool {
-		guard let view = pages[id]?.view, !isStaged(id) else { return false }
+		// A page kept over the one that took its host is on its way out.
+		guard let view = pages[id]?.view, !isStaged(id), !(view.superview is BrowserLeavingPage) else { return false }
 		return view.window != nil && view.bounds.width > 0 && view.bounds.height > 0
 	}
 
@@ -583,10 +621,16 @@ public final class ChromiumBrowserEngine {
 		if let previous = pages[id], tabIDsByPage[previous.identifier] == id {
 			tabIDsByPage[previous.identifier] = nil
 		}
-		if let previous = pages[id], previous !== page { blankStartPages.remove(previous.identifier) }
+		if let previous = pages[id], previous !== page {
+			blankStartPages.remove(previous.identifier)
+			frameBaselines[id] = nil
+			framesSeen[id] = nil
+			windowEntries[id] = nil
+		}
 		pages[id] = page
 		tabIDsByPage[page.identifier] = id
 		applyDarkPages(to: id)
+		setHiddenElements(on: id)
 	}
 
 	@discardableResult
@@ -599,6 +643,10 @@ public final class ChromiumBrowserEngine {
 		}
 		blankStartPages.remove(page.identifier)
 		pageDownloads[id] = nil
+		frameBaselines[id] = nil
+		framesSeen[id] = nil
+		windowEntries[id] = nil
+		if let leaving = leavingPages.first(where: { $0.value.id == id })?.value { letGo(leaving) }
 
 		// The page's Cast picker went with it; the engine may not say so for a page it's dropping.
 		castPickerContinuation?.yield(.init(tabID: id, picker: nil))
@@ -616,6 +664,7 @@ public final class ChromiumBrowserEngine {
 			close(id)
 		}
 		navigationStore?.flush()
+		hiddenElementsStore?.flush()
 	}
 
 	// MARK: - Unread badges (DEV-907)
@@ -673,7 +722,7 @@ public final class ChromiumBrowserEngine {
 			return
 		}
 		for other in Array(hosts.keys) where other != id && hosts[other]?.view === host {
-			unmount(other)
+			if !holdsLeavingPages || !keepLeaving(other, in: host, for: id) { unmount(other) }
 			hosts[other] = nil
 		}
 
@@ -682,9 +731,17 @@ public final class ChromiumBrowserEngine {
 		hosts[id] = WeakHost(host)
 		if staged?.id == id { staged = nil }
 		if let page = pages[id] { mount(page, in: host) }
+
+		// The page comes back before the page that took its place had drawn. Moved straight to its
+		// host, it never left the window; a host not in one yet takes it from where it's kept.
+		if let returning = leavingPages.first(where: { $0.value.id == id })?.value,
+		   pages[id]?.view.superview !== returning.view {
+			letGo(returning)
+		}
 	}
 
 	internal func detach(_ host: NSView) {
+		if let leaving = leavingPages[ObjectIdentifier(host)] { letGo(leaving) }
 		for id in Array(hosts.keys) where hosts[id]?.view === host {
 			unmount(id)
 			hosts[id] = nil
@@ -703,16 +760,29 @@ public final class ChromiumBrowserEngine {
 	) {
 		guard page.view.superview !== host else { return }
 		if page.view.window != nil, host.window == nil { return }
+		if holdsLeavingPages, host.window != nil, let id = tabID(of: page) { willEnterWindow(id, page) }
 		page.view.frame = host.bounds
 		page.view.autoresizingMask = [.width, .height]
-		host.addSubview(page.view)
+
+		// Under the page it takes the host from, which stays until this one has drawn.
+		if let leaving = leavingPages[ObjectIdentifier(host)], leaving.view.superview === host {
+			host.addSubview(page.view, positioned: .below, relativeTo: leaving.view)
+		} else {
+			host.addSubview(page.view)
+		}
+		InteractionSignposts.pageAttached()
 		if let id = tabID(of: page) { placeDeveloperTools(id) }
 	}
 
 	/// Takes a page, and its docked DevTools, out of their host.
 	internal func unmount(_ id: Tab.ID) {
+		if let page = pages[id], page.view.window != nil {
+			if holdsLeavingPages { didLeaveWindow(id, page) }
+			InteractionSignposts.outgoingHidden()
+		}
 		pages[id]?.view.removeFromSuperview()
 		if let docked = dockedDeveloperTools[id], docked.superview != nil { docked.removeFromSuperview() }
+		if let leaving = leavingPages.first(where: { $0.value.id == id })?.value { letGo(leaving) }
 	}
 
 	/// ABI42: puts the page's docked DevTools behind the page in the page's host, filling
@@ -786,6 +856,7 @@ public final class ChromiumBrowserEngine {
 
 		staged = (id, WeakHost(stage))
 		guard page.view.superview !== stage else { return }
+		if holdsLeavingPages { willEnterWindow(id, page) }
 		page.view.frame = stage.bounds
 		page.view.autoresizingMask = [.width, .height]
 		stage.addSubview(page.view)

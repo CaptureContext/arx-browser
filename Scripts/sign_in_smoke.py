@@ -250,7 +250,8 @@ def main(driver="store"):
                 with subprocess.Popen([str(app / "Contents/MacOS/Arx")], env=env, stdout=subprocess.PIPE,
                                       stderr=subprocess.PIPE) as process:
                     try:
-                        stdout, stderr = process.communicate(timeout=300)
+                        # Sign-in calls follow the user for up to 15 seconds each (DEV-1024).
+                        stdout, stderr = process.communicate(timeout=480)
                     except subprocess.TimeoutExpired:
                         # Only this runner's exact child.
                         process.kill()

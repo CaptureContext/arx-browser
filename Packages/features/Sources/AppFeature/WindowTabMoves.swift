@@ -19,16 +19,9 @@ internal struct WindowTabMoves {
 	internal init() {}
 
 	internal var body: some ReducerOf<Self> {
-		Pullback(\.main.delegate.moveTabsToWindow) { state, value in
+		WindowDelegate(\.moveTabsToWindow) { state, windowID, value in
 			let (tabs, window, spaceID) = value
-			return moveTabs(tabs, from: state.main.id, spaceID: spaceID, to: window, state: &state)
-		}
-
-		Pullback(\.windows) { state, action in
-			guard case let .element(source, .delegate(.moveTabsToWindow(tabs, window, spaceID))) = action
-			else { return .none }
-
-			return moveTabs(tabs, from: source, spaceID: spaceID, to: window, state: &state)
+			return moveTabs(tabs, from: windowID, spaceID: spaceID, to: window, state: &state)
 		}
 	}
 
@@ -80,9 +73,9 @@ internal struct WindowTabMoves {
 			state.giveOpenTabs(tabs, to: id)
 			state.pendingWindowSelections[id] = first
 			return .concatenate(
-				state.send(.releaseTabsForWindowMove(tabs), to: sourceID),
+				state.send(.transfer(.releaseTabsForWindowMove(tabs)), to: sourceID),
 				state.send(
-					.completeWindowMove(tabs, spaceID: nil, previous: previous, handedOver: tabs, target: id),
+					.transfer(.completeWindowMove(tabs, spaceID: nil, previous: previous, handedOver: tabs, target: id)),
 					to: sourceID
 				)
 			)
@@ -107,14 +100,14 @@ internal struct WindowTabMoves {
 
 		// Only now, with the move allowed, does the source window let the tabs go.
 		return .concatenate(
-			state.send(.releaseTabsForWindowMove(tabs), to: sourceID),
-			state.send(.completeWindowMove(
+			state.send(.transfer(.releaseTabsForWindowMove(tabs)), to: sourceID),
+			state.send(.transfer(.completeWindowMove(
 				tabs,
 				spaceID: destination.id == spaceID ? nil : destination.id,
 				previous: previous,
 				handedOver: handedOver,
 				target: targetID
-			), to: sourceID)
+			)), to: sourceID)
 		)
 	}
 }

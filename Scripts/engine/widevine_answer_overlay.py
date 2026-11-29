@@ -14,6 +14,11 @@ ignores any Widevine capability the browser reports (the answer replaces it, and
 feature off Widevine isn't listed), and `MediaInterfaceProxy::CreateLibraryCdm` refuses
 Widevine before it looks for a CDM factory.
 
+Chromium 158 rewrote `OnKeySystemSupportUpdated`: a key system whose CDM is still
+registering goes into a pending list before the loop reaches Widevine's branch. The edit was
+redone for that code: Widevine is skipped first in the loop, ahead of the pending check, so a
+real CDM is never listed as pending beside the answer.
+
 `ARX_WIDEVINE_ANSWER=off` makes the engine add the feature to `--disable-features`
 (`engine_bridge.mm`); Chromium copies feature state to renderers.
 
@@ -79,8 +84,16 @@ def patches():
     yield KEY_SYSTEMS, "void OnKeySystemSupportUpdated(\n", (
         "#if BUILDFLAG(ENABLE_WIDEVINE)" + CAPABILITY + "#endif  // BUILDFLAG(ENABLE_WIDEVINE)\n\n"
         "void OnKeySystemSupportUpdated(\n")
-    yield KEY_SYSTEMS, "  KeySystemInfos key_systems;\n  for (const auto& [key_system, capability] : key_system_capabilities) {\n", (
+    # Chromium 158 reports key systems whose CDM is still registering as pending,
+    # before the loop reaches Widevine's branch. Widevine is skipped ahead of that
+    # check, so a real CDM is never pending beside the answer either.
+    yield KEY_SYSTEMS, (
         "  KeySystemInfos key_systems;\n"
+        "  base::flat_set<std::string> pending_key_systems;\n"
+        "  for (const auto& [key_system, capability] : key_system_capabilities) {\n"
+        "    if (capability.IsPending()) {\n"), (
+        "  KeySystemInfos key_systems;\n"
+        "  base::flat_set<std::string> pending_key_systems;\n"
         "#if BUILDFLAG(ENABLE_WIDEVINE)\n"
         "  // Arx (DEV-1144): Widevine answered as in Chrome. Arx has no Widevine; the\n"
         "  // keys fail to be created, and every protected playback is FairPlay.\n"
@@ -89,8 +102,17 @@ def patches():
         "                &key_systems);\n"
         "  }\n"
         "#endif  // BUILDFLAG(ENABLE_WIDEVINE)\n"
-        "  for (const auto& [key_system, capability] : key_system_capabilities) {\n")
-    # A Widevine capability the browser reports (a CDM on disk) is never used.
+        "  for (const auto& [key_system, capability] : key_system_capabilities) {\n"
+        "#if BUILDFLAG(ENABLE_WIDEVINE)\n"
+        "    // Arx (DEV-1144): never a real Widevine CDM, even one on disk or one\n"
+        "    // still registering.\n"
+        "    if (key_system == kWidevineKeySystem) {\n"
+        "      continue;\n"
+        "    }\n"
+        "#endif  // BUILDFLAG(ENABLE_WIDEVINE)\n"
+        "    if (capability.IsPending()) {\n")
+    # A Widevine capability the browser reports (a CDM on disk) is never used;
+    # since Chromium 158 the loop skips Widevine earlier, so this is unreachable.
     yield KEY_SYSTEMS, "    if (key_system == kWidevineKeySystem) {\n      AddWidevine(capability, can_persist_data, &key_systems);\n      continue;\n    }\n", (
         "    if (key_system == kWidevineKeySystem) {\n"
         "      // Arx (DEV-1144): never a real Widevine CDM, even one on disk.\n"

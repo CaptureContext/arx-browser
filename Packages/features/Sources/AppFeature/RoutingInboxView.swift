@@ -38,15 +38,15 @@ internal struct RoutingInboxView: View {
 			Text(status(request)).font(.callout).foregroundStyle(.secondary)
 			HStack {
 				RoutingDestinationMenu(organization: store.workspace, destination: request.override) {
-					store.send(.ui(.chooseRouteDestination(request.id, $0)))
+					store.send(.routing(.ui(.chooseRouteDestination(request.id, $0))))
 				}
 				.disabled(isOpening(request))
-				Button(String.localized(.appUI.persistence.retry)) { store.send(.ui(.retryRoute(request.id))) }
+				Button(String.localized(.appUI.persistence.retry)) { store.send(.routing(.ui(.retryRoute(request.id)))) }
 					.disabled(isOpening(request) || !store.routingInbox.isReady)
 				Button(String.localized(.appUI.links.copyOriginal)) {
-					store.send(.ui(.copyLinks(.original, items: [.init(title: "", url: request.url)])))
+					store.send(.linkActions(.ui(.copyLinks(.original, items: [.init(title: "", url: request.url)]))))
 				}
-				Button(String.localized(.appUI.routing.cancel)) { store.send(.ui(.cancelRoute(request.id))) }
+				Button(String.localized(.appUI.routing.cancel)) { store.send(.routing(.ui(.cancelRoute(request.id)))) }
 			}
 		}
 	}

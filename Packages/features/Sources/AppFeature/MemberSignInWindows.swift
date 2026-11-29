@@ -66,81 +66,85 @@ internal struct MemberSignInWindows {
 	internal init() {}
 
 	internal var body: some ReducerOf<Self> {
-		Pullback(\.memberSignIn.observe) { _ in
-			.run { [broker] send in
-				for await event in broker.events {
-					switch event {
-					case let .open(request): await send(.memberSignIn(.requested(request)))
-					case let .cancelled(id): await send(.memberSignIn(.abandoned(id)))
+		CombineReducers(filter: \.memberSignIn) {
+			Pullback(\.memberSignIn.observe) { _ in
+				.run { [broker] send in
+					for await event in broker.events {
+						switch event {
+						case let .open(request): await send(.memberSignIn(.requested(request)))
+						case let .cancelled(id): await send(.memberSignIn(.abandoned(id)))
+						}
 					}
 				}
+				.cancellable(id: Cancellation.events, cancelInFlight: true)
 			}
-			.cancellable(id: Cancellation.events, cancelInFlight: true)
+
+			Pullback(\.memberSignIn.requested) { state, request in
+				guard state.memberSignIn == nil else {
+					broker.finish(request.id, with: .failure(.signInFailed))
+					// The open one comes forward instead.
+					if let open = state.memberSignIn, open.isOpen {
+						state.focusedWindowID = open.windowID
+						state.appActivationRequest += 1
+					}
+					return .none
+				}
+
+				let windowID = uuid()
+				state.memberSignIn = .init(
+					requestID: request.id,
+					windowID: windowID,
+					scheme: request.scheme.lowercased(),
+					isOpen: false
+				)
+				return .send(.privateLittleArx(.open(windowID, request.url)))
+			}
+
+			Pullback(\.memberSignIn.answered) { state, url in
+				guard let session = state.memberSignIn else { return .none }
+
+				broker.finish(session.requestID, with: .success(url))
+				return end(session, state: &state)
+			}
+
+			Pullback(\.memberSignIn.abandoned) { state, requestID in
+				guard let session = state.memberSignIn, session.requestID == requestID else { return .none }
+
+				return end(session, state: &state)
+			}
+
+			Pullback(\.memberSignIn.timedOut) { state, requestID in
+				guard let session = state.memberSignIn, session.requestID == requestID else { return .none }
+
+				broker.finish(requestID, with: .failure(.signInFailed))
+				return end(session, state: &state)
+			}
 		}
 
-		Pullback(\.memberSignIn.requested) { state, request in
-			guard state.memberSignIn == nil else {
-				broker.finish(request.id, with: .failure(.signInFailed))
-				// The open one comes forward instead.
-				if let open = state.memberSignIn, open.isOpen {
-					state.focusedWindowID = open.windowID
-					state.appActivationRequest += 1
+		CombineReducers(filter: \.privateLittleArx) {
+			Pullback(\.privateLittleArx.delegate.opened) { state, windowID in
+				guard
+					var session = state.memberSignIn,
+					session.windowID == windowID
+				else { return .none }
+
+				session.isOpen = true
+				state.memberSignIn = session
+				let requestID = session.requestID
+				return .run { [clock] send in
+					try await clock.sleep(for: Self.timeout)
+					await send(.memberSignIn(.timedOut(requestID)))
 				}
+				.cancellable(id: Cancellation.timeout, cancelInFlight: true)
+			}
+
+			Pullback(\.privateLittleArx.delegate.failed) { state, windowID in
+				guard let session = state.memberSignIn, session.windowID == windowID else { return .none }
+
+				state.memberSignIn = nil
+				broker.finish(session.requestID, with: .failure(.signInFailed))
 				return .none
 			}
-
-			let windowID = uuid()
-			state.memberSignIn = .init(
-				requestID: request.id,
-				windowID: windowID,
-				scheme: request.scheme.lowercased(),
-				isOpen: false
-			)
-			return .send(.privateLittleArx(.open(windowID, request.url)))
-		}
-
-		Pullback(\.privateLittleArx.delegate.opened) { state, windowID in
-			guard
-				var session = state.memberSignIn,
-				session.windowID == windowID
-			else { return .none }
-
-			session.isOpen = true
-			state.memberSignIn = session
-			let requestID = session.requestID
-			return .run { [clock] send in
-				try await clock.sleep(for: Self.timeout)
-				await send(.memberSignIn(.timedOut(requestID)))
-			}
-			.cancellable(id: Cancellation.timeout, cancelInFlight: true)
-		}
-
-		Pullback(\.privateLittleArx.delegate.failed) { state, windowID in
-			guard let session = state.memberSignIn, session.windowID == windowID else { return .none }
-
-			state.memberSignIn = nil
-			broker.finish(session.requestID, with: .failure(.signInFailed))
-			return .none
-		}
-
-		Pullback(\.memberSignIn.answered) { state, url in
-			guard let session = state.memberSignIn else { return .none }
-
-			broker.finish(session.requestID, with: .success(url))
-			return end(session, state: &state)
-		}
-
-		Pullback(\.memberSignIn.abandoned) { state, requestID in
-			guard let session = state.memberSignIn, session.requestID == requestID else { return .none }
-
-			return end(session, state: &state)
-		}
-
-		Pullback(\.memberSignIn.timedOut) { state, requestID in
-			guard let session = state.memberSignIn, session.requestID == requestID else { return .none }
-
-			broker.finish(requestID, with: .failure(.signInFailed))
-			return end(session, state: &state)
 		}
 
 		// Closed by hand, or by its page: a cancel. PrivateLittleArx releases the profile.

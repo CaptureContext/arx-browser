@@ -113,11 +113,11 @@ internal enum AutomationSettingsSmoke {
 	) async throws {
 		let origin = "https://site-settings.arx-smoke.example"
 		let host = "zoom.arx-smoke.example"
-		await store.send(.settings(.ui(.showSiteSettings(profileID)))).finish()
-		guard store.settings.siteSettings?.profileID == profileID
+		await store.send(.settings(.profileData(.ui(.showSiteSettings(profileID))))).finish()
+		guard store.settings.profileData.siteSettings?.profileID == profileID
 		else { throw AutomationSmokeMismatch(.invalidResponse, check: "mcpSettings.siteSettingsSheet", expected: "the profile's sheet", actual: "missing") }
-		store.send(.settings(.siteSettings(.ui(.appeared))))
-		try await wait("site settings loaded") { store.settings.siteSettings?.isLoading == false }
+		store.send(.settings(.profileData(.siteSettings(.ui(.appeared)))))
+		try await wait("site settings loaded") { store.settings.profileData.siteSettings?.isLoading == false }
 
 		func read(_ section: String) async throws -> AutomationSettingsResult {
 			let result = try await session.settings([
@@ -162,7 +162,7 @@ internal enum AutomationSettingsSmoke {
 		guard case let .settings(afterBlock) = blocked, afterBlock.sitePermissions?.sites.contains(where: { $0.origin == origin }) == true
 		else { throw AutomationSmokeMismatch(.invalidResponse, check: "mcpSettings.setSitePermission", expected: "camera blocked", actual: "\(blocked)") }
 		try await wait("Settings shows the blocked camera") {
-			store.settings.siteSettings?.settings.exception(origin: origin, permission: .camera)?.setting == .block
+			store.settings.profileData.siteSettings?.settings.exception(origin: origin, permission: .camera)?.setting == .block
 		}
 		let stale = try await session.settings(permission(.null, revision: permissions.revision))
 		guard stale == .failure(.staleTarget)
@@ -171,20 +171,20 @@ internal enum AutomationSettingsSmoke {
 		guard case .settings = removed
 		else { throw AutomationSmokeMismatch(.invalidResponse, check: "mcpSettings.removeSitePermission", expected: "removed", actual: "\(removed)") }
 		try await wait("Settings drops the camera") {
-			store.settings.siteSettings?.settings.exception(origin: origin, permission: .camera) == nil
+			store.settings.profileData.siteSettings?.settings.exception(origin: origin, permission: .camera) == nil
 		}
 
 		let zooms = try await read("zoom")
 		let zoomed = try await session.settings(zoom(.double(1.5), revision: zooms.revision))
 		guard case let .settings(afterZoom) = zoomed, afterZoom.zoom?.sites.contains(.init(host: host, factor: 1.5)) == true
 		else { throw AutomationSmokeMismatch(.invalidResponse, check: "mcpSettings.setSiteZoom", expected: "150%", actual: "\(zoomed)") }
-		try await wait("Settings shows the zoom") { store.settings.siteSettings?.settings.zoom(for: host) == 1.5 }
+		try await wait("Settings shows the zoom") { store.settings.profileData.siteSettings?.settings.zoom(for: host) == 1.5 }
 		let unzoomed = try await session.settings(zoom(.null, revision: afterZoom.revision))
 		guard case .settings = unzoomed
 		else { throw AutomationSmokeMismatch(.invalidResponse, check: "mcpSettings.removeSiteZoom", expected: "removed", actual: "\(unzoomed)") }
-		try await wait("Settings drops the zoom") { store.settings.siteSettings?.settings.zoom(for: host) == nil }
+		try await wait("Settings drops the zoom") { store.settings.profileData.siteSettings?.settings.zoom(for: host) == nil }
 
-		await store.send(.settings(.ui(.siteSettingsPresented(false)))).finish()
+		await store.send(.settings(.profileData(.ui(.siteSettingsPresented(false))))).finish()
 		print("ARX_MCP_SETTINGS_PHASE_SITE_SETTINGS")
 	}
 
@@ -195,33 +195,33 @@ internal enum AutomationSettingsSmoke {
 		store: StoreOf<AppFeature>,
 		profileID: Profile.ID
 	) async throws {
-		await store.send(.settings(.ui(.loadDownloadSettings(profileID)))).finish()
-		try await wait("downloads folder read") { store.settings.downloadSettings[profileID] != nil }
-		guard let original = store.settings.downloadSettings[profileID], !original.asksWhereToSave
-		else { throw AutomationSmokeMismatch(.invalidResponse, check: "settingsProfileData.downloads", expected: "a folder, not asking", actual: "\(String(describing: store.settings.downloadSettings[profileID]))") }
-		await store.send(.settings(.ui(.asksWhereToSave(profileID, true)))).finish()
-		try await wait("ask where to save on") { store.settings.downloadSettings[profileID]?.asksWhereToSave == true }
-		await store.send(.settings(.ui(.asksWhereToSave(profileID, false)))).finish()
-		try await wait("ask where to save off") { store.settings.downloadSettings[profileID]?.asksWhereToSave == false }
-		guard store.settings.downloadSettings[profileID]?.directory == original.directory
-		else { throw AutomationSmokeMismatch(.invalidResponse, check: "settingsProfileData.folderKept", expected: "\(original.directory)", actual: "\(String(describing: store.settings.downloadSettings[profileID]))") }
+		await store.send(.settings(.profileData(.ui(.loadDownloadSettings(profileID))))).finish()
+		try await wait("downloads folder read") { store.settings.profileData.downloadSettings[profileID] != nil }
+		guard let original = store.settings.profileData.downloadSettings[profileID], !original.asksWhereToSave
+		else { throw AutomationSmokeMismatch(.invalidResponse, check: "settingsProfileData.downloads", expected: "a folder, not asking", actual: "\(String(describing: store.settings.profileData.downloadSettings[profileID]))") }
+		await store.send(.settings(.profileData(.ui(.asksWhereToSave(profileID, true))))).finish()
+		try await wait("ask where to save on") { store.settings.profileData.downloadSettings[profileID]?.asksWhereToSave == true }
+		await store.send(.settings(.profileData(.ui(.asksWhereToSave(profileID, false))))).finish()
+		try await wait("ask where to save off") { store.settings.profileData.downloadSettings[profileID]?.asksWhereToSave == false }
+		guard store.settings.profileData.downloadSettings[profileID]?.directory == original.directory
+		else { throw AutomationSmokeMismatch(.invalidResponse, check: "settingsProfileData.folderKept", expected: "\(original.directory)", actual: "\(String(describing: store.settings.profileData.downloadSettings[profileID]))") }
 
-		await store.send(.settings(.ui(.showClearBrowsingData(profileID)))).finish()
-		guard store.settings.clearBrowsingData?.profileID == profileID
+		await store.send(.settings(.profileData(.ui(.showClearBrowsingData(profileID))))).finish()
+		guard store.settings.profileData.clearBrowsingData?.profileID == profileID
 		else { throw AutomationSmokeMismatch(.invalidResponse, check: "settingsProfileData.clearSheet", expected: "the profile's sheet", actual: "missing") }
-		store.send(.settings(.clearBrowsingData(.ui(.appeared))))
-		try await wait("browsing data counted") { store.settings.clearBrowsingData?.isCounting == false }
+		store.send(.settings(.profileData(.clearBrowsingData(.ui(.appeared)))))
+		try await wait("browsing data counted") { store.settings.profileData.clearBrowsingData?.isCounting == false }
 		guard
-			let counts = store.settings.clearBrowsingData?.counts,
+			let counts = store.settings.profileData.clearBrowsingData?.counts,
 			counts.cookieSites != nil,
 			counts.cacheBytes != nil,
 			counts.siteSettingsSites != nil
-		else { throw AutomationSmokeMismatch(.invalidResponse, check: "settingsProfileData.counts", expected: "engine counts", actual: "\(String(describing: store.settings.clearBrowsingData?.counts))") }
+		else { throw AutomationSmokeMismatch(.invalidResponse, check: "settingsProfileData.counts", expected: "engine counts", actual: "\(String(describing: store.settings.profileData.clearBrowsingData?.counts))") }
 		for kind in BrowsingDataKind.allCases {
-			await store.send(.settings(.clearBrowsingData(.ui(.kindToggled(kind, kind == .siteSettings))))).finish()
+			await store.send(.settings(.profileData(.clearBrowsingData(.ui(.kindToggled(kind, kind == .siteSettings)))))).finish()
 		}
-		store.send(.settings(.clearBrowsingData(.ui(.clear))))
-		try await wait("clear browsing data finished") { store.settings.clearBrowsingData == nil }
+		store.send(.settings(.profileData(.clearBrowsingData(.ui(.clear)))))
+		try await wait("clear browsing data finished") { store.settings.profileData.clearBrowsingData == nil }
 		print("ARX_MCP_SETTINGS_PHASE_PROFILE_DATA")
 	}
 

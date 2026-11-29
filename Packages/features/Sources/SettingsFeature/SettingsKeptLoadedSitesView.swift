@@ -32,7 +32,7 @@ internal struct SettingsKeptLoadedSitesView: View {
 			if !addsFromToolbar {
 				HStack {
 					Button(String.localized(.appUI.settings.siteForm.addButton), systemImage: "plus") {
-						store.send(.ui(.siteDraft(.new(.keptLoaded, profileID: organization.profiles.first?.id))))
+						store.send(.advanced(.ui(.siteDraft(.new(.keptLoaded, profileID: organization.profiles.first?.id)))))
 					}
 					.disabled(organization.profiles.isEmpty)
 					Spacer()
@@ -40,12 +40,16 @@ internal struct SettingsKeptLoadedSitesView: View {
 				.settingsRow()
 			}
 		} footer: {
-			if let error = store.organizationError {
+			if let error = store.organization.organizationError {
 				Text(error)
 			}
 		}
-		.disabled(store.isManagingOrganization)
-		.settingsSiteFormSheet(.keptLoaded, store: store, profiles: Array(organization.profiles))
+		.disabled(store.organization.isManagingOrganization)
+		.settingsSiteFormSheet(
+			.keptLoaded,
+			store: store.scope(state: \.advanced, action: \.advanced),
+			profiles: Array(organization.profiles)
+		)
 	}
 
 	/// A click opens the site in the form; Remove takes it off the list.
@@ -55,7 +59,7 @@ internal struct SettingsKeptLoadedSitesView: View {
 	) -> some View {
 		HStack(spacing: 8) {
 			Button {
-				store.send(.ui(.siteDraft(.edit(.keptLoaded, site: site, profileID: profile.id))))
+				store.send(.advanced(.ui(.siteDraft(.edit(.keptLoaded, site: site, profileID: profile.id)))))
 			} label: {
 				HStack(spacing: 12) {
 					VStack(alignment: .leading, spacing: 2) {
@@ -75,7 +79,7 @@ internal struct SettingsKeptLoadedSitesView: View {
 			.buttonStyle(.settingsGroupRow(edges: .leading))
 			.accessibilityHint(Text(localized: .appUI.settings.siteForm.editHint))
 			Button(String.localized(.appUI.settings.keptLoadedSiteRemove)) {
-				store.send(.ui(.changeOrganization(.setKeptLoadedSite(profile.id, site: site, kept: false))))
+				store.send(.organization(.ui(.changeOrganization(.setKeptLoadedSite(profile.id, site: site, kept: false)))))
 			}
 		}
 	}

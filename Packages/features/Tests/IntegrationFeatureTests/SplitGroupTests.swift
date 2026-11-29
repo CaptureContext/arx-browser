@@ -63,12 +63,12 @@ internal struct SplitGroupTests {
 	@Test
 	internal func droppingIntoThePageAddsAPaneOnThatSide() async throws {
 		let store = makeStore()
-		await store.send(.ui(.dropTabInViewer(tab(3), .leading)))
+		await store.send(.panes(.ui(.dropTabInViewer(tab(3), .leading))))
 		await store.skipReceivedActions()
 		expectNoDifference(store.state.viewer.panes.map { $0.item.tab?.id }, [tab(3), tab(1)])
 		expectNoDifference(store.state.sidebar.organization.splits.first?.tabIDs, [tab(3), tab(1)])
 
-		await store.send(.ui(.dropTabInViewer(tab(4), .bottom)))
+		await store.send(.panes(.ui(.dropTabInViewer(tab(4), .bottom))))
 		await store.skipReceivedActions()
 		expectNoDifference(store.state.viewer.orientation, .vertical)
 		expectNoDifference(store.state.viewer.panes.map { $0.item.tab?.id }, [tab(3), tab(1), tab(4)])
@@ -79,7 +79,7 @@ internal struct SplitGroupTests {
 
 		// A tab already shown, or a full split, is refused.
 		expectNoDifference(store.state.viewerDropRefusal(tab(1), edge: .trailing), .unavailable)
-		await store.send(.ui(.dropTabInViewer(tab(5), .trailing)))
+		await store.send(.panes(.ui(.dropTabInViewer(tab(5), .trailing))))
 		await store.skipReceivedActions()
 		expectNoDifference(store.state.viewerDropRefusal(tab(2), edge: .trailing), .full)
 		await store.finish()
@@ -231,7 +231,7 @@ internal struct SplitGroupTests {
 	@Test
 	internal func automationOpensASplitOfUpToFourInTheChosenOrientation() async throws {
 		let store = makeStore()
-		await store.send(.ui(.openSplit([tab(4), tab(2), tab(5)], .vertical)))
+		await store.send(.panes(.ui(.openSplit([tab(4), tab(2), tab(5)], .vertical))))
 		await store.skipReceivedActions()
 		let group = try #require(store.state.sidebar.organization.splits.first)
 		expectNoDifference(group.tabIDs, [tab(4), tab(2), tab(5)])
@@ -247,7 +247,7 @@ internal struct SplitGroupTests {
 		await store.skipReceivedActions()
 		var visited: [BrowserCore.Tab.ID?] = []
 		for _ in 0 ..< 3 {
-			await store.send(.ui(.paneCommand(.focusOtherPane, store.state.viewer.activePaneID)))
+			await store.send(.panes(.ui(.paneCommand(.focusOtherPane, store.state.viewer.activePaneID))))
 			await store.skipReceivedActions()
 			visited.append(store.state.viewer.item.tab?.id)
 		}
@@ -400,7 +400,7 @@ internal struct SplitGroupTests {
 	@Test
 	internal func undoingAPageDropUndoesItsGroup() async throws {
 		let store = makeStore()
-		await store.send(.ui(.dropTabInViewer(tab(2), .trailing)))
+		await store.send(.panes(.ui(.dropTabInViewer(tab(2), .trailing))))
 		await store.skipReceivedActions()
 		expectNoDifference(store.state.sidebar.organization.splits.first?.tabIDs, [tab(1), tab(2)])
 		await store.send(.sidebar(.ui(.undo)))
@@ -447,10 +447,10 @@ internal struct SplitGroupTests {
 	@Test
 	internal func automationReplacesAnEmptyPaneLayout() async throws {
 		let store = makeStore()
-		await store.send(.ui(.splitTab(nil)))
+		await store.send(.panes(.ui(.splitTab(nil))))
 		await store.skipReceivedActions()
 		expectNoDifference(store.state.viewer.panes.map { $0.item.tab?.id }, [tab(1), nil])
-		await store.send(.ui(.openSplit([tab(2), tab(3)], .vertical)))
+		await store.send(.panes(.ui(.openSplit([tab(2), tab(3)], .vertical))))
 		await store.skipReceivedActions()
 		expectNoDifference(store.state.viewer.panes.map { $0.item.tab?.id }, [tab(2), tab(3)])
 		expectNoDifference(store.state.viewer.orientation, .vertical)
@@ -503,7 +503,7 @@ internal struct SplitGroupTests {
 	@Test
 	internal func droppingAChatTabIntoAnotherTabsPageSplitsThem() async throws {
 		let store = makeStore()
-		await store.send(.ui(.openChatTab(.init(conversationID: UUID(7)), title: "Chat")))
+		await store.send(.chatPanel(.ui(.openChatTab(.init(conversationID: UUID(7)), title: "Chat"))))
 		await store.skipReceivedActions()
 		let chat = try #require(store.state.sidebar.organization.tabs.first { $0.isChat })
 
@@ -511,7 +511,7 @@ internal struct SplitGroupTests {
 		await store.skipReceivedActions()
 		expectNoDifference(store.state.viewerDropRefusal(chat.id, edge: .trailing), nil)
 
-		await store.send(.ui(.dropTabInViewer(chat.id, .trailing)))
+		await store.send(.panes(.ui(.dropTabInViewer(chat.id, .trailing))))
 		await store.skipReceivedActions()
 		expectNoDifference(store.state.viewer.panes.map { $0.item.tab?.id }, [tab(2), chat.id])
 		expectNoDifference(store.state.sidebar.organization.splits.first?.tabIDs, [tab(2), chat.id])
@@ -523,13 +523,13 @@ internal struct SplitGroupTests {
 	@Test(arguments: SplitDropEdge.allCases)
 	internal func droppingAChatOnItsOwnPageSplitsItWithThePageItOpenedOver(edge: SplitDropEdge) async throws {
 		let store = makeStore()
-		await store.send(.ui(.openChatTab(.init(conversationID: UUID(7)), title: "Chat")))
+		await store.send(.chatPanel(.ui(.openChatTab(.init(conversationID: UUID(7)), title: "Chat"))))
 		await store.skipReceivedActions()
 		let chat = try #require(store.state.sidebar.organization.tabs.first { $0.isChat })
 		expectNoDifference(store.state.viewer.panes.map { $0.item.tab?.id }, [chat.id])
 		expectNoDifference(store.state.viewerDropRefusal(chat.id, edge: edge), nil)
 
-		await store.send(.ui(.dropTabInViewer(chat.id, edge)))
+		await store.send(.panes(.ui(.dropTabInViewer(chat.id, edge))))
 		await store.skipReceivedActions()
 		let expected = edge == .leading || edge == .top ? [chat.id, tab(1)] : [tab(1), chat.id]
 		expectNoDifference(store.state.viewer.panes.map { $0.item.tab?.id }, expected)
@@ -549,7 +549,7 @@ internal struct SplitGroupTests {
 		let store = makeStore()
 		expectNoDifference(store.state.viewerDropRefusal(tab(1), edge: .trailing), .unavailable)
 
-		await store.send(.ui(.openChatTab(.init(conversationID: UUID(7)), title: "Chat")))
+		await store.send(.chatPanel(.ui(.openChatTab(.init(conversationID: UUID(7)), title: "Chat"))))
 		await store.skipReceivedActions()
 		let chat = try #require(store.state.sidebar.organization.tabs.first { $0.isChat })
 		await store.send(.sidebar(.ui(.sidebar(.close(item(1))))))
@@ -573,7 +573,7 @@ internal struct SplitGroupTests {
 		expectNoDifference(store.state.viewer.panes.map { $0.item.tab?.id }, [tab(3)])
 		expectNoDifference(store.state.viewerDropRefusal(tab(3), edge: edge), nil)
 
-		await store.send(.ui(.dropTabInViewer(tab(3), edge)))
+		await store.send(.panes(.ui(.dropTabInViewer(tab(3), edge))))
 		await store.skipReceivedActions()
 		let expected = edge == .leading || edge == .top ? [tab(3), tab(1)] : [tab(1), tab(3)]
 		expectNoDifference(store.state.viewer.panes.map { $0.item.tab?.id }, expected)
@@ -607,7 +607,7 @@ internal struct SplitGroupTests {
 		await store.skipReceivedActions(strict: false)
 
 		expectNoDifference(store.state.viewerDropRefusal(tab(3), edge: .trailing), .unavailable)
-		await store.send(.ui(.dropTabInViewer(tab(3), .trailing)))
+		await store.send(.panes(.ui(.dropTabInViewer(tab(3), .trailing))))
 		await store.skipReceivedActions(strict: false)
 		#expect(store.state.sidebar.organization.splits.isEmpty)
 		await store.finish()
@@ -625,7 +625,7 @@ internal struct SplitGroupTests {
 
 		await store.send(.ui(.tabDragStarted(otherTab ? tab(4) : tab(3))))
 		expectNoDifference(store.state.viewerDropRefusal(tab(3), edge: .trailing), .unavailable)
-		await store.send(.ui(.dropTabInViewer(tab(3), .trailing)))
+		await store.send(.panes(.ui(.dropTabInViewer(tab(3), .trailing))))
 		await store.skipReceivedActions(strict: false)
 		#expect(store.state.sidebar.organization.splits.isEmpty)
 		await store.finish()
@@ -638,7 +638,7 @@ internal struct SplitGroupTests {
 		let store = makeStore()
 		await store.send(.sidebar(.ui(.sidebar(.selectOnPress(item(3))))))
 		await store.skipReceivedActions()
-		await store.send(.ui(.dropTabInViewer(tab(4), .trailing)))
+		await store.send(.panes(.ui(.dropTabInViewer(tab(4), .trailing))))
 		await store.skipReceivedActions()
 		expectNoDifference(store.state.viewer.panes.map { $0.item.tab?.id }, [tab(3), tab(4)])
 
@@ -657,14 +657,14 @@ internal struct SplitGroupTests {
 	@Test
 	internal func aPressedTabJoinsTheGroupThePageShowed() async throws {
 		let store = makeStore()
-		await store.send(.ui(.dropTabInViewer(tab(2), .trailing)))
+		await store.send(.panes(.ui(.dropTabInViewer(tab(2), .trailing))))
 		await store.skipReceivedActions()
 		expectNoDifference(store.state.viewer.panes.map { $0.item.tab?.id }, [tab(1), tab(2)])
 
 		await store.send(.sidebar(.ui(.sidebar(.selectOnPress(item(3))))))
 		await store.skipReceivedActions()
 		expectNoDifference(store.state.viewer.panes.map { $0.item.tab?.id }, [tab(3)])
-		await store.send(.ui(.dropTabInViewer(tab(3), .trailing)))
+		await store.send(.panes(.ui(.dropTabInViewer(tab(3), .trailing))))
 		await store.skipReceivedActions()
 		expectNoDifference(store.state.viewer.panes.map { $0.item.tab?.id }, [tab(1), tab(2), tab(3)])
 		expectNoDifference(store.state.sidebar.organization.splits.map(\.tabIDs), [[tab(1), tab(2), tab(3)]])
@@ -689,7 +689,7 @@ internal struct SplitGroupTests {
 		await store.send(.sidebar(.ui(.sidebar(.selectOnPress(item(3))))))
 		await store.skipReceivedActions()
 		expectNoDifference(store.state.viewerDropRefusal(tab(3), edge: .leading), nil)
-		await store.send(.ui(.dropTabInViewer(tab(3), .leading)))
+		await store.send(.panes(.ui(.dropTabInViewer(tab(3), .leading))))
 		await store.skipReceivedActions()
 		expectNoDifference(store.state.viewer.panes.map { $0.item.tab?.id }, [tab(3), tab(5)])
 		expectNoDifference(store.state.sidebar.organization.splits.map(\.tabIDs), [[tab(3), tab(5)]])
@@ -720,7 +720,7 @@ internal struct SplitGroupTests {
 		}
 		await store.send(.sidebar(.ui(.sidebar(.selectOnPress(item(3))))))
 		await store.skipReceivedActions()
-		await store.send(.ui(.dropTabInViewer(tab(3), .trailing)))
+		await store.send(.panes(.ui(.dropTabInViewer(tab(3), .trailing))))
 		await store.skipReceivedActions()
 		expectNoDifference(store.state.viewer.panes.map { $0.item.tab?.id }, [tab(5), tab(1), tab(3)])
 		expectNoDifference(store.state.sidebar.organization.splits.map(\.tabIDs), [[tab(1), tab(3)]])
@@ -732,14 +732,14 @@ internal struct SplitGroupTests {
 	@Test
 	internal func aPressOutranksTheChatsOlderPage() async throws {
 		let store = makeStore()
-		await store.send(.ui(.openChatTab(.init(conversationID: UUID(7)), title: "Chat")))
+		await store.send(.chatPanel(.ui(.openChatTab(.init(conversationID: UUID(7)), title: "Chat"))))
 		await store.skipReceivedActions()
 		let chat = try #require(store.state.sidebar.organization.tabs.first { $0.isChat })
 		await store.send(.sidebar(.ui(.sidebar(.select(item(2))))))
 		await store.skipReceivedActions()
 		await store.send(.sidebar(.ui(.sidebar(.selectOnPress(.tab(chat.id.rawValue))))))
 		await store.skipReceivedActions()
-		await store.send(.ui(.dropTabInViewer(chat.id, .trailing)))
+		await store.send(.panes(.ui(.dropTabInViewer(chat.id, .trailing))))
 		await store.skipReceivedActions()
 		expectNoDifference(store.state.viewer.panes.map { $0.item.tab?.id }, [tab(2), chat.id])
 		expectNoDifference(store.state.sidebar.organization.splits.map(\.tabIDs), [[tab(2), chat.id]])

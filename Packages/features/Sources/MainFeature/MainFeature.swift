@@ -24,6 +24,11 @@ public struct MainFeature {
 		public var downloadsAvailable: Bool
 		public var mediaAvailable: Bool
 
+		/// An app update waiting for the person, shown as the sidebar footer's Update button
+		/// (DEV-1437). AppFeature keeps it current in ordinary windows only: private windows and
+		/// Little Arx never have one, nor does a build that can't update.
+		public var waitingUpdate: SidebarUpdateStage?
+
 		/// Tabs whose video can be presented in Media PiP now, which the app keeps current, for
 		/// Present Media in Picture in Picture (DEV-1106).
 		public var presentableMediaTabs: Set<BrowserCore.Tab.ID> = []
@@ -115,6 +120,24 @@ public struct MainFeature {
 		public var pendingTabMove: TabMoveRequest?
 		public var activeTabMove: TabMoveRequest?
 		public var movePicker: TabMovePicker?
+
+		/// The window's New Profile sheet, while it's open (DEV-1410).
+		public var profileCreation: ProfileCreation?
+
+		/// The profile New Profile… made for the Create a Space page, which takes it as its
+		/// Profile pop-up's choice. Nil once the page's space exists.
+		public var spaceCreationProfile: Profile.ID?
+
+		/// Whether New Space opens the Create a Space page; off, with the page's feature flag,
+		/// it makes a space at once (DEV-1423).
+		public var offersSpaceCreationPage: Bool
+
+		/// Counts New Space asking for the Create a Space page, which the sidebar slides to.
+		public var spaceCreationRequests: Int
+
+		/// The Create a Space page's draft while the page shows: the window's chrome takes its
+		/// theme (DEV-1423).
+		public var spaceCreationDraft: SpaceCreationDraft?
 		public var transferInProgress: Bool
 		public var pendingFolderDeletion: Folder.ID?
 		public var automationCloseRequests: [BrowserCore.Tab.ID: UUID]
@@ -206,6 +229,7 @@ public struct MainFeature {
 			recentTabSwitcherEnabled: Bool = RecentTabSwitcherFeatureFlag.isOn(),
 			returnsToPreviousTab: Bool = ReturnToPreviousTabFeatureFlag.isOn(),
 			newTabsAtTop: Bool = NewTabsAtTopFeatureFlag.atLaunch,
+			offersSpaceCreationPage: Bool = SidebarSpaceCreation.isEnabled,
 			sidebarWidth: Double = BrowserSidebarWidth.standard,
 			isLibraryOpen: Bool = false,
 			librarySelection: LibrarySection = .downloads,
@@ -216,6 +240,7 @@ public struct MainFeature {
 			self.privateOpenerProfileID = nil
 			self.downloadsAvailable = downloadsAvailable
 			self.mediaAvailable = mediaAvailable
+			self.waitingUpdate = nil
 			self.captureAvailable = captureAvailable
 			self.canReopenClosedWindow = false
 			self.developerModeEnabled = developerModeEnabled
@@ -264,6 +289,11 @@ public struct MainFeature {
 			self.pendingTabMove = nil
 			self.activeTabMove = nil
 			self.movePicker = nil
+			self.profileCreation = nil
+			self.spaceCreationProfile = nil
+			self.offersSpaceCreationPage = offersSpaceCreationPage
+			self.spaceCreationRequests = 0
+			self.spaceCreationDraft = nil
 			self.transferInProgress = false
 			self.pendingFolderDeletion = nil
 			self.automationCloseRequests = [:]
@@ -342,73 +372,52 @@ public struct MainFeature {
 		case archive(TabArchiveFeature.Action)
 		case historyPage(HistoryFeature.Action)
 		case siteMenu(SiteMenuFeature.Action)
+		/// Moving tabs to another space or profile, tearing them off and moving them between windows.
+		case transfer(TabTransferAction)
+
+		/// Split view's panes and split groups.
+		case panes(PanesAction)
+
+		/// Archiving and reopening the window's tabs.
+		case tabArchiving(TabArchivingAction)
+
+		/// Closing tabs, in bulk too, and resetting a saved tab's page.
+		case tabClose(TabCloseAction)
+
+		/// The window's Library and its spaces.
+		case library(LibraryAction)
+
+		/// The window's New Profile sheet.
+		case profileCreation(ProfileCreationAction)
+
+		/// The Create a Space page: opening it, and its draft's theme on the window's chrome.
+		case spaceCreation(SpaceCreationAction)
+
+		/// The window's chat panel and chat pins.
+		case chatPanel(ChatPanelAction)
+
+		/// Opening a folder's tabs and deleting folders.
+		case folders(FoldersAction)
+
+		/// Adding and dropping the window's undo steps.
+		case windowUndo(WindowUndoAction)
+
+		/// The sidebar's notices.
+		case notices(SidebarNoticesAction)
+
 		case ui(UI)
 		case event(Event)
 		case delegate(Delegate)
 		case observation(ObservationAction<Observation>)
 		case synchronize
 		case synchronizeSelecting(BrowserCore.Tab.ID)
-		case unloadResetTab(TabPresentationReset)
-		case applyResetTab(TabPresentationReset)
 		case dispatchCommand(BrowserCommand, UUID, source: CommandBarContext? = nil)
 		case present(BrowserCore.Tab.ID, in: UUID)
-
-		/// The app's answer to `requestSplit` when the tab enters a new pane here: a pinned tab of
-		/// this space becomes an open one first, then the pane takes it (DEV-992).
-		case addPane(BrowserCore.Tab.ID)
-		case openFolderTabs([BrowserCore.Tab.ID])
-		case refreshArchive
 
 		/// Archives these unpinned tabs because their profile archives unviewed tabs. Tabs whose
 		/// page asks to stay open are left alone, and nothing is reported.
 		case archiveInactiveTabs([BrowserCore.Tab.ID])
 		case reconcile(BrowserOrganization)
-		case transferTabs([SidebarItem.ID], SidebarDropTarget?, Space.ID)
-
-		/// The same move as `transferTabs`, already confirmed elsewhere (an approved automation
-		/// request), so it skips the move confirmation. `UUID` becomes the request's ID.
-		case transferConfirmedTabs(UUID, [SidebarItem.ID], SidebarDropTarget?, Space.ID)
-		case performTabMove(TabMoveRequest)
-
-		/// A chat tab follows its chat (DEV-761): the chat it shows and its title.
-		case retargetChatTab(BrowserCore.Tab.ID, ChatTabAddress, title: String)
-
-		/// The app allowed the tab dropped outside every window to leave for Little Arx (DEV-793).
-		case tearOff(BrowserCore.Tab.ID, CGPoint)
-
-		/// Move to Window or Open in New Window, after this window let the tabs go: they join the
-		/// other window's space, if it's another one, as they are, pinned or open, as one undo;
-		/// this window stays on its space (DEV-883). With independent windows or `windowUndo`, the
-		/// undo goes back to `previous` and gives back `handedOver`, the tabs the other window
-		/// didn't already show (DEV-1156). With `windowUndo`, `target`, the window they went to,
-		/// can take the step back too (DEV-1030).
-		case completeWindowMove(
-			[BrowserCore.Tab.ID],
-			spaceID: Space.ID?,
-			previous: BrowserOrganization?,
-			handedOver: [BrowserCore.Tab.ID],
-			target: UUID
-		)
-
-		/// The app allowed Move to Window or Open in New Window for these tabs: this window lets
-		/// them go, closing their split panes and selecting a neighbour (DEV-883).
-		case releaseTabsForWindowMove([BrowserCore.Tab.ID])
-
-		/// A step another window, Settings or an agent made, which ⌘Z here takes back too
-		/// (DEV-1030).
-		case appendUndo(OrganizationUndo)
-
-		/// Another window took this step back, or found it can't be: it goes from here too.
-		case dropUndo(OrganizationUndo)
-
-		/// These tabs went to another window again, by Move to Window or a drop: an earlier Move to
-		/// Window of them, but `keeping`, is no longer a step, so ⌘Z never pulls them back from
-		/// where they went last (DEV-1030).
-		case dropWindowMoves([BrowserCore.Tab.ID], keeping: OrganizationUndo?)
-
-		/// These open tabs went to another window: a step here that made them would close them
-		/// there, so it's no longer one (DEV-1030).
-		case dropStepsMaking([BrowserCore.Tab.ID])
 
 		/// The tab's page settled on this URL and title while no pane of this window showed it,
 		/// for example an agent's or a restored tab moved along its history. The tab keeps them,
@@ -422,7 +431,6 @@ public struct MainFeature {
 		public enum UI: Sendable {
 			case task
 			case openCommand(CommandBarFeature.Mode)
-			case paneCommand(BrowserCommand, UUID)
 
 			/// Next Tab, Previous Tab and Select Tab N: selects one of the space's tabs (DEV-795).
 			case selectTab(BrowserCore.Tab.ID)
@@ -432,130 +440,39 @@ public struct MainFeature {
 
 			/// View Page Source and Open File: the address in a new tab after the space's tabs (DEV-795).
 			case openInNewTab(URL)
-			case splitTab(BrowserCore.Tab.ID?)
-			case presentNewPaneCommand
-			case splitURL(URL)
-			case focusOtherPane
-			case closePane
-			case swapPanes
-			case toggleSplitOrientation
-
-			/// A sidebar tab dropped on one of the page's edges, as a new pane on that side.
-			case dropTabInViewer(BrowserCore.Tab.ID, SplitDropEdge)
-
-			/// A sidebar tab dropped outside every Arx window, at this point in screen coordinates:
-			/// it moves into Little Arx there (DEV-793).
-			case dropTabOutsideWindows(BrowserCore.Tab.ID, CGPoint)
 
 			/// A sidebar row started dragging this tab. The first drag after a press that selected
 			/// the tab is the press's own; any other ends the press (DEV-994).
 			case tabDragStarted(BrowserCore.Tab.ID)
 
-			/// A button in a local page's developer header (DEV-733), for that pane.
-			case developerHeader(DeveloperHeaderAction, UUID)
-
-			/// Automation's Split View of these open tabs, in pane order.
-			case openSplit([BrowserCore.Tab.ID], BrowserSpacePresentation.Orientation?)
-			case duplicateTab
+			/// A copy of the tab right below it, which leaves the selection where it was.
+			case duplicateTab(BrowserCore.Tab.ID)
 			case pinTab
 			case copyURL
+
+			/// The sidebar footer's Update button (DEV-1437).
+			case installUpdate
 			case closeTab
-			case openArchive
-			case libraryOpenChanged(Bool)
 
-			/// The Chats command, the panel's close button and Hide Chat (⇧esc).
-			case chatOpenChanged(Bool)
 			case sidebarWidthCommitted(Double)
-
-			/// The chat panel's edge was dragged or double-clicked.
-			case chatWidthCommitted(Double)
-
-			/// Pin to This Tab: the chat becomes the tab's (DEV-761). Also follows a pinned panel
-			/// moving to another chat.
-			case chatPinned(BrowserCore.Tab.ID, UUID)
-
-			/// Unpin from This Tab, for the tab.
-			case chatUnpinned(BrowserCore.Tab.ID)
-
-			/// Open in Tab: a chat tab for the chat, or a new one, after the current tab.
-			case openChatTab(ChatTabAddress, title: String)
-
-			/// Pin Chat to This Tab or Open Chat in Tab from the command bar or a menu.
-			case chatPlacement(ChatPlacementRequest)
-			case librarySectionSelected(LibrarySection)
-
-			/// Opens the Library at a section, showing the sidebar if it was hidden: the Media command does this.
-			case openLibrary(LibrarySection)
-			case manageSpaces
-			case changeOrganization(OrganizationChange)
-
-			/// Delete Space when another Mac syncs it (DEV-1336): from this Mac only, which the
-			/// other Macs keep, or from iCloud, which asks them to remove it too.
-			case removeSpace(Space.ID, keepingElsewhere: Bool)
-
-			/// Keep on a space another Mac removed from iCloud (DEV-1336): clears the mark on every Mac
-			/// and cancels the removal.
-			case keepMarkedSpace(Space.ID)
-			case reopenLastClosedTab
 
 			/// Archive ▸ Recently Closed: one archived tab of the window's profile (DEV-908).
 			case reopenArchivedTab(ArchivedTab.ID)
-			case archiveSelectedTabs([BrowserCore.Tab.ID])
-			case moveSelectedTab(Space.ID)
-			case moveSpaceToProfile(Space.ID, Profile.ID)
-			case dismissMovePicker
-			case chooseMoveDestination(Space.ID, Folder.ID?)
-			case confirmProfileMove
-			case cancelProfileMove
 
 			/// The URL bar's site menu.
 			case siteMenu(SiteMenuAction)
 
 			/// The URL bar's translation popover, for the page in the active pane (DEV-996).
 			case pageTranslation(PageTranslationOfferAction)
-
-			/// The toast shows the sidebar notice with this ID, which starts its timer.
-			case noticeShown(Int)
-
-			/// The pointer entered or left the notice toast.
-			case noticeHovered(Bool)
-
-			/// The toast showing the sidebar notice with this ID left the window.
-			case noticeRemoved(Int)
 		}
 
 		@CasePathable
 		public enum Event: Sendable {
-			case closePermissionGranted(BrowserCore.Tab.ID, Bool, BrowserOrganization.TabLocation)
-			case closePermissionDenied(BrowserCore.Tab.ID)
-			case tabResetCompleted(BrowserCore.Tab.ID)
-			case archiveApproved([ArchivedTab])
-			case archiveClosed([ArchivedTab])
-			case archiveRestored(BrowserOrganization, BrowserOrganization, [BrowserCore.Tab])
-			case archiveFailed(String)
 
 			/// Pages allowed these automatic archives to close, and the `refused` ones asked to
 			/// stay. The app checks again that the tabs are still unviewed, then answers with
 			/// `archiveApproved` or `archiveFailed`.
 			case inactiveArchivePermitted([ArchivedTab], refused: [BrowserCore.Tab.ID])
-			case movedAcrossProfiles(TabMoveRequest)
-			case moveFailed(UUID, String)
-			case folderDeletionApproved(Folder.ID, [Folder])
-			case folderDeletionCancelled(Folder.ID)
-			case folderTabOpened(BrowserCore.Tab.ID, remaining: [BrowserCore.Tab.ID])
-			case folderTabFailed(String, remaining: [BrowserCore.Tab.ID])
-
-			/// The time of the sidebar notice with this ID ran out.
-			case noticeExpired(Int)
-
-			/// Every page of a bulk close allowed it (DEV-883).
-			case bulkCloseApproved(BulkTabClose)
-
-			/// The pages of a bulk close closed, so it commits as one undo (DEV-883).
-			case bulkCloseFinished(BulkTabClose)
-
-			/// A page refused a bulk close, or its tabs moved meanwhile: nothing closes (DEV-883).
-			case bulkCloseFailed(BulkTabClose, String)
 		}
 
 		@CasePathable
@@ -576,6 +493,9 @@ public struct MainFeature {
 			/// applies.
 			case keepMarked(Set<UUID>)
 			case copyURL(URL)
+
+			/// The Update button's next step for the waiting update, which the app takes (DEV-1437).
+			case installUpdate
 
 			/// Open in Peek from ⌘K's panel (DEV-810), over this pane.
 			case openInPeek(URL, paneID: UUID)
@@ -632,6 +552,10 @@ public struct MainFeature {
 
 			/// A Settings row chosen in the command bar, by its destination's ID (DEV-1015).
 			case openSettingsRow(String)
+
+			/// An extension's popup chosen in the command bar (DEV-1371), opened with no tab for the
+			/// window's space profile.
+			case openExtensionPopup(Profile.ID, extensionID: String)
 
 			/// An `arx://settings/…` or `chrome://settings/…` address opened from this window
 			/// (DEV-1189): Settings at its place, for the window's profile.
@@ -704,6 +628,9 @@ public struct MainFeature {
 	@Dependency(\.commandBarSettingsRows)
 	private var settingsRows
 
+	@Dependency(\.commandBarExtensionRows)
+	private var extensionRows
+
 	@Dependency(\.sidebarSpaceSlide)
 	private var sidebarSpaceSlide
 
@@ -736,7 +663,7 @@ public struct MainFeature {
 			// somewhere other than the page.
 			case .sidebar(.ui(.sidebar(.select))), .sidebar(.ui(.sidebar(.pressCompleted))), .sidebar(.ui(.spaceSelected)),
 				.sidebar(.ui(.sidebar(.move))), .sidebar(.ui(.sidebar(.moveItems))), .sidebar(.ui(.move)),
-				.sidebar(.ui(.moveItems)), .ui(.dropTabOutsideWindows):
+				.sidebar(.ui(.moveItems)), .transfer(.ui(.dropTabOutsideWindows)):
 				state.pressSelection = nil
 
 			default:
@@ -747,7 +674,7 @@ public struct MainFeature {
 			// (DEV-1228).
 			let leaving: Set<BrowserCore.Tab.ID>? = switch action {
 			case let .sidebar(.event(.closeApproved(id, _, _))): [id]
-			case let .event(.bulkCloseFinished(request)): Set(request.tabIDs)
+			case let .tabClose(.event(.bulkCloseFinished(request))): Set(request.tabIDs)
 			default: nil
 			}
 			if let leaving, let previous = state.previousTab(leaving: leaving) {
@@ -755,75 +682,140 @@ public struct MainFeature {
 			}
 			return .none
 		}
-		TabArchiving()
-		RecentTabSwitching()
-		Scope(state: \.archive, action: \.archive) { TabArchiveFeature() }
-		Scope(state: \.historyPage, action: \.historyPage) { HistoryFeature() }
 
-		Pullback(\.historyPage.delegate.open) { state, url in
-			guard !state.isPrivate else { return .none }
-			return .send(.ui(.openInNewTab(url)))
+		TabArchiving().cached()
+		RecentTabSwitching().cached()
+		Scope(state: \.archive, action: \.archive) { TabArchiveFeature().cached() }
+		CombineReducers(filter: \.historyPage) {
+			Scope(state: \.historyPage, action: \.historyPage) { HistoryFeature().cached() }
+
+			Pullback(\.historyPage.delegate.open) { state, url in
+				guard !state.isPrivate else { return .none }
+				return .send(.ui(.openInNewTab(url)))
+			}
+
+			Pullback(\.historyPage.delegate.remove) { state, value in
+				let (profileID, removal) = value
+				guard !state.isPrivate else { return .none }
+				return .send(.delegate(.removeHistory(profileID, removal)))
+			}
 		}
 
-		Pullback(\.historyPage.delegate.remove) { state, value in
-			let (profileID, removal) = value
-			guard !state.isPrivate else { return .none }
-			return .send(.delegate(.removeHistory(profileID, removal)))
-		}
+		Scope(state: \.sidebar, action: \.sidebar) { SidebarFeature().cached() }
+		Scope(state: \.commandBar, action: \.commandBar) { CommandBarFeature().cached() }
+		Scope(state: \.viewer, action: \.viewer) { ViewerFeature().cached() }
+		Scope(state: \.siteMenu, action: \.siteMenu) { SiteMenuFeature().cached() }
 
-		Scope(state: \.sidebar, action: \.sidebar) { SidebarFeature() }
-		Scope(state: \.commandBar, action: \.commandBar) { CommandBarFeature() }
-		Scope(state: \.viewer, action: \.viewer) { ViewerFeature() }
-		Scope(state: \.siteMenu, action: \.siteMenu) { SiteMenuFeature() }
+		ProfileTabTransfer().cached()
+		MainProfileCreation().cached()
+		MainSpaceCreation().cached()
+		FolderLifecycle().cached()
+		SplitView().cached()
+		SplitGroups().cached()
+		CombineReducers(filter: \.transfer) { TabTearOff().cached() }
+		WindowUndo().cached()
+		CombineReducers(filter: \.tabClose) { TabResetPresentation().cached() }
+		CombineReducers(filter: \.notices) { SidebarNotices().cached() }
+		TabBulkActions().cached()
 
-		ProfileTabTransfer()
-		FolderLifecycle()
-		SplitView()
-		SplitGroups()
-		TabTearOff()
-		WindowUndo()
-		TabResetPresentation()
-		SidebarNotices()
-		TabBulkActions()
+		CombineReducers(filter: \.sidebar) {
+			Pullback(\.sidebar.ui.sidebar.setMuted) { _, value in
+				guard case let (.tab(id), isMuted) = value else { return .none }
+				return .send(.delegate(.setTabMuted(.init(rawValue: id), isMuted)))
+			}
 
-		Pullback(\.sidebar.ui.sidebar.setMuted) { _, value in
-			guard case let (.tab(id), isMuted) = value else { return .none }
-			return .send(.delegate(.setTabMuted(.init(rawValue: id), isMuted)))
-		}
+			Pullback(\.sidebar.ui.sidebar.setTabUnreadBadges) { _, value in
+				guard case let (.tab(id), visibility) = value else { return .none }
+				return .send(.delegate(.setTabUnreadBadges(.init(rawValue: id), visibility)))
+			}
 
-		Pullback(\.sidebar.ui.sidebar.setTabUnreadBadges) { _, value in
-			guard case let (.tab(id), visibility) = value else { return .none }
-			return .send(.delegate(.setTabUnreadBadges(.init(rawValue: id), visibility)))
-		}
+			Pullback(\.sidebar.ui.sidebar.keepAgentTab) { _, id in
+				guard case let .tab(rawValue) = id else { return .none }
+				return .send(.delegate(.keepAgentTab(.init(rawValue: rawValue))))
+			}
 
-		Pullback(\.sidebar.ui.sidebar.keepAgentTab) { _, id in
-			guard case let .tab(rawValue) = id else { return .none }
-			return .send(.delegate(.keepAgentTab(.init(rawValue: rawValue))))
-		}
+			// Always Keep This Site Loaded (DEV-932): the tab's profile adds its site, or drops every
+			// entry that covers it. Private windows' tabs never unload.
+			Pullback(\.sidebar.ui.sidebar.setSiteKeptLoaded) { state, value in
+				let (itemID, kept) = value
+				guard
+					!state.isPrivate,
+					case let .tab(id) = itemID,
+					let tab = state.sidebar.organization.tabs[id: .init(rawValue: id)],
+					let profile = state.sidebar.organization.profiles[id: tab.profileID],
+					let site = KeptLoadedSite.site(of: tab.restoration.url)
+				else { return .none }
 
-		// Always Keep This Site Loaded (DEV-932): the tab's profile adds its site, or drops every
-		// entry that covers it. Private windows' tabs never unload.
-		Pullback(\.sidebar.ui.sidebar.setSiteKeptLoaded) { state, value in
-			let (itemID, kept) = value
-			guard
-				!state.isPrivate,
-				case let .tab(id) = itemID,
-				let tab = state.sidebar.organization.tabs[id: .init(rawValue: id)],
-				let profile = state.sidebar.organization.profiles[id: tab.profileID],
-				let site = KeptLoadedSite.site(of: tab.restoration.url)
-			else { return .none }
+				let entries = kept
+				? [site]
+				: (profile.keptLoadedSites ?? []).filter { KeptLoadedSite.matches(tab.restoration.url, site: $0) }
+				return .merge(entries.map { entry in
+					.send(.delegate(.changeOrganization(.setKeptLoadedSite(profile.id, site: entry, kept: kept))))
+				})
+			}
 
-			let entries = kept
-			? [site]
-			: (profile.keptLoadedSites ?? []).filter { KeptLoadedSite.matches(tab.restoration.url, site: $0) }
-			return .merge(entries.map { entry in
-				.send(.delegate(.changeOrganization(.setKeptLoadedSite(profile.id, site: entry, kept: kept))))
-			})
-		}
+			Pullback(\.sidebar.ui.sidebar.setVolume) { _, value in
+				guard case let (.tab(id), volume) = value else { return .none }
+				return .send(.delegate(.setTabVolume(.init(rawValue: id), volume)))
+			}
 
-		Pullback(\.sidebar.ui.sidebar.setVolume) { _, value in
-			guard case let (.tab(id), volume) = value else { return .none }
-			return .send(.delegate(.setTabVolume(.init(rawValue: id), volume)))
+			Pullback(\.sidebar.ui) { _, action in
+				switch action {
+				// Keeping a site loaded is a Settings change, and Keep Tab an app change; a synchronize
+				// queued ahead of either would publish this window's older copy over it (DEV-932, DEV-1022).
+				case .sidebar(.toggleMoveSelection), .sidebar(.chooseMoveDestination), .sidebar(.setSiteKeptLoaded),
+					.sidebar(.pressCompleted), .sidebar(.keepAgentTab), .sidebar(.changeIcon), .sidebar(.dismissIconPicker):
+					return .none
+				default: return .send(.synchronize)
+				}
+			}
+
+			Pullback(\.sidebar.event.closeApproved) { _ in .send(.synchronize) }
+
+			Pullback(\.sidebar.ui.spaceSelected) { state, _ in
+				state.isLibraryOpen = false
+				return .none
+			}
+
+			Pullback(\.sidebar.ui.newSpace) { state in
+				state.isLibraryOpen = false
+				return .none
+			}
+
+			Pullback(\.sidebar.ui.createSpace) { state, _ in
+				state.isLibraryOpen = false
+				return .none
+			}
+
+			Pullback(\.sidebar.delegate.requestClose) { state, value in
+				let (id, reset) = value
+				guard
+					let location = state.sidebar.organization.location(of: id),
+					state.pendingTabCloses.insert(id).inserted
+				else { return .none }
+
+				return .run { [engine] send in
+					guard await engine.permitsClosing(id), !Task.isCancelled else {
+						await send(.tabClose(.event(.closePermissionDenied(id))))
+						return
+					}
+					await send(.tabArchiving(.event(.closePermissionGranted(id, reset, location))))
+				}
+			}
+
+			Pullback(\.sidebar.delegate.openCommandBar) { _ in .send(.ui(.openCommand(.newTab))) }
+
+			Pullback(\.sidebar.delegate.resetTab) { state, id in
+				state.pendingTabCloses.insert(id)
+				let profile = state.sidebar.organization.tabs[id: id]?.profileID
+				return .run { [engine] send in
+					await engine.close(id)
+
+					// It reopens at its saved page alone, without the history it had (DEV-878).
+					if let profile { await engine.discardNavigation(id, profile) }
+					await send(.tabClose(.event(.tabResetCompleted(id))))
+				}
+			}
 		}
 
 		Pullback(\.reconcile) { state, organization in
@@ -859,337 +851,514 @@ public struct MainFeature {
 			return state.viewerSynchronization(selected: selected)
 		}
 
-		Pullback(\.ui.task) { state in
+		CombineReducers(filter: \.ui) {
+			Pullback(\.ui.task) { state in
 
-			// Another window took the selected tab while this one was closed (DEV-822): its
-			// neighbour shows instead, in the kept layout too.
-			var replacement: BrowserCore.Tab.ID?
-			if let selected = state.sidebar.selectedTab?.id, !state.sidebar.windowShows(selected) {
-				state.sidebar.selectNeighbour(leaving: [selected])
-				replacement = state.sidebar.selectedTab?.id
-			}
-			guard state.viewer.preservesPresentation else {
-				return .send(.viewer(.item(.show(state.sidebar.selectedTab))))
-			}
-			state.viewer.presentations = state.viewer.allPresentations
-			state.viewer.requestedSpaceID = state.sidebar.spaceID
-			return .send(.delegate(.requestSpacePresentation(
-				state.sidebar.spaceID,
-				selected: replacement,
-				selectRequested: replacement != nil
-			)))
-		}
-
-		Pullback(\.sidebar.ui) { _, action in
-			switch action {
-			// Keeping a site loaded is a Settings change, and Keep Tab an app change; a synchronize
-			// queued ahead of either would publish this window's older copy over it (DEV-932, DEV-1022).
-			case .sidebar(.toggleMoveSelection), .sidebar(.chooseMoveDestination), .sidebar(.setSiteKeptLoaded),
-				.sidebar(.pressCompleted), .sidebar(.keepAgentTab), .sidebar(.changeIcon), .sidebar(.dismissIconPicker):
-				return .none
-			default: return .send(.synchronize)
-			}
-		}
-
-		Pullback(\.sidebar.event.closeApproved) { _ in .send(.synchronize) }
-
-		Pullback(\.sidebar.ui.spaceSelected) { state, _ in
-			state.isLibraryOpen = false
-			return .none
-		}
-
-		Pullback(\.sidebar.ui.newSpace) { state in
-			state.isLibraryOpen = false
-			return .none
-		}
-
-		Pullback(\.sidebar.ui.createSpace) { state, _ in
-			state.isLibraryOpen = false
-			return .none
-		}
-
-		Pullback(\.ui.libraryOpenChanged) { state, isOpen in
-			state.isLibraryOpen = isOpen
-			if isOpen, state.libraryPanel == .archive { state.prepareArchivePanel() }
-			return .none
-		}
-
-		Pullback(\.ui.chatOpenChanged) { state, isOpen in
-			guard !state.isPrivate || !isOpen
-			else { return .none }
-
-			state.isChatOpen = isOpen
-			guard isOpen
-			else { return .none }
-
-			return .send(.delegate(.chatOpened(state.sidebar.space.profileID)))
-		}
-
-		Pullback(\.commandBar.delegate.startChat) { state, prompt in
-			state.commandBarContext = nil
-			if state.commandBar.focusRequest > 0 { state.commandBar.focusRequest += 1 }
-			let closeEmptyPane: Effect<Action> = {
-				guard
-					let paneID = state.commandBarEmptyPaneID,
-					state.viewer.panes[id: paneID]?.item.tab == nil
-				else { return .none }
-
-				return .send(.viewer(.ui(.closePane(paneID))))
-			}()
-			state.commandBarEmptyPaneID = nil
-			guard !state.isPrivate
-			else { return closeEmptyPane }
-
-			state.isChatOpen = true
-			return .merge(
-				closeEmptyPane,
-				.send(.delegate(.startChat(prompt, state.sidebar.space.profileID)))
-			)
-		}
-
-		Pullback(\.ui.sidebarWidthCommitted) { state, width in
-			let width = BrowserSidebarWidth.sanitized(width)
-			guard width != state.sidebarWidth
-			else { return .none }
-
-			state.sidebarWidth = width
-			return .send(.delegate(.sidebarWidthChanged(width)))
-		}
-
-		Pullback(\.ui.chatWidthCommitted) { state, width in
-			let width = BrowserChatWidth.sanitized(width)
-			guard width != state.chatWidth
-			else { return .none }
-
-			state.chatWidth = width
-			return .send(.delegate(.presentationChanged))
-		}
-
-		Pullback(\.ui.chatPlacement) { state, request in
-			guard !state.isPrivate
-			else { return .none }
-
-			return .send(.delegate(.chatPlacement(request)))
-		}
-
-		Pullback(\.ui.chatPinned) { state, value in
-			let (tabID, conversationID) = value
-			guard
-				!state.isPrivate,
-				let tab = state.sidebar.organization.tabs[id: tabID],
-				!tab.isChat,
-				state.chatPins[tabID] != conversationID
-			else { return .none }
-
-			state.chatPins[tabID] = conversationID
-			return .send(.delegate(.presentationChanged))
-		}
-
-		Pullback(\.ui.chatUnpinned) { state, tabID in
-			guard state.chatPins.removeValue(forKey: tabID) != nil
-			else { return .none }
-
-			return .send(.delegate(.presentationChanged))
-		}
-
-		Pullback(\.ui.openChatTab) { state, value in
-			let (address, title) = value
-			guard !state.isPrivate
-			else { return .none }
-
-			let page = state.viewer.item.tab.flatMap { $0.isChat ? nil : $0.id }
-			let effect = openNewTab(address.url, title: title, in: state.viewer.activePaneID, state: &state)
-			if let page, let chat = state.sidebar.selectedTab?.id, chat != page {
-				state.chatTabOpenedOver = .init(chat: chat, page: page)
-			} else {
-				state.chatTabOpenedOver = nil
-			}
-			return effect
-		}
-
-		Pullback(\.retargetChatTab) { state, value in
-			let (tabID, address, title) = value
-			guard
-				let index = state.sidebar.organization.tabs.index(id: tabID),
-				state.sidebar.organization.tabs[index].isChat
-			else { return .none }
-
-			let restoration: BrowserCore.Tab.Restoration = .init(title: title, url: address.url)
-			guard state.sidebar.organization.tabs[index].restoration != restoration
-			else { return .none }
-
-			state.sidebar.endOpenStep()
-			state.sidebar.organization.tabs[index].restoration = restoration
-			for pane in state.viewer.panes where pane.item.tab?.id == tabID {
-				state.viewer.panes[id: pane.id]?.item.tab?.restoration = restoration
-				state.viewer.panes[id: pane.id]?.item.navigation.url = address.url
-				state.viewer.panes[id: pane.id]?.item.navigation.title = title
-			}
-			return .send(.delegate(.organizationChanged(state.sidebar.organization)))
-		}
-
-		Pullback(\.ui.manageSpaces) { state in
-			state.librarySelection = .spaces
-			state.isLibraryOpen = true
-			return .none
-		}
-
-		Pullback(\.ui.changeOrganization) { _, change in
-			.send(.delegate(.changeOrganization(change)))
-		}
-
-		Pullback(\.ui.removeSpace) { _, value in
-			let (id, keepingElsewhere) = value
-			let removal: Effect<Action> = .send(.delegate(.changeOrganization(.removeSpace(id))))
-			guard keepingElsewhere else { return removal }
-
-			return .concatenate(
-				.run { [document] _ in document.keepRemovalOnThisMac([id.rawValue]) },
-				removal
-			)
-		}
-
-		Pullback(\.ui.keepMarkedSpace) { state, id in
-			let items: Set<UUID> = state.sidebar.organization.itemsCovered(by: id.rawValue)
-			return .send(.delegate(.keepMarked(items)))
-		}
-
-		Pullback(\.ui.librarySectionSelected) { state, section in
-			guard state.librarySections.contains(section) else { return .none }
-			state.librarySelection = section
-			if section == .archive { state.prepareArchivePanel() }
-			return .none
-		}
-
-		Pullback(\.ui.openLibrary) { state, section in
-			guard state.librarySections.contains(section) else { return .none }
-			state.librarySelection = section
-			state.isLibraryOpen = true
-			state.sidebar.sidebarIsVisible = true
-			if section == .archive { state.prepareArchivePanel() }
-			return .none
-		}
-
-		Pullback(\.sidebar.delegate.requestClose) { state, value in
-			let (id, reset) = value
-			guard
-				let location = state.sidebar.organization.location(of: id),
-				state.pendingTabCloses.insert(id).inserted
-			else { return .none }
-
-			return .run { [engine] send in
-				guard await engine.permitsClosing(id), !Task.isCancelled else {
-					await send(.event(.closePermissionDenied(id)))
-					return
+				// Another window took the selected tab while this one was closed (DEV-822): its
+				// neighbour shows instead, in the kept layout too.
+				var replacement: BrowserCore.Tab.ID?
+				if let selected = state.sidebar.selectedTab?.id, !state.sidebar.windowShows(selected) {
+					state.sidebar.selectNeighbour(leaving: [selected])
+					replacement = state.sidebar.selectedTab?.id
 				}
-				await send(.event(.closePermissionGranted(id, reset, location)))
-			}
-		}
-
-		Pullback(\.event.closePermissionDenied) { state, id in
-			state.pendingTabCloses.remove(id)
-			return .none
-		}
-
-		Pullback(\.event.tabResetCompleted) { state, id in
-			state.pendingTabCloses.remove(id)
-			return .none
-		}
-
-		Pullback(\.sidebar.delegate.openCommandBar) { _ in .send(.ui(.openCommand(.newTab))) }
-
-		Pullback(\.sidebar.delegate.resetTab) { state, id in
-			state.pendingTabCloses.insert(id)
-			let profile = state.sidebar.organization.tabs[id: id]?.profileID
-			return .run { [engine] send in
-				await engine.close(id)
-
-				// It reopens at its saved page alone, without the history it had (DEV-878).
-				if let profile { await engine.discardNavigation(id, profile) }
-				await send(.event(.tabResetCompleted(id)))
-			}
-		}
-
-		Pullback(\.ui.duplicateTab) { state in
-			guard let source = state.sidebar.selectedTab else { return .none }
-			let id = BrowserCore.Tab.ID(rawValue: uuid())
-			let spaceID = state.sidebar.spaceID
-			let navigation: BrowserNavigation = state.viewer.item.tab?.id == source.id
-			? state.viewer.item.navigation
-			: .init()
-			state.sidebar.edit { organization in
-				guard let index = organization.spaces.index(id: spaceID)
-				else { return }
-				organization.tabs.append(.init(
-					id: id,
-					profileID: source.profileID,
-					restoration: .init(
-						title: navigation.title.isEmpty ? source.restoration.title : navigation.title,
-						url: navigation.url ?? source.restoration.url
-					),
-					customTitle: source.customTitle,
-					icon: source.icon
-				))
-
-				// Directly below the tab it copies, or first for a bookmark's copy (DEV-1310, DEV-1325).
-				organization.placeOpenedTab(id, inSpaceAt: index, opener: source.id)
-				organization.spaces[index].selectedTabID = id
+				guard state.viewer.preservesPresentation else {
+					return .send(.viewer(.item(.show(state.sidebar.selectedTab))))
+				}
+				state.viewer.presentations = state.viewer.allPresentations
+				state.viewer.requestedSpaceID = state.sidebar.spaceID
+				return .send(.delegate(.requestSpacePresentation(
+					state.sidebar.spaceID,
+					selected: replacement,
+					selectRequested: replacement != nil
+				)))
 			}
 
-			// The copy's first page takes the tab's back/forward history (DEV-878).
-			return .concatenate(
-				.run { @MainActor [engine] _ in engine.cloneNavigation(source, id) },
-				.send(.synchronize)
-			)
-		}
-
-		Pullback(\.ui.pinTab) { state in
-			guard let tab = state.sidebar.selectedTab, tab.savedDestination == nil
-			else { return .none }
-			return .send(.sidebar(.ui(.sidebar(.move(.tab(tab.id.rawValue), .savedRoot)))))
-		}
-
-		// Resolved in the same turn, so the menu never acts on a page it no longer shows.
-		Pullback(\.ui.pageTranslation) { state, action in
-			guard let tabID = state.siteMenuContext?.tabID else { return .none }
-			return .send(.delegate(.pageTranslation(tabID, action)))
-		}
-
-		Pullback(\.ui.siteMenu) { state, action in
-			let child: SiteMenuFeature.Action
-			if case .opened = action {
-				guard let context = state.siteMenuContext else { return .none }
-				child = .ui(.open(context))
-
-			} else if case .runExtension = action {
-				// Only for the page the menu opened over, while it's still shown.
-				guard
-					let menuContext = state.siteMenu.context,
-					state.siteMenuContext?.tabID == menuContext.tabID
+			Pullback(\.ui.sidebarWidthCommitted) { state, width in
+				let width = BrowserSidebarWidth.sanitized(width)
+				guard width != state.sidebarWidth
 				else { return .none }
 
-				child = .ui(.menu(action))
+				state.sidebarWidth = width
+				return .send(.delegate(.sidebarWidthChanged(width)))
+			}
 
-			} else if case .setDarkPage = action {
-				// Only for the page and profile the menu opened over; the command may have changed
-				// the site while the menu stayed open (DEV-1020).
-				guard
-					let menuContext = state.siteMenu.context,
-					let live = state.siteMenuContext,
-					live.tabID == menuContext.tabID,
-					live.profileID == menuContext.profileID,
-					live.url == menuContext.url
+			Pullback(\.ui.duplicateTab) { state, sourceID in
+				guard let source = state.sidebar.organization.tabs[id: sourceID] else { return .none }
+				let id = BrowserCore.Tab.ID(rawValue: uuid())
+				let spaceID = state.sidebar.spaceID
+				let navigation: BrowserNavigation = state.viewer.item.tab?.id == source.id
+				? state.viewer.item.navigation
+				: .init()
+				state.sidebar.edit { organization in
+					guard let index = organization.spaces.index(id: spaceID)
+					else { return }
+					organization.tabs.append(.init(
+						id: id,
+						profileID: source.profileID,
+						restoration: .init(
+							title: navigation.title.isEmpty ? source.restoration.title : navigation.title,
+							url: navigation.url ?? source.restoration.url
+						),
+						customTitle: source.customTitle,
+						icon: source.icon
+					))
+
+					// Directly below the tab it copies, or first for a bookmark's copy (DEV-1310, DEV-1325).
+					// The selection stays: duplicating makes a copy, it doesn't switch to it.
+					organization.placeOpenedTab(id, inSpaceAt: index, opener: source.id)
+				}
+				state.sidebar.revealRow(id)
+
+				// The copy's first page takes the tab's back/forward history (DEV-878).
+				return .concatenate(
+					.run { @MainActor [engine] _ in engine.cloneNavigation(source, id) },
+					.send(.synchronize)
+				)
+			}
+
+			Pullback(\.ui.pinTab) { state in
+				guard let tab = state.sidebar.selectedTab, tab.savedDestination == nil
+				else { return .none }
+				return .send(.sidebar(.ui(.sidebar(.move(.tab(tab.id.rawValue), .savedRoot)))))
+			}
+
+			// Resolved in the same turn, so the menu never acts on a page it no longer shows.
+			Pullback(\.ui.pageTranslation) { state, action in
+				guard let tabID = state.siteMenuContext?.tabID else { return .none }
+				return .send(.delegate(.pageTranslation(tabID, action)))
+			}
+
+			Pullback(\.ui.siteMenu) { [siteMenu = SiteMenuFeature().cached()] state, action in
+				let child: SiteMenuFeature.Action
+				if case .opened = action {
+					guard let context = state.siteMenuContext else { return .none }
+					child = .ui(.open(context))
+
+				} else if case .runExtension = action {
+					// Only for the page the menu opened over, while it's still shown.
+					guard
+						let menuContext = state.siteMenu.context,
+						state.siteMenuContext?.tabID == menuContext.tabID
+					else { return .none }
+
+					child = .ui(.menu(action))
+
+				} else if case .setDarkPage = action {
+					// Only for the page and profile the menu opened over; the command may have changed
+					// the site while the menu stayed open (DEV-1020).
+					guard
+						let menuContext = state.siteMenu.context,
+						let live = state.siteMenuContext,
+						live.tabID == menuContext.tabID,
+						live.profileID == menuContext.profileID,
+						live.url == menuContext.url
+					else { return .none }
+
+					state.siteMenu.context?.darkPage = live.darkPage
+					child = .ui(.menu(action))
+
+				} else {
+					child = .ui(.menu(action))
+				}
+				return siteMenu
+					._reduce(into: &state.siteMenu, action: child)
+					.map(Action.siteMenu)
+			}
+
+			Pullback(\.ui.copyURL) { state in
+				let url = state.viewer.item.navigation.url
+				?? state.sidebar.selectedTab?.restoration.url
+
+				guard let url else { return .none }
+
+				return .send(.delegate(.copyURL(url)))
+			}
+
+			Pullback(\.ui.installUpdate) { state in
+				guard state.waitingUpdate != nil, !state.isPrivate
 				else { return .none }
 
-				state.siteMenu.context?.darkPage = live.darkPage
-				child = .ui(.menu(action))
-
-			} else {
-				child = .ui(.menu(action))
+				return .send(.delegate(.installUpdate))
 			}
-			return SiteMenuFeature()
-				._reduce(into: &state.siteMenu, action: child)
-				.map(Action.siteMenu)
+
+			Pullback(\.ui.closeTab) { state in
+				guard let tab = state.sidebar.selectedTab else { return .none }
+				let id = SidebarItem.ID.tab(tab.id.rawValue)
+
+				return .send(.sidebar(.ui(.sidebar(tab.savedDestination == nil ? .close(id) : .reset(id)))))
+			}
+
+			Pullback(\.ui.openCommand) { state, mode in
+				state.commandBarPaneID = state.viewer.activePaneID
+				state.commandBarContext = .init(
+					window: state,
+					paneID: state.viewer.activePaneID,
+					mode: mode
+				)
+				state.commandBarEmptyPaneID = state.emptySplitPane(state.viewer.activePaneID, mode: mode)
+				let query = mode == .currentTab ? (state.viewer.item.navigation.url?.absoluteString ?? "") : ""
+
+				state.prepareCommandBar()
+
+				// Show History lists only history; its open tabs are there for Switch to Tab (DEV-810).
+				let candidates: [CommandBarFeature.Entry] = switch mode {
+				case .history:
+					state.historyCandidates(profileID: state.sidebar.space.profileID, excludingOpenTabs: false)
+					+ state.tabCandidates
+
+				default:
+					// Settings rows answer typed text, with each toggle's state as it is now (DEV-1015), and
+					// so do the space profile's extensions whose popup opens with no tab (DEV-1371).
+					state.commandCandidates + MainActor.assumeIsolated { [settingsRows, extensionRows, profile = state.extensionPopupProfileID] in
+						settingsRows.entries() + (profile.map(extensionRows.entries) ?? [])
+					}
+				}
+				return .send(.commandBar(.present(mode, query, candidates)))
+			}
+
+			Pullback(\.ui.selectTab) { state, id in
+				guard
+					state.sidebar.organization.tabs[id: id]?.profileID == state.sidebar.space.profileID,
+					state.sidebar.organization.tabOrder(in: state.sidebar.spaceID).contains(id)
+				else { return .none }
+				guard state.sidebar.windowShows(id) else { return .send(.delegate(.selectTabInOtherWindow(id))) }
+
+				state.sidebar.select(id)
+				state.sidebar.revealRow(id)
+				return .merge(
+					state.viewerSynchronization(selected: state.sidebar.selectedTab, paneID: state.viewer.activePaneID),
+					.send(.delegate(.organizationChanged(state.sidebar.organization)))
+				)
+			}
+
+			Pullback(\.ui.openInNewTab) { state, url in
+				openNewTab(url, in: state.viewer.activePaneID, state: &state)
+			}
+		}
+
+		CombineReducers(filter: \.library) {
+			Pullback(\.library.ui.libraryOpenChanged) { state, isOpen in
+				state.isLibraryOpen = isOpen
+				if isOpen, state.libraryPanel == .archive { state.prepareArchivePanel() }
+				return .none
+			}
+
+			Pullback(\.library.ui.manageSpaces) { state in
+				state.librarySelection = .spaces
+				state.isLibraryOpen = true
+				return .none
+			}
+
+			Pullback(\.library.ui.changeOrganization) { _, change in
+				.send(.delegate(.changeOrganization(change)))
+			}
+
+			Pullback(\.library.ui.removeSpace) { _, value in
+				let (id, keepingElsewhere) = value
+				let removal: Effect<Action> = .send(.delegate(.changeOrganization(.removeSpace(id))))
+				guard keepingElsewhere else { return removal }
+
+				return .concatenate(
+					.run { [document] _ in document.keepRemovalOnThisMac([id.rawValue]) },
+					removal
+				)
+			}
+
+			Pullback(\.library.ui.keepMarkedSpace) { state, id in
+				let items: Set<UUID> = state.sidebar.organization.itemsCovered(by: id.rawValue)
+				return .send(.delegate(.keepMarked(items)))
+			}
+
+			Pullback(\.library.ui.librarySectionSelected) { state, section in
+				guard state.librarySections.contains(section) else { return .none }
+				state.librarySelection = section
+				if section == .archive { state.prepareArchivePanel() }
+				return .none
+			}
+
+			Pullback(\.library.ui.openLibrary) { state, section in
+				guard state.librarySections.contains(section) else { return .none }
+				state.librarySelection = section
+				state.isLibraryOpen = true
+				state.sidebar.sidebarIsVisible = true
+				if section == .archive { state.prepareArchivePanel() }
+				return .none
+			}
+		}
+
+		CombineReducers(filter: \.chatPanel) {
+			Pullback(\.chatPanel.ui.chatOpenChanged) { state, isOpen in
+				guard !state.isPrivate || !isOpen
+				else { return .none }
+
+				state.isChatOpen = isOpen
+				guard isOpen
+				else { return .none }
+
+				return .send(.delegate(.chatOpened(state.sidebar.space.profileID)))
+			}
+
+			Pullback(\.chatPanel.ui.chatWidthCommitted) { state, width in
+				let width = BrowserChatWidth.sanitized(width)
+				guard width != state.chatWidth
+				else { return .none }
+
+				state.chatWidth = width
+				return .send(.delegate(.presentationChanged))
+			}
+
+			Pullback(\.chatPanel.ui.chatPlacement) { state, request in
+				guard !state.isPrivate
+				else { return .none }
+
+				return .send(.delegate(.chatPlacement(request)))
+			}
+
+			Pullback(\.chatPanel.ui.chatPinned) { state, value in
+				let (tabID, conversationID) = value
+				guard
+					!state.isPrivate,
+					let tab = state.sidebar.organization.tabs[id: tabID],
+					!tab.isChat,
+					state.chatPins[tabID] != conversationID
+				else { return .none }
+
+				state.chatPins[tabID] = conversationID
+				return .send(.delegate(.presentationChanged))
+			}
+
+			Pullback(\.chatPanel.ui.chatUnpinned) { state, tabID in
+				guard state.chatPins.removeValue(forKey: tabID) != nil
+				else { return .none }
+
+				return .send(.delegate(.presentationChanged))
+			}
+
+			Pullback(\.chatPanel.ui.openChatTab) { state, value in
+				let (address, title) = value
+				guard !state.isPrivate
+				else { return .none }
+
+				let page = state.viewer.item.tab.flatMap { $0.isChat ? nil : $0.id }
+				let effect = openNewTab(address.url, title: title, in: state.viewer.activePaneID, state: &state)
+				if let page, let chat = state.sidebar.selectedTab?.id, chat != page {
+					state.chatTabOpenedOver = .init(chat: chat, page: page)
+				} else {
+					state.chatTabOpenedOver = nil
+				}
+				return effect
+			}
+
+			Pullback(\.chatPanel.retargetChatTab) { state, value in
+				let (tabID, address, title) = value
+				guard
+					let index = state.sidebar.organization.tabs.index(id: tabID),
+					state.sidebar.organization.tabs[index].isChat
+				else { return .none }
+
+				let restoration: BrowserCore.Tab.Restoration = .init(title: title, url: address.url)
+				guard state.sidebar.organization.tabs[index].restoration != restoration
+				else { return .none }
+
+				state.sidebar.endOpenStep()
+				state.sidebar.organization.tabs[index].restoration = restoration
+				for pane in state.viewer.panes where pane.item.tab?.id == tabID {
+					state.viewer.panes[id: pane.id]?.item.tab?.restoration = restoration
+					state.viewer.panes[id: pane.id]?.item.navigation.url = address.url
+					state.viewer.panes[id: pane.id]?.item.navigation.title = title
+				}
+				return .send(.delegate(.organizationChanged(state.sidebar.organization)))
+			}
+		}
+
+		CombineReducers(filter: \.commandBar) {
+			Pullback(\.commandBar.delegate.startChat) { state, prompt in
+				state.commandBarContext = nil
+				if state.commandBar.focusRequest > 0 { state.commandBar.focusRequest += 1 }
+				let closeEmptyPane: Effect<Action> = {
+					guard
+						let paneID = state.commandBarEmptyPaneID,
+						state.viewer.panes[id: paneID]?.item.tab == nil
+					else { return .none }
+
+					return .send(.viewer(.ui(.closePane(paneID))))
+				}()
+				state.commandBarEmptyPaneID = nil
+				guard !state.isPrivate
+				else { return closeEmptyPane }
+
+				state.isChatOpen = true
+				return .merge(
+					closeEmptyPane,
+					.send(.delegate(.startChat(prompt, state.sidebar.space.profileID)))
+				)
+			}
+
+			Pullback(\.commandBar.ui.dismissed) { state in
+				guard !state.commandBar.isPresented else { return .none }
+				state.commandBarContext = nil
+				if state.commandBar.focusRequest > 0 { state.commandBar.focusRequest += 1 }
+				guard let paneID = state.commandBarEmptyPaneID else { return .none }
+				state.commandBarEmptyPaneID = nil
+				guard state.viewer.panes[id: paneID]?.item.tab == nil else { return .none }
+				return .send(.viewer(.ui(.closePane(paneID))))
+			}
+
+			Pullback(\.commandBar.delegate.removeHistory) { state, value in
+				let (profileID, removal) = value
+				guard
+					!state.isPrivate,
+					profileID == state.sidebar.space.profileID
+				else { return .none }
+
+				return .send(.delegate(.removeHistory(profileID, removal)))
+			}
+
+			Pullback(\.commandBar.delegate.execute) { state, execution in
+				guard
+					let context = state.commandBarContext,
+					context.presentationID == execution.presentationID
+				else { return .none }
+
+				state.commandBarContext = nil
+				let emptyPaneID = state.commandBarEmptyPaneID
+				state.commandBarEmptyPaneID = nil
+				guard context.matches(state, execution: execution) else { return .none }
+
+				// Actions that open nothing in a new split's empty pane leave it, so it closes as
+				// it would for Esc (DEV-810).
+				let closeEmptyPane: Effect<Action> = emptyPaneID.flatMap { id in
+					state.viewer.panes[id: id]?.item.tab == nil ? .send(.viewer(.ui(.closePane(id)))) : nil
+				} ?? .none
+				let mode = execution.mode
+				var intent = execution.entry.intent
+
+				// An action on a history result needs the entry to still stand, as Return does (DEV-810).
+				if case let .openHistory(selection) = execution.origin?.intent {
+					guard state.isCurrent(selection) else { return .none }
+				}
+				if case let .openHistory(selection) = intent {
+					guard state.isCurrent(selection) else { return .none }
+					intent = .open(selection.url)
+				}
+
+				// `chrome://downloads`, `history` and `extensions` run Arx's command for them (DEV-1189).
+				if
+					let url = intent.openedURL,
+					case let .command(command)? = Self.settingsAddress(url)
+				{
+					intent = .command(command)
+				}
+				let paneID = context.paneID
+				switch intent {
+				case let .command(command):
+					guard
+						let available = state.commandContext(in: paneID),
+						command.isEnabled(in: available)
+					else { return .none }
+					return .send(.delegate(.commandFromPane(command, paneID, source: context)))
+
+				case let .selectTab(id):
+					guard state.sidebar.organization.tabs[id: id]?.profileID == state.sidebar.space.profileID
+					else { return .none }
+					guard state.sidebar.windowShows(id) else {
+						return .merge(.send(.delegate(.selectTabInOtherWindow(id))), closeEmptyPane)
+					}
+
+					// A tab chosen for a split's empty pane moves into the list the split's tabs share
+					// (DEV-1006); the change is published below.
+					if emptyPaneID == paneID, state.viewer.isSplit, state.viewer.panes[id: paneID]?.item.tab == nil {
+						_ = state.gatherTabForPane(id)
+					}
+					state.sidebar.select(id)
+					state.sidebar.revealRow(id)
+
+				case let .selectSpace(id):
+					// Another space slides in first and is selected once the slide lands, as from
+					// a key or the switcher (DEV-1310); where the sidebar can't, it's selected now.
+					guard
+						id != state.sidebar.spaceID,
+						let index = state.sidebar.organization.spaces.index(id: id)
+					else {
+						state.isLibraryOpen = false
+						state.sidebar.selectSpace(id)
+						break
+					}
+					let slide = sidebarSpaceSlide.slide
+					return .run { send in
+						if await slide(index) { return }
+						await send(.sidebar(.ui(.spaceSelected(id))))
+					}
+
+				case let .revealFolder(id): state.sidebar.reveal(id)
+
+				case .newFolder: return .send(.sidebar(.ui(.sidebar(.newFolder(nil)))))
+
+				case .toggleSidebar: return .send(.sidebar(.ui(.sidebar(.toggleSidebar))))
+
+				// The command bar copies the calculator's result itself (DEV-895), and a disabled
+				// command does nothing (DEV-1262).
+				case .useShortcut, .openHistory, .copyText, .disabledCommand: return .none
+
+				case .undo: return .send(.sidebar(.ui(.undo)))
+
+				case let .openInNewTab(url):
+					if let opened = Self.openOutsidePages(url) {
+						return .merge(opened, closeEmptyPane)
+					}
+					let opened = openNewTab(url, in: paneID, placement: state.openedTabPlacement, state: &state)
+					return .merge(opened, typedAddressOpened(url, in: state.sidebar.selectedTab?.id, execution))
+
+				case let .openInPeek(url):
+					guard !state.isPrivate else { return .none }
+					return .send(.delegate(.openInPeek(url, paneID: paneID)))
+
+				case let .openInLittleArx(url):
+					guard !state.isPrivate else { return closeEmptyPane }
+					return .merge(.send(.delegate(.openInLittleArx(url, state.sidebar.spaceID))), closeEmptyPane)
+
+				case let .copyURL(url):
+					return .merge(.send(.delegate(.copyURL(url))), closeEmptyPane)
+
+				case let .openSettings(id):
+					return .merge(.send(.delegate(.openSettingsRow(id))), closeEmptyPane)
+
+				case let .openExtensionPopup(extensionID, profileID):
+					// Profiles are sandboxes: only the window's own space profile, never a private one.
+					guard !state.isPrivate, profileID == state.sidebar.space.profileID else { return closeEmptyPane }
+					return .merge(.send(.delegate(.openExtensionPopup(profileID, extensionID: extensionID))), closeEmptyPane)
+
+				case let .open(url):
+					if let opened = Self.openOutsidePages(url) {
+						return .merge(opened, closeEmptyPane)
+					}
+					if mode != .newTab, let tab = state.viewer.panes[id: paneID]?.item.tab {
+						return .merge(
+							.send(.viewer(.command(.navigate(url), in: paneID, tabID: tab.id))),
+							typedAddressOpened(url, in: tab.id, execution)
+						)
+					}
+					let opened = openNewTab(url, in: paneID, placement: state.openedTabPlacement, state: &state)
+					return .merge(opened, typedAddressOpened(url, in: state.sidebar.selectedTab?.id, execution))
+				}
+
+				return .merge(
+					state.viewerSynchronization(selected: state.sidebar.selectedTab, paneID: paneID),
+					.send(.delegate(.organizationChanged(state.sidebar.organization)))
+				)
+			}
+		}
+
+		CombineReducers(filter: \.tabClose) {
+			Pullback(\.tabClose.event.closePermissionDenied) { state, id in
+				state.pendingTabCloses.remove(id)
+				return .none
+			}
+
+			Pullback(\.tabClose.event.tabResetCompleted) { state, id in
+				state.pendingTabCloses.remove(id)
+				return .none
+			}
 		}
 
 		Pullback(\.siteMenu.delegate) { state, delegate in
@@ -1230,22 +1399,6 @@ public struct MainFeature {
 			}
 		}
 
-		Pullback(\.ui.copyURL) { state in
-			let url = state.viewer.item.navigation.url
-			?? state.sidebar.selectedTab?.restoration.url
-
-			guard let url else { return .none }
-
-			return .send(.delegate(.copyURL(url)))
-		}
-
-		Pullback(\.ui.closeTab) { state in
-			guard let tab = state.sidebar.selectedTab else { return .none }
-			let id = SidebarItem.ID.tab(tab.id.rawValue)
-
-			return .send(.sidebar(.ui(.sidebar(tab.savedDestination == nil ? .close(id) : .reset(id)))))
-		}
-
 		Pullback(\.synchronize) { state in synchronize(&state) }
 		Pullback(\.synchronizeSelecting) { state, id in synchronize(&state, selecting: id) }
 
@@ -1268,198 +1421,8 @@ public struct MainFeature {
 			return takeNavigation(navigation, for: id, state: &state)
 		}
 
-		Pullback(\.ui.openCommand) { state, mode in
-			state.commandBarPaneID = state.viewer.activePaneID
-			state.commandBarContext = .init(
-				window: state,
-				paneID: state.viewer.activePaneID,
-				mode: mode
-			)
-			state.commandBarEmptyPaneID = state.emptySplitPane(state.viewer.activePaneID, mode: mode)
-			let query = mode == .currentTab ? (state.viewer.item.navigation.url?.absoluteString ?? "") : ""
-
-			state.prepareCommandBar()
-
-			// Show History lists only history; its open tabs are there for Switch to Tab (DEV-810).
-			let candidates: [CommandBarFeature.Entry] = switch mode {
-			case .history:
-				state.historyCandidates(profileID: state.sidebar.space.profileID, excludingOpenTabs: false)
-				+ state.tabCandidates
-
-			default:
-				// Settings rows answer typed text, with each toggle's state as it is now (DEV-1015).
-				state.commandCandidates + MainActor.assumeIsolated { [settingsRows] in settingsRows.entries() }
-			}
-			return .send(.commandBar(.present(mode, query, candidates)))
-		}
-
-		Pullback(\.ui.selectTab) { state, id in
-			guard
-				state.sidebar.organization.tabs[id: id]?.profileID == state.sidebar.space.profileID,
-				state.sidebar.organization.tabOrder(in: state.sidebar.spaceID).contains(id)
-			else { return .none }
-			guard state.sidebar.windowShows(id) else { return .send(.delegate(.selectTabInOtherWindow(id))) }
-
-			state.sidebar.select(id)
-			return .merge(
-				state.viewerSynchronization(selected: state.sidebar.selectedTab, paneID: state.viewer.activePaneID),
-				.send(.delegate(.organizationChanged(state.sidebar.organization)))
-			)
-		}
-
-		Pullback(\.ui.openInNewTab) { state, url in
-			openNewTab(url, in: state.viewer.activePaneID, state: &state)
-		}
-
-		Pullback(\.commandBar.ui.dismissed) { state in
-			guard !state.commandBar.isPresented else { return .none }
-			state.commandBarContext = nil
-			if state.commandBar.focusRequest > 0 { state.commandBar.focusRequest += 1 }
-			guard let paneID = state.commandBarEmptyPaneID else { return .none }
-			state.commandBarEmptyPaneID = nil
-			guard state.viewer.panes[id: paneID]?.item.tab == nil else { return .none }
-			return .send(.viewer(.ui(.closePane(paneID))))
-		}
-
-		Pullback(\.commandBar.delegate.removeHistory) { state, value in
-			let (profileID, removal) = value
-			guard
-				!state.isPrivate,
-				profileID == state.sidebar.space.profileID
-			else { return .none }
-
-			return .send(.delegate(.removeHistory(profileID, removal)))
-		}
-
-		Pullback(\.commandBar.delegate.execute) { state, execution in
-			guard
-				let context = state.commandBarContext,
-				context.presentationID == execution.presentationID
-			else { return .none }
-
-			state.commandBarContext = nil
-			let emptyPaneID = state.commandBarEmptyPaneID
-			state.commandBarEmptyPaneID = nil
-			guard context.matches(state, execution: execution) else { return .none }
-
-			// Actions that open nothing in a new split's empty pane leave it, so it closes as
-			// it would for Esc (DEV-810).
-			let closeEmptyPane: Effect<Action> = emptyPaneID.flatMap { id in
-				state.viewer.panes[id: id]?.item.tab == nil ? .send(.viewer(.ui(.closePane(id)))) : nil
-			} ?? .none
-			let mode = execution.mode
-			var intent = execution.entry.intent
-
-			// An action on a history result needs the entry to still stand, as Return does (DEV-810).
-			if case let .openHistory(selection) = execution.origin?.intent {
-				guard state.isCurrent(selection) else { return .none }
-			}
-			if case let .openHistory(selection) = intent {
-				guard state.isCurrent(selection) else { return .none }
-				intent = .open(selection.url)
-			}
-
-			// `chrome://downloads`, `history` and `extensions` run Arx's command for them (DEV-1189).
-			if
-				let url = intent.openedURL,
-				case let .command(command)? = Self.settingsAddress(url)
-			{
-				intent = .command(command)
-			}
-			let paneID = context.paneID
-			switch intent {
-			case let .command(command):
-				guard
-					let available = state.commandContext(in: paneID),
-					command.isEnabled(in: available)
-				else { return .none }
-				return .send(.delegate(.commandFromPane(command, paneID, source: context)))
-
-			case let .selectTab(id):
-				guard state.sidebar.organization.tabs[id: id]?.profileID == state.sidebar.space.profileID
-				else { return .none }
-				guard state.sidebar.windowShows(id) else {
-					return .merge(.send(.delegate(.selectTabInOtherWindow(id))), closeEmptyPane)
-				}
-
-				// A tab chosen for a split's empty pane moves into the list the split's tabs share
-				// (DEV-1006); the change is published below.
-				if emptyPaneID == paneID, state.viewer.isSplit, state.viewer.panes[id: paneID]?.item.tab == nil {
-					_ = state.gatherTabForPane(id)
-				}
-				state.sidebar.select(id)
-
-			case let .selectSpace(id):
-				// Another space slides in first and is selected once the slide lands, as from
-				// a key or the switcher (DEV-1310); where the sidebar can't, it's selected now.
-				guard
-					id != state.sidebar.spaceID,
-					let index = state.sidebar.organization.spaces.index(id: id)
-				else {
-					state.isLibraryOpen = false
-					state.sidebar.selectSpace(id)
-					break
-				}
-				let slide = sidebarSpaceSlide.slide
-				return .run { send in
-					if await slide(index) { return }
-					await send(.sidebar(.ui(.spaceSelected(id))))
-				}
-
-			case let .revealFolder(id): state.sidebar.reveal(id)
-
-			case .newFolder: return .send(.sidebar(.ui(.sidebar(.newFolder(nil)))))
-
-			case .toggleSidebar: return .send(.sidebar(.ui(.sidebar(.toggleSidebar))))
-
-			// The command bar copies the calculator's result itself (DEV-895), and a disabled
-			// command does nothing (DEV-1262).
-			case .useShortcut, .openHistory, .copyText, .disabledCommand: return .none
-
-			case .undo: return .send(.sidebar(.ui(.undo)))
-
-			case let .openInNewTab(url):
-				if let opened = Self.openOutsidePages(url) {
-					return .merge(opened, closeEmptyPane)
-				}
-				let opened = openNewTab(url, in: paneID, placement: state.openedTabPlacement, state: &state)
-				return .merge(opened, typedAddressOpened(url, in: state.sidebar.selectedTab?.id, execution))
-
-			case let .openInPeek(url):
-				guard !state.isPrivate else { return .none }
-				return .send(.delegate(.openInPeek(url, paneID: paneID)))
-
-			case let .openInLittleArx(url):
-				guard !state.isPrivate else { return closeEmptyPane }
-				return .merge(.send(.delegate(.openInLittleArx(url, state.sidebar.spaceID))), closeEmptyPane)
-
-			case let .copyURL(url):
-				return .merge(.send(.delegate(.copyURL(url))), closeEmptyPane)
-
-			case let .openSettings(id):
-				return .merge(.send(.delegate(.openSettingsRow(id))), closeEmptyPane)
-
-			case let .open(url):
-				if let opened = Self.openOutsidePages(url) {
-					return .merge(opened, closeEmptyPane)
-				}
-				if mode != .newTab, let tab = state.viewer.panes[id: paneID]?.item.tab {
-					return .merge(
-						.send(.viewer(.command(.navigate(url), in: paneID, tabID: tab.id))),
-						typedAddressOpened(url, in: tab.id, execution)
-					)
-				}
-				let opened = openNewTab(url, in: paneID, placement: state.openedTabPlacement, state: &state)
-				return .merge(opened, typedAddressOpened(url, in: state.sidebar.selectedTab?.id, execution))
-			}
-
-			return .merge(
-				state.viewerSynchronization(selected: state.sidebar.selectedTab, paneID: paneID),
-				.send(.delegate(.organizationChanged(state.sidebar.organization)))
-			)
-		}
-
-		Pullback(\.dispatchCommand) { state, value in
+		// The local command runs through a cached MainFeature, built on the first command.
+		Pullback(\.dispatchCommand) { [main = MainFeature().cached()] state, value in
 			let (command, paneID, source) = value
 			let isSourceCurrent = source == nil
 			|| (source?.paneID == paneID && source?.matches(state) == true)
@@ -1477,11 +1440,11 @@ public struct MainFeature {
 				.reload, .clearCacheAndReload, .reloadBypassingCache, .zoomIn, .zoomOut, .actualSize,
 				.developerTools, .inspectElement, .javaScriptConsole, .newSplit, .focusOtherPane, .closePane,
 				.swapPanes, .toggleSplitOrientation, .stopLoading, .viewSource, .readingMode:
-				action = .ui(.paneCommand(command, paneID))
+				action = .panes(.ui(.paneCommand(command, paneID)))
 
-			case .openArchive: action = .ui(.openArchive)
+			case .openArchive: action = .tabArchiving(.ui(.openArchive))
 
-			case .reopenLastClosedTab: action = .ui(.reopenLastClosedTab)
+			case .reopenLastClosedTab: action = .tabArchiving(.ui(.reopenLastClosedTab))
 
 			case .newFolder: action = .sidebar(.ui(.sidebar(.newFolder(nil))))
 
@@ -1495,7 +1458,7 @@ public struct MainFeature {
 			}
 
 			// Resolve the local command in the same turn as the source check.
-			return MainFeature()._reduce(into: &state, action: action)
+			return main._reduce(into: &state, action: action)
 		}
 
 		// After every edit, including moves applied as a whole plan: a group keeps only open tabs
@@ -1541,18 +1504,21 @@ public struct MainFeature {
 		// Last, so it sees what every reducer above did, such as a reconciled profile: when the
 		// profile turned suggestions off, or the bar now belongs to one that doesn't allow them,
 		// nothing more may go out, in this same action.
-		Reduce { state, _ in
-			let reducer = CommandBarFeature()
+		Reduce { [reducer = CommandBarFeature().cached()] state, _ in
 			let privacy: Effect<CommandBarFeature.Action> = state.commandBar.suggestsRemotely && !state.suggestsRemotely
 			? reducer._reduce(into: &state.commandBar, action: .allowSuggestions(false))
 			: .none
+
+			// The bar ignores the engine it already has: only another one goes to it.
 			let profileEngine = state.profileSearchEngine
-			let engine = reducer._reduce(into: &state.commandBar, action: .useSearchEngine(profileEngine))
+			let engine: Effect<CommandBarFeature.Action> = state.commandBar.searchEngine == profileEngine
+			? .none
+			: reducer._reduce(into: &state.commandBar, action: .useSearchEngine(profileEngine))
 			return Effect<CommandBarFeature.Action>.merge(privacy, engine).map(Action.commandBar)
 		}
 
-		PreviousTabSelection()
-		RecentTabRecording()
+		PreviousTabSelection().cached()
+		RecentTabRecording().cached()
 
 		// Match site (DEV-1101), after every reducer that changes the panes or their pages.
 		Reduce { state, _ in
@@ -1642,6 +1608,7 @@ public struct MainFeature {
 			organization.spaces[index].selectedTabID = tabID
 			if let anchor { try? organization.gatherForSplit([tabID], joining: anchor) }
 		}
+		state.sidebar.revealRow(tabID)
 		return .merge(
 			state.viewerSynchronization(selected: state.sidebar.selectedTab, paneID: paneID),
 			.send(.delegate(.organizationChanged(state.sidebar.organization)))
@@ -1768,6 +1735,13 @@ extension MainFeature.State {
 	/// What the command bar lists, with history ranked as of the profile's latest visit: what
 	/// was seen together keeps its order however long the Mac sat idle, and nothing reads the
 	/// clock.
+	/// The profile whose extensions' popups the command bar opens with no tab (DEV-1371): the
+	/// space profile. None in a private window, whose extensions stay as they were: the site menu
+	/// runs those over its page.
+	internal var extensionPopupProfileID: Profile.ID? {
+		isPrivate ? nil : sidebar.space.profileID
+	}
+
 	public var commandCandidates: [CommandBarFeature.Entry] {
 		let latest = browsingHistory[sidebar.space.profileID]?.entries.lazy.map(\.lastVisited).max()
 		return commandCandidates(at: latest ?? .distantPast)

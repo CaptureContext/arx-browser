@@ -23,14 +23,20 @@ internal enum WebKitSwipeScript {
 		/// When the wheel happened, in milliseconds since 1970.
 		internal var time: Double
 
+		/// Why the page kept the wheel, for the Swipe log: `prevented`, `scrolls` or `contained`,
+		/// with the deciding element's tag; nil when it let the wheel go.
+		internal var reason: String?
+
 		internal init(
 			consumed: Bool,
 			propagatesX: Bool?,
-			time: Double
+			time: Double,
+			reason: String? = nil
 		) {
 			self.consumed = consumed
 			self.propagatesX = propagatesX
 			self.time = time
+			self.reason = reason
 		}
 
 		internal init?(_ body: Any) {
@@ -41,7 +47,12 @@ internal enum WebKitSwipeScript {
 				time.isFinite
 			else { return nil }
 
-			self.init(consumed: consumed, propagatesX: body["propagatesX"] as? Bool, time: time)
+			self.init(
+				consumed: consumed,
+				propagatesX: body["propagatesX"] as? Bool,
+				time: time,
+				reason: (body["reason"] as? String).map { String($0.prefix(64)) }
+			)
 		}
 	}
 
@@ -85,20 +96,27 @@ internal enum WebKitSwipeScript {
 			if (!path.includes(top)) path.push(top);
 			let consumed = event.defaultPrevented;
 			let propagatesX = true;
+			// Why the page keeps the wheel, by the deciding element's tag only, for Arx's log.
+			let reason = consumed ? "prevented" : null;
 			for (const element of path) {
 				if (consumed) break;
 				const style = getComputedStyle(element);
 				if (scrollable(element, style) && scrollsToward(element, style, direction)) {
 					consumed = true;
+					reason = "scrolls " + element.localName;
 					break;
 				}
 				// A scroll container's containment holds even when it has nothing to scroll.
 				if (isScrollContainer(element, style) && contains(style)) {
 					propagatesX = false;
+					reason = "contained " + element.localName;
 					break;
 				}
 				if (element === top) {
-					if (contains(style)) propagatesX = false;
+					if (contains(style)) {
+						propagatesX = false;
+						reason = "contained " + element.localName;
+					}
 					break;
 				}
 			}
@@ -107,7 +125,13 @@ internal enum WebKitSwipeScript {
 			// and prevents the wheel still counts.
 			setTimeout(() => {
 				try {
-					handler.postMessage({ consumed: consumed || event.defaultPrevented, propagatesX, time });
+					const prevented = !consumed && event.defaultPrevented;
+					handler.postMessage({
+						consumed: consumed || event.defaultPrevented,
+						propagatesX,
+						time,
+						reason: prevented ? "prevented later" : reason
+					});
 				} catch {}
 			}, 0);
 		}, { passive: true });

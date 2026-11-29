@@ -4,14 +4,18 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 #include "base/functional/callback.h"
 #include "chrome/browser/arx/ChromiumBridge.h"
+// Since Chromium 158 an alias of ui::mojom::WindowOpenDisposition, which a
+// forward declaration would collide with.
+#include "ui/base/window_open_disposition.h"
 
 class GURL;
+class Profile;
 namespace content { class WebContents; }
 namespace input { struct NativeWebKeyboardEvent; }
-enum class WindowOpenDisposition;
 namespace arx {
 // One ordinary source Page owns both the menu and any extension-owned popup.
 // The popup keeps ExtensionViewHost's delegate and WebContents ownership.
@@ -49,6 +53,28 @@ class ExtensionActionHost {
   class Impl;
   std::unique_ptr<Impl> impl_;
 };
+
+// DEV-1371: an extension's action popup with no page under it, so a popup such
+// as 1Password's vault opens with no tab open or chosen. `profile` is an
+// ordinary Arx profile current under `key`, never a private one. The popup is
+// the action's default one (no tab's setPopup applies), in the app's window or
+// the engine's own, as a page's popup is, but no child of any window: it hangs
+// by the middle of its top edge from (screen_x, screen_y) when `anchored`, else
+// it opens centred on the key window's screen. One per extension in a profile;
+// asked for again, the open one comes forward. No activeTab is granted and
+// action.onClicked never fires: an extension without a popup is refused.
+ArxExtensionActionRunStatus OpenPagelessExtensionPopup(Profile* profile, const std::string& key,
+                                                       const std::string& extension_id,
+                                                       double screen_x, double screen_y,
+                                                       bool anchored);
+// The extensions whose popup OpenPagelessExtensionPopup would open now, as
+// (ID, name) pairs in the registry's order: enabled, Manifest V3, not a
+// component, no permission increase waiting, with an action popup.
+std::vector<std::pair<std::string, std::string>> PagelessExtensionPopups(Profile* profile);
+// Whether `contents` is a page-less popup's. Such a popup has no current or
+// last focused window for chrome.tabs and chrome.windows, so
+// tabs.query({active: true, currentWindow: true}) answers no tab.
+bool IsPagelessExtensionPopup(const content::WebContents* contents);
 }  // namespace arx
 
 // DEV-1316, exported outside the ABI table: the app's window for an

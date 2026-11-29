@@ -165,7 +165,7 @@ internal struct CommandBarResultRow: View, Equatable {
 				let metrics = BrowserMetrics.CommandBar.URLField.self
 				symbol
 					.frame(width: metrics.iconTileSize, height: metrics.iconTileSize)
-					.background(BrowserTheme.surface.opacity(0.05), in: ArxControlShape())
+					.background(CommandBarGlassPalette.raisedFill, in: ArxControlShape())
 			} else {
 				symbol
 			}
@@ -180,7 +180,7 @@ internal struct CommandBarResultRow: View, Equatable {
 				.opacity(isSelected ? 0.8 : 0.6)
 				.padding(.horizontal, 7)
 				.frame(height: BrowserMetrics.CommandBar.URLField.keycapHeight)
-				.background(BrowserTheme.surface.opacity(0.05), in: ArxControlShape())
+				.background(CommandBarGlassPalette.raisedFill, in: ArxControlShape())
 		} else if style.showsRowHints {
 			Text(result.shortcut ?? result.actionTitle)
 				.font(.system(size: 11, weight: .medium))
@@ -189,7 +189,7 @@ internal struct CommandBarResultRow: View, Equatable {
 				.font(.system(size: 14, weight: .medium))
 				.foregroundStyle(BrowserTheme.text.opacity(0.5))
 				.frame(width: 23, height: 23)
-				.background(BrowserTheme.surface.opacity(0.05), in: ArxControlShape())
+				.background(CommandBarGlassPalette.raisedFill, in: ArxControlShape())
 		} else if isSelected {
 			Image(systemName: "return")
 				.font(.system(size: 12, weight: .medium))

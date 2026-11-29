@@ -58,45 +58,47 @@ internal struct CastRouting {
 
 	internal var body: some ReducerOf<Self> {
 		CombineReducers {
-			Pullback(\.cast.observe) { state, menuTitle in
-				state.castIsAvailable = MainActor.assumeIsolated { [cast] in cast.isAvailable() }
-				guard state.castIsAvailable else { return .none }
+			CombineReducers(filter: \.cast) {
+				Pullback(\.cast.observe) { state, menuTitle in
+					state.castIsAvailable = MainActor.assumeIsolated { [cast] in cast.isAvailable() }
+					guard state.castIsAvailable else { return .none }
 
-				return .run { [cast] send in
-					for await event in await cast.events(menuTitle) {
-						await send(.cast(.changed(event)))
+					return .run { [cast] send in
+						for await event in await cast.events(menuTitle) {
+							await send(.cast(.changed(event)))
+						}
 					}
+					.cancellable(id: Cancellation.observe, cancelInFlight: true)
 				}
-				.cancellable(id: Cancellation.observe, cancelInFlight: true)
-			}
 
-			Pullback(\.cast.open) { state, request in
-				let (tabID, windowID) = request
-				state.castPickerRequest = .init(tabID: tabID, windowID: windowID)
-				let shown = MainActor.assumeIsolated { [cast] in cast.show(tabID) }
-				if !shown { state.castPickerRequest = nil }
-				return .none
-			}
+				Pullback(\.cast.open) { state, request in
+					let (tabID, windowID) = request
+					state.castPickerRequest = .init(tabID: tabID, windowID: windowID)
+					let shown = MainActor.assumeIsolated { [cast] in cast.show(tabID) }
+					if !shown { state.castPickerRequest = nil }
+					return .none
+				}
 
-			Pullback(\.cast.changed) { state, event in
-				guard let picker = event.picker else {
-					// Casting started, the page navigated, or the picker was closed.
-					if state.castPicker?.tabID == event.tabID { state.castPicker = nil }
-					if state.castPickerRequest?.tabID == event.tabID { state.castPickerRequest = nil }
+				Pullback(\.cast.changed) { state, event in
+					guard let picker = event.picker else {
+						// Casting started, the page navigated, or the picker was closed.
+						if state.castPicker?.tabID == event.tabID { state.castPicker = nil }
+						if state.castPickerRequest?.tabID == event.tabID { state.castPickerRequest = nil }
+						return .none
+					}
+					if state.castPicker?.tabID == event.tabID {
+						state.castPicker?.picker = picker
+						return .none
+					}
+					guard let windowID = state.castPickerWindow(for: event.tabID) else {
+						let tabID = event.tabID
+						MainActor.assumeIsolated { [cast] in cast.close(tabID) }
+						return .none
+					}
+					state.castPickerRequest = nil
+					state.castPicker = .init(windowID: windowID, tabID: event.tabID, picker: picker)
 					return .none
 				}
-				if state.castPicker?.tabID == event.tabID {
-					state.castPicker?.picker = picker
-					return .none
-				}
-				guard let windowID = state.castPickerWindow(for: event.tabID) else {
-					let tabID = event.tabID
-					MainActor.assumeIsolated { [cast] in cast.close(tabID) }
-					return .none
-				}
-				state.castPickerRequest = nil
-				state.castPicker = .init(windowID: windowID, tabID: event.tabID, picker: picker)
-				return .none
 			}
 
 			Pullback(\.castPicker.delegate.closed) { state in
@@ -115,7 +117,7 @@ internal struct CastRouting {
 				return .run { [cast] _ in await cast.close(tabID) }
 			}
 		}
-		.ifLet(\.castPicker, action: \.castPicker) { CastPicker() }
+		.ifLet(\.castPicker, action: \.castPicker) { CastPicker().cached() }
 	}
 
 	private enum Cancellation: Hashable {

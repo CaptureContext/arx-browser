@@ -38,6 +38,6 @@ extension AppFeature.State {
 			windowIsOpen = true
 			focusedWindowID = main.id
 		}
-		return .send(.processRouteQueue)
+		return .send(.routing(.processRouteQueue))
 	}
 }

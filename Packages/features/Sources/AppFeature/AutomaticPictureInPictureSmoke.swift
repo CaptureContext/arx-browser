@@ -71,7 +71,7 @@ internal enum AutomaticPictureInPictureSmoke {
 		var initial = AppFeature.State(main: .init(organization: organization, spaceID: space.id))
 		initial.main.viewer.item.tab = video
 		let client = try engine.media()
-		let store = Store(initialState: initial) { AppFeature() } withDependencies: {
+		let store = Store(initialState: initial) { AppFeature().cached() } withDependencies: {
 			$0.browserEngine = engine.client
 			$0.browserSurface = engine.surface
 			$0.browserMedia = client
@@ -108,12 +108,12 @@ internal enum AutomaticPictureInPictureSmoke {
 			queue: .main
 		) { _ in
 			MainActor.assumeIsolated {
-				_ = store.send(.event(.browserActivityChanged(isActive: false)))
+				_ = store.send(.appMedia(.event(.browserActivityChanged(isActive: false))))
 			}
 		}
 		let reportDisplay: @MainActor () -> Void = {
 			let onDisplay: Set<UUID> = BrowserWindow.isOnDisplay(window) ? [store.main.id] : []
-			if store.windowsOnDisplay != onDisplay { store.send(.event(.windowsOnDisplayChanged(onDisplay))) }
+			if store.windowsOnDisplay != onDisplay { store.send(.appMedia(.event(.windowsOnDisplayChanged(onDisplay)))) }
 		}
 		let displayChanges: [(NotificationCenter, Notification.Name)] = [
 			(NSWorkspace.shared.notificationCenter, NSWorkspace.activeSpaceDidChangeNotification),
@@ -139,7 +139,7 @@ internal enum AutomaticPictureInPictureSmoke {
 		let transitionObservers = transitions.map { name, isTransitioning in
 			NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { _ in
 				MainActor.assumeIsolated {
-					_ = store.send(.event(.windowFullScreenTransition(store.main.id, isTransitioning: isTransitioning)))
+					_ = store.send(.appMedia(.event(.windowFullScreenTransition(store.main.id, isTransitioning: isTransitioning))))
 				}
 			}
 		}
@@ -183,7 +183,7 @@ internal enum AutomaticPictureInPictureSmoke {
 		NSApp.activate()
 		window.makeKeyAndOrderFront(nil)
 		reportDisplay()
-		store.send(.configureMedia)
+		store.send(.appMedia(.configureMedia))
 
 		phase = "landscape-playing"
 		try await start(video, url: videoURL, in: window, host: host, store: store, engine: engine)
@@ -214,7 +214,7 @@ internal enum AutomaticPictureInPictureSmoke {
 		window.makeKeyAndOrderFront(nil)
 		try await wait { NSApp.isActive && window.isKeyWindow }
 		window.level = .normal
-		store.send(.event(.browserActivityChanged(isActive: true)))
+		store.send(.appMedia(.event(.browserActivityChanged(isActive: true))))
 		try await wait { store.media.automaticEntry.isApplicationActive }
 
 		// 3. Another tab takes its place: it floats, in the video's shape. Right after the
@@ -376,7 +376,7 @@ internal enum AutomaticPictureInPictureSmoke {
 
 		// The fixture app took the front, which the store heard; Arx is back, as BrowserWindow
 		// reports when one of its windows becomes key.
-		store.send(.event(.browserActivityChanged(isActive: true)))
+		store.send(.appMedia(.event(.browserActivityChanged(isActive: true))))
 
 		// 7. Back on the video's tab, on screen: its PiP folds away.
 		phase = "tab-return"
@@ -553,7 +553,7 @@ internal enum AutomaticPictureInPictureSmoke {
 		NSApp.activate(ignoringOtherApps: true)
 		window.makeKeyAndOrderFront(nil)
 		try await wait { NSApp.isActive && window.isKeyWindow && window.isOnActiveSpace }
-		store.send(.event(.browserActivityChanged(isActive: true)))
+		store.send(.appMedia(.event(.browserActivityChanged(isActive: true))))
 		try await wait {
 			store.mediaSourceVisibility[id] == true
 			&& !isFloating(id, store: store)
@@ -947,7 +947,7 @@ internal enum AutomaticPictureInPictureSmoke {
 			}
 			.frame(width: 640, height: 420)
 			.environment(\.browserSurfaceVisibilityObserver, .init { report in
-				store.send(.event(.mediaSurfaceVisibility(store.main.id, report)))
+				store.send(.appMedia(.event(.mediaSurfaceVisibility(store.main.id, report))))
 			})
 		}
 	}

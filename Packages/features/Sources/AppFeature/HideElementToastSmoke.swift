@@ -28,7 +28,7 @@ internal enum HideElementToastSmoke {
 	) async throws {
 		let fixture = baseURL.deletingLastPathComponent().appending(path: "hide.html")
 		window.makeKeyAndOrderFront(nil)
-		store.send(.ui(.openURLInSpace(fixture, store.main.sidebar.spaceID, .mainBrowser)))
+		store.send(.routing(.ui(.openURLInSpace(fixture, store.main.sidebar.spaceID, .mainBrowser))))
 		try await HandCheckSmoke.wait("hide element page") {
 			let navigation = store.main.viewer.item.navigation
 			return navigation.url == fixture && !navigation.isLoading && store.main.viewer.item.tab != nil
@@ -42,11 +42,25 @@ internal enum HideElementToastSmoke {
 			return HandCheckSmoke.views(under: root).first { $0.identifier?.rawValue == UndoRoute.hideElementInput }
 		}
 
-		// A new profile's content blocker restarts once soon after its first launch; until it's
-		// back the engine refuses the mode and the command does nothing (one run in seven on
-		// 23 Nov, the same press taken two seconds later). The phase is about the toast, so it
-		// waits for the page to take the mode before pressing.
+		// The phase is about the toast, so it waits for the page to take the mode before pressing:
+		// an ordinary page the picker runs on, with no content blocker to wait for (DEV-1019).
 		try await HandCheckSmoke.wait("the page takes Hide Element", seconds: 30) { engine.canHideElementsFixture(tab) }
+
+		// The menu takes ⇧⌘H only while the window's command context enables it. On 25 Nov three
+		// presses in five came while it said the page showed no web page, with the fixture loaded
+		// before and after; the wait names the address the window held if that lasts.
+		try await HandCheckSmoke.wait(
+			"Hide Element enabled",
+			context: {
+				let main = store.main
+				let context = store.state.commandContext(for: store.state.commandTarget(in: main.id))
+				return "address \(main.viewer.item.navigation.url?.absoluteString ?? "none"), "
+				+ "can save page \(context?.canSavePage == true)"
+			}
+		) {
+			let context = store.state.commandContext(for: store.state.commandTarget(in: store.main.id))
+			return context.map { BrowserCommand.hideElement.isEnabled(in: $0) } == true
+		}
 		try HandCheckSmoke.press(.hideElement, store: store, window: window)
 
 		// The engine lays its picker over the page a moment after the session starts.
@@ -65,8 +79,12 @@ internal enum HideElementToastSmoke {
 			session()?.entries.count == 1 && session()?.undoable.count == 1
 		}
 
+		// Arx keeps the line in the profile itself (DEV-1019), not uBlock's My filters.
+		guard let picked = session()?.entries.first?.id else { throw HandCheckSmoke.Failure("the pick has no line") }
+		try await waitForLine(picked, listed: true, tab: tab, engine: engine)
+
 		// Over the footer the toast fades, and over the toast it's solid and nothing's outlined.
-		let collapsed = try toast(in: window).frame
+		let collapsed = try toast(in: window)
 		try post(.mouseMoved, at: .init(x: collapsed.midX, y: collapsed.minY - 4), in: window)
 		try await Task.sleep(for: .milliseconds(300))
 		try post(.mouseMoved, at: .init(x: collapsed.minX + 3, y: collapsed.midY), in: window)
@@ -74,38 +92,53 @@ internal enum HideElementToastSmoke {
 			session()?.target == nil
 		}
 		try await Task.sleep(for: .milliseconds(400))
-		let held = try toast(in: window).frame
+		let held = try toast(in: window)
 		guard held == collapsed else { throw HandCheckSmoke.Failure("the toast moved under the pointer: \(collapsed) → \(held)") }
 
 		try await clickNothing(around: try controls(in: window), toast: held, store: store, session: session, window: window)
 
 		// The chevron opens the list; its padding and its header change nothing either.
-		try post(click: try control(String.localized(.appUI.siteMenu.hiddenElements), in: window), in: window)
+		try post(click: try control(HideElementToast.Marker.hiddenElements, in: window), in: window)
 		try await HandCheckSmoke.wait("the list open") { session()?.isExpanded == true }
 		try await Task.sleep(for: .milliseconds(400))
-		let expanded = try toast(in: window).frame
+		let expanded = try toast(in: window)
 		try await clickNothing(around: try controls(in: window), toast: expanded, store: store, session: session, window: window)
 
 		// The entry's eye shows its element again.
 		guard let entry = session()?.entries.first else { throw HandCheckSmoke.Failure("the list lost its entry") }
-		let title = entry.presentation.title
-		try post(click: try control(String.localized(.appUI.siteMenu.showHiddenElementNamed(title)), in: window), in: window)
+		try post(click: try control(HideElementToast.Marker.show(entry.presentation.id), in: window), in: window)
 		try await HandCheckSmoke.wait("the eye showed it again", context: { describe(session()) }) {
 			session()?.entries.isEmpty == true
 		}
+		try await waitForLine(picked, listed: false, tab: tab, engine: engine)
 
 		// Undo takes back a second pick.
 		try post(.mouseMoved, at: content, in: window)
 		try await Task.sleep(for: .milliseconds(200))
 		try post(click: content, in: window)
 		try await HandCheckSmoke.wait("the second pick", context: { describe(session()) }) { session()?.undoable.count == 1 }
-		try post(click: try control(String.localized(.appUI.menu.undo), in: window), in: window)
+		try post(click: try control(HideElementToast.Marker.undo, in: window), in: window)
 		try await HandCheckSmoke.wait("Undo", context: { describe(session()) }) { session()?.undoable.isEmpty == true }
 
 		// Done ends the mode.
-		try post(click: try control(String.localized(.appUI.common.done), in: window), in: window)
+		try post(click: try control(HideElementToast.Marker.done, in: window), in: window)
 		try await HandCheckSmoke.wait("Done") { session() == nil }
 		print(HandCheckSmoke.Phase.hideElementToast.successMarker)
+	}
+
+	/// Waits for the profile's hidden elements to list `line`, or no longer to.
+	private static func waitForLine(
+		_ line: String,
+		listed: Bool,
+		tab: BrowserCore.Tab.ID,
+		engine: ChromiumBrowserEngine
+	) async throws {
+		for _ in 0 ..< 50 {
+			let hidden = await engine.client.hiddenElements(tab)
+			if hidden?.sites.values.contains(where: { $0.contains(line) }) == listed { return }
+			try await Task.sleep(for: .milliseconds(100))
+		}
+		throw HandCheckSmoke.Failure("\(line) \(listed ? "never reached" : "stayed in") the profile's hidden elements")
 	}
 
 	/// Clicks on the toast that land on no control: inside each corner, along each edge, on its
@@ -149,47 +182,45 @@ internal enum HideElementToastSmoke {
 
 	// MARK: - The toast
 
-	/// The toast's accessibility element, which contains its controls, and its frame in window points.
-	private static func toast(in window: NSWindow) throws -> (element: NSAccessibilityProtocol, frame: NSRect) {
-		let label = String.localized(.appUI.hideElement.command)
-		let elements = HandCheckSmoke.accessibilityElements(in: window)
-		guard
-			let element = elements
-				.first(where: { $0.accessibilityLabel() == label && $0.accessibilityFrame().width >= HideElementToast.Metrics.width - 1 })
-		else {
-			// SwiftUI builds the toast's accessibility elements only while an assistive client
-			// (VoiceOver, Accessibility Inspector, a screen-control tool) is asking the app.
-			let labelled = elements.filter { $0.accessibilityLabel()?.isEmpty == false }.count
-			throw HandCheckSmoke.Failure("no toast in the window's accessibility: \(labelled) of \(elements.count) elements have a label")
-		}
-		return (element, window.convertFromScreen(element.accessibilityFrame()))
+	/// The toast's frame in window points, from its smoke marker. Accessibility can't find it:
+	/// SwiftUI builds the toast's elements only while an assistive client is asking the app.
+	private static func toast(in window: NSWindow) throws -> NSRect {
+		guard let frame = marked(HideElementToast.Marker.toast, in: window).first
+		else { throw HandCheckSmoke.Failure("no toast in the window") }
+		return frame
 	}
 
 	/// The frames of the toast's buttons, in window points.
 	private static func controls(in window: NSWindow) throws -> [NSRect] {
-		let toast = try toast(in: window).frame
-		return HandCheckSmoke.accessibilityElements(in: window)
-			.filter { $0.accessibilityRole() == .button }
-			.map { window.convertFromScreen($0.accessibilityFrame()) }
-			.filter { toast.contains($0) && $0.width < toast.width / 2 }
+		let toast = try toast(in: window)
+		return marked(prefix: HideElementToast.Marker.control, in: window).filter { toast.contains($0) }
 	}
 
-	/// The centre of the toast's button labelled `text`, in window points.
+	/// The centre of the toast's button marked `marker`, in window points.
 	private static func control(
-		_ text: String,
+		_ marker: String,
 		in window: NSWindow
 	) throws -> NSPoint {
-		let toast = try toast(in: window).frame
-		guard
-			let element = HandCheckSmoke.accessibilityElements(in: window).first(where: { element in
-				let frame = window.convertFromScreen(element.accessibilityFrame())
-				return element.accessibilityRole() == .button && toast.contains(frame)
-					&& (element.accessibilityLabel() == text || element.accessibilityTitle()?.hasPrefix(text) == true
-						|| element.accessibilityLabel()?.hasPrefix(text) == true)
-			})
-		else { throw HandCheckSmoke.Failure("no \(text) button on the toast") }
-		let frame = window.convertFromScreen(element.accessibilityFrame())
+		let toast = try toast(in: window)
+		guard let frame = marked(marker, in: window).first(where: { toast.contains($0) })
+		else { throw HandCheckSmoke.Failure("no \(marker) button on the toast") }
 		return .init(x: frame.midX, y: frame.midY)
+	}
+
+	/// The window frames of the views marked `identifier`, or every marker starting with `prefix`.
+	private static func marked(
+		_ identifier: String? = nil,
+		prefix: String? = nil,
+		in window: NSWindow
+	) -> [NSRect] {
+		guard let root = window.contentView else { return [] }
+		return HandCheckSmoke.views(under: root)
+			.filter { view in
+				guard let name = view.identifier?.rawValue, !view.isHiddenOrHasHiddenAncestor else { return false }
+				if let identifier { return name == identifier }
+				return prefix.map(name.hasPrefix) ?? false
+			}
+			.map { $0.convert($0.bounds, to: nil) }
 	}
 
 	// MARK: - The mouse

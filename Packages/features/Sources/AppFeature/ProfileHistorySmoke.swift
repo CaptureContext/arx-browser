@@ -27,7 +27,7 @@ internal enum ProfileHistorySmoke {
 			&& store.history.failures[original.profileID] == nil
 		}
 
-		store.send(.ui(.newPrivateWindow))
+		store.send(.privateWindows(.ui(.newPrivateWindow)))
 		try await wait("Private window did not open") { store.windows.contains(where: \.isPrivate) }
 		guard let window = store.windows.first(where: \.isPrivate)
 		else { throw Failure.missingSource }
@@ -38,10 +38,10 @@ internal enum ProfileHistorySmoke {
 			else { return false }
 			return loaded(engine, id: tab.id, url: privateURL) && item.navigation.url == privateURL && !item.navigation.isLoading
 		}
-		store.send(.ui(.requestClosePrivateWindow(window.id)))
+		store.send(.privateWindows(.ui(.requestClosePrivateWindow(window.id))))
 		try await wait("Private window did not close") { store.windows[id: window.id] == nil }
 
-		store.send(.ui(.openLittleArx(store.main.sidebar.spaceID, temporary)))
+		store.send(.littleArx(.ui(.openLittleArx(store.main.sidebar.spaceID, temporary))))
 		guard let little = store.littleWindows.first else { throw Failure.missingSource }
 		try await wait("Temporary navigation did not finish") {
 			guard let item = store.littleWindows[id: little.id]?.viewer else { return false }
@@ -60,7 +60,7 @@ internal enum ProfileHistorySmoke {
 		guard let entry = store.workspace.archive.first(where: { !archived.contains($0.id) })
 		else { throw Failure.missingSource }
 
-		store.send(.main(.ui(.openArchive)))
+		store.send(.main(.tabArchiving(.ui(.openArchive))))
 		store.send(.main(.archive(.delegate(.delete([entry.id])))))
 		store.send(.main(.archive(.ui(.dismissed))))
 		try await wait("Little Arx archive entry was not removed") {

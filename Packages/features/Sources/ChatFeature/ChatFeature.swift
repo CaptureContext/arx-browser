@@ -448,18 +448,31 @@ public struct ChatFeature {
 
 	public var body: some ReducerOf<Self> {
 		surfaceRouting
-		loading
-		composing
-		turns
-		chatActions
-		listing
-		settings
+
+		// A surface's action reaches the handlers once, unwrapped, through `surfaceRouting`; none
+		// of them handles `.surfaces` itself, so they skip it here.
+		Reduce { [handlers] state, action in
+			if case .surfaces = action { return .none }
+			return handlers._reduce(into: &state, action: action)
+		}
+	}
+
+	/// Every handler but the surface router, built once with the body.
+	private var handlers: some ReducerOf<Self> {
+		CombineReducers {
+			loading
+			composing
+			turns
+			chatActions
+			listing
+			settings
+		}
 	}
 
 	// MARK: - Surfaces
 
 	private var surfaceRouting: some ReducerOf<Self> {
-		Reduce { state, action in
+		Reduce { [handlers] state, action in
 			guard case let .surfaces(.element(id, child)) = action
 			else { return .none }
 
@@ -471,7 +484,9 @@ public struct ChatFeature {
 			}
 			let selection: AgentConversation.ID? = state.selectedID
 			let titles: [String] = state.conversations.map(\.title)
-			let effect: Effect<Action> = _reduce(into: &state, action: child)
+			// The surface's action, unwrapped, through every handler: what running the whole body
+			// again did, since the router passes over any action that isn't `.surfaces`.
+			let effect: Effect<Action> = handlers._reduce(into: &state, action: child)
 			var delegates: [Effect<Action>] = []
 			if state.selectedID != selection {
 				delegates.append(.send(.delegate(.surfaceChanged(id, state.selectedID))))

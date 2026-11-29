@@ -6,11 +6,11 @@ import _ComposableArchitecture
 /// Settings › Advanced › WebKit (DEV-877): the switch and the row that opens the sites' own page
 /// (DEV-1114).
 internal struct SettingsWebKitPagesSection<SitesRow: View>: View {
-	private let store: StoreOf<SettingsFeature>
+	private let store: StoreOf<SettingsAdvanced>
 	private let sitesRow: SitesRow
 
 	internal init(
-		store: StoreOf<SettingsFeature>,
+		store: StoreOf<SettingsAdvanced>,
 		@ViewBuilder sitesRow: () -> SitesRow
 	) {
 		self.store = store
@@ -72,12 +72,12 @@ internal struct SettingsWebKitPagesSection<SitesRow: View>: View {
 /// Add Site… and Restore Defaults, greyed while WebKit pages are off. Add Site… and a click on a
 /// site open the site form (DEV-1001).
 internal struct SettingsWebKitSitesView: View {
-	private let store: StoreOf<SettingsFeature>
+	private let store: StoreOf<SettingsAdvanced>
 
 	@Environment(\.settingsToolbarAdd)
 	private var addsFromToolbar
 
-	internal init(store: StoreOf<SettingsFeature>) {
+	internal init(store: StoreOf<SettingsAdvanced>) {
 		self.store = store
 	}
 

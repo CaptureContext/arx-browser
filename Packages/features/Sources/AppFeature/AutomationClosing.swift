@@ -238,9 +238,9 @@ extension BrowserAutomation {
 		var effects = [commit(state.main.sidebar.organization, for: id, state: &state)]
 		for hostID in source.windows.keys {
 			let action: Action = hostID == state.main.id
-			? .main(.refreshArchive)
-			: .windows(.element(id: hostID, action: .refreshArchive))
-			effects.append(AppFeature()._reduce(into: &state, action: action))
+			? .main(.tabArchiving(.refreshArchive))
+			: .windows(.element(id: hostID, action: .tabArchiving(.refreshArchive)))
+			effects.append(app._reduce(into: &state, action: action))
 		}
 
 		if source.tab.savedDestination != nil, command.action != .removeSavedEntry {
@@ -259,7 +259,7 @@ extension BrowserAutomation {
 					let routed: Action = hostID == state.main.id
 					? .main(action)
 					: .windows(.element(id: hostID, action: action))
-					effects.append(AppFeature()._reduce(into: &state, action: routed))
+					effects.append(app._reduce(into: &state, action: routed))
 				}
 
 				let changed = MainFeature.Action.delegate(.presentationChanged)

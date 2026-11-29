@@ -175,7 +175,7 @@ internal struct MemberNumberSettingsTests {
 		}
 
 		// A relaunch: fresh state, the same defaults, and no sign-in allowed.
-		let second = TestStore(initialState: SettingsFeature.State().memberNumber) {
+		let second = TestStore(initialState: SettingsFeature.State().arx.memberNumber) {
 			MemberNumberFeature()
 		} withDependencies: {
 			var live: MemberNumberClient = .live(defaults: defaults)

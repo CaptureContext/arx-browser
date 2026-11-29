@@ -5,7 +5,7 @@ from functools import partial
 
 from . import external_consent_smoke, extension_settings_smoke
 from . import appcast, credits, cloudkit_probe, cloudkit_schema, install, routing_smoke, versioning, app_smoke, build_app, build_package, check, preview, project, release, resolve, test, test_all, test_runtime, test_mcp, signing
-from . import benchmark, load_ladder, perf_gate, sidebar_scroll
+from . import benchmark, load_ladder, perf_gate, quit_timing, sidebar_scroll
 from .agent_evals import runner as agent_evals
 from . import profile_retirement_smoke, developer_tools_smoke, local_failure_smoke, headless_smoke, sign_in_smoke, component_updates_smoke
 from . import profile_release_smoke
@@ -61,6 +61,7 @@ COMMANDS = {
     "cloudkit-probe": cloudkit_probe.main,
     "cloudkit-schema": cloudkit_schema.main,
     "benchmark": benchmark.main,
+    "quit-timing": quit_timing.main,
     "sidebar-scroll": sidebar_scroll.main,
     "load-ladder": load_ladder.main,
     "perf-gate": perf_gate.main,
@@ -101,6 +102,7 @@ COMMANDS = {
     "engine-check": engine_build.check,
     "engine-build": engine_build.main,
     "engine-cache": engine_archive.main,
+    "engine-manifest": engine_archive.manifest_main,
     "engine-restore": engine_cache.restore,
     "engine-fetch": engine_fetch.main,
     "engine-validate": engine_bundle.require,
@@ -128,7 +130,7 @@ COMMANDS = {
     "background-visibility-smoke": background_visibility_smoke.main,
 }
 # Commands that take their own options, passed through from Make's ARGS.
-ARGUMENT_COMMANDS = {"localization-export", "localization-import", "localization-check", "dmg", "dmg-verify", "appcast", "install", "update", "cloudkit-probe", "cloudkit-schema", "version", "benchmark", "sidebar-scroll", "load-ladder", "engine-hosts", "perf-gate", "engine-upstream", "engine-bump", "engine-anchor-check", "agent-evals", "hand-check-smoke"}
+ARGUMENT_COMMANDS = {"localization-export", "localization-import", "localization-check", "dmg", "dmg-verify", "appcast", "install", "update", "cloudkit-probe", "cloudkit-schema", "version", "benchmark", "quit-timing", "sidebar-scroll", "load-ladder", "engine-hosts", "perf-gate", "engine-upstream", "engine-bump", "engine-anchor-check", "agent-evals", "hand-check-smoke"}
 SUMMARIES = {
     "localization-export": "Strings a language still needs, as JSON chunks with its glossary (ARGS='--lang de [--chunk-size N --out DIR]')",
     "localization-import": "Validate translated chunks and merge them into the catalogs (ARGS='--lang de --from DIR [--validate-only]')",

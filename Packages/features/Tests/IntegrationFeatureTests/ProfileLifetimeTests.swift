@@ -77,7 +77,7 @@ internal struct ProfileLifetimeTests {
 		expectNoDifference(state.profilesInUse, [shown])
 		expectNoDifference(state.profilesShownInWindows, [shown])
 
-		state.settings.siteSettings = .init(profileID: sheet, profileName: "Sheet")
+		state.settings.profileData.siteSettings = .init(profileID: sheet, profileName: "Sheet")
 		state.automation.passwordSave = .init(
 			tabID: promptTab,
 			token: 1,
@@ -93,7 +93,7 @@ internal struct ProfileLifetimeTests {
 
 		// A closed main window shows nothing; a profile no longer in the workspace isn't held.
 		state.windowIsOpen = false
-		state.settings.siteSettings = nil
+		state.settings.profileData.siteSettings = nil
 		state.workspace.profiles.remove(id: opener)
 		expectNoDifference(state.profilesInUse, [prompt])
 	}

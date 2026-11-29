@@ -25,44 +25,46 @@ internal struct DuplicateStarterProfiles {
 			find()
 		}
 
-		Pullback(\.event.workspaceSyncApplied) { _ in
-			find()
+		CombineReducers(filter: \.event) {
+			Pullback(\.event.workspaceSyncApplied) { _ in
+				find()
+			}
+
+			Pullback(\.event.duplicateStarterProfilesFound) { state, ids in
+
+				// One that's gone is settled. One that has spaces here may not have been reloaded yet, or
+				// the person filled it again: it stays listed, and is offered only once it's empty.
+				let gone: [Profile.ID] = ids.filter { state.workspace.profiles[id: $0] == nil }
+				let workspace: BrowserOrganization = state.workspace
+				let offered: Profile? = ids
+					.compactMap { id in workspace.profiles[id: id] }
+					.first { profile in !workspace.spaces.contains { $0.profileID == profile.id } }
+				guard
+					let offered,
+					state.settings.organization.retirementAvailable,
+					!state.syncReloadPending,
+					!state.profileRetirement.isBusy,
+					!state.settings.organization.isManagingOrganization,
+					!state.settings.organization.organizationEditorIsPresented
+				else { return forget(gone) }
+
+				let editor: OrganizationEditor = .init(
+					kind: .removeProfile(offered.id),
+					name: offered.name,
+					eraseWebsiteData: true,
+					note: String.localized(.appUI.management.duplicateStarterProfile)
+				)
+				return .concatenate(
+					forget(gone + [offered.id]),
+					.send(.ui(.openSettings)),
+					.send(.settings(.organization(.ui(.editOrganization(editor)))))
+				)
+			}
 		}
 
 		// Erasing is offered only once the engine says it can; until then the offer waits.
 		Pullback(\.profileRetirement.refreshed) { _, _ in
 			find()
-		}
-
-		Pullback(\.event.duplicateStarterProfilesFound) { state, ids in
-
-			// One that's gone is settled. One that has spaces here may not have been reloaded yet, or
-			// the person filled it again: it stays listed, and is offered only once it's empty.
-			let gone: [Profile.ID] = ids.filter { state.workspace.profiles[id: $0] == nil }
-			let workspace: BrowserOrganization = state.workspace
-			let offered: Profile? = ids
-				.compactMap { id in workspace.profiles[id: id] }
-				.first { profile in !workspace.spaces.contains { $0.profileID == profile.id } }
-			guard
-				let offered,
-				state.settings.retirementAvailable,
-				!state.syncReloadPending,
-				!state.profileRetirement.isBusy,
-				!state.settings.isManagingOrganization,
-				!state.settings.organizationEditorIsPresented
-			else { return forget(gone) }
-
-			let editor: OrganizationEditor = .init(
-				kind: .removeProfile(offered.id),
-				name: offered.name,
-				eraseWebsiteData: true,
-				note: String.localized(.appUI.management.duplicateStarterProfile)
-			)
-			return .concatenate(
-				forget(gone + [offered.id]),
-				.send(.ui(.openSettings)),
-				.send(.settings(.ui(.editOrganization(editor))))
-			)
 		}
 	}
 

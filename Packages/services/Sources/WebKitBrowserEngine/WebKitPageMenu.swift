@@ -35,11 +35,12 @@ public struct WebKitPageMenu: Sendable {
 	}
 
 	/// The page menu's commands in order, as Chromium's page menu lists them; nil is a separator.
-	/// Cast and Translate aren't here: WebKit pages have neither.
+	/// Translate Page ends the second group, as Chrome's Translate does (DEV-1356). Cast isn't
+	/// here: WebKit pages can't cast.
 	public static let layout: [BrowserCommand?] = [
 		.goBack, .goForward, .reload,
 		nil,
-		.savePageAs, .printPage, .sharePage,
+		.savePageAs, .printPage, .sharePage, .translatePage,
 		nil,
 		.viewSource,
 	]

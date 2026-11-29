@@ -25,209 +25,214 @@ internal struct NativeContentsPresentation {
 		// An extension's options open in Little Arx on a space of its profile (DEV-1185), from the
 		// site menu, Settings › Extensions or `chrome.runtime.openOptionsPage()`, and so do the
 		// options Chrome embeds in its own extensions page. The page is in no space's tabs.
-		Pullback(\.event.extensionViewCreated) { state, offer in
-			guard
-				!state.shouldQuit,
-				!state.checkingQuit,
-				offer.tab.profileID == offer.profileID,
-				offer.tab.reopeningURL.scheme == "chrome-extension",
-				offer.tab.reopeningURL.host == offer.extensionID,
-				state.workspace.profiles.ids.contains(offer.profileID),
-				let spaceID = state.extensionOptionsSpace(offer.profileID),
-				!state.containsTab(offer.tab.id),
-				MainActor.assumeIsolated({ engine.snapshot(offer.tab.id) }) != nil
-			else { return .none }
+		CombineReducers(filter: \.event) {
+			Pullback(\.event.extensionViewCreated) { state, offer in
+				guard
+					!state.shouldQuit,
+					!state.checkingQuit,
+					offer.tab.profileID == offer.profileID,
+					offer.opensExtensionPageOrWebAddress,
+					state.workspace.profiles.ids.contains(offer.profileID),
+					let spaceID = state.extensionOptionsSpace(offer.profileID),
+					!state.containsTab(offer.tab.id),
+					MainActor.assumeIsolated({ engine.snapshot(offer.tab.id) }) != nil
+				else { return .none }
 
-			let id = uuid()
-			state.littleWindows.append(.init(
-				id: id,
-				spaceID: spaceID,
-				tab: offer.tab,
-				bangs: state.settings.bangs,
-				captureAvailable: state.captureAvailable,
-				downloadsAvailable: state.downloadsReady,
-				mediaAvailable: state.media.isAvailable
-			))
-			state.initialExtensionOptions[offer.tab.id] = .init(
-				offer: offer,
-				windowID: id,
-				previousFocus: state.focusedWindowID
-			)
-			state.focusedWindowID = id
-			return .none
-		}
-
-		Pullback(\.event.extensionOptionsSettled) { state, offer in
-			guard state.initialExtensionOptions[offer.tab.id]?.offer == offer
-			else { return .none }
-
-			state.initialExtensionOptions[offer.tab.id] = nil
-			return .none
-		}
-
-		// The engine revokes an options page while it's being handed over, before anything else
-		// runs: only the Little Arx made for it closes, and the engine has the page already.
-		Pullback(\.event.extensionOptionsRevoked) { state, offer in
-			guard
-				let initial = state.initialExtensionOptions[offer.tab.id],
-				initial.offer == offer
-			else { return .none }
-
-			state.initialExtensionOptions[offer.tab.id] = nil
-			guard
-				let little = state.littleWindows[id: initial.windowID],
-				little.tab.id == offer.tab.id,
-				little.tab.profileID == offer.profileID,
-				little.tab.reopeningURL.scheme == "chrome-extension",
-				little.tab.reopeningURL.host == offer.extensionID
-			else { return .none }
-
-			state.littleWindows.remove(id: little.id)
-			state.littleWindowsOnOtherDesktopSpaces.remove(little.id)
-			if state.focusedWindowID == little.id { state.focusedWindowID = initial.previousFocus }
-			return .none
-		}
-
-		Pullback(\.event.browserNewContents) { state, value in
-			let (offer, shiftHeld, modified, origin) = value
-			if offer.isPrivate { return presentPrivate(offer, in: &state) }
-
-			guard
-				let source = MainActor.assumeIsolated({ engine.snapshot(offer.sourceTabID) }),
-				source.revision == offer.sourceSessionRevision,
-				source.documentRevision == offer.sourceDocumentRevision,
-				MainActor.assumeIsolated({ engine.snapshot(offer.tab.id) }) != nil,
-				let placement = state.nativeContentPlacement(
-					tabID: offer.sourceTabID,
-					profileID: offer.tab.profileID,
-					isPrivate: false
-				),
-				let spaceID = state.nativeContentsSpace(placement),
-				let spaceIndex = state.workspace.spaces.firstIndex(where: {
-					$0.id == spaceID && $0.profileID == offer.tab.profileID
-				}),
-				!state.workspace.tabs.ids.contains(offer.tab.id)
-			else { return .none }
-
-			// Little Arx keeps its links (DEV-855): a new tab or popup from its page opens in
-			// a new Little Arx, never in the main window. Peek over it keeps its own routing.
-			if placement.peekID == nil, let source = state.littleWindows[id: placement.windowID] {
-				return presentInLittleArx(offer, spaceID: source.spaceID, opener: source.id, in: &state)
-			}
-
-			// A page's popup (`window.open` with window features, as sign-ins open) goes into a new
-			// Little Arx from anywhere (DEV-1186): a window, a floating page or Peek. It's never a
-			// new main window, and it keeps its opener so the sign-in can finish and close itself.
-			if offer.disposition == .popup {
-				return presentInLittleArx(offer, spaceID: spaceID, opener: placement.windowID, in: &state)
-			}
-
-			let isWindowSource = placement.peekID == nil
-				&& state.littleWindows[id: placement.windowID] == nil
-
-			// A Favorite's or pinned tab's page asking for a tab of its own (`target="_blank"`,
-			// `window.open` without window features, a form aimed at a new tab) goes where
-			// Settings send that tab's links to other sites (DEV-1312), as Gmail's account switch
-			// does from a mail Favorite. The engine's page moves there as it is, opener and all.
-			// A ⌘-click, a middle click or any other click with a modifier is the person's own
-			// choice of a tab, and New Tab or Current Tab keep the tab Chromium asked for.
-			if isWindowSource, offer.disposition == .foregroundTab, !modified {
-				switch state.crossSiteLinkRoute(from: offer.sourceTabID) {
-				case .peek?:
-					// A floating page has no pane for a Peek to cover (DEV-1105); where Peek
-					// can't open, the tab opens as it would without the setting. A window with a
-					// Peek open has no placement, so no Peek here has to close first.
-					if
-						placement.floatingTabID == nil,
-						let source = state.peekSource(windowID: placement.windowID, paneID: placement.paneID),
-						source.profileID == offer.tab.profileID,
-						PeekFeature.previewURL(offer.tab.restoration.url.absoluteString) != nil
-					{
-						return .send(.peekNewContents(offer.tab, source, origin: origin))
-					}
-
-				case .littleArx?:
-					return presentInLittleArx(offer, spaceID: spaceID, opener: placement.windowID, in: &state)
-
-				case .newTab?, .newWindow?, .privateWindow?, .mainWindow?, nil:
-					break
-				}
-			}
-
-			// A floating page's window shows its tabs only while it shows the page's space
-			// (DEV-1105); otherwise a foreground one gets a window of its own, as Peek's.
-			let hasOrdinarySourcePane = isWindowSource
-				&& (placement.floatingTabID == nil || state.window(placement.windowID)?.sidebar.spaceID == spaceID)
-
-			// Settings decide whether a window's link tabs come forward (DEV-952), a floating page's
-			// too; Peek keeps Chromium's choice.
-			let disposition = isWindowSource
-			? state.linkTabDisposition(offer.disposition, shiftHeld: shiftHeld)
-			: offer.disposition
-
-			var organization = state.workspace
-			organization.tabs.append(offer.tab)
-			AppFeature.State.placeLinkTab(
-				offer.tab.id,
-				opener: offer.sourceTabID,
-				in: &organization,
-				spaceIndex: spaceIndex
-			)
-			do {
-				try organization.validate()
-			} catch {
+				let id = uuid()
+				state.littleWindows.append(.init(
+					id: id,
+					spaceID: spaceID,
+					tab: offer.tab,
+					bangs: state.settings.bangs,
+					captureAvailable: state.captureAvailable,
+					downloadsAvailable: state.downloadsReady,
+					mediaAvailable: state.media.isAvailable
+				))
+				state.initialExtensionOptions[offer.tab.id] = .init(
+					offer: offer,
+					windowID: id,
+					previousFocus: state.focusedWindowID
+				)
+				state.focusedWindowID = id
 				return .none
 			}
 
-			state.publishAdditiveOrganization(organization, openedIn: placement.windowID)
-			let save: Effect<Action> = .send(.delegate(.save(state.workspace)))
+			Pullback(\.event.extensionOptionsSettled) { state, offer in
+				guard state.initialExtensionOptions[offer.tab.id]?.offer == offer
+				else { return .none }
 
-			if disposition == .backgroundTab { return save }
+				state.initialExtensionOptions[offer.tab.id] = nil
+				return .none
+			}
 
-			if disposition == .foregroundTab && hasOrdinarySourcePane {
-				state.focusedWindowID = placement.windowID
-				let present: Action
+			// The engine revokes an options page while it's being handed over, before anything else
+			// runs: only the Little Arx made for it closes, and the engine has the page already.
+			Pullback(\.event.extensionOptionsRevoked) { state, offer in
+				guard
+					let initial = state.initialExtensionOptions[offer.tab.id],
+					initial.offer == offer
+				else { return .none }
 
-				if placement.windowID == state.main.id {
-					present = .main(.present(offer.tab.id, in: placement.paneID))
-				} else {
-					present = .windows(.element(
-						id: placement.windowID,
-						action: .present(offer.tab.id, in: placement.paneID)
-					))
+				state.initialExtensionOptions[offer.tab.id] = nil
+				guard
+					let little = state.littleWindows[id: initial.windowID],
+					little.tab.id == offer.tab.id,
+					little.tab.profileID == offer.profileID,
+					// Still the page offered: the extension's own, or the same web address. A Little
+					// Arx that went elsewhere is the person's now.
+					little.tab.reopeningURL.scheme == "chrome-extension"
+					? little.tab.reopeningURL.host == offer.extensionID
+					: little.tab.reopeningURL == offer.tab.reopeningURL
+				else { return .none }
+
+				state.littleWindows.remove(id: little.id)
+				state.littleWindowsOnOtherDesktopSpaces.remove(little.id)
+				if state.focusedWindowID == little.id { state.focusedWindowID = initial.previousFocus }
+				return .none
+			}
+
+			Pullback(\.event.browserNewContents) { state, value in
+				let (offer, shiftHeld, modified, origin) = value
+				if offer.isPrivate { return presentPrivate(offer, in: &state) }
+
+				guard
+					let source = MainActor.assumeIsolated({ engine.snapshot(offer.sourceTabID) }),
+					source.revision == offer.sourceSessionRevision,
+					source.documentRevision == offer.sourceDocumentRevision,
+					MainActor.assumeIsolated({ engine.snapshot(offer.tab.id) }) != nil,
+					let placement = state.nativeContentPlacement(
+						tabID: offer.sourceTabID,
+						profileID: offer.tab.profileID,
+						isPrivate: false
+					),
+					let spaceID = state.nativeContentsSpace(placement),
+					let spaceIndex = state.workspace.spaces.firstIndex(where: {
+						$0.id == spaceID && $0.profileID == offer.tab.profileID
+					}),
+					!state.workspace.tabs.ids.contains(offer.tab.id)
+				else { return .none }
+
+				// Little Arx keeps its links (DEV-855): a new tab or popup from its page opens in
+				// a new Little Arx, never in the main window. Peek over it keeps its own routing.
+				if placement.peekID == nil, let source = state.littleWindows[id: placement.windowID] {
+					return presentInLittleArx(offer, spaceID: source.spaceID, opener: source.id, in: &state)
 				}
 
-				return .merge(save, .send(present))
+				// A page's popup (`window.open` with window features, as sign-ins open) goes into a new
+				// Little Arx from anywhere (DEV-1186): a window, a floating page or Peek. It's never a
+				// new main window, and it keeps its opener so the sign-in can finish and close itself.
+				if offer.disposition == .popup {
+					return presentInLittleArx(offer, spaceID: spaceID, opener: placement.windowID, in: &state)
+				}
+
+				let isWindowSource = placement.peekID == nil
+					&& state.littleWindows[id: placement.windowID] == nil
+
+				// A Favorite's or pinned tab's page asking for a tab of its own (`target="_blank"`,
+				// `window.open` without window features, a form aimed at a new tab) goes where
+				// Settings send that tab's links to other sites (DEV-1312), as Gmail's account switch
+				// does from a mail Favorite. The engine's page moves there as it is, opener and all.
+				// A ⌘-click, a middle click or any other click with a modifier is the person's own
+				// choice of a tab, and New Tab or Current Tab keep the tab Chromium asked for.
+				if isWindowSource, offer.disposition == .foregroundTab, !modified {
+					switch state.crossSiteLinkRoute(from: offer.sourceTabID) {
+					case .peek?:
+						// A floating page has no pane for a Peek to cover (DEV-1105); where Peek
+						// can't open, the tab opens as it would without the setting. A window with a
+						// Peek open has no placement, so no Peek here has to close first.
+						if
+							placement.floatingTabID == nil,
+							let source = state.peekSource(windowID: placement.windowID, paneID: placement.paneID),
+							source.profileID == offer.tab.profileID,
+							PeekFeature.previewURL(offer.tab.restoration.url.absoluteString) != nil
+						{
+							return .send(.peekPresentation(.peekNewContents(offer.tab, source, origin: origin)))
+						}
+
+					case .littleArx?:
+						return presentInLittleArx(offer, spaceID: spaceID, opener: placement.windowID, in: &state)
+
+					case .newTab?, .newWindow?, .privateWindow?, .mainWindow?, nil:
+						break
+					}
+				}
+
+				// A floating page's window shows its tabs only while it shows the page's space
+				// (DEV-1105); otherwise a foreground one gets a window of its own, as Peek's.
+				let hasOrdinarySourcePane = isWindowSource
+					&& (placement.floatingTabID == nil || state.window(placement.windowID)?.sidebar.spaceID == spaceID)
+
+				// Settings decide whether a window's link tabs come forward (DEV-952), a floating page's
+				// too; Peek keeps Chromium's choice.
+				let disposition = isWindowSource
+				? state.linkTabDisposition(offer.disposition, shiftHeld: shiftHeld)
+				: offer.disposition
+
+				var organization = state.workspace
+				organization.tabs.append(offer.tab)
+				AppFeature.State.placeLinkTab(
+					offer.tab.id,
+					opener: offer.sourceTabID,
+					in: &organization,
+					spaceIndex: spaceIndex
+				)
+				do {
+					try organization.validate()
+				} catch {
+					return .none
+				}
+
+				state.publishAdditiveOrganization(organization, openedIn: placement.windowID)
+				let save: Effect<Action> = .send(.delegate(.save(state.workspace)))
+
+				if disposition == .backgroundTab { return save }
+
+				if disposition == .foregroundTab && hasOrdinarySourcePane {
+					state.focusedWindowID = placement.windowID
+					let present: Action
+
+					if placement.windowID == state.main.id {
+						present = .main(.present(offer.tab.id, in: placement.paneID))
+					} else {
+						present = .windows(.element(
+							id: placement.windowID,
+							action: .present(offer.tab.id, in: placement.paneID)
+						))
+					}
+
+					return .merge(save, .send(present))
+				}
+
+				// A window request (Shift-click) or a foreground child of Peek owns a normal window.
+				// Keep its live opener and any before-unload state in the source host.
+				var presentation = organization
+				for index in presentation.spaces.indices {
+					presentation.spaces[index].selectedTabID = index == spaceIndex ? offer.tab.id : nil
+				}
+				let windowID = uuid()
+				var window = MainFeature.State(
+					organization: presentation,
+					spaceID: spaceID,
+					id: windowID
+				)
+				window.captureAvailable = state.captureAvailable
+				window.downloadsAvailable = state.downloadsReady
+				window.mediaAvailable = state.media.isAvailable
+				window.waitingUpdate = state.waitingUpdateStage
+				window.commandBar.bangs = state.settings.bangs
+				window.sidebarWidth = state.newWindowSidebarWidth
+				state.windows.append(window)
+
+				// The popup's window keeps it, not the opener's (DEV-822).
+				state.giveOpenTabs([offer.tab.id], to: windowID)
+				state.focusedWindowID = windowID
+
+				// A new window's viewer stays empty until its tab is presented.
+				return .merge(
+					save,
+					.send(.windows(.element(id: windowID, action: .present(offer.tab.id, in: window.viewer.activePaneID))))
+				)
 			}
-
-			// A window request (Shift-click) or a foreground child of Peek owns a normal window.
-			// Keep its live opener and any before-unload state in the source host.
-			var presentation = organization
-			for index in presentation.spaces.indices {
-				presentation.spaces[index].selectedTabID = index == spaceIndex ? offer.tab.id : nil
-			}
-			let windowID = uuid()
-			var window = MainFeature.State(
-				organization: presentation,
-				spaceID: spaceID,
-				id: windowID
-			)
-			window.captureAvailable = state.captureAvailable
-			window.downloadsAvailable = state.downloadsReady
-			window.mediaAvailable = state.media.isAvailable
-			window.commandBar.bangs = state.settings.bangs
-			window.sidebarWidth = state.newWindowSidebarWidth
-			state.windows.append(window)
-
-			// The popup's window keeps it, not the opener's (DEV-822).
-			state.giveOpenTabs([offer.tab.id], to: windowID)
-			state.focusedWindowID = windowID
-
-			// A new window's viewer stays empty until its tab is presented.
-			return .merge(
-				save,
-				.send(.windows(.element(id: windowID, action: .present(offer.tab.id, in: window.viewer.activePaneID))))
-			)
 		}
 	}
 
@@ -457,6 +462,26 @@ extension AppFeature.State {
 		case .backgroundTab: return .foregroundTab
 		case .foregroundTab: return shiftHeld ? .backgroundTab : .foregroundTab
 		case .window, .popup: return disposition
+		}
+	}
+}
+
+extension BrowserExtensionViewOffer {
+	/// The extension's own page, or a web address it opened with `tabs.create` or
+	/// `windows.create`, such as an identity provider's sign-in page, which the engine took only
+	/// from the extension's own call.
+	fileprivate var opensExtensionPageOrWebAddress: Bool {
+		Self.opens(tab.reopeningURL, extensionID: extensionID)
+	}
+
+	fileprivate static func opens(
+		_ url: URL,
+		extensionID: String
+	) -> Bool {
+		switch url.scheme?.lowercased() {
+		case "chrome-extension": url.host == extensionID
+		case "http", "https": url.host?.isEmpty == false
+		default: false
 		}
 	}
 }

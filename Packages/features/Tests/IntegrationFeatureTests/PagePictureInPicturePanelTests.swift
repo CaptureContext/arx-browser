@@ -36,7 +36,7 @@ internal struct PagePictureInPicturePanelTests {
 			PagePictureInPicturePanel.defaultSize,
 			.init(width: 900, height: 700),
 			PagePictureInPicturePanel.minimumSize,
-			.init(width: 300, height: 640),
+			.init(width: PagePictureInPicturePanel.minimumSize.width, height: 640),
 			.init(width: 760, height: PagePictureInPicturePanel.minimumSize.height),
 			PagePictureInPicturePanel.defaultSize,
 		]

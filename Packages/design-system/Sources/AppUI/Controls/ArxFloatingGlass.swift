@@ -1,4 +1,5 @@
 import AppKit
+import BrowserCore
 import SwiftUI
 
 /// The raised glass that controls floating over a page or a list are drawn in (DEV-1275,
@@ -12,6 +13,9 @@ public enum ArxFloatingGlass {
 	/// Between a field and the Close beside it.
 	public static let controlSpacing: CGFloat = 6
 	public static let shadow: BrowserShadow = .init(opacity: 0.16, radius: 10, y: 3)
+
+	/// How far past the glass its shadow's mask reaches, beyond the shadow's own spread.
+	internal static let shadowMaskOutset: CGFloat = 40
 
 	/// The field's text and its magnifier, as the command bar's raised search field (DEV-1277).
 	public static let fontSize: CGFloat = 13
@@ -38,7 +42,8 @@ extension View {
 				shape
 					.fill(.black)
 					.browserShadow(ArxFloatingGlass.shadow)
-				BrowserChromeBackground(textured: false)
+					.shadowOnly(shape)
+				BrowserChromeBackground(textured: false, isTranslucent: TranslucentChrome.isEnabledForThisLaunch, blending: .withinWindow)
 					.clipShape(shape)
 				ArxGlassTile(cornerRadius: cornerRadius)
 			}
@@ -296,16 +301,35 @@ public struct ArxGlassCloseButton: View {
 		.buttonStyle(.arxRaised(.square))
 		.arxRaisedControlHeight(ArxFloatingGlass.controlHeight)
 		.background {
-			BrowserChromeBackground(textured: false)
+			BrowserChromeBackground(textured: false, isTranslucent: TranslucentChrome.isEnabledForThisLaunch, blending: .withinWindow)
 				.clipShape(ArxRaisedShape())
 				.background {
 					ArxRaisedShape()
 						.fill(.black)
 						.browserShadow(ArxFloatingGlass.shadow)
+						.shadowOnly(ArxRaisedShape())
 				}
 		}
 		.focusEffectDisabled()
 		.help(String.localized(.appUI.common.close))
 		.accessibilityLabel(Text(localized: .appUI.common.close))
+	}
+}
+
+extension View {
+	/// Over see-through glass (25 Nov 2026), keeps only what's drawn outside `shape`: the shadow
+	/// a black fill casts, without the fill showing through the glass. Solid glass covers the fill,
+	/// so it's left as it is.
+	fileprivate func shadowOnly(_ shape: some Shape) -> some View {
+		mask {
+			if TranslucentChrome.isEnabledForThisLaunch {
+				Rectangle()
+					.padding(-ArxFloatingGlass.shadowMaskOutset)
+					.overlay { shape.blendMode(.destinationOut) }
+					.compositingGroup()
+			} else {
+				Rectangle().padding(-ArxFloatingGlass.shadowMaskOutset)
+			}
+		}
 	}
 }

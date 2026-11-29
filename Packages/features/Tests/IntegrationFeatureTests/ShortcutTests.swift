@@ -95,11 +95,15 @@ extension IntegrationFeatureTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.ui(.duplicateTab))
+		await store.send(.ui(.duplicateTab(organization.tabs[0].id)))
 		await store.receive(\.synchronize)
 		await store.finish()
-		let copy = try #require(store.state.sidebar.selectedTab)
-		#expect(copy.id != organization.tabs[0].id)
+
+		// The copy doesn't take the selection.
+		expectNoDifference(store.state.sidebar.selectedTab?.id, organization.tabs[0].id)
+		let copy = try #require(store.state.sidebar.organization.tabs[id: .init(rawValue: UUID(20))])
+		await store.send(.sidebar(.ui(.sidebar(.select(.tab(copy.id.rawValue))))))
+		await store.skipReceivedActions()
 		expectNoDifference(copy.restoration.url, url)
 		expectNoDifference(copy.profileID, organization.profiles[0].id)
 		#expect(copy.savedDestination == nil)
@@ -126,8 +130,8 @@ extension IntegrationFeatureTests {
 			$0.uuid = .constant(UUID(20))
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.newPrivateWindow))
-		await store.receive(\.event.privateWindowReady)
+		await store.send(.privateWindows(.ui(.newPrivateWindow)))
+		await store.receive(\.privateWindows.event.privateWindowReady)
 		await store.receive(\.windows)
 		await store.receive(\.windows)
 		await store.finish()
@@ -169,14 +173,14 @@ extension IntegrationFeatureTests {
 			$0.browserEngine.releasePrivateProfile = { released.append($0) }
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.requestClosePrivateWindow(UUID(20))))
-		await store.receive(\.event.privateWindowCloseDecision)
+		await store.send(.privateWindows(.ui(.requestClosePrivateWindow(UUID(20)))))
+		await store.receive(\.privateWindows.event.privateWindowCloseDecision)
 		#expect(store.state.windows.count == 1)
 		#expect(closed.isEmpty && released.isEmpty)
 
 		permitsClose = true
-		await store.send(.ui(.requestClosePrivateWindow(UUID(20))))
-		await store.receive(\.event.privateWindowCloseDecision)
+		await store.send(.privateWindows(.ui(.requestClosePrivateWindow(UUID(20)))))
+		await store.receive(\.privateWindows.event.privateWindowCloseDecision)
 		await store.finish()
 		#expect(store.state.windows.isEmpty)
 		expectNoDifference(closed, organization.tabs.map(\.id))

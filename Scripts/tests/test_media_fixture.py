@@ -71,8 +71,10 @@ class MediaFixtureTests(unittest.TestCase):
                 self.elements = {}
 
             def handle_starttag(self, tag, attrs):
-                if tag in {"video", "button"}:
+                if tag == "video":
                     self.elements[tag] = dict(attrs)
+                elif tag == "button":
+                    self.elements[dict(attrs)["id"]] = dict(attrs)
 
         for case in media_fixture.CASES:
             document = media_fixture.document(case).decode()
@@ -81,9 +83,13 @@ class MediaFixtureTests(unittest.TestCase):
             self.assertEqual(parser.elements["video"]["preload"], "auto")
             self.assertNotIn("muted", parser.elements["video"])
             self.assertNotIn("autoplay", parser.elements["video"])
-            self.assertEqual(parser.elements["button"]["id"], "start")
-            self.assertEqual(parser.elements["button"]["type"], "button")
-            self.assertNotIn("disabled", parser.elements["button"])
+            self.assertEqual(parser.elements["start"]["type"], "button")
+            self.assertNotIn("disabled", parser.elements["start"])
+            # DEV-1386: the page's own Picture in Picture button asks only from a trusted click.
+            self.assertEqual(parser.elements["float"]["type"], "button")
+            self.assertNotIn("disabled", parser.elements["float"])
+            self.assertIn("#float{position:absolute;left:232px;top:286px;width:200px;height:44px}", document)
+            self.assertIn("if(!event.isTrusted)return;\n state.pageRequests++", document)
             self.assertIn("if(!event.isTrusted||state.starts!==0)return", document)
             self.assertIn("state.starts++;state.trustedStarts++", document)
             self.assertIn("left:16px;top:286px;width:200px;height:44px", document)
@@ -93,7 +99,7 @@ class MediaFixtureTests(unittest.TestCase):
         # changing apart.
         for case in media_fixture.CASES:
             document = media_fixture.document(case).decode()
-            self.assertIn("reports:0}", document)
+            self.assertIn("reports:0,pageRequests:0,pageError:null}", document)
             self.assertIn("state.visibility=document.visibilityState", document)
             self.assertIn("state.videoReady=video.readyState", document)
             self.assertIn("state.network=video.networkState", document)

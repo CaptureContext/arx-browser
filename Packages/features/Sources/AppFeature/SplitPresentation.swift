@@ -10,19 +10,11 @@ internal struct SplitPresentation {
 	internal typealias Action = AppFeature.Action
 
 	internal var body: some ReducerOf<Self> {
-		Pullback(\.main.delegate.requestSplit) { state, tabID in
-			state.split(tabID, in: state.main.id)
+		WindowDelegate(\.requestSplit) { state, windowID, tabID in
+			state.split(tabID, in: windowID)
 		}
-		Pullback(\.main.delegate.requestSpacePresentation) { state, value in
-			state.restoreSpace(value.0, selected: value.1, selectRequested: value.2, in: state.main.id)
-		}
-		Pullback(\.windows) { state, action in
-			switch action {
-			case let .element(id, .delegate(.requestSplit(tabID))): return state.split(tabID, in: id)
-			case let .element(id, .delegate(.requestSpacePresentation(spaceID, selected, selectRequested))):
-				return state.restoreSpace(spaceID, selected: selected, selectRequested: selectRequested, in: id)
-			default: return .none
-			}
+		WindowDelegate(\.requestSpacePresentation) { state, windowID, value in
+			state.restoreSpace(value.0, selected: value.1, selectRequested: value.2, in: windowID)
 		}
 	}
 }
@@ -83,7 +75,7 @@ extension AppFeature.State {
 		guard source.sidebar.organization.tabs[id: tabID] != nil else { return .none }
 
 		// The tab enters a new pane here; the window unpins a pinned one first (DEV-992).
-		let action = MainFeature.Action.addPane(tabID)
+		let action = MainFeature.Action.panes(.addPane(tabID))
 		return sourceID == main.id ? .send(.main(action)) : .send(.windows(.element(id: sourceID, action: action)))
 	}
 }
@@ -94,8 +86,8 @@ extension AppFeature.State {
 	internal mutating func prepareGroupLayout(for action: AppFeature.Action) {
 		let target: UUID
 		switch action {
-		case .main(.viewer(.layout)), .main(.ui(.dropTabInViewer)): target = main.id
-		case let .windows(.element(id, .viewer(.layout))), let .windows(.element(id, .ui(.dropTabInViewer))): target = id
+		case .main(.viewer(.layout)), .main(.panes(.ui(.dropTabInViewer))): target = main.id
+		case let .windows(.element(id, .viewer(.layout))), let .windows(.element(id, .panes(.ui(.dropTabInViewer)))): target = id
 		default: return
 		}
 

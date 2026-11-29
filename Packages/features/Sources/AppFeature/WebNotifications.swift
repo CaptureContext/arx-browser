@@ -21,82 +21,84 @@ internal struct WebNotifications {
 	internal init() {}
 
 	internal var body: some ReducerOf<Self> {
-		Pullback(\.event.pageActivationRequested) { state, tabID in
-			guard state.acceptsNotificationActivation else { return .none }
+		CombineReducers(filter: \.event) {
+			Pullback(\.event.pageActivationRequested) { state, tabID in
+				guard state.acceptsNotificationActivation else { return .none }
 
-			// A Little Arx or a Peek showing the tab comes forward as it is.
-			if let little = state.littleWindows.first(where: { $0.tab.id == tabID && !$0.isClosing }) {
-				state.focusedWindowID = little.id
-				state.mediaSourceFocusRequest += 1
-				return .none
-			}
-			if let peek = state.peeks.first(where: { $0.tab.id == tabID }) {
-				state.focusedWindowID = peek.source.windowID
-				state.mediaSourceFocusRequest += 1
-				return .none
-			}
-			guard
-				let tab = state.workspace.tabs[id: tabID],
-				OrdinaryTabPresentation().canFocus(tab, state: state)
-			else { return .none }
+				// A Little Arx or a Peek showing the tab comes forward as it is.
+				if let little = state.littleWindows.first(where: { $0.tab.id == tabID && !$0.isClosing }) {
+					state.focusedWindowID = little.id
+					state.mediaSourceFocusRequest += 1
+					return .none
+				}
+				if let peek = state.peeks.first(where: { $0.tab.id == tabID }) {
+					state.focusedWindowID = peek.source.windowID
+					state.mediaSourceFocusRequest += 1
+					return .none
+				}
+				guard
+					let tab = state.workspace.tabs[id: tabID],
+					OrdinaryTabPresentation().canFocus(tab, state: state)
+				else { return .none }
 
-			return state.showNotificationTab(tab)
-		}
-
-		Pullback(\.event.notificationWindowOpened) { state, tab in
-			guard
-				state.acceptsNotificationActivation,
-				state.workspace.profiles.ids.contains(tab.profileID),
-				!state.allTabIDs.contains(tab.id),
-				MainActor.assumeIsolated({ engine.snapshot(tab.id) }) != nil,
-				let spaceID = state.notificationSpaceID(for: tab.profileID),
-				let spaceIndex = state.workspace.spaces.firstIndex(where: { $0.id == spaceID })
-			else { return .none }
-
-			var organization = state.workspace
-			organization.tabs.append(tab)
-			organization.spaces[spaceIndex].unpinnedTabs.append(tab.id)
-			do {
-				try organization.validate()
-			} catch {
-				return .none
-			}
-
-			state.publishAdditiveOrganization(organization)
-			return .merge(
-				.send(.delegate(.save(state.workspace))),
-				state.showNotificationTab(tab)
-			)
-		}
-
-		Pullback(\.event.notificationClicked) { state, click in
-			guard
-				!click.isHandled,
-				state.acceptsNotificationActivation,
-				state.workspace.profiles.ids.contains(click.profileID)
-			else { return .none }
-
-			let urls: (BrowserCore.Tab) -> URL? = { tab in
-				MainActor.assumeIsolated { engine.snapshot(tab.id)?.navigation.url }
-			}
-			if
-				let tab = state.notificationTab(for: click, currentURL: urls),
-				OrdinaryTabPresentation().canFocus(tab, state: state)
-			{
 				return state.showNotificationTab(tab)
 			}
 
-			// The site's tab was closed: open its origin in the notification's profile. With
-			// Settings' choice off, only when Chrome would: a page's own notification that outlived
-			// it. A service worker that answered nothing gets nothing, as in Chrome.
-			guard state.settings.general.notificationsOpenClosedSites || click.pageIsGone
-			else { return .none }
+			Pullback(\.event.notificationWindowOpened) { state, tab in
+				guard
+					state.acceptsNotificationActivation,
+					state.workspace.profiles.ids.contains(tab.profileID),
+					!state.allTabIDs.contains(tab.id),
+					MainActor.assumeIsolated({ engine.snapshot(tab.id) }) != nil,
+					let spaceID = state.notificationSpaceID(for: tab.profileID),
+					let spaceIndex = state.workspace.spaces.firstIndex(where: { $0.id == spaceID })
+				else { return .none }
 
-			state.mediaSourceFocusRequest += 1
-			return .send(.ui(.routeURLs(
-				[click.origin],
-				override: .init(scope: .profile(click.profileID), mode: .mainBrowser)
-			)))
+				var organization = state.workspace
+				organization.tabs.append(tab)
+				organization.spaces[spaceIndex].unpinnedTabs.append(tab.id)
+				do {
+					try organization.validate()
+				} catch {
+					return .none
+				}
+
+				state.publishAdditiveOrganization(organization)
+				return .merge(
+					.send(.delegate(.save(state.workspace))),
+					state.showNotificationTab(tab)
+				)
+			}
+
+			Pullback(\.event.notificationClicked) { state, click in
+				guard
+					!click.isHandled,
+					state.acceptsNotificationActivation,
+					state.workspace.profiles.ids.contains(click.profileID)
+				else { return .none }
+
+				let urls: (BrowserCore.Tab) -> URL? = { tab in
+					MainActor.assumeIsolated { engine.snapshot(tab.id)?.navigation.url }
+				}
+				if
+					let tab = state.notificationTab(for: click, currentURL: urls),
+					OrdinaryTabPresentation().canFocus(tab, state: state)
+				{
+					return state.showNotificationTab(tab)
+				}
+
+				// The site's tab was closed: open its origin in the notification's profile. With
+				// Settings' choice off, only when Chrome would: a page's own notification that outlived
+				// it. A service worker that answered nothing gets nothing, as in Chrome.
+				guard state.settings.general.notificationsOpenClosedSites || click.pageIsGone
+				else { return .none }
+
+				state.mediaSourceFocusRequest += 1
+				return .send(.routing(.ui(.routeURLs(
+					[click.origin],
+					override: .init(scope: .profile(click.profileID), mode: .mainBrowser)
+				))))
+			}
 		}
 	}
 }

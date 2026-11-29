@@ -4,7 +4,7 @@ Arx itself is licensed under the GNU General Public License, version 3 ([LICENSE
 
 ## Browser engine
 
-Arx's engine is the Helium browser for macOS, built from source with Arx's own patches (`Scripts/engine/`) into `Arx Framework.framework`. The pinned versions are in `Packages/engine/engine.lock.json`: helium-macos `da5fcc2`, Helium `a2d96a7`, Chromium 157.0.8103.78.
+Arx's engine is the Helium browser for macOS, built from source with Arx's own patches (`Scripts/engine/`) into `Arx Framework.framework`. The pinned versions are in `Packages/engine/engine.lock.json`: helium-macos `44872ef`, Helium `8998435`, Chromium 158.0.8127.88.
 
 - **Helium** (<https://github.com/imputnet/helium>, <https://github.com/imputnet/helium-macos>) by imput. Helium's own code and patches are licensed under the GNU General Public License, version 3. Helium's `LICENSE` and `LICENSE.ungoogled_chromium` files from both pinned repositories are kept unchanged in [Packages/engine/Licenses](Packages/engine/Licenses).
 - **ungoogled-chromium** (<https://github.com/ungoogled-software/ungoogled-chromium>). Code Helium takes unchanged from ungoogled-chromium stays under the BSD 3-Clause License: [Distribution/Licenses/ungoogled-chromium.txt](Distribution/Licenses/ungoogled-chromium.txt).
@@ -110,3 +110,18 @@ Reading mode reads a page's article with Mozilla Readability 0.6.0 (<https://git
 ## Arx Wordmark font
 
 `Packages/design-system/Sources/AppUI/Resources/Fonts/ArxWordmark-Regular.ttf` is a modified version of Comfortaa, renamed "Arx Wordmark", with its weight axis extended to 1000. Copyright 2011 The Comfortaa Project Authors (<https://github.com/alexeiva/comfortaa>), with Reserved Font Name "Comfortaa". It is licensed under the SIL Open Font License 1.1. The full licence ships beside the font as `ArxWordmark-OFL.txt` and is available at <https://openfontlicense.org>.
+
+## Logos in Settings › Arx › Acknowledgments
+
+Settings › Arx › Acknowledgments names the products and projects that inspired or enabled Arx, and shows their logos beside their names. The files are in `Packages/design-system/Sources/AppUI/Resources/Images.xcassets/acknowledgment.*`. Vector marks are converted from their owners' SVG files to PDF with `rsvg-convert`, which keeps their shapes and colours; the rest are unchanged except where noted. Each logo belongs to its owner and is used only to name that project; it doesn't mean the project endorses Arx or is affiliated with it. An entry without a logo would show the first letter of its name.
+
+- **Arc**: `arc-favicon.png`, the site icon <https://arc.net> declares (<https://arc.net/favicon.png>, 32 × 32 pixels), by The Browser Company.
+- **Craft**: `craft_logo_black.pdf`, from `craft_logo_black.svg` in Craft's logo pack (<https://www.craft.do/brand>). The file is black; Arx draws it in the label colour of each appearance, black on light and white on dark, as Craft's own black and white files are.
+- **Raycast**: `raycast-logo-light.pdf` and `raycast-logo-dark.pdf`, from the Raycast logo files on Raycast's press page (<https://www.raycast.com/press>), each on the background it's drawn for.
+- **Radian**: `radian-app-icon.png`, Radian's app icon (512 × 512 pixels, on its own rounded square), by Lustral Studio AB (<https://radian.to>), supplied by the Arx maintainer.
+- **Yab**: `yab-icon.png`, Yab's icon (320 × 320 pixels), by Serafim Korablev (<https://yetanotherbrowser.com>), supplied by the Arx maintainer.
+- **Chromium**: `chromium-apple-touch-icon.png`, the touch icon <https://www.chromium.org> serves (<https://www.chromium.org/apple-touch-icon.png>, 288 × 288 pixels, its logo on a white square; the site declares no icon of its own and its `favicon.ico` is smaller), by The Chromium Authors. The site licenses its page content under the Creative Commons Attribution 2.5 licence except where noted; the same logo ships in Chromium's source under the BSD 3-Clause License ([Distribution/Licenses/chromium.txt](Distribution/Licenses/chromium.txt)).
+- **Point-Free**: `pointfree-apple-touch-icon.png`, the site icon <https://www.pointfree.co> declares (<https://d3rccdn33rt8ze.cloudfront.net/favicons/apple-touch-icon.png>, 180 × 180 pixels), shown for Point-Free and for its Composable Architecture.
+- **Helium**: `helium-logo-dark.pdf` and `helium-logo-light.pdf`, from the Helium logo by imput in Helium's brand kit (<https://helium.computer/brand>), the dark logo on light backgrounds and the light one on dark, as the kit asks.
+- **Ardia**: `ardia-mark-colour.pdf`, from the Ardia mark on Ardia's press page (<https://ardia.dev/press>; also `apps/site/src/assets/ardia-mark.svg` in <https://github.com/ardia-browser/ardia>), not redrawn, recoloured or stretched, as the page asks.
+- **Orbit Browser**: `orbit-mark-dark.png`, Orbit Browser's pixel-art mark (764 × 558 pixels; <https://browsewithorbit.com>, <https://github.com/emilnator/orbit>), supplied by the Arx maintainer, shown on dark backgrounds; `orbit-mark-light.png` is the same image with its colours inverted, for light backgrounds.

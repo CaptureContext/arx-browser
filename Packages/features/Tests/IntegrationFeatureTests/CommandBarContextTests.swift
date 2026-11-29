@@ -26,12 +26,12 @@ extension IntegrationFeatureTests {
 		}
 		await store.send(.main(.ui(.openCommand(.newTab)))).finish()
 		await store.send(.main(.commandBar(.ui(.queryChanged("https://private-query.example"))))).finish()
-		await store.send(.settings(.delegate(.changeOrganization(.updateSpace(
+		await store.send(.settings(.organization(.delegate(.changeOrganization(.updateSpace(
 			source.id,
 			profileID: organization.profiles[1].id,
 			name: source.name,
 			icon: .stack
-		))))).finish()
+		)))))).finish()
 		let before = store.workspace
 		await store.send(.main(.commandBar(.ui(.selected("destination"))))).finish()
 		expectNoDifference(store.workspace, before)
@@ -56,12 +56,12 @@ extension IntegrationFeatureTests {
 		case "space":
 			resultID = target.rawValue.uuidString
 			await store.send(.main(.commandBar(.ui(.queryChanged(organization.spaces[1].name))))).finish()
-			await store.send(.settings(.delegate(.changeOrganization(.updateSpace(
+			await store.send(.settings(.organization(.delegate(.changeOrganization(.updateSpace(
 				target,
 				profileID: organization.profiles[1].id,
 				name: organization.spaces[1].name,
 				icon: .stack
-			))))).finish()
+			)))))).finish()
 
 		default:
 			let item: SavedItem

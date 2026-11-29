@@ -26,7 +26,8 @@ extension AppFeature {
 
 extension AppFeature.State {
 	internal func commandTarget(in id: UUID) -> AppFeature.CommandTarget {
-		if let peek = peeks.first(where: { $0.source.windowID == id }) { return .peek(peek.id) }
+		// A Peek handing its page to its tab is no longer in front (29 Nov 2026).
+		if let peek = peeks.first(where: { $0.source.windowID == id && !$0.isHidden && !$0.isYielding }) { return .peek(peek.id) }
 		return .window(id, paneID: commandPaneID(in: id))
 	}
 
@@ -83,8 +84,8 @@ extension AppFeature.State {
 				developerModeEnabled: settings.general.developerModeEnabled,
 				isReading: peek.viewer.reader != nil,
 				usesWebKit: peek.viewer.navigation.engine == .webKit,
-				// Content blocking keeps what Hide Element hides (DEV-1298).
-				canHideElements: hideElementEnabled && settings.general.blocksContent,
+				// Hide Element's feature flag (DEV-1019).
+				canHideElements: hideElementEnabled,
 				// The page's address, as the proxy link commands copy it (DEV-1262).
 				canProxyLink: LinkTransformer.proxies(
 					peek.viewer.navigation.url ?? peek.tab.restoration.url,
@@ -93,16 +94,15 @@ extension AppFeature.State {
 			)
 
 		case let .window(id, paneID):
-			guard !peeks.contains(where: { $0.source.windowID == id }) else { return nil }
+			guard !peeks.contains(where: { $0.source.windowID == id && !$0.isHidden && !$0.isYielding }) else { return nil }
 
 			// Browser windows build their own context; Reopen Closed Window is the app's (DEV-908).
 			func reopening(_ value: BrowserCommandContext?) -> BrowserCommandContext? {
 				guard var value else { return nil }
 				value.canReopenClosedWindow = canReopenClosedWindow
 
-				// Hide Element is uBlock's picker, so it needs content blocking on, and its feature
-				// flag while the picker is proven (DEV-1019).
-				value.canHideElements = hideElementEnabled && settings.general.blocksContent
+				// Hide Element's feature flag (DEV-1019).
+				value.canHideElements = hideElementEnabled
 				return value
 			}
 			if id == main.id, windowIsOpen {
@@ -115,8 +115,8 @@ extension AppFeature.State {
 			}
 			guard paneID == nil, var little = littleWindows[id: id]?.commandContext else { return nil }
 
-			// Content blocking keeps what Hide Element hides (DEV-1298).
-			little.canHideElements = hideElementEnabled && settings.general.blocksContent
+			// Hide Element's feature flag (DEV-1019).
+			little.canHideElements = hideElementEnabled
 			return available(little)
 		}
 	}
@@ -132,9 +132,8 @@ internal struct CommandRouting {
 
 	internal init() {}
 
-	/// Hide Element on `target`'s page (DEV-1298): Arx's own mode where its feature flag is on and
-	/// the engine has it, outlined in the mode's red, else uBlock's picker (DEV-1019). Again on a
-	/// page in the mode, it's Done.
+	/// Hide Element on `target`'s page (DEV-1298): Arx's own mode, outlined in the mode's red, on a
+	/// Chromium or WebKit page alike (DEV-1019). Again on a page in the mode, it's Done.
 	private func hideElement(
 		on target: AppFeature.CommandTarget,
 		state: inout AppFeature.State
@@ -149,17 +148,14 @@ internal struct CommandRouting {
 			return .send(.hideElementSessions(.element(id: tab.id, action: .ui(.done))))
 		}
 
-		let ownMode = state.elementPickerEnabled && MainActor.assumeIsolated { [engine] in engine.elementPickerIsAvailable() }
 		guard
-			ownMode,
+			MainActor.assumeIsolated({ [engine] in engine.elementHidingIsAvailable() }),
 			let url = page.item.navigation.url ?? Optional(tab.restoration.url),
 			let host = url.host(),
 			["http", "https"].contains(url.scheme?.lowercased())
-		else {
-			return .run { [engine] _ in _ = await engine.startElementPicker(tab.id) }
-		}
+		else { return .none }
 
-		// uBlock names an IPv6 site with its brackets, as the site menu does.
+		// An IPv6 site goes in brackets, as the site menu and the saved lines name it.
 		let site = host.contains(":") ? "[\(host.lowercased())]" : host.lowercased()
 		state.hideElementSessions.append(.init(id: tab.id, site: site))
 		let red = ChromeAccent.Preset.red.accent.rgb
@@ -174,46 +170,32 @@ internal struct CommandRouting {
 				return .none
 
 			case let .element(id, .delegate(.unavailable)):
-				// A page Arx's mode can't run on, such as a site with blocking off, gets uBlock's
-				// picker, which refuses as before where nothing picked would apply.
+				// A page the picker can't run on: nothing opens.
 				state.hideElementSessions.remove(id: id)
-				return .run { [engine] _ in _ = await engine.startElementPicker(id) }
+				return .none
 
 			default:
 				return .none
 			}
 		}
 
-		Pullback(\.main.delegate.command) { state, command in
-			.send(.ui(.command(command, .window(state.main.id, paneID: state.main.viewer.activePaneID))))
+		// The main window's pane is its viewer's even while the window is closed.
+		WindowDelegate(\.command) { state, windowID, command in
+			let paneID: UUID? = windowID == state.main.id
+				? state.main.viewer.activePaneID
+				: state.commandPaneID(in: windowID)
+			return .send(.ui(.command(command, .window(windowID, paneID: paneID))))
 		}
 
-		Pullback(\.main.delegate.commandFromPane) { state, value in
+		WindowDelegate(\.commandFromPane) { _, windowID, value in
 			let (command, paneID, origin) = value
 			let source = origin.map(AppFeature.CommandSource.main)
-			return .send(.ui(.command(command, .window(state.main.id, paneID: paneID), source: source)))
+			return .send(.ui(.command(command, .window(windowID, paneID: paneID), source: source)))
 		}
 
-		Pullback(\.main.delegate.deviceCaptureFromPane) { state, value in
+		WindowDelegate(\.deviceCaptureFromPane) { _, windowID, value in
 			let (style, paneID) = value
-			return .send(.ui(.captureDevice(.window(state.main.id, paneID: paneID), style)))
-		}
-
-		Pullback(\.windows) { state, action in
-			switch action {
-			case let .element(id, .delegate(.command(command))):
-				return .send(.ui(.command(command, .window(id, paneID: state.commandPaneID(in: id)))))
-
-			case let .element(id, .delegate(.commandFromPane(command, paneID, origin))):
-				let source = origin.map(AppFeature.CommandSource.main)
-				return .send(.ui(.command(command, .window(id, paneID: paneID), source: source)))
-
-			case let .element(id, .delegate(.deviceCaptureFromPane(style, paneID))):
-				return .send(.ui(.captureDevice(.window(id, paneID: paneID), style)))
-
-			default:
-				return .none
-			}
+			return .send(.capture(.ui(.captureDevice(.window(windowID, paneID: paneID), style))))
 		}
 
 		Pullback(\.littleWindows) { _, action in
@@ -234,378 +216,385 @@ internal struct CommandRouting {
 			return .send(action)
 		}
 
-		Pullback(\.ui.tabSwitcher) { state, value in
-			let (action, windowID) = value
-			let isOpen = windowID == state.main.id ? state.windowIsOpen : state.windows[id: windowID] != nil
-			guard isOpen, !state.shouldQuit else { return .none }
-			return state.send(.ui(.tabSwitcher(action)), to: windowID)
-		}
-
-		Pullback(\.ui.command) { state, value in
-			let (command, target, source) = value
-			guard source == nil || source?.matches(state, target: target) == true else { return .none }
-
-			// While Page PiP's address is being edited, ⌘K and Copy URL act on its bar (DEV-1124).
-			if let action = state.pagePictureInPictureAddressBarAction(for: command, target: target) {
-				return .send(.pagePictureInPictureCommandBar(action))
+		CombineReducers(filter: \.ui) {
+			Pullback(\.ui.tabSwitcher) { state, value in
+				let (action, windowID) = value
+				let isOpen = windowID == state.main.id ? state.windowIsOpen : state.windows[id: windowID] != nil
+				guard isOpen, !state.shouldQuit else { return .none }
+				return state.send(.ui(.tabSwitcher(action)), to: windowID)
 			}
 
-			// While Page PiP is key, ⌘1–9 move its tab to that space (DEV-1184).
-			if let action = state.pagePictureInPictureSpaceShortcut(for: command, target: target) {
-				return .send(action)
-			}
-			guard let context = state.commandContext(for: target), command.isEnabled(in: context)
-			else { return .none }
+			Pullback(\.ui.command) { state, value in
+				let (command, target, source) = value
+				guard source == nil || source?.matches(state, target: target) == true else { return .none }
 
-			switch command {
-			case .openFocusedLinkInPeek:
-				guard let tabID = state.focusedLinkSourceTab(for: target) else { return .none }
-				return .run { [engine] send in
-					guard let link = await engine.focusedLink(tabID) else { return }
-					await send(.event(.focusedLinkRead(link)))
+				// While Page PiP's address is being edited, ⌘K and Copy URL act on its bar (DEV-1124).
+				if let action = state.pagePictureInPictureAddressBarAction(for: command, target: target) {
+					return .send(.pagePictureInPictureCommandBar(action))
 				}
 
-			case .routeCurrentURL:
-				guard let candidate = state.routePreviewCandidate(for: target) else { return .none }
-				return .send(.routePreview(.ui(.present(candidate))))
-
-			case .captureViewport, .captureRegion:
-				guard let source = state.captureSource(for: target) else { return .none }
-				return .send(.ui(.capturePage(target, source: source, region: command == .captureRegion)))
-
-			case .reopenClosedWindow:
-				return .send(.ui(.reopenClosedWindow(nil)))
-
-			case .media:
-				let source: UUID? = switch target {
-				case let .window(id, _): id
-				case let .peek(id): state.peeks[id: id]?.source.windowID
-				default: nil
+				// While Page PiP is key, ⌘1–9 move its tab to that space (DEV-1184).
+				if let action = state.pagePictureInPictureSpaceShortcut(for: command, target: target) {
+					return .send(action)
 				}
-				return .send(.ui(.openMediaLibrary(source)))
+				guard let context = state.commandContext(for: target), command.isEnabled(in: context)
+				else { return .none }
 
-			case .closeWindow:
-				switch target {
-				case .settings: return .send(.ui(.closeSettings))
-				case .onboarding: return .send(.ui(.closeOnboarding))
-				case .downloads: return .send(.downloads(.ui(.dismissed)))
-				case .taskManager: return .send(.taskManager(.ui(.dismissed)))
-				case let .peek(id):
-					guard let host = state.peeks[id: id]?.source.windowID else { return .none }
-
-					// Pages with unsaved input are asked first (DEV-1107).
-					return .send(.ui(.requestCloseWindow(host)))
-				case let .window(id, _):
-					if state.littleWindows[id: id] != nil {
-						return .send(.littleWindows(.element(id: id, action: .ui(.close))))
+				switch command {
+				case .openFocusedLinkInPeek:
+					guard let tabID = state.focusedLinkSourceTab(for: target) else { return .none }
+					return .run { [engine] send in
+						guard let link = await engine.focusedLink(tabID) else { return }
+						await send(.event(.focusedLinkRead(link)))
 					}
-					return .send(.ui(.requestCloseWindow(id)))
-				case .application: return .none
-				}
 
-			case .closeTab where target == .settings:
-				return .send(.ui(.closeSettings))
+				case .routeCurrentURL:
+					guard let candidate = state.routePreviewCandidate(for: target) else { return .none }
+					return .send(.routePreview(.ui(.present(candidate))))
 
-			case .closeTab where target == .onboarding:
-				return .send(.ui(.closeOnboarding))
+				case .captureViewport, .captureRegion:
+					guard let source = state.captureSource(for: target) else { return .none }
+					return .send(.capture(.ui(.capturePage(target, source: source, region: command == .captureRegion))))
 
-			case .closeTab where target == .downloads:
-				return .send(.downloads(.ui(.dismissed)))
+				case .reopenClosedWindow:
+					return .send(.ui(.reopenClosedWindow(nil)))
 
-			case .closeTab where target == .taskManager:
-				return .send(.taskManager(.ui(.dismissed)))
+				case .media:
+					let source: UUID? = switch target {
+					case let .window(id, _): id
+					case let .peek(id): state.peeks[id: id]?.source.windowID
+					default: nil
+					}
+					return .send(.appMedia(.ui(.openMediaLibrary(source))))
 
-			case .downloads:
-				let source: UUID? = switch target {
-				case let .window(id, _): id
-				case let .peek(id): state.peeks[id: id]?.source.windowID
-				default: nil
-				}
-				return .send(.ui(.openDownloads(source)))
+				case .closeWindow:
+					switch target {
+					case .settings: return .send(.ui(.closeSettings))
+					case .onboarding: return .send(.onboardingHost(.ui(.closeOnboarding)))
+					case .downloads: return .send(.downloads(.ui(.dismissed)))
+					case .taskManager: return .send(.taskManager(.ui(.dismissed)))
+					case let .peek(id):
+						guard let host = state.peeks[id: id]?.source.windowID else { return .none }
 
-			case .settings:
-				return .send(.ui(.openSettings))
+						// Pages with unsaved input are asked first (DEV-1107).
+						return .send(.ui(.requestCloseWindow(host)))
+					case let .window(id, _):
+						if state.littleWindows[id: id] != nil {
+							return .send(.littleWindows(.element(id: id, action: .ui(.close))))
+						}
+						return .send(.ui(.requestCloseWindow(id)))
+					case .application: return .none
+					}
 
-			case .taskManager:
-				return .send(.taskManager(.ui(.present)))
+				case .closeTab where target == .settings:
+					return .send(.ui(.closeSettings))
 
-			case .sendFeedback:
-				return .send(.ui(.sendFeedback(state.feedbackHost(for: target))))
+				case .closeTab where target == .onboarding:
+					return .send(.onboardingHost(.ui(.closeOnboarding)))
 
-			case .extensions:
-				guard case let .window(id, _) = target, let profileID = state.windowProfileID(id)
-				else { return .none }
-				return .send(.ui(.openExtensions(profileID)))
+				case .closeTab where target == .downloads:
+					return .send(.downloads(.ui(.dismissed)))
 
-			case .chromeWebStore:
-				guard case let .window(id, _) = target, let profileID = state.windowProfileID(id)
-				else { return .none }
-				return .send(.openWebstore(profileID))
+				case .closeTab where target == .taskManager:
+					return .send(.taskManager(.ui(.dismissed)))
 
-			case .onboarding:
-				return .send(.ui(.openOnboarding))
+				case .downloads:
+					let source: UUID? = switch target {
+					case let .window(id, _): id
+					case let .peek(id): state.peeks[id: id]?.source.windowID
+					default: nil
+					}
+					return .send(.appDownloads(.ui(.openDownloads(source))))
 
-			case .newWindow:
-				return .send(.ui(.newWindow))
+				case .settings:
+					return .send(.ui(.openSettings))
 
-			case .newPrivateWindow:
-				return .send(.ui(.newPrivateWindow))
+				case .taskManager:
+					return .send(.taskManager(.ui(.present)))
 
-			case .littleArx:
-				let space: Space.ID? = switch target {
-				case let .window(id, _) where id == state.main.id:
-					state.main.sidebar.spaceID
+				case .sendFeedback:
+					return .send(.ui(.sendFeedback(state.feedbackHost(for: target))))
 
-				case let .window(id, _):
-					state.windows[id: id]?.sidebar.spaceID ?? state.littleWindows[id: id]?.spaceID
+				case .extensions:
+					guard case let .window(id, _) = target, let profileID = state.windowProfileID(id)
+					else { return .none }
+					return .send(.extensions(.ui(.openExtensions(profileID))))
 
-				case let .peek(id):
-					state.peeks[id: id]?.source.spaceID
+				case .chromeWebStore:
+					guard case let .window(id, _) = target, let profileID = state.windowProfileID(id)
+					else { return .none }
+					return .send(.openWebstore(profileID))
+
+				case .onboarding:
+					return .send(.onboardingHost(.ui(.openOnboarding)))
+
+				case .newWindow:
+					return .send(.ui(.newWindow))
+
+				case .newPrivateWindow:
+					return .send(.privateWindows(.ui(.newPrivateWindow)))
+
+				case .littleArx:
+					let space: Space.ID? = switch target {
+					case let .window(id, _) where id == state.main.id:
+						state.main.sidebar.spaceID
+
+					case let .window(id, _):
+						state.windows[id: id]?.sidebar.spaceID ?? state.littleWindows[id: id]?.spaceID
+
+					case let .peek(id):
+						state.peeks[id: id]?.source.spaceID
+
+					default:
+						nil
+					}
+					return .send(.littleArx(.ui(.openLittleArx(space))))
+
+				case .quit:
+					return .send(.quit(.ui(.confirmQuit)))
+
+				case .pageSetup:
+					return .send(.pageMenus(.ui(.pageSetup)))
+
+				case .pagePictureInPicture:
+					// Little Arx turns itself into Page PiP, and back (DEV-1112).
+					if case let .window(id, _) = target, let little = state.littleWindows[id: id] {
+						guard !little.isCommandOnly, little.viewer.tab?.isChat != true else { return .none }
+
+						let entering = !little.isPictureInPicture
+
+						// A page can't fill the screen and float at once.
+						if entering, state.pageFullScreen?.windowID == id { state.pageFullScreen = nil }
+						return .send(.littleWindows(.element(id: id, action: .ui(.setPictureInPicture(entering)))))
+					}
+					guard let tabID = state.pagePictureInPictureTab(for: target) else { return .none }
+
+					// The command brings a floating page back, and floats any other.
+					let floats = state.pagePictureInPicture?.tabID == tabID
+					return .send(.pictureInPicture(.ui(
+						floats ? .closePagePictureInPicture(focusesTab: true) : .openPagePictureInPicture(tabID)
+					)))
+
+				case .mediaPictureInPicture:
+					guard
+						let tabID = state.mediaPictureInPictureTab(for: target),
+						let source = state.presentableMedia(of: tabID)
+					else { return .none }
+
+					return .send(.media(.ui(.perform(source.id, .enterPictureInPicture))))
+
+				case .darkPage:
+					guard let change = state.toggleDarkPage(for: target) else { return .none }
+					return .send(.settings(.organization(.delegate(.changeOrganization(change)))))
+
+				case .castTab:
+					guard let request = state.castTab(for: target) else { return .none }
+					return .send(.cast(.open(request.tabID, windowID: request.windowID)))
+
+				// Hide Element (DEV-1019) on the page of the pane, Peek or Little Arx it came from, from the
+				// menu, its keys, the command bar or the site menu alike: Arx's own mode, in Chromium
+				// and WebKit pages (DEV-1201, DEV-1298). Again on a page in the mode, it's Done.
+				case .hideElement:
+					return hideElement(on: target, state: &state)
+
+				case .printPage, .savePageAs:
+					guard let source = state.captureSource(for: target) else { return .none }
+					return .send(.pageMenus(.ui(command == .printPage ? .printPage(source) : .savePage(source))))
+
+				case .openFile:
+					// The focused Peek opens as a tab, as its Open as Tab button does.
+					if case let .peek(id) = target {
+						return .send(.peeks(.element(id: id, action: .ui(.promote(.tab)))))
+					}
+					guard case let .window(id, _) = target else { return .none }
+					return .send(.pageMenus(.ui(.openFile(id))))
 
 				default:
-					nil
+					break
 				}
-				return .send(.ui(.openLittleArx(space)))
 
-			case .quit:
-				return .send(.ui(.confirmQuit))
+				if case let .peek(id) = target {
+					guard let peek = state.peeks[id: id] else { return .none }
 
-			case .pageSetup:
-				return .send(.ui(.pageSetup))
+					let navigation = peek.viewer.navigation
+					let item = LinkCopyItem(
+						title: navigation.title.isEmpty ? peek.tab.displayTitle : navigation.title,
+						url: navigation.url ?? peek.tab.restoration.url
+					)
+					if let mode = command.linkMode {
+						return .send(.linkActions(.ui(.copyLinks(mode, items: [item], sourceWindowID: peek.source.windowID))))
+					}
+					if command == .shareProxyLink {
+						return .send(.linkActions(.ui(.shareProxyLinks(items: [item], sourceWindowID: peek.source.windowID))))
+					}
+					if command == .sharePage {
+						return .send(.sharePage(item, sourceWindowID: peek.source.windowID))
+					}
 
-			case .pagePictureInPicture:
-				// Little Arx turns itself into Page PiP, and back (DEV-1112).
-				if case let .window(id, _) = target, let little = state.littleWindows[id: id] {
-					guard !little.isCommandOnly, little.viewer.tab?.isChat != true else { return .none }
+					let action: PeekFeature.Action
+					switch command {
+					case .address:
+						action = .ui(.focusLocation)
 
-					let entering = !little.isPictureInPicture
+					case .closeTab:
+						action = .ui(.close)
 
-					// A page can't fill the screen and float at once.
-					if entering, state.pageFullScreen?.windowID == id { state.pageFullScreen = nil }
-					return .send(.littleWindows(.element(id: id, action: .ui(.setPictureInPicture(entering)))))
+					case .goBack, .goForward, .reload, .clearCacheAndReload, .reloadBypassingCache,
+						.zoomIn, .zoomOut, .actualSize, .developerTools, .inspectElement, .javaScriptConsole, .stopLoading:
+						guard let engineCommand = command.engineCommand else { return .none }
+						action = .viewer(.ui(.command(engineCommand)))
+
+					case .findInPage, .findNext, .findPrevious:
+						guard let find = command.findAction else { return .none }
+						action = .viewer(.ui(find))
+
+					case .readingMode:
+						guard let reader = command.readerAction else { return .none }
+						action = .viewer(.ui(reader))
+
+					default:
+						return .none
+					}
+					return .send(.peeks(.element(id: id, action: action)))
 				}
-				guard let tabID = state.pagePictureInPictureTab(for: target) else { return .none }
 
-				// The command brings a floating page back, and floats any other.
-				let floats = state.pagePictureInPicture?.tabID == tabID
-				return .send(.ui(floats ? .closePagePictureInPicture(focusesTab: true) : .openPagePictureInPicture(tabID)))
+				let id: UUID
+				let paneID: UUID?
+				if case let .window(windowID, originPaneID) = target {
+					id = windowID
+					paneID = originPaneID ?? state.commandPaneID(in: windowID)
+				} else {
+					guard [.newTab, .address, .commandBar].contains(command) else { return .none }
 
-			case .mediaPictureInPicture:
-				guard
-					let tabID = state.mediaPictureInPictureTab(for: target),
-					let source = state.presentableMedia(of: tabID)
-				else { return .none }
+					// These open the main window, which launch onboarding holds back (DEV-838).
+					guard !state.mainWindowWaitsForOnboarding else {
+						state.bringOnboardingForward()
+						return .none
+					}
 
-				return .send(.media(.ui(.perform(source.id, .enterPictureInPicture))))
+					return .concatenate(
+						.send(.ui(.openWindow)),
+						.send(.ui(.command(command, .window(state.main.id))))
+					)
+				}
 
-			case .darkPage:
-				guard let change = state.toggleDarkPage(for: target) else { return .none }
-				return .send(.settings(.delegate(.changeOrganization(change))))
+				// Over an open command bar, Copy URL copies the highlighted result's address (DEV-810).
+				if command == .copyURL, let action = state.commandBarCopiesURL(in: id) {
+					return .send(action)
+				}
 
-			case .castTab:
-				guard let request = state.castTab(for: target) else { return .none }
-				return .send(.cast(.open(request.tabID, windowID: request.windowID)))
-
-			// Hide Element (DEV-1019) on the page of the pane, Peek or Little Arx it came from, from the
-			// menu, its keys, the command bar or the site menu alike: Arx's own mode, where its
-			// feature flag is on and the engine has it (DEV-1201, DEV-1298), else uBlock's picker.
-			// Again on a page in the mode, it's Done.
-			case .hideElement:
-				return hideElement(on: target, state: &state)
-
-			case .printPage, .savePageAs:
-				guard let source = state.captureSource(for: target) else { return .none }
-				return .send(.ui(command == .printPage ? .printPage(source) : .savePage(source)))
-
-			case .openFile:
-				guard case let .window(id, _) = target else { return .none }
-				return .send(.ui(.openFile(id)))
-
-			default:
-				break
-			}
-
-			if case let .peek(id) = target {
-				guard let peek = state.peeks[id: id] else { return .none }
-
-				let navigation = peek.viewer.navigation
-				let item = LinkCopyItem(
-					title: navigation.title.isEmpty ? peek.tab.displayTitle : navigation.title,
-					url: navigation.url ?? peek.tab.restoration.url
-				)
+				// Link items are captured from the originating host, never a later focused host.
 				if let mode = command.linkMode {
-					return .send(.ui(.copyLinks(mode, items: [item], sourceWindowID: peek.source.windowID)))
+					guard let item = state.linkItems(in: id, paneID: paneID).first else { return .none }
+					return .send(.linkActions(.ui(.copyLinks(mode, items: [item], sourceWindowID: id, sourcePaneID: paneID))))
 				}
 				if command == .shareProxyLink {
-					return .send(.ui(.shareProxyLinks(items: [item], sourceWindowID: peek.source.windowID)))
+					guard let item = state.linkItems(in: id, paneID: paneID).first else { return .none }
+					return .send(.linkActions(.ui(.shareProxyLinks(items: [item], sourceWindowID: id, sourcePaneID: paneID))))
 				}
+
+				// Share… shares the page's own address with its title (DEV-818).
 				if command == .sharePage {
-					return .send(.sharePage(item, sourceWindowID: peek.source.windowID))
+					guard let item = state.linkItems(in: id, paneID: paneID).first else { return .none }
+					return .send(.sharePage(item, sourceWindowID: id))
 				}
 
-				let action: PeekFeature.Action
+				if case let .little(origin) = source {
+					return .send(.littleWindows(.element(id: id, action: .dispatchCommand(command, source: origin))))
+				}
+				if case let .main(origin) = source, let paneID {
+					let action = MainFeature.Action.dispatchCommand(command, paneID, source: origin)
+					return id == state.main.id ? .send(.main(action)) : .send(.windows(.element(id: id, action: action)))
+				}
+
+				if state.littleWindows[id: id] != nil {
+					switch command {
+					case .newTab:
+						return .send(.littleWindows(.element(id: id, action: .ui(.openCommand(.newTab)))))
+
+					case .address:
+						return .send(.littleWindows(.element(id: id, action: .ui(.openCommand(.currentTab)))))
+
+					case .commandBar:
+						// Over an open bar, ⌘K shows or hides the highlighted result's actions (DEV-810).
+						let action: LittleArxFeature.Action = state.littleWindows[id: id]?.commandBar.isPresented == true
+						? .commandBar(.ui(.actionsToggled))
+						: .ui(.openCommand(.commands))
+						return .send(.littleWindows(.element(id: id, action: action)))
+
+					case .closeTab:
+						return .send(.littleWindows(.element(id: id, action: .ui(.close))))
+
+					case .copyURL:
+						return .send(.littleWindows(.element(id: id, action: .ui(.copyURL))))
+
+					case .goBack, .goForward, .reload, .clearCacheAndReload, .reloadBypassingCache,
+						.zoomIn, .zoomOut, .actualSize, .developerTools, .inspectElement, .javaScriptConsole, .stopLoading:
+						guard let engineCommand = command.engineCommand else { return .none }
+						return .send(.littleWindows(.element(id: id, action: .viewer(.ui(.command(engineCommand))))))
+
+					case .findInPage, .findNext, .findPrevious:
+						guard let find = command.findAction else { return .none }
+						return .send(.littleWindows(.element(id: id, action: .viewer(.ui(find)))))
+
+					case .readingMode:
+						guard let reader = command.readerAction else { return .none }
+						return .send(.littleWindows(.element(id: id, action: .viewer(.ui(reader)))))
+
+					default:
+						return .none
+					}
+				}
+
+				guard let paneID else { return .none }
+
+				// Translate Page acts on the pane's tab in the app, where translations live (DEV-904).
+				// Private windows translate with the `ARX_TRANSLATE` feature flag (DEV-996).
+				if command == .translatePage {
+					let window = id == state.main.id ? state.main : state.windows[id: id]
+					guard
+						let window,
+						!window.isPrivate || state.translationFeatureFlag,
+						let tab = window.viewer.panes[id: paneID]?.item.tab ?? window.viewer.item.tab
+					else { return .none }
+
+					return .send(.translation(.toggle(tab.id)))
+				}
+
+				let action: MainFeature.Action
 				switch command {
-				case .address:
-					action = .ui(.focusLocation)
+				case .newTab, .address, .commandBar, .closeTab, .copyURL, .duplicateTab, .pinTab,
+					.archiveSelectedTabs, .findInPage, .findNext, .findPrevious, .goBack, .goForward, .reload,
+					.clearCacheAndReload, .reloadBypassingCache, .zoomIn, .zoomOut, .actualSize, .developerTools,
+					.inspectElement, .javaScriptConsole, .newSplit, .focusOtherPane,
+					.closePane, .swapPanes, .toggleSplitOrientation, .stopLoading, .viewSource, .readingMode:
+					action = .panes(.ui(.paneCommand(command, paneID)))
 
-				case .closeTab:
-					action = .ui(.close)
+				case .openArchive:
+					action = .tabArchiving(.ui(.openArchive))
 
-				case .goBack, .goForward, .reload, .clearCacheAndReload, .reloadBypassingCache,
-					.zoomIn, .zoomOut, .actualSize, .developerTools, .inspectElement, .javaScriptConsole, .stopLoading:
-					guard let engineCommand = command.engineCommand else { return .none }
-					action = .viewer(.ui(.command(engineCommand)))
+				case .reopenLastClosedTab:
+					action = .tabArchiving(.ui(.reopenLastClosedTab))
 
-				case .findInPage, .findNext, .findPrevious:
-					guard let find = command.findAction else { return .none }
-					action = .viewer(.ui(find))
+				case .newFolder:
+					action = .sidebar(.ui(.sidebar(.newFolder(nil))))
 
-				case .readingMode:
-					guard let reader = command.readerAction else { return .none }
-					action = .viewer(.ui(reader))
+				case .undoOrganization:
+					action = .sidebar(.ui(.undo))
+
+				case .toggleSidebar:
+					// Over a page in full screen, ⌘S shows the sidebar beside it instead (DEV-991).
+					guard state.pageFullScreen?.windowID != id else { return .none }
+
+					action = .sidebar(.ui(.sidebar(.toggleSidebar)))
 
 				default:
-					return .none
+					let window = id == state.main.id ? state.main : state.windows[id: id]
+					guard let organization = window?.organizationAction(for: command) else { return .none }
+					action = organization
 				}
-				return .send(.peeks(.element(id: id, action: action)))
-			}
-
-			let id: UUID
-			let paneID: UUID?
-			if case let .window(windowID, originPaneID) = target {
-				id = windowID
-				paneID = originPaneID ?? state.commandPaneID(in: windowID)
-			} else {
-				guard [.newTab, .address, .commandBar].contains(command) else { return .none }
-
-				// These open the main window, which launch onboarding holds back (DEV-838).
-				guard !state.mainWindowWaitsForOnboarding else {
-					state.bringOnboardingForward()
-					return .none
-				}
-
-				return .concatenate(
-					.send(.ui(.openWindow)),
-					.send(.ui(.command(command, .window(state.main.id))))
-				)
-			}
-
-			// Over an open command bar, Copy URL copies the highlighted result's address (DEV-810).
-			if command == .copyURL, let action = state.commandBarCopiesURL(in: id) {
-				return .send(action)
-			}
-
-			// Link items are captured from the originating host, never a later focused host.
-			if let mode = command.linkMode {
-				guard let item = state.linkItems(in: id, paneID: paneID).first else { return .none }
-				return .send(.ui(.copyLinks(mode, items: [item], sourceWindowID: id, sourcePaneID: paneID)))
-			}
-			if command == .shareProxyLink {
-				guard let item = state.linkItems(in: id, paneID: paneID).first else { return .none }
-				return .send(.ui(.shareProxyLinks(items: [item], sourceWindowID: id, sourcePaneID: paneID)))
-			}
-
-			// Share… shares the page's own address with its title (DEV-818).
-			if command == .sharePage {
-				guard let item = state.linkItems(in: id, paneID: paneID).first else { return .none }
-				return .send(.sharePage(item, sourceWindowID: id))
-			}
-
-			if case let .little(origin) = source {
-				return .send(.littleWindows(.element(id: id, action: .dispatchCommand(command, source: origin))))
-			}
-			if case let .main(origin) = source, let paneID {
-				let action = MainFeature.Action.dispatchCommand(command, paneID, source: origin)
 				return id == state.main.id ? .send(.main(action)) : .send(.windows(.element(id: id, action: action)))
 			}
-
-			if state.littleWindows[id: id] != nil {
-				switch command {
-				case .newTab:
-					return .send(.littleWindows(.element(id: id, action: .ui(.openCommand(.newTab)))))
-
-				case .address:
-					return .send(.littleWindows(.element(id: id, action: .ui(.openCommand(.currentTab)))))
-
-				case .commandBar:
-					// Over an open bar, ⌘K shows or hides the highlighted result's actions (DEV-810).
-					let action: LittleArxFeature.Action = state.littleWindows[id: id]?.commandBar.isPresented == true
-					? .commandBar(.ui(.actionsToggled))
-					: .ui(.openCommand(.commands))
-					return .send(.littleWindows(.element(id: id, action: action)))
-
-				case .closeTab:
-					return .send(.littleWindows(.element(id: id, action: .ui(.close))))
-
-				case .copyURL:
-					return .send(.littleWindows(.element(id: id, action: .ui(.copyURL))))
-
-				case .goBack, .goForward, .reload, .clearCacheAndReload, .reloadBypassingCache,
-					.zoomIn, .zoomOut, .actualSize, .developerTools, .inspectElement, .javaScriptConsole, .stopLoading:
-					guard let engineCommand = command.engineCommand else { return .none }
-					return .send(.littleWindows(.element(id: id, action: .viewer(.ui(.command(engineCommand))))))
-
-				case .findInPage, .findNext, .findPrevious:
-					guard let find = command.findAction else { return .none }
-					return .send(.littleWindows(.element(id: id, action: .viewer(.ui(find)))))
-
-				case .readingMode:
-					guard let reader = command.readerAction else { return .none }
-					return .send(.littleWindows(.element(id: id, action: .viewer(.ui(reader)))))
-
-				default:
-					return .none
-				}
-			}
-
-			guard let paneID else { return .none }
-
-			// Translate Page acts on the pane's tab in the app, where translations live (DEV-904).
-			// Private windows translate with the `ARX_TRANSLATE` feature flag (DEV-996).
-			if command == .translatePage {
-				let window = id == state.main.id ? state.main : state.windows[id: id]
-				guard
-					let window,
-					!window.isPrivate || state.translationFeatureFlag,
-					let tab = window.viewer.panes[id: paneID]?.item.tab ?? window.viewer.item.tab
-				else { return .none }
-
-				return .send(.translation(.toggle(tab.id)))
-			}
-
-			let action: MainFeature.Action
-			switch command {
-			case .newTab, .address, .commandBar, .closeTab, .copyURL, .duplicateTab, .pinTab,
-				.archiveSelectedTabs, .findInPage, .findNext, .findPrevious, .goBack, .goForward, .reload,
-				.clearCacheAndReload, .reloadBypassingCache, .zoomIn, .zoomOut, .actualSize, .developerTools,
-				.inspectElement, .javaScriptConsole, .newSplit, .focusOtherPane,
-				.closePane, .swapPanes, .toggleSplitOrientation, .stopLoading, .viewSource, .readingMode:
-				action = .ui(.paneCommand(command, paneID))
-
-			case .openArchive:
-				action = .ui(.openArchive)
-
-			case .reopenLastClosedTab:
-				action = .ui(.reopenLastClosedTab)
-
-			case .newFolder:
-				action = .sidebar(.ui(.sidebar(.newFolder(nil))))
-
-			case .undoOrganization:
-				action = .sidebar(.ui(.undo))
-
-			case .toggleSidebar:
-				// Over a page in full screen, ⌘S shows the sidebar beside it instead (DEV-991).
-				guard state.pageFullScreen?.windowID != id else { return .none }
-
-				action = .sidebar(.ui(.sidebar(.toggleSidebar)))
-
-			default:
-				let window = id == state.main.id ? state.main : state.windows[id: id]
-				guard let organization = window?.organizationAction(for: command) else { return .none }
-				action = organization
-			}
-			return id == state.main.id ? .send(.main(action)) : .send(.windows(.element(id: id, action: action)))
 		}
 	}
 }

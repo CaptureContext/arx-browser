@@ -41,6 +41,10 @@ public struct LittleArxFeature {
 		/// The launcher's profile list, while it's open over the bar (DEV-1331).
 		public var profilePicker: ProfilePicker?
 
+		/// Incognito was chosen in the launcher's profile list (DEV-1329): what the bar opens goes to
+		/// a private Little Arx, and the bar offers nothing from any profile.
+		public var opensIncognito: Bool = false
+
 		/// The profiles the launcher's picker offers, in the workspace's order: those with a space
 		/// to open in (DEV-1331). Set by AppFeature when the launcher opens; a private Little Arx
 		/// has none.
@@ -179,6 +183,9 @@ public struct LittleArxFeature {
 			/// Esc in the list: closes it and leaves the bar open.
 			case profilePickerDismissed
 			case launcherProfileSelected(Profile.ID)
+
+			/// Incognito in the launcher's profile list (DEV-1329).
+			case launcherIncognitoSelected
 		}
 
 		@CasePathable
@@ -222,6 +229,14 @@ public struct LittleArxFeature {
 			/// The launcher's profile picker chose another profile (DEV-1331); AppFeature answers
 			/// with `useLauncherProfile`.
 			case launcherProfileRequested(Profile.ID)
+
+			/// An incognito launcher opens this address in a private Little Arx (DEV-1329), and
+			/// closes.
+			case openIncognito(URL)
+
+			/// An extension's popup chosen in the bar (DEV-1371), opened with no tab for this
+			/// window's profile.
+			case openExtensionPopup(Profile.ID, extensionID: String)
 		}
 
 		@CasePathable
@@ -233,6 +248,16 @@ public struct LittleArxFeature {
 
 	@Dependency(\.uuid)
 	private var uuid
+
+	@Dependency(\.commandBarExtensionRows)
+	private var extensionRows
+
+	/// The bar's rows: commands, and the profile's extensions' popups (DEV-1371).
+	private func extensionCandidates(_ state: State) -> [CommandBarFeature.Entry] {
+		let profile = state.extensionPopupProfileID
+		let rows = MainActor.assumeIsolated { [extensionRows] in profile.map(extensionRows.entries) ?? [] }
+		return state.commandCandidates + rows
+	}
 
 	public init() {}
 
@@ -253,14 +278,15 @@ public struct LittleArxFeature {
 	}
 
 	public var body: some ReducerOf<Self> {
-		Pullback(\.viewer) { state, action in
+		// The viewer's reducer is built with the body rather than on every action.
+		Pullback(\.viewer) { [viewer = ViewerItemFeature().cached()] state, action in
 			if state.peekID != nil, case .ui = action { return .none }
-			return ViewerItemFeature()
+			return viewer
 				._reduce(into: &state.viewer, action: action)
 				.map(Action.viewer)
 		}
 
-		Scope(state: \.commandBar, action: \.commandBar) { CommandBarFeature() }
+		Scope(state: \.commandBar, action: \.commandBar) { CommandBarFeature().cached() }
 
 		Pullback(\.ui.task) { state in
 			guard state.peekID == nil else { return .none }
@@ -313,9 +339,33 @@ public struct LittleArxFeature {
 
 			state.profilePicker = nil
 			state.commandBar.inputRefocusRequest += 1
-			guard state.offersProfilePicker, profileID != state.tab.profileID else { return .none }
+			guard state.offersProfilePicker else { return .none }
+
+			// Back from Incognito, the profile's own pages are listed again, the same profile's too.
+			let wasIncognito = state.opensIncognito
+			state.opensIncognito = false
+			guard profileID != state.tab.profileID || wasIncognito else { return .none }
 
 			return .send(.delegate(.launcherProfileRequested(profileID)))
+		}
+
+		Pullback(\.ui.launcherIncognitoSelected) { state in
+			guard state.profilePicker != nil else { return .none }
+
+			state.profilePicker = nil
+			state.commandBar.inputRefocusRequest += 1
+			guard state.offersProfilePicker, !state.opensIncognito else { return .none }
+
+			// Nothing from a profile: no recent pages, open tabs or favorites, no site icons.
+			state.opensIncognito = true
+			state.launcherSuggestions = []
+			state.commandBar.bangIconProfileID = nil
+			guard state.commandBar.isPresented else { return .none }
+
+			let mode = state.commandBar.mode
+			let query = state.commandBar.query
+			state.commandBarContext = .init(window: state, mode: mode)
+			return .send(.commandBar(.present(mode, query, extensionCandidates(state))))
 		}
 
 		Pullback(\.useLauncherProfile) { state, profile in
@@ -339,7 +389,7 @@ public struct LittleArxFeature {
 			let query = state.commandBar.query
 			state.commandBarContext = .init(window: state, mode: mode)
 			state.commandBar.bangIconProfileID = profile.profileID
-			return .send(.commandBar(.present(mode, query, state.commandCandidates)))
+			return .send(.commandBar(.present(mode, query, extensionCandidates(state))))
 		}
 
 		Pullback(\.commandBar.delegate.dismissed) { state in
@@ -470,7 +520,7 @@ public struct LittleArxFeature {
 			return .send(.commandBar(.present(
 				mode,
 				query,
-				state.commandCandidates
+				extensionCandidates(state)
 			)))
 		}
 
@@ -504,6 +554,12 @@ public struct LittleArxFeature {
 				guard command.isEnabled(in: state.commandContext) else { return .none }
 				return .send(.delegate(.command(command, source: context)))
 
+			case let .open(url) where state.isCommandOnly && state.opensIncognito:
+				// An incognito launcher hands the address to a private Little Arx: nothing reaches
+				// this profile's history (DEV-1329).
+				state.invalidateCommandBar()
+				return .merge(.send(.delegate(.openIncognito(url))), .send(.delegate(.close)))
+
 			case let .open(url):
 				// History counts a typed address's visit as typed (DEV-1015).
 				let typed: Effect<Action> = value.isTypedAddress
@@ -521,28 +577,44 @@ public struct LittleArxFeature {
 				state.invalidateCommandBar()
 				return .merge(.send(.delegate(.copyURL(url))), .send(.delegate(.close)))
 
+			case let .openExtensionPopup(extensionID, profileID):
+				// Profiles are sandboxes: only this window's profile, never a private one.
+				guard
+					!state.isPrivate,
+					!state.opensIncognito,
+					profileID == state.tab.profileID
+				else { return .none }
+
+				let open: Effect<Action> = .send(.delegate(.openExtensionPopup(profileID, extensionID: extensionID)))
+				guard state.isCommandOnly else { return open }
+
+				// The launcher has nothing left to show: the popup opens where it was, and it closes.
+				state.invalidateCommandBar()
+				return .concatenate(open, .send(.delegate(.close)))
+
 			default:
 				return .none
 			}
 		}
 
-		Pullback(\.navigateFromCommandBar) { state, value in
+		Pullback(\.navigateFromCommandBar) { [viewer = ViewerItemFeature().cached()] state, value in
 			let (url, source) = value
 			guard source.matches(state) else { return .none }
 			if state.isCommandOnly {
 				state.isCommandOnly = false
 				state.tab.restoration.url = url
-				return ViewerItemFeature()
+				return viewer
 					._reduce(into: &state.viewer, action: .show(state.tab))
 					.map(Action.viewer)
 			}
 
-			return ViewerItemFeature()
+			return viewer
 				._reduce(into: &state.viewer, action: .ui(.command(.navigate(url))))
 				.map(Action.viewer)
 		}
 
-		Pullback(\.dispatchCommand) { state, value in
+		// The local command runs through a cached LittleArxFeature, built on the first command.
+		Pullback(\.dispatchCommand) { [little = LittleArxFeature().cached()] state, value in
 			let (command, source) = value
 			guard
 				source == nil || source?.matches(state) == true,
@@ -588,7 +660,7 @@ public struct LittleArxFeature {
 			}
 
 
-			return LittleArxFeature()._reduce(into: &state, action: action)
+			return little._reduce(into: &state, action: action)
 		}
 
 		Pullback(\.viewer.delegate.navigation) { state, value in

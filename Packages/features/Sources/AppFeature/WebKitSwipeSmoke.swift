@@ -22,13 +22,24 @@ import _ComposableArchitecture
 /// 1. A swipe back lands on B, still in WebKit; a swipe forward on C, and back again on B.
 /// 2. A swipe back from WebKit's first entry reopens the tab in Chromium on A, through the
 ///    router's Back path.
-/// 3. The Forward command (⌘]) from A moves the tab to WebKit on B again. A swipe forward on A
-///    would be Chromium's own swipe, which the gesture smoke's engine fixture covers, not this
-///    phase.
+/// 3. The Forward command (⌘]) from A moves the tab to WebKit on B again: the router shows the
+///    WebKit page B stands for in the tab's history. A swipe forward on A would be Chromium's own
+///    swipe, which the gesture smoke's engine fixture covers, not this phase.
 /// 4. Forward into WebKit shows the WebKit page as it was: C is still ahead of B (DEV-1293).
 /// 5. A swipe back that stops short of the threshold leaves the page on B in WebKit.
-/// 6. An unlisted address typed on B opens in Chromium with B behind it: Back (⌘[) shows B in
-///    WebKit again, and a swipe forward from there returns to the Chromium page (DEV-1293).
+/// 6. Held past the reveal distance on B, the swipe's history list opens and shows A's site icon
+///    in A's row, from the profile's icons (DEV-1278); A declares one. The scroll is then
+///    cancelled, which navigates nowhere.
+/// 7. An unlisted address typed on B (C on `127.0.0.1`) opens in Chromium with B behind it: the
+///    Chromium page reopens with its history and goes on to it, so A stays before B. Back (⌘[)
+///    shows B in WebKit again, and a swipe forward from there returns to the Chromium page
+///    (DEV-1293).
+/// 8. The whole history across engines (DEV-1293): C on `localhost`, typed in Chromium, opens a
+///    second WebKit page, whose history lists A, B, C on `127.0.0.1` and itself in order. Its
+///    history list jumps three entries back to A in Chromium, with B and both C pages still
+///    after it; from A the list jumps to the second WebKit page; a swipe back from it reaches C
+///    in Chromium, ⌘[ from there the first WebKit page on B, and the list from B jumps two
+///    entries ahead to the second WebKit page again. A swipe back ends the phase in Chromium.
 ///
 /// A swipe is a precise scroll: a began phase, changed phases whose horizontal travel is the
 /// deltas over 800 points, and an ended phase, which navigates when the travel passed 0.16 (a
@@ -146,7 +157,7 @@ internal enum WebKitSwipeSmoke {
 		try await wait("Forward is not enabled on A") {
 			store.main.commandContext(in: paneID).map(BrowserCommand.goForward.isEnabled(in:)) ?? false
 		}
-		store.send(.main(.ui(.paneCommand(.goForward, paneID))))
+		store.send(.main(.panes(.ui(.paneCommand(.goForward, paneID)))))
 		try await inWebKit("Forward from A did not move the tab to WebKit on B", at: b)
 		print("ARX_WEBKIT_SWIPE_SMOKE forward command")
 
@@ -166,15 +177,22 @@ internal enum WebKitSwipeSmoke {
 		try await inWebKit("A short swipe back from B navigated", at: b)
 		print("ARX_WEBKIT_SWIPE_SMOKE short swipe stayed")
 
+		// DEV-1278: the list's row for A, the Chromium page behind B, shows A's icon from the
+		// profile's icons, not the globe. A declared it each time it loaded in Chromium.
+		try await swipeListIcon(tab.id, pages: pages)
+		try await Task.sleep(for: .seconds(1))
+		try await inWebKit("Cancelling a swipe back on B after reading its list's icons navigated", at: b)
+		print("ARX_WEBKIT_SWIPE_SMOKE list icons")
+
 		// DEV-1293: an unlisted address typed on B opens it in Chromium, with B behind it. Back (⌘[)
 		// shows B in WebKit again, and a swipe forward from B's last entry returns to Chromium.
-		let typed = try Self.address(pageA, on: baseURL.host() ?? "127.0.0.1", baseURL: baseURL)
+		let typed = try Self.address(pageC, on: baseURL.host() ?? "127.0.0.1", baseURL: baseURL)
 		try await engine.command(tab.id, .navigate(typed))
 		try await inChromium("An unlisted address typed on B did not open in Chromium", at: typed)
 		try await wait("Back is not enabled on the Chromium page opened from B") {
 			store.main.commandContext(in: paneID).map(BrowserCommand.goBack.isEnabled(in:)) ?? false
 		}
-		store.send(.main(.ui(.paneCommand(.goBack, paneID))))
+		store.send(.main(.panes(.ui(.paneCommand(.goBack, paneID)))))
 		try await inWebKit("Back from the Chromium page did not show B in WebKit again", at: b)
 		print("ARX_WEBKIT_SWIPE_SMOKE back into WebKit")
 
@@ -185,12 +203,106 @@ internal enum WebKitSwipeSmoke {
 		try await inChromium("A swipe forward from B did not return to the Chromium page", at: typed)
 		print("ARX_WEBKIT_SWIPE_SMOKE forward out of WebKit")
 
+		try await wholeHistory(
+			tab.id,
+			a: a,
+			b: b,
+			typed: typed,
+			listedC: c,
+			store: store,
+			engine: engine,
+			pageEngines: pageEngines,
+			pages: pages,
+			window: window
+		)
+
 		// Back in Chromium, so later phases see their own engine.
 		try await waitForChromiumPage("The tab's Chromium page did not reopen", tab.id, engine: engine, pageEngines: pageEngines)
 		print("ARX_WEBKIT_SWIPE_SMOKE_SUCCESS")
 		fflush(stdout)
 	}
 
+
+	// MARK: - The whole history (DEV-1293)
+
+	/// Step 8: every entry of the tab's history, across two WebKit pages and the Chromium pages
+	/// around them, is listed in order and reachable from each.
+	private static func wholeHistory(
+		_ id: BrowserCore.Tab.ID,
+		a: URL,
+		b: URL,
+		typed: URL,
+		listedC: URL,
+		store: StoreOf<AppFeature>,
+		engine: BrowserEngineClient,
+		pageEngines: PageEngineClient,
+		pages: WebKitPages,
+		window: NSWindow
+	) async throws {
+		func inWebKit(_ message: String, at url: URL) async throws {
+			try await waitForWebKit(message, id, at: url, engine: engine, pageEngines: pageEngines, pages: pages, window: window)
+		}
+
+		func inChromium(_ message: String, at url: URL) async throws {
+			try await waitForChromium(message, id, at: url, store: store, engine: engine, pageEngines: pageEngines)
+		}
+
+		/// The history list's entries, by host and path, in order.
+		func listed() -> [String] {
+			(engine.snapshot(id)?.navigation.history ?? []).map { "\($0.url.host() ?? "")\($0.url.path())" }
+		}
+
+		let order = [a, b, typed, listedC].map { "\($0.host() ?? "")\($0.path())" }
+
+		/// The id the history list gives the entry at `url`.
+		func entry(_ url: URL) throws -> Int {
+			let history = engine.snapshot(id)?.navigation.history ?? []
+			guard let entry = history.first(where: { $0.url.host() == url.host() && $0.url.path() == url.path() })
+			else { throw Failure.timedOut("The history list has no entry for \(url.absoluteString): \(listed())") }
+			return entry.id
+		}
+
+		// C on the listed host, typed in Chromium, opens a second WebKit page after the first.
+		try await engine.command(id, .navigate(listedC))
+		try await inWebKit("C on the listed host, typed in Chromium, did not open in WebKit", at: listedC)
+		try await wait("The second WebKit page doesn't list the whole history in order: \(listed())") {
+			listed() == order
+		}
+		print("ARX_WEBKIT_SWIPE_SMOKE whole history listed")
+
+		// Three entries back, to A in Chromium; B and both C pages stay after it.
+		try await engine.command(id, .historyEntry(entry(a)))
+		try await inChromium("The list did not jump three entries back to A in Chromium", at: a)
+		try await wait("A in Chromium doesn't list the whole history in order: \(listed())") {
+			listed() == order
+		}
+		print("ARX_WEBKIT_SWIPE_SMOKE jumped back across")
+
+		// From A straight to the second WebKit page, past B and C in Chromium.
+		try await engine.command(id, .historyEntry(entry(listedC)))
+		try await inWebKit("The list did not jump from A to the second WebKit page", at: listedC)
+		print("ARX_WEBKIT_SWIPE_SMOKE jumped forward across")
+
+		// A swipe back from it reaches C in Chromium, and ⌘[ from there the first WebKit page.
+		try await swipe(.back, id, pages: pages)
+		try await inChromium("A swipe back from the second WebKit page did not reach C in Chromium", at: typed)
+		let paneID = store.main.viewer.activePaneID
+		try await wait("Back is not enabled on C in Chromium") {
+			store.main.commandContext(in: paneID).map(BrowserCommand.goBack.isEnabled(in:)) ?? false
+		}
+		store.send(.main(.panes(.ui(.paneCommand(.goBack, paneID)))))
+		try await inWebKit("Back from C in Chromium did not show the first WebKit page on B", at: b)
+
+		// From B, two entries ahead: the second WebKit page, past C in Chromium.
+		try await wait("B doesn't list the whole history in order: \(listed())") { listed() == order }
+		try await engine.command(id, .historyEntry(entry(listedC)))
+		try await inWebKit("The list did not jump from B to the second WebKit page", at: listedC)
+		print("ARX_WEBKIT_SWIPE_SMOKE jumped between WebKit pages")
+
+		// Back to Chromium, so later phases see their own engine.
+		try await swipe(.back, id, pages: pages)
+		try await inChromium("A swipe back from the second WebKit page did not reach C in Chromium again", at: typed)
+	}
 
 	// MARK: - Swipes
 
@@ -227,10 +339,42 @@ internal enum WebKitSwipeSmoke {
 		try deliver(phase: .ended, deltaX: 0, to: view)
 	}
 
+	/// Swipes back on the tab's WebKit page past the list's reveal distance and holds until the
+	/// history list shows with an icon in its first row, then cancels the scroll, which navigates
+	/// nowhere.
+	private static func swipeListIcon(
+		_ id: BrowserCore.Tab.ID,
+		pages: WebKitPages
+	) async throws {
+		guard let page = pages.page(id) else { throw Failure.noWebKitPage }
+
+		try deliver(phase: .began, deltaX: 0, to: page.webView)
+		try await Task.sleep(for: .milliseconds(200))
+		for _ in 0 ..< fullSwipe.steps {
+			try deliver(phase: .changed, deltaX: Direction.back.sign * fullSwipe.points, to: page.webView)
+			try await Task.sleep(for: .milliseconds(16))
+		}
+
+		// The list opens 300 ms past the reveal distance; then the icon is read, or fetched.
+		var icons: [Bool]?
+		for _ in 0 ..< 100 {
+			icons = page.swipeListShowsIcons
+			if icons?.first == true { break }
+			try await Task.sleep(for: .milliseconds(100))
+		}
+		try deliver(phase: .cancelled, deltaX: 0, to: page.webView)
+		guard icons?.first == true else {
+			throw Failure.timedOut(
+				"The swipe list's row for the Chromium page behind B shows no icon: \(icons.map(String.init(describing:)) ?? "no list showed")"
+			)
+		}
+	}
+
 	private enum Phase: Int64 {
 		case began = 1
 		case changed = 2
 		case ended = 4
+		case cancelled = 8
 	}
 
 	private typealias SetWindowLocation = @convention(c) (CGEvent, CGPoint) -> Void

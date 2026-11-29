@@ -1,5 +1,6 @@
 import AppKit
 import BrowserCore
+import CustomDump
 import Foundation
 import LittleArxFeature
 import SwiftUI
@@ -60,6 +61,28 @@ internal struct LittleArxLauncherDragTests {
 
 		#expect(launcher.resignations == 1)
 		#expect(!launcher.isOpen)
+	}
+}
+
+/// DEV-1348: the launcher bar moves from anywhere on it, not only the strips of background
+/// between its field, results and floating controls. A press that turns into a drag moves it, as
+/// a Little Arx window's header does; a click still reaches what's under it.
+@Suite
+@MainActor
+internal struct LittleArxLauncherDragRegionTests {
+	@Test
+	internal func theWholeLauncherBarStartsADrag() {
+		let launcher = LittleArxPanel.dragHeader(commandOnly: true, contentHeight: 420, isPageFullScreen: false)
+		expectNoDifference(launcher, .init(height: 420, dragsFieldsBesideText: true))
+	}
+
+	@Test
+	internal func aWindowDragsByItsHeaderOnly() {
+		let window = LittleArxPanel.dragHeader(commandOnly: false, contentHeight: 620, isPageFullScreen: false)
+		expectNoDifference(window, .init(height: BrowserMetrics.LittleArx.toolbarHeight))
+
+		let fullScreen = LittleArxPanel.dragHeader(commandOnly: false, contentHeight: 620, isPageFullScreen: true)
+		#expect(fullScreen.isHidden)
 	}
 }
 

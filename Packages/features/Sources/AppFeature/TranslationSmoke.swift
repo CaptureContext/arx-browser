@@ -63,7 +63,7 @@ internal enum TranslationSmoke {
 		store.send(.main(.ui(.closeTab)))
 
 		// A private window, translated through the engine's translation world (ABI57).
-		let preparation = store.send(.ui(.newPrivateWindow))
+		let preparation = store.send(.privateWindows(.ui(.newPrivateWindow)))
 		defer { preparation.cancel() }
 		try await wait { store.windows.contains(where: \.isPrivate) }
 		guard let window = store.windows.first(where: \.isPrivate)?.id else { throw Failure.privateWindow }
@@ -79,7 +79,7 @@ internal enum TranslationSmoke {
 		try await translate(privateTab, store: store, engine: engine, offers: { store.windows[id: window]?.translationOffers ?? [:] })
 		print("ARX_TRANSLATE_SMOKE_PRIVATE")
 
-		store.send(.ui(.requestClosePrivateWindow(window)))
+		store.send(.privateWindows(.ui(.requestClosePrivateWindow(window))))
 		try await wait { store.windows[id: window] == nil }
 		print("ARX_TRANSLATE_SMOKE_SUCCESS")
 	}

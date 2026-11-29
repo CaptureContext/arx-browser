@@ -19,8 +19,8 @@ extension IntegrationFeatureTests {
 		let store = bulkStore(organization) { closed.append($0) }
 
 		await store.send(.sidebar(.ui(.sidebar(.closeOtherTabs(.tab(open[1].rawValue))))))
-		await store.receive(\.event.bulkCloseApproved)
-		await store.receive(\.event.bulkCloseFinished)
+		await store.receive(\.tabClose.event.bulkCloseApproved)
+		await store.receive(\.tabClose.event.bulkCloseFinished)
 		await store.finish()
 
 		expectNoDifference(closed, [open[0], open[2], open[3]])
@@ -43,7 +43,7 @@ extension IntegrationFeatureTests {
 		let store = bulkStore(state: state) { _ in }
 
 		await store.send(.sidebar(.ui(.sidebar(.closeOtherTabs(.tab(open[0].rawValue))))))
-		await store.receive(\.event.bulkCloseFinished)
+		await store.receive(\.tabClose.event.bulkCloseFinished)
 		await store.finish()
 
 		expectNoDifference(store.state.sidebar.space.unpinnedTabs, [open[0], open[3]])
@@ -57,7 +57,7 @@ extension IntegrationFeatureTests {
 		let store = bulkStore(organization) { closed.append($0) }
 
 		await store.send(.sidebar(.ui(.sidebar(.closeTabsBelow(.tab(open[1].rawValue))))))
-		await store.receive(\.event.bulkCloseFinished)
+		await store.receive(\.tabClose.event.bulkCloseFinished)
 		await store.finish()
 
 		expectNoDifference(closed, [open[2], open[3]])
@@ -78,7 +78,7 @@ extension IntegrationFeatureTests {
 		let store = bulkStore(organization) { closed.append($0) }
 
 		await store.send(.sidebar(.ui(.sidebar(.closeTabs([.tab(open[2].rawValue), .tab(pinned.rawValue)])))))
-		await store.receive(\.event.bulkCloseFinished)
+		await store.receive(\.tabClose.event.bulkCloseFinished)
 		await store.finish()
 
 		expectNoDifference(closed, [open[2], pinned])
@@ -98,7 +98,7 @@ extension IntegrationFeatureTests {
 		let store = bulkStore(organization) { closed.append($0) }
 
 		await store.send(.sidebar(.ui(.sidebar(.archiveTabs([.tab(organization.pinnedID.rawValue), .tab(open[0].rawValue)])))))
-		await store.receive(\.event.bulkCloseFinished)
+		await store.receive(\.tabClose.event.bulkCloseFinished)
 		await store.finish()
 
 		expectNoDifference(closed, [open[0]])
@@ -122,7 +122,7 @@ extension IntegrationFeatureTests {
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
 		await store.send(.sidebar(.ui(.sidebar(.closeTabsBelow(.tab(open[0].rawValue))))))
-		await store.receive(\.event.archiveFailed)
+		await store.receive(\.tabArchiving.event.archiveFailed)
 		await store.finish()
 
 		expectNoDifference(closed, [])
@@ -191,13 +191,13 @@ extension IntegrationFeatureTests {
 		#expect(!afterOpen.contains(afterPinned[0]))
 		expectNoDifference(store.state.sidebar.organization.tabs[id: afterPinned[0]]?.restoration.url, URL(string: "https://saved.example")!)
 
-		// ⌘D on the selected tab: the copy is below it and selected.
+		// Duplicate on the selected tab: the copy is below it, and the selection stays.
 		let selected = try #require(store.state.sidebar.selectedTab?.id)
-		await store.send(.ui(.duplicateTab))
+		await store.send(.ui(.duplicateTab(selected)))
 		await store.finish()
 		let afterCommand = store.state.sidebar.organization.spaces[0].unpinnedTabs
-		let copied = try #require(store.state.sidebar.selectedTab?.id)
-		#expect(copied != selected)
+		expectNoDifference(store.state.sidebar.selectedTab?.id, selected)
+		let copied = try #require(Set(afterCommand).subtracting(afterPinned).first)
 		if let position = afterCommand.firstIndex(of: selected) {
 			expectNoDifference(afterCommand[position + 1], copied)
 		} else {
@@ -221,7 +221,7 @@ extension IntegrationFeatureTests {
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
 		await store.send(.sidebar(.ui(.sidebar(.duplicateTabs([.tab(open[2].rawValue), .tab(open[0].rawValue)])))))
-		await store.send(.ui(.duplicateTab))
+		await store.send(.ui(.duplicateTab(open[0])))
 		await store.finish()
 
 		expectNoDifference(cloned.value, [open[0], open[2], open[0]])
@@ -235,7 +235,7 @@ extension IntegrationFeatureTests {
 			$0.browserEngine.cloneNavigation = { source, _ in cloned.withValue { $0.append(source.id) } }
 		}
 		command.exhaustivity = .off(showSkippedAssertions: false)
-		await command.send(.ui(.paneCommand(.duplicateTab, paneID)))
+		await command.send(.panes(.ui(.paneCommand(.duplicateTab, paneID))))
 		await command.finish()
 		expectNoDifference(cloned.value.last, open[1])
 	}

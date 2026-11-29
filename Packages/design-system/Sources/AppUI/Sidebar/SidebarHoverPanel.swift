@@ -5,12 +5,14 @@ extension View {
 	/// Shows `content` in a borderless panel beside this view, without the popover's arrow.
 	/// The panel never takes key status, so the sidebar keeps the keyboard while it shows.
 	/// `acceptsKeyboard` lets a click in it take key status, as for a folder's search field.
-	/// `edge` is the side of this view the panel opens on. `drawsCard` puts the content on the
+	/// `edge` is the side of this view the panel opens on, and `alignment` how a panel beside the
+	/// view lines up with it: centered on it, or top edge to top edge, as a folder's preview is
+	/// (29 Nov 2026). `drawsCard` puts the content on the
 	/// previews' material; content that draws its own cards, as the Library's recent downloads do, turns it off.
 	/// `keyboard` routes keys to a panel that accepts the keyboard, as a folder's search does (DEV-836).
 	/// `margin` is clear room around the content for shadows it draws itself, as the raised glass
-	/// previews do (DEV-1275): the panel then casts none, and the content still sits `anchorGap`
-	/// from the row.
+	/// previews do (DEV-1275): the panel then casts none, and the content still sits its gap from the
+	/// row: `previewGap` beside it, `anchorGap` above it.
 	/// `exclusivity` is what the window's one preview owner hears from this panel (DEV-1288): the
 	/// panel shows only if the owner lets it, and showing closes any other in the window first.
 	internal func sidebarHoverPanel(
@@ -18,6 +20,7 @@ extension View {
 		acceptsKeyboard: Bool = false,
 		keyboard: SidebarHoverPanelKeyboard? = nil,
 		edge: SidebarHoverPanelEdge = .trailing,
+		alignment: SidebarHoverPanelAlignment = .center,
 		drawsCard: Bool = true,
 		margin: CGFloat = 0,
 		exclusivity: SidebarHoverPanelExclusivity = .init(),
@@ -29,6 +32,7 @@ extension View {
 				acceptsKeyboard: acceptsKeyboard,
 				keyboard: keyboard,
 				edge: edge,
+				alignment: alignment,
 				drawsCard: drawsCard,
 				margin: margin,
 				exclusivity: exclusivity
@@ -93,11 +97,21 @@ internal enum SidebarHoverPanelEdge {
 	case top
 }
 
+/// How a hover panel beside its row lines up with it.
+internal enum SidebarHoverPanelAlignment {
+	/// Its middle level with the row's.
+	case center
+
+	/// Its top edge level with the row's, so a tall card grows down from the row.
+	case top
+}
+
 private struct SidebarHoverPanelAnchor: NSViewRepresentable {
 	internal let isPresented: Binding<Bool>
 	internal let acceptsKeyboard: Bool
 	internal let keyboard: SidebarHoverPanelKeyboard?
 	internal let edge: SidebarHoverPanelEdge
+	internal let alignment: SidebarHoverPanelAlignment
 	internal let drawsCard: Bool
 	internal let margin: CGFloat
 	internal let exclusivity: SidebarHoverPanelExclusivity
@@ -127,6 +141,7 @@ private struct SidebarHoverPanelAnchor: NSViewRepresentable {
 				environment: context.environment,
 				acceptsKeyboard: acceptsKeyboard,
 				edge: edge,
+				alignment: alignment,
 				drawsCard: drawsCard,
 				margin: margin,
 				content: content
@@ -160,6 +175,7 @@ private final class SidebarHoverPanelPresenter: SidebarHoverPreviewPresentation 
 	private var host: NSHostingView<AnyView>?
 	private weak var anchor: NSView?
 	private var edge: SidebarHoverPanelEdge = .trailing
+	private var alignment: SidebarHoverPanelAlignment = .center
 	private var margin: CGFloat = 0
 	private var observer: (any NSObjectProtocol)?
 	private var keyObservers: [any NSObjectProtocol] = []
@@ -170,12 +186,14 @@ private final class SidebarHoverPanelPresenter: SidebarHoverPreviewPresentation 
 		environment: EnvironmentValues,
 		acceptsKeyboard: Bool,
 		edge: SidebarHoverPanelEdge,
+		alignment: SidebarHoverPanelAlignment,
 		drawsCard: Bool,
 		margin: CGFloat,
 		content: () -> AnyView
 	) {
 		anchor = view
 		self.edge = edge
+		self.alignment = alignment
 		self.margin = margin
 		let root = Self.root(content(), environment: environment, drawsCard: drawsCard, margin: margin)
 		let appearance = NSAppearance(named: environment.colorScheme == .dark ? .darkAqua : .aqua)
@@ -356,8 +374,9 @@ private final class SidebarHoverPanelPresenter: SidebarHoverPreviewPresentation 
 			SidebarHoverPanelPlacement.origin(
 				of: content,
 				beside: row,
+				alignment: alignment,
 				within: visible,
-				gap: BrowserMetrics.FloatingPanel.anchorGap
+				gap: BrowserMetrics.FloatingPanel.previewGap
 			)
 
 		case .top:
@@ -421,19 +440,24 @@ private final class SidebarHoverPanelPresenter: SidebarHoverPreviewPresentation 
 	}
 }
 
-/// Where a hover card goes: after the row, centered on it, or before it when it doesn't fit,
-/// always on the row's screen. Screen coordinates, with y growing upward.
+/// Where a hover card goes: after the row, or before it when it doesn't fit, centered on the row
+/// or with its top edge level with the row's, always on the row's screen. Screen coordinates,
+/// with y growing upward.
 internal enum SidebarHoverPanelPlacement {
 	internal static func origin(
 		of size: CGSize,
 		beside row: CGRect,
+		alignment: SidebarHoverPanelAlignment = .center,
 		within visible: CGRect,
 		gap: CGFloat
 	) -> CGPoint {
 		let after = row.maxX + gap
 		let before = row.minX - gap - size.width
 		let x = after + size.width <= visible.maxX - gap || before < visible.minX + gap ? after : before
-		let y = row.midY - size.height / 2
+		let y = switch alignment {
+		case .center: row.midY - size.height / 2
+		case .top: row.maxY - size.height
+		}
 		return .init(
 			x: min(max(x, visible.minX + gap), visible.maxX - size.width - gap),
 			y: min(max(y, visible.minY + gap), visible.maxY - size.height - gap)

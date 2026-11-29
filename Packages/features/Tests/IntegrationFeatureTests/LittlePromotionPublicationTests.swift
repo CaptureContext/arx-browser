@@ -45,7 +45,7 @@ internal struct LittlePromotionPublicationTests {
 		// Inspect the actual commit boundary without running its deferred handoff.
 		_ = AppFeature()._reduce(
 			into: &state,
-			action: .event(.littlePromotionReady(UUID(20), tab, tab, destination))
+			action: .littleArx(.event(.littlePromotionReady(UUID(20), tab, tab, destination)))
 		)
 
 		#expect(state.littleWindows.isEmpty)
@@ -79,7 +79,7 @@ internal struct LittlePromotionPublicationTests {
 			$0.browserEngine.close = { closed.append($0) }
 		}
 
-		await store.send(.event(.littlePromotionReady(UUID(20), tab, tab, destination))).finish()
+		await store.send(.littleArx(.event(.littlePromotionReady(UUID(20), tab, tab, destination)))).finish()
 		await store.send(.main(.sidebar(.ui(.undo)))).finish()
 
 		// ⌘Z takes back the rename, showing its space again, and keeps the promoted page where
@@ -119,7 +119,7 @@ internal struct LittlePromotionPublicationTests {
 			}
 		}
 
-		await store.send(.event(.littlePromotionReady(UUID(20), tab, tab, destination))).finish()
+		await store.send(.littleArx(.event(.littlePromotionReady(UUID(20), tab, tab, destination)))).finish()
 
 		expectNoDifference(store.main.sidebar.spaceID, destination)
 		expectNoDifference(store.main.sidebar.selectedTab?.id, tab.id)
@@ -137,7 +137,7 @@ internal struct LittlePromotionPublicationTests {
 		var holdsCompletion = true
 		let store = Store(initialState: state) {
 			Reduce<AppFeature.State, AppFeature.Action> { state, action in
-				if case .event(.littlePromotionReleased) = action, holdsCompletion {
+				if case .littleArx(.event(.littlePromotionReleased)) = action, holdsCompletion {
 					completion = action
 					return .none
 				}
@@ -147,7 +147,7 @@ internal struct LittlePromotionPublicationTests {
 			$0.browserEngine.open = { _ in }
 		}
 
-		await store.send(.event(.littlePromotionReady(UUID(20), tab, tab, destination))).finish()
+		await store.send(.littleArx(.event(.littlePromotionReady(UUID(20), tab, tab, destination)))).finish()
 		let released = try #require(completion)
 		await store.send(.windows(.element(
 			id: background.id,
@@ -184,7 +184,7 @@ internal struct LittlePromotionPublicationTests {
 		var holdsCompletion = true
 		let store = Store(initialState: state) {
 			Reduce<AppFeature.State, AppFeature.Action> { state, action in
-				if case .event(.littlePromotionReleased) = action, holdsCompletion {
+				if case .littleArx(.event(.littlePromotionReleased)) = action, holdsCompletion {
 					completion = action
 					return .none
 				}
@@ -194,7 +194,7 @@ internal struct LittlePromotionPublicationTests {
 			$0.browserEngine.open = { _ in }
 		}
 
-		await store.send(.event(.littlePromotionReady(UUID(20), tab, tab, destination))).finish()
+		await store.send(.littleArx(.event(.littlePromotionReady(UUID(20), tab, tab, destination)))).finish()
 		let released = try #require(completion)
 		var navigation = store.windows[0].viewer.item.navigation
 		navigation.isLoading.toggle()
@@ -235,7 +235,7 @@ internal struct LittlePromotionPublicationTests {
 		var opened: [BrowserCore.Tab.ID] = []
 		let store = Store(initialState: state) {
 			Reduce<AppFeature.State, AppFeature.Action> { state, action in
-				if case .event(.littlePromotionReleased) = action, holdsCompletion {
+				if case .littleArx(.event(.littlePromotionReleased)) = action, holdsCompletion {
 					completion = action
 					return .none
 				}
@@ -245,7 +245,7 @@ internal struct LittlePromotionPublicationTests {
 			$0.browserEngine.open = { opened.append($0.id) }
 		}
 
-		await store.send(.event(.littlePromotionReady(UUID(20), tab, tab, destination))).finish()
+		await store.send(.littleArx(.event(.littlePromotionReady(UUID(20), tab, tab, destination)))).finish()
 		let released = try #require(completion)
 		if closesWindow {
 			await store.send(.ui(.closeWindow)).finish()

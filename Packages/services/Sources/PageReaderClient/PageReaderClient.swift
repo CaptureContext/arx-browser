@@ -4,8 +4,9 @@ import Foundation
 import _Dependencies
 
 /// Reading mode's reader (DEV-1028): whether a page looks like it has an article, and the
-/// article itself, read in the engine's developer world. Private pages, WebKit pages and pages
-/// that aren't http(s) have neither: the engine runs no script there.
+/// article itself, read by the engine's `evaluateReaderScript`: in a Chromium page's developer
+/// world, and in a WebKit page's own script world (DEV-1369). Private pages and pages that aren't
+/// http(s) have neither: the engine runs no script there.
 public struct PageReaderClient: Sendable {
 	/// The `ARX_READING_MODE` feature flag.
 	public var isEnabled: @Sendable () -> Bool
@@ -25,7 +26,7 @@ public struct PageReaderClient: Sendable {
 	}
 }
 
-/// What the client does with the engine's `evaluateScript`, apart from the engine, so it can be
+/// What the client does with the engine's reader scripts, apart from the engine, so it can be
 /// tested with any script runner.
 public enum PageReader {
 	/// The engine runs one script at a time in a tab: a busy tab is asked again after a moment.
@@ -129,18 +130,26 @@ extension PageReaderClient: DependencyKey {
 				@Dependency(\.browserEngine)
 				var engine
 
-				return await PageReader.isReadable(tabID, evaluate: engine.evaluateScript)
+				return await PageReader.isReadable(tabID, evaluate: Self.readerScript(engine))
 			},
 			article: { tabID in
 				@Dependency(\.browserEngine)
 				var engine
 
-				return await PageReader.article(tabID, evaluate: engine.evaluateScript)
+				return await PageReader.article(tabID, evaluate: Self.readerScript(engine))
 			}
 		)
 	}
 
 	public static var testValue: Self { .init() }
+
+	/// The engine's reader scripts in the shape `PageReader` runs: they need no authorization.
+	private static func readerScript(_ engine: BrowserEngineClient) -> BrowserEngineClient.EvaluateScript {
+		let evaluate = engine.evaluateReaderScript
+		return { id, script, maximumBytes, timeout, _ throws(BrowserDeveloperFailure) in
+			try await evaluate(id, script, maximumBytes, timeout)
+		}
+	}
 }
 
 extension DependencyValues {

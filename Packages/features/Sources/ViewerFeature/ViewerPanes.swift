@@ -237,6 +237,6 @@ internal struct ViewerPanes {
 				return .none
 			}
 		}
-		.forEach(\.panes, action: \.panes) { ViewerPaneFeature() }
+		.forEach(\.panes, action: \.panes) { ViewerPaneFeature().cached() }
 	}
 }

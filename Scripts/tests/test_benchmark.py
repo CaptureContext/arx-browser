@@ -325,7 +325,113 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(warm["ProcessStart"]["median"], 0.2)
         self.assertEqual(warm["WindowShown"]["n"], 1)
         self.assertNotIn("FirstPagePainted", warm)
-        self.assertEqual(benchmark.marks({"ProcessStart": 0.1, "WindowShown": 0.5}), "0.10 / 0.50 / – s")
+        self.assertEqual(benchmark.marks({"ProcessStart": 0.1, "WindowShown": 0.5}), "0.10 / 0.50 / – / – s")
+
+    def test_interaction_phases_are_offsets_in_their_window_with_the_actions_begun_there(self):
+        tick = process_metrics.TICKS_TO_SECONDS
+
+        def line(pid, at, name, kind="event", identifier=1, message=""):
+            return json.dumps({"processID": pid, "machTimestamp": round(at / tick), "signpostName": name,
+                               "signpostType": kind, "signpostID": identifier, "eventMessage": message})
+
+        lines = [
+            'Filtering the log data using "subsystem == ..."\n',
+            line(7, 99.9, "KeyReceived"),  # an earlier key, before this window
+            line(7, 100.002, "KeyReceived"),
+            line(7, 100.003, "Action", "begin", 11, "windows.ui.command.newTab"),
+            line(7, 100.004, "CommandBarPresented"),
+            line(7, 100.009, "Action", "end", 11),
+            line(7, 100.010, "Action", "begin", 12, "windows.commandBar.present"),
+            line(7, 100.012, "Action", "end", 12),
+            line(8, 100.013, "FieldFocused"),  # another Arx
+            line(7, 100.040, "FieldFocused"),
+            line(7, 100.500, "Action", "begin", 13, "windows.viewer.item"),  # after the window
+        ]
+        events = benchmark.signpost_events(lines, 7)
+        found = benchmark.interaction(events, 100.0, 100.050, benchmark.NEW_TAB_PHASES)
+        self.assertEqual(set(found["marks"]), {"KeyReceived", "CommandBarPresented", "FieldFocused"})
+        self.assertAlmostEqual(found["marks"]["KeyReceived"], 2.0, places=2)
+        self.assertAlmostEqual(found["marks"]["FieldFocused"], 40.0, places=2)
+        self.assertEqual(found["actions"], 2)
+        self.assertAlmostEqual(found["action_ms"], 8.0, places=2)
+        self.assertEqual(found["action_kinds"], {"windows.ui.command.newTab": 1, "windows.commandBar.present": 1})
+
+        other = {"marks": {"KeyReceived": 4.0}, "actions": 4, "action_ms": 2.0,
+                 "action_kinds": {"windows.ui.command.newTab": 1, "windows.sidebar.ui": 3}}
+        summary = benchmark.phase_summary([found, other], benchmark.NEW_TAB_PHASES)
+        self.assertAlmostEqual(summary["marks"]["KeyReceived"]["median"], 3.0, places=2)
+        self.assertEqual(summary["marks"]["FieldFocused"]["n"], 1)
+        self.assertEqual(summary["count"], 2)
+        self.assertNotIn("CommandFieldInWindow", summary["marks"])
+        self.assertEqual(summary["actions"]["median"], 3)
+        self.assertEqual(list(summary["action_kinds"])[0], "windows.sidebar.ui")
+        self.assertEqual(summary["action_kinds"]["windows.ui.command.newTab"], 1.0)
+        self.assertIsNone(benchmark.phase_summary([], benchmark.NEW_TAB_PHASES))
+
+    def test_report_splits_the_native_interactions_into_phases(self):
+        phases = {"count": 10,
+                  "marks": {"KeyReceived": {"median": 0.4, "n": 10}, "FieldFocused": {"median": 61.25, "n": 7},
+                            "seen": {"median": 70.0}},
+                  "actions": {"median": 5}, "action_ms": {"median": 6.5}, "action_kinds": {"windows.ui": 2.0}}
+        switch = {"marks": {"KeyReceived": {"median": 0.3}, "shown": {"median": 90.0}},
+                  "actions": {"median": 3}, "action_ms": {"median": 1.0}, "action_kinds": {}}
+        results = {"started": "2026-11-29T03:00:00+00:00", "options": {},
+                   "machine": {"model": "M", "chip": "C", "cores": 1, "memory": "1 GB", "macos": "27",
+                               "power": "AC", "commit": "x", "dirty": False},
+                   "browsers": {"Arx": {"native": {"steps": [
+                       {"tabs": 10, "renderers": 8, "extension_renderers": 2,
+                        "new_tab_ms": {"median": 120.0}, "command_bar_ms": {"median": 70.0},
+                        "command_bar_phases": phases,
+                        "switch": {"shown_ms": {"median": 90.0}, "shown_reported": 30, "missed": 0, "phases": switch},
+                        "click": {"error": "noRow", "shown_reported": 0, "missed": 0, "shown_ms": None}},
+                       {"tabs": 50, "renderers": 40, "extension_renderers": 2, "click": {"shown_ms": {"median": 80.0}, "shown_reported": 10, "missed": 0,
+                                                                         "phases": switch}},
+                   ]}}}}
+        text = benchmark.report(results)
+        self.assertIn("| 10 tabs, windowed: ⌘T → command bar focused (median) | 70 ms |", text)
+        self.assertIn("| 50 tabs, windowed: sidebar click, release path → page shown (median) | 80 ms |", text)
+        self.assertIn("## Arx: ⌘T → command bar focused, phase by phase", text)
+        self.assertIn("| Mark (ms after the input, median) | 10 tabs |", text)
+        self.assertIn("| key monitor got ⌘T (`KeyReceived`) | 0.4 ms |", text)
+        self.assertIn("| field first responder (`FieldFocused`) | 61.2 ms (7 of 10) |", text)
+        self.assertIn("| store actions in that time | 5 |", text)
+        self.assertIn("| time inside those actions | 6.5 ms |", text)
+        self.assertIn("Actions per interaction at 10 tabs: `windows.ui` ×2.0.", text)
+        self.assertIn("| page painted twice (`shown`) | 90.0 ms |", text)
+        self.assertIn("## Arx: sidebar click (release path) → page shown, phase by phase", text)
+        self.assertIn("The click selects on the button's release, not on the press", text)
+        self.assertIn("Arx, 10 tabs: sidebar clicks stopped (noRow).", text)
+
+    def test_a_click_that_met_a_registered_row_is_not_a_release_path_sample(self):
+        released = {"marks": {"TabSelected": 9.0, "shown": 80.0}}
+        pressed = {"marks": {"MouseDown": 0.5, "SidebarPressReduced": 4.0, "TabSelected": 3.0, "shown": 70.0}}
+        reduced_only = {"marks": {"SidebarPressReduced": 4.0, "shown": 75.0}}
+        self.assertEqual(benchmark.release_path([released, pressed, reduced_only]), ([released], [pressed, reduced_only]))
+
+        results = {"started": "2026-11-29T03:00:00+00:00", "options": {},
+                   "machine": {"model": "M", "chip": "C", "cores": 1, "memory": "1 GB", "macos": "27",
+                               "power": "AC", "commit": "x", "dirty": False},
+                   "browsers": {"Arx": {"native": {"steps": [
+                       {"tabs": 10, "renderers": 8, "extension_renderers": 2,
+                        "click": {"shown_ms": {"median": 80.0}, "shown_reported": 10, "missed": 0, "discarded": 2}}]}}}}
+        self.assertIn("Arx, 10 tabs: 2 sidebar clicks left out of the release path: the real pointer was resting on a "
+                      "sidebar row, which selected on the press.", benchmark.report(results))
+
+    def test_a_press_aims_at_the_first_offered_row_found_on_screen(self):
+        rows = {"Benchmark tab b": [120.5, 300], "Benchmark tab c": [120.5, 340]}
+        self.assertEqual(benchmark.aim_arguments(rows, ["Benchmark tab a", "Benchmark tab c", "Benchmark tab b"]),
+                         {"titles": ["Benchmark tab c"], "x": 120.5, "y": 340})
+        self.assertEqual(benchmark.aim_arguments({}, ["Benchmark tab a"]), {"titles": ["Benchmark tab a"]})
+        self.assertEqual(benchmark.sidebar_rows(None, 7, ["Benchmark tab a"]), ({}, None))
+
+    def test_the_last_shown_page_is_the_one_a_press_leaves_out(self):
+        beacons = benchmark_fixture.Beacons()
+        self.assertIsNone(benchmark.latest_shown(beacons, ["a", "b"]))
+        beacons.record("shown", "a")
+        beacons.record("shown", "b")
+        beacons.record("shown", "c")
+        beacons.record("visible", "a")
+        self.assertEqual(benchmark.latest_shown(beacons, ["a", "b"]), "b")
 
     def test_page_renderer_is_the_busy_one_and_the_rest_are_named(self):
         def usage(cpu):
@@ -399,8 +505,8 @@ class ReportTests(unittest.TestCase):
                    }}}
         text = benchmark.report(results)
         self.assertIn("one site (`t<N>.arx-bench.test`)", text)
-        self.assertIn("| First launch: exec → process start / window shown / first paint | 0.05 / 0.60 / 0.90 s |", text)
-        self.assertIn("(medians) | 0.04 / – / – s |", text)
+        self.assertIn("| First launch: exec → process start / window shown / content installed / first paint | 0.05 / 0.60 / – / 0.90 s |", text)
+        self.assertIn("(medians) | 0.04 / – / – / – s |", text)
         self.assertIn("| Idle, 1 tab: renderers (extension) | 4 (2) |", text)
         self.assertIn("| 10 tabs, windowed: new tab, ⌘T → page ready (median) | 120 ms |", text)
         self.assertIn("| 10 tabs, windowed: switch, ⌃Tab → page shown (median) | 40 ms |", text)
@@ -557,6 +663,12 @@ class ReportTests(unittest.TestCase):
                          (0.0, 0.2))
         with self.assertRaises(SystemExit):
             benchmark.parse(["--live-connections", "1.5"])
+        self.assertEqual((options.clicks, options.native_only, options.skip_chrome), (10, False, False))
+        native = benchmark.parse(["--native-only", "--clicks", "4"])
+        self.assertEqual((native.native_only, native.skip_chrome, native.clicks), (True, True, 4))
+        self.assertEqual(benchmark.parse(["--quick"]).clicks, 3)
+        with self.assertRaises(SystemExit):
+            benchmark.parse(["--native-only", "--skip-native"])
 
     def test_the_headless_profile_warms_up_by_default(self):
         # Past uBlock's selfie, about 150 s into a new profile (DEV-682).

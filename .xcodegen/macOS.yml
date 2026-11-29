@@ -130,6 +130,18 @@ targets:
           - CFBundleURLName: Arc links
             CFBundleTypeRole: Viewer
             CFBundleURLSchemes: [arc]
+        # System Settings › Desktop & Dock › Default web browser lists an app only when it
+        # opens HTML documents as well as http and https links; without these Arx is missing
+        # from that menu. Arx opens local files it is handed (IncomingURLHandler).
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: HTML document
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Default
+            LSItemContentTypes: [public.html]
+          - CFBundleTypeName: XHTML document
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Default
+            LSItemContentTypes: [public.xhtml]
         UTExportedTypeDeclarations:
           - UTTypeIdentifier: dev.capturecontext.arx.sidebar-item
             UTTypeDescription: Arx sidebar item

@@ -49,10 +49,10 @@ extension IntegrationFeatureTests {
 			$0.uuid = .incrementing
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.moveSelectedTab(destination)))
-		await store.receive(\.transferTabs)
-		await store.send(.ui(.confirmProfileMove))
-		await store.receive(\.event.moveFailed)
+		await store.send(.transfer(.ui(.moveSelectedTab(destination))))
+		await store.receive(\.transfer.transferTabs)
+		await store.send(.transfer(.ui(.confirmProfileMove)))
+		await store.receive(\.transfer.event.moveFailed)
 		await store.finish()
 		expectNoDifference(store.state.sidebar.organization, organization)
 	}

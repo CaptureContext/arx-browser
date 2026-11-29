@@ -1,17 +1,71 @@
+import BrowserCore
 import SwiftUI
 
 /// Shared chrome dimensions, in points. Colors live in `BrowserTheme`.
 public enum BrowserMetrics {
+	/// The Library button's download ring (DEV-1391).
+	public enum DownloadIndicator {
+		public static let diameter: CGFloat = 22
+		public static let lineWidth: CGFloat = 1.75
+		public static let trackOpacity: Double = 0.25
+
+		/// A transfer that just started still shows a sliver.
+		public static let minimumTrim: Double = 0.03
+
+		/// How long the ring takes to catch up with new progress, so it moves continuously.
+		public static let progressEase: Double = 0.35
+		public static let liftScale: CGFloat = 1.15
+		public static let liftOffset: CGFloat = 2
+		public static let checkSize: CGFloat = 11
+		public static let checkDuration: Duration = .milliseconds(1200)
+	}
+
+	/// Page PiP's header, which floats over the page while the pointer is over the window and
+	/// hides a moment after it leaves (DEV-1389).
+	public enum PagePictureInPictureChrome {
+		/// Seconds after the pointer leaves before it hides.
+		public static let hideDelay: Double = 0.8
+	}
+
+	/// The browser window's own corner. Anything inset from it takes this radius less its inset,
+	/// so the corners stay concentric: the page card, the floating sidebar, the private badge.
+	public enum Window {
+		public static let cornerRadius: CGFloat = 18
+
+		public static func concentricRadius(inset: CGFloat) -> CGFloat {
+			max(cornerRadius - inset, 0)
+		}
+	}
+
+	/// The private window's corner badge while its sidebar is hidden (`PrivateWindowBadge`).
+	public enum PrivateWindowBadge {
+		public static let size: CGFloat = 30
+		public static let symbolSize: CGFloat = 13
+		public static let inset: CGFloat = 8
+
+		public static let cornerRadius: CGFloat = Window.concentricRadius(inset: inset)
+
+		/// Faint, so it marks the window without competing with the page.
+		public static let opacity: Double = 0.3
+	}
+
 	/// The page inset in the tinted window.
 	public enum PageCard {
 		public static let inset: CGFloat = 8
-		public static let cornerRadius: CGFloat = 8
+
+		/// Concentric with the window's corner (it was 8, a little tight for the window's).
+		public static let cornerRadius: CGFloat = Window.concentricRadius(inset: inset)
 		public static let borderWidth: CGFloat = 0.5
 		public static let shadow: BrowserShadow = .init(opacity: 0.12, radius: 3, y: 1)
 
 		/// How solid the card is under a homepage that paints no ground of its own, so the
 		/// window's background, the space's theme, shows through it.
-		public static let seeThroughOpacity: Double = 0.55
+		public static let seeThroughOpacity: Double = WindowMaterial.defaultEmptyPage(isDark: false)
+
+		/// In dark mode a see-through card shades the window this much toward black instead:
+		/// the page's own color is lighter than the window, and an empty pane should sit below
+		/// it, not above it. The card's ground and the viewer's both shade, about 15% together.
+		public static let darkSeeThroughShade: Double = WindowMaterial.defaultEmptyPage(isDark: true)
 
 		/// The web viewport's clip. Under a header, such as the developer header, its top
 		/// corners are square so the page meets the header; the card keeps its outer corners
@@ -81,6 +135,10 @@ public enum BrowserMetrics {
 	public enum FloatingPanel {
 		public static let cornerRadius: CGFloat = 16
 		public static let anchorGap: CGFloat = 8
+
+		/// Between a sidebar row and the preview beside it: twice the usual gap (29 Nov 2026), so
+		/// the preview stands clear of the sidebar's edge instead of sitting flush against it.
+		public static let previewGap: CGFloat = 2 * anchorGap
 
 		/// A movable panel's grab strip along its top edge, and the capsule drawn in it (DEV-1286).
 		public static let handleHeight: CGFloat = 20
@@ -248,6 +306,40 @@ public enum BrowserMetrics {
 		/// Close under the row: a wider one read as a glow around it.
 		public static let selectedShadow: BrowserShadow = .init(opacity: 0.12, radius: 1.25, y: 1)
 
+		/// How solid a selected row's fill is over see-through chrome at intensity 0 (DEV-1390),
+		/// where solid chrome has it opaque: lower lets more of the window through, 1 is opaque.
+		public static func seeThroughSelectedOpacity(isDark: Bool) -> Double {
+			isDark ? seeThroughSelectedOpacityDark : seeThroughSelectedOpacityLight
+		}
+
+		/// Dark was 0.45 of the opaque fill's grey, which barely parted from the chrome
+		/// (29 Nov 2026): it's darker now (`seeThroughSelectedDarkening`) and a little more solid.
+		public static let seeThroughSelectedOpacityDark: Double = 0.6
+		public static let seeThroughSelectedOpacityLight: Double = 0.55
+
+		/// How far a selected row's fill is darkened toward black over see-through chrome at
+		/// intensity 0, in dark appearance only: 0 is the opaque fill's own grey, 1 is black.
+		public static let seeThroughSelectedDarkening: Double = 0.5
+
+		/// The open favorite's share, as `seeThroughSelectedOpacity` is a row's. Thinner in dark
+		/// than a row (29 Nov 2026): the tile has its ring in the site's color to say it's open.
+		public static func seeThroughSelectedTileOpacity(isDark: Bool) -> Double {
+			isDark ? seeThroughSelectedTileOpacityDark : seeThroughSelectedOpacityLight
+		}
+
+		public static let seeThroughSelectedTileOpacityDark: Double = 0.3
+
+		/// The selected row's hairline over see-through chrome at intensity 0, a share of
+		/// `BrowserTheme.text` as `ControlSurface.hairlineOpacity` is (DEV-1390). Stronger in
+		/// dark, where over a dark desktop the darker fill leaves the edge to mark the row.
+		public static func seeThroughSelectedEdgeOpacity(isDark: Bool) -> Double {
+			isDark ? seeThroughSelectedEdgeOpacityDark : seeThroughSelectedEdgeOpacityLight
+		}
+
+		public static let seeThroughSelectedEdgeOpacityDark: Double = 0.1
+		public static let seeThroughSelectedEdgeOpacityLight: Double = 0.07
+		public static let seeThroughSelectedEdgeWidth: CGFloat = 0.5
+
 		/// An unloaded tab's icon and title (DEV-873).
 		public static let unloadedOpacity: Double = 0.5
 
@@ -292,6 +384,12 @@ public enum BrowserMetrics {
 		public static let buttonSize: CGFloat = 26
 		public static let inactiveOpacity: Double = 0.45
 
+		/// The Update pill (DEV-1437): a little shorter than the footer's buttons, so it sits
+		/// inside their row, with the sidebar's small label size.
+		public static let updateHeight: CGFloat = 22
+		public static let updateFontSize: CGFloat = 12
+		public static let updateHorizontalPadding: CGFloat = 9
+
 		/// A collapsed space: its hit area, and the dot drawn in it.
 		public static let dotWidth: CGFloat = 10
 
@@ -301,13 +399,19 @@ public enum BrowserMetrics {
 		/// The widest of those icons, such as `person.2.fill`.
 		public static let iconMaximumWidth: CGFloat = 20
 
-		/// Kept at both ends of the picker so an icon or a nudged dot drawn past its cell isn't clipped.
-		public static let edgeInset: CGFloat = 4
+		/// Kept at both ends of the picker, from its edge to the first and last dots' hit areas,
+		/// so an icon drawn over an end dot, or an end dot nudged outward, isn't clipped.
+		public static let edgeInset: CGFloat = 5
 		public static let dotSize: CGFloat = 5
 
 		/// The footer picker's gaps follow the sidebar's width between these.
 		public static let minimumSpacing: CGFloat = 3
 		public static let maximumSpacing: CGFloat = 12
+
+		/// The widest gap between dots. Dots spread further than icons, until they're as far
+		/// apart as the first one is from the Library button, so a row of dots reaches the
+		/// picker's ends instead of bunching in its middle (DEV-1406).
+		public static let maximumDotSpacing: CGFloat = 20
 	}
 
 	/// The Library, measured from a 2x recording.
@@ -544,7 +648,7 @@ public enum BrowserMetrics {
 	/// The revealed sidebar reads as its own panel over a full-width page.
 	public enum FloatingSidebar {
 		public static let inset: CGFloat = 6
-		public static let cornerRadius: CGFloat = 12
+		public static let cornerRadius: CGFloat = Window.concentricRadius(inset: inset)
 		public static let borderWidth: CGFloat = 1
 		public static let shadow: BrowserShadow = .init(opacity: 0.45, radius: 20, y: 4)
 	}
@@ -564,15 +668,30 @@ public enum BrowserMetrics {
 		public static let controlsSpacing: CGFloat = 10
 		public static let insetFraction: CGFloat = 0.05
 		public static let minimumInset: CGFloat = 24
-		public static let cornerRadius: CGFloat = 12
+
+		/// The card's corners match its buttons', so the two read as one set.
+		public static var cornerRadius: CGFloat { Control.cornerRadius }
 		public static let shadow: BrowserShadow = .init(opacity: 0.30, radius: 40, y: 16)
 
 		/// The page behind an open Peek recedes by this much.
 		public static let backgroundScale: CGFloat = 0.96
 
-		/// The page behind an open Peek dims to this opacity, so the Peek reads as the focus
-		/// (DEV-1224). Only the page dims: the Peek is drawn over it, not inside it (DEV-1173).
-		public static let backgroundOpacity: Double = 0.55
+		/// The page behind an open Peek fades to this opacity and blurs (`backgroundBlurRadius`), so
+		/// the Peek reads as the focus (DEV-1224; 0.55 and sharp until 25 Nov 2026). Only the page
+		/// fades: the Peek is drawn over it, not inside it (DEV-1173).
+		public static let backgroundOpacity: Double = 0.7
+
+		/// How far the page behind an open Peek blurs.
+		public static let backgroundBlurRadius: CGFloat = 12
+
+		/// How far it blurs while the Peek's page is loading (DEV-1424): the same blur, further,
+		/// so the card stands alone until it has a page to show.
+		public static let loadingBackgroundBlurRadius: CGFloat = 28
+
+		/// The blur behind a Peek whose page `isLoading`.
+		public static func backgroundBlurRadius(isLoading: Bool) -> CGFloat {
+			isLoading ? loadingBackgroundBlurRadius : backgroundBlurRadius
+		}
 
 		/// Inside its source pane, the card keeps this share of the width free on each side.
 		public static let paneInsetFraction: CGFloat = 0.07
@@ -602,9 +721,16 @@ public enum BrowserMetrics {
 		/// The Arx buttons beside the card (DEV-1224).
 		public enum Control {
 			public static let size: CGFloat = 36
+
+			/// A little rounder than other raised controls (`ArxRaisedShape`): the side over 2.8.
+			public static let cornerRadius: CGFloat = size / 2.8
+
 			public static let spacing: CGFloat = 10
-			public static let symbolSize: CGFloat = 13
-			public static let shadow: BrowserShadow = .init(opacity: 0.25, radius: 6, y: 2)
+
+			/// The first button's distance below the card's top edge: half a step of the column,
+			/// a button and its gap (DEV-1424; a whole step, 46, from 25 Nov 2026).
+			public static let topInset: CGFloat = (size + spacing) / 2
+			public static let symbolSize: CGFloat = 14
 			public static let hintDelay: Duration = .milliseconds(500)
 			public static let hintSpacing: CGFloat = 8
 		}
@@ -619,9 +745,22 @@ public enum BrowserMetrics {
 	}
 
 	public enum LittleArx {
-		public static let cornerRadius: CGFloat = 12
+		/// A titled window's corner on macOS 27, which the main window and Little Arx get from the
+		/// system; Page PiP and Little Arx floating as Page PiP draw the same (DEV-1400).
+		public static let cornerRadius: CGFloat = 16
 		public static let toolbarHeight: CGFloat = 44
 		public static let addressHeight: CGFloat = 30
+
+		/// Between the window's sides and the header's controls.
+		public static let headerPadding: CGFloat = 8
+
+		/// How much further in the window's buttons sit than the header's other leading control,
+		/// so the close button's centre is as far from the window's left edge as from its top, on
+		/// the corner's diagonal, as Return to Tab's centre is (DEV-1400).
+		public static let windowControlsInset: CGFloat = toolbarHeight / 2 - headerPadding - closeButtonWidth / 2
+
+		/// The window's close button, as AppKit draws it.
+		public static let closeButtonWidth: CGFloat = 14
 
 		/// The narrowest the header's URL bar gets; everything in it, the profile picker
 		/// included, fits there (DEV-1153).
@@ -694,8 +833,10 @@ public enum BrowserMetrics {
 			/// Profiles ⌘1–⌘9 open.
 			public static let numberedRows: Int = 9
 
-			/// Room around the Runway for its shadow inside the borderless panel.
-			public static let shadowInset: CGFloat = 24
+			/// Room around the Runway for its shadow inside the borderless panel: the shadow's blur
+			/// (`FloatingSidebar.shadow`, 20 pt dropped 4 pt) fades out about twice its radius away,
+			/// and 24 pt cut it off at the panel's edge.
+			public static let shadowInset: CGFloat = 48
 		}
 
 		/// The command-only panel that opens before a page exists.
@@ -788,6 +929,11 @@ extension EnvironmentValues {
 	@Entry
 	public var browserPageFillOpacity: Double = 1
 
+	/// On while the sidebar is hidden: the page fills the window edge to edge, so its card drops
+	/// the hairline and the shadow that lift it off the margin.
+	@Entry
+	public var browserPageIsFullBleed: Bool = false
+
 	/// Set on a window for a see-through page card's ground to follow a swipe between spaces,
 	/// as `browserChromeReveal` is on its background (DEV-1310).
 	@Entry
@@ -813,6 +959,12 @@ public struct BrowserPageGround: View {
 	@Environment(\.browserChromeTransitionKey)
 	private var selectedSpace
 
+	@Environment(\.colorScheme)
+	private var colorScheme
+
+	@Environment(\.browserWindowMaterial)
+	private var windowMaterial
+
 	/// - Parameters:
 	///   - opacity: How solid it is; nil reads `browserPageFillOpacity`.
 	public init(opacity: Double? = nil) {
@@ -821,6 +973,16 @@ public struct BrowserPageGround: View {
 
 	public var body: some View {
 		let opacity: Double = fixedOpacity ?? environmentOpacity
+		if opacity < 1, colorScheme == .dark {
+			// A see-through card in dark mode: the window, a step darker, as far as the window
+			// material's Empty page says (25 Nov 2026).
+			Rectangle().fill(.black.opacity(windowMaterial.emptyPageStrength(isDark: true)))
+		} else {
+			ground(opacity)
+		}
+	}
+
+	private func ground(_ opacity: Double) -> some View {
 		Rectangle()
 			.fill(BrowserTheme.page)
 			.overlay {
@@ -831,6 +993,34 @@ public struct BrowserPageGround: View {
 			}
 			.compositingGroup()
 			.opacity(opacity)
+	}
+}
+
+/// The ground of an empty page's see-through card, for a surface beside the page that should
+/// read as the same one, such as the chat panel: the window showing through as far as the
+/// window material's Empty page says.
+public struct BrowserEmptyPageGround: View {
+	@Environment(\.colorScheme)
+	private var colorScheme
+
+	@Environment(\.browserWindowMaterial)
+	private var windowMaterial
+
+	public init() {}
+
+	public var body: some View {
+		BrowserPageGround(opacity: Self.opacity(windowMaterial, isDark: colorScheme == .dark))
+	}
+
+	/// How solid a see-through card's ground is: in light appearance the window material's
+	/// Empty page (25 Nov 2026), kept under 1 so it stays see-through; dark shades the window
+	/// instead (`BrowserPageGround`), so any see-through value does.
+	internal static func opacity(
+		_ material: WindowMaterial,
+		isDark: Bool
+	) -> Double {
+		guard !isDark else { return BrowserMetrics.PageCard.seeThroughOpacity }
+		return min(material.emptyPageStrength(isDark: false), 0.99)
 	}
 }
 
@@ -875,21 +1065,40 @@ private struct BrowserPageCard: ViewModifier {
 	@State
 	private var isSeeThrough: Bool = false
 
+	@Environment(\.browserPageIsFullBleed)
+	private var isFullBleed
+
+	@Environment(\.browserWindowMaterial)
+	private var windowMaterial
+
+	@Environment(\.colorScheme)
+	private var colorScheme
+
 	fileprivate init(cornerRadius: CGFloat) {
 		self.cornerRadius = cornerRadius
 	}
 
+	/// How solid a see-through card's ground is (`BrowserEmptyPageGround.opacity`).
+	private var seeThroughOpacity: Double {
+		BrowserEmptyPageGround.opacity(windowMaterial, isDark: colorScheme == .dark)
+	}
+
 	fileprivate func body(content: Content) -> some View {
 		let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-		let opacity: Double = isSeeThrough ? BrowserMetrics.PageCard.seeThroughOpacity : 1
+		let opacity: Double = isSeeThrough ? seeThroughOpacity : 1
 		content
 			.environment(\.browserPageFillOpacity, opacity)
 			.onPreferenceChange(BrowserPageSeeThroughKey.self) { isSeeThrough = $0 }
 			.background(BrowserPageGround(opacity: opacity))
 			.clipShape(shape)
+			// The hairline and the shadow stay laid out and only fade as the page goes edge to
+			// edge, so they move with it as the sidebar opens or closes. Added back when the
+			// sidebar opened, they took the page's final frame at once and stood apart from the
+			// page while it still moved.
 			.overlay {
 				shape
 					.strokeBorder(BrowserTheme.pageBorder, lineWidth: BrowserMetrics.PageCard.borderWidth)
+					.opacity(isFullBleed ? 0 : 1)
 					.allowsHitTesting(false)
 			}
 			.background {
@@ -898,6 +1107,7 @@ private struct BrowserPageCard: ViewModifier {
 					shape
 						.fill(BrowserTheme.page)
 						.browserShadow(BrowserMetrics.PageCard.shadow)
+						.opacity(isFullBleed ? 0 : 1)
 				}
 			}
 	}

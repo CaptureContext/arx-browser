@@ -36,7 +36,7 @@ extension IntegrationFeatureTests {
 			$0.browserEngine.events = { _ in .finished }
 		}
 
-		await store.send(.main(.ui(.openArchive))).finish()
+		await store.send(.main(.tabArchiving(.ui(.openArchive)))).finish()
 		await store.send(.main(.archive(.ui(.restoreGroup(entries[0].groupID, .init(space: destination)))))).finish()
 		let confirmation = try #require(store.main.archive.restorationConfirmation)
 		expectNoDifference(confirmation.profileName, "Other account")
@@ -76,7 +76,7 @@ extension IntegrationFeatureTests {
 		let store = Store(initialState: initial.main) { MainFeature() } withDependencies: {
 			$0.browserEngine.open = { opened.append($0.id) }
 		}
-		await store.send(.ui(.openArchive)).finish()
+		await store.send(.tabArchiving(.ui(.openArchive))).finish()
 		await store.send(.archive(.ui(.restoreGroup(initial.workspace.archive[0].groupID, .init(space: destination))))).finish()
 		let confirmation = try #require(store.archive.restorationConfirmation)
 		var expected = initial.workspace
@@ -87,7 +87,7 @@ extension IntegrationFeatureTests {
 
 		case "dismiss":
 			await store.send(.archive(.ui(.dismissed))).finish()
-			await store.send(.ui(.openArchive)).finish()
+			await store.send(.tabArchiving(.ui(.openArchive))).finish()
 
 		case "reassign":
 			// This models a concurrent valid workspace edit after its old profile tabs moved away.
@@ -130,9 +130,9 @@ extension IntegrationFeatureTests {
 			$0.browserEngine.close = { closed.append($0) }
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.openArchive))
+		await store.send(.tabArchiving(.ui(.openArchive)))
 		await store.send(.archive(.delegate(.restore(entries.map(\.id), destination))))
-		await store.receive(\.event.archiveFailed)
+		await store.receive(\.tabArchiving.event.archiveFailed)
 		expectNoDifference(store.state.sidebar.organization, organization)
 		expectNoDifference(closed, attempted.map(\.id))
 		#expect(attempted.allSatisfy { $0.profileID == destination.profileID })
@@ -140,7 +140,7 @@ extension IntegrationFeatureTests {
 		fails = false
 		let failedIDs = Set(attempted.map(\.id))
 		await store.send(.archive(.delegate(.restore(entries.map(\.id), destination))))
-		await store.receive(\.event.archiveRestored)
+		await store.receive(\.tabArchiving.event.archiveRestored)
 		await store.finish()
 		let restored = store.state.sidebar.organization.tabs.filter { tab in !organization.tabs.ids.contains(tab.id) }
 		expectNoDifference(restored.count, 2)
@@ -172,7 +172,7 @@ extension IntegrationFeatureTests {
 			}
 			$0.browserEngine.close = { closed.append($0) }
 		}
-		await store.send(.ui(.openArchive)).finish()
+		await store.send(.tabArchiving(.ui(.openArchive))).finish()
 		let task = store.send(.archive(.delegate(.restore(organization.archive.map(\.id), destination))))
 		for await _ in started { break }
 		var changed = organization

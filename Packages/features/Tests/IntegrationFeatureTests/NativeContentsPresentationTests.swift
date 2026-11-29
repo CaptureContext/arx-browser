@@ -13,6 +13,23 @@ import _TestSupport
 @Suite(.dependencies)
 @MainActor
 internal struct NativeContentsPresentationTests {
+	/// An extension's sign-in through another site (1Password's Google sign-in) opens the identity
+	/// provider's page with `tabs.create`: it opens in a Little Arx of its own, as the extension's
+	/// own pages do. Other schemes don't.
+	@Test
+	internal func aWebAddressAnExtensionOpensShowsInLittleArx() throws {
+		var (state, child) = fixture(disposition: .window)
+		let offer = webOffer(child.tab, "https://accounts.google.com/o/oauth2/v2/auth?client_id=1")
+		applyOptions(offer, to: &state)
+		let little = try #require(state.littleWindows.last)
+		expectNoDifference(little.tab.id, offer.tab.id)
+		expectNoDifference(state.focusedWindowID, little.id)
+
+		var (other, otherChild) = fixture(disposition: .window)
+		applyOptions(webOffer(otherChild.tab, "file:///etc/hosts"), to: &other)
+		#expect(other.littleWindows.isEmpty)
+	}
+
 	@Test(arguments: [false, true])
 	internal func revokedInitialOptionsClosesOnlyItsLittleArxAndRestoresFocus(metadataChanged: Bool) throws {
 		var (state, child) = fixture(disposition: .window)
@@ -255,11 +272,11 @@ internal struct NativeContentsPresentationTests {
 		// Not when it's on another macOS desktop Space: that would switch Spaces (DEV-931).
 		_ = LittleArxWindows()._reduce(
 			into: &state,
-			action: .event(.desktopSpaceChanged(littleWindowsElsewhere: [], windowsElsewhere: [opener, UUID(404)]))
+			action: .littleArx(.event(.desktopSpaceChanged(littleWindowsElsewhere: [], windowsElsewhere: [opener, UUID(404)])))
 		)
 		expectNoDifference(state.windowsOnOtherDesktopSpaces, [opener])
 		expectNoDifference(state.focusAfterClosingLittleArx(little), nil)
-		_ = LittleArxWindows()._reduce(into: &state, action: .event(.desktopSpaceChanged(littleWindowsElsewhere: [])))
+		_ = LittleArxWindows()._reduce(into: &state, action: .littleArx(.event(.desktopSpaceChanged(littleWindowsElsewhere: []))))
 		expectNoDifference(state.focusAfterClosingLittleArx(little), opener)
 		if opener == state.main.id {
 			state.windowIsOpen = false
@@ -350,6 +367,15 @@ internal struct NativeContentsPresentationTests {
 		let before = state
 		apply(offer, to: &state, failure: failure)
 		expectNoDifference(state, before)
+	}
+
+	private func webOffer(
+		_ tab: BrowserCore.Tab,
+		_ address: String
+	) -> BrowserExtensionViewOffer {
+		var tab = tab
+		tab.restoration = .init(title: "Sign in", url: URL(string: address)!)
+		return .init(profileID: tab.profileID, extensionID: String(repeating: "a", count: 32), tab: tab)
 	}
 
 	private func optionsOffer(_ tab: BrowserCore.Tab) -> BrowserExtensionViewOffer {

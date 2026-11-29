@@ -17,16 +17,19 @@ extension IntegrationFeatureTests {
 		)
 
 		// The shared key carries the edit to the workspace document; AppFeature saves it.
-		await store.send(.ui(.chromeAppearance(appearance))) {
+		await store.send(.appearance(.ui(.chromeAppearance(appearance)))) {
 			$0.$chromeAppearance.withLock { $0 = appearance }
 		}
 
 		// Committing the same value again changes nothing.
-		await store.send(.ui(.chromeAppearance(appearance)))
+		await store.send(.appearance(.ui(.chromeAppearance(appearance))))
 
-		await store.send(.ui(.resetAppearance)) {
-			$0.$chromeAppearance.withLock { $0 = .default }
+		await store.send(.appearance(.ui(.resetAppearance))) {
+			$0.$chromeAppearance.withLock { $0 = BrowserPreferences().chromeAppearance }
 		}
+
+		// A new install's appearance, Match site on (DEV-1408).
+		#expect(store.state.chromeAppearance == ChromeAppearance(matchesSite: true))
 	}
 
 	/// DEV-1286: removing the theme panel's added colors in Settings goes back to one color, and
@@ -37,7 +40,7 @@ extension IntegrationFeatureTests {
 		let two = AppearanceOverride(.default)
 			.settingThemeColors([.init(hue: 200, intensity: 0.3), .init(hue: 20, intensity: 0.3)], over: .default)
 			.applied(to: .default)
-		await store.send(.ui(.chromeAppearance(two))) {
+		await store.send(.appearance(.ui(.chromeAppearance(two)))) {
 			$0.$chromeAppearance.withLock { $0 = two }
 		}
 
@@ -45,7 +48,7 @@ extension IntegrationFeatureTests {
 			.settingThemeColors([.init(hue: 200, intensity: 0.3)], over: .default)
 			.applied(to: .default)
 		#expect(one.gradient == nil)
-		await store.send(.ui(.chromeAppearance(one))) {
+		await store.send(.appearance(.ui(.chromeAppearance(one)))) {
 			$0.$chromeAppearance.withLock { $0.gradient = nil }
 		}
 	}
@@ -53,10 +56,10 @@ extension IntegrationFeatureTests {
 	@Test
 	internal func globalChromeAppearanceIsClampedBeforeItIsSaved() async {
 		let store = TestStore(initialState: SettingsFeature.State()) { SettingsFeature() }
-		await store.send(.ui(.chromeAppearance(.init(
+		await store.send(.appearance(.ui(.chromeAppearance(.init(
 			tint: .init(hue: 400, intensity: 2),
 			grain: .init(isEnabled: true, intensity: 0.5, size: 7)
-		)))) {
+		))))) {
 			$0.$chromeAppearance.withLock {
 				$0 = .init(
 					tint: .init(hue: 40, intensity: 1),
@@ -77,11 +80,11 @@ extension IntegrationFeatureTests {
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
 		let override = AppearanceOverride(tintHue: 330, grainEnabled: false)
-		await store.send(.settings(.ui(.changeOrganization(.setProfileAppearance(profileID, override)))))
+		await store.send(.settings(.organization(.ui(.changeOrganization(.setProfileAppearance(profileID, override))))))
 		await store.receive(\.delegate.save)
 		expectNoDifference(store.state.workspace.profiles[id: profileID]?.appearance, override)
 
-		await store.send(.settings(.ui(.changeOrganization(.setProfileAppearance(profileID, .init())))))
+		await store.send(.settings(.organization(.ui(.changeOrganization(.setProfileAppearance(profileID, .init()))))))
 		await store.receive(\.delegate.save)
 		expectNoDifference(store.state.workspace.profiles[id: profileID]?.appearance, nil)
 	}
@@ -96,14 +99,14 @@ extension IntegrationFeatureTests {
 		))) { AppFeature() }
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.settings(.ui(.changeOrganization(.setProfileAppearance(
+		await store.send(.settings(.organization(.ui(.changeOrganization(.setProfileAppearance(
 			space.profileID,
 			.init(tintHue: 30, tintIntensity: 0.6)
-		)))))
+		))))))
 		await store.receive(\.delegate.save)
 
 		// The space changes only its hue, and keeps its profile's intensity and the global grain.
-		await store.send(.main(.ui(.changeOrganization(.setSpaceAppearance(space.id, .init(tintHue: 200))))))
+		await store.send(.main(.library(.ui(.changeOrganization(.setSpaceAppearance(space.id, .init(tintHue: 200)))))))
 		await store.receive(\.delegate.save)
 		expectNoDifference(store.state.workspace.spaces[id: space.id]?.appearance, .init(tintHue: 200))
 		expectNoDifference(store.state.main.sidebar.organization.spaces[id: space.id]?.appearance, .init(tintHue: 200))
@@ -113,10 +116,10 @@ extension IntegrationFeatureTests {
 				profile: store.state.workspace.profiles[id: space.profileID]?.appearance,
 				space: store.state.workspace.spaces[id: space.id]?.appearance
 			),
-			.init(tint: .init(hue: 200, intensity: 0.6), grain: .default)
+			.init(tint: .init(hue: 200, intensity: 0.6), grain: .default, matchesSite: true)
 		)
 
-		await store.send(.main(.ui(.changeOrganization(.setSpaceAppearance(space.id, .init())))))
+		await store.send(.main(.library(.ui(.changeOrganization(.setSpaceAppearance(space.id, .init()))))))
 		await store.receive(\.delegate.save)
 		expectNoDifference(store.state.workspace.spaces[id: space.id]?.appearance, nil)
 		expectNoDifference(
@@ -143,24 +146,30 @@ extension IntegrationFeatureTests {
 				space: store.state.workspace.spaces[id: space.id]?.appearance
 			).matchesSite
 		}
+
+		// A new install matches the site (DEV-1408); off first.
+		#expect(resolved())
+		var nowhere = store.state.settings.chromeAppearance
+		nowhere.matchesSite = false
+		await store.send(.settings(.appearance(.ui(.chromeAppearance(nowhere)))))
 		#expect(!resolved())
 
 		var everywhere = store.state.settings.chromeAppearance
 		everywhere.matchesSite = true
-		await store.send(.settings(.ui(.chromeAppearance(everywhere))))
+		await store.send(.settings(.appearance(.ui(.chromeAppearance(everywhere)))))
 		#expect(store.state.settings.chromeAppearance.matchesSite)
 		#expect(resolved())
 
-		await store.send(.settings(.ui(.changeOrganization(.setProfileAppearance(space.profileID, .init(matchesSite: false))))))
+		await store.send(.settings(.organization(.ui(.changeOrganization(.setProfileAppearance(space.profileID, .init(matchesSite: false)))))))
 		await store.receive(\.delegate.save)
 		#expect(!resolved())
 
-		await store.send(.main(.ui(.changeOrganization(.setSpaceAppearance(space.id, .init(matchesSite: true))))))
+		await store.send(.main(.library(.ui(.changeOrganization(.setSpaceAppearance(space.id, .init(matchesSite: true)))))))
 		await store.receive(\.delegate.save)
 		#expect(resolved())
 
 		// Inherit in the space: back to its profile's off.
-		await store.send(.main(.ui(.changeOrganization(.setSpaceAppearance(space.id, .init(matchesSite: true).inheritingMatchSite())))))
+		await store.send(.main(.library(.ui(.changeOrganization(.setSpaceAppearance(space.id, .init(matchesSite: true).inheritingMatchSite()))))))
 		await store.receive(\.delegate.save)
 		expectNoDifference(store.state.workspace.spaces[id: space.id]?.appearance, nil)
 		#expect(!resolved())

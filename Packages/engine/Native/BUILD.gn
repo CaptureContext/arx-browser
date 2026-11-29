@@ -123,6 +123,9 @@ source_set("arx") {
     "battery_saver_bridge.mm",
     "dark_pages_bridge.h",
     "dark_pages_bridge.mm",
+    # DEV-1019.
+    "document_start_bridge.h",
+    "document_start_bridge.mm",
     "device_chooser_hooks.h",
     "device_chooser_bridge.h",
     "device_chooser_bridge.mm",

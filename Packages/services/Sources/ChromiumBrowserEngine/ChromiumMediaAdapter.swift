@@ -47,8 +47,16 @@ internal final class ChromiumMediaAdapter {
 	private var outsideRevisions: [Tab.ID: UInt64] = [:]
 	private var lastOutsideRevision: UInt64 = 0
 
-	/// Hands a control for an outside track to its page's own player; false when the tab has none.
-	internal var performOutside: (@MainActor @Sendable (Tab.ID, BrowserMediaSource.Action) -> Bool)?
+	/// Hands a control for an outside track to its page's own player, with a seek's target in
+	/// seconds; false when the tab has none.
+	internal var performOutside: (@MainActor @Sendable (Tab.ID, BrowserMediaSource.Action, Double?) -> Bool)?
+
+	/// Mutes or unmutes the page playing an outside track, for a tab Chromium has no page for
+	/// (DEV-1375); false when the tab has none.
+	internal var muteOutside: (@MainActor @Sendable (Tab.ID, Bool) -> Bool)?
+
+	/// Where an outside track of a tab Chromium has no page for is now (DEV-1366).
+	internal var readOutsidePosition: (@MainActor @Sendable (Tab.ID) -> OutsideChromiumMediaPosition?)?
 
 	/// Marks an outside track's source generation, apart from every generation Chromium gives.
 	internal static let outsideGeneration: UInt64 = 1 << 63
@@ -90,9 +98,11 @@ internal final class ChromiumMediaAdapter {
 			events: { [self] in events() },
 			activations: { [self] in activations() },
 			isSourceCurrent: { [self] id in
+				guard !stopped, id.generation != 0 else { return false }
+
+				// An outside track is current while the snapshot has it, Chromium page or not.
+				if Self.isOutside(id) { return snapshot.sources.contains { $0.id == id } }
 				guard
-					!stopped,
-					id.generation != 0,
 					let page = owners.first(where: {
 						$0.value.tabID == id.tabID
 						&& $0.value.profileID == id.profileID
@@ -100,7 +110,6 @@ internal final class ChromiumMediaAdapter {
 					})?.key
 				else { return false }
 
-				if Self.isOutside(id) { return snapshot.sources.contains { $0.id == id } }
 				return isCurrent(page, id)
 			},
 			perform: { [self] request in
@@ -108,7 +117,22 @@ internal final class ChromiumMediaAdapter {
 				guard
 					let source = snapshot.sources.first(where: { $0.id == request.sourceID }),
 					request.isValid(for: source),
-					!source.isPrivate,
+					!source.isPrivate
+				else { throw BrowserMediaClient.Failure.staleSource }
+
+				// The page's own player takes an outside track's controls, as it takes Now
+				// Playing's; a WebKit page's tab has no Chromium page at all.
+				if Self.isOutside(source.id) {
+					guard performOutside?(source.id.tabID, request.action, request.position) == true
+					else { throw BrowserMediaClient.Failure.staleSource }
+
+					try Task.checkCancellation()
+					guard snapshot.sources.contains(where: { $0.id == source.id })
+					else { throw BrowserMediaClient.Failure.staleSource }
+
+					return
+				}
+				guard
 					let page = owners.first(where: {
 						$0.value.tabID == source.id.tabID
 						&& $0.value.profileID == source.id.profileID
@@ -132,13 +156,7 @@ internal final class ChromiumMediaAdapter {
 				}
 
 				do {
-					if Self.isOutside(source.id) {
-						// The page's own player takes it, as it takes Now Playing's commands.
-						guard performOutside?(source.id.tabID, request.action) == true
-						else { throw BrowserMediaClient.Failure.staleSource }
-					} else {
-						try await perform(page, request, action)
-					}
+					try await perform(page, request, action)
 					try Task.checkCancellation()
 					guard snapshot.sources.contains(where: { $0.id == source.id })
 					else { throw BrowserMediaClient.Failure.staleSource }
@@ -147,8 +165,23 @@ internal final class ChromiumMediaAdapter {
 				}
 			},
 			position: { [self] tabID in
+				guard !stopped else { return nil }
+
+				// A WebKit page's track: its tab has no Chromium page to read (DEV-1366).
+				if
+					ordinaryPage(tabID) == nil,
+					let source = snapshot.sources.first(where: { $0.id.tabID == tabID && Self.isOutside($0.id) })
+				{
+					let value = readOutsidePosition?(tabID)
+					return .init(
+						sourceID: source.id,
+						isMuted: value?.isMuted ?? false,
+						position: value?.position,
+						duration: value?.duration,
+						playbackRate: value?.playbackRate
+					)
+				}
 				guard
-					!stopped,
 					let match = ordinaryPage(tabID),
 					let value = readPosition(match.page)
 				else { return nil }
@@ -173,8 +206,11 @@ internal final class ChromiumMediaAdapter {
 				)
 			},
 			setMuted: { [self] tabID, isMuted in
-				guard !stopped, let match = ordinaryPage(tabID)
-				else { throw BrowserMediaClient.Failure.staleSource }
+				guard !stopped else { throw BrowserMediaClient.Failure.staleSource }
+				guard let match = ordinaryPage(tabID) else {
+					guard muteOutside?(tabID, isMuted) == true else { throw BrowserMediaClient.Failure.staleSource }
+					return
+				}
 
 				do {
 					try setMuted(match.page, isMuted)
@@ -265,8 +301,9 @@ internal final class ChromiumMediaAdapter {
 
 		var merged = sources
 		for (tabID, media) in outside.sorted(by: { $0.key.rawValue.uuidString < $1.key.rawValue.uuidString }) {
+			// A tab Chromium has no page for, such as a WebKit page's, names its own profile.
 			guard
-				let owner = ordinaryPage(tabID)?.owner,
+				let profileID = ordinaryPage(tabID)?.owner.profileID ?? media.profileID,
 				let revision = outsideRevisions[tabID]
 			else { continue }
 
@@ -274,15 +311,17 @@ internal final class ChromiumMediaAdapter {
 			merged.append(.init(
 				id: .init(
 					tabID: tabID,
-					profileID: owner.profileID,
+					profileID: profileID,
 					generation: Self.outsideGeneration | media.track
 				),
 				revision: revision,
 				title: media.title,
 				artist: media.artist,
 				site: media.site,
+				hasVideo: media.hasVideo,
 				playback: media.playback,
-				actions: media.actions
+				actions: media.actions,
+				isInPictureInPicture: media.isInPictureInPicture
 			))
 		}
 		return merged

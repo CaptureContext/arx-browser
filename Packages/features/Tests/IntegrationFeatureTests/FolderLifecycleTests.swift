@@ -111,7 +111,7 @@ internal struct FolderLifecycleTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 		await store.send(.sidebar(.ui(.sidebar(.deleteFolder(.folder(folderID(10).rawValue))))))
-		await store.receive(\.event.folderDeletionCancelled)
+		await store.receive(\.folders.event.folderDeletionCancelled)
 		await store.finish()
 		expectNoDifference(store.state.sidebar.organization, organization)
 		expectNoDifference(store.state.sidebar.undo.map(\.before), [])
@@ -136,7 +136,7 @@ internal struct FolderLifecycleTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 		await store.send(.sidebar(.ui(.sidebar(.deleteFolder(.folder(folderID(10).rawValue))))))
-		await store.receive(\.event.folderDeletionApproved)
+		await store.receive(\.folders.event.folderDeletionApproved)
 		await store.receive(\.delegate.organizationChanged)
 		await store.finish()
 		var expected = organization
@@ -170,7 +170,7 @@ internal struct FolderLifecycleTests {
 		try state.sidebar.organization.ungroupFolder(folderID(11))
 		let changed = state.sidebar.organization
 		let store = TestStore(initialState: state) { MainFeature() }
-		await store.send(.event(.folderDeletionApproved(folderID(10), original.folderSubtree(folderID(10))))) {
+		await store.send(.folders(.event(.folderDeletionApproved(folderID(10), original.folderSubtree(folderID(10)))))) {
 			$0.pendingFolderDeletion = nil
 			$0.sidebar.message = String.localized(.appUI.management.workspaceChanged)
 		}
@@ -190,16 +190,16 @@ internal struct FolderLifecycleTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 		await store.send(.sidebar(.ui(.sidebar(.openFolder(.folder(folderID(10).rawValue), includingDescendants: false)))))
-		await store.receive(\.event.folderTabOpened)
-		await store.receive(\.event.folderTabOpened)
+		await store.receive(\.folders.event.folderTabOpened)
+		await store.receive(\.folders.event.folderTabOpened)
 		await store.finish()
 		expectNoDifference(calls.filter { $0 != tabID(1) }, [tabID(2), tabID(4)])
 		expectNoDifference(store.state.sidebar.organization.tabs, organization.tabs)
 		calls = []
 		await store.send(.sidebar(.ui(.sidebar(.openFolder(.folder(folderID(10).rawValue), includingDescendants: true)))))
-		await store.receive(\.event.folderTabOpened)
-		await store.receive(\.event.folderTabOpened)
-		await store.receive(\.event.folderTabOpened)
+		await store.receive(\.folders.event.folderTabOpened)
+		await store.receive(\.folders.event.folderTabOpened)
+		await store.receive(\.folders.event.folderTabOpened)
 		await store.finish()
 		expectNoDifference(calls, [tabID(2), tabID(3), tabID(4)])
 		expectNoDifference(store.state.sidebar.organization.tabs, organization.tabs)
@@ -220,8 +220,8 @@ internal struct FolderLifecycleTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 		await store.send(.sidebar(.ui(.sidebar(.openFolder(.folder(folderID(10).rawValue), includingDescendants: false)))))
-		await store.receive(\.event.folderTabFailed)
-		await store.receive(\.event.folderTabOpened)
+		await store.receive(\.folders.event.folderTabFailed)
+		await store.receive(\.folders.event.folderTabOpened)
 		await store.finish()
 		expectNoDifference(opened, [tabID(2), tabID(4)])
 		expectNoDifference(store.state.sidebar.organization, organization)
@@ -238,8 +238,8 @@ internal struct FolderLifecycleTests {
 			$0.browserEngine.close = { closed.append($0) }
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.event(.folderTabOpened(tabID(2), remaining: [])))
-		await store.receive(\.openFolderTabs)
+		await store.send(.folders(.event(.folderTabOpened(tabID(2), remaining: []))))
+		await store.receive(\.folders.openFolderTabs)
 		await store.finish()
 		expectNoDifference(closed, [tabID(2)])
 		expectNoDifference(store.state.sidebar.organization, organization)

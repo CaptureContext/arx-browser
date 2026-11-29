@@ -96,12 +96,12 @@ internal struct UnreadBadgeFeatureTests {
 		expectNoDifference(store.state.main.sidebar.tabItem(tab)?.unread?.badge, .count(4))
 
 		// The browser default, from Settings.
-		await store.send(.settings(.ui(.showsUnreadBadges(false))))
+		await store.send(.settings(.generalPane(.ui(.showsUnreadBadges(false)))))
 		#expect(!document.preferences.showsUnreadBadges)
 		#expect(store.state.main.sidebar.tabItem(tab)?.unread == nil)
 
 		// The profile, from its settings, wins over it.
-		await store.send(.settings(.ui(.changeOrganization(.setProfileUnreadBadges(profileID, .show)))))
+		await store.send(.settings(.organization(.ui(.changeOrganization(.setProfileUnreadBadges(profileID, .show))))))
 		await store.receive(\.delegate.save)
 		expectNoDifference(store.state.workspace.profiles[id: profileID]?.unreadBadges, .show)
 		expectNoDifference(store.state.main.sidebar.organization.profiles[id: profileID]?.unreadBadges, .show)
@@ -111,7 +111,7 @@ internal struct UnreadBadgeFeatureTests {
 		store.state.settings.$unreadBadgeOverrides.withLock { $0.sites["capturecontext.dev"] = .hide }
 		await store.send(.event(.unreadBadgeChanged(tab, .count(5))))
 		#expect(store.state.main.sidebar.tabItem(tab)?.unread == nil)
-		await store.send(.settings(.ui(.resetUnreadBadgeSite("capturecontext.dev"))))
+		await store.send(.settings(.generalPane(.ui(.resetUnreadBadgeSite("capturecontext.dev")))))
 		expectNoDifference(document.preferences.unreadBadgeSites, [:])
 		expectNoDifference(store.state.main.sidebar.tabItem(tab)?.unread?.badge, .count(5))
 

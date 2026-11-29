@@ -36,7 +36,7 @@ internal struct ChatPlacementTests {
 		let mainID: UUID = store.main.id
 
 		// What Pin Chat to This Tab sends; the command itself needs a page in the pane.
-		await store.send(.main(.ui(.chatPlacement(.togglePinToTab)))).finish()
+		await store.send(.main(.chatPanel(.ui(.chatPlacement(.togglePinToTab))))).finish()
 
 		expectNoDifference(store.main.chatPins, [first: conversationID.rawValue])
 		expectNoDifference(store.main.chatSurfaceID, .pinned(first.rawValue))
@@ -95,7 +95,7 @@ internal struct ChatPlacementTests {
 		expectNoDifference(store.chats[id: profileID]?.surfaces[.window(mainID)]?.selectedID, nil)
 
 		// A chat tab can't be pinned to.
-		await store.send(.main(.ui(.chatPlacement(.togglePinToTab)))).finish()
+		await store.send(.main(.chatPanel(.ui(.chatPlacement(.togglePinToTab))))).finish()
 		expectNoDifference(store.main.chatPins, [:])
 
 		// The tab's surface shows its chat; renaming it renames the tab.
@@ -136,7 +136,7 @@ internal struct ChatPlacementTests {
 		let store = makeStore()
 		let conversationID = try await startChat("What is Arx?", in: store)
 
-		await store.send(.main(.ui(.chatPlacement(.togglePinToTab)))).finish()
+		await store.send(.main(.chatPanel(.ui(.chatPlacement(.togglePinToTab))))).finish()
 		let surfaceID: ChatSurfaceID = store.main.chatSurfaceID
 		expectNoDifference(surfaceID, .pinned(first.rawValue))
 
@@ -193,14 +193,14 @@ internal struct ChatPlacementTests {
 	internal func theChatWidthIsClampedAndSavedWithTheWindow() async throws {
 		let store = makeStore()
 
-		await store.send(.main(.ui(.chatWidthCommitted(480)))).finish()
+		await store.send(.main(.chatPanel(.ui(.chatWidthCommitted(480))))).finish()
 		expectNoDifference(store.main.chatWidth, 480)
 		expectNoDifference(store.windowLayout.windowPresentations.first { $0.id == store.main.id }?.chatWidth, 480)
 
-		await store.send(.main(.ui(.chatWidthCommitted(5_000)))).finish()
+		await store.send(.main(.chatPanel(.ui(.chatWidthCommitted(5_000))))).finish()
 		expectNoDifference(store.main.chatWidth, BrowserChatWidth.range.upperBound)
 
-		await store.send(.main(.ui(.chatWidthCommitted(10)))).finish()
+		await store.send(.main(.chatPanel(.ui(.chatWidthCommitted(10))))).finish()
 		expectNoDifference(store.main.chatWidth, BrowserChatWidth.range.lowerBound)
 	}
 

@@ -14,12 +14,12 @@ internal struct IdentityCardSettingsTests {
 		let store = TestStore(initialState: state) { SettingsFeature() }
 
 		// A shared key: AppFeature saves the change.
-		await store.send(.ui(.cycleIdentityCardStyle)) {
+		await store.send(.arx(.ui(.cycleIdentityCardStyle))) {
 			$0.$general.withLock { $0.identityCardStyle = .memberPass }
 		}
 
 		// The last style wraps back to the first.
-		await store.send(.ui(.cycleIdentityCardStyle)) {
+		await store.send(.arx(.ui(.cycleIdentityCardStyle))) {
 			$0.$general.withLock { $0.identityCardStyle = .holographicFoil }
 		}
 	}

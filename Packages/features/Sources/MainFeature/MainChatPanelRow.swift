@@ -23,8 +23,15 @@ internal struct MainChatPanelRow<Page: View, Panel: View>: View {
 	@SwiftUI.State
 	private var dragOrigin: Double?
 
+	/// Counts the row's resizes while the panel is open: each one fits the panel to it again. A
+	/// count, not the width, so a width the row had before the panel last opened still renders.
 	@SwiftUI.State
-	private var availableWidth: CGFloat
+	private var openResizes: Int
+
+	/// The row's width as it changes. A resize with the panel shut, as on each frame of the
+	/// Library's slide with live resize on, renders nothing here.
+	@SwiftUI.State
+	private var measuredWidth: UnrenderedValue<CGFloat>
 
 	@SwiftUI.State
 	private var isHandleHovered: Bool
@@ -46,7 +53,8 @@ internal struct MainChatPanelRow<Page: View, Panel: View>: View {
 		self.panel = panel()
 		self._dragWidth = .init(initialValue: nil)
 		self._dragOrigin = .init(initialValue: nil)
-		self._availableWidth = .init(initialValue: 0)
+		self._openResizes = .init(initialValue: 0)
+		self._measuredWidth = .init(initialValue: .init(0))
 		self._isHandleHovered = .init(initialValue: false)
 	}
 
@@ -60,7 +68,10 @@ internal struct MainChatPanelRow<Page: View, Panel: View>: View {
 					.transition(.move(edge: .trailing).combined(with: .opacity))
 			}
 		}
-		.onGeometryChange(for: CGFloat.self, of: \.size.width) { availableWidth = $0 }
+		.onGeometryChange(for: CGFloat.self, of: \.size.width) { width in
+			measuredWidth.value = width
+			if isOpen { openResizes &+= 1 }
+		}
 		.animation(reduceMotion ? nil : .smooth(duration: 0.25), value: isOpen)
 	}
 
@@ -71,8 +82,13 @@ internal struct MainChatPanelRow<Page: View, Panel: View>: View {
 
 	private func clamped(_ value: Double) -> CGFloat {
 		let range = BrowserChatWidth.range
-		let fitting: Double = availableWidth > 0
-		? max(range.lowerBound, Double(availableWidth - Self.minimumPageWidth))
+
+		// The measured width, current as the panel opens too. Reading the count renders this again
+		// when the row resizes with the panel open.
+		_ = openResizes
+		let available: CGFloat = measuredWidth.value
+		let fitting: Double = available > 0
+		? max(range.lowerBound, Double(available - Self.minimumPageWidth))
 		: range.upperBound
 		return CGFloat(min(max(value, range.lowerBound), min(range.upperBound, fitting)))
 	}

@@ -1,3 +1,7 @@
+
+[submodule "Forks/swift-case-paths"]
+	path = Forks/swift-case-paths
+	url = https://github.com/maximkrouk/swift-case-paths.git
 [submodule "Forks/cocoa-aliases"]
 	path = Forks/cocoa-aliases
 	url = https://github.com/capturecontext/cocoa-aliases.git

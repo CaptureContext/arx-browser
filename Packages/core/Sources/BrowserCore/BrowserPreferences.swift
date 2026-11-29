@@ -12,8 +12,12 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 	public var chromeAccent: ChromeAccent?
 
 	/// The app-wide Match site (DEV-1101, DEV-1170): whether the chrome takes the shown page's
-	/// color. Profiles and spaces can override it.
+	/// color. Profiles and spaces can override it. On for a new install (DEV-1408); preferences
+	/// saved before it existed read as off.
 	public var chromeMatchesSite: Bool
+
+	/// What see-through surfaces draw behind their color, for light and for dark (25 Nov 2026).
+	public var windowMaterials: WindowMaterials
 	public var searchShortcuts: [SearchShortcut]
 	public var keyboardShortcuts: [ShortcutBinding]
 
@@ -113,7 +117,9 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 	public var closesCommandBarOnEmptyDelete: Bool
 
 	/// Favorites and pinned tabs that haven't loaded get their icon from the site when the
-	/// profile has none yet, without cookies (DEV-796). On by default.
+	/// profile has none yet (DEV-796). The request for the site's page carries the profile's
+	/// cookies for that site, as loading it would (DEV-1108); the icon file itself is fetched
+	/// without them. On by default.
 	public var fetchesUnloadedSiteIcons: Bool
 
 	/// How long a hidden tab keeps its page loaded before Arx unloads it to free memory
@@ -214,12 +220,13 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 	public var installedAt: Date?
 
 	public init(
-		grainEnabled: Bool = true,
+		grainEnabled: Bool = false,
 		grainIntensity: Double = 0.18,
 		grainSize: Double = 1,
 		chromeTint: ChromeTint = .default,
 		chromeAccent: ChromeAccent? = nil,
-		chromeMatchesSite: Bool = false,
+		chromeMatchesSite: Bool = true,
+		windowMaterials: WindowMaterials = .default,
 		searchShortcuts: [SearchShortcut] = [],
 		keyboardShortcuts: [ShortcutBinding] = [],
 		commandAliases: [CommandAlias] = [],
@@ -291,6 +298,7 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		self.chromeTint = chromeTint
 		self.chromeAccent = chromeAccent
 		self.chromeMatchesSite = chromeMatchesSite
+		self.windowMaterials = windowMaterials
 		self.searchShortcuts = searchShortcuts
 		self.keyboardShortcuts = keyboardShortcuts
 		self.commandAliases = commandAliases
@@ -377,6 +385,9 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 
 		// Saved before Match site had a browser default: off, as every space without its own was.
 		self.chromeMatchesSite = (try? values.decodeIfPresent(Bool.self, forKey: .chromeMatchesSite)) ?? false
+
+		// Saved before window materials were configurable: the system's blur, as it was.
+		self.windowMaterials = (try? values.decodeIfPresent(WindowMaterials.self, forKey: .windowMaterials)) ?? .default
 		self.searchShortcuts = try values.decode([SearchShortcut].self, forKey: .searchShortcuts)
 		self.keyboardShortcuts = try values.decodeIfPresent([ShortcutBinding].self, forKey: .keyboardShortcuts) ?? []
 		self.commandAliases = try values.decodeIfPresent([CommandAlias].self, forKey: .commandAliases) ?? []

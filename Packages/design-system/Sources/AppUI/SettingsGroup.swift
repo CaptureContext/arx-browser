@@ -54,13 +54,21 @@ public struct SettingsSection<Content: View, Footer: View>: View {
 					}
 				}
 			}
-			footer
-				.font(SettingsGroupMetrics.footerFont)
-				.foregroundStyle(.secondary)
-				.fixedSize(horizontal: false, vertical: true)
-				.padding(.horizontal, SettingsGroupMetrics.inset)
+			footer.settingsSectionFooter()
 		}
 		.frame(maxWidth: .infinity, alignment: .leading)
+	}
+}
+
+extension View {
+	/// A section's footnote, for one that belongs to several cards in a row and so sits under
+	/// the last of them, such as the note under App Links' handlers (DEV-1420): the footnote's
+	/// font and color, inset like the card's rows.
+	public func settingsSectionFooter() -> some View {
+		font(SettingsGroupMetrics.footerFont)
+			.foregroundStyle(.secondary)
+			.fixedSize(horizontal: false, vertical: true)
+			.padding(.horizontal, SettingsGroupMetrics.inset)
 	}
 }
 
@@ -227,6 +235,43 @@ private struct SettingsGroupRowButtonBody<Label: View>: View {
 			.onHover { isHovered = $0 }
 			.animation(.easeOut(duration: 0.12), value: hovered)
 			.animation(.easeOut(duration: 0.08), value: pressed)
+	}
+}
+
+extension View {
+	/// A Settings row that can be chosen, such as a command in Settings › Shortcuts (DEV-1416):
+	/// the row-shaped fill of ``SettingsGroupRowButtonStyle``, inside its card and clear of the
+	/// dividers around it, lighter while hovered and kept darker while the row is selected.
+	///
+	/// The row lays itself out and takes its own clicks; this only draws the fill.
+	public func settingsGroupRowSelection(_ isSelected: Bool) -> some View {
+		modifier(SettingsGroupRowSelection(isSelected: isSelected))
+	}
+}
+
+private struct SettingsGroupRowSelection: ViewModifier {
+	internal let isSelected: Bool
+
+	@Environment(\.arxControlStateOverride)
+	private var stateOverride: ArxControlStateOverride
+
+	@SwiftUI.State
+	private var isHovered: Bool = false
+
+	internal func body(content: Content) -> some View {
+		let hovered = stateOverride.isHovered ?? isHovered
+		let reach = SettingsGroupMetrics.inset - SettingsGroupMetrics.rowFillInset
+		content
+			.contentShape(.rect)
+			.background {
+				RoundedRectangle(cornerRadius: SettingsGroupMetrics.rowFillCornerRadius, style: .continuous)
+					.fill(SettingsGroupMetrics.rowFill(hovered: hovered, pressed: isSelected))
+					.padding(.horizontal, -reach)
+					.padding(.vertical, SettingsGroupMetrics.rowFillInset)
+			}
+			.onHover { isHovered = $0 }
+			.animation(.easeOut(duration: 0.12), value: hovered)
+			.animation(.easeOut(duration: 0.08), value: isSelected)
 	}
 }
 

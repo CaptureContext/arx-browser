@@ -20,7 +20,7 @@ internal struct DefaultBrowserRefresh {
 		Pullback(\.event.applicationBecameActive) { state in
 			var effects: [Effect<Action>] = []
 			if state.settingsIsOpen {
-				effects.append(.send(.settings(.event(.applicationBecameActive))))
+				effects.append(.send(.settings(.arx(.event(.applicationBecameActive)))))
 			}
 			if state.onboarding?.page.defaultBrowser != nil {
 				effects.append(.send(.onboarding(.page(.defaultBrowser(.event(.applicationBecameActive))))))

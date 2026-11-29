@@ -20,7 +20,7 @@ Profile retirement is unavailable by default. Its explicit request binds a profi
 
 `ProfileRetirementPersistenceClient` supplies private durable consent/acknowledgment operations and a live transaction authorization predicate. `blockProfileRetirement` prevents future admissions before authorized closes begin. A durable native record with the exact profile/request and a revision newer than consent acknowledges irrevocable retirement, including blocked cleanup of an already retired record. A rejected queue, active record, different request or undurable snapshot never acknowledges consent. Acknowledgment means the profile cannot reopen; only the native erased state confirms website-data removal.
 
-ABI34 developer tier (DEV-668): `developerTierIsAvailable`, `evaluateScript` (checks the final authorization immediately before the engine call and returns a `BrowserScriptOutcome`), `setDeveloperLog` and `readDeveloperLog` (`BrowserDeveloperLog` with typed console or network entries). All default to unavailable.
+ABI34 developer tier (DEV-668): `developerTierIsAvailable`, `evaluateScript` (checks the final authorization immediately before the engine call and returns a `BrowserScriptOutcome`), `setDeveloperLog` and `readDeveloperLog` (`BrowserDeveloperLog` with typed console or network entries). All default to unavailable. `evaluateReaderScript` runs reading mode's own article scripts (DEV-1369): Chromium's developer world, as `evaluateScript` runs them, or a WebKit page's own script world.
 
 ABI57 (DEV-996): `evaluateTranslationScript` runs the app's page translation scripts in the tab's translation world, private tabs included, with no authorization step: only the app's own translation calls it.
 
@@ -68,9 +68,7 @@ Device choosers (DEV-905, `BrowserDeviceChooserClient.swift`): `deviceChoosers` 
 
 `BrowserCastClient` (DEV-927, `\.cast`): a tab's Cast picker (`BrowserCastPicker`: the devices found, each with its state, kind, the modes it takes, what it casts and any problem) as `events(menuTitle)`, and `show`, `choose`, `stop` and `close`. Unavailable by default: with nobody listening the engine opens no picker and a site's Cast button fails at once.
 
-Hide Element (DEV-1019): `elementHidingIsAvailable`, `startElementPicker(tabID)`, `hiddenElements(tabID)` (`BrowserHiddenElements`: `{hostname: [filter]}`, with `filters(for:)` taking a host's own and its parent domains' lines, as uBlock applies them, and `selector(of:)` for what follows `##`) and `showHiddenElement(tabID, filter)`.
-
-Arx's own element picker (DEV-1201): `elementPickerIsAvailable` and `pickElement(tabID, accent)`, which runs until the picker ends and answers `BrowserElementPick`: `unavailable`, `closed`, `hidden(filter:)` or `refused(filter:)` (the element went from the page, but the engine wouldn't save its line).
+Hide Element (DEV-1019): `elementHidingIsAvailable` (the engine runs Arx's own picker and keeps the profiles' hidden elements, on Chromium and WebKit pages alike), `hiddenElements(tabID)` (`BrowserHiddenElements`: `{hostname: [line]}`, the tab's profile's `site##selector` lines, with `filters(for:)` taking a host's own and its parent domains' lines, as uBlock Origin applies its cosmetic filters, and `selector(of:)` for what follows `##`) and `showHiddenElement(tabID, line)`, which takes a line out of the tab's profile, so every open page of the profile shows the element again at once. uBlock Origin's picker and the one-pick `pickElement` are gone: the mode below is Hide Element.
 
 Hide Element's mode (DEV-1298): `hideElements(tabID, accent, cursor)` is an `AsyncStream` of `BrowserElementHidingEvent` (`unavailable`, `opened`, `hidden` with the element's `BrowserHiddenElementDescription`, `refused`, `target`, `described`, `shown`, `key`) that ends when the picker closes; `elementHidingCommand(tabID, _)` sends `unhide`, `describe`, `listOpen` and `close`.
 
@@ -83,3 +81,5 @@ DEV-1016: `BrowserNavigation.rendererEnd` says why a page's renderer last ended 
 `BrowserHoveredLink` (DEV-1111) is the link under the pointer in a tab's page, as Chrome's status bubble shows it: the tab, its profile, whether it's private, the URL without credentials and whether it goes to another site, and where a plain click navigates (`target`: the page, a frame in it, a new tab, or unknown; DEV-1118). Nothing stores it.
 
 DEV-1316: `setExtensionPopupWindows` hands the engine the app's window for extensions' action popups (`BrowserExtensionPopupWindows`: `makeWindow`, `resizeWindow` and the `closing` rule). It defaults to false, as an engine without the export answers; that engine keeps its popover.
+
+DEV-1371: `extensionPopupsWithoutTab` lists a profile's extensions whose popup opens with no tab (`BrowserExtensionPopupItem`: ID and name), and `openExtensionPopupWithoutTab` opens one, `BrowserExtensionPopupPlacement.anchored(point)` or `.centered`, throwing `BrowserExtensionActionFailure`. The extension then finds no current window, so no active tab to fill. They default to an empty list and unavailable, as an engine without the exports answers; a private profile gets the same.

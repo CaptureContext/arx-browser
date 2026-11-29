@@ -5,11 +5,13 @@ extension AppUpdaterClient {
 	/// Waits until no helper runs, checking every `interval`, for at most `deadline`.
 	///
 	/// Returns whether every helper exited in time. Quitting goes on either way: the deadline only
-	/// keeps a stuck helper from holding Arx open forever.
+	/// keeps a stuck helper from holding Arx open forever. Chromium's helpers usually leave within
+	/// a few milliseconds of its teardown, so the check is fine-grained: a 100 ms one added up to
+	/// 100 ms to every quit (DEV-1359).
 	@discardableResult
 	public static func waitForHelpers(
 		deadline: Duration,
-		interval: Duration = .milliseconds(100),
+		interval: Duration = .milliseconds(10),
 		sleep: (Duration) -> Void = { duration in
 			let (seconds, attoseconds) = duration.components
 			Thread.sleep(forTimeInterval: TimeInterval(seconds) + TimeInterval(attoseconds) / 1e18)

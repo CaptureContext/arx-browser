@@ -6,6 +6,58 @@ import Foundation
 import ViewerFeature
 import _ComposableArchitecture
 
+/// Panes: split view's panes and the split groups made from them. An action group on the window's
+/// state (`CombineReducers(filter:)`).
+@CasePathable
+public enum PanesAction: Sendable {
+	case ui(UI)
+	case event(Event)
+	case delegate(Delegate)
+	case observation(Observation)
+
+	/// The app's answer to `requestSplit` when the tab enters a new pane here: a pinned tab of
+	/// this space becomes an open one first, then the pane takes it (DEV-992).
+	case addPane(BrowserCore.Tab.ID)
+
+	@CasePathable
+	public enum UI: Sendable {
+		case splitTab(BrowserCore.Tab.ID?)
+
+		case presentNewPaneCommand
+
+		case splitURL(URL)
+
+		case focusOtherPane
+
+		case closePane
+
+		case swapPanes
+
+		case toggleSplitOrientation
+
+		/// A button in a local page's developer header (DEV-733), for that pane.
+		case developerHeader(DeveloperHeaderAction, UUID)
+
+		case paneCommand(BrowserCommand, UUID)
+
+		/// A sidebar tab dropped on one of the page's edges, as a new pane on that side.
+		case dropTabInViewer(BrowserCore.Tab.ID, SplitDropEdge)
+
+		/// Automation's Split View of these open tabs, in pane order.
+		case openSplit([BrowserCore.Tab.ID], BrowserSpacePresentation.Orientation?)
+	}
+
+	@CasePathable
+	public enum Event: Sendable {
+	}
+
+	@CasePathable
+	public enum Delegate: Sendable {}
+
+	@CasePathable
+	public enum Observation: Sendable {}
+}
+
 @Reducer
 internal struct SplitView {
 	internal typealias State = MainFeature.State
@@ -19,6 +71,9 @@ internal struct SplitView {
 
 	@Dependency(\.commandBarSettingsRows)
 	private var settingsRows
+
+	@Dependency(\.commandBarExtensionRows)
+	private var extensionRows
 
 	internal var body: some ReducerOf<Self> {
 		Pullback(\.present) { state, value in
@@ -39,134 +94,272 @@ internal struct SplitView {
 			return .merge(opened, state.viewerSynchronization(selected: tab, paneID: paneID))
 		}
 
-		Pullback(\.addPane) { state, id in
-			guard !state.isClosing else { return .none }
+		CombineReducers(filter: \.panes) {
+			Pullback(\.panes.addPane) { state, id in
+				guard !state.isClosing else { return .none }
 
-			// Only now that the tab enters a pane here does it move into the panes' list (DEV-1006).
-			let opened = state.gatherTabForPane(id)
-			guard let tab = state.sidebar.organization.tabs[id: id] else { return opened }
-			return .concatenate(opened, .send(.viewer(.split(tab))))
-		}
+				// Only now that the tab enters a pane here does it move into the panes' list (DEV-1006).
+				let opened = state.gatherTabForPane(id)
+				guard let tab = state.sidebar.organization.tabs[id: id] else { return opened }
+				return .concatenate(opened, .send(.viewer(.split(tab))))
+			}
 
-		Pullback(\.ui.splitTab) { state, id in
-			guard !state.isClosing, !state.transferInProgress, !state.archive.isWorking else { return .none }
-			let isShown = id.map { id in state.viewer.panes.contains { $0.item.tab?.id == id } } ?? false
-			guard isShown || state.canAddSplitPane else { return .none }
-			let tab = id.flatMap { id in state.sidebar.organization.tabs[id: id] }
+			Pullback(\.panes.ui.splitTab) { state, id in
+				guard !state.isClosing, !state.transferInProgress, !state.archive.isWorking else { return .none }
+				let isShown = id.map { id in state.viewer.panes.contains { $0.item.tab?.id == id } } ?? false
+				guard isShown || state.canAddSplitPane else { return .none }
+				let tab = id.flatMap { id in state.sidebar.organization.tabs[id: id] }
 
-			// Another window's open tab stays out of this window's Split View (DEV-822).
-			guard id == nil || tab.map({ state.canPresent($0.id) && state.sidebar.windowShows($0.id) }) == true
-			else { return .none }
-			return id.map { .send(.delegate(.requestSplit($0))) } ?? .concatenate(
-				.send(.viewer(.split(nil))),
-				.send(.ui(.presentNewPaneCommand))
-			)
-		}
-
-		Pullback(\.ui.developerHeader) { state, value in
-			let (action, paneID) = value
-			guard
-				!state.isClosing,
-				state.showsDeveloperHeader,
-				let index = state.viewer.panes.index(id: paneID),
-				let tabID = state.viewer.panes[index].item.tab?.id
-			else { return .none }
-
-			// Pane commands and the site menu act on the active pane.
-			let focus: Effect<Action> = state.viewer.activePaneID == paneID
-			? .none
-			: .send(.viewer(.ui(.focus(paneID))))
-			switch action {
-			case .copyURL:
-				return .concatenate(focus, .send(.ui(.paneCommand(.copyURL, paneID))))
-
-			case .toggleDeveloperTools:
-				return .concatenate(focus, .send(.ui(.paneCommand(.developerTools, paneID))))
-
-			case .captureViewport:
-				return .concatenate(focus, .send(.delegate(.commandFromPane(.captureViewport, paneID))))
-
-			case .captureRegion:
-				return .concatenate(focus, .send(.delegate(.commandFromPane(.captureRegion, paneID))))
-
-			case let .captureDevice(style):
-				guard state.deviceCaptureEnabled else { return .none }
-				state.deviceCaptureStyle = style
-				return .concatenate(focus, .send(.delegate(.deviceCaptureFromPane(style, paneID))))
-
-			case .console:
-				return .concatenate(
-					focus,
-					.send(.viewer(.command(.showDeveloperToolsPanel(.console), in: paneID, tabID: tabID)))
-				)
-
-			case .network:
-				return .concatenate(
-					focus,
-					.send(.viewer(.command(.showDeveloperToolsPanel(.network), in: paneID, tabID: tabID)))
-				)
-
-			case .inspectElement:
-				return .concatenate(focus, .send(.viewer(.command(.inspectElementMode, in: paneID, tabID: tabID))))
-
-			case .focus:
-				return focus
-
-			case let .split(edge):
-				// The split turns to the edge's orientation, so that's where the room must be.
-				let orientation: ViewerFeature.Orientation = edge.isHorizontal ? .horizontal : .vertical
-				guard
-					!state.transferInProgress,
-					!state.archive.isWorking,
-					state.viewer.panes.count + state.hiddenSplitMemberCount < SplitLayout.maximumPanes,
-					state.viewer.panes.count < state.viewer.capacity.panes(orientation)
+				// Another window's open tab stays out of this window's Split View (DEV-822).
+				guard id == nil || tab.map({ state.canPresent($0.id) && state.sidebar.windowShows($0.id) }) == true
 				else { return .none }
-				let insertion = edge == .leading || edge == .top ? index : index + 1
-				return .concatenate(
-					.send(.viewer(.splitEmpty(at: insertion, orientation: orientation))),
-					.send(.ui(.presentNewPaneCommand))
+				return id.map { .send(.delegate(.requestSplit($0))) } ?? .concatenate(
+					.send(.viewer(.split(nil))),
+					.send(.panes(.ui(.presentNewPaneCommand)))
 				)
 			}
-		}
 
-		Pullback(\.ui.presentNewPaneCommand) { state in
-			guard state.viewer.isSplit, state.viewer.item.tab == nil else { return .none }
-			return .send(.ui(.paneCommand(.newTab, state.viewer.activePaneID)))
-		}
+			Pullback(\.panes.ui.developerHeader) { state, value in
+				let (action, paneID) = value
+				guard
+					!state.isClosing,
+					state.showsDeveloperHeader,
+					let index = state.viewer.panes.index(id: paneID),
+					let tabID = state.viewer.panes[index].item.tab?.id
+				else { return .none }
 
-		Pullback(\.ui.splitURL) { state, url in
-			guard
-				!state.viewer.isSplit,
-				!state.isClosing,
-				!state.transferInProgress,
-				!state.archive.isWorking
-			else { return .none }
+				// Pane commands and the site menu act on the active pane.
+				let focus: Effect<Action> = state.viewer.activePaneID == paneID
+				? .none
+				: .send(.viewer(.ui(.focus(paneID))))
+				switch action {
+				case .copyURL:
+					return .concatenate(focus, .send(.panes(.ui(.paneCommand(.copyURL, paneID)))))
 
-			let tab = BrowserCore.Tab(
-				id: .init(rawValue: uuid()),
-				profileID: state.sidebar.space.profileID,
-				restoration: .init(title: url.host() ?? url.absoluteString, url: url)
-			)
-			let spaceID = state.sidebar.spaceID
+				case .toggleDeveloperTools:
+					return .concatenate(focus, .send(.panes(.ui(.paneCommand(.developerTools, paneID)))))
 
-			// Right after the tab it splits with (DEV-1325).
-			let opener = state.sidebar.organization.spaces[id: spaceID]?.selectedTabID
-			state.sidebar.edit { organization in
-				guard let index = organization.spaces.index(id: spaceID) else { return }
-				organization.tabs.append(tab)
-				organization.placeOpenedTab(tab.id, inSpaceAt: index, opener: opener)
+				case .captureViewport:
+					return .concatenate(focus, .send(.delegate(.commandFromPane(.captureViewport, paneID))))
+
+				case .captureRegion:
+					return .concatenate(focus, .send(.delegate(.commandFromPane(.captureRegion, paneID))))
+
+				case let .captureDevice(style):
+					guard state.deviceCaptureEnabled else { return .none }
+					state.deviceCaptureStyle = style
+					return .concatenate(focus, .send(.delegate(.deviceCaptureFromPane(style, paneID))))
+
+				case .console:
+					return .concatenate(
+						focus,
+						.send(.viewer(.command(.showDeveloperToolsPanel(.console), in: paneID, tabID: tabID)))
+					)
+
+				case .network:
+					return .concatenate(
+						focus,
+						.send(.viewer(.command(.showDeveloperToolsPanel(.network), in: paneID, tabID: tabID)))
+					)
+
+				case .inspectElement:
+					return .concatenate(focus, .send(.viewer(.command(.inspectElementMode, in: paneID, tabID: tabID))))
+
+				case .focus:
+					return focus
+
+				case let .split(edge):
+					// The split turns to the edge's orientation, so that's where the room must be.
+					let orientation: ViewerFeature.Orientation = edge.isHorizontal ? .horizontal : .vertical
+					guard
+						!state.transferInProgress,
+						!state.archive.isWorking,
+						state.viewer.panes.count + state.hiddenSplitMemberCount < SplitLayout.maximumPanes,
+						state.viewer.panes.count < state.viewer.capacity.panes(orientation)
+					else { return .none }
+					let insertion = edge == .leading || edge == .top ? index : index + 1
+					return .concatenate(
+						.send(.viewer(.splitEmpty(at: insertion, orientation: orientation))),
+						.send(.panes(.ui(.presentNewPaneCommand)))
+					)
+				}
 			}
-			state.knownTabIDs.insert(tab.id)
-			return .merge(
-				.send(.viewer(.split(tab))),
-				.send(.delegate(.organizationChanged(state.sidebar.organization)))
-			)
-		}
 
-		Pullback(\.ui.focusOtherPane) { _ in .send(.viewer(.ui(.focusOtherPane))) }
-		Pullback(\.ui.closePane) { state in .send(.viewer(.ui(.closePane(state.viewer.activePaneID)))) }
-		Pullback(\.ui.swapPanes) { _ in .send(.viewer(.ui(.swapPanes))) }
-		Pullback(\.ui.toggleSplitOrientation) { _ in .send(.viewer(.ui(.toggleOrientation))) }
+			Pullback(\.panes.ui.presentNewPaneCommand) { state in
+				guard state.viewer.isSplit, state.viewer.item.tab == nil else { return .none }
+				return .send(.panes(.ui(.paneCommand(.newTab, state.viewer.activePaneID))))
+			}
+
+			Pullback(\.panes.ui.splitURL) { state, url in
+				guard
+					!state.viewer.isSplit,
+					!state.isClosing,
+					!state.transferInProgress,
+					!state.archive.isWorking
+				else { return .none }
+
+				let tab = BrowserCore.Tab(
+					id: .init(rawValue: uuid()),
+					profileID: state.sidebar.space.profileID,
+					restoration: .init(title: url.host() ?? url.absoluteString, url: url)
+				)
+				let spaceID = state.sidebar.spaceID
+
+				// Right after the tab it splits with (DEV-1325).
+				let opener = state.sidebar.organization.spaces[id: spaceID]?.selectedTabID
+				state.sidebar.edit { organization in
+					guard let index = organization.spaces.index(id: spaceID) else { return }
+					organization.tabs.append(tab)
+					organization.placeOpenedTab(tab.id, inSpaceAt: index, opener: opener)
+				}
+				state.knownTabIDs.insert(tab.id)
+				return .merge(
+					.send(.viewer(.split(tab))),
+					.send(.delegate(.organizationChanged(state.sidebar.organization)))
+				)
+			}
+
+			Pullback(\.panes.ui.focusOtherPane) { _ in .send(.viewer(.ui(.focusOtherPane))) }
+			Pullback(\.panes.ui.closePane) { state in .send(.viewer(.ui(.closePane(state.viewer.activePaneID)))) }
+			Pullback(\.panes.ui.swapPanes) { _ in .send(.viewer(.ui(.swapPanes))) }
+			Pullback(\.panes.ui.toggleSplitOrientation) { _ in .send(.viewer(.ui(.toggleOrientation))) }
+
+			Pullback(\.panes.ui.paneCommand) { state, value in
+				let (command, paneID) = value
+				guard
+					let pane = state.viewer.panes[id: paneID],
+					let context = state.commandContext(in: paneID),
+					command.isEnabled(in: context)
+				else { return .none }
+
+				let tab = pane.item.tab.flatMap { item in state.sidebar.organization.tabs[id: item.id] }
+				switch command {
+				case .goBack, .goForward, .reload, .clearCacheAndReload, .reloadBypassingCache,
+					.zoomIn, .zoomOut, .actualSize, .developerTools, .inspectElement, .javaScriptConsole, .stopLoading:
+					guard let tab, let engineCommand = command.engineCommand else { return .none }
+					return .send(.viewer(.command(engineCommand, in: paneID, tabID: tab.id)))
+
+				case .viewSource:
+					guard
+						pane.item.navigation.showsWebPage,
+						let url = pane.item.navigation.url,
+						let source = URL(string: "view-source:" + url.absoluteString)
+					else { return .none }
+					return .send(.ui(.openInNewTab(source)))
+
+				case .findInPage, .findNext, .findPrevious:
+					guard let action = command.findAction else { return .none }
+					let find: Effect<Action> = .send(.viewer(.panes(.element(id: paneID, action: .item(.ui(action))))))
+
+					// ⌘F from the URL bar closes it, as Esc does, so the find field under it can take
+					// the keyboard (DEV-1222); MainView hands the keyboard to the open Find bar.
+					guard command == .findInPage, state.commandBar.isPresented else { return find }
+					return .concatenate(find, .send(.commandBar(.ui(.dismissed))))
+
+				case .readingMode:
+					guard let action = command.readerAction else { return .none }
+					return .send(.viewer(.panes(.element(id: paneID, action: .item(.ui(action))))))
+
+				case .newSplit:
+					return .concatenate(
+						.send(.viewer(.split(nil))),
+						.send(.panes(.ui(.presentNewPaneCommand)))
+					)
+
+				case .focusOtherPane:
+					// The next pane, wrapping, so three or four panes are all reachable.
+					guard
+						state.viewer.isSplit,
+						let index = state.viewer.panes.index(id: paneID)
+					else { return .none }
+					let next = state.viewer.panes[(index + 1) % state.viewer.panes.count]
+					return .send(.viewer(.ui(.focus(next.id))))
+
+				case .closePane: return .send(.viewer(.ui(.closePane(paneID))))
+
+				case .swapPanes: return .send(.viewer(.ui(.swapPanes)))
+
+				case .toggleSplitOrientation: return .send(.viewer(.ui(.toggleOrientation)))
+
+				case .copyURL where state.commandBarContext != nil && state.commandBar.offersCopyURL:
+					// Over an open bar, Copy URL copies the highlighted result's address (DEV-810).
+					return .send(.commandBar(.ui(.actionRequested(CommandBarFeature.State.copyURLActionID))))
+
+				case .copyURL:
+					guard let url = pane.item.navigation.url ?? tab?.restoration.url else { return .none }
+					return .send(.delegate(.copyURL(url)))
+
+				case .closeTab:
+					guard let tab else { return .none }
+					let id = SidebarItem.ID.tab(tab.id.rawValue)
+					return .send(.sidebar(.ui(.sidebar(tab.savedDestination == nil ? .close(id) : .reset(id)))))
+
+				case .archiveSelectedTabs:
+					let selected = state.archiveSelection(fallback: tab?.id)
+					guard !selected.isEmpty else { return .none }
+					return .send(.tabArchiving(.ui(.archiveSelectedTabs(selected))))
+
+				case .pinTab:
+					guard let tab else { return .none }
+					return .send(.sidebar(.ui(.sidebar(.move(.tab(tab.id.rawValue), .savedRoot)))))
+
+				case .duplicateTab:
+					guard let tab else { return .none }
+					var copy = BrowserCore.Tab(
+						id: .init(rawValue: uuid()),
+						profileID: tab.profileID,
+						restoration: tab.restoration,
+						customTitle: tab.customTitle,
+						icon: tab.icon
+					)
+					copy.restoration.url = pane.item.navigation.url ?? tab.restoration.url
+					if !pane.item.navigation.title.isEmpty { copy.restoration.title = pane.item.navigation.title }
+					let spaceID = state.sidebar.spaceID
+
+					// Right below the pane's tab, as the sidebar's Duplicate lists it (DEV-1325).
+					state.sidebar.edit { organization in
+						guard let index = organization.spaces.index(id: spaceID) else { return }
+						organization.tabs.append(copy)
+						organization.placeOpenedTab(copy.id, inSpaceAt: index, opener: tab.id)
+					}
+					state.knownTabIDs.insert(copy.id)
+					state.sidebar.revealRow(copy.id)
+
+					// The copy's first page takes the tab's back/forward history (DEV-878). The pane
+					// keeps its tab: duplicating makes a copy, it doesn't switch to it.
+					return .concatenate(
+						.run { @MainActor [engine, copyID = copy.id] _ in engine.cloneNavigation(tab, copyID) },
+						.send(.delegate(.organizationChanged(state.sidebar.organization)))
+					)
+
+				case .commandBar where state.commandBar.isPresented:
+					// ⌘K over an open bar shows or hides the highlighted result's actions (DEV-810).
+					return .send(.commandBar(.ui(.actionsToggled)))
+
+				case .newTab, .address, .commandBar:
+					state.commandBarPaneID = paneID
+					var origin = state
+					origin.viewer.activePaneID = paneID
+					let mode: CommandBarFeature.Mode = switch command {
+					case .newTab: .newTab
+					case .address: .currentTab
+					default: .commands
+					}
+					state.commandBarContext = .init(window: state, paneID: paneID, mode: mode)
+					state.commandBarEmptyPaneID = state.emptySplitPane(paneID, mode: mode)
+					state.prepareCommandBar()
+					return .send(.commandBar(.present(
+						mode,
+						mode == .currentTab ? (pane.item.navigation.url?.absoluteString ?? "") : "",
+						origin.commandCandidates + MainActor.assumeIsolated { [settingsRows, extensionRows, profile = origin.extensionPopupProfileID] in
+							settingsRows.entries() + (profile.map(extensionRows.entries) ?? [])
+						}
+					)))
+
+				default: return .none
+				}
+			}
+		}
 
 		Pullback(\.viewer) { state, action in
 			switch action {
@@ -183,141 +376,6 @@ internal struct SplitView {
 			if case .ui(.resize) = action { return .none }
 			if case .ui(.capacityChanged) = action { return .none }
 			return state.viewer.preservesPresentation ? .send(.delegate(.presentationChanged)) : .none
-		}
-
-		Pullback(\.ui.paneCommand) { state, value in
-			let (command, paneID) = value
-			guard
-				let pane = state.viewer.panes[id: paneID],
-				let context = state.commandContext(in: paneID),
-				command.isEnabled(in: context)
-			else { return .none }
-
-			let tab = pane.item.tab.flatMap { item in state.sidebar.organization.tabs[id: item.id] }
-			switch command {
-			case .goBack, .goForward, .reload, .clearCacheAndReload, .reloadBypassingCache,
-				.zoomIn, .zoomOut, .actualSize, .developerTools, .inspectElement, .javaScriptConsole, .stopLoading:
-				guard let tab, let engineCommand = command.engineCommand else { return .none }
-				return .send(.viewer(.command(engineCommand, in: paneID, tabID: tab.id)))
-
-			case .viewSource:
-				guard
-					pane.item.navigation.showsWebPage,
-					let url = pane.item.navigation.url,
-					let source = URL(string: "view-source:" + url.absoluteString)
-				else { return .none }
-				return .send(.ui(.openInNewTab(source)))
-
-			case .findInPage, .findNext, .findPrevious:
-				guard let action = command.findAction else { return .none }
-				let find: Effect<Action> = .send(.viewer(.panes(.element(id: paneID, action: .item(.ui(action))))))
-
-				// ⌘F from the URL bar closes it, as Esc does, so the find field under it can take
-				// the keyboard (DEV-1222); MainView hands the keyboard to the open Find bar.
-				guard command == .findInPage, state.commandBar.isPresented else { return find }
-				return .concatenate(find, .send(.commandBar(.ui(.dismissed))))
-
-			case .readingMode:
-				guard let action = command.readerAction else { return .none }
-				return .send(.viewer(.panes(.element(id: paneID, action: .item(.ui(action))))))
-
-			case .newSplit:
-				return .concatenate(
-					.send(.viewer(.split(nil))),
-					.send(.ui(.presentNewPaneCommand))
-				)
-
-			case .focusOtherPane:
-				// The next pane, wrapping, so three or four panes are all reachable.
-				guard
-					state.viewer.isSplit,
-					let index = state.viewer.panes.index(id: paneID)
-				else { return .none }
-				let next = state.viewer.panes[(index + 1) % state.viewer.panes.count]
-				return .send(.viewer(.ui(.focus(next.id))))
-
-			case .closePane: return .send(.viewer(.ui(.closePane(paneID))))
-
-			case .swapPanes: return .send(.viewer(.ui(.swapPanes)))
-
-			case .toggleSplitOrientation: return .send(.viewer(.ui(.toggleOrientation)))
-
-			case .copyURL where state.commandBarContext != nil && state.commandBar.offersCopyURL:
-				// Over an open bar, Copy URL copies the highlighted result's address (DEV-810).
-				return .send(.commandBar(.ui(.actionRequested(CommandBarFeature.State.copyURLActionID))))
-
-			case .copyURL:
-				guard let url = pane.item.navigation.url ?? tab?.restoration.url else { return .none }
-				return .send(.delegate(.copyURL(url)))
-
-			case .closeTab:
-				guard let tab else { return .none }
-				let id = SidebarItem.ID.tab(tab.id.rawValue)
-				return .send(.sidebar(.ui(.sidebar(tab.savedDestination == nil ? .close(id) : .reset(id)))))
-
-			case .archiveSelectedTabs:
-				let selected = state.archiveSelection(fallback: tab?.id)
-				guard !selected.isEmpty else { return .none }
-				return .send(.ui(.archiveSelectedTabs(selected)))
-
-			case .pinTab:
-				guard let tab else { return .none }
-				return .send(.sidebar(.ui(.sidebar(.move(.tab(tab.id.rawValue), .savedRoot)))))
-
-			case .duplicateTab:
-				guard let tab else { return .none }
-				var copy = BrowserCore.Tab(
-					id: .init(rawValue: uuid()),
-					profileID: tab.profileID,
-					restoration: tab.restoration,
-					customTitle: tab.customTitle,
-					icon: tab.icon
-				)
-				copy.restoration.url = pane.item.navigation.url ?? tab.restoration.url
-				if !pane.item.navigation.title.isEmpty { copy.restoration.title = pane.item.navigation.title }
-				let spaceID = state.sidebar.spaceID
-
-				// Right below the pane's tab, as the sidebar's Duplicate lists it (DEV-1325).
-				state.sidebar.edit { organization in
-					guard let index = organization.spaces.index(id: spaceID) else { return }
-					organization.tabs.append(copy)
-					organization.placeOpenedTab(copy.id, inSpaceAt: index, opener: tab.id)
-				}
-				state.knownTabIDs.insert(copy.id)
-
-				// The copy's first page takes the tab's back/forward history before it opens (DEV-878).
-				return .concatenate(
-					.run { @MainActor [engine, copyID = copy.id] _ in engine.cloneNavigation(tab, copyID) },
-					.merge(
-						.send(.viewer(.show(copy, in: paneID))),
-						.send(.delegate(.organizationChanged(state.sidebar.organization)))
-					)
-				)
-
-			case .commandBar where state.commandBar.isPresented:
-				// ⌘K over an open bar shows or hides the highlighted result's actions (DEV-810).
-				return .send(.commandBar(.ui(.actionsToggled)))
-
-			case .newTab, .address, .commandBar:
-				state.commandBarPaneID = paneID
-				var origin = state
-				origin.viewer.activePaneID = paneID
-				let mode: CommandBarFeature.Mode = switch command {
-				case .newTab: .newTab
-				case .address: .currentTab
-				default: .commands
-				}
-				state.commandBarContext = .init(window: state, paneID: paneID, mode: mode)
-				state.commandBarEmptyPaneID = state.emptySplitPane(paneID, mode: mode)
-				state.prepareCommandBar()
-				return .send(.commandBar(.present(
-					mode,
-					mode == .currentTab ? (pane.item.navigation.url?.absoluteString ?? "") : "",
-					origin.commandCandidates + MainActor.assumeIsolated { [settingsRows] in settingsRows.entries() }
-				)))
-
-			default: return .none
-			}
 		}
 	}
 }

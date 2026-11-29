@@ -28,15 +28,10 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 	/// media; it reads media in its own view, so playback never renders the sidebar.
 	private let mediaPlayer: AnyView?
 
+	/// Survives the Library's close, because the fade out still reads it. Only the modifiers that
+	/// draw the slide read its progress, so a frame of the slide renders none of the chrome.
 	@SwiftUI.State
-	private var creatingProfile: Bool
-
-	@SwiftUI.State
-	private var profileName: String
-
-	/// Survives the Library's close, because the fade out still reads it.
-	@SwiftUI.State
-	private var libraryProgress: CGFloat
+	private var libraryMotion: SidebarLibraryMotion
 
 	@SwiftUI.State
 	private var footerHintTimer: SidebarSpaceHintTimer
@@ -68,8 +63,10 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 	@Environment(\.showsOnlySidebar)
 	private var showsOnlySidebar
 
+	/// The appearance a drag in the space's appearance panel previews. Read only by what draws it,
+	/// never in this view's body, so a drag doesn't re-evaluate the window (DEV-1407).
 	@SwiftUI.State
-	private var appearancePreview: SpaceAppearancePreview?
+	private var appearancePreview: SpaceAppearancePreviewModel
 
 	/// The open tab a sidebar row is dragging, so the page shows drop zones while it lasts.
 	@SwiftUI.State
@@ -107,6 +104,29 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 		@ViewBuilder downloadsPanel: () -> DownloadsPanel,
 		@ViewBuilder mediaPanel: () -> MediaPanel
 	) {
+		self.init(
+			store: store,
+			surface: surface,
+			chatPanel: chatPanel,
+			recentDownloads: recentDownloads,
+			mediaPlayer: mediaPlayer,
+			appearancePreview: .init(),
+			downloadsPanel: downloadsPanel,
+			mediaPanel: mediaPanel
+		)
+	}
+
+	/// With the appearance panel's preview handed in, so a test can drive it as a drag does.
+	internal init(
+		store: StoreOf<MainFeature>,
+		surface: BrowserSurfaceClient,
+		chatPanel: AnyView? = nil,
+		recentDownloads: SidebarRecentDownloads? = nil,
+		mediaPlayer: AnyView? = nil,
+		appearancePreview: SpaceAppearancePreviewModel,
+		@ViewBuilder downloadsPanel: () -> DownloadsPanel,
+		@ViewBuilder mediaPanel: () -> MediaPanel
+	) {
 		self.store = store
 		self.surface = surface
 		self.chatPanel = chatPanel
@@ -114,17 +134,15 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 		self.mediaPlayer = mediaPlayer
 		self.downloadsPanel = downloadsPanel()
 		self.mediaPanel = mediaPanel()
-		self._libraryProgress = .init(initialValue: store.isLibraryOpen ? 1 : 0)
+		self._libraryMotion = .init(initialValue: .init(progress: store.isLibraryOpen ? 1 : 0))
 		self._footerHintTimer = .init(initialValue: .init())
-		self._creatingProfile = .init(initialValue: false)
-		self._profileName = .init(initialValue: "")
 		self._spaceName = .init(initialValue: "")
 		self._renamingSpace = .init(initialValue: nil)
 		self._removingSpace = .init(initialValue: nil)
 		self._pickingIconFor = .init(initialValue: nil)
 		self._spacePanelsInOverview = .init(initialValue: false)
 		self._editingAppearanceFor = .init(initialValue: nil)
-		self._appearancePreview = .init(initialValue: nil)
+		self._appearancePreview = .init(initialValue: appearancePreview)
 		self._draggedTabID = .init(initialValue: nil)
 		self._pageStaging = .init(initialValue: .init(store: store, surface: surface))
 		self._spaceReveal = .init(initialValue: .init())
@@ -150,13 +168,13 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 			.disabled(store.isClosing || store.archive.isWorking || store.transferInProgress)
 			.sheet(isPresented: Binding(
 				get: { store.movePicker != nil },
-				set: { if !$0 { store.send(.ui(.dismissMovePicker)) } }
+				set: { if !$0 { store.send(.transfer(.ui(.dismissMovePicker))) } }
 			)) {
 				if let picker = store.movePicker {
 					TabMovePickerView(
 						picker: picker,
-						onChoose: { store.send(.ui(.chooseMoveDestination($0, $1))) },
-						onCancel: { store.send(.ui(.dismissMovePicker)) }
+						onChoose: { store.send(.transfer(.ui(.chooseMoveDestination($0, $1)))) },
+						onCancel: { store.send(.transfer(.ui(.dismissMovePicker))) }
 					)
 				}
 			}
@@ -178,15 +196,17 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 					surface.focus(id)
 				}
 			}
-			.sheet(isPresented: $creatingProfile) {
+			.sheet(isPresented: Binding(
+				get: { store.profileCreation != nil },
+				set: { if !$0 { store.send(.profileCreation(.ui(.cancel))) } }
+			)) {
 				ProfileCreationView(
-					name: $profileName,
-					onCancel: { creatingProfile = false },
-					onCreate: {
-						guard creatingProfile else { return }
-						creatingProfile = false
-						store.send(.sidebar(.ui(.createProfile(profileName))))
-					}
+					name: Binding(
+						get: { store.profileCreation?.name ?? "" },
+						set: { store.send(.profileCreation(.ui(.nameChanged($0)))) }
+					),
+					onCancel: { store.send(.profileCreation(.ui(.cancel))) },
+					onCreate: { store.send(.profileCreation(.ui(.create))) }
 				)
 			}
 			.alert(String.localized(.appUI.management.renameSpace), isPresented: isPresented($renamingSpace)) {
@@ -207,15 +227,15 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 				if asksWhereToRemove(space) {
 					// The safe choice is the default: the other Macs keep the space.
 					Button(String.localized(.appUI.management.deleteFromThisMacOnly), role: .destructive) {
-						store.send(.ui(.removeSpace(space.id, keepingElsewhere: true)))
+						store.send(.library(.ui(.removeSpace(space.id, keepingElsewhere: true))))
 					}
 					.keyboardShortcut(.defaultAction)
 					Button(String.localized(.appUI.management.removeFromIcloud), role: .destructive) {
-						store.send(.ui(.removeSpace(space.id, keepingElsewhere: false)))
+						store.send(.library(.ui(.removeSpace(space.id, keepingElsewhere: false))))
 					}
 				} else {
 					Button(String.localized(.appUI.management.removeSpace), role: .destructive) {
-						store.send(.ui(.changeOrganization(.removeSpace(space.id))))
+						store.send(.library(.ui(.changeOrganization(.removeSpace(space.id)))))
 					}
 				}
 			} message: { space in
@@ -231,11 +251,8 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 			.environment(\.browserPageReveal, .init(reveal: spaceReveal) { [store] id in
 				store.sidebar.organization.appearance(ofSpace: .init(rawValue: id))
 			})
-			.appearanceOverride(
-				store.sidebar.organization.appearance(ofSpace: store.sidebar.spaceID, preview: appearancePreview),
-				transitionKey: store.sidebar.spaceID.rawValue,
-				siteColor: MatchSiteBackground.isEnabled() ? store.siteChromeColor : nil
-			)
+			.modifier(SelectedSpaceAppearance(store: store, preview: appearancePreview))
+			.environment(\.browserChromeIsPrivate, store.isPrivate)
 	}
 
 	/// The window's sidebar setting, or pinned while a page in full screen shows it (DEV-991).
@@ -267,7 +284,7 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 					isPinned: isSidebarPinned,
 					isSuspended: store.commandBar.isPresented,
 					keepsSidebarRevealed: store.commandBar.mode == .currentTab,
-					libraryProgress: $libraryProgress,
+					libraryMotion: libraryMotion,
 					// Not tied to being open, so the page leaves the window 1:1 with the swipe that opens the section.
 					libraryFillsWindow: store.state.libraryPanel == .spaces,
 					chromeIsTranslucent: TranslucentChrome.isEnabledForThisLaunch,
@@ -287,11 +304,11 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 							canClearTabs: !store.isPrivate,
 							library: .init(
 								isOpen: store.isLibraryOpen,
-								progress: $libraryProgress,
+								motion: libraryMotion,
 								sections: store.state.librarySections,
 								selection: store.state.libraryPanel,
-								setOpen: { store.send(.ui(.libraryOpenChanged($0))) },
-								select: { store.send(.ui(.librarySectionSelected($0))) }
+								setOpen: { store.send(.library(.ui(.libraryOpenChanged($0)))) },
+								select: { store.send(.library(.ui(.librarySectionSelected($0)))) }
 							),
 							spaceMenu: { id in
 								AnyView(spaceMenuContent(id, offersManage: true))
@@ -300,7 +317,9 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 							canRenameSpaces: !store.isPrivate,
 							spaceCreation: spaceCreation,
 							spaceReselections: store.sidebar.spaceReselections,
+							spaceCreationRequests: store.spaceCreationRequests,
 							reveal: spaceReveal,
+							rowReveal: store.sidebar.rowReveal,
 							spaceAppearance: { [store] id in
 								store.sidebar.organization.appearance(ofSpace: .init(rawValue: id))
 							},
@@ -313,9 +332,10 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 							// neither reaches the chrome.
 							VStack(spacing: 0) {
 								if let mediaPlayer {
+									// The player keeps its own gap to the switcher, so it takes no
+									// room while nothing plays.
 									mediaPlayer
 										.padding(.horizontal, BrowserMetrics.Sidebar.horizontalPadding)
-										.padding(.bottom, 4)
 								}
 								MainLeaf { spaceSwitcher }
 							}
@@ -333,10 +353,12 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 									SidebarSpacesOverview(
 										spaces: store.sidebar.sidebarSpaces,
 										canEdit: !store.isPrivate,
+										chromeIsTranslucent: TranslucentChrome.isEnabledForThisLaunch,
 										spaceMenu: { id in AnyView(spaceMenuContent(id, offersManage: false)) },
 										menuAnchor: { id in AnyView(overviewMenuAnchor(id)) },
-										appearance: { id in
-											store.sidebar.organization.appearance(ofSpace: .init(rawValue: id), preview: appearancePreview)
+										// Each column reads the preview where it draws, so a drag reaches only the columns.
+										appearance: { [preview = appearancePreview] id in
+											store.sidebar.organization.appearance(ofSpace: .init(rawValue: id), preview: preview.preview)
 										},
 										globalAppearance: .init(tint: chromeTint, grain: .init(filmGrain), accent: chromeAccent, matchesSite: chromeMatchesSite),
 										globalColorScheme: appColorScheme,
@@ -348,10 +370,10 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 											}
 										},
 										onMoveSpace: { id, before in
-											store.send(.ui(.changeOrganization(.moveSpace(
+											store.send(.library(.ui(.changeOrganization(.moveSpace(
 												.init(rawValue: id),
 												before: before.map { .init(rawValue: $0) }
-											))))
+											)))))
 										}
 									)
 								}
@@ -375,7 +397,7 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 					MainChatPanelRow(
 						isOpen: store.isChatOpen && chatPanel != nil,
 						width: store.chatWidth,
-						onWidthCommitted: { store.send(.ui(.chatWidthCommitted($0))) }
+						onWidthCommitted: { store.send(.chatPanel(.ui(.chatWidthCommitted($0)))) }
 					) {
 						ViewerView(
 							store: store.scope(state: \.viewer, action: \.viewer),
@@ -386,14 +408,14 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 							},
 							onDropTab: { id, edge in
 								draggedTabID = nil
-								store.send(.ui(.dropTabInViewer(.init(rawValue: id), edge)))
+								store.send(.panes(.ui(.dropTabInViewer(.init(rawValue: id), edge))))
 							},
-							onOpenEmptyPane: { store.send(.ui(.paneCommand(.newTab, $0))) },
-							onEditAddress: { store.send(.ui(.paneCommand(.address, $0))) },
-							onCopyURL: { store.send(.ui(.paneCommand(.copyURL, $0))) },
+							onOpenEmptyPane: { store.send(.panes(.ui(.paneCommand(.newTab, $0)))) },
+							onEditAddress: { store.send(.panes(.ui(.paneCommand(.address, $0)))) },
+							onCopyURL: { store.send(.panes(.ui(.paneCommand(.copyURL, $0)))) },
 							showsDeveloperHeader: store.showsDeveloperHeader,
 							deviceCapture: store.deviceCaptureEnabled ? store.deviceCaptureStyle : nil,
-							onDeveloperHeader: { store.send(.ui(.developerHeader($0, $1))) }
+							onDeveloperHeader: { store.send(.panes(.ui(.developerHeader($0, $1)))) }
 						)
 						.modifier(MainSiteMenuEnvironment(store: store))
 						.overlay {
@@ -405,8 +427,18 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 					} panel: {
 						chatPanel
 					}
-					.padding([.top, .bottom, .trailing], BrowserMetrics.PageCard.inset)
-					.padding(.leading, isSidebarPinned ? 0 : BrowserMetrics.PageCard.inset)
+					// With the sidebar hidden, the page fills the window edge to edge. The margin
+					// slides without resizing the page, and pads it at rest.
+					.browserPageCardInset(isDocked: isSidebarPinned)
+					.environment(\.browserPageIsFullBleed, !isSidebarPinned)
+
+					// A private window says so where the sidebar's space would, while it's hidden.
+					.overlay(alignment: .topLeading) {
+						if store.isPrivate, !isSidebarPinned {
+							PrivateWindowBadge()
+								.transition(.opacity)
+						}
+					}
 
 					// Under a page in full screen, only the sidebar beside it is there to use.
 					.allowsHitTesting(!showsOnlySidebar)
@@ -421,7 +453,7 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 					draggedTabID = id
 				}
 				.environment(\.sidebarTabDroppedOutside) { id, point in
-					store.send(.ui(.dropTabOutsideWindows(.init(rawValue: id), point)))
+					store.send(.transfer(.ui(.dropTabOutsideWindows(.init(rawValue: id), point))))
 				}
 				.environment(\.sidebarTabHoverChanged) { [pageStaging] in pageStaging.hover($0) }
 				.onChange(of: store.sidebar.spaceID) { [pageStaging] _, id in pageStaging.spaceSelected(id) }
@@ -512,16 +544,15 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 			store.send(.sidebar(.ui(.spaceSelected(.init(rawValue: spaceID)))))
 		}
 		if case let .duplicate(id) = action {
-			store.send(.sidebar(.ui(.sidebar(.select(id)))))
-			store.send(.ui(.duplicateTab))
+			if case let .tab(tabID) = id { store.send(.ui(.duplicateTab(.init(rawValue: tabID)))) }
 			return
 		}
 		if case let .addSplit(.tab(id)) = action {
-			store.send(.ui(.splitTab(.init(rawValue: id))))
+			store.send(.panes(.ui(.splitTab(.init(rawValue: id)))))
 			return
 		}
 		if case .clearTabs = action {
-			store.send(.ui(.archiveSelectedTabs(store.sidebar.windowOpenTabs)))
+			store.send(.tabArchiving(.ui(.archiveSelectedTabs(store.sidebar.windowOpenTabs))))
 			return
 		}
 		store.send(.sidebar(.ui(.sidebar(action))))
@@ -536,7 +567,7 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 				shortcut: store.keyboardShortcuts.shortcut(for: .toggleLibrary)?.keyCaps ?? [],
 				recentDownloads: store.downloadsAvailable ? recentDownloads : nil
 			) {
-				store.send(.ui(.libraryOpenChanged(!store.isLibraryOpen)))
+				store.send(.library(.ui(.libraryOpenChanged(!store.isLibraryOpen))))
 			}
 
 			// Left click belongs to the Library, so its older commands move to the secondary click.
@@ -544,6 +575,11 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 			.contextMenu { MainLeaf { libraryMenu } }
 			.accessibilityHint(String.localized(.appUI.sidebar.libraryHelp))
 			spaceButtons
+
+			// A waiting app update, at the sidebar's foot beside +, as Yab and Arc place theirs (DEV-1437).
+			if let waitingUpdate = store.waitingUpdate {
+				SidebarUpdateButton(stage: waitingUpdate) { store.send(.ui(.installUpdate)) }
+			}
 			SidebarCreateButton(help: String.localized(.appUI.sidebar.newTab), sections: createSections)
 		}
 
@@ -564,50 +600,49 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 		Button(String.localized(.appUI.sidebar.newFolder)) {
 			store.send(.sidebar(.ui(.sidebar(.newFolder(nil)))))
 		}
-		Button(String.localized(.appUI.sidebar.newSpace)) { store.send(.sidebar(.ui(.newSpace))) }
+		Button(String.localized(.appUI.sidebar.newSpace)) { store.send(.spaceCreation(.ui(.present))) }
 		Divider()
 		if store.mediaAvailable, !store.isPrivate {
-			Button(String.localized(.appUI.media.title)) { store.send(.ui(.openLibrary(.media))) }
+			Button(String.localized(.appUI.media.title)) { store.send(.library(.ui(.openLibrary(.media)))) }
 		}
 		if store.downloadsAvailable {
 			Button(String.localized(.appUI.downloads.title)) { store.send(.delegate(.command(.downloads))) }
 			Divider()
 		}
-		Button(BrowserCommand.showHistory.title) { store.send(.ui(.openLibrary(.history))) }
+		Button(BrowserCommand.showHistory.title) { store.send(.library(.ui(.openLibrary(.history)))) }
 			.disabled(store.isPrivate)
-		Button(String.localized(.appUI.archive.title)) { store.send(.ui(.openArchive)) }
+		Button(String.localized(.appUI.archive.title)) { store.send(.tabArchiving(.ui(.openArchive))) }
 			.disabled(store.isPrivate)
-		Button(String.localized(.appUI.archive.reopenLast)) { store.send(.ui(.reopenLastClosedTab)) }
+		Button(String.localized(.appUI.archive.reopenLast)) { store.send(.tabArchiving(.ui(.reopenLastClosedTab))) }
 			.disabled(store.isPrivate)
-		Button(String.localized(.appUI.archive.selected)) { store.send(.ui(.archiveSelectedTabs([]))) }
+		Button(String.localized(.appUI.archive.selected)) { store.send(.tabArchiving(.ui(.archiveSelectedTabs([])))) }
 			.disabled(!BrowserCommand.archiveSelectedTabs.isEnabled(in: store.commandContext))
 		Button(String.localized(.appUI.archive.allInSpace)) {
-			store.send(.ui(.archiveSelectedTabs(store.sidebar.windowOpenTabs)))
+			store.send(.tabArchiving(.ui(.archiveSelectedTabs(store.sidebar.windowOpenTabs))))
 		}
 		.disabled(store.isPrivate || store.sidebar.windowOpenTabs.isEmpty)
 		Divider()
 		Menu(String.localized(.appUI.split.title)) {
-			Button(String.localized(.appUI.split.newPane)) { store.send(.ui(.splitTab(nil))) }
+			Button(String.localized(.appUI.split.newPane)) { store.send(.panes(.ui(.splitTab(nil)))) }
 				.disabled(!store.state.canAddSplitPane)
 			ForEach(store.state.presentableTabs) { tab in
-				Button(tab.displayTitle) { store.send(.ui(.splitTab(tab.id))) }
+				Button(tab.displayTitle) { store.send(.panes(.ui(.splitTab(tab.id)))) }
 					.disabled(!store.state.canAddSplitPane && !store.viewer.panes.contains { $0.item.tab?.id == tab.id })
 			}
 			Divider()
-			Button(String.localized(.appUI.split.focusOther)) { store.send(.ui(.focusOtherPane)) }
+			Button(String.localized(.appUI.split.focusOther)) { store.send(.panes(.ui(.focusOtherPane))) }
 				.disabled(!store.viewer.isSplit)
-			Button(String.localized(.appUI.split.swap)) { store.send(.ui(.swapPanes)) }
+			Button(String.localized(.appUI.split.swap)) { store.send(.panes(.ui(.swapPanes))) }
 				.disabled(!store.viewer.isSplit)
-			Button(String.localized(.appUI.split.orientation)) { store.send(.ui(.toggleSplitOrientation)) }
+			Button(String.localized(.appUI.split.orientation)) { store.send(.panes(.ui(.toggleSplitOrientation))) }
 				.disabled(!store.viewer.isSplit)
-			Button(String.localized(.appUI.split.closePane)) { store.send(.ui(.closePane)) }
+			Button(String.localized(.appUI.split.closePane)) { store.send(.panes(.ui(.closePane))) }
 				.disabled(!store.viewer.isSplit)
 		}
 		Divider()
 		Menu(String.localized(.appUI.profile.profiles)) {
 			Button(String.localized(.appUI.profile.create)) {
-				profileName = ""
-				creatingProfile = true
+				store.send(.profileCreation(.ui(.present(.profile))))
 			}
 			.disabled(store.isPrivate)
 		}
@@ -633,12 +668,12 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 		profileID: Profile.ID? = nil,
 		icon: SpaceIcon? = nil
 	) {
-		store.send(.ui(.changeOrganization(.updateSpace(
+		store.send(.library(.ui(.changeOrganization(.updateSpace(
 			space.id,
 			profileID: profileID ?? space.profileID,
 			name: name ?? space.name,
 			icon: icon ?? space.icon
-		))))
+		)))))
 	}
 
 	/// A nil icon is the picker's reset: the space shows a dot again (DEV-1251).
@@ -646,12 +681,12 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 		_ icon: SpaceIcon?,
 		of space: Space
 	) {
-		store.send(.ui(.changeOrganization(.updateSpace(
+		store.send(.library(.ui(.changeOrganization(.updateSpace(
 			space.id,
 			profileID: space.profileID,
 			name: space.name,
 			icon: icon
-		))))
+		)))))
 	}
 
 	/// Using a column keeps the Library open, even though acting on a space first selects it.
@@ -662,12 +697,12 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 		sidebarAction(spaceID, action)
 		switch action {
 		case .select, .selectOnPress:
-			store.send(.ui(.libraryOpenChanged(false)))
+			store.send(.library(.ui(.libraryOpenChanged(false))))
 		case .pressCompleted:
 			// The press already selected and closed the Library; its click changes nothing more.
 			break
 		default:
-			store.send(.ui(.libraryOpenChanged(true)))
+			store.send(.library(.ui(.libraryOpenChanged(true))))
 		}
 	}
 
@@ -681,28 +716,54 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 			},
 			// As the space appearance panel resolves it: the app's, not the shown space's.
 			global: .init(tint: chromeTint, grain: .init(filmGrain)),
+			createdProfileID: store.spaceCreationProfile?.rawValue,
+			newProfile: { [store] in store.send(.profileCreation(.ui(.present(.spaceCreation)))) },
+
+			// A drag reaches the chrome through the preview model alone, as a space's own theme
+			// panel does (DEV-1407); only a choice reaches the window's state (DEV-1423).
+			preview: { [preview = appearancePreview] in preview.showDraft($0) },
+			draftChanged: { [store] profileID, appearance in
+				store.send(.spaceCreation(.ui(.draftChanged(profileID: .init(rawValue: profileID), appearance: appearance))))
+			},
+			dismissed: { [store, preview = appearancePreview] in
+				preview.showDraft(nil)
+				store.send(.spaceCreation(.ui(.dismissed)))
+			},
 			create: { [store] name, profileID, appearance in
 				store.send(.sidebar(.ui(.createSpace(name: name, profileID: .init(rawValue: profileID), appearance: appearance))))
 			}
 		)
 	}
 
+	/// A private window's spaces stay in its own profile. Any other window can move a space, to a
+	/// new profile when it has only one (DEV-1410).
 	private var canMoveSpacesBetweenProfiles: Bool {
-		!store.isPrivate && store.sidebar.organization.profiles.count > 1
+		!store.isPrivate
 	}
 
-	/// The capsule's menu: every other profile the current space can move to.
+	/// The capsule's menu: every other profile the current space can move to, and a new one.
 	@ViewBuilder
 	private func profileMoveMenu(_ id: UUID) -> some View {
 		if let space = store.sidebar.organization.spaces.first(where: { $0.id.rawValue == id }) {
+			let others = store.sidebar.organization.profiles.filter { $0.id != space.profileID }
 			Section(String.localized(.appUI.sidebar.moveSpaceToProfile)) {
-				ForEach(store.sidebar.organization.profiles.filter { $0.id != space.profileID }) { profile in
+				ForEach(others) { profile in
 					Button(profile.name) {
-						store.send(.ui(.moveSpaceToProfile(space.id, profile.id)))
+						store.send(.transfer(.ui(.moveSpaceToProfile(space.id, profile.id))))
 					}
 				}
+				if !others.isEmpty { Divider() }
+				newProfileChoice(space)
 			}
 			.disabled(store.transferInProgress)
+		}
+	}
+
+	/// New Profile…, last where a space's profile is chosen: the space moves to the profile once
+	/// it's made (DEV-1410).
+	private func newProfileChoice(_ space: Space) -> some View {
+		Button(String.localized(.appUI.profile.createMenu)) {
+			store.send(.profileCreation(.ui(.present(.moveSpace(space.id)))))
 		}
 	}
 
@@ -718,7 +779,7 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 			.buttonStyle(.plain)
 			.menuIndicator(.hidden)
 			.fixedSize()
-			.disabled(store.isPrivate || store.sidebar.organization.profiles.count < 2)
+			.disabled(store.isPrivate)
 		}
 	}
 
@@ -729,11 +790,14 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 				get: { profile.id == space.profileID },
 				set: { _ in
 					if profile.id != space.profileID {
-						store.send(.ui(.moveSpaceToProfile(space.id, profile.id)))
+						store.send(.transfer(.ui(.moveSpaceToProfile(space.id, profile.id))))
 					}
 				}
 			))
 		}
+		Divider()
+		newProfileChoice(space)
+			.disabled(store.transferInProgress)
 	}
 
 	@ViewBuilder
@@ -757,7 +821,7 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 					symbol: BrowserCommand.newSpace.symbol,
 					shortcut: shortcut(.newSpace)
 				) {
-					store.send(.sidebar(.ui(.newSpace)))
+					store.send(.spaceCreation(.ui(.present)))
 				},
 				.init(
 					title: BrowserCommand.newFolder.title,
@@ -774,7 +838,7 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 					shortcut: shortcut(.newSplit),
 					isEnabled: store.state.canAddSplitPane
 				) {
-					store.send(.ui(.splitTab(nil)))
+					store.send(.panes(.ui(.splitTab(nil))))
 				},
 				.init(
 					title: BrowserCommand.newTab.title,
@@ -806,7 +870,7 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 		Menu(String.localized(.appUI.management.setProfile)) {
 			profileChoices(space)
 		}
-		.disabled(store.isPrivate || store.sidebar.organization.profiles.count < 2)
+		.disabled(store.isPrivate)
 		Button(String.localized(.appUI.appearance.edit)) {
 			spacePanelsInOverview = !offersManage
 			editingAppearanceFor = space.id
@@ -819,17 +883,17 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 		if offersManage, store.state.librarySections.contains(.spaces) {
 			Divider()
 			Button(String.localized(.appUI.management.manageSpaces)) {
-				store.send(.ui(.manageSpaces))
+				store.send(.library(.ui(.manageSpaces)))
 			}
 		}
 		if iCloudRemoval.marked[space.id.rawValue] != nil {
 			Divider()
 			Button(String.localized(.appUI.management.removeHereToo), role: .destructive) {
-				store.send(.ui(.changeOrganization(.removeSpace(space.id))))
+				store.send(.library(.ui(.changeOrganization(.removeSpace(space.id)))))
 			}
 			.disabled(store.isPrivate || store.sidebar.organization.spaces.count == 1)
 			Button(String.localized(.appUI.management.keepMarked)) {
-				store.send(.ui(.keepMarkedSpace(space.id)))
+				store.send(.library(.ui(.keepMarkedSpace(space.id))))
 			}
 		}
 		Divider()
@@ -857,10 +921,10 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 			selectedID: store.isLibraryOpen ? nil : store.sidebar.spaceID.rawValue,
 			canReorder: !store.isPrivate,
 			onMove: { id, before in
-				store.send(.ui(.changeOrganization(.moveSpace(
+				store.send(.library(.ui(.changeOrganization(.moveSpace(
 					.init(rawValue: id),
 					before: before.map { .init(rawValue: $0) }
-				))))
+				)))))
 			}
 		) { pickerSpace, state in
 			spaceButton(.init(rawValue: pickerSpace.id), state: state)
@@ -906,7 +970,7 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 							set: { isPresented in
 								guard !isPresented else { return }
 								editingAppearanceFor = nil
-								appearancePreview = nil
+								appearancePreview.show(nil)
 							}
 						),
 						placement: .vertical(.top)
@@ -915,8 +979,8 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 							store: store,
 							spaceID: space.id,
 							global: .init(tint: chromeTint, grain: .init(filmGrain), accent: chromeAccent, matchesSite: chromeMatchesSite)
-						) { override in
-							appearancePreview = override.map { .init(spaceID: space.id, override: $0) }
+						) { [preview = appearancePreview] override in
+							preview.show(override.map { .init(spaceID: space.id, override: $0) })
 						}
 					}
 			)
@@ -1067,7 +1131,7 @@ private struct MainSiteMenuEnvironment: ViewModifier {
 		else { return nil }
 
 		return .init(isReading: isReading) { [store] in
-			store.send(.ui(.paneCommand(.readingMode, store.viewer.activePaneID)))
+			store.send(.panes(.ui(.paneCommand(.readingMode, store.viewer.activePaneID))))
 		}
 	}
 
@@ -1130,18 +1194,18 @@ private struct ProfileMoveQuestion: ViewModifier {
 		if PagePictureInPictureSpacesFeatureFlag.isOn() {
 			content.profileMoveConfirmationSheet(
 				store.pendingTabMove?.profileMoveConfirmation,
-				onCancel: { store.send(.ui(.cancelProfileMove)) },
-				onConfirm: { store.send(.ui(.confirmProfileMove)) }
+				onCancel: { store.send(.transfer(.ui(.cancelProfileMove))) },
+				onConfirm: { store.send(.transfer(.ui(.confirmProfileMove))) }
 			)
 		} else {
 			content.confirmationDialog(
 				String.localized(.appUI.profile.moveTitle),
 				isPresented: Binding(
 					get: { store.pendingProfileMove != nil },
-					set: { if !$0 { store.send(.ui(.cancelProfileMove)) } }
+					set: { if !$0 { store.send(.transfer(.ui(.cancelProfileMove))) } }
 				)
 			) {
-				Button(String.localized(.appUI.profile.moveConfirm)) { store.send(.ui(.confirmProfileMove)) }
+				Button(String.localized(.appUI.profile.moveConfirm)) { store.send(.transfer(.ui(.confirmProfileMove))) }
 			} message: {
 				if let destination {
 					Text(

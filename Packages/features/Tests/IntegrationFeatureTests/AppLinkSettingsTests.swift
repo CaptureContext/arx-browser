@@ -32,35 +32,35 @@ internal struct AppLinkSettingsTests {
 	@Test
 	internal func newHandlerIsSavedNormalized() async {
 		let store = store()
-		await store.send(.ui(.appLinks(.add(.init(id: UUID(), name: "Claude", scheme: " Claude:// ")))))
+		await store.send(.links(.ui(.appLinks(.add(.init(id: UUID(), name: "Claude", scheme: " Claude:// "))))))
 		let handlers = store.state.routingPreferences.appLinks.handlers
 		#expect(handlers.map(\.scheme) == ["claude"])
 		#expect(handlers.first?.id == UUID(0))
-		#expect(store.state.appLinks.error == nil)
+		#expect(store.state.links.appLinks.error == nil)
 	}
 
 	@Test
 	internal func webSchemesAreRefusedOnTheirRow() async {
 		let store = store()
 		let draft = AppLinkHandler(id: UUID(), name: "Web", scheme: "https")
-		await store.send(.ui(.appLinks(.add(draft))))
+		await store.send(.links(.ui(.appLinks(.add(draft)))))
 		#expect(store.state.routingPreferences.appLinks.handlers.isEmpty)
-		#expect(store.state.appLinks.failedHandlerID == draft.id)
-		#expect(store.state.appLinks.error == .reservedScheme)
+		#expect(store.state.links.appLinks.failedHandlerID == draft.id)
+		#expect(store.state.links.appLinks.error == .reservedScheme)
 	}
 
 	@Test
 	internal func correctedDraftSavesAndClearsItsError() async {
 		let store = store()
 		var draft = AppLinkHandler(id: UUID(), name: "Web", scheme: "https")
-		await store.send(.ui(.appLinks(.add(draft))))
-		#expect(store.state.appLinks.failedHandlerID == draft.id)
+		await store.send(.links(.ui(.appLinks(.add(draft)))))
+		#expect(store.state.links.appLinks.failedHandlerID == draft.id)
 
 		draft.scheme = "claude"
-		await store.send(.ui(.appLinks(.add(draft))))
+		await store.send(.links(.ui(.appLinks(.add(draft)))))
 		#expect(store.state.routingPreferences.appLinks.handlers.map(\.scheme) == ["claude"])
-		#expect(store.state.appLinks.failedHandlerID == nil)
-		#expect(store.state.appLinks.error == nil)
+		#expect(store.state.links.appLinks.failedHandlerID == nil)
+		#expect(store.state.links.appLinks.error == nil)
 	}
 
 	@Test
@@ -76,19 +76,19 @@ internal struct AppLinkSettingsTests {
 			scheme: "claude",
 			overrides: [.init(profileID: Self.work, handling: .runScript(#"fxclaude open-url work "$1""#))]
 		)
-		await store.send(.ui(.appLinks(.add(handler))))
+		await store.send(.links(.ui(.appLinks(.add(handler)))))
 		let id = UUID(0)
-		await store.send(.ui(.appLinks(.test(id, profileID: Self.work, profileName: "Work"))))
-		await store.receive(\.ui.appLinks.testFinished)
+		await store.send(.links(.ui(.appLinks(.test(id, profileID: Self.work, profileName: "Work")))))
+		await store.receive(\.links.ui.appLinks.testFinished)
 
 		#expect(ran.value.map(\.link) == ["claude://arx-test/callback?arx-test=1"])
 		#expect(ran.value.map(\.script) == [#"fxclaude open-url work "$1""#])
 		#expect(ran.value.map(\.profileName) == ["Work"])
-		#expect(store.state.appLinks.tests[.init(handlerID: id, profileID: Self.work)]
+		#expect(store.state.links.appLinks.tests[.init(handlerID: id, profileID: Self.work)]
 			== .finished(.failed(status: 1, message: "no workspace", log: nil)))
 
 		// The default opens the app: there's nothing to test.
-		await store.send(.ui(.appLinks(.test(id, profileID: nil, profileName: nil))))
+		await store.send(.links(.ui(.appLinks(.test(id, profileID: nil, profileName: nil)))))
 		#expect(ran.value.count == 1)
 	}
 
@@ -97,16 +97,16 @@ internal struct AppLinkSettingsTests {
 		let store = store()
 		var handler = AppLinkHandler(id: UUID(), name: "Claude", scheme: "claude")
 		handler.alwaysAllowedOrigins = ["https://claude.ai", "https://example.com"]
-		await store.send(.ui(.appLinks(.add(handler))))
-		await store.send(.ui(.appLinks(.forget(UUID(0), origin: "https://claude.ai"))))
+		await store.send(.links(.ui(.appLinks(.add(handler)))))
+		await store.send(.links(.ui(.appLinks(.forget(UUID(0), origin: "https://claude.ai")))))
 		#expect(store.state.routingPreferences.appLinks.handlers.first?.alwaysAllowedOrigins == ["https://example.com"])
 
-		await store.send(.ui(.appLinks(.delete(UUID(0)))))
+		await store.send(.links(.ui(.appLinks(.delete(UUID(0))))))
 		#expect(store.state.routingPreferences.appLinks.handlers.isEmpty)
 
 		// A late save from the removed row doesn't bring it back.
 		handler.id = UUID(0)
-		await store.send(.ui(.appLinks(.update(handler))))
+		await store.send(.links(.ui(.appLinks(.update(handler)))))
 		#expect(store.state.routingPreferences.appLinks.handlers.isEmpty)
 	}
 
@@ -131,19 +131,19 @@ internal struct AppLinkSettingsTests {
 	@Test
 	internal func pickingAnAppFillsTheNewHandlerAndSavesIt() async throws {
 		let store = store()
-		await store.send(.ui(.appLinks(.newHandler)))
-		var draft = try #require(store.state.appLinks.draft)
+		await store.send(.links(.ui(.appLinks(.newHandler))))
+		var draft = try #require(store.state.links.appLinks.draft)
 		#expect(draft.id == UUID(0))
 
 		// Typing a host before a scheme keeps the row open, with no error.
 		draft.host = "login"
-		await store.send(.ui(.appLinks(.add(draft))))
-		#expect(store.state.appLinks.draft?.host == "login")
-		#expect(store.state.appLinks.error == nil)
+		await store.send(.links(.ui(.appLinks(.add(draft)))))
+		#expect(store.state.links.appLinks.draft?.host == "login")
+		#expect(store.state.links.appLinks.error == nil)
 		#expect(store.state.routingPreferences.appLinks.handlers.isEmpty)
 
-		await store.send(.ui(.appLinks(.pickApplication(draft, Self.claudeApp, scheme: "claude"))))
-		#expect(store.state.appLinks.draft == nil)
+		await store.send(.links(.ui(.appLinks(.pickApplication(draft, Self.claudeApp, scheme: "claude")))))
+		#expect(store.state.links.appLinks.draft == nil)
 		expectNoDifference(store.state.routingPreferences.appLinks.handlers, [.init(
 			id: UUID(1),
 			name: "Claude",
@@ -170,9 +170,9 @@ internal struct AppLinkSettingsTests {
 				.init(profileID: Self.fourth, handling: .openApp(Self.elsewhere)),
 			]
 		)
-		await store.send(.ui(.appLinks(.add(handler))))
+		await store.send(.links(.ui(.appLinks(.add(handler)))))
 		let saved = store.state.routingPreferences.appLinks.handlers[0]
-		await store.send(.ui(.appLinks(.pickApplication(saved, Self.claudeWork, scheme: nil))))
+		await store.send(.links(.ui(.appLinks(.pickApplication(saved, Self.claudeWork, scheme: nil)))))
 
 		let picked = store.state.routingPreferences.appLinks.handlers[0]
 		#expect(picked.name == "Sign-ins")
@@ -185,7 +185,7 @@ internal struct AppLinkSettingsTests {
 		])
 
 		// System Default clears the app wherever it followed it.
-		await store.send(.ui(.appLinks(.pickApplication(picked, nil, scheme: nil))))
+		await store.send(.links(.ui(.appLinks(.pickApplication(picked, nil, scheme: nil)))))
 		let cleared = store.state.routingPreferences.appLinks.handlers[0]
 		#expect(cleared.application == nil)
 		#expect(cleared.defaultHandling == .systemDefault)
@@ -198,29 +198,29 @@ internal struct AppLinkSettingsTests {
 		let store = store(dependencies: { $0.appLinks.chooseApplication = { choice } })
 
 		// Settings names a handler after its scheme until it has a name of its own.
-		await store.send(.ui(.appLinks(.add(.init(id: UUID(), name: "claude-work", scheme: "claude-work")))))
+		await store.send(.links(.ui(.appLinks(.add(.init(id: UUID(), name: "claude-work", scheme: "claude-work"))))))
 		let saved = store.state.routingPreferences.appLinks.handlers[0]
 		#expect(saved.name == "claude-work")
 
-		await store.send(.ui(.appLinks(.chooseApplication(saved))))
-		await store.receive(\.ui.appLinks.applicationChosen)
+		await store.send(.links(.ui(.appLinks(.chooseApplication(saved)))))
+		await store.receive(\.links.ui.appLinks.applicationChosen)
 		let picked = store.state.routingPreferences.appLinks.handlers[0]
 		#expect(picked.name == "Claude Work")
 		#expect(picked.scheme == "claude-work")
 		#expect(picked.defaultHandling == .openApp(Self.claudeWork))
-		#expect(store.state.appLinks.chosenApplications == [choice])
-		#expect(store.state.appLinks.schemes(of: Self.claudeWork) == ["claude", "claude-work"])
+		#expect(store.state.links.appLinks.chosenApplications == [choice])
+		#expect(store.state.links.appLinks.schemes(of: Self.claudeWork) == ["claude", "claude-work"])
 	}
 
 	@Test
 	internal func chooseFillsAnEmptySchemeFromTheApp() async throws {
 		let choice = AppLinkApplicationChoice(application: Self.claudeApp, schemes: ["claude"])
 		let store = store(dependencies: { $0.appLinks.chooseApplication = { choice } })
-		await store.send(.ui(.appLinks(.newHandler)))
-		let draft = try #require(store.state.appLinks.draft)
-		await store.send(.ui(.appLinks(.chooseApplication(draft))))
-		await store.receive(\.ui.appLinks.applicationChosen)
-		#expect(store.state.appLinks.draft == nil)
+		await store.send(.links(.ui(.appLinks(.newHandler))))
+		let draft = try #require(store.state.links.appLinks.draft)
+		await store.send(.links(.ui(.appLinks(.chooseApplication(draft)))))
+		await store.receive(\.links.ui.appLinks.applicationChosen)
+		#expect(store.state.links.appLinks.draft == nil)
 		#expect(store.state.routingPreferences.appLinks.handlers.map(\.scheme) == ["claude"])
 	}
 
@@ -228,14 +228,14 @@ internal struct AppLinkSettingsTests {
 	internal func otherAppSetsOneProfilesHandling() async {
 		let choice = AppLinkApplicationChoice(application: Self.claudeWork, schemes: [])
 		let store = store(dependencies: { $0.appLinks.chooseApplication = { choice } })
-		await store.send(.ui(.appLinks(.add(.init(
+		await store.send(.links(.ui(.appLinks(.add(.init(
 			id: UUID(),
 			name: "Claude",
 			scheme: "claude",
 			overrides: [.init(profileID: Self.work, handling: .systemDefault)]
-		)))))
-		await store.send(.ui(.appLinks(.chooseApplicationForHandling(UUID(0), profileID: Self.work))))
-		await store.receive(\.ui.appLinks.applicationChosen)
+		))))))
+		await store.send(.links(.ui(.appLinks(.chooseApplicationForHandling(UUID(0), profileID: Self.work)))))
+		await store.receive(\.links.ui.appLinks.applicationChosen)
 		let handler = store.state.routingPreferences.appLinks.handlers[0]
 		#expect(handler.defaultHandling == .systemDefault)
 		#expect(handler.overrides.map(\.handling) == [.openApp(Self.claudeWork)])
@@ -245,12 +245,12 @@ internal struct AppLinkSettingsTests {
 	@Test
 	internal func cancelledChooseChangesNothing() async {
 		let store = store(dependencies: { $0.appLinks.chooseApplication = { nil } })
-		await store.send(.ui(.appLinks(.add(.init(id: UUID(), name: "Claude", scheme: "claude")))))
+		await store.send(.links(.ui(.appLinks(.add(.init(id: UUID(), name: "Claude", scheme: "claude"))))))
 		let before = store.state.routingPreferences
-		await store.send(.ui(.appLinks(.chooseApplicationForHandling(UUID(0), profileID: nil))))
-		await store.receive(\.ui.appLinks.applicationChosen)
+		await store.send(.links(.ui(.appLinks(.chooseApplicationForHandling(UUID(0), profileID: nil)))))
+		await store.receive(\.links.ui.appLinks.applicationChosen)
 		#expect(store.state.routingPreferences == before)
-		#expect(store.state.appLinks.chosenApplications.isEmpty)
+		#expect(store.state.links.appLinks.chosenApplications.isEmpty)
 	}
 
 	@Test
@@ -265,28 +265,28 @@ internal struct AppLinkSettingsTests {
 			}
 			$0.appLinks.applicationsForScheme = { scheme in scheme == "claude" ? registered : [] }
 		})
-		await store.send(.ui(.appLinks(.appeared)))
-		await store.receive(\.ui.appLinks.installedApplicationsLoaded)
-		await store.send(.ui(.appLinks(.appeared)))
+		await store.send(.links(.ui(.appLinks(.appeared))))
+		await store.receive(\.links.ui.appLinks.installedApplicationsLoaded)
+		await store.send(.links(.ui(.appLinks(.appeared))))
 		#expect(looked.value == 1)
-		#expect(store.state.appLinks.installedApplications == installed)
+		#expect(store.state.links.appLinks.installedApplications == installed)
 
-		await store.send(.ui(.appLinks(.schemeShown("Claude://"))))
-		#expect(store.state.appLinks.registeredApplications["claude"] == registered)
-		await store.send(.ui(.appLinks(.schemeShown("https"))))
-		#expect(store.state.appLinks.registeredApplications["https"] == nil)
+		await store.send(.links(.ui(.appLinks(.schemeShown("Claude://")))))
+		#expect(store.state.links.appLinks.registeredApplications["claude"] == registered)
+		await store.send(.links(.ui(.appLinks(.schemeShown("https")))))
+		#expect(store.state.links.appLinks.registeredApplications["https"] == nil)
 	}
 
 	@Test
 	internal func draftRowSavingAgainAsItGoesAwayAddsNothing() async throws {
 		let store = store()
-		await store.send(.ui(.appLinks(.newHandler)))
-		var draft = try #require(store.state.appLinks.draft)
+		await store.send(.links(.ui(.appLinks(.newHandler))))
+		var draft = try #require(store.state.links.appLinks.draft)
 		draft.scheme = "claude"
-		await store.send(.ui(.appLinks(.saveDraft(draft))))
-		await store.send(.ui(.appLinks(.saveDraft(draft))))
+		await store.send(.links(.ui(.appLinks(.saveDraft(draft)))))
+		await store.send(.links(.ui(.appLinks(.saveDraft(draft)))))
 		#expect(store.state.routingPreferences.appLinks.handlers.map(\.scheme) == ["claude"])
-		#expect(store.state.appLinks.draft == nil)
+		#expect(store.state.links.appLinks.draft == nil)
 	}
 
 	@Test
@@ -298,9 +298,9 @@ internal struct AppLinkSettingsTests {
 				return app
 			}
 		})
-		await store.send(.ui(.appLinks(.add(.init(id: UUID(), name: "Claude", scheme: "claude")))))
+		await store.send(.links(.ui(.appLinks(.add(.init(id: UUID(), name: "Claude", scheme: "claude"))))))
 		let saved = store.state.routingPreferences.appLinks.handlers[0]
-		await store.send(.ui(.appLinks(.pickApplication(saved, Self.claudeApp, scheme: nil))))
+		await store.send(.links(.ui(.appLinks(.pickApplication(saved, Self.claudeApp, scheme: nil)))))
 		let picked = store.state.routingPreferences.appLinks.handlers[0]
 		#expect(picked.application?.bookmark == Data([7]))
 		#expect(picked.defaultHandling.application?.bookmark == Data([7]))
@@ -310,20 +310,20 @@ internal struct AppLinkSettingsTests {
 	internal func deletingAFailedHandlerKeepsTheDraftAndThePickerLists() async throws {
 		let installed = [AppLinkApplicationChoice(application: Self.claudeApp, schemes: ["claude"])]
 		let store = store(dependencies: { $0.appLinks.installedApplications = { installed } })
-		await store.send(.ui(.appLinks(.appeared)))
-		await store.receive(\.ui.appLinks.installedApplicationsLoaded)
-		await store.send(.ui(.appLinks(.add(.init(id: UUID(), name: "Claude", scheme: "claude")))))
+		await store.send(.links(.ui(.appLinks(.appeared))))
+		await store.receive(\.links.ui.appLinks.installedApplicationsLoaded)
+		await store.send(.links(.ui(.appLinks(.add(.init(id: UUID(), name: "Claude", scheme: "claude"))))))
 		var saved = store.state.routingPreferences.appLinks.handlers[0]
 		saved.host = "Has Spaces"
-		await store.send(.ui(.appLinks(.update(saved))))
-		#expect(store.state.appLinks.error == .invalidHost)
-		await store.send(.ui(.appLinks(.newHandler)))
+		await store.send(.links(.ui(.appLinks(.update(saved)))))
+		#expect(store.state.links.appLinks.error == .invalidHost)
+		await store.send(.links(.ui(.appLinks(.newHandler))))
 
-		await store.send(.ui(.appLinks(.delete(saved.id))))
-		#expect(store.state.appLinks.error == nil)
-		#expect(store.state.appLinks.failedHandlerID == nil)
-		#expect(store.state.appLinks.draft != nil)
-		#expect(store.state.appLinks.installedApplications == installed)
+		await store.send(.links(.ui(.appLinks(.delete(saved.id)))))
+		#expect(store.state.links.appLinks.error == nil)
+		#expect(store.state.links.appLinks.failedHandlerID == nil)
+		#expect(store.state.links.appLinks.draft != nil)
+		#expect(store.state.links.appLinks.installedApplications == installed)
 	}
 
 	// MARK: - Card layout (DEV-862 follow-up)
@@ -331,28 +331,28 @@ internal struct AppLinkSettingsTests {
 	@Test
 	internal func profileRoutesComeFirstAndAddProfileLandsJustAboveOtherwise() async throws {
 		let store = store()
-		await store.send(.ui(.appLinks(.add(.init(
+		await store.send(.links(.ui(.appLinks(.add(.init(
 			id: UUID(),
 			name: "Claude",
 			scheme: "claude",
 			defaultHandling: .runScript("otherwise"),
 			overrides: [.init(profileID: Self.work, handling: .systemDefault)]
-		)))))
+		))))))
 		let id = UUID(0)
 		#expect(AppLinkEditor.routes(of: store.state.routingPreferences.appLinks.handlers[0])
 			== [.profile(Self.work), .otherwise])
 
-		await store.send(.ui(.appLinks(.addProfileRoute(id, Self.personal))))
+		await store.send(.links(.ui(.appLinks(.addProfileRoute(id, Self.personal)))))
 		let handler = store.state.routingPreferences.appLinks.handlers[0]
 		#expect(AppLinkEditor.routes(of: handler) == [.profile(Self.work), .profile(Self.personal), .otherwise])
 		// It starts as Otherwise does.
 		#expect(handler.overrides.last?.handling == .runScript("otherwise"))
 
 		// A profile has one route.
-		await store.send(.ui(.appLinks(.addProfileRoute(id, Self.personal))))
+		await store.send(.links(.ui(.appLinks(.addProfileRoute(id, Self.personal)))))
 		#expect(store.state.routingPreferences.appLinks.handlers[0].overrides.count == 2)
 
-		await store.send(.ui(.appLinks(.removeProfileRoute(id, Self.work))))
+		await store.send(.links(.ui(.appLinks(.removeProfileRoute(id, Self.work)))))
 		#expect(AppLinkEditor.routes(of: store.state.routingPreferences.appLinks.handlers[0])
 			== [.profile(Self.personal), .otherwise])
 	}
@@ -360,7 +360,7 @@ internal struct AppLinkSettingsTests {
 	@Test
 	internal func tabFillsAnEmptyScriptWithTheExampleOnly() async throws {
 		let store = store()
-		await store.send(.ui(.appLinks(.add(.init(
+		await store.send(.links(.ui(.appLinks(.add(.init(
 			id: UUID(),
 			name: "Claude",
 			scheme: "claude",
@@ -369,11 +369,11 @@ internal struct AppLinkSettingsTests {
 				.init(profileID: Self.work, handling: .runScript("")),
 				.init(profileID: Self.personal, handling: .runScript("mine \"$1\"")),
 			]
-		)))))
+		))))))
 		let id = UUID(0)
-		await store.send(.ui(.appLinks(.useScriptExample(id, profileID: Self.work))))
-		await store.send(.ui(.appLinks(.useScriptExample(id, profileID: Self.personal))))
-		await store.send(.ui(.appLinks(.useScriptExample(id, profileID: nil))))
+		await store.send(.links(.ui(.appLinks(.useScriptExample(id, profileID: Self.work)))))
+		await store.send(.links(.ui(.appLinks(.useScriptExample(id, profileID: Self.personal)))))
+		await store.send(.links(.ui(.appLinks(.useScriptExample(id, profileID: nil)))))
 		let handler = store.state.routingPreferences.appLinks.handlers[0]
 		#expect(AppLinkEditor.scriptExample == #"fxclaude open-url work "$1""#)
 		#expect(handler.overrides.map(\.handling) == [
@@ -386,8 +386,8 @@ internal struct AppLinkSettingsTests {
 	@Test
 	internal func tabNeverTurnsAnAppRouteIntoAScript() async throws {
 		let store = store()
-		await store.send(.ui(.appLinks(.add(.init(id: UUID(), name: "Claude", scheme: "claude")))))
-		await store.send(.ui(.appLinks(.useScriptExample(UUID(0), profileID: nil))))
+		await store.send(.links(.ui(.appLinks(.add(.init(id: UUID(), name: "Claude", scheme: "claude"))))))
+		await store.send(.links(.ui(.appLinks(.useScriptExample(UUID(0), profileID: nil)))))
 		#expect(store.state.routingPreferences.appLinks.handlers[0].defaultHandling == .systemDefault)
 	}
 

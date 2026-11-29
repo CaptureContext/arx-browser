@@ -29,7 +29,10 @@ internal struct SettingsPendingOptionsTests {
 		// Without the flag, the pages holding only unfinished options aren't listed.
 		expectNoDifference(
 			SettingsPage.available(showingPendingOptions: false, hasAICommands: false),
-			[.profile, .searchShortcuts, .proxyLinks, .routing, .appLinks, .keptLoadedSites, .webKitSites, .featureFlags]
+			[
+				.profile, .searchShortcuts, .proxyLinks, .routing, .appLinks, .keptLoadedSites, .webKitSites, .featureFlags,
+				.acknowledgments, .agentClients, .agentClient,
+			]
 		)
 	}
 
@@ -46,7 +49,7 @@ internal struct SettingsPendingOptionsTests {
 		let store = TestStore(initialState: state) { SettingsFeature() }
 		store.exhaustivity = .off
 
-		await store.send(.ui(.resetTranslationChoices(Self.work)))
+		await store.send(.generalPane(.ui(.resetTranslationChoices(Self.work))))
 		#expect(store.state.translation[Self.work].isEmpty)
 		expectNoDifference(store.state.translation[Self.personal], .init(neverSites: ["news.example"]))
 		expectNoDifference(store.state.translation.provider, .google)

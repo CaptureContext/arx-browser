@@ -56,7 +56,7 @@ internal enum AutomaticMediaVisibilitySmoke {
 		var initial = AppFeature.State(main: .init(organization: organization, spaceID: space.id))
 		initial.main.viewer.item.tab = video
 		let client = try engine.media()
-		let store = Store(initialState: initial) { AppFeature() } withDependencies: {
+		let store = Store(initialState: initial) { AppFeature().cached() } withDependencies: {
 			$0.browserEngine = engine.client
 			$0.browserSurface = engine.surface
 			$0.browserMedia = client
@@ -172,7 +172,7 @@ internal enum AutomaticMediaVisibilitySmoke {
 				&& page.window.occlusionState.contains(.visible)
 			}
 		}
-		store.send(.configureMedia)
+		store.send(.appMedia(.configureMedia))
 		phase = "source-ready"
 		try await wait {
 			try evidence(engine: engine, tab: video.id, url: videoURL)?.ready == true
@@ -219,8 +219,8 @@ internal enum AutomaticMediaVisibilitySmoke {
 			),
 			(
 				"setting-off",
-				.settings(.ui(.automaticPictureInPicture(false))),
-				.settings(.ui(.automaticPictureInPicture(true)))
+				.settings(.generalPane(.ui(.automaticPictureInPicture(false)))),
+				.settings(.generalPane(.ui(.automaticPictureInPicture(true))))
 			),
 		]
 		for gate in gates {
@@ -389,7 +389,7 @@ internal enum AutomaticMediaVisibilitySmoke {
 			}
 			.frame(width: 640, height: 420)
 			.environment(\.browserSurfaceVisibilityObserver, .init { report in
-				store.send(.event(.mediaSurfaceVisibility(store.main.id, report)))
+				store.send(.appMedia(.event(.mediaSurfaceVisibility(store.main.id, report))))
 			})
 		}
 	}

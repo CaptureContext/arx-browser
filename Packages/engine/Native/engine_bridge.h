@@ -26,6 +26,9 @@ bool AdoptExtensionOptions(Profile* profile, const std::string& key,
 
 // Actual RuntimeAPI origin only; never exposed as a caller-supplied C request.
 std::optional<std::string> CurrentExtensionProfileKey(Profile* profile);
+// A web address an extension may open in its own Little Arx from tabs.create or
+// windows.create: http or https with a host, and no credentials in it.
+bool IsExtensionOpenedWebPage(const GURL& url);
 bool AdoptRuntimeExtensionOptions(Profile* profile, const std::string& key,
     const extensions::Extension* exact_extension, const GURL& manifest_url);
 

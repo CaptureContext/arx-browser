@@ -12,9 +12,9 @@ import SwiftUI
 import ViewerItemFeature
 import _ComposableArchitecture
 
-/// The sidebar's media stack (DEV-906, DEV-1245): every tab of the window's current space that
-/// plays or has paused media, the one on screen included, so the person can move between them
-/// whichever tab is selected. At rest it shows one item, the last opened that plays; hovering
+/// The sidebar's media stack (DEV-906, DEV-1245): every tab the window shows that plays or has
+/// paused media, in whichever space it is (DEV-1412) and the one on screen included, so the
+/// person can move between them whichever space and tab is selected. At rest it shows one item, the last opened that plays; hovering
 /// expands it into all of them, in the order their media was opened. Each shows the
 /// artwork, artist and next or previous track when the page's Media Session has them, and goes when
 /// its media ends or its tab closes. Read here, apart from the window, so playback renders only
@@ -24,16 +24,29 @@ internal struct AppSidebarMediaPlayer: View {
 	internal let windowID: UUID
 	internal let position: @MainActor @Sendable (BrowserCore.Tab.ID) -> BrowserMediaPosition?
 
+	@Environment(\.accessibilityReduceMotion)
+	private var reduceMotion
+
 	internal var body: some View {
 		let sources = self.sources
-		if let resting = restingSource(in: sources) {
-			SidebarMediaStack(ids: sources.map(\.id), restingID: resting.id) { id in
-				if let source = sources.first(where: { $0.id == id }) {
-					player(source)
+		let resting = restingSource(in: sources)
+
+		// A container that stays, so the player arriving and going is a transition inside it, in
+		// the stack's own animation (DEV-1383): it grows up out of the footer and the tab list
+		// makes room in step. Without one the player appeared at once and the list moved after it.
+		VStack(spacing: 0) {
+			if let resting {
+				SidebarMediaStack(ids: sources.map(\.id), restingID: resting.id) { id in
+					if let source = sources.first(where: { $0.id == id }) {
+						player(source)
+					}
 				}
+				.padding(.bottom, 4)
+				.transition(.opacity)
 			}
-			.transition(.opacity.combined(with: .move(edge: .bottom)))
 		}
+		.clipped()
+		.animation(reduceMotion ? nil : SidebarMediaMotion.animation, value: resting != nil)
 	}
 
 	private func player(_ source: BrowserMediaSource) -> some View {
@@ -72,7 +85,7 @@ internal struct AppSidebarMediaPlayer: View {
 				? { store.send(.media(.ui(.perform(source.id, .exitPictureInPicture)))) }
 				: nil,
 				onPlayPause: { pauses in store.send(.media(.ui(.perform(source.id, pauses ? .pause : .play)))) },
-				onMute: { store.send(.ui(.toggleMediaMute(source.id.tabID))) },
+				onMute: { store.send(.appMedia(.ui(.toggleMediaMute(source.id.tabID)))) },
 				onReturn: { open(source, isLive: isLive) }
 			)
 		}
@@ -83,7 +96,7 @@ internal struct AppSidebarMediaPlayer: View {
 		if isLive {
 			store.send(.media(.ui(.returnToTab(source.id))))
 		} else {
-			store.send(.ui(.returnToMutedMedia(source.id.tabID)))
+			store.send(.appMedia(.ui(.returnToMutedMedia(source.id.tabID))))
 		}
 	}
 
@@ -109,15 +122,9 @@ internal struct AppSidebarMediaPlayer: View {
 		)
 	}
 
-	/// The window's media in stack order: its current space's tabs, the one on screen included.
+	/// The window's media in stack order, from every space it shows (DEV-1412).
 	private var sources: [BrowserMediaSource] {
-		guard let window = store.state.openWindow(windowID), !window.isPrivate
-		else { return [] }
-
-		let tabs = Set(window.sidebar.windowTabOrder)
-		return store.state.mediaStack(of: window.sidebar.space.profileID).filter { source in
-			source.playback != .inactive && tabs.contains(source.id.tabID)
-		}
+		store.state.sidebarMediaStack(of: windowID)
 	}
 
 	/// What the stack shows at rest: the last item that plays, else the last item, so the stack

@@ -1,5 +1,6 @@
 """Content blocking (DEV-884): Arx's script in uBlock, its settings and list registry."""
 
+import hashlib
 from pathlib import Path
 import shutil
 import subprocess
@@ -9,9 +10,20 @@ import unittest
 from Scripts.engine import content_blocking_overlay
 from Scripts.engine.config import PACKAGE
 
+VERSION = content_blocking_overlay.ARX_UNBREAK_VERSION
+
+
+def upstream_patches():
+    """The patches anchored on uBlock's own text; the others anchor on a line an earlier patch wrote."""
+    written = []
+    for relative, old, new in content_blocking_overlay.patches():
+        if not any(relative == path and old in text for path, text in written):
+            yield relative, old, new
+        written.append((relative, new))
+
 
 def prepare(root):
-    for relative, old, _ in content_blocking_overlay.patches():
+    for relative, old, _ in upstream_patches():
         path = root / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("a") as stream:
@@ -40,6 +52,52 @@ class ContentBlockingOverlayTests(unittest.TestCase):
             # An incremental build lists the new file (generate_file_list's inputs).
             self.assertIn('"js/arx.js",', (root / content_blocking_overlay.BUILD).read_text())
 
+    def test_figmas_sign_in_modal_is_unbroken(self):
+        # EasyPrivacy's ||figma.com/api/figment-proxy/ left Figma's sign-in modal at
+        # opacity 0: it waits for that logging request. The fix answers it locally only
+        # where a list already blocks it, so nothing more is sent to Figma.
+        lines = [line for line in content_blocking_overlay.ARX_UNBREAK.splitlines()
+                 if line and not line.startswith("!")]
+        self.assertEqual(lines, ["||figma.com/api/figment-proxy/$xhr,redirect-rule=noop.txt"])
+        self.assertTrue(content_blocking_overlay.ARX_UNBREAK.startswith("! Title: Arx – Unbreak\n"))
+
+    def test_the_unbreak_list_ships_with_ublock(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prepare(root)
+            content_blocking_overlay.apply(root)
+            self.assertEqual((root / content_blocking_overlay.UNBREAK).read_text(),
+                             content_blocking_overlay.ARX_UNBREAK)
+            # generate_file_list packs assets/*.txt; an incremental build needs the input.
+            build = (root / content_blocking_overlay.BUILD).read_text()
+            self.assertEqual(build.count('"assets/arx/unbreak.txt",'), 1)
+            self.assertEqual(build.count('"js/arx.js",'), 1)
+        self.assertIn("'assets/arx/unbreak.txt'", content_blocking_overlay.ARX_SCRIPT)
+        self.assertIn(f"const ARX_LIST_VERSION = '{content_blocking_overlay.ARX_UNBREAK_VERSION}';",
+                      content_blocking_overlay.ARX_SCRIPT)
+
+    def test_the_unbreak_list_version_follows_its_text(self):
+        version = content_blocking_overlay.ARX_UNBREAK_VERSION
+        self.assertRegex(version, r"^[0-9a-f]{12}$")
+        self.assertEqual(version, hashlib.sha256(
+            content_blocking_overlay.ARX_UNBREAK.encode()).hexdigest()[:12])
+        self.assertNotEqual(version, hashlib.sha256(
+            (content_blocking_overlay.ARX_UNBREAK + "||example.com^\n").encode()).hexdigest()[:12])
+
+    def test_a_tree_prepared_before_the_unbreak_list_gets_its_input_once(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prepare(root)
+            build = root / content_blocking_overlay.BUILD
+            build.write_text(build.read_text().replace(content_blocking_overlay.INPUTS,
+                                                       content_blocking_overlay.ARX_INPUTS))
+            content_blocking_overlay.apply(root)
+            first = build.read_text()
+            content_blocking_overlay.apply(root)
+            self.assertEqual(first, build.read_text())
+            self.assertEqual(first.count('"assets/arx/unbreak.txt",'), 1)
+            self.assertEqual(first.count('inputs = ['), 1)
+
     def test_ublock_starts_from_its_bundled_registry(self):
         # A bootstrap location makes uBlock fetch its registry on every start
         # (Helium keys the cached copy by it), which held back its first-run
@@ -51,11 +109,11 @@ class ContentBlockingOverlayTests(unittest.TestCase):
             self.assertNotIn("UBlockAssetsLocation", (PACKAGE / "Native" / name).read_text(), name)
 
     def test_changed_anchor_stops_the_build(self):
-        for index in range(len(list(content_blocking_overlay.patches()))):
+        for index in range(len(list(upstream_patches()))):
             with self.subTest(index=index), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 prepare(root)
-                relative, old, _ = list(content_blocking_overlay.patches())[index]
+                relative, old, _ = list(upstream_patches())[index]
                 path = root / relative
                 path.write_text(path.read_text().replace(old, "changed upstream\n", 1))
                 with self.assertRaisesRegex(ValueError, "overlay anchor changed"):
@@ -174,9 +232,9 @@ class ContentBlockingOverlayTests(unittest.TestCase):
         self.assertEqual(whitelist[1], ["dashboard.example", "shop.example"])
         self.assertEqual(sum(1 for call in calls if call[0] == "load"), 2)
         # Turning cookie banners off keeps every other list.
-        self.assertIn(["select", {"toSelect": ["ublock-filters", "easylist"]}], calls)
+        self.assertIn(["select", {"toSelect": ["ublock-filters", "easylist", "arx-unbreak"]}], calls)
         self.assertEqual(whitelist[2], ["dashboard.example"])
-        self.assertEqual(result["applied"], {"cookieBanners": False, "trustedSites": []})
+        self.assertEqual(result["applied"], {"cookieBanners": False, "trustedSites": [], "arxUnbreak": VERSION})
         self.assertGreaterEqual(result["changed"], 3)
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
@@ -190,7 +248,7 @@ class ContentBlockingOverlayTests(unittest.TestCase):
     def test_a_directive_the_dashboard_already_had_stays(self):
         result = self.run_script("owned")
         self.assertEqual(result["whitelist"], [["dashboard.example"], ["dashboard.example"]])
-        self.assertEqual(result["applied"], {"cookieBanners": False, "trustedSites": []})
+        self.assertEqual(result["applied"], {"cookieBanners": False, "trustedSites": [], "arxUnbreak": VERSION})
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_a_late_instance_still_removes_what_another_one_added(self):
@@ -200,7 +258,7 @@ class ContentBlockingOverlayTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_first_run_clears_cookie_lists_helium_selected_when_the_setting_is_off(self):
         result = self.run_script("upgrade")
-        self.assertEqual(result["calls"], [["select", {"toSelect": ["ublock-filters", "easylist"]}], ["load"]])
+        self.assertEqual(result["calls"], [["select", {"toSelect": ["ublock-filters", "easylist", "arx-unbreak"]}], ["load"]])
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_registry_takes_upstream_as_its_source_once_ublock_is_ready(self):
@@ -236,28 +294,56 @@ class ContentBlockingOverlayTests(unittest.TestCase):
         # there, it stays off through later settings changes and a restart.
         result = self.run_script("phishing")
         self.assertEqual(result["calls"], [["select", {"toSelect": ["curben-phishing"], "merge": True}], ["load"]])
-        self.assertEqual(result["applied"], {"cookieBanners": False, "trustedSites": [], "phishingList": True})
+        self.assertEqual(result["applied"], {"cookieBanners": False, "trustedSites": [], "phishingList": True,
+                                             "arxUnbreak": VERSION})
         self.assertEqual(result["later"], [])
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_a_fresh_profile_starts_with_arx_lists_and_never_loads_them_again(self):
         # DEV-682: the first page's settings find the lists already as Arx wants them.
         result = self.run_script("first-run")
-        self.assertEqual(result["selected"], ["user-filters", "ublock-filters", "easylist", "curben-phishing"])
+        self.assertEqual(result["selected"], ["user-filters", "ublock-filters", "easylist", "curben-phishing",
+                                              "arx-unbreak"])
         self.assertEqual(result["calls"], [])
-        self.assertEqual(result["applied"], {"cookieBanners": False, "trustedSites": [], "phishingList": True})
+        self.assertEqual(result["applied"], {"cookieBanners": False, "trustedSites": [], "phishingList": True,
+                                             "arxUnbreak": VERSION})
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_a_stored_cookie_setting_decides_the_first_selection(self):
         result = self.run_script("first-run-cookies")
         self.assertEqual(result["selected"], ["user-filters", "ublock-filters", "easylist", "fanboy-cookiemonster",
-                                              "ublock-cookies-easylist", "curben-phishing"])
+                                              "ublock-cookies-easylist", "curben-phishing", "arx-unbreak"])
         self.assertEqual(result["calls"], [])
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_a_stored_selection_is_left_as_it_is(self):
         result = self.run_script("first-run-stored")
         self.assertEqual(result["selected"], ["ublock-filters", "adguard-cookies"])
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_the_unbreak_list_is_registered_before_the_first_pick(self):
+        # Registered as uBlock reads its selection, with a submitter so upstream's
+        # registry keeps it, and off so a registry change never counts it as a default.
+        result = self.run_script("first-run")
+        self.assertIn(["register", "arx-unbreak", {
+            "content": "filters", "group": "default", "title": "Arx – Unbreak",
+            "contentURL": ["assets/arx/unbreak.txt"], "submitter": "arx", "off": True}], result["registry"])
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_a_profile_with_lists_selects_the_unbreak_list_once(self):
+        result = self.run_script("arx-list")
+        self.assertEqual(result["calls"], [["select", {"toSelect": ["arx-unbreak"], "merge": True}], ["load"]])
+        self.assertEqual(result["applied"]["arxUnbreak"], VERSION)
+        # Turned off in the dashboard, it stays off through a settings change and a restart.
+        self.assertEqual(result["later"], [])
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_a_changed_unbreak_list_replaces_the_cached_copy(self):
+        result = self.run_script("arx-list-refresh")
+        self.assertEqual(result["calls"], [["remove", "arx-unbreak"], ["load"]])
+        self.assertEqual(result["applied"]["arxUnbreak"], VERSION)
+        # Not selected: nothing to refresh, and it isn't selected again.
+        self.assertEqual(result["deselected"], [])
 
     def run_script(self, scenario):
         import json
@@ -341,9 +427,11 @@ const uBlock = (ready) => {
     lines: () => lines,
     µb: {
       isReadyPromise: ready,
-      selectedFilterLists: ['ublock-filters', 'fanboy-cookiemonster', 'easylist'],
+      // A profile whose first pick included Arx's unbreak list.
+      selectedFilterLists: ['ublock-filters', 'fanboy-cookiemonster', 'easylist', 'arx-unbreak'],
       applyFilterListSelection(details) { calls.push(['select', details]); },
       loadFilterLists: async () => { calls.push(['load']); },
+      removeFilterList(key) { calls.push(['remove', key]); },
       netWhitelist: null,
       stringFromWhitelist() { return lines.join('\n'); },
       whitelistFromString(text) { lines = text.split('\n').filter(Boolean); return lines; },
@@ -354,7 +442,7 @@ const uBlock = (ready) => {
 
 if (scenario === 'phishing') {
   const instance = uBlock(Promise.resolve());
-  instance.µb.selectedFilterLists = ['ublock-filters', 'easylist'];
+  instance.µb.selectedFilterLists = ['ublock-filters', 'easylist', 'arx-unbreak'];
   instance.µb.applyFilterListSelection = details => {
     instance.calls.push(['select', details]);
     instance.µb.selectedFilterLists = details.merge
@@ -368,18 +456,62 @@ if (scenario === 'phishing') {
   await settle();
   const calls = instance.calls.slice();
   // The person turns it off in the dashboard; Arx's settings change again.
-  instance.µb.selectedFilterLists = ['ublock-filters', 'easylist'];
+  instance.µb.selectedFilterLists = ['ublock-filters', 'easylist', 'arx-unbreak'];
   instance.calls.length = 0;
   await storage.local.set({ arxContentBlocking: { cookieBanners: false, trustedSites: ['shop.example'], phishingList: true } });
   await settle();
   // A restart: a new instance starts from the stored marker.
   const restarted = uBlock(Promise.resolve());
-  restarted.µb.selectedFilterLists = ['ublock-filters', 'easylist'];
+  restarted.µb.selectedFilterLists = ['ublock-filters', 'easylist', 'arx-unbreak'];
   globalThis.secondUBlock = restarted.µb;
   await import('./arx-second.js');
   await settle();
   console.log(JSON.stringify({ calls, applied: { ...store.arxContentBlockingApplied, trustedSites: [] },
     later: instance.calls.concat(restarted.calls).filter(call => call[0] === 'select') }));
+} else if (scenario === 'arx-list') {
+  // A profile from before Arx's unbreak list: lists selected, no marker for it.
+  const instance = uBlock(Promise.resolve());
+  instance.µb.selectedFilterLists = ['ublock-filters', 'easylist'];
+  instance.µb.applyFilterListSelection = details => {
+    instance.calls.push(['select', details]);
+    instance.µb.selectedFilterLists = [...new Set([...instance.µb.selectedFilterLists, ...details.toSelect])];
+  };
+  self.µBlock = instance.µb;
+  await import('./arx.js');
+  await settle();
+  await storage.local.set({ arxContentBlocking: { cookieBanners: false, trustedSites: [] } });
+  await settle();
+  const calls = instance.calls.slice();
+  // The person turns it off in the dashboard; the settings change; Arx restarts.
+  instance.µb.selectedFilterLists = ['ublock-filters', 'easylist'];
+  instance.calls.length = 0;
+  await storage.local.set({ arxContentBlocking: { cookieBanners: false, trustedSites: ['shop.example'] } });
+  await settle();
+  const restarted = uBlock(Promise.resolve());
+  restarted.µb.selectedFilterLists = ['ublock-filters', 'easylist'];
+  globalThis.secondUBlock = restarted.µb;
+  await import('./arx-second.js');
+  await settle();
+  console.log(JSON.stringify({ calls, applied: store.arxContentBlockingApplied,
+    later: instance.calls.concat(restarted.calls).filter(call => call[0] === 'select') }));
+} else if (scenario === 'arx-list-refresh') {
+  // The list was applied at an older version: its cached text is stale.
+  store.arxContentBlockingApplied = { cookieBanners: false, trustedSites: [], arxUnbreak: 0 };
+  store.arxContentBlocking = { cookieBanners: false, trustedSites: [] };
+  const instance = uBlock(Promise.resolve());
+  self.µBlock = instance.µb;
+  await import('./arx.js');
+  await settle();
+  const calls = instance.calls.slice();
+  const applied = store.arxContentBlockingApplied;
+  // Another profile, where the person had turned the list off.
+  store.arxContentBlockingApplied = { cookieBanners: false, trustedSites: [], arxUnbreak: 0 };
+  const off = uBlock(Promise.resolve());
+  off.µb.selectedFilterLists = ['ublock-filters', 'easylist'];
+  globalThis.secondUBlock = off.µb;
+  await import('./arx-second.js');
+  await settle();
+  console.log(JSON.stringify({ calls, applied, deselected: off.calls }));
 } else if (scenario.startsWith('first-run')) {
   // uBlock's own first start: no stored selection, so it picks its registry's defaults
   // (Helium's: the cookie notice lists on, the phishing list off). It's ready once its lists load.
@@ -415,7 +547,7 @@ if (scenario === 'phishing') {
     trustedSites: [], phishingList: true } });
   await settle();
   console.log(JSON.stringify({ selected: instance.µb.selectedFilterLists, calls: instance.calls,
-    applied: store.arxContentBlockingApplied }));
+    applied: store.arxContentBlockingApplied, registry: globalThis.registry || [] }));
 } else if (scenario === 'single') {
   const instance = uBlock(Promise.resolve());
   self.µBlock = instance.µb;
@@ -622,7 +754,7 @@ if (scenario === 'phishing') {
     savesForMissing, loadsForMissing, pickerStatuses, probes, fixture, ownPicker }));
 } else if (scenario === 'upgrade') {
   const instance = uBlock(Promise.resolve());
-  instance.µb.selectedFilterLists = ['ublock-filters', 'adguard-cookies', 'easylist', 'ublock-cookies-easylist'];
+  instance.µb.selectedFilterLists = ['ublock-filters', 'adguard-cookies', 'easylist', 'ublock-cookies-easylist', 'arx-unbreak'];
   self.µBlock = instance.µb;
   store.arxContentBlocking = { cookieBanners: false, trustedSites: [] };
   await import('./arx.js');

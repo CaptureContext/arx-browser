@@ -20,7 +20,7 @@ internal struct DarkPagesTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.settings(.ui(.darkPages(.always))))
+		await store.send(.settings(.appearance(.ui(.darkPages(.always)))))
 		#expect(store.state.settings.general.darkPages == .off)
 		#expect(!store.state.main.darkPagesOffered)
 
@@ -30,12 +30,12 @@ internal struct DarkPagesTests {
 		}
 		offered.exhaustivity = .off(showSkippedAssertions: false)
 
-		await offered.send(.settings(.ui(.darkPages(.withTheme))))
+		await offered.send(.settings(.appearance(.ui(.darkPages(.withTheme)))))
 		#expect(availableDocument.preferences.darkPages == .withTheme)
 		#expect(offered.state.main.darkPagesOffered)
 		#expect(offered.state.main.commandCandidates.contains { $0.intent == .command(.darkPage) })
 
-		await offered.send(.settings(.ui(.darkPages(.off))))
+		await offered.send(.settings(.appearance(.ui(.darkPages(.off)))))
 		#expect(!offered.state.main.darkPagesOffered)
 		#expect(!offered.state.main.commandCandidates.contains { $0.intent == .command(.darkPage) })
 	}
@@ -113,20 +113,27 @@ internal struct DarkPagesTests {
 		#expect(store.state.workspace.profiles.allSatisfy { $0.darkPagesOffSites == nil })
 	}
 
+	/// A WebKit page is darkened by Arx's own stylesheet (DEV-1369), so it has the switch and the
+	/// command, which turn its site off as on a Chromium page.
 	@Test
-	internal func aWebKitPageHasNoSwitchOrCommand() async throws {
+	internal func aWebKitPageHasTheSwitchAndTheCommand() async throws {
 		var (state, document) = Self.state(available: true, mode: .always)
 		let tab = try #require(state.main.viewer.item.tab)
 		state.main.viewer.item.navigation = .init(url: tab.restoration.url, engine: .webKit)
-		#expect(!state.main.commandContext.darkPagesOffered)
+		#expect(state.main.commandContext.darkPagesOffered)
+		#expect(BrowserCommand.darkPage.isEnabled(in: state.main.commandContext))
+		let profileID = try #require(state.workspace.profiles.first?.id)
 		let store = TestStore(initialState: state) { AppFeature() } withDependencies: {
 			$0.workspaceDocument = document
+			$0.uuid = .incrementing
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		#expect(store.state.main.siteMenuContext?.darkPage == nil)
+		#expect(store.state.main.siteMenuContext?.darkPage == true)
 		await store.send(.ui(.command(.darkPage, .window(state.main.id))))
-		#expect(store.state.workspace.profiles.allSatisfy { $0.darkPagesOffSites == nil })
+		await store.receive(\.delegate.save)
+		#expect(store.state.workspace.profiles[id: profileID]?.darkPagesOffSites == ["capturecontext.dev"])
+		#expect(store.state.main.siteMenuContext?.darkPage == false)
 	}
 
 	private static func state(
@@ -147,7 +154,7 @@ internal struct DarkPagesTests {
 			state.main.viewer.item.tab = tab
 			state.main.viewer.item.navigation = .init(url: tab.restoration.url)
 		}
-		state.settings.darkPagesAvailable = available
+		state.settings.appearance.darkPagesAvailable = available
 		state.reconcileDarkPages()
 		return (state, document)
 	}

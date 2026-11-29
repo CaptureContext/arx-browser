@@ -81,9 +81,9 @@ internal struct PagePictureInPictureSpacesTests {
 		let fixture = Fixture()
 		let store = fixture.makeStore()
 
-		await store.send(.ui(.pagePictureInPictureMoveToSpace(fixture.personal)))
-		await store.receive(\.main.transferConfirmedTabs)
-		await store.receive(\.main.performTabMove)
+		await store.send(.pictureInPicture(.ui(.pagePictureInPictureMoveToSpace(fixture.personal))))
+		await store.receive(\.main.transfer.transferConfirmedTabs)
+		await store.receive(\.main.transfer.performTabMove)
 		await store.skipReceivedActions(strict: false)
 		await store.finish()
 
@@ -106,8 +106,8 @@ internal struct PagePictureInPictureSpacesTests {
 		let store = fixture.makeStore()
 
 		await store.send(.ui(.command(.tab2, .application)))
-		await store.receive(\.ui.pagePictureInPictureMoveToSpace)
-		await store.receive(\.main.transferConfirmedTabs)
+		await store.receive(\.pictureInPicture.ui.pagePictureInPictureMoveToSpace)
+		await store.receive(\.main.transfer.transferConfirmedTabs)
 		await store.skipReceivedActions(strict: false)
 		await store.finish()
 
@@ -152,7 +152,7 @@ internal struct PagePictureInPictureSpacesTests {
 		let store = fixture.makeStore()
 
 		await store.send(.ui(.command(.tab3, .application)))
-		await store.receive(\.ui.pagePictureInPictureMoveToSpace)
+		await store.receive(\.pictureInPicture.ui.pagePictureInPictureMoveToSpace)
 		await store.finish()
 
 		expectNoDifference(store.state.pagePictureInPicture?.spaceMove, fixture.side)
@@ -173,8 +173,8 @@ internal struct PagePictureInPictureSpacesTests {
 		let fixture = Fixture()
 		let store = fixture.makeStore()
 
-		await store.send(.ui(.pagePictureInPictureMoveToSpace(fixture.side)))
-		await store.send(.ui(.cancelPagePictureInPictureSpaceMove))
+		await store.send(.pictureInPicture(.ui(.pagePictureInPictureMoveToSpace(fixture.side))))
+		await store.send(.pictureInPicture(.ui(.cancelPagePictureInPictureSpaceMove)))
 		await store.finish()
 
 		#expect(store.state.pagePictureInPicture?.spaceMove == nil)
@@ -197,7 +197,7 @@ internal struct PagePictureInPictureSpacesTests {
 		#expect(fixture.state.pagePictureInPictureProfileMoveConfirmation() == nil)
 		let store = fixture.makeStore()
 
-		await store.send(.ui(.pagePictureInPictureBack))
+		await store.send(.pictureInPicture(.ui(.pagePictureInPictureBack)))
 		await store.finish()
 
 		#expect(store.state.pagePictureInPicture?.spaceMove == nil)
@@ -224,11 +224,11 @@ internal struct PagePictureInPictureSpacesTests {
 		let fixture = Fixture()
 		let store = fixture.makeStore()
 
-		await store.send(.ui(.pagePictureInPictureMoveToSpace(fixture.side)))
-		await store.send(.ui(.confirmPagePictureInPictureSpaceMove))
-		await store.receive(\.main.transferConfirmedTabs)
-		await store.receive(\.main.event.movedAcrossProfiles)
-		await store.receive(\.ui.presentTabInPictureInPicture)
+		await store.send(.pictureInPicture(.ui(.pagePictureInPictureMoveToSpace(fixture.side))))
+		await store.send(.pictureInPicture(.ui(.confirmPagePictureInPictureSpaceMove)))
+		await store.receive(\.main.transfer.transferConfirmedTabs)
+		await store.receive(\.main.transfer.event.movedAcrossProfiles)
+		await store.receive(\.pictureInPicture.ui.presentTabInPictureInPicture)
 		await store.skipReceivedActions(strict: false)
 		await store.finish()
 
@@ -258,8 +258,8 @@ internal struct PagePictureInPictureSpacesTests {
 		fixture.state.pagePictureInPicture?.phase = .returning(focusesTab: true)
 		let store = fixture.makeStore()
 
-		await store.send(.main(.transferConfirmedTabs(request, [.tab(tab.rawValue)], nil, side)))
-		await store.receive(\.main.event.movedAcrossProfiles)
+		await store.send(.main(.transfer(.transferConfirmedTabs(request, [.tab(tab.rawValue)], nil, side))))
+		await store.receive(\.main.transfer.event.movedAcrossProfiles)
 		await store.skipReceivedActions(strict: false)
 		await store.finish()
 
@@ -281,9 +281,9 @@ internal struct PagePictureInPictureSpacesTests {
 		fixture.state.pagePictureInPicture?.navigation.title = "Later"
 		let store = fixture.makeStore(pageURL: navigated)
 
-		await store.send(.ui(.pagePictureInPictureMoveToSpace(fixture.side)))
-		await store.send(.ui(.confirmPagePictureInPictureSpaceMove))
-		await store.receive(\.main.event.movedAcrossProfiles)
+		await store.send(.pictureInPicture(.ui(.pagePictureInPictureMoveToSpace(fixture.side))))
+		await store.send(.pictureInPicture(.ui(.confirmPagePictureInPictureSpaceMove)))
+		await store.receive(\.main.transfer.event.movedAcrossProfiles)
 		await store.skipReceivedActions(strict: false)
 		await store.finish()
 
@@ -311,7 +311,7 @@ internal struct PagePictureInPictureSpacesTests {
 		fixture.state.main.sidebar.organization = fixture.state.workspace
 		let store = fixture.makeStore()
 
-		await store.send(.ui(.pagePictureInPictureBack))
+		await store.send(.pictureInPicture(.ui(.pagePictureInPictureBack)))
 		await store.receive(\.littleWindows)
 		await store.finish()
 		#expect(store.state.littleWindows[id: little]?.pendingDestination == nil)
@@ -323,9 +323,9 @@ internal struct PagePictureInPictureSpacesTests {
 		let fixture = Fixture()
 		let store = fixture.makeStore(permitsClosing: false)
 
-		await store.send(.ui(.pagePictureInPictureMoveToSpace(fixture.side)))
-		await store.send(.ui(.confirmPagePictureInPictureSpaceMove))
-		await store.receive(\.main.event.moveFailed)
+		await store.send(.pictureInPicture(.ui(.pagePictureInPictureMoveToSpace(fixture.side))))
+		await store.send(.pictureInPicture(.ui(.confirmPagePictureInPictureSpaceMove)))
+		await store.receive(\.main.transfer.event.moveFailed)
 		await store.skipReceivedActions(strict: false)
 		await store.finish()
 
@@ -491,7 +491,7 @@ internal struct PagePictureInPictureSpacesSnapshotTests {
 		let appearance = dark ? "dark" : "light"
 		try write(view, size: PagePictureInPicturePanel.defaultSize, name: "page-pip-spaces-\(appearance).png", dark: dark)
 		try write(view, size: PagePictureInPicturePanel.minimumSize, name: "page-pip-spaces-question-narrowest-\(appearance).png", dark: dark) {
-			store.send(.ui(.pagePictureInPictureMoveToSpace(side)))
+			store.send(.pictureInPicture(.ui(.pagePictureInPictureMoveToSpace(side))))
 		}
 		try write(view, size: PagePictureInPicturePanel.defaultSize, name: "page-pip-spaces-question-\(appearance).png", dark: dark)
 	}

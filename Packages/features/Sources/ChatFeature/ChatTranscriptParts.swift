@@ -202,7 +202,7 @@ internal struct ChatNote<Content: View>: View {
 		}
 		.font(.system(size: 12))
 		.padding(12)
-		.background { ArxRaisedTile(cornerRadius: 14) }
+		.background { ArxGlassTile(cornerRadius: 14) }
 		.accessibilityElement(children: .contain)
 	}
 }

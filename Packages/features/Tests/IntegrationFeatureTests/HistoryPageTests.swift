@@ -127,7 +127,7 @@ extension IntegrationFeatureTests {
 		expectNoDifference(store.state.main.historyPage.entries, [kept])
 		expectNoDifference(store.state.windows[id: windowID]?.historyPage.entries, [kept])
 		expectNoDifference(store.state.history.snapshots[profile]?.revision, snapshot.revision + 1)
-		expectNoDifference(store.state.settings.historyStatus[profile]?.count, 1)
+		expectNoDifference(store.state.settings.profileData.historyStatus[profile]?.count, 1)
 	}
 
 	@Test

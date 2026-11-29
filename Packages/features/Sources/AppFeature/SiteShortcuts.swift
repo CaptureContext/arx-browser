@@ -211,6 +211,54 @@ public struct SiteShortcutState: Equatable, Sendable {
 	}
 }
 
+/// Site shortcuts' actions: an action group on the app's state (`CombineReducers(filter:)`).
+@CasePathable
+public enum SiteShortcutsAction: Sendable {
+	case ui(UI)
+	case event(Event)
+	case delegate(Delegate)
+	case observation(Observation)
+
+	@CasePathable
+	public enum UI: Sendable {
+		/// A page's view took keyboard focus: the tab was selected, its window became key, or
+		/// focus came back from the sidebar or command bar (DEV-1073).
+		case pageTookKeyFocus(SiteShortcutState.Page)
+
+		/// A key a site may take was pressed on its page (DEV-1264, DEV-1073). Afterwards
+		/// `siteShortcuts.letsThrough` says whether it goes to the page.
+		case pageFirstKeyPressed(SiteShortcutState.Press)
+
+		/// The page used the key it was offered.
+		case pageUsedKey(SiteShortcutState.Key)
+
+		/// The page left the key it was offered; Arx's command runs.
+		case pageLeftKey(SiteShortcutState.Key)
+
+		/// The key monitor gave a held Delayed press to its page (DEV-1332).
+		case heldKeyDelivered(SiteShortcutState.Press)
+
+		/// A held press whose page lost focus or navigated meanwhile: never delivered.
+		case heldKeyDropped(SiteShortcutState.Key)
+		case dismissSiteShortcutNotice
+	}
+
+	@CasePathable
+	public enum Event: Sendable {
+		/// The site shortcut toast's time ran out (DEV-1264).
+		case siteShortcutNoticeExpired(Int)
+
+		/// A held Delayed press's window ended without a second press (DEV-1332).
+		case siteShortcutHeldKeyExpired(Int)
+	}
+
+	@CasePathable
+	public enum Delegate: Sendable {}
+
+	@CasePathable
+	public enum Observation: Sendable {}
+}
+
 @Reducer
 internal struct SiteShortcuts {
 	internal typealias State = AppFeature.State
@@ -228,7 +276,7 @@ internal struct SiteShortcuts {
 	}
 
 	internal var body: some ReducerOf<Self> {
-		Pullback(\.ui.pageTookKeyFocus) { state, page in
+		Pullback(\.siteShortcuts.ui.pageTookKeyFocus) { state, page in
 			state.siteShortcuts.focus = .init(page: page, since: now)
 			if state.siteShortcuts.armed?.page != page { state.siteShortcuts.armed = nil }
 
@@ -239,7 +287,7 @@ internal struct SiteShortcuts {
 			return .merge(.cancel(id: Cancellation.heldTimer), dismissNotice(&state))
 		}
 
-		Pullback(\.ui.pageFirstKeyPressed) { state, value in
+		Pullback(\.siteShortcuts.ui.pageFirstKeyPressed) { state, value in
 			var press = value
 
 			// Delayed's second press: Arx's command, and the page sees neither press (DEV-1332).
@@ -299,14 +347,14 @@ internal struct SiteShortcuts {
 			effects.append(
 				.run { [clock, window = press.window] send in
 					try await clock.sleep(for: .milliseconds(Int(window * 1000)))
-					await send(.event(.siteShortcutHeldKeyExpired(generation)))
+					await send(.siteShortcuts(.event(.siteShortcutHeldKeyExpired(generation))))
 				}
 				.cancellable(id: Cancellation.heldTimer, cancelInFlight: true)
 			)
 			return .merge(effects)
 		}
 
-		Pullback(\.event.siteShortcutHeldKeyExpired) { state, generation in
+		Pullback(\.siteShortcuts.event.siteShortcutHeldKeyExpired) { state, generation in
 			guard let held = state.siteShortcuts.held, held.generation == generation else { return .none }
 
 			state.siteShortcuts.held = nil
@@ -315,7 +363,7 @@ internal struct SiteShortcuts {
 		}
 
 		// The key monitor gave a released press to its page, which answers as for Site, or dropped it.
-		Pullback(\.ui.heldKeyDelivered) { state, press in
+		Pullback(\.siteShortcuts.ui.heldKeyDelivered) { state, press in
 			state.siteShortcuts.release.removeAll { $0.key == press.key }
 			var delivered = press
 			delivered.resolution = .site
@@ -326,17 +374,17 @@ internal struct SiteShortcuts {
 			return .none
 		}
 
-		Pullback(\.ui.heldKeyDropped) { state, key in
+		Pullback(\.siteShortcuts.ui.heldKeyDropped) { state, key in
 			state.siteShortcuts.release.removeAll { $0.key == key }
 			return .none
 		}
 
-		Pullback(\.ui.pageLeftKey) { state, key in
+		Pullback(\.siteShortcuts.ui.pageLeftKey) { state, key in
 			state.siteShortcuts.offered.removeAll { $0.key == key }
 			return .none
 		}
 
-		Pullback(\.ui.pageUsedKey) { state, key in
+		Pullback(\.siteShortcuts.ui.pageUsedKey) { state, key in
 			guard let index = state.siteShortcuts.offered.firstIndex(where: { $0.key == key })
 			else { return .none }
 
@@ -355,11 +403,11 @@ internal struct SiteShortcuts {
 			return showNotice(for: press, &state)
 		}
 
-		Pullback(\.ui.dismissSiteShortcutNotice) { state in
+		Pullback(\.siteShortcuts.ui.dismissSiteShortcutNotice) { state in
 			dismissNotice(&state)
 		}
 
-		Pullback(\.event.siteShortcutNoticeExpired) { state, generation in
+		Pullback(\.siteShortcuts.event.siteShortcutNoticeExpired) { state, generation in
 			guard generation == state.siteShortcuts.noticeGeneration else { return .none }
 
 			state.siteShortcuts.notice = nil
@@ -393,7 +441,7 @@ internal struct SiteShortcuts {
 		}
 		let timer: Effect<Action> = .run { [clock] send in
 			try await clock.sleep(for: duration)
-			await send(.event(.siteShortcutNoticeExpired(generation)))
+			await send(.siteShortcuts(.event(.siteShortcutNoticeExpired(generation))))
 		}
 		.cancellable(id: Cancellation.noticeTimer)
 		return .concatenate(.cancel(id: Cancellation.noticeTimer), timer)

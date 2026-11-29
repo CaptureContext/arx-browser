@@ -31,7 +31,7 @@ internal struct AgentSetupFeatureTests {
 
 		await store.send(.automation(.event(.agentSetupRequested(request)))).finish()
 		expectNoDifference(store.automation.pendingAgentSetup, request)
-		#expect(store.automation.isPresented)
+		#expect(store.settingsIsOpen && store.settings.category == .agents)
 		#expect(store.automationPreferences.clients.isEmpty)
 		#expect(replies.value.isEmpty)
 

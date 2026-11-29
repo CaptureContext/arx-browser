@@ -69,29 +69,31 @@ internal struct PageFullScreenPresentation {
 		// Peek's address, the Library...), which full screen would cover, so it leaves first.
 		// Commands that only act on the page keep it, and ⌘S in its window shows or hides the
 		// sidebar beside it (DEV-991).
-		Pullback(\.ui.command) { state, value in
-			let (command, target, _) = value
-			guard let current = state.pageFullScreen else { return .none }
+		CombineReducers(filter: \.ui) {
+			Pullback(\.ui.command) { state, value in
+				let (command, target, _) = value
+				guard let current = state.pageFullScreen else { return .none }
 
-			if
-				command == .toggleSidebar,
-				case let .window(id, _) = target,
-				id == current.windowID,
-				state.pageFullScreenCanShowSidebar(current)
-			{
-				state.pageFullScreen?.showsSidebar.toggle()
-				return .none
+				if
+					command == .toggleSidebar,
+					case let .window(id, _) = target,
+					id == current.windowID,
+					state.pageFullScreenCanShowSidebar(current)
+				{
+					state.pageFullScreen?.showsSidebar.toggle()
+					return .none
+				}
+				guard !Self.keepsFullScreen.contains(command) else { return .none }
+
+				state.pageFullScreen = nil
+				return .exitPageFullScreen(current.tabID, engine: engine)
 			}
-			guard !Self.keepsFullScreen.contains(command) else { return .none }
 
-			state.pageFullScreen = nil
-			return .exitPageFullScreen(current.tabID, engine: engine)
-		}
-
-		Pullback(\.ui.exitPageFullScreen) { state in
-			guard let current = state.pageFullScreen else { return .none }
-			state.pageFullScreen = nil
-			return .exitPageFullScreen(current.tabID, engine: engine)
+			Pullback(\.ui.exitPageFullScreen) { state in
+				guard let current = state.pageFullScreen else { return .none }
+				state.pageFullScreen = nil
+				return .exitPageFullScreen(current.tabID, engine: engine)
+			}
 		}
 	}
 }
@@ -185,7 +187,7 @@ extension AppFeature.State {
 			&& !little.commandBar.isPresented
 			&& little.viewer.tab?.id == tabID
 			&& little.viewer.findQuery == nil
-			&& !peeks.contains { $0.source.windowID == little.id }
+			&& !peeks.contains { $0.source.windowID == little.id && !$0.isHidden }
 			return isShown ? little.id : nil
 		}
 
@@ -198,7 +200,7 @@ extension AppFeature.State {
 			// The Library opens wider than the sidebar beside the page (DEV-991).
 			!window.isLibraryOpen,
 			!window.viewer.panes.contains(where: { $0.item.tab?.id == tabID && $0.item.findQuery != nil }),
-			!peeks.contains(where: { $0.source.windowID == window.id })
+			!peeks.contains(where: { $0.source.windowID == window.id && !$0.isHidden })
 		else { return nil }
 
 		return window.id

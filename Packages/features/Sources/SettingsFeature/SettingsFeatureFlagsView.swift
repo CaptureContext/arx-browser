@@ -8,9 +8,9 @@ import _ComposableArchitecture
 /// does, its name, a warning where it has one, why it's off by default where it is, and its
 /// toggle, locked when the environment sets it.
 internal struct SettingsFeatureFlagsView: View {
-	private let store: StoreOf<SettingsFeature>
+	private let store: StoreOf<SettingsAdvanced>
 
-	internal init(store: StoreOf<SettingsFeature>) {
+	internal init(store: StoreOf<SettingsAdvanced>) {
 		self.store = store
 	}
 
@@ -112,7 +112,6 @@ extension FeatureFlag {
 		case .scrollPocketAdaptive: String.localized(.appUI.featureFlags.scrollPocketAdaptive)
 		case .translate: String.localized(.appUI.featureFlags.translate)
 		case .hideElement: String.localized(.appUI.featureFlags.hideElement)
-		case .elementPicker: String.localized(.appUI.featureFlags.elementPicker)
 		case .collapsedFolderShowsSelection: String.localized(.appUI.featureFlags.collapsedFolderShowsSelection)
 		case .swipeToCreateSpace: String.localized(.appUI.featureFlags.swipeToCreateSpace)
 		case .idleTrim: String.localized(.appUI.featureFlags.idleTrim)
@@ -151,6 +150,11 @@ extension FeatureFlag {
 		case .webKitSwipe: String.localized(.appUI.featureFlags.webKitSwipe)
 		case .translucentChrome: String.localized(.appUI.featureFlags.translucentChrome)
 		case .feedbackForm: String.localized(.appUI.featureFlags.feedbackForm)
+		case .peekLoadingBlur: String.localized(.appUI.featureFlags.peekLoadingBlur)
+		case .peekPinchExpand: String.localized(.appUI.featureFlags.peekPinchExpand)
+		case .peekPinchDismiss: String.localized(.appUI.featureFlags.peekPinchDismiss)
+		case .pageLiveResize: String.localized(.appUI.featureFlags.pageLiveResize)
+		case .pageSwapHold: String.localized(.appUI.featureFlags.pageSwapHold)
 		}
 	}
 
@@ -170,7 +174,6 @@ extension FeatureFlag {
 		case .scrollPocketAdaptive: String.localized(.appUI.featureFlags.scrollPocketAdaptiveDetail)
 		case .translate: String.localized(.appUI.featureFlags.translateDetail)
 		case .hideElement: String.localized(.appUI.featureFlags.hideElementDetail)
-		case .elementPicker: String.localized(.appUI.featureFlags.elementPickerDetail)
 		case .collapsedFolderShowsSelection: String.localized(.appUI.featureFlags.collapsedFolderShowsSelectionDetail)
 		case .swipeToCreateSpace: String.localized(.appUI.featureFlags.swipeToCreateSpaceDetail)
 		case .idleTrim: String.localized(.appUI.featureFlags.idleTrimDetail)
@@ -209,6 +212,11 @@ extension FeatureFlag {
 		case .webKitSwipe: String.localized(.appUI.featureFlags.webKitSwipeDetail)
 		case .translucentChrome: String.localized(.appUI.featureFlags.translucentChromeDetail)
 		case .feedbackForm: String.localized(.appUI.featureFlags.feedbackFormDetail)
+		case .peekLoadingBlur: String.localized(.appUI.featureFlags.peekLoadingBlurDetail)
+		case .peekPinchExpand: String.localized(.appUI.featureFlags.peekPinchExpandDetail)
+		case .peekPinchDismiss: String.localized(.appUI.featureFlags.peekPinchDismissDetail)
+		case .pageLiveResize: String.localized(.appUI.featureFlags.pageLiveResizeDetail)
+		case .pageSwapHold: String.localized(.appUI.featureFlags.pageSwapHoldDetail)
 		}
 	}
 
@@ -219,21 +227,27 @@ extension FeatureFlag {
 		case .iCloudSync: String.localized(.appUI.featureFlags.iCloudSyncWarning)
 		case .iCloudSyncMerge: String.localized(.appUI.featureFlags.iCloudSyncMergeWarning)
 		case .agentTabs, .readingMode, .liveCalendar, .pagePrompts, .deviceCapture, .sidebarPressSelects,
-			.scrollPocketHider, .scrollPocketAdaptive, .translate, .hideElement, .elementPicker, .collapsedFolderShowsSelection,
+			.scrollPocketHider, .scrollPocketAdaptive, .translate, .hideElement, .collapsedFolderShowsSelection,
 			.swipeToCreateSpace, .idleTrim, .bootstrapBackgroundPages, .spareRenderer, .spareLiveConnections,
 			.littleArxAutoArchive, .sitePreviewImages, .darkPages, .linkStatus, .matchSiteBackground, .accentColor,
 			.pendingSettings,
 			.independentWindows, .fairPlayInChromium, .sidebarRowPolish, .inlineButtons, .copySubmenu,
 			.settingsScrollRestore, .settingsToolbarAdd, .pagePictureInPictureAddress, .recentTabSwitcher, .returnToPreviousTab, .pinResetShake, .shiftHoverPreview, .newTabsAtTop, .sidebarRowAnimations, .pagePictureInPictureSpaces, .schemeAddresses, .windowUndo, .browserLinks,
-			.captureBeyondViewport, .extensionUpdateReview, .onboardingICloud, .customizableHomepage, .webKitSwipe, .translucentChrome, .feedbackForm: nil
+			.captureBeyondViewport, .extensionUpdateReview, .onboardingICloud, .customizableHomepage, .webKitSwipe, .translucentChrome, .feedbackForm,
+			.peekLoadingBlur, .peekPinchExpand, .peekPinchDismiss, .pageLiveResize, .pageSwapHold: nil
 		}
 	}
 
 	/// Why it's off by default, for a flag in `FeatureFlag.offByDefault` (DEV-1143): for the beta,
-	/// only the Customizable homepage is.
+	/// the Customizable homepage isn't ready, the bootstrap profile's background pages cost a
+	/// renderer and filter nothing, and Peek's pinches take a pinch away from the page's zoom.
 	internal var offReason: String? {
 		guard Self.offByDefault.contains(self) else { return nil }
 
-		return String.localized(.appUI.featureFlags.offUntilReady)
+		switch self {
+		case .bootstrapBackgroundPages: return String.localized(.appUI.featureFlags.offSavesRenderer)
+		case .peekPinchExpand, .peekPinchDismiss: return String.localized(.appUI.featureFlags.offTakesPagePinch)
+		default: return String.localized(.appUI.featureFlags.offUntilReady)
+		}
 	}
 }

@@ -31,7 +31,7 @@ internal struct AppDownloadsTests {
 			}
 			$0.browserDownloads.cancelAll = { Issue.record("Quitting cancelled the download") }
 		}
-		await store.send(.ui(.confirmQuit)).finish()
+		await store.send(.quit(.ui(.confirmQuit))).finish()
 		for _ in 0..<1_000 where !store.shouldQuit { await Task.yield() }
 		#expect(store.shouldQuit)
 
@@ -81,7 +81,7 @@ internal struct AppDownloadsTests {
 			}
 			$0.browserDownloads.cancelAll = { Issue.record("Quitting cancelled downloads") }
 		}
-		await store.send(.ui(.confirmQuit)).finish()
+		await store.send(.quit(.ui(.confirmQuit))).finish()
 		expectNoDifference(asked, [.init(active: 2, unresumable: 1)])
 		#expect(!store.shouldQuit && !store.checkingQuit)
 	}
@@ -99,7 +99,7 @@ internal struct AppDownloadsTests {
 				return .cancel
 			}
 		}
-		await store.send(.ui(.confirmQuit)).finish()
+		await store.send(.quit(.ui(.confirmQuit))).finish()
 		expectNoDifference(asked, [.init(active: 1, unresumable: 0)])
 	}
 
@@ -127,7 +127,7 @@ internal struct AppDownloadsTests {
 				return answer
 			}
 		}
-		await store.send(.ui(.confirmQuit)).finish()
+		await store.send(.quit(.ui(.confirmQuit))).finish()
 		for _ in 0..<1_000 where asked.isEmpty || store.checkingQuit { await Task.yield() }
 		expectNoDifference(asked, [.init(active: 1, unresumable: 1)])
 		#expect(store.shouldQuit == (answer == .quit))
@@ -161,7 +161,7 @@ internal struct AppDownloadsTests {
 				}
 			}
 		}
-		await store.send(.ui(.confirmQuit)).finish()
+		await store.send(.quit(.ui(.confirmQuit))).finish()
 		for _ in 0..<1_000 where asked.count < 3 || store.checkingQuit { await Task.yield() }
 		expectNoDifference(asked, [0, 1, 2])
 		#expect(!store.settings.general.warnsBeforeQuitting)
@@ -183,7 +183,7 @@ internal struct AppDownloadsTests {
 			}
 			$0.browserDownloads.cancelAll = { Issue.record("Quitting cancelled downloads") }
 		}
-		await store.send(.ui(.quit)).finish()
+		await store.send(.quit(.ui(.quit))).finish()
 		#expect(store.shouldQuit)
 	}
 
@@ -206,15 +206,15 @@ internal struct AppDownloadsTests {
 			}
 			$0.browserDownloads.cancelAll = { Issue.record("Canceled quit stopped downloads") }
 		}
-		let attempt = store.send(.ui(.quit))
+		let attempt = store.send(.quit(.ui(.quit)))
 		for await _ in started { break }
-		await store.send(.ui(.cancelQuit)).finish()
+		await store.send(.quit(.ui(.cancelQuit))).finish()
 
 		// Native page-close callbacks can arrive after their Swift task was canceled.
 		try #require(approval).resume(returning: true)
 		startedContinuation.finish()
 		await attempt.finish()
-		await store.send(.event(.retryQuit)).finish()
+		await store.send(.quit(.event(.retryQuit))).finish()
 		expectNoDifference(requests, 1)
 		#expect(!store.shouldQuit && !store.checkingQuit)
 	}
@@ -240,10 +240,10 @@ internal struct AppDownloadsTests {
 			}
 		}
 		var iterator = started.makeAsyncIterator()
-		let firstAttempt = store.send(.ui(.quit))
+		let firstAttempt = store.send(.quit(.ui(.quit)))
 		_ = await iterator.next()
-		await store.send(.ui(.cancelQuit)).finish()
-		let secondAttempt = store.send(.ui(.quit))
+		await store.send(.quit(.ui(.cancelQuit))).finish()
+		let secondAttempt = store.send(.quit(.ui(.quit)))
 		_ = await iterator.next()
 		approvals[0].resume(returning: false)
 		await firstAttempt.finish()
@@ -262,17 +262,17 @@ internal struct AppDownloadsTests {
 		let privateID = UUID(50)
 		state.windows.append(.init(organization: state.workspace, spaceID: state.main.sidebar.spaceID, isPrivate: true, id: privateID))
 		let store = Store(initialState: state) { AppFeature() } withDependencies: { $0.uuid = .incrementing }
-		await store.send(.ui(.openDownloads(state.main.id))).finish()
+		await store.send(.appDownloads(.ui(.openDownloads(state.main.id)))).finish()
 		#expect(!store.downloads.isPresented)
-		await store.send(.event(.downloadsReady)).finish()
+		await store.send(.appDownloads(.event(.downloadsReady))).finish()
 		let original = store.main
-		await store.send(.ui(.openDownloads(state.main.id))).finish()
+		await store.send(.appDownloads(.ui(.openDownloads(state.main.id)))).finish()
 		expectNoDifference(store.downloads.profileID, state.main.sidebar.space.profileID)
 		expectNoDifference(store.downloads.filter, .currentProfile)
 		#expect(store.downloads.isPresented)
 		await store.send(.downloads(.ui(.dismissed))).finish()
 		expectNoDifference(store.main, original)
-		await store.send(.ui(.openDownloads(privateID))).finish()
+		await store.send(.appDownloads(.ui(.openDownloads(privateID)))).finish()
 		expectNoDifference(store.downloads.filter, .privateTransfers)
 		#expect(store.downloads.profileID == nil)
 		await store.send(.ui(.closeAdditionalWindow(privateID))).finish()
@@ -289,8 +289,8 @@ internal struct AppDownloadsTests {
 				throw BrowserDownloadsClient.Failure.unavailable
 			}
 		}
-		await store.send(.event(.downloadsReady)).finish()
-		await store.send(.event(.downloadsReady)).finish()
+		await store.send(.appDownloads(.event(.downloadsReady))).finish()
+		await store.send(.appDownloads(.event(.downloadsReady))).finish()
 		expectNoDifference(attempts, 1)
 		#expect(store.downloadsReady)
 		#expect(store.downloads.message != nil)
@@ -304,7 +304,7 @@ internal struct AppDownloadsTests {
 		state.windowIsOpen = false
 		state.focusedWindowID = nil
 		let store = Store(initialState: state) { AppFeature() }
-		await store.send(.event(.downloadsReady)).finish()
+		await store.send(.appDownloads(.event(.downloadsReady))).finish()
 		await store.send(.ui(.command(.downloads, .application))).finish()
 		#expect(store.downloads.isPresented)
 		#expect(!store.windowIsOpen)
@@ -315,12 +315,12 @@ internal struct AppDownloadsTests {
 	@Test
 	internal func newWindowsShareUtilityAvailabilityAcrossCommandSurfaces() async throws {
 		let store = Store(initialState: fixture()) { AppFeature() } withDependencies: { $0.uuid = .incrementing }
-		await store.send(.event(.downloadsReady)).finish()
+		await store.send(.appDownloads(.event(.downloadsReady))).finish()
 		await store.send(.ui(.newWindow)).finish()
 		let window = try #require(store.windows.first)
 		#expect(BrowserCommand.downloads.isEnabled(in: window.commandContext))
 		#expect(window.commandCandidates.contains { $0.presentation.id == "command-downloads" })
-		await store.send(.ui(.openLittleArx())).finish()
+		await store.send(.littleArx(.ui(.openLittleArx()))).finish()
 		let little = try #require(store.littleWindows.first)
 		#expect(BrowserCommand.downloads.isEnabled(in: little.commandContext))
 	}
@@ -362,7 +362,7 @@ internal struct AppDownloadsTests {
 			}
 			$0.browserDownloads.cancelAll = { Issue.record("Configuration changes must not cancel transfers") }
 		}
-		let first = store.send(fromReadiness ? .event(.downloadsReady) : .delegate(.save(state.workspace)))
+		let first = store.send(fromReadiness ? .appDownloads(.event(.downloadsReady)) : .delegate(.save(state.workspace)))
 		var iterator = started.stream.makeAsyncIterator()
 		_ = await iterator.next()
 		var current = state.workspace
@@ -392,11 +392,11 @@ internal struct AppDownloadsTests {
 		await store.send(.delegate(.save(state.workspace))) {
 			$0.downloadsConfiguration = 1
 		}
-		await store.receive(\.event.downloadsConfigurationStarted, 1)
+		await store.receive(\.appDownloads.event.downloadsConfigurationStarted, 1)
 		await store.finish()
 
 		// A configuration superseded before it reported in changes nothing.
-		await store.send(.event(.downloadsConfigurationStarted(0)))
+		await store.send(.appDownloads(.event(.downloadsConfigurationStarted(0))))
 		expectNoDifference(configurations.value, [state.workspace])
 	}
 

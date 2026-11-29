@@ -31,7 +31,7 @@ internal enum FindFocusSmoke {
 	) async throws {
 		let article = baseURL.deletingLastPathComponent().appending(path: "article.html")
 		window.makeKeyAndOrderFront(nil)
-		store.send(.ui(.openURLInSpace(article, store.main.sidebar.spaceID, .mainBrowser)))
+		store.send(.routing(.ui(.openURLInSpace(article, store.main.sidebar.spaceID, .mainBrowser))))
 		try await HandCheckSmoke.wait("article page") {
 			let navigation = store.main.viewer.item.navigation
 			return navigation.url == article && !navigation.isLoading && store.main.viewer.item.tab != nil

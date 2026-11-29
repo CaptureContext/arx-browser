@@ -17,90 +17,82 @@ internal struct SiteMenuRouting {
 	private var extensions
 
 	internal var body: some ReducerOf<Self> {
-		Pullback(\.main.delegate) { state, delegate in
-			route(delegate, from: state.main.id)
+		WindowDelegate { _, windowID, delegate in
+			route(delegate, from: windowID)
 		}
 
-		Pullback(\.windows) { _, action in
-			guard case let .element(id, .delegate(delegate)) = action else { return .none }
-			return route(delegate, from: id)
-		}
+		CombineReducers(filter: \.extensions) {
+			Pullback(\.extensions.ui.openExtensions) { state, profileID in
+				guard state.workspace.profiles[id: profileID] != nil else { return .none }
 
-		Pullback(\.ui.openExtensions) { state, profileID in
-			guard state.workspace.profiles[id: profileID] != nil else { return .none }
-
-			return Self.openExtensions(profileID)
-		}
-
-		Pullback(\.ui.showExtension) { state, value in
-			let (profileID, extensionID) = value
-			guard state.workspace.profiles[id: profileID] != nil else { return .none }
-
-			return .concatenate(
-				Self.openExtensions(profileID),
-				.send(.settings(.extensions(.reveal(extensionID))))
-			)
-		}
-
-		// DEV-1210: the sheet opens on the profile, and the review starts once its inventory is in.
-		Pullback(\.ui.reviewExtensionUpdate) { state, value in
-			let (profileID, extensionID) = value
-			guard state.workspace.profiles[id: profileID] != nil else { return .none }
-
-			return .concatenate(
-				Self.openExtensions(profileID),
-				.send(.settings(.extensions(.reviewUpdateRequested(extensionID))))
-			)
-		}
-
-		Pullback(\.ui.openExtensionOptions) { state, value in
-			let (profileID, extensionID) = value
-			guard
-				state.workspace.profiles[id: profileID] != nil,
-				MainActor.assumeIsolated({ [extensions] in extensions.optionsAvailability() })
-			else { return .none }
-
-			// The options view needs the profile's current inventory authority, so read it first.
-			// Reading replaces the authority an open sheet on that profile holds, and opening
-			// consumes it even when it fails, so that sheet reads again however this ends.
-			return .run { [extensions] send in
-				do {
-					let inventory = try await extensions.inspect(profileID)
-					let canOpenOptions: Bool = inventory.extensions.contains { item in
-						item.id == extensionID
-						&& item.canOpenOptions
-						&& item.state == .enabled
-						&& !item.permissionsIncreased
-					}
-					if canOpenOptions {
-						_ = try await extensions.openOptions(
-							.init(
-								inventory: inventory,
-								extensionID: extensionID
-							)
-						)
-					}
-				} catch {}
-				await send(.event(.extensionInventoryRead(profileID)))
+				return Self.openExtensions(profileID)
 			}
-		}
 
-		Pullback(\.event.extensionInventoryRead) { state, profileID in
-			let sheet = state.settings.extensions
-			guard sheet.isPresented, sheet.profile?.id == profileID else { return .none }
+			Pullback(\.extensions.ui.showExtension) { state, value in
+				let (profileID, extensionID) = value
+				guard state.workspace.profiles[id: profileID] != nil else { return .none }
 
-			return .send(.settings(.extensions(.ui(.refresh))))
+				return .concatenate(
+					Self.openExtensions(profileID),
+					.send(.settings(.extensions(.reveal(extensionID))))
+				)
+			}
+
+			// DEV-1210: the sheet opens on the profile, and the review starts once its inventory is in.
+			Pullback(\.extensions.ui.reviewExtensionUpdate) { state, value in
+				let (profileID, extensionID) = value
+				guard state.workspace.profiles[id: profileID] != nil else { return .none }
+
+				return .concatenate(
+					Self.openExtensions(profileID),
+					.send(.settings(.extensions(.reviewUpdateRequested(extensionID))))
+				)
+			}
+
+			Pullback(\.extensions.ui.openExtensionOptions) { state, value in
+				let (profileID, extensionID) = value
+				guard
+					state.workspace.profiles[id: profileID] != nil,
+					MainActor.assumeIsolated({ [extensions] in extensions.optionsAvailability() })
+				else { return .none }
+
+				// The options view needs the profile's current inventory authority, so read it first.
+				// Reading replaces the authority an open sheet on that profile holds, and opening
+				// consumes it even when it fails, so that sheet reads again however this ends.
+				return .run { [extensions] send in
+					do {
+						let inventory = try await extensions.inspect(profileID)
+						let canOpenOptions: Bool = inventory.extensions.contains { item in
+							item.id == extensionID
+							&& item.canOpenOptions
+							&& item.state == .enabled
+							&& !item.permissionsIncreased
+						}
+						if canOpenOptions {
+							_ = try await extensions.openOptions(
+								.init(
+									inventory: inventory,
+									extensionID: extensionID
+								)
+							)
+						}
+					} catch {}
+					await send(.extensions(.event(.extensionInventoryRead(profileID))))
+				}
+			}
+
+			Pullback(\.extensions.event.extensionInventoryRead) { state, profileID in
+				let sheet = state.settings.extensions
+				guard sheet.isPresented, sheet.profile?.id == profileID else { return .none }
+
+				return .send(.settings(.extensions(.ui(.refresh))))
+			}
 		}
 
 		// `arx://settings/…` and `chrome://settings/…` addresses (DEV-1189), for the window's
 		// profile: a main window's, another window's or a Little Arx window's.
-		Pullback(\.main.delegate.openSettingsAddress) { state, address in
-			Self.open(address, profileID: state.windowProfileID(state.main.id), target: state.commandTarget(in: state.main.id))
-		}
-
-		Pullback(\.windows) { state, action in
-			guard case let .element(id, .delegate(.openSettingsAddress(address))) = action else { return .none }
-			return Self.open(address, profileID: state.windowProfileID(id), target: state.commandTarget(in: id))
+		WindowDelegate(\.openSettingsAddress) { state, windowID, address in
+			Self.open(address, profileID: state.windowProfileID(windowID), target: state.commandTarget(in: windowID))
 		}
 
 		Pullback(\.littleWindows) { state, action in
@@ -117,7 +109,7 @@ internal struct SiteMenuRouting {
 
 			return .concatenate(
 				Self.open(profileID),
-				.send(.settings(.ui(.showSiteSettings(profileID))))
+				.send(.settings(.profileData(.ui(.showSiteSettings(profileID)))))
 			)
 		}
 	}
@@ -128,22 +120,22 @@ internal struct SiteMenuRouting {
 	) -> Effect<Action> {
 		switch delegate {
 		case let .shareURL(url):
-			.send(.ui(.shareLinks(items: [.init(title: "", url: url)], sourceWindowID: windowID)))
+			.send(.linkActions(.ui(.shareLinks(items: [.init(title: "", url: url)], sourceWindowID: windowID))))
 		case let .manageExtensions(profileID):
-			.send(.ui(.openExtensions(profileID)))
+			.send(.extensions(.ui(.openExtensions(profileID))))
 		case let .showExtension(profileID, extensionID):
-			.send(.ui(.showExtension(profileID, extensionID: extensionID)))
+			.send(.extensions(.ui(.showExtension(profileID, extensionID: extensionID))))
 		case let .reviewExtensionUpdate(profileID, extensionID):
-			.send(.ui(.reviewExtensionUpdate(profileID, extensionID: extensionID)))
+			.send(.extensions(.ui(.reviewExtensionUpdate(profileID, extensionID: extensionID))))
 		case let .openExtensionOptions(profileID, extensionID):
-			.send(.ui(.openExtensionOptions(profileID, extensionID: extensionID)))
+			.send(.extensions(.ui(.openExtensionOptions(profileID, extensionID: extensionID))))
 		case let .openSiteSettings(profileID):
 			.send(.ui(.openSiteSettings(profileID)))
 		case let .openWebstore(profileID):
 			.send(.openWebstore(profileID))
 		case let .clearedSiteData(profileID):
 			// As Clear Browsing Data does: hover cards forget site details (DEV-1142).
-			.send(.settings(.delegate(.clearedSiteData(profileID))))
+			.send(.settings(.profileData(.delegate(.clearedSiteData(profileID)))))
 		case let .openSettingsRow(id):
 			// A row the command bar found (DEV-1015): Settings scrolls to it as its own search does.
 			SettingsDestination(id: id).map { destination in
@@ -196,15 +188,15 @@ internal struct SiteMenuRouting {
 		case let .profile(settings):
 			guard let profileID else { return Self.open(.pane(.profiles)) }
 			let profile = open(profileID)
-			let sheet: SettingsFeature.Action.UI = switch settings {
+			let sheet: SettingsFeature.Action = switch settings {
 			// The profile's own page, which holds its search engine and downloads.
-			case .page: .pagePresented(.profile)
-			case .siteSettings: .showSiteSettings(profileID)
-			case .passwords: .showSavedPasswords(profileID)
-			case .autofill: .showAutofill(profileID)
-			case .clearBrowsingData: .showClearBrowsingData(profileID)
+			case .page: .ui(.pagePresented(.profile))
+			case .siteSettings: .profileData(.ui(.showSiteSettings(profileID)))
+			case .passwords: .profileData(.ui(.showSavedPasswords(profileID)))
+			case .autofill: .profileData(.ui(.showAutofill(profileID)))
+			case .clearBrowsingData: .profileData(.ui(.showClearBrowsingData(profileID)))
 			}
-			return .concatenate(profile, .send(.settings(.ui(sheet))))
+			return .concatenate(profile, .send(.settings(sheet)))
 
 		case let .command(command):
 			return .send(.ui(.command(command, target)))
@@ -227,7 +219,7 @@ internal struct SiteMenuRouting {
 	/// Settings at that profile, with its Extensions sheet presented.
 	///
 	/// The actions come as one flat sequence, so an action concatenated after this effect is
-	/// reduced once the sheet shows the profile. Sending `.ui(.openExtensions)` instead
+	/// reduced once the sheet shows the profile. Sending `.extensions(.ui(.openExtensions))` instead
 	/// only queues these behind whatever the caller sends next (DEV-801).
 	internal static func openExtensions(_ profileID: Profile.ID) -> Effect<Action> {
 		.concatenate(

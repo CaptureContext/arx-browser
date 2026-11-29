@@ -21,11 +21,11 @@ internal enum AddressFieldSmoke {
 		// history, as inline completion once completed it.
 		let address = longAddress(baseURL: baseURL)
 		window.makeKeyAndOrderFront(nil)
-		store.send(.ui(.openURLInSpace(address, store.main.sidebar.spaceID, .mainBrowser)))
+		store.send(.routing(.ui(.openURLInSpace(address, store.main.sidebar.spaceID, .mainBrowser))))
 		try await HandCheckSmoke.wait("first visit") {
 			store.main.viewer.item.navigation.url == address && !store.main.viewer.item.navigation.isLoading
 		}
-		store.send(.ui(.openURLInSpace(baseURL, store.main.sidebar.spaceID, .mainBrowser)))
+		store.send(.routing(.ui(.openURLInSpace(baseURL, store.main.sidebar.spaceID, .mainBrowser))))
 		try await HandCheckSmoke.wait("back on the start page") {
 			store.main.viewer.item.navigation.url == baseURL && !store.main.viewer.item.navigation.isLoading
 		}

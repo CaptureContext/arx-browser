@@ -23,8 +23,8 @@ internal struct ArxURLCommandsTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.ui(.arxURLCommand(.open(Self.page, space: "personal", profile: nil))))
-		await store.receive(\.ui.openURLInSpace)
+		await store.send(.arxLinks(.ui(.arxURLCommand(.open(Self.page, space: "personal", profile: nil)))))
+		await store.receive(\.routing.ui.openURLInSpace)
 	}
 
 	@Test
@@ -36,18 +36,18 @@ internal struct ArxURLCommandsTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.ui(.arxURLCommand(.open(Self.page, space: nil, profile: "Default"))))
-		await store.receive(\.ui.routeURLs)
+		await store.send(.arxLinks(.ui(.arxURLCommand(.open(Self.page, space: nil, profile: "Default")))))
+		await store.receive(\.routing.ui.routeURLs)
 	}
 
 	@Test
 	internal func anUnknownSpaceOrProfileDoesNothing() async throws {
 		let store = TestStore(initialState: fixture()) { AppFeature() }
 
-		await store.send(.ui(.arxURLCommand(.open(Self.page, space: "Nowhere", profile: nil))))
-		await store.send(.ui(.arxURLCommand(.open(Self.page, space: nil, profile: "Nobody"))))
-		await store.send(.ui(.arxURLCommand(.littleArx(nil, space: "Nowhere"))))
-		await store.send(.ui(.arxURLCommand(.switchSpace("Nowhere"))))
+		await store.send(.arxLinks(.ui(.arxURLCommand(.open(Self.page, space: "Nowhere", profile: nil)))))
+		await store.send(.arxLinks(.ui(.arxURLCommand(.open(Self.page, space: nil, profile: "Nobody")))))
+		await store.send(.arxLinks(.ui(.arxURLCommand(.littleArx(nil, space: "Nowhere")))))
+		await store.send(.arxLinks(.ui(.arxURLCommand(.switchSpace("Nowhere")))))
 	}
 
 	@Test
@@ -59,7 +59,7 @@ internal struct ArxURLCommandsTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.ui(.arxURLCommand(.switchSpace("Personal"))))
+		await store.send(.arxLinks(.ui(.arxURLCommand(.switchSpace("Personal")))))
 		await store.skipReceivedActions()
 		expectNoDifference(store.state.main.sidebar.spaceID, state.workspace.spaces[1].id)
 		expectNoDifference(store.state.focusedWindowID, state.main.id)
@@ -74,8 +74,8 @@ internal struct ArxURLCommandsTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.ui(.arxURLCommand(.littleArx(Self.page, space: "Work"))))
-		await store.receive(\.ui.openLittleArx)
+		await store.send(.arxLinks(.ui(.arxURLCommand(.littleArx(Self.page, space: "Work")))))
+		await store.receive(\.littleArx.ui.openLittleArx)
 	}
 
 	private func fixture() -> AppFeature.State {
@@ -103,35 +103,35 @@ internal struct ArxLinkConfirmationTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.event(.arxLinkFromPage(link("arx://open?url=https%3A%2F%2Fexample.com&space=Personal", from: organization.tabs[0]))))
+		await store.send(.arxLinks(.event(.arxLinkFromPage(link("arx://open?url=https%3A%2F%2Fexample.com&space=Personal", from: organization.tabs[0])))))
 		let confirmation = try #require(store.state.arxLinkConfirmation)
 		expectNoDifference(confirmation.command, .open(URL(string: "https://example.com")!, space: "Personal", profile: nil))
 		expectNoDifference(confirmation.source, "https://page.example")
 		expectNoDifference(confirmation.windowID, state.main.id)
 
 		// Cancel drops it; nothing opens.
-		await store.send(.ui(.cancelArxLink(confirmation.id)))
+		await store.send(.arxLinks(.ui(.cancelArxLink(confirmation.id))))
 		#expect(store.state.arxLinkConfirmation == nil)
 
 		// A page that navigated away before the answer opens nothing.
-		await store.send(.event(.arxLinkFromPage(link("arx://little", from: organization.tabs[0]))))
+		await store.send(.arxLinks(.event(.arxLinkFromPage(link("arx://little", from: organization.tabs[0])))))
 		let stale = try #require(store.state.arxLinkConfirmation)
 		current.setValue(false)
-		await store.send(.ui(.confirmArxLink(stale.id)))
+		await store.send(.arxLinks(.ui(.confirmArxLink(stale.id))))
 		#expect(store.state.arxLinkConfirmation == nil)
 		current.setValue(true)
 
-		await store.send(.event(.arxLinkFromPage(link("arx://space?name=Personal", from: organization.tabs[0]))))
+		await store.send(.arxLinks(.event(.arxLinkFromPage(link("arx://space?name=Personal", from: organization.tabs[0])))))
 		let second = try #require(store.state.arxLinkConfirmation)
 
 		// A newer link replaces it: the old answer opens nothing, the new one does.
-		await store.send(.event(.arxLinkFromPage(link("arx://space?name=Work", from: organization.tabs[0]))))
+		await store.send(.arxLinks(.event(.arxLinkFromPage(link("arx://space?name=Work", from: organization.tabs[0])))))
 		let newer = try #require(store.state.arxLinkConfirmation)
 		#expect(newer.id != second.id)
-		await store.send(.ui(.confirmArxLink(second.id)))
+		await store.send(.arxLinks(.ui(.confirmArxLink(second.id))))
 		expectNoDifference(store.state.arxLinkConfirmation?.id, newer.id)
-		await store.send(.ui(.confirmArxLink(newer.id)))
-		await store.receive(\.ui.arxURLCommand)
+		await store.send(.arxLinks(.ui(.confirmArxLink(newer.id))))
+		await store.receive(\.arxLinks.ui.arxURLCommand)
 	}
 
 	@Test
@@ -143,8 +143,8 @@ internal struct ArxLinkConfirmationTests {
 			$0.uuid = .incrementing
 		}
 
-		await store.send(.event(.arxLinkFromPage(link("arx://chat", from: organization.tabs[0]))))
-		await store.send(.event(.arxLinkFromPage(link("arx://little", from: organization.tabs[0], isPrivate: true))))
+		await store.send(.arxLinks(.event(.arxLinkFromPage(link("arx://chat", from: organization.tabs[0])))))
+		await store.send(.arxLinks(.event(.arxLinkFromPage(link("arx://little", from: organization.tabs[0], isPrivate: true)))))
 	}
 
 	private func link(

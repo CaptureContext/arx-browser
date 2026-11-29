@@ -1,5 +1,6 @@
 import BrowserAutomationClient
 import BrowserCore
+import BrowserEngineClient
 import Foundation
 import MainFeature
 import _ComposableArchitecture
@@ -39,7 +40,7 @@ extension BrowserAutomation {
 			scopeID: scope.id
 		)
 
-		return .run { [control, pageInspection] send in
+		return .run { [control, pageInspection, engine] send in
 			do {
 				try Task.checkCancellation()
 				guard await control.authorize(requestID)
@@ -50,10 +51,17 @@ extension BrowserAutomation {
 				let snapshot = try await pageInspection.inspectAuthorized(request, source) {
 					control.authorize(requestID)
 				}
+				// What the page asks of the person, with the main frame's first window (DEV-1377).
+				let needs: [AutomationPageNeed]? = if request.frameID == nil, request.windowStart == 0 {
+					await Self.pageNeeds(of: source.tabID, engine: engine)
+				} else {
+					nil
+				}
 				let result = AutomationInspectionResult(
 					request: request,
 					source: source,
-					snapshot: snapshot
+					snapshot: snapshot,
+					needs: needs
 				)
 				try result.validate()
 				let encoded = try JSONEncoder().encode(AutomationIPC.Reply.result(.inspection(result)))
@@ -76,6 +84,24 @@ extension BrowserAutomation {
 			}
 		}
 		.cancellable(id: requestID)
+	}
+
+	/// A password field, a one-time code field or a captcha the page shows now, read by the app's
+	/// own fixed script on either engine; nil when the engine can't run it.
+	@MainActor
+	private static func pageNeeds(
+		of tabID: BrowserCore.Tab.ID,
+		engine: BrowserEngineClient
+	) async -> [AutomationPageNeed]? {
+		guard
+			case let .value(json) = try? await engine.evaluateTranslationScript(
+				tabID,
+				AutomationPageNeeds.script,
+				AutomationPageNeeds.maximumBytes,
+				AutomationPageNeeds.timeoutMilliseconds
+			)
+		else { return nil }
+		return AutomationPageNeeds.parse(json)
 	}
 
 	internal func revokeInspectionScopes(_ scopes: [UUID]) -> Effect<Action> {
@@ -116,7 +142,7 @@ extension AppFeature.State {
 			|| host.archive.isWorking
 		}
 		guard
-			!settings.isManagingOrganization,
+			!settings.organization.isManagingOrganization,
 			!isBusy(main),
 			!windows.contains(where: isBusy),
 			!peeks.contains(where: { $0.tab.id == tabID })

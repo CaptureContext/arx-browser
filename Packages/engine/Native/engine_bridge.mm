@@ -248,6 +248,11 @@ struct EngineState {
   std::map<std::string, size_t> preparing_profiles;
   std::map<Profile*, RetiredPrivateProfile> retired_private_profiles;
   uint64_t next_private_retirement = 1;
+  // ArxEngineSetBeforeProfilesHandler (outside the ABI table): called once,
+  // as PreProfileInit begins, so the app can open its window ahead of the
+  // engine.
+  void (*before_profiles)(void*) = nullptr;
+  void* before_profiles_context = nullptr;
 };
 
 EngineState& State() {
@@ -681,12 +686,14 @@ class Page final : public content::WebContentsDelegate,
       pending_popup_source_.reset();
       extension_action_host_.reset();
       popup_host_.reset();
-      contents_->RemoveUserData(blocked_content::PopupBlockerTabHelper::UserDataKey());
+      blocked_content::PopupBlockerTabHelper::RemoveFromWebContentsWithoutTab(contents_.get());
     } else if (!popup_host_) {
       if (popup_host_epoch_ == UINT64_MAX) { content_hosting_ = false; return false; }
       // Retained menus cannot act on a replacement helper's recycled popup IDs.
       const uint64_t host_epoch = ++popup_host_epoch_;
-      blocked_content::PopupBlockerTabHelper::CreateForWebContents(contents_.get());
+      // Chromium 158 keeps the helper on Chrome's TabInterface; Arx pages have none
+      // (popup_blocker_overlay.py).
+      blocked_content::PopupBlockerTabHelper::CreateForWebContentsWithoutTab(contents_.get());
       const auto weak = weak_factory_.GetWeakPtr();
       popup_host_ = std::make_unique<PopupHost>(contents_.get(),
           base::BindRepeating([](base::WeakPtr<Page> owner, uint64_t epoch, int32_t id) {
@@ -765,7 +772,7 @@ class Page final : public content::WebContentsDelegate,
       const content::OpenURLParams& params,
       base::OnceCallback<void(content::NavigationHandle&)> callback) override {
     if (!content_hosting_ || source != contents_.get() || !AllowedURL(params.url)) return nullptr;
-    if (params.disposition == WindowOpenDisposition::CURRENT_TAB) {
+    if (params.disposition == WindowOpenDisposition::kCurrentTab) {
       InvalidateClose();
       auto weak = contents_->GetWeakPtr();
       auto navigation = contents_->GetController().LoadURLWithParams(
@@ -828,14 +835,14 @@ class Page final : public content::WebContentsDelegate,
     if (!opener || !primary || primary != contents_->GetPrimaryMainFrame() ||
         !opener->IsActive() || !opener->IsRenderFrameLive() ||
         opener->GetOutermostMainFrame() != primary) return nullptr;
-    if (disposition == WindowOpenDisposition::NEW_PICTURE_IN_PICTURE)
+    if (disposition == WindowOpenDisposition::kNewPictureInPicture)
       return OpenDocumentPictureInPicture(source, std::move(child), has_user_gesture, was_blocked);
     if (IsPageExternalTarget(source, target)) {
       if (!has_user_gesture ||
-          (disposition != WindowOpenDisposition::NEW_FOREGROUND_TAB &&
-           disposition != WindowOpenDisposition::NEW_BACKGROUND_TAB &&
-           disposition != WindowOpenDisposition::NEW_WINDOW &&
-           disposition != WindowOpenDisposition::NEW_POPUP)) return nullptr;
+          (disposition != WindowOpenDisposition::kNewForegroundTab &&
+           disposition != WindowOpenDisposition::kNewBackgroundTab &&
+           disposition != WindowOpenDisposition::kNewWindow &&
+           disposition != WindowOpenDisposition::kNewPopup)) return nullptr;
       const uint64_t generation = CloseGeneration();
       auto* retained = AdoptPageExternalTarget(std::move(child), source,
           proof.mapped().opener, proof.mapped().primary, target,
@@ -898,10 +905,10 @@ class Page final : public content::WebContentsDelegate,
                                      WindowOpenDisposition disposition, bool* was_blocked) {
     ArxNewContentsDisposition intent;
     switch (disposition) {
-      case WindowOpenDisposition::NEW_FOREGROUND_TAB: intent = ARX_CONTENTS_FOREGROUND_TAB; break;
-      case WindowOpenDisposition::NEW_BACKGROUND_TAB: intent = ARX_CONTENTS_BACKGROUND_TAB; break;
-      case WindowOpenDisposition::NEW_WINDOW: intent = ARX_CONTENTS_WINDOW; break;
-      case WindowOpenDisposition::NEW_POPUP: intent = ARX_CONTENTS_POPUP; break;
+      case WindowOpenDisposition::kNewForegroundTab: intent = ARX_CONTENTS_FOREGROUND_TAB; break;
+      case WindowOpenDisposition::kNewBackgroundTab: intent = ARX_CONTENTS_BACKGROUND_TAB; break;
+      case WindowOpenDisposition::kNewWindow: intent = ARX_CONTENTS_WINDOW; break;
+      case WindowOpenDisposition::kNewPopup: intent = ARX_CONTENTS_POPUP; break;
       default: return nullptr;
     }
     auto& state = State();
@@ -1884,7 +1891,7 @@ class Page final : public content::WebContentsDelegate,
     const auto weak = weak_factory_.GetWeakPtr();
     opening_popup_ = identifier;
     blocked_content::PopupBlockerTabHelper::FromWebContents(contents_.get())->ShowBlockedPopup(
-        identifier, WindowOpenDisposition::CURRENT_TAB);
+        identifier, WindowOpenDisposition::kCurrentTab);
     if (!weak) return;
     opening_popup_.reset();
     blocked_sources_.erase(identifier);
@@ -1900,7 +1907,7 @@ class Page final : public content::WebContentsDelegate,
     creation.main_frame_name = params->frame_name;
     if (params->opener) creation.opener_id = params->opener->GetGlobalId();
     creation.opened_by_another_window = params->opened_by_another_window;
-    creation.initially_hidden = params->disposition == WindowOpenDisposition::NEW_BACKGROUND_TAB;
+    creation.initially_hidden = params->disposition == WindowOpenDisposition::kNewBackgroundTab;
     auto child = content::WebContents::Create(creation);
     auto* target = OfferContents(std::move(child), params->url, params->disposition, nullptr);
     if (!target) return nullptr;
@@ -2442,6 +2449,11 @@ extensions::ExtensionTabUtil::EmbedderWindows ExtensionWindows(
   std::map<size_t, extensions::ExtensionTabUtil::EmbedderWindow> windows;
   std::map<int64_t, int> numbers;
   bool sender_found = false;
+  // DEV-1371: a popup opened with no page has no current window, nor a last
+  // focused one, so tabs.query({active: true, currentWindow: true}) finds no
+  // tab and filling a page does nothing, as with no tab open.
+  const bool pageless_sender = sender && IsPagelessExtensionPopup(sender);
+  if (pageless_sender) sender_found = true;
   const CGFloat screen = NSScreen.screens.firstObject.frame.size.height;
   for (const auto& [id, page] : pages) {
     const auto placed = ExtensionPlacementOf(id);
@@ -2477,6 +2489,7 @@ extensions::ExtensionTabUtil::EmbedderWindows ExtensionWindows(
   if (result.last_focused < 0 && !result.windows.empty())
     result.last_focused = result.windows.front().id;
   if (!sender_found) result.current = result.last_focused;
+  if (pageless_sender) result.current = result.last_focused = extension_misc::kUnknownWindowId;
   return result;
 }
 
@@ -2641,6 +2654,16 @@ class EngineParts final : public ChromeBrowserMainExtraParts {
   }
   void PreProfileInit() override {
     erasure::BeforeProfiles();
+    // The app's main window, ahead of the engine (28 Nov 2026), once erasure
+    // has sealed deletion authority and left its nested run loop: no app code
+    // runs before that. NSApp, AppController and the main menu exist
+    // (ChromeBrowserMainPartsMac's PreCreateThreads), the process singleton is
+    // held, so a second copy has already handed over and quit, and no profile
+    // has loaded. The app draws the window and commits it to the screen
+    // itself: the run loop doesn't turn again until PostBrowserStart.
+    if (auto* handler = std::exchange(State().before_profiles, nullptr)) {
+      handler(std::exchange(State().before_profiles_context, nullptr));
+    }
     // DEV-927: Arx's Cast picker, after Chrome's views parts set their dialog.
     StartCastPicker();
     // DEV-880 (session_cookies_overlay.py).
@@ -2648,15 +2671,16 @@ class EngineParts final : public ChromeBrowserMainExtraParts {
         base::BindRepeating(&ProfileReloadKeepsSession));
     // Without erasure the startup profile is Default, which shows pages.
     if (!erasure::Enabled()) return;
-    // ARX_BOOTSTRAP_BACKGROUND_PAGES keeps Chrome's behaviour, on by default
-    // like every feature flag (DEV-1143); =off refuses the bootstrap profile's
-    // background pages, which saves a renderer.
-    if (FeatureFlag("ARX_BOOTSTRAP_BACKGROUND_PAGES") == "off") {
-      extensions::ChromeProcessManagerDelegate::SetEmbedderBackgroundPageRefusal(
-          &RefuseBootstrapBackgroundPages);
+    // ARX_BOOTSTRAP_BACKGROUND_PAGES=on keeps Chrome's behaviour. It's off by
+    // default, one of the few flags that are (DEV-1143): the bootstrap
+    // profile's background pages filter nothing, and refusing them saves a
+    // renderer (uBlock's, about 135 MB).
+    if (FeatureFlag("ARX_BOOTSTRAP_BACKGROUND_PAGES") == "on") {
+      std::fputs("ARX_BOOTSTRAP_BACKGROUND_PAGES on\n", stderr);
       return;
     }
-    std::fputs("ARX_BOOTSTRAP_BACKGROUND_PAGES on\n", stderr);
+    extensions::ChromeProcessManagerDelegate::SetEmbedderBackgroundPageRefusal(
+        &RefuseBootstrapBackgroundPages);
   }
   void PreBrowserStart() override {
     State().keep_alive = std::make_unique<ScopedKeepAlive>(
@@ -2854,8 +2878,23 @@ int RunWithOptions(const char* executable, const char* profile,
   // DEV-894: a code-signing self-check that only records histograms Arx never
   // uploads, and Google Wallet passes in Autofill AI, whose autofill client
   // asked LocalAuthentication about device re-auth for every page it created.
+  // MacAppCodeSignClone: at every start Chromium hard-links the app bundle
+  // into the temporary folder, so an update staged under a running copy
+  // leaves it a bundle whose signature still checks out. Arx's updater only
+  // installs after quit, so there's nothing to keep valid; the clone's cleanup
+  // never runs on Arx's quit path, which leaves a folder per launch under
+  // $(dirname $TMPDIR)/X (dev.capturecontext.arx*.code_sign_clone), and
+  // Orbit measured about 180 ms per launch from the re-verification a fresh
+  // hard link causes. macOS clears that area at boot.
   AppendFeatures(arguments, "--disable-features=",
-                 "AutofillAiWalletPrivatePasses,GatherProcessRequirementMetrics");
+                 "AutofillAiWalletPrivatePasses,GatherProcessRequirementMetrics,"
+                 "MacAppCodeSignClone");
+  // DEV-1386, DEV-1385: no Document Picture in Picture. A site that asks for it
+  // (x.com's player) got Chromium's own document PiP window, a browser window
+  // Arx doesn't host, whose site settings crashed Arx. Without the API, sites
+  // fall back to video Picture in Picture, which floats in Arx's Media PiP.
+  AppendFeatures(arguments, "--disable-blink-features=",
+                 "DocumentPictureInPictureAPI");
   if (const std::string purge = MemoryPurgeOnFreezeFeatures(); !purge.empty()) {
     AppendFeatures(arguments, "--enable-features=", purge);
     std::fprintf(stderr, "ARX_MEMORY_PURGE_ON_FREEZE %s\n", purge.c_str());
@@ -5171,15 +5210,26 @@ bool ExtensionProfileIsCurrent(Profile* profile, const std::string& key) {
 }
 
 
+bool IsExtensionOpenedWebPage(const GURL& url) {
+  return url.is_valid() && url.SchemeIsHTTPOrHTTPS() && !url.host().empty() &&
+      !url.has_username() && !url.has_password();
+}
+
 bool AdoptExtensionOptionsImpl(Profile* profile, const std::string& key,
     const std::string& extension_id, const GURL& url, std::optional<uint64_t> request,
     const extensions::Extension* exact_extension = nullptr) {
   CheckThread();
   auto& state = State();
+  // The extension's own page; or, from the extension's own tabs.create or
+  // windows.create call (`exact_extension`), a web address, such as an identity
+  // provider's sign-in page.
+  const auto adoptable = [&] {
+    return (IsEnabledExtensionPage(profile, url) && url.host() == extension_id) ||
+        (exact_extension && !request && IsExtensionOpenedWebPage(url));
+  };
   if (!state.running || !state.next_page || (request ? !state.callbacks.extension_view_created :
           (!state.callbacks.extension_options_requested || !state.callbacks.extension_options_revoked)) ||
-      profile != ExtensionProfile(key.c_str()) || !IsEnabledExtensionPage(profile, url) ||
-      url.host() != extension_id) return false;
+      profile != ExtensionProfile(key.c_str()) || !adoptable()) return false;
   const std::string target = url.spec();
   if (target.empty() || target.size() > 32768) return false;
   const uint64_t id = state.next_page++;
@@ -5204,7 +5254,7 @@ bool AdoptExtensionOptionsImpl(Profile* profile, const std::string& key,
   }
   if (!state.running || found == state.pages.end() || found->second.get() != exact) return false;
   if (!request && (profile != ExtensionProfile(key.c_str()) ||
-      !IsEnabledExtensionPage(profile, url) ||
+      !adoptable() ||
       extensions::ExtensionRegistry::Get(profile)->enabled_extensions().GetByID(extension_id) != exact_extension)) {
     // Native/Swift/model publication is one transaction. Revoke before erasing
     // the native page so the host can release exactly the ownership it accepted.
@@ -5277,6 +5327,51 @@ size_t ArxEngineCopyExtensionActionIcon(uint64_t page, const char* extension_id,
   if (buffer && capacity >= png.size() && !png.empty())
     std::memcpy(buffer, png.data(), png.size());
   return png.size();
+}
+
+// DEV-1371: an extension's action popup with no page, for an ordinary
+// profile; see arx::OpenPagelessExtensionPopup. Outside the ABI table, so the
+// app looks them up and engines built before them lack them. Main thread.
+// Returns an ArxExtensionActionRunStatus: POPUP when it opens or comes forward,
+// REFUSED for an extension with no popup, INVALID for one Arx can't run,
+// UNAVAILABLE for a profile that isn't loaded, current or ordinary.
+extern "C" __attribute__((visibility("default")))
+uint32_t ArxEngineOpenExtensionPopup(const char* profile_key, const char* extension_id,
+                                     double screen_x, double screen_y, bool anchored) {
+  CHECK([NSThread isMainThread]);
+  if (!profile_key || !extension_id || strnlen(extension_id, 33) != 32)
+    return ARX_EXTENSION_ACTION_RUN_INVALID;
+  Profile* profile = arx::ExtensionProfile(profile_key);
+  if (!profile || !arx::ExtensionActionsProfileIsCurrent(profile))
+    return ARX_EXTENSION_ACTION_RUN_UNAVAILABLE;
+  return arx::OpenPagelessExtensionPopup(profile, profile_key, extension_id, screen_x, screen_y,
+                                         anchored);
+}
+
+// DEV-1371: the extensions whose popup ArxEngineOpenExtensionPopup would open
+// in that profile now (enabled, Manifest V3, not a component, no permission
+// increase waiting, with an action popup), one "id<TAB>name<LF>" line each in
+// UTF-8, a name's control characters made spaces. Copies the list into
+// `buffer` only when `capacity` holds it all, and returns its length either
+// way; 0 for none, or a profile that isn't loaded, current or ordinary.
+// Main thread.
+extern "C" __attribute__((visibility("default")))
+size_t ArxEngineCopyExtensionPopups(const char* profile_key, char* buffer, size_t capacity) {
+  CHECK([NSThread isMainThread]);
+  if (!profile_key) return 0;
+  Profile* profile = arx::ExtensionProfile(profile_key);
+  if (!profile || !arx::ExtensionActionsProfileIsCurrent(profile)) return 0;
+  std::string list;
+  for (auto [id, name] : arx::PagelessExtensionPopups(profile)) {
+    for (char& character : name)
+      if (static_cast<unsigned char>(character) < 0x20 || character == 0x7f) character = ' ';
+    std::string shown;
+    base::TruncateUTF8ToByteSize(name, 256, &shown);
+    list += id + "\t" + shown + "\n";
+  }
+  if (buffer && capacity >= list.size() && !list.empty())
+    std::memcpy(buffer, list.data(), list.size());
+  return list.size();
 }
 
 // DEV-880: like the volume export, outside the ABI table, so the app looks it
@@ -5366,6 +5461,16 @@ uint32_t ArxEngineDownloadControl(const char* key, const char* guid) {
   CHECK([NSThread isMainThread]);
   if (!key || !guid) return 0;
   return arx::DownloadControl(key, guid);
+}
+
+// The app's handler for the moment the engine begins loading profiles, before
+// it's ready: set on the main thread before ArxEngineRun, called once there.
+// NULL clears it. Outside the ABI table, so engines built before it lack it.
+extern "C" __attribute__((visibility("default")))
+void ArxEngineSetBeforeProfilesHandler(void (*handler)(void*), void* context) {
+  CHECK([NSThread isMainThread]);
+  arx::State().before_profiles = handler;
+  arx::State().before_profiles_context = handler ? context : nullptr;
 }
 
 extern "C" __attribute__((visibility("default")))

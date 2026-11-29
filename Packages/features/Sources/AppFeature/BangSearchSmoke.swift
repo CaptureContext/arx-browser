@@ -68,12 +68,12 @@ internal enum BangSearchSmoke {
 			),
 		]
 		for shortcut in shortcuts {
-			store.send(.settings(.ui(.draftChanged(shortcut))))
-			store.send(.settings(.ui(.saveShortcut)))
+			store.send(.settings(.searchShortcutsPage(.ui(.draftChanged(shortcut)))))
+			store.send(.settings(.searchShortcutsPage(.ui(.saveShortcut))))
 		}
 		try await wait("Shortcut settings did not reach the command bar") {
 			shortcuts.allSatisfy { store.main.commandBar.shortcuts.contains($0) }
-			&& store.settings.error == nil
+			&& store.settings.searchShortcutsPage.error == nil
 		}
 
 		// The bundled list is read at launch from the app bundle, with no network.
@@ -131,19 +131,19 @@ internal enum BangSearchSmoke {
 
 		let secondaryProfile = Profile.ID(rawValue: UUID())
 		let secondarySpace = Space.ID(rawValue: UUID())
-		store.send(.settings(.delegate(.changeOrganization(.createProfile(
+		store.send(.settings(.organization(.delegate(.changeOrganization(.createProfile(
 			secondaryProfile,
 			name: "Bang smoke"
-		)))))
+		))))))
 		try await wait("Secondary profile was not published") {
 			store.main.sidebar.organization.profiles.ids.contains(secondaryProfile)
 		}
-		store.send(.settings(.delegate(.changeOrganization(.createSpace(
+		store.send(.settings(.organization(.delegate(.changeOrganization(.createSpace(
 			secondarySpace,
 			profileID: secondaryProfile,
 			name: "Bang smoke",
 			icon: .stack
-		)))))
+		))))))
 		try await wait("Secondary space was not published") {
 			store.main.sidebar.organization.spaces.ids.contains(secondarySpace)
 		}
@@ -206,7 +206,7 @@ internal enum BangSearchSmoke {
 		print("ARX_BANG_BUNDLED_SMOKE_SUCCESS")
 
 		// Main remains in the other profile, so a focused-profile fallback is detectable.
-		store.send(.ui(.openLittleArx(originalSpace, readURL)))
+		store.send(.littleArx(.ui(.openLittleArx(originalSpace, readURL))))
 		guard let little = store.littleWindows.first else { throw Failure.invalidSource }
 		try await wait("Little Arx did not inherit its explicit source profile") {
 			store.littleWindows[id: little.id]?.tab.profileID == original.profileID
@@ -273,7 +273,7 @@ internal enum BangSearchSmoke {
 			&& engine.client.snapshot(little.tab.id) == nil
 		}
 		for shortcut in shortcuts {
-			store.send(.settings(.ui(.deleteShortcut(shortcut.id))))
+			store.send(.settings(.searchShortcutsPage(.ui(.deleteShortcut(shortcut.id)))))
 		}
 
 		store.send(.main(.sidebar(.ui(.spaceSelected(originalSpace)))))

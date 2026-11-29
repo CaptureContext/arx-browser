@@ -37,7 +37,7 @@ internal enum NativeContentsSmoke {
 				.appending(queryItems: [.init(name: "phase", value: phase)])
 			let originalTabIDs = Set(store.workspace.tabs.map(\.id))
 			let originalLittleWindows = Set(store.littleWindows.ids)
-			store.send(.ui(.peekURLFromSource(url, source)))
+			store.send(.peekPresentation(.ui(.peekURLFromSource(url, source))))
 			try await wait {
 				guard let peek = store.peeks.first(where: { $0.source == source })
 				else { return false }
@@ -185,7 +185,7 @@ internal enum NativeContentsSmoke {
 			restoration: .init(title: "Private popup source", url: url)
 		)
 		try engine.client.preparePrivateProfile(profileID, nil)
-		store.send(.event(.privateWindowReady(windowID, profileID, spaceID, linkedOpener: nil)))
+		store.send(.privateWindows(.event(.privateWindowReady(windowID, profileID, spaceID, linkedOpener: nil))))
 		let organization = BrowserOrganization(
 			profiles: [.init(id: profileID, name: "Private popup fixture")],
 			spaces: [.init(
@@ -239,7 +239,7 @@ internal enum NativeContentsSmoke {
 
 		try requireUnchanged(store.workspace, ordinary, check: "private.childOpened")
 
-		store.send(.ui(.requestClosePrivateWindow(windowID)))
+		store.send(.privateWindows(.ui(.requestClosePrivateWindow(windowID))))
 		try await wait {
 			store.windows[id: windowID] == nil && engine.client.snapshot(source.id) == nil
 		}
@@ -269,7 +269,7 @@ internal enum NativeContentsSmoke {
 		)
 		try requireUnchanged(store.workspace, ordinary, check: "private.consent")
 
-		store.send(.ui(.requestClosePrivateWindow(childHost.id)))
+		store.send(.privateWindows(.ui(.requestClosePrivateWindow(childHost.id))))
 		try await wait {
 			store.windows[id: childHost.id] == nil && engine.client.snapshot(child.id) == nil
 		}
@@ -598,7 +598,7 @@ internal enum NativeContentsSmoke {
 				store.send(.ui(.command(.openFocusedLinkInPeek, .window(source.windowID, paneID: source.paneID))))
 
 			case .rebound:
-				store.send(.settings(.ui(.assignKeyboardShortcut(.openFocusedLinkInPeek, rebound))))
+				store.send(.settings(.shortcuts(.ui(.assignKeyboardShortcut(.openFocusedLinkInPeek, rebound)))))
 				try await wait {
 					NSApp.mainMenu.flatMap { menuItem(for: .openFocusedLinkInPeek, in: $0) }.map {
 						$0.keyEquivalent == rebound.key && $0.keyEquivalentModifierMask == [.command, .control]
@@ -640,7 +640,7 @@ internal enum NativeContentsSmoke {
 				try await wait { store.peeks.isEmpty && engine.isAttached(sourceTab) }
 			}
 			if trigger == .rebound {
-				store.send(.settings(.ui(.resetKeyboardShortcut(.openFocusedLinkInPeek))))
+				store.send(.settings(.shortcuts(.ui(.resetKeyboardShortcut(.openFocusedLinkInPeek)))))
 				try await wait {
 					store.settings.keyboardShortcuts.shortcut(for: .openFocusedLinkInPeek)
 					== BrowserCommand.openFocusedLinkInPeek.shortcut

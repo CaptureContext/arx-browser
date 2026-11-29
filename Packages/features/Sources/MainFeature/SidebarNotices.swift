@@ -2,6 +2,39 @@ import AppUI
 import Foundation
 import _ComposableArchitecture
 
+/// The sidebar's notices: shown, hovered, removed and expired. An action group on the window's state (`CombineReducers(filter:)`).
+@CasePathable
+public enum SidebarNoticesAction: Sendable {
+	case ui(UI)
+	case event(Event)
+	case delegate(Delegate)
+	case observation(Observation)
+
+	@CasePathable
+	public enum UI: Sendable {
+		/// The toast shows the sidebar notice with this ID, which starts its timer.
+		case noticeShown(Int)
+
+		/// The pointer entered or left the notice toast.
+		case noticeHovered(Bool)
+
+		/// The toast showing the sidebar notice with this ID left the window.
+		case noticeRemoved(Int)
+	}
+
+	@CasePathable
+	public enum Event: Sendable {
+		/// The time of the sidebar notice with this ID ran out.
+		case noticeExpired(Int)
+	}
+
+	@CasePathable
+	public enum Delegate: Sendable {}
+
+	@CasePathable
+	public enum Observation: Sendable {}
+}
+
 /// Times the sidebar's notice toast (`sidebar.notice`): "workspace changed", an invalid tab
 /// move, a split view refusal. The toast starts the timer for each notice it shows, the pointer
 /// over it holds it, and the notice clears when the timer runs out.
@@ -20,7 +53,7 @@ internal struct SidebarNotices {
 	}
 
 	internal var body: some ReducerOf<Self> {
-		Pullback(\.ui.noticeShown) { state, id in
+		Pullback(\.notices.ui.noticeShown) { state, id in
 			guard state.sidebar.notice?.id == id else { return .none }
 
 			// A notice that replaces one under the pointer waits until the pointer leaves.
@@ -30,7 +63,7 @@ internal struct SidebarNotices {
 			return expire(id, in: state.id, after: ArxToastMetrics.duration)
 		}
 
-		Pullback(\.ui.noticeHovered) { state, isHovered in
+		Pullback(\.notices.ui.noticeHovered) { state, isHovered in
 			guard state.noticeIsHovered != isHovered else { return .none }
 
 			state.noticeIsHovered = isHovered
@@ -42,7 +75,7 @@ internal struct SidebarNotices {
 			: expire(id, in: state.id, after: ArxToastMetrics.resumeDuration)
 		}
 
-		Pullback(\.ui.noticeRemoved) { state, id in
+		Pullback(\.notices.ui.noticeRemoved) { state, id in
 			state.noticeIsHovered = false
 
 			// A newer notice may already show in a new toast that the pointer isn't over yet.
@@ -52,7 +85,7 @@ internal struct SidebarNotices {
 			return expire(current, in: state.id, after: ArxToastMetrics.duration)
 		}
 
-		Pullback(\.event.noticeExpired) { state, id in
+		Pullback(\.notices.event.noticeExpired) { state, id in
 			guard state.sidebar.notice?.id == id, !state.noticeIsHovered else { return .none }
 
 			state.sidebar.message = nil
@@ -69,7 +102,7 @@ extension SidebarNotices {
 	) -> Effect<Action> {
 		let timer: Effect<Action> = .run { [clock] send in
 			try await clock.sleep(for: duration)
-			await send(.event(.noticeExpired(id)))
+			await send(.notices(.event(.noticeExpired(id))))
 		}
 		.cancellable(id: Cancellation.noticeTimer(windowID))
 

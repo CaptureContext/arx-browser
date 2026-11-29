@@ -130,91 +130,93 @@ internal struct WebKitPageRouting {
 
 	internal var body: some ReducerOf<Self> {
 		CombineReducers {
-			Pullback(\.webKitPages.observe) { _ in
-				.merge(
-					.run { [pageEngines] send in
-						for await request in await pageEngines.protectedMediaRequests() {
-							await send(.webKitPages(.protectedMediaRequested(request)))
+			CombineReducers(filter: \.webKitPages) {
+				Pullback(\.webKitPages.observe) { _ in
+					.merge(
+						.run { [pageEngines] send in
+							for await request in await pageEngines.protectedMediaRequests() {
+								await send(.webKitPages(.protectedMediaRequested(request)))
+							}
+						},
+						.run { [pageEngines] send in
+							for await change in await pageEngines.changes() {
+								await send(.webKitPages(.engineChanged(change)))
+							}
 						}
-					},
-					.run { [pageEngines] send in
-						for await change in await pageEngines.changes() {
-							await send(.webKitPages(.engineChanged(change)))
-						}
-					}
-				)
-				.cancellable(id: Cancellation.observe, cancelInFlight: true)
-			}
-
-			Pullback(\.webKitPages.protectedMediaRequested) { state, request in
-				let engine = MainActor.assumeIsolated { [pageEngines] in pageEngines.engine(request.tabID) }
-				let app = state.settings.webKitPages.isEnabled ? nil : siteApp(for: request.url)
-				guard let prompt = state.webKitPrompt(for: request, engine: engine, id: uuid(), app: app) else {
-					let preferences = state.settings.webKitPages
-					let tab = String(request.tabID.rawValue.uuidString.prefix(8))
-					let pages = preferences.isEnabled ? "on" : "off"
-					let declined = preferences.isDeclined(request.url)
-					let listed = preferences.listedSite(for: request.url) != nil
-					let reason = request.reason == .playbackFailed ? "playback failed" : "keys without media"
-					let streaming = preferences.isStreamingSite(request.url)
-					log.notice(
-						"Tab \(tab, privacy: .public): no WebKit prompt; \(reason, privacy: .public), engine \(engine.rawValue, privacy: .public), WebKit pages \(pages, privacy: .public), declined \(declined, privacy: .public), listed \(listed, privacy: .public), streaming \(streaming, privacy: .public)"
 					)
+					.cancellable(id: Cancellation.observe, cancelInFlight: true)
+				}
+
+				Pullback(\.webKitPages.protectedMediaRequested) { state, request in
+					let engine = MainActor.assumeIsolated { [pageEngines] in pageEngines.engine(request.tabID) }
+					let app = state.settings.webKitPages.isEnabled ? nil : siteApp(for: request.url)
+					guard let prompt = state.webKitPrompt(for: request, engine: engine, id: uuid(), app: app) else {
+						let preferences = state.settings.webKitPages
+						let tab = String(request.tabID.rawValue.uuidString.prefix(8))
+						let pages = preferences.isEnabled ? "on" : "off"
+						let declined = preferences.isDeclined(request.url)
+						let listed = preferences.listedSite(for: request.url) != nil
+						let reason = request.reason == .playbackFailed ? "playback failed" : "keys without media"
+						let streaming = preferences.isStreamingSite(request.url)
+						log.notice(
+							"Tab \(tab, privacy: .public): no WebKit prompt; \(reason, privacy: .public), engine \(engine.rawValue, privacy: .public), WebKit pages \(pages, privacy: .public), declined \(declined, privacy: .public), listed \(listed, privacy: .public), streaming \(streaming, privacy: .public)"
+						)
+						return .none
+					}
+
+					state.webKitPrompt = prompt
 					return .none
 				}
 
-				state.webKitPrompt = prompt
-				return .none
-			}
+				Pullback(\.webKitPages.engineChanged) { state, change in
+					switch change.engine {
+					case .webKit: state.webKitTabs.insert(change.tabID)
+					case .chromium: state.webKitTabs.remove(change.tabID)
+					}
+					state.publishWebKitTabs()
 
-			Pullback(\.webKitPages.engineChanged) { state, change in
-				switch change.engine {
-				case .webKit: state.webKitTabs.insert(change.tabID)
-				case .chromium: state.webKitTabs.remove(change.tabID)
-				}
-				state.publishWebKitTabs()
-
-				// A prompt for a page that moved has nothing left to ask.
-				if state.webKitPrompt?.request.tabID == change.tabID, change.engine == .webKit {
-					state.webKitPrompt = nil
-				}
-				return .none
-			}
-
-			Pullback(\.webKitPages.openNewTab) { state, value in
-				let (source, url, isPageRequest) = value
-				guard let windowID = state.windowShowing(source) else { return .none }
-
-				// A Favorite's or pinned tab's page asking for a tab goes where Settings send its
-				// links to other sites (DEV-1312), as from a Chromium page. WebKit keeps no opener.
-				if
-					isPageRequest,
-					let route = state.crossSiteLinkRoute(from: source),
-					route == .peek || route == .littleArx,
-					let profileID = state.workspace.tabs[id: source]?.profileID,
-					let placement = state.nativeContentPlacement(tabID: source, profileID: profileID, isPrivate: false),
-					placement.peekID == nil,
-					let action = state.linkOpenAction(url, route: route, placement: placement, origin: nil)
-				{
-					return .send(action)
-				}
-				if state.windowIsOpen, state.main.id == windowID {
-					return .send(.main(.ui(.openInNewTab(url))))
-				}
-				if state.windows[id: windowID] != nil {
-					return .send(.windows(.element(id: windowID, action: .ui(.openInNewTab(url)))))
+					// A prompt for a page that moved has nothing left to ask.
+					if state.webKitPrompt?.request.tabID == change.tabID, change.engine == .webKit {
+						state.webKitPrompt = nil
+					}
+					return .none
 				}
 
-				// Little Arx has one page: its popups open as tabs in the main window, as its
-				// Open in Main Window does.
-				guard let little = state.littleWindows[id: windowID] else { return .none }
-				return .send(.openInMainWindow(url, little.spaceID))
-			}
+				Pullback(\.webKitPages.openNewTab) { state, value in
+					let (source, url, isPageRequest) = value
+					guard let windowID = state.windowShowing(source) else { return .none }
 
-			Pullback(\.webKitPages.fairPlayOriginsChanged) { state, origins in
-				state.fairPlayOrigins = origins
-				state.publishFairPlayOrigins()
-				return .none
+					// A Favorite's or pinned tab's page asking for a tab goes where Settings send its
+					// links to other sites (DEV-1312), as from a Chromium page. WebKit keeps no opener.
+					if
+						isPageRequest,
+						let route = state.crossSiteLinkRoute(from: source),
+						route == .peek || route == .littleArx,
+						let profileID = state.workspace.tabs[id: source]?.profileID,
+						let placement = state.nativeContentPlacement(tabID: source, profileID: profileID, isPrivate: false),
+						placement.peekID == nil,
+						let action = state.linkOpenAction(url, route: route, placement: placement, origin: nil)
+					{
+						return .send(action)
+					}
+					if state.windowIsOpen, state.main.id == windowID {
+						return .send(.main(.ui(.openInNewTab(url))))
+					}
+					if state.windows[id: windowID] != nil {
+						return .send(.windows(.element(id: windowID, action: .ui(.openInNewTab(url)))))
+					}
+
+					// Little Arx has one page: its popups open as tabs in the main window, as its
+					// Open in Main Window does.
+					guard let little = state.littleWindows[id: windowID] else { return .none }
+					return .send(.littleArx(.openInMainWindow(url, little.spaceID)))
+				}
+
+				Pullback(\.webKitPages.fairPlayOriginsChanged) { state, origins in
+					state.fairPlayOrigins = origins
+					state.publishFairPlayOrigins()
+					return .none
+				}
 			}
 
 			Pullback(\.webKitPrompt.delegate.answered) { state, value in
@@ -255,7 +257,7 @@ internal struct WebKitPageRouting {
 				return .none
 			}
 		}
-		.ifLet(\.webKitPrompt, action: \.webKitPrompt) { WebKitPrompt() }
+		.ifLet(\.webKitPrompt, action: \.webKitPrompt) { WebKitPrompt().cached() }
 	}
 
 	/// The installed app that plays `url`'s site, when there is one.

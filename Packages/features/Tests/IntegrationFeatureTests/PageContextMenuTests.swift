@@ -56,7 +56,7 @@ internal struct PageContextMenuTests {
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
 		await store.send(.ui(.command(.sharePage, .window(state.main.id))))
-		await store.receive(\.event.linkActionFinished)
+		await store.receive(\.linkActions.event.linkActionFinished)
 		await store.finish()
 
 		expectNoDifference(shared.value, [.page(page, title: "Arx")])
@@ -95,7 +95,7 @@ internal struct PageContextMenuTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.ui(.pageContextMenu(tab.id, .search("  arx browser\n"))))
+		await store.send(.pageMenus(.ui(.pageContextMenu(tab.id, .search("  arx browser\n")))))
 		await store.skipReceivedActions()
 		await store.finish()
 
@@ -112,11 +112,11 @@ internal struct PageContextMenuTests {
 		store.exhaustivity = .off(showSkippedAssertions: false)
 		let tabs = store.state.main.sidebar.organization.tabs.count
 
-		await store.send(.ui(.pageContextMenu(tab.id, .openInNewTab(URL(string: "file:///etc/hosts")!))))
+		await store.send(.pageMenus(.ui(.pageContextMenu(tab.id, .openInNewTab(URL(string: "file:///etc/hosts")!)))))
 		#expect(store.state.main.sidebar.organization.tabs.count == tabs)
 
 		let image = URL(string: "https://capturecontext.dev/image.png")!
-		await store.send(.ui(.pageContextMenu(tab.id, .openInNewTab(image))))
+		await store.send(.pageMenus(.ui(.pageContextMenu(tab.id, .openInNewTab(image)))))
 		await store.skipReceivedActions()
 		await store.finish()
 		expectNoDifference(store.state.main.sidebar.selectedTab?.restoration.url, image)
@@ -136,7 +136,7 @@ internal struct PageContextMenuTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.downloadURL(image, tab.profileID))
+		await store.send(.pageMenus(.downloadURL(image, tab.profileID)))
 		await store.finish()
 
 		#expect(started.value.count == 1)
@@ -153,7 +153,7 @@ internal struct PageContextMenuTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.downloadURL(URL(string: "https://capturecontext.dev/file.zip")!, profile))
+		await store.send(.pageMenus(.downloadURL(URL(string: "https://capturecontext.dev/file.zip")!, profile)))
 		await store.receive(\.delegate.commandFailed)
 		await store.finish()
 	}
@@ -183,7 +183,7 @@ internal struct PageContextMenuTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.downloadLink(context))
+		await store.send(.pageMenus(.downloadLink(context)))
 
 		// Started while the action ran, before any effect: the menu ends right after.
 		expectNoDifference(started.value, [context])
@@ -207,7 +207,7 @@ internal struct PageContextMenuTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.downloadLink(context))
+		await store.send(.pageMenus(.downloadLink(context)))
 		await store.finish()
 
 		#expect(started.value.count == 1)
@@ -224,7 +224,7 @@ internal struct PageContextMenuTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.downloadLink(Self.linkContext(tab)))
+		await store.send(.pageMenus(.downloadLink(Self.linkContext(tab))))
 		await store.receive(\.delegate.commandFailed)
 		await store.finish()
 	}
@@ -256,7 +256,7 @@ internal struct PageContextMenuTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.ui(.pageContextMenu(tab.id, .shareText("Selected words"))))
+		await store.send(.pageMenus(.ui(.pageContextMenu(tab.id, .shareText("Selected words")))))
 		await store.receive(\.delegate.commandFailed)
 		await store.finish()
 		expectNoDifference(shared.value, [.text("Selected words")])
@@ -270,7 +270,7 @@ internal struct PageContextMenuTests {
 		)
 		let link = URL(string: "https://capturecontext.dev/link")!
 		let action = try #require(state.linkOpenAction(link, route: .newWindow, placement: placement, origin: nil))
-		guard case let .openInNewWindow(url, spaceID) = action else {
+		guard case let .pageMenus(.openInNewWindow(url, spaceID)) = action else {
 			Issue.record("Expected a new window, got \(action)")
 			return
 		}
@@ -305,9 +305,9 @@ internal struct PageContextMenuTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.openInPrivateWindow(link, opener: nil))
+		await store.send(.privateWindows(.openInPrivateWindow(link, opener: nil)))
 		#expect(store.state.privateWindowURLs.values.contains(link))
-		await store.receive(\.event.privateWindowReady)
+		await store.receive(\.privateWindows.event.privateWindowReady)
 		await store.skipReceivedActions()
 		await store.finish()
 
@@ -334,7 +334,7 @@ internal struct PageContextMenuTests {
 		let store = TestStore(initialState: state) { AppFeature() }
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.event(.privateWindowFailed(UUID(1), failed, "No profile")))
+		await store.send(.privateWindows(.event(.privateWindowFailed(UUID(1), failed, "No profile"))))
 		await store.receive(\.delegate.commandFailed)
 		await store.finish()
 		expectNoDifference(store.state.privateWindowURLs, [UUID(2): second])
@@ -350,7 +350,7 @@ internal struct PageContextMenuTests {
 		)
 		let link = URL(string: "https://capturecontext.dev/link")!
 		let action = try #require(state.linkOpenAction(link, route: .privateWindow, placement: placement, origin: nil))
-		guard case let .openInPrivateWindow(url, opener) = action else {
+		guard case let .privateWindows(.openInPrivateWindow(url, opener)) = action else {
 			Issue.record("Expected a private window, got \(action)")
 			return
 		}
@@ -366,7 +366,7 @@ internal struct PageContextMenuTests {
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
 		await store.send(action)
-		await store.receive(\.event.privateWindowReady)
+		await store.receive(\.privateWindows.event.privateWindowReady)
 		await store.skipReceivedActions()
 		await store.finish()
 		expectNoDifference(openers.value, [tab.profileID])
@@ -383,7 +383,7 @@ internal struct PageContextMenuTests {
 		let store = TestStore(initialState: state) { AppFeature() }
 		store.exhaustivity = .off(showSkippedAssertions: false)
 
-		await store.send(.ui(.pageContextMenu(tab.id, .pictureInPicture)))
+		await store.send(.pageMenus(.ui(.pageContextMenu(tab.id, .pictureInPicture))))
 
 		// MediaFeature takes it from here, as for Media's own PiP button.
 		await store.receive(\.media.ui.perform)

@@ -117,14 +117,14 @@ extension IntegrationFeatureTests {
 	internal func editingShortcutCannotSilentlyReplaceAConflictingKeyword() async throws {
 		let store = Self.storeWithShortcuts()
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.draftChanged(.init(
+		await store.send(.searchShortcutsPage(.ui(.draftChanged(.init(
 			name: "Conflict",
 			keyword: "GH",
 			template: "https://capturecontext.dev/{query}"
-		))))
-		await store.send(.ui(.saveShortcut))
+		)))))
+		await store.send(.searchShortcutsPage(.ui(.saveShortcut)))
 		expectNoDifference(store.state.searchShortcuts, SearchShortcut.fixtures)
-		#expect(store.state.error != nil)
+		#expect(store.state.searchShortcutsPage.error != nil)
 	}
 
 	/// Settings with a person's own shortcuts, since Arx starts with none (DEV-1321).
@@ -150,7 +150,7 @@ extension IntegrationFeatureTests {
 			spaceID: organization.spaces[0].id
 		))) { AppFeature() }
 		let observation = await store.send(.observeWorkspaceDocument)
-		await store.send(.settings(.ui(.grainIntensity(0.8)))) {
+		await store.send(.settings(.appearance(.ui(.grainIntensity(0.8))))) {
 			$0.settings.$chromeAppearance.withLock { $0.grain.intensity = 0.8 }
 		}
 		await store.receive(\.event.workspaceDocumentChanged) { $0.unsavedOrganization = organization }
@@ -222,9 +222,9 @@ extension IntegrationFeatureTests {
 	internal func settingsListBundledBangsReadOnlyAndSearchable() async throws {
 		let store = TestStore(initialState: SettingsFeature.State(bangs: Self.bundledFixture)) { SettingsFeature() }
 		expectNoDifference(store.state.bundledBangResults.map(\.name), ["Google", "Bundled GitHub", "Gmail", "Price"])
-		await store.send(.ui(.bangQueryChanged("!gm"))) { $0.bangQuery = "!gm" }
+		await store.send(.searchShortcutsPage(.ui(.bangQueryChanged("!gm")))) { $0.searchShortcutsPage.bangQuery = "!gm" }
 		expectNoDifference(store.state.bundledBangResults.map(\.name), ["Gmail"])
-		await store.send(.ui(.bangQueryChanged("google"))) { $0.bangQuery = "google" }
+		await store.send(.searchShortcutsPage(.ui(.bangQueryChanged("google")))) { $0.searchShortcutsPage.bangQuery = "google" }
 		expectNoDifference(store.state.bundledBangResults.map(\.name), ["Google"])
 
 		// Searching never edits the user's shortcuts, of which Arx starts with none (DEV-1321).
@@ -237,22 +237,22 @@ extension IntegrationFeatureTests {
 	internal func addShortcutOpensAnEditorThatSaveAndCancelClose() async throws {
 		let store = TestStore(initialState: SettingsFeature.State()) { SettingsFeature() }
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.addShortcut)) {
-			$0.isEditingShortcut = true
-			$0.editingKeyword = nil
+		await store.send(.searchShortcutsPage(.ui(.addShortcut))) {
+			$0.searchShortcutsPage.isEditingShortcut = true
+			$0.searchShortcutsPage.editingKeyword = nil
 		}
-		await store.send(.ui(.cancelShortcutEdit)) {
-			$0.isEditingShortcut = false
+		await store.send(.searchShortcutsPage(.ui(.cancelShortcutEdit))) {
+			$0.searchShortcutsPage.isEditingShortcut = false
 		}
-		await store.send(.ui(.addShortcut))
+		await store.send(.searchShortcutsPage(.ui(.addShortcut)))
 		let shortcut = SearchShortcut(
 			name: "Docs",
 			keyword: "docs",
 			template: "https://capturecontext.dev/docs?q={query}"
 		)
-		await store.send(.ui(.draftChanged(shortcut)))
-		await store.send(.ui(.saveShortcut)) {
-			$0.isEditingShortcut = false
+		await store.send(.searchShortcutsPage(.ui(.draftChanged(shortcut))))
+		await store.send(.searchShortcutsPage(.ui(.saveShortcut))) {
+			$0.searchShortcutsPage.isEditingShortcut = false
 		}
 		#expect(store.state.searchShortcuts.contains(shortcut))
 	}
@@ -262,13 +262,13 @@ extension IntegrationFeatureTests {
 		let keyword = try #require(SearchShortcut.fixtures.first).id
 		let store = Self.storeWithShortcuts()
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.ui(.editShortcut(keyword))) {
-			$0.isEditingShortcut = true
-			$0.editingKeyword = keyword
+		await store.send(.searchShortcutsPage(.ui(.editShortcut(keyword)))) {
+			$0.searchShortcutsPage.isEditingShortcut = true
+			$0.searchShortcutsPage.editingKeyword = keyword
 		}
-		await store.send(.ui(.deleteShortcut(keyword))) {
-			$0.isEditingShortcut = false
-			$0.editingKeyword = nil
+		await store.send(.searchShortcutsPage(.ui(.deleteShortcut(keyword)))) {
+			$0.searchShortcutsPage.isEditingShortcut = false
+			$0.searchShortcutsPage.editingKeyword = nil
 		}
 	}
 }

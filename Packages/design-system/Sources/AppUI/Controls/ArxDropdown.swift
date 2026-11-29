@@ -26,7 +26,9 @@ public struct ArxDropdown<ID: Hashable>: View {
 	private var selection: ID
 
 	private let options: [ArxSuggestion<ID>]
+	private let commands: [ArxSuggestion<ID>]
 	private let size: ArxControlSize?
+	private let fillsWidth: Bool
 
 	@SwiftUI.State
 	private var controller: ArxDropdownController<ID> = .init()
@@ -34,26 +36,51 @@ public struct ArxDropdown<ID: Hashable>: View {
 	@Environment(\.isEnabled)
 	private var isEnabled: Bool
 
-	/// `title` names the choice for VoiceOver; the button shows the chosen option.
+	/// `title` names the choice for VoiceOver; the button shows the chosen option. With
+	/// `fillsWidth` the button takes the width it's given, its option leading and its chevron
+	/// trailing, as a field under its own label does (DEV-1416); otherwise it hugs its option.
+	///
+	/// `commands` are listed after a divider, as a menu's "New…" item is. Choosing one sets its
+	/// ID through `selection`, whose setter does what it stands for instead of keeping it;
+	/// VoiceOver's increment and decrement step through `options` only.
 	public init(
 		_ title: String,
 		selection: Binding<ID>,
 		options: [ArxSuggestion<ID>],
-		size: ArxControlSize? = nil
+		commands: [ArxSuggestion<ID>] = [],
+		size: ArxControlSize? = nil,
+		fillsWidth: Bool = false
 	) {
 		self.title = title
 		self._selection = selection
 		self.options = options
+		self.commands = commands
 		self.size = size
+		self.fillsWidth = fillsWidth
 	}
 
 	private var selected: ArxSuggestion<ID>? {
 		options.first { $0.id == selection }
 	}
 
+	/// The options, then the commands, the first of them under a divider.
+	internal static func rows(
+		options: [ArxSuggestion<ID>],
+		commands: [ArxSuggestion<ID>]
+	) -> [ArxSuggestion<ID>] {
+		options + commands.enumerated().map { index, command in
+			var command = command
+			command.startsSection = index == 0 && !options.isEmpty
+			return command
+		}
+	}
+
 	public var body: some View {
 		Button {
-			controller.toggle(options: options, selection: selection) { selection = $0 }
+			controller.toggle(
+				options: Self.rows(options: options, commands: commands),
+				selection: selection
+			) { selection = $0 }
 		} label: {
 			HStack(spacing: 6) {
 				if let symbol = selected?.symbol {
@@ -61,11 +88,15 @@ public struct ArxDropdown<ID: Hashable>: View {
 						.accessibilityHidden(true)
 				}
 				Text(selected?.title ?? "")
+				if fillsWidth {
+					Spacer(minLength: 0)
+				}
 				Image(systemName: "chevron.up.chevron.down")
 					.font(.system(size: 9, weight: .bold))
 					.foregroundStyle(.secondary)
 					.accessibilityHidden(true)
 			}
+			.frame(maxWidth: fillsWidth ? .infinity : nil)
 		}
 		.buttonStyle(.arx(.secondary, size: size))
 		.background { ArxDropdownAnchor(controller: controller) }

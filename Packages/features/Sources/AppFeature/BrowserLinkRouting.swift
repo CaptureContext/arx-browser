@@ -36,53 +36,55 @@ internal struct BrowserLinkRouting {
 
 	internal var body: some ReducerOf<Self> {
 		CombineReducers {
-			Pullback(\.browserLinks.pageLink) { state, request in
-				guard
-					FeatureFlag.browserLinks.isOn(),
-					let link = BrowserSchemeLink(string: request.link),
-					let placement = state.nativeContentPlacement(
-						tabID: request.sourceTabID,
-						profileID: request.profileID,
-						isPrivate: request.isPrivate
+			CombineReducers(filter: \.browserLinks) {
+				Pullback(\.browserLinks.pageLink) { state, request in
+					guard
+						FeatureFlag.browserLinks.isOn(),
+						let link = BrowserSchemeLink(string: request.link),
+						let placement = state.nativeContentPlacement(
+							tabID: request.sourceTabID,
+							profileID: request.profileID,
+							isPrivate: request.isPrivate
+						)
+					else { return .none }
+
+					// The page's own profile: a floating page's may differ from its window's.
+					let origin: BrowserLinkPrompt.Origin = .init(
+						windowID: placement.windowID,
+						profileID: request.isPrivate ? nil : request.profileID,
+						source: .page
 					)
-				else { return .none }
-
-				// The page's own profile: a floating page's may differ from its window's.
-				let origin: BrowserLinkPrompt.Origin = .init(
-					windowID: placement.windowID,
-					profileID: request.isPrivate ? nil : request.profileID,
-					source: .page
-				)
-				return open(link, from: origin, request: request, state: &state)
-			}
-
-			Pullback(\.browserLinks.outsideLink) { state, url in
-				guard
-					FeatureFlag.browserLinks.isOn(),
-					!state.shouldQuit,
-					!state.checkingQuit
-				else { return .none }
-
-				let origin: BrowserLinkPrompt.Origin = .init(
-					windowID: state.main.id,
-					profileID: state.browserLinkProfileID(state.main.id),
-					source: .otherApp
-				)
-
-				// `arx://settings/…` from Terminal or another app: Settings at its place.
-				if url.scheme?.lowercased() == SettingsAddress.arxScheme {
-					guard let address = SettingsAddress(url) else { return .none }
-					return openInArx(address, from: origin, state: &state)
+					return open(link, from: origin, request: request, state: &state)
 				}
 
-				// Another browser's scheme from outside is only ever Arc's.
-				guard let link = BrowserSchemeLink(url), link.browser == .arc else { return .none }
-				return open(link, from: origin, request: nil, state: &state)
-			}
+				Pullback(\.browserLinks.outsideLink) { state, url in
+					guard
+						FeatureFlag.browserLinks.isOn(),
+						!state.shouldQuit,
+						!state.checkingQuit
+					else { return .none }
 
-			Pullback(\.browserLinks.browserDidNotOpen) { state, value in
-				let (link, origin) = value
-				return present(.init(id: uuid(), origin: origin, link: link), state: &state)
+					let origin: BrowserLinkPrompt.Origin = .init(
+						windowID: state.main.id,
+						profileID: state.browserLinkProfileID(state.main.id),
+						source: .otherApp
+					)
+
+					// `arx://settings/…` from Terminal or another app: Settings at its place.
+					if url.scheme?.lowercased() == SettingsAddress.arxScheme {
+						guard let address = SettingsAddress(url) else { return .none }
+						return openInArx(address, from: origin, state: &state)
+					}
+
+					// Another browser's scheme from outside is only ever Arc's.
+					guard let link = BrowserSchemeLink(url), link.browser == .arc else { return .none }
+					return open(link, from: origin, request: nil, state: &state)
+				}
+
+				Pullback(\.browserLinks.browserDidNotOpen) { state, value in
+					let (link, origin) = value
+					return present(.init(id: uuid(), origin: origin, link: link), state: &state)
+				}
 			}
 
 			// App Links' prompt for Chrome's pages: Open in Arx (DEV-1193).
@@ -98,7 +100,7 @@ internal struct BrowserLinkRouting {
 				return .none
 			}
 		}
-		.ifLet(\.browserLinkPrompt, action: \.browserLinkPrompt) { BrowserLinkPrompt() }
+		.ifLet(\.browserLinkPrompt, action: \.browserLinkPrompt) { BrowserLinkPrompt().cached() }
 	}
 
 	/// Where `link` goes now. Whether its browser is installed is looked up as it opens.
@@ -199,7 +201,7 @@ internal struct BrowserLinkRouting {
 			guard let profileID = origin.profileID else {
 				return SiteMenuRouting.open(.profile(.page), profileID: nil, target: .application)
 			}
-			return .send(.ui(.openExtensions(profileID)))
+			return .send(.extensions(.ui(.openExtensions(profileID))))
 
 		case .downloads, .showHistory:
 			guard let windowID = state.browserLinkWindow(origin.windowID) else { return .none }
@@ -209,12 +211,12 @@ internal struct BrowserLinkRouting {
 			guard state.browserLinkProfileID(windowID) == origin.profileID else {
 				return SiteMenuRouting.open(.profile(.page), profileID: origin.profileID, target: .application)
 			}
-			if command == .downloads { return .send(.ui(.openDownloads(windowID))) }
+			if command == .downloads { return .send(.appDownloads(.ui(.openDownloads(windowID)))) }
 
 			// The window comes forward with its History, from behind a Little Arx or the Dock.
 			state.focusedWindowID = windowID
 			state.mediaSourceFocusRequest += 1
-			let open: MainFeature.Action = .ui(.openLibrary(.history))
+			let open: MainFeature.Action = .library(.ui(.openLibrary(.history)))
 			return windowID == state.main.id
 			? .send(.main(open))
 			: .send(.windows(.element(id: windowID, action: open)))

@@ -42,11 +42,11 @@ internal struct WorkspaceRecoveryView: View {
 				if store.quitAfterSaving {
 					HStack {
 						Button(String.localized(.appUI.persistence.keepOpen)) {
-							store.send(.ui(.cancelQuit))
+							store.send(.quit(.ui(.cancelQuit)))
 						}
 
 						Button(String.localized(.appUI.persistence.discard), role: .destructive) {
-							store.send(.ui(.discardAndQuit))
+							store.send(.quit(.ui(.discardAndQuit)))
 						}
 					}
 				}

@@ -41,8 +41,8 @@ internal struct BrowserCapabilitiesTests {
 		let store = store(capabilities)
 
 		capabilities.activate()
-		await store.send(.configureMedia).finish()
-		await store.send(.configureCapture).finish()
+		await store.send(.appMedia(.configureMedia)).finish()
+		await store.send(.capture(.configureCapture)).finish()
 		await store.send(.settings(.configureExtensions(Array(store.workspace.profiles)))).finish()
 
 		#expect(factories == 0)
@@ -51,10 +51,10 @@ internal struct BrowserCapabilitiesTests {
 		running.value = true
 		capabilities.activate()
 		capabilities.activate()
-		let observation = store.send(.configureMedia)
+		let observation = store.send(.appMedia(.configureMedia))
 		var iterator = started.stream.makeAsyncIterator()
 		try #require(await iterator.next() != nil)
-		await store.send(.configureCapture).finish()
+		await store.send(.capture(.configureCapture)).finish()
 		await store.send(.settings(.configureExtensions(Array(store.workspace.profiles)))).finish()
 
 		#expect(factories == 1)
@@ -67,7 +67,7 @@ internal struct BrowserCapabilitiesTests {
 
 		capabilities.stop()
 		await observation.finish()
-		await store.send(.configureCapture).finish()
+		await store.send(.capture(.configureCapture)).finish()
 		await store.send(.settings(.configureExtensions(Array(store.workspace.profiles)))).finish()
 
 		#expect(
@@ -159,7 +159,7 @@ internal struct BrowserCapabilitiesTests {
 		expectNoDifference(store.mutedTabs, [tab.id])
 		#expect(capabilities.media.position(tab.id)?.isMuted == true)
 
-		await store.send(.ui(.setTabMuted(tab.id, false))).finish()
+		await store.send(.appMedia(.ui(.setTabMuted(tab.id, false)))).finish()
 		expectNoDifference(muted.value, [])
 		expectNoDifference(store.mutedTabs, [])
 
@@ -250,14 +250,14 @@ internal struct BrowserCapabilitiesTests {
 		)
 
 		capabilities.activate()
-		let quitting = store.send(.ui(.quit))
+		let quitting = store.send(.quit(.ui(.quit)))
 		var iterator = started.stream.makeAsyncIterator()
 		try #require(await iterator.next() != nil)
 
 		#expect(store.checkingQuit && !store.shouldQuit)
 		#expect(capture.isAvailable() && media.isAvailable && extensions.isAvailable)
 
-		await store.send(.ui(.cancelQuit)).finish()
+		await store.send(.quit(.ui(.cancelQuit))).finish()
 		release.continuation.finish()
 		await quitting.finish()
 
@@ -310,14 +310,14 @@ internal struct BrowserCapabilitiesTests {
 		}
 
 		capabilities.activate()
-		let observation = store.send(.configureMedia)
+		let observation = store.send(.appMedia(.configureMedia))
 		var received = observed.stream.makeAsyncIterator()
 		snapshots.continuation.yield(.init(revision: 1, sources: [source]))
 		try #require(await received.next() != nil)
 
 		expectNoDifference(store.media.visibleSources, [source])
 
-		let quitting = store.send(.ui(.quit))
+		let quitting = store.send(.quit(.ui(.quit)))
 		var started = closing.stream.makeAsyncIterator()
 		try #require(await started.next() != nil)
 		#expect(store.checkingQuit && !store.shouldQuit)
@@ -334,7 +334,7 @@ internal struct BrowserCapabilitiesTests {
 		}
 		#expect(commands == 0)
 
-		await store.send(.ui(.cancelQuit)).finish()
+		await store.send(.quit(.ui(.cancelQuit))).finish()
 		release.continuation.finish()
 		await quitting.finish()
 
@@ -423,7 +423,7 @@ internal struct BrowserCapabilitiesTests {
 		var iterator = started.stream.makeAsyncIterator()
 		try #require(await iterator.next() != nil)
 
-		await store.send(.settings(.delegate(.changeOrganization(.removeProfile(profile))))).finish()
+		await store.send(.settings(.organization(.delegate(.changeOrganization(.removeProfile(profile)))))).finish()
 		#expect(authorize?(profile) == false)
 		release.continuation.finish()
 
@@ -1048,7 +1048,7 @@ internal struct BrowserCapabilitiesTests {
 		let task = Task { try await retained.prepareInstallation(request) }
 		var iterator = started.stream.makeAsyncIterator()
 		try #require(await iterator.next() != nil)
-		await store.send(.settings(.delegate(.changeOrganization(.removeProfile(profile))))).finish()
+		await store.send(.settings(.organization(.delegate(.changeOrganization(.removeProfile(profile)))))).finish()
 		release.continuation.finish()
 		await #expect(throws: BrowserExtensionsClient.Failure.missingProfile) { try await task.value }
 		#expect(cancelled == [prompt] && prepares == 1)
@@ -1083,7 +1083,7 @@ internal struct BrowserCapabilitiesTests {
 						#expect(received == request)
 						opens += 1
 						if loseProfile {
-							await owner?.send(.settings(.delegate(.changeOrganization(.removeProfile(profile))))).finish()
+							await owner?.send(.settings(.organization(.delegate(.changeOrganization(.removeProfile(profile)))))).finish()
 						}
 						return inventory
 					}
@@ -1171,7 +1171,7 @@ internal struct BrowserCapabilitiesTests {
 						#expect(received == request)
 						loads += 1
 						if loseProfile {
-							await owner?.send(.settings(.delegate(.changeOrganization(.removeProfile(profile))))).finish()
+							await owner?.send(.settings(.organization(.delegate(.changeOrganization(.removeProfile(profile)))))).finish()
 						}
 						return inventory
 					}

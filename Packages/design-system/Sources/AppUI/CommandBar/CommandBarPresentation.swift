@@ -1,4 +1,5 @@
 import AppKit
+import BrowserCore
 import SwiftUI
 
 /// The surfaces a command bar can attach to, published from separate parts of the window.
@@ -110,6 +111,7 @@ extension View {
 							.padding(.top, top)
 					}
 				}
+				.onAppear(perform: InteractionSignposts.commandBarAppeared)
 			}
 		}
 	}

@@ -27,11 +27,11 @@ extension IntegrationFeatureTests {
 			$0.browserEngine.close = { _ in operations.append("close") }
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.transferTabs([.folder(original.folders[0].id.rawValue)], nil, original.spaces[2].id))
+		await store.send(.transfer(.transferTabs([.folder(original.folders[0].id.rawValue)], nil, original.spaces[2].id)))
 		#expect(operations.isEmpty)
 		#expect(store.state.pendingTabMove?.plan.replacements.count == 2)
-		await store.send(.ui(.confirmProfileMove))
-		await store.receive(\.event.movedAcrossProfiles)
+		await store.send(.transfer(.ui(.confirmProfileMove)))
+		await store.receive(\.transfer.event.movedAcrossProfiles)
 		await store.finish()
 		expectNoDifference(
 			Array(operations.prefix(4)),
@@ -54,10 +54,10 @@ extension IntegrationFeatureTests {
 			$0.browserEngine.open = { opened.append($0.id) }
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.transferTabs([.tab(original.tabs[0].id.rawValue)], nil, original.spaces[2].id))
+		await store.send(.transfer(.transferTabs([.tab(original.tabs[0].id.rawValue)], nil, original.spaces[2].id)))
 		await store.send(.sidebar(.ui(.sidebar(.toggleMoveSelection(.tab(original.tabs[1].id.rawValue))))))
-		await store.send(.ui(.confirmProfileMove))
-		await store.receive(\.performTabMove)
+		await store.send(.transfer(.ui(.confirmProfileMove)))
+		await store.receive(\.transfer.performTabMove)
 		await store.finish()
 		#expect(opened.allSatisfy { original.tabs.map(\.id).contains($0) })
 		expectNoDifference(store.state.sidebar.organization.tabs, original.tabs)
@@ -103,9 +103,9 @@ extension IntegrationFeatureTests {
 			$0.browserEngine.close = { closed.append($0) }
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.transferTabs([.folder(original.folders[0].id.rawValue)], nil, original.spaces[2].id))
-		await store.send(.ui(.confirmProfileMove))
-		await store.receive(\.event.moveFailed)
+		await store.send(.transfer(.transferTabs([.folder(original.folders[0].id.rawValue)], nil, original.spaces[2].id)))
+		await store.send(.transfer(.ui(.confirmProfileMove)))
+		await store.receive(\.transfer.event.moveFailed)
 		await store.finish()
 		expectNoDifference(opened.count, 2)
 		expectNoDifference(closed, opened)
@@ -135,15 +135,15 @@ extension IntegrationFeatureTests {
 			$0.browserEngine.close = { closed.append($0) }
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.transferTabs([.tab(original.tabs[0].id.rawValue)], nil, original.spaces[2].id))
-		await store.send(.ui(.confirmProfileMove))
-		await store.receive(\.performTabMove)
+		await store.send(.transfer(.transferTabs([.tab(original.tabs[0].id.rawValue)], nil, original.spaces[2].id)))
+		await store.send(.transfer(.ui(.confirmProfileMove)))
+		await store.receive(\.transfer.performTabMove)
 		for await _ in started.stream { break }
 		var changed = original
 		changed.folders[0].name = "Edited elsewhere"
 		await store.send(.reconcile(changed))
 		resume.continuation.yield()
-		await store.receive(\.event.movedAcrossProfiles)
+		await store.receive(\.transfer.event.movedAcrossProfiles)
 		await store.finish()
 		expectNoDifference(store.state.sidebar.organization.folders[0].name, "Edited elsewhere")
 		expectNoDifference(store.state.sidebar.organization.tabs, original.tabs)
@@ -165,9 +165,9 @@ extension IntegrationFeatureTests {
 			$0.browserEngine.permitsClosing = { _ in allowed }
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.transferTabs([.folder(original.folders[0].id.rawValue)], nil, original.spaces[2].id))
-		await store.send(.ui(.confirmProfileMove))
-		await store.receive(\.event.movedAcrossProfiles)
+		await store.send(.transfer(.transferTabs([.folder(original.folders[0].id.rawValue)], nil, original.spaces[2].id)))
+		await store.send(.transfer(.ui(.confirmProfileMove)))
+		await store.receive(\.transfer.event.movedAcrossProfiles)
 		await store.finish()
 		let transferred = store.state.sidebar.organization
 		allowed = false
@@ -175,16 +175,16 @@ extension IntegrationFeatureTests {
 		await store.send(.sidebar(.ui(.undo)))
 		await store.receive(\.sidebar.delegate.reverseTransfer)
 		#expect(store.state.pendingTabMove?.isUndo == true)
-		await store.send(.ui(.confirmProfileMove))
-		await store.receive(\.event.moveFailed)
+		await store.send(.transfer(.ui(.confirmProfileMove)))
+		await store.receive(\.transfer.event.moveFailed)
 		await store.finish()
 		expectNoDifference(store.state.sidebar.organization, transferred)
 		#expect(Set(closed).isDisjoint(with: transferred.tabs.map(\.id)))
 		allowed = true
 		await store.send(.sidebar(.ui(.undo)))
 		await store.receive(\.sidebar.delegate.reverseTransfer)
-		await store.send(.ui(.confirmProfileMove))
-		await store.receive(\.event.movedAcrossProfiles)
+		await store.send(.transfer(.ui(.confirmProfileMove)))
+		await store.receive(\.transfer.event.movedAcrossProfiles)
 		await store.finish()
 		let restored = store.state.sidebar.organization
 		expectNoDifference(restored.folders.map(\.spaceID), original.folders.map(\.spaceID))
@@ -221,7 +221,7 @@ extension IntegrationFeatureTests {
 			$0.browserEngine.snapshot = { _ in .init(navigation: .init(), revision: 1) }
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.transferTabs([.folder(original.folders[0].id.rawValue)], nil, original.spaces[2].id))
+		await store.send(.transfer(.transferTabs([.folder(original.folders[0].id.rawValue)], nil, original.spaces[2].id)))
 		await store.finish()
 		expectNoDifference(store.state.sidebar.organization, original)
 		#expect(store.state.pendingTabMove == nil)
@@ -240,14 +240,14 @@ extension IntegrationFeatureTests {
 			$0.browserEngine.close = { closed.append($0) }
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.transferTabs([.folder(original.folders[0].id.rawValue)], nil, original.spaces[2].id))
+		await store.send(.transfer(.transferTabs([.folder(original.folders[0].id.rawValue)], nil, original.spaces[2].id)))
 		let request = try #require(store.state.pendingTabMove)
-		await store.send(.ui(.confirmProfileMove))
-		await store.receive(\.event.movedAcrossProfiles)
+		await store.send(.transfer(.ui(.confirmProfileMove)))
+		await store.receive(\.transfer.event.movedAcrossProfiles)
 		await store.finish()
 		closed.removeAll()
 		let committed = store.state.sidebar.organization
-		await store.send(.event(.movedAcrossProfiles(request)))
+		await store.send(.transfer(.event(.movedAcrossProfiles(request))))
 		await store.finish()
 		expectNoDifference(closed, [])
 		expectNoDifference(store.state.sidebar.organization, committed)
@@ -265,10 +265,10 @@ extension IntegrationFeatureTests {
 			$0.browserEngine.open = { opened.append($0.id) }
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.transferTabs([.folder(original.folders[0].id.rawValue)], nil, original.spaces[2].id))
+		await store.send(.transfer(.transferTabs([.folder(original.folders[0].id.rawValue)], nil, original.spaces[2].id)))
 		await store.send(.viewer(.panes(.element(id: initial.viewer.activePaneID, action: .item(.show(original.tabs[0]))))))
-		await store.send(.ui(.confirmProfileMove))
-		await store.receive(\.performTabMove)
+		await store.send(.transfer(.ui(.confirmProfileMove)))
+		await store.receive(\.transfer.performTabMove)
 		await store.finish()
 		expectNoDifference(store.state.sidebar.organization, original)
 		#expect(opened.allSatisfy { $0 == original.tabs[0].id })
@@ -293,9 +293,9 @@ extension IntegrationFeatureTests {
 			}
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.transferTabs([.folder(original.folders[0].id.rawValue)], nil, original.spaces[2].id))
-		await store.send(.ui(.confirmProfileMove))
-		await store.receive(\.event.movedAcrossProfiles)
+		await store.send(.transfer(.transferTabs([.folder(original.folders[0].id.rawValue)], nil, original.spaces[2].id)))
+		await store.send(.transfer(.ui(.confirmProfileMove)))
+		await store.receive(\.transfer.event.movedAcrossProfiles)
 		await store.finish()
 		expectNoDifference(opened, [])
 		expectNoDifference(approvals, [])
@@ -317,9 +317,9 @@ extension IntegrationFeatureTests {
 			$0.browserEngine.open = { opened.append($0.id) }
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.transferTabs([.folder(original.folders[0].id.rawValue)], nil, original.spaces[2].id))
-		await store.send(.ui(.confirmProfileMove))
-		await store.receive(\.event.moveFailed)
+		await store.send(.transfer(.transferTabs([.folder(original.folders[0].id.rawValue)], nil, original.spaces[2].id)))
+		await store.send(.transfer(.ui(.confirmProfileMove)))
+		await store.receive(\.transfer.event.moveFailed)
 		await store.finish()
 		expectNoDifference(opened, [])
 		expectNoDifference(prepared, [])
@@ -338,14 +338,14 @@ extension IntegrationFeatureTests {
 			$0.browserEngine.close = { closed.append($0) }
 		}
 		store.exhaustivity = .off(showSkippedAssertions: false)
-		await store.send(.transferTabs([.folder(original.folders[0].id.rawValue)], nil, original.spaces[1].id))
-		await store.receive(\.performTabMove)
+		await store.send(.transfer(.transferTabs([.folder(original.folders[0].id.rawValue)], nil, original.spaces[1].id)))
+		await store.receive(\.transfer.performTabMove)
 		await store.finish()
 		let currentURL = URL(string: "https://unrelated.example/current")!
 		await store.send(.viewer(.item(.delegate(.navigation(original.tabs[1].id, .init(url: currentURL))))))
 		await store.send(.sidebar(.ui(.undo)))
 		await store.receive(\.sidebar.delegate.reverseTransfer)
-		await store.receive(\.performTabMove)
+		await store.receive(\.transfer.performTabMove)
 		await store.finish()
 		expectNoDifference(store.state.sidebar.organization.folders.map(\.spaceID), original.folders.map(\.spaceID))
 		expectNoDifference(store.state.sidebar.organization.tabs.map(\.id), original.tabs.map(\.id))

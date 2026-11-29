@@ -79,7 +79,7 @@ internal struct AppChatPanel: View {
 			// Capture Visible Area and Capture Area… in the + menu send the page to this chat (DEV-798).
 			if store.captureAvailable {
 				placement.capture = { area in
-					store.send(.ui(.capturePageForChat(windowID: windowID, region: area)))
+					store.send(.capture(.ui(.capturePageForChat(windowID: windowID, region: area))))
 				}
 			}
 			let tabID: BrowserCore.Tab.ID = tab.id
@@ -97,7 +97,7 @@ internal struct AppChatPanel: View {
 	}
 
 	private func hide() {
-		let action: MainFeature.Action = .ui(.chatOpenChanged(false))
+		let action: MainFeature.Action = .chatPanel(.ui(.chatOpenChanged(false)))
 		if windowID == store.main.id {
 			store.send(.main(action))
 		} else {

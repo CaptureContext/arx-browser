@@ -17,7 +17,7 @@ internal enum AppIntentsBridge {
 
 	fileprivate static func perform(_ command: ArxURLCommand) throws {
 		guard let store else { throw ArxIntentError.notRunning }
-		store.send(.ui(.arxURLCommand(command)))
+		store.send(.arxLinks(.ui(.arxURLCommand(command))))
 	}
 
 	fileprivate static var workspace: BrowserOrganization? { store?.workspace }

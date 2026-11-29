@@ -6,6 +6,13 @@ import ViewerItemFeature
 import _ComposableArchitecture
 
 public struct ViewerView: View {
+	/// The pane a Peek was opened from, whose page blurs behind it (25 Nov 2026).
+	@Environment(\.browserRecedingPaneID)
+	private var recedingPaneID
+
+	@Environment(\.browserPeekBackgroundBlurRadius)
+	private var peekBlurRadius
+
 	public let store: StoreOf<ViewerFeature>
 	private let surface: BrowserSurfaceClient
 	private let onOpenEmptyPane: (UUID) -> Void
@@ -35,9 +42,31 @@ public struct ViewerView: View {
 	@Environment(\.isEnabled)
 	private var isEnabled
 
+	/// With the sidebar hidden there's no margin above the card, so the loading line runs along
+	/// the page's top edge instead.
+	@Environment(\.browserPageIsFullBleed)
+	private var isFullBleed
+
+	/// Whether the first pane keeps its host from space to space (`BrowserPageSwap`); off, each
+	/// pane has a view of its own, as before.
+	@Environment(\.browserPageSwapKeepsHost)
+	private var keepsLeadingHost
+
 	/// Divider drags stay here; the store receives the shares once, when the drag ends.
 	@SwiftUI.State
 	private var dragFractions: [Double]?
+
+	/// Counts the page's resizes while it's split, which is when the panes and the dividers are
+	/// laid out from its size: each one renders them again. A count, not the size, so a size the
+	/// page had before it was last split still renders.
+	@SwiftUI.State
+	private var splitResizes: Int
+
+	/// The page's size as it changes. A pane alone doesn't use it, so a resize of an unsplit page,
+	/// as on each frame of the Library's slide with live resize on, renders no pane again
+	/// (29 Nov 2026): each `ViewerItemView` takes new closures, so it can't be skipped as unchanged.
+	@SwiftUI.State
+	private var measuredSize: UnrenderedValue<CGSize>
 
 	public init(
 		store: StoreOf<ViewerFeature>,
@@ -64,6 +93,8 @@ public struct ViewerView: View {
 		self.deviceCapture = deviceCapture
 		self.onDeveloperHeader = onDeveloperHeader
 		self._dragFractions = .init(initialValue: nil)
+		self._splitResizes = .init(initialValue: 0)
+		self._measuredSize = .init(initialValue: .init(.zero))
 	}
 
 	private var fractions: [Double] {
@@ -72,10 +103,15 @@ public struct ViewerView: View {
 	}
 
 	public var body: some View {
-		GeometryReader { geometry in
-			paneStack(size: geometry.size)
-		}
-		.coordinateSpace(name: "split-view")
+		paneStack(size: splitSize)
+
+			// Takes the size offered, as the page shrinks too, whatever the panes' extents were.
+			.frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
+			.onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+				measuredSize.value = size
+				if store.isSplit { splitResizes &+= 1 }
+			}
+			.coordinateSpace(name: "split-view")
 		.overlay {
 			SplitDropZones(
 				draggedTabID: draggedTabID,
@@ -96,6 +132,13 @@ public struct ViewerView: View {
 		}
 	}
 
+	/// The size the split's panes are laid out at: measured, current as the page splits too. Reading
+	/// the count renders the panes again when a split page resizes.
+	private var splitSize: CGSize {
+		_ = splitResizes
+		return measuredSize.value
+	}
+
 	private func paneStack(size: CGSize) -> some View {
 		let horizontal = store.orientation == .horizontal
 		let length = horizontal ? size.width : size.height
@@ -104,11 +147,16 @@ public struct ViewerView: View {
 		let layout: AnyLayout = horizontal
 		? AnyLayout(HStackLayout(spacing: 0))
 		: AnyLayout(VStackLayout(spacing: 0))
-		let panes = Array(store.scope(state: \.panes, action: \.panes).enumerated())
+		let panes = store.scope(state: \.panes, action: \.panes).enumerated().map { index, pane in
+			PaneEntry(id: keepsLeadingHost && index == 0 ? PaneEntry.leadingID : pane.id, index: index, pane: pane)
+		}
 		return layout {
-			ForEach(panes, id: \.element.id) { index, pane in
+			ForEach(panes) { entry in
+				let index = entry.index
+				let pane = entry.pane
 				if index > 0 { divider(after: index - 1, length: length, horizontal: horizontal) }
-				let extent: CGFloat? = isSplit ? extents[safe: index].map { CGFloat($0) } : nil
+				// Until the page is measured, the panes share it evenly.
+				let extent: CGFloat? = isSplit && length > 0 ? extents[safe: index].map { CGFloat($0) } : nil
 				paneView(pane)
 					.frame(
 						width: horizontal ? extent : nil,
@@ -119,7 +167,8 @@ public struct ViewerView: View {
 	}
 
 	private func paneView(_ pane: StoreOf<ViewerPaneFeature>) -> some View {
-		let showsHeader = showsDeveloperHeader && LocalDevelopment.isLocal(pane.item.navigation.url)
+		let headers = BrowserPeekPaneHeaders(showsDeveloperHeaders: showsDeveloperHeader, isSplit: store.isSplit)
+		let showsHeader = headers.showsDeveloperHeader(over: pane.item.navigation.url)
 		return VStack(spacing: 0) {
 			if showsHeader {
 				DeveloperHeader(
@@ -157,10 +206,10 @@ public struct ViewerView: View {
 		}
 		.browserPageCard()
 
-		// In the margin above the card, centred on it.
+		// In the margin above the card, centred on it; along the page's top edge without one.
 		.overlay(alignment: .top) {
 			BrowserLoadingLine(isLoading: pane.item.navigation.isLoading)
-				.offset(y: -(BrowserMetrics.PageCard.inset + BrowserMetrics.LoadingLine.height) / 2)
+				.offset(y: isFullBleed ? 0 : -(BrowserMetrics.PageCard.inset + BrowserMetrics.LoadingLine.height) / 2)
 		}
 		.overlay {
 			if store.isSplit, store.activePaneID == pane.id {
@@ -170,8 +219,18 @@ public struct ViewerView: View {
 			}
 		}
 		.commandBarPaneAnchor(isActive: store.isSplit && store.activePaneID == pane.id)
+
+		// The engine's page blurs its own layer behind an open Peek; SwiftUI's blur in
+		// `browserRecedesBehindPeek` doesn't reach it.
+		.environment(
+			\.browserSurfaceBlurRadius,
+			recedingPaneID == pane.id ? peekBlurRadius : 0
+		)
 		.browserRecedesBehindPeek(paneID: pane.id)
 		.browserPeekPaneBounds(pane.id)
+
+		// Which header a page here has, for a Peek opened as a tab with a pinch (29 Nov 2026).
+		.browserPeekPaneHeaders(pane.id, headers)
 	}
 
 	private func paneHeader(_ pane: StoreOf<ViewerPaneFeature>) -> some View {
@@ -314,4 +373,20 @@ extension Array {
 	fileprivate subscript(safe index: Int) -> Element? {
 		indices.contains(index) ? self[index] : nil
 	}
+}
+
+/// A pane as the split lays it out.
+///
+/// The first pane keeps one view, whichever pane it is: each space's pane has its own identity, so
+/// changing space made a new page host and took the old one, and its page, out of the window at
+/// once, which showed an empty card until the new page had drawn (29 Nov 2026). In one host the
+/// engine keeps the old page over the new one until the new one has drawn. A page split to the
+/// right, or the first pane left when a split closes, keeps its host as before. Only with
+/// `ARX_PAGE_SWAP_HOLD` on; off, every pane is identified by its own ID.
+private struct PaneEntry: Identifiable {
+	static let leadingID: UUID = .init(uuidString: "00000000-0000-0000-0000-00000000A110")!
+
+	let id: UUID
+	let index: Int
+	let pane: StoreOf<ViewerPaneFeature>
 }

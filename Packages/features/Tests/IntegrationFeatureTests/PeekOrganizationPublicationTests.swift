@@ -28,7 +28,7 @@ internal struct PeekOrganizationPublicationTests {
 		let privateWindow = state.windows[1]
 
 		// No emitted presentation or reconciliation can run before these assertions.
-		_ = AppFeature()._reduce(into: &state, action: .event(.peekReleased(peek.id)))
+		_ = AppFeature()._reduce(into: &state, action: .peekPresentation(.event(.peekReleased(peek.id))))
 
 		#expect(state.peeks.isEmpty)
 		#expect(state.workspace.tabs.contains(peek.tab))
@@ -83,7 +83,7 @@ internal struct PeekOrganizationPublicationTests {
 
 		await store.send(hostAction(.synchronize, additional: additionalOrigin)).finish()
 		let oldDelegate = try #require(queuedDelegate)
-		await store.send(.event(.peekReleased(peek.id))).finish()
+		await store.send(.peekPresentation(.event(.peekReleased(peek.id)))).finish()
 		#expect(store.workspace.tabs.contains(peek.tab))
 
 		// Deliver the pre-promotion notification while any old deferred recipient

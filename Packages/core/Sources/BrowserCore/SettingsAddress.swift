@@ -10,7 +10,8 @@ import Foundation
 /// `arx://settings/advanced/protectedMedia`. A path neither knows opens Settings at its top.
 ///
 /// `chrome://downloads`, `chrome://history`, `chrome://extensions` and `chrome://password-manager`
-/// lead to Arx's own places for them too. Other `chrome://` pages aren't settings: nil.
+/// lead to Arx's own places for them too, and so do the same pages under `arx://`, such as
+/// `arx://password-manager/passwords`. Other `chrome://` and `arx://` pages aren't settings: nil.
 public enum SettingsAddress: Hashable, Sendable {
 	/// Settings, at its top.
 	case top
@@ -55,8 +56,9 @@ public enum SettingsAddress: Hashable, Sendable {
 		case Self.chromeScheme where host == Self.host:
 			self = Self.chromeSettings(path)
 
-		case Self.chromeScheme:
-			// `chrome://password-manager/passwords` and the like: the page decides, not its path.
+		case Self.chromeScheme, Self.arxScheme:
+			// `chrome://password-manager/passwords`, `arx://password-manager/passwords` and the
+			// like: the page decides, not its path.
 			guard let address = Self.chromePages[host] else { return nil }
 			self = address
 
@@ -75,7 +77,13 @@ public enum SettingsAddress: Hashable, Sendable {
 	/// `SettingsCategory` raw values, lowercased, which its tests check.
 	public static let panes: Set<String> = [
 		"arx", "general", "profiles", "sync", "assistant", "links", "shortcuts", "appearance",
-		"privacy", "developer", "advanced",
+		"privacy", "agents", "developer", "advanced",
+	]
+
+	/// Other names for a pane, lowercased: Settings › MCP is `agents` inside Arx, the name it had
+	/// first (DEV-1435), so `arx://settings/mcp` and `arx://settings/agents` both open it.
+	public static let paneAliases: [String: String] = [
+		"mcp": "agents",
 	]
 
 	/// Chrome's settings paths, lowercased, and Arx's place for each. A path that isn't listed
@@ -121,7 +129,7 @@ public enum SettingsAddress: Hashable, Sendable {
 		"about": .destination("pane/arx"),
 	]
 
-	/// `chrome://<host>` pages with a place in Arx.
+	/// `chrome://<host>` and `arx://<host>` pages with a place in Arx.
 	public static let chromePages: [String: Self] = [
 		"downloads": .command(.downloads),
 		"history": .command(.showHistory),
@@ -135,10 +143,11 @@ public enum SettingsAddress: Hashable, Sendable {
 	private static func arxSettings(_ path: [String]) -> Self {
 		if path.isEmpty { return .top }
 		if let address = chromePaths[path.joined(separator: "/")] { return address }
-		if panes.contains(path[0]) {
+		let pane: String = paneAliases[path[0]] ?? path[0]
+		if panes.contains(pane) {
 			return path.count == 1
-			? .destination("pane/" + path[0])
-			: .path(pane: path[0], item: path[1])
+			? .destination("pane/" + pane)
+			: .path(pane: pane, item: path[1])
 		}
 		return chromePrefix(path) ?? .top
 	}

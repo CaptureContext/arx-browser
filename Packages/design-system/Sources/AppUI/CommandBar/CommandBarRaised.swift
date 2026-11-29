@@ -1,4 +1,5 @@
 import AppKit
+import BrowserCore
 import SwiftUI
 
 /// The command bar's panel (DEV-1277): the window's content blurred through a tinted glass, in a
@@ -7,12 +8,15 @@ import SwiftUI
 internal struct CommandBarRaisedPanel: View {
 	internal let cornerRadius: CGFloat
 
+	/// What the window material samples: the window under the bar, or, for the launcher in a
+	/// window of its own, the desktop.
+	internal var blending: WindowMaterialBlending = .withinWindow
+
 	private typealias Metrics = BrowserMetrics.CommandBar.Raised
 
 	internal var body: some View {
 		let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-		shape
-			.fill(.regularMaterial)
+		glass(shape)
 			.overlay { shape.fill(CommandBarGlassPalette.tint) }
 			.browserShadow(BrowserMetrics.CommandBar.shadow)
 			.overlay { shape.strokeBorder(CommandBarGlassPalette.bezelBand, lineWidth: Metrics.bezelWidth) }
@@ -38,14 +42,25 @@ internal struct CommandBarRaisedPanel: View {
 			.overlay { shape.strokeBorder(CommandBarGlassPalette.bezelEdge, lineWidth: 1) }
 			.allowsHitTesting(false)
 	}
+
+	/// The window material (25 Nov 2026) while the chrome is see-through; the system's regular
+	/// material otherwise, as before.
+	@ViewBuilder
+	private func glass(_ shape: RoundedRectangle) -> some View {
+		if TranslucentChrome.isEnabledForThisLaunch {
+			WindowMaterialBackground(blending: blending).clipShape(shape)
+		} else {
+			shape.fill(.regularMaterial)
+		}
+	}
 }
 
 internal enum CommandBarGlassPalette {
 	/// Over the material: dark enough on dark that a busy page reads as texture, not content;
-	/// on light, a milky white.
+	/// on light, a bright milky white, so the panel reads lighter than the window behind it.
 	internal static let tint: Color = dynamic(
 		dark: .black.withAlphaComponent(0.32),
-		light: .white.withAlphaComponent(0.42)
+		light: .white.withAlphaComponent(0.62)
 	)
 
 	/// The bezel's outer edge.
@@ -64,6 +79,20 @@ internal enum CommandBarGlassPalette {
 	internal static let bezelInner: Color = dynamic(
 		dark: .black.withAlphaComponent(0.5),
 		light: .black.withAlphaComponent(0.07)
+	)
+
+	/// Behind the floating controls' glass: a dark shade on dark, so Actions and the profile
+	/// picker sit a step below the panel's glass; nothing on light.
+	internal static let floatingShade: Color = dynamic(
+		dark: .black.withAlphaComponent(0.2),
+		light: .clear
+	)
+
+	/// The raised bits inside a row (the → button, icon tiles and keycaps): darker than the glass
+	/// on dark; on light, the surface color's faint wash it always had.
+	internal static let raisedFill: Color = dynamic(
+		dark: .black.withAlphaComponent(0.22),
+		light: NSColor(srgbRed: 0.439216, green: 0.411765, blue: 0.509804, alpha: 0.05)
 	)
 
 	/// The highlighted result and action: the raised group's selected squircle.
@@ -90,8 +119,13 @@ internal struct CommandBarRaisedGlass<S: Shape>: View {
 	internal var castsShadow: Bool = true
 
 	internal var body: some View {
-		BrowserChromeBackground(textured: false)
+		BrowserChromeBackground(
+			textured: false,
+			isTranslucent: TranslucentChrome.isEnabledForThisLaunch,
+			blending: .withinWindow
+		)
 			.clipShape(shape)
+			.overlay { shape.fill(CommandBarGlassPalette.floatingShade) }
 			.overlay {
 				ArxGlassTile(
 					cornerRadius: cornerRadius,
@@ -142,7 +176,10 @@ internal struct CommandBarFloatingButton: View {
 	private typealias Metrics = BrowserMetrics.CommandBar.Raised
 
 	internal var body: some View {
-		ArxRaisedGroup {
+		// The group's inset and height without its own glass tile: the button stands on
+		// `CommandBarRaisedGlass` alone, the same glass the actions open onto, so the two match.
+		// The group's tile over it made the closed button a layer lighter.
+		HStack(spacing: 0) {
 			Button(action: action) {
 				HStack(spacing: Metrics.labelSpacing) {
 					if let symbol {
@@ -169,6 +206,8 @@ internal struct CommandBarFloatingButton: View {
 			.focusable(false)
 			.accessibilityLabel(Text(verbatim: accessibilityLabel))
 		}
+		.padding(ArxRaisedPalette.inset)
+		.frame(minHeight: Metrics.floatingHeight)
 		.background {
 			CommandBarRaisedGlass(
 				shape: ArxRaisedShape(),

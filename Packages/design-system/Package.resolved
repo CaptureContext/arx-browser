@@ -92,15 +92,6 @@
       }
     },
     {
-      "identity" : "swift-case-paths",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/pointfreeco/swift-case-paths.git",
-      "state" : {
-        "revision" : "cb4cba6a8a46a86db0d37dbe09935ead6b24c91a",
-        "version" : "1.10.0"
-      }
-    },
-    {
       "identity" : "swift-casification",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/capturecontext/swift-casification.git",

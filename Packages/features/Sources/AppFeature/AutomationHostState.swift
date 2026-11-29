@@ -155,16 +155,18 @@ extension AppFeature.State {
 		snapshots: [BrowserCore.Tab.ID: BrowserSessionSnapshot],
 		now: Date
 	) -> [AutomationPresentation] {
-		let clients = automationPreferences.clients
 		guard
-			let client = clients.first(where: { $0.id == request.clientID }),
-			client.allowsRead,
-			client.allowsManagement,
+			let client = automationClient(for: request),
 			automation.sessions[request.sessionID] == client.id
 		else { return [] }
 
 		return automation.hostHandles.values.compactMap { handle in
+			// Each under its own profile's preset (DEV-1428), not the inventory's app-wide grant:
+			// a Peek in a Full profile stays listed while another reached profile is Read only.
 			guard
+				let hosted = automationClient(for: request, in: handle.profileID),
+				hosted.allowsRead,
+				hosted.allowsManagement,
 				handle.clientID == client.id,
 				handle.sessionID == request.sessionID,
 				handle.grantRevision == client.grantRevision,
@@ -322,7 +324,7 @@ extension AppFeature.State {
 		guard
 			owners.count == 1,
 			let source = owners.first,
-			!peeks.contains(where: { $0.source.windowID == source.windowID })
+			!peeks.contains(where: { $0.source.windowID == source.windowID && !$0.isHidden })
 		else { return nil }
 
 		// Borrowing an existing tab must not steal it from another visible pane or Peek.

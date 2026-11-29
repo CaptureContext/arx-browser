@@ -7,7 +7,8 @@ import Testing
 @MainActor
 @Suite(.dependencies)
 internal struct SettingsAICommandsTests {
-	/// The lists' own pages, which every build lists (DEV-1114).
+	/// The pages every build lists: the lists' own (DEV-1114), Acknowledgments, then MCP's
+	/// clients and a client's own page (DEV-1435).
 	private static let lists: [SettingsPage] = [
 		.searchShortcuts,
 		.proxyLinks,
@@ -16,6 +17,9 @@ internal struct SettingsAICommandsTests {
 		.keptLoadedSites,
 		.webKitSites,
 		.featureFlags,
+		.acknowledgments,
+		.agentClients,
+		.agentClient,
 	]
 
 	@Test

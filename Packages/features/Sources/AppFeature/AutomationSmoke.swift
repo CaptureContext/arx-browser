@@ -487,7 +487,7 @@ extension AutomationSmoke {
 			let existing = Set(store.captureSessions.ids)
 
 			// Capture Page… captures the whole page straight away and shows the menu.
-			store.send(.ui(.capturePage(target, region: false)))
+			store.send(.capture(.ui(.capturePage(target, region: false))))
 			try await wait {
 				self.store.captureSessions.contains { session in
 					!existing.contains(session.id) && session.phase == .captured
@@ -496,7 +496,7 @@ extension AutomationSmoke {
 			guard let id = store.captureSessions.first(where: { !existing.contains($0.id) })?.id else {
 				throw mismatch("appDocument.session", expected: "new capture session", actual: "none")
 			}
-			defer { store.send(.ui(.closeCapture(id))) }
+			defer { store.send(.capture(.ui(.closeCapture(id)))) }
 
 			try require("appDocument.fullPage", store.captureSessions[id: id]?.isFullPage, equals: true)
 			try require("appDocument.visibleAreaReason", store.captureSessions[id: id]?.visibleAreaReason, equals: nil)
@@ -574,7 +574,7 @@ extension AutomationSmoke {
 				try requireUnchanged("appRecapture.sourceSnapshot", appOriginal)
 			}
 			print("ARX_APP_DOCUMENT_CAPTURE_CROP_AND_RECAPTURE")
-			store.send(.ui(.closeCapture(id)))
+			store.send(.capture(.ui(.closeCapture(id))))
 			store.send(.ui(.focusWindow(store.main.id)))
 			try await wait { self.engine.client.snapshot(self.source.id)?.isVisibleForCapture == true }
 
@@ -624,7 +624,7 @@ extension AutomationSmoke {
 			// Reopen the real preview and retain its pixels while navigation invalidates
 			// the capture authority. Frozen encoding remains independent of the page.
 			let beforeReopen = Set(store.captureSessions.ids)
-			store.send(.ui(.capturePage(target, region: false)))
+			store.send(.capture(.ui(.capturePage(target, region: false))))
 			try await wait {
 				self.store.captureSessions.contains { session in
 					!beforeReopen.contains(session.id) && session.phase == .captured
@@ -633,7 +633,7 @@ extension AutomationSmoke {
 			guard let stale = store.captureSessions.first(where: { !beforeReopen.contains($0.id) })?.id else {
 				throw mismatch("staleDocument.session", expected: "new capture session", actual: "none")
 			}
-			defer { store.send(.ui(.closeCapture(stale))) }
+			defer { store.send(.capture(.ui(.closeCapture(stale)))) }
 			try await wait {
 				self.store.captureSessions[id: stale]?.image?.height == frame.image.height
 			}
@@ -1518,16 +1518,16 @@ extension AutomationSmoke {
 				(folderDestinationSpace, "MCP folder destination fixture"),
 			]
 			for (id, name) in fixtureSpaces {
-				store.send(.settings(.delegate(.changeOrganization(.createSpace(
+				store.send(.settings(.organization(.delegate(.changeOrganization(.createSpace(
 					id,
 					profileID: source.profileID,
 					name: name,
 					icon: .stack
-				)))))
+				))))))
 				try await wait {
 					self.store.workspace.spaces.ids.contains(id)
 					&& self.store.main.sidebar.organization.spaces.ids.contains(id)
-					&& !self.store.settings.isManagingOrganization
+					&& !self.store.settings.organization.isManagingOrganization
 				}
 			}
 			store.send(.main(.sidebar(.ui(.spaceSelected(sourceSpace)))))
@@ -1596,7 +1596,7 @@ extension AutomationSmoke {
 			}
 
 			if let id = privateWindowID, store.windows[id: id]?.isPrivate == true {
-				store.send(.ui(.requestClosePrivateWindow(id)))
+				store.send(.privateWindows(.ui(.requestClosePrivateWindow(id))))
 				do {
 					try await wait { self.store.windows[id: id] == nil }
 				} catch {
@@ -1626,7 +1626,7 @@ extension AutomationSmoke {
 				.filter { ownedSpaces.contains($0.originalSpaceID) }
 				.map(\.id)
 			if !ownedArchive.isEmpty {
-				store.send(.main(.ui(.openArchive)))
+				store.send(.main(.tabArchiving(.ui(.openArchive))))
 				if store.main.archive.profileID == source.profileID {
 					store.send(.main(.archive(.delegate(.delete(ownedArchive)))))
 					store.send(.main(.archive(.ui(.dismissed))))
@@ -1643,7 +1643,7 @@ extension AutomationSmoke {
 				}
 			}
 			for id in ownedSpaces where store.workspace.spaces.ids.contains(id) {
-				store.send(.settings(.delegate(.changeOrganization(.removeSpace(id)))))
+				store.send(.settings(.organization(.delegate(.changeOrganization(.removeSpace(id))))))
 				do {
 					try await wait { !self.store.workspace.spaces.ids.contains(id) }
 				} catch {
@@ -1652,7 +1652,7 @@ extension AutomationSmoke {
 			}
 
 			if store.workspace.spaces.ids.contains(space) {
-				store.send(.settings(.delegate(.changeOrganization(.removeSpace(space)))))
+				store.send(.settings(.organization(.delegate(.changeOrganization(.removeSpace(space))))))
 				do {
 					try await wait { !self.store.workspace.spaces.ids.contains(self.space) }
 				} catch {
@@ -1660,7 +1660,7 @@ extension AutomationSmoke {
 				}
 			}
 			if store.workspace.profiles.ids.contains(profile) {
-				store.send(.settings(.delegate(.changeOrganization(.removeProfile(profile)))))
+				store.send(.settings(.organization(.delegate(.changeOrganization(.removeProfile(profile))))))
 				do {
 					try await wait { !self.store.workspace.profiles.ids.contains(self.profile) }
 				} catch {
@@ -1684,19 +1684,19 @@ extension AutomationSmoke {
 		}
 
 		private func makeExcludedPage() async throws -> BrowserCore.Tab {
-			store.send(.settings(.delegate(.changeOrganization(.createProfile(
+			store.send(.settings(.organization(.delegate(.changeOrganization(.createProfile(
 				profile,
 				name: "MCP excluded fixture"
-			)))))
+			))))))
 			try await wait { self.store.main.sidebar.organization.profiles.ids.contains(self.profile) }
-			store.send(.settings(.delegate(.changeOrganization(.createSpace(
+			store.send(.settings(.organization(.delegate(.changeOrganization(.createSpace(
 				space,
 				profileID: profile,
 				name: "MCP excluded fixture",
 				icon: .stack
-			)))))
+			))))))
 			try await wait { self.store.main.sidebar.organization.spaces.ids.contains(self.space) }
-			store.send(.ui(.openURLInSpace(url("excluded"), space, .mainBrowser)))
+			store.send(.routing(.ui(.openURLInSpace(url("excluded"), space, .mainBrowser))))
 			try await wait {
 				let tab = self.store.main.viewer.item.tab
 				let isLoaded = tab.map { tab in
@@ -1717,7 +1717,7 @@ extension AutomationSmoke {
 		}
 
 		private func makePrivatePage() async throws -> BrowserCore.Tab {
-			privatePreparation = store.send(.ui(.newPrivateWindow))
+			privatePreparation = store.send(.privateWindows(.ui(.newPrivateWindow)))
 			try await wait { self.store.windows.contains(where: \.isPrivate) }
 			guard let window = store.windows.first(where: \.isPrivate)
 			else { throw AutomationSmokeFailure.missingSource }

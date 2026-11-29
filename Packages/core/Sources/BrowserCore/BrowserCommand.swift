@@ -449,17 +449,20 @@ public enum BrowserCommand: String, Codable, CaseIterable, Sendable {
 			return context.host == .main && !context.isPrivate && !context.isBusy && context.hasTab
 			&& context.canSavePage && context.darkPagesOffered
 
-		// Web pages in a window. Private pages translate only with the `ARX_TRANSLATE` feature
-		// flag, whose scripts run in a world of their own (DEV-996, DEV-1122).
+		// Web pages in a window. Private and WebKit pages translate only with the `ARX_TRANSLATE`
+		// feature flag, whose scripts run in a world of their own (DEV-996, DEV-1122, DEV-1356).
 		case .translatePage:
-			return context.host == .main && (!context.isPrivate || context.pageTranslationEnabled)
+			return context.host == .main
+			&& (!context.isPrivate || context.pageTranslationEnabled)
+			&& (!context.usesWebKit || context.pageTranslationEnabled)
 			&& !context.isBusy && context.hasTab && context.canSavePage
 
-		// An ordinary web page in a window, Peek or Little Arx, with its feature flag on. Private
-		// pages aren't read: the engine runs no script in them.
+		// An ordinary web page in a window, Peek or Little Arx, with its feature flag on; a WebKit
+		// page too, whose article is read in Arx's own script world (DEV-1369). Private pages
+		// aren't read: the engine runs no script in them.
 		case .readingMode:
 			return context.readingModeEnabled && !context.isPrivate && !context.isBusy && context.hasTab
-			&& ((context.canSavePage && !context.usesWebKit) || context.isReading)
+			&& (context.canSavePage || context.isReading)
 
 		// The page's own http(s) address, as the site menu shares it; private pages too.
 		case .sharePage: return !context.isBusy && context.hasTab && context.canSavePage
@@ -470,13 +473,16 @@ public enum BrowserCommand: String, Codable, CaseIterable, Sendable {
 		// The tab plays a video the site lets float (DEV-1106).
 		case .mediaPictureInPicture: return !context.isBusy && context.hasTab && context.canPresentMedia
 
-		// An ordinary web page in a window, a Split View pane, Peek or Little Arx (DEV-1298), while
-		// content blocking is on: uBlock keeps what's hidden, so a page WebKit shows has none.
+		// An ordinary web page in a window, a Split View pane, Peek or Little Arx (DEV-1298), in
+		// Chromium or WebKit (DEV-1019): Arx keeps what's hidden itself, whatever content blocking
+		// does on the site.
 		case .hideElement:
 			return [.main, .peek, .little].contains(context.host) && !context.isPrivate && !context.isBusy && context.hasTab
-			&& context.canSavePage && !context.usesWebKit && context.canHideElements
+			&& context.canSavePage && context.canHideElements
 
-		case .openFile: return context.host == .main && !context.isBusy
+		// In a Peek, ⌘O opens it as a tab, as ⌘W closes it: no host has keys of its own, and the
+		// menu item says so there (29 Nov 2026).
+		case .openFile: return [.main, .peek].contains(context.host) && !context.isBusy
 
 		// A page whose site a proxy link rule matches (DEV-1262).
 		case .copyProxyLink, .copyMarkdownProxy, .shareProxyLink:

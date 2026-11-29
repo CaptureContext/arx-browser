@@ -15,7 +15,7 @@ internal struct PrivacySettingsTests {
 
 	private static func settings(_ diagnostics: DiagnosticsClient.Status?) -> SettingsFeature.State {
 		var state: SettingsFeature.State = .init()
-		state.diagnostics = diagnostics
+		state.privacy.diagnostics = diagnostics
 		return state
 	}
 
@@ -30,10 +30,10 @@ internal struct PrivacySettingsTests {
 			$0.diagnostics.status = { Self.kept }
 		}
 
-		await store.send(.ui(.startDiagnostics))
-		await store.receive(\.event.diagnosticsChanged) { $0.diagnostics = Self.kept }
-		await store.send(.ui(.loadDiagnostics))
-		await store.receive(\.event.diagnosticsChanged)
+		await store.send(.privacy(.ui(.startDiagnostics)))
+		await store.receive(\.privacy.event.diagnosticsChanged) { $0.privacy.diagnostics = Self.kept }
+		await store.send(.privacy(.ui(.loadDiagnostics)))
+		await store.receive(\.privacy.event.diagnosticsChanged)
 	}
 
 	@Test
@@ -44,11 +44,11 @@ internal struct PrivacySettingsTests {
 			$0.diagnostics.removeCrashReports = { .init() }
 		}
 
-		await store.send(.ui(.removeCrashReports))
-		await store.receive(\.event.diagnosticsChanged) { $0.diagnostics = .init() }
+		await store.send(.privacy(.ui(.removeCrashReports)))
+		await store.receive(\.privacy.event.diagnosticsChanged) { $0.privacy.diagnostics = .init() }
 
 		// Nothing left: nothing to remove.
-		await store.send(.ui(.removeCrashReports))
+		await store.send(.privacy(.ui(.removeCrashReports)))
 
 		// Only a saved problem report file: Remove still deletes it.
 		let files = TestStore(initialState: Self.settings(.init(problemReports: 1))) {
@@ -56,8 +56,8 @@ internal struct PrivacySettingsTests {
 		} withDependencies: {
 			$0.diagnostics.removeCrashReports = { .init() }
 		}
-		await files.send(.ui(.removeCrashReports))
-		await files.receive(\.event.diagnosticsChanged) { $0.diagnostics = .init() }
+		await files.send(.privacy(.ui(.removeCrashReports)))
+		await files.receive(\.privacy.event.diagnosticsChanged) { $0.privacy.diagnostics = .init() }
 	}
 
 	// MARK: - Report a Problem
@@ -82,8 +82,8 @@ internal struct PrivacySettingsTests {
 		await store.send(.problemReport(.ui(.textChanged("Tabs vanish")))) { $0.problemReport?.text = "Tabs vanish" }
 
 		// Settings' button keeps what was typed.
-		await store.send(.settings(.ui(.reportProblem)))
-		await store.receive(\.settings.delegate.reportProblem)
+		await store.send(.settings(.privacy(.ui(.reportProblem))))
+		await store.receive(\.settings.privacy.delegate.reportProblem)
 		await store.send(.problemReport(.ui(.close)))
 		await store.receive(\.problemReport.delegate.close) { $0.problemReport = nil }
 	}
@@ -254,7 +254,7 @@ internal struct PrivacySettingsTests {
 		await store.receive(\.main.ui.openInNewTab, url)
 
 		// Settings › Privacy counts the report file that may have been saved.
-		await store.receive(\.settings.event.diagnosticsChanged) { $0.settings.diagnostics = .init(problemReports: 1) }
+		await store.receive(\.settings.privacy.event.diagnosticsChanged) { $0.settings.privacy.diagnostics = .init(problemReports: 1) }
 		await store.skipReceivedActions()
 	}
 

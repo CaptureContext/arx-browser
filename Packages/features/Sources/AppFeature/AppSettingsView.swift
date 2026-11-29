@@ -18,9 +18,8 @@ internal struct AppSettingsView: View {
 			store: store.scope(state: \.settings, action: \.settings),
 			organization: store.workspace,
 			shortcuts: BrowserCommand.settingsShortcuts(bindings: store.settings.keyboardShortcuts),
-			openAutomation: { store.send(.automation(.ui(.present(true)))) },
-			exportArchive: { store.send(.ui(.exportBrowserData(.archive))) },
-			exportBookmarks: { store.send(.ui(.exportBrowserData(.bookmarks))) },
+			exportArchive: { store.send(.browserDataExport(.exportBrowserData(.archive))) },
+			exportBookmarks: { store.send(.browserDataExport(.exportBrowserData(.bookmarks))) },
 			browserDataExport: .init(
 				includesHistory: store.browserDataExport.includesHistory,
 				includesArchivedTabs: store.browserDataExport.includesArchivedTabs,
@@ -29,15 +28,15 @@ internal struct AppSettingsView: View {
 				setIncludesArchivedTabs: { store.send(.browserDataExport(.includesArchivedTabsChanged($0))) },
 				cancel: { store.send(.browserDataExport(.cancelTapped)) }
 			),
-			importData: { store.send(.ui(.openImport)) },
+			importData: { store.send(.onboardingHost(.ui(.openImport))) },
 			agentSignInSites: store.automationPreferences.agentSignInSites,
 			removeAgentSignInSite: { store.send(.automation(.ui(.removeAgentSignInSite($0)))) },
 			onboardingSteps: OnboardingFlow.steps,
 			openOnboarding: { step in
 				if let step {
-					store.send(.ui(.openOnboardingStep(step)))
+					store.send(.onboardingHost(.ui(.openOnboardingStep(step))))
 				} else {
-					store.send(.ui(.openOnboarding))
+					store.send(.onboardingHost(.ui(.openOnboarding)))
 				}
 			},
 			assistant: AnyView(
@@ -49,21 +48,21 @@ internal struct AppSettingsView: View {
 				)
 				.onAppear { store.send(.chat(.settingsAppeared)) }
 			),
+			agents: SettingsAgents(store: store),
 			routingContext: .init(currentSpaceID: store.state.incomingSpaceID(), recentSpaceIDs: store.recentSpaceIDs)
 		)
+		.environment(
+			\.settingsAgentPresets,
+			.init(store.automationPreferences) { profileID, preset in
+				store.send(.automation(.ui(.profilePreset(profileID, preset))))
+			}
+		)
+		.browserChromeAppearance(store.settings.chromeAppearance)
+		.browserWindowMaterials(store.settings.windowMaterials)
 		.onChange(of: store.workspace.profiles, initial: true) { _, profiles in
 			store.send(.settings(.configureExtensions(Array(profiles))))
 		}
 		.onDisappear { store.send(.settings(.extensions(.ui(.dismiss)))) }
-		.sheet(
-			isPresented: Binding(
-				get: { store.automation.isPresented },
-				set: { store.send(.automation(.ui(.present($0)))) }
-			)
-		) {
-			AutomationSettingsView(store: store)
-		}
-
 		// Send Feedback asked from Settings stays on its window (DEV-1308).
 		.modifier(SendFeedbackSheetPresentation(store: store, host: .settings))
 		.overlay(alignment: .bottom) { WorkspaceRecoveryView(store: store) }
@@ -79,13 +78,19 @@ extension BrowserCommand {
 	internal func settingsShortcut(bindings: [ShortcutBinding]) -> SettingsShortcut {
 		// Every shortcut the command has, the menu's first (DEV-920).
 		let shortcuts = bindings.shortcuts(for: self)
+
+		// ⌘Z and ⇧⌘Z take back a sidebar change when the page and its text don't (DEV-1341).
+		let undoKeys: [BrowserCore.KeyboardShortcut] = self == .undoOrganization
+		? [.init(key: "z"), .init(key: "z", modifiers: [.command, .shift])]
+		: []
 		return .init(
 			id: rawValue,
 			title: title,
 			keys: shortcuts.isEmpty
 			? String.localized(.appUI.settings.shortcutNone)
 			: shortcuts.map(\.display).joined(separator: ", "),
-			searchTerms: shortcuts.map(\.searchTerms).joined(separator: " ")
+			searchTerms: shortcuts.map(\.searchTerms).joined(separator: " "),
+			keywords: (undoKeys.map(\.display) + undoKeys.map(\.searchTerms)).joined(separator: " ")
 		)
 	}
 }

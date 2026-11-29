@@ -14,36 +14,38 @@ internal struct ProblemReportPresentation {
 
 	internal var body: some ReducerOf<Self> {
 		// Here rather than in AppFeature's chain, which is at the type checker's limit.
-		EmptyReducer()
-			.ifLet(\.problemReport, action: \.problemReport) { ProblemReportFeature() }
+		CombineReducers(filter: \.problemReport) {
+			EmptyReducer()
+				.ifLet(\.problemReport, action: \.problemReport) { ProblemReportFeature().cached() }
+
+			Pullback(\.problemReport.delegate.close) { state in
+				state.problemReport = nil
+				return .none
+			}
+
+			// The report is filed on GitHub, in a tab next to the person's others. Arx comes back in
+			// front of Finder, which the report's file was just shown in, and the sheet stays to say
+			// where that file is until Done.
+			Pullback(\.problemReport.delegate.openIssue) { state, url in
+				guard state.openMainWindow()
+				else { return .none }
+
+				state.appActivationRequest += 1
+				state.focusedWindowID = state.main.id
+				return .merge(
+					.send(.main(.ui(.openInNewTab(url)))),
+					// A report file may have been saved: Settings › Privacy's Remove counts it.
+					.send(.settings(.privacy(.ui(.loadDiagnostics))))
+				)
+			}
+		}
 
 		Pullback(\.ui.reportProblem) { state in
 			state.presentProblemReport()
 		}
 
-		Pullback(\.settings.delegate.reportProblem) { state in
+		Pullback(\.settings.privacy.delegate.reportProblem) { state in
 			state.presentProblemReport()
-		}
-
-		Pullback(\.problemReport.delegate.close) { state in
-			state.problemReport = nil
-			return .none
-		}
-
-		// The report is filed on GitHub, in a tab next to the person's others. Arx comes back in
-		// front of Finder, which the report's file was just shown in, and the sheet stays to say
-		// where that file is until Done.
-		Pullback(\.problemReport.delegate.openIssue) { state, url in
-			guard state.openMainWindow()
-			else { return .none }
-
-			state.appActivationRequest += 1
-			state.focusedWindowID = state.main.id
-			return .merge(
-				.send(.main(.ui(.openInNewTab(url)))),
-				// A report file may have been saved: Settings › Privacy's Remove counts it.
-				.send(.settings(.ui(.loadDiagnostics)))
-			)
 		}
 	}
 }

@@ -2,6 +2,8 @@
 
 Arx is a web browser for macOS built on Chromium. Tabs live in a sidebar instead of a tab strip, organised into profiles, spaces, folders, pinned tabs and Favorites. On top of that sit a command bar (⌘T), Split View, Peek for links you only want to glance at, and Little Arx for links opened from other apps. Each profile is its own sandbox: passwords, extensions, cookies and sessions never cross between profiles.
 
+<img src=".github/readme/arx-window.webp" alt="An Arx window: the sidebar with Favorites, folders and the space dots, an empty page showing the desktop through it, and the assistant's chat panel on the right" width="100%">
+
 Arx can also be driven by AI agents. A local MCP server, off until you turn it on, gives an assistant access to the browser only within the grants you approve.
 
 The engine is [Helium](https://github.com/imputnet/helium), a privacy-focused Chromium by imput, built with Arx's own patches into an embeddable framework. The app around it is written in Swift with the [Composable Architecture](https://github.com/pointfreeco/swift-composable-architecture).
@@ -46,7 +48,7 @@ make engine-prepare    # download Chromium, apply Helium's patches and Arx's ove
 make engine-build      # build Arx Framework.framework
 ```
 
-The pins are helium-macos `da5fcc2`, Helium `a2d96a7` and Chromium 157.0.8103.78. Arx's changes to Chromium are overlays in [Scripts/engine](Scripts/engine/README.md) and native code in [Packages/engine/Native](Packages/engine/README.md).
+The pins are helium-macos `44872ef`, Helium `8998435` and Chromium 158.0.8127.88. Arx's changes to Chromium are overlays in [Scripts/engine](Scripts/engine/README.md) and native code in [Packages/engine/Native](Packages/engine/README.md).
 
 ## Tests
 

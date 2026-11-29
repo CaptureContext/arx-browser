@@ -40,10 +40,11 @@ internal final class MainPageStaging {
 
 	internal init(
 		store: StoreOf<MainFeature>,
-		surface: BrowserSurfaceClient
+		surface: BrowserSurfaceClient,
+		waitsForFrame: Bool = BrowserPageSwap.isEnabled
 	) {
 		self.store = store
-		self.controller = .init(client: surface)
+		self.controller = .init(client: surface, waitsForFrame: waitsForFrame)
 		self.hoveredTabID = nil
 		self.pressedTabID = nil
 		self.pressMonitor = nil

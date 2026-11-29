@@ -69,7 +69,7 @@ internal struct LinkFeedbackToast: ViewModifier {
 				isPresented: feedback != nil,
 				topInset: topInset,
 				trailingInset: trailingInset,
-				onHover: { store.send(.ui(.linkFeedbackHovered($0))) }
+				onHover: { store.send(.linkActions(.ui(.linkFeedbackHovered($0)))) }
 			) {
 				if let feedback {
 					LinkFeedbackView(
@@ -83,7 +83,7 @@ internal struct LinkFeedbackToast: ViewModifier {
 					.preference(key: PaneLinkToastFrameKey.self, value: isWindowCorner ? nil : toastFrame)
 
 					// Again for each copy, so Copy Original's own toast gets its full time.
-					.task(id: store.linkActionGeneration) { store.send(.ui(.linkFeedbackShown)) }
+					.task(id: store.linkActionGeneration) { store.send(.linkActions(.ui(.linkFeedbackShown))) }
 				}
 			}
 
@@ -186,12 +186,12 @@ internal struct LinkFeedbackView: View {
 		ArxToast(feedback.title, detail: feedback.detail) {
 			if !feedback.changedOriginals.isEmpty {
 				Button {
-					send(.ui(.copyLinks(
+					send(.linkActions(.ui(.copyLinks(
 						.original,
 						items: feedback.changedOriginals,
 						sourceWindowID: feedback.windowID,
 						sourcePaneID: feedback.paneID
-					)))
+					))))
 				} label: {
 					Text(localized: .appUI.links.copyOriginalShort).padding(.horizontal, 3)
 				}
@@ -218,25 +218,25 @@ internal struct LinkFeedbackView: View {
 			Section(String.localized(.appUI.links.copyUsing)) {
 				ForEach(matchingRules) { rule in
 					Button(rule.name) {
-						send(.ui(.copyLinks(
+						send(.linkActions(.ui(.copyLinks(
 							feedback.result.mode,
 							items: originals,
 							preferredRuleID: rule.id,
 							sourceWindowID: feedback.windowID,
 							sourcePaneID: feedback.paneID
-						)))
+						))))
 					}
 				}
 			}
 			Section(String.localized(.appUI.links.shareUsing)) {
 				ForEach(matchingRules) { rule in
 					Button(rule.name) {
-						send(.ui(.shareProxyLinks(
+						send(.linkActions(.ui(.shareProxyLinks(
 							items: originals,
 							preferredRuleID: rule.id,
 							sourceWindowID: feedback.windowID,
 							sourcePaneID: feedback.paneID
-						)))
+						))))
 					}
 				}
 			}

@@ -142,6 +142,10 @@ public struct SiteMenuFeature {
 		/// the Hidden Elements section. Off by default.
 		public var hideElementEnabled: Bool
 
+		/// Whether WebKit pages translate: only with the `ARX_TRANSLATE` feature flag, whose
+		/// scripts run in a world of their own (DEV-1356). Set by the app.
+		public var translatesWebKitPages: Bool
+
 		/// The filters that hide elements on the page's site, read when the menu opens (DEV-1019);
 		/// nil while they're read or when Hide Element isn't available for the page.
 		public var hiddenElements: [String]?
@@ -190,6 +194,7 @@ public struct SiteMenuFeature {
 			self._general = SharedReader(.general)
 			self.devices = []
 			self.hideElementEnabled = false
+			self.translatesWebKitPages = false
 			self.hiddenElements = nil
 			self.pageLanguage = nil
 			self.translatedTabs = [:]
@@ -200,12 +205,13 @@ public struct SiteMenuFeature {
 		}
 
 		/// The Translate row (DEV-904): a translated tab, or a page in another language than the
-		/// person's that isn't a Never translate site.
+		/// person's that isn't a Never translate site. WebKit pages have it with the feature flag
+		/// (DEV-1356).
 		fileprivate var translationRow: SiteMenu.Translation? {
 			guard
 				let context,
 				!context.isPrivate,
-				!context.usesWebKit,
+				!context.usesWebKit || translatesWebKitPages,
 				let tabID = context.tabID
 			else { return nil }
 
@@ -252,6 +258,9 @@ public struct SiteMenuFeature {
 				guard ordinary, settingsAvailable, let origin else { return nil }
 				guard let settings else { return [] }
 
+				// A WebKit page follows every row too: camera, microphone and pop-ups through
+				// WebKit (DEV-1362), location, notifications and the clipboard through its
+				// site-access shim.
 				return SitePermission.allCases.map { settings.menuRow($0, origin: origin) }
 			}()
 			let zoom = context.zoomHost.flatMap { settings?.zoom(for: $0) }
@@ -298,13 +307,13 @@ public struct SiteMenuFeature {
 				: nil,
 				darkPage: context.darkPage,
 				unreadBadges: unreadBadgesRow,
-				devices: ordinary ? devices.map { grant in
+				// WebKit pages have no WebUSB, WebHID, Web Serial or Web Bluetooth (DEV-1360).
+				devices: ordinary && !context.usesWebKit ? devices.map { grant in
 					.init(id: grant.id, name: grant.name, symbol: grant.kind.symbol)
 				} : nil,
-				hiddenElements: ordinary && hideElementEnabled && general.blocksContent ? hiddenElements.map { filters in
+				hiddenElements: ordinary && hideElementEnabled ? hiddenElements.map { filters in
 					filters.map { .init(id: $0, selector: BrowserHiddenElements.selector(of: $0)) }
 				} : nil,
-				canHideElement: blocksContent != false,
 				translation: translationRow,
 				zoom: zoom,
 				isLoading: isLoadingExtensions || isLoadingSettings,
@@ -404,14 +413,6 @@ public struct SiteMenuFeature {
 	@Dependency(\.pageTranslation)
 	private var pageTranslation
 
-	@Dependency(\.continuousClock)
-	private var clock
-
-	/// How often Show looks for uBlock to have reloaded its filters (DEV-1019), and how many
-	/// times, about five seconds, before it reloads the tab's page anyway.
-	internal static let showPollInterval: Duration = .milliseconds(150)
-	internal static let showPolls: Int = 33
-
 	public init() {}
 
 	public var body: some ReducerOf<Self> {
@@ -452,9 +453,9 @@ public struct SiteMenuFeature {
 				loadExtensions(&state),
 				loadSettings(&state),
 				observe(context.profileID),
-				host.shows(.translation) ? detectLanguage(context) : .none,
+				host.shows(.translation) && (!context.usesWebKit || state.translatesWebKitPages) ? detectLanguage(context) : .none,
 				host.shows(.hiddenElements)
-				? loadHiddenElements(context, blocksContent: state.hideElementEnabled && state.general.blocksContent)
+				? loadHiddenElements(context, isEnabled: state.hideElementEnabled)
 				: .none
 			)
 		}
@@ -763,7 +764,7 @@ public struct SiteMenuFeature {
 			return .none
 
 		case .hideElement:
-			guard let menu = state.menu, menu.hiddenElements != nil, menu.canHideElement else { return .none }
+			guard let menu = state.menu, menu.hiddenElements != nil else { return .none }
 			return .send(.delegate(.command(.hideElement)))
 
 		case let .showHiddenElement(filter):
@@ -773,26 +774,12 @@ public struct SiteMenuFeature {
 				state.hiddenElements?.contains(filter) == true
 			else { return .none }
 
-			let (shown, document) = MainActor.assumeIsolated { [engine] in
-				(engine.showHiddenElement(tabID, filter), engine.snapshot(tabID)?.documentRevision)
-			}
+			// The line leaves the profile, and every open page of the profile shows the element
+			// again at once: no reload (DEV-1019).
+			let shown = MainActor.assumeIsolated { [engine] in engine.showHiddenElement(tabID, filter) }
 			guard shown else { return .none }
 			state.hiddenElements?.removeAll { $0 == filter }
-
-			// The element comes back once the page loads again with uBlock's filters reloaded
-			// without the line. uBlock says so by listing the site's elements again without it.
-			return .run { [engine, clock] _ in
-				for _ in 0..<Self.showPolls {
-					let hidden = await engine.hiddenElements(tabID)
-					guard hidden?.sites.values.contains(where: { $0.contains(filter) }) == true else { break }
-					try await clock.sleep(for: Self.showPollInterval)
-				}
-
-				// That tab, wherever it is now, while it still shows the same page: the person may
-				// have moved on, or browsed on in it, meanwhile.
-				guard await engine.snapshot(tabID)?.documentRevision == document else { return }
-				try? await engine.command(tabID, .reload)
-			}
+			return .none
 
 		case let .forgetDevice(id):
 			guard
@@ -1240,13 +1227,18 @@ public struct SiteMenuFeature {
 
 extension SiteMenuFeature {
 	/// Reads the page's language with a sample of its text, for the Translate row (DEV-904).
-	/// Only Chromium pages on the web; nothing for a private or WebKit page.
+	/// Pages on the web, Chromium's and WebKit's (DEV-1356); nothing for a private page. A WebKit
+	/// page is read in the translation world: it runs no developer-world scripts.
 	fileprivate func detectLanguage(_ context: Context) -> Effect<Action> {
-		guard let tabID = context.tabID, !context.isPrivate, !context.usesWebKit, context.url.hasWebScheme
+		guard let tabID = context.tabID, !context.isPrivate, context.url.hasWebScheme
 		else { return .none }
 
+		let usesWebKit = context.usesWebKit
 		return .run { [engine, pageTranslation] send in
-			let outcome = try? await engine.evaluateScript(tabID, PageTranslationScripts.sample, 16 * 1024, 2000, { true })
+			let script = PageTranslationScripts.sample
+			let outcome = usesWebKit
+			? try? await engine.evaluateTranslationScript(tabID, script, 16 * 1024, 2000)
+			: try? await engine.evaluateScript(tabID, script, 16 * 1024, 2000, { true })
 			guard
 				case let .value(json) = outcome,
 				let sample = try? JSONDecoder().decode(PageTranslationScripts.Sample.self, from: Data(json.utf8)),
@@ -1264,12 +1256,11 @@ extension SiteMenuFeature {
 	/// with Hide Element's feature flag and content blocking on, on an engine that hides elements.
 	fileprivate func loadHiddenElements(
 		_ context: Context,
-		blocksContent: Bool
+		isEnabled: Bool
 	) -> Effect<Action> {
 		guard
-			blocksContent,
+			isEnabled,
 			!context.isPrivate,
-			!context.usesWebKit,
 			let tabID = context.tabID,
 			let scheme = context.url.scheme?.lowercased(),
 			scheme == "http" || scheme == "https",
@@ -1277,7 +1268,7 @@ extension SiteMenuFeature {
 			MainActor.assumeIsolated({ [engine] in engine.elementHidingIsAvailable() })
 		else { return .none }
 
-		// uBlock names an IPv6 site with its brackets, as the address writes it.
+		// An IPv6 site goes in brackets, as the address and the saved lines write it.
 		let site = host.contains(":") ? "[\(host)]" : host
 		return .run { [engine] send in
 			let hidden = await engine.hiddenElements(tabID)
@@ -1326,7 +1317,7 @@ extension MainFeature.State {
 			: nil,
 			loadFailed: shown != nil && viewer.item.navigation.errorCode != nil,
 			usesWebKit: shown != nil && viewer.item.navigation.engine == .webKit,
-			darkPage: darkPagesOffered && !isPrivate && !(shown != nil && viewer.item.navigation.engine == .webKit)
+			darkPage: darkPagesOffered && !isPrivate
 				&& KeptLoadedSite.site(of: url) != nil
 			? !(sidebar.organization.profiles[id: tab.profileID]?.darkPagesOffSites ?? []).contains {
 				KeptLoadedSite.matches(url, site: $0)

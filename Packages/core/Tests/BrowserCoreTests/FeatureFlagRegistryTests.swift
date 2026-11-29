@@ -94,7 +94,8 @@ internal struct FeatureFlagRegistryTests {
 	}
 
 	/// DEV-1143: with nothing set, a flag is on unless the registry lists it as off, and for the
-	/// beta only the Customizable homepage is (Max, 17 and 20 Nov).
+	/// beta only the Customizable homepage (Max, 17 and 20 Nov), the bootstrap profile's
+	/// background pages (28 Nov) and Peek's two pinches (DEV-1425) are.
 	@Test
 	internal func eachFlagStartsAtTheRegistrysDefault() throws {
 		let defaults = try #require(UserDefaults(suiteName: "FeatureFlagRegistryTests.\(UUID())"))
@@ -103,7 +104,10 @@ internal struct FeatureFlagRegistryTests {
 			expectNoDifference(flag.isOnByDefault, isOn, "\(flag)")
 			expectNoDifference(flag.state(environment: [:], defaults: defaults), .init(isOn: isOn, source: .default), "\(flag)")
 		}
-		expectNoDifference(FeatureFlag.offByDefault, [.customizableHomepage])
+		expectNoDifference(
+			FeatureFlag.offByDefault,
+			[.customizableHomepage, .bootstrapBackgroundPages]
+		)
 	}
 
 	/// DEV-1143: a flag now on by default stays off where Arx already saved it off, and turns off

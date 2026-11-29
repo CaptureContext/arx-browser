@@ -30,12 +30,12 @@ internal enum LittleArxDrag {
 			tabs: []
 		)
 		let store = Store(initialState: AppFeature.State(main: .init(organization: organization, spaceID: space.id))) {
-			AppFeature()
+			AppFeature().cached()
 		} withDependencies: {
 			$0.browserEngine = engine.client
 			$0.browserSurface = engine.surface
 		}
-		store.send(.ui(.openLittleArx(space.id, url)))
+		store.send(.littleArx(.ui(.openLittleArx(space.id, url))))
 		let child = try require(store.scope(state: \.littleWindows, action: \.littleWindows).first)
 		let tabID = child.tab.id
 

@@ -12,6 +12,10 @@ MARKERS = (
     "ARX_MEDIA_PIP_WINDOW_SUCCESS",
     "ARX_MEDIA_REPLACEMENT_SUCCESS",
     "ARX_MEDIA_INVALIDATION_SUCCESS",
+    # DEV-1386: a page's own Picture in Picture button floats in Arx's Media PiP, also after a
+    # cancelled entry quarantined the page's late handlers.
+    "ARX_MEDIA_PAGE_BUTTON_SUCCESS",
+    "ARX_MEDIA_PAGE_BUTTON_AFTER_CANCEL_SUCCESS",
     "ARX_MEDIA_POSITION_SUCCESS",
     "ARX_MEDIA_VOLUME_SUCCESS",
     "ARX_MEDIA_APP_TAB_MUTE_SUCCESS",

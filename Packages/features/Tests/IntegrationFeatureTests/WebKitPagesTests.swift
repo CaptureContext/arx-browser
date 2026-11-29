@@ -4,6 +4,7 @@ import BrowserEngineClient
 import CustomDump
 import Foundation
 import MainFeature
+import PageTranslationClient
 import SettingsFeature
 import Testing
 import _ComposableArchitecture
@@ -408,6 +409,92 @@ internal struct WebKitPagesTests {
 		#expect(plain.menu?.webKit == nil)
 	}
 
+	/// DEV-1356: a WebKit page's site menu reads the page's language, in the translation world,
+	/// and offers the Translate row.
+	@Test
+	internal func aWebKitPagesSiteMenuOffersTranslate() async throws {
+		let read = LockIsolated<[BrowserCore.Tab.ID]>([])
+		let context = SiteMenuFeature.Context(
+			url: URL(string: "https://www.netflix.com/browse")!,
+			tabID: Self.tab,
+			profileID: Self.profile,
+			usesWebKit: true
+		)
+		var state = SiteMenuFeature.State()
+		state.translatesWebKitPages = true
+		let store = TestStore(initialState: state) { SiteMenuFeature() } withDependencies: {
+			$0.browserEngine.evaluateTranslationScript = { tabID, _, _, _ in
+				read.withValue { $0.append(tabID) }
+				return .value(#"{"lang":"fr","text":"Bonjour tout le monde"}"#)
+			}
+			$0.browserEngine.evaluateScript = { _, _, _, _, _ in
+				Issue.record("A WebKit page runs no developer-world scripts")
+				return .undefined
+			}
+			$0.pageTranslation.detectLanguage = { _ in "fr" }
+			$0.pageTranslation.targetLanguage = { "en" }
+		}
+		store.exhaustivity = .off
+
+		await store.send(.ui(.open(context)))
+		await store.receive(\.event.languageDetected)
+		#expect(read.value == [Self.tab])
+		#expect(store.state.pageLanguage == "fr")
+		#expect(store.state.menu?.translation?.isTranslated == false)
+
+		// Without the feature flag a WebKit page isn't translated, so the row stays away.
+		var off = store.state
+		off.translatesWebKitPages = false
+		#expect(off.menu?.translation == nil)
+	}
+
+	/// DEV-1360: a WebKit page's site menu shows its site's zoom and Reset Zoom takes it away, as
+	/// on a Chromium tab; the router applies both to the page. Every permission row works there
+	/// (location, notifications and the clipboard through the page's site-access shim), and the
+	/// devices WebKit can't reach stay away.
+	@Test
+	internal func aWebKitPagesSiteMenuShowsItsZoomAndOnlyRowsThatWorkThere() async throws {
+		let edits = LockIsolated<[SiteSettingsEdit]>([])
+		let settings = SiteSettings(
+			defaults: SitePermission.allCases.map { .init(permission: $0, setting: $0 == .popups ? .block : .ask) },
+			zoom: [.init(host: "www.netflix.com", factor: 1.5)]
+		)
+		let context = SiteMenuFeature.Context(
+			url: URL(string: "https://www.netflix.com/browse")!,
+			tabID: Self.tab,
+			profileID: Self.profile,
+			usesWebKit: true
+		)
+		var state = SiteMenuFeature.State()
+		state.context = context
+		state.settings = settings
+		state.settingsAvailable = true
+		state.devices = [.init(kind: .usb, origin: "https://www.netflix.com", key: "1", name: "Key")]
+		let store = TestStore(initialState: state) { SiteMenuFeature() } withDependencies: {
+			$0.browserEngine.changeSiteSettings = { _, edit in
+				edits.withValue { $0.append(edit) }
+				return .init(defaults: settings.defaults)
+			}
+		}
+		store.exhaustivity = .off
+
+		let menu = try #require(store.state.menu)
+		expectNoDifference(menu.zoom, 1.5)
+		expectNoDifference(menu.permissions?.map(\.permission), SitePermission.allCases)
+		#expect(menu.devices == nil)
+
+		// The same page in Chromium keeps every row.
+		var chromium = store.state
+		chromium.context?.usesWebKit = false
+		expectNoDifference(chromium.menu?.permissions?.map(\.permission), SitePermission.allCases)
+		#expect(chromium.menu?.devices?.count == 1)
+
+		await store.send(.ui(.menu(.resetZoom)))
+		await store.receive(\.event.settingsApplied)
+		expectNoDifference(edits.value, [.setZoom(host: "www.netflix.com", factor: nil)])
+		expectNoDifference(store.state.menu?.zoom, nil)
+	}
+
 	@Test
 	internal func settingsEditsTheList() async throws {
 		let state = SettingsFeature.State()
@@ -415,18 +502,18 @@ internal struct WebKitPagesTests {
 		let store = TestStore(initialState: state) { SettingsFeature() }
 		store.exhaustivity = .off
 
-		await store.send(.ui(.addWebKitSite("https://Video.example/watch")))
-		await store.send(.ui(.addWebKitSite("not a site")))
+		await store.send(.advanced(.ui(.addWebKitSite("https://Video.example/watch"))))
+		await store.send(.advanced(.ui(.addWebKitSite("not a site"))))
 		#expect(store.state.webKitPages.sites == ["netflix.com", "video.example"])
-		await store.send(.ui(.editWebKitSite("video.example", "music.example")))
+		await store.send(.advanced(.ui(.editWebKitSite("video.example", "music.example"))))
 		#expect(store.state.webKitPages.sites == ["netflix.com", "music.example"])
-		await store.send(.ui(.editWebKitSite("music.example", "netflix.com")))
+		await store.send(.advanced(.ui(.editWebKitSite("music.example", "netflix.com"))))
 		#expect(store.state.webKitPages.sites == ["netflix.com"])
-		await store.send(.ui(.removeWebKitSite("netflix.com")))
+		await store.send(.advanced(.ui(.removeWebKitSite("netflix.com"))))
 		#expect(store.state.webKitPages.sites.isEmpty)
-		await store.send(.ui(.restoreWebKitSites))
+		await store.send(.advanced(.ui(.restoreWebKitSites)))
 		#expect(store.state.webKitPages.sites == WebKitPagePreferences.defaultSites)
-		await store.send(.ui(.webKitPagesEnabled(false)))
+		await store.send(.advanced(.ui(.webKitPagesEnabled(false))))
 		#expect(!store.state.webKitPages.isEnabled)
 	}
 }

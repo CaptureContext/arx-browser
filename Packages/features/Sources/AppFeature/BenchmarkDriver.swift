@@ -13,6 +13,11 @@ import Foundation
 /// - `key`: post a key down and up (`keyCode`, `characters`, `modifiers`).
 /// - `awaitTextInput`: wait until an empty text field has keyboard focus (a command bar).
 /// - `insertText`: insert `text` into the focused text field, as a paste would.
+/// - `aimTab`: aim the next press at `x`, `y` (global display coordinates), the middle of the
+///   sidebar row titled `titles[0]` that the benchmark found from outside; replies with the title.
+///   The pointer doesn't move: SwiftUI's hover ignores a synthesized pointer, so the click selects
+///   on its release, not on the press.
+/// - `press`: press and release the left button where `aimTab` aimed.
 @MainActor
 internal final class BenchmarkDriver {
 	private struct Command: Decodable {
@@ -22,6 +27,9 @@ internal final class BenchmarkDriver {
 		internal var characters: String?
 		internal var modifiers: [String]?
 		internal var text: String?
+		internal var titles: [String]?
+		internal var x: Double?
+		internal var y: Double?
 		internal var timeout: Double?
 	}
 
@@ -35,6 +43,7 @@ internal final class BenchmarkDriver {
 
 	private let mainWindow: () -> NSWindow?
 	private var buffer: Data = .init()
+	private var aimed: (window: NSWindow, point: NSPoint)?
 
 	private init(mainWindow: @escaping () -> NSWindow?) {
 		self.mainWindow = mainWindow
@@ -113,9 +122,52 @@ internal final class BenchmarkDriver {
 			field.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
 			reply(.init(id: command.id, ok: true, detail: nil))
 
+		case "aimTab":
+			guard let window = NSApplication.shared.keyWindow ?? mainWindow()
+			else { return reply(.init(id: command.id, ok: false, detail: "noWindow")) }
+
+			// The benchmark finds the row from outside, as an assistive client, and sends its middle
+			// in global display coordinates: SwiftUI gives its in-process tree no titles to find.
+			guard let x = command.x, let y = command.y, let title = command.titles?.first
+			else { return reply(.init(id: command.id, ok: false, detail: "noRow")) }
+
+			let height: CGFloat = NSScreen.screens.first?.frame.height ?? 0
+			aimed = (window, window.convertPoint(fromScreen: NSPoint(x: x, y: height - y)))
+			reply(.init(id: command.id, ok: true, detail: title))
+
+		case "press":
+			guard let aimed else { return reply(.init(id: command.id, ok: false, detail: "noAim")) }
+
+			self.aimed = nil
+			let posted: Bool = postClick(at: aimed.point, in: aimed.window)
+			reply(.init(id: command.id, ok: posted, detail: posted ? nil : "noEvent"))
+
 		default:
 			reply(.init(id: command.id, ok: false, detail: "unknownAction"))
 		}
+	}
+
+	private func postClick(
+		at point: NSPoint,
+		in window: NSWindow
+	) -> Bool {
+		for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+			guard let event = NSEvent.mouseEvent(
+				with: type,
+				location: point,
+				modifierFlags: [],
+				timestamp: ProcessInfo.processInfo.systemUptime,
+				windowNumber: window.windowNumber,
+				context: nil,
+				eventNumber: 0,
+				clickCount: 1,
+				pressure: type == .leftMouseDown ? 1 : 0
+			)
+			else { return false }
+
+			NSApplication.shared.postEvent(event, atStart: false)
+		}
+		return true
 	}
 
 	/// The field editor of the key window's focused text field.

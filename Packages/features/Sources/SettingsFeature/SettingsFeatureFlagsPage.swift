@@ -10,8 +10,8 @@ import _ComposableArchitecture
 /// environment sets can't change here.
 @Reducer
 internal struct SettingsFeatureFlagsPage {
-	internal typealias State = SettingsFeature.State
-	internal typealias Action = SettingsFeature.Action
+	internal typealias State = SettingsAdvanced.State
+	internal typealias Action = SettingsAdvanced.Action
 
 	@Dependency(\.featureFlags)
 	private var featureFlags
@@ -46,7 +46,7 @@ internal struct SettingsFeatureFlagsPage {
 	}
 }
 
-extension SettingsFeature.State {
+extension SettingsAdvanced.State {
 	/// The flags whose change waits for a relaunch: each reads only at launch, and its value now
 	/// isn't the one Arx launched with.
 	public var featureFlagsAwaitingRelaunch: [FeatureFlag] {

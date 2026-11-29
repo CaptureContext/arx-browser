@@ -317,8 +317,20 @@ extension SidebarFeature.State {
 		}
 		if let index = organization.spaces.index(id: spaceID) {
 			organization.spaces[index].selectedTabID = id
+			InteractionSignposts.tabSelected()
 		}
 		message = nil
+	}
+
+	/// Scrolls a tab of the shown space into view in its list: one a person chose on purpose, from
+	/// a shortcut, the recent tab switcher, the command bar or a new tab, or a copy just made.
+	/// Switching spaces doesn't call this, so a space comes back scrolled where it was left.
+	public mutating func revealRow(_ id: BrowserCore.Tab.ID) {
+		rowReveal = .init(
+			id: .tab(id.rawValue),
+			spaceID: spaceID.rawValue,
+			serial: (rowReveal?.serial ?? 0) &+ 1
+		)
 	}
 
 	public mutating func reveal(_ folderID: Folder.ID?) {
