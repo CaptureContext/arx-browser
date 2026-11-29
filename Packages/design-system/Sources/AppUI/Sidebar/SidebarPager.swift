@@ -158,6 +158,9 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 	/// choose the space already selected, so they never count.
 	private let spaceReselections: Int
 
+	/// Counts New Space, which opens the Create a Space page (DEV-1423).
+	private let spaceCreationRequests: Int
+
 	/// Where the window's background reads which spaces the sidebar stands between (DEV-1310).
 	private let reveal: SidebarSpaceReveal?
 
@@ -253,6 +256,7 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 		canRenameSpaces: Bool = true,
 		spaceCreation: SidebarSpaceCreation? = nil,
 		spaceReselections: Int = 0,
+		spaceCreationRequests: Int = 0,
 		reveal: SidebarSpaceReveal? = nil,
 		rowReveal: SidebarScrollReveal? = nil,
 		spaceAppearance: ((UUID) -> AppearanceOverride?)? = nil,
@@ -266,6 +270,7 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 		self.spaces = spaces
 		self.space = space
 		self.spaceReselections = spaceReselections
+		self.spaceCreationRequests = spaceCreationRequests
 		self.reveal = reveal
 		self.rowReveal = rowReveal
 		self.spaceAppearance = spaceAppearance
@@ -453,6 +458,7 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 		}
 		.onChange(of: libraryCoversSpaces, initial: true) { _, covers in previewGate.isShut = covers }
 		.onChange(of: spaceReselections) { track.closeCreation() }
+		.onChange(of: spaceCreationRequests) { track.openCreation() }
 		.onChange(of: activeSpaceID, initial: true) { _, id in activeSpace.id = id }
 		.task(id: SidebarMountRequest(selected: selectedSpaceID, spaces: spaces.map(\.id))) { [mounts, track] in
 			await Self.mount(

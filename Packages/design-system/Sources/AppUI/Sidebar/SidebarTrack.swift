@@ -546,6 +546,21 @@ public struct SidebarTrack: Equatable, Sendable {
 		return hasLibrary ? [home - 1] + spaces : spaces
 	}
 
+	/// Opens the Create a Space page from wherever the track stands, as New Space does (DEV-1423):
+	/// past the spaces between, and out of an open Library, in one slide. Returns whether it set
+	/// out; it doesn't where the page isn't offered, and the open page stays as it is.
+	@discardableResult
+	public mutating func openCreation(at time: TimeInterval) -> Bool {
+		guard offersCreation, !isCreationOpen else { return false }
+		let velocity = settling?.velocity(at: time) ?? 0
+
+		// With the Library shut it has no place among the spaces, as when a swipe sets out.
+		if position >= home { home = 0 }
+		isCreationOpen = true
+		settle(to: creationPosition, velocity: velocity, at: time)
+		return true
+	}
+
 	/// Leaves the Create a Space page for the last space, as Cancel and Esc do.
 	public mutating func closeCreation(at time: TimeInterval) {
 		guard isCreationOpen else { return }
@@ -1126,6 +1141,18 @@ internal final class SidebarTrackDriver: NSObject {
 		pendingStop = last
 		handlers?.landing(last)
 		track.closeCreation(at: CACurrentMediaTime())
+		startSettling()
+	}
+
+	/// Slides to the Create a Space page, as New Space asks (DEV-1423): it lands as a swipe past
+	/// the last space does, which shows that space under it and shuts the Library.
+	internal func openCreation() {
+		guard !isTracking, track.openCreation(at: CACurrentMediaTime()) else { return }
+		holdsLanding = false
+		pendingStop = .creation
+		handlers?.landing(.creation)
+		if !isPassingSpaces { isPassingSpaces = true }
+		restartsClock = true
 		startSettling()
 	}
 

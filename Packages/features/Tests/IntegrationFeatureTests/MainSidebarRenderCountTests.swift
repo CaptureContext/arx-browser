@@ -91,6 +91,53 @@ internal struct MainSidebarRenderCountTests {
 	}
 }
 
+extension MainSidebarRenderCountTests {
+	/// DEV-1423: the same for a drag in the Create a Space page's theme panel, and for the theme
+	/// chosen there: the chrome's background takes each, and no pager, sidebar or row does.
+	@Test
+	internal func aCreateASpaceThemeDragRendersTheChromeAndNoSidebar() {
+		let window = HostedMainWindow()
+		defer { window.close() }
+
+		let profile = window.store.sidebar.organization.profiles[0].id
+		let opened = window.recordingAll {
+			window.store.send(.spaceCreation(.ui(.draftChanged(profileID: profile, appearance: nil))))
+		}
+		#expect(opened.views.isEmpty, "\(opened.views)")
+
+		let events: Int = 60
+		var chrome: Int = 0
+		var sidebars: [SidebarRenderTrace.Subject: Int] = [:]
+		var rows: Int = 0
+		for event in 0..<events {
+			let rendered = window.recordingAll {
+				window.preview.showDraft(.init(tintHue: Double(event) * 3, tintIntensity: 0.6))
+			}
+			chrome += rendered.chrome
+			sidebars.merge(rendered.views, uniquingKeysWith: +)
+			rows += rendered.rows
+		}
+		#expect(chrome >= events, "Each preview reaches the chrome's background")
+		#expect(sidebars[.pager] == nil, "\(sidebars)")
+		#expect(!sidebars.keys.contains { if case .sidebar = $0 { true } else { false } }, "\(sidebars)")
+		#expect(rows == 0)
+
+		// The drag's end, with its choice, and then Cancel.
+		let chosen = window.recordingAll {
+			window.preview.showDraft(nil)
+			window.store.send(.spaceCreation(.ui(.draftChanged(
+				profileID: profile,
+				appearance: .init(theme: .dark, tintHue: 200, tintIntensity: 0.7)
+			))))
+		}
+		#expect(chosen.chrome >= 1)
+		#expect(chosen.views[.pager] == nil, "\(chosen.views)")
+		let cancelled = window.recordingAll { window.store.send(.spaceCreation(.ui(.dismissed))) }
+		#expect(cancelled.chrome >= 1)
+		#expect(cancelled.views[.pager] == nil, "\(cancelled.views)")
+	}
+}
+
 @MainActor
 private final class HostedMainWindow {
 	static let names: [String] = ["Work", "Home", "Read"]

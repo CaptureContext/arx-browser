@@ -238,7 +238,8 @@ extension AppFeature.Action {
 		case .windows(.element(_, .ui)), .windows(.element(_, .transfer(.ui))), .windows(.element(_, .panes(.ui))),
 			.windows(.element(_, .tabArchiving(.ui))), .windows(.element(_, .library(.ui))),
 			.windows(.element(_, .chatPanel(.ui))), .windows(.element(_, .notices(.ui))), .windows(.element(_, .sidebar(.ui))),
-			.windows(.element(_, .commandBar(.ui))), .windows(.element(_, .profileCreation(.ui))):
+			.windows(.element(_, .commandBar(.ui))), .windows(.element(_, .profileCreation(.ui))),
+			.windows(.element(_, .spaceCreation(.ui))):
 			true
 
 		case .littleWindows(.element(_, .ui)), .peeks(.element(_, .ui)), .chats(.element(_, .ui)):

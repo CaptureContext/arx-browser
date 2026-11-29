@@ -72,7 +72,18 @@ internal struct SpaceAppearancePreview: Equatable {
 internal final class SpaceAppearancePreviewModel {
 	internal private(set) var preview: SpaceAppearancePreview?
 
+	/// The theme a drag in the Create a Space page's theme panel has reached (DEV-1423). Read
+	/// where `preview` is, so its drags cost the same.
+	internal private(set) var draft: AppearanceOverride?
+
 	internal init() {}
+
+	/// Shows `draft` as the theme of the space being created, or the draft's chosen theme for nil.
+	internal func showDraft(_ draft: AppearanceOverride?) {
+		guard self.draft != draft else { return }
+
+		self.draft = draft
+	}
 
 	/// Shows `preview`, or the space's saved appearance for nil. The same preview again changes nothing.
 	internal func show(_ preview: SpaceAppearancePreview?) {
@@ -83,8 +94,10 @@ internal final class SpaceAppearancePreviewModel {
 }
 
 /// The selected space's appearance over the window's chrome, with a drag in the appearance panel
-/// standing in for the space's saved choices. It reads the preview in its own body, so a drag
-/// re-evaluates this modifier and what draws the chrome's colors, not the window's view.
+/// standing in for the space's saved choices, and the Create a Space page's theme standing in for
+/// the space's while that page shows (DEV-1423). It reads the preview and the draft in its own
+/// body, so a drag or a choice re-evaluates this modifier and what draws the chrome's colors, not
+/// the window's view.
 internal struct SelectedSpaceAppearance: ViewModifier {
 	private let store: StoreOf<MainFeature>
 	private let preview: SpaceAppearancePreviewModel
@@ -99,7 +112,7 @@ internal struct SelectedSpaceAppearance: ViewModifier {
 
 	internal func body(content: Content) -> some View {
 		content.appearanceOverride(
-			store.sidebar.organization.appearance(ofSpace: store.sidebar.spaceID, preview: preview.preview),
+			store.state.chromeAppearance(preview: preview.preview, draftPreview: preview.draft),
 			transitionKey: store.sidebar.spaceID.rawValue,
 			siteColor: MatchSiteBackground.isEnabled() ? store.siteChromeColor : nil
 		)

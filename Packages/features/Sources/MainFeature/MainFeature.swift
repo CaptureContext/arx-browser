@@ -122,6 +122,17 @@ public struct MainFeature {
 		/// The profile New Profile… made for the Create a Space page, which takes it as its
 		/// Profile pop-up's choice. Nil once the page's space exists.
 		public var spaceCreationProfile: Profile.ID?
+
+		/// Whether New Space opens the Create a Space page; off, with the page's feature flag,
+		/// it makes a space at once (DEV-1423).
+		public var offersSpaceCreationPage: Bool
+
+		/// Counts New Space asking for the Create a Space page, which the sidebar slides to.
+		public var spaceCreationRequests: Int
+
+		/// The Create a Space page's draft while the page shows: the window's chrome takes its
+		/// theme (DEV-1423).
+		public var spaceCreationDraft: SpaceCreationDraft?
 		public var transferInProgress: Bool
 		public var pendingFolderDeletion: Folder.ID?
 		public var automationCloseRequests: [BrowserCore.Tab.ID: UUID]
@@ -213,6 +224,7 @@ public struct MainFeature {
 			recentTabSwitcherEnabled: Bool = RecentTabSwitcherFeatureFlag.isOn(),
 			returnsToPreviousTab: Bool = ReturnToPreviousTabFeatureFlag.isOn(),
 			newTabsAtTop: Bool = NewTabsAtTopFeatureFlag.atLaunch,
+			offersSpaceCreationPage: Bool = SidebarSpaceCreation.isEnabled,
 			sidebarWidth: Double = BrowserSidebarWidth.standard,
 			isLibraryOpen: Bool = false,
 			librarySelection: LibrarySection = .downloads,
@@ -273,6 +285,9 @@ public struct MainFeature {
 			self.movePicker = nil
 			self.profileCreation = nil
 			self.spaceCreationProfile = nil
+			self.offersSpaceCreationPage = offersSpaceCreationPage
+			self.spaceCreationRequests = 0
+			self.spaceCreationDraft = nil
 			self.transferInProgress = false
 			self.pendingFolderDeletion = nil
 			self.automationCloseRequests = [:]
@@ -368,6 +383,9 @@ public struct MainFeature {
 
 		/// The window's New Profile sheet.
 		case profileCreation(ProfileCreationAction)
+
+		/// The Create a Space page: opening it, and its draft's theme on the window's chrome.
+		case spaceCreation(SpaceCreationAction)
 
 		/// The window's chat panel and chat pins.
 		case chatPanel(ChatPanelAction)
@@ -678,6 +696,7 @@ public struct MainFeature {
 
 		ProfileTabTransfer().cached()
 		MainProfileCreation().cached()
+		MainSpaceCreation().cached()
 		FolderLifecycle().cached()
 		SplitView().cached()
 		SplitGroups().cached()
