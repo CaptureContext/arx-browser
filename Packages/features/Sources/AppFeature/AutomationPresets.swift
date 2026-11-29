@@ -3,9 +3,10 @@ import Foundation
 import _ComposableArchitecture
 
 // Agent permission presets (DEV-1421). Settings holds a preset for all profiles and an optional
-// one per profile; a client that follows them holds the most careful preset among the profiles
-// its scopes reach, written into the same stored grant every check reads. A hand-made grant is
-// never changed here.
+// one per profile. A client that follows them stores the widest preset among the profiles its
+// scopes reach; a hand-made grant is never changed here. What either may do in one profile is
+// its stored grant under that profile's preset, which `AutomationProfileGrants.swift` resolves
+// for every check (DEV-1428).
 
 extension AppFeature.State {
 	/// Gives every client that follows the presets what they give now. The clients that changed
@@ -14,10 +15,10 @@ extension AppFeature.State {
 		@Dependency(\.uuid)
 		var uuid
 
-		let updated: AutomationPreferences = automationPreferences.applyingPresets(
-			developerMode: settings.general.developerModeEnabled,
-			makeID: { uuid() }
-		)
+		// A client given all profiles gets its scope for a new one first, then its grant.
+		let updated: AutomationPreferences = automationPreferences
+			.reachingAllProfiles(workspace.profiles.map(\.id), makeID: { uuid() })
+			.applyingPresets(developerMode: settings.general.developerModeEnabled, makeID: { uuid() })
 		let changed: [UUID] = zip(automationPreferences.clients, updated.clients)
 			.filter { $0.grantRevision != $1.grantRevision }
 			.map(\.0.id)
@@ -32,5 +33,15 @@ extension AppFeature.State {
 	internal mutating func reconcileAgentPresetsWithDeveloperMode() -> Effect<AppFeature.Action> {
 		guard main.developerModeEnabled != settings.general.developerModeEnabled else { return .none }
 		return applyAgentPresets()
+	}
+
+	/// A profile created after a client was given all profiles is one of them: the client gets
+	/// its whole-profile scope, and the grant its preset gives.
+	internal mutating func reconcileAgentProfiles() -> Effect<AppFeature.Action> {
+		let lacksAProfile = automationPreferences.clients.contains { client in
+			client.reachesAllProfiles && workspace.profiles.contains { !client.scopes.contains(.profile($0.id)) }
+		}
+		guard lacksAProfile else { return .none }
+		return .merge(applyAgentPresets(), saveWorkspace())
 	}
 }

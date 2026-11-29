@@ -19,11 +19,21 @@ internal struct AutomationPresetFeatureTests {
 
 	private let personal: Profile.ID
 	private let work: Profile.ID = .init(rawValue: UUID(90))
+	private let workSpace: Space.ID = .init(rawValue: UUID(91))
+	private let workTab: BrowserCore.Tab.ID = .init(rawValue: UUID(92))
 	private let organization: BrowserOrganization
 
+	/// The shared fixture's profile with its two spaces and two tabs, and a Work profile with a
+	/// space and a tab of its own.
 	internal init() {
 		var organization = IntegrationFeatureTests().fixture()
 		organization.profiles.append(.init(id: work, name: "Work"))
+		organization.spaces.append(.init(id: workSpace, profileID: work, name: "Office", unpinnedTabs: [workTab]))
+		organization.tabs.append(.init(
+			id: workTab,
+			profileID: work,
+			restoration: .init(title: "Work page", url: URL(string: "https://capturecontext.dev/work")!)
+		))
 		self.organization = organization
 		self.personal = organization.profiles[0].id
 	}
@@ -98,37 +108,229 @@ internal struct AutomationPresetFeatureTests {
 	}
 
 	@Test
-	internal func aProfilesOwnPresetAppliesThereAndNeverWidensAnotherProfile() async throws {
+	internal func eachProfilesPresetAppliesThereAtTheSameTime() async throws {
 		let personalOnly = client(1, following: true, scopes: [.profile(personal)])
 		let workOnly = client(2, following: true, scopes: [.profile(work)])
 		let both = client(3, following: true, scopes: [.profile(personal), .profile(work)])
 		let store = store(clients: [personalOnly, workOnly, both])
+		let inPersonal = AutomationOperation.inspect(.init(targetID: organization.tabs[0].id.rawValue, expectedRevision: ""))
+		let inWork = AutomationOperation.inspect(.init(targetID: workTab.rawValue, expectedRevision: ""))
 
-		// Work gets wider than the rest: only the client that reaches nothing but Work widens.
+		// Work gets wider than the rest.
 		await store.send(.automation(.ui(.profilePreset(work, .full))))
 		await store.finish()
-		var clients = store.state.automationPreferences.clients
 		expectNoDifference(store.state.automationPreferences.profilePresets, [.init(profileID: work, preset: .full)])
-		expectNoDifference(clients[0], personalOnly.resolved(.standard))
-		expectNoDifference(clients[1].capabilities, Self.everything)
-		expectNoDifference(clients[1].approvalPolicy, .never)
-		expectNoDifference(clients[2].capabilities, Self.acting)
-		expectNoDifference(clients[2].approvalPolicy, .destructiveOnly)
+		expectNoDifference(store.state.automationPreferences.clients[0], personalOnly)
 
-		// Work gets more careful: the client that reaches both follows the careful one.
+		// The client in both stores the widest, and acts under each profile's own preset.
+		expectNoDifference(store.state.automationPreferences.clients[2].capabilities, Self.everything)
+		var seen = try #require(store.state.automationClient(both.id, for: inPersonal))
+		expectNoDifference(seen.capabilities, Self.acting)
+		expectNoDifference(seen.approvalPolicy, .destructiveOnly)
+		seen = try #require(store.state.automationClient(both.id, for: inWork))
+		expectNoDifference(seen.capabilities, Self.everything)
+		expectNoDifference(seen.approvalPolicy, .never)
+
+		// A wide preset in Work never reaches the client that is only in Personal.
+		seen = try #require(store.state.automationClient(personalOnly.id, for: inPersonal))
+		expectNoDifference(seen.capabilities, Self.acting)
+
+		// Work gets more careful: Personal stays as it was for the same client.
 		await store.send(.automation(.ui(.profilePreset(work, .readOnly))))
 		await store.finish()
-		clients = store.state.automationPreferences.clients
-		expectNoDifference(clients[0].capabilities, Self.acting)
-		expectNoDifference(clients[1].capabilities, Self.reading)
-		expectNoDifference(clients[2].capabilities, Self.reading)
-		expectNoDifference(clients[2].approvalPolicy, .alwaysAsk)
+		seen = try #require(store.state.automationClient(both.id, for: inWork))
+		expectNoDifference(seen.capabilities, Self.reading)
+		expectNoDifference(seen.approvalPolicy, .alwaysAsk)
+		seen = try #require(store.state.automationClient(both.id, for: inPersonal))
+		expectNoDifference(seen.capabilities, Self.acting)
+		expectNoDifference(seen.approvalPolicy, .destructiveOnly)
+
+		// What names no profile gets the most careful of the two; what names both, too.
+		seen = try #require(store.state.automationClient(both.id, for: .inventory(cursor: nil, limit: 10)))
+		expectNoDifference(seen.capabilities, Self.reading)
+		let move = AutomationOperation.command(.init(
+			operationID: UUID(1),
+			action: .moveTab,
+			targetID: organization.tabs[0].id.rawValue,
+			expectedRevision: String(repeating: "a", count: 64),
+			destinationID: workSpace.rawValue,
+			destinationRevision: String(repeating: "a", count: 64)
+		))
+		expectNoDifference(store.state.automationProfiles(of: move), [personal, work])
+		seen = try #require(store.state.automationClient(both.id, for: move))
+		expectNoDifference(seen.capabilities, Self.reading)
 
 		// Same as all profiles again.
 		await store.send(.automation(.ui(.profilePreset(work, nil))))
 		await store.finish()
 		expectNoDifference(store.state.automationPreferences.profilePresets, [])
 		expectNoDifference(store.state.automationPreferences.clients.map(\.capabilities), [Self.acting, Self.acting, Self.acting])
+	}
+
+	@Test
+	internal func aCallIsRefusedInOneProfileAndAllowedInAnotherInTheSameSession() async throws {
+		let agent = client(1, following: true, scopes: [.profile(personal), .profile(work)])
+		let responses = LockIsolated<[AutomationResult]>([])
+		let session = UUID(300)
+		var state = state(clients: [agent], preset: .askFirst)
+		state.automationPreferences.setPresetOverride(.readOnly, for: work)
+		state.automation.sessions[session] = agent.id
+		let store = Store(initialState: state) { AppFeature() } withDependencies: {
+			$0.uuid = .incrementing
+			$0.date.now = Date(timeIntervalSince1970: 100)
+			$0.automationControl.respond = { _, value in responses.withValue { $0.append(value) } }
+		}
+
+		// Organizing in Work, which is Read only: refused, naming the reason.
+		let refused = try request(.createFolder, in: workSpace, agent: agent, session: session, store: store)
+		await store.send(.automation(.event(.host(.request(refused))))).finish()
+		expectNoDifference(responses.value, [.failure(.deniedByProfile)])
+		#expect(store.automation.pending[refused.id] == nil)
+		#expect(store.workspace.folders.isEmpty)
+		expectNoDifference(store.automation.activity.last?.outcome, "deniedByProfile Work")
+
+		// The same call in Personal, which is Ask first: allowed, and it asks.
+		let allowed = try request(.createFolder, in: organization.spaces[0].id, agent: agent, session: session, store: store)
+		await store.send(.automation(.event(.host(.request(allowed))))).finish()
+		expectNoDifference(responses.value, [.failure(.deniedByProfile)])
+		expectNoDifference(store.automation.pending[allowed.id]?.awaitingApproval, true)
+
+		// A class the agent's own grant lacks stays a plain denial.
+		var plain = store.automationPreferences.clients[0]
+		plain.capabilities = [.read]
+		await store.send(.automation(.ui(.updateClient(plain)))).finish()
+		responses.setValue([])
+		let stored = store.automationPreferences.clients[0]
+		let denied = try request(.createFolder, in: organization.spaces[0].id, agent: stored, session: session, store: store)
+		await store.send(.automation(.event(.host(.request(denied))))).finish()
+		expectNoDifference(responses.value.last, .failure(.denied))
+	}
+
+	@Test
+	internal func aProfilesPresetCapsAGrantSetByHandAndItsPolicy() async throws {
+		let agent = client(
+			1,
+			capabilities: Set(AutomationCapability.allCases),
+			policy: .never,
+			scopes: [.profile(personal), .profile(work)]
+		)
+		let responses = LockIsolated<[AutomationResult]>([])
+		let session = UUID(300)
+		var state = state(clients: [agent], preset: .full)
+		state.automationPreferences.setPresetOverride(.askFirst, for: work)
+		state.automation.sessions[session] = agent.id
+		let store = Store(initialState: state) { AppFeature() } withDependencies: {
+			$0.uuid = .incrementing
+			$0.date.now = Date(timeIntervalSince1970: 100)
+			$0.automationControl.respond = { _, value in responses.withValue { $0.append(value) } }
+		}
+
+		// Its own "never ask" holds where the profile is Full.
+		let free = try request(.createFolder, in: organization.spaces[0].id, agent: agent, session: session, store: store)
+		await store.send(.automation(.event(.host(.request(free))))).finish()
+		expectNoDifference(store.workspace.folders.map(\.name), ["Assistant folder"])
+
+		// In Work, Ask first is the ceiling: the same grant asks.
+		let asked = try request(.createFolder, in: workSpace, agent: agent, session: session, store: store)
+		await store.send(.automation(.event(.host(.request(asked))))).finish()
+		expectNoDifference(store.automation.pending[asked.id]?.awaitingApproval, true)
+		expectNoDifference(store.workspace.folders.count, 1)
+
+		// Lowering Work to Read only refuses it, and the stored grant is still what was set by hand.
+		await store.send(.automation(.ui(.profilePreset(work, .readOnly)))).finish()
+		await store.send(.automation(.ui(.approve(asked.id)))).finish()
+		expectNoDifference(responses.value.last, .failure(.deniedByProfile))
+		expectNoDifference(store.workspace.folders.count, 1)
+		expectNoDifference(store.automationPreferences.clients[0], agent)
+	}
+
+	@Test
+	internal func allProfilesIsOneClickAndIncludesAProfileCreatedLater() async throws {
+		let agent = client(1, following: true)
+		let other = client(2, following: true, scopes: [.profile(personal)])
+		let store = store(clients: [agent, other], preset: .full)
+
+		// Nothing reaches a profile until the person clicks.
+		expectNoDifference(store.state.automationPreferences.clients[0].scopes, [])
+		expectNoDifference(store.state.automationPreferences.clients[0].capabilities, [])
+
+		await store.send(.automation(.ui(.clientAllProfiles(agent.id, true))))
+		await store.finish()
+		var stored = store.state.automationPreferences.clients[0]
+		#expect(stored.reachesAllProfiles)
+		expectNoDifference(stored.scopes, [.profile(personal), .profile(work)])
+		expectNoDifference(stored.capabilities, Self.everything)
+		expectNoDifference(stored.approvalPolicy, .never)
+
+		// An edited copy can't take the switch off, nor put it on for another client.
+		var copy = stored
+		copy.reachesAllProfiles = false
+		await store.send(.automation(.ui(.updateClient(copy))))
+		var forged = store.state.automationPreferences.clients[1]
+		forged.reachesAllProfiles = true
+		await store.send(.automation(.ui(.updateClient(forged))))
+		await store.finish()
+		#expect(store.state.automationPreferences.clients[0].reachesAllProfiles)
+		#expect(!store.state.automationPreferences.clients[1].reachesAllProfiles)
+
+		// A profile created later is one of them, for that client only.
+		let later = Profile.ID(rawValue: UUID(95))
+		var changed = store.state.workspace
+		changed.profiles.append(.init(id: later, name: "Later"))
+		await store.send(.main(.reconcile(changed)))
+		await store.send(.main(.delegate(.organizationChanged(changed))))
+		await store.skipReceivedActions()
+		await store.finish()
+		stored = store.state.automationPreferences.clients[0]
+		expectNoDifference(stored.scopes, [.profile(personal), .profile(work), .profile(later)])
+		expectNoDifference(store.state.automationPreferences.clients[1].scopes, [.profile(personal)])
+
+		// Turning it off keeps the profiles it had and stops adding new ones.
+		await store.send(.automation(.ui(.clientAllProfiles(agent.id, false))))
+		await store.finish()
+		stored = store.state.automationPreferences.clients[0]
+		#expect(!stored.reachesAllProfiles)
+		expectNoDifference(stored.scopes.count, 3)
+	}
+
+	/// Every check of a request reads its client through the resolver, never a stored one.
+	@Test
+	internal func noRequestCheckReadsAStoredClient() throws {
+		let sources = URL(filePath: #filePath)
+			.deletingLastPathComponent()
+			.deletingLastPathComponent()
+			.deletingLastPathComponent()
+			.appending(path: "Sources/AppFeature")
+		let files = try FileManager.default.contentsOfDirectory(at: sources, includingPropertiesForKeys: nil)
+			.filter { $0.pathExtension == "swift" && !$0.lastPathComponent.contains("Smoke") }
+		#expect(files.count > 50)
+
+		// Looked up by a request's client anywhere but in the resolver.
+		let byRequest = /clients\.first(\(where:)? ?\{ \$0\.id == (pending\.)?request\.clientID/
+		// The files that validate or run requests hold no stored lookup at all.
+		let any = /[cC]lients\.first(Index)?(\(where:)? ?\{ \$0\.id ==/
+		let reads: Set<String> = [
+			// The resolver itself.
+			"AutomationProfileGrants.swift",
+			// Settings edits of the stored grant, and the reducer's own handlers for them.
+			"BrowserAutomation.swift", "AutomationPresets.swift", "AutomationPresetsView.swift",
+			"AutomationSettingsView.swift", "AppChats.swift", "HeadlessRun.swift",
+			// Names and scopes only: no class or policy is read.
+			"AutomationPresence.swift", "AutomationPresentation.swift", "AutomationRouting.swift",
+			"AutomationSignInView.swift",
+			// Reads the stored client to cap it in the sign-in's own profile.
+			"AutomationSignIn.swift",
+		]
+		for file in files {
+			let text = try String(contentsOf: file, encoding: .utf8)
+			let name = file.lastPathComponent
+			if name != "AutomationProfileGrants.swift" {
+				#expect(text.firstMatch(of: byRequest) == nil, "\(name) reads a request's stored client")
+			}
+			if !reads.contains(name), name.hasPrefix("Automation") {
+				#expect(text.firstMatch(of: any) == nil, "\(name) reads a stored client")
+			}
+		}
 	}
 
 	@Test
@@ -293,7 +495,7 @@ internal struct AutomationPresetFeatureTests {
 		expectNoDifference(SettingsDestination.page(.profile).access, .user)
 
 		// No preference an agent may set names them.
-		for name in ["preset", "profilePresets", "followsPresets"] {
+		for name in ["preset", "profilePresets", "followsPresets", "reachesAllProfiles"] {
 			#expect(AutomationPreferenceKey.protectedNames.contains(name))
 			#expect(AutomationPreferenceKey(rawValue: name) == nil)
 		}
@@ -323,16 +525,48 @@ internal struct AutomationPresetFeatureTests {
 		return following && !scopes.isEmpty ? client.resolved(.standard) : client
 	}
 
+	/// A mutating command on a space, with the revision the client's inventory gives it.
+	private func request(
+		_ action: AutomationCommand.Action,
+		in space: Space.ID,
+		agent: AutomationClient,
+		session: UUID,
+		store: StoreOf<AppFeature>
+	) throws -> AutomationRequest {
+		let items = AutomationInventoryBuilder.items(client: agent, organization: store.workspace, snapshots: [:])
+		let item = try #require(items.first { $0.id == space.rawValue })
+		return .init(
+			id: UUID(),
+			clientID: agent.id,
+			sessionID: session,
+			operation: .command(.init(
+				operationID: UUID(),
+				action: action,
+				targetID: item.id,
+				expectedRevision: item.revision,
+				name: "Assistant folder"
+			))
+		)
+	}
+
+	private func state(
+		clients: [AutomationClient],
+		assistants: [AssistantAutomationClient] = [],
+		preset: AutomationPreset = .standard
+	) -> AppFeature.State {
+		.init(
+			main: .init(organization: organization, spaceID: organization.spaces[0].id),
+			automation: .init(isEnabled: true, clients: clients, assistantClients: assistants, preset: preset)
+		)
+	}
+
 	private func store(
 		clients: [AutomationClient],
 		assistants: [AssistantAutomationClient] = [],
 		preset: AutomationPreset = .standard,
 		socket: Bool = false
 	) -> TestStoreOf<AppFeature> {
-		var state = AppFeature.State(
-			main: .init(organization: organization, spaceID: organization.spaces[0].id),
-			automation: .init(isEnabled: true, clients: clients, assistantClients: assistants, preset: preset)
-		)
+		var state = state(clients: clients, assistants: assistants, preset: preset)
 		if socket { state.automation.socketPath = "/tmp/arx-presets.sock" }
 		let store = TestStore(initialState: state) { AppFeature() } withDependencies: {
 			$0.uuid = .incrementing

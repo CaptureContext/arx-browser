@@ -1595,7 +1595,7 @@ public struct AppFeature {
 
 				// Before the windows take the new value, which is how a change is told.
 				let presets = state.reconcileAgentPresetsWithDeveloperMode()
-				return .merge(presets, state.reconcileDeveloperMode())
+				return .merge(presets, state.reconcileAgentProfiles(), state.reconcileDeveloperMode())
 			}
 		}
 	}

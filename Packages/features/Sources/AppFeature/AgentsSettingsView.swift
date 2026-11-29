@@ -272,10 +272,10 @@ internal struct AgentClientsPage: View {
 	/// The row's summary: paused or connected, then the preset it has.
 	private func summary(_ client: AutomationClient) -> String {
 		let preset: String = switch AutomationClientPresetChoice(client, developerMode: store.settings.general.developerModeEnabled) {
-		// The preset its profiles give now, or no access before it has any context.
+		// The preset its profiles give now, From Settings where they differ (each profile's
+		// preset applies there, DEV-1428), or no access before it has any context.
 		case .fromSettings:
-			store.automationPreferences.preset(following: client.scopes)?.title
-				?? String.localized(.appUI.automation.clientSummary.noAccess)
+			fromSettingsSummary(client)
 		case let .preset(preset): preset.title
 		case .custom: String.localized(.appUI.automation.preset.name.custom)
 		}
@@ -286,6 +286,12 @@ internal struct AgentClientsPage: View {
 			return String.localized(.appUI.automation.clientSummary.connected(preset))
 		}
 		return preset
+	}
+
+	private func fromSettingsSummary(_ client: AutomationClient) -> String {
+		let presets: Set<AutomationPreset> = Set(client.scopes.map { store.automationPreferences.preset(for: $0.profileID) })
+		guard let preset = presets.first else { return String.localized(.appUI.automation.clientSummary.noAccess) }
+		return presets.count == 1 ? preset.title : String.localized(.appUI.automation.preset.name.fromSettings)
 	}
 
 	private var canAddClient: Bool {
@@ -325,6 +331,7 @@ private struct AgentClientEditor: View {
 			SettingsSection(
 				String.localized(.appUI.automation.scope),
 				content: {
+					AutomationClientAllProfilesRow(store: store, client: client)
 					AgentContextTree(store: store, client: client)
 				},
 				footer: {
@@ -613,6 +620,9 @@ internal struct AgentContextTree: View {
 				String.localized(.appUI.automation.wholeProfile(row.profile.name)),
 				isOn: scope(.profile(row.profile.id))
 			)
+
+			// All profiles holds each of them; its own switch lets go (DEV-1428).
+			.disabled(client.reachesAllProfiles)
 			Spacer(minLength: 12)
 			caption(.appUI.automation.context.spaceCount(row.spaces.count))
 		} children: {

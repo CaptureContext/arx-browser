@@ -155,9 +155,8 @@ extension AppFeature.State {
 		snapshots: [BrowserCore.Tab.ID: BrowserSessionSnapshot],
 		now: Date
 	) -> [AutomationPresentation] {
-		let clients = automationPreferences.clients
 		guard
-			let client = clients.first(where: { $0.id == request.clientID }),
+			let client = automationClient(request.clientID, for: request.operation),
 			client.allowsRead,
 			client.allowsManagement,
 			automation.sessions[request.sessionID] == client.id

@@ -154,25 +154,202 @@ internal struct AutomationPresetTests {
 	}
 
 	@Test
-	internal func aClientFollowsTheMostCarefulPresetAmongTheProfilesItReaches() {
+	internal func aFollowerStoresTheWidestPresetAndGetsEachProfilesOwn() {
 		var preferences = AutomationPreferences(preset: .full)
 		preferences.setPresetOverride(.readOnly, for: Self.work)
 		let space = Space.ID(rawValue: id(20))
 		let tab = Tab.ID(rawValue: id(21))
 
-		expectNoDifference(preferences.preset(following: []), nil)
+		expectNoDifference(preferences.widestPreset(reaching: []), nil)
 		expectNoDifference(preferences.presetGrant(following: [], developerMode: true), .none)
-		expectNoDifference(preferences.preset(following: [.profile(Self.personal)]), .full)
-		expectNoDifference(preferences.preset(following: [.space(space, profileID: Self.work)]), .readOnly)
+		expectNoDifference(preferences.widestPreset(reaching: [.profile(Self.personal)]), .full)
+		expectNoDifference(preferences.widestPreset(reaching: [.space(space, profileID: Self.work)]), .readOnly)
 
-		// Reaching the careful profile through a single tab is enough: a profile's preset never
-		// brings more than another reached profile allows.
+		// Stored: what it may do somewhere. In a profile: that profile's preset, at the same time.
 		let both: [AutomationScope] = [.profile(Self.personal), .tab(tab, profileID: Self.work, location: .space(space))]
-		expectNoDifference(preferences.preset(following: both), .readOnly)
+		expectNoDifference(preferences.widestPreset(reaching: both), .full)
+		let follower = Self.client(following: true, AutomationPreset.full.grant(developerMode: false), scopes: both)
 		expectNoDifference(
-			preferences.presetGrant(following: both, developerMode: true),
-			AutomationPreset.readOnly.grant(developerMode: true)
+			preferences.grant(of: follower, in: [Self.personal], developerMode: false),
+			AutomationPreset.full.grant(developerMode: false)
 		)
+		expectNoDifference(
+			preferences.grant(of: follower, in: [Self.work], developerMode: false),
+			AutomationPreset.readOnly.grant(developerMode: false)
+		)
+
+		// Something that touches both, and something that names no profile, must fit both.
+		let careful = AutomationPreset.readOnly.grant(developerMode: false)
+		expectNoDifference(preferences.grant(of: follower, in: [Self.personal, Self.work], developerMode: false), careful)
+		expectNoDifference(preferences.grant(of: follower, in: [], developerMode: false), careful)
+
+		// The checks see the same client, holding that grant.
+		let seen = preferences.client(follower, in: [Self.work], developerMode: false)
+		expectNoDifference(seen.capabilities, Self.reading)
+		expectNoDifference(seen.approvalPolicy, .alwaysAsk)
+		expectNoDifference(seen.scopes, follower.scopes)
+		expectNoDifference(seen.grantRevision, follower.grantRevision)
+		expectNoDifference(seen.id, follower.id)
+	}
+
+	@Test
+	internal func aProfilesPresetCapsAGrantSetByHand() {
+		#expect(AutomationPreset.capsHandMadeGrants)
+		var preferences = AutomationPreferences(preset: .full)
+		preferences.setPresetOverride(.askFirst, for: Self.work)
+		let own = AutomationPresetGrant(capabilities: Self.acting.union([.history, .script]), approvalPolicy: .never)
+		let custom = Self.client(following: false, own, scopes: [.profile(Self.personal), .profile(Self.work)])
+
+		// Personal's Full allows all of it, script only while developer mode is on.
+		expectNoDifference(preferences.grant(of: custom, in: [Self.personal], developerMode: true), own)
+		expectNoDifference(
+			preferences.grant(of: custom, in: [Self.personal], developerMode: false).capabilities,
+			Self.acting.union([.history])
+		)
+
+		// Work's Ask first: the classes both hold, and the more careful policy.
+		expectNoDifference(
+			preferences.grant(of: custom, in: [Self.work], developerMode: true),
+			.init(capabilities: Self.acting, approvalPolicy: .alwaysAsk)
+		)
+
+		// A careful grant is never widened by a wide preset.
+		let careful = Self.client(
+			following: false,
+			.init(capabilities: [.read], approvalPolicy: .alwaysAsk),
+			scopes: [.profile(Self.personal)]
+		)
+		expectNoDifference(
+			preferences.grant(of: careful, in: [Self.personal], developerMode: true),
+			.init(capabilities: [.read], approvalPolicy: .alwaysAsk)
+		)
+
+		// The stored grant stays what was set by hand, and the row names where it is capped.
+		expectNoDifference(custom.capabilities, own.capabilities)
+		expectNoDifference(
+			preferences.cappingProfiles(of: custom, among: [Self.personal, Self.work], developerMode: true),
+			[.init(profileID: Self.work, preset: .askFirst)]
+		)
+		expectNoDifference(
+			preferences.cappingProfiles(of: careful, among: [Self.personal, Self.work], developerMode: true),
+			[]
+		)
+
+		// With no scope, the preset for all profiles is the ceiling.
+		preferences.preset = .readOnly
+		let unscoped = Self.client(following: false, own)
+		expectNoDifference(preferences.grant(of: unscoped, in: [], developerMode: true).capabilities, Self.reading)
+	}
+
+	@Test
+	internal func theMoreCarefulPolicyWins() {
+		let order: [AutomationApprovalPolicy] = [.alwaysAsk, .destructiveOnly, .never]
+		for (index, careful) in order.enumerated() {
+			for wide in order[index...] {
+				expectNoDifference(careful.moreCareful(than: wide), careful)
+				expectNoDifference(wide.moreCareful(than: careful), careful)
+			}
+		}
+	}
+
+	@Test(arguments: AutomationApprovalPolicy.allCases, AutomationPreset.allCases)
+	internal func noProfileEverSkipsApprovalForAConsequentialAction(
+		own: AutomationApprovalPolicy,
+		ceiling: AutomationPreset
+	) {
+		var preferences = AutomationPreferences(preset: .full)
+		preferences.setPresetOverride(ceiling, for: Self.work)
+		let custom = Self.client(
+			following: false,
+			.init(capabilities: Set(AutomationCapability.allCases), approvalPolicy: own),
+			scopes: [.profile(Self.work)]
+		)
+		let seen = preferences.client(custom, in: [Self.work], developerMode: true)
+		let payment = AutomationConsequence(kind: .pay)
+		let skips: Bool = seen.skipsApproval(for: .click(Self.target), consequence: payment)
+		expectNoDifference(skips, false)
+
+		// Nor does a ceiling ever make a client ask less often than its own policy.
+		for tier in [AutomationRiskTier.mutate, .destructive] where !own.skipsApproval(for: tier) {
+			#expect(!seen.approvalPolicy.skipsApproval(for: tier), "\(own) \(ceiling) \(tier)")
+		}
+	}
+
+	@Test
+	internal func toolsAreListedWhenSomeReachedProfileAllowsThem() {
+		var preferences = AutomationPreferences(preset: .readOnly)
+		preferences.setPresetOverride(.standard, for: Self.personal)
+		let own = AutomationPresetGrant(capabilities: Set(AutomationCapability.allCases), approvalPolicy: .never)
+		let custom = Self.client(following: false, own, scopes: [.profile(Self.personal), .profile(Self.work)])
+
+		// Standard in one profile is enough to list its tools; nothing lists history or files.
+		expectNoDifference(Set(preferences.grantSummary(for: custom).capabilities), Self.acting)
+		expectNoDifference(preferences.grantSummary(for: custom).approvalPolicy, .never)
+
+		let workOnly = Self.client(following: false, own, scopes: [.profile(Self.work)])
+		expectNoDifference(Set(preferences.grantSummary(for: workOnly).capabilities), Self.reading)
+
+		// A follower's stored grant is already the widest.
+		let follower = Self.client(
+			following: true,
+			AutomationPreset.standard.grant(developerMode: false),
+			scopes: [.profile(Self.personal), .profile(Self.work)]
+		)
+		expectNoDifference(Set(preferences.grantSummary(for: follower).capabilities), Self.acting)
+	}
+
+	@Test
+	internal func allProfilesHoldsEveryProfileAndOnesCreatedLater() {
+		let everywhere = AutomationClient(
+			id: id(1),
+			name: "Trusted",
+			credentialDigest: String(repeating: "b", count: 64),
+			scopes: [.profile(Self.personal)],
+			capabilities: [],
+			grantRevision: id(101),
+			followsPresets: true,
+			reachesAllProfiles: true
+		)
+		let single = Self.client(2, following: true, .none, scopes: [.profile(Self.personal)])
+		let preferences = AutomationPreferences(clients: [everywhere, single], preset: .full)
+
+		let unchanged = preferences.reachingAllProfiles([Self.personal], makeID: { id(90) })
+		expectNoDifference(unchanged, preferences)
+
+		// Work is created later: only the client given all profiles reaches it.
+		let later = preferences.reachingAllProfiles([Self.personal, Self.work], makeID: { id(90) })
+		expectNoDifference(later.clients[0].scopes, [.profile(Self.personal), .profile(Self.work)])
+		expectNoDifference(later.clients[0].grantRevision, id(90))
+		expectNoDifference(later.clients[1], single)
+
+		// The flag round-trips, is written only when on, and recovery clears it.
+		let data = try? JSONEncoder().encode(everywhere)
+		expectNoDifference(data.flatMap { try? JSONDecoder().decode(AutomationClient.self, from: $0) }, everywhere)
+		let plain = (try? JSONEncoder().encode(single)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+		#expect(!plain.contains("reachesAllProfiles"))
+		#expect(!later.revokingGrants(makeID: { id(91) }).clients[0].reachesAllProfiles)
+	}
+
+	@Test
+	internal func anOperationNamesWhatItActsOnAndWhereItPutsIt() {
+		let revision = String(repeating: "a", count: 64)
+		let move = AutomationOperation.command(.init(
+			operationID: id(1),
+			action: .moveTab,
+			targetID: id(2),
+			expectedRevision: revision,
+			destinationID: id(3),
+			destinationRevision: revision
+		))
+		expectNoDifference(move.namedItemIDs, [id(2), id(3)])
+		expectNoDifference(AutomationOperation.click(Self.target).namedItemIDs, [id(31)])
+		expectNoDifference(AutomationOperation.inventory(cursor: nil, limit: 1).namedItemIDs, [])
+		expectNoDifference(AutomationOperation.data(.init(kind: .history)).namedItemIDs, [])
+		expectNoDifference(
+			AutomationOperation.settings(.init(.read(.extensions, profileID: id(4)))).namedItemIDs,
+			[id(4)]
+		)
+		expectNoDifference(AutomationOperation.settings(.init(.read(.preferences, profileID: nil))).namedItemIDs, [])
 	}
 
 	@Test

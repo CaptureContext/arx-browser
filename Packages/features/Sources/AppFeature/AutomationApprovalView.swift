@@ -426,10 +426,9 @@ internal struct AutomationApprovalView: View {
 			&& ($0.request.operation.mutationID != nil || $0.request.operation.isBatch)
 		}
 
-		let clients = store.automationPreferences.clients
 		guard
 			let pending,
-			let client = clients.first(where: { $0.id == pending.request.clientID })
+			let client = store.state.automationClient(pending.request.clientID, for: pending.request.operation)
 		else { return nil }
 
 		return (pending, client)

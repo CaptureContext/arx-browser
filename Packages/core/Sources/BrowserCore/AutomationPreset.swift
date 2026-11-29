@@ -27,6 +27,11 @@ public enum AutomationPreset: String, Codable, CaseIterable, Comparable, Hashabl
 	/// What a profile uses until the person chooses.
 	public static let `default`: Self = .standard
 
+	/// Whether a profile's preset is also a ceiling for a grant set by hand (DEV-1428). The one
+	/// switch for it: `AutomationPreferences.grant(of:in:developerMode:)` is the only reader.
+	/// A client that follows the presets is capped either way, since that is what following is.
+	public static let capsHandMadeGrants: Bool = true
+
 	/// From the most careful to the least: each preset allows everything the one before it does
 	/// and asks no more often.
 	public static func < (lhs: Self, rhs: Self) -> Bool {
@@ -96,6 +101,23 @@ public struct AutomationPresetGrant: Equatable, Hashable, Sendable {
 
 	/// What a client that reaches no profile holds: the grant of a new client.
 	public static let none: Self = .init(capabilities: [], approvalPolicy: .alwaysAsk)
+
+	/// This grant under a ceiling: the classes both hold, and the more careful of the two
+	/// policies.
+	public func capped(by ceiling: Self) -> Self {
+		.init(
+			capabilities: capabilities.intersection(ceiling.capabilities),
+			approvalPolicy: approvalPolicy.moreCareful(than: ceiling.approvalPolicy)
+		)
+	}
+}
+
+extension AutomationApprovalPolicy {
+	/// The policy that asks more often of the two.
+	public func moreCareful(than other: Self) -> Self {
+		let order: [Self] = [.alwaysAsk, .destructiveOnly, .never]
+		return (order.firstIndex(of: self) ?? 0) <= (order.firstIndex(of: other) ?? 0) ? self : other
+	}
 }
 
 /// One profile's own preset, in place of the one for all profiles.
@@ -154,19 +176,122 @@ extension AutomationPreferences {
 		if let override { profilePresets.append(.init(profileID: profileID, preset: override)) }
 	}
 
-	/// The preset a client with these scopes follows: the most careful one among the profiles
-	/// the scopes are in, so reaching one profile never brings more than another allows. Nil
-	/// without a scope.
-	public func preset(following scopes: [AutomationScope]) -> AutomationPreset? {
-		Set(scopes.map(\.profileID)).map { preset(for: $0) }.min()
+	/// The widest preset among the profiles these scopes are in, or nil without a scope. It is
+	/// what a client that follows the presets stores as its own grant: everything it may do in
+	/// some profile. What it may do in one profile is `grant(of:in:developerMode:)`.
+	public func widestPreset(reaching scopes: [AutomationScope]) -> AutomationPreset? {
+		Set(scopes.map(\.profileID)).map { preset(for: $0) }.max()
 	}
 
-	/// What a client that follows the presets holds with these scopes.
+	/// What a client that follows the presets stores with these scopes.
 	public func presetGrant(
 		following scopes: [AutomationScope],
 		developerMode: Bool
 	) -> AutomationPresetGrant {
-		preset(following: scopes)?.grant(developerMode: developerMode) ?? .none
+		widestPreset(reaching: scopes)?.grant(developerMode: developerMode) ?? .none
+	}
+
+	/// What a profile allows any client at most: its preset, or the one for all profiles.
+	public func ceiling(
+		for profileID: Profile.ID,
+		developerMode: Bool
+	) -> AutomationPresetGrant {
+		preset(for: profileID).grant(developerMode: developerMode)
+	}
+
+	/// What a client may do in these profiles at once (DEV-1428): its own stored grant under
+	/// each profile's ceiling. This is the one resolver every check goes through.
+	///
+	/// - One profile: the profile the thing acted on is in.
+	/// - Several: an action that touches them all, such as a move or a batch, which each must
+	///   allow.
+	/// - None: something app-wide that names no profile, such as the inventory, app settings or
+	///   creating a profile. It gets the most careful result among the profiles the client's
+	///   scopes reach, and the preset for all profiles when it reaches none.
+	public func grant(
+		of client: AutomationClient,
+		in profiles: Set<Profile.ID>,
+		developerMode: Bool
+	) -> AutomationPresetGrant {
+		let own = AutomationPresetGrant(capabilities: client.capabilities, approvalPolicy: client.approvalPolicy)
+		guard client.followsPresets || AutomationPreset.capsHandMadeGrants else { return own }
+
+		let profiles: Set<Profile.ID> = profiles.isEmpty ? Set(client.scopes.map(\.profileID)) : profiles
+		guard !profiles.isEmpty else { return own.capped(by: preset.grant(developerMode: developerMode)) }
+		return profiles.reduce(own) { $0.capped(by: ceiling(for: $1, developerMode: developerMode)) }
+	}
+
+	/// The client as the checks of an action in these profiles see it: the same client, holding
+	/// `grant(of:in:developerMode:)`. Its scopes, revision and identity are untouched.
+	public func client(
+		_ client: AutomationClient,
+		in profiles: Set<Profile.ID>,
+		developerMode: Bool
+	) -> AutomationClient {
+		let grant = grant(of: client, in: profiles, developerMode: developerMode)
+		var client = client
+		client.capabilities = grant.capabilities
+		client.approvalPolicy = grant.approvalPolicy
+		return client
+	}
+
+	/// Everything the client may do in at least one profile it reaches: its own grant under the
+	/// widest of their ceilings. The tools it is offered come from this, so a tool shows when
+	/// some profile allows it, and a call against a profile that doesn't is refused there.
+	public func widestGrant(
+		of client: AutomationClient,
+		developerMode: Bool
+	) -> AutomationPresetGrant {
+		let own = AutomationPresetGrant(capabilities: client.capabilities, approvalPolicy: client.approvalPolicy)
+		guard client.followsPresets || AutomationPreset.capsHandMadeGrants else { return own }
+
+		let widest: AutomationPreset = widestPreset(reaching: client.scopes) ?? preset
+		return .init(
+			capabilities: own.capabilities.intersection(widest.capabilities(developerMode: developerMode)),
+			approvalPolicy: own.approvalPolicy
+		)
+	}
+
+	/// What the MCP helper lists tools from. Developer classes stay listed while the client
+	/// holds them, as before: the tools answer `developerModeRequired` while it is off.
+	public func grantSummary(for client: AutomationClient) -> AutomationGrantSummary {
+		var summary = AutomationGrantSummary(client)
+		summary.capabilities = widestGrant(of: client, developerMode: true).capabilities.sorted()
+		return summary
+	}
+
+	/// The reached profiles whose preset gives the client less than its own grant, with that
+	/// preset, in the order given. Settings names them in the client's row.
+	public func cappingProfiles(
+		of client: AutomationClient,
+		among profiles: [Profile.ID],
+		developerMode: Bool
+	) -> [AutomationProfilePreset] {
+		let own = AutomationPresetGrant(capabilities: client.capabilities, approvalPolicy: client.approvalPolicy)
+		let reached = Set(client.scopes.map(\.profileID))
+		return profiles.filter(reached.contains).compactMap { profileID in
+			grant(of: client, in: [profileID], developerMode: developerMode) == own
+			? nil
+			: .init(profileID: profileID, preset: preset(for: profileID))
+		}
+	}
+
+	/// Keeps every client set to reach all profiles holding a whole-profile scope for each of
+	/// `profiles`, so one created later is included, with a new grant revision when it gains one.
+	/// Private windows have no profile here and are never included.
+	public func reachingAllProfiles(
+		_ profiles: [Profile.ID],
+		makeID: () -> UUID = UUID.init
+	) -> Self {
+		var preferences = self
+		for index in preferences.clients.indices where preferences.clients[index].reachesAllProfiles {
+			let missing = profiles.filter { !preferences.clients[index].scopes.contains(.profile($0)) }
+			guard !missing.isEmpty else { continue }
+
+			preferences.clients[index].scopes.append(contentsOf: missing.map(AutomationScope.profile))
+			preferences.clients[index].grantRevision = makeID()
+		}
+		return preferences
 	}
 
 	/// Gives every client that follows the presets what they give now, with a new grant revision
@@ -187,5 +312,49 @@ extension AutomationPreferences {
 			preferences.clients[index].grantRevision = makeID()
 		}
 		return preferences
+	}
+}
+
+extension AutomationOperation {
+	/// Every tab, space, folder, profile, window, archived tab or download the operation names:
+	/// what it acts on and where it puts it. The profiles these are in decide which presets
+	/// apply (DEV-1428). Empty for an operation that names nothing, which is app-wide.
+	public var namedItemIDs: [UUID] {
+		switch self {
+		case .inventory, .data, .link:
+			return []
+
+		case let .command(command):
+			let optional: [UUID?] = [command.destinationID, command.sourceTabID, command.windowID]
+			return [command.targetID] + optional.compactMap(\.self) + (command.splitTabs ?? []).map(\.id)
+
+		case .capture, .inspect, .wait, .pdf, .findInPage, .dialog, .script, .click, .form, .scroll:
+			return pageTargets
+
+		case let .signIn(request):
+			return request.targetID.map { [$0] } ?? []
+
+		case let .load(request):
+			return [request.targetID]
+
+		case let .logs(request):
+			return [request.targetID]
+
+		case let .passwordSignIn(request):
+			return [request.targetID]
+
+		case let .media(request):
+			return request.targetID.map { [$0] } ?? []
+
+		case let .settings(request):
+			switch request.kind {
+			case let .read(_, profileID): return profileID.map { [$0] } ?? []
+			case let .testRoute(_, sourceSpaceID): return sourceSpaceID.map { [$0] } ?? []
+			case let .change(change): return change.edit.profileID.map { [$0] } ?? []
+			}
+
+		case let .batch(plan):
+			return plan.steps.flatMap(\.namedItemIDs)
+		}
 	}
 }

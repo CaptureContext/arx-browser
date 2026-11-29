@@ -455,6 +455,9 @@ public enum AutomationAction: Sendable {
 
 		/// Opens or closes a row of a client's Permitted context (DEV-1435). Grants nothing.
 		case contextExpanded(AutomationContextOutline.Node, Bool)
+
+		/// Gives a client every profile, ones created later included, or stops doing so (DEV-1428).
+		case clientAllProfiles(UUID, Bool)
 	}
 
 	@CasePathable
@@ -562,12 +565,12 @@ extension AppFeature.State {
 			!shouldQuit,
 			!checkingQuit
 		else { return .disabled }
-		let clients = automationPreferences.clients
 		guard
 			automation.sessions[request.sessionID] == request.clientID,
-			let client = clients.first(where: { $0.id == request.clientID }),
-			client.allows(request.operation.requiredCapabilities)
+			let client = automationClient(request.clientID, for: request.operation)
 		else { return .denied }
+		guard client.allows(request.operation.requiredCapabilities)
+		else { return automationDenial(request.clientID, for: request.operation) }
 
 		if client.isPaused { return .paused }
 		if automationPrivacyIsLocked, !request.operation.isSignInStatusOrCancel {
@@ -879,7 +882,7 @@ extension AppFeature.State {
 			!checkingQuit,
 			!automationPrivacyIsLocked,
 			automation.sessions[pending.request.sessionID] == pending.request.clientID,
-			let client = automationPreferences.clients.first(where: { $0.id == pending.request.clientID }),
+			let client = automationClient(pending.request.clientID, for: pending.request.operation),
 			client.grantRevision == pending.grantRevision,
 			!client.isPaused
 		else { return false }
@@ -912,13 +915,13 @@ extension AppFeature.State {
 			!shouldQuit,
 			!checkingQuit
 		else { return .disabled }
-		let clients = automationPreferences.clients
 		guard
 			automation.sessions[pending.request.sessionID] == pending.request.clientID,
-			let client = clients.first(where: { $0.id == pending.request.clientID }),
-			client.grantRevision == pending.grantRevision,
-			client.allows(pending.request.operation.requiredCapabilities)
+			let client = automationClient(pending.request.clientID, for: pending.request.operation),
+			client.grantRevision == pending.grantRevision
 		else { return .denied }
+		guard client.allows(pending.request.operation.requiredCapabilities)
+		else { return automationDenial(pending.request.clientID, for: pending.request.operation) }
 
 		if client.isPaused { return .paused }
 		if automationPrivacyIsLocked, !pending.request.operation.isSignInStatusOrCancel {

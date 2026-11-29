@@ -336,6 +336,22 @@ internal struct BrowserAutomation {
 				return .merge(state.applyAgentPresets(), state.saveWorkspace())
 			}
 
+			Pullback(\.automation.ui.clientAllProfiles) { state, value in
+				let (id, reaches) = value
+				guard
+					var client = state.automationPreferences.clients.first(where: { $0.id == id }),
+					client.reachesAllProfiles != reaches
+				else { return .none }
+
+				// The person's click is what reaches each profile. Turning it off keeps the profiles
+				// it had, as their own switches, and stops adding new ones.
+				if reaches {
+					let missing = state.workspace.profiles.map(\.id).filter { !client.scopes.contains(.profile($0)) }
+					client.scopes.append(contentsOf: missing.map(AutomationScope.profile))
+				}
+				return update(client, reachesAllProfiles: reaches, state: &state)
+			}
+
 			Pullback(\.automation.event.presetGrantsChanged) { state, ids in
 				// As after any grant change: in-flight requests and released references end.
 				var effects: [Effect<Action>] = []
@@ -426,8 +442,9 @@ internal struct BrowserAutomation {
 				}
 				pending.snapshots = snapshots
 				state.automation.pending[id] = pending
-				let clients = state.automationPreferences.clients
-				guard let client = clients.first(where: { $0.id == pending.request.clientID })
+				// Under the presets of the profiles the request acts in (DEV-1428): the approval
+				// policy below is the more careful of the client's own and theirs.
+				guard let client = state.automationClient(pending.request.clientID, for: pending.request.operation)
 				else { return .none }
 
 				switch pending.request.operation {
@@ -789,9 +806,11 @@ internal struct BrowserAutomation {
 	/// Only the client's preset menu starts or stops following, through `followsPresets`. An
 	/// edited copy never does, so one made before the client's grant became the person's own
 	/// can't put it back on the presets.
+	/// The same holds for reaching all profiles, which only its own switch sets.
 	private func update(
 		_ updated: AutomationClient,
 		followsPresets: Bool? = nil,
+		reachesAllProfiles: Bool? = nil,
 		state: inout State
 	) -> Effect<Action> {
 		let clients = state.automationPreferences.clients
@@ -806,6 +825,7 @@ internal struct BrowserAutomation {
 		let isChangedByHand = client.capabilities != existing.capabilities
 		|| client.approvalPolicy != existing.approvalPolicy
 		client.followsPresets = followsPresets ?? (existing.followsPresets && !isChangedByHand)
+		client.reachesAllProfiles = reachesAllProfiles ?? existing.reachesAllProfiles
 		if client.followsPresets {
 			let grant = state.automationPreferences.presetGrant(
 				following: client.scopes,
@@ -984,7 +1004,7 @@ internal struct BrowserAutomation {
 		case let .request(request):
 			guard
 				state.automation.pending.count < 16,
-				let client = state.automationPreferences.clients.first(where: { $0.id == request.clientID })
+				let client = state.automationClient(request.clientID, for: request.operation)
 			else { return .run { [control] _ in await control.respond(request.id, .failure(.denied)) } }
 
 
@@ -1255,6 +1275,11 @@ internal struct BrowserAutomation {
 			? (value.capturing ? "started" : "stopped")
 			: "\(value.console.count + value.network.count + value.requests.count) entries"
 		case let .link(value): outcome = value.outcome
+		// A preset's refusal names the profiles behind it, here only: the reply carries the code.
+		case .failure(.deniedByProfile):
+			let profiles = state.automationRefusingProfiles(pending.request.clientID, for: pending.request.operation)
+			outcome = ([AutomationFailure.deniedByProfile.rawValue] + profiles).joined(separator: " ")
+
 		case let .failure(error): outcome = error.rawValue
 		}
 

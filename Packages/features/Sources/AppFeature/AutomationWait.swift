@@ -74,12 +74,11 @@ extension BrowserAutomation {
 		observation: PageWaitObservation,
 		state: inout State
 	) -> Effect<Action> {
-		let clients = state.automationPreferences.clients
 		guard
 			let pending = state.automation.pending[requestID],
 			case let .wait(request) = pending.request.operation,
 			pending.waitTarget == observation.source.target,
-			let client = clients.first(where: { $0.id == pending.request.clientID })
+			let client = state.automationClient(pending.request.clientID, for: pending.request.operation)
 		else { return .none }
 
 		let snapshots = [observation.source.target.tabID: observation.snapshot]

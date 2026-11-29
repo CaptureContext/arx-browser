@@ -5,7 +5,7 @@ extension AgentSkill {
 	public static let text: String = #"""
 ---
 name: arx-browser
-version: 26
+version: 27
 description: Arx is the user's Chromium browser on this Mac, reached through the `arx` MCP server (tools named browser_*). Use it to read, search, screenshot or act on pages the user granted, to organize their tabs, folders, spaces and profiles, and to read or change Arx settings. Read this before the first browser_* call. It covers the inventory → snapshot → act loop, grants and approvals, error recovery, and handing sign-ins to the user.
 ---
 
@@ -130,6 +130,7 @@ The user grants **context** (profiles, spaces or single tabs) and **classes**:
 - If the user turned on the focused-tab shortcut, reading and organizing tools (their descriptions say so) take `"focused"` as both `targetID` and `expectedRevision` for "the tab I'm looking at". The result's `focusedTab` is that tab's ID. Page actions such as `browser_click` and `browser_type` don't take `"focused"`: pass that ID with its revision from the inventory.
 - Some clients, Claude Code among them, start with the core tools: inventory, tabs, inspect, read, wait, the page actions, dialogs, batches, `browser_run` and sign-in. When a tool this guide names is missing, call `browser_more_tools` with its group (`find`, `pdf`, `screenshots`, `pointer`, `upload`, `media`, `organize`, `history`, `downloads`, `links`, `settings`, `developer`, or `all`); your tool list updates by itself, and the result says which groups the grant doesn't cover.
 - A missing tool that `browser_more_tools` doesn't add, or `denied`, means the grant doesn't cover it. Say what you need and why ("Read page text for the Work space"), and ask the user to grant it in Arx. When they do, your tool list updates by itself; you stay connected.
+- **Each profile has its own permission preset**, the most any agent may do there, whatever your own access says. Your tool list shows a tool when at least one profile you can reach allows it. A call in a profile whose preset doesn't allow it fails with `deniedByProfile`: the target's `profileID` in the inventory names that profile, and the same call may work in another profile. History, downloads and archive lists leave out the profiles whose preset doesn't allow them. A call that names no profile (app settings, creating a profile, listing media) or that touches two profiles (a move, a batch across them) has to be allowed in every profile involved.
 - You can't grant yourself anything, approve your own setup or change assistant access through `browser_settings`.
 
 ## Approvals
@@ -159,6 +160,7 @@ The user chose when Arx asks before a change: every time, only for closing or re
 | `pageNotAnswering` | The page stopped answering (a tab's `sessionState` is `notAnswering`); Arx ended it and loaded it again. | Read the inventory and the page again; what your call did there is unknown, so check before repeating a change. |
 | `notInteractable`, `unsupportedControl`, `obscured` | The element can't take that action, or something covers it. | Pick another element; close the overlay; scroll. |
 | `denied` | Outside the grant. | Ask the user for that grant. |
+| `deniedByProfile` | Your grant covers it, and the permission preset of the target's profile doesn't. | Don't retry there. Tell the user which profile (the target's `profileID`); they can change its preset in Arx under Settings → Profiles → the profile → Agents. Another profile may allow the same call. |
 | `approvalDeclined` | The user said no. | Stop that action; tell them. |
 | `waitingForUser` | Arx is still asking the user; `asking` says what. | Tell the user, then call again with the same arguments and `operationID`. |
 | `paused` | The user pressed Stop on the page, or Pause in Settings. | Stop working. Tell the user, and wait until they resume you in Arx; don't retry. |

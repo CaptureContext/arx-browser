@@ -22,11 +22,18 @@ extension AppFeature.State {
 			return (value, url.host(percentEncoded: false))
 		}
 
+		// Each profile's own preset decides whether its items are listed (DEV-1428): a client that
+		// may search history in one profile and not in another gets the first one's.
+		let required = AutomationOperation.data(.init(kind: kind)).requiredCapabilities
+		func allows(_ profileID: Profile.ID) -> Bool {
+			automationClient(client, in: profileID).allows(required)
+		}
+
 		let items: [AutomationDataItem]
 		switch kind {
 		case .history:
 			items = workspace.profiles
-				.filter { AutomationAccess.permitsProfile($0.id, client: client) }
+				.filter { AutomationAccess.permitsProfile($0.id, client: client) && allows($0.id) }
 				.flatMap { profile in
 					(history.snapshots[profile.id]?.entries ?? []).map { entry in
 						let (url, host) = sanitized(entry.url)
@@ -48,6 +55,7 @@ extension AppFeature.State {
 				let spaceGranted = AutomationAccess.permitsSpace(entry.originalSpaceID, client: client, organization: workspace)
 				guard spaceGranted || AutomationAccess.permitsProfile(entry.tab.profileID, client: client)
 				else { return nil }
+				guard allows(entry.tab.profileID) else { return nil }
 
 				let (url, host) = sanitized(entry.tab.restoration.url)
 				return AutomationDataItem(
@@ -67,7 +75,8 @@ extension AppFeature.State {
 			items = downloads.queue.downloads.compactMap { download in
 				guard
 					!download.isPrivate,
-					AutomationAccess.permitsProfile(download.id.profileID, client: client)
+					AutomationAccess.permitsProfile(download.id.profileID, client: client),
+					allows(download.id.profileID)
 				else { return nil }
 
 				let (url, host) = sanitized(download.url)

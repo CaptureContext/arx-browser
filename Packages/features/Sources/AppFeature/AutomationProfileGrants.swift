@@ -1,0 +1,103 @@
+import BrowserCore
+import Foundation
+import MainFeature
+
+// Per-profile grants (DEV-1428). A client's stored grant is its own; what it may do in a profile
+// is that grant under the profile's preset. Every check of a request reads the client through
+// `automationClient(_:for:)`, which names the profiles the request acts in and hands back the
+// client holding what those profiles allow, so the checks themselves stay as they were.
+// `AutomationGrantLookupTests` fails for a check that reads a stored client directly.
+
+extension AppFeature.State {
+	/// The profile a named item is in: a tab, space, folder, profile, window, archived tab or
+	/// download. Nil for an ID that names none of them, such as one that is stale.
+	internal func automationProfile(ofItem id: UUID) -> Profile.ID? {
+		if let tab = workspace.tabs[id: .init(rawValue: id)] { return tab.profileID }
+		if let space = workspace.spaces[id: .init(rawValue: id)] { return space.profileID }
+		if let folder = workspace.folders[id: .init(rawValue: id)] {
+			return workspace.spaces[id: folder.spaceID]?.profileID
+		}
+		if let profile = workspace.profiles[id: .init(rawValue: id)] { return profile.id }
+		if let host = id == main.id ? main : windows[id: id] {
+			return workspace.spaces[id: host.sidebar.spaceID]?.profileID
+		}
+		if let entry = workspace.archive.first(where: { $0.id.rawValue == id }) { return entry.tab.profileID }
+		return downloads.queue.downloads.first { $0.id.automationID == id }?.id.profileID
+	}
+
+	/// The profiles an operation acts in. Empty for one that names no item, or none that
+	/// exists: it is then app-wide, and gets the most careful grant among the profiles the
+	/// client reaches.
+	///
+	/// App-wide today: the inventory, history, archive and download lists (their items are
+	/// filtered by each one's own profile instead), link tools, app preferences, Air Traffic
+	/// Control, search and keyboard shortcut settings, creating a profile, and listing media.
+	internal func automationProfiles(of operation: AutomationOperation) -> Set<Profile.ID> {
+		Set(operation.namedItemIDs.compactMap(automationProfile(ofItem:)))
+	}
+
+	/// The client as the checks of `operation` see it: holding its own grant under the presets
+	/// of the profiles the operation acts in. Nil for a client that no longer exists.
+	internal func automationClient(
+		_ id: UUID?,
+		for operation: AutomationOperation
+	) -> AutomationClient? {
+		guard let stored = automationPreferences.clients.first(where: { $0.id == id }) else { return nil }
+		if case .data = operation { return automationClientAnywhere(stored) }
+
+		return automationPreferences.client(
+			stored,
+			in: automationProfiles(of: operation),
+			developerMode: settings.general.developerModeEnabled
+		)
+	}
+
+	/// The client holding what it may do in at least one profile it reaches. Only for reads
+	/// that then filter their items by each item's own profile, with `automationClient(_:in:)`.
+	private func automationClientAnywhere(_ stored: AutomationClient) -> AutomationClient {
+		let grant = automationPreferences.widestGrant(
+			of: stored,
+			developerMode: settings.general.developerModeEnabled
+		)
+		var client = stored
+		client.capabilities = grant.capabilities
+		return client
+	}
+
+	/// The client as a check inside one profile sees it.
+	internal func automationClient(
+		_ client: AutomationClient,
+		in profileID: Profile.ID
+	) -> AutomationClient {
+		automationPreferences.client(
+			client,
+			in: [profileID],
+			developerMode: settings.general.developerModeEnabled
+		)
+	}
+
+	/// Why an operation the capped client may not run is refused: `deniedByProfile` when the
+	/// client's own grant covers it and a profile's preset doesn't, else `denied`.
+	internal func automationDenial(
+		_ clientID: UUID,
+		for operation: AutomationOperation
+	) -> AutomationFailure {
+		let stored = automationPreferences.clients.first { $0.id == clientID }
+		return stored?.allows(operation.requiredCapabilities) == true ? .deniedByProfile : .denied
+	}
+
+	/// The names of the profiles whose preset refuses the operation, for Arx's own activity list.
+	internal func automationRefusingProfiles(
+		_ clientID: UUID,
+		for operation: AutomationOperation
+	) -> [String] {
+		guard let stored = automationPreferences.clients.first(where: { $0.id == clientID }) else { return [] }
+
+		let named = automationProfiles(of: operation)
+		let profiles = named.isEmpty ? Set(stored.scopes.map(\.profileID)) : named
+		return workspace.profiles
+			.filter { profiles.contains($0.id) }
+			.filter { !automationClient(stored, in: $0.id).allows(operation.requiredCapabilities) }
+			.map(\.name)
+	}
+}
