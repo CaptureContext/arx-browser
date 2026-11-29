@@ -84,6 +84,7 @@ extension AppFeature.State {
 		for saved in additional {
 			var window = MainFeature.State(organization: workspace, spaceID: saved.activeSpaceID, id: saved.id)
 			window.commandBar.bangs = settings.bangs
+			window.waitingUpdate = waitingUpdateStage
 			window.sidebarWidth = newWindowSidebarWidth
 			window.sidebar.windowUndo = windowUndo
 			window.restore(saved, excluding: claimed.union(keptElsewhere(saved.id)))

@@ -122,6 +122,21 @@ internal struct UpdateButtonTests {
 		#expect(state.windows[id: UUID(9)]?.waitingUpdate == .readyToInstall)
 	}
 
+	/// Windows restored at launch, after the updater's first status, show it too.
+	@Test
+	internal func aRestoredWindowOpensWithTheWaitingUpdate() {
+		var state = Self.app()
+		state.windows.removeAll()
+		state.settings.updates.status = Self.found(.available)
+		state.settings.general.restoresWindowsAtStartup = true
+		let spaceID = state.main.sidebar.spaceID
+		state.$windowLayout.withLock {
+			$0.windowPresentations = [.init(id: UUID(20), activeSpaceID: spaceID, spaces: [])]
+		}
+		state.restoreWindowPresentations()
+		#expect(state.windows[id: UUID(20)]?.waitingUpdate == .available)
+	}
+
 	@Test
 	internal func nothingIsIdleUntilTheUpdaterStarts() {
 		#expect(AppUpdaterClient.Status?.none?.sidebarUpdateStage == nil)
