@@ -63,7 +63,7 @@ public struct SettingsView: View {
 	/// The built-in assistant's chat settings, supplied by the app, which owns the chats.
 	public let assistant: AnyView?
 
-	/// Settings › MCP' sections and pages, supplied by the app, which owns the MCP server and
+	/// Settings › MCP's sections and pages, supplied by the app, which owns the MCP server and
 	/// its clients (DEV-1435).
 	public let agents: SettingsAgents?
 
@@ -490,7 +490,10 @@ public struct SettingsView: View {
 				.padding(.bottom, 16)
 				.frame(maxWidth: .infinity)
 		}
-		.arxScrollBar(background: SettingsBarStyle.paneBarBackground) { subpageBar(page) }
+		.arxScrollBar(background: SettingsBarStyle.paneBarBackground) {
+			subpageBar(page)
+				.environment(\.settingsCanAddAgentClient, agents?.canAddClient ?? false)
+		}
 
 		// ← goes back once a row was opened from the keyboard, like ⌘[ on the Back tile. A field
 		// being edited keeps its arrows: the page's focus state stays true while a field inside

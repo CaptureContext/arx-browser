@@ -264,7 +264,10 @@ public struct SettingsFeature {
 		}
 
 		@CasePathable
-		public enum Delegate: Sendable {}
+		public enum Delegate: Sendable {
+			/// MCP › Clients' "+": the app opens Add Client's form (DEV-1435).
+			case addAgentClient
+		}
 
 		@CasePathable
 		public enum Observation: Equatable, Sendable {}
@@ -474,8 +477,9 @@ extension SettingsFeature.Action {
 			.advanced(.ui), .profileData(.ui):
 			true
 
-		// The site form's kept-loaded change, the person's as the form's own action was.
-		case .advanced(.delegate(.changeOrganization)):
+		// The site form's kept-loaded change, the person's as the form's own action was, and
+		// MCP › Clients' "+", the person's as the row it replaced.
+		case .advanced(.delegate(.changeOrganization)), .delegate(.addAgentClient):
 			true
 
 		default:
