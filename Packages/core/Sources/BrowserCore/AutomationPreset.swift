@@ -375,6 +375,44 @@ extension AutomationPreferences {
 	}
 }
 
+extension AutomationPreferences {
+	/// Moves preferences an earlier version saved to per-profile presets (DEV-1428) without
+	/// widening anyone. Before, a client that followed the presets held the most careful preset
+	/// among the profiles it reached, everywhere. Now it would hold each profile's own, which is
+	/// wider in the less careful ones. Each follower that would gain anywhere keeps exactly what it
+	/// held, as access of its own (Custom), until the person puts it back on From Settings.
+	/// Access set by hand only narrows, where a profile has its own preset, and stays as it is.
+	///
+	/// Returns the clients taken off the presets. Run once: it sets `presetsApplyPerProfile`.
+	public func migratingToPerProfilePresets(developerMode: Bool) -> (preferences: Self, keptAsTheyWere: [UUID]) {
+		guard !presetsApplyPerProfile else { return (self, []) }
+
+		var preferences = self
+		preferences.presetsApplyPerProfile = true
+		var kept: [UUID] = []
+		for index in preferences.clients.indices where preferences.clients[index].followsPresets {
+			let old = preferences.clients[index]
+			let before = AutomationPresetGrant(capabilities: old.capabilities, approvalPolicy: old.approvalPolicy)
+
+			// What it would hold now, in each profile it reaches.
+			var now = old
+			let grant = presetGrant(following: old.scopes, developerMode: developerMode)
+			now.capabilities = grant.capabilities
+			now.approvalPolicy = grant.approvalPolicy
+			let gains = Set(old.scopes.map(\.profileID)).contains { profileID in
+				let there = self.grant(of: now, in: [profileID], developerMode: developerMode)
+				return !there.capabilities.isSubset(of: before.capabilities)
+				|| there.approvalPolicy.moreCareful(than: before.approvalPolicy) != there.approvalPolicy
+			}
+			guard gains else { continue }
+
+			preferences.clients[index].followsPresets = false
+			kept.append(old.id)
+		}
+		return (preferences, kept)
+	}
+}
+
 extension [AutomationScope] {
 	/// These scopes with a whole-profile one for each of `profiles`. The space and tab scopes
 	/// those cover are dropped, as they add nothing, so the list stays within the 128 a client
@@ -406,7 +444,7 @@ extension AutomationOperation {
 			// command is app-wide and every reached profile must allow it.
 			if command.action == .createProfile { return [] }
 
-			let optional: [UUID?] = [command.destinationID, command.sourceTabID, command.windowID]
+			let optional: [UUID?] = [command.destinationID, command.sourceTabID, command.windowID, command.presentationID]
 			return [command.targetID] + optional.compactMap(\.self) + (command.splitTabs ?? []).map(\.id)
 
 		case .capture, .inspect, .wait, .pdf, .findInPage, .dialog, .script, .click, .form, .scroll:

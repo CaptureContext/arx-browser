@@ -315,6 +315,9 @@ internal struct AutomationRoutingTests {
 		expectNoDifference(responses.value, [])
 		expectNoDifference(store.automation.pending[request.id]?.awaitingApproval, true)
 		expectNoDifference(store.workspace.tabs.count, tabs)
+
+		// The reply is checked against the request as the agent sent it: it is in both profiles.
+		#expect(store.state.automationProfiles(of: request).isSuperset(of: [state.workspace.spaces[0].profileID, work.id]))
 	}
 
 	// MARK: - Fixture

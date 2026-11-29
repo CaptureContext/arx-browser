@@ -24,6 +24,11 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 	/// The profiles that have a preset of their own.
 	public var profilePresets: [AutomationProfilePreset]
 
+	/// Whether these preferences were saved since each profile's preset applies in that profile
+	/// alone (DEV-1428). False only for ones an earlier version saved, which
+	/// `migratingToPerProfilePresets` moves over once.
+	public var presetsApplyPerProfile: Bool
+
 	public init(
 		isEnabled: Bool = false,
 		clients: [AutomationClient] = [],
@@ -33,7 +38,8 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 		assistantClients: [AssistantAutomationClient] = [],
 		agentTabCleanup: AgentTabCleanup = .default,
 		preset: AutomationPreset = .default,
-		profilePresets: [AutomationProfilePreset] = []
+		profilePresets: [AutomationProfilePreset] = [],
+		presetsApplyPerProfile: Bool = true
 	) {
 		self.isEnabled = isEnabled
 		self.clients = clients
@@ -44,6 +50,7 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 		self.agentTabCleanup = agentTabCleanup
 		self.preset = preset
 		self.profilePresets = profilePresets
+		self.presetsApplyPerProfile = presetsApplyPerProfile
 	}
 
 	public init(from decoder: any Decoder) throws {
@@ -62,13 +69,16 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 			// back to the default, and a profile's own falls back to the one for all profiles.
 			preset: (try? values.decodeIfPresent(AutomationPreset.self, forKey: .preset)) ?? .default,
 			profilePresets: (try? values.decodeIfPresent([LossyProfilePreset].self, forKey: .profilePresets))?
-				.compactMap(\.value) ?? []
+				.compactMap(\.value) ?? [],
+
+			// Saved before it existed: an earlier version's, which migrates once.
+			presetsApplyPerProfile: (try? values.decodeIfPresent(Bool.self, forKey: .presetsApplyPerProfile)) ?? false
 		)
 	}
 
 	private enum CodingKeys: String, CodingKey {
 		case isEnabled, clients, authenticationLockID, authenticationTransitionID, agentSignInSites, assistantClients
-		case agentTabCleanup, preset, profilePresets
+		case agentTabCleanup, preset, profilePresets, presetsApplyPerProfile
 	}
 
 	/// A profile's preset that decodes to nothing when this version doesn't know it.

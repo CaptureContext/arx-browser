@@ -565,6 +565,48 @@ internal struct AutomationPresetTests {
 		)
 	}
 
+	/// Preferences an earlier version saved move to per-profile presets without widening anyone:
+	/// a follower that would gain in a less careful profile keeps exactly what it held, as its
+	/// own access; one that wouldn't keeps following. Fresh preferences never migrate.
+	@Test
+	internal func updatingFromAnEarlierVersionWidensNoClient() throws {
+		// Saved by a version where a follower held the most careful preset it reached.
+		var saved = AutomationPreferences(
+			clients: [
+				Self.client(1, following: true, AutomationPreset.readOnly.grant(developerMode: false), scopes: [.profile(Self.personal), .profile(Self.work)]),
+				Self.client(2, following: true, AutomationPreset.full.grant(developerMode: false), scopes: [.profile(Self.personal)]),
+				Self.client(3, following: false, AutomationPreset.full.grant(developerMode: false), scopes: [.profile(Self.work)]),
+			],
+			preset: .full
+		)
+		saved.setPresetOverride(.readOnly, for: Self.work)
+		var object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(saved)) as? [String: Any])
+		object["presetsApplyPerProfile"] = nil
+		let decoded = try JSONDecoder().decode(AutomationPreferences.self, from: JSONSerialization.data(withJSONObject: object))
+		#expect(!decoded.presetsApplyPerProfile)
+
+		let (migrated, kept) = decoded.migratingToPerProfilePresets(developerMode: false)
+		expectNoDifference(kept, [id(1)])
+		#expect(migrated.presetsApplyPerProfile)
+
+		// The first keeps Read only everywhere, as its own; the others are as they were.
+		#expect(!migrated.clients[0].followsPresets)
+		expectNoDifference(migrated.clients[0].capabilities, decoded.clients[0].capabilities)
+		expectNoDifference(migrated.clients[0].grantRevision, decoded.clients[0].grantRevision)
+		for profile in [Self.personal, Self.work] {
+			expectNoDifference(
+				migrated.grant(of: migrated.clients[0], in: [profile], developerMode: false),
+				AutomationPreset.readOnly.grant(developerMode: false)
+			)
+		}
+		expectNoDifference(Array(migrated.clients[1...]), Array(decoded.clients[1...]))
+
+		// Once only, and never for preferences this version made.
+		expectNoDifference(migrated.migratingToPerProfilePresets(developerMode: false).preferences, migrated)
+		#expect(AutomationPreferences().presetsApplyPerProfile)
+		#expect(try JSONDecoder().decode(AutomationPreferences.self, from: JSONEncoder().encode(migrated)).presetsApplyPerProfile)
+	}
+
 	private static let work: Profile.ID = .init(rawValue: id(10))
 	private static let personal: Profile.ID = .init(rawValue: id(11))
 

@@ -96,6 +96,16 @@ extension AppFeature.State {
 	/// new grant revision would otherwise refuse that request, such as the one that just created
 	/// the profile.
 	internal mutating func reconcileAgentProfiles() -> Effect<AppFeature.Action> {
+		// Once, for preferences an earlier version saved (DEV-1428): no client gains access from
+		// the update. Before anything else reconciles the clients that follow the presets.
+		if !automationPreferences.presetsApplyPerProfile {
+			let migrated = automationPreferences.migratingToPerProfilePresets(
+				developerMode: settings.general.developerModeEnabled
+			)
+			automationPreferences = migrated.preferences
+			return .merge(saveWorkspace(), reconcileAgentProfiles())
+		}
+
 		let clients = automationPreferences.clients
 		guard clients.contains(where: { $0.followsPresets || $0.reachesAllProfiles }) else { return .none }
 

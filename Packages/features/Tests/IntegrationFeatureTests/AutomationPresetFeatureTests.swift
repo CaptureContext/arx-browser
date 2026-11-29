@@ -370,6 +370,27 @@ internal struct AutomationPresetFeatureTests {
 		#expect(stored.mutationGrantUntil == nil)
 	}
 
+	/// The first launch after updating from a version where a follower held the most careful
+	/// preset it reached: it keeps that, as its own, instead of gaining Full in Personal.
+	@Test
+	internal func theFirstLaunchAfterUpdatingGivesNoClientMoreThanBefore() async throws {
+		let follower = client(1, following: true, scopes: [.profile(personal), .profile(work)]).resolved(.readOnly)
+		var state = state(clients: [follower], preset: .full)
+		state.automationPreferences.setPresetOverride(.readOnly, for: work)
+		state.automationPreferences.presetsApplyPerProfile = false
+		withDependencies {
+			$0.uuid = .incrementing
+			$0.date.now = Date(timeIntervalSince1970: 100)
+		} operation: {
+			_ = state.reconcileAgentProfiles()
+		}
+		let stored = state.automationPreferences.clients[0]
+		#expect(state.automationPreferences.presetsApplyPerProfile)
+		#expect(!stored.followsPresets)
+		expectNoDifference(stored.capabilities, Self.reading)
+		expectNoDifference(state.automationClient(stored, in: personal).capabilities, Self.reading)
+	}
+
 	/// A 15-minute pass was given under the old presets: a profile it reached getting more
 	/// careful ends it, as Stop does, and a change that leaves its profiles as they were doesn't.
 	@Test

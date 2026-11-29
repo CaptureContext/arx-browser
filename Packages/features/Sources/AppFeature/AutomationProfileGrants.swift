@@ -23,6 +23,7 @@ extension AppFeature.State {
 			return workspace.spaces[id: host.sidebar.spaceID]?.profileID
 		}
 		if let entry = workspace.archive.first(where: { $0.id.rawValue == id }) { return entry.tab.profileID }
+		if let handle = automation.hostHandles[id] { return handle.profileID }
 		return downloads.queue.downloads.first { $0.id.automationID == id }?.id.profileID
 	}
 
@@ -48,11 +49,49 @@ extension AppFeature.State {
 	/// The profiles a request acts in: where its items are now, and where they were when it
 	/// arrived. Both must allow it, so a target that has since gone, such as a tab the request
 	/// closed, keeps its profile, and a request routed into another profile needs that one too.
+	///
+	/// Fail-safe: an item it names that can't be placed in a profile (stale, private, or a kind
+	/// the resolver doesn't know) never narrows the set to the items it can place. Without a
+	/// binding from its arrival, such a request is also in every profile the client reaches, so
+	/// it gets the most careful grant among them, never the widest.
 	internal func automationProfiles(of request: AutomationRequest) -> Set<Profile.ID> {
-		let bound = automation.requestProfiles
-			.last { $0.requestID == request.id && $0.clientID == request.clientID }?
-			.profiles ?? []
-		return automationProfiles(of: request.operation).union(bound)
+		let binding = automation.requestProfiles
+			.last { $0.requestID == request.id && $0.clientID == request.clientID }
+		let current = automationProfiles(of: request.operation)
+		if let binding { return current.union(binding.profiles) }
+		guard automationNamesAnUnplacedItem(request.operation) else { return current }
+
+		let reached = automationPreferences.clients
+			.first { $0.id == request.clientID }
+			.map { Set($0.scopes.map(\.profileID)) } ?? []
+		return current.union(reached)
+	}
+
+	/// Whether the operation names an item no profile holds now.
+	internal func automationNamesAnUnplacedItem(_ operation: AutomationOperation) -> Bool {
+		if
+			case let .signIn(request) = operation,
+			request.targetID == nil,
+			automation.signIn.records[request.operationID] != nil
+		{
+			return false
+		}
+		return operation.namedItemIDs.contains { automationProfile(ofItem: $0) == nil }
+	}
+
+	/// Adds profiles a pending request has come to act in, such as the space routing chose, to
+	/// what it was bound to as it arrived: its reply and every later check need them all.
+	internal mutating func extendAutomationProfiles(
+		of request: AutomationRequest,
+		with profiles: Set<Profile.ID>
+	) {
+		let bound = automationProfiles(of: request)
+		unbindAutomationProfiles(of: request.id)
+		automation.requestProfiles.append(.init(
+			requestID: request.id,
+			clientID: request.clientID,
+			profiles: bound.union(profiles)
+		))
 	}
 
 	/// Remembers the profiles a request acts in as it arrives, in place of anything bound to its
@@ -60,7 +99,7 @@ extension AppFeature.State {
 	/// while its request is pending or its reply unreleased; past 64, the oldest of the others go.
 	internal mutating func bindAutomationProfiles(of request: AutomationRequest) {
 		unbindAutomationProfiles(of: request.id)
-		let profiles = automationProfiles(of: request.operation)
+		let profiles = automationProfiles(of: request)
 		guard !profiles.isEmpty else { return }
 
 		automation.requestProfiles.append(.init(requestID: request.id, clientID: request.clientID, profiles: profiles))

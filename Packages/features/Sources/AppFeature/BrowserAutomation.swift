@@ -436,6 +436,10 @@ internal struct BrowserAutomation {
 						// A batch approved this step where it was (DEV-1428). Routed into a profile it
 						// wasn't in, it is decided again under both presets, as a request on its own is.
 						let destination = state.automationProfiles(of: pending.request.operation)
+
+						// The reply is checked against the request as the agent sent it, so the
+						// routed profile joins its binding: never fewer profiles than it acts in.
+						state.extendAutomationProfiles(of: pending.request, with: destination)
 						if pending.batchAskedUser != nil, !destination.isSubset(of: source) {
 							pending.approved = false
 							pending.approvalExpiresAt = nil
