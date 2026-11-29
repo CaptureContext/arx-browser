@@ -49,6 +49,9 @@ internal struct KeyboardCommandTests {
 		await store.send(.shortcuts(.ui(.resetKeyboardShortcut(.newTab)))) {
 			$0.shortcuts.shortcutConflict = .init(command: .newTab, shortcut: .init(key: "t"))
 			$0.shortcuts.shortcutConflictResets = true
+
+			// The panel shows the command, so the question is asked there (DEV-1416).
+			$0.shortcuts.selectedCommand = .newTab
 		}
 		expectNoDifference(store.state.keyboardShortcuts, bindings)
 		await store.send(.shortcuts(.ui(.recordKeyboardShortcut(.newTab)))) {
