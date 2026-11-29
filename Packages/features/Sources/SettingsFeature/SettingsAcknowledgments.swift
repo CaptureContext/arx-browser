@@ -46,6 +46,9 @@ extension SettingsAcknowledgment {
 		/// Ardia's colour mark, the same in both appearances.
 		case ardia
 
+		/// Chromium's site icon, its logo on a white square.
+		case chromium
+
 		/// Craft's one-colour mark, drawn in the label colour of each appearance.
 		case craft
 
@@ -68,6 +71,7 @@ extension SettingsAcknowledgment {
 			switch self {
 			case .arc: .resource(decorative: .acknowledgment.arc)
 			case .ardia: .resource(decorative: .acknowledgment.ardia)
+			case .chromium: .resource(decorative: .acknowledgment.chromium)
 			case .craft: .resource(decorative: .acknowledgment.craft)
 			case .helium: .resource(decorative: .acknowledgment.helium)
 			case .raycast: .resource(decorative: .acknowledgment.raycast)
@@ -81,7 +85,7 @@ extension SettingsAcknowledgment {
 		/// inside with the tile's padding.
 		internal var fillsTile: Bool {
 			switch self {
-			case .pointFree: true
+			case .pointFree, .chromium: true
 			case .arc, .ardia, .craft, .helium, .raycast, .yab, .orbit: false
 			}
 		}
@@ -90,7 +94,7 @@ extension SettingsAcknowledgment {
 		internal var interpolation: Image.Interpolation {
 			switch self {
 			case .orbit: .none
-			case .arc, .ardia, .craft, .helium, .raycast, .pointFree, .yab: .high
+			case .arc, .ardia, .chromium, .craft, .helium, .raycast, .pointFree, .yab: .high
 			}
 		}
 	}
@@ -200,7 +204,8 @@ extension SettingsAcknowledgment {
 			id: "chromium",
 			name: String.localized(.appUI.settings.acknowledgments.chromium.name),
 			reason: String.localized(.appUI.settings.acknowledgments.chromium.reason),
-			url: URL(string: "https://www.chromium.org")!
+			url: URL(string: "https://www.chromium.org")!,
+			logo: .chromium
 		)
 	}
 
