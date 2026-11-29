@@ -97,14 +97,19 @@ public struct ChatPanelView: View {
 
 		// The ground an empty page has, so the panel and an empty page beside it read as one
 		// surface: the window showing through, as far as the window material's Empty page says.
+		// A chat tab sits in a page card, which draws that ground and the border itself.
 		.background {
-			BrowserEmptyPageGround()
-			.clipShape(.rect(cornerRadius: ChatMetrics.cornerRadius, style: .continuous))
-			.shadow(color: .black.opacity(0.08), radius: 6, y: 2)
+			if placement.kind != .tab {
+				BrowserEmptyPageGround()
+					.clipShape(.rect(cornerRadius: ChatMetrics.cornerRadius, style: .continuous))
+					.shadow(color: .black.opacity(0.08), radius: 6, y: 2)
+			}
 		}
 		.overlay {
-			RoundedRectangle(cornerRadius: ChatMetrics.cornerRadius, style: .continuous)
-				.strokeBorder(BrowserTheme.pageBorder, lineWidth: BrowserMetrics.PageCard.borderWidth)
+			if placement.kind != .tab {
+				RoundedRectangle(cornerRadius: ChatMetrics.cornerRadius, style: .continuous)
+					.strokeBorder(BrowserTheme.pageBorder, lineWidth: BrowserMetrics.PageCard.borderWidth)
+			}
 		}
 		.task { store.send(.ui(.task)) }
 		.onKeyPress(.escape, phases: .down) { press in

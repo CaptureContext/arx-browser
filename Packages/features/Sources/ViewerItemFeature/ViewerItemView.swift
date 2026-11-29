@@ -63,7 +63,10 @@ public struct ViewerItemView: View {
 			BrowserPageGround()
 			if let tab = store.tab, tab.isChat {
 				if let chatTab {
+					// A chat tab is see-through, as an empty page's card is: the card's ground
+					// is the only thing under the chat.
 					chatTab.content(tab)
+						.preference(key: BrowserPageSeeThroughKey.self, value: true)
 				}
 			} else if let tab = store.tab {
 				BrowserSurface(
