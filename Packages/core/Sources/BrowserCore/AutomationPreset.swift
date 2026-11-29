@@ -275,6 +275,21 @@ extension AutomationPreferences {
 		)
 	}
 
+	/// What the client may do in each profile it reaches, and app-wide. When this changes, what
+	/// was approved or released under the old value no longer stands, whether or not the stored
+	/// grant changed: a profile's preset can get more careful under a client that stays as wide
+	/// elsewhere.
+	public func grantsByProfile(
+		of client: AutomationClient,
+		developerMode: Bool
+	) -> [Profile.ID?: AutomationPresetGrant] {
+		var grants: [Profile.ID?: AutomationPresetGrant] = [nil: grant(of: client, in: [], developerMode: developerMode)]
+		for profileID in Set(client.scopes.map(\.profileID)) {
+			grants[profileID] = grant(of: client, in: [profileID], developerMode: developerMode)
+		}
+		return grants
+	}
+
 	/// What the MCP helper lists tools from. Developer classes stay listed while the client
 	/// holds them, as before: the tools answer `developerModeRequired` while it is off.
 	public func grantSummary(for client: AutomationClient) -> AutomationGrantSummary {
@@ -350,6 +365,10 @@ extension AutomationOperation {
 			return []
 
 		case let .command(command):
+			// A new profile is in none of the existing ones: its target only stands in, so the
+			// command is app-wide and every reached profile must allow it.
+			if command.action == .createProfile { return [] }
+
 			let optional: [UUID?] = [command.destinationID, command.sourceTabID, command.windowID]
 			return [command.targetID] + optional.compactMap(\.self) + (command.splitTabs ?? []).map(\.id)
 

@@ -298,15 +298,17 @@ internal struct BrowserAutomation {
 
 			Pullback(\.automation.ui.preset) { state, preset in
 				guard state.automationPreferences.preset != preset else { return .none }
+				let previous = state.automationPreferences
 				state.automationPreferences.preset = preset
-				return .merge(state.applyAgentPresets(), state.saveWorkspace())
+				return .merge(state.applyAgentPresets(since: previous), state.saveWorkspace())
 			}
 
 			Pullback(\.automation.ui.profilePreset) { state, value in
 				let (profileID, preset) = value
 				guard state.automationPreferences.presetOverride(for: profileID) != preset else { return .none }
+				let previous = state.automationPreferences
 				state.automationPreferences.setPresetOverride(preset, for: profileID)
-				return .merge(state.applyAgentPresets(), state.saveWorkspace())
+				return .merge(state.applyAgentPresets(since: previous), state.saveWorkspace())
 			}
 
 			Pullback(\.automation.ui.clientPreset) { state, value in

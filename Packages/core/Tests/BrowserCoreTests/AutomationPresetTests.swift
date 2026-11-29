@@ -361,6 +361,16 @@ internal struct AutomationPresetTests {
 		))
 		expectNoDifference(move.namedItemIDs, [id(2), id(3)])
 		expectNoDifference(AutomationOperation.click(Self.target).namedItemIDs, [id(31)])
+
+		// A new profile is in none of the existing ones, whichever it names: app-wide.
+		let create = AutomationOperation.command(.init(
+			operationID: id(1),
+			action: .createProfile,
+			targetID: id(2),
+			expectedRevision: revision,
+			name: "New"
+		))
+		expectNoDifference(create.namedItemIDs, [])
 		expectNoDifference(AutomationOperation.inventory(cursor: nil, limit: 1).namedItemIDs, [])
 		expectNoDifference(AutomationOperation.data(.init(kind: .history)).namedItemIDs, [])
 		expectNoDifference(

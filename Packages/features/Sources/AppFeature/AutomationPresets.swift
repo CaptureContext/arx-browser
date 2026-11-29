@@ -11,14 +11,37 @@ import _ComposableArchitecture
 extension AppFeature.State {
 	/// Gives every client that follows the presets what they give now. The clients that changed
 	/// get a new grant revision at once, and the event ends what was bound to the old one.
-	internal mutating func applyAgentPresets() -> Effect<AppFeature.Action> {
+	///
+	/// `previous` and `developerModeWas` are the presets and developer mode before the change
+	/// that led here. A client whose stored grant stays the same can still get less in one
+	/// profile, a hand-made grant included; it gets a new revision too, so an approval given
+	/// under the old preset doesn't run under the new one.
+	internal mutating func applyAgentPresets(
+		since previous: AutomationPreferences? = nil,
+		developerModeWas: Bool? = nil
+	) -> Effect<AppFeature.Action> {
 		@Dependency(\.uuid)
 		var uuid
 
 		// A client given all profiles gets its scope for a new one first, then its grant.
-		let updated: AutomationPreferences = automationPreferences
+		var updated: AutomationPreferences = automationPreferences
 			.reachingAllProfiles(workspace.profiles.map(\.id), makeID: { uuid() })
 			.applyingPresets(developerMode: settings.general.developerModeEnabled, makeID: { uuid() })
+		let before: AutomationPreferences = previous ?? automationPreferences
+		for index in updated.clients.indices {
+			let client = updated.clients[index]
+			guard
+				let old = before.clients.first(where: { $0.id == client.id }),
+				client.grantRevision == old.grantRevision
+			else { continue }
+
+			let was = before.grantsByProfile(
+				of: old,
+				developerMode: developerModeWas ?? settings.general.developerModeEnabled
+			)
+			let now = updated.grantsByProfile(of: client, developerMode: settings.general.developerModeEnabled)
+			if was != now { updated.clients[index].grantRevision = uuid() }
+		}
 		let changed: [UUID] = zip(automationPreferences.clients, updated.clients)
 			.filter { $0.grantRevision != $1.grantRevision }
 			.map(\.0.id)
@@ -32,7 +55,7 @@ extension AppFeature.State {
 	/// turning it on or off gives the clients that follow them a new grant.
 	internal mutating func reconcileAgentPresetsWithDeveloperMode() -> Effect<AppFeature.Action> {
 		guard main.developerModeEnabled != settings.general.developerModeEnabled else { return .none }
-		return applyAgentPresets()
+		return applyAgentPresets(developerModeWas: main.developerModeEnabled)
 	}
 
 	/// A profile created after a client was given all profiles is one of them: the client gets

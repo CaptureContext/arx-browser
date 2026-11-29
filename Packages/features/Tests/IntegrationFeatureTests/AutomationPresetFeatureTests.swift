@@ -236,12 +236,61 @@ internal struct AutomationPresetFeatureTests {
 		expectNoDifference(store.automation.pending[asked.id]?.awaitingApproval, true)
 		expectNoDifference(store.workspace.folders.count, 1)
 
-		// Lowering Work to Read only refuses it, and the stored grant is still what was set by hand.
+		// Lowering Work to Read only ends the request that was waiting under the old preset, so
+		// approving it afterwards runs nothing.
 		await store.send(.automation(.ui(.profilePreset(work, .readOnly)))).finish()
+		expectNoDifference(responses.value.last, .failure(.denied))
+		#expect(store.automation.pending[asked.id] == nil)
 		await store.send(.automation(.ui(.approve(asked.id)))).finish()
+		expectNoDifference(store.workspace.folders.count, 1)
+
+		// Asked again, it is refused by the profile, and the stored grant is still what was set by hand.
+		let stored = store.automationPreferences.clients[0]
+		let refused = try request(.createFolder, in: workSpace, agent: stored, session: session, store: store)
+		await store.send(.automation(.event(.host(.request(refused))))).finish()
 		expectNoDifference(responses.value.last, .failure(.deniedByProfile))
 		expectNoDifference(store.workspace.folders.count, 1)
-		expectNoDifference(store.automationPreferences.clients[0], agent)
+		expectNoDifference(stored.capabilities, agent.capabilities)
+		expectNoDifference(stored.approvalPolicy, agent.approvalPolicy)
+		#expect(!stored.followsPresets)
+	}
+
+	/// A profile's preset getting more careful ends what was approved under the old one, for a
+	/// client whose stored grant doesn't change too: one that stays as wide elsewhere, and one
+	/// whose grant was set by hand.
+	@Test
+	internal func aMoreCarefulProfileEndsWhatWasApprovedUnderTheOldPreset() async throws {
+		let follower = client(1, following: true, scopes: [.profile(personal), .profile(work)]).resolved(.full)
+		let handMade = client(2, capabilities: Self.everything, policy: .never, scopes: [.profile(work)])
+		let elsewhere = client(3, capabilities: Self.everything, policy: .never, scopes: [.profile(personal)])
+		let store = store(clients: [follower, handMade, elsewhere], preset: .full)
+
+		await store.send(.automation(.ui(.profilePreset(work, .askFirst))))
+		await store.receive(\.automation.event.presetGrantsChanged, [follower.id, handMade.id])
+		await store.finish()
+		let clients = store.state.automationPreferences.clients
+
+		// Both keep their stored grant, and get a new revision: nothing bound to the old one runs.
+		expectNoDifference(clients[0].capabilities, follower.capabilities)
+		expectNoDifference(clients[0].approvalPolicy, .never)
+		#expect(clients[0].grantRevision != follower.grantRevision)
+		expectNoDifference(clients[1].capabilities, handMade.capabilities)
+		#expect(clients[1].grantRevision != handMade.grantRevision)
+
+		// The client that doesn't reach Work is left alone.
+		expectNoDifference(clients[2], elsewhere)
+
+		// Creating a profile names an existing one and is still app-wide: the careful one decides.
+		let create = AutomationOperation.command(.init(
+			operationID: UUID(1),
+			action: .createProfile,
+			targetID: personal.rawValue,
+			expectedRevision: String(repeating: "a", count: 64),
+			name: "New"
+		))
+		expectNoDifference(store.state.automationProfiles(of: create), [])
+		let seen = try #require(store.state.automationClient(follower.id, for: create))
+		#expect(!seen.capabilities.contains(.browserAdmin))
 	}
 
 	@Test
