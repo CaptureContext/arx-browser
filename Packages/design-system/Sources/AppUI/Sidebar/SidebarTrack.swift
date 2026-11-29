@@ -715,7 +715,9 @@ internal final class SidebarTrackDriver: NSObject {
 	internal struct Handlers {
 		internal var isEnabled: Bool
 		internal var reduceMotion: Bool
-		internal var progressChanged: (CGFloat) -> Void
+
+		/// The Library's progress, on every frame it moves, and whether the track is at rest.
+		internal var progressChanged: (_ progress: CGFloat, _ isAtRest: Bool) -> Void
 
 		/// Where the track came to rest, once the spring has settled there.
 		internal var committed: (_ isLibraryOpen: Bool, _ spaceIndex: Int) -> Void
@@ -737,7 +739,7 @@ internal final class SidebarTrackDriver: NSObject {
 		internal init(
 			isEnabled: Bool,
 			reduceMotion: Bool,
-			progressChanged: @escaping (CGFloat) -> Void,
+			progressChanged: @escaping (_ progress: CGFloat, _ isAtRest: Bool) -> Void,
 			committed: @escaping (_ isLibraryOpen: Bool, _ spaceIndex: Int) -> Void,
 			tracked: @escaping (SidebarTrack) -> Void = { _ in },
 			landing: @escaping (SidebarTrack.Stop?) -> Void = { _ in },
@@ -914,6 +916,12 @@ internal final class SidebarTrackDriver: NSObject {
 
 	/// Whether neither fingers nor the spring are moving the track.
 	internal var isAtRest: Bool { !isTracking && link == nil }
+
+	/// How much of the sidebar shows, from its leading edge: the spaces' width with the Library
+	/// shut, the Library's open, and between them as far as the slide has gone.
+	internal var visibleWidth: CGFloat {
+		track.pageWidth + (track.libraryWidth - track.pageWidth) * track.libraryProgress
+	}
 
 	internal init(track: SidebarTrack) {
 		self.track = track
@@ -1174,6 +1182,7 @@ internal final class SidebarTrackDriver: NSObject {
 	}
 
 	internal func viewLeftWindow() {
+		isTracking = false
 		if holdsLanding {
 			holdsLanding = false
 			handlers?.landing(nil)
@@ -1181,7 +1190,7 @@ internal final class SidebarTrackDriver: NSObject {
 		stopLink()
 		track.finish()
 		rested()
-		publish()
+		publish(isAtRest: true)
 		flushPendingStop()
 	}
 
@@ -1230,10 +1239,12 @@ internal final class SidebarTrackDriver: NSObject {
 		}
 		let isMoving = track.advance(to: target)
 		hasPublishedLanding = true
-		publish()
-		guard !isMoving else { return }
+		guard !isMoving else { return publish() }
 		stopLink()
 		rested()
+
+		// At rest, so the Library's slide reaches its end (`SidebarLibraryMotion.phase`).
+		publish()
 
 		// After the landed frame is drawn, which the commit's work would otherwise hold back.
 		RunLoop.main.perform { [weak self] in
@@ -1254,8 +1265,8 @@ internal final class SidebarTrackDriver: NSObject {
 		eachSurface { $0.rest(at: track.spacesPosition) }
 	}
 
-	private func publish() {
-		handlers?.progressChanged(track.libraryProgress)
+	private func publish(isAtRest: Bool? = nil) {
+		handlers?.progressChanged(track.libraryProgress, isAtRest ?? self.isAtRest)
 	}
 }
 
@@ -1374,6 +1385,8 @@ internal final class SidebarTrackView: NSView {
 
 		// Began and ended still reach the lists below, so they never wait on a gesture they saw start.
 		if event.phase.contains(.began) {
+			// A swipe whose end never came lets go of the track first, so it comes to rest.
+			if gesture == .tracking { driver?.release(at: event.timestamp) }
 			gesture = isInside(event) ? .idle : .passedOn
 			undecided = .zero
 			return event
@@ -1431,8 +1444,12 @@ internal final class SidebarTrackView: NSView {
 		return nil
 	}
 
+	/// Over the part of the sidebar that shows: while the Library slides, the sidebar is laid out
+	/// at its full width and shows only as much as the slide has reached (`SidebarLibraryReveal`).
 	private func isInside(_ event: NSEvent) -> Bool {
-		bounds.contains(convert(event.locationInWindow, from: nil))
+		let point: NSPoint = convert(event.locationInWindow, from: nil)
+		return bounds.contains(point)
+		&& point.x - bounds.minX <= driver?.visibleWidth ?? bounds.width
 		&& !SidebarTrackExclusionView.contains(event.locationInWindow, in: window)
 	}
 

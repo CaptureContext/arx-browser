@@ -329,7 +329,7 @@ internal enum SidebarChromeFixture {
 			navigation: .init(canGoBack: true, isAvailable: true),
 			library: .init(
 				isOpen: libraryProgress == 1,
-				progress: .constant(libraryProgress),
+				progress: libraryProgress,
 				sections: [.media, .downloads, .spaces, .archive],
 				selection: .downloads,
 				setOpen: { _ in },

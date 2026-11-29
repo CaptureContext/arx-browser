@@ -101,11 +101,19 @@ private func uuid(_ index: Int) -> UUID {
 @Observable
 private final class LibraryInputs {
 	internal var isLibraryOpen: Bool
-	internal var libraryProgress: CGFloat
+
+	@ObservationIgnored
+	internal let libraryMotion: SidebarLibraryMotion
+
+	/// Where the window has the Library's slide, at rest.
+	internal var libraryProgress: CGFloat {
+		get { libraryMotion.untrackedProgress }
+		set { libraryMotion.set(newValue, isAtRest: true) }
+	}
 
 	internal init(libraryProgress: CGFloat) {
 		self.isLibraryOpen = libraryProgress >= 1
-		self.libraryProgress = libraryProgress
+		self.libraryMotion = .init(progress: libraryProgress)
 	}
 }
 
@@ -139,10 +147,7 @@ private struct LibraryPagerRoot: View {
 			selectedSpaceID: Self.spaceID,
 			library: .init(
 				isOpen: inputs.isLibraryOpen,
-				progress: .init(
-					get: { [inputs] in inputs.libraryProgress },
-					set: { [inputs] in inputs.libraryProgress = $0 }
-				),
+				motion: inputs.libraryMotion,
 				sections: [.downloads],
 				selection: .downloads,
 				setOpen: { [inputs] in inputs.isLibraryOpen = $0 },
