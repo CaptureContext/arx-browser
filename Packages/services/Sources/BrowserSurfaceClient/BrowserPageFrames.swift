@@ -1,4 +1,5 @@
 import AppKit
+import BrowserCore
 import QuartzCore
 
 /// What a page's view draws, read from its layers, so a host can tell whether a page that came
@@ -15,6 +16,17 @@ import QuartzCore
 /// That first frame may still be only the page's background, when Chromium dropped the page's
 /// last frame while it was hidden and the page has to draw a new one: only the engine can tell
 /// (see this target's README).
+/// Whether changing a pane's page keeps the old page on screen until the new one has drawn
+/// (`ARX_PAGE_SWAP_HOLD`, off by default until Max has tried it, 29 Nov 2026). On, a host keeps
+/// its old page over the new one, the viewer's first pane keeps its host from space to space, and
+/// the stage shows a landing space's page only once it has drawn. Off, each does as before.
+public enum BrowserPageSwap {
+	public static let featureFlag: String = FeatureFlag.pageSwapHold.name
+
+	/// Read once, at launch, through the `FeatureFlag` registry.
+	public static let isEnabled: Bool = FeatureFlag.pageSwapHold.isOn()
+}
+
 @MainActor
 public enum BrowserPageFrames {
 	/// How often a host looks: about once a frame at 120 Hz.

@@ -63,7 +63,7 @@ internal struct MainPageStagingTests {
 	@Test
 	internal func aLandingPageShowsOnlyOnceItHasDrawn() async throws {
 		let organization = Self.organization(secondSpaceSelects: Self.hovered)
-		let fixture = try Fixture(organization: organization, drawsAtOnce: false)
+		let fixture = try Fixture(organization: organization, drawsAtOnce: false, waitsForFrame: true)
 		defer { fixture.close() }
 
 		fixture.staging.reveal(organization.spaces[1].id.rawValue, isLanding: true)
@@ -79,6 +79,20 @@ internal struct MainPageStagingTests {
 		// Selected another way meanwhile, the landing isn't shown, drawn or not.
 		fixture.staging.spaceSelected(organization.spaces[0].id)
 		#expect(fixture.stage.alphaValue == 0)
+	}
+
+	/// With `ARX_PAGE_SWAP_HOLD` off, the stage shows a landing page as soon as it's asked, drawn
+	/// or not, as on `develop`.
+	@Test
+	internal func withTheFlagOffALandingPageShowsAtOnce() async throws {
+		let organization = Self.organization(secondSpaceSelects: Self.hovered)
+		let fixture = try Fixture(organization: organization, drawsAtOnce: false, waitsForFrame: false)
+		defer { fixture.close() }
+
+		fixture.staging.reveal(organization.spaces[1].id.rawValue, isLanding: true)
+		#expect(fixture.stage.alphaValue == 1)
+		try await fixture.waitUntilStaged(Self.hovered)
+		#expect(fixture.stage.alphaValue == 1)
 	}
 
 	@Test
@@ -157,7 +171,8 @@ private final class Fixture {
 
 	init(
 		organization: BrowserOrganization,
-		drawsAtOnce: Bool = true
+		drawsAtOnce: Bool = true,
+		waitsForFrame: Bool = false
 	) throws {
 		let frames = Frames(drawsAtOnce: drawsAtOnce)
 		self.frames = frames
@@ -178,7 +193,7 @@ private final class Fixture {
 			},
 			hasFrame: { frames.drawsAtOnce || frames.drawn.contains($0) }
 		)
-		self.staging = .init(store: store, surface: client)
+		self.staging = .init(store: store, surface: client, waitsForFrame: waitsForFrame)
 		self.window = NSWindow(
 			contentRect: .init(x: 0, y: 0, width: 400, height: 300),
 			styleMask: [.titled],

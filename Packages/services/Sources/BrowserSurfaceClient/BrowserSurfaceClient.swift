@@ -412,15 +412,22 @@ public final class BrowserSurfaceStageController {
 	/// Waits for a page asked to be shown to draw first.
 	private var frameWait: Task<Void, Never>?
 
+	/// Whether a page asked to be shown waits until it has drawn (`BrowserPageSwap`).
+	private let waitsForFrame: Bool
+
 	/// How long a page asked to be shown may take to draw before the stage stops waiting and
 	/// leaves it out of sight; the host that takes it then holds the page before it instead.
 	private static let longestFrameWait: Duration = .seconds(1)
 
-	public init(client: BrowserSurfaceClient) {
+	public init(
+		client: BrowserSurfaceClient,
+		waitsForFrame: Bool = BrowserPageSwap.isEnabled
+	) {
 		self.client = client
 		self.tabID = nil
 		self.isPresented = false
 		self.frameWait = nil
+		self.waitsForFrame = waitsForFrame
 	}
 
 	isolated deinit {
@@ -442,12 +449,24 @@ public final class BrowserSurfaceStageController {
 		let changed = self.tabID != tabID
 		self.tabID = tabID
 		self.isPresented = isPresented
+		guard waitsForFrame else {
+			view?.isPresented = isPresented
+			if changed, let view { client.stage(tabID, view) }
+			return
+		}
+
 		if changed, let view { client.stage(tabID, view) }
 		present()
 	}
 
 	fileprivate func apply() {
 		guard let view, view.window != nil else { return }
+		guard waitsForFrame else {
+			view.isPresented = isPresented
+			client.stage(tabID, view)
+			return
+		}
+
 		client.stage(tabID, view)
 		present()
 	}
@@ -929,4 +948,9 @@ extension EnvironmentValues {
 
 	@Entry
 	public var browserSurfaceVisibilityObserver: BrowserSurfaceVisibilityObserver? = nil
+
+	/// Whether the viewer's first pane keeps one page host whichever pane it shows, so another
+	/// space's page goes into the same host (`BrowserPageSwap`).
+	@Entry
+	public var browserPageSwapKeepsHost: Bool = BrowserPageSwap.isEnabled
 }

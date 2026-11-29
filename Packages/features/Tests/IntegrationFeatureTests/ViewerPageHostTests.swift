@@ -17,8 +17,8 @@ import _TestSupport
 @MainActor
 @Suite(.renderTurn, .dependencies, .serialized)
 internal struct ViewerPageHostTests {
-	@Test
-	internal func anotherSpacesPageTakesTheSameHost() throws {
+	@Test(arguments: [true, false])
+	internal func anotherSpacesPageTakesTheSameHost(keepsHost: Bool) throws {
 		let organization = IntegrationFeatureTests().fixture()
 		let first = organization.tabs[0]
 		let second = try #require(organization.tabs.first { $0.id != first.id })
@@ -28,7 +28,7 @@ internal struct ViewerPageHostTests {
 			detach: { host in log.detached.append(ObjectIdentifier(host)) }
 		)
 		let shown = ShownViewer(Self.store(pane: organization.spaces[0].id.rawValue, showing: first))
-		let window = Self.host(ViewerSwitch(shown: shown, surface: surface))
+		let window = Self.host(ViewerSwitch(shown: shown, surface: surface, keepsHost: keepsHost))
 		defer { Self.close(window) }
 		let firstHost = try #require(log.attached.last { $0.0 == first.id }?.1)
 
@@ -36,8 +36,14 @@ internal struct ViewerPageHostTests {
 		Self.settle()
 
 		let secondHost = try #require(log.attached.last { $0.0 == second.id }?.1)
-		#expect(secondHost == firstHost, "the same host")
-		#expect(!log.detached.contains(firstHost), "the host never let its page go")
+		if keepsHost {
+			#expect(secondHost == firstHost, "the same host")
+			#expect(!log.detached.contains(firstHost), "the host never let its page go")
+		} else {
+			// With `ARX_PAGE_SWAP_HOLD` off, each space's pane has a host of its own, as on `develop`.
+			#expect(secondHost != firstHost, "a host of its own")
+			#expect(log.detached.contains(firstHost), "the old host went")
+		}
 	}
 
 	/// Split, each pane keeps its own host, as before.
@@ -58,7 +64,7 @@ internal struct ViewerPageHostTests {
 		state.activePaneID = state.panes[0].id
 		state.fractions = [0.5, 0.5]
 		let shown = ShownViewer(Store(initialState: state) { ViewerFeature() })
-		let window = Self.host(ViewerSwitch(shown: shown, surface: surface))
+		let window = Self.host(ViewerSwitch(shown: shown, surface: surface, keepsHost: true))
 		defer { Self.close(window) }
 
 		let hosts = Set(tabs.compactMap { tab in log.attached.last { $0.0 == tab.id }?.1 })
@@ -124,8 +130,10 @@ private final class ShownViewer {
 private struct ViewerSwitch: View {
 	let shown: ShownViewer
 	let surface: BrowserSurfaceClient
+	let keepsHost: Bool
 
 	var body: some View {
 		ViewerView(store: shown.store, surface: surface)
+			.environment(\.browserPageSwapKeepsHost, keepsHost)
 	}
 }

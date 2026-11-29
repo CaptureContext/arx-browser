@@ -373,6 +373,128 @@
       },
       "shouldTranslate": false
     },
+    "featureFlags.pageSwapHold": {
+      "comment": "Settings › Advanced › Feature Flags: the name of the ARX_PAGE_SWAP_HOLD flag.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page Stays Until the Next One Draws"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page Stays Until the Next One Draws"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page Stays Until the Next One Draws"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page Stays Until the Next One Draws"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page Stays Until the Next One Draws"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page Stays Until the Next One Draws"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page Stays Until the Next One Draws"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page Stays Until the Next One Draws"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page Stays Until the Next One Draws"
+          }
+        }
+      }
+    },
+    "featureFlags.pageSwapHoldDetail": {
+      "comment": "Settings › Advanced › Feature Flags: what the ARX_PAGE_SWAP_HOLD flag does.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changing tab or space keeps the page on screen until the next page has drawn. Off, the page card is empty for a moment until the next page draws."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changing tab or space keeps the page on screen until the next page has drawn. Off, the page card is empty for a moment until the next page draws."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changing tab or space keeps the page on screen until the next page has drawn. Off, the page card is empty for a moment until the next page draws."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changing tab or space keeps the page on screen until the next page has drawn. Off, the page card is empty for a moment until the next page draws."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changing tab or space keeps the page on screen until the next page has drawn. Off, the page card is empty for a moment until the next page draws."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changing tab or space keeps the page on screen until the next page has drawn. Off, the page card is empty for a moment until the next page draws."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changing tab or space keeps the page on screen until the next page has drawn. Off, the page card is empty for a moment until the next page draws."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changing tab or space keeps the page on screen until the next page has drawn. Off, the page card is empty for a moment until the next page draws."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changing tab or space keeps the page on screen until the next page has drawn. Off, the page card is empty for a moment until the next page draws."
+          }
+        }
+      }
+    },
     "featureFlags.peekPinchExpand": {
       "comment": "Settings › Advanced › Feature Flags: the name of the ARX_PEEK_PINCH_EXPAND flag.",
       "extractionState": "manual",

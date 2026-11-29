@@ -81,6 +81,26 @@ internal struct ChromiumPageSwapTests {
 		host.dismantle()
 	}
 
+	/// With `ARX_PAGE_SWAP_HOLD` off, the old page leaves its host and the window at once, as on
+	/// `develop`, and nothing is kept or watched.
+	@Test
+	internal func withTheFlagOffTheOldPageLeavesAtOnce() async throws {
+		let fixture = try SwapFixture(holdsLeavingPages: false)
+		defer { fixture.close() }
+		let (first, second) = try await fixture.openTwo()
+		let host = fixture.host(showing: first)
+		fixture.draw(first, context: 1)
+		try await Task.sleep(for: ChromiumBrowserEngine.settledInWindow + .milliseconds(20))
+
+		host.show(second)
+		#expect(fixture.view(first).superview == nil)
+		#expect(fixture.view(first).window == nil)
+		#expect(host.view.subviews == [fixture.view(second)])
+		#expect(fixture.engine.leavingPages.isEmpty)
+		#expect(fixture.engine.frameBaselines.isEmpty, "no layers read either")
+		host.dismantle()
+	}
+
 	/// A page that drew long ago counts as drawn the first time anyone asks, so the first switch
 	/// away from it keeps it too.
 	@Test
@@ -279,7 +299,10 @@ private final class SwapFixture {
 	private var signatures: [ObjectIdentifier: Set<UInt64>] = [:]
 	private var viewsByTab: [Tab.ID: NSView] = [:]
 
-	fileprivate init(pages: Int = 2) throws {
+	fileprivate init(
+		pages: Int = 2,
+		holdsLeavingPages: Bool = true
+	) throws {
 		Self.views = [:]
 		var api = ArxEngineAPI()
 		api.prepare_private_profile = { _ in true }
@@ -318,6 +341,7 @@ private final class SwapFixture {
 		)
 		window.isReleasedWhenClosed = false
 		engine.frameSignature = { [weak self] view in self?.signatures[ObjectIdentifier(view)] ?? [] }
+		engine.holdsLeavingPages = holdsLeavingPages
 	}
 
 	fileprivate func open() async throws -> [Tab.ID] {

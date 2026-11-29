@@ -207,6 +207,10 @@ public final class ChromiumBrowserEngine {
 	/// Each host's page that another page took the host from, kept over it until it has drawn.
 	internal var leavingPages: [ObjectIdentifier: LeavingPage] = [:]
 
+	/// Whether a host keeps its old page over a new one until it has drawn (`BrowserPageSwap`).
+	/// Off, `attach` takes the old page out at once, as before.
+	internal var holdsLeavingPages: Bool = BrowserPageSwap.isEnabled
+
 	/// Reads what a page's view draws; tests stand in for Chromium's layers.
 	internal var frameSignature: @MainActor (NSView) -> Set<UInt64> = { BrowserPageFrames.signature(of: $0) }
 	internal let escapeHosts: BrowserUnhandledEscapeHosts = .init()
@@ -718,7 +722,7 @@ public final class ChromiumBrowserEngine {
 			return
 		}
 		for other in Array(hosts.keys) where other != id && hosts[other]?.view === host {
-			if !keepLeaving(other, in: host, for: id) { unmount(other) }
+			if !holdsLeavingPages || !keepLeaving(other, in: host, for: id) { unmount(other) }
 			hosts[other] = nil
 		}
 
@@ -756,7 +760,7 @@ public final class ChromiumBrowserEngine {
 	) {
 		guard page.view.superview !== host else { return }
 		if page.view.window != nil, host.window == nil { return }
-		if host.window != nil, let id = tabID(of: page) { willEnterWindow(id, page) }
+		if holdsLeavingPages, host.window != nil, let id = tabID(of: page) { willEnterWindow(id, page) }
 		page.view.frame = host.bounds
 		page.view.autoresizingMask = [.width, .height]
 
@@ -773,7 +777,7 @@ public final class ChromiumBrowserEngine {
 	/// Takes a page, and its docked DevTools, out of their host.
 	internal func unmount(_ id: Tab.ID) {
 		if let page = pages[id], page.view.window != nil {
-			didLeaveWindow(id, page)
+			if holdsLeavingPages { didLeaveWindow(id, page) }
 			InteractionSignposts.outgoingHidden()
 		}
 		pages[id]?.view.removeFromSuperview()
@@ -852,7 +856,7 @@ public final class ChromiumBrowserEngine {
 
 		staged = (id, WeakHost(stage))
 		guard page.view.superview !== stage else { return }
-		willEnterWindow(id, page)
+		if holdsLeavingPages { willEnterWindow(id, page) }
 		page.view.frame = stage.bounds
 		page.view.autoresizingMask = [.width, .height]
 		stage.addSubview(page.view)
