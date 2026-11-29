@@ -104,6 +104,8 @@ SWITCH_PHASES = (
     ("CommandReduced", "store returned"),
     ("PageAttached", "page view in its host"),
     ("SurfaceVisible", "host on screen"),
+    ("IncomingFrame", "page drew in the window"),
+    ("OutgoingHidden", "previous page left the window"),
     ("visible", "page visible (visibilitychange)"),
     ("shown", "page painted twice"),
 )
@@ -113,6 +115,8 @@ CLICK_PHASES = (
     ("SidebarPressReduced", "store returned"),
     ("PageAttached", "page view in its host"),
     ("SurfaceVisible", "host on screen"),
+    ("IncomingFrame", "page drew in the window"),
+    ("OutgoingHidden", "previous page left the window"),
     ("visible", "page visible (visibilitychange)"),
     ("shown", "page painted twice"),
 )

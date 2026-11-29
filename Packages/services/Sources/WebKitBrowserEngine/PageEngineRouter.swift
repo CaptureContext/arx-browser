@@ -451,6 +451,7 @@ public final class PageEngineRouter {
 				// A WebKit page draws as soon as it's shown; only Chromium pages are staged.
 				chromiumSurface.stage(id.flatMap { engine($0) == .chromium ? $0 : nil }, stage)
 			},
+			hasFrame: { [self] id in engine(id) == .webKit || chromiumSurface.hasFrame(id) },
 			release: { [self] id in
 				if let view = pages.page(id)?.webView, view.superview === hosts[id]?.view {
 					view.removeFromSuperview()

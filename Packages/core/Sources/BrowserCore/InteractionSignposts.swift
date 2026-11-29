@@ -15,7 +15,9 @@ import os
 /// Tab switch: `KeyReceived` and the command's marks for ⌃Tab, or `RowHovered`, `MouseDown` and
 /// `SidebarPressReduced` for a press on a sidebar tab; `TabSelected` (a window's space selected
 /// it), `PageAttached` (the page's native view went into a host) and `SurfaceVisible` (that host
-/// is on screen). The page reports itself visible and painted to the benchmark's fixture, since
+/// is on screen), `IncomingFrame` (the page's layers show it drew since it came into the window, as
+/// a host keeping the old page or the stage waits for) and `OutgoingHidden` (the page shown before
+/// left the window). The page reports itself visible and painted to the benchmark's fixture, since
 /// the engine marks neither.
 ///
 /// `Action` is an interval around each action the app's store reduces, named by its cases, so the
@@ -87,6 +89,16 @@ public enum InteractionSignposts {
 
 	public static func surfaceVisible() {
 		signposter.emitEvent("SurfaceVisible")
+	}
+
+	/// A page that came into a window was first seen drawing there.
+	public static func incomingFrame() {
+		signposter.emitEvent("IncomingFrame")
+	}
+
+	/// A page left the window it was shown in.
+	public static func outgoingHidden() {
+		signposter.emitEvent("OutgoingHidden")
 	}
 
 	/// Reduces one action of the app's store inside an `Action` interval.

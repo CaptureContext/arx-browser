@@ -13,6 +13,10 @@ public struct BrowserSurfaceClient: Sendable {
 	/// Keeps a page that's likely to be shown next drawing in the window, out of sight in the
 	/// given view, so showing it is immediate. `nil` lets the last one go.
 	public var stage: @MainActor @Sendable (BrowserCore.Tab.ID?, NSView) -> Void
+
+	/// Whether the page has drawn since it last came into a window, so showing it shows its
+	/// content rather than an empty page. A page that stayed in one has.
+	public var hasFrame: @MainActor @Sendable (BrowserCore.Tab.ID) -> Bool
 	public var bindUnhandledEscape: @MainActor @Sendable (
 		BrowserCore.Tab.ID,
 		NSView,
@@ -23,6 +27,7 @@ public struct BrowserSurfaceClient: Sendable {
 		attach: @escaping @MainActor @Sendable (BrowserCore.Tab.ID, NSView) -> Void,
 		detach: @escaping @MainActor @Sendable (NSView) -> Void,
 		stage: @escaping @MainActor @Sendable (BrowserCore.Tab.ID?, NSView) -> Void = { _, _ in },
+		hasFrame: @escaping @MainActor @Sendable (BrowserCore.Tab.ID) -> Bool = { _ in true },
 		release: @escaping @MainActor @Sendable (BrowserCore.Tab.ID) -> Void = { _ in },
 		focus: @escaping @MainActor @Sendable (BrowserCore.Tab.ID) -> Void = { _ in },
 		bindUnhandledEscape: @escaping @MainActor @Sendable (
@@ -34,6 +39,7 @@ public struct BrowserSurfaceClient: Sendable {
 		self.attach = attach
 		self.detach = detach
 		self.stage = stage
+		self.hasFrame = hasFrame
 		self.focus = focus
 		self.release = release
 		self.bindUnhandledEscape = bindUnhandledEscape
@@ -257,8 +263,11 @@ public struct BrowserSurface: NSViewRepresentable {
 			let visible: Bool?
 			let window: NSWindow? = view.window
 
-			// Docked DevTools shares the host with its page (DEV-733); only the page counts.
-			let pages = view.subviews.filter { $0.identifier?.rawValue != "ArxDockedDeveloperTools" }
+			// Docked DevTools shares the host with its page (DEV-733), and so does the page that was
+			// there until this one has drawn; only the page counts.
+			let pages = view.subviews.filter {
+				$0.identifier?.rawValue != "ArxDockedDeveloperTools" && !($0 is BrowserLeavingPage)
+			}
 			let nativeView: NSView? = pages.count == 1 ? pages.first : nil
 			if let window, !isSuppressed, let nativeView, nativeView.window === window {
 				visible = window.isVisible
@@ -400,16 +409,32 @@ public final class BrowserSurfaceStageController {
 	private var tabID: BrowserCore.Tab.ID?
 	private var isPresented: Bool
 
+	/// Waits for a page asked to be shown to draw first.
+	private var frameWait: Task<Void, Never>?
+
+	/// How long a page asked to be shown may take to draw before the stage stops waiting and
+	/// leaves it out of sight; the host that takes it then holds the page before it instead.
+	private static let longestFrameWait: Duration = .seconds(1)
+
 	public init(client: BrowserSurfaceClient) {
 		self.client = client
 		self.tabID = nil
 		self.isPresented = false
+		self.frameWait = nil
+	}
+
+	isolated deinit {
+		frameWait?.cancel()
 	}
 
 	/// The window the stage is in, so its owner can tell its own window's events apart.
 	public var window: NSWindow? { view?.window }
 
 	/// Keeps a page drawing out of sight, or, presented, shows it until a host takes it.
+	///
+	/// A page that has only just come into the window has nothing to show yet: presented at
+	/// once, as a key that slides to another space asks, the stage showed an empty page over
+	/// the one still in the card. So the stage shows its page only once the page has drawn.
 	public func stage(
 		_ tabID: BrowserCore.Tab.ID?,
 		isPresented: Bool
@@ -417,14 +442,44 @@ public final class BrowserSurfaceStageController {
 		let changed = self.tabID != tabID
 		self.tabID = tabID
 		self.isPresented = isPresented
-		view?.isPresented = isPresented
 		if changed, let view { client.stage(tabID, view) }
+		present()
 	}
 
 	fileprivate func apply() {
 		guard let view, view.window != nil else { return }
-		view.isPresented = isPresented
 		client.stage(tabID, view)
+		present()
+	}
+
+	private func present() {
+		frameWait?.cancel()
+		frameWait = nil
+		guard let view else { return }
+		guard isPresented, let tabID, !client.hasFrame(tabID) else {
+			view.isPresented = isPresented
+			return
+		}
+
+		view.isPresented = false
+		frameWait = Task { @MainActor [weak self] in
+			let start: ContinuousClock.Instant = .now
+			while !Task.isCancelled, ContinuousClock.now - start < Self.longestFrameWait {
+				try? await Task.sleep(for: BrowserPageFrames.pollInterval)
+				guard
+					!Task.isCancelled,
+					let self,
+					self.isPresented,
+					self.tabID == tabID,
+					let view = self.view
+				else { return }
+
+				if self.client.hasFrame(tabID) {
+					view.isPresented = true
+					return
+				}
+			}
+		}
 	}
 }
 

@@ -57,6 +57,30 @@ internal struct MainPageStagingTests {
 		#expect(fixture.stage.alphaValue == 0)
 	}
 
+	/// A key or the switcher slides to another space and asks at once for its page, which has only
+	/// just come into the window (29 Nov 2026). The stage shows it only once it has drawn, so the
+	/// page still in the card shows until then; on `main` the stage showed an empty page over it.
+	@Test
+	internal func aLandingPageShowsOnlyOnceItHasDrawn() async throws {
+		let organization = Self.organization(secondSpaceSelects: Self.hovered)
+		let fixture = try Fixture(organization: organization, drawsAtOnce: false)
+		defer { fixture.close() }
+
+		fixture.staging.reveal(organization.spaces[1].id.rawValue, isLanding: true)
+		try await fixture.waitUntilStaged(Self.hovered)
+		#expect(fixture.stage.alphaValue == 0, "nothing drawn yet")
+		try await Task.sleep(for: .milliseconds(40))
+		#expect(fixture.stage.alphaValue == 0, "still nothing drawn")
+
+		fixture.frames.drawn.insert(Self.hovered)
+		await waitWhile { fixture.stage.alphaValue == 0 }
+		#expect(fixture.stage.alphaValue == 1)
+
+		// Selected another way meanwhile, the landing isn't shown, drawn or not.
+		fixture.staging.spaceSelected(organization.spaces[0].id)
+		#expect(fixture.stage.alphaValue == 0)
+	}
+
 	@Test
 	internal func aHoverAloneStagesNothingUntilItsTabIsPressed() async throws {
 		let fixture = try Fixture(organization: Self.organization(secondSpaceSelects: Self.favorite))
@@ -128,7 +152,15 @@ private final class Fixture {
 	private(set) var staged: [BrowserCore.Tab.ID?]
 	private var pages: [BrowserCore.Tab.ID: NSView]
 
-	init(organization: BrowserOrganization) throws {
+	/// The pages that have drawn since they came into the window.
+	let frames: Frames
+
+	init(
+		organization: BrowserOrganization,
+		drawsAtOnce: Bool = true
+	) throws {
+		let frames = Frames(drawsAtOnce: drawsAtOnce)
+		self.frames = frames
 		var state = MainFeature.State(organization: organization, spaceID: organization.spaces[0].id)
 		state.viewer.item.tab = organization.tabs[0]
 		let store = Store(initialState: state) { MainFeature() }
@@ -143,7 +175,8 @@ private final class Fixture {
 			stage: { id, view in
 				host = view
 				onStage?(id, view)
-			}
+			},
+			hasFrame: { frames.drawsAtOnce || frames.drawn.contains($0) }
 		)
 		self.staging = .init(store: store, surface: client)
 		self.window = NSWindow(
@@ -181,5 +214,15 @@ private final class Fixture {
 	func close() {
 		window.contentView = nil
 		window.close()
+	}
+}
+
+@MainActor
+private final class Frames {
+	let drawsAtOnce: Bool
+	var drawn: Set<BrowserCore.Tab.ID> = []
+
+	init(drawsAtOnce: Bool) {
+		self.drawsAtOnce = drawsAtOnce
 	}
 }

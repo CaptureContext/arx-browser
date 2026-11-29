@@ -1715,11 +1715,15 @@ extension ChromiumBrowserEngine {
 			attach: { [self] in attach($0, to: $1) },
 			detach: { [self] in detach($0) },
 			stage: { [self] in stage($0, in: $1) },
+			hasFrame: { [self] in hasFrame($0) },
 			release: { [self] id in
 				unmount(id)
 				hosts[id] = nil
 			},
 			focus: { [self] id in
+
+				// A page on its way out of its host never takes the keyboard back.
+				if pages[id]?.view.superview is BrowserLeavingPage { return }
 
 				// Typing in the page's docked DevTools stays there when its pane activates.
 				if
