@@ -15,6 +15,7 @@ import QuartzCore
 /// That first frame may still be only the page's background, when Chromium dropped the page's
 /// last frame while it was hidden and the page has to draw a new one: only the engine can tell
 /// (see this target's README).
+@MainActor
 public enum BrowserPageFrames {
 	/// How often a host looks: about once a frame at 120 Hz.
 	public static let pollInterval: Duration = .milliseconds(8)
