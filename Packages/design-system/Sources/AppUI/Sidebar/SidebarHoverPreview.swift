@@ -538,6 +538,10 @@ private struct SidebarHoverPreviewSession: View {
 				isPresented: $isPresented,
 				acceptsKeyboard: holdsPointer,
 				keyboard: isInteractive ? keyboard(previews) : (holdsPointer ? calendarKeyboard : nil),
+
+				// A folder's preview hangs from its row's top edge, its search field level with
+				// the folder (29 Nov 2026); a tab's stays centered on its row.
+				alignment: item.isFolder ? .top : .center,
 				// A Live Calendar keeps its card; other previews float as raised glass (DEV-1275).
 				drawsCard: isCalendar,
 				margin: isCalendar ? 0 : SidebarPreviewGlassMetrics.shadowMargin,
