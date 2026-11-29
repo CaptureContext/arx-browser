@@ -13,16 +13,18 @@ internal struct ChromeTintTests {
 		("vibrant", .init(intensity: 1)),
 	]
 
-	/// The default tint must look exactly like the asset colors it replaced.
+	/// The shipped tint must look exactly like the asset colors it replaced. It was the default
+	/// until DEV-1408 made a new install's tint fainter; the palette still measures every tint
+	/// from it, so the assets stay as they are.
 	@Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
-	func defaultTintMatchesTheShippedAssets(_ appearance: NSAppearance.Name) throws {
+	func shippedTintMatchesTheShippedAssets(_ appearance: NSAppearance.Name) throws {
 		let isDark = appearance == .darkAqua
 		let resources: [(ChromePalette.Surface, _ColorResource, _ColorResource)] = [
 			(.sidebar, .browser.sidebarTop, .browser.sidebarBottom),
 			(.page, .browser.pageTop, .browser.pageBottom),
 		]
 		for (surface, top, bottom) in resources {
-			let palette = ChromePalette(tint: .default, surface: surface, isDark: isDark)
+			let palette = ChromePalette(tint: .shipped, surface: surface, isDark: isDark)
 			try expectEqual(palette.top, resolved(top, appearance: appearance))
 			try expectEqual(palette.bottom, resolved(bottom, appearance: appearance))
 		}
