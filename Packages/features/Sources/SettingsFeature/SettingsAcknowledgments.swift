@@ -158,7 +158,7 @@ extension SettingsAcknowledgment {
 			id: "orbit",
 			name: String.localized(.appUI.settings.acknowledgments.orbit.name),
 			reason: String.localized(.appUI.settings.acknowledgments.orbit.reason),
-			url: URL(string: "https://orbit-browser.app")!
+			url: URL(string: "https://browsewithorbit.com")!
 		)
 	}
 }
