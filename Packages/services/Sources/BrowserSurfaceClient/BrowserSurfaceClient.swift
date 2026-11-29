@@ -496,8 +496,8 @@ private final class SurfaceHost: NSView {
 
 	/// The host was seen under a scale, so its page may have taken a scaled size.
 	private var wasScaled: Bool = false
-	private var scaleTimer: Timer?
-	private var scaleTimerIsFast: Bool = false
+	private var scaleWatch: Task<Void, Never>?
+	private var scaleWatchIsFast: Bool = false
 	private var fastUntil: TimeInterval = 0
 	private var windowObservers: [any NSObjectProtocol] = []
 
@@ -505,8 +505,8 @@ private final class SurfaceHost: NSView {
 	/// a scale that stays, as on the page behind an open Peek, is then looked at a few times a
 	/// second.
 	private static let fastWatch: TimeInterval = 2
-	private static let fastInterval: TimeInterval = 1.0 / 60
-	private static let slowInterval: TimeInterval = 0.25
+	private static let fastInterval: Duration = .milliseconds(16)
+	private static let slowInterval: Duration = .milliseconds(250)
 
 	internal override func viewDidMoveToWindow() {
 		super.viewDidMoveToWindow()
@@ -607,20 +607,23 @@ private final class SurfaceHost: NSView {
 	}
 
 	private func watchScale(fast: Bool) {
-		if scaleTimer != nil, scaleTimerIsFast == fast { return }
+		if scaleWatch != nil, scaleWatchIsFast == fast { return }
 
-		scaleTimer?.invalidate()
-		scaleTimerIsFast = fast
-		let timer = Timer(timeInterval: fast ? Self.fastInterval : Self.slowInterval, repeats: true) { [weak self] _ in
-			MainActor.assumeIsolated { self?.lookAtScale() }
+		scaleWatch?.cancel()
+		scaleWatchIsFast = fast
+		let interval: Duration = fast ? Self.fastInterval : Self.slowInterval
+		scaleWatch = Task { @MainActor [weak self] in
+			while !Task.isCancelled {
+				try? await Task.sleep(for: interval)
+				guard !Task.isCancelled, let self else { return }
+				self.lookAtScale()
+			}
 		}
-		RunLoop.main.add(timer, forMode: .common)
-		scaleTimer = timer
 	}
 
 	private func stopWatchingScale() {
-		scaleTimer?.invalidate()
-		scaleTimer = nil
+		scaleWatch?.cancel()
+		scaleWatch = nil
 	}
 
 	/// A page sends its size again by itself when its window moves or resizes, scaled or not.

@@ -19,30 +19,77 @@ import _TestSupport
 /// the page's view. Chromium sizes the view a page gets at a commit from the page's bounds
 /// converted to the window, and AppKit's conversion includes that transform, so a page that
 /// committed while the card was at 94% got a view 94% of the card's size, which then only
-/// followed the card's changes. The page here sizes its contents the same way.
+/// followed the card's changes. The pages here size their contents the same way.
 @MainActor
 @Suite(.renderTurn, .dependencies, .serialized)
 internal struct PeekPageSizeTests {
+	/// The scale is held here instead of animated, so the commit is sure to land under it: the
+	/// card's opening scales it the same way for half a second.
 	@Test
-	internal func aPageThatCommitsWhileTheCardGrowsEndsAtTheCardsSize() async throws {
-		let peek = try await Self.openPeek(commitsWhileGrowing: true)
+	internal func aPageThatCommitsUnderAScaleFillsItsHostOnceTheScaleHasGone() async throws {
+		let page = ChromiumLikePage()
+		var host: NSView?
+		let client = BrowserSurfaceClient(
+			attach: { _, view in
+				host = view
+				Self.mount(page, in: view)
+			},
+			detach: { _ in }
+		)
+		let scale = HeldScale()
+		let content = NSHostingView(rootView: ScaledSurface(scale: scale, client: client))
+		let window = NSWindow(
+			contentRect: .init(x: -10_000, y: -10_000, width: 800, height: 600),
+			styleMask: [.borderless],
+			backing: .buffered,
+			defer: false
+		)
+		window.isReleasedWhenClosed = false
+		window.contentView = content
+		defer {
+			window.contentView = nil
+			window.close()
+		}
+		let full = CGSize(width: 800, height: 600)
+
+		// As a card 94% of the way through growing.
+		scale.value = 0.94
+		try await pollUntil("the scaled host", within: .seconds(5)) {
+			content.layoutSubtreeIfNeeded()
+			guard let host, page.window === window, host.bounds.size == full else { return false }
+			return abs(host.convert(host.bounds, to: nil).width - full.width * 0.94) < 0.5
+		}
+		page.commit()
+		let contents = try #require(page.contents)
+
+		// The scenario: the page's contents were made smaller than the page.
+		#expect(abs(contents.frame.width - full.width * 0.94) < 0.5, "\(contents.frame)")
+
+		scale.value = 1
+		try await pollUntil("the page's contents fill the host", within: .seconds(5)) {
+			content.layoutSubtreeIfNeeded()
+			return Self.isClose(contents.frame.size, full) && contents.told.last == full
+		}
+		#expect(Self.isClose(page.frame.size, full), "\(page.frame)")
+	}
+
+	@Test
+	internal func aPeeksPageIsItsCardsSizeOnceTheCardHasOpened() async throws {
+		let peek = try await Self.openPeek()
 		defer { peek.close() }
 
-		// The scenario: the page's contents were made smaller than the card.
 		let card = Self.pageSize(in: peek.window)
 		let contents = try #require(peek.page.contents)
-		#expect(try #require(peek.page.committedSizes.last).width < card.width - 1)
-
 		try await pollUntil("the page's contents fill the card", within: .seconds(5)) {
-			contents.frame.size == card && contents.told.last == card
+			Self.isClose(contents.frame.size, card) && contents.told.last == card
 		}
-		expectNoDifference(peek.page.frame.size, card)
+		#expect(Self.isClose(peek.page.frame.size, card), "\(peek.page.frame)")
 		expectNoDifference(peek.page.superview?.bounds.size, card)
 	}
 
 	@Test
 	internal func thePageFollowsTheCardWhenTheWindowResizes() async throws {
-		let peek = try await Self.openPeek(commitsWhileGrowing: false)
+		let peek = try await Self.openPeek()
 		defer { peek.close() }
 
 		let contents = try #require(peek.page.contents)
@@ -55,8 +102,17 @@ internal struct PeekPageSizeTests {
 			peek.content.layoutSubtreeIfNeeded()
 			return contents.told.last == Self.pageSize(in: peek.window)
 		}
-		expectNoDifference(contents.frame.size, Self.pageSize(in: peek.window))
-		expectNoDifference(peek.page.frame.size, Self.pageSize(in: peek.window))
+		#expect(Self.isClose(contents.frame.size, Self.pageSize(in: peek.window)), "\(contents.frame)")
+		#expect(Self.isClose(peek.page.frame.size, Self.pageSize(in: peek.window)), "\(peek.page.frame)")
+	}
+
+	/// Whether two sizes are the same to a hundredth of a point: AppKit moves a view between
+	/// scaled and unscaled superviews through arithmetic that leaves a size a hair off.
+	private static func isClose(
+		_ size: CGSize,
+		_ other: CGSize
+	) -> Bool {
+		abs(size.width - other.width) < 0.01 && abs(size.height - other.height) < 0.01
 	}
 
 	/// The size of the card's page in a window with no viewer pane: the window-inset card less
@@ -68,20 +124,18 @@ internal struct PeekPageSizeTests {
 		return .init(width: size.width - 2 * inset.width - controls, height: size.height - 2 * inset.height)
 	}
 
-	/// A window hosting Peek's presentation with a Peek opened from a click, and its page, which
-	/// commits either while the card is still growing or before it's shown.
-	private static func openPeek(commitsWhileGrowing: Bool) async throws -> HostedPeek {
+	/// A window hosting Peek's presentation with a Peek opened from a click, growing out of the
+	/// clicked point, and its page.
+	private static func openPeek() async throws -> HostedPeek {
 		let organization = IntegrationFeatureTests().fixture()
 		var main = MainFeature.State(organization: organization, spaceID: organization.spaces[0].id)
 		main.viewer.item.tab = organization.tabs[0]
 		let state = AppFeature.State(main: main)
 
 		let page = ChromiumLikePage()
-		if !commitsWhileGrowing { page.commit() }
-		var host: NSView?
+		page.commit()
 		let client = BrowserSurfaceClient(
 			attach: { _, view in
-				host = view
 				Self.mount(page, in: view)
 			},
 			detach: { _ in }
@@ -120,15 +174,6 @@ internal struct PeekPageSizeTests {
 			content.layoutSubtreeIfNeeded()
 			return page.window === window
 		}
-		guard commitsWhileGrowing else { return peek }
-
-		// As a navigation to another site does, some way into the card's growth.
-		try await pollUntil("the growing card", within: .seconds(5)) {
-			content.layoutSubtreeIfNeeded()
-			guard let host, host.bounds.width > 0 else { return false }
-			return host.convert(host.bounds, to: nil).width < host.bounds.width - 1
-		}
-		page.commit()
 		return peek
 	}
 
@@ -141,6 +186,22 @@ internal struct PeekPageSizeTests {
 		page.frame = host.bounds
 		page.autoresizingMask = [.width, .height]
 		host.addSubview(page)
+	}
+}
+
+@MainActor
+@Observable
+private final class HeldScale {
+	var value: CGFloat = 1
+}
+
+private struct ScaledSurface: View {
+	let scale: HeldScale
+	let client: BrowserSurfaceClient
+
+	var body: some View {
+		BrowserSurface(tabID: .init(rawValue: UUID(1424)), client: client)
+			.scaleEffect(scale.value)
 	}
 }
 
