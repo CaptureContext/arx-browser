@@ -58,7 +58,12 @@ internal struct SettingsSearchTests {
 	}
 
 	@Test(arguments: [
-		("MCP", SettingsDestination.automation),
+		("MCP", SettingsDestination.row(.agents, .agentsEnabled)),
+		("Local assistants", .row(.agents, .agentsEnabled)),
+		("Permitted context", .page(.agentClients)),
+		("Agent apps", .row(.agents, .agentApps)),
+		("Command-line tool", .row(.agents, .commandLineTool)),
+		("Permission presets", .row(.agents, .agentPresets)),
 		("air", .page(.routing)),
 		("Air Traffic", .page(.routing)),
 		("App Links", .page(.appLinks)),
@@ -131,7 +136,7 @@ internal struct SettingsSearchTests {
 	@Test
 	func matchingIgnoresCaseAccentsAndSurroundingSpace() {
 		let index = SettingsCategory.searchIndex
-		expectNoDifference(index.matching("  mcp ").first?.destination, .automation)
+		expectNoDifference(index.matching("  mcp ").first?.destination, .row(.agents, .agentsEnabled))
 		expectNoDifference(index.matching("HÁPTIC").first?.destination, .row(.advanced, .haptics))
 		#expect(index.matching("   ").isEmpty)
 		#expect(index.matching("zzzzqqq").isEmpty)
@@ -139,10 +144,10 @@ internal struct SettingsSearchTests {
 
 	@Test
 	func pathsNameThePaneAndTheSetting() throws {
-		let automation = try #require(SettingsCategory.searchIndex.first { $0.destination == .automation })
+		let clients = try #require(SettingsCategory.searchIndex.first { $0.destination == .page(.agentClients) })
 		expectNoDifference(
-			automation.path,
-			SettingsCategory.advanced.title + " › " + String.localized(.appUI.automation.title)
+			clients.path,
+			SettingsCategory.agents.title + " › " + String.localized(.appUI.automation.clients)
 		)
 	}
 
@@ -228,12 +233,11 @@ internal struct SettingsSearchTests {
 			$0.category = .assistant
 			$0.page = isListed ? .aiCommands : nil
 		}
-		await store.send(.ui(.searchResultChosen(.automation))) {
-			$0.category = .advanced
+		await store.send(.ui(.searchResultChosen(.row(.agents, .agentsEnabled)))) {
+			$0.category = .agents
 			$0.page = nil
-			$0.highlightedAnchor = .automation
+			$0.highlightedAnchor = .agentsEnabled
 		}
-		await store.receive(\.delegate.openAutomation)
 		await clock.advance(by: SettingsFeature.highlightDuration)
 		await store.receive(\.event.highlightEnded) {
 			$0.highlightedAnchor = nil
@@ -280,7 +284,24 @@ internal struct SettingsSearchTests {
 				store: store,
 				shortcuts: BrowserCommand.allCases.map { .init(id: $0.rawValue, title: $0.rawValue, keys: "", searchTerms: "") },
 				// The app's chat settings, which Assistant shows.
-				assistant: AnyView(Text(verbatim: "Providers"))
+				assistant: AnyView(Text(verbatim: "Providers")),
+
+				// The app's Agents sections stand in here with the anchors they place;
+				// `AgentsPaneAnchorTests` checks the app's own (DEV-1435).
+				agents: .init(
+					overview: AnyView(Text(verbatim: "Switch").settingsAnchor(.agentsEnabled)),
+					details: AnyView(
+						VStack {
+							Text(verbatim: "Presets").settingsAnchor(.agentPresets)
+							Text(verbatim: "Apps").settingsAnchor(.agentApps)
+							Text(verbatim: "Command").settingsAnchor(.commandLineTool)
+						}
+					),
+					clients: AnyView(EmptyView()),
+					client: { _ in AnyView(EmptyView()) },
+					clientName: { _ in nil },
+					clientCount: 0
+				)
 			)
 			.onPreferenceChange(SettingsAnchorsKey.self) { anchors in
 				MainActor.assumeIsolated { sink.anchors.formUnion(anchors) }

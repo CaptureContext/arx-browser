@@ -77,7 +77,7 @@ public enum SettingsAddress: Hashable, Sendable {
 	/// `SettingsCategory` raw values, lowercased, which its tests check.
 	public static let panes: Set<String> = [
 		"arx", "general", "profiles", "sync", "assistant", "links", "shortcuts", "appearance",
-		"privacy", "developer", "advanced",
+		"privacy", "agents", "developer", "advanced",
 	]
 
 	/// Chrome's settings paths, lowercased, and Arx's place for each. A path that isn't listed

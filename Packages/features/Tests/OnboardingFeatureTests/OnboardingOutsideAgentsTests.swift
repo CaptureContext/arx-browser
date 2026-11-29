@@ -170,8 +170,15 @@ internal struct OnboardingOutsideAgentsTests {
 		// Add with nothing under review.
 		await store.send(.page(.outsideAgents(.ui(.confirmAdd))))
 
-		// An app with no supported way can't be reviewed.
-		await store.send(.page(.outsideAgents(.ui(.review(.codex)))))
+		// An app with no supported way opens only to copy its setup (DEV-1435); Add writes nothing.
+		await store.send(.page(.outsideAgents(.ui(.review(.codex))))) {
+			$0.page.modify(\.outsideAgents) { $0.review = .codex }
+		}
+		#expect(store.state.page.outsideAgents?.canAdd(Self.codex) == false)
+		await store.send(.page(.outsideAgents(.ui(.confirmAdd))))
+		await store.send(.page(.outsideAgents(.ui(.cancelReview)))) {
+			$0.page.modify(\.outsideAgents) { $0.review = nil }
+		}
 
 		// Reviewing shows the change; Cancel closes it without writing.
 		await store.send(.page(.outsideAgents(.ui(.review(.cursor))))) {
@@ -190,13 +197,23 @@ internal struct OnboardingOutsideAgentsTests {
 			OnboardingFeature()
 		}
 		#expect(withoutMCP.state.page.outsideAgents?.addBlocker == .needsMCP)
-		await withoutMCP.send(.page(.outsideAgents(.ui(.review(.cursor)))))
+
+		// The review still opens, for its setup to copy (DEV-1435), and Add in it writes nothing.
+		await withoutMCP.send(.page(.outsideAgents(.ui(.review(.cursor))))) {
+			$0.page.modify(\.outsideAgents) { $0.review = .cursor }
+		}
+		#expect(withoutMCP.state.page.outsideAgents?.canAdd(Self.cursor) == false)
+		await withoutMCP.send(.page(.outsideAgents(.ui(.confirmAdd))))
 
 		let withoutTool = TestStore(initialState: page(tool: .init(installation: .notInstalled), mcp: .on)) {
 			OnboardingFeature()
 		}
 		#expect(withoutTool.state.page.outsideAgents?.addBlocker == .needsTool)
-		await withoutTool.send(.page(.outsideAgents(.ui(.review(.cursor)))))
+		await withoutTool.send(.page(.outsideAgents(.ui(.review(.cursor))))) {
+			$0.page.modify(\.outsideAgents) { $0.review = .cursor }
+		}
+		#expect(withoutTool.state.page.outsideAgents?.canAdd(Self.cursor) == false)
+		await withoutTool.send(.page(.outsideAgents(.ui(.confirmAdd))))
 	}
 
 	@Test

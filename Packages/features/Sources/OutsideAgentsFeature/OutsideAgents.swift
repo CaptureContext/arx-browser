@@ -7,7 +7,8 @@ import _ComposableArchitecture
 ///
 /// Nothing changes without a click. Install, Update and Uninstall act on the command;
 /// adding Arx to an agent app first shows the exact file and change, and only Add in that
-/// review writes it. The MCP switch is owned by the parent, which supplies ``State/mcp``
+/// review writes it. The review also holds the app's setup to copy by hand (DEV-1435), so it
+/// opens for every app, and Add in it works only once the command and MCP are ready. The MCP switch is owned by the parent, which supplies ``State/mcp``
 /// and receives ``Action/Delegate/setMCPEnabled(_:)``.
 @Reducer
 public struct OutsideAgents {
@@ -76,12 +77,19 @@ public struct OutsideAgents {
 			return nil
 		}
 
-		/// The app under review, when it still has a change to make.
+		/// The app under review.
 		public var reviewedApp: AgentApp? {
 			guard let review
 			else { return nil }
 
-			return apps?.first { $0.agent == review && $0.change != nil }
+			return apps?.first { $0.agent == review }
+		}
+
+		/// Whether Add in the review may write the app's change: the app is on this Mac with a
+		/// supported way to add Arx, the command is installed, MCP is on, and nothing is being
+		/// added.
+		public func canAdd(_ app: AgentApp) -> Bool {
+			app.isInstalled && app.change != nil && addBlocker == nil && adding == nil
 		}
 	}
 
@@ -125,7 +133,8 @@ public struct OutsideAgents {
 			/// The MCP switch.
 			case setMCPEnabled(Bool)
 
-			/// Add… on an app: shows its file and change without writing anything.
+			/// Add… on an app: shows its file and change, and its setup to copy, without writing
+			/// anything.
 			case review(AgentSetup.Agent)
 
 			/// Add in the review: writes the change shown.
@@ -245,9 +254,8 @@ public struct OutsideAgents {
 
 		Pullback(\.ui.review) { state, agent in
 			guard
-				state.addBlocker == nil,
 				state.adding == nil,
-				state.apps?.first(where: { $0.agent == agent })?.change != nil
+				state.apps?.contains(where: { $0.agent == agent }) == true
 			else { return .none }
 
 			state.review = agent
@@ -264,8 +272,7 @@ public struct OutsideAgents {
 		Pullback(\.ui.confirmAdd) { state in
 			guard
 				let app = state.reviewedApp,
-				state.addBlocker == nil,
-				state.adding == nil
+				state.canAdd(app)
 			else { return .none }
 
 			state.review = nil

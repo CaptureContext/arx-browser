@@ -288,8 +288,8 @@ internal struct AutomationPresetFeatureTests {
 
 	@Test
 	internal func agentsCannotReachThePresetsThroughBrowserSettings() async throws {
-		// The sheet and a profile's settings are the person's own rows.
-		expectNoDifference(SettingsDestination.automation.access, .user)
+		// Settings › Agents' presets and a profile's settings are the person's own rows.
+		expectNoDifference(SettingsDestination.row(.agents, .agentPresets).access, .user)
 		expectNoDifference(SettingsDestination.page(.profile).access, .user)
 
 		// No preference an agent may set names them.

@@ -285,7 +285,7 @@ extension AppFeature.Action {
 			.pageMenus(.ui), .capture(.ui), .privateWindows(.ui), .onboardingHost(.ui),
 			.appDownloads(.ui),
 			.settings(.organization(.delegate(.changeOrganization))), .settings(.organization(.delegate(.retireProfile))),
-			.settings(.delegate(.openAutomation)), .automation(.ui), .archiveInactiveTabs,
+			.automation(.ui), .archiveInactiveTabs,
 			.browserDataExport(.exportBrowserData):
 			false
 

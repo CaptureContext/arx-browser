@@ -13,13 +13,13 @@ import SwiftUI
 ///     store.send(.ui(.pagePresented(.proxyLinks)))
 /// }
 /// ```
-internal struct SettingsDrillDownRow: View {
+public struct SettingsDrillDownRow: View {
 	private let title: String
 	private let symbol: String?
 	private let summary: String?
 	private let action: () -> Void
 
-	internal init(
+	public init(
 		_ title: String,
 		symbol: String? = nil,
 		summary: String? = nil,
@@ -31,7 +31,7 @@ internal struct SettingsDrillDownRow: View {
 		self.action = action
 	}
 
-	internal var body: some View {
+	public var body: some View {
 		Button(action: action) {
 			HStack(spacing: 10) {
 				if let symbol {

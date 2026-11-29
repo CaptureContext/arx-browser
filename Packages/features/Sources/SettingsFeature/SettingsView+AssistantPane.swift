@@ -101,7 +101,9 @@ extension SettingsView {
 			))
 		case .webKitSites:
 			String.localized(.appUI.settings.siteCount(store.webKitPages.sites.count))
-		case .featureFlags, .acknowledgments:
+		case .agentClients:
+			agents.map { String.localized(.appUI.automation.clientCount($0.clientCount)) }
+		case .featureFlags, .acknowledgments, .agentClient:
 			nil
 		}
 	}
@@ -129,6 +131,8 @@ extension SettingsView {
 		case .webKitSites: SettingsWebKitSitesView(store: store.scope(state: \.advanced, action: \.advanced))
 		case .featureFlags: SettingsFeatureFlagsView(store: store.scope(state: \.advanced, action: \.advanced))
 		case .acknowledgments: SettingsAcknowledgmentsView(store: store.scope(state: \.arx, action: \.arx))
+		case .agentClients: agents?.clients
+		case .agentClient: store.selectedAgentClientID.flatMap { agents?.client($0) }
 		}
 	}
 

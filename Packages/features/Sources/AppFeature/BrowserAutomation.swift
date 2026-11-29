@@ -67,16 +67,26 @@ internal struct BrowserAutomation {
 	internal init() {}
 
 	internal var body: some ReducerOf<Self> {
+		// The one-time credential is shown while Settings › Agents is, as it was while the sheet
+		// was open: leaving the pane or closing Settings dismisses it (DEV-1435).
 		Pullback(\.ui.closeSettings) { state in
 			state.automation.configuration = nil
-			state.automation.isPresented = false
+			return .none
+		}
+
+		Pullback(\.settings.ui.categorySelected) { state, category in
+			if category != .agents { state.automation.configuration = nil }
+			return .none
+		}
+
+		Pullback(\.settings.ui.searchResultChosen) { state, destination in
+			if destination.category != .agents { state.automation.configuration = nil }
 			return .none
 		}
 
 		CombineReducers(filter: \.automation) {
-			Pullback(\.automation.ui.present) { state, presented in
-				state.automation.isPresented = presented
-				if !presented { state.automation.configuration = nil }
+			Pullback(\.automation.ui.contextExpanded) { state, value in
+				state.automation.contextOutline.setExpanded(value.0, value.1)
 				return .none
 			}
 
@@ -140,8 +150,12 @@ internal struct BrowserAutomation {
 			Pullback(\.automation.event.agentSetupRequested) { state, request in
 				guard !state.automation.isUnattended else { return .none }
 				state.automation.pendingAgentSetup = request
-				state.automation.isPresented = true
-				return .send(.ui(.openSettings))
+
+				// Settings › Agents shows the request above its switch.
+				return .concatenate(
+					.send(.ui(.openSettings)),
+					.send(.settings(.ui(.categorySelected(.agents))))
+				)
 			}
 
 			Pullback(\.automation.ui.declineAgentSetup) { state in
@@ -687,12 +701,7 @@ internal struct BrowserAutomation {
 			}
 		}
 
-		// Settings' search found Local assistants (MCP).
 		CombineReducers(filter: \.settings) {
-			Pullback(\.settings.delegate.openAutomation) { _ in
-				.send(.automation(.ui(.present(true))))
-			}
-
 			Pullback(\.settings.extensions.delegate.automationInstallInventoryLoaded) { state, value in
 				extensionInstallInventoryLoaded(value.0, inventory: value.1, state: &state)
 			}
@@ -751,6 +760,20 @@ internal struct BrowserAutomation {
 				return true
 			}.map(\.request.id)
 			return .merge(ids.map { .send(.automation(.event(.managementFailed($0, .engineFailed)))) })
+		}
+
+		// A client's page whose client is gone, revoked or replaced by adding its app again, goes
+		// back to Clients (DEV-1435). Last, so it sees what this action removed.
+		Reduce { state, _ in
+			guard
+				state.settings.page == .agentClient,
+				let id = state.settings.selectedAgentClientID,
+				!state.automationPreferences.clients.contains(where: { $0.id == id })
+			else { return .none }
+
+			state.settings.page = .agentClients
+			state.settings.selectedAgentClientID = nil
+			return .none
 		}
 	}
 

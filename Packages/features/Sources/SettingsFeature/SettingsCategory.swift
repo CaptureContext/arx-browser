@@ -15,6 +15,10 @@ public enum SettingsCategory: String, CaseIterable, Identifiable, Sendable {
 	case shortcuts
 	case appearance
 	case privacy
+
+	/// Outside agents: the MCP switch, the command, agent apps, permission presets and clients
+	/// (DEV-1435). Not Assistant, Arx's own AI.
+	case agents
 	case developer
 	case advanced
 	case experimental
@@ -47,6 +51,7 @@ public enum SettingsCategory: String, CaseIterable, Identifiable, Sendable {
 		case .shortcuts: String.localized(.appUI.settings.category.shortcuts)
 		case .appearance: String.localized(.appUI.settings.category.appearance)
 		case .privacy: String.localized(.appUI.settings.category.privacy)
+		case .agents: String.localized(.appUI.settings.category.agents)
 		case .developer: String.localized(.appUI.settings.category.developer)
 		case .advanced: String.localized(.appUI.settings.category.advanced)
 		case .experimental: String.localized(.appUI.settings.category.experimental)
@@ -64,6 +69,7 @@ public enum SettingsCategory: String, CaseIterable, Identifiable, Sendable {
 		case .shortcuts: String.localized(.appUI.settings.categoryDetail.shortcuts)
 		case .appearance: String.localized(.appUI.settings.categoryDetail.appearance)
 		case .privacy: String.localized(.appUI.settings.categoryDetail.privacy)
+		case .agents: String.localized(.appUI.settings.categoryDetail.agents)
 		case .developer: String.localized(.appUI.settings.categoryDetail.developer)
 		case .advanced: String.localized(.appUI.settings.categoryDetail.advanced)
 		case .experimental: String.localized(.appUI.settings.categoryDetail.experimental)
@@ -81,6 +87,7 @@ public enum SettingsCategory: String, CaseIterable, Identifiable, Sendable {
 		case .shortcuts: .gray
 		case .appearance: .pink
 		case .privacy: .blue
+		case .agents: .mint
 		case .developer: .orange
 		case .advanced: .gray
 		case .experimental: .green
@@ -110,6 +117,9 @@ public enum SettingsCategory: String, CaseIterable, Identifiable, Sendable {
 		case .shortcuts: .symbol("command")
 		case .appearance: .symbol("paintpalette.fill")
 		case .privacy: .symbol("hand.raised.fill")
+
+		// Apps connected to apps: not Assistant's sparkles.
+		case .agents: .symbol("app.connected.to.app.below.fill")
 		case .developer: .symbol("hammer.fill")
 		case .advanced: .symbol("slider.horizontal.3")
 		case .experimental: .symbol("flask.fill")

@@ -45,7 +45,6 @@ public struct SettingsView: View {
 
 	public let organization: BrowserOrganization
 	public let shortcuts: [SettingsShortcut]
-	public let openAutomation: () -> Void
 	public let exportArchive: () -> Void
 	public let exportBookmarks: () -> Void
 	public let browserDataExport: SettingsBrowserDataExport
@@ -64,6 +63,10 @@ public struct SettingsView: View {
 	/// The built-in assistant's chat settings, supplied by the app, which owns the chats.
 	public let assistant: AnyView?
 
+	/// Settings › Agents' sections and pages, supplied by the app, which owns the MCP server and
+	/// its clients (DEV-1435).
+	public let agents: SettingsAgents?
+
 	/// The space in front and recent spaces, so Air Traffic Control's tester matches real routing.
 	public let routingContext: SettingsRoutingContext
 
@@ -77,10 +80,11 @@ public struct SettingsView: View {
 	@SwiftUI.State
 	private var resultSelection: Int
 
-	/// Whether a page has focus, so ← goes back. It stays true while a field on the page is
-	/// edited, which `TextInputState.editingText` tells apart.
+	/// The page that has focus, so ← goes back from it. It stays while a field on the page is
+	/// edited, which `TextInputState.editingText` tells apart. A page over another page, such as
+	/// a client's over Clients, has its own.
 	@FocusState
-	private var isPageFocused: Bool
+	private var focusedPage: SettingsPage?
 
 	/// The pane's scroll while a page covers it, so Back returns to it (`SettingsScrollRestore`).
 	@SwiftUI.State
@@ -94,7 +98,6 @@ public struct SettingsView: View {
 		store: StoreOf<SettingsFeature>,
 		organization: BrowserOrganization = .init(),
 		shortcuts: [SettingsShortcut] = [],
-		openAutomation: @escaping () -> Void = {},
 		exportArchive: @escaping () -> Void = {},
 		exportBookmarks: @escaping () -> Void = {},
 		browserDataExport: SettingsBrowserDataExport = .init(),
@@ -104,6 +107,7 @@ public struct SettingsView: View {
 		onboardingSteps: [OnboardingStep] = [],
 		openOnboarding: @escaping (OnboardingStep?) -> Void = { _ in },
 		assistant: AnyView? = nil,
+		agents: SettingsAgents? = nil,
 		routingContext: SettingsRoutingContext = .init(),
 		searchQuery: String = "",
 		isPaneSearchExpanded: Bool = false
@@ -111,7 +115,6 @@ public struct SettingsView: View {
 		self.store = store
 		self.organization = organization
 		self.shortcuts = shortcuts
-		self.openAutomation = openAutomation
 		self.exportArchive = exportArchive
 		self.exportBookmarks = exportBookmarks
 		self.browserDataExport = browserDataExport
@@ -121,6 +124,7 @@ public struct SettingsView: View {
 		self.onboardingSteps = onboardingSteps
 		self.openOnboarding = openOnboarding
 		self.assistant = assistant
+		self.agents = agents
 		self.routingContext = routingContext
 		self._categoryQuery = .init(initialValue: searchQuery)
 		self.isPaneSearchExpanded = isPaneSearchExpanded
@@ -410,12 +414,9 @@ public struct SettingsView: View {
 	/// the built-in bangs' search on the bar's trailing edge (DEV-782), and a list's page its "+".
 	private func subpageBar(_ page: SettingsPage) -> some View {
 		SettingsNavigationBar(
-			back: { store.send(.ui(.pagePresented(nil))) },
+			back: { store.send(.ui(.pagePresented(page.parent))) },
 			title: pageTitle(page),
-			// Acknowledgments says what the page is under its title, in place of its pane's name.
-			trail: page == .acknowledgments
-			? [String.localized(.appUI.settings.acknowledgments.caption)]
-			: [page.category.title],
+			trail: pageTrail(page),
 			height: SettingsMetrics.navigationBarHeight
 		) {
 			SettingsToolbarAddButton(
@@ -459,12 +460,24 @@ public struct SettingsView: View {
 
 	/// A page inside a pane slides in over it under a Back bar, and a swipe takes it back
 	/// (DEV-1388); every pane scrolls whole.
+	///
+	/// A page with a parent, such as a client's under Agents › Clients, slides in over its parent
+	/// the same way, one stack inside the other; only the page in front takes the swipe.
 	private var detail: some View {
-		SettingsPageStack(
-			page: store.page.flatMap { $0.category == store.category ? $0 : nil },
+		let page: SettingsPage? = store.page.flatMap { $0.category == store.category ? $0 : nil }
+		return SettingsPageStack(
+			page: page.map { $0.parent ?? $0 },
 			goBack: { store.send(.ui(.pagePresented(nil))) },
+			swipes: page?.parent == nil,
 			pane: { paneLayer },
-			page: { page in pageLayer(page) }
+			page: { base in
+				SettingsPageStack(
+					page: page.flatMap { $0.parent == base ? $0 : nil },
+					goBack: { store.send(.ui(.pagePresented(base))) },
+					pane: { pageLayer(base) },
+					page: { child in pageLayer(child) }
+				)
+			}
 		)
 	}
 
@@ -484,14 +497,19 @@ public struct SettingsView: View {
 		// it has the keys, and this runs before the field's editor, so AppKit is asked (DEV-1419).
 		.focusable()
 		.focusEffectDisabled()
-		.focused($isPageFocused)
+		.focused($focusedPage, equals: page)
 		.onKeyPress(.leftArrow, unless: .editingText) {
-			guard isPageFocused else { return .ignored }
+			guard focusedPage == page else { return .ignored }
 
-			store.send(.ui(.pagePresented(nil)))
+			store.send(.ui(.pagePresented(page.parent)))
 			return .handled
 		}
-		.onAppear { isPageFocused = true }
+		.onAppear { focusedPage = page }
+
+		// Back from a page over this one gives this one the keys again.
+		.onChange(of: store.page) { _, current in
+			if current == page { focusedPage = page }
+		}
 		.id(page)
 	}
 
@@ -530,16 +548,27 @@ public struct SettingsView: View {
 		}
 	}
 
-	/// A profile's page is titled with its name.
+	/// A profile's page is titled with its name, and a client's with the client's.
 	private func pageTitle(_ page: SettingsPage) -> String {
-		guard
-			page == .profile,
-			let profile = organization.profiles[id: store.selectedProfileID]
-		else {
-			return page.title
-		}
+		switch page {
+		case .profile:
+			organization.profiles[id: store.selectedProfileID]?.name ?? page.title
 
-		return profile.name
+		case .agentClient:
+			store.selectedAgentClientID.flatMap { agents?.clientName($0) } ?? page.title
+
+		default:
+			page.title
+		}
+	}
+
+	/// The way to a page, under its title: its pane, and the page it's inside, if any.
+	/// Acknowledgments says what the page is instead of its pane's name.
+	private func pageTrail(_ page: SettingsPage) -> [String] {
+		if page == .acknowledgments {
+			return [String.localized(.appUI.settings.acknowledgments.caption)]
+		}
+		return [page.category.title] + (page.parent.map { [$0.title] } ?? [])
 	}
 
 	private var paneScrollView: some View {
@@ -596,6 +625,7 @@ public struct SettingsView: View {
 		case .shortcuts: SettingsShortcutsView(store: store.scope(state: \.shortcuts, action: \.shortcuts), shortcuts: shortcuts)
 		case .appearance: SettingsAppearancePane(store: store.scope(state: \.appearance, action: \.appearance))
 		case .privacy: SettingsPrivacyPane(store: store.scope(state: \.privacy, action: \.privacy))
+		case .agents: agentsPane
 		case .developer: SettingsDeveloperPane(store: store.scope(state: \.developer, action: \.developer), shortcuts: shortcuts)
 		case .advanced: advancedPane
 		case .experimental: experimentalPane

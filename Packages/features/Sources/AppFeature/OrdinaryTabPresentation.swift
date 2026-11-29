@@ -157,7 +157,7 @@ public struct TabPresentationContext: Equatable, Sendable {
 		self.mediaSourceFocusRequest = state.mediaSourceFocusRequest
 		self.captureIDs = state.captureSessions.map(\.id)
 		self.routePreviewID = state.routePreview?.id
-		self.automationIsPresented = state.automation.isPresented
+		self.automationIsPresented = state.agentsSettingsAreShown
 		self.peeks = state.peeks.map { peek in
 			.init(
 				id: peek.id,
