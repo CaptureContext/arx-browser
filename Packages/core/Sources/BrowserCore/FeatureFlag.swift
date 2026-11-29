@@ -204,30 +204,49 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 	/// backend (DEV-1284). Off, Send Feedback opens Report a Problem instead.
 	case feedbackForm = "ARX_FEEDBACK_FORM"
 
+	/// While a Peek's page loads, the page behind the card blurs further, and eases back once
+	/// the page has loaded or failed (DEV-1424). Off, the page behind keeps its usual blur.
+	case peekLoadingBlur = "ARX_PEEK_LOADING_BLUR"
+
+	/// A trackpad pinch apart over a Peek grows its card and opens it as a tab (DEV-1425). Off,
+	/// that pinch is the page's own zoom, as anywhere else.
+	case peekPinchExpand = "ARX_PEEK_PINCH_EXPAND"
+
+	/// A trackpad pinch together over a Peek shrinks and fades its card and closes it (DEV-1425).
+	/// Off, that pinch is the page's own zoom, as anywhere else.
+	case peekPinchDismiss = "ARX_PEEK_PINCH_DISMISS"
+
 	/// The name read from the environment and user defaults.
 	public var name: String { rawValue }
 
 	/// The flags that stay off by default (DEV-1143). For the beta every flag is on but the
-	/// Customizable homepage (Max, 20 Nov) and the bootstrap profile's background pages, which
-	/// cost a renderer and filter nothing (28 Nov); which to turn off for 1.0.0 is decided later.
+	/// Customizable homepage (Max, 20 Nov), the bootstrap profile's background pages, which
+	/// cost a renderer and filter nothing (28 Nov), and Peek's two pinches, which take a pinch
+	/// over a Peek away from the page's own zoom (DEV-1425); which to turn off for 1.0.0 is
+	/// decided later.
 	/// Adding one here turns it off for everyone who hasn't turned it on themselves, and
 	/// Settings › Advanced › Feature Flags says so.
 	///
 	/// An engine flag's default is also the engine's own, in `engine_bridge.mm`, and moves only
 	/// with it: `FeatureFlagRegistryTests` checks they agree.
-	public static let offByDefault: Set<Self> = [.customizableHomepage, .bootstrapBackgroundPages]
+	public static let offByDefault: Set<Self> = [
+		.customizableHomepage,
+		.bootstrapBackgroundPages,
+		.peekPinchExpand,
+		.peekPinchDismiss,
+	]
 
 	/// Whether it's on when nothing sets it.
 	public var isOnByDefault: Bool {
 		!Self.offByDefault.contains(self)
 	}
 
-	/// Whether Arx reads it only at launch, so a change waits for a relaunch. Every flag does
-	/// for now: Live Calendar's previews read it as the window draws, which a change in Settings
-	/// doesn't redraw.
+	/// Whether Arx reads it only at launch, so a change waits for a relaunch. Nearly every flag
+	/// does for now: Live Calendar's previews read it as the window draws, which a change in
+	/// Settings doesn't redraw. Send Feedback and Peek's flags are read as they're used.
 	public var needsRelaunch: Bool {
 		switch self {
-		case .feedbackForm: false
+		case .feedbackForm, .peekLoadingBlur, .peekPinchExpand, .peekPinchDismiss: false
 		case .agentTabs, .readingMode, .liveCalendar, .pagePrompts, .deviceCapture, .sqliteWorkspace, .iCloudSync, .iCloudSyncMerge,
 			.sidebarPressSelects, .scrollPocketHider, .scrollPocketAdaptive, .translate, .hideElement,
 			.collapsedFolderShowsSelection, .swipeToCreateSpace, .idleTrim, .bootstrapBackgroundPages, .spareRenderer,
@@ -251,7 +270,8 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 			.pendingSettings,
 			.independentWindows, .fairPlayInChromium, .sidebarRowPolish, .inlineButtons, .copySubmenu,
 			.settingsScrollRestore, .settingsToolbarAdd, .pagePictureInPictureAddress, .recentTabSwitcher, .returnToPreviousTab, .pinResetShake, .shiftHoverPreview, .newTabsAtTop, .sidebarRowAnimations, .pagePictureInPictureSpaces, .schemeAddresses, .windowUndo, .browserLinks,
-			.captureBeyondViewport, .extensionUpdateReview, .onboardingICloud, .customizableHomepage, .webKitSwipe, .translucentChrome, .feedbackForm: false
+			.captureBeyondViewport, .extensionUpdateReview, .onboardingICloud, .customizableHomepage, .webKitSwipe, .translucentChrome, .feedbackForm,
+			.peekLoadingBlur, .peekPinchExpand, .peekPinchDismiss: false
 		}
 	}
 
@@ -276,7 +296,8 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 			.pendingSettings,
 			.independentWindows, .fairPlayInChromium, .sidebarRowPolish, .inlineButtons, .copySubmenu,
 			.settingsScrollRestore, .settingsToolbarAdd, .pagePictureInPictureAddress, .recentTabSwitcher, .returnToPreviousTab, .pinResetShake, .shiftHoverPreview, .newTabsAtTop, .sidebarRowAnimations, .pagePictureInPictureSpaces, .schemeAddresses, .windowUndo, .browserLinks,
-			.captureBeyondViewport, .extensionUpdateReview, .onboardingICloud, .customizableHomepage, .webKitSwipe, .translucentChrome, .feedbackForm: false
+			.captureBeyondViewport, .extensionUpdateReview, .onboardingICloud, .customizableHomepage, .webKitSwipe, .translucentChrome, .feedbackForm,
+			.peekLoadingBlur, .peekPinchExpand, .peekPinchDismiss: false
 		}
 	}
 

@@ -239,6 +239,13 @@ public struct PeekFeature {
 }
 
 extension PeekFeature.State {
+	/// Whether the Peek's page is still on its way: loading, or a new page the engine hasn't
+	/// reported yet. A page that failed, and a Peek on its way out, aren't.
+	public var isLoadingPage: Bool {
+		guard phase != .releasing, viewer.failure == nil else { return false }
+		return viewer.navigation.isLoading || (isTemporary && viewer.navigation.url == nil)
+	}
+
 	/// The tab this Peek was opened from, with the site it shows, for that tab's sidebar row and
 	/// Favorite tile (DEV-1224). `nil` for a Peek that didn't come from a tab, and once it's
 	/// released into a tab or Little Arx.

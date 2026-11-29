@@ -117,6 +117,9 @@ public struct BrowserSurface: NSViewRepresentable {
 			isSuppressed: isSuppressed,
 			in: view
 		)
+
+		// What changed may be a scale above the page starting or ending, as a Peek closing.
+		(view as? SurfaceHost)?.checkScale()
 	}
 
 	public static func dismantleNSView(
@@ -124,6 +127,7 @@ public struct BrowserSurface: NSViewRepresentable {
 		coordinator: Coordinator
 	) {
 		coordinator.stop()
+		(view as? SurfaceHost)?.stopObserving()
 		coordinator.client.detach(view)
 	}
 
@@ -468,21 +472,57 @@ private final class StageView: NSView {
 	}
 }
 
+/// Hosts a page's AppKit view, and keeps the page's size right under a scale (DEV-1424).
+///
+/// Chromium reads a page's size from its view's bounds converted to the window. AppKit's
+/// conversion includes the layer transform SwiftUI's `scaleEffect` puts on an ancestor, so under
+/// a growing Peek card, or behind an open Peek, that size is the scaled one. Chromium uses it
+/// twice:
+/// - for the view a page gets when it's made, and again when a navigation to another site
+///   commits (`WebContentsImpl::GetSizeForMainFrame`, then `SetSize`). That view's frame is set
+///   to the scaled size inside the page's own, full-size view, and from then on only follows
+///   its changes, so it stays that much smaller: a page that committed while the card was at
+///   94% drew at 94% of the card, with an empty strip beside and below it.
+/// - for what the page is told its size is (`sendViewBoundsInWindowToHost`), when its frame
+///   changes, when it joins a window and when the window moves or resizes.
+///
+/// So the host looks whenever the views around it change, and for a while after: it fits such
+/// a view to the page's again, and once a scale it saw has gone it has the page send its size
+/// again.
 @MainActor
 private final class SurfaceHost: NSView {
 	fileprivate var onWindowChanged: (() -> Void)?
 	fileprivate var onAttachmentChanged: (() -> Void)?
 
+	/// The host was seen under a scale, so its page may have taken a scaled size.
+	private var wasScaled: Bool = false
+	private var scaleWatch: Task<Void, Never>?
+	private var scaleWatchIsFast: Bool = false
+	private var fastUntil: TimeInterval = 0
+	private var windowObservers: [any NSObjectProtocol] = []
+
+	/// How long the host looks every frame after something changed, which covers an animation;
+	/// a scale that stays, as on the page behind an open Peek, is then looked at a few times a
+	/// second.
+	private static let fastWatch: TimeInterval = 2
+	private static let fastInterval: Duration = .milliseconds(16)
+	private static let slowInterval: Duration = .milliseconds(250)
+
 	internal override func viewDidMoveToWindow() {
 		super.viewDidMoveToWindow()
+		observeWindow()
 		self.onWindowChanged?()
+		self.checkScale()
 	}
 
 	internal override func didAddSubview(_ subview: NSView) {
 		super.didAddSubview(subview)
 
 		// The child acquires its window after this callback unwinds.
-		Task { @MainActor [weak self] in self?.onAttachmentChanged?() }
+		Task { @MainActor [weak self] in
+			self?.onAttachmentChanged?()
+			self?.checkScale()
+		}
 	}
 
 	internal override func willRemoveSubview(_ subview: NSView) {
@@ -496,6 +536,7 @@ private final class SurfaceHost: NSView {
 	internal override func layout() {
 		super.layout()
 		self.onAttachmentChanged?()
+		self.checkScale()
 	}
 
 	internal override func viewDidHide() {
@@ -507,6 +548,111 @@ private final class SurfaceHost: NSView {
 		super.viewDidUnhide()
 		self.onAttachmentChanged?()
 	}
+
+	/// Whether something above the host scales it in its window.
+	fileprivate var isScaled: Bool {
+		let size = convert(bounds, to: nil).size
+		return abs(size.width - bounds.width) > 0.01 || abs(size.height - bounds.height) > 0.01
+	}
+
+	/// Looks for a scale now and for a while after, as when the views around the host changed.
+	fileprivate func checkScale() {
+		guard window != nil, !subviews.isEmpty else {
+			stopWatchingScale()
+			return
+		}
+
+		fastUntil = ProcessInfo.processInfo.systemUptime + Self.fastWatch
+		lookAtScale()
+	}
+
+	private func lookAtScale() {
+		guard window != nil, !subviews.isEmpty else {
+			stopWatchingScale()
+			return
+		}
+
+		subviews.forEach { Self.fitContents(of: $0) }
+		if isScaled {
+			wasScaled = true
+			watchScale(fast: ProcessInfo.processInfo.systemUptime < fastUntil)
+			return
+		}
+
+		stopWatchingScale()
+		guard wasScaled else { return }
+		wasScaled = false
+		subviews.forEach(Self.sendSizeAgain)
+	}
+
+	/// Inside a page's view, a view at its corner that resizes with it in both directions fills
+	/// it, as Chromium lays out the page's contents; one that doesn't was sized under a scale.
+	private static func fitContents(of page: NSView) {
+		for view in page.subviews {
+			guard
+				view.autoresizingMask.contains([.width, .height]),
+				view.frame.origin == .zero,
+				view.frame.size != page.bounds.size
+			else { continue }
+
+			view.frame = page.bounds
+		}
+	}
+
+	/// Chromium's page view sends its bounds in the window from `setFrameSize`, whether or not
+	/// the size changed; the same size is no change to any other view.
+	private static func sendSizeAgain(_ view: NSView) {
+		view.setFrameSize(view.frame.size)
+		view.subviews.forEach(sendSizeAgain)
+	}
+
+	private func watchScale(fast: Bool) {
+		if scaleWatch != nil, scaleWatchIsFast == fast { return }
+
+		scaleWatch?.cancel()
+		scaleWatchIsFast = fast
+		let interval: Duration = fast ? Self.fastInterval : Self.slowInterval
+		scaleWatch = Task { @MainActor [weak self] in
+			while !Task.isCancelled {
+				try? await Task.sleep(for: interval)
+				guard !Task.isCancelled, let self else { return }
+				self.lookAtScale()
+			}
+		}
+	}
+
+	private func stopWatchingScale() {
+		scaleWatch?.cancel()
+		scaleWatch = nil
+	}
+
+	/// A page sends its size again by itself when its window moves or resizes, scaled or not.
+	private func observeWindow() {
+		windowObservers.forEach { NotificationCenter.default.removeObserver($0) }
+		windowObservers = []
+		guard let window else {
+			stopWatchingScale()
+			return
+		}
+
+		for name in [NSWindow.didMoveNotification, NSWindow.didResizeNotification] {
+			let observer = NotificationCenter.default.addObserver(
+				forName: name,
+				object: window,
+				queue: .main
+			) { [weak self] _ in
+				MainActor.assumeIsolated { self?.checkScale() }
+			}
+			windowObservers.append(observer)
+		}
+	}
+
+	/// Called as the host is dismantled.
+	fileprivate func stopObserving() {
+		stopWatchingScale()
+		windowObservers.forEach { NotificationCenter.default.removeObserver($0) }
+		windowObservers = []
+	}
 }
 
 /// Blurs the page itself (25 Nov 2026), as behind an open Peek: a Gaussian filter on the host's own
@@ -516,6 +662,10 @@ private final class SurfaceHost: NSView {
 @MainActor
 private enum SurfaceBlur {
 	private static let filterName: String = "arxSurfaceBlur"
+	private static let animationKey: String = "arxSurfaceBlurRadius"
+
+	/// As AppUI's `BrowserPeekMotion.blurDuration`, which eases the SwiftUI content around the page.
+	private static let easeDuration: TimeInterval = 0.35
 
 	static func apply(
 		radius: CGFloat,
@@ -529,7 +679,22 @@ private enum SurfaceBlur {
 		guard currentRadius != radius else { return }
 
 		if radius <= 0 {
+			layer.removeAnimation(forKey: animationKey)
 			layer.filters = layer.filters?.filter { ($0 as? NSObject)?.value(forKey: "name") as? String != filterName }
+			return
+		}
+
+		// From one blur to another, as when the Peek over the page finishes loading (DEV-1424),
+		// the radius eases: the same filter, animated by the render server for that moment only.
+		if current != nil, currentRadius > 0 {
+			let keyPath = "filters.\(filterName).inputRadius"
+			let animation = CABasicAnimation(keyPath: keyPath)
+			animation.fromValue = layer.presentation()?.value(forKeyPath: keyPath) ?? currentRadius
+			animation.toValue = radius
+			animation.duration = easeDuration
+			animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+			layer.setValue(radius, forKeyPath: keyPath)
+			layer.add(animation, forKey: animationKey)
 			return
 		}
 		let filter = current ?? make()

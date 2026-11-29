@@ -125,6 +125,440 @@
       },
       "shouldTranslate": false
     },
+    "featureFlags.peekLoadingBlur": {
+      "comment": "Settings › Advanced › Feature Flags: the name of the ARX_PEEK_LOADING_BLUR flag.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek Loading Blur"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek Loading Blur"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek Loading Blur"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek Loading Blur"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek Loading Blur"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek Loading Blur"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek Loading Blur"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek Loading Blur"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek Loading Blur"
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
+    "featureFlags.peekLoadingBlurDetail": {
+      "comment": "Settings › Advanced › Feature Flags: what the ARX_PEEK_LOADING_BLUR flag does.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While a Peek's page loads, the page behind the card blurs further, and eases back when the page has loaded or failed. Off, the page behind keeps its usual blur."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While a Peek's page loads, the page behind the card blurs further, and eases back when the page has loaded or failed. Off, the page behind keeps its usual blur."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While a Peek's page loads, the page behind the card blurs further, and eases back when the page has loaded or failed. Off, the page behind keeps its usual blur."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While a Peek's page loads, the page behind the card blurs further, and eases back when the page has loaded or failed. Off, the page behind keeps its usual blur."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While a Peek's page loads, the page behind the card blurs further, and eases back when the page has loaded or failed. Off, the page behind keeps its usual blur."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While a Peek's page loads, the page behind the card blurs further, and eases back when the page has loaded or failed. Off, the page behind keeps its usual blur."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While a Peek's page loads, the page behind the card blurs further, and eases back when the page has loaded or failed. Off, the page behind keeps its usual blur."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While a Peek's page loads, the page behind the card blurs further, and eases back when the page has loaded or failed. Off, the page behind keeps its usual blur."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While a Peek's page loads, the page behind the card blurs further, and eases back when the page has loaded or failed. Off, the page behind keeps its usual blur."
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
+    "featureFlags.peekPinchExpand": {
+      "comment": "Settings › Advanced › Feature Flags: the name of the ARX_PEEK_PINCH_EXPAND flag.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek Pinch to Open as Tab"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek Pinch to Open as Tab"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek Pinch to Open as Tab"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek Pinch to Open as Tab"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek Pinch to Open as Tab"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek Pinch to Open as Tab"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek Pinch to Open as Tab"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek Pinch to Open as Tab"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek Pinch to Open as Tab"
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
+    "featureFlags.peekPinchExpandDetail": {
+      "comment": "Settings › Advanced › Feature Flags: what the ARX_PEEK_PINCH_EXPAND flag does.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinching apart on a trackpad over a Peek grows its card with your fingers and opens it as a tab; let go early and it springs back. Off, that pinch zooms the page."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinching apart on a trackpad over a Peek grows its card with your fingers and opens it as a tab; let go early and it springs back. Off, that pinch zooms the page."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinching apart on a trackpad over a Peek grows its card with your fingers and opens it as a tab; let go early and it springs back. Off, that pinch zooms the page."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinching apart on a trackpad over a Peek grows its card with your fingers and opens it as a tab; let go early and it springs back. Off, that pinch zooms the page."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinching apart on a trackpad over a Peek grows its card with your fingers and opens it as a tab; let go early and it springs back. Off, that pinch zooms the page."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinching apart on a trackpad over a Peek grows its card with your fingers and opens it as a tab; let go early and it springs back. Off, that pinch zooms the page."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinching apart on a trackpad over a Peek grows its card with your fingers and opens it as a tab; let go early and it springs back. Off, that pinch zooms the page."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinching apart on a trackpad over a Peek grows its card with your fingers and opens it as a tab; let go early and it springs back. Off, that pinch zooms the page."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinching apart on a trackpad over a Peek grows its card with your fingers and opens it as a tab; let go early and it springs back. Off, that pinch zooms the page."
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
+    "featureFlags.peekPinchDismiss": {
+      "comment": "Settings › Advanced › Feature Flags: the name of the ARX_PEEK_PINCH_DISMISS flag.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek Pinch to Close"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek Pinch to Close"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek Pinch to Close"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek Pinch to Close"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek Pinch to Close"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek Pinch to Close"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek Pinch to Close"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek Pinch to Close"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek Pinch to Close"
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
+    "featureFlags.peekPinchDismissDetail": {
+      "comment": "Settings › Advanced › Feature Flags: what the ARX_PEEK_PINCH_DISMISS flag does.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinching together on a trackpad over a Peek shrinks and fades its card with your fingers and closes it; let go early and it springs back. Off, that pinch zooms the page."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinching together on a trackpad over a Peek shrinks and fades its card with your fingers and closes it; let go early and it springs back. Off, that pinch zooms the page."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinching together on a trackpad over a Peek shrinks and fades its card with your fingers and closes it; let go early and it springs back. Off, that pinch zooms the page."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinching together on a trackpad over a Peek shrinks and fades its card with your fingers and closes it; let go early and it springs back. Off, that pinch zooms the page."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinching together on a trackpad over a Peek shrinks and fades its card with your fingers and closes it; let go early and it springs back. Off, that pinch zooms the page."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinching together on a trackpad over a Peek shrinks and fades its card with your fingers and closes it; let go early and it springs back. Off, that pinch zooms the page."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinching together on a trackpad over a Peek shrinks and fades its card with your fingers and closes it; let go early and it springs back. Off, that pinch zooms the page."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinching together on a trackpad over a Peek shrinks and fades its card with your fingers and closes it; let go early and it springs back. Off, that pinch zooms the page."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinching together on a trackpad over a Peek shrinks and fades its card with your fingers and closes it; let go early and it springs back. Off, that pinch zooms the page."
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
+    "featureFlags.offTakesPagePinch": {
+      "comment": "Settings › Advanced › Feature Flags: why a Peek pinch flag is off by default.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off by default: over a Peek, it takes this pinch away from the page's own zoom."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off by default: over a Peek, it takes this pinch away from the page's own zoom."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off by default: over a Peek, it takes this pinch away from the page's own zoom."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off by default: over a Peek, it takes this pinch away from the page's own zoom."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off by default: over a Peek, it takes this pinch away from the page's own zoom."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off by default: over a Peek, it takes this pinch away from the page's own zoom."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off by default: over a Peek, it takes this pinch away from the page's own zoom."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off by default: over a Peek, it takes this pinch away from the page's own zoom."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off by default: over a Peek, it takes this pinch away from the page's own zoom."
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
     "menu.sendFeedback": {
       "comment": "Help menu item that opens the Send Feedback card.",
       "extractionState": "manual",
