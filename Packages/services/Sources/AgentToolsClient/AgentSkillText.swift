@@ -5,7 +5,7 @@ extension AgentSkill {
 	public static let text: String = #"""
 ---
 name: arx-browser
-version: 25
+version: 26
 description: Arx is the user's Chromium browser on this Mac, reached through the `arx` MCP server (tools named browser_*). Use it to read, search, screenshot or act on pages the user granted, to organize their tabs, folders, spaces and profiles, and to read or change Arx settings. Read this before the first browser_* call. It covers the inventory → snapshot → act loop, grants and approvals, error recovery, and handing sign-ins to the user.
 ---
 
@@ -13,7 +13,7 @@ description: Arx is the user's Chromium browser on this Mac, reached through the
 
 # Arx, the user's browser
 
-Arx runs a local MCP server named `arx`. You see only what the user granted, and the tool list shows only the tools that grant covers. If the `browser_*` tools are missing, the user hasn't connected you or hasn't granted anything yet: tell them to open **Settings → Agents** in Arx, where **Clients** lists each agent and what it may reach. `arx guide` prints this text for the installed Arx version.
+Arx runs a local MCP server named `arx`. You see only what the user granted, and the tool list shows only the tools that grant covers. If the `browser_*` tools are missing, the user hasn't connected you or hasn't granted anything yet: tell them to open **Settings → MCP** in Arx, where **Clients** lists each agent and what it may reach. `arx guide` prints this text for the installed Arx version.
 
 ## The loop
 

@@ -80,6 +80,12 @@ public enum SettingsAddress: Hashable, Sendable {
 		"privacy", "agents", "developer", "advanced",
 	]
 
+	/// Other names for a pane, lowercased: Settings › MCP is `agents` inside Arx, the name it had
+	/// first (DEV-1435), so `arx://settings/mcp` and `arx://settings/agents` both open it.
+	public static let paneAliases: [String: String] = [
+		"mcp": "agents",
+	]
+
 	/// Chrome's settings paths, lowercased, and Arx's place for each. A path that isn't listed
 	/// takes its longest listed start, so `content/siteDetails` leads where `content` does.
 	public static let chromePaths: [String: Self] = [
@@ -137,10 +143,11 @@ public enum SettingsAddress: Hashable, Sendable {
 	private static func arxSettings(_ path: [String]) -> Self {
 		if path.isEmpty { return .top }
 		if let address = chromePaths[path.joined(separator: "/")] { return address }
-		if panes.contains(path[0]) {
+		let pane: String = paneAliases[path[0]] ?? path[0]
+		if panes.contains(pane) {
 			return path.count == 1
-			? .destination("pane/" + path[0])
-			: .path(pane: path[0], item: path[1])
+			? .destination("pane/" + pane)
+			: .path(pane: pane, item: path[1])
 		}
 		return chromePrefix(path) ?? .top
 	}

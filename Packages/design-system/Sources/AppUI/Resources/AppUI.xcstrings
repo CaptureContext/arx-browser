@@ -23431,58 +23431,59 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Überprüfe, ob „Agenten“ in den Einstellungen aktiviert ist, und versuche es dann erneut."
+            "value": "Überprüfe, ob „Externen Agents die Nutzung von Arx erlauben“ in Einstellungen › MCP aktiviert ist, und versuche es dann erneut."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Check that Agents are on in Settings, then try again."
+            "value": "Check that Let outside agents use Arx is on in Settings › MCP, then try again."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Comprueba que Agentes esté activado en Ajustes e inténtalo de nuevo."
+            "value": "Comprueba que “Permitir que agentes externos usen Arx” esté activado en Ajustes › MCP e inténtalo de nuevo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vérifiez que les agents sont activés dans les Réglages, puis réessayez."
+            "value": "Vérifiez que « Autoriser les agents externes à utiliser Arx » est activé dans Réglages › MCP, puis réessayez."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「設定」でエージェントがオンになっていることを確認して、もう一度お試しください。"
+            "value": "「設定」＞「MCP」で「外部のエージェントによるArxの使用を許可」がオンになっていることを確認して、もう一度お試しください。"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sprawdź, czy Agenci są włączeni w Ustawieniach, i spróbuj ponownie."
+            "value": "Sprawdź, czy opcja „Pozwól zewnętrznym agentom używać Arx” jest włączona w Ustawienia › MCP, i spróbuj ponownie."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Убедитесь, что агенты включены в настройках, и повторите попытку."
+            "value": "Убедитесь, что параметр «Разрешить внешним агентам использовать Arx» включен в Настройки › MCP, и повторите попытку."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Перевірте, чи ввімкнено агентів у параметрах, і спробуйте ще раз."
+            "value": "Перевірте, чи ввімкнено «Дозволити стороннім агентам використовувати Arx» у Параметри › MCP, і спробуйте ще раз."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请检查“设置”中的“智能体”是否已打开，然后重试。"
+            "value": "请检查“设置”>“MCP”中的“允许外部智能体使用 Arx”是否已打开，然后重试。"
           }
         }
-      }
+      },
+      "comment": "The assistant's chat, when its browser tools didn't start: they need Arx's MCP server. “Let outside agents use Arx” is the switch's name; Settings › MCP is where it is."
     },
     "chat.failureInterrupted": {
       "extractionState": "manual",
@@ -215635,62 +215636,62 @@
       }
     },
     "settings.category.agents": {
-      "comment": "Settings sidebar: the pane for outside agents (apps such as Claude Code or Codex that use Arx through its MCP server). Not Arx's own built-in AI, which is the Assistant pane. Keep it short.",
+      "comment": "Settings sidebar: the pane for outside agents (apps such as Claude Code or Codex) that use Arx through its MCP server. MCP is a product name: keep it as MCP. Not Arx's own AI, which is the Assistant pane.",
       "extractionState": "manual",
       "generatesSymbol": false,
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Agents"
+            "value": "MCP"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Agents"
+            "value": "MCP"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Agentes"
+            "value": "MCP"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Agents"
+            "value": "MCP"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "エージェント"
+            "value": "MCP"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Agenci"
+            "value": "MCP"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Агенты"
+            "value": "MCP"
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Агенти"
+            "value": "MCP"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "智能体"
+            "value": "MCP"
           }
         }
       }

@@ -10,7 +10,7 @@ import _TestSupport
 import AppKit
 import SwiftUI
 
-/// Settings › Agents (DEV-1435): the Local assistants sheet as a pane, with Clients and each client
+/// Settings › MCP (DEV-1435): the Local assistants sheet as a pane, with Clients and each client
 /// as pages. Moving the controls changes how they're reached, never what a grant holds.
 @Suite(.dependencies, .timeLimit(.minutes(1)))
 @MainActor
@@ -82,6 +82,14 @@ internal struct AgentsSettingsTests {
 		expectNoDifference(SettingsDestination(pane: "agents", item: "clients"), .page(.agentClients))
 		expectNoDifference(SettingsDestination(id: SettingsDestination.page(.agentClients).id), .page(.agentClients))
 		#expect(SettingsAddress.panes.contains(SettingsCategory.agents.rawValue))
+
+		// The pane's name since 29 Nov, MCP, opens it and its pages; Agents still does.
+		let mcp = try #require(URL(string: "arx://settings/mcp"))
+		expectNoDifference(SettingsAddress(mcp), .destination("pane/agents"))
+		let mcpClients = try #require(URL(string: "arx://settings/MCP/clients"))
+		expectNoDifference(SettingsAddress(mcpClients), .path(pane: "agents", item: "clients"))
+		expectNoDifference(SettingsDestination(pane: "mcp", item: "clients"), .page(.agentClients))
+		expectNoDifference(SettingsCategory.agents.title, "MCP")
 	}
 
 	@Test

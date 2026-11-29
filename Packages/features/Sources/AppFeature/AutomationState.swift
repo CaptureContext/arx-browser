@@ -88,7 +88,7 @@ public struct AutomationState: Equatable, Sendable {
 	/// An `arx setup` waiting for a person's answer.
 	public var pendingAgentSetup: AgentSetup.Request?
 
-	/// Which rows of a client's Permitted context are open in Settings › Agents (DEV-1435).
+	/// Which rows of a client's Permitted context are open in Settings › MCP (DEV-1435).
 	public var contextOutline: AutomationContextOutline
 
 	/// An approved setup waiting for the server to start.

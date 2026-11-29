@@ -65,7 +65,7 @@ internal struct SettingsPendingGroup: View {
 }
 #endif
 
-/// Layout an app-supplied pane or page follows, such as Settings › Agents' (DEV-1435).
+/// Layout an app-supplied pane or page follows, such as Settings › MCP' (DEV-1435).
 public enum SettingsPaneLayout {
 	/// Between one section and the next one's header.
 	public static let sectionSpacing: CGFloat = SettingsMetrics.cardSpacing

@@ -7,7 +7,7 @@ import _ComposableArchitecture
 /// The command, the MCP switch and the agent apps, as one scrolling column: onboarding's
 /// "Outside agents" page shows it inside its page layout.
 ///
-/// Settings › Agents shows the same parts as grouped sections instead (`OutsideAgentsSwitchSection`,
+/// Settings › MCP shows the same parts as grouped sections instead (`OutsideAgentsSwitchSection`,
 /// `OutsideAgentsAppsSection`, `OutsideAgentsToolSection`, `OutsideAgentsPermissionsSection`).
 /// Every control is a standard button or toggle, so it works with the keyboard and VoiceOver;
 /// what Add… opens is a sheet with Cancel on Escape.
@@ -105,7 +105,7 @@ public struct OutsideAgentsView: View {
 	}
 }
 
-// MARK: - Settings › Agents
+// MARK: - Settings › MCP
 
 /// Let outside agents use Arx, as a Settings row: the switch at its trailing edge and the
 /// server's state under its title.
@@ -223,7 +223,7 @@ public struct OutsideAgentsPermissionsSection: View {
 
 extension View {
 	/// Checks the command and the apps when shown and again when Arx becomes active (the
-	/// parent sends that), and presents what Add… opens. Settings › Agents attaches it once.
+	/// parent sends that), and presents what Add… opens. Settings › MCP attaches it once.
 	public func outsideAgentsChecks(_ store: StoreOf<OutsideAgents>) -> some View {
 		modifier(OutsideAgentsChecks(store: store))
 	}

@@ -2,7 +2,7 @@ import AppUI
 import BrowserCore
 import SwiftUI
 
-/// What Settings › Agents shows (DEV-1435). AppFeature owns the MCP server, the clients and their
+/// What Settings › MCP shows (DEV-1435). AppFeature owns the MCP server, the clients and their
 /// grants, so it supplies the pane's sections and the Clients pages; Settings lays them out and
 /// navigates between them.
 public struct SettingsAgents {
@@ -14,7 +14,7 @@ public struct SettingsAgents {
 	/// connected agent can do.
 	public var details: AnyView
 
-	/// Agents › Clients: Add Client… and a row for each client.
+	/// MCP › Clients: Add Client… and a row for each client.
 	public var clients: AnyView
 
 	/// A client's own page, or nothing for a client that's gone.

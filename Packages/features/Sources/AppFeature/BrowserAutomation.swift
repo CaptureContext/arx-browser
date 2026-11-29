@@ -67,7 +67,7 @@ internal struct BrowserAutomation {
 	internal init() {}
 
 	internal var body: some ReducerOf<Self> {
-		// The one-time credential is shown while Settings › Agents is, as it was while the sheet
+		// The one-time credential is shown while Settings › MCP is, as it was while the sheet
 		// was open: leaving the pane or closing Settings dismisses it (DEV-1435).
 		Pullback(\.ui.closeSettings) { state in
 			state.automation.configuration = nil
@@ -151,7 +151,7 @@ internal struct BrowserAutomation {
 				guard !state.automation.isUnattended else { return .none }
 				state.automation.pendingAgentSetup = request
 
-				// Settings › Agents shows the request above its switch.
+				// Settings › MCP shows the request above its switch.
 				return .concatenate(
 					.send(.ui(.openSettings)),
 					.send(.settings(.ui(.categorySelected(.agents))))

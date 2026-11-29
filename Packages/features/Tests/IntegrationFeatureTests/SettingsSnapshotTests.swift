@@ -325,7 +325,7 @@ internal struct SettingsSnapshotTests {
 		window.close()
 	}
 
-	/// Settings › Agents (DEV-1435): the pane on and off, Clients, and a client's page with its
+	/// Settings › MCP (DEV-1435): the pane on and off, Clients, and a client's page with its
 	/// Permitted context collapsed as it starts and with a space opened. Each in the whole Settings
 	/// window, as the app shows it.
 	@Test(arguments: AgentsShot.allCases, [false, true])

@@ -26,7 +26,7 @@ public struct SettingsFeature {
 		public var panel: SettingsPanel?
 		public var selectedProfileID: Profile.ID?
 
-		/// The outside agent's client whose page Agents › Clients opened (DEV-1435). AppFeature owns
+		/// The outside agent's client whose page MCP › Clients opened (DEV-1435). AppFeature owns
 		/// the clients; Settings only says which one.
 		public var selectedAgentClientID: UUID?
 
@@ -251,7 +251,7 @@ public struct SettingsFeature {
 			/// Opens a page inside the pane, or goes back with nil.
 			case pagePresented(SettingsPage?)
 
-			/// Opens a client's page under Agents › Clients (DEV-1435).
+			/// Opens a client's page under MCP › Clients (DEV-1435).
 			case agentClientSelected(UUID)
 
 		}

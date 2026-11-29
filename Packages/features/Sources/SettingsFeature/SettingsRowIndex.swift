@@ -29,7 +29,7 @@ extension SettingsDestination {
 			self = .pane(category)
 
 		case "row" where parts.count == 3:
-			// Local assistants (MCP) was a sheet on Advanced before it got Settings › Agents (DEV-1435).
+			// Local assistants (MCP) was a sheet on Advanced before it got Settings › MCP (DEV-1435).
 			if parts[1] == SettingsCategory.advanced.rawValue, parts[2] == Self.formerAgentsAnchor {
 				self = .pane(.agents)
 				return
@@ -68,7 +68,7 @@ extension SettingsDestination {
 		}
 	}
 
-	/// Advanced's row that opened Local assistants (MCP), which Settings › Agents replaced.
+	/// Advanced's row that opened Local assistants (MCP), which Settings › MCP replaced.
 	internal static let formerAgentsAnchor: String = "automation"
 
 	/// The sheets that became pages, by their old name.
@@ -556,12 +556,13 @@ extension SettingsDestination {
 		pane: String,
 		item: String
 	) {
-		guard let category = SettingsCategory.available.first(where: { $0.rawValue.lowercased() == pane.lowercased() })
+		let pane: String = SettingsAddress.paneAliases[pane.lowercased()] ?? pane.lowercased()
+		guard let category = SettingsCategory.available.first(where: { $0.rawValue.lowercased() == pane })
 		else { return nil }
 
 		let item: String = item.lowercased()
 
-		// `arx://settings/advanced/automation`, the sheet before Settings › Agents (DEV-1435).
+		// `arx://settings/advanced/automation`, the sheet before Settings › MCP (DEV-1435).
 		if category == .advanced, item == Self.formerAgentsAnchor {
 			self = .pane(.agents)
 			return

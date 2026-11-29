@@ -82,7 +82,7 @@ internal struct GuideCommand: ParsableCommand {
 	Arx is a browser. Its MCP server gives an agent tools for tabs, spaces and pages.
 
 	Connect with `arx setup claude`, `arx setup claude-desktop`, `arx setup codex` or
-	`arx setup cursor`. A person confirms it in Arx, and the new client can do nothing until they grant it access under Settings > Agents >
+	`arx setup cursor`. A person confirms it in Arx, and the new client can do nothing until they grant it access under Settings > MCP >
 	Clients. Restart the agent afterwards. Changing a grant disconnects its session.
 
 	An agent can't approve its own setup or grants. Exit code 3 means a person didn't approve.

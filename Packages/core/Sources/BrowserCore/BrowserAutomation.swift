@@ -1105,7 +1105,7 @@ public enum AutomationFailure: String, Error, Codable, Equatable, Sendable {
 
 		case .paused:
 			"The user stopped this assistant in Arx. Don't retry; ask them to resume it in Settings › "
-			+ "Agents › Clients when they want you to continue."
+			+ "MCP › Clients when they want you to continue."
 
 		case .installationUnavailable:
 			"This Arx can't install extensions from the Chrome Web Store, so installExtension isn't offered "
