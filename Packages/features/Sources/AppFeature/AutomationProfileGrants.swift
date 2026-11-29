@@ -26,7 +26,7 @@ extension AppFeature.State {
 		return downloads.queue.downloads.first { $0.id.automationID == id }?.id.profileID
 	}
 
-	/// The profiles an operation acts in. Empty for one that names no item, or none that
+	/// The profiles an operation acts in now. Empty for one that names no item, or none that
 	/// exists: it is then app-wide, and gets the most careful grant among the profiles the
 	/// client reaches.
 	///
@@ -34,23 +34,57 @@ extension AppFeature.State {
 	/// filtered by each one's own profile instead), link tools, app preferences, Air Traffic
 	/// Control, search and keyboard shortcut settings, creating a profile, and listing media.
 	internal func automationProfiles(of operation: AutomationOperation) -> Set<Profile.ID> {
-		Set(operation.namedItemIDs.compactMap(automationProfile(ofItem:)))
+		// A sign-in's status and cancel name no tab: they belong to the handoff's own profile.
+		if
+			case let .signIn(request) = operation,
+			request.targetID == nil,
+			let record = automation.signIn.records[request.operationID]
+		{
+			return [record.profileID]
+		}
+		return Set(operation.namedItemIDs.compactMap(automationProfile(ofItem:)))
 	}
 
-	/// The client as the checks of `operation` see it: holding its own grant under the presets
-	/// of the profiles the operation acts in. Nil for a client that no longer exists.
+	/// The profiles a request acts in: where its items are now, and where they were when it
+	/// arrived. Both must allow it, so a target that has since gone, such as a tab the request
+	/// closed, keeps its profile, and a request routed into another profile needs that one too.
+	internal func automationProfiles(of request: AutomationRequest) -> Set<Profile.ID> {
+		let bound = automation.requestProfiles.last { $0.requestID == request.id }?.profiles ?? []
+		return automationProfiles(of: request.operation).union(bound)
+	}
+
+	/// Remembers the profiles a request acts in as it arrives. The last 64 are kept: at most 16
+	/// requests are pending, and a result is checked moments after its request ends.
+	internal mutating func bindAutomationProfiles(of request: AutomationRequest) {
+		let profiles = automationProfiles(of: request.operation)
+		guard !profiles.isEmpty else { return }
+
+		automation.requestProfiles.append(.init(requestID: request.id, profiles: profiles))
+		if automation.requestProfiles.count > 64 {
+			automation.requestProfiles.removeFirst(automation.requestProfiles.count - 64)
+		}
+	}
+
+	/// The client as the checks of `request` see it: holding its own grant under the ceilings of
+	/// the profiles the request acts in. Nil for a client that no longer exists.
+	internal func automationClient(for request: AutomationRequest) -> AutomationClient? {
+		guard let stored = automationPreferences.clients.first(where: { $0.id == request.clientID })
+		else { return nil }
+		if case .data = request.operation { return automationClientAnywhere(stored) }
+
+		return automationPreferences.client(
+			stored,
+			in: automationProfiles(of: request),
+			developerMode: settings.general.developerModeEnabled
+		)
+	}
+
+	/// The same for an operation outside a request, by where its items are now.
 	internal func automationClient(
 		_ id: UUID?,
 		for operation: AutomationOperation
 	) -> AutomationClient? {
-		guard let stored = automationPreferences.clients.first(where: { $0.id == id }) else { return nil }
-		if case .data = operation { return automationClientAnywhere(stored) }
-
-		return automationPreferences.client(
-			stored,
-			in: automationProfiles(of: operation),
-			developerMode: settings.general.developerModeEnabled
-		)
+		automationClient(for: .init(id: UUID(), clientID: id ?? UUID(), sessionID: UUID(), operation: operation))
 	}
 
 	/// The client holding what it may do in at least one profile it reaches. Only for reads
@@ -77,28 +111,23 @@ extension AppFeature.State {
 		)
 	}
 
-	/// Why an operation the capped client may not run is refused: `deniedByProfile` when the
+	/// Why a request the capped client may not run is refused: `deniedByProfile` when the
 	/// client's own grant covers it and a profile's preset doesn't, else `denied`.
-	internal func automationDenial(
-		_ clientID: UUID,
-		for operation: AutomationOperation
-	) -> AutomationFailure {
-		let stored = automationPreferences.clients.first { $0.id == clientID }
-		return stored?.allows(operation.requiredCapabilities) == true ? .deniedByProfile : .denied
+	internal func automationDenial(_ request: AutomationRequest) -> AutomationFailure {
+		let stored = automationPreferences.clients.first { $0.id == request.clientID }
+		return stored?.allows(request.operation.requiredCapabilities) == true ? .deniedByProfile : .denied
 	}
 
-	/// The names of the profiles whose preset refuses the operation, for Arx's own activity list.
-	internal func automationRefusingProfiles(
-		_ clientID: UUID,
-		for operation: AutomationOperation
-	) -> [String] {
-		guard let stored = automationPreferences.clients.first(where: { $0.id == clientID }) else { return [] }
+	/// The names of the profiles whose preset refuses the request, for Arx's own activity list.
+	internal func automationRefusingProfiles(_ request: AutomationRequest) -> [String] {
+		guard let stored = automationPreferences.clients.first(where: { $0.id == request.clientID })
+		else { return [] }
 
-		let named = automationProfiles(of: operation)
+		let named = automationProfiles(of: request)
 		let profiles = named.isEmpty ? Set(stored.scopes.map(\.profileID)) : named
 		return workspace.profiles
 			.filter { profiles.contains($0.id) }
-			.filter { !automationClient(stored, in: $0.id).allows(operation.requiredCapabilities) }
+			.filter { !automationClient(stored, in: $0.id).allows(request.operation.requiredCapabilities) }
 			.map(\.name)
 	}
 }

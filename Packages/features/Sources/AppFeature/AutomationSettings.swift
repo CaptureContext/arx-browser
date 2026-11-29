@@ -118,7 +118,7 @@ extension AppFeature.State {
 			case let .settings(request) = pending.request.operation,
 			let change = request.change,
 			case let .installExtension(profileID, extensionID) = change.edit,
-			let client = automationClient(pending.request.clientID, for: pending.request.operation)
+			let client = automationClient(for: pending.request)
 		else { return nil }
 		return (client, change, profileID, extensionID)
 	}
@@ -653,7 +653,7 @@ extension BrowserAutomation {
 		guard
 			let pending = state.automation.pending[id],
 			let change = request.change,
-			let client = state.automationClient(pending.request.clientID, for: pending.request.operation),
+			let client = state.automationClient(for: pending.request),
 			var result = state.automationSettings(request.section, client: client)
 		else { return finish(id, result: .failure(.denied), state: &state) }
 

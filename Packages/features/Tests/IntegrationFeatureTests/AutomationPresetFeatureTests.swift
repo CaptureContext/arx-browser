@@ -293,6 +293,69 @@ internal struct AutomationPresetFeatureTests {
 		#expect(!seen.capabilities.contains(.browserAdmin))
 	}
 
+	/// A request is judged by the profile its target was in when it arrived, so a result for a
+	/// tab it closed isn't refused as if it were app-wide; and a sign-in's status and cancel,
+	/// which name no tab, belong to the handoff's profile.
+	@Test
+	internal func aRequestKeepsItsProfileAfterItsTargetIsGoneAndASignInFollowUpHasItsRecords() throws {
+		let agent = client(1, following: true, scopes: [.profile(personal), .profile(work)]).resolved(.full)
+		var state = state(clients: [agent], preset: .full)
+		state.automationPreferences.setPresetOverride(.readOnly, for: work)
+		let tab = organization.tabs[0]
+		let close = AutomationRequest(
+			id: UUID(400),
+			clientID: agent.id,
+			sessionID: UUID(300),
+			operation: .command(.init(
+				operationID: UUID(401),
+				action: .closeTab,
+				targetID: tab.id.rawValue,
+				expectedRevision: String(repeating: "a", count: 64)
+			))
+		)
+		state.bindAutomationProfiles(of: close)
+		expectNoDifference(state.automationProfiles(of: close), [personal])
+
+		// The tab is gone: still Personal's Full, not the careful grant of an app-wide call.
+		state.workspace.tabs.remove(id: tab.id)
+		expectNoDifference(state.automationProfiles(of: close.operation), [])
+		expectNoDifference(state.automationProfiles(of: close), [personal])
+		expectNoDifference(state.automationClient(for: close)?.capabilities, Self.everything)
+
+		// A request that never arrived names nothing that exists, and is app-wide.
+		var unbound = close
+		unbound.id = UUID(402)
+		expectNoDifference(state.automationClient(for: unbound)?.capabilities, Self.reading)
+
+		// Only the last 64 are kept.
+		for number in 0 ..< 70 {
+			var other = close
+			other.id = UUID(500 + number)
+			other.operation = .inspect(.init(targetID: workTab.rawValue, expectedRevision: ""))
+			state.bindAutomationProfiles(of: other)
+		}
+		expectNoDifference(state.automation.requestProfiles.count, 64)
+
+		// Sign-in begins on a Personal tab; its status names no tab and stays in Personal.
+		let status = AutomationOperation.signIn(.init(operationID: UUID(410), action: .status))
+		expectNoDifference(state.automationProfiles(of: status), [])
+		state.automation.signIn.records[UUID(410)] = .init(
+			request: .init(operationID: UUID(410), action: .begin, targetID: organization.tabs[1].id.rawValue),
+			clientID: agent.id,
+			sessionID: UUID(300),
+			grantRevision: agent.grantRevision,
+			profileID: personal,
+			tabID: organization.tabs[1].id,
+			nativePageID: 1,
+			documentRevision: 1,
+			sessionRevision: 1,
+			status: .approvalRequired,
+			expiresAt: Date(timeIntervalSince1970: 1_000)
+		)
+		expectNoDifference(state.automationProfiles(of: status), [personal])
+		#expect(try #require(state.automationClient(agent.id, for: status)).allowsSignIn)
+	}
+
 	@Test
 	internal func allProfilesIsOneClickAndIncludesAProfileCreatedLater() async throws {
 		let agent = client(1, following: true)

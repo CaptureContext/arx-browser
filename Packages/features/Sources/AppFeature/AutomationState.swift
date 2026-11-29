@@ -73,6 +73,24 @@ public struct AutomationState: Equatable, Sendable {
 	/// Cross-profile moves started by automation that committed, by request ID.
 	internal var completedTransfers: Set<UUID>
 
+	/// The profiles each recent request acted in when it arrived (DEV-1428), newest last. A
+	/// request whose target is gone by the time its result is checked, such as a closed tab, is
+	/// still judged by the profile it was in, and one that was routed elsewhere by both.
+	internal var requestProfiles: [RequestProfiles]
+
+	internal struct RequestProfiles: Equatable, Sendable {
+		internal var requestID: UUID
+		internal var profiles: Set<Profile.ID>
+
+		internal init(
+			requestID: UUID,
+			profiles: Set<Profile.ID>
+		) {
+			self.requestID = requestID
+			self.profiles = profiles
+		}
+	}
+
 	/// Agents' settled preference changes, oldest first, that `undo` can put back (DEV-1023).
 	public var preferenceChanges: [PreferenceChange]
 	public var usedOperations: Set<OperationKey>
@@ -145,6 +163,7 @@ public struct AutomationState: Equatable, Sendable {
 		self.passwordQuarantine = [:]
 		self.passwordSave = nil
 		self.completedTransfers = []
+		self.requestProfiles = []
 		self.preferenceChanges = []
 		self.usedOperations = []
 		self.hangChecks = []
@@ -567,10 +586,10 @@ extension AppFeature.State {
 		else { return .disabled }
 		guard
 			automation.sessions[request.sessionID] == request.clientID,
-			let client = automationClient(request.clientID, for: request.operation)
+			let client = automationClient(for: request)
 		else { return .denied }
 		guard client.allows(request.operation.requiredCapabilities)
-		else { return automationDenial(request.clientID, for: request.operation) }
+		else { return automationDenial(request) }
 
 		if client.isPaused { return .paused }
 		if automationPrivacyIsLocked, !request.operation.isSignInStatusOrCancel {
@@ -882,7 +901,7 @@ extension AppFeature.State {
 			!checkingQuit,
 			!automationPrivacyIsLocked,
 			automation.sessions[pending.request.sessionID] == pending.request.clientID,
-			let client = automationClient(pending.request.clientID, for: pending.request.operation),
+			let client = automationClient(for: pending.request),
 			client.grantRevision == pending.grantRevision,
 			!client.isPaused
 		else { return false }
@@ -917,11 +936,11 @@ extension AppFeature.State {
 		else { return .disabled }
 		guard
 			automation.sessions[pending.request.sessionID] == pending.request.clientID,
-			let client = automationClient(pending.request.clientID, for: pending.request.operation),
+			let client = automationClient(for: pending.request),
 			client.grantRevision == pending.grantRevision
 		else { return .denied }
 		guard client.allows(pending.request.operation.requiredCapabilities)
-		else { return automationDenial(pending.request.clientID, for: pending.request.operation) }
+		else { return automationDenial(pending.request) }
 
 		if client.isPaused { return .paused }
 		if automationPrivacyIsLocked, !pending.request.operation.isSignInStatusOrCancel {

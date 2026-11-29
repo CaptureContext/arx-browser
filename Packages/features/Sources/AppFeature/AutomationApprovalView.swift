@@ -428,7 +428,7 @@ internal struct AutomationApprovalView: View {
 
 		guard
 			let pending,
-			let client = store.state.automationClient(pending.request.clientID, for: pending.request.operation)
+			let client = store.state.automationClient(for: pending.request)
 		else { return nil }
 
 		return (pending, client)

@@ -156,7 +156,7 @@ extension AppFeature.State {
 		now: Date
 	) -> [AutomationPresentation] {
 		guard
-			let client = automationClient(request.clientID, for: request.operation),
+			let client = automationClient(for: request),
 			client.allowsRead,
 			client.allowsManagement,
 			automation.sessions[request.sessionID] == client.id

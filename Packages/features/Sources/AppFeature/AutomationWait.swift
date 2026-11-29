@@ -78,7 +78,7 @@ extension BrowserAutomation {
 			let pending = state.automation.pending[requestID],
 			case let .wait(request) = pending.request.operation,
 			pending.waitTarget == observation.source.target,
-			let client = state.automationClient(pending.request.clientID, for: pending.request.operation)
+			let client = state.automationClient(for: pending.request)
 		else { return .none }
 
 		let snapshots = [observation.source.target.tabID: observation.snapshot]

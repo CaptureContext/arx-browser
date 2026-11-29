@@ -446,7 +446,7 @@ internal struct BrowserAutomation {
 				state.automation.pending[id] = pending
 				// Under the presets of the profiles the request acts in (DEV-1428): the approval
 				// policy below is the more careful of the client's own and theirs.
-				guard let client = state.automationClient(pending.request.clientID, for: pending.request.operation)
+				guard let client = state.automationClient(for: pending.request)
 				else { return .none }
 
 				switch pending.request.operation {
@@ -1006,10 +1006,11 @@ internal struct BrowserAutomation {
 		case let .request(request):
 			guard
 				state.automation.pending.count < 16,
-				let client = state.automationClient(request.clientID, for: request.operation)
+				let client = state.automationClient(for: request)
 			else { return .run { [control] _ in await control.respond(request.id, .failure(.denied)) } }
 
 
+			state.bindAutomationProfiles(of: request)
 			state.automation.pending[request.id] = .init(request: request, grantRevision: client.grantRevision)
 			if let operationID = request.operation.mutationID {
 				let key = AutomationState.OperationKey(clientID: client.id, operationID: operationID)
@@ -1279,7 +1280,7 @@ internal struct BrowserAutomation {
 		case let .link(value): outcome = value.outcome
 		// A preset's refusal names the profiles behind it, here only: the reply carries the code.
 		case .failure(.deniedByProfile):
-			let profiles = state.automationRefusingProfiles(pending.request.clientID, for: pending.request.operation)
+			let profiles = state.automationRefusingProfiles(pending.request)
 			outcome = ([AutomationFailure.deniedByProfile.rawValue] + profiles).joined(separator: " ")
 
 		case let .failure(error): outcome = error.rawValue
