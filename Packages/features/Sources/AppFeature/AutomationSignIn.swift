@@ -450,7 +450,7 @@ extension AppFeature.State {
 		strictRevision: Bool = false,
 		now: Date
 	) -> Bool {
-		let clients = automationPreferences.clients
+		let stored = automationPreferences.clients.first { $0.id == record.clientID }
 		guard
 			automationWorkspaceIsSynchronized,
 			record.expiresAt > now,
@@ -458,7 +458,9 @@ extension AppFeature.State {
 			!shouldQuit,
 			!checkingQuit,
 			automation.sessions[record.sessionID] == record.clientID,
-			let client = clients.first(where: { $0.id == record.clientID }),
+
+			// Under the preset of the profile the sign-in is in (DEV-1428).
+			let client = stored.map({ automationClient($0, in: record.profileID) }),
 			client.allowsRead,
 			client.allowsSignIn,
 			client.grantRevision == record.grantRevision,

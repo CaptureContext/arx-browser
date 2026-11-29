@@ -105112,6 +105112,250 @@
         }
       }
     },
+    "automation.allProfilesScope": {
+      "comment": "Settings › Advanced › Local assistants: a switch in an agent's access, beside Permitted context, that lets the agent work in every profile.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Profile"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All profiles"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos los perfiles"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tous les profils"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべてのプロファイル"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wszystkie profile"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все профили"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Усі профілі"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有用户场景"
+          }
+        }
+      }
+    },
+    "automation.allProfilesScopeDetail": {
+      "comment": "Settings › Advanced › Local assistants: under the All profiles switch in an agent's access.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jedes Profil, auch solche, die du später erstellst. Private Fenster sind nie eingeschlossen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every profile, including ones you create later. Private windows are never included."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos los perfiles, incluidos los que crees más adelante. Las ventanas privadas nunca se incluyen."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tous les profils, y compris ceux que vous créerez plus tard. Les fenêtres privées ne sont jamais incluses."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "あとで作成するものを含む、すべてのプロファイルが対象です。プライベートウインドウは含まれません。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Każdy profil, także te utworzone później. Okna prywatne nigdy nie są uwzględniane."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все профили, включая те, что Вы создадите позже. Частные окна никогда не включаются."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Усі профілі, зокрема ті, які ви створите пізніше. Приватні вікна ніколи не включаються."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包括你以后创建的每个用户场景。绝不包括无痕浏览窗口。"
+          }
+        }
+      }
+    },
+    "automation.preset.detail.inProfile": {
+      "comment": "Settings › Advanced › Local assistants: a line under an agent's Preset row for each profile it can reach. %1$@ is the preset it gets there, such as Read only; %2$@ is the profile's name, such as Work.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ in „%2$@“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ in %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ en %2$@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ dans %2$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%2$@」では「%1$@」"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ w profilu %2$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ в профиле «%2$@»"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ у профілі «%2$@»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在“%2$@”中为“%1$@”"
+          }
+        }
+      }
+    },
+    "automation.preset.detail.cappedIn": {
+      "comment": "Settings › Advanced › Local assistants: a line under an agent's Preset row when a profile's preset allows less than the access set by hand. %1$@ is that profile's preset, such as Read only; %2$@ is the profile's name.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In „%2$@“ auf „%1$@“ beschränkt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limited to %1$@ in %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limitado a %1$@ en %2$@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limité à %1$@ dans %2$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%2$@」では「%1$@」に制限"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ograniczono do: %1$@ w profilu %2$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ограничено набором «%1$@» в профиле «%2$@»"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обмежено набором «%1$@» у профілі «%2$@»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在“%2$@”中限制为“%1$@”"
+          }
+        }
+      }
+    },
     "automation.preset.title": {
       "comment": "Settings › Advanced › Local assistants: the header of the section that chooses what agents may do.",
       "extractionState": "manual",
@@ -105242,55 +105486,55 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clients mit der Vorgabe „Aus Einstellungen“ erhalten die Vorgabe der Profile, die sie erreichen können, und bei mehreren die vorsichtigste. Jede Vorgabe fragt vor dem Bezahlen, Senden, Posten oder Löschen auf einer Website und vor jedem Datei-Upload. „Umfassend“ und „Vollständig“ schließen Skripte und Protokolle ein, solange der Entwicklermodus aktiviert ist."
+            "value": "Clients mit der Vorgabe „Aus Einstellungen“ erhalten die Vorgabe jedes Profils. Eine Vorgabe, die in den Einstellungen eines Profils gewählt wurde, ist außerdem das Höchste, was ein Client dort tun darf, unabhängig von seinem eigenen Zugriff. Jede Vorgabe fragt vor dem Bezahlen, Senden, Posten oder Löschen auf einer Website und vor jedem Datei-Upload. „Umfassend“ und „Vollständig“ schließen Skripte und Protokolle ein, solange der Entwicklermodus aktiviert ist."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clients set to From Settings get the preset of the profiles they can reach, and the most careful one when they reach several. Every preset asks before paying, sending, posting or deleting on a website, and before each file upload. Extensive and Full include scripts and logs while developer mode is on."
+            "value": "Clients set to From Settings get each profile's preset. A preset chosen in a profile's own settings is also the most any client may do there, whatever its own access says. Every preset asks before paying, sending, posting or deleting on a website, and before each file upload. Extensive and Full include scripts and logs while developer mode is on."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Los clientes con el preajuste “Según Ajustes” reciben el de los perfiles a los que pueden acceder, y el más prudente cuando acceden a varios. Todos los preajustes preguntan antes de pagar, enviar, publicar o eliminar en un sitio web, y antes de cada subida de archivos. “Amplio” y “Completo” incluyen scripts y registros mientras el modo de desarrollador está activado."
+            "value": "Los clientes con el preajuste “Según Ajustes” reciben el preajuste de cada perfil. Un preajuste elegido en los ajustes de un perfil es además lo máximo que cualquier cliente puede hacer en él, diga lo que diga su propio acceso. Todos los preajustes preguntan antes de pagar, enviar, publicar o eliminar en un sitio web, y antes de cada subida de archivos. “Amplio” y “Completo” incluyen scripts y registros mientras el modo de desarrollador está activado."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les clients réglés sur « Selon les Réglages » reçoivent le préréglage des profils qu’ils peuvent atteindre, et le plus prudent lorsqu’ils en atteignent plusieurs. Chaque préréglage demande avant de payer, d’envoyer, de publier ou de supprimer sur un site web, et avant chaque import de fichier. « Étendu » et « Complet » incluent les scripts et les journaux tant que le mode développeur est activé."
+            "value": "Les clients réglés sur « Selon les Réglages » reçoivent le préréglage de chaque profil. Un préréglage choisi dans les réglages d’un profil est aussi le maximum qu’un client peut y faire, quel que soit son propre accès. Chaque préréglage demande avant de payer, d’envoyer, de publier ou de supprimer sur un site web, et avant chaque import de fichier. « Étendu » et « Complet » incluent les scripts et les journaux tant que le mode développeur est activé."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「設定に従う」に設定されたクライアントには、アクセスできるプロファイルのプリセットが適用され、複数のプロファイルにアクセスできる場合は最も慎重なプリセットが適用されます。どのプリセットでも、ウェブサイトでの支払い、送信、投稿、削除の前と、ファイルをアップロードするたびに確認します。「広範囲」と「フル」には、デベロッパモードがオンの間、スクリプトとログが含まれます。"
+            "value": "「設定に従う」に設定されたクライアントには、各プロファイルのプリセットが適用されます。プロファイル自体の設定で選んだプリセットは、クライアント自身のアクセス設定にかかわらず、そのプロファイルでクライアントに許可される上限にもなります。どのプリセットでも、ウェブサイトでの支払い、送信、投稿、削除の前と、ファイルをアップロードするたびに確認します。「広範囲」と「フル」には、デベロッパモードがオンの間、スクリプトとログが含まれます。"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Klienci z ustawieniem „Z Ustawień” dostają zestaw przypisany profilom, do których mają dostęp, a gdy mają dostęp do kilku, najostrożniejszy z nich. Każdy zestaw pyta przed płatnością, wysłaniem, publikacją lub usunięciem w witrynie oraz przed każdym wysłaniem pliku. „Rozszerzony” i „Pełny” obejmują skrypty i dzienniki, gdy tryb dewelopera jest włączony."
+            "value": "Klienci z ustawieniem „Z Ustawień” dostają zestaw każdego profilu. Zestaw wybrany w ustawieniach profilu określa też maksimum tego, co dowolny klient może w nim robić, niezależnie od jego własnego dostępu. Każdy zestaw pyta przed płatnością, wysłaniem, publikacją lub usunięciem w witrynie oraz przed każdym wysłaniem pliku. „Rozszerzony” i „Pełny” obejmują skrypty i dzienniki, gdy tryb dewelopera jest włączony."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Клиенты с набором «Из настроек» получают набор, выбранный для доступных им профилей, а если профилей несколько, то самый осторожный из них. Любой набор спрашивает перед оплатой, отправкой, публикацией или удалением на сайте и перед каждой загрузкой файла на сайт. «Расширенный» и «Полный» включают скрипты и журналы, пока включен режим разработчика."
+            "value": "Клиенты с набором «Из настроек» получают набор каждого профиля. Набор, выбранный в настройках самого профиля, также задает предел того, что любой клиент может в нем делать, каким бы ни был его собственный доступ. Любой набор спрашивает перед оплатой, отправкой, публикацией или удалением на сайте и перед каждой загрузкой файла на сайт. «Расширенный» и «Полный» включают скрипты и журналы, пока включен режим разработчика."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Клієнти з набором «З параметрів» отримують набір, вибраний для доступних їм профілів, а якщо профілів кілька, то найобережніший із них. Будь-який набір питає перед оплатою, надсиланням, публікацією чи видаленням на вебсайті та перед кожним передаванням файлу. «Розширений» і «Повний» включають скрипти та журнали, доки ввімкнено режим розробника."
+            "value": "Клієнти з набором «З параметрів» отримують набір кожного профілю. Набір, вибраний у параметрах самого профілю, також визначає межу того, що будь-який клієнт може в ньому робити, хоч би яким був його власний доступ. Будь-який набір питає перед оплатою, надсиланням, публікацією чи видаленням на вебсайті та перед кожним передаванням файлу. «Розширений» і «Повний» включають скрипти та журнали, доки ввімкнено режим розробника."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "设为“跟随设置”的客户端会采用其可访问的用户场景的预设；可访问多个用户场景时，采用其中最谨慎的预设。每种预设在网站上付款、发送、发布或删除之前，以及每次上传文件之前，都会询问。开发者模式开启时，“广泛”和“完全”包含脚本和日志。"
+            "value": "设为“跟随设置”的客户端会采用每个用户场景的预设。在用户场景自身的设置中选定的预设，同时也是任何客户端在其中可执行操作的上限，无论客户端自身的访问权限如何。每种预设在网站上付款、发送、发布或删除之前，以及每次上传文件之前，都会询问。开发者模式开启时，“广泛”和“完全”包含脚本和日志。"
           }
         }
       }
@@ -105608,55 +105852,55 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Was Agents mit der Vorgabe „Aus Einstellungen“ in diesem Profil tun dürfen. Ein Agent, der mehrere Profile erreicht, erhält die vorsichtigste ihrer Vorgaben."
+            "value": "Was Agents mit der Vorgabe „Aus Einstellungen“ in diesem Profil erhalten. Eine hier gewählte Vorgabe ist außerdem das Höchste, was ein Agent in diesem Profil tun darf, unabhängig von seinem eigenen Zugriff."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "What agents set to From Settings may do in this profile. An agent that reaches several profiles gets the most careful of their presets."
+            "value": "What agents set to From Settings get in this profile. A preset chosen here is also the most any agent may do in it, whatever its own access says."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lo que pueden hacer en este perfil los agentes con el preajuste “Según Ajustes”. Un agente que accede a varios perfiles recibe el más prudente de sus preajustes."
+            "value": "Lo que reciben en este perfil los agentes con el preajuste “Según Ajustes”. Un preajuste elegido aquí es además lo máximo que cualquier agente puede hacer en él, diga lo que diga su propio acceso."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ce que les agents réglés sur « Selon les Réglages » peuvent faire dans ce profil. Un agent qui atteint plusieurs profils reçoit le plus prudent de leurs préréglages."
+            "value": "Ce que reçoivent dans ce profil les agents réglés sur « Selon les Réglages ». Un préréglage choisi ici est aussi le maximum qu’un agent peut y faire, quel que soit son propre accès."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「設定に従う」に設定されたエージェントがこのプロファイルでできることです。複数のプロファイルにアクセスできるエージェントには、その中で最も慎重なプリセットが適用されます。"
+            "value": "「設定に従う」に設定されたエージェントに、このプロファイルで適用されるプリセットです。ここで選んだプリセットは、エージェント自身のアクセス設定にかかわらず、このプロファイルでエージェントに許可される上限にもなります。"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Co agenci z ustawieniem „Z Ustawień” mogą robić w tym profilu. Agent mający dostęp do kilku profili dostaje najostrożniejszy z ich zestawów."
+            "value": "To, co w tym profilu dostają agenci z ustawieniem „Z Ustawień”. Zestaw wybrany tutaj określa też maksimum tego, co dowolny agent może w nim robić, niezależnie od jego własnego dostępu."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Что могут делать в этом профиле агенты с набором «Из настроек». Агент, которому доступно несколько профилей, получает самый осторожный из их наборов."
+            "value": "То, что получают в этом профиле агенты с набором «Из настроек». Набор, выбранный здесь, также задает предел того, что любой агент может в нем делать, каким бы ни был его собственный доступ."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Що можуть робити в цьому профілі агенти з набором «З параметрів». Агент, якому доступно кілька профілів, отримує найобережніший із їхніх наборів."
+            "value": "Те, що отримують у цьому профілі агенти з набором «З параметрів». Набір, вибраний тут, також визначає межу того, що будь-який агент може в ньому робити, хоч би яким був його власний доступ."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "设为“跟随设置”的智能体在此用户场景中可以执行的操作。可访问多个用户场景的智能体会采用其中最谨慎的预设。"
+            "value": "设为“跟随设置”的智能体在此用户场景中采用的预设。在此处选定的预设，同时也是任何智能体在其中可执行操作的上限，无论智能体自身的访问权限如何。"
           }
         }
       }

@@ -298,15 +298,17 @@ internal struct BrowserAutomation {
 
 			Pullback(\.automation.ui.preset) { state, preset in
 				guard state.automationPreferences.preset != preset else { return .none }
+				let previous = state.automationPreferences
 				state.automationPreferences.preset = preset
-				return .merge(state.applyAgentPresets(), state.saveWorkspace())
+				return .merge(state.applyAgentPresets(since: previous), state.saveWorkspace())
 			}
 
 			Pullback(\.automation.ui.profilePreset) { state, value in
 				let (profileID, preset) = value
 				guard state.automationPreferences.presetOverride(for: profileID) != preset else { return .none }
+				let previous = state.automationPreferences
 				state.automationPreferences.setPresetOverride(preset, for: profileID)
-				return .merge(state.applyAgentPresets(), state.saveWorkspace())
+				return .merge(state.applyAgentPresets(since: previous), state.saveWorkspace())
 			}
 
 			Pullback(\.automation.ui.clientPreset) { state, value in
@@ -327,13 +329,32 @@ internal struct BrowserAutomation {
 			Pullback(\.automation.ui.followPresets) { state in
 				guard !state.automation.isUnattended else { return .none }
 
+				// Compared with what they held before following, so a client whose stored grant stays
+				// the same but gets less in a profile still ends what was approved (DEV-1428).
+				let previous = state.automationPreferences
+
 				// The built-in assistant's clients keep their own fixed grant.
 				let assistants = Set(state.automationPreferences.assistantClients.map(\.clientID))
 				for index in state.automationPreferences.clients.indices
 				where !assistants.contains(state.automationPreferences.clients[index].id) {
 					state.automationPreferences.clients[index].followsPresets = true
 				}
-				return .merge(state.applyAgentPresets(), state.saveWorkspace())
+				return .merge(state.applyAgentPresets(since: previous), state.saveWorkspace())
+			}
+
+			Pullback(\.automation.ui.clientAllProfiles) { state, value in
+				let (id, reaches) = value
+				guard
+					var client = state.automationPreferences.clients.first(where: { $0.id == id }),
+					client.reachesAllProfiles != reaches
+				else { return .none }
+
+				// The person's click is what reaches each profile. Turning it off keeps the profiles
+				// it had, as their own switches, and stops adding new ones.
+				if reaches {
+					client.scopes = client.scopes.reachingAllProfiles(state.workspace.profiles.map(\.id))
+				}
+				return update(client, reachesAllProfiles: reaches, state: &state)
 			}
 
 			Pullback(\.automation.event.presetGrantsChanged) { state, ids in
@@ -408,8 +429,22 @@ internal struct BrowserAutomation {
 							clientID: pending.request.clientID,
 							snapshots: snapshots
 						)
+						let source = state.automationProfiles(of: pending.request.operation)
 						pending.request.operation = .command(routed.command)
 						pending.route = routed.route
+
+						// A batch approved this step where it was (DEV-1428). Routed into a profile it
+						// wasn't in, it is decided again under both presets, as a request on its own is.
+						let destination = state.automationProfiles(of: pending.request.operation)
+
+						// The reply is checked against the request as the agent sent it, so the
+						// routed profile joins its binding: never fewer profiles than it acts in.
+						state.extendAutomationProfiles(of: pending.request, with: destination)
+						if pending.batchAskedUser != nil, !destination.isSubset(of: source) {
+							pending.approved = false
+							pending.approvalExpiresAt = nil
+							pending.batchAskedUser = nil
+						}
 					} catch {
 						return finish(id, result: .failure(error), state: &state)
 					}
@@ -426,8 +461,9 @@ internal struct BrowserAutomation {
 				}
 				pending.snapshots = snapshots
 				state.automation.pending[id] = pending
-				let clients = state.automationPreferences.clients
-				guard let client = clients.first(where: { $0.id == pending.request.clientID })
+				// Under the presets of the profiles the request acts in (DEV-1428): the approval
+				// policy below is the more careful of the client's own and theirs.
+				guard let client = state.automationClient(for: pending.request)
 				else { return .none }
 
 				switch pending.request.operation {
@@ -654,6 +690,14 @@ internal struct BrowserAutomation {
 				closed(value.0, token: value.1, state: &state)
 			}
 
+			Pullback(\.automation.event.replyReleased) { state, id in
+				state.automation.unreleasedReplies.removeAll { $0.requestID == id }
+
+				// The request is over: its ID sent again names a new one.
+				state.unbindAutomationProfiles(of: id)
+				return .none
+			}
+
 			Pullback(\.automation.event.scrollReceiptReleased) { state, id in
 				state.automation.scrollReceipts[id] = nil
 				return .none
@@ -789,11 +833,14 @@ internal struct BrowserAutomation {
 	/// Only the client's preset menu starts or stops following, through `followsPresets`. An
 	/// edited copy never does, so one made before the client's grant became the person's own
 	/// can't put it back on the presets.
+	/// The same holds for reaching all profiles, which only its own switch sets.
 	private func update(
 		_ updated: AutomationClient,
 		followsPresets: Bool? = nil,
+		reachesAllProfiles: Bool? = nil,
 		state: inout State
 	) -> Effect<Action> {
+		state.migrateAgentPresetsIfNeeded()
 		let clients = state.automationPreferences.clients
 		guard let index = clients.firstIndex(where: { $0.id == updated.id })
 		else { return .none }
@@ -806,6 +853,7 @@ internal struct BrowserAutomation {
 		let isChangedByHand = client.capabilities != existing.capabilities
 		|| client.approvalPolicy != existing.approvalPolicy
 		client.followsPresets = followsPresets ?? (existing.followsPresets && !isChangedByHand)
+		client.reachesAllProfiles = reachesAllProfiles ?? existing.reachesAllProfiles
 		if client.followsPresets {
 			let grant = state.automationPreferences.presetGrant(
 				following: client.scopes,
@@ -982,11 +1030,16 @@ internal struct BrowserAutomation {
 			return .none
 
 		case let .request(request):
+			// Bound first (DEV-1428): an ID sent again is a new request, so nothing bound to it
+			// before may judge it.
+			state.bindAutomationProfiles(of: request)
 			guard
 				state.automation.pending.count < 16,
-				let client = state.automationPreferences.clients.first(where: { $0.id == request.clientID })
-			else { return .run { [control] _ in await control.respond(request.id, .failure(.denied)) } }
-
+				let client = state.automationClient(for: request)
+			else {
+				state.unbindAutomationProfiles(of: request.id)
+				return .run { [control] _ in await control.respond(request.id, .failure(.denied)) }
+			}
 
 			state.automation.pending[request.id] = .init(request: request, grantRevision: client.grantRevision)
 			if let operationID = request.operation.mutationID {
@@ -1255,6 +1308,11 @@ internal struct BrowserAutomation {
 			? (value.capturing ? "started" : "stopped")
 			: "\(value.console.count + value.network.count + value.requests.count) entries"
 		case let .link(value): outcome = value.outcome
+		// A preset's refusal names the profiles behind it, here only: the reply carries the code.
+		case .failure(.deniedByProfile):
+			let profiles = state.automationRefusingProfiles(pending.request)
+			outcome = ([AutomationFailure.deniedByProfile.rawValue] + profiles).joined(separator: " ")
+
 		case let .failure(error): outcome = error.rawValue
 		}
 
@@ -1268,7 +1326,16 @@ internal struct BrowserAutomation {
 		if state.automation.activity.count > 128 {
 			state.automation.activity.removeFirst(state.automation.activity.count - 128)
 		}
-		let reply = Effect<Action>.run { [control, result] _ in await control.respond(id, result) }
+		// Until the host has released the reply, which checks the stored client again, nothing
+		// reconciles that client (DEV-1428).
+		state.automation.unreleasedReplies.append(.init(requestID: id, clientID: pending.request.clientID))
+		if state.automation.unreleasedReplies.count > 64 {
+			state.automation.unreleasedReplies.removeFirst(state.automation.unreleasedReplies.count - 64)
+		}
+		let reply = Effect<Action>.concatenate(
+			.run { [control, result] _ in await control.respond(id, result) },
+			.send(.automation(.event(.replyReleased(id))))
+		)
 		if case .scroll = pending.request.operation {
 			return .concatenate(reply, .send(.automation(.event(.scrollReceiptReleased(id)))))
 		}

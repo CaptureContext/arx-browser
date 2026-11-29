@@ -372,6 +372,18 @@ internal struct SettingsSnapshotTests {
 		if shot == .clientsEmptyOff {
 			state.automationPreferences.clients = []
 		}
+		if shot == .clientsByProfile || shot == .clientAllProfiles {
+			// DEV-1428: Claude Code given All profiles, following the presets, with the second
+			// profile on Read only of its own: its row says From Settings, and its page names
+			// each profile's preset with the profile switches held on.
+			let profiles = organization.profiles.map(\.id)
+			var all = claude
+			all.scopes = all.scopes.reachingAllProfiles(profiles)
+			all.reachesAllProfiles = true
+			all.capabilities = AutomationPreset.standard.capabilities(developerMode: false)
+			state.automationPreferences.clients[0] = all
+			state.automationPreferences.setPresetOverride(.readOnly, for: organization.profiles[1].id)
+		}
 		if shot != .paneOff, shot != .clientsEmptyOff {
 			state.automationPreferences.isEnabled = true
 			state.automation.socketPath = "/tmp/ipc.sock"
@@ -380,9 +392,9 @@ internal struct SettingsSnapshotTests {
 		switch shot {
 		case .paneTop, .paneBottom, .paneOff:
 			break
-		case .clients, .clientsEmptyOff:
+		case .clients, .clientsEmptyOff, .clientsByProfile:
 			state.settings.page = .agentClients
-		case .clientCollapsed, .clientExpanded, .clientBottom:
+		case .clientCollapsed, .clientExpanded, .clientBottom, .clientAllProfiles:
 			state.settings.selectedAgentClientID = claude.id
 			state.settings.page = .agentClient
 		}
@@ -436,6 +448,10 @@ internal struct SettingsSnapshotTests {
 		case clientCollapsed = "client-collapsed"
 		case clientExpanded = "client-expanded"
 		case clientBottom = "client-bottom"
+
+		/// DEV-1428: a client given All profiles, with one profile on a preset of its own.
+		case clientsByProfile = "clients-by-profile"
+		case clientAllProfiles = "client-all-profiles"
 
 		/// How far the pane or page is scrolled, from its top.
 		internal var offset: CGFloat? {
@@ -1013,52 +1029,63 @@ internal struct SettingsSnapshotTests {
 		)
 	}
 
-	/// DEV-1421: the agent permission preset rows. Local assistants' section with a hand-made
-	/// client to move; a client that follows the presets, one with no scope yet and one set by
-	/// hand; and a profile's Agents section, using the preset for all profiles and with its own.
+	/// DEV-1421, DEV-1428: the agent permission preset rows. Local assistants' section with a
+	/// hand-made agent to move; an agent's All profiles switch and Preset row for one that follows
+	/// the presets in two profiles with different presets, one with no context yet, one given
+	/// Full by hand that a profile caps, and a custom one; and a profile's Agents section, using
+	/// the preset for all profiles and with its own.
 	@Test(arguments: [false, true])
 	internal func agentPermissionPresets(dark: Bool) throws {
-		let organization = IntegrationFeatureTests().fixture()
-		let profile = organization.profiles[0]
+		var organization = IntegrationFeatureTests().fixture()
+		organization.profiles[0].name = "Personal"
+		let personal = organization.profiles[0]
+		let work = Profile(id: .init(rawValue: UUID()), name: "Work")
+		organization.profiles.append(work)
 		func client(
 			_ name: String,
-			_ capabilities: Set<AutomationCapability>,
-			scoped: Bool = true,
+			_ preset: AutomationPreset?,
+			capabilities: Set<AutomationCapability> = [],
+			profiles: [Profile] = [],
 			follows: Bool
 		) -> AutomationClient {
 			.init(
 				id: UUID(),
 				name: name,
 				credentialDigest: "",
-				scopes: scoped ? [.profile(profile.id)] : [],
-				capabilities: capabilities,
-				approvalPolicy: follows ? .destructiveOnly : .alwaysAsk,
+				scopes: profiles.map { .profile($0.id) },
+				capabilities: preset?.capabilities(developerMode: false) ?? capabilities,
+				approvalPolicy: preset?.approvalPolicy ?? .alwaysAsk,
 				grantRevision: UUID(),
-				followsPresets: follows
+				followsPresets: follows,
+				reachesAllProfiles: profiles.count == 2
 			)
 		}
 
-		let following = client("Claude Code", AutomationPreset.standard.capabilities(developerMode: false), follows: true)
-		let unscoped = client("Codex", [], scoped: false, follows: true)
-		let custom = client("My script", [.read, .history], follows: false)
+		let following = client("Claude Code", .extensive, profiles: [personal, work], follows: true)
+		let unscoped = client("Codex", nil, follows: true)
+		let capped = client("Cursor", .full, profiles: [personal, work], follows: false)
+		let custom = client("My script", nil, capabilities: [.read, .history], profiles: [personal], follows: false)
 		var state = AppFeature.State(main: .init(organization: organization, spaceID: organization.spaces[0].id))
 		state.automationPreferences.isEnabled = true
-		state.automationPreferences.clients = [following, unscoped, custom]
-		var overridden = state.automationPreferences
-		overridden.setPresetOverride(.readOnly, for: profile.id)
+		state.automationPreferences.preset = .extensive
+		state.automationPreferences.setPresetOverride(.readOnly, for: work.id)
+		state.automationPreferences.clients = [following, unscoped, capped, custom]
+		var inherited = state.automationPreferences
+		inherited.setPresetOverride(nil, for: work.id)
 		let store = Store(initialState: state) { EmptyReducer<AppFeature.State, AppFeature.Action>() }
 		try writeView(
 			VStack(alignment: .leading, spacing: 22) {
 				AutomationPresetsSection(store: store)
-				ForEach([following, unscoped, custom]) { client in
+				ForEach([following, unscoped, capped, custom]) { client in
 					SettingsSection(client.name) {
+						AutomationClientAllProfilesRow(store: store, client: client)
 						AutomationClientPresetRow(store: store, client: client)
 					}
 				}
-				SettingsProfileAgentsSection(profile: profile)
+				SettingsProfileAgentsSection(profile: work)
+					.environment(\.settingsAgentPresets, .init(inherited) { _, _ in })
+				SettingsProfileAgentsSection(profile: work)
 					.environment(\.settingsAgentPresets, .init(state.automationPreferences) { _, _ in })
-				SettingsProfileAgentsSection(profile: profile)
-					.environment(\.settingsAgentPresets, .init(overridden) { _, _ in })
 			}
 			.padding(20)
 			.frame(width: 640)

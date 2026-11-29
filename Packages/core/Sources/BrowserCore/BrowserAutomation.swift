@@ -24,6 +24,11 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 	/// The profiles that have a preset of their own.
 	public var profilePresets: [AutomationProfilePreset]
 
+	/// Whether these preferences were saved since each profile's preset applies in that profile
+	/// alone (DEV-1428). False only for ones an earlier version saved, which
+	/// `migratingToPerProfilePresets` moves over once.
+	public var presetsApplyPerProfile: Bool
+
 	public init(
 		isEnabled: Bool = false,
 		clients: [AutomationClient] = [],
@@ -33,7 +38,8 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 		assistantClients: [AssistantAutomationClient] = [],
 		agentTabCleanup: AgentTabCleanup = .default,
 		preset: AutomationPreset = .default,
-		profilePresets: [AutomationProfilePreset] = []
+		profilePresets: [AutomationProfilePreset] = [],
+		presetsApplyPerProfile: Bool = true
 	) {
 		self.isEnabled = isEnabled
 		self.clients = clients
@@ -44,6 +50,7 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 		self.agentTabCleanup = agentTabCleanup
 		self.preset = preset
 		self.profilePresets = profilePresets
+		self.presetsApplyPerProfile = presetsApplyPerProfile
 	}
 
 	public init(from decoder: any Decoder) throws {
@@ -62,13 +69,16 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 			// back to the default, and a profile's own falls back to the one for all profiles.
 			preset: (try? values.decodeIfPresent(AutomationPreset.self, forKey: .preset)) ?? .default,
 			profilePresets: (try? values.decodeIfPresent([LossyProfilePreset].self, forKey: .profilePresets))?
-				.compactMap(\.value) ?? []
+				.compactMap(\.value) ?? [],
+
+			// Saved before it existed: an earlier version's, which migrates once.
+			presetsApplyPerProfile: (try? values.decodeIfPresent(Bool.self, forKey: .presetsApplyPerProfile)) ?? false
 		)
 	}
 
 	private enum CodingKeys: String, CodingKey {
 		case isEnabled, clients, authenticationLockID, authenticationTransitionID, agentSignInSites, assistantClients
-		case agentTabCleanup, preset, profilePresets
+		case agentTabCleanup, preset, profilePresets, presetsApplyPerProfile
 	}
 
 	/// A profile's preset that decodes to nothing when this version doesn't know it.
@@ -106,6 +116,7 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 
 			// Nor may a preset give them back: the client holds nothing until the person chooses.
 			preferences.clients[index].followsPresets = false
+			preferences.clients[index].reachesAllProfiles = false
 			preferences.clients[index].mutationGrantUntil = nil
 			preferences.clients[index].grantRevision = makeID()
 		}
@@ -180,10 +191,16 @@ public struct AutomationClient: Codable, Equatable, Identifiable, Sendable {
 	public var isPaused: Bool
 
 	/// Whether `capabilities` and `approvalPolicy` come from the presets in Settings (DEV-1421):
-	/// the most careful preset among the profiles `scopes` reach, kept current as the presets,
+	/// the widest preset among the profiles `scopes` reach, which each profile's own then caps
+	/// per action (DEV-1428), kept current as the presets,
 	/// the scopes or developer mode change. Off for a hand-made grant, which nothing but the
 	/// person changes; every client saved before presets is one.
 	public var followsPresets: Bool
+
+	/// Whether the person gave the client every profile (DEV-1428): it then holds a
+	/// whole-profile scope for each one, and gets one for a profile created later. Private
+	/// windows are never part of it.
+	public var reachesAllProfiles: Bool
 
 	public init(
 		id: UUID,
@@ -196,7 +213,8 @@ public struct AutomationClient: Codable, Equatable, Identifiable, Sendable {
 		mutationGrantUntil: Date? = nil,
 		grantRevision: UUID,
 		isPaused: Bool = false,
-		followsPresets: Bool = false
+		followsPresets: Bool = false,
+		reachesAllProfiles: Bool = false
 	) {
 		self.id = id
 		self.name = name
@@ -209,6 +227,7 @@ public struct AutomationClient: Codable, Equatable, Identifiable, Sendable {
 		self.grantRevision = grantRevision
 		self.isPaused = isPaused
 		self.followsPresets = followsPresets
+		self.reachesAllProfiles = reachesAllProfiles
 	}
 
 	public init(
@@ -276,7 +295,8 @@ public struct AutomationClient: Codable, Equatable, Identifiable, Sendable {
 			mutationGrantUntil: try values.decodeIfPresent(Date.self, forKey: .mutationGrantUntil),
 			grantRevision: try values.decode(UUID.self, forKey: .grantRevision),
 			isPaused: try values.decodeIfPresent(Bool.self, forKey: .isPaused) ?? false,
-			followsPresets: try values.decodeIfPresent(Bool.self, forKey: .followsPresets) ?? false
+			followsPresets: try values.decodeIfPresent(Bool.self, forKey: .followsPresets) ?? false,
+			reachesAllProfiles: try values.decodeIfPresent(Bool.self, forKey: .reachesAllProfiles) ?? false
 		)
 	}
 
@@ -297,6 +317,7 @@ public struct AutomationClient: Codable, Equatable, Identifiable, Sendable {
 
 		// Written only for a client that follows the presets, so a hand-made grant stays as saved.
 		if followsPresets { try values.encode(followsPresets, forKey: .followsPresets) }
+		if reachesAllProfiles { try values.encode(reachesAllProfiles, forKey: .reachesAllProfiles) }
 	}
 
 	public var allowsRead: Bool {
@@ -375,7 +396,7 @@ public struct AutomationClient: Codable, Equatable, Identifiable, Sendable {
 
 	private enum CodingKeys: String, CodingKey {
 		case id, name, credentialDigest, scopes, capabilities, approvalPolicy, allowsFocusedTab
-		case mutationGrantUntil, grantRevision, isPaused, followsPresets
+		case mutationGrantUntil, grantRevision, isPaused, followsPresets, reachesAllProfiles
 	}
 
 	private enum LegacyCodingKeys: String, CodingKey {
@@ -995,6 +1016,10 @@ public enum AutomationFailure: String, Error, Codable, Equatable, Sendable {
 	case authenticationProtected
 	case disabled
 	case denied
+
+	/// The client's own grant allows it, and the permission preset of the profile it acts in
+	/// doesn't (DEV-1428). Another profile the client reaches may allow the same call.
+	case deniedByProfile
 	case invalidRequest
 	case invalidCredential
 	case staleSession

@@ -67,7 +67,7 @@ extension SettingsView {
 			.init(
 				String.localized(.appUI.automation.clients),
 				keywords: SettingsSearchEntry.keywords(String.localized(.appUI.settingsSearch.keywords.agentClients))
-					+ [String.localized(.appUI.automation.scope)],
+					+ [String.localized(.appUI.automation.scope), String.localized(.appUI.automation.allProfilesScope)],
 				in: .agents,
 				destination: .page(.agentClients)
 			),

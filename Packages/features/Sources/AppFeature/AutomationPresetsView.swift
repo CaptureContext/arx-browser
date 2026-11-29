@@ -3,11 +3,11 @@ import BrowserCore
 import SwiftUI
 import _ComposableArchitecture
 
-/// Local assistants › Permission presets (DEV-1421): the preset for all profiles, and a button
+/// Settings › MCP › Permission presets (DEV-1421): the preset for all profiles, and a button
 /// that puts every client on the presets. Each profile's own preset is in its settings.
 ///
-/// The person's own security decision: the sheet is the `automation` destination, a `user` row
-/// in `SettingsRowIndex.swift`, and `browser_settings` has no key or section for it.
+/// The person's own security decision: `agentPresets` is a `user` row in `SettingsRowIndex.swift`,
+/// and `browser_settings` has no key or section for it.
 internal struct AutomationPresetsSection: View {
 	internal let store: StoreOf<AppFeature>
 
@@ -80,8 +80,57 @@ internal enum AutomationClientPresetChoice: Hashable, Sendable {
 	}
 }
 
+/// All profiles (DEV-1428): one switch that gives a client every profile, ones created later
+/// included, so trusting an agent fully is this and a wide preset together. Nothing reaches a
+/// profile without it or the profile's own switch; private windows are never part of it.
+internal struct AutomationClientAllProfilesRow: View {
+	private let store: StoreOf<AppFeature>
+	private let client: AutomationClient
+
+	internal init(
+		store: StoreOf<AppFeature>,
+		client: AutomationClient
+	) {
+		self.store = store
+		self.client = client
+	}
+
+	internal var body: some View {
+		HStack(spacing: 10) {
+			Image(systemName: "person.2")
+				.font(.system(size: 13))
+				.foregroundStyle(.secondary)
+				.frame(width: 20)
+				.accessibilityHidden(true)
+			VStack(alignment: .leading, spacing: 2) {
+				Text(localized: .appUI.automation.allProfilesScope)
+				Text(localized: .appUI.automation.allProfilesScopeDetail)
+					.font(.caption)
+					.foregroundStyle(.secondary)
+					.fixedSize(horizontal: false, vertical: true)
+			}
+			Spacer(minLength: 12)
+			Toggle(
+				String.localized(.appUI.automation.allProfilesScope),
+				isOn: Binding(
+					get: { client.reachesAllProfiles },
+					set: { store.send(.automation(.ui(.clientAllProfiles(client.id, $0)))) }
+				)
+			)
+			.toggleStyle(.switch)
+			.controlSize(.small)
+			.labelsHidden()
+			.accessibilityIdentifier("automation-all-profiles-\(client.id)")
+		}
+		.padding(.vertical, 10)
+		.accessibilityElement(children: .combine)
+	}
+}
+
 /// A client's preset: From Settings, one of the five applied once, or Custom while its access
-/// equals none of them.
+/// equals none of them. Under it, what the client gets in each profile it reaches: the
+/// profile's preset for one that follows them, and each profile whose preset allows less than
+/// a grant set by hand.
 internal struct AutomationClientPresetRow: View {
 	private let store: StoreOf<AppFeature>
 	private let client: AutomationClient
@@ -104,16 +153,12 @@ internal struct AutomationClientPresetRow: View {
 				.accessibilityHidden(true)
 			VStack(alignment: .leading, spacing: 2) {
 				Text(localized: .appUI.automation.preset.clientRow)
-				// The preset From Settings gives now, named above what it allows.
-				if choice == .fromSettings, let preset = store.automationPreferences.preset(following: client.scopes) {
-					Text(preset.title)
-						.font(.caption.weight(.semibold))
+				ForEach(details(choice), id: \.self) { line in
+					Text(line)
+						.font(.caption)
 						.foregroundStyle(.secondary)
+						.fixedSize(horizontal: false, vertical: true)
 				}
-				Text(detail(choice))
-					.font(.caption)
-					.foregroundStyle(.secondary)
-					.fixedSize(horizontal: false, vertical: true)
 			}
 			Spacer(minLength: 12)
 			Picker(
@@ -144,18 +189,41 @@ internal struct AutomationClientPresetRow: View {
 		.padding(.vertical, 10)
 	}
 
-	private func detail(_ choice: AutomationClientPresetChoice) -> String {
+	/// The lines under the row's title.
+	private func details(_ choice: AutomationClientPresetChoice) -> [String] {
+		let reached: [Profile] = store.workspace.profiles.filter { profile in
+			client.scopes.contains { $0.profileID == profile.id }
+		}
 		switch choice {
 		case .fromSettings:
-			guard let preset = store.automationPreferences.preset(following: client.scopes)
-			else { return String.localized(.appUI.automation.preset.detail.noScope) }
-			return preset.detail
+			guard !reached.isEmpty else { return [String.localized(.appUI.automation.preset.detail.noScope)] }
+
+			// One preset everywhere: say what it allows. Several: name each profile's.
+			let presets = reached.map { store.automationPreferences.preset(for: $0.id) }
+			if let preset = presets.first, Set(presets).count == 1 { return [preset.title, preset.detail] }
+			return zip(presets, reached).map { preset, profile in
+				String.localized(.appUI.automation.preset.detail.inProfile(preset.title, profile.name))
+			}
 
 		case let .preset(preset):
-			return preset.detail
+			return [preset.detail] + capped(reached)
 
 		case .custom:
-			return String.localized(.appUI.automation.preset.detail.custom)
+			return [String.localized(.appUI.automation.preset.detail.custom)] + capped(reached)
+		}
+	}
+
+	/// A line for each reached profile whose preset allows less than the client's own access.
+	private func capped(_ reached: [Profile]) -> [String] {
+		let capping = store.automationPreferences.cappingProfiles(
+			of: client,
+			among: reached.map(\.id),
+			developerMode: store.settings.general.developerModeEnabled
+		)
+		return capping.compactMap { cap in
+			reached.first { $0.id == cap.profileID }.map { profile in
+				String.localized(.appUI.automation.preset.detail.cappedIn(cap.preset.title, profile.name))
+			}
 		}
 	}
 

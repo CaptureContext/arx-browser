@@ -73,6 +73,50 @@ public struct AutomationState: Equatable, Sendable {
 	/// Cross-profile moves started by automation that committed, by request ID.
 	internal var completedTransfers: Set<UUID>
 
+	/// The profiles each recent request acted in when it arrived (DEV-1428), newest last. A
+	/// request whose target is gone by the time its result is checked, such as a closed tab, is
+	/// still judged by the profile it was in, and one that was routed elsewhere by both.
+	internal var requestProfiles: [RequestProfiles]
+
+	/// Requests whose reply is on its way to the agent, by request ID with its client, newest
+	/// last (DEV-1428). The host checks the stored client again as it releases the reply, so
+	/// `reconcileAgentProfiles()` leaves these clients alone until `replyReleased`. The last 64
+	/// are kept, so one whose reply never got out can't hold its client back for good.
+	internal var unreleasedReplies: [UnreleasedReply]
+
+	internal struct UnreleasedReply: Equatable, Sendable {
+		internal var requestID: UUID
+		internal var clientID: UUID
+
+		internal init(
+			requestID: UUID,
+			clientID: UUID
+		) {
+			self.requestID = requestID
+			self.clientID = clientID
+		}
+	}
+
+	/// A request's ID and client, never its content: a form's text stays out of the state. An
+	/// agent can send a finished request's ID again, so a binding is replaced as a request
+	/// arrives and dropped once its reply is released; routing rewrites a pending request's
+	/// operation under the same ID and keeps it.
+	internal struct RequestProfiles: Equatable, Sendable {
+		internal var requestID: UUID
+		internal var clientID: UUID
+		internal var profiles: Set<Profile.ID>
+
+		internal init(
+			requestID: UUID,
+			clientID: UUID,
+			profiles: Set<Profile.ID>
+		) {
+			self.requestID = requestID
+			self.clientID = clientID
+			self.profiles = profiles
+		}
+	}
+
 	/// Agents' settled preference changes, oldest first, that `undo` can put back (DEV-1023).
 	public var preferenceChanges: [PreferenceChange]
 	public var usedOperations: Set<OperationKey>
@@ -145,6 +189,8 @@ public struct AutomationState: Equatable, Sendable {
 		self.passwordQuarantine = [:]
 		self.passwordSave = nil
 		self.completedTransfers = []
+		self.requestProfiles = []
+		self.unreleasedReplies = []
 		self.preferenceChanges = []
 		self.usedOperations = []
 		self.hangChecks = []
@@ -455,6 +501,9 @@ public enum AutomationAction: Sendable {
 
 		/// Opens or closes a row of a client's Permitted context (DEV-1435). Grants nothing.
 		case contextExpanded(AutomationContextOutline.Node, Bool)
+
+		/// Gives a client every profile, ones created later included, or stops doing so (DEV-1428).
+		case clientAllProfiles(UUID, Bool)
 	}
 
 	@CasePathable
@@ -483,6 +532,9 @@ public enum AutomationAction: Sendable {
 		case clickReceiptReleased(UUID)
 		case formReceiptReleased(UUID)
 		case scrollReceiptReleased(UUID)
+
+		/// A request's reply reached the host (DEV-1428): its client may be reconciled again.
+		case replyReleased(UUID)
 		case managementApproved(UUID, BrowserOrganization, BrowserOrganization, [BrowserCore.Tab.ID])
 		case folderDeletionApproved(UUID, BrowserOrganization, BrowserOrganization, [BrowserCore.Tab.ID])
 		case managementSettled(UUID)
@@ -562,12 +614,12 @@ extension AppFeature.State {
 			!shouldQuit,
 			!checkingQuit
 		else { return .disabled }
-		let clients = automationPreferences.clients
 		guard
 			automation.sessions[request.sessionID] == request.clientID,
-			let client = clients.first(where: { $0.id == request.clientID }),
-			client.allows(request.operation.requiredCapabilities)
+			let client = automationClient(for: request)
 		else { return .denied }
+		guard client.allows(request.operation.requiredCapabilities)
+		else { return automationDenial(request) }
 
 		if client.isPaused { return .paused }
 		if automationPrivacyIsLocked, !request.operation.isSignInStatusOrCancel {
@@ -879,7 +931,7 @@ extension AppFeature.State {
 			!checkingQuit,
 			!automationPrivacyIsLocked,
 			automation.sessions[pending.request.sessionID] == pending.request.clientID,
-			let client = automationPreferences.clients.first(where: { $0.id == pending.request.clientID }),
+			let client = automationClient(for: pending.request),
 			client.grantRevision == pending.grantRevision,
 			!client.isPaused
 		else { return false }
@@ -912,13 +964,13 @@ extension AppFeature.State {
 			!shouldQuit,
 			!checkingQuit
 		else { return .disabled }
-		let clients = automationPreferences.clients
 		guard
 			automation.sessions[pending.request.sessionID] == pending.request.clientID,
-			let client = clients.first(where: { $0.id == pending.request.clientID }),
-			client.grantRevision == pending.grantRevision,
-			client.allows(pending.request.operation.requiredCapabilities)
+			let client = automationClient(for: pending.request),
+			client.grantRevision == pending.grantRevision
 		else { return .denied }
+		guard client.allows(pending.request.operation.requiredCapabilities)
+		else { return automationDenial(pending.request) }
 
 		if client.isPaused { return .paused }
 		if automationPrivacyIsLocked, !pending.request.operation.isSignInStatusOrCancel {
