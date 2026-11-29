@@ -282,6 +282,9 @@ internal final class HeadlessRun {
 
 		let grants = configuration.grants
 		client.scopes = Self.scopes(for: store.workspace)
+
+		// The command line is the whole grant; no preset adds to it (DEV-1421).
+		client.followsPresets = false
 		client.allowsRead = grants.contains(.read)
 		client.allowsScreenshots = grants.contains(.screenshots)
 		client.allowsPageContent = grants.contains(.content)

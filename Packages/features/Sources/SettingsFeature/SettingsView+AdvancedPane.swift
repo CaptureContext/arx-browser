@@ -10,7 +10,9 @@ extension SettingsView {
 		return [
 			.init(
 				String.localized(.appUI.automation.title),
-				keywords: SettingsSearchEntry.keywords(String.localized(.appUI.settingsSearch.keywords.automation)),
+				// The sheet's permission presets are found by name too (DEV-1421).
+				keywords: SettingsSearchEntry.keywords(String.localized(.appUI.settingsSearch.keywords.automation))
+					+ [String.localized(.appUI.automation.preset.title)],
 				in: .advanced,
 				destination: .automation
 			),

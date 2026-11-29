@@ -439,6 +439,18 @@ public enum AutomationAction: Sendable {
 
 		/// How long an agent's tab may sit unused before it's tidied (DEV-1022).
 		case agentTabCleanup(AgentTabCleanup)
+
+		/// The preset for all profiles (DEV-1421).
+		case preset(AutomationPreset)
+
+		/// A profile's own preset, or none to use the one for all profiles.
+		case profilePreset(Profile.ID, AutomationPreset?)
+
+		/// A client's grant: none to follow the presets in Settings, or a preset applied once.
+		case clientPreset(UUID, AutomationPreset?)
+
+		/// Puts every outside agent on the presets in Settings, replacing its hand-made grant.
+		case followPresets
 	}
 
 	@CasePathable
@@ -448,6 +460,9 @@ public enum AutomationAction: Sendable {
 		case clientCreated(AutomationClient, String)
 		case agentSetupRequested(AgentSetup.Request)
 		case agentSetupClientCreated(AutomationClient, String, AgentSetup.Request)
+
+		/// The presets gave these clients a new grant (DEV-1421).
+		case presetGrantsChanged([UUID])
 		case host(AutomationHostEvent)
 		case inspected(UUID, [BrowserCore.Tab.ID: BrowserSessionSnapshot])
 		case finished(UUID, AutomationResult)

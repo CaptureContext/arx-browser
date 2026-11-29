@@ -53,6 +53,7 @@ internal struct AutomationSettingsView: View {
 
 				// The same component as onboarding's "Outside agents" page, including the MCP switch.
 				OutsideAgentsView(store: store.scope(state: \.outsideAgents, action: \.outsideAgents))
+				AutomationPresetsSection(store: store)
 				clients
 				agentTabs
 				passwordSites
@@ -307,6 +308,7 @@ private struct AutomationClientEditor: View {
 				}
 				.help(String.localized(.appUI.automation.scopeNote))
 				.padding(.vertical, 10)
+				AutomationClientPresetRow(store: store, client: client)
 			}
 
 			SettingsSection(String.localized(.appUI.automation.group.see)) {
