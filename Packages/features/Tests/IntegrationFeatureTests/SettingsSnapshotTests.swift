@@ -576,6 +576,24 @@ internal struct SettingsSnapshotTests {
 					destination: .init(scope: .ask)
 				),
 			]
+
+			// Two app links (DEV-1420): one handled per profile, one by a script.
+			$0.appLinks.handlers = [
+				.init(
+					id: UUID(),
+					name: "Claude",
+					scheme: "claude",
+					overrides: [.init(profileID: organization.profiles[0].id, handling: .systemDefault)]
+				),
+				.init(
+					id: UUID(),
+					name: "Zoom",
+					scheme: "zoommtg",
+					host: "zoom.us",
+					pathPrefix: "/join",
+					defaultHandling: .runScript("open -a zoom.us \"$1\"")
+				),
+			]
 		}
 	}
 

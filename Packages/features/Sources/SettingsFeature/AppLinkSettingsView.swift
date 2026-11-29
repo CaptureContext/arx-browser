@@ -5,8 +5,8 @@ import SwiftUI
 import _ComposableArchitecture
 
 /// Links › App Links (DEV-857), a page of its own beside Air Traffic Control (DEV-1114): which
-/// apps' links Arx handles, how in each profile, and how otherwise. Each handler is a card that
-/// starts from an app picker (DEV-862).
+/// apps' links Arx handles, how in each profile, and how otherwise. Each handler is a card of
+/// its own (DEV-1420) that starts from an app picker (DEV-862).
 internal struct AppLinkSettingsView: View {
 	internal let store: StoreOf<SettingsLinks>
 	internal let organization: BrowserOrganization
@@ -36,16 +36,20 @@ internal struct AppLinkSettingsView: View {
 				.padding(.horizontal, 14)
 			}
 
-			SettingsSection(
-				content: {
-					let handlers = store.routingPreferences.appLinks.handlers
-					let draft = store.appLinks.draft
-					if handlers.isEmpty, draft == nil {
+			// Each handler is a section of its own (DEV-1420): a card with no heading, since its
+			// first row already names it, and the usual gap to the next.
+			VStack(alignment: .leading, spacing: SettingsMetrics.cardSpacing) {
+				let handlers = store.routingPreferences.appLinks.handlers
+				let draft = store.appLinks.draft
+				if handlers.isEmpty, draft == nil {
+					SettingsSection {
 						Text(localized: .appUI.appLinks.empty)
 							.foregroundStyle(.secondary)
 							.padding(.vertical, 10)
 					}
-					ForEach(handlers) { handler in
+				}
+				ForEach(handlers) { handler in
+					SettingsSection {
 						AppLinkHandlerRow(
 							handler: handler,
 							organization: organization,
@@ -56,7 +60,11 @@ internal struct AppLinkSettingsView: View {
 							onRemove: { send(.delete(handler.id)) }
 						)
 					}
-					if let draft {
+				}
+
+				// A new handler is the last card until it's saved.
+				if let draft {
+					SettingsSection {
 						AppLinkHandlerRow(
 							handler: draft,
 							organization: organization,
@@ -67,19 +75,18 @@ internal struct AppLinkSettingsView: View {
 							onChange: { send(.saveDraft($0)) },
 							onRemove: { send(.discardDraft) }
 						)
-						.id(draft.id)
 					}
-				},
-				footer: {
-					VStack(alignment: .leading, spacing: 4) {
-						Text(localized: .appUI.appLinks.description)
-
-						// Links to the manual's Scripts section, which describes fxClaude's and
-						// fxCodex's `open-url` (DEV-860).
-						Text(Self.markdown(String.localized(.appUI.appLinks.footerOpenURL)))
-					}
+					.id(draft.id)
 				}
-			)
+			}
+			VStack(alignment: .leading, spacing: 4) {
+				Text(localized: .appUI.appLinks.description)
+
+				// Links to the manual's Scripts section, which describes fxClaude's and
+				// fxCodex's `open-url` (DEV-860).
+				Text(Self.markdown(String.localized(.appUI.appLinks.footerOpenURL)))
+			}
+			.settingsSectionFooter()
 		}
 		.task { send(.appeared) }
 	}
