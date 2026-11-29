@@ -384,6 +384,12 @@ public enum BrowserMetrics {
 		public static let buttonSize: CGFloat = 26
 		public static let inactiveOpacity: Double = 0.45
 
+		/// The Update pill (DEV-1437): a little shorter than the footer's buttons, so it sits
+		/// inside their row, with the sidebar's small label size.
+		public static let updateHeight: CGFloat = 22
+		public static let updateFontSize: CGFloat = 12
+		public static let updateHorizontalPadding: CGFloat = 9
+
 		/// A collapsed space: its hit area, and the dot drawn in it.
 		public static let dotWidth: CGFloat = 10
 

@@ -218,6 +218,7 @@ internal struct NativeContentsPresentation {
 				window.captureAvailable = state.captureAvailable
 				window.downloadsAvailable = state.downloadsReady
 				window.mediaAvailable = state.media.isAvailable
+				window.waitingUpdate = state.waitingUpdateStage
 				window.commandBar.bangs = state.settings.bangs
 				window.sidebarWidth = state.newWindowSidebarWidth
 				state.windows.append(window)

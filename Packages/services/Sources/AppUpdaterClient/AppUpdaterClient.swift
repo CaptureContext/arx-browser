@@ -14,6 +14,11 @@ public struct AppUpdaterClient: Sendable {
 	/// Checks for updates now, showing Sparkle's window. Does nothing while a check runs.
 	public var checkForUpdates: @MainActor @Sendable () -> Void
 
+	/// Brings the update a scheduled check found into Sparkle's window, in focus, where its
+	/// Install button downloads and installs it with Sparkle's progress (DEV-1437). The sidebar's
+	/// Update button sends it. Sparkle has no call that presses Install for us.
+	public var showUpdate: @MainActor @Sendable () -> Void
+
 	/// Whether Sparkle checks for updates in the background, once a day.
 	public var setAutomaticallyChecks: @MainActor @Sendable (Bool) -> Void
 
@@ -37,6 +42,7 @@ public struct AppUpdaterClient: Sendable {
 	public init(
 		start: @escaping @MainActor @Sendable () -> AsyncStream<Event>,
 		checkForUpdates: @escaping @MainActor @Sendable () -> Void,
+		showUpdate: @escaping @MainActor @Sendable () -> Void = {},
 		setAutomaticallyChecks: @escaping @MainActor @Sendable (Bool) -> Void,
 		setAutomaticallyDownloads: @escaping @MainActor @Sendable (Bool) -> Void,
 		prepareForTermination: @escaping @MainActor @Sendable () -> Void,
@@ -45,6 +51,7 @@ public struct AppUpdaterClient: Sendable {
 	) {
 		self.start = start
 		self.checkForUpdates = checkForUpdates
+		self.showUpdate = showUpdate
 		self.setAutomaticallyChecks = setAutomaticallyChecks
 		self.setAutomaticallyDownloads = setAutomaticallyDownloads
 		self.prepareForTermination = prepareForTermination
@@ -94,6 +101,10 @@ extension AppUpdaterClient {
 		/// Whether this build has a beta feed, so Settings offers the channel choice.
 		public var offersBeta: Bool
 
+		/// An update a check found that hasn't been installed or skipped (DEV-1437). The sidebar's
+		/// Update button and the Arx menu show it instead of Sparkle's alert.
+		public var foundUpdate: FoundUpdate?
+
 		public init(
 			availability: Availability,
 			canCheck: Bool = false,
@@ -103,7 +114,8 @@ extension AppUpdaterClient {
 			lastCheck: Date? = nil,
 			isReadyToInstall: Bool = false,
 			channel: Channel = .stable,
-			offersBeta: Bool = false
+			offersBeta: Bool = false,
+			foundUpdate: FoundUpdate? = nil
 		) {
 			self.availability = availability
 			self.canCheck = canCheck
@@ -114,6 +126,7 @@ extension AppUpdaterClient {
 			self.isReadyToInstall = isReadyToInstall
 			self.channel = channel
 			self.offersBeta = offersBeta
+			self.foundUpdate = foundUpdate
 		}
 
 		public static func unavailable(_ reason: Availability.Reason) -> Self {
@@ -123,6 +136,24 @@ extension AppUpdaterClient {
 		public var isAvailable: Bool {
 			availability == .available
 		}
+
+		/// Whether an update waits for the person: found, downloading, or downloaded and waiting
+		/// for Arx to quit. Never in a build that can't update.
+		public var hasWaitingUpdate: Bool {
+			isAvailable && (isReadyToInstall || foundUpdate != nil)
+		}
+	}
+
+	/// An update Sparkle found, and how far it has got (DEV-1437).
+	public enum FoundUpdate: Equatable, Sendable {
+		/// Found and not downloaded yet.
+		case available
+
+		/// Install was chosen in Sparkle's window, which shows the download's progress.
+		case downloading
+
+		/// Downloaded, waiting for Install and Relaunch in Sparkle's window.
+		case downloaded
 	}
 
 	public enum Availability: Equatable, Sendable {
@@ -319,6 +350,7 @@ extension AppUpdaterClient: DependencyKey {
 		.init(
 			start: unimplemented("AppUpdaterClient.start", placeholder: .finished),
 			checkForUpdates: unimplemented("AppUpdaterClient.checkForUpdates"),
+			showUpdate: unimplemented("AppUpdaterClient.showUpdate"),
 			setAutomaticallyChecks: unimplemented("AppUpdaterClient.setAutomaticallyChecks"),
 			setAutomaticallyDownloads: unimplemented("AppUpdaterClient.setAutomaticallyDownloads"),
 			prepareForTermination: unimplemented("AppUpdaterClient.prepareForTermination"),
