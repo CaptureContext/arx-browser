@@ -345,6 +345,31 @@ internal struct AutomationPresetFeatureTests {
 		}
 	}
 
+	/// Use presets for all clients is judged against what each client held before: a hand-made
+	/// Standard that keeps its stored grant but asks first in a profile now ends what was
+	/// approved, its pass included.
+	@Test
+	internal func usePresetsForAllClientsEndsWhatANarrowerProfileNoLongerAllows() async throws {
+		var handMade = client(1, capabilities: Self.acting, policy: .destructiveOnly, scopes: [.profile(personal), .profile(work)])
+		handMade.mutationGrantUntil = Date(timeIntervalSince1970: 100 + 600)
+		var state = state(clients: [handMade], preset: .askFirst)
+		state.automationPreferences.setPresetOverride(.standard, for: work)
+		let store = TestStore(initialState: state) { AppFeature() } withDependencies: {
+			$0.uuid = .incrementing
+			$0.date.now = Date(timeIntervalSince1970: 100)
+		}
+		store.exhaustivity = .off(showSkippedAssertions: false)
+
+		await store.send(.automation(.ui(.followPresets)))
+		await store.finish()
+		let stored = store.state.automationPreferences.clients[0]
+		#expect(stored.followsPresets)
+		expectNoDifference(stored.capabilities, Self.acting)
+		expectNoDifference(stored.approvalPolicy, .destructiveOnly)
+		#expect(stored.grantRevision != handMade.grantRevision)
+		#expect(stored.mutationGrantUntil == nil)
+	}
+
 	/// A 15-minute pass was given under the old presets: a profile it reached getting more
 	/// careful ends it, as Stop does, and a change that leaves its profiles as they were doesn't.
 	@Test

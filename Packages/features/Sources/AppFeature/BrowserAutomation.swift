@@ -329,13 +329,17 @@ internal struct BrowserAutomation {
 			Pullback(\.automation.ui.followPresets) { state in
 				guard !state.automation.isUnattended else { return .none }
 
+				// Compared with what they held before following, so a client whose stored grant stays
+				// the same but gets less in a profile still ends what was approved (DEV-1428).
+				let previous = state.automationPreferences
+
 				// The built-in assistant's clients keep their own fixed grant.
 				let assistants = Set(state.automationPreferences.assistantClients.map(\.clientID))
 				for index in state.automationPreferences.clients.indices
 				where !assistants.contains(state.automationPreferences.clients[index].id) {
 					state.automationPreferences.clients[index].followsPresets = true
 				}
-				return .merge(state.applyAgentPresets(), state.saveWorkspace())
+				return .merge(state.applyAgentPresets(since: previous), state.saveWorkspace())
 			}
 
 			Pullback(\.automation.ui.clientAllProfiles) { state, value in
