@@ -291,7 +291,9 @@ public struct ArxHeaderSearch: View {
 							.textFieldStyle(.plain)
 							.focused($isFocused)
 							.accessibilityLabel(Text(verbatim: placeholder))
-							.onKeyPress(.escape) {
+
+							// Escape first cancels what an input method is composing (DEV-1419).
+							.onKeyPress(.escape, unless: .composingText) {
 								collapse()
 								return .handled
 							}

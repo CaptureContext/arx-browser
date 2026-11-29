@@ -53,10 +53,13 @@ internal struct RoutingSettingsView: View {
 			}
 			.padding(.horizontal, 14)
 
-			SettingsSection(
-				content: {
-					let rules = store.routingPreferences.rules
-					ForEach(Array(rules.enumerated()), id: \.element.id) { index, rule in
+			// Each route is a section of its own (DEV-1420): a card with no heading, since its
+			// first row already shows what it matches, and the usual gap to the next. They stay in
+			// matching order, with Otherwise last.
+			VStack(alignment: .leading, spacing: SettingsMetrics.cardSpacing) {
+				let rules = store.routingPreferences.rules
+				ForEach(Array(rules.enumerated()), id: \.element.id) { index, rule in
+					SettingsSection {
 						RoutingRuleRow(
 							rule: rule,
 							organization: organization,
@@ -69,7 +72,11 @@ internal struct RoutingSettingsView: View {
 							onRemove: { send(.delete(rule.id)) }
 						)
 					}
-					if let draft = store.routingDraft {
+				}
+
+				// A new route is the last route's card until its pattern names a host.
+				if let draft = store.routingDraft {
+					SettingsSection {
 						RoutingRuleRow(
 							rule: draft,
 							organization: organization,
@@ -79,10 +86,12 @@ internal struct RoutingSettingsView: View {
 							onRemove: { send(.draftChanged(nil)) }
 						)
 					}
-					otherwise
-				},
-				footer: { Text(localized: .appUI.routing.patternHelp) }
-			)
+				}
+				SettingsSection(
+					content: { otherwise },
+					footer: { Text(localized: .appUI.routing.patternHelp) }
+				)
+			}
 		}
 	}
 
