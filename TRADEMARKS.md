@@ -22,7 +22,7 @@ A browser handles passwords, payments and private pages. People who install some
 
 ## Other projects' names and logos
 
-Settings › Arx › Acknowledgments names the products and projects that inspired or enabled Arx and shows the logos of Ardia, Helium (imput), Raycast and Point-Free beside their names. Those names and logos belong to their owners. Arx uses them only to name each project and to thank it, as each owner publishes them, unchanged; it claims no endorsement or affiliation. [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) says where each file came from. A fork keeps them only as long as it uses them the same way.
+Settings › Arx › Acknowledgments names the products and projects that inspired or enabled Arx and shows the logos of Arc (The Browser Company), Craft, Raycast, Yab, Point-Free, Helium (imput), Ardia and Orbit Browser beside their names. Those names and logos belong to their owners. Arx uses them only to name each project and to thank it, as each owner publishes them, with no change to their shapes or colours beyond converting their format, drawing Craft's one-colour mark in each appearance's label colour and inverting Orbit Browser's pixel-art mark for light backgrounds; it claims no endorsement or affiliation. [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) says where each file came from. A fork keeps them only as long as it uses them the same way.
 
 ## Questions
 

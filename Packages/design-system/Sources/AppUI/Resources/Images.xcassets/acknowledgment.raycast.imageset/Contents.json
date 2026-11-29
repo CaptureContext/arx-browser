@@ -1,7 +1,7 @@
 {
   "images": [
     {
-      "filename": "raycast-logo-light.svg",
+      "filename": "raycast-logo-light.pdf",
       "idiom": "universal"
     },
     {
@@ -11,7 +11,7 @@
           "value": "dark"
         }
       ],
-      "filename": "raycast-logo-dark.svg",
+      "filename": "raycast-logo-dark.pdf",
       "idiom": "universal"
     }
   ],

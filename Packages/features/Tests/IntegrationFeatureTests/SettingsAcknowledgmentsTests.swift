@@ -41,15 +41,16 @@ internal struct SettingsAcknowledgmentsTests {
 		expectNoDifference(
 			logos,
 			[
-				"arc: letter", "craft: letter", "raycast: raycast",
-				"yab: letter",
+				"arc: arc", "craft: craft", "raycast: raycast",
+				"yab: yab",
 				"composableArchitecture: pointFree", "pointFree: pointFree",
 				"chromium: letter", "helium: helium",
-				"ardia: ardia", "orbit: letter",
+				"ardia: ardia", "orbit: orbit",
 			]
 		)
 		#expect(SettingsAcknowledgment.Logo.pointFree.fillsTile)
 		#expect(!SettingsAcknowledgment.Logo.helium.fillsTile)
+		#expect(SettingsAcknowledgment.Logo.orbit.interpolation == .none)
 	}
 
 	@Test(arguments: ["acknowledgments", "Acknowledgments", "credits", "thanks", "inspiration"])

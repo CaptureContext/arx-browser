@@ -40,8 +40,14 @@ extension SettingsAcknowledgment {
 	/// A mark bundled in AppUI's `Images.xcassets` (`acknowledgment.*`), as its owner publishes
 	/// it: `THIRD_PARTY_NOTICES.md` and `TRADEMARKS.md` say where each came from.
 	internal enum Logo: Equatable, Sendable {
+		/// Arc's site icon, the largest arc.net declares.
+		case arc
+
 		/// Ardia's colour mark, the same in both appearances.
 		case ardia
+
+		/// Craft's one-colour mark, drawn in the label colour of each appearance.
+		case craft
 
 		/// Helium's mark, dark on light and light on dark.
 		case helium
@@ -52,12 +58,22 @@ extension SettingsAcknowledgment {
 		/// Point-Free's site icon, a square with its own background.
 		case pointFree
 
+		/// Yab's icon, the same in both appearances.
+		case yab
+
+		/// Orbit Browser's pixel-art mark, light on dark and, inverted, dark on light.
+		case orbit
+
 		internal var image: Image {
 			switch self {
+			case .arc: .resource(decorative: .acknowledgment.arc)
 			case .ardia: .resource(decorative: .acknowledgment.ardia)
+			case .craft: .resource(decorative: .acknowledgment.craft)
 			case .helium: .resource(decorative: .acknowledgment.helium)
 			case .raycast: .resource(decorative: .acknowledgment.raycast)
 			case .pointFree: .resource(decorative: .acknowledgment.pointFree)
+			case .yab: .resource(decorative: .acknowledgment.yab)
+			case .orbit: .resource(decorative: .acknowledgment.orbit)
 			}
 		}
 
@@ -66,7 +82,15 @@ extension SettingsAcknowledgment {
 		internal var fillsTile: Bool {
 			switch self {
 			case .pointFree: true
-			case .ardia, .helium, .raycast: false
+			case .arc, .ardia, .craft, .helium, .raycast, .yab, .orbit: false
+			}
+		}
+
+		/// How it's scaled: pixel art keeps its pixels' edges, everything else is smoothed.
+		internal var interpolation: Image.Interpolation {
+			switch self {
+			case .orbit: .none
+			case .arc, .ardia, .craft, .helium, .raycast, .pointFree, .yab: .high
 			}
 		}
 	}
@@ -116,7 +140,8 @@ extension SettingsAcknowledgment {
 			id: "arc",
 			name: String.localized(.appUI.settings.acknowledgments.arc.name),
 			reason: String.localized(.appUI.settings.acknowledgments.arc.reason),
-			url: URL(string: "https://arc.net")!
+			url: URL(string: "https://arc.net")!,
+			logo: .arc
 		)
 	}
 
@@ -125,7 +150,8 @@ extension SettingsAcknowledgment {
 			id: "craft",
 			name: String.localized(.appUI.settings.acknowledgments.craft.name),
 			reason: String.localized(.appUI.settings.acknowledgments.craft.reason),
-			url: URL(string: "https://www.craft.do")!
+			url: URL(string: "https://www.craft.do")!,
+			logo: .craft
 		)
 	}
 
@@ -144,7 +170,8 @@ extension SettingsAcknowledgment {
 			id: "yab",
 			name: String.localized(.appUI.settings.acknowledgments.yab.name),
 			reason: String.localized(.appUI.settings.acknowledgments.yab.reason),
-			url: URL(string: "https://yetanotherbrowser.com")!
+			url: URL(string: "https://yetanotherbrowser.com")!,
+			logo: .yab
 		)
 	}
 
@@ -202,7 +229,8 @@ extension SettingsAcknowledgment {
 			id: "orbit",
 			name: String.localized(.appUI.settings.acknowledgments.orbit.name),
 			reason: String.localized(.appUI.settings.acknowledgments.orbit.reason),
-			url: URL(string: "https://browsewithorbit.com")!
+			url: URL(string: "https://browsewithorbit.com")!,
+			logo: .orbit
 		)
 	}
 }
@@ -302,9 +330,12 @@ private struct SettingsAcknowledgmentTile: View {
 					.frame(width: side, height: side)
 					.clipShape(ArxControlShape())
 			} else if let logo {
+				// Template marks, such as Craft's, take the tile's label colour; the rest keep
+				// their own (their imagesets say which).
 				logo.image
 					.resizable()
-					.interpolation(.high)
+					.interpolation(logo.interpolation)
+					.foregroundStyle(.primary)
 					.scaledToFit()
 					.frame(width: (side * 5 / 8).rounded(), height: (side * 5 / 8).rounded())
 			} else {
