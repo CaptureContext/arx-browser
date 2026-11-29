@@ -117,17 +117,31 @@ public struct SidebarSpacePickerLayout: Equatable, Sendable {
 	/// the dots next to it move out a little, the ones after them half as much. Only the drawing
 	/// moves; the cells, and so the hit areas and the icon's own center, stay where they are.
 	public func nudge(_ index: Int) -> CGFloat {
-		guard isDotted, let iconIndex, let cell = frames.first else { return 0 }
+		guard let iconIndex else { return 0 }
+		return Self.nudgeShare(index - iconIndex) * nudgeRoom
+	}
+
+	/// How far the dot next to the icon moves out: what an icon's reach has over the cells'
+	/// pitch. Zero among icons, where nothing is nudged.
+	public var nudgeRoom: CGFloat {
+		guard isDotted, let cell = frames.first else { return 0 }
 		let pitch = cell.upperBound - cell.lowerBound
-		let room = max(Self.iconReach - pitch, 0)
-		let distance = index - iconIndex
+		return max(Self.iconReach - pitch, 0)
+	}
+
+	/// How much of `nudgeRoom` a dot moves when it's `distance` cells after the icon: all of it
+	/// next to the icon, half of it one further, and away from the icon either way.
+	public static func nudgeShare(_ distance: Int) -> CGFloat {
 		let sign: CGFloat = distance < 0 ? -1 : 1
 		switch abs(distance) {
-		case 1: return sign * room
-		case 2: return sign * room / 2
+		case 1: return sign
+		case 2: return sign / 2
 		default: return 0
 		}
 	}
+
+	/// How many cells from the icon a nudge reaches.
+	public static let nudgeReach: Int = 2
 
 	/// From the icon's center to the center of a neighbouring dot that sits clear of it.
 	public static let iconReach: CGFloat = 19
@@ -248,7 +262,10 @@ public struct SidebarSpacePicker<Item: View>: View {
 	@Environment(\.sidebarFooterHintTimer)
 	private var footerHintTimer
 
-
+	/// Where the sidebar stands between spaces, in a pager's footer: the items follow it while
+	/// a swipe moves it, rather than the selection, which changes only once the swipe lands.
+	@Environment(\.sidebarSpaceReveal)
+	private var reveal
 
 	@Environment(\.accessibilityReduceMotion)
 	private var reduceMotion
@@ -304,8 +321,15 @@ public struct SidebarSpacePicker<Item: View>: View {
 	}
 
 	public var body: some View {
+		let _ = RenderTrace.body("SidebarSpacePicker")
 		let shown = self.shown
 		let layout = self.layout(shown)
+
+		// The items follow the sidebar only while the window has a space selected and none is
+		// being dragged: with the Library open nothing is selected, and a drag's order is its own.
+		let follows: Bool = selectedID != nil && reorder == nil
+		let morphs: Bool = layout.isDotted && hovered == nil
+		let room: CGFloat = layout.nudgeRoom
 
 		ScrollViewReader { reader in
 			ScrollView(.horizontal) {
@@ -320,7 +344,10 @@ public struct SidebarSpacePicker<Item: View>: View {
 								nudge: layout.nudge(index)
 							),
 							isDotted: layout.isDotted,
-							distance: abs(index - (shown.firstIndex { $0.id == selectedID } ?? index))
+							distance: abs(index - (shown.firstIndex { $0.id == selectedID } ?? index)),
+							follow: follows
+							? reveal.map { .init(emphasis: $0.emphasis(of: space.id), room: room, morphs: morphs) }
+							: nil
 						)
 					}
 				}
@@ -379,12 +406,16 @@ public struct SidebarSpacePicker<Item: View>: View {
 		_ space: SidebarSpacePickerEntry,
 		state: SidebarSpacePickerItemState,
 		isDotted: Bool,
-		distance: Int
+		distance: Int,
+		follow: SidebarSpaceFollow?
 	) -> some View {
 		let isDragged = reorder?.id == space.id
 
 		// The inner animation wins when both values change, so the stagger comes first.
 		return item(space, state)
+
+			// What the item's icon or dot follows a swipe with; the item itself only passes it on.
+			.environment(\.sidebarSpaceFollow, follow)
 
 			// Collapsing or expanding the row runs outward from the selected space, one item
 			// after another, so a resize changes the items one at a time.

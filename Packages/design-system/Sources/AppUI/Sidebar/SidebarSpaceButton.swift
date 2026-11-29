@@ -23,11 +23,9 @@ public struct SidebarSpaceButton<Menu: View>: View {
 	@Environment(\.sidebarSpaceSlide)
 	private var slide
 
-	@Environment(\.colorSchemeContrast)
-	private var contrast
-
-	@Environment(\.accessibilityReduceMotion)
-	private var reduceMotion
+	/// Set by the footer's picker while the space follows a swipe between spaces.
+	@Environment(\.sidebarSpaceFollow)
+	private var follow
 
 	@SwiftUI.State
 	private var isDragTargeted: Bool
@@ -65,37 +63,23 @@ public struct SidebarSpaceButton<Menu: View>: View {
 	}
 
 	public var body: some View {
+		let _ = RenderTrace.body("SidebarSpaceButton")
 		Button(action: select) {
-			// Both stay in place, centered on one point: a dot morphs into the icon and back
-			// with a scale and a crossfade, so nothing slides and nothing is left behind.
-			ZStack {
-				Circle()
-					.frame(width: BrowserMetrics.SpaceSwitcher.dotSize, height: BrowserMetrics.SpaceSwitcher.dotSize)
-					.scaleEffect(isCollapsed || reduceMotion ? 1 : 2.4)
-					.opacity(isCollapsed ? 1 : 0)
-				SpaceIconImage(rawValue: symbol)
-					.font(.system(size: BrowserMetrics.SpaceSwitcher.iconSymbolSize, weight: .medium))
-
-					// Among dots the icon is wider than its cell and draws over the gaps.
-					.fixedSize()
-					.scaleEffect(isCollapsed && !reduceMotion ? 0.4 : 1)
-					.opacity(isCollapsed ? 0 : 1)
-			}
-
-			// Drawn aside to clear a neighbouring icon; the button itself stays in its cell.
-			.offset(x: nudge)
-				.frame(
-					// A picker cell includes its share of the gaps, so neighbouring buttons meet.
-					width: width ?? (isCollapsed ? BrowserMetrics.SpaceSwitcher.dotWidth : BrowserMetrics.SpaceSwitcher.buttonSize),
-					height: BrowserMetrics.SpaceSwitcher.buttonSize
-				)
-				.foregroundStyle(BrowserTheme.text)
-				.opacity(
-					isSelected || isDragTargeted
-					? 1
-					: BrowserMetrics.State.opacity(BrowserMetrics.SpaceSwitcher.inactiveOpacity, contrast: contrast)
-				)
-				.contentShape(.rect)
+			SidebarSpaceGlyph(
+				symbol: symbol,
+				isSelected: isSelected,
+				isCollapsed: isCollapsed,
+				nudge: nudge,
+				isDragTargeted: isDragTargeted,
+				follow: follow
+			)
+			.frame(
+				// A picker cell includes its share of the gaps, so neighbouring buttons meet.
+				width: width ?? (isCollapsed ? BrowserMetrics.SpaceSwitcher.dotWidth : BrowserMetrics.SpaceSwitcher.buttonSize),
+				height: BrowserMetrics.SpaceSwitcher.buttonSize
+			)
+			.foregroundStyle(BrowserTheme.text)
+			.contentShape(.rect)
 		}
 
 		// The quiet tile on hover and press, or the accent while a tab is dragged over it.
@@ -167,5 +151,80 @@ extension SidebarSpaceButton where Menu == EmptyView {
 		) {
 			EmptyView()
 		}
+	}
+}
+
+/// A space's icon or dot in its button, and how strongly it's drawn.
+///
+/// In a pager's footer it follows the sidebar: while a swipe has the sidebar between two spaces,
+/// each of them is lit, and among dots is an icon, as far as the sidebar has gone toward it. It
+/// reads where the sidebar stands itself, so a frame of a swipe runs this body for the spaces
+/// that change and neither their buttons nor the picker. The selection, which changes only once
+/// the swipe lands, then finds it already drawn that way.
+private struct SidebarSpaceGlyph: View {
+	private let symbol: String
+	private let isSelected: Bool
+	private let isCollapsed: Bool
+	private let nudge: CGFloat
+	private let isDragTargeted: Bool
+	private let follow: SidebarSpaceFollow?
+
+	@Environment(\.colorSchemeContrast)
+	private var contrast
+
+	@Environment(\.accessibilityReduceMotion)
+	private var reduceMotion
+
+	fileprivate init(
+		symbol: String,
+		isSelected: Bool,
+		isCollapsed: Bool,
+		nudge: CGFloat,
+		isDragTargeted: Bool,
+		follow: SidebarSpaceFollow?
+	) {
+		self.symbol = symbol
+		self.isSelected = isSelected
+		self.isCollapsed = isCollapsed
+		self.nudge = nudge
+		self.isDragTargeted = isDragTargeted
+		self.follow = follow
+	}
+
+	fileprivate var body: some View {
+		let _ = RenderTrace.body("SidebarSpaceGlyph")
+		let look: SidebarSpaceGlyphLook = .init(
+			isSelected: isSelected,
+			isCollapsed: isCollapsed,
+			nudge: nudge,
+			weight: follow?.emphasis.weight,
+			morphs: follow?.morphs ?? false,
+
+			// Read only where a dot has room to move: elsewhere nothing is pushed, and a swipe
+			// would otherwise run this body for the spaces beside the two it moves between.
+			push: follow.flatMap { $0.morphs && $0.room > 0 ? $0.emphasis.push : nil } ?? 0,
+			room: follow?.room ?? 0
+		)
+		let inactive: Double = BrowserMetrics.State.opacity(BrowserMetrics.SpaceSwitcher.inactiveOpacity, contrast: contrast)
+
+		// Both stay in place, centered on one point: a dot morphs into the icon and back
+		// with a scale and a crossfade, so nothing slides and nothing is left behind.
+		ZStack {
+			Circle()
+				.frame(width: BrowserMetrics.SpaceSwitcher.dotSize, height: BrowserMetrics.SpaceSwitcher.dotSize)
+				.scaleEffect(reduceMotion ? 1 : 1 + 1.4 * look.icon)
+				.opacity(1 - look.icon)
+			SpaceIconImage(rawValue: symbol)
+				.font(.system(size: BrowserMetrics.SpaceSwitcher.iconSymbolSize, weight: .medium))
+
+				// Among dots the icon is wider than its cell and draws over the gaps.
+				.fixedSize()
+				.scaleEffect(reduceMotion ? 1 : 0.4 + 0.6 * look.icon)
+				.opacity(look.icon)
+		}
+
+		// Drawn aside to clear a neighbouring icon; the button itself stays in its cell.
+		.offset(x: look.offset)
+		.opacity(isDragTargeted ? 1 : inactive + (1 - inactive) * look.emphasis)
 	}
 }
