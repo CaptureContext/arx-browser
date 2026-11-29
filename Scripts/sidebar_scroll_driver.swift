@@ -652,6 +652,14 @@ func selfTest() -> [String] {
 	var failures: [String] = []
 	func check(_ condition: Bool, _ message: String) { if !condition { failures.append(message) } }
 
+	// A window titled like a tab is not its row, nor is a page's content; a group in the list is.
+	check(!isRowCandidate(role: kAXWindowRole, insideScrollArea: false, insideWebArea: false), "a window passed for a row")
+	check(!isRowCandidate(role: kAXWindowRole, insideScrollArea: true, insideWebArea: false), "a window in a scroll area passed for a row")
+	check(!isRowCandidate(role: "AXWebArea", insideScrollArea: true, insideWebArea: true), "a page passed for a row")
+	check(!isRowCandidate(role: kAXStaticTextRole, insideScrollArea: true, insideWebArea: true), "a page's text passed for a row")
+	check(!isRowCandidate(role: kAXGroupRole, insideScrollArea: false, insideWebArea: false), "a group outside the list passed for a row")
+	check(isRowCandidate(role: kAXGroupRole, insideScrollArea: true, insideWebArea: false), "a row in the sidebar's list wasn't a row")
+
 	// Sixty frames a sixtieth apart: none dropped.
 	let refresh = 1.0 / 60
 	let steady = (0 ..< 60).map { Double($0) * refresh }
@@ -764,6 +772,13 @@ func selfTest() -> [String] {
 /// A row is on screen when its middle is inside its window and every scroll area around it, so a
 /// lazy list's rows scrolled away are left out. Querying makes SwiftUI build its full tree, which
 /// costs the main thread: the benchmark asks once per step, before the presses it times.
+/// Whether an element may be a sidebar row: one inside a scroll area (the sidebar's list), and
+/// neither a window nor anything of a page. The window's title is the selected page's, so it,
+/// or the page's own web area, would otherwise pass for that tab's row.
+func isRowCandidate(role: String?, insideScrollArea: Bool, insideWebArea: Bool) -> Bool {
+	insideScrollArea && !insideWebArea && role != kAXWindowRole && role != kAXScrollAreaRole && role != "AXWebArea"
+}
+
 func sidebarRows(pid: pid_t, titles: [String]) -> [String: [Double]] {
 	func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
 		var value: CFTypeRef?
@@ -789,20 +804,28 @@ func sidebarRows(pid: pid_t, titles: [String]) -> [String: [Double]] {
 	var found: [String: [Double]] = [:]
 	for window in attribute(app, kAXWindowsAttribute) as? [AXUIElement] ?? [] {
 		guard let bounds = frame(of: window) else { continue }
-		var queue: [(element: AXUIElement, visible: CGRect)] = [(window, bounds.insetBy(dx: 0, dy: 8))]
+		var queue: [(element: AXUIElement, visible: CGRect, scrolled: Bool, web: Bool)] = [
+			(window, bounds.insetBy(dx: 0, dy: 8), false, false),
+		]
 		var visited = 0
 		while !queue.isEmpty, visited < 50_000, found.count < titles.count {
-			let (element, visible) = queue.removeFirst()
+			let (element, visible, scrolled, web) = queue.removeFirst()
 			visited += 1
 			let own = frame(of: element)
+			let role = attribute(element, kAXRoleAttribute) as? String
 			var clip = visible
-			if (attribute(element, kAXRoleAttribute) as? String) == kAXScrollAreaRole, let own { clip = clip.intersection(own) }
-			let labels = [kAXDescriptionAttribute, kAXTitleAttribute, kAXValueAttribute].compactMap { attribute(element, $0) as? String }
-			if let own, own.width > 0, clip.contains(CGPoint(x: own.midX, y: own.midY)),
-			   let title = titles.first(where: { title in found[title] == nil && labels.contains { names($0, title) } }) {
-				found[title] = [own.midX, own.midY]
+			if role == kAXScrollAreaRole, let own { clip = clip.intersection(own) }
+			let inWeb = web || role == "AXWebArea"
+			if isRowCandidate(role: role, insideScrollArea: scrolled, insideWebArea: inWeb) {
+				let labels = [kAXDescriptionAttribute, kAXTitleAttribute, kAXValueAttribute].compactMap { attribute(element, $0) as? String }
+				if let own, own.width > 0, clip.contains(CGPoint(x: own.midX, y: own.midY)),
+				   let title = titles.first(where: { title in found[title] == nil && labels.contains { names($0, title) } }) {
+					found[title] = [own.midX, own.midY]
+				}
 			}
-			for child in attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? [] { queue.append((child, clip)) }
+			for child in attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? [] {
+				queue.append((child, clip, scrolled || role == kAXScrollAreaRole, inWeb))
+			}
 		}
 	}
 	return found
