@@ -290,6 +290,28 @@ internal struct WebKitSitePermissionsTests {
 		#expect(!fixture.permissions.allowsPopups(at: url, profile: profile, settingsProfile: nil))
 	}
 
+	/// A change that arrives as a read reports its settings, before that read has finished, is
+	/// read again: the read's end used to count as still reading, so nothing read the change.
+	@Test
+	internal func aChangeAsAReadReportsIsReadAgain() async throws {
+		let fixture = PermissionsFixture(listing: .init(exceptions: [
+			.init(origin: site, permission: .popups, setting: .allow),
+		]))
+		var changed: [Profile.ID] = []
+		fixture.permissions.onChange = { [weak fixture] profile in
+			changed.append(profile)
+			guard changed.count == 1, let fixture else { return }
+			fixture.listing = .init()
+			fixture.permissions.settingsChanged(for: profile)
+		}
+		let url = URL(string: "https://meet.example/room")!
+
+		#expect(!fixture.permissions.allowsPopups(at: url, profile: profile, settingsProfile: nil))
+		try await fixture.waitFor { changed.count == 2 }
+		#expect(fixture.reads == [profile, profile])
+		#expect(!fixture.permissions.allowsPopups(at: url, profile: profile, settingsProfile: nil))
+	}
+
 	// MARK: - The router
 
 	@Test

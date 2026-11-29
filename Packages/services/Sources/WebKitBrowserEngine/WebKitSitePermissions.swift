@@ -92,17 +92,17 @@ internal final class WebKitSitePermissions {
 
 		let task = Task { [weak self] in await self?.load(profile) }
 		reading[profile] = task
-		let listing = await task.value
-		reading[profile] = nil
-		return listing
+		return await task.value
 	}
 
-	/// Reads the profile's settings until no change arrived during the read.
+	/// Reads the profile's settings until no change arrived during the read. The read is over
+	/// before it reports them, so a change that `onChange` brings about is read again.
 	private func load(_ profile: Profile.ID) async -> SiteSettings? {
 		while true {
 			let generation = settingsGenerations[profile, default: 0]
 			let listing = await read(profile)
 			guard settingsGenerations[profile, default: 0] == generation else { continue }
+			reading[profile] = nil
 			if let listing { store(listing, for: profile) }
 			return listing
 		}
