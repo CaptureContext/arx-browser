@@ -36,7 +36,7 @@ BrowserEngineStatus distinguishes ready and notIntegrated. BrowserNavigation car
 
 ## Interaction signposts
 
-`InteractionSignposts` marks the phases of ⌘T's command bar and of a tab switch (subsystem `dev.capturecontext.arx`, category `Interaction`): AppFeature's key monitor and command dispatch, the command bar and sidebar reducers, AppUI's command bar and sidebar press, and the services' page hosts each emit theirs, which is why it lives here. `reducing(_:_:)` wraps each action the app's store reduces in an `Action` interval named by `actionName(_:depth:)`: its case names, outermost first, without identified elements' IDs or any payload. `make benchmark`'s native step reads them (`Scripts/README.md` › Benchmark).
+`InteractionSignposts` marks the phases of ⌘T's command bar and of a tab switch (subsystem `dev.capturecontext.arx`, category `Interaction`): AppFeature's key monitor and command dispatch, the command bar and sidebar reducers, AppUI's command bar and sidebar hover (`RowHovered`, whether a row took the next press) and press, and the services' page hosts each emit theirs, which is why it lives here. `reducing(_:_:)` wraps each action the app's store reduces in an `Action` interval named by `actionName(_:depth:)`: its case names, outermost first, without identified elements' IDs or any payload. `make benchmark`'s native step reads them (`Scripts/README.md` › Benchmark).
 
 ## Boundaries and validation
 

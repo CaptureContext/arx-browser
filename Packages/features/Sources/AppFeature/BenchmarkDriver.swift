@@ -13,9 +13,11 @@ import Foundation
 /// - `key`: post a key down and up (`keyCode`, `characters`, `modifiers`).
 /// - `awaitTextInput`: wait until an empty text field has keyboard focus (a command bar).
 /// - `insertText`: insert `text` into the focused text field, as a paste would.
-/// - `hoverTab`: move the pointer over the first of `titles` whose sidebar row is on screen, so the
-///   row is hovered as it is before a person's press; replies with its title.
-/// - `press`: press and release the left button where `hoverTab` put the pointer.
+/// - `aimTab`: aim the next press at `x`, `y` (global display coordinates), the middle of the
+///   sidebar row titled `titles[0]` that the benchmark found from outside; replies with the title.
+///   The pointer doesn't move: SwiftUI's hover ignores a synthesized pointer, so the click selects
+///   on its release, not on the press.
+/// - `press`: press and release the left button where `aimTab` aimed.
 @MainActor
 internal final class BenchmarkDriver {
 	private struct Command: Decodable {
@@ -26,6 +28,8 @@ internal final class BenchmarkDriver {
 		internal var modifiers: [String]?
 		internal var text: String?
 		internal var titles: [String]?
+		internal var x: Double?
+		internal var y: Double?
 		internal var timeout: Double?
 	}
 
@@ -39,7 +43,7 @@ internal final class BenchmarkDriver {
 
 	private let mainWindow: () -> NSWindow?
 	private var buffer: Data = .init()
-	private var hovered: (window: NSWindow, point: NSPoint)?
+	private var aimed: (window: NSWindow, point: NSPoint)?
 
 	private init(mainWindow: @escaping () -> NSWindow?) {
 		self.mainWindow = mainWindow
@@ -118,93 +122,29 @@ internal final class BenchmarkDriver {
 			field.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
 			reply(.init(id: command.id, ok: true, detail: nil))
 
-		case "hoverTab":
-			guard
-				let window = NSApplication.shared.keyWindow ?? mainWindow(),
-				let row = Self.visibleRow(titled: command.titles ?? [], in: window)
+		case "aimTab":
+			guard let window = NSApplication.shared.keyWindow ?? mainWindow()
+			else { return reply(.init(id: command.id, ok: false, detail: "noWindow")) }
+
+			// The benchmark finds the row from outside, as an assistive client, and sends its middle
+			// in global display coordinates: SwiftUI gives its in-process tree no titles to find.
+			guard let x = command.x, let y = command.y, let title = command.titles?.first
 			else { return reply(.init(id: command.id, ok: false, detail: "noRow")) }
 
-			// The sidebar selects on press only for a hovered row, and hover follows the real pointer.
-			let screen: NSPoint = window.convertPoint(toScreen: row.point)
 			let height: CGFloat = NSScreen.screens.first?.frame.height ?? 0
-			let point: CGPoint = .init(x: screen.x, y: height - screen.y)
-			CGWarpMouseCursorPosition(point)
-			// A warp posts no event, so tracking areas, and the row's hover, wait for a move.
-			guard Self.postMouseMoved(to: point, in: window)
-			else { return reply(.init(id: command.id, ok: false, detail: "noEvent")) }
-
-			hovered = (window, row.point)
-			try? await Task.sleep(for: .milliseconds(150))
-			reply(.init(id: command.id, ok: true, detail: row.title))
+			aimed = (window, window.convertPoint(fromScreen: NSPoint(x: x, y: height - y)))
+			reply(.init(id: command.id, ok: true, detail: title))
 
 		case "press":
-			guard let hovered else { return reply(.init(id: command.id, ok: false, detail: "noHover")) }
+			guard let aimed else { return reply(.init(id: command.id, ok: false, detail: "noAim")) }
 
-			self.hovered = nil
-			let posted: Bool = postClick(at: hovered.point, in: hovered.window)
+			self.aimed = nil
+			let posted: Bool = postClick(at: aimed.point, in: aimed.window)
 			reply(.init(id: command.id, ok: posted, detail: posted ? nil : "noEvent"))
 
 		default:
 			reply(.init(id: command.id, ok: false, detail: "unknownAction"))
 		}
-	}
-
-	/// The first of `titles` with an accessibility element inside the window's visible sidebar, and
-	/// the middle of that element in window coordinates.
-	private static func visibleRow(
-		titled titles: [String],
-		in window: NSWindow
-	) -> (title: String, point: NSPoint)? {
-		guard let content = window.contentView else { return nil }
-
-		var found: [String: NSRect] = [:]
-		var queue: [Any] = [content]
-		var visited: Int = 0
-		while !queue.isEmpty, visited < 20_000, found.count < titles.count {
-			let element = queue.removeFirst()
-			visited += 1
-			guard let object = element as? any NSAccessibilityProtocol else { continue }
-
-			let label: [String] = [
-				Self.text(object, #selector(NSAccessibilityProtocol.accessibilityLabel)),
-				Self.text(object, #selector(NSAccessibilityProtocol.accessibilityTitle)),
-			].compactMap(\.self)
-			if let title = titles.first(where: { title in label.contains { Self.names($0, title) } }), found[title] == nil {
-				found[title] = window.convertFromScreen(object.accessibilityFrame())
-			}
-			if object.responds(to: #selector(NSAccessibilityProtocol.accessibilityChildren)) {
-				queue.append(contentsOf: object.perform(#selector(NSAccessibilityProtocol.accessibilityChildren))?
-					.takeUnretainedValue() as? [Any] ?? [])
-			}
-		}
-		let bounds: NSRect = content.bounds.insetBy(dx: 0, dy: 8)
-		for title in titles {
-			guard let frame = found[title], frame.width > 0, bounds.contains(NSPoint(x: frame.midX, y: frame.midY))
-			else { continue }
-
-			return (title, NSPoint(x: frame.midX, y: frame.midY))
-		}
-		return nil
-	}
-
-	/// Whether `label` holds `title` as a whole: `Benchmark tab 1` isn't in `Benchmark tab 12`.
-	private static func names(
-		_ label: String,
-		_ title: String
-	) -> Bool {
-		guard let range = label.range(of: title) else { return false }
-
-		return label[range.upperBound...].first?.isNumber != true
-	}
-
-	/// A string an accessibility element may answer, such as its label.
-	private static func text(
-		_ object: any NSAccessibilityProtocol,
-		_ selector: Selector
-	) -> String? {
-		guard object.responds(to: selector) else { return nil }
-
-		return object.perform(selector)?.takeUnretainedValue() as? String
 	}
 
 	private func postClick(
@@ -227,30 +167,6 @@ internal final class BenchmarkDriver {
 
 			NSApplication.shared.postEvent(event, atStart: false)
 		}
-		return true
-	}
-
-	/// Posts a mouse move to `point` (global display coordinates) through the window server, as
-	/// `Scripts/sidebar_scroll_driver.swift` does, so the window's tracking areas see the pointer.
-	private static func postMouseMoved(
-		to point: CGPoint,
-		in window: NSWindow
-	) -> Bool {
-		guard let event = CGEvent(
-			mouseEventSource: nil,
-			mouseType: .mouseMoved,
-			mouseCursorPosition: point,
-			mouseButton: .left
-		)
-		else { return false }
-
-		// kCGMouseEventWindowUnderMousePointer and …ThatCanHandleThisEvent.
-		for field in [51, 52] {
-			if let key = CGEventField(rawValue: UInt32(field)) {
-				event.setIntegerValueField(key, value: Int64(window.windowNumber))
-			}
-		}
-		event.postToPid(ProcessInfo.processInfo.processIdentifier)
 		return true
 	}
 

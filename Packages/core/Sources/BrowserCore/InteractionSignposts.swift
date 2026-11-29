@@ -12,7 +12,7 @@ import os
 /// joined the window), `FocusRequested` and `FieldFocused` (the field became first responder, a
 /// main-queue hop later).
 ///
-/// Tab switch: `KeyReceived` and the command's marks for ⌃Tab, or `MouseDown` and
+/// Tab switch: `KeyReceived` and the command's marks for ⌃Tab, or `RowHovered`, `MouseDown` and
 /// `SidebarPressReduced` for a press on a sidebar tab; `TabSelected` (a window's space selected
 /// it), `PageAttached` (the page's native view went into a host) and `SurfaceVisible` (that host
 /// is on screen). The page reports itself visible and painted to the benchmark's fixture, since
@@ -30,6 +30,12 @@ public enum InteractionSignposts {
 	/// A key with ⌘ or ⌃ reached Arx's key monitor.
 	public static func keyReceived() {
 		signposter.emitEvent("KeyReceived")
+	}
+
+	/// The pointer is over a sidebar tab row, which either took or declined the next press
+	/// (a selected or renaming row, or the row's own buttons, wait for the click's release).
+	public static func rowHovered(registered: Bool) {
+		signposter.emitEvent("RowHovered", "\(registered ? "registered" : "declined", privacy: .public)")
 	}
 
 	/// A left mouse button went down in one of Arx's windows with a sidebar.
