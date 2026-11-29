@@ -51,6 +51,12 @@ internal struct AppSettingsView: View {
 			),
 			routingContext: .init(currentSpaceID: store.state.incomingSpaceID(), recentSpaceIDs: store.recentSpaceIDs)
 		)
+		.environment(
+			\.settingsAgentPresets,
+			.init(store.automationPreferences) { profileID, preset in
+				store.send(.automation(.ui(.profilePreset(profileID, preset))))
+			}
+		)
 		.browserChromeAppearance(store.settings.chromeAppearance)
 		.browserWindowMaterials(store.settings.windowMaterials)
 		.onChange(of: store.workspace.profiles, initial: true) { _, profiles in

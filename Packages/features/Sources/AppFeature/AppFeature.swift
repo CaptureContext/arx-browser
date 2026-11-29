@@ -1591,7 +1591,10 @@ public struct AppFeature {
 			Reduce { state, _ in state.reconcileAutomaticMediaVisibility() }
 			Reduce { state, _ in
 				state.reconcileDarkPages()
-				return state.reconcileDeveloperMode()
+
+				// Before the windows take the new value, which is how a change is told.
+				let presets = state.reconcileAgentPresetsWithDeveloperMode()
+				return .merge(presets, state.reconcileDeveloperMode())
 			}
 		}
 	}
