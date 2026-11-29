@@ -94,13 +94,20 @@ public struct BrowserPeekPinch: Equatable, Sendable {
 		return true
 	}
 
-	/// The fingers lifted, or the gesture was cancelled. `nil` for a pinch the Peek didn't have.
-	/// The scale stays where the fingers left it, for the card to settle from.
-	public mutating func ended(isCancelled: Bool) -> Outcome? {
+	/// The fingers lifted at `time`, or the gesture was cancelled. `nil` for a pinch the Peek
+	/// didn't have. The scale stays where the fingers left it, for the card to settle from.
+	///
+	/// Fingers that rested before lifting aren't flicking: their last movement's speed counts only
+	/// within `flickWindow` of it.
+	public mutating func ended(
+		isCancelled: Bool,
+		at time: TimeInterval
+	) -> Outcome? {
 		defer { phase = .idle }
 		guard phase == .tracking else { return nil }
 		guard !isCancelled else { return .springBack }
 
+		if time - lastTime > BrowserMetrics.Peek.Pinch.flickWindow { velocity = 0 }
 		return Self.outcome(scale: scale, velocity: velocity)
 	}
 
@@ -164,6 +171,9 @@ extension BrowserMetrics.Peek {
 		/// A flick apart this fast, in scale a second, opens it from `flickMinimumScale` on.
 		public static let expandFlickVelocity: CGFloat = 1
 		public static let flickMinimumScale: CGFloat = 1.03
+
+		/// A flick counts when the fingers lift within this long of their last movement.
+		public static let flickWindow: TimeInterval = 0.1
 
 		/// Where the card has reached the pane it's over.
 		public static let fullExpansionScale: CGFloat = 1.3
@@ -303,7 +313,8 @@ public struct BrowserPeekPinchTracker: NSViewRepresentable {
 				return false
 			}
 			if phase.contains(.ended) || phase.contains(.cancelled) {
-				if let outcome = pinch.ended(isCancelled: phase.contains(.cancelled) || !isEnabled) { ended(outcome) }
+				let isCancelled = phase.contains(.cancelled) || !isEnabled
+				if let outcome = pinch.ended(isCancelled: isCancelled, at: timestamp) { ended(outcome) }
 				return false
 			}
 			guard isEnabled, pinch.changed(magnification: magnification, at: timestamp) else { return false }

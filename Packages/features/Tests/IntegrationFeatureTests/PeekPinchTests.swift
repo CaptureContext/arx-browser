@@ -30,7 +30,7 @@ internal struct PeekPinchTests {
 		expectNoDifference(pinch.changed(magnification: 0.1, at: 0.1), true)
 		expectNoDifference(pinch.changed(magnification: 0.06, at: 0.6), true)
 		#expect(pinch.scale >= Metrics.expandThreshold)
-		expectNoDifference(pinch.ended(isCancelled: false), .expand)
+		expectNoDifference(pinch.ended(isCancelled: false, at: 0.61), .expand)
 		expectNoDifference(pinch.phase, .idle)
 	}
 
@@ -39,7 +39,7 @@ internal struct PeekPinchTests {
 		var pinch = Self.pinch(expand: true, dismiss: true)
 		expectNoDifference(pinch.changed(magnification: 0.08, at: 1), true)
 		#expect(pinch.scale < Metrics.expandThreshold)
-		expectNoDifference(pinch.ended(isCancelled: false), .springBack)
+		expectNoDifference(pinch.ended(isCancelled: false, at: 1.01), .springBack)
 
 		// Where the fingers left it, for the card to settle from.
 		expectNoDifference(pinch.scale, 1.08)
@@ -51,7 +51,12 @@ internal struct PeekPinchTests {
 		expectNoDifference(pinch.changed(magnification: 0.06, at: 0.02), true)
 		#expect(pinch.scale < Metrics.expandThreshold)
 		#expect(pinch.velocity >= Metrics.expandFlickVelocity)
-		expectNoDifference(pinch.ended(isCancelled: false), .expand)
+		expectNoDifference(pinch.ended(isCancelled: false, at: 0.03), .expand)
+
+		// Fingers that rested before lifting weren't flicking (the review round).
+		var rested = Self.pinch(expand: true, dismiss: true)
+		expectNoDifference(rested.changed(magnification: 0.06, at: 0.02), true)
+		expectNoDifference(rested.ended(isCancelled: false, at: 0.02 + Metrics.flickWindow + 0.05), .springBack)
 
 		// The same distance, slowly, doesn't; nor a flick that has barely moved.
 		expectNoDifference(BrowserPeekPinch.outcome(scale: 1.06, velocity: 0.2), .springBack)
@@ -64,7 +69,7 @@ internal struct PeekPinchTests {
 		expectNoDifference(pinch.changed(magnification: -0.1, at: 0.2), true)
 		expectNoDifference(pinch.changed(magnification: -0.12, at: 0.6), true)
 		#expect(pinch.scale <= Metrics.dismissThreshold)
-		expectNoDifference(pinch.ended(isCancelled: false), .dismiss)
+		expectNoDifference(pinch.ended(isCancelled: false, at: 0.61), .dismiss)
 	}
 
 	@Test
@@ -72,14 +77,14 @@ internal struct PeekPinchTests {
 		var pinch = Self.pinch(expand: true, dismiss: true)
 		expectNoDifference(pinch.changed(magnification: -0.1, at: 0.01), true)
 		#expect(pinch.scale > Metrics.dismissThreshold)
-		expectNoDifference(pinch.ended(isCancelled: false), .springBack)
+		expectNoDifference(pinch.ended(isCancelled: false, at: 0.02), .springBack)
 	}
 
 	@Test
 	internal func aCancelledPinchSpringsBackWhereverItWas() async throws {
 		var pinch = Self.pinch(expand: true, dismiss: true)
 		expectNoDifference(pinch.changed(magnification: 0.4, at: 0.5), true)
-		expectNoDifference(pinch.ended(isCancelled: true), .springBack)
+		expectNoDifference(pinch.ended(isCancelled: true, at: 0.51), .springBack)
 	}
 
 	@Test
@@ -101,7 +106,7 @@ internal struct PeekPinchTests {
 		expectNoDifference(pinch.changed(magnification: 0.3, at: 0.2), false)
 		expectNoDifference(pinch.changed(magnification: -0.6, at: 0.4), false)
 		expectNoDifference(pinch.scale, 1)
-		expectNoDifference(pinch.ended(isCancelled: false), nil)
+		expectNoDifference(pinch.ended(isCancelled: false, at: 0.41), nil)
 	}
 
 	@Test
@@ -115,18 +120,18 @@ internal struct PeekPinchTests {
 		// The page keeps the whole gesture, whichever way it goes next.
 		expectNoDifference(apart.changed(magnification: -0.5, at: 0.3), false)
 		expectNoDifference(apart.scale, 1)
-		expectNoDifference(apart.ended(isCancelled: false), nil)
+		expectNoDifference(apart.ended(isCancelled: false, at: 0.31), nil)
 
 		var together = Self.pinch(expand: false, dismiss: true)
 		expectNoDifference(together.changed(magnification: -0.25, at: 0.4), true)
-		expectNoDifference(together.ended(isCancelled: false), .dismiss)
+		expectNoDifference(together.ended(isCancelled: false, at: 0.41), .dismiss)
 
 		// Reversed past where it began, the card stops at its own size.
 		var reversed = Self.pinch(expand: false, dismiss: true)
 		expectNoDifference(reversed.changed(magnification: -0.1, at: 0.2), true)
 		expectNoDifference(reversed.changed(magnification: 0.5, at: 0.6), true)
 		expectNoDifference(reversed.scale, 1)
-		expectNoDifference(reversed.ended(isCancelled: false), .springBack)
+		expectNoDifference(reversed.ended(isCancelled: false, at: 0.61), .springBack)
 	}
 
 	@Test
@@ -134,11 +139,11 @@ internal struct PeekPinchTests {
 		var together = Self.pinch(expand: true, dismiss: false)
 		expectNoDifference(together.changed(magnification: -0.3, at: 0.2), false)
 		expectNoDifference(together.phase, .passing)
-		expectNoDifference(together.ended(isCancelled: false), nil)
+		expectNoDifference(together.ended(isCancelled: false, at: 0.21), nil)
 
 		var apart = Self.pinch(expand: true, dismiss: false)
 		expectNoDifference(apart.changed(magnification: 0.2, at: 0.4), true)
-		expectNoDifference(apart.ended(isCancelled: false), .expand)
+		expectNoDifference(apart.ended(isCancelled: false, at: 0.41), .expand)
 
 		var reversed = Self.pinch(expand: true, dismiss: false)
 		expectNoDifference(reversed.changed(magnification: 0.1, at: 0.2), true)
