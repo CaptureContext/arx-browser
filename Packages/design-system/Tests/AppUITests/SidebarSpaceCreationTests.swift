@@ -331,7 +331,7 @@ internal struct SidebarSpaceCreationDriverTests {
 		driver.handlers = .init(
 			isEnabled: true,
 			reduceMotion: false,
-			progressChanged: { _ in },
+			progressChanged: { _, _ in },
 			committed: { isLibraryOpen, index in commits.append("\(isLibraryOpen ? "library" : "space") \(index)") },
 			landing: { landings.append($0) },
 			creationLanded: { last in
