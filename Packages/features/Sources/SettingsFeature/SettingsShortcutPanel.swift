@@ -103,8 +103,9 @@ private struct SettingsShortcutCommandPanel: View {
 	@SwiftUI.State
 	private var aliasDraft: String
 
-	@FocusState
-	private var isAliasFocused: Bool
+	/// The Alias field is being edited: what's typed stays, whatever the saved alias does.
+	@SwiftUI.State
+	private var isAliasFocused: Bool = false
 
 	internal init(
 		store: StoreOf<SettingsShortcuts>,
@@ -305,23 +306,19 @@ private struct SettingsShortcutCommandPanel: View {
 	/// Saved on Return or when the field loses focus.
 	private var alias: some View {
 		VStack(alignment: .leading, spacing: 6) {
-			Text(localized: .appUI.settings.alias)
-				.accessibilityHidden(true)
-			TextField(
+			// The field Settings › Links' app link editor uses, with its name inside it.
+			SettingsTextField(
 				String.localized(.appUI.settings.alias),
 				text: $aliasDraft,
-				prompt: Text(localized: .appUI.settings.alias)
+				onEditingChanged: { focused in
+					isAliasFocused = focused
+					if !focused { commitAlias() }
+				},
+				onSubmit: commitAlias
 			)
-			.textFieldStyle(.arx(size: .regular))
-			.focused($isAliasFocused)
-			.onSubmit(commitAlias)
-			.onChange(of: isAliasFocused) { _, focused in
-				if !focused { commitAlias() }
-			}
 			.onChange(of: store.commandAliases.alias(for: command)) { _, alias in
 				if !isAliasFocused { aliasDraft = alias ?? "" }
 			}
-			.accessibilityLabel(Text(localized: .appUI.settings.alias))
 			if let error = store.aliasError, error.command == command {
 				Text(error.message)
 					.font(SettingsTypography.caption)
