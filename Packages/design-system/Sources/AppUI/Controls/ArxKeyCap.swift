@@ -23,7 +23,7 @@ public struct ArxKeyCap: View {
 	private let isDimmed: Bool
 
 	/// `isDimmed` draws a key that isn't pressed yet, as the modifiers do while a shortcut is
-	/// being recorded.
+	/// being recorded. An empty label draws a blank cap, for a shortcut that isn't set.
 	public init(
 		_ label: String,
 		isDimmed: Bool = false

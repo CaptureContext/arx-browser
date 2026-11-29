@@ -161,10 +161,15 @@ private struct SettingsShortcutCommandPanel: View {
 		if isRecording {
 			recorder
 		} else if shortcuts.isEmpty {
-			Button(String.localized(.appUI.settings.shortcutRecord)) {
+			// No keys yet: two empty caps where they would be, which record like filled ones.
+			Button {
 				store.send(.ui(.recordKeyboardShortcut(command)))
+			} label: {
+				caps(["", ""], isDimmed: true)
 			}
-			.buttonStyle(.arx(.secondary, size: .regular))
+			.buttonStyle(.plain)
+			.accessibilityLabel(Text(localized: .appUI.settings.shortcutRecord))
+			.accessibilityValue(Text(localized: .appUI.settings.shortcutNone))
 		} else {
 			// Every shortcut the command has, the menu's first (DEV-920).
 			VStack(alignment: .leading, spacing: ArxKeyCap.spacing) {
