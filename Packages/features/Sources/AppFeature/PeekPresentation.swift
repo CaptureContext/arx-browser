@@ -274,8 +274,13 @@ internal struct PeekPresentation {
 
 		// Child reducers have already applied changes. A Peek never moves to another tab, space
 		// or profile: one whose source is out of sight is parked, and one whose source is gone ends.
-		Pullback(\.main) { state, _ in reconcile(state: &state) }
-		Pullback(\.windows) { state, _ in reconcile(state: &state) }
+		Pullback(\.main) { state, action in
+			reconcile(state: &state, closedPane: Self.closedPane(action).map { (state.main.id, $0) })
+		}
+		Pullback(\.windows) { state, action in
+			guard case let .element(id, action) = action else { return reconcile(state: &state) }
+			return reconcile(state: &state, closedPane: Self.closedPane(action).map { (id, $0) })
+		}
 
 		// A closed window takes its parked Peeks with it. Its own actions have stopped by then, and
 		// the Peek in front was closed before the window was.
@@ -556,9 +561,22 @@ internal struct PeekPresentation {
 	/// kept, and it's in front again when its tab is shown again, on whichever pane shows it
 	/// then. When its window, its space or its source tab is gone, it ends. A Peek that borrows
 	/// an existing tab isn't parked: it ends as before, and the tab is its owner's again.
-	private func reconcile(state: inout State) -> Effect<Action> {
+	///
+	/// Closing the pane a Peek is over is different from going elsewhere: the Peek's place is
+	/// gone, so the Peek closes, as it always did, and asks its page first. If the page refuses,
+	/// the Peek stays as it is and isn't asked again.
+	private func reconcile(
+		state: inout State,
+		closedPane: (windowID: UUID, paneID: UUID)? = nil
+	) -> Effect<Action> {
 		var effects: [Effect<Action>] = []
-		let standings = state.peeks.map { ($0, state.peekStanding($0)) }
+		let standings = state.peeks.map { peek in
+			let lostItsPane = !peek.isHidden
+			&& peek.source.windowID == closedPane?.windowID
+			&& peek.source.paneID == closedPane?.paneID
+
+			return (peek, lostItsPane ? PeekStanding.orphan : state.peekStanding(peek))
+		}
 
 		// The windows that keep the card they have.
 		var fronts: Set<UUID> = []
@@ -586,6 +604,11 @@ internal struct PeekPresentation {
 
 			case .hidden:
 				guard peek.phase == .idle else { continue }
+
+				// A Peek whose close its page refused stays up over its own space.
+				let isInItsSpace = state.peekHost(peek.source.windowID)?.sidebar.spaceID == peek.source.spaceID
+				if peek.orphanCloseRequested, !peek.isHidden, isInItsSpace { continue }
+
 				state.peeks[id: peek.id]?.isHidden = true
 				state.peeks[id: peek.id]?.orphanCloseRequested = false
 
@@ -603,6 +626,12 @@ internal struct PeekPresentation {
 		}
 
 		return .merge(effects)
+	}
+
+	/// The pane a window's action closed, if it closed one.
+	private static func closedPane(_ action: MainFeature.Action) -> UUID? {
+		guard case let .viewer(.ui(.closePane(paneID))) = action else { return nil }
+		return paneID
 	}
 
 	private func closeHost(
