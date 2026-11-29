@@ -19,9 +19,10 @@ public struct ClearBrowsingDataView: View {
 		// Data stays pinned under the list.
 		ArxModalScaffold(contentPadding: SettingsSheetMetrics.contentPadding) {
 			SettingsNavigationBar(
-				.close { store.send(.ui(.cancel)) },
+				icon: SettingsCategory.profiles.headerIcon(row: .clearData),
 				title: String.localized(.appUI.clearData.title),
-				trail: [SettingsCategory.profiles.title, store.profileName]
+				trail: [SettingsCategory.profiles.title, store.profileName],
+				close: { store.send(.ui(.cancel)) }
 			)
 		} content: {
 			VStack(alignment: .leading, spacing: 14) {

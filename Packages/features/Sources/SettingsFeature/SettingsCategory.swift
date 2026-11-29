@@ -87,6 +87,17 @@ public enum SettingsCategory: String, CaseIterable, Identifiable, Sendable {
 		}
 	}
 
+	/// The pane's icon tile on a header bar: its own bar's, and a sheet's that opens from it.
+	public var headerIcon: ArxHeaderBarIcon {
+		ArxHeaderBarIcon(glyph: glyph, tint: tint)
+	}
+
+	/// A sheet's icon tile on its header bar when it opens from one of this pane's rows: the row's
+	/// symbol on the pane's tint.
+	internal func headerIcon(row symbol: ProfileDataRowSymbol) -> ArxHeaderBarIcon {
+		ArxHeaderBarIcon(systemImage: symbol.rawValue, tint: tint)
+	}
+
 	/// The Arx pane shows the Arx mark: it stands for Arx itself, not a website (DEV-829).
 	public var glyph: ArxGlyph {
 		switch self {
@@ -117,4 +128,14 @@ public enum SettingsPanel: String, Identifiable, Sendable {
 		case .previews: String.localized(.appUI.settings.previews)
 		}
 	}
+}
+
+/// The symbols of a profile page's Your Data and Settings rows, which the sheets they open show on
+/// their header bars too.
+internal enum ProfileDataRowSymbol: String {
+	case siteSettings = "hand.raised"
+	case passwords = "key"
+	case autofill = "creditcard"
+	case extensions = "puzzlepiece.extension"
+	case clearData = "trash"
 }

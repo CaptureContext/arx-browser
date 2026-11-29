@@ -6,7 +6,7 @@ This directory is the project root for a macOS-only Chromium browser. Use the pa
 - Keep AI-specific context in this single `.agents` directory. Consult the `ai-infrastructure` skill before adding AI artifacts.
 - This file is the one source of truth for agent instructions. The root `AGENTS.md` and `CLAUDE.md` only point here, and `.claude/skills` and `.codex/skills` are symlinks to `.agents/skills`; put no rules in them. The skills in `.agents/skills` are public with the repository: `swift-style` and `ai-infrastructure` are published copies (MIT) that must stand alone, so they never point at a skill that isn't published here.
 - Follow the `app-structure`, `swiftpm`, and `swift-style` skills when changing the package graph or Swift sources.
-- Follow [DESIGN.md](DESIGN.md) when building interface: how lists space, inset and scroll their rows, and how floating controls and nested corners sit.
+- Follow [DESIGN.md](DESIGN.md) when building interface: how lists space, inset and scroll their rows, and how floating controls, headers and nested corners sit.
 - Follow [LOCALIZATION.md](LOCALIZATION.md) when adding or changing text a person sees, and when translating: every such string goes through AppUI's catalog, and translations name things as Apple does in that language.
 - Use semantic manifest helpers: `.fork`, package-role properties, `.group`, role-based target references, and named shared dependencies. Keep native SwiftPM dependency wiring in helper definitions and third-party wrappers. Preserve selected package identities, versions, traits, and linkage when refactoring helpers.
 - Group manifest targets under `// MARK: - <Letter>` sections, using the first letter after any leading `_` for wrapper targets.

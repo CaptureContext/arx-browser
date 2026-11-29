@@ -38,14 +38,15 @@ internal struct OrganizationEditorView: View {
 		}
 	}
 
-	/// The Close bar the other Settings sheets use (DEV-772): × (Escape) cancels, and the one
-	/// action stays in the row under the fields.
+	/// The Close bar the other Settings sheets use (DEV-772): the Profiles pane's icon, and × last
+	/// (Escape) cancels; the one action stays in the row under the fields.
 	private var editor: some View {
 		VStack(alignment: .leading, spacing: 0) {
 			SettingsNavigationBar(
-				.close { store.send(.ui(.dismissOrganizationEditor)) },
+				icon: SettingsCategory.profiles.headerIcon,
 				title: title,
-				trail: [SettingsCategory.profiles.title]
+				trail: [SettingsCategory.profiles.title],
+				close: { store.send(.ui(.dismissOrganizationEditor)) }
 			)
 			fields
 				.padding(.horizontal, SettingsSheetMetrics.contentPadding)

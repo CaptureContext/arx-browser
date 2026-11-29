@@ -1,4 +1,5 @@
 import AppKit
+import AppUI
 import BrowserCore
 import BrowserExtensionsClient
 import ExtensionsFeature
@@ -51,7 +52,8 @@ internal struct ExtensionsViewSnapshotTests {
 		state.selectedID = state.inventory?.extensions.last?.id
 
 		let store = Store(initialState: state) { ExtensionsFeature() }
-		let view = ExtensionsView(store: store)
+		// The icon Settings passes in: its Extensions row's puzzle piece on the Profiles tint.
+		let view = ExtensionsView(store: store, icon: ArxHeaderBarIcon(systemImage: "puzzlepiece.extension", tint: .indigo))
 			.environment(\.locale, Locale(identifier: "en_US"))
 			.background(Color(nsColor: .windowBackgroundColor))
 

@@ -155,7 +155,10 @@ public struct SettingsView: View {
 				set: { if !$0 { store.send(.extensions(.ui(.dismiss))) } }
 			)
 		) {
-			ExtensionsView(store: store.scope(state: \.extensions, action: \.extensions))
+			ExtensionsView(
+				store: store.scope(state: \.extensions, action: \.extensions),
+				icon: SettingsCategory.profiles.headerIcon(row: .extensions)
+			)
 				.settingsControls()
 		}
 		.sheet(
@@ -387,8 +390,7 @@ public struct SettingsView: View {
 	/// a raised capsule that expands into a wide field (DEV-782). Profiles keeps its "+" there.
 	private var navigationBar: some View {
 		ArxHeaderBar(
-			.none,
-			icon: ArxHeaderBarIcon(glyph: store.category.glyph, tint: store.category.tint),
+			icon: store.category.headerIcon,
 			title: store.category.title,
 			subtitle: store.category.detail,
 			height: SettingsMetrics.navigationBarHeight
@@ -408,7 +410,7 @@ public struct SettingsView: View {
 	/// the built-in bangs' search on the bar's trailing edge (DEV-782), and a list's page its "+".
 	private func subpageBar(_ page: SettingsPage) -> some View {
 		SettingsNavigationBar(
-			.back { store.send(.ui(.pagePresented(nil))) },
+			back: { store.send(.ui(.pagePresented(nil))) },
 			title: pageTitle(page),
 			trail: [page.category.title],
 			height: SettingsMetrics.navigationBarHeight

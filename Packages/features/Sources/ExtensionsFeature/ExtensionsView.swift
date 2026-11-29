@@ -7,9 +7,15 @@ import _ComposableArchitecture
 
 public struct ExtensionsView: View {
 	public let store: StoreOf<ExtensionsFeature>
+	private let icon: ArxHeaderBarIcon?
 
-	public init(store: StoreOf<ExtensionsFeature>) {
+	/// `icon` is the header's icon tile: the row the sheet opens from, in Settings.
+	public init(
+		store: StoreOf<ExtensionsFeature>,
+		icon: ArxHeaderBarIcon? = nil
+	) {
 		self.store = store
+		self.icon = icon
 	}
 
 	/// The header's actions, each shown only when it is today (Load Unpacked in developer mode,
@@ -59,13 +65,15 @@ public struct ExtensionsView: View {
 
 	public var body: some View {
 		VStack(alignment: .leading, spacing: 0) {
-			// AppUI's header bar (DEV-782): a raised Close tile (Escape) in place of the large Done,
-			// the title over the profile, and the actions as icons that name themselves on hover
-			// (DEV-872), so the title and profile keep their room.
+			// AppUI's header bar (DEV-782): the icon of the row it opens from, the title over the
+			// profile, the actions as icons that name themselves on hover (DEV-872), so the title
+			// and profile keep their room, and last, on its own, a raised Close tile (Escape) in
+			// place of the large Done.
 			ArxHeaderBar(
-				.close { store.send(.ui(.dismiss)) },
+				icon: icon,
 				title: String.localized(.appUI.extensions.title),
-				subtitle: store.profile?.name
+				subtitle: store.profile?.name,
+				close: { store.send(.ui(.dismiss)) }
 			) {
 				if store.isWorking {
 					ProgressView()

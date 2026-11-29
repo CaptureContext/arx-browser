@@ -4,8 +4,9 @@ import SwiftUI
 import Testing
 
 /// Writes PNGs of the header bar (DEV-782, DEV-790, DEV-797) for visual self-review,
-/// when `ARX_DESIGN_SNAPSHOTS` names a directory: Close and Back squircles, with and without a
-/// subtitle and text controls, a pane's bar with its icon tile, its search collapsed, expanded and
+/// when `ARX_DESIGN_SNAPSHOTS` names a directory: Back leading and Close trailing, alone after
+/// the other controls, with and without a subtitle and text controls, a sheet's bar with its
+/// icon tile, a pane's bar with its icon tile, its search collapsed, expanded and
 /// holding a query, a narrow bar whose title truncates before its controls, a modal scrolled
 /// under the bar, and a bar over a translucent surface at rest and scrolled (DEV-806).
 @MainActor
@@ -35,15 +36,15 @@ internal struct ArxHeaderBarSnapshotTests {
 	@Test(arguments: [false, true])
 	internal func headerBars(dark: Bool) throws {
 		let view = VStack(alignment: .leading, spacing: 12) {
-			ArxHeaderBar(.close {}, title: "Local assistants (MCP)", subtitle: "Advanced")
+			ArxHeaderBar(title: "Local assistants (MCP)", subtitle: "Advanced", close: {})
 				.frame(width: 520)
 				.background(ArxModalMetrics.background)
 
-			ArxHeaderBar(.back {}, title: "AI Commands", subtitle: "Assistant")
+			ArxHeaderBar(back: {}, title: "AI Commands", subtitle: "Assistant")
 				.frame(width: 520)
 				.background(ArxModalMetrics.background)
 
-			ArxHeaderBar(.close {}, title: "Extensions", subtitle: "Personal") {
+			ArxHeaderBar(title: "Extensions", subtitle: "Personal", close: {}) {
 				Button("Install Package…") {}
 					.buttonStyle(.arxRaised(.capsule))
 				Button("Refresh") {}
@@ -55,13 +56,13 @@ internal struct ArxHeaderBarSnapshotTests {
 
 			// The Extensions sheet's bar at its own width (DEV-872): its actions as icons, so the
 			// title and profile never truncate, then with Refresh hovered and its tooltip showing.
-			ArxHeaderBar(.close {}, title: "Extensions", subtitle: "Work") {
+			ArxHeaderBar(title: "Extensions", subtitle: "Work", close: {}) {
 				ArxIconActionGroup(Self.extensionActions)
 			}
 			.frame(width: 760)
 			.background(ArxModalMetrics.background)
 
-			ArxHeaderBar(.close {}, title: "Extensions", subtitle: "Work") {
+			ArxHeaderBar(title: "Extensions", subtitle: "Work", close: {}) {
 				ArxIconActionGroup(Self.extensionActions, tooltip: "arrow.clockwise")
 			}
 			.frame(width: 760)
@@ -69,21 +70,30 @@ internal struct ArxHeaderBarSnapshotTests {
 			.padding(.bottom, 30)
 			.zIndex(1)
 
-			ArxHeaderBar(.close {}, title: "Search Shortcuts", subtitle: "General") {
+			ArxHeaderBar(title: "Search Shortcuts", subtitle: "General", close: {}) {
 				ArxHeaderSearch("Search built-in bangs", query: .constant(""), isExpanded: true)
 			}
 			.frame(width: 520)
 			.background(ArxModalMetrics.background)
 
-			ArxHeaderBar(.close {}, title: "Search Shortcuts", subtitle: "General") {
+			ArxHeaderBar(title: "Search Shortcuts", subtitle: "General", close: {}) {
 				ArxHeaderSearch("Search built-in bangs", query: .constant("youtube"))
 			}
 			.frame(width: 520)
 			.background(ArxModalMetrics.background)
 
-			// A pane's own bar: no leading button, its icon tile, title and description.
+			// A sheet opened from a pane: the pane's icon tile, then Close alone at the end.
 			ArxHeaderBar(
-				.none,
+				icon: ArxHeaderBarIcon(systemImage: "gearshape.fill", tint: .gray),
+				title: "Preview Settings",
+				subtitle: "General",
+				close: {}
+			)
+			.frame(width: 520)
+			.background(ArxModalMetrics.background)
+
+			// A pane's own bar: no Back or Close, its icon tile, title and description.
+			ArxHeaderBar(
 				icon: ArxHeaderBarIcon(systemImage: "command", tint: .gray),
 				title: "Shortcuts",
 				subtitle: "Keyboard shortcuts for commands.",
@@ -95,7 +105,6 @@ internal struct ArxHeaderBarSnapshotTests {
 			.background(ArxModalMetrics.background)
 
 			ArxHeaderBar(
-				.none,
 				icon: ArxHeaderBarIcon(systemImage: "command", tint: .gray),
 				title: "Shortcuts",
 				subtitle: "Keyboard shortcuts for commands.",
@@ -107,7 +116,7 @@ internal struct ArxHeaderBarSnapshotTests {
 			.background(ArxModalMetrics.background)
 
 			// Too narrow for everything: the title truncates, the controls keep their size.
-			ArxHeaderBar(.close {}, title: "A Very Long Modal Title That Cannot Fit", subtitle: "Profiles › Work") {
+			ArxHeaderBar(title: "A Very Long Modal Title That Cannot Fit", subtitle: "Profiles › Work", close: {}) {
 				Button("Import") {}
 					.buttonStyle(.arxRaised(.capsule))
 				ArxHeaderSearch("Search passwords", query: .constant("git"), width: 160)
@@ -240,7 +249,7 @@ internal struct ArxHeaderBarSnapshotTests {
 		dark: Bool
 	) throws {
 		let view = ArxModalScaffold {
-			ArxHeaderBar(.close {}, title: "Search Shortcuts", subtitle: "General") {
+			ArxHeaderBar(title: "Search Shortcuts", subtitle: "General", close: {}) {
 				ArxHeaderSearch("Search built-in bangs", query: .constant(""))
 			}
 		} content: {

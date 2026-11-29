@@ -17,7 +17,7 @@ internal struct SettingsDetailView: View {
 	}
 
 	internal var body: some View {
-		SettingsSheet(panel.title, trail: [panel.category.title], height: height) {
+		SettingsSheet(panel.title, trail: [panel.category.title], icon: panel.category.headerIcon, height: height) {
 			store.send(.ui(.panelPresented(nil)))
 		} content: {
 			switch panel {

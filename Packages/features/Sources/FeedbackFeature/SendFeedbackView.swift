@@ -38,7 +38,7 @@ public struct SendFeedbackView: View {
 
 	public var body: some View {
 		VStack(alignment: .leading, spacing: 0) {
-			ArxHeaderBar(.none, title: String.localized(.appUI.sendFeedback.title))
+			ArxHeaderBar(title: String.localized(.appUI.sendFeedback.title))
 
 				// The bar's title lines up with the content under it; Cancel closes the card.
 				.padding(.horizontal, ArxModalMetrics.contentPadding - ArxHeaderBarMetrics.horizontalPadding)
