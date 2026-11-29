@@ -4,7 +4,7 @@ Arx itself is licensed under the GNU General Public License, version 3 ([LICENSE
 
 ## Browser engine
 
-Arx's engine is the Helium browser for macOS, built from source with Arx's own patches (`Scripts/engine/`) into `Arx Framework.framework`. The pinned versions are in `Packages/engine/engine.lock.json`: helium-macos `da5fcc2`, Helium `a2d96a7`, Chromium 157.0.8103.78.
+Arx's engine is the Helium browser for macOS, built from source with Arx's own patches (`Scripts/engine/`) into `Arx Framework.framework`. The pinned versions are in `Packages/engine/engine.lock.json`: helium-macos `44872ef`, Helium `8998435`, Chromium 158.0.8127.88.
 
 - **Helium** (<https://github.com/imputnet/helium>, <https://github.com/imputnet/helium-macos>) by imput. Helium's own code and patches are licensed under the GNU General Public License, version 3. Helium's `LICENSE` and `LICENSE.ungoogled_chromium` files from both pinned repositories are kept unchanged in [Packages/engine/Licenses](Packages/engine/Licenses).
 - **ungoogled-chromium** (<https://github.com/ungoogled-software/ungoogled-chromium>). Code Helium takes unchanged from ungoogled-chromium stays under the BSD 3-Clause License: [Distribution/Licenses/ungoogled-chromium.txt](Distribution/Licenses/ungoogled-chromium.txt).

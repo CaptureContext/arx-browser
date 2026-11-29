@@ -8,12 +8,14 @@
 #include <vector>
 #include "base/functional/callback.h"
 #include "chrome/browser/arx/ChromiumBridge.h"
+// Since Chromium 158 an alias of ui::mojom::WindowOpenDisposition, which a
+// forward declaration would collide with.
+#include "ui/base/window_open_disposition.h"
 
 class GURL;
 class Profile;
 namespace content { class WebContents; }
 namespace input { struct NativeWebKeyboardEvent; }
-enum class WindowOpenDisposition;
 namespace arx {
 // One ordinary source Page owns both the menu and any extension-owned popup.
 // The popup keeps ExtensionViewHost's delegate and WebContents ownership.

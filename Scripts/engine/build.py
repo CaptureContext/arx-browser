@@ -236,6 +236,8 @@ def check_native(env):
                 "//content/browser/media/session/media_session_service_impl.cc"]
     # A FileStream deleted at shutdown drops its descriptor's guard before closing it.
     sources += ["//net/base/file_stream_context_posix.cc"]
+    # Arx pages, which have no Chrome tab, keep their popup blocker (Chromium 158).
+    sources += ["//components/blocked_content/popup_blocker_tab_helper.cc"]
     # A page's compositor and frame stay while its window is on another OS workspace.
     sources += ["//content/browser/renderer_host/browser_compositor_view_mac.mm",
                 "//content/browser/renderer_host/render_widget_host_view_mac.mm"]

@@ -2,14 +2,14 @@
   "schema": 1,
   "helium_macos": {
     "repository": "https://github.com/imputnet/helium-macos.git",
-    "version": "0.21.3.1",
-    "revision": "da5fcc2c78e760e4383fe4d15f230158f3dbe9a4"
+    "version": "0.22.5.1",
+    "revision": "44872ef96917f46c1071d1030c662eebc99e6944"
   },
   "helium": {
-    "version": "0.21.3",
-    "revision": "a2d96a753a3e9f10e10170615f8eaed6b159e85b"
+    "version": "0.22.5",
+    "revision": "899843543084fa1511da1cfaae0e1b944daebaca"
   },
-  "chromium": "157.0.8103.78",
+  "chromium": "158.0.8127.88",
   "architectures": [
     "arm64",
     "x86_64"

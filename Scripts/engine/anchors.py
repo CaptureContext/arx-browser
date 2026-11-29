@@ -37,6 +37,10 @@ WORK = ROOT / "build/engine-anchors"
 BOOTSTRAP_MANIFEST = PACKAGE / "Sources/ChromiumBootstrap/Upstream/source-manifest.json"
 # More rounds than the overlays could ever open files; a loop that reaches it is a bug.
 ROUNDS = 2000
+# Grit's message fingerprint, which branding_overlay imports from the tree: an import of a
+# missing module raises ModuleNotFoundError, not FileNotFoundError, so these are fetched first.
+GRIT_MODULES = ("tools/grit/grit/__init__.py", "tools/grit/grit/extern/__init__.py",
+                "tools/grit/grit/extern/FP.py", "tools/grit/grit/extern/tclib.py")
 
 
 # MARK: - Unified diffs
@@ -517,6 +521,8 @@ def check(work=WORK, lock=LOCK, chromium=None, deps=None, fetch_helium=checkout,
     tree.root.mkdir(parents=True)
     # Before the overlays run, so the hashes are of Helium's files, not Arx's edits.
     vendored = bootstrap(tree, manifest)
+    for relative in GRIT_MODULES:
+        tree.materialize(relative)
     missing, stopped = tree.run()
     return {
         "helium_macos": lock["helium_macos"]["version"],

@@ -54,6 +54,7 @@ from Scripts.engine.live_connection_overlay import patches as live_connection_pa
 from Scripts.engine.bfcache_media_session_overlay import patches as bfcache_media_session_patches
 from Scripts.engine.file_stream_guard_overlay import patches as file_stream_guard_patches
 from Scripts.engine.occluded_frame_overlay import patches as occluded_frame_patches
+from Scripts.engine.popup_blocker_overlay import patches as popup_blocker_patches
 from Scripts.engine.extension_window_create_overlay import patches as extension_window_create_patches
 from Scripts.engine.extension_tab_create_overlay import patches as extension_tab_create_patches
 
@@ -166,7 +167,7 @@ class EngineOverlayTests(unittest.TestCase):
                                      # The unbreak list's line is anchored on a line the patch before it writes,
                                      # so an upstream tree doesn't have that anchor.
                                      *(patch for patch in content_blocking_patches() if patch[1] != CONTENT_BLOCKING_LIST_INPUT),
-                                     *private_extension_routing_patches(), *notification_patches(), *protected_media_patches(), *device_chooser_patches(), *cast_patches(), *live_connection_patches(), *bfcache_media_session_patches(), *dark_pages_patches(), *widevine_answer_patches(), *file_stream_guard_patches(), *occluded_frame_patches(),
+                                     *private_extension_routing_patches(), *notification_patches(), *protected_media_patches(), *device_chooser_patches(), *cast_patches(), *live_connection_patches(), *bfcache_media_session_patches(), *dark_pages_patches(), *widevine_answer_patches(), *file_stream_guard_patches(), *occluded_frame_patches(), *popup_blocker_patches(),
                                      # DEV-1144: the page media overlay's renderer anchors come from inspection_overlay.py.
                                      *page_media_overlay.upstream_patches(),
                                      # DEV-1193: pages' refused chrome:// links.

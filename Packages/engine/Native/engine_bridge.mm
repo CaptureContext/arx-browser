@@ -686,12 +686,14 @@ class Page final : public content::WebContentsDelegate,
       pending_popup_source_.reset();
       extension_action_host_.reset();
       popup_host_.reset();
-      contents_->RemoveUserData(blocked_content::PopupBlockerTabHelper::UserDataKey());
+      blocked_content::PopupBlockerTabHelper::RemoveFromWebContentsWithoutTab(contents_.get());
     } else if (!popup_host_) {
       if (popup_host_epoch_ == UINT64_MAX) { content_hosting_ = false; return false; }
       // Retained menus cannot act on a replacement helper's recycled popup IDs.
       const uint64_t host_epoch = ++popup_host_epoch_;
-      blocked_content::PopupBlockerTabHelper::CreateForWebContents(contents_.get());
+      // Chromium 158 keeps the helper on Chrome's TabInterface; Arx pages have none
+      // (popup_blocker_overlay.py).
+      blocked_content::PopupBlockerTabHelper::CreateForWebContentsWithoutTab(contents_.get());
       const auto weak = weak_factory_.GetWeakPtr();
       popup_host_ = std::make_unique<PopupHost>(contents_.get(),
           base::BindRepeating([](base::WeakPtr<Page> owner, uint64_t epoch, int32_t id) {
@@ -770,7 +772,7 @@ class Page final : public content::WebContentsDelegate,
       const content::OpenURLParams& params,
       base::OnceCallback<void(content::NavigationHandle&)> callback) override {
     if (!content_hosting_ || source != contents_.get() || !AllowedURL(params.url)) return nullptr;
-    if (params.disposition == WindowOpenDisposition::CURRENT_TAB) {
+    if (params.disposition == WindowOpenDisposition::kCurrentTab) {
       InvalidateClose();
       auto weak = contents_->GetWeakPtr();
       auto navigation = contents_->GetController().LoadURLWithParams(
@@ -833,14 +835,14 @@ class Page final : public content::WebContentsDelegate,
     if (!opener || !primary || primary != contents_->GetPrimaryMainFrame() ||
         !opener->IsActive() || !opener->IsRenderFrameLive() ||
         opener->GetOutermostMainFrame() != primary) return nullptr;
-    if (disposition == WindowOpenDisposition::NEW_PICTURE_IN_PICTURE)
+    if (disposition == WindowOpenDisposition::kNewPictureInPicture)
       return OpenDocumentPictureInPicture(source, std::move(child), has_user_gesture, was_blocked);
     if (IsPageExternalTarget(source, target)) {
       if (!has_user_gesture ||
-          (disposition != WindowOpenDisposition::NEW_FOREGROUND_TAB &&
-           disposition != WindowOpenDisposition::NEW_BACKGROUND_TAB &&
-           disposition != WindowOpenDisposition::NEW_WINDOW &&
-           disposition != WindowOpenDisposition::NEW_POPUP)) return nullptr;
+          (disposition != WindowOpenDisposition::kNewForegroundTab &&
+           disposition != WindowOpenDisposition::kNewBackgroundTab &&
+           disposition != WindowOpenDisposition::kNewWindow &&
+           disposition != WindowOpenDisposition::kNewPopup)) return nullptr;
       const uint64_t generation = CloseGeneration();
       auto* retained = AdoptPageExternalTarget(std::move(child), source,
           proof.mapped().opener, proof.mapped().primary, target,
@@ -903,10 +905,10 @@ class Page final : public content::WebContentsDelegate,
                                      WindowOpenDisposition disposition, bool* was_blocked) {
     ArxNewContentsDisposition intent;
     switch (disposition) {
-      case WindowOpenDisposition::NEW_FOREGROUND_TAB: intent = ARX_CONTENTS_FOREGROUND_TAB; break;
-      case WindowOpenDisposition::NEW_BACKGROUND_TAB: intent = ARX_CONTENTS_BACKGROUND_TAB; break;
-      case WindowOpenDisposition::NEW_WINDOW: intent = ARX_CONTENTS_WINDOW; break;
-      case WindowOpenDisposition::NEW_POPUP: intent = ARX_CONTENTS_POPUP; break;
+      case WindowOpenDisposition::kNewForegroundTab: intent = ARX_CONTENTS_FOREGROUND_TAB; break;
+      case WindowOpenDisposition::kNewBackgroundTab: intent = ARX_CONTENTS_BACKGROUND_TAB; break;
+      case WindowOpenDisposition::kNewWindow: intent = ARX_CONTENTS_WINDOW; break;
+      case WindowOpenDisposition::kNewPopup: intent = ARX_CONTENTS_POPUP; break;
       default: return nullptr;
     }
     auto& state = State();
@@ -1889,7 +1891,7 @@ class Page final : public content::WebContentsDelegate,
     const auto weak = weak_factory_.GetWeakPtr();
     opening_popup_ = identifier;
     blocked_content::PopupBlockerTabHelper::FromWebContents(contents_.get())->ShowBlockedPopup(
-        identifier, WindowOpenDisposition::CURRENT_TAB);
+        identifier, WindowOpenDisposition::kCurrentTab);
     if (!weak) return;
     opening_popup_.reset();
     blocked_sources_.erase(identifier);
@@ -1905,7 +1907,7 @@ class Page final : public content::WebContentsDelegate,
     creation.main_frame_name = params->frame_name;
     if (params->opener) creation.opener_id = params->opener->GetGlobalId();
     creation.opened_by_another_window = params->opened_by_another_window;
-    creation.initially_hidden = params->disposition == WindowOpenDisposition::NEW_BACKGROUND_TAB;
+    creation.initially_hidden = params->disposition == WindowOpenDisposition::kNewBackgroundTab;
     auto child = content::WebContents::Create(creation);
     auto* target = OfferContents(std::move(child), params->url, params->disposition, nullptr);
     if (!target) return nullptr;
