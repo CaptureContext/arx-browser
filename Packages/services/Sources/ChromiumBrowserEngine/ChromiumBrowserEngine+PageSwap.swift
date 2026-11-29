@@ -126,6 +126,11 @@ extension ChromiumBrowserEngine {
 			dockedDeveloperTools[incoming] == nil
 		else { return false }
 
+		// The page coming back is the one kept here: `attach` moves it straight back into the host,
+		// within the window, and only then lets its wrapper go. Letting it go now would take it out
+		// of the window and cost it its compositor, the very flash this avoids.
+		if let current = leavingPages[key], current.id == incoming { return false }
+
 		// Already drawing, as a page the stage held is: nothing need stay over it.
 		if page.view.window != nil, hasFrame(incoming) {
 			if let current = leavingPages[key] { letGo(current) }

@@ -26,6 +26,7 @@ internal struct ChromiumPageSwapTests {
 		try #require(fixture.view(first).superview === host.view)
 
 		try await fixture.drawn(first, context: 1)
+		let entered: ContinuousClock.Instant = .now
 		host.show(second)
 
 		#expect(fixture.view(second).superview === host.view, "the new page is in the host")
@@ -39,7 +40,11 @@ internal struct ChromiumPageSwapTests {
 		fixture.draw(second, context: 2)
 		let drawn: ContinuousClock.Instant = .now
 		try await fixture.wait { fixture.view(first).superview == nil }
-		#expect(ContinuousClock.now - drawn >= ChromiumBrowserEngine.frameSettle)
+
+		// A page that drew soon after it came in waits two frames more; one that took longer counts at once.
+		if drawn - entered < ChromiumBrowserEngine.settledInWindow {
+			#expect(ContinuousClock.now - drawn >= ChromiumBrowserEngine.frameSettle)
+		}
 		#expect(host.view.subviews == [fixture.view(second)], "the leaving page's view went too")
 		#expect(!fixture.engine.isAttached(first))
 		#expect(fixture.engine.isAttached(second))
@@ -69,12 +74,15 @@ internal struct ChromiumPageSwapTests {
 		let (first, second) = try await fixture.openTwo()
 		let host = fixture.host(showing: first)
 		try await fixture.drawn(first, context: 1)
+		let page = try #require(fixture.view(first) as? FocusablePage)
+		page.windowChanges = []
 		host.show(second)
 		try #require(fixture.view(first).superview is BrowserLeavingPage)
 
 		host.show(first)
 		#expect(fixture.view(first).superview === host.view)
-		#expect(fixture.view(first).window === fixture.window, "it never left the window")
+		#expect(fixture.view(first).window === fixture.window)
+		#expect(!page.windowChanges.contains { $0 == nil }, "it never left the window on the way: \(page.windowChanges)")
 		#expect(!host.view.subviews.contains { $0 is BrowserLeavingPage })
 		try await Task.sleep(for: .milliseconds(40))
 		#expect(fixture.view(first).superview === host.view)
@@ -436,7 +444,15 @@ private final class SwapHost {
 	}
 }
 
-/// Takes the keyboard, as Chromium's page view does.
+/// Takes the keyboard, as Chromium's page view does, and notes each window it moves to: a page
+/// that leaves its window loses its compositor.
 private final class FocusablePage: NSView {
+	var windowChanges: [ObjectIdentifier?] = []
+
 	override var acceptsFirstResponder: Bool { true }
+
+	override func viewDidMoveToWindow() {
+		super.viewDidMoveToWindow()
+		windowChanges.append(window.map(ObjectIdentifier.init))
+	}
 }

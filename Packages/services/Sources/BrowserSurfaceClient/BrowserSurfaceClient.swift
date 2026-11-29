@@ -214,7 +214,10 @@ public struct BrowserSurface: NSViewRepresentable {
 		fileprivate func reportYieldIfDone(in view: NSView) {
 			guard isYielding, let tabID, let handler = yieldHandler else { return }
 
-			let pages = view.subviews.filter { $0.identifier?.rawValue != "ArxDockedDeveloperTools" }
+			// A page kept on its way out isn't this host's to hand on.
+			let pages = view.subviews.filter {
+				$0.identifier?.rawValue != "ArxDockedDeveloperTools" && !($0 is BrowserLeavingPage)
+			}
 			guard pages.isEmpty else { return }
 
 			yieldHandler = nil
