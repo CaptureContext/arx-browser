@@ -302,19 +302,38 @@ public enum BrowserMetrics {
 		/// Close under the row: a wider one read as a glow around it.
 		public static let selectedShadow: BrowserShadow = .init(opacity: 0.12, radius: 1.25, y: 1)
 
-		/// How solid the selected row's and the open favorite's fill is over see-through chrome at
-		/// intensity 0 (DEV-1390), where solid chrome has it opaque: lower lets more of the window
-		/// through, 1 is the opaque fill.
+		/// How solid a selected row's fill is over see-through chrome at intensity 0 (DEV-1390),
+		/// where solid chrome has it opaque: lower lets more of the window through, 1 is opaque.
 		public static func seeThroughSelectedOpacity(isDark: Bool) -> Double {
 			isDark ? seeThroughSelectedOpacityDark : seeThroughSelectedOpacityLight
 		}
 
-		public static let seeThroughSelectedOpacityDark: Double = 0.45
+		/// Dark was 0.45 of the opaque fill's grey, which barely parted from the chrome
+		/// (29 Nov 2026): it's darker now (`seeThroughSelectedDarkening`) and a little more solid.
+		public static let seeThroughSelectedOpacityDark: Double = 0.6
 		public static let seeThroughSelectedOpacityLight: Double = 0.55
 
+		/// How far a selected row's fill is darkened toward black over see-through chrome at
+		/// intensity 0, in dark appearance only: 0 is the opaque fill's own grey, 1 is black.
+		public static let seeThroughSelectedDarkening: Double = 0.5
+
+		/// The open favorite's share, as `seeThroughSelectedOpacity` is a row's. Thinner in dark
+		/// than a row (29 Nov 2026): the tile has its ring in the site's color to say it's open.
+		public static func seeThroughSelectedTileOpacity(isDark: Bool) -> Double {
+			isDark ? seeThroughSelectedTileOpacityDark : seeThroughSelectedOpacityLight
+		}
+
+		public static let seeThroughSelectedTileOpacityDark: Double = 0.3
+
 		/// The selected row's hairline over see-through chrome at intensity 0, a share of
-		/// `BrowserTheme.text` as `ControlSurface.hairlineOpacity` is (DEV-1390).
-		public static let seeThroughSelectedEdgeOpacity: Double = 0.07
+		/// `BrowserTheme.text` as `ControlSurface.hairlineOpacity` is (DEV-1390). Stronger in
+		/// dark, where over a dark desktop the darker fill leaves the edge to mark the row.
+		public static func seeThroughSelectedEdgeOpacity(isDark: Bool) -> Double {
+			isDark ? seeThroughSelectedEdgeOpacityDark : seeThroughSelectedEdgeOpacityLight
+		}
+
+		public static let seeThroughSelectedEdgeOpacityDark: Double = 0.1
+		public static let seeThroughSelectedEdgeOpacityLight: Double = 0.07
 		public static let seeThroughSelectedEdgeWidth: CGFloat = 0.5
 
 		/// An unloaded tab's icon and title (DEV-873).

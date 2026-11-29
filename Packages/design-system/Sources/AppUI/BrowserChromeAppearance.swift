@@ -191,18 +191,45 @@ public struct BrowserAccentMix: ShapeStyle {
 /// window that lets the desktop through everywhere else, so there it's the same color, partly
 /// see-through: `BrowserMetrics.Row.seeThroughSelectedOpacity` of it at intensity 0, and solid
 /// again as the tint makes the chrome solid (`browserChromeSeeThroughShare`). The same color
-/// rather than a white lift, so the title on it is never harder to read than on the opaque
-/// fill or on the bare chrome, whichever is worse, over any desktop.
+/// or a darker one, never a white lift, so the title on it is never harder to read than on the
+/// opaque fill or on the bare chrome, whichever is worse, over any desktop.
 public struct BrowserSelectionFill: ShapeStyle {
-	public init() {}
+	/// What the fill is behind. The two differ only over see-through chrome in dark appearance
+	/// (29 Nov 2026): a favorite's tile is thinner, and a row is darker than the chrome.
+	public enum Surface: Sendable {
+		/// A tab's, folder's or split's row in the sidebar's list.
+		case row
+
+		/// An open favorite's tile.
+		case tile
+	}
+
+	private let surface: Surface
+
+	public init(_ surface: Surface = .row) {
+		self.surface = surface
+	}
 
 	public func resolve(in environment: EnvironmentValues) -> Color.Resolved {
 		var fill: Color.Resolved = Self.solid(in: environment)
 		let share: Double = environment.browserChromeSeeThroughShare
 		guard share > 0 else { return fill }
 
-		let seeThrough: Double = BrowserMetrics.Row.seeThroughSelectedOpacity(isDark: environment.colorScheme == .dark)
+		let isDark: Bool = environment.colorScheme == .dark
+		let seeThrough: Double = switch surface {
+		case .row: BrowserMetrics.Row.seeThroughSelectedOpacity(isDark: isDark)
+		case .tile: BrowserMetrics.Row.seeThroughSelectedTileOpacity(isDark: isDark)
+		}
 		fill.opacity = Float(1 - share * (1 - seeThrough))
+
+		// A dark row is darker than the chrome it's on, as far as the chrome is see-through:
+		// at the opaque fill's own grey it barely parted from a dark window material.
+		if isDark, surface == .row {
+			let kept = Float(1 - share * BrowserMetrics.Row.seeThroughSelectedDarkening)
+			fill.red *= kept
+			fill.green *= kept
+			fill.blue *= kept
+		}
 		return fill
 	}
 
@@ -237,8 +264,9 @@ public struct BrowserSelectionEdge: ShapeStyle {
 	public init() {}
 
 	public func resolve(in environment: EnvironmentValues) -> Color.Resolved {
-		BrowserTheme.text
-			.opacity(BrowserMetrics.Row.seeThroughSelectedEdgeOpacity * environment.browserChromeSeeThroughShare)
+		let opacity: Double = BrowserMetrics.Row.seeThroughSelectedEdgeOpacity(isDark: environment.colorScheme == .dark)
+		return BrowserTheme.text
+			.opacity(opacity * environment.browserChromeSeeThroughShare)
 			.resolve(in: environment)
 	}
 }

@@ -26,6 +26,10 @@ public enum BrowserTheme {
 	/// around it (DEV-1390).
 	public static var selectedRow: BrowserSelectionFill { .init() }
 
+	/// The open favorite's fill: `selectedRow`'s, thinner over see-through chrome in dark
+	/// appearance and never darkened (29 Nov 2026).
+	public static var selectedFavorite: BrowserSelectionFill { .init(.tile) }
+
 	/// A selected row's hairline over see-through chrome; clear over solid chrome (DEV-1390).
 	public static var selectedRowEdge: BrowserSelectionEdge { .init() }
 
