@@ -9,14 +9,6 @@ extension SettingsView {
 		let memory = String.localized(.appUI.settings.section.memory)
 		return [
 			.init(
-				String.localized(.appUI.automation.title),
-				// The sheet's permission presets are found by name too (DEV-1421).
-				keywords: SettingsSearchEntry.keywords(String.localized(.appUI.settingsSearch.keywords.automation))
-					+ [String.localized(.appUI.automation.preset.title)],
-				in: .advanced,
-				destination: .automation
-			),
-			.init(
 				String.localized(.appUI.settings.restoreWindows),
 				keywords: SettingsSearchEntry.keywords(String.localized(.appUI.settingsSearch.keywords.restoreWindows)),
 				in: .advanced,
@@ -118,12 +110,6 @@ extension SettingsView {
 
 	internal var advancedPane: some View {
 		VStack(alignment: .leading, spacing: SettingsMetrics.cardSpacing) {
-			SettingsSection {
-				SettingsRow(String.localized(.appUI.automation.title)) {
-					Button(String.localized(.appUI.automation.manage), action: openAutomation)
-				}
-				.settingsAnchor(.automation)
-			}
 			SettingsSection(
 				String.localized(.appUI.settings.section.windows),
 				footer: String.localized(.appUI.settings.restoreWindowsExplanation)

@@ -8,7 +8,6 @@ import _ComposableArchitecture
 
 public struct AutomationState: Equatable, Sendable {
 	public var signIn: AutomationSignInState
-	public var isPresented: Bool
 	public var socketPath: String?
 	public var error: AutomationFailure?
 	public var sessions: [UUID: UUID]
@@ -89,6 +88,9 @@ public struct AutomationState: Equatable, Sendable {
 	/// An `arx setup` waiting for a person's answer.
 	public var pendingAgentSetup: AgentSetup.Request?
 
+	/// Which rows of a client's Permitted context are open in Settings › Agents (DEV-1435).
+	public var contextOutline: AutomationContextOutline
+
 	/// An approved setup waiting for the server to start.
 	public var approvedAgentSetup: AgentSetup.Request?
 	public var generation: UUID
@@ -107,9 +109,9 @@ public struct AutomationState: Equatable, Sendable {
 
 	public init() {
 		self.signIn = .init()
-		self.isPresented = false
 		self.socketPath = nil
 		self.pendingAgentSetup = nil
+		self.contextOutline = .init()
 		self.approvedAgentSetup = nil
 		self.error = nil
 		self.sessions = [:]
@@ -393,7 +395,6 @@ public enum AutomationAction: Sendable {
 
 	@CasePathable
 	public enum UI: Sendable {
-		case present(Bool)
 		case enabled(Bool)
 		case clientName(String)
 
@@ -451,6 +452,9 @@ public enum AutomationAction: Sendable {
 
 		/// Puts every outside agent on the presets in Settings, replacing its hand-made grant.
 		case followPresets
+
+		/// Opens or closes a row of a client's Permitted context (DEV-1435). Grants nothing.
+		case contextExpanded(AutomationContextOutline.Node, Bool)
 	}
 
 	@CasePathable

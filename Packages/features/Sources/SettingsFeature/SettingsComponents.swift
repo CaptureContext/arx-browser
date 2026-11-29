@@ -65,6 +65,12 @@ internal struct SettingsPendingGroup: View {
 }
 #endif
 
+/// Layout an app-supplied pane or page follows, such as Settings › Agents' (DEV-1435).
+public enum SettingsPaneLayout {
+	/// Between one section and the next one's header.
+	public static let sectionSpacing: CGFloat = SettingsMetrics.cardSpacing
+}
+
 internal enum SettingsMetrics {
 	/// A pane's navigation bar, measured from the window's top edge: as tall as a unified
 	/// toolbar, so the title-bar area and the bar are one.

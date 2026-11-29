@@ -1,4 +1,5 @@
 import AgentClient
+import AgentToolsClient
 import AppKit
 @testable import AppFeature
 import BrowserCore
@@ -7,6 +8,7 @@ import DefaultBrowserClient
 import DiagnosticsClient
 import Foundation
 import MemberNumberClient
+@testable import OutsideAgentsFeature
 @testable import SettingsFeature
 import SwiftUI
 import Testing
@@ -323,48 +325,181 @@ internal struct SettingsSnapshotTests {
 		window.close()
 	}
 
-	/// Local assistants (MCP) with one client that can read and see page text.
-	@Test(arguments: [false, true])
-	internal func automation(dark: Bool) throws {
+	/// Settings › Agents (DEV-1435): the pane on and off, Clients, and a client's page with its
+	/// Permitted context collapsed as it starts and with a space opened. Each in the whole Settings
+	/// window, as the app shows it.
+	@Test(arguments: AgentsShot.allCases, [false, true])
+	internal func agents(_ shot: AgentsShot, dark: Bool) throws {
 		let directory = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["ARX_DESIGN_SNAPSHOTS"]))
-		let organization = IntegrationFeatureTests().fixture()
-		var state = AppFeature.State(main: .init(organization: organization, spaceID: organization.spaces[0].id))
-		state.automation.socketPath = "/tmp/ipc.sock"
-		state.automationPreferences.isEnabled = true
-		state.automationPreferences.clients = [
-			.init(
-				id: UUID(),
-				name: "Assistant",
-				credentialDigest: "",
-				capabilities: [.read, .pageContent],
-				grantRevision: UUID()
-			),
-		]
-		let store = Store(initialState: state) { EmptyReducer<AppFeature.State, AppFeature.Action>() }
-		let host = NSHostingView(
-			rootView: AutomationSettingsView(store: store, height: 1600)
-				.background(Color(nsColor: .windowBackgroundColor))
+		let organization = Self.agentsOrganization
+		let personal = organization.profiles[0].id
+		let work = organization.spaces[0]
+		let claude = AutomationClient(
+			id: UUID(500),
+			name: "Claude Code",
+			credentialDigest: "",
+			scopes: [
+				.space(organization.spaces[1].id, profileID: personal),
+				.tab(work.unpinnedTabs[1], profileID: personal, location: .space(work.id)),
+				.tab(work.unpinnedTabs[4], profileID: personal, location: .space(work.id)),
+			],
+			capabilities: AutomationPreset.standard.capabilities(developerMode: false),
+			approvalPolicy: .destructiveOnly,
+			grantRevision: UUID(501),
+			followsPresets: true
 		)
-		host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-		let size = CGSize(width: 680, height: 1600)
-		host.frame = .init(origin: .zero, size: size)
+		let codex = AutomationClient(
+			id: UUID(510),
+			name: "Codex",
+			credentialDigest: "",
+			scopes: [.profile(organization.profiles[1].id)],
+			capabilities: [.read, .pageContent],
+			grantRevision: UUID(511),
+			isPaused: true
+		)
+		var state = AppFeature.State(main: .init(organization: organization, spaceID: organization.spaces[0].id))
+		state.settingsIsOpen = true
+		state.settings.category = .agents
+		state.automationPreferences.clients = [claude, codex]
+		state.automation.sessions = [UUID(600): claude.id]
+		state.outsideAgents.tool = .init(installation: .current, isOnPath: true)
+		state.outsideAgents.apps = [
+			.init(agent: .claude, isInstalled: true, isConfigured: true, change: .command(line: "claude mcp add arx", file: "~/.claude.json"), snippet: "claude mcp add arx -- arx mcp"),
+			.init(agent: .claudeDesktop, isInstalled: true, isConfigured: false, change: .file(path: "~/Library/Application Support/Claude/claude_desktop_config.json", entry: "{}"), snippet: "{}"),
+			.init(agent: .codex, isInstalled: true, isConfigured: true, change: .file(path: "~/.codex/config.toml", entry: "[mcp_servers.arx]"), snippet: "[mcp_servers.arx]"),
+			.init(agent: .cursor, isInstalled: false, isConfigured: false, change: .file(path: "~/.cursor/mcp.json", entry: "{}"), snippet: "{}"),
+		]
+		if shot != .paneOff {
+			state.automationPreferences.isEnabled = true
+			state.automation.socketPath = "/tmp/ipc.sock"
+			state.outsideAgents.mcp = .on
+		}
+		switch shot {
+		case .paneTop, .paneBottom, .paneOff:
+			break
+		case .clients:
+			state.settings.page = .agentClients
+		case .clientCollapsed, .clientExpanded, .clientBottom:
+			state.settings.selectedAgentClientID = claude.id
+			state.settings.page = .agentClient
+		}
+		if shot == .clientExpanded {
+			state.automation.contextOutline.setExpanded(.space(work.id), true)
+			state.automation.contextOutline.setExpanded(.favorites(personal), true)
+		}
+		let store = Store(initialState: state) { EmptyReducer<AppFeature.State, AppFeature.Action>() }
+		let size = CGSize(width: SettingsWindowSize.width, height: SettingsWindowSize.height)
 		let window = NSWindow(
 			contentRect: .init(origin: .init(x: -10_000, y: -10_000), size: size),
-			styleMask: [.borderless],
+			styleMask: [.titled, .fullSizeContentView],
 			backing: .buffered,
 			defer: false
 		)
+		window.titlebarAppearsTransparent = true
 		window.isReleasedWhenClosed = false
+		window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+		let host = NSHostingView(rootView: AppSettingsView(store: store))
+		host.frame = .init(origin: .zero, size: size)
 		window.contentView = host
-		for _ in 0..<6 {
+		for _ in 0..<8 {
 			host.layoutSubtreeIfNeeded()
 			RunLoop.main.run(until: .now.addingTimeInterval(0.05))
+		}
+		if let offset = shot.offset {
+			// The page in front is the last and widest scroll view laid out.
+			let scrollView = try #require(Self.scrollViews(in: host).filter { $0.frame.width > 400 }.last)
+			scrollView.contentView.scroll(to: .init(x: 0, y: offset - scrollView.contentInsets.top))
+			scrollView.reflectScrolledClipView(scrollView.contentView)
+			for _ in 0..<6 {
+				host.layoutSubtreeIfNeeded()
+				RunLoop.main.run(until: .now.addingTimeInterval(0.05))
+			}
 		}
 		let representation = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
 		host.cacheDisplay(in: host.bounds, to: representation)
 		let data = try #require(representation.representation(using: .png, properties: [:]))
-		try data.write(to: directory.appending(path: "automation-\(dark ? "dark" : "light").png"))
+		try data.write(to: directory.appending(path: "settings-agents-\(shot.rawValue)-\(dark ? "dark" : "light").png"))
 		window.close()
+	}
+
+	internal enum AgentsShot: String, CaseIterable, Sendable {
+		case paneTop = "pane"
+		case paneBottom = "pane-bottom"
+		case paneOff = "pane-off"
+		case clients
+		case clientCollapsed = "client-collapsed"
+		case clientExpanded = "client-expanded"
+		case clientBottom = "client-bottom"
+
+		/// How far the pane or page is scrolled, from its top.
+		internal var offset: CGFloat? {
+			switch self {
+			case .paneBottom: 520
+			case .clientBottom: 900
+			default: nil
+			}
+		}
+	}
+
+	/// Two profiles; Personal with Favorites, a space of twelve tabs and two more spaces.
+	private static var agentsOrganization: BrowserOrganization {
+		let personal = Profile.ID(rawValue: UUID(700))
+		let work = Profile.ID(rawValue: UUID(701))
+		let titles = [
+			"Inbox", "Linear", "Figma", "Notion", "Calendar", "Swift Forums", "Point-Free",
+			"GitHub Pull Requests", "Apple Developer Documentation", "Slack", "Stack Overflow", "Hacker News",
+			"Spotify", "YouTube", "Wikipedia",
+		]
+		let tabs: [BrowserCore.Tab] = titles.enumerated().map { index, title in
+			.init(
+				id: .init(rawValue: UUID(800 + index)),
+				profileID: index < 14 ? personal : work,
+				restoration: .init(title: title, url: URL(string: "https://example.com/\(index)")!)
+			)
+		}
+		let ids = tabs.map(\.id)
+		return .init(
+			profiles: [
+				.init(id: personal, name: "Personal", favorites: [ids[12], ids[13]]),
+				.init(id: work, name: "Work"),
+			],
+			spaces: [
+				.init(id: .init(rawValue: UUID(710)), profileID: personal, name: "Arx Browser", unpinnedTabs: Array(ids[0..<12]), selectedTabID: ids[0]),
+				.init(id: .init(rawValue: UUID(711)), profileID: personal, name: "Reading"),
+				.init(id: .init(rawValue: UUID(712)), profileID: personal, name: "Shops"),
+				.init(id: .init(rawValue: UUID(713)), profileID: work, name: "Studio", unpinnedTabs: [ids[14]], selectedTabID: ids[14]),
+			],
+			tabs: tabs
+		)
+	}
+
+	/// What Add… opens on an agent app (DEV-1435): adding again to an app Arx is already in, and an
+	/// app that isn't on this Mac, with only its setup to copy.
+	@Test(arguments: [false, true])
+	internal func agentAppReview(dark: Bool) throws {
+		let again = AgentApp(
+			agent: .codex,
+			isInstalled: true,
+			isConfigured: true,
+			change: .file(path: "~/.codex/config.toml", entry: "[mcp_servers.arx]\ncommand = \"/Users/me/.local/bin/arx\"\nargs = [\"mcp\"]"),
+			snippet: "[mcp_servers.arx]\ncommand = \"/Users/me/.local/bin/arx\"\nargs = [\"mcp\"]"
+		)
+		let missing = AgentApp(
+			agent: .cursor,
+			isInstalled: false,
+			isConfigured: false,
+			change: .file(path: "~/.cursor/mcp.json", entry: "{}"),
+			snippet: #"{ "mcpServers": { "arx": { "command": "arx", "args": ["mcp"] } } }"#
+		)
+		for (name, app) in [("again", again), ("not-found", missing)] {
+			try writeView(
+				OutsideAgentsReview(app: app, blocker: nil, canAdd: app.isInstalled, add: {}, copySetup: {}, cancel: {})
+					.background(Color(nsColor: .windowBackgroundColor))
+					.settingsControls(),
+				name: "settings-agents-add-\(name)",
+				dark: dark
+			)
+		}
 	}
 
 	/// Previews, the one sheet a pane's row still opens (DEV-1114).

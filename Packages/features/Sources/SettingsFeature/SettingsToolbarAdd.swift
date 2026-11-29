@@ -44,7 +44,7 @@ internal enum SettingsAddTarget: CaseIterable, Equatable, Sendable {
 	internal init?(category: SettingsCategory) {
 		switch category {
 		case .profiles: self = .profile
-		case .arx, .general, .sync, .assistant, .links, .shortcuts, .appearance, .privacy, .developer, .advanced, .experimental:
+		case .arx, .general, .sync, .assistant, .links, .shortcuts, .appearance, .privacy, .agents, .developer, .advanced, .experimental:
 			return nil
 		}
 	}
@@ -57,7 +57,8 @@ internal enum SettingsAddTarget: CaseIterable, Equatable, Sendable {
 		case .appLinks: self = .appLink
 		case .keptLoadedSites: self = .keptLoadedSite
 		case .webKitSites: self = .webKitSite
-		case .aiCommands, .assistantFeatures, .profile, .searchShortcuts, .featureFlags, .acknowledgments: return nil
+		case .aiCommands, .assistantFeatures, .profile, .searchShortcuts, .featureFlags, .acknowledgments, .agentClients, .agentClient:
+			return nil
 		}
 	}
 

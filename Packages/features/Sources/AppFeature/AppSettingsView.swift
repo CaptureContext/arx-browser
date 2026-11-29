@@ -18,7 +18,6 @@ internal struct AppSettingsView: View {
 			store: store.scope(state: \.settings, action: \.settings),
 			organization: store.workspace,
 			shortcuts: BrowserCommand.settingsShortcuts(bindings: store.settings.keyboardShortcuts),
-			openAutomation: { store.send(.automation(.ui(.present(true)))) },
 			exportArchive: { store.send(.browserDataExport(.exportBrowserData(.archive))) },
 			exportBookmarks: { store.send(.browserDataExport(.exportBrowserData(.bookmarks))) },
 			browserDataExport: .init(
@@ -49,6 +48,7 @@ internal struct AppSettingsView: View {
 				)
 				.onAppear { store.send(.chat(.settingsAppeared)) }
 			),
+			agents: SettingsAgents(store: store),
 			routingContext: .init(currentSpaceID: store.state.incomingSpaceID(), recentSpaceIDs: store.recentSpaceIDs)
 		)
 		.environment(
@@ -63,15 +63,6 @@ internal struct AppSettingsView: View {
 			store.send(.settings(.configureExtensions(Array(profiles))))
 		}
 		.onDisappear { store.send(.settings(.extensions(.ui(.dismiss)))) }
-		.sheet(
-			isPresented: Binding(
-				get: { store.automation.isPresented },
-				set: { store.send(.automation(.ui(.present($0)))) }
-			)
-		) {
-			AutomationSettingsView(store: store)
-		}
-
 		// Send Feedback asked from Settings stays on its window (DEV-1308).
 		.modifier(SendFeedbackSheetPresentation(store: store, host: .settings))
 		.overlay(alignment: .bottom) { WorkspaceRecoveryView(store: store) }

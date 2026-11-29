@@ -56,7 +56,8 @@ internal struct OutsideAgentsSettingsTests {
 	internal func theSettingsSwitchTurnsTheServerOnAndShowsIt() async {
 		let starts: LockIsolated<Int> = .init(0)
 		let store = store(starts: starts)
-		await store.send(.automation(.ui(.present(true)))).finish()
+		await store.send(.ui(.openSettings)).finish()
+		await store.send(.settings(.ui(.categorySelected(.agents)))).finish()
 		#expect(store.outsideAgents.mcp == .off)
 		#expect(starts.value == 0)
 
@@ -76,7 +77,8 @@ internal struct OutsideAgentsSettingsTests {
 	internal func addingAnAgentIssuesItsCredentialWithNoAccess() async throws {
 		let replies = LockIsolated<[AgentSetup.Reply]>([])
 		let store = store(replies: replies)
-		await store.send(.automation(.ui(.present(true)))).finish()
+		await store.send(.ui(.openSettings)).finish()
+		await store.send(.settings(.ui(.categorySelected(.agents)))).finish()
 		await store.send(.outsideAgents(.ui(.setMCPEnabled(true)))).finish()
 
 		await store.send(.outsideAgents(.delegate(.connect(.cursor)))).finish()

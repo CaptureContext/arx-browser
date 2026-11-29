@@ -50,7 +50,7 @@ internal struct OutsideAgentsBridge {
 
 		Pullback(\.event.applicationBecameActive) { state in
 			var effects: [Effect<Action>] = []
-			if state.automation.isPresented {
+			if state.agentsSettingsAreShown {
 				effects.append(.send(.outsideAgents(.event(.applicationBecameActive))))
 			}
 			if state.onboarding?.page.outsideAgents != nil {
@@ -71,6 +71,12 @@ internal struct OutsideAgentsBridge {
 }
 
 extension AppFeature.State {
+	/// Whether Settings shows the Agents pane or one of its pages, where the outside-agents
+	/// component is (DEV-1435). It was the Local assistants sheet's own flag before.
+	internal var agentsSettingsAreShown: Bool {
+		settingsIsOpen && settings.category == .agents
+	}
+
 	/// The MCP server as the component shows it.
 	internal var mcpStatus: OutsideAgents.MCPStatus {
 		guard automationPreferences.isEnabled
@@ -86,10 +92,10 @@ extension AppFeature.State {
 	/// Copies the server's state into each visible component, writing only on a change.
 	fileprivate mutating func mirrorMCPStatus() {
 		// Neither shows the status while it's hidden.
-		guard automation.isPresented || onboarding?.page.outsideAgents?.mcp != nil else { return }
+		guard agentsSettingsAreShown || onboarding?.page.outsideAgents?.mcp != nil else { return }
 
 		let status: OutsideAgents.MCPStatus = mcpStatus
-		if automation.isPresented, outsideAgents.mcp != status {
+		if agentsSettingsAreShown, outsideAgents.mcp != status {
 			outsideAgents.mcp = status
 		}
 		if onboarding?.page.outsideAgents?.mcp != nil, onboarding?.page.outsideAgents?.mcp != status {

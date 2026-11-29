@@ -26,6 +26,10 @@ public struct SettingsFeature {
 		public var panel: SettingsPanel?
 		public var selectedProfileID: Profile.ID?
 
+		/// The outside agent's client whose page Agents › Clients opened (DEV-1435). AppFeature owns
+		/// the clients; Settings only says which one.
+		public var selectedAgentClientID: UUID?
+
 		/// A page inside the pane, such as Assistant › AI Commands, open in its place.
 		public var page: SettingsPage?
 
@@ -170,6 +174,7 @@ public struct SettingsFeature {
 			self.category = category
 			self.panel = panel
 			self.selectedProfileID = selectedProfileID
+			self.selectedAgentClientID = nil
 			self.page = nil
 			self.highlightedAnchor = nil
 			self.bangs = bangs
@@ -243,9 +248,11 @@ public struct SettingsFeature {
 			case panelPresented(SettingsPanel?)
 			case profileSelected(Profile.ID)
 
-			/// Opens Assistant › AI Commands, or goes back to Assistant.
 			/// Opens a page inside the pane, or goes back with nil.
 			case pagePresented(SettingsPage?)
+
+			/// Opens a client's page under Agents › Clients (DEV-1435).
+			case agentClientSelected(UUID)
 
 		}
 
@@ -257,12 +264,7 @@ public struct SettingsFeature {
 		}
 
 		@CasePathable
-		public enum Delegate: Sendable {
-
-			/// Opens Local assistants (MCP), which AppFeature presents.
-			case openAutomation
-
-		}
+		public enum Delegate: Sendable {}
 
 		@CasePathable
 		public enum Observation: Equatable, Sendable {}
@@ -380,9 +382,6 @@ public struct SettingsFeature {
 			case let .panel(panel, _):
 				state.panel = panel
 
-			case .automation:
-				effects.append(.send(.delegate(.openAutomation)))
-
 			case .extensions:
 				let profileID = state.selectedProfileID
 				?? state.extensions.profile?.id
@@ -428,7 +427,20 @@ public struct SettingsFeature {
 				return .none
 			}
 
+			// A client's page needs its client; without one, Clients opens instead.
+			if page == .agentClient, state.selectedAgentClientID == nil {
+				state.page = page.parent
+				return .none
+			}
 			state.page = page
+			return .none
+		}
+
+		Pullback(\.ui.agentClientSelected) { state, id in
+			state.category = .agents
+			state.panel = nil
+			state.selectedAgentClientID = id
+			state.page = .agentClient
 			return .none
 		}
 

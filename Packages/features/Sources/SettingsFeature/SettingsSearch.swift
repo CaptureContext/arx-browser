@@ -36,7 +36,7 @@ public struct SettingsSearchEntry: Identifiable, Equatable, Sendable {
 		self.destination = destination
 	}
 
-	/// Where it lives, ending with itself, such as "Advanced › Local assistants (MCP)". A pane's
+	/// Where it lives, ending with itself, such as "Agents › Clients". A pane's
 	/// own entry has none.
 	public var path: String? {
 		if case .pane = destination { return nil }
@@ -58,9 +58,6 @@ public enum SettingsDestination: Hashable, Sendable {
 	/// A sheet opened from a pane's row, which is highlighted under it.
 	case panel(SettingsPanel, SettingsAnchor)
 
-	/// Local assistants (MCP), which AppFeature presents.
-	case automation
-
 	/// The selected profile's Extensions sheet (DEV-801).
 	case extensions
 
@@ -70,7 +67,6 @@ public enum SettingsDestination: Hashable, Sendable {
 		case let .pane(category), let .row(category, _): category
 		case let .page(page): page.category
 		case let .panel(panel, _): panel.category
-		case .automation: .advanced
 		case .extensions: .profiles
 		}
 	}
@@ -79,7 +75,6 @@ public enum SettingsDestination: Hashable, Sendable {
 	public var anchor: SettingsAnchor? {
 		switch self {
 		case let .row(_, anchor), let .panel(_, anchor): anchor
-		case .automation: .automation
 		case .pane, .page, .extensions: nil
 		}
 	}
@@ -121,6 +116,12 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
 	/// Arx › Acknowledgments: the products and projects that inspired or enabled Arx.
 	case acknowledgments
 
+	/// Agents › Clients: every outside agent's client, and Add Client… (DEV-1435).
+	case agentClients = "clients"
+
+	/// Agents › Clients › a client: the one `selectedAgentClientID` names, one level below Clients.
+	case agentClient = "client"
+
 	/// The pages this build shows.
 	public static var available: [Self] {
 		available(
@@ -142,7 +143,7 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
 			case .aiCommands: showingPendingOptions || hasAICommands
 			case .assistantFeatures: showingPendingOptions
 			case .profile, .searchShortcuts, .proxyLinks, .routing, .appLinks, .keptLoadedSites, .webKitSites, .featureFlags,
-				.acknowledgments: true
+				.acknowledgments, .agentClients, .agentClient: true
 			}
 		}
 	}
@@ -171,12 +172,22 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
 		case .proxyLinks, .routing, .appLinks: .links
 		case .keptLoadedSites, .webKitSites, .featureFlags: .advanced
 		case .acknowledgments: .arx
+		case .agentClients, .agentClient: .agents
 		}
 	}
 
-	/// Whether the search index lists it: a profile's page depends on which profile.
+	/// The page Back returns to: a client's page goes back to Clients, every other page to its
+	/// pane.
+	public var parent: SettingsPage? {
+		switch self {
+		case .agentClient: .agentClients
+		default: nil
+		}
+	}
+
+	/// Whether the search index lists it: a profile's or a client's page depends on which one.
 	internal var isSearchable: Bool {
-		self != .profile
+		self != .profile && self != .agentClient
 	}
 
 	public var title: String {
@@ -192,6 +203,8 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
 		case .webKitSites: String.localized(.appUI.settings.webKitSites)
 		case .featureFlags: String.localized(.appUI.featureFlags.title)
 		case .acknowledgments: String.localized(.appUI.settings.acknowledgments.title)
+		case .agentClients: String.localized(.appUI.automation.clients)
+		case .agentClient: String.localized(.appUI.automation.client)
 		}
 	}
 
@@ -208,6 +221,8 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
 		case .webKitSites: "safari"
 		case .featureFlags: "flag"
 		case .acknowledgments: "heart"
+		case .agentClients: "person.2"
+		case .agentClient: "app.connected.to.app.below.fill"
 		}
 	}
 }
@@ -296,8 +311,14 @@ public enum SettingsAnchor: String, CaseIterable, Hashable, Sendable {
 	case developerHeader
 	case localTabHighlight
 
+	// Agents
+	/// Let outside agents use Arx: the MCP server's switch.
+	case agentsEnabled
+	case agentPresets
+	case agentApps
+	case commandLineTool
+
 	// Advanced
-	case automation
 	case restoreWindows
 	case haptics
 	case webKitPages
@@ -356,6 +377,8 @@ extension SettingsCategory {
 		case .appearance: SettingsView.appearanceSearchIndex
 
 		case .privacy: SettingsView.privacySearchIndex
+
+		case .agents: SettingsView.agentsSearchIndex
 
 		case .developer: SettingsView.developerSearchIndex
 
@@ -424,7 +447,7 @@ extension [SettingsSearchEntry] {
 extension View {
 	/// Marks a row or section a search result can scroll to, and highlights it while Settings
 	/// shows that result.
-	internal func settingsAnchor(_ anchor: SettingsAnchor) -> some View {
+	public func settingsAnchor(_ anchor: SettingsAnchor) -> some View {
 		modifier(SettingsAnchorModifier(anchor: anchor))
 	}
 }

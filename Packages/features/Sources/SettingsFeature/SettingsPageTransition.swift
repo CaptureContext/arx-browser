@@ -14,6 +14,10 @@ internal struct SettingsPageStack<Pane: View, Page: View>: View {
 	private let pageContent: (SettingsPage) -> Page
 	private let goBack: () -> Void
 
+	/// Whether a two-finger swipe drags the page back. A stack whose page holds another stack
+	/// leaves the swipe to the page in front.
+	private let swipes: Bool
+
 	@Environment(\.accessibilityReduceMotion)
 	private var reduceMotion
 
@@ -31,11 +35,13 @@ internal struct SettingsPageStack<Pane: View, Page: View>: View {
 	internal init(
 		page: SettingsPage?,
 		goBack: @escaping () -> Void,
+		swipes: Bool = true,
 		@ViewBuilder pane: () -> Pane,
 		@ViewBuilder page pageContent: @escaping (SettingsPage) -> Page
 	) {
 		self.page = page
 		self.goBack = goBack
+		self.swipes = swipes
 		self.pane = pane()
 		self.pageContent = pageContent
 	}
@@ -66,11 +72,13 @@ internal struct SettingsPageStack<Pane: View, Page: View>: View {
 							: .asymmetric(insertion: .move(edge: .trailing), removal: .move(edge: .trailing))
 						)
 						.background {
-							SettingsPageSwipe(
-								width: width,
-								changed: { offset in dragOffset = offset },
-								ended: { commit, velocity in finishSwipe(commit: commit, velocity: velocity, width: width) }
-							)
+							if swipes {
+								SettingsPageSwipe(
+									width: width,
+									changed: { offset in dragOffset = offset },
+									ended: { commit, velocity in finishSwipe(commit: commit, velocity: velocity, width: width) }
+								)
+							}
 						}
 						.zIndex(1)
 				}
