@@ -60,8 +60,7 @@ private final class LiveUpdater: NSObject, SPUUpdaterDelegate, @MainActor SPUSta
 	}
 
 	/// The update a check found, kept after Sparkle's window is dismissed so the sidebar keeps
-	/// offering it (DEV-1437). Cleared when it's skipped, when a later check finds none, and when
-	/// the channel changes.
+	/// offering it (DEV-1437). Cleared when it's skipped and when a later check finds none.
 	private var foundUpdate: AppUpdaterClient.FoundUpdate? {
 		didSet { if foundUpdate != oldValue { publish() } }
 	}
@@ -161,8 +160,10 @@ private final class LiveUpdater: NSObject, SPUUpdaterDelegate, @MainActor SPUSta
 		self.channel = channel
 		UserDefaults.standard.set(channel.rawValue, forKey: AppUpdaterClient.Channel.preferenceKey)
 
-		// The other channel's feed decides again what's waiting.
-		foundUpdate = nil
+		// A found update stays offered: Sparkle's session still holds it, and a session ends only
+		// with the person's choice in its window (Sparkle has no call that ends it for us). Until
+		// then Sparkle doesn't reset its cycle, so hiding the update would leave it unreachable.
+		// Skipping or dismissing it ends the session; checks read the new channel's feed after.
 
 		// The next scheduled check reads the new channel's feed; Check Now does at once.
 		controller?.updater.resetUpdateCycleAfterShortDelay()
