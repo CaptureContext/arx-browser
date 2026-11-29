@@ -831,6 +831,7 @@ public struct SidebarRow: View {
 		&& selectsOnFirstClick
 		&& item.interactions.contains(.select)
 
+		if hovered { InteractionSignposts.rowHovered(registered: selectsOnPress) }
 		if selectsOnPress {
 			SidebarPressActivation.hover(item.id, activate: selectOnPress)
 		} else {

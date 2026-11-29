@@ -384,11 +384,12 @@ class ReportTests(unittest.TestCase):
                         "command_bar_phases": phases,
                         "switch": {"shown_ms": {"median": 90.0}, "shown_reported": 30, "missed": 0, "phases": switch},
                         "click": {"error": "noRow", "shown_reported": 0, "missed": 0, "shown_ms": None}},
-                       {"tabs": 50, "renderers": 40, "extension_renderers": 2, "click": {"shown_ms": {"median": 80.0}, "shown_reported": 10, "missed": 0}},
+                       {"tabs": 50, "renderers": 40, "extension_renderers": 2, "click": {"shown_ms": {"median": 80.0}, "shown_reported": 10, "missed": 0,
+                                                                         "phases": switch}},
                    ]}}}}
         text = benchmark.report(results)
         self.assertIn("| 10 tabs, windowed: ⌘T → command bar focused (median) | 70 ms |", text)
-        self.assertIn("| 50 tabs, windowed: sidebar press → page shown (median) | 80 ms |", text)
+        self.assertIn("| 50 tabs, windowed: sidebar click, release path → page shown (median) | 80 ms |", text)
         self.assertIn("## Arx: ⌘T → command bar focused, phase by phase", text)
         self.assertIn("| Mark (ms after the input, median) | 10 tabs |", text)
         self.assertIn("| key monitor got ⌘T (`KeyReceived`) | 0.4 ms |", text)
@@ -397,8 +398,16 @@ class ReportTests(unittest.TestCase):
         self.assertIn("| time inside those actions | 6.5 ms |", text)
         self.assertIn("Actions per interaction at 10 tabs: `windows.ui` ×2.0.", text)
         self.assertIn("| page painted twice (`shown`) | 90.0 ms |", text)
-        self.assertNotIn("sidebar press → page shown, phase by phase", text)
-        self.assertIn("Arx, 10 tabs: sidebar presses stopped (noRow).", text)
+        self.assertIn("## Arx: sidebar click (release path) → page shown, phase by phase", text)
+        self.assertIn("The click selects on the button's release, not on the press", text)
+        self.assertIn("Arx, 10 tabs: sidebar clicks stopped (noRow).", text)
+
+    def test_a_press_aims_at_the_first_offered_row_found_on_screen(self):
+        rows = {"Benchmark tab b": [120.5, 300], "Benchmark tab c": [120.5, 340]}
+        self.assertEqual(benchmark.aim_arguments(rows, ["Benchmark tab a", "Benchmark tab c", "Benchmark tab b"]),
+                         {"titles": ["Benchmark tab c"], "x": 120.5, "y": 340})
+        self.assertEqual(benchmark.aim_arguments({}, ["Benchmark tab a"]), {"titles": ["Benchmark tab a"]})
+        self.assertEqual(benchmark.sidebar_rows(None, 7, ["Benchmark tab a"]), ({}, None))
 
     def test_the_last_shown_page_is_the_one_a_press_leaves_out(self):
         beacons = benchmark_fixture.Beacons()

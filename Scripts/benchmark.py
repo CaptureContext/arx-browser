@@ -1061,6 +1061,7 @@ class Native:
 
     def measure(self):
         arx, server, options = self.arx, self.arx.server, self.arx.options
+        self.rows_driver = rows_driver() if options.clicks > 0 else None
         run = f"native-{uuid.uuid4().hex[:6]}"
         begun = time.monotonic()
         arx.launch(server.start_url(run), profile=arx.storage / "native", driver=True)
@@ -1163,8 +1164,9 @@ class Native:
     def clicks(self, driver, identifiers):
         """Presses on sidebar tabs that aren't shown, each timed until its page is shown.
 
-        The driver moves the pointer over the first of the offered tabs whose row is on screen, so
-        a long list needs no scrolling, and the press alone is timed. A build without `hoverTab`,
+        The driver aims at the first of the offered tabs whose row is on screen, so a long list
+        needs no scrolling, and the press alone is timed. It's the release path: SwiftUI's hover
+        ignores a synthesized pointer, so no row selects on the press. A build without `aimTab`,
         or a sidebar the driver can't read, records why instead of failing the step: the switches
         above are measured without it.
         """
@@ -1172,20 +1174,28 @@ class Native:
         if clicks < 1 or len(identifiers) < 2:
             return None
         beacons = self.arx.server.beacons
-        shown, missed, windows, offset = [], 0, [], 0
+        # Asked once, before the timed presses: an assistive client makes SwiftUI build its whole
+        # accessibility tree, and that work stays out of the presses it measures.
+        queried = time.monotonic()
+        rows, active = sidebar_rows(self.rows_driver, self.arx.process.pid,
+                            [f"Benchmark tab {identifier}" for identifier in identifiers])
+        query = {"ms": (time.monotonic() - queried) * 1000, "ended": time.monotonic()}
+        shown, missed, windows, offset, presses = [], 0, [], 0, []
         for _ in range(clicks):
             current = latest_shown(beacons, identifiers)
             offset += 1
             ordered = identifiers[offset % len(identifiers):] + identifiers[:offset % len(identifiers)]
             titles = [f"Benchmark tab {identifier}" for identifier in ordered if identifier != current]
-            reply = driver.send("hoverTab", titles=titles)
+            reply = driver.send("aimTab", **aim_arguments(rows, titles))
             if reply.get("ok"):
                 identifier = reply["detail"].removeprefix("Benchmark tab ")
                 begun = time.monotonic()
                 begun_continuous = process_metrics.continuous_seconds()
+                presses.append(begun)
                 reply = driver.send("press")
             if not reply.get("ok"):
-                return {"error": reply.get("detail") or "press failed", "shown_reported": len(shown),
+                return {"error": reply.get("detail") or "press failed", "rows": rows, "active": active,
+                        "rows_query": rows_query(query, presses), "shown_reported": len(shown),
                         "missed": missed, "shown_ms": summary(shown), "phases": self.phases(windows, CLICK_PHASES)}
             arrived = beacons.wait_since("shown", identifier, begun, 3)
             seen = beacons.wait_since("visible", identifier, begun, 0)
@@ -1198,8 +1208,8 @@ class Native:
                     marks["visible"] = (seen - begun) * 1000
                 windows.append((begun_continuous, begun_continuous + arrived - begun, marks))
             time.sleep(0.3)
-        return {"shown_ms": summary(shown), "shown_reported": len(shown), "missed": missed,
-                "phases": self.phases(windows, CLICK_PHASES)}
+        return {"shown_ms": summary(shown), "shown_reported": len(shown), "missed": missed, "rows": rows, "active": active,
+                "rows_query": rows_query(query, presses), "phases": self.phases(windows, CLICK_PHASES)}
 
     def freezing(self, identifiers):
         """After every tab was shown, waits `--freeze-wait`, measuring the last idle window of it."""
@@ -1228,6 +1238,50 @@ class Native:
             arx.log(f"live pages: {live_frozen} of {len(live)} frozen ({live_ever} ever), "
                     f"{connected} still connected ({opened} ever)")
         return result
+
+
+def rows_driver():
+    """`make sidebar-scroll`'s driver, which finds sidebar rows by title as an assistive client.
+    The native step's sidebar presses need its Accessibility permission, so a missing one stops
+    the benchmark before Arx launches, by name rather than as a row nobody could find."""
+    from . import sidebar_scroll
+    driver = sidebar_scroll.build_driver()
+    result = subprocess.run([str(driver), "rows", "--pid", str(os.getpid())], capture_output=True, text=True)
+    if result.returncode == 3:
+        message = json.loads(result.stdout or "{}").get("error") or "Accessibility permission is missing"
+        raise ValueError(f"native step's sidebar presses: {message} (or run with --clicks 0)")
+    return driver
+
+
+def sidebar_rows(driver, pid, titles):
+    """({title: [x, y]} for the titled sidebar rows on screen, in global display coordinates, and
+    whether Arx was the active app), or ({}, None) without an answer."""
+    if driver is None or not titles:
+        return {}, None
+    try:
+        result = subprocess.run([str(driver), "rows", "--pid", str(pid), *titles], capture_output=True,
+                                text=True, timeout=30)
+        found = json.loads(result.stdout or "{}")
+    except (subprocess.TimeoutExpired, ValueError):
+        return {}, None
+    return found.get("rows") or {}, found.get("active")
+
+
+def rows_query(query, presses):
+    """How long the outside row query took and how long before the first timed press it ended:
+    it must end before any press begins, so its accessibility work stays out of the timings."""
+    first = min(presses) if presses else None
+    return {"ms": query["ms"], "before_first_press_ms": None if first is None else (first - query["ended"]) * 1000}
+
+
+def aim_arguments(rows, titles):
+    """`aimTab`'s arguments: the first of `titles` with a row on screen and its point, or the
+    titles alone, so the driver says why it found none."""
+    for title in titles:
+        if title in rows:
+            x, y = rows[title]
+            return {"titles": [title], "x": x, "y": y}
+    return {"titles": titles}
 
 
 def latest_shown(beacons, identifiers):
@@ -1364,10 +1418,19 @@ def report(results):
     return "\n".join(lines) + "\n"
 
 
+# Why the sidebar click is the release path: SwiftUI's hover never fires for a synthesized pointer.
+RELEASE_PATH_NOTE = (
+    "The click selects on the button's release, not on the press: press-to-select needs the row "
+    "hovered first, and SwiftUI's hover never fires for a synthesized pointer, posted to Arx or "
+    "through the HID stream (`RowHovered` stays absent). The press path needs a real mouse: an "
+    "Instruments recording of the `Interaction` signposts."
+)
+
+
 PHASE_SECTIONS = (
     ("⌘T → command bar focused", ("command_bar_phases",), NEW_TAB_PHASES),
     ("⌃Tab → page shown", ("switch", "phases"), SWITCH_PHASES),
-    ("sidebar press → page shown", ("click", "phases"), CLICK_PHASES),
+    ("sidebar click (release path) → page shown", ("click", "phases"), CLICK_PHASES),
 )
 
 
@@ -1395,10 +1458,12 @@ def phase_tables(name, browser):
         if largest:
             lines += ["", f"Actions per interaction at {found[-1][0]} tabs: "
                       + ", ".join(f"`{kind or '?'}` ×{count:.1f}" for kind, count in largest.items()) + "."]
+        if phases is CLICK_PHASES:
+            lines += ["", RELEASE_PATH_NOTE]
     for step in steps:
         error = lookup(step, ("click", "error"))
         if error:
-            lines.append(f"\n{name}, {step['tabs']} tabs: sidebar presses stopped ({error}).")
+            lines.append(f"\n{name}, {step['tabs']} tabs: sidebar clicks stopped ({error}).")
     return lines
 
 
@@ -1552,7 +1617,7 @@ def native_rows(count):
          ("native", "steps", count, "command_bar_ms", "median"), milliseconds),
         (f"{count} tabs, windowed: switch, ⌃Tab → page shown (median)", ("native", "steps", count, "switch"),
          switch_cell),
-        (f"{count} tabs, windowed: sidebar press → page shown (median)", ("native", "steps", count, "click"),
+        (f"{count} tabs, windowed: sidebar click, release path → page shown (median)", ("native", "steps", count, "click"),
          switch_cell),
         (f"{count} tabs, windowed, every tab shown: memory", ("native", "steps", count, "footprint_mb"), megabytes),
         (f"{count} tabs, windowed: renderers (extension)", ("native", "steps", count),
