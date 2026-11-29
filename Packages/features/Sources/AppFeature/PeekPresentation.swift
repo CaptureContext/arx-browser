@@ -147,13 +147,13 @@ internal struct PeekPresentation {
 			}
 
 			Pullback(\.peekPresentation.ui.dismissPeek) { state, windowID in
-				guard let peek = state.peeks.first(where: { $0.source.windowID == windowID })
+				guard let peek = state.frontPeek(in: windowID)
 				else { return .none }
 				return .send(.peeks(.element(id: peek.id, action: .ui(.close))))
 			}
 
 			Pullback(\.peekPresentation.ui.promotePeek) { state, value in
-				guard let peek = state.peeks.first(where: { $0.source.windowID == value.0 })
+				guard let peek = state.frontPeek(in: value.0)
 				else { return .none }
 				return .send(.peeks(.element(id: peek.id, action: .ui(.promote(value.1)))))
 			}
@@ -211,6 +211,11 @@ internal struct PeekPresentation {
 				state.peeks.remove(id: id)
 				state.releaseLittlePeek(peek)
 				state.peekReplacements[id] = nil
+
+				// A parked Peek that ended wasn't in front: nothing waited on it, and the
+				// window's focus stays where it is (DEV-1426).
+				if peek.isHidden { return .none }
+
 				let closedHost = state.closingPeekHosts.remove(peek.source.windowID) != nil
 				if closedHost { return closeHost(peek.source, state: &state) }
 				if case let .replace(request) = transition { return start(request, state: &state) }
@@ -267,18 +272,19 @@ internal struct PeekPresentation {
 			}
 		}
 
-		// Child reducers have already applied changes. Never bind an orphaned preview to a new pane.
-		Pullback(\.main) { state, _ in closeOrphans(state: &state) }
-		Pullback(\.windows) { state, _ in closeOrphans(state: &state) }
+		// Child reducers have already applied changes. A Peek never moves to another tab, space
+		// or profile: one whose source is out of sight is parked, and one whose source is gone ends.
+		Pullback(\.main) { state, _ in reconcile(state: &state) }
+		Pullback(\.windows) { state, _ in reconcile(state: &state) }
 		Pullback(\.littleWindows) { state, action in
 			if case let .element(id, .delegate(.closePeekHost(peekID))) = action {
 				guard state.peeks[id: peekID]?.source.windowID == id
-				else { return closeOrphans(state: &state) }
+				else { return reconcile(state: &state) }
 
 				return state.requestPeekHostClose(id) ?? .none
 			}
 
-			return closeOrphans(state: &state)
+			return reconcile(state: &state)
 		}
 	}
 
@@ -301,7 +307,7 @@ internal struct PeekPresentation {
 
 			if let owner, let pane {
 				state.focusedWindowID = owner.id
-				if let preview = state.peeks.first(where: { $0.source.windowID == owner.id }) {
+				if let preview = state.frontPeek(in: owner.id) {
 					return .run { [surface, id = preview.tab.id] _ in await surface.focus(id) }
 				}
 
@@ -317,7 +323,7 @@ internal struct PeekPresentation {
 			}
 		}
 
-		if let previous = state.peeks.first(where: { $0.source.windowID == request.source.windowID }) {
+		if let previous = state.frontPeek(in: request.source.windowID) {
 			guard previous.phase == .idle else { return .none }
 			if case let .tab(id) = request.content, previous.tab.id == id { return .none }
 			state.peekReplacements[previous.id] = request
@@ -333,7 +339,7 @@ internal struct PeekPresentation {
 	) -> Effect<Action> {
 		guard
 			state.peekSourceIsValid(request.source),
-			!state.peeks.contains(where: { $0.source.windowID == request.source.windowID })
+			state.frontPeek(in: request.source.windowID) == nil
 		else { return .none }
 
 		let tab: BrowserCore.Tab
@@ -448,7 +454,7 @@ internal struct PeekPresentation {
 				!state.main.archive.isWorking,
 				state.main.pendingFolderDeletion == nil,
 				state.main.pendingTabCloses.isEmpty,
-				!state.peeks.contains(where: { $0.source.windowID == state.main.id })
+				state.frontPeek(in: state.main.id) == nil
 			else { return failure(peek.id, state: &state) }
 		}
 
@@ -538,17 +544,58 @@ internal struct PeekPresentation {
 		)
 	}
 
-	private func closeOrphans(state: inout State) -> Effect<Action> {
+	/// Where every Peek stands once its hosts have changed (DEV-1426).
+	///
+	/// A Peek belongs to the tab it was opened over, in that tab's space. While the window shows
+	/// that tab, the Peek is in front. When the window goes to another space, or to another tab,
+	/// a temporary Peek is parked: `isHidden`, its card gone with the space's page and its page
+	/// kept, and it's in front again when its tab is shown again, on whichever pane shows it
+	/// then. When its window, its space or its source tab is gone, it ends. A Peek that borrows
+	/// an existing tab isn't parked: it ends as before, and the tab is its owner's again.
+	private func reconcile(state: inout State) -> Effect<Action> {
 		var effects: [Effect<Action>] = []
+		let standings = state.peeks.map { ($0, state.peekStanding($0)) }
 
-		for peek in state.peeks {
-			let isOrphan = !state.peekSourceIsValid(peek.source)
-			|| (!peek.isTemporary && !state.workspace.tabs.ids.contains(peek.tab.id))
+		// The windows that keep the card they have.
+		var fronts: Set<UUID> = []
+		for (peek, standing) in standings where !peek.isHidden {
+			if case .front = standing {
+				fronts.insert(peek.source.windowID)
+			} else if peek.phase != .idle {
+				fronts.insert(peek.source.windowID)
+			}
+		}
 
-			if !isOrphan { state.peeks[id: peek.id]?.orphanCloseRequested = false }
-			guard isOrphan, peek.phase == .idle, !peek.orphanCloseRequested else { continue }
-			state.peeks[id: peek.id]?.orphanCloseRequested = true
-			effects.append(.send(.peeks(.element(id: peek.id, action: .ui(.close)))))
+		for (peek, found) in standings {
+			var standing = found
+
+			// One card over a window at a time; the other waits its turn.
+			if case .front = standing, peek.isHidden, fronts.contains(peek.source.windowID) { standing = .hidden }
+
+			switch standing {
+			case let .front(paneID):
+				fronts.insert(peek.source.windowID)
+				guard peek.phase == .idle || !peek.isHidden else { continue }
+				state.peeks[id: peek.id]?.source.paneID = paneID
+				state.peeks[id: peek.id]?.isHidden = false
+				state.peeks[id: peek.id]?.orphanCloseRequested = false
+
+			case .hidden:
+				guard peek.phase == .idle else { continue }
+				state.peeks[id: peek.id]?.isHidden = true
+				state.peeks[id: peek.id]?.orphanCloseRequested = false
+
+			case .orphan:
+				guard peek.phase == .idle, !peek.orphanCloseRequested else { continue }
+				state.peeks[id: peek.id]?.orphanCloseRequested = true
+
+				// A parked Peek has no card to ask from: it ends at once, its page with it.
+				if peek.isHidden {
+					effects.append(release(peek.id, transition: .dismiss, state: &state))
+				} else {
+					effects.append(.send(.peeks(.element(id: peek.id, action: .ui(.close)))))
+				}
+			}
 		}
 
 		return .merge(effects)
@@ -660,6 +707,49 @@ extension AppFeature.State {
 		)
 	}
 
+	/// The Peek showing over the window. One parked with another space or tab doesn't count
+	/// (DEV-1426).
+	internal func frontPeek(in windowID: UUID) -> PeekFeature.State? {
+		peeks.first { $0.source.windowID == windowID && !$0.isHidden }
+	}
+
+	/// Whether the Peek is in front of its window, parked or over (DEV-1426).
+	internal func peekStanding(_ peek: PeekFeature.State) -> PeekStanding {
+		let source = peek.source
+		let borrowedTabIsGone = !peek.isTemporary && !workspace.tabs.ids.contains(peek.tab.id)
+		if peekSourceIsValid(source) { return borrowedTabIsGone ? .orphan : .front(paneID: source.paneID) }
+
+		// Only a temporary Peek over a browser window waits for its tab to come back.
+		guard
+			peek.isTemporary,
+			source.host == .window,
+			let host = peekHost(source.windowID),
+			!host.isPrivate,
+			!host.isClosing,
+			workspace.spaces[id: source.spaceID]?.profileID == source.profileID
+		else { return .orphan }
+
+		if let tabID = source.tabID {
+			guard workspace.tabs[id: tabID]?.profileID == source.profileID else { return .orphan }
+
+			switch workspace.location(of: tabID) {
+			case let .unpinned(spaceID) where spaceID == source.spaceID: break
+			case let .pinned(spaceID, _) where spaceID == source.spaceID: break
+			case let .favorite(profileID) where profileID == source.profileID: break
+			default: return .orphan
+			}
+		}
+
+		// Back in its space: over whichever pane shows its tab now.
+		let isInItsSpace = host.sidebar.spaceID == source.spaceID && host.viewer.spaceID == source.spaceID
+		if isInItsSpace, let pane = host.viewer.panes.first(where: { $0.item.tab?.id == source.tabID }) {
+			var rebound = source
+			rebound.paneID = pane.id
+			if peekSourceIsValid(rebound) { return .front(paneID: pane.id) }
+		}
+		return .hidden
+	}
+
 	internal func peekSourceIsValid(_ source: PeekFeature.Source) -> Bool {
 		guard let current = peekSource(windowID: source.windowID, paneID: source.paneID, requiresIdle: false)
 		else { return false }
@@ -686,12 +776,24 @@ extension AppFeature.State {
 	}
 
 	internal mutating func requestPeekHostClose(_ id: UUID) -> Effect<AppFeature.Action>? {
-		guard let peek = peeks.first(where: { $0.source.windowID == id })
+		guard let peek = frontPeek(in: id)
 		else { return nil }
 		guard peek.phase == .idle else { return .some(.none) }
 		closingPeekHosts.insert(id)
 		return .send(.peeks(.element(id: peek.id, action: .ui(.close))))
 	}
+}
+
+/// Where a Peek stands against its window (DEV-1426).
+internal enum PeekStanding: Equatable {
+	/// Over its source tab, in the pane that shows it.
+	case front(paneID: UUID)
+
+	/// Parked: its source tab isn't shown now.
+	case hidden
+
+	/// Its window, space or source tab is gone.
+	case orphan
 }
 
 internal struct PeekPromotionID: Hashable {

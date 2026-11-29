@@ -18,7 +18,8 @@ internal struct PeekHostPresentation: ViewModifier {
 	private var screenPoints: BrowserScreenPointConverter = .init()
 
 	internal func body(content: Content) -> some View {
-		let peek = store.peeks.first { $0.source.windowID == windowID }
+		// A Peek parked with another space or tab isn't over this window now (DEV-1426).
+		let peek = store.peeks.first { $0.source.windowID == windowID && !$0.isHidden }
 		let window = windowID == store.main.id ? store.main : store.windows[id: windowID]
 		let sourcePaneID = store.littleWindows[id: windowID] != nil
 		? windowID : window.flatMap { $0.isPrivate ? nil : $0.viewer.activePaneID }
@@ -174,12 +175,8 @@ private struct PeekCard: View {
 	fileprivate var body: some View {
 		// Reduce Motion: the pinch still opens or closes the Peek, and the card stays its size.
 		let frame = reduceMotion ? card : BrowserPeekPinch.frame(card: card, expanded: expanded, scale: pinchScale)
-		PeekView(
-			store: store,
-			surface: surface,
-			loadingLineSitsAbove: frame.minY >= BrowserMetrics.PageCard.inset
-		)
-		.frame(width: frame.width, height: frame.height)
+		card(in: frame)
+			.frame(width: frame.width, height: frame.height)
 		.environment(\.browserSurfaceIsInteractive, true)
 		.environment(\.browserShortcuts, shortcuts)
 
@@ -187,7 +184,7 @@ private struct PeekCard: View {
 		.opacity(BrowserPeekPinch.opacity(scale: pinchScale))
 		.background {
 			BrowserPeekPinchTracker(
-				isEnabled: store.phase == .idle,
+				isEnabled: store.phase == .idle && !store.isHidden,
 				allows: { PeekPinchFlags.allowed() },
 				changed: { pinchScale = $0 },
 				ended: pinchEnded
@@ -199,6 +196,23 @@ private struct PeekCard: View {
 		.onChange(of: store.phase) { _, phase in
 			if phase == .idle { settle(at: 1) }
 		}
+	}
+
+	/// The card, or nothing while the Peek is parked with another space or tab (DEV-1426). It goes
+	/// and comes at once, with the space's page: only opening and closing a Peek animate.
+	@ViewBuilder
+	private func card(in frame: CGRect) -> some View {
+		ZStack {
+			if !store.isHidden {
+				PeekView(
+					store: store,
+					surface: surface,
+					loadingLineSitsAbove: frame.minY >= BrowserMetrics.PageCard.inset
+				)
+				.transition(.identity)
+			}
+		}
+		.transaction(value: store.isHidden) { $0.animation = nil }
 	}
 
 	private func pinchEnded(_ outcome: BrowserPeekPinch.Outcome) {

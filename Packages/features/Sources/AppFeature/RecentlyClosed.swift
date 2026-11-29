@@ -54,7 +54,7 @@ internal struct RecentlyClosed {
 			Pullback(\.ui.closeWindow) { state in
 				guard
 					state.windowIsOpen,
-					!state.peeks.contains(where: { $0.source.windowID == state.main.id })
+					!state.peeks.contains(where: { $0.source.windowID == state.main.id && !$0.isHidden })
 				else { return .none }
 
 				state.rememberClosedWindow(state.main, isMain: true)
@@ -65,7 +65,7 @@ internal struct RecentlyClosed {
 				guard
 					let window = state.windows[id: id],
 					!window.isPrivate,
-					!state.peeks.contains(where: { $0.source.windowID == id })
+					!state.peeks.contains(where: { $0.source.windowID == id && !$0.isHidden })
 				else { return .none }
 
 				state.rememberClosedWindow(window, isMain: false)
