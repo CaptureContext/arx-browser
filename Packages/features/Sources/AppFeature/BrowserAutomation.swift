@@ -672,6 +672,11 @@ internal struct BrowserAutomation {
 				closed(value.0, token: value.1, state: &state)
 			}
 
+			Pullback(\.automation.event.replyReleased) { state, id in
+				state.automation.unreleasedReplies.removeAll { $0.requestID == id }
+				return .none
+			}
+
 			Pullback(\.automation.event.scrollReceiptReleased) { state, id in
 				state.automation.scrollReceipts[id] = nil
 				return .none
@@ -1295,7 +1300,16 @@ internal struct BrowserAutomation {
 		if state.automation.activity.count > 128 {
 			state.automation.activity.removeFirst(state.automation.activity.count - 128)
 		}
-		let reply = Effect<Action>.run { [control, result] _ in await control.respond(id, result) }
+		// Until the host has released the reply, which checks the stored client again, nothing
+		// reconciles that client (DEV-1428).
+		state.automation.unreleasedReplies.append(.init(requestID: id, clientID: pending.request.clientID))
+		if state.automation.unreleasedReplies.count > 64 {
+			state.automation.unreleasedReplies.removeFirst(state.automation.unreleasedReplies.count - 64)
+		}
+		let reply = Effect<Action>.concatenate(
+			.run { [control, result] _ in await control.respond(id, result) },
+			.send(.automation(.event(.replyReleased(id))))
+		)
 		if case .scroll = pending.request.operation {
 			return .concatenate(reply, .send(.automation(.event(.scrollReceiptReleased(id)))))
 		}

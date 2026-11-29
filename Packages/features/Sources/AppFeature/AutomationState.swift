@@ -78,6 +78,25 @@ public struct AutomationState: Equatable, Sendable {
 	/// still judged by the profile it was in, and one that was routed elsewhere by both.
 	internal var requestProfiles: [RequestProfiles]
 
+	/// Requests whose reply is on its way to the agent, by request ID with its client, newest
+	/// last (DEV-1428). The host checks the stored client again as it releases the reply, so
+	/// `reconcileAgentProfiles()` leaves these clients alone until `replyReleased`. The last 64
+	/// are kept, so one whose reply never got out can't hold its client back for good.
+	internal var unreleasedReplies: [UnreleasedReply]
+
+	internal struct UnreleasedReply: Equatable, Sendable {
+		internal var requestID: UUID
+		internal var clientID: UUID
+
+		internal init(
+			requestID: UUID,
+			clientID: UUID
+		) {
+			self.requestID = requestID
+			self.clientID = clientID
+		}
+	}
+
 	internal struct RequestProfiles: Equatable, Sendable {
 		internal var requestID: UUID
 		internal var profiles: Set<Profile.ID>
@@ -164,6 +183,7 @@ public struct AutomationState: Equatable, Sendable {
 		self.passwordSave = nil
 		self.completedTransfers = []
 		self.requestProfiles = []
+		self.unreleasedReplies = []
 		self.preferenceChanges = []
 		self.usedOperations = []
 		self.hangChecks = []
@@ -505,6 +525,9 @@ public enum AutomationAction: Sendable {
 		case clickReceiptReleased(UUID)
 		case formReceiptReleased(UUID)
 		case scrollReceiptReleased(UUID)
+
+		/// A request's reply reached the host (DEV-1428): its client may be reconciled again.
+		case replyReleased(UUID)
 		case managementApproved(UUID, BrowserOrganization, BrowserOrganization, [BrowserCore.Tab.ID])
 		case folderDeletionApproved(UUID, BrowserOrganization, BrowserOrganization, [BrowserCore.Tab.ID])
 		case managementSettled(UUID)

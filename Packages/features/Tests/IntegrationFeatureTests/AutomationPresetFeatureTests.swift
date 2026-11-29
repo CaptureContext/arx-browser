@@ -312,6 +312,39 @@ internal struct AutomationPresetFeatureTests {
 		#expect(!seen.capabilities.contains(.browserAdmin))
 	}
 
+	/// A client whose reply hasn't been released yet keeps its grant, since the host checks the
+	/// stored client as it releases the reply; and a busy client isn't swept along when another
+	/// one is reconciled.
+	@Test
+	internal func reconcilingWaitsForTheReplyAndLeavesBusyClientsAlone() throws {
+		var first = client(1)
+		first.reachesAllProfiles = true
+		first.scopes = [.profile(personal), .profile(work)]
+		var second = client(2)
+		second.reachesAllProfiles = true
+		second.scopes = [.profile(personal), .profile(work)]
+		var state = state(clients: [first, second])
+		let later = Profile.ID(rawValue: UUID(95))
+		state.workspace.profiles.append(.init(id: later, name: "Later"))
+
+		// The first one's reply is still on its way, as after the request that created the profile.
+		state.automation.unreleasedReplies = [.init(requestID: UUID(700), clientID: first.id)]
+		withDependencies {
+			$0.uuid = .incrementing
+			$0.date.now = Date(timeIntervalSince1970: 100)
+		} operation: {
+			_ = state.reconcileAgentProfiles()
+			expectNoDifference(state.automationPreferences.clients[0], first)
+			expectNoDifference(state.automationPreferences.clients[1].scopes.count, 3)
+
+			// Once it is released, the first one gets the new profile too.
+			state.automation.unreleasedReplies = []
+			_ = state.reconcileAgentProfiles()
+			expectNoDifference(state.automationPreferences.clients[0].scopes.count, 3)
+			#expect(state.automationPreferences.clients[0].grantRevision != first.grantRevision)
+		}
+	}
+
 	/// A 15-minute pass was given under the old presets: a profile it reached getting more
 	/// careful ends it, as Stop does, and a change that leaves its profiles as they were doesn't.
 	@Test

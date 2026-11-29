@@ -16,9 +16,12 @@ extension AppFeature.State {
 	/// that led here. A client whose stored grant stays the same can still get less in one
 	/// profile, a hand-made grant included; it gets a new revision too, so an approval given
 	/// under the old preset doesn't run under the new one.
+	///
+	/// `only` limits the update to those clients; the rest stay exactly as they are.
 	internal mutating func applyAgentPresets(
 		since previous: AutomationPreferences? = nil,
-		developerModeWas: Bool? = nil
+		developerModeWas: Bool? = nil,
+		only: Set<UUID>? = nil
 	) -> Effect<AppFeature.Action> {
 		@Dependency(\.uuid)
 		var uuid
@@ -27,6 +30,13 @@ extension AppFeature.State {
 		var updated: AutomationPreferences = automationPreferences
 			.reachingAllProfiles(workspace.profiles.map(\.id), makeID: { uuid() })
 			.applyingPresets(developerMode: settings.general.developerModeEnabled, makeID: { uuid() })
+		if let only {
+			for index in updated.clients.indices where !only.contains(updated.clients[index].id) {
+				if let kept = automationPreferences.clients.first(where: { $0.id == updated.clients[index].id }) {
+					updated.clients[index] = kept
+				}
+			}
+		}
 		let before: AutomationPreferences = previous ?? automationPreferences
 		for index in updated.clients.indices {
 			let client = updated.clients[index]
@@ -82,23 +92,28 @@ extension AppFeature.State {
 	/// after a client was given all profiles is one of them, and a client that follows the
 	/// presets stores what they give now, whichever version of Arx saved it.
 	///
-	/// A client with a request in flight waits until it ends: the new grant revision would
-	/// otherwise refuse that request, such as the one that just created the profile.
+	/// A client with a request in flight, or a reply not yet released, waits until it is: the
+	/// new grant revision would otherwise refuse that request, such as the one that just created
+	/// the profile.
 	internal mutating func reconcileAgentProfiles() -> Effect<AppFeature.Action> {
 		let clients = automationPreferences.clients
 		guard clients.contains(where: { $0.followsPresets || $0.reachesAllProfiles }) else { return .none }
 
+		// A reply still on its way is checked against the stored client as the host releases it.
 		let profiles = workspace.profiles.map(\.id)
 		let busy = Set(automation.pending.values.map(\.request.clientID))
-		let isBehind = clients.contains { client in
+			.union(automation.unreleasedReplies.map(\.clientID))
+		let behind: Set<UUID> = Set(clients.filter { client in
 			!busy.contains(client.id)
 			&& automationPreferences.needsPresetReconciliation(
 				of: client,
 				profiles: profiles,
 				developerMode: settings.general.developerModeEnabled
 			)
-		}
-		guard isBehind else { return .none }
-		return .merge(applyAgentPresets(), saveWorkspace())
+		}.map(\.id))
+		guard !behind.isEmpty else { return .none }
+
+		// Only those: a busy client waits for its own turn.
+		return .merge(applyAgentPresets(only: behind), saveWorkspace())
 	}
 }
