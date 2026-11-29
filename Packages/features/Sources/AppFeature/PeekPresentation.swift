@@ -578,14 +578,12 @@ internal struct PeekPresentation {
 			return (peek, lostItsPane ? PeekStanding.orphan : state.peekStanding(peek))
 		}
 
-		// The windows that keep the card they have.
+		// The windows that keep the card they have: every Peek that's up and isn't parked by this
+		// pass, whether it stays in front, is on its way out, or is kept up because its page
+		// refused to close.
 		var fronts: Set<UUID> = []
 		for (peek, standing) in standings where !peek.isHidden {
-			if case .front = standing {
-				fronts.insert(peek.source.windowID)
-			} else if peek.phase != .idle {
-				fronts.insert(peek.source.windowID)
-			}
+			if standing != .hidden || !state.parks(peek) { fronts.insert(peek.source.windowID) }
 		}
 
 		for (peek, found) in standings {
@@ -603,11 +601,7 @@ internal struct PeekPresentation {
 				state.peeks[id: peek.id]?.orphanCloseRequested = false
 
 			case .hidden:
-				guard peek.phase == .idle else { continue }
-
-				// A Peek whose close its page refused stays up over its own space.
-				let isInItsSpace = state.peekHost(peek.source.windowID)?.sidebar.spaceID == peek.source.spaceID
-				if peek.orphanCloseRequested, !peek.isHidden, isInItsSpace { continue }
+				guard state.parks(peek) else { continue }
 
 				state.peeks[id: peek.id]?.isHidden = true
 				state.peeks[id: peek.id]?.orphanCloseRequested = false
@@ -744,6 +738,15 @@ extension AppFeature.State {
 	/// (DEV-1426).
 	internal func frontPeek(in windowID: UUID) -> PeekFeature.State? {
 		peeks.first { $0.source.windowID == windowID && !$0.isHidden }
+	}
+
+	/// Whether a Peek whose source tab isn't shown is parked now. One that's busy closing or being
+	/// promoted isn't touched, and one whose page refused to close stays up over its own space.
+	internal func parks(_ peek: PeekFeature.State) -> Bool {
+		guard peek.phase == .idle else { return false }
+
+		let isInItsSpace = peekHost(peek.source.windowID)?.sidebar.spaceID == peek.source.spaceID
+		return !(peek.orphanCloseRequested && !peek.isHidden && isInItsSpace)
 	}
 
 	/// Whether the Peek is in front of its window, parked or over (DEV-1426).

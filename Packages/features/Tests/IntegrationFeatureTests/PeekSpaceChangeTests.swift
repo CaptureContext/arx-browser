@@ -198,6 +198,68 @@ internal struct PeekSpaceChangeTests {
 		expectNoDifference(closed.value.contains(peek.tab.id), true)
 	}
 
+	/// The review round: a Peek kept up because its page refused to close still has the window,
+	/// so a parked Peek whose tab is on screen waits.
+	@Test
+	internal func aPeekWhosePageRefusedToCloseKeepsTheWindowToItself() async throws {
+		let organization = IntegrationFeatureTests().fixture()
+		var main = MainFeature.State(organization: organization, spaceID: organization.spaces[0].id)
+		main.viewer.item.tab = organization.tabs[0]
+		let otherPane = UUID(70)
+		main.viewer.panes.append(.init(id: otherPane, item: .init(tab: organization.tabs[1])))
+		var state = AppFeature.State(main: main)
+		let firstPane = state.main.viewer.activePaneID
+
+		// A Peek parked over the second pane's tab, waiting its turn.
+		let waitingTab = BrowserCore.Tab(
+			id: .init(rawValue: UUID(90)),
+			profileID: organization.profiles[0].id,
+			restoration: .init(title: "Waiting", url: URL(string: "https://waiting.example/")!)
+		)
+		var waiting = PeekFeature.State(
+			id: UUID(91),
+			source: .init(
+				windowID: state.main.id,
+				paneID: otherPane,
+				tabID: organization.tabs[1].id,
+				spaceID: organization.spaces[0].id,
+				profileID: organization.profiles[0].id,
+				identity: "Default · Work"
+			),
+			tab: waitingTab,
+			isTemporary: true
+		)
+		waiting.isHidden = true
+		state.peeks.append(waiting)
+		let store = TestStore(initialState: state) { AppFeature() } withDependencies: {
+			$0.browserSurface = .init(attach: { _, _ in }, detach: { _ in })
+			$0.uuid = .incrementing
+			$0.browserEngine.open = { _ in }
+			$0.browserEngine.close = { _ in }
+			$0.browserEngine.permitsClosing = { _ in false }
+		}
+		store.exhaustivity = .off(showSkippedAssertions: false)
+		await store.send(.peekPresentation(.ui(.peekURL(
+			URL(string: "https://preview.example/")!,
+			sourceWindowID: state.main.id,
+			sourcePaneID: firstPane
+		))))
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+		expectNoDifference(store.state.peeks.filter { !$0.isHidden }.count, 1)
+
+		// Its pane closes and its page refuses: it stays, and the other still waits.
+		await store.send(.main(.viewer(.ui(.closePane(firstPane)))))
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+		await store.send(.main(.viewer(.ui(.focus(store.state.main.viewer.activePaneID)))))
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+		expectNoDifference(store.state.peeks.count, 2)
+		expectNoDifference(store.state.peeks.filter { !$0.isHidden }.map(\.id) == [store.state.frontPeek(in: state.main.id)?.id], true)
+		expectNoDifference(store.state.peeks[id: waiting.id]?.isHidden, true)
+	}
+
 	@Test
 	internal func closingTheMainWindowEndsItsParkedPeek() async throws {
 		let fixture = try await Self.openPeek()
