@@ -339,6 +339,9 @@ def apply(source=SOURCE, team=""):
     apply_dark_pages(source)
     from .file_stream_guard_overlay import apply as apply_file_stream_guard
     apply_file_stream_guard(source)
+    # OS workspace flash: a page keeps its compositor and frame while only occluded.
+    from .occluded_frame_overlay import apply as apply_occluded_frame
+    apply_occluded_frame(source)
     # DEV-1240: extension windows in Little Arx; after extension_windows_overlay, whose helper it calls.
     from .extension_window_create_overlay import apply as apply_extension_window_create
     apply_extension_window_create(source)

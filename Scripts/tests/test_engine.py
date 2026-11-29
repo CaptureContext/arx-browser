@@ -52,6 +52,7 @@ from Scripts.engine.device_chooser_overlay import patches as device_chooser_patc
 from Scripts.engine.live_connection_overlay import patches as live_connection_patches
 from Scripts.engine.bfcache_media_session_overlay import patches as bfcache_media_session_patches
 from Scripts.engine.file_stream_guard_overlay import patches as file_stream_guard_patches
+from Scripts.engine.occluded_frame_overlay import patches as occluded_frame_patches
 from Scripts.engine.extension_window_create_overlay import patches as extension_window_create_patches
 from Scripts.engine.extension_tab_create_overlay import patches as extension_tab_create_patches
 
@@ -160,7 +161,7 @@ class EngineOverlayTests(unittest.TestCase):
                 with path.open("a") as stream:
                     stream.write(old + "\n")
             append_audio_volume_anchors(root)
-            for relative, old, _ in [*session_cookies_patches(), *native_messaging_patches(), *extension_uninstall_patches(), *content_blocking_patches(), *private_extension_routing_patches(), *notification_patches(), *protected_media_patches(), *device_chooser_patches(), *cast_patches(), *live_connection_patches(), *bfcache_media_session_patches(), *dark_pages_patches(), *widevine_answer_patches(), *file_stream_guard_patches(),
+            for relative, old, _ in [*session_cookies_patches(), *native_messaging_patches(), *extension_uninstall_patches(), *content_blocking_patches(), *private_extension_routing_patches(), *notification_patches(), *protected_media_patches(), *device_chooser_patches(), *cast_patches(), *live_connection_patches(), *bfcache_media_session_patches(), *dark_pages_patches(), *widevine_answer_patches(), *file_stream_guard_patches(), *occluded_frame_patches(),
                                      # DEV-1144: the page media overlay's renderer anchors come from inspection_overlay.py.
                                      *page_media_overlay.upstream_patches(),
                                      # DEV-1193: pages' refused chrome:// links.

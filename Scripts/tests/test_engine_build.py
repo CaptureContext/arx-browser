@@ -43,7 +43,8 @@ class EngineBuildTests(unittest.TestCase):
                "dns_sd_device_lister", "dns_sd_registry", "dial_registry", "service_discovery_client_mac",
                "chrome_browser_main_extra_parts_views",
                "media_session_impl", "media_session_service_impl",
-               "file_stream_context_posix"]
+               "file_stream_context_posix",
+               "browser_compositor_view_mac", "render_widget_host_view_mac"]
 
     def test_checks_every_bridge_and_renderer_object(self):
         outputs = [source + ".o" for source in self.sources]
