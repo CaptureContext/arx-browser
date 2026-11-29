@@ -468,7 +468,8 @@ extension AutomationOperation {
 		case let .settings(request):
 			switch request.kind {
 			case let .read(_, profileID): return profileID.map { [$0] } ?? []
-			case let .testRoute(_, sourceSpaceID): return sourceSpaceID.map { [$0] } ?? []
+			// Its answer carries the app-wide Air Traffic Control rules, whatever space it starts from.
+			case .testRoute: return []
 			case let .change(change): return change.edit.profileID.map { [$0] } ?? []
 			}
 

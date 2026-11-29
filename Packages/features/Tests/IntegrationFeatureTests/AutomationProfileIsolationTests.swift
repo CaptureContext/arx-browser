@@ -164,6 +164,34 @@ internal struct AutomationProfileIsolationTests {
 		expectNoDifference(state.automationProfiles(of: rename), [personal.profile, work.profile])
 	}
 
+	/// Air Traffic Control is app-wide: testing a route from a space in Personal still needs every
+	/// reached profile, as reading the rules does. So does a batch with an app-wide step.
+	@Test
+	internal func appWideReadsAndBatchStepsNeedEveryReachedProfile() throws {
+		let state = state(workPreset: .readOnly)
+		let route = request(.settings(.init(.testRoute(URL(string: "https://capturecontext.dev")!, sourceSpaceID: personal.space.rawValue))))
+		let routing = try #require(state.automationClient(for: route))
+		#expect(!routing.capabilities.contains(.browserAdmin))
+
+		let create = AutomationOperation.command(.init(
+			operationID: UUID(),
+			action: .createProfile,
+			targetID: personal.profile.rawValue,
+			expectedRevision: "",
+			name: "New"
+		))
+		let rename = AutomationOperation.command(.init(
+			operationID: UUID(),
+			action: .renameSpace,
+			targetID: personal.space.rawValue,
+			expectedRevision: "",
+			name: "New"
+		))
+		let batch = request(.batch(.init(batchID: UUID(), steps: [create, rename])))
+		let batched = try #require(state.automationClient(for: batch))
+		#expect(batched.capabilities.isSubset(of: Self.reading))
+	}
+
 	// MARK: - Catalogue
 
 	/// One of every operation, its items at `place`, and every second item it can name (a

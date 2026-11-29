@@ -59,7 +59,10 @@ extension AppFeature.State {
 			.last { $0.requestID == request.id && $0.clientID == request.clientID }
 		let current = automationProfiles(of: request.operation)
 		if let binding { return current.union(binding.profiles) }
-		guard automationNamesAnUnplacedItem(request.operation) else { return current }
+		guard
+			automationNamesAnUnplacedItem(request.operation)
+			|| automationHasAnAppWideStep(request.operation)
+		else { return current }
 
 		let reached = automationPreferences.clients
 			.first { $0.id == request.clientID }
@@ -77,6 +80,16 @@ extension AppFeature.State {
 			return false
 		}
 		return operation.namedItemIDs.contains { automationProfile(ofItem: $0) == nil }
+	}
+
+	/// Whether a batch has a step that names no profile, such as creating one: the batch is then
+	/// app-wide too, though its other steps name profiles.
+	internal func automationHasAnAppWideStep(_ operation: AutomationOperation) -> Bool {
+		guard case let .batch(plan) = operation else { return false }
+		return plan.steps.contains { step in
+			automationHasAnAppWideStep(step)
+			|| (step.namedItemIDs.isEmpty && automationProfiles(of: step).isEmpty)
+		}
 	}
 
 	/// Adds profiles a pending request has come to act in, such as the space routing chose, to
