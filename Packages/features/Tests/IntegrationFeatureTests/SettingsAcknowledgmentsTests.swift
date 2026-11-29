@@ -34,7 +34,7 @@ internal struct SettingsAcknowledgmentsTests {
 		expectNoDifference(SettingsAcknowledgment.orbit.url.absoluteString, "https://browsewithorbit.com")
 	}
 
-	/// Only the marks Max supplied or chose are bundled; the rest show their first letter.
+	/// Every entry has a bundled logo; the first-letter tile stays for an entry without one.
 	@Test
 	internal func theBundledLogosBelongToTheirRows() {
 		let logos = SettingsAcknowledgment.Group.allCases.flatMap(\.entries).map { "\($0.id): \($0.logo.map { "\($0)" } ?? "letter")" }
@@ -44,11 +44,12 @@ internal struct SettingsAcknowledgmentsTests {
 				"arc: arc", "craft: craft", "raycast: raycast",
 				"yab: yab",
 				"composableArchitecture: pointFree", "pointFree: pointFree",
-				"chromium: letter", "helium: helium",
+				"chromium: chromium", "helium: helium",
 				"ardia: ardia", "orbit: orbit",
 			]
 		)
 		#expect(SettingsAcknowledgment.Logo.pointFree.fillsTile)
+		#expect(SettingsAcknowledgment.Logo.chromium.fillsTile)
 		#expect(!SettingsAcknowledgment.Logo.helium.fillsTile)
 		#expect(SettingsAcknowledgment.Logo.orbit.interpolation == .none)
 	}
