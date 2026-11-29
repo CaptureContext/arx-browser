@@ -35,6 +35,29 @@ internal struct SidebarFolderMotionFramesTests {
 			spin(0.4)
 		}
 	}
+
+	/// DEV-1418: a folder opened again 0.45 s after it closed, as fast clicks do, while its rows
+	/// are still listed folded.
+	@Test
+	internal func folderOpensAgainSoonAfterClosing() throws {
+		let directory = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["ARX_FOLDER_MOTION_FRAMES"]))
+		try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+		let scene = FolderScene(selectionInside: false, height: 360)
+		defer { scene.close() }
+		spin(0.6)
+
+		scene.model.isExpanded = true
+		spin(0.5)
+		scene.model.isExpanded = false
+		spin(0.45)
+		scene.model.isExpanded = true
+		let start = CACurrentMediaTime()
+		for frame in 0..<30 {
+			spin(0.004)
+			let ms = Int((CACurrentMediaTime() - start) * 1_000)
+			try scene.write(to: directory.appending(path: "reopen-\(String(format: "%02d", frame))-\(ms)ms.png"))
+		}
+	}
 }
 
 /// Lets the main run loop turn for `seconds`, so SwiftUI draws the frames due meanwhile.

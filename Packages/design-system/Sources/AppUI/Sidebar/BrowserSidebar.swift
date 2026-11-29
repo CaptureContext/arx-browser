@@ -135,6 +135,10 @@ public struct BrowserSidebar: View {
 	@SwiftUI.State
 	private var foldingFolderIDs: Set<SidebarItem.ID>
 
+	/// Those that opened since and are still sliding their rows out (DEV-1418).
+	@SwiftUI.State
+	private var unfoldingFolderIDs: Set<SidebarItem.ID>
+
 	@Environment(\.sidebarDragPreview)
 	private var dragPreview
 
@@ -227,6 +231,7 @@ public struct BrowserSidebar: View {
 		self._lingeringRevealedIDs = .init(initialValue: [])
 		self._openFolderIDs = .init(initialValue: SidebarTreeRow.expandedFolderIDs(in: savedItems + unpinnedTabs))
 		self._foldingFolderIDs = .init(initialValue: [])
+		self._unfoldingFolderIDs = .init(initialValue: [])
 	}
 
 	public var body: some View {
@@ -274,7 +279,7 @@ public struct BrowserSidebar: View {
 					.onDisappear { newTabFrame = .zero }
 					.padding(.bottom, BrowserMetrics.Row.spacing)
 
-					ForEach(SidebarTreeRow.flatten(unpinnedTabs, revealing: revealedIDs, folding: folding)) { row in
+					ForEach(SidebarTreeRow.flatten(unpinnedTabs, revealing: revealedIDs, folding: folding, unfolding: unfolding)) { row in
 						shownRow(row, measured: measuresRows)
 					}
 				}
@@ -325,8 +330,9 @@ public struct BrowserSidebar: View {
 
 					// A folder open again stops folding, so closing it once more starts its wait over.
 					foldingFolderIDs = foldingFolderIDs.subtracting(new).union(old.subtracting(new))
+					unfoldingFolderIDs = unfoldingFolderIDs.intersection(new).union(new.subtracting(old))
 				}
-				.task(id: foldingFolderIDs) { await endFolding() }
+				.task(id: [foldingFolderIDs, unfoldingFolderIDs]) { await endFolding() }
 				.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { listWidth = $0 }
 				.onKeyPress(
 					keys: [.upArrow, .downArrow, .leftArrow, .rightArrow],
@@ -752,8 +758,10 @@ public struct BrowserSidebar: View {
 	/// The rows the saved section draws: those a person sees, and while a folder closes, the rows it
 	/// is folding away (DEV-1249).
 	private var shownSavedRows: [SidebarTreeRow] {
-		guard isExpanded, !folding.isEmpty else { return visibleSavedRows }
-		return SidebarTreeRow.flatten(savedItems, revealing: revealedIDs, folding: folding)
+		let folding = folding
+		let unfolding = unfolding
+		guard isExpanded, !(folding.isEmpty && unfolding.isEmpty) else { return visibleSavedRows }
+		return SidebarTreeRow.flatten(savedItems, revealing: revealedIDs, folding: folding, unfolding: unfolding)
 	}
 
 	/// Folders that may be closing: those open at the last change, which a change that closes them
@@ -761,6 +769,15 @@ public struct BrowserSidebar: View {
 	private var folding: Set<SidebarItem.ID> {
 		guard rowMotion, !reduceMotion else { return [] }
 		return openFolderIDs.union(foldingFolderIDs)
+	}
+
+	/// Folders that may be opening: those open now that weren't at the last change, which the
+	/// change that opens them finds here, and those sliding their rows out since (DEV-1418).
+	private var unfolding: Set<SidebarItem.ID> {
+		guard rowMotion, !reduceMotion else { return [] }
+		return SidebarTreeRow.expandedFolderIDs(in: savedItems + unpinnedTabs)
+			.subtracting(openFolderIDs)
+			.union(unfoldingFolderIDs)
 	}
 
 	/// A row as the list draws it. A lazy stack lays out only the rows it lists: a row it no
@@ -786,19 +803,20 @@ public struct BrowserSidebar: View {
 
 			// The space below it, which folds with it.
 			.padding(.bottom, BrowserMetrics.Row.spacing)
-			.modifier(SidebarRowReveal(progress: row.isFolded ? 0 : 1))
+			.modifier(SidebarRowReveal(progress: row.isFolded ? 0 : 1, block: row.block))
 			.allowsHitTesting(!row.isFolded)
 
 			// Out of keyboard focus and its keys too, which hit testing doesn't cover.
 			.disabled(row.isFolded)
 			.accessibilityHidden(row.isFolded)
-			.transition(.sidebarRow(isEnabled: rowMotion))
+			.transition(.sidebarRow(isEnabled: rowMotion, block: row.block))
 	}
 
 	/// Drops a closed folder's folded rows once its spring has settled, at once: they have no
-	/// height left to lose.
+	/// height left to lose. An opened folder's rows are in place by then and stand on their own
+	/// again.
 	private func endFolding() async {
-		guard !foldingFolderIDs.isEmpty else { return }
+		guard !(foldingFolderIDs.isEmpty && unfoldingFolderIDs.isEmpty) else { return }
 		do {
 			try await Task.sleep(for: SidebarRowMotion.foldDuration)
 		} catch {
@@ -808,6 +826,7 @@ public struct BrowserSidebar: View {
 		transaction.disablesAnimations = true
 		withTransaction(transaction) {
 			foldingFolderIDs = []
+			unfoldingFolderIDs = []
 		}
 	}
 

@@ -234,8 +234,13 @@ private struct SidebarRowMotionModifier: ViewModifier {
 extension AnyTransition {
 	/// A sidebar row coming or going: with `SidebarRowMotion` on, its height opens or closes while
 	/// it slides from under the row above it; off, the fade rows always had.
-	internal static func sidebarRow(isEnabled: Bool) -> AnyTransition {
-		isEnabled ? AnyTransition(SidebarRowTransition()) : .opacity
+	///
+	/// - Parameter block: the row's place among a folder's rows opening together, if it has one.
+	internal static func sidebarRow(
+		isEnabled: Bool,
+		block: SidebarRowBlock? = nil
+	) -> AnyTransition {
+		isEnabled ? AnyTransition(SidebarRowTransition(block: block)) : .opacity
 	}
 
 	/// A Favorite coming or going: with `SidebarRowMotion` on, it grows from its cell's center as
@@ -247,36 +252,83 @@ extension AnyTransition {
 
 /// A row coming in or going out: `SidebarRowReveal` at 0 off screen and 1 in place.
 internal struct SidebarRowTransition: Transition {
+	internal let block: SidebarRowBlock?
+
+	internal init(block: SidebarRowBlock? = nil) {
+		self.block = block
+	}
+
 	internal func body(
 		content: Content,
 		phase: TransitionPhase
 	) -> some View {
-		content.modifier(SidebarRowReveal(progress: phase.isIdentity ? 1 : 0))
+		content.modifier(SidebarRowReveal(progress: phase.isIdentity ? 1 : 0, block: block))
+	}
+}
+
+/// A row's place among the rows of a folder that open or close together (DEV-1418).
+///
+/// Each row revealing by its own share showed only its bottom edge first: the space under it and
+/// its margin, so five rows opening left their room empty for the first third of the spring and
+/// then came in over two frames. Together they open as one sheet sliding down from under the
+/// folder: the last row comes out first, whole, and the rows above follow it. The sheet is as
+/// tall as the rows' shares added up were, so the rows below move as they did.
+internal struct SidebarRowBlock: Hashable, Sendable {
+	/// The row's place among them, from 0 at the top.
+	internal var index: Int
+
+	/// How many rows open or close together.
+	internal var count: Int
+
+	internal init(
+		index: Int,
+		count: Int
+	) {
+		self.index = index
+		self.count = count
+	}
+
+	/// How much of the row is out, from 0 to 1, when the rows together are `progress` out.
+	internal func share(at progress: CGFloat) -> CGFloat {
+		let below: CGFloat = CGFloat(count - 1 - index)
+		return min(max(progress * CGFloat(count) - below, 0), 1)
 	}
 }
 
 /// A row `progress` of the way in: that share of its height tall, its content's bottom at the
 /// bottom, so it slides down from under the row above as it opens and up under it as it closes.
 /// The rows below follow its height, so they make room and close up on the same spring.
+///
+/// A row of a folder opening or closing takes its share of the folder's `progress` instead, as
+/// `SidebarRowBlock` works it out.
 internal struct SidebarRowReveal: ViewModifier, Animatable {
 	internal var progress: CGFloat
+	internal var block: SidebarRowBlock?
 
 	internal nonisolated var animatableData: CGFloat {
 		get { progress }
 		set { progress = newValue }
 	}
 
-	internal init(progress: CGFloat) {
+	internal init(
+		progress: CGFloat,
+		block: SidebarRowBlock? = nil
+	) {
 		self.progress = progress
+		self.block = block
 	}
 
+	/// How much of the row is out.
+	internal nonisolated var shown: CGFloat { block?.share(at: progress) ?? progress }
+
 	internal func body(content: Content) -> some View {
-		SidebarRowRevealLayout(progress: progress) { content }
+		let shown: CGFloat = shown
+		SidebarRowRevealLayout(progress: shown) { content }
 
 			// The content above the row's top while it opens is hidden; in place, nothing is
 			// clipped, so a selected row's shadow and a focus ring still show.
-			.clipShape(SidebarRowRevealClip(isClipping: progress < 1))
-			.opacity(min(max(progress * 2, 0), 1))
+			.clipShape(SidebarRowRevealClip(isClipping: shown < 1))
+			.opacity(min(max(shown * 2, 0), 1))
 	}
 }
 
