@@ -707,6 +707,10 @@ public enum BrowserMetrics {
 			public static let cornerRadius: CGFloat = size / 2.8
 
 			public static let spacing: CGFloat = 10
+
+			/// The first button's distance below the card's top edge: half a step of the column,
+			/// a button and its gap (DEV-1424; a whole step, 46, from 25 Nov 2026).
+			public static let topInset: CGFloat = (size + spacing) / 2
 			public static let symbolSize: CGFloat = 14
 			public static let hintDelay: Duration = .milliseconds(500)
 			public static let hintSpacing: CGFloat = 8
