@@ -104185,6 +104185,1470 @@
         }
       }
     },
+    "automation.preset.title": {
+      "comment": "Settings › Advanced › Local assistants: the header of the section that chooses what agents may do.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Berechtigungsvorgaben"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permission presets"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preajustes de permisos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Préréglages d’autorisations"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "権限のプリセット"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zestawy uprawnień"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Наборы разрешений"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Набори дозволів"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "权限预设"
+          }
+        }
+      }
+    },
+    "automation.preset.allProfiles": {
+      "comment": "Settings › Advanced › Local assistants, Permission presets: the row that chooses the preset every profile uses unless it has its own.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Profile"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All profiles"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos los perfiles"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tous les profils"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべてのプロファイル"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wszystkie profile"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все профили"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Усі профілі"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有用户场景"
+          }
+        }
+      }
+    },
+    "automation.preset.footer": {
+      "comment": "Settings › Advanced › Local assistants, Permission presets: the note under the section. From Settings, Extensive and Full are the names in the preset menus.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clients mit der Vorgabe „Aus Einstellungen“ erhalten die Vorgabe der Profile, die sie erreichen können, und bei mehreren die vorsichtigste. Jede Vorgabe fragt vor dem Bezahlen, Senden, Posten oder Löschen auf einer Website und vor jedem Datei-Upload. „Umfassend“ und „Vollständig“ schließen Skripte und Protokolle ein, solange der Entwicklermodus aktiviert ist."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clients set to From Settings get the preset of the profiles they can reach, and the most careful one when they reach several. Every preset asks before paying, sending, posting or deleting on a website, and before each file upload. Extensive and Full include scripts and logs while developer mode is on."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los clientes con el preajuste “Según Ajustes” reciben el de los perfiles a los que pueden acceder, y el más prudente cuando acceden a varios. Todos los preajustes preguntan antes de pagar, enviar, publicar o eliminar en un sitio web, y antes de cada subida de archivos. “Amplio” y “Completo” incluyen scripts y registros mientras el modo de desarrollador está activado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les clients réglés sur « Selon les Réglages » reçoivent le préréglage des profils qu’ils peuvent atteindre, et le plus prudent lorsqu’ils en atteignent plusieurs. Chaque préréglage demande avant de payer, d’envoyer, de publier ou de supprimer sur un site web, et avant chaque import de fichier. « Étendu » et « Complet » incluent les scripts et les journaux tant que le mode développeur est activé."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「設定に従う」に設定されたクライアントには、アクセスできるプロファイルのプリセットが適用され、複数のプロファイルにアクセスできる場合は最も慎重なプリセットが適用されます。どのプリセットでも、ウェブサイトでの支払い、送信、投稿、削除の前と、ファイルをアップロードするたびに確認します。「広範囲」と「フル」には、デベロッパモードがオンの間、スクリプトとログが含まれます。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klienci z ustawieniem „Z Ustawień” dostają zestaw przypisany profilom, do których mają dostęp, a gdy mają dostęp do kilku, najostrożniejszy z nich. Każdy zestaw pyta przed płatnością, wysłaniem, publikacją lub usunięciem w witrynie oraz przed każdym wysłaniem pliku. „Rozszerzony” i „Pełny” obejmują skrypty i dzienniki, gdy tryb dewelopera jest włączony."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Клиенты с набором «Из настроек» получают набор, выбранный для доступных им профилей, а если профилей несколько, то самый осторожный из них. Любой набор спрашивает перед оплатой, отправкой, публикацией или удалением на сайте и перед каждой загрузкой файла на сайт. «Расширенный» и «Полный» включают скрипты и журналы, пока включен режим разработчика."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Клієнти з набором «З параметрів» отримують набір, вибраний для доступних їм профілів, а якщо профілів кілька, то найобережніший із них. Будь-який набір питає перед оплатою, надсиланням, публікацією чи видаленням на вебсайті та перед кожним передаванням файлу. «Розширений» і «Повний» включають скрипти та журнали, доки ввімкнено режим розробника."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设为“跟随设置”的客户端会采用其可访问的用户场景的预设；可访问多个用户场景时，采用其中最谨慎的预设。每种预设在网站上付款、发送、发布或删除之前，以及每次上传文件之前，都会询问。开发者模式开启时，“广泛”和“完全”包含脚本和日志。"
+          }
+        }
+      }
+    },
+    "automation.preset.useForAll": {
+      "comment": "Settings › Advanced › Local assistants, Permission presets: a button that puts every client on the presets.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorgaben für alle Clients verwenden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use presets for all clients"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar preajustes en todos los clientes"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utiliser les préréglages pour tous les clients"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべてのクライアントにプリセットを使用"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Użyj zestawów dla wszystkich klientów"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использовать наборы для всех клиентов"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Використовувати набори для всіх клієнтів"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对所有客户端使用预设"
+          }
+        }
+      }
+    },
+    "automation.preset.useForAllDetail": {
+      "comment": "Settings › Advanced › Local assistants, Permission presets: what the Use presets for all clients button does.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ersetzt manuell festgelegten Zugriff durch die Vorgaben."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replaces access set by hand with the presets."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sustituye el acceso configurado a mano por los preajustes."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remplace l’accès défini à la main par les préréglages."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手動で設定したアクセスをプリセットに置き換えます。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zastępuje dostęp ustawiony ręcznie zestawami."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заменяет доступ, настроенный вручную, наборами."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Замінює доступ, налаштований вручну, наборами."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用预设替换手动设定的访问权限。"
+          }
+        }
+      }
+    },
+    "automation.preset.clientRow": {
+      "comment": "Settings › Advanced › Local assistants: the row in a client's access that chooses its preset.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorgabe"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preset"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preajuste"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Préréglage"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プリセット"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zestaw"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Набор"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Набір"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预设"
+          }
+        }
+      }
+    },
+    "automation.preset.profileSection": {
+      "comment": "Settings › Profiles › a profile: the header of the section about AI agents that connect to Arx.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agents"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agents"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agentes"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agents"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エージェント"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agenci"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенти"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "智能体"
+          }
+        }
+      }
+    },
+    "automation.preset.profileRow": {
+      "comment": "Settings › Profiles › a profile, Agents: the row that chooses what agents may do in this profile.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Berechtigungsvorgabe"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permission preset"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preajuste de permisos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Préréglage d’autorisations"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "権限のプリセット"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zestaw uprawnień"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Набор разрешений"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Набір дозволів"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "权限预设"
+          }
+        }
+      }
+    },
+    "automation.preset.profileFooter": {
+      "comment": "Settings › Profiles › a profile, Agents: the note under the section. From Settings is a menu item in Settings › Advanced › Local assistants.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was Agents mit der Vorgabe „Aus Einstellungen“ in diesem Profil tun dürfen. Ein Agent, der mehrere Profile erreicht, erhält die vorsichtigste ihrer Vorgaben."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What agents set to From Settings may do in this profile. An agent that reaches several profiles gets the most careful of their presets."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo que pueden hacer en este perfil los agentes con el preajuste “Según Ajustes”. Un agente que accede a varios perfiles recibe el más prudente de sus preajustes."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce que les agents réglés sur « Selon les Réglages » peuvent faire dans ce profil. Un agent qui atteint plusieurs profils reçoit le plus prudent de leurs préréglages."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「設定に従う」に設定されたエージェントがこのプロファイルでできることです。複数のプロファイルにアクセスできるエージェントには、その中で最も慎重なプリセットが適用されます。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Co agenci z ustawieniem „Z Ustawień” mogą robić w tym profilu. Agent mający dostęp do kilku profili dostaje najostrożniejszy z ich zestawów."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что могут делать в этом профиле агенты с набором «Из настроек». Агент, которому доступно несколько профилей, получает самый осторожный из их наборов."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Що можуть робити в цьому профілі агенти з набором «З параметрів». Агент, якому доступно кілька профілів, отримує найобережніший із їхніх наборів."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设为“跟随设置”的智能体在此用户场景中可以执行的操作。可访问多个用户场景的智能体会采用其中最谨慎的预设。"
+          }
+        }
+      }
+    },
+    "automation.preset.sameAsAllProfiles": {
+      "comment": "Settings › Profiles › a profile, Agents: the menu item that uses the preset chosen for all profiles. %@ is that preset's name, such as Standard.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wie alle Profile (%@)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Same as all profiles (%@)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Igual que todos los perfiles (%@)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comme tous les profils (%@)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべてのプロファイルと同じ（%@）"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jak wszystkie profile (%@)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как для всех профилей (%@)"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Як для всіх профілів (%@)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "与所有用户场景相同（%@）"
+          }
+        }
+      }
+    },
+    "automation.preset.name.readOnly": {
+      "comment": "An agent permission preset's name, in the preset menus.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur lesen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read only"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo lectura"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lecture seule"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "読み取りのみ"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tylko odczyt"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только чтение"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лише читання"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只读"
+          }
+        }
+      }
+    },
+    "automation.preset.name.askFirst": {
+      "comment": "An agent permission preset's name, in the preset menus: the agent may act, and asks before every change.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erst fragen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask first"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preguntar antes"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demander d’abord"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "事前に確認"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Najpierw pytaj"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сначала спрашивать"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спершу питати"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先询问"
+          }
+        }
+      }
+    },
+    "automation.preset.name.standard": {
+      "comment": "An agent permission preset's name, in the preset menus: the default.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standard"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standard"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estándar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standard"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "標準"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standardowy"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стандартный"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стандартний"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标准"
+          }
+        }
+      }
+    },
+    "automation.preset.name.extensive": {
+      "comment": "An agent permission preset's name, in the preset menus: wider access than Standard.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Umfassend"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extensive"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Amplio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Étendu"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "広範囲"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rozszerzony"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Расширенный"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Розширений"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "广泛"
+          }
+        }
+      }
+    },
+    "automation.preset.name.full": {
+      "comment": "An agent permission preset's name, in the preset menus: the widest access.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vollständig"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Completo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Complet"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フル"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pełny"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Полный"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повний"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完全"
+          }
+        }
+      }
+    },
+    "automation.preset.name.custom": {
+      "comment": "Settings › Advanced › Local assistants: shown in a client's preset menu when its access was set by hand and equals no preset.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eigene"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personalizado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personnalisé"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "カスタム"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Własny"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Свой"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Власний"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自定"
+          }
+        }
+      }
+    },
+    "automation.preset.name.fromSettings": {
+      "comment": "Settings › Advanced › Local assistants: the item in a client's preset menu that makes it use the presets chosen in Settings.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus Einstellungen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From Settings"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Según Ajustes"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selon les Réglages"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定に従う"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Z Ustawień"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Из настроек"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "З параметрів"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跟随设置"
+          }
+        }
+      }
+    },
+    "automation.preset.detail.readOnly": {
+      "comment": "Under a preset row: what an agent may do with the Read only preset.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liest Seiten und nimmt Bildschirmfotos auf. Ändert nichts, daher gibt es nichts freizugeben."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reads pages and takes screenshots. Changes nothing, so there is nothing to approve."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lee páginas y hace capturas de pantalla. No cambia nada, así que no hay nada que aprobar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lit les pages et prend des captures d’écran. Ne modifie rien, il n’y a donc rien à approuver."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ページを読み取り、スクリーンショットを撮ります。何も変更しないため、承認は不要です。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odczytuje strony i robi zrzuty ekranu. Niczego nie zmienia, więc nie ma czego zatwierdzać."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Читает страницы и делает снимки экрана. Ничего не меняет, поэтому подтверждать нечего."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Читає сторінки й робить знімки екрана. Нічого не змінює, тож підтверджувати нічого."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "读取网页并截屏。不做任何更改，因此无需批准。"
+          }
+        }
+      }
+    },
+    "automation.preset.detail.askFirst": {
+      "comment": "Under a preset row: what an agent may do with the Ask first preset, and when it asks.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liest Seiten, interagiert mit ihnen, ordnet Tabs an, lädt Dateien und meldet sich an. Fragt vor jeder Änderung."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reads pages, acts on them, organizes tabs, downloads and signs in. Asks before every change."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lee páginas, actúa en ellas, organiza pestañas, descarga e inicia sesión. Pregunta antes de cada cambio."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lit les pages, agit dessus, organise les onglets, télécharge et se connecte. Demande avant chaque modification."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ページを読み取って操作し、タブを整理し、ダウンロードやサインインを行います。変更のたびに事前に確認します。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odczytuje strony, działa na nich, porządkuje karty, pobiera pliki i loguje się. Pyta przed każdą zmianą."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Читает страницы, действует на них, упорядочивает вкладки, работает с загрузками и выполняет вход. Спрашивает перед каждым изменением."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Читає сторінки, діє на них, упорядковує вкладки, викачує файли та виконує вхід. Питає перед кожною зміною."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "读取网页、在网页上操作、整理标签页、下载和登录。每次更改前都会询问。"
+          }
+        }
+      }
+    },
+    "automation.preset.detail.standard": {
+      "comment": "Under a preset row: what an agent may do with the Standard preset, and when it asks.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liest Seiten, interagiert mit ihnen, ordnet Tabs an, lädt Dateien und meldet sich an. Fragt vor dem Schließen oder Entfernen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reads pages, acts on them, organizes tabs, downloads and signs in. Asks before closing or removing."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lee páginas, actúa en ellas, organiza pestañas, descarga e inicia sesión. Pregunta antes de cerrar o eliminar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lit les pages, agit dessus, organise les onglets, télécharge et se connecte. Demande avant de fermer ou de supprimer."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ページを読み取って操作し、タブを整理し、ダウンロードやサインインを行います。閉じる前と削除する前に確認します。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odczytuje strony, działa na nich, porządkuje karty, pobiera pliki i loguje się. Pyta przed zamknięciem lub usunięciem."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Читает страницы, действует на них, упорядочивает вкладки, работает с загрузками и выполняет вход. Спрашивает перед закрытием или удалением."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Читає сторінки, діє на них, упорядковує вкладки, викачує файли та виконує вхід. Питає перед закриванням чи вилученням."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "读取网页、在网页上操作、整理标签页、下载和登录。关闭或移除前会询问。"
+          }
+        }
+      }
+    },
+    "automation.preset.detail.extensive": {
+      "comment": "Under a preset row: what an agent may do with the Extensive preset, and when it asks. Standard is another preset's name.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wie „Standard“, dazu Verlauf, Einstellungen, Profile und Räume sowie Datei-Uploads. Fragt vor dem Schließen oder Entfernen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standard, plus history, settings, profiles and spaces, and file uploads. Asks before closing or removing."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Como “Estándar”, más historial, ajustes, perfiles y secciones, y subida de archivos. Pregunta antes de cerrar o eliminar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "« Standard », plus l’historique, les réglages, les profils et les sections, et l’import de fichiers. Demande avant de fermer ou de supprimer."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「標準」に加えて、履歴、設定、プロファイル、スペース、ファイルのアップロードを使用できます。閉じる前と削除する前に確認します。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Standardowy” oraz historia, ustawienia, profile i strefy, a także wysyłanie plików. Pyta przed zamknięciem lub usunięciem."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Стандартный», а также история, настройки, профили и разделы, загрузка файлов на сайты. Спрашивает перед закрытием или удалением."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Стандартний», а також історія, параметри, профілі й розділи та передавання файлів. Питає перед закриванням чи вилученням."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在“标准”的基础上，增加历史记录、设置、用户场景和分区，以及文件上传。关闭或移除前会询问。"
+          }
+        }
+      }
+    },
+    "automation.preset.detail.full": {
+      "comment": "Under a preset row: what an agent may do with the Full preset. Extensive is another preset's name.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles aus „Umfassend“, ohne Nachfrage vor dem Schließen oder Entfernen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything in Extensive, without asking before closing or removing."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todo lo de “Amplio”, sin preguntar antes de cerrar o eliminar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout ce qu’inclut « Étendu », sans demander avant de fermer ou de supprimer."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「広範囲」のすべてを、閉じる前や削除する前に確認せずに行います。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wszystko z zestawu „Rozszerzony”, bez pytania przed zamknięciem lub usunięciem."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все из набора «Расширенный», без вопросов перед закрытием или удалением."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Усе з набору «Розширений», без запитів перед закриванням чи вилученням."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包含“广泛”的全部内容，关闭或移除前不询问。"
+          }
+        }
+      }
+    },
+    "automation.preset.detail.custom": {
+      "comment": "Settings › Advanced › Local assistants: under a client's preset row when its access equals no preset; the switches are below the row.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zugriff unten manuell festgelegt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Access set by hand below."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acceso configurado a mano más abajo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accès défini à la main ci-dessous."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アクセスは下で手動で設定されています。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostęp ustawiony ręcznie poniżej."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Доступ настроен вручную ниже."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Доступ налаштовано вручну нижче."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "访问权限已在下方手动设定。"
+          }
+        }
+      }
+    },
+    "automation.preset.detail.noScope": {
+      "comment": "Settings › Advanced › Local assistants: under a client's preset row when it follows the presets but may reach no profile, space or tab yet. Permitted context is the row above it.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch kein Zugriff. Wähle oben einen zulässigen Kontext."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No access yet. Choose a permitted context above."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún sin acceso. Elige arriba un contexto permitido."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun accès pour l’instant. Choisissez un contexte autorisé ci-dessus."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "まだアクセスできません。上で許可されたコンテキストを選択してください。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie ma jeszcze dostępu. Wybierz dozwolony kontekst powyżej."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Доступа пока нет. Выберите разрешенный контекст выше."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Доступу ще немає. Виберіть дозволений контекст вище."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚无访问权限。请在上方选取获准的上下文。"
+          }
+        }
+      }
+    },
     "automation.readNote": {
       "extractionState": "manual",
       "generatesSymbol": false,

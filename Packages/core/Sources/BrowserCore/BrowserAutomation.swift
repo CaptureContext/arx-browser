@@ -18,6 +18,12 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 	/// How long an agent's tab may sit unused before it's tidied (DEV-1022).
 	public var agentTabCleanup: AgentTabCleanup
 
+	/// The preset for all profiles (DEV-1421), which clients that follow the presets hold.
+	public var preset: AutomationPreset
+
+	/// The profiles that have a preset of their own.
+	public var profilePresets: [AutomationProfilePreset]
+
 	public init(
 		isEnabled: Bool = false,
 		clients: [AutomationClient] = [],
@@ -25,7 +31,9 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 		authenticationTransitionID: UUID? = nil,
 		agentSignInSites: [AgentSignInSite] = [],
 		assistantClients: [AssistantAutomationClient] = [],
-		agentTabCleanup: AgentTabCleanup = .default
+		agentTabCleanup: AgentTabCleanup = .default,
+		preset: AutomationPreset = .default,
+		profilePresets: [AutomationProfilePreset] = []
 	) {
 		self.isEnabled = isEnabled
 		self.clients = clients
@@ -34,6 +42,8 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 		self.agentSignInSites = agentSignInSites
 		self.assistantClients = assistantClients
 		self.agentTabCleanup = agentTabCleanup
+		self.preset = preset
+		self.profilePresets = profilePresets
 	}
 
 	public init(from decoder: any Decoder) throws {
@@ -46,13 +56,28 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 			agentSignInSites: try values.decodeIfPresent([AgentSignInSite].self, forKey: .agentSignInSites) ?? [],
 			assistantClients: try values.decodeIfPresent([AssistantAutomationClient].self, forKey: .assistantClients) ?? [],
 			// An unknown value, from a later version, falls back to the default.
-			agentTabCleanup: (try? values.decodeIfPresent(AgentTabCleanup.self, forKey: .agentTabCleanup)) ?? .default
+			agentTabCleanup: (try? values.decodeIfPresent(AgentTabCleanup.self, forKey: .agentTabCleanup)) ?? .default,
+
+			// A preset this version doesn't know is never read as a wider one: all profiles fall
+			// back to the default, and a profile's own falls back to the one for all profiles.
+			preset: (try? values.decodeIfPresent(AutomationPreset.self, forKey: .preset)) ?? .default,
+			profilePresets: (try? values.decodeIfPresent([LossyProfilePreset].self, forKey: .profilePresets))?
+				.compactMap(\.value) ?? []
 		)
 	}
 
 	private enum CodingKeys: String, CodingKey {
 		case isEnabled, clients, authenticationLockID, authenticationTransitionID, agentSignInSites, assistantClients
-		case agentTabCleanup
+		case agentTabCleanup, preset, profilePresets
+	}
+
+	/// A profile's preset that decodes to nothing when this version doesn't know it.
+	private struct LossyProfilePreset: Decodable {
+		fileprivate var value: AutomationProfilePreset?
+
+		fileprivate init(from decoder: any Decoder) throws {
+			self.value = try? AutomationProfilePreset(from: decoder)
+		}
 	}
 
 	/// The client of the profile's built-in assistant, while it's still registered.
@@ -78,6 +103,9 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 			preferences.clients[index].capabilities.removeAll()
 			preferences.clients[index].approvalPolicy = .alwaysAsk
 			preferences.clients[index].allowsFocusedTab = false
+
+			// Nor may a preset give them back: the client holds nothing until the person chooses.
+			preferences.clients[index].followsPresets = false
 			preferences.clients[index].mutationGrantUntil = nil
 			preferences.clients[index].grantRevision = makeID()
 		}
@@ -110,6 +138,11 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 		guard
 			assistantClients.count <= 32,
 			Set(assistantClients.map(\.profileID)).count == assistantClients.count
+		else { throw AutomationFailure.invalidRequest }
+
+		guard
+			profilePresets.count <= 256,
+			Set(profilePresets.map(\.profileID)).count == profilePresets.count
 		else { throw AutomationFailure.invalidRequest }
 
 		guard
@@ -146,6 +179,12 @@ public struct AutomationClient: Codable, Equatable, Identifiable, Sendable {
 	/// until the user resumes the client in Settings. The grant itself is kept.
 	public var isPaused: Bool
 
+	/// Whether `capabilities` and `approvalPolicy` come from the presets in Settings (DEV-1421):
+	/// the most careful preset among the profiles `scopes` reach, kept current as the presets,
+	/// the scopes or developer mode change. Off for a hand-made grant, which nothing but the
+	/// person changes; every client saved before presets is one.
+	public var followsPresets: Bool
+
 	public init(
 		id: UUID,
 		name: String,
@@ -156,7 +195,8 @@ public struct AutomationClient: Codable, Equatable, Identifiable, Sendable {
 		allowsFocusedTab: Bool = false,
 		mutationGrantUntil: Date? = nil,
 		grantRevision: UUID,
-		isPaused: Bool = false
+		isPaused: Bool = false,
+		followsPresets: Bool = false
 	) {
 		self.id = id
 		self.name = name
@@ -168,6 +208,7 @@ public struct AutomationClient: Codable, Equatable, Identifiable, Sendable {
 		self.mutationGrantUntil = mutationGrantUntil
 		self.grantRevision = grantRevision
 		self.isPaused = isPaused
+		self.followsPresets = followsPresets
 	}
 
 	public init(
@@ -234,7 +275,8 @@ public struct AutomationClient: Codable, Equatable, Identifiable, Sendable {
 			allowsFocusedTab: try values.decodeIfPresent(Bool.self, forKey: .allowsFocusedTab) ?? false,
 			mutationGrantUntil: try values.decodeIfPresent(Date.self, forKey: .mutationGrantUntil),
 			grantRevision: try values.decode(UUID.self, forKey: .grantRevision),
-			isPaused: try values.decodeIfPresent(Bool.self, forKey: .isPaused) ?? false
+			isPaused: try values.decodeIfPresent(Bool.self, forKey: .isPaused) ?? false,
+			followsPresets: try values.decodeIfPresent(Bool.self, forKey: .followsPresets) ?? false
 		)
 	}
 
@@ -252,6 +294,9 @@ public struct AutomationClient: Codable, Equatable, Identifiable, Sendable {
 
 		// Written only while paused, so saved grants of running clients stay as they were.
 		if isPaused { try values.encode(isPaused, forKey: .isPaused) }
+
+		// Written only for a client that follows the presets, so a hand-made grant stays as saved.
+		if followsPresets { try values.encode(followsPresets, forKey: .followsPresets) }
 	}
 
 	public var allowsRead: Bool {
@@ -330,7 +375,7 @@ public struct AutomationClient: Codable, Equatable, Identifiable, Sendable {
 
 	private enum CodingKeys: String, CodingKey {
 		case id, name, credentialDigest, scopes, capabilities, approvalPolicy, allowsFocusedTab
-		case mutationGrantUntil, grantRevision, isPaused
+		case mutationGrantUntil, grantRevision, isPaused, followsPresets
 	}
 
 	private enum LegacyCodingKeys: String, CodingKey {

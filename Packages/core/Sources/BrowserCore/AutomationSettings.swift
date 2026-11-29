@@ -395,6 +395,11 @@ public enum AutomationPreferenceKey: String, Codable, CaseIterable, Comparable, 
 	public static let protectedNames: Set<String> = [
 		"developerModeEnabled",
 		"automation",
+
+		// Agent permission presets (DEV-1421): the person's own security decision.
+		"preset",
+		"profilePresets",
+		"followsPresets",
 		"mcp",
 		"onboarding",
 		"migrationLedger",

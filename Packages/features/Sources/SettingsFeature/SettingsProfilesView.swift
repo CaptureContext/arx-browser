@@ -301,6 +301,7 @@ internal struct SettingsProfileView: View {
 			SettingsDownloadsView(store: store.scope(state: \.profileData, action: \.profileData), profile: profile)
 			SettingsHistoryView(store: store.scope(state: \.profileData, action: \.profileData), profile: profile)
 			dataSection(profile)
+			SettingsProfileAgentsSection(profile: profile)
 			spacesSection(profile)
 		}
 	}

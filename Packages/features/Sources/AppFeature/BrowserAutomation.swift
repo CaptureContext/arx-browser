@@ -231,6 +231,10 @@ internal struct BrowserAutomation {
 
 				let id = uuid()
 				let revision = uuid()
+
+				// A new client follows the presets (DEV-1421), and holds nothing until it has a scope.
+				// A headless run's own client takes its grant from the command line instead.
+				let followsPresets = !state.automation.isUnattended
 				return .run { [control] send in
 					do {
 						let credential = try control.credential()
@@ -238,7 +242,9 @@ internal struct BrowserAutomation {
 							id: id,
 							name: name,
 							credentialDigest: credential.digest,
-							grantRevision: revision
+							capabilities: [],
+							grantRevision: revision,
+							followsPresets: followsPresets
 						)
 						await send(.automation(.event(.clientCreated(client, credential.token))))
 					} catch {
@@ -273,27 +279,54 @@ internal struct BrowserAutomation {
 			}
 
 			Pullback(\.automation.ui.updateClient) { state, updated in
-				let clients = state.automationPreferences.clients
-				guard let index = clients.firstIndex(where: { $0.id == updated.id })
+				update(updated, state: &state)
+			}
+
+			Pullback(\.automation.ui.preset) { state, preset in
+				guard state.automationPreferences.preset != preset else { return .none }
+				state.automationPreferences.preset = preset
+				return .merge(state.applyAgentPresets(), state.saveWorkspace())
+			}
+
+			Pullback(\.automation.ui.profilePreset) { state, value in
+				let (profileID, preset) = value
+				guard state.automationPreferences.presetOverride(for: profileID) != preset else { return .none }
+				state.automationPreferences.setPresetOverride(preset, for: profileID)
+				return .merge(state.applyAgentPresets(), state.saveWorkspace())
+			}
+
+			Pullback(\.automation.ui.clientPreset) { state, value in
+				let (id, preset) = value
+				guard var client = state.automationPreferences.clients.first(where: { $0.id == id })
 				else { return .none }
 
-				var client = updated
-				client.credentialDigest = state.automationPreferences.clients[index].credentialDigest
-				client.grantRevision = uuid()
-				client.mutationGrantUntil = state.automation.mutationGrantExpiry(
-					for: updated,
-					requested: updated.mutationGrantUntil,
-					now: now
-				)
-				var preferences = state.automationPreferences
-				preferences.clients[index] = client
-				guard (try? preferences.validate()) != nil else { return .none }
-				state.automationPreferences = preferences
+				// A named preset is applied once and the grant is then the person's own; none means
+				// following the presets in Settings.
+				if let preset {
+					let grant = preset.grant(developerMode: state.settings.general.developerModeEnabled)
+					client.capabilities = grant.capabilities
+					client.approvalPolicy = grant.approvalPolicy
+				}
+				return update(client, followsPresets: preset == nil, state: &state)
+			}
 
-				// The new grant revision fails every in-flight request and released reference
-				// at its next check. Connected sessions stay, and their helpers see the new
-				// grant on their next poll and send tools/list_changed.
-				return regrant(client.id, state: &state)
+			Pullback(\.automation.ui.followPresets) { state in
+				guard !state.automation.isUnattended else { return .none }
+
+				// The built-in assistant's clients keep their own fixed grant.
+				let assistants = Set(state.automationPreferences.assistantClients.map(\.clientID))
+				for index in state.automationPreferences.clients.indices
+				where !assistants.contains(state.automationPreferences.clients[index].id) {
+					state.automationPreferences.clients[index].followsPresets = true
+				}
+				return .merge(state.applyAgentPresets(), state.saveWorkspace())
+			}
+
+			Pullback(\.automation.event.presetGrantsChanged) { state, ids in
+				// As after any grant change: in-flight requests and released references end.
+				var effects: [Effect<Action>] = []
+				for id in ids { effects.append(regrant(id, state: &state)) }
+				return .merge(effects)
 			}
 
 			Pullback(\.automation.ui.stopClient) { state, id in
@@ -719,6 +752,56 @@ internal struct BrowserAutomation {
 			}.map(\.request.id)
 			return .merge(ids.map { .send(.automation(.event(.managementFailed($0, .engineFailed)))) })
 		}
+	}
+
+	/// Stores a client's edited grant with a new revision. A client that follows the presets
+	/// holds what they give its scopes; one whose classes or policy were changed by hand holds
+	/// the person's own grant from then on (DEV-1421).
+	///
+	/// Only the client's preset menu starts or stops following, through `followsPresets`. An
+	/// edited copy never does, so one made before the client's grant became the person's own
+	/// can't put it back on the presets.
+	private func update(
+		_ updated: AutomationClient,
+		followsPresets: Bool? = nil,
+		state: inout State
+	) -> Effect<Action> {
+		let clients = state.automationPreferences.clients
+		guard let index = clients.firstIndex(where: { $0.id == updated.id })
+		else { return .none }
+
+		var client = updated
+		let existing = clients[index]
+
+		// Changing an access class or the policy by hand makes the grant the person's own
+		// (DEV-1421). A client that follows the presets holds what they give for its scopes.
+		let isChangedByHand = client.capabilities != existing.capabilities
+		|| client.approvalPolicy != existing.approvalPolicy
+		client.followsPresets = followsPresets ?? (existing.followsPresets && !isChangedByHand)
+		if client.followsPresets {
+			let grant = state.automationPreferences.presetGrant(
+				following: client.scopes,
+				developerMode: state.settings.general.developerModeEnabled
+			)
+			client.capabilities = grant.capabilities
+			client.approvalPolicy = grant.approvalPolicy
+		}
+		client.credentialDigest = existing.credentialDigest
+		client.grantRevision = uuid()
+		client.mutationGrantUntil = state.automation.mutationGrantExpiry(
+			for: updated,
+			requested: updated.mutationGrantUntil,
+			now: now
+		)
+		var preferences = state.automationPreferences
+		preferences.clients[index] = client
+		guard (try? preferences.validate()) != nil else { return .none }
+		state.automationPreferences = preferences
+
+		// The new grant revision fails every in-flight request and released reference
+		// at its next check. Connected sessions stay, and their helpers see the new
+		// grant on their next poll and send tools/list_changed.
+		return regrant(client.id, state: &state)
 	}
 
 	private func invalidate(
@@ -1208,7 +1291,9 @@ internal struct BrowserAutomation {
 					id: id,
 					name: request.agent.title,
 					credentialDigest: credential.digest,
-					grantRevision: revision
+					capabilities: [],
+					grantRevision: revision,
+					followsPresets: true
 				)
 				await send(.automation(.event(.agentSetupClientCreated(client, credential.token, request))))
 			} catch {
