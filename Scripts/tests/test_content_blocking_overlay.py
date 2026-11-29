@@ -1,5 +1,6 @@
 """Content blocking (DEV-884): Arx's script in uBlock, its settings and list registry."""
 
+import hashlib
 from pathlib import Path
 import shutil
 import subprocess
@@ -8,6 +9,8 @@ import unittest
 
 from Scripts.engine import content_blocking_overlay
 from Scripts.engine.config import PACKAGE
+
+VERSION = content_blocking_overlay.ARX_UNBREAK_VERSION
 
 
 def upstream_patches():
@@ -70,8 +73,16 @@ class ContentBlockingOverlayTests(unittest.TestCase):
             self.assertEqual(build.count('"assets/arx/unbreak.txt",'), 1)
             self.assertEqual(build.count('"js/arx.js",'), 1)
         self.assertIn("'assets/arx/unbreak.txt'", content_blocking_overlay.ARX_SCRIPT)
-        self.assertIn(f"const ARX_LIST_VERSION = {content_blocking_overlay.ARX_UNBREAK_VERSION};",
+        self.assertIn(f"const ARX_LIST_VERSION = '{content_blocking_overlay.ARX_UNBREAK_VERSION}';",
                       content_blocking_overlay.ARX_SCRIPT)
+
+    def test_the_unbreak_list_version_follows_its_text(self):
+        version = content_blocking_overlay.ARX_UNBREAK_VERSION
+        self.assertRegex(version, r"^[0-9a-f]{12}$")
+        self.assertEqual(version, hashlib.sha256(
+            content_blocking_overlay.ARX_UNBREAK.encode()).hexdigest()[:12])
+        self.assertNotEqual(version, hashlib.sha256(
+            (content_blocking_overlay.ARX_UNBREAK + "||example.com^\n").encode()).hexdigest()[:12])
 
     def test_a_tree_prepared_before_the_unbreak_list_gets_its_input_once(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -223,7 +234,7 @@ class ContentBlockingOverlayTests(unittest.TestCase):
         # Turning cookie banners off keeps every other list.
         self.assertIn(["select", {"toSelect": ["ublock-filters", "easylist", "arx-unbreak"]}], calls)
         self.assertEqual(whitelist[2], ["dashboard.example"])
-        self.assertEqual(result["applied"], {"cookieBanners": False, "trustedSites": [], "arxUnbreak": 1})
+        self.assertEqual(result["applied"], {"cookieBanners": False, "trustedSites": [], "arxUnbreak": VERSION})
         self.assertGreaterEqual(result["changed"], 3)
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
@@ -237,7 +248,7 @@ class ContentBlockingOverlayTests(unittest.TestCase):
     def test_a_directive_the_dashboard_already_had_stays(self):
         result = self.run_script("owned")
         self.assertEqual(result["whitelist"], [["dashboard.example"], ["dashboard.example"]])
-        self.assertEqual(result["applied"], {"cookieBanners": False, "trustedSites": [], "arxUnbreak": 1})
+        self.assertEqual(result["applied"], {"cookieBanners": False, "trustedSites": [], "arxUnbreak": VERSION})
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_a_late_instance_still_removes_what_another_one_added(self):
@@ -284,7 +295,7 @@ class ContentBlockingOverlayTests(unittest.TestCase):
         result = self.run_script("phishing")
         self.assertEqual(result["calls"], [["select", {"toSelect": ["curben-phishing"], "merge": True}], ["load"]])
         self.assertEqual(result["applied"], {"cookieBanners": False, "trustedSites": [], "phishingList": True,
-                                             "arxUnbreak": 1})
+                                             "arxUnbreak": VERSION})
         self.assertEqual(result["later"], [])
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
@@ -295,7 +306,7 @@ class ContentBlockingOverlayTests(unittest.TestCase):
                                               "arx-unbreak"])
         self.assertEqual(result["calls"], [])
         self.assertEqual(result["applied"], {"cookieBanners": False, "trustedSites": [], "phishingList": True,
-                                             "arxUnbreak": 1})
+                                             "arxUnbreak": VERSION})
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_a_stored_cookie_setting_decides_the_first_selection(self):
@@ -322,7 +333,7 @@ class ContentBlockingOverlayTests(unittest.TestCase):
     def test_a_profile_with_lists_selects_the_unbreak_list_once(self):
         result = self.run_script("arx-list")
         self.assertEqual(result["calls"], [["select", {"toSelect": ["arx-unbreak"], "merge": True}], ["load"]])
-        self.assertEqual(result["applied"]["arxUnbreak"], 1)
+        self.assertEqual(result["applied"]["arxUnbreak"], VERSION)
         # Turned off in the dashboard, it stays off through a settings change and a restart.
         self.assertEqual(result["later"], [])
 
@@ -330,7 +341,7 @@ class ContentBlockingOverlayTests(unittest.TestCase):
     def test_a_changed_unbreak_list_replaces_the_cached_copy(self):
         result = self.run_script("arx-list-refresh")
         self.assertEqual(result["calls"], [["remove", "arx-unbreak"], ["load"]])
-        self.assertEqual(result["applied"]["arxUnbreak"], 1)
+        self.assertEqual(result["applied"]["arxUnbreak"], VERSION)
         # Not selected: nothing to refresh, and it isn't selected again.
         self.assertEqual(result["deselected"], [])
 

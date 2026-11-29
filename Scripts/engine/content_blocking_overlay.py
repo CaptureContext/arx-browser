@@ -55,10 +55,12 @@ This overlay adds `js/arx.js` to uBlock and loads it from its background page.
    in its cache and only reloads bundled files when its own version changes,
    which Arx's builds don't do, so `ARX_UNBREAK_VERSION` (stored in
    `arxContentBlockingApplied.arxUnbreak`) purges the cached copy when the
-   list changes. Bump it with every change to `ARX_UNBREAK`.
+   list changes. It is a digest of `ARX_UNBREAK`, so it changes with the list.
 
 If an anchor changes, the build stops.
 """
+import hashlib
+
 from .overlay import replace_once
 
 BACKGROUND = "third_party/ublock/background.html"
@@ -88,10 +90,6 @@ ARX_LIST_INPUT = '''        "js/arx.js",  # Arx (DEV-884)
 
 UNBREAK = "third_party/ublock/assets/arx/unbreak.txt"
 
-# Bump with every change to ARX_UNBREAK: profiles that have the list purge their
-# cached copy and load this one (see the module docstring, item 5).
-ARX_UNBREAK_VERSION = 1
-
 # Each fix names the breakage and why it isn't fixed upstream yet. Prefer a
 # `redirect-rule`: it applies only where another list already blocks the
 # request, and answers it locally, so nothing more reaches the site.
@@ -108,6 +106,11 @@ ARX_UNBREAK = """! Title: Arx – Unbreak
 ! Not reported upstream as of 29 Nov 2026.
 ||figma.com/api/figment-proxy/$xhr,redirect-rule=noop.txt
 """
+
+# A digest of the list, so it changes whenever the list does: profiles that have
+# the list purge their cached copy and load this one (see the module docstring,
+# item 5).
+ARX_UNBREAK_VERSION = hashlib.sha256(ARX_UNBREAK.encode()).hexdigest()[:12]
 
 START = '<script src="js/start.js" type="module"></script>\n'
 
@@ -197,7 +200,7 @@ const PHISHING_LIST = 'curben-phishing';
 // uBlock from counting it among the registry's defaults, which a registry
 // change would deselect. Arx selects it itself.
 const ARX_LIST = 'arx-unbreak';
-const ARX_LIST_VERSION = __ARX_UNBREAK_VERSION__;
+const ARX_LIST_VERSION = '__ARX_UNBREAK_VERSION__';
 const ARX_LIST_ENTRY = {
     content: 'filters',
     group: 'default',
