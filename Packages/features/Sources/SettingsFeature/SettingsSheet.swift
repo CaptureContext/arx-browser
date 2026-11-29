@@ -1,8 +1,7 @@
 import AppUI
 import SwiftUI
 
-/// The container every Settings sheet shares, such as Air Traffic Control, Search Shortcuts and
-/// Local assistants (MCP): AppUI's header bar on top (DEV-782, DEV-790), with the icon of the pane
+/// The container a Settings sheet can share, such as Preview Settings: AppUI's header bar on top (DEV-782, DEV-790), with the icon of the pane
 /// it opens from, the title over the trail that led there, optional trailing controls, such as a
 /// search that expands into a wide field, and last, on its own, a rounded-square raised Close
 /// tile; then the content, scrolling edge to edge under the bar, where Arx's progressive edge

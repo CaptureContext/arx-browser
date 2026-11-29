@@ -222,7 +222,7 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
 		case .featureFlags: "flag"
 		case .acknowledgments: "heart"
 		case .agentClients: "person.2"
-		case .agentClient: "app.connected.to.app.below"
+		case .agentClient: "app.connected.to.app.below.fill"
 		}
 	}
 }
