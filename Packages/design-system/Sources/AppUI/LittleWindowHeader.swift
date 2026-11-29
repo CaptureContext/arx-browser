@@ -19,8 +19,9 @@ public struct LittleWindowHeader<
 		/// Page PiP: Return to Tab, which moves the page back to its source. Close, which closes the
 		/// window and its tab (DEV-1345), sits at the header's trailing corner instead: the more
 		/// final action takes the less handy place, and Return to Tab keeps the corner a person
-		/// reaches for first.
-		case returnToTab(() -> Void, close: (() -> Void)? = nil)
+		/// reaches for first. Minimize, which closes the window and leaves the page in its tab
+		/// without showing it, sits just before Close (Max, 29 November).
+		case returnToTab(() -> Void, minimize: (() -> Void)? = nil, close: (() -> Void)? = nil)
 	}
 
 	/// The history buttons after the leading control.
@@ -104,6 +105,7 @@ public struct LittleWindowHeader<
 			.frame(minWidth: BrowserMetrics.LittleArx.addressMinimumWidth, maxWidth: .infinity)
 			.layoutPriority(1)
 			accessory
+			trailingMinimize
 			trailingClose
 		}
 		.font(.system(size: 12, weight: .medium))
@@ -127,7 +129,7 @@ public struct LittleWindowHeader<
 				)
 				.padding(.leading, BrowserMetrics.LittleArx.windowControlsInset)
 
-		case let .returnToTab(action, _):
+		case let .returnToTab(action, _, _):
 			// Media PiP's own return symbol, as a square icon button (DEV-1105).
 			Button(action: action) {
 				Image(systemName: "pip.exit").font(.system(size: 13, weight: .semibold))
@@ -139,11 +141,27 @@ public struct LittleWindowHeader<
 		}
 	}
 
+	/// Page PiP's Minimize, between the URL bar and Close (Max, 29 November): the window closes
+	/// and the page goes back to its tab, which stays where it is, unselected. The symbol is
+	/// Media PiP's Minimize.
+	@ViewBuilder
+	private var trailingMinimize: some View {
+		if case let .returnToTab(_, minimize?, _) = leading {
+			Button(action: minimize) {
+				Image(systemName: "minus").font(.system(size: 13, weight: .semibold))
+			}
+			.buttonStyle(BrowserToolbarButtonStyle())
+			.help(String.localized(.appUI.pagePicture.minimize))
+			.accessibilityLabel(String.localized(.appUI.pagePicture.minimize))
+			.accessibilityIdentifier("page-picture-minimize")
+		}
+	}
+
 	/// Page PiP's Close at the header's trailing corner (DEV-1345). Its label says Close Tab, so
 	/// it isn't taken for closing Picture in Picture alone.
 	@ViewBuilder
 	private var trailingClose: some View {
-		if case let .returnToTab(_, close?) = leading {
+		if case let .returnToTab(_, _, close?) = leading {
 			Button(action: close) {
 				Image(systemName: "xmark").font(.system(size: 13, weight: .semibold))
 			}
@@ -329,6 +347,7 @@ public struct PagePictureInPictureHeader<ProfilePicker: View, DragArea: View>: V
 	private let url: URL?
 	private let isLoading: Bool
 	private let onReturnToTab: () -> Void
+	private let onMinimize: (() -> Void)?
 	private let onCloseTab: (() -> Void)?
 	private let onBack: (() -> Void)?
 	private let onForward: (() -> Void)?
@@ -340,6 +359,8 @@ public struct PagePictureInPictureHeader<ProfilePicker: View, DragArea: View>: V
 	private let dragArea: DragArea
 
 	/// - Parameters:
+	///   - onMinimize: Closes the window and leaves the page in its tab, without showing the tab;
+	///     `nil` shows no Minimize.
 	///   - onCloseTab: Closes the window and its tab (DEV-1345); `nil` shows no Close.
 	///   - onBack: `nil` while there's nowhere to go back to, which hides Back.
 	///   - onForward: `nil` while there's nowhere to go forward to, which hides Forward.
@@ -350,6 +371,7 @@ public struct PagePictureInPictureHeader<ProfilePicker: View, DragArea: View>: V
 		url: URL?,
 		isLoading: Bool,
 		onReturnToTab: @escaping () -> Void,
+		onMinimize: (() -> Void)? = nil,
 		onCloseTab: (() -> Void)? = nil,
 		onBack: (() -> Void)?,
 		onForward: (() -> Void)?,
@@ -363,6 +385,7 @@ public struct PagePictureInPictureHeader<ProfilePicker: View, DragArea: View>: V
 		self.url = url
 		self.isLoading = isLoading
 		self.onReturnToTab = onReturnToTab
+		self.onMinimize = onMinimize
 		self.onCloseTab = onCloseTab
 		self.onBack = onBack
 		self.onForward = onForward
@@ -376,7 +399,7 @@ public struct PagePictureInPictureHeader<ProfilePicker: View, DragArea: View>: V
 
 	public var body: some View {
 		LittleWindowHeader(
-			leading: .returnToTab(onReturnToTab, close: onCloseTab),
+			leading: .returnToTab(onReturnToTab, minimize: onMinimize, close: onCloseTab),
 			url: url,
 			isLoading: isLoading,
 			history: .backAndForward(back: onBack, forward: onForward),

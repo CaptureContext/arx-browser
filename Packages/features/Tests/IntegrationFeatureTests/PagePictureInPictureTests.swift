@@ -801,6 +801,40 @@ internal struct PagePictureInPictureTests {
 		await store.skipReceivedActions()
 	}
 
+	// MARK: - Minimize (Max, 29 November)
+
+	/// Minimize closes the window and gives the page back to its tab, which stays where it is:
+	/// still open, not selected, its window not brought forward, and the page not told to stop.
+	@Test
+	internal func minimizeReturnsThePageWithoutShowingItsTab() async throws {
+		var state = fixture()
+		let shown = state.workspace.tabs[0].id
+		let floating = state.workspace.tabs[1].id
+		state.pagePictureInPicture = .init(tabID: floating, windowID: state.main.id, phase: .open)
+		let selectedBefore = state.main.sidebar.selectedTab?.id
+		let focusedBefore = state.focusedWindowID
+		let focusRequestsBefore = state.mediaSourceFocusRequest
+		let commands = LockIsolated<[BrowserEngineClient.Command]>([])
+		let store = makeStore(state, released: .init([]), commands: commands)
+
+		await store.send(.pictureInPicture(.ui(.closePagePictureInPicture(focusesTab: false)))) {
+			$0.pagePictureInPicture?.phase = .returning(focusesTab: false)
+		}
+		await store.send(.pictureInPicture(.event(.pagePictureInPictureClosed(floating)))) {
+			$0.pagePictureInPicture = nil
+		}
+		await store.finish()
+
+		#expect(store.state.workspace.tabs[id: floating] != nil)
+		#expect(store.state.main.sidebar.organization.tabs[id: floating] != nil)
+		expectNoDifference(store.state.main.sidebar.selectedTab?.id, selectedBefore)
+		expectNoDifference(store.state.main.viewer.item.tab?.id, shown)
+		expectNoDifference(store.state.focusedWindowID, focusedBefore)
+		expectNoDifference(store.state.mediaSourceFocusRequest, focusRequestsBefore)
+		expectNoDifference(commands.value, [])
+		#expect(store.state.media.tabsFloatingElsewhere.isEmpty)
+	}
+
 	// MARK: - WebKit pages (DEV-1182)
 
 	/// ⌥⌘P floats a WebKit page as it does a Chromium one: its window lets go of it, the header

@@ -122,14 +122,13 @@ class PipOverlayTests(unittest.TestCase):
 
     def test_controls_are_bare_symbols_over_scrims(self):
         # DEV-1295, Figma's "Scrim" variant: no glass behind the buttons or the
-        # time, Chromium's scrims behind everything, close alone top left.
+        # time, Chromium's scrims behind everything.
         views = "".join(after for relative, _, after in pip_overlay.patches() if relative == pip_overlay.VIEWS)
         self.assertNotIn("arx_progress_backing_", views)
         self.assertEqual(views.count("ArxGlass(hang_up_button_"), 1)
         # The definition and the hang-up button: nothing else is glass.
         self.assertEqual(views.count("ArxGlass("), 2)
         self.assertIn("controls_top_scrim_view_->SetBounds(0, 0, width, kArxTopScrim);", views)
-        self.assertIn("minimize_button_->SetVisible(false);", views)
         self.assertIn("CreateRoundedRectBackground(kArxLive", views)
         header = "".join(after for relative, _, after in pip_overlay.patches() if relative == pip_overlay.VIEWS_H)
         self.assertNotIn("arx_progress_backing_", header)
@@ -147,6 +146,22 @@ class PipOverlayTests(unittest.TestCase):
         self.assertIn('#include "ui/views/controls/highlight_path_generator.h"', views)
         # A tree patched with DEV-1295's controls gets them put back first.
         self.assertIn((pip_overlay.VIEWS, pip_overlay.CONTROLS_ANCHOR, pip_overlay.CONTROLS_DEV1295), pip_overlay.PREVIOUS)
+
+    def test_return_mute_and_captions_lead_and_minimize_and_close_trail(self):
+        # Max, 29 November: Back to Tab, mute and captions top left; Minimize,
+        # then Close in the top right corner. Minimize is Chromium's own button.
+        views = "".join(after for relative, _, after in pip_overlay.patches() if relative == pip_overlay.VIEWS)
+        self.assertNotIn("minimize_button_->SetVisible", views)
+        self.assertIn("int left_x = kArxMargin;", views)
+        self.assertLess(views.index("back_to_tab_button_, toggle_mute_button_, live_caption_button_}) {\n"
+                                    "    if (!view || !view->GetVisible()) {\n      continue;\n    }\n"
+                                    "    ArxPlace(view, left_x"),
+                        views.index("ArxPlace(close_controls_view_, width - kArxMargin - kArxSmall"))
+        self.assertIn("ArxPlace(minimize_button_, width - kArxMargin - 2 * kArxSmall - kArxGap", views)
+        self.assertIn("{live_caption_button_->bounds().x(), kArxMargin + kArxSmall + kArxGap}", views)
+        # A tree patched with the round highlights' layout gets it put back first.
+        self.assertIn((pip_overlay.VIEWS, pip_overlay.CONTROLS_ANCHOR, pip_overlay.CONTROLS_ROUND_HIGHLIGHT),
+                      pip_overlay.PREVIOUS)
 
     def test_the_scrubber_knob_is_a_circle_on_the_bar(self):
         progress = "".join(after for relative, _, after in pip_overlay.patches() if relative == pip_overlay.MEDIA_PROGRESS)

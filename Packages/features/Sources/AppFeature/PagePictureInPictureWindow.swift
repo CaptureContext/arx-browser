@@ -14,10 +14,10 @@ import _ComposableArchitecture
 /// takes clicks and the keyboard without bringing Arx's other windows forward.
 @MainActor
 internal final class PagePictureInPicturePanel: NSPanel, PagePictureInPictureMoving {
-	/// The header and a page of at least 300 × 156: the header's controls, Return to Tab, Back,
-	/// Forward and the URL bar with its profile and actions, need 258 points.
+	/// The header and a page of at least 334 × 156: the header's controls, Return to Tab, Back,
+	/// Forward, the URL bar with its profile and actions, Minimize and Close, need 332 points.
 	internal static let minimumSize: NSSize = .init(
-		width: 300,
+		width: 334,
 		height: 156 + BrowserMetrics.LittleArx.toolbarHeight + BrowserMetrics.LittleArx.pageInset
 	)
 	internal static let defaultSize: NSSize = .init(
@@ -156,6 +156,8 @@ internal struct PagePictureInPictureContent: View {
 			spaces: PagePictureInPictureSpacesFeatureFlag.isOn() ? store.state.pagePictureInPictureSpaces() : nil,
 			onSelectSpace: { store.send(.pictureInPicture(.ui(.pagePictureInPictureMoveToSpace($0)))) },
 			onReturnToTab: { store.send(.pictureInPicture(.ui(.closePagePictureInPicture(focusesTab: true)))) },
+			// The page goes back to its tab, which isn't shown (Max, 29 November).
+			onMinimize: { store.send(.pictureInPicture(.ui(.closePagePictureInPicture(focusesTab: false)))) },
 			onCloseTab: { store.send(.pictureInPicture(.ui(.closePagePictureInPictureTab))) },
 			onBack: navigation.canGoBack ? { store.send(.pictureInPicture(.ui(.pagePictureInPictureBack))) } : nil,
 			onForward: navigation.canGoForward ? { store.send(.pictureInPicture(.ui(.pagePictureInPictureForward))) } : nil,
@@ -233,6 +235,9 @@ internal struct PagePictureInPictureView: View {
 	internal var onSelectSpace: (Space.ID) -> Void = { _ in }
 	internal let onReturnToTab: () -> Void
 
+	/// Closes the window and leaves the page in its tab, without showing the tab.
+	internal var onMinimize: (() -> Void)? = nil
+
 	/// Closes the window and its tab (DEV-1345).
 	internal var onCloseTab: (() -> Void)? = nil
 	internal let onBack: (() -> Void)?
@@ -299,6 +304,7 @@ extension PagePictureInPictureView {
 			url: url,
 			isLoading: isLoading,
 			onReturnToTab: onReturnToTab,
+			onMinimize: onMinimize,
 			onCloseTab: onCloseTab,
 			onBack: onBack,
 			onForward: onForward,
