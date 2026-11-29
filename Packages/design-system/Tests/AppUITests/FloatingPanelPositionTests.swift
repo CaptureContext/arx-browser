@@ -225,6 +225,99 @@ internal struct MovableFloatingPanelMoveTests {
 		#expect(traced.isEmpty, "\(traced)")
 	}
 
+	/// DEV-1407: a press on the handle moves the panel in the app's own loop. After every step of
+	/// the drag the panel has moved by exactly what the pointer has since the press, none of its
+	/// content is evaluated for it, and a press that stays inside the drag threshold moves nothing.
+	/// With the press handed to AppKit's window drag, nothing here moves.
+	@Test
+	internal func aDragOnTheHandleKeepsThePanelUnderThePointer() throws {
+		let evaluations = Evaluations()
+		let host = NSHostingView(rootView: FloatingPanelChrome(
+			isMovable: true,
+			content: AnyView(CountedContent(evaluations: evaluations).frame(width: 240, height: 120))
+		))
+		let size = host.fittingSize
+		host.frame = CGRect(origin: .zero, size: size)
+
+		// Never shown: the window only gives the handle somewhere to be pressed.
+		let start = CGPoint(x: -10_000, y: -10_000)
+		let window = NSWindow(
+			contentRect: .init(origin: start, size: size),
+			styleMask: [.borderless],
+			backing: .buffered,
+			defer: false
+		)
+		window.isReleasedWhenClosed = false
+		window.contentView = host
+		defer { window.close() }
+		settle(host)
+
+		let handle = try #require(Self.dragView(in: host))
+		let inWindow = handle.convert(CGPoint(x: handle.bounds.midX, y: handle.bounds.midY), to: nil)
+		let press = try #require(NSEvent.mouseEvent(
+			with: .leftMouseDown,
+			location: inWindow,
+			modifierFlags: [],
+			timestamp: 0,
+			windowNumber: window.windowNumber,
+			context: nil,
+			eventNumber: 0,
+			clickCount: 1,
+			pressure: 1
+		))
+		let pressed = window.convertPoint(toScreen: inWindow)
+
+		// What the pointer has moved by at each step: a wide sweep, back and forth, as in the recording.
+		let offsets: [CGVector] = (1...60).map { step in
+			.init(dx: CGFloat(step) * 9 - CGFloat(step % 7) * 20, dy: CGFloat(step % 11) * 30 - CGFloat(step) * 4)
+		}
+
+		/// Where the panel stood when each next step was asked for, which is after the step before it.
+		var origins: [CGPoint] = []
+		var steps: [WindowBackgroundDragView.Step] = offsets.map {
+			.init(location: .init(x: pressed.x + $0.dx, y: pressed.y + $0.dy), isRelease: false)
+		} + [.init(location: pressed, isRelease: true)]
+		let appKitQueue = WindowBackgroundDragView.nextStep
+		WindowBackgroundDragView.nextStep = { window in
+			origins.append(window.frame.origin)
+			return steps.isEmpty ? nil : steps.removeFirst()
+		}
+		defer { WindowBackgroundDragView.nextStep = appKitQueue }
+
+		evaluations.count = 0
+		let traced = RenderTrace.recording {
+			handle.mouseDown(with: press)
+			settle(host)
+		}
+
+		#expect(origins.count == offsets.count + 1)
+		for (offset, origin) in zip(offsets, origins.dropFirst()) {
+			#expect(origin == CGPoint(x: start.x + offset.dx, y: start.y + offset.dy))
+		}
+		#expect(evaluations.count == 0)
+		#expect(traced.isEmpty, "\(traced)")
+
+		// A press that stays inside the threshold is a click: the panel keeps its place.
+		let resting = window.frame.origin
+		let nudge = WindowControlDrag.threshold - 1
+		let pressedAgain = window.convertPoint(toScreen: inWindow)
+		steps = [
+			.init(location: .init(x: pressedAgain.x + nudge, y: pressedAgain.y), isRelease: false),
+			.init(location: .init(x: pressedAgain.x + nudge, y: pressedAgain.y), isRelease: true),
+		]
+		handle.mouseDown(with: press)
+		#expect(window.frame.origin == resting)
+	}
+
+	private static func dragView(in view: NSView) -> FloatingPanelDragView? {
+		if let found = view as? FloatingPanelDragView { return found }
+
+		for subview in view.subviews {
+			if let found = dragView(in: subview) { return found }
+		}
+		return nil
+	}
+
 	private func settle(_ host: NSView) {
 		for _ in 0..<4 {
 			host.layoutSubtreeIfNeeded()
