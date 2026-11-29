@@ -34,6 +34,7 @@ internal struct PeekHostPresentation: ViewModifier {
 			}
 			.environment(\.browserSurfaceIsInteractive, peek == nil)
 			.environment(\.browserRecedingPaneID, peek.flatMap { $0.phase == .releasing ? nil : $0.source.paneID })
+			.environment(\.browserPeekBackgroundBlurRadius, backgroundBlurRadius(behind: peek))
 
 			// The tab it came from shows the peeked site's favicon in the sidebar (DEV-1224).
 			.environment(\.browserPeekedTab, peek?.peekedTab)
@@ -76,6 +77,15 @@ internal struct PeekHostPresentation: ViewModifier {
 					.frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
 				}
 			}
+	}
+
+	/// The page behind blurs further while the Peek's page loads, behind `ARX_PEEK_LOADING_BLUR`
+	/// (DEV-1424), read as it's used, so Settings turns it on and off without a relaunch.
+	private func backgroundBlurRadius(behind peek: PeekFeature.State?) -> CGFloat {
+		guard let peek, peek.isLoadingPage, FeatureFlag.peekLoadingBlur.isOn()
+		else { return BrowserMetrics.Peek.backgroundBlurRadius }
+
+		return BrowserMetrics.Peek.loadingBackgroundBlurRadius
 	}
 
 	/// Over the pane the Peek came from, so the sidebar and other split panes stay visible.

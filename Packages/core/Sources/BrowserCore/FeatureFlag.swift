@@ -204,6 +204,10 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 	/// backend (DEV-1284). Off, Send Feedback opens Report a Problem instead.
 	case feedbackForm = "ARX_FEEDBACK_FORM"
 
+	/// While a Peek's page loads, the page behind the card blurs further, and eases back once
+	/// the page has loaded or failed (DEV-1424). Off, the page behind keeps its usual blur.
+	case peekLoadingBlur = "ARX_PEEK_LOADING_BLUR"
+
 	/// The name read from the environment and user defaults.
 	public var name: String { rawValue }
 
@@ -222,12 +226,12 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 		!Self.offByDefault.contains(self)
 	}
 
-	/// Whether Arx reads it only at launch, so a change waits for a relaunch. Every flag does
-	/// for now: Live Calendar's previews read it as the window draws, which a change in Settings
-	/// doesn't redraw.
+	/// Whether Arx reads it only at launch, so a change waits for a relaunch. Nearly every flag
+	/// does for now: Live Calendar's previews read it as the window draws, which a change in
+	/// Settings doesn't redraw. Send Feedback and Peek's flags are read as they're used.
 	public var needsRelaunch: Bool {
 		switch self {
-		case .feedbackForm: false
+		case .feedbackForm, .peekLoadingBlur: false
 		case .agentTabs, .readingMode, .liveCalendar, .pagePrompts, .deviceCapture, .sqliteWorkspace, .iCloudSync, .iCloudSyncMerge,
 			.sidebarPressSelects, .scrollPocketHider, .scrollPocketAdaptive, .translate, .hideElement,
 			.collapsedFolderShowsSelection, .swipeToCreateSpace, .idleTrim, .bootstrapBackgroundPages, .spareRenderer,
@@ -251,7 +255,8 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 			.pendingSettings,
 			.independentWindows, .fairPlayInChromium, .sidebarRowPolish, .inlineButtons, .copySubmenu,
 			.settingsScrollRestore, .settingsToolbarAdd, .pagePictureInPictureAddress, .recentTabSwitcher, .returnToPreviousTab, .pinResetShake, .shiftHoverPreview, .newTabsAtTop, .sidebarRowAnimations, .pagePictureInPictureSpaces, .schemeAddresses, .windowUndo, .browserLinks,
-			.captureBeyondViewport, .extensionUpdateReview, .onboardingICloud, .customizableHomepage, .webKitSwipe, .translucentChrome, .feedbackForm: false
+			.captureBeyondViewport, .extensionUpdateReview, .onboardingICloud, .customizableHomepage, .webKitSwipe, .translucentChrome, .feedbackForm,
+			.peekLoadingBlur: false
 		}
 	}
 
@@ -276,7 +281,8 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 			.pendingSettings,
 			.independentWindows, .fairPlayInChromium, .sidebarRowPolish, .inlineButtons, .copySubmenu,
 			.settingsScrollRestore, .settingsToolbarAdd, .pagePictureInPictureAddress, .recentTabSwitcher, .returnToPreviousTab, .pinResetShake, .shiftHoverPreview, .newTabsAtTop, .sidebarRowAnimations, .pagePictureInPictureSpaces, .schemeAddresses, .windowUndo, .browserLinks,
-			.captureBeyondViewport, .extensionUpdateReview, .onboardingICloud, .customizableHomepage, .webKitSwipe, .translucentChrome, .feedbackForm: false
+			.captureBeyondViewport, .extensionUpdateReview, .onboardingICloud, .customizableHomepage, .webKitSwipe, .translucentChrome, .feedbackForm,
+			.peekLoadingBlur: false
 		}
 	}
 

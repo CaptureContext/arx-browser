@@ -659,6 +659,10 @@ private final class SurfaceHost: NSView {
 @MainActor
 private enum SurfaceBlur {
 	private static let filterName: String = "arxSurfaceBlur"
+	private static let animationKey: String = "arxSurfaceBlurRadius"
+
+	/// As AppUI's `BrowserPeekMotion.blurDuration`, which eases the SwiftUI content around the page.
+	private static let easeDuration: TimeInterval = 0.35
 
 	static func apply(
 		radius: CGFloat,
@@ -672,7 +676,22 @@ private enum SurfaceBlur {
 		guard currentRadius != radius else { return }
 
 		if radius <= 0 {
+			layer.removeAnimation(forKey: animationKey)
 			layer.filters = layer.filters?.filter { ($0 as? NSObject)?.value(forKey: "name") as? String != filterName }
+			return
+		}
+
+		// From one blur to another, as when the Peek over the page finishes loading (DEV-1424),
+		// the radius eases: the same filter, animated by the render server for that moment only.
+		if current != nil, currentRadius > 0 {
+			let keyPath = "filters.\(filterName).inputRadius"
+			let animation = CABasicAnimation(keyPath: keyPath)
+			animation.fromValue = layer.presentation()?.value(forKeyPath: keyPath) ?? currentRadius
+			animation.toValue = radius
+			animation.duration = easeDuration
+			animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+			layer.setValue(radius, forKeyPath: keyPath)
+			layer.add(animation, forKey: animationKey)
 			return
 		}
 		let filter = current ?? make()

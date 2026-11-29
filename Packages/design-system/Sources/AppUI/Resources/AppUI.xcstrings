@@ -125,6 +125,130 @@
       },
       "shouldTranslate": false
     },
+    "featureFlags.peekLoadingBlur": {
+      "comment": "Settings › Advanced › Feature Flags: the name of the ARX_PEEK_LOADING_BLUR flag.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek Loading Blur"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek Loading Blur"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek Loading Blur"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek Loading Blur"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek Loading Blur"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek Loading Blur"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek Loading Blur"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek Loading Blur"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peek Loading Blur"
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
+    "featureFlags.peekLoadingBlurDetail": {
+      "comment": "Settings › Advanced › Feature Flags: what the ARX_PEEK_LOADING_BLUR flag does.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While a Peek's page loads, the page behind the card blurs further, and eases back when the page has loaded or failed. Off, the page behind keeps its usual blur."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While a Peek's page loads, the page behind the card blurs further, and eases back when the page has loaded or failed. Off, the page behind keeps its usual blur."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While a Peek's page loads, the page behind the card blurs further, and eases back when the page has loaded or failed. Off, the page behind keeps its usual blur."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While a Peek's page loads, the page behind the card blurs further, and eases back when the page has loaded or failed. Off, the page behind keeps its usual blur."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While a Peek's page loads, the page behind the card blurs further, and eases back when the page has loaded or failed. Off, the page behind keeps its usual blur."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While a Peek's page loads, the page behind the card blurs further, and eases back when the page has loaded or failed. Off, the page behind keeps its usual blur."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While a Peek's page loads, the page behind the card blurs further, and eases back when the page has loaded or failed. Off, the page behind keeps its usual blur."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While a Peek's page loads, the page behind the card blurs further, and eases back when the page has loaded or failed. Off, the page behind keeps its usual blur."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While a Peek's page loads, the page behind the card blurs further, and eases back when the page has loaded or failed. Off, the page behind keeps its usual blur."
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
     "menu.sendFeedback": {
       "comment": "Help menu item that opens the Send Feedback card.",
       "extractionState": "manual",

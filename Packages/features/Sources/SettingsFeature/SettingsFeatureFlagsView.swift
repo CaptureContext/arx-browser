@@ -150,6 +150,7 @@ extension FeatureFlag {
 		case .webKitSwipe: String.localized(.appUI.featureFlags.webKitSwipe)
 		case .translucentChrome: String.localized(.appUI.featureFlags.translucentChrome)
 		case .feedbackForm: String.localized(.appUI.featureFlags.feedbackForm)
+		case .peekLoadingBlur: String.localized(.appUI.featureFlags.peekLoadingBlur)
 		}
 	}
 
@@ -207,6 +208,7 @@ extension FeatureFlag {
 		case .webKitSwipe: String.localized(.appUI.featureFlags.webKitSwipeDetail)
 		case .translucentChrome: String.localized(.appUI.featureFlags.translucentChromeDetail)
 		case .feedbackForm: String.localized(.appUI.featureFlags.feedbackFormDetail)
+		case .peekLoadingBlur: String.localized(.appUI.featureFlags.peekLoadingBlurDetail)
 		}
 	}
 
@@ -223,7 +225,8 @@ extension FeatureFlag {
 			.pendingSettings,
 			.independentWindows, .fairPlayInChromium, .sidebarRowPolish, .inlineButtons, .copySubmenu,
 			.settingsScrollRestore, .settingsToolbarAdd, .pagePictureInPictureAddress, .recentTabSwitcher, .returnToPreviousTab, .pinResetShake, .shiftHoverPreview, .newTabsAtTop, .sidebarRowAnimations, .pagePictureInPictureSpaces, .schemeAddresses, .windowUndo, .browserLinks,
-			.captureBeyondViewport, .extensionUpdateReview, .onboardingICloud, .customizableHomepage, .webKitSwipe, .translucentChrome, .feedbackForm: nil
+			.captureBeyondViewport, .extensionUpdateReview, .onboardingICloud, .customizableHomepage, .webKitSwipe, .translucentChrome, .feedbackForm,
+			.peekLoadingBlur: nil
 		}
 	}
 

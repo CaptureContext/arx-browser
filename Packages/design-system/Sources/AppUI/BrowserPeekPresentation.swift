@@ -7,6 +7,11 @@ extension EnvironmentValues {
 	/// The pane a Peek was opened from. It shrinks back a little and dims (DEV-1224).
 	@Entry
 	public var browserRecedingPaneID: UUID? = nil
+
+	/// How far the page behind the open Peek blurs: further while the Peek's page is loading
+	/// (DEV-1424). One blur, whose radius changes; never a second one over it.
+	@Entry
+	public var browserPeekBackgroundBlurRadius: CGFloat = BrowserMetrics.Peek.backgroundBlurRadius
 }
 
 extension View {
@@ -48,6 +53,9 @@ private struct BrowserPeekRecede: ViewModifier {
 	@Environment(\.browserRecedingPaneID)
 	private var recedingPaneID
 
+	@Environment(\.browserPeekBackgroundBlurRadius)
+	private var blurRadius
+
 	@Environment(\.accessibilityReduceMotion)
 	private var reduceMotion
 
@@ -60,12 +68,15 @@ private struct BrowserPeekRecede: ViewModifier {
 		content
 			// Blurred rather than covered (25 Nov 2026): the page stays itself, out of focus. An
 			// engine's page blurs its own layer (`browserSurfaceBlurRadius`).
-			.blur(radius: recedes ? BrowserMetrics.Peek.backgroundBlurRadius : 0)
+			.blur(radius: recedes ? blurRadius : 0)
 			.scaleEffect(recedes && !reduceMotion ? BrowserMetrics.Peek.backgroundScale : 1)
 
 			// Dimming isn't motion: it stays under Reduce Motion, as a crossfade.
 			.opacity(recedes ? BrowserMetrics.Peek.backgroundOpacity : 1)
 			.animation(reduceMotion ? BrowserPeekMotion.fade : BrowserPeekMotion.open, value: recedes)
+
+			// The blur easing back once the Peek's page has loaded isn't motion either.
+			.animation(BrowserPeekMotion.blur, value: blurRadius)
 	}
 }
 
@@ -75,6 +86,10 @@ public enum BrowserPeekMotion {
 	public static let open: Animation = .spring(duration: 0.34, bounce: 0.1)
 	public static let close: Animation = .spring(duration: 0.26, bounce: 0)
 	public static let fade: Animation = .easeOut(duration: 0.15)
+
+	/// The page behind a Peek easing from its loading blur to its usual one, and back.
+	public static let blurDuration: TimeInterval = 0.35
+	public static let blur: Animation = .easeOut(duration: blurDuration)
 }
 
 extension AnyTransition {

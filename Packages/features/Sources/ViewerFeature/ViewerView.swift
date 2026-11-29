@@ -10,6 +10,9 @@ public struct ViewerView: View {
 	@Environment(\.browserRecedingPaneID)
 	private var recedingPaneID
 
+	@Environment(\.browserPeekBackgroundBlurRadius)
+	private var peekBlurRadius
+
 	public let store: StoreOf<ViewerFeature>
 	private let surface: BrowserSurfaceClient
 	private let onOpenEmptyPane: (UUID) -> Void
@@ -184,7 +187,7 @@ public struct ViewerView: View {
 		// `browserRecedesBehindPeek` doesn't reach it.
 		.environment(
 			\.browserSurfaceBlurRadius,
-			recedingPaneID == pane.id ? BrowserMetrics.Peek.backgroundBlurRadius : 0
+			recedingPaneID == pane.id ? peekBlurRadius : 0
 		)
 		.browserRecedesBehindPeek(paneID: pane.id)
 		.browserPeekPaneBounds(pane.id)
