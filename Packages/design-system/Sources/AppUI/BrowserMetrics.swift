@@ -136,6 +136,10 @@ public enum BrowserMetrics {
 		public static let cornerRadius: CGFloat = 16
 		public static let anchorGap: CGFloat = 8
 
+		/// Between a sidebar row and the preview beside it: twice the usual gap (29 Nov 2026), so
+		/// the preview stands clear of the sidebar's edge instead of sitting flush against it.
+		public static let previewGap: CGFloat = 2 * anchorGap
+
 		/// A movable panel's grab strip along its top edge, and the capsule drawn in it (DEV-1286).
 		public static let handleHeight: CGFloat = 20
 		public static let handleWidth: CGFloat = 36

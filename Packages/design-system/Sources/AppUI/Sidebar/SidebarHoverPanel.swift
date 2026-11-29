@@ -11,8 +11,8 @@ extension View {
 	/// previews' material; content that draws its own cards, as the Library's recent downloads do, turns it off.
 	/// `keyboard` routes keys to a panel that accepts the keyboard, as a folder's search does (DEV-836).
 	/// `margin` is clear room around the content for shadows it draws itself, as the raised glass
-	/// previews do (DEV-1275): the panel then casts none, and the content still sits `anchorGap`
-	/// from the row.
+	/// previews do (DEV-1275): the panel then casts none, and the content still sits its gap from the
+	/// row: `previewGap` beside it, `anchorGap` above it.
 	/// `exclusivity` is what the window's one preview owner hears from this panel (DEV-1288): the
 	/// panel shows only if the owner lets it, and showing closes any other in the window first.
 	internal func sidebarHoverPanel(
@@ -376,7 +376,7 @@ private final class SidebarHoverPanelPresenter: SidebarHoverPreviewPresentation 
 				beside: row,
 				alignment: alignment,
 				within: visible,
-				gap: BrowserMetrics.FloatingPanel.anchorGap
+				gap: BrowserMetrics.FloatingPanel.previewGap
 			)
 
 		case .top:
