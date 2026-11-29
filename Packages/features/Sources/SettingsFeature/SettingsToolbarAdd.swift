@@ -17,7 +17,11 @@ extension EnvironmentValues {
 	/// Whether Settings' lists add from the bar, as `SettingsToolbarAdd` describes. Snapshots set
 	/// it; the app leaves it at the flag.
 	@Entry
-	internal var settingsToolbarAdd: Bool = SettingsToolbarAdd.isEnabled
+	public var settingsToolbarAdd: Bool = SettingsToolbarAdd.isEnabled
+
+	/// Whether MCP › Clients' "+" may add a client: the app's MCP server is running (DEV-1435).
+	@Entry
+	internal var settingsCanAddAgentClient: Bool = false
 }
 
 /// What a pane's or page's "+" adds.
@@ -40,6 +44,9 @@ internal enum SettingsAddTarget: CaseIterable, Equatable, Sendable {
 	/// Advanced › WebKit sites' Add Site.
 	case webKitSite
 
+	/// MCP › Clients' Add Client (DEV-1435), which the app opens.
+	case agentClient
+
 	/// A pane's own "+": only Profiles lists something on the pane itself.
 	internal init?(category: SettingsCategory) {
 		switch category {
@@ -57,7 +64,8 @@ internal enum SettingsAddTarget: CaseIterable, Equatable, Sendable {
 		case .appLinks: self = .appLink
 		case .keptLoadedSites: self = .keptLoadedSite
 		case .webKitSites: self = .webKitSite
-		case .aiCommands, .assistantFeatures, .profile, .searchShortcuts, .featureFlags, .acknowledgments, .agentClients, .agentClient:
+		case .agentClients: self = .agentClient
+		case .aiCommands, .assistantFeatures, .profile, .searchShortcuts, .featureFlags, .acknowledgments, .agentClient:
 			return nil
 		}
 	}
@@ -70,6 +78,7 @@ internal enum SettingsAddTarget: CaseIterable, Equatable, Sendable {
 		case .route: String.localized(.appUI.routing.newRoute)
 		case .appLink: String.localized(.appUI.appLinks.newHandler)
 		case .keptLoadedSite, .webKitSite: String.localized(.appUI.settings.siteForm.addTitle)
+		case .agentClient: String.localized(.appUI.automation.addClientTitle)
 		}
 	}
 
@@ -82,6 +91,7 @@ internal enum SettingsAddTarget: CaseIterable, Equatable, Sendable {
 		case .appLink: .links(.ui(.appLinks(.newHandler)))
 		case .keptLoadedSite: .advanced(.ui(.siteDraft(.new(.keptLoaded, profileID: organization.profiles.first?.id))))
 		case .webKitSite: .advanced(.ui(.siteDraft(.new(.webKit, profileID: nil))))
+		case .agentClient: .delegate(.addAgentClient)
 		}
 	}
 
@@ -90,7 +100,8 @@ internal enum SettingsAddTarget: CaseIterable, Equatable, Sendable {
 	@MainActor
 	internal func isDisabled(
 		_ store: StoreOf<SettingsFeature>,
-		organization: BrowserOrganization
+		organization: BrowserOrganization,
+		canAddAgentClient: Bool = false
 	) -> Bool {
 		switch self {
 		case .profile: store.organization.isManagingOrganization
@@ -99,6 +110,9 @@ internal enum SettingsAddTarget: CaseIterable, Equatable, Sendable {
 		case .appLink: store.links.appLinks.draft != nil
 		case .keptLoadedSite: organization.profiles.isEmpty || store.organization.isManagingOrganization
 		case .webKitSite: !store.webKitPages.isEnabled
+
+		// Only while outside agents may use Arx; the page says so under its list.
+		case .agentClient: !canAddAgentClient
 		}
 	}
 }
@@ -112,6 +126,9 @@ internal struct SettingsToolbarAddButton: View {
 
 	@Environment(\.settingsToolbarAdd)
 	private var isEnabled
+
+	@Environment(\.settingsCanAddAgentClient)
+	private var canAddAgentClient
 
 	internal init(
 		_ target: SettingsAddTarget?,
@@ -128,7 +145,7 @@ internal struct SettingsToolbarAddButton: View {
 			ArxHeaderIconButton(target.title, systemImage: "plus") {
 				store.send(target.action(organization: organization))
 			}
-			.disabled(target.isDisabled(store, organization: organization))
+			.disabled(target.isDisabled(store, organization: organization, canAddAgentClient: canAddAgentClient))
 		}
 	}
 }

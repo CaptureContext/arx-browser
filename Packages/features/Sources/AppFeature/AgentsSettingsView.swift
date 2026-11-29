@@ -20,7 +20,8 @@ extension SettingsAgents {
 			clients: AnyView(AgentClientsPage(store: store)),
 			client: { id in AnyView(AgentClientPage(store: store, clientID: id)) },
 			clientName: { id in store.automationPreferences.clients.first { $0.id == id }?.name },
-			clientCount: store.automationPreferences.clients.count
+			clientCount: store.automationPreferences.clients.count,
+			canAddClient: store.automation.socketPath != nil
 		)
 	}
 }
@@ -134,6 +135,11 @@ internal struct AgentsDetails: View {
 internal struct AgentClientsPage: View {
 	internal let store: StoreOf<AppFeature>
 
+	/// Whether Add Client is the bar's "+"; with `ARX_SETTINGS_TOOLBAR_ADD` off it's the list's
+	/// last row, as other lists' buttons come back over them.
+	@Environment(\.settingsToolbarAdd)
+	private var addsFromTheBar
+
 	internal var body: some View {
 		VStack(alignment: .leading, spacing: SettingsPaneLayout.sectionSpacing) {
 			SettingsSection(
@@ -145,7 +151,17 @@ internal struct AgentClientsPage: View {
 						}
 						.accessibilityIdentifier("automation-client-\(client.id)")
 					}
-					addClientRow
+
+					// Empty, the list says how to add one.
+					if store.automationPreferences.clients.isEmpty, addsFromTheBar {
+						Text(localized: .appUI.automation.noClients)
+							.foregroundStyle(.secondary)
+							.frame(maxWidth: .infinity, alignment: .leading)
+							.settingsGroupRow()
+					}
+					if !addsFromTheBar {
+						addClientRow
+					}
 				},
 				footer: {
 					if store.automation.socketPath == nil {
@@ -157,6 +173,14 @@ internal struct AgentClientsPage: View {
 			Text(localized: .appUI.automation.limitations)
 				.settingsSectionFooter()
 			activity
+		}
+		.sheet(
+			isPresented: Binding(
+				get: { store.automation.isAddingClient },
+				set: { if !$0 { store.send(.automation(.ui(.cancelNewClient))) } }
+			)
+		) {
+			addClientForm
 		}
 	}
 
@@ -172,28 +196,25 @@ internal struct AgentClientsPage: View {
 		}
 		.buttonStyle(.settingsGroupRow)
 		.disabled(store.automation.socketPath == nil)
-		.sheet(
-			isPresented: Binding(
-				get: { store.automation.isAddingClient },
-				set: { if !$0 { store.send(.automation(.ui(.cancelNewClient))) } }
-			)
+	}
+
+	/// Add Client's form, from the bar's "+" or the list's row.
+	private var addClientForm: some View {
+		SettingsListForm(
+			title: String.localized(.appUI.automation.addClientTitle),
+			primaryTitle: String.localized(.appUI.settings.siteForm.add),
+			isValid: canAddClient,
+			onCancel: { store.send(.automation(.ui(.cancelNewClient))) },
+			onSubmit: { store.send(.automation(.ui(.addClient))) }
 		) {
-			SettingsListForm(
-				title: String.localized(.appUI.automation.addClientTitle),
-				primaryTitle: String.localized(.appUI.settings.siteForm.add),
-				isValid: canAddClient,
-				onCancel: { store.send(.automation(.ui(.cancelNewClient))) },
-				onSubmit: { store.send(.automation(.ui(.addClient))) }
-			) {
-				SettingsTextField(
-					String.localized(.appUI.automation.clientName),
-					text: Binding(
-						get: { store.automation.newClientName },
-						set: { store.send(.automation(.ui(.clientName($0)))) }
-					),
-					prompt: String.localized(.appUI.automation.clientNameExample)
-				)
-			}
+			SettingsTextField(
+				String.localized(.appUI.automation.clientName),
+				text: Binding(
+					get: { store.automation.newClientName },
+					set: { store.send(.automation(.ui(.clientName($0)))) }
+				),
+				prompt: String.localized(.appUI.automation.clientNameExample)
+			)
 		}
 	}
 
@@ -574,11 +595,15 @@ internal struct AgentContextTree: View {
 	internal let client: AutomationClient
 
 	internal var body: some View {
+		// One row for the whole tree, so the card draws no line between profiles: their rows and
+		// indentation group them.
 		let tree: AutomationContextTree = .init(store.workspace)
-		ForEach(tree.profiles) { row in
-			profile(row)
-				.padding(.vertical, 8)
+		VStack(alignment: .leading, spacing: 8) {
+			ForEach(tree.profiles) { row in
+				profile(row)
+			}
 		}
+		.padding(.vertical, 8)
 	}
 
 	private func profile(_ row: AutomationContextTree.ProfileRow) -> some View {

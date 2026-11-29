@@ -218002,6 +218002,67 @@
           }
         }
       }
+    },
+    "automation.noClients": {
+      "comment": "MCP › Clients: the list while it is empty. + is the button on the page's top bar that adds a client.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Clients. Klicke oben auf +, um einen hinzuzufügen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No clients yet. Click + above to add one."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no hay clientes. Haz clic en + arriba para añadir uno."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun client pour l’instant. Cliquez sur + en haut pour en ajouter un."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "クライアントはまだありません。追加するには、上の＋をクリックしてください。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie ma jeszcze klientów. Kliknij + powyżej, aby dodać klienta."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Клиентов пока нет. Чтобы добавить клиент, нажмите + вверху."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Клієнтів ще немає. Щоб додати клієнт, натисніть + угорі."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有客户端。点按上方的 + 来添加。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
