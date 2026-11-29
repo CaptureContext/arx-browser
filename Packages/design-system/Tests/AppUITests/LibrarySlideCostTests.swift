@@ -22,11 +22,12 @@ import Testing
 internal struct LibrarySlideCostTests {
 	#if DEBUG
 	/// A frame of the slide renders nothing above the few views that draw it, updates none of the
-	/// pager's slid layers and never resizes the page. The first frame, where the slide leaves its
-	/// end, lays the sidebar out at the Library's width and renders only the layout above them.
+	/// pager's slid layers and, with live resize off, never resizes the page. The first frame,
+	/// where the slide leaves its end, lays the sidebar out at the Library's width and renders only
+	/// the layout above them.
 	@Test
 	internal func aFrameOfTheSlideRendersOnlyWhatMoves() {
-		let window = SlidWindow()
+		let window = SlidWindow(pageFollowsLibrary: false)
 		defer { window.close() }
 
 		let opening: SlideRun = window.slide(from: 0, to: 1, steps: 20)
@@ -48,6 +49,41 @@ internal struct LibrarySlideCostTests {
 		// icons come back on that frame, which updates the layers that hold them.
 		#expect(opening.first["SidebarSlidLayer.update"] == nil, "\(opening.first)")
 	}
+
+	/// With live resize on, the page takes a new width on every frame of the slide and none at
+	/// either end that the frames before didn't lead to, so it doesn't jump as the Library opens
+	/// or as it sets out to shut. Its far edge stays at the window's. Nothing more renders than
+	/// with it off: the page is laid out again, and only the modifiers that draw the slide run.
+	@Test
+	internal func withLiveResizeThePageFollowsEveryFrame() throws {
+		let window = SlidWindow(pageFollowsLibrary: true)
+		defer { window.close() }
+
+		let steps: Int = 20
+		let opening: SlideRun = window.slide(from: 0, to: 1, steps: steps)
+		let closing: SlideRun = window.slide(from: 1, to: 0, steps: steps)
+		for run in [opening, closing] {
+			#expect(run.middle["SidebarPager"] == nil, "\(run.middle)")
+			#expect(run.middle["BrowserSidebarLayout"] == nil, "\(run.middle)")
+			#expect(run.middle["SidebarSlidLayer.update"] == nil, "\(run.middle)")
+			#expect(run.middle["SidebarLibraryPage"] == nil, "\(run.middle)")
+			#expect(run.middle["SidebarToolbar"] == nil, "\(run.middle)")
+			#expect(run.first["SidebarPager"] == nil, "\(run.first)")
+			#expect(run.middleResizes == steps - 2, "\(run.pageWidths)")
+
+			// Each frame's change in width is about the same, the slide's two ends included.
+			let widths: [CGFloat] = [run.widthBefore] + run.pageWidths
+			let changes: [CGFloat] = zip(widths, widths.dropFirst()).map { abs($1 - $0) }
+			let step: CGFloat = try #require(changes.sorted().dropFirst(changes.count / 2).first)
+			#expect(step > 0, "\(widths)")
+			#expect(changes.allSatisfy { $0 <= step * 1.5 + 0.5 }, "\(widths)")
+
+			// The far edge stays at the window's.
+			#expect(run.pageMaxX.allSatisfy { abs($0 - run.windowWidth) < 0.5 }, "\(run.pageMaxX)")
+		}
+		#expect((opening.pageWidths.last ?? 0) < opening.widthBefore, "\(opening.pageWidths)")
+		#expect((closing.pageWidths.last ?? 0) > closing.widthBefore, "\(closing.pageWidths)")
+	}
 	#endif
 
 	/// Prints what each frame of the slide costs. Off unless `ARX_LIBRARY_SLIDE_COST` is set;
@@ -58,7 +94,24 @@ internal struct LibrarySlideCostTests {
 		let environment = ProcessInfo.processInfo.environment
 		let tabs: Int = environment["ARX_LIBRARY_SLIDE_TABS"].flatMap(Int.init) ?? 40
 		let steps: Int = environment["ARX_LIBRARY_SLIDE_STEPS"].flatMap(Int.init) ?? 30
-		let window = SlidWindow(tabs: tabs)
+		var lines: [String] = []
+		for pageFollowsLibrary in [false, true] {
+			lines += slideCost(tabs: tabs, steps: steps, pageFollowsLibrary: pageFollowsLibrary)
+		}
+		let report: String = lines.joined(separator: "\n")
+		print(report)
+		if let path = environment["ARX_LIBRARY_SLIDE_COST_OUT"] {
+			try (report + "\n").write(toFile: path, atomically: true, encoding: .utf8)
+		}
+	}
+
+	/// One window's slides, with live resize on or off, as report lines.
+	private func slideCost(
+		tabs: Int,
+		steps: Int,
+		pageFollowsLibrary: Bool
+	) -> [String] {
+		let window = SlidWindow(tabs: tabs, pageFollowsLibrary: pageFollowsLibrary)
 		defer { window.close() }
 
 		// Once to warm up, then three times each way.
@@ -70,6 +123,7 @@ internal struct LibrarySlideCostTests {
 			runs.append(("close", window.slide(from: 1, to: 0, steps: steps)))
 		}
 		var lines: [String] = []
+		let resize: String = pageFollowsLibrary ? "live" : "at-rest"
 		for name in ["open", "close"] {
 			let chosen: [SlideRun] = runs.filter { $0.name == name }.map(\.run)
 			let frames: [SlideFrame] = chosen.flatMap(\.frames)
@@ -92,8 +146,9 @@ internal struct LibrarySlideCostTests {
 				.sorted()
 				.joined(separator: " ")
 			lines.append(String(
-				format: "LIBRARY_SLIDE_COST %@ tabs=%d frames=%d instructions median=%.1fM p90=%.1fM max=%.1fM first=%.1fM | wall median=%.2fms p90=%.2fms max=%.2fms | page moves=%d resizes=%d | bodies per slide after its first frame: %@ | first frame: %@",
+				format: "LIBRARY_SLIDE_COST %@ resize=%@ tabs=%d frames=%d instructions median=%.1fM p90=%.1fM max=%.1fM first=%.1fM | wall median=%.2fms p90=%.2fms max=%.2fms | page moves=%d resizes=%d | bodies per slide after its first frame: %@ | first frame: %@",
 				name,
+				resize,
 				tabs,
 				frames.count,
 				percentile(instructions, 0.5),
@@ -110,12 +165,12 @@ internal struct LibrarySlideCostTests {
 			))
 		}
 		let idle: [Double] = window.idleFrames(count: 60).sorted()
-		lines.append(String(format: "LIBRARY_SLIDE_COST idle frame instructions median=%.1fM", idle[idle.count / 2]))
-		let report: String = lines.joined(separator: "\n")
-		print(report)
-		if let path = environment["ARX_LIBRARY_SLIDE_COST_OUT"] {
-			try (report + "\n").write(toFile: path, atomically: true, encoding: .utf8)
-		}
+		lines.append(String(
+			format: "LIBRARY_SLIDE_COST resize=%@ idle frame instructions median=%.1fM",
+			resize,
+			idle[idle.count / 2]
+		))
+		return lines
 	}
 }
 
@@ -140,13 +195,25 @@ private struct SlideRun {
 	/// (26 Nov 2026).
 	fileprivate var middleResizes: Int
 
+	/// The page's width before the slide, and after each of its frames, in points.
+	fileprivate var widthBefore: CGFloat
+	fileprivate var pageWidths: [CGFloat]
+
+	/// Where the page's far edge was after each frame, in the window, and the window's width.
+	fileprivate var pageMaxX: [CGFloat]
+	fileprivate var windowWidth: CGFloat
+
 	fileprivate init(
 		frames: [SlideFrame],
 		middle: [String: Int],
 		first: [String: Int],
 		pageMoves: Int,
 		pageResizes: Int,
-		middleResizes: Int
+		middleResizes: Int,
+		widthBefore: CGFloat,
+		pageWidths: [CGFloat],
+		pageMaxX: [CGFloat],
+		windowWidth: CGFloat
 	) {
 		self.frames = frames
 		self.middle = middle
@@ -154,6 +221,10 @@ private struct SlideRun {
 		self.pageMoves = pageMoves
 		self.pageResizes = pageResizes
 		self.middleResizes = middleResizes
+		self.widthBefore = widthBefore
+		self.pageWidths = pageWidths
+		self.pageMaxX = pageMaxX
+		self.windowWidth = windowWidth
 	}
 }
 
@@ -268,11 +339,13 @@ private final class SlideInputs {
 private struct SlidRoot: View {
 	fileprivate let inputs: SlideInputs
 	fileprivate let page: PageProbeView
+	fileprivate let pageFollowsLibrary: Bool
 
 	fileprivate var body: some View {
 		BrowserSidebarLayout(
 			isPinned: true,
 			libraryMotion: inputs.libraryMotion,
+			pageFollowsLibrary: pageFollowsLibrary,
 			width: 260
 		) {
 			SidebarPager(
@@ -324,10 +397,17 @@ private final class SlidWindow {
 	private let window: NSWindow
 	private let host: NSHostingView<SlidRoot>
 
-	fileprivate init(tabs: Int = 40) {
+	fileprivate init(
+		tabs: Int = 40,
+		pageFollowsLibrary: Bool
+	) {
 		self.inputs = .init(tabs: tabs)
 		self.page = .init()
-		self.host = NSHostingView(rootView: SlidRoot(inputs: inputs, page: page))
+		self.host = NSHostingView(rootView: SlidRoot(
+			inputs: inputs,
+			page: page,
+			pageFollowsLibrary: pageFollowsLibrary
+		))
 		host.frame = CGRect(origin: .zero, size: Self.size)
 
 		// In the window server's list, so its layers are committed, but far off every screen.
@@ -354,6 +434,9 @@ private final class SlidWindow {
 		let moves: Int = page.moves
 		let resizes: Int = page.resizes
 		var middleResizes: Int = 0
+		let widthBefore: CGFloat = page.frame.width
+		var pageWidths: [CGFloat] = []
+		var pageMaxX: [CGFloat] = []
 		var frames: [SlideFrame] = []
 		var middle: [String: Int] = [:]
 		var first: [String: Int] = [:]
@@ -375,6 +458,8 @@ private final class SlidWindow {
 			}
 			frame()
 			if step > 1, !isEnd { middleResizes += page.resizes - resizesBefore }
+			pageWidths.append(page.frame.width)
+			pageMaxX.append(page.convert(page.bounds, to: nil).maxX)
 			frames.append(.init(
 				wall: (CACurrentMediaTime() - wallStart) * 1_000,
 				instructions: threadInstructions() - instructionsStart
@@ -410,7 +495,11 @@ private final class SlidWindow {
 			first: first,
 			pageMoves: page.moves - moves,
 			pageResizes: page.resizes - resizes,
-			middleResizes: middleResizes
+			middleResizes: middleResizes,
+			widthBefore: widthBefore,
+			pageWidths: pageWidths,
+			pageMaxX: pageMaxX,
+			windowWidth: Self.size.width
 		)
 	}
 

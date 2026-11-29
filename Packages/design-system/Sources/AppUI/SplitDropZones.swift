@@ -111,8 +111,15 @@ public struct SplitDropZones: View {
 	@SwiftUI.State
 	private var hoveredEdge: SplitDropEdge?
 
+	/// Counts the page's resizes while a tab is dragged over it, which is when the zone is drawn
+	/// from its size: each one draws the zone again.
 	@SwiftUI.State
-	private var size: CGSize
+	private var dragResizes: Int
+
+	/// The page's size as it changes. A resize with no tab dragged, as on each frame of the
+	/// Library's slide with live resize on, renders nothing here.
+	@SwiftUI.State
+	private var measuredSize: UnrenderedValue<CGSize>
 
 	@Environment(\.accessibilityReduceMotion)
 	private var reduceMotion
@@ -126,7 +133,8 @@ public struct SplitDropZones: View {
 		self.refusal = refusal
 		self.onDrop = onDrop
 		self._hoveredEdge = .init(initialValue: nil)
-		self._size = .init(initialValue: .zero)
+		self._dragResizes = .init(initialValue: 0)
+		self._measuredSize = .init(initialValue: .init(.zero))
 	}
 
 	public var body: some View {
@@ -170,9 +178,19 @@ public struct SplitDropZones: View {
 					.transition(.opacity)
 			}
 		}
-		.onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+		.onGeometryChange(for: CGSize.self) { $0.size } action: { measured in
+			measuredSize.value = measured
+			if draggedTabID != nil { dragResizes &+= 1 }
+		}
 		.animation(reduceMotion ? nil : .snappy(duration: 0.16), value: hoveredEdge)
 		.animation(reduceMotion ? nil : .snappy(duration: 0.16), value: draggedTabID)
+	}
+
+	/// The page's size as last measured, current as a drag begins too. Reading the count draws the
+	/// zone again when the page resizes under a drag.
+	private var size: CGSize {
+		_ = dragResizes
+		return measuredSize.value
 	}
 
 	@ViewBuilder

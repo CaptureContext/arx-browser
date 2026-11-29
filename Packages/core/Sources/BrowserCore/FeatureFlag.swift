@@ -216,6 +216,12 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 	/// Off, that pinch is the page's own zoom, as anywhere else.
 	case peekPinchDismiss = "ARX_PEEK_PINCH_DISMISS"
 
+	/// As the Library slides open or shut beside a docked sidebar, the page narrows or widens with
+	/// it on every frame (29 Nov 2026). Off, the page slides at one size and takes its new width
+	/// once the slide ends, or as a close sets out. The pin and unpin slide resizes it at rest either
+	/// way. Read by AppUI's `PageLiveResize`.
+	case pageLiveResize = "ARX_PAGE_LIVE_RESIZE"
+
 	/// The name read from the environment and user defaults.
 	public var name: String { rawValue }
 
@@ -255,7 +261,7 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 			.pendingSettings,
 			.independentWindows, .fairPlayInChromium, .sidebarRowPolish, .inlineButtons, .copySubmenu,
 			.settingsScrollRestore, .settingsToolbarAdd, .pagePictureInPictureAddress, .recentTabSwitcher, .returnToPreviousTab, .pinResetShake, .shiftHoverPreview, .newTabsAtTop, .sidebarRowAnimations, .pagePictureInPictureSpaces, .schemeAddresses, .windowUndo, .browserLinks,
-			.captureBeyondViewport, .extensionUpdateReview, .onboardingICloud, .customizableHomepage, .webKitSwipe, .translucentChrome: true
+			.captureBeyondViewport, .extensionUpdateReview, .onboardingICloud, .customizableHomepage, .webKitSwipe, .translucentChrome, .pageLiveResize: true
 		}
 	}
 
@@ -271,7 +277,7 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 			.independentWindows, .fairPlayInChromium, .sidebarRowPolish, .inlineButtons, .copySubmenu,
 			.settingsScrollRestore, .settingsToolbarAdd, .pagePictureInPictureAddress, .recentTabSwitcher, .returnToPreviousTab, .pinResetShake, .shiftHoverPreview, .newTabsAtTop, .sidebarRowAnimations, .pagePictureInPictureSpaces, .schemeAddresses, .windowUndo, .browserLinks,
 			.captureBeyondViewport, .extensionUpdateReview, .onboardingICloud, .customizableHomepage, .webKitSwipe, .translucentChrome, .feedbackForm,
-			.peekLoadingBlur, .peekPinchExpand, .peekPinchDismiss: false
+			.peekLoadingBlur, .peekPinchExpand, .peekPinchDismiss, .pageLiveResize: false
 		}
 	}
 
@@ -297,7 +303,7 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 			.independentWindows, .fairPlayInChromium, .sidebarRowPolish, .inlineButtons, .copySubmenu,
 			.settingsScrollRestore, .settingsToolbarAdd, .pagePictureInPictureAddress, .recentTabSwitcher, .returnToPreviousTab, .pinResetShake, .shiftHoverPreview, .newTabsAtTop, .sidebarRowAnimations, .pagePictureInPictureSpaces, .schemeAddresses, .windowUndo, .browserLinks,
 			.captureBeyondViewport, .extensionUpdateReview, .onboardingICloud, .customizableHomepage, .webKitSwipe, .translucentChrome, .feedbackForm,
-			.peekLoadingBlur, .peekPinchExpand, .peekPinchDismiss: false
+			.peekLoadingBlur, .peekPinchExpand, .peekPinchDismiss, .pageLiveResize: false
 		}
 	}
 
