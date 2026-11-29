@@ -193,27 +193,33 @@ internal struct AutomationPresetTests {
 	}
 
 	@Test
-	internal func aProfilesPresetCapsAGrantSetByHand() {
-		#expect(AutomationPreset.capsHandMadeGrants)
-		var preferences = AutomationPreferences(preset: .full)
+	internal func aProfilesOwnPresetCapsAGrantSetByHand() {
+		expectNoDifference(AutomationPreset.handMadeGrantCeiling, .profilesOwnPreset)
+		var preferences = AutomationPreferences(preset: .readOnly)
 		preferences.setPresetOverride(.askFirst, for: Self.work)
 		let own = AutomationPresetGrant(capabilities: Self.acting.union([.history, .script]), approvalPolicy: .never)
 		let custom = Self.client(following: false, own, scopes: [.profile(Self.personal), .profile(Self.work)])
 
-		// Personal's Full allows all of it, script only while developer mode is on.
-		expectNoDifference(preferences.grant(of: custom, in: [Self.personal], developerMode: true), own)
-		expectNoDifference(
-			preferences.grant(of: custom, in: [Self.personal], developerMode: false).capabilities,
-			Self.acting.union([.history])
-		)
+		// Personal has no preset of its own: the one for all profiles is what followers get, not
+		// a ceiling, so a grant made by hand is what the person set.
+		expectNoDifference(preferences.handMadeCeiling(for: Self.personal), nil)
+		expectNoDifference(preferences.grant(of: custom, in: [Self.personal], developerMode: false), own)
 
-		// Work's Ask first: the classes both hold, and the more careful policy.
+		// Work's own Ask first: the classes both hold, and the more careful policy.
+		expectNoDifference(preferences.handMadeCeiling(for: Self.work), .askFirst)
 		expectNoDifference(
 			preferences.grant(of: custom, in: [Self.work], developerMode: true),
 			.init(capabilities: Self.acting, approvalPolicy: .alwaysAsk)
 		)
 
+		// What names no profile, or both, fits the careful one.
+		expectNoDifference(
+			preferences.grant(of: custom, in: [], developerMode: true),
+			.init(capabilities: Self.acting, approvalPolicy: .alwaysAsk)
+		)
+
 		// A careful grant is never widened by a wide preset.
+		preferences.setPresetOverride(.full, for: Self.personal)
 		let careful = Self.client(
 			following: false,
 			.init(capabilities: [.read], approvalPolicy: .alwaysAsk),
@@ -223,6 +229,13 @@ internal struct AutomationPresetTests {
 			preferences.grant(of: careful, in: [Self.personal], developerMode: true),
 			.init(capabilities: [.read], approvalPolicy: .alwaysAsk)
 		)
+
+		// Full's developer classes come only with developer mode, for a grant set by hand too.
+		expectNoDifference(
+			preferences.grant(of: custom, in: [Self.personal], developerMode: false).capabilities,
+			Self.acting.union([.history])
+		)
+		expectNoDifference(preferences.grant(of: custom, in: [Self.personal], developerMode: true), own)
 
 		// The stored grant stays what was set by hand, and the row names where it is capped.
 		expectNoDifference(custom.capabilities, own.capabilities)
@@ -235,10 +248,9 @@ internal struct AutomationPresetTests {
 			[]
 		)
 
-		// With no scope, the preset for all profiles is the ceiling.
-		preferences.preset = .readOnly
+		// Without a scope there is no profile to cap it, and nothing it can reach either.
 		let unscoped = Self.client(following: false, own)
-		expectNoDifference(preferences.grant(of: unscoped, in: [], developerMode: true).capabilities, Self.reading)
+		expectNoDifference(preferences.grant(of: unscoped, in: [], developerMode: true), own)
 	}
 
 	@Test
@@ -277,8 +289,9 @@ internal struct AutomationPresetTests {
 
 	@Test
 	internal func toolsAreListedWhenSomeReachedProfileAllowsThem() {
-		var preferences = AutomationPreferences(preset: .readOnly)
+		var preferences = AutomationPreferences(preset: .full)
 		preferences.setPresetOverride(.standard, for: Self.personal)
+		preferences.setPresetOverride(.readOnly, for: Self.work)
 		let own = AutomationPresetGrant(capabilities: Set(AutomationCapability.allCases), approvalPolicy: .never)
 		let custom = Self.client(following: false, own, scopes: [.profile(Self.personal), .profile(Self.work)])
 
@@ -288,6 +301,11 @@ internal struct AutomationPresetTests {
 
 		let workOnly = Self.client(following: false, own, scopes: [.profile(Self.work)])
 		expectNoDifference(Set(preferences.grantSummary(for: workOnly).capabilities), Self.reading)
+
+		// A profile with no preset of its own doesn't cap a grant set by hand, so all of it lists.
+		preferences.setPresetOverride(nil, for: Self.personal)
+		expectNoDifference(Set(preferences.grantSummary(for: custom).capabilities), own.capabilities)
+		preferences.setPresetOverride(.standard, for: Self.personal)
 
 		// A follower's stored grant is already the widest.
 		let follower = Self.client(

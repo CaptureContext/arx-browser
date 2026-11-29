@@ -105486,55 +105486,55 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Vorgabe eines Profils ist das Höchste, was ein Agent dort tun darf, unabhängig von seinem eigenen Zugriff. Agents mit der Vorgabe „Aus Einstellungen“ erhalten genau diese. Jede Vorgabe fragt vor dem Bezahlen, Senden, Posten oder Löschen auf einer Website und vor jedem Datei-Upload. „Umfassend“ und „Vollständig“ schließen Skripte und Protokolle ein, solange der Entwicklermodus aktiviert ist."
+            "value": "Agents mit der Vorgabe „Aus Einstellungen“ erhalten die Vorgabe jedes Profils. Eine Vorgabe, die in den Einstellungen eines Profils gewählt wurde, ist außerdem das Höchste, was ein Agent dort tun darf, unabhängig von seinem eigenen Zugriff. Jede Vorgabe fragt vor dem Bezahlen, Senden, Posten oder Löschen auf einer Website und vor jedem Datei-Upload. „Umfassend“ und „Vollständig“ schließen Skripte und Protokolle ein, solange der Entwicklermodus aktiviert ist."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Each profile's preset is the most an agent may do there, whatever its own access says. Agents set to From Settings get exactly that. Every preset asks before paying, sending, posting or deleting on a website, and before each file upload. Extensive and Full include scripts and logs while developer mode is on."
+            "value": "Agents set to From Settings get each profile's preset. A preset chosen in a profile's own settings is also the most any agent may do there, whatever its own access says. Every preset asks before paying, sending, posting or deleting on a website, and before each file upload. Extensive and Full include scripts and logs while developer mode is on."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El preajuste de cada perfil es lo máximo que un agente puede hacer en él, diga lo que diga su propio acceso. Los agentes con el preajuste “Según Ajustes” reciben exactamente ese. Todos los preajustes preguntan antes de pagar, enviar, publicar o eliminar en un sitio web, y antes de cada subida de archivos. “Amplio” y “Completo” incluyen scripts y registros mientras el modo de desarrollador está activado."
+            "value": "Los agentes con el preajuste “Según Ajustes” reciben el preajuste de cada perfil. Un preajuste elegido en los ajustes de un perfil es además lo máximo que cualquier agente puede hacer en él, diga lo que diga su propio acceso. Todos los preajustes preguntan antes de pagar, enviar, publicar o eliminar en un sitio web, y antes de cada subida de archivos. “Amplio” y “Completo” incluyen scripts y registros mientras el modo de desarrollador está activado."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le préréglage de chaque profil est le maximum qu’un agent peut y faire, quel que soit son propre accès. Les agents réglés sur « Selon les Réglages » reçoivent exactement ce préréglage. Chaque préréglage demande avant de payer, d’envoyer, de publier ou de supprimer sur un site web, et avant chaque import de fichier. « Étendu » et « Complet » incluent les scripts et les journaux tant que le mode développeur est activé."
+            "value": "Les agents réglés sur « Selon les Réglages » reçoivent le préréglage de chaque profil. Un préréglage choisi dans les réglages d’un profil est aussi le maximum qu’un agent peut y faire, quel que soit son propre accès. Chaque préréglage demande avant de payer, d’envoyer, de publier ou de supprimer sur un site web, et avant chaque import de fichier. « Étendu » et « Complet » incluent les scripts et les journaux tant que le mode développeur est activé."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "各プロファイルのプリセットは、エージェント自身のアクセス設定にかかわらず、そのプロファイルでエージェントに許可される上限です。「設定に従う」に設定されたエージェントには、そのプリセットがそのまま適用されます。どのプリセットでも、ウェブサイトでの支払い、送信、投稿、削除の前と、ファイルをアップロードするたびに確認します。「広範囲」と「フル」には、デベロッパモードがオンの間、スクリプトとログが含まれます。"
+            "value": "「設定に従う」に設定されたエージェントには、各プロファイルのプリセットが適用されます。プロファイル自体の設定で選んだプリセットは、エージェント自身のアクセス設定にかかわらず、そのプロファイルでエージェントに許可される上限にもなります。どのプリセットでも、ウェブサイトでの支払い、送信、投稿、削除の前と、ファイルをアップロードするたびに確認します。「広範囲」と「フル」には、デベロッパモードがオンの間、スクリプトとログが含まれます。"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zestaw każdego profilu określa maksimum tego, co agent może w nim robić, niezależnie od jego własnego dostępu. Agenci z ustawieniem „Z Ustawień” dostają dokładnie ten zestaw. Każdy zestaw pyta przed płatnością, wysłaniem, publikacją lub usunięciem w witrynie oraz przed każdym wysłaniem pliku. „Rozszerzony” i „Pełny” obejmują skrypty i dzienniki, gdy tryb dewelopera jest włączony."
+            "value": "Agenci z ustawieniem „Z Ustawień” dostają zestaw każdego profilu. Zestaw wybrany w ustawieniach profilu określa też maksimum tego, co dowolny agent może w nim robić, niezależnie od jego własnego dostępu. Każdy zestaw pyta przed płatnością, wysłaniem, publikacją lub usunięciem w witrynie oraz przed każdym wysłaniem pliku. „Rozszerzony” i „Pełny” obejmują skrypty i dzienniki, gdy tryb dewelopera jest włączony."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Набор профиля задает предел того, что агент может в нем делать, каким бы ни был его собственный доступ. Агенты с набором «Из настроек» получают именно этот набор. Любой набор спрашивает перед оплатой, отправкой, публикацией или удалением на сайте и перед каждой загрузкой файла на сайт. «Расширенный» и «Полный» включают скрипты и журналы, пока включен режим разработчика."
+            "value": "Агенты с набором «Из настроек» получают набор каждого профиля. Набор, выбранный в настройках самого профиля, также задает предел того, что любой агент может в нем делать, каким бы ни был его собственный доступ. Любой набор спрашивает перед оплатой, отправкой, публикацией или удалением на сайте и перед каждой загрузкой файла на сайт. «Расширенный» и «Полный» включают скрипты и журналы, пока включен режим разработчика."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Набір профілю визначає межу того, що агент може в ньому робити, хоч би яким був його власний доступ. Агенти з набором «З параметрів» отримують саме цей набір. Будь-який набір питає перед оплатою, надсиланням, публікацією чи видаленням на вебсайті та перед кожним передаванням файлу. «Розширений» і «Повний» включають скрипти та журнали, доки ввімкнено режим розробника."
+            "value": "Агенти з набором «З параметрів» отримують набір кожного профілю. Набір, вибраний у параметрах самого профілю, також визначає межу того, що будь-який агент може в ньому робити, хоч би яким був його власний доступ. Будь-який набір питає перед оплатою, надсиланням, публікацією чи видаленням на вебсайті та перед кожним передаванням файлу. «Розширений» і «Повний» включають скрипти та журнали, доки ввімкнено режим розробника."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "每个用户场景的预设是智能体在其中可执行操作的上限，无论智能体自身的访问权限如何。设为“跟随设置”的智能体会完全采用该预设。每种预设在网站上付款、发送、发布或删除之前，以及每次上传文件之前，都会询问。开发者模式开启时，“广泛”和“完全”包含脚本和日志。"
+            "value": "设为“跟随设置”的智能体会采用每个用户场景的预设。在用户场景自身的设置中选定的预设，同时也是任何智能体在其中可执行操作的上限，无论智能体自身的访问权限如何。每种预设在网站上付款、发送、发布或删除之前，以及每次上传文件之前，都会询问。开发者模式开启时，“广泛”和“完全”包含脚本和日志。"
           }
         }
       }
@@ -105852,55 +105852,55 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das Höchste, was ein Agent in diesem Profil tun darf. Agents mit der Vorgabe „Aus Einstellungen“ erhalten genau das."
+            "value": "Was Agents mit der Vorgabe „Aus Einstellungen“ in diesem Profil erhalten. Eine hier gewählte Vorgabe ist außerdem das Höchste, was ein Agent in diesem Profil tun darf, unabhängig von seinem eigenen Zugriff."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The most any agent may do in this profile. Agents set to From Settings get exactly this."
+            "value": "What agents set to From Settings get in this profile. A preset chosen here is also the most any agent may do in it, whatever its own access says."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lo máximo que cualquier agente puede hacer en este perfil. Los agentes con el preajuste “Según Ajustes” reciben exactamente eso."
+            "value": "Lo que reciben en este perfil los agentes con el preajuste “Según Ajustes”. Un preajuste elegido aquí es además lo máximo que cualquier agente puede hacer en él, diga lo que diga su propio acceso."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le maximum qu’un agent peut faire dans ce profil. Les agents réglés sur « Selon les Réglages » reçoivent exactement cela."
+            "value": "Ce que reçoivent dans ce profil les agents réglés sur « Selon les Réglages ». Un préréglage choisi ici est aussi le maximum qu’un agent peut y faire, quel que soit son propre accès."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このプロファイルでエージェントに許可される上限です。「設定に従う」に設定されたエージェントには、このプリセットがそのまま適用されます。"
+            "value": "「設定に従う」に設定されたエージェントに、このプロファイルで適用されるプリセットです。ここで選んだプリセットは、エージェント自身のアクセス設定にかかわらず、このプロファイルでエージェントに許可される上限にもなります。"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Maksimum tego, co dowolny agent może robić w tym profilu. Agenci z ustawieniem „Z Ustawień” dostają dokładnie to."
+            "value": "To, co w tym profilu dostają agenci z ustawieniem „Z Ustawień”. Zestaw wybrany tutaj określa też maksimum tego, co dowolny agent może w nim robić, niezależnie od jego własnego dostępu."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Предел того, что любой агент может делать в этом профиле. Агенты с набором «Из настроек» получают именно его."
+            "value": "То, что получают в этом профиле агенты с набором «Из настроек». Набор, выбранный здесь, также задает предел того, что любой агент может в нем делать, каким бы ни был его собственный доступ."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Межа того, що будь-який агент може робити в цьому профілі. Агенти з набором «З параметрів» отримують саме його."
+            "value": "Те, що отримують у цьому профілі агенти з набором «З параметрів». Набір, вибраний тут, також визначає межу того, що будь-який агент може в ньому робити, хоч би яким був його власний доступ."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "任何智能体在此用户场景中可执行操作的上限。设为“跟随设置”的智能体会完全采用此预设。"
+            "value": "设为“跟随设置”的智能体在此用户场景中采用的预设。在此处选定的预设，同时也是任何智能体在其中可执行操作的上限，无论智能体自身的访问权限如何。"
           }
         }
       }

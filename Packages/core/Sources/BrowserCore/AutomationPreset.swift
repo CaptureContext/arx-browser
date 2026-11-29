@@ -27,10 +27,24 @@ public enum AutomationPreset: String, Codable, CaseIterable, Comparable, Hashabl
 	/// What a profile uses until the person chooses.
 	public static let `default`: Self = .standard
 
-	/// Whether a profile's preset is also a ceiling for a grant set by hand (DEV-1428). The one
-	/// switch for it: `AutomationPreferences.grant(of:in:developerMode:)` is the only reader.
-	/// A client that follows the presets is capped either way, since that is what following is.
-	public static let capsHandMadeGrants: Bool = true
+	/// Which presets are also a ceiling for a grant set by hand (DEV-1428).
+	public enum HandMadeGrantCeiling: Equatable, Sendable {
+		/// None: a hand-made grant is exactly what the person set.
+		case none
+
+		/// A profile's own preset, chosen in that profile's settings. The preset for all profiles
+		/// stays what clients that follow the presets get, so one trusted client can hold more
+		/// than the rest, and a grant made before presets keeps working as it did.
+		case profilesOwnPreset
+
+		/// Every profile's preset in force, the one for all profiles included.
+		case everyPreset
+	}
+
+	/// The one switch for the cap on hand-made grants: `AutomationPreferences.handMadeCeiling`
+	/// is its only reader. A client that follows the presets gets each profile's preset
+	/// whatever this says, since that is what following is.
+	public static let handMadeGrantCeiling: HandMadeGrantCeiling = .profilesOwnPreset
 
 	/// From the most careful to the least: each preset allows everything the one before it does
 	/// and asks no more often.
@@ -191,12 +205,22 @@ extension AutomationPreferences {
 		widestPreset(reaching: scopes)?.grant(developerMode: developerMode) ?? .none
 	}
 
-	/// What a profile allows any client at most: its preset, or the one for all profiles.
-	public func ceiling(
-		for profileID: Profile.ID,
-		developerMode: Bool
-	) -> AutomationPresetGrant {
-		preset(for: profileID).grant(developerMode: developerMode)
+	/// The preset that caps a grant set by hand in a profile, or nil where none does.
+	public func handMadeCeiling(for profileID: Profile.ID) -> AutomationPreset? {
+		switch AutomationPreset.handMadeGrantCeiling {
+		case .none: nil
+		case .profilesOwnPreset: presetOverride(for: profileID)
+		case .everyPreset: preset(for: profileID)
+		}
+	}
+
+	/// The preset that limits `client` in a profile: the profile's preset for a client that
+	/// follows the presets, and `handMadeCeiling(for:)` for a grant set by hand.
+	private func ceiling(
+		of client: AutomationClient,
+		in profileID: Profile.ID
+	) -> AutomationPreset? {
+		client.followsPresets ? preset(for: profileID) : handMadeCeiling(for: profileID)
 	}
 
 	/// What a client may do in these profiles at once (DEV-1428): its own stored grant under
@@ -207,18 +231,17 @@ extension AutomationPreferences {
 	///   allow.
 	/// - None: something app-wide that names no profile, such as the inventory, app settings or
 	///   creating a profile. It gets the most careful result among the profiles the client's
-	///   scopes reach, and the preset for all profiles when it reaches none.
+	///   scopes reach.
 	public func grant(
 		of client: AutomationClient,
 		in profiles: Set<Profile.ID>,
 		developerMode: Bool
 	) -> AutomationPresetGrant {
 		let own = AutomationPresetGrant(capabilities: client.capabilities, approvalPolicy: client.approvalPolicy)
-		guard client.followsPresets || AutomationPreset.capsHandMadeGrants else { return own }
-
 		let profiles: Set<Profile.ID> = profiles.isEmpty ? Set(client.scopes.map(\.profileID)) : profiles
-		guard !profiles.isEmpty else { return own.capped(by: preset.grant(developerMode: developerMode)) }
-		return profiles.reduce(own) { $0.capped(by: ceiling(for: $1, developerMode: developerMode)) }
+		return profiles
+			.compactMap { ceiling(of: client, in: $0) }
+			.reduce(own) { $0.capped(by: $1.grant(developerMode: developerMode)) }
 	}
 
 	/// The client as the checks of an action in these profiles see it: the same client, holding
@@ -236,16 +259,16 @@ extension AutomationPreferences {
 	}
 
 	/// Everything the client may do in at least one profile it reaches: its own grant under the
-	/// widest of their ceilings. The tools it is offered come from this, so a tool shows when
-	/// some profile allows it, and a call against a profile that doesn't is refused there.
+	/// widest of their ceilings, and all of it when one of them has none. The tools it is
+	/// offered come from this, so a tool shows when some profile allows it, and a call against a
+	/// profile that doesn't is refused there.
 	public func widestGrant(
 		of client: AutomationClient,
 		developerMode: Bool
 	) -> AutomationPresetGrant {
 		let own = AutomationPresetGrant(capabilities: client.capabilities, approvalPolicy: client.approvalPolicy)
-		guard client.followsPresets || AutomationPreset.capsHandMadeGrants else { return own }
-
-		let widest: AutomationPreset = widestPreset(reaching: client.scopes) ?? preset
+		let ceilings: [AutomationPreset?] = Set(client.scopes.map(\.profileID)).map { ceiling(of: client, in: $0) }
+		guard let widest = ceilings.compactMap(\.self).max(), !ceilings.contains(nil) else { return own }
 		return .init(
 			capabilities: own.capabilities.intersection(widest.capabilities(developerMode: developerMode)),
 			approvalPolicy: own.approvalPolicy
@@ -270,9 +293,11 @@ extension AutomationPreferences {
 		let own = AutomationPresetGrant(capabilities: client.capabilities, approvalPolicy: client.approvalPolicy)
 		let reached = Set(client.scopes.map(\.profileID))
 		return profiles.filter(reached.contains).compactMap { profileID in
-			grant(of: client, in: [profileID], developerMode: developerMode) == own
-			? nil
-			: .init(profileID: profileID, preset: preset(for: profileID))
+			guard
+				let ceiling = ceiling(of: client, in: profileID),
+				grant(of: client, in: [profileID], developerMode: developerMode) != own
+			else { return nil }
+			return .init(profileID: profileID, preset: ceiling)
 		}
 	}
 

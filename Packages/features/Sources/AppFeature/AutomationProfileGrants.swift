@@ -3,7 +3,8 @@ import Foundation
 import MainFeature
 
 // Per-profile grants (DEV-1428). A client's stored grant is its own; what it may do in a profile
-// is that grant under the profile's preset. Every check of a request reads the client through
+// is that grant under the profile's ceiling: its preset for a client that follows the presets,
+// and the profile's own preset, when it has one, for a grant set by hand. Every check of a request reads the client through
 // `automationClient(_:for:)`, which names the profiles the request acts in and hands back the
 // client holding what those profiles allow, so the checks themselves stay as they were.
 // `AutomationGrantLookupTests` fails for a check that reads a stored client directly.
