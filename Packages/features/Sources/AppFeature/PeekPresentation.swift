@@ -25,6 +25,9 @@ public enum PeekPresentationAction: Sendable {
 	/// (DEV-1312).
 	case peekNewContents(BrowserCore.Tab, PeekFeature.Source, origin: CGPoint?)
 
+	/// A Peek that handed its page to its tab goes, once the tab has the page (29 Nov 2026).
+	case finishHandOver(UUID)
+
 	@CasePathable
 	public enum UI: Sendable {
 		case peekURL(URL, sourceWindowID: UUID, sourcePaneID: UUID)
@@ -68,6 +71,9 @@ internal struct PeekPresentation {
 
 	@Dependency(\.date.now)
 	private var now
+
+	@Dependency(\.continuousClock)
+	private var clock
 
 	@Dependency(\.uuid)
 	private var uuid
@@ -139,6 +145,16 @@ internal struct PeekPresentation {
 				return request(.init(source: source, content: .newContents(tab), origin: origin), state: &state)
 			}
 
+			Pullback(\.peekPresentation.finishHandOver) { state, id in
+				guard let peek = state.peeks[id: id], peek.isYielding
+				else { return .none }
+
+				state.peeks.remove(id: id)
+				state.releaseLittlePeek(peek)
+				state.peekReplacements[id] = nil
+				return .cancel(id: PeekHandOverID(id: id))
+			}
+
 			Pullback(\.peekPresentation.ui.peekTab) { state, value in
 				let (tabID, windowID, paneID) = value
 				guard let source = state.peekSource(windowID: windowID, paneID: paneID)
@@ -172,6 +188,12 @@ internal struct PeekPresentation {
 				else { return .none }
 				guard let peek = state.peeks[id: id], peek.phase == .promoting
 				else { return .none }
+
+				// A card growing to the tab's page hands it over once it's there (29 Nov 2026).
+				if peek.handsOver, !peek.isExpanded, requestID == nil {
+					state.peeks[id: id]?.isPromotionReady = true
+					return .none
+				}
 				if state.automation.hostTransitions[id] != nil {
 					let snapshotIDs = state.automationSnapshotTabIDs
 					let snapshots = MainActor.assumeIsolated { [engine] in
@@ -262,6 +284,13 @@ internal struct PeekPresentation {
 
 			case let .delegate(.navigation(tabID, navigation)):
 				return .send(.main(.viewer(.item(.delegate(.navigation(tabID, navigation))))))
+
+			case .delegate(.expanded):
+				guard peek.isPromotionReady else { return .none }
+				return .send(.peekPresentation(.event(.peekPromotionReady(id, .tab))))
+
+			case .delegate(.handedOver):
+				return .send(.peekPresentation(.finishHandOver(id)))
 
 			case .event(.closeDecision(false)):
 				state.peekReplacements[id] = nil
@@ -407,11 +436,15 @@ internal struct PeekPresentation {
 		state.peekTransitions[id] = transition
 		let closesTemporary: Bool
 		if case .promote = transition { closesTemporary = false } else { closesTemporary = peek.isTemporary }
+
+		// A page handed to its tab where it is stays in the card, drawing, until the tab takes it:
+		// out of the window, Chromium would show nothing until it drew again.
+		let keepsPage: Bool = if case .promote(.tab) = transition { peek.handsOver } else { false }
 		let requestID = state.automation.hostTransitions[id]
 		return .concatenate(
 			.send(.peeks(.element(id: id, action: .viewer(.suspend)))),
 			.run { [engine, surface, tabID = peek.tab.id] send in
-				await surface.release(tabID)
+				if !keepsPage { await surface.release(tabID) }
 				if closesTemporary { await engine.close(tabID) }
 				guard !Task.isCancelled else { return }
 				await send(.peekPresentation(.event(.peekReleased(id, automationRequestID: requestID))))
@@ -491,8 +524,19 @@ internal struct PeekPresentation {
 			state.publishAdditiveOrganization(organization, openedIn: peek.source.windowID)
 		}
 
-		state.peeks.remove(id: peek.id)
-		state.releaseLittlePeek(peek)
+		let host = state.peekHost(peek.source.windowID)
+		let paneID = host?.viewer.panes.first(where: { $0.item.tab?.id == peek.tab.id })?.id ?? peek.source.paneID
+
+		// Handed over where it is (29 Nov 2026): the card, at the tab's size, stays over the pane
+		// until the pane has the page, and shows nothing of its own meanwhile. A tab another pane
+		// already shows takes its page there instead, so the card goes at once.
+		let handsOver: Bool = peek.handsOver && peek.source.host == .window && paneID == peek.source.paneID
+		if handsOver {
+			state.peeks[id: peek.id]?.isYielding = true
+		} else {
+			state.peeks.remove(id: peek.id)
+			state.releaseLittlePeek(peek)
+		}
 		state.completeAutomationHostTransition(peek.id, requestID: requestID)
 
 		if case .littleArx = peek.source.host {
@@ -509,12 +553,19 @@ internal struct PeekPresentation {
 			effects.append(.send(.delegate(.save(organization))))
 		}
 
-		let host = state.peekHost(peek.source.windowID)
-		let paneID = host?.viewer.panes.first(where: { $0.item.tab?.id == peek.tab.id })?.id ?? peek.source.paneID
 		effects.append(hostAction(.viewer(.ui(.focus(paneID))), id: peek.source.windowID, state: state))
 		effects.append(hostAction(.present(peek.tab.id, in: paneID), id: peek.source.windowID, state: state))
 		effects.append(.run { [surface, tabID = peek.tab.id] _ in await surface.focus(tabID) })
-		return .concatenate(effects)
+		guard handsOver else { return .concatenate(effects) }
+
+		// The card goes as the pane takes the page (`pageHandedOver`), or after a moment if the
+		// page never moves, as when it closed meanwhile.
+		let hold: Effect<Action> = .run { [clock, id = peek.id] send in
+			try await clock.sleep(for: PeekHandOverID.longestHold)
+			await send(.peekPresentation(.finishHandOver(id)))
+		}
+		.cancellable(id: PeekHandOverID(id: peek.id), cancelInFlight: true)
+		return .merge(.concatenate(effects), hold)
 	}
 
 	private func failure(
@@ -525,6 +576,9 @@ internal struct PeekPresentation {
 		state.failAutomationHostTransition(id, requestID: state.automation.hostTransitions[id], failure: .staleTarget)
 		state.peekTransitions[id] = nil
 		state.peeks[id: id]?.phase = .idle
+		state.peeks[id: id]?.handsOver = false
+		state.peeks[id: id]?.isExpanded = false
+		state.peeks[id: id]?.isPromotionReady = false
 		state.peeks[id: id]?.error = String.localized(.appUI.peek.originUnavailable)
 
 		// A failed handoff may have suspended observation; resume the same session.
@@ -737,7 +791,7 @@ extension AppFeature.State {
 	/// The Peek showing over the window. One parked with another space or tab doesn't count
 	/// (DEV-1426).
 	internal func frontPeek(in windowID: UUID) -> PeekFeature.State? {
-		peeks.first { $0.source.windowID == windowID && !$0.isHidden }
+		peeks.first { $0.source.windowID == windowID && !$0.isHidden && !$0.isYielding }
 	}
 
 	/// Whether a Peek whose source tab isn't shown is parked now. One that's busy closing or being
@@ -833,6 +887,18 @@ internal enum PeekStanding: Equatable {
 }
 
 internal struct PeekPromotionID: Hashable {
+	internal let id: UUID
+
+	internal init(id: UUID) {
+		self.id = id
+	}
+}
+
+/// A Peek's card waiting for its tab to take its page (29 Nov 2026).
+internal struct PeekHandOverID: Hashable {
+	/// How long the card waits at most: the page moves within a frame or two.
+	internal static let longestHold: Duration = .milliseconds(500)
+
 	internal let id: UUID
 
 	internal init(id: UUID) {

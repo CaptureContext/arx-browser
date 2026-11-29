@@ -1,4 +1,5 @@
 import AppKit
+import BrowserCore
 import SwiftUI
 
 // MARK: - Receding page
@@ -30,20 +31,84 @@ extension View {
 			Color.clear.anchorPreference(
 				key: BrowserPeekPaneBoundsKey.self,
 				value: .bounds
-			) { [paneID: $0] }
+			) { [paneID: .init(pane: $0)] }
 		}
+	}
+
+	/// Reports which headers this pane draws over its page, so a Peek opened as a tab with a
+	/// pinch grows to exactly the page that tab will have, under the header the tab will show,
+	/// which may not be the one shown now (29 Nov 2026).
+	public func browserPeekPaneHeaders(
+		_ paneID: UUID,
+		_ headers: BrowserPeekPaneHeaders
+	) -> some View {
+		background {
+			Color.clear.preference(key: BrowserPeekPaneBoundsKey.self, value: [paneID: .init(headers: headers)])
+		}
+	}
+}
+
+/// The header a viewer pane draws over its page: the developer header over a local page, with
+/// developer headers on (DEV-786), else a split pane's navigation row, else none.
+public struct BrowserPeekPaneHeaders: Equatable, Sendable {
+	public var showsDeveloperHeaders: Bool
+	public var isSplit: Bool
+
+	public init(
+		showsDeveloperHeaders: Bool,
+		isSplit: Bool
+	) {
+		self.showsDeveloperHeaders = showsDeveloperHeaders
+		self.isSplit = isSplit
+	}
+
+	/// Whether the pane draws the developer header over a page at `url`.
+	public func showsDeveloperHeader(over url: URL?) -> Bool {
+		showsDeveloperHeaders && LocalDevelopment.isLocal(url)
+	}
+
+	/// How tall the header over a page at `url` is.
+	public func height(over url: URL?) -> CGFloat {
+		if showsDeveloperHeader(over: url) { return BrowserMetrics.PaneHeader.developerHeight }
+		return isSplit ? BrowserMetrics.PaneHeader.height : 0
+	}
+}
+
+/// A viewer pane's frame in the window, and the headers it draws over its page.
+public struct BrowserPeekPaneAnchors: Sendable {
+	public var pane: Anchor<CGRect>?
+	public var headers: BrowserPeekPaneHeaders?
+
+	public init(
+		pane: Anchor<CGRect>? = nil,
+		headers: BrowserPeekPaneHeaders? = nil
+	) {
+		self.pane = pane
+		self.headers = headers
+	}
+
+	/// Where the pane would show a page at `url`, from the pane's frame: below the header it
+	/// would draw over that page.
+	public func page(
+		inPane pane: CGRect,
+		showing url: URL?
+	) -> CGRect {
+		let inset: CGFloat = min(headers?.height(over: url) ?? 0, pane.height)
+		return CGRect(x: pane.minX, y: pane.minY + inset, width: pane.width, height: pane.height - inset)
 	}
 }
 
 /// Every viewer pane's frame in the window, by pane ID.
 public struct BrowserPeekPaneBoundsKey: PreferenceKey {
-	public static let defaultValue: [UUID: Anchor<CGRect>] = [:]
+	public static let defaultValue: [UUID: BrowserPeekPaneAnchors] = [:]
 
 	public static func reduce(
-		value: inout [UUID: Anchor<CGRect>],
-		nextValue: () -> [UUID: Anchor<CGRect>]
+		value: inout [UUID: BrowserPeekPaneAnchors],
+		nextValue: () -> [UUID: BrowserPeekPaneAnchors]
 	) {
-		value.merge(nextValue()) { _, new in new }
+		value.merge(nextValue()) { old, new in
+			.init(pane: new.pane ?? old.pane, headers: new.headers ?? old.headers)
+		}
 	}
 }
 
@@ -66,17 +131,59 @@ private struct BrowserPeekRecede: ViewModifier {
 	fileprivate func body(content: Content) -> some View {
 		let recedes = recedingPaneID == paneID
 		content
-			// Blurred rather than covered (25 Nov 2026): the page stays itself, out of focus. An
-			// engine's page blurs its own layer (`browserSurfaceBlurRadius`).
-			.blur(radius: recedes ? blurRadius : 0)
-			.scaleEffect(recedes && !reduceMotion ? BrowserMetrics.Peek.backgroundScale : 1)
-
-			// Dimming isn't motion: it stays under Reduce Motion, as a crossfade.
-			.opacity(recedes ? BrowserMetrics.Peek.backgroundOpacity : 1)
-			.animation(reduceMotion ? BrowserPeekMotion.fade : BrowserPeekMotion.open, value: recedes)
+			.modifier(BrowserPeekRecedeAmount(recedes: recedes, blurRadius: blurRadius, reduceMotion: reduceMotion))
+			.animation(recedeAnimation, value: recedes)
 
 			// The blur easing back once the Peek's page has loaded isn't motion either.
 			.animation(BrowserPeekMotion.blur, value: blurRadius)
+	}
+
+	/// A Peek that hands its page to the tab it became, under its card, lets the page go at once.
+	private var recedeAnimation: Animation? {
+		if endsAtOnce { return nil }
+		return reduceMotion ? BrowserPeekMotion.fade : BrowserPeekMotion.open
+	}
+
+	@Environment(\.browserPeekRecedeEndsAtOnce)
+	private var endsAtOnce
+}
+
+/// How far back the page behind a Peek is: all the way while the Peek is open, and back to itself
+/// as a pinch closes the Peek, on every frame of it (29 Nov 2026). Reads the pinch's motion here,
+/// so a frame of the pinch renders this modifier alone, and nothing of the page.
+private struct BrowserPeekRecedeAmount: ViewModifier {
+	private let recedes: Bool
+	private let blurRadius: CGFloat
+	private let reduceMotion: Bool
+
+	@Environment(\.browserPeekPinchMotion)
+	private var motion
+
+	fileprivate init(
+		recedes: Bool,
+		blurRadius: CGFloat,
+		reduceMotion: Bool
+	) {
+		self.recedes = recedes
+		self.blurRadius = blurRadius
+		self.reduceMotion = reduceMotion
+	}
+
+	fileprivate func body(content: Content) -> some View {
+		let _ = RenderTrace.body("BrowserPeekRecedeAmount")
+
+		// Read only while receding, so a pinch over another pane's Peek renders nothing here.
+		let underlay: BrowserPeekPinch.Underlay = recedes
+		? BrowserPeekPinch.underlay(scale: motion?.scale ?? 1, reduceMotion: reduceMotion)
+		: .init(recede: 0, scale: 1, blurFraction: 0, opacity: 1)
+		content
+			// Blurred rather than covered (25 Nov 2026): the page stays itself, out of focus. An
+			// engine's page blurs its own layer (`browserSurfaceBlurRadius`).
+			.blur(radius: blurRadius * underlay.blurFraction)
+			.scaleEffect(underlay.scale)
+
+			// Dimming isn't motion: it stays under Reduce Motion, as a crossfade.
+			.opacity(underlay.opacity)
 	}
 }
 

@@ -36,6 +36,29 @@ internal struct PeekCommandTests {
 		expectNoDifference(store.main.viewer, initial.main.viewer)
 	}
 
+	/// ⌘O, Open File, opens the focused Peek as a tab, as its Open as Tab button does: a Peek
+	/// can't open a file, and no host has keys of its own (29 Nov 2026).
+	@Test
+	internal func openFileOpensTheFocusedPeekAsATab() async throws {
+		let initial = fixture()
+		let peek = try #require(initial.peeks.first)
+		let opened = LockIsolated<[BrowserCore.Tab.ID]>([])
+		let store = Store(initialState: initial) { AppFeature() } withDependencies: {
+			$0.browserEngine.open = { tab in opened.withValue { $0.append(tab.id) } }
+			$0.browserEngine.close = { _ in Issue.record("A promoted Peek keeps its page") }
+			$0.browserSurface = .init(attach: { _, _ in }, detach: { _ in })
+		}
+		let context = try #require(initial.commandContext(for: .peek(peek.id)))
+		#expect(BrowserCommand.openFile.isEnabled(in: context))
+
+		await store.send(.ui(.command(.openFile, .peek(peek.id)))).finish()
+		// Opened for the promotion, then shown in the pane.
+		expectNoDifference(Set(opened.value), [peek.tab.id])
+		expectNoDifference(store.peeks.ids.contains(peek.id), false)
+		#expect(store.workspace.tabs.ids.contains(peek.tab.id))
+		expectNoDifference(store.main.viewer.item.tab?.id, peek.tab.id)
+	}
+
 	@Test
 	internal func stalePreviewAndUnderlyingPaneCommandsCannotAffectAnotherSession() async throws {
 		let initial = fixture()

@@ -35,6 +35,21 @@ public struct PeekFeature {
 		public var replacementURL: URL?
 		public var orphanCloseRequested: Bool
 
+		/// A pinch apart is opening the Peek as a tab where it is (29 Nov 2026): the card grows to
+		/// the tab's page and stays, and the page goes from the card to the tab without leaving the
+		/// window or changing size. Only over a browser window, whose pane the tab takes.
+		public var handsOver: Bool
+
+		/// The card has reached the tab's page, so the tab can take the page.
+		public var isExpanded: Bool
+
+		/// The page's tab is ready, and waits for the card to reach its size.
+		public var isPromotionReady: Bool
+
+		/// The tab has the page under the card, which no longer holds it and shows nothing of its
+		/// own until it goes.
+		public var isYielding: Bool
+
 		/// Where the link was clicked, in screen coordinates; nil for keyboard, menu, and routing.
 		public let origin: CGPoint?
 
@@ -63,6 +78,10 @@ public struct PeekFeature {
 			self.replacementURL = replacementURL
 			self.orphanCloseRequested = orphanCloseRequested
 			self.isHidden = false
+			self.handsOver = false
+			self.isExpanded = false
+			self.isPromotionReady = false
+			self.isYielding = false
 		}
 	}
 
@@ -124,6 +143,15 @@ public struct PeekFeature {
 			case previewLocation
 			case replace(URL)
 			case promote(PeekDestination)
+
+			/// A pinch apart opens the Peek as a tab where it is (`handsOver`).
+			case expand
+
+			/// The card has grown to the tab's page.
+			case expanded
+
+			/// The page has left the card for its tab.
+			case pageHandedOver
 		}
 
 		@CasePathable
@@ -138,6 +166,12 @@ public struct PeekFeature {
 			case replace(URL)
 			case promote(PeekDestination)
 			case navigation(BrowserCore.Tab.ID, BrowserNavigation)
+
+			/// The card has grown to the tab's page, which the tab may now take.
+			case expanded
+
+			/// The tab has the page, and the card can go.
+			case handedOver
 		}
 
 		@CasePathable
@@ -205,9 +239,32 @@ public struct PeekFeature {
 			state.error = nil
 			return .send(.delegate(.promote(destination)))
 		}
+		Pullback(\.ui.expand) { state in
+			guard state.phase == .idle else { return .none }
+
+			// A Little Arx window's Peek becomes a tab in another window: it can't stay where it is.
+			state.handsOver = state.source.host == .window
+			state.isExpanded = false
+			state.isPromotionReady = false
+			state.phase = .promoting
+			state.error = nil
+			return .send(.delegate(.promote(.tab)))
+		}
+		Pullback(\.ui.expanded) { state in
+			guard state.handsOver, state.phase == .promoting, !state.isExpanded else { return .none }
+			state.isExpanded = true
+			return .send(.delegate(.expanded))
+		}
+		Pullback(\.ui.pageHandedOver) { state in
+			guard state.isYielding else { return .none }
+			return .send(.delegate(.handedOver))
+		}
 		Pullback(\.event.promotionFailed) { state, message in
 			state.phase = .idle
 			state.error = message
+			state.handsOver = false
+			state.isExpanded = false
+			state.isPromotionReady = false
 			return .none
 		}
 		Pullback(\.viewer.delegate.navigation) { state, value in

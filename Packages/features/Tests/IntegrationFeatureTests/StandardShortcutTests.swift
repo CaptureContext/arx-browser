@@ -88,6 +88,10 @@ internal struct StandardShortcutTests {
 		// Little Arx keeps ⌘O for Open in Space.
 		#expect(BrowserCommand.openFile.isEnabled(in: .init(host: .main)))
 		#expect(!BrowserCommand.openFile.isEnabled(in: .init(host: .little, hasTab: true)))
+
+		// In a Peek it opens the Peek as a tab, unless the Peek is busy.
+		#expect(BrowserCommand.openFile.isEnabled(in: .init(host: .peek, hasTab: true)))
+		#expect(!BrowserCommand.openFile.isEnabled(in: .init(host: .peek, hasTab: true, isBusy: true)))
 		#expect(BrowserCommand.pageSetup.isEnabled(in: .init(host: .application)))
 	}
 

@@ -54,17 +54,25 @@ public struct BrowserPeekPinch: Equatable, Sendable {
 		self.lastTime = 0
 	}
 
-	/// The fingers touched down over the card.
+	/// The fingers touched down over the card, with the card at `scale`: 1 at rest, elsewhere
+	/// while it settles. A pinch that catches a settling card is the Peek's from its first
+	/// movement, whichever way it goes, so the page never zooms under a card in motion.
 	public mutating func began(
 		allowsExpand: Bool,
 		allowsDismiss: Bool,
+		from scale: CGFloat = 1,
 		at time: TimeInterval
 	) {
 		self = .init()
 		self.allowsExpand = allowsExpand
 		self.allowsDismiss = allowsDismiss
 		self.lastTime = time
-		self.phase = allowsExpand || allowsDismiss ? .undecided : .passing
+		self.scale = scale
+		if !(allowsExpand || allowsDismiss) {
+			self.phase = .passing
+		} else {
+			self.phase = scale == 1 ? .undecided : .tracking
+		}
 	}
 
 	/// The fingers moved by `magnification`, AppKit's change in scale. Returns whether the Peek
@@ -83,8 +91,8 @@ public struct BrowserPeekPinch: Equatable, Sendable {
 
 		typealias Metrics = BrowserMetrics.Peek.Pinch
 		var next = scale * (1 + magnification)
-		if !allowsExpand { next = min(next, 1) }
-		if !allowsDismiss { next = max(next, 1) }
+		if !allowsExpand { next = min(next, max(scale, 1)) }
+		if !allowsDismiss { next = max(next, min(scale, 1)) }
 		next = min(max(next, Metrics.minimumScale), Metrics.maximumScale)
 
 		let elapsed = max(time - lastTime, 1.0 / 240)
@@ -123,34 +131,6 @@ public struct BrowserPeekPinch: Equatable, Sendable {
 		return .springBack
 	}
 
-	/// The card's frame for the fingers' `scale`: toward `expanded`, the pane it would fill as a
-	/// tab, as they part, and smaller about its own centre as they close.
-	public static func frame(
-		card: CGRect,
-		expanded: CGRect,
-		scale: CGFloat
-	) -> CGRect {
-		typealias Metrics = BrowserMetrics.Peek.Pinch
-		if scale >= 1 {
-			let progress = min((scale - 1) / (Metrics.fullExpansionScale - 1), 1)
-			return CGRect(
-				x: card.minX + (expanded.minX - card.minX) * progress,
-				y: card.minY + (expanded.minY - card.minY) * progress,
-				width: card.width + (expanded.width - card.width) * progress,
-				height: card.height + (expanded.height - card.height) * progress
-			)
-		}
-
-		let shrink = max(scale, Metrics.minimumScale)
-		let size = CGSize(width: card.width * shrink, height: card.height * shrink)
-		return CGRect(
-			x: card.midX - size.width / 2,
-			y: card.midY - size.height / 2,
-			width: size.width,
-			height: size.height
-		)
-	}
-
 	/// The card's opacity for the fingers' `scale`: it fades as they close, down to
 	/// `fadedOpacity` where letting go closes it.
 	public static func opacity(scale: CGFloat) -> Double {
@@ -181,6 +161,16 @@ extension BrowserMetrics.Peek {
 		/// Let go at or below this, the card closes.
 		public static let dismissThreshold: CGFloat = 0.8
 
+		/// Here the page behind is back at its own size and sharp: a little past
+		/// `dismissThreshold`, so the close still has the last of it to do (29 Nov 2026).
+		public static let restoredScale: CGFloat = 0.7
+
+		/// The buttons beside the card are gone by this much of the way to the tab's size.
+		public static let chromeFadeExpansion: CGFloat = 0.5
+
+		/// The settling spring's response, in seconds: critically damped.
+		public static let settleResponse: TimeInterval = 0.32
+
 		/// The card's opacity at `dismissThreshold` and beyond.
 		public static let fadedOpacity: Double = 0.35
 
@@ -201,40 +191,39 @@ extension BrowserMetrics.Peek {
 	}
 }
 
-extension BrowserPeekMotion {
-	/// The card going back to its place after a pinch let go early, or on to the pane's size after
-	/// one that opens it as a tab.
-	public static let pinchSettle: Animation = .spring(duration: 0.3, bounce: 0.12)
-}
-
 // MARK: - Tracking
 
-/// Follows a trackpad pinch over the view it backs, in its window, and reports the fingers' scale
-/// and, when they lift, what the pinch comes to. Placed behind a Peek's card.
+/// Follows a trackpad pinch over the view it backs, in its window, and moves `motion` with the
+/// fingers; when they lift, it says what the pinch comes to. Placed behind a Peek's card. Its
+/// view is also the clock the card's settling spring runs on.
 ///
 /// The page under the card hears every pinch begin and end. Between them the movements of a pinch
 /// the Peek has stop here, so the page doesn't zoom as well; a pinch the Peek doesn't have, with
 /// both feature flags off or in a direction that's off, reaches the page untouched.
 public struct BrowserPeekPinchTracker: NSViewRepresentable {
+	private let peekID: UUID
+	private let motion: BrowserPeekPinchMotion
 	private let isEnabled: Bool
 	private let allows: @MainActor () -> (expand: Bool, dismiss: Bool)
-	private let changed: @MainActor (CGFloat) -> Void
-	private let ended: @MainActor (BrowserPeekPinch.Outcome) -> Void
+	private let ended: @MainActor (BrowserPeekPinch.Outcome, CGFloat) -> Void
 
 	/// - Parameters:
+	///   - peekID: The Peek whose card it backs.
+	///   - motion: The window's pinch motion, which the fingers move.
 	///   - isEnabled: Whether the card takes pinches now; a Peek that's closing doesn't.
 	///   - allows: Which directions are on, read as each pinch begins.
-	///   - changed: The fingers' scale, as they move.
-	///   - ended: What the pinch comes to, as they lift.
+	///   - ended: What the pinch comes to as the fingers lift, with their speed in scale a second.
 	public init(
+		peekID: UUID,
+		motion: BrowserPeekPinchMotion,
 		isEnabled: Bool,
 		allows: @escaping @MainActor () -> (expand: Bool, dismiss: Bool),
-		changed: @escaping @MainActor (CGFloat) -> Void,
-		ended: @escaping @MainActor (BrowserPeekPinch.Outcome) -> Void
+		ended: @escaping @MainActor (BrowserPeekPinch.Outcome, CGFloat) -> Void
 	) {
+		self.peekID = peekID
+		self.motion = motion
 		self.isEnabled = isEnabled
 		self.allows = allows
-		self.changed = changed
 		self.ended = ended
 	}
 
@@ -246,10 +235,12 @@ public struct BrowserPeekPinchTracker: NSViewRepresentable {
 		_ view: TrackerView,
 		context: Context
 	) {
+		view.peekID = peekID
+		view.motion = motion
 		view.isEnabled = isEnabled
 		view.allows = allows
-		view.changed = changed
 		view.ended = ended
+		motion.attachClock(view)
 	}
 
 	public static func dismantleNSView(
@@ -260,10 +251,11 @@ public struct BrowserPeekPinchTracker: NSViewRepresentable {
 	}
 
 	public final class TrackerView: NSView {
+		internal var peekID: UUID = UUID()
+		internal var motion: BrowserPeekPinchMotion?
 		internal var isEnabled: Bool = true
 		internal var allows: @MainActor () -> (expand: Bool, dismiss: Bool) = { (false, false) }
-		internal var changed: @MainActor (CGFloat) -> Void = { _ in }
-		internal var ended: @MainActor (BrowserPeekPinch.Outcome) -> Void = { _ in }
+		internal var ended: @MainActor (BrowserPeekPinch.Outcome, CGFloat) -> Void = { _, _ in }
 
 		private var monitor: Any?
 		private var pinch: BrowserPeekPinch = .init()
@@ -275,6 +267,7 @@ public struct BrowserPeekPinchTracker: NSViewRepresentable {
 			stop()
 			guard window != nil else { return }
 
+			motion?.attachClock(self)
 			monitor = NSEvent.addLocalMonitorForEvents(matching: .magnify) { [weak self] event in
 				MainActor.assumeIsolated { self?.consumes(event) == true } ? nil : event
 			}
@@ -308,18 +301,22 @@ public struct BrowserPeekPinchTracker: NSViewRepresentable {
 				pinch = .init()
 				guard isEnabled, bounds.contains(convert(locationInWindow, from: nil)) else { return false }
 
+				// A card still settling from this Peek's last pinch is caught where it is, as the
+				// fingers touch down, when the Peek takes the pinch.
 				let allowed = allows()
-				pinch.began(allowsExpand: allowed.expand, allowsDismiss: allowed.dismiss, at: timestamp)
+				let takesPinch: Bool = allowed.expand || allowed.dismiss
+				let start: CGFloat = motion?.ownerID == peekID && takesPinch ? motion?.catchSettle() ?? 1 : 1
+				pinch.began(allowsExpand: allowed.expand, allowsDismiss: allowed.dismiss, from: start, at: timestamp)
 				return false
 			}
 			if phase.contains(.ended) || phase.contains(.cancelled) {
 				let isCancelled = phase.contains(.cancelled) || !isEnabled
-				if let outcome = pinch.ended(isCancelled: isCancelled, at: timestamp) { ended(outcome) }
+				if let outcome = pinch.ended(isCancelled: isCancelled, at: timestamp) { ended(outcome, pinch.velocity) }
 				return false
 			}
 			guard isEnabled, pinch.changed(magnification: magnification, at: timestamp) else { return false }
 
-			changed(pinch.scale)
+			motion?.track(pinch.scale, owner: peekID)
 			return true
 		}
 	}

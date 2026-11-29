@@ -28,4 +28,6 @@ before changing state. Ordinary browser surfaces have no accepting callback.
 
 `BrowserPageOverlay` is native content a host draws above one page's surface, by tab, through `browserPageOverlay` (the capture overlay, which takes the keyboard) or `browserPageNotice` (a passing notice such as the link toast in split view, which doesn't).
 
+A host whose tab is in `yieldingBrowserTabs` is handing its page to another host in the window, as a Peek's card hands its page to the tab it became (29 Nov 2026): it neither attaches nor detaches it, so the other host's attach moves the page straight across whichever updates first, and `browserSurfaceYielded` hears once the page has left it. `BrowserSurfaceBlurFader` (`browserSurfaceBlurFader`) scales the hosts' blur radius a frame at a time without SwiftUI and without easing, keeping the filter on at a fraction of 0 until the radius goes.
+
 `browserTabPlaceholder` is what a host draws in place of a suppressed page that another window holds, such as a page floating in Page PiP (DEV-950); `ViewerItemView` shows it. A tab suppressed for Peek or page full screen gets none.

@@ -347,6 +347,12 @@ internal final class BrowserCommands: NSObject, NSMenuItemValidation {
 			let command = BrowserCommand(rawValue: raw)
 		else { return false }
 
+		// In a Peek, Open File's ⌘O opens the Peek as a tab, and its item says so.
+		if command == .openFile {
+			let opensPeek: Bool = if case .peek = target { true } else { false }
+			let title: String = opensPeek ? String.localized(.appUI.peek.openTab) : command.title
+			if menuItem.title != title { menuItem.title = title }
+		}
 		return isEnabled(command)
 	}
 
