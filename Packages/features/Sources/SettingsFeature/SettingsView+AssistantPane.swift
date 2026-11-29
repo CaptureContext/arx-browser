@@ -101,7 +101,7 @@ extension SettingsView {
 			))
 		case .webKitSites:
 			String.localized(.appUI.settings.siteCount(store.webKitPages.sites.count))
-		case .featureFlags:
+		case .featureFlags, .acknowledgments:
 			nil
 		}
 	}
@@ -128,6 +128,7 @@ extension SettingsView {
 		case .keptLoadedSites: SettingsKeptLoadedSitesView(store: store, organization: organization)
 		case .webKitSites: SettingsWebKitSitesView(store: store.scope(state: \.advanced, action: \.advanced))
 		case .featureFlags: SettingsFeatureFlagsView(store: store.scope(state: \.advanced, action: \.advanced))
+		case .acknowledgments: SettingsAcknowledgmentsView(store: store.scope(state: \.arx, action: \.arx))
 		}
 	}
 

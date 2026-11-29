@@ -24,17 +24,35 @@ extension SettingsView {
 				in: .arx,
 				destination: .row(.arx, .defaultBrowser)
 			),
+			.init(
+				SettingsPage.acknowledgments.title,
+				keywords: SettingsSearchEntry.keywords(String.localized(.appUI.settingsSearch.keywords.acknowledgments)),
+				in: .arx,
+				destination: .page(.acknowledgments)
+			),
 		]
 	}
 
 }
 
-/// Settings › Arx, on the Arx group's store.
-internal struct SettingsArxPane: View {
-	internal let store: StoreOf<SettingsArx>
+/// Settings › Arx, on the Arx group's store, with the row that opens Acknowledgments last.
+internal struct SettingsArxPane<AcknowledgmentsRow: View>: View {
+	private let store: StoreOf<SettingsArx>
 
 	/// The workspace the card counts.
-	internal let organization: BrowserOrganization
+	private let organization: BrowserOrganization
+
+	private let acknowledgmentsRow: AcknowledgmentsRow
+
+	internal init(
+		store: StoreOf<SettingsArx>,
+		organization: BrowserOrganization,
+		@ViewBuilder acknowledgmentsRow: () -> AcknowledgmentsRow
+	) {
+		self.store = store
+		self.organization = organization
+		self.acknowledgmentsRow = acknowledgmentsRow()
+	}
 
 	internal var body: some View {
 		VStack(alignment: .leading, spacing: SettingsMetrics.cardSpacing) {
@@ -65,6 +83,12 @@ internal struct SettingsArxPane: View {
 					defaultBrowserSection
 					memberNumberSection
 				}
+			}
+
+			// Its own section, apart from the card: a thank-you, which points to the license
+			// credits in About Arx so the two aren't mistaken for each other.
+			SettingsSection(footer: String.localized(.appUI.settings.acknowledgments.licensesNote)) {
+				acknowledgmentsRow
 			}
 			#if DEBUG
 			if SettingsPage.showsPendingOptions {

@@ -339,6 +339,9 @@ extension SettingsPage {
 
 		// Unfinished features, some with risks: never an agent's to turn on (DEV-1115).
 		case .featureFlags: .user
+
+		// A thank-you list whose rows only open sites.
+		case .acknowledgments: .ui
 		}
 	}
 }

@@ -421,6 +421,61 @@ internal struct SettingsSnapshotTests {
 		try writeSettings(store, organization: organization, name: "settings-page-\(page.rawValue)", dark: dark)
 	}
 
+	/// Settings › Arx › Acknowledgments from top to bottom, under the Back bar.
+	@Test(arguments: [false, true])
+	internal func acknowledgmentsPage(dark: Bool) throws {
+		let organization = IntegrationFeatureTests().fixture()
+		var state = SettingsFeature.State()
+		state.category = .arx
+		state.page = .acknowledgments
+		let store = Store(initialState: state) {
+			SettingsFeature()
+		} withDependencies: {
+			$0.defaultBrowser = .unavailable
+
+			// The Arx pane under the page reads the member number.
+			$0.memberNumber = .previewValue
+		}
+		let directory = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["ARX_DESIGN_SNAPSHOTS"]))
+		let size = CGSize(width: SettingsWindowSize.width, height: SettingsWindowSize.height)
+		let window = NSWindow(
+			contentRect: .init(origin: .init(x: -10_000, y: -10_000), size: size),
+			styleMask: [.titled, .fullSizeContentView],
+			backing: .buffered,
+			defer: false
+		)
+		window.titlebarAppearsTransparent = true
+		window.isReleasedWhenClosed = false
+		window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+		let host = NSHostingView(rootView: SettingsView(store: store, organization: organization))
+		host.frame = .init(origin: .zero, size: size)
+		window.contentView = host
+
+		// The top of the page, then its end: the page lies over its pane, so every full-width
+		// scroll view goes to its end, the page's among them.
+		for name in ["top", "bottom"] {
+			if name == "bottom" {
+				let scrollViews = Self.scrollViews(in: host)
+				let width = scrollViews.map(\.frame.width).max() ?? 0
+				for scrollView in scrollViews where scrollView.frame.width == width {
+					let content = scrollView.documentView?.frame.height ?? 0
+					let visible = scrollView.contentView.bounds.height
+					scrollView.contentView.scroll(to: .init(x: 0, y: max(content - visible, 0)))
+					scrollView.reflectScrolledClipView(scrollView.contentView)
+				}
+			}
+			for _ in 0..<8 {
+				host.layoutSubtreeIfNeeded()
+				RunLoop.main.run(until: .now.addingTimeInterval(0.05))
+			}
+			let representation = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+			host.cacheDisplay(in: host.bounds, to: representation)
+			let data = try #require(representation.representation(using: .png, properties: [:]))
+			try data.write(to: directory.appending(path: "settings-page-acknowledgments-\(name)-\(dark ? "dark" : "light").png"))
+		}
+		window.close()
+	}
+
 	/// Every pane from top to bottom, one window's height at a time, for reviewing spacing and
 	/// copy across Settings in one pass (DEV-1241).
 	@Test(arguments: SettingsCategory.available, [false, true])
