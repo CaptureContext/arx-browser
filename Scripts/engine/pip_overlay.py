@@ -4,8 +4,8 @@ Chromium's views overlay window stays the PiP surface. Arx restyles its
 controls in its own layout (DEV-1295, Figma's "Scrim" variant; round glass
 buttons and a glass progress capsule before it): bare white SF Symbols over
 Chromium's scrims, a light dim over the video that darkens towards the top
-and bottom edges. Close top left (no minimize); captions, mute and
-back-to-tab top right; play/pause between the skip buttons in the centre;
+and bottom edges. Back to Tab, mute and captions top left; Minimize and
+Close top right, Close in the corner (Max, 29 November); play/pause between the skip buttons in the centre;
 the elapsed time and the duration over a progress bar across the bottom, or
 a red badge for live media. Chromium's circular ink drop lights the hovered
 button. Chromium lays the controls out first and Arx moves them afterwards,
@@ -819,6 +819,65 @@ void ArxPlace(views::View* view, int x, int y, int size) {""",
 assert CONTROLS != CONTROLS_DEV1295 and CONTROLS.count("ArxRoundHighlight(") == 4
 
 
+# Max, 29 November: Back to Tab, mute and captions top left; Minimize and
+# Close top right, Close in the corner. Minimize is Chromium's own button,
+# which closes the window and leaves the video playing in its tab without
+# showing the tab (kCloseWindowOnly); Close still closes and pauses
+# (CloseAndPauseIfAvailable). A tree patched before it holds the round
+# highlights' controls.
+CONTROLS_ROUND_HIGHLIGHT = CONTROLS
+CONTROLS = CONTROLS_ROUND_HIGHLIGHT.replace(
+    """  // Top left: close alone. The design has no minimize; Back to Tab and Close
+  // remain the ways out.
+  ArxPlace(close_controls_view_, kArxMargin, kArxMargin, kArxSmall);
+  if (minimize_button_) {
+    minimize_button_->SetVisible(false);
+  }
+
+  // Top right, from the edge inwards: back to tab, mute, captions.
+  int x = width - kArxMargin - kArxSmall;
+  for (views::View* view : std::initializer_list<views::View*>{
+           back_to_tab_button_, toggle_mute_button_, live_caption_button_}) {
+    if (!view || !view->GetVisible()) {
+      continue;
+    }
+    ArxPlace(view, x, kArxMargin, kArxSmall);
+    x -= kArxSmall + kArxGap;
+  }
+  if (live_caption_button_ && live_caption_dialog_) {
+    live_caption_dialog_->SetPosition(
+        {live_caption_button_->bounds().right() - live_caption_dialog_->width(),
+         kArxMargin + kArxSmall + kArxGap});
+  }
+""",
+    """  // Top left, from the edge inwards: back to tab, mute, captions. Chromium
+  // keeps its captions button (Live Caption) hidden, and Helium disables
+  // Live Caption, so it takes no room until something shows it.
+  int left_x = kArxMargin;
+  for (views::View* view : std::initializer_list<views::View*>{
+           back_to_tab_button_, toggle_mute_button_, live_caption_button_}) {
+    if (!view || !view->GetVisible()) {
+      continue;
+    }
+    ArxPlace(view, left_x, kArxMargin, kArxSmall);
+    left_x += kArxSmall + kArxGap;
+  }
+  if (live_caption_button_ && live_caption_dialog_) {
+    live_caption_dialog_->SetPosition(
+        {live_caption_button_->bounds().x(), kArxMargin + kArxSmall + kArxGap});
+  }
+
+  // Top right: minimize, then close in the corner. Minimize closes the
+  // window and leaves the video playing in its tab; close also pauses it.
+  ArxPlace(close_controls_view_, width - kArxMargin - kArxSmall, kArxMargin,
+           kArxSmall);
+  ArxPlace(minimize_button_, width - kArxMargin - 2 * kArxSmall - kArxGap,
+           kArxMargin, kArxSmall);
+""",
+)
+assert CONTROLS != CONTROLS_ROUND_HIGHLIGHT and "minimize_button_->SetVisible" not in CONTROLS
+
+
 def patches():
     # A double-click on the video, not on a control, returns it to its tab, as
     # Back to Tab does (Max, 24 November).
@@ -1332,6 +1391,7 @@ PREVIOUS += tuple(
 # DEV-852's members and controls, or, older still, those controls with the
 # 16-point time labels.
 PREVIOUS += (
+    (VIEWS, CONTROLS_ANCHOR, CONTROLS_ROUND_HIGHLIGHT),
     (VIEWS, CONTROLS_ANCHOR, CONTROLS_DEV1295),
     (VIEWS_H, MEMBERS_ANCHOR, MEMBERS_DEV852),
     (VIEWS, CONTROLS_ANCHOR, _with_time_label_height_reverted(CONTROLS_DEV852)),
