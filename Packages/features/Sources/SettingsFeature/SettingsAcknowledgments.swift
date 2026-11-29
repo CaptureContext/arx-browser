@@ -58,6 +58,9 @@ extension SettingsAcknowledgment {
 		/// Raycast's mark, in its drawing for a light or a dark background.
 		case raycast
 
+		/// Radian's app icon, its own rounded square.
+		case radian
+
 		/// Point-Free's site icon, a square with its own background.
 		case pointFree
 
@@ -75,6 +78,7 @@ extension SettingsAcknowledgment {
 			case .craft: .resource(decorative: .acknowledgment.craft)
 			case .helium: .resource(decorative: .acknowledgment.helium)
 			case .raycast: .resource(decorative: .acknowledgment.raycast)
+			case .radian: .resource(decorative: .acknowledgment.radian)
 			case .pointFree: .resource(decorative: .acknowledgment.pointFree)
 			case .yab: .resource(decorative: .acknowledgment.yab)
 			case .orbit: .resource(decorative: .acknowledgment.orbit)
@@ -85,7 +89,7 @@ extension SettingsAcknowledgment {
 		/// inside with the tile's padding.
 		internal var fillsTile: Bool {
 			switch self {
-			case .pointFree, .chromium: true
+			case .pointFree, .chromium, .radian: true
 			case .arc, .ardia, .craft, .helium, .raycast, .yab, .orbit: false
 			}
 		}
@@ -94,7 +98,7 @@ extension SettingsAcknowledgment {
 		internal var interpolation: Image.Interpolation {
 			switch self {
 			case .orbit: .none
-			case .arc, .ardia, .chromium, .craft, .helium, .raycast, .pointFree, .yab: .high
+			case .arc, .ardia, .chromium, .craft, .helium, .raycast, .radian, .pointFree, .yab: .high
 			}
 		}
 	}
@@ -128,7 +132,7 @@ extension SettingsAcknowledgment {
 		/// agent features and is one of the browsers Arx follows.
 		internal var entries: [SettingsAcknowledgment] {
 			switch self {
-			case .design: [.arc, .craft, .raycast]
+			case .design: [.arc, .craft, .raycast, .radian]
 			case .agents: [.yab]
 			case .engineering: [.composableArchitecture, .pointFree]
 			case .engine: [.chromium, .helium]
@@ -166,6 +170,16 @@ extension SettingsAcknowledgment {
 			reason: String.localized(.appUI.settings.acknowledgments.raycast.reason),
 			url: URL(string: "https://www.raycast.com")!,
 			logo: .raycast
+		)
+	}
+
+	internal static var radian: Self {
+		.init(
+			id: "radian",
+			name: String.localized(.appUI.settings.acknowledgments.radian.name),
+			reason: String.localized(.appUI.settings.acknowledgments.radian.reason),
+			url: URL(string: "https://radian.to")!,
+			logo: .radian
 		)
 	}
 
