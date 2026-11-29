@@ -394,8 +394,10 @@ private struct AppLinkAppPicker: View {
 				.textFieldStyle(.arx(systemImage: "magnifyingglass"))
 				.focused($isSearching)
 				.onSubmit { pick(entries.first { $0.id == highlightedID } ?? entries.first) }
-				.onKeyPress(.downArrow) { move(1, in: entries) }
-				.onKeyPress(.upArrow) { move(-1, in: entries) }
+
+				// ↑ and ↓ pick an input method's candidate while it composes (DEV-1419).
+				.onKeyPress(.downArrow, unless: .composingText) { move(1, in: entries) }
+				.onKeyPress(.upArrow, unless: .composingText) { move(-1, in: entries) }
 				.onChange(of: query) { _, _ in highlightedID = self.entries.first?.id }
 				.padding(10)
 			Divider()
