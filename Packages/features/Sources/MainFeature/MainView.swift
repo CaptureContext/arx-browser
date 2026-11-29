@@ -316,6 +316,7 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 							canRenameSpaces: !store.isPrivate,
 							spaceCreation: spaceCreation,
 							spaceReselections: store.sidebar.spaceReselections,
+							spaceCreationRequests: store.spaceCreationRequests,
 							reveal: spaceReveal,
 							rowReveal: store.sidebar.rowReveal,
 							spaceAppearance: { [store] id in
@@ -593,7 +594,7 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 		Button(String.localized(.appUI.sidebar.newFolder)) {
 			store.send(.sidebar(.ui(.sidebar(.newFolder(nil)))))
 		}
-		Button(String.localized(.appUI.sidebar.newSpace)) { store.send(.sidebar(.ui(.newSpace))) }
+		Button(String.localized(.appUI.sidebar.newSpace)) { store.send(.spaceCreation(.ui(.present))) }
 		Divider()
 		if store.mediaAvailable, !store.isPrivate {
 			Button(String.localized(.appUI.media.title)) { store.send(.library(.ui(.openLibrary(.media)))) }
@@ -711,6 +712,17 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 			global: .init(tint: chromeTint, grain: .init(filmGrain)),
 			createdProfileID: store.spaceCreationProfile?.rawValue,
 			newProfile: { [store] in store.send(.profileCreation(.ui(.present(.spaceCreation)))) },
+
+			// A drag reaches the chrome through the preview model alone, as a space's own theme
+			// panel does (DEV-1407); only a choice reaches the window's state (DEV-1423).
+			preview: { [preview = appearancePreview] in preview.showDraft($0) },
+			draftChanged: { [store] profileID, appearance in
+				store.send(.spaceCreation(.ui(.draftChanged(profileID: .init(rawValue: profileID), appearance: appearance))))
+			},
+			dismissed: { [store, preview = appearancePreview] in
+				preview.showDraft(nil)
+				store.send(.spaceCreation(.ui(.dismissed)))
+			},
 			create: { [store] name, profileID, appearance in
 				store.send(.sidebar(.ui(.createSpace(name: name, profileID: .init(rawValue: profileID), appearance: appearance))))
 			}
@@ -803,7 +815,7 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 					symbol: BrowserCommand.newSpace.symbol,
 					shortcut: shortcut(.newSpace)
 				) {
-					store.send(.sidebar(.ui(.newSpace)))
+					store.send(.spaceCreation(.ui(.present)))
 				},
 				.init(
 					title: BrowserCommand.newFolder.title,
