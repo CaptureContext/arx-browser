@@ -412,7 +412,10 @@ public struct SettingsView: View {
 		SettingsNavigationBar(
 			back: { store.send(.ui(.pagePresented(nil))) },
 			title: pageTitle(page),
-			trail: [page.category.title],
+			// Acknowledgments says what the page is under its title, in place of its pane's name.
+			trail: page == .acknowledgments
+			? [String.localized(.appUI.settings.acknowledgments.caption)]
+			: [page.category.title],
 			height: SettingsMetrics.navigationBarHeight
 		) {
 			SettingsToolbarAddButton(

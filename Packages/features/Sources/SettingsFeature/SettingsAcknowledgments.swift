@@ -247,11 +247,6 @@ internal struct SettingsAcknowledgmentsView: View {
 
 	internal var body: some View {
 		VStack(alignment: .leading, spacing: SettingsMetrics.cardSpacing) {
-			Text(localized: .appUI.settings.acknowledgments.caption)
-				.font(SettingsTypography.caption)
-				.foregroundStyle(.secondary)
-				.fixedSize(horizontal: false, vertical: true)
-				.padding(.horizontal, 14)
 			ForEach(SettingsAcknowledgment.Group.allCases, id: \.self) { group in
 				SettingsSection(group.title, caption: group.caption) {
 					ForEach(group.entries) { entry in
