@@ -22,6 +22,7 @@ extension AppUpdaterClient {
 		return .init(
 			start: { LiveUpdater.shared.start(configuration) },
 			checkForUpdates: { LiveUpdater.shared.checkForUpdates() },
+			showUpdate: { LiveUpdater.shared.checkForUpdates() },
 			setAutomaticallyChecks: { LiveUpdater.shared.setAutomaticallyChecks($0) },
 			setAutomaticallyDownloads: { LiveUpdater.shared.setAutomaticallyDownloads($0) },
 			prepareForTermination: { LiveUpdater.shared.prepareForTermination() },
@@ -41,9 +42,10 @@ extension AppUpdaterClient {
 
 // MARK: - Updater
 
-/// Owns Sparkle's controller for the life of the app. Created on the first start.
+/// Owns Sparkle's controller for the life of the app. Created on the first start. Sparkle calls
+/// its user driver's delegate on the main thread, so that conformance is the main actor's.
 @MainActor
-private final class LiveUpdater: NSObject, SPUUpdaterDelegate {
+private final class LiveUpdater: NSObject, SPUUpdaterDelegate, @MainActor SPUStandardUserDriverDelegate {
 	internal static let shared: LiveUpdater = .init()
 
 	/// How long quitting waits for engine helpers before letting Sparkle install anyway.
@@ -55,6 +57,13 @@ private final class LiveUpdater: NSObject, SPUUpdaterDelegate {
 	private var failure: AppUpdaterClient.Availability.Reason?
 	private var installsOnQuit: Bool = false {
 		didSet { if installsOnQuit != oldValue { publish() } }
+	}
+
+	/// The update a check found, kept after Sparkle's window is dismissed so the sidebar keeps
+	/// offering it (DEV-1437). Cleared when it's skipped, when a later check finds none, and when
+	/// the channel changes.
+	private var foundUpdate: AppUpdaterClient.FoundUpdate? {
+		didSet { if foundUpdate != oldValue { publish() } }
 	}
 
 	/// Sparkle's go-ahead for a relaunch, kept while Arx's own quit runs. It's never invoked:
@@ -152,6 +161,9 @@ private final class LiveUpdater: NSObject, SPUUpdaterDelegate {
 		self.channel = channel
 		UserDefaults.standard.set(channel.rawValue, forKey: AppUpdaterClient.Channel.preferenceKey)
 
+		// The other channel's feed decides again what's waiting.
+		foundUpdate = nil
+
 		// The next scheduled check reads the new channel's feed; Check Now does at once.
 		controller?.updater.resetUpdateCycleAfterShortDelay()
 		publish()
@@ -175,7 +187,7 @@ private final class LiveUpdater: NSObject, SPUUpdaterDelegate {
 		let controller: SPUStandardUpdaterController = .init(
 			startingUpdater: false,
 			updaterDelegate: self,
-			userDriverDelegate: nil
+			userDriverDelegate: self
 		)
 		do {
 			// Starting the updater directly, rather than through the controller, keeps a
@@ -215,13 +227,16 @@ private final class LiveUpdater: NSObject, SPUUpdaterDelegate {
 		return .init(
 			availability: .available,
 			canCheck: updater.canCheckForUpdates && !isWaitingForQuit,
-			isChecking: updater.sessionInProgress,
+			// A scheduled check's update waits in a session of its own until it's shown, which
+			// isn't checking (DEV-1437).
+			isChecking: updater.sessionInProgress && (foundUpdate == nil || foundUpdate == .downloading),
 			automaticallyChecks: updater.automaticallyChecksForUpdates,
 			automaticallyDownloads: updater.allowsAutomaticUpdates && updater.automaticallyDownloadsUpdates,
 			lastCheck: updater.lastUpdateCheckDate,
 			isReadyToInstall: installsOnQuit,
 			channel: channel,
-			offersBeta: configuration?.offersBeta == true
+			offersBeta: configuration?.offersBeta == true,
+			foundUpdate: installsOnQuit ? nil : foundUpdate
 		)
 	}
 
@@ -306,9 +321,20 @@ private final class LiveUpdater: NSObject, SPUUpdaterDelegate {
 			// A dismissed update that's already installing still installs when Arx quits.
 			installsOnQuit = true
 
-		case (.skip, _), (.dismiss, _):
-			// Skipped, or dismissed before installing began: nothing installs at quit.
+		case (.skip, _):
+			// Skipped: nothing installs at quit, and the sidebar stops offering it.
 			installsOnQuit = false
+			foundUpdate = nil
+
+		case (.dismiss, _):
+			// Dismissed before installing began, as Remind Me Later or a cancelled download:
+			// nothing installs at quit, and the sidebar keeps offering it (DEV-1437).
+			installsOnQuit = false
+			if foundUpdate != nil { foundUpdate = .available }
+
+		case (.install, .notDownloaded):
+			// Sparkle's window shows the download's progress from here.
+			foundUpdate = .downloading
 
 		default:
 			break
@@ -323,10 +349,57 @@ private final class LiveUpdater: NSObject, SPUUpdaterDelegate {
 	) {
 		// A cycle that failed, or whose installation was cancelled, leaves nothing staged.
 		// "No update" is how a later check ends and says nothing about a staged one.
-		if let error = error as? NSError, error.code != Int(SUError.noUpdateError.rawValue) {
-			installsOnQuit = false
+		if let error = error as? NSError {
+			if error.code == Int(SUError.noUpdateError.rawValue) {
+				// The feed has nothing newer, such as after a release was pulled.
+				foundUpdate = nil
+			} else {
+				installsOnQuit = false
+			}
 		}
 		publish()
+	}
+
+	// MARK: SPUStandardUserDriverDelegate
+
+	/// Scheduled checks remind gently (DEV-1437): the sidebar's Update button and the Arx menu
+	/// show a found update, and Sparkle's alert waits until the person asks for it.
+	internal var supportsGentleScheduledUpdateReminders: Bool {
+		true
+	}
+
+	/// Never Sparkle's alert for a scheduled check, in focus or not: Arx shows the update itself.
+	/// Sparkle doesn't ask for checks the person starts, whose window always opens.
+	internal func standardUserDriverShouldHandleShowingScheduledUpdate(
+		_ update: SUAppcastItem,
+		andInImmediateFocus immediateFocus: Bool
+	) -> Bool {
+		false
+	}
+
+	/// Called for every update about to be shown, scheduled or asked for. Its stage says whether
+	/// it's still to download.
+	internal func standardUserDriverWillHandleShowingUpdate(
+		_ handleShowingUpdate: Bool,
+		forUpdate update: SUAppcastItem,
+		state: SPUUserUpdateState
+	) {
+		switch state.stage {
+		case .notDownloaded:
+			foundUpdate = .available
+
+		case .downloaded, .installing:
+			foundUpdate = .downloaded
+
+		@unknown default:
+			foundUpdate = .available
+		}
+	}
+
+	/// The session ended without installing, such as after an error: a download that was under
+	/// way is back to being offered.
+	internal func standardUserDriverWillFinishUpdateSession() {
+		if foundUpdate == .downloading { foundUpdate = .available }
 	}
 }
 

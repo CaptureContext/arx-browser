@@ -48,6 +48,12 @@ public struct SettingsUpdates {
 			/// Quit and Install, while a downloaded update waits for Arx to quit.
 			case installUpdate
 
+			/// The sidebar's Update button, the Arx menu's install item, or Settings' Install
+			/// Update… (DEV-1437): the next step for a waiting update. A downloaded one quits to
+			/// install, as Quit and Install does; a found one opens in Sparkle's window, whose
+			/// Install downloads it.
+			case installWaitingUpdate
+
 			/// Stable or Beta, in Settings › General › Updates (DEV-888).
 			case updateChannel(AppUpdaterClient.Channel)
 
@@ -156,6 +162,19 @@ public struct SettingsUpdates {
 			else { return .none }
 
 			return .send(.delegate(.quitToInstallUpdate))
+		}
+
+		Pullback(\.ui.installWaitingUpdate) { state in
+			guard let status = state.status, status.hasWaitingUpdate
+			else { return .none }
+
+			if status.isReadyToInstall { return .send(.delegate(.quitToInstallUpdate)) }
+			guard status.canCheck
+			else { return .none }
+
+			return .run { [updater] _ in
+				await updater.showUpdate()
+			}
 		}
 
 		Pullback(\.ui.checkForUpdates) { state in

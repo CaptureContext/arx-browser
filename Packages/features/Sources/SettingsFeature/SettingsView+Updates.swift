@@ -60,6 +60,12 @@ internal struct SettingsUpdatesSection: View {
 					Button(String.localized(.appUI.settings.updatesInstallNow)) {
 						store.send(.ui(.installUpdate))
 					}
+				} else if store.status?.hasWaitingUpdate == true {
+					// A found update, as the sidebar's Update button offers it (DEV-1437).
+					Button(String.localized(.appUI.settings.updatesInstall)) {
+						store.send(.ui(.installWaitingUpdate))
+					}
+					.disabled(store.status?.canCheck != true)
 				} else if store.status?.isAvailable == true {
 					Button(String.localized(.appUI.settings.updatesCheckNow)) {
 						store.send(.ui(.checkForUpdates))
@@ -122,6 +128,9 @@ internal struct SettingsUpdatesSection: View {
 		case .available:
 			if updates.isReadyToInstall {
 				return String.localized(.appUI.settings.updatesReadyToInstall)
+			}
+			if updates.foundUpdate != nil {
+				return String.localized(.appUI.settings.updatesAvailable)
 			}
 			if updates.isChecking {
 				return String.localized(.appUI.settings.updatesChecking)

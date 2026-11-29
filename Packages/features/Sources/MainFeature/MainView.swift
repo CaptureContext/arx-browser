@@ -575,6 +575,11 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 			.contextMenu { MainLeaf { libraryMenu } }
 			.accessibilityHint(String.localized(.appUI.sidebar.libraryHelp))
 			spaceButtons
+
+			// A waiting app update, at the sidebar's foot beside +, as Yab and Arc place theirs (DEV-1437).
+			if let waitingUpdate = store.waitingUpdate {
+				SidebarUpdateButton(stage: waitingUpdate) { store.send(.ui(.installUpdate)) }
+			}
 			SidebarCreateButton(help: String.localized(.appUI.sidebar.newTab), sections: createSections)
 		}
 

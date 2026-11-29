@@ -1083,6 +1083,7 @@ public struct AppFeature {
 			SavedPageReset().cached()
 			OnboardingPresentation().cached()
 			WhatsNewPresentation().cached()
+			UpdateButtonPresentation().cached()
 			ProblemReportPresentation().cached()
 			SendFeedbackPresentation().cached()
 			ProvisionalProfileSettlement().cached()
@@ -1728,6 +1729,7 @@ extension AppFeature.State {
 		window.captureAvailable = captureAvailable
 		window.downloadsAvailable = downloadsReady
 		window.mediaAvailable = media.isAvailable
+		window.waitingUpdate = waitingUpdateStage
 		window.commandBar.bangs = settings.bangs
 		window.sidebarWidth = newWindowSidebarWidth
 		window.canReopenClosedWindow = canReopenClosedWindow
