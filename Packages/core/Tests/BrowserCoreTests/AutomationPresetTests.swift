@@ -230,11 +230,9 @@ internal struct AutomationPresetTests {
 			.init(capabilities: [.read], approvalPolicy: .alwaysAsk)
 		)
 
-		// Full's developer classes come only with developer mode, for a grant set by hand too.
-		expectNoDifference(
-			preferences.grant(of: custom, in: [Self.personal], developerMode: false).capabilities,
-			Self.acting.union([.history])
-		)
+		// Full's ceiling holds the developer classes whatever developer mode is: while it is off,
+		// developer mode's own check refuses them (`developerModeRequired`), not the profile.
+		expectNoDifference(preferences.grant(of: custom, in: [Self.personal], developerMode: false), own)
 		expectNoDifference(preferences.grant(of: custom, in: [Self.personal], developerMode: true), own)
 
 		// The stored grant stays what was set by hand, and the row names where it is capped.
@@ -538,6 +536,33 @@ internal struct AutomationPresetTests {
 
 		// So applying the presets afterwards gives nothing back.
 		expectNoDifference(revoked.applyingPresets(developerMode: true, makeID: { id(10) }), revoked)
+	}
+
+	/// Developer mode is its own check: with it off, a developer class that a profile's own
+	/// Full allows stays in the client's grant there, so the call answers
+	/// `developerModeRequired`, not `deniedByProfile`. A Standard profile still takes it away.
+	@Test
+	internal func aProfilesCeilingLeavesDeveloperModeToItsOwnCheck() {
+		let handMade = Self.client(
+			1,
+			following: false,
+			AutomationPreset.full.grant(developerMode: true),
+			scopes: [.profile(Self.personal), .profile(Self.work)]
+		)
+		var preferences = AutomationPreferences(clients: [handMade], preset: .standard)
+		preferences.setPresetOverride(.full, for: Self.personal)
+		preferences.setPresetOverride(.standard, for: Self.work)
+
+		let personal = preferences.grant(of: handMade, in: [Self.personal], developerMode: false)
+		#expect(personal.capabilities.isSuperset(of: AutomationPreset.developerCapabilities))
+		expectNoDifference(preferences.cappingProfiles(of: handMade, among: [Self.personal], developerMode: false), [])
+
+		let work = preferences.grant(of: handMade, in: [Self.work], developerMode: false)
+		#expect(work.capabilities.isDisjoint(with: AutomationPreset.developerCapabilities))
+		#expect(
+			preferences.widestGrant(of: handMade, developerMode: false).capabilities
+				.isSuperset(of: AutomationPreset.developerCapabilities)
+		)
 	}
 
 	private static let work: Profile.ID = .init(rawValue: id(10))

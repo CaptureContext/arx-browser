@@ -232,6 +232,11 @@ extension AutomationPreferences {
 	/// - None: something app-wide that names no profile, such as the inventory, app settings or
 	///   creating a profile. It gets the most careful result among the profiles the client's
 	///   scopes reach.
+	///
+	/// A ceiling caps by what its preset allows with developer mode on. Developer mode is its own
+	/// check: a developer class the profile allows answers `developerModeRequired` while it is
+	/// off, not `deniedByProfile`. A follower's stored grant already leaves those classes out
+	/// then, so `developerMode` changes nothing here; it stays for the callers' symmetry.
 	public func grant(
 		of client: AutomationClient,
 		in profiles: Set<Profile.ID>,
@@ -241,7 +246,7 @@ extension AutomationPreferences {
 		let profiles: Set<Profile.ID> = profiles.isEmpty ? Set(client.scopes.map(\.profileID)) : profiles
 		return profiles
 			.compactMap { ceiling(of: client, in: $0) }
-			.reduce(own) { $0.capped(by: $1.grant(developerMode: developerMode)) }
+			.reduce(own) { $0.capped(by: $1.grant(developerMode: true)) }
 	}
 
 	/// The client as the checks of an action in these profiles see it: the same client, holding
@@ -270,7 +275,7 @@ extension AutomationPreferences {
 		let ceilings: [AutomationPreset?] = Set(client.scopes.map(\.profileID)).map { ceiling(of: client, in: $0) }
 		guard let widest = ceilings.compactMap(\.self).max(), !ceilings.contains(nil) else { return own }
 		return .init(
-			capabilities: own.capabilities.intersection(widest.capabilities(developerMode: developerMode)),
+			capabilities: own.capabilities.intersection(widest.capabilities(developerMode: true)),
 			approvalPolicy: own.approvalPolicy
 		)
 	}
