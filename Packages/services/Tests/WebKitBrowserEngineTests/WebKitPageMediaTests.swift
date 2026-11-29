@@ -56,7 +56,12 @@ internal struct WebKitPageMediaTests {
 			swipes: false
 		)
 		page.load(base.appending(path: "/"))
-		for _ in 0 ..< 300 where page.webView.isLoading || page.webView.url == nil {
+
+		// The title reaches the page's navigation a moment after loading ends, and a media report
+		// without a title of its own takes the page's: a test that runs first, on a cold WebKit,
+		// read it too early (29 Nov 2026).
+		for _ in 0 ..< 300
+		where page.webView.isLoading || page.webView.url == nil || (page.navigation.title ?? "").isEmpty {
 			try await Task.sleep(for: .milliseconds(20))
 		}
 		return (page, server)
