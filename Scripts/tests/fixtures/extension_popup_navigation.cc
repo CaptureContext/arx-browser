@@ -68,7 +68,7 @@ struct GURL {
  bool has_password()const{return has_username();}
  const std::string& spec()const{return value;}
 };
-enum class WindowOpenDisposition {CURRENT_TAB,NEW_FOREGROUND_TAB,NEW_BACKGROUND_TAB,NEW_WINDOW,NEW_POPUP,OFF_THE_RECORD};
+enum class WindowOpenDisposition {kCurrentTab,kNewForegroundTab,kNewBackgroundTab,kNewWindow,kNewPopup,kOffTheRecord};
 namespace blink::mojom {struct WindowFeatures {};}
 namespace content {
 struct BrowserContext{};
@@ -88,7 +88,7 @@ struct RenderFrameHost {
  static RenderFrameHost* FromID(GlobalRenderFrameHostId id){return id.frame;}
  static RenderFrameHost* FromFrameToken(GlobalRenderFrameHostToken token){return token.frame;}
 };
-struct OpenURLParams {GURL url;WindowOpenDisposition disposition=WindowOpenDisposition::NEW_FOREGROUND_TAB;RenderFrameHost** initiator_frame_token=nullptr;int initiator_process_id=0;std::string referrer;};
+struct OpenURLParams {GURL url;WindowOpenDisposition disposition=WindowOpenDisposition::kNewForegroundTab;RenderFrameHost** initiator_frame_token=nullptr;int initiator_process_id=0;std::string referrer;};
 struct NavigationController {
  struct LoadURLParams {OpenURLParams captured;explicit LoadURLParams(OpenURLParams p):captured(std::move(p)){};};
  std::string last_referrer;GURL last_url;NavigationHandle handle;
@@ -171,7 +171,7 @@ int main(){
   current=reason!=0;source->visible=reason!=1;
   if(reason==2)bad.url={"javascript:alert(1)"};
   if(reason==3)bad.url={"https://user:pass@example.test/"};
-  if(reason==4)bad.disposition=WindowOpenDisposition::OFF_THE_RECORD;
+  if(reason==4)bad.disposition=WindowOpenDisposition::kOffTheRecord;
   if(reason==5)bad.initiator_frame_token=nullptr;
   assert(!host.OpenURLFromTab(source,bad,{}));assert(offers==1);
  }

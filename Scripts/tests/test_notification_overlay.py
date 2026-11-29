@@ -31,7 +31,7 @@ UPSTREAM = {
   if (!success) {
     NavigateParams params(profile, origin, ui::PAGE_TRANSITION_LINK);
 
-    params.disposition = WindowOpenDisposition::NEW_FOREGROUND_TAB;
+    params.disposition = WindowOpenDisposition::kNewForegroundTab;
     params.window_action = NavigateParams::WindowAction::kShowWindow;
     Navigate(&params);
 ''',
