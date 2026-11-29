@@ -49,6 +49,16 @@ extension BrowserPeekPinch {
 		)
 	}
 
+	/// The width of the buttons beside the card's page, with the gap between them.
+	public static var controlsWidth: CGFloat {
+		BrowserMetrics.Peek.Control.size + BrowserMetrics.Peek.controlsSpacing
+	}
+
+	/// The card's frame, in the overlay, for its page at `page`: the page and the buttons beside it.
+	public static func cardFrame(page: CGRect) -> CGRect {
+		CGRect(x: page.minX, y: page.minY, width: page.width + controlsWidth, height: page.height)
+	}
+
 	/// The page behind the card at the fingers' `scale`: as far back as an open Peek puts it, and
 	/// back to itself as the fingers close, reached at `restoredScale`, a little past where letting
 	/// go closes the Peek, so the close has the last of it to finish. The blur clears faster than
@@ -71,7 +81,8 @@ extension BrowserPeekPinch {
 		/// 0 at rest, 1 at the tab's size.
 		public var expansion: CGFloat
 
-		/// What of the page shows, in the overlay, before `cardScale`.
+		/// Where the page is laid out, in the overlay, before `cardScale`: the card's own page at
+		/// rest and as the fingers close, growing to the tab's as they part.
 		public var pageWindow: CGRect
 		public var cornerRadius: CGFloat
 
@@ -157,29 +168,17 @@ public enum BrowserPeekPinchSpring {
 
 /// The fingers' scale over a window's Peek, which the pinch and its spring set on every frame.
 ///
-/// Only small leaf modifiers read `scale`: the card's page window, its buttons, its scale and
-/// fade, and the page behind it (`browserRecedesBehindPeek`). What's laid out above them reads
-/// `layout`, which changes at most twice a pinch, so a frame of the pinch renders those
-/// modifiers alone, as the Library's slide does (`SidebarLibraryMotion`).
+/// Only small leaf modifiers read `scale`: the card's frame, its corners and shadow, its
+/// buttons, its scale and fade, and the page behind it (`browserRecedesBehindPeek`), so a frame
+/// of the pinch renders those modifiers alone, as the Library's slide does
+/// (`SidebarLibraryMotion`). Apart, the card's frame, and so its page, follows the fingers and is
+/// laid out again on every frame, as `ARX_PAGE_LIVE_RESIZE` lays the Library's page out, since
+/// the page ends at the tab's size; together, the card only scales, since it ends with no page.
 @MainActor
 @Observable
 public final class BrowserPeekPinchMotion {
-	/// The size the card's page is laid out at.
-	public enum Layout: Equatable, Sendable {
-		/// The card's own.
-		case rest
-
-		/// The tab's: from the first movement apart until the card is back at rest, the page is
-		/// laid out at the size it will have as a tab, where it will be, and the card is a window
-		/// onto it that grows. It's resized once as that starts and once if it springs back, never
-		/// on a frame between.
-		case expanded
-	}
-
 	/// 1 at rest. Read only where the pinch is drawn: whatever reads it runs on every frame.
 	public private(set) var scale: CGFloat
-
-	public private(set) var layout: Layout
 
 	/// `scale`, for handlers, without following every frame.
 	@ObservationIgnored
@@ -205,7 +204,6 @@ public final class BrowserPeekPinchMotion {
 
 	public init(scale: CGFloat = 1) {
 		self.scale = scale
-		self.layout = scale > 1 ? .expanded : .rest
 		self.untrackedScale = scale
 	}
 
@@ -220,7 +218,6 @@ public final class BrowserPeekPinchMotion {
 		stopSettling()
 		if ownerID != owner { ownerID = owner }
 		move(to: scale)
-		if scale > 1, layout != .expanded { layout = .expanded }
 	}
 
 	/// Settles the card on `target` from where it is, starting at `velocity` in scale a second.
@@ -314,10 +311,9 @@ public final class BrowserPeekPinchMotion {
 		didStep?(scale)
 	}
 
-	/// At rest at `target`: back at 1, the page goes back to the card's size.
+	/// At rest at `target`.
 	private func finish(at target: CGFloat) {
 		move(to: target)
-		if target == 1, layout != .rest { layout = .rest }
 	}
 
 	private func stopSettling() {
@@ -350,13 +346,12 @@ public final class BrowserPeekPinchMotion {
 
 // MARK: - Card
 
-/// Where a Peek's card is, for the leaf modifiers that draw its pinch: its page at rest, the
-/// tab's page it grows to, and where its page is laid out now, all in the overlay.
+/// Where a Peek's card is, for the leaf modifiers that draw its pinch: its page at rest and the
+/// tab's page it grows to, in the overlay.
 public struct BrowserPeekCardGeometry: Equatable {
 	public var motion: BrowserPeekPinchMotion?
 	public var cardPage: CGRect
 	public var expandedPage: CGRect
-	public var layoutPage: CGRect
 
 	/// The card has handed its page to the tab it became: it shows no ground, so the page now in
 	/// the pane under it shows through until the card goes.
@@ -367,14 +362,12 @@ public struct BrowserPeekCardGeometry: Equatable {
 		motion: BrowserPeekPinchMotion?,
 		cardPage: CGRect,
 		expandedPage: CGRect,
-		layoutPage: CGRect,
 		isHandingOver: Bool = false,
 		reduceMotion: Bool = false
 	) {
 		self.motion = motion
 		self.cardPage = cardPage
 		self.expandedPage = expandedPage
-		self.layoutPage = layoutPage
 		self.isHandingOver = isHandingOver
 		self.reduceMotion = reduceMotion
 	}
@@ -386,7 +379,6 @@ public struct BrowserPeekCardGeometry: Equatable {
 		lhs.motion === rhs.motion
 		&& lhs.cardPage == rhs.cardPage
 		&& lhs.expandedPage == rhs.expandedPage
-		&& lhs.layoutPage == rhs.layoutPage
 		&& lhs.isHandingOver == rhs.isHandingOver
 		&& lhs.reduceMotion == rhs.reduceMotion
 	}
@@ -419,13 +411,19 @@ extension EnvironmentValues {
 }
 
 extension View {
-	/// Draws a Peek's page as the window onto it its pinch shows: clipped, outlined, grounded and
-	/// shadowed at `browserPeekCardGeometry`'s page window, with the corners it has there.
+	/// Lays a Peek's card out at the frame its pinch gives it: its page window and the buttons
+	/// beside it, in the overlay. Apart, it follows the fingers, so the page is laid out again
+	/// at each width on its way to the tab's; at rest and together, it's the card's own.
+	public func browserPeekCardFrame() -> some View {
+		modifier(BrowserPeekCardFrame())
+	}
+
+	/// Draws a Peek's page with the corners, outline, ground and shadow its pinch gives it.
 	public func browserPeekPageWindow() -> some View {
 		modifier(BrowserPeekPageWindow())
 	}
 
-	/// Keeps a Peek's buttons beside its page window, fading as the card grows to the tab's size.
+	/// Fades a Peek's buttons as the card grows to the tab's size.
 	public func browserPeekControlsFollowPage() -> some View {
 		modifier(BrowserPeekControlsFollow())
 	}
@@ -436,16 +434,6 @@ extension View {
 	}
 }
 
-/// A rounded rectangle at `rect` inside the shape's frame, or filling it.
-private struct BrowserPeekWindowShape: Shape {
-	fileprivate let rect: CGRect?
-	fileprivate let cornerRadius: CGFloat
-
-	fileprivate func path(in bounds: CGRect) -> Path {
-		RoundedRectangle(cornerRadius: cornerRadius, style: .continuous).path(in: rect ?? bounds)
-	}
-}
-
 private struct BrowserPeekPageWindow: ViewModifier {
 	@Environment(\.browserPeekCardGeometry)
 	private var geometry
@@ -453,24 +441,16 @@ private struct BrowserPeekPageWindow: ViewModifier {
 	fileprivate func body(content: Content) -> some View {
 		let _ = RenderTrace.body("BrowserPeekPageWindow")
 		let appearance = geometry?.appearance
-		let window: CGRect? = geometry.flatMap { geometry in
-			appearance.map { $0.pageWindow.offsetBy(dx: -geometry.layoutPage.minX, dy: -geometry.layoutPage.minY) }
-		}
 		let radius: CGFloat = appearance?.cornerRadius ?? BrowserMetrics.Peek.cornerRadius
 		let isHandingOver: Bool = geometry?.isHandingOver == true
-		let shape = BrowserPeekWindowShape(rect: window, cornerRadius: radius)
+		let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
 		content
 			.clipShape(shape)
 			.overlay {
-				// Inset by half its width, as `strokeBorder` draws it.
-				BrowserPeekWindowShape(
-					rect: window?.insetBy(dx: BrowserMetrics.PageCard.borderWidth / 2, dy: BrowserMetrics.PageCard.borderWidth / 2),
-					cornerRadius: radius
-				)
-				.stroke(BrowserTheme.pageBorder, lineWidth: BrowserMetrics.PageCard.borderWidth)
-				.padding(window == nil ? BrowserMetrics.PageCard.borderWidth / 2 : 0)
-				.opacity(isHandingOver ? 0 : 1)
-				.allowsHitTesting(false)
+				shape
+					.strokeBorder(BrowserTheme.pageBorder, lineWidth: BrowserMetrics.PageCard.borderWidth)
+					.opacity(isHandingOver ? 0 : 1)
+					.allowsHitTesting(false)
 			}
 			.background {
 				if !isHandingOver {
@@ -489,14 +469,7 @@ private struct BrowserPeekControlsFollow: ViewModifier {
 	fileprivate func body(content: Content) -> some View {
 		let _ = RenderTrace.body("BrowserPeekControlsFollow")
 		let appearance = geometry?.appearance
-		let shift: CGFloat = geometry.flatMap { geometry in
-			appearance.map { $0.pageWindow.maxX - geometry.layoutPage.maxX }
-		} ?? 0
-		let top: CGFloat = geometry.flatMap { geometry in
-			appearance.map { $0.pageWindow.minY - geometry.layoutPage.minY }
-		} ?? 0
 		content
-			.offset(x: shift, y: top)
 			.opacity(appearance?.chromeOpacity ?? 1)
 			.allowsHitTesting((appearance?.chromeOpacity ?? 1) > 0.5)
 	}
@@ -509,24 +482,36 @@ private struct BrowserPeekCardScale: ViewModifier {
 	fileprivate func body(content: Content) -> some View {
 		let _ = RenderTrace.body("BrowserPeekCardScale")
 		let appearance = geometry?.appearance
-		let anchor: UnitPoint = geometry.flatMap { geometry in
-			appearance.map { appearance in
-				// The card's frame: its page and the buttons beside it.
-				let frame = geometry.layoutPage
-				let width: CGFloat = frame.width + BrowserMetrics.Peek.Control.size + BrowserMetrics.Peek.controlsSpacing
-				guard width > 0, frame.height > 0 else { return .center }
+		// About the page's centre, in the card's frame, which has the buttons beside the page.
+		let anchor: UnitPoint = appearance.map { appearance in
+			let page = appearance.pageWindow
+			let width: CGFloat = page.width + BrowserPeekPinch.controlsWidth
+			guard width > 0 else { return .center }
 
-				return UnitPoint(
-					x: (appearance.pageWindow.midX - frame.minX) / width,
-					y: (appearance.pageWindow.midY - frame.minY) / frame.height
-				)
-			}
+			return UnitPoint(x: page.width / 2 / width, y: 0.5)
 		} ?? .center
 		content
 			.scaleEffect(appearance?.cardScale ?? 1, anchor: anchor)
 
 			// Fading isn't motion: it stays under Reduce Motion.
 			.opacity(appearance?.cardOpacity ?? 1)
+	}
+}
+
+/// The card's frame from its pinch: what `BrowserPeekPinch.cardFrame` says, read here so a frame
+/// of the pinch lays out this card again and renders nothing above it.
+private struct BrowserPeekCardFrame: ViewModifier {
+	@Environment(\.browserPeekCardGeometry)
+	private var geometry
+
+	fileprivate func body(content: Content) -> some View {
+		let _ = RenderTrace.body("BrowserPeekCardFrame")
+		let frame: CGRect = geometry.map { geometry in
+			BrowserPeekPinch.cardFrame(page: geometry.appearance.pageWindow)
+		} ?? .zero
+		content
+			.frame(width: frame.width, height: frame.height)
+			.position(x: frame.midX, y: frame.midY)
 	}
 }
 

@@ -19,8 +19,9 @@ import _ComposableArchitecture
 /// of the pinch has to fit. Hosted far off every screen.
 ///
 /// Before (develop at 2901e7f), the scale was `@State` in the card: every frame rendered the
-/// card and its `PeekView` again and resized the card, so Chromium laid the page out again on
-/// every frame, and the page behind stayed as it was until the close.
+/// card again and resized it, apart and together, and the page behind stayed as it was until
+/// the close. Now apart still resizes the page on every frame, by design, but renders only leaf
+/// modifiers; together resizes nothing.
 @MainActor
 @Suite(
 	.serialized,
@@ -32,25 +33,29 @@ internal struct PeekPinchCostTests {
 	private typealias Metrics = BrowserMetrics.Peek.Pinch
 
 	#if DEBUG
-	/// Apart: the page is laid out at the tab's size once, as the pinch sets out, and never again;
-	/// the card's body and its `PeekView` render on that first frame only; only the leaf modifiers
-	/// follow the frames; the page behind is never resized. At the tab's size the card's page is
-	/// exactly the pane's, so the tab can take it without a resize.
+	/// Apart: the page grows with the fingers, laid out again on every frame (Max, 29 Nov 2026:
+	/// it ends at the tab's size, so a scale would jump), each frame a little wider and never
+	/// back; only the leaf modifiers render, never the card's body or its `PeekView` after the
+	/// first frame; the page behind is never resized. At the tab's size the card's page is exactly
+	/// the pane's, so the tab can take it without a resize. Back, the spring narrows it frame by
+	/// frame to the card's own width, never stopping half way.
 	@Test
-	internal func apartThePageIsResizedOnceAndOnlyTheLeavesFollowTheFrames() throws {
+	internal func apartThePageFollowsTheFingersAndOnlyTheLeavesRender() throws {
 		let window = PinchWindow()
 		defer { window.close() }
 
-		let run = window.pinch(from: 1, to: Metrics.fullExpansionScale, steps: 20)
-		expectNoDifference(run.cardResizes, 1, "\(run.cardWidths)")
-		expectNoDifference(run.middleCardResizes, 0)
+		let steps: Int = 20
+		let run = window.pinch(from: 1, to: Metrics.fullExpansionScale, steps: steps)
+		expectNoDifference(run.cardResizes, steps, "\(run.cardWidths)")
 		expectNoDifference(run.paneResizes, 0)
-		#expect(run.first["PeekCard"] == 1, "\(run.first)")
+		#expect(zip(run.cardWidths, run.cardWidths.dropFirst()).allSatisfy { $1 > $0 }, "\(run.cardWidths)")
+		#expect((run.first["PeekCard"] ?? 0) <= 1, "\(run.first)")
+		#expect(run.first["PeekView"] == nil, "\(run.first)")
 		#expect(run.middle["PeekCard"] == nil, "\(run.middle)")
 		#expect(run.middle["PeekView"] == nil, "\(run.middle)")
 		#expect(run.middle["PinchRoot"] == nil, "\(run.middle)")
-		#expect((run.middle["BrowserPeekPageWindow"] ?? 0) >= 18, "\(run.middle)")
-		#expect((run.middle["BrowserPeekControlsFollow"] ?? 0) >= 18, "\(run.middle)")
+		#expect((run.middle["BrowserPeekCardFrame"] ?? 0) >= steps - 2, "\(run.middle)")
+		#expect((run.middle["BrowserPeekPageWindow"] ?? 0) >= steps - 2, "\(run.middle)")
 
 		// Laid out where and as large as the tab will show it.
 		let card = try #require(window.cardPage)
@@ -58,15 +63,21 @@ internal struct PeekPinchCostTests {
 		expectNoDifference(card.frame.size, pane.frame.size)
 		expectNoDifference(card.convert(card.bounds, to: nil).minX, window.paneFrame.minX)
 
-		// The spring back resizes it once more, on the frame it comes to rest: the tab's width until
-		// then, the card's after.
+		// The spring back narrows it on every frame it moves, to the card's own width.
 		let back = window.settle(to: 1, frames: 90)
-		expectNoDifference(window.motion.layout, .rest)
-		expectNoDifference(back.cardResizes, 1)
 		expectNoDifference(back.paneResizes, 0)
+		let rest: CGFloat = BrowserMetrics.Peek.frame(inPane: window.paneFrame).width - BrowserPeekPinch.controlsWidth
 		let widths: [CGFloat] = back.cardWidths.reduce(into: []) { if $0.last != $1 { $0.append($1) } }
-		let controls: CGFloat = BrowserMetrics.Peek.Control.size + BrowserMetrics.Peek.controlsSpacing
-		expectNoDifference(widths, [pane.frame.width, BrowserMetrics.Peek.frame(inPane: window.paneFrame).width - controls])
+		#expect(zip(widths, widths.dropFirst()).allSatisfy { $1 < $0 }, "\(widths)")
+		#expect(abs((widths.last ?? 0) - rest) < 0.5, "\(widths)")
+
+		// One resize for each width it takes on the way, within a rounding of the layout.
+		#expect(abs(back.cardResizes - widths.count) <= 1, "\(back.cardResizes) resizes for \(widths.count) widths")
+
+		// Reversed mid-way apart: back at the card's width, not left half way.
+		_ = window.pinch(from: 1, to: 1.15, steps: 6)
+		let reversed = window.pinch(from: 1.15, to: 0.95, steps: 6)
+		#expect(abs((reversed.cardWidths.last ?? 0) - rest) < 0.5, "\(reversed.cardWidths)")
 	}
 
 	/// Together: nothing is resized, nothing above the leaves renders, and the page behind follows
@@ -87,6 +98,11 @@ internal struct PeekPinchCostTests {
 		#expect(run.middle["PinchRoot"] == nil, "\(run.middle)")
 		#expect((run.middle["BrowserPeekCardScale"] ?? 0) >= 18, "\(run.middle)")
 		#expect((run.middle["BrowserPeekRecedeAmount"] ?? 0) >= 18, "\(run.middle)")
+
+		// Together the card only scales, a transform on its layer: its page keeps its frame.
+		let card = window.cardPage
+		expectNoDifference(card?.frame.width, BrowserMetrics.Peek.frame(inPane: window.paneFrame).width - BrowserPeekPinch.controlsWidth)
+		#expect((card?.convert(card?.bounds ?? .zero, to: nil).width ?? 0) < (card?.frame.width ?? 0), "drawn smaller than laid out")
 
 		// Reversed, back apart and together again: still nothing resized.
 		let reversed = window.pinch(from: Metrics.restoredScale, to: 0.95, steps: 10)

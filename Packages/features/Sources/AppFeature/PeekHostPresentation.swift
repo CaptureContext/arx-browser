@@ -187,10 +187,11 @@ internal struct PeekHostPresentation: ViewModifier {
 /// it, each behind its own feature flag.
 ///
 /// The pinch is one transition (29 Nov 2026). Its motion, the fingers' scale, moves the card's
-/// page window, buttons, scale and fade and the page behind it in leaf modifiers, on every frame,
-/// without rendering this body. Apart, the page is laid out once at the tab's size, where the tab
-/// will show it, and the card is a window onto it that grows; let go, the card settles there and
-/// the tab takes the page from under it, at the same size, with nothing animating.
+/// frame, corners, buttons, scale and fade and the page behind it in leaf modifiers, on every
+/// frame, without rendering this body. Apart, the card and its page grow with the fingers to the
+/// tab's page, laid out again at each size (Max, 29 Nov: the page ends at the tab's size, so a
+/// scale would jump); let go, the card settles there and the tab takes the page from under it,
+/// at the same size, with nothing animating. Together, the card only scales: the page is going.
 internal struct PeekCard: View {
 	private let store: StoreOf<PeekFeature>
 	private let surface: BrowserSurfaceClient
@@ -224,22 +225,18 @@ internal struct PeekCard: View {
 		// Reduce Motion: the pinch still opens or closes the Peek, and the card stays its size.
 		// Another Peek's pinch, as one closing as this one opens, doesn't move this card.
 		let isOwner: Bool = motion.ownerID == nil || motion.ownerID == store.id
-		let isExpanded: Bool = !reduceMotion && isOwner && motion.layout == .expanded
-		let frame: CGRect = isExpanded ? expanded : card
 		let geometry = BrowserPeekCardGeometry(
 			motion: isOwner ? motion : nil,
 			cardPage: Self.page(of: card),
 			expandedPage: Self.page(of: expanded),
-			layoutPage: Self.page(of: frame),
 			isHandingOver: store.isYielding,
 			reduceMotion: reduceMotion
 		)
-		self.card(in: frame)
-			.frame(width: frame.width, height: frame.height)
+
+		// The frame follows the pinch in `browserPeekCardFrame`, a leaf: apart, it lays the card
+		// and its page out again on every frame, and renders nothing here.
+		self.card(in: card)
 			.browserPeekCardScale()
-			.environment(\.browserPeekCardGeometry, geometry)
-			.environment(\.browserSurfaceIsInteractive, true)
-			.environment(\.browserShortcuts, shortcuts)
 			.background {
 				BrowserPeekPinchTracker(
 					peekID: store.id,
@@ -249,7 +246,10 @@ internal struct PeekCard: View {
 					ended: pinchEnded
 				)
 			}
-			.position(x: frame.midX, y: frame.midY)
+			.browserPeekCardFrame()
+			.environment(\.browserPeekCardGeometry, geometry)
+			.environment(\.browserSurfaceIsInteractive, true)
+			.environment(\.browserShortcuts, shortcuts)
 
 			// A close the page refused, or a promotion that failed, leaves the Peek open.
 			.onChange(of: store.phase) { _, phase in

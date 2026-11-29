@@ -286,33 +286,57 @@ internal struct PeekPinchTests {
 		}
 	}
 
-	/// The motion behind the card: the fingers move it, the page is laid out at the tab's size
-	/// from the first movement apart until the card is back at rest, and a spring the fingers
-	/// catch stops where it is, so reversing never jumps.
+	/// The page's size at each moment of a pinch (Max, 29 Nov 2026): apart, it grows with the
+	/// fingers from the card's page to the tab's, laid out at each size, and reaches the tab's
+	/// exactly; together, it keeps the card's size, and the card only scales.
 	@Test
-	internal func theMotionLatchesTheTabsLayoutAndACatchStartsWhereTheCardIs() async throws {
+	internal func thePagesSizeFollowsTheFingersApartAndStaysTheCardsTogether() async throws {
+		let card = CGRect(x: 100, y: 10, width: 800, height: 600)
+		let expanded = CGRect(x: 20, y: 0, width: 1000, height: 640)
+		func page(_ scale: CGFloat) -> CGRect {
+			BrowserPeekPinch.appearance(cardPage: card, expandedPage: expanded, scale: scale).pageWindow
+		}
+
+		// Apart: a quarter, half and all of the way.
+		for (scale, progress) in [(1.075, 0.25), (1.15, 0.5), (Metrics.fullExpansionScale, 1)] as [(CGFloat, CGFloat)] {
+			let size = page(scale)
+			#expect(abs(size.width - (800 + 200 * progress)) < 0.001, "\(scale): \(size)")
+			#expect(abs(size.height - (600 + 40 * progress)) < 0.001, "\(scale): \(size)")
+			#expect(abs(size.minX - (100 - 80 * progress)) < 0.001, "\(scale): \(size)")
+		}
+		expectNoDifference(page(Metrics.maximumScale), expanded)
+
+		// The card's frame is that page with its buttons beside it.
+		let frame = BrowserPeekPinch.cardFrame(page: page(1.15))
+		expectNoDifference(frame.width, page(1.15).width + BrowserPeekPinch.controlsWidth)
+		expectNoDifference(frame.height, page(1.15).height)
+
+		// Together: the card's own size at every scale; only the card's scale changes.
+		for scale in [0.95, 0.8, 0.7, 0.5] as [CGFloat] {
+			expectNoDifference(page(scale), card)
+			expectNoDifference(BrowserPeekPinch.appearance(cardPage: card, expandedPage: expanded, scale: scale).cardScale, max(scale, Metrics.minimumScale))
+		}
+
+		// Under Reduce Motion it never changes size.
+		expectNoDifference(BrowserPeekPinch.appearance(cardPage: card, expandedPage: expanded, scale: 1.2, reduceMotion: true).pageWindow, card)
+	}
+
+	/// The motion behind the card: the fingers move it, the spring settles it from where they
+	/// left it, and a spring the fingers catch stops where it is, so reversing never jumps.
+	@Test
+	internal func theMotionFollowsTheFingersAndACatchStartsWhereTheCardIs() async throws {
 		let motion = BrowserPeekPinchMotion()
 		let peek = UUID(1)
 		var steps: [CGFloat] = []
 		motion.didStep = { steps.append($0) }
 
-		motion.track(0.95, owner: peek)
-		expectNoDifference(motion.layout, .rest)
-		motion.track(1.05, owner: peek)
-		expectNoDifference(motion.layout, .expanded)
-
-		// Back below 1 under the fingers, the layout stays: no second resize mid-pinch.
-		motion.track(0.98, owner: peek)
-		expectNoDifference(motion.layout, .expanded)
-
-		// Let go: the spring takes it back, a frame at a time, and the layout returns at rest.
+		// Let go: the spring takes it back, a frame at a time.
 		motion.track(1.2, owner: peek)
 		motion.settleByHand(to: 1, velocity: -0.5)
 		motion.stepSettle(at: 0)
 		motion.stepSettle(at: 0.05)
 		let caught = motion.untrackedScale
 		#expect(caught > 1 && caught < 1.2, "\(caught)")
-		expectNoDifference(motion.layout, .expanded)
 
 		// Caught mid-way: the pinch starts from where the card is.
 		var pinch = BrowserPeekPinch()
@@ -333,7 +357,6 @@ internal struct PeekPinchTests {
 		motion.settleByHand(to: 1)
 		for frame in 1...240 { motion.stepSettle(at: 3 + Double(frame) / 120) }
 		expectNoDifference(motion.untrackedScale, 1)
-		expectNoDifference(motion.layout, .rest)
 		#expect(!motion.isSettling)
 		expectNoDifference(steps.last, 1)
 
@@ -349,7 +372,6 @@ internal struct PeekPinchTests {
 		expectNoDifference(motion.untrackedScale, Metrics.fullExpansionScale)
 		motion.reset(owner: peek)
 		expectNoDifference(motion.untrackedScale, 1)
-		expectNoDifference(motion.layout, .rest)
 	}
 
 	/// Fingers that touch down on a settling card catch it there, at once: the spring doesn't

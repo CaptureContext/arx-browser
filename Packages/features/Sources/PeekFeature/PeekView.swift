@@ -144,7 +144,7 @@ public struct PeekView: View {
 				.environment(\.browserUnhandledEscape, unhandledEscape)
 		}
 
-		// The window onto the page a pinch shows: clipped, outlined, grounded and shadowed there.
+		// The corners, outline, ground and shadow a pinch gives the page.
 		.browserPeekPageWindow()
 
 		// As over a page card: in the margin above the card, centred on it, or along its top
