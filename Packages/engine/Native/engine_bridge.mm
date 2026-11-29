@@ -2651,16 +2651,17 @@ class EngineParts final : public ChromeBrowserMainExtraParts {
     safe_storage::Prepare(State().unattended);
   }
   void PreProfileInit() override {
-    // The app's main window, ahead of the engine (28 Nov 2026): NSApp,
-    // AppController and the main menu exist (ChromeBrowserMainPartsMac's
-    // PreCreateThreads), the process singleton is held, so a second copy has
-    // already handed over and quit, and no profile has loaded. The app draws
-    // the window and commits it to the screen itself: the run loop doesn't
-    // turn until PostBrowserStart.
+    erasure::BeforeProfiles();
+    // The app's main window, ahead of the engine (28 Nov 2026), once erasure
+    // has sealed deletion authority and left its nested run loop: no app code
+    // runs before that. NSApp, AppController and the main menu exist
+    // (ChromeBrowserMainPartsMac's PreCreateThreads), the process singleton is
+    // held, so a second copy has already handed over and quit, and no profile
+    // has loaded. The app draws the window and commits it to the screen
+    // itself: the run loop doesn't turn again until PostBrowserStart.
     if (auto* handler = std::exchange(State().before_profiles, nullptr)) {
       handler(std::exchange(State().before_profiles_context, nullptr));
     }
-    erasure::BeforeProfiles();
     // DEV-927: Arx's Cast picker, after Chrome's views parts set their dialog.
     StartCastPicker();
     // DEV-880 (session_cookies_overlay.py).
