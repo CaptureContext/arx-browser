@@ -157,13 +157,16 @@ extension AppFeature.State {
 	) -> [AutomationPresentation] {
 		guard
 			let client = automationClient(for: request),
-			client.allowsRead,
-			client.allowsManagement,
 			automation.sessions[request.sessionID] == client.id
 		else { return [] }
 
 		return automation.hostHandles.values.compactMap { handle in
+			// Each under its own profile's preset (DEV-1428), not the inventory's app-wide grant:
+			// a Peek in a Full profile stays listed while another reached profile is Read only.
 			guard
+				let hosted = automationClient(for: request, in: handle.profileID),
+				hosted.allowsRead,
+				hosted.allowsManagement,
 				handle.clientID == client.id,
 				handle.sessionID == request.sessionID,
 				handle.grantRevision == client.grantRevision,

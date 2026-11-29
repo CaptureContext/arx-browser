@@ -115,6 +115,17 @@ extension AppFeature.State {
 		return client
 	}
 
+	/// A request's client as a check about one profile's item sees it, such as a Peek the
+	/// request lists among others in other profiles. Nil for a client that no longer exists.
+	internal func automationClient(
+		for request: AutomationRequest,
+		in profileID: Profile.ID
+	) -> AutomationClient? {
+		automationPreferences.clients
+			.first { $0.id == request.clientID }
+			.map { automationClient($0, in: profileID) }
+	}
+
 	/// The client as a check inside one profile sees it.
 	internal func automationClient(
 		_ client: AutomationClient,
