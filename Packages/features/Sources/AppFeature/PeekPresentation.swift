@@ -276,6 +276,10 @@ internal struct PeekPresentation {
 		// or profile: one whose source is out of sight is parked, and one whose source is gone ends.
 		Pullback(\.main) { state, _ in reconcile(state: &state) }
 		Pullback(\.windows) { state, _ in reconcile(state: &state) }
+
+		// A closed window takes its parked Peeks with it. Its own actions have stopped by then, and
+		// the Peek in front was closed before the window was.
+		Pullback(\.event.additionalWindowClosed) { state, _ in reconcile(state: &state) }
 		Pullback(\.littleWindows) { state, action in
 			if case let .element(id, .delegate(.closePeekHost(peekID))) = action {
 				guard state.peeks[id: peekID]?.source.windowID == id

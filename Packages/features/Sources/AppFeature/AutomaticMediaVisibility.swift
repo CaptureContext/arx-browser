@@ -139,6 +139,7 @@ extension AppFeature.State {
 		for little in littleForSource where little.viewer.tab?.id == id && !little.isCommandOnly {
 			hosts.insert(little.id)
 		}
+
 		// A parked Peek shows nothing: its media is a background tab's (DEV-1426).
 		for peek in peeksForSource where peek.viewer.tab?.id == id && !peek.isHidden && hasMediaHost(peek.source.windowID) {
 			hosts.insert(peek.source.windowID)

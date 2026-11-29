@@ -154,6 +154,67 @@ internal struct PeekSpaceChangeTests {
 		expectNoDifference(fixture.closed.value, [fixture.peek.tab.id])
 	}
 
+	/// The review round: a closed window's own actions stop, so nothing else ends its parked Peek.
+	@Test
+	internal func closingAnAdditionalWindowEndsItsParkedPeek() async throws {
+		let organization = IntegrationFeatureTests().fixture()
+		var main = MainFeature.State(organization: organization, spaceID: organization.spaces[1].id)
+		main.viewer.item.tab = nil
+		var state = AppFeature.State(main: main)
+		let windowID = UUID(77)
+		var additional = MainFeature.State(organization: organization, spaceID: organization.spaces[0].id, id: windowID)
+		additional.viewer.item.tab = organization.tabs[0]
+		state.windows.append(additional)
+		let closed: LockIsolated<[BrowserCore.Tab.ID]> = .init([])
+		let store = TestStore(initialState: state) { AppFeature() } withDependencies: {
+			$0.browserSurface = .init(attach: { _, _ in }, detach: { _ in })
+			$0.uuid = .incrementing
+			$0.browserEngine.open = { _ in }
+			$0.browserEngine.close = { id in closed.withValue { $0.append(id) } }
+			$0.browserEngine.permitsClosing = { _ in true }
+		}
+		store.exhaustivity = .off(showSkippedAssertions: false)
+		let paneID = try #require(state.windows[id: windowID]?.viewer.activePaneID)
+		await store.send(.peekPresentation(.ui(.peekURL(
+			URL(string: "https://preview.example/")!,
+			sourceWindowID: windowID,
+			sourcePaneID: paneID
+		))))
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+		let peek = try #require(store.state.peeks.first)
+		expectNoDifference(peek.source.windowID, windowID)
+
+		await store.send(.windows(.element(id: windowID, action: .sidebar(.ui(.spaceSelected(organization.spaces[1].id))))))
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+		expectNoDifference(store.state.peeks[id: peek.id]?.isHidden, true)
+
+		await store.send(.ui(.closeAdditionalWindow(windowID)))
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+		expectNoDifference(store.state.windows[id: windowID] == nil, true)
+		expectNoDifference(store.state.peeks.count, 0)
+		expectNoDifference(closed.value.contains(peek.tab.id), true)
+	}
+
+	@Test
+	internal func closingTheMainWindowEndsItsParkedPeek() async throws {
+		let fixture = try await Self.openPeek()
+		let store = fixture.store
+		await store.send(.main(.sidebar(.ui(.spaceSelected(fixture.organization.spaces[1].id)))))
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+		expectNoDifference(store.state.peeks[id: fixture.peek.id]?.isHidden, true)
+
+		await store.send(.ui(.closeWindow))
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+		expectNoDifference(store.state.windowIsOpen, false)
+		expectNoDifference(store.state.peeks.count, 0)
+		expectNoDifference(fixture.closed.value, [fixture.peek.tab.id])
+	}
+
 	@Test
 	internal func aPeekOfAnExistingTabStillEndsWhenItsSpaceIsLeft() async throws {
 		let fixture = try await Self.openPeek(ofExistingTab: true)
