@@ -95,12 +95,10 @@ public struct ChatPanelView: View {
 		}
 		.frame(maxWidth: .infinity, maxHeight: .infinity)
 
-		// The window's own tint and grain, a step lighter, so the card reads as part of the window.
+		// The ground an empty page has, so the panel and an empty page beside it read as one
+		// surface: the window showing through, as far as the window material's Empty page says.
 		.background {
-			ZStack {
-				BrowserChromeBackground(textured: true)
-				BrowserTheme.fill
-			}
+			BrowserEmptyPageGround()
 			.clipShape(.rect(cornerRadius: ChatMetrics.cornerRadius, style: .continuous))
 			.shadow(color: .black.opacity(0.08), radius: 6, y: 2)
 		}
