@@ -31,6 +31,7 @@ public struct PeekView: View {
 	}
 
 	public var body: some View {
+		let _ = RenderTrace.body("PeekView")
 		HStack(alignment: .top, spacing: BrowserMetrics.Peek.controlsSpacing) {
 			page
 			controls
@@ -64,6 +65,9 @@ public struct PeekView: View {
 
 		// Half a step below the card's top edge (DEV-1424).
 		.padding(.top, BrowserMetrics.Peek.Control.topInset)
+
+		// Beside the page window as a pinch grows it, fading out (29 Nov 2026).
+		.browserPeekControlsFollowPage()
 	}
 
 	private func control(
@@ -125,23 +129,23 @@ public struct PeekView: View {
 				showsLoading: false
 			)
 
-				// Added to the host's, so a page in full screen elsewhere stays there (DEV-949).
-				.transformEnvironment(\.suppressedBrowserTabs) { [phase = store.phase, tabID = store.tab.id] tabs in
-					if phase == .releasing { tabs.insert(tabID) }
+				// Added to the host's, so a page in full screen elsewhere stays there (DEV-949). A
+				// page handed to its tab where it is stays until the tab takes it (29 Nov 2026).
+				.transformEnvironment(\.suppressedBrowserTabs) { [phase = store.phase, keepsPage = store.handsOver, tabID = store.tab.id] tabs in
+					if phase == .releasing, !keepsPage { tabs.insert(tabID) }
+				}
+				.environment(\.yieldingBrowserTabs, yieldingTabs)
+				.environment(\.browserSurfaceYielded, yielded)
+
+				// The tab's page shows through from under the card as it takes the page.
+				.transformEnvironment(\.browserPageFillOpacity) { [isYielding = store.isYielding] opacity in
+					if isYielding { opacity = 0 }
 				}
 				.environment(\.browserUnhandledEscape, unhandledEscape)
 		}
-		.clipShape(.rect(cornerRadius: BrowserMetrics.Peek.cornerRadius, style: .continuous))
-		.overlay {
-			RoundedRectangle(cornerRadius: BrowserMetrics.Peek.cornerRadius, style: .continuous)
-				.strokeBorder(BrowserTheme.pageBorder, lineWidth: BrowserMetrics.PageCard.borderWidth)
-				.allowsHitTesting(false)
-		}
-		.background {
-			RoundedRectangle(cornerRadius: BrowserMetrics.Peek.cornerRadius, style: .continuous)
-				.fill(BrowserTheme.page)
-				.browserShadow(BrowserMetrics.Peek.shadow)
-		}
+
+		// The window onto the page a pinch shows: clipped, outlined, grounded and shadowed there.
+		.browserPeekPageWindow()
 
 		// As over a page card: in the margin above the card, centred on it, or along its top
 		// edge where there's no margin.
@@ -149,6 +153,18 @@ public struct PeekView: View {
 			BrowserLoadingLine(isLoading: store.viewer.navigation.isLoading)
 				.offset(y: loadingLineSitsAbove ? -(BrowserMetrics.PageCard.inset + BrowserMetrics.LoadingLine.height) / 2 : 0)
 		}
+	}
+
+	/// The page the card is handing to its tab, which the card then neither holds nor lets go.
+	private var yieldingTabs: Set<BrowserCore.Tab.ID> {
+		store.isYielding ? [store.tab.id] : []
+	}
+
+	/// The card goes once its tab has the page.
+	private var yielded: BrowserSurfaceYieldHandler? {
+		guard store.isYielding else { return nil }
+
+		return { [store] _ in store.send(.ui(.pageHandedOver)) }
 	}
 
 	private var unhandledEscape: BrowserUnhandledEscapeHandler {

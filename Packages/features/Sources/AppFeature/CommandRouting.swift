@@ -26,7 +26,8 @@ extension AppFeature {
 
 extension AppFeature.State {
 	internal func commandTarget(in id: UUID) -> AppFeature.CommandTarget {
-		if let peek = peeks.first(where: { $0.source.windowID == id && !$0.isHidden }) { return .peek(peek.id) }
+		// A Peek handing its page to its tab is no longer in front (29 Nov 2026).
+		if let peek = peeks.first(where: { $0.source.windowID == id && !$0.isHidden && !$0.isYielding }) { return .peek(peek.id) }
 		return .window(id, paneID: commandPaneID(in: id))
 	}
 
@@ -93,7 +94,7 @@ extension AppFeature.State {
 			)
 
 		case let .window(id, paneID):
-			guard !peeks.contains(where: { $0.source.windowID == id && !$0.isHidden }) else { return nil }
+			guard !peeks.contains(where: { $0.source.windowID == id && !$0.isHidden && !$0.isYielding }) else { return nil }
 
 			// Browser windows build their own context; Reopen Closed Window is the app's (DEV-908).
 			func reopening(_ value: BrowserCommandContext?) -> BrowserCommandContext? {

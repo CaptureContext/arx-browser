@@ -182,7 +182,11 @@ public struct ViewerView: View {
 				showsLoading: false,
 				squaresTopCorners: showsHeader
 			)
+
+			// Where the tab's page is, for a Peek opened as this tab with a pinch (29 Nov 2026).
+			.browserPeekPanePageBounds(pane.id)
 		}
+		.browserPeekPaneSpace(pane.id)
 
 		// A click anywhere in a pane selects it, the page's included, and still reaches what's
 		// under the pointer (DEV-993).

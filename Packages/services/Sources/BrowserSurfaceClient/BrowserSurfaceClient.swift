@@ -77,6 +77,15 @@ public struct BrowserSurface: NSViewRepresentable {
 	@Environment(\.browserSurfaceBlurRadius)
 	private var blurRadius
 
+	@Environment(\.browserSurfaceBlurFader)
+	private var blurFader
+
+	@Environment(\.yieldingBrowserTabs)
+	private var yieldingTabs
+
+	@Environment(\.browserSurfaceYielded)
+	private var yielded
+
 	public init(
 		tabID: BrowserCore.Tab.ID,
 		client: BrowserSurfaceClient,
@@ -99,8 +108,19 @@ public struct BrowserSurface: NSViewRepresentable {
 		_ view: NSView,
 		context: Context
 	) {
+		// A host handing its page to another neither takes it back nor lets it go, so the other
+		// host's attach wins whichever of the two SwiftUI updates first (29 Nov 2026).
+		if yieldingTabs.contains(tabID) {
+			context.coordinator.yield(in: view, then: yielded)
+			return
+		}
+
 		let isSuppressed = suppressedTabs.contains(tabID)
-		SurfaceBlur.apply(radius: blurRadius, to: view)
+		if let blurFader {
+			blurFader.register(view, radius: blurRadius)
+		} else {
+			SurfaceBlur.apply(radius: blurRadius, to: view)
+		}
 		context.coordinator.onVisibility = { visibilityObserver?($0) }
 		if isInteractive && !isSuppressed {
 			context.coordinator.onFocus = onFocus
@@ -146,6 +166,8 @@ public struct BrowserSurface: NSViewRepresentable {
 		private var isFocused: Bool = false
 		private var isSuppressed: Bool = false
 		private var pendingFocus: Bool = false
+		private var isYielding: Bool = false
+		private var yieldHandler: BrowserSurfaceYieldHandler?
 
 		internal init(client: BrowserSurfaceClient) { self.client = client }
 
@@ -162,8 +184,35 @@ public struct BrowserSurface: NSViewRepresentable {
 				guard let self, let view else { return }
 				self.focusIfReady(in: view)
 				self.reportVisibility(in: view)
+				self.reportYieldIfDone(in: view)
 			}
 			return view
+		}
+
+		/// The page is being handed to another host: this one stops reacting to it until it's
+		/// dismantled, and its detach then finds the page mapped elsewhere. `then` hears, once,
+		/// that the page has left this host.
+		internal func yield(
+			in view: NSView,
+			then handler: BrowserSurfaceYieldHandler?
+		) {
+			onFocus = {}
+			onUnhandledEscape = nil
+			pendingFocus = false
+			if !isYielding { yieldHandler = handler }
+			isYielding = true
+			reportYieldIfDone(in: view)
+		}
+
+		/// Called whenever the host's pages change.
+		fileprivate func reportYieldIfDone(in view: NSView) {
+			guard isYielding, let tabID, let handler = yieldHandler else { return }
+
+			let pages = view.subviews.filter { $0.identifier?.rawValue != "ArxDockedDeveloperTools" }
+			guard pages.isEmpty else { return }
+
+			yieldHandler = nil
+			Task { @MainActor in handler(tabID) }
 		}
 
 		internal func update(
@@ -241,6 +290,7 @@ public struct BrowserSurface: NSViewRepresentable {
 		private func attachIfReady(in view: NSView) {
 			guard
 				!isSuppressed,
+				!isYielding,
 				let tabID,
 				view.window != nil
 			else { return }
@@ -316,6 +366,7 @@ public struct BrowserSurface: NSViewRepresentable {
 				client.bindUnhandledEscape(tabID, host, nil)
 			}
 			onUnhandledEscape = nil
+			yieldHandler = nil
 			windowObservers.forEach { NotificationCenter.default.removeObserver($0) }
 			windowObservers = []
 			lastVisibility = nil
@@ -655,6 +706,68 @@ private final class SurfaceHost: NSView {
 	}
 }
 
+/// Hears, with its tab, that a host has handed its page on.
+public typealias BrowserSurfaceYieldHandler = @MainActor (BrowserCore.Tab.ID) -> Void
+
+/// Scales the blur of the pages it's handed, a frame at a time and without SwiftUI: `fraction`
+/// sets each page's filter to its radius times the fraction at once, with no easing. A pinch
+/// closing a Peek sets it on every frame, so the page behind clears as the fingers close
+/// (29 Nov 2026).
+@MainActor
+public final class BrowserSurfaceBlurFader {
+	private struct Host {
+		weak var view: NSView?
+		var radius: CGFloat
+	}
+
+	/// 1 is each page's full radius, 0 sharp.
+	public var fraction: CGFloat {
+		didSet {
+			guard fraction != oldValue else { return }
+			apply()
+		}
+	}
+
+	private var hosts: [ObjectIdentifier: Host] = [:]
+
+	public init(fraction: CGFloat = 1) {
+		self.fraction = fraction
+	}
+
+	/// How many pages it blurs now, for tests.
+	public var pageCount: Int {
+		hosts.values.filter { $0.view != nil && $0.radius > 0 }.count
+	}
+
+	fileprivate func register(
+		_ view: NSView,
+		radius: CGFloat
+	) {
+		let id = ObjectIdentifier(view)
+		let previous = hosts[id]?.radius
+		hosts[id] = radius > 0 ? Host(view: view, radius: radius) : nil
+		let shown: CGFloat = radius > 0 ? Self.radius(radius, fraction: fraction) : 0
+		SurfaceBlur.apply(radius: shown, to: view, eases: previous.map { $0 != radius } ?? true)
+	}
+
+	private func apply() {
+		hosts = hosts.filter { $0.value.view != nil }
+		for host in hosts.values {
+			guard let view = host.view else { continue }
+			SurfaceBlur.apply(radius: Self.radius(host.radius, fraction: fraction), to: view, eases: false)
+		}
+	}
+
+	/// The filter stays on, barely, at a fraction of 0, so fingers that close and open again
+	/// don't rebuild the page's filters; it goes once the page stops blurring at all.
+	private static func radius(
+		_ radius: CGFloat,
+		fraction: CGFloat
+	) -> CGFloat {
+		max(radius * fraction, 0.01)
+	}
+}
+
 /// Blurs the page itself (25 Nov 2026), as behind an open Peek: a Gaussian filter on the host's own
 /// layer, which reaches the engine's page where SwiftUI's `blur` and a backdrop layer above it
 /// don't. Core Animation's `gaussianBlur` filter is private; where it's missing, as on a future
@@ -669,7 +782,8 @@ private enum SurfaceBlur {
 
 	static func apply(
 		radius: CGFloat,
-		to view: NSView
+		to view: NSView,
+		eases: Bool = true
 	) {
 		view.wantsLayer = true
 		guard let layer = view.layer else { return }
@@ -686,7 +800,7 @@ private enum SurfaceBlur {
 
 		// From one blur to another, as when the Peek over the page finishes loading (DEV-1424),
 		// the radius eases: the same filter, animated by the render server for that moment only.
-		if current != nil, currentRadius > 0 {
+		if eases, current != nil, currentRadius > 0 {
 			let keyPath = "filters.\(filterName).inputRadius"
 			let animation = CABasicAnimation(keyPath: keyPath)
 			animation.fromValue = layer.presentation()?.value(forKeyPath: keyPath) ?? currentRadius
@@ -699,6 +813,13 @@ private enum SurfaceBlur {
 		}
 		let filter = current ?? make()
 		guard let filter else { return }
+
+		// Stepped a frame at a time, as under a pinch: the radius is set, never eased.
+		if current != nil {
+			layer.removeAnimation(forKey: animationKey)
+			layer.setValue(radius, forKeyPath: "filters.\(filterName).inputRadius")
+			return
+		}
 
 		filter.setValue(radius, forKey: "inputRadius")
 		var filters = (layer.filters ?? []).filter { ($0 as? NSObject)?.value(forKey: "name") as? String != filterName }
@@ -726,9 +847,24 @@ extension EnvironmentValues {
 	@Entry
 	public var browserSurfaceBlurRadius: CGFloat = 0
 
+	/// Scales `browserSurfaceBlurRadius` frame by frame without rendering the page's views again,
+	/// as a pinch closing a Peek clears the blur behind it (29 Nov 2026). Nil keeps the radius.
+	@Entry
+	public var browserSurfaceBlurFader: BrowserSurfaceBlurFader? = nil
+
 	/// Temporarily return a native page to another explicit host without replacing its session.
 	@Entry
 	public var suppressedBrowserTabs: Set<BrowserCore.Tab.ID> = []
+
+	/// Hears that a host handing its page to another (`yieldingBrowserTabs`) no longer holds it.
+	@Entry
+	public var browserSurfaceYielded: BrowserSurfaceYieldHandler? = nil
+
+	/// Pages this host is handing to another host in the same window, as a Peek's card hands its
+	/// page to the tab it becomes (29 Nov 2026). The host neither attaches nor detaches them, so
+	/// the page moves straight across to the host that attaches it, at the same size.
+	@Entry
+	public var yieldingBrowserTabs: Set<BrowserCore.Tab.ID> = []
 
 	@Entry
 	public var browserSurfaceIsInteractive: Bool = true

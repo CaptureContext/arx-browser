@@ -173,32 +173,183 @@ internal struct PeekPinchTests {
 
 	// MARK: - The card
 
+	/// One scale drives the card (29 Nov 2026): apart, its page window grows from the card to the
+	/// tab's page, its corners become the page card's, and its buttons and shadow fade; together,
+	/// the whole card shrinks about its page and fades.
 	@Test
-	internal func theCardGrowsToThePaneAndShrinksAboutItsCentre() async throws {
+	internal func theCardsPageWindowGrowsToTheTabsPageAndTheCardShrinksAboutItsCentre() async throws {
 		let card = CGRect(x: 100, y: 10, width: 800, height: 600)
 		let expanded = CGRect(x: 20, y: 10, width: 1000, height: 600)
-		expectNoDifference(BrowserPeekPinch.frame(card: card, expanded: expanded, scale: 1), card)
+		func appearance(_ scale: CGFloat) -> BrowserPeekPinch.Appearance {
+			BrowserPeekPinch.appearance(cardPage: card, expandedPage: expanded, scale: scale)
+		}
 
-		// Halfway to where the card has reached the pane.
-		let halfway = BrowserPeekPinch.frame(card: card, expanded: expanded, scale: 1.15)
-		#expect(abs(halfway.minX - 60) < 0.001 && abs(halfway.width - 900) < 0.001, "\(halfway)")
-		#expect(halfway.minY == 10 && halfway.height == 600, "\(halfway)")
-		expectNoDifference(BrowserPeekPinch.frame(card: card, expanded: expanded, scale: Metrics.fullExpansionScale), expanded)
-		expectNoDifference(BrowserPeekPinch.frame(card: card, expanded: expanded, scale: 1.6), expanded)
-		expectNoDifference(
-			BrowserPeekPinch.frame(card: card, expanded: expanded, scale: 0.5),
-			CGRect(x: 300, y: 160, width: 400, height: 300)
-		)
-		expectNoDifference(
-			BrowserPeekPinch.frame(card: card, expanded: expanded, scale: 0.1),
-			CGRect(x: 300, y: 160, width: 400, height: 300)
-		)
+		let rest = appearance(1)
+		expectNoDifference(rest.pageWindow, card)
+		expectNoDifference(rest.cornerRadius, BrowserMetrics.Peek.cornerRadius)
+		expectNoDifference(rest.chromeOpacity, 1)
+		expectNoDifference(rest.shadowOpacity, 1)
+		expectNoDifference(rest.cardScale, 1)
+		expectNoDifference(rest.cardOpacity, 1)
+
+		// Halfway to the tab's page: the buttons are gone, the shadow half.
+		let halfway = appearance(1.15)
+		#expect(abs(halfway.pageWindow.minX - 60) < 0.001 && abs(halfway.pageWindow.width - 900) < 0.001, "\(halfway)")
+		#expect(halfway.pageWindow.minY == 10 && halfway.pageWindow.height == 600, "\(halfway)")
+		#expect(abs(halfway.chromeOpacity) < 0.001)
+		#expect(abs(halfway.shadowOpacity - 0.5) < 0.001)
+
+		// At the tab's page and past it, exactly the tab's frame and the page card's corners.
+		for scale in [Metrics.fullExpansionScale, 1.6] {
+			let full = appearance(scale)
+			expectNoDifference(full.pageWindow, expanded)
+			expectNoDifference(full.cornerRadius, BrowserMetrics.PageCard.cornerRadius)
+			expectNoDifference(full.shadowOpacity, 0)
+		}
+
+		// Together: the card keeps its frame and scales, down to the smallest it follows.
+		expectNoDifference(appearance(0.9).pageWindow, card)
+		expectNoDifference(appearance(0.9).cardScale, 0.9)
+		expectNoDifference(appearance(0.1).cardScale, Metrics.minimumScale)
+
+		// Reduce Motion keeps the card its size and still fades it.
+		let still = BrowserPeekPinch.appearance(cardPage: card, expandedPage: expanded, scale: 1.2, reduceMotion: true)
+		expectNoDifference(still.pageWindow, card)
+		let fading = BrowserPeekPinch.appearance(cardPage: card, expandedPage: expanded, scale: 0.85, reduceMotion: true)
+		expectNoDifference(fading.cardScale, 1)
+		#expect(fading.cardOpacity < 1)
 
 		expectNoDifference(BrowserPeekPinch.opacity(scale: 1.2), 1)
 		expectNoDifference(BrowserPeekPinch.opacity(scale: 1), 1)
 		#expect(abs(BrowserPeekPinch.opacity(scale: 0.9) - 0.675) < 0.0001)
 		expectNoDifference(BrowserPeekPinch.opacity(scale: Metrics.dismissThreshold), Metrics.fadedOpacity)
 		expectNoDifference(BrowserPeekPinch.opacity(scale: 0.5), Metrics.fadedOpacity)
+	}
+
+	/// The page behind comes back to itself with the fingers as they close, its blur clearing
+	/// faster near the end, reached a little past where letting go closes the Peek; apart, it
+	/// stays back.
+	@Test
+	internal func thePageBehindComesBackWithTheFingers() async throws {
+		let open = BrowserPeekPinch.underlay(scale: 1)
+		expectNoDifference(open.recede, 1)
+		expectNoDifference(open.scale, BrowserMetrics.Peek.backgroundScale)
+		expectNoDifference(open.blurFraction, 1)
+		expectNoDifference(open.opacity, BrowserMetrics.Peek.backgroundOpacity)
+		expectNoDifference(BrowserPeekPinch.underlay(scale: 1.3), open)
+
+		let atThreshold = BrowserPeekPinch.underlay(scale: Metrics.dismissThreshold)
+		#expect(atThreshold.recede > 0 && atThreshold.recede < 0.5, "\(atThreshold)")
+		#expect(atThreshold.blurFraction < atThreshold.recede, "the blur clears ahead of the scale")
+
+		let restored = BrowserPeekPinch.underlay(scale: Metrics.restoredScale)
+		expectNoDifference(restored, .init(recede: 0, scale: 1, blurFraction: 0, opacity: 1))
+		expectNoDifference(BrowserPeekPinch.underlay(scale: 0.5), restored)
+
+		// Every step together takes it further, never back.
+		let steps: [BrowserPeekPinch.Underlay] = stride(from: 1, through: 0.6, by: -0.02).map { BrowserPeekPinch.underlay(scale: $0) }
+		#expect(zip(steps, steps.dropFirst()).allSatisfy { $1.recede <= $0.recede && $1.scale >= $0.scale })
+
+		// Reduce Motion: no scale, the blur and the dimming still follow.
+		let still = BrowserPeekPinch.underlay(scale: 0.8, reduceMotion: true)
+		expectNoDifference(still.scale, 1)
+		expectNoDifference(still.recede, atThreshold.recede)
+	}
+
+	/// The spring is critically damped: it never passes its target, so the card never overshoots
+	/// the tab's size or comes back past its place, and it starts at the fingers' speed.
+	@Test
+	internal func theSettlingSpringNeverOvershootsAndKeepsTheFingersSpeed() async throws {
+		for (start, target, velocity) in [(1.2, 1.3, 2.0), (1.1, 1.0, -0.5), (0.85, 1.0, 0.0), (1.05, 1.3, 6.0)] as [(CGFloat, CGFloat, CGFloat)] {
+			let first = BrowserPeekPinchSpring.step(from: start, to: target, velocity: velocity, elapsed: 0)
+			expectNoDifference(first.value, start)
+			#expect(first.velocity * velocity >= 0 && abs(first.velocity) <= abs(velocity), "\(first.velocity)")
+			if abs(velocity) < 2 { expectNoDifference(first.velocity, velocity) }
+
+			var previous = start
+			var landedAt: Double?
+			for frame in 1...120 {
+				let step = BrowserPeekPinchSpring.step(from: start, to: target, velocity: velocity, elapsed: Double(frame) / 120)
+				if target > start {
+					#expect(step.value <= target + 0.000_1, "\(start)→\(target) at frame \(frame): \(step.value)")
+					#expect(step.value >= previous - 0.000_1, "it never turns back")
+				} else {
+					#expect(step.value >= target - 0.000_1, "\(start)→\(target) at frame \(frame): \(step.value)")
+				}
+				previous = step.value
+				if landedAt == nil, BrowserPeekPinchSpring.hasLanded(step.value, on: target, velocity: step.velocity) {
+					landedAt = Double(frame) / 120
+				}
+			}
+			let landed = try #require(landedAt, "\(start)→\(target) lands within a second")
+			#expect(landed < 0.6, "\(start)→\(target) landed at \(landed)s")
+		}
+	}
+
+	/// The motion behind the card: the fingers move it, the page is laid out at the tab's size
+	/// from the first movement apart until the card is back at rest, and a spring the fingers
+	/// catch stops where it is, so reversing never jumps.
+	@Test
+	internal func theMotionLatchesTheTabsLayoutAndACatchStartsWhereTheCardIs() async throws {
+		let motion = BrowserPeekPinchMotion()
+		let peek = UUID(1)
+		var steps: [CGFloat] = []
+		motion.didStep = { steps.append($0) }
+
+		motion.track(0.95, owner: peek)
+		expectNoDifference(motion.layout, .rest)
+		motion.track(1.05, owner: peek)
+		expectNoDifference(motion.layout, .expanded)
+
+		// Back below 1 under the fingers, the layout stays: no second resize mid-pinch.
+		motion.track(0.98, owner: peek)
+		expectNoDifference(motion.layout, .expanded)
+
+		// Let go: the spring takes it back, a frame at a time, and the layout returns at rest.
+		motion.track(1.2, owner: peek)
+		motion.settleByHand(to: 1, velocity: -0.5)
+		motion.stepSettle(at: 0)
+		motion.stepSettle(at: 0.05)
+		let caught = motion.untrackedScale
+		#expect(caught > 1 && caught < 1.2, "\(caught)")
+		expectNoDifference(motion.layout, .expanded)
+
+		// Caught mid-way: the pinch starts from where the card is.
+		var pinch = BrowserPeekPinch()
+		pinch.began(allowsExpand: true, allowsDismiss: true, from: caught, at: 1)
+		expectNoDifference(pinch.phase, .tracking)
+		expectNoDifference(pinch.changed(magnification: 0.01, at: 1.01), true)
+		#expect(abs(pinch.scale - caught * 1.01) < 0.000_1)
+		motion.track(pinch.scale, owner: peek)
+		#expect(!motion.isSettling)
+
+		// A catch is the Peek's even inward with the dismiss flag off, so the page never zooms
+		// under a moving card; it stops at the card's own size.
+		var inward = BrowserPeekPinch()
+		inward.began(allowsExpand: true, allowsDismiss: false, from: caught, at: 2)
+		expectNoDifference(inward.changed(magnification: -0.5, at: 2.1), true)
+		expectNoDifference(inward.scale, 1)
+
+		motion.settleByHand(to: 1)
+		for frame in 1...240 { motion.stepSettle(at: 3 + Double(frame) / 120) }
+		expectNoDifference(motion.untrackedScale, 1)
+		expectNoDifference(motion.layout, .rest)
+		#expect(!motion.isSettling)
+		expectNoDifference(steps.last, 1)
+
+		// Without a display, a settle lands at once.
+		var landed = false
+		motion.track(1.1, owner: peek)
+		motion.settle(to: Metrics.fullExpansionScale) { landed = true }
+		#expect(landed)
+		expectNoDifference(motion.untrackedScale, Metrics.fullExpansionScale)
+
+		// Another Peek's reset leaves this one's pinch alone.
+		motion.reset(owner: UUID(2))
+		expectNoDifference(motion.untrackedScale, Metrics.fullExpansionScale)
+		motion.reset(owner: peek)
+		expectNoDifference(motion.untrackedScale, 1)
+		expectNoDifference(motion.layout, .rest)
 	}
 
 	@Test
@@ -221,12 +372,17 @@ internal struct PeekPinchTests {
 		var outcomes: [BrowserPeekPinch.Outcome] = []
 		var allowed: (expand: Bool, dismiss: Bool) = (true, true)
 		var isEnabled: Bool = true
+		let motion = BrowserPeekPinchMotion()
+		motion.didStep = { scales.append($0) }
 		let tracker = BrowserPeekPinchTracker.TrackerView(frame: .init(x: 100, y: 100, width: 400, height: 300))
 		func update() {
+			tracker.motion = motion
 			tracker.isEnabled = isEnabled
 			tracker.allows = { allowed }
-			tracker.changed = { scales.append($0) }
-			tracker.ended = { outcomes.append($0) }
+			tracker.ended = { outcome, _ in
+				outcomes.append(outcome)
+				motion.reset()
+			}
 		}
 		update()
 		let inside = NSPoint(x: 300, y: 250)
@@ -236,7 +392,7 @@ internal struct PeekPinchTests {
 		#expect(!tracker.handle(phase: .began, magnification: 0, locationInWindow: inside, timestamp: 0))
 		#expect(tracker.handle(phase: .changed, magnification: 0.2, locationInWindow: inside, timestamp: 0.3))
 		#expect(!tracker.handle(phase: .ended, magnification: 0, locationInWindow: inside, timestamp: 0.4))
-		expectNoDifference(scales, [1.2])
+		expectNoDifference(scales, [1.2, 1])
 		expectNoDifference(outcomes, [.expand])
 
 		// Begun beside the card: all the page's.
@@ -250,7 +406,7 @@ internal struct PeekPinchTests {
 		#expect(!tracker.handle(phase: .began, magnification: 0, locationInWindow: inside, timestamp: 2))
 		#expect(!tracker.handle(phase: .changed, magnification: 0.2, locationInWindow: inside, timestamp: 2.3))
 		#expect(!tracker.handle(phase: .ended, magnification: 0, locationInWindow: inside, timestamp: 2.4))
-		expectNoDifference(scales, [1.2])
+		expectNoDifference(scales, [1.2, 1])
 		expectNoDifference(outcomes, [.expand])
 
 		// A Peek that's closing takes none.

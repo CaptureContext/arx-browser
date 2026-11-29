@@ -46,7 +46,9 @@ Presentation regressions cover restart round trips, duplicate-host prevention, m
 
 Peek tests cover before-unload cancellation and deduplication, existing pin preservation, other-window focus, one-preview replacement, captured-pane promotion, native failure, temporary Little Arx promotion, origin removal at both asynchronous handoff boundaries, repeated orphan-close suppression, and preview ownership during split/space restoration. Native page input, popup/download behavior, accessibility and focus restoration still require device acceptance.
 
-Peek command regressions cover explicit preview targets, page/link routing, address focus, stale identities, hidden-pane suppression and canceled before-unload.
+Peek command regressions cover explicit preview targets, page/link routing, address focus, stale identities, hidden-pane suppression, canceled before-unload and ⌘O opening the focused Peek as a tab.
+
+The Peek pinch (29 Nov 2026): `PeekPinchTests` cover the transition's pure functions (the card's page window, corners, buttons, shadow, scale and fade; the page behind; the spring, which never overshoots; the layout latch and a catch mid-spring), `PeekHandOverTests` the hand-over to the tab in either order of the card landing and the tab being ready, its half-second fallback and the button's unchanged path, `BrowserSurfaceYieldTests` a yielding host that neither takes its page back nor drops it and the blur fader, and `PeekPinchCostTests` what each frame renders and how often the card's and the pane's pages are resized (`ARX_PEEK_PINCH_COST=1` prints the per-frame cost).
 
 LittlePeekTests cover the original Little session, blocked underlying commands/profile changes, source-bound URL submission, cancellation of either page's close, same-session promotion, stale handoffs, background selection preservation and invalidation of obsolete Undo snapshots. The DEBUG LittlePeekSmoke helper compiles with these tests; native dismissal/promotion acceptance requires the separately launched signed fixture.
 

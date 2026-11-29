@@ -1658,7 +1658,8 @@ extension AppFeature.State {
 		else { return }
 
 		let owners: [MainFeature.State] = (windowIsOpen ? [main] : []) + Array(windows)
-		let peekOwner = peeks.first { $0.tab.id == selected.id }
+		// A Peek handing its page to this tab (29 Nov 2026) no longer owns it.
+		let peekOwner = peeks.first { $0.tab.id == selected.id && !$0.isYielding }
 		let owner = owners.first { owner in
 			owner.id != source
 			&& owner.viewer.panes.contains { $0.item.tab?.id == selected.id }
