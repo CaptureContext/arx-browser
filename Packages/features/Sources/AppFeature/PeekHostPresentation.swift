@@ -55,7 +55,11 @@ internal struct PeekHostPresentation: ViewModifier {
 							if child.source.windowID == windowID {
 								// Positioned rather than offset: the reveal scales the whole positioned
 								// view, so its anchor is measured in the overlay, where the click is.
-								PeekView(store: child, surface: surface)
+								PeekView(
+									store: child,
+									surface: surface,
+									loadingLineSitsAbove: card.minY >= BrowserMetrics.PageCard.inset
+								)
 									.frame(width: card.width, height: card.height)
 									.environment(\.browserSurfaceIsInteractive, true)
 

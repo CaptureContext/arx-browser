@@ -9,6 +9,10 @@ public struct PeekView: View {
 	public let store: StoreOf<PeekFeature>
 	private let surface: BrowserSurfaceClient
 
+	/// Whether there's room above the card for the loading line, as above a page card; without
+	/// it the line runs along the card's top edge.
+	private let loadingLineSitsAbove: Bool
+
 	@FocusState
 	private var locationIsFocused: Bool
 
@@ -17,10 +21,12 @@ public struct PeekView: View {
 
 	public init(
 		store: StoreOf<PeekFeature>,
-		surface: BrowserSurfaceClient
+		surface: BrowserSurfaceClient,
+		loadingLineSitsAbove: Bool = true
 	) {
 		self.store = store
 		self.surface = surface
+		self.loadingLineSitsAbove = loadingLineSitsAbove
 		self._isEditingLocation = .init(initialValue: false)
 	}
 
@@ -115,7 +121,10 @@ public struct PeekView: View {
 			}
 			ViewerItemView(
 				store: store.scope(state: \.viewer, action: \.viewer),
-				surface: surface
+				surface: surface,
+
+				// The card has Arx's loading line (DEV-1424), not the page's own spinner.
+				showsLoading: false
 			)
 
 				// Added to the host's, so a page in full screen elsewhere stays there (DEV-949).
@@ -134,6 +143,13 @@ public struct PeekView: View {
 			RoundedRectangle(cornerRadius: BrowserMetrics.Peek.cornerRadius, style: .continuous)
 				.fill(BrowserTheme.page)
 				.browserShadow(BrowserMetrics.Peek.shadow)
+		}
+
+		// As over a page card: in the margin above the card, centred on it, or along its top
+		// edge where there's no margin.
+		.overlay(alignment: .top) {
+			BrowserLoadingLine(isLoading: store.viewer.navigation.isLoading)
+				.offset(y: loadingLineSitsAbove ? -(BrowserMetrics.PageCard.inset + BrowserMetrics.LoadingLine.height) / 2 : 0)
 		}
 	}
 
