@@ -322,7 +322,7 @@ extension AppFeature.State {
 		guard
 			owners.count == 1,
 			let source = owners.first,
-			!peeks.contains(where: { $0.source.windowID == source.windowID })
+			!peeks.contains(where: { $0.source.windowID == source.windowID && !$0.isHidden })
 		else { return nil }
 
 		// Borrowing an existing tab must not steal it from another visible pane or Peek.

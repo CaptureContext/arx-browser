@@ -283,7 +283,7 @@ internal struct AppMedia {
 						little.viewer.tab?.id == id.tabID
 					else { return .none }
 
-					guard !state.peeks.contains(where: { $0.source.windowID == little.id }) else {
+					guard !state.peeks.contains(where: { $0.source.windowID == little.id && !$0.isHidden }) else {
 						state.showMediaReturnFailure(.previewOpen)
 						return .none
 					}
@@ -316,7 +316,7 @@ internal struct AppMedia {
 				guard owner?.isClosing != true else { return .none }
 
 				let ownerID = owner?.id ?? state.main.id
-				guard !state.peeks.contains(where: { $0.source.windowID == ownerID }) else {
+				guard !state.peeks.contains(where: { $0.source.windowID == ownerID && !$0.isHidden }) else {
 					state.showMediaReturnFailure(.previewOpen)
 					return .none
 				}

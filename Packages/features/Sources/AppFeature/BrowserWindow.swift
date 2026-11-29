@@ -2523,7 +2523,7 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 			store.send(.ui(.requestCloseWindow(store.main.id)))
 			return false
 		}
-		if sender === window, store.peeks.contains(where: { $0.source.windowID == store.main.id }) {
+		if sender === window, store.peeks.contains(where: { $0.source.windowID == store.main.id && !$0.isHidden }) {
 			store.send(.ui(.closeWindow))
 			return false
 		}
@@ -2532,7 +2532,7 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 				store.send(.ui(.requestCloseWindow(id)))
 				return false
 			}
-			if store.peeks.contains(where: { $0.source.windowID == id }) {
+			if store.peeks.contains(where: { $0.source.windowID == id && !$0.isHidden }) {
 				store.send(.ui(.closeAdditionalWindow(id)))
 				return false
 			}

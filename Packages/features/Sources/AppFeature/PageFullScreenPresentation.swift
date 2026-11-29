@@ -187,7 +187,7 @@ extension AppFeature.State {
 			&& !little.commandBar.isPresented
 			&& little.viewer.tab?.id == tabID
 			&& little.viewer.findQuery == nil
-			&& !peeks.contains { $0.source.windowID == little.id }
+			&& !peeks.contains { $0.source.windowID == little.id && !$0.isHidden }
 			return isShown ? little.id : nil
 		}
 
@@ -200,7 +200,7 @@ extension AppFeature.State {
 			// The Library opens wider than the sidebar beside the page (DEV-991).
 			!window.isLibraryOpen,
 			!window.viewer.panes.contains(where: { $0.item.tab?.id == tabID && $0.item.findQuery != nil }),
-			!peeks.contains(where: { $0.source.windowID == window.id })
+			!peeks.contains(where: { $0.source.windowID == window.id && !$0.isHidden })
 		else { return nil }
 
 		return window.id

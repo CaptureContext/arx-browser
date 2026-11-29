@@ -16,8 +16,16 @@ public struct PeekFeature {
 	@ObservableState
 	public struct State: Equatable, Identifiable {
 		public let id: UUID
-		public let source: Source
+
+		/// Where the Peek was opened. Its window, tab, space and profile never change; its pane
+		/// follows the source tab when the window shows that tab in another pane (DEV-1426).
+		public var source: Source
 		public let isTemporary: Bool
+
+		/// The Peek is parked: its window shows another space, or another tab of its space, so the
+		/// card isn't drawn and its page is out of the window, as a background tab's is. It comes
+		/// back when its source tab is shown again (DEV-1426). The parent sets it.
+		public var isHidden: Bool
 		public var tab: BrowserCore.Tab
 		public var viewer: ViewerItemFeature.State
 		public var phase: Phase
@@ -54,6 +62,7 @@ public struct PeekFeature {
 			self.error = error
 			self.replacementURL = replacementURL
 			self.orphanCloseRequested = orphanCloseRequested
+			self.isHidden = false
 		}
 	}
 
@@ -65,7 +74,7 @@ public struct PeekFeature {
 
 		public let host: Host
 		public let windowID: UUID
-		public let paneID: UUID
+		public var paneID: UUID
 		public let tabID: BrowserCore.Tab.ID?
 		public let spaceID: Space.ID
 		public let profileID: Profile.ID

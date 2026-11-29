@@ -87,7 +87,7 @@ extension AppFeature.State {
 				little.tab.profileID == profileID,
 				little.viewer.tab?.id == tabID,
 				little.viewer.tab?.profileID == profileID,
-				!peeks.contains(where: { $0.source.windowID == little.id }),
+				!peeks.contains(where: { $0.source.windowID == little.id && !$0.isHidden }),
 				workspace.spaces[id: little.spaceID]?.profileID == profileID,
 				workspace.profiles.ids.contains(profileID)
 			else { continue }
@@ -96,7 +96,7 @@ extension AppFeature.State {
 		for host in (windowIsOpen ? [main] : []) + Array(windows) where !host.isClosing {
 			guard !host.transferInProgress, !host.pendingTabCloses.contains(tabID) else { continue }
 			guard host.isPrivate == isPrivate else { continue }
-			guard !peeks.contains(where: { $0.source.windowID == host.id }) else { continue }
+			guard !peeks.contains(where: { $0.source.windowID == host.id && !$0.isHidden }) else { continue }
 			if !host.isPrivate {
 				guard
 					workspace.tabs[id: tabID]?.profileID == profileID,
@@ -137,7 +137,7 @@ extension AppFeature.State {
 			!host.transferInProgress,
 			!host.pendingTabCloses.contains(tabID),
 			host.isPrivate == isPrivate,
-			!peeks.contains(where: { $0.source.windowID == host.id }),
+			!peeks.contains(where: { $0.source.windowID == host.id && !$0.isHidden }),
 			host.sidebar.organization.tabs[id: tabID]?.profileID == profileID,
 			host.isPrivate || workspace.tabs[id: tabID]?.profileID == profileID,
 			let pane = host.viewer.panes[id: host.viewer.activePaneID]

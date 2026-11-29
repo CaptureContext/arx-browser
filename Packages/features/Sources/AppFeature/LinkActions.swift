@@ -241,7 +241,7 @@ extension AppFeature.State {
 	) -> UUID? {
 		let id = windowID ?? main.id
 		guard
-			!peeks.contains(where: { $0.source.windowID == id }),
+			!peeks.contains(where: { $0.source.windowID == id && !$0.isHidden }),
 			let host = id == main.id ? main : windows[id: id],
 			host.viewer.isSplit
 		else { return nil }
@@ -273,7 +273,7 @@ extension AppFeature.State {
 		saved: Bool = false,
 		paneID: UUID? = nil
 	) -> [LinkCopyItem] {
-		let peek = peeks.first(where: { $0.source.windowID == (windowID ?? main.id) })
+		let peek = peeks.first(where: { $0.source.windowID == (windowID ?? main.id) && !$0.isHidden })
 		if tabIDs == nil, paneID == nil, !saved, let peek {
 			guard peek.phase == .idle else { return [] }
 

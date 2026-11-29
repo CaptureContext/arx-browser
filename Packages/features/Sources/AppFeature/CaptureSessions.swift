@@ -66,7 +66,7 @@ extension AppFeature.State {
 		switch source.host {
 		case let .pane(windowID, paneID):
 			guard
-				!peeks.contains(where: { $0.source.windowID == windowID }),
+				!peeks.contains(where: { $0.source.windowID == windowID && !$0.isHidden }),
 				let window = windowID == main.id && windowIsOpen ? main : windows[id: windowID],
 				window.sidebar.spaceID == source.spaceID,
 				window.sidebar.space.profileID == source.profileID,
