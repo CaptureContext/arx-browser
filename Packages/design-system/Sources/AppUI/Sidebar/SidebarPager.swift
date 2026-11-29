@@ -286,7 +286,7 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 		self.spaceCreation = spaceCreation
 		let track: SidebarTrack = .init(
 			spaceIndex: spaces.firstIndex { $0.id == selectedSpaceID } ?? 0,
-			libraryProgress: library?.progress.wrappedValue ?? 0,
+			libraryProgress: library?.motion.untrackedProgress ?? 0,
 			pageCount: spaces.count,
 			pageWidth: BrowserMetrics.Library.minimumWidth,
 			libraryWidth: BrowserMetrics.Library.minimumWidth,
@@ -307,7 +307,7 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 		self._pagesBridge = .init(initialValue: .init())
 		self._favoritesBridges = .init(initialValue: .init())
 		self._previewGate = .init(initialValue: .init(
-			isShut: library?.isOpen == true || (library?.progress.wrappedValue ?? 0) > 0
+			isShut: library?.isOpen == true || (library?.motion.untrackedProgress ?? 0) > 0
 		))
 		self._urlBarHeight = .init(initialValue: 0)
 	}
@@ -360,8 +360,8 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 			spacesLayer
 				.frame(width: widths.base)
 				.frame(maxWidth: .infinity, alignment: .leading)
-				.modifier(SidebarLibraryTransition(
-					progress: libraryProgress,
+				.modifier(SidebarLibraryMotionTransition(
+					motion: library?.motion,
 					range: 0...0.5,
 					travel: BrowserMetrics.Library.spacesTravel,
 					hiddenScale: BrowserMetrics.Library.spacesHiddenScale,
@@ -369,7 +369,7 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 					reducesMotion: reduceMotion
 				))
 				.allowsHitTesting(!isLibraryOpen)
-				.siteIconsShown(libraryProgress < 1)
+				.modifier(SidebarLibrarySiteIcons(motion: library?.motion, hiddenWhen: .open))
 				.environment(\.sidebarAcceptsDrops, acceptsDrops && !isLibraryOpen)
 
 				// The Library's Spaces page shows the same tabs; only the surface on screen opens a picker.
@@ -388,9 +388,13 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 						SidebarLibraryPage(library: library, panel: libraryPanel)
 
 							// Its panel stays mounted while the Library is shut.
-							.siteIconsShown(libraryProgress > 0)
+							.modifier(SidebarLibrarySiteIcons(motion: library.motion, hiddenWhen: .shut))
 							.frame(width: libraryWidth)
-							.offset(x: (libraryProgress - 1) * libraryWidth)
+							.modifier(SidebarLibraryOffset(
+								motion: library.motion,
+								start: .init(width: -libraryWidth, height: 0),
+								travel: .init(width: libraryWidth, height: 0)
+							))
 					}
 					.allowsHitTesting(library.isOpen)
 					.environment(\.sidebarAcceptsDrops, acceptsDrops && library.isOpen)
@@ -402,7 +406,7 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 			// Above both layers: the window controls keep their place across the transition.
 			SidebarToolbar(
 				navigation: navigation,
-				libraryProgress: libraryProgress,
+				libraryMotion: library?.motion,
 				isLibraryOpen: isLibraryOpen,
 				profileName: spaces.first { $0.id == selectedSpaceID }?.profileName,
 				profileMenu: profileMenu.map { menu in { [selectedSpaceID] in menu(selectedSpaceID) } }
@@ -451,7 +455,7 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 				track.present(spaceIndex: placement.index, isLibraryOpen: placement.isLibraryOpen)
 			}
 		}
-		.onChange(of: libraryCoversSpaces, initial: true) { _, covers in previewGate.isShut = covers }
+		.modifier(SidebarLibraryCover(motion: library?.motion, isOpen: isLibraryOpen, gate: previewGate))
 		.onChange(of: spaceReselections) { track.closeCreation() }
 		.onChange(of: activeSpaceID, initial: true) { _, id in activeSpace.id = id }
 		.task(id: SidebarMountRequest(selected: selectedSpaceID, spaces: spaces.map(\.id))) { [mounts, track] in
@@ -514,14 +518,9 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 		}
 	}
 
-	private var libraryProgress: CGFloat { library?.progress.wrappedValue ?? 0 }
-
 	private var libraryWidth: CGFloat { widths.expanded ?? BrowserMetrics.Library.minimumWidth }
 
 	private var isLibraryOpen: Bool { library?.isOpen == true }
-
-	/// The Library is open or anywhere on its way: over the spaces, or part of the way over them.
-	private var libraryCoversSpaces: Bool { isLibraryOpen || libraryProgress > 0 }
 
 	private var placement: SidebarPlacement {
 		.init(
@@ -579,12 +578,15 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 		onRevealSpace(spaces[index].id, true)
 	}
 
-	private func setLibraryProgress(_ progress: CGFloat) {
-		guard library?.progress.wrappedValue != progress else { return }
+	private func setLibraryProgress(
+		_ progress: CGFloat,
+		isAtRest: Bool
+	) {
+		guard let motion = library?.motion else { return }
 		var transaction = Transaction()
 		transaction.disablesAnimations = true
 		withTransaction(transaction) {
-			library?.progress.wrappedValue = progress
+			motion.set(progress, isAtRest: isAtRest)
 		}
 	}
 
@@ -907,5 +909,48 @@ private struct SidebarFooterEdge: View {
 		)
 		.padding(.top, -SidebarScrollEdgeMetrics.overhang)
 		.opacity(edges.footer)
+	}
+}
+
+/// Shows site icons except while the Library's slide is at `hiddenWhen`. The pager's body never
+/// reads the slide, so neither its frames nor its ends run it (29 Nov 2026).
+private struct SidebarLibrarySiteIcons: ViewModifier {
+	private let motion: SidebarLibraryMotion?
+	private let hiddenWhen: SidebarLibraryMotion.Phase
+
+	fileprivate init(
+		motion: SidebarLibraryMotion?,
+		hiddenWhen: SidebarLibraryMotion.Phase
+	) {
+		self.motion = motion
+		self.hiddenWhen = hiddenWhen
+	}
+
+	fileprivate func body(content: Content) -> some View {
+		content.siteIconsShown((motion?.phase ?? .shut) != hiddenWhen)
+	}
+}
+
+/// Shuts the hover previews of the rows under the Library while it's open or anywhere on its
+/// way over them (DEV-1405).
+private struct SidebarLibraryCover: ViewModifier {
+	private let motion: SidebarLibraryMotion?
+	private let isOpen: Bool
+	private let gate: SidebarHoverPreviewGate
+
+	fileprivate init(
+		motion: SidebarLibraryMotion?,
+		isOpen: Bool,
+		gate: SidebarHoverPreviewGate
+	) {
+		self.motion = motion
+		self.isOpen = isOpen
+		self.gate = gate
+	}
+
+	fileprivate func body(content: Content) -> some View {
+		content.onChange(of: isOpen || (motion?.phase ?? .shut) != .shut, initial: true) { _, covers in
+			gate.isShut = covers
+		}
 	}
 }

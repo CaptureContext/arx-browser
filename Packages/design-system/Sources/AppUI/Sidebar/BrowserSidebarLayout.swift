@@ -13,9 +13,9 @@ public struct BrowserSidebarLayout<Sidebar: View, Page: View>: View {
 	private let sidebar: Sidebar
 	private let page: Page
 
-	/// Read through a binding so per-frame swipe progress re-renders this layout, not its owner.
-	@Binding
-	private var libraryProgress: CGFloat
+	/// The Library's slide. This body reads only its `phase`; the frames between are drawn by
+	/// `SidebarLibraryReveal` and `SidebarLibraryOffset`, which read its progress (29 Nov 2026).
+	private let libraryMotion: SidebarLibraryMotion
 
 	@Environment(\.sidebarInteraction)
 	private var interaction
@@ -73,7 +73,7 @@ public struct BrowserSidebarLayout<Sidebar: View, Page: View>: View {
 		isPinned: Bool,
 		isSuspended: Bool = false,
 		keepsSidebarRevealed: Bool = false,
-		libraryProgress: Binding<CGFloat> = .constant(0),
+		libraryMotion: SidebarLibraryMotion = .init(),
 		libraryFillsWindow: Bool = false,
 		chromeIsTranslucent: Bool = false,
 		width: Double = BrowserSidebarWidth.standard,
@@ -84,7 +84,7 @@ public struct BrowserSidebarLayout<Sidebar: View, Page: View>: View {
 		self.isPinned = isPinned
 		self.isSuspended = isSuspended
 		self.keepsSidebarRevealed = keepsSidebarRevealed
-		self._libraryProgress = libraryProgress
+		self.libraryMotion = libraryMotion
 		self.libraryFillsWindow = libraryFillsWindow
 		self.chromeIsTranslucent = chromeIsTranslucent
 		self.onWidthCommitted = onWidthCommitted
@@ -105,6 +105,7 @@ public struct BrowserSidebarLayout<Sidebar: View, Page: View>: View {
 	}
 
 	public var body: some View {
+		let _ = RenderTrace.body("BrowserSidebarLayout")
 		ZStack(alignment: edge == .leading ? .leading : .trailing) {
 			page
 				.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -113,7 +114,11 @@ public struct BrowserSidebarLayout<Sidebar: View, Page: View>: View {
 				.padding(edge == .leading ? .trailing : .leading, pagePlacement.narrowing)
 
 				// Slides with the sidebar, and out under the Spaces overview, at one size.
-				.offset(x: direction * pagePlacement.offset)
+				.modifier(SidebarLibraryOffset(
+					motion: libraryMotion,
+					start: .init(width: direction * pagePlacement.offset, height: 0),
+					travel: .init(width: pageTravel, height: 0)
+				))
 
 				// Once the overview covers it, the empty page stops moving (DEV-1248).
 				.transformEnvironment(\.emptyPageMotionPaused) { $0 = $0 || isPageCovered }
@@ -131,26 +136,28 @@ public struct BrowserSidebarLayout<Sidebar: View, Page: View>: View {
 				.environment(\.sidebarWidths, .init(base: width, expanded: expandedWidth))
 				.environment(\.browserWindowIsFullScreen, isFullScreen)
 				.onPreferenceChange(SidebarHoverPreviewOpen.self) { isPreviewOpen = $0 }
-				.frame(width: currentWidth)
+				// One width through the Library's slide, which shows as much of it as the slide has
+				// reached: laid out again on every frame, it held the slide to about 15 frames a
+				// second (29 Nov 2026).
+				.frame(width: laidOutWidth)
 				.frame(maxHeight: .infinity)
-				.background {
+				.modifier(SidebarLibraryReveal(
+					motion: libraryMotion,
+					widths: .init(base: width, expanded: expandedWidth),
+					laidOutWidth: laidOutWidth,
+					edge: edge,
+					cornerRadius: isPinned ? 0 : floating.cornerRadius,
+					borderWidth: isPinned ? nil : floating.borderWidth
+				) {
 					// Docked over a translucent window's chrome (DEV-1286), the sidebar is that
 					// chrome: a second layer would make it more solid than the window around it.
 					// Floating over the page, it stays solid.
 					if !isPinned || !chromeIsTranslucent { BrowserChromeBackground(textured: true) }
 					if !isPinned { BrowserTheme.floatingSidebarOverlay }
-				}
-				.clipShape(.rect(cornerRadius: isPinned ? 0 : floating.cornerRadius, style: .continuous))
-				.overlay {
-					if !isPinned {
-						RoundedRectangle(cornerRadius: floating.cornerRadius, style: .continuous)
-							.strokeBorder(BrowserTheme.pageBorder, lineWidth: floating.borderWidth)
-							.allowsHitTesting(false)
-					}
-				}
+				})
 				.browserShadow(isPinned ? .none : floating.shadow)
 				.padding(.vertical, isPinned ? 0 : floating.inset)
-				.offset(x: direction * (isVisible ? (isPinned ? 0 : floating.inset) : -currentWidth - 24))
+				.offset(x: direction * (isVisible ? (isPinned ? 0 : floating.inset) : -laidOutWidth - 24))
 				.allowsHitTesting(isVisible && !isSuspended)
 
 				// A hidden sidebar is moved out past its window edge, with its next space over the page.
@@ -158,7 +165,7 @@ public struct BrowserSidebarLayout<Sidebar: View, Page: View>: View {
 				.disabled(!isVisible || isSuspended)
 				.accessibilityHidden(!isVisible || isSuspended)
 
-			if isVisible, !isSuspended, libraryProgress == 0 {
+			if isVisible, !isSuspended, libraryMotion.phase == .shut {
 				resizeHandle
 					.offset(x: direction * (width + (isPinned ? 0 : floating.inset) - 6))
 			}
@@ -207,8 +214,27 @@ public struct BrowserSidebarLayout<Sidebar: View, Page: View>: View {
 		return min(wanted, max(width, availableWidth - 360))
 	}
 
+	/// The sidebar's width as it's laid out: its own with the Library shut, and the Library's
+	/// from when a slide sets out until it's shut again.
+	private var laidOutWidth: CGFloat {
+		libraryMotion.phase == .shut ? width : expandedWidth
+	}
+
+	/// The Library's progress as far as this body follows it: 1 open, and 0 shut or on the way.
+	private var restingProgress: CGFloat {
+		libraryMotion.phase == .open ? 1 : 0
+	}
+
+	/// The sidebar's width as drawn, for event handlers, which don't follow the slide.
 	private var currentWidth: CGFloat {
-		width + (expandedWidth - width) * libraryProgress
+		width + (expandedWidth - width) * libraryMotion.untrackedProgress
+	}
+
+	/// How far the docked page moves for each unit of the Library's progress, from where it sits
+	/// at `restingProgress`: with the sidebar's edge on the way, and not at all once open.
+	private var pageTravel: CGFloat {
+		guard isPageDocked, libraryMotion.phase != .open else { return 0 }
+		return direction * (expandedWidth - width)
 	}
 
 	/// The page's inset beside the docked sidebar. It changes only at rest: the sidebar's width
@@ -226,14 +252,16 @@ public struct BrowserSidebarLayout<Sidebar: View, Page: View>: View {
 		return min(currentWidth, panelWidth)
 	}
 
+	/// Where the page sits with the Library shut, or open; on the way, `pageTravel` moves it
+	/// with the sidebar's edge.
 	private var pagePlacement: SidebarPagePlacement {
 		Self.pagePlacement(
 			isDocked: isPageDocked,
 			isSizedForDock: isPageSizedForDock,
-			libraryProgress: libraryProgress,
+			libraryProgress: restingProgress,
 			sidebarWidth: width,
 			panelWidth: panelWidth,
-			currentWidth: currentWidth
+			currentWidth: width + (expandedWidth - width) * restingProgress
 		)
 	}
 
@@ -314,7 +342,7 @@ public struct BrowserSidebarLayout<Sidebar: View, Page: View>: View {
 	private var isPageCovered: Bool {
 		Self.isPageCovered(
 			libraryFillsWindow: libraryFillsWindow,
-			libraryProgress: libraryProgress,
+			libraryProgress: restingProgress,
 			isSidebarVisible: isVisible
 		)
 	}
@@ -395,7 +423,7 @@ public struct BrowserSidebarLayout<Sidebar: View, Page: View>: View {
 		case .ended:
 			// A drag out of a Library page (a tab from a Spaces column) can end hover tracking mid-drag,
 			// with the pointer still over the page: decide once the button is up.
-			if libraryProgress > 0, NSEvent.pressedMouseButtons != 0 {
+			if libraryMotion.untrackedProgress > 0, NSEvent.pressedMouseButtons != 0 {
 				isAwaitingDragEnd = true
 				return
 			}
@@ -458,6 +486,152 @@ internal struct SidebarPagePlacement: Equatable {
 	) {
 		self.narrowing = narrowing
 		self.offset = offset
+	}
+}
+
+/// Shows as much of the sidebar as the Library's slide has reached, the sidebar being laid out at
+/// one width for the whole slide (29 Nov 2026): it clips the sidebar to the width it's drawn at,
+/// strokes the floating sidebar's border around that, and takes the pointer only there. On the
+/// window's trailing edge it also moves the sidebar's content to where that width puts it.
+///
+/// The background is laid out at the width drawn, as it was when the whole sidebar was, so its
+/// gradient stretches with the slide rather than jumping as the slide sets out. It's the only
+/// thing laid out on a frame of the slide; nothing else above this modifier renders.
+internal struct SidebarLibraryReveal<Background: View>: ViewModifier {
+	private let motion: SidebarLibraryMotion
+	private let widths: SidebarWidths
+	private let laidOutWidth: CGFloat
+	private let edge: HorizontalEdge
+	private let cornerRadius: CGFloat
+
+	/// The floating sidebar's border, or `nil` for none.
+	private let borderWidth: CGFloat?
+	private let background: Background
+
+	internal init(
+		motion: SidebarLibraryMotion,
+		widths: SidebarWidths,
+		laidOutWidth: CGFloat,
+		edge: HorizontalEdge,
+		cornerRadius: CGFloat,
+		borderWidth: CGFloat?,
+		@ViewBuilder background: () -> Background
+	) {
+		self.motion = motion
+		self.widths = widths
+		self.laidOutWidth = laidOutWidth
+		self.edge = edge
+		self.cornerRadius = cornerRadius
+		self.borderWidth = borderWidth
+		self.background = background()
+	}
+
+	internal func body(content: Content) -> some View {
+		let _ = RenderTrace.body("SidebarLibraryMotion")
+		let shape: SidebarRevealShape = .init(
+			reveal: Self.reveal(
+				progress: motion.progress,
+				widths: widths,
+				laidOutWidth: laidOutWidth,
+				edge: edge
+			),
+			cornerRadius: cornerRadius
+		)
+		content
+			.offset(x: shape.reveal.minX)
+			.background(alignment: .topLeading) {
+				ZStack { background }
+					.frame(width: shape.reveal.width)
+					.offset(x: shape.reveal.minX)
+			}
+			.clipShape(shape)
+			.overlay {
+				if let borderWidth {
+					shape
+						.strokeBorder(BrowserTheme.pageBorder, lineWidth: borderWidth)
+						.allowsHitTesting(false)
+				}
+			}
+			.contentShape(shape)
+	}
+
+	/// The part of the laid-out sidebar that shows, along it: as wide as the sidebar is drawn at
+	/// `progress`, from the edge of the sidebar's that's away from the window's edge.
+	internal nonisolated static func reveal(
+		progress: CGFloat,
+		widths: SidebarWidths,
+		laidOutWidth: CGFloat,
+		edge: HorizontalEdge
+	) -> SidebarReveal {
+		let base: CGFloat = widths.base ?? laidOutWidth
+		let expanded: CGFloat = widths.expanded ?? base
+		let width: CGFloat = min(base + (expanded - base) * progress, laidOutWidth)
+		return .init(
+			minX: edge == .leading ? 0 : laidOutWidth - width,
+			width: width
+		)
+	}
+}
+
+/// The part of the laid-out sidebar that shows (`SidebarLibraryReveal`).
+internal struct SidebarReveal: Equatable {
+	internal var minX: CGFloat
+	internal var width: CGFloat
+
+	internal init(
+		minX: CGFloat,
+		width: CGFloat
+	) {
+		self.minX = minX
+		self.width = width
+	}
+}
+
+/// A rounded rectangle over the part of its frame that the Library's slide shows.
+internal struct SidebarRevealShape: InsettableShape {
+	internal var reveal: SidebarReveal
+	internal var cornerRadius: CGFloat
+	internal var inset: CGFloat
+
+	internal init(
+		reveal: SidebarReveal,
+		cornerRadius: CGFloat,
+		inset: CGFloat = 0
+	) {
+		self.reveal = reveal
+		self.cornerRadius = cornerRadius
+		self.inset = inset
+	}
+
+	internal nonisolated var animatableData: AnimatablePair<CGFloat, CGFloat> {
+		get { .init(reveal.minX, reveal.width) }
+		set {
+			reveal.minX = newValue.first
+			reveal.width = newValue.second
+		}
+	}
+
+	internal nonisolated func path(in rect: CGRect) -> Path {
+		let frame: CGRect = .init(
+			x: rect.minX + reveal.minX,
+			y: rect.minY,
+			width: reveal.width,
+			height: rect.height
+		)
+		.insetBy(dx: inset, dy: inset)
+		guard cornerRadius > 0 else { return Path(frame) }
+
+		return Path(
+			roundedRect: frame,
+			cornerRadius: max(cornerRadius - inset, 0),
+			style: .continuous
+		)
+	}
+
+	internal nonisolated func inset(by amount: CGFloat) -> SidebarRevealShape {
+		var shape: SidebarRevealShape = self
+		shape.inset += amount
+		return shape
 	}
 }
 
