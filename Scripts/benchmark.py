@@ -1109,14 +1109,19 @@ class Native:
 
     def phases(self, windows, phases):
         """Each interaction's phases from the signposts, as medians; None for a build without them."""
+        found = self.interactions(windows, phases)
+        if not any(item["marks"].keys() - {"seen", "visible", "shown"} for item in found):
+            return None
+        return phase_summary(found, phases)
+
+    def interactions(self, windows, phases):
+        """Each interaction's marks from the signposts, with its beacons."""
         time.sleep(self.marks.settle)  # the stream delivers a little after the event
         events = self.marks.events(self.arx.process.pid)
         found = [interaction(events, begun, end, phases) for begun, end, _ in windows]
         for item, (_, _, beacons) in zip(found, windows):
             item["marks"].update(beacons)
-        if not any(item["marks"].keys() - {"seen", "visible", "shown"} for item in found):
-            return None
-        return phase_summary(found, phases)
+        return found
 
     def new_tab(self, driver, url, identifier):
         """Seconds to the page's `ready` and to the empty field, and the window to read phases in."""
@@ -1208,8 +1213,12 @@ class Native:
                     marks["visible"] = (seen - begun) * 1000
                 windows.append((begun_continuous, begun_continuous + arrived - begun, marks))
             time.sleep(0.3)
-        return {"shown_ms": summary(shown), "shown_reported": len(shown), "missed": missed, "rows": rows, "active": active,
-                "rows_query": rows_query(query, presses), "phases": self.phases(windows, CLICK_PHASES)}
+        released, pressed = release_path(self.interactions(windows, CLICK_PHASES))
+        has_marks = any(item["marks"].keys() - {"seen", "visible", "shown"} for item in released + pressed)
+        return {"shown_ms": summary([item["marks"]["shown"] for item in released]), "shown_reported": len(shown),
+                "missed": missed, "discarded": len(pressed), "rows": rows, "active": active,
+                "rows_query": rows_query(query, presses),
+                "phases": phase_summary(released, CLICK_PHASES) if has_marks and released else None}
 
     def freezing(self, identifiers):
         """After every tab was shown, waits `--freeze-wait`, measuring the last idle window of it."""
@@ -1272,6 +1281,15 @@ def rows_query(query, presses):
     it must end before any press begins, so its accessibility work stays out of the timings."""
     first = min(presses) if presses else None
     return {"ms": query["ms"], "before_first_press_ms": None if first is None else (first - query["ended"]) * 1000}
+
+
+def release_path(items):
+    """(release-path clicks, the rest): a click whose marks include `MouseDown` or
+    `SidebarPressReduced` met a row that was registered for press-to-select, which only the real
+    pointer resting on an unselected sidebar row does in a benchmark run. That row selects on the
+    button going down and the aimed one on release, so the sample has an extra selection in it."""
+    pressed = [item for item in items if {"MouseDown", "SidebarPressReduced"} & item["marks"].keys()]
+    return [item for item in items if item not in pressed], pressed
 
 
 def aim_arguments(rows, titles):
@@ -1464,6 +1482,11 @@ def phase_tables(name, browser):
         error = lookup(step, ("click", "error"))
         if error:
             lines.append(f"\n{name}, {step['tabs']} tabs: sidebar clicks stopped ({error}).")
+        discarded = lookup(step, ("click", "discarded"))
+        if discarded:
+            lines.append(f"\n{name}, {step['tabs']} tabs: {discarded} sidebar "
+                         f"{'click' if discarded == 1 else 'clicks'} left out of the release path: the real "
+                         "pointer was resting on a sidebar row, which selected on the press.")
     return lines
 
 

@@ -402,6 +402,21 @@ class ReportTests(unittest.TestCase):
         self.assertIn("The click selects on the button's release, not on the press", text)
         self.assertIn("Arx, 10 tabs: sidebar clicks stopped (noRow).", text)
 
+    def test_a_click_that_met_a_registered_row_is_not_a_release_path_sample(self):
+        released = {"marks": {"TabSelected": 9.0, "shown": 80.0}}
+        pressed = {"marks": {"MouseDown": 0.5, "SidebarPressReduced": 4.0, "TabSelected": 3.0, "shown": 70.0}}
+        reduced_only = {"marks": {"SidebarPressReduced": 4.0, "shown": 75.0}}
+        self.assertEqual(benchmark.release_path([released, pressed, reduced_only]), ([released], [pressed, reduced_only]))
+
+        results = {"started": "2026-11-29T03:00:00+00:00", "options": {},
+                   "machine": {"model": "M", "chip": "C", "cores": 1, "memory": "1 GB", "macos": "27",
+                               "power": "AC", "commit": "x", "dirty": False},
+                   "browsers": {"Arx": {"native": {"steps": [
+                       {"tabs": 10, "renderers": 8, "extension_renderers": 2,
+                        "click": {"shown_ms": {"median": 80.0}, "shown_reported": 10, "missed": 0, "discarded": 2}}]}}}}
+        self.assertIn("Arx, 10 tabs: 2 sidebar clicks left out of the release path: the real pointer was resting on a "
+                      "sidebar row, which selected on the press.", benchmark.report(results))
+
     def test_a_press_aims_at_the_first_offered_row_found_on_screen(self):
         rows = {"Benchmark tab b": [120.5, 300], "Benchmark tab c": [120.5, 340]}
         self.assertEqual(benchmark.aim_arguments(rows, ["Benchmark tab a", "Benchmark tab c", "Benchmark tab b"]),
