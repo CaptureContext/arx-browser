@@ -840,6 +840,7 @@ internal struct BrowserAutomation {
 		reachesAllProfiles: Bool? = nil,
 		state: inout State
 	) -> Effect<Action> {
+		state.migrateAgentPresetsIfNeeded()
 		let clients = state.automationPreferences.clients
 		guard let index = clients.firstIndex(where: { $0.id == updated.id })
 		else { return .none }

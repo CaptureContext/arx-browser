@@ -18,6 +18,21 @@ extension AppFeature.State {
 	/// under the old preset doesn't run under the new one.
 	///
 	/// `only` limits the update to those clients; the rest stay exactly as they are.
+	/// Once, for preferences an earlier version saved (DEV-1428): no client gains access from the
+	/// update. It compares with the grants as they were saved, so it runs before anything rewrites
+	/// the clients that follow the presets: every path that does calls it first. True when it ran;
+	/// the caller saves.
+	@discardableResult
+	internal mutating func migrateAgentPresetsIfNeeded() -> Bool {
+		guard !automationPreferences.presetsApplyPerProfile else { return false }
+
+		// Under developer mode as Settings has it, which the saved grants were made under.
+		automationPreferences = automationPreferences.migratingToPerProfilePresets(
+			developerMode: settings.general.developerModeEnabled
+		).preferences
+		return true
+	}
+
 	internal mutating func applyAgentPresets(
 		since previous: AutomationPreferences? = nil,
 		developerModeWas: Bool? = nil,
@@ -25,6 +40,8 @@ extension AppFeature.State {
 	) -> Effect<AppFeature.Action> {
 		@Dependency(\.uuid)
 		var uuid
+
+		migrateAgentPresetsIfNeeded()
 
 		// A client given all profiles gets its scope for a new one first, then its grant.
 		var updated: AutomationPreferences = automationPreferences
@@ -96,15 +113,7 @@ extension AppFeature.State {
 	/// new grant revision would otherwise refuse that request, such as the one that just created
 	/// the profile.
 	internal mutating func reconcileAgentProfiles() -> Effect<AppFeature.Action> {
-		// Once, for preferences an earlier version saved (DEV-1428): no client gains access from
-		// the update. Before anything else reconciles the clients that follow the presets.
-		if !automationPreferences.presetsApplyPerProfile {
-			let migrated = automationPreferences.migratingToPerProfilePresets(
-				developerMode: settings.general.developerModeEnabled
-			)
-			automationPreferences = migrated.preferences
-			return .merge(saveWorkspace(), reconcileAgentProfiles())
-		}
+		if migrateAgentPresetsIfNeeded() { return .merge(saveWorkspace(), reconcileAgentProfiles()) }
 
 		let clients = automationPreferences.clients
 		guard clients.contains(where: { $0.followsPresets || $0.reachesAllProfiles }) else { return .none }

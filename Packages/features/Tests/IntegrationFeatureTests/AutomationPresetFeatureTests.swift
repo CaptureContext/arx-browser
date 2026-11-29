@@ -391,6 +391,28 @@ internal struct AutomationPresetFeatureTests {
 		expectNoDifference(state.automationClient(stored, in: personal).capabilities, Self.reading)
 	}
 
+	/// The first launch after updating with developer mode on: the developer-mode reconcile, which
+	/// rewrites followers, runs after the migration has compared what they were saved with.
+	@Test
+	internal func theFirstLaunchMigratesBeforeDeveloperModeRewritesFollowers() async throws {
+		let follower = client(1, following: true, scopes: [.profile(personal), .profile(work)]).resolved(.readOnly)
+		var state = state(clients: [follower], preset: .full)
+		state.automationPreferences.setPresetOverride(.readOnly, for: work)
+		state.automationPreferences.presetsApplyPerProfile = false
+		let store = TestStore(initialState: state) { AppFeature() } withDependencies: {
+			$0.uuid = .incrementing
+			$0.date.now = Date(timeIntervalSince1970: 100)
+		}
+		store.exhaustivity = .off(showSkippedAssertions: false)
+
+		await store.send(.settings(.developer(.ui(.developerModeEnabled(true)))))
+		await store.finish()
+		let stored = store.state.automationPreferences.clients[0]
+		#expect(!stored.followsPresets)
+		expectNoDifference(stored.capabilities, Self.reading)
+		expectNoDifference(store.state.automationClient(stored, in: personal).capabilities, Self.reading)
+	}
+
 	/// A 15-minute pass was given under the old presets: a profile it reached getting more
 	/// careful ends it, as Stop does, and a change that leaves its profiles as they were doesn't.
 	@Test

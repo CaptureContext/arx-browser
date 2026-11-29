@@ -1593,9 +1593,13 @@ public struct AppFeature {
 			Reduce { state, _ in
 				state.reconcileDarkPages()
 
+				// Preferences an earlier version saved migrate before any preset reconciling
+				// rewrites the clients that follow the presets (DEV-1428).
+				let migrated: Effect<Action> = state.migrateAgentPresetsIfNeeded() ? state.saveWorkspace() : .none
+
 				// Before the windows take the new value, which is how a change is told.
 				let presets = state.reconcileAgentPresetsWithDeveloperMode()
-				return .merge(presets, state.reconcileAgentProfiles(), state.reconcileDeveloperMode())
+				return .merge(migrated, presets, state.reconcileAgentProfiles(), state.reconcileDeveloperMode())
 			}
 		}
 	}
