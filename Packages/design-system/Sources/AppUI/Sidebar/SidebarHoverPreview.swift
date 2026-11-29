@@ -386,6 +386,30 @@ private enum SidebarHoverPreviewWarmth {
 	}
 }
 
+#if DEBUG
+/// The items the pointer is on, as their hover previews hear it. A test can't see a hover, and
+/// one that expects no preview proves nothing unless the pointer did reach an item (DEV-1405).
+@MainActor
+internal enum SidebarHoverPreviewTrace {
+	internal private(set) static var hovered: Set<SidebarItem.ID> = []
+
+	internal static func hoverChanged(
+		_ id: SidebarItem.ID,
+		_ isHovered: Bool
+	) {
+		if isHovered {
+			hovered.insert(id)
+		} else {
+			hovered.remove(id)
+		}
+	}
+
+	internal static func reset() {
+		hovered = []
+	}
+}
+#endif
+
 /// Watches the pointer over an item and, while it's there or the item's preview is open, mounts
 /// the preview's session behind it. An item nobody points at carries only this: the session's
 /// state, panel anchor and observers were built with every row, which made each row scrolled
@@ -424,7 +448,12 @@ private struct SidebarHoverPreviewModifier: ViewModifier {
 	fileprivate func body(content: Content) -> some View {
 		if let previews, previews.covers(item) {
 			content
-				.onHover { itemHovered = $0 }
+				.onHover { isHovered in
+					itemHovered = isHovered
+					#if DEBUG
+					SidebarHoverPreviewTrace.hoverChanged(item.id, isHovered)
+					#endif
+				}
 				.background {
 					if itemHovered || isOpen {
 						SidebarHoverPreviewSession(

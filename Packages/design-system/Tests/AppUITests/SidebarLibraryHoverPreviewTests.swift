@@ -1,3 +1,5 @@
+#if DEBUG
+// The pointer's arrival on a folder is traced only in Debug builds.
 import AppKit
 @testable import AppUI
 import Foundation
@@ -18,76 +20,75 @@ import Testing
 internal struct SidebarLibraryHoverPreviewTests {
 	/// The harness itself: with the Library shut, resting on a folder opens its preview.
 	@Test
-	internal func aFolderOpensItsPreviewWithTheLibraryShut() async {
+	internal func aFolderOpensItsPreviewWithTheLibraryShut() async throws {
 		let pager = HostedLibraryPager(libraryProgress: 0)
 		defer { pager.close() }
 
-		pager.pointAtAFolder()
-		await pager.wait(.milliseconds(200))
-		#expect(pager.showsPreview)
+		try await pager.pointAtAFolder()
+		#expect(await pager.waits { pager.showsPreview })
 	}
 
 	@Test
-	internal func noPreviewOpensUnderTheOpenLibrary() async {
+	internal func noPreviewOpensUnderTheOpenLibrary() async throws {
 		let pager = HostedLibraryPager(libraryProgress: 1)
 		defer { pager.close() }
 
-		pager.pointAtAFolder()
-		await pager.wait(.milliseconds(200))
+		try await pager.pointAtAFolder()
+		await pager.outwaitThePreview()
 		#expect(!pager.showsPreview)
 	}
 
 	/// A swipe rests the Library part of the way open without opening it.
 	@Test
-	internal func noPreviewOpensWhileTheLibrarySlides() async {
+	internal func noPreviewOpensWhileTheLibrarySlides() async throws {
 		let pager = HostedLibraryPager(libraryProgress: 0)
 		defer { pager.close() }
 
 		pager.update { $0.libraryProgress = 0.4 }
-		pager.pointAtAFolder()
-		await pager.wait(.milliseconds(200))
+		try await pager.pointAtAFolder()
+		await pager.outwaitThePreview()
 		#expect(!pager.showsPreview)
 	}
 
 	@Test
-	internal func openingTheLibraryClosesAnOpenPreview() async {
+	internal func openingTheLibraryClosesAnOpenPreview() async throws {
 		let pager = HostedLibraryPager(libraryProgress: 0)
 		defer { pager.close() }
 
-		pager.pointAtAFolder()
-		await pager.wait(.milliseconds(200))
-		#expect(pager.showsPreview)
+		try await pager.pointAtAFolder()
+		try #require(await pager.waits { pager.showsPreview })
 
 		pager.update { $0.isLibraryOpen = true }
-		await pager.wait(.milliseconds(50))
-		#expect(!pager.showsPreview)
+		#expect(await pager.waits { !pager.showsPreview })
 	}
 
+	/// The hover delay is long here, so the Library opens while the preview still waits.
 	@Test
-	internal func openingTheLibraryDropsAPreviewWaitingToOpen() async {
-		let pager = HostedLibraryPager(libraryProgress: 0, hoverPreviewDelay: .milliseconds(300))
+	internal func openingTheLibraryDropsAPreviewWaitingToOpen() async throws {
+		let pager = HostedLibraryPager(libraryProgress: 0, hoverPreviewDelay: .seconds(3))
 		defer { pager.close() }
 
-		pager.pointAtAFolder()
-		await pager.wait(.milliseconds(50))
+		try await pager.pointAtAFolder()
+		try #require(!pager.showsPreview, "The pointer took the whole hover delay to arrive")
+
 		pager.update { $0.isLibraryOpen = true }
-		await pager.wait(.milliseconds(500))
+		await pager.outwaitThePreview()
 		#expect(!pager.showsPreview)
 	}
 
 	/// The row that ends up under a pointer that never moved stays shut.
 	@Test
-	internal func closingTheLibraryOpensNoPreviewUnderAStillPointer() async {
+	internal func closingTheLibraryOpensNoPreviewUnderAStillPointer() async throws {
 		let pager = HostedLibraryPager(libraryProgress: 1)
 		defer { pager.close() }
 
-		pager.pointAtAFolder()
-		await pager.wait(.milliseconds(100))
+		try await pager.pointAtAFolder()
 		pager.update {
 			$0.isLibraryOpen = false
 			$0.libraryProgress = 0
 		}
-		await pager.wait(.milliseconds(300))
+		try #require(pager.isOnAFolder)
+		await pager.outwaitThePreview()
 		#expect(!pager.showsPreview)
 	}
 }
@@ -177,14 +178,17 @@ private final class HostedLibraryPager {
 	internal static let size: CGSize = .init(width: 260, height: 700)
 
 	private let inputs: LibraryInputs
+	private let hoverPreviewDelay: Duration
 	private let window: NSWindow
 	private let host: NSHostingView<LibraryPagerRoot>
 
 	internal init(
 		libraryProgress: CGFloat,
-		hoverPreviewDelay: Duration = .milliseconds(20)
+		hoverPreviewDelay: Duration = .milliseconds(100)
 	) {
+		SidebarHoverPreviewTrace.reset()
 		self.inputs = .init(libraryProgress: libraryProgress)
+		self.hoverPreviewDelay = hoverPreviewDelay
 		self.host = NSHostingView(rootView: LibraryPagerRoot(inputs: inputs, hoverPreviewDelay: hoverPreviewDelay))
 		host.frame = CGRect(origin: .zero, size: .init(width: 560, height: Self.size.height))
 		self.window = NSWindow(
@@ -209,16 +213,63 @@ private final class HostedLibraryPager {
 		settle()
 	}
 
-	/// Brings the pointer into the window over the toolbar and then onto the list of folders, in
-	/// the middle of the spaces' width, where it rests.
-	internal func pointAtAFolder() {
-		let x: CGFloat = Self.size.width / 2
-		arrive(at: .init(x: x, y: Self.size.height - 10))
+	/// Whether a folder has heard the pointer arrive and not heard it leave.
+	internal var isOnAFolder: Bool {
+		!SidebarHoverPreviewTrace.hovered.isEmpty
+	}
 
-		// Over one folder and on to the next: the first arrival over the rows only tells
-		// SwiftUI where the pointer is.
-		arrive(at: .init(x: x, y: Self.size.height / 2 + 60))
-		arrive(at: .init(x: x, y: Self.size.height / 2))
+	/// Brings the pointer into the window over the toolbar and down onto the list of folders,
+	/// where it rests, and returns once a folder has heard it.
+	///
+	/// An arrival doesn't always reach a row. SwiftUI takes no notice of a pointer that arrives
+	/// where the last one it heard of was, in whichever window of the process that was, so each
+	/// arrival takes a path of its own. And for stretches of up to twenty seconds no row in the
+	/// process hears any pointer at all: every one seen so far was while another app's screen
+	/// test had the installed Arx in front, and nothing done to the window ended one. So the
+	/// pointer comes again until a folder answers, and a test whose pointer never arrived fails
+	/// saying so, where it used to pass with nothing proved or fail as if no preview had opened.
+	internal func pointAtAFolder() async throws {
+		let arrived: Bool = await waits {
+			let x: CGFloat = Self.nextPath()
+			arrive(at: .init(x: x, y: Self.size.height - 10))
+			arrive(at: .init(x: x, y: Self.size.height / 2 + 60))
+			arrive(at: .init(x: x, y: Self.size.height / 2))
+			return isOnAFolder
+		}
+		try #require(arrived, "No folder heard the pointer")
+	}
+
+	private static var paths: Int = 0
+
+	/// Where the next arrival comes down the sidebar: across the middle of the spaces' width,
+	/// seven points from the last, so no two arrivals near each other share a spot.
+	private static func nextPath() -> CGFloat {
+		paths += 1
+		return 50 + CGFloat(paths * 7 % 160)
+	}
+
+	/// Waits until `condition` holds, for as long as a slow machine may need, and returns
+	/// whether it came to hold.
+	internal func waits(
+		upTo limit: Duration = .seconds(20),
+		until condition: () -> Bool
+	) async -> Bool {
+		let deadline: ContinuousClock.Instant = .now.advanced(by: limit)
+		while true {
+			if condition() { return true }
+			guard ContinuousClock.now < deadline else { return false }
+
+			// The preview's own tasks run only while the test is suspended.
+			try? await Task.sleep(for: .milliseconds(10))
+			settle()
+		}
+	}
+
+	/// Waits twice the hover delay: a preview that was going to open has opened by then. Its
+	/// task set out before this wait and takes its turn on the main actor first.
+	internal func outwaitThePreview() async {
+		try? await Task.sleep(for: hoverPreviewDelay * 2)
+		settle()
 	}
 
 	/// The window server tells the owner of every tracking area the pointer comes into that it
@@ -244,11 +295,6 @@ private final class HostedLibraryPager {
 
 	private func trackingAreas(in view: NSView) -> [(NSTrackingArea, NSView)] {
 		view.trackingAreas.map { ($0, view) } + view.subviews.flatMap(trackingAreas)
-	}
-
-	internal func wait(_ duration: Duration) async {
-		try? await Task.sleep(for: duration)
-		settle()
 	}
 
 	internal func close() {
@@ -303,3 +349,4 @@ private final class TrackingEvent: NSEvent {
 	internal override var userData: UnsafeMutableRawPointer? { nil }
 	internal override var eventNumber: Int { 0 }
 }
+#endif
