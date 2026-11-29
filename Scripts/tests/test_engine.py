@@ -44,6 +44,7 @@ from Scripts.engine.dark_pages_overlay import patches as dark_pages_patches
 from Scripts.engine.native_messaging_overlay import patches as native_messaging_patches
 from Scripts.engine.extension_uninstall_overlay import patches as extension_uninstall_patches
 from Scripts.engine.content_blocking_overlay import patches as content_blocking_patches
+from Scripts.engine.content_blocking_overlay import LIST_INPUT as CONTENT_BLOCKING_LIST_INPUT
 from Scripts.engine.private_extension_routing_overlay import patches as private_extension_routing_patches
 from Scripts.engine.protected_media_overlay import patches as protected_media_patches
 from Scripts.engine.widevine_answer_overlay import patches as widevine_answer_patches
@@ -161,7 +162,11 @@ class EngineOverlayTests(unittest.TestCase):
                 with path.open("a") as stream:
                     stream.write(old + "\n")
             append_audio_volume_anchors(root)
-            for relative, old, _ in [*session_cookies_patches(), *native_messaging_patches(), *extension_uninstall_patches(), *content_blocking_patches(), *private_extension_routing_patches(), *notification_patches(), *protected_media_patches(), *device_chooser_patches(), *cast_patches(), *live_connection_patches(), *bfcache_media_session_patches(), *dark_pages_patches(), *widevine_answer_patches(), *file_stream_guard_patches(), *occluded_frame_patches(),
+            for relative, old, _ in [*session_cookies_patches(), *native_messaging_patches(), *extension_uninstall_patches(),
+                                     # The unbreak list's line is anchored on a line the patch before it writes,
+                                     # so an upstream tree doesn't have that anchor.
+                                     *(patch for patch in content_blocking_patches() if patch[1] != CONTENT_BLOCKING_LIST_INPUT),
+                                     *private_extension_routing_patches(), *notification_patches(), *protected_media_patches(), *device_chooser_patches(), *cast_patches(), *live_connection_patches(), *bfcache_media_session_patches(), *dark_pages_patches(), *widevine_answer_patches(), *file_stream_guard_patches(), *occluded_frame_patches(),
                                      # DEV-1144: the page media overlay's renderer anchors come from inspection_overlay.py.
                                      *page_media_overlay.upstream_patches(),
                                      # DEV-1193: pages' refused chrome:// links.
