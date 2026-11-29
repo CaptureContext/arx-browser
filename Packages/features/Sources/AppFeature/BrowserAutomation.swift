@@ -348,8 +348,7 @@ internal struct BrowserAutomation {
 				// The person's click is what reaches each profile. Turning it off keeps the profiles
 				// it had, as their own switches, and stops adding new ones.
 				if reaches {
-					let missing = state.workspace.profiles.map(\.id).filter { !client.scopes.contains(.profile($0)) }
-					client.scopes.append(contentsOf: missing.map(AutomationScope.profile))
+					client.scopes = client.scopes.reachingAllProfiles(state.workspace.profiles.map(\.id))
 				}
 				return update(client, reachesAllProfiles: reaches, state: &state)
 			}

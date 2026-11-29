@@ -45,7 +45,7 @@ extension AppFeature.State {
 		let changed: [UUID] = zip(automationPreferences.clients, updated.clients)
 			.filter { $0.grantRevision != $1.grantRevision }
 			.map(\.0.id)
-		guard !changed.isEmpty else { return .none }
+		guard !changed.isEmpty, (try? updated.validate()) != nil else { return .none }
 
 		automationPreferences = updated
 		return .send(.automation(.event(.presetGrantsChanged(changed))))
@@ -58,13 +58,27 @@ extension AppFeature.State {
 		return applyAgentPresets(developerModeWas: main.developerModeEnabled)
 	}
 
-	/// A profile created after a client was given all profiles is one of them: the client gets
-	/// its whole-profile scope, and the grant its preset gives.
+	/// Keeps what the presets promise true without waiting for a Settings edit: a profile created
+	/// after a client was given all profiles is one of them, and a client that follows the
+	/// presets stores what they give now, whichever version of Arx saved it.
+	///
+	/// A client with a request in flight waits until it ends: the new grant revision would
+	/// otherwise refuse that request, such as the one that just created the profile.
 	internal mutating func reconcileAgentProfiles() -> Effect<AppFeature.Action> {
-		let lacksAProfile = automationPreferences.clients.contains { client in
-			client.reachesAllProfiles && workspace.profiles.contains { !client.scopes.contains(.profile($0.id)) }
+		let clients = automationPreferences.clients
+		guard clients.contains(where: { $0.followsPresets || $0.reachesAllProfiles }) else { return .none }
+
+		let profiles = workspace.profiles.map(\.id)
+		let busy = Set(automation.pending.values.map(\.request.clientID))
+		let isBehind = clients.contains { client in
+			!busy.contains(client.id)
+			&& automationPreferences.needsPresetReconciliation(
+				of: client,
+				profiles: profiles,
+				developerMode: settings.general.developerModeEnabled
+			)
 		}
-		guard lacksAProfile else { return .none }
+		guard isBehind else { return .none }
 		return .merge(applyAgentPresets(), saveWorkspace())
 	}
 }

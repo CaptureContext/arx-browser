@@ -325,13 +325,28 @@ extension AutomationPreferences {
 	) -> Self {
 		var preferences = self
 		for index in preferences.clients.indices where preferences.clients[index].reachesAllProfiles {
-			let missing = profiles.filter { !preferences.clients[index].scopes.contains(.profile($0)) }
-			guard !missing.isEmpty else { continue }
+			let scopes = preferences.clients[index].scopes.reachingAllProfiles(profiles)
+			guard scopes != preferences.clients[index].scopes else { continue }
 
-			preferences.clients[index].scopes.append(contentsOf: missing.map(AutomationScope.profile))
+			preferences.clients[index].scopes = scopes
 			preferences.clients[index].grantRevision = makeID()
 		}
 		return preferences
+	}
+
+	/// Whether a client that follows the presets stores something other than what they give
+	/// now, or one given all profiles lacks one of `profiles`. Either is put right by
+	/// `reachingAllProfiles` and `applyingPresets`.
+	public func needsPresetReconciliation(
+		of client: AutomationClient,
+		profiles: [Profile.ID],
+		developerMode: Bool
+	) -> Bool {
+		if client.reachesAllProfiles, client.scopes.reachingAllProfiles(profiles) != client.scopes { return true }
+		guard client.followsPresets else { return false }
+
+		let grant = presetGrant(following: client.scopes, developerMode: developerMode)
+		return client.capabilities != grant.capabilities || client.approvalPolicy != grant.approvalPolicy
 	}
 
 	/// Gives every client that follows the presets what they give now, with a new grant revision
@@ -352,6 +367,23 @@ extension AutomationPreferences {
 			preferences.clients[index].grantRevision = makeID()
 		}
 		return preferences
+	}
+}
+
+extension [AutomationScope] {
+	/// These scopes with a whole-profile one for each of `profiles`. The space and tab scopes
+	/// those cover are dropped, as they add nothing, so the list stays within the 128 a client
+	/// may hold; a profile that still wouldn't fit is left out rather than saved invalid.
+	public func reachingAllProfiles(_ profiles: [Profile.ID]) -> Self {
+		let missing = profiles.filter { !contains(.profile($0)) }
+		guard !missing.isEmpty else { return self }
+
+		let covered = Set(profiles)
+		let kept = filter { scope in
+			if case .profile = scope { return true }
+			return !covered.contains(scope.profileID)
+		}
+		return Array((kept + missing.map(AutomationScope.profile)).prefix(128))
 	}
 }
 

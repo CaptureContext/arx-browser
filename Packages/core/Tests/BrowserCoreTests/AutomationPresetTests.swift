@@ -340,6 +340,27 @@ internal struct AutomationPresetTests {
 		expectNoDifference(later.clients[0].grantRevision, id(90))
 		expectNoDifference(later.clients[1], single)
 
+		// Space and tab scopes a whole profile covers are dropped, so 128 scopes stay 128 at most.
+		let space = Space.ID(rawValue: id(20))
+		let tabs: [AutomationScope] = (0 ..< 127).map {
+			.tab(.init(rawValue: id(1_000 + $0)), profileID: Self.personal, location: .space(space))
+		}
+		let other: AutomationScope = .space(.init(rawValue: id(21)), profileID: .init(rawValue: id(12)))
+		expectNoDifference(
+			(tabs + [other]).reachingAllProfiles([Self.personal, Self.work]),
+			[other, .profile(Self.personal), .profile(Self.work)]
+		)
+
+		// A follower is behind when it stores something other than what the presets give.
+		let stale = Self.client(3, following: true, .none, scopes: [.profile(Self.personal)])
+		#expect(preferences.needsPresetReconciliation(of: stale, profiles: [Self.personal], developerMode: false))
+		#expect(!later.applyingPresets(developerMode: false).needsPresetReconciliation(
+			of: later.applyingPresets(developerMode: false).clients[0],
+			profiles: [Self.personal, Self.work],
+			developerMode: false
+		))
+		#expect(preferences.needsPresetReconciliation(of: everywhere, profiles: [Self.personal, Self.work], developerMode: false))
+
 		// The flag round-trips, is written only when on, and recovery clears it.
 		let data = try? JSONEncoder().encode(everywhere)
 		expectNoDifference(data.flatMap { try? JSONDecoder().decode(AutomationClient.self, from: $0) }, everywhere)

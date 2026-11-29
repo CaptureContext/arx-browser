@@ -66,6 +66,25 @@ internal struct AutomationPresetFeatureTests {
 		expectNoDifference(store.state.automationPreferences.clients.first?.approvalPolicy, .alwaysAsk)
 	}
 
+	/// A follower saved holding something other than what the presets give, as an earlier build
+	/// stored the most careful preset, is put right by the next action, with no Settings edit.
+	@Test
+	internal func aFollowerSavedWithAnotherGrantIsPutRightAtTheNextAction() async throws {
+		var stale = client(1, following: true, scopes: [.profile(personal), .profile(work)])
+		stale.capabilities = Self.reading
+		stale.approvalPolicy = .alwaysAsk
+		let handMade = client(2, capabilities: [.read], policy: .alwaysAsk, scopes: [.profile(personal)])
+		let store = store(clients: [stale, handMade], preset: .full)
+
+		await store.send(.automation(.ui(.cancelNewClient)))
+		await store.skipReceivedActions()
+		await store.finish()
+		expectNoDifference(store.state.automationPreferences.clients[0].capabilities, Self.everything)
+		expectNoDifference(store.state.automationPreferences.clients[0].approvalPolicy, .never)
+		#expect(store.state.automationPreferences.clients[0].grantRevision != stale.grantRevision)
+		expectNoDifference(store.state.automationPreferences.clients[1], handMade)
+	}
+
 	@Test
 	internal func aHeadlessRunsClientDoesNotFollowThePresets() async throws {
 		let store = store(clients: [], socket: true)
@@ -169,7 +188,7 @@ internal struct AutomationPresetFeatureTests {
 
 	@Test
 	internal func aCallIsRefusedInOneProfileAndAllowedInAnotherInTheSameSession() async throws {
-		let agent = client(1, following: true, scopes: [.profile(personal), .profile(work)])
+		let agent = client(1, following: true, scopes: [.profile(personal), .profile(work)]).resolved(.askFirst)
 		let responses = LockIsolated<[AutomationResult]>([])
 		let session = UUID(300)
 		var state = state(clients: [agent], preset: .askFirst)
@@ -396,6 +415,23 @@ internal struct AutomationPresetFeatureTests {
 		stored = store.state.automationPreferences.clients[0]
 		expectNoDifference(stored.scopes, [.profile(personal), .profile(work), .profile(later)])
 		expectNoDifference(store.state.automationPreferences.clients[1].scopes, [.profile(personal)])
+
+		// While the client has a request in flight, a new profile waits: the request that created
+		// it isn't refused by its own new scope.
+		let latest = Profile.ID(rawValue: UUID(96))
+		var pendingState = store.state
+		pendingState.workspace.profiles.append(.init(id: latest, name: "Latest"))
+		let waiting = AutomationRequest(id: UUID(700), clientID: agent.id, sessionID: UUID(701), operation: .inventory(cursor: nil, limit: 1))
+		pendingState.automation.pending[waiting.id] = .init(request: waiting, grantRevision: stored.grantRevision)
+		withDependencies {
+			$0.uuid = .incrementing
+		} operation: {
+			_ = pendingState.reconcileAgentProfiles()
+			expectNoDifference(pendingState.automationPreferences.clients[0].scopes.count, 3)
+			pendingState.automation.pending[waiting.id] = nil
+			_ = pendingState.reconcileAgentProfiles()
+			expectNoDifference(pendingState.automationPreferences.clients[0].scopes.count, 4)
+		}
 
 		// Turning it off keeps the profiles it had and stops adding new ones.
 		await store.send(.automation(.ui(.clientAllProfiles(agent.id, false))))
