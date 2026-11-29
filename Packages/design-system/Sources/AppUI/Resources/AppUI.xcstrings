@@ -215517,55 +215517,55 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Danke, Credits, Inspiration, Danksagung, Arc, Craft, Raycast, Yab, Chromium, Helium, Point-Free, Composable Architecture, Ardia, Orbit"
+            "value": "Danke, Credits, Inspiration, Danksagung, Arc, Craft, Raycast, Radian, Yab, Chromium, Helium, Point-Free, Composable Architecture, Ardia, Orbit"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "thanks, credits, inspiration, Arc, Craft, Raycast, Yab, Chromium, Helium, Point-Free, Composable Architecture, Ardia, Orbit"
+            "value": "thanks, credits, inspiration, Arc, Craft, Raycast, Radian, Yab, Chromium, Helium, Point-Free, Composable Architecture, Ardia, Orbit"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "gracias, créditos, inspiración, agradecimientos, Arc, Craft, Raycast, Yab, Chromium, Helium, Point-Free, Composable Architecture, Ardia, Orbit"
+            "value": "gracias, créditos, inspiración, agradecimientos, Arc, Craft, Raycast, Radian, Yab, Chromium, Helium, Point-Free, Composable Architecture, Ardia, Orbit"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "merci, crédits, inspiration, remerciements, Arc, Craft, Raycast, Yab, Chromium, Helium, Point-Free, Composable Architecture, Ardia, Orbit"
+            "value": "merci, crédits, inspiration, remerciements, Arc, Craft, Raycast, Radian, Yab, Chromium, Helium, Point-Free, Composable Architecture, Ardia, Orbit"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "感謝, クレジット, インスピレーション, 謝辞, Arc, Craft, Raycast, Yab, Chromium, Helium, Point-Free, Composable Architecture, Ardia, Orbit"
+            "value": "感謝, クレジット, インスピレーション, 謝辞, Arc, Craft, Raycast, Radian, Yab, Chromium, Helium, Point-Free, Composable Architecture, Ardia, Orbit"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "dziękujemy, podziękowania, autorzy, inspiracja, Arc, Craft, Raycast, Yab, Chromium, Helium, Point-Free, Composable Architecture, Ardia, Orbit"
+            "value": "dziękujemy, podziękowania, autorzy, inspiracja, Arc, Craft, Raycast, Radian, Yab, Chromium, Helium, Point-Free, Composable Architecture, Ardia, Orbit"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "спасибо, авторы, вдохновение, благодарности, Arc, Craft, Raycast, Yab, Chromium, Helium, Point-Free, Composable Architecture, Ardia, Orbit"
+            "value": "спасибо, авторы, вдохновение, благодарности, Arc, Craft, Raycast, Radian, Yab, Chromium, Helium, Point-Free, Composable Architecture, Ardia, Orbit"
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "дякуємо, автори, натхнення, подяки, Arc, Craft, Raycast, Yab, Chromium, Helium, Point-Free, Composable Architecture, Ardia, Orbit"
+            "value": "дякуємо, автори, натхнення, подяки, Arc, Craft, Raycast, Radian, Yab, Chromium, Helium, Point-Free, Composable Architecture, Ardia, Orbit"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "感谢, 鸣谢, 灵感, 致谢, Arc, Craft, Raycast, Yab, Chromium, Helium, Point-Free, Composable Architecture, Ardia, Orbit"
+            "value": "感谢, 鸣谢, 灵感, 致谢, Arc, Craft, Raycast, Radian, Yab, Chromium, Helium, Point-Free, Composable Architecture, Ardia, Orbit"
           }
         }
       }
@@ -215627,6 +215627,129 @@
           "stringUnit": {
             "state": "translated",
             "value": "这些标志归其各自所有者所有，可能不是最新版本。"
+          }
+        }
+      }
+    },
+    "settings.acknowledgments.radian.name": {
+      "comment": "Settings › Arx › Acknowledgments: a browser's name.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Radian"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Radian"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Radian"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Radian"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Radian"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Radian"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Radian"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Radian"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Radian"
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
+    "settings.acknowledgments.radian.reason": {
+      "comment": "Settings › Arx › Acknowledgments: what Arx owes Radian, a Mac browser. Peek is Arx's feature name, kept in English; 'as a tab' means opening it in a full tab.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seine Pinch-Gesten sind das Vorbild für die von Peek: Auseinanderziehen öffnet einen Peek als Tab, Zusammenziehen schließt ihn."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its pinch gestures are the model for Peek's, which open a Peek as a tab when you pinch out and close it when you pinch in."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sus gestos de pellizco son el modelo de los de Peek, que abren un Peek como pestaña al separar los dedos y lo cierran al juntarlos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ses gestes de pincement sont le modèle de ceux de Peek, qui ouvrent un Peek dans un onglet quand vous écartez les doigts et le ferment quand vous les rapprochez."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "そのピンチ操作がPeekの操作の手本です。ピンチアウトするとPeekがタブとして開き、ピンチインすると閉じます。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jego gesty szczypania są wzorem dla gestów Peek, które otwierają Peek jako kartę, gdy rozsuniesz palce, i zamykają go, gdy je zsuniesz."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Его жесты сведения и разведения пальцев — образец для жестов Peek: разведите пальцы, чтобы открыть Peek во вкладке, сведите, чтобы закрыть."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Його жести зведення й розведення пальців — зразок для жестів Peek: розведіть пальці, щоб відкрити Peek у вкладці, зведіть, щоб закрити."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它的捏合手势是 Peek 手势的范本：双指张开将 Peek 作为标签页打开，双指捏合将其关闭。"
           }
         }
       }

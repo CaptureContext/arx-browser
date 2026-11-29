@@ -16,7 +16,7 @@ internal struct SettingsAcknowledgmentsTests {
 		expectNoDifference(
 			entries.map(\.id),
 			[
-				"arc", "craft", "raycast",
+				"arc", "craft", "raycast", "radian",
 				"yab",
 				"composableArchitecture", "pointFree",
 				"chromium", "helium",
@@ -29,6 +29,7 @@ internal struct SettingsAcknowledgmentsTests {
 			#expect(!entry.name.isEmpty && !entry.reason.isEmpty, "\(entry.id)")
 		}
 		expectNoDifference(SettingsAcknowledgment.pointFree.site, "pointfree.co")
+		expectNoDifference(SettingsAcknowledgment.radian.site, "radian.to")
 
 		// Orbit Browser, the Chromium browser by emilnator, not another project of the same name.
 		expectNoDifference(SettingsAcknowledgment.orbit.url.absoluteString, "https://browsewithorbit.com")
@@ -41,7 +42,7 @@ internal struct SettingsAcknowledgmentsTests {
 		expectNoDifference(
 			logos,
 			[
-				"arc: arc", "craft: craft", "raycast: raycast",
+				"arc: arc", "craft: craft", "raycast: raycast", "radian: radian",
 				"yab: yab",
 				"composableArchitecture: pointFree", "pointFree: pointFree",
 				"chromium: chromium", "helium: helium",
@@ -50,11 +51,12 @@ internal struct SettingsAcknowledgmentsTests {
 		)
 		#expect(SettingsAcknowledgment.Logo.pointFree.fillsTile)
 		#expect(SettingsAcknowledgment.Logo.chromium.fillsTile)
+		#expect(SettingsAcknowledgment.Logo.radian.fillsTile)
 		#expect(!SettingsAcknowledgment.Logo.helium.fillsTile)
 		#expect(SettingsAcknowledgment.Logo.orbit.interpolation == .none)
 	}
 
-	@Test(arguments: ["acknowledgments", "Acknowledgments", "credits", "thanks", "inspiration"])
+	@Test(arguments: ["acknowledgments", "Acknowledgments", "credits", "thanks", "inspiration", "Radian"])
 	internal func searchFindsThePage(_ query: String) {
 		let results = SettingsCategory.searchIndex.matching(query)
 		expectNoDifference(results.first?.destination, .page(.acknowledgments))
