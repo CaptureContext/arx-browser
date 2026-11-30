@@ -15,6 +15,10 @@ replaced on every release of either channel: it always lists the newest build of
 Beta get stable releases too. Build numbers only go up across both channels, so the newest release
 is always the highest build, and nobody is offered a downgrade.
 
+While Arx as a whole is a beta, releases ship on Stable and builds have no Beta feed (empty
+ArxBetaFeedURL; .agents/references/releases.md). A release of such a build writes and publishes
+only appcast.xml, and a Beta release of it is refused.
+
 A release's tag is its version alone, x.y.z, with no prefix and no build number. Two builds of one
 version can't both be released, so every release needs a new version as well as a new build.
 
@@ -62,8 +66,8 @@ STABLE_FEED = "appcast.xml"
 BETA_FEED = "appcast-beta.xml"
 # The prerelease whose appcast-beta.xml asset is the Beta feed. It's never marked latest.
 BETA_FEED_TAG = "beta-feed"
-# Where What's New links to the full notes (the manual's release notes page).
-FULL_RELEASE_NOTES = "https://manual.arx.capturecontext.dev/help/release-notes"
+# Where What's New links to the full notes: the website's changelog.
+FULL_RELEASE_NOTES = "https://arxbrowser.net/changelog"
 
 
 @dataclass(frozen=True)
@@ -147,12 +151,19 @@ def app_problems(info, image, repository_name, update_channel="stable"):
     if feed != feed_url(repository_name):
         problems.append(f"SUFeedURL is {feed!r}, expected {feed_url(repository_name)!r}")
     beta = str(info.get("ArxBetaFeedURL", "")).strip()
-    if beta != beta_feed_url(repository_name):
-        problems.append(f"ArxBetaFeedURL is {beta!r}, expected {beta_feed_url(repository_name)!r}")
+    if beta and beta != beta_feed_url(repository_name):
+        problems.append(f"ArxBetaFeedURL is {beta!r}, expected {beta_feed_url(repository_name)!r} or empty")
+    if not beta and update_channel == "beta":
+        problems.append("the app has no Beta feed (ARX_UPDATE_BETA_FEED_URL is empty), so it can't take a Beta release")
     built_for = str(info.get("ArxUpdateChannel", "")).strip().lower() or "stable"
     if built_for != update_channel:
         problems.append(f"the app was built for the {built_for} channel; run make dmg ARGS='--channel {update_channel}'")
     return problems
+
+
+def has_beta_feed(info):
+    """Whether the app reads a Beta feed; without one, Settings offers no channel choice."""
+    return bool(str(info.get("ArxBetaFeedURL", "")).strip())
 
 
 def feed_url(repository_name):
@@ -268,11 +279,14 @@ def appcast_versions(appcast):
     return [element.text.strip() for element in root.iter(f"{{{SPARKLE}}}version") if element.text]
 
 
-def write_feeds(output, update_channel):
+def write_feeds(output, update_channel, beta_feed=True):
     """generate_appcast writes appcast.xml. A stable release is the newest build of both channels,
-    so the same feed is the Beta feed too; a beta release only replaces the Beta feed."""
+    so the same feed is the Beta feed too; a beta release only replaces the Beta feed. An app with
+    no Beta feed gets appcast.xml alone."""
     output = Path(output)
     generated = output / STABLE_FEED
+    if not beta_feed:
+        return [generated]
     shutil.copy2(generated, output / BETA_FEED)
     if update_channel == "beta":
         generated.unlink()
@@ -294,7 +308,7 @@ def release_assets(output, image, update_channel="stable"):
     return assets
 
 
-def release_commands(repository_name, image, assets, output, update_channel="stable", notes=None):
+def release_commands(repository_name, image, assets, output, update_channel="stable", notes=None, beta_feed=True):
     """The commands that would publish the release and its feeds. Printed, never run."""
     arguments = [
         "gh", "release", "create", image.tag,
@@ -305,11 +319,14 @@ def release_commands(repository_name, image, assets, output, update_channel="sta
     arguments += ["--notes-file", str(notes)] if notes else ["--notes", f"Arx {image.version}, build {image.build}."]
     # Only stable releases become latest; the Stable feed URL follows the release marked latest.
     arguments += ["--latest"] if update_channel == "stable" else ["--prerelease", "--latest=false"]
-    beta_feed = [
+    create = shlex.join([*arguments, *map(str, assets)])
+    if not beta_feed:
+        return [create]
+    upload = [
         "gh", "release", "upload", BETA_FEED_TAG,
         "--repo", repository_name, "--clobber", str(Path(output) / BETA_FEED),
     ]
-    return [shlex.join([*arguments, *map(str, assets)]), shlex.join(beta_feed)]
+    return [create, shlex.join(upload)]
 
 
 def beta_feed_setup_command(repository_name):
@@ -347,7 +364,7 @@ def parser():
     result.add_argument("--allow-unnotarized", action="store_true", help="skip the stapled-ticket check, for a dry run")
     result.add_argument(
         "--channel", choices=CHANNELS, default="stable",
-        help="the channel the release goes to (default: stable). Stable also updates the Beta feed",
+        help="the channel the release goes to (default: stable). Stable also updates the Beta feed, when the app has one",
     )
     result.add_argument(
         "--notes", type=Path,
@@ -376,7 +393,9 @@ def main(arguments=()):
         raise ValueError("; ".join(problems))
     bin_directory = tools()
 
-    problems = app_problems(app_info(options.app), image, repository_name, options.channel)
+    info = app_info(options.app)
+    beta_feed = has_beta_feed(info)
+    problems = app_problems(info, image, repository_name, options.channel)
     if problems:
         raise ValueError("The release app can't be updated from this feed:\n  " + "\n  ".join(problems))
     key = public_key(bin_directory)
@@ -399,11 +418,14 @@ def main(arguments=()):
         "--verify", str(output / image.path.name), signature,
     ])
 
-    write_feeds(output, options.channel)
+    write_feeds(output, options.channel, beta_feed)
     stage_download_image(output, image)
     assets = release_assets(output, image, options.channel)
     print(f"{options.channel.capitalize()} release files for {image.tag} are in {output}.", flush=True)
     print("Nothing was published. After checking them, publish with:", flush=True)
-    for command in release_commands(repository_name, image, assets, output, options.channel, options.notes):
+    for command in release_commands(repository_name, image, assets, output, options.channel, options.notes, beta_feed):
         print(command, flush=True)
-    print(f"The first time, create the Beta feed's release before the upload:\n{beta_feed_setup_command(repository_name)}", flush=True)
+    if beta_feed:
+        print(f"The first time, create the Beta feed's release before the upload:\n{beta_feed_setup_command(repository_name)}", flush=True)
+    else:
+        print("The app has no Beta feed, so there's no appcast-beta.xml to publish.", flush=True)

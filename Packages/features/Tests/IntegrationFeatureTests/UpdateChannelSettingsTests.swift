@@ -22,7 +22,7 @@ internal struct UpdateChannelSettingsTests {
 		version: "0.3.0",
 		build: "12",
 		notes: "- Update channels",
-		fullNotesURL: URL(string: "https://manual.arx.capturecontext.dev/help/release-notes")!
+		fullNotesURL: URL(string: "https://arxbrowser.net/changelog")!
 	)
 
 	private static func settings(_ updates: AppUpdaterClient.Status?) -> SettingsFeature.State {

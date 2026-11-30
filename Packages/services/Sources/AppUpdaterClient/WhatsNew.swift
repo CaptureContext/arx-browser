@@ -52,8 +52,8 @@ extension AppUpdaterClient {
 		}
 	}
 
-	/// The manual's release notes page, used when the appcast names no full release notes.
-	public static let releaseNotesPage: URL = URL(string: "https://manual.arx.capturecontext.dev/help/release-notes")!
+	/// The website's changelog, used when the appcast names no full release notes.
+	public static let releaseNotesPage: URL = URL(string: "https://arxbrowser.net/changelog")!
 
 	/// The longest release notes the sheet shows. Longer notes are cut at a line break and the
 	/// link to the full notes covers the rest.

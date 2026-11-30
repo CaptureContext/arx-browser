@@ -33,7 +33,7 @@ def write_app(directory, *, version="0.2.0", build="5", key=KEY, feed=None, beta
             "CFBundleVersion": build,
             "SUPublicEDKey": key,
             "SUFeedURL": feed or appcast.feed_url(REPOSITORY),
-            "ArxBetaFeedURL": beta_feed or appcast.beta_feed_url(REPOSITORY),
+            "ArxBetaFeedURL": appcast.beta_feed_url(REPOSITORY) if beta_feed is None else beta_feed,
             "ArxUpdateChannel": channel,
         }, output)
     return app
@@ -203,6 +203,29 @@ class ConfigurationTests(unittest.TestCase):
             placeholder = appcast.beta_feed_url("ARX_RELEASES_OWNER/ARX_RELEASES_REPOSITORY")
             unpublished = appcast.app_info(write_app(Path(directory) / "feed", beta_feed=placeholder))
             self.assertTrue(any("ArxBetaFeedURL" in problem for problem in appcast.app_problems(unpublished, image, REPOSITORY)))
+
+    def test_an_app_without_a_beta_feed_takes_stable_releases_only(self):
+        # While Arx as a whole is a beta, releases ship on Stable and builds have no Beta feed.
+        image = appcast.parse_image("/x/Arx-0.2.0-5-arm64.dmg")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            info = appcast.app_info(write_app(root / "app", beta_feed=""))
+            self.assertFalse(appcast.has_beta_feed(info))
+            self.assertEqual(appcast.app_problems(info, image, REPOSITORY), [])
+            built_for_beta = appcast.app_info(write_app(root / "beta", beta_feed="", channel="beta"))
+            self.assertTrue(any("no Beta feed" in problem for problem in appcast.app_problems(built_for_beta, image, REPOSITORY, "beta")))
+
+            output = root / "out"
+            output.mkdir()
+            (output / appcast.STABLE_FEED).write_text("<rss/>")
+            self.assertEqual(appcast.write_feeds(output, "stable", beta_feed=False), [output / appcast.STABLE_FEED])
+            self.assertFalse((output / appcast.BETA_FEED).exists())
+
+        commands = appcast.release_commands(
+            REPOSITORY, image, [Path("/out/Arx-0.2.0-5-arm64.dmg"), Path("/out/appcast.xml")], Path("/out"), beta_feed=False,
+        )
+        self.assertEqual(len(commands), 1)
+        self.assertNotIn("beta-feed", commands[0])
 
     def test_release_notes_are_short_markdown(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -402,10 +425,11 @@ class ProjectSettingsTests(unittest.TestCase):
         self.assertEqual(self.setting("ArxBetaFeedURL"), "$(ARX_UPDATE_BETA_FEED_URL)")
         self.assertEqual(self.setting("ArxUpdateChannel"), "$(ARX_UPDATE_CHANNEL)")
 
-    def test_builds_are_stable_and_both_feeds_are_the_arx_repositorys_releases(self):
+    def test_builds_are_stable_and_read_the_arx_repositorys_stable_feed_only(self):
+        # No Beta feed while Arx as a whole is a beta (.agents/references/releases.md).
         self.assertEqual(self.setting("ARX_UPDATE_CHANNEL"), "stable")
         self.assertEqual(self.setting("ARX_UPDATE_FEED_URL"), appcast.feed_url(appcast.RELEASES_REPOSITORY))
-        self.assertEqual(self.setting("ARX_UPDATE_BETA_FEED_URL"), appcast.beta_feed_url(appcast.RELEASES_REPOSITORY))
+        self.assertEqual(self.setting("ARX_UPDATE_BETA_FEED_URL"), '""')
         self.assertEqual(appcast.repository(appcast.RELEASES_REPOSITORY), appcast.RELEASES_REPOSITORY)
         self.assertEqual(appcast.parser().parse_args(["--previous", "x"]).repository, appcast.RELEASES_REPOSITORY)
 

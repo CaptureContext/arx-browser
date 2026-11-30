@@ -91,7 +91,7 @@ internal struct UpdateChannelTests {
 		version: "0.3.0",
 		build: "12",
 		notes: "- Faster tab switching\n- Update channels",
-		fullNotesURL: URL(string: "https://manual.arx.capturecontext.dev/help/release-notes#030")
+		fullNotesURL: URL(string: "https://arxbrowser.net/changelog#v0.3.0-12")
 	)
 
 	@Test
@@ -107,7 +107,7 @@ internal struct UpdateChannelTests {
 				version: "0.3.0",
 				build: "12",
 				notes: "- Faster tab switching\n- Update channels",
-				fullNotesURL: URL(string: "https://manual.arx.capturecontext.dev/help/release-notes#030")!
+				fullNotesURL: URL(string: "https://arxbrowser.net/changelog#v0.3.0-12")!
 			)
 		)
 	}

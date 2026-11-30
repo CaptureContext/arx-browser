@@ -191,9 +191,12 @@ targets:
         # stays in the release Mac's login keychain and is never committed. A fork that
         # distributes builds sets its own; empty turns the updater off.
         ARX_UPDATE_PUBLIC_ED_KEY: "R+5l8nbE928wxjw4YlEUpwCIQjh0arp/9kcaf+3jZlQ="
-        # The Beta channel's feed: the newest release of either channel, replaced on every
-        # release (make appcast --channel), next to the stable feed in the same repository.
-        ARX_UPDATE_BETA_FEED_URL: https://github.com/capturecontext/arx-browser/releases/download/beta-feed/appcast-beta.xml
+        # The Beta channel's feed. Empty while Arx as a whole is a beta and every release ships on
+        # Stable (.agents/references/releases.md): Settings offers no channel choice, and Beta
+        # reads the stable feed. To bring the channel back, set it to
+        # https://github.com/capturecontext/arx-browser/releases/download/beta-feed/appcast-beta.xml
+        # and publish that release's asset with every release (make appcast).
+        ARX_UPDATE_BETA_FEED_URL: ""
         # stable or beta. make dmg --channel beta builds a beta release.
         ARX_UPDATE_CHANNEL: stable
         # See ArxAppleServicesID above. Not a secret: it is public in every Apple sign-in URL.

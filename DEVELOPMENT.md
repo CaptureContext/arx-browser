@@ -208,16 +208,18 @@ Four build settings in [.xcodegen/macOS.yml](.xcodegen/macOS.yml) become the app
 | --- | --- | --- |
 | `ARX_UPDATE_FEED_URL` | `SUFeedURL` | `https://github.com/capturecontext/arx-browser/releases/latest/download/appcast.xml` |
 | `ARX_UPDATE_PUBLIC_ED_KEY` | `SUPublicEDKey` | Arx's public update key; empty turns the updater off |
-| `ARX_UPDATE_BETA_FEED_URL` | `ArxBetaFeedURL` | `https://github.com/capturecontext/arx-browser/releases/download/beta-feed/appcast-beta.xml` |
+| `ARX_UPDATE_BETA_FEED_URL` | `ArxBetaFeedURL` | empty while Arx as a whole is a beta (see [Update channels](#update-channels)); `https://github.com/capturecontext/arx-browser/releases/download/beta-feed/appcast-beta.xml` brings the Beta channel back |
 | `ARX_UPDATE_CHANNEL` | `ArxUpdateChannel` | `stable`; `make dmg ARGS='--channel beta'` sets `beta` |
 
 The updater only starts in a signed release build whose feed is a real HTTPS URL and whose key isn't empty. Debug builds, unsigned CI builds, test, smoke and headless runs, runs with `ARX_SKIP_UPDATES`, and builds with the placeholder feed or no key leave it off: Settings says updates aren't set up, Check for Updates… stays disabled, and nothing reaches Sparkle. Neither value is secret, so both are committed once they exist.
 
-Both feeds are release assets of the Arx repository, `capturecontext/arx-browser`, which is also `make appcast`'s default `--repository`. The stable feed is `https://github.com/capturecontext/arx-browser/releases/latest/download/appcast.xml`. GitHub redirects `releases/latest/download/<file>` to that asset of the release marked latest, so every release uploads its own `appcast.xml` and the URL never changes. The repository has to stay public: Sparkle downloads the feed, disk image and deltas without credentials, and GitHub only serves release assets anonymously from public repositories.
+The feeds are release assets of the Arx repository, `capturecontext/arx-browser`, which is also `make appcast`'s default `--repository`. The stable feed is `https://github.com/capturecontext/arx-browser/releases/latest/download/appcast.xml`. GitHub redirects `releases/latest/download/<file>` to that asset of the release marked latest, so every release uploads its own `appcast.xml` and the URL never changes. The repository has to stay public: Sparkle downloads the feed, disk image and deltas without credentials, and GitHub only serves release assets anonymously from public repositories.
 
 ### Update channels
 
-Settings › General › Updates offers two channels (DEV-888), since the beta feed is a real HTTPS URL other than the stable one:
+Arx as a whole is a public beta, and its 0.x version says so, so every release ships on Stable and builds have no beta feed (`ARX_UPDATE_BETA_FEED_URL` is empty; [.agents/references/releases.md](.agents/references/releases.md)). Settings then offers no channel choice, a stored Beta choice resolves to Stable, and `make appcast` writes and prints only the Stable feed. What follows is how the two channels work once the beta feed is set again.
+
+Settings › General › Updates offers two channels (DEV-888) when the beta feed is a real HTTPS URL other than the stable one:
 
 - **Stable** reads `SUFeedURL`, which lists the newest stable release.
 - **Beta** reads `ArxBetaFeedURL`, which lists the newest release of either channel, so Beta gets stable releases too.
@@ -228,7 +230,7 @@ The Beta feed is the `appcast-beta.xml` asset of a fixed prerelease tagged `beta
 
 ### What's New
 
-`AppUpdaterClient` remembers the release notes of an update Sparkle finds (`didFindValidUpdate`) and the build that last ran. The first launch of a higher build sends `whatsNew` on the updater's stream, and the main window shows a short sheet: the notes for that build, cut at about 1,200 characters, and a Full Release Notes link to the appcast's `sparkle:fullReleaseNotesLink`, by default the manual's [release notes](https://manual.arx.capturecontext.dev/help/release-notes). An update installed from a disk image, without notes, gets the sheet with the link only. A first install, a relaunch and Debug, unsigned or automated runs show nothing.
+`AppUpdaterClient` remembers the release notes of an update Sparkle finds (`didFindValidUpdate`) and the build that last ran. The first launch of a higher build sends `whatsNew` on the updater's stream, and the main window shows a short sheet: the notes for that build, cut at about 1,200 characters, and a Full Release Notes link to the appcast's `sparkle:fullReleaseNotesLink`, by default the website's [changelog](https://arxbrowser.net/changelog). An update installed from a disk image, without notes, gets the sheet with the link only. A first install, a relaunch and Debug, unsigned or automated runs show nothing.
 
 ### The signing key
 
@@ -256,6 +258,8 @@ Nothing in the repository publishes a release. In order:
    gh release create 0.2.0 --repo <owner>/<repo> --title 0.2.0 --notes-file notes.md --latest build/release/appcast/Arx-0.2.0-5-arm64.dmg build/release/Arx-0.2.0-5-arm64.dmg.sha256 build/release/appcast/Arx.dmg build/release/appcast/Arx5-4.delta build/release/appcast/appcast.xml
    gh release upload beta-feed --repo <owner>/<repo> --clobber build/release/appcast/appcast-beta.xml
    ```
+
+   The second command comes only for an app with a beta feed; without one, `make appcast` prints the first alone.
 
    Check the files, then run them. `--latest` matters: the Stable feed URL follows the release marked latest. A beta is created with `--prerelease --latest=false` and only uploads the Beta feed. Releases of both channels carry `Arx.dmg`, but `releases/latest/download/Arx.dmg` follows the release marked latest, which is never a beta: until the first stable release, that link finds nothing. Before the first upload, create the `beta-feed` prerelease with the command `make appcast` prints.
 7. Keep the disk image for the next release's `--previous` folder.
