@@ -342,6 +342,9 @@ def apply(source=SOURCE, team=""):
     # Chromium 158: Arx pages, which have no Chrome tab, keep their popup blocker.
     from .popup_blocker_overlay import apply as apply_popup_blocker
     apply_popup_blocker(source)
+    # Chromium 158: Arx's own data folder keeps the "v10" key, and still reads "v11".
+    from .user_data_dir_key_overlay import apply as apply_user_data_dir_key
+    apply_user_data_dir_key(source)
     # OS workspace flash: a page keeps its compositor and frame while only occluded.
     from .occluded_frame_overlay import apply as apply_occluded_frame
     apply_occluded_frame(source)
