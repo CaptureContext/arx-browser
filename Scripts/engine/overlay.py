@@ -71,6 +71,10 @@ EXTRA_EXPORTS = [
     # DEV-1107.
     "_ArxEnginePageUnloadBlockers",
     "_ArxEngineUnloadAnsweredPage",
+    # ABI63 (#8).
+    "_ArxEngineSetHttpAuthPromptHandler",
+    "_ArxEngineCopyHttpAuthPrompt",
+    "_ArxEngineAnswerHttpAuthPrompt",
 ]
 
 
@@ -144,6 +148,9 @@ def apply(source=SOURCE, team=""):
         shutil.copy2(PACKAGE / "Native" / name, destination / name)
     # DEV-1019.
     for name in ["document_start_bridge.h", "document_start_bridge.mm"]:
+        shutil.copy2(PACKAGE / "Native" / name, destination / name)
+    # ABI63 (#8).
+    for name in ["http_auth_hooks.h", "http_auth_bridge.h", "http_auth_bridge.mm"]:
         shutil.copy2(PACKAGE / "Native" / name, destination / name)
     shutil.copytree(PACKAGE / "Native/profile_erasure", destination / "profile_erasure", dirs_exist_ok=True)
     shutil.copy2(PACKAGE / "Sources/ChromiumBridge/include/ChromiumBridge.h", destination)
@@ -279,6 +286,9 @@ def apply(source=SOURCE, team=""):
     apply_extension_tabs(source)
     from .http_auth_overlay import apply as apply_http_auth
     apply_http_auth(source)
+    # ABI63 (#8): attended sign-in prompts in Arx's own sheet.
+    from .http_auth_prompt_overlay import apply as apply_http_auth_prompt
+    apply_http_auth_prompt(source)
     from .extension_windows_overlay import apply as apply_extension_windows
     apply_extension_windows(source)
     from .unattended_prompts_overlay import apply as apply_unattended_prompts

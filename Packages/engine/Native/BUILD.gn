@@ -137,6 +137,10 @@ source_set("arx") {
     "cast_bridge.h",
     "cast_bridge.mm",
     "cast_hooks.h",
+    # ABI63 (#8).
+    "http_auth_hooks.h",
+    "http_auth_bridge.h",
+    "http_auth_bridge.mm",
   ]
   frameworks = [
     "AppKit.framework",
