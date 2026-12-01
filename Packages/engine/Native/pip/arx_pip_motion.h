@@ -676,6 +676,19 @@ inline bool SameFrame(Rect a, Rect b) {
   return SameOrigin(a, b) && SameSize(a, b);
 }
 
+// How far the pointer may move during a double-click on the video and still
+// count as one, in points; farther is a drag (#6).
+inline constexpr double kDoubleClickSlop = 4;
+
+// Whether a press-release on the video returns it to its tab, as Back to Tab
+// does (#6): the second click of a double-click, released within
+// kDoubleClickSlop of where it pressed. A single click, a triple click's third
+// and a double-press that drags keep what they did.
+inline bool ReturnsToTab(int click_count, Point press, Point release) {
+  return click_count == 2 &&
+         DistanceSquared(press, release) <= kDoubleClickSlop * kDoubleClickSlop;
+}
+
 // A settle onto a resting position, frame by frame.
 //
 // Position springs as an offset from the resting corner placed for the

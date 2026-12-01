@@ -37,9 +37,12 @@
 // - Anything that leaves it off screen or between corners (a release with
 //   the window off every screen, a settle stopped by another move, or one
 //   that ends off screen) puts it at the nearest corner at once.
+// - A double-click on the video, released within arx_pip::kDoubleClickSlop
+//   of where it pressed, calls `returnToTab` (#6). A single click and a
+//   double-press that drags do what they did.
 // Any press (a grab, an edge resize, a click on a control), a pinch or a
 // two-finger drag stops a settling window where it is, and it settles again
-// on release. The clicks themselves are left to Chromium.
+// on release. Clicks on the controls are left to Chromium.
 @interface ArxPiPWindowMotion : NSObject
 
 // `isDraggableBackground` reports whether a point in window coordinates is
@@ -69,6 +72,11 @@
 // Whether, for each [elapsed, duration] in seconds, the time labels show
 // the whole time; set by the native widget.
 @property(nonatomic, copy) BOOL (^timeLabelsFit)(double elapsed, double duration);
+
+// What a double-click on the video does: Back to Tab's own exit, set by the
+// native widget (#6). Called on the main queue after the click's events;
+// never after `invalidate`.
+@property(nonatomic, copy) void (^returnToTab)(void);
 
 // The video's width over its height, as Chromium gives it to the widget; 0
 // until it's known. A new one settles a resting window into that shape.
