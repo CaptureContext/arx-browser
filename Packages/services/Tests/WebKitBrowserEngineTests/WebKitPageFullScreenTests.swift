@@ -1,0 +1,259 @@
+import BrowserCore
+import Foundation
+import Testing
+import WebKit
+
+@testable import WebKitBrowserEngine
+
+/// A WebKit page's HTML full screen is Arx's (#3, #4): the element is laid over the page in the
+/// tab's own web view and reported, so the app fills the tab's window with it, and WebKit never
+/// moves the view into a window of its own.
+@Suite(.serialized)
+@MainActor
+internal struct WebKitPageFullScreenTests {
+	private static let html: String = """
+	<title>Player</title>
+	<style>body { margin: 0 } #shell { transform: translateZ(0); margin: 40px; width: 200px; height: 120px }</style>
+	<div id="shell"><div id="player">Player</div></div>
+	<video id="clip"></video>
+	<iframe id="frame" allowfullscreen srcdoc="<p id='inner'>Inner</p>"></iframe>
+	<iframe id="closed" srcdoc="<p id='inner'>Closed</p>"></iframe>
+	<script>
+	window.changes = [];
+	document.addEventListener('fullscreenchange', () => {
+		window.changes.push(document.fullscreenElement ? document.fullscreenElement.id : null);
+	});
+	</script>
+	"""
+
+	private func loadedPage(_ pages: [String: String] = ["/": Self.html]) async throws -> (WebKitPage, LoopbackPageServer, URL) {
+		let server = try LoopbackPageServer(pages: pages)
+		let base = try await server.start()
+		let page = WebKitPage(
+			tabID: .init(rawValue: UUID()),
+			profileID: .init(rawValue: UUID()),
+			isPrivate: false,
+			dataStore: .nonPersistent(),
+			swipes: false
+		)
+		page.load(base.appending(path: "/"))
+		for _ in 0 ..< 300 where page.webView.isLoading || page.webView.url == nil {
+			try await Task.sleep(for: .milliseconds(20))
+		}
+
+		// The child frames load their own documents a moment later.
+		try await Task.sleep(for: .milliseconds(200))
+		return (page, server, base)
+	}
+
+	/// Runs `script` in the page's own world, as the page's player would.
+	@discardableResult
+	private func run(
+		_ script: String,
+		in page: WebKitPage
+	) async throws -> Any? {
+		try await page.webView.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: .page)
+	}
+
+	private func wait(
+		_ seconds: Double = 5,
+		until condition: () -> Bool
+	) async throws {
+		for _ in 0 ..< Int(seconds * 50) where !condition() {
+			try await Task.sleep(for: .milliseconds(20))
+		}
+		#expect(condition())
+	}
+
+	@Test
+	internal func requestFullscreenFillsTheTabsOwnViewAndIsReported() async throws {
+		let (page, server, _) = try await loadedPage()
+		defer {
+			page.close()
+			server.stop()
+		}
+		var reports: [Bool] = []
+		page.onFullScreen = { reports.append($0) }
+
+		let shown = try await run("""
+		await document.getElementById('player').requestFullscreen();
+		const player = document.getElementById('player');
+		const box = player.getBoundingClientRect();
+		return [
+			document.fullscreenElement?.id ?? '', document.webkitFullscreenElement?.id ?? '',
+			String(document.fullscreen), getComputedStyle(player).position,
+			String(box.width === window.innerWidth && box.height === window.innerHeight),
+			window.changes.join(',')
+		].join('|');
+		""", in: page) as? String
+		#expect(shown == "player|player|true|fixed|true|player")
+		try await wait { page.isInPageFullScreen }
+		#expect(reports == [true])
+
+		// The view stays the tab's: WebKit never took it for a window of its own.
+		#expect(page.webView.fullscreenState == .notInFullscreen)
+
+		// The page's own exit puts it back and tells Arx.
+		let left = try await run("""
+		await document.exitFullscreen();
+		return [
+			String(document.fullscreenElement), getComputedStyle(document.getElementById('player')).position,
+			window.changes.join(',')
+		].join('|');
+		""", in: page) as? String
+		#expect(left == "null|static|player,")
+		try await wait { !page.isInPageFullScreen }
+		#expect(reports == [true, false])
+	}
+
+	@Test
+	internal func escapeAndArxsExitLeave() async throws {
+		let (page, server, _) = try await loadedPage()
+		defer {
+			page.close()
+			server.stop()
+		}
+
+		try await run("await document.getElementById('player').requestFullscreen();", in: page)
+		try await wait { page.isInPageFullScreen }
+
+		// Escape leaves before the page hears it.
+		let escape = try await run("""
+		let heard = false;
+		window.addEventListener('keydown', () => { heard = true; });
+		document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+		return [String(document.fullscreenElement), String(heard)].join('|');
+		""", in: page) as? String
+		#expect(escape == "null|false")
+		try await wait { !page.isInPageFullScreen }
+
+		// Arx's own exit (the app's Escape, a tab switch, a closed tab) reaches the page.
+		try await run("await document.getElementById('player').requestFullscreen();", in: page)
+		try await wait { page.isInPageFullScreen }
+		page.exitFullScreen()
+		#expect(!page.isInPageFullScreen)
+		for _ in 0 ..< 100 {
+			let element = try await run("return String(document.fullscreenElement);", in: page) as? String
+			if element == "null" { break }
+			try await Task.sleep(for: .milliseconds(20))
+		}
+		let after = try await run("return [String(document.fullscreenElement), window.changes.join(',')].join('|');", in: page) as? String
+		#expect(after == "null|player,,player,")
+	}
+
+	@Test
+	internal func aVideosWebKitFullScreenIsArxsToo() async throws {
+		let (page, server, _) = try await loadedPage()
+		defer {
+			page.close()
+			server.stop()
+		}
+
+		let shown = try await run("""
+		const clip = document.getElementById('clip');
+		clip.webkitEnterFullscreen();
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		return [document.fullscreenElement?.id ?? '', String(clip.webkitDisplayingFullscreen)].join('|');
+		""", in: page) as? String
+		#expect(shown == "clip|true")
+		try await wait { page.isInPageFullScreen }
+		#expect(page.webView.fullscreenState == .notInFullscreen)
+	}
+
+	@Test
+	internal func aChildFrameFillsTheScreenThroughItsFrameElement() async throws {
+		let (page, server, _) = try await loadedPage()
+		defer {
+			page.close()
+			server.stop()
+		}
+
+		let shown = try await run("""
+		const frame = document.getElementById('frame');
+		await frame.contentDocument.getElementById('inner').requestFullscreen();
+		return [
+			document.fullscreenElement?.id ?? '', frame.contentDocument.fullscreenElement?.id ?? '',
+			getComputedStyle(frame).position
+		].join('|');
+		""", in: page) as? String
+		#expect(shown == "frame|inner|fixed")
+		try await wait { page.isInPageFullScreen }
+
+		// Leaving in the main frame takes the child frame's element down too.
+		page.exitFullScreen()
+		for _ in 0 ..< 100 {
+			let inner = try await run(
+				"return String(document.getElementById('frame').contentDocument.fullscreenElement);",
+				in: page
+			) as? String
+			if inner == "null" { break }
+			try await Task.sleep(for: .milliseconds(20))
+		}
+		let inner = try await run(
+			"return String(document.getElementById('frame').contentDocument.fullscreenElement);",
+			in: page
+		) as? String
+		#expect(inner == "null")
+
+		// A frame without `allowfullscreen` is refused, as the page's own browser would.
+		let refused = try await run("""
+		const closed = document.getElementById('closed');
+		try {
+			await closed.contentDocument.getElementById('inner').requestFullscreen();
+			return 'shown';
+		} catch (error) {
+			return error.name + '|' + String(document.fullscreenElement);
+		}
+		""", in: page) as? String
+		#expect(refused == "TypeError|null")
+		#expect(!page.isInPageFullScreen)
+	}
+
+	@Test
+	internal func aNewDocumentAndClosingLeave() async throws {
+		let (page, server, base) = try await loadedPage(["/": Self.html, "/next": "<title>Next</title>"])
+		defer { server.stop() }
+		var reports: [Bool] = []
+		page.onFullScreen = { reports.append($0) }
+
+		try await run("await document.getElementById('player').requestFullscreen();", in: page)
+		try await wait { page.isInPageFullScreen }
+		page.load(base.appending(path: "/next"))
+		try await wait { !page.isInPageFullScreen }
+		#expect(reports == [true, false])
+
+		page.load(base.appending(path: "/"))
+		for _ in 0 ..< 300 where page.webView.isLoading || page.navigation.title != "Player" {
+			try await Task.sleep(for: .milliseconds(20))
+		}
+		try await run("await document.getElementById('player').requestFullscreen();", in: page)
+		try await wait { page.isInPageFullScreen }
+		page.close()
+		#expect(!page.isInPageFullScreen)
+		#expect(reports == [true, false, true, false])
+	}
+
+	/// Only what the person started takes the screen: a request without the window's user
+	/// activation (it lasts five seconds in WebKit) is refused and Arx never hears it.
+	@Test
+	internal func aRequestWithoutTheUsersActivationIsRefused() async throws {
+		let (page, server, _) = try await loadedPage()
+		defer {
+			page.close()
+			server.stop()
+		}
+
+		let refused = try await page.webView.callAsyncJavaScript("""
+		await new Promise((resolve) => setTimeout(resolve, 5500));
+		try {
+			await document.getElementById('player').requestFullscreen();
+			return 'shown';
+		} catch (error) {
+			return error.name + '|' + String(document.fullscreenElement);
+		}
+		""", arguments: [:], in: nil, contentWorld: .page) as? String
+		#expect(refused == "TypeError|null")
+		try await Task.sleep(for: .milliseconds(200))
+		#expect(!page.isInPageFullScreen)
+	}
+}
