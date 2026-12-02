@@ -133,4 +133,21 @@ internal struct PagePictureInPictureMotionTests {
 		#expect(Motion.rememberedCorner(defaults: defaults) == .topLeft)
 		defaults.removePersistentDomain(forName: "PagePictureInPictureMotionTests")
 	}
+
+	/// #7: pinned to a top corner, the page rises to the edge while the header is hidden, by the
+	/// header's height less the frame around the page; at a bottom corner it stays.
+	@Test
+	internal func thePageRisesToTheTopEdgeOnlyAtATopCorner() async throws {
+		func lift(_ corner: Motion.Corner, height: CGFloat = 345) -> CGFloat {
+			Motion.pageLift(corner: corner, windowHeight: height, area: screen, headerHeight: 44, pageInset: 1)
+		}
+		#expect(lift(.topLeft) == 43)
+		#expect(lift(.topRight) == 43)
+		#expect(lift(.bottomLeft) == 0)
+		#expect(lift(.bottomRight) == 0)
+
+		// A window too tall to rest at the top is centred, so it isn't pinned there.
+		#expect(lift(.topRight, height: 880) == 0)
+		#expect(lift(.topRight, height: 900 - 32) == 43)
+	}
 }

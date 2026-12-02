@@ -257,6 +257,11 @@ internal struct PagePictureInPictureView: View {
 	@State
 	private var showsHeader: Bool = PagePictureInPictureHeaderVisibility.isAlwaysShown
 
+	/// How far the page sits above its place while the header is hidden: up to the edge at a top
+	/// corner, so no empty strip stays above it (#7). Changes with `showsHeader`, in its animation.
+	@State
+	private var pageLift: CGFloat = 0
+
 	@State
 	private var hideTask: Task<Void, Never>?
 
@@ -275,10 +280,12 @@ internal struct PagePictureInPictureView: View {
 					.offset(y: showsHeader ? 0 : BrowserMetrics.LittleArx.toolbarHeight)
 					.allowsHitTesting(showsHeader)
 			}
-			.clipShape(PagePictureInPictureChromeShape(progress: showsHeader ? 1 : 0))
+			.clipShape(PagePictureInPictureChromeShape(progress: showsHeader ? 1 : 0, lift: pageLift))
+			// While the header is hidden at a top corner, the page rises by `pageLift` and keeps its
+			// size (#7).
 			VStack(spacing: 0) {
 				Color.clear
-					.frame(height: BrowserMetrics.LittleArx.toolbarHeight)
+					.frame(height: BrowserMetrics.LittleArx.toolbarHeight - pageLift)
 					.allowsHitTesting(false)
 				ZStack(alignment: .top) {
 					BrowserSurface(tabID: tabID, client: surface)
@@ -287,13 +294,23 @@ internal struct PagePictureInPictureView: View {
 					}
 				}
 				.browserPageCard(cornerRadius: BrowserMetrics.LittleArx.pageCornerRadius)
-				.padding([.horizontal, .bottom], BrowserMetrics.LittleArx.pageInset)
+				.padding(.horizontal, BrowserMetrics.LittleArx.pageInset)
+				.padding(.bottom, BrowserMetrics.LittleArx.pageInset + pageLift)
 			}
 		}
 		.background {
 			PagePictureInPicturePointerTracker(onChange: { isPointerInside = $0 }, onWindow: { window = $0 })
 		}
 		.onChange(of: isPointerInside, initial: true) { _, inside in pointerMoved(inside: inside) }
+		#if DEBUG
+		// The top-edge smoke hides and shows the header as the pointer would (#7).
+		.onReceive(NotificationCenter.default.publisher(for: PagePictureInPictureHeaderVisibility.smokeRequest)) { note in
+			guard let window, note.object as? NSWindow === window, let shows = note.userInfo?["shows"] as? Bool
+			else { return }
+
+			pointerMoved(inside: shows, honoursSmokes: false)
+		}
+		#endif
 		.clipShape(.rect(cornerRadius: PagePictureInPicturePanel.cornerRadius, style: .continuous))
 		.environment(\.browserSurfaceVisibilityObserver, .init(report: onVisibility))
 		.ignoresSafeArea()
@@ -334,13 +351,18 @@ extension PagePictureInPictureView {
 
 /// Page PiP's chrome, from the page card's frame and corners (`progress` 0) out to the whole
 /// window and its corners (1). The header and the frame show through it, so they open out of
-/// the page as it grows rather than fading in (DEV-1389).
+/// the page as it grows rather than fading in (DEV-1389). `lift` moves it up with the page, which
+/// rises to a top edge while the header is hidden (#7).
 internal struct PagePictureInPictureChromeShape: Shape {
 	internal var progress: CGFloat
+	internal var lift: CGFloat = 0
 
-	internal var animatableData: CGFloat {
-		get { progress }
-		set { progress = newValue }
+	internal var animatableData: AnimatablePair<CGFloat, CGFloat> {
+		get { .init(progress, lift) }
+		set {
+			progress = newValue.first
+			lift = newValue.second
+		}
 	}
 
 	internal func path(in rect: CGRect) -> Path {
@@ -350,7 +372,7 @@ internal struct PagePictureInPictureChromeShape: Shape {
 		let top = metrics.toolbarHeight * closed
 		let frame = CGRect(
 			x: rect.minX + side,
-			y: rect.minY + top,
+			y: rect.minY + top - lift,
 			width: max(rect.width - 2 * side, 0),
 			height: max(rect.height - top - side, 0)
 		)
@@ -361,18 +383,51 @@ internal struct PagePictureInPictureChromeShape: Shape {
 
 extension PagePictureInPictureView {
 	/// Shows the header at once as the pointer comes in, and hides it a moment after it leaves.
-	/// Smokes keep it shown: their clicks don't move the pointer.
-	fileprivate func pointerMoved(inside: Bool) {
+	/// At a top corner the page moves up to the edge as the header hides and back down as it
+	/// shows, in the same animation (#7). Smokes keep it shown: their clicks don't move the
+	/// pointer.
+	fileprivate func pointerMoved(
+		inside: Bool,
+		honoursSmokes: Bool = true
+	) {
 		hideTask?.cancel()
-		guard !inside, !PagePictureInPictureHeaderVisibility.isAlwaysShown else {
-			withAnimation(.smooth(duration: 0.3)) { showsHeader = true } completion: { refreshShadow() }
+		guard !inside, !honoursSmokes || !PagePictureInPictureHeaderVisibility.isAlwaysShown else {
+			withAnimation(.smooth(duration: 0.3)) {
+				showsHeader = true
+				pageLift = 0
+			} completion: { refreshShadow() }
 			return
 		}
 		hideTask = Task { @MainActor in
 			try? await Task.sleep(for: .seconds(BrowserMetrics.PagePictureInPictureChrome.hideDelay))
 			guard !Task.isCancelled else { return }
-			withAnimation(.smooth(duration: 0.3)) { showsHeader = false } completion: { refreshShadow() }
+			let lift = hiddenHeaderPageLift
+			withAnimation(.smooth(duration: 0.3)) {
+				showsHeader = false
+				pageLift = lift
+			} completion: { refreshShadow() }
 		}
+	}
+
+	/// How far the page rises while the header is hidden, from the corner the window rests at, or
+	/// settles towards, on the screen it's on (#7).
+	private var hiddenHeaderPageLift: CGFloat {
+		guard
+			let window,
+			let mover = (window as? any PagePictureInPictureMoving)?.pictureInPictureMover,
+			let area = PagePictureInPictureMotion.area(
+				for: .init(x: window.frame.midX, y: window.frame.midY),
+				in: NSScreen.screens.map(\.visibleFrame)
+			)
+		else { return 0 }
+
+		return PagePictureInPictureMotion.pageLift(
+			corner: mover.corner,
+			windowHeight: window.frame.height,
+			area: area,
+			headerHeight: BrowserMetrics.LittleArx.toolbarHeight,
+			pageInset: BrowserMetrics.LittleArx.pageInset
+		)
 	}
 }
 
@@ -390,6 +445,12 @@ internal enum PagePictureInPictureHeaderVisibility {
 	internal static let isAlwaysShown: Bool = ProcessInfo.processInfo.environment.keys.contains { name in
 		name.hasPrefix("ARX_") && name.hasSuffix("_SMOKE")
 	}
+
+	#if DEBUG
+	/// Posted with the window as its object and `shows` in its user info: the header shows, or
+	/// hides after its delay, as when the pointer comes in or leaves (the top-edge smoke, #7).
+	internal static let smokeRequest: Notification.Name = .init("ArxPagePictureSmokeHeader")
+	#endif
 }
 
 /// Reports the pointer entering and leaving Page PiP's window, also while the window isn't key,
