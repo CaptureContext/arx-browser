@@ -666,8 +666,10 @@ internal final class MainSpaceTransitionView: NSView {
 		appearance: AppearanceOverride?
 	) -> CGColor? {
 		let renderer = ImageRenderer(content:
+			// The card's ground and the viewer's, as the window draws an empty page at rest.
 			ZStack {
 				BrowserChromeBackground(textured: false)
+				BrowserEmptyPageGround()
 				BrowserEmptyPageGround()
 				Rectangle().fill(BrowserTheme.pageBorder)
 			}
