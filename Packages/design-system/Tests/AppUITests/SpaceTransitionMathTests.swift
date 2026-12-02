@@ -2,6 +2,7 @@
 import BrowserCore
 import CoreGraphics
 import Foundation
+import QuartzCore
 import Testing
 
 /// DEV-1433: Lightweight and Magnetic are ported from Interspace (MIT). The expected numbers here
@@ -116,6 +117,17 @@ internal struct SpaceTransitionMathTests {
 		#expect(cards.outgoing.scale == cards.incoming.scale)
 		#expect(Self.near(cards.outgoing.translation - cards.incoming.translation, 1000 * 0.94 + 28))
 		#expect(Self.near(cards.outgoing.dim, 0.15))
+	}
+
+	/// 3 Dec 2026: a page area turns about the page card's centre, not its view's anchor, so the
+	/// card's centre moves only by the translation and its corners by the scale too.
+	@Test
+	internal func aCardScalesAboutTheCentreItIsGiven() {
+		let card = SpaceTransitionCard(translation: 30, scale: 0.5, dim: 0)
+		let about = CATransform3DGetAffineTransform(card.transform(about: CGPoint(x: 100, y: 40)))
+		#expect(CGPoint(x: 100, y: 40).applying(about) == CGPoint(x: 130, y: 40))
+		#expect(CGPoint(x: 200, y: 80).applying(about) == CGPoint(x: 180, y: 60))
+		#expect(CATransform3DEqualToTransform(SpaceTransitionCard.resting.transform(about: CGPoint(x: 9, y: 9)), CATransform3DIdentity))
 	}
 
 	@Test
