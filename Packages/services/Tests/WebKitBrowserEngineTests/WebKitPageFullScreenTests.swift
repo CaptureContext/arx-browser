@@ -21,7 +21,7 @@ internal struct WebKitPageFullScreenTests {
 	<div id="shell"><div id="player">Player</div></div>
 	<video id="clip"></video>
 	<iframe id="frame" allowfullscreen srcdoc="<p id='inner'>Inner</p>"></iframe>
-	<iframe id="closed" srcdoc="<p id='inner'>Closed</p>"></iframe>
+	<iframe id="closed" srcdoc="<p id='inner'>Same origin</p>"></iframe>
 	<iframe id="none" allow="fullscreen 'none'" allowfullscreen srcdoc="<p id='inner'>None</p>"></iframe>
 	<iframe id="elsewhere" allow="fullscreen https://other.example" srcdoc="<p id='inner'>Elsewhere</p>"></iframe>
 	<script>
@@ -203,19 +203,51 @@ internal struct WebKitPageFullScreenTests {
 		) as? String
 		#expect(inner == "null")
 
-		// A frame without `allowfullscreen` is refused, as the page's own browser would.
-		let refused = try await run("""
+		// A same-origin frame without `allowfullscreen` takes it, as full screen's default
+		// policy, `'self'`, lets it in WebKit too.
+		page.exitFullScreen()
+		try await wait { !page.isInPageFullScreen }
+		let native = try await run(
+			"return String(document.getElementById('closed').contentDocument.fullscreenEnabled);",
+			in: page
+		) as? String
+		#expect(native == "true")
+		let sameOrigin = try await run("""
 		const closed = document.getElementById('closed');
-		try {
-			await closed.contentDocument.getElementById('inner').requestFullscreen();
-			return 'shown';
-		} catch (error) {
-			return error.name + '|' + String(document.fullscreenElement);
-		}
+		await closed.contentDocument.getElementById('inner').requestFullscreen();
+		return document.fullscreenElement?.id ?? '';
 		""", in: page) as? String
-		#expect(refused == "TypeError|null")
+		#expect(sameOrigin == "closed")
+		try await wait { page.isInPageFullScreen }
+		page.exitFullScreen()
+		try await wait { !page.isInPageFullScreen }
 
-		// Nor is one whose `allow` names `'none'`, though it also has `allowfullscreen`.
+		// A frame in a shadow root is found there.
+		let shadowed = try await run("""
+		const host = document.createElement('div');
+		document.body.append(host);
+		const frame = document.createElement('iframe');
+		frame.id = 'shadowed';
+		frame.setAttribute('allowfullscreen', '');
+		frame.srcdoc = "<p id='inner'>Shadowed</p>";
+		host.attachShadow({ mode: 'open' }).append(frame);
+		await new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }));
+		await frame.contentDocument.getElementById('inner').requestFullscreen();
+		return host.shadowRoot.fullscreenElement?.id ?? '';
+		""", in: page) as? String
+		#expect(shadowed == "shadowed")
+		try await wait { page.isInPageFullScreen }
+		page.exitFullScreen()
+		try await wait { !page.isInPageFullScreen }
+
+		// The page hears Arx's exit a moment later.
+		for _ in 0 ..< 100 {
+			let element = try await run("return String(document.fullscreenElement);", in: page) as? String
+			if element == "null" { break }
+			try await Task.sleep(for: .milliseconds(20))
+		}
+
+		// One whose `allow` names `'none'` is refused, though it also has `allowfullscreen`.
 		let none = try await run("""
 		const none = document.getElementById('none');
 		try {

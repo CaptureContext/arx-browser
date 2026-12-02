@@ -446,7 +446,7 @@ internal enum WebKitPageFullScreenScript {
 
 		// Whether the frame's `allow` lets `origin` take full screen: its `fullscreen` allowlist
 		// (`'src'` when it names none, `*`, `'self'`, `'src'` or origins), or, without one,
-		// `allowfullscreen`, which allows any origin.
+		// `allowfullscreen`, which allows any origin, or else full screen's default, `'self'`.
 		const originOf = (address) => {
 			try { return new URL(address, document.baseURI).origin; } catch { return null; }
 		};
@@ -454,7 +454,11 @@ internal enum WebKitPageFullScreenScript {
 			const directive = (frame.getAttribute('allow') || '').split(';')
 				.map((part) => part.trim().split(/\\s+/))
 				.find((tokens) => tokens[0]?.toLowerCase() === 'fullscreen');
-			if (!directive) return frame.hasAttribute('allowfullscreen') || frame.hasAttribute('webkitallowfullscreen');
+			if (!directive) {
+				return frame.hasAttribute('allowfullscreen')
+					|| frame.hasAttribute('webkitallowfullscreen')
+					|| origin === location.origin;
+			}
 			const source = frame.hasAttribute('srcdoc') || !frame.getAttribute('src')
 				? location.origin
 				: originOf(frame.getAttribute('src'));
@@ -467,6 +471,15 @@ internal enum WebKitPageFullScreenScript {
 				if (value === "'none'") return false;
 				return originOf(token) === origin;
 			});
+		};
+
+		// Every frame element of the document, those in open shadow roots too.
+		const frames = (root) => {
+			const found = [...root.querySelectorAll('iframe, frame')];
+			for (const element of root.querySelectorAll('*')) {
+				if (element.shadowRoot) found.push(...frames(element.shadowRoot));
+			}
+			return found;
 		};
 
 		window.addEventListener('message', (event) => {
@@ -487,9 +500,12 @@ internal enum WebKitPageFullScreenScript {
 			}
 
 			// A child frame's request or exit, for the frame element that holds it.
-			const frame = [...document.querySelectorAll('iframe, frame')]
-				.find((each) => each.contentWindow === event.source);
-			if (!frame) return;
+			const frame = frames(document).find((each) => each.contentWindow === event.source);
+			if (!frame) {
+				// A frame in a closed shadow root, or a window that isn't a frame here.
+				if (kind === 'request') tell(event.source, 'denied');
+				return;
+			}
 			if (kind === 'request') {
 				const allowed = frameAllows(frame, event.origin);
 				if (!allowed) return tell(event.source, 'denied');
