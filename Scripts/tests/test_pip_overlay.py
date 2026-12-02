@@ -179,11 +179,12 @@ class PipOverlayTests(unittest.TestCase):
         # the motion, never the views hunk; the motion asks the widget for Back
         # to Tab's exit.
         widget = "".join(after for relative, _, after in pip_overlay.patches() if relative == pip_overlay.WIDGET)
-        self.assertIn("motion.returnToTab = ^{", widget)
+        self.assertIn("motion.returnToTab = ^BOOL {", widget)
         self.assertIn("UiBehavior::kCloseWindowAndFocusOpener", widget)
         self.assertIn('#include "chrome/browser/picture_in_picture/picture_in_picture_window_manager.h"', widget)
         motion = (PACKAGE / "Native/pip/arx_pip_window_motion.mm").read_text()
         self.assertIn("arx_pip::ReturnsToTab(static_cast<int>(_pressClickCount)", motion)
+        self.assertIn("ToPoint(_farthestPointer)", motion)
         self.assertIn("_returnToTab = nil;", motion)
 
     def test_the_window_keeps_the_videos_shape(self):

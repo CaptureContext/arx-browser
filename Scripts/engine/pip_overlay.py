@@ -133,9 +133,10 @@ WIDGET_MOTION_DEV852 = WIDGET_MOTION_DEV825.replace("""  ArxPiPWindowMotion* mot
 # apart and asks for Back to Tab's own exit.
 WIDGET_MOTION = WIDGET_MOTION_DEV852.replace("""  arx_motion_ = (void*)CFBridgingRetain(motion);
 """, """  // #6: a double-click on the video does what Back to Tab does.
-  motion.returnToTab = ^{
-    PictureInPictureWindowManager::GetInstance()->ExitPictureInPictureViaWindowUi(
-        PictureInPictureWindowManager::UiBehavior::kCloseWindowAndFocusOpener);
+  motion.returnToTab = ^BOOL {
+    return PictureInPictureWindowManager::GetInstance()
+        ->ExitPictureInPictureViaWindowUi(
+            PictureInPictureWindowManager::UiBehavior::kCloseWindowAndFocusOpener);
   };
   arx_motion_ = (void*)CFBridgingRetain(motion);
 """)

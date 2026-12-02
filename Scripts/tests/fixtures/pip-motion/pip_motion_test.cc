@@ -941,6 +941,9 @@ void TestReturnsToTab() {
   // A double-press that drags moves the window instead.
   CHECK(!arx_pip::ReturnsToTab(2, press, Point{105, 100}));
   CHECK(!arx_pip::ReturnsToTab(2, press, Point{100, 40}));
+  // `farthest` is the farthest point reached: a drag back to the start still
+  // went too far.
+  CHECK(!arx_pip::ReturnsToTab(2, press, Point{160, 100}));
 }
 
 int main() {
