@@ -174,6 +174,19 @@ class PipOverlayTests(unittest.TestCase):
         self.assertIn("views::Button::AsButton(target)", views)
         self.assertIn("kCloseWindowAndFocusOpener", views)
 
+    def test_the_motion_tells_a_double_click_on_the_video_apart(self):
+        # #6: AppKit hit-tests the video as the drag area, so the press reaches
+        # the motion, never the views hunk; the motion asks the widget for Back
+        # to Tab's exit.
+        widget = "".join(after for relative, _, after in pip_overlay.patches() if relative == pip_overlay.WIDGET)
+        self.assertIn("motion.returnToTab = ^BOOL {", widget)
+        self.assertIn("UiBehavior::kCloseWindowAndFocusOpener", widget)
+        self.assertIn('#include "chrome/browser/picture_in_picture/picture_in_picture_window_manager.h"', widget)
+        motion = (PACKAGE / "Native/pip/arx_pip_window_motion.mm").read_text()
+        self.assertIn("arx_pip::ReturnsToTab(static_cast<int>(_pressClickCount)", motion)
+        self.assertIn("ToPoint(_farthestPointer)", motion)
+        self.assertIn("_returnToTab = nil;", motion)
+
     def test_the_window_keeps_the_videos_shape(self):
         # The aspect ratio Chromium sets on the widget reaches the motion, which
         # reshapes every pinch step and settle to it.

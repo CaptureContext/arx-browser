@@ -928,7 +928,26 @@ void TestKeptOnScreen() {
 
 }  // namespace
 
+// #6: only a double-click that stays put returns the video to its tab.
+void TestReturnsToTab() {
+  const Point press{100, 100};
+  CHECK(arx_pip::ReturnsToTab(2, press, press));
+  CHECK(arx_pip::ReturnsToTab(2, press, Point{103, 102}));
+  CHECK(arx_pip::ReturnsToTab(2, press, Point{104, 100}));
+  // A single click and a triple click's third keep what they do.
+  CHECK(!arx_pip::ReturnsToTab(1, press, press));
+  CHECK(!arx_pip::ReturnsToTab(3, press, press));
+  CHECK(!arx_pip::ReturnsToTab(0, press, press));
+  // A double-press that drags moves the window instead.
+  CHECK(!arx_pip::ReturnsToTab(2, press, Point{105, 100}));
+  CHECK(!arx_pip::ReturnsToTab(2, press, Point{100, 40}));
+  // `farthest` is the farthest point reached: a drag back to the start still
+  // went too far.
+  CHECK(!arx_pip::ReturnsToTab(2, press, Point{160, 100}));
+}
+
 int main() {
+  TestReturnsToTab();
   TestProjection();
   TestVelocity();
   TestSnapOrigins();

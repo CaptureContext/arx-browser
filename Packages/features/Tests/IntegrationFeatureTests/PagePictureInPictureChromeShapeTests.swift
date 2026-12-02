@@ -30,6 +30,21 @@ internal struct PagePictureInPictureChromeShapeTests {
 		#expect(half.minY == metrics.toolbarHeight / 2)
 	}
 
+	/// #7: with the header hidden at a top corner, the outline moves up with the page, keeping its
+	/// size; with the header shown nothing has moved.
+	@Test
+	internal func closedAndLiftedItFollowsThePageUp() {
+		let metrics = BrowserMetrics.LittleArx.self
+		let lift = metrics.toolbarHeight - metrics.pageInset
+		let closed = PagePictureInPictureChromeShape(progress: 0).path(in: window).boundingRect
+		let lifted = PagePictureInPictureChromeShape(progress: 0, lift: lift).path(in: window).boundingRect
+		#expect(lifted == closed.offsetBy(dx: 0, dy: -lift))
+
+		// As far from the window's top edge as from its sides.
+		#expect(lifted.minY == metrics.pageInset)
+		#expect(lifted.minX == metrics.pageInset)
+	}
+
 	/// Little Arx's and Page PiP's corners are a titled window's, as the main window's are
 	/// (DEV-1400), and the page's are concentric with them.
 	@MainActor

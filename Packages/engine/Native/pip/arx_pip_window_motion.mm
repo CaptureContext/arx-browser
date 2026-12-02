@@ -130,6 +130,12 @@ bool SameFrame(NSRect a, NSRect b) {
   // A press-drag on the video: the pointer's offset from the window origin.
   BOOL _dragging;
   NSPoint _grabOffset;
+  // Where that press began on screen and its click count, so the second click
+  // of a double-click that stays put returns the video to its tab (#6).
+  NSPoint _pressPointer;
+  NSInteger _pressClickCount;
+  // The farthest the pointer went from `_pressPointer` during that press.
+  NSPoint _farthestPointer;
   // A two-finger trackpad drag and a pinch in progress.
   BOOL _scrolling;
   BOOL _pinching;
@@ -219,6 +225,7 @@ bool SameFrame(NSRect a, NSRect b) {
   }
   _smokeObservers = nil;
   _timeLabelsFit = nil;
+  _returnToTab = nil;
   _isDraggableBackground = nil;
   _dragging = NO;
   _scrolling = NO;
@@ -380,6 +387,9 @@ bool SameFrame(NSRect a, NSRect b) {
   const NSPoint pointer = NSEvent.mouseLocation;
   const NSPoint origin = window.frame.origin;
   _grabOffset = NSMakePoint(pointer.x - origin.x, pointer.y - origin.y);
+  _pressPointer = pointer;
+  _farthestPointer = pointer;
+  _pressClickCount = event.clickCount;
   _dragging = YES;
   _samples.clear();
   [self sample:event window:window];
@@ -392,15 +402,50 @@ bool SameFrame(NSRect a, NSRect b) {
     return event;
   }
   const NSPoint pointer = NSEvent.mouseLocation;
+  [self notePointer:pointer];
   [window setFrameOrigin:NSMakePoint(pointer.x - _grabOffset.x,
                                      pointer.y - _grabOffset.y)];
   [self sample:event window:window];
   return nil;
 }
 
+// Keeps the farthest point from the press, so a drag that comes back to where
+// it began still counts as a drag (#6).
+- (void)notePointer:(NSPoint)pointer {
+  const arx_pip::Point press = ToPoint(_pressPointer);
+  if (arx_pip::DistanceSquared(press, ToPoint(pointer)) >
+      arx_pip::DistanceSquared(press, ToPoint(_farthestPointer))) {
+    _farthestPointer = pointer;
+  }
+}
+
 - (NSEvent*)mouseUp:(NSEvent*)event window:(NSWindow*)window {
   if (_dragging) {
     _dragging = NO;
+    // #6: the press never reaches Chromium's views, where Back to Tab lives,
+    // because AppKit hit-tests the video as the window's drag area; so the
+    // double-click is told apart here, on release as a title bar's is.
+    [self notePointer:NSEvent.mouseLocation];
+    if (_returnToTab &&
+        arx_pip::ReturnsToTab(static_cast<int>(_pressClickCount),
+                              ToPoint(_pressPointer),
+                              ToPoint(_farthestPointer))) {
+      [self stopSettling];
+      _frameAtPress = NSZeroRect;
+      _interruptedAtPress = NO;
+      // After this event finishes: going back closes the window, which
+      // invalidates this controller.
+      __weak ArxPiPWindowMotion* weakSelf = self;
+      dispatch_async(dispatch_get_main_queue(), ^{
+        ArxPiPWindowMotion* motion = weakSelf;
+        BOOL (^returnToTab)(void) = motion.returnToTab;
+        // Refused, the window stays: back to its corner, as after any press.
+        if (returnToTab && !returnToTab()) {
+          [motion settleWithVelocity:arx_pip::Point()];
+        }
+      });
+      return nil;
+    }
     [self sample:event window:window];
     [self releaseWithVelocity:arx_pip::Velocity(_samples, event.timestamp)];
     return nil;

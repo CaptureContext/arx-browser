@@ -111,7 +111,7 @@ void VideoOverlayWindowNativeWidgetMac::ArxStopMotion() {
   [motion invalidate];
 }
 """
-WIDGET_MOTION = WIDGET_MOTION_DEV825.replace("""  ArxPiPWindowMotion* motion =
+WIDGET_MOTION_DEV852 = WIDGET_MOTION_DEV825.replace("""  ArxPiPWindowMotion* motion =
       [[ArxPiPWindowMotion alloc] initWithWindow:window
                            isDraggableBackground:draggable];
   arx_motion_ = (void*)CFBridgingRetain(motion);
@@ -127,6 +127,20 @@ WIDGET_MOTION = WIDGET_MOTION_DEV825.replace("""  ArxPiPWindowMotion* motion =
   };
   arx_motion_ = (void*)CFBridgingRetain(motion);
 """)
+# The double-click that returns the video to its tab (#6): AppKit hit-tests the
+# video as the window's drag area, so the press never reaches the views hunk in
+# OnMouseEvent; the motion, which takes that press, tells the double-click
+# apart and asks for Back to Tab's own exit.
+WIDGET_MOTION = WIDGET_MOTION_DEV852.replace("""  arx_motion_ = (void*)CFBridgingRetain(motion);
+""", """  // #6: a double-click on the video does what Back to Tab does.
+  motion.returnToTab = ^BOOL {
+    return PictureInPictureWindowManager::GetInstance()
+        ->ExitPictureInPictureViaWindowUi(
+            PictureInPictureWindowManager::UiBehavior::kCloseWindowAndFocusOpener);
+  };
+  arx_motion_ = (void*)CFBridgingRetain(motion);
+""")
+assert WIDGET_MOTION != WIDGET_MOTION_DEV852
 
 # Hunks whose inserted text a later change replaced, as (file, upstream
 # anchor, the earlier inserted text): DEV-540's text that DEV-825 replaced,
@@ -137,6 +151,9 @@ WIDGET_MOTION = WIDGET_MOTION_DEV825.replace("""  ArxPiPWindowMotion* motion =
 # prepared tree predates the change that replaced it. DEV-852's 16-point time
 # labels join them below `patches()`, derived from the current hunks.
 PREVIOUS = (
+    # DEV-852's motion lifetime, replaced by #6's, which adds the double-click
+    # return to the tab.
+    (WIDGET, WIDGET_MOTION_ANCHOR, WIDGET_MOTION_DEV852),
     # DEV-825's motion lifetime, replaced by DEV-852's, which adds the smoke's
     # time-label check.
     (WIDGET, WIDGET_MOTION_ANCHOR, WIDGET_MOTION_DEV825),
@@ -1209,6 +1226,11 @@ gfx::ImageSkia ArxSymbolImage(const char* name, int point_size);
 
 #endif  // CHROME_BROWSER_UI_VIEWS_OVERLAY_VIDEO_OVERLAY_WINDOW_NATIVE_WIDGET_MAC_H_"""
     yield WIDGET, WIDGET_MOTION_ANCHOR, WIDGET_MOTION
+    # #6: Back to Tab's exit, for the double-click's return.
+    yield WIDGET, '#include "chrome/browser/ui/views/overlay/video_overlay_window_views.h"\n', """#include "chrome/browser/ui/views/overlay/video_overlay_window_views.h"
+
+#include "chrome/browser/picture_in_picture/picture_in_picture_window_manager.h"
+"""
     # Media PiP keeps the video's shape (DEV-1399): the aspect ratio Chromium
     # gives the widget goes to the motion too, which reshapes the window to it
     # on every pinch step and settle.

@@ -239,6 +239,27 @@ internal enum PagePictureInPictureMotion {
 	}
 }
 
+// MARK: - Header
+
+extension PagePictureInPictureMotion {
+	/// How far Page PiP's page moves up while its header is hidden (#7). At a top corner the
+	/// window rests 16 points below the screen's top edge with the header above the page, so a
+	/// hidden header left an empty strip there: the page rises by the header's height less the
+	/// frame kept around it, and sits as far from the top edge as from the sides. At a bottom
+	/// corner, or when the window is too tall to rest at the top and is centred, it stays.
+	internal static func pageLift(
+		corner: Corner,
+		windowHeight: CGFloat,
+		area: CGRect,
+		headerHeight: CGFloat,
+		pageInset: CGFloat
+	) -> CGFloat {
+		guard corner.isTop, windowHeight + 2 * edgeInset <= area.height else { return 0 }
+
+		return max(headerHeight - pageInset, 0)
+	}
+}
+
 // MARK: - Spring
 
 extension PagePictureInPictureMotion {
