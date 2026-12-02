@@ -19,7 +19,7 @@ from .core import (
     webkit_swipe_smoke, webkit_download_smoke, webkit_find_smoke, webkit_reading_smoke, webkit_agents_smoke,
     webkit_translation_smoke, webkit_page_picture_smoke, webkit_zoom_smoke, webkit_unload_smoke,
     webkit_hide_element_smoke, webkit_permissions_smoke, webkit_site_settings_smoke, webkit_prompt_smoke,
-    webkit_media_smoke, overnight_hand_check_smoke,
+    webkit_media_smoke, overnight_hand_check_smoke, webkit_full_screen_smoke,
 )
 from .core.process_smoke import ProcessProbe
 from .engine.config import WORK
@@ -226,6 +226,11 @@ def run(log, external_consent=False):
         overnight_hand_check_environment = (
             overnight_hand_check_smoke.prepare(root) if overnight_hand_check_smoke.enabled() else {}
         )
+        # The fullscreen black window issue (#3) and the empty tab after it (#4): overnight only,
+        # after the other overnight phases: a WebKit page's full screen fills its tab's window.
+        webkit_full_screen_environment = (
+            webkit_full_screen_smoke.prepare(root) if webkit_full_screen_smoke.enabled() else {}
+        )
         prepare_page_menus(root)
         page_consent_fixture.prepare(root)
         (root / "index.html").write_text(
@@ -328,6 +333,7 @@ def run(log, external_consent=False):
             env.update(webkit_prompt_environment)
             env.update(webkit_media_environment)
             env.update(overnight_hand_check_environment)
+            env.update(webkit_full_screen_environment)
             env.update(capture_smoke.environment())
             env.update(developer_fixture.environment())
             env.update(page_menus_environment())
@@ -399,6 +405,8 @@ def run(log, external_consent=False):
                 webkit_media_smoke.verify(result.stdout)
             if overnight_hand_check_environment:
                 overnight_hand_check_smoke.verify(result.stdout)
+            if webkit_full_screen_environment:
+                webkit_full_screen_smoke.verify(result.stdout)
             if external_handler:
                 external_consent_smoke.verify(root, result.stdout, result.stderr)
                 env.pop("ARX_EXTERNAL_CONSENT_FIXTURE_ROOT", None)

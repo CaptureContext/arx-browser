@@ -489,6 +489,20 @@ extension BrowserWindow {
 					)
 				}
 
+				// The fullscreen black window issue (#3) and the empty tab after fullscreen issue
+				// (#4), overnight only: a WebKit page's full screen fills its tab's window, and the
+				// page is back in its tab afterwards.
+				if environment["ARX_WEBKIT_FULL_SCREEN_SMOKE"] == "1" {
+					smokeStage = "WebKitFullScreenSmoke"
+					try await WebKitFullScreenSmoke.run(
+						store: store,
+						pageEngines: pageRouter.pageEngines,
+						pages: pageRouter.pages,
+						window: window,
+						baseURL: baseURL
+					)
+				}
+
 				// DEV-996: Translation Available, translating and Show Original, in an ordinary
 				// window and a private one, with the feature flag on by default (DEV-1143).
 				smokeStage = "TranslationSmoke"
