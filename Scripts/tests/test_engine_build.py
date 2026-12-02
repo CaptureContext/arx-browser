@@ -44,7 +44,7 @@ class EngineBuildTests(unittest.TestCase):
                "chrome_browser_main_extra_parts_views",
                "media_session_impl", "media_session_service_impl",
                "file_stream_context_posix",
-               "popup_blocker_tab_helper",
+               "popup_blocker_tab_helper", "login_handler",
                "chrome_paths", "browser_process_impl",
                "browser_compositor_view_mac", "render_widget_host_view_mac"]
 

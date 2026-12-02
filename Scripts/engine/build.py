@@ -238,6 +238,8 @@ def check_native(env):
     sources += ["//net/base/file_stream_context_posix.cc"]
     # Arx pages, which have no Chrome tab, keep their popup blocker (Chromium 158).
     sources += ["//components/blocked_content/popup_blocker_tab_helper.cc"]
+    # ABI63 (#8): the sign-in prompt hook.
+    sources += ["//chrome/browser/ui/login/login_handler.cc"]
     # Arx's own data folder keeps the "v10" key and still reads "v11" (Chromium 158).
     sources += ["//chrome/common/chrome_paths.cc", "//chrome/browser/browser_process_impl.cc"]
     # A page's compositor and frame stay while its window is on another OS workspace.
