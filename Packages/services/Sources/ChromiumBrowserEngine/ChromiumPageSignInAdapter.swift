@@ -31,6 +31,7 @@ extension ChromiumBrowserEngine {
 			let prompt = token == 0 ? nil : self.runtime.httpAuthPrompt(on: page).map(Self.pageSignIn)
 			continuation.yield(.init(tabID: tabID, prompt: prompt))
 		}
+		pageSignInContinuation = continuation
 		continuation.onTermination = { [weak self] _ in
 			Task { @MainActor [weak self] in self?.runtime.observeHttpAuthPrompts(nil) }
 		}
