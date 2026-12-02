@@ -238,6 +238,7 @@ public struct BrowserSurface: NSViewRepresentable {
 			self.tabID = tabID
 			self.isFocused = shouldFocus
 			self.isSuppressed = isSuppressed
+			(view as? SurfaceHost)?.shownTabID = isSuppressed ? nil : tabID
 
 			if isSuppressed {
 				client.detach(view)
@@ -443,9 +444,15 @@ public final class BrowserSurfaceStageController {
 	/// The page kept drawing on the stage, if any.
 	public var stagedTabID: BrowserCore.Tab.ID? { tabID }
 
-	/// The view the staged page is drawing in, over the page card: a space transition draws the
-	/// page coming in from its layers (DEV-1433).
+	/// The view the staged page is drawing in, over the page card, which a space transition moves
+	/// into place by its layer (DEV-1433).
 	public var stageView: NSView? { view }
+
+	/// Shows the staged page while a space transition moves it in (DEV-1433), whether or not it's
+	/// presented: it's the page coming in, already in the window, moved by the stage's layer.
+	public var isShownForTransition: Bool = false {
+		didSet { view?.isShownForTransition = isShownForTransition }
+	}
 
 	/// Keeps a page drawing out of sight, or, presented, shows it until a host takes it.
 	///
@@ -471,6 +478,7 @@ public final class BrowserSurfaceStageController {
 
 	fileprivate func apply() {
 		guard let view, view.window != nil else { return }
+		view.isShownForTransition = isShownForTransition
 		guard waitsForFrame else {
 			view.isPresented = isPresented
 			client.stage(tabID, view)
@@ -555,6 +563,14 @@ private final class StageView: NSView {
 		}
 	}
 
+	/// Shown for a space transition, which moves it (DEV-1433); its page takes no drags meanwhile.
+	fileprivate var isShownForTransition: Bool = false {
+		didSet {
+			guard isShownForTransition != oldValue else { return }
+			updateOpacity(pageCount: subviews.count)
+		}
+	}
+
 	/// The drag types taken from each staged page while it's out of sight.
 	private var takenDragTypes: [ObjectIdentifier: [NSPasteboard.PasteboardType]] = [:]
 
@@ -586,7 +602,7 @@ private final class StageView: NSView {
 	}
 
 	private func updateOpacity(pageCount: Int) {
-		let opacity: CGFloat = isPresented && pageCount > 0 ? 1 : 0
+		let opacity: CGFloat = (isPresented || isShownForTransition) && pageCount > 0 ? 1 : 0
 		if alphaValue != opacity { alphaValue = opacity }
 	}
 
@@ -627,6 +643,9 @@ private final class StageView: NSView {
 @MainActor
 private final class SurfaceHost: NSView {
 	fileprivate var onWindowChanged: (() -> Void)?
+
+	/// The tab whose page this host shows, nil while it's suppressed (`BrowserSurfacePages`).
+	fileprivate var shownTabID: BrowserCore.Tab.ID?
 	fileprivate var onAttachmentChanged: (() -> Void)?
 
 	/// The host was seen under a scale, so its page may have taken a scaled size.
@@ -963,4 +982,55 @@ extension EnvironmentValues {
 	/// space's page goes into the same host (`BrowserPageSwap`).
 	@Entry
 	public var browserPageSwapKeepsHost: Bool = BrowserPageSwap.isEnabled
+}
+
+/// The pages a part of a window shows, for a space transition that draws them elsewhere
+/// (DEV-1433): each page host under a view, with its tab and where it is.
+@MainActor
+public enum BrowserSurfacePages {
+	public struct Page {
+		public var tabID: BrowserCore.Tab.ID
+
+		/// The host's view, which holds the page's native view.
+		public weak var view: NSView?
+
+		/// Where the host is, in the view the frames were asked for.
+		public var frame: CGRect
+
+		public init(
+			tabID: BrowserCore.Tab.ID,
+			view: NSView?,
+			frame: CGRect
+		) {
+			self.tabID = tabID
+			self.view = view
+			self.frame = frame
+		}
+	}
+
+	/// The page hosts under `root` that show a page and aren't hidden, back to front, with their
+	/// frames in `space`.
+	public static func pages(
+		under root: NSView,
+		in space: NSView
+	) -> [Page] {
+		var pages: [Page] = []
+		collect(root, space: space, into: &pages)
+		return pages
+	}
+
+	private static func collect(
+		_ view: NSView,
+		space: NSView,
+		into pages: inout [Page]
+	) {
+		guard !view.isHidden, view.alphaValue > 0.01 else { return }
+		if let host = view as? SurfaceHost {
+			if let tabID = host.shownTabID {
+				pages.append(.init(tabID: tabID, view: host, frame: host.convert(host.bounds, to: space)))
+			}
+			return
+		}
+		for subview in view.subviews { collect(subview, space: space, into: &pages) }
+	}
 }

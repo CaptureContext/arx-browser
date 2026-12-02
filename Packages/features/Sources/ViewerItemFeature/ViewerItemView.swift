@@ -60,7 +60,10 @@ public struct ViewerItemView: View {
 
 	public var body: some View {
 		ZStack {
+			// While the page area moves between spaces only the page goes (DEV-1433): the card's
+			// own parts hide, and the empty page is drawn by the transition.
 			BrowserPageGround()
+				.hiddenWhilePageAreaMoves()
 			if let tab = store.tab, tab.isChat {
 				if let chatTab {
 					// A chat tab is see-through, as an empty page's card is: the card's ground
@@ -78,6 +81,7 @@ public struct ViewerItemView: View {
 				)
 			} else {
 				BrowserEmptyPage()
+					.hiddenWhilePageAreaMoves()
 			}
 
 			// A page lent to another window, such as Page PiP's (DEV-950), says where it is.
@@ -195,7 +199,7 @@ public struct ViewerItemView: View {
 		}
 		.animation(.easeOut(duration: 0.2), value: store.zoomBadge == nil)
 		.animation(reduceMotion ? .easeOut(duration: 0.15) : .snappy(duration: 0.24), value: store.reader == nil)
-		.clipShape(BrowserMetrics.PageCard.viewportShape(squaresTopCorners: squaresTopCorners))
+		.clipShapeFreeWhilePageAreaMoves(BrowserMetrics.PageCard.viewportShape(squaresTopCorners: squaresTopCorners))
 	}
 }
 

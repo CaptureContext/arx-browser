@@ -170,17 +170,20 @@ public struct ViewerView: View {
 		let headers = BrowserPeekPaneHeaders(showsDeveloperHeaders: showsDeveloperHeader, isSplit: store.isSplit)
 		let showsHeader = headers.showsDeveloperHeader(over: pane.item.navigation.url)
 		return VStack(spacing: 0) {
-			if showsHeader {
-				DeveloperHeader(
-					url: pane.item.navigation.url,
-					isActive: store.activePaneID == pane.id,
-					send: { onDeveloperHeader($0, pane.id) },
-					onClose: store.isSplit ? { store.send(.ui(.closePane(pane.id))) } : nil,
-					deviceCapture: deviceCapture
-				)
-			} else if store.isSplit {
-				paneHeader(pane)
+			Group {
+				if showsHeader {
+					DeveloperHeader(
+						url: pane.item.navigation.url,
+						isActive: store.activePaneID == pane.id,
+						send: { onDeveloperHeader($0, pane.id) },
+						onClose: store.isSplit ? { store.send(.ui(.closePane(pane.id))) } : nil,
+						deviceCapture: deviceCapture
+					)
+				} else if store.isSplit {
+					paneHeader(pane)
+				}
 			}
+			.hiddenWhilePageAreaMoves()
 			ViewerItemView(
 				store: pane.scope(state: \.item, action: \.item),
 				surface: surface,
@@ -210,11 +213,13 @@ public struct ViewerView: View {
 		.overlay(alignment: .top) {
 			BrowserLoadingLine(isLoading: pane.item.navigation.isLoading)
 				.offset(y: isFullBleed ? 0 : -(BrowserMetrics.PageCard.inset + BrowserMetrics.LoadingLine.height) / 2)
+				.hiddenWhilePageAreaMoves()
 		}
 		.overlay {
 			if store.isSplit, store.activePaneID == pane.id {
 				RoundedRectangle(cornerRadius: BrowserMetrics.PageCard.cornerRadius, style: .continuous)
 					.strokeBorder(BrowserTheme.accent, lineWidth: 1.5)
+					.hiddenWhilePageAreaMoves()
 					.allowsHitTesting(false)
 			}
 		}

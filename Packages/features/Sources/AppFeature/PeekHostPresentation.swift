@@ -96,7 +96,7 @@ internal struct PeekHostPresentation: ViewModifier {
 						}
 					}
 					.frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
-					.modifier(PeekHiddenWhilePageAreaMoves(motion: pageAreaMotion))
+					.modifier(PeekFollowsPageArea(motion: pageAreaMotion))
 				}
 			}
 			.onAppear {
@@ -345,15 +345,14 @@ internal enum PeekPinchFlags {
 	}
 }
 
-/// Hides the window's Peek while its page area moves between spaces (DEV-1433): the transition
-/// draws the Peek over its tab, moving with it. Only this reads the motion, so the change runs no
-/// other body.
-private struct PeekHiddenWhilePageAreaMoves: ViewModifier {
+/// Moves the window's Peek with the page area of the tab that opened it while the page area moves
+/// between spaces (DEV-1433), as it follows a pinch, and lets no click reach it meanwhile.
+private struct PeekFollowsPageArea: ViewModifier {
 	let motion: BrowserPageAreaMotion
 
 	func body(content: Content) -> some View {
 		content
-			.opacity(motion.isMoving ? 0 : 1)
+			.followsPageAreaMotion()
 			.allowsHitTesting(!motion.isMoving)
 	}
 }
