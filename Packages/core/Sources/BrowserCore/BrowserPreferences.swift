@@ -151,6 +151,9 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 	/// The window side the sidebar sits on (DEV-913). Left by default.
 	public var sidebarPosition: SidebarPosition
 
+	/// How the page area moves when a window's space changes (DEV-1433). Instant by default.
+	public var spaceTransition: SpaceTransitionStyle
+
 	/// Where new tabs open among a space's open tabs (DEV-913). At the bottom by default.
 	///
 	/// While `ARX_NEW_TABS_AT_TOP` is on (DEV-1174) this places only tabs links open (Settings ›
@@ -274,6 +277,7 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		blocksContent: Bool = true,
 		blocksCookieBanners: Bool = false,
 		sidebarPosition: SidebarPosition = .left,
+		spaceTransition: SpaceTransitionStyle = .instant,
 		newTabPlacement: NewTabPlacement = .bottom,
 		openedTabPlacement: NewTabPlacement = .top,
 		switchesToLinkTabs: Bool = false,
@@ -346,6 +350,7 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		self.blocksContent = blocksContent
 		self.blocksCookieBanners = blocksCookieBanners
 		self.sidebarPosition = sidebarPosition
+		self.spaceTransition = spaceTransition
 		self.newTabPlacement = newTabPlacement
 		self.openedTabPlacement = openedTabPlacement
 		self.switchesToLinkTabs = switchesToLinkTabs
@@ -523,6 +528,8 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		// Saved before these were settings, or by a newer build with more choices: the defaults.
 		let sidebarPosition: String? = (try? values.decodeIfPresent(String.self, forKey: .sidebarPosition)) ?? nil
 		self.sidebarPosition = sidebarPosition.flatMap(SidebarPosition.init(rawValue:)) ?? .left
+		let spaceTransition: String? = (try? values.decodeIfPresent(String.self, forKey: .spaceTransition)) ?? nil
+		self.spaceTransition = spaceTransition.flatMap(SpaceTransitionStyle.init(rawValue:)) ?? .instant
 		let newTabPlacement: String? = (try? values.decodeIfPresent(String.self, forKey: .newTabPlacement)) ?? nil
 		self.newTabPlacement = newTabPlacement.flatMap(NewTabPlacement.init(rawValue:)) ?? .bottom
 
