@@ -524,6 +524,20 @@ extension BrowserWindow {
 					try await SpaceTransitionSmoke.run(store: store, window: window, baseURL: baseURL)
 				}
 
+				// The Netflix Space beep issue (#5), overnight only: a typed key a page leaves, such as
+				// Space on a player that toggles on keyup, doesn't go on to AppKit's beep.
+				if environment["ARX_KEY_BEEP_SMOKE"] == "1" {
+					smokeStage = "KeyBeepSmoke"
+					try await KeyBeepSmoke.run(
+						store: store,
+						engine: engine,
+						pageEngines: pageRouter.pageEngines,
+						pages: pageRouter.pages,
+						window: window,
+						baseURL: baseURL
+					)
+				}
+
 				// DEV-996: Translation Available, translating and Show Original, in an ordinary
 				// window and a private one, with the feature flag on by default (DEV-1143).
 				smokeStage = "TranslationSmoke"
