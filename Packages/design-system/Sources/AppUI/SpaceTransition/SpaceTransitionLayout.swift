@@ -121,21 +121,22 @@ public struct SpaceTransitionPath: Equatable, Sendable {
 		return min(max(fraction, 0), 1)
 	}
 
+	/// How far past a stop the track may give under the fingers and still be heading for it,
+	/// in spaces: the give past a stop is a small part of a page (`SidebarTrack.give`).
+	public static let overshoot: CGFloat = 0.15
+
 	/// The path the track at `position` is on, from `origin` among `count` spaces: toward the
-	/// space it's passing, or `origin` alone while it's on it or past either end.
+	/// space it's passing, or `origin` alone while it's on it or past either end. A track giving
+	/// a little past the next stop is still heading for that stop, not the one after it.
 	public static func following(
 		position: CGFloat,
 		from origin: Int,
 		count: Int
 	) -> Self {
-		let target: Int
-		if position > CGFloat(origin) {
-			target = Int(position.rounded(.up))
-		} else if position < CGFloat(origin) {
-			target = Int(position.rounded(.down))
-		} else {
-			target = origin
-		}
+		let travel: CGFloat = position - CGFloat(origin)
+		guard travel != 0 else { return .init(origin: origin, target: origin) }
+		let steps: Int = max(1, Int((abs(travel) - overshoot).rounded(.up)))
+		let target: Int = origin + (travel > 0 ? steps : -steps)
 		return .init(origin: origin, target: (0..<count).contains(target) ? target : origin)
 	}
 }

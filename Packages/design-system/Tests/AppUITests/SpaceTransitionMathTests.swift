@@ -142,6 +142,20 @@ internal struct SpaceTransitionPathTests {
 		#expect(left.direction == -1)
 	}
 
+	/// Codex review, round 3: the give a little past the next stop still heads for that stop, held
+	/// there, instead of turning toward the space after it.
+	@Test
+	internal func theGivePastAStopKeepsItsTarget() {
+		let give = SpaceTransitionPath.following(position: 1.08, from: 0, count: 4)
+		#expect(give == .init(origin: 0, target: 1))
+		#expect(give.progress(at: 1.08) == 1)
+		let back = SpaceTransitionPath.following(position: 1.92, from: 3, count: 4)
+		#expect(back == .init(origin: 3, target: 2))
+
+		// A swipe that caught a landing and went on is heading for the space after it.
+		#expect(SpaceTransitionPath.following(position: 1.4, from: 0, count: 4).target == 2)
+	}
+
 	/// The give past either end has no space to show.
 	@Test
 	internal func pastEitherEndThereIsNoTarget() {
