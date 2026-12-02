@@ -489,6 +489,12 @@ extension BrowserWindow {
 					)
 				}
 
+				// #8, overnight only: HTTP sign-in in Arx's own sheet, from a local 401 with Basic.
+				if environment["ARX_HTTP_AUTH_SMOKE"] == "1" {
+					smokeStage = "HttpAuthSmoke"
+					try await HttpAuthSmoke.run(store: store, window: window, baseURL: baseURL)
+				}
+
 				// DEV-996: Translation Available, translating and Show Original, in an ordinary
 				// window and a private one, with the feature flag on by default (DEV-1143).
 				smokeStage = "TranslationSmoke"
