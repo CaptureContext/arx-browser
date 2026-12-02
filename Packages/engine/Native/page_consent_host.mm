@@ -132,8 +132,14 @@ bool LiveSource(content::WebContents* contents, const content::WeakDocumentPtr& 
       frame->GetOutermostMainFrame() == contents->GetPrimaryMainFrame();
 }
 
+// A views window: any NSWindow Chromium's views made.
+bool IsViewsWindow(NSWindow* window) {
+  return views::Widget::GetWidgetForNativeWindow(gfx::NativeWindow(window));
+}
+
 // A web-modal dialog's window, made by constrained_window for a page's
 // WebContentsModalDialogHost: Chromium's passkey and hybrid QR sheet among them.
+// constrained_window marks it only after it's made and observing its host.
 bool IsWebModalDialogWindow(NSWindow* window) {
   auto* widget = views::Widget::GetWidgetForNativeWindow(gfx::NativeWindow(window));
   return widget && widget->GetNativeWindowProperty(views::kWidgetIdentifierKey) ==
@@ -1001,15 +1007,16 @@ class ConsentHost final : public content::WebContentsObserver,
     UpdatePolling();
     return prompt;
   }
-  // The one dialog window made since ShouldConstrainDialogBoundsByHost. With
-  // none or more than one, Chromium's own placement is left alone.
+  // The one views window made since ShouldConstrainDialogBoundsByHost. With
+  // none or more than one, Chromium's own placement is left alone. It isn't
+  // marked as a web-modal dialog yet; AttachDialogWindows checks that.
   void TrackNewDialogWindow() {
     NSSet* before = windows_before_dialog_;
     windows_before_dialog_ = nil;
     if (!before) return;
     NSWindow* found = nil;
     for (NSWindow* window in NSApp.windows) {
-      if ([before containsObject:window] || !IsWebModalDialogWindow(window)) continue;
+      if ([before containsObject:window] || !IsViewsWindow(window)) continue;
       if (found) return;
       found = window;
     }
@@ -1046,7 +1053,7 @@ class ConsentHost final : public content::WebContentsObserver,
     if (!parent) return;
     NSRect area = [parent convertRectToScreen:[view convertRect:view.bounds toView:nil]];
     for (NSWindow* dialog in dialog_windows_.allObjects) {
-      if (!dialog.visible || dialog == parent) continue;
+      if (!dialog.visible || dialog == parent || !IsWebModalDialogWindow(dialog)) continue;
       if (dialog.parentWindow != parent) {
         [dialog.parentWindow removeChildWindow:dialog];
         dialog.level = parent.level;
