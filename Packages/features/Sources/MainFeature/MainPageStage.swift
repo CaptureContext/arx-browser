@@ -172,8 +172,8 @@ internal struct MainPageStage: View {
 	internal var body: some View {
 		let shape = RoundedRectangle(cornerRadius: BrowserMetrics.PageCard.cornerRadius, style: .continuous)
 		BrowserSurfaceStage(controller: staging.controller)
-			// The page coming in moves inside the card (DEV-1433).
-			.clipShape(shape)
+			// The page coming in moves from past the card's place (DEV-1433).
+			.clipShapeFreeWhilePageAreaMoves(shape)
 			.accessibilityHidden(true)
 			.allowsHitTesting(false)
 	}

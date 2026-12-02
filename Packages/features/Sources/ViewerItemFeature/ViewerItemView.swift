@@ -60,14 +60,11 @@ public struct ViewerItemView: View {
 
 	public var body: some View {
 		ZStack {
-			// While the page area moves between spaces the pages' own views move inside the card,
-			// over its ground and a darkness the transition fades as the page coming in arrives
-			// (DEV-1433). What has no page view of its own, an empty page or a chat, hides, as the
-			// transition draws it moving.
+			// While the page area moves between spaces only the page's own view goes (DEV-1433):
+			// everything else here hides, and a card of the transition's own stands in for what
+			// has no page view, an empty page or a chat.
 			BrowserPageGround()
-			PageAreaDarkness()
-				.allowsHitTesting(false)
-				.accessibilityHidden(true)
+				.hiddenWhilePageAreaMoves()
 			if let tab = store.tab, tab.isChat {
 				if let chatTab {
 					// A chat tab is see-through, as an empty page's card is: the card's ground
@@ -214,7 +211,7 @@ public struct ViewerItemView: View {
 		}
 		.animation(.easeOut(duration: 0.2), value: store.zoomBadge == nil)
 		.animation(reduceMotion ? .easeOut(duration: 0.15) : .snappy(duration: 0.24), value: store.reader == nil)
-		.clipShape(BrowserMetrics.PageCard.viewportShape(squaresTopCorners: squaresTopCorners))
+		.clipShapeFreeWhilePageAreaMoves(BrowserMetrics.PageCard.viewportShape(squaresTopCorners: squaresTopCorners))
 	}
 }
 

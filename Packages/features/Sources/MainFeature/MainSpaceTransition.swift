@@ -22,10 +22,12 @@ import _ComposableArchitecture
 /// show it again. The page coming in is the live staged page, in the window before the transition
 /// starts and still not the active tab until it lands; at rest it's in place, so nothing is
 /// swapped for it. The page card's SwiftUI parts hide meanwhile and its clips let go
-/// (`BrowserPageAreaMotion`), so a page moves past the card's place. A Peek follows the page area
-/// of the tab that opened it from the same motion. An empty page, which no page view draws, is a
-/// card of the transition's own, moved the same way. No click, scroll or plain key reaches a page
-/// while the page area moves.
+/// (`BrowserPageAreaMotion`), and each page travels as a card of its own instead: clipped to the
+/// card's rounded corners, on the card's ground, with the card's hairline drawn opaque, so two
+/// cards side by side never show each other's edge through theirs (3 Dec 2026). A Peek follows the
+/// page area of the tab that opened it from the same motion. An empty page, which no page view
+/// draws, is a card of the transition's own, moved the same way. No click, scroll or plain key
+/// reaches a page while the page area moves.
 @MainActor
 @Observable
 internal final class MainSpaceTransition {
@@ -180,9 +182,17 @@ internal final class MainSpaceTransition {
 		view.begin(
 			stage: stage.stageView,
 			pages: Set(store.viewer.panes.compactMap(\.item.tab?.id)),
-			outgoingContent: .of(selectedTab: store.viewer.item.tab?.id, isSplit: store.viewer.isSplit),
+			outgoingContent: .of(
+				selectedTab: store.viewer.item.tab?.id,
+				isSplit: store.viewer.isSplit,
+				placeholds: placeholds
+			),
 			incomingContent: content(of: to),
-			incomingAppearance: appearance(of: to)
+			incomingAppearance: appearance(of: to),
+
+			// Still moving from a transition that hadn't handed off, the card's parts are hidden
+			// already, and no update comes to say so.
+			isRevealed: pageAreaMotion.map(\.isMoving) ?? isActive
 		)
 		view.onOutgoingFrame = { [weak self] card in
 			self?.pageAreaMotion?.outgoing = card
@@ -207,7 +217,18 @@ internal final class MainSpaceTransition {
 	/// What the page area of the space coming in shows until its page moves in: its empty page
 	/// when it has no tab selected, else a blank card.
 	private func content(of space: UUID) -> MainSpaceTransitionCardContent {
-		.of(selectedTab: store.sidebar.organization.spaces[id: .init(rawValue: space)]?.selectedTabID, isSplit: false)
+		.of(
+			selectedTab: store.sidebar.organization.spaces[id: .init(rawValue: space)]?.selectedTabID,
+			isSplit: false,
+			placeholds: placeholds
+		)
+	}
+
+	/// Whether the window shows a placeholder for the tab, its page held by another window, as
+	/// Page PiP's is (3 Dec 2026, Max: the Page PiP card disappeared in a transition, both ways).
+	private func placeholds(_ tab: BrowserCore.Tab.ID) -> Bool {
+		guard let environment = view?.environment, environment.suppressedBrowserTabs.contains(tab) else { return false }
+		return environment.browserTabPlaceholder?.content(tab) != nil
 	}
 
 	/// The appearance of the space coming in, which its card draws in: the window's environment
@@ -270,7 +291,6 @@ internal final class MainSpaceTransition {
 		MainSpaceTransitionProbe.update { $0.landedOn = space }
 		#endif
 		view?.land()
-		pageAreaMotion?.showDarkness(0)
 
 		// At rest, a page that hasn't moved in shows in place as the stage presents it.
 		stage.isHeldForTransition = false
@@ -299,7 +319,7 @@ internal final class MainSpaceTransition {
 				guard let self else { return }
 
 				// A Split View's panes aren't one tab: they've had the landing to draw.
-				if let tabID, !self.surface.hasFrame(tabID) {
+				if let tabID, !self.surface.hasFrame(tabID) || !self.hostHolds(tabID) {
 					try? await Task.sleep(for: BrowserPageFrames.pollInterval)
 					continue
 				}
@@ -311,6 +331,18 @@ internal final class MainSpaceTransition {
 			guard !Task.isCancelled, let self else { return }
 			self.finish()
 		}
+	}
+
+	/// Whether the window's host for `tab` holds its page's view, so the stage, which stops showing
+	/// as the transition ends, no longer has it. A WebKit page always counts as drawn
+	/// (`hasFrame`), so the transition ended on it alone, and a page still on the stage went out
+	/// of sight with it until its host took it (3 Dec 2026: a WebKit page flashed to the empty
+	/// card some 0.4 s after landing on its space, for 0.3 s).
+	private func hostHolds(_ tab: BrowserCore.Tab.ID) -> Bool {
+		guard let contentView = view?.window?.contentView else { return true }
+		let hosts = BrowserSurfacePages.pages(under: contentView, in: contentView).filter { $0.tabID == tab }
+		guard !hosts.isEmpty else { return true }
+		return hosts.contains { $0.view?.subviews.isEmpty == false }
 	}
 
 	private func finish() {
@@ -332,7 +364,6 @@ internal final class MainSpaceTransition {
 		stage.isShownForTransition = false
 		stage.isHeldForTransition = false
 		if let pageAreaMotion {
-			pageAreaMotion.showDarkness(0)
 			if pageAreaMotion.isMoving { pageAreaMotion.isMoving = false }
 			pageAreaMotion.outgoing = .resting
 		}
@@ -348,7 +379,6 @@ extension MainSpaceTransition: SidebarPageTransitionRenderer {
 		case let .show(from, to, direction, progress):
 			guard begin(from: from, to: to) else { return }
 			view?.show(style: style, direction: direction, progress: progress)
-			pageAreaMotion?.showDarkness(SpaceTransitionLayout.darkness(progress: progress))
 			#if DEBUG
 			MainSpaceTransitionProbe.update { $0.shownFrames += 1 }
 			#endif
@@ -356,10 +386,6 @@ extension MainSpaceTransition: SidebarPageTransitionRenderer {
 		case let .play(from, to, direction, progresses, interval):
 			guard begin(from: from, to: to) else { return }
 			view?.play(style: style, direction: direction, progresses: progresses, every: interval)
-			pageAreaMotion?.playDarkness(
-				progresses.map(SpaceTransitionLayout.darkness(progress:)),
-				duration: interval * Double(max(progresses.count - 1, 0))
-			)
 			#if DEBUG
 			MainSpaceTransitionProbe.update { $0.landings += 1 }
 			#endif
@@ -394,14 +420,30 @@ internal enum MainSpaceTransitionCardContent: Equatable, Sendable {
 	/// Split View's panes, which move themselves.
 	case panes
 
-	/// What the page area of a space shows: its pane's page, Split View's panes, or the empty
-	/// page when nothing is selected.
+	/// What a tab shows in place of its page while another window holds it, such as Page PiP's
+	/// (`browserTabPlaceholder`): no page view draws it, so the card does, as the window does.
+	case placeholder(BrowserCore.Tab.ID)
+
+	/// What the page area of a space shows: its pane's page, Split View's panes, the empty page
+	/// when nothing is selected, or the tab's placeholder when `placeholds` says another window
+	/// holds its page.
 	internal static func of(
 		selectedTab: BrowserCore.Tab.ID?,
-		isSplit: Bool
+		isSplit: Bool,
+		placeholds: (BrowserCore.Tab.ID) -> Bool = { _ in false }
 	) -> Self {
 		if isSplit { return .panes }
-		return selectedTab == nil ? .emptyPage : .page
+		guard let selectedTab else { return .emptyPage }
+		return placeholds(selectedTab) ? .placeholder(selectedTab) : .page
+	}
+
+	/// Whether the card draws something of its own as the page area leaving, where no page view
+	/// moves.
+	internal var drawsItself: Bool {
+		switch self {
+		case .emptyPage, .placeholder: true
+		case .page, .panes: false
+		}
 	}
 }
 
@@ -420,12 +462,25 @@ internal final class MainSpaceTransitionView: NSView {
 	/// What the page area coming in shows of its own until its page moves in.
 	private var incomingContent: MainSpaceTransitionCardContent = .page
 
+	/// The appearance of the space coming in, when it isn't the selected one's.
+	private var incomingAppearance: AppearanceOverride?
+
 	/// Where the page area coming in stands now, for a page that joins it mid-way.
 	private var incomingCard: SpaceTransitionCard = .resting
 
 
 	/// The page card, in this view, from the stage that lies over it.
 	private var cardRect: CGRect = .zero
+
+	/// The hairline of the page area leaving and of the one coming in, opaque
+	/// (`MainSpaceTransitionView.hairline(appearance:)`).
+	private var outgoingHairline: CGColor?
+	private var incomingHairline: CGColor?
+
+	/// Whether the page card's own parts have hidden, so the cards' hairlines and the
+	/// transition's own cards show: until then the window still draws the card as at rest, and
+	/// both at once would draw it twice (`reveal()`).
+	internal private(set) var isRevealed: Bool = false
 
 	/// Whether clicks, scrolls and plain keys stop here.
 	private var intercepts: Bool = false
@@ -541,6 +596,83 @@ internal final class MainSpaceTransitionView: NSView {
 		CATransaction.commit()
 	}
 
+	/// The page card's ground at `size`, in the window's environment and `appearance`, the space's
+	/// own when it isn't the selected one's: the same SwiftUI view the card draws, drawn once, so
+	/// it matches in light, dark and every space's theme and costs nothing on a frame.
+	private func ground(
+		size: CGSize,
+		appearance: AppearanceOverride?
+	) -> CGImage? {
+		guard size.width > 0, size.height > 0 else { return nil }
+		let environment = environment
+		let renderer = ImageRenderer(content:
+			BrowserPageGround(opacity: 1)
+				.frame(width: size.width, height: size.height)
+				.spaceAppearance(appearance)
+				.transformEnvironment(\.self) { $0 = environment }
+		)
+		renderer.scale = window?.backingScaleFactor ?? 2
+		return renderer.cgImage
+	}
+
+	/// The page card's hairline in `appearance`, opaque: the colour the see-through hairline shows
+	/// at rest over the empty page's card and the window's background, composited once (3 Dec
+	/// 2026, Max: "make outer stroke 'baked' (basically it just need a color with opacity 1)"). A
+	/// moving card draws it, so where two cards meet neither shows the other through its edge.
+	/// Drawn from the same SwiftUI views the window draws, so it follows light, dark and every
+	/// space's tint.
+	internal func hairline(appearance: AppearanceOverride?) -> CGColor? {
+		Self.hairline(environment: environment, appearance: appearance)
+	}
+
+	internal static func hairline(
+		environment: EnvironmentValues,
+		appearance: AppearanceOverride?
+	) -> CGColor? {
+		let renderer = ImageRenderer(content:
+			ZStack {
+				BrowserChromeBackground(textured: false)
+				BrowserEmptyPageGround()
+				Rectangle().fill(BrowserTheme.pageBorder)
+			}
+			.frame(width: 4, height: 4)
+
+			// As at rest: the window's background and the card's ground as they stand, not as a
+			// swipe between spaces turns them.
+			.environment(\.browserChromeReveal, nil)
+			.environment(\.browserPageReveal, nil)
+			.spaceAppearance(appearance)
+			.transformEnvironment(\.self) { $0 = environment }
+		)
+		renderer.scale = 1
+		guard
+			let image = renderer.cgImage,
+			let space = CGColorSpace(name: CGColorSpace.sRGB)
+		else { return nil }
+		var pixel: [UInt8] = [0, 0, 0, 0]
+		let drawn: Bool = pixel.withUnsafeMutableBytes { bytes in
+			guard let context = CGContext(
+				data: bytes.baseAddress,
+				width: 1,
+				height: 1,
+				bitsPerComponent: 8,
+				bytesPerRow: 4,
+				space: space,
+				bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+			) else { return false }
+
+			// The middle pixel, clear of any edge.
+			context.interpolationQuality = .none
+			context.draw(image, in: CGRect(x: -CGFloat(image.width / 2), y: -CGFloat(image.height / 2), width: CGFloat(image.width), height: CGFloat(image.height)))
+			return true
+		}
+		guard drawn else { return nil }
+		return CGColor(
+			colorSpace: space,
+			components: [CGFloat(pixel[0]) / 255, CGFloat(pixel[1]) / 255, CGFloat(pixel[2]) / 255, 1]
+		)
+	}
+
 	/// The page card's centre, in the window.
 	private var cardCentreInWindow: CGPoint {
 		convert(CGPoint(x: cardRect.midX, y: cardRect.midY), to: nil)
@@ -550,37 +682,42 @@ internal final class MainSpaceTransitionView: NSView {
 
 	/// Sets out: the hosts showing `pages` over the page card move from here as the page area
 	/// leaving, or `outgoingContent`'s card for an empty page; the page area coming in shows
-	/// `incomingContent` until its page moves in.
+	/// `incomingContent` until its page moves in. `isRevealed`: whether the page card's own parts
+	/// have hidden already (`reveal()`).
 	internal func begin(
 		stage: NSView?,
 		pages: Set<BrowserCore.Tab.ID>,
 		outgoingContent: MainSpaceTransitionCardContent,
 		incomingContent: MainSpaceTransitionCardContent,
-		incomingAppearance: AppearanceOverride?
+		incomingAppearance: AppearanceOverride?,
+		isRevealed revealed: Bool
 	) {
-		guard let layer, let contentView = window?.contentView else { return }
+		guard layer != nil, let contentView = window?.contentView else { return }
 		if let stage {
 			cardRect = stage.convert(stage.bounds, to: self)
 		} else {
 			cardRect = bounds.insetBy(dx: BrowserMetrics.PageCard.inset, dy: BrowserMetrics.PageCard.inset)
 		}
 		self.incomingContent = incomingContent
+		self.incomingAppearance = incomingAppearance
 		let centre: CGPoint = cardCentreInWindow
+		outgoingHairline = hairline(appearance: nil)
+		incomingHairline = hairline(appearance: incomingAppearance)
+		isRevealed = revealed
 		withoutActions {
-			// The transition's own cards move inside the page card, as the pages do.
-			let mask = CAShapeLayer()
-			mask.path = CGPath(
-				roundedRect: convertToLayer(cardRect),
-				cornerWidth: BrowserMetrics.PageCard.cornerRadius,
-				cornerHeight: BrowserMetrics.PageCard.cornerRadius,
-				transform: nil
-			)
-			layer.mask = mask
-			outgoing.prepare(in: cardRect, content: outgoingContent, environment: environment)
-			outgoing.isHidden = outgoingContent != .emptyPage
+			outgoing.prepare(in: cardRect, content: outgoingContent, hairline: outgoingHairline, environment: environment)
+			outgoing.isHidden = !outgoingContent.drawsItself
+			outgoing.isRevealed = revealed
 			outgoing.place(.resting)
-			incoming.prepare(in: cardRect, content: incomingContent, appearance: incomingAppearance, environment: environment)
+			incoming.prepare(
+				in: cardRect,
+				content: incomingContent,
+				hairline: incomingHairline,
+				appearance: incomingAppearance,
+				environment: environment
+			)
 			incoming.isHidden = false
+			incoming.isRevealed = revealed
 			incomingCard = .init(translation: bounds.width * 2, scale: 1, dim: 0)
 			incoming.place(incomingCard)
 			takeOutgoing(
@@ -603,8 +740,14 @@ internal final class MainSpaceTransitionView: NSView {
 		centre: CGPoint
 	) {
 		outgoingPages = views.compactMap { view in
-			MainPageMover(view, centre: centre)
+			MainPageMover(
+				view,
+				centre: centre,
+				ground: ground(size: view.bounds.size, appearance: nil),
+				hairline: outgoingHairline
+			)
 		}
+		for page in outgoingPages { page.isRevealed = isRevealed }
 	}
 
 	/// The space coming in changed: its card starts over with `content`.
@@ -613,11 +756,20 @@ internal final class MainSpaceTransitionView: NSView {
 		incomingAppearance: AppearanceOverride?
 	) {
 		self.incomingContent = incomingContent
+		self.incomingAppearance = incomingAppearance
+		incomingHairline = hairline(appearance: incomingAppearance)
 		withoutActions {
 			incomingPage?.restore()
 			incomingPage = nil
-			incoming.prepare(in: cardRect, content: incomingContent, appearance: incomingAppearance, environment: environment)
+			incoming.prepare(
+				in: cardRect,
+				content: incomingContent,
+				hairline: incomingHairline,
+				appearance: incomingAppearance,
+				environment: environment
+			)
 			incoming.isHidden = false
+			incoming.isRevealed = isRevealed
 			incoming.place(incomingCard)
 		}
 	}
@@ -628,7 +780,13 @@ internal final class MainSpaceTransitionView: NSView {
 		let centre: CGPoint = cardCentreInWindow
 		withoutActions {
 			incomingPage?.restore()
-			incomingPage = MainPageMover(stage, centre: centre)
+			incomingPage = MainPageMover(
+				stage,
+				centre: centre,
+				ground: ground(size: stage.bounds.size, appearance: incomingAppearance),
+				hairline: incomingHairline
+			)
+			incomingPage?.isRevealed = isRevealed
 			incomingPage?.place(incomingCard)
 
 			// Mid-landing, it goes on from where the landing is now.
@@ -758,7 +916,22 @@ internal final class MainSpaceTransitionView: NSView {
 	internal func end() {
 		restore()
 		dropOwnCards()
-		withoutActions { layer?.mask = nil }
+		isRevealed = false
+	}
+
+	/// The page card's own parts have hidden (`MainSpaceTransitionOverlay`), in this same update:
+	/// the cards' hairlines and the transition's own cards show from here. Shown as the transition
+	/// set out, a turn before, they lay over the card the window still drew, and the card's
+	/// see-through ground and hairline were drawn twice (3 Dec 2026).
+	internal func reveal() {
+		guard !isRevealed else { return }
+		isRevealed = true
+		withoutActions {
+			for page in outgoingPages { page.isRevealed = true }
+			incomingPage?.isRevealed = true
+			outgoing.isRevealed = true
+			incoming.isRevealed = true
+		}
 	}
 
 	/// The transition's own cards go, in the update that shows the page card's own parts again
@@ -775,41 +948,98 @@ internal final class MainSpaceTransitionView: NSView {
 	}
 }
 
-/// A real page's view moving with its page area (DEV-1433): its layer takes the transition's
-/// transform about the page card's centre, and a dim over it, inside the page card's own clip,
-/// which stays. Nothing of the view's frame or its place in the window changes; `restore()` puts
-/// its layer back as it was.
+/// A real page's view moving with its page area as a card of its own (DEV-1433): its layer takes
+/// the transition's transform about the page card's centre, clipped to the card's rounded corners
+/// by a mask, with the card's ground under the page, its hairline drawn opaque over it and a dim
+/// over all. Nothing of the view's frame or its place in the window changes; `restore()` puts its
+/// layer back as it was.
+///
+/// The mask, not the layer's own corner radius: AppKit sets a page host's layer's corners and
+/// clipping back as it lays the window out, and a page went with square corners (3 Dec 2026).
 @MainActor
 internal final class MainPageMover {
 	private static let playKey: String = "spaceTransition"
 
 	private weak var view: NSView?
+
+	/// The page card's ground under the page, which moves with it.
+	private let ground: CALayer
+
+	/// The card's hairline, opaque (`MainSpaceTransitionView.hairline(appearance:)`).
+	private let hairline: CALayer
 	private let dim: CALayer
+	private let mask: CAShapeLayer
+
+	/// The layer's mask before the transition, given back on `restore()`.
+	private let previousMask: CALayer?
 
 	/// The page card's centre from the point the layer's transform turns about, its anchor, in
 	/// the layer's superlayer.
 	internal let about: CGPoint
 
-	/// - Parameter centre: The page card's centre, in the window.
+	/// - Parameters:
+	///   - centre: The page card's centre, in the window.
+	///   - ground: A picture of the page card's ground at the view's size, drawn under the page.
+	///   - hairline: The card's hairline colour, opaque.
 	internal init?(
 		_ view: NSView,
-		centre: CGPoint
+		centre: CGPoint,
+		ground image: CGImage? = nil,
+		hairline colour: CGColor? = nil
 	) {
 		guard let layer = view.layer, let superview = view.superview else { return nil }
 		self.view = view
+		self.ground = .init()
+		self.hairline = .init()
 		self.dim = .init()
+		self.mask = .init()
+		self.previousMask = layer.mask
 		let inSuperview: CGPoint = superview.convert(centre, from: nil)
 		let inSuperlayer: CGPoint = superview.layer == nil ? inSuperview : superview.convertToLayer(inSuperview)
 		self.about = .init(x: inSuperlayer.x - layer.position.x, y: inSuperlayer.y - layer.position.y)
+		if let image {
+			ground.contents = image
+			ground.contentsGravity = .resize
+			ground.zPosition = -10_000
+			ground.frame = layer.bounds
+			layer.insertSublayer(ground, at: 0)
+		}
+		if let colour {
+			hairline.borderColor = colour
+			hairline.borderWidth = BrowserMetrics.PageCard.borderWidth
+			hairline.cornerRadius = BrowserMetrics.PageCard.cornerRadius
+			hairline.cornerCurve = .continuous
+			hairline.zPosition = 9_999
+			hairline.frame = layer.bounds
+			hairline.isHidden = true
+			layer.addSublayer(hairline)
+		}
 		dim.backgroundColor = .black
 		dim.opacity = 0
 		dim.zPosition = 10_000
 		dim.frame = layer.bounds
 		layer.addSublayer(dim)
+		mask.path = CGPath(
+			roundedRect: layer.bounds,
+			cornerWidth: BrowserMetrics.PageCard.cornerRadius,
+			cornerHeight: BrowserMetrics.PageCard.cornerRadius,
+			transform: nil
+		)
+		mask.frame = layer.bounds
+		layer.mask = mask
 	}
 
 	/// The page's view, while it's there.
 	internal var movingView: NSView? { view }
+
+	/// Whether the card's hairline shows: once the page card's own has hidden.
+	internal var isRevealed: Bool {
+		get { !hairline.isHidden }
+		set { hairline.isHidden = !newValue || hairline.superlayer == nil }
+	}
+
+	/// The layer clipping the page to the card's rounded corners while it moves.
+	internal var cardMask: CALayer { mask }
 
 	/// Where the view is, in `space`, as it rests.
 	internal func frame(in space: NSView) -> CGRect? {
@@ -845,21 +1075,26 @@ internal final class MainPageMover {
 	}
 
 	internal func restore() {
+		ground.removeFromSuperlayer()
+		hairline.removeFromSuperlayer()
 		dim.removeFromSuperlayer()
 		guard let layer = view?.layer else { return }
 		layer.removeAnimation(forKey: Self.playKey)
 		layer.transform = CATransform3DIdentity
+		if layer.mask === mask { layer.mask = previousMask }
 	}
 }
 
-/// A page area of the transition's own, as wide as the transition's view: the page card's SwiftUI
-/// content (a blank ground, or the space's empty page) and a dim over it. It moves by its layer's
+/// A page area of the transition's own, as wide as the transition's view: a page card in SwiftUI
+/// (a blank ground, or the space's empty page, see-through as the window draws it), its hairline
+/// drawn opaque over it, and a dim over all. It moves by its layer's
 /// `sublayerTransform`, about the page card's centre, so nothing in it is laid out again on a
 /// frame, as the sidebar's slid layers move (`SidebarSlidLayerView`).
 internal final class MainSpaceTransitionCardView: NSView {
 	private static let playKey: String = "spaceTransition"
 
 	private let host: NSHostingView<AnyView>
+	private let hairlineView: MainLayerHostingView
 	private let dimView: MainLayerHostingView
 
 	/// The page card's centre, in this view's layer.
@@ -867,13 +1102,18 @@ internal final class MainSpaceTransitionCardView: NSView {
 
 	internal override init(frame: NSRect) {
 		self.host = .init(rootView: AnyView(EmptyView()))
+		self.hairlineView = .init()
 		self.dimView = .init()
 		super.init(frame: frame)
 		wantsLayer = true
 		host.sizingOptions = []
 		host.safeAreaRegions = []
 		addSubview(host)
+		addSubview(hairlineView)
 		addSubview(dimView)
+		hairlineView.hostedLayer.borderWidth = BrowserMetrics.PageCard.borderWidth
+		hairlineView.hostedLayer.cornerCurve = .continuous
+		hairlineView.hostedLayer.cornerRadius = BrowserMetrics.PageCard.cornerRadius
 		dimView.hostedLayer.backgroundColor = .black
 		dimView.hostedLayer.opacity = 0
 		dimView.hostedLayer.cornerCurve = .continuous
@@ -887,20 +1127,35 @@ internal final class MainSpaceTransitionCardView: NSView {
 
 	internal override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-	/// - Parameter appearance: The card's space's appearance, when it isn't the selected one's,
-	///   which the window's environment already has.
+	/// Whether it shows: once the page card's own parts have hidden, so the card isn't drawn
+	/// twice.
+	internal var isRevealed: Bool {
+		get { layer?.opacity != 0 }
+		set { layer?.opacity = newValue ? 1 : 0 }
+	}
+
+	/// The hairline's colour, opaque.
+	internal var hairlineColour: CGColor? { hairlineView.hostedLayer.borderColor }
+
+	/// - Parameters:
+	///   - hairline: The card's hairline colour, opaque.
+	///   - appearance: The card's space's appearance, when it isn't the selected one's, which the
+	///     window's environment already has.
 	internal func prepare(
 		in rect: CGRect,
 		content: MainSpaceTransitionCardContent,
+		hairline: CGColor?,
 		appearance: AppearanceOverride? = nil,
 		environment: EnvironmentValues
 	) {
 		layer?.removeAnimation(forKey: Self.playKey)
 		dimView.hostedLayer.removeAnimation(forKey: Self.playKey)
 		layer?.sublayerTransform = CATransform3DIdentity
-		for child in [host, dimView] as [NSView] where child.frame != rect {
+		for child in [host, hairlineView, dimView] as [NSView] where child.frame != rect {
 			child.frame = rect
 		}
+		hairlineView.hostedLayer.borderColor = hairline
+		hairlineView.isHidden = hairline == nil || content == .panes
 		centre = convertToLayer(.init(x: rect.midX, y: rect.midY))
 		host.rootView = AnyView(
 			MainSpaceTransitionCard(content: content)
@@ -959,7 +1214,7 @@ internal final class MainSpaceTransitionCardView: NSView {
 	}
 }
 
-/// A view whose layer is its own, for a layer added by hand: the dim.
+/// A view whose layer is its own, for a layer added by hand: the hairline and the dim.
 internal final class MainLayerHostingView: NSView {
 	internal let hostedLayer: CALayer
 
@@ -979,20 +1234,46 @@ internal final class MainLayerHostingView: NSView {
 }
 
 /// A page area's own content during a transition: a blank page card standing in for a page that
-/// can't move yet, or the space's empty page.
+/// can't move yet, or the space's empty page on its see-through card, as the window draws it at
+/// rest: the page card's own parts hide while the page area moves, so this card is the only one.
 private struct MainSpaceTransitionCard: View {
 	let content: MainSpaceTransitionCardContent
 
 	var body: some View {
 		switch content {
-		case .emptyPage:
-			// As the window draws it, on the page card's ground, which stays in the window: an
-			// empty page that's see-through draws none of its own.
-			BrowserEmptyPage()
+		case .page:
+			BrowserPageGround()
+				.browserPageCard()
 
-		case .page, .panes:
+		case .emptyPage:
+			ZStack {
+				BrowserPageGround()
+				BrowserEmptyPage()
+			}
+			.browserPageCard()
+
+		case let .placeholder(tab):
+			MainSpaceTransitionPlaceholder(tab: tab)
+
+		case .panes:
 			Color.clear
 		}
+	}
+}
+
+/// A tab's placeholder on its card, as the window draws it (`ViewerItemView`).
+private struct MainSpaceTransitionPlaceholder: View {
+	let tab: BrowserCore.Tab.ID
+
+	@Environment(\.browserTabPlaceholder)
+	private var placeholder
+
+	var body: some View {
+		ZStack {
+			BrowserPageGround()
+			placeholder?.content(tab)
+		}
+		.browserPageCard()
 	}
 }
 
@@ -1036,8 +1317,8 @@ private struct MainSpaceTransitionLayers: NSViewRepresentable {
 		view.environment = context.environment
 		if transition.view !== view { transition.view = view }
 
-		// The page card shows its own parts again in this same update.
-		if !isMoving { view.dropOwnCards() }
+		// The page card hides its own parts, or shows them again, in this same update.
+		if isMoving { view.reveal() } else { view.dropOwnCards() }
 	}
 
 	/// Taken away mid-transition, as turning the style to Instant does: every page goes back first.

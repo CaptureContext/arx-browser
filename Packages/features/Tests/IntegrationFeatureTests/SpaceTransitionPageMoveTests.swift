@@ -2,6 +2,7 @@ import AppKit
 import AppUI
 import BrowserCore
 import QuartzCore
+import SwiftUI
 import Testing
 
 @testable import MainFeature
@@ -27,8 +28,9 @@ internal struct SpaceTransitionPageMoveTests {
 		return (window, content, page)
 	}
 
-	/// The page's layer takes the transform about the page card's centre, with a dim and the
-	/// card's corners; its frame never changes; restoring puts the layer back as it was.
+	/// The page's layer takes the transform about the page card's centre, as a card of its own: a
+	/// dim, the card's rounded corners by a mask and its hairline, opaque. Its frame never
+	/// changes; restoring puts the layer back as it was.
 	@Test
 	internal func aPageMovesByItsLayerAndComesBackAsItWas() throws {
 		let (window, content, page) = Self.window()
@@ -38,7 +40,8 @@ internal struct SpaceTransitionPageMoveTests {
 		let centre = CGPoint(x: page.frame.midX, y: page.frame.midY)
 		let corner = layer.convert(CGPoint.zero, to: content.layer)
 
-		let mover = try #require(MainPageMover(page, centre: content.convert(centre, to: nil)))
+		let hairline = CGColor(srgbRed: 0.3, green: 0.3, blue: 0.3, alpha: 1)
+		let mover = try #require(MainPageMover(page, centre: content.convert(centre, to: nil), hairline: hairline))
 		mover.place(.init(translation: 30, scale: 0.5, dim: 0.2))
 		let moved = layer.convert(CGPoint.zero, to: content.layer)
 		#expect(abs(moved.x - (centre.x + (corner.x - centre.x) * 0.5 + 30)) < 0.001)
@@ -46,10 +49,25 @@ internal struct SpaceTransitionPageMoveTests {
 		#expect(page.frame == frame)
 		#expect(layer.sublayers?.contains { $0.opacity == 0.2 } == true)
 
-		// The page card's own clip rounds it: the page's layer keeps its own.
-		#expect(!layer.masksToBounds)
+		// 3 Dec 2026, Max: each page its own card, with the card's corners and hairline. A mask,
+		// as AppKit sets a host's corner radius back.
+		let mask = try #require(layer.mask as? CAShapeLayer)
+		#expect(mask === mover.cardMask)
+		#expect(mask.path?.boundingBox == layer.bounds)
+		#expect(mask.path?.contains(CGPoint(x: 0.5, y: 0.5)) == false)
+		let border = try #require(layer.sublayers?.first { $0.borderWidth > 0 })
+		#expect(border.borderColor == hairline)
+		#expect(border.borderColor?.alpha == 1)
+		#expect(border.cornerRadius == BrowserMetrics.PageCard.cornerRadius)
+
+		// Only once the page card's own hairline has hidden.
+		#expect(!mover.isRevealed)
+		mover.isRevealed = true
+		#expect(mover.isRevealed)
 
 		mover.restore()
+		#expect(layer.mask == nil)
+		#expect(layer.sublayers?.contains { $0.borderWidth > 0 } != true)
 		#expect(CATransform3DIsIdentity(layer.transform))
 		#expect(layer.sublayers?.contains { $0.opacity == 0.2 } != true)
 		#expect(page.frame == frame)
@@ -82,7 +100,7 @@ internal struct SpaceTransitionPageMoveTests {
 		content.addSubview(view)
 		let inside = CGPoint(x: 600, y: 400)
 		#expect(view.hitTest(inside) == nil)
-		view.begin(stage: nil, pages: [], outgoingContent: .page, incomingContent: .page, incomingAppearance: nil)
+		view.begin(stage: nil, pages: [], outgoingContent: .page, incomingContent: .page, incomingAppearance: nil, isRevealed: false)
 		#expect(view.hitTest(inside) === view)
 		#expect(view.hitTest(CGPoint(x: 100, y: 400)) == nil)
 		view.land()
@@ -101,7 +119,7 @@ internal struct SpaceTransitionPageMoveTests {
 		let view = MainSpaceTransitionView()
 		view.frame = CGRect(x: 292, y: 0, width: 908, height: 800)
 		content.addSubview(view)
-		view.begin(stage: stage, pages: [], outgoingContent: .page, incomingContent: .page, incomingAppearance: nil)
+		view.begin(stage: stage, pages: [], outgoingContent: .page, incomingContent: .page, incomingAppearance: nil, isRevealed: false)
 		view.play(style: .scroll, direction: 1, progresses: (0...20).map { CGFloat($0) / 20 }, every: 1.0 / 120)
 		view.takeIncoming(stage: stage)
 		let animation = try #require(stage.layer?.animation(forKey: "spaceTransition") as? CAKeyframeAnimation)
@@ -121,7 +139,7 @@ internal struct SpaceTransitionPageMoveTests {
 		let view = MainSpaceTransitionView()
 		view.frame = CGRect(x: 292, y: 0, width: 908, height: 800)
 		content.addSubview(view)
-		view.begin(stage: nil, pages: [], outgoingContent: .page, incomingContent: .page, incomingAppearance: nil)
+		view.begin(stage: nil, pages: [], outgoingContent: .page, incomingContent: .page, incomingAppearance: nil, isRevealed: false)
 		view.takeOutgoing([page], centre: content.convert(CGPoint(x: page.frame.midX, y: page.frame.midY), to: nil))
 		view.show(style: .scroll, direction: 1, progress: 1)
 		let layer = try #require(page.layer)
@@ -143,13 +161,55 @@ internal struct SpaceTransitionPageMoveTests {
 		let view = MainSpaceTransitionView()
 		view.frame = CGRect(x: 292, y: 0, width: 908, height: 800)
 		content.addSubview(view)
-		view.begin(stage: nil, pages: [], outgoingContent: .page, incomingContent: .emptyPage, incomingAppearance: nil)
+		view.begin(stage: nil, pages: [], outgoingContent: .page, incomingContent: .emptyPage, incomingAppearance: nil, isRevealed: false)
 		#expect(view.showsOwnCards)
 		view.land()
 		#expect(view.showsOwnCards)
 		view.dropOwnCards()
 		#expect(!view.showsOwnCards)
 		view.end()
+	}
+
+	/// 3 Dec 2026, Max: the empty page's card changed colour as a transition set out. The cards of
+	/// the transition's own show only in the update that hides the window's, so the see-through
+	/// card is never drawn twice; a transition setting out while the window's are hidden already
+	/// shows them at once.
+	@Test
+	internal func theTransitionsOwnCardsShowOnlyOnceTheWindowsHide() {
+		let (_, content, _) = Self.window()
+		let view = MainSpaceTransitionView()
+		view.frame = CGRect(x: 292, y: 0, width: 908, height: 800)
+		content.addSubview(view)
+		view.begin(stage: nil, pages: [], outgoingContent: .emptyPage, incomingContent: .emptyPage, incomingAppearance: nil, isRevealed: false)
+		#expect(view.showsOwnCards)
+		#expect(!view.isRevealed)
+		view.reveal()
+		#expect(view.isRevealed)
+		view.end()
+		#expect(!view.isRevealed)
+
+		view.begin(stage: nil, pages: [], outgoingContent: .emptyPage, incomingContent: .emptyPage, incomingAppearance: nil, isRevealed: true)
+		#expect(view.isRevealed)
+		view.end()
+	}
+
+	/// 3 Dec 2026, Max: a moving card's hairline is opaque, the see-through one composited once over
+	/// the window's background, and drawn from the window's own views, so it follows the
+	/// appearance.
+	@Test
+	internal func theHairlineIsOpaqueAndFollowsTheAppearance() throws {
+		var light = EnvironmentValues()
+		light.colorScheme = .light
+		var dark = EnvironmentValues()
+		dark.colorScheme = .dark
+		let onLight = try #require(MainSpaceTransitionView.hairline(environment: light, appearance: nil))
+		let onDark = try #require(MainSpaceTransitionView.hairline(environment: dark, appearance: nil))
+		#expect(onLight.alpha == 1)
+		#expect(onDark.alpha == 1)
+		#expect(onLight != onDark)
+		let lightRed = onLight.components?.first ?? 0
+		let darkRed = onDark.components?.first ?? 0
+		#expect(lightRed > darkRed)
 	}
 
 	/// A space with no tab selected comes in as its empty page, which the transition's own card
@@ -159,5 +219,19 @@ internal struct SpaceTransitionPageMoveTests {
 		#expect(MainSpaceTransitionCardContent.of(selectedTab: nil, isSplit: false) == .emptyPage)
 		#expect(MainSpaceTransitionCardContent.of(selectedTab: .init(rawValue: UUID()), isSplit: false) == .page)
 		#expect(MainSpaceTransitionCardContent.of(selectedTab: .init(rawValue: UUID()), isSplit: true) == .panes)
+	}
+
+	/// 3 Dec 2026, Max: a tab whose page floats in Page PiP disappeared in a transition, both
+	/// ways. Its placeholder travels on a card of its own, as the window draws it, and the card
+	/// leaving shows it.
+	@Test
+	internal func aTabInPagePictureInPictureTravelsAsItsPlaceholder() {
+		let tab = BrowserCore.Tab.ID(rawValue: UUID())
+		let content = MainSpaceTransitionCardContent.of(selectedTab: tab, isSplit: false, placeholds: { $0 == tab })
+		#expect(content == .placeholder(tab))
+		#expect(content.drawsItself)
+		#expect(MainSpaceTransitionCardContent.emptyPage.drawsItself)
+		#expect(!MainSpaceTransitionCardContent.page.drawsItself)
+		#expect(MainSpaceTransitionCardContent.of(selectedTab: tab, isSplit: true, placeholds: { _ in true }) == .panes)
 	}
 }
