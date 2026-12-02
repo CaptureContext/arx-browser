@@ -40,6 +40,10 @@ internal final class MainSpaceTransition {
 	@ObservationIgnored
 	internal var style: SpaceTransitionStyle
 
+	/// Told while page areas move, so the window's Peek hides and its mirror moves instead.
+	@ObservationIgnored
+	internal var pageAreaMotion: BrowserPageAreaMotion?
+
 	@ObservationIgnored
 	internal weak var view: MainSpaceTransitionView? {
 		didSet { if view == nil { finish() } }
@@ -164,6 +168,9 @@ internal final class MainSpaceTransition {
 		incomingSignature = []
 		mirrorIncoming()
 		if !isActive { isActive = true }
+
+		// After the mirror was taken: a hidden Peek isn't mirrored.
+		if pageAreaMotion?.isMoving == false { pageAreaMotion?.isMoving = true }
 		watchIncoming()
 		return true
 	}
@@ -267,6 +274,7 @@ internal final class MainSpaceTransition {
 		if isActive {
 			withAnimation(fading ? .linear(duration: Self.revealDuration) : nil) { isActive = false }
 		}
+		if pageAreaMotion?.isMoving == true { pageAreaMotion?.isMoving = false }
 		view?.end(fading: fading)
 	}
 }

@@ -26,6 +26,11 @@ internal struct PeekHostPresentation: ViewModifier {
 	@SwiftUI.State
 	private var blurFader: BrowserSurfaceBlurFader = .init()
 
+	/// Whether the window's page area is moving between spaces, which draws the Peek with its tab
+	/// meanwhile (DEV-1433).
+	@SwiftUI.State
+	private var pageAreaMotion: BrowserPageAreaMotion = .init()
+
 	internal func body(content: Content) -> some View {
 		// A Peek parked with another space or tab isn't over this window now (DEV-1426).
 		let peek = store.peeks.first { $0.source.windowID == windowID && !$0.isHidden }
@@ -51,6 +56,7 @@ internal struct PeekHostPresentation: ViewModifier {
 			.environment(\.browserPeekRecedeEndsAtOnce, peek?.handsOver == true)
 			.environment(\.browserPeekPinchMotion, pinch)
 			.environment(\.browserSurfaceBlurFader, blurFader)
+			.environment(\.browserPageAreaMotion, pageAreaMotion)
 
 			// The tab it came from shows the peeked site's favicon in the sidebar (DEV-1224).
 			.environment(\.browserPeekedTab, peek?.peekedTab)
@@ -90,6 +96,7 @@ internal struct PeekHostPresentation: ViewModifier {
 						}
 					}
 					.frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
+					.modifier(PeekHiddenWhilePageAreaMoves(motion: pageAreaMotion))
 				}
 			}
 			.onAppear {
@@ -335,5 +342,18 @@ internal enum PeekPinchFlags {
 			expand: FeatureFlag.peekPinchExpand.isOn(environment: environment, defaults: defaults),
 			dismiss: FeatureFlag.peekPinchDismiss.isOn(environment: environment, defaults: defaults)
 		)
+	}
+}
+
+/// Hides the window's Peek while its page area moves between spaces (DEV-1433): the transition
+/// draws the Peek over its tab, moving with it. Only this reads the motion, so the change runs no
+/// other body.
+private struct PeekHiddenWhilePageAreaMoves: ViewModifier {
+	let motion: BrowserPageAreaMotion
+
+	func body(content: Content) -> some View {
+		content
+			.opacity(motion.isMoving ? 0 : 1)
+			.allowsHitTesting(!motion.isMoving)
 	}
 }

@@ -89,6 +89,10 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 	@Environment(\.accessibilityReduceMotion)
 	private var reduceMotion
 
+	/// The Peek host's, which hides the window's Peek while the page area moves (DEV-1433).
+	@Environment(\.browserPageAreaMotion)
+	private var pageAreaMotion
+
 	@Environment(\.browserChromeTint)
 	private var chromeTint
 
@@ -491,6 +495,9 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 				.onChange(of: store.sidebar.spaceID) { [pageStaging, spaceTransition] _, id in
 					pageStaging.spaceSelected(id)
 					spaceTransition.spaceSelected()
+				}
+				.onChange(of: pageAreaMotion.map(ObjectIdentifier.init), initial: true) { [spaceTransition, pageAreaMotion] in
+					spaceTransition.pageAreaMotion = pageAreaMotion
 				}
 				.onChange(of: effectiveSpaceTransition, initial: true) { [spaceTransition] _, style in
 					spaceTransition.style = style

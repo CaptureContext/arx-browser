@@ -127,8 +127,25 @@ extension SpaceTransitionStyle {
 	}
 }
 
+/// Whether a window's page area is moving between spaces (DEV-1433), for what's drawn over the
+/// window that belongs to a page: a Peek, which the moving page area draws with its tab, hides
+/// meanwhile, so it doesn't stand still over the page it belongs to.
+@MainActor
+@Observable
+public final class BrowserPageAreaMotion {
+	public var isMoving: Bool
+
+	public init() {
+		self.isMoving = false
+	}
+}
+
 extension EnvironmentValues {
 	/// How a window's page area moves when its space changes, from Settings (DEV-1433).
 	@Entry
 	public var spaceTransitionStyle: SpaceTransitionStyle = .instant
+
+	/// Set by the window's Peek host, and kept by its space transition (DEV-1433).
+	@Entry
+	public var browserPageAreaMotion: BrowserPageAreaMotion? = nil
 }
