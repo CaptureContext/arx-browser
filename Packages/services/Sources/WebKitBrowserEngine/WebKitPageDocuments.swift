@@ -42,6 +42,59 @@ internal final class WebKitPageView: WKWebView {
 		super.willOpenMenu(menu, with: event)
 		willOpenMenu?(menu)
 	}
+
+	// MARK: - Keys the page leaves
+
+	/// The key presses given to the page lately. WebKit hands a press the page leaves unhandled
+	/// back to `NSApp.sendEvent` as the same event, which brings it here a second time on its way
+	/// up the responder chain (#5).
+	private var pressesGivenToThePage: [NSEvent] = []
+
+	/// A press WebKit sends again is one the page left. A typed key ends there: nothing up the chain
+	/// takes it, and AppKit would beep, as it did for Space on a player that toggles on `keyup`.
+	/// Other keys go on as before, for the window and the menus.
+	override internal func keyDown(with event: NSEvent) {
+		if let index = pressesGivenToThePage.firstIndex(where: { $0 === event }) {
+			pressesGivenToThePage.remove(at: index)
+			if Self.endsAtThePage(event) { return }
+		} else {
+			// A press the page used never comes back. Forgotten only once it's old, never by count:
+			// a held key's repeats can wait in numbers while the page is busy, and each still may.
+			let now = ProcessInfo.processInfo.systemUptime
+			pressesGivenToThePage.removeAll { now - $0.timestamp > Self.pageAnswerTime }
+			pressesGivenToThePage.append(event)
+		}
+		super.keyDown(with: event)
+	}
+
+	/// How long a press waits for the page's answer before it's forgotten: far longer than a page
+	/// that still answers takes. An event's timestamp counts from the Mac's start, as `systemUptime`.
+	private static let pageAnswerTime: TimeInterval = 30
+
+	/// Whether a press the page left ends at the page: typed text without ⌘ or ⌃, such as Space,
+	/// a letter or a digit. Return, Tab, Escape, Delete, the arrows and the F-keys go on.
+	internal static func endsAtThePage(_ event: NSEvent) -> Bool {
+		guard
+			event.type == .keyDown,
+			event.modifierFlags.intersection([.command, .control]).isEmpty,
+			let characters = event.characters,
+			!characters.isEmpty
+		else { return false }
+
+		return characters.unicodeScalars.allSatisfy { scalar in
+			// AppKit's function keys (the arrows, F-keys, Home…) are in the private use area.
+			!scalar.properties.generalCategory.isControlOrPrivateUse
+		}
+	}
+}
+
+extension Unicode.GeneralCategory {
+	fileprivate var isControlOrPrivateUse: Bool {
+		switch self {
+		case .control, .privateUse, .format, .surrogate, .unassigned: true
+		default: false
+		}
+	}
 }
 
 // MARK: - Print and Save As
