@@ -20,6 +20,7 @@ from .core import (
     webkit_translation_smoke, webkit_page_picture_smoke, webkit_zoom_smoke, webkit_unload_smoke,
     webkit_hide_element_smoke, webkit_permissions_smoke, webkit_site_settings_smoke, webkit_prompt_smoke,
     webkit_media_smoke, overnight_hand_check_smoke, overnight_pip_smoke, webkit_full_screen_smoke, http_auth_smoke,
+    passkey_sheet_smoke,
 )
 from .core.process_smoke import ProcessProbe
 from .engine.config import WORK
@@ -235,6 +236,8 @@ def run(log, external_consent=False):
         )
         # #8: overnight only: HTTP sign-in in Arx's own sheet, from a local 401 with Basic.
         http_auth_environment = http_auth_smoke.prepare(root) if http_auth_smoke.enabled() else {}
+        # #9: overnight only: Chromium's passkey sheet shows over the Little Arx that asked for it.
+        passkey_sheet_environment = passkey_sheet_smoke.prepare(root) if passkey_sheet_smoke.enabled() else {}
         prepare_page_menus(root)
         page_consent_fixture.prepare(root)
         (root / "index.html").write_text(
@@ -342,6 +345,7 @@ def run(log, external_consent=False):
             env.update(overnight_pip_environment)
             env.update(webkit_full_screen_environment)
             env.update(http_auth_environment)
+            env.update(passkey_sheet_environment)
             env.update(capture_smoke.environment())
             env.update(developer_fixture.environment())
             env.update(page_menus_environment())
@@ -419,6 +423,8 @@ def run(log, external_consent=False):
                 webkit_full_screen_smoke.verify(result.stdout)
             if http_auth_environment:
                 http_auth_smoke.verify(result.stdout)
+            if passkey_sheet_environment:
+                passkey_sheet_smoke.verify(result.stdout, env)
             if external_handler:
                 external_consent_smoke.verify(root, result.stdout, result.stderr)
                 env.pop("ARX_EXTERNAL_CONSENT_FIXTURE_ROOT", None)
