@@ -1083,16 +1083,20 @@ private struct BrowserPageCard: ViewModifier {
 		BrowserEmptyPageGround.opacity(windowMaterial, isDark: colorScheme == .dark)
 	}
 
+	/// While the page area moves between spaces the card shows the empty state's ground, and the
+	/// pages move inside it (DEV-1433).
+	@Environment(\.browserPageAreaMotion)
+	private var motion
+
 	fileprivate func body(content: Content) -> some View {
 		let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-		let opacity: Double = isSeeThrough ? seeThroughOpacity : 1
+		let showsSeeThrough: Bool = isSeeThrough || motion?.isMoving == true
+		let opacity: Double = showsSeeThrough ? seeThroughOpacity : 1
 		content
 			.environment(\.browserPageFillOpacity, opacity)
 			.onPreferenceChange(BrowserPageSeeThroughKey.self) { isSeeThrough = $0 }
-			.background(BrowserPageGround(opacity: opacity).hiddenWhilePageAreaMoves())
-
-			// A page moving between spaces goes past the card's place (DEV-1433).
-			.clipShapeFreeWhilePageAreaMoves(shape)
+			.background(BrowserPageGround(opacity: opacity))
+			.clipShape(shape)
 			// The hairline and the shadow stay laid out and only fade as the page goes edge to
 			// edge, so they move with it as the sidebar opens or closes. Added back when the
 			// sidebar opened, they took the page's final frame at once and stood apart from the
@@ -1101,17 +1105,15 @@ private struct BrowserPageCard: ViewModifier {
 				shape
 					.strokeBorder(BrowserTheme.pageBorder, lineWidth: BrowserMetrics.PageCard.borderWidth)
 					.opacity(isFullBleed ? 0 : 1)
-					.hiddenWhilePageAreaMoves()
 					.allowsHitTesting(false)
 			}
 			.background {
 				// A see-through card casts no shadow: it would show through the card itself.
-				if !isSeeThrough {
+				if !showsSeeThrough {
 					shape
 						.fill(BrowserTheme.page)
 						.browserShadow(BrowserMetrics.PageCard.shadow)
 						.opacity(isFullBleed ? 0 : 1)
-						.hiddenWhilePageAreaMoves()
 				}
 			}
 	}

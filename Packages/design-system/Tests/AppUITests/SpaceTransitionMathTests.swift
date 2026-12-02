@@ -130,6 +130,32 @@ internal struct SpaceTransitionMathTests {
 		#expect(CATransform3DEqualToTransform(SpaceTransitionCard.resting.transform(about: CGPoint(x: 9, y: 9)), CATransform3DIdentity))
 	}
 
+	/// 3 Dec 2026, Max: the page card is darker as the page area sets out and as at rest once the
+	/// page coming in has arrived.
+	@Test
+	internal func theCardsDarknessFadesAsThePageArrives() {
+		#expect(SpaceTransitionLayout.darkness(progress: 0) == SpaceTransitionLayout.arrivalDarkness)
+		#expect(SpaceTransitionLayout.darkness(progress: 0.5) == SpaceTransitionLayout.arrivalDarkness / 2)
+		#expect(SpaceTransitionLayout.darkness(progress: 1) == 0)
+		#expect(SpaceTransitionLayout.darkness(progress: 1.04) == 0)
+	}
+
+	/// The darkness is set on its layers directly, and a landing's handed over as one animation.
+	@MainActor
+	@Test
+	internal func theDarknessIsSetOnItsLayers() {
+		let motion = BrowserPageAreaMotion()
+		let layer = CALayer()
+		motion.register(darkness: layer)
+		motion.showDarkness(0.2)
+		#expect(abs(layer.opacity - 0.2) < 0.0001)
+		motion.playDarkness([0.25, 0.1, 0], duration: 0.3)
+		#expect(layer.opacity == 0)
+		#expect(layer.animation(forKey: "spaceTransitionDarkness") != nil)
+		motion.showDarkness(0)
+		#expect(layer.animation(forKey: "spaceTransitionDarkness") == nil)
+	}
+
 	@Test
 	internal func reduceMotionMakesEveryStyleInstant() {
 		for style in SpaceTransitionStyle.allCases {

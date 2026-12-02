@@ -44,38 +44,16 @@ internal struct SpaceTransitionPageMoveTests {
 		#expect(abs(moved.x - (centre.x + (corner.x - centre.x) * 0.5 + 30)) < 0.001)
 		#expect(abs(moved.y - (centre.y + (corner.y - centre.y) * 0.5)) < 0.001)
 		#expect(page.frame == frame)
-		#expect(layer.masksToBounds)
-		#expect(layer.cornerRadius == BrowserMetrics.PageCard.cornerRadius)
 		#expect(layer.sublayers?.contains { $0.opacity == 0.2 } == true)
+
+		// The page card's own clip rounds it: the page's layer keeps its own.
+		#expect(!layer.masksToBounds)
 
 		mover.restore()
 		#expect(CATransform3DIsIdentity(layer.transform))
-		#expect(!layer.masksToBounds)
-		#expect(layer.cornerRadius == 0)
 		#expect(layer.sublayers?.contains { $0.opacity == 0.2 } != true)
 		#expect(page.frame == frame)
 		#expect(page.superview === content)
-	}
-
-	/// 3 Dec 2026, Max: the page card's ground moves with the page, under it, in the same
-	/// transform, and goes with it.
-	@Test
-	internal func theGroundMovesUnderThePage() throws {
-		let (_, content, page) = Self.window()
-		let layer = try #require(page.layer)
-		let image = try #require(CGContext(
-			data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 0,
-			space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-		)?.makeImage())
-		let centre = content.convert(CGPoint(x: page.frame.midX, y: page.frame.midY), to: nil)
-		let mover = try #require(MainPageMover(page, centre: centre, ground: image))
-		let ground = try #require(layer.sublayers?.first { $0.contents != nil })
-		#expect(ground.zPosition < 0)
-		#expect(ground.frame == layer.bounds)
-		mover.place(.init(translation: -200, scale: 0.9, dim: 0))
-		#expect(ground.superlayer === layer)
-		mover.restore()
-		#expect(ground.superlayer == nil)
 	}
 
 	/// A landing goes to the render server: one animation of the layer's transform and one of the
@@ -109,7 +87,7 @@ internal struct SpaceTransitionPageMoveTests {
 		#expect(view.hitTest(CGPoint(x: 100, y: 400)) == nil)
 		view.land()
 		#expect(view.hitTest(inside) == nil)
-		view.end(fading: false)
+		view.end()
 	}
 
 	/// Codex review: a page coming in that has drawn only once the landing set out joins it where it
@@ -128,7 +106,7 @@ internal struct SpaceTransitionPageMoveTests {
 		view.takeIncoming(stage: stage)
 		let animation = try #require(stage.layer?.animation(forKey: "spaceTransition") as? CAKeyframeAnimation)
 		#expect((animation.values?.count ?? 0) > 1)
-		view.end(fading: false)
+		view.end()
 		#expect(stage.layer?.animation(forKey: "spaceTransition") == nil)
 		#expect(CATransform3DIsIdentity(stage.layer?.transform ?? CATransform3DIdentity))
 	}
@@ -153,7 +131,25 @@ internal struct SpaceTransitionPageMoveTests {
 		#expect(!CATransform3DIsIdentity(layer.transform))
 		view.handOver()
 		#expect(CATransform3DIsIdentity(layer.transform))
-		view.end(fading: false)
+		view.end()
+	}
+
+	/// 3 Dec 2026, the colour artifact after a transition: the transition's own empty page goes in
+	/// the update that shows the window's own again, not after it, so the two see-through cards
+	/// never lie one over the other.
+	@Test
+	internal func theTransitionsOwnCardGoesAsTheWindowsComesBack() {
+		let (_, content, _) = Self.window()
+		let view = MainSpaceTransitionView()
+		view.frame = CGRect(x: 292, y: 0, width: 908, height: 800)
+		content.addSubview(view)
+		view.begin(stage: nil, pages: [], outgoingContent: .page, incomingContent: .emptyPage, incomingAppearance: nil)
+		#expect(view.showsOwnCards)
+		view.land()
+		#expect(view.showsOwnCards)
+		view.dropOwnCards()
+		#expect(!view.showsOwnCards)
+		view.end()
 	}
 
 	/// A space with no tab selected comes in as its empty page, which the transition's own card
