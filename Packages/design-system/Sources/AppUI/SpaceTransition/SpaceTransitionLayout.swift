@@ -28,6 +28,14 @@ public struct SpaceTransitionCard: Equatable, Sendable {
 	public var transform: CATransform3D {
 		CATransform3DScale(CATransform3DMakeTranslation(translation, 0, 0), scale, scale, 1)
 	}
+
+	/// The same as a transform about `centre`, a point measured from where the transform turns,
+	/// such as a `sublayerTransform`'s, which turns about its layer's anchor.
+	public func transform(about centre: CGPoint) -> CATransform3D {
+		let toCentre: CATransform3D = CATransform3DMakeTranslation(-centre.x, -centre.y, 0)
+		let back: CATransform3D = CATransform3DMakeTranslation(centre.x, centre.y, 0)
+		return CATransform3DConcat(CATransform3DConcat(toCentre, transform), back)
+	}
 }
 
 /// The geometry of the space transitions (DEV-1433).

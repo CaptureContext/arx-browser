@@ -139,7 +139,7 @@ internal final class MainSpaceTransition {
 			handOffWait?.cancel()
 			if spaces.to != to {
 				self.spaces = (from, to)
-				view.clearIncoming()
+				view.retarget(incomingContent: content(of: to), incomingAppearance: appearance(of: to))
 				incomingSignature = []
 				mirrorIncoming()
 			}
@@ -161,9 +161,14 @@ internal final class MainSpaceTransition {
 		spaces = (from, to)
 		hasLanded = false
 		signpost = InteractionSignposts.spaceTransitionBegan(style.rawValue)
-		view.begin(stage: stage.stageView)
+		view.begin(
+			stage: stage.stageView,
+			outgoingContent: .of(selectedTab: store.viewer.item.tab?.id, isSplit: store.viewer.isSplit),
+			incomingContent: content(of: to),
+			incomingAppearance: appearance(of: to)
+		)
 		#if DEBUG
-		MainSpaceTransitionProbe.began(style: style, from: from, to: to, card: view.cardFrame, pages: view.outgoingPages)
+		MainSpaceTransitionProbe.began(style: style, from: from, to: to, cardSize: view.cardFrame.size, pages: view.outgoingPages)
 		#endif
 		incomingSignature = []
 		mirrorIncoming()
@@ -173,6 +178,18 @@ internal final class MainSpaceTransition {
 		if pageAreaMotion?.isMoving == false { pageAreaMotion?.isMoving = true }
 		watchIncoming()
 		return true
+	}
+
+	/// What the page area of the space coming in shows before its page is mirrored: its empty page
+	/// when it has no tab selected. A Split View's panes aren't staged, so it shows a blank card.
+	private func content(of space: UUID) -> MainSpaceTransitionCardContent {
+		.of(selectedTab: store.sidebar.organization.spaces[id: .init(rawValue: space)]?.selectedTabID, isSplit: false)
+	}
+
+	/// The appearance of the space coming in, which its card draws in: the window's environment
+	/// has the selected space's.
+	private func appearance(of space: UUID) -> AppearanceOverride? {
+		store.sidebar.organization.appearance(ofSpace: .init(rawValue: space))
 	}
 
 	/// The page the stage holds, when it's the selected tab of the space coming in.
@@ -315,37 +332,64 @@ extension MainSpaceTransition: SidebarPageTransitionRenderer {
 
 // MARK: - The view
 
+/// What a page area shows under its pages' mirrors (DEV-1433).
+internal enum MainSpaceTransitionCardContent: Equatable, Sendable {
+	/// A page card's ground, with the page's mirror over it, or blank until the page has drawn.
+	case page
+
+	/// The space's empty page, which no Chromium page draws: the card draws it itself.
+	case emptyPage
+
+	/// Split View's panes, each a card of its own: nothing between them but the window.
+	case panes
+
+	/// What the page area of a space shows: its pane's page, Split View's panes, or the empty
+	/// page when nothing is selected.
+	internal static func of(
+		selectedTab: BrowserCore.Tab.ID?,
+		isSplit: Bool
+	) -> Self {
+		if isSplit { return .panes }
+		return selectedTab == nil ? .emptyPage : .page
+	}
+}
+
 /// Where a window's page areas are drawn during a space transition: over the page card, a little
 /// wider so the card's margins are covered, and clipped there, so the page areas slide in and out
 /// under the window's edges and the sidebar.
 internal final class MainSpaceTransitionView: NSView {
-	private static let playKey: String = "spaceTransition"
+	private static let fadeKey: String = "spaceTransitionFade"
 
-	private let outgoing: MainSpaceTransitionCardLayer
-	private let incoming: MainSpaceTransitionCardLayer
+	private let outgoing: MainSpaceTransitionCardView
+	private let incoming: MainSpaceTransitionCardView
 
-	/// The page card, in this view's layer, from the stage that lies over it.
+	/// The page card, in this view, from the stage that lies over it.
 	private var cardRect: CGRect = .zero
 
 	/// Counts transitions, so a fade that ends after the next one began leaves it alone.
 	private var generation: Int = 0
 
+	/// The window's environment, which the cards' SwiftUI content draws with.
+	internal var environment: EnvironmentValues = .init()
+
 	/// The page card, where the page areas rest.
 	internal var cardFrame: CGRect { cardRect }
 
-	/// Where each page mirrored as the page area leaving clips, in this view's layer.
+	/// Where each page mirrored as the page area leaving clips, in the card's coordinates.
 	internal var outgoingPages: [CGRect] { outgoing.pageFrames }
 
 	internal init() {
-		self.outgoing = .init()
-		self.incoming = .init()
+		self.outgoing = .init(frame: .zero)
+		self.incoming = .init(frame: .zero)
 		super.init(frame: .zero)
 		wantsLayer = true
 		layer?.masksToBounds = true
-		layer?.addSublayer(outgoing)
-		layer?.addSublayer(incoming)
-		outgoing.isHidden = true
-		incoming.isHidden = true
+		for card in [outgoing, incoming] {
+			card.frame = bounds
+			card.autoresizingMask = [.width, .height]
+			card.isHidden = true
+			addSubview(card)
+		}
 		setAccessibilityElement(false)
 		setAccessibilityHidden(true)
 	}
@@ -365,54 +409,63 @@ internal final class MainSpaceTransitionView: NSView {
 	}
 
 	/// Mirrors what the window draws over the page card now, the stage left out, as the page area
-	/// leaving.
-	internal func begin(stage: NSView?) {
+	/// leaving, over `outgoingContent`; the page area coming in shows `incomingContent` until its
+	/// page is mirrored.
+	internal func begin(
+		stage: NSView?,
+		outgoingContent: MainSpaceTransitionCardContent,
+		incomingContent: MainSpaceTransitionCardContent,
+		incomingAppearance: AppearanceOverride?
+	) {
 		guard let layer, let root = window?.contentView?.layer else { return }
-		if let stageLayer = stage?.layer {
-			cardRect = stageLayer.convert(stageLayer.bounds, to: layer)
+		if let stage {
+			cardRect = stage.convert(stage.bounds, to: self)
 		} else {
-			cardRect = layer.bounds.insetBy(dx: BrowserMetrics.PageCard.inset, dy: BrowserMetrics.PageCard.inset)
+			cardRect = bounds.insetBy(dx: BrowserMetrics.PageCard.inset, dy: BrowserMetrics.PageCard.inset)
 		}
-		let background: CGColor = NSColor.textBackgroundColor.resolvedCGColor(in: effectiveAppearance)
 		generation += 1
 		withoutActions {
 			layer.opacity = 1
-			layer.removeAnimation(forKey: "opacity")
-			for card in [outgoing, incoming] {
-				card.removeAnimation(forKey: Self.playKey)
-				card.dimLayer.removeAnimation(forKey: Self.playKey)
-				card.prepare(in: cardRect, background: background)
-				card.isHidden = false
-			}
-			let excluded: [CALayer] = [layer, stage?.layer].compactMap { $0 }
-			let mirrors: [CALayer] = MainLayerMirror.mirrors(
+			layer.removeAnimation(forKey: Self.fadeKey)
+			outgoing.prepare(in: cardRect, content: outgoingContent, environment: environment)
+			incoming.prepare(in: cardRect, content: incomingContent, appearance: incomingAppearance, environment: environment)
+			outgoing.isHidden = false
+			incoming.isHidden = false
+			outgoing.place(.resting)
+			outgoing.setMirrors(MainLayerMirror.mirrors(
 				under: root,
-				in: cardRect.insetBy(dx: -1, dy: -1),
-				of: layer,
-				excluding: excluded,
+				in: outgoing.pagesLayer,
+				region: true,
+				excluding: [layer, stage?.layer].compactMap { $0 },
 				includesTransparent: false
-			)
-			outgoing.setMirrors(mirrors)
-			outgoing.transform = CATransform3DIdentity
-			incoming.transform = SpaceTransitionCard(translation: bounds.width * 2, scale: 1, dim: 0).transform
+			))
+
+			// Out of sight until the first frame places it.
+			incoming.place(.init(translation: bounds.width * 2, scale: 1, dim: 0))
 		}
 	}
 
-	internal func clearIncoming() {
-		withoutActions { incoming.setMirrors([]) }
+	/// The space coming in changed: its card starts over with `content`.
+	internal func retarget(
+		incomingContent: MainSpaceTransitionCardContent,
+		incomingAppearance: AppearanceOverride?
+	) {
+		withoutActions {
+			incoming.prepare(in: cardRect, content: incomingContent, appearance: incomingAppearance, environment: environment)
+			incoming.setMirrors([])
+		}
 	}
 
 	/// Mirrors the page on the stage, transparent as it is, as the page area coming in.
 	internal func mirrorIncoming(from stage: NSView) {
-		guard let layer, let stageLayer = stage.layer else { return }
+		guard let stageLayer = stage.layer else { return }
 		withoutActions {
 			incoming.setMirrors(MainLayerMirror.mirrors(
 				under: stageLayer,
-				in: nil,
-				of: layer,
+				in: incoming.pagesLayer,
+				region: false,
 				excluding: [],
-				includesTransparent: true,
-				fallbackClip: stageLayer.convert(stageLayer.bounds, to: layer)
+				includesTransparent: true
 			))
 		}
 	}
@@ -424,10 +477,6 @@ internal final class MainSpaceTransitionView: NSView {
 	) {
 		let cards = SpaceTransitionLayout.cards(style: style, progress: progress, direction: direction, width: cardRect.width)
 		withoutActions {
-			outgoing.removeAnimation(forKey: Self.playKey)
-			outgoing.dimLayer.removeAnimation(forKey: Self.playKey)
-			incoming.removeAnimation(forKey: Self.playKey)
-			incoming.dimLayer.removeAnimation(forKey: Self.playKey)
 			outgoing.place(cards.outgoing)
 			incoming.place(cards.incoming)
 		}
@@ -450,32 +499,17 @@ internal final class MainSpaceTransitionView: NSView {
 		}
 		let duration: TimeInterval = interval * Double(progresses.count - 1)
 		withoutActions {
-			for (card, cards) in [(outgoing, frames.map(\.outgoing)), (incoming, frames.map(\.incoming))] {
-				let move = CAKeyframeAnimation(keyPath: "transform")
-				move.values = cards.map { NSValue(caTransform3D: $0.transform) }
-				let dim = CAKeyframeAnimation(keyPath: "opacity")
-				dim.values = cards.map { Float($0.dim) }
-				for animation in [move, dim] {
-					animation.calculationMode = .linear
-					animation.duration = duration
-					animation.fillMode = .both
-					animation.isRemovedOnCompletion = false
-				}
-				card.place(cards[cards.count - 1])
-				card.add(move, forKey: Self.playKey)
-				card.dimLayer.add(dim, forKey: Self.playKey)
-			}
+			outgoing.play(frames.map(\.outgoing), duration: duration)
+			incoming.play(frames.map(\.incoming), duration: duration)
 		}
 	}
 
 	/// Landed: the card coming in stands where the page card is, and the one leaving goes.
 	internal func land() {
 		withoutActions {
-			incoming.removeAnimation(forKey: Self.playKey)
-			incoming.dimLayer.removeAnimation(forKey: Self.playKey)
 			incoming.place(.resting)
 			outgoing.isHidden = true
-			outgoing.setMirrors([])
+			outgoing.clear()
 		}
 	}
 
@@ -485,12 +519,10 @@ internal final class MainSpaceTransitionView: NSView {
 			CATransaction.begin()
 			CATransaction.setDisableActions(true)
 			for card in [outgoing, incoming] {
-				card.removeAnimation(forKey: Self.playKey)
-				card.dimLayer.removeAnimation(forKey: Self.playKey)
-				card.setMirrors([])
+				card.clear()
 				card.isHidden = true
 			}
-			layer.removeAnimation(forKey: "opacity")
+			layer.removeAnimation(forKey: Self.fadeKey)
 			layer.opacity = 1
 			CATransaction.commit()
 		}
@@ -508,39 +540,43 @@ internal final class MainSpaceTransitionView: NSView {
 		fade.toValue = 0
 		fade.duration = MainSpaceTransition.revealDuration
 		layer.opacity = 0
-		layer.add(fade, forKey: "opacity")
+		layer.add(fade, forKey: Self.fadeKey)
 		CATransaction.commit()
 	}
 }
 
-/// One page area during a transition: the page card's place, its pages' mirrors, and a dim over
-/// them. Its bounds are the page card's rectangle in the view, so the mirrors sit at the places
-/// they were found and the card scales about its centre.
-internal final class MainSpaceTransitionCardLayer: CALayer {
-	internal let dimLayer: CALayer
-	private let pages: CALayer
+/// One page area during a transition, as wide as the transition's view: the page card's SwiftUI
+/// content (its ground, or the space's empty page), its pages' mirrors over it, and a dim over
+/// both. It moves by its layer's `sublayerTransform`, about the page card's centre, so nothing in
+/// it is laid out again on a frame, as the sidebar's slid layers move (`SidebarSlidLayerView`).
+internal final class MainSpaceTransitionCardView: NSView {
+	private static let playKey: String = "spaceTransition"
 
-	/// The ground of a card with no pages to show: a blank page.
-	private var blank: CGColor?
+	private let host: NSHostingView<AnyView>
+	private let pagesView: MainLayerHostingView
+	private let dimView: MainLayerHostingView
 
-	internal override init() {
-		self.dimLayer = .init()
-		self.pages = .init()
-		super.init()
-		addSublayer(pages)
-		addSublayer(dimLayer)
-		dimLayer.backgroundColor = .black
-		dimLayer.opacity = 0
-		cornerCurve = .continuous
-		dimLayer.cornerCurve = .continuous
-	}
+	/// Where the pages' mirrors go, in the page card's coordinates.
+	internal var pagesLayer: CALayer { pagesView.hostedLayer }
 
-	internal override init(layer: Any) {
-		let other = layer as? Self
-		self.dimLayer = other?.dimLayer ?? .init()
-		self.pages = other?.pages ?? .init()
-		self.blank = other?.blank
-		super.init(layer: layer)
+	/// The page card's centre, in this view's layer.
+	private var centre: CGPoint = .zero
+
+	internal override init(frame: NSRect) {
+		self.host = .init(rootView: AnyView(EmptyView()))
+		self.pagesView = .init()
+		self.dimView = .init()
+		super.init(frame: frame)
+		wantsLayer = true
+		host.sizingOptions = []
+		host.safeAreaRegions = []
+		for child in [host, pagesView, dimView] as [NSView] {
+			addSubview(child)
+		}
+		dimView.hostedLayer.backgroundColor = .black
+		dimView.hostedLayer.opacity = 0
+		dimView.hostedLayer.cornerCurve = .continuous
+		dimView.hostedLayer.cornerRadius = BrowserMetrics.PageCard.cornerRadius
 	}
 
 	@available(*, unavailable)
@@ -548,36 +584,132 @@ internal final class MainSpaceTransitionCardLayer: CALayer {
 		fatalError("init(coder:) is unavailable")
 	}
 
+	internal override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+	/// - Parameter appearance: The card's space's appearance, when it isn't the selected one's,
+	///   which the window's environment already has.
 	internal func prepare(
 		in rect: CGRect,
-		background: CGColor
+		content: MainSpaceTransitionCardContent,
+		appearance: AppearanceOverride? = nil,
+		environment: EnvironmentValues
 	) {
-		bounds = rect
-		position = .init(x: rect.midX, y: rect.midY)
-		cornerRadius = BrowserMetrics.PageCard.cornerRadius
-		blank = background
-		backgroundColor = background
-		pages.frame = rect
-		pages.bounds = rect
-		dimLayer.frame = rect
-		dimLayer.cornerRadius = BrowserMetrics.PageCard.cornerRadius
+		layer?.removeAnimation(forKey: Self.playKey)
+		dimView.hostedLayer.removeAnimation(forKey: Self.playKey)
+		layer?.sublayerTransform = CATransform3DIdentity
+		for child in [host, pagesView, dimView] as [NSView] where child.frame != rect {
+			child.frame = rect
+		}
+		centre = convertToLayer(.init(x: rect.midX, y: rect.midY))
+		host.rootView = AnyView(
+			MainSpaceTransitionCard(content: content)
+				.spaceAppearance(appearance)
+				.transformEnvironment(\.self) { $0 = environment }
+		)
+		host.layoutSubtreeIfNeeded()
 	}
 
-	/// The pages' mirrors, in the view's coordinates. A card with pages draws no ground of its
-	/// own, so split panes keep the window between them; an empty one is a blank page.
-	internal func setMirrors(_ mirrors: [CALayer]) {
-		pages.sublayers = mirrors
-		backgroundColor = mirrors.isEmpty ? blank : nil
+	/// The pages' mirrors. Measured with the card where it rests, so a card that has moved takes
+	/// them at the places they belong.
+	internal func setMirrors(_ mirrors: @autoclosure () -> [CALayer]) {
+		let moved: CATransform3D? = layer?.sublayerTransform
+		layer?.sublayerTransform = CATransform3DIdentity
+		pagesLayer.sublayers = mirrors()
+		if let moved { layer?.sublayerTransform = moved }
 	}
 
-	/// Where each page mirrored clips, in the view's coordinates.
+	/// Where each page mirrored clips, in the page card's coordinates.
 	internal var pageFrames: [CGRect] {
-		(pages.sublayers ?? []).map(\.frame)
+		(pagesLayer.sublayers ?? []).map(\.frame)
 	}
 
 	internal func place(_ card: SpaceTransitionCard) {
-		transform = card.transform
-		dimLayer.opacity = Float(card.dim)
+		layer?.removeAnimation(forKey: Self.playKey)
+		dimView.hostedLayer.removeAnimation(forKey: Self.playKey)
+		layer?.sublayerTransform = card.transform(about: pivot)
+		dimView.hostedLayer.opacity = Float(card.dim)
+	}
+
+	internal func play(
+		_ cards: [SpaceTransitionCard],
+		duration: TimeInterval
+	) {
+		guard let layer, let last = cards.last else { return }
+		let pivot: CGPoint = pivot
+		let move = CAKeyframeAnimation(keyPath: "sublayerTransform")
+		move.values = cards.map { NSValue(caTransform3D: $0.transform(about: pivot)) }
+		let dim = CAKeyframeAnimation(keyPath: "opacity")
+		dim.values = cards.map { Float($0.dim) }
+		for animation in [move, dim] {
+			animation.calculationMode = .linear
+			animation.duration = duration
+			animation.fillMode = .both
+			animation.isRemovedOnCompletion = false
+		}
+		place(last)
+		layer.add(move, forKey: Self.playKey)
+		dimView.hostedLayer.add(dim, forKey: Self.playKey)
+	}
+
+	/// Lets the mirrors and the SwiftUI content go, so nothing draws at rest.
+	internal func clear() {
+		layer?.removeAnimation(forKey: Self.playKey)
+		dimView.hostedLayer.removeAnimation(forKey: Self.playKey)
+		pagesLayer.sublayers = nil
+		host.rootView = AnyView(EmptyView())
+	}
+
+	/// The page card's centre from the point a `sublayerTransform` turns about, the layer's anchor.
+	private var pivot: CGPoint {
+		guard let layer else { return centre }
+		let anchor = CGPoint(
+			x: layer.bounds.minX + layer.anchorPoint.x * layer.bounds.width,
+			y: layer.bounds.minY + layer.anchorPoint.y * layer.bounds.height
+		)
+		return .init(x: centre.x - anchor.x, y: centre.y - anchor.y)
+	}
+}
+
+/// A view whose layer is its own, for layers added by hand: the mirrors and the dim.
+internal final class MainLayerHostingView: NSView {
+	internal let hostedLayer: CALayer
+
+	internal init() {
+		self.hostedLayer = .init()
+		super.init(frame: .zero)
+		layer = hostedLayer
+		wantsLayer = true
+	}
+
+	@available(*, unavailable)
+	internal required init?(coder: NSCoder) {
+		fatalError("init(coder:) is unavailable")
+	}
+
+	internal override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+/// A page area's own content during a transition: the page card with its ground, the space's
+/// empty page, or, for Split View's panes, nothing but the window.
+private struct MainSpaceTransitionCard: View {
+	let content: MainSpaceTransitionCardContent
+
+	var body: some View {
+		switch content {
+		case .page:
+			BrowserPageGround()
+				.browserPageCard()
+
+		case .emptyPage:
+			ZStack {
+				BrowserPageGround()
+				BrowserEmptyPage()
+			}
+			.browserPageCard()
+
+		case .panes:
+			Color.clear
+		}
 	}
 }
 
@@ -591,6 +723,11 @@ internal final class MainSpaceTransitionCardLayer: CALayer {
 /// where it is. Software compositing draws into a layer's `contents` instead, which a layer can
 /// share. A mirror is clipped as its page is, and keeps the filters over it, such as the blur
 /// behind a Peek.
+///
+/// Chromium makes its `CALayerHost` with no size (`DisplayCALayerTree::GotCALayerFrame` sets only
+/// its anchor and context): the page draws past its bounds. So where a page is, and what clips its
+/// mirror, is the nearest layer above it that has a size, its view's. Taking the size-less layer
+/// itself put every page outside the page card, and none was mirrored (3 Dec 2026).
 @MainActor
 internal enum MainLayerMirror {
 	private static let hostClass: CALayer.Type? = NSClassFromString("CALayerHost") as? CALayer.Type
@@ -613,33 +750,34 @@ internal enum MainLayerMirror {
 	}
 
 	/// A mirror of each page under `root`, in `space`'s coordinates, back to front. With `region`,
-	/// only the pages that draw inside it.
+	/// only the pages whose view overlaps `space`.
 	internal static func mirrors(
 		under root: CALayer,
-		in region: CGRect?,
-		of space: CALayer,
+		in space: CALayer,
+		region: Bool,
 		excluding excluded: [CALayer],
-		includesTransparent: Bool,
-		fallbackClip: CGRect? = nil
+		includesTransparent: Bool
 	) -> [CALayer] {
 		var mirrors: [CALayer] = []
 		visit(root, includesTransparent: includesTransparent, excluding: excluded) { source, ancestors in
-			let frame: CGRect = source.convert(source.bounds, to: space)
-			if let region, !region.intersects(frame) { return }
+			// Where the page is: its own bounds, or its view's when it has none.
+			let sized: CALayer = source.bounds.isEmpty ? (ancestors.last { !$0.bounds.isEmpty } ?? source) : source
+			let frame: CGRect = sized.convert(sized.bounds, to: space)
+			if region, !space.bounds.intersects(frame) { return }
 			guard let mirror = mirror(of: source, in: space) else { return }
 
-			// Clipped where the page is: by the nearest layer that clips it.
+			// Clipped to the page's view, and by the nearest layer with a size that clips it.
 			let clip = CALayer()
 			clip.masksToBounds = true
 			clip.cornerCurve = .continuous
-			if let clipping = ancestors.last(where: { $0.masksToBounds || $0.mask != nil }) {
-				clip.frame = clipping.convert(clipping.bounds, to: space)
+			clip.cornerRadius = BrowserMetrics.PageCard.cornerRadius
+			clip.frame = frame
+			if let clipping = ancestors.last(where: { ($0.masksToBounds || $0.mask != nil) && !$0.bounds.isEmpty }) {
+				let clipped: CGRect = clipping.convert(clipping.bounds, to: space).intersection(frame)
+				if !clipped.isNull, !clipped.isEmpty { clip.frame = clipped }
 
 				// SwiftUI's clip shapes are masks, which don't say their radius: a page's card's.
-				clip.cornerRadius = clipping.cornerRadius > 0 ? clipping.cornerRadius : BrowserMetrics.PageCard.cornerRadius
-			} else {
-				clip.frame = fallbackClip ?? frame
-				clip.cornerRadius = BrowserMetrics.PageCard.cornerRadius
+				if clipping.cornerRadius > 0 { clip.cornerRadius = clipping.cornerRadius }
 			}
 			if let filters = ancestors.last(where: { !($0.filters ?? []).isEmpty })?.filters {
 				clip.filters = filters
@@ -745,14 +883,6 @@ internal enum MainLayerMirror {
 	}
 }
 
-extension NSColor {
-	fileprivate func resolvedCGColor(in appearance: NSAppearance) -> CGColor {
-		var color: CGColor = cgColor
-		appearance.performAsCurrentDrawingAppearance { color = self.cgColor }
-		return color
-	}
-}
-
 // MARK: - SwiftUI
 
 /// Over the page card while a space transition is on: the window's background behind the page
@@ -792,6 +922,7 @@ private struct MainSpaceTransitionLayers: NSViewRepresentable {
 		_ view: MainSpaceTransitionView,
 		context: Context
 	) {
+		view.environment = context.environment
 		if transition.view !== view { transition.view = view }
 	}
 
@@ -837,15 +968,15 @@ public enum MainSpaceTransitionProbe {
 		style: SpaceTransitionStyle,
 		from: UUID,
 		to: UUID,
-		card: CGRect,
+		cardSize: CGSize,
 		pages: [CGRect]
 	) {
 		records.append(.init(
 			style: style,
 			from: from,
 			to: to,
-			cardSize: card.size,
-			outgoingPages: pages.map { $0.offsetBy(dx: -card.minX, dy: -card.minY) },
+			cardSize: cardSize,
+			outgoingPages: pages,
 			incomingDrawn: false,
 			shownFrames: 0,
 			landings: 0,
