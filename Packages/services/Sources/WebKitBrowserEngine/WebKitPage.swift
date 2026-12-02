@@ -3,7 +3,7 @@ import BrowserCore
 import WebKit
 
 /// One tab's page in WebKit (DEV-877): a `WKWebView` in its profile's data store, with Safari's
-/// user agent, WebKit's element full screen and WebKit's own Picture in Picture.
+/// user agent, Arx's page full screen in the tab's window (#3) and WebKit's own Picture in Picture.
 @MainActor
 public final class WebKitPage: NSObject {
 	public let tabID: Tab.ID
@@ -153,6 +153,16 @@ public final class WebKitPage: NSObject {
 	/// Hears each change to `media`.
 	internal var onMedia: (@MainActor (WebKitPageMedia?) -> Void)?
 
+	/// Whether the page shows an element in Arx's page full screen (#3), which fills the tab's
+	/// window rather than WebKit's own full-screen window.
+	public internal(set) var isInPageFullScreen: Bool = false
+
+	/// Hears the page enter and leave Arx's page full screen.
+	internal var onFullScreen: (@MainActor (Bool) -> Void)?
+
+	/// WebKit's own full-screen window gave the web view back (#4).
+	internal var onNativeFullScreenEnded: (@MainActor () -> Void)?
+
 	/// A link for another app (`mailto:`, `slack://`, …) the page asked to follow: the router
 	/// offers it to the app's App Links prompt, as a Chromium page's. Nothing follows it here.
 	internal var onExternalLink: (@MainActor (WebKitExternalLinkRequest) -> Void)?
@@ -233,6 +243,7 @@ public final class WebKitPage: NSObject {
 		watchTypedInput()
 		watchFrames()
 		watchMedia()
+		watchFullScreen()
 		watchSiteAccess()
 		observe()
 	}
@@ -348,9 +359,11 @@ public final class WebKitPage: NSObject {
 		webView.go(to: item)
 	}
 
-	/// Leaves the page's element full screen, as Escape would (DEV-949). Nothing happens when
-	/// the page isn't in full screen.
+	/// Leaves the page's element full screen, as Escape would (DEV-949): Arx's own (#3), or
+	/// WebKit's, which a video's native controls can still open. Nothing happens when the page
+	/// isn't in full screen.
 	public func exitFullScreen() {
+		leavePageFullScreen()
 		guard webView.fullscreenState != .notInFullscreen else { return }
 
 		webView.closeAllMediaPresentations {}
@@ -362,7 +375,7 @@ public final class WebKitPage: NSObject {
 		guard let pageMenu = pageMenu?() else { return }
 
 		var exitFullScreen: (@MainActor () -> Void)?
-		if webView.fullscreenState != .notInFullscreen {
+		if isInPageFullScreen || webView.fullscreenState != .notInFullscreen {
 			exitFullScreen = { [weak self] in self?.exitFullScreen() }
 		}
 		pageMenu.adjust(menu, for: tabID, exitFullScreen: exitFullScreen)
@@ -379,6 +392,7 @@ public final class WebKitPage: NSObject {
 		stopWatchingTypedInput()
 		stopWatchingFrames()
 		stopWatchingMedia()
+		stopWatchingFullScreen()
 		stopWatchingSiteAccess()
 		webView.stopLoading()
 		webView.navigationDelegate = nil
@@ -420,6 +434,7 @@ public final class WebKitPage: NSObject {
 			// DEV-1101: Match site follows the page's colors.
 			webView.observe(\.themeColor) { [weak self] _, _ in self?.changed() },
 			webView.observe(\.underPageBackgroundColor) { [weak self] _, _ in self?.changed() },
+			webView.observe(\.fullscreenState) { [weak self] _, _ in self?.nativeFullScreenChanged() },
 		]
 	}
 
@@ -654,6 +669,7 @@ extension WebKitPage: WKNavigationDelegate {
 		applyDarkPages()
 		didCommitDocument()
 		mediaDocumentCommitted()
+		fullScreenDocumentCommitted()
 		siteAccessDocumentCommitted()
 
 		// The committed document opens windows as its own site's pop-ups setting says (DEV-1362),
@@ -680,6 +696,7 @@ extension WebKitPage: WKNavigationDelegate {
 	}
 
 	public func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+		fullScreenDocumentCommitted()
 		errorCode = BrowserNavigation.Failure.rendererStoppedCode
 		publish()
 	}

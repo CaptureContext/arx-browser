@@ -47,6 +47,11 @@ public final class PageEngineRouter {
 	/// media sources, as a Chromium page's media session.
 	public var onPageMedia: (@MainActor (Tab.ID, Profile.ID, Bool, WebKitPageMedia?) -> Void)?
 
+	/// A tab's WebKit page entered or left HTML full screen (#3), which fills the tab's window as
+	/// a Chromium page's does (`ChromiumRuntime.onPageFullScreen`). Leaving is reported once
+	/// more when the page closes or another document replaces it.
+	public var onPageFullScreen: (@MainActor (Tab.ID, Bool) -> Void)?
+
 	/// Tabs whose WebKit page last reported media, so its going away is reported once.
 	internal var mediaTabs: Set<Tab.ID> = []
 
@@ -975,6 +980,11 @@ public final class PageEngineRouter {
 		page.onMedia = { [weak self] media in
 			self?.mediaChanged(tab.id, profile: tab.profileID, isPrivate: isPrivate, to: media)
 		}
+		page.onFullScreen = { [weak self] isFullScreen in self?.onPageFullScreen?(tab.id, isFullScreen) }
+
+		// WebKit's own full-screen window, which a video's native controls still open, gives the
+		// view back somewhere of its own; the tab's host takes it again (#4).
+		page.onNativeFullScreenEnded = { [weak self] in self?.mount(tab.id) }
 		page.onShared = { [weak self] shared in self?.showShared(tab.id, from: shared) }
 		page.onSharedAheadCut = { [weak self] in self?.cutAfterLiveRun(tab.id) }
 		connectSitePermissions(page, tab: tab, isPrivate: isPrivate)
@@ -1610,7 +1620,10 @@ public final class PageEngineRouter {
 
 		// Chromium's pages leave this host; the WebKit page fills it.
 		chromiumSurface.detach(host)
-		guard view.superview !== host else { return }
+
+		// WebKit's own full-screen window holds the view until it ends: taking it back here
+		// left that window black and the video playing in the tab (#3). Its end mounts it again.
+		guard view.superview !== host, view.fullscreenState == .notInFullscreen else { return }
 		view.frame = host.bounds
 		view.autoresizingMask = [.width, .height]
 		host.addSubview(view)

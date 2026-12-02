@@ -280,6 +280,60 @@ internal struct PageFullScreenTests {
 		#expect(state.pageFullScreenWindow(showing: tab.id) == nil)
 	}
 
+	/// A page in either pane of a Split View fills the whole window (#3), and the pane gets it back
+	/// afterwards: the other pane's page is laid out underneath, as the sidebar is.
+	@Test
+	internal func aSplitViewPaneFillsItsWindow() async throws {
+		var state = fixture()
+		let second = state.workspace.tabs[1]
+		state.main.viewer.panes.append(.init(id: UUID(91), item: .init(tab: second)))
+		#expect(state.pageFullScreenWindow(showing: second.id) == state.main.id)
+
+		let exits = LockIsolated<[BrowserCore.Tab.ID]>([])
+		let store = makeStore(state, exits: exits)
+		await store.send(.event(.pageFullScreenChanged(second.id, true))) {
+			$0.pageFullScreen = .init(tabID: second.id, windowID: state.main.id)
+		}
+		await store.send(.event(.pageFullScreenChanged(second.id, false))) {
+			$0.pageFullScreen = nil
+		}
+		await store.finish()
+		expectNoDifference(exits.value, [])
+	}
+
+	/// Closing the tab that fills the screen ends it, and the page is told to leave.
+	@Test
+	internal func closingTheTabEndsIt() async throws {
+		var state = fixture()
+		let tab = state.workspace.tabs[0].id
+		state.pageFullScreen = .init(tabID: tab, windowID: state.main.id)
+		let exits = LockIsolated<[BrowserCore.Tab.ID]>([])
+		let store = makeStore(state, exits: exits)
+
+		await store.send(.main(.ui(.closeTab)))
+		await store.skipReceivedActions()
+		await store.finish()
+		#expect(store.state.pageFullScreen == nil)
+		expectNoDifference(exits.value, [tab])
+	}
+
+	/// Another space in the window shows another page, which ends it.
+	@Test
+	internal func anotherSpaceEndsIt() async throws {
+		var state = fixture()
+		let tab = state.workspace.tabs[0].id
+		state.pageFullScreen = .init(tabID: tab, windowID: state.main.id)
+		let exits = LockIsolated<[BrowserCore.Tab.ID]>([])
+		let store = makeStore(state, exits: exits)
+
+		let other = try #require(state.workspace.spaces.first { $0.id != state.workspace.spaces[0].id })
+		await store.send(.main(.sidebar(.ui(.spaceSelected(other.id)))))
+		await store.skipReceivedActions()
+		await store.finish()
+		#expect(store.state.pageFullScreen == nil)
+		expectNoDifference(exits.value, [tab])
+	}
+
 	// MARK: - Fixture
 
 	/// The main window showing the first of two tabs in its space.

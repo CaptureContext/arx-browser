@@ -1003,6 +1003,12 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 		engine.onPageFullScreen = { [weak store] tabID, isFullScreen in
 			store?.send(.event(.pageFullScreenChanged(tabID, isFullScreen)))
 		}
+
+		// A WebKit page's full screen fills the tab's window the same way (#3), instead of
+		// WebKit's own black full-screen window.
+		pageRouter.onPageFullScreen = { [weak store] tabID, isFullScreen in
+			store?.send(.event(.pageFullScreenChanged(tabID, isFullScreen)))
+		}
 		engine.onPagePermissionPrompt = { [weak store] tabID, token in
 			store?.send(.event(.pagePermissionPromptChanged(tabID, token)))
 		}
