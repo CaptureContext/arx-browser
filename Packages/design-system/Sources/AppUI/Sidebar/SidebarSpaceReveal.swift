@@ -330,6 +330,15 @@ extension EnvironmentValues {
 ///
 /// It sets values rather than choosing between two views, so becoming the selected page
 /// rebuilds nothing.
+extension View {
+	/// Draws the content in another space's appearance, worked out over the one the window's
+	/// selected space was applied over, as the sidebar's other spaces' pages are: a space
+	/// transition's card for the space coming in (DEV-1433). Nil leaves the window's.
+	public func spaceAppearance(_ override: AppearanceOverride?) -> some View {
+		modifier(SidebarPageAppearance(override: override))
+	}
+}
+
 internal struct SidebarPageAppearance: ViewModifier {
 	private let override: AppearanceOverride?
 

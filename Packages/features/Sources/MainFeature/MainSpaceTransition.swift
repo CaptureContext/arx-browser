@@ -139,7 +139,7 @@ internal final class MainSpaceTransition {
 			handOffWait?.cancel()
 			if spaces.to != to {
 				self.spaces = (from, to)
-				view.retarget(incomingContent: content(of: to))
+				view.retarget(incomingContent: content(of: to), incomingAppearance: appearance(of: to))
 				incomingSignature = []
 				mirrorIncoming()
 			}
@@ -164,7 +164,8 @@ internal final class MainSpaceTransition {
 		view.begin(
 			stage: stage.stageView,
 			outgoingContent: .of(selectedTab: store.viewer.item.tab?.id, isSplit: store.viewer.isSplit),
-			incomingContent: content(of: to)
+			incomingContent: content(of: to),
+			incomingAppearance: appearance(of: to)
 		)
 		#if DEBUG
 		MainSpaceTransitionProbe.began(style: style, from: from, to: to, cardSize: view.cardFrame.size, pages: view.outgoingPages)
@@ -183,6 +184,12 @@ internal final class MainSpaceTransition {
 	/// when it has no tab selected. A Split View's panes aren't staged, so it shows a blank card.
 	private func content(of space: UUID) -> MainSpaceTransitionCardContent {
 		.of(selectedTab: store.sidebar.organization.spaces[id: .init(rawValue: space)]?.selectedTabID, isSplit: false)
+	}
+
+	/// The appearance of the space coming in, which its card draws in: the window's environment
+	/// has the selected space's.
+	private func appearance(of space: UUID) -> AppearanceOverride? {
+		store.sidebar.organization.appearance(ofSpace: .init(rawValue: space))
 	}
 
 	/// The page the stage holds, when it's the selected tab of the space coming in.
@@ -407,7 +414,8 @@ internal final class MainSpaceTransitionView: NSView {
 	internal func begin(
 		stage: NSView?,
 		outgoingContent: MainSpaceTransitionCardContent,
-		incomingContent: MainSpaceTransitionCardContent
+		incomingContent: MainSpaceTransitionCardContent,
+		incomingAppearance: AppearanceOverride?
 	) {
 		guard let layer, let root = window?.contentView?.layer else { return }
 		if let stage {
@@ -420,7 +428,7 @@ internal final class MainSpaceTransitionView: NSView {
 			layer.opacity = 1
 			layer.removeAnimation(forKey: Self.fadeKey)
 			outgoing.prepare(in: cardRect, content: outgoingContent, environment: environment)
-			incoming.prepare(in: cardRect, content: incomingContent, environment: environment)
+			incoming.prepare(in: cardRect, content: incomingContent, appearance: incomingAppearance, environment: environment)
 			outgoing.isHidden = false
 			incoming.isHidden = false
 			outgoing.place(.resting)
@@ -438,9 +446,12 @@ internal final class MainSpaceTransitionView: NSView {
 	}
 
 	/// The space coming in changed: its card starts over with `content`.
-	internal func retarget(incomingContent: MainSpaceTransitionCardContent) {
+	internal func retarget(
+		incomingContent: MainSpaceTransitionCardContent,
+		incomingAppearance: AppearanceOverride?
+	) {
 		withoutActions {
-			incoming.prepare(in: cardRect, content: incomingContent, environment: environment)
+			incoming.prepare(in: cardRect, content: incomingContent, appearance: incomingAppearance, environment: environment)
 			incoming.setMirrors([])
 		}
 	}
@@ -575,9 +586,12 @@ internal final class MainSpaceTransitionCardView: NSView {
 
 	internal override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
+	/// - Parameter appearance: The card's space's appearance, when it isn't the selected one's,
+	///   which the window's environment already has.
 	internal func prepare(
 		in rect: CGRect,
 		content: MainSpaceTransitionCardContent,
+		appearance: AppearanceOverride? = nil,
 		environment: EnvironmentValues
 	) {
 		layer?.removeAnimation(forKey: Self.playKey)
@@ -589,6 +603,7 @@ internal final class MainSpaceTransitionCardView: NSView {
 		centre = convertToLayer(.init(x: rect.midX, y: rect.midY))
 		host.rootView = AnyView(
 			MainSpaceTransitionCard(content: content)
+				.spaceAppearance(appearance)
 				.transformEnvironment(\.self) { $0 = environment }
 		)
 		host.layoutSubtreeIfNeeded()
