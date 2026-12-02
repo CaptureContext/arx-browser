@@ -208,6 +208,59 @@ internal struct PageEngineRouterTests {
 		#expect(view.superview == nil)
 	}
 
+	/// DEV-1433, 3 Dec 2026: a WebKit page coming in with a space transition was blank, as only
+	/// Chromium pages were staged. It's staged now, drawing in the window out of sight, counts as
+	/// not visible for capture there, and a host takes it from the stage.
+	@Test
+	internal func aWebKitPageIsStagedAndAHostTakesIt() async throws {
+		let fixture = RouterFixture()
+		let netflix = tab("https://www.netflix.com")
+		try await fixture.client.open(netflix)
+		let stage = Self.windowHost()
+
+		fixture.router.surface.stage(netflix.id, stage.host)
+		let view = try #require(fixture.router.pages.page(netflix.id)?.webView)
+		let page = try #require(fixture.router.pages.page(netflix.id))
+		#expect(view.superview === stage.host)
+		#expect(!fixture.router.isVisibleForCapture(netflix.id, page))
+
+		// The window's host takes it from the stage, in the same window.
+		let host = NSView(frame: stage.host.bounds)
+		stage.window.contentView?.addSubview(host)
+		fixture.router.surface.attach(netflix.id, host)
+		#expect(view.superview === host)
+		fixture.router.surface.stage(nil, stage.host)
+		#expect(view.superview === host)
+	}
+
+	/// Codex review: staged again before it left, a page is drawn in front of the one staged
+	/// meanwhile, which is on its way off; neither counts as visible for capture there.
+	@Test
+	internal func aPageStagedAgainComesToTheFront() async throws {
+		let fixture = RouterFixture()
+		let first = tab("https://www.netflix.com")
+		let second = tab("https://www.netflix.com/browse")
+		try await fixture.client.open(first)
+		try await fixture.client.open(second)
+		let stage = Self.windowHost()
+
+		fixture.router.surface.stage(first.id, stage.host)
+		fixture.router.surface.stage(second.id, stage.host)
+		fixture.router.surface.stage(first.id, stage.host)
+		let firstView = try #require(fixture.router.pages.page(first.id)?.webView)
+		let secondView = try #require(fixture.router.pages.page(second.id)?.webView)
+		#expect(firstView.superview === stage.host)
+		#expect((firstView.layer?.zPosition ?? 0) > (secondView.layer?.zPosition ?? 0))
+		for id in [first.id, second.id] {
+			let page = try #require(fixture.router.pages.page(id))
+			#expect(!fixture.router.isVisibleForCapture(id, page))
+		}
+
+		// Codex review: a page leaving the stage for any other, a Chromium page's too, goes behind.
+		fixture.router.surface.stage(nil, stage.host)
+		#expect((firstView.layer?.zPosition ?? 0) < 0)
+	}
+
 	@Test
 	internal func aWebKitPageShownInOneWindowStaysThereWhenAnotherAttachesIt() async throws {
 		let fixture = RouterFixture()

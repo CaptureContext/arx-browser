@@ -401,6 +401,11 @@ internal final class ChromiumMediaAdapter {
 		}
 	}
 
+	/// Whether a tab shows its media in Picture in Picture, whose window holds its page's video.
+	internal func isInPictureInPicture(tabID: Tab.ID) -> Bool {
+		snapshot.sources.contains { $0.id.tabID == tabID && $0.isInPictureInPicture }
+	}
+
 	internal func activate(_ activation: ChromiumMediaActivation) {
 		guard
 			let owner = owners[activation.page],

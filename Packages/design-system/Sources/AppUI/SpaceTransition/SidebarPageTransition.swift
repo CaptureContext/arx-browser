@@ -195,13 +195,16 @@ private struct PageAreaMotionClip: ViewModifier {
 	}
 }
 
-/// A shape, or, freed, a rectangle far past its bounds.
+/// A shape, or, freed, a rounded rectangle far past its bounds. Freed or not it's a rounded path,
+/// so SwiftUI clips with the same kind of mask either way and moves no page view between layers
+/// when it changes (a plain rectangle may be clipped another way).
 private struct FreeingShape: Shape {
 	let shape: AnyShape
 	let isFree: Bool
 
 	func path(in rect: CGRect) -> Path {
-		isFree ? Path(rect.insetBy(dx: -100_000, dy: -100_000)) : shape.path(in: rect)
+		guard isFree else { return shape.path(in: rect) }
+		return Path(roundedRect: rect.insetBy(dx: -100_000, dy: -100_000), cornerRadius: 1, style: .continuous)
 	}
 }
 

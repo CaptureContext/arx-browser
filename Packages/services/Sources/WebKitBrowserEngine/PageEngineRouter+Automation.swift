@@ -346,7 +346,7 @@ extension PageEngineRouter {
 						sessionRevision: request.revision,
 						documentRevision: request.documentRevision
 					),
-					page.isVisibleForAutomationCapture || request.offscreen
+					isVisibleForCapture(request.tabID, page) || request.offscreen
 				else { return nil }
 
 				return page
