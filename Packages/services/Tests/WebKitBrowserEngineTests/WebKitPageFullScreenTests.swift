@@ -23,6 +23,7 @@ internal struct WebKitPageFullScreenTests {
 	<iframe id="frame" allowfullscreen srcdoc="<p id='inner'>Inner</p>"></iframe>
 	<iframe id="closed" srcdoc="<p id='inner'>Closed</p>"></iframe>
 	<iframe id="none" allow="fullscreen 'none'" allowfullscreen srcdoc="<p id='inner'>None</p>"></iframe>
+	<iframe id="elsewhere" allow="fullscreen https://other.example" srcdoc="<p id='inner'>Elsewhere</p>"></iframe>
 	<script>
 	window.changes = [];
 	document.addEventListener('fullscreenchange', () => {
@@ -225,7 +226,64 @@ internal struct WebKitPageFullScreenTests {
 		}
 		""", in: page) as? String
 		#expect(none == "TypeError|null")
+
+		// Nor one whose `allow` names only another origin. Its own script can't skip the check by
+		// asking the parent directly: the parent checks the asking frame's origin.
+		let elsewhere = try await run("""
+		const frame = document.getElementById('elsewhere');
+		frame.contentWindow.eval("parent.postMessage({ __arxFullScreen: 'request' }, '*')");
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		return String(document.fullscreenElement);
+		""", in: page) as? String
+		#expect(elsewhere == "null")
 		#expect(!page.isInPageFullScreen)
+	}
+
+	/// A page whose CSP forbids inline styles still lays the element over the page.
+	@Test
+	internal func aPageThatForbidsInlineStylesStillFillsTheView() async throws {
+		let strict = """
+		<meta http-equiv="Content-Security-Policy" content="style-src 'none'">
+		<title>Strict</title>
+		<div id="player">Player</div>
+		"""
+		let (page, server, _) = try await loadedPage(["/": strict])
+		defer {
+			page.close()
+			server.stop()
+		}
+
+		let shown = try await run("""
+		const player = document.getElementById('player');
+		await player.requestFullscreen();
+		const box = player.getBoundingClientRect();
+		return [getComputedStyle(player).position, String(box.width === window.innerWidth)].join('|');
+		""", in: page) as? String
+		#expect(shown == "fixed|true")
+		try await wait { page.isInPageFullScreen }
+	}
+
+	/// An element in a shadow root that's taken out of it leaves full screen.
+	@Test
+	internal func anElementLeavingItsShadowRootLeaves() async throws {
+		let (page, server, _) = try await loadedPage()
+		defer {
+			page.close()
+			server.stop()
+		}
+
+		try await run("""
+		const host = document.createElement('div');
+		document.body.append(host);
+		const root = host.attachShadow({ mode: 'closed' });
+		const player = document.createElement('div');
+		root.append(player);
+		window.shadowPlayer = player;
+		await player.requestFullscreen();
+		""", in: page)
+		try await wait { page.isInPageFullScreen }
+		try await run("window.shadowPlayer.remove();", in: page)
+		try await wait { !page.isInPageFullScreen }
 	}
 
 	/// A child frame that loads another document while it fills the screen leaves it: the new

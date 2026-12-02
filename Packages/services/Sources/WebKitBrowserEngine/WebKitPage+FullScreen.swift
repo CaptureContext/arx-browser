@@ -187,30 +187,34 @@ internal enum WebKitPageFullScreenScript {
 		let pending = null;
 		let marked = [];
 		let styles = [];
+		let roots = [];
 		const parentOf = (node) => {
 			if (node.parentElement) return node.parentElement;
 			const root = node.getRootNode();
 			return window.ShadowRoot && root instanceof ShadowRoot ? root.host : null;
 		};
 		const mark = (element) => {
-			const roots = new Set([document]);
+			const found = new Set([document]);
 			element.setAttribute(elementMark, '');
 			if (!(element instanceof HTMLVideoElement)) {
 				const background = getComputedStyle(element).backgroundColor;
 				if (background === 'transparent' || background === 'rgba(0, 0, 0, 0)') element.setAttribute(backdropMark, '');
 			}
-			roots.add(element.getRootNode());
+			found.add(element.getRootNode());
 			marked = [element];
 			for (let node = parentOf(element); node; node = parentOf(node)) {
 				node.setAttribute(pathMark, '');
-				roots.add(node.getRootNode());
+				found.add(node.getRootNode());
 				marked.push(node);
 			}
+			roots = [...found];
+
+			// A constructed sheet, which a page's CSP for inline styles doesn't block.
 			for (const root of roots) {
-				const style = document.createElement('style');
-				style.textContent = css + pageRules(root);
-				(root === document ? (document.head || document.documentElement) : root).appendChild(style);
-				styles.push(style);
+				const sheet = new CSSStyleSheet();
+				try { sheet.replaceSync(css + pageRules(root)); } catch { sheet.replaceSync(css); }
+				root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
+				styles.push({ root, sheet });
 			}
 		};
 		// The page's own `:fullscreen` and `:-webkit-full-screen` rules, from the style sheets it can
@@ -221,11 +225,13 @@ internal enum WebKitPageFullScreenScript {
 			if (kind === 'controls-hidden') return ':not(*)';
 			return kind ? `[${pathMark}]` : `[${elementMark}]`;
 		});
+		const adopted = new WeakSet();
 		const pageRules = (root) => {
 			const sheets = [...(root.styleSheets || []), ...(root.adoptedStyleSheets || [])];
 			let text = '';
 			for (const sheet of sheets) {
 				if (styles.some((style) => style.sheet === sheet)) continue;
+				if (adopted.has(sheet)) continue;
 				let rules;
 				try { rules = sheet.cssRules; } catch { continue; }
 				for (const rule of rules || []) {
@@ -241,9 +247,13 @@ internal enum WebKitPageFullScreenScript {
 				node.removeAttribute(pathMark);
 				node.removeAttribute(backdropMark);
 			}
-			for (const style of styles) style.remove();
+			for (const { root, sheet } of styles) {
+				root.adoptedStyleSheets = root.adoptedStyleSheets.filter((each) => each !== sheet);
+				adopted.add(sheet);
+			}
 			marked = [];
 			styles = [];
+			roots = [];
 		};
 		const fire = (element) => {
 			const target = element.isConnected ? element : document;
@@ -276,7 +286,7 @@ internal enum WebKitPageFullScreenScript {
 			}
 			current = element;
 			mark(element);
-			removal.observe(document, { childList: true, subtree: true });
+			for (const root of roots) removal.observe(root, { childList: true, subtree: true });
 			if (element instanceof HTMLIFrameElement) element.addEventListener('load', reloaded);
 			fire(element);
 		};
@@ -424,21 +434,39 @@ internal enum WebKitPageFullScreenScript {
 			leave(true, true);
 		}, true);
 
-		// This frame's document goes away: its parent stops showing the frame element.
+		// This frame's document goes away: its parent stops showing the frame element. The main
+		// frame's leaves too, so a document restored from the back/forward cache isn't left laid
+		// out for a full screen Arx already ended.
 		window.addEventListener('pagehide', () => {
-			if (!isTop && current) leave(true, false);
+			if (current) leave(!isTop, true);
 		});
 
 		// Arx left: the page hears it as after Escape.
 		document.addEventListener('\(leaveEvent)', () => leave(false, true), true);
 
-		// The frame's `allow` names full screen for anyone but `'none'`, or it has `allowfullscreen`.
-		const frameAllows = (frame) => {
+		// Whether the frame's `allow` lets `origin` take full screen: its `fullscreen` allowlist
+		// (`'src'` when it names none, `*`, `'self'`, `'src'` or origins), or, without one,
+		// `allowfullscreen`, which allows any origin.
+		const originOf = (address) => {
+			try { return new URL(address, document.baseURI).origin; } catch { return null; }
+		};
+		const frameAllows = (frame, origin) => {
 			const directive = (frame.getAttribute('allow') || '').split(';')
 				.map((part) => part.trim().split(/\\s+/))
 				.find((tokens) => tokens[0]?.toLowerCase() === 'fullscreen');
-			if (directive) return !directive.slice(1).some((token) => token.toLowerCase() === "'none'");
-			return frame.hasAttribute('allowfullscreen') || frame.hasAttribute('webkitallowfullscreen');
+			if (!directive) return frame.hasAttribute('allowfullscreen') || frame.hasAttribute('webkitallowfullscreen');
+			const source = frame.hasAttribute('srcdoc') || !frame.getAttribute('src')
+				? location.origin
+				: originOf(frame.getAttribute('src'));
+			const allowlist = directive.length > 1 ? directive.slice(1) : ["'src'"];
+			return allowlist.some((token) => {
+				const value = token.toLowerCase();
+				if (value === '*') return true;
+				if (value === "'self'") return origin === location.origin;
+				if (value === "'src'") return origin === source;
+				if (value === "'none'") return false;
+				return originOf(token) === origin;
+			});
 		};
 
 		window.addEventListener('message', (event) => {
@@ -463,7 +491,7 @@ internal enum WebKitPageFullScreenScript {
 				.find((each) => each.contentWindow === event.source);
 			if (!frame) return;
 			if (kind === 'request') {
-				const allowed = frameAllows(frame);
+				const allowed = frameAllows(frame, event.origin);
 				if (!allowed) return tell(event.source, 'denied');
 				show(frame, (shownHere) => tell(event.source, shownHere ? 'entered' : 'denied'));
 			} else if (kind === 'exit' && current === frame) {
