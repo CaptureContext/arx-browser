@@ -233,6 +233,30 @@ internal struct PageEngineRouterTests {
 		#expect(view.superview === host)
 	}
 
+	/// Codex review: staged again before it left, a page is drawn in front of the one staged
+	/// meanwhile, which is on its way off; neither counts as visible for capture there.
+	@Test
+	internal func aPageStagedAgainComesToTheFront() async throws {
+		let fixture = RouterFixture()
+		let first = tab("https://www.netflix.com")
+		let second = tab("https://www.netflix.com/browse")
+		try await fixture.client.open(first)
+		try await fixture.client.open(second)
+		let stage = Self.windowHost()
+
+		fixture.router.surface.stage(first.id, stage.host)
+		fixture.router.surface.stage(second.id, stage.host)
+		fixture.router.surface.stage(first.id, stage.host)
+		let firstView = try #require(fixture.router.pages.page(first.id)?.webView)
+		let secondView = try #require(fixture.router.pages.page(second.id)?.webView)
+		#expect(firstView.superview === stage.host)
+		#expect((firstView.layer?.zPosition ?? 0) > (secondView.layer?.zPosition ?? 0))
+		for id in [first.id, second.id] {
+			let page = try #require(fixture.router.pages.page(id))
+			#expect(!fixture.router.isVisibleForCapture(id, page))
+		}
+	}
+
 	@Test
 	internal func aWebKitPageShownInOneWindowStaysThereWhenAnotherAttachesIt() async throws {
 		let fixture = RouterFixture()

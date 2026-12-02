@@ -124,6 +124,10 @@ public final class PageEngineRouter {
 
 	/// The WebKit page kept drawing on a stage (`stageWebKit`).
 	private var stagedWebKit: (id: Tab.ID, stage: WeakView)?
+
+	/// Every stage a WebKit page was put on: a page on one, staged or on its way off, draws out
+	/// of sight.
+	private var stageViews: [WeakView] = []
 	private var observers: [Tab.ID: [UUID: AsyncStream<BrowserNavigation>.Continuation]] = [:]
 	private var forwarders: [Tab.ID: Task<Void, Never>] = [:]
 	private var changeObservers: [UUID: AsyncStream<PageEngineChange>.Continuation] = [:]
@@ -1626,6 +1630,9 @@ public final class PageEngineRouter {
 		// WebKit's own full-screen window holds the view until it ends: taking it back here
 		// left that window black and the video playing in the tab (#3). Its end mounts it again.
 		guard view.superview !== host, view.fullscreenState == .notInFullscreen else { return }
+
+		// A page taken from the stage, where it was drawn in front.
+		view.layer?.zPosition = 0
 		view.frame = host.bounds
 		view.autoresizingMask = [.width, .height]
 		host.addSubview(view)
@@ -1638,9 +1645,8 @@ public final class PageEngineRouter {
 		_ id: Tab.ID,
 		_ page: WebKitPage
 	) -> Bool {
-		guard page.isVisibleForAutomationCapture else { return false }
-		guard let staged = stagedWebKit, staged.id == id else { return true }
-		return page.webView.superview !== staged.stage.view
+		guard page.isVisibleForAutomationCapture, let superview = page.webView.superview else { return false }
+		return !stageViews.contains { $0.view === superview }
 	}
 
 	/// Keeps a WebKit page that's about to be shown drawing on the stage, as Chromium's are: a
@@ -1673,10 +1679,16 @@ public final class PageEngineRouter {
 		else { return }
 
 		stagedWebKit = (id, WeakView(stage))
+		stageViews.removeAll { $0.view == nil }
+		if !stageViews.contains(where: { $0.view === stage }) { stageViews.append(WeakView(stage)) }
+
+		// In front of a page still on its way off the stage, without moving either view.
+		for page in stage.subviews { page.layer?.zPosition = page === view ? 1 : 0 }
 		guard view.superview !== stage else { return }
 		view.frame = stage.bounds
 		view.autoresizingMask = [.width, .height]
 		stage.addSubview(view)
+		view.layer?.zPosition = 1
 	}
 
 	private func detach(_ host: NSView) {
