@@ -106,8 +106,8 @@ internal struct SpaceTransitionMathTests {
 	@Test
 	internal func scrollSlidesSideBySide() {
 		let cards = SpaceTransitionLayout.cards(style: .scroll, progress: 0.25, direction: 1, width: 1000)
-		#expect(cards.outgoing == .init(translation: -0.25 * 1016, scale: 1, dim: 0))
-		#expect(cards.incoming == .init(translation: 0.75 * 1016, scale: 1, dim: 0))
+		#expect(cards.outgoing == .init(translation: -0.25 * 1016, scale: 1, dim: 0.25 * 0.25))
+		#expect(cards.incoming == .init(translation: 0.75 * 1016, scale: 1, dim: 0.25 * 0.75))
 	}
 
 	/// Lightweight's page areas all have the same size at a moment, with a constant gap.
@@ -130,30 +130,19 @@ internal struct SpaceTransitionMathTests {
 		#expect(CATransform3DEqualToTransform(SpaceTransitionCard.resting.transform(about: CGPoint(x: 9, y: 9)), CATransform3DIdentity))
 	}
 
-	/// 3 Dec 2026, Max: the page card is darker as the page area sets out and as at rest once the
-	/// page coming in has arrived.
-	@Test
-	internal func theCardsDarknessFadesAsThePageArrives() {
-		#expect(SpaceTransitionLayout.darkness(progress: 0) == SpaceTransitionLayout.arrivalDarkness)
-		#expect(SpaceTransitionLayout.darkness(progress: 0.5) == SpaceTransitionLayout.arrivalDarkness / 2)
-		#expect(SpaceTransitionLayout.darkness(progress: 1) == 0)
-		#expect(SpaceTransitionLayout.darkness(progress: 1.04) == 0)
-	}
-
-	/// The darkness is set on its layers directly, and a landing's handed over as one animation.
-	@MainActor
-	@Test
-	internal func theDarknessIsSetOnItsLayers() {
-		let motion = BrowserPageAreaMotion()
-		let layer = CALayer()
-		motion.register(darkness: layer)
-		motion.showDarkness(0.2)
-		#expect(abs(layer.opacity - 0.2) < 0.0001)
-		motion.playDarkness([0.25, 0.1, 0], duration: 0.3)
-		#expect(layer.opacity == 0)
-		#expect(layer.animation(forKey: "spaceTransitionDarkness") != nil)
-		motion.showDarkness(0)
-		#expect(layer.animation(forKey: "spaceTransitionDarkness") == nil)
+	/// 3 Dec 2026, Max: a page area leaves and arrives as it looks at rest, darkening only as it
+	/// moves away from the middle, the same both ways. Starting dark was the jump he saw.
+	@Test(arguments: [SpaceTransitionStyle.scroll, .lightweight, .magnetic])
+	internal func aPageAreaDarkensOnlyAwayFromTheMiddle(style: SpaceTransitionStyle) {
+		for direction: CGFloat in [1, -1] {
+			let start = SpaceTransitionLayout.cards(style: style, progress: 0, direction: direction, width: 1000)
+			#expect(start.outgoing.dim == 0)
+			let middle = SpaceTransitionLayout.cards(style: style, progress: 0.5, direction: direction, width: 1000)
+			#expect(middle.outgoing.dim > 0)
+			#expect(abs(middle.outgoing.dim - middle.incoming.dim) < 1e-9)
+			let end = SpaceTransitionLayout.cards(style: style, progress: 1, direction: direction, width: 1000)
+			#expect(end.incoming.dim == 0)
+		}
 	}
 
 	@Test

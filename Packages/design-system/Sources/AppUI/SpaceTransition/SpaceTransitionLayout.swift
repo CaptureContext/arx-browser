@@ -48,17 +48,11 @@ public enum SpaceTransitionLayout {
 	/// The space between two page areas in Scroll: the margin each keeps from the window's edge.
 	public static let scrollGap: CGFloat = 2 * BrowserMetrics.PageCard.inset
 
-	/// How much darker than at rest the page card's ground is as the page area sets out, black's
-	/// opacity over the empty state's ground (3 Dec 2026, Max: "additional darkness could be
-	/// applied and progressively removed as view goes in").
-	public static let arrivalDarkness: CGFloat = 0.25
-
-	/// The page card's extra darkness with the transition `progress` of the way: all of it as the
-	/// page area leaving covers the card, none once the one coming in has arrived, so the card is
-	/// as at rest when the page area lands.
-	public static func darkness(progress: CGFloat) -> CGFloat {
-		arrivalDarkness * (1 - min(max(progress, 0), 1))
-	}
+	/// How dark a page area one full step from the middle is in Scroll, black's opacity over it
+	/// (3 Dec 2026, Max: "additional darkness could be applied and progressively removed as view
+	/// goes in"). In the middle it's none, so a page area leaves and arrives as it looks at rest,
+	/// darkening as it goes and lightening as it comes, the same both ways.
+	public static let scrollDarkness: CGFloat = 0.25
 
 	/// The page area at `offset` steps from the middle, with the transition `progress` of the way
 	/// from the page area at 0 (`0`) to its neighbour (`1` or `-1`), each `width` points wide.
@@ -73,7 +67,11 @@ public enum SpaceTransitionLayout {
 			return offset == 0 ? .resting : .init(translation: offset * (width + scrollGap), scale: 1, dim: 0)
 
 		case .scroll:
-			return .init(translation: offset * (width + scrollGap), scale: 1, dim: 0)
+			return .init(
+				translation: offset * (width + scrollGap),
+				scale: 1,
+				dim: scrollDarkness * min(abs(offset), 1)
+			)
 
 		case .lightweight:
 			// The gap stays the same: at rest the next page area is one gap past the edge.

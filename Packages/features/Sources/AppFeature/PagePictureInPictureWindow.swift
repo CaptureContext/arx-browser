@@ -577,7 +577,10 @@ internal struct PagePictureInPictureDragArea: NSViewRepresentable {
 	}
 }
 
-/// What a tab shows while its page floats in Page PiP (DEV-950).
+/// What a tab shows while its page floats in Page PiP (DEV-950), on the empty page's see-through
+/// card: the same ground, hairline and corners in light, dark and every space's tint, without the
+/// empty page's motes (3 Dec 2026, Max: "it should match empty state, but without our metal
+/// shader").
 internal struct PagePictureInPicturePlaceholder: View {
 	internal let onBackToTab: () -> Void
 
@@ -594,7 +597,7 @@ internal struct PagePictureInPicturePlaceholder: View {
 				.buttonStyle(.arxRaised(size: .regular))
 		}
 		.frame(maxWidth: .infinity, maxHeight: .infinity)
-		.background(BrowserTheme.page)
+		.preference(key: BrowserPageSeeThroughKey.self, value: true)
 		.accessibilityElement(children: .contain)
 	}
 }

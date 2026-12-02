@@ -127,84 +127,45 @@ extension SpaceTransitionStyle {
 	}
 }
 
-/// A window's page area moving between spaces (DEV-1433), for the page card and what's drawn over
-/// the window that belongs to a page.
+/// A window's page area moving between spaces (DEV-1433), for what's drawn over the window and
+/// belongs to a page, and for the page area's SwiftUI parts.
 ///
-/// The pages' own views move by their layers' transforms, which the render server draws, inside
-/// the page card, which stays where it is with its stroke and its rounded clip. While `isMoving`
-/// the card shows the empty state's ground, see-through, and `PageAreaDarkness` darkens it more,
-/// as far as `darkness` says, fading as the page coming in arrives; what a page view doesn't draw
-/// itself (an empty page, a chat, reading mode) hides (`hiddenWhilePageAreaMoves()`), as the
-/// transition draws it moving. A Peek follows the page area it's over, `outgoing`, each frame
-/// (`followsPageAreaMotion()`), as it follows a pinch. Nothing reads `outgoing` or the darkness on a
-/// frame but the Peek's modifier and the darkness's own layers.
+/// The pages' own views move by their layers' transforms, which the render server draws, so
+/// nothing here changes on a frame but `outgoing`. While `isMoving`, the page card's SwiftUI
+/// parts (its ground, outline, shadow and headers, the empty page) hide and its clip lets go
+/// (`hiddenWhilePageAreaMoves()`, `clipShapeFreeWhilePageAreaMoves(_:)`), so the page itself moves
+/// past the card's place. A Peek follows the page area it's over, `outgoing`, each frame
+/// (`followsPageAreaMotion()`), as it follows a pinch.
 @MainActor
 @Observable
 public final class BrowserPageAreaMotion {
 	public var isMoving: Bool
 
-	/// Where the page area leaving is drawn: read only by what follows it.
+	/// Where the page area the window showed is drawn: read only by what follows it.
 	public var outgoing: SpaceTransitionCard
 
 	/// The page card's centre, from the window content's top-left, which the page area scales about.
 	public var centre: CGPoint
-
-	/// The darkness layers over the page cards' ground, which the transition sets a frame at a
-	/// time, outside SwiftUI.
-	@ObservationIgnored
-	private let darknessLayers: NSHashTable<CALayer> = .weakObjects()
 
 	public init() {
 		self.isMoving = false
 		self.outgoing = .resting
 		self.centre = .zero
 	}
-
-	internal func register(darkness layer: CALayer) {
-		darknessLayers.add(layer)
-	}
-
-	private static let darknessKey: String = "spaceTransitionDarkness"
-
-	/// Sets how dark the page cards' ground is, with implicit animations off.
-	public func showDarkness(_ amount: CGFloat) {
-		CATransaction.begin()
-		CATransaction.setDisableActions(true)
-		for layer in darknessLayers.allObjects {
-			layer.removeAnimation(forKey: Self.darknessKey)
-			layer.opacity = Float(amount)
-		}
-		CATransaction.commit()
-	}
-
-	/// Hands the darkness of a landing to the render server: `amounts` over `duration`, holding the
-	/// last.
-	public func playDarkness(
-		_ amounts: [CGFloat],
-		duration: TimeInterval
-	) {
-		guard let last = amounts.last else { return }
-		let animation = CAKeyframeAnimation(keyPath: "opacity")
-		animation.values = amounts.map { Float($0) }
-		animation.calculationMode = .linear
-		animation.duration = duration
-		animation.fillMode = .both
-		animation.isRemovedOnCompletion = false
-		CATransaction.begin()
-		CATransaction.setDisableActions(true)
-		for layer in darknessLayers.allObjects {
-			layer.opacity = Float(last)
-			layer.add(animation, forKey: Self.darknessKey)
-		}
-		CATransaction.commit()
-	}
 }
 
 extension View {
-	/// Hides what a page view doesn't draw itself while the page area moves between spaces
-	/// (DEV-1433): the transition draws it moving.
+	/// Hides a part of the page card that doesn't move with the page while the page area moves
+	/// between spaces (DEV-1433).
 	public func hiddenWhilePageAreaMoves() -> some View {
 		modifier(PageAreaMotionHiding())
+	}
+
+	/// Clips to `shape`, except while the page area moves between spaces (DEV-1433), when the page
+	/// moves past the card's place. The shape stays: only its path grows, so nothing under it is
+	/// laid out or mounted again.
+	public func clipShapeFreeWhilePageAreaMoves(_ shape: some Shape) -> some View {
+		modifier(PageAreaMotionClip(shape: AnyShape(shape)))
 	}
 
 	/// Moves with the page area the window showed while it moves between spaces (DEV-1433), as a
@@ -223,50 +184,28 @@ private struct PageAreaMotionHiding: ViewModifier {
 	}
 }
 
-/// The extra darkness over a page card's ground while the page area moves between spaces
-/// (DEV-1433): a layer of its own, which the transition darkens and lightens a frame at a time
-/// (`BrowserPageAreaMotion.showDarkness(_:)`), so no frame renders SwiftUI. Place it over the
-/// card's ground, under the page.
-public struct PageAreaDarkness: NSViewRepresentable {
+private struct PageAreaMotionClip: ViewModifier {
+	let shape: AnyShape
+
 	@Environment(\.browserPageAreaMotion)
 	private var motion
 
-	public init() {}
-
-	public func makeNSView(context: Context) -> NSView {
-		let view = PageAreaDarknessView()
-		motion?.register(darkness: view.darkness)
-		return view
-	}
-
-	public func updateNSView(
-		_ view: NSView,
-		context: Context
-	) {
-		guard let view = view as? PageAreaDarknessView else { return }
-		motion?.register(darkness: view.darkness)
+	func body(content: Content) -> some View {
+		content.clipShape(FreeingShape(shape: shape, isFree: motion?.isMoving == true))
 	}
 }
 
-private final class PageAreaDarknessView: NSView {
-	let darkness: CALayer
+/// A shape, or, freed, a rounded rectangle far past its bounds. Freed or not it's a rounded path,
+/// so SwiftUI clips with the same kind of mask either way and moves no page view between layers
+/// when it changes (a plain rectangle may be clipped another way).
+private struct FreeingShape: Shape {
+	let shape: AnyShape
+	let isFree: Bool
 
-	override init(frame: NSRect) {
-		self.darkness = .init()
-		super.init(frame: frame)
-		layer = darkness
-		wantsLayer = true
-		darkness.backgroundColor = .black
-		darkness.opacity = 0
-		setAccessibilityElement(false)
+	func path(in rect: CGRect) -> Path {
+		guard isFree else { return shape.path(in: rect) }
+		return Path(roundedRect: rect.insetBy(dx: -100_000, dy: -100_000), cornerRadius: 1, style: .continuous)
 	}
-
-	@available(*, unavailable)
-	required init?(coder: NSCoder) {
-		fatalError("init(coder:) is unavailable")
-	}
-
-	override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
 private struct PageAreaMotionFollowing: ViewModifier {
