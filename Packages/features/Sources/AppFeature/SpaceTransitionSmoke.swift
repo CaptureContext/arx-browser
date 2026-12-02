@@ -13,9 +13,9 @@ import _ComposableArchitecture
 ///
 /// Two neighbouring spaces each show a fixture page, and a Peek is open over the first one's.
 /// For each of Scroll, Lightweight and Magnetic, chosen in Settings as a person would:
-/// 1. ⌥⌘→ (Next Space) slides to the second space: the page area leaving is drawn from its
-///    pages, the Peek among them and inside the page card, the page coming in is drawn once it
-///    has drawn, and the live page takes over once the window has selected the second space.
+/// 1. ⌥⌘→ (Next Space) slides to the second space: the tab's own page view moves, the Peek over
+///    it follows the same motion, the staged page coming in moves in once it has drawn, and it's
+///    in place when the window selects the second space.
 /// 2. The switcher's slide to the first space (`SidebarSpaceSwitch.select`, what its buttons
 ///    call) comes back the same way, and the Peek is over its tab again.
 /// 3. A trackpad swipe over the sidebar to the second space moves the page area under the
@@ -180,17 +180,14 @@ internal enum SpaceTransitionSmoke {
 		return record
 	}
 
-	/// The Peek was drawn with the page area leaving: a second, smaller page inside the card.
+	/// The tab's own page view moved, and the Peek over it, which isn't hidden, was given the motion
+	/// to follow on every frame (`BrowserPageAreaMotion`).
 	private static func requirePeek(
 		in record: MainSpaceTransitionProbe.Record,
 		style: SpaceTransitionStyle
 	) throws {
-		let card = CGRect(origin: .zero, size: record.cardSize).insetBy(dx: -1, dy: -1)
-		let peek = record.outgoingPages.dropFirst().first {
-			card.contains($0) && $0.width < record.cardSize.width - 2
-		}
-		guard record.outgoingPages.count >= 2, peek != nil
-		else { throw HandCheckSmoke.Failure("\(style): the Peek wasn't drawn over its tab: \(record.outgoingPages)") }
+		guard record.outgoingPages.count == 1, record.followedFrames > 0
+		else { throw HandCheckSmoke.Failure("\(style): the Peek had nothing to follow: \(record)") }
 	}
 
 	// MARK: - Swipe

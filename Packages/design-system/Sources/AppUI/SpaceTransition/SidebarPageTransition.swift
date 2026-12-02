@@ -127,16 +127,102 @@ extension SpaceTransitionStyle {
 	}
 }
 
-/// Whether a window's page area is moving between spaces (DEV-1433), for what's drawn over the
-/// window that belongs to a page: a Peek, which the moving page area draws with its tab, hides
-/// meanwhile, so it doesn't stand still over the page it belongs to.
+/// A window's page area moving between spaces (DEV-1433), for what's drawn over the window and
+/// belongs to a page, and for the page area's SwiftUI parts.
+///
+/// The pages' own views move by their layers' transforms, which the render server draws, so
+/// nothing here changes on a frame but `outgoing`. While `isMoving`, the page card's SwiftUI
+/// parts (its ground, outline, shadow and headers, the empty page) hide and its clip lets go
+/// (`hiddenWhilePageAreaMoves()`, `clipShapeFreeWhilePageAreaMoves(_:)`), so the page itself moves
+/// past the card's place. A Peek follows the page area it's over, `outgoing`, each frame
+/// (`followsPageAreaMotion()`), as it follows a pinch.
 @MainActor
 @Observable
 public final class BrowserPageAreaMotion {
 	public var isMoving: Bool
 
+	/// Where the page area the window showed is drawn: read only by what follows it.
+	public var outgoing: SpaceTransitionCard
+
+	/// The page card's centre, from the window content's top-left, which the page area scales about.
+	public var centre: CGPoint
+
 	public init() {
 		self.isMoving = false
+		self.outgoing = .resting
+		self.centre = .zero
+	}
+}
+
+extension View {
+	/// Hides a part of the page card that doesn't move with the page while the page area moves
+	/// between spaces (DEV-1433).
+	public func hiddenWhilePageAreaMoves() -> some View {
+		modifier(PageAreaMotionHiding())
+	}
+
+	/// Clips to `shape`, except while the page area moves between spaces (DEV-1433), when the page
+	/// moves past the card's place. The shape stays: only its path grows, so nothing under it is
+	/// laid out or mounted again.
+	public func clipShapeFreeWhilePageAreaMoves(_ shape: some Shape) -> some View {
+		modifier(PageAreaMotionClip(shape: AnyShape(shape)))
+	}
+
+	/// Moves with the page area the window showed while it moves between spaces (DEV-1433), as a
+	/// Peek over its tab does. Only this reads the motion, so a frame renders nothing else.
+	public func followsPageAreaMotion() -> some View {
+		modifier(PageAreaMotionFollowing())
+	}
+}
+
+private struct PageAreaMotionHiding: ViewModifier {
+	@Environment(\.browserPageAreaMotion)
+	private var motion
+
+	func body(content: Content) -> some View {
+		content.opacity(motion?.isMoving == true ? 0 : 1)
+	}
+}
+
+private struct PageAreaMotionClip: ViewModifier {
+	let shape: AnyShape
+
+	@Environment(\.browserPageAreaMotion)
+	private var motion
+
+	func body(content: Content) -> some View {
+		content.clipShape(FreeingShape(shape: shape, isFree: motion?.isMoving == true))
+	}
+}
+
+/// A shape, or, freed, a rectangle far past its bounds.
+private struct FreeingShape: Shape {
+	let shape: AnyShape
+	let isFree: Bool
+
+	func path(in rect: CGRect) -> Path {
+		isFree ? Path(rect.insetBy(dx: -100_000, dy: -100_000)) : shape.path(in: rect)
+	}
+}
+
+private struct PageAreaMotionFollowing: ViewModifier {
+	@Environment(\.browserPageAreaMotion)
+	private var motion
+
+	func body(content: Content) -> some View {
+		// Kept where the landing left it until the transition ends: by then a Peek of the space
+		// left is parked with it, and doesn't come back over the page coming in.
+		let card: SpaceTransitionCard = motion?.outgoing ?? .resting
+		let centre: CGPoint = motion?.centre ?? .zero
+
+		// About the page card's centre: scaled about the top-left corner, then moved so the centre
+		// stays, plus the card's own move.
+		content
+			.scaleEffect(card.scale, anchor: .topLeading)
+			.offset(
+				x: centre.x * (1 - card.scale) + card.translation,
+				y: centre.y * (1 - card.scale)
+			)
 	}
 }
 

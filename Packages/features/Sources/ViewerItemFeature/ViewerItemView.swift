@@ -60,13 +60,18 @@ public struct ViewerItemView: View {
 
 	public var body: some View {
 		ZStack {
+			// While the page area moves between spaces only the page's own view goes (DEV-1433):
+			// everything else here hides, and a card of the transition's own stands in for what
+			// has no page view, an empty page or a chat.
 			BrowserPageGround()
+				.hiddenWhilePageAreaMoves()
 			if let tab = store.tab, tab.isChat {
 				if let chatTab {
 					// A chat tab is see-through, as an empty page's card is: the card's ground
 					// is the only thing under the chat.
 					chatTab.content(tab)
 						.preference(key: BrowserPageSeeThroughKey.self, value: true)
+						.hiddenWhilePageAreaMoves()
 				}
 			} else if let tab = store.tab {
 				BrowserSurface(
@@ -78,11 +83,13 @@ public struct ViewerItemView: View {
 				)
 			} else {
 				BrowserEmptyPage()
+					.hiddenWhilePageAreaMoves()
 			}
 
 			// A page lent to another window, such as Page PiP's (DEV-950), says where it is.
 			if let tab = store.tab, suppressedTabs.contains(tab.id), let placeholder = tabPlaceholder?.content(tab.id) {
 				placeholder
+					.hiddenWhilePageAreaMoves()
 			}
 
 			// A navigation that became a download, in a tab with no page of its own (DEV-1116).
@@ -96,6 +103,7 @@ public struct ViewerItemView: View {
 					store.send(.ui(.download(action)))
 				}
 				.background(BrowserTheme.page)
+				.hiddenWhilePageAreaMoves()
 			}
 			if store.navigation.download == nil, let failure = store.failure {
 				VStack(spacing: 12) {
@@ -110,6 +118,7 @@ public struct ViewerItemView: View {
 				}
 				.padding(20)
 				.background(.regularMaterial, in: .rect(cornerRadius: 12, style: .continuous))
+				.hiddenWhilePageAreaMoves()
 			}
 
 			// Reading mode covers the page without touching it (DEV-1028): closing it shows the
@@ -125,6 +134,7 @@ public struct ViewerItemView: View {
 					onOpenLink: { store.send(.ui(.readerLinkOpened($0))) },
 					onClose: { store.send(.ui(.readerClosed)) }
 				)
+				.hiddenWhilePageAreaMoves()
 				.transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.985)))
 				.onDisappear {
 					// Give the keyboard back to the page under it, unless something else holds it,
@@ -142,6 +152,7 @@ public struct ViewerItemView: View {
 					onWait: { store.send(.ui(.waitForPage)) },
 					onReload: { store.send(.ui(.command(.reload))) }
 				)
+				.hiddenWhilePageAreaMoves()
 			}
 
 			// In reading mode, Find searches the article (DEV-1066), below the reader's controls.
@@ -163,12 +174,14 @@ public struct ViewerItemView: View {
 				.padding(BrowserMetrics.FindBar.inset)
 				.padding(.top, searchesReader ? BrowserMetrics.FindBar.height + BrowserMetrics.FindBar.spacing : 0)
 				.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+				.hiddenWhilePageAreaMoves()
 			}
 			if let percent = store.zoomBadge {
 				ZoomBadge(percent: percent)
 					.padding(BrowserMetrics.FindBar.inset)
 					.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 					.allowsHitTesting(false)
+					.hiddenWhilePageAreaMoves()
 					.transition(.opacity)
 			}
 			if showsLoading, store.navigation.isLoading {
@@ -179,11 +192,13 @@ public struct ViewerItemView: View {
 					Spacer()
 				}
 				.allowsHitTesting(false)
+				.hiddenWhilePageAreaMoves()
 			}
 
 			// A page lent to Peek shows its overlay there, not behind it.
 			if let tab = store.tab, !suppressedTabs.contains(tab.id), let overlay = pageOverlay?.content(tab.id) {
 				overlay
+					.hiddenWhilePageAreaMoves()
 					.onDisappear {
 						// Give the keyboard back to the page the overlay took it from.
 						if store.tab?.id == tab.id, isFocused { surface.focus(tab.id) }
@@ -191,11 +206,12 @@ public struct ViewerItemView: View {
 			}
 			if let tab = store.tab, !suppressedTabs.contains(tab.id), let notice = pageNotice?.content(tab.id) {
 				notice
+					.hiddenWhilePageAreaMoves()
 			}
 		}
 		.animation(.easeOut(duration: 0.2), value: store.zoomBadge == nil)
 		.animation(reduceMotion ? .easeOut(duration: 0.15) : .snappy(duration: 0.24), value: store.reader == nil)
-		.clipShape(BrowserMetrics.PageCard.viewportShape(squaresTopCorners: squaresTopCorners))
+		.clipShapeFreeWhilePageAreaMoves(BrowserMetrics.PageCard.viewportShape(squaresTopCorners: squaresTopCorners))
 	}
 }
 
