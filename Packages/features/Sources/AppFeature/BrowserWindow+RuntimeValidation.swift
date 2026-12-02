@@ -489,6 +489,14 @@ extension BrowserWindow {
 					)
 				}
 
+				// Overnight only, 2 Dec: the PagePiP top-edge gap issue (#7): pinned to the top edge,
+				// the page rises to it as the header hides (`Scripts/core/overnight_pip_smoke.py`).
+				// The media PiP double-click phase (#6) runs inside the media smoke.
+				if environment["ARX_PAGE_PICTURE_TOP_EDGE_SMOKE"] == "1" {
+					smokeStage = "PagePictureTopEdgeSmoke"
+					try await PagePictureTopEdgeSmoke.run(store: store, window: window, baseURL: baseURL)
+				}
+
 				// DEV-996: Translation Available, translating and Show Original, in an ordinary
 				// window and a private one, with the feature flag on by default (DEV-1143).
 				smokeStage = "TranslationSmoke"

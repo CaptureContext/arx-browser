@@ -264,6 +264,14 @@ internal enum AutomaticPictureInPictureSmoke {
 		try await resnapsOnDisplayChange()
 		print("ARX_AUTOMATIC_PIP_DISPLAY_CHANGE_SUCCESS")
 
+		// The media PiP double-click issue (#6), overnight only: a single click on the video keeps
+		// it floating, and a double-click returns it to its tab, which is selected, as Back to Tab
+		// does. The video's tab then shows, as the next step wants anyway.
+		if ProcessInfo.processInfo.environment[doubleClickEnvironment] == "1" {
+			phase = "double-click"
+			try await doubleClickReturns(video: video, store: store)
+		}
+
 		// 5. The runner's fixture app takes a window full screen, as Safari or Xcode would, and
 		// its Space takes the display from the window's OS workspace. Skipped where the display
 		// gives full-screen windows no Space for others to join; see the type's notes.
@@ -743,6 +751,72 @@ internal enum AutomaticPictureInPictureSmoke {
 				FileHandle.standardError.write(Data("ARX_AUTOMATIC_PIP_TIME_LABELS_TRUNCATED times=\(times)\n".utf8))
 				throw Failure.unexpectedState
 			}
+		}
+	}
+
+	// MARK: - Double-click (#6)
+
+	private static let doubleClickEnvironment: String = "ARX_MEDIA_PIP_DOUBLE_CLICK_SMOKE"
+
+	/// Clicks on the video, as the mouse sends them, through the window server: in the top middle
+	/// of the window, clear of the corner buttons, the centre controls and the bar.
+	private static func doubleClickReturns(
+		video: BrowserCore.Tab,
+		store: StoreOf<AppFeature>
+	) async throws {
+		let marker = doubleClickEnvironment
+		let window = try require(pictureInPictureWindow())
+		// The video's source as it floats now: its generation may have changed since it started.
+		let id = try require(currentSource(of: video, store: store)).id
+		let frame = window.frame
+		let point = CGPoint(x: frame.midX, y: frame.maxY - max(56, frame.height * 0.3))
+
+		// A single click keeps it floating, where it was.
+		try postClick(at: point, count: 1)
+		try await Task.sleep(for: .seconds(1.5))
+		guard
+			isFloating(id, store: store),
+			pictureInPictureWindow() != nil,
+			store.main.viewer.item.tab?.id != video.id
+		else {
+			FileHandle.standardError.write(Data("\(marker) single click changed the state\n".utf8))
+			throw Failure.unexpectedState
+		}
+		print("\(marker) single click kept PiP")
+
+		// Past the double-click interval, so the next two clicks start a new count.
+		try await Task.sleep(for: .seconds(NSEvent.doubleClickInterval + 0.2))
+		try postClick(at: point, count: 1)
+		try await Task.sleep(for: .milliseconds(80))
+		try postClick(at: point, count: 2)
+		try await wait(state: {
+			"shownTab=\(store.main.viewer.item.tab?.id == video.id ? "video" : "other") "
+			+ "floating=\(isFloating(id, store: store)) window=\(pictureInPictureWindow() != nil)"
+		}) {
+			store.main.viewer.item.tab?.id == video.id
+			&& !isFloating(id, store: store)
+			&& pictureInPictureWindow() == nil
+		}
+		print("\(marker) double-click returned the video")
+		print("\(marker)_SUCCESS")
+	}
+
+	/// A press and release at `point`, in screen points, as the `count`th click of a series.
+	private static func postClick(
+		at point: CGPoint,
+		count: Int64
+	) throws {
+		// Quartz counts from the top of the main display.
+		let height = NSScreen.screens.first?.frame.height ?? 0
+		let location = CGPoint(x: point.x, y: height - point.y)
+		let source = CGEventSource(stateID: .hidSystemState)
+		for type in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
+			guard
+				let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: location, mouseButton: .left)
+			else { throw Failure.unexpectedState }
+
+			if type != .mouseMoved { event.setIntegerValueField(.mouseEventClickState, value: count) }
+			event.post(tap: .cghidEventTap)
 		}
 	}
 
