@@ -1114,5 +1114,15 @@ private struct BrowserPageCard: ViewModifier {
 						.hiddenWhilePageAreaMoves()
 				}
 			}
+			.background {
+				// While the page area moves between spaces the card's place stays, as the empty
+				// state's see-through ground, and each page travels over it as a card of its own
+				// (DEV-1433, 3 Dec 2026, Max: "container background is removed"). It's its own
+				// rounded shape, as the card's clip lets go meanwhile.
+				BrowserPageGround(opacity: seeThroughOpacity)
+					.clipShape(shape)
+					.shownOnlyWhilePageAreaMoves()
+					.allowsHitTesting(false)
+			}
 	}
 }

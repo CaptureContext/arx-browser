@@ -158,7 +158,13 @@ extension View {
 	/// Hides a part of the page card that doesn't move with the page while the page area moves
 	/// between spaces (DEV-1433).
 	public func hiddenWhilePageAreaMoves() -> some View {
-		modifier(PageAreaMotionHiding())
+		modifier(PageAreaMotionHiding(showsWhileMoving: false))
+	}
+
+	/// Shows only while the page area moves between spaces (DEV-1433), as the place the page card
+	/// keeps while its pages travel.
+	public func shownOnlyWhilePageAreaMoves() -> some View {
+		modifier(PageAreaMotionHiding(showsWhileMoving: true))
 	}
 
 	/// Clips to `shape`, except while the page area moves between spaces (DEV-1433), when the page
@@ -176,11 +182,13 @@ extension View {
 }
 
 private struct PageAreaMotionHiding: ViewModifier {
+	let showsWhileMoving: Bool
+
 	@Environment(\.browserPageAreaMotion)
 	private var motion
 
 	func body(content: Content) -> some View {
-		content.opacity(motion?.isMoving == true ? 0 : 1)
+		content.opacity((motion?.isMoving == true) == showsWhileMoving ? 1 : 0)
 	}
 }
 

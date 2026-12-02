@@ -3,6 +3,7 @@ import AppUI
 import BrowserCore
 import BrowserSurfaceClient
 import QuartzCore
+import SidebarFeature
 import SwiftUI
 import _ComposableArchitecture
 
@@ -145,6 +146,14 @@ internal final class MainSpaceTransition {
 	) -> Bool {
 		if isSkipping { return false }
 		guard style != .instant, let view, view.window != nil else { return false }
+
+		// The page area coming in would show the tab the window shows, as a Favorite does in a
+		// space of its profile: only the sidebar moves (3 Dec 2026, Max: "no need to animate it at
+		// all (since it's effectively the same tab)"). Nothing is moved or staged.
+		if showsSameTab(from: from, to: to) {
+			if spaces != nil { finish() }
+			return false
+		}
 		if let spaces, spaces.from == from {
 			hasLanded = false
 			handOffWait?.cancel()
@@ -218,10 +227,37 @@ internal final class MainSpaceTransition {
 	/// when it has no tab selected, else a blank card.
 	private func content(of space: UUID) -> MainSpaceTransitionCardContent {
 		.of(
-			selectedTab: store.sidebar.organization.spaces[id: .init(rawValue: space)]?.selectedTabID,
+			selectedTab: selectedTab(of: space),
 			isSplit: false,
 			placeholds: placeholds
 		)
+	}
+
+	/// The tab `space` shows once the window selects it from the space it shows now.
+	private func selectedTab(of space: UUID) -> BrowserCore.Tab.ID? {
+		store.sidebar.organization.selectedTab(switchingFrom: store.sidebar.spaceID, to: .init(rawValue: space))
+	}
+
+	/// Whether the window would show the same page area going from `from` to `to`: one tab, the
+	/// same in both.
+	private func showsSameTab(
+		from: UUID,
+		to: UUID
+	) -> Bool {
+		Self.showsSameTab(
+			shown: store.viewer.item.tab?.id,
+			isSplit: store.viewer.isSplit,
+			incoming: store.sidebar.organization.selectedTab(switchingFrom: .init(rawValue: from), to: .init(rawValue: to))
+		)
+	}
+
+	internal static func showsSameTab(
+		shown: BrowserCore.Tab.ID?,
+		isSplit: Bool,
+		incoming: BrowserCore.Tab.ID?
+	) -> Bool {
+		guard !isSplit, let shown else { return false }
+		return incoming == shown
 	}
 
 	/// Whether the window shows a placeholder for the tab, its page held by another window, as
@@ -239,7 +275,7 @@ internal final class MainSpaceTransition {
 
 	/// The tab the space coming in shows.
 	private func incomingTab() -> BrowserCore.Tab.ID? {
-		spaces.flatMap { store.sidebar.organization.spaces[id: .init(rawValue: $0.to)]?.selectedTabID }
+		spaces.flatMap { selectedTab(of: $0.to) }
 	}
 
 	/// The stage's page, once it's the selected tab of the space coming in and has drawn: it moves
@@ -1234,26 +1270,29 @@ internal final class MainLayerHostingView: NSView {
 }
 
 /// A page area's own content during a transition: a blank page card standing in for a page that
-/// can't move yet, or the space's empty page on its see-through card, as the window draws it at
-/// rest: the page card's own parts hide while the page area moves, so this card is the only one.
+/// can't move yet, or what an empty page or a placeholder shows, in the card's rounded shape.
+///
+/// An empty page and a placeholder bring no ground of their own: their card is see-through at
+/// rest, and while the page area moves the page card's place keeps that ground
+/// (`browserPageCard()`), so a ground here would lie over it and darken the card twice (3 Dec
+/// 2026). An empty page with a background of its own still draws it.
 private struct MainSpaceTransitionCard: View {
 	let content: MainSpaceTransitionCardContent
 
 	var body: some View {
+		let shape = RoundedRectangle(cornerRadius: BrowserMetrics.PageCard.cornerRadius, style: .continuous)
 		switch content {
 		case .page:
 			BrowserPageGround()
 				.browserPageCard()
 
 		case .emptyPage:
-			ZStack {
-				BrowserPageGround()
-				BrowserEmptyPage()
-			}
-			.browserPageCard()
+			BrowserEmptyPage()
+				.clipShape(shape)
 
 		case let .placeholder(tab):
 			MainSpaceTransitionPlaceholder(tab: tab)
+				.clipShape(shape)
 
 		case .panes:
 			Color.clear
@@ -1261,7 +1300,7 @@ private struct MainSpaceTransitionCard: View {
 	}
 }
 
-/// A tab's placeholder on its card, as the window draws it (`ViewerItemView`).
+/// A tab's placeholder, as the window draws it (`ViewerItemView`).
 private struct MainSpaceTransitionPlaceholder: View {
 	let tab: BrowserCore.Tab.ID
 
@@ -1269,11 +1308,7 @@ private struct MainSpaceTransitionPlaceholder: View {
 	private var placeholder
 
 	var body: some View {
-		ZStack {
-			BrowserPageGround()
-			placeholder?.content(tab)
-		}
-		.browserPageCard()
+		placeholder?.content(tab)
 	}
 }
 

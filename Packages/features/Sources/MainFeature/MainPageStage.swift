@@ -2,6 +2,7 @@ import AppKit
 import AppUI
 import BrowserCore
 import BrowserSurfaceClient
+import SidebarFeature
 import SwiftUI
 import _ComposableArchitecture
 
@@ -120,7 +121,11 @@ internal final class MainPageStaging {
 
 	private func update() {
 		let shown = store.viewer.item.tab?.id
-		var revealed = revealedSpaceID.flatMap { store.sidebar.organization.spaces[id: $0]?.selectedTabID }
+		// What the space shows once selected from this one: a Favorite selected here stays, so
+		// its own page is already shown and nothing is staged (3 Dec 2026).
+		var revealed = revealedSpaceID.flatMap {
+			store.sidebar.organization.selectedTab(switchingFrom: store.sidebar.spaceID, to: $0)
+		}
 
 		// The page card has taken the landed page, so the landing is over.
 		if isLanding, revealed == shown {

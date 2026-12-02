@@ -52,13 +52,37 @@ extension BrowserOrganization {
 		to destinationID: Space.ID
 	) {
 		guard
-			let source = spaces.first(where: { $0.id == sourceID }),
-			let destinationIndex = spaces.firstIndex(where: { $0.id == destinationID }),
-			spaces[destinationIndex].profileID == source.profileID,
-			let selectedID = source.selectedTabID,
-			case .favorite(source.profileID) = location(of: selectedID)
+			let selectedID = keptFavorite(from: sourceID, to: destinationID),
+			let destinationIndex = spaces.firstIndex(where: { $0.id == destinationID })
 		else { return }
 		spaces[destinationIndex].selectedTabID = selectedID
+	}
+
+	/// The tab `destinationID` shows once it's selected from `sourceID`: the Favorite selected
+	/// there when both spaces share its profile (`preserveFavoriteSelection`), else its own.
+	public func selectedTab(
+		switchingFrom sourceID: Space.ID,
+		to destinationID: Space.ID
+	) -> Tab.ID? {
+		keptFavorite(from: sourceID, to: destinationID)
+		?? spaces.first(where: { $0.id == destinationID })?.selectedTabID
+	}
+
+	/// The Favorite selected in `sourceID` that stays selected in `destinationID`, a space of the
+	/// same profile.
+	private func keptFavorite(
+		from sourceID: Space.ID,
+		to destinationID: Space.ID
+	) -> Tab.ID? {
+		guard
+			sourceID != destinationID,
+			let source = spaces.first(where: { $0.id == sourceID }),
+			let destination = spaces.first(where: { $0.id == destinationID }),
+			destination.profileID == source.profileID,
+			let selectedID = source.selectedTabID,
+			case .favorite(source.profileID) = location(of: selectedID)
+		else { return nil }
+		return selectedID
 	}
 
 	public mutating func move(

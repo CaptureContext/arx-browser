@@ -3,6 +3,7 @@ import AppUI
 import BrowserCore
 import QuartzCore
 import SwiftUI
+import SidebarFeature
 import Testing
 
 @testable import MainFeature
@@ -219,6 +220,53 @@ internal struct SpaceTransitionPageMoveTests {
 		#expect(MainSpaceTransitionCardContent.of(selectedTab: nil, isSplit: false) == .emptyPage)
 		#expect(MainSpaceTransitionCardContent.of(selectedTab: .init(rawValue: UUID()), isSplit: false) == .page)
 		#expect(MainSpaceTransitionCardContent.of(selectedTab: .init(rawValue: UUID()), isSplit: true) == .panes)
+	}
+
+	/// 3 Dec 2026, Max: "if favorite tab is selected and switch is to the space of the same
+	/// profile - no need to animate it at all". A Favorite selected stays selected in a space of
+	/// its profile, so the page area would show the same tab: only the sidebar moves. Another
+	/// profile's space, or a space after a tab of its own, shows its own tab and moves.
+	@Test
+	internal func aSpaceShowingTheSameTabDoesntMoveThePageArea() {
+		func tab(_ id: Int, _ profile: Profile.ID) -> BrowserCore.Tab {
+			.init(
+				id: .init(rawValue: UUID(id)),
+				profileID: profile,
+				restoration: .init(title: "\(id)", url: URL(string: "https://example.com/\(id)")!)
+			)
+		}
+		let personal = Profile.ID(rawValue: UUID(1))
+		let work = Profile.ID(rawValue: UUID(2))
+		let favorite = tab(10, personal)
+		let own = tab(11, personal)
+		let other = tab(12, work)
+		let organization = BrowserOrganization(
+			profiles: [.init(id: personal, name: "Personal", favorites: [favorite.id]), .init(id: work, name: "Work")],
+			spaces: [
+				.init(id: .init(rawValue: UUID(20)), profileID: personal, name: "A", selectedTabID: favorite.id),
+				.init(id: .init(rawValue: UUID(21)), profileID: personal, name: "B", unpinnedTabs: [own.id], selectedTabID: own.id),
+				.init(id: .init(rawValue: UUID(22)), profileID: work, name: "C", unpinnedTabs: [other.id], selectedTabID: other.id),
+			],
+			tabs: [favorite, own, other]
+		)
+		let a = Space.ID(rawValue: UUID(20))
+		let b = Space.ID(rawValue: UUID(21))
+		let c = Space.ID(rawValue: UUID(22))
+		#expect(organization.selectedTab(switchingFrom: a, to: b) == favorite.id)
+		#expect(organization.selectedTab(switchingFrom: a, to: c) == other.id)
+		#expect(organization.selectedTab(switchingFrom: b, to: a) == favorite.id)
+		#expect(organization.selectedTab(switchingFrom: b, to: c) == other.id)
+
+		let fromFavorite = organization.selectedTab(switchingFrom: a, to: b)
+		#expect(MainSpaceTransition.showsSameTab(shown: favorite.id, isSplit: false, incoming: fromFavorite))
+		#expect(!MainSpaceTransition.showsSameTab(shown: favorite.id, isSplit: true, incoming: fromFavorite))
+		#expect(!MainSpaceTransition.showsSameTab(shown: own.id, isSplit: false, incoming: other.id))
+		#expect(!MainSpaceTransition.showsSameTab(shown: nil, isSplit: false, incoming: nil))
+
+		// The selection the window makes agrees.
+		var selected = organization
+		selected.preserveFavoriteSelection(from: a, to: b)
+		#expect(selected.spaces[id: b]?.selectedTabID == fromFavorite)
 	}
 
 	/// 3 Dec 2026, Max: a tab whose page floats in Page PiP disappeared in a transition, both
