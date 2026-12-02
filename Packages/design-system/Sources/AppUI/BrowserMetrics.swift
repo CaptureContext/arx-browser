@@ -1083,13 +1083,36 @@ private struct BrowserPageCard: ViewModifier {
 		BrowserEmptyPageGround.opacity(windowMaterial, isDark: colorScheme == .dark)
 	}
 
+	/// While the page area moves between spaces the card's place stays as the empty state's
+	/// see-through card, ground and hairline, and each page travels over it as a card of its own
+	/// (DEV-1433, 3 Dec 2026, Max: "container background is removed", "Container is missing
+	/// stroke").
+	@Environment(\.browserPageAreaMotion)
+	private var motion
+
 	fileprivate func body(content: Content) -> some View {
 		let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-		let opacity: Double = isSeeThrough ? seeThroughOpacity : 1
+		let opacity: Double = isSeeThrough || motion?.isMoving == true ? seeThroughOpacity : 1
 		content
 			.environment(\.browserPageFillOpacity, opacity)
 			.onPreferenceChange(BrowserPageSeeThroughKey.self) { isSeeThrough = $0 }
-			.background(BrowserPageGround(opacity: opacity).hiddenWhilePageAreaMoves())
+
+			// The same ground at rest and while the page area moves, with the viewer's over it as
+			// at rest: one drawn in its place meanwhile, instead of these two, was a step lighter,
+			// and the empty page's card flickered as a transition set out and handed over (3 Dec
+			// 2026). Its own rounded shape, as the card's clip lets go meanwhile; under the pages,
+			// the hairline, which goes over them at rest.
+			.background {
+				ZStack {
+					BrowserPageGround(opacity: opacity)
+					shape
+						.strokeBorder(BrowserTheme.pageBorder, lineWidth: BrowserMetrics.PageCard.borderWidth)
+						.opacity(isFullBleed ? 0 : 1)
+						.shownOnlyWhilePageAreaMoves()
+				}
+				.clipShape(shape)
+				.allowsHitTesting(false)
+			}
 
 			// A page moving between spaces goes past the card's place (DEV-1433).
 			.clipShapeFreeWhilePageAreaMoves(shape)
@@ -1113,16 +1136,6 @@ private struct BrowserPageCard: ViewModifier {
 						.opacity(isFullBleed ? 0 : 1)
 						.hiddenWhilePageAreaMoves()
 				}
-			}
-			.background {
-				// While the page area moves between spaces the card's place stays, as the empty
-				// state's see-through ground, and each page travels over it as a card of its own
-				// (DEV-1433, 3 Dec 2026, Max: "container background is removed"). It's its own
-				// rounded shape, as the card's clip lets go meanwhile.
-				BrowserPageGround(opacity: seeThroughOpacity)
-					.clipShape(shape)
-					.shownOnlyWhilePageAreaMoves()
-					.allowsHitTesting(false)
 			}
 	}
 }

@@ -18,6 +18,16 @@ internal struct SpaceTransitionGroundTests {
 		isMoving: Bool,
 		colorScheme: ColorScheme
 	) throws -> CGFloat {
+		try pixel(x: 20, y: 20, isMoving: isMoving, colorScheme: colorScheme)[3]
+	}
+
+	/// A pixel of a card with nothing in it, 40 points square, drawn once, from its top-left.
+	private static func pixel(
+		x: Int,
+		y: Int,
+		isMoving: Bool,
+		colorScheme: ColorScheme
+	) throws -> [CGFloat] {
 		let motion = BrowserPageAreaMotion()
 		motion.isMoving = isMoving
 		let renderer = ImageRenderer(content:
@@ -41,9 +51,9 @@ internal struct SpaceTransitionGroundTests {
 				space: space,
 				bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
 			)
-			context?.draw(image, in: CGRect(x: -CGFloat(image.width / 2), y: -CGFloat(image.height / 2), width: CGFloat(image.width), height: CGFloat(image.height)))
+			context?.draw(image, in: CGRect(x: -CGFloat(x), y: -CGFloat(image.height - 1 - y), width: CGFloat(image.width), height: CGFloat(image.height)))
 		}
-		return CGFloat(pixel[3]) / 255
+		return pixel.map { CGFloat($0) / 255 }
 	}
 
 	/// At rest the card's own ground; moving, the empty state's see-through ground in its place,
@@ -55,5 +65,14 @@ internal struct SpaceTransitionGroundTests {
 		#expect(rest > 0.99)
 		#expect(moving > 0.05)
 		#expect(moving < 1)
+	}
+
+	/// 3 Dec 2026, Max: "Container is missing stroke". The card's place keeps its hairline while
+	/// the page area moves: its top edge isn't its middle.
+	@Test(arguments: [ColorScheme.light, .dark])
+	internal func theCardsPlaceKeepsItsHairlineWhileThePageAreaMoves(colorScheme: ColorScheme) throws {
+		let edge = try Self.pixel(x: 20, y: 0, isMoving: true, colorScheme: colorScheme)
+		let middle = try Self.pixel(x: 20, y: 20, isMoving: true, colorScheme: colorScheme)
+		#expect(edge != middle)
 	}
 }

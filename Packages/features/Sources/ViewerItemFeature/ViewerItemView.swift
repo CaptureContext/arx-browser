@@ -62,9 +62,10 @@ public struct ViewerItemView: View {
 		ZStack {
 			// While the page area moves between spaces only the page's own view goes (DEV-1433):
 			// everything else here hides, and a card of the transition's own stands in for what
-			// has no page view, an empty page or a chat.
+			// has no page view, an empty page or a chat. The ground stays with the card's place,
+			// see-through then (`browserPageCard()`), in its own shape as the clip lets go.
 			BrowserPageGround()
-				.hiddenWhilePageAreaMoves()
+				.clipShape(BrowserMetrics.PageCard.viewportShape(squaresTopCorners: squaresTopCorners))
 			if let tab = store.tab, tab.isChat {
 				if let chatTab {
 					// A chat tab is see-through, as an empty page's card is: the card's ground
