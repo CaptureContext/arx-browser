@@ -4221,6 +4221,372 @@
         }
       }
     },
+    "settings.spaceTransition": {
+      "comment": "Settings › Appearance & Sound › Sidebar: the label of the menu that chooses how the page area moves when the window's space changes.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Raumwechsel"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Space transition"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transición de sección"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transition entre sections"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スペースの切り替え効果"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przejście między strefami"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переход между разделами"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перехід між розділами"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分区切换效果"
+          }
+        }
+      }
+    },
+    "settings.spaceTransitionExplanation": {
+      "comment": "Settings › Appearance & Sound: the note under the Sidebar section, explaining the Space transition menu and that Reduce Motion (the macOS Accessibility setting) makes it instant.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Raumwechsel“ legt fest, wie sich der Seitenbereich bewegt, wenn du den Raum wechselst: sofort oder zusammen mit der Seitenleiste. Ist „Bewegung reduzieren“ in den Einstellungen für Bedienungshilfen aktiviert, wechselt er immer sofort."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Space transition sets how the page area moves when you switch spaces: at once, or along with the sidebar. With Reduce Motion on in Accessibility settings, it always changes at once."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Transición de sección” define cómo se mueve el área de la página al cambiar entre secciones: al instante o junto con la barra lateral. Si “Reducir movimiento” está activado en los ajustes de Accesibilidad, siempre cambia al instante."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "« Transition entre sections » définit comment la zone de la page se déplace lorsque vous changez de section : instantanément ou avec la barre latérale. Si « Réduire les animations » est activé dans les réglages Accessibilité, elle change toujours instantanément."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「スペースの切り替え効果」では、スペースを切り替えるときのページ領域の動き方を設定します：すぐに切り替えるか、サイドバーと一緒に動かすかを選べます。アクセシビリティで「視差効果を減らす」がオンのときは、常にすぐに切り替わります。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Przejście między strefami” określa, jak porusza się obszar strony przy zmianie strefy: od razu lub razem z paskiem bocznym. Gdy w ustawieniach dostępności włączona jest opcja „Ogranicz ruch”, zawsze zmienia się od razu."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Переход между разделами» определяет, как перемещается область страницы при смене раздела: сразу или вместе с боковым меню. Если в настройках Универсального доступа включено «Уменьшение движения», она всегда меняется сразу."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Перехід між розділами» визначає, як рухається область сторінки під час зміни розділу: одразу чи разом із бічною панеллю. Якщо в параметрах Доступності ввімкнено «Зменшення руху», вона завжди змінюється одразу."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“分区切换效果”决定切换分区时页面区域如何移动：立即切换，或随边栏一起移动。在“辅助功能”设置中打开“减弱动态效果”时，始终立即切换。"
+          }
+        }
+      }
+    },
+    "settings.spaceTransitionInstant": {
+      "comment": "Settings › Appearance & Sound › Sidebar › Space transition: the choice where the page area changes at once, the default.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sofort"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instant"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instantánea"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instantanée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "即時"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Natychmiastowe"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Мгновенно"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Миттєво"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "立即"
+          }
+        }
+      }
+    },
+    "settings.spaceTransitionLightweight": {
+      "comment": "Settings › Appearance & Sound › Sidebar › Space transition: the choice where the page areas slide and pull back slightly on the way. The style's name, after the app Interspace.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leicht"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lightweight"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ligera"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Légère"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "軽快"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lekkie"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Легкий"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Легкий"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轻盈"
+          }
+        }
+      }
+    },
+    "settings.spaceTransitionMagnetic": {
+      "comment": "Settings › Appearance & Sound › Sidebar › Space transition: the choice where the page area leaving shrinks and moves aside while the next one moves in and grows. The style's name, after the app Interspace.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Magnetisch"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Magnetic"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Magnética"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Magnétique"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マグネティック"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Magnetyczne"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Магнитный"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Магнітний"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "磁吸"
+          }
+        }
+      }
+    },
+    "settings.spaceTransitionScroll": {
+      "comment": "Settings › Appearance & Sound › Sidebar › Space transition: the choice where the page areas slide side by side with the sidebar, as macOS slides between desktops.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scrollen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scroll"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desplazamiento"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Défilement"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スクロール"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przewijanie"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прокрутка"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прокручування"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "滚动"
+          }
+        }
+      }
+    },
     "settingsSearch.keywords.reportProblem": {
       "extractionState": "manual",
       "generatesSymbol": false,
@@ -5000,6 +5366,67 @@
           "stringUnit": {
             "state": "translated",
             "value": "隐私"
+          }
+        }
+      }
+    },
+    "settingsSearch.keywords.spaceTransition": {
+      "comment": "Settings search: extra words, comma-separated, that find Settings › Appearance & Sound › Sidebar › Space transition.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Animation, Schieben, Räume wechseln, Bewegung"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "animation, slide, switch spaces, motion"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "animación, deslizar, cambiar entre secciones, movimiento"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "animation, glisser, changer de section, mouvement"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アニメーション, スライド, スペースの切り替え, 動き"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "animacja, przesuwanie, zmiana strefy, ruch"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "анимация, сдвиг, смена раздела, движение"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "анімація, зсув, зміна розділу, рух"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "动画,滑动,切换分区,动态"
           }
         }
       }

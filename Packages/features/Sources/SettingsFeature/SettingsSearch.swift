@@ -299,6 +299,7 @@ public enum SettingsAnchor: String, CaseIterable, Hashable, Sendable {
 	case matchSite
 	case windowMaterial
 	case sidebarPosition
+	case spaceTransition
 	case sound
 	case appIcon
 

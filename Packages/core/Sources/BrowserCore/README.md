@@ -38,6 +38,8 @@ BrowserEngineStatus distinguishes ready and notIntegrated. BrowserNavigation car
 
 `InteractionSignposts` marks the phases of ⌘T's command bar and of a tab switch (subsystem `dev.capturecontext.arx`, category `Interaction`): AppFeature's key monitor and command dispatch, the command bar and sidebar reducers, AppUI's command bar and sidebar hover (`RowHovered`, whether a row took the next press) and press, and the services' page hosts each emit theirs, which is why it lives here. `reducing(_:_:)` wraps each action the app's store reduces in an `Action` interval named by `actionName(_:depth:)`: its case names, outermost first, without identified elements' IDs or any payload. `make benchmark`'s native step reads them (`Scripts/README.md` › Benchmark).
 
+`SpaceTransitionStyle` (DEV-1433) is how a window's page area moves when its space changes: `instant` (the default), `scroll`, `lightweight` or `magnetic`, `effective(reduceMotion:)` making each Instant under Reduce Motion. It's `BrowserPreferences.spaceTransition` (device-local, not in a synced preference domain), an agent preference key, and `InteractionSignposts`' `SpaceTransition` interval, with `SpaceTransitionIncomingDrawn` and `SpaceTransitionLanded` inside, times each transition.
+
 ## Boundaries and validation
 
 May depend on foundational extensions. Must not depend on features, UI frameworks, service implementations, or Chromium. `BrowserCoreTests` covers model invariants, serialization, saved/current destinations, session ownership, and rollback without launching an engine. Run `make test` or `make test-all`.

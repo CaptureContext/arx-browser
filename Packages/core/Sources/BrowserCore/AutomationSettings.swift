@@ -366,6 +366,10 @@ public enum AutomationPreferenceKey: String, Codable, CaseIterable, Comparable, 
 	case crossSiteLinkFromPinnedTabs
 	case appTheme
 	case sidebarPosition
+
+	/// Settings › Appearance › Space transition (DEV-1433): `instant`, `scroll`, `lightweight` or
+	/// `magnetic`.
+	case spaceTransition
 	case soundsEnabled
 	case restoresWindowsAtStartup
 
@@ -440,6 +444,7 @@ public enum AutomationPreferenceKey: String, Codable, CaseIterable, Comparable, 
 		case .newTabPlacement, .openedTabPlacement: .choice(NewTabPlacement.allCases.map(\.rawValue))
 		case .appTheme: .choice(AppTheme.allCases.map(\.rawValue))
 		case .sidebarPosition: .choice(SidebarPosition.allCases.map(\.rawValue))
+		case .spaceTransition: .choice(SpaceTransitionStyle.allCases.map(\.rawValue))
 		case .littleArxLinkBinding: .choice(LittleArxLinkBinding.allCases.map(\.rawValue))
 		case .shiftClickLinkAction: .choice(ShiftClickLinkAction.allCases.map(\.rawValue))
 		case .forceClickLinkAction: .choice(ForceClickLinkAction.allCases.map(\.rawValue))
@@ -514,6 +519,7 @@ public enum AutomationPreferenceKey: String, Codable, CaseIterable, Comparable, 
 		case .darkPages: .string(preferences.darkPages.rawValue)
 		case .appTheme: .string(preferences.appTheme.rawValue)
 		case .sidebarPosition: .string(preferences.sidebarPosition.rawValue)
+		case .spaceTransition: .string(preferences.spaceTransition.rawValue)
 		case .soundsEnabled: .bool(preferences.soundsEnabled)
 		case .restoresWindowsAtStartup: .bool(preferences.restoresWindowsAtStartup)
 		case .opensEmptyPageAtLaunch: .bool(preferences.opensEmptyPageAtLaunch)
@@ -626,6 +632,7 @@ extension BrowserPreferences {
 			case let (.darkPages, .string(value)): preferences.darkPages = try Self.choice(value)
 			case let (.appTheme, .string(value)): preferences.appTheme = try Self.choice(value)
 			case let (.sidebarPosition, .string(value)): preferences.sidebarPosition = try Self.choice(value)
+			case let (.spaceTransition, .string(value)): preferences.spaceTransition = try Self.choice(value)
 			case let (.soundsEnabled, .bool(value)): preferences.soundsEnabled = value
 			case let (.restoresWindowsAtStartup, .bool(value)): preferences.restoresWindowsAtStartup = value
 			case let (.opensEmptyPageAtLaunch, .bool(value)): preferences.opensEmptyPageAtLaunch = value

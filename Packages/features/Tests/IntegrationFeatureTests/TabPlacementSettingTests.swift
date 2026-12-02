@@ -54,6 +54,31 @@ internal struct TabPlacementSettingTests {
 		expectNoDifference(store.state.main.sidebar.space.unpinnedTabs[1], .init(rawValue: UUID(50)))
 	}
 
+	/// DEV-1433: Settings › Appearance & Sound › Sidebar › Space transition is saved, and an
+	/// agent's change reaches Settings the same way.
+	@Test
+	internal func settingsSaveTheSpaceTransition() async {
+		let organization = IntegrationFeatureTests().fixture()
+		let document = WorkspaceDocument.unsaved()
+		let state = withDependencies {
+			$0.workspaceDocument = document
+		} operation: {
+			AppFeature.State(main: .init(organization: organization, spaceID: organization.spaces[0].id))
+		}
+		let store = TestStore(initialState: state) { AppFeature() } withDependencies: {
+			$0.workspaceDocument = document
+		}
+		store.exhaustivity = .off(showSkippedAssertions: false)
+		#expect(store.state.settings.general.spaceTransition == .instant)
+
+		await store.send(.settings(.appearance(.ui(.spaceTransition(.lightweight)))))
+		#expect(store.state.settings.general.spaceTransition == .lightweight)
+		#expect(document.preferences.spaceTransition == .lightweight)
+
+		await store.send(.settings(.appearance(.ui(.spaceTransition(.instant)))))
+		#expect(document.preferences.spaceTransition == .instant)
+	}
+
 	@Test
 	internal func aNewTabGoesWhereItsPlacementSays() throws {
 		var organization = IntegrationFeatureTests().fixture()

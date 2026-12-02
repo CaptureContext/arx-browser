@@ -61,6 +61,9 @@ public struct SettingsAppearance {
 
 			/// Settings › Appearance › Sidebar (DEV-913).
 			case sidebarPosition(SidebarPosition)
+
+			/// Settings › Appearance › Sidebar › Space transition (DEV-1433).
+			case spaceTransition(SpaceTransitionStyle)
 			case grainEnabled(Bool)
 			case grainIntensity(Double)
 			case grainSize(Double)
@@ -114,6 +117,11 @@ public struct SettingsAppearance {
 
 		Pullback(\.ui.sidebarPosition) { state, position in
 			state.$general.withLock { $0.sidebarPosition = position }
+			return .none
+		}
+
+		Pullback(\.ui.spaceTransition) { state, style in
+			state.$general.withLock { $0.spaceTransition = style }
 			return .none
 		}
 

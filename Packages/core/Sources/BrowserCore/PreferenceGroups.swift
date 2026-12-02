@@ -83,6 +83,9 @@ public struct GeneralPreferences: Equatable, Sendable {
 	/// The window side the sidebar sits on (DEV-913).
 	public var sidebarPosition: SidebarPosition
 
+	/// How the page area moves when a window's space changes (DEV-1433).
+	public var spaceTransition: SpaceTransitionStyle
+
 	/// Where new tabs open among a space's open tabs (DEV-913); only tabs links open while
 	/// `ARX_NEW_TABS_AT_TOP` is on (DEV-1174).
 	public var newTabPlacement: NewTabPlacement
@@ -134,6 +137,7 @@ public struct GeneralPreferences: Equatable, Sendable {
 		blocksContent: Bool = true,
 		blocksCookieBanners: Bool = false,
 		sidebarPosition: SidebarPosition = .left,
+		spaceTransition: SpaceTransitionStyle = .instant,
 		newTabPlacement: NewTabPlacement = .bottom,
 		openedTabPlacement: NewTabPlacement = .top,
 		switchesToLinkTabs: Bool = false,
@@ -167,6 +171,7 @@ public struct GeneralPreferences: Equatable, Sendable {
 		self.blocksContent = blocksContent
 		self.blocksCookieBanners = blocksCookieBanners
 		self.sidebarPosition = sidebarPosition
+		self.spaceTransition = spaceTransition
 		self.newTabPlacement = newTabPlacement
 		self.openedTabPlacement = openedTabPlacement
 		self.switchesToLinkTabs = switchesToLinkTabs
@@ -235,6 +240,7 @@ extension BrowserPreferences {
 				blocksContent: blocksContent,
 				blocksCookieBanners: blocksCookieBanners,
 				sidebarPosition: sidebarPosition,
+				spaceTransition: spaceTransition,
 				newTabPlacement: newTabPlacement,
 				openedTabPlacement: openedTabPlacement,
 				switchesToLinkTabs: switchesToLinkTabs,
@@ -270,6 +276,7 @@ extension BrowserPreferences {
 			blocksContent = newValue.blocksContent
 			blocksCookieBanners = newValue.blocksCookieBanners
 			sidebarPosition = newValue.sidebarPosition
+			spaceTransition = newValue.spaceTransition
 			newTabPlacement = newValue.newTabPlacement
 			openedTabPlacement = newValue.openedTabPlacement
 			switchesToLinkTabs = newValue.switchesToLinkTabs

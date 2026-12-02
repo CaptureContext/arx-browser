@@ -55,6 +55,14 @@ extension SettingsView {
 				destination: .row(.appearance, .sidebarPosition)
 			),
 			.init(
+				String.localized(.appUI.settings.spaceTransition),
+				keywords: SettingsSearchEntry.keywords(String.localized(.appUI.settingsSearch.keywords.spaceTransition))
+					+ SpaceTransitionStyle.allCases.map(\.title),
+				in: .appearance,
+				trail: [String.localized(.appUI.settings.section.sidebar)],
+				destination: .row(.appearance, .spaceTransition)
+			),
+			.init(
 				String.localized(.appUI.settings.section.sound),
 				keywords: [String.localized(.appUI.settings.sound)],
 				in: .appearance,
@@ -118,7 +126,10 @@ internal struct SettingsAppearancePane: View {
 				WindowMaterialSettingsSection(store: store)
 					.settingsAnchor(.windowMaterial)
 			}
-			SettingsSection(String.localized(.appUI.settings.section.sidebar)) {
+			SettingsSection(
+				String.localized(.appUI.settings.section.sidebar),
+				footer: String.localized(.appUI.settings.spaceTransitionExplanation)
+			) {
 				SettingsRow(String.localized(.appUI.settings.sidebarPosition)) {
 					Picker(
 						String.localized(.appUI.settings.sidebarPosition),
@@ -134,8 +145,25 @@ internal struct SettingsAppearancePane: View {
 					.labelsHidden()
 					.fixedSize()
 				}
+				.settingsAnchor(.sidebarPosition)
+				SettingsRow(String.localized(.appUI.settings.spaceTransition)) {
+					Picker(
+						String.localized(.appUI.settings.spaceTransition),
+						selection: Binding(
+							get: { store.general.spaceTransition },
+							set: { store.send(.ui(.spaceTransition($0))) }
+						)
+					) {
+						ForEach(SpaceTransitionStyle.allCases, id: \.self) { style in
+							Text(style.title).tag(style)
+						}
+					}
+					.pickerStyle(.menu)
+					.labelsHidden()
+					.fixedSize()
+				}
+				.settingsAnchor(.spaceTransition)
 			}
-			.settingsAnchor(.sidebarPosition)
 			SettingsSection(
 				String.localized(.appUI.settings.section.sound),
 				footer: String.localized(.appUI.settings.soundsExplanation)

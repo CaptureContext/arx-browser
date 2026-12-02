@@ -20,6 +20,10 @@ import os
 /// left the window). The page reports itself visible and painted to the benchmark's fixture, since
 /// the engine marks neither.
 ///
+/// Space transition (DEV-1433): `SpaceTransition` is an interval from the first frame a window's
+/// page area moves with its sidebar to the live page coming back, with `SpaceTransitionIncomingDrawn`
+/// (the page coming in was mirrored) and `SpaceTransitionLanded` (the sidebar came to rest) inside.
+///
 /// `Action` is an interval around each action the app's store reduces, named by its cases, so the
 /// actions between a key and what it shows can be counted and timed. Each mark costs about as much
 /// as a log call while nothing records, so the signposts stay in Release builds.
@@ -99,6 +103,37 @@ public enum InteractionSignposts {
 	/// A page left the window it was shown in.
 	public static func outgoingHidden() {
 		signposter.emitEvent("OutgoingHidden")
+	}
+
+	/// A space transition (DEV-1433) being drawn: from the first frame the page area moves to the
+	/// live page coming back under it, so the dropped frames inside it can be counted.
+	public struct SpaceTransition {
+		fileprivate let state: OSSignpostIntervalState
+	}
+
+	/// The page area began to move with the sidebar, in `style` (`scroll`, `lightweight` or
+	/// `magnetic`): a `SpaceTransition` interval.
+	public static func spaceTransitionBegan(_ style: String) -> SpaceTransition {
+		.init(state: signposter.beginInterval(
+			"SpaceTransition",
+			id: signposter.makeSignpostID(),
+			"\(style, privacy: .public)"
+		))
+	}
+
+	/// The page coming in had drawn and was mirrored into the transition.
+	public static func spaceTransitionIncomingDrawn() {
+		signposter.emitEvent("SpaceTransitionIncomingDrawn")
+	}
+
+	/// The sidebar's track came to rest on the space coming in.
+	public static func spaceTransitionLanded() {
+		signposter.emitEvent("SpaceTransitionLanded")
+	}
+
+	/// The live page is back under the window: the transition is over.
+	public static func spaceTransitionEnded(_ transition: SpaceTransition) {
+		signposter.endInterval("SpaceTransition", transition.state)
 	}
 
 	/// Reduces one action of the app's store inside an `Action` interval.

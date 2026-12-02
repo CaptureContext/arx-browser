@@ -79,6 +79,20 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 	@SwiftUI.State
 	private var spaceReveal: SidebarSpaceReveal
 
+	/// Moves the page area with the sidebar when the space changes (DEV-1433).
+	@SwiftUI.State
+	private var spaceTransition: MainSpaceTransition
+
+	@Environment(\.spaceTransitionStyle)
+	private var spaceTransitionStyle
+
+	@Environment(\.accessibilityReduceMotion)
+	private var reduceMotion
+
+	/// The Peek host's, which hides the window's Peek while the page area moves (DEV-1433).
+	@Environment(\.browserPageAreaMotion)
+	private var pageAreaMotion
+
 	@Environment(\.browserChromeTint)
 	private var chromeTint
 
@@ -144,8 +158,14 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 		self._editingAppearanceFor = .init(initialValue: nil)
 		self._appearancePreview = .init(initialValue: appearancePreview)
 		self._draggedTabID = .init(initialValue: nil)
-		self._pageStaging = .init(initialValue: .init(store: store, surface: surface))
+		let pageStaging: MainPageStaging = .init(store: store, surface: surface)
+		self._pageStaging = .init(initialValue: pageStaging)
 		self._spaceReveal = .init(initialValue: .init())
+		self._spaceTransition = .init(initialValue: .init(
+			store: store,
+			surface: surface,
+			stage: pageStaging.controller
+		))
 	}
 
 	public var body: some View {
@@ -255,6 +275,11 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 			.environment(\.browserChromeIsPrivate, store.isPrivate)
 	}
 
+	/// The page area's transition between spaces: Instant under Reduce Motion (DEV-1433).
+	private var effectiveSpaceTransition: SpaceTransitionStyle {
+		spaceTransitionStyle.effective(reduceMotion: reduceMotion)
+	}
+
 	/// The window's sidebar setting, or pinned while a page in full screen shows it (DEV-991).
 	private var isSidebarPinned: Bool {
 		store.sidebar.sidebarIsVisible || showsOnlySidebar
@@ -319,6 +344,7 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 							spaceReselections: store.sidebar.spaceReselections,
 							spaceCreationRequests: store.spaceCreationRequests,
 							reveal: spaceReveal,
+							pageTransition: effectiveSpaceTransition == .instant ? nil : spaceTransition.pageTransition,
 							rowReveal: store.sidebar.rowReveal,
 							spaceAppearance: { [store] id in
 								store.sidebar.organization.appearance(ofSpace: .init(rawValue: id))
@@ -422,6 +448,16 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 							MainPageStage(staging: pageStaging)
 						}
 
+						// The page area moving with the sidebar between spaces, over the page (DEV-1433).
+						.overlay {
+							if effectiveSpaceTransition != .instant {
+								MainSpaceTransitionOverlay(transition: spaceTransition)
+									.environment(\.browserChromeReveal, .init(reveal: spaceReveal) { [store] id in
+										store.sidebar.organization.appearance(ofSpace: .init(rawValue: id))
+									})
+							}
+						}
+
 						// The window's pop-ups centre on the page, not the window (DEV-1260).
 						.pagePopupArea()
 					} panel: {
@@ -456,7 +492,17 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 					store.send(.transfer(.ui(.dropTabOutsideWindows(.init(rawValue: id), point))))
 				}
 				.environment(\.sidebarTabHoverChanged) { [pageStaging] in pageStaging.hover($0) }
-				.onChange(of: store.sidebar.spaceID) { [pageStaging] _, id in pageStaging.spaceSelected(id) }
+				.onChange(of: store.sidebar.spaceID) { [pageStaging, spaceTransition] _, id in
+					pageStaging.spaceSelected(id)
+					spaceTransition.spaceSelected()
+				}
+				.onChange(of: pageAreaMotion.map(ObjectIdentifier.init), initial: true) { [spaceTransition, pageAreaMotion] in
+					spaceTransition.pageAreaMotion = pageAreaMotion
+				}
+				.onChange(of: effectiveSpaceTransition, initial: true) { [spaceTransition] _, style in
+					spaceTransition.style = style
+					if style == .instant { spaceTransition.cancel() }
+				}
 				.environment(\.splitPaneLimits, .init(
 					horizontal: store.viewer.capacity.horizontal,
 					vertical: store.viewer.capacity.vertical

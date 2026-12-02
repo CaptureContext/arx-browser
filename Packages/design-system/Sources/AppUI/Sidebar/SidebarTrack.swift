@@ -912,6 +912,20 @@ internal final class SidebarTrackDriver: NSObject {
 
 	private func showReveal() {
 		reveal?.show(position: track.spacesPosition, among: spaceIDs)
+		pageTransition?.spaceIDs = spaceIDs
+	}
+
+	/// The window's page area, which moves with the track as its pages do (DEV-1433).
+	@ObservationIgnored
+	internal var pageTransition: SidebarPageTransition? {
+		didSet {
+			guard pageTransition !== oldValue else { return }
+			if let oldValue { surfaces.remove(oldValue) }
+			if let pageTransition {
+				pageTransition.spaceIDs = spaceIDs
+				attach(pageTransition)
+			}
+		}
 	}
 
 	/// Whether neither fingers nor the spring are moving the track.
@@ -1278,6 +1292,7 @@ internal struct SidebarTrackMonitor: NSViewRepresentable {
 	private let selectedIndex: Int
 	private let spaceIDs: [UUID]
 	private let reveal: SidebarSpaceReveal?
+	private let pageTransition: SidebarPageTransition?
 	private let libraryWidth: CGFloat
 	private let hasLibrary: Bool
 	private let offersCreation: Bool
@@ -1289,6 +1304,7 @@ internal struct SidebarTrackMonitor: NSViewRepresentable {
 		selectedIndex: Int = 0,
 		spaceIDs: [UUID] = [],
 		reveal: SidebarSpaceReveal? = nil,
+		pageTransition: SidebarPageTransition? = nil,
 		libraryWidth: CGFloat,
 		hasLibrary: Bool,
 		offersCreation: Bool = false
@@ -1299,6 +1315,7 @@ internal struct SidebarTrackMonitor: NSViewRepresentable {
 		self.selectedIndex = selectedIndex
 		self.spaceIDs = spaceIDs
 		self.reveal = reveal
+		self.pageTransition = pageTransition
 		self.libraryWidth = libraryWidth
 		self.hasLibrary = hasLibrary
 		self.offersCreation = offersCreation
@@ -1325,6 +1342,7 @@ internal struct SidebarTrackMonitor: NSViewRepresentable {
 		)
 		driver.spaceIDs = spaceIDs
 		if driver.reveal !== reveal { driver.reveal = reveal }
+		if driver.pageTransition !== pageTransition { driver.pageTransition = pageTransition }
 	}
 }
 

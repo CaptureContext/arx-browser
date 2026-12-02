@@ -21,6 +21,10 @@ module writes into the runner's loopback root:
 - `launcher-drag` (the launcher drag ticket, DEV-1348, `LauncherDragSmoke`): the Little Arx
   launcher moves when dragged from a result row, the field's padding and the bar's bottom edge,
   stays open with the keyboard, and a click on a result still opens it.
+- `space-transition` (the space transitions ticket, DEV-1433, `SpaceTransitionSmoke`): Instant
+  draws nothing; Scroll, Lightweight and Magnetic each move the page area with the sidebar for
+  ⌥⌘→, the switcher's slide and a trackpad swipe, a Peek over its tab moves with it, and a swipe
+  that turns back lands where it began.
 """
 
 import os
@@ -66,6 +70,22 @@ PHASES = {
             "ARX_PAGE_PICTURE_CLOSE_SMOKE leave closed both",
         ),
         "marker": "ARX_PAGE_PICTURE_CLOSE_SMOKE_SUCCESS",
+    },
+    "space-transition": {
+        "environment": "ARX_SPACE_TRANSITION_SMOKE",
+        "stages": (
+            "ARX_SPACE_TRANSITION_SMOKE instant drew nothing",
+            "ARX_SPACE_TRANSITION_SMOKE scroll key slid with the Peek",
+            "ARX_SPACE_TRANSITION_SMOKE scroll switcher slid back",
+            "ARX_SPACE_TRANSITION_SMOKE scroll swipe followed and reversed",
+            "ARX_SPACE_TRANSITION_SMOKE lightweight key slid with the Peek",
+            "ARX_SPACE_TRANSITION_SMOKE lightweight switcher slid back",
+            "ARX_SPACE_TRANSITION_SMOKE lightweight swipe followed and reversed",
+            "ARX_SPACE_TRANSITION_SMOKE magnetic key slid with the Peek",
+            "ARX_SPACE_TRANSITION_SMOKE magnetic switcher slid back",
+            "ARX_SPACE_TRANSITION_SMOKE magnetic swipe followed and reversed",
+        ),
+        "marker": "ARX_SPACE_TRANSITION_SMOKE_SUCCESS",
     },
     "launcher-drag": {
         "environment": "ARX_LAUNCHER_DRAG_SMOKE",
@@ -141,12 +161,25 @@ LAUNCHER_DRAG = """<!doctype html><meta charset="utf-8"><title>Arx launcher drag
 <p>The page the launcher's result opens.</p>
 """
 
+# DEV-1433: `?space=first|second|peek`, each a page of its own colour with its name across it,
+# so a recording of the transition shows which page area is which.
+SPACE_TRANSITION = """<!doctype html><meta charset="utf-8"><title>Arx space transition loading</title>
+<style>html,body{margin:0;height:100%}body{display:grid;place-items:center;font:64px system-ui;color:#fff}</style>
+<body><script>
+const space = new URLSearchParams(location.search).get('space');
+document.body.style.background = {first: '#2b6cb0', second: '#c05621', peek: '#2f855a'}[space] || '#555';
+document.body.textContent = space;
+document.title = 'Arx space transition ' + space;
+</script>
+"""
+
 PAGES = {
     "undo-key.html": UNDO_KEY,
     "command-fill.html": COMMAND_BAR_FILL,
     "sidebar-reveal.html": SIDEBAR_REVEAL,
     "page-picture-close.html": PAGE_PICTURE_CLOSE,
     "launcher-drag.html": LAUNCHER_DRAG,
+    "space-transition.html": SPACE_TRANSITION,
 }
 
 

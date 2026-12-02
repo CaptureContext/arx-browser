@@ -287,6 +287,7 @@ extension AppFeature.State {
 				case (.openedTabPlacement, _): actions.append(.generalPane(.ui(.openedTabPlacement(preferences.openedTabPlacement))))
 				case (.appTheme, _): actions.append(.appearance(.ui(.appTheme(preferences.appTheme))))
 				case (.sidebarPosition, _): actions.append(.appearance(.ui(.sidebarPosition(preferences.sidebarPosition))))
+				case (.spaceTransition, _): actions.append(.appearance(.ui(.spaceTransition(preferences.spaceTransition))))
 				case (.hoverPageDetails, _), (.fullHoverPreviews, _), (.shiftHoverLoadsPages, _):
 					actions.append(.generalPane(.ui(.hoverPreviewSources(preferences.hoverPreviewSources))))
 				case (.littleArxLinkBinding, _): actions.append(.links(.ui(.littleArxLinkBinding(preferences.littleArxLinkBinding))))

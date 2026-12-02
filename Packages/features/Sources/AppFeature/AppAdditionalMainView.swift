@@ -74,6 +74,7 @@ internal struct AppAdditionalMainView: View {
 			.environment(\.reorderHapticsEnabled, store.settings.general.hapticsEnabled)
 			.environment(\.highlightsLocalTabs, store.settings.general.localTabHighlightEnabled)
 			.environment(\.sidebarEdge, store.settings.general.sidebarPosition == .right ? .trailing : .leading)
+			.environment(\.spaceTransitionStyle, store.settings.general.spaceTransition)
 			.modifier(ShowsFullURLEnvironment(store: child))
 			.environment(\.browserLinkActions, browserLinkActions(store: store, windowID: child.id))
 			.modifier(SidebarWindowTargetsEnvironment(store: store, windowID: child.id, isPrivate: child.isPrivate))

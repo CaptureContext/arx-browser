@@ -1,5 +1,5 @@
 """The overnight hand-check phases' fixtures and markers (DEV-1341, DEV-1343, DEV-1345, DEV-1348,
-and the sidebar changes on DEV-1355)."""
+the sidebar changes on DEV-1355, and the space transitions, DEV-1433)."""
 
 from pathlib import Path
 import re
@@ -36,6 +36,7 @@ class OvernightHandCheckSmokeTests(unittest.TestCase):
                 "ARX_SIDEBAR_REVEAL_SMOKE": "1",
                 "ARX_PAGE_PICTURE_CLOSE_SMOKE": "1",
                 "ARX_LAUNCHER_DRAG_SMOKE": "1",
+                "ARX_SPACE_TRANSITION_SMOKE": "1",
             })
             # Exclusive creation: each runner root is prepared once.
             with self.assertRaises(FileExistsError):
@@ -65,6 +66,8 @@ class OvernightHandCheckSmokeTests(unittest.TestCase):
             (phases.LAUNCHER_DRAG, "Arx launcher drag"),
         ):
             self.assertIn(f"<title>{title}</title>", page)
+        # The space transition phase waits for each page's title by its `space`.
+        self.assertIn("document.title = 'Arx space transition ' + space;", phases.SPACE_TRANSITION)
 
     def test_every_marker_is_printed_by_its_swift_phase(self):
         sources = "".join(path.read_text() for path in SWIFT.glob("*Smoke.swift"))
@@ -75,9 +78,15 @@ class OvernightHandCheckSmokeTests(unittest.TestCase):
             self.assertIn(f'environment["{phase["environment"]}"] == "1"', wiring)
             for stage in phase["stages"]:
                 suffix = stage.removeprefix(prefix + " ")
+                # The space transition phase prints one stage per style, the style's name first.
+                style, _, rest = suffix.partition(" ")
                 self.assertTrue(
                     re.search(r'print\("\\\(marker\) ' + re.escape(suffix) + r'"\)', sources)
-                    or suffix.startswith("dragged by "),
+                    or suffix.startswith("dragged by ")
+                    or (
+                        style in ("scroll", "lightweight", "magnetic")
+                        and re.search(r'print\("\\\(marker\) \\\(style\.rawValue\) ' + re.escape(rest) + r'"\)', sources)
+                    ),
                     stage,
                 )
 
