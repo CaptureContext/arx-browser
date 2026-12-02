@@ -57,6 +57,27 @@ internal struct SpaceTransitionPageMoveTests {
 		#expect(page.superview === content)
 	}
 
+	/// 3 Dec 2026, Max: the page card's ground moves with the page, under it, in the same
+	/// transform, and goes with it.
+	@Test
+	internal func theGroundMovesUnderThePage() throws {
+		let (_, content, page) = Self.window()
+		let layer = try #require(page.layer)
+		let image = try #require(CGContext(
+			data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 0,
+			space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+		)?.makeImage())
+		let centre = content.convert(CGPoint(x: page.frame.midX, y: page.frame.midY), to: nil)
+		let mover = try #require(MainPageMover(page, centre: centre, ground: image))
+		let ground = try #require(layer.sublayers?.first { $0.contents != nil })
+		#expect(ground.zPosition < 0)
+		#expect(ground.frame == layer.bounds)
+		mover.place(.init(translation: -200, scale: 0.9, dim: 0))
+		#expect(ground.superlayer === layer)
+		mover.restore()
+		#expect(ground.superlayer == nil)
+	}
+
 	/// A landing goes to the render server: one animation of the layer's transform and one of the
 	/// dim, ending where the last frame is.
 	@Test
@@ -110,6 +131,29 @@ internal struct SpaceTransitionPageMoveTests {
 		view.end(fading: false)
 		#expect(stage.layer?.animation(forKey: "spaceTransition") == nil)
 		#expect(CATransform3DIsIdentity(stage.layer?.transform ?? CATransform3DIdentity))
+	}
+
+	/// 3 Dec 2026, the flash as a transition ends: the page leaving stays off to the side after
+	/// the landing, and goes back only in the update that selects the space, with the window's
+	/// hosts taking the page coming in. Put back as the track came to rest, a turn and some 130 ms
+	/// of selection before, it showed in its place wherever the stage didn't cover it.
+	@Test
+	internal func thePageLeavingGoesBackOnlyAtTheHandOver() throws {
+		let (_, content, page) = Self.window()
+		let view = MainSpaceTransitionView()
+		view.frame = CGRect(x: 292, y: 0, width: 908, height: 800)
+		content.addSubview(view)
+		view.begin(stage: nil, pages: [], outgoingContent: .page, incomingContent: .page, incomingAppearance: nil)
+		view.takeOutgoing([page], centre: content.convert(CGPoint(x: page.frame.midX, y: page.frame.midY), to: nil))
+		view.show(style: .scroll, direction: 1, progress: 1)
+		let layer = try #require(page.layer)
+		#expect(!CATransform3DIsIdentity(layer.transform))
+
+		view.land()
+		#expect(!CATransform3DIsIdentity(layer.transform))
+		view.handOver()
+		#expect(CATransform3DIsIdentity(layer.transform))
+		view.end(fading: false)
 	}
 
 	/// A space with no tab selected comes in as its empty page, which the transition's own card

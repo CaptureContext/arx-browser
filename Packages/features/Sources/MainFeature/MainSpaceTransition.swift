@@ -121,10 +121,21 @@ internal final class MainSpaceTransition {
 		finish()
 	}
 
-	/// The window selected a space, which ends a landing that waits for it.
+	/// The window selected a space, which ends a landing that waits for it: the pages that left go
+	/// back to their places in this same update, as the window's hosts take the page coming in.
 	internal func spaceSelected() {
 		guard let spaces, hasLanded, store.sidebar.spaceID.rawValue == spaces.to else { return }
+		handOver()
 		handOff()
+	}
+
+	/// The pages that left, kept off to the side since the landing, go back to their places, and
+	/// the page card's own parts show again, in the update that selects the space: putting them
+	/// back as the track came to rest, a turn before the selection, showed the page leaving in its
+	/// place for a frame wherever the stage didn't cover it (3 Dec 2026).
+	private func handOver() {
+		view?.handOver()
+		if pageAreaMotion?.isMoving == true { pageAreaMotion?.isMoving = false }
 	}
 
 	// MARK: - Steps
@@ -223,6 +234,11 @@ internal final class MainSpaceTransition {
 			let stageView = stage.stageView,
 			let stagedTabID = stage.stagedTabID,
 			incomingTab() == stagedTabID,
+
+			// The engine may have declined to stage the page: only a page on the stage moves in,
+			// and until then the card standing in for it stays (3 Dec 2026: a WebKit page, and a
+			// page playing video, weren't staged, and the transition moved an empty stage).
+			!stageView.subviews.isEmpty,
 			surface.hasFrame(stagedTabID)
 		else { return }
 
@@ -260,8 +276,8 @@ internal final class MainSpaceTransition {
 
 		// At rest, a page that hasn't moved in shows in place as the stage presents it.
 		stage.isHeldForTransition = false
-		if pageAreaMotion?.isMoving == true { pageAreaMotion?.isMoving = false }
 		if store.sidebar.spaceID.rawValue == space {
+			handOver()
 			handOff()
 			return
 		}
@@ -405,6 +421,9 @@ internal final class MainSpaceTransitionView: NSView {
 	/// Where the page area coming in stands now, for a page that joins it mid-way.
 	private var incomingCard: SpaceTransitionCard = .resting
 
+	/// The space coming in's appearance, which its page's ground takes.
+	private var incomingAppearance: AppearanceOverride?
+
 	/// The page card, in this view, from the stage that lies over it.
 	private var cardRect: CGRect = .zero
 
@@ -522,6 +541,25 @@ internal final class MainSpaceTransitionView: NSView {
 		CATransaction.commit()
 	}
 
+	/// The page card's ground at `size`, in the window's environment and `appearance`, the space's
+	/// own when it isn't the selected one's: the same SwiftUI view the card draws, drawn once, so
+	/// it matches in light, dark and every space's theme and costs nothing on a frame.
+	private func ground(
+		size: CGSize,
+		appearance: AppearanceOverride?
+	) -> CGImage? {
+		guard size.width > 0, size.height > 0 else { return nil }
+		let environment = environment
+		let renderer = ImageRenderer(content:
+			BrowserPageGround(opacity: 1)
+				.frame(width: size.width, height: size.height)
+				.spaceAppearance(appearance)
+				.transformEnvironment(\.self) { $0 = environment }
+		)
+		renderer.scale = window?.backingScaleFactor ?? 2
+		return renderer.cgImage
+	}
+
 	/// The page card's centre, in the window.
 	private var cardCentreInWindow: CGPoint {
 		convert(CGPoint(x: cardRect.midX, y: cardRect.midY), to: nil)
@@ -547,6 +585,7 @@ internal final class MainSpaceTransitionView: NSView {
 		}
 		generation += 1
 		self.incomingContent = incomingContent
+		self.incomingAppearance = incomingAppearance
 		let centre: CGPoint = cardCentreInWindow
 		withoutActions {
 			layer.opacity = 1
@@ -558,9 +597,12 @@ internal final class MainSpaceTransitionView: NSView {
 			incoming.isHidden = false
 			incomingCard = .init(translation: bounds.width * 2, scale: 1, dim: 0)
 			incoming.place(incomingCard)
-			outgoingPages = BrowserSurfacePages.pages(under: contentView, in: self)
-				.filter { pages.contains($0.tabID) && $0.frame.intersects(cardRect) }
-				.compactMap { page in page.view.flatMap { MainPageMover($0, centre: centre) } }
+			takeOutgoing(
+				BrowserSurfacePages.pages(under: contentView, in: self)
+					.filter { pages.contains($0.tabID) && $0.frame.intersects(cardRect) }
+					.compactMap(\.view),
+				centre: centre
+			)
 
 			// A tab with no page view of its own, a chat, leaves as a blank card: what it shows
 			// hides while the page area moves.
@@ -569,12 +611,23 @@ internal final class MainSpaceTransitionView: NSView {
 		intercept(true)
 	}
 
+	/// The pages' views leaving, which move from here over the page card's ground.
+	internal func takeOutgoing(
+		_ views: [NSView],
+		centre: CGPoint
+	) {
+		outgoingPages = views.compactMap { view in
+			MainPageMover(view, centre: centre, ground: ground(size: view.bounds.size, appearance: nil))
+		}
+	}
+
 	/// The space coming in changed: its card starts over with `content`.
 	internal func retarget(
 		incomingContent: MainSpaceTransitionCardContent,
 		incomingAppearance: AppearanceOverride?
 	) {
 		self.incomingContent = incomingContent
+		self.incomingAppearance = incomingAppearance
 		withoutActions {
 			incomingPage?.restore()
 			incomingPage = nil
@@ -590,7 +643,7 @@ internal final class MainSpaceTransitionView: NSView {
 		let centre: CGPoint = cardCentreInWindow
 		withoutActions {
 			incomingPage?.restore()
-			incomingPage = MainPageMover(stage, centre: centre)
+			incomingPage = MainPageMover(stage, centre: centre, ground: ground(size: stage.bounds.size, appearance: incomingAppearance))
 			incomingPage?.place(incomingCard)
 
 			// Mid-landing, it goes on from where the landing is now.
@@ -679,21 +732,27 @@ internal final class MainSpaceTransitionView: NSView {
 		landing = nil
 	}
 
-	/// Landed: every page is where it belongs. The page leaving is back in its place under the
-	/// stage, which shows the page coming in over the card until the window's host takes it, and
-	/// the transition's own card coming in stands until the hand-off.
+	/// Landed: the page coming in is in place, on the stage over the card until the window's host
+	/// takes it, and the transition's own card coming in stands until the hand-off. The pages
+	/// leaving stay off to the side until `handOver()`.
 	internal func land() {
 		stopLanding()
 		incomingLanding = nil
 		withoutActions {
-			for page in outgoingPages { page.restore() }
-			outgoingPages = []
 			incomingPage?.place(.resting)
 			outgoing.isHidden = true
 			outgoing.clear()
 			incoming.place(.resting)
 		}
 		intercept(false)
+	}
+
+	/// The pages leaving go back to their places, in the update that selects the space.
+	internal func handOver() {
+		withoutActions {
+			for page in outgoingPages { page.restore() }
+			outgoingPages = []
+		}
 	}
 
 	/// Every page's layer as it was, now.
@@ -762,14 +821,21 @@ internal final class MainPageMover {
 	private let cornerCurve: CALayerCornerCurve
 	private let masksToBounds: Bool
 
-	/// - Parameter centre: The page card's centre, in the window.
+	/// The page card's ground under the page, which moves with it.
+	private let ground: CALayer
+
+	/// - Parameters:
+	///   - centre: The page card's centre, in the window.
+	///   - ground: A picture of the page card's ground at the view's size, drawn under the page.
 	internal init?(
 		_ view: NSView,
-		centre: CGPoint
+		centre: CGPoint,
+		ground image: CGImage? = nil
 	) {
 		guard let layer = view.layer, let superview = view.superview else { return nil }
 		self.view = view
 		self.dim = .init()
+		self.ground = .init()
 		let inSuperview: CGPoint = superview.convert(centre, from: nil)
 		let inSuperlayer: CGPoint = superview.layer == nil ? inSuperview : superview.convertToLayer(inSuperview)
 		self.about = .init(x: inSuperlayer.x - layer.position.x, y: inSuperlayer.y - layer.position.y)
@@ -781,6 +847,13 @@ internal final class MainPageMover {
 		dim.zPosition = 10_000
 		dim.frame = layer.bounds
 		layer.addSublayer(dim)
+		if let image {
+			ground.contents = image
+			ground.contentsGravity = .resize
+			ground.zPosition = -10_000
+			ground.frame = layer.bounds
+			layer.insertSublayer(ground, at: 0)
+		}
 		layer.cornerRadius = BrowserMetrics.PageCard.cornerRadius
 		layer.cornerCurve = .continuous
 		layer.masksToBounds = true
@@ -824,6 +897,7 @@ internal final class MainPageMover {
 
 	internal func restore() {
 		dim.removeFromSuperlayer()
+		ground.removeFromSuperlayer()
 		guard let layer = view?.layer else { return }
 		layer.removeAnimation(forKey: Self.playKey)
 		layer.transform = CATransform3DIdentity
@@ -886,6 +960,9 @@ internal final class MainSpaceTransitionCardView: NSView {
 		host.rootView = AnyView(
 			MainSpaceTransitionCard(content: content)
 				.spaceAppearance(appearance)
+
+				// The card moves whole: its ground and its clip stay, as they would at rest.
+				.environment(\.browserPageAreaMotion, nil)
 				.transformEnvironment(\.self) { $0 = environment }
 		)
 		host.layoutSubtreeIfNeeded()
