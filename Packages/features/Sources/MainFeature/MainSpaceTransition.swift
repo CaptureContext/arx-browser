@@ -65,7 +65,7 @@ internal final class MainSpaceTransition {
 
 	/// The page coming in, mirrored from the stage, and the contexts it was mirrored from.
 	@ObservationIgnored
-	private var incomingSignature: Set<UInt32>
+	private var incomingSignature: Set<UInt64>
 
 	/// Watches the stage for the page coming in to draw, until the transition ends.
 	@ObservationIgnored
@@ -108,6 +108,12 @@ internal final class MainSpaceTransition {
 	isolated deinit {
 		watch?.cancel()
 		handOffWait?.cancel()
+	}
+
+	/// The style went to Instant, or Reduce Motion came on: whatever is drawn goes at once.
+	internal func cancel() {
+		guard spaces != nil || isActive || isSkipping else { return }
+		finish()
 	}
 
 	/// The window selected a space, which ends a landing that waits for it.
@@ -172,7 +178,7 @@ internal final class MainSpaceTransition {
 			store.sidebar.organization.spaces[id: .init(rawValue: spaces.to)]?.selectedTabID == stagedTabID
 		else { return }
 
-		let signature: Set<UInt32> = MainLayerMirror.contexts(in: stageView)
+		let signature: Set<UInt64> = MainLayerMirror.signature(in: stageView)
 		guard !signature.isEmpty, signature != incomingSignature, surface.hasFrame(stagedTabID) else { return }
 		incomingSignature = signature
 		view.mirrorIncoming(from: stageView)
@@ -581,15 +587,21 @@ internal final class MainSpaceTransitionCardLayer: CALayer {
 internal enum MainLayerMirror {
 	private static let hostClass: CALayer.Type? = NSClassFromString("CALayerHost") as? CALayer.Type
 
-	/// The contexts the view's pages draw into, which change when a page that came into the
-	/// window draws for the first time.
-	internal static func contexts(in view: NSView) -> Set<UInt32> {
+	/// What the view's pages draw, the contexts and software surfaces, which changes when a page
+	/// that came into the window draws for the first time (as `BrowserPageFrames.signature`).
+	internal static func signature(in view: NSView) -> Set<UInt64> {
 		guard let layer = view.layer else { return [] }
-		var contexts: Set<UInt32> = []
-		visit(layer, includesTransparent: true, excluding: []) { host, _ in
-			if let context = context(of: host) { contexts.insert(context) }
+		var signature: Set<UInt64> = []
+		visit(layer, includesTransparent: true, excluding: []) { page, _ in
+			if let context = context(of: page) {
+				signature.insert(UInt64(context))
+			} else if let contents = page.contents {
+				// The high bit keeps a surface apart from a context with the same number.
+				let address = UInt(bitPattern: Unmanaged.passUnretained(contents as AnyObject).toOpaque())
+				signature.insert(UInt64(address) | 1 << 63)
+			}
 		}
-		return contexts
+		return signature
 	}
 
 	/// A mirror of each page under `root`, in `space`'s coordinates, back to front. With `region`,
@@ -742,9 +754,12 @@ internal struct MainSpaceTransitionOverlay: View {
 
 	internal var body: some View {
 		ZStack {
-			// Plain, never see-through: the live page is under it.
-			BrowserChromeBackground(textured: true, isTranslucent: false)
-				.opacity(transition.isActive ? 1 : 0)
+			// Plain, never see-through: the live page is under it. Only while page areas move, so
+			// a window at rest draws nothing more.
+			if transition.isActive {
+				BrowserChromeBackground(textured: true, isTranslucent: false)
+					.transition(.opacity)
+			}
 			MainSpaceTransitionLayers(transition: transition)
 		}
 		.padding(-BrowserMetrics.PageCard.inset)
@@ -756,6 +771,8 @@ internal struct MainSpaceTransitionOverlay: View {
 
 private struct MainSpaceTransitionLayers: NSViewRepresentable {
 	let transition: MainSpaceTransition
+
+	func makeCoordinator() -> MainSpaceTransition { transition }
 
 	func makeNSView(context: Context) -> MainSpaceTransitionView {
 		let view = MainSpaceTransitionView()
@@ -770,10 +787,13 @@ private struct MainSpaceTransitionLayers: NSViewRepresentable {
 		if transition.view !== view { transition.view = view }
 	}
 
+	/// Taken away mid-transition, as turning the style to Instant does: the transition ends.
 	static func dismantleNSView(
 		_ view: MainSpaceTransitionView,
-		coordinator: ()
-	) {}
+		coordinator transition: MainSpaceTransition
+	) {
+		if transition.view === view { transition.view = nil }
+	}
 }
 
 #if DEBUG

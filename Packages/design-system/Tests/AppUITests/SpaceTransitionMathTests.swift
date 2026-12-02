@@ -210,6 +210,16 @@ internal struct SidebarPageTransitionTests {
 		])
 	}
 
+	/// Codex review, round 1: a slide that ends on Create a Space, past the last space, still
+	/// ends the transition it began.
+	@Test
+	internal func restingOnNoSpaceEndsTheTransition() {
+		let (transition, recorder) = Self.transition()
+		transition.play(positions: [1, 1.5, 2], every: 0.5)
+		transition.rest(at: 3)
+		#expect(recorder.steps.last == .rest(from: Self.spaces[1], space: Self.spaces[1]))
+	}
+
 	/// A key or a switcher button hands over a landing to another space.
 	@Test
 	internal func aKeyOrAButtonLandsOnTheSpace() {

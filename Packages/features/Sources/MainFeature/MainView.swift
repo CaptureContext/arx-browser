@@ -494,6 +494,7 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 				}
 				.onChange(of: effectiveSpaceTransition, initial: true) { [spaceTransition] _, style in
 					spaceTransition.style = style
+					if style == .instant { spaceTransition.cancel() }
 				}
 				.environment(\.splitPaneLimits, .init(
 					horizontal: store.viewer.capacity.horizontal,

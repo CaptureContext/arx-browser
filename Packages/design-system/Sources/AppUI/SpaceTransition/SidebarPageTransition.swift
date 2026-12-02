@@ -14,7 +14,8 @@ public enum SidebarPageTransitionStep: Equatable, Sendable {
 	/// the render server takes them, and hold the last.
 	case play(from: UUID, to: UUID, direction: CGFloat, progresses: [CGFloat], interval: TimeInterval)
 
-	/// The track came to rest on `space`: `space == from` when the change was cancelled.
+	/// The track came to rest on `space`: `space == from` when the change was cancelled, or
+	/// when it rested on no space, such as the Create a Space page past the last one.
 	case rest(from: UUID, space: UUID)
 }
 
@@ -107,8 +108,10 @@ extension SidebarPageTransition: SidebarTrackSurface {
 		let path = self.path
 		self.path = nil
 		restingIndex = index
-		guard let path, let from = id(at: path.origin), let space = id(at: index) else { return }
-		renderer?.pageTransition(.rest(from: from, space: space))
+		guard let path, let from = id(at: path.origin) else { return }
+
+		// Resting on no space, such as Create a Space, ends the transition where it set out.
+		renderer?.pageTransition(.rest(from: from, space: id(at: index) ?? from))
 	}
 }
 
