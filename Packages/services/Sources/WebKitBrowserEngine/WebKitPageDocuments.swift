@@ -42,6 +42,53 @@ internal final class WebKitPageView: WKWebView {
 		super.willOpenMenu(menu, with: event)
 		willOpenMenu?(menu)
 	}
+
+	// MARK: - Keys the page leaves
+
+	/// The key presses given to the page lately. WebKit hands a press the page leaves unhandled
+	/// back to `NSApp.sendEvent` as the same event, which brings it here a second time on its way
+	/// up the responder chain (#5).
+	private var pressesGivenToThePage: [NSEvent] = []
+
+	/// A press WebKit sends again is one the page left. A typed key ends there: nothing up the chain
+	/// takes it, and AppKit would beep, as it did for Space on a player that toggles on `keyup`.
+	/// Other keys go on as before, for the window and the menus.
+	override internal func keyDown(with event: NSEvent) {
+		if let index = pressesGivenToThePage.firstIndex(where: { $0 === event }) {
+			pressesGivenToThePage.remove(at: index)
+			if Self.endsAtThePage(event) { return }
+		} else {
+			// The page answers each press in turn; only a few wait at once, while a key repeats.
+			pressesGivenToThePage.append(event)
+			if pressesGivenToThePage.count > 16 { pressesGivenToThePage.removeFirst() }
+		}
+		super.keyDown(with: event)
+	}
+
+	/// Whether a press the page left ends at the page: typed text without ⌘ or ⌃, such as Space,
+	/// a letter or a digit. Return, Tab, Escape, Delete, the arrows and the F-keys go on.
+	internal static func endsAtThePage(_ event: NSEvent) -> Bool {
+		guard
+			event.type == .keyDown,
+			event.modifierFlags.intersection([.command, .control]).isEmpty,
+			let characters = event.characters,
+			!characters.isEmpty
+		else { return false }
+
+		return characters.unicodeScalars.allSatisfy { scalar in
+			// AppKit's function keys (the arrows, F-keys, Home…) are in the private use area.
+			!scalar.properties.generalCategory.isControlOrPrivateUse
+		}
+	}
+}
+
+extension Unicode.GeneralCategory {
+	fileprivate var isControlOrPrivateUse: Bool {
+		switch self {
+		case .control, .privateUse, .format, .surrogate, .unassigned: true
+		default: false
+		}
+	}
 }
 
 // MARK: - Print and Save As
