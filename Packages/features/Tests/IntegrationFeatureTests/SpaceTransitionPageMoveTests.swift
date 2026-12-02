@@ -91,6 +91,27 @@ internal struct SpaceTransitionPageMoveTests {
 		view.end(fading: false)
 	}
 
+	/// Codex review: a page coming in that has drawn only once the landing set out joins it where it
+	/// stands, with the frames left, instead of jumping to rest.
+	@Test
+	internal func aPageComingInMidLandingJoinsIt() throws {
+		let (_, content, page) = Self.window()
+		let stage = NSView(frame: page.frame)
+		stage.wantsLayer = true
+		content.addSubview(stage)
+		let view = MainSpaceTransitionView()
+		view.frame = CGRect(x: 292, y: 0, width: 908, height: 800)
+		content.addSubview(view)
+		view.begin(stage: stage, pages: [], outgoingContent: .page, incomingContent: .page, incomingAppearance: nil)
+		view.play(style: .scroll, direction: 1, progresses: (0...20).map { CGFloat($0) / 20 }, every: 1.0 / 120)
+		view.takeIncoming(stage: stage)
+		let animation = try #require(stage.layer?.animation(forKey: "spaceTransition") as? CAKeyframeAnimation)
+		#expect((animation.values?.count ?? 0) > 1)
+		view.end(fading: false)
+		#expect(stage.layer?.animation(forKey: "spaceTransition") == nil)
+		#expect(CATransform3DIsIdentity(stage.layer?.transform ?? CATransform3DIdentity))
+	}
+
 	/// A space with no tab selected comes in as its empty page, which the transition's own card
 	/// draws; Split View's panes move themselves.
 	@Test

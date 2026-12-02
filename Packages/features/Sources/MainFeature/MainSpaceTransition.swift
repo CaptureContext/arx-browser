@@ -413,6 +413,9 @@ internal final class MainSpaceTransitionView: NSView {
 	/// Publishes the page area leaving's place on every frame of a landing, for the Peek.
 	private var landing: (link: CADisplayLink, start: CFTimeInterval, interval: TimeInterval, cards: [SpaceTransitionCard])?
 
+	/// The landing of the page area coming in, for a page that joins it mid-way.
+	private var incomingLanding: (start: CFTimeInterval, interval: TimeInterval, cards: [SpaceTransitionCard])?
+
 	/// The window's environment, which the cards' SwiftUI content draws with.
 	internal var environment: EnvironmentValues = .init()
 
@@ -571,6 +574,16 @@ internal final class MainSpaceTransitionView: NSView {
 			incomingPage?.restore()
 			incomingPage = MainPageMover(stage, centre: centre)
 			incomingPage?.place(incomingCard)
+
+			// Mid-landing, it goes on from where the landing is now.
+			if let incomingLanding {
+				let elapsed: CFTimeInterval = CACurrentMediaTime() - incomingLanding.start
+				let index: Int = min(max(Int(elapsed / incomingLanding.interval), 0), incomingLanding.cards.count - 1)
+				let remaining = Array(incomingLanding.cards[index...])
+				if remaining.count > 1 {
+					incomingPage?.play(remaining, duration: incomingLanding.interval * Double(remaining.count - 1))
+				}
+			}
 			if incomingContent == .page { incoming.isHidden = true }
 		}
 	}
@@ -581,6 +594,7 @@ internal final class MainSpaceTransitionView: NSView {
 		progress: CGFloat
 	) {
 		stopLanding()
+		incomingLanding = nil
 		let cards = SpaceTransitionLayout.cards(style: style, progress: progress, direction: direction, width: cardRect.width)
 		incomingCard = cards.incoming
 		withoutActions {
@@ -611,6 +625,7 @@ internal final class MainSpaceTransitionView: NSView {
 		let outgoingCards = frames.map(\.outgoing)
 		let incomingCards = frames.map(\.incoming)
 		incomingCard = incomingCards[incomingCards.count - 1]
+		incomingLanding = (CACurrentMediaTime(), interval, incomingCards)
 		withoutActions {
 			for page in outgoingPages { page.play(outgoingCards, duration: duration) }
 			incomingPage?.play(incomingCards, duration: duration)
@@ -651,6 +666,7 @@ internal final class MainSpaceTransitionView: NSView {
 	/// the transition's own card coming in stands until the hand-off.
 	internal func land() {
 		stopLanding()
+		incomingLanding = nil
 		withoutActions {
 			for page in outgoingPages { page.restore() }
 			outgoingPages = []
@@ -665,6 +681,7 @@ internal final class MainSpaceTransitionView: NSView {
 	/// Every page's layer as it was, now.
 	internal func restore() {
 		stopLanding()
+		incomingLanding = nil
 		withoutActions {
 			for page in outgoingPages { page.restore() }
 			outgoingPages = []

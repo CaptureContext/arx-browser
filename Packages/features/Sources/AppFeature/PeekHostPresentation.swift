@@ -351,8 +351,10 @@ private struct PeekFollowsPageArea: ViewModifier {
 	let motion: BrowserPageAreaMotion
 
 	func body(content: Content) -> some View {
+		// The overlay is outside the content the motion is handed to, so it's handed here too.
 		content
 			.followsPageAreaMotion()
+			.environment(\.browserPageAreaMotion, motion)
 			.allowsHitTesting(!motion.isMoving)
 	}
 }
