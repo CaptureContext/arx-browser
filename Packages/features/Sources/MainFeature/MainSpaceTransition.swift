@@ -440,6 +440,11 @@ internal final class MainSpaceTransitionView: NSView {
 	/// Whether the stage's page is moving in.
 	internal var hasIncomingPage: Bool { incomingPage != nil }
 
+	/// The views of the pages moving now.
+	private var movingViews: [NSView] {
+		(outgoingPages + [incomingPage].compactMap { $0 }).compactMap(\.movingView)
+	}
+
 	internal init() {
 		self.outgoing = .init(frame: .zero)
 		self.incoming = .init(frame: .zero)
@@ -487,11 +492,15 @@ internal final class MainSpaceTransitionView: NSView {
 		if on {
 			// Keys without ⌘, ⌥ or ⌃ go to the focused page: they stop while it moves. Shortcuts
 			// still work, so ⌥⌘→ pressed again goes on to the next space.
+			// Only a key for a moving page stops: one for the address or the command bar, opened
+			// by a shortcut meanwhile, goes on.
 			keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
 				guard
 					let self,
 					event.window === self.window,
-					event.modifierFlags.isDisjoint(with: [.command, .option, .control])
+					event.modifierFlags.isDisjoint(with: [.command, .option, .control]),
+					let responder = self.window?.firstResponder as? NSView,
+					self.movingViews.contains(where: { responder.isDescendant(of: $0) })
 				else { return event }
 				return nil
 			}
@@ -547,6 +556,10 @@ internal final class MainSpaceTransitionView: NSView {
 			outgoingPages = BrowserSurfacePages.pages(under: contentView, in: self)
 				.filter { pages.contains($0.tabID) && $0.frame.intersects(cardRect) }
 				.compactMap { page in page.view.flatMap { MainPageMover($0, centre: centre) } }
+
+			// A tab with no page view of its own, a chat, leaves as a blank card: what it shows
+			// hides while the page area moves.
+			if outgoingContent == .page, outgoingPages.isEmpty { outgoing.isHidden = false }
 		}
 		intercept(true)
 	}
@@ -767,6 +780,9 @@ internal final class MainPageMover {
 		layer.cornerCurve = .continuous
 		layer.masksToBounds = true
 	}
+
+	/// The page's view, while it's there.
+	internal var movingView: NSView? { view }
 
 	/// Where the view is, in `space`, as it rests.
 	internal func frame(in space: NSView) -> CGRect? {
