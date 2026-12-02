@@ -603,6 +603,9 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 			// Device requests (DEV-905); a headless run never listens, so the engine cancels them.
 			$0.deviceChoosers = engine.deviceChoosers
 
+			// HTTP sign-in (#8); a headless run never listens, and its engine cancels every challenge.
+			$0.pageSignIns = engine.pageSignIns
+
 			// Cast pickers (DEV-927); a headless run never listens, and its engine has no Media Router.
 			$0.cast = engine.cast
 
@@ -1214,6 +1217,9 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 
 		// Nobody answers a device chooser in a headless run: the engine cancels them at once.
 		if headless == nil { store.send(.deviceChoosers(.observe)) }
+
+		// Nobody signs in for a headless run: its engine cancels every challenge before a prompt.
+		if headless == nil { store.send(.pageSignIns(.observe)) }
 
 		// Nobody picks a Cast device in a headless run: a site's Cast button fails at once.
 		if headless == nil { store.send(.cast(.observe(menuTitle: BrowserCommand.castTab.title))) }

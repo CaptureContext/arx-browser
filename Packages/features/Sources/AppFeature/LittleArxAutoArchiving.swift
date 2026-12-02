@@ -162,6 +162,7 @@ extension AppFeature.State {
 		// An app link's question, a device chooser or the WebKit page question (DEV-1000) waiting
 		// on the person.
 		if appLinkPrompt?.windowID == little.id || deviceChooser?.windowID == little.id { return true }
+		if pageSignIn?.windowID == little.id { return true }
 		if webKitPrompt?.windowID == little.id || browserLinkPrompt?.windowID == little.id { return true }
 		return littleWindows.contains { $0.openerWindowID == little.id }
 	}
