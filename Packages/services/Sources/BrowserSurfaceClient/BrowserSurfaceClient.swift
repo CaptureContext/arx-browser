@@ -440,6 +440,13 @@ public final class BrowserSurfaceStageController {
 	/// The window the stage is in, so its owner can tell its own window's events apart.
 	public var window: NSWindow? { view?.window }
 
+	/// The page kept drawing on the stage, if any.
+	public var stagedTabID: BrowserCore.Tab.ID? { tabID }
+
+	/// The view the staged page is drawing in, over the page card: a space transition draws the
+	/// page coming in from its layers (DEV-1433).
+	public var stageView: NSView? { view }
+
 	/// Keeps a page drawing out of sight, or, presented, shows it until a host takes it.
 	///
 	/// A page that has only just come into the window has nothing to show yet: presented at
