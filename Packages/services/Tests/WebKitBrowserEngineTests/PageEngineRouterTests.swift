@@ -208,6 +208,31 @@ internal struct PageEngineRouterTests {
 		#expect(view.superview == nil)
 	}
 
+	/// DEV-1433, 3 Dec 2026: a WebKit page coming in with a space transition was blank, as only
+	/// Chromium pages were staged. It's staged now, drawing in the window out of sight, counts as
+	/// not visible for capture there, and a host takes it from the stage.
+	@Test
+	internal func aWebKitPageIsStagedAndAHostTakesIt() async throws {
+		let fixture = RouterFixture()
+		let netflix = tab("https://www.netflix.com")
+		try await fixture.client.open(netflix)
+		let stage = Self.windowHost()
+
+		fixture.router.surface.stage(netflix.id, stage.host)
+		let view = try #require(fixture.router.pages.page(netflix.id)?.webView)
+		let page = try #require(fixture.router.pages.page(netflix.id))
+		#expect(view.superview === stage.host)
+		#expect(!fixture.router.isVisibleForCapture(netflix.id, page))
+
+		// The window's host takes it from the stage, in the same window.
+		let host = NSView(frame: stage.host.bounds)
+		stage.window.contentView?.addSubview(host)
+		fixture.router.surface.attach(netflix.id, host)
+		#expect(view.superview === host)
+		fixture.router.surface.stage(nil, stage.host)
+		#expect(view.superview === host)
+	}
+
 	@Test
 	internal func aWebKitPageShownInOneWindowStaysThereWhenAnotherAttachesIt() async throws {
 		let fixture = RouterFixture()

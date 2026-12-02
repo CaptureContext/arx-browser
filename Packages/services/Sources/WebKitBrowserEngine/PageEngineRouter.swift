@@ -775,7 +775,7 @@ public final class PageEngineRouter {
 			navigation: page.navigation,
 			revision: revisions[id, default: 0],
 			documentRevision: automationDocumentRevision(of: page),
-			isVisibleForCapture: page.isVisibleForAutomationCapture,
+			isVisibleForCapture: isVisibleForCapture(id, page),
 			nativePageID: nil,
 			nativeProfileID: page.profileID
 		)
@@ -1629,6 +1629,18 @@ public final class PageEngineRouter {
 		view.frame = host.bounds
 		view.autoresizingMask = [.width, .height]
 		host.addSubview(view)
+	}
+
+	/// Whether a WebKit page is shown where the person sees it: in a visible window, and in its
+	/// host, not on the stage, where it draws out of sight. Staged pages count as not visible for
+	/// capture, as Chromium's do.
+	internal func isVisibleForCapture(
+		_ id: Tab.ID,
+		_ page: WebKitPage
+	) -> Bool {
+		guard page.isVisibleForAutomationCapture else { return false }
+		guard let staged = stagedWebKit, staged.id == id else { return true }
+		return page.webView.superview !== staged.stage.view
 	}
 
 	/// Keeps a WebKit page that's about to be shown drawing on the stage, as Chromium's are: a
