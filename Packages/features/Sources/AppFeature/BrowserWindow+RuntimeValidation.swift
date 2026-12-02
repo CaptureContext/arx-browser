@@ -489,6 +489,13 @@ extension BrowserWindow {
 					)
 				}
 
+				// The space transitions ticket (DEV-1433), overnight only: Scroll, Lightweight and
+				// Magnetic move the page area, a Peek with it, for the key, the switcher and a swipe.
+				if environment["ARX_SPACE_TRANSITION_SMOKE"] == "1" {
+					smokeStage = "SpaceTransitionSmoke"
+					try await SpaceTransitionSmoke.run(store: store, window: window, baseURL: baseURL)
+				}
+
 				// DEV-996: Translation Available, translating and Show Original, in an ordinary
 				// window and a private one, with the feature flag on by default (DEV-1143).
 				smokeStage = "TranslationSmoke"
