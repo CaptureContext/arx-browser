@@ -7,6 +7,7 @@
 #include "chrome/browser/arx/external_consent_fixture.h"
 
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <memory>
 #include <vector>
@@ -37,6 +38,9 @@
 #include "components/web_modal/web_contents_modal_dialog_host.h"
 #include "components/web_modal/web_contents_modal_dialog_manager.h"
 #include "components/web_modal/web_contents_modal_dialog_manager_delegate.h"
+#include "components/constrained_window/constrained_window_views.h"
+#include "ui/views/widget/native_widget.h"
+#include "ui/views/widget/widget.h"
 #include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/web_contents_delegate.h"
 #include "chrome/browser/profiles/profile_io_data.h"
@@ -126,6 +130,14 @@ bool LiveSource(content::WebContents* contents, const content::WeakDocumentPtr& 
   return frame && frame->IsActive() && frame->IsRenderFrameLive() &&
       content::WebContents::FromRenderFrameHost(frame) == contents &&
       frame->GetOutermostMainFrame() == contents->GetPrimaryMainFrame();
+}
+
+// A web-modal dialog's window, made by constrained_window for a page's
+// WebContentsModalDialogHost: Chromium's passkey and hybrid QR sheet among them.
+bool IsWebModalDialogWindow(NSWindow* window) {
+  auto* widget = views::Widget::GetWidgetForNativeWindow(gfx::NativeWindow(window));
+  return widget && widget->GetNativeWindowProperty(views::kWidgetIdentifierKey) ==
+      constrained_window::kConstrainedWindowWidgetIdentifier;
 }
 
 const extensions::Extension* ExtensionForOrigin(Profile* profile, const GURL& origin) {
@@ -769,6 +781,8 @@ class ConsentHost final : public content::WebContentsObserver,
   ~ConsentHost() override {
     weak_factory_.InvalidateWeakPtrs();
     RemoveAttachmentObserver();
+    for (id token in dialog_observers_)
+      [NSNotificationCenter.defaultCenter removeObserver:token];
     if (web_contents()) ShutDown();
     for (auto& observer : observers_) observer.OnHostDestroying();
   }
@@ -934,13 +948,26 @@ class ConsentHost final : public content::WebContentsObserver,
                      std::max(0, static_cast<int>(view.bounds.size.height)));
   }
   bool ShouldActivateDialog() const override { return false; }
+  // #9. Views parents a dialog only to another views window, and Arx's windows
+  // are AppKit ones, so Chromium leaves a page's web-modal dialog in a window of
+  // its own at the normal level: under a floating Little Arx panel, and behind
+  // when a window moves. constrained_window asks this just before it makes the
+  // dialog's window and observes this host just after (CreateWebModalDialogViews),
+  // so the window that appears in between is the page's dialog. It's attached to
+  // the page's window once it shows (AttachDialogWindows).
+  bool ShouldConstrainDialogBoundsByHost() override {
+    windows_before_dialog_ = [NSSet setWithArray:NSApp.windows];
+    return web_modal::WebContentsModalDialogHost::ShouldConstrainDialogBoundsByHost();
+  }
   void AddObserver(web_modal::ModalDialogHostObserver* value) override {
     observers_.AddObserver(value);
+    TrackNewDialogWindow();
     UpdatePolling();
   }
   void RemoveObserver(web_modal::ModalDialogHostObserver* value) override { observers_.RemoveObserver(value); }
   void NotifyPositionRequiresUpdate() override {
     for (auto& observer : observers_) observer.OnPositionRequiresUpdate();
+    AttachDialogWindows();
   }
 
  private:
@@ -973,6 +1000,65 @@ class ConsentHost final : public content::WebContentsObserver,
                                                     contents->GetNativeView().GetNativeNSView());
     UpdatePolling();
     return prompt;
+  }
+  // The one dialog window made since ShouldConstrainDialogBoundsByHost. With
+  // none or more than one, Chromium's own placement is left alone.
+  void TrackNewDialogWindow() {
+    NSSet* before = windows_before_dialog_;
+    windows_before_dialog_ = nil;
+    if (!before) return;
+    NSWindow* found = nil;
+    for (NSWindow* window in NSApp.windows) {
+      if ([before containsObject:window] || !IsWebModalDialogWindow(window)) continue;
+      if (found) return;
+      found = window;
+    }
+    if (!found) return;
+    if (!dialog_windows_) dialog_windows_ = [NSHashTable weakObjectsHashTable];
+    if (!dialog_observers_) dialog_observers_ = [[NSMutableArray alloc] init];
+    [dialog_windows_ addObject:found];
+    // Ordering in or out changes its occlusion state: attach or detach at once.
+    auto weak = weak_factory_.GetWeakPtr();
+    [dialog_observers_ addObject:[NSNotificationCenter.defaultCenter
+        addObserverForName:NSWindowDidChangeOcclusionStateNotification object:found
+                     queue:nil usingBlock:^(NSNotification*) {
+                       if (weak) weak->AttachDialogWindows();
+                     }]];
+    // Chromium shows the first dialog right after it's made, in this task.
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(FROM_HERE,
+        base::BindOnce(&ConsentHost::AttachDialogWindows, weak_factory_.GetWeakPtr()));
+  }
+  // Each shown dialog becomes a child window of the window holding the page, at
+  // its level, centred at the top of the page as GetDialogPosition says:
+  // constrained_window only sizes a dialog whose host isn't a views widget. A
+  // child window moves with its parent and stays in front of it, a floating
+  // Little Arx panel included. A queued or hidden dialog waits: Chromium orders
+  // it in later, and the 100 ms poll attaches it then. A hidden one is detached,
+  // as Chromium detaches its own hidden children: AppKit's child windows break
+  // down when a child is hidden, and ordering the parent in would show it again.
+  void AttachDialogWindows() {
+    if (!dialog_windows_.count) return;
+    NSView* view = ModalView().GetNativeNSView();
+    NSWindow* parent = view.window;
+    for (NSWindow* dialog in dialog_windows_.allObjects) {
+      if (!dialog.visible && dialog.parentWindow) [dialog.parentWindow removeChildWindow:dialog];
+    }
+    if (!parent) return;
+    NSRect area = [parent convertRectToScreen:[view convertRect:view.bounds toView:nil]];
+    for (NSWindow* dialog in dialog_windows_.allObjects) {
+      if (!dialog.visible || dialog == parent) continue;
+      if (dialog.parentWindow != parent) {
+        [dialog.parentWindow removeChildWindow:dialog];
+        dialog.level = parent.level;
+        [parent addChildWindow:dialog ordered:NSWindowAbove];
+      } else if (dialog.level != parent.level) {
+        dialog.level = parent.level;
+      }
+      const NSSize size = dialog.frame.size;
+      const NSPoint origin = NSMakePoint(std::round(NSMidX(area) - size.width / 2),
+                                         std::round(NSMaxY(area) - size.height));
+      if (!NSEqualPoints(origin, dialog.frame.origin)) [dialog setFrameOrigin:origin];
+    }
   }
   void InvalidateDecisions() {
     if (blank_attribution_) blank_attribution_->Finish();
@@ -1128,6 +1214,9 @@ class ConsentHost final : public content::WebContentsObserver,
   bool last_visible_ = false;
   ArxConsentAttachmentView* __strong attachment_;
   NSMutableArray* __strong window_observers_;
+  NSSet* __strong windows_before_dialog_;
+  NSHashTable<NSWindow*>* __strong dialog_windows_;
+  NSMutableArray* __strong dialog_observers_;
   base::ObserverList<web_modal::ModalDialogHostObserver> observers_;
   base::WeakPtrFactory<ConsentHost> weak_factory_{this};
   WEB_CONTENTS_USER_DATA_KEY_DECL();

@@ -229,6 +229,9 @@ source_set("arx") {
     "//services/metrics/public/cpp:metrics_cpp",
     "//components/permissions",
     "//components/web_modal",
+    # #9: web-modal dialogs over Arx windows (page_consent_host.mm).
+    "//components/constrained_window",
+    "//ui/views",
     "//components/url_formatter",
     "//chrome/browser/media/webrtc",
     "//chrome/browser/external_protocol",
