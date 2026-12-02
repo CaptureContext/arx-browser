@@ -255,6 +255,10 @@ internal struct PageEngineRouterTests {
 			let page = try #require(fixture.router.pages.page(id))
 			#expect(!fixture.router.isVisibleForCapture(id, page))
 		}
+
+		// Codex review: a page leaving the stage for any other, a Chromium page's too, goes behind.
+		fixture.router.surface.stage(nil, stage.host)
+		#expect((firstView.layer?.zPosition ?? 0) < 0)
 	}
 
 	@Test

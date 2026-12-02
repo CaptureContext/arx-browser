@@ -1661,6 +1661,11 @@ public final class PageEngineRouter {
 	) {
 		if let previous = stagedWebKit, previous.id != id || previous.stage.view !== stage {
 			stagedWebKit = nil
+
+			// On its way off, behind whatever is staged next, a Chromium page included.
+			if let view = pages.page(previous.id)?.webView, view.superview === previous.stage.view {
+				view.layer?.zPosition = -1
+			}
 			Task { @MainActor [weak self] in
 				try? await Task.sleep(for: .milliseconds(300))
 				guard let self, self.stagedWebKit?.id != previous.id else { return }
