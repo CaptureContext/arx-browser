@@ -13,11 +13,16 @@ import WebKit
 internal struct WebKitPageFullScreenTests {
 	private static let html: String = """
 	<title>Player</title>
-	<style>body { margin: 0 } #shell { transform: translateZ(0); margin: 40px; width: 200px; height: 120px }</style>
+	<style>
+	body { margin: 0 } #shell { transform: translateZ(0); margin: 40px; width: 200px; height: 120px }
+	#player:fullscreen { color: rgb(1, 2, 3) }
+	#player:-webkit-full-screen { outline-color: rgb(4, 5, 6) }
+	</style>
 	<div id="shell"><div id="player">Player</div></div>
 	<video id="clip"></video>
 	<iframe id="frame" allowfullscreen srcdoc="<p id='inner'>Inner</p>"></iframe>
 	<iframe id="closed" srcdoc="<p id='inner'>Closed</p>"></iframe>
+	<iframe id="none" allow="fullscreen 'none'" allowfullscreen srcdoc="<p id='inner'>None</p>"></iframe>
 	<script>
 	window.changes = [];
 	document.addEventListener('fullscreenchange', () => {
@@ -83,10 +88,12 @@ internal struct WebKitPageFullScreenTests {
 			document.fullscreenElement?.id ?? '', document.webkitFullscreenElement?.id ?? '',
 			String(document.fullscreen), getComputedStyle(player).position,
 			String(box.width === window.innerWidth && box.height === window.innerHeight),
-			window.changes.join(',')
+			window.changes.join(','), getComputedStyle(player).color, getComputedStyle(player).outlineColor
 		].join('|');
 		""", in: page) as? String
-		#expect(shown == "player|player|true|fixed|true|player")
+
+		// The page's own `:fullscreen` rules apply, as in a browser's full screen.
+		#expect(shown == "player|player|true|fixed|true|player|rgb(1, 2, 3)|rgb(4, 5, 6)")
 		try await wait { page.isInPageFullScreen }
 		#expect(reports == [true])
 
@@ -206,7 +213,40 @@ internal struct WebKitPageFullScreenTests {
 		}
 		""", in: page) as? String
 		#expect(refused == "TypeError|null")
+
+		// Nor is one whose `allow` names `'none'`, though it also has `allowfullscreen`.
+		let none = try await run("""
+		const none = document.getElementById('none');
+		try {
+			await none.contentDocument.getElementById('inner').requestFullscreen();
+			return 'shown';
+		} catch (error) {
+			return error.name + '|' + String(document.fullscreenElement);
+		}
+		""", in: page) as? String
+		#expect(none == "TypeError|null")
 		#expect(!page.isInPageFullScreen)
+	}
+
+	/// A child frame that loads another document while it fills the screen leaves it: the new
+	/// document never asked.
+	@Test
+	internal func aChildFrameLoadingAnotherDocumentLeaves() async throws {
+		let (page, server, _) = try await loadedPage()
+		defer {
+			page.close()
+			server.stop()
+		}
+
+		try await run(
+			"await document.getElementById('frame').contentDocument.getElementById('inner').requestFullscreen();",
+			in: page
+		)
+		try await wait { page.isInPageFullScreen }
+		try await run("document.getElementById('frame').srcdoc = '<p>Next</p>';", in: page)
+		try await wait { !page.isInPageFullScreen }
+		let element = try await run("return String(document.fullscreenElement);", in: page) as? String
+		#expect(element == "null")
 	}
 
 	@Test

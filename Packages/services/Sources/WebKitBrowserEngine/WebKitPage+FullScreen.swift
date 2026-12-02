@@ -208,10 +208,32 @@ internal enum WebKitPageFullScreenScript {
 			}
 			for (const root of roots) {
 				const style = document.createElement('style');
-				style.textContent = css;
+				style.textContent = css + pageRules(root);
 				(root === document ? (document.head || document.documentElement) : root).appendChild(style);
 				styles.push(style);
 			}
+		};
+		// The page's own `:fullscreen` and `:-webkit-full-screen` rules, from the style sheets it can
+		// read, rewritten to match the marks, since no element is in WebKit's full screen. A
+		// cross-origin sheet can't be read, and its rules don't apply.
+		const pseudo = /:-webkit-full-screen-(ancestor|document|controls-hidden)|:(-webkit-|-moz-)?full-?screen\\b/gi;
+		const rewrite = (text) => text.replace(pseudo, (match, kind) => {
+			if (kind === 'controls-hidden') return ':not(*)';
+			return kind ? `[${pathMark}]` : `[${elementMark}]`;
+		});
+		const pageRules = (root) => {
+			const sheets = [...(root.styleSheets || []), ...(root.adoptedStyleSheets || [])];
+			let text = '';
+			for (const sheet of sheets) {
+				if (styles.some((style) => style.sheet === sheet)) continue;
+				let rules;
+				try { rules = sheet.cssRules; } catch { continue; }
+				for (const rule of rules || []) {
+					pseudo.lastIndex = 0;
+					if (pseudo.test(rule.cssText)) text += '\\n' + rewrite(rule.cssText);
+				}
+			}
+			return text;
 		};
 		const unmark = () => {
 			for (const node of marked) {
@@ -255,7 +277,13 @@ internal enum WebKitPageFullScreenScript {
 			current = element;
 			mark(element);
 			removal.observe(document, { childList: true, subtree: true });
+			if (element instanceof HTMLIFrameElement) element.addEventListener('load', reloaded);
 			fire(element);
+		};
+
+		// The frame shown loaded another document, which never asked for full screen.
+		const reloaded = (event) => {
+			if (current === event.target) leave(true, false);
 		};
 
 		// `up` tells the parent, or Arx from the main frame; `down` tells the frame shown.
@@ -265,6 +293,7 @@ internal enum WebKitPageFullScreenScript {
 			current = null;
 			unmark();
 			removal.disconnect();
+			if (element instanceof HTMLIFrameElement) element.removeEventListener('load', reloaded);
 			if (down && element instanceof HTMLIFrameElement) tell(element.contentWindow, 'exit');
 			if (up) {
 				if (isTop) {
@@ -305,7 +334,7 @@ internal enum WebKitPageFullScreenScript {
 		const request = function () {
 			const element = this;
 			return new Promise((resolve, reject) => {
-				if (!(element instanceof Element) || !element.isConnected) {
+				if (!(element instanceof Element) || !element.isConnected || !isEnabled.call(document)) {
 					if (element instanceof Element) fail(element);
 					return reject(new TypeError('Full screen is not allowed for this element.'));
 				}
@@ -395,8 +424,22 @@ internal enum WebKitPageFullScreenScript {
 			leave(true, true);
 		}, true);
 
+		// This frame's document goes away: its parent stops showing the frame element.
+		window.addEventListener('pagehide', () => {
+			if (!isTop && current) leave(true, false);
+		});
+
 		// Arx left: the page hears it as after Escape.
 		document.addEventListener('\(leaveEvent)', () => leave(false, true), true);
+
+		// The frame's `allow` names full screen for anyone but `'none'`, or it has `allowfullscreen`.
+		const frameAllows = (frame) => {
+			const directive = (frame.getAttribute('allow') || '').split(';')
+				.map((part) => part.trim().split(/\\s+/))
+				.find((tokens) => tokens[0]?.toLowerCase() === 'fullscreen');
+			if (directive) return !directive.slice(1).some((token) => token.toLowerCase() === "'none'");
+			return frame.hasAttribute('allowfullscreen') || frame.hasAttribute('webkitallowfullscreen');
+		};
 
 		window.addEventListener('message', (event) => {
 			const data = event.data;
@@ -420,9 +463,7 @@ internal enum WebKitPageFullScreenScript {
 				.find((each) => each.contentWindow === event.source);
 			if (!frame) return;
 			if (kind === 'request') {
-				const allowed = frame.hasAttribute('allowfullscreen')
-					|| frame.hasAttribute('webkitallowfullscreen')
-					|| /(^|;)\\s*fullscreen(\\s|;|$)/.test(frame.getAttribute('allow') || '');
+				const allowed = frameAllows(frame);
 				if (!allowed) return tell(event.source, 'denied');
 				show(frame, (shownHere) => tell(event.source, shownHere ? 'entered' : 'denied'));
 			} else if (kind === 'exit' && current === frame) {
