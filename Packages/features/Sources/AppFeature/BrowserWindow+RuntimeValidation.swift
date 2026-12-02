@@ -517,6 +517,19 @@ extension BrowserWindow {
 					try await HttpAuthSmoke.run(store: store, window: window, baseURL: baseURL)
 				}
 
+				// The passkey QR behind Little Arx issue (#9), overnight only: Chromium's passkey
+				// sheet is a child window of the Little Arx that asked for it, in front of it.
+				if environment["ARX_PASSKEY_SHEET_SMOKE"] == "1" {
+					smokeStage = "PasskeySheetSmoke"
+					try await PasskeySheetSmoke.run(
+						store: store,
+						engine: engine,
+						littleWindow: { [weak self] id in self?.littleWindows[id] },
+						baseURL: baseURL,
+						checksHttpSignIn: environment["ARX_HTTP_AUTH_SMOKE"] == "1"
+					)
+				}
+
 				// The space transitions ticket (DEV-1433), overnight only: Scroll, Lightweight and
 				// Magnetic move the page area, a Peek with it, for the key, the switcher and a swipe.
 				if environment["ARX_SPACE_TRANSITION_SMOKE"] == "1" {
