@@ -167,6 +167,41 @@ internal struct WebKitPageKeyTests {
 		}
 	}
 
+	/// A held key's repeats can wait in numbers while the page is busy: each one the page leaves
+	/// still stays with it.
+	@Test
+	internal func manyPressesWaitingForThePageAllStayWithIt() async throws {
+		try await Self.routingKeysToTheirWindow {
+			let fixture = try await fixture()
+			defer { fixture.window.close() }
+
+			// Every press sent before WebKit answers any of them.
+			for index in 0 ..< 40 {
+				let event = try #require(NSEvent.keyEvent(
+					with: .keyDown,
+					location: .zero,
+					modifierFlags: [],
+					timestamp: ProcessInfo.processInfo.systemUptime,
+					windowNumber: fixture.window.windowNumber,
+					context: nil,
+					characters: " ",
+					charactersIgnoringModifiers: " ",
+					isARepeat: index > 0,
+					keyCode: 49
+				))
+				fixture.window.sendEvent(event)
+			}
+			for _ in 0 ..< 150 {
+				if try await number("window.downs", on: fixture.page) >= 40 { break }
+				try await Task.sleep(for: .milliseconds(20))
+			}
+			try await Task.sleep(for: .milliseconds(500))
+
+			#expect(try await number("window.downs", on: fixture.page) == 40)
+			#expect(fixture.recorder.keys.isEmpty)
+		}
+	}
+
 	@Test
 	internal func anArrowThePageHandlesStaysWithThePage() async throws {
 		try await Self.routingKeysToTheirWindow {

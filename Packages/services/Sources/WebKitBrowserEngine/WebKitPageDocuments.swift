@@ -58,12 +58,18 @@ internal final class WebKitPageView: WKWebView {
 			pressesGivenToThePage.remove(at: index)
 			if Self.endsAtThePage(event) { return }
 		} else {
-			// The page answers each press in turn; only a few wait at once, while a key repeats.
+			// A press the page used never comes back. Forgotten only once it's old, never by count:
+			// a held key's repeats can wait in numbers while the page is busy, and each still may.
+			let now = ProcessInfo.processInfo.systemUptime
+			pressesGivenToThePage.removeAll { now - $0.timestamp > Self.pageAnswerTime }
 			pressesGivenToThePage.append(event)
-			if pressesGivenToThePage.count > 16 { pressesGivenToThePage.removeFirst() }
 		}
 		super.keyDown(with: event)
 	}
+
+	/// How long a press waits for the page's answer before it's forgotten: far longer than a page
+	/// that still answers takes. An event's timestamp counts from the Mac's start, as `systemUptime`.
+	private static let pageAnswerTime: TimeInterval = 30
 
 	/// Whether a press the page left ends at the page: typed text without ⌘ or ⌃, such as Space,
 	/// a letter or a digit. Return, Tab, Escape, Delete, the arrows and the F-keys go on.
