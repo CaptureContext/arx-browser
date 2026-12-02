@@ -463,6 +463,8 @@ extension SettingsAnchor {
 
 		case .sidebarPosition: .agent(.sidebarPosition)
 
+		case .spaceTransition: .agent(.spaceTransition)
+
 		case .sound: .agent(.soundsEnabled)
 
 		case .appIcon: .user
