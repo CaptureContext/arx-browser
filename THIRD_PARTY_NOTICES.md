@@ -103,6 +103,40 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Interspace
+
+The Lightweight and Magnetic space transitions (Settings › Appearance & Sound › Sidebar › Space transition) are ported from Interspace (<https://github.com/cnrad/interspace>): the formulas and values of its `TransitionMath.swift` and `Config.swift`, in `Packages/design-system/Sources/AppUI/SpaceTransition/SpaceTransitionMath.swift`, which repeats this notice.
+
+```text
+MIT License
+
+Copyright (c) 2026 cnrad
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+Sources/CDockSwipe/dockswipe.c contains code adapted from InstantSpaceSwitcher
+(https://github.com/jurplel/InstantSpaceSwitcher), Copyright (c) 2026 jurplel,
+used under the MIT License. The full notice is at the top of that file.
+```
+
 ## Mozilla Readability
 
 Reading mode reads a page's article with Mozilla Readability 0.6.0 (<https://github.com/mozilla/readability>), Copyright (c) 2010 Arc90 Inc, under the Apache License, Version 2.0 ([Distribution/Licenses/Apache-2.0.txt](Distribution/Licenses/Apache-2.0.txt)). Its `Readability.js` and `Readability-readerable.js` are in `Packages/services/Sources/PageReaderClient/Resources/` with their comments and indentation taken out (`Scripts/strip_js.py`), beside the package's licence notice, `Readability-LICENSE.md`.

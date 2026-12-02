@@ -164,6 +164,9 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 	/// Where the window's background reads which spaces the sidebar stands between (DEV-1310).
 	private let reveal: SidebarSpaceReveal?
 
+	/// The window's page area, moved with the track when space transitions are on (DEV-1433).
+	private let pageTransition: SidebarPageTransition?
+
 	/// A row to scroll into view, handed only to its own space's page.
 	private let rowReveal: SidebarScrollReveal?
 
@@ -258,6 +261,7 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 		spaceReselections: Int = 0,
 		spaceCreationRequests: Int = 0,
 		reveal: SidebarSpaceReveal? = nil,
+		pageTransition: SidebarPageTransition? = nil,
 		rowReveal: SidebarScrollReveal? = nil,
 		spaceAppearance: ((UUID) -> AppearanceOverride?)? = nil,
 		onSelectSpace: @escaping (UUID) -> Void,
@@ -272,6 +276,7 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 		self.spaceReselections = spaceReselections
 		self.spaceCreationRequests = spaceCreationRequests
 		self.reveal = reveal
+		self.pageTransition = pageTransition
 		self.rowReveal = rowReveal
 		self.spaceAppearance = spaceAppearance
 		self.selectedSpaceID = selectedSpaceID
@@ -442,6 +447,7 @@ public struct SidebarPager<Footer: View, LibraryPanel: View>: View {
 				selectedIndex: spaces.firstIndex { $0.id == selectedSpaceID } ?? 0,
 				spaceIDs: spaces.map(\.id),
 				reveal: reveal,
+				pageTransition: pageTransition,
 				libraryWidth: libraryWidth,
 				hasLibrary: library != nil,
 				offersCreation: spaceCreation != nil
