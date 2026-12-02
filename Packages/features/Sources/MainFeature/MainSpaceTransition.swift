@@ -167,6 +167,7 @@ internal final class MainSpaceTransition {
 		hasLanded = false
 		hasIncomingPage = false
 		stage.isShownForTransition = false
+		stage.isHeldForTransition = true
 		signpost = InteractionSignposts.spaceTransitionBegan(style.rawValue)
 		view.begin(
 			stage: stage.stageView,
@@ -256,6 +257,9 @@ internal final class MainSpaceTransition {
 		MainSpaceTransitionProbe.update { $0.landedOn = space }
 		#endif
 		view?.land()
+
+		// At rest, a page that hasn't moved in shows in place as the stage presents it.
+		stage.isHeldForTransition = false
 		if pageAreaMotion?.isMoving == true { pageAreaMotion?.isMoving = false }
 		if store.sidebar.spaceID.rawValue == space {
 			handOff()
@@ -312,6 +316,7 @@ internal final class MainSpaceTransition {
 		hasLanded = false
 		hasIncomingPage = false
 		stage.isShownForTransition = false
+		stage.isHeldForTransition = false
 		if let pageAreaMotion {
 			if pageAreaMotion.isMoving { pageAreaMotion.isMoving = false }
 			pageAreaMotion.outgoing = .resting

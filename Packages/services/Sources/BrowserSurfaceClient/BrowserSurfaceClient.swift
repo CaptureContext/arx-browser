@@ -454,6 +454,13 @@ public final class BrowserSurfaceStageController {
 		didSet { view?.isShownForTransition = isShownForTransition }
 	}
 
+	/// Keeps a presented page out of sight while a space transition moves the page area, until
+	/// the transition shows it where it stands (`isShownForTransition`): presented on its own, it
+	/// would show at rest over the page leaving (DEV-1433).
+	public var isHeldForTransition: Bool = false {
+		didSet { view?.isHeldForTransition = isHeldForTransition }
+	}
+
 	/// Keeps a page drawing out of sight, or, presented, shows it until a host takes it.
 	///
 	/// A page that has only just come into the window has nothing to show yet: presented at
@@ -479,6 +486,7 @@ public final class BrowserSurfaceStageController {
 	fileprivate func apply() {
 		guard let view, view.window != nil else { return }
 		view.isShownForTransition = isShownForTransition
+		view.isHeldForTransition = isHeldForTransition
 		guard waitsForFrame else {
 			view.isPresented = isPresented
 			client.stage(tabID, view)
@@ -571,6 +579,14 @@ private final class StageView: NSView {
 		}
 	}
 
+	/// Out of sight, presented or not, while a space transition hasn't shown it yet (DEV-1433).
+	fileprivate var isHeldForTransition: Bool = false {
+		didSet {
+			guard isHeldForTransition != oldValue else { return }
+			updateOpacity(pageCount: subviews.count)
+		}
+	}
+
 	/// The drag types taken from each staged page while it's out of sight.
 	private var takenDragTypes: [ObjectIdentifier: [NSPasteboard.PasteboardType]] = [:]
 
@@ -602,7 +618,8 @@ private final class StageView: NSView {
 	}
 
 	private func updateOpacity(pageCount: Int) {
-		let opacity: CGFloat = (isPresented || isShownForTransition) && pageCount > 0 ? 1 : 0
+		let shows: Bool = isShownForTransition || (isPresented && !isHeldForTransition)
+		let opacity: CGFloat = shows && pageCount > 0 ? 1 : 0
 		if alphaValue != opacity { alphaValue = opacity }
 	}
 
