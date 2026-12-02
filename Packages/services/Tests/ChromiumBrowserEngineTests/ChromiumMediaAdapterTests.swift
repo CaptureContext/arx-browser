@@ -232,6 +232,9 @@ internal struct ChromiumMediaAdapterTests {
 		expectNoDifference(fixture.validationCalls, 0)
 		#expect(fixture.adapter.isActive(tabID: fixture.tabID))
 
+		// DEV-1433: playing isn't Picture in Picture, so the page can still be staged.
+		#expect(!fixture.adapter.isInPictureInPicture(tabID: fixture.tabID))
+
 		// No outside track: Chromium's source comes back.
 		fixture.adapter.setOutside([:])
 		events = fixture.adapter.client.events().makeAsyncIterator()
@@ -329,6 +332,7 @@ internal struct ChromiumMediaAdapterTests {
 		let floating = try #require(await events.next()?.sources.first { $0.id.tabID == webKitTab })
 		#expect(floating.isInPictureInPicture)
 		#expect(floating.supports(.exitPictureInPicture))
+		#expect(fixture.adapter.isInPictureInPicture(tabID: webKitTab))
 	}
 
 	/// Without a Chromium page and without a profile of its own, a track has nobody to belong to.

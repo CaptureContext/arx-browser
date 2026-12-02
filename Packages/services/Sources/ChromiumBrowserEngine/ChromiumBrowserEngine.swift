@@ -833,7 +833,7 @@ public final class ChromiumBrowserEngine {
 	/// swipe is revealing, drawing in the window under the shown one, so showing it needs no new
 	/// frame. Chromium treats a staged page as shown, so a mere hover never stages (DEV-941).
 	///
-	/// A page that's shown, playing media or in Picture in Picture is left where it is. A page
+	/// A page that's shown or in Picture in Picture is left where it is. A page
 	/// that's no longer wanted leaves a moment later, so a host taking it in the same update
 	/// gets it first. An unloaded page (DEV-873) isn't staged: drawing would load it again
 	/// before anyone chose it.
@@ -857,7 +857,10 @@ public final class ChromiumBrowserEngine {
 			let page = pages[id],
 			stage.window != nil,
 			page.view.window == nil || page.view.superview === stage,
-			mediaService?.isActive(tabID: id) != true,
+			// A page playing media is staged too: it's the page a swipe or a space transition
+			// shows next, video and all (DEV-1433, 3 Dec 2026: YouTube with a video playing came in
+			// blank). Only Picture in Picture's page stays where it is.
+			mediaService?.isInPictureInPicture(tabID: id) != true,
 			!runtime.isUnloaded(page)
 		else { return }
 

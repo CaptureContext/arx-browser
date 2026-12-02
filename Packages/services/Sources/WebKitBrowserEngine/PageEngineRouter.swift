@@ -121,6 +121,9 @@ public final class PageEngineRouter {
 	/// How long a pop-up's view waits for its tab before it's let go.
 	internal var popupAdoptionLimit: Duration = .seconds(30)
 	private var hosts: [Tab.ID: WeakView] = [:]
+
+	/// The WebKit page kept drawing on a stage (`stageWebKit`).
+	private var stagedWebKit: (id: Tab.ID, stage: WeakView)?
 	private var observers: [Tab.ID: [UUID: AsyncStream<BrowserNavigation>.Continuation]] = [:]
 	private var forwarders: [Tab.ID: Task<Void, Never>] = [:]
 	private var changeObservers: [UUID: AsyncStream<PageEngineChange>.Continuation] = [:]
@@ -452,8 +455,7 @@ public final class PageEngineRouter {
 			attach: { [self] id, host in attach(id, to: host) },
 			detach: { [self] host in detach(host) },
 			stage: { [self] id, stage in
-
-				// A WebKit page draws as soon as it's shown; only Chromium pages are staged.
+				stageWebKit(id.flatMap { engine($0) == .webKit ? $0 : nil }, in: stage)
 				chromiumSurface.stage(id.flatMap { engine($0) == .chromium ? $0 : nil }, stage)
 			},
 			hasFrame: { [self] id in engine(id) == .webKit || chromiumSurface.hasFrame(id) },
@@ -1627,6 +1629,42 @@ public final class PageEngineRouter {
 		view.frame = host.bounds
 		view.autoresizingMask = [.width, .height]
 		host.addSubview(view)
+	}
+
+	/// Keeps a WebKit page that's about to be shown drawing on the stage, as Chromium's are: a
+	/// space transition moves it in by the stage's layer, so it must be in the window and drawing
+	/// before the space is selected (DEV-1433, 3 Dec 2026: a WebKit page, Netflix or Google, came
+	/// in blank and showed only once a host took it). A page another window or WebKit's own full
+	/// screen holds stays where it is; one no longer wanted leaves a moment later, so a host taking
+	/// it in the same update gets it first.
+	private func stageWebKit(
+		_ id: Tab.ID?,
+		in stage: NSView
+	) {
+		if let previous = stagedWebKit, previous.id != id || previous.stage.view !== stage {
+			stagedWebKit = nil
+			Task { @MainActor [weak self] in
+				try? await Task.sleep(for: .milliseconds(300))
+				guard let self, self.stagedWebKit?.id != previous.id else { return }
+				guard let view = self.pages.page(previous.id)?.webView, view.superview === previous.stage.view
+				else { return }
+				view.removeFromSuperview()
+			}
+		}
+		guard
+			let id,
+			stagedWebKit == nil,
+			stage.window != nil,
+			let view = pages.page(id)?.webView,
+			view.window == nil || view.superview === stage,
+			view.fullscreenState == .notInFullscreen
+		else { return }
+
+		stagedWebKit = (id, WeakView(stage))
+		guard view.superview !== stage else { return }
+		view.frame = stage.bounds
+		view.autoresizingMask = [.width, .height]
+		stage.addSubview(view)
 	}
 
 	private func detach(_ host: NSView) {
