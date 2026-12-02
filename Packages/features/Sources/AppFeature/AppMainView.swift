@@ -57,6 +57,7 @@ internal struct AppMainView: View {
 			.modifier(WebKitPromptPresentation(store: store, windowID: store.main.id))
 			.modifier(BrowserLinkPromptPresentation(store: store, windowID: store.main.id))
 			.modifier(DeviceChooserPresentation(store: store, windowID: store.main.id))
+			.modifier(PageSignInPresentation(store: store, windowID: store.main.id))
 			.modifier(CastPickerPresentation(store: store, windowID: store.main.id))
 			.modifier(WhatsNewSheetPresentation(store: store))
 			.modifier(ProblemReportSheetPresentation(store: store))

@@ -18,6 +18,7 @@ from Scripts.engine.background_pages_overlay import patches as background_pages_
 from Scripts.engine.extension_navigation_overlay import patches as extension_navigation_patches
 from Scripts.engine.extension_tabs_overlay import patches as extension_tabs_patches
 from Scripts.engine.http_auth_overlay import patches as http_auth_patches
+from Scripts.engine.http_auth_prompt_overlay import patches as http_auth_prompt_patches
 from Scripts.engine.extension_windows_overlay import patches as extension_windows_patches
 from Scripts.engine.unattended_prompts_overlay import patches as unattended_prompts_patches
 from Scripts.engine.bangs_overlay import patches as bangs_patches
@@ -168,7 +169,7 @@ class EngineOverlayTests(unittest.TestCase):
                                      # The unbreak list's line is anchored on a line the patch before it writes,
                                      # so an upstream tree doesn't have that anchor.
                                      *(patch for patch in content_blocking_patches() if patch[1] != CONTENT_BLOCKING_LIST_INPUT),
-                                     *private_extension_routing_patches(), *notification_patches(), *protected_media_patches(), *device_chooser_patches(), *cast_patches(), *live_connection_patches(), *bfcache_media_session_patches(), *dark_pages_patches(), *widevine_answer_patches(), *file_stream_guard_patches(), *occluded_frame_patches(), *popup_blocker_patches(), *user_data_dir_key_patches(),
+                                     *private_extension_routing_patches(), *notification_patches(), *protected_media_patches(), *device_chooser_patches(), *http_auth_prompt_patches(), *cast_patches(), *live_connection_patches(), *bfcache_media_session_patches(), *dark_pages_patches(), *widevine_answer_patches(), *file_stream_guard_patches(), *occluded_frame_patches(), *popup_blocker_patches(), *user_data_dir_key_patches(),
                                      # DEV-1144: the page media overlay's renderer anchors come from inspection_overlay.py.
                                      *page_media_overlay.upstream_patches(),
                                      # DEV-1193: pages' refused chrome:// links.

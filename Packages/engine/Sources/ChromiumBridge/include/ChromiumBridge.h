@@ -19,9 +19,10 @@ extern "C" {
 // 57 is DEV-996's translation world and 58 DEV-1009/1016's frozen pages and renderer ends;
 // 59 is DEV-1065's main-frame document count, 60 DEV-1111/1118's hovered link for the
 // app's link status, and 61 DEV-1101's page colors. 62 is overnight entry M's: the
-// ⌘ keys a page used (DEV-1264, DEV-1073) and the native changes beside it. The
-// coordinator assigns the batch's release ABI.
-#define ARX_ENGINE_ABI_VERSION 62
+// ⌘ keys a page used (DEV-1264, DEV-1073) and the native changes beside it. 63 is
+// the HTTP sign-in prompts the app draws (#8, http_auth_bridge.h, exported
+// outside the table). The coordinator assigns the batch's release ABI.
+#define ARX_ENGINE_ABI_VERSION 63
 
 // ABI22 extension windows. One ordinary page's place in an Arx window: the
 // window's AppKit window number (0 = in no window), its position among that

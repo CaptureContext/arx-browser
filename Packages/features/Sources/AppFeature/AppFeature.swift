@@ -187,6 +187,12 @@ public struct AppFeature {
 		/// A page's request for a device, on that page's window (DEV-905).
 		public var deviceChooser: DeviceChooserPrompt.State?
 
+		/// A server's or proxy's HTTP sign-in, on that page's window (#8).
+		public var pageSignIn: PageSignInPrompt.State?
+
+		/// Other tabs' sign-ins, waiting for the one shown to close (#8).
+		public var waitingPageSignIns: [BrowserCore.Tab.ID: BrowserPageSignIn]
+
 		/// Each translated tab's languages and progress (DEV-904).
 		public var translations: [BrowserCore.Tab.ID: TabTranslation]
 
@@ -486,6 +492,8 @@ public struct AppFeature {
 			self.webKitTabs = []
 			self.fairPlayOrigins = []
 			self.deviceChooser = nil
+			self.pageSignIn = nil
+			self.waitingPageSignIns = [:]
 			self.translations = [:]
 			self.pendingTranslationRestores = []
 			self.translationFeatureFlag = false
@@ -576,6 +584,10 @@ public struct AppFeature {
 
 		/// Pages' device requests from the engine (DEV-905).
 		case deviceChoosers(DeviceChooserAction)
+		case pageSignIn(PageSignInPrompt.Action)
+
+		/// Pages' HTTP sign-in prompts from the engine (#8).
+		case pageSignIns(PageSignInAction)
 
 		/// Translate Page, Show Original and Always translate (DEV-904).
 		case translation(PageTranslationAction)
@@ -1581,6 +1593,7 @@ public struct AppFeature {
 			BrowserLinkRouting().cached()
 			BatterySaverNotice().cached()
 			DeviceChooserRouting().cached()
+			PageSignInRouting().cached()
 			PageTranslationRouting().cached()
 			CastRouting().cached()
 

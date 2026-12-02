@@ -240,6 +240,8 @@ AppLinkPromptTests cover Arx's prompt for app links (DEV-857) with an injected `
 
 `DeviceChooserTests` (DEV-905) covers a shown tab's device request opening a sheet, the list changing under it, Connect and Cancel answering the engine, a request no window shows being cancelled at once, and the site menu's and Site Settings' devices with Forget.
 
+`PageSignInTests` (#8) covers a shown tab's HTTP sign-in opening a sheet and Sign In answering with what was typed, the same prompt again keeping the typing, Cancel answering without credentials, the engine withdrawing a prompt closing the sheet, a prompt no window shows being cancelled at once, and another tab's prompt waiting for the shown one.
+
 `PageTranslationTests` (DEV-904) covers Translate Page reading the page's language, translating what's in view and what comes into view later, Show Original, a language that isn't downloaded, WebKit pages, and Always translate starting only for its language. The engine's scripts and Apple's Translation are fakes.
 
 `PageTranslationOfferTests` (DEV-996, with the `ARX_TRANSLATE` feature flag on) covers a loaded page's language making Translation Available, Translate from the popover sending whole segments through the translation world only, Show Original, Show Original after a busy page or a timeout, while the provider still works and with a translation that stopped halfway (DEV-1175), Choose Another Language starting over from the original, the download offer and a download keeping the pair it was asked for, a Settings change reading availability and languages again, Never Translate This Site saved per profile, a private window following its opener's choices and keeping its own unsaved until it closes, and nothing read on load without the flag.

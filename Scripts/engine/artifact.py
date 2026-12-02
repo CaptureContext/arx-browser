@@ -36,6 +36,7 @@ def identity():
                PACKAGE.parents[1] / "Scripts/engine/extension_navigation_overlay.py",
                PACKAGE.parents[1] / "Scripts/engine/extension_tabs_overlay.py",
                PACKAGE.parents[1] / "Scripts/engine/http_auth_overlay.py",
+               PACKAGE.parents[1] / "Scripts/engine/http_auth_prompt_overlay.py",
                PACKAGE.parents[1] / "Scripts/engine/extension_windows_overlay.py",
                # DEV-1240, DEV-1314: an extension's own window and tab in Little Arx.
                PACKAGE.parents[1] / "Scripts/engine/extension_window_create_overlay.py",

@@ -139,6 +139,8 @@ DEV-877: `onProtectedMedia` reports a tab whose page asked for protected media k
 
 DEV-905: `deviceChoosers` is the `BrowserDeviceChooserClient` for the app's device sheet and the devices sites may use. The engine hears no chooser until something listens to its events, and cancels every request meanwhile, so a headless run never waits; a chooser for a page no tab shows is cancelled.
 
+#8: `pageSignIns` is the `BrowserPageSignInClient` for the app's HTTP sign-in sheet. Until something listens to its events the engine shows Chromium's own dialog; a prompt for a page no tab shows is cancelled.
+
 Casting (DEV-927): `ChromiumCastAdapter.swift` makes `cast`, the `BrowserCastClient` over `ChromiumRuntime`'s Cast picker, mapping pages to tabs and closing a picker no tab shows.
 
 Hide Element (DEV-1019): `keepHiddenElements(_:)` takes the app's `HiddenElementsStore`. Each page, as it's set (`setPage`), gets its profile's lines as its document-start script (`ChromiumRuntime.setHiddenElements`); a change to a profile's lines goes to every page of the profile, as its document-start script and into the document it shows now (`applyHiddenElements`); on an engine without document-start scripts each committed document gets the sheet as `publish` sees a new entry or a load end (`hiddenElementsNavigated`). Private pages mark their profile private in the store and hide nothing. The first page of a profile brings its lines from uBlock Origin's My filters over, once (`convertFromMyFilters`), and takes each out of My filters, one at a time, waiting for uBlock to list the site without it; an engine that can't read them, as while content blocking is off, is asked again on a later page. `closeAll` flushes the store's writes.

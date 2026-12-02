@@ -62,6 +62,7 @@ internal struct AppAdditionalMainView: View {
 			.modifier(WebKitPromptPresentation(store: store, windowID: child.id))
 			.modifier(BrowserLinkPromptPresentation(store: store, windowID: child.id))
 			.modifier(DeviceChooserPresentation(store: store, windowID: child.id))
+			.modifier(PageSignInPresentation(store: store, windowID: child.id))
 			.modifier(CastPickerPresentation(store: store, windowID: child.id))
 			.environment(\.browserSiteIcons, siteIcons.presentation)
 			.environment(\.browserPageOverlay, pageOverlay(store: store))

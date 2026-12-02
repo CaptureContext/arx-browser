@@ -138,7 +138,7 @@ def check_native(env):
     outputs = []
     sources = ["//chrome/browser/arx/" + source for source in
                ["engine_bridge.mm", "popup_host.mm", "page_consent_host.mm", "downloads_bridge.mm", "capture_bridge.mm", "page_capture_bridge.mm", "media_bridge.mm",
-                "extensions_bridge.mm", "extensions_install_bridge.mm", "site_icons_bridge.mm", "inspection_bridge.mm", "pdf_bridge.mm", "devtools_bridge.mm", "developer_bridge.mm", "network_capture_bridge.mm", "focused_link_bridge.mm", "page_zoom_bridge.mm", "page_unload_bridge.mm", "page_menu_bridge.mm", "context_menu_bridge.mm", "webstore_install_bridge.mm", "link_navigation_bridge.mm", "autofill_bridge.mm", "autofill_settings.mm", "password_bridge.mm", "password_settings.mm", "credential_import.mm", "site_settings_bridge.mm", "browsing_data_bridge.mm", "content_blocking_bridge.mm", "extension_menu_items.mm", "private_download_prefs.mm", "protected_media_bridge.mm", "page_media_bridge.mm", "battery_saver_bridge.mm", "dark_pages_bridge.mm", "device_chooser_bridge.mm", "cast_bridge.mm", "hovered_link_bridge.mm", "browser_scheme_link_bridge.mm",
+                "extensions_bridge.mm", "extensions_install_bridge.mm", "site_icons_bridge.mm", "inspection_bridge.mm", "pdf_bridge.mm", "devtools_bridge.mm", "developer_bridge.mm", "network_capture_bridge.mm", "focused_link_bridge.mm", "page_zoom_bridge.mm", "page_unload_bridge.mm", "page_menu_bridge.mm", "context_menu_bridge.mm", "webstore_install_bridge.mm", "link_navigation_bridge.mm", "autofill_bridge.mm", "autofill_settings.mm", "password_bridge.mm", "password_settings.mm", "credential_import.mm", "site_settings_bridge.mm", "browsing_data_bridge.mm", "content_blocking_bridge.mm", "extension_menu_items.mm", "private_download_prefs.mm", "protected_media_bridge.mm", "page_media_bridge.mm", "battery_saver_bridge.mm", "dark_pages_bridge.mm", "device_chooser_bridge.mm", "cast_bridge.mm", "http_auth_bridge.mm", "hovered_link_bridge.mm", "browser_scheme_link_bridge.mm",
                 "profile_erasure/journal.cc", "profile_erasure/bridge.cc",
                 "form_edits_bridge.mm",
                 "page_command_key.mm",
@@ -238,6 +238,8 @@ def check_native(env):
     sources += ["//net/base/file_stream_context_posix.cc"]
     # Arx pages, which have no Chrome tab, keep their popup blocker (Chromium 158).
     sources += ["//components/blocked_content/popup_blocker_tab_helper.cc"]
+    # ABI63 (#8): the sign-in prompt hook.
+    sources += ["//chrome/browser/ui/login/login_handler.cc"]
     # Arx's own data folder keeps the "v10" key and still reads "v11" (Chromium 158).
     sources += ["//chrome/common/chrome_paths.cc", "//chrome/browser/browser_process_impl.cc"]
     # A page's compositor and frame stay while its window is on another OS workspace.

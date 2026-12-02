@@ -182,6 +182,10 @@ public final class ChromiumBrowserEngine {
 	/// DEV-927: the app's Cast picker events, so a tab whose page goes hears its picker close.
 	internal var castPickerContinuation: AsyncStream<BrowserCastPickerEvent>.Continuation?
 
+	/// #8: the app's sign-in prompt events, so a tab whose page goes hears its prompt close. The
+	/// engine's own withdrawal is posted and arrives after the page has left `pages`.
+	internal var pageSignInContinuation: AsyncStream<BrowserPageSignInEvent>.Continuation?
+
 	/// ABI42: each page's docked DevTools view, kept in the page's host behind it (DEV-733).
 	internal var dockedDeveloperTools: [Tab.ID: NSView] = [:]
 
@@ -650,6 +654,9 @@ public final class ChromiumBrowserEngine {
 
 		// The page's Cast picker went with it; the engine may not say so for a page it's dropping.
 		castPickerContinuation?.yield(.init(tabID: id, picker: nil))
+
+		// And its sign-in prompt (#8).
+		pageSignInContinuation?.yield(.init(tabID: id, prompt: nil))
 
 		// So does its hosted permission prompt (DEV-963).
 		if hostedPromptTabs.remove(id) != nil { onPagePermissionPrompt?(id, 0) }
