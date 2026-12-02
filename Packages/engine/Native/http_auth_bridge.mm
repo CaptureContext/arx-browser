@@ -175,14 +175,14 @@ void ArxEngineSetHttpAuthPromptHandler(ArxHttpAuthPromptHandler handler, void* c
   for (const auto& [page, prompts] : arx::Prompts().pages) {
     for (const arx::Prompt& prompt : prompts) waiting.push_back(prompt.handler);
   }
-  for (LoginHandler* handler : waiting) {
+  for (LoginHandler* login : waiting) {
     // Cancelling one may close others for the same sign-in, which leaves the
     // list through Closed(); cancel only those still listed.
     bool listed = false;
     for (const auto& [page, prompts] : arx::Prompts().pages) {
-      for (const arx::Prompt& prompt : prompts) listed |= prompt.handler == handler;
+      for (const arx::Prompt& prompt : prompts) listed |= prompt.handler == login;
     }
-    if (listed) handler->CancelAuth(/*notify_others=*/false);
+    if (listed) login->CancelAuth(/*notify_others=*/false);
   }
 }
 
