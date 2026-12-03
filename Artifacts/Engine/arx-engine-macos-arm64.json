@@ -1,18 +1,18 @@
 {
   "schema": 1,
   "identity": {
-    "sources": "21336d4671d08f26598294af3999c8a4a2e488e46d979c3c0a1ef8055a5ac305",
+    "sources": "96b1a283495c0d7bfaed63d2a303fc8e60c1aaddc4b97fbeed3e2c7f62ba8410",
     "architecture": "arm64"
   },
-  "chromium": "158.0.8127.88",
+  "chromium": "158.0.8127.107",
   "framework": "Arx Framework.framework",
   "archive": "arx-engine-macos-arm64.tar.gz",
-  "sha256": "a563e6cbb350592b765d5325c35eb63a00af2d2359affed75935cffb39a767ec",
-  "bytes": 163486197,
+  "sha256": "44fd600250f45857f0900eea0941f42cd34240bf7e5f80e81bbbfd1aa4b91769",
+  "bytes": 156354294,
   "minimum_macos": "27.0",
   "build": {
     "xcode": "Xcode 27.1\nBuild version 27A9275",
-    "gn_args_sha256": "544b50776725df5c0f46c5d1a6f782eb24c94042f2ec9070bc5c6aafe93e2d4f"
+    "gn_args_sha256": "164184d405ee05c163ba5b029325241ec34acc00d89db1e8b003d55446d633da"
   },
-  "url": "https://github.com/capturecontext/arx-browser-engine/releases/download/engine-21336d4671d08f26/arx-engine-macos-arm64.tar.gz"
+  "url": "https://github.com/capturecontext/arx-browser-engine/releases/download/engine-96b1a283495c0d7b/arx-engine-macos-arm64.tar.gz"
 }
