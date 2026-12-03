@@ -69,7 +69,11 @@ void RenderInputRouter::DidOverscroll(""")
     replace_once(input_router, """  if (overscroll) {
     DCHECK_EQ(WebInputEvent::Type::kGestureScrollUpdate,
               gesture_event.event.GetType());
+    auto weak_this = weak_ptr_factory_.GetWeakPtr();
     DidOverscroll(std::move(overscroll));
+    if (!weak_this) {
+      return;
+    }
   }
 
   // |gesture_event_queue_| will forward to OnGestureEventAck when appropriate.
@@ -89,7 +93,13 @@ void RenderInputRouter::DidOverscroll(""")
                    : std::nullopt);
     if (!alive) return;
   }
-  if (overscroll) DidOverscroll(std::move(overscroll));
+  if (overscroll) {
+    auto weak_this = weak_ptr_factory_.GetWeakPtr();
+    DidOverscroll(std::move(overscroll));
+    if (!weak_this) {
+      return;
+    }
+  }
 
   // |gesture_event_queue_| will forward to OnGestureEventAck when appropriate.
   gesture_event_queue_.ProcessGestureAck(""")

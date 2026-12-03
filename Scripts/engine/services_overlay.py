@@ -68,6 +68,15 @@ ARX_UPDATE_BASE = f'''// Arx (DEV-930): Arx updates itself with Sparkle; Helium'
 constexpr std::string_view kUpdateBaseUrl = "{DUMMY_ORIGIN}/";
 '''
 
+COMPONENT_SERVER = '''constexpr char kComponentServerUrl[] = "https://components.helium.computer/";
+'''
+
+# Helium 0.22.6 added its own component update server; Arx updates security components
+# from Google directly (DEV-874), so Helium's host leaves the binary too.
+ARX_COMPONENT_SERVER = f'''// Arx (DEV-930): Helium's component server is compiled out; unreachable host.
+constexpr char kComponentServerUrl[] = "{DUMMY_ORIGIN}/";
+'''
+
 BASE_URL = '''GURL GetServicesBaseURL(const PrefService& prefs) {
     std::optional<GURL> user_url = GetValidUserOverridenURL(prefs);
     if (user_url) {
@@ -226,6 +235,7 @@ def patches():
     yield HELPERS_HEADER, DEFAULT_ORIGIN, ARX_DEFAULT_ORIGIN
     yield HELPERS_HEADER, PUSH_SERVER, ARX_PUSH_SERVER
     yield HELPERS, UPDATE_BASE, ARX_UPDATE_BASE
+    yield HELPERS, COMPONENT_SERVER, ARX_COMPONENT_SERVER
     yield HELPERS, BASE_URL, ARX_BASE_URL
     yield HELPERS, SHOULD_ACCESS, ARX_SHOULD_ACCESS
     yield CRASH_CLIENT, UPLOAD_URL, ARX_UPLOAD_URL

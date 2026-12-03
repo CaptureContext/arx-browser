@@ -43,10 +43,16 @@ class ComponentUpdatesOverlayTests(unittest.TestCase):
             installer = (root / overlay.INSTALLER).read_text()
             self.assertNotIn("kAllowedComponents", installer)
             self.assertIn("arx::IsNetworkUpdatedComponent(registration_info->crx_id)", installer)
+            crlset = (root / overlay.CRLSET).read_text()
+            self.assertNotIn("kOpenCRLSetPublicKeySHA256", crlset)
+            self.assertIn("hash->assign_range(kCrlSetPublicKeySHA256);", crlset)
             service = (root / overlay.SERVICE).read_text()
             self.assertIn("arx::IsNetworkUpdatedComponent(item->app_id)", service)
+            self.assertNotIn("IsSignedByHelium", service)
+            self.assertIn("crx_file::VerifierFormat::CRX3_WITH_PUBLISHER_PROOF;", service)
             configurator = (root / overlay.CONFIGURATOR).read_text()
             self.assertNotIn("helium::GetComponentUpdateURL", configurator)
+            self.assertNotIn("IsHeliumComponentServerURL", configurator)
             self.assertIn("return {GURL(arx::kComponentUpdateURL)};", configurator)
             self.assertIn("// Arx sends no install or update pings.\n  return {};", configurator)
             self.assertIn("return std::make_unique<ArxComponentProtocolHandlerFactory>();", configurator)
@@ -66,8 +72,10 @@ class ComponentUpdatesOverlayTests(unittest.TestCase):
                     overlay.apply(root)
 
     def test_signing_stays_on_and_widevine_stays_off(self):
-        replacements = {old: new for _, old, new in overlay.patches()}
-        self.assertIn("return true;", replacements["  return configurator_impl_.EnabledCupSigning();\n"])
+        cup_replacements = [new for _, old, new in overlay.patches() if "EnabledCupSigning" in old]
+        self.assertEqual(len(cup_replacements), 1)
+        self.assertIn("return true;", cup_replacements[0])
+        self.assertIn("return std::nullopt;", cup_replacements[0])
         header = HEADER.read_text()
         allowlist = header[header.index("kNetworkUpdatedComponents ="):]
         allowlist = allowlist[:allowlist.index("});")]

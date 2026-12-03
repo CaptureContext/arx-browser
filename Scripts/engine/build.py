@@ -59,8 +59,12 @@ def configure():
         raise ValueError(f"Unsupported ENGINE_ARCH: {arch}")
     env = prepare()
     env["SISO_PATH"] = str(SOURCE / "third_party/siso/cipd/siso")
+    # Helium 0.22.6 dropped clang_use_chrome_plugins=false and treat_warnings_as_errors=false
+    # from flags.gn after modernizing its own patches. Keep them off here until Arx's native
+    # bridge and overlays are modernized for Chromium's style/unsafe-buffers/GC plugins.
     run(["bash", "-c", 'set -euo pipefail; _root_dir="$PWD"; source devutils/shared.sh; '
-         'write_gn_args "$1" release; printf "\\nenable_sparkle=false\\n" >> "$_out_dir/args.gn"',
+         'write_gn_args "$1" release; '
+         'printf "\\nenable_sparkle=false\\nclang_use_chrome_plugins=false\\ntreat_warnings_as_errors=false\\n" >> "$_out_dir/args.gn"',
          "arx-engine", arch], cwd=UPSTREAM, env=env)
     enable_cast_discovery(SOURCE / "out/Default/args.gn")
     run(["bash", "-c", 'set -euo pipefail; _root_dir="$PWD"; source devutils/shared.sh; gn_gen',
@@ -69,13 +73,14 @@ def configure():
 
 
 # DEV-927: Cast finds devices with mDNS and SSDP (DIAL), which Helium's flags.gn turns off.
-# Chromium's macOS defaults (net/features.gni, chrome/common/features.gni) have both on.
-CAST_GN_ARGS = ("enable_mdns", "enable_service_discovery")
+# Chromium's macOS defaults (net/features.gni, chrome/common/features.gni) set
+# enable_service_discovery = enable_mdns, so Helium 0.22.6 only sets enable_mdns=false.
+CAST_GN_ARGS = ("enable_mdns",)
 
 
 def enable_cast_discovery(path):
-    """Turns Helium's `enable_mdns=false` and `enable_service_discovery=false` in `args.gn`
-    back on. Each must be there once, so a changed upstream can't quietly drop Cast."""
+    """Turns Helium's `enable_mdns=false` in `args.gn` back on and ensures
+    `enable_service_discovery` isn't left off, so a changed upstream can't quietly drop Cast."""
     lines = Path(path).read_text().splitlines()
     for name in CAST_GN_ARGS:
         found = [index for index, line in enumerate(lines)
@@ -83,6 +88,10 @@ def enable_cast_discovery(path):
         if len(found) != 1 or lines[found[0]].replace(" ", "") != f"{name}=false":
             raise ValueError(f"Expected Helium's {name}=false once in {path}")
         lines[found[0]] = f"{name}=true"
+    for line in lines:
+        normalized = line.replace(" ", "")
+        if normalized.startswith("enable_service_discovery=") and normalized != "enable_service_discovery=true":
+            raise ValueError(f"Unexpected enable_service_discovery override in {path}: {line}")
     Path(path).write_text("\n".join(lines) + "\n")
 
 

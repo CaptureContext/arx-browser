@@ -34,7 +34,7 @@ class ServicesOverlayTests(unittest.TestCase):
             self.assertEqual(first, contents(root))
 
             text = "\n".join(first.values())
-            for host in ("services.helium.imput.net", "updates.helium.computer", "crash.helium.computer", "push.helium.computer", '"helium.computer"'):
+            for host in ("services.helium.imput.net", "updates.helium.computer", "components.helium.computer", "crash.helium.computer", "push.helium.computer", '"helium.computer"'):
                 self.assertNotIn(host, text)
             for unrelated in ("// before", "// between", "// after"):
                 self.assertIn(unrelated, text)

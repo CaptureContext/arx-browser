@@ -46,7 +46,12 @@ struct CSS {
 };
 struct Overscroll { CSS overscroll_behavior; };
 struct Router {
+  struct WeakPtrFactory {
+    bool* alive;
+    bool GetWeakPtr() const { return *alive; }
+  };
   bool weak_this_ = true, legacy_delivered = false;
+  WeakPtrFactory weak_ptr_factory_{&weak_this_};
   void DidOverscroll(std::unique_ptr<Overscroll> overscroll) {
     assert(overscroll);
     legacy_delivered = true;

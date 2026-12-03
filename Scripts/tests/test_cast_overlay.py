@@ -38,17 +38,17 @@ class CastOverlayTests(unittest.TestCase):
         self.assertNotIn("qa.youtube.com", restored)
         self.assertIn("https://www.youtube.com", restored)
 
-    def test_turns_on_only_helium_mdns_and_service_discovery(self):
+    def test_turns_on_only_helium_mdns_and_rejects_disabled_service_discovery(self):
         with tempfile.TemporaryDirectory() as directory:
             args = Path(directory) / "args.gn"
-            args.write_text("enable_mdns=false\nenable_remoting=false\nenable_service_discovery=false\n")
+            args.write_text("enable_mdns=false\nenable_remoting=false\n")
             build.enable_cast_discovery(args)
             self.assertEqual(args.read_text(),
-                             "enable_mdns=true\nenable_remoting=false\nenable_service_discovery=true\n")
-            args.write_text("enable_mdns=false\n")
+                             "enable_mdns=true\nenable_remoting=false\n")
+            args.write_text("enable_mdns=false\nenable_service_discovery=false\n")
             with self.assertRaisesRegex(ValueError, "enable_service_discovery"):
                 build.enable_cast_discovery(args)
-            args.write_text("enable_mdns=true\nenable_service_discovery=false\n")
+            args.write_text("enable_mdns=true\n")
             with self.assertRaisesRegex(ValueError, "enable_mdns"):
                 build.enable_cast_discovery(args)
 
