@@ -113883,6 +113883,372 @@
         }
       }
     },
+    "outsideAgents.agent.fxWorkspace": {
+      "comment": "Settings › MCP › Agent apps: the state of an account that fxclaude or fxcodex keeps in a workspace of its own (DEV-1450). %@ is the tool's name, fxclaude or fxcodex.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account aus %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account from %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuenta de %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compte de %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@のアカウント"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konto z %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Учетная запись из %@"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обліковий запис з %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来自 %@ 的账户"
+          }
+        }
+      }
+    },
+    "outsideAgents.fx.title": {
+      "comment": "Settings › MCP › Agent apps: offers fxclaude or fxcodex (DEV-1450). %@ is the app, Claude or Codex.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mehr als ein %@-Account?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More than one %@ account?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Más de una cuenta de %@?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plusieurs comptes %@ ?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@のアカウントが複数ありますか？"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Więcej niż jedno konto %@?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Несколько учетных записей %@?"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кілька облікових записів %@?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有多个 %@ 账户？"
+          }
+        }
+      }
+    },
+    "outsideAgents.fx.detail": {
+      "comment": "Settings › MCP › Agent apps: under the fxclaude or fxcodex offer. %1$@ is the tool (fxclaude or fxcodex), %2$@ the app (Claude or Codex).",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ führt jeden %2$@-Account für sich aus, und jeder erscheint dann hier zum Hinzufügen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ runs each %2$@ account on its own, and each one shows up here to add."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ ejecuta cada cuenta de %2$@ por separado, y cada una aparece aquí para añadirla."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ exécute chaque compte %2$@ séparément, et chacun apparaît ici pour être ajouté."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@は%2$@の各アカウントを個別に実行し、それぞれがここに表示されて追加できます。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ uruchamia każde konto %2$@ osobno, a każde z nich pojawi się tutaj do dodania."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ запускает каждую учетную запись %2$@ отдельно, и каждая появится здесь для добавления."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ запускає кожен обліковий запис %2$@ окремо, і кожен зʼявиться тут для додавання."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 会分别运行每个 %2$@ 账户，每个账户都会显示在这里供你添加。"
+          }
+        }
+      }
+    },
+    "outsideAgents.fx.learnMore": {
+      "comment": "Settings › MCP › Agent apps: opens the fxclaude or fxcodex page.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weitere Infos"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Learn More"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más información"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En savoir plus"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "詳しい情報"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Więcej informacji"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подробнее"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Докладніше"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "进一步了解"
+          }
+        }
+      }
+    },
+    "outsideAgents.fx.copyInstall": {
+      "comment": "Settings › MCP › Agent apps: copies the line that installs fxclaude or fxcodex, to paste in Terminal.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installationsbefehl kopieren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Install Command"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar comando de instalación"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copier la commande d’installation"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "インストールコマンドをコピー"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopiuj polecenie instalacji"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать команду установки"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопіювати команду встановлення"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拷贝安装命令"
+          }
+        }
+      }
+    },
+    "outsideAgents.fx.copyInstallLabel": {
+      "comment": "VoiceOver label of Copy Install Command. %@ is fxclaude or fxcodex.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Befehl kopieren, der %@ installiert"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy the command that installs %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar el comando que instala %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copier la commande qui installe %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@をインストールするコマンドをコピー"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopiuj polecenie instalujące %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать команду, которая устанавливает %@"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопіювати команду, яка встановлює %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拷贝安装 %@ 的命令"
+          }
+        }
+      }
+    },
     "outsideAgents.agent.notFound": {
       "extractionState": "manual",
       "generatesSymbol": false,
@@ -149456,6 +149822,67 @@
           "stringUnit": {
             "state": "translated",
             "value": "脚本可以通过 [fxClaude 和 fxCodex 的 open-url](https://manual.arx.capturecontext.dev/profiles/air-traffic-control#scripts) 将链接交给某个 Claude 或 Codex 窗口。"
+          }
+        }
+      }
+    },
+    "appLinks.fxOffer": {
+      "comment": "Links › App Links: under a Claude or Codex handler while fxclaude or fxcodex isn't installed (DEV-1450). Markdown: keep the link. %1$@ is the app (Claude or Codex), %2$@ the tool, %3$@ its page.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mehr als ein %1$@-Account? [%2$@](%3$@) schickt jeden Link mit open-url an das Fenster des richtigen Accounts."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More than one %1$@ account? [%2$@](%3$@) sends each link to the right account’s window with open-url."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Más de una cuenta de %1$@? [%2$@](%3$@) envía cada enlace a la ventana de la cuenta correcta con open-url."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plusieurs comptes %1$@ ? [%2$@](%3$@) envoie chaque lien à la fenêtre du bon compte avec open-url."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@のアカウントが複数ありますか？[%2$@](%3$@)はopen-urlで各リンクを適切なアカウントのウインドウに送ります。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Więcej niż jedno konto %1$@? [%2$@](%3$@) wysyła każde łącze do okna właściwego konta za pomocą open-url."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Несколько учетных записей %1$@? [%2$@](%3$@) отправляет каждую ссылку в окно нужной учетной записи с помощью open-url."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кілька облікових записів %1$@? [%2$@](%3$@) надсилає кожне посилання у вікно потрібного облікового запису за допомогою open-url."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有多个 %1$@ 账户？[%2$@](%3$@) 会通过 open-url 将每个链接发送到对应账户的窗口。"
           }
         }
       }

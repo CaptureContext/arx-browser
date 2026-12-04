@@ -157,7 +157,7 @@ internal struct PagePictureInPictureContent: View {
 			onSelectSpace: { store.send(.pictureInPicture(.ui(.pagePictureInPictureMoveToSpace($0)))) },
 			onReturnToTab: { store.send(.pictureInPicture(.ui(.closePagePictureInPicture(focusesTab: true)))) },
 			// The page goes back to its tab, which isn't shown (Max, 29 November).
-			onMinimize: { store.send(.pictureInPicture(.ui(.closePagePictureInPicture(focusesTab: false)))) },
+			onMinimize: { store.send(.pictureInPicture(.ui(.minimizePagePictureInPicture))) },
 			onCloseTab: { store.send(.pictureInPicture(.ui(.closePagePictureInPictureTab))) },
 			onBack: navigation.canGoBack ? { store.send(.pictureInPicture(.ui(.pagePictureInPictureBack))) } : nil,
 			onForward: navigation.canGoForward ? { store.send(.pictureInPicture(.ui(.pagePictureInPictureForward))) } : nil,

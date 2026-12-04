@@ -24,19 +24,32 @@ public enum AgentSkill {
 		for agent: AgentSetup.Agent,
 		skill: String = name
 	) -> String? {
-		switch agent {
-		case .claude: ".claude/skills/\(skill)"
-		case .codex: ".codex/skills/\(skill)"
-		case .claudeDesktop, .cursor: nil
+		guard agent.workspace == nil else { return nil }
+		switch agent.kind {
+		case .claude: return ".claude/skills/\(skill)"
+		case .codex: return ".codex/skills/\(skill)"
+		case .claudeDesktop, .cursor: return nil
 		}
 	}
 
+	/// The skill's `SKILL.md`. In an fxclaude or fxcodex workspace it goes in the `skills` folder of
+	/// the workspace's `CLAUDE_CONFIG_DIR` or `CODEX_HOME`, which that account's agent loads.
 	public static func url(
 		for agent: AgentSetup.Agent,
 		skill: String = name,
 		home: URL
 	) -> URL? {
-		relativeFolder(for: agent, skill: skill).map { home.appending(path: $0).appending(path: "SKILL.md") }
+		guard let workspace = agent.workspace else {
+			return relativeFolder(for: agent, skill: skill).map { home.appending(path: $0).appending(path: "SKILL.md") }
+		}
+
+		switch agent.kind {
+		case .claude, .codex:
+			return workspace.folder?.appending(path: "skills").appending(path: skill).appending(path: "SKILL.md")
+
+		case .claudeDesktop, .cursor:
+			return nil
+		}
 	}
 
 	/// Every skill Arx installs: this one, then each ``AgentSiteSkill``.

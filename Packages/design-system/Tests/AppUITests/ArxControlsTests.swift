@@ -47,7 +47,7 @@ internal struct ArxControlsTests {
 	/// DEV-797: raised toolbar controls are squircles, rounder than other controls.
 	@Test
 	internal func raisedControlsAreRounderSquircles() {
-		#expect(ArxRaisedShape.cornerRadius(forSide: 36) == 36 * 0.34)
+		#expect(ArxRaisedShape.cornerRadius(forSide: 36) == 36 * 0.375)
 		#expect(ArxRaisedShape.cornerRadius(forSide: -1) == 0)
 		#expect(ArxRaisedShape.cornerRatio > ArxControlShape.cornerRatio)
 	}

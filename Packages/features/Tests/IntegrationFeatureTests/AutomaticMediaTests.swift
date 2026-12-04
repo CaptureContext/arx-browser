@@ -362,6 +362,51 @@ internal struct AutomaticMediaTests {
 		#expect(store.automaticPagePictureInPicture == nil)
 	}
 
+	/// A call's Page PiP the person minimised stays in its tab, which no window shows, instead
+	/// of floating straight back; once a window shows the tab again, automatic PiP takes it again.
+	@Test
+	internal func aMinimizedPagePictureInPictureDoesntFloatAgainUntilItsTabShows() async throws {
+		var state = fixture(enabled: true)
+		state.media.snapshot.sources[0].hasVideo = false
+		state.media.snapshot.sources[0].call = .init(isMicrophoneOn: true, isCameraOn: true)
+		let source = state.media.snapshot.sources[0]
+		let call = state.workspace.tabs[0]
+		let other = state.workspace.tabs[1]
+		let store = Store(initialState: state) { AppFeature() } withDependencies: {
+			$0.uuid = .constant(UUID(100))
+			$0.browserEngine.open = { _ in }
+			$0.browserEngine.events = { _ in .finished }
+			$0.browserEngine.snapshot = { _ in nil }
+			$0.browserSurface.release = { _ in }
+			$0.browserSurface.focus = { _ in }
+			$0.browserMedia = .init(isAvailable: true, perform: { _ in })
+		}
+		let pane = state.main.viewer.activePaneID
+		await store.send(.appMedia(.event(.windowsOnDisplayChanged([state.main.id])))).finish()
+		await store.send(report(source, window: state.main.id, visible: true)).finish()
+		await store.send(.main(.viewer(.show(other, in: pane)))).finish()
+		await store.send(report(source, window: state.main.id, visible: nil)).finish()
+		expectNoDifference(store.pagePictureInPicture?.phase, .open)
+
+		// Floating, the page reports itself visible from Page PiP's window.
+		await store.send(report(source, window: state.main.id, visible: true)).finish()
+
+		await store.send(.pictureInPicture(.ui(.minimizePagePictureInPicture))).finish()
+		await store.send(.pictureInPicture(.event(.pagePictureInPictureClosed(call.id)))).finish()
+		await store.send(report(source, window: state.main.id, visible: false)).finish()
+		#expect(store.pagePictureInPicture == nil)
+		expectNoDifference(store.minimizedPagePictureInPicture, [call.id])
+
+		// Shown again, the tab is automatic PiP's again: leaving it floats the call.
+		await store.send(.main(.viewer(.show(call, in: pane)))).finish()
+		await store.send(report(source, window: state.main.id, visible: true)).finish()
+		#expect(store.minimizedPagePictureInPicture.isEmpty)
+
+		await store.send(.main(.viewer(.show(other, in: pane)))).finish()
+		await store.send(report(source, window: state.main.id, visible: false)).finish()
+		expectNoDifference(store.pagePictureInPicture?.tabID, call.id)
+	}
+
 	/// DEV-1246: a call in an additional window floats from that window, and returns there.
 	@Test
 	internal func anAutomaticPagePictureInPictureKeepsTheWindowThatShowedTheCall() async throws {

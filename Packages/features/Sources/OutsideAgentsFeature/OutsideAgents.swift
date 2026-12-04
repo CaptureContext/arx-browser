@@ -1,5 +1,6 @@
 import AgentToolsClient
 import BrowserAutomationClient
+import BrowserCore
 import _ComposableArchitecture
 
 /// The `arx` command, the MCP switch and the agent apps, shared by onboarding's
@@ -38,6 +39,10 @@ public struct OutsideAgents {
 		/// The app whose last change failed.
 		public var failedAgent: AgentSetup.Agent?
 
+		/// fxclaude and fxcodex when the last check didn't find them on this Mac (DEV-1450).
+		/// Empty until then, which offers nothing.
+		public var missingFxTools: Set<FxTool>
+
 		public init(
 			tool: CommandLineToolClient.Status? = nil,
 			toolActivity: ToolActivity? = nil,
@@ -46,7 +51,8 @@ public struct OutsideAgents {
 			apps: [AgentApp]? = nil,
 			review: AgentSetup.Agent? = nil,
 			adding: AgentSetup.Agent? = nil,
-			failedAgent: AgentSetup.Agent? = nil
+			failedAgent: AgentSetup.Agent? = nil,
+			missingFxTools: Set<FxTool> = []
 		) {
 			self.tool = tool
 			self.toolActivity = toolActivity
@@ -56,6 +62,17 @@ public struct OutsideAgents {
 			self.review = review
 			self.adding = adding
 			self.failedAgent = failedAgent
+			self.missingFxTools = missingFxTools
+		}
+
+		/// The tools to offer, for several accounts of an app found on this Mac: fxclaude for
+		/// Claude Code or Claude Desktop, fxcodex for Codex.
+		public var offeredFxTools: [FxTool] {
+			FxTool.allCases.filter { tool in
+				missingFxTools.contains(tool) && apps?.contains { app in
+					app.agent.workspace == nil && app.isInstalled && tool.kinds.contains(app.agent.kind)
+				} == true
+			}
 		}
 
 		/// Whether the command is at `~/.local/bin/arx`, current or not.
@@ -153,7 +170,7 @@ public struct OutsideAgents {
 			case applicationBecameActive
 			case toolChecked(CommandLineToolClient.Status)
 			case toolChanged(succeeded: Bool)
-			case appsDetected([AgentApp])
+			case appsDetected([AgentApp], missingFxTools: Set<FxTool>)
 			case added(AgentSetup.Agent, succeeded: Bool)
 		}
 
@@ -198,8 +215,10 @@ public struct OutsideAgents {
 			return .none
 		}
 
-		Pullback(\.event.appsDetected) { state, apps in
+		Pullback(\.event.appsDetected) { state, value in
+			let (apps, missingFxTools) = value
 			state.apps = apps
+			state.missingFxTools = missingFxTools
 			return .none
 		}
 
@@ -328,7 +347,9 @@ public struct OutsideAgents {
 
 	private func detectApps() -> Effect<Action> {
 		.run { [agentApps] send in
-			await send(.event(.appsDetected(agentApps.detect())))
+			let apps = await agentApps.detect()
+			let missing = Set(FxTool.allCases).subtracting(await agentApps.installedFxTools())
+			await send(.event(.appsDetected(apps, missingFxTools: missing)))
 		}
 		.cancellable(id: Cancellation.apps, cancelInFlight: true)
 	}

@@ -1,4 +1,5 @@
 import BrowserAutomationClient
+import BrowserCore
 import Foundation
 import _Dependencies
 
@@ -15,12 +16,18 @@ public struct AgentAppsClient: Sendable {
 	/// after the person has seen that change and confirmed it.
 	public var add: @Sendable (AgentSetup.Agent) async throws -> Void
 
+	/// Whether fxclaude and fxcodex are on this Mac, so Settings can offer them for several
+	/// accounts. Defaults to both, which offers nothing.
+	public var installedFxTools: @Sendable () async -> Set<FxTool>
+
 	public init(
 		detect: @escaping @Sendable () async -> [AgentApp],
-		add: @escaping @Sendable (AgentSetup.Agent) async throws -> Void
+		add: @escaping @Sendable (AgentSetup.Agent) async throws -> Void,
+		installedFxTools: @escaping @Sendable () async -> Set<FxTool> = { Set(FxTool.allCases) }
 	) {
 		self.detect = detect
 		self.add = add
+		self.installedFxTools = installedFxTools
 	}
 }
 
@@ -99,12 +106,14 @@ extension AgentAppsClient {
 	/// - Parameters:
 	///   - applicationFolders: Where app bundles are looked for, such as `/Applications`.
 	///   - commandFolders: Where command-line tools such as `claude` are looked for.
-	///   - run: Runs a command and returns its exit status.
+	///   - run: Runs a command with extra environment variables and returns its exit status.
+	///   - workspaces: The accounts fxclaude and fxcodex manage, listed after the apps in their default places.
 	public static func files(
 		home: URL,
 		applicationFolders: [URL],
 		commandFolders: [URL],
-		run: @escaping @Sendable (URL, [String]) async -> Int32?
+		run: @escaping @Sendable (URL, [String], [String: String]) async -> Int32?,
+		workspaces: @escaping @Sendable () async -> [AgentSetup.Agent] = { [] }
 	) -> Self {
 		let search: AgentAppsSearch = .init(
 			home: home,
@@ -113,22 +122,31 @@ extension AgentAppsClient {
 		)
 		return .init(
 			detect: {
-				AgentSetup.Agent.allCases.map(search.app)
+				(AgentSetup.Agent.allCases + (await workspaces())).map(search.app)
 			},
 			add: { agent in
-				switch agent {
+				switch agent.kind {
 				case .claude:
 					guard let claude = search.command("claude")
 					else { throw AgentAppsFailure.unsupported }
 
 					// `claude` edits its own ~/.claude.json whatever `home` is, so a test may only
-					// run a stand-in from outside the real home folder.
-					try RealHomeGuard.check(home.appending(path: ".claude.json"))
+					// run a stand-in from outside the real home folder. In a workspace,
+					// `CLAUDE_CONFIG_DIR` points it at the workspace's own file.
+					guard let configuration = AgentConfigFiles.claudeUserConfiguration(for: agent, home: home)
+					else { throw AgentAppsFailure.unsupported }
+
+					try RealHomeGuard.check(configuration)
 					try RealHomeGuard.check(claude)
 
+					let environment: [String: String] = AgentSetup.claudeEnvironment(for: agent)
 					// Clears an earlier registration; failing because there is none is expected.
-					_ = await run(claude, AgentSetup.claudeRemoveArguments)
-					let status: Int32? = await run(claude, AgentSetup.claudeAddArguments(command: search.launcher.path))
+					_ = await run(claude, AgentSetup.claudeRemoveArguments, environment)
+					let status: Int32? = await run(
+						claude,
+						AgentSetup.claudeAddArguments(command: search.launcher.path, agent: agent),
+						environment
+					)
 					guard status == 0
 					else { throw AgentAppsFailure.commandFailed }
 
@@ -138,6 +156,9 @@ extension AgentAppsClient {
 
 				// The connection stands without the skill; the server's instructions cover the basics.
 				_ = try? AgentSkill.install(for: agent, home: home)
+			},
+			installedFxTools: {
+				FxTool.installed(in: commandFolders)
 			}
 		)
 	}
@@ -165,9 +186,11 @@ internal struct AgentAppsSearch: Sendable {
 	}
 
 	internal func app(_ agent: AgentSetup.Agent) -> AgentApp {
+		if agent.workspace != nil { return workspaceApp(agent) }
+
 		let launcher: String = launcher.path
 		let isConfigured: Bool = AgentConfigFiles.isConfigured(agent, home: home)
-		switch agent {
+		switch agent.kind {
 		case .claude:
 			let line: String = Self.commandLine(["claude"] + AgentSetup.claudeAddArguments(command: launcher))
 			let claude: URL? = command("claude")
@@ -228,19 +251,56 @@ internal struct AgentAppsSearch: Sendable {
 		FileManager.default.fileExists(atPath: home.appending(path: relativePath).path)
 	}
 
+	/// An account in an fxclaude or fxcodex workspace. It's there because the tool listed it, so
+	/// it counts as installed; Claude Code still needs the `claude` command to be added.
+	private func workspaceApp(_ agent: AgentSetup.Agent) -> AgentApp {
+		let isConfigured: Bool = AgentConfigFiles.isConfigured(agent, home: home)
+		switch agent.kind {
+		case .claude:
+			// An assignment keeps its name outside the quotes, so the shell still reads it as one.
+			let environment: [String] = AgentSetup.claudeEnvironment(for: agent)
+				.sorted { $0.key < $1.key }
+				.map { $0.key + "=" + Self.quoted($0.value) }
+			let line: String = (
+				environment + [Self.commandLine(["claude"] + AgentSetup.claudeAddArguments(command: launcher.path, agent: agent))]
+			)
+			.joined(separator: " ")
+			let file: String = AgentConfigFiles.claudeUserConfiguration(for: agent, home: home)
+				.map { AgentConfigFiles.displayPath($0, home: home) } ?? ""
+			return .init(
+				agent: agent,
+				isInstalled: true,
+				isConfigured: isConfigured,
+				change: command("claude") == nil ? nil : .command(line: line, file: file),
+				snippet: line
+			)
+
+		case .claudeDesktop, .codex, .cursor:
+			let entry: String = AgentConfigFiles.entry(for: agent, launcher: launcher)
+			return .init(
+				agent: agent,
+				isInstalled: true,
+				isConfigured: isConfigured,
+				change: AgentConfigFiles.url(for: agent, home: home).map { .file(path: AgentConfigFiles.displayPath($0, home: home), entry: entry) },
+				snippet: entry
+			)
+		}
+	}
+
 	private func displayPath(for agent: AgentSetup.Agent) -> String {
-		AgentConfigFiles.relativePath(for: agent).map { "~/" + $0 } ?? ""
+		AgentConfigFiles.url(for: agent, home: home).map { AgentConfigFiles.displayPath($0, home: home) } ?? ""
 	}
 
 	/// A shell command line, quoting arguments with spaces or shell characters.
 	private static func commandLine(_ arguments: [String]) -> String {
-		arguments.map { argument in
-			let isPlain: Bool = argument.allSatisfy { character in
-				character.isLetter || character.isNumber || "-_./:=@".contains(character)
-			}
-			return isPlain ? argument : "'" + argument.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
+		arguments.map(quoted).joined(separator: " ")
+	}
+
+	private static func quoted(_ argument: String) -> String {
+		let isPlain: Bool = argument.allSatisfy { character in
+			character.isLetter || character.isNumber || "-_./:=@".contains(character)
 		}
-		.joined(separator: " ")
+		return isPlain ? argument : "'" + argument.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
 	}
 }
 
@@ -264,21 +324,37 @@ extension AgentAppsClient: DependencyKey {
 		else { return .unavailable }
 
 		let home: URL = FileManager.default.homeDirectoryForCurrentUser
+		// Claude Code's native installer puts `claude` in ~/.local/bin, as fxclaude's and fxcodex's
+		// installers put theirs; Homebrew and npm use the others.
+		let commandFolders: [URL] = [
+			home.appending(path: ".local/bin"),
+			URL(fileURLWithPath: "/opt/homebrew/bin"),
+			URL(fileURLWithPath: "/usr/local/bin"),
+			home.appending(path: ".claude/local"),
+		]
 		return .files(
 			home: home,
 			applicationFolders: [
 				URL(fileURLWithPath: "/Applications"),
 				home.appending(path: "Applications"),
 			],
-			// Claude Code's native installer puts `claude` in ~/.local/bin; Homebrew and npm use the others.
-			commandFolders: [
-				home.appending(path: ".local/bin"),
-				URL(fileURLWithPath: "/opt/homebrew/bin"),
-				URL(fileURLWithPath: "/usr/local/bin"),
-				home.appending(path: ".claude/local"),
-			],
-			run: { executable, arguments in
-				await AgentToolsRun.run(executable, arguments: arguments, timeout: .seconds(30))?.status
+			commandFolders: commandFolders,
+			run: { executable, arguments, environment in
+				await AgentToolsRun.run(executable, arguments: arguments, environment: environment, timeout: .seconds(30))?.status
+			},
+			workspaces: {
+				let search: AgentAppsSearch = .init(home: home, applicationFolders: [], commandFolders: commandFolders)
+				var agents: [AgentSetup.Agent] = []
+				for tool in AgentWorkspaces.Tool.allCases {
+					guard
+						let command = search.command(tool.rawValue),
+						let result = await AgentToolsRun.run(command, arguments: AgentWorkspaces.listArguments, timeout: .seconds(10)),
+						result.status == 0
+					else { continue }
+
+					agents += AgentWorkspaces.agents(from: Data(result.output.utf8), tool: tool)
+				}
+				return agents
 			}
 		)
 	}
@@ -306,7 +382,8 @@ extension AgentAppsClient: DependencyKey {
 					return app
 				}
 			},
-			add: { _ in }
+			add: { _ in },
+			installedFxTools: { [] }
 		)
 	}
 }

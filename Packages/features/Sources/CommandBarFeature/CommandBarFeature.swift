@@ -521,17 +521,26 @@ public struct CommandBarFeature {
 			}
 			result.removeAll { entry in leading.contains { $0.presentation.id == entry.presentation.id } }
 
-			// Pages found only by their words come after what matched by title or address.
-			result += pageTextEntries(excluding: leading + result)
+			// Tabs and history pages whose title or address has a word starting with the typed
+			// text are what the person most likely means: outside ⌘K they come before the
+			// provider's suggestions, so a page they know isn't pushed under remote guesses.
+			let strong: [Entry] = mode == .commands ? [] : Self.strongMatches(in: result, filter)
+			if !strong.isEmpty {
+				result.removeAll { entry in strong.contains { $0.presentation.id == entry.presentation.id } }
+			}
 
-			// ⌘T and the address field list the provider's suggestions first; ⌘K keeps its actions
-			// first. A suggestion of exactly what's typed is left out: that's the plain search below.
+			// Pages found only by their words come after what matched by title or address.
+			result += pageTextEntries(excluding: leading + strong + result)
+
+			// ⌘T and the address field list the strong page matches, then the provider's
+			// suggestions, then the other matches; ⌘K keeps its actions first. A suggestion of
+			// exactly what's typed is left out: that's the plain search below.
 			let typed = typedEntries(text)
 			let suggested = suggestionEntries(text)
 			if mode == .commands {
 				result.append(contentsOf: suggested)
 			} else {
-				result.insert(contentsOf: suggested, at: 0)
+				result = strong + suggested + result
 			}
 			if isBareVerb { result += created }
 
@@ -555,6 +564,39 @@ public struct CommandBarFeature {
 
 		/// The typed link and the plain search come within this many rows (DEV-978).
 		internal static let typedRowsWithin: Int = 5
+
+		/// At most this many strong page matches come before the provider's suggestions.
+		internal static let strongMatchLimit: Int = 3
+
+		/// The first tabs and history pages in `entries`, in order, with a word in the title or
+		/// the address that starts with `filter`, ignoring case and accents: "hub" finds
+		/// "GitHub" only inside the word, so it isn't strong, but "git" is.
+		internal static func strongMatches(in entries: [Entry], _ filter: String) -> [Entry] {
+			guard !filter.isEmpty else { return [] }
+			return Array(
+				entries.lazy
+					.filter(\.isDestination)
+					.filter { entry in
+						startsAWord(filter, in: entry.presentation.title)
+						|| startsAWord(filter, in: entry.presentation.subtitle)
+					}
+					.prefix(strongMatchLimit)
+			)
+		}
+
+		/// Whether `needle` occurs in `text` at the start of a word: at the very start, or after a
+		/// character that's neither a letter nor a digit (a space, `.`, `/`, `-`).
+		internal static func startsAWord(_ needle: String, in text: String) -> Bool {
+			var previous: Character?
+			for index in text.indices {
+				defer { previous = text[index] }
+				if let previous, previous.isLetter || previous.isNumber { continue }
+				if text[index...].range(of: needle, options: [.anchored, .caseInsensitive, .diacriticInsensitive]) != nil {
+					return true
+				}
+			}
+			return false
+		}
 
 		/// Opening what's typed when it's a link, then the profile's search engine searching for
 		/// exactly that (DEV-978). Text that isn't a link has only the search. A prefilled address

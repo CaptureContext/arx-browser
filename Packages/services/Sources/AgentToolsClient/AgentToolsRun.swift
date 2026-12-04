@@ -72,11 +72,15 @@ internal enum AgentToolsRun {
 	internal static func run(
 		_ executable: URL,
 		arguments: [String],
+		environment: [String: String] = [:],
 		timeout: Duration
 	) async -> Result? {
 		let process: Process = .init()
 		process.executableURL = executable
 		process.arguments = arguments
+		if !environment.isEmpty {
+			process.environment = ProcessInfo.processInfo.environment.merging(environment) { _, new in new }
+		}
 		process.standardInput = FileHandle.nullDevice
 		let pipe: Pipe = .init()
 		process.standardOutput = pipe

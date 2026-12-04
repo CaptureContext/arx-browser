@@ -227,7 +227,7 @@ internal struct CommandLineToolTests {
 			home: realHome,
 			applicationFolders: [],
 			commandFolders: [claudeFolder],
-			run: { _, _ in
+			run: { _, _, _ in
 				Issue.record("Nothing should run against the real home folder")
 				return 0
 			}

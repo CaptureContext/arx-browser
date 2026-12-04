@@ -133,7 +133,7 @@ internal struct AgentAppsTests {
 		let claude: URL = try world.makeCommand("claude")
 		let calls: LockIsolated<[[String]]> = .init([])
 
-		let client: AgentAppsClient = world.client { executable, arguments in
+		let client: AgentAppsClient = world.client { executable, arguments, _ in
 			#expect(executable == claude)
 			calls.withValue { $0.append(arguments) }
 			return 0
@@ -157,7 +157,7 @@ internal struct AgentAppsTests {
 		_ = try world.makeCommand("claude")
 
 		await #expect(throws: AgentAppsFailure.commandFailed) {
-			try await world.client { _, _ in 1 }.add(.claude)
+			try await world.client { _, _, _ in 1 }.add(.claude)
 		}
 	}
 
@@ -167,7 +167,7 @@ internal struct AgentAppsTests {
 		defer { world.remove() }
 
 		await #expect(throws: AgentAppsFailure.unsupported) {
-			try await world.client { _, _ in
+			try await world.client { _, _, _ in
 				Issue.record("Nothing should run")
 				return 0
 			}.add(.claude)
@@ -194,7 +194,8 @@ internal struct AppsWorld {
 	internal var commands: URL { home.appending(path: "bin") }
 
 	internal func client(
-		run: @escaping @Sendable (URL, [String]) async -> Int32? = { _, _ in
+		workspaces: [AgentSetup.Agent] = [],
+		run: @escaping @Sendable (URL, [String], [String: String]) async -> Int32? = { _, _, _ in
 			Issue.record("Nothing should run")
 			return nil
 		}
@@ -203,7 +204,8 @@ internal struct AppsWorld {
 			home: home,
 			applicationFolders: [applications],
 			commandFolders: [commands],
-			run: run
+			run: run,
+			workspaces: { workspaces }
 		)
 	}
 

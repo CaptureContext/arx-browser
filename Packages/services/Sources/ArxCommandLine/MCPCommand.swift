@@ -9,7 +9,7 @@ internal struct MCPCommand: AsyncParsableCommand {
 		abstract: "Arx's tools over MCP, on stdin and stdout."
 	)
 
-	@Option(help: "The connected agent to serve: claude, claude-desktop, codex or cursor.")
+	@Option(help: "The connected agent to serve: claude, claude-desktop, codex, cursor, or an fxclaude or fxcodex account such as claude@<workspace id>.")
 	internal var client: AgentSetup.Agent?
 
 	internal init() {}

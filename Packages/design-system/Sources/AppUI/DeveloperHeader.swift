@@ -3,6 +3,8 @@ import SwiftUI
 
 /// A button in a local page's developer header (DEV-733).
 public enum DeveloperHeaderAction: Equatable, Sendable {
+	/// The address was clicked: the command bar opens on it, as the split pane header's does.
+	case editAddress
 	case copyURL
 	case captureViewport
 	case captureRegion
@@ -62,14 +64,7 @@ public struct DeveloperHeader: View {
 	public var body: some View {
 		HStack(spacing: 2) {
 			siteMenuButton
-			Text(url?.absoluteString ?? "")
-				.font(.system(size: BrowserMetrics.PaneHeader.hostFontSize - 1).monospaced())
-				.foregroundStyle(BrowserTheme.text)
-				.lineLimit(1)
-				.truncationMode(.middle)
-				.textSelection(.enabled)
-				.frame(maxWidth: .infinity, alignment: .leading)
-				.padding(.horizontal, 4)
+			addressButton
 			Button { send(.copyURL) } label: { FigmaSymbol(.link, pointSize: BrowserMetrics.PaneHeader.symbolSize) }
 				.help(String.localized(.appUI.developer.headerCopyURL))
 				.accessibilityLabel(String.localized(.appUI.developer.headerCopyURL))
@@ -111,6 +106,24 @@ public struct DeveloperHeader: View {
 		return Button { send(action) } label: { Image(systemName: symbol) }
 			.help(title)
 			.accessibilityLabel(title)
+	}
+
+	/// The whole address; a click opens the command bar on it to edit the destination.
+	private var addressButton: some View {
+		Button { send(.editAddress) } label: {
+			Text(url?.absoluteString ?? "")
+				.font(.system(size: BrowserMetrics.PaneHeader.hostFontSize - 1).monospaced())
+				.foregroundStyle(BrowserTheme.text)
+				.lineLimit(1)
+				.truncationMode(.middle)
+				.frame(maxWidth: .infinity, alignment: .leading)
+				.padding(.horizontal, 4)
+				.contentShape(.rect)
+		}
+		.buttonStyle(.plain)
+		.help(String.localized(.appUI.url.searchHelp))
+		.accessibilityLabel(String.localized(.appUI.url.pageAddress))
+		.accessibilityValue(url?.absoluteString ?? "")
 	}
 
 	private var siteMenuButton: some View {

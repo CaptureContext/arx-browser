@@ -1,6 +1,7 @@
 import AgentToolsClient
 import AppUI
 import BrowserAutomationClient
+import BrowserCore
 import SwiftUI
 import _ComposableArchitecture
 
@@ -150,6 +151,10 @@ public struct OutsideAgentsAppsSection: View {
 			if let apps = store.apps {
 				ForEach(apps) { app in
 					OutsideAgentsAppRow(store: store, app: app)
+						.settingsGroupRow()
+				}
+				ForEach(store.offeredFxTools, id: \.self) { tool in
+					OutsideAgentsFxToolRow(tool: tool) { store.send(.ui(.copy(tool.installCommand))) }
 						.settingsGroupRow()
 				}
 			} else {
@@ -473,9 +478,42 @@ private struct OutsideAgentsAppRow: View {
 			return String.localized(.appUI.outsideAgents.agent.added)
 		}
 
+		if app.agent.workspace != nil, let tool = AgentWorkspaces.Tool(kind: app.agent.kind) {
+			return String.localized(.appUI.outsideAgents.agent.fxWorkspace(tool.rawValue))
+		}
+
 		return app.isInstalled
 		? String.localized(.appUI.outsideAgents.agent.found)
 		: String.localized(.appUI.outsideAgents.agent.notFound)
+	}
+}
+
+/// An offer of fxclaude or fxcodex for an app found on this Mac (DEV-1450): what it's for, its
+/// install line to copy, and its page. Arx never runs the install itself.
+private struct OutsideAgentsFxToolRow: View {
+	internal let tool: FxTool
+	internal let copy: () -> Void
+
+	internal var body: some View {
+		HStack(spacing: 12) {
+			VStack(alignment: .leading, spacing: 2) {
+				Text(localized: .appUI.outsideAgents.fx.title(tool.appName))
+				Text(localized: .appUI.outsideAgents.fx.detail(tool.rawValue, tool.appName))
+					.font(.caption)
+					.foregroundStyle(.secondary)
+					.fixedSize(horizontal: false, vertical: true)
+			}
+			.accessibilityElement(children: .combine)
+
+			Spacer(minLength: 12)
+
+			Link(String.localized(.appUI.outsideAgents.fx.learnMore), destination: tool.page)
+			Button(String.localized(.appUI.outsideAgents.fx.copyInstall)) {
+				copy()
+				AccessibilityNotification.Announcement(String.localized(.appUI.outsideAgents.copied)).post()
+			}
+			.accessibilityLabel(Text(localized: .appUI.outsideAgents.fx.copyInstallLabel(tool.rawValue)))
+		}
 	}
 }
 
