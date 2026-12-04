@@ -12,6 +12,10 @@ internal struct ChatInfoView: View {
 	internal let actions: [ChatAction]
 	internal let onHide: () -> Void
 
+	/// Where the pointer is over the details, so the face can look at it.
+	@SwiftUI.State
+	private var pointer: CGPoint?
+
 	internal init(
 		store: StoreOf<ChatFeature>,
 		actions: [ChatAction],
@@ -34,6 +38,13 @@ internal struct ChatInfoView: View {
 					.padding(.horizontal, ChatMetrics.padding)
 					.padding(.top, 6)
 					.padding(.bottom, ChatMetrics.padding)
+					.onContinuousHover(coordinateSpace: .local) { phase in
+						switch phase {
+						case let .active(location): pointer = location
+						case .ended: pointer = nil
+						}
+					}
+					.coordinateSpace(.named(ChatFace.pointerSpace))
 				}
 				.scrollBounceBehavior(.basedOnSize)
 
@@ -68,9 +79,19 @@ internal struct ChatInfoView: View {
 		.padding(.bottom, 8)
 	}
 
+	/// What the face shows for the chat's turn, if one runs.
+	private func mood(_ conversation: AgentConversation) -> ChatFaceMood {
+		let turn: ChatTurn? = store.turns[conversation.id]
+		let reply: AgentMessage? = turn.flatMap { turn in
+			conversation.messages.last { $0.id == turn.replyID }
+		}
+		return ChatFaceMood(turn: turn, isWriting: reply?.text.isEmpty == false)
+	}
+
 	private func identity(_ conversation: AgentConversation) -> some View {
 		VStack(spacing: 8) {
-			ChatAvatar(isWorking: store.isRunning, size: 52)
+			ChatFace(mood: mood(conversation), size: 52, pointer: pointer)
+				.accessibilityLabel(String.localized(.appUI.chat.avatar))
 			VStack(spacing: 3) {
 				Text(conversation.title)
 					.font(.system(size: 15, weight: .bold))
@@ -171,58 +192,5 @@ private struct ChatInfoRow: View {
 		.font(.system(size: 12))
 		.frame(minHeight: 34)
 		.accessibilityElement(children: .combine)
-	}
-}
-
-/// The assistant's face. It looks busy while a turn runs.
-internal struct ChatAvatar: View {
-	internal let isWorking: Bool
-	internal var size: CGFloat
-
-	@Environment(\.accessibilityReduceMotion)
-	private var reduceMotion
-
-	internal init(
-		isWorking: Bool,
-		size: CGFloat = ChatMetrics.avatar
-	) {
-		self.isWorking = isWorking
-		self.size = size
-	}
-
-	internal var body: some View {
-		Canvas { context, canvasSize in
-			let side: CGFloat = min(canvasSize.width, canvasSize.height)
-			let disc = CGRect(
-				x: (canvasSize.width - side) / 2,
-				y: (canvasSize.height - side) / 2,
-				width: side,
-				height: side
-			)
-			context.fill(Path(ellipseIn: disc), with: .color(.black))
-
-			// The ring, and inside it the face every Arx smiley shares.
-			let ring = disc.insetBy(dx: side * 0.18, dy: side * 0.18)
-			let ringWidth: CGFloat = side * 0.07
-			context.stroke(
-				Path(ellipseIn: ring.insetBy(dx: ringWidth / 2, dy: ringWidth / 2)),
-				with: .color(.white),
-				lineWidth: ringWidth
-			)
-			let face = ring.insetBy(dx: ringWidth, dy: ringWidth)
-			context.fill(ArxFace.eyes(in: face), with: .color(.white))
-			context.stroke(
-				ArxFace.smile(in: face),
-				with: .color(.white),
-				style: .init(lineWidth: face.width * ArxFace.smileWidth, lineCap: .round)
-			)
-		}
-		.frame(width: size, height: size)
-		.phaseAnimator([false, true], trigger: isWorking) { content, phase in
-			content.scaleEffect(isWorking && !reduceMotion && phase ? 1.08 : 1)
-		} animation: { _ in
-			.easeInOut(duration: 0.5)
-		}
-		.accessibilityLabel(String.localized(.appUI.chat.avatar))
 	}
 }

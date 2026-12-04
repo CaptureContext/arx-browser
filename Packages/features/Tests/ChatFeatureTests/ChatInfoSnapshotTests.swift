@@ -17,6 +17,8 @@ internal struct ChatInfoSnapshotTests {
 	internal enum Scenario: String, CaseIterable, Sendable {
 		case pinned
 		case temporary
+		/// A turn running a browser tool: the face looks toward the page.
+		case working
 	}
 
 	@Test(arguments: Scenario.allCases)
@@ -57,12 +59,23 @@ internal struct ChatInfoSnapshotTests {
 				.init(id: UUID(2), role: .assistant, text: "Hi! How can I help?", createdAt: now),
 			]
 		)
+		var turns: [AgentConversation.ID: ChatTurn] = [:]
+		if scenario == .working {
+			turns[conversation.id] = .init(
+				prompt: "Hello",
+				attachments: [],
+				promptID: UUID(1),
+				replyID: UUID(2),
+				runningTools: ["t1"]
+			)
+		}
 		return .init(
 			id: ChatWorld.profileID,
 			isLoaded: true,
 			conversations: [conversation],
 			selectedID: conversation.id,
 			screen: .info,
+			turns: turns,
 			browserAccess: .granted
 		)
 	}

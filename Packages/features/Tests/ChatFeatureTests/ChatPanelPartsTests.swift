@@ -58,4 +58,18 @@ internal struct ChatPanelPartsTests {
 		#expect(ChatAttachable(id: "f", title: "Folder", symbol: "folder", tabs: [tab]).kind == .folder)
 		#expect(ChatAttachable(id: "t", title: "A", symbol: "globe", tabs: [tab]).kind == .tab)
 	}
+
+	/// The face beside "Thinking…" shows what the turn is doing: a running tool before writing,
+	/// writing once the answer has text, thinking otherwise and while waiting to retry.
+	@Test
+	internal func theFaceFollowsTheTurn() {
+		var turn = ChatTurn(prompt: "Hi", attachments: [], promptID: UUID(1), replyID: UUID(2))
+		#expect(ChatFaceMood(turn: nil, isWriting: false) == .idle)
+		#expect(ChatFaceMood(turn: turn, isWriting: false) == .thinking)
+		#expect(ChatFaceMood(turn: turn, isWriting: true) == .writing)
+		turn.runningTools = ["t1"]
+		#expect(ChatFaceMood(turn: turn, isWriting: true) == .looking)
+		turn.retry = .init(attempt: 1, maxAttempts: 3)
+		#expect(ChatFaceMood(turn: turn, isWriting: true) == .thinking)
+	}
 }
