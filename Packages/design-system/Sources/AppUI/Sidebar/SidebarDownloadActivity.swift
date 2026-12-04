@@ -2,8 +2,9 @@ import BrowserCore
 import Observation
 import SwiftUI
 
-/// What the Library button shows of downloads while they run (DEV-1391): a ring of their overall
-/// progress around its icon, a small lift as one starts, and a check as the last one finishes.
+/// What the Library button shows of downloads while they run (DEV-1391): it turns into a downloads
+/// button whose tile fills with water as they progress, lifts a little as another starts, and shows
+/// a check as the last one finishes.
 /// The app keeps it current from the download queue outside the store, so a transfer's progress
 /// redraws only the button.
 @MainActor
@@ -19,6 +20,9 @@ public final class SidebarDownloadActivity {
 		/// Transfers running now, paused ones included.
 		public var activeCount: Int
 
+		/// The running transfers that are paused.
+		public var pausedCount: Int
+
 		/// Received over total bytes of the running transfers whose size is known, `0 ... 1`; nil
 		/// while none has a known size.
 		public var fraction: Double?
@@ -31,11 +35,13 @@ public final class SidebarDownloadActivity {
 
 		public init(
 			activeCount: Int = 0,
+			pausedCount: Int = 0,
 			fraction: Double? = nil,
 			started: Int = 0,
 			finished: Int = 0
 		) {
 			self.activeCount = activeCount
+			self.pausedCount = pausedCount
 			self.fraction = fraction
 			self.started = started
 			self.finished = finished
@@ -56,80 +62,60 @@ public final class SidebarDownloadActivity {
 	}
 }
 
-/// The ring, the lift and the check around the Library button's icon.
+/// The Library button's icon, or the downloads button that takes its place while downloads run:
+/// water in a tile behind the downloads symbol, a lift as another transfer starts, and a full tile
+/// with a check as the last one finishes.
 internal struct SidebarDownloadIndicator<Icon: View>: View {
+	private typealias Metrics = BrowserMetrics.DownloadIndicator
+
 	private let summary: SidebarDownloadActivity.Summary
+	private let showsCompletion: Bool
 	private let icon: Icon
 
 	@Environment(\.accessibilityReduceMotion)
 	private var reduceMotion
 
 	@SwiftUI.State
-	private var lift: Bool = false
+	private var lift: Bool
 
-	@SwiftUI.State
-	private var showsCheck: Bool = false
-
-	@SwiftUI.State
-	private var checkTask: Task<Void, Never>?
-
-	private typealias Metrics = BrowserMetrics.DownloadIndicator
-
+	/// - Parameter showsCompletion: Whether the last transfer has just finished, so the full tile and
+	///   its check show before the icon comes back.
 	internal init(
 		summary: SidebarDownloadActivity.Summary,
+		showsCompletion: Bool,
 		@ViewBuilder icon: () -> Icon
 	) {
 		self.summary = summary
+		self.showsCompletion = showsCompletion
 		self.icon = icon()
+		self._lift = .init(initialValue: false)
 	}
 
 	internal var body: some View {
-		icon
-			.opacity(showsCheck ? 0 : 1)
-			.overlay {
-				if showsCheck {
-					Image(systemName: "checkmark")
-						.font(.system(size: Metrics.checkSize, weight: .semibold))
-						.foregroundStyle(BrowserTheme.accent)
-						.transition(.scale(scale: 0.6).combined(with: .opacity))
-				}
-			}
-			.scaleEffect(lift && !reduceMotion ? Metrics.liftScale : 1)
-			.offset(y: lift && !reduceMotion ? -Metrics.liftOffset : 0)
-			.overlay { ring }
-			.onChange(of: summary.started) { old, new in
-				guard new > old else { return }
-				started()
-			}
-			.onChange(of: summary.finished) { old, new in
-				guard new > old, summary.activeCount == 0 else { return }
-				finished()
-			}
-			.accessibilityValue(accessibilityValue)
-	}
-
-	@ViewBuilder
-	private var ring: some View {
-		let isActive = summary.activeCount > 0
 		ZStack {
-			Circle()
-				.stroke(BrowserTheme.secondary.opacity(Metrics.trackOpacity), lineWidth: Metrics.lineWidth)
-			if showsCheck {
-				Circle().stroke(BrowserTheme.accent, lineWidth: Metrics.lineWidth)
-			} else if let fraction = summary.fraction {
-				Circle()
-					.trim(from: 0, to: max(fraction, Metrics.minimumTrim))
-					.stroke(BrowserTheme.accent, style: .init(lineWidth: Metrics.lineWidth, lineCap: .round))
-					.rotationEffect(.degrees(-90))
-					.animation(.linear(duration: Metrics.progressEase), value: fraction)
+			if let face = SidebarDownloadFace(summary: summary, showsCompletion: showsCompletion) {
+				SidebarDownloadFaceView(face: face)
+					.transition(reduceMotion ? .opacity : .scale(scale: 0.7).combined(with: .opacity))
 			} else {
-				SidebarDownloadSpinner(lineWidth: Metrics.lineWidth)
+				icon
+					.transition(reduceMotion ? .opacity : .scale(scale: 0.7).combined(with: .opacity))
 			}
 		}
-		.frame(width: Metrics.diameter, height: Metrics.diameter)
-		.opacity(isActive || showsCheck ? 1 : 0)
-		.animation(.easeOut(duration: 0.25), value: isActive)
-		.allowsHitTesting(false)
+		.frame(width: Metrics.tileSize, height: Metrics.tileSize)
+		.scaleEffect(lift && !reduceMotion ? Metrics.liftScale : 1)
+		.offset(y: lift && !reduceMotion ? -Metrics.liftOffset : 0)
+		.animation(reduceMotion ? .easeOut(duration: 0.2) : .spring(duration: 0.3, bounce: 0.25), value: isShowingDownloads)
+		.onChange(of: summary.started) { old, new in
+			guard new > old, summary.activeCount > 1 else { return }
+
+			// The first transfer's water is its own start; later ones nudge the tile.
+			started()
+		}
+		.accessibilityValue(accessibilityValue)
+	}
+
+	private var isShowingDownloads: Bool {
+		SidebarDownloadFace(summary: summary, showsCompletion: showsCompletion) != nil
 	}
 
 	private var accessibilityValue: String {
@@ -141,38 +127,86 @@ internal struct SidebarDownloadIndicator<Icon: View>: View {
 
 	private func started() {
 		guard !reduceMotion else { return }
+
 		withAnimation(.spring(duration: 0.25, bounce: 0.4)) { lift = true }
 		Task { @MainActor in
 			try? await Task.sleep(for: .milliseconds(220))
 			withAnimation(.spring(duration: 0.35, bounce: 0.3)) { lift = false }
 		}
 	}
+}
 
-	private func finished() {
-		checkTask?.cancel()
-		withAnimation(.spring(duration: 0.3, bounce: 0.3)) { showsCheck = true }
-		checkTask = Task { @MainActor in
-			try? await Task.sleep(for: Metrics.checkDuration)
-			guard !Task.isCancelled else { return }
-			withAnimation(.easeOut(duration: 0.3)) { showsCheck = false }
+/// What the downloads button shows: how full its tile is, the water's mood and the symbol on top.
+internal struct SidebarDownloadFace: Equatable {
+	private typealias Metrics = BrowserMetrics.DownloadIndicator
+
+	internal var level: Double
+	internal var mood: DownloadProgressMood
+	internal var symbol: String
+
+	internal init(
+		level: Double,
+		mood: DownloadProgressMood,
+		symbol: String
+	) {
+		self.level = level
+		self.mood = mood
+		self.symbol = symbol
+	}
+
+	/// Nil while nothing runs and no completion shows: the button is the Library's again.
+	internal init?(
+		summary: SidebarDownloadActivity.Summary,
+		showsCompletion: Bool
+	) {
+		if summary.activeCount > 0 {
+			let isPaused: Bool = summary.pausedCount >= summary.activeCount
+			self.init(
+				level: summary.fraction.map { max($0, Metrics.minimumLevel) } ?? Metrics.unknownLevel,
+				mood: isPaused ? .paused : .running,
+				symbol: isPaused ? "pause.circle" : BrowserCommand.downloads.symbol
+			)
+		} else if showsCompletion {
+			self.init(level: 1, mood: .complete, symbol: "checkmark.circle")
+		} else {
+			return nil
 		}
 	}
 }
 
-/// A quarter ring going round, while no running transfer knows its size.
-private struct SidebarDownloadSpinner: View {
-	let lineWidth: CGFloat
+/// The water tile and the symbol over it.
+internal struct SidebarDownloadFaceView: View {
+	private typealias Metrics = BrowserMetrics.DownloadIndicator
+
+	private let face: SidebarDownloadFace
+
+	/// A frame to draw instead of the moving water, for snapshots.
+	private let stillFrame: DownloadWaterSimulation.Frame?
 
 	@Environment(\.accessibilityReduceMotion)
 	private var reduceMotion
 
-	var body: some View {
-		TimelineView(.animation(paused: reduceMotion)) { context in
-			let turn = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.2) / 1.2
-			Circle()
-				.trim(from: 0, to: 0.25)
-				.stroke(BrowserTheme.accent, style: .init(lineWidth: lineWidth, lineCap: .round))
-				.rotationEffect(.degrees(turn * 360))
+	internal init(
+		face: SidebarDownloadFace,
+		stillFrame: DownloadWaterSimulation.Frame? = nil
+	) {
+		self.face = face
+		self.stillFrame = stillFrame
+	}
+
+	internal var body: some View {
+		ZStack {
+			if let stillFrame {
+				DownloadWaterSurface(frame: stillFrame, mood: face.mood)
+					.clipShape(.rect(cornerRadius: Metrics.tileCornerRadius, style: .continuous))
+			} else {
+				DownloadWaterFill(level: face.level, mood: face.mood, cornerRadius: Metrics.tileCornerRadius)
+			}
+			Image(systemName: face.symbol)
+				.font(.system(size: Metrics.symbolSize, weight: .medium))
+				.foregroundStyle(BrowserTheme.text)
+				.contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
+				.animation(.snappy, value: face.symbol)
 		}
 	}
 }

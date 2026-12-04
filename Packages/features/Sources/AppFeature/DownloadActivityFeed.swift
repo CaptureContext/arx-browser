@@ -67,6 +67,7 @@ internal struct DownloadActivitySummarizer {
 			let transfers = running[scope] ?? []
 			result[scope] = .init(
 				activeCount: transfers.count,
+				pausedCount: transfers.filter(\.isPaused).count,
 				fraction: Self.fraction(of: transfers),
 				started: started[scope] ?? 0,
 				finished: finished[scope] ?? 0
