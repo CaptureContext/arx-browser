@@ -29,3 +29,5 @@ The window is one 44-point row: window controls, a Back button only while there 
 The panel never activates Arx, so opening it leaves other Arx windows where they are and stays on a full-screen app's Space. The bar opens where Settings > Links says, top right by default. Only moving a page into a normal window brings Arx forward.
 
 Links stay in Little Arx (DEV-855). AppFeature opens a page's new tabs and popups in a new Little Arx whose `openerWindowID` names this one, and gives focus back to the opener when such a window closes while focused. A popup from a main window or Peek opens in a new Little Arx too (DEV-1186), its `openerWindowID` naming that window.
+
+`State.floatsOnTop` says whether the window is an overlay that floats above other apps' windows, as Little Arx always was, or a regular window (the pin in the header, or Window ▸ Keep Window on Top; `ui.setFloatsOnTop`). The launcher bar ignores it; AppFeature's `LittleArxPanel` applies it.

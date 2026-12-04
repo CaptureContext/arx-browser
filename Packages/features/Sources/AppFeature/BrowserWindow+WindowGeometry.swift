@@ -68,7 +68,11 @@ extension BrowserWindow {
 
 	internal func placeBrowserWindow(_ window: NSWindow, id: UUID) {
 		let saved = savedGeometry(id)
-		if let frame = restoredFrame(of: window, id: id) {
+
+		// A tab dragged out of a window opens its new window where it was dropped.
+		if id != store.main.id, let frame = tabTearOff.takeWindowFrame(showing: store.pendingWindowSelections[id]) {
+			window.setFrame(frame, display: false)
+		} else if let frame = restoredFrame(of: window, id: id) {
 			window.setFrame(frame, display: false)
 		} else if let front = NSApplication.shared.orderedWindows.first(where: {
 			$0 !== window && $0.isVisible && !$0.isMiniaturized

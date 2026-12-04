@@ -42,6 +42,7 @@ public struct LittleWindowHeader<
 	}
 
 	private let leading: Leading
+	private let keepOnTop: LittleWindowKeepOnTop?
 	private let url: URL?
 	private let isLoading: Bool
 	private let history: History
@@ -59,9 +60,11 @@ public struct LittleWindowHeader<
 	///     whatever the environment has.
 	///   - translation: Translation Available and its popover; `nil` keeps whatever the
 	///     environment has.
+	///   - keepOnTop: Little Arx's pin between the window's buttons and the URL bar; `nil` shows none.
 	///   - dragArea: Fills the header behind its controls, and moves the window.
 	public init(
 		leading: Leading,
+		keepOnTop: LittleWindowKeepOnTop? = nil,
 		url: URL?,
 		isLoading: Bool,
 		history: History,
@@ -74,6 +77,7 @@ public struct LittleWindowHeader<
 		@ViewBuilder dragArea: () -> DragArea
 	) {
 		self.leading = leading
+		self.keepOnTop = keepOnTop
 		self.url = url
 		self.isLoading = isLoading
 		self.history = history
@@ -89,6 +93,7 @@ public struct LittleWindowHeader<
 	public var body: some View {
 		HStack(spacing: 6) {
 			leadingControl
+			pin
 			historyButtons
 			URLBar(
 				url: url,
@@ -138,6 +143,25 @@ public struct LittleWindowHeader<
 			.help(String.localized(.appUI.pagePicture.backToTab))
 			.accessibilityLabel(String.localized(.appUI.pagePicture.backToTab))
 			.accessibilityIdentifier("page-picture-return-to-tab")
+		}
+	}
+
+	/// Keep Window on Top as a pin (Max, 4 December): pinned, Little Arx floats above other apps'
+	/// windows; unpinned, it's a regular window. Right after the window's buttons, before the URL bar.
+	@ViewBuilder
+	private var pin: some View {
+		if case .windowControls = leading, let keepOnTop {
+			let title = String.localized(.appUI.menu.keepWindowOnTop)
+			Button(action: keepOnTop.toggle) {
+				Image(systemName: keepOnTop.isOn ? "pin.fill" : "pin.slash")
+					.font(.system(size: 12, weight: .semibold))
+					.contentTransition(.symbolEffect(.replace))
+			}
+			.buttonStyle(BrowserToolbarButtonStyle())
+			.help(title)
+			.accessibilityLabel(title)
+			.accessibilityAddTraits(keepOnTop.isOn ? [.isToggle, .isSelected] : .isToggle)
+			.accessibilityIdentifier("little-arx-keep-on-top")
 		}
 	}
 
@@ -211,6 +235,7 @@ extension LittleWindowHeader where DragArea == LittleWindowDragArea {
 	/// A header whose background drags the window as AppKit does, as Little Arx's.
 	public init(
 		leading: Leading,
+		keepOnTop: LittleWindowKeepOnTop? = nil,
 		url: URL?,
 		isLoading: Bool,
 		history: History,
@@ -223,6 +248,7 @@ extension LittleWindowHeader where DragArea == LittleWindowDragArea {
 	) {
 		self.init(
 			leading: leading,
+			keepOnTop: keepOnTop,
 			url: url,
 			isLoading: isLoading,
 			history: history,
@@ -234,6 +260,20 @@ extension LittleWindowHeader where DragArea == LittleWindowDragArea {
 			accessory: accessory,
 			dragArea: { LittleWindowDragArea() }
 		)
+	}
+}
+
+/// Little Arx's Keep Window on Top pin: whether the window floats on top, and what switches it.
+public struct LittleWindowKeepOnTop {
+	public var isOn: Bool
+	public var toggle: () -> Void
+
+	public init(
+		isOn: Bool,
+		toggle: @escaping () -> Void
+	) {
+		self.isOn = isOn
+		self.toggle = toggle
 	}
 }
 

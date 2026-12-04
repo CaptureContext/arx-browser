@@ -21,18 +21,23 @@ internal struct AppMainView: View {
 	internal let siteIcons: BrowserSiteIconClient
 	internal let previewClients: SidebarPreviewClients
 
+	/// Follows sidebar tabs dragged out of the window (`TabTearOffController`).
+	internal let tearOff: TabTearOffController?
+
 	internal init(
 		store: StoreOf<AppFeature>,
 		surface: BrowserSurfaceClient,
 		engine: BrowserEngineClient,
 		siteIcons: BrowserSiteIconClient = .init(),
-		previewClients: SidebarPreviewClients = .init()
+		previewClients: SidebarPreviewClients = .init(),
+		tearOff: TabTearOffController? = nil
 	) {
 		self.store = store
 		self.surface = surface
 		self.engine = engine
 		self.siteIcons = siteIcons
 		self.previewClients = previewClients
+		self.tearOff = tearOff
 	}
 
 	internal var body: some View {
@@ -76,6 +81,7 @@ internal struct AppMainView: View {
 			.environment(\.browserLinkActions, browserLinkActions(store: store, windowID: store.main.id))
 			.modifier(SidebarWindowTargetsEnvironment(store: store, windowID: store.main.id, isPrivate: false))
 			.environment(\.sidebarHoverPreviews, sidebarHoverPreviews(store: store, windowID: store.main.id, clients: previewClients))
+			.environment(\.sidebarTabTearOff, tearOff?.tracking(windowID: store.main.id))
 			.pagePopups {
 				Group {
 					AutomationSignInView(store: store)
