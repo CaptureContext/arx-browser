@@ -29,14 +29,37 @@ internal struct CommandBarRaisedTests {
 		.init(id: "close", title: "Close Tab", symbol: "xmark", shortcut: "⌃X", isDestructive: true),
 	]
 
-	/// Eight results fill the palette: 476 points, the bezel's insets, the input, the divider
-	/// and the results' room.
+	/// Eight results fill the palette: 491 points, the input's panel in its bezel, the gap, the
+	/// results panel's bezel and the results' room. As one panel with a divider it was Figma's 476.
 	@Test
 	internal func thePaletteIsAsTallAsFigmasWithEightResults() {
 		let size = NSHostingView(rootView: bar(style: .palette)).fittingSize
 		let metrics = BrowserMetrics.CommandBar.self
-		#expect(size.height == 476)
-		#expect(size.height == 2 * metrics.contentInset + metrics.inputHeight + 1 + metrics.maximumResultsHeight)
+		#expect(size.height == 491)
+		#expect(
+			size.height == 2 * metrics.contentInset + metrics.inputHeight + metrics.splitSpacing
+			+ 2 * metrics.contentInset + metrics.maximumResultsHeight
+		)
+		#expect(size.height == CommandBarStyle.palette.chromeHeight + metrics.maximumResultsHeight)
+	}
+
+	/// The palette and the launcher draw the input and the results as two panels with a gap
+	/// between them, and no divider; the address field keeps one panel (4 Dec).
+	@Test
+	internal func thePaletteAndTheLauncherSplitTheInputFromTheResults() {
+		#expect(CommandBarStyle.palette.splitSpacing == BrowserMetrics.CommandBar.splitSpacing)
+		#expect(CommandBarStyle.launcher.splitSpacing == BrowserMetrics.CommandBar.splitSpacing)
+		#expect(CommandBarStyle.urlField.splitSpacing == nil)
+		#expect(!CommandBarStyle.palette.showsDivider)
+		#expect(!CommandBarStyle.launcher.showsDivider)
+	}
+
+	/// Split, the input's panel is the input and its bezel: an empty query with nothing to list
+	/// draws no results panel under it.
+	@Test(arguments: [CommandBarStyle.palette, .launcher])
+	internal func anEmptySplitBarIsTheInputsPanelAlone(style: CommandBarStyle) {
+		let size = NSHostingView(rootView: bar(style: style, query: "", results: [])).fittingSize
+		#expect(size.height == style.inputHeight + 2 * style.contentInset)
 	}
 
 	/// The rows sit 12 points in from the panel's edge, so their corners are concentric with its 24.
@@ -100,11 +123,12 @@ internal struct CommandBarRaisedTests {
 
 	private func bar(
 		style: CommandBarStyle,
+		query: String = "cap",
 		results: [CommandBarResult] = Self.results,
 		actionsOpen: Bool = false
 	) -> some View {
 		CommandBar(
-			query: .constant("cap"),
+			query: .constant(query),
 			selectedID: .constant("tab"),
 			results: results,
 			style: style,

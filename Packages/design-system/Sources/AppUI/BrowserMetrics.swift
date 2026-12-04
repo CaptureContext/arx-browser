@@ -543,11 +543,17 @@ public enum BrowserMetrics {
 		public static let rowSpacing: CGFloat = 2
 		public static let resultsPadding: CGFloat = 8
 
-		/// Above the palette's first row, below the divider.
+		/// Above the palette's first row, below the divider, while the input and the results share
+		/// one panel. Split, the results' panel is inset as much at its top as at its bottom.
 		public static let resultsTopPadding: CGFloat = 16
+
+		/// Between the input's panel and the results' (4 Dec): the palette and the launcher draw
+		/// them as two surfaces, each in its own bezel, instead of one panel with a divider.
+		public static let splitSpacing: CGFloat = 8
 		public static let rowHorizontalPadding: CGFloat = 10
 
-		/// Under the divider, so the palette is 476 points tall with its content inset.
+		/// The results' most, so the palette is 476 points tall with its content inset while it's
+		/// one panel, and 491 split.
 		public static let maximumResultsHeight: CGFloat = 407
 		public static let borderWidth: CGFloat = 1
 		public static let shadow: BrowserShadow = .init(opacity: 0.40, radius: 30, y: 12)
@@ -791,9 +797,13 @@ public enum BrowserMetrics {
 			/// The compact Runway, which has no panel.
 			public static let compactWidth: CGFloat = 240
 
-			/// The regular panel's corner radius and padding, and the gap between its parts.
-			public static let panelCornerRadius: CGFloat = FloatingPanel.cornerRadius
+			/// The regular panel's padding, and the gap between its parts.
 			public static let panelPadding: CGFloat = 8
+
+			/// The regular panel's corners: concentric with Close and the search field, the raised
+			/// controls `panelPadding` in from its edge, since they rounded to 0.375 of their height
+			/// (4 Dec). The floating panels' 16 points sat tighter than the controls inside them.
+			public static let panelCornerRadius: CGFloat = ArxRaisedShape.cornerRadius(forSide: controlHeight) + panelPadding
 			public static let spacing: CGFloat = 8
 
 			/// The search field and Close, as a header bar's raised controls.

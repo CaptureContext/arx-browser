@@ -328,11 +328,31 @@ public struct ArxRaisedTile: View {
 
 /// A shape's shadow outside its edge only: the shadow with the shape's inside cut away, so a
 /// translucent surface on top isn't darkened by a shadow cast under it.
-internal struct ArxOuterShadow: View {
-	internal let shape: RoundedRectangle
+internal struct ArxOuterShadow<S: Shape>: View {
+	internal let shape: S
 	internal let color: Color
 	internal let radius: CGFloat
 	internal let y: CGFloat
+
+	internal init(
+		shape: S,
+		color: Color,
+		radius: CGFloat,
+		y: CGFloat
+	) {
+		self.shape = shape
+		self.color = color
+		self.radius = radius
+		self.y = y
+	}
+
+	/// A panel's shadow, such as `BrowserMetrics.FloatingSidebar.shadow`, outside its edge only.
+	internal init(
+		shape: S,
+		shadow: BrowserShadow
+	) {
+		self.init(shape: shape, color: .black.opacity(shadow.opacity), radius: shadow.radius, y: shadow.y)
+	}
 
 	internal var body: some View {
 		shape
