@@ -791,9 +791,13 @@ public enum BrowserMetrics {
 			/// The compact Runway, which has no panel.
 			public static let compactWidth: CGFloat = 240
 
-			/// The regular panel's corner radius and padding, and the gap between its parts.
-			public static let panelCornerRadius: CGFloat = FloatingPanel.cornerRadius
+			/// The regular panel's padding, and the gap between its parts.
 			public static let panelPadding: CGFloat = 8
+
+			/// The regular panel's corners: concentric with Close and the search field, the raised
+			/// controls `panelPadding` in from its edge, since they rounded to 0.375 of their height
+			/// (4 Dec). The floating panels' 16 points sat tighter than the controls inside them.
+			public static let panelCornerRadius: CGFloat = ArxRaisedShape.cornerRadius(forSide: controlHeight) + panelPadding
 			public static let spacing: CGFloat = 8
 
 			/// The search field and Close, as a header bar's raised controls.
