@@ -44,12 +44,33 @@ internal final class LittleArxPanel: NSPanel, PagePictureInPictureMoving {
 		.managed, .participatesInCycle, .fullScreenAuxiliary,
 	]
 
+	/// Little Arx as a regular window, with Keep Window on Top off: it stays on its Space as an
+	/// overlay does, and can take a full-screen Space of its own, as a document window can, but no
+	/// longer joins another app's full-screen Space.
+	internal static let regularWindowBehavior: NSWindow.CollectionBehavior = [
+		.managed, .participatesInCycle, .fullScreenPrimary,
+	]
+
+	/// Whether the browser window is an overlay above other apps' windows, as Little Arx always
+	/// was, or a regular window (`LittleArxFeature.State.floatsOnTop`).
+	internal private(set) var floatsOnTop: Bool = true
+
 	/// The launcher bar opens wherever the person is when they call it, as Spotlight does, other
 	/// apps' full-screen Spaces included.
 	internal static let launcherBehavior: NSWindow.CollectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
 
-	private static func behavior(commandOnly: Bool) -> NSWindow.CollectionBehavior {
-		commandOnly ? launcherBehavior : windowBehavior
+	private static func behavior(
+		commandOnly: Bool,
+		floatsOnTop: Bool = true
+	) -> NSWindow.CollectionBehavior {
+		if commandOnly { return launcherBehavior }
+		return floatsOnTop ? windowBehavior : regularWindowBehavior
+	}
+
+	/// The level and Space behaviour of the browser window in its mode.
+	private var browserLevel: NSWindow.Level { floatsOnTop || commandOnly ? .floating : .normal }
+	private var browserBehavior: NSWindow.CollectionBehavior {
+		Self.behavior(commandOnly: commandOnly, floatsOnTop: floatsOnTop)
 	}
 
 	internal init(
@@ -177,7 +198,8 @@ internal final class LittleArxPanel: NSPanel, PagePictureInPictureMoving {
 		// The launcher becoming a window stops following the person from Space to Space. Page PiP
 		// and page full screen keep theirs until they end, and put this one back then.
 		if !isPictureInPicture, !isPageFullScreen {
-			collectionBehavior = Self.behavior(commandOnly: commandOnly)
+			collectionBehavior = browserBehavior
+			level = browserLevel
 		}
 		titleVisibility = .hidden
 		titlebarAppearsTransparent = true
@@ -214,6 +236,58 @@ internal final class LittleArxPanel: NSPanel, PagePictureInPictureMoving {
 	}
 
 	internal override var canBecomeKey: Bool { true }
+
+	/// Lit while a sidebar tab dragged over it would move into it on drop.
+	private var dropHighlight: NSView?
+
+	internal func setDropHighlight(_ isOn: Bool) {
+		guard isOn != (dropHighlight != nil) else { return }
+		guard isOn, let content = contentView else {
+			dropHighlight?.removeFromSuperview()
+			dropHighlight = nil
+			return
+		}
+		let highlight = NSView(frame: content.bounds)
+		highlight.autoresizingMask = [.width, .height]
+		highlight.wantsLayer = true
+		highlight.layer?.cornerRadius = BrowserMetrics.LittleArx.cornerRadius
+		highlight.layer?.borderWidth = 3
+		highlight.layer?.borderColor = NSColor.controlAccentColor.cgColor
+		highlight.layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.12).cgColor
+		content.addSubview(highlight, positioned: .above, relativeTo: nil)
+		dropHighlight = highlight
+	}
+
+	/// Makes the window an overlay or a regular window, in place (`LittleArxFeature.State.floatsOnTop`).
+	/// The panel stays a non-activating one: AppKit doesn't carry that style's change to the window
+	/// server for a live panel (see `enterPageFullScreen`). As a regular window it activates Arx
+	/// itself when it takes the keyboard, and leaves the Window menu's list only as an overlay.
+	/// Page PiP and page full screen keep their own level and Space behaviour; the mode applies
+	/// when they end.
+	internal func updateFloatsOnTop(_ floatsOnTop: Bool) {
+		guard self.floatsOnTop != floatsOnTop else { return }
+		self.floatsOnTop = floatsOnTop
+		applyBrowserMode()
+		guard !floatsOnTop, isKeyWindow, !commandOnly else { return }
+		NSApplication.shared.activate()
+	}
+
+	private func applyBrowserMode() {
+		isExcludedFromWindowsMenu = floatsOnTop || commandOnly
+		isFloatingPanel = floatsOnTop || commandOnly
+		guard !isPictureInPicture, !isPageFullScreen, !isPageFullScreenTransitioning else { return }
+		collectionBehavior = browserBehavior
+		level = browserLevel
+	}
+
+	internal override func becomeKey() {
+		super.becomeKey()
+
+		// A regular window brings Arx forward, as clicking any app's window does.
+		if !floatsOnTop, !commandOnly, !isPictureInPicture, !NSApplication.shared.isActive {
+			NSApplication.shared.activate()
+		}
+	}
 
 	internal override func sendEvent(_ event: NSEvent) {
 		if gestures.handle(
@@ -308,6 +382,9 @@ extension LittleArxPanel {
 			pictureInPictureRestoration = .init(frame: frame, siteKey: siteKey)
 			styleMask = [.borderless, .resizable, .nonactivatingPanel]
 			collectionBehavior = PagePictureInPicturePanel.collectionBehavior
+
+			// A regular Little Arx floats while it's Page PiP.
+			level = .floating
 			setMinimumContentSize(PagePictureInPicturePanel.minimumSize)
 			let visible = screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? frame
 			let size = PagePictureInPicturePanel.fitted(
@@ -333,8 +410,9 @@ extension LittleArxPanel {
 			titleVisibility = .hidden
 			titlebarAppearsTransparent = true
 
-			// Back in Little Arx, it stays on the Space it's on now (DEV-1227).
-			collectionBehavior = Self.windowBehavior
+			// Back in Little Arx, it stays on the Space it's on now (DEV-1227), in its own mode.
+			collectionBehavior = browserBehavior
+			level = browserLevel
 			setMinimumContentSize(minimumBrowserContentSize)
 			setFrame(restoration.frame, display: true)
 			invalidateShadow()
@@ -414,6 +492,9 @@ extension LittleArxPanel {
 		pageFullScreenRestoration = nil
 		collectionBehavior = restoration.collectionBehavior
 		level = restoration.level
+
+		// The mode may have changed while the page filled the screen.
+		applyBrowserMode()
 		invalidateShadow()
 	}
 }

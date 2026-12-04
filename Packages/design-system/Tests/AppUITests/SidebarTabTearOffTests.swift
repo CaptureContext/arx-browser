@@ -39,4 +39,13 @@ internal struct SidebarTabTearOffTests {
 			windowFrames: Self.windows
 		))
 	}
+
+	@Test
+	internal func onlyADropNothingTookIsUnclaimed() {
+		#expect(SidebarTabTearOff.isUnclaimed(operation: .cancel))
+		#expect(SidebarTabTearOff.isUnclaimed(operation: .forbidden))
+		#expect(!SidebarTabTearOff.isUnclaimed(operation: .move))
+		#expect(!SidebarTabTearOff.isUnclaimed(operation: .copy))
+		#expect(!SidebarTabTearOff.isUnclaimed(operation: .cancel, cancelledByKey: true))
+	}
 }

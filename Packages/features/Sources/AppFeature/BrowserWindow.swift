@@ -90,6 +90,50 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 	internal let store: StoreOf<AppFeature>
 	internal var littleWindows: [UUID: LittleArxPanel] = [:]
 
+	/// A sidebar tab dragged out of a window: the window that forms under the pointer, and where
+	/// the windows its drop opens go.
+	internal lazy var tabTearOff: TabTearOffController = .init(
+		store: store,
+		host: .init(
+			windowFrames: {
+				NSApplication.shared.windows
+					.filter { $0.isVisible && !$0.isMiniaturized && $0.isOnActiveSpace && !$0.ignoresMouseEvents }
+					.map(\.frame)
+			},
+			littleArx: { [weak self] point in
+				guard let self else { return nil }
+
+				// The frontmost Little Arx under the pointer that can take a tab.
+				let panels = Dictionary(uniqueKeysWithValues: littleWindows.map { (ObjectIdentifier($0.value), $0.key) })
+				for window in NSApplication.shared.orderedWindows where window.frame.contains(point) {
+					guard
+						let panel = window as? LittleArxPanel,
+						let id = panels[ObjectIdentifier(panel)],
+						panel.isVisible,
+						panel.isOnActiveSpace,
+						!panel.isMiniaturized,
+						!panel.isPictureInPicture,
+						!panel.isPageFullScreen
+					else { continue }
+
+					return (id, panel.frame)
+				}
+				return nil
+			},
+			highlightLittleArx: { [weak self] id in
+				for (key, panel) in self?.littleWindows ?? [:] { panel.setDropHighlight(key == id) }
+			},
+			windowSize: { [weak self] id in
+				guard let self else { return nil }
+				return (id == store.main.id ? window : additionalWindows[id])?.frame.size
+			}
+		),
+		pictures: { [weak self] id in
+			guard let clients = self?.previewClients else { return nil }
+			return await SidebarThumbnails.shared.thumbnail(for: id, clients: clients)
+		}
+	)
+
 	/// The profile picker at the pointer and the request it asks about (DEV-858).
 	internal var profilePicker: (requestID: UUID, panel: RoutingProfilePickerPanel)?
 	private var settingsFocusRequest: Int = 0
@@ -2014,7 +2058,8 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 					surface: pageSurface,
 					engine: pageRouter.client,
 					siteIcons: viewSiteIcons,
-					previewClients: previewClients
+					previewClients: previewClients,
+					tearOff: tabTearOff
 				),
 				minimumSize: BrowserWindowSize.mainMinimum
 			)
@@ -2061,6 +2106,11 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 				origin: child.origin
 			)
 			panel.identifier = LinkSharingClient.windowIdentifier(for: child.id)
+
+			// A tab dropped on a Little Arx takes that window's place.
+			if let frame = tabTearOff.takeLittleArxFrame(showing: child.tab.id) {
+				panel.setFrame(frame, display: false)
+			}
 			littleWindows[child.id] = panel
 			panel.delegate = self
 			panel.contentView = BrowserHostingView(
@@ -2090,6 +2140,7 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 		for child in store.littleWindows {
 			let title = child.viewer.navigation.title
 			littleWindows[child.id]?.updatePresentation(commandOnly: child.isCommandOnly)
+			littleWindows[child.id]?.updateFloatsOnTop(child.floatsOnTop)
 			littleWindows[child.id]?.updatePictureInPicture(
 				child.isPictureInPicture,
 				siteKey: (child.viewer.navigation.url ?? child.tab.restoration.url).host()
@@ -2474,7 +2525,8 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 				surface: pageSurface,
 				engine: pageRouter.client,
 				siteIcons: viewSiteIcons,
-				previewClients: previewClients
+				previewClients: previewClients,
+				tearOff: tabTearOff
 			),
 			minimumSize: BrowserWindowSize.mainMinimum
 		)

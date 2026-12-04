@@ -3,6 +3,7 @@ import AppUI
 import AppUpdaterClient
 import BrowserCore
 import BrowserSiteIconClient
+import LittleArxFeature
 import MainFeature
 import _ComposableArchitecture
 
@@ -340,6 +341,11 @@ internal final class BrowserCommands: NSObject, NSMenuItemValidation {
 		}
 		if menuItem.action == #selector(moveToApplications(_:)) { return NSApplication.shared.modalWindow == nil }
 		if menuItem.action == #selector(toggleKeepWindowOnTop(_:)) {
+			// Little Arx: on, it's an overlay above other apps' windows; off, a regular window.
+			if let little = keepOnTopLittleArx {
+				menuItem.state = little.floatsOnTop ? .on : .off
+				return NSApplication.shared.modalWindow == nil
+			}
 			let window = Self.browserWindow
 			menuItem.state = window?.level == .floating ? .on : .off
 			return NSApplication.shared.modalWindow == nil && window != nil
@@ -397,6 +403,10 @@ internal final class BrowserCommands: NSObject, NSMenuItemValidation {
 	/// windows until it's turned off again. Not kept across launches.
 	@objc
 	private func toggleKeepWindowOnTop(_ sender: NSMenuItem) {
+		if let little = keepOnTopLittleArx {
+			store.send(.littleWindows(.element(id: little.id, action: .ui(.setFloatsOnTop(!little.floatsOnTop)))))
+			return
+		}
 		guard let window = Self.browserWindow else { return }
 		window.level = window.level == .floating ? .normal : .floating
 	}
@@ -407,6 +417,20 @@ internal final class BrowserCommands: NSObject, NSMenuItemValidation {
 	private static func ownsItsKeys(_ window: NSWindow?) -> Bool {
 		let identifier = window?.identifier?.rawValue
 		return identifier == "ArxDeveloperTools" || identifier == ExtensionPopupPanel.identifier
+	}
+
+	/// The Little Arx window with the keyboard, which Keep Window on Top makes an overlay or a
+	/// regular window. Not the launcher bar, nor one that's Page PiP, which always floats.
+	private var keepOnTopLittleArx: LittleArxFeature.State? {
+		guard
+			NSApplication.shared.keyWindow is LittleArxPanel,
+			let id = store.focusedWindowID,
+			let little = store.littleWindows[id: id],
+			!little.isCommandOnly,
+			!little.isPictureInPicture
+		else { return nil }
+
+		return little
 	}
 
 	/// The front titled browser window, not a panel or sheet.

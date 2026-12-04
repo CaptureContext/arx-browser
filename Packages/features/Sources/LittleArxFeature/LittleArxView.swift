@@ -187,6 +187,7 @@ public struct LittleArxView: View {
 	private var toolbar: some View {
 		LittleWindowHeader(
 			leading: .windowControls,
+			keepOnTop: .init(isOn: store.floatsOnTop) { store.send(.ui(.setFloatsOnTop(!store.floatsOnTop))) },
 			url: store.viewer.navigation.url,
 			isLoading: store.viewer.navigation.isLoading,
 			history: .back(store.viewer.navigation.canGoBack ? { store.send(.dispatchCommand(.goBack)) } : nil),

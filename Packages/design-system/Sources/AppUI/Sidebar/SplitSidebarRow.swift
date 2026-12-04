@@ -425,6 +425,9 @@ private struct SplitSegmentDraggable: ViewModifier {
 	@Environment(\.sidebarTabDroppedOutside)
 	private var droppedOutside
 
+	@Environment(\.sidebarTabTearOff)
+	private var tearOff
+
 	fileprivate init(
 		member: SidebarItem,
 		split: SidebarItem.Split
@@ -440,20 +443,18 @@ private struct SplitSegmentDraggable: ViewModifier {
 			guard !(member.moveSelection.contains(member.id) && member.moveSelection.count > 1)
 			else { return }
 			switch phase {
-			case .initial, .active:
-				dragChanged?(member.tabUUID)
-
-			case let .ended(operation):
-				dragChanged?(nil)
-
-				// Outside every Arx window, the tab leaves its group for Little Arx (DEV-793).
-				if !member.isPinned, let point = SidebarTabTearOff.droppedOutside(operation) {
-					droppedOutside?(member.tabUUID, point)
-				}
-
-			default:
-				dragChanged?(nil)
+			case .initial, .active: dragChanged?(member.tabUUID)
+			default: dragChanged?(nil)
 			}
+
+			// Out of the window, the tab leaves its group for a window of its own or Little Arx.
+			SidebarTabTearOff.report(
+				phase,
+				tab: member.tabUUID,
+				isMovable: !member.isPinned,
+				tracking: tearOff,
+				windowDrop: droppedOutside
+			)
 		})
 	}
 }

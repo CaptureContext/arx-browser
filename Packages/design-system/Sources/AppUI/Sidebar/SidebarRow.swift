@@ -930,6 +930,9 @@ private struct SidebarDraggable: ViewModifier {
 	@Environment(\.sidebarTabDroppedOutside)
 	private var droppedOutside
 
+	@Environment(\.sidebarTabTearOff)
+	private var tearOff
+
 	fileprivate init(item: SidebarItem) {
 		self.item = item
 	}
@@ -944,18 +947,18 @@ private struct SidebarDraggable: ViewModifier {
 				let isMultiple = item.moveSelection.contains(item.id) && item.moveSelection.count > 1
 				guard case let .tab(id) = item.id, !isMultiple else { return }
 				switch phase {
-				case .initial, .active:
-					dragChanged?(id)
-
-				case let .ended(operation):
-					dragChanged?(nil)
-
-					// Outside every Arx window, an open tab moves into Little Arx (DEV-793).
-					if !item.isPinned, let point = SidebarTabTearOff.droppedOutside(operation) { droppedOutside?(id, point) }
-
-				default:
-					dragChanged?(nil)
+				case .initial, .active: dragChanged?(id)
+				default: dragChanged?(nil)
 				}
+
+				// Out of the window, an open tab tears off into a window of its own or Little Arx.
+				SidebarTabTearOff.report(
+					phase,
+					tab: id,
+					isMovable: !item.isPinned,
+					tracking: tearOff,
+					windowDrop: droppedOutside
+				)
 			})
 		} else {
 			content

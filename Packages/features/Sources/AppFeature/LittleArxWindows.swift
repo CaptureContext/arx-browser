@@ -24,6 +24,10 @@ public enum LittleArxAction: Sendable {
 	@CasePathable
 	public enum UI: Sendable {
 		case openLittleArx(Space.ID? = nil, URL? = nil)
+
+		/// A sidebar tab dragged out of a window and dropped on a Little Arx window: the tab moves
+		/// into Little Arx there, and the page that window showed goes back to its space.
+		case dropTab(BrowserCore.Tab.ID, from: UUID, onto: UUID, at: CGPoint)
 	}
 
 	@CasePathable
@@ -133,6 +137,29 @@ internal struct LittleArxWindows {
 				state.littleWindows[id: id]?.commandBar.searchEngine = searchEngine
 				state.focusedWindowID = id
 				return .none
+			}
+
+			Pullback(\.littleArx.ui.dropTab) { state, value in
+				let (tabID, windowID, littleID, point) = value
+				guard
+					let little = state.littleWindows[id: littleID],
+					!little.isClosing,
+					!little.isPromoting,
+					!little.isPrivate,
+					!little.isPictureInPicture,
+					little.peekID == nil,
+					state.tearOffIsAllowed(tabID),
+					state.window(windowID)?.tabTearingOff(tabID) != nil
+				else { return .none }
+
+				// The tab takes the window's place; a launcher bar that shows no page just closes.
+				let replaced: Effect<Action> = little.isCommandOnly
+				? .send(.littleWindows(.element(id: littleID, action: .ui(.close))))
+				: .send(.littleWindows(.element(id: littleID, action: .ui(.promote(little.spaceID, little.tab.profileID)))))
+				return .merge(
+					state.send(.transfer(.ui(.dropTabOutsideWindows(tabID, point))), to: windowID),
+					replaced
+				)
 			}
 
 			Pullback(\.littleArx.event.desktopSpaceChanged) { state, elsewhere in
