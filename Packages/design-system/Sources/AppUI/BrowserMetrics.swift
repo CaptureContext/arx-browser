@@ -543,11 +543,17 @@ public enum BrowserMetrics {
 		public static let rowSpacing: CGFloat = 2
 		public static let resultsPadding: CGFloat = 8
 
-		/// Above the palette's first row, below the divider.
+		/// Above the palette's first row, below the divider, while the input and the results share
+		/// one panel. Split, the results' panel is inset as much at its top as at its bottom.
 		public static let resultsTopPadding: CGFloat = 16
+
+		/// Between the input's panel and the results' (4 Dec): the palette and the launcher draw
+		/// them as two surfaces, each in its own bezel, instead of one panel with a divider.
+		public static let splitSpacing: CGFloat = 8
 		public static let rowHorizontalPadding: CGFloat = 10
 
-		/// Under the divider, so the palette is 476 points tall with its content inset.
+		/// The results' most, so the palette is 476 points tall with its content inset while it's
+		/// one panel, and 491 split.
 		public static let maximumResultsHeight: CGFloat = 407
 		public static let borderWidth: CGFloat = 1
 		public static let shadow: BrowserShadow = .init(opacity: 0.40, radius: 30, y: 12)

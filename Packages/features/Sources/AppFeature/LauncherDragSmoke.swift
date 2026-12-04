@@ -114,10 +114,11 @@ internal enum LauncherDragSmoke {
 	private static var metrics: CommandBarStyle { .launcher }
 	private static var padding: CGFloat { BrowserMetrics.LittleArx.Launcher.panelPadding }
 
-	/// The first row's middle, from the bar's top left: under the padding, the field, the divider
-	/// and the rows' top padding.
+	/// The first row's middle, from the bar's top left: under the padding, the field's panel, the
+	/// gap, the results panel's bezel and the rows' top padding (`chromeHeight` less the results
+	/// panel's bottom bezel).
 	private static var firstRowY: CGFloat {
-		padding + metrics.inputHeight + 1 + metrics.resultsTopPadding + metrics.rowHeight / 2
+		padding + metrics.chromeHeight - metrics.contentInset + metrics.resultsTopPadding + metrics.rowHeight / 2
 	}
 
 	private static func width(_ panel: NSWindow) -> CGFloat {

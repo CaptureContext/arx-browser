@@ -132,7 +132,12 @@ public struct CommandBarStyle: Equatable, Sendable {
 		// Inside the bezel, rows concentric with the panel's corners (DEV-1277).
 		style.rowCornerRadius = metrics.paletteRowCornerRadius
 		style.contentInset = metrics.contentInset
-		style.resultsTopPadding = metrics.resultsTopPadding
+
+		// The input and the results on surfaces of their own, with no divider; the first row's
+		// corners are concentric with the results panel's, as the last row's are.
+		style.splitSpacing = metrics.splitSpacing
+		style.showsDivider = false
+		style.resultsTopPadding = metrics.resultsPadding
 		return style
 	}()
 
@@ -148,6 +153,7 @@ public struct CommandBarStyle: Equatable, Sendable {
 		style.rowHorizontalPadding = metrics.rowHorizontalPadding
 		style.resultsPadding = metrics.resultsPadding
 		style.showsDivider = false
+		style.splitSpacing = nil
 		style.usesIconTiles = true
 		style.rowCornerRadius = BrowserMetrics.CommandBar.rowCornerRadius
 		style.contentInset = 0
@@ -177,6 +183,10 @@ public struct CommandBarStyle: Equatable, Sendable {
 		// corners are concentric with the panel's.
 		style.contentInset = palette.contentInset
 		style.rowCornerRadius = palette.cornerRadius - palette.contentInset - metrics.resultsPadding
+
+		// Split as the palette is.
+		style.splitSpacing = palette.splitSpacing
+		style.showsDivider = false
 		return style
 	}()
 
@@ -200,6 +210,20 @@ public struct CommandBarStyle: Equatable, Sendable {
 
 	/// Between the divider and the first result.
 	public var resultsTopPadding: CGFloat
+
+	/// The gap between the input's panel and the results', which are surfaces of their own, each
+	/// in its bezel; `nil` for one panel holding both.
+	public var splitSpacing: CGFloat?
+
+	/// The bar's height without its results: the input, its bezel, and the divider, or the gap
+	/// and the results panel's bezel when split.
+	public var chromeHeight: CGFloat {
+		let input = inputHeight + 2 * contentInset
+		guard let splitSpacing else {
+			return input + (showsDivider ? BrowserMetrics.Section.dividerThickness : 0)
+		}
+		return input + splitSpacing + 2 * contentInset
+	}
 
 	public init(
 		cornerRadius: CGFloat,
@@ -228,6 +252,7 @@ public struct CommandBarStyle: Equatable, Sendable {
 		self.rowCornerRadius = BrowserMetrics.CommandBar.rowCornerRadius
 		self.contentInset = 0
 		self.resultsTopPadding = resultsPadding
+		self.splitSpacing = nil
 	}
 }
 
@@ -439,52 +464,59 @@ public struct CommandBar: View {
 			.accessibilityLabel(String.localized(.appUI.command.accessibility))
 	}
 
-	/// The input and the results, inside the bezel.
-	private var content: some View {
-		VStack(spacing: 0) {
-			HStack(spacing: BrowserMetrics.CommandBar.inputSpacing) {
-				if let chip {
-					chipView(chip)
-				} else {
-					fieldIconView
-				}
-				if isStatic {
-					CommandBarStaticInput(
-						text: query,
-						placeholder: placeholder ?? String.localized(.appUI.url.search),
-						fontSize: style.inputFontSize
-					)
-					.frame(height: 28)
-				} else {
-					input
-				}
-				if let onAskAgent {
-					CommandBarKeyHintButton(
-						CommandBarKeyHintButton.agentTitle,
-						key: CommandBarKeyHintButton.agentKey,
-						keyName: String.localized(.appUI.command.tabKey),
-						action: onAskAgent
-					)
-					.transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96, anchor: .trailing)))
-				}
-				if let onClose { closeButton(onClose) }
+	/// The input row: the field's icon or chip, the field, the agent hint and Close.
+	private var inputRow: some View {
+		HStack(spacing: BrowserMetrics.CommandBar.inputSpacing) {
+			if let chip {
+				chipView(chip)
+			} else {
+				fieldIconView
 			}
-			.animation(.easeOut(duration: 0.14), value: onAskAgent != nil)
-			.foregroundStyle(BrowserTheme.text.opacity(0.86))
-			.padding(.horizontal, style.inputHorizontalPadding)
-			.frame(height: style.inputHeight)
-			if showsResults {
-				resultsList
-			} else if profilePicker != nil {
-				// Nothing to list, and still the picker's room under the field.
-				pickerRoom
+			if isStatic {
+				CommandBarStaticInput(
+					text: query,
+					placeholder: placeholder ?? String.localized(.appUI.url.search),
+					fontSize: style.inputFontSize
+				)
+				.frame(height: 28)
+			} else {
+				input
 			}
+			if let onAskAgent {
+				CommandBarKeyHintButton(
+					CommandBarKeyHintButton.agentTitle,
+					key: CommandBarKeyHintButton.agentKey,
+					keyName: String.localized(.appUI.command.tabKey),
+					action: onAskAgent
+				)
+				.transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96, anchor: .trailing)))
+			}
+			if let onClose { closeButton(onClose) }
 		}
+		.animation(.easeOut(duration: 0.14), value: onAskAgent != nil)
+		.foregroundStyle(BrowserTheme.text.opacity(0.86))
+		.padding(.horizontal, style.inputHorizontalPadding)
+		.frame(height: style.inputHeight)
+	}
 
-		// Inside the bezel's band and its rounded corners: a scrolled row, its highlight and its
-		// icon stop at the bezel instead of drawing over it.
-		.clipShape(.rect(cornerRadius: max(0, style.cornerRadius - style.contentInset), style: .continuous))
-		.padding(style.contentInset)
+	/// What's under the input: the results, or, with nothing to list, still the picker's room.
+	@ViewBuilder
+	private var lowerContent: some View {
+		if showsResults {
+			resultsList
+		} else if profilePicker != nil {
+			pickerRoom
+		}
+	}
+
+	private var hasLowerContent: Bool { showsResults || profilePicker != nil }
+
+	/// Inside the bezel's band and its rounded corners: a scrolled row, its highlight and its icon
+	/// stop at the bezel instead of drawing over it.
+	private func insideBezel(_ content: some View) -> some View {
+		content
+			.clipShape(.rect(cornerRadius: max(0, style.cornerRadius - style.contentInset), style: .continuous))
+			.padding(style.contentInset)
 	}
 
 	/// The highlighted result's icon (DEV-1311), from the same request as its row's, in a slot of
@@ -527,11 +559,40 @@ public struct CommandBar: View {
 		)
 	}
 
-	/// The Raised look (DEV-1277): a glass panel in a physical bezel, with Actions ⌘K floating
-	/// over its bottom-right corner, where ⌘K's search field and list open.
+	/// The Raised look (DEV-1277): glass in a physical bezel, with Actions ⌘K floating over the
+	/// results' bottom-right corner, where ⌘K's search field and list open. The palette and the
+	/// launcher split the input and the results into two panels (4 Dec); the address field keeps
+	/// one.
+	@ViewBuilder
 	private var panel: some View {
+		if let splitSpacing = style.splitSpacing {
+			VStack(spacing: splitSpacing) {
+				surface(insideBezel(inputRow), floats: false)
+				if hasLowerContent {
+					surface(insideBezel(lowerContent), floats: true)
+				}
+			}
+		} else {
+			surface(
+				insideBezel(
+					VStack(spacing: 0) {
+						inputRow
+						lowerContent
+					}
+				),
+				floats: true
+			)
+		}
+	}
+
+	/// One of the bar's panels: its glass and bezel, and, on the one whose bottom edge they float
+	/// over, Actions ⌘K and the profile picker, which open as tall as that panel.
+	private func surface(
+		_ content: some View,
+		floats: Bool
+	) -> some View {
 		content
-			.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+			.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if floats { height = $0 } }
 			.background {
 				CommandBarRaisedPanel(
 					cornerRadius: style.cornerRadius,
@@ -550,12 +611,16 @@ public struct CommandBar: View {
 				}
 			}
 			.overlay(alignment: .bottomTrailing) {
-				floatingActions
-					.padding(BrowserMetrics.CommandBar.Raised.floatingInset)
+				if floats {
+					floatingActions
+						.padding(BrowserMetrics.CommandBar.Raised.floatingInset)
+				}
 			}
 			.overlay(alignment: .bottomLeading) {
-				floatingProfilePicker
-					.padding(BrowserMetrics.CommandBar.Raised.floatingInset)
+				if floats {
+					floatingProfilePicker
+						.padding(BrowserMetrics.CommandBar.Raised.floatingInset)
+				}
 			}
 
 			// The floating controls' shadows stay on the bar: past its edge, the launcher's window
@@ -628,10 +693,12 @@ public struct CommandBar: View {
 	/// below the field as it does below the results.
 	private var pickerRoom: some View {
 		let raised = BrowserMetrics.CommandBar.Raised.self
+		// Split, the room is a panel of its own, with the bezel at its top too.
+		let bezels = style.splitSpacing == nil ? 1 : 2
 		return VStack(spacing: 0) {
 			if style.showsDivider { divider }
 			Color.clear
-				.frame(height: max(0, raised.floatingHeight + 2 * raised.floatingInset - style.contentInset))
+				.frame(height: max(0, raised.floatingHeight + 2 * raised.floatingInset - CGFloat(bezels) * style.contentInset))
 		}
 		.accessibilityHidden(true)
 	}

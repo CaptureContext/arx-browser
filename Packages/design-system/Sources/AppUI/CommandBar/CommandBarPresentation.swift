@@ -92,9 +92,11 @@ extension View {
 					?? pane.map { ($0.midX - width / 2).rounded() }
 					?? ((geometry.size.width - width) / 2).rounded()
 
-					// The palette's content sits inside its bezel (DEV-1277); the address field's doesn't.
-					let contentInset = field == nil ? metrics.contentInset : 0
-					let chromeHeight = inputHeight + BrowserMetrics.Section.dividerThickness + 2 * contentInset
+					// The palette's content sits inside its bezels, split into two panels (DEV-1277,
+					// 4 Dec); the address field's doesn't.
+					let chromeHeight = field == nil
+					? CommandBarStyle.palette.chromeHeight
+					: inputHeight + BrowserMetrics.Section.dividerThickness
 					let availableHeight = geometry.size.height - top - metrics.margin
 
 					ZStack(alignment: .topLeading) {
