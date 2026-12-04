@@ -5,8 +5,29 @@ import SwiftUI
 public enum BrowserMetrics {
 	/// The Library button's download ring (DEV-1391).
 	public enum DownloadIndicator {
-		public static let diameter: CGFloat = 22
-		public static let lineWidth: CGFloat = 1.75
+		/// The water's tile, where the Library button's icon sits while downloads run.
+		public static let tileSize: CGFloat = 24
+		public static let tileCornerRadius: CGFloat = 7
+		public static let symbolSize: CGFloat = 14
+		public static let waveAmplitude: CGFloat = 1.1
+		public static let wavelength: CGFloat = 30
+		public static let bubbleCount: Int = 3
+
+		/// A transfer that just started still shows a little water.
+		public static let minimumLevel: Double = 0.08
+
+		/// Where the water rests while no running transfer knows its size.
+		public static let unknownLevel: Double = 0.15
+
+		/// How long the full tile and its check stay before the Library's icon comes back.
+		public static let checkDuration: Duration = .milliseconds(1400)
+		public static let liftScale: CGFloat = 1.15
+		public static let liftOffset: CGFloat = 2
+
+		/// A running download's row: its file icon shrinks into a ring of its progress.
+		public static let ringDiameter: CGFloat = 24
+		public static let ringLineWidth: CGFloat = 2
+		public static let ringIconSize: CGFloat = 15
 		public static let trackOpacity: Double = 0.25
 
 		/// A transfer that just started still shows a sliver.
@@ -14,10 +35,13 @@ public enum BrowserMetrics {
 
 		/// How long the ring takes to catch up with new progress, so it moves continuously.
 		public static let progressEase: Double = 0.35
-		public static let liftScale: CGFloat = 1.15
-		public static let liftOffset: CGFloat = 2
-		public static let checkSize: CGFloat = 11
-		public static let checkDuration: Duration = .milliseconds(1200)
+
+		/// The pause or check on a row's ring.
+		public static let badgeSize: CGFloat = 11
+		public static let badgeSymbolSize: CGFloat = 6
+
+		/// How long a finished row keeps its full ring and check.
+		public static let rowDoneDuration: Duration = .milliseconds(1800)
 	}
 
 	/// Page PiP's header, which floats over the page while the pointer is over the window and
@@ -153,7 +177,7 @@ public enum BrowserMetrics {
 		public static let rowHorizontalPadding: CGFloat = 10
 		public static let iconWidth: CGFloat = 20
 		public static let iconSpacing: CGFloat = 12
-		public static let symbolSize: CGFloat = 15
+		public static let symbolSize: CGFloat = 14
 		public static let dividerSpacing: CGFloat = 6
 	}
 

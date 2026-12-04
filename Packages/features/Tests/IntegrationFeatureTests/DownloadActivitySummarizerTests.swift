@@ -65,6 +65,20 @@ extension IntegrationFeatureTests {
 		#expect(done[scope] == .init(activeCount: 0, fraction: nil, started: 2, finished: 1))
 	}
 
+	/// The downloads button greys its water only while every running transfer is paused.
+	@Test
+	internal func pausedTransfersAreCounted() {
+		var summarizer = DownloadActivitySummarizer()
+		let scope = SidebarDownloadActivity.Scope.profile(Self.profile.rawValue)
+		var paused = Self.download("p", .inProgress, received: 30, total: 100)
+		paused.isPaused = true
+		let summary = summarizer.summaries(after: .init(downloads: [
+			paused,
+			Self.download("r", .inProgress, received: 10, total: 100),
+		]))
+		#expect(summary[scope] == .init(activeCount: 2, pausedCount: 1, fraction: 0.2, started: 0, finished: 0))
+	}
+
 	@Test
 	internal func privateTransfersHaveTheirOwnScope() {
 		var summarizer = DownloadActivitySummarizer()

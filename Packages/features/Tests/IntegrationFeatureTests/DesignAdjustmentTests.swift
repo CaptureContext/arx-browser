@@ -236,6 +236,48 @@ internal struct DesignAdjustmentTests {
 		expectNoDifference(store.state.libraryPanel, .media)
 	}
 
+	/// The sidebar's downloads button, in the Library button's place while downloads run: it opens
+	/// the Library on Downloads, from another section too, and closes it when Downloads shows.
+	@Test
+	internal func theDownloadsButtonOpensTheLibraryOnDownloads() async {
+		let organization = IntegrationFeatureTests().fixture()
+		var state = MainFeature.State(organization: organization, spaceID: organization.spaces[0].id)
+		state.sidebar.sidebarIsVisible = false
+		state.mediaAvailable = true
+		state.librarySelection = .media
+		let unavailable = TestStore(initialState: state) {
+			MainFeature()
+		}
+
+		// Nothing to open until the downloads are ready.
+		await unavailable.send(.library(.ui(.downloadsButtonTapped)))
+
+		state.downloadsAvailable = true
+		let store = TestStore(initialState: state) {
+			MainFeature()
+		}
+		await store.send(.library(.ui(.downloadsButtonTapped))) {
+			$0.librarySelection = .downloads
+			$0.isLibraryOpen = true
+			$0.sidebar.sidebarIsVisible = true
+		}
+		expectNoDifference(store.state.libraryPanel, .downloads)
+
+		await store.send(.library(.ui(.downloadsButtonTapped))) {
+			$0.isLibraryOpen = false
+		}
+
+		await store.send(.library(.ui(.librarySectionSelected(.media)))) {
+			$0.librarySelection = .media
+		}
+		await store.send(.library(.ui(.libraryOpenChanged(true)))) {
+			$0.isLibraryOpen = true
+		}
+		await store.send(.library(.ui(.downloadsButtonTapped))) {
+			$0.librarySelection = .downloads
+		}
+	}
+
 	private func track(
 		spaceIndex: Int = 0,
 		libraryProgress: CGFloat = 0,

@@ -19,6 +19,10 @@ public enum LibraryAction: Sendable {
 		/// Opens the Library at a section, showing the sidebar if it was hidden: the Media command does this.
 		case openLibrary(LibrarySection)
 
+		/// The sidebar's downloads button, which takes the Library button's place while downloads run:
+		/// opens the Library on Downloads, or closes it when Downloads already shows.
+		case downloadsButtonTapped
+
 		case manageSpaces
 
 		case changeOrganization(OrganizationChange)

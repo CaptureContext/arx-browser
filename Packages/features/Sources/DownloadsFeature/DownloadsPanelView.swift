@@ -161,19 +161,24 @@ public struct DownloadsPanelView: View {
 			subtitle: subtitle(download),
 			action: { store.send(.ui(.open(download.id))) },
 			icon: {
-				Image(nsImage: icon(download))
-					.resizable()
-					.scaledToFit()
-					.accessibilityHidden(true)
-			},
-			accessory: {
-				if download.status == .inProgress {
-					ProgressView(value: download.progress)
-						.controlSize(.small)
+				DownloadRowProgress(phase: phase(download)) {
+					Image(nsImage: icon(download))
+						.resizable()
+						.scaledToFit()
+						.accessibilityHidden(true)
 				}
 			}
 		)
 		.contextMenu { DownloadActions(download: download, send: { store.send($0) }) }
+	}
+
+	/// A running transfer's ring; its subtitle already gives the exact bytes.
+	private func phase(_ download: BrowserDownload) -> DownloadRowPhase {
+		switch download.status {
+		case .inProgress: download.isPaused ? .paused(download.progress) : .running(download.progress)
+		case .complete: .complete
+		case .cancelled, .interrupted: .idle
+		}
 	}
 
 	private func subtitle(_ download: BrowserDownload) -> String {

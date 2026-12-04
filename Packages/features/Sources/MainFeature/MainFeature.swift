@@ -1076,6 +1076,18 @@ public struct MainFeature {
 				return .none
 			}
 
+			Pullback(\.library.ui.downloadsButtonTapped) { state in
+				guard state.librarySections.contains(.downloads) else { return .none }
+				guard !state.isLibraryOpen || state.libraryPanel != .downloads else {
+					state.isLibraryOpen = false
+					return .none
+				}
+				state.librarySelection = .downloads
+				state.isLibraryOpen = true
+				state.sidebar.sidebarIsVisible = true
+				return .none
+			}
+
 			Pullback(\.library.ui.openLibrary) { state, section in
 				guard state.librarySections.contains(section) else { return .none }
 				state.librarySelection = section
