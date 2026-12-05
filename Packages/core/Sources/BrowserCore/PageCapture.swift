@@ -16,6 +16,11 @@ public struct PageCaptureRequest: Equatable, Sendable {
 	/// screenshot does, instead of recording the document (DEV-1172).
 	public var beyondViewport: Bool
 
+	/// A region in document coordinates (CSS pixels from the document's top-left corner), drawn
+	/// beyond the viewport if it reaches past it, at the page's own scale (DEV-866). Any page the
+	/// engine can render that way takes it; a page with a `PageViewport` needs no window for it.
+	public var pageRegion: PageCaptureRegion?
+
 	public init(
 		tabID: Tab.ID,
 		revision: UInt64,
@@ -24,7 +29,8 @@ public struct PageCaptureRequest: Equatable, Sendable {
 		documentRevision: UInt64? = nil,
 		ordinaryProfileID: Profile.ID? = nil,
 		offscreen: Bool = false,
-		beyondViewport: Bool = false
+		beyondViewport: Bool = false,
+		pageRegion: PageCaptureRegion? = nil
 	) {
 		self.tabID = tabID
 		self.revision = revision
@@ -34,6 +40,7 @@ public struct PageCaptureRequest: Equatable, Sendable {
 		self.ordinaryProfileID = ordinaryProfileID
 		self.offscreen = offscreen
 		self.beyondViewport = beyondViewport
+		self.pageRegion = pageRegion
 	}
 }
 

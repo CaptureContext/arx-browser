@@ -31,6 +31,19 @@ public struct BrowserCaptureClient: Sendable {
 	/// Puts a captured image in a device on a gradient (DEV-757).
 	public var frame: @Sendable (PageCaptureImage, DeviceCaptureStyle) throws -> PageCaptureImage
 	public var offscreenIsAvailable: @MainActor @Sendable () -> Bool
+
+	/// Whether pages can render with no window at a size of their own (DEV-866).
+	public var viewportIsAvailable: @MainActor @Sendable () -> Bool
+
+	/// Gives a page that isn't shown a `PageViewport`, or with `nil` ends it. Throws
+	/// `PageViewportFailure`. The engine ends a page's viewport itself when the page is shown.
+	public var setViewport: @MainActor @Sendable (Tab.ID, PageViewport?) async throws -> PageViewportState?
+
+	/// The page's current viewport, if it has one.
+	public var viewport: @MainActor @Sendable (Tab.ID) -> PageViewportState?
+
+	/// Whether captures take `PageCaptureRequest.pageRegion`.
+	public var pageRegionIsAvailable: @MainActor @Sendable () -> Bool
 	public var pdfIsAvailable: @MainActor @Sendable () -> Bool
 
 	/// Prints a page to PDF or reads the PDF document it shows.
@@ -45,6 +58,12 @@ public struct BrowserCaptureClient: Sendable {
 		isAvailable: @escaping @MainActor @Sendable () -> Bool = { false },
 		offscreenIsAvailable: @escaping @MainActor @Sendable () -> Bool = { false },
 		pdfIsAvailable: @escaping @MainActor @Sendable () -> Bool = { false },
+		viewportIsAvailable: @escaping @MainActor @Sendable () -> Bool = { false },
+		setViewport: @escaping @MainActor @Sendable (Tab.ID, PageViewport?) async throws -> PageViewportState? = { _, _ in
+			throw PageViewportFailure.unavailable
+		},
+		viewport: @escaping @MainActor @Sendable (Tab.ID) -> PageViewportState? = { _ in nil },
+		pageRegionIsAvailable: @escaping @MainActor @Sendable () -> Bool = { false },
 		pdfAuthorized: @escaping @MainActor @Sendable (
 			PagePDFRequest,
 			@escaping @MainActor @Sendable () -> Bool
@@ -77,6 +96,10 @@ public struct BrowserCaptureClient: Sendable {
 		self.offscreenIsAvailable = offscreenIsAvailable
 		self.pdfIsAvailable = pdfIsAvailable
 		self.pdfAuthorized = pdfAuthorized
+		self.viewportIsAvailable = viewportIsAvailable
+		self.setViewport = setViewport
+		self.viewport = viewport
+		self.pageRegionIsAvailable = pageRegionIsAvailable
 	}
 
 	@MainActor
