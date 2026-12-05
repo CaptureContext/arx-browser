@@ -109,11 +109,27 @@ internal final class TabTearOffController {
 		}
 		drag = .init(tabID: tabID, windowID: windowID, size: size)
 		drag?.tracking = Task { @MainActor [weak self] in
+			var release = DragReleaseWatch()
 			while !Task.isCancelled, let self, self.drag?.tabID == tabID {
 				self.follow(NSEvent.mouseLocation)
+
+				// Some drops never reach the row the drag came from, as the sidebar's own preview
+				// knows: the drag ends here once the button has been up a while, so the small
+				// window never stays behind following the pointer.
+				if release.update(isPressed: NSEvent.pressedMouseButtons & 1 != 0, at: .now) {
+					self.endUnreported(tabID)
+					return
+				}
 				try? await Task.sleep(for: .milliseconds(8))
 			}
 		}
+	}
+
+	/// A drag whose source never said it ended: dropped where the small window showed, outside
+	/// every Arx window, it opens there as a reported drop would; anywhere else nothing moves.
+	private func endUnreported(_ tabID: BrowserCore.Tab.ID) {
+		let point = NSEvent.mouseLocation
+		ended(tabID, at: ghost?.isShown == true ? point : nil)
 	}
 
 	private func follow(_ point: CGPoint) {
@@ -227,6 +243,31 @@ internal final class TabTearOffController {
 		size: CGSize
 	) -> CGRect {
 		.init(x: point.x - grip.x, y: point.y + grip.y - size.height, width: size.width, height: size.height)
+	}
+}
+
+/// Whether a drag is over although its source hasn't said so: the mouse button has been up for
+/// ``grace``, long enough for a late report to have come first.
+internal struct DragReleaseWatch {
+	internal static let grace: Duration = .milliseconds(250)
+
+	private var releasedAt: ContinuousClock.Instant?
+
+	internal init() {}
+
+	/// Whether the drag should end now, with the button `isPressed` at `now`.
+	internal mutating func update(
+		isPressed: Bool,
+		at now: ContinuousClock.Instant
+	) -> Bool {
+		guard !isPressed else {
+			releasedAt = nil
+			return false
+		}
+
+		let releasedAt = self.releasedAt ?? now
+		self.releasedAt = releasedAt
+		return releasedAt.duration(to: now) >= Self.grace
 	}
 }
 

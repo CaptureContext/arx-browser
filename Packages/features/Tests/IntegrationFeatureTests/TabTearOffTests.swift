@@ -625,3 +625,42 @@ internal struct TabTearOffTests {
 		return state
 	}
 }
+
+/// A tab dragged out whose drop never reaches its row ends anyway once the button is up, so the
+/// small window that follows the pointer doesn't stay on screen (5 Dec).
+internal struct DragReleaseWatchTests {
+	@Test
+	internal func aHeldButtonNeverEndsTheDrag() {
+		var watch = DragReleaseWatch()
+		let start = ContinuousClock.now
+		let result1 = watch.update(isPressed: true, at: start)
+		#expect(!result1)
+		let result2 = watch.update(isPressed: true, at: start.advanced(by: .seconds(5)))
+		#expect(!result2)
+	}
+
+	@Test
+	internal func aReleasedButtonEndsItAfterTheGrace() {
+		var watch = DragReleaseWatch()
+		let start = ContinuousClock.now
+		let result3 = watch.update(isPressed: false, at: start)
+		#expect(!result3)
+		let result4 = watch.update(isPressed: false, at: start.advanced(by: .milliseconds(100)))
+		#expect(!result4)
+		let result5 = watch.update(isPressed: false, at: start.advanced(by: DragReleaseWatch.grace))
+		#expect(result5)
+	}
+
+	@Test
+	internal func pressingAgainStartsTheGraceOver() {
+		var watch = DragReleaseWatch()
+		let start = ContinuousClock.now
+		_ = watch.update(isPressed: false, at: start)
+		let result6 = watch.update(isPressed: true, at: start.advanced(by: .milliseconds(200)))
+		#expect(!result6)
+		let result7 = watch.update(isPressed: false, at: start.advanced(by: .milliseconds(300)))
+		#expect(!result7)
+		let result8 = watch.update(isPressed: false, at: start.advanced(by: .milliseconds(550)))
+		#expect(result8)
+	}
+}
