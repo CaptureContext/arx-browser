@@ -359,7 +359,9 @@ internal final class TabTearOffGhost {
 		spring?.animate(to: frame, alpha: 1, with: .settle)
 	}
 
-	/// Folds away and closes.
+	/// Folds away and closes. It keeps itself until it has: nothing else holds it once the drag
+	/// is over, and freed mid-fade, its spring stopped with it and the window stayed on screen,
+	/// grown to the new window's size, until Arx quit (5 Dec).
 	internal func discard() {
 		isShown = false
 		let center = CGPoint(x: window.frame.midX, y: window.frame.midY)
@@ -370,12 +372,25 @@ internal final class TabTearOffGhost {
 		let target = model.isSettling
 		? window.frame
 		: seed(at: center)
-		spring.animate(to: target, alpha: 0, with: .collapse) { [weak self] in self?.close() }
+		spring.animate(to: target, alpha: 0, with: .collapse) { self.close() }
+
+		// A spring that never reports settling still closes the window.
+		Task { @MainActor in
+			try? await Task.sleep(for: Self.discardLimit)
+			self.close()
+		}
 	}
+
+	/// The longest the fold away takes before the window closes anyway.
+	internal static let discardLimit: Duration = .milliseconds(800)
+
+	/// The window, for tests that watch it go.
+	internal var windowForTesting: NSWindow { window }
 
 	private func close() {
 		spring?.stop()
 		spring = nil
+		guard window.isVisible else { return }
 		window.orderOut(nil)
 		window.close()
 	}

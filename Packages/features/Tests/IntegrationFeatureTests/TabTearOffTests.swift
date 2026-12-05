@@ -1,3 +1,4 @@
+import AppKit
 import AgentClient
 import BrowserCore
 import BrowserEngineClient
@@ -714,5 +715,28 @@ internal struct DragReleaseWatchTests {
 		#expect(!result7)
 		let result8 = watch.update(isPressed: false, at: start.advanced(by: .milliseconds(550)))
 		#expect(result8)
+	}
+}
+
+/// The small window that grew into a dropped tab's new window fades and closes even though nothing
+/// holds it once the drag is over (5 Dec): freed mid-fade, it stayed on screen until Arx quit.
+@MainActor
+internal struct TabTearOffGhostTests {
+	@Test
+	internal func aSettledWindowClosesOnceDiscardedAndLetGo() async throws {
+		weak var window: NSWindow?
+		do {
+			let ghost = TabTearOffGhost(title: "Page", site: "example.com", size: .init(width: 120, height: 80))
+			window = ghost.windowForTesting
+			ghost.windowForTesting.alphaValue = 0
+			ghost.show(at: .init(x: -4_000, y: -4_000))
+			try await Task.sleep(for: .milliseconds(100))
+			ghost.settle(into: .init(x: -4_000, y: -4_000, width: 400, height: 300))
+			try await Task.sleep(for: .milliseconds(100))
+			#expect(window?.isVisible == true)
+			ghost.discard()
+		}
+		try await Task.sleep(for: TabTearOffGhost.discardLimit + .milliseconds(300))
+		#expect(window?.isVisible != true)
 	}
 }
