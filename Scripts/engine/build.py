@@ -1,5 +1,6 @@
 """Prepare Helium sources, apply the Arx bridge, and build its complete framework."""
 
+import hashlib
 import json
 import os
 import platform
@@ -59,6 +60,8 @@ def configure():
         raise ValueError(f"Unsupported ENGINE_ARCH: {arch}")
     env = prepare()
     env["SISO_PATH"] = str(SOURCE / "third_party/siso/cipd/siso")
+    profile = SOURCE / PGO_PROFILE
+    kept = pgo_profile_identity(profile)
     # Helium 0.22.6 dropped clang_use_chrome_plugins=false and treat_warnings_as_errors=false
     # from flags.gn after modernizing its own patches. Keep them off here until Arx's native
     # bridge and overlays are modernized for Chromium's style/unsafe-buffers/GC plugins.
@@ -66,10 +69,39 @@ def configure():
          'write_gn_args "$1" release; '
          'printf "\\nenable_sparkle=false\\nclang_use_chrome_plugins=false\\ntreat_warnings_as_errors=false\\n" >> "$_out_dir/args.gn"',
          "arx-engine", arch], cwd=UPSTREAM, env=env)
+    keep_pgo_profile_time(profile, kept)
     enable_cast_discovery(SOURCE / "out/Default/args.gn")
     run(["bash", "-c", 'set -euo pipefail; _root_dir="$PWD"; source devutils/shared.sh; gn_gen',
          "arx-engine"], cwd=UPSTREAM, env=env)
     return env
+
+
+# Since 0.22.7 Helium's write_gn_args downloads its published PGO profile (pgo.helium.computer,
+# checked against its SHA-256) on every configure, deleting the old file first. Every compile
+# depends on the profile, so the new timestamp made each `make engine-build` a full rebuild.
+PGO_PROFILE = "chrome/build/pgo_profiles/helium.profdata"
+
+
+def pgo_profile_identity(path):
+    """The profile's SHA-256 and timestamps, or None when there's none yet."""
+    if not path.is_file():
+        return None
+    digest = hashlib.sha256()
+    with path.open("rb") as file:
+        for block in iter(lambda: file.read(1 << 20), b""):
+            digest.update(block)
+    stat = path.stat()
+    return digest.hexdigest(), (stat.st_atime_ns, stat.st_mtime_ns)
+
+
+def keep_pgo_profile_time(path, kept):
+    """Gives a profile downloaded again with the same bytes its old timestamps back, so the
+    build stays incremental. A new profile keeps its new time and rebuilds what it should."""
+    if kept is None:
+        return
+    current = pgo_profile_identity(path)
+    if current is not None and current[0] == kept[0]:
+        os.utime(path, ns=kept[1])
 
 
 # DEV-927: Cast finds devices with mDNS and SSDP (DIAL), which Helium's flags.gn turns off.

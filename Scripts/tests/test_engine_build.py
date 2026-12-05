@@ -1,7 +1,10 @@
 """Build checks cover every native bridge object and retain disk headroom."""
 
+import os
 import signal
 import subprocess
+import tempfile
+from pathlib import Path
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
@@ -69,6 +72,26 @@ class EngineBuildTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, source):
                     build.check_native({})
                 compile.assert_not_called()
+
+    def test_a_pgo_profile_downloaded_again_keeps_its_time_and_a_new_one_does_not(self):
+        # Helium 0.22.7 deletes and downloads its PGO profile on every configure; the same bytes
+        # with a new time made every engine build a full rebuild.
+        with tempfile.TemporaryDirectory() as directory:
+            profile = Path(directory) / "helium.profdata"
+            profile.write_bytes(b"profile")
+            os.utime(profile, ns=(1_000_000_000, 1_000_000_000))
+            kept = build.pgo_profile_identity(profile)
+            profile.unlink()
+            profile.write_bytes(b"profile")
+            build.keep_pgo_profile_time(profile, kept)
+            self.assertEqual(profile.stat().st_mtime_ns, 1_000_000_000)
+
+            profile.write_bytes(b"a newer profile")
+            build.keep_pgo_profile_time(profile, kept)
+            self.assertNotEqual(profile.stat().st_mtime_ns, 1_000_000_000)
+
+            build.keep_pgo_profile_time(profile, None)
+            self.assertIsNone(build.pgo_profile_identity(Path(directory) / "missing.profdata"))
 
     def test_low_disk_does_not_start_build(self):
         with patch.dict("os.environ", {"ENGINE_MIN_FREE_GIB": "40"}), patch.object(build.shutil, "disk_usage", return_value=SimpleNamespace(free=39 * 1024 ** 3)), patch.object(build.subprocess, "Popen") as start:
