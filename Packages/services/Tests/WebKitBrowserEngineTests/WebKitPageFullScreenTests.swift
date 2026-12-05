@@ -176,6 +176,16 @@ internal struct WebKitPageFullScreenTests {
 			server.stop()
 		}
 
+		// WebKit before macOS 27.3, as on CI's runner, refuses a child frame's full screen asked
+		// for by a script ("Full screen is not allowed"); 27.3 lets it, as Arx relies on.
+		try await withKnownIssue("A script's full screen in a child frame needs macOS 27.3") {
+			try await self.childFrameFillsTheScreen(page)
+		} when: {
+			!ProcessInfo.processInfo.isOperatingSystemAtLeast(.init(majorVersion: 27, minorVersion: 3, patchVersion: 0))
+		}
+	}
+
+	private func childFrameFillsTheScreen(_ page: WebKitPage) async throws {
 		let shown = try await run("""
 		const frame = document.getElementById('frame');
 		await frame.contentDocument.getElementById('inner').requestFullscreen();

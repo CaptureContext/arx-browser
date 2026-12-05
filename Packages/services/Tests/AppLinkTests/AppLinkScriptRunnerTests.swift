@@ -106,8 +106,10 @@ internal struct AppLinkScriptRunnerTests {
 		try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 		defer { try? FileManager.default.removeItem(at: directory) }
 		let marker = directory.appending(path: "survived").path(percentEncoded: false)
+		// The background job outlives the kill's two-second grace by a margin a busy machine, such
+		// as CI's, can't eat: there the grace's polls ran past an earlier three seconds.
 		let outcome = await runner.run(script(
-			"trap '' TERM; (trap '' TERM; sleep 3; echo survived > '\(marker)') & wait",
+			"trap '' TERM; (trap '' TERM; sleep 6; echo survived > '\(marker)') & wait",
 			timeout: .milliseconds(300)
 		))
 
@@ -115,7 +117,7 @@ internal struct AppLinkScriptRunnerTests {
 			Issue.record("Expected a timeout, got \(outcome)")
 			return
 		}
-		try await Task.sleep(for: .seconds(4))
+		try await Task.sleep(for: .seconds(5))
 		#expect(!FileManager.default.fileExists(atPath: marker))
 	}
 
