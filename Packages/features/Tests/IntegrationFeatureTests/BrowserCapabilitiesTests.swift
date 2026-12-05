@@ -224,6 +224,42 @@ internal struct BrowserCapabilitiesTests {
 		_ = owner
 	}
 
+	/// DEV-866: `openTab` with a viewport gives the new page its viewport before the workspace
+	/// has the tab, so the headless smoke's phone-sized page failed with `notLoaded`.
+	@Test
+	internal func aPageOpenedForATabNotYetInTheWorkspaceTakesItsViewport() async throws {
+		let applied = LockIsolated<[BrowserCore.Tab.ID]>([])
+		let viewport = PageViewport(width: 390, height: 844, scale: 3, mobile: true)
+		let capabilities = BrowserCapabilities(
+			isRunning: { true },
+			capture: .init(
+				isAvailable: { true },
+				viewportIsAvailable: { true },
+				setViewport: { id, viewport in
+					applied.withValue { $0.append(id) }
+					return viewport.map { .init(viewport: $0, input: .native) }
+				}
+			),
+			media: { .init(isAvailable: true) },
+			extensions: { _ in .init(isAvailable: true) }
+		)
+		let owner = store(capabilities)
+		capabilities.activate()
+
+		let opening = BrowserCore.Tab.ID(rawValue: UUID())
+		let state = try await capabilities.capture.setViewport(opening, viewport)
+		expectNoDifference(state?.viewport, viewport)
+
+		let listed = try #require(owner.workspace.tabs.first?.id)
+		_ = try await capabilities.capture.setViewport(listed, viewport)
+		expectNoDifference(applied.value, [opening, listed])
+
+		capabilities.stop()
+		await #expect(throws: PageViewportFailure.unavailable) {
+			try await capabilities.capture.setViewport(opening, viewport)
+		}
+	}
+
 	@Test
 	internal func canceledQuitKeepsTheSameClientsAvailable() async throws {
 		let started = AsyncStream<Void>.makeStream()

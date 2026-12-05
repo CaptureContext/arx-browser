@@ -71,7 +71,7 @@ internal final class BrowserCapabilities {
 				try Task.checkCancellation()
 
 				guard let self, viewportAvailable else { throw PageViewportFailure.unavailable }
-				guard ownsTab(id) else { throw PageViewportFailure.notLoaded }
+				guard mayTakeViewport(id) else { throw PageViewportFailure.notLoaded }
 
 				return try await nativeCapture.setViewport(id, viewport)
 			},
@@ -721,6 +721,20 @@ internal final class BrowserCapabilities {
 		else { return nil }
 
 		return tab
+	}
+
+	/// A tab of an owned profile, or a page the engine opened for `openTab` or an agent space
+	/// that isn't in the workspace yet: it gets its viewport before it's added (DEV-866), and
+	/// the engine answers a page it doesn't have with `notLoaded`.
+	private func mayTakeViewport(_ id: BrowserCore.Tab.ID) -> Bool {
+		guard isReady, let store
+		else { return false }
+
+		let tabs = store.workspace.tabs + store.littleWindows.map(\.tab) + store.peeks.map(\.tab)
+		guard let tab = tabs.first(where: { $0.id == id })
+		else { return true }
+
+		return ownsProfile(tab.profileID)
 	}
 
 	private func canControlSource(_ id: BrowserMediaSource.ID) -> Bool {
