@@ -21,13 +21,22 @@ public struct PageCaptureExportClient: Sendable {
 	/// Opens the PNG in Preview for markup, from a file named after the page title.
 	public var edit: @MainActor @Sendable (PageCaptureImage, _ title: String) async throws -> Void
 
+	/// Asks the person where to save a recorded video, suggesting `name` (DEV-870). Returns `nil`
+	/// when they cancel.
+	public var chooseVideoDestination: @MainActor @Sendable (_ name: String) async throws -> URL?
+
+	/// Moves a finished video file to `destination`, replacing what's there.
+	public var placeVideo: @Sendable (_ file: URL, _ destination: URL) async throws -> Void
+
 	public init(
 		save: @escaping @MainActor @Sendable (PageCaptureImage, PageCaptureFormat, String) async throws -> URL?,
 		reveal: @escaping @MainActor @Sendable (URL) -> Void,
 		chooseDestination: @escaping @MainActor @Sendable (_ title: String, PageCaptureFormat) async throws -> URL? = { _, _ in nil },
 		write: @escaping @Sendable (Data, URL) async throws -> Void = { _, _ in },
 		copy: @escaping @MainActor @Sendable (PageCaptureImage) throws -> Void = { _ in },
-		edit: @escaping @MainActor @Sendable (PageCaptureImage, _ title: String) async throws -> Void = { _, _ in }
+		edit: @escaping @MainActor @Sendable (PageCaptureImage, _ title: String) async throws -> Void = { _, _ in },
+		chooseVideoDestination: @escaping @MainActor @Sendable (_ name: String) async throws -> URL? = { _ in nil },
+		placeVideo: @escaping @Sendable (_ file: URL, _ destination: URL) async throws -> Void = { _, _ in }
 	) {
 		self.save = save
 		self.reveal = reveal
@@ -35,6 +44,8 @@ public struct PageCaptureExportClient: Sendable {
 		self.write = write
 		self.copy = copy
 		self.edit = edit
+		self.chooseVideoDestination = chooseVideoDestination
+		self.placeVideo = placeVideo
 	}
 }
 
@@ -83,6 +94,41 @@ extension PageCaptureExportClient: DependencyKey {
 				} else {
 					_ = try await NSWorkspace.shared.open(url, configuration: configuration)
 				}
+			},
+			chooseVideoDestination: { name in
+				try Task.checkCancellation()
+				let panel: NSSavePanel = .init()
+				panel.allowedContentTypes = [.mpeg4Movie]
+				panel.allowsOtherFileTypes = false
+				panel.isExtensionHidden = false
+				panel.nameFieldStringValue = name
+
+				// An agent's request arrives while another app may be frontmost.
+				NSApplication.shared.activate()
+				let response = await withTaskCancellationHandler {
+					await withCheckedContinuation { continuation in
+						panel.begin { continuation.resume(returning: $0) }
+					}
+				} onCancel: {
+					Task { @MainActor in panel.cancel(nil) }
+				}
+				try Task.checkCancellation()
+				return response == .OK ? panel.url : nil
+			},
+			placeVideo: { file, destination in
+				try await detached {
+					guard file.isFileURL, destination.isFileURL else { throw PageCaptureFailure.invalidFormat }
+					let manager = FileManager.default
+					try manager.createDirectory(
+						at: destination.deletingLastPathComponent(),
+						withIntermediateDirectories: true
+					)
+					if manager.fileExists(atPath: destination.path) {
+						_ = try manager.replaceItemAt(destination, withItemAt: file)
+					} else {
+						try manager.moveItem(at: file, to: destination)
+					}
+				}
 			}
 		)
 	}
@@ -94,7 +140,9 @@ extension PageCaptureExportClient: DependencyKey {
 			chooseDestination: { _, _ in nil },
 			write: { _, _ in },
 			copy: { _ in },
-			edit: { _, _ in }
+			edit: { _, _ in },
+			chooseVideoDestination: { _ in nil },
+			placeVideo: { _, _ in }
 		)
 	}
 

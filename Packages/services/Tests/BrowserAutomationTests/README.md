@@ -12,6 +12,8 @@ Folder-move coverage binds inventory revisions to ordered topology and ownership
 
 Screenshot tests cover backward-compatible disabled grants, finite bounded region parsing, screenshot-only epoch revision changes, one image content block, metadata agreement and exact IPC/MCP output limits. Held host replies are denied after grant/document changes; a PNG within its byte budget can still be rejected when escaped JSON exceeds the transport frame. Swift and Python process clients independently decode a real PNG returned by a synthetic authenticated host.
 
+Recording tests (DEV-870, `AutomationRecordingToolTests`) cover `browser_record`'s defaults, a frame-by-frame element recording with a viewport, `audio: true` refused as unsupported, out-of-range and path-like arguments, the separate `recording` class listing the tool, and a result's file, payload and inline contact sheet within the image response size. The interop fixture answers `.record` with the same result.
+
 Inspection tests cover absent-field grant defaults, explicit schema/limit rejection, canonical historical versions and node topology, UTF-8 limits, escaped JSON expansion, metadata-only revision stability, and exact final IPC release after document/grant changes. Both real SDK clients read the synthetic semantic response through the bundled helper, preserving its untrusted-data envelope and withholding the trusted scope UUID. These tests do not establish native renderer semantics.
 
 Inventory projection regressions cover exact-tab grants in excluded folders/spaces: ancestry IDs and names are absent, hidden moves preserve public revisions/cursors, an ungranted location revokes the tab, and full-space grants retain parent metadata and stale-move revisions.

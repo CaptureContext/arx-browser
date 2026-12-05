@@ -189,6 +189,8 @@ public final class BrowserAutomationHost {
 
 			case let .capture(capture): try capture.validate()
 
+			case let .recording(recording): try recording.validate()
+
 			// The helper pages inspections to fit its own client; the frame bound below still applies.
 			case let .inspection(inspection): try inspection.validate()
 
@@ -294,6 +296,16 @@ public final class BrowserAutomationHost {
 		ended.continuation.resume(returning: .waitingForUser(request.waitingForUser ?? .init(kind: .approval, question: "")))
 	}
 
+	/// How long a request may take before it times out: a recording's wall-time limit and a
+	/// moment to finish, every other request the host's own.
+	nonisolated internal static func timeout(
+		for operation: AutomationOperation,
+		default limit: Duration
+	) -> Duration {
+		guard case .record = operation else { return limit }
+		return max(limit, PageRecording.maximumWallTime + .seconds(30))
+	}
+
 	private func expiry(
 		_ id: UUID,
 		after duration: Duration
@@ -395,7 +407,9 @@ public final class BrowserAutomationHost {
 			else { return .failure(.busy) }
 
 			return await withCheckedContinuation { continuation in
-				let timeout = expiry(id, after: requestTimeout)
+				// A recording takes as long as it records, and writes its video after (DEV-870).
+				let limit = Self.timeout(for: operation, default: requestTimeout)
+				let timeout = expiry(id, after: limit)
 				let request = AutomationRequest(
 					id: id,
 					clientID: client.id,
@@ -405,7 +419,7 @@ public final class BrowserAutomationHost {
 				pending[id] = .init(
 					request: request,
 					client: client,
-					deadline: clock.now.advanced(by: requestTimeout),
+					deadline: clock.now.advanced(by: limit),
 					continuation: continuation,
 					timeout: timeout,
 					interactionSubmitted: false

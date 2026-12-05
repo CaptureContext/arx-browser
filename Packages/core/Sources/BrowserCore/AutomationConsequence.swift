@@ -70,7 +70,7 @@ extension AutomationConsequence {
 		case let .script(request):
 			return scripting(request.script).map { $0.on(host) }
 
-		case .inventory, .wait, .command, .capture, .inspect, .scroll, .signIn, .batch, .data, .link, .load,
+		case .inventory, .wait, .command, .capture, .record, .inspect, .scroll, .signIn, .batch, .data, .link, .load,
 			.pdf, .findInPage, .dialog, .media, .settings, .logs, .passwordSignIn:
 			return nil
 		}

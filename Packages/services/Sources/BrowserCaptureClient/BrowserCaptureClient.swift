@@ -44,6 +44,13 @@ public struct BrowserCaptureClient: Sendable {
 
 	/// Whether captures take `PageCaptureRequest.pageRegion`.
 	public var pageRegionIsAvailable: @MainActor @Sendable () -> Bool
+
+	/// Whether the engine records pages to video (DEV-870).
+	public var recordingIsAvailable: @MainActor @Sendable () -> Bool
+
+	/// Starts recording a page that draws: shown, or with a viewport. Throws
+	/// `PageRecordingFailure`. The caller asks for each frame and stops the session.
+	public var startRecording: @MainActor @Sendable (PageRecordingSource) throws -> PageRecordingSession
 	public var pdfIsAvailable: @MainActor @Sendable () -> Bool
 
 	/// Prints a page to PDF or reads the PDF document it shows.
@@ -64,6 +71,10 @@ public struct BrowserCaptureClient: Sendable {
 		},
 		viewport: @escaping @MainActor @Sendable (Tab.ID) -> PageViewportState? = { _ in nil },
 		pageRegionIsAvailable: @escaping @MainActor @Sendable () -> Bool = { false },
+		recordingIsAvailable: @escaping @MainActor @Sendable () -> Bool = { false },
+		startRecording: @escaping @MainActor @Sendable (PageRecordingSource) throws -> PageRecordingSession = { _ in
+			throw PageRecordingFailure.unavailable
+		},
 		pdfAuthorized: @escaping @MainActor @Sendable (
 			PagePDFRequest,
 			@escaping @MainActor @Sendable () -> Bool
@@ -100,6 +111,8 @@ public struct BrowserCaptureClient: Sendable {
 		self.setViewport = setViewport
 		self.viewport = viewport
 		self.pageRegionIsAvailable = pageRegionIsAvailable
+		self.recordingIsAvailable = recordingIsAvailable
+		self.startRecording = startRecording
 	}
 
 	@MainActor

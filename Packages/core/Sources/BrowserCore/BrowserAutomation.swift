@@ -330,6 +330,12 @@ public struct AutomationClient: Codable, Equatable, Identifiable, Sendable {
 		set { set(.screenshots, newValue) }
 	}
 
+	/// DEV-870.
+	public var allowsRecording: Bool {
+		get { capabilities.contains(.recording) }
+		set { set(.recording, newValue) }
+	}
+
 	public var allowsPageContent: Bool {
 		get { capabilities.contains(.pageContent) }
 		set { set(.pageContent, newValue) }
@@ -749,6 +755,9 @@ public enum AutomationOperation: Codable, Equatable, Sendable {
 	case inventory(cursor: String?, limit: Int)
 	case command(AutomationCommand)
 	case capture(AutomationCaptureRequest)
+
+	/// Records a tab to an MP4 (DEV-870).
+	case record(AutomationRecordingRequest)
 	case inspect(AutomationInspectionRequest)
 	case click(AutomationClickRequest)
 	case wait(AutomationWaitRequest)
@@ -1026,6 +1035,7 @@ public enum AutomationResult: Codable, Equatable, Sendable {
 	case inventory(AutomationInventory)
 	case command(AutomationCommandResult)
 	case capture(AutomationCaptureResult)
+	case recording(AutomationRecordingResult)
 	case inspection(AutomationInspectionResult)
 	case click(AutomationClickResult)
 	case wait(AutomationWaitResult)

@@ -8,6 +8,8 @@ BrowserCaptureClient starts unavailable until a Chromium adapter provides captur
 
 `scrollAuthorized` (DEV-1208) scrolls the request's page by an offset in viewport points, for Capture Area's drawing beyond the viewport, and returns how far the page moved: less at its ends. The Chromium adapter checks the request as a capture does, before and after, and refuses hidden and offscreen pages. `scrollIsAvailable` says whether the engine can.
 
+Recording (DEV-870): `recordingIsAvailable` and `startRecording(PageRecordingSource)` start an engine's recording of a page that draws, as a `PageRecordingSession` the caller drives frame by frame and stops; both start unavailable. `PageCaptureExportClient.chooseVideoDestination` asks where to save a finished video in a save panel limited to MP4, and `placeVideo` moves the file there, replacing what's there. `PageCaptureCodec.videoFilename` names a video after the page and the time ("Example 2026-12-05 at 18.04.12.mp4", or "Page Recording …"), and `freeDestination` adds " 2", " 3"… to a name that's taken.
+
 PageCaptureCodec validates PNG metadata before decoding, maps top-left viewport points to the actual pixel dimensions with outward rounding, and crops only the frozen capture. PNG export preserves exact captured bytes; JPEG composites onto opaque white with explicit quality. Native Save chooses the destination and overwrite behavior; writes are atomic, cancellation/failure retain the feature preview. No upload, clipboard, hidden archive or full-document mode is provided.
 
 BrowserCaptureTests use generated image fixtures and temporary destinations. Full-document rendering, protected content, zoom/display behavior and the production viewport adapter need Chromium fixture validation independently.

@@ -166,9 +166,18 @@ public actor LocalAutomationSocket {
 		let data = try await SocketIO.read(
 			descriptor,
 			limit: AutomationIPC.maximumFrameBytes,
-			deadline: .now + .seconds(35)
+			deadline: .now + replyWait(envelope.payload)
 		)
 		return try JSONDecoder().decode(AutomationIPC.Reply.self, from: data)
+	}
+}
+
+extension LocalAutomationSocket {
+	/// How long a reply may take: the app's own request timeout and a moment, longer for a
+	/// recording, which replies once its video is written (DEV-870).
+	internal static func replyWait(_ payload: AutomationIPC.Payload) -> Duration {
+		guard case let .request(_, operation) = payload else { return .seconds(35) }
+		return BrowserAutomationHost.timeout(for: operation, default: .seconds(30)) + .seconds(5)
 	}
 }
 

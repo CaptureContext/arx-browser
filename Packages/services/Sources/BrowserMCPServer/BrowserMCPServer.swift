@@ -165,6 +165,7 @@ public enum BrowserMCPServer {
 			case let .wait(wait): try wait.validate()
 			case let .inspection(inspection): try inspection.validate()
 			case let .capture(capture): try capture.validate()
+			case let .recording(recording): try recording.validate()
 			case let .pdf(pdf): try pdf.validate()
 			case let .media(media): try media.validate()
 			case let .script(script): try script.validate()
@@ -205,6 +206,9 @@ public enum BrowserMCPServer {
 		var images: [AutomationCaptureImage] = []
 		if case let .capture(capture) = result {
 			images.append(capture.image)
+		}
+		if case let .recording(recording) = result {
+			images.append(recording.contactSheet)
 		}
 		var resources: [Resource.Content] = []
 		if case let .pdf(pdf) = result, let data = pdf.data {
@@ -399,6 +403,9 @@ public enum BrowserMCPServer {
 				} ?? .null,
 				"warnings": .array([.string("protectedMediaMayBeMissing")]),
 			])
+
+		case let .recording(recording):
+			return try AutomationTools.recordingPayload(recording)
 
 		case let .inventory(inventory):
 			return .object([

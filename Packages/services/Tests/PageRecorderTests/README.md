@@ -1,0 +1,3 @@
+# PageRecorderTests
+
+PageRecorder's tests (DEV-870). `PageVideoRecorderTests` writes MP4s from generated PNG frames in both timings and reads them back with AVAssetReader: frame count and rate, held frames in real time, distinct frames, the crop and scale, and the contact sheet. `PageRecordingDriverTests` drives a fake engine session: frames asked for one at a time, stopping at the video's end, an engine that ends early, and a revoked grant that keeps no file. `PageRecordingClockTests` runs `PageRecordingClock.script` in JavaScriptCore with stand-ins for `performance`, timers, `requestAnimationFrame` and `document.getAnimations()`.

@@ -8,6 +8,7 @@ public enum AutomationTools {
 		"browser_command",
 		"browser_tabs",
 		"browser_capture",
+		"browser_record",
 		"browser_inspect",
 		"browser_read",
 		"browser_find",
@@ -39,6 +40,8 @@ public enum AutomationTools {
 		case "browser_downloads": [.read, .downloads]
 
 		case "browser_capture": [.read, .screenshots]
+
+		case "browser_record": [.read, .recording]
 
 		case "browser_inspect", "browser_read", "browser_find", "browser_pdf": [.read, .pageContent]
 
@@ -97,7 +100,8 @@ public enum AutomationTools {
 			guard returnSnapshotTools.contains(tool.name) else { return [tool] }
 			return [tool.adding(property: "returnSnapshot", returnSnapshotSchema)]
 		} + [readDefinition, findDefinition, findInPageDefinition, pdfDefinition, historyDefinition, linksDefinition,
-			batchDefinition, runDefinition, settingsDefinition, evaluateDefinition, logsDefinition, passwordSignInDefinition]
+			batchDefinition, runDefinition, settingsDefinition, evaluateDefinition, logsDefinition, passwordSignInDefinition,
+			recordDefinition]
 	}
 
 	private static var baseDefinitions: [Tool] {
@@ -598,6 +602,9 @@ public enum AutomationTools {
 
 		case "browser_capture":
 			return .capture(try captureRequest(arguments))
+
+		case "browser_record":
+			return try recordOperation(arguments)
 
 		case "browser_find_in_page":
 			return .findInPage(try findInPageRequest(arguments))

@@ -926,6 +926,13 @@ internal struct MCPInteropTests {
 							result = .failure(.denied)
 						}
 
+					case let .record(recording):
+						if isCurrentTab(recording.targetID, recording.expectedRevision) {
+							result = .recording(AutomationRecordingToolTests.result(request: recording))
+						} else {
+							result = .failure(.denied)
+						}
+
 					case let .inspect(inspection):
 						if isCurrentTab(inspection.targetID, inspection.expectedRevision) {
 							// Act and observe reads the original small snapshot; paged reads get native windows.

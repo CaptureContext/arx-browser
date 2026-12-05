@@ -121,6 +121,40 @@ public enum PageCaptureCodec {
 		return (stem.isEmpty ? "Page Capture" : stem) + "." + format.fileExtension
 	}
 
+	/// A recorded video's file name (DEV-870): the page's title and the time it was recorded,
+	/// as Screenshot names its files, for example "Example 2026-12-05 at 18.04.12.mp4".
+	public static func videoFilename(
+		title: String,
+		date: Date,
+		timeZone: TimeZone = .current
+	) -> String {
+		var calendar = Calendar(identifier: .gregorian)
+		calendar.timeZone = timeZone
+		let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+		let stamp = String(
+			format: "%04d-%02d-%02d at %02d.%02d.%02d",
+			parts.year ?? 0, parts.month ?? 0, parts.day ?? 0, parts.hour ?? 0, parts.minute ?? 0, parts.second ?? 0
+		)
+		let stem = filename(title: title, format: .png).dropLast(".png".count)
+		return (stem == "Page Capture" ? "Page Recording" : String(stem)) + " " + stamp + ".mp4"
+	}
+
+	/// `name` in `folder`, or with " 2", " 3"… before its extension when that's taken.
+	public static func freeDestination(
+		for name: String,
+		in folder: URL
+	) -> URL {
+		let base = (name as NSString).deletingPathExtension
+		let suffix = (name as NSString).pathExtension
+		var candidate = folder.appending(path: name)
+		var number = 2
+		while FileManager.default.fileExists(atPath: candidate.path), number < 10_000 {
+			candidate = folder.appending(path: "\(base) \(number).\(suffix)")
+			number += 1
+		}
+		return candidate
+	}
+
 	public static func write(
 		_ image: PageCaptureImage,
 		as format: PageCaptureFormat,

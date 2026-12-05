@@ -279,6 +279,7 @@ let package = Package(
 				.services("BrowserEngineClient"),
 				.services("BrowserSurfaceClient"),
 				.services("HiddenElementsStore"),
+				.services("PageRecorder"),
 				.core("BrowserCore"),
 				.engine("ChromiumEngine"),
 				.engine("ElementPicker"),
@@ -418,6 +419,15 @@ let package = Package(
 				.copy("Resources/Readability.js"),
 				.copy("Resources/Readability-readerable.js"),
 			]
+		),
+
+		.target(
+			name: "PageRecorder",
+			product: .library(),
+			dependencies: .group(
+				.core("BrowserCore"),
+			),
+			exclude: ["README.md"]
 		),
 
 		.target(
@@ -745,6 +755,15 @@ let package = Package(
 			dependencies: .group(
 				.services("PageReaderClient"),
 				.testSupport,
+			),
+			exclude: ["README.md"]
+		),
+
+		.testTarget(
+			name: "PageRecorderTests",
+			dependencies: .group(
+				.services("PageRecorder"),
+				.core("BrowserCore"),
 			),
 			exclude: ["README.md"]
 		),

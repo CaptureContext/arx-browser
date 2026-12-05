@@ -17,7 +17,7 @@ extension ChromiumBrowserEngine {
 
 	/// Available for explicit composition only after the ABI5 native fixture gate passes.
 	public var capture: BrowserCaptureClient {
-		ChromiumCaptureAdapter.client(
+		var client = ChromiumCaptureAdapter.client(
 			fullDocumentIsAvailable: { [runtime] in runtime.supportsDocumentCapture },
 			captureDocument: { [self] id, limits in
 				guard let page = pages[id]
@@ -94,6 +94,11 @@ extension ChromiumBrowserEngine {
 				return try await runtime.capture(page, limits: limits)
 			}
 		)
+
+		// DEV-870.
+		client.recordingIsAvailable = { [runtime] in runtime.state == .running && runtime.supportsPageRecording }
+		client.startRecording = { [self] source in try startRecording(source) }
+		return client
 	}
 
 	/// Stable before runtime startup. Reads only the exact loaded ordinary session.

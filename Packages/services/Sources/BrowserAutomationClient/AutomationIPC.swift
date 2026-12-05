@@ -40,7 +40,7 @@ public enum AutomationIPC {
 	/// The bound a reply carrying `result` must fit in.
 	public static func maximumResponseBytes(for result: AutomationResult) -> Int {
 		switch result {
-		case .capture, .pdf: return maximumImageResponseBytes
+		case .capture, .recording, .pdf: return maximumImageResponseBytes
 		default: return maximumResponseBytes
 		}
 	}

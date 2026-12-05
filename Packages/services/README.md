@@ -35,6 +35,7 @@ May depend on core, engine, dependencies, and extensions. BrowserSurfaceClient i
 - [HiddenElementsStore](Sources/HiddenElementsStore/README.md): each profile's hidden elements for Hide Element, applied by both engines, and the one-time move from uBlock Origin's My filters (DEV-1019).
 - [LiveFolderClient](Sources/LiveFolderClient/README.md): live folders' items from their sources (GitHub pull requests first), behind an account seam that holds none yet.
 - [MigrationAssistant](Sources/MigrationAssistant/README.md): import discovery, preview, staged execution, cancellation and reports. No source adapters yet.
+- [PageRecorder](Sources/PageRecorder/README.md): page recordings to H.264 MP4s, their contact sheets and the frame-by-frame page clock (DEV-870).
 - [PageTranslationClient](Sources/PageTranslationClient/README.md): page translation on this Mac with Apple's Translation framework (DEV-904).
 - [SearchSuggestionsClient](Sources/SearchSuggestionsClient/README.md): Search suggestions from the profile's provider for the command bar, without cookies.
 - [SoundFeedbackClient](Sources/SoundFeedbackClient/README.md): Arx's three interface sounds (capture, done, could not), played as macOS interface sounds when Sound feedback is on and nothing else is using sound (DEV-1256).
@@ -56,6 +57,7 @@ May depend on core, engine, dependencies, and extensions. BrowserSurfaceClient i
 - [LiveFolderTests](Tests/LiveFolderTests/README.md)
 - [MemberNumberTests](Tests/MemberNumberTests/README.md)
 - [MigrationAssistantTests](Tests/MigrationAssistantTests/README.md)
+- [PageRecorderTests](Tests/PageRecorderTests/README.md)
 - [PageTranslationTests](Tests/PageTranslationTests/README.md)
 - [SearchSuggestionsTests](Tests/SearchSuggestionsTests/README.md)
 - [SoundFeedbackTests](Tests/SoundFeedbackTests/README.md)

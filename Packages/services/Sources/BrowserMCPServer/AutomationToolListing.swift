@@ -23,6 +23,7 @@ extension AutomationTools {
 		case find
 		case pdf
 		case screenshots
+		case recording
 		case pointer
 		case upload
 		case media
@@ -40,6 +41,8 @@ extension AutomationTools {
 			case .pdf: ["browser_pdf"]
 
 			case .screenshots: ["browser_capture"]
+
+			case .recording: ["browser_record"]
 
 			case .pointer: ["browser_hover", "browser_drag"]
 
@@ -71,6 +74,7 @@ extension AutomationTools {
 			case .find: "find text on a page, or highlight it"
 			case .pdf: "export a page as PDF or read a PDF's text"
 			case .screenshots: "capture a page"
+			case .recording: "record a page to an MP4 video"
 			case .pointer: "hover and drag"
 			case .upload: "attach files"
 			case .media: "play, pause and seek media"

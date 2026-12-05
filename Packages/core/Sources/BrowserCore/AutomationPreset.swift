@@ -17,8 +17,8 @@ public enum AutomationPreset: String, Codable, CaseIterable, Comparable, Hashabl
 	/// The same access as `askFirst`, asking only before destructive actions.
 	case standard
 
-	/// Standard, and history, profiles, spaces and settings, file uploads, and the developer
-	/// classes while developer mode is on. Asks before destructive actions.
+	/// Standard, and history, profiles, spaces and settings, file uploads, page recordings, and the
+	/// developer classes while developer mode is on. Asks before destructive actions.
 	case extensive
 
 	/// The same access as `extensive`, asking only for what every policy asks for.
@@ -67,7 +67,7 @@ public enum AutomationPreset: String, Codable, CaseIterable, Comparable, Hashabl
 			return acting
 
 		case .extensive, .full:
-			let everything: Set<AutomationCapability> = acting.union([.history, .browserAdmin, .files])
+			let everything: Set<AutomationCapability> = acting.union([.history, .browserAdmin, .files, .recording])
 			return developerMode ? everything.union(Self.developerCapabilities) : everything
 		}
 	}
@@ -447,7 +447,7 @@ extension AutomationOperation {
 			let optional: [UUID?] = [command.destinationID, command.sourceTabID, command.windowID, command.presentationID]
 			return [command.targetID] + optional.compactMap(\.self) + (command.splitTabs ?? []).map(\.id)
 
-		case .capture, .inspect, .wait, .pdf, .findInPage, .dialog, .script, .click, .form, .scroll:
+		case .capture, .record, .inspect, .wait, .pdf, .findInPage, .dialog, .script, .click, .form, .scroll:
 			return pageTargets
 
 		case let .signIn(request):

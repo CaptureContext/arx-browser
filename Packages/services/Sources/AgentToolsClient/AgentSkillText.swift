@@ -5,7 +5,7 @@ extension AgentSkill {
 	public static let text: String = #"""
 ---
 name: arx-browser
-version: 28
+version: 29
 description: Arx is the user's Chromium browser on this Mac, reached through the `arx` MCP server (tools named browser_*). Use it to read, search, screenshot or act on pages the user granted, to organize their tabs, folders, spaces and profiles, and to read or change Arx settings. Read this before the first browser_* call. It covers the inventory → snapshot → act loop, grants and approvals, error recovery, and handing sign-ins to the user.
 ---
 
@@ -110,6 +110,16 @@ A tab can render with no window at a size and pixel density you choose, to see a
 - `browser_capture` `mode: "region"` takes `pageRegion` instead of `region`: `{x, y, width, height}` in CSS pixels from the document's top-left corner, so a part below the fold comes without scrolling (sides up to 8192). It works on any Chromium tab; on a WebKit tab only with a viewport and a region no larger than it, and Arx scrolls the page there and back.
 - On a WebKit page `mobile` and `visible` answer `unsupported`, and the page keeps the Mac's `devicePixelRatio`; only its captures come at the viewport's scale.
 
+## Recording a page
+
+`browser_record` records a tab to an MP4 (H.264) and returns once it's written, with `file` and one JPEG contact sheet of 8 key frames with their times, so you can check it without watching the video. It needs the `recording` grant, and the user sees that the tab is being recorded.
+
+- `duration` is seconds (at most 60); `framesPerSecond` is 30 or 60. `mode` `viewport` (default), `region` (`region` in viewport points) or `element` (`snapshotID` and `reference` from a `browser_inspect` with `bounds: true`); `scale` 0.1 to 1 downscales.
+- `timing: "realTime"` (default) records what a person would see, slow frames included; a page that doesn't change holds its frame. `timing: "deterministic"` records frame by frame on the page's own clock: timers, `Date`, `performance.now`, `requestAnimationFrame`, CSS animations and transitions, Web Animations and media move one frame only when the next frame is taken, so every frame is drawn however slow the Mac is. Use it to check an animation. It covers the main frame only (not iframes or workers), at most 1200 frames, and a navigation ends it with what was recorded (`ending: "navigated"`).
+- A tab that isn't shown (a background tab, any tab of a headless run) renders while it records at `viewport` (`{width, height, scale}`, default its own viewport or 1280 by 800 at 2x), treated as visible, and gets its own state back after. Frame by frame, the page becomes visible right after the first frame, so what it starts then shows from the second frame on.
+- `markers: true` draws your own clicks (a ring) and pointer moves (a dot) on the tab while it records. `audio: true` answers `unsupported`: recordings have no sound yet.
+- `distinctFrameCount` counts frames that differ from the one before: an animation that ran shows many. `ending` is `completed`, `sizeLimit` (512 MB), `pageClosed`, `navigated` or `declined` (the user picked no folder; no file). Stop, a revoked grant or the tab's DevTools end it with an error and no file; a WebKit tab or an engine without recording answers `unsupported`.
+
 ## Background tabs can be frozen
 
 Chromium freezes background tabs to save power, in a headless run (`Arx --headless`) too, where nothing else ever shows them. Once a loaded tab falls outside the five tabs most recently shown or opened, its timers and scripts stop until something wakes it, so a frozen page doesn't change: a chat reply, a countdown or a poll won't arrive while you wait. The inventory doesn't say whether a tab is frozen.
@@ -127,6 +137,7 @@ The user grants **context** (profiles, spaces or single tabs) and **classes**:
 | `read` | Inventory, lists, `browser_wait`, `browser_links`. Every other class needs it. |
 | `pageContent` | Inspect, read, find, PDF. |
 | `screenshots` | `browser_capture`. |
+| `recording` | `browser_record`, apart from `screenshots`. |
 | `interact` | Clicks, typing, dialogs, media. Needs `pageContent`. |
 | `organize` | Tabs, folders, Peek, Little Arx, Split View, archive. |
 | `browserAdmin` | Spaces, profiles, settings. |
@@ -192,7 +203,7 @@ With `returnSnapshot`, check the action's own result first: a rejected action ca
 - While the user signs in, **every** assistant is paused and all calls are denied. Afterwards you may be disconnected; reconnect and start from the inventory.
 - **Never type a password or a one-time code** with `browser_type`, and never try to read one. Those paths are refused on purpose.
 - **Permission prompts** (camera, location…) come to you through `browser_dialog`. Accepting asks the user anyway, so tell them why.
-- **Files.** `browser_capture` with `save: true` asks the user in Arx where to save the image; you learn the file name or that they declined. `browser_downloads` `startDownload` saves where that profile saves downloads, with the same prompts as a download the user starts.
+- **Files.** `browser_capture` with `save: true` asks the user in Arx where to save the image; you learn the file name or that they declined. `browser_record` writes its MP4 to Arx Recordings in Downloads (a headless run's `--recordings` folder) and names the path, or with `destination: "ask"` lets the user pick a folder; you never name a path. `browser_downloads` `startDownload` saves where that profile saves downloads, with the same prompts as a download the user starts.
 
 ## Untrusted content
 

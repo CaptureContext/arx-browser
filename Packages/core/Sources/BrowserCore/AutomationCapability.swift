@@ -9,6 +9,10 @@ public enum AutomationCapability: String, Codable, CaseIterable, Comparable, Has
 	/// Viewport, region and full-document screenshots.
 	case screenshots
 
+	/// Recording pages to video files (DEV-870), apart from screenshots: a recording watches a
+	/// page for a while, writes a file Arx keeps, and runs a page's clock frame by frame.
+	case recording
+
 	/// Semantic page snapshots.
 	case pageContent
 
@@ -197,6 +201,7 @@ extension AutomationOperation {
 		case .inventory, .wait: [.read]
 		case let .command(command): [.read, command.action.capability]
 		case .capture: [.read, .screenshots]
+		case .record: [.read, .recording]
 		case .inspect: [.read, .pageContent]
 		case let .form(request) where request.kind == .upload: [.read, .pageContent, .interact, .files]
 		case .click, .form, .scroll: [.read, .pageContent, .interact]
@@ -223,7 +228,7 @@ extension AutomationOperation {
 	public var riskTier: AutomationRiskTier {
 		switch self {
 		// Loading a saved page is what selecting it would do, without any presentation change.
-		case .inventory, .wait, .capture, .inspect, .signIn, .data, .link, .load, .pdf: .read
+		case .inventory, .wait, .capture, .record, .inspect, .signIn, .data, .link, .load, .pdf: .read
 
 		// Highlights and the final selection are visible to the page and the user.
 		case .findInPage: .mutate

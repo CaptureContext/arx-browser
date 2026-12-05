@@ -403,6 +403,11 @@ extension PageEngineRouter {
 				warnings: page.media?.hasVideo == true ? [.protectedMediaMayBeMissing] : []
 			)
 		}
+		// DEV-870: only Chromium pages record.
+		client.startRecording = { [weak self] source in
+			guard let self, engine(source.tabID) == .webKit else { return try chromium.startRecording(source) }
+			throw PageRecordingFailure.unavailable
+		}
 		client.pdfAuthorized = { [weak self] request, authorize in
 			guard let self, engine(request.tabID) == .webKit else { return try await chromium.pdfAuthorized(request, authorize) }
 			throw PageCaptureFailure.unavailable

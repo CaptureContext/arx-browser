@@ -127,6 +127,7 @@ extension AutomationOperation {
 	public var pageTargets: [UUID] {
 		switch self {
 		case let .capture(request): [request.targetID]
+		case let .record(request): [request.targetID]
 		case let .inspect(request): [request.targetID]
 		case let .wait(request): [request.targetID]
 		case let .pdf(request): [request.targetID]
