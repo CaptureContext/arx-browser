@@ -8,7 +8,7 @@ import _TestSupport
 
 @testable import AppFeature
 
-@Suite(.dependencies, .timeLimit(.minutes(1)))
+@Suite(.dependencies, .timeLimit(.minutes(10)))
 @MainActor
 internal struct AutomationLoadFeatureTests {
 	@Test

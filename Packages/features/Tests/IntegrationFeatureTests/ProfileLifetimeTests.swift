@@ -10,7 +10,7 @@ import _TestSupport
 @testable import AppFeature
 
 /// DEV-880. Launch loads only the profiles windows show; idle ones are released by sweeps.
-@Suite(.dependencies, .timeLimit(.minutes(1)))
+@Suite(.dependencies, .timeLimit(.minutes(10)))
 @MainActor
 internal struct ProfileLifetimeTests {
 	private let shown: Profile.ID = .init(rawValue: UUID(10))

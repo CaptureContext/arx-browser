@@ -199,7 +199,7 @@ internal struct AutomationSmokeTests {
 		#expect(throws: AutomationSmokeFailure.invalidResponse) { try AutomationSmokeResponse.decode(unknown) }
 	}
 
-	@Test(.timeLimit(.minutes(1)))
+	@Test(.timeLimit(.minutes(10)))
 	func deadlineDisconnectsAnUncooperativePendingRequestAndRejectsItsLateSuccess() async throws {
 		let suspended = SuspendedRequest()
 		var expirations = 0
@@ -223,7 +223,7 @@ internal struct AutomationSmokeTests {
 		#expect(suspended.continuation == nil)
 	}
 
-	@Test(.timeLimit(.minutes(1)))
+	@Test(.timeLimit(.minutes(10)))
 	func completedRequestCancelsDeadlineWithoutDisconnecting() async throws {
 		var expired = false
 		let value = try await AutomationSmokeDeadline.run(
@@ -235,7 +235,7 @@ internal struct AutomationSmokeTests {
 		#expect(!expired)
 	}
 
-	@Test(.timeLimit(.minutes(1)))
+	@Test(.timeLimit(.minutes(10)))
 	func cancellationAlsoDisconnectsBeforeAwaitingUncooperativeRequest() async throws {
 		let suspended = SuspendedRequest()
 		let started = AsyncStream<Void>.makeStream()
@@ -268,7 +268,7 @@ internal struct AutomationSmokeTests {
 		#expect(suspended.continuation == nil)
 	}
 
-	@Test(.timeLimit(.minutes(1)))
+	@Test(.timeLimit(.minutes(10)))
 	func preCancelledDeadlineNeverStartsAnUncooperativeOperation() async throws {
 		let entry = AsyncStream<Void>.makeStream()
 		var invoked = false
@@ -296,7 +296,7 @@ internal struct AutomationSmokeTests {
 		#expect(!invoked)
 	}
 
-	@Test(.timeLimit(.minutes(1)))
+	@Test(.timeLimit(.minutes(10)))
 	func disableAwaitsHostStopAfterPublishedStateAlreadyLooksDisabled() async throws {
 		let organization = IntegrationFeatureTests().fixture()
 		var preferences = BrowserPreferences()

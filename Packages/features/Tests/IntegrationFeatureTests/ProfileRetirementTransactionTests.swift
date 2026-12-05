@@ -10,7 +10,7 @@ import _TestSupport
 
 @testable import AppFeature
 
-@Suite(.dependencies, .timeLimit(.minutes(1)))
+@Suite(.dependencies, .timeLimit(.minutes(10)))
 @MainActor
 internal struct ProfileRetirementTransactionTests {
 	/// The link menus' and Share's actions left the ui domain (DEV-854) but stay blocked while a

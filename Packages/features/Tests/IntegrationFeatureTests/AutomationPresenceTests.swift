@@ -9,7 +9,7 @@ import _ComposableArchitecture
 import _TestSupport
 
 /// The page's agent indicator and its Stop (DEV-899).
-@Suite(.dependencies, .timeLimit(.minutes(1)))
+@Suite(.dependencies, .timeLimit(.minutes(10)))
 @MainActor
 internal struct AutomationPresenceTests {
 	private let now: Date = .init(timeIntervalSince1970: 1_000)

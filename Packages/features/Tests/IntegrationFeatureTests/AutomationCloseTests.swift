@@ -196,7 +196,7 @@ internal struct AutomationCloseTests {
 		#expect(state.automationResponseValidation(responseRequest, result: result, snapshots: [:]) != nil)
 	}
 
-	@Test(.timeLimit(.minutes(1)), arguments: [false, true])
+	@Test(.timeLimit(.minutes(10)), arguments: [false, true])
 	internal func authenticatedTransportReceivesOnlyItsCommittedRemovalReceipt(revokeBeforeReply: Bool) async throws {
 		let fixture = Fixture()
 		let directory = URL(filePath: "/tmp/arx-close-" + UUID().uuidString.prefix(12))

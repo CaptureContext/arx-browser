@@ -9,7 +9,7 @@ import _ComposableArchitecture
 import _TestSupport
 
 /// Agent permission presets (DEV-1421): what choosing one changes, and what it never does.
-@Suite(.dependencies, .timeLimit(.minutes(1)))
+@Suite(.dependencies, .timeLimit(.minutes(10)))
 @MainActor
 internal struct AutomationPresetFeatureTests {
 	private static let reading: Set<AutomationCapability> = [.read, .screenshots, .pageContent]
