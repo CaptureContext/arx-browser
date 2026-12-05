@@ -151,17 +151,7 @@ public struct LittleWindowHeader<
 	@ViewBuilder
 	private var pin: some View {
 		if case .windowControls = leading, let keepOnTop {
-			let title = String.localized(.appUI.menu.keepWindowOnTop)
-			Button(action: keepOnTop.toggle) {
-				Image(systemName: keepOnTop.isOn ? "pin.fill" : "pin.slash")
-					.font(.system(size: 12, weight: .semibold))
-					.contentTransition(.symbolEffect(.replace))
-			}
-			.buttonStyle(BrowserToolbarButtonStyle())
-			.help(title)
-			.accessibilityLabel(title)
-			.accessibilityAddTraits(keepOnTop.isOn ? [.isToggle, .isSelected] : .isToggle)
-			.accessibilityIdentifier("little-arx-keep-on-top")
+			LittleWindowPinButton(keepOnTop: keepOnTop)
 		}
 	}
 
@@ -274,6 +264,57 @@ public struct LittleWindowKeepOnTop {
 	) {
 		self.isOn = isOn
 		self.toggle = toggle
+	}
+}
+
+/// Little Arx's pin (Max, 5 December): a field of the URL bar's height and surface, holding the
+/// pin as the URL bar holds the profile picker. Pinned, the pin sits on the profile badge's pill;
+/// unpinned, the field stays and the pill goes.
+internal struct LittleWindowPinButton: View {
+	internal let keepOnTop: LittleWindowKeepOnTop
+
+	@SwiftUI.State
+	private var hovered: Bool = false
+
+	private static let height = BrowserMetrics.LittleArx.addressHeight
+	private static let inset = BrowserMetrics.URLBar.accessoryInset
+	private static let pillSize = BrowserMetrics.URLBar.accessoryHeight(forHeight: height)
+
+	internal var body: some View {
+		let title = String.localized(.appUI.menu.keepWindowOnTop)
+		Button(action: keepOnTop.toggle) {
+			Image(systemName: keepOnTop.isOn ? "pin.fill" : "pin.slash")
+				.font(.system(size: 12, weight: .semibold))
+				.contentTransition(.symbolEffect(.replace))
+				.foregroundStyle(BrowserTheme.text.opacity(hovered ? 0.9 : 0.62))
+				.frame(width: Self.pillSize, height: Self.pillSize)
+				.background(pillFill, in: RoundedRectangle(
+					cornerRadius: BrowserMetrics.URLBar.accessoryCornerRadius(forHeight: Self.height),
+					style: .continuous
+				))
+				.padding(Self.inset)
+				.modifier(SidebarControlSurface(
+					fill: SidebarControlFill.tint(hovered: hovered),
+					shape: RoundedRectangle(
+						cornerRadius: BrowserMetrics.URLBar.cornerRadius(forHeight: Self.height),
+						style: .continuous
+					)
+				))
+				.contentShape(.rect)
+		}
+		.buttonStyle(.plain)
+		.onHover { hovered = $0 }
+		.animation(.easeOut(duration: 0.12), value: hovered)
+		.animation(.easeOut(duration: 0.15), value: keepOnTop.isOn)
+		.help(title)
+		.accessibilityLabel(title)
+		.accessibilityAddTraits(keepOnTop.isOn ? [.isToggle, .isSelected] : .isToggle)
+		.accessibilityIdentifier("little-arx-keep-on-top")
+	}
+
+	/// The profile badge's pill while pinned; none while unpinned.
+	private var pillFill: Color {
+		keepOnTop.isOn ? .black.opacity(hovered ? 0.28 : 0.06) : .clear
 	}
 }
 
