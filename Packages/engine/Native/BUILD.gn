@@ -43,6 +43,8 @@ source_set("arx") {
     "capture_bridge.mm",
     "page_capture_bridge.h",
     "page_capture_bridge.mm",
+    "virtual_viewport_bridge.h",
+    "virtual_viewport_bridge.mm",
     "media_bridge.h",
     "media_bridge.mm",
     "media_freeze_policy.h",

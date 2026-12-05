@@ -113,6 +113,9 @@ internal struct ChromiumOptionalExports {
 	/// DEV-1172.
 	internal var wholePageCapture: ChromiumWholePageCaptureFunctions?
 
+	/// DEV-866.
+	internal var virtualViewports: ChromiumVirtualViewportFunctions?
+
 	/// DEV-824 follow-up.
 	internal var extensionActionIcon: ChromiumExtensionActionIconFunction?
 
@@ -152,6 +155,7 @@ internal struct ChromiumOptionalExports {
 		pageMedia: ChromiumPageMediaFunctions? = nil,
 		endPictureInPicture: ChromiumEndPictureInPictureFunction? = nil,
 		wholePageCapture: ChromiumWholePageCaptureFunctions? = nil,
+		virtualViewports: ChromiumVirtualViewportFunctions? = nil,
 		extensionActionIcon: ChromiumExtensionActionIconFunction? = nil,
 		setPageSharedHistory: ChromiumSetPageSharedHistoryFunction? = nil,
 		setSharedHistoryHandler: ChromiumSetSharedHistoryHandlerFunction? = nil,
@@ -179,6 +183,7 @@ internal struct ChromiumOptionalExports {
 		self.pageMedia = pageMedia
 		self.endPictureInPicture = endPictureInPicture
 		self.wholePageCapture = wholePageCapture
+		self.virtualViewports = virtualViewports
 		self.extensionActionIcon = extensionActionIcon
 		self.setPageSharedHistory = setPageSharedHistory
 		self.setSharedHistoryHandler = setSharedHistoryHandler
@@ -229,6 +234,7 @@ extension ChromiumFramework {
 			endPictureInPicture: dlsym(handle, ChromiumEndPictureInPictureSymbol)
 				.map { unsafeBitCast($0, to: ChromiumEndPictureInPictureFunction.self) },
 			wholePageCapture: ChromiumWholePageCaptureFunctions.load(handle),
+			virtualViewports: ChromiumVirtualViewportFunctions.load(handle),
 			extensionActionIcon: dlsym(handle, ChromiumExtensionActionIconSymbol)
 				.map { unsafeBitCast($0, to: ChromiumExtensionActionIconFunction.self) },
 			setPageSharedHistory: dlsym(handle, ChromiumSetPageSharedHistorySymbol)

@@ -28,6 +28,7 @@
 #include "chrome/browser/arx/capture_bridge.h"
 #include "chrome/browser/arx/devtools_bridge.h"
 #include "chrome/browser/arx/engine_bridge.h"
+#include "chrome/browser/arx/virtual_viewport_bridge.h"
 #include "components/paint_preview/arx/capture_slot.h"
 #include "content/public/browser/devtools_agent_host.h"
 #include "content/public/browser/devtools_agent_host_client.h"
@@ -460,8 +461,9 @@ bool ArxEngineCaptureWholePage(uint64_t page, uint64_t request, const ArxPageCap
     return true;
   }
   // The screenshot applies this session's device emulation and puts it back
-  // after, which would turn off DevTools' device toolbar: the app falls back.
-  if (arx::DevToolsIsOpen(contents)) {
+  // after, which would turn off DevTools' device toolbar, or a virtual
+  // viewport's device (DEV-866): the app falls back.
+  if (arx::DevToolsIsOpen(contents) || arx::HasVirtualViewport(contents)) {
     arx::ReplyLater(done, context, request, ARX_CAPTURE_UNSUPPORTED);
     return true;
   }

@@ -89,6 +89,9 @@ public final class ChromiumRuntime {
 
 	/// DEV-1172. Whole-page captures in flight (ChromiumWholePageCapture.swift).
 	internal var wholePageCaptures: [UInt64: WholePageCaptureRequest] = [:]
+
+	/// DEV-866. Region captures in flight (ChromiumVirtualViewport.swift).
+	internal var pageRegionCaptures: [UInt64: PageRegionCaptureRequest] = [:]
 	internal var nextRequest: UInt64 = 1
 	private var preparedProfiles: Set<String> = []
 
@@ -3557,6 +3560,7 @@ public final class ChromiumRuntime {
 			}
 		}
 		staleWholePageCaptures(of: page.id)
+		stalePageRegionCaptures(of: page.id)
 
 		for requestID in closingRequests.filter({ $0.value == page.id }).keys {
 			complete(requestID, false)
@@ -4203,6 +4207,10 @@ public final class ChromiumRuntime {
 			capture.continuation.resume(throwing: ChromiumCaptureFailure.unavailable)
 		}
 		wholePageCaptures.removeAll()
+		for capture in pageRegionCaptures.values {
+			capture.continuation.resume(throwing: ChromiumCaptureFailure.unavailable)
+		}
+		pageRegionCaptures.removeAll()
 		for continuation in requests.values {
 			continuation.resume(returning: false)
 		}

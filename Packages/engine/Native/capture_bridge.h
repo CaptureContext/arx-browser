@@ -24,9 +24,10 @@ void CaptureOffscreen(content::WebContents* contents, const std::string& documen
 void CancelDocumentCapture(uint64_t request);
 void CancelCapture(uint64_t request);
 void StopAllCaptures();
-// DEV-1125: whether Arx's own capture (viewport, hidden or document) is reading this
-// page, until its work has physically returned. Another tab sharing the page, as
-// into a call, isn't Arx's capture. Main thread.
+// DEV-1125: whether Arx's own capture (viewport, hidden, document, whole page or
+// DEV-866's region) is reading this page, until its work has physically
+// returned. Another tab sharing the page, as into a call, isn't Arx's capture.
+// Main thread.
 bool CapturesPage(content::WebContents* contents);
 // DEV-1172. Whether any viewport, hidden or document capture holds or awaits the
 // engine's one capture slot. Main thread.

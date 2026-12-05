@@ -26,6 +26,10 @@ EXTRA_EXPORTS = [
     "_ArxEngineEndPictureInPicture",
     "_ArxEngineCaptureWholePage",
     "_ArxEngineCancelWholePageCapture",
+    "_ArxEngineSetVirtualViewport",
+    "_ArxEngineGetVirtualViewport",
+    "_ArxEngineCapturePageRegion",
+    "_ArxEngineCancelPageRegionCapture",
     "_ArxEngineSetNetworkCapture",
     "_ArxEngineCheckPageFormEdits",
     "_ArxEngineReadNetworkCapture",
@@ -148,6 +152,9 @@ def apply(source=SOURCE, team=""):
         shutil.copy2(PACKAGE / "Native" / name, destination / name)
     # DEV-1019.
     for name in ["document_start_bridge.h", "document_start_bridge.mm"]:
+        shutil.copy2(PACKAGE / "Native" / name, destination / name)
+    # DEV-866.
+    for name in ["virtual_viewport_bridge.h", "virtual_viewport_bridge.mm"]:
         shutil.copy2(PACKAGE / "Native" / name, destination / name)
     # ABI63 (#8).
     for name in ["http_auth_hooks.h", "http_auth_bridge.h", "http_auth_bridge.mm"]:

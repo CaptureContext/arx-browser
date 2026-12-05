@@ -2051,6 +2051,87 @@ typedef bool (*ArxEngineCaptureWholePageFunction)(uint64_t page, uint64_t reques
 // Completes `request` with ARX_CAPTURE_CANCELLED if it's in flight. Main thread.
 typedef void (*ArxEngineCancelWholePageCaptureFunction)(uint64_t request);
 
+// DEV-866, exported outside the ABI table as ArxEngineSetVirtualViewport,
+// ArxEngineGetVirtualViewport, ArxEngineCapturePageRegion and
+// ArxEngineCancelPageRegionCapture: pages that render with no window, at a size
+// and pixel density the app chooses. Engines built before it lack the exports.
+//
+// DIP, which are CSS pixels at the default zoom: the page's view is width x
+// height and draws device_scale physical pixels per DIP. `mobile` applies the meta
+// viewport tag and reports touch. `treat_as_visible` makes the page a foreground
+// page (timers and animations run as on screen, and it's told it has focus);
+// otherwise it's a background page that draws only when something asks.
+typedef struct ArxVirtualViewport {
+  uint32_t width, height;  // 100...3840
+  double device_scale;     // 0.5...4, and at most 16384 physical pixels a side
+  bool mobile;
+  bool treat_as_visible;
+} ArxVirtualViewport;
+
+typedef enum {
+  ARX_VIRTUAL_VIEWPORT_OK = 0,
+  // The engine isn't running, `page` isn't an Arx page, or it crashed.
+  ARX_VIRTUAL_VIEWPORT_UNKNOWN_PAGE = 1,
+  // The page's view is in a window, which decides its size.
+  ARX_VIRTUAL_VIEWPORT_PAGE_SHOWN = 2,
+  // The page's profile already has 8 viewports.
+  ARX_VIRTUAL_VIEWPORT_LIMIT = 3,
+  // DevTools is open on the page and emulates its own device.
+  ARX_VIRTUAL_VIEWPORT_DEVTOOLS_OPEN = 4,
+  // A side, the scale or the physical size is out of range.
+  ARX_VIRTUAL_VIEWPORT_INVALID = 5,
+  // Arx's DevTools session couldn't attach to the page.
+  ARX_VIRTUAL_VIEWPORT_FAILED = 6,
+} ArxVirtualViewportStatus;
+
+// ArxVirtualViewportStatus ArxEngineSetVirtualViewport(page, viewport): main
+// thread. Gives a page that isn't in a window a viewport, changes the one it
+// has, or with NULL ends it (OK also when it had none). The engine ends it
+// itself when the page closes or its renderer is replaced by another page,
+// when its view joins a window, or when DevTools opens on it; the app ends it
+// before it shows the page. A hidden page keeps rendering through a hidden
+// capturer, a visible one through a visible capturer, and Arx's own DevTools
+// session holds Emulation.setDeviceMetricsOverride.
+typedef ArxVirtualViewportStatus (*ArxEngineSetVirtualViewportFunction)(
+    uint64_t page, const ArxVirtualViewport *viewport);
+// Whether `page` has a viewport now; when it does and `viewport` isn't NULL,
+// copies it there. Main thread.
+typedef bool (*ArxEngineGetVirtualViewportFunction)(uint64_t page,
+                                                    ArxVirtualViewport *viewport);
+
+// A region of the document in CSS pixels from its top-left corner, drawn beyond
+// the viewport where it reaches past it. With `visible_viewport`, x, y, width
+// and height are ignored and the region is what the page shows now: its visual
+// viewport, at its pinch scale.
+typedef struct ArxPageRegion {
+  double x, y, width, height;
+  bool visible_viewport;
+} ArxPageRegion;
+
+// bool ArxEngineCapturePageRegion(page, request, region, limits, done,
+// context): main thread, for an Arx page that's shown or has a virtual
+// viewport. False, and no callback, when the engine isn't running, the page
+// isn't an Arx page, `region`, `done` or `limits` is NULL, or the region or the
+// limits are out of range. Otherwise `done` runs exactly once, later, on the
+// main thread, with the statuses of ArxEngineCaptureWholePage; the image isn't
+// cut, and one over the limits is ARX_CAPTURE_LIMIT. It holds the engine's one
+// capture slot. Arx's DevTools session asks for Page.captureScreenshot with a
+// clip and captureBeyondViewport, through the viewport's own session on a page
+// with a viewport, so the image is at its device scale.
+//
+// The snapshot's image starts at the region's top-left corner: `captured_width`
+// x `captured_height` DIP (the region at the page's zoom and, for the visible
+// viewport, its pinch scale), each `device_scale` pixels. `document_*`,
+// `scroll_*` and `viewport_*` are the page's as for a whole page, and `cut` is
+// always false.
+typedef bool (*ArxEngineCapturePageRegionFunction)(uint64_t page, uint64_t request,
+                                                   const ArxPageRegion *region,
+                                                   const ArxPageCaptureLimits *limits,
+                                                   ArxPageCaptureCallback done,
+                                                   void *context);
+// Completes `request` with ARX_CAPTURE_CANCELLED if it's in flight. Main thread.
+typedef void (*ArxEngineCancelPageRegionCaptureFunction)(uint64_t request);
+
 #ifdef __cplusplus
 }
 #endif

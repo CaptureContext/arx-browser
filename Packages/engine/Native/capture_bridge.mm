@@ -1,5 +1,6 @@
 #include "chrome/browser/arx/capture_bridge.h"
 #include "chrome/browser/arx/page_capture_bridge.h"
+#include "chrome/browser/arx/virtual_viewport_bridge.h"
 
 #import <AppKit/AppKit.h>
 
@@ -436,6 +437,7 @@ bool CapturesPage(content::WebContents* contents) {
   if (!contents) return false;
   if (Active() && Active()->web_contents() == contents) return true;
   if (CapturesWholePage(contents)) return true;
+  if (CapturesPageRegion(contents)) return true;
   if (!DocumentPending()) return false;
   auto* frame = DocumentPending()->document.AsRenderFrameHostIfValid();
   return frame && content::WebContents::FromRenderFrameHost(frame) == contents;
@@ -450,6 +452,8 @@ void StopAllCaptures() {
   // page and can release its bounded bitmap when the worker eventually returns.
   Active().reset();
   StopWholePageCaptures();
+  // DEV-866: region captures, and the viewports whose sessions they share.
+  StopVirtualViewports();
   document::StopDocumentPrototype();
   DocumentPending().reset();
 }
