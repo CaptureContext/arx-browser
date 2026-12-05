@@ -629,6 +629,11 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 			if let waitingUpdate = store.waitingUpdate {
 				SidebarUpdateButton(stage: waitingUpdate) { store.send(.ui(.installUpdate)) }
 			}
+
+			// Agents at work in the background or on the person's tabs (DEV-867).
+			if !store.agents.isEmpty {
+				SidebarAgentsButton(agents: store.agents, preview: store.agentPreview) { store.send(.ui(.agents($0))) }
+			}
 			SidebarCreateButton(help: String.localized(.appUI.sidebar.newTab), sections: createSections)
 		}
 

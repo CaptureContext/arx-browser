@@ -29,6 +29,13 @@ public struct MainFeature {
 		/// Little Arx never have one, nor does a build that can't update.
 		public var waitingUpdate: SidebarUpdateStage?
 
+		/// The agents working in the background or acting on the person's tabs, for the sidebar
+		/// footer's Agents pill (DEV-867). AppFeature keeps it current in ordinary windows only.
+		public var agents: [SidebarAgent] = []
+
+		/// The background tab this window's Agents list previews, with its latest picture.
+		public var agentPreview: SidebarAgentPreview?
+
 		/// Tabs whose video can be presented in Media PiP now, which the app keeps current, for
 		/// Present Media in Picture in Picture (DEV-1106).
 		public var presentableMediaTabs: Set<BrowserCore.Tab.ID> = []
@@ -452,6 +459,9 @@ public struct MainFeature {
 
 			/// The sidebar footer's Update button (DEV-1437).
 			case installUpdate
+
+			/// The sidebar footer's Agents list (DEV-867).
+			case agents(SidebarAgentAction)
 			case closeTab
 
 			case sidebarWidthCommitted(Double)
@@ -496,6 +506,9 @@ public struct MainFeature {
 
 			/// The Update button's next step for the waiting update, which the app takes (DEV-1437).
 			case installUpdate
+
+			/// What the Agents list asks, which the app does (DEV-867).
+			case agents(SidebarAgentAction)
 
 			/// Open in Peek from ⌘K's panel (DEV-810), over this pane.
 			case openInPeek(URL, paneID: UUID)
@@ -972,6 +985,12 @@ public struct MainFeature {
 				guard let url else { return .none }
 
 				return .send(.delegate(.copyURL(url)))
+			}
+
+			Pullback(\.ui.agents) { state, action in
+				guard !state.isPrivate else { return .none }
+
+				return .send(.delegate(.agents(action)))
 			}
 
 			Pullback(\.ui.installUpdate) { state in

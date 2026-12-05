@@ -25,10 +25,9 @@ extension AppFeature.State {
 
 		let tabID = Tab.ID(rawValue: targetID)
 		if let expectedRevision {
-			let item = AutomationInventoryBuilder.item(
+			let item = automationInventoryItem(
 				targetID,
 				client: client,
-				organization: workspace,
 				snapshots: snapshots
 			)
 			guard item?.revision == expectedRevision
@@ -193,9 +192,9 @@ extension BrowserAutomation {
 		let clientID = pending.request.clientID
 
 		// Closed tabs take their scripts with them; at most one entry per tab and client remains.
-		let workspace = state.workspace
+		let tabs = state.automationTabIDs
 		state.automation.scriptDocuments.removeAll { document in
-			workspace.tabs[id: document.tabID] == nil || (document.tabID == tabID && document.clientID == clientID)
+			!tabs.contains(document.tabID) || (document.tabID == tabID && document.clientID == clientID)
 		}
 		state.automation.scriptDocuments.append(.init(tabID: tabID, clientID: clientID))
 		return .run { [engine, control, clock] send in

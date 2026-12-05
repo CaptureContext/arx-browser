@@ -454,6 +454,8 @@ internal struct AutomationApprovalView: View {
 
 	private func targetName(_ id: UUID) -> String {
 		store.workspace.tabs.first(where: { $0.id.rawValue == id })?.displayTitle
+		?? store.automation.agentSpaces.lazy.compactMap { $0.tabs[id: .init(rawValue: id)]?.displayTitle }.first
+		?? store.automation.agentSpaces[id: .init(rawValue: id)]?.name
 		?? store.workspace.spaces.first(where: { $0.id.rawValue == id })?.name
 		?? store.workspace.folders.first(where: { $0.id.rawValue == id })?.name
 		?? store.workspace.profiles.first(where: { $0.id.rawValue == id })?.name
@@ -491,6 +493,9 @@ extension AutomationCommand.Action {
 		case .stop: String.localized(.appUI.automation.stop)
 		case .setPageEngine: String.localized(.appUI.automation.setPageEngine)
 		case .setViewport: String.localized(.appUI.automation.setViewport)
+		case .moveToUser: String.localized(.appUI.automation.moveToUser)
+		case .sendToBackground: String.localized(.appUI.automation.sendToBackground)
+		case .keepBackground: String.localized(.appUI.automation.keepBackground)
 		case .pinTab: String.localized(.appUI.automation.pinTab)
 		case .unpinTab: String.localized(.appUI.automation.unpinTab)
 		case .moveTab: String.localized(.appUI.automation.moveTab)

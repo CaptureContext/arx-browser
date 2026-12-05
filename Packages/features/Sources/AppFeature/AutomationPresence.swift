@@ -101,7 +101,7 @@ extension AppFeature.State {
 		guard
 			let pending = automation.pending[requestID],
 			let tabID = pending.request.operation.presenceTabID,
-			workspace.tabs[id: tabID] != nil
+			automationTab(tabID) != nil
 		else { return }
 
 		// Entries that faded long ago go, so the map holds only recent tabs.

@@ -252,7 +252,7 @@ internal struct AutomationSignIn {
 		}
 
 		state.automation.signIn.records[id]?.status = .userActionRequired
-		guard let tab = state.workspace.tabs[id: record.tabID]
+		guard let tab = state.automationTab(record.tabID)
 		else { return .none }
 
 		return OrdinaryTabPresentation().focus(tab, state: &state)
@@ -344,7 +344,7 @@ extension BrowserAutomation {
 			state.automation.signIn.records[request.operationID] == nil,
 			!state.automation.signIn.records.values.contains(where: \.isActive),
 			let target = request.targetID,
-			let tab = state.workspace.tabs.first(where: { $0.id.rawValue == target }),
+			let tab = state.automationTab(.init(rawValue: target)),
 			let snapshot = pending.snapshots[tab.id],
 			let nativePageID = snapshot.nativePageID,
 			let document = snapshot.documentRevision
@@ -417,8 +417,8 @@ extension AppFeature.State {
 
 		guard
 			let target = request.targetID,
-			let tab = workspace.tabs.first(where: { $0.id.rawValue == target }),
-			AutomationAccess.permitsTab(tab.id, client: client, organization: workspace),
+			let tab = automationTab(.init(rawValue: target)),
+			AutomationAccess.permitsTab(tab.id, client: client, organization: automationOrganization(for: client)),
 			workspace.profiles.ids.contains(tab.profileID)
 		else { return .denied }
 
@@ -431,8 +431,7 @@ extension AppFeature.State {
 			snapshot.navigation.errorCode == nil
 		else { return .notReady }
 
-		let revision = AutomationInventoryBuilder
-			.items(client: client, organization: workspace, snapshots: snapshots)
+		let revision = automationInventoryItems(client: client, snapshots: snapshots)
 			.first(where: { $0.id == target })?.revision
 		guard
 			revision == request.expectedRevision,
@@ -464,8 +463,8 @@ extension AppFeature.State {
 			client.allowsRead,
 			client.allowsSignIn,
 			client.grantRevision == record.grantRevision,
-			workspace.tabs[id: record.tabID]?.profileID == record.profileID,
-			AutomationAccess.permitsTab(record.tabID, client: client, organization: workspace),
+			automationTab(record.tabID)?.profileID == record.profileID,
+			AutomationAccess.permitsTab(record.tabID, client: client, organization: automationOrganization(for: client)),
 			let current = MainActor.assumeIsolated({ engine.snapshot(record.tabID) }),
 			current.nativeProfileID == record.profileID,
 			current.nativePageID == record.nativePageID,

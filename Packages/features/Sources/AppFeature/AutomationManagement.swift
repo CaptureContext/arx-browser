@@ -40,18 +40,19 @@ extension AutomationState {
 extension AppFeature.State {
 	/// Ordinary windows whose current space the grant covers. Only granted tabs are named.
 	public func automationWindows(for client: AutomationClient) -> [AutomationWindowItem] {
-		guard client.allowsRead else { return [] }
+		// A grant limited to the background sees none of the person's windows (DEV-868).
+		guard client.allowsRead, !client.backgroundOnly else { return [] }
 
 		let hosts = (windowIsOpen ? [main] : []) + windows.filter { !$0.isPrivate }
 		return hosts.compactMap { host in
 			let spaceID = host.sidebar.spaceID
-			guard AutomationAccess.permitsSpace(spaceID, client: client, organization: workspace)
+			guard AutomationAccess.permitsSpace(spaceID, client: client, organization: automationOrganization(for: client))
 			else { return nil }
 
 			func granted(_ id: BrowserCore.Tab.ID?) -> UUID? {
 				guard
 					let id,
-					AutomationAccess.permitsTab(id, client: client, organization: workspace)
+					AutomationAccess.permitsTab(id, client: client, organization: automationOrganization(for: client))
 				else { return nil }
 				return id.rawValue
 			}
@@ -251,7 +252,7 @@ extension BrowserAutomation {
 			return edit(id, command: command, state: &state)
 
 		case .removeSavedEntry:
-			guard state.workspace.tabs[id: .init(rawValue: targetID)]?.savedDestination != nil
+			guard state.automationTab(.init(rawValue: targetID))?.savedDestination != nil
 			else { return finish(id, result: .failure(.invalidRequest), state: &state) }
 
 			return close(id, state: &state)

@@ -12,7 +12,7 @@ extension BrowserAutomation {
 		guard
 			let pending = state.automation.pending[requestID],
 			case let .wait(request) = pending.request.operation,
-			let tab = state.workspace.tabs.first(where: { $0.id.rawValue == request.targetID }),
+			let tab = state.automationTab(.init(rawValue: request.targetID)),
 			let snapshot = pending.snapshots[tab.id],
 			let documentRevision = snapshot.documentRevision
 		else { return finish(requestID, result: .failure(.staleTarget), state: &state) }
@@ -85,10 +85,9 @@ extension BrowserAutomation {
 		let failure = state.automationValidation(pending, snapshots: snapshots, now: now)
 		if let failure { return finish(requestID, result: .failure(failure), state: &state) }
 
-		let item = AutomationInventoryBuilder.item(
+		let item = state.automationInventoryItem(
 			request.targetID,
 			client: client,
-			organization: state.workspace,
 			snapshots: snapshots
 		)
 		guard
@@ -131,8 +130,8 @@ extension AppFeature.State {
 		let tabID = Tab.ID(rawValue: request.targetID)
 
 		guard
-			AutomationAccess.permitsTab(tabID, client: client, organization: workspace),
-			let tab = workspace.tabs[id: tabID],
+			AutomationAccess.permitsTab(tabID, client: client, organization: automationOrganization(for: client)),
+			let tab = automationTab(tabID),
 			workspace.profiles.ids.contains(tab.profileID)
 		else { return .denied }
 
@@ -158,10 +157,9 @@ extension AppFeature.State {
 			else { return .staleTarget }
 
 		} else {
-			let item = AutomationInventoryBuilder.item(
+			let item = automationInventoryItem(
 				request.targetID,
 				client: client,
-				organization: workspace,
 				snapshots: snapshots
 			)
 			guard item?.revision == request.expectedRevision

@@ -127,6 +127,52 @@ internal struct AutomationClientAllProfilesRow: View {
 	}
 }
 
+/// Background tabs only (DEV-868): the client works only in its own background spaces, pages
+/// with no window, and sees none of the person's spaces, folders, tabs or windows.
+internal struct AutomationClientBackgroundOnlyRow: View {
+	private let store: StoreOf<AppFeature>
+	private let client: AutomationClient
+
+	internal init(
+		store: StoreOf<AppFeature>,
+		client: AutomationClient
+	) {
+		self.store = store
+		self.client = client
+	}
+
+	internal var body: some View {
+		HStack(spacing: 10) {
+			Image(systemName: "square.stack.3d.down.right")
+				.font(.system(size: 13))
+				.foregroundStyle(.secondary)
+				.frame(width: 20)
+				.accessibilityHidden(true)
+			VStack(alignment: .leading, spacing: 2) {
+				Text(localized: .appUI.automation.backgroundOnly)
+				Text(localized: .appUI.automation.backgroundOnlyNote)
+					.font(.caption)
+					.foregroundStyle(.secondary)
+					.fixedSize(horizontal: false, vertical: true)
+			}
+			Spacer(minLength: 12)
+			Toggle(
+				String.localized(.appUI.automation.backgroundOnly),
+				isOn: Binding(
+					get: { client.backgroundOnly },
+					set: { store.send(.automation(.ui(.clientBackgroundOnly(client.id, $0)))) }
+				)
+			)
+			.toggleStyle(.switch)
+			.controlSize(.small)
+			.labelsHidden()
+			.accessibilityIdentifier("automation-background-only-\(client.id)")
+		}
+		.padding(.vertical, 10)
+		.accessibilityElement(children: .combine)
+	}
+}
+
 /// A client's preset: From Settings, one of the five applied once, or Custom while its access
 /// equals none of them. Under it, what the client gets in each profile it reaches: the
 /// profile's preset for one that follows them, and each profile whose preset allows less than

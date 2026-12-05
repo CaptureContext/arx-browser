@@ -54,6 +54,9 @@ internal struct BrowserAutomation {
 	@Dependency(\.pageEngines)
 	internal var pageEngines
 
+	@Dependency(\.keyboardActivity)
+	internal var keyboardActivity
+
 	private enum Cancellation: Hashable {
 		/// Every server transition, cancelled before a newer one starts.
 		case server
@@ -413,7 +416,20 @@ internal struct BrowserAutomation {
 				if state.automation.unattendedClientID == id {
 					state.automation.unattendedClientID = nil
 				}
-				return invalidate(id, state: &state)
+				let closed = closeAgentSpaces(of: id, keepingKept: false, state: &state)
+				return .merge(invalidate(id, state: &state), closed)
+			}
+
+			Pullback(\.automation.ui.clientBackgroundOnly) { state, value in
+				let (id, isLimited) = value
+				guard
+					var client = state.automationPreferences.clients.first(where: { $0.id == id }),
+					client.backgroundOnly != isLimited
+				else { return .none }
+
+				// A new grant revision ends what the client had in flight, as any grant change does.
+				client.backgroundOnly = isLimited
+				return update(client, state: &state)
 			}
 
 			Pullback(\.automation.event.host) { state, event in
@@ -511,9 +527,8 @@ internal struct BrowserAutomation {
 					do {
 						// Each open tab's window joins the items before paging, so a cursor goes stale
 						// when a tab changes window (DEV-1157).
-						let items = state.automationTabViewports(state.automationTabWindows(AutomationInventoryBuilder.items(
+						let items = state.automationTabViewports(state.automationTabWindows(state.automationInventoryItems(
 							client: client,
-							organization: state.workspace,
 							snapshots: snapshots
 						)))
 						var inventory = try AutomationInventoryBuilder.page(items, cursor: cursor, limit: limit)
@@ -524,7 +539,7 @@ internal struct BrowserAutomation {
 						)
 						inventory.profiles = AutomationInventoryBuilder.profiles(
 							client: client,
-							organization: state.workspace,
+							organization: state.automationOrganization(for: client),
 							items: items
 						)
 						inventory.windows = state.automationWindows(for: client)
@@ -820,6 +835,9 @@ internal struct BrowserAutomation {
 			return .merge(ids.map { .send(.automation(.event(.managementFailed($0, .engineFailed)))) })
 		}
 
+		// Background spaces' events, the Agents list, and what ends them (DEV-867).
+		backgroundAgents
+
 		// A client's page whose client is gone, revoked or replaced by adding its app again, goes
 		// back to Clients (DEV-1435). Last, so it sees what this action removed.
 		Reduce { state, _ in
@@ -942,7 +960,16 @@ internal struct BrowserAutomation {
 
 		case let .disconnected(sessionID):
 			let scope = state.automation.inspectionScopes.removeValue(forKey: sessionID)
+			let clientID = state.automation.sessions[sessionID]
 			state.automation.sessions[sessionID] = nil
+
+			// A client's background spaces end with its last connection, unless the person let
+			// one stay (DEV-867).
+			let spacesEnded: Effect<Action> = clientID.map { clientID in
+				state.automation.sessions.values.contains(clientID)
+				? .none
+				: closeAgentSpaces(of: clientID, keepingKept: true, state: &state)
+			} ?? .none
 			state.automation.hostHandles = state.automation.hostHandles.filter { $0.value.sessionID != sessionID }
 			state.automation.hostReceipts = state.automation.hostReceipts
 				.filter { $0.value.request.sessionID != sessionID }
@@ -960,6 +987,7 @@ internal struct BrowserAutomation {
 			for id in ids { state.discardAutomationRequest(id) }
 			return .merge(ids.map { .cancel(id: $0) } + [
 				revokeInspectionScopes(scope.map { [$0.id] } ?? []),
+				spacesEnded,
 			])
 
 		case let .cancel(id):

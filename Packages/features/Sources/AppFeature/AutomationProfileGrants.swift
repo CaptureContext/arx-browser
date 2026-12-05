@@ -13,8 +13,9 @@ extension AppFeature.State {
 	/// The profile a named item is in: a tab, space, folder, profile, window, archived tab or
 	/// download. Nil for an ID that names none of them, such as one that is stale.
 	internal func automationProfile(ofItem id: UUID) -> Profile.ID? {
-		if let tab = workspace.tabs[id: .init(rawValue: id)] { return tab.profileID }
+		if let tab = automationTab(.init(rawValue: id)) { return tab.profileID }
 		if let space = workspace.spaces[id: .init(rawValue: id)] { return space.profileID }
+		if let agentSpace = automation.agentSpaces[id: .init(rawValue: id)] { return agentSpace.profileID }
 		if let folder = workspace.folders[id: .init(rawValue: id)] {
 			return workspace.spaces[id: folder.spaceID]?.profileID
 		}

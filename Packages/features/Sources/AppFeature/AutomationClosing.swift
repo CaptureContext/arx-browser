@@ -37,7 +37,7 @@ internal struct AutomationCloseRequest: Equatable, Sendable {
 
 	internal func matches(_ state: AppFeature.State) -> Bool {
 		guard
-			state.workspace.tabs[id: tab.id] == tab,
+			state.automationTab(tab.id) == tab,
 			state.workspace.location(of: tab.id) == location,
 			state.windowIsOpen == mainIsOpen,
 			Set(state.automationOrdinaryHosts.map(\.id)) == Set(windows.keys)
@@ -73,7 +73,7 @@ internal struct AutomationCloseReceipt: Equatable, Sendable {
 		self.source = source
 		self.response = response
 		self.archived = state.workspace.archive.first { $0.tab.id == source.tab.id }
-		self.retained = state.workspace.tabs[id: source.tab.id]
+		self.retained = state.automationTab(source.tab.id)
 		self.generations = state.automationPaneGenerations
 	}
 
@@ -107,7 +107,7 @@ internal struct AutomationCloseReceipt: Equatable, Sendable {
 			permitsSpace = AutomationAccess.permitsSpace(
 				id,
 				client: client,
-				organization: state.workspace
+				organization: state.automationOrganization(for: client)
 			)
 		} else {
 			permitsSpace = false
@@ -123,7 +123,7 @@ internal struct AutomationCloseReceipt: Equatable, Sendable {
 		}
 		guard
 			snapshots[source.tab.id] == nil,
-			state.workspace.tabs[id: source.tab.id] == retained,
+			state.automationTab(source.tab.id) == retained,
 			state.workspace.archive.first(where: { $0.tab.id == source.tab.id }) == archived,
 			state.automationPaneGenerations == generations,
 			!isPresented,
@@ -142,7 +142,7 @@ extension BrowserAutomation {
 		guard
 			let pending = state.automation.pending[id],
 			case let .command(command) = pending.request.operation,
-			let tab = state.workspace.tabs.first(where: { $0.id.rawValue == command.targetID })
+			let tab = state.automationTab(.init(rawValue: command.targetID))
 		else { return finish(id, result: .failure(.staleTarget), state: &state) }
 
 		guard let closeAuthorized = engine.closeAuthorized else {

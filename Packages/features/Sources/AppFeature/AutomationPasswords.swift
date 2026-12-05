@@ -54,8 +54,8 @@ extension AppFeature.State {
 		}
 		guard client.allowsSignIn else { return .denied }
 		guard
-			let tab = workspace.tabs.first(where: { $0.id.rawValue == request.targetID }),
-			AutomationAccess.permitsTab(tab.id, client: client, organization: workspace),
+			let tab = automationTab(.init(rawValue: request.targetID)),
+			AutomationAccess.permitsTab(tab.id, client: client, organization: automationOrganization(for: client)),
 			workspace.profiles.ids.contains(tab.profileID)
 		else { return .denied }
 
@@ -71,8 +71,7 @@ extension AppFeature.State {
 			snapshot.navigation.errorCode == nil
 		else { return .notReady }
 
-		let revision = AutomationInventoryBuilder
-			.items(client: client, organization: workspace, snapshots: snapshots)
+		let revision = automationInventoryItems(client: client, snapshots: snapshots)
 			.first(where: { $0.id == request.targetID })?.revision
 		guard
 			revision == request.expectedRevision,
@@ -235,7 +234,7 @@ extension BrowserAutomation {
 		let tabID = BrowserCore.Tab.ID(rawValue: request.targetID)
 		guard
 			listed.origin == request.origin,
-			let tab = state.workspace.tabs[id: tabID]
+			let tab = state.automationTab(tabID)
 		else { return finish(requestID, result: .failure(.staleTarget), state: &state) }
 		guard !listed.accounts.isEmpty
 		else { return finishPasswordSignIn(requestID, request: request, outcome: .failed, reason: .noSavedPassword, state: &state) }

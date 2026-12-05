@@ -85,8 +85,8 @@ extension AppFeature.State {
 			receipt.binding == automation.operationBindings[key],
 			receipt.grantRevision == client.grantRevision,
 			workspace.profiles.ids.contains(receipt.source.profileID),
-			workspace.tabs[id: receipt.source.tabID]?.profileID == receipt.source.profileID,
-			AutomationAccess.permitsTab(receipt.source.tabID, client: client, organization: workspace)
+			automationTab(receipt.source.tabID)?.profileID == receipt.source.profileID,
+			AutomationAccess.permitsTab(receipt.source.tabID, client: client, organization: automationOrganization(for: client))
 		else { return .denied }
 		return nil
 	}

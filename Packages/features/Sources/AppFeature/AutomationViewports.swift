@@ -131,7 +131,8 @@ extension Reducer where State == AppFeature.State, Action == AppFeature.Action {
 					for id in shown { _ = try? await capture.setViewport(id, nil) }
 				}
 			})
-			.onChange(of: { $0.automation.viewports.isEmpty ? [] : Set($0.workspace.tabs.ids) }, reduce: { state, previous, current in
+			// Background tabs keep theirs while they last (DEV-867).
+			.onChange(of: { $0.automation.viewports.isEmpty ? [] : $0.automationTabIDs }, reduce: { state, previous, current in
 				for id in previous.subtracting(current) { state.automation.viewports[id] = nil }
 				return .none
 			})
