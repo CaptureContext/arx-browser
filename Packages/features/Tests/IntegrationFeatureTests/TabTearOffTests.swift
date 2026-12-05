@@ -54,6 +54,58 @@ internal struct TabTearOffTests {
 		#expect(released.contains(tab.id))
 	}
 
+	/// A Peek of one of the window's open tabs moves that tab into Little Arx, as dragging it out
+	/// does (5 Dec): the Peek goes, the tab leaves its space with its page open, and Little Arx
+	/// opens where it usually does, since nothing was dropped anywhere.
+	@Test
+	internal func aPeekOfAnOpenTabMovesItIntoLittleArx() async throws {
+		let state = fixture()
+		let tab = state.workspace.tabs[1]
+		var closed: [BrowserCore.Tab.ID] = []
+		let store = Store(initialState: state) { AppFeature() } withDependencies: {
+			$0.browserEngine.open = { _ in }
+			$0.browserEngine.close = { closed.append($0) }
+		}
+
+		await store.send(.peekPresentation(.ui(.peekTab(
+			tab.id,
+			sourceWindowID: state.main.id,
+			sourcePaneID: state.main.viewer.activePaneID
+		)))).finish()
+		let peek = try #require(store.peeks.first)
+		#expect(peek.canMoveTabToLittleArx)
+
+		await store.send(.peeks(.element(id: peek.id, action: .ui(.promote(.littleArx))))).finish()
+
+		let little = try #require(store.littleWindows.first)
+		expectNoDifference(little.tab, tab)
+		expectNoDifference(little.origin, nil)
+		#expect(store.peeks.isEmpty)
+		#expect(!store.workspace.tabs.ids.contains(tab.id))
+		#expect(!store.main.sidebar.organization.tabs.ids.contains(tab.id))
+		expectNoDifference(closed, [])
+	}
+
+	/// A pinned tab stays in its window: its Peek offers no Little Arx.
+	@Test
+	internal func aPeekOfAPinnedTabKeepsLittleArxOff() async throws {
+		var state = fixture()
+		let tab = state.workspace.tabs[1]
+		try state.workspace.move(.tab(tab.id.rawValue), to: .savedRoot, in: state.workspace.spaces[0].id)
+		state.main.sidebar.organization = state.workspace
+		let store = Store(initialState: state) { AppFeature() } withDependencies: {
+			$0.browserEngine.open = { _ in }
+		}
+
+		await store.send(.peekPresentation(.ui(.peekTab(
+			tab.id,
+			sourceWindowID: state.main.id,
+			sourcePaneID: state.main.viewer.activePaneID
+		)))).finish()
+		let peek = try #require(store.peeks.first)
+		#expect(!peek.canMoveTabToLittleArx)
+	}
+
 	/// The app smoke's tear-off phase closes the Little Arx it opened: the window goes, its page
 	/// closes once, and no other window takes the focus it had (DEV-855).
 	@Test

@@ -43,7 +43,7 @@ public enum LittleArxAction: Sendable {
 
 		/// A tab dropped outside every window left it, and its page's old host let go: a Little
 		/// Arx window shows it at this screen point (DEV-793).
-		case tabTornOff(BrowserCore.Tab, Space.ID, CGPoint)
+		case tabTornOff(BrowserCore.Tab, Space.ID, CGPoint?)
 
 		case littlePromotionFailed(UUID, String, automationRequestID: UUID? = nil)
 
@@ -553,7 +553,7 @@ internal struct LittleArxWindows {
 	private func tearOff(
 		_ tab: BrowserCore.Tab,
 		from spaceID: Space.ID,
-		at point: CGPoint,
+		at point: CGPoint?,
 		state: inout State
 	) -> Effect<Action> {
 		state.tabsTearingOff.insert(tab.id)
