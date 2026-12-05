@@ -722,6 +722,35 @@ internal struct DragReleaseWatchTests {
 /// holds it once the drag is over (5 Dec): freed mid-fade, it stayed on screen until Arx quit.
 @MainActor
 internal struct TabTearOffGhostTests {
+	/// A page's picture taller than the room under the title stays under it (5 Dec): filling the
+	/// window, it pushed the title out.
+	@Test
+	internal func thePicturesStayUnderTheTitle() async throws {
+		let ghost = TabTearOffGhost(title: "Page", site: "example.com", size: .init(width: 200, height: 130))
+		let context = try #require(CGContext(
+			data: nil, width: 800, height: 2_000, bitsPerComponent: 8, bytesPerRow: 0,
+			space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+		))
+		context.setFillColor(red: 1, green: 0, blue: 0, alpha: 1)
+		context.fill(CGRect(x: 0, y: 0, width: 800, height: 2_000))
+		ghost.picture = try #require(context.makeImage())
+		let view = try #require(ghost.windowForTesting.contentView)
+		view.frame = .init(x: 0, y: 0, width: 200, height: 130)
+		view.layoutSubtreeIfNeeded()
+		try await Task.sleep(for: .milliseconds(100))
+		view.layoutSubtreeIfNeeded()
+
+		let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+		view.cacheDisplay(in: view.bounds, to: bitmap)
+		let scale = CGFloat(bitmap.pixelsHigh) / view.bounds.height
+		func isRed(atPoint y: CGFloat) -> Bool {
+			let color = bitmap.colorAt(x: bitmap.pixelsWide / 2, y: Int(y * scale))?.usingColorSpace(.deviceRGB)
+			return (color?.redComponent ?? 0) > 0.8 && (color?.greenComponent ?? 1) < 0.4
+		}
+		#expect(!isRed(atPoint: 12), "the title strip is covered")
+		#expect(isRed(atPoint: 80), "the picture is missing")
+	}
+
 	@Test
 	internal func aSettledWindowClosesOnceDiscardedAndLetGo() async throws {
 		weak var window: NSWindow?

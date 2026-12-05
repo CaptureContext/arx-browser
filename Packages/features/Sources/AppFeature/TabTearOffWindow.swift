@@ -430,10 +430,14 @@ private struct TabTearOffGhostView: View {
 			ZStack {
 				Rectangle().fill(.background)
 				if let picture = model.picture {
-					Image(decorative: picture, scale: 1)
-						.resizable()
-						.aspectRatio(contentMode: .fill)
-						.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+					// Over a clear view, which takes the room left under the title: a filling image
+					// asks for its whole size, and pushed the title out of the window (5 Dec).
+					Color.clear
+						.overlay(alignment: .top) {
+							Image(decorative: picture, scale: 1)
+								.resizable()
+								.aspectRatio(contentMode: .fill)
+						}
 						.clipped()
 				} else {
 					Text(model.site)
