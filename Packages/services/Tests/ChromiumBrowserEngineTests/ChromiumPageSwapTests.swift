@@ -34,8 +34,11 @@ internal struct ChromiumPageSwapTests {
 		#expect(fixture.view(first).superview is BrowserLeavingPage)
 		#expect(host.view.subviews.first === fixture.view(second), "under the old page")
 
+		// A busy runner can wake the test past the longest hold, when letting go is right (5 Dec).
 		try await Task.sleep(for: .milliseconds(80))
-		#expect(fixture.view(first).window === fixture.window, "kept while the new page hasn't drawn")
+		if ContinuousClock.now - entered < ChromiumBrowserEngine.longestHold {
+			#expect(fixture.view(first).window === fixture.window, "kept while the new page hasn't drawn")
+		}
 
 		fixture.draw(second, context: 2)
 		let drawn: ContinuousClock.Instant = .now
