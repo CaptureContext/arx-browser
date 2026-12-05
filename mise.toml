@@ -6,7 +6,8 @@ python = "3.12.12"
 ruby = "3.3.14"
 xcodegen = "2.45.4"
 "pipx:dmgbuild" = "1.6.7"
-swiftformat = "0.64.7"
+# CaptureContext's swift-format fork: the swift-style guide's rules under its rule IDs (`make style`, `make format`).
+"github:capturecontext/swift-format" = { version = "0.2.0", asset_pattern = "swift-format-universal-apple-darwin", bin = "swift-format" }
 swiftlint = "0.65.1"
 
 [env]

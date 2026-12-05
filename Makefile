@@ -76,9 +76,10 @@ version:
 .PHONY: localization-export localization-import localization-check
 localization-export localization-import localization-check:
 	@$(TASKS) $@ $(ARGS)
-# make style: advisory SwiftFormat, SwiftLint and StyleCheck warnings (DEV-1280); exits 0 unless a tool crashes.
-.PHONY: style
-style:
+# make style: advisory warnings from CaptureContext's swift-format fork and SwiftLint (DEV-1280); exits 0 unless a tool
+# crashes. make format rewrites the same files in place with the fork.
+.PHONY: style format
+style format:
 	@$(TASKS) $@
 # A disk image path given as a goal is an argument for dmg-verify, not something to build.
 DMG_PATHS := $(filter %.dmg,$(MAKECMDGOALS))
