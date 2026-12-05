@@ -2,7 +2,9 @@
 
 The run opens a page through the bundled MCP helper, reads it, captures it, opens a
 phone-sized page with no window and captures a region of it below the fold (DEV-866),
-and stops cleanly. A second run kills its renderer and meets HTTP authentication
+and stops cleanly. A recording run records a background tab's two-second CSS transition
+frame by frame at 60 fps, and the focused tab in real time, to MP4s in its --recordings
+folder (DEV-870). A second run kills its renderer and meets HTTP authentication
 challenges and sign-in prompts: main-frame, subframe and subresource challenges
 are cancelled (`authenticationRequired`), WebAuthn and FedCM requests are refused
 (`userActionRequired`), pages never hang, and waits and page operations fail with
@@ -70,8 +72,29 @@ VIEWPORT_PAGE = f"""<!doctype html><html><head><title>{VIEWPORT_TITLE}</title>
 <meta name="viewport" content="width=device-width"><style>html,body{{margin:0}}</style></head><body>
 <div style="height:1000px;background:rgb(255,0,0)"></div><div style="height:2000px;background:rgb(0,255,0)"></div>
 </body></html>"""
+# DEV-870: a bar grows 0 → 1200 px in a two-second linear transition, started on a timer once
+# the page becomes visible. A frame-by-frame recording of a background tab shows the page at
+# frame 0, makes it visible, and the timer runs on the recording's clock at frame 1: the marker
+# turns green there, and the bar moves on every frame after, so each of the 120 differs.
+RECORDING_TITLE = "Arx recording fixture"
+RECORDING_PAGE = f"""<!doctype html><html><head><title>{RECORDING_TITLE}</title><style>
+html,body{{margin:0;background:#fff}}#bar{{height:150px;width:0;background:rgb(0,0,255);transition:width 2s linear}}
+#marker{{height:50px;width:50px;background:rgb(255,0,0)}}.started #marker{{background:rgb(0,160,0)}}
+</style></head><body><div id="marker"></div><div id="bar"></div><script>
+let started = false;
+function go() {{
+  if (started) return;
+  started = true;
+  document.body.className = 'started';
+  document.getElementById('bar').style.width = '1200px';
+}}
+function arm() {{ if (document.visibilityState === 'visible') setTimeout(go, 0); }}
+document.addEventListener('visibilitychange', arm);
+arm();
+</script></body></html>"""
 PAGES = {
     "/viewport": VIEWPORT_PAGE,
+    "/recording": RECORDING_PAGE,
     "/full-screen": FULL_SCREEN_PAGE,
     # DEV-905: a click asks for every kind of device; nobody can choose one, so each request
     # must be cancelled at once instead of waiting for a chooser nobody sees.
@@ -401,6 +424,112 @@ def viewport_capture(client, base, log):
     if png_size(image) != (1170, 900) or not (green > 200 and red < 60):
         raise ValueError(f"Region below the fold is {png_size(image)} with ({red}, {green}, {blue}), expected green 1170x900")
     log.write("ARX_HEADLESS_VIEWPORT 1170x2532, region 1170x900 below the fold\n")
+
+
+def mp4_sample_count(path):
+    """The video track's sample count, from its stsz box."""
+    data = Path(path).read_bytes()
+
+    def boxes(start, end):
+        while start + 8 <= end:
+            size, kind = struct.unpack(">I4s", data[start:start + 8])
+            header = 8
+            if size == 1:
+                size = struct.unpack(">Q", data[start + 8:start + 16])[0]
+                header = 16
+            elif size == 0:
+                size = end - start
+            if size < header:
+                return
+            yield kind, start + header, start + size
+            start += size
+
+    def find(path, start, end):
+        for kind, body, stop in boxes(start, end):
+            if kind == path[0]:
+                if len(path) == 1:
+                    return body
+                found = find(path[1:], body, stop)
+                if found is not None:
+                    return found
+        return None
+
+    body = find([b"moov", b"trak", b"mdia", b"minf", b"stbl", b"stsz"], 0, len(data))
+    if body is None:
+        raise ValueError(f"{path} has no stsz box")
+    return struct.unpack(">I", data[body + 8:body + 12])[0]
+
+
+def recording(app, log, base):
+    """DEV-870: browser_record frame by frame of a background tab, and in real time."""
+    folder = Path(tempfile.mkdtemp(prefix="arx-headless-recordings-"))
+    run = Run(app, log, "--allow", "read,manage,recording", "--recordings", str(folder), "--timeout", "180")
+    ready = run.wait_for("ready")
+    client = Client(ready["configuration"])
+    try:
+        space = next(item for item in client.inventory() if item["kind"] == "space")
+        result, command = client.call("browser_command", {
+            "operationID": str(uuid.uuid4()), "action": "openTab", "targetID": space["id"],
+            "expectedRevision": space["revision"], "url": base + "recording", "focus": False,
+        })
+        if result.get("isError") or command.get("kind") == "error":
+            raise ValueError("openTab failed: " + json.dumps(result.get("structuredContent")))
+        tab_id = command["targetID"]
+        tab = settle(client, tab_id, RECORDING_TITLE, seconds=30)
+        if tab.get("title") != RECORDING_TITLE:
+            raise ValueError("The recording fixture did not load: " + json.dumps(tab))
+
+        result, video = client.call("browser_record", {
+            "targetID": tab_id, "expectedRevision": tab["revision"], "timing": "deterministic",
+            "framesPerSecond": 60, "duration": 2, "viewport": {"width": 1280, "height": 200, "scale": 1},
+        })
+        if video.get("code") == "unsupported":
+            # An engine built before DEV-870 has no recording exports; the app refuses plainly.
+            log.write("ARX_HEADLESS_RECORDING unsupported by this engine\n")
+            print("headless-smoke: the engine can't record pages (DEV-870); recording case skipped")
+            return
+        if result.get("isError") or video.get("kind") != "recording":
+            raise ValueError("Frame-by-frame recording failed: " + json.dumps(video))
+        if (video["frameCount"], video["distinctFrameCount"], video["ending"]) != (120, 120, "completed"):
+            raise ValueError("The transition did not change every frame: " + json.dumps(video))
+        if (video["width"], video["height"]) != (1280, 200):
+            raise ValueError(f"The video is {video['width']}x{video['height']}, expected 1280x200")
+        times = video["keyFrameTimes"]
+        if len(times) != 8 or times != sorted(times) or times[-1] < 1.9:
+            raise ValueError("Key frames do not span the transition: " + json.dumps(times))
+        sheet = base64.b64decode(next(item for item in result["content"] if item["type"] == "image")["data"])
+        if sheet[:2] != b"\xff\xd8" or video["contactSheet"]["width"] < 4 * 160:
+            raise ValueError("No JPEG contact sheet: " + json.dumps(video["contactSheet"]))
+        path = Path(video["file"]["path"])
+        if path.parent != folder.resolve() and path.parent != folder:
+            raise ValueError(f"The video went to {path}, outside --recordings {folder}")
+        samples = mp4_sample_count(path)
+        if samples != 120:
+            raise ValueError(f"{path.name} holds {samples} frames, expected 120")
+        log.write(f"ARX_HEADLESS_RECORDING deterministic 120/120 distinct, {path.stat().st_size} bytes\n")
+
+        # The page's tab is back as it was: hidden, with no viewport of the recording's.
+        tab = settle(client, tab_id, RECORDING_TITLE, seconds=5)
+        if tab.get("viewport"):
+            raise ValueError("The recording's viewport outlived it: " + json.dumps(tab))
+
+        focused = open_tab(client, base + "recording")
+        tab = settle(client, focused, RECORDING_TITLE, seconds=30)
+        result, video = client.call("browser_record", {
+            "targetID": focused, "expectedRevision": tab["revision"], "framesPerSecond": 30, "duration": 1,
+        })
+        if result.get("isError") or video.get("kind") != "recording":
+            raise ValueError("Real-time recording failed: " + json.dumps(video))
+        if video["frameCount"] != 30 or video["distinctFrameCount"] < 1 or mp4_sample_count(video["file"]["path"]) != 30:
+            raise ValueError("The real-time video is not a second at 30 fps: " + json.dumps(video))
+        log.write(f"ARX_HEADLESS_RECORDING realTime 30 frames, {video['distinctFrameCount']} distinct\n")
+    finally:
+        client.close()
+        os.kill(run.process.pid, signal.SIGTERM)
+        run.finish()
+        for file in folder.glob("*"):
+            file.unlink()
+        folder.rmdir()
 
 
 def descendants(pid):
@@ -998,6 +1127,7 @@ def main():
             with log.open("a") as output:
                 url = f"http://127.0.0.1:{server.server_port}/"
                 exercise(app, output, url, (1024, 640))
+                recording(app, output, url)
                 unattended_failures(app, output, url)
                 full_screen_refused(app, output, url)
                 device_requests(app, output, url)
