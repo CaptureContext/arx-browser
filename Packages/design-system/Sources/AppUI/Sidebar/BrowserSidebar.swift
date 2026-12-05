@@ -584,7 +584,9 @@ public struct BrowserSidebar: View {
 			.menuIndicator(.hidden)
 			.fixedSize()
 			.onHover { menuHovered = $0 }
-			.opacity(sidebarHovered ? 1 : 0)
+
+			// Only while the pointer is on the heading itself, not anywhere in the sidebar (5 Dec).
+			.opacity(headingHovered || menuHovered ? 1 : 0)
 			.accessibilityLabel(String.localized(.appUI.sidebar.spaceActions))
 		}
 		.contextMenu { spaceActions }
