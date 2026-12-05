@@ -237,6 +237,39 @@ class CheckTests(unittest.TestCase):
         self.assertIn("| `chrome/a.cc` | 0 | `two` |", report)
         self.assertIn("- `base/x.h`: changed: refresh the vendored copy", report)
 
+    def test_helium_owned_files_come_from_its_chromium_directory_before_its_patches(self):
+        # Since 0.22.7 Helium keeps the files it adds in helium-chromium's chromium/ and copies
+        # them into the tree before its patches run.
+        def fetch_helium(destination, lock):
+            macos, helium = destination / "helium-macos", destination / "helium-macos/helium-chromium"
+            for patches in (helium / "patches", macos / "patches"):
+                patches.mkdir(parents=True)
+            owned = helium / "chromium/components/helium_services/helpers.cc"
+            owned.parent.mkdir(parents=True)
+            owned.write_text("origin\n")
+            (helium / "patches/series").write_text("a.patch\n")
+            (helium / "patches/a.patch").write_text(
+                "--- a/components/helium_services/helpers.cc\n+++ b/components/helium_services/helpers.cc\n"
+                "@@ -1 +1 @@\n-origin\n+ORIGIN\n")
+            (macos / "patches/series").write_text("")
+            for name in ("domain_substitution.list", "domain_regex.list", "deps.ini"):
+                (helium / name).write_text("")
+            return macos, helium
+
+        def apply(source, team=""):
+            overlay.replace_once(source / "components/helium_services/helpers.cc", "ORIGIN\n", "ARX\n")
+
+        chromium = mock.Mock(read=lambda relative: None)
+        lock = {"helium_macos": {"version": "0.22.7.1"}, "chromium": "158.0.8127.107"}
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(overlay, "apply", apply):
+            work = Path(directory)
+            manifest = work / "manifest.json"
+            manifest.write_text(json.dumps({"files": []}))
+            result = anchors.check(work=work, lock=lock, chromium=chromium, fetch_helium=fetch_helium, manifest=manifest)
+            text = (work / "src/components/helium_services/helpers.cc").read_text()
+        self.assertTrue(anchors.clean(result), result)
+        self.assertEqual(text, "ARX\n")
+
     def test_a_clean_report(self):
         result = {"helium_macos": "0.21.4.1", "chromium": "157.0.8103.92", "missing": [], "stopped": None,
                   "absent": [], "patch_failures": [], "unsimulated": ["chrome/app/generated_resources.grd"],
