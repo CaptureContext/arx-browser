@@ -80,6 +80,95 @@ internal struct TabTearOffTests {
 		expectNoDifference(closed.value, [tab.id])
 	}
 
+	/// A tab dropped on a Little Arx takes its place: the tab moves into Little Arx with its page
+	/// open, and the page that window showed goes back to its space.
+	@Test
+	internal func aTabDroppedOnLittleArxTakesItsPlace() async throws {
+		let state = fixture()
+		let shown = state.workspace.tabs[0]
+		let dropped = state.workspace.tabs[1]
+		let store = Store(initialState: state) { AppFeature() } withDependencies: {
+			$0.browserEngine.open = { _ in }
+			$0.browserEngine.close = { _ in }
+			$0.browserEngine.permitsClosing = { _ in true }
+			$0.browserSurface.release = { _ in }
+		}
+		await store.send(.main(.transfer(.ui(.dropTabOutsideWindows(shown.id, Self.point))))).finish()
+		let little = try #require(store.littleWindows.first)
+
+		await store.send(.littleArx(.ui(.dropTab(dropped.id, from: store.main.id, onto: little.id, at: Self.point)))).finish()
+
+		expectNoDifference(store.littleWindows.map(\.tab.id), [dropped.id])
+		#expect(store.main.sidebar.organization.tabs.ids.contains(shown.id))
+		#expect(!store.main.sidebar.organization.tabs.ids.contains(dropped.id))
+	}
+
+	/// A launcher bar shows no page: a tab dropped on it closes it and opens in Little Arx.
+	@Test
+	internal func aTabDroppedOnTheLauncherBarClosesIt() async throws {
+		let state = fixture()
+		let dropped = state.workspace.tabs[1]
+		let store = Store(initialState: state) { AppFeature() } withDependencies: {
+			$0.browserEngine.open = { _ in }
+			$0.browserEngine.close = { _ in }
+			$0.browserSurface.release = { _ in }
+		}
+		await store.send(.littleArx(.ui(.openLittleArx()))).finish()
+		let launcher = try #require(store.littleWindows.first)
+		#expect(launcher.isCommandOnly)
+
+		await store.send(.littleArx(.ui(.dropTab(dropped.id, from: store.main.id, onto: launcher.id, at: Self.point)))).finish()
+
+		expectNoDifference(store.littleWindows.map(\.tab.id), [dropped.id])
+	}
+
+	/// Page PiP always floats, so a tab dropped on a Little Arx that's Page PiP stays.
+	@Test
+	internal func aTabDroppedOnLittleArxInPagePictureInPictureStays() async throws {
+		let state = fixture()
+		let shown = state.workspace.tabs[0]
+		let dropped = state.workspace.tabs[1]
+		let store = Store(initialState: state) { AppFeature() } withDependencies: {
+			$0.browserEngine.open = { _ in }
+			$0.browserEngine.close = { _ in }
+			$0.browserSurface.release = { _ in }
+		}
+		await store.send(.main(.transfer(.ui(.dropTabOutsideWindows(shown.id, Self.point))))).finish()
+		let little = try #require(store.littleWindows.first)
+		await store.send(.littleWindows(.element(id: little.id, action: .ui(.setPictureInPicture(true))))).finish()
+
+		await store.send(.littleArx(.ui(.dropTab(dropped.id, from: store.main.id, onto: little.id, at: Self.point)))).finish()
+
+		expectNoDifference(store.littleWindows.map(\.tab.id), [shown.id])
+		#expect(store.main.sidebar.organization.tabs.ids.contains(dropped.id))
+	}
+
+	/// Keep Window on Top turns Little Arx into a regular window and back; a launcher bar stays as it is.
+	@Test
+	internal func littleArxSwitchesBetweenOverlayAndWindow() async throws {
+		let state = fixture()
+		let tab = state.workspace.tabs[1]
+		let store = Store(initialState: state) { AppFeature() } withDependencies: {
+			$0.browserEngine.open = { _ in }
+			$0.browserEngine.close = { _ in }
+			$0.browserSurface.release = { _ in }
+		}
+		await store.send(.main(.transfer(.ui(.dropTabOutsideWindows(tab.id, Self.point))))).finish()
+		let little = try #require(store.littleWindows.first)
+		#expect(little.floatsOnTop)
+
+		await store.send(.littleWindows(.element(id: little.id, action: .ui(.setFloatsOnTop(false))))).finish()
+		#expect(store.littleWindows[id: little.id]?.floatsOnTop == false)
+
+		await store.send(.littleWindows(.element(id: little.id, action: .ui(.setFloatsOnTop(true))))).finish()
+		#expect(store.littleWindows[id: little.id]?.floatsOnTop == true)
+
+		await store.send(.littleArx(.ui(.openLittleArx()))).finish()
+		let launcher = try #require(store.littleWindows.first { $0.isCommandOnly })
+		await store.send(.littleWindows(.element(id: launcher.id, action: .ui(.setFloatsOnTop(false))))).finish()
+		#expect(store.littleWindows[id: launcher.id]?.floatsOnTop == true)
+	}
+
 	@Test
 	internal func theShownTabLeavesItsWindowShowingAnother() async throws {
 		let state = fixture()

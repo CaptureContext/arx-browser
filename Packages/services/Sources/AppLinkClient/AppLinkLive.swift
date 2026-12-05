@@ -75,7 +75,10 @@ extension AppLinkClient {
 				guard response == .OK, let url = panel.url else { return nil }
 				return AppLinkApplications.choice(at: url)
 			},
-			bookmarked: AppLinkApplications.bookmarked
+			bookmarked: AppLinkApplications.bookmarked,
+			installedFxTools: {
+				FxTool.installed(in: FxTool.commandFolders(home: FileManager.default.homeDirectoryForCurrentUser))
+			}
 		)
 	}
 }

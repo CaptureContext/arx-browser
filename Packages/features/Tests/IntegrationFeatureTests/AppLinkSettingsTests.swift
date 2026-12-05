@@ -278,6 +278,18 @@ internal struct AppLinkSettingsTests {
 	}
 
 	@Test
+	internal func thePickersLookupAlsoFindsFxTools() async {
+		let store = store(dependencies: {
+			$0.appLinks.installedApplications = { [] }
+			$0.appLinks.installedFxTools = { [.fxcodex] }
+		})
+		#expect(store.state.links.appLinks.installedFxTools == nil)
+		await store.send(.links(.ui(.appLinks(.appeared))))
+		await store.receive(\.links.ui.appLinks.installedApplicationsLoaded)
+		#expect(store.state.links.appLinks.installedFxTools == [.fxcodex])
+	}
+
+	@Test
 	internal func draftRowSavingAgainAsItGoesAwayAddsNothing() async throws {
 		let store = store()
 		await store.send(.links(.ui(.appLinks(.newHandler))))

@@ -1,0 +1,18 @@
+{
+	"preferredLineLimit": {
+		"local": 100
+	},
+	"rules": {
+		"legacy-reduce-into": true,
+		"legacy-view-store": true,
+		"reduce-switch": true,
+		"reducer-action-equatable": true,
+		"reducer-name-suffix": true,
+		"tca-feature-layout": true
+	},
+	"ruleParameters": {
+		"argument-layout": {
+			"inline-labeled-arguments": 2
+		}
+	}
+}

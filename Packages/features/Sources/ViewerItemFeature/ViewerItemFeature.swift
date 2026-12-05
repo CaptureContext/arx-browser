@@ -62,6 +62,10 @@ public struct ViewerItemFeature {
 		/// doesn't; 0 for none. Kept while the same tab is shown again, as `document` is.
 		public var engineErrorDocument: UInt64
 
+		/// The engine error page whose toast the person closed, so its later events don't bring it
+		/// back; 0 for none. A new navigation has a new document, and its toast shows again.
+		public var dismissedFailureDocument: UInt64
+
 		/// DEV-1009: the hang the person chose to wait on; a later one asks again.
 		public var waitedHang: UInt32
 
@@ -122,6 +126,7 @@ public struct ViewerItemFeature {
 			self.urlBarPageButton = nil
 			self.document = 0
 			self.engineErrorDocument = 0
+			self.dismissedFailureDocument = 0
 		}
 	}
 
@@ -144,6 +149,9 @@ public struct ViewerItemFeature {
 				entryID: Int
 			)
 			case retry
+
+			/// Closes the toast over the engine's own error page.
+			case dismissFailure
 
 			/// DEV-1009: leaves a page that stopped answering; the engine checks it again.
 			case waitForPage
@@ -380,6 +388,9 @@ public struct ViewerItemFeature {
 			if navigation.document != 0 { state.document = navigation.document }
 			state.navigation = navigation
 			state.failure = Self.failure(of: navigation, after: previousDocument, &state.engineErrorDocument)
+			if state.engineErrorDocument != 0, state.engineErrorDocument == state.dismissedFailureDocument {
+				state.failure = nil
+			}
 
 			let delegate: Effect<Action> = .merge(
 				.send(.delegate(.navigation(id, navigation))),
@@ -747,6 +758,13 @@ public struct ViewerItemFeature {
 			return .run { [engine] _ in
 				_ = await MainActor.run { engine.waitForPage(tab.id) }
 			}
+		}
+
+		Pullback(\.ui.dismissFailure) { state in
+			guard state.engineErrorDocument != 0 else { return .none }
+			state.dismissedFailureDocument = state.engineErrorDocument
+			state.failure = nil
+			return .none
 		}
 
 		Pullback(\.ui.retry) { state in

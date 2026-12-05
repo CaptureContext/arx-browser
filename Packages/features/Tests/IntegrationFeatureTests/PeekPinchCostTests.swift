@@ -39,7 +39,7 @@ internal struct PeekPinchCostTests {
 	/// first frame; the page behind is never resized. At the tab's size the card's page is exactly
 	/// the pane's, so the tab can take it without a resize. Back, the spring narrows it frame by
 	/// frame to the card's own width, never stopping half way.
-	@Test
+	@Test(.enabled(if: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, "Reduce Motion keeps the card its size"))
 	internal func apartThePageFollowsTheFingersAndOnlyTheLeavesRender() throws {
 		let window = PinchWindow()
 		defer { window.close() }
@@ -82,7 +82,7 @@ internal struct PeekPinchCostTests {
 
 	/// Together: nothing is resized, nothing above the leaves renders, and the page behind follows
 	/// every frame in its own modifier.
-	@Test
+	@Test(.enabled(if: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, "Reduce Motion keeps the card its size"))
 	internal func togetherNothingIsResizedAndThePageBehindFollowsEveryFrame() {
 		let window = PinchWindow()
 		defer { window.close() }

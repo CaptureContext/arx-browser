@@ -227,13 +227,19 @@ internal struct ChromiumPageSwapTests {
 
 		host.hide()
 		#expect(!fixture.engine.hasFrame(first), "out of every window")
+		let shown: ContinuousClock.Instant = .now
 		host.show(first)
 		#expect(fixture.view(first).window === fixture.window)
 		try await Task.sleep(for: .milliseconds(30))
 		#expect(!fixture.engine.hasFrame(first), "still the old context")
 
+		// Settling lasts until the page has been back `settledInWindow`; a busy machine, such as
+		// CI's, may only look once that has passed.
 		fixture.draw(first, context: 7)
-		#expect(!fixture.engine.hasFrame(first), "settling")
+		let settling = !fixture.engine.hasFrame(first)
+		if ContinuousClock.now - shown < ChromiumBrowserEngine.settledInWindow {
+			#expect(settling, "settling")
+		}
 		try await fixture.wait { fixture.engine.hasFrame(first) }
 		host.dismantle()
 	}

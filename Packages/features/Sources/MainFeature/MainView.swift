@@ -611,7 +611,10 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 				title: BrowserCommand.toggleLibrary.title,
 				// As the user bound it, so a rebound shortcut shows in the hint.
 				shortcut: store.keyboardShortcuts.shortcut(for: .toggleLibrary)?.keyCaps ?? [],
-				recentDownloads: store.downloadsAvailable ? recentDownloads : nil
+				downloadsShortcut: store.keyboardShortcuts.shortcut(for: .downloads)?.keyCaps ?? [],
+				recentDownloads: store.downloadsAvailable ? recentDownloads : nil,
+				// While downloads run the button is a downloads button, which opens the Library on them.
+				openDownloads: store.downloadsAvailable ? { store.send(.library(.ui(.downloadsButtonTapped))) } : nil
 			) {
 				store.send(.library(.ui(.libraryOpenChanged(!store.isLibraryOpen))))
 			}

@@ -9,6 +9,8 @@ public enum ChatMetrics {
 	public static let cornerRadius: CGFloat = BrowserMetrics.PageCard.cornerRadius
 	public static let headerButton: CGFloat = 30
 	public static let avatar: CGFloat = 34
+	/// The orb beside "Thinking…" under a reply being written.
+	public static let progressOrb: CGFloat = 20
 	public static let padding: CGFloat = 12
 }
 

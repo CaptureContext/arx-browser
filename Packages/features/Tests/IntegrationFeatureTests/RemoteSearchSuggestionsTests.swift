@@ -1,7 +1,7 @@
 @testable import AppFeature
 import BrowserCore
 import BrowserWorkspaceClient
-import CommandBarFeature
+@testable import CommandBarFeature
 import CustomDump
 import Foundation
 import MainFeature
@@ -60,12 +60,77 @@ internal struct RemoteSearchSuggestionsTests {
 		// Only the last text was sent, once.
 		expectNoDifference(asked.value, ["arc"])
 
-		// The plain search for what's typed leads, then the provider's suggestions (DEV-978).
+		// The plain search for what's typed leads (DEV-978), then the tab whose title starts
+		// with it, then the provider's suggestions.
 		expectNoDifference(store.state.entries.map(\.presentation.id), [
-			"destination", "suggestion-arc browser", "suggestion-arcade", "tab", "command",
+			"destination", "tab", "suggestion-arc browser", "suggestion-arcade", "command",
 		])
-		let suggestion = store.state.entries[1]
+		let suggestion = store.state.entries[2]
 		expectNoDifference(suggestion.intent, .open(SearchEngine.google.url(for: "arc browser")!))
+	}
+
+	@Test
+	internal func historyStartingAWordComesBeforeSuggestions() async {
+		var state = CommandBarFeature.State()
+		state.suggestsRemotely = true
+		let store = TestStore(initialState: state) { CommandBarFeature() } withDependencies: {
+			$0.searchSuggestions = Self.client(asked: .init([]))
+			$0.continuousClock = ImmediateClock()
+		}
+		store.exhaustivity = .off(showSkippedAssertions: false)
+
+		let history: [CommandBarFeature.Entry] = [
+			// "arc" only inside a word: not strong, so it stays under the suggestions.
+			.init(
+				presentation: .init(
+					id: "history-search",
+					title: "Research notes",
+					subtitle: "https://notes.example/research",
+					actionTitle: "Open",
+					symbol: "clock"
+				),
+				intent: .open(URL(string: "https://notes.example/research")!)
+			),
+			.init(
+				presentation: .init(
+					id: "history-docs",
+					title: "Docs",
+					subtitle: "https://docs.arc.example/start",
+					actionTitle: "Open",
+					symbol: "clock"
+				),
+				intent: .open(URL(string: "https://docs.arc.example/start")!)
+			),
+			.init(
+				presentation: .init(
+					id: "history-title",
+					title: "The Arc of a Release",
+					subtitle: "https://blog.example/post",
+					actionTitle: "Open",
+					symbol: "clock"
+				),
+				intent: .open(URL(string: "https://blog.example/post")!)
+			),
+		]
+		await store.send(.present(.newTab, "", history))
+		await store.send(.ui(.queryChanged("arc")))
+		await store.receive(\.event.suggestionsLoaded)
+		expectNoDifference(store.state.entries.map(\.presentation.id), [
+			"destination", "history-docs", "history-title", "suggestion-arc browser", "suggestion-arcade",
+			"history-search",
+		])
+	}
+
+	@Test(arguments: [
+		("arc", "Arc tab", true),
+		("tab", "Arc tab", true),
+		("rc", "Arc tab", false),
+		("hub", "GitHub", false),
+		("hub", "https://hub.docker.com/", true),
+		("cafe", "Le Café", true),
+	])
+	internal func aWordStart(_ needle: String, _ text: String, _ starts: Bool) {
+		#expect(CommandBarFeature.State.startsAWord(needle, in: text) == starts)
 	}
 
 	@Test

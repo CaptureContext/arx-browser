@@ -179,6 +179,9 @@ internal struct AppMedia {
 				// One page floats at a time, and an automatic entry never replaces it.
 				guard state.pagePictureInPicture == nil else { return .none }
 
+				// The person minimised this page's Page PiP: it stays in its tab until shown again.
+				guard !state.minimizedPagePictureInPicture.contains(id.tabID) else { return .none }
+
 				let open: Action
 				if state.pagePictureInPictureSource(of: id.tabID) != nil {
 					// Its window still shows the tab, minimised, hidden or full screen on another OS

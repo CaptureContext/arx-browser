@@ -61,6 +61,11 @@ public struct LittleArxFeature {
 		/// The window is Page PiP (DEV-1112): the same page, with Page PiP's header and window
 		/// behaviour, until Return to Tab turns it back into Little Arx.
 		public var isPictureInPicture: Bool = false
+
+		/// The window floats over other apps' windows as an overlay, as Little Arx always has, or,
+		/// turned off with Window ▸ Keep Window on Top, is a regular window at the normal level that
+		/// brings Arx forward, joins ⌘` and can take a full-screen Space of its own.
+		public var floatsOnTop: Bool = true
 		public var isClosing: Bool
 		public var closeRequest: CloseRequest?
 
@@ -174,6 +179,9 @@ public struct LittleArxFeature {
 
 			/// Turns the window into Page PiP, or back into Little Arx (DEV-1112).
 			case setPictureInPicture(Bool)
+
+			/// Makes the window an overlay that floats on top, or a regular window.
+			case setFloatsOnTop(Bool)
 
 			/// The launcher's profile picker (DEV-1331): its button or ⌘I opens or closes the list.
 			case profilePickerToggled
@@ -461,6 +469,12 @@ public struct LittleArxFeature {
 			state.error = nil
 			state.isSwitchingProfile = false
 			return .send(.viewer(.show(tab)))
+		}
+
+		Pullback(\.ui.setFloatsOnTop) { state, floatsOnTop in
+			guard !state.isCommandOnly, !state.isClosing, state.peekID == nil else { return .none }
+			state.floatsOnTop = floatsOnTop
+			return .none
 		}
 
 		Pullback(\.ui.setPictureInPicture) { state, isPictureInPicture in

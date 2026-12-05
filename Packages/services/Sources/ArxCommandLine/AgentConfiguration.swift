@@ -10,11 +10,12 @@ internal enum AgentConfiguration {
 		launcher: URL,
 		home: URL
 	) async throws {
-		switch agent {
+		switch agent.kind {
 		case .claude:
+			let environment = AgentSetup.claudeEnvironment(for: agent)
 			// Clears an earlier registration; failing because there is none is expected.
-			_ = try? await runClaude(AgentSetup.claudeRemoveArguments)
-			guard try await runClaude(AgentSetup.claudeAddArguments(command: launcher.path))
+			_ = try? await runClaude(AgentSetup.claudeRemoveArguments, environment: environment)
+			guard try await runClaude(AgentSetup.claudeAddArguments(command: launcher.path, agent: agent), environment: environment)
 			else { throw Failure.claudeRefused }
 
 		case .claudeDesktop, .codex, .cursor:
@@ -40,9 +41,9 @@ internal enum AgentConfiguration {
 		_ agent: AgentSetup.Agent,
 		home: URL
 	) async throws {
-		switch agent {
+		switch agent.kind {
 		case .claude:
-			_ = try? await runClaude(AgentSetup.claudeRemoveArguments)
+			_ = try? await runClaude(AgentSetup.claudeRemoveArguments, environment: AgentSetup.claudeEnvironment(for: agent))
 
 		case .claudeDesktop, .codex, .cursor:
 			try AgentConfigFiles.remove(agent, home: home)
@@ -56,10 +57,14 @@ internal enum AgentConfiguration {
 		}
 	}
 
-	private static func runClaude(_ arguments: [String]) async throws -> Bool {
+	private static func runClaude(
+		_ arguments: [String],
+		environment: [String: String]
+	) async throws -> Bool {
 		try await Subprocess.run(
 			.name("claude"),
 			arguments: .init(arguments),
+			environment: .inherit.updating(.init(uniqueKeysWithValues: environment.map { (Environment.Key(stringLiteral: $0.key), Optional($0.value)) })),
 			output: .discarded,
 			error: .discarded
 		).terminationStatus.isSuccess

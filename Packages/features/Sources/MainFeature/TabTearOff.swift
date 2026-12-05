@@ -61,7 +61,7 @@ internal struct TabTearOff {
 extension MainFeature.State {
 	/// The tab, if it can leave this window for Little Arx: an open tab of an ordinary window, not
 	/// a saved one or a favorite, and not one being closed or moved.
-	internal func tabTearingOff(_ id: BrowserCore.Tab.ID) -> BrowserCore.Tab? {
+	public func tabTearingOff(_ id: BrowserCore.Tab.ID) -> BrowserCore.Tab? {
 		guard
 			!isPrivate,
 			!isClosing,

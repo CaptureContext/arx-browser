@@ -133,6 +133,9 @@ internal struct SplitView {
 				? .none
 				: .send(.viewer(.ui(.focus(paneID))))
 				switch action {
+				case .editAddress:
+					return .concatenate(focus, .send(.panes(.ui(.paneCommand(.address, paneID)))))
+
 				case .copyURL:
 					return .concatenate(focus, .send(.panes(.ui(.paneCommand(.copyURL, paneID)))))
 

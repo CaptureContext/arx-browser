@@ -96,6 +96,10 @@ public struct LittleArxView: View {
 					onCommandHeightChange($0)
 				}
 
+				// At the window's top, whatever its height: the bar opens from its search field,
+				// and a window not yet fitted to it never centres the results in view first.
+				.frame(maxHeight: .infinity, alignment: .top)
+
 			} else {
 				browserBody
 			}
@@ -187,6 +191,7 @@ public struct LittleArxView: View {
 	private var toolbar: some View {
 		LittleWindowHeader(
 			leading: .windowControls,
+			keepOnTop: .init(isOn: store.floatsOnTop) { store.send(.ui(.setFloatsOnTop(!store.floatsOnTop))) },
 			url: store.viewer.navigation.url,
 			isLoading: store.viewer.navigation.isLoading,
 			history: .back(store.viewer.navigation.canGoBack ? { store.send(.dispatchCommand(.goBack)) } : nil),

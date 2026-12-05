@@ -4,22 +4,31 @@ import BrowserCore
 import SwiftUI
 import _ComposableArchitecture
 
-/// "Thinking…", or the retry under way, under the reply a turn is writing.
+/// The in-progress orb and "Thinking…", or the retry under way, under the reply a turn is
+/// writing. The orb changes with the turn's step (``ChatOrbDesign``) and the label shimmers.
 internal struct ChatProgress: View {
 	internal let turn: ChatTurn
+	internal let reply: AgentMessage?
 
-	internal init(turn: ChatTurn) {
+	internal init(
+		turn: ChatTurn,
+		reply: AgentMessage?
+	) {
 		self.turn = turn
+		self.reply = reply
 	}
 
 	internal var body: some View {
 		HStack(spacing: 6) {
-			ProgressView().controlSize(.mini)
-			if let retry = turn.retry {
-				Text(localized: .appUI.chat.retrying(retry.attempt, retry.maxAttempts))
-			} else {
-				Text(localized: .appUI.chat.thinking)
+			ChatOrb(design: ChatOrbDesign(turn: turn, reply: reply), size: ChatMetrics.progressOrb)
+			Group {
+				if let retry = turn.retry {
+					Text(localized: .appUI.chat.retrying(retry.attempt, retry.maxAttempts))
+				} else {
+					Text(localized: .appUI.chat.thinking)
+				}
 			}
+			.chatShimmer()
 		}
 		.font(.system(size: 11))
 		.foregroundStyle(.secondary)

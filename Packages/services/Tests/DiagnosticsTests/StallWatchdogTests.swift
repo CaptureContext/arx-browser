@@ -97,8 +97,11 @@ internal struct StallWatchdogTests {
 			// The next pass begins first, so the long one is measured, then the run ends.
 			DispatchQueue.global().asyncAfter(deadline: .now() + 0.05) { watchdog?.stop() }
 		}
-		try await Task.sleep(for: .seconds(0.45))
 
+		// A busy machine, such as CI's, reports it later than an idle one.
+		for _ in 0 ..< 60 where exitCode.withLock({ $0 }) == nil {
+			try await Task.sleep(for: .milliseconds(50))
+		}
 		#expect(exitCode.withLock { $0 } == StallWatchdog.strictExitCode)
 	}
 

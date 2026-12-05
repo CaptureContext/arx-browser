@@ -178,7 +178,7 @@ internal struct SidebarRowMotionTests {
 	.enabled(if: !NSScreen.screens.isEmpty, "Needs a window server to lay out views")
 )
 internal struct SidebarRowMotionHostedTests {
-	@Test
+	@Test(.enabled(if: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, "Reduce Motion stills the motion this checks"))
 	internal func aTabOpenedAfterTheSidebarSettledSprings() {
 		let host = MotionHost(tabs: 3)
 		defer { host.close() }
@@ -188,7 +188,7 @@ internal struct SidebarRowMotionHostedTests {
 		#expect(decisions == [.spring])
 	}
 
-	@Test
+	@Test(.enabled(if: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, "Reduce Motion stills the motion this checks"))
 	internal func closingAndPinningTabsSpring() {
 		let host = MotionHost(tabs: 3)
 		defer { host.close() }
@@ -231,7 +231,7 @@ internal struct SidebarRowMotionHostedTests {
 		#expect(host.recording { $0.tabs.removeFirst() } == [.inherit])
 	}
 
-	@Test
+	@Test(.enabled(if: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, "Reduce Motion stills the motion this checks"))
 	internal func favoritesOfAnotherProfileChangeAtOnce() {
 		let host = MotionHost(tabs: 1, favorites: 2)
 		defer { host.close() }

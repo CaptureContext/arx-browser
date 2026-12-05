@@ -7,6 +7,8 @@ import Testing
 internal struct ArxCommandLineTests {
 	@Test(arguments: [
 		["setup", "bogus"],
+		["setup", "cursor@work"],
+		["setup", "claude@"],
 		["remove", "bogus"],
 		["status", "--bogus"],
 		["mcp", "--client", "bogus"],
@@ -30,8 +32,10 @@ internal struct ArxCommandLineTests {
 	@Test
 	internal func aTargetIsParsedAndCanBeLeftOut() throws {
 		let named = try #require(try ArxCommand.parseAsRoot(["setup", "command"]) as? SetupCommand)
-		#expect(named.target == .command)
-		#expect(named.target?.agent == nil)
+		#expect(named.target?.text == "command")
+
+		let workspace = try #require(try ArxCommand.parseAsRoot(["setup", "claude@work"]) as? SetupCommand)
+		#expect(workspace.target?.text == "claude@work")
 
 		let open = try #require(try ArxCommand.parseAsRoot(["remove"]) as? RemoveCommand)
 		#expect(open.target == nil)

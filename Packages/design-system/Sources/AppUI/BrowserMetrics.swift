@@ -5,8 +5,33 @@ import SwiftUI
 public enum BrowserMetrics {
 	/// The Library button's download ring (DEV-1391).
 	public enum DownloadIndicator {
-		public static let diameter: CGFloat = 22
-		public static let lineWidth: CGFloat = 1.75
+		/// The water's tile, where the Library button's icon sits while downloads run.
+		public static let tileSize: CGFloat = 24
+		public static let tileCornerRadius: CGFloat = 7
+		public static let symbolSize: CGFloat = 14
+		public static let waveAmplitude: CGFloat = 1.1
+		public static let wavelength: CGFloat = 30
+		public static let bubbleCount: Int = 3
+
+		/// A transfer that just started still shows a little water.
+		public static let minimumLevel: Double = 0.08
+
+		/// Where the water rests while no running transfer knows its size.
+		public static let unknownLevel: Double = 0.15
+
+		/// How long a finish takes to fill the tile before its check shows: a file that arrived at
+		/// once fills from empty in about this long.
+		public static let fillDuration: Duration = .milliseconds(700)
+
+		/// How long the full tile and its check stay before the Library's icon comes back.
+		public static let checkDuration: Duration = .milliseconds(1200)
+		public static let liftScale: CGFloat = 1.15
+		public static let liftOffset: CGFloat = 2
+
+		/// A running download's row: its file icon shrinks into a ring of its progress.
+		public static let ringDiameter: CGFloat = 24
+		public static let ringLineWidth: CGFloat = 2
+		public static let ringIconSize: CGFloat = 15
 		public static let trackOpacity: Double = 0.25
 
 		/// A transfer that just started still shows a sliver.
@@ -14,10 +39,13 @@ public enum BrowserMetrics {
 
 		/// How long the ring takes to catch up with new progress, so it moves continuously.
 		public static let progressEase: Double = 0.35
-		public static let liftScale: CGFloat = 1.15
-		public static let liftOffset: CGFloat = 2
-		public static let checkSize: CGFloat = 11
-		public static let checkDuration: Duration = .milliseconds(1200)
+
+		/// The pause or check on a row's ring.
+		public static let badgeSize: CGFloat = 11
+		public static let badgeSymbolSize: CGFloat = 6
+
+		/// How long a finished row keeps its full ring and check.
+		public static let rowDoneDuration: Duration = .milliseconds(1800)
 	}
 
 	/// Page PiP's header, which floats over the page while the pointer is over the window and
@@ -153,7 +181,7 @@ public enum BrowserMetrics {
 		public static let rowHorizontalPadding: CGFloat = 10
 		public static let iconWidth: CGFloat = 20
 		public static let iconSpacing: CGFloat = 12
-		public static let symbolSize: CGFloat = 15
+		public static let symbolSize: CGFloat = 14
 		public static let dividerSpacing: CGFloat = 6
 	}
 
@@ -543,11 +571,17 @@ public enum BrowserMetrics {
 		public static let rowSpacing: CGFloat = 2
 		public static let resultsPadding: CGFloat = 8
 
-		/// Above the palette's first row, below the divider.
+		/// Above the palette's first row, below the divider, while the input and the results share
+		/// one panel. Split, the results' panel is inset as much at its top as at its bottom.
 		public static let resultsTopPadding: CGFloat = 16
+
+		/// Between the input's panel and the results' (4 Dec): the palette and the launcher draw
+		/// them as two surfaces, each in its own bezel, instead of one panel with a divider.
+		public static let splitSpacing: CGFloat = 8
 		public static let rowHorizontalPadding: CGFloat = 10
 
-		/// Under the divider, so the palette is 476 points tall with its content inset.
+		/// The results' most, so the palette is 476 points tall with its content inset while it's
+		/// one panel, and 491 split.
 		public static let maximumResultsHeight: CGFloat = 407
 		public static let borderWidth: CGFloat = 1
 		public static let shadow: BrowserShadow = .init(opacity: 0.40, radius: 30, y: 12)
@@ -791,9 +825,13 @@ public enum BrowserMetrics {
 			/// The compact Runway, which has no panel.
 			public static let compactWidth: CGFloat = 240
 
-			/// The regular panel's corner radius and padding, and the gap between its parts.
-			public static let panelCornerRadius: CGFloat = FloatingPanel.cornerRadius
+			/// The regular panel's padding, and the gap between its parts.
 			public static let panelPadding: CGFloat = 8
+
+			/// The regular panel's corners: concentric with Close and the search field, the raised
+			/// controls `panelPadding` in from its edge, since they rounded to 0.375 of their height
+			/// (4 Dec). The floating panels' 16 points sat tighter than the controls inside them.
+			public static let panelCornerRadius: CGFloat = ArxRaisedShape.cornerRadius(forSide: controlHeight) + panelPadding
 			public static let spacing: CGFloat = 8
 
 			/// The search field and Close, as a header bar's raised controls.

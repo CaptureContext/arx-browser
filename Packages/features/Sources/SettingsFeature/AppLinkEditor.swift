@@ -18,6 +18,10 @@ public struct AppLinkEditor: Equatable, Sendable {
 	/// Installed apps that declare schemes, for the picker (DEV-862). Nil until looked up.
 	public var installedApplications: [AppLinkApplicationChoice]?
 
+	/// fxclaude and fxcodex, when found on this Mac. A Claude or Codex handler offers the one
+	/// missing (DEV-1450). Nil until looked up, which offers nothing.
+	public var installedFxTools: Set<FxTool>?
+
 	/// The apps macOS registers for each scheme a row shows, default first.
 	public var registeredApplications: [String: [AppLinkApplicationChoice]]
 
@@ -38,6 +42,7 @@ public struct AppLinkEditor: Equatable, Sendable {
 		self.tests = tests
 		self.draft = draft
 		self.installedApplications = installedApplications
+		self.installedFxTools = nil
 		self.registeredApplications = registeredApplications
 		self.chosenApplications = chosenApplications
 	}
@@ -210,7 +215,7 @@ public struct AppLinkEditor: Equatable, Sendable {
 
 		/// A row shows `scheme`: the picker lists the apps macOS registers for it.
 		case schemeShown(String)
-		case installedApplicationsLoaded([AppLinkApplicationChoice])
+		case installedApplicationsLoaded([AppLinkApplicationChoice], fxTools: Set<FxTool>)
 
 		/// An app from the picker for the handler as the row shows it (the draft too), with the
 		/// scheme picked from its menu. Nil is System Default.
@@ -339,12 +344,16 @@ internal struct SettingsAppLinks {
 		Pullback(\.ui.appLinks.appeared) { state in
 			guard state.appLinks.installedApplications == nil else { return .none }
 			return .run { [appLinks] send in
-				await send(.ui(.appLinks(.installedApplicationsLoaded(appLinks.installedApplications()))))
+				let choices = await appLinks.installedApplications()
+				let fxTools = await appLinks.installedFxTools()
+				await send(.ui(.appLinks(.installedApplicationsLoaded(choices, fxTools: fxTools))))
 			}
 		}
 
-		Pullback(\.ui.appLinks.installedApplicationsLoaded) { state, choices in
+		Pullback(\.ui.appLinks.installedApplicationsLoaded) { state, value in
+			let (choices, fxTools) = value
 			state.appLinks.installedApplications = choices
+			state.appLinks.installedFxTools = fxTools
 			return .none
 		}
 
