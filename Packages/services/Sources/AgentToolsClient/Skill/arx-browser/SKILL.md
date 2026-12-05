@@ -1,6 +1,6 @@
 ---
 name: arx-browser
-version: 27
+version: 28
 description: Arx is the user's Chromium browser on this Mac, reached through the `arx` MCP server (tools named browser_*). Use it to read, search, screenshot or act on pages the user granted, to organize their tabs, folders, spaces and profiles, and to read or change Arx settings. Read this before the first browser_* call. It covers the inventory → snapshot → act loop, grants and approvals, error recovery, and handing sign-ins to the user.
 ---
 
@@ -31,7 +31,7 @@ Every change names exactly what it acts on, as of the moment you looked. That is
 | How it looks | `browser_capture` (`scale`, `jpeg`, `region` or `element` to shrink it) | Large. Use only when layout or images matter. |
 | A PDF the tab shows | `browser_pdf` `action: "text"` | Chunks with `cursor`. |
 
-All of them read an already loaded `http(s)` tab. `load: true` (inspect, read) loads a saved, unloaded tab in the background first. `offscreen: true` (capture) shots a loaded background tab without showing it. None of them focuses, scrolls or navigates.
+All of them read an already loaded `http(s)` tab. `load: true` (inspect, read) loads a saved, unloaded tab in the background first. `offscreen: true` (capture) shots a loaded background tab without showing it, and a tab with a `viewport` (see Pages with no window) needs none. None of them focuses, scrolls or navigates.
 
 ### Acting
 
@@ -93,6 +93,17 @@ Arx shows most pages in Chromium and the sites on Settings › Advanced › WebK
 - PDFs and `browser_capture` of the whole page answer `unsupported`. A capture shows what the tab's view shows; protected video is black in it.
 - `browser_evaluate` and `browser_logs` answer `unsupported`: a script there could read cookies and password fields, which Arx's developer world on Chromium hides.
 - A site can behave differently in the two engines. If it works better in the other one, or you need to check it in both (a front-end change, say), `setPageEngine` moves it, with the user's approval, and moves it back the same way.
+
+## Pages with no window
+
+A tab can render with no window at a size and pixel density you choose, to see a site as a phone or a large screen shows it without touching the user's windows, in a headless run too. `browser_tabs` `openTab` with `viewport` opens one; `setViewport` gives a loaded tab that isn't shown one, or ends it with `viewport: null`. Both are changes, asked under the user's approval policy like any other.
+
+- `viewport` is `{width, height, scale, mobile, visibility}`: `width` and `height` in CSS pixels (100 to 3840), `scale` the pixels per CSS pixel (0.5 to 4, default 1), `mobile: true` to lay the page out as a phone (its meta viewport applies and touch is reported), and `visibility` `hidden` (default: timers and animations throttle as in a background tab) or `visible` (they run as on screen). A phone: `{width: 390, height: 844, scale: 3, mobile: true}`.
+- `openTab` with `viewport` never takes `focus` or `route`. The result's `viewport` is what the engine applied; the inventory lists a tab's `viewport` while it lasts, with `input` `native` (real input events) or `script` (Arx's script sends them, as on any WebKit page).
+- Showing the tab in a window ends its viewport: the window decides the size again. A tab shown now answers `setViewport` with `notInteractable`. A profile has at most 8 viewports at once (`limitExceeded`), and an Arx whose engine can't do it answers `unsupported`.
+- `browser_capture` of such a tab needs no `offscreen`, and its pixels come at the viewport's scale: a 390 by 844 viewport at scale 3 captures 1170 by 2532.
+- `browser_capture` `mode: "region"` takes `pageRegion` instead of `region`: `{x, y, width, height}` in CSS pixels from the document's top-left corner, so a part below the fold comes without scrolling (sides up to 8192). It works on any Chromium tab; on a WebKit tab only with a viewport and a region no larger than it, and Arx scrolls the page there and back.
+- On a WebKit page `mobile` and `visible` answer `unsupported`, and the page keeps the Mac's `devicePixelRatio`; only its captures come at the viewport's scale.
 
 ## Background tabs can be frozen
 

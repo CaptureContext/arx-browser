@@ -58,6 +58,7 @@ extension AutomationTools {
 				[
 					.openTab, .selectTab, .navigate, .reload, .back, .forward, .stop, .closeTab, .pinTab, .unpinTab,
 					.moveTab, .addFavorite, .removeFavorite, .updateSavedURL, .removeSavedEntry, .setPageEngine,
+					.setViewport,
 				]
 
 			case .folders:
@@ -152,7 +153,15 @@ extension AutomationTools {
 				setPageEngine (browser admin class) targets a loaded tab and takes engine webKit or chromium: it puts \
 				the tab's site on Settings › Advanced › WebKit's list or takes it off, as the site menu's Open in \
 				WebKit does, and reloads the tab's page in that engine (alreadyCommitted when it's there already). \
-				WebKit takes https sites and this Mac's own addresses; inventory's engine says where each tab is.
+				WebKit takes https sites and this Mac's own addresses; inventory's engine says where each tab is. \
+				openTab with viewport ({width, height, scale, mobile, visibility}, never with focus or route) opens a \
+				page that renders with no window at that size and pixel density, as on a phone: 390 by 844 at scale 3. \
+				setViewport targets a loaded tab that isn't shown and takes viewport, or viewport null to end it. \
+				Showing the tab ends its viewport, inventory lists a tab's viewport while it lasts with input native \
+				or script (a WebKit page's events come from Arx's script), and a profile has at most \
+				\(PageViewport.maximumPerProfile) at once (limitExceeded). A shown tab reports notInteractable; an \
+				engine without viewports unsupported. WebKit pages take neither mobile nor visible, and keep the Mac's \
+				devicePixelRatio while their captures come at the viewport's scale.
 				"""
 
 			case .folders:
@@ -277,6 +286,7 @@ extension AutomationTools {
 					"enum": .array(["webKit", "chromium"].map(Value.string)),
 					"description": .string("setPageEngine only: the engine the tab's site opens in."),
 				])
+				properties["viewport"] = AutomationTools.viewportSchema
 
 			case .folders:
 				properties["name"] = AutomationTools.string(maximum: 256)

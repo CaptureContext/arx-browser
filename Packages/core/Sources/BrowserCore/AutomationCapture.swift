@@ -5,7 +5,13 @@ public struct AutomationCaptureRequest: Codable, Equatable, Sendable {
 	public var targetID: UUID
 	public var expectedRevision: String
 	public var mode: Mode
+
+	/// For `.region`: top-left viewport points. Exactly one of `region` and `pageRegion`.
 	public var region: PageCaptureRegion?
+
+	/// For `.region`: CSS pixels from the document's top-left corner, drawn beyond the viewport
+	/// if it reaches past it, without scrolling the page Chromium shows (DEV-866).
+	public var pageRegion: PageCaptureRegion?
 
 	/// Downscales the captured pixels; 1 keeps them as they are.
 	public var scale: Double
@@ -34,7 +40,8 @@ public struct AutomationCaptureRequest: Codable, Equatable, Sendable {
 		quality: Double? = nil,
 		element: Element? = nil,
 		offscreen: Bool = false,
-		save: Bool = false
+		save: Bool = false,
+		pageRegion: PageCaptureRegion? = nil
 	) {
 		self.targetID = targetID
 		self.expectedRevision = expectedRevision
@@ -46,6 +53,7 @@ public struct AutomationCaptureRequest: Codable, Equatable, Sendable {
 		self.element = element
 		self.offscreen = offscreen
 		self.save = save
+		self.pageRegion = pageRegion
 	}
 
 	public init(from decoder: any Decoder) throws {
@@ -60,7 +68,12 @@ public struct AutomationCaptureRequest: Codable, Equatable, Sendable {
 		self.element = try container.decodeIfPresent(Element.self, forKey: .element)
 		self.offscreen = try container.decodeIfPresent(Bool.self, forKey: .offscreen) ?? false
 		self.save = try container.decodeIfPresent(Bool.self, forKey: .save) ?? false
+		self.pageRegion = try container.decodeIfPresent(PageCaptureRegion.self, forKey: .pageRegion)
 	}
+
+	/// The largest side of a page region, and how far into a document one reaches, in CSS pixels.
+	public static let maximumPageRegionSide: Double = 8_192
+	public static let maximumPageRegionExtent: Double = 1_000_000
 
 	/// Whether the native frame is delivered unchanged.
 	public var keepsNativeEncoding: Bool { scale == 1 && format == .png }
@@ -70,7 +83,8 @@ public struct AutomationCaptureRequest: Codable, Equatable, Sendable {
 		guard
 			expectedRevision.utf8.count == 64,
 			expectedRevision.allSatisfy(\.isHexDigit),
-			(mode == .region) == (region != nil),
+			(mode == .region) == (region != nil || pageRegion != nil),
+			region == nil || pageRegion == nil,
 			(mode == .element) == (element != nil),
 			element.map({ !$0.snapshotID.isEmpty && $0.snapshotID.utf8.count <= 128 }) ?? true,
 			element.map({ !$0.reference.isEmpty && $0.reference.utf8.count <= 128 }) ?? true,
@@ -96,6 +110,22 @@ public struct AutomationCaptureRequest: Codable, Equatable, Sendable {
 				region.y + region.height > region.y,
 				region.x + region.width <= 8_192,
 				region.y + region.height <= 8_192
+			else { throw AutomationFailure.invalidRequest }
+		}
+		if let pageRegion {
+			guard
+				pageRegion.x.isFinite,
+				pageRegion.y.isFinite,
+				pageRegion.width.isFinite,
+				pageRegion.height.isFinite,
+				pageRegion.x >= 0,
+				pageRegion.y >= 0,
+				pageRegion.width > 0,
+				pageRegion.height > 0,
+				pageRegion.width <= Self.maximumPageRegionSide,
+				pageRegion.height <= Self.maximumPageRegionSide,
+				pageRegion.x + pageRegion.width <= Self.maximumPageRegionExtent,
+				pageRegion.y + pageRegion.height <= Self.maximumPageRegionExtent
 			else { throw AutomationFailure.invalidRequest }
 		}
 	}
@@ -302,6 +332,20 @@ extension AutomationCaptureResult {
 			&& !fileName.contains(":")
 			&& fileName != "."
 			&& fileName != ".."
+		}
+	}
+}
+
+extension PageViewportFailure {
+	/// How an agent hears of a viewport the engine refused (DEV-866).
+	public var automationFailure: AutomationFailure {
+		switch self {
+		case .invalidViewport: .invalidRequest
+		case .pageIsShown: .notInteractable
+		case .limitReached: .limitExceeded
+		case .devToolsOpen: .busy
+		case .notLoaded: .notLoaded
+		case .unavailable: .unsupported
 		}
 	}
 }

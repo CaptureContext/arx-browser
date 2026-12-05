@@ -469,6 +469,10 @@ public struct AutomationCommand: Codable, Equatable, Sendable {
 	/// WebKit sets it.
 	public var engine: PageEngine?
 
+	/// `openTab`: the size and pixel density the new tab's page renders at with no window
+	/// (DEV-866). `setViewport`: the tab's new viewport, or `nil` to end it.
+	public var viewport: PageViewport?
+
 	public init(
 		operationID: UUID,
 		action: Action,
@@ -490,7 +494,8 @@ public struct AutomationCommand: Codable, Equatable, Sendable {
 		splitTabs: [AutomationSplitTab]? = nil,
 		orientation: BrowserSpacePresentation.Orientation? = nil,
 		windowID: UUID? = nil,
-		engine: PageEngine? = nil
+		engine: PageEngine? = nil,
+		viewport: PageViewport? = nil
 	) {
 		self.operationID = operationID
 		self.action = action
@@ -513,6 +518,7 @@ public struct AutomationCommand: Codable, Equatable, Sendable {
 		self.orientation = orientation
 		self.windowID = windowID
 		self.engine = engine
+		self.viewport = viewport
 	}
 
 	public func validate() throws {
@@ -563,6 +569,21 @@ public struct AutomationCommand: Codable, Equatable, Sendable {
 		if orientation != nil, action != .openSplit || splitTabs == nil { throw AutomationFailure.invalidRequest }
 		if (engine != nil) != (action == .setPageEngine) { throw AutomationFailure.invalidRequest }
 		if action == .setPageEngine, url != nil || name != nil || destinationID != nil {
+			throw AutomationFailure.invalidRequest
+		}
+
+		// A viewport is for a page nobody looks at: a focused tab would show in a window and
+		// take the window's size instead (DEV-866).
+		if let viewport {
+			guard action == .openTab || action == .setViewport, !focus, !route
+			else { throw AutomationFailure.invalidRequest }
+			do {
+				try viewport.validate()
+			} catch {
+				throw AutomationFailure.invalidRequest
+			}
+		}
+		if action == .setViewport, url != nil || name != nil || destinationID != nil || focus {
 			throw AutomationFailure.invalidRequest
 		}
 		let setsAppearance = action == .setSpaceAppearance || action == .setProfileAppearance
@@ -650,6 +671,10 @@ public struct AutomationCommand: Codable, Equatable, Sendable {
 		/// WebKit's list or taking it off, and shows the tab's page in that engine, as the site
 		/// menu's Open in WebKit does. Needs `engine`.
 		case setPageEngine
+
+		/// Gives a loaded tab that isn't shown a `viewport`, the size and pixel density its page
+		/// renders at with no window, or with none ends it (DEV-866). Showing the tab ends it too.
+		case setViewport
 		case closeTab
 		case pinTab
 		case unpinTab
@@ -814,6 +839,10 @@ public struct AutomationInventoryItem: Codable, Equatable, Identifiable, Sendabl
 	/// WebKit's list and `chromium` otherwise (DEV-877).
 	public var engine: PageEngine?
 
+	/// Tabs whose page renders with no window at a size of its own: that viewport, and how input
+	/// reaches the page (DEV-866). Absent for every other tab.
+	public var viewport: PageViewportState?
+
 	public init(
 		id: UUID,
 		kind: Kind,
@@ -929,13 +958,18 @@ public struct AutomationCommandResult: Codable, Equatable, Sendable {
 	public var presentation: AutomationPresentation?
 	public var route: AutomationRoute?
 
+	/// `openTab` with a viewport and `setViewport`: the viewport as the engine applied it, absent
+	/// once `setViewport` ended it (DEV-866).
+	public var viewport: PageViewportState?
+
 	public init(
 		operationID: UUID,
 		status: Status,
 		targetID: UUID? = nil,
 		item: AutomationInventoryItem? = nil,
 		presentation: AutomationPresentation? = nil,
-		route: AutomationRoute? = nil
+		route: AutomationRoute? = nil,
+		viewport: PageViewportState? = nil
 	) {
 		self.operationID = operationID
 		self.status = status
@@ -943,6 +977,7 @@ public struct AutomationCommandResult: Codable, Equatable, Sendable {
 		self.item = item
 		self.presentation = presentation
 		self.route = route
+		self.viewport = viewport
 	}
 
 	public enum Status: String, Codable, Sendable {

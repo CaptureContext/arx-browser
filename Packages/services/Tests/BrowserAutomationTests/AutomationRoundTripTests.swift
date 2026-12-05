@@ -23,6 +23,7 @@ internal struct AutomationRoundTripTests {
 				arguments["name"] = .string("Name")
 			case .setSpaceTheme: arguments["theme"] = .string("dark")
 			case .setPageEngine: arguments["engine"] = .string("webKit")
+			case .setViewport: arguments["viewport"] = .null
 			case .setSpaceAppearance, .setProfileAppearance: arguments["appearance"] = .object(["tintHue": .int(120)])
 			case .moveFolder, .moveTab, .pinTab, .unpinTab, .removeFavorite:
 				arguments["destinationID"] = .string(UUID().uuidString)

@@ -644,7 +644,7 @@ public enum AutomationTools {
 					"operationID", "action", "targetID", "expectedRevision",
 					"destinationID", "destinationRevision", "url", "name", "focus", "route",
 					"sourceTabID", "sourceRevision", "presentationID", "presentationRevision", "icon", "theme",
-					"appearance", "clearAppearance", "splitTabs", "orientation", "windowID", "engine",
+					"appearance", "clearAppearance", "splitTabs", "orientation", "windowID", "engine", "viewport",
 				]),
 				let operationID = try optionalString("operationID", in: arguments, maximum: 36)
 					.flatMap(UUID.init(uuidString:)),
@@ -737,7 +737,8 @@ public enum AutomationTools {
 				splitTabs: try splitTabs(arguments),
 				orientation: try splitOrientation(arguments),
 				windowID: try optionalUUID("windowID", in: arguments),
-				engine: try pageEngine(arguments)
+				engine: try pageEngine(arguments),
+				viewport: try viewport(arguments, action: action)
 			)
 			try command.validate()
 
@@ -982,6 +983,11 @@ public enum AutomationTools {
 			mode element crops to the bounds a reference had in this connection's snapshot read with bounds:true \
 			(snapshotID and reference), clamped to the viewport; the bounds are historical, so scroll first if needed. \
 			Region coordinates are top-left viewport points; fullDocument captures the current laid-out extent without scrolling. \
+			mode region takes pageRegion instead of region for CSS pixels from the document's top-left corner: \
+			the engine draws it beyond the viewport, below the fold included, without scrolling (Chromium; a WebKit \
+			page only with a viewport, whose region must fit the viewport, and Arx scrolls it there and back). \
+			A tab opened or given a viewport (browser_tabs openTab or setViewport) renders with no window at that \
+			size and scale; its captures need no offscreen and come at the viewport's scale. \
 			Returns one PNG or JPEG image (at most 4 MiB encoded), its pixel dimensions, \
 			document identity, the captured inventory revision, navigation epochs and a unique capture ID. \
 			scale (0.1 to 1, default 1) downscales the pixels; format jpeg with quality (0 to 1, default 0.8) \
@@ -1039,6 +1045,7 @@ public enum AutomationTools {
 					"reference": string(maximum: 128),
 					"offscreen": .object(["type": .string("boolean")]),
 					"save": .object(["type": .string("boolean")]),
+					"pageRegion": pageRegionSchema,
 				],
 				required: ["targetID", "expectedRevision", "mode"]
 			),
@@ -1054,7 +1061,7 @@ public enum AutomationTools {
 		guard
 			Set(arguments.keys).isSubset(of: [
 				"targetID", "expectedRevision", "mode", "region", "scale", "format", "quality",
-				"snapshotID", "reference", "offscreen", "save",
+				"snapshotID", "reference", "offscreen", "save", "pageRegion",
 			]),
 			let targetID = try optionalString("targetID", in: arguments, maximum: 36).flatMap(UUID.init(uuidString:)),
 			let revision = try optionalString("expectedRevision", in: arguments, maximum: 64),
@@ -1062,22 +1069,8 @@ public enum AutomationTools {
 				.flatMap(AutomationCaptureRequest.Mode.init(rawValue:))
 		else { throw AutomationFailure.invalidRequest }
 
-		let region: PageCaptureRegion?
-		if let value = arguments["region"] {
-			guard
-				case let .object(values) = value,
-				Set(values.keys) == ["x", "y", "width", "height"],
-				let x = number(values["x"]),
-				let y = number(values["y"]),
-				let width = number(values["width"]),
-				let height = number(values["height"])
-			else { throw AutomationFailure.invalidRequest }
-
-			region = .init(x: x, y: y, width: width, height: height)
-
-		} else {
-			region = nil
-		}
+		let region = try arguments["region"].map(captureRegion)
+		let pageRegion = try arguments["pageRegion"].map(captureRegion)
 
 		let scale: Double
 		if let value = arguments["scale"] {
@@ -1123,7 +1116,8 @@ public enum AutomationTools {
 			quality: quality,
 			element: element,
 			offscreen: try boolean("offscreen", in: arguments),
-			save: try boolean("save", in: arguments)
+			save: try boolean("save", in: arguments),
+			pageRegion: pageRegion
 		)
 		try request.validate()
 		return request

@@ -232,7 +232,8 @@ extension AutomationTools {
 		Acts on targetID at its current revision, with a fresh operationID UUID. openTab targets a space and \
 		needs url (focus:true shows it; route:true applies Air Traffic Control). selectTab, navigate (url), \
 		reload, back, forward, stop and closeTab (destructive) target a tab; pinTab, unpinTab and moveTab also \
-		take destinationID and destinationRevision. Arx may ask the user first. Results say accepted or committed, \
+		take destinationID and destinationRevision. openTab or setViewport with viewport {width, height, scale} \
+		renders a page with no window at that size. Arx may ask the user first. Results say accepted or committed, \
 		not page completion; never retry after a disconnect.
 		""",
 		"browser_inspect": """

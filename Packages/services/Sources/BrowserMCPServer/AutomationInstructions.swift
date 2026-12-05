@@ -21,9 +21,9 @@ extension AutomationTools {
 	instead of polling. Chromium freezes \
 	background tabs beyond the five most recently shown or opened; reads, captures, \
 	scripts and browser_wait don't wake them, so selectTab a page to wait for it to change. An answer's \
-	siteSkill names the site's skill: read it before acting there. A \
-	tab's engine is chromium or webKit: page tools work on both (WebKit limits: \
-	the skill); browser_tabs setPageEngine moves a site between them.
+	siteSkill names the site's skill: read it before acting there. Tabs are \
+	chromium or webKit, both with page tools (limits: the skill; setPageEngine moves a site). \
+	openTab or setViewport with viewport renders a tab windowless.
 
 	Results: committed is done; acceptedLoading, navigation started: re-read the inventory before \
 	browser_wait; dispatched, the page got the input: look at what it did; possiblyDispatched, it may \
