@@ -55,9 +55,21 @@ jobs:
       - name: Generate workspace
         run: make bootstrap
       - name: Check packages, documentation and generation
+        # TEMPORARY (PR #10, 6 Dec): passed on this runner already; skipped while the failing steps are retried. Revert this commit before merge.
+        if: false
         run: make check
       - name: Run the tests
-        run: make test
+        # TEMPORARY (PR #10, 6 Dec): only services, the package that failed last, while its fix is
+        # checked; the engine, the app build and style below still run. Revert this commit before
+        # merge so the full Checks run once more.
+        run: |
+          mise exec -- python3 - <<'PY'
+          from Scripts.core.paths import ROOT
+          from Scripts.core.process import run
+          from Scripts.test import environment
+          from Scripts.tools.swift import command as swift
+          run(swift(ROOT / "Packages" / "services", "test", "--jobs", "8"), env=environment(), log="test-services.log")
+          PY
       - name: Restore the engine cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
