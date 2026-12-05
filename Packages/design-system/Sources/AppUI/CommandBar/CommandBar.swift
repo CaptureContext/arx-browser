@@ -319,6 +319,14 @@ public struct CommandBar: View {
 	@Environment(\.commandBarIsStatic)
 	private var isStatic
 
+	@Environment(\.commandBarEntrance)
+	private var entrance
+
+	/// Whether the bar has been on screen for a frame, so its results panel can come out from
+	/// under the field's (`CommandBarEntrance.revealed`).
+	@SwiftUI.State
+	private var hasAppeared: Bool = false
+
 	@Environment(\.colorSchemeContrast)
 	private var contrast
 
@@ -511,6 +519,33 @@ public struct CommandBar: View {
 
 	private var hasLowerContent: Bool { showsResults || profilePicker != nil }
 
+	/// The split bar's results panel: there's something under the field, and the entrance lets
+	/// it out. It shows at once with `.immediate`, after the field's first frame with
+	/// `.revealed`, and goes back under the field while `.closing`.
+	private var showsLowerPanel: Bool {
+		guard hasLowerContent else { return false }
+		switch entrance {
+		case .immediate: return true
+		case .revealed: return hasAppeared
+		case .closing: return false
+		}
+	}
+
+	private var lowerPanelAnimation: Animation? {
+		guard entrance != .immediate else { return nil }
+		return entrance == .closing
+		? CommandBarEntrance.retractAnimation
+		: CommandBarEntrance.revealAnimation(reduceMotion: reduceMotion)
+	}
+
+	/// From under the field's panel: its top starts at the field's top, behind it, and it fades in
+	/// as it slides down to its place; back the same way. Under Reduce Motion it only fades.
+	private func lowerPanelTransition(spacing: CGFloat) -> AnyTransition {
+		guard !reduceMotion else { return .opacity }
+		let inputPanel = style.inputHeight + 2 * style.contentInset
+		return .offset(y: -(inputPanel + spacing)).combined(with: .opacity)
+	}
+
 	/// Inside the bezel's band and its rounded corners: a scrolled row, its highlight and its icon
 	/// stop at the bezel instead of drawing over it.
 	private func insideBezel(_ content: some View) -> some View {
@@ -567,10 +602,21 @@ public struct CommandBar: View {
 	private var panel: some View {
 		if let splitSpacing = style.splitSpacing {
 			VStack(spacing: splitSpacing) {
+				// Over the results panel, which slides out from under it and back.
 				surface(insideBezel(inputRow), floats: false)
-				if hasLowerContent {
+					.zIndex(1)
+				if showsLowerPanel {
 					surface(insideBezel(lowerContent), floats: true)
+						.transition(lowerPanelTransition(spacing: splitSpacing))
 				}
+			}
+			.animation(lowerPanelAnimation, value: showsLowerPanel)
+			.allowsHitTesting(entrance != .closing)
+			.task(id: entrance) {
+				// A frame with the field alone first, so the results come out of it (5 Dec).
+				guard entrance == .revealed, !hasAppeared else { return }
+				try? await Task.sleep(for: CommandBarEntrance.revealDelay)
+				hasAppeared = true
 			}
 		} else {
 			surface(
@@ -881,7 +927,54 @@ public struct CommandBar: View {
 	}
 }
 
+/// How a split command bar's results panel comes and goes (5 Dec): the bar appears from its
+/// search field, and the results panel comes out from under it; closing runs the other way, the
+/// results going back under the field before the host fades the field out.
+public enum CommandBarEntrance: Hashable, Sendable {
+	/// Everything at once: demos, snapshots, tests, and any host that doesn't animate.
+	case immediate
+
+	/// The field's panel first, then the results panel out from under it.
+	case revealed
+
+	/// The results panel back under the field's, which takes no clicks; the host removes the bar
+	/// once `retractDuration` has passed, fading it over `fadeDuration`.
+	case closing
+
+	/// The field's panel shows alone for this long before the results come out of it.
+	public static let revealDelay: Duration = .milliseconds(40)
+
+	/// The results panel going back under the field.
+	public static let retractDuration: Duration = .milliseconds(160)
+
+	/// The field's panel fading out once the results are under it.
+	public static let fadeDuration: Duration = .milliseconds(110)
+
+	public static func revealAnimation(reduceMotion: Bool) -> Animation {
+		reduceMotion ? .easeOut(duration: 0.14) : .spring(duration: 0.26, bounce: 0.12)
+	}
+
+	public static var retractAnimation: Animation {
+		.easeIn(duration: retractDuration.seconds)
+	}
+
+	public static var fadeAnimation: Animation {
+		.easeOut(duration: fadeDuration.seconds)
+	}
+}
+
+extension Duration {
+	fileprivate var seconds: Double {
+		let (seconds, attoseconds) = components
+		return Double(seconds) + Double(attoseconds) / 1e18
+	}
+}
+
 extension EnvironmentValues {
+	/// How a split bar's results panel comes and goes; `.immediate` unless a host animates it.
+	@Entry
+	public var commandBarEntrance: CommandBarEntrance = .immediate
+
 	/// Draws the query as text instead of an editable field, and the results without a
 	/// scroll view, for demos and offscreen renders: the bar takes no keyboard focus from the
 	/// window it sits in, and `ImageRenderer` can draw all of it.

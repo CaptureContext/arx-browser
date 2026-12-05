@@ -71,6 +71,34 @@ internal struct CommandBarRaisedTests {
 		#expect(style.rowCornerRadius == 12)
 	}
 
+	/// The bar opens from its search field (5 Dec): with the `.revealed` entrance, its first
+	/// layout is the field's panel alone, and the results panel comes out from under it after.
+	@Test(arguments: [CommandBarStyle.palette, .launcher])
+	internal func aRevealedBarStartsFromItsField(style: CommandBarStyle) {
+		let size = NSHostingView(rootView: bar(style: style).environment(\.commandBarEntrance, .revealed)).fittingSize
+		#expect(size.height == style.inputHeight + 2 * style.contentInset)
+	}
+
+	/// Closing runs the other way: the results panel goes back under the field first, leaving
+	/// the field's panel for the host to fade.
+	@Test(arguments: [CommandBarStyle.palette, .launcher])
+	internal func aClosingBarIsItsFieldAlone(style: CommandBarStyle) {
+		let size = NSHostingView(rootView: bar(style: style).environment(\.commandBarEntrance, .closing)).fittingSize
+		#expect(size.height == style.inputHeight + 2 * style.contentInset)
+	}
+
+	/// Demos, snapshots and hosts that don't animate get the whole bar at once, and the address
+	/// field, one panel, keeps its results whatever the entrance.
+	@Test
+	internal func theEntranceLeavesOtherBarsWhole() {
+		let palette = NSHostingView(rootView: bar(style: .palette)).fittingSize
+		#expect(palette.height == CommandBarStyle.palette.chromeHeight + BrowserMetrics.CommandBar.maximumResultsHeight)
+
+		let field = NSHostingView(rootView: bar(style: .urlField)).fittingSize
+		let closingField = NSHostingView(rootView: bar(style: .urlField).environment(\.commandBarEntrance, .closing)).fittingSize
+		#expect(closingField == field)
+	}
+
 	/// Opening the actions changes nothing about the bar's size: the button, and the search field
 	/// that takes its place, float over the results.
 	@Test(arguments: [CommandBarStyle.palette, .urlField, .launcher])

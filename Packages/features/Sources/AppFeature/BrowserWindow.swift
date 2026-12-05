@@ -2092,9 +2092,15 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 			{
 				next.makeKeyAndOrderFront(nil)
 			}
-			window?.delegate = nil
-			window?.contentView = nil
-			window?.close()
+			guard let window else { continue }
+			window.delegate = nil
+
+			// The launcher bar closes the way it opened, in reverse (5 Dec); the element's store
+			// keeps its last state for the view meanwhile.
+			window.closeLauncher { [weak window] in
+				window?.contentView = nil
+				window?.close()
+			}
 		}
 
 		for child in store.scope(state: \.littleWindows, action: \.littleWindows) {
@@ -2114,12 +2120,15 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 			littleWindows[child.id] = panel
 			panel.delegate = self
 			panel.contentView = BrowserHostingView(
-				rootView: AppLittleArxView(
-					app: store,
-					child: child,
-					surface: pageSurface,
-					siteIcons: viewSiteIcons,
-					onCommandHeightChange: { [weak panel] height in panel?.fitCommandBar(height: height) }
+				rootView: LittleArxLauncherEntranceReader(
+					entrance: panel.launcherEntrance,
+					content: AppLittleArxView(
+						app: store,
+						child: child,
+						surface: pageSurface,
+						siteIcons: viewSiteIcons,
+						onCommandHeightChange: { [weak panel] height in panel?.fitCommandBar(height: height) }
+					)
 				),
 				minimumSize: panel.minimumBrowserContentSize
 			)
