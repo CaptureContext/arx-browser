@@ -22,6 +22,7 @@ internal struct RenderTurnTrait: SuiteTrait, TestTrait, TestScoping {
 		guard testCase != nil else { return try await function() }
 		SynchronousComparisons.enable()
 		ArxTypeDeclarations.ensure()
+		await CrashBacktrace.ensure()
 		await RenderTurns.shared.acquire()
 		do {
 			try await function()

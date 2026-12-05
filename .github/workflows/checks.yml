@@ -82,9 +82,16 @@ jobs:
       - name: Keep crash reports
         # A test process that crashes says only its signal; its report says where (5 Dec).
         if: failure()
+        # The first run that crashed kept nothing: ReportCrash writes a report some seconds after the
+        # process dies, and may write it to the machine's folder, so wait for it and look in both.
         run: |
           mkdir -p build/logs/crashes
-          find ~/Library/Logs/DiagnosticReports -name '*.ips' -mmin -120 -exec cp {} build/logs/crashes/ \; || true
+          for attempt in 1 2 3 4 5 6; do
+            find ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports \( -name '*.ips' -o -name '*.crash' \) -mmin -180 -exec cp {} build/logs/crashes/ \; 2>/dev/null || true
+            [ -n "$(ls -A build/logs/crashes)" ] && break
+            sleep 10
+          done
+          ls -la build/logs/crashes
       - name: Upload build logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
