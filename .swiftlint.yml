@@ -1,5 +1,5 @@
-# Advisory style checks (`make style`). Every rule comes from the swift-style guide; see
-# Packages/tools/README.md for where each one comes from and the rules left out on purpose.
+# Advisory style checks (`make style`), beside the swift-format fork. Every rule comes from the
+# swift-style guide; see DEVELOPMENT.md › Style.
 # Only production code: the guide asks for explicit access control there, not in tests,
 # scripts or manifests.
 only_rules:
