@@ -283,7 +283,7 @@ internal struct AutomationApprovalView: View {
 		case .settings: String.localized(.appUI.automation.settingsChange)
 		case .script: String.localized(.appUI.automation.runScript)
 		case .passwordSignIn: String.localized(.appUI.automation.passwordSignIn)
-		case .inventory, .inspect, .wait, .capture, .signIn, .batch, .data, .link, .load, .pdf, .logs:
+		case .inventory, .inspect, .wait, .capture, .record, .signIn, .batch, .data, .link, .load, .pdf, .logs:
 			String.localized(.appUI.automation.batchRead)
 		}
 	}
@@ -297,6 +297,7 @@ internal struct AutomationApprovalView: View {
 		case let .inspect(request): targetName(request.targetID)
 		case let .wait(request): targetName(request.targetID)
 		case let .capture(request): targetName(request.targetID)
+		case let .record(request): targetName(request.targetID)
 		case let .load(request): targetName(request.targetID)
 		case let .pdf(request): targetName(request.targetID)
 		case let .findInPage(request): targetName(request.targetID)

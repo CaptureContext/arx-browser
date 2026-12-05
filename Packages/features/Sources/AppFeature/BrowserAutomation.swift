@@ -8,6 +8,7 @@ import BrowserPageInspectionClient
 import BrowserPageInteractionClient
 import BrowserPageWaitClient
 import Foundation
+import PageRecorder
 import _ComposableArchitecture
 
 @Reducer
@@ -507,6 +508,9 @@ internal struct BrowserAutomation {
 				case .capture:
 					return capture(requestID: id, state: &state)
 
+				case .record:
+					return record(requestID: id, state: &state)
+
 				case let .inventory(cursor, limit):
 					do {
 						// Each open tab's window joins the items before paging, so a cursor goes stale
@@ -631,6 +635,12 @@ internal struct BrowserAutomation {
 			Pullback(\.automation.ui.unattendedClient) { state, id in
 				guard state.automation.isUnattended else { return .none }
 				state.automation.unattendedClientID = id
+				return .none
+			}
+
+			Pullback(\.automation.ui.recordingsFolder) { state, folder in
+				guard state.automation.isUnattended, folder.isFileURL, folder.path.hasPrefix("/") else { return .none }
+				state.automation.recordingsFolder = folder.standardizedFileURL
 				return .none
 			}
 
@@ -1250,6 +1260,7 @@ internal struct BrowserAutomation {
 				if recordsOriginalAttempt { state.automation.clickOutcomes[key] = receipt }
 			}
 		}
+		let mark = state.automationRecordingMark(for: pending, result: result)
 		state.endAgentPresence(id, now: now)
 		state.discardAutomationRequest(id)
 
@@ -1258,6 +1269,7 @@ internal struct BrowserAutomation {
 		case .signIn: operation = "signIn"
 		case .inventory: operation = "inventory"
 		case .capture: operation = "capture"
+		case let .record(value): operation = "record." + value.timing.rawValue
 		case .inspect: operation = "inspect"
 		case .load: operation = "load"
 		case let .pdf(value): operation = "pdf." + value.kind.rawValue
@@ -1286,6 +1298,7 @@ internal struct BrowserAutomation {
 		switch result {
 		case let .signIn(value): outcome = value.status.rawValue
 		case .inventory: outcome = "read"
+		case let .recording(value): outcome = "recorded." + value.ending.rawValue
 		case .capture: outcome = "captured"
 		case .inspection: outcome = "inspected"
 		case let .load(value): outcome = value.status.rawValue
@@ -1341,10 +1354,18 @@ internal struct BrowserAutomation {
 		if state.automation.unreleasedReplies.count > 64 {
 			state.automation.unreleasedReplies.removeFirst(state.automation.unreleasedReplies.count - 64)
 		}
-		let reply = Effect<Action>.concatenate(
+		var reply = Effect<Action>.concatenate(
 			.run { [control, result] _ in await control.respond(id, result) },
 			.send(.automation(.event(.replyReleased(id))))
 		)
+
+		// The client's own click or pointer move, on a tab it records with markers (DEV-870).
+		if let mark {
+			let clientID = pending.request.clientID
+			reply = .merge(reply, .run { _ in
+				await PageRecordingMarkers.shared.mark(mark.kind, x: mark.x, y: mark.y, tabID: mark.tabID, clientID: clientID)
+			})
+		}
 		if case .scroll = pending.request.operation {
 			return .concatenate(reply, .send(.automation(.event(.scrollReceiptReleased(id)))))
 		}

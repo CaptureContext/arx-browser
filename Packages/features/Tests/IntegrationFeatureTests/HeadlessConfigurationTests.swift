@@ -40,6 +40,16 @@ internal struct HeadlessConfigurationTests {
 		#expect(configuration.initialURL?.absoluteString == "http://127.0.0.1:8080/")
 	}
 
+	/// DEV-870: recordings go only to the folder the command line names, and only with the grant.
+	@Test
+	internal func recordingNeedsItsFolder() throws {
+		let configuration = try #require(try HeadlessConfiguration.parse(arguments: [
+			"Arx", "--headless", "--allow", "read,recording", "--recordings", "/tmp/arx-recordings",
+		]))
+		#expect(configuration.grants == [.read, .recording])
+		#expect(configuration.recordings?.path == "/tmp/arx-recordings")
+	}
+
 	@Test(arguments: [
 		["--headless", "--viewport", "100x100"],
 		["--headless", "--viewport", "800"],
@@ -55,6 +65,9 @@ internal struct HeadlessConfigurationTests {
 		["--headless", "--unknown", "1"],
 		["--headless", "--timeout"],
 		["--headless", "--timeout", "60", "--timeout", "90"],
+		["--headless", "--allow", "read,recording"],
+		["--headless", "--recordings", "/tmp/arx-recordings"],
+		["--headless", "--allow", "read,recording", "--recordings", "relative/path"],
 	])
 	internal func invalidOptionsAreUsageErrors(_ options: [String]) {
 		#expect {

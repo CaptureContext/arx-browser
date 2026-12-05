@@ -347,6 +347,7 @@ private struct AgentClientEditor: View {
 				capability("list.bullet.indent", .appUI.automation.read, note: .appUI.automation.readNote, binding(\.allowsRead))
 				capability("doc.text", .appUI.automation.pageContent, note: .appUI.automation.pageContentNote, binding(\.allowsPageContent))
 				capability("camera.viewfinder", .appUI.automation.screenshots, note: .appUI.automation.screenshotsNote, binding(\.allowsScreenshots))
+				capability("record.circle", .appUI.automation.recording, note: .appUI.automation.recordingNote, binding(\.allowsRecording))
 				capability("clock.arrow.circlepath", .appUI.automation.history, note: .appUI.automation.historyNote, capability(.history))
 				capability("arrow.down.circle", .appUI.automation.downloads, note: .appUI.automation.downloadsNote, capability(.downloads))
 			}

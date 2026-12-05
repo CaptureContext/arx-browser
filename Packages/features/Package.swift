@@ -66,6 +66,7 @@ let package = Package(
 				.services("BrowserAutomationClient"),
 				.services("BrowserMCPServer"),
 				.services("BrowserCaptureClient"),
+				.services("PageRecorder"),
 				.services("BrowserPageInspectionClient"),
 				.services("BrowserPageInteractionClient"),
 				.services("BrowserPageWaitClient"),

@@ -348,7 +348,7 @@ extension SettingsPage {
 		// A thank-you list whose rows only open sites.
 		case .acknowledgments: .ui
 
-		// The MCP grants: never an agent's to change (DEV-1435).
+		// The MCP grants: never an agent's to change (DEV-1435), recording pages included (DEV-870).
 		case .agentClients, .agentClient: .user
 		}
 	}

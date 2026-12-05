@@ -3,10 +3,13 @@ import SwiftUI
 /// The pill at the top of a page an MCP client is acting on: "Claude Code is controlling this
 /// page · Stop" (DEV-899). After Stop it reads "… is stopped · Resume" until it fades.
 ///
+/// While the client records the page it reads "… is recording this page" (DEV-870).
+///
 /// It hides itself at `fadesAt`; nil keeps it up while the client is still acting.
 public struct AgentPresencePill: View {
 	private let clientName: String
 	private let isStopped: Bool
+	private let isRecording: Bool
 	private let fadesAt: Date?
 	private let onStop: () -> Void
 	private let onResume: () -> Void
@@ -17,12 +20,14 @@ public struct AgentPresencePill: View {
 	public init(
 		clientName: String,
 		isStopped: Bool,
+		isRecording: Bool = false,
 		fadesAt: Date?,
 		onStop: @escaping () -> Void,
 		onResume: @escaping () -> Void
 	) {
 		self.clientName = clientName
 		self.isStopped = isStopped
+		self.isRecording = isRecording
 		self.fadesAt = fadesAt
 		self.onStop = onStop
 		self.onResume = onResume
@@ -48,8 +53,10 @@ public struct AgentPresencePill: View {
 		ArxToast(
 			isStopped
 			? String.localized(.appUI.automation.presenceStopped(clientName))
+			: isRecording
+			? String.localized(.appUI.automation.presenceRecording(clientName))
 			: String.localized(.appUI.automation.presenceActing(clientName)),
-			systemImage: isStopped ? "pause.circle" : "cursorarrow.rays"
+			systemImage: isStopped ? "pause.circle" : isRecording ? "record.circle" : "cursorarrow.rays"
 		) {
 			if isStopped {
 				Button(action: onResume) {
@@ -89,7 +96,13 @@ public struct SidebarAgentBadge: View {
 
 	public var body: some View {
 		ZStack {
-			if !isFaded {
+			if !isFaded, agent.isRecording {
+				badge(
+					symbol: "record.circle",
+					style: AnyShapeStyle(Color.red),
+					label: String.localized(.appUI.automation.recordingBadge(agent.name))
+				)
+			} else if !isFaded {
 				badge(
 					symbol: "cursorarrow.rays",
 					style: AnyShapeStyle(BrowserTheme.accent),

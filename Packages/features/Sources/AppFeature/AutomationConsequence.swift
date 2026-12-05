@@ -23,7 +23,7 @@ extension AppFeature.State {
 			let url = snapshots[.init(rawValue: script.targetID)]?.navigation.url
 			return AutomationConsequence.of(operation, snapshot: nil, url: url)
 
-		case .inventory, .wait, .command, .capture, .inspect, .scroll, .signIn, .batch, .data, .link, .load,
+		case .inventory, .wait, .command, .capture, .record, .inspect, .scroll, .signIn, .batch, .data, .link, .load,
 			.pdf, .findInPage, .dialog, .media, .settings, .logs, .passwordSignIn:
 			return nil
 		}

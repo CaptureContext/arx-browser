@@ -432,14 +432,19 @@ extension SidebarItem {
 		/// row says so quietly, and its menu offers Keep Tab (DEV-1022).
 		public var openedBy: String?
 
+		/// The client records the tab (DEV-870).
+		public var isRecording: Bool
+
 		public init(
 			name: String,
 			fadesAt: Date? = nil,
-			openedBy: String? = nil
+			openedBy: String? = nil,
+			isRecording: Bool = false
 		) {
 			self.name = name
 			self.fadesAt = fadesAt
 			self.openedBy = openedBy
+			self.isRecording = isRecording
 		}
 
 		/// A tab its client opened and nothing acts on: only the opener shows.

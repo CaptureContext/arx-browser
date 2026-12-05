@@ -854,6 +854,7 @@ extension AutomationOperation {
 		let target: UUID? = switch self {
 		case let .command(command): command.action.targetKind == .tab ? command.targetID : nil
 		case let .capture(request): request.targetID
+		case let .record(request): request.targetID
 		case let .inspect(request): request.targetID
 		case let .click(request): request.targetID
 		case let .wait(request): request.targetID

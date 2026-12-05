@@ -308,6 +308,7 @@ extension AppFeature.State {
 		automation.hostCompletions.remove(id)
 		automation.hostFailures[id] = nil
 		automation.passwordSignIns[id] = nil
+		automation.recordings[id] = nil
 		guard let source = automation.pending.removeValue(forKey: id)?.closeRequest
 		else { return }
 

@@ -10,6 +10,9 @@ internal struct HeadlessConfiguration: Equatable, Sendable {
 		case content
 		case interaction
 		case manage
+
+		/// `browser_record` (DEV-870). Needs `--recordings`, the only place a run writes videos.
+		case recording
 	}
 
 	internal var profile: URL?
@@ -20,6 +23,10 @@ internal struct HeadlessConfiguration: Equatable, Sendable {
 	internal var grants: Set<Grant>
 	internal var configurationFile: URL?
 	internal var initialURL: URL?
+
+	/// The folder `browser_record` writes its videos to (DEV-870). A run writes no capture files
+	/// anywhere else, and none at all without this and the recording grant.
+	internal var recordings: URL? = nil
 
 	internal static let defaultViewport: NSSize = .init(width: 1280, height: 800)
 	internal static let viewportWidths: ClosedRange<Int> = 320 ... 3840
@@ -69,6 +76,8 @@ internal struct HeadlessConfiguration: Equatable, Sendable {
 				configuration.grants = try grants(value)
 			case "--mcp-configuration":
 				configuration.configurationFile = try absoluteFile(value, option: option)
+			case "--recordings":
+				configuration.recordings = try absoluteFile(value, option: option)
 			case "--url":
 				guard
 					let url = URL(string: value),
@@ -79,6 +88,8 @@ internal struct HeadlessConfiguration: Equatable, Sendable {
 				throw .usage("Unknown option \(option)")
 			}
 		}
+		guard configuration.grants.contains(.recording) == (configuration.recordings != nil)
+		else { throw .usage("--allow recording and --recordings go together") }
 		return configuration
 	}
 

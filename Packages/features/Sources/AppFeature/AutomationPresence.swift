@@ -10,7 +10,7 @@ import _ComposableArchitecture
 /// Only operations that change what the page or the user sees count: clicks, typing, scrolling,
 /// find highlights, dialog answers, media controls, scripts, password sign-ins and tab
 /// commands. Reads (inventory, inspection, captures, waits, logs) show nothing, so an agent
-/// that only looks never draws over the page.
+/// that only looks never draws over the page; a recording does, saying so (DEV-870).
 public struct AgentPresence: Equatable, Sendable {
 	/// How long the indicator stays after the last operation ends, so a run of quick actions
 	/// reads as one and the user has time to press Stop.
@@ -28,6 +28,9 @@ public struct AgentPresence: Equatable, Sendable {
 	/// Set by Stop: the pill offers Resume instead until it fades.
 	public var isStopped: Bool
 
+	/// The requests among `activeRequests` that record the tab (DEV-870).
+	public var recordingRequests: Set<UUID> = []
+
 	public init(
 		clientID: UUID,
 		activeRequests: [UUID: UUID] = [:],
@@ -41,6 +44,9 @@ public struct AgentPresence: Equatable, Sendable {
 	}
 
 	public var isActive: Bool { !activeRequests.isEmpty }
+
+	/// A client records the tab now.
+	public var isRecording: Bool { !recordingRequests.isEmpty }
 
 	/// When the indicator hides, or nil while an operation is still running.
 	public var fadesAt: Date? {
@@ -60,6 +66,8 @@ extension AutomationOperation {
 		if case let .dialog(request) = self, request.action != .read {
 			return .init(rawValue: request.targetID)
 		}
+		// A recording reads, yet the person sees that the page is recorded (DEV-870).
+		if case let .record(request) = self { return .init(rawValue: request.targetID) }
 		guard riskTier != .read else { return nil }
 
 		let id: UUID? = switch self {
@@ -72,7 +80,7 @@ extension AutomationOperation {
 		case let .script(request): request.targetID
 		case let .passwordSignIn(request): request.targetID
 		case let .command(command): command.action.targetKind == .tab ? command.targetID : nil
-		case .inventory, .capture, .inspect, .wait, .signIn, .batch, .data, .link, .load, .pdf, .settings, .logs: nil
+		case .inventory, .capture, .record, .inspect, .wait, .signIn, .batch, .data, .link, .load, .pdf, .settings, .logs: nil
 		}
 		return id.map(BrowserCore.Tab.ID.init(rawValue:))
 	}
@@ -84,6 +92,7 @@ extension AutomationOperation {
 	internal var pageTabID: BrowserCore.Tab.ID? {
 		switch self {
 		case let .capture(request): .init(rawValue: request.targetID)
+		case let .record(request): .init(rawValue: request.targetID)
 		case let .inspect(request): .init(rawValue: request.targetID)
 		case let .wait(request): .init(rawValue: request.targetID)
 		case let .dialog(request): .init(rawValue: request.targetID)
@@ -111,6 +120,7 @@ extension AppFeature.State {
 		var presence = automation.presence[tabID] ?? .init(clientID: pending.request.clientID, lastActed: now)
 		presence.clientID = pending.request.clientID
 		presence.activeRequests[requestID] = pending.request.clientID
+		if case .record = pending.request.operation { presence.recordingRequests.insert(requestID) }
 		presence.lastActed = now
 		presence.isStopped = false
 		automation.presence[tabID] = presence
@@ -125,6 +135,7 @@ extension AppFeature.State {
 		for (tabID, presence) in automation.presence where presence.activeRequests[requestID] != nil {
 			var presence = presence
 			presence.activeRequests[requestID] = nil
+			presence.recordingRequests.remove(requestID)
 			if let now { presence.lastActed = now }
 
 			// Another client still acting keeps the indicator, under its name.
@@ -145,6 +156,7 @@ extension AppFeature.State {
 		where presence.clientID == clientID || presence.activeRequests.values.contains(clientID) {
 			var presence = presence
 			presence.activeRequests = presence.activeRequests.filter { $0.value != clientID }
+			presence.recordingRequests.formIntersection(presence.activeRequests.keys)
 			presence.lastActed = now
 			if let other = presence.activeRequests.values.first {
 				presence.clientID = other
@@ -176,7 +188,12 @@ extension AppFeature.State {
 			else { continue }
 
 			// A tab an agent opened says so again once the acting badge fades (DEV-1022).
-			badges[tabID] = .init(name: client.name, fadesAt: presence.fadesAt, openedBy: openerName(of: tabID))
+			badges[tabID] = .init(
+				name: client.name,
+				fadesAt: presence.fadesAt,
+				openedBy: openerName(of: tabID),
+				isRecording: presence.isRecording
+			)
 		}
 
 		// The rest of the tabs agents opened say which, quietly.

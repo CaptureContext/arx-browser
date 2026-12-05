@@ -290,6 +290,10 @@ internal final class HeadlessRun {
 		client.allowsPageContent = grants.contains(.content)
 		client.allowsPageInteraction = grants.contains(.interaction)
 		client.allowsManagement = grants.contains(.manage)
+		client.allowsRecording = grants.contains(.recording)
+		if let recordings = configuration.recordings {
+			store.send(.automation(.ui(.recordingsFolder(recordings))))
+		}
 
 		// The command line is the run's approval. Only this client may hold it past
 		// the interactive 15-minute window: for the whole run, or until --timeout.

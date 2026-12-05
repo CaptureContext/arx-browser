@@ -69,6 +69,7 @@ extension AppFeature.State {
 			case let .inspect(request): targets = [request.targetID]
 			case let .wait(request): targets = [request.targetID]
 			case let .capture(request): targets = [request.targetID]
+			case let .record(request): targets = [request.targetID]
 			case let .load(request): targets = [request.targetID]
 			case let .pdf(request): targets = [request.targetID]
 			case let .findInPage(request): targets = [request.targetID]

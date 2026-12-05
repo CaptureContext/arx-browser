@@ -13801,6 +13801,128 @@
         }
       }
     },
+    "automation.recording": {
+      "comment": "Settings › MCP › a client: the switch that lets it record pages to video (DEV-870).",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seitenaufnahmen erlauben"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow page recordings"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permitir grabaciones de páginas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autoriser les enregistrements de pages"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ページの収録を許可"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zezwalaj na nagrania stron"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешить запись страниц"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дозволити запис сторінок"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许录制网页"
+          }
+        }
+      }
+    },
+    "automation.recordingNote": {
+      "comment": "Settings › MCP › a client: the note under Allow page recordings (DEV-870). Arx Recordings is a folder name and stays in English.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nimmt eine Seite als Video im Ordner Arx Recordings in „Downloads“ oder in einem von dir gewählten Ordner auf. Aufnahmen zeigen, was die Seite zeigt, und können daher private Informationen enthalten. Die Seite zeigt an, dass sie aufgenommen wird. Privates Surfen ist ausgeschlossen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Records a page to a video in Arx Recordings in Downloads, or in a folder you choose. Recordings show what the page shows, so they may contain private information. The page shows that it’s being recorded. Private browsing is excluded."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Graba una página en un vídeo en Arx Recordings, dentro de Descargas, o en una carpeta que elijas. Las grabaciones muestran lo que muestra la página, así que pueden contener información privada. La página indica que se está grabando. Se excluye la navegación privada."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistre une page en vidéo dans Arx Recordings, dans Téléchargements, ou dans un dossier de votre choix. Les enregistrements montrent ce qu’affiche la page et peuvent donc contenir des informations privées. La page indique qu’elle est enregistrée. La navigation privée est exclue."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ページを動画として「ダウンロード」内のArx Recordings、または選択したフォルダに収録します。収録にはページに表示される内容が含まれるため、非公開の情報が含まれる場合があります。収録中はページにその旨が表示されます。プライベートブラウズは対象外です。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nagrywa stronę jako wideo do folderu Arx Recordings w folderze Pobrane rzeczy lub do wybranego folderu. Nagrania pokazują to samo co strona, więc mogą zawierać prywatne informacje. Strona pokazuje, że jest nagrywana. Przeglądanie prywatne jest wyłączone."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Записывает страницу в видео в папку Arx Recordings в «Загрузках» или в выбранную Вами папку. Записи показывают то же, что и страница, поэтому в них может быть личная информация. Страница показывает, что ее записывают. Частный доступ исключен."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Записує сторінку у відео в папку Arx Recordings у «Завантаженнях» або в папку, яку ви виберете. Записи показують те саме, що й сторінка, тому можуть містити приватну інформацію. Сторінка показує, що її записують. Приватний перегляд виключено."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将网页录制为视频，存储在“下载”中的 Arx Recordings 或你选择的文件夹中。录制内容与网页显示的内容相同，因此可能包含私人信息。网页会显示正在录制。无痕浏览除外。"
+          }
+        }
+      }
+    },
     "automation.scope": {
       "extractionState": "manual",
       "generatesSymbol": false,
@@ -153605,6 +153727,67 @@
         }
       }
     },
+    "automation.presenceRecording": {
+      "comment": "The pill over a page an MCP client records (DEV-870). %@ is the client's name.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ nimmt diese Seite auf"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is recording this page"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ está grabando esta página"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ enregistre cette page"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@がこのページを収録しています"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ nagrywa tę stronę"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ записывает эту страницу"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ записує цю сторінку"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 正在录制此网页"
+          }
+        }
+      }
+    },
     "automation.presenceStopped": {
       "extractionState": "manual",
       "generatesSymbol": false,
@@ -153903,6 +154086,67 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ 正在操作此标签页"
+          }
+        }
+      }
+    },
+    "automation.recordingBadge": {
+      "comment": "Sidebar: the badge on a tab an MCP client records (DEV-870). %@ is the client's name.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ nimmt diesen Tab auf"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is recording this tab"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ está grabando esta pestaña"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ enregistre cet onglet"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@がこのタブを収録しています"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ nagrywa tę kartę"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ записывает эту вкладку"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ записує цю вкладку"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 正在录制此标签页"
           }
         }
       }

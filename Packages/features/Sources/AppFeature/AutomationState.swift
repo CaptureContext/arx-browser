@@ -44,6 +44,13 @@ public struct AutomationState: Equatable, Sendable {
 	/// tab ends it, and the inventory lists it only while the engine still has it.
 	internal var viewports: [BrowserCore.Tab.ID: PageViewportState]
 
+	/// The tabs MCP clients record now, by request (DEV-870).
+	public var recordings: [UUID: BrowserCore.Tab.ID]
+
+	/// Where `browser_record` puts its videos: a headless run's `--recordings` folder, or nil for
+	/// `Arx Recordings` in the Downloads folder.
+	public var recordingsFolder: URL?
+
 	/// Counts changes to Settings' delay: a tidying decision taken under another one is dropped.
 	internal var agentTabsPolicy: Int
 
@@ -180,6 +187,8 @@ public struct AutomationState: Equatable, Sendable {
 		self.agentTabs = [:]
 		self.agentTabsArchiving = [:]
 		self.viewports = [:]
+		self.recordings = [:]
+		self.recordingsFolder = nil
 		self.agentTabsPolicy = 0
 		self.scriptDocuments = []
 		self.hostCompletions = []
@@ -482,6 +491,9 @@ public enum AutomationAction: Sendable {
 		/// Shortens `temporaryGrantWindow` for smoke tests; it can never lengthen it.
 		case temporaryGrantWindow(TimeInterval)
 
+		/// A headless run's `--recordings` folder; ignored unless the session is unattended.
+		case recordingsFolder(URL)
+
 		/// Starts listening for save offers of submitted passwords.
 		case observePasswordSaves
 		case answerPasswordSave(BrowserPasswordSaveAnswer)
@@ -713,6 +725,26 @@ extension AppFeature.State {
 			// Click-induced navigation is allowed here. This reply contains only
 			// operation outcome metadata, never stale or newly navigated page content.
 			return nil
+
+		case let (.record(record), .recording(response)):
+			// A recording runs for seconds, so the page's revision moved on, and the tab may have
+			// closed (`pageClosed`); one still open is still the grant's, in the same profile.
+			guard client.allowsRead, client.allowsRecording, response.request == record
+			else { return .denied }
+			let tabID = BrowserCore.Tab.ID(rawValue: record.targetID)
+			if let tab = workspace.tabs[id: tabID] {
+				guard
+					tab.profileID == response.profileID,
+					AutomationAccess.permitsTab(tabID, client: client, organization: workspace)
+				else { return .denied }
+			}
+
+			do {
+				try response.validate()
+				return nil
+			} catch {
+				return error as? AutomationFailure ?? .invalidRequest
+			}
 
 		case let (.wait(wait), .wait(response)):
 			let failure = automationWaitValidation(
@@ -1047,6 +1079,9 @@ extension AppFeature.State {
 		}
 		if case let .capture(request) = pending.request.operation {
 			return automationCaptureValidation(request, client: client, snapshots: snapshots)
+		}
+		if case let .record(request) = pending.request.operation {
+			return automationRecordingValidation(request, client: client, snapshots: snapshots)
 		}
 		if case let .load(request) = pending.request.operation {
 			return automationLoadValidation(request, client: client, snapshots: snapshots)

@@ -47,6 +47,7 @@ internal struct AgentPresenceNotice: View {
 			AgentPresencePill(
 				clientName: entry.clientName,
 				isStopped: presence.isStopped,
+				isRecording: presence.isRecording,
 				fadesAt: presence.fadesAt,
 				onStop: { store.send(.automation(.ui(.stopClient(presence.clientID)))) },
 				onResume: { store.send(.automation(.ui(.resumeClient(presence.clientID)))) }
