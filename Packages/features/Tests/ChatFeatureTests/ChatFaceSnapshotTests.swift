@@ -7,8 +7,8 @@ import Testing
 
 @testable import ChatFeature
 
-/// Offscreen PNGs of the assistant's face when `ARX_DESIGN_SNAPSHOTS` names a directory: every
-/// mood at the transcript's size and chat info's, moving and under Reduce Motion, light and dark.
+/// Offscreen PNGs of the assistant's face in chat info when `ARX_DESIGN_SNAPSHOTS` names a
+/// directory: every mood, moving and under Reduce Motion, light and dark.
 @MainActor
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["ARX_DESIGN_SNAPSHOTS"] != nil))
 internal struct ChatFaceSnapshotTests {
@@ -29,27 +29,17 @@ internal struct ChatFaceSnapshotTests {
 						Text(verbatim: item.name)
 					}
 				}
-				ForEach([ChatMetrics.progressFace, 52], id: \.self) { size in
-					GridRow {
-						Text(verbatim: "\(Int(size)) pt")
-						ForEach(Self.moods, id: \.name) { item in
-							ChatFace(mood: item.mood, size: size)
-						}
-					}
-					GridRow {
-						Text(verbatim: "Still")
-						ForEach(Self.moods, id: \.name) { item in
-							ChatFace(mood: item.mood, size: size, forcesStill: true)
-						}
+				GridRow {
+					Text(verbatim: "Moving")
+					ForEach(Self.moods, id: \.name) { item in
+						ChatFace(mood: item.mood, size: 52)
 					}
 				}
 				GridRow {
-					Text(verbatim: "Label")
-					ChatProgress(
-						turn: .init(prompt: "Hi", attachments: [], promptID: UUID(1), replyID: UUID(2)),
-						isWriting: false
-					)
-					.gridCellColumns(4)
+					Text(verbatim: "Still")
+					ForEach(Self.moods, id: \.name) { item in
+						ChatFace(mood: item.mood, size: 52, forcesStill: true)
+					}
 				}
 			}
 			.font(.system(size: 11))
@@ -58,7 +48,7 @@ internal struct ChatFaceSnapshotTests {
 			.background(BrowserChromeBackground(textured: true))
 			try Self.write(
 				view,
-				size: .init(width: 420, height: 290),
+				size: .init(width: 420, height: 200),
 				dark: dark,
 				name: "chat-face-\(dark ? "dark" : "light").png"
 			)

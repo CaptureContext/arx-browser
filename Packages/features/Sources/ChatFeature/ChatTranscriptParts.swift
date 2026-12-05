@@ -4,24 +4,23 @@ import BrowserCore
 import SwiftUI
 import _ComposableArchitecture
 
-/// The assistant's face and "Thinking…", or the retry under way, under the reply a turn is
-/// writing. The face shows what the turn is doing (``ChatFaceMood``) and the label shimmers.
+/// The in-progress orb and "Thinking…", or the retry under way, under the reply a turn is
+/// writing. The orb changes with the turn's step (``ChatOrbDesign``) and the label shimmers.
 internal struct ChatProgress: View {
 	internal let turn: ChatTurn
-	internal let isWriting: Bool
+	internal let reply: AgentMessage?
 
 	internal init(
 		turn: ChatTurn,
-		isWriting: Bool
+		reply: AgentMessage?
 	) {
 		self.turn = turn
-		self.isWriting = isWriting
+		self.reply = reply
 	}
 
 	internal var body: some View {
 		HStack(spacing: 6) {
-			ChatFace(mood: ChatFaceMood(turn: turn, isWriting: isWriting), size: ChatMetrics.progressFace)
-				.accessibilityHidden(true)
+			ChatOrb(design: ChatOrbDesign(turn: turn, reply: reply), size: ChatMetrics.progressOrb)
 			Group {
 				if let retry = turn.retry {
 					Text(localized: .appUI.chat.retrying(retry.attempt, retry.maxAttempts))

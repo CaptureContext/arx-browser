@@ -72,4 +72,26 @@ internal struct ChatPanelPartsTests {
 		turn.retry = .init(attempt: 1, maxAttempts: 3)
 		#expect(ChatFaceMood(turn: turn, isWriting: true) == .thinking)
 	}
+
+	/// The in-progress orb follows the turn's step: a running reading tool searches, any other
+	/// tool connects, text composes, a reply that used tools works, and otherwise it breathes.
+	@Test
+	internal func theOrbFollowsTheStep() {
+		var turn = ChatTurn(prompt: "Hi", attachments: [], promptID: UUID(1), replyID: UUID(2))
+		var reply = AgentMessage(id: UUID(2), role: .assistant, text: "", createdAt: .now)
+		#expect(ChatOrbDesign(turn: turn, reply: nil) == .breathing)
+		#expect(ChatOrbDesign(turn: turn, reply: reply) == .breathing)
+		reply.tools = [.init(id: "t1", name: "browser_read", input: "{}")]
+		turn.runningTools = ["t1"]
+		#expect(ChatOrbDesign(turn: turn, reply: reply) == .searching)
+		reply.tools.append(.init(id: "t2", name: "browser_click", input: "{}"))
+		turn.runningTools = ["t2"]
+		#expect(ChatOrbDesign(turn: turn, reply: reply) == .connecting)
+		turn.runningTools = []
+		#expect(ChatOrbDesign(turn: turn, reply: reply) == .working)
+		reply.text = "Here"
+		#expect(ChatOrbDesign(turn: turn, reply: reply) == .composing)
+		turn.retry = .init(attempt: 1, maxAttempts: 3)
+		#expect(ChatOrbDesign(turn: turn, reply: reply) == .breathing)
+	}
 }
