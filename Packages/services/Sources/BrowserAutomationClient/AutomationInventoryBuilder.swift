@@ -3,15 +3,24 @@ import Foundation
 import Synchronization
 
 public enum AutomationInventoryBuilder {
+	/// `backgroundSpaces` are the client's own background spaces in `organization` (DEV-867):
+	/// they and their tabs are listed with `target` `background`, everything else with `user`.
 	public static func items(
 		client: AutomationClient,
 		organization: BrowserOrganization,
-		snapshots: [BrowserCore.Tab.ID: BrowserSessionSnapshot]
+		snapshots: [BrowserCore.Tab.ID: BrowserSessionSnapshot],
+		backgroundSpaces: Set<Space.ID> = []
 	) -> [AutomationInventoryItem] {
 		guard client.allowsRead else { return [] }
 
 		derivations?.record(\.inventories)
-		let pass = Pass(client: client, organization: organization, snapshots: snapshots, indexed: true)
+		let pass = Pass(
+			client: client,
+			organization: organization,
+			snapshots: snapshots,
+			backgroundSpaces: backgroundSpaces,
+			indexed: true
+		)
 		var items: [AutomationInventoryItem] = []
 
 		// Profile items exist only for whole-profile grants, the targets of profile
@@ -40,11 +49,18 @@ public enum AutomationInventoryBuilder {
 		kind: AutomationInventoryItem.Kind? = nil,
 		client: AutomationClient,
 		organization: BrowserOrganization,
-		snapshots: [BrowserCore.Tab.ID: BrowserSessionSnapshot]
+		snapshots: [BrowserCore.Tab.ID: BrowserSessionSnapshot],
+		backgroundSpaces: Set<Space.ID> = []
 	) -> AutomationInventoryItem? {
 		guard client.allowsRead else { return nil }
 
-		let pass = Pass(client: client, organization: organization, snapshots: snapshots, indexed: false)
+		let pass = Pass(
+			client: client,
+			organization: organization,
+			snapshots: snapshots,
+			backgroundSpaces: backgroundSpaces,
+			indexed: false
+		)
 		func accepts(_ candidate: AutomationInventoryItem.Kind) -> Bool { kind == nil || kind == candidate }
 
 		if
@@ -229,6 +245,7 @@ fileprivate struct TabItemInput: Hashable, Sendable {
 	internal var title: String
 	internal var url: URL
 	internal var automationClientID: UUID?
+	internal var target: AutomationTarget
 	internal var session: Session?
 
 	internal var item: AutomationInventoryItem {
@@ -281,6 +298,7 @@ fileprivate struct TabItemInput: Hashable, Sendable {
 		)
 		if state == .failed { item.failureReason = session?.failureReason }
 		item.engine = session?.engine
+		item.target = target
 		return item
 	}
 }
@@ -316,17 +334,20 @@ private struct Pass {
 	internal let client: AutomationClient
 	internal let organization: BrowserOrganization
 	internal let snapshots: [BrowserCore.Tab.ID: BrowserSessionSnapshot]
+	internal let backgroundSpaces: Set<Space.ID>
 	internal let index: Index?
 
 	internal init(
 		client: AutomationClient,
 		organization: BrowserOrganization,
 		snapshots: [BrowserCore.Tab.ID: BrowserSessionSnapshot],
+		backgroundSpaces: Set<Space.ID>,
 		indexed: Bool
 	) {
 		self.client = client
 		self.organization = organization
 		self.snapshots = snapshots
+		self.backgroundSpaces = backgroundSpaces
 		guard indexed else {
 			self.index = nil
 			return
@@ -374,7 +395,7 @@ private struct Pass {
 		guard AutomationAccess.permitsSpace(space.id, client: client, organization: organization)
 		else { return nil }
 
-		return .init(
+		var item = AutomationInventoryItem(
 			id: space.id.rawValue,
 			kind: .space,
 			title: String(space.name.prefix(256)),
@@ -385,6 +406,8 @@ private struct Pass {
 			),
 			appearance: space.appearance
 		)
+		item.target = backgroundSpaces.contains(space.id) ? .background : .user
+		return item
 	}
 
 	internal func item(
@@ -403,7 +426,7 @@ private struct Pass {
 		} else {
 			parent = organization.folders.first(where: { $0.children.contains(.folder(folder.id)) })?.id
 		}
-		return .init(
+		var item = AutomationInventoryItem(
 			id: folder.id.rawValue,
 			kind: .folder,
 			title: String(folder.name.prefix(256)),
@@ -412,6 +435,8 @@ private struct Pass {
 			parentID: parent?.rawValue,
 			revision: revision
 		)
+		item.target = .user
+		return item
 	}
 
 	internal func item(for tab: BrowserCore.Tab) -> AutomationInventoryItem? {
@@ -454,6 +479,10 @@ private struct Pass {
 			title: tab.displayTitle,
 			url: snapshot?.navigation.url ?? tab.restoration.url,
 			automationClientID: tab.automationClientID,
+			target: location.map { location in
+				guard case let .space(id) = location, backgroundSpaces.contains(id) else { return .user }
+				return .background
+			} ?? .user,
 			session: snapshot.map {
 				.init(
 					revision: $0.revision,

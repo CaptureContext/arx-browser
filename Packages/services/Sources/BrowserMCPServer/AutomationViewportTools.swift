@@ -150,3 +150,30 @@ extension AutomationTools {
 		return .init(x: x, y: y, width: width, height: height)
 	}
 }
+
+// MARK: - Targets (DEV-868)
+
+extension AutomationTools {
+	/// `browser_tabs`' `target`: where the command acts.
+	internal static var targetSchema: Value {
+		.object([
+			"type": .string("string"),
+			"enum": .array(AutomationTarget.allCases.map { .string($0.rawValue) }),
+			"description": .string(
+				"""
+				Where the command acts: user (default), the user's spaces and windows, or background, your own \
+				background space, pages with no window that the user doesn't see. openTab opens there; any other \
+				action acts where its target is, and a target given must match it.
+				"""
+			),
+		])
+	}
+
+	/// The target a command names, if any.
+	internal static func target(_ arguments: [String: Value]) throws -> AutomationTarget? {
+		guard let value = arguments["target"] else { return nil }
+		guard let target = value.stringValue.flatMap(AutomationTarget.init(rawValue:))
+		else { throw AutomationFailure.invalidRequest }
+		return target
+	}
+}

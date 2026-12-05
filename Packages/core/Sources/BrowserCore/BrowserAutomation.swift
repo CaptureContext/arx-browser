@@ -202,6 +202,11 @@ public struct AutomationClient: Codable, Equatable, Identifiable, Sendable {
 	/// windows are never part of it.
 	public var reachesAllProfiles: Bool
 
+	/// The person limited the client to its own background spaces (DEV-868): it sees and acts on
+	/// none of their spaces, folders or tabs, and opens tabs only in the background. Its profile
+	/// grants still decide which profiles it works in.
+	public var backgroundOnly: Bool
+
 	public init(
 		id: UUID,
 		name: String,
@@ -214,7 +219,8 @@ public struct AutomationClient: Codable, Equatable, Identifiable, Sendable {
 		grantRevision: UUID,
 		isPaused: Bool = false,
 		followsPresets: Bool = false,
-		reachesAllProfiles: Bool = false
+		reachesAllProfiles: Bool = false,
+		backgroundOnly: Bool = false
 	) {
 		self.id = id
 		self.name = name
@@ -228,6 +234,7 @@ public struct AutomationClient: Codable, Equatable, Identifiable, Sendable {
 		self.isPaused = isPaused
 		self.followsPresets = followsPresets
 		self.reachesAllProfiles = reachesAllProfiles
+		self.backgroundOnly = backgroundOnly
 	}
 
 	public init(
@@ -296,7 +303,8 @@ public struct AutomationClient: Codable, Equatable, Identifiable, Sendable {
 			grantRevision: try values.decode(UUID.self, forKey: .grantRevision),
 			isPaused: try values.decodeIfPresent(Bool.self, forKey: .isPaused) ?? false,
 			followsPresets: try values.decodeIfPresent(Bool.self, forKey: .followsPresets) ?? false,
-			reachesAllProfiles: try values.decodeIfPresent(Bool.self, forKey: .reachesAllProfiles) ?? false
+			reachesAllProfiles: try values.decodeIfPresent(Bool.self, forKey: .reachesAllProfiles) ?? false,
+			backgroundOnly: try values.decodeIfPresent(Bool.self, forKey: .backgroundOnly) ?? false
 		)
 	}
 
@@ -318,6 +326,9 @@ public struct AutomationClient: Codable, Equatable, Identifiable, Sendable {
 		// Written only for a client that follows the presets, so a hand-made grant stays as saved.
 		if followsPresets { try values.encode(followsPresets, forKey: .followsPresets) }
 		if reachesAllProfiles { try values.encode(reachesAllProfiles, forKey: .reachesAllProfiles) }
+
+		// Written only when limited, so every other saved grant stays as it was (DEV-868).
+		if backgroundOnly { try values.encode(backgroundOnly, forKey: .backgroundOnly) }
 	}
 
 	public var allowsRead: Bool {
@@ -396,7 +407,7 @@ public struct AutomationClient: Codable, Equatable, Identifiable, Sendable {
 
 	private enum CodingKeys: String, CodingKey {
 		case id, name, credentialDigest, scopes, capabilities, approvalPolicy, allowsFocusedTab
-		case mutationGrantUntil, grantRevision, isPaused, followsPresets, reachesAllProfiles
+		case mutationGrantUntil, grantRevision, isPaused, followsPresets, reachesAllProfiles, backgroundOnly
 	}
 
 	private enum LegacyCodingKeys: String, CodingKey {
@@ -473,6 +484,11 @@ public struct AutomationCommand: Codable, Equatable, Sendable {
 	/// (DEV-866). `setViewport`: the tab's new viewport, or `nil` to end it.
 	public var viewport: PageViewport?
 
+	/// Where the command acts (DEV-868). `openTab` opens in the person's space (`user`, the
+	/// default) or in the client's background space in the target's profile (`background`). Any
+	/// other command acts where its target is, and a target it names must be that one.
+	public var target: AutomationTarget?
+
 	public init(
 		operationID: UUID,
 		action: Action,
@@ -495,7 +511,8 @@ public struct AutomationCommand: Codable, Equatable, Sendable {
 		orientation: BrowserSpacePresentation.Orientation? = nil,
 		windowID: UUID? = nil,
 		engine: PageEngine? = nil,
-		viewport: PageViewport? = nil
+		viewport: PageViewport? = nil,
+		target: AutomationTarget? = nil
 	) {
 		self.operationID = operationID
 		self.action = action
@@ -519,6 +536,7 @@ public struct AutomationCommand: Codable, Equatable, Sendable {
 		self.windowID = windowID
 		self.engine = engine
 		self.viewport = viewport
+		self.target = target
 	}
 
 	public func validate() throws {
@@ -585,6 +603,20 @@ public struct AutomationCommand: Codable, Equatable, Sendable {
 		}
 		if action == .setViewport, url != nil || name != nil || destinationID != nil || focus {
 			throw AutomationFailure.invalidRequest
+		}
+
+		// A background tab never shows: it has no window, space or route of its own (DEV-867).
+		if action == .openTab, target == .background {
+			guard !focus, !route, windowID == nil, destinationID == nil
+			else { throw AutomationFailure.invalidRequest }
+		}
+		if action == .sendToBackground || action == .keepBackground {
+			guard url == nil, name == nil, destinationID == nil, !focus, !route, viewport == nil
+			else { throw AutomationFailure.invalidRequest }
+		}
+		if action == .moveToUser {
+			guard url == nil, name == nil, !route, viewport == nil
+			else { throw AutomationFailure.invalidRequest }
 		}
 		let setsAppearance = action == .setSpaceAppearance || action == .setProfileAppearance
 		if let appearance {
@@ -675,6 +707,19 @@ public struct AutomationCommand: Codable, Equatable, Sendable {
 		/// Gives a loaded tab that isn't shown a `viewport`, the size and pixel density its page
 		/// renders at with no window, or with none ends it (DEV-866). Showing the tab ends it too.
 		case setViewport
+
+		/// Moves one of the client's background tabs into the person's space (DEV-868): the
+		/// space `destinationID` names, or the one the person has open in the tab's profile. The
+		/// page keeps its history and ends its viewport. As the Agents list's Take Over does.
+		case moveToUser
+
+		/// Moves the person's tab into the client's background space in its profile (DEV-868):
+		/// it leaves their sidebar and window and renders with no window. Asks every time.
+		case sendToBackground
+
+		/// Asks the person to let the client's background space outlive its connection
+		/// (DEV-867). Targets the background space. Asks every time.
+		case keepBackground
 		case closeTab
 		case pinTab
 		case unpinTab
@@ -842,6 +887,11 @@ public struct AutomationInventoryItem: Codable, Equatable, Identifiable, Sendabl
 	/// Tabs whose page renders with no window at a size of its own: that viewport, and how input
 	/// reaches the page (DEV-866). Absent for every other tab.
 	public var viewport: PageViewportState?
+
+	/// Spaces, folders and tabs: where the item is (DEV-868), `user` for the person's and
+	/// `background` for the client's own background space and its tabs. Absent for profiles and
+	/// for items a data read lists.
+	public var target: AutomationTarget?
 
 	public init(
 		id: UUID,
@@ -1127,6 +1177,13 @@ public enum AutomationFailure: String, Error, Codable, Equatable, Sendable {
 	/// This Arx can't install extensions from the Chrome Web Store (DEV-951).
 	case installationUnavailable
 
+	/// The person is typing, so Arx didn't move keyboard focus for the agent (DEV-868).
+	case userTyping
+
+	/// The tab is in the other target from the one the request named, or the action doesn't
+	/// apply there: a background tab can't be pinned, selected or moved between spaces (DEV-868).
+	case wrongTarget
+
 	/// Guidance for failures a person can resolve in Arx itself.
 	public var message: String? {
 		switch self {
@@ -1166,6 +1223,15 @@ public enum AutomationFailure: String, Error, Codable, Equatable, Sendable {
 		case .paused:
 			"The user stopped this assistant in Arx. Don't retry; ask them to resume it in Settings › "
 			+ "MCP › Clients when they want you to continue."
+
+		case .userTyping:
+			"The user is typing, so Arx didn't take keyboard focus. Try again without focus, or in a few "
+			+ "seconds; work in the background target to stay out of their way."
+
+		case .wrongTarget:
+			"The item is in the other target. Re-read browser_inventory: each tab's target is user or "
+			+ "background. Background tabs can navigate, reload, close and moveToUser; pinning, selecting and "
+			+ "moving between spaces are for the user's tabs."
 
 		case .installationUnavailable:
 			"This Arx can't install extensions from the Chrome Web Store, so installExtension isn't offered "
