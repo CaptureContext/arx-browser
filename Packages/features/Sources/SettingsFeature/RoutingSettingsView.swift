@@ -114,14 +114,13 @@ internal struct RoutingSettingsView: View {
 			Text(localized: .appUI.routing.otherwise)
 			Spacer(minLength: 12)
 
-			// Ask is stored as no fallback, as before.
-			RoutingSpaceMenu(organization: organization, scope: fallback?.scope ?? .ask) { scope in
-				send(.fallbackChanged(scope == .ask ? nil : .init(scope: scope, mode: fallback?.mode ?? .mainBrowser)))
-			}
-			if let fallback, fallback.scope != .ask {
-				RoutingWindowPicker(mode: fallback.mode) { mode in
-					send(.fallbackChanged(.init(scope: fallback.scope, mode: mode)))
-				}
+			// Ask in a main window is stored as no fallback, as before; Ask keeps Little Arx when
+			// it's chosen there.
+			RoutingDestinationPicker(
+				organization: organization,
+				destination: fallback ?? .init(scope: .ask, mode: .mainBrowser)
+			) { destination in
+				send(.fallbackChanged(destination == .init(scope: .ask, mode: .mainBrowser) ? nil : destination))
 			}
 		}
 		.padding(.vertical, 10)
@@ -180,7 +179,7 @@ internal struct RoutingSettingsView: View {
 	}
 }
 
-/// One route: `URL` with how it matches and its pattern, then `Open in` a space and a window.
+/// One route: `URL` with how it matches and its pattern, then `Open in` a window and where in it.
 private struct RoutingRuleRow: View {
 	internal let rule: RoutingRule
 	internal let organization: BrowserOrganization
@@ -270,15 +269,8 @@ private struct RoutingRuleRow: View {
 
 				// The menus trail, lined up with Otherwise's below the routes.
 				Spacer(minLength: 12)
-				RoutingSpaceMenu(organization: organization, scope: rule.destination.scope) { scope in
-					change { $0.destination.scope = $1 }(scope)
-				}
-
-				// Asking chooses the window too, when the link arrives.
-				if rule.destination.scope != .ask {
-					RoutingWindowPicker(mode: rule.destination.mode) { mode in
-						change { $0.destination.mode = $1 }(mode)
-					}
+				RoutingDestinationPicker(organization: organization, destination: rule.destination) { destination in
+					change { $0.destination = $1 }(destination)
 				}
 			}
 			.padding(.leading, 26)
