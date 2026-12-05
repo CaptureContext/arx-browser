@@ -1,10 +1,15 @@
 import AppKit
 import AppUI
 import BrowserCore
+import SwiftUI
 
 @MainActor
 internal final class LittleArxPanel: NSPanel, PagePictureInPictureMoving {
 	private var commandOnly: Bool
+
+	/// The launcher bar's entrance (5 Dec): it opens from its search field, the results coming
+	/// out from under it, and closes the other way round (`closeLauncher(then:)`).
+	internal let launcherEntrance: LittleArxLauncherEntrance = .init()
 
 	/// Little Arx's frame and the page's site while the window is Page PiP (DEV-1112).
 	private var pictureInPictureRestoration: PictureInPictureRestoration?
@@ -215,7 +220,9 @@ internal final class LittleArxPanel: NSPanel, PagePictureInPictureMoving {
 	}
 
 	internal func fitCommandBar(height: CGFloat) {
-		guard commandOnly, height > 0 else { return }
+		// Closing, the window keeps its height while the results go back under the field, so
+		// they aren't cut off as they go.
+		guard commandOnly, !launcherEntrance.isClosing, height > 0 else { return }
 		resizeContent(to: .init(width: frame.width, height: ceil(height)))
 	}
 
@@ -335,6 +342,28 @@ internal final class LittleArxPanel: NSPanel, PagePictureInPictureMoving {
 		commandOnly
 		? .init(height: contentHeight, dragsFieldsBesideText: true)
 		: .init(height: BrowserMetrics.LittleArx.toolbarHeight, isHidden: isPageFullScreen)
+	}
+
+	/// Closes the launcher bar the way it opened, in reverse: the results panel goes back under
+	/// the search field, then the field fades out with the window, then `close` runs. It takes no
+	/// clicks meanwhile. Any other Little Arx runs `close` at once.
+	internal func closeLauncher(then close: @escaping @MainActor () -> Void) {
+		guard commandOnly, isVisible, !launcherEntrance.isClosing else {
+			close()
+			return
+		}
+		launcherEntrance.isClosing = true
+		ignoresMouseEvents = true
+		Task { @MainActor [weak self] in
+			try? await Task.sleep(for: CommandBarEntrance.retractDuration)
+			guard let self else { return close() }
+			await NSAnimationContext.runAnimationGroup { context in
+				context.duration = LittleArxLauncherEntrance.fadeSeconds
+				context.timingFunction = .init(name: .easeOut)
+				self.animator().alphaValue = 0
+			}
+			close()
+		}
 	}
 
 	internal override func close() {
@@ -496,5 +525,34 @@ extension LittleArxPanel {
 		// The mode may have changed while the page filled the screen.
 		applyBrowserMode()
 		invalidateShadow()
+	}
+}
+
+/// Whether a launcher bar is closing, for its view: the bar passes it on as its
+/// `CommandBarEntrance`.
+@MainActor
+@Observable
+internal final class LittleArxLauncherEntrance {
+	internal var isClosing: Bool = false
+
+	/// `CommandBarEntrance.fadeDuration`, for AppKit's animation.
+	internal static var fadeSeconds: TimeInterval {
+		let (seconds, attoseconds) = CommandBarEntrance.fadeDuration.components
+		return TimeInterval(seconds) + TimeInterval(attoseconds) / 1e18
+	}
+
+	internal var commandBarEntrance: CommandBarEntrance {
+		isClosing ? .closing : .revealed
+	}
+}
+
+/// The launcher's content with its entrance: the results come out from under the field, and go
+/// back under it while the panel closes.
+internal struct LittleArxLauncherEntranceReader<Content: View>: View {
+	internal let entrance: LittleArxLauncherEntrance
+	internal let content: Content
+
+	internal var body: some View {
+		content.environment(\.commandBarEntrance, entrance.commandBarEntrance)
 	}
 }
