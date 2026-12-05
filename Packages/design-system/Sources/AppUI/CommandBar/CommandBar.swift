@@ -322,8 +322,8 @@ public struct CommandBar: View {
 	@Environment(\.commandBarEntrance)
 	private var entrance
 
-	/// Whether the bar has been on screen for a frame, so its results panel can come out from
-	/// under the field's (`CommandBarEntrance.revealed`).
+	/// Whether the results panel has been in the bar's layout for a frame, under the field's, so
+	/// it can come out from there (`CommandBarEntrance.revealed`).
 	@SwiftUI.State
 	private var hasAppeared: Bool = false
 
@@ -618,18 +618,26 @@ public struct CommandBar: View {
 				// to it opens at its size and never grows as the results come out.
 				if hasLowerContent {
 					surface(insideBezel(lowerContent), floats: true)
-						.offset(y: showsLowerPanel ? 0 : lowerPanelHiddenOffset(spacing: splitSpacing))
-						.opacity(showsLowerPanel ? 1 : 0)
+						// Only the slide and the fade animate. The bar's layout never does: the panel
+						// joining it a moment after the field animated the bar's height too, and the
+						// window, already fitted to the new height, showed the bar centred and
+						// springing up to its top, so it seemed to open from the middle (5 Dec).
+						.animation(lowerPanelAnimation) {
+							$0
+								.offset(y: showsLowerPanel ? 0 : lowerPanelHiddenOffset(spacing: splitSpacing))
+								.opacity(showsLowerPanel ? 1 : 0)
+						}
 						.allowsHitTesting(showsLowerPanel)
 						.accessibilityHidden(!showsLowerPanel)
 						.transition(lowerPanelTransition(spacing: splitSpacing))
 				}
 			}
-			.animation(lowerPanelAnimation, value: showsLowerPanel)
 			.allowsHitTesting(entrance != .closing)
-			.task(id: entrance) {
-				// A frame with the field alone first, so the results come out of it (5 Dec).
-				guard entrance == .revealed, !hasAppeared else { return }
+			.task(id: RevealKey(entrance: entrance, hasLowerContent: hasLowerContent)) {
+				// The results panel's first frame under the field, then out of it (5 Dec). It
+				// waits for its own first frame, which can come after the field's: the profile
+				// picker and the results can arrive a moment after the bar.
+				guard entrance == .revealed, hasLowerContent, !hasAppeared else { return }
 				try? await Task.sleep(for: CommandBarEntrance.revealDelay)
 				hasAppeared = true
 			}
@@ -940,6 +948,12 @@ public struct CommandBar: View {
 		guard let selectedID else { return }
 		onSelect(selectedID)
 	}
+}
+
+/// What restarts the split bar's reveal: the entrance, and the results panel joining the bar.
+private struct RevealKey: Hashable {
+	var entrance: CommandBarEntrance
+	var hasLowerContent: Bool
 }
 
 /// How a split command bar's results panel comes and goes (5 Dec): the bar appears from its
