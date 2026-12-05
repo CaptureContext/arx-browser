@@ -40,6 +40,9 @@ jobs:
           xcodebuild -version
           swift --version
           sw_vers
+          # Hosting tests that check motion or translucency skip under Reduce Motion or Reduce
+          # Transparency; the log says which applied.
+          swift -e 'import AppKit; let w = NSWorkspace.shared; print("Reduce Motion: \(w.accessibilityDisplayShouldReduceMotion), Reduce Transparency: \(w.accessibilityDisplayShouldReduceTransparency)")' || true
       - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
       - name: Restore SwiftPM's download cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
