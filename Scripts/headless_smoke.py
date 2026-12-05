@@ -421,7 +421,9 @@ def viewport_capture(client, base, log):
         raise ValueError("Page region capture failed: " + json.dumps(capture))
     image = base64.b64decode(next(item for item in result["content"] if item["type"] == "image")["data"])
     red, green, blue = png_pixel(image, 585, 450)
-    if png_size(image) != (1170, 900) or not (green > 200 and red < 60):
+    # Chromium's screenshot comes in the display's colour space: on a Display P3 screen the
+    # fixture's rgb(0,255,0) reads about (117, 251, 76), and its red about (234, 51, 35).
+    if png_size(image) != (1170, 900) or not (green > 200 and red < 160 and blue < 120):
         raise ValueError(f"Region below the fold is {png_size(image)} with ({red}, {green}, {blue}), expected green 1170x900")
     log.write("ARX_HEADLESS_VIEWPORT 1170x2532, region 1170x900 below the fold\n")
 

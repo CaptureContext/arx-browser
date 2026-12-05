@@ -416,14 +416,17 @@ public enum BrowserMCPServer {
 			])
 
 		case let .command(command):
-			return .object([
+			var fields: [String: Value] = [
 				"kind": .string("command"),
 				"operationID": .string(command.operationID.uuidString),
 				"status": .string(command.status.rawValue),
 				"targetID": command.targetID.map { .string($0.uuidString) } ?? .null,
 				"presentation": try command.presentation.map { try Value(encoding: $0) } ?? .null,
 				"route": try command.route.map { try Value(encoding: $0) } ?? .null,
-			])
+			]
+			// `openTab` with a viewport and `setViewport`: what the engine applied (DEV-866).
+			if let viewport = command.viewport { fields["viewport"] = try Value(encoding: viewport) }
+			return .object(fields)
 
 		case let .data(page):
 			return .object([

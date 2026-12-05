@@ -2,8 +2,10 @@
 
 `make engine-anchor-check` builds a sparse copy of the tree `make engine-prepare` would make for
 engine.lock.json: it fetches only the Chromium files Arx's overlays touch, at the locked Chromium
-tag, applies Helium's patches for those files (helium-chromium's series, then helium-macos's) and
-Helium's domain substitution, and runs the real overlays on it. A file is fetched the first time
+tag, puts Helium's own source files in place (the `chromium/` directory beside each `patches/`,
+which Helium copies into the tree before its patches since 0.22.7), applies Helium's patches for
+those files (helium-chromium's series, then helium-macos's) and Helium's domain substitution, and
+runs the real overlays on it. A file is fetched the first time
 an overlay opens it, so the set follows the overlays without a list to keep.
 
 The tree is close to the prepared one, not identical: Helium's name substitution and
@@ -510,7 +512,16 @@ def check(work=WORK, lock=LOCK, chromium=None, deps=None, fetch_helium=checkout,
     chromium = chromium or Chromium(lock["chromium"])
     deps = deps or Deps(helium)
 
+    # Helium-owned files (helium_services, the Web Store fixups, uBlock's BUILD.gn…) live in a
+    # `chromium/` directory beside each repository's `patches/`, and Helium's patches.py copies
+    # them into the tree before applying the series (helium-chromium utils/mount.py, 0.22.7).
+    mounted = [directory / "chromium" for directory in (helium, macos) if (directory / "chromium").is_dir()]
+
     def read(relative):
+        for sources in mounted:
+            path = sources / relative
+            if path.is_file():
+                return path.read_text(encoding="utf-8", errors="surrogateescape")
         return deps.read(relative) if deps.covers(relative) else chromium.read(relative)
 
     tree = SparseTree(work / "src", read,

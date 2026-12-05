@@ -267,14 +267,19 @@ class VirtualViewport final : public content::WebContentsObserver {
   }
 
   // Never end inside an observer stack: the map lets go of this on the next turn.
+  // The task carries the map's key as a number and never dereferences it: after
+  // WebContentsDestroyed the page is gone when the task runs, and a bound
+  // WebContents* trips PartitionAlloc's dangling-unretained check, a FATAL at
+  // every quit that still had a viewport page.
   void EndLater() {
     base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(FROM_HERE,
         base::BindOnce(
-            [](content::WebContents* contents, uint64_t generation) {
+            [](uintptr_t key, uint64_t generation) {
+              auto* contents = reinterpret_cast<content::WebContents*>(key);
               VirtualViewport* viewport = FindViewport(contents);
               if (viewport && viewport->generation() == generation) EndViewport(contents);
             },
-            web_contents_key_, generation_));
+            reinterpret_cast<uintptr_t>(web_contents_key_), generation_));
   }
 
   // The map's key, which outlives web_contents() going null.
