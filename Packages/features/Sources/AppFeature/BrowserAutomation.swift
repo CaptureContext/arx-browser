@@ -1,4 +1,5 @@
 import BrowserAutomationClient
+import BrowserCaptureClient
 import BrowserCore
 import BrowserDownloadsClient
 import BrowserEngineClient
@@ -16,6 +17,9 @@ internal struct BrowserAutomation {
 
 	@Dependency(\.automationControl)
 	internal var control
+
+	@Dependency(\.browserCapture)
+	internal var browserCapture
 
 	@Dependency(\.browserDownloads)
 	internal var downloads
@@ -507,11 +511,11 @@ internal struct BrowserAutomation {
 					do {
 						// Each open tab's window joins the items before paging, so a cursor goes stale
 						// when a tab changes window (DEV-1157).
-						let items = state.automationTabWindows(AutomationInventoryBuilder.items(
+						let items = state.automationTabViewports(state.automationTabWindows(AutomationInventoryBuilder.items(
 							client: client,
 							organization: state.workspace,
 							snapshots: snapshots
-						))
+						)))
 						var inventory = try AutomationInventoryBuilder.page(items, cursor: cursor, limit: limit)
 						inventory.presentations = state.automationPresentations(
 							for: pending.request,
@@ -675,6 +679,11 @@ internal struct BrowserAutomation {
 
 			Pullback(\.automation.event.agentTabReuseReady) { state, value in
 				reuseReady(value.0, tabID: value.1, state: &state)
+			}
+
+			Pullback(\.automation.event.viewportChanged) { state, value in
+				state.automation.viewports[value.0] = value.1
+				return .none
 			}
 
 			Pullback(\.automation.event.hostProgress) { state, id in

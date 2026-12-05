@@ -53,6 +53,35 @@ internal struct AutomationCaptureFeatureTests {
 		#expect(fixture.store.automation.activity.allSatisfy { $0.operation == "capture" && $0.outcome == "captured" })
 	}
 
+	/// DEV-866: a page with a viewport renders with no window, so it's captured off screen, and a
+	/// region of its document below the fold reaches the engine as it is.
+	@Test
+	internal func aPageWithAViewportCapturesARegionOfItsDocumentWithoutAWindow() async throws {
+		let viewport = PageViewportState(viewport: .init(width: 390, height: 844, scale: 3), input: .native)
+		let fixture = Fixture(viewport: viewport)
+		fixture.snapshots[fixture.tab.id]?.isVisibleForCapture = false
+		let region = PageCaptureRegion(x: 0, y: 1_600, width: 390, height: 400)
+		await fixture.send(try fixture.request(pageRegion: region)).finish()
+
+		guard case .capture = try #require(fixture.responses.first) else {
+			Issue.record("A viewport page's capture did not return pixels: \(fixture.responses)")
+			return
+		}
+		expectNoDifference(fixture.calls.map(\.offscreen), [true])
+		expectNoDifference(fixture.calls.map(\.pageRegion), [region])
+		expectNoDifference(fixture.calls.map(\.mode), [.viewport])
+	}
+
+	/// Without a viewport, a page that isn't shown still needs `offscreen` (DEV-866).
+	@Test
+	internal func aHiddenPageWithoutAViewportStillNeedsOffscreen() async throws {
+		let fixture = Fixture()
+		fixture.snapshots[fixture.tab.id]?.isVisibleForCapture = false
+		await fixture.send(try fixture.request(pageRegion: .init(x: 0, y: 1_600, width: 10, height: 10))).finish()
+		expectNoDifference(fixture.responses, [.failure(.notReady)])
+		expectNoDifference(fixture.calls, [])
+	}
+
 	@Test(arguments: [
 		"grant", "foreign", "private", "unloaded", "epoch",
 		"privileged", "failed", "hidden", "nativeUnavailable", "authentication",
@@ -307,7 +336,10 @@ private final class Fixture {
 	private var requests: [UUID: AutomationRequest] = [:]
 	private var clients: [UUID: AutomationClient] = [:]
 
-	fileprivate init(screenshotsAllowed: Bool = true) {
+	fileprivate init(
+		screenshotsAllowed: Bool = true,
+		viewport: PageViewportState? = nil
+	) {
 		let organization = IntegrationFeatureTests().fixture()
 		self.tab = organization.tabs[0]
 		self.other = organization.tabs[1]
@@ -333,6 +365,7 @@ private final class Fixture {
 			automation: .init(isEnabled: true, clients: [client])
 		)
 		state.automation.sessions[UUID(81)] = client.id
+		state.automation.viewports[tab.id] = viewport
 		self.store = Store(initialState: state) { BrowserAutomation() } withDependencies: { [weak self] dependencies in
 			dependencies.uuid = .incrementing
 			dependencies.date.now = Date(timeIntervalSince1970: 100)
@@ -341,6 +374,7 @@ private final class Fixture {
 			dependencies.browserEngine.command = { _, _ in Issue.record("Capture navigated or scrolled") }
 			dependencies.browserCapture.isAvailable = { self?.available == true }
 			dependencies.browserCapture.offscreenIsAvailable = { true }
+			dependencies.browserCapture.pageRegionIsAvailable = { true }
 			dependencies.browserCapture.captureAuthorized = { request, authorize in
 				guard let self, authorize() else { throw PageCaptureFailure.staleDocument }
 				self.calls.append(request)
@@ -390,7 +424,8 @@ private final class Fixture {
 
 	fileprivate func request(
 		region: Bool = false,
-		save: Bool = false
+		save: Bool = false,
+		pageRegion: PageCaptureRegion? = nil
 	) throws -> AutomationRequest {
 		let client = store.automationPreferences.clients[0]
 		let item = try #require(AutomationInventoryBuilder.items(
@@ -405,9 +440,10 @@ private final class Fixture {
 			operation: .capture(.init(
 				targetID: item.id,
 				expectedRevision: item.revision,
-				mode: region ? .region : .viewport,
+				mode: region || pageRegion != nil ? .region : .viewport,
 				region: region ? .init(x: 0, y: 0, width: 1, height: 1) : nil,
-				save: save
+				save: save,
+				pageRegion: pageRegion
 			))
 		)
 	}

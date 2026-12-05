@@ -40,6 +40,10 @@ public struct AutomationState: Equatable, Sendable {
 	/// still tidyable and unused since, when their pages agree.
 	internal var agentTabsArchiving: [BrowserCore.Tab.ID: Int]
 
+	/// Tabs an agent gave a viewport, as the engine applied it (DEV-866). Showing or closing the
+	/// tab ends it, and the inventory lists it only while the engine still has it.
+	internal var viewports: [BrowserCore.Tab.ID: PageViewportState]
+
 	/// Counts changes to Settings' delay: a tidying decision taken under another one is dropped.
 	internal var agentTabsPolicy: Int
 
@@ -175,6 +179,7 @@ public struct AutomationState: Equatable, Sendable {
 		self.agentTabsEnabled = AgentTabs.isOn
 		self.agentTabs = [:]
 		self.agentTabsArchiving = [:]
+		self.viewports = [:]
 		self.agentTabsPolicy = 0
 		self.scriptDocuments = []
 		self.hostCompletions = []
@@ -564,6 +569,9 @@ public enum AutomationAction: Sendable {
 
 		/// `openTab`'s request may take over this tab of the client's, once its profile is ready.
 		case agentTabReuseReady(UUID, BrowserCore.Tab.ID)
+
+		/// The engine applied a tab's viewport, or ended it (DEV-866).
+		case viewportChanged(BrowserCore.Tab.ID, PageViewportState?)
 	}
 
 	@CasePathable
@@ -776,11 +784,11 @@ extension AppFeature.State {
 			}
 
 		case let (.inventory(cursor, limit), .inventory(inventory)):
-			let items = automationTabWindows(AutomationInventoryBuilder.items(
+			let items = automationTabViewports(automationTabWindows(AutomationInventoryBuilder.items(
 				client: client,
 				organization: workspace,
 				snapshots: snapshots
-			))
+			)))
 			do {
 				var current = try AutomationInventoryBuilder.page(items, cursor: cursor, limit: limit)
 				current.presentations = automationPresentations(for: request, snapshots: snapshots, now: now)

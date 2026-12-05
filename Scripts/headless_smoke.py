@@ -1,7 +1,8 @@
 """Exercise `Arx --headless` end to end against a loopback fixture.
 
-The run opens a page through the bundled MCP helper, reads it, captures it, and
-stops cleanly. A second run kills its renderer and meets HTTP authentication
+The run opens a page through the bundled MCP helper, reads it, captures it, opens a
+phone-sized page with no window and captures a region of it below the fold (DEV-866),
+and stops cleanly. A second run kills its renderer and meets HTTP authentication
 challenges and sign-in prompts: main-frame, subframe and subresource challenges
 are cancelled (`authenticationRequired`), WebAuthn and FedCM requests are refused
 (`userActionRequired`), pages never hang, and waits and page operations fail with
@@ -25,6 +26,7 @@ import tempfile
 import threading
 import time
 import uuid
+import zlib
 from pathlib import Path
 
 from . import build_app
@@ -62,7 +64,14 @@ document.querySelector('#go').addEventListener('click', () => {
                        error => availability.then(found => settle(`${error.name}/${found}`)));
 });
 </script>"""
+# DEV-866: red above a phone's fold, green below it.
+VIEWPORT_TITLE = "Arx viewport fixture"
+VIEWPORT_PAGE = f"""<!doctype html><html><head><title>{VIEWPORT_TITLE}</title>
+<meta name="viewport" content="width=device-width"><style>html,body{{margin:0}}</style></head><body>
+<div style="height:1000px;background:rgb(255,0,0)"></div><div style="height:2000px;background:rgb(0,255,0)"></div>
+</body></html>"""
 PAGES = {
+    "/viewport": VIEWPORT_PAGE,
     "/full-screen": FULL_SCREEN_PAGE,
     # DEV-905: a click asks for every kind of device; nobody can choose one, so each request
     # must be cancelled at once instead of waiting for a chooser nobody sees.
@@ -315,6 +324,85 @@ def png_size(data):
     return struct.unpack(">II", data[16:24])
 
 
+def png_pixel(data, x, y):
+    """(r, g, b) of one pixel of an 8-bit, non-interlaced RGB or RGBA PNG."""
+    width, height = png_size(data)
+    depth, color, interlace = data[24], data[25], data[28]
+    if depth != 8 or color not in (2, 6) or interlace:
+        raise ValueError(f"Unexpected PNG format: depth {depth}, color {color}, interlace {interlace}")
+    channels = 3 if color == 2 else 4
+    chunks, offset = [], 8
+    while offset < len(data):
+        length, kind = struct.unpack(">I4s", data[offset:offset + 8])
+        if kind == b"IDAT":
+            chunks.append(data[offset + 8:offset + 8 + length])
+        offset += 12 + length
+    raw, stride, previous = zlib.decompress(b"".join(chunks)), width * channels, bytearray(width * channels)
+    for row in range(y + 1):
+        start = row * (stride + 1)
+        kind, line = raw[start], bytearray(raw[start + 1:start + 1 + stride])
+        for index in range(stride):
+            left = line[index - channels] if index >= channels else 0
+            up, corner = previous[index], previous[index - channels] if index >= channels else 0
+            if kind == 1:
+                line[index] = (line[index] + left) & 0xFF
+            elif kind == 2:
+                line[index] = (line[index] + up) & 0xFF
+            elif kind == 3:
+                line[index] = (line[index] + (left + up) // 2) & 0xFF
+            elif kind == 4:
+                guess = left + up - corner
+                near = min((abs(guess - left), 0, left), (abs(guess - up), 1, up), (abs(guess - corner), 2, corner))[2]
+                line[index] = (line[index] + near) & 0xFF
+        previous = line
+    return tuple(previous[x * channels:x * channels + 3])
+
+
+def viewport_capture(client, base, log):
+    """DEV-866: a phone-sized page with no window, and a region of it below the fold."""
+    space = next(item for item in client.inventory() if item["kind"] == "space")
+    viewport = {"width": 390, "height": 844, "scale": 3, "mobile": True}
+    result, command = client.call("browser_tabs", {
+        "operationID": str(uuid.uuid4()), "action": "openTab", "targetID": space["id"],
+        "expectedRevision": space["revision"], "url": base + "viewport", "viewport": viewport,
+    })
+    if command.get("code") == "unsupported":
+        # An engine built before DEV-866 has no viewports; the app refuses them plainly.
+        log.write("ARX_HEADLESS_VIEWPORT unsupported by this engine\n")
+        print("headless-smoke: the engine has no virtual viewports (DEV-866); viewport case skipped")
+        return
+    if result.get("isError") or command.get("kind") == "error":
+        raise ValueError("openTab with a viewport failed: " + json.dumps(command))
+    applied = (command.get("viewport") or {}).get("viewport") or {}
+    if (applied.get("width"), applied.get("height"), applied.get("scale")) != (390, 844, 3):
+        raise ValueError("openTab did not report the viewport: " + json.dumps(command))
+    tab_id = command["targetID"]
+    tab = settle(client, tab_id, VIEWPORT_TITLE, seconds=30)
+    if tab.get("title") != VIEWPORT_TITLE or not tab.get("viewport"):
+        raise ValueError("The viewport page did not load with its viewport: " + json.dumps(tab))
+
+    result, capture = client.call("browser_capture", {
+        "targetID": tab_id, "expectedRevision": tab["revision"], "mode": "viewport",
+    })
+    if capture.get("kind") != "capture":
+        raise ValueError("Viewport capture failed: " + json.dumps(capture))
+    image = base64.b64decode(next(item for item in result["content"] if item["type"] == "image")["data"])
+    if png_size(image) != (1170, 2532) or (capture["viewportWidth"], capture["viewportHeight"]) != (390, 844):
+        raise ValueError(f"Viewport capture is {png_size(image)} of {capture}, expected 1170x2532")
+
+    result, capture = client.call("browser_capture", {
+        "targetID": tab_id, "expectedRevision": tab["revision"], "mode": "region",
+        "pageRegion": {"x": 0, "y": 1200, "width": 390, "height": 300},
+    })
+    if capture.get("kind") != "capture":
+        raise ValueError("Page region capture failed: " + json.dumps(capture))
+    image = base64.b64decode(next(item for item in result["content"] if item["type"] == "image")["data"])
+    red, green, blue = png_pixel(image, 585, 450)
+    if png_size(image) != (1170, 900) or not (green > 200 and red < 60):
+        raise ValueError(f"Region below the fold is {png_size(image)} with ({red}, {green}, {blue}), expected green 1170x900")
+    log.write("ARX_HEADLESS_VIEWPORT 1170x2532, region 1170x900 below the fold\n")
+
+
 def descendants(pid):
     result = subprocess.run(["pgrep", "-P", str(pid)], capture_output=True, text=True)
     children = [int(value) for value in result.stdout.split()]
@@ -402,6 +490,8 @@ def exercise(app, log, url, viewport):
         log.write(f"ARX_HEADLESS_CAPTURE {width}x{height} scale={scale}\n")
         verify_hosts_unsupported(client, space["id"], tab_id, url)
         Windows().expect_none(run, "while capturing")
+        viewport_capture(client, url, log)
+        Windows().expect_none(run, "while capturing a page with a viewport")
     finally:
         client.close()
 

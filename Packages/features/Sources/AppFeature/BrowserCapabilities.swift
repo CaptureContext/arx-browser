@@ -66,6 +66,20 @@ internal final class BrowserCapabilities {
 			isAvailable: { [weak self] in self?.captureAvailable == true },
 			offscreenIsAvailable: { [weak self] in self?.offscreenCaptureAvailable == true },
 			pdfIsAvailable: { [weak self] in self?.pdfAvailable == true },
+			viewportIsAvailable: { [weak self] in self?.viewportAvailable == true },
+			setViewport: { [weak self] id, viewport in
+				try Task.checkCancellation()
+
+				guard let self, viewportAvailable else { throw PageViewportFailure.unavailable }
+				guard ownsTab(id) else { throw PageViewportFailure.notLoaded }
+
+				return try await nativeCapture.setViewport(id, viewport)
+			},
+			viewport: { [weak self] id in
+				guard let self, viewportAvailable, ownsTab(id) else { return nil }
+				return nativeCapture.viewport(id)
+			},
+			pageRegionIsAvailable: { [weak self] in self?.pageRegionAvailable == true },
 			pdfAuthorized: { [weak self] request, authorize in
 				try Task.checkCancellation()
 
@@ -128,9 +142,16 @@ internal final class BrowserCapabilities {
 	/// DEV-1172.
 	private var wholePageCaptureAvailable: Bool { isReady && nativeCapture.wholePageIsAvailable() }
 
-	/// A whole page needs the engine's beyond-viewport capture, a recorded document ABI16's.
+	/// DEV-866.
+	private var viewportAvailable: Bool { isReady && nativeCapture.viewportIsAvailable() }
+
+	private var pageRegionAvailable: Bool { captureAvailable && nativeCapture.pageRegionIsAvailable() }
+
+	/// A whole page needs the engine's beyond-viewport capture, a recorded document ABI16's, and
+	/// a region of the document the engine's page region capture (DEV-866).
 	private func modeIsAvailable(_ request: PageCaptureRequest) -> Bool {
-		switch request.mode {
+		if request.pageRegion != nil, !pageRegionAvailable { return false }
+		return switch request.mode {
 		case .viewport: true
 		case .fullDocument: request.beyondViewport ? wholePageCaptureAvailable : fullDocumentCaptureAvailable
 		}

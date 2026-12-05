@@ -984,6 +984,7 @@ public struct AppFeature {
 		.handingLocalProfilesToHistory()
 		.preparingShownProfiles()
 		.trackingTabUnloading()
+		.endingShownViewports()
 		.recordingRecentSpaces()
 
 		// Reopen Closed Window in every window's command bar (DEV-908).

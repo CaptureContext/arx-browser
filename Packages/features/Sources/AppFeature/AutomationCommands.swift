@@ -74,6 +74,9 @@ extension BrowserAutomation {
 		case .setPageEngine:
 			return setPageEngine(id, command: command, state: &state)
 
+		case .setViewport:
+			return setViewport(id, command: command, state: &state)
+
 		case .cancelDownload, .revealDownload:
 			return downloadCommand(id, command: command, state: &state)
 
@@ -85,6 +88,11 @@ extension BrowserAutomation {
 				let space = state.workspace.spaces.first(where: { $0.id.rawValue == command.targetID }),
 				let url = command.url
 			else { return finish(id, result: .failure(.invalidRequest), state: &state) }
+
+			// A profile's viewports stay few, so their memory stays bounded (DEV-866).
+			if command.viewport != nil, state.automationViewportLimitReached(in: space.profileID) {
+				return finish(id, result: .failure(.limitExceeded), state: &state)
+			}
 
 			// A tab this client left on the same page in an earlier run is taken over rather than
 			// opened again beside it (DEV-1022). The person's tabs never are.
@@ -107,7 +115,13 @@ extension BrowserAutomation {
 				}
 				.cancellable(id: id)
 			}
-			return openNewTab(id, url: url, space: space, clientID: pending.request.clientID)
+			return openNewTab(
+				id,
+				url: url,
+				space: space,
+				clientID: pending.request.clientID,
+				viewport: command.viewport
+			)
 
 		case .selectTab:
 			let tabID = BrowserCore.Tab.ID(rawValue: command.targetID)
@@ -163,6 +177,7 @@ extension BrowserAutomation {
 			now: now
 		)
 		if let failure {
+			state.automation.viewports[tab.id] = nil
 			return .merge(
 				.run { [engine] _ in await engine.close(tab.id) },
 				finish(id, result: .failure(failure), state: &state)
@@ -181,6 +196,7 @@ extension BrowserAutomation {
 				candidate.spaces[index].unpinnedTabs.append(tab.id)
 			}
 		} catch {
+			state.automation.viewports[tab.id] = nil
 			return .merge(
 				.run { [engine] _ in await engine.close(tab.id) },
 				finish(id, result: .failure(.staleTarget), state: &state)
@@ -209,7 +225,8 @@ extension BrowserAutomation {
 		let result = AutomationCommandResult(
 			operationID: command.operationID,
 			status: .acceptedLoading,
-			targetID: tab.id.rawValue
+			targetID: tab.id.rawValue,
+			viewport: state.automation.viewports[tab.id]
 		)
 		return .merge(
 			committed,
@@ -323,7 +340,8 @@ extension BrowserAutomation {
 		_ id: UUID,
 		url: URL,
 		space: Space,
-		clientID: UUID
+		clientID: UUID,
+		viewport: PageViewport?
 	) -> Effect<Action> {
 		let tab = BrowserCore.Tab(
 			id: .init(rawValue: uuid()),
@@ -331,12 +349,17 @@ extension BrowserAutomation {
 			restoration: .init(title: url.host() ?? "", url: url),
 			automationClientID: clientID
 		)
-		return .run { [engine, control] send in
+		return .run { [engine, control, browserCapture] send in
 			do {
 				try await engine.prepareProfile(space.profileID)
 				try Task.checkCancellation()
 				try await engine.openAuthorized(tab) { control.authorize(id) }
 				try Task.checkCancellation()
+
+				// The page lays out at its viewport from the start, before the space shows it.
+				if let viewport {
+					try await Self.applyViewport(viewport, to: tab.id, capture: browserCapture, send: send)
+				}
 				await send(.automation(.event(.opened(id, tab))))
 			} catch {
 				await engine.close(tab.id)
@@ -379,7 +402,15 @@ extension BrowserAutomation {
 				sessionID: pending.request.sessionID,
 				url: url
 			)
-		else { return openNewTab(id, url: url, space: space, clientID: pending.request.clientID) }
+		else {
+			return openNewTab(
+				id,
+				url: url,
+				space: space,
+				clientID: pending.request.clientID,
+				viewport: command.viewport
+			)
+		}
 
 		state.recordAgentTab(tabID, clientID: pending.request.clientID, sessionID: pending.request.sessionID)
 		let context = state.automation.pending[id]?.focusContext
@@ -389,16 +420,20 @@ extension BrowserAutomation {
 		// had it, as a new tab would go there (DEV-1157).
 		let taken = state.takeOpenTabs([tabID], into: command.windowID ?? state.main.id)
 		let focused: Effect<Action> = shouldFocus ? OrdinaryTabPresentation().focus(tab, state: &state) : .none
-		let opened: Effect<Action> = .run { [engine, control] send in
+		let opened: Effect<Action> = .run { [engine, control, browserCapture] send in
 
 			// A page still loaded is ready; one unloaded, or from an earlier launch, loads again.
 			let wasLoaded = await engine.snapshot(tabID).map { !$0.navigation.isUnloaded } ?? false
 			do {
 				try await engine.openAuthorized(tab) { control.authorize(id) }
+				if let viewport = command.viewport {
+					try await Self.applyViewport(viewport, to: tabID, capture: browserCapture, send: send)
+				}
 				let result = AutomationCommandResult(
 					operationID: command.operationID,
 					status: wasLoaded ? .committed : .acceptedLoading,
-					targetID: tabID.rawValue
+					targetID: tabID.rawValue,
+					viewport: command.viewport == nil ? nil : await browserCapture.viewport(tabID)
 				)
 				await send(.automation(.event(.finished(id, .command(result)))))
 			} catch {

@@ -45,6 +45,10 @@ extension BrowserAutomation {
 		}
 
 		state.automation.pending[requestID]?.executing = true
+
+		// A page with a viewport renders with no window, so it's captured as a page off screen,
+		// at the viewport's size and scale (DEV-866).
+		let hasViewport = state.automation.viewports[tab.id] != nil
 		let snapshotID = uuid()
 		let title = tab.customTitle ?? (snapshot.navigation.title.isEmpty ? tab.displayTitle : snapshot.navigation.title)
 		let nativeRequest = PageCaptureRequest(
@@ -55,7 +59,8 @@ extension BrowserAutomation {
 			mode: request.mode == .fullDocument ? .fullDocument : .viewport,
 			documentRevision: documentRevision,
 			ordinaryProfileID: tab.profileID,
-			offscreen: request.offscreen
+			offscreen: request.offscreen || hasViewport,
+			pageRegion: request.pageRegion
 		)
 
 		return .run { [control, pageInspection, elementSource] send in
@@ -67,6 +72,10 @@ extension BrowserAutomation {
 				else { throw AutomationFailure.unsupported }
 				if request.offscreen {
 					guard await capture.offscreenIsAvailable()
+					else { throw AutomationFailure.unsupported }
+				}
+				if request.pageRegion != nil {
+					guard await capture.pageRegionIsAvailable()
 					else { throw AutomationFailure.unsupported }
 				}
 				if request.mode == .fullDocument {
@@ -270,8 +279,10 @@ extension AppFeature.State {
 		guard !snapshot.navigation.requiresUserAction
 		else { return .userActionRequired }
 
-		// An offscreen capture reads a loaded page that isn't on screen.
-		guard snapshot.navigation.errorCode == nil, snapshot.isVisibleForCapture || request.offscreen
+		// An offscreen capture reads a loaded page that isn't on screen, as does any capture of a
+		// page with a viewport (DEV-866).
+		let isCapturable = snapshot.isVisibleForCapture || request.offscreen || automation.viewports[tabID] != nil
+		guard snapshot.navigation.errorCode == nil, isCapturable
 		else { return .notReady }
 		return nil
 	}
