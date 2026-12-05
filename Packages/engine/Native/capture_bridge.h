@@ -25,7 +25,7 @@ void CancelDocumentCapture(uint64_t request);
 void CancelCapture(uint64_t request);
 void StopAllCaptures();
 // DEV-1125: whether Arx's own capture (viewport, hidden, document, whole page or
-// DEV-866's region) is reading this page, until its work has physically
+// DEV-866's region, DEV-870's recording) is reading this page, until its work has physically
 // returned. Another tab sharing the page, as into a call, isn't Arx's capture.
 // Main thread.
 bool CapturesPage(content::WebContents* contents);

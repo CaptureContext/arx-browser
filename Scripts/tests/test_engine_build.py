@@ -24,6 +24,8 @@ class EngineBuildTests(unittest.TestCase):
                "document_start_bridge",
                # DEV-866.
                "virtual_viewport_bridge",
+               # DEV-870.
+               "page_recording_bridge",
                # DEV-1316, DEV-1371.
                "extension_action_host",
                "gestures/controller", "gestures/panel", "gestures/fixture", "render_frame_host_impl", "navigation_request", "inspector", "script_runner", "page_media_agent",

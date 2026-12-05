@@ -34,6 +34,7 @@
 #include "chrome/browser/arx/capture_bridge.h"
 #include "chrome/browser/arx/devtools_bridge.h"
 #include "chrome/browser/arx/engine_bridge.h"
+#include "chrome/browser/arx/protocol_session.h"
 #include "components/paint_preview/arx/capture_slot.h"
 #include "content/public/browser/devtools_agent_host.h"
 #include "content/public/browser/devtools_agent_host_client.h"
@@ -105,113 +106,13 @@ NSView* ContainerView(content::WebContents* contents) {
   return contents ? contents->GetNativeView().GetNativeNSView() : nil;
 }
 
-// CRDP writes a reply's id first, {"id":N,...}, so a reply is routed without
-// parsing a screenshot's megabytes here. Events carry "method" and no id.
-std::optional<int> ReplyID(std::string_view message) {
-  static constexpr std::string_view kPrefix = "{\"id\":";
-  if (message.substr(0, kPrefix.size()) == kPrefix) {
-    size_t end = kPrefix.size();
-    while (end < message.size() && end < kPrefix.size() + 10 && message[end] >= '0' &&
-           message[end] <= '9')
-      ++end;
-    int id = 0;
-    if (end > kPrefix.size() &&
-        base::StringToInt(message.substr(kPrefix.size(), end - kPrefix.size()), &id))
-      return id;
-    return std::nullopt;
-  }
-  // Anything else is small: an event, or a reply some future writer orders otherwise.
-  if (message.size() > 65536) return std::nullopt;
-  std::optional<base::DictValue> value = base::JSONReader::ReadDict(message, base::JSON_PARSE_RFC);
-  return value ? value->FindInt("id") : std::nullopt;
-}
-
 // Arx's own DevTools protocol session on one page, shared by its viewport and
 // the region captures that read it: device emulation belongs to a session, and
 // Chromium's screenshot puts back that session's emulation after it, so a
-// capture of a viewport page must go through the viewport's session. Replies
-// are routed by id; a closed session answers every pending reply with "".
-class ProtocolSession final : public base::RefCounted<ProtocolSession>,
-                              public content::DevToolsAgentHostClient {
- public:
-  using Reply = base::OnceCallback<void(std::string message)>;
-
-  explicit ProtocolSession(content::WebContents* contents)
-      : host_(content::DevToolsAgentHost::GetOrCreateFor(contents)) {}
-
-  ProtocolSession(const ProtocolSession&) = delete;
-  ProtocolSession& operator=(const ProtocolSession&) = delete;
-
-  bool Attach() {
-    attached_ = host_ && host_->AttachClient(this);
-    return attached_;
-  }
-
-  bool attached() const { return attached_; }
-
-  // `reply` may run re-entrantly, inside this call, for an immediate failure.
-  void Send(const char* method, base::DictValue params, Reply reply = {}) {
-    if (!attached_) {
-      if (reply) std::move(reply).Run(std::string());
-      return;
-    }
-    const int id = next_id_++;
-    if (reply) replies_[id] = std::move(reply);
-    base::DictValue message;
-    message.Set("id", id);
-    message.Set("method", method);
-    message.Set("params", std::move(params));
-    std::string json;
-    base::JSONWriter::Write(message, &json);
-    host_->DispatchProtocolMessage(this, base::as_byte_span(json));
-  }
-
-  // content::DevToolsAgentHostClient:
-  void DispatchProtocolMessage(content::DevToolsAgentHost*,
-                               base::span<const uint8_t> message) override {
-    std::string text(reinterpret_cast<const char*>(message.data()), message.size());
-    std::optional<int> id = ReplyID(text);
-    if (!id) return;
-    auto found = replies_.find(*id);
-    if (found == replies_.end()) return;
-    Reply reply = std::move(found->second);
-    replies_.erase(found);
-    // A reply may drop the last other reference: never detach inside Chromium's dispatch.
-    scoped_refptr<ProtocolSession> self(this);
-    std::move(reply).Run(std::move(text));
-    base::SingleThreadTaskRunner::GetCurrentDefault()->ReleaseSoon(FROM_HERE, std::move(self));
-  }
-
-  void AgentHostClosed(content::DevToolsAgentHost*) override {
-    attached_ = false;
-    scoped_refptr<ProtocolSession> self(this);
-    std::map<int, Reply> replies = std::move(replies_);
-    replies_.clear();
-    for (auto& [id, reply] : replies) std::move(reply).Run(std::string());
-    base::SingleThreadTaskRunner::GetCurrentDefault()->ReleaseSoon(FROM_HERE, std::move(self));
-  }
-
-  bool MayAttachToURL(const GURL&, bool is_webui) override { return !is_webui; }
-
- private:
-  friend class base::RefCounted<ProtocolSession>;
-
-  ~ProtocolSession() override {
-    if (host_ && attached_) host_->DetachClient(this);
-  }
-
-  scoped_refptr<content::DevToolsAgentHost> host_;
-  bool attached_ = false;
-  int next_id_ = 1;
-  std::map<int, Reply> replies_;
-};
-
-// Whether a small reply is a protocol error.
-bool IsError(const std::string& message) {
-  if (message.empty()) return true;
-  std::optional<base::DictValue> value = base::JSONReader::ReadDict(message, base::JSON_PARSE_RFC);
-  return !value || value->Find("error") != nullptr;
-}
+// capture of a viewport page must go through the viewport's session
+// (protocol_session.h, shared with DEV-870's recordings).
+using devtools::IsError;
+using devtools::ProtocolSession;
 
 uint64_t NextGeneration() {
   static uint64_t generation = 0;

@@ -1,5 +1,6 @@
 #include "chrome/browser/arx/capture_bridge.h"
 #include "chrome/browser/arx/page_capture_bridge.h"
+#include "chrome/browser/arx/page_recording_bridge.h"
 #include "chrome/browser/arx/virtual_viewport_bridge.h"
 
 #import <AppKit/AppKit.h>
@@ -438,6 +439,8 @@ bool CapturesPage(content::WebContents* contents) {
   if (Active() && Active()->web_contents() == contents) return true;
   if (CapturesWholePage(contents)) return true;
   if (CapturesPageRegion(contents)) return true;
+  // DEV-870: a recording reads the page for as long as it lasts.
+  if (RecordsPage(contents)) return true;
   if (!DocumentPending()) return false;
   auto* frame = DocumentPending()->document.AsRenderFrameHostIfValid();
   return frame && content::WebContents::FromRenderFrameHost(frame) == contents;
@@ -454,6 +457,8 @@ void StopAllCaptures() {
   StopWholePageCaptures();
   // DEV-866: region captures, and the viewports whose sessions they share.
   StopVirtualViewports();
+  // DEV-870: recordings, which capture through regions and viewports.
+  StopPageRecordings();
   document::StopDocumentPrototype();
   DocumentPending().reset();
 }

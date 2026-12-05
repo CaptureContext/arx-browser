@@ -159,6 +159,8 @@ def check_native(env):
                 "document_start_bridge.mm",
                 # DEV-866.
                 "virtual_viewport_bridge.mm",
+                # DEV-870.
+                "page_recording_bridge.mm",
                 # DEV-1316, DEV-1371: the action popup's hosts, a page's and one with no page.
                 "extension_action_host.mm",
                 "gestures/controller.mm", "gestures/panel.mm", "gestures/fixture.mm"]]

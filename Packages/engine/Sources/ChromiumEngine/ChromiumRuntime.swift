@@ -92,6 +92,9 @@ public final class ChromiumRuntime {
 
 	/// DEV-866. Region captures in flight (ChromiumVirtualViewport.swift).
 	internal var pageRegionCaptures: [UInt64: PageRegionCaptureRequest] = [:]
+
+	/// DEV-870. Recordings in flight (ChromiumPageRecording.swift).
+	internal var pageRecordings: [UInt64: PageRecordingSink] = [:]
 	internal var nextRequest: UInt64 = 1
 	private var preparedProfiles: Set<String> = []
 
@@ -4211,6 +4214,7 @@ public final class ChromiumRuntime {
 			capture.continuation.resume(throwing: ChromiumCaptureFailure.unavailable)
 		}
 		pageRegionCaptures.removeAll()
+		endAllPageRecordings()
 		for continuation in requests.values {
 			continuation.resume(returning: false)
 		}

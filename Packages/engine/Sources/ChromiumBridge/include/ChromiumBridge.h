@@ -2132,6 +2132,113 @@ typedef bool (*ArxEngineCapturePageRegionFunction)(uint64_t page, uint64_t reque
 // Completes `request` with ARX_CAPTURE_CANCELLED if it's in flight. Main thread.
 typedef void (*ArxEngineCancelPageRegionCaptureFunction)(uint64_t request);
 
+// DEV-870, exported outside the ABI table as ArxEngineStartPageRecording,
+// ArxEngineRequestPageRecordingFrame and ArxEngineStopPageRecording: a page's
+// frames for a video, one at a time, as the app asks for them. Engines built
+// before it lack the exports.
+//
+// REAL_TIME frames are Page.startScreencast's JPEGs of what the page draws, as
+// it draws them, stamped with wall-clock milliseconds since the start: jank and
+// slow loads included, and a page that doesn't change sends nothing.
+// DETERMINISTIC frames are PNGs of the visible viewport (ArxEngineCapturePageRegion),
+// one per request: the page's clock, which `clock_script` installs in the main
+// world of its main frame, advances 1000 / frames_per_second milliseconds
+// before each frame after the first, so every frame is drawn however slow the
+// machine is. Chromium's own virtual time isn't used: it can't be turned off
+// once a renderer has it, it covers every page of that renderer process, and it
+// doesn't move the animation clock (Native/README.md).
+typedef enum {
+  ARX_PAGE_RECORDING_REAL_TIME = 0,
+  ARX_PAGE_RECORDING_DETERMINISTIC = 1,
+} ArxPageRecordingTiming;
+
+typedef struct ArxPageRecordingOptions {
+  ArxPageRecordingTiming timing;
+  uint32_t frames_per_second;  // 1...60
+  // REAL_TIME: the largest frame, physical pixels, 16...3840 a side, and its
+  // JPEG quality, 1...100.
+  uint32_t maximum_width, maximum_height;
+  uint32_t jpeg_quality;
+  // DETERMINISTIC: UTF-8 JavaScript, NUL-terminated, at most 262144 bytes, that
+  // defines globalThis[Symbol.for("arx.recordingClock")] with step(ms),
+  // returning (a promise of) true once the page's clock moved, and restore().
+  // NULL for REAL_TIME.
+  const char *clock_script;
+  // DETERMINISTIC: each frame's capture, as for ArxEngineCapturePageRegion.
+  ArxPageCaptureLimits limits;
+} ArxPageRecordingOptions;
+
+// Borrowed only during the callback. The image shows `viewport_width` x
+// `viewport_height` DIP of the page's visible viewport, `width` x `height`
+// pixels. `timestamp_ms` is wall-clock time since the recording started
+// (REAL_TIME) or the page's clock since the first frame (DETERMINISTIC).
+typedef struct ArxPageRecordingFrame {
+  const uint8_t *image;
+  size_t image_size;
+  bool png;  // PNG, or JPEG
+  uint32_t width, height;
+  double timestamp_ms;
+  double viewport_width, viewport_height;
+  uint64_t index;
+} ArxPageRecordingFrame;
+
+typedef enum {
+  ARX_PAGE_RECORDING_OK = 0,
+  // The engine isn't running, `page` isn't an Arx page, or it crashed.
+  ARX_PAGE_RECORDING_UNKNOWN_PAGE = 1,
+  // The options are out of range or a callback is NULL.
+  ARX_PAGE_RECORDING_INVALID = 2,
+  // The page is already recording, or 4 pages are.
+  ARX_PAGE_RECORDING_BUSY = 3,
+  // DevTools is open on the page (DETERMINISTIC only: its screenshots would
+  // reset the device toolbar).
+  ARX_PAGE_RECORDING_DEVTOOLS = 4,
+  // Arx's DevTools session couldn't attach.
+  ARX_PAGE_RECORDING_FAILED = 5,
+} ArxPageRecordingStartStatus;
+
+typedef enum {
+  // ArxEngineStopPageRecording.
+  ARX_PAGE_RECORDING_ENDED_STOPPED = 0,
+  // The page closed, crashed or was replaced.
+  ARX_PAGE_RECORDING_ENDED_PAGE_GONE = 1,
+  // DETERMINISTIC: the main frame went to another document, whose clock isn't Arx's.
+  ARX_PAGE_RECORDING_ENDED_NAVIGATED = 2,
+  // DETERMINISTIC: DevTools opened on the page.
+  ARX_PAGE_RECORDING_ENDED_DEVTOOLS = 3,
+  // DETERMINISTIC: the clock didn't install or didn't step (an exception, a
+  // page that took over the property, a step past 10 seconds).
+  ARX_PAGE_RECORDING_ENDED_CLOCK_FAILED = 4,
+  // A frame couldn't be captured or the screencast didn't start.
+  ARX_PAGE_RECORDING_ENDED_CAPTURE_FAILED = 5,
+  // Arx's DevTools session closed under it.
+  ARX_PAGE_RECORDING_ENDED_SESSION_CLOSED = 6,
+} ArxPageRecordingEnd;
+
+typedef void (*ArxPageRecordingFrameCallback)(void *context, uint64_t request,
+                                              const ArxPageRecordingFrame *frame);
+typedef void (*ArxPageRecordingEndCallback)(void *context, uint64_t request,
+                                            ArxPageRecordingEnd reason);
+
+// ArxPageRecordingStartStatus ArxEngineStartPageRecording(page, request,
+// options, frame, ended, context): main thread. On OK, `frame` runs for each
+// frame and `ended` exactly once, later, always on the main thread and never
+// inside the calls below; nothing runs after `ended`. The page renders only
+// while something keeps it drawing: shown, or with a virtual viewport (DEV-866),
+// which the app gives a page that isn't shown, treated as visible.
+typedef ArxPageRecordingStartStatus (*ArxEngineStartPageRecordingFunction)(
+    uint64_t page, uint64_t request, const ArxPageRecordingOptions *options,
+    ArxPageRecordingFrameCallback frame, ArxPageRecordingEndCallback ended, void *context);
+// The app is done with the last frame and wants the next. REAL_TIME: lets the
+// screencast send its next frame (Page.screencastFrameAck); the first frame
+// comes without asking. DETERMINISTIC: the first call captures frame 0, each
+// later one steps the clock, then captures. False for an unknown or ended
+// request, or while the last asked-for frame is still coming. Main thread.
+typedef bool (*ArxEngineRequestPageRecordingFrameFunction)(uint64_t request);
+// Ends a recording: `ended` runs with STOPPED, later. The page's clock goes
+// back to real time first (restore()). Main thread.
+typedef void (*ArxEngineStopPageRecordingFunction)(uint64_t request);
+
 #ifdef __cplusplus
 }
 #endif

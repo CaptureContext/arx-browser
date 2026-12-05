@@ -30,6 +30,9 @@ EXTRA_EXPORTS = [
     "_ArxEngineGetVirtualViewport",
     "_ArxEngineCapturePageRegion",
     "_ArxEngineCancelPageRegionCapture",
+    "_ArxEngineStartPageRecording",
+    "_ArxEngineRequestPageRecordingFrame",
+    "_ArxEngineStopPageRecording",
     "_ArxEngineSetNetworkCapture",
     "_ArxEngineCheckPageFormEdits",
     "_ArxEngineReadNetworkCapture",
@@ -155,6 +158,9 @@ def apply(source=SOURCE, team=""):
         shutil.copy2(PACKAGE / "Native" / name, destination / name)
     # DEV-866.
     for name in ["virtual_viewport_bridge.h", "virtual_viewport_bridge.mm"]:
+        shutil.copy2(PACKAGE / "Native" / name, destination / name)
+    # DEV-870, and the DevTools session DEV-866 shares with it.
+    for name in ["protocol_session.h", "page_recording_bridge.h", "page_recording_bridge.mm"]:
         shutil.copy2(PACKAGE / "Native" / name, destination / name)
     # ABI63 (#8).
     for name in ["http_auth_hooks.h", "http_auth_bridge.h", "http_auth_bridge.mm"]:
