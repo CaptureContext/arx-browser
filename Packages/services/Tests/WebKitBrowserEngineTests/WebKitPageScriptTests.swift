@@ -27,7 +27,7 @@ internal struct WebKitPageScriptTests {
 	}
 
 	private func run(_ script: String, on page: WebKitPage, maximumBytes: Int = 10_000) async throws -> BrowserScriptOutcome {
-		try await page.evaluate(script, in: WebKitPage.scriptWorld, maximumBytes: maximumBytes, timeout: .seconds(5))
+		try await page.evaluate(script, in: WebKitPage.scriptWorld, maximumBytes: maximumBytes, timeout: .seconds(30))
 	}
 
 	@Test

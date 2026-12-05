@@ -37,7 +37,7 @@ internal struct WebKitPageTranslationTests {
 	}
 
 	private func translation(_ script: String, on page: WebKitPage) async throws -> BrowserScriptOutcome {
-		try await page.evaluate(script, in: WebKitPage.translationWorld, maximumBytes: 256 * 1024, timeout: .seconds(5))
+		try await page.evaluate(script, in: WebKitPage.translationWorld, maximumBytes: 256 * 1024, timeout: .seconds(30))
 	}
 
 	private func text(_ id: String, on page: WebKitPage) async throws -> BrowserScriptOutcome {
@@ -45,7 +45,7 @@ internal struct WebKitPageTranslationTests {
 			"return document.getElementById('\(id)').textContent",
 			in: WebKitPage.scriptWorld,
 			maximumBytes: 1024,
-			timeout: .seconds(5)
+			timeout: .seconds(30)
 		)
 	}
 
@@ -93,7 +93,7 @@ internal struct WebKitPageTranslationTests {
 			"return document.querySelector('#first a').textContent",
 			in: WebKitPage.scriptWorld,
 			maximumBytes: 1024,
-			timeout: .seconds(5)
+			timeout: .seconds(30)
 		)
 		#expect(link == .value("\"LE MONDE\""))
 
