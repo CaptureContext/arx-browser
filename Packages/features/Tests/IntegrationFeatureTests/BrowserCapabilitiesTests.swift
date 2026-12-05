@@ -260,6 +260,45 @@ internal struct BrowserCapabilitiesTests {
 		}
 	}
 
+	/// DEV-870: the app's capture client left recording out, so `browser_record` answered
+	/// `unsupported` with an engine that records.
+	@Test
+	internal func recordingFollowsTheNativeClientAndRuntime() async throws {
+		let running = CapabilityFlag(true)
+		let started = LockIsolated<[BrowserCore.Tab.ID]>([])
+		let capabilities = BrowserCapabilities(
+			isRunning: { running.value },
+			capture: .init(
+				isAvailable: { true },
+				recordingIsAvailable: { true },
+				startRecording: { source in
+					started.withValue { $0.append(source.tabID) }
+					return .init(events: AsyncStream { $0.finish() }, requestFrame: {}, stop: {})
+				}
+			),
+			media: { .init(isAvailable: true) },
+			extensions: { _ in .init(isAvailable: true) }
+		)
+		let owner = store(capabilities)
+		let source = PageRecordingSource(
+			tabID: try #require(owner.workspace.tabs.first?.id),
+			profileID: try #require(owner.workspace.profiles.first?.id),
+			timing: .deterministic,
+			framesPerSecond: 60
+		)
+
+		capabilities.activate()
+		#expect(capabilities.capture.recordingIsAvailable())
+		_ = try capabilities.capture.startRecording(source)
+		expectNoDifference(started.value, [source.tabID])
+
+		running.value = false
+		#expect(!capabilities.capture.recordingIsAvailable())
+		#expect(throws: PageRecordingFailure.unavailable) {
+			try capabilities.capture.startRecording(source)
+		}
+	}
+
 	@Test
 	internal func canceledQuitKeepsTheSameClientsAvailable() async throws {
 		let started = AsyncStream<Void>.makeStream()

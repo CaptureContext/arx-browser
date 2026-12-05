@@ -80,6 +80,12 @@ internal final class BrowserCapabilities {
 				return nativeCapture.viewport(id)
 			},
 			pageRegionIsAvailable: { [weak self] in self?.pageRegionAvailable == true },
+			recordingIsAvailable: { [weak self] in self?.recordingAvailable == true },
+			startRecording: { [weak self] source in
+				guard let self, recordingAvailable else { throw PageRecordingFailure.unavailable }
+
+				return try nativeCapture.startRecording(source)
+			},
 			pdfAuthorized: { [weak self] request, authorize in
 				try Task.checkCancellation()
 
@@ -144,6 +150,9 @@ internal final class BrowserCapabilities {
 
 	/// DEV-866.
 	private var viewportAvailable: Bool { isReady && nativeCapture.viewportIsAvailable() }
+
+	/// DEV-870.
+	private var recordingAvailable: Bool { isReady && nativeCapture.recordingIsAvailable() }
 
 	private var pageRegionAvailable: Bool { captureAvailable && nativeCapture.pageRegionIsAvailable() }
 
