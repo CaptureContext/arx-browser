@@ -68,6 +68,20 @@ internal struct LittleArxDesignTests {
 		second.close()
 	}
 
+	/// The launcher bar opens with its own entrance, never AppKit's, which grew it out of its
+	/// middle (5 Dec); a Little Arx showing a page keeps AppKit's.
+	@Test
+	internal func onlyTheLauncherBarSkipsAppKitsOpeningAnimation() {
+		let launcher = LittleArxPanel(commandOnly: true)
+		#expect(launcher.animationBehavior == .none)
+		launcher.updatePresentation(commandOnly: false)
+		#expect(launcher.animationBehavior == .default)
+		launcher.close()
+		let window = LittleArxPanel(commandOnly: false)
+		#expect(window.animationBehavior == .default)
+		window.close()
+	}
+
 	/// A Little Arx showing a page moves as before: nothing pulls it back on screen (DEV-1335).
 	@Test
 	internal func aPageWindowIsntPulledBackOnScreen() throws {

@@ -117,6 +117,7 @@ internal final class LittleArxPanel: NSPanel, PagePictureInPictureMoving {
 		self.backgroundColor = .clear
 		self.titleVisibility = .hidden
 		self.titlebarAppearsTransparent = true
+		self.animationBehavior = Self.animationBehavior(commandOnly: commandOnly)
 
 		// The launcher bar can be dragged by its background (DEV-1335); it stays on screen.
 		launcherMoveObserver = NotificationCenter.default.addObserver(
@@ -126,6 +127,13 @@ internal final class LittleArxPanel: NSPanel, PagePictureInPictureMoving {
 		) { [weak self] _ in
 			MainActor.assumeIsolated { self?.keepLauncherOnScreen() }
 		}
+	}
+
+	/// The launcher bar has its own entrance, from its search field: AppKit's own, which it chose
+	/// for a panel that didn't say, grew the window out of its middle as it opened (5 Dec). A
+	/// Little Arx showing a page opens as AppKit opens a window.
+	internal static func animationBehavior(commandOnly: Bool) -> NSWindow.AnimationBehavior {
+		commandOnly ? .none : .default
 	}
 
 	/// Watches the launcher bar's moves, to keep it on screen (DEV-1335).
@@ -224,6 +232,7 @@ internal final class LittleArxPanel: NSPanel, PagePictureInPictureMoving {
 		}
 		titleVisibility = .hidden
 		titlebarAppearsTransparent = true
+		animationBehavior = Self.animationBehavior(commandOnly: commandOnly)
 		contentMinSize = minimumBrowserContentSize
 		(contentView as? any BrowserWindowContent)?.setMinimumSize(minimumBrowserContentSize)
 
