@@ -71,11 +71,13 @@ public struct ChromiumVirtualViewport: Equatable, Sendable {
 	}
 
 	internal init(native: ArxVirtualViewport) {
-		self.width = Int(native.width)
-		self.height = Int(native.height)
-		self.scale = native.device_scale
-		self.mobile = native.mobile
-		self.isVisible = native.treat_as_visible
+		self.init(
+			width: Int(native.width),
+			height: Int(native.height),
+			scale: native.device_scale,
+			mobile: native.mobile,
+			isVisible: native.treat_as_visible
+		)
 	}
 
 	/// The engine checks the ranges too; a size that doesn't fit `UInt32` never reaches it.
@@ -139,10 +141,22 @@ public enum ChromiumPageRegion: Equatable, Sendable {
 	internal var native: ArxPageRegion {
 		switch self {
 		case .visibleViewport:
-			.init(x: 0, y: 0, width: 0, height: 0, visible_viewport: true)
+			.init(
+				x: 0,
+				y: 0,
+				width: 0,
+				height: 0,
+				visible_viewport: true
+			)
 
 		case let .document(x, y, width, height):
-			.init(x: x, y: y, width: width, height: height, visible_viewport: false)
+			.init(
+				x: x,
+				y: y,
+				width: width,
+				height: height,
+				visible_viewport: false
+			)
 		}
 	}
 }
@@ -344,7 +358,11 @@ extension ChromiumRuntime {
 								MainActor.assumeIsolated {
 									Unmanaged<ChromiumRuntime>.fromOpaque(context)
 										.takeUnretainedValue()
-										.completePageRegionCapture(request, status: status, snapshot: snapshot?.pointee)
+										.completePageRegionCapture(
+											request,
+											status: status,
+											snapshot: snapshot?.pointee
+										)
 								}
 							},
 							context
@@ -387,9 +405,12 @@ extension ChromiumRuntime {
 			guard let snapshot
 			else { throw ChromiumCaptureFailure.invalidImage }
 
-			pending.continuation.resume(
-				returning: try .init(native: snapshot, region: pending.region, limits: pending.limits)
+			let capture = try ChromiumCapture(
+				native: snapshot,
+				region: pending.region,
+				limits: pending.limits
 			)
+			pending.continuation.resume(returning: capture)
 		} catch {
 			pending.continuation.resume(throwing: error)
 		}

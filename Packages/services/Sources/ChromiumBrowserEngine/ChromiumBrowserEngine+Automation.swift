@@ -32,6 +32,20 @@ extension ChromiumBrowserEngine {
 
 				return try await runtime.captureWholePage(page, limits: limits)
 			},
+			viewportIsAvailable: { [runtime] in runtime.supportsVirtualViewports },
+			setViewport: { [self] id, viewport throws(ChromiumVirtualViewportFailure) in
+				guard let page = pages[id]
+				else { throw .notLoaded }
+
+				try runtime.setVirtualViewport(viewport, for: page)
+			},
+			viewport: { [self] id in pages[id].flatMap(runtime.virtualViewport(of:)) },
+			captureRegion: { [self] id, region, limits in
+				guard let page = pages[id]
+				else { throw ChromiumCaptureFailure.staleDocument }
+
+				return try await runtime.capturePageRegion(page, region: region, limits: limits)
+			},
 			isAvailable: { [self] in runtime.state == .running },
 			revision: { [self] id in pages[id] == nil ? nil : sessionRevisions[id] },
 			documentRevision: { [self] id in pages[id].flatMap(runtime.documentRevision) },

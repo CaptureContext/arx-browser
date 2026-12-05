@@ -66,6 +66,8 @@ Capture Area's scrolling (DEV-1208, `scrollAuthorized`) runs a short script in A
 
 The capture adapter chooses a separate document closure for full-document mode and checks its live availability before submission and delivery. Native metadata maps to a document geometry value while actual viewport DIP/device scale remain unchanged. Both user capture and authorized automation use this client; full-document native availability stays false until bounded-recording and native acceptance gates pass.
 
+Virtual viewports (DEV-866): the capture client's `viewportIsAvailable`, `setViewport`, `viewport` and `pageRegionIsAvailable` reach `ChromiumRuntime`'s virtual viewport exports. `setViewport` checks `PageViewport.validate()` first, maps the engine's refusals to `PageViewportFailure`, and answers with what the engine reads back, with `.native` input. A capture with `pageRegion`, and a viewport capture of a page with a viewport, go through the region capture: the region of the document, or the page's visible viewport, which needs no window. A region of a page that's neither shown nor has a viewport is `.unavailable` before native is asked, a region never takes the offscreen copy, and a viewport frame carries no document geometry, a region in it included. Engines built before DEV-866 offer none of it.
+
 Guarded keypress availability is queried independently from ordinary form support
 at entry and at final synchronous authorization. The adapter maps only validated
 bounded `keyPress` requests to native kind4; absent or revoked capability cannot

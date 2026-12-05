@@ -39,6 +39,107 @@ internal struct ChromiumCaptureAdapterTests {
 		#expect(frame.documentGeometry?.scrollY == 2)
 	}
 
+	/// DEV-866: a viewport is checked, reaches the engine, and reads back as the engine applied it.
+	@Test
+	internal func aViewportIsCheckedAppliedAndReadBack() async throws {
+		let fixture = Fixture()
+		let client = fixture.client
+		let viewport = PageViewport(width: 390, height: 844, scale: 3, mobile: true, visibility: .visible)
+		#expect(!client.viewportIsAvailable())
+		await #expect(throws: PageViewportFailure.unavailable) {
+			try await client.setViewport(fixture.request.tabID, viewport)
+		}
+
+		fixture.viewportAvailable = true
+		#expect(client.viewportIsAvailable() && client.pageRegionIsAvailable())
+		await #expect(throws: PageViewportFailure.invalidViewport) {
+			try await client.setViewport(fixture.request.tabID, .init(width: 99, height: 844))
+		}
+		#expect(fixture.viewports.isEmpty)
+
+		let state = try await client.setViewport(fixture.request.tabID, viewport)
+		#expect(state == .init(viewport: viewport, input: .native))
+		#expect(fixture.viewports[fixture.request.tabID] == .init(
+			width: 390,
+			height: 844,
+			scale: 3,
+			mobile: true,
+			isVisible: true
+		))
+		#expect(client.viewport(fixture.request.tabID) == state)
+
+		#expect(try await client.setViewport(fixture.request.tabID, nil) == nil)
+		#expect(client.viewport(fixture.request.tabID) == nil)
+
+		fixture.viewportFailure = .pageIsShown
+		await #expect(throws: PageViewportFailure.pageIsShown) {
+			try await client.setViewport(fixture.request.tabID, viewport)
+		}
+	}
+
+	/// DEV-866: a page with a viewport captures its viewport through the region capture, with no
+	/// window, even in an ordinary profile.
+	@Test
+	internal func aViewportPageCapturesItsVisibleViewportWithNoWindow() async throws {
+		let fixture = Fixture()
+		fixture.visible = false
+		fixture.viewportAvailable = true
+		fixture.viewports[fixture.request.tabID] = .init(width: 390, height: 844, scale: 3)
+
+		let task = Task { try await fixture.client.capture(fixture.request) }
+		await fixture.waitForCapture()
+		#expect(fixture.regions == [.visibleViewport])
+		#expect(fixture.regionLimits?.maximumDimension == 100)
+		fixture.completeRegion(.visibleViewport)
+
+		let frame = try await task.value
+		#expect(frame.documentGeometry == nil)
+		#expect(frame.image.width == 6 && frame.image.height == 9)
+		#expect(frame.viewportWidth == 2 && frame.viewportHeight == 3)
+		#expect(frame.deviceScale == 3)
+	}
+
+	/// DEV-866: a request's region of the document goes to the region capture, and a full-document
+	/// frame says where the region lies.
+	@Test
+	internal func aPageRegionGoesToTheRegionCapture() async throws {
+		let fixture = Fixture()
+		fixture.viewportAvailable = true
+		var request = fixture.request
+		request.mode = .fullDocument
+		request.beyondViewport = true
+		request.pageRegion = .init(x: 10, y: 20, width: 2, height: 3)
+
+		let task = Task { try await fixture.client.capture(request) }
+		await fixture.waitForCapture()
+		let region = ChromiumPageRegion.document(x: 10, y: 20, width: 2, height: 3)
+		#expect(fixture.regions == [region])
+		#expect(fixture.wholePageLimits == nil)
+		fixture.completeRegion(region)
+
+		let frame = try await task.value
+		#expect(frame.documentGeometry?.documentRect == .init(x: 30, y: 60, width: 6, height: 9))
+	}
+
+	/// DEV-866: a region of a page that's neither shown nor has a viewport has nothing to render.
+	@Test
+	internal func aRegionOfAHiddenPageWithoutAViewportIsUnavailable() async throws {
+		let fixture = Fixture()
+		fixture.visible = false
+		fixture.viewportAvailable = true
+		var request = fixture.request
+		request.pageRegion = .init(x: 0, y: 0, width: 2, height: 3)
+
+		await #expect(throws: PageCaptureFailure.unavailable) { try await fixture.client.capture(request) }
+		#expect(fixture.regions.isEmpty)
+
+		// An engine built before DEV-866 takes no region at all.
+		fixture.visible = true
+		fixture.viewportAvailable = false
+		await #expect(throws: PageCaptureFailure.unavailable) { try await fixture.client.capture(request) }
+		#expect(fixture.regions.isEmpty)
+	}
+
 	/// DEV-1208: Capture Area scrolls a zoomed page in CSS pixels and reports the move in points.
 	@Test
 	internal func aScrollOnAZoomedPageTurnsPointsIntoCSSPixelsAndBack() async throws {
@@ -433,6 +534,11 @@ private final class Fixture {
 	fileprivate var documentCalled: Bool = false
 	fileprivate var wholePageAvailable: Bool = false
 	fileprivate var wholePageLimits: ChromiumWholePageLimits?
+	fileprivate var viewportAvailable: Bool = false
+	fileprivate var viewportFailure: ChromiumVirtualViewportFailure?
+	fileprivate var viewports: [Tab.ID: ChromiumVirtualViewport] = [:]
+	fileprivate var regions: [ChromiumPageRegion] = []
+	fileprivate var regionLimits: ChromiumWholePageLimits?
 	fileprivate var visible: Bool = true
 	fileprivate var authorized: Bool = true
 	fileprivate var revision: UInt64? = 7
@@ -465,6 +571,18 @@ private final class Fixture {
 			captureWholePage: { [self] id, limits in
 				calls.append(id)
 				wholePageLimits = limits
+				return try await withCheckedThrowingContinuation { continuation = $0 }
+			},
+			viewportIsAvailable: { [self] in viewportAvailable },
+			setViewport: { [self] id, viewport throws(ChromiumVirtualViewportFailure) in
+				if let viewportFailure { throw viewportFailure }
+				viewports[id] = viewport
+			},
+			viewport: { [self] id in viewports[id] },
+			captureRegion: { [self] id, region, limits in
+				calls.append(id)
+				regions.append(region)
+				regionLimits = limits
 				return try await withCheckedThrowingContinuation { continuation = $0 }
 			},
 			isAvailable: { [self] in available },
@@ -532,6 +650,43 @@ private final class Fixture {
 							cut: cut,
 							was_loading: false
 						),
+						limits: ChromiumWholePageLimits()
+					)
+				}
+			}
+			continuation?.resume(returning: frame)
+		} catch {
+			continuation?.resume(throwing: error)
+		}
+		continuation = nil
+	}
+
+	/// A 2 × 3 point region at 3×, of a 4 × 8 point viewport.
+	fileprivate func completeRegion(_ region: ChromiumPageRegion) {
+		do {
+			let frame = try "native-document".withCString { document in
+				try [UInt8](repeating: 1, count: 8).withUnsafeBufferPointer { bytes in
+					try ChromiumCapture(
+						native: .init(
+							document_id: document,
+							png: bytes.baseAddress,
+							png_size: bytes.count,
+							width: 6,
+							height: 9,
+							document_width: 4,
+							document_height: 40,
+							captured_width: 2,
+							captured_height: 3,
+							scroll_x: 0,
+							scroll_y: 1,
+							viewport_width: 4,
+							viewport_height: 8,
+							device_scale: 3,
+							zoom_level: 0,
+							cut: false,
+							was_loading: false
+						),
+						region: region,
 						limits: ChromiumWholePageLimits()
 					)
 				}

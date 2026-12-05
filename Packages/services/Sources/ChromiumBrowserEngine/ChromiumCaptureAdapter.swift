@@ -20,6 +20,21 @@ internal enum ChromiumCaptureAdapter {
 		) async throws -> ChromiumCapture = { _, _ in
 			throw ChromiumCaptureFailure.unavailable
 		},
+		viewportIsAvailable: @escaping @MainActor @Sendable () -> Bool = { false },
+		setViewport: @escaping @MainActor @Sendable (
+			Tab.ID,
+			ChromiumVirtualViewport?
+		) throws(ChromiumVirtualViewportFailure) -> Void = { _, _ in
+			throw .unavailable
+		},
+		viewport: @escaping @MainActor @Sendable (Tab.ID) -> ChromiumVirtualViewport? = { _ in nil },
+		captureRegion: @escaping @MainActor @Sendable (
+			Tab.ID,
+			ChromiumPageRegion,
+			ChromiumWholePageLimits
+		) async throws -> ChromiumCapture = { _, _, _ in
+			throw ChromiumCaptureFailure.unavailable
+		},
 		isAvailable: @escaping @MainActor @Sendable () -> Bool,
 		revision: @escaping @MainActor @Sendable (Tab.ID) -> UInt64?,
 		documentRevision: @escaping @MainActor @Sendable (Tab.ID) -> UInt64? = { _ in nil },
@@ -61,6 +76,42 @@ internal enum ChromiumCaptureAdapter {
 			isAvailable: isAvailable,
 			offscreenIsAvailable: offscreenIsAvailable,
 			pdfIsAvailable: pdfIsAvailable,
+			viewportIsAvailable: { isAvailable() && viewportIsAvailable() },
+			setViewport: { id, requested in
+				guard isAvailable(), viewportIsAvailable()
+				else { throw PageViewportFailure.unavailable }
+
+				guard let requested else {
+					do throws(ChromiumVirtualViewportFailure) {
+						try setViewport(id, nil)
+					} catch {
+						throw viewportFailure(error)
+					}
+					return nil
+				}
+
+				try requested.validate()
+				do throws(ChromiumVirtualViewportFailure) {
+					try setViewport(id, .init(requested))
+				} catch {
+					throw viewportFailure(error)
+				}
+
+				// The engine's own record of what it applied.
+				return .init(
+					viewport: viewport(id).map(PageViewport.init) ?? requested,
+					input: .native
+				)
+			},
+			viewport: { id in
+				guard
+					isAvailable(),
+					let current = viewport(id)
+				else { return nil }
+
+				return .init(viewport: .init(current), input: .native)
+			},
+			pageRegionIsAvailable: { isAvailable() && viewportIsAvailable() },
 			pdfAuthorized: { request, authorize in
 				try Task.checkCancellation()
 				guard isAvailable(), pdfIsAvailable()
@@ -108,15 +159,41 @@ internal enum ChromiumCaptureAdapter {
 				let deadline = clock.now + .milliseconds(request.limits.timeoutMilliseconds)
 				var timeoutMilliseconds = request.limits.timeoutMilliseconds
 
+				// A region of the document, or the viewport of a page with a viewport of its own, comes
+				// through the region capture (DEV-866), which needs no window for a viewport page.
+				let hasViewport = viewport(request.tabID) != nil
+				let region: ChromiumPageRegion? = switch (request.pageRegion, request.mode) {
+				case let (.some(region), _):
+					.document(
+						x: region.x,
+						y: region.y,
+						width: region.width,
+						height: region.height
+					)
+
+				case (nil, .viewport):
+					hasViewport ? .visibleViewport : nil
+
+				case (nil, .fullDocument):
+					nil
+				}
+
 				// A whole page rendered beyond the viewport (DEV-1172) or ABI16's recorded document.
-				let isWholePage = request.mode == .fullDocument && request.beyondViewport
+				let isWholePage = region == nil && request.mode == .fullDocument && request.beyondViewport
 
 				@MainActor
 				func modeIsAvailable() -> Bool {
-					switch request.mode {
-					case .viewport: true
-					case .fullDocument: isWholePage ? wholePageIsAvailable() : fullDocumentIsAvailable()
+					switch (region, request.mode) {
+					case (.some, _): viewportIsAvailable()
+					case (nil, .viewport): true
+					case (nil, .fullDocument): isWholePage ? wholePageIsAvailable() : fullDocumentIsAvailable()
 					}
+				}
+
+				/// A region renders on screen, or with no window in a page's viewport.
+				@MainActor
+				func regionIsReachable() -> Bool {
+					region == nil || isVisible(request.tabID) || viewport(request.tabID) != nil
 				}
 
 				while true {
@@ -127,12 +204,15 @@ internal enum ChromiumCaptureAdapter {
 					// The whole page renders only on screen.
 					guard !isWholePage || !request.offscreen
 					else { throw PageCaptureFailure.unavailable }
+					guard regionIsReachable()
+					else { throw PageCaptureFailure.unavailable }
 
-					// An offscreen request may read a page that isn't visible; it stays hidden.
-					let isOffscreen = request.offscreen && !isVisible(request.tabID)
+					// An offscreen request may read a page that isn't visible; it stays hidden. A
+					// region never takes the offscreen copy.
+					let isOffscreen = region == nil && request.offscreen && !isVisible(request.tabID)
 					guard !isOffscreen || offscreenIsAvailable()
 					else { throw PageCaptureFailure.unavailable }
-					guard request.ordinaryProfileID == nil || isVisible(request.tabID) || isOffscreen
+					guard request.ordinaryProfileID == nil || isVisible(request.tabID) || isOffscreen || region != nil
 					else { throw PageCaptureFailure.unavailable }
 					guard
 						authorize(),
@@ -144,7 +224,18 @@ internal enum ChromiumCaptureAdapter {
 					let limits = request.limits
 					let result: ChromiumCapture
 					do {
-						if isWholePage {
+						if let region {
+							result = try await captureRegion(
+								request.tabID,
+								region,
+								.init(
+									maximumDimension: limits.maximumDimension,
+									maximumPixels: limits.maximumPixels,
+									maximumEncodedBytes: limits.maximumEncodedBytes,
+									timeoutMilliseconds: timeoutMilliseconds
+								)
+							)
+						} else if isWholePage {
 							result = try await captureWholePage(
 								request.tabID,
 								.init(
@@ -187,9 +278,12 @@ internal enum ChromiumCaptureAdapter {
 					}
 
 					try Task.checkCancellation()
-					guard isAvailable(), modeIsAvailable()
+					guard
+						isAvailable(),
+						modeIsAvailable(),
+						regionIsReachable()
 					else { throw PageCaptureFailure.unavailable }
-					guard request.ordinaryProfileID == nil || isVisible(request.tabID) || isOffscreen
+					guard request.ordinaryProfileID == nil || isVisible(request.tabID) || isOffscreen || region != nil
 					else { throw PageCaptureFailure.unavailable }
 					guard
 						authorize(),
@@ -211,7 +305,8 @@ internal enum ChromiumCaptureAdapter {
 						deviceScale: result.deviceScale,
 						wasLoading: result.wasLoading,
 						warnings: [.protectedMediaMayBeMissing],
-						documentGeometry: result.documentGeometry.map { geometry in
+						// A viewport frame has no document geometry, a region in it included.
+						documentGeometry: request.mode == .viewport ? nil : result.documentGeometry.map { geometry in
 							.init(
 								documentRect: .init(
 									x: geometry.documentX,
@@ -348,6 +443,17 @@ internal enum ChromiumCaptureAdapter {
 		}
 	}
 
+	private static func viewportFailure(_ error: ChromiumVirtualViewportFailure) -> PageViewportFailure {
+		switch error {
+		case .unavailable: .unavailable
+		case .notLoaded: .notLoaded
+		case .pageIsShown: .pageIsShown
+		case .limitReached: .limitReached
+		case .devToolsOpen: .devToolsOpen
+		case .invalidViewport: .invalidViewport
+		}
+	}
+
 	private static func pdfFailure(_ error: ChromiumPDFFailure) -> PageCaptureFailure {
 		switch error {
 		case .unavailable: .unavailable
@@ -372,5 +478,29 @@ internal enum ChromiumCaptureAdapter {
 		case .encodingFailed: .encodingFailed
 		case .invalidImage: .invalidImage
 		}
+	}
+}
+
+extension ChromiumVirtualViewport {
+	fileprivate init(_ viewport: PageViewport) {
+		self.init(
+			width: viewport.width,
+			height: viewport.height,
+			scale: viewport.scale,
+			mobile: viewport.mobile,
+			isVisible: viewport.visibility == .visible
+		)
+	}
+}
+
+extension PageViewport {
+	fileprivate init(_ viewport: ChromiumVirtualViewport) {
+		self.init(
+			width: viewport.width,
+			height: viewport.height,
+			scale: viewport.scale,
+			mobile: viewport.mobile,
+			visibility: viewport.isVisible ? .visible : .hidden
+		)
 	}
 }
