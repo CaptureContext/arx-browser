@@ -61,8 +61,8 @@ extension AppFeature.State {
 		guard source.profileID == destination.profileID
 		else { return .crossProfileTransferUnsupported }
 		guard
-			AutomationAccess.permitsSpace(source.id, client: client, organization: workspace),
-			AutomationAccess.permitsSpace(destination.id, client: client, organization: workspace)
+			AutomationAccess.permitsSpace(source.id, client: client, organization: automationOrganization(for: client)),
+			AutomationAccess.permitsSpace(destination.id, client: client, organization: automationOrganization(for: client))
 		else { return .denied }
 
 		// Folder grants currently come from Spaces. Keep the subtree check explicit so
@@ -71,8 +71,8 @@ extension AppFeature.State {
 			switch item {
 			case let .tab(id):
 				guard
-					workspace.tabs[id: id]?.profileID == source.profileID,
-					AutomationAccess.permitsTab(id, client: client, organization: workspace)
+					automationTab(id)?.profileID == source.profileID,
+					AutomationAccess.permitsTab(id, client: client, organization: automationOrganization(for: client))
 				else { return .denied }
 
 			case let .folder(id):

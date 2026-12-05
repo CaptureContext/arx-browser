@@ -17,8 +17,8 @@ extension AppFeature.State {
 				!source.isPrivate
 				&& (targetID == nil || source.id.tabID.rawValue == targetID)
 				&& workspace.profiles.ids.contains(source.id.profileID)
-				&& workspace.tabs[id: source.id.tabID]?.profileID == source.id.profileID
-				&& AutomationAccess.permitsTab(source.id.tabID, client: client, organization: workspace)
+				&& automationTab(source.id.tabID)?.profileID == source.id.profileID
+				&& AutomationAccess.permitsTab(source.id.tabID, client: client, organization: automationOrganization(for: client))
 			}
 			.prefix(AutomationMediaResult.maximumSessions)
 			.map(AutomationMediaSession.init)
@@ -41,16 +41,15 @@ extension AppFeature.State {
 
 		let tabID = Tab.ID(rawValue: targetID)
 		guard
-			AutomationAccess.permitsTab(tabID, client: client, organization: workspace),
-			let tab = workspace.tabs[id: tabID],
+			AutomationAccess.permitsTab(tabID, client: client, organization: automationOrganization(for: client)),
+			let tab = automationTab(tabID),
 			workspace.profiles.ids.contains(tab.profileID)
 		else { return .denied }
 
 		if let expectedRevision = request.expectedRevision {
-			let item = AutomationInventoryBuilder.item(
+			let item = automationInventoryItem(
 				targetID,
 				client: client,
-				organization: workspace,
 				snapshots: snapshots
 			)
 			guard item?.revision == expectedRevision

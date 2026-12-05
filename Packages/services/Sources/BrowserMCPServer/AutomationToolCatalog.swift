@@ -58,7 +58,7 @@ extension AutomationTools {
 				[
 					.openTab, .selectTab, .navigate, .reload, .back, .forward, .stop, .closeTab, .pinTab, .unpinTab,
 					.moveTab, .addFavorite, .removeFavorite, .updateSavedURL, .removeSavedEntry, .setPageEngine,
-					.setViewport,
+					.setViewport, .moveToUser, .sendToBackground, .keepBackground,
 				]
 
 			case .folders:
@@ -161,7 +161,21 @@ extension AutomationTools {
 				or script (a WebKit page's events come from Arx's script), and a profile has at most \
 				\(PageViewport.maximumPerProfile) at once (limitExceeded). A shown tab reports notInteractable; an \
 				engine without viewports unsupported. WebKit pages take neither mobile nor visible, and keep the Mac's \
-				devicePixelRatio while their captures come at the viewport's scale.
+				devicePixelRatio while their captures come at the viewport's scale. \
+				Targets: target user (the default) acts in the user's spaces and windows; openTab with target \
+				background opens in your own background space in the target's profile (targetID a profile, a space, \
+				or your background space; needs a whole-profile grant; never with focus, route or windowID): a page \
+				with no window at viewport or 1280 by 800, which the user sees only in Arx's Agents list. Every \
+				page tool works on it; it can navigate, reload, back, forward, stop, closeTab, setViewport and \
+				setPageEngine, and nothing else. At most \(AgentSpace.maximumTabs) per agent and profile, sharing the \
+				profile's \(PageViewport.maximumPerProfile) viewports (limitExceeded). Inventory gives every tab, \
+				space and folder a target. moveToUser hands a background tab to the user (destinationID: one of \
+				their spaces, else the one they have open; focus:true shows it). sendToBackground moves an open \
+				user tab into your background space and keepBackground (target: your background space) keeps it \
+				after you disconnect; both ask the user every time. Your background tabs close when your last \
+				connection ends unless kept, and when the user stops you. A command's target, when given, must be \
+				its target's (wrongTarget). Actions that take focus (selectTab, focus:true) wait while the user \
+				types (userTyping).
 				"""
 
 			case .folders:
@@ -287,6 +301,7 @@ extension AutomationTools {
 					"description": .string("setPageEngine only: the engine the tab's site opens in."),
 				])
 				properties["viewport"] = AutomationTools.viewportSchema
+				properties["target"] = AutomationTools.targetSchema
 
 			case .folders:
 				properties["name"] = AutomationTools.string(maximum: 256)

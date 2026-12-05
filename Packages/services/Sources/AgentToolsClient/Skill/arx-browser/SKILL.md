@@ -1,6 +1,6 @@
 ---
 name: arx-browser
-version: 29
+version: 30
 description: Arx is the user's Chromium browser on this Mac, reached through the `arx` MCP server (tools named browser_*). Use it to read, search, screenshot or act on pages the user granted, to organize their tabs, folders, spaces and profiles, and to read or change Arx settings. Read this before the first browser_* call. It covers the inventory → snapshot → act loop, grants and approvals, error recovery, and handing sign-ins to the user.
 ---
 
@@ -105,6 +105,28 @@ A tab can render with no window at a size and pixel density you choose, to see a
 - `browser_capture` `mode: "region"` takes `pageRegion` instead of `region`: `{x, y, width, height}` in CSS pixels from the document's top-left corner, so a part below the fold comes without scrolling (sides up to 8192). It works on any Chromium tab; on a WebKit tab only with a viewport and a region no larger than it, and Arx scrolls the page there and back.
 - On a WebKit page `mobile` and `visible` answer `unsupported`, and the page keeps the Mac's `devicePixelRatio`; only its captures come at the viewport's scale.
 
+## Where you work: targets
+
+Every request acts in one of two **targets**:
+
+- **`user`** (the default): the user's own windows, spaces and tabs, as above. A change there is something they see happen, and switching tabs or spaces for them (`selectTab`, `selectSpace`, `focusWindow`, `focus: true`) is a change under their approval policy. Arx never takes keyboard focus while they type: such a call answers `userTyping`, so try again in a moment or work without `focus`.
+- **`background`**: your own background space in a profile, one per profile you work in. Its tabs are pages with no window, at a viewport, that sit in none of the user's spaces, windows, sidebar, tab search or history. The user's selection, focus and spaces never change for them. They see your background tabs only in Arx's **Agents** list (a pill at the foot of the sidebar), where they can look at a live preview, take a tab over into their space, or stop you.
+
+`browser_tabs` `openTab` with `target: "background"` opens there. `targetID` is the profile item, any space of the profile, or your background space; it needs a whole-profile grant, and never takes `focus`, `route` or `windowID`. Without `viewport` the page renders at 1280 by 800.
+
+```json
+{"operationID": "…", "action": "openTab", "target": "background", "targetID": "<profile id>", "expectedRevision": "<its revision>", "url": "https://example.com"}
+```
+
+- The inventory gives every space, folder and tab a `target`. Your background space is listed as a space named after you, with `target: "background"`, and its tabs carry the same; only you see them.
+- Every page tool works on a background tab, as on any tab: `browser_read`, `browser_inspect`, `browser_click`, `browser_type`, `browser_capture` (no `offscreen` needed), `browser_wait` and the rest. `browser_tabs` takes `navigate`, `reload`, `back`, `forward`, `stop`, `closeTab`, `setViewport` and `setPageEngine` on it; pinning, selecting and moving it between spaces answer `wrongTarget`.
+- **`moveToUser`** hands a background tab to the user: it moves into the space `destinationID` names (one of theirs, in the same profile), or the one they have open, and shows only with `focus: true`. Use it when the user should see or finish something, such as a page you prepared.
+- **`sendToBackground`** moves one of the user's open tabs into your background space, out of their windows; **`keepBackground`** (`targetID`: your background space) keeps your background tabs after you disconnect. Both ask the user every time.
+- A command may name `target`; it must be the one its target is in, else `wrongTarget`.
+- Limits: at most 4 background tabs per agent and profile, and they share the profile's 8 viewports with `openTab`'s own (`limitExceeded`). Under memory pressure Arx unloads background tabs nobody is acting on before any of the user's: their `sessionState` turns `unloaded`; `load: true` or `reload` brings one back.
+- Your background tabs close when your last connection ends, unless the user allowed `keepBackground`, and when the user stops you from the Agents list. Sign-ins, passkeys, permissions and downloads in a background tab still come to the user through the same prompts, which name you.
+- The user can limit your grant to **background tabs only**: you then see only profiles and your own background spaces, and calls on their tabs answer `denied`.
+
 ## Recording a page
 
 `browser_record` records a tab to an MP4 (H.264) and returns once it's written, with `file` and one JPEG contact sheet of 8 key frames with their times, so you can check it without watching the video. It needs the `recording` grant, and the user sees that the tab is being recorded.
@@ -183,7 +205,9 @@ The user chose when Arx asks before a change: every time, only for closing or re
 | `paused` | The user pressed Stop on the page, or Pause in Settings. | Stop working. Tell the user, and wait until they resume you in Arx; don't retry. |
 | `userActionRequired` | Someone has to act in Arx, or nobody is there (unattended run). | Tell the user what's waiting. |
 | `authenticationProtected` | A sign-in privacy lock is on, or a page with a filled password is locked. | Wait for the user, or navigate that tab away. |
-| `limitExceeded` | Too big. | Smaller `scale`, `jpeg`, a region, a lower `limit`. |
+| `limitExceeded` | Too big, or too many background tabs or viewports. | Smaller `scale`, `jpeg`, a region, a lower `limit`; close a background tab. |
+| `wrongTarget` | The tab is in the other target, or the action doesn't apply to a background tab. | Read the inventory's `target`; use `moveToUser` to hand a background tab over. |
+| `userTyping` | The user is typing, so Arx didn't take keyboard focus. | Try again in a few seconds, without `focus`, or in the background. |
 | `duplicateOperation` | That `operationID` was used. | New UUID for a new change. |
 | `developerModeRequired` | Scripts and logs need developer mode. | Use the semantic tools, or ask the user. |
 | `installationUnavailable` | This Arx can't install extensions from the Chrome Web Store. | Don't retry; the user can install it themselves. |

@@ -26,7 +26,7 @@ extension BrowserAutomation {
 		guard
 			let pending = state.automation.pending[requestID],
 			case let .record(request) = pending.request.operation,
-			let tab = state.workspace.tabs.first(where: { $0.id.rawValue == request.targetID }),
+			let tab = state.automationTab(.init(rawValue: request.targetID)),
 			let snapshot = pending.snapshots[tab.id],
 			let documentRevision = snapshot.documentRevision
 		else { return finish(requestID, result: .failure(.staleTarget), state: &state) }
@@ -56,7 +56,8 @@ extension BrowserAutomation {
 			!state.automation.recordings.values.contains(tab.id)
 		else { return finish(requestID, result: .failure(.busy), state: &state) }
 
-		// The window a shown tab is in decides its size.
+		// The window a shown tab is in decides its size. A background tab (DEV-867) has a viewport
+		// already; it records at it and keeps it after.
 		let isShown = state.tabsOnScreen.contains(tab.id)
 		if isShown, request.viewport != nil {
 			return finish(requestID, result: .failure(.notInteractable), state: &state)
@@ -307,8 +308,8 @@ extension AppFeature.State {
 
 		let tabID = Tab.ID(rawValue: request.targetID)
 		guard
-			AutomationAccess.permitsTab(tabID, client: client, organization: workspace),
-			let tab = workspace.tabs[id: tabID],
+			AutomationAccess.permitsTab(tabID, client: client, organization: automationOrganization(for: client)),
+			let tab = automationTab(tabID),
 			workspace.profiles.ids.contains(tab.profileID)
 		else { return .denied }
 
@@ -326,10 +327,9 @@ extension AppFeature.State {
 			!peeks.contains(where: { $0.tab.id == tabID })
 		else { return .busy }
 
-		let item = AutomationInventoryBuilder.item(
+		let item = automationInventoryItem(
 			request.targetID,
 			client: client,
-			organization: workspace,
 			snapshots: snapshots
 		)
 		guard item?.revision == request.expectedRevision

@@ -122,7 +122,10 @@ public enum AutomationTools {
 				tabs and Favorites are in every window and have none. \
 				A tab with a page has engine: webKit for sites on Settings › Advanced › WebKit's list (protected \
 				video and music such as Netflix and Spotify), chromium otherwise. The page tools work on both; \
-				browser_evaluate refuses WebKit pages. browser_tabs setPageEngine moves a tab's site between them.
+				browser_evaluate refuses WebKit pages. browser_tabs setPageEngine moves a tab's site between them. \
+				Every space, folder and tab has target: user for the user's own, background for your own background \
+				space (one per profile, listed as a space named after you) and its pages, which no window shows. \
+				A grant limited to the background lists only those.
 				""",
 				inputSchema: schema(properties: [
 					"cursor": string(maximum: 96),
@@ -652,6 +655,7 @@ public enum AutomationTools {
 					"destinationID", "destinationRevision", "url", "name", "focus", "route",
 					"sourceTabID", "sourceRevision", "presentationID", "presentationRevision", "icon", "theme",
 					"appearance", "clearAppearance", "splitTabs", "orientation", "windowID", "engine", "viewport",
+					"target",
 				]),
 				let operationID = try optionalString("operationID", in: arguments, maximum: 36)
 					.flatMap(UUID.init(uuidString:)),
@@ -745,7 +749,8 @@ public enum AutomationTools {
 				orientation: try splitOrientation(arguments),
 				windowID: try optionalUUID("windowID", in: arguments),
 				engine: try pageEngine(arguments),
-				viewport: try viewport(arguments, action: action)
+				viewport: try viewport(arguments, action: action),
+				target: try target(arguments)
 			)
 			try command.validate()
 

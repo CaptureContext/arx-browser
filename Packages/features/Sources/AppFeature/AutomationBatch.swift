@@ -57,7 +57,7 @@ extension AppFeature.State {
 		guard client.allows(plan.requiredCapabilities) else { return .denied }
 
 		func permitted(_ id: UUID) -> Bool {
-			AutomationInventoryBuilder.item(id, client: client, organization: workspace, snapshots: snapshots) != nil
+			automationInventoryItem(id, client: client, snapshots: snapshots) != nil
 		}
 		for step in plan.steps {
 			let targets: [UUID]

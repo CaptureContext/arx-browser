@@ -332,6 +332,7 @@ private struct AgentClientEditor: View {
 				String.localized(.appUI.automation.scope),
 				content: {
 					AutomationClientAllProfilesRow(store: store, client: client)
+					AutomationClientBackgroundOnlyRow(store: store, client: client)
 					AgentContextTree(store: store, client: client)
 				},
 				footer: {

@@ -52,7 +52,7 @@ extension AppFeature.State {
 
 		case .archive:
 			items = workspace.archive.compactMap { entry in
-				let spaceGranted = AutomationAccess.permitsSpace(entry.originalSpaceID, client: client, organization: workspace)
+				let spaceGranted = AutomationAccess.permitsSpace(entry.originalSpaceID, client: client, organization: automationOrganization(for: client))
 				guard spaceGranted || AutomationAccess.permitsProfile(entry.tab.profileID, client: client)
 				else { return nil }
 				guard allows(entry.tab.profileID) else { return nil }
@@ -204,11 +204,10 @@ extension AppFeature.State {
 		guard item.revision == command.expectedRevision else { return .staleTarget }
 
 		if let destinationID = command.destinationID {
-			let destination = AutomationInventoryBuilder.item(
+			let destination = automationInventoryItem(
 				destinationID,
 				kind: .space,
 				client: client,
-				organization: workspace,
 				snapshots: [:]
 			)
 			guard

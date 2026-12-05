@@ -22,7 +22,38 @@ extension BrowserAutomation {
 		)
 		if let failure { return finish(id, result: .failure(failure), state: &state) }
 
+		// Never while the person types: the agent waits, or works without focus (DEV-868).
+		if command.takesFocus, keyboardActivity.isTyping {
+			return finish(id, result: .failure(.userTyping), state: &state)
+		}
+
 		if command.action.isHostOperation { return executeHost(id, state: &state) }
+
+		// The client's background space (DEV-867).
+		if command.action == .openTab, command.target == .background {
+			state.automation.pending[id]?.executing = true
+			return openBackgroundTab(id, command: command, state: &state)
+		}
+		switch command.action {
+		case .moveToUser:
+			state.automation.pending[id]?.executing = true
+			return moveToUser(id, command: command, state: &state)
+
+		case .sendToBackground:
+			state.automation.pending[id]?.executing = true
+			return sendToBackground(id, command: command, state: &state)
+
+		case .keepBackground:
+			state.automation.pending[id]?.executing = true
+			return keepBackground(id, command: command, state: &state)
+
+		case .closeTab where state.isBackgroundTab(.init(rawValue: command.targetID)):
+			state.automation.pending[id]?.executing = true
+			return closeBackgroundTab(id, command: command, state: &state)
+
+		default:
+			break
+		}
 
 		state.automation.pending[id]?.executing = true
 		if command.action == .openTab, command.focus {
@@ -128,7 +159,7 @@ extension BrowserAutomation {
 			guard pending.snapshots[tabID] != nil else {
 				return finish(id, result: .failure(.notLoaded), state: &state)
 			}
-			guard let tab = state.workspace.tabs[id: tabID] else {
+			guard let tab = state.automationTab(tabID) else {
 				return finish(id, result: .failure(.staleTarget), state: &state)
 			}
 
@@ -394,7 +425,7 @@ extension BrowserAutomation {
 		// connection that has ended, and nothing using it. One that navigated, was picked, kept or
 		// shown meanwhile, or that another open took over first (DEV-1097), isn't taken.
 		guard
-			let tab = state.workspace.tabs[id: tabID],
+			let tab = state.automationTab(tabID),
 			space.unpinnedTabs.contains(tabID),
 			state.isReusableAgentTab(
 				tabID,

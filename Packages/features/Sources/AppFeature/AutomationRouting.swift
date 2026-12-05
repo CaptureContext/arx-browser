@@ -44,7 +44,7 @@ extension AppFeature.State {
 		let decision = URLRouter.decide(
 			url,
 			preferences: preferences,
-			organization: workspace,
+			organization: automationOrganization(for: client),
 			currentSpaceID: source.id,
 			recentSpaceIDs: recentSpaceIDs
 		)
@@ -52,11 +52,10 @@ extension AppFeature.State {
 		else { throw .routeUnresolved }
 
 		// Routing never widens access: the routed space needs its own grant.
-		let destination = AutomationInventoryBuilder.item(
+		let destination = automationInventoryItem(
 			target.spaceID.rawValue,
 			kind: .space,
 			client: client,
-			organization: workspace,
 			snapshots: snapshots
 		)
 		guard let destination else { throw .denied }

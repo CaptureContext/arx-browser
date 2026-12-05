@@ -32,7 +32,7 @@ extension AppFeature.State {
 		case .routing:
 			let visible = preferences.routing.rules.filter { automationPermitsRule($0, client: client) }
 			let fallback = preferences.routing.fallback.flatMap { destination in
-				AutomationAccess.permitsRoutingDestination(destination, client: client, organization: workspace)
+				AutomationAccess.permitsRoutingDestination(destination, client: client, organization: automationOrganization(for: client))
 				? AutomationRoutingDestination(destination)
 				: nil
 			}
@@ -142,7 +142,7 @@ extension AppFeature.State {
 		_ rule: RoutingRule,
 		client: AutomationClient
 	) -> Bool {
-		AutomationAccess.permitsRoutingDestination(rule.destination, client: client, organization: workspace)
+		AutomationAccess.permitsRoutingDestination(rule.destination, client: client, organization: automationOrganization(for: client))
 	}
 
 	/// Checks a settings request against the grant and the section's current revision, and
@@ -164,7 +164,7 @@ extension AppFeature.State {
 
 		case let .testRoute(_, sourceSpaceID):
 			guard let sourceSpaceID else { return nil }
-			let permitted = AutomationAccess.permitsSpace(.init(rawValue: sourceSpaceID), client: client, organization: workspace)
+			let permitted = AutomationAccess.permitsSpace(.init(rawValue: sourceSpaceID), client: client, organization: automationOrganization(for: client))
 			return permitted ? nil : .denied
 
 		case let .change(change):
@@ -196,7 +196,7 @@ extension AppFeature.State {
 		let decision = URLRouter.decide(
 			url,
 			preferences: routing,
-			organization: workspace,
+			organization: automationOrganization(for: client),
 			currentSpaceID: sourceSpaceID.map(Space.ID.init(rawValue:)),
 			recentSpaceIDs: recentSpaceIDs
 		)
@@ -207,7 +207,7 @@ extension AppFeature.State {
 		guard case let .success(target) = decision.result else {
 			return .init(outcome: "unresolved", ruleID: rule?.id, ruleName: rule?.name)
 		}
-		guard AutomationAccess.permitsSpace(target.spaceID, client: client, organization: workspace) else {
+		guard AutomationAccess.permitsSpace(target.spaceID, client: client, organization: automationOrganization(for: client)) else {
 			return .init(outcome: "ungrantedDestination", ruleID: rule?.id, ruleName: rule?.name)
 		}
 		return .init(
@@ -318,7 +318,7 @@ extension AppFeature.State {
 
 		case let .saveRoutingRule(value):
 			var rule = value.rule
-			guard AutomationAccess.permitsRoutingDestination(rule.destination, client: client, organization: workspace)
+			guard AutomationAccess.permitsRoutingDestination(rule.destination, client: client, organization: automationOrganization(for: client))
 			else { throw .denied }
 
 			// Ask has no space to check: the person picks one when a link arrives.
@@ -327,7 +327,7 @@ extension AppFeature.State {
 					_ = try URLRouter.resolve(
 						rule.destination,
 						preferences: preferences.routing,
-						organization: workspace,
+						organization: automationOrganization(for: client),
 						currentSpaceID: workspace.spaces.first?.id
 					)
 				} catch {

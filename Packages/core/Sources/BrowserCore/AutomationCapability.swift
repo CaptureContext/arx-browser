@@ -176,7 +176,7 @@ extension AutomationCommand.Action {
 	public var targetKind: AutomationInventoryItem.Kind {
 		switch self {
 		case .openTab, .createFolder, .openLittleArx, .promoteLittleArx, .renameSpace, .setSpaceTheme,
-			.setSpaceAppearance, .moveSpace, .deleteSpace, .selectSpace:
+			.setSpaceAppearance, .moveSpace, .deleteSpace, .selectSpace, .keepBackground:
 			.space
 		case .renameFolder, .moveFolder, .ungroupFolder, .deleteFolder:
 			.folder
@@ -265,6 +265,10 @@ extension AutomationOperation {
 		switch self {
 		case let .form(request): request.kind == .upload
 		case let .dialog(request): request.action == .accept
+
+		// Taking a page out of the person's sight, or keeping an agent's pages after it leaves,
+		// is theirs to decide each time (DEV-867).
+		case let .command(command): command.action == .sendToBackground || command.action == .keepBackground
 		case let .settings(request):
 			request.change.map { $0.edit.grantsSitePermission || $0.edit.installsExtension } == true
 		default: false

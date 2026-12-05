@@ -67,7 +67,7 @@ extension BrowserAutomation {
 		guard
 			let pending = state.automation.pending[requestID],
 			case let .dialog(request) = pending.request.operation,
-			let tab = state.workspace.tabs[id: .init(rawValue: request.targetID)]
+			let tab = state.automationTab(.init(rawValue: request.targetID))
 		else { return finish(requestID, result: .failure(.staleTarget), state: &state) }
 
 		state.automation.pending[requestID]?.executing = true

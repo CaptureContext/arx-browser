@@ -14,7 +14,7 @@ extension BrowserAutomation {
 		guard
 			let pending = state.automation.pending[requestID],
 			case let .load(request) = pending.request.operation,
-			let tab = state.workspace.tabs[id: .init(rawValue: request.targetID)]
+			let tab = state.automationTab(.init(rawValue: request.targetID))
 		else { return finish(requestID, result: .failure(.staleTarget), state: &state) }
 
 		// DEV-873: a tab Arx unloaded to free memory has a page, but loads again here.
@@ -60,7 +60,7 @@ extension AppFeature.State {
 		let tabID = Tab.ID(rawValue: request.targetID)
 		guard
 			automationPermitsLiveTab(request.targetID, client: client),
-			let tab = workspace.tabs[id: tabID]
+			let tab = automationTab(tabID)
 		else { return .denied }
 
 		func isBusy(_ host: MainFeature.State) -> Bool {
@@ -76,10 +76,9 @@ extension AppFeature.State {
 			!windows.contains(where: isBusy)
 		else { return .busy }
 
-		let item = AutomationInventoryBuilder.item(
+		let item = automationInventoryItem(
 			request.targetID,
 			client: client,
-			organization: workspace,
 			snapshots: snapshots
 		)
 		guard item?.revision == request.expectedRevision

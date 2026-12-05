@@ -15,15 +15,15 @@ extension AutomationTools {
 	browser_find to locate text, browser_inspect for references to act on, browser_capture only when \
 	looks matter. Act with targetID, expectedRevision, snapshotID, reference and a fresh operationID \
 	UUID; returnSnapshot:true also returns the next snapshot. browser_batch runs up to 16 known steps \
-	under one approval; steps can't use earlier results (browser_run chains tool calls). openSplit's splitTabs moves each member \
-	into the target's list (open, Pinned or its folder); Favorites join, never as the target. openTab targets a space and opens in the background unless \
-	focus:true. Re-read the inventory after any tree change. Subscribe to arx://events; \
+	under one approval; steps can't use earlier results (browser_run chains tool calls). openSplit's splitTabs \
+	moves members into the target's list. openTab targets a space, unshown unless focus:true; with \
+	target:background it opens in your own background space, pages no window shows (inventory gives each \
+	item's target; moveToUser hands a tab to the user). Re-read the inventory after any tree change. Subscribe to arx://events; \
 	don't poll. Chromium freezes \
 	background tabs beyond the five most recently shown or opened; reads, captures, \
 	scripts and browser_wait don't wake them, so selectTab a page to wait for it to change. A \
 	siteSkill names a site's skill: read it before acting there. Tabs are \
-	chromium or webKit, both with page tools (limits: the skill; setPageEngine moves a site). \
-	openTab or setViewport with viewport renders a tab windowless.
+	chromium or webKit (limits: the skill); viewport renders a tab windowless.
 
 	Results: committed is done; acceptedLoading, navigation started: re-read the inventory before \
 	browser_wait; dispatched, the page got the input: look at what it did; possiblyDispatched, it may \

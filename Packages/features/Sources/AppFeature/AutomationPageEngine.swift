@@ -19,7 +19,7 @@ extension BrowserAutomation {
 		let tabID = BrowserCore.Tab.ID(rawValue: command.targetID)
 		guard let engine = command.engine, let pending = state.automation.pending[id]
 		else { return finish(id, result: .failure(.invalidRequest), state: &state) }
-		guard state.workspace.tabs[id: tabID] != nil
+		guard state.automationTab(tabID) != nil
 		else { return finish(id, result: .failure(.staleTarget), state: &state) }
 		guard let snapshot = pending.snapshots[tabID], !snapshot.navigation.isUnloaded
 		else { return finish(id, result: .failure(.notLoaded), state: &state) }

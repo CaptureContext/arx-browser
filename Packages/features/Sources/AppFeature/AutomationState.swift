@@ -51,6 +51,18 @@ public struct AutomationState: Equatable, Sendable {
 	/// `Arx Recordings` in the Downloads folder.
 	public var recordingsFolder: URL?
 
+	/// Each client's background spaces, one per profile it works in (DEV-867). None of it is
+	/// saved: a space ends with its client's last connection unless the person let it stay, and
+	/// with the app.
+	public var agentSpaces: IdentifiedArrayOf<AgentSpace>
+
+	/// The background tab each window's Agents list peeks at, by window (DEV-867).
+	internal var agentPeeks: [UUID: BrowserCore.Tab.ID]
+
+	/// `closeTab` requests that closed a background tab, newest last, for their reply's check:
+	/// such a close needs none of a sidebar close's receipt (DEV-867). The last 64 are kept.
+	internal var backgroundCloses: [UUID]
+
 	/// Counts changes to Settings' delay: a tidying decision taken under another one is dropped.
 	internal var agentTabsPolicy: Int
 
@@ -189,6 +201,9 @@ public struct AutomationState: Equatable, Sendable {
 		self.viewports = [:]
 		self.recordings = [:]
 		self.recordingsFolder = nil
+		self.agentSpaces = []
+		self.agentPeeks = [:]
+		self.backgroundCloses = []
 		self.agentTabsPolicy = 0
 		self.scriptDocuments = []
 		self.hostCompletions = []
@@ -521,6 +536,9 @@ public enum AutomationAction: Sendable {
 
 		/// Gives a client every profile, ones created later included, or stops doing so (DEV-1428).
 		case clientAllProfiles(UUID, Bool)
+
+		/// Limits a client to its own background spaces, or lifts the limit (DEV-868).
+		case clientBackgroundOnly(UUID, Bool)
 	}
 
 	@CasePathable
@@ -584,6 +602,15 @@ public enum AutomationAction: Sendable {
 
 		/// The engine applied a tab's viewport, or ended it (DEV-866).
 		case viewportChanged(BrowserCore.Tab.ID, PageViewportState?)
+
+		/// `openTab` opened a page in the client's background space (DEV-867).
+		case backgroundOpened(UUID, BrowserCore.Tab)
+
+		/// A background tab's page moved on: its title and address follow (DEV-867).
+		case backgroundNavigated(BrowserCore.Tab.ID, BrowserNavigation)
+
+		/// A frame of the page a window's Agents list peeks at, or nil when none came (DEV-867).
+		case peekFrame(UUID, BrowserCore.Tab.ID, Data?)
 	}
 
 	@CasePathable
@@ -718,8 +745,8 @@ extension AppFeature.State {
 				receipt.request == request,
 				receipt.grantRevision == client.grantRevision,
 				workspace.profiles.ids.contains(receipt.source.profileID),
-				workspace.tabs[id: receipt.source.tabID]?.profileID == receipt.source.profileID,
-				AutomationAccess.permitsTab(receipt.source.tabID, client: client, organization: workspace)
+				automationTab(receipt.source.tabID)?.profileID == receipt.source.profileID,
+				AutomationAccess.permitsTab(receipt.source.tabID, client: client, organization: automationOrganization(for: client))
 			else { return .denied }
 
 			// Click-induced navigation is allowed here. This reply contains only
@@ -732,10 +759,10 @@ extension AppFeature.State {
 			guard client.allowsRead, client.allowsRecording, response.request == record
 			else { return .denied }
 			let tabID = BrowserCore.Tab.ID(rawValue: record.targetID)
-			if let tab = workspace.tabs[id: tabID] {
+			if let tab = automationTab(tabID) {
 				guard
 					tab.profileID == response.profileID,
-					AutomationAccess.permitsTab(tabID, client: client, organization: workspace)
+					AutomationAccess.permitsTab(tabID, client: client, organization: automationOrganization(for: client))
 				else { return .denied }
 			}
 
@@ -777,7 +804,7 @@ extension AppFeature.State {
 				scope.clientID == client.id,
 				scope.grantRevision == client.grantRevision,
 				response.source.scopeID == scope.id,
-				let tab = workspace.tabs.first(where: { $0.id.rawValue == inspection.targetID }),
+				let tab = automationTab(.init(rawValue: inspection.targetID)),
 				response.source.profileID == tab.profileID,
 				let snapshot = snapshots[tab.id],
 				response.source.sessionRevision == snapshot.revision,
@@ -801,7 +828,7 @@ extension AppFeature.State {
 
 			guard
 				response.request == capture,
-				let tab = workspace.tabs.first(where: { $0.id.rawValue == capture.targetID }),
+				let tab = automationTab(.init(rawValue: capture.targetID)),
 				response.profileID == tab.profileID,
 				let snapshot = snapshots[tab.id],
 				response.sessionRevision == snapshot.revision,
@@ -816,15 +843,14 @@ extension AppFeature.State {
 			}
 
 		case let (.inventory(cursor, limit), .inventory(inventory)):
-			let items = automationTabViewports(automationTabWindows(AutomationInventoryBuilder.items(
+			let items = automationTabViewports(automationTabWindows(automationInventoryItems(
 				client: client,
-				organization: workspace,
 				snapshots: snapshots
 			)))
 			do {
 				var current = try AutomationInventoryBuilder.page(items, cursor: cursor, limit: limit)
 				current.presentations = automationPresentations(for: request, snapshots: snapshots, now: now)
-				current.profiles = AutomationInventoryBuilder.profiles(client: client, organization: workspace, items: items)
+				current.profiles = AutomationInventoryBuilder.profiles(client: client, organization: automationOrganization(for: client), items: items)
 				current.windows = automationWindows(for: client)
 				current.chromeAppearance = settings.chromeAppearance
 				return current == inventory ? nil : .staleTarget
@@ -929,6 +955,9 @@ extension AppFeature.State {
 				)
 			}
 
+			// A background tab closes with no sidebar receipt (DEV-867).
+			if command.action == .closeTab, automation.backgroundCloses.contains(request.id) { return nil }
+
 			if command.action == .closeTab || command.action == .removeSavedEntry {
 				guard let receipt = automation.closeReceipts[request.id] else { return .denied }
 				return receipt.validation(
@@ -944,7 +973,7 @@ extension AppFeature.State {
 				_ id: UUID,
 				kind: AutomationInventoryItem.Kind? = nil
 			) -> AutomationInventoryItem? {
-				AutomationInventoryBuilder.item(id, kind: kind, client: client, organization: workspace, snapshots: snapshots)
+				automationInventoryItem(id, kind: kind, client: client, snapshots: snapshots)
 			}
 			if let targetID = response.targetID, item(targetID) == nil {
 				return .denied
@@ -976,7 +1005,7 @@ extension AppFeature.State {
 			!client.isPaused
 		else { return false }
 
-		return AutomationAccess.permitsTab(tabID, client: client, organization: workspace)
+		return AutomationAccess.permitsTab(tabID, client: client, organization: automationOrganization(for: client))
 	}
 
 	public func automationCanExecute(
@@ -1169,9 +1198,22 @@ extension AppFeature.State {
 			return automationDataTargetValidation(command, client: client)
 		}
 
+		// A tab in the client's background space opens in a profile it holds (DEV-867).
+		if command.action == .openTab, command.target == .background {
+			return automationBackgroundOpenValidation(command, client: client, snapshots: snapshots)
+		}
+
+		// Nothing moves into a background space but by sendToBackground.
+		if
+			let destinationID = command.destinationID,
+			automation.agentSpaces[id: .init(rawValue: destinationID)] != nil
+		{
+			return .wrongTarget
+		}
+
 		// Only the items the command names are derived and checked, not the whole inventory.
 		func item(_ id: UUID) -> AutomationInventoryItem? {
-			AutomationInventoryBuilder.item(id, client: client, organization: workspace, snapshots: snapshots)
+			automationInventoryItem(id, client: client, snapshots: snapshots)
 		}
 		guard let target = item(command.targetID)
 		else { return .denied }
@@ -1191,6 +1233,10 @@ extension AppFeature.State {
 		}
 
 		guard target.kind == command.action.targetKind else { return .invalidRequest }
+
+		// The target the command names, and what applies to a background tab (DEV-868).
+		if let failure = automationTargetValidation(command, target: target, client: client) { return failure }
+		if command.action == .openTab, target.target == .background { return .wrongTarget }
 
 		// openTab's window: the main window, or another ordinary window the client sees (DEV-1157).
 		if let windowID = command.windowID, windowID != main.id {

@@ -107,7 +107,7 @@ extension AppFeature.State {
 
 	internal var automationSnapshotTabIDs: Set<BrowserCore.Tab.ID> {
 		WorkProbe.record(.everyAutomationSnapshot)
-		return Set(workspace.tabs.map(\.id)).union(automation.hostHandles.values.map(\.tabID))
+		return automationTabIDs.union(automation.hostHandles.values.map(\.tabID))
 	}
 
 	/// The tabs whose sessions `request`'s checks read, and `result`'s when it's being released
@@ -207,22 +207,22 @@ extension AppFeature.State {
 	) -> Bool {
 		guard workspace.profiles.ids.contains(handle.profileID) else { return false }
 
-		if let tab = workspace.tabs.first(where: { $0.id.rawValue == handle.targetID }) {
+		if let tab = automationTab(.init(rawValue: handle.targetID)) {
 			guard
 				tab.profileID == handle.profileID,
-				AutomationAccess.permitsTab(tab.id, client: client, organization: workspace)
+				AutomationAccess.permitsTab(tab.id, client: client, organization: automationOrganization(for: client))
 			else { return false }
 
 		} else {
 			guard
 				let space = workspace.spaces.first(where: { $0.id.rawValue == handle.targetID }),
 				space.profileID == handle.profileID,
-				AutomationAccess.permitsSpace(space.id, client: client, organization: workspace)
+				AutomationAccess.permitsSpace(space.id, client: client, organization: automationOrganization(for: client))
 			else { return false }
 		}
 
 		guard let sourceTabID = handle.source?.tabID else { return true }
-		return AutomationAccess.permitsTab(sourceTabID, client: client, organization: workspace)
+		return AutomationAccess.permitsTab(sourceTabID, client: client, organization: automationOrganization(for: client))
 	}
 
 	internal func automationHostIsCurrent(_ handle: AutomationHostHandle) -> Bool {
@@ -367,14 +367,13 @@ extension AppFeature.State {
 
 		if command.action == .openPeek {
 			let source = command.sourceTabID.flatMap { sourceID in
-				AutomationInventoryBuilder
-					.items(client: client, organization: workspace, snapshots: snapshots)
+				automationInventoryItems(client: client, snapshots: snapshots)
 					.first { $0.id == sourceID && $0.kind == .tab }
 			}
 			guard
 				let source,
 				source.revision == command.sourceRevision,
-				let target = workspace.tabs.first(where: { $0.id.rawValue == command.targetID }),
+				let target = automationTab(.init(rawValue: command.targetID)),
 				target.profileID.rawValue == source.profileID
 			else { return .staleTarget }
 		}
@@ -494,7 +493,7 @@ extension AppFeature.State {
 
 		let entersUngrantedSpace = command.action == .promotePeekToTab
 		&& peek.isTemporary
-		&& !AutomationAccess.permitsSpace(peek.source.spaceID, client: client, organization: workspace)
+		&& !AutomationAccess.permitsSpace(peek.source.spaceID, client: client, organization: automationOrganization(for: client))
 		return entersUngrantedSpace ? .denied : nil
 	}
 
@@ -520,8 +519,8 @@ extension AppFeature.State {
 
 		guard
 			let id = response.targetID,
-			let tab = workspace.tabs.first(where: { $0.id.rawValue == id }),
-			AutomationAccess.permitsTab(tab.id, client: client, organization: workspace)
+			let tab = automationTab(.init(rawValue: id)),
+			AutomationAccess.permitsTab(tab.id, client: client, organization: automationOrganization(for: client))
 		else { return .denied }
 
 		return nil

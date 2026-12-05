@@ -25,15 +25,14 @@ extension AppFeature.State {
 			let window,
 			!window.isPrivate,
 			let tab = window.focusedPageTab,
-			workspace.tabs[id: tab.id] != nil,
-			AutomationAccess.permitsTab(tab.id, client: client, organization: workspace)
+			automationTab(tab.id) != nil,
+			AutomationAccess.permitsTab(tab.id, client: client, organization: automationOrganization(for: client))
 		else { return nil }
 
-		let item = AutomationInventoryBuilder.item(
+		let item = automationInventoryItem(
 			tab.id.rawValue,
 			kind: .tab,
 			client: client,
-			organization: workspace,
 			snapshots: snapshots
 		)
 		guard let item else { return nil }
@@ -78,7 +77,7 @@ extension AppFeature.State {
 		let pairs = automationSnapshotTabIDs.compactMap { id in snapshot(id).map { (id, $0) } }
 		var digest = AutomationInventoryBuilder.changes(
 			client: client,
-			organization: workspace,
+			organization: automationOrganization(for: client),
 			snapshots: Dictionary(uniqueKeysWithValues: pairs)
 		)
 

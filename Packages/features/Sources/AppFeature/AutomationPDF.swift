@@ -16,7 +16,7 @@ extension BrowserAutomation {
 		guard
 			let pending = state.automation.pending[requestID],
 			case let .pdf(request) = pending.request.operation,
-			let tab = state.workspace.tabs[id: .init(rawValue: request.targetID)],
+			let tab = state.automationTab(.init(rawValue: request.targetID)),
 			let snapshot = pending.snapshots[tab.id],
 			let documentRevision = snapshot.documentRevision
 		else { return finish(requestID, result: .failure(.staleTarget), state: &state) }
@@ -126,7 +126,7 @@ extension BrowserAutomation {
 		guard
 			let pending = state.automation.pending[requestID],
 			case let .findInPage(request) = pending.request.operation,
-			let tab = state.workspace.tabs[id: .init(rawValue: request.targetID)],
+			let tab = state.automationTab(.init(rawValue: request.targetID)),
 			let snapshot = pending.snapshots[tab.id]
 		else { return finish(requestID, result: .failure(.staleTarget), state: &state) }
 
@@ -197,8 +197,8 @@ extension AppFeature.State {
 	) -> Bool {
 		let tabID = Tab.ID(rawValue: targetID)
 		guard
-			AutomationAccess.permitsTab(tabID, client: client, organization: workspace),
-			let tab = workspace.tabs[id: tabID]
+			AutomationAccess.permitsTab(tabID, client: client, organization: automationOrganization(for: client)),
+			let tab = automationTab(tabID)
 		else { return false }
 
 		return workspace.profiles.ids.contains(tab.profileID)
@@ -233,10 +233,9 @@ extension AppFeature.State {
 		else { return .busy }
 
 		if let expectedRevision {
-			let item = AutomationInventoryBuilder.item(
+			let item = automationInventoryItem(
 				targetID,
 				client: client,
-				organization: workspace,
 				snapshots: snapshots
 			)
 			guard item?.revision == expectedRevision
@@ -310,7 +309,7 @@ extension AppFeature.State {
 		}
 		guard
 			response.request == request,
-			let tab = workspace.tabs[id: .init(rawValue: request.targetID)],
+			let tab = automationTab(.init(rawValue: request.targetID)),
 			response.profileID == tab.profileID,
 			let snapshot = snapshots[tab.id],
 			response.documentRevision == snapshot.documentRevision
