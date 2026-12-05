@@ -79,6 +79,12 @@ jobs:
           else
             echo "::notice::make style isn't in this checkout yet."
           fi
+      - name: Keep crash reports
+        # A test process that crashes says only its signal; its report says where (5 Dec).
+        if: failure()
+        run: |
+          mkdir -p build/logs/crashes
+          find ~/Library/Logs/DiagnosticReports -name '*.ips' -mmin -120 -exec cp {} build/logs/crashes/ \; || true
       - name: Upload build logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
