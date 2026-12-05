@@ -140,16 +140,30 @@ internal enum HeadlessFailure: Error, Equatable, Sendable {
 	case timedOut
 	case startupFailed
 
-	/// No logged-in GUI session to host the engine in (DEV-596). Reported as
-	/// `startupFailed`, with a message saying what's missing.
-	case loginSessionUnavailable
+	/// No window server the engine can use (DEV-596, DEV-869): outside a GUI session
+	/// with nobody logged in at the console, or no display. Reported as
+	/// `startupFailed` with the reason `windowServerUnavailable`.
+	case windowServerUnavailable
+
+	/// A persistent profile's Safe Storage key can't be read without asking someone
+	/// (DEV-869): the login keychain is locked, missing or needs a prompt. Carries
+	/// the OSStatus.
+	case keychainUnavailable(Int32)
 
 	/// Shutdown did not finish in time and the process is forced to exit.
 	case shutdownHung
 
-	private static let loginSessionUnavailableMessage: String =
-		"Arx --headless needs a logged-in macOS session for this user, and this process has none"
-		+ " (as from a plain SSH login or a launchd daemon); see DEVELOPMENT.md › Headless runs"
+	private static let windowServerUnavailableMessage: String =
+		"Arx --headless needs the window server: run it in a logged-in macOS session, or from SSH,"
+		+ " launchd or CI while a user is logged in at the console with a display;"
+		+ " see DEVELOPMENT.md › Headless runs"
+
+	private static func keychainUnavailableMessage(_ status: Int32) -> String {
+		"Arx can't read the profile's Safe Storage key from the login keychain without asking"
+		+ " (OSStatus \(status)). Unlock it first, for example with"
+		+ " `security unlock-keychain ~/Library/Keychains/login.keychain-db`;"
+		+ " see DEVELOPMENT.md › Headless runs"
+	}
 
 	internal var code: String {
 		switch self {
@@ -159,7 +173,8 @@ internal enum HeadlessFailure: Error, Equatable, Sendable {
 		case .engineUnavailable: "engineUnavailable"
 		case .automationUnavailable: "automationUnavailable"
 		case .timedOut: "timedOut"
-		case .startupFailed, .loginSessionUnavailable: "startupFailed"
+		case .startupFailed, .windowServerUnavailable: "startupFailed"
+		case .keychainUnavailable: "keychainUnavailable"
 		case .shutdownHung: "shutdownHung"
 		}
 	}
@@ -170,7 +185,7 @@ internal enum HeadlessFailure: Error, Equatable, Sendable {
 
 		case .engineUnavailable, .automationUnavailable: 69
 
-		case .startupFailed, .loginSessionUnavailable: 70
+		case .startupFailed, .windowServerUnavailable, .keychainUnavailable: 70
 
 		case .profileInUse, .profileUnavailable: 73
 
@@ -190,9 +205,26 @@ internal enum HeadlessFailure: Error, Equatable, Sendable {
 		case .automationUnavailable: "The local MCP endpoint could not start"
 		case .timedOut: "The run reached its --timeout deadline"
 		case .startupFailed: "Arx could not start the browser runtime"
-		case .loginSessionUnavailable: Self.loginSessionUnavailableMessage
+		case .windowServerUnavailable: Self.windowServerUnavailableMessage
+		case let .keychainUnavailable(status): Self.keychainUnavailableMessage(status)
 		case .shutdownHung: "Arx did not finish shutting down in time and was forced to exit"
 		}
+	}
+
+	/// What a `startupFailed` was short of, where the code alone doesn't say.
+	internal var reason: String? {
+		switch self {
+		case .windowServerUnavailable: "windowServerUnavailable"
+		default: nil
+		}
+	}
+
+	/// The error event's fields besides `event`.
+	internal var fields: [String: Any] {
+		var fields: [String: Any] = ["code": code, "message": message, "exitCode": Int(exitCode)]
+		if let reason { fields["reason"] = reason }
+		if case let .keychainUnavailable(status) = self { fields["osStatus"] = Int(status) }
+		return fields
 	}
 }
 
@@ -218,6 +250,6 @@ internal enum HeadlessOutput {
 	}
 
 	internal static func emit(_ failure: HeadlessFailure) {
-		emit("error", ["code": failure.code, "message": failure.message, "exitCode": Int(failure.exitCode)])
+		emit("error", failure.fields)
 	}
 }

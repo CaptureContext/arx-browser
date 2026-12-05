@@ -60,6 +60,21 @@ internal struct ArxEditionTests {
 		#expect(preview != .release)
 	}
 
+	/// DEV-869: the Safe Storage item the engine reads, which a headless run checks first.
+	@Test
+	func eachEditionHasItsOwnStorageKeyItem() {
+		#expect(ArxEdition.release.storageKey == .init(service: "Arx Storage Key", account: "Arx"))
+		#expect(ArxEdition.development.storageKey == .init(service: "Arx Dev Storage Key", account: "Arx Dev"))
+
+		let named: ArxEdition = ArxEdition.release.naming(from: [
+			ArxEdition.InfoKey.supportName: "Arx Preview",
+			ArxEdition.InfoKey.storageKeyService: "Other Storage Key",
+			ArxEdition.InfoKey.storageKeyAccount: "Other",
+		])
+		#expect(named.storageKey == .init(service: "Other Storage Key", account: "Other"))
+		#expect(ArxEdition.release.naming(from: [ArxEdition.InfoKey.supportName: "Arx Preview"]).storageKey == ArxEdition.release.storageKey)
+	}
+
 	/// Every other build's Info.plist names its bundle identifier and name, or nothing.
 	@Test
 	func missingOrMatchingNamesKeepTheEditionsFolders() {

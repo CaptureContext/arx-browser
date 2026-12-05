@@ -19,20 +19,42 @@ public struct ArxEdition: Equatable, Sendable {
 	/// Info.plist names another.
 	public var dataFolder: String
 
+	/// The Keychain item that holds the Safe Storage key (DEV-900): "Arx Storage Key" for
+	/// the account "Arx", or Arx Dev's. The engine reads the same Info.plist values.
+	public var storageKey: StorageKey
+
+	/// A generic password item's service and account.
+	public struct StorageKey: Equatable, Sendable {
+		public var service: String
+		public var account: String
+
+		public init(
+			service: String,
+			account: String
+		) {
+			self.service = service
+			self.account = account
+		}
+	}
+
 	public init(
 		bundleIdentifier: String,
 		name: String,
-		dataFolder: String? = nil
+		dataFolder: String? = nil,
+		storageKey: StorageKey? = nil
 	) {
 		self.bundleIdentifier = bundleIdentifier
 		self.name = name
 		self.dataFolder = dataFolder ?? bundleIdentifier
+		self.storageKey = storageKey ?? .init(service: "\(name) Storage Key", account: name)
 	}
 
-	/// Info.plist's names for the data folder and the agents' folder.
+	/// Info.plist's names for the data folder, the agents' folder and the Safe Storage key's item.
 	public enum InfoKey {
 		public static let dataFolder: String = "ArxDataFolder"
 		public static let supportName: String = "ArxSupportName"
+		public static let storageKeyService: String = "ArxStorageKeyService"
+		public static let storageKeyAccount: String = "ArxStorageKeyAccount"
 	}
 
 	/// The installed Arx: Release builds, `make install` and `make dmg`.
@@ -58,8 +80,8 @@ public struct ArxEdition: Equatable, Sendable {
 
 	public var isDevelopment: Bool { bundleIdentifier == Self.development.bundleIdentifier }
 
-	/// This edition with the data folder and agents' folder `info` names, where it names them.
-	/// Empty or missing values keep the edition's own.
+	/// This edition with the data folder, agents' folder and Safe Storage item `info` names,
+	/// where it names them. Empty or missing values keep the edition's own.
 	public func naming(from info: [String: Any]?) -> Self {
 		var edition = self
 		if let folder = info?[InfoKey.dataFolder] as? String, !folder.isEmpty {
@@ -67,6 +89,12 @@ public struct ArxEdition: Equatable, Sendable {
 		}
 		if let name = info?[InfoKey.supportName] as? String, !name.isEmpty {
 			edition.name = name
+		}
+		if let service = info?[InfoKey.storageKeyService] as? String, !service.isEmpty {
+			edition.storageKey.service = service
+		}
+		if let account = info?[InfoKey.storageKeyAccount] as? String, !account.isEmpty {
+			edition.storageKey.account = account
 		}
 		return edition
 	}

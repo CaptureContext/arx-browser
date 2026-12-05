@@ -215,10 +215,11 @@ extension BrowserApplication {
 		// A launcher that went away closes stdout; report through errors, not SIGPIPE.
 		signal(SIGPIPE, SIG_IGN)
 		let profile: HeadlessProfile
+		let host: HeadlessWindowServer.Host
 		do throws(HeadlessFailure) {
-			// Before the profile lock and the engine, so a run without a session leaves
-			// nothing behind (DEV-596).
-			try HeadlessLoginSession.check()
+			// Before the profile lock and the engine, so a run without a usable window
+			// server leaves nothing behind (DEV-596, DEV-869).
+			host = try HeadlessWindowServer.check()
 			profile = try HeadlessProfile(persistent: configuration.profile)
 		} catch {
 			HeadlessOutput.emit(error)
@@ -282,6 +283,20 @@ extension BrowserApplication {
 				throw .startupFailed
 			}
 			try profile.rejectLiveBrowser(in: [profile.profileDirectory, window.runtimeProfileDirectory])
+
+			// Before the engine, so a locked login keychain is an `error`, not an exit with
+			// only a stderr line (DEV-869).
+			do throws(HeadlessFailure) {
+				_ = try HeadlessKeychain.check(
+					isPersistent: profile.isPersistent,
+					host: host,
+					item: ArxEdition.current.storageKey,
+					userDataDirectory: window.runtimeProfileDirectory
+				)
+			} catch {
+				window.stopCapabilities()
+				throw error
+			}
 
 			let result: Int32
 			do {
