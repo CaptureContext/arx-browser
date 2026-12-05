@@ -147,13 +147,21 @@ internal struct ChromiumPageSwapTests {
 		let start: ContinuousClock.Instant = .now
 		host.show(tabs[1])
 		var next = 2
+		// The loop sees the page go only when it next looks, and a loaded runner wakes it late:
+		// 585 ms on CI on 5 Dec, for a page let go on time. So the bound below allows the longest
+		// gap the loop actually left between two looks.
+		var lastLook: ContinuousClock.Instant = start
+		var longestGap: Duration = .zero
 		while fixture.view(tabs[0]).superview != nil {
 			try #require(ContinuousClock.now - start < .seconds(1), "still kept")
 			try await Task.sleep(for: .milliseconds(30))
 			host.show(tabs[next])
 			next = next == 2 ? 1 : 2
+			let look: ContinuousClock.Instant = .now
+			longestGap = max(longestGap, look - lastLook)
+			lastLook = look
 		}
-		#expect(ContinuousClock.now - start < ChromiumBrowserEngine.longestHold + .milliseconds(100))
+		#expect(ContinuousClock.now - start < ChromiumBrowserEngine.longestHold + longestGap + .milliseconds(100))
 		host.dismantle()
 	}
 
