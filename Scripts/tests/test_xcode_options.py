@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from Scripts import preview
-from Scripts.tools.xcodebuild import build_job_arguments
+from Scripts.tools.xcodebuild import build_job_arguments, macro_trust_arguments
 
 
 class XcodeOptionTests(unittest.TestCase):
@@ -12,6 +12,11 @@ class XcodeOptionTests(unittest.TestCase):
         for raw, expected in [("", []), ("  ", []), (" 4 ", ["-jobs", "4"])]:
             with self.subTest(raw=raw), patch.dict("os.environ", {"BUILD_JOBS": raw}):
                 self.assertEqual(build_job_arguments(), expected)
+
+    def test_macros_skip_validation_only_on_ci(self):
+        for raw, expected in [("true", ["-skipMacroValidation"]), ("TRUE", ["-skipMacroValidation"]), ("", []), ("false", [])]:
+            with self.subTest(raw=raw), patch.dict("os.environ", {"CI": raw}):
+                self.assertEqual(macro_trust_arguments(), expected)
 
     def test_preview_test_honors_jobs_without_changing_default_outputs(self):
         with (

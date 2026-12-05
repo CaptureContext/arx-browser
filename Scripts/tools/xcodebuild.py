@@ -12,6 +12,16 @@ def build_job_arguments():
     return ["-jobs", jobs] if jobs else []
 
 
+def macro_trust_arguments():
+    """On CI, build with the package macros the resolved file pins without asking.
+
+    Xcode asks a person to enable each package's macros once per Mac, and a fresh CI runner has
+    nobody to ask: xcodebuild refuses with "must be enabled before it can be used" (5 Dec). A Mac
+    keeps the choices its developer made in Xcode.
+    """
+    return ["-skipMacroValidation"] if os.environ.get("CI", "").lower() == "true" else []
+
+
 def isolated_build_settings(derived_data):
     """Override custom Xcode output preferences: unsigned Arx builds and `make benchmark`'s own build."""
     root = derived_data / "Build"
