@@ -62,6 +62,13 @@ public final class SidebarDownloadActivity {
 	}
 }
 
+/// The last transfer's finish as the downloads button plays it: the tile fills with the downloads
+/// symbol over it, then shows a check. Every finish plays it, a file that arrived at once too.
+internal enum SidebarDownloadCompletion: Equatable, Sendable {
+	case filling
+	case check
+}
+
 /// The Library button's icon, or the downloads button that takes its place while downloads run:
 /// water in a tile behind the downloads symbol, a lift as another transfer starts, and a full tile
 /// with a check as the last one finishes.
@@ -69,7 +76,7 @@ internal struct SidebarDownloadIndicator<Icon: View>: View {
 	private typealias Metrics = BrowserMetrics.DownloadIndicator
 
 	private let summary: SidebarDownloadActivity.Summary
-	private let showsCompletion: Bool
+	private let completion: SidebarDownloadCompletion?
 	private let icon: Icon
 
 	@Environment(\.accessibilityReduceMotion)
@@ -78,22 +85,22 @@ internal struct SidebarDownloadIndicator<Icon: View>: View {
 	@SwiftUI.State
 	private var lift: Bool
 
-	/// - Parameter showsCompletion: Whether the last transfer has just finished, so the full tile and
-	///   its check show before the icon comes back.
+	/// - Parameter completion: Where the last transfer's finish is, while the button plays it
+	///   before the icon comes back.
 	internal init(
 		summary: SidebarDownloadActivity.Summary,
-		showsCompletion: Bool,
+		completion: SidebarDownloadCompletion?,
 		@ViewBuilder icon: () -> Icon
 	) {
 		self.summary = summary
-		self.showsCompletion = showsCompletion
+		self.completion = completion
 		self.icon = icon()
 		self._lift = .init(initialValue: false)
 	}
 
 	internal var body: some View {
 		ZStack {
-			if let face = SidebarDownloadFace(summary: summary, showsCompletion: showsCompletion) {
+			if let face = SidebarDownloadFace(summary: summary, completion: completion) {
 				SidebarDownloadFaceView(face: face)
 					.transition(reduceMotion ? .opacity : .scale(scale: 0.7).combined(with: .opacity))
 			} else {
@@ -115,7 +122,7 @@ internal struct SidebarDownloadIndicator<Icon: View>: View {
 	}
 
 	private var isShowingDownloads: Bool {
-		SidebarDownloadFace(summary: summary, showsCompletion: showsCompletion) != nil
+		SidebarDownloadFace(summary: summary, completion: completion) != nil
 	}
 
 	private var accessibilityValue: String {
@@ -157,7 +164,7 @@ internal struct SidebarDownloadFace: Equatable {
 	/// Nil while nothing runs and no completion shows: the button is the Library's again.
 	internal init?(
 		summary: SidebarDownloadActivity.Summary,
-		showsCompletion: Bool
+		completion: SidebarDownloadCompletion?
 	) {
 		if summary.activeCount > 0 {
 			let isPaused: Bool = summary.pausedCount >= summary.activeCount
@@ -166,10 +173,12 @@ internal struct SidebarDownloadFace: Equatable {
 				mood: isPaused ? .paused : .running,
 				symbol: isPaused ? "pause.circle" : BrowserCommand.downloads.symbol
 			)
-		} else if showsCompletion {
-			self.init(level: 1, mood: .complete, symbol: "checkmark.circle")
 		} else {
-			return nil
+			switch completion {
+			case .filling: self.init(level: 1, mood: .running, symbol: BrowserCommand.downloads.symbol)
+			case .check: self.init(level: 1, mood: .complete, symbol: "checkmark.circle")
+			case nil: return nil
+			}
 		}
 	}
 }

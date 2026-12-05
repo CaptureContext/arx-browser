@@ -19,8 +19,12 @@ public enum BrowserMetrics {
 		/// Where the water rests while no running transfer knows its size.
 		public static let unknownLevel: Double = 0.15
 
+		/// How long a finish takes to fill the tile before its check shows: a file that arrived at
+		/// once fills from empty in about this long.
+		public static let fillDuration: Duration = .milliseconds(700)
+
 		/// How long the full tile and its check stay before the Library's icon comes back.
-		public static let checkDuration: Duration = .milliseconds(1400)
+		public static let checkDuration: Duration = .milliseconds(1200)
 		public static let liftScale: CGFloat = 1.15
 		public static let liftOffset: CGFloat = 2
 

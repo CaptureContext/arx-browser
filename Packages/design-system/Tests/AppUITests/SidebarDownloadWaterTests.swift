@@ -11,39 +11,43 @@ internal struct SidebarDownloadWaterTests {
 
 	@Test
 	internal func theLibraryIconShowsWhileNothingRuns() {
-		#expect(SidebarDownloadFace(summary: .init(), showsCompletion: false) == nil)
-		#expect(SidebarDownloadFace(summary: .init(finished: 3), showsCompletion: false) == nil)
+		#expect(SidebarDownloadFace(summary: .init(), completion: nil) == nil)
+		#expect(SidebarDownloadFace(summary: .init(finished: 3), completion: nil) == nil)
 	}
 
 	@Test
 	internal func aRunningTransferFillsTheTileAndAJustStartedOneShowsALittle() throws {
-		let running = try #require(SidebarDownloadFace(summary: .init(activeCount: 1, fraction: 0.6), showsCompletion: false))
+		let running = try #require(SidebarDownloadFace(summary: .init(activeCount: 1, fraction: 0.6), completion: nil))
 		#expect(running == .init(level: 0.6, mood: .running, symbol: "arrow.down.circle"))
 
-		let started = try #require(SidebarDownloadFace(summary: .init(activeCount: 1, fraction: 0), showsCompletion: false))
+		let started = try #require(SidebarDownloadFace(summary: .init(activeCount: 1, fraction: 0), completion: nil))
 		#expect(started.level == Metrics.minimumLevel)
 
-		let unknown = try #require(SidebarDownloadFace(summary: .init(activeCount: 1), showsCompletion: false))
+		let unknown = try #require(SidebarDownloadFace(summary: .init(activeCount: 1), completion: nil))
 		#expect(unknown.level == Metrics.unknownLevel)
 	}
 
 	@Test
 	internal func theTileGreysOnlyWhileEveryTransferIsPaused() throws {
 		let all = try #require(
-			SidebarDownloadFace(summary: .init(activeCount: 2, pausedCount: 2, fraction: 0.3), showsCompletion: false)
+			SidebarDownloadFace(summary: .init(activeCount: 2, pausedCount: 2, fraction: 0.3), completion: nil)
 		)
 		#expect(all.mood == .paused)
 		#expect(all.symbol == "pause.circle")
 
 		let some = try #require(
-			SidebarDownloadFace(summary: .init(activeCount: 2, pausedCount: 1, fraction: 0.3), showsCompletion: false)
+			SidebarDownloadFace(summary: .init(activeCount: 2, pausedCount: 1, fraction: 0.3), completion: nil)
 		)
 		#expect(some.mood == .running)
 	}
 
 	@Test
 	internal func theLastFinishFillsTheTileWithACheck() {
-		let done = SidebarDownloadFace(summary: .init(finished: 1), showsCompletion: true)
+		// The tile fills first, as it does for a file that arrived at once, then shows the check.
+		let filling = SidebarDownloadFace(summary: .init(finished: 1), completion: .filling)
+		#expect(filling == .init(level: 1, mood: .running, symbol: "arrow.down.circle"))
+
+		let done = SidebarDownloadFace(summary: .init(finished: 1), completion: .check)
 		#expect(done == .init(level: 1, mood: .complete, symbol: "checkmark.circle"))
 	}
 

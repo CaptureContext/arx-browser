@@ -76,8 +76,8 @@ internal struct BrowserEmptyPageSnapshotTests {
 			.init(activeCount: 1, fraction: nil),
 			.init(activeCount: 1, pausedCount: 1, fraction: 0.4),
 		]
-		let faces: [SidebarDownloadFace] = summaries.compactMap { .init(summary: $0, showsCompletion: false) }
-			+ [.init(summary: .init(), showsCompletion: true)].compactMap { $0 }
+		let faces: [SidebarDownloadFace] = summaries.compactMap { .init(summary: $0, completion: nil) }
+			+ [.init(summary: .init(), completion: .check)].compactMap { $0 }
 		let rings: [DownloadRowRing] = [
 			.init(fraction: 0.6, mood: .running, badge: nil),
 			.init(fraction: 0.35, mood: .paused, badge: .pause),
