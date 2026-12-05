@@ -69,6 +69,39 @@ internal struct AutomationViewportTests {
 		#expect(throws: AutomationFailure.invalidRequest) { try Self.command(Self.tabs(.setViewport)) }
 	}
 
+	/// The headless smoke's `openTab` result came back without the viewport the engine applied.
+	@Test
+	internal func theCommandResultCarriesTheAppliedViewport() throws {
+		let applied = PageViewportState(
+			viewport: .init(width: 390, height: 844, scale: 3, mobile: true),
+			input: .native
+		)
+		let payload = try BrowserMCPServer.payload(.command(.init(
+			operationID: Self.operation,
+			status: .acceptedLoading,
+			targetID: Self.target,
+			viewport: applied
+		)))
+		guard
+			case let .object(fields) = payload,
+			case let .object(viewport) = fields["viewport"],
+			case let .object(size) = viewport["viewport"]
+		else {
+			Issue.record("No viewport in \(payload)")
+			return
+		}
+		expectNoDifference(viewport["input"], .string("native"))
+		expectNoDifference(size["width"], .int(390))
+		expectNoDifference(size["height"], .int(844))
+
+		let plain = try BrowserMCPServer.payload(.command(.init(operationID: Self.operation, status: .committed)))
+		guard case let .object(plainFields) = plain else {
+			Issue.record("Missing command payload")
+			return
+		}
+		#expect(plainFields["viewport"] == nil)
+	}
+
 	@Test
 	internal func viewportsOutOfRangeOrInTheWrongPlaceAreRefused() {
 		let invalid: [[String: Value]] = [
