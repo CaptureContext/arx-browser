@@ -55,22 +55,50 @@ jobs:
       - name: Generate workspace
         run: make bootstrap
       - name: Check packages, documentation and generation
+        # TEMPORARY (PR #10, 5 Dec): skipped while only the failing suites are retried. Revert this commit before merge.
+        if: false
         run: make check
       - name: Run the tests
-        run: make test
+        # TEMPORARY (PR #10, 5 Dec): only services and features, the packages that failed on this
+        # runner, run while their fixes are checked. Revert this commit before merge so the full
+        # Checks run once more.
+        run: |
+          mise exec -- python3 - <<'PY'
+          from Scripts.core.paths import ROOT
+          from Scripts.core.process import run
+          from Scripts.test import environment
+          from Scripts.tools.swift import command as swift
+          env = environment()
+          failed = []
+          for name in ["services", "features"]:
+              try:
+                  run(swift(ROOT / "Packages" / name, "test", "--jobs", "8"), env=env, log=f"test-{name}.log")
+              except BaseException as error:
+                  failed.append(name)
+                  print(f"::error::{name} tests failed: {error}")
+          raise SystemExit(1 if failed else 0)
+          PY
       - name: Restore the engine cache
+        # TEMPORARY (PR #10, 5 Dec): skipped while only the failing suites are retried. Revert this commit before merge.
+        if: false
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           # make engine-fetch checks the archive's checksum, size and fingerprint before using it.
           path: .build/engine/prebuilt
           key: engine-${{ runner.arch }}-${{ hashFiles('Packages/engine/engine.lock.json', 'Artifacts/Engine/*.json') }}
       - name: Fetch and validate the released arm64 engine
+        # TEMPORARY (PR #10, 5 Dec): skipped while only the failing suites are retried. Revert this commit before merge.
+        if: false
         env:
           GH_TOKEN: ${{ github.token }}
         run: make engine-fetch engine-validate
       - name: Build the unsigned app with the engine
+        # TEMPORARY (PR #10, 5 Dec): skipped while only the failing suites are retried. Revert this commit before merge.
+        if: false
         run: make build-app-runtime
       - name: Style (advisory)
+        # TEMPORARY (PR #10, 5 Dec): skipped while only the failing suites are retried. Revert this commit before merge.
+        if: false
         # make style always exits 0 and prints GitHub annotations with --github (DEV-1280).
         continue-on-error: true
         run: |
