@@ -99,6 +99,13 @@ internal struct WebKitPageAutomationTests {
 	<button id=top>Top</button><div style="height:5000px">Tall</div></body></html>
 	"""
 
+	/// Red above the fold of a phone, green below it (DEV-866).
+	private static let stripes = """
+	<!doctype html><html><head><title>Stripes</title></head><body style="margin:0">
+	<div style="height:1000px;background:rgb(255,0,0)"></div>
+	<div style="height:2000px;background:rgb(0,255,0)"></div></body></html>
+	"""
+
 	private let profile: Profile.ID = .init(rawValue: UUID())
 	private let revision = String(repeating: "a", count: 64)
 
@@ -120,6 +127,7 @@ internal struct WebKitPageAutomationTests {
 			"/upload": Self.upload,
 			"/frames": Self.frames,
 			"/child": Self.child,
+			"/stripes": Self.stripes,
 		])
 		let base = try await server.start()
 		let fixture = RouterFixture()
@@ -665,6 +673,106 @@ internal struct WebKitPageAutomationTests {
 		await #expect(throws: PageCaptureFailure.unsupportedRendering) {
 			try await loaded.clients.capture.captureAuthorized(whole) { true }
 		}
+	}
+
+	// MARK: - Pages with no window (DEV-866)
+
+	private func captureRequest(
+		_ loaded: Loaded,
+		pageRegion: PageCaptureRegion? = nil
+	) throws -> PageCaptureRequest {
+		let snapshot = try #require(loaded.fixture.client.snapshot(loaded.tab.id))
+		return .init(
+			tabID: loaded.tab.id,
+			revision: snapshot.revision,
+			documentRevision: snapshot.documentRevision,
+			ordinaryProfileID: profile,
+			pageRegion: pageRegion
+		)
+	}
+
+	/// The colour at the image's center.
+	private func center(_ image: PageCaptureImage) throws -> NSColor {
+		let bitmap = try #require(NSBitmapImageRep(data: image.png))
+		return try #require(bitmap.colorAt(x: image.width / 2, y: image.height / 2)?.usingColorSpace(.sRGB))
+	}
+
+	@Test
+	internal func aViewportSizesTheWindowlessPageAndCapturesAtItsScale() async throws {
+		let loaded = try await loaded("/stripes")
+		defer { loaded.server.stop() }
+
+		let viewport = PageViewport(width: 390, height: 844, scale: 3)
+		let state = try await loaded.clients.capture.setViewport(loaded.tab.id, viewport)
+		#expect(state == PageViewportState(viewport: viewport, input: .script))
+		#expect(loaded.clients.capture.viewport(loaded.tab.id) == state)
+		#expect(loaded.page.webView.frame.size == CGSize(width: 390, height: 844))
+		#expect(loaded.clients.capture.viewportIsAvailable())
+		#expect(loaded.clients.capture.pageRegionIsAvailable())
+
+		// No offscreen needed: nobody sees the page.
+		let frame = try await loaded.clients.capture.captureAuthorized(try captureRequest(loaded)) { true }
+		try frame.validate()
+		#expect(frame.viewportWidth == 390)
+		#expect(frame.viewportHeight == 844)
+		#expect(frame.deviceScale == 3)
+		#expect(frame.image.width == 1_170)
+		#expect(frame.image.height == 2_532)
+		#expect(try center(frame.image).redComponent > 0.8)
+
+		// Below the fold, without leaving the page scrolled.
+		let below = PageCaptureRegion(x: 0, y: 1_200, width: 390, height: 300)
+		let region = try await loaded.clients.capture.captureAuthorized(try captureRequest(loaded, pageRegion: below)) { true }
+		try region.validate()
+		#expect(region.image.width == 1_170)
+		#expect(region.image.height == 900)
+		let color = try center(region.image)
+		#expect(color.greenComponent > 0.8 && color.redComponent < 0.2)
+		#expect(try await evaluate("String(window.scrollY)", on: loaded.page) == "0")
+
+		// A region larger than the viewport can't be drawn in one view.
+		let tall = PageCaptureRegion(x: 0, y: 0, width: 390, height: 1_000)
+		await #expect(throws: PageCaptureFailure.invalidRegion) {
+			try await loaded.clients.capture.captureAuthorized(try captureRequest(loaded, pageRegion: tall)) { true }
+		}
+
+		// Ending it leaves the page as any other one out of sight.
+		#expect(try await loaded.clients.capture.setViewport(loaded.tab.id, nil) == nil)
+		#expect(loaded.clients.capture.viewport(loaded.tab.id) == nil)
+		await #expect(throws: PageCaptureFailure.unsupportedRendering) {
+			try await loaded.clients.capture.captureAuthorized(try captureRequest(loaded, pageRegion: below)) { true }
+		}
+	}
+
+	@Test
+	internal func webKitRefusesWhatItCantDoWithAViewport() async throws {
+		let loaded = try await loaded("/stripes")
+		defer { loaded.server.stop() }
+
+		await #expect(throws: PageViewportFailure.unavailable) {
+			try await loaded.clients.capture.setViewport(loaded.tab.id, .init(width: 390, height: 844, mobile: true))
+		}
+		await #expect(throws: PageViewportFailure.unavailable) {
+			try await loaded.clients.capture.setViewport(loaded.tab.id, .init(width: 390, height: 844, visibility: .visible))
+		}
+		await #expect(throws: PageViewportFailure.invalidViewport) {
+			try await loaded.clients.capture.setViewport(loaded.tab.id, .init(width: 20, height: 844))
+		}
+		// Another tab is Chromium's, and this fixture's Chromium has no viewports.
+		await #expect(throws: PageViewportFailure.unavailable) {
+			try await loaded.clients.capture.setViewport(.init(rawValue: UUID()), .init(width: 390, height: 844))
+		}
+
+		// A page in a window takes the window's size, and going into one ends its viewport.
+		_ = try await loaded.clients.capture.setViewport(loaded.tab.id, .init(width: 390, height: 844))
+		let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 400, height: 400), styleMask: [], backing: .buffered, defer: true)
+		window.isReleasedWhenClosed = false
+		window.contentView?.addSubview(loaded.page.webView)
+		#expect(loaded.clients.capture.viewport(loaded.tab.id) == nil)
+		await #expect(throws: PageViewportFailure.pageIsShown) {
+			try await loaded.clients.capture.setViewport(loaded.tab.id, .init(width: 390, height: 844))
+		}
+		loaded.page.webView.removeFromSuperview()
 	}
 
 	// MARK: - Kept as it is

@@ -326,14 +326,34 @@ extension PageEngineRouter {
 	) -> BrowserCaptureClient {
 		var client = chromium
 		client.isAvailable = { [weak self] in chromium.isAvailable() || self?.webKitAutomationAvailable == true }
+
+		// DEV-866: a WebKit page's viewport is its view's frame outside any window.
+		client.viewportIsAvailable = { [weak self] in
+			chromium.viewportIsAvailable() || self?.webKitAutomationAvailable == true
+		}
+		client.setViewport = { [weak self] id, viewport in
+			guard let self, engine(id) == .webKit else { return try await chromium.setViewport(id, viewport) }
+			guard webKitAutomationAvailable else { throw PageViewportFailure.unavailable }
+			return try setWebKitViewport(id, viewport)
+		}
+		client.viewport = { [weak self] id in
+			guard let self, engine(id) == .webKit else { return chromium.viewport(id) }
+			return webKitViewport(id).map(Self.viewportState)
+		}
+		client.pageRegionIsAvailable = { [weak self] in
+			chromium.pageRegionIsAvailable() || self?.webKitAutomationAvailable == true
+		}
 		client.captureAuthorized = { [weak self] request, authorize in
 			guard let self, engine(request.tabID) == .webKit else {
 				return try await chromium.captureAuthorized(request, authorize)
 			}
 			try Task.checkCancellation()
 
-			// A WebKit page captures what its view shows, never a whole document.
+			// A WebKit page captures what its view shows, never a whole document, and a region of
+			// the document only with a viewport, which isn't anyone's view.
 			guard request.mode == .viewport else { throw PageCaptureFailure.unsupportedRendering }
+			let viewport = webKitViewport(request.tabID)
+			guard request.pageRegion == nil || viewport != nil else { throw PageCaptureFailure.unsupportedRendering }
 
 			@MainActor
 			func current() -> WebKitPage? {
@@ -346,14 +366,21 @@ extension PageEngineRouter {
 						sessionRevision: request.revision,
 						documentRevision: request.documentRevision
 					),
-					isVisibleForCapture(request.tabID, page) || request.offscreen
+					isVisibleForCapture(request.tabID, page) || request.offscreen || viewport != nil,
+					webKitViewport(request.tabID) == viewport
 				else { return nil }
 
 				return page
 			}
 			guard let page = current() else { throw PageCaptureFailure.staleDocument }
 
-			let shot = try await page.automationScreenshot()
+			let shot: (image: PageCaptureImage, width: Double, height: Double)
+			if let viewport {
+				let image = try await webKitViewportScreenshot(page, viewport: viewport, pageRegion: request.pageRegion)
+				shot = (image, Double(viewport.width), Double(viewport.height))
+			} else {
+				shot = try await page.automationScreenshot()
+			}
 			try Task.checkCancellation()
 			guard current() === page else { throw PageCaptureFailure.staleDocument }
 
@@ -371,7 +398,7 @@ extension PageEngineRouter {
 				image: shot.image,
 				viewportWidth: shot.width,
 				viewportHeight: shot.height,
-				deviceScale: Double(shot.image.width) / shot.width,
+				deviceScale: viewport?.scale ?? Double(shot.image.width) / shot.width,
 				wasLoading: page.webView.isLoading,
 				warnings: page.media?.hasVideo == true ? [.protectedMediaMayBeMissing] : []
 			)

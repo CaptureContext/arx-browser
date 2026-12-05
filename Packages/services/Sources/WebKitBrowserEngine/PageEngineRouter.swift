@@ -128,6 +128,10 @@ public final class PageEngineRouter {
 	/// Every stage a WebKit page was put on: a page on one, staged or on its way off, draws out
 	/// of sight.
 	private var stageViews: [WeakView] = []
+
+	/// WebKit pages rendering with no window at a size an agent chose, with the page each was set
+	/// on (DEV-866, `PageEngineRouter+Viewports`).
+	internal var webKitViewports: [Tab.ID: WebKitViewport] = [:]
 	private var observers: [Tab.ID: [UUID: AsyncStream<BrowserNavigation>.Continuation]] = [:]
 	private var forwarders: [Tab.ID: Task<Void, Never>] = [:]
 	private var changeObservers: [UUID: AsyncStream<PageEngineChange>.Continuation] = [:]
@@ -757,6 +761,7 @@ public final class PageEngineRouter {
 		externalLinks[id] = nil
 		keptInChromium[id] = nil
 		followingListedSites.remove(id)
+		webKitViewports[id] = nil
 		advance(id)
 		hosts[id] = nil
 		forwarders.removeValue(forKey: id)?.cancel()
@@ -1624,8 +1629,9 @@ public final class PageEngineRouter {
 			return
 		}
 
-		// Chromium's pages leave this host; the WebKit page fills it.
+		// Chromium's pages leave this host; the WebKit page fills it, at the host's size.
 		chromiumSurface.detach(host)
+		endWebKitViewport(id)
 
 		// WebKit's own full-screen window holds the view until it ends: taking it back here
 		// left that window black and the video playing in the tab (#3). Its end mounts it again.
@@ -1684,6 +1690,7 @@ public final class PageEngineRouter {
 		else { return }
 
 		stagedWebKit = (id, WeakView(stage))
+		endWebKitViewport(id)
 		stageViews.removeAll { $0.view == nil }
 		if !stageViews.contains(where: { $0.view === stage }) { stageViews.append(WeakView(stage)) }
 
