@@ -71,20 +71,23 @@ internal struct CommandBarRaisedTests {
 		#expect(style.rowCornerRadius == 12)
 	}
 
-	/// The bar opens from its search field (5 Dec): with the `.revealed` entrance, its first
-	/// layout is the field's panel alone, and the results panel comes out from under it after.
+	/// The bar opens from its search field (5 Dec), yet its first layout is already its whole
+	/// height: the results panel waits under the field inside it, so a window fitted to the bar
+	/// opens at its size and doesn't grow as the results come out.
 	@Test(arguments: [CommandBarStyle.palette, .launcher])
-	internal func aRevealedBarStartsFromItsField(style: CommandBarStyle) {
+	internal func aRevealedBarIsWholeFromItsFirstLayout(style: CommandBarStyle) {
+		let whole = NSHostingView(rootView: bar(style: style)).fittingSize
 		let size = NSHostingView(rootView: bar(style: style).environment(\.commandBarEntrance, .revealed)).fittingSize
-		#expect(size.height == style.inputHeight + 2 * style.contentInset)
+		#expect(size == whole)
 	}
 
-	/// Closing runs the other way: the results panel goes back under the field first, leaving
-	/// the field's panel for the host to fade.
+	/// Closing runs the other way, the results panel going back under the field, and the bar
+	/// keeps its height meanwhile, so the window doesn't shrink under it.
 	@Test(arguments: [CommandBarStyle.palette, .launcher])
-	internal func aClosingBarIsItsFieldAlone(style: CommandBarStyle) {
+	internal func aClosingBarKeepsItsHeight(style: CommandBarStyle) {
+		let whole = NSHostingView(rootView: bar(style: style)).fittingSize
 		let size = NSHostingView(rootView: bar(style: style).environment(\.commandBarEntrance, .closing)).fittingSize
-		#expect(size.height == style.inputHeight + 2 * style.contentInset)
+		#expect(size == whole)
 	}
 
 	/// Demos, snapshots and hosts that don't animate get the whole bar at once, and the address

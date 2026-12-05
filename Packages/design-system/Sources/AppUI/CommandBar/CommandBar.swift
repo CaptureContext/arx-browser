@@ -542,8 +542,15 @@ public struct CommandBar: View {
 	/// as it slides down to its place; back the same way. Under Reduce Motion it only fades.
 	private func lowerPanelTransition(spacing: CGFloat) -> AnyTransition {
 		guard !reduceMotion else { return .opacity }
+		return .offset(y: lowerPanelHiddenOffset(spacing: spacing)).combined(with: .opacity)
+	}
+
+	/// Where the results panel waits under the field's: its top at the field's top. Under Reduce
+	/// Motion it only fades, in place.
+	private func lowerPanelHiddenOffset(spacing: CGFloat) -> CGFloat {
+		guard !reduceMotion else { return 0 }
 		let inputPanel = style.inputHeight + 2 * style.contentInset
-		return .offset(y: -(inputPanel + spacing)).combined(with: .opacity)
+		return -(inputPanel + spacing)
 	}
 
 	/// Inside the bezel's band and its rounded corners: a scrolled row, its highlight and its icon
@@ -605,8 +612,16 @@ public struct CommandBar: View {
 				// Over the results panel, which slides out from under it and back.
 				surface(insideBezel(inputRow), floats: false)
 					.zIndex(1)
-				if showsLowerPanel {
+
+				// In the layout from the bar's first frame, while the entrance still keeps it under
+				// the field, so the bar is its whole height before anything moves: a window fitted
+				// to it opens at its size and never grows as the results come out.
+				if hasLowerContent {
 					surface(insideBezel(lowerContent), floats: true)
+						.offset(y: showsLowerPanel ? 0 : lowerPanelHiddenOffset(spacing: splitSpacing))
+						.opacity(showsLowerPanel ? 1 : 0)
+						.allowsHitTesting(showsLowerPanel)
+						.accessibilityHidden(!showsLowerPanel)
 						.transition(lowerPanelTransition(spacing: splitSpacing))
 				}
 			}
