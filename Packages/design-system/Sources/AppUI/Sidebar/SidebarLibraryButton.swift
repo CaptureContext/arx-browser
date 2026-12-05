@@ -55,6 +55,13 @@ public struct SidebarLibraryButton: View {
 	@SwiftUI.State
 	private var acknowledgedFinishes: Int?
 
+	/// Whether a completion being shown has filled its tile and shows its check.
+	@SwiftUI.State
+	private var completionShowsCheck: Bool
+
+	@Environment(\.accessibilityReduceMotion)
+	private var reduceMotion
+
 	/// - Parameters:
 	///   - title: The command's name, shown in the hint.
 	///   - shortcut: The keys bound to the command, such as ["⇧", "⌘", "L"], read from the shortcut registry.
@@ -85,6 +92,7 @@ public struct SidebarLibraryButton: View {
 		self._isWatching = .init(initialValue: false)
 		self._pending = .init(initialValue: nil)
 		self._acknowledgedFinishes = .init(initialValue: nil)
+		self._completionShowsCheck = .init(initialValue: false)
 	}
 
 	private var hintTimer: SidebarSpaceHintTimer {
@@ -101,6 +109,12 @@ public struct SidebarLibraryButton: View {
 
 		let summary: SidebarDownloadActivity.Summary = summary
 		return summary.activeCount == 0 && summary.finished > acknowledgedFinishes
+	}
+
+	private var completion: SidebarDownloadCompletion? {
+		guard openDownloads != nil, showsCompletion else { return nil }
+
+		return completionShowsCheck ? .check : .filling
 	}
 
 	/// Whether the button is the downloads button now, so a click opens Downloads.
@@ -137,7 +151,7 @@ public struct SidebarLibraryButton: View {
 		} label: {
 			SidebarDownloadIndicator(
 				summary: openDownloads == nil ? .init() : summary,
-				showsCompletion: openDownloads != nil && showsCompletion
+				completion: completion
 			) {
 				Image(systemName: isOpen ? "archivebox.fill" : "archivebox")
 					.foregroundStyle(isOpen || isHovered ? BrowserTheme.text : BrowserTheme.secondary)
@@ -197,19 +211,31 @@ public struct SidebarLibraryButton: View {
 		.accessibilityAddTraits(isOpen ? .isSelected : [])
 	}
 
-	/// Shows the check for a moment once the last transfer finishes. Transfers that finish while
-	/// others still run are taken as seen, so a later cancelled one shows no check.
+	/// Plays the last transfer's finish: the tile fills, then shows its check for a moment, so even
+	/// a file that arrived at once shows. Reduce Motion shows the full tile and check still.
+	/// Transfers that finish while others still run are taken as seen, so a later cancelled one
+	/// shows nothing.
 	private func acknowledgeFinishes() async {
+		typealias Metrics = BrowserMetrics.DownloadIndicator
+
 		let summary: SidebarDownloadActivity.Summary = summary
 		guard let acknowledgedFinishes, summary.activeCount == 0, summary.finished > acknowledgedFinishes
 		else {
 			self.acknowledgedFinishes = summary.finished
 			return
 		}
-		try? await Task.sleep(for: BrowserMetrics.DownloadIndicator.checkDuration)
+		completionShowsCheck = reduceMotion
+		if !reduceMotion {
+			try? await Task.sleep(for: Metrics.fillDuration)
+			guard !Task.isCancelled else { return }
+
+			completionShowsCheck = true
+		}
+		try? await Task.sleep(for: Metrics.checkDuration)
 		guard !Task.isCancelled else { return }
 
 		self.acknowledgedFinishes = self.summary.finished
+		completionShowsCheck = false
 	}
 
 	private func pointerEntered() {

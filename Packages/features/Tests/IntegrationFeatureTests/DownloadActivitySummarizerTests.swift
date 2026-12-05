@@ -65,6 +65,28 @@ extension IntegrationFeatureTests {
 		#expect(done[scope] == .init(activeCount: 0, fraction: nil, started: 2, finished: 1))
 	}
 
+	/// A small file can start and finish between two snapshots: first seen complete, it still counts
+	/// as started and finished, so the button plays its fill and check. One that finished before
+	/// watching began doesn't.
+	@Test
+	internal func aTransferFirstSeenCompleteCountsIfItStartedSinceWatching() {
+		let since: Date = .now
+		var summarizer = DownloadActivitySummarizer(since: since)
+		let scope = SidebarDownloadActivity.Scope.profile(Self.profile.rawValue)
+		var old = Self.download("old", .complete, received: 10, total: 10)
+		old.startedAt = since.addingTimeInterval(-60)
+		_ = summarizer.summaries(after: .init(downloads: [old]))
+
+		var instant = Self.download("skills.zip", .complete, received: 10, total: 10)
+		instant.startedAt = since.addingTimeInterval(5)
+		let done = summarizer.summaries(after: .init(downloads: [old, instant]))
+		#expect(done[scope] == .init(activeCount: 0, fraction: nil, started: 1, finished: 1))
+
+		// Seen again, it counts once.
+		let again = summarizer.summaries(after: .init(downloads: [old, instant]))
+		#expect(again[scope] == .init(activeCount: 0, fraction: nil, started: 1, finished: 1))
+	}
+
 	/// The downloads button greys its water only while every running transfer is paused.
 	@Test
 	internal func pausedTransfersAreCounted() {
