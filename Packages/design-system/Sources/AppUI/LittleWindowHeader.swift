@@ -60,7 +60,7 @@ public struct LittleWindowHeader<
 	///     whatever the environment has.
 	///   - translation: Translation Available and its popover; `nil` keeps whatever the
 	///     environment has.
-	///   - keepOnTop: Little Arx's pin between the window's buttons and the URL bar; `nil` shows none.
+	///   - keepOnTop: Little Arx's pin right before the URL bar; `nil` shows none.
 	///   - dragArea: Fills the header behind its controls, and moves the window.
 	public init(
 		leading: Leading,
@@ -93,8 +93,10 @@ public struct LittleWindowHeader<
 	public var body: some View {
 		HStack(spacing: 6) {
 			leadingControl
-			pin
 			historyButtons
+
+			// Right beside the URL bar, whose field it shares the look of (5 Dec).
+			pin
 			URLBar(
 				url: url,
 				height: BrowserMetrics.LittleArx.addressHeight,
@@ -147,7 +149,7 @@ public struct LittleWindowHeader<
 	}
 
 	/// Keep Window on Top as a pin (Max, 4 December): pinned, Little Arx floats above other apps'
-	/// windows; unpinned, it's a regular window. Right after the window's buttons, before the URL bar.
+	/// windows; unpinned, it's a regular window. Right before the URL bar, after Back.
 	@ViewBuilder
 	private var pin: some View {
 		if case .windowControls = leading, let keepOnTop {
