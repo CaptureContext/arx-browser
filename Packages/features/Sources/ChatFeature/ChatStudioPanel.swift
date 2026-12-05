@@ -215,7 +215,7 @@ internal struct ChatStudioMessage: View {
 					ChatMarkdownView(markdown: message.text, size: 13.5, isStreaming: turn != nil)
 				}
 				if let turn {
-					ChatProgress(turn: turn, isWriting: !message.text.isEmpty)
+					ChatProgress(turn: turn, reply: message)
 				} else if !message.text.isEmpty {
 					copyButton
 				}
