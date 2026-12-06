@@ -18,16 +18,22 @@ internal enum AutomationScrollSmoke {
 			let structured = result.structuredContent,
 			try JSONDecoder().decode(Value.self, from: Data(text.utf8)) == structured,
 			case let .object(envelope) = structured,
-			Set(envelope.keys) == ["untrustedData", "result"],
+			// Since DEV-1459 and DEV-1465 a reply also says whether the person approved the call or what refused it.
+			Set(envelope.keys).subtracting(["approved", "asked", "denial"]) == ["untrustedData", "result"],
+			envelope["approved"] == nil || envelope["approved"] == .bool(true),
 			envelope["untrustedData"] == .bool(true),
 			case let .object(payload) = envelope["result"],
-			Set(payload.keys) == ["kind", "operationID", "disposition", "failure", "navigationCompleted"],
+			Set(payload.keys).subtracting(["says", "fix"]) == ["kind", "operationID", "disposition", "failure", "navigationCompleted"],
+			// Since DEV-1465 a receipt with a failure also says what happened and the next step.
+			payload["failure"] == .null
+				? payload["says"] == nil && payload["fix"] == nil
+				: payload["says"] != nil && payload["fix"] != nil,
 			payload["kind"] == .string("scroll"),
 			payload["operationID"] == .string(operationID.uuidString),
 			payload["navigationCompleted"] == .bool(false),
 			case let .string(rawDisposition) = payload["disposition"],
 			let disposition = AutomationScrollDisposition(rawValue: rawDisposition)
-		else { throw AutomationSmokeFailure.invalidResponse }
+		else { throw AutomationSmokeFailure.rejected() }
 
 		let failure: AutomationFailure?
 		switch payload["failure"] {
@@ -36,14 +42,14 @@ internal enum AutomationScrollSmoke {
 
 		case let .string(rawFailure):
 			guard let value = AutomationFailure(rawValue: rawFailure)
-			else { throw AutomationSmokeFailure.invalidResponse }
+			else { throw AutomationSmokeFailure.rejected() }
 			failure = value
 
 		default:
-			throw AutomationSmokeFailure.invalidResponse
+			throw AutomationSmokeFailure.rejected()
 		}
 		guard result.isError == (failure != nil)
-		else { throw AutomationSmokeFailure.invalidResponse }
+		else { throw AutomationSmokeFailure.rejected() }
 		return .init(operationID: operationID, disposition: disposition, failure: failure)
 	}
 
