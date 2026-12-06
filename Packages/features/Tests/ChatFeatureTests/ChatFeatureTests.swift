@@ -83,6 +83,104 @@ internal struct ChatFeatureTests {
 		expectNoDifference(world.requests.value.first?.profileID, profileID)
 	}
 
+	// MARK: - Access granted after a refusal (DEV-1475)
+
+	@Test
+	internal func aGrantAfterTheTurnEndedResumesItAtOnce() async throws {
+		let world: ChatWorld = .init()
+		world.script.setValue(.endless)
+		let store = TestStore(initialState: ChatFeature.State(id: profileID, isLoaded: true)) {
+			ChatFeature()
+		} withDependencies: {
+			world.install(into: &$0)
+		}
+		store.exhaustivity = .off
+
+		await store.send(.ui(.start("Make a model on Tripo")))
+		await store.receive(\.event.turnStarted)
+		let id = try #require(store.state.selectedID)
+		await store.send(.event(.denied(Self.refusal)))
+		expectNoDifference(store.state.refusedIn[Self.refusal.id], id)
+
+		// The assistant told the person to allow it and ended its turn.
+		await store.send(.event(.turnFinished(id)))
+		world.script.setValue(.events([.text("Clicking Generate now.")]))
+
+		await store.send(.event(.accessGranted(Self.grant)))
+		await store.receive(\.event.turnFinished)
+		await store.skipInFlightEffects(strict: false)
+
+		// No "try again" needed: a turn of its own told the assistant, and the chat shows the note.
+		expectNoDifference(world.requests.value.last?.prompt, Self.grant.agentText)
+		let texts = store.state.conversations[id: id]?.messages.map(\.text) ?? []
+		#expect(texts.contains(Self.grant.note))
+		#expect(texts.contains("Clicking Generate now."))
+		expectNoDifference(store.state.pendingGrants, [:])
+	}
+
+	@Test
+	internal func aGrantDuringAStoppedTurnGoesWithThePersonsNextMessage() async throws {
+		let world: ChatWorld = .init()
+		world.script.setValue(.endless)
+		let store = TestStore(initialState: ChatFeature.State(id: profileID, isLoaded: true)) {
+			ChatFeature()
+		} withDependencies: {
+			world.install(into: &$0)
+		}
+		store.exhaustivity = .off
+
+		await store.send(.ui(.start("Make a model on Tripo")))
+		await store.receive(\.event.turnStarted)
+		let id = try #require(store.state.selectedID)
+		await store.send(.event(.denied(Self.refusal)))
+
+		// Allowed while the turn runs: kept, since a running turn can't be told mid-way.
+		await store.send(.event(.accessGranted(Self.grant)))
+		expectNoDifference(store.state.pendingGrants[id], [Self.grant])
+
+		await store.send(.ui(.stopTapped))
+		await world.waitForCancellation()
+		world.script.setValue(.events([.text("Retrying.")]))
+		await store.send(.ui(.draftChanged("Go on")))
+		await store.send(.ui(.sendTapped))
+		await store.receive(\.event.turnFinished)
+		await store.skipInFlightEffects(strict: false)
+
+		let prompt = try #require(world.requests.value.last?.prompt)
+		#expect(prompt.hasPrefix(Self.grant.agentText))
+		#expect(prompt.hasSuffix("Go on"))
+		#expect(store.state.conversations[id: id]?.messages.contains { $0.text == "Go on" } == true)
+		expectNoDifference(store.state.pendingGrants, [:])
+	}
+
+	@Test
+	internal func aGrantForARefusalNoChatSawStartsNothing() async throws {
+		let world: ChatWorld = .init()
+		let store = TestStore(initialState: ChatFeature.State(id: profileID, isLoaded: true)) {
+			ChatFeature()
+		} withDependencies: {
+			world.install(into: &$0)
+		}
+		store.exhaustivity = .off
+
+		await store.send(.event(.accessGranted(Self.grant)))
+		expectNoDifference(world.requests.value.count, 0)
+		expectNoDifference(store.state.turns, [:])
+	}
+
+	private static let refusal: ChatDenial = .init(
+		id: UUID(900),
+		clientName: "Arx",
+		denial: .init(source: .clientGrant, missing: [.interact], site: "https://www.tripo3d.ai"),
+		canAllow: true
+	)
+
+	private static let grant: ChatGrant = .init(
+		id: UUID(900),
+		note: "Allowed Page Interaction on www.tripo3d.ai",
+		agentText: "Arx: the user allowed page interaction on www.tripo3d.ai. Retry the call that was refused or waiting, with a fresh operationID."
+	)
+
 	// MARK: - Turns and expiry
 
 	@Test

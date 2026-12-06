@@ -192,6 +192,31 @@ public struct ChatDenial: Equatable, Identifiable, Sendable {
 	}
 }
 
+/// Access the person allowed the assistant after a refusal (DEV-1475). The chat shows `note`
+/// in the person's words and tells the assistant `agentText`: at once, as a turn of its own, when
+/// the chat it was refused in is idle; when that chat's turn ends, while it runs; or with the
+/// person's next message, after the turn was stopped or failed.
+public struct ChatGrant: Equatable, Identifiable, Sendable {
+	/// The refused request's ID.
+	public let id: UUID
+
+	/// What the transcript shows, in the person's language.
+	public var note: String
+
+	/// What the assistant is told, in English like every agent-facing text.
+	public var agentText: String
+
+	public init(
+		id: UUID,
+		note: String,
+		agentText: String
+	) {
+		self.id = id
+		self.note = note
+		self.agentText = agentText
+	}
+}
+
 /// The person's answer on a ``ChatDenial``.
 public enum ChatDenialAnswer: Equatable, Sendable {
 	case allowOnce

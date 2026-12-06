@@ -54,6 +54,10 @@ public struct AutomationEvent: Codable, Equatable, Sendable {
 		/// The tab changed in a way the others don't name: a reload, or a load that started and
 		/// finished between two looks. Read the tab's resource.
 		case tabChanged
+
+		/// The person allowed this client more (`grant`, DEV-1475): access it was refused, or
+		/// requests it no longer waits on. Retry what was refused, with a fresh operationID.
+		case accessGranted
 	}
 
 	public static let maximumKept: Int = 200
@@ -66,6 +70,9 @@ public struct AutomationEvent: Codable, Equatable, Sendable {
 	public var revision: String?
 	public var errorCode: Int?
 	public var dialog: BrowserPageDialog.Kind?
+
+	/// What was allowed, for `accessGranted`.
+	public var grant: AutomationGrantNotice?
 	public var time: Date
 
 	public init(
@@ -75,6 +82,7 @@ public struct AutomationEvent: Codable, Equatable, Sendable {
 		revision: String? = nil,
 		errorCode: Int? = nil,
 		dialog: BrowserPageDialog.Kind? = nil,
+		grant: AutomationGrantNotice? = nil,
 		time: Date
 	) {
 		self.sequence = sequence
@@ -83,7 +91,24 @@ public struct AutomationEvent: Codable, Equatable, Sendable {
 		self.revision = revision
 		self.errorCode = errorCode
 		self.dialog = dialog
+		self.grant = grant
 		self.time = time
+	}
+
+	/// The `accessGranted` events for the notices after `cursor`, numbered from `firstSequence`.
+	public static func grants(
+		_ notices: [AutomationGrantNotice],
+		after cursor: UInt64,
+		firstSequence: UInt64,
+		time: Date
+	) -> [Self] {
+		notices
+			.filter { $0.sequence > cursor }
+			.sorted { $0.sequence < $1.sequence }
+			.enumerated()
+			.map { offset, notice in
+				.init(sequence: firstSequence + UInt64(offset), kind: .accessGranted, grant: notice, time: time)
+			}
 	}
 
 	/// The events between two digests, in tab order, numbered from `firstSequence`.

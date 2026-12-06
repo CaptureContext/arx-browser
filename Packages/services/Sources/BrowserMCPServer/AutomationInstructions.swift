@@ -16,7 +16,9 @@ extension AutomationTools {
 	under one approval; steps can't use earlier results (browser_run chains tool calls). openSplit's splitTabs \
 	moves members into the target's list. openTab targets a space, unshown unless focus:true; with \
 	target:background it opens in your own background space, pages no window shows (inventory gives each \
-	item's target; moveToUser hands a tab to the user). Re-read the inventory after any tree change. Subscribe to arx://events. Chromium freezes \
+	item's target; moveToUser hands a tab to the user). Re-read the inventory after any tree change. Subscribe to arx://events; accessGranted means the \
+	user allowed you more (grant: capabilities, approvals, scope, refusedRequestID): retry what was refused with a fresh \
+	operationID. Chromium freezes \
 	background tabs beyond the five last shown or opened; reads, captures, \
 	scripts and browser_wait don't wake them, so selectTab a page to wait for it to change. A \
 	siteSkill names a site's skill: read it before acting there. Tabs are \
@@ -36,7 +38,7 @@ extension AutomationTools {
 	alreadyInstalled or failed), any press that pays, sends, posts or deletes (a button whose \
 	label starts with such a verb, sending a card form, Enter where the form's button is one, scripts \
 	that click, submit or send) and batches holding one, unless the user chose Always on that site for \
-	that button (never for paying); Never refuses it. Never replay a mutation after a disconnect, \
+	that button (never for paying); Never refuses it. Only the user makes approval rules. Never replay a mutation after a disconnect, \
 	timeout or possiblyDispatched; the same operationID returns the first receipt. browser_settings \
 	read preferences says who may change each Settings row (agent, user or ui); undo reverts your own \
 	setPreferences. A read's needs (password, oneTimeCode, captcha) is the user's part: \

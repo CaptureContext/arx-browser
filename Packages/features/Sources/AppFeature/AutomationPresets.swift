@@ -95,6 +95,9 @@ extension AppFeature.State {
 		}
 
 		automationPreferences = updated
+
+		// What the presets now give that they didn't is news each client can act on (DEV-1475).
+		noteAutomationWidening(from: before, developerModeWas: developerModeWas, clients: Set(changed), now: now)
 		return .send(.automation(.event(.presetGrantsChanged(changed))))
 	}
 

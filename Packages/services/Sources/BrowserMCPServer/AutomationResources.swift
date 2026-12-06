@@ -25,6 +25,11 @@ internal actor AutomationResources {
 	private var lastDigest: AutomationChangeDigest?
 	private var events: [AutomationEvent] = []
 	private var nextEventSequence: UInt64 = 1
+
+	/// The newest grant notice already recorded or seen when the subscription began (DEV-1475).
+	/// Kept across grant changes, which start the digests afresh, so a grant that both widens the
+	/// tool list and answers a refusal is still announced once.
+	private var grantCursor: UInt64?
 	private var notify: @Sendable (Notice) async -> Void = { _ in }
 
 	internal init(gateway: AutomationGateway) {
@@ -320,25 +325,31 @@ internal actor AutomationResources {
 
 		subscriptions.insert(address.uri)
 		if lastDigest == nil { lastDigest = digest }
+
+		// What the person allowed before the client subscribed isn't news.
+		if case .events = address, grantCursor == nil { grantCursor = digest.grants.map(\.sequence).max() ?? 0 }
 	}
 
 	internal func unsubscribe(_ uri: String) {
 		subscriptions.remove(Address(uri)?.uri ?? uri)
 		if subscriptions.isEmpty { lastDigest = nil }
+		if !subscriptions.contains(Self.eventsURI) { grantCursor = nil }
 	}
 
 	internal var activeSubscriptions: Set<String> { subscriptions }
 
 	internal func grantsChanged() async {
 		// Events recorded under the old grant may name tabs the new one doesn't cover, and the new
-		// grant salts addresses differently: start comparing afresh.
-		events.removeAll()
+		// grant salts addresses differently: start comparing afresh. What the person allowed stays:
+		// it names no tab, and it's often why the grant changed (DEV-1475).
+		events.removeAll { $0.kind != .accessGranted }
 		lastDigest = nil
 		await notify(.listChanged)
 		let grants = await gateway.grants
 		if !grants.contains([.read]) {
 			subscriptions.removeAll()
 			lastDigest = nil
+			grantCursor = nil
 			return
 		}
 		subscriptions = subscriptions.filter {
@@ -357,8 +368,14 @@ internal actor AutomationResources {
 
 		let previous = lastDigest ?? digest
 		lastDigest = digest
-		if subscriptions.contains(Self.eventsURI) { record(from: previous, to: digest) }
-		let notices = Self.notices(from: previous, to: digest, subscriptions: subscriptions)
+		var notices: [Notice] = []
+		if subscriptions.contains(Self.eventsURI) {
+			record(from: previous, to: digest)
+			if recordGrants(digest.grants) { notices.append(.updated(Self.eventsURI)) }
+		}
+		for notice in Self.notices(from: previous, to: digest, subscriptions: subscriptions) where !notices.contains(notice) {
+			notices.append(notice)
+		}
 		for notice in notices {
 			if case let .updated(uri) = notice, !subscriptions.contains(uri) { continue }
 			await notify(notice)
@@ -385,6 +402,19 @@ internal actor AutomationResources {
 		if events.count > AutomationEvent.maximumKept { events.removeFirst(events.count - AutomationEvent.maximumKept) }
 	}
 
+	/// Records an `accessGranted` event for each notice after the cursor; true when there was one.
+	private func recordGrants(_ notices: [AutomationGrantNotice]) -> Bool {
+		let cursor = grantCursor ?? 0
+		let new = AutomationEvent.grants(notices, after: cursor, firstSequence: nextEventSequence, time: Date())
+		grantCursor = max(cursor, notices.map(\.sequence).max() ?? 0)
+		guard !new.isEmpty else { return false }
+
+		nextEventSequence += UInt64(new.count)
+		events.append(contentsOf: new)
+		if events.count > AutomationEvent.maximumKept { events.removeFirst(events.count - AutomationEvent.maximumKept) }
+		return true
+	}
+
 	internal var recordedEvents: [AutomationEvent] { events }
 
 	/// The kept events after `after` that the current grant still covers: a tab's events while
@@ -397,6 +427,8 @@ internal actor AutomationResources {
 	) -> [AutomationEvent] {
 		events.filter { event in
 			guard event.sequence > after else { return false }
+			// A grant is the client's own news, whatever it reads now.
+			if event.kind == .accessGranted { return true }
 			guard let tab = event.tabID else { return digest.downloads != nil }
 			return event.kind == .tabClosed || digest.tabs[tab] != nil
 		}

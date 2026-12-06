@@ -363,6 +363,7 @@ private struct AgentClientEditor: View {
 			status
 			sessions
 			allowances
+			approvalRules
 
 			SettingsSection(
 				String.localized(.appUI.automation.scope),
@@ -551,6 +552,60 @@ private struct AgentClientEditor: View {
 				}
 			}
 		}
+	}
+
+	/// What the person let the client do without asking, from approval cards (DEV-1474), each
+	/// with Remove and, for a timed one, the time left. Shown only while it has any.
+	@ViewBuilder
+	private var approvalRules: some View {
+		TimelineView(.periodic(from: .now, by: 60)) { context in
+			let rules = store.automationPreferences.approvalRules.filter { rule in
+				rule.clientID == client.id && rule.isCurrent(at: context.date)
+			}
+			if !rules.isEmpty {
+				SettingsSection(
+					String.localized(.appUI.automation.approvalRules.title),
+					footer: String.localized(.appUI.automation.approvalRules.footer)
+				) {
+					ForEach(rules) { rule in
+						SettingsRow(approvalRuleTitle(rule), detail: approvalRuleDetail(rule, now: context.date)) {
+							Button(String.localized(.appUI.automation.passwordSiteRemove)) {
+								store.send(.automation(.ui(.removeApprovalRule(rule.id))))
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+
+	private func approvalRuleTitle(_ rule: AutomationApprovalRule) -> String {
+		let profile = rule.scope.profileID.flatMap { store.workspace.profiles[id: $0]?.name } ?? ""
+		switch rule.scope {
+		case let .site(_, origin):
+			return String.localized(.appUI.automation.preset.detail.inProfile(AgentDenialText.siteName(origin), profile))
+		case let .space(_, spaceID):
+			let space = store.workspace.spaces[id: spaceID]?.name ?? ""
+			return String.localized(.appUI.automation.preset.detail.inProfile(space, profile))
+		case .profile:
+			return String.localized(.appUI.automation.wholeProfile(profile))
+		case .everywhere:
+			return String.localized(.appUI.automation.approvalRules.everywhere)
+		}
+	}
+
+	private func approvalRuleDetail(
+		_ rule: AutomationApprovalRule,
+		now: Date
+	) -> String {
+		let tier = switch rule.tier {
+		case .mutate: String.localized(.appUI.automation.approvalRules.changes)
+		case .destructive: String.localized(.appUI.automation.approvalRules.removals)
+		}
+		guard let expiresAt = rule.expiresAt else { return tier }
+		let left = Duration.seconds(max(60, expiresAt.timeIntervalSince(now)))
+			.formatted(.units(allowed: [.hours, .minutes], width: .abbreviated, maximumUnitCount: 2))
+		return tier + "\n" + String.localized(.appUI.automation.approvalRules.left(left))
 	}
 
 	private func allowanceTitle(_ allowance: AutomationAllowance) -> String {

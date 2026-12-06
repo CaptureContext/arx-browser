@@ -259,14 +259,64 @@ internal struct AutomationApprovalView: View {
 							store.send(.automation(.ui(.decline(pending.request.id))))
 						}
 					}
-					Button(String.localized(.appUI.automation.approve)) {
-						store.send(.automation(.ui(.approve(pending.request.id))))
+					let choices = store.state.automationApprovalChoices(of: pending)
+					if choices.isEmpty {
+						Button(String.localized(.appUI.automation.approve)) {
+							store.send(.automation(.ui(.approve(pending.request.id))))
+						}
+					} else {
+						// Allow once stays the yes; its menu holds the other options (DEV-1474).
+						Menu(String.localized(.appUI.automation.approve)) {
+							approvalChoices(choices, requestID: pending.request.id)
+						} primaryAction: {
+							store.send(.automation(.ui(.approve(pending.request.id))))
+						}
+						.fixedSize()
 					}
 				}
 			}
 			.padding()
 			.frame(maxWidth: 540, alignment: .leading)
 			.pagePopupSurface()
+		}
+	}
+
+	/// Always on this site, in this space, in this profile, Always Allow, then Allow for each period.
+	@ViewBuilder
+	private func approvalChoices(
+		_ choices: [AutomationApprovalChoice],
+		requestID: UUID
+	) -> some View {
+		let lasting = choices.filter { if case .always = $0 { true } else { false } }
+		let timed = choices.filter { if case .allowFor = $0 { true } else { false } }
+		Section {
+			ForEach(lasting, id: \.self) { choice in
+				Button(Self.approvalChoiceTitle(choice)) {
+					store.send(.automation(.ui(.approveWithRule(requestID, choice))))
+				}
+			}
+		}
+		if !timed.isEmpty {
+			Section {
+				ForEach(timed, id: \.self) { choice in
+					Button(Self.approvalChoiceTitle(choice)) {
+						store.send(.automation(.ui(.approveWithRule(requestID, choice))))
+					}
+				}
+			}
+		}
+	}
+
+	internal static func approvalChoiceTitle(_ choice: AutomationApprovalChoice) -> String {
+		switch choice {
+		case .always(.site): String.localized(.appUI.automation.siteRule.always)
+		case .always(.space): String.localized(.appUI.automation.approvalRule.alwaysInSpace)
+		case .always(.profile): String.localized(.appUI.automation.approvalRule.alwaysInProfile)
+		case .always(.everywhere): String.localized(.appUI.automation.approvalRule.alwaysAllow)
+		case let .allowFor(period):
+			String.localized(.appUI.automation.approvalRule.allowFor(
+				period.duration.formatted(.units(allowed: [.days, .hours, .minutes], width: .wide))
+			))
 		}
 	}
 

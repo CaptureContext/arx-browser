@@ -161,18 +161,24 @@ public struct AutomationChangeDigest: Codable, Equatable, Sendable {
 	/// What the helper turns into `arx://events` (DEV-924), for the same granted tabs only.
 	public var signals: [UUID: AutomationTabSignal]
 
+	/// What the person allowed this client lately (DEV-1475), newest last, for `accessGranted`
+	/// events. Never another client's.
+	public var grants: [AutomationGrantNotice]
+
 	public init(
 		tabs: [UUID: String] = [:],
 		downloads: String? = nil,
-		signals: [UUID: AutomationTabSignal] = [:]
+		signals: [UUID: AutomationTabSignal] = [:],
+		grants: [AutomationGrantNotice] = []
 	) {
 		self.tabs = tabs
 		self.downloads = downloads
 		self.signals = signals
+		self.grants = grants
 	}
 
 	private enum CodingKeys: String, CodingKey {
-		case tabs, downloads, signals
+		case tabs, downloads, signals, grants
 	}
 
 	public init(from decoder: any Decoder) throws {
@@ -180,7 +186,8 @@ public struct AutomationChangeDigest: Codable, Equatable, Sendable {
 		self.init(
 			tabs: try values.decode([UUID: String].self, forKey: .tabs),
 			downloads: try values.decodeIfPresent(String.self, forKey: .downloads),
-			signals: try values.decodeIfPresent([UUID: AutomationTabSignal].self, forKey: .signals) ?? [:]
+			signals: try values.decodeIfPresent([UUID: AutomationTabSignal].self, forKey: .signals) ?? [:],
+			grants: (try? values.decodeIfPresent([AutomationGrantNotice].self, forKey: .grants)) ?? []
 		)
 	}
 }
