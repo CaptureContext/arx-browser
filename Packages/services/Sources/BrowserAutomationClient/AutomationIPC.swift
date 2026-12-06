@@ -12,13 +12,13 @@ public enum AutomationIPC {
 	public static let maximumFrameBytes: Int = maximumImageResponseBytes
 	public static let maximumConnections: Int = 32
 
-	/// Open sessions across all clients. Each costs the host a table entry and a heartbeat
-	/// every 2 seconds; the work they send stays bounded by the pending-request limits.
-	public static let maximumSessions: Int = 64
-
-	/// Open sessions per client. Every Claude Code or Codex session runs its own `arx mcp`
-	/// helper, so one person with many agent sessions open needs many slots.
-	public static let maximumSessionsPerClient: Int = 16
+	/// Open sessions across all clients. A client has no limit of its own: every Claude Code or
+	/// Codex session runs its own `arx mcp` helper, and a person may keep many open (DEV-1456).
+	/// This bound only keeps the host's tables finite should an authenticated helper open
+	/// sessions in a loop; each session holds a table entry, up to 256 cancelled request IDs and
+	/// its kept replies until it ends or goes 45 seconds without a call. The work sessions send
+	/// stays bounded by the pending-request limits.
+	public static let maximumSessions: Int = 256
 	public static let protocolVersion: Int = 1
 
 	public struct Envelope: Codable, Sendable {

@@ -193,7 +193,7 @@ The user chose when Arx asks before a change: every time, only for closing or re
 | `staleReference` | The snapshot expired (30 seconds, or any DOM change) or was used up. | Inspect again; find the element anew. |
 | `staleCursor` | The page changed between pages of a read. | Start the read again without `cursor`. |
 | `staleSession` | Arx restarted or ended this connection, for example after a sign-in, or the user disconnected this session in Settings → MCP. | Reconnect the `arx` server if calls keep failing, then start from the inventory. Don't replay changes. |
-| `tooManySessions` (connecting) | This client already has as many sessions open as Arx allows (16); every agent session runs its own `arx mcp` helper. | Ask the user to disconnect a session they no longer use in Settings → MCP → Clients → this client, or to end finished agent sessions, then reconnect the `arx` server. |
+| `tooManySessions` (connecting) | Arx already has as many MCP sessions open as it allows (256, across all clients); every agent session runs its own `arx mcp` helper. | Ask the user to disconnect sessions they no longer use in Settings → MCP → Clients, or to end finished agent sessions, then reconnect the `arx` server. |
 | `disabled`, `appUnavailable` | The MCP server is off, or Arx isn't running. | Ask the user to open Arx and turn the server on. |
 | `notLoaded` | The tab is saved but unloaded. | `load: true`, or `browser_tabs` `reload`. |
 | `notReady` | Nothing to read or capture yet: still loading, or not on screen. | `browser_wait`, or `offscreen: true` for a capture. |

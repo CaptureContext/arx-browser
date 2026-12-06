@@ -9,7 +9,7 @@ import _TestSupport
 @MainActor
 internal struct AutomationSessionLimitTests {
 	@Test(.timeLimit(.minutes(1)))
-	internal func aFullClientAnswersTooManySessionsUntilOneIsDisconnected() async throws {
+	internal func oneClientMayFillTheTableAndThenHearsTooManySessionsUntilOneIsDisconnected() async throws {
 		let directory = URL(fileURLWithPath: "/tmp/arx-mcp-cap-" + UUID().uuidString.prefix(12))
 		defer { try? FileManager.default.removeItem(at: directory) }
 		let client = BrowserAutomationTests.client(BrowserAutomationTests.organization())
@@ -51,9 +51,10 @@ internal struct AutomationSessionLimitTests {
 			)
 		}
 
+		// No per-client limit: one client takes every place in the table.
 		var epoch: UUID?
-		let limit = AutomationIPC.maximumSessionsPerClient
-		#expect(limit > 4)
+		let limit = AutomationIPC.maximumSessions
+		#expect(limit >= 256)
 		for index in 0..<limit {
 			let helper = AutomationHelperInfo(
 				processID: Int32(1000 + index),
@@ -73,7 +74,7 @@ internal struct AutomationSessionLimitTests {
 		#expect(connected.first?.helper?.parentName == "claude")
 
 		// One more: the failure says why, not `invalidRequest`.
-		guard case .failure(.tooManySessions) = try await exchange(.hello, session: UUID(999)) else {
+		guard case .failure(.tooManySessions) = try await exchange(.hello, session: UUID(9999)) else {
 			Issue.record("A session over the limit wasn't refused as tooManySessions")
 			await host.stop()
 			return
@@ -93,14 +94,14 @@ internal struct AutomationSessionLimitTests {
 			await host.stop()
 			return
 		}
-		guard case .hello = try await exchange(.hello, session: UUID(999)) else {
+		guard case .hello = try await exchange(.hello, session: UUID(9999)) else {
 			Issue.record("The freed place wasn't given to a new session")
 			await host.stop()
 			return
 		}
 
 		// An unknown session is ignored.
-		host.disconnect(session: UUID(5000))
+		host.disconnect(session: UUID(50_000))
 		#expect(disconnected == [UUID(100)])
 		await host.stop()
 	}
