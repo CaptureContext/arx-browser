@@ -105,6 +105,10 @@ public struct AutomationUserWait: Codable, Equatable, Sendable {
 	public enum Kind: String, Codable, Sendable {
 		case approval
 		case extensionReview
+
+		/// A tab handed to the person, or a question put to them (DEV-1467).
+		case handoff
+		case question
 	}
 
 	public var kind: Kind

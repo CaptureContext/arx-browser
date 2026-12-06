@@ -221,7 +221,7 @@ public final class BrowserAutomationHost {
 
 			case let .logs(logs): try logs.validate()
 
-			case .inventory, .command, .click, .form, .scroll, .signIn, .batch, .data, .link, .load, .settings, .passwordSignIn, .failure:
+			case .inventory, .command, .click, .form, .scroll, .signIn, .batch, .data, .link, .load, .settings, .passwordSignIn, .person, .failure:
 				break
 			}
 			let replySize = try JSONEncoder().encode(reply(request, result: result, denial: denial)).count
@@ -677,7 +677,7 @@ extension AutomationResult {
 	/// checked again before a late release.
 	fileprivate var isReceipt: Bool {
 		switch self {
-		case .click, .form, .scroll, .signIn, .passwordSignIn, .failure: true
+		case .click, .form, .scroll, .signIn, .passwordSignIn, .person, .failure: true
 		default: false
 		}
 	}

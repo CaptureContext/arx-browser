@@ -75,7 +75,7 @@ internal struct AutomationToolListingTests {
 		// The grant still decides: read alone lists its core tools and browser_more_tools.
 		expectNoDifference(
 			Self.names(.init(capabilities: [.read]), .core(added: [])),
-			["browser_inventory", "browser_wait", "browser_batch", "browser_run", AutomationTools.moreToolsName]
+			["browser_inventory", "browser_wait", "browser_batch", "browser_run", "browser_handoff", "browser_ask", AutomationTools.moreToolsName]
 		)
 		#expect(Self.names(.init(capabilities: [.organize, .interact]), .core(added: [])).isEmpty)
 	}

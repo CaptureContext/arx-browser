@@ -52,6 +52,11 @@ internal struct AppChatTab: View {
 				)
 				.id(surfaceID)
 
+				// The in-app assistant's question for the person (DEV-1467).
+				.safeAreaInset(edge: .bottom, spacing: 0) {
+					AgentPersonChatQuestion(store: store, profileID: tab.profileID)
+				}
+
 				// The tab's address names its chat; the surface shows it, also after a restore.
 				.task(id: address) {
 					let conversationID: AgentConversation.ID? = address?.conversationID.map { .init(rawValue: $0) }

@@ -97,7 +97,7 @@ internal struct AutomationGrantTests {
 			AutomationTools.definitions(for: .init(capabilities: [.read])).map(\.name),
 			[
 				"browser_inventory", "browser_spaces", "browser_profiles", "browser_windows", "browser_archive",
-				"browser_wait", "browser_links", "browser_batch", "browser_run",
+				"browser_wait", "browser_links", "browser_batch", "browser_run", "browser_handoff", "browser_ask",
 			]
 		)
 		expectNoDifference(
@@ -128,6 +128,8 @@ internal struct AutomationGrantTests {
 				"browser_links",
 				"browser_batch",
 				"browser_run",
+				"browser_handoff",
+				"browser_ask",
 			]
 		)
 

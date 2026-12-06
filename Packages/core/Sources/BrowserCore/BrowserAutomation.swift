@@ -858,6 +858,9 @@ public enum AutomationOperation: Codable, Equatable, Sendable {
 
 	/// Signs in with a password saved in the tab's profile, without revealing it (DEV-708).
 	case passwordSignIn(AutomationPasswordSignInRequest)
+
+	/// A handoff to the person, or a question put to them (DEV-1467).
+	case person(AutomationPersonRequest)
 }
 
 public struct AutomationRequest: Equatable, Sendable {
@@ -1127,6 +1130,7 @@ public enum AutomationResult: Codable, Equatable, Sendable {
 	case script(AutomationScriptResult)
 	case logs(AutomationLogResult)
 	case passwordSignIn(AutomationPasswordSignInResult)
+	case person(AutomationPersonResult)
 	case failure(AutomationFailure)
 }
 

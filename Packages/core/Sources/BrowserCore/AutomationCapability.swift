@@ -221,6 +221,9 @@ extension AutomationOperation {
 		case .script: [.read, .script]
 		case let .logs(request): request.needsNetworkDetails ? [.read, .devtools, .networkDetails] : [.read, .devtools]
 		case .passwordSignIn: [.read, .signIn]
+
+		// Asking the person changes nothing by itself; the tab must be one the client reads.
+		case .person: [.read]
 		}
 	}
 
@@ -255,6 +258,9 @@ extension AutomationOperation {
 
 		// Submits a form as the user, on a site the user saved a password for.
 		case .passwordSignIn: .mutate
+
+		// The person answers it directly, so it never needs an approval first.
+		case .person: .read
 		}
 	}
 

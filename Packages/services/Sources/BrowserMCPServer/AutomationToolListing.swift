@@ -109,6 +109,8 @@ extension AutomationTools {
 		"browser_run",
 		"browser_sign_in",
 		"browser_password_sign_in",
+		"browser_handoff",
+		"browser_ask",
 	]
 
 	/// The listing a client starts with. Claude Code refetches the tool list on `list_changed`, so it
@@ -308,6 +310,15 @@ extension AutomationTools {
 		Signs in on targetID with a password saved in its profile for exactly origin; you never see it, and Arx \
 		may ask the user first. Reports signedIn, needsUser (hand off with browser_sign_in) or failed. frameID for \
 		a form in a same-site frame.
+		""",
+		"browser_handoff": """
+		Hands targetID to the person for a captcha, a one-time code or a take-over: one line at the tab's foot \
+		(reason, 60 characters) that waits until they press Done or Skip, take the tab or stop you. optional \
+		true returns at once with the line left up with Skip; call again with optional false to wait.
+		""",
+		"browser_ask": """
+		Asks the person a question at targetID's foot, with up to 4 options and their own words, and waits for \
+		the answer. The in-app assistant may leave targetID out to ask in its chat.
 		""",
 	]
 

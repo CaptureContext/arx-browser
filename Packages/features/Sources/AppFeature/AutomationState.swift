@@ -8,6 +8,9 @@ import _ComposableArchitecture
 
 public struct AutomationState: Equatable, Sendable {
 	public var signIn: AutomationSignInState
+
+	/// Handoffs and questions agents put to the person (DEV-1467).
+	public var person: AutomationPersonState
 	public var socketPath: String?
 	public var error: AutomationFailure?
 	public var sessions: [UUID: UUID]
@@ -182,6 +185,7 @@ public struct AutomationState: Equatable, Sendable {
 
 	public init() {
 		self.signIn = .init()
+		self.person = .init()
 		self.socketPath = nil
 		self.pendingAgentSetup = nil
 		self.contextOutline = .init()
@@ -464,6 +468,7 @@ public struct AgentTab: Equatable, Sendable {
 @CasePathable
 public enum AutomationAction: Sendable {
 	case signIn(AutomationSignInAction)
+	case person(AutomationPersonAction)
 	case ui(UI)
 	case event(Event)
 	case delegate(Delegate)
@@ -918,6 +923,19 @@ extension AppFeature.State {
 
 		case let (.logs(logs), .logs(response)):
 			return automationLogResponseValidation(logs, response: response, client: client, snapshots: snapshots)
+
+		case let (.person(person), .person(response)):
+			// Words about the person only; nothing from the page. The tab stays one the client reads.
+			guard person.operationID == response.operationID, person.kind == response.kind
+			else { return .invalidRequest }
+
+			guard let target = person.targetID
+			else { return nil }
+
+			let tabID = BrowserCore.Tab.ID(rawValue: target)
+			let organization = automationOrganization(for: client)
+			return automationTab(tabID) == nil || AutomationAccess.permitsTab(tabID, client: client, organization: organization)
+			? nil : .denied
 
 		case let (.passwordSignIn(passwordSignIn), .passwordSignIn(response)):
 			// An outcome only; the page itself is past the request's revision.
