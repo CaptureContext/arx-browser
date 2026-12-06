@@ -212,7 +212,7 @@ extension AppFeature.State {
 					host: tab.restoration.url.host(percentEncoded: false),
 					isBackground: true,
 					isDriven: presence != nil,
-					drivenUntil: presence?.fadesAt,
+					drivenUntil: presence?.actingFadesAt,
 					needsYou: needsYou.contains(tab.id)
 				))
 			}

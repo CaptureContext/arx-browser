@@ -69,9 +69,78 @@ internal struct AutomationPresenceTests {
 		let ended = now.addingTimeInterval(2)
 		state.endAgentPresence(request.id, now: ended)
 		let presence = try #require(state.automation.presence[tab.id])
-		expectNoDifference(presence.fadesAt, ended.addingTimeInterval(AgentPresence.linger))
-		#expect(presence.isVisible(at: ended.addingTimeInterval(AgentPresence.linger - 1)))
-		#expect(!presence.isVisible(at: ended.addingTimeInterval(AgentPresence.linger)))
+
+		// The sidebar's badge follows the operation; the page's pill stays while the client is in
+		// control (DEV-1473).
+		expectNoDifference(presence.actingFadesAt, ended.addingTimeInterval(AgentPresence.linger))
+		#expect(presence.isInControl(at: ended.addingTimeInterval(AgentPresence.linger)))
+		#expect(presence.isVisible(at: ended.addingTimeInterval(AgentPresence.linger)))
+	}
+
+	/// DEV-1473: an agent acting with pauses between its calls keeps the pill, with Stop, up;
+	/// going idle past the timeout lets it fade.
+	@Test
+	internal func thePillStaysWhileTheClientActsAndFadesOnceItGoesIdle() throws {
+		var state = fixture()
+		let tab = try #require(state.workspace.tabs.first)
+		var request = reloadRequest(tab.id)
+
+		// Several operations, with the agent thinking a minute and a half between them.
+		var acted = now
+		for step in 0 ..< 4 {
+			request.id = UUID(100 + step)
+			state.automation.pending[request.id] = .init(request: request, grantRevision: UUID(82), approved: true)
+			state.beginAgentPresence(request.id, now: acted)
+			let acting = try #require(state.automation.presence[tab.id])
+			expectNoDifference(acting.fadesAt, nil)
+
+			acted = acted.addingTimeInterval(2)
+			state.endAgentPresence(request.id, now: acted)
+			state.automation.pending[request.id] = nil
+			let thinking = try #require(state.automation.presence[tab.id])
+			let nextAction = acted.addingTimeInterval(90)
+			#expect(thinking.isVisible(at: nextAction))
+			#expect(thinking.isInControl(at: nextAction))
+			#expect(!thinking.isStopped)
+			acted = nextAction
+		}
+
+		// Idle past the timeout: no longer in control, and the pill is gone.
+		let presence = try #require(state.automation.presence[tab.id])
+		let lastActed = acted.addingTimeInterval(-90)
+		expectNoDifference(presence.fadesAt, lastActed.addingTimeInterval(AgentPresence.idleTimeout))
+		let idle = lastActed.addingTimeInterval(AgentPresence.idleTimeout)
+		#expect(!presence.isInControl(at: idle))
+		#expect(!presence.isVisible(at: idle))
+
+		// A disconnect after that doesn't bring it back.
+		state.endAgentControl(where: { _, _ in true }, now: idle.addingTimeInterval(1))
+		#expect(!(try #require(state.automation.presence[tab.id])).isVisible(at: idle.addingTimeInterval(1)))
+	}
+
+	/// DEV-1473: a client whose last connection ends is no longer in control: its pill fades.
+	@Test
+	internal func disconnectingEndsControl() async throws {
+		var state = fixture()
+		let tab = try #require(state.workspace.tabs.first)
+		let request = reloadRequest(tab.id)
+		state.automation.pending[request.id] = .init(request: request, grantRevision: UUID(82), approved: true)
+		state.beginAgentPresence(request.id, now: now)
+		state.endAgentPresence(request.id, now: now)
+		let disconnected = now.addingTimeInterval(10)
+		#expect(state.automation.presence[tab.id]?.isVisible(at: disconnected) == true)
+
+		let store = TestStore(initialState: state) { AppFeature() } withDependencies: {
+			$0.automationControl.respond = { _, _ in }
+			$0.uuid = .incrementing
+			$0.date.now = disconnected
+		}
+		store.exhaustivity = .off(showSkippedAssertions: false)
+
+		await store.send(.automation(.event(.host(.disconnected(sessionID: UUID(81))))))
+		let presence = try #require(store.state.automation.presence[tab.id])
+		expectNoDifference(presence.fadesAt, disconnected.addingTimeInterval(AgentPresence.linger))
+		#expect(!presence.isInControl(at: disconnected))
 	}
 
 	@Test
