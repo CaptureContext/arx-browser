@@ -5,7 +5,7 @@ extension AgentSkill {
 	public static let text: String = #"""
 ---
 name: arx-browser
-version: 37
+version: 38
 description: Arx is the user's Chromium browser on this Mac, reached through the `arx` MCP server (tools named browser_*). Use it to read, search, screenshot or act on pages the user granted, to organize their tabs, folders, spaces and profiles, and to read or change Arx settings. Read this before the first browser_* call. It covers the inventory → snapshot → act loop, grants and approvals, error recovery, and handing sign-ins, captchas, codes and choices to the user.
 ---
 
