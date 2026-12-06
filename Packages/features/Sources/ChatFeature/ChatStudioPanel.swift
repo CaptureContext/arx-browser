@@ -53,14 +53,11 @@ internal struct ChatStudioPanel: View {
 						header
 					} content: {
 						if let conversation = store.selected {
-							ForEach(conversation.messages) { message in
-								ChatStudioMessage(
-									message: message,
-									turn: store.turn?.replyID == message.id ? store.turn : nil,
-									profileID: store.id
-								)
-								.id(message.id)
-							}
+							ChatTranscriptView(
+								messages: conversation.messages,
+								turn: store.turn,
+								profileID: store.id
+							)
 						}
 					} composer: {
 						composer
@@ -164,139 +161,18 @@ internal struct ChatStudioPanel: View {
 
 // MARK: - Transcript
 
-/// A message: the person's on a raised card at the trailing side, an answer as plain text with
-/// the browser's work in a pale chip above it.
-internal struct ChatStudioMessage: View {
-	internal let message: AgentMessage
-	internal let turn: ChatTurn?
-	internal let profileID: Profile.ID?
-
-	@SwiftUI.State
-	private var isHovered: Bool = false
-
-	internal init(
-		message: AgentMessage,
-		turn: ChatTurn?,
-		profileID: Profile.ID? = nil
-	) {
-		self.message = message
-		self.turn = turn
-		self.profileID = profileID
-	}
-
-	internal var body: some View {
-		switch message.role {
-		case .user:
-			VStack(alignment: .trailing, spacing: 6) {
-				Text(message.text)
-					.font(.system(size: 13))
-					.textSelection(.enabled)
-					.fixedSize(horizontal: false, vertical: true)
-					.padding(.horizontal, 12)
-					.padding(.vertical, 9)
-					// The header's glass, so a message and the header's controls are one material.
-					.background { ArxGlassTile(cornerRadius: 14) }
-				if !message.attachments.isEmpty {
-					ChatAttachmentChips(attachments: message.attachments, profileID: profileID)
-						.fixedSize(horizontal: true, vertical: false)
-				}
-			}
-			.frame(maxWidth: .infinity, alignment: .trailing)
-			.padding(.leading, 36)
-			.padding(.top, 6)
-			.foregroundStyle(BrowserTheme.text)
-
-		case .assistant:
-			VStack(alignment: .leading, spacing: 8) {
-				if !message.tools.isEmpty {
-					ChatStudioTools(tools: message.tools, turn: turn)
-				}
-				if !message.text.isEmpty {
-					ChatMarkdownView(markdown: message.text, size: 13.5, isStreaming: turn != nil)
-				}
-				if let turn {
-					ChatProgress(turn: turn, reply: message)
-				} else if !message.text.isEmpty {
-					copyButton
-				}
-			}
-			.frame(maxWidth: .infinity, alignment: .leading)
-			.padding(.horizontal, 2)
-			.foregroundStyle(BrowserTheme.text)
-			.onHover { isHovered = $0 }
-			.accessibilityAction(named: String.localized(.appUI.chat.copyMessage)) {
-				ChatPasteboard.copy(message.text)
-			}
-		}
-	}
-}
-
-extension ChatStudioMessage {
-	/// Copies the answer as it was written, Markdown and all; selecting its text copies what's
-	/// drawn. It shows while the pointer is over the answer.
-	private var copyButton: some View {
-		Button {
-			ChatPasteboard.copy(message.text)
-		} label: {
-			Image(systemName: "doc.on.doc")
-				.font(.system(size: 11, weight: .medium))
-				.frame(width: 14, height: 14)
-		}
-		.buttonStyle(.arx(.plain, size: .small))
-		.help(String.localized(.appUI.chat.copyMessage))
-		.opacity(isHovered ? 1 : 0)
-		.accessibilityHidden(true)
-	}
-}
-
-/// The browser tools a reply used: a pale accent chip naming what the browser did, or what's
-/// running now.
-internal struct ChatStudioTools: View {
-	internal let tools: [AgentToolActivity]
-	internal let turn: ChatTurn?
-
-	internal init(
-		tools: [AgentToolActivity],
+/// The note on the browser's work in an answer, which the transcript's chip shows
+/// (`ChatTranscriptDocument`) and Copy Conversation writes.
+internal enum ChatStudioTools {
+	/// "Used: page snapshot and find text", or what's running now; nil for no tools. Copy
+	/// Conversation writes the same note (DEV-1460).
+	internal static func summary(
+		_ tools: [AgentToolActivity],
 		turn: ChatTurn?
-	) {
-		self.tools = tools
-		self.turn = turn
-	}
+	) -> String? {
+		guard !tools.isEmpty
+		else { return nil }
 
-	internal var body: some View {
-		HStack(spacing: 6) {
-			if isRunning {
-				ProgressView().controlSize(.mini)
-			} else {
-				Image(systemName: hasFailed ? "exclamationmark.circle" : "globe")
-					.font(.system(size: 11))
-			}
-			Text(summary)
-				.lineLimit(2)
-				.fixedSize(horizontal: false, vertical: true)
-		}
-		.font(.system(size: 11.5, weight: .medium))
-		.foregroundStyle(hasFailed ? Color.orange : Color.accentColor)
-		.padding(.horizontal, 9)
-		.padding(.vertical, 5)
-		.background(
-			(hasFailed ? Color.orange : Color.accentColor).opacity(0.1),
-			in: .rect(cornerRadius: 8, style: .continuous)
-		)
-		.accessibilityElement(children: .ignore)
-		.accessibilityLabel(tools.map { ChatToolStatus($0, turn: turn).title($0) }.formatted(.list(type: .and)))
-	}
-
-	private var isRunning: Bool {
-		tools.contains { ChatToolStatus($0, turn: turn) == .running }
-	}
-
-	private var hasFailed: Bool {
-		!isRunning && tools.contains { ChatToolStatus($0, turn: turn) == .failed }
-	}
-
-	/// "Used page snapshot, find text", or what's running now.
-	private var summary: String {
 		if let running = tools.last(where: { ChatToolStatus($0, turn: turn) == .running }) {
 			return ChatToolStatus.running.title(running)
 		}

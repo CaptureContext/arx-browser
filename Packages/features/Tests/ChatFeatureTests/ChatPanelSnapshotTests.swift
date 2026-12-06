@@ -22,6 +22,10 @@ internal struct ChatPanelSnapshotTests {
 		case long
 		case failure
 		case chats
+
+		/// One answer with every kind of block, laid out in the transcript's one text view
+		/// (DEV-1460): code that wraps, a table, a quote, a rule and nested lists.
+		case markdown
 	}
 
 	@Test(arguments: Scenario.allCases)
@@ -256,6 +260,37 @@ internal struct ChatPanelSnapshotTests {
 				runningTools: ["t5"],
 				failedTools: ["t4"]
 			)
+
+		case .markdown:
+			messages = [
+				.init(id: UUID(1), role: .user, text: "Why does Sign in with Google do nothing?", createdAt: now),
+				.init(
+					id: UUID(2),
+					role: .assistant,
+					text: """
+					The button opens a **pop-up**, and the page blocks it:
+
+					1. The click runs `window.open`
+					2. The pop-up closes at once
+					   - no error is shown
+
+					```js
+					const popup = window.open(authURL, "google", "width=500,height=600,noopener")
+					```
+
+					> Pop-ups opened without a click are blocked.
+
+					---
+
+					| Step | Result |
+					| :-- | --: |
+					| Click | Pop-up opens |
+					| Redirect | Closed |
+					""",
+					tools: [.init(id: "t1", name: "browser_inspect", input: "{}")],
+					createdAt: now
+				),
+			]
 
 		case .failure:
 			messages = [
