@@ -96,7 +96,15 @@ public struct SidebarAgentBadge: View {
 
 	public var body: some View {
 		ZStack {
-			if !isFaded, agent.isRecording {
+			if agent.needsYou {
+				// Only the hand moves (DEV-1464).
+				badge(
+					symbol: "hand.raised.fill",
+					style: AnyShapeStyle(Color.orange),
+					label: String.localized(.appUI.automation.needsYouBadge(agent.name))
+				)
+				.symbolEffect(.pulse, options: .repeating)
+			} else if !isFaded, agent.isRecording {
 				badge(
 					symbol: "record.circle",
 					style: AnyShapeStyle(Color.red),

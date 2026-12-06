@@ -38,6 +38,10 @@ public struct AutomationState: Equatable, Sendable {
 	/// Recent refusals the person is shown, newest last (DEV-1459).
 	public var denials: [AgentDenialNote]
 
+	/// Requests waiting for the person's yes, in arrival order, and what was said of them while
+	/// Arx was behind (DEV-1464).
+	public var needsYou: AgentNeedsYou = .init()
+
 	/// The `ARX_AGENT_TABS` feature flag, read at launch (DEV-1022).
 	public var agentTabsEnabled: Bool
 

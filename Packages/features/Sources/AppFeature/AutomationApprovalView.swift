@@ -16,8 +16,19 @@ internal struct AutomationApprovalView: View {
 			let client = context.client
 
 			VStack(alignment: .leading, spacing: 8) {
-				Text(localized: .appUI.automation.approval)
-					.font(.headline)
+				HStack(alignment: .firstTextBaseline) {
+					Text(localized: .appUI.automation.approval)
+						.font(.headline)
+					Spacer(minLength: 8)
+
+					// Oldest first; the rest wait behind it (DEV-1464).
+					if context.count > 1 {
+						Text(localized: .appUI.automation.queuePosition(1, context.count))
+							.font(.caption.monospacedDigit())
+							.foregroundStyle(.secondary)
+							.accessibilityIdentifier("automation-approval-queue")
+					}
+				}
 				Text(localized: .appUI.automation.untrusted)
 					.font(.caption)
 					.foregroundStyle(.secondary)
@@ -417,22 +428,19 @@ internal struct AutomationApprovalView: View {
 		}
 	}
 
+	/// The oldest request that waits, and how many wait (DEV-1464).
 	private var approvalContext: (
 		pending: AutomationState.Pending,
-		client: AutomationClient
+		client: AutomationClient,
+		count: Int
 	)? {
-		let pending = store.automation.pending.values.first {
-			$0.awaitingApproval
-			&& !$0.approved
-			&& ($0.request.operation.mutationID != nil || $0.request.operation.isBatch)
-		}
-
+		let queue = store.automation.approvalQueue
 		guard
-			let pending,
+			let pending = queue.first,
 			let client = store.state.automationClient(for: pending.request)
 		else { return nil }
 
-		return (pending, client)
+		return (pending, client, queue.count)
 	}
 
 	private func elementDescription(
@@ -465,7 +473,7 @@ internal struct AutomationApprovalView: View {
 }
 
 extension AutomationFormRequest.Kind {
-	fileprivate var title: String {
+	internal var title: String {
 		switch self {
 		case .replaceText: String.localized(.appUI.automation.replaceText)
 		case .selectValue: String.localized(.appUI.automation.selectValue)
@@ -483,7 +491,7 @@ extension AutomationFormRequest.Kind {
 }
 
 extension AutomationCommand.Action {
-	fileprivate var title: String {
+	internal var title: String {
 		switch self {
 		case .openTab: String.localized(.appUI.automation.openTab)
 		case .selectTab: String.localized(.appUI.automation.selectTab)

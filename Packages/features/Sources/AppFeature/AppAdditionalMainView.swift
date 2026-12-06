@@ -88,6 +88,9 @@ internal struct AppAdditionalMainView: View {
 			.pagePopups {
 				Group {
 					AutomationSignInView(store: store)
+
+					// Every window has the waiting approval, so the front one shows it (DEV-1464).
+					AutomationApprovalView(store: store)
 					PasswordSaveView(store: store, windowID: child.id)
 					WorkspaceRecoveryView(store: store)
 				}
