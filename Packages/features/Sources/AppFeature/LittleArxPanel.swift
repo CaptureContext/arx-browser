@@ -181,9 +181,10 @@ internal final class LittleArxPanel: NSPanel, PagePictureInPictureMoving {
 		return .init(x: x, y: y, width: size.width, height: size.height)
 	}
 
-	/// The size Little Arx opens at as a browser window.
+	/// The size Little Arx opens at as a browser window: 1200 × 800 (Max, 6 Dec 2026; it was
+	/// 800 × 620), capped at the screen's usable area less 40 points across and 60 down.
 	private static func browserSize(in visible: NSRect) -> NSSize {
-		.init(width: min(800, visible.width - 40), height: min(620, visible.height - 60))
+		.init(width: min(1200, visible.width - 40), height: min(800, visible.height - 60))
 	}
 
 	/// The frame Little Arx opens at for a tab dropped outside every window at `point` (DEV-793),
@@ -237,11 +238,7 @@ internal final class LittleArxPanel: NSPanel, PagePictureInPictureMoving {
 		(contentView as? any BrowserWindowContent)?.setMinimumSize(minimumBrowserContentSize)
 
 		guard !commandOnly else { return }
-		let available = screen?.visibleFrame ?? frame
-		resizeContent(to: .init(
-			width: min(800, available.width - 40),
-			height: min(620, available.height - 60)
-		))
+		resizeContent(to: Self.browserSize(in: screen?.visibleFrame ?? frame))
 	}
 
 	internal func fitCommandBar(height: CGFloat) {
