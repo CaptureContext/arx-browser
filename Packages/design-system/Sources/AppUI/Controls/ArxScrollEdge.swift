@@ -111,9 +111,10 @@ extension View {
 	}
 
 	/// ``arxScrollBar(background:bar:)`` with `footer` floating over the bottom of the scroll
-	/// view (DEV-826), as a chat's composer: content scrolls and overscrolls under it, with no
-	/// edge and no line there, so it stays visible through the footer, which draws its own
-	/// see-through surface, such as a material.
+	/// view (DEV-826), as a chat's composer: content scrolls and overscrolls under it, and the
+	/// same progressive edge as the top's, run from the bottom, blurs and veils it there as it
+	/// passes under and beside the footer (DEV-1463). The footer draws its own see-through
+	/// surface, such as a material.
 	///
 	/// AppKit gives the scroll view a pocket on that edge too, which blurs the footer's whole
 	/// height with a hard cut along its top even with the edge effect hidden, so it's hidden.
@@ -143,6 +144,11 @@ private struct ArxScrollBar<Bar: View, Footer: View>: ViewModifier {
 	@SwiftUI.State
 	private var edge: ProgressiveEdgeGeometry = .init()
 
+	/// The same for the bottom edge under a floating footer: how tall the footer is, and how far
+	/// content has come in under it from below.
+	@SwiftUI.State
+	private var bottomEdge: ProgressiveEdgeGeometry = .init()
+
 	@Environment(\.arxScrollEdgeOptions)
 	private var options
 
@@ -160,6 +166,16 @@ private struct ArxScrollBar<Bar: View, Footer: View>: ViewModifier {
 						.ignoresSafeArea()
 				}
 			}
+			.overlay(alignment: .bottom) {
+				if options.isProgressive, footer != nil {
+					// From the scroll view's bottom edge up to its bottom inset, the footer's top
+					// edge: content further up stays sharp. Under the footer, which is drawn over it.
+					ArxProgressiveEdge(background: background, edge: .bottom, ramp: ramp, style: edgeStyle)
+						.frame(height: bottomEdge.height)
+						.opacity(bottomEdge.reveal)
+						.ignoresSafeArea()
+				}
+			}
 			.safeAreaBar(edge: .top, spacing: 0) {
 				// The bar takes clicks across its width, rather than the rows under it.
 				bar.contentShape(.rect)
@@ -172,6 +188,12 @@ private struct ArxScrollBar<Bar: View, Footer: View>: ViewModifier {
 				)
 			} action: { _, geometry in
 				edge = geometry
+			}
+			.onScrollGeometryChange(for: ProgressiveEdgeGeometry.self) { geometry in
+				guard options.isProgressive, footer != nil else { return .init() }
+				return .bottom(of: geometry)
+			} action: { _, geometry in
+				bottomEdge = geometry
 			}
 
 			// Reaches the scroll view from here as from anywhere above it: the style is an
@@ -218,7 +240,7 @@ extension ArxScrollBar {
 
 /// Where the progressive edge goes and how far it has come in: the scroll view's top inset, the
 /// bar's lower edge, and ``ArxProgressiveEdge/reveal(scrolledBy:)``.
-private struct ProgressiveEdgeGeometry: Equatable {
+internal struct ProgressiveEdgeGeometry: Equatable {
 	internal var height: CGFloat
 	internal var reveal: CGFloat
 
@@ -228,6 +250,34 @@ private struct ProgressiveEdgeGeometry: Equatable {
 	) {
 		self.height = height
 		self.reveal = reveal
+	}
+}
+
+extension ProgressiveEdgeGeometry {
+	/// The edge under a floating footer: the scroll view's bottom inset, the footer's height, and
+	/// how much content lies below the visible area, under the footer, as the top's reveal.
+	internal static func bottom(of geometry: ScrollGeometry) -> Self {
+		bottom(
+			offset: geometry.contentOffset.y,
+			contentHeight: geometry.contentSize.height,
+			containerHeight: geometry.containerSize.height,
+			bottomInset: geometry.contentInsets.bottom
+		)
+	}
+
+	/// `offset` is the content's offset, as `ScrollGeometry` has it; the footer covers the last
+	/// `bottomInset` points of the container.
+	internal static func bottom(
+		offset: CGFloat,
+		contentHeight: CGFloat,
+		containerHeight: CGFloat,
+		bottomInset: CGFloat
+	) -> Self {
+		let visibleBottom: CGFloat = offset + containerHeight - bottomInset
+		return .init(
+			height: bottomInset.rounded(),
+			reveal: ArxProgressiveEdge.reveal(scrolledBy: contentHeight - visibleBottom)
+		)
 	}
 }
 
