@@ -262,3 +262,5 @@ DEV-1193:
 ## Profile storage aliases (DEV-1216)
 
 `ProfileStorageAliases.shared` maps a profile to the ID its website data is kept under on this Mac, when that isn't its own: a profile merged into iCloud's keeps this Mac's cookies and storage under the kept profile's ID, as an alias, never a copy. The workspace store sets it at every load from its `profileStorage` table; the engines read it when they name a profile's storage (`storageID(for:)`) and map what they report back (`profileID(forStorage:)`). `observe(_:)` calls back with every change.
+
+DEV-1466: `AutomationSiteRule` keeps the person's Always or Never for a consequential press, by profile, the site's host (without `www.`) and the button's first word ("Send now" counts as Send), in `AutomationPreferences.siteRules`. Payments, unlabelled presses and scripts never get one (`AutomationSiteRule.key`). Rules this version can't read are dropped, at most 256 are kept, and security recovery clears them. A Never refuses with an `AutomationDenial` of source `siteRule` that names the `press`.

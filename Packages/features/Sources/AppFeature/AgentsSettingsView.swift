@@ -73,6 +73,7 @@ internal struct AgentsDetails: View {
 				.settingsAnchor(.agentPresets)
 			agentTabs
 			passwordSites
+			siteRules
 			OutsideAgentsAppsSection(store: outsideAgents)
 				.settingsAnchor(.agentApps)
 			OutsideAgentsToolSection(store: outsideAgents)
@@ -124,6 +125,39 @@ internal struct AgentsDetails: View {
 					}
 				}
 			}
+		}
+	}
+
+	/// The person's Always and Never answers from approval cards (DEV-1466), each with Remove.
+	/// Shown only while there are any; none are made ahead of time.
+	@ViewBuilder
+	private var siteRules: some View {
+		let rules = store.automationPreferences.siteRules
+		if !rules.isEmpty {
+			SettingsSection(
+				String.localized(.appUI.automation.siteRules.title),
+				footer: String.localized(.appUI.automation.siteRules.footer)
+			) {
+				ForEach(rules, id: \.self) { rule in
+					SettingsRow(siteRuleTitle(rule), detail: siteRuleDetail(rule)) {
+						Button(String.localized(.appUI.automation.passwordSiteRemove)) {
+							store.send(.automation(.ui(.removeSiteRule(rule))))
+						}
+					}
+				}
+			}
+		}
+	}
+
+	private func siteRuleTitle(_ rule: AutomationSiteRule) -> String {
+		guard let profile = store.workspace.profiles[id: rule.profileID]?.name else { return rule.site }
+		return String.localized(.appUI.automation.preset.detail.inProfile(rule.site, profile))
+	}
+
+	private func siteRuleDetail(_ rule: AutomationSiteRule) -> String {
+		switch rule.decision {
+		case .always: String.localized(.appUI.automation.siteRules.always(rule.press.capitalized))
+		case .never: String.localized(.appUI.automation.siteRules.never(rule.press.capitalized))
 		}
 	}
 }

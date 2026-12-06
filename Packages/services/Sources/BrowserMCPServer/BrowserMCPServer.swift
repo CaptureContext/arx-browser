@@ -289,6 +289,7 @@ public enum BrowserMCPServer {
 		if let preset = denial.preset { value["preset"] = .string(preset.rawValue) }
 		if !denial.profiles.isEmpty { value["profiles"] = .array(denial.profiles.map { .string($0) }) }
 		if let site = denial.site { value["site"] = .string(site) }
+		if let press = denial.press { value["press"] = .string(press) }
 		return .object(value)
 	}
 

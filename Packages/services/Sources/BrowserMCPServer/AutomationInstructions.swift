@@ -35,7 +35,8 @@ extension AutomationTools {
 	installExtension (installation.outcome: installed, declined, \
 	alreadyInstalled or failed), any press that pays, sends, posts or deletes (a button whose \
 	label starts with such a verb, sending a card form, Enter where the form's button is one, scripts \
-	that click, submit or send) and batches holding one. Never replay a mutation after a disconnect, \
+	that click, submit or send) and batches holding one, unless the user chose Always on that site for \
+	that button (never for paying); Never refuses it. Never replay a mutation after a disconnect, \
 	timeout or possiblyDispatched; the same operationID returns the first receipt. browser_settings \
 	read preferences says who may change each Settings row (agent, user or ui); undo reverts your own \
 	setPreferences. A read's needs (password, oneTimeCode, captcha) is the user's part: \

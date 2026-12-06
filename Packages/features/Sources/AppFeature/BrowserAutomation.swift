@@ -429,6 +429,31 @@ internal struct BrowserAutomation {
 				return regrant(allowance.clientID, state: &state)
 			}
 
+			Pullback(\.automation.ui.answerForSite) { state, value in
+				let (id, decision) = value
+				guard
+					let pending = state.automation.pending[id],
+					pending.awaitingApproval,
+					!pending.approved,
+					let rule = state.automationSiteRuleKey(of: pending)
+				else { return .none }
+
+				state.automationPreferences.remember(decision, for: rule.consequence, in: rule.profileID)
+				switch decision {
+				case .always:
+					state.automation.pending[id]?.approved = true
+					return inspect(id, state: state)
+
+				case .never:
+					return finish(id, result: .failure(.approvalDeclined), state: &state)
+				}
+			}
+
+			Pullback(\.automation.ui.removeSiteRule) { state, rule in
+				state.automationPreferences.siteRules.removeAll { $0 == rule }
+				return .none
+			}
+
 			Pullback(\.automation.ui.disconnectSession) { _, id in
 				// The host's `disconnected` event clears the session, as for any other end.
 				.run { [control] _ in await control.disconnect(id) }
@@ -616,6 +641,23 @@ internal struct BrowserAutomation {
 						)
 						state.automation.pending[id]?.stepConsequences = steps
 						consequence = steps.sorted { $0.key < $1.key }.first?.value
+					}
+
+					// The person's Always and Never for these presses on this site (DEV-1466), before the
+					// policy: a Never refuses with words, and Always lifts the ask a press adds, never the
+					// client's own policy. Payments have no rules, so they still ask.
+					let presses: [AutomationConsequence] = if case .batch = operation {
+						state.automation.pending[id]?.stepConsequences.sorted { $0.key < $1.key }.map(\.value) ?? []
+					} else {
+						consequence.map { [$0] } ?? []
+					}
+					let rules = state.automationSiteRules(for: presses, of: operation)
+					if let never = rules.never {
+						return finish(id, result: .failure(.denied), denial: never, state: &state)
+					}
+					if rules.coversAll {
+						consequence = nil
+						state.automation.pending[id]?.stepConsequences = [:]
 					}
 					state.automation.pending[id]?.consequence = consequence
 

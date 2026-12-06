@@ -30,6 +30,11 @@ public enum AgentDenialText {
 
 		case .rule:
 			return String.localized(.appUI.automation.denial.rule)
+
+		case .siteRule:
+			guard let press = denial.press, let site = denial.site
+			else { return String.localized(.appUI.automation.denial.rule) }
+			return String.localized(.appUI.automation.denial.siteRule(press.capitalized, siteName(site)))
 		}
 	}
 

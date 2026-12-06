@@ -32,6 +32,10 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 	/// What the person allowed clients from a refusal, on one site or for a few minutes (DEV-1459).
 	public var allowances: [AutomationAllowance]
 
+	/// The person's Always and Never answers to consequential presses, by profile, site and
+	/// button (DEV-1466). They hold for every agent.
+	public var siteRules: [AutomationSiteRule]
+
 	public init(
 		isEnabled: Bool = false,
 		clients: [AutomationClient] = [],
@@ -43,7 +47,8 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 		preset: AutomationPreset = .default,
 		profilePresets: [AutomationProfilePreset] = [],
 		presetsApplyPerProfile: Bool = true,
-		allowances: [AutomationAllowance] = []
+		allowances: [AutomationAllowance] = [],
+		siteRules: [AutomationSiteRule] = []
 	) {
 		self.isEnabled = isEnabled
 		self.clients = clients
@@ -56,6 +61,7 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 		self.profilePresets = profilePresets
 		self.presetsApplyPerProfile = presetsApplyPerProfile
 		self.allowances = allowances
+		self.siteRules = siteRules
 	}
 
 	public init(from decoder: any Decoder) throws {
@@ -81,6 +87,10 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 
 			// An allowance this version can't read is dropped, never widened (DEV-1459).
 			allowances: (try? values.decodeIfPresent([LossyAllowance].self, forKey: .allowances))?
+				.compactMap(\.value) ?? [],
+
+			// A rule this version can't read, or a payment's, is dropped (DEV-1466).
+			siteRules: (try? values.decodeIfPresent([LossySiteRule].self, forKey: .siteRules))?
 				.compactMap(\.value) ?? []
 		)
 	}
@@ -88,6 +98,15 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 	private enum CodingKeys: String, CodingKey {
 		case isEnabled, clients, authenticationLockID, authenticationTransitionID, agentSignInSites, assistantClients
 		case agentTabCleanup, preset, profilePresets, presetsApplyPerProfile, allowances
+		case siteRules
+	}
+
+	private struct LossySiteRule: Decodable {
+		fileprivate var value: AutomationSiteRule?
+
+		fileprivate init(from decoder: any Decoder) throws {
+			self.value = (try? AutomationSiteRule(from: decoder)).flatMap { $0.isValid ? $0 : nil }
+		}
 	}
 
 	private struct LossyAllowance: Decodable {
@@ -138,6 +157,7 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 			preferences.clients[index].grantRevision = makeID()
 		}
 		preferences.allowances.removeAll()
+		preferences.siteRules.removeAll()
 		return preferences
 	}
 
@@ -177,6 +197,11 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 		guard
 			allowances.count <= AutomationAllowance.maximumCount,
 			allowances.allSatisfy({ $0.origin.map { AutomationSignInRequest.canonicalOrigin($0) == $0 } ?? ($0.expiresAt != nil) })
+		else { throw AutomationFailure.invalidRequest }
+
+		guard
+			siteRules.count <= AutomationSiteRule.maximumCount,
+			siteRules.allSatisfy(\.isValid)
 		else { throw AutomationFailure.invalidRequest }
 
 		guard

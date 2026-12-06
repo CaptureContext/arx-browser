@@ -22,6 +22,9 @@ public struct AutomationDenial: Codable, Equatable, Hashable, Sendable {
 
 		/// Another rule in Arx, such as a page that holds a password that didn't sign in.
 		case rule
+
+		/// The person's Never for this press on this site (DEV-1466); `press` names it.
+		case siteRule
 	}
 
 	public static let maximumProfiles: Int = 4
@@ -47,13 +50,17 @@ public struct AutomationDenial: Codable, Equatable, Hashable, Sendable {
 	/// page on an https site. Allowing on a site needs it.
 	public var site: String?
 
+	/// The pressed button's first word, for a `siteRule` refusal.
+	public var press: String?
+
 	public init(
 		source: Source,
 		missing: [AutomationCapability] = [],
 		preset: AutomationPreset? = nil,
 		profiles: [String] = [],
 		profileID: Profile.ID? = nil,
-		site: String? = nil
+		site: String? = nil,
+		press: String? = nil
 	) {
 		self.source = source
 		self.missing = Array(Set(missing)).sorted()
@@ -61,6 +68,7 @@ public struct AutomationDenial: Codable, Equatable, Hashable, Sendable {
 		self.profiles = profiles
 		self.profileID = profileID
 		self.site = site
+		self.press = press
 	}
 
 	/// A later version's source, preset or class reads as the plainest this version knows, never
@@ -74,12 +82,13 @@ public struct AutomationDenial: Codable, Equatable, Hashable, Sendable {
 			preset: try? values.decodeIfPresent(AutomationPreset.self, forKey: .preset),
 			profiles: (try? values.decodeIfPresent([String].self, forKey: .profiles)) ?? [],
 			profileID: try? values.decodeIfPresent(Profile.ID.self, forKey: .profileID),
-			site: try? values.decodeIfPresent(String.self, forKey: .site)
+			site: try? values.decodeIfPresent(String.self, forKey: .site),
+			press: try? values.decodeIfPresent(String.self, forKey: .press)
 		)
 	}
 
 	private enum CodingKeys: String, CodingKey {
-		case source, missing, preset, profiles, profileID, site
+		case source, missing, preset, profiles, profileID, site, press
 	}
 
 	private struct LossyCapability: Decodable {
@@ -104,6 +113,7 @@ public struct AutomationDenial: Codable, Equatable, Hashable, Sendable {
 				.prefix(Self.maximumProfiles)
 		)
 		if let site, AutomationSignInRequest.canonicalOrigin(site) != site { denial.site = nil }
+		if let press, AutomationSiteRule.press(press) != press { denial.press = nil }
 		return denial
 	}
 
@@ -139,6 +149,11 @@ public struct AutomationDenial: Codable, Equatable, Hashable, Sendable {
 
 		case .rule:
 			return "A rule in Arx refused it, not your access classes; nothing was done."
+
+		case .siteRule:
+			let press = press.map { "“\($0.capitalized)”" } ?? "this press"
+			let site = site.flatMap { URL(string: $0)?.host() }.map { " on " + $0 } ?? " on this site"
+			return "The user never allows \(press)\(site) in Arx, so nothing was pressed."
 		}
 	}
 
@@ -157,6 +172,9 @@ public struct AutomationDenial: Codable, Equatable, Hashable, Sendable {
 
 		case .rule:
 			"Don't retry the same call; tell the person what you tried."
+
+		case .siteRule:
+			"Don't press it another way; say so in your answer. The user can remove the rule in Arx Settings › MCP."
 		}
 	}
 }

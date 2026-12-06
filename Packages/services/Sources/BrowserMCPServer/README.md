@@ -190,3 +190,5 @@ DEV-924: `arx://events` records browser events for granted tabs while a client s
 DEV-1459: the helper says it reads refusals, and `AutomationGateway`'s one exchange turns `Reply.denied` back into the result, noting the reason for the call; a `denied` or `deniedByProfile` tool result then carries `denial` (source, missing classes, preset, profiles, site and message) beside `result`. A tab missing from the client's own inventory answers `outOfReach`.
 
 DEV-1465: every error result carries `says` (what happened) and `fix` (the one next step) beside its `code`, and so does a receipt that reports a `failure`. `BrowserMCPServer.guidance` says more where the call knows more: a refusal's `AutomationDenial` names who refused it, and `UserWait.Note.asked` (what Arx asked the person while the call waited) lets `approvalDeclined` quote it and an unanswered `timedOut` say nobody answered. A call that waited and then ran answers `approved: true` with `asked`. `browser_run` steps throw with the same words. The server instructions point at `fix` instead of listing advice per code.
+
+DEV-1466: a `siteRule` refusal's `denial` carries `press`, the button's first word.

@@ -238,8 +238,26 @@ internal struct AutomationApprovalView: View {
 				}
 
 				HStack {
-					Button(String.localized(.appUI.automation.decline)) {
-						store.send(.automation(.ui(.decline(pending.request.id))))
+					if let rule = store.state.automationSiteRuleKey(of: pending), let key = AutomationSiteRule.key(of: rule.consequence) {
+						// Never on This Site sits with Decline, and Always on This Site beside the yes (DEV-1466).
+						let press = key.press.capitalized
+						Menu(String.localized(.appUI.automation.decline)) {
+							Button(String.localized(.appUI.automation.siteRule.never)) {
+								store.send(.automation(.ui(.answerForSite(pending.request.id, .never))))
+							}
+							.help(String.localized(.appUI.automation.siteRule.neverHelp(press, key.site)))
+						} primaryAction: {
+							store.send(.automation(.ui(.decline(pending.request.id))))
+						}
+						.fixedSize()
+						Button(String.localized(.appUI.automation.siteRule.always)) {
+							store.send(.automation(.ui(.answerForSite(pending.request.id, .always))))
+						}
+						.help(String.localized(.appUI.automation.siteRule.alwaysHelp(press, key.site)))
+					} else {
+						Button(String.localized(.appUI.automation.decline)) {
+							store.send(.automation(.ui(.decline(pending.request.id))))
+						}
 					}
 					Button(String.localized(.appUI.automation.approve)) {
 						store.send(.automation(.ui(.approve(pending.request.id))))

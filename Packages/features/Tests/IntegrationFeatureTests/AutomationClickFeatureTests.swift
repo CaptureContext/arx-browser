@@ -330,6 +330,91 @@ internal struct AutomationClickFeatureTests {
 		#expect(fixture.waits.isEmpty)
 	}
 
+	// MARK: - Always and Never on This Site (DEV-1466)
+
+	@Test
+	internal func alwaysOnThisSitePressesNowAndLaterWithoutAsking() async throws {
+		let fixture = try Fixture(temporaryApproval: false, label: "Send now", policy: .never)
+		let first = try fixture.request()
+		await fixture.send(first).finish()
+		expectNoDifference(fixture.clicks, 0)
+		#expect(fixture.store.automation.pending[first.id]?.awaitingApproval == true)
+
+		await fixture.store.send(.automation(.ui(.answerForSite(first.id, .always)))).finish()
+		expectNoDifference(fixture.clicks, 1)
+		expectNoDifference(
+			fixture.store.automationPreferences.siteRules,
+			[.init(profileID: fixture.tab.profileID, site: "capturecontext.dev", press: "send", kind: .send, decision: .always)]
+		)
+
+		// The same press on the same site runs under the client's own policy, without the card.
+		fixture.release(snapshotID: "snapshot")
+		await fixture.send(try fixture.request()).finish()
+		expectNoDifference(fixture.clicks, 2)
+		expectNoDifference(fixture.outcomes.last?.failure, nil)
+	}
+
+	@Test
+	internal func alwaysLiftsOnlyTheAskAPressAddsNotTheClientsPolicy() async throws {
+		let fixture = try Fixture(temporaryApproval: false, label: "Send", policy: .alwaysAsk)
+		let first = try fixture.request()
+		await fixture.send(first).finish()
+		await fixture.store.send(.automation(.ui(.answerForSite(first.id, .always)))).finish()
+		expectNoDifference(fixture.clicks, 1)
+
+		// Under Every time the next press still asks, as any change does, without the press's own warning.
+		fixture.release(snapshotID: "snapshot")
+		let request = try fixture.request()
+		await fixture.send(request).finish()
+		expectNoDifference(fixture.clicks, 1)
+		let pending = try #require(fixture.store.automation.pending[request.id])
+		#expect(pending.awaitingApproval)
+		expectNoDifference(pending.consequence, nil)
+	}
+
+	@Test
+	internal func neverOnThisSiteDeclinesNowAndRefusesLaterWithWords() async throws {
+		let fixture = try Fixture(temporaryApproval: false, label: "Send", policy: .never)
+		let first = try fixture.request()
+		await fixture.send(first).finish()
+		await fixture.store.send(.automation(.ui(.answerForSite(first.id, .never)))).finish()
+		expectNoDifference(fixture.clicks, 0)
+		#expect(fixture.store.automation.pending[first.id] == nil)
+		expectNoDifference(fixture.store.automationPreferences.siteRules.map(\.decision), [.never])
+
+		// The next one never reaches the card: Arx refuses it and says whose rule it was.
+		fixture.release(snapshotID: "snapshot")
+		let second = try fixture.request()
+		await fixture.send(second).finish()
+		expectNoDifference(fixture.clicks, 0)
+		#expect(fixture.store.automation.pending[second.id] == nil)
+		let note = try #require(fixture.store.automation.denials.last)
+		expectNoDifference(note.denial.source, .siteRule)
+		expectNoDifference(note.denial.press, "send")
+		#expect(!note.canAllow)
+		#expect(note.denial.says.contains("never allows “Send” on capturecontext.dev"))
+
+		// Removing the rule in Settings brings the card back.
+		let rule = try #require(fixture.store.automationPreferences.siteRules.first)
+		await fixture.store.send(.automation(.ui(.removeSiteRule(rule)))).finish()
+		fixture.release(snapshotID: "snapshot")
+		let third = try fixture.request()
+		await fixture.send(third).finish()
+		#expect(fixture.store.automation.pending[third.id]?.awaitingApproval == true)
+	}
+
+	@Test
+	internal func aPaymentNeverBecomesARule() async throws {
+		let fixture = try Fixture(temporaryApproval: false, label: "Pay now", policy: .never)
+		let request = try fixture.request()
+		await fixture.send(request).finish()
+		await fixture.store.send(.automation(.ui(.answerForSite(request.id, .always)))).finish()
+		expectNoDifference(fixture.store.automationPreferences.siteRules, [])
+		expectNoDifference(fixture.clicks, 0)
+		#expect(fixture.store.automation.pending[request.id]?.awaitingApproval == true)
+		#expect(fixture.store.state.automationSiteRuleKey(of: try #require(fixture.store.automation.pending[request.id])) == nil)
+	}
+
 	@Test
 	internal func snapshotRegistryEvictsOldPayloadAndGrantChangeClearsIt() async throws {
 		let fixture = try Fixture()

@@ -566,6 +566,13 @@ public enum AutomationAction: Sendable {
 
 		/// Remove on an allowance in Settings › MCP › Clients › a client.
 		case removeAllowance(AutomationAllowance)
+
+		/// Always or Never on This Site on the approval card, by the request's ID (DEV-1466): answers
+		/// this press and keeps the answer for its site and button in its profile.
+		case answerForSite(UUID, AutomationSiteRule.Decision)
+
+		/// Remove on a rule in Settings › MCP › Always and Never on Sites.
+		case removeSiteRule(AutomationSiteRule)
 	}
 
 	@CasePathable

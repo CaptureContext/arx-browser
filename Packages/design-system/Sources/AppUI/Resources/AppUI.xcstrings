@@ -223571,6 +223571,67 @@
         }
       }
     },
+    "automation.denial.siteRule": {
+      "comment": "A refusal's note (DEV-1466): the person's own Never rule refused the press. %1$@ is the button's first word (Send), %2$@ the site's host.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du hast „%1$@“ auf %2$@ nie erlaubt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You chose never to allow “%1$@” on %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Has decidido no permitir nunca “%1$@” en %2$@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vous avez choisi de ne jamais autoriser « %1$@ » sur %2$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@で「%1$@」を許可しないように設定しています"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybrano, by nigdy nie zezwalać na „%1$@” w %2$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вы запретили «%1$@» на %2$@"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ви заборонили «%1$@» на %2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你已选择永不允许在 %2$@ 上“%1$@”"
+          }
+        }
+      }
+    },
     "automation.denial.title": {
       "comment": "A refusal's note on the page and in the assistant's chat (DEV-1459). %@ is the agent's name, such as Claude Code.",
       "extractionState": "manual",
@@ -224116,6 +224177,494 @@
           "stringUnit": {
             "state": "translated",
             "value": "断开连接"
+          }
+        }
+      }
+    },
+    "automation.siteRule.always": {
+      "comment": "Approval card (DEV-1466): allow this press now and from now on on this site, for every agent in the profile.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Immer auf dieser Website"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always on This Site"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siempre en este sitio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toujours sur ce site"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このサイトでは常に許可"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zawsze w tej witrynie"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всегда на этом сайте"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Завжди на цьому сайті"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在此网站上始终允许"
+          }
+        }
+      }
+    },
+    "automation.siteRule.alwaysHelp": {
+      "comment": "Tooltip of Always on This Site. %1$@ is the button's first word (Send), %2$@ the site's host.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%1$@“ auf %2$@ ab jetzt für alle Assistenten in diesem Profil erlauben. Zahlungen werden immer erfragt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow “%1$@” on %2$@ from now on, for every assistant in this profile. Payments always ask."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permitir “%1$@” en %2$@ a partir de ahora, para todos los asistentes de este perfil. Los pagos siempre se preguntan."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autoriser « %1$@ » sur %2$@ dorénavant, pour tous les assistants de ce profil. Les paiements sont toujours demandés."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今後、このプロファイルのすべてのアシスタントに%2$@での「%1$@」を許可します。支払いは常に確認されます。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Od teraz zezwalaj na „%1$@” w %2$@ wszystkim asystentom w tym profilu. O płatności zawsze jest pytanie."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отныне разрешать «%1$@» на %2$@ всем ассистентам в этом профиле. О платежах Arx спрашивает всегда."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Відтепер дозволяти «%1$@» на %2$@ усім асистентам у цьому профілі. Про платежі Arx питає завжди."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从现在起，允许此用户场景中的所有助理在 %2$@ 上“%1$@”。付款始终会询问。"
+          }
+        }
+      }
+    },
+    "automation.siteRule.never": {
+      "comment": "Approval card (DEV-1466): decline this press now and refuse it from now on on this site, for every agent in the profile.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie auf dieser Website"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Never on This Site"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nunca en este sitio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jamais sur ce site"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このサイトでは許可しない"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nigdy w tej witrynie"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Никогда на этом сайте"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ніколи на цьому сайті"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在此网站上永不允许"
+          }
+        }
+      }
+    },
+    "automation.siteRule.neverHelp": {
+      "comment": "Tooltip of Never on This Site. %1$@ is the button's first word (Send), %2$@ the site's host.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%1$@“ auf %2$@ ab jetzt für alle Assistenten in diesem Profil ablehnen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refuse “%1$@” on %2$@ from now on, for every assistant in this profile."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rechazar “%1$@” en %2$@ a partir de ahora, para todos los asistentes de este perfil."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refuser « %1$@ » sur %2$@ dorénavant, pour tous les assistants de ce profil."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今後、このプロファイルのすべてのアシスタントに対して%2$@での「%1$@」を拒否します。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Od teraz odmawiaj „%1$@” w %2$@ wszystkim asystentom w tym profilu."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отныне отклонять «%1$@» на %2$@ для всех ассистентов в этом профиле."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Відтепер відхиляти «%1$@» на %2$@ для всіх асистентів у цьому профілі."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从现在起，拒绝此用户场景中的所有助理在 %2$@ 上“%1$@”。"
+          }
+        }
+      }
+    },
+    "automation.siteRules.always": {
+      "comment": "Settings › MCP › Always and Never on Sites: a rule's detail. %@ is the button's first word (Send).",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ immer erlauben"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always allow “%@”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permitir siempre “%@”"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toujours autoriser « %@ »"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」を常に許可"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zawsze pozwalaj na „%@”"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всегда разрешать «%@»"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Завжди дозволяти «%@»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "始终允许“%@”"
+          }
+        }
+      }
+    },
+    "automation.siteRules.footer": {
+      "comment": "Settings › MCP: below the list of Always and Never answers (DEV-1466).",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Antworten auf der Bestätigungskarte, für alle Assistenten in diesem Profil. Zahlungen werden immer erfragt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your answers on the approval card, for every assistant in that profile. Payments always ask."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tus respuestas en la tarjeta de aprobación, para todos los asistentes de ese perfil. Los pagos siempre se preguntan."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vos réponses sur la carte d’approbation, pour tous les assistants de ce profil. Les paiements sont toujours demandés."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "承認カードでの回答です。そのプロファイルのすべてのアシスタントに適用されます。支払いは常に確認されます。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Twoje odpowiedzi na karcie zatwierdzenia, dla wszystkich asystentów w tym profilu. O płatności zawsze jest pytanie."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ваши ответы на карточке подтверждения, для всех ассистентов в этом профиле. О платежах Arx спрашивает всегда."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ваші відповіді на картці підтвердження, для всіх асистентів у цьому профілі. Про платежі Arx питає завжди."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你在批准卡片上的回答，适用于该用户场景中的所有助理。付款始终会询问。"
+          }
+        }
+      }
+    },
+    "automation.siteRules.never": {
+      "comment": "Settings › MCP › Always and Never on Sites: a rule's detail. %@ is the button's first word (Send).",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ nie erlauben"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Never allow “%@”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No permitir nunca “%@”"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ne jamais autoriser « %@ »"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」を許可しない"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nigdy nie zezwalaj na „%@”"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Никогда не разрешать «%@»"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ніколи не дозволяти «%@»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "永不允许“%@”"
+          }
+        }
+      }
+    },
+    "automation.siteRules.title": {
+      "comment": "Settings › MCP: the person's Always and Never answers from approval cards (DEV-1466).",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Immer und nie auf Websites"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always and Never on Sites"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siempre y nunca en sitios"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toujours et jamais sur les sites"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サイトごとの常に許可／許可しない"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zawsze i nigdy w witrynach"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всегда и никогда на сайтах"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Завжди й ніколи на сайтах"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网站上的始终允许与永不允许"
           }
         }
       }
