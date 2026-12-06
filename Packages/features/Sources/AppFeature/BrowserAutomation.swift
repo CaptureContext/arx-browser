@@ -116,6 +116,7 @@ internal struct BrowserAutomation {
 				state.automation.scrollReceipts.removeAll()
 				state.automation.formReceipts.removeAll()
 				state.automation.sessions.removeAll()
+				state.automation.sessionDetails.removeAll()
 				state.automation.socketPath = nil
 				return .merge(cancelled + [
 					revokeInspectionScopes(scopes),
@@ -409,6 +410,11 @@ internal struct BrowserAutomation {
 					presence.clientID != id || !presence.isStopped
 				}
 				return state.saveWorkspace()
+			}
+
+			Pullback(\.automation.ui.disconnectSession) { _, id in
+				// The host's `disconnected` event clears the session, as for any other end.
+				.run { [control] _ in await control.disconnect(id) }
 			}
 
 			Pullback(\.automation.ui.revokeClient) { state, id in
@@ -923,6 +929,7 @@ internal struct BrowserAutomation {
 	) -> Effect<Action> {
 		let regranted = regrant(clientID, state: &state)
 		state.automation.sessions = state.automation.sessions.filter { $0.value != clientID }
+		state.automation.sessionDetails = state.automation.sessionDetails.filter { $0.value.clientID != clientID }
 		return .merge(
 			regranted,
 			.run { [control] _ in await control.revoke(clientID) }
@@ -962,16 +969,23 @@ internal struct BrowserAutomation {
 		state: inout State
 	) -> Effect<Action> {
 		switch event {
-		case let .connected(clientID, sessionID):
+		case let .connected(clientID, sessionID, helper):
 			let oldScope = state.automation.inspectionScopes.removeValue(forKey: sessionID)
 			state.automation.releasedInspections.removeAll { $0.request.sessionID == sessionID }
 			state.automation.sessions[sessionID] = clientID
+			state.automation.sessionDetails[sessionID] = .init(
+				id: sessionID,
+				clientID: clientID,
+				connectedAt: now,
+				helper: helper
+			)
 			return revokeInspectionScopes(oldScope.map { [$0.id] } ?? [])
 
 		case let .disconnected(sessionID):
 			let scope = state.automation.inspectionScopes.removeValue(forKey: sessionID)
 			let clientID = state.automation.sessions[sessionID]
 			state.automation.sessions[sessionID] = nil
+			state.automation.sessionDetails[sessionID] = nil
 
 			// A client's background spaces end with its last connection, unless the person let
 			// one stay (DEV-867).
@@ -1077,6 +1091,8 @@ internal struct BrowserAutomation {
 			return .none
 
 		case let .request(request):
+			state.automation.sessionDetails[request.sessionID]?.lastCallAt = now
+
 			// Bound first (DEV-1428): an ID sent again is a new request, so nothing bound to it
 			// before may judge it.
 			state.bindAutomationProfiles(of: request)

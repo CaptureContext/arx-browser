@@ -11,6 +11,9 @@ public struct AutomationState: Equatable, Sendable {
 	public var socketPath: String?
 	public var error: AutomationFailure?
 	public var sessions: [UUID: UUID]
+
+	/// What Settings › MCP shows of each session in `sessions`, by session ID (DEV-1456).
+	public var sessionDetails: [UUID: AutomationSession]
 	public var pending: [UUID: Pending]
 	internal var inspectionScopes: [UUID: InspectionScope]
 	internal var releasedInspections: [ReleasedInspection]
@@ -182,6 +185,7 @@ public struct AutomationState: Equatable, Sendable {
 		self.approvedAgentSetup = nil
 		self.error = nil
 		self.sessions = [:]
+		self.sessionDetails = [:]
 		self.pending = [:]
 		self.inspectionScopes = [:]
 		self.releasedInspections = []
@@ -489,6 +493,10 @@ public enum AutomationAction: Sendable {
 		case dismissConfiguration
 		case updateClient(AutomationClient)
 		case revokeClient(UUID)
+
+		/// Disconnect on a session in Settings › MCP › Clients › a client: ends that session
+		/// alone; its helper hears `staleSession` (DEV-1456).
+		case disconnectSession(UUID)
 
 		/// Stop on a page's agent indicator: ends the client's operations and pauses its grant
 		/// until `resumeClient` (DEV-899).
@@ -1346,5 +1354,46 @@ extension AutomationState {
 	) -> PreferenceChange? {
 		guard let id = UUID(uuidString: operationID) else { return nil }
 		return preferenceChanges.last { $0.operationID == id && $0.clientID == clientID }
+	}
+}
+
+/// An open MCP session, as Settings › MCP › Clients › a client lists it (DEV-1456).
+public struct AutomationSession: Equatable, Identifiable, Sendable {
+	/// The session's ID.
+	public var id: UUID
+	public var clientID: UUID
+	public var connectedAt: Date
+
+	/// When the session last sent a tool call; nil until its first.
+	public var lastCallAt: Date?
+
+	/// The helper's process and folder, as it reported them.
+	public var helper: AutomationHelperInfo?
+
+	public init(
+		id: UUID,
+		clientID: UUID,
+		connectedAt: Date,
+		lastCallAt: Date? = nil,
+		helper: AutomationHelperInfo? = nil
+	) {
+		self.id = id
+		self.clientID = clientID
+		self.connectedAt = connectedAt
+		self.lastCallAt = lastCallAt
+		self.helper = helper
+	}
+}
+
+extension AutomationState {
+	/// The client's open sessions, oldest first. A session the host opened before its details
+	/// were kept shows as connected now, with nothing else known.
+	public func sessions(of clientID: UUID) -> [AutomationSession] {
+		sessions
+			.filter { $0.value == clientID }
+			.map { id, clientID in
+				sessionDetails[id] ?? .init(id: id, clientID: clientID, connectedAt: .distantPast)
+			}
+			.sorted { ($0.connectedAt, $0.id.uuidString) < ($1.connectedAt, $1.id.uuidString) }
 	}
 }

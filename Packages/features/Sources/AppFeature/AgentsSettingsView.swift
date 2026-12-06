@@ -327,6 +327,7 @@ private struct AgentClientEditor: View {
 	fileprivate var body: some View {
 		VStack(alignment: .leading, spacing: SettingsPaneLayout.sectionSpacing) {
 			status
+			sessions
 
 			SettingsSection(
 				String.localized(.appUI.automation.scope),
@@ -465,6 +466,32 @@ private struct AgentClientEditor: View {
 				}
 			}
 			.settingsGroupRow()
+		}
+	}
+
+	/// The client's open sessions, each with Disconnect, so a person can free one without turning
+	/// the server off (DEV-1456). Shown only while it has any.
+	@ViewBuilder
+	private var sessions: some View {
+		let sessions = store.automation.sessions(of: client.id)
+		if !sessions.isEmpty {
+			SettingsSection(
+				String.localized(.appUI.automation.sessions.title),
+				content: {
+					// One row each, so the section divides them; each refreshes "last call 2 minutes
+					// ago" while the page is open.
+					ForEach(sessions) { session in
+						TimelineView(.periodic(from: .now, by: 30)) { context in
+							AgentSessionRow(session: session, now: context.date) {
+								store.send(.automation(.ui(.disconnectSession(session.id))))
+							}
+						}
+					}
+				},
+				footer: {
+					Text(localized: .appUI.automation.sessions.footer)
+				}
+			)
 		}
 	}
 
@@ -797,5 +824,75 @@ extension View {
 	fileprivate func capabilityRow() -> some View {
 		padding(.vertical, 6)
 			.frame(minHeight: 34)
+	}
+}
+
+// MARK: - A session
+
+/// One open session: what the agent is and where it works, when it connected and last called,
+/// and Disconnect (DEV-1456).
+private struct AgentSessionRow: View {
+	fileprivate let session: AutomationSession
+	fileprivate let now: Date
+	fileprivate let disconnect: () -> Void
+
+	fileprivate var body: some View {
+		HStack(spacing: 10) {
+			Image(systemName: "terminal")
+				.font(.system(size: 13))
+				.foregroundStyle(.secondary)
+				.frame(width: 20)
+				.accessibilityHidden(true)
+			VStack(alignment: .leading, spacing: 2) {
+				Text(title)
+					.lineLimit(1)
+					.truncationMode(.middle)
+				if let activity {
+					Text(activity)
+						.font(.caption)
+						.foregroundStyle(.secondary)
+				}
+				if let processID = session.helper?.processID {
+					Text(localized: .appUI.automation.session.process(Int(processID)))
+						.font(.caption)
+						.foregroundStyle(.secondary)
+						.monospacedDigit()
+				}
+			}
+			.accessibilityElement(children: .combine)
+			.help(session.helper?.workingDirectory ?? "")
+			Spacer(minLength: 12)
+			Button(String.localized(.appUI.automation.session.disconnect), action: disconnect)
+				.accessibilityIdentifier("automation-disconnect-\(session.id)")
+		}
+		.settingsGroupRow()
+	}
+
+	/// "claude in arx-browser": the parent process and the last part of its folder, either alone
+	/// when the other is unknown.
+	private var title: String {
+		let name = session.helper?.parentName
+		let folder = session.helper?.workingDirectory.map { URL(fileURLWithPath: $0).lastPathComponent }
+		switch (name, folder) {
+		case let (name?, folder?): return String.localized(.appUI.automation.session.named(name, folder))
+		case let (name?, nil): return name
+		case let (nil, folder?): return folder
+		case (nil, nil): return String.localized(.appUI.automation.session.unnamed)
+		}
+	}
+
+	private var activity: String? {
+		guard session.connectedAt != .distantPast else { return nil }
+		let connected = Calendar.current.isDate(session.connectedAt, inSameDayAs: now)
+			? session.connectedAt.formatted(date: .omitted, time: .shortened)
+			: session.connectedAt.formatted(.dateTime.month(.abbreviated).day().hour().minute())
+		guard let lastCall = session.lastCallAt else {
+			return String.localized(.appUI.automation.session.idle(connected))
+		}
+		let formatter = RelativeDateTimeFormatter()
+		formatter.dateTimeStyle = .named
+		formatter.unitsStyle = .full
+		let ago = formatter.localizedString(for: min(lastCall, now), relativeTo: now)
+		return String.localized(.appUI.automation.session.activity(connected, ago))
 	}
 }
