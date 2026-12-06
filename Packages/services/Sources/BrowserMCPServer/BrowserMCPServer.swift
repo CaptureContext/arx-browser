@@ -167,6 +167,7 @@ public enum BrowserMCPServer {
 			case let .inspection(inspection): try inspection.validate()
 			case let .capture(capture): try capture.validate()
 			case let .recording(recording): try recording.validate()
+			case let .savedFile(file): try file.validate()
 			case let .pdf(pdf): try pdf.validate()
 			case let .media(media): try media.validate()
 			case let .script(script): try script.validate()
@@ -407,6 +408,9 @@ public enum BrowserMCPServer {
 
 		case let .recording(recording):
 			return try AutomationTools.recordingPayload(recording)
+
+		case let .savedFile(file):
+			return AutomationTools.savedFilePayload(file)
 
 		case let .inventory(inventory):
 			return .object([

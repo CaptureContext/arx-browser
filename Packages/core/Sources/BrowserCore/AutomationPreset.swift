@@ -17,8 +17,9 @@ public enum AutomationPreset: String, Codable, CaseIterable, Comparable, Hashabl
 	/// The same access as `askFirst`, asking only before destructive actions.
 	case standard
 
-	/// Standard, and history, profiles, spaces and settings, file uploads, page recordings, and the
-	/// developer classes while developer mode is on. Asks before destructive actions.
+	/// Standard, and history, profiles, spaces and settings, file uploads, page recordings, saving
+	/// files (DEV-1461), and the developer classes while developer mode is on. Asks before
+	/// destructive actions.
 	case extensive
 
 	/// The same access as `extensive`, asking only for what every policy asks for.
@@ -67,7 +68,7 @@ public enum AutomationPreset: String, Codable, CaseIterable, Comparable, Hashabl
 			return acting
 
 		case .extensive, .full:
-			let everything: Set<AutomationCapability> = acting.union([.history, .browserAdmin, .files, .recording])
+			let everything: Set<AutomationCapability> = acting.union([.history, .browserAdmin, .files, .recording, .saveFiles])
 			return developerMode ? everything.union(Self.developerCapabilities) : everything
 		}
 	}
@@ -436,7 +437,8 @@ extension AutomationOperation {
 	/// apply (DEV-1428). Empty for an operation that names nothing, which is app-wide.
 	public var namedItemIDs: [UUID] {
 		switch self {
-		case .inventory, .data, .link:
+		// Saving a file names no tab, space or profile: it's app-wide (DEV-1461).
+		case .inventory, .data, .link, .saveFile:
 			return []
 
 		case let .command(command):

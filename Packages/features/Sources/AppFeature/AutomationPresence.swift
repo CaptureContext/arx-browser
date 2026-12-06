@@ -80,7 +80,7 @@ extension AutomationOperation {
 		case let .script(request): request.targetID
 		case let .passwordSignIn(request): request.targetID
 		case let .command(command): command.action.targetKind == .tab ? command.targetID : nil
-		case .inventory, .capture, .record, .inspect, .wait, .signIn, .batch, .data, .link, .load, .pdf, .settings, .logs: nil
+		case .inventory, .capture, .record, .inspect, .wait, .signIn, .batch, .data, .link, .load, .pdf, .settings, .logs, .saveFile: nil
 		}
 		return id.map(BrowserCore.Tab.ID.init(rawValue:))
 	}

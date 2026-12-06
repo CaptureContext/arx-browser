@@ -24,7 +24,7 @@ extension AppFeature.State {
 			return AutomationConsequence.of(operation, snapshot: nil, url: url)
 
 		case .inventory, .wait, .command, .capture, .record, .inspect, .scroll, .signIn, .batch, .data, .link, .load,
-			.pdf, .findInPage, .dialog, .media, .settings, .logs, .passwordSignIn:
+			.pdf, .findInPage, .dialog, .media, .settings, .logs, .passwordSignIn, .saveFile:
 			return nil
 		}
 

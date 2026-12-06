@@ -37,6 +37,7 @@ extension AutomationOperation {
 		case .settings: "a settings change"
 		case .script: "running a script"
 		case .passwordSignIn: "signing in with a saved password"
+		case let .saveFile(request): request.ifExists == .replace ? "saving a file, replacing one" : "saving a file"
 		case .inventory, .wait, .capture, .record, .inspect, .signIn, .data, .link, .load, .pdf, .logs: "this request"
 		}
 		return "approve \(action) in Arx"

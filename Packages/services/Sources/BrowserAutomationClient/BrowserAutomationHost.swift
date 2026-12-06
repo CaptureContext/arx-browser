@@ -191,6 +191,8 @@ public final class BrowserAutomationHost {
 
 			case let .recording(recording): try recording.validate()
 
+			case let .savedFile(file): try file.validate()
+
 			// The helper pages inspections to fit its own client; the frame bound below still applies.
 			case let .inspection(inspection): try inspection.validate()
 

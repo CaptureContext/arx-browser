@@ -77,7 +77,7 @@ extension AppFeature.State {
 			case let .media(request): targets = request.targetID.map { [$0] } ?? []
 			case let .script(request): targets = [request.targetID]
 			case let .logs(request): targets = [request.targetID]
-			case .inventory, .signIn, .batch, .data, .link, .settings, .passwordSignIn: targets = []
+			case .inventory, .signIn, .batch, .data, .link, .settings, .passwordSignIn, .saveFile: targets = []
 			}
 			guard targets.allSatisfy(permitted) else { return .denied }
 		}

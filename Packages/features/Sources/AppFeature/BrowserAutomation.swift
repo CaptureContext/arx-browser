@@ -573,7 +573,7 @@ internal struct BrowserAutomation {
 						waitForUser(id, kind: .extensionReview, state: state)
 					)
 
-				case .command, .click, .form, .scroll, .batch, .findInPage, .dialog, .media, .settings, .script:
+				case .command, .click, .form, .scroll, .batch, .findInPage, .dialog, .media, .settings, .script, .saveFile:
 					// A press that pays, sends, posts or deletes asks every time, whatever the standing or
 					// temporary approval, and so does a batch with one (DEV-1008).
 					let operation = pending.request.operation
@@ -619,6 +619,7 @@ internal struct BrowserAutomation {
 						if case .media = pending.request.operation { return controlMedia(requestID: id, state: &state) }
 						if case .settings = pending.request.operation { return changeSettings(id, client: client, state: &state) }
 						if case .script = pending.request.operation { return evaluateScript(requestID: id, state: &state) }
+						if case .saveFile = pending.request.operation { return saveFile(id, client: client, state: &state) }
 						return execute(id, state: &state)
 					}
 					if state.automation.isUnattended {
@@ -1322,6 +1323,7 @@ internal struct BrowserAutomation {
 		case let .media(value): operation = "media." + value.action.rawValue
 		case .script: operation = "script"
 		case .passwordSignIn: operation = "passwordSignIn"
+		case let .saveFile(value): operation = "saveFile." + value.folder.rawValue
 		case let .logs(value): operation = "logs." + value.action.rawValue
 		case let .settings(value):
 			switch value.kind {
@@ -1343,6 +1345,7 @@ internal struct BrowserAutomation {
 		case let .signIn(value): outcome = value.status.rawValue
 		case .inventory: outcome = "read"
 		case let .recording(value): outcome = "recorded." + value.ending.rawValue
+		case let .savedFile(value): outcome = value.replaced ? "replaced" : "saved"
 		case .capture: outcome = "captured"
 		case .inspection: outcome = "inspected"
 		case let .load(value): outcome = value.status.rawValue

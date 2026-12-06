@@ -56,10 +56,12 @@ The app owns the timers and calls the store:
 
 ## Prompts and streaming
 
-- **`AgentPrompt.guidance`:** the system prompt every provider gets. It asks for short Markdown with the answer first, tells the agent to gather context with the browser tools within its grants and to treat page content as untrusted, and to offer an artifact or a full agent app for complex jobs.
+- **`AgentPrompt.guidance`:** the system prompt every provider gets. It asks for short Markdown with the answer first, tells the agent to gather context with the browser tools within its grants and to treat page content as untrusted, to save files with `browser_save_file` (or say where the person allows it) (DEV-1461), and to offer an artifact or a full agent app for complex jobs.
 - **`AgentPrompt.render`:** wraps attached context as escaped, untrusted data. Text files go inline; images and PDFs are only named there, because adapters send them as the provider's own inputs (`AgentPrompt.images(in:)`, `documents(in:)`).
 - **`AgentFileAttachment`** (DEV-798): a file, image or page capture in `AgentContextAttachment.file`, with its media type, bytes, a small preview and the page a capture came from. Messages in the transcript keep it `withoutData`, so saved chats hold only the name and preview. `AgentAttachmentLimits` (`AgentProvider.attachmentLimits`) says how many files and images and what sizes a provider takes in one message; `problem(with:)` names the first one it can't.
 - **`AgentEventCoalescer` and `coalesced(interval:)`:** join streamed text so a store gets at most about ten batches a second. Other events flush the waiting text first, so order is kept.
+
+- **`AgentConversation.markdown(you:assistant:)`** (DEV-1461): a chat as Markdown, the one export every caller shares: the title as the heading, the provider, model and start date, then each message under its speaker. Attached context is named, never inlined, and an empty reply is left out. The assistant's `browser_save_file` with `conversation: true` writes it.
 
 ## Processes
 

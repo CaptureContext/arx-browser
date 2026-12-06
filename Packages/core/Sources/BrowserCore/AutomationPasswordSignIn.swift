@@ -138,7 +138,7 @@ extension AutomationOperation {
 		case let .form(request): [request.target.targetID]
 		case let .scroll(request): [request.target.targetID]
 		case let .batch(plan): plan.steps.flatMap(\.pageTargets)
-		case .inventory, .command, .signIn, .data, .link, .load, .media, .settings, .logs, .passwordSignIn: []
+		case .inventory, .command, .signIn, .data, .link, .load, .media, .settings, .logs, .passwordSignIn, .saveFile: []
 		}
 	}
 }

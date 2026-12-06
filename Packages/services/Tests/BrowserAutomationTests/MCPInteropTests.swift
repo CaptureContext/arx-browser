@@ -1015,7 +1015,7 @@ internal struct MCPInteropTests {
 							operationID: settings.change?.operationID
 						))
 
-					case .command, .click, .form, .scroll, .signIn, .data, .link, .script, .logs, .passwordSignIn:
+					case .command, .click, .form, .scroll, .signIn, .data, .link, .script, .logs, .passwordSignIn, .saveFile:
 						result = .failure(.denied)
 					}
 					host?.respond(request.id, result: result)
