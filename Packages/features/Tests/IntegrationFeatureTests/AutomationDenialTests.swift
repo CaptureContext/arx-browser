@@ -1,4 +1,5 @@
 @testable import AppFeature
+import AgentClient
 import BrowserCore
 import ChatFeature
 import CustomDump
@@ -237,6 +238,109 @@ internal struct AutomationDenialTests {
 		expectNoDifference(store.chats[id: work]?.denials, [])
 		expectNoDifference(store.automationPreferences.allowances.map(\.origin), ["https://www.tripo3d.ai"])
 		#expect(validation(request(.click(click(on: workTab))), in: store.state) != .deniedByProfile)
+	}
+
+	// MARK: - Telling the agent (DEV-1475)
+
+	@Test
+	internal func allowingARefusalTellsThatClientAloneInItsEvents() async throws {
+		var initial = state()
+		var bystander = initial.automationPreferences.clients[0]
+		bystander.id = UUID(102)
+		bystander.grantRevision = UUID(202)
+		initial.automationPreferences.clients.append(bystander)
+		let store = Store(initialState: initial) { AppFeature() } withDependencies: {
+			$0.uuid = .incrementing
+			$0.date.now = start
+		}
+		let refused = request(.click(click(on: workTab)))
+		await store.send(.automation(.event(.host(.request(refused))))).finish()
+		await store.send(.automation(.ui(.denialAnswered(refused.id, .allowOnce)))).finish()
+
+		let expected = AutomationGrantNotice(
+			sequence: 1,
+			clientID: UUID(101),
+			capabilities: [.interact],
+			scope: .site,
+			site: "https://www.tripo3d.ai",
+			profileID: work,
+			expiresAt: start.addingTimeInterval(300),
+			refusedRequestID: refused.id,
+			time: start
+		)
+		let client = store.automationPreferences.clients[0]
+		expectNoDifference(store.state.automationChanges(for: client, snapshots: { _ in nil })?.grants, [expected])
+		expectNoDifference(store.state.automationChanges(for: store.automationPreferences.clients[1], snapshots: { _ in nil })?.grants, [])
+
+		// Profiles are sandboxes: once the client no longer reaches Work, it isn't told of Work's grant.
+		var narrowed = client
+		narrowed.scopes = [.profile(personalProfile)]
+		expectNoDifference(store.state.automationGrantNotices(for: narrowed), [])
+
+		// The helper turns it into one accessGranted event, after the subscription began.
+		let events = AutomationEvent.grants([expected], after: 0, firstSequence: 7, time: start)
+		expectNoDifference(events.map(\.kind), [.accessGranted])
+		expectNoDifference(events.first?.grant?.refusedRequestID, refused.id)
+		expectNoDifference(AutomationEvent.grants([expected], after: 1, firstSequence: 7, time: start), [])
+	}
+
+	@Test
+	internal func widenedAccessInSettingsIsNotedForTheClient() async throws {
+		let store = Store(initialState: state(capabilities: [.read, .pageContent])) { AppFeature() } withDependencies: {
+			$0.uuid = .incrementing
+			$0.date.now = start
+		}
+		var client = store.automationPreferences.clients[0]
+		client.capabilities.insert(.interact)
+		await store.send(.automation(.ui(.updateClient(client)))).finish()
+
+		let notices = store.automation.grantNotices
+		#expect(!notices.isEmpty)
+		#expect(notices.allSatisfy { $0.clientID == UUID(101) && $0.refusedRequestID == nil })
+		// Personal has no preset of its own and gains interaction; Work's Read only preset keeps it out.
+		#expect(notices.contains { $0.profileID == personalProfile && $0.capabilities.contains(.interact) })
+		#expect(!notices.contains { $0.profileID == work && $0.capabilities.contains(.interact) })
+
+		// Taking it away again notes nothing.
+		let before = notices.count
+		client = store.automationPreferences.clients[0]
+		client.capabilities.remove(.interact)
+		await store.send(.automation(.ui(.updateClient(client)))).finish()
+		expectNoDifference(store.automation.grantNotices.count, before)
+	}
+
+	@Test
+	internal func theAssistantRefusedMidTurnIsToldWhenItsTurnEnds() async throws {
+		var state = state()
+		state.automationPreferences.assistantClients = [.init(profileID: work, clientID: UUID(101))]
+		let conversationID = AgentConversation.ID(rawValue: UUID(500))
+		var chat = ChatFeature.State(id: work, isLoaded: true)
+		chat.conversations = [.init(
+			id: conversationID,
+			profileID: work,
+			provider: .claude,
+			title: "Tripo",
+			createdAt: start,
+			updatedAt: start
+		)]
+		chat.turns[conversationID] = .init(prompt: "Make a model", attachments: [], promptID: UUID(501), replyID: UUID(502))
+		state.chats.append(chat)
+		let store = Store(initialState: state) { AppFeature() } withDependencies: {
+			$0.uuid = .incrementing
+			$0.date.now = start
+		}
+		let refused = request(.click(click(on: workTab)))
+		await store.send(.automation(.event(.host(.request(refused))))).finish()
+		expectNoDifference(store.chats[id: work]?.refusedIn[refused.id], conversationID)
+
+		// Allowed while the turn still runs: kept for when it ends, never dropped.
+		await store.send(.chats(.element(id: work, action: .ui(.denialAnswered(refused.id, .allowOnce))))).finish()
+		let grant = try #require(store.chats[id: work]?.pendingGrants[conversationID]?.first)
+		expectNoDifference(grant.id, refused.id)
+		#expect(grant.agentText.contains("page interaction"))
+		#expect(grant.agentText.contains("www.tripo3d.ai"))
+		#expect(grant.agentText.contains("fresh operationID"))
+		#expect(!grant.note.isEmpty)
 	}
 
 	// MARK: - Helpers

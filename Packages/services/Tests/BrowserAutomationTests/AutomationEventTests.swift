@@ -95,6 +95,27 @@ internal struct AutomationEventTests {
 	}
 
 	@Test
+	internal func aGrantIsVisibleWithoutDownloadsAndSurvivesInTheDigest() throws {
+		let notice = AutomationGrantNotice(
+			sequence: 5,
+			clientID: UUID(),
+			capabilities: [.interact],
+			scope: .site,
+			site: "https://www.tripo3d.ai",
+			refusedRequestID: UUID(),
+			time: time
+		)
+		let events = AutomationEvent.grants([notice], after: 4, firstSequence: 9, time: time)
+		expectNoDifference(events.map(\.kind), [.accessGranted])
+		expectNoDifference(AutomationResources.visibleEvents(events, after: 0, digest: .init()).map(\.sequence), [9])
+
+		// The helper reads it back from the app's digest; an older app's digest has none.
+		let digest = AutomationChangeDigest(tabs: [tab: "1"], grants: [notice])
+		let decoded = try JSONDecoder().decode(AutomationChangeDigest.self, from: JSONEncoder().encode(digest))
+		expectNoDifference(decoded.grants, [notice])
+	}
+
+	@Test
 	internal func olderDigestsWithoutSignalsStillDecode() throws {
 		// UUID-keyed dictionaries encode as arrays of alternating keys and values.
 		let data = Data(#"{"tabs":[]}"#.utf8)

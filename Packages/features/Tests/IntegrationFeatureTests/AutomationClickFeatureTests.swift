@@ -439,6 +439,176 @@ internal struct AutomationClickFeatureTests {
 		#expect(fixture.store.automation.releasedInspections.isEmpty)
 		#expect(fixture.store.automation.inspectionScopes.isEmpty)
 	}
+
+	// MARK: - Other options beside Allow once (DEV-1474)
+
+	@Test
+	internal func alwaysInThisProfileIsKeptWithItsScopeAndTheNextClickSkipsTheCard() async throws {
+		let fixture = try Fixture(temporaryApproval: false)
+		let first = try fixture.request()
+		await fixture.send(first).finish()
+		let pending = try #require(fixture.store.automation.pending[first.id])
+		#expect(fixture.store.state.automationApprovalChoices(of: pending).contains(.always(.profile)))
+
+		await fixture.store.send(.automation(.ui(.approveWithRule(first.id, .always(.profile))))).finish()
+		expectNoDifference(fixture.clicks, 1)
+		let rule = try #require(fixture.store.automationPreferences.approvalRules.first)
+		expectNoDifference(rule.clientID, UUID(80))
+		expectNoDifference(rule.scope, .profile(fixture.tab.profileID))
+		expectNoDifference(rule.tier, .mutate)
+		expectNoDifference(rule.expiresAt, nil)
+
+		// The client hears it may stop waiting (DEV-1475); no other client does.
+		let notice = try #require(fixture.store.automation.grantNotices.last)
+		expectNoDifference(notice.clientID, UUID(80))
+		expectNoDifference(notice.approvals, .mutate)
+		expectNoDifference(notice.scope, .profile)
+		let other = try #require(fixture.store.automationPreferences.clients.first { $0.id == UUID(90) })
+		expectNoDifference(fixture.store.state.automationGrantNotices(for: other), [])
+
+		fixture.release(snapshotID: "snapshot")
+		let second = try fixture.request()
+		await fixture.send(second).finish()
+		expectNoDifference(fixture.clicks, 2)
+		#expect(fixture.store.automation.pending[second.id]?.awaitingApproval != true)
+	}
+
+	@Test
+	internal func allowForAnHourEndsOnItsOwnAndTheCardAsksAgain() async throws {
+		let fixture = try Fixture(temporaryApproval: false)
+		let first = try fixture.request()
+		await fixture.send(first).finish()
+		await fixture.store.send(.automation(.ui(.approveWithRule(first.id, .allowFor(.oneHour))))).finish()
+		expectNoDifference(fixture.clicks, 1)
+		let rule = try #require(fixture.store.automationPreferences.approvalRules.first)
+		expectNoDifference(rule.scope, .profile(fixture.tab.profileID))
+		expectNoDifference(rule.expiresAt, fixture.now.addingTimeInterval(3600))
+
+		fixture.release(snapshotID: "snapshot")
+		await fixture.send(try fixture.request()).finish()
+		expectNoDifference(fixture.clicks, 2)
+
+		// An hour later the same click asks again.
+		fixture.now = fixture.now.addingTimeInterval(3601)
+		fixture.release(snapshotID: "snapshot")
+		let late = try fixture.request()
+		await fixture.send(late).finish()
+		expectNoDifference(fixture.clicks, 2)
+		#expect(fixture.store.automation.pending[late.id]?.awaitingApproval == true)
+	}
+
+	@Test
+	internal func aRemovedRuleAsksAgainAndStopEndsTheTimedOnes() async throws {
+		let fixture = try Fixture(temporaryApproval: false)
+		let first = try fixture.request()
+		await fixture.send(first).finish()
+		await fixture.store.send(.automation(.ui(.approveWithRule(first.id, .always(.site))))).finish()
+		let rule = try #require(fixture.store.automationPreferences.approvalRules.first)
+		expectNoDifference(rule.scope, .site(fixture.tab.profileID, origin: "https://capturecontext.dev"))
+
+		await fixture.store.send(.automation(.ui(.removeApprovalRule(rule.id)))).finish()
+		expectNoDifference(fixture.store.automationPreferences.approvalRules, [])
+		fixture.release(snapshotID: "snapshot")
+		let second = try fixture.request()
+		await fixture.send(second).finish()
+		#expect(fixture.store.automation.pending[second.id]?.awaitingApproval == true)
+
+		// A timed rule ends with Stop on the page, as the 15-minute grant does.
+		await fixture.store.send(.automation(.ui(.approveWithRule(second.id, .allowFor(.fifteenMinutes))))).finish()
+		fixture.release(snapshotID: "snapshot")
+		let third = try fixture.request()
+		await fixture.send(third).finish()
+		#expect(fixture.store.automation.pending[third.id]?.awaitingApproval != true)
+		await fixture.store.send(.automation(.ui(.stopClient(UUID(80))))).finish()
+		expectNoDifference(fixture.store.automationPreferences.approvalRules, [])
+	}
+
+	@Test
+	internal func aRuleNeverReachesAnotherClientProfileOrSpace() async throws {
+		let fixture = try Fixture(temporaryApproval: false)
+		let first = try fixture.request()
+		await fixture.send(first).finish()
+		await fixture.store.send(.automation(.ui(.approveWithRule(first.id, .always(.space))))).finish()
+		let rule = try #require(fixture.store.automationPreferences.approvalRules.first)
+		expectNoDifference(rule.scope, .space(fixture.tab.profileID, fixture.store.workspace.spaces[0].id))
+
+		var state = fixture.store.state
+		let now = fixture.now
+		let client = try #require(state.automationPreferences.clients.first { $0.id == UUID(80) })
+		let other = try #require(state.automationPreferences.clients.first { $0.id == UUID(90) })
+		let click = try fixture.request()
+		#expect(state.automationApprovalRuleCovers(click, client: client, now: now))
+
+		// Another client, on the same tab, still asks.
+		var foreign = click
+		foreign.clientID = other.id
+		#expect(!state.automationApprovalRuleCovers(foreign, client: other, now: now))
+
+		// The same tab moved to another space of the profile still asks.
+		state.workspace.spaces[0].unpinnedTabs.removeAll { $0 == fixture.tab.id }
+		state.workspace.spaces[1].unpinnedTabs.append(fixture.tab.id)
+		#expect(!state.automationApprovalRuleCovers(click, client: client, now: now))
+
+		// A tab in another profile still asks, even under a rule for the whole first profile.
+		let work = Profile.ID(rawValue: UUID(7100))
+		let workSpace = Space.ID(rawValue: UUID(7101))
+		let workTab = BrowserCore.Tab.ID(rawValue: UUID(7102))
+		state.automationPreferences.approvalRules = [
+			.init(id: UUID(7103), clientID: client.id, scope: .profile(fixture.tab.profileID), tier: .destructive, createdAt: now),
+		]
+		state.workspace.profiles.append(.init(id: work, name: "Work"))
+		state.workspace.spaces.append(.init(id: workSpace, profileID: work, name: "Office", unpinnedTabs: [workTab]))
+		state.workspace.tabs.append(.init(id: workTab, profileID: work, restoration: .init(title: "Work", url: URL(string: "https://capturecontext.dev")!)))
+		var elsewhere = click
+		if case var .click(request) = click.operation {
+			request.targetID = workTab.rawValue
+			elsewhere.operation = .click(request)
+		}
+		elsewhere.id = UUID()
+		#expect(!state.automationApprovalRuleCovers(elsewhere, client: client, now: now))
+	}
+
+	@Test
+	internal func aPressThatSendsOffersOnlyAllowOnce() async throws {
+		let fixture = try Fixture(temporaryApproval: false, label: "Send now", policy: .never)
+		let request = try fixture.request()
+		await fixture.send(request).finish()
+		let pending = try #require(fixture.store.automation.pending[request.id])
+		expectNoDifference(fixture.store.state.automationApprovalChoices(of: pending), [])
+
+		await fixture.store.send(.automation(.ui(.approveWithRule(request.id, .always(.everywhere))))).finish()
+		expectNoDifference(fixture.store.automationPreferences.approvalRules, [])
+		expectNoDifference(fixture.clicks, 0)
+		#expect(fixture.store.automation.pending[request.id]?.awaitingApproval == true)
+	}
+
+	@Test
+	internal func aRuleAnswersTheClientsOtherWaitingCards() async throws {
+		let fixture = try Fixture(temporaryApproval: false)
+		let first = try fixture.request()
+		await fixture.send(first).finish()
+
+		// Another of the client's requests waits on its card meanwhile (on the same tab, the host
+		// would answer it busy, so it's staged here), and one of another client's.
+		var second = AutomationState.Pending(request: try fixture.request(), grantRevision: UUID(82))
+		second.awaitingApproval = true
+		var foreign = AutomationState.Pending(request: try fixture.request(), grantRevision: UUID(92))
+		foreign.request.clientID = UUID(90)
+		foreign.request.sessionID = UUID(91)
+		foreign.awaitingApproval = true
+		var state = fixture.store.state
+		state.automation.pending[second.request.id] = second
+		state.automation.pending[foreign.request.id] = foreign
+		let rule = AutomationApprovalRule(id: UUID(7200), clientID: UUID(80), scope: .everywhere, tier: .mutate, createdAt: fixture.now)
+
+		// What approveWithRule answers with it: the client's covered cards, never another client's.
+		#expect(state.automationApprovalChoices(of: second).isEmpty == false)
+		#expect(rule.covers(clientID: second.request.clientID, tier: second.request.operation.riskTier, in: state.automationApprovalContext(of: second.request), at: fixture.now))
+		#expect(!rule.covers(clientID: foreign.request.clientID, tier: foreign.request.operation.riskTier, in: state.automationApprovalContext(of: foreign.request), at: fixture.now))
+
+		await fixture.store.send(.automation(.ui(.approveWithRule(first.id, .always(.everywhere))))).finish()
+		expectNoDifference(fixture.clicks, 1)
+	}
 }
 
 @MainActor

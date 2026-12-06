@@ -104,6 +104,9 @@ extension AppFeature.State {
 				salt: client.id
 			)
 		}
+
+		// DEV-1475: what the person allowed this client lately, for its `accessGranted` events.
+		digest.grants = automationGrantNotices(for: client)
 		return digest
 	}
 }

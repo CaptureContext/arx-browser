@@ -38,6 +38,13 @@ public struct AutomationState: Equatable, Sendable {
 	/// Recent refusals the person is shown, newest last (DEV-1459).
 	public var denials: [AgentDenialNote]
 
+	/// What the person allowed clients lately, newest last, for each client's `accessGranted`
+	/// events (DEV-1475). Not saved: a relaunch has nobody waiting on them.
+	public var grantNotices: [AutomationGrantNotice]
+
+	/// The last grant notice's sequence.
+	internal var grantSequence: UInt64
+
 	/// Requests waiting for the person's yes, in arrival order, and what was said of them while
 	/// Arx was behind (DEV-1464).
 	public var needsYou: AgentNeedsYou = .init()
@@ -211,6 +218,8 @@ public struct AutomationState: Equatable, Sendable {
 		self.activity = []
 		self.presence = [:]
 		self.denials = []
+		self.grantNotices = []
+		self.grantSequence = 0
 		self.agentTabsEnabled = AgentTabs.isOn
 		self.agentTabs = [:]
 		self.agentTabsArchiving = [:]
@@ -573,6 +582,13 @@ public enum AutomationAction: Sendable {
 
 		/// Remove on a rule in Settings › MCP › Always and Never on Sites.
 		case removeSiteRule(AutomationSiteRule)
+
+		/// One of the approval card's other options beside Allow once, by the request's ID
+		/// (DEV-1474): approves it and keeps a rule for the client.
+		case approveWithRule(UUID, AutomationApprovalChoice)
+
+		/// Remove on a rule in Settings › MCP › Clients › a client, by the rule's ID.
+		case removeApprovalRule(UUID)
 	}
 
 	@CasePathable

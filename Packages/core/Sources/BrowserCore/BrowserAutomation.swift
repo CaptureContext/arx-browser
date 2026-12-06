@@ -36,6 +36,10 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 	/// button (DEV-1466). They hold for every agent.
 	public var siteRules: [AutomationSiteRule]
 
+	/// The person's "don't ask again" rules for each client, lasting or timed, from approval
+	/// cards (DEV-1474). Only the person makes them.
+	public var approvalRules: [AutomationApprovalRule]
+
 	public init(
 		isEnabled: Bool = false,
 		clients: [AutomationClient] = [],
@@ -48,7 +52,8 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 		profilePresets: [AutomationProfilePreset] = [],
 		presetsApplyPerProfile: Bool = true,
 		allowances: [AutomationAllowance] = [],
-		siteRules: [AutomationSiteRule] = []
+		siteRules: [AutomationSiteRule] = [],
+		approvalRules: [AutomationApprovalRule] = []
 	) {
 		self.isEnabled = isEnabled
 		self.clients = clients
@@ -62,6 +67,7 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 		self.presetsApplyPerProfile = presetsApplyPerProfile
 		self.allowances = allowances
 		self.siteRules = siteRules
+		self.approvalRules = approvalRules
 	}
 
 	public init(from decoder: any Decoder) throws {
@@ -91,6 +97,10 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 
 			// A rule this version can't read, or a payment's, is dropped (DEV-1466).
 			siteRules: (try? values.decodeIfPresent([LossySiteRule].self, forKey: .siteRules))?
+				.compactMap(\.value) ?? [],
+
+			// A rule this version can't read is dropped, never widened (DEV-1474).
+			approvalRules: (try? values.decodeIfPresent([LossyApprovalRule].self, forKey: .approvalRules))?
 				.compactMap(\.value) ?? []
 		)
 	}
@@ -98,7 +108,15 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 	private enum CodingKeys: String, CodingKey {
 		case isEnabled, clients, authenticationLockID, authenticationTransitionID, agentSignInSites, assistantClients
 		case agentTabCleanup, preset, profilePresets, presetsApplyPerProfile, allowances
-		case siteRules
+		case siteRules, approvalRules
+	}
+
+	private struct LossyApprovalRule: Decodable {
+		fileprivate var value: AutomationApprovalRule?
+
+		fileprivate init(from decoder: any Decoder) throws {
+			self.value = (try? AutomationApprovalRule(from: decoder)).flatMap { $0.isValid ? $0 : nil }
+		}
 	}
 
 	private struct LossySiteRule: Decodable {
@@ -158,6 +176,7 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 		}
 		preferences.allowances.removeAll()
 		preferences.siteRules.removeAll()
+		preferences.approvalRules.removeAll()
 		return preferences
 	}
 
@@ -202,6 +221,11 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 		guard
 			siteRules.count <= AutomationSiteRule.maximumCount,
 			siteRules.allSatisfy(\.isValid)
+		else { throw AutomationFailure.invalidRequest }
+
+		guard
+			approvalRules.count <= AutomationApprovalRule.maximumCount,
+			approvalRules.allSatisfy(\.isValid)
 		else { throw AutomationFailure.invalidRequest }
 
 		guard

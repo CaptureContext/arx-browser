@@ -62,6 +62,13 @@ public struct ChatFeature {
 		/// Browser tools Arx refused the assistant, newest last (DEV-1459).
 		public var denials: [ChatDenial] = []
 
+		/// The chat each recent refusal came from, by the refused request's ID (DEV-1475).
+		public var refusedIn: [UUID: AgentConversation.ID] = [:]
+
+		/// Grants the assistant hasn't been told of yet, by chat: its turn was running, stopped
+		/// or failed when the person allowed it (DEV-1475).
+		public var pendingGrants: [AgentConversation.ID: [ChatGrant]] = [:]
+
 		/// What plain Return does in the composer, from Settings › Assistant (DEV-798).
 		@Shared(.chatReturnKey)
 		public var returnKey: ChatReturnKeyBehavior
@@ -388,6 +395,9 @@ public struct ChatFeature {
 
 			/// The refusal was answered elsewhere, such as on the page.
 			case denialCleared(UUID)
+
+			/// The person allowed what was refused (DEV-1475): the assistant is told.
+			case accessGranted(ChatGrant)
 		}
 
 		@CasePathable
@@ -855,8 +865,12 @@ public struct ChatFeature {
 		}
 
 		let attachments: [AgentContextAttachment] = state.attachments
+
+		// What the person allowed after a stopped or failed turn goes with their next message (DEV-1475).
+		let grants = state.pendingGrants.removeValue(forKey: conversationID) ?? []
+		let told = grants.map { $0.agentText + "\n\n" }.joined()
 		let turn: ChatTurn = .init(
-			prompt: prompt,
+			prompt: told + prompt,
 			attachments: attachments,
 			promptID: uuid(),
 			replyID: uuid()
@@ -1073,6 +1087,11 @@ public struct ChatFeature {
 				}
 				if !state.isShown(id) {
 					state.unreadIDs.insert(id)
+				}
+				// What the person allowed while it ran is told at once, in a turn of its own (DEV-1475).
+				if state.pendingGrants[id]?.isEmpty == false {
+					// Its watch starts over, replacing this turn's.
+					return resume(id, state: &state)
 				}
 				return .merge(
 					.cancel(id: TurnWatchID(id: id)),
@@ -1346,6 +1365,13 @@ public struct ChatFeature {
 			}
 
 			Pullback(\.event.denied) { state, denial in
+				// The chat whose turn was refused: the one with a tool running, else any running.
+				let running = state.turns.first { !$0.value.runningTools.isEmpty }?.key ?? state.turns.keys.first
+				if let running {
+					if state.refusedIn.count >= 16 { state.refusedIn.removeAll() }
+					state.refusedIn[denial.id] = running
+				}
+
 				// One note a request; the newest few stay.
 				state.denials.removeAll { $0.id == denial.id }
 				state.denials.append(denial)
@@ -1359,7 +1385,53 @@ public struct ChatFeature {
 				state.denials.removeAll { $0.id == id }
 				return .none
 			}
+
+			Pullback(\.event.accessGranted) { state, grant in
+				state.denials.removeAll { $0.id == grant.id }
+				guard
+					let id = state.refusedIn.removeValue(forKey: grant.id),
+					state.conversations[id: id] != nil
+				else { return .none }
+
+				// Resuming: on Tripo the assistant only retried once the person typed "try again".
+				// A running turn can't be told mid-way, so it hears it as soon as it ends.
+				state.pendingGrants[id, default: []].append(grant)
+				guard state.turns[id] == nil else { return .none }
+				return resume(id, state: &state)
+			}
 		}
+	}
+
+	/// Starts a turn that tells the assistant what the person allowed, which the transcript shows
+	/// as the person's note (DEV-1475).
+	private func resume(
+		_ id: AgentConversation.ID,
+		state: inout State
+	) -> Effect<Action> {
+		guard
+			state.turns[id] == nil,
+			state.conversations[id: id] != nil,
+			let grants = state.pendingGrants.removeValue(forKey: id),
+			!grants.isEmpty
+		else { return .none }
+
+		let date: Date = now
+		let turn: ChatTurn = .init(
+			prompt: grants.map(\.agentText).joined(separator: "\n"),
+			attachments: [],
+			promptID: uuid(),
+			replyID: uuid()
+		)
+		state.conversations[id: id]?.messages.append(
+			.init(id: turn.promptID, role: .user, text: grants.map(\.note).joined(separator: "\n"), createdAt: date)
+		)
+		state.conversations[id: id]?.messages.append(
+			.init(id: turn.replyID, role: .assistant, text: "", createdAt: date)
+		)
+		state.conversations[id: id]?.updatedAt = date
+		state.turns[id] = turn
+		state.failures[id] = nil
+		return start(turn, in: id, state: state)
 	}
 
 	// MARK: - Screens and Your Chats

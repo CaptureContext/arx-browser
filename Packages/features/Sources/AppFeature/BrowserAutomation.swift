@@ -382,8 +382,10 @@ internal struct BrowserAutomation {
 
 				state.automationPreferences.clients[index].isPaused = true
 
-				// Stop takes back a temporary "don't ask" grant too, so resuming asks again.
+				// Stop takes back a temporary "don't ask" grant too, so resuming asks again, and the
+				// client's timed approval rules with it (DEV-1474).
 				state.automationPreferences.clients[index].mutationGrantUntil = nil
+				state.automationPreferences.approvalRules.removeAll { $0.clientID == id && $0.expiresAt != nil }
 				state.automationPreferences.clients[index].grantRevision = uuid()
 
 				// A script's timers and promises outlive its request, even across same-document navigation;
@@ -454,6 +456,49 @@ internal struct BrowserAutomation {
 				return .none
 			}
 
+			Pullback(\.automation.ui.approveWithRule) { state, value in
+				let (id, choice) = value
+				guard
+					let pending = state.automation.pending[id],
+					pending.executing == false,
+					let rule = state.automationApprovalRule(choice, for: pending, id: uuid(), now: now)
+				else { return .none }
+
+				state.automationPreferences.addApprovalRule(rule, now: now)
+				state.noteAutomationGrant { .init(sequence: $0, rule: rule, time: now) }
+				state.automation.pending[id]?.approved = true
+
+				// The client's other cards the rule covers are answered with it: they complete
+				// instead of waiting on (DEV-1475).
+				let covered = state.automation.pending.values
+					.filter { other in
+						other.request.id != id
+						&& other.request.clientID == rule.clientID
+						&& other.awaitingApproval
+						&& !other.approved
+						&& !other.executing
+						&& state.automationApprovalChoices(of: other).isEmpty == false
+						&& rule.covers(
+							clientID: other.request.clientID,
+							tier: other.request.operation.riskTier,
+							in: state.automationApprovalContext(of: other.request),
+							at: now
+						)
+					}
+					.map(\.request.id)
+				for other in covered { state.automation.pending[other]?.approved = true }
+				return .merge([inspect(id, state: state), state.saveWorkspace()] + covered.map { inspect($0, state: state) })
+			}
+
+			Pullback(\.automation.ui.removeApprovalRule) { state, id in
+				guard state.automationPreferences.approvalRules.contains(where: { $0.id == id })
+				else { return .none }
+
+				// Less than before: what already runs under it is left alone, and the next request asks.
+				state.automationPreferences.approvalRules.removeAll { $0.id == id }
+				return state.saveWorkspace()
+			}
+
 			Pullback(\.automation.ui.disconnectSession) { _, id in
 				// The host's `disconnected` event clears the session, as for any other end.
 				.run { [control] _ in await control.disconnect(id) }
@@ -462,8 +507,10 @@ internal struct BrowserAutomation {
 			Pullback(\.automation.ui.revokeClient) { state, id in
 				state.automationPreferences.clients.removeAll { $0.id == id }
 
-				// What the person allowed it from refusals goes with it (DEV-1459).
+				// What the person allowed it from refusals and approval cards goes with it (DEV-1459, DEV-1474).
 				state.automationPreferences.allowances.removeAll { $0.clientID == id }
+				state.automationPreferences.approvalRules.removeAll { $0.clientID == id }
+				state.automation.grantNotices.removeAll { $0.clientID == id }
 				state.automation.denials.removeAll { $0.clientID == id }
 				state.automation.configuration = nil
 				if state.automation.unattendedClientID == id {
@@ -666,7 +713,11 @@ internal struct BrowserAutomation {
 					let isTemporarilyGranted = !alwaysAsks
 					&& !operation.ignoresTemporaryGrant
 					&& state.automation.mutationGrantIsActive(for: client, now: now)
-					let isStandingGranted = !alwaysAsks && client.skipsApproval(for: operation, consequence: consequence)
+					let isStandingGranted = !alwaysAsks && (
+						client.skipsApproval(for: operation, consequence: consequence)
+						// The person's Always or Allow for on an earlier card (DEV-1474).
+						|| state.automationApprovalRuleCovers(pending.request, client: client, now: now)
+					)
 
 					// A batch approval covers a consequential step only when the user saw that batch's prompt.
 					let isApproved = pending.approved && (consequence == nil || pending.batchAskedUser != false)
@@ -982,7 +1033,11 @@ internal struct BrowserAutomation {
 		var preferences = state.automationPreferences
 		preferences.clients[index] = client
 		guard (try? preferences.validate()) != nil else { return .none }
+		let before = state.automationPreferences
 		state.automationPreferences = preferences
+
+		// A widened grant is news the client can act on (DEV-1475).
+		state.noteAutomationWidening(from: before, clients: [client.id], now: now)
 
 		// The new grant revision fails every in-flight request and released reference
 		// at its next check. Connected sessions stay, and their helpers see the new
@@ -1032,17 +1087,37 @@ internal struct BrowserAutomation {
 				state.automationPreferences.clients.contains(where: { $0.id == note.clientID })
 			else { return clearChat }
 
-			state.automationPreferences.allow(
-				.init(
-					clientID: note.clientID,
-					profileID: profileID,
-					origin: note.denial.site,
-					capabilities: note.denial.missing,
-					expiresAt: onSite ? nil : now.addingTimeInterval(AutomationAllowance.onceDuration)
-				),
-				now: now
+			let allowance = AutomationAllowance(
+				clientID: note.clientID,
+				profileID: profileID,
+				origin: note.denial.site,
+				capabilities: note.denial.missing,
+				expiresAt: onSite ? nil : now.addingTimeInterval(AutomationAllowance.onceDuration)
 			)
-			return .merge(clearChat, state.saveWorkspace())
+			state.automationPreferences.allow(allowance, now: now)
+
+			// The agent is told it may retry (DEV-1475): an outside one through its events, and
+			// Arx's assistant in its chat.
+			state.noteAutomationGrant { sequence in
+				.init(
+					sequence: sequence,
+					clientID: note.clientID,
+					capabilities: allowance.capabilities,
+					scope: allowance.origin == nil ? .profile : .site,
+					site: allowance.origin,
+					profileID: profileID,
+					expiresAt: allowance.expiresAt,
+					refusedRequestID: note.id,
+					time: now
+				)
+			}
+			let toldAssistant: Effect<Action> = note.assistantProfileID
+				.flatMap { profileID in state.chats[id: profileID] != nil ? profileID : nil }
+				.map { chat in
+					let grant = state.automationChatGrant(note, allowance: allowance, notice: state.automation.grantNotices.last)
+					return .send(.chats(.element(id: chat, action: .event(.accessGranted(grant)))))
+				} ?? .none
+			return .merge(clearChat, toldAssistant, state.saveWorkspace())
 
 		case .openSettings:
 			let destination: SettingsDestination = note.denial.source == .profilePreset

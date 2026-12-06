@@ -1,3 +1,4 @@
+import AppUI
 import BrowserCore
 import ChatFeature
 import Foundation
@@ -177,5 +178,40 @@ extension ChatDenial {
 	/// The chat's copy of an assistant's refusal.
 	internal init(_ note: AgentDenialNote) {
 		self.init(id: note.id, clientName: note.clientName, denial: note.denial, canAllow: note.canAllow)
+	}
+}
+
+extension AppFeature.State {
+	/// What the assistant's chat shows and tells the assistant when the person allows what it was
+	/// refused (DEV-1475).
+	internal func automationChatGrant(
+		_ note: AgentDenialNote,
+		allowance: AutomationAllowance,
+		notice: AutomationGrantNotice?
+	) -> ChatGrant {
+		let classes = allowance.capabilities.map(AgentDenialText.capabilityName).formatted(.list(type: .and))
+		let text: String
+		if let origin = allowance.origin {
+			let site = AgentDenialText.siteName(origin)
+			text = allowance.expiresAt == nil
+			? String.localized(.appUI.automation.granted.onSite(classes, site))
+			: String.localized(.appUI.automation.granted.onceOnSite(classes, site))
+		} else {
+			let profile = workspace.profiles[id: allowance.profileID]?.name ?? ""
+			text = String.localized(.appUI.automation.granted.onceInProfile(classes, profile))
+		}
+		let told = notice.flatMap { $0.clientID == note.clientID ? $0 : nil } ?? AutomationGrantNotice(
+			sequence: 0,
+			clientID: note.clientID,
+			capabilities: allowance.capabilities,
+			scope: allowance.origin == nil ? .profile : .site,
+			site: allowance.origin,
+			profileID: allowance.profileID,
+			expiresAt: allowance.expiresAt,
+			refusedRequestID: note.id,
+			time: .distantPast
+		)
+		let agentText = told.agentMessage
+		return .init(id: note.id, note: text, agentText: agentText)
 	}
 }
