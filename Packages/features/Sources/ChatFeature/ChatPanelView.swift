@@ -158,6 +158,12 @@ public struct ChatPanelView: View {
 			) { store.send(.ui(.copyAnswerTapped)) })
 			actions.append(.init(
 				group: .thisChat,
+				title: String.localized(.appUI.chat.copyConversation),
+				symbol: "doc.on.clipboard",
+				isEnabled: !selected.messages.isEmpty
+			) { store.send(.ui(.copyConversationTapped)) })
+			actions.append(.init(
+				group: .thisChat,
 				title: String.localized(selected.isKept ? .appUI.chat.unpin : .appUI.chat.pin),
 				shortTitle: String.localized(selected.isKept ? .appUI.chat.unpinShort : .appUI.chat.pinShort),
 				symbol: selected.isKept ? "pin.slash" : "pin"

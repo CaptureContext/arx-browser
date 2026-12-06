@@ -313,6 +313,9 @@ public struct ChatFeature {
 			case show(AgentConversation.ID?)
 
 			case copyAnswerTapped
+
+			/// Copies the whole chat as Markdown (DEV-1460).
+			case copyConversationTapped
 			case pinTapped
 			case renamed(String)
 			case archiveTapped
@@ -377,7 +380,7 @@ public struct ChatFeature {
 
 		@CasePathable
 		public enum Delegate: Sendable {
-			/// The parent puts the answer on the pasteboard.
+			/// The parent puts the text on the pasteboard: an answer, or the whole chat as Markdown.
 			case copy(String)
 
 			/// The parent registers the profile's assistant client, turning on the MCP server
@@ -1239,6 +1242,13 @@ public struct ChatFeature {
 				else { return .none }
 
 				return .send(.delegate(.copy(answer)))
+			}
+
+			Pullback(\.ui.copyConversationTapped) { state in
+				guard let conversation = state.selected, !conversation.messages.isEmpty
+				else { return .none }
+
+				return .send(.delegate(.copy(ChatTranscriptMarkdown.markdown(conversation))))
 			}
 
 			Pullback(\.ui.pinTapped) { state in
