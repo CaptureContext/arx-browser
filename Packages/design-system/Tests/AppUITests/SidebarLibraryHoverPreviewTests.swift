@@ -191,7 +191,8 @@ private final class HostedLibraryPager {
 		self.hoverPreviewDelay = hoverPreviewDelay
 		self.host = NSHostingView(rootView: LibraryPagerRoot(inputs: inputs, hoverPreviewDelay: hoverPreviewDelay))
 		host.frame = CGRect(origin: .zero, size: .init(width: 560, height: Self.size.height))
-		self.window = NSWindow(
+		// A window that can become key, like Arx's own: a hover panel never opens over one that can't.
+		self.window = KeyableWindow(
 			contentRect: .init(origin: .init(x: -10_000, y: -10_000), size: host.frame.size),
 			styleMask: [.borderless],
 			backing: .buffered,
@@ -350,3 +351,7 @@ private final class TrackingEvent: NSEvent {
 	internal override var eventNumber: Int { 0 }
 }
 #endif
+
+private final class KeyableWindow: NSWindow {
+	override var canBecomeKey: Bool { true }
+}
