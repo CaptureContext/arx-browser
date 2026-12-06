@@ -554,7 +554,8 @@ def verify_hosts_unsupported(client, space_id, tab_id, url):
         if action == "openPeek":
             request.update(sourceTabID=tab_id, sourceRevision=items[tab_id]["revision"])
         result, reply = client.call("browser_command", request)
-        if not result.get("isError") or reply != {"kind": "error", "code": "unsupported"}:
+        # Since DEV-1465 an error also says what happened and the next step: compare its kind and code.
+        if not result.get("isError") or (reply.get("kind"), reply.get("code")) != ("error", "unsupported") or not reply.get("says"):
             raise ValueError(f"{action} was not refused as unsupported: {json.dumps(reply)}")
     _, inventory = client.call("browser_inventory", {"limit": 100})
     if inventory.get("presentations") != []:
