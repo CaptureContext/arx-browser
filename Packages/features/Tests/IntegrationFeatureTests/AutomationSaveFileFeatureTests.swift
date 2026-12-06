@@ -164,7 +164,7 @@ internal struct AutomationSaveFileFeatureTests {
 
 		let saved = try fixture.saved()
 		expectNoDifference(saved.name, "chat.md")
-		expectNoDifference(try fixture.contents("chat.md", in: .downloads), try #require(fixture.conversation).markdown())
+		expectNoDifference(try fixture.contents("chat.md", in: .downloads), ChatTranscriptMarkdown.markdown(try #require(fixture.conversation)))
 		#expect(try fixture.contents("chat.md", in: .downloads).contains("Arx is a browser."))
 	}
 

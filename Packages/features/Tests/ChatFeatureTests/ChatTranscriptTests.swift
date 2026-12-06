@@ -65,14 +65,16 @@ internal struct ChatTranscriptTests {
 			"""
 			# Sign in with Google
 
-			### You
+			_Claude · 2027-01-15_
+
+			## You
+
+			> Attached: [Tripo](https://www.tripo3d.ai)
 
 			Why does the button
 			do nothing?
 
-			*Attached: Tripo*
-
-			### Claude
+			## Claude
 
 			*Used: inspect and run*
 
@@ -89,7 +91,7 @@ internal struct ChatTranscriptTests {
 			| --- | :-: |
 			| Click | Nothing |
 
-			### You
+			## You
 
 			Thanks
 

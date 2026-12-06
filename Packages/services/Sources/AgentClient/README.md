@@ -61,7 +61,7 @@ The app owns the timers and calls the store:
 - **`AgentFileAttachment`** (DEV-798): a file, image or page capture in `AgentContextAttachment.file`, with its media type, bytes, a small preview and the page a capture came from. Messages in the transcript keep it `withoutData`, so saved chats hold only the name and preview. `AgentAttachmentLimits` (`AgentProvider.attachmentLimits`) says how many files and images and what sizes a provider takes in one message; `problem(with:)` names the first one it can't.
 - **`AgentEventCoalescer` and `coalesced(interval:)`:** join streamed text so a store gets at most about ten batches a second. Other events flush the waiting text first, so order is kept.
 
-- **`AgentConversation.markdown(you:assistant:)`** (DEV-1461): a chat as Markdown, the one export every caller shares: the title as the heading, the provider, model and start date, then each message under its speaker. Attached context is named, never inlined, and an empty reply is left out. The assistant's `browser_save_file` with `conversation: true` writes it.
+- **`AgentConversation.markdown(you:assistant:toolNote:attached:)`** (DEV-1461): a chat as Markdown, the one export every caller shares: the title as the heading, the provider, model and start date, then each message under its speaker. Attached context is named, never inlined, and an empty reply is left out. ChatFeature's `ChatTranscriptMarkdown` calls it with the person's language and the tools an answer used, for Copy Conversation and the assistant's `browser_save_file` with `conversation: true` alike.
 
 ## Processes
 

@@ -126,10 +126,8 @@ extension BrowserAutomation {
 			guard let conversation = state.automationAssistantConversation(for: client.id)
 			else { return finish(id, result: .failure(.invalidRequest), state: &state) }
 
-			text = conversation.markdown(
-				you: String.localized(.appUI.chat.export.you),
-				assistant: String.localized(.appUI.chat.avatar)
-			)
+			// The same text Copy Conversation puts on the clipboard.
+			text = ChatTranscriptMarkdown.markdown(conversation)
 		}
 		let data = Data(text.utf8)
 		guard data.count <= saving.maximumBytes
