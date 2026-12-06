@@ -307,10 +307,11 @@ internal final class WebKitPendingDialog {
 extension WebKitPage {
 	/// Lets the page open windows without a click when the site of the document it shows allows
 	/// pop-ups (DEV-1362). WebKit reads the preference when a script asks, so a change reaches the
-	/// page at once. A navigation that never commits, or becomes a download, leaves the document's
-	/// own setting in place.
-	internal func applyPopupSetting() {
-		let allows = allowsPopups?(webView.url) ?? false
+	/// page at once. The setting for a new document is in place when its response is accepted,
+	/// before its scripts run, and is set again as it commits; a navigation that fails, or becomes
+	/// a download, puts back the setting of the document still shown.
+	internal func applyPopupSetting(for url: URL? = nil) {
+		let allows = allowsPopups?(url ?? webView.url) ?? false
 		let preferences = webView.configuration.preferences
 		guard preferences.javaScriptCanOpenWindowsAutomatically != allows else { return }
 		preferences.javaScriptCanOpenWindowsAutomatically = allows
