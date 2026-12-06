@@ -1122,6 +1122,11 @@ internal struct BrowserAutomation {
 				? .none
 				: closeAgentSpaces(of: clientID, keepingKept: true, state: &state)
 			} ?? .none
+
+			// Its last connection gone, the client is no longer in control of any page (DEV-1473).
+			if let clientID, !state.automation.sessions.values.contains(clientID) {
+				state.endAgentControl(where: { _, presence in presence.clientID == clientID }, now: now)
+			}
 			state.automation.hostHandles = state.automation.hostHandles.filter { $0.value.sessionID != sessionID }
 			state.automation.hostReceipts = state.automation.hostReceipts
 				.filter { $0.value.request.sessionID != sessionID }
