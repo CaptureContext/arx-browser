@@ -292,6 +292,10 @@ extension AutomationCalls {
 		if let needs = inspection.needs, !needs.isEmpty {
 			fields["needs"] = .array(needs.map { .string($0.rawValue) })
 		}
+		// DEV-1468: a "Sign in with" button the profile is already signed in for.
+		if let hint = AutomationPageSignIns.hint(for: inspection.signsInWith ?? []) {
+			fields["signsInWith"] = .string(hint)
+		}
 
 		func cursor(at next: Int?) throws -> Value {
 			guard let next else { return .null }
