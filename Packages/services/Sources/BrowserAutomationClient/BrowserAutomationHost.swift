@@ -334,11 +334,9 @@ public final class BrowserAutomationHost {
 				sessions[envelope.sessionID] == nil
 			else { return .failure(.invalidRequest) }
 
-			// A full table names its cause, so the agent can tell its user what to do: disconnect
-			// a session in Settings › MCP › Clients (DEV-1456).
-			guard
-				sessions.count < AutomationIPC.maximumSessions,
-				sessions.values.filter({ $0 == client.id }).count < AutomationIPC.maximumSessionsPerClient
+			// No per-client limit (DEV-1456). A full table names its cause, so the agent can tell
+			// its user what to do: disconnect a session in Settings › MCP › Clients.
+			guard sessions.count < AutomationIPC.maximumSessions
 			else { return .failure(.tooManySessions) }
 
 			sessions[envelope.sessionID] = client.id

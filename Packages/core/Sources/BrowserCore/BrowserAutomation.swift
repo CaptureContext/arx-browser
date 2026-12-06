@@ -1119,8 +1119,8 @@ public enum AutomationFailure: String, Error, Codable, Equatable, Sendable {
 	case invalidCredential
 	case staleSession
 
-	/// The client already holds as many sessions as Arx allows it, or Arx holds as many as it
-	/// allows in all (DEV-1456). The person disconnects one in Settings › MCP › Clients.
+	/// Arx already holds as many MCP sessions as it allows in all, across every client
+	/// (DEV-1456). The person disconnects one in Settings › MCP › Clients.
 	case tooManySessions
 	case staleReference
 	case notInteractable
@@ -1227,9 +1227,9 @@ public enum AutomationFailure: String, Error, Codable, Equatable, Sendable {
 			"⌘A, ⌘C, ⌘X, ⌘V, ⌘Z, ⇧⌘Z, ⌘H, ⌥⌘H and ⌘M stay with macOS editing and window commands."
 
 		case .tooManySessions:
-			"Arx already has as many sessions open for this client as it allows; every agent session runs "
-			+ "its own arx mcp helper. Ask the user to disconnect one they no longer use in Arx under "
-			+ "Settings › MCP › Clients › this client, or to end agent sessions they've finished, then reconnect."
+			"Arx already has as many MCP sessions open as it allows (256, across all clients); every agent "
+			+ "session runs its own arx mcp helper. Ask the user to disconnect sessions they no longer use in "
+			+ "Arx under Settings › MCP › Clients, or to end agent sessions they've finished, then reconnect."
 
 		case .waitingForUser:
 			"Arx is still asking the user, and the request stays open for 15 minutes. Tell the user what Arx "
