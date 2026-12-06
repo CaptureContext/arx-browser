@@ -14,7 +14,7 @@ import _TestSupport
 internal struct AutomationPresetFeatureTests {
 	private static let reading: Set<AutomationCapability> = [.read, .screenshots, .pageContent]
 	private static let acting: Set<AutomationCapability> = reading.union([.interact, .organize, .downloads, .signIn])
-	private static let everything: Set<AutomationCapability> = acting.union([.history, .browserAdmin, .files])
+	private static let everything: Set<AutomationCapability> = acting.union([.history, .browserAdmin, .files, .recording])
 	private static let developer: Set<AutomationCapability> = [.devtools, .networkDetails, .script]
 
 	private let personal: Profile.ID
@@ -610,7 +610,9 @@ internal struct AutomationPresetFeatureTests {
 			"AutomationSettingsView.swift", "AppChats.swift", "HeadlessRun.swift",
 			// Names and scopes only: no class or policy is read.
 			"AutomationPresence.swift", "AutomationPresentation.swift", "AutomationRouting.swift",
-			"AutomationSignInView.swift",
+			"AutomationSignInView.swift", "AutomationPersonView.swift",
+			// Whether the agent was stopped, which ends its handoff or question (DEV-1467).
+			"AutomationPerson.swift",
 			// Reads the stored client to cap it in the sign-in's own profile.
 			"AutomationSignIn.swift",
 		]
