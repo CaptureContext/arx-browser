@@ -23871,62 +23871,62 @@
       }
     },
     "chat.browserToolsDetail": {
-      "comment": "Chat: shown until the profile's assistant may use its tabs. The path names the Settings tab and section as they are titled (settings.category.advanced, automation.title).",
+      "comment": "Chat: shown until the profile's assistant may use its tabs. The path names the Settings tab, page and row as they are titled (settings.category.agents, automation.clients, chat.assistantClientName without the profile).",
       "extractionState": "manual",
       "generatesSymbol": false,
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Erlaube ihm, die von dir angehängten Tabs zu lesen und in diesem Profil zu handeln. Es gelten dieselben Berechtigungsprüfungen wie für externe Agenten; ändere sie unter Einstellungen › Erweitert › Lokale Assistenten (MCP)."
+            "value": "Erlaube ihm, die von dir angehängten Tabs zu lesen und in diesem Profil zu handeln. Es gelten dieselben Berechtigungsprüfungen wie für externe Agenten; ändere sie unter Einstellungen › MCP › Clients › Arx-Assistent."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Allow it to read the tabs you attach and act in this profile. It gets the same permission checks as outside agents; change them in Settings › Advanced › Local assistants (MCP)."
+            "value": "Allow it to read the tabs you attach and act in this profile. It gets the same permission checks as outside agents; change them in Settings › MCP › Clients › Arx Assistant."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Permítele leer las pestañas que adjuntes y actuar en este perfil. Pasa las mismas comprobaciones de permisos que los agentes externos; cámbialas en Ajustes › Avanzado › Asistentes locales (MCP)."
+            "value": "Permítele leer las pestañas que adjuntes y actuar en este perfil. Pasa las mismas comprobaciones de permisos que los agentes externos; cámbialas en Ajustes › MCP › Clientes › Asistente de Arx."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Autorisez-le à lire les onglets que vous joignez et à agir dans ce profil. Il est soumis aux mêmes contrôles d’autorisation que les agents externes ; modifiez-les dans Réglages › Avancés › Assistants locaux (MCP)."
+            "value": "Autorisez-le à lire les onglets que vous joignez et à agir dans ce profil. Il est soumis aux mêmes contrôles d’autorisation que les agents externes ; modifiez-les dans Réglages › MCP › Clients › Assistant Arx."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "添付したタブの読み取りと、このプロファイルでの操作を許可します。外部のエージェントと同じ権限チェックが行われます。変更するには「設定」＞「詳細」＞「ローカルアシスタント（MCP）」を開きます。"
+            "value": "添付したタブの読み取りと、このプロファイルでの操作を許可します。外部のエージェントと同じ権限チェックが行われます。変更するには「設定」＞「MCP」＞「クライアント」＞「Arxアシスタント」を開きます。"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pozwól mu czytać załączone karty i działać w tym profilu. Obowiązują te same kontrole uprawnień co dla zewnętrznych agentów; zmienisz je w Ustawieniach › Zaawansowane › Lokalni asystenci (MCP)."
+            "value": "Pozwól mu czytać załączone karty i działać w tym profilu. Obowiązują te same kontrole uprawnień co dla zewnętrznych agentów; zmienisz je w Ustawieniach › MCP › Klienci › Asystent Arx."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Разрешите ему читать вкладки, которые Вы прикрепляете, и действовать в этом профиле. К нему применяются те же проверки разрешений, что и к внешним агентам; измените их в «Настройки › Дополнения › Локальные ассистенты (MCP)»."
+            "value": "Разрешите ему читать вкладки, которые Вы прикрепляете, и действовать в этом профиле. К нему применяются те же проверки разрешений, что и к внешним агентам; измените их в «Настройки › MCP › Клиенты › Ассистент Arx»."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Дозвольте йому читати вкладки, які ви додаєте, і діяти в цьому профілі. Діють ті самі перевірки дозволів, що й для зовнішніх агентів; змінити їх можна в «Параметри › Експертні › Локальні асистенти (MCP)»."
+            "value": "Дозвольте йому читати вкладки, які ви додаєте, і діяти в цьому профілі. Діють ті самі перевірки дозволів, що й для зовнішніх агентів; змінити їх можна в «Параметри › MCP › Клієнти › Асистент Arx»."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "允许它读取你添加的标签页，并在此用户场景中执行操作。它与外部智能体受到相同的权限检查；可在“设置”>“高级”>“本地助理（MCP）”中更改。"
+            "value": "允许它读取你添加的标签页，并在此用户场景中执行操作。它与外部智能体受到相同的权限检查；可在“设置”>“MCP”>“客户端”>“Arx 助理”中更改。"
           }
         }
       }
