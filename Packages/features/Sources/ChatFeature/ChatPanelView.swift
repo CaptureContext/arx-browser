@@ -97,26 +97,10 @@ public struct ChatPanelView: View {
 		}
 		.frame(maxWidth: .infinity, maxHeight: .infinity)
 
-		// The ground an empty page has, so the panel and an empty page beside it read as one
-		// surface: the window showing through, as far as the window material's Empty page says.
-		// As a sidebar it runs the window's full height, flush with its top, bottom and trailing
-		// edges, where the window's own corners round it, with the page's border on its leading
-		// edge only (DEV-1463). A chat tab sits in a page card, which draws that ground and the
-		// border itself.
-		.background {
-			if placement.kind != .tab {
-				BrowserEmptyPageGround()
-					.ignoresSafeArea()
-			}
-		}
-		.overlay(alignment: .leading) {
-			if placement.kind != .tab {
-				Rectangle()
-					.fill(BrowserTheme.pageBorder)
-					.frame(width: BrowserMetrics.PageCard.borderWidth)
-					.ignoresSafeArea()
-			}
-		}
+		// As a sidebar it has no ground or border of its own: the window shows through, as it
+		// does behind the left sidebar (Max, 6 Dec 2026). It runs the window's full height, flush
+		// with its top, bottom and trailing edges (DEV-1463). A chat tab sits in a page card,
+		// which draws its ground and border.
 		.task { store.send(.ui(.task)) }
 		.onKeyPress(.escape, phases: .down) { press in
 
