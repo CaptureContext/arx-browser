@@ -43,6 +43,9 @@ public enum AutomationTools {
 
 		case "browser_record": [.read, .recording]
 
+		// Names no tab, so reading isn't needed (DEV-1461).
+		case "browser_save_file": [.saveFiles]
+
 		case "browser_inspect", "browser_read", "browser_find", "browser_pdf": [.read, .pageContent]
 
 		case "browser_find_in_page": [.read, .pageContent, .interact]
@@ -103,7 +106,7 @@ public enum AutomationTools {
 			return [tool.adding(property: "returnSnapshot", returnSnapshotSchema)]
 		} + [readDefinition, findDefinition, findInPageDefinition, pdfDefinition, historyDefinition, linksDefinition,
 			batchDefinition, runDefinition, settingsDefinition, evaluateDefinition, logsDefinition, passwordSignInDefinition,
-			recordDefinition, handoffDefinition, askDefinition]
+			recordDefinition, handoffDefinition, askDefinition, saveFileDefinition]
 	}
 
 	private static var baseDefinitions: [Tool] {
@@ -616,6 +619,9 @@ public enum AutomationTools {
 
 		case "browser_record":
 			return try recordOperation(arguments)
+
+		case "browser_save_file":
+			return try saveFileOperation(arguments)
 
 		case "browser_find_in_page":
 			return .findInPage(try findInPageRequest(arguments))

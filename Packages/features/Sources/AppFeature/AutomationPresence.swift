@@ -16,6 +16,11 @@ public struct AgentPresence: Equatable, Sendable {
 	/// reads as one and the user has time to press Stop.
 	public static let linger: TimeInterval = 4
 
+	/// How long a client may go without acting on the tab before it no longer counts as in
+	/// control of it (DEV-1473). Agents think between tool calls, so the pill waits this long
+	/// before it fades, rather than `linger`.
+	public static let idleTimeout: TimeInterval = 120
+
 	/// The client the indicator names: the latest to act, or one still acting.
 	public var clientID: UUID
 
@@ -30,6 +35,10 @@ public struct AgentPresence: Equatable, Sendable {
 
 	/// The requests among `activeRequests` that record the tab (DEV-870).
 	public var recordingRequests: Set<UUID> = []
+
+	/// When the client stopped being in control of the tab before going idle: it disconnected
+	/// or the person took the tab over (DEV-1473).
+	public var controlEndedAt: Date?
 
 	public init(
 		clientID: UUID,
@@ -48,8 +57,28 @@ public struct AgentPresence: Equatable, Sendable {
 	/// A client records the tab now.
 	public var isRecording: Bool { !recordingRequests.isEmpty }
 
-	/// When the indicator hides, or nil while an operation is still running.
+	/// When the page's pill hides (DEV-1473). Nil while an operation runs. Between operations
+	/// the client stays in control, and the pill up with Stop, until it has gone `idleTimeout`
+	/// without acting; each operation moves that on. It goes `linger` after the client
+	/// disconnects or the person takes the tab over, and after Stop, offering Resume until then.
 	public var fadesAt: Date? {
+		if isActive { return nil }
+		if isStopped { return lastActed.addingTimeInterval(Self.linger) }
+		if let controlEndedAt { return controlEndedAt.addingTimeInterval(Self.linger) }
+		return lastActed.addingTimeInterval(Self.idleTimeout)
+	}
+
+	/// The client is in control of the tab: from its first action until it goes idle past
+	/// `idleTimeout`, disconnects, is stopped or the person takes the tab over (DEV-1473).
+	public func isInControl(at date: Date) -> Bool {
+		if isActive { return true }
+		guard !isStopped, controlEndedAt == nil else { return false }
+		return date < lastActed.addingTimeInterval(Self.idleTimeout)
+	}
+
+	/// When the sidebar's acting badge and the Agents list's driven mark hide, or nil while an
+	/// operation is still running. They follow the operations themselves, not control.
+	public var actingFadesAt: Date? {
 		isActive ? nil : lastActed.addingTimeInterval(Self.linger)
 	}
 
@@ -80,7 +109,7 @@ extension AutomationOperation {
 		case let .script(request): request.targetID
 		case let .passwordSignIn(request): request.targetID
 		case let .command(command): command.action.targetKind == .tab ? command.targetID : nil
-		case .inventory, .capture, .record, .inspect, .wait, .signIn, .batch, .data, .link, .load, .pdf, .settings, .logs, .person: nil
+		case .inventory, .capture, .record, .inspect, .wait, .signIn, .batch, .data, .link, .load, .pdf, .settings, .logs, .person, .saveFile: nil
 		}
 		return id.map(BrowserCore.Tab.ID.init(rawValue:))
 	}
@@ -113,9 +142,9 @@ extension AppFeature.State {
 			automationTab(tabID) != nil
 		else { return }
 
-		// Entries that faded long ago go, so the map holds only recent tabs.
+		// Entries that faded long ago go, so the map holds only recent tabs and those in control.
 		automation.presence = automation.presence.filter { _, presence in
-			presence.isActive || now.timeIntervalSince(presence.lastActed) < 60
+			presence.isInControl(at: now) || now.timeIntervalSince(presence.lastActed) < 60
 		}
 		var presence = automation.presence[tabID] ?? .init(clientID: pending.request.clientID, lastActed: now)
 		presence.clientID = pending.request.clientID
@@ -123,11 +152,13 @@ extension AppFeature.State {
 		if case .record = pending.request.operation { presence.recordingRequests.insert(requestID) }
 		presence.lastActed = now
 		presence.isStopped = false
+		presence.controlEndedAt = nil
 		automation.presence[tabID] = presence
 		agentUsedTab(tabID)
 	}
 
-	/// Ends the request's part in its tab's indicator, which then lingers for `AgentPresence.linger`.
+	/// Ends the request's part in its tab's indicator. The pill stays while the client is in
+	/// control; the sidebar's badge lingers for `AgentPresence.linger`.
 	internal mutating func endAgentPresence(
 		_ requestID: UUID,
 		now: Date?
@@ -168,6 +199,18 @@ extension AppFeature.State {
 		}
 	}
 
+	/// The client is no longer in control of these tabs (DEV-1473): their pills fade after
+	/// `AgentPresence.linger`. A tab another client still acts on keeps its indicator.
+	internal mutating func endAgentControl(
+		where matches: (BrowserCore.Tab.ID, AgentPresence) -> Bool,
+		now: Date
+	) {
+		for (tabID, presence) in automation.presence
+		where !presence.isActive && presence.isInControl(at: now) && matches(tabID, presence) {
+			automation.presence[tabID]?.controlEndedAt = now
+		}
+	}
+
 	/// The indicator a page shows, with the client's name, or nil when none acts on it.
 	public func agentPresence(
 		on tabID: BrowserCore.Tab.ID
@@ -190,7 +233,7 @@ extension AppFeature.State {
 			// A tab an agent opened says so again once the acting badge fades (DEV-1022).
 			badges[tabID] = .init(
 				name: client.name,
-				fadesAt: presence.fadesAt,
+				fadesAt: presence.actingFadesAt,
 				openedBy: openerName(of: tabID),
 				isRecording: presence.isRecording
 			)

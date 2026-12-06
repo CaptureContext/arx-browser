@@ -223,6 +223,29 @@ internal struct AutomationApprovalView: View {
 					Text(localized: .appUI.automation.findInPageWarning)
 						.font(.callout)
 
+				} else if case let .saveFile(request) = pending.request.operation {
+					// The person sees where the file goes and what's in it, as the binding covers.
+					Text(localized: .appUI.automation.saveFile)
+					LabeledContent(String.localized(.appUI.automation.saveFileName), value: request.fileName)
+						.lineLimit(2)
+					LabeledContent(String.localized(.appUI.automation.saveFileFolder), value: request.folder.title)
+					switch request.content {
+					case let .text(text):
+						ScrollView {
+							Text(verbatim: String(text.prefix(4_000)))
+								.font(.system(.caption, design: .monospaced))
+								.textSelection(.enabled)
+								.frame(maxWidth: .infinity, alignment: .leading)
+						}
+						.frame(maxHeight: 180)
+
+					case .conversation:
+						Text(localized: .appUI.automation.saveFileConversation)
+							.font(.callout)
+					}
+					Text(localized: request.ifExists == .replace ? .appUI.automation.saveFileReplaceWarning : .appUI.automation.saveFileWarning)
+						.font(.callout)
+
 				} else if case let .batch(plan) = pending.request.operation {
 					Text(localized: .appUI.automation.batch(plan.steps.count))
 					ForEach(Array(plan.steps.enumerated()), id: \.offset) { index, step in
@@ -362,6 +385,7 @@ internal struct AutomationApprovalView: View {
 		case .settings: String.localized(.appUI.automation.settingsChange)
 		case .script: String.localized(.appUI.automation.runScript)
 		case .passwordSignIn: String.localized(.appUI.automation.passwordSignIn)
+		case .saveFile: String.localized(.appUI.automation.saveFile)
 		case .inventory, .inspect, .wait, .capture, .record, .signIn, .batch, .data, .link, .load, .pdf, .logs, .person:
 			String.localized(.appUI.automation.batchRead)
 		}
@@ -385,6 +409,7 @@ internal struct AutomationApprovalView: View {
 		case let .script(request): targetName(request.targetID)
 		case let .logs(request): targetName(request.targetID)
 		case let .passwordSignIn(request): targetName(request.targetID)
+		case let .saveFile(request): request.fileName
 		case .inventory, .signIn, .batch, .data, .link, .settings, .person: ""
 		}
 	}

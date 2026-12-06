@@ -278,6 +278,7 @@ extension AutomationOperation {
 		case .script: String.localized(.appUI.automation.runScript)
 		case .passwordSignIn: String.localized(.appUI.automation.passwordSignIn)
 		case let .batch(plan): String.localized(.appUI.automation.batch(plan.steps.count))
+		case .saveFile: String.localized(.appUI.automation.saveFile)
 		case .inventory, .inspect, .wait, .capture, .record, .signIn, .data, .link, .load, .pdf, .logs, .person:
 			String.localized(.appUI.automation.approval)
 		}

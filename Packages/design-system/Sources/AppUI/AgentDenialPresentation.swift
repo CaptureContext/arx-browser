@@ -56,6 +56,7 @@ public enum AgentDenialText {
 		case .history: String.localized(.appUI.automation.history)
 		case .downloads: String.localized(.appUI.automation.downloads)
 		case .files: String.localized(.appUI.automation.files)
+		case .saveFiles: String.localized(.appUI.automation.saveFiles)
 		case .devtools: String.localized(.appUI.automation.devtools)
 		case .networkDetails: String.localized(.appUI.automation.networkDetails)
 		case .script: String.localized(.appUI.automation.script)

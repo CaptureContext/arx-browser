@@ -181,6 +181,9 @@ internal struct AutomationPerson {
 				if state.automation.agentTabs[tabID]?.clientID == record.clientID {
 					state.automation.agentTabs[tabID] = nil
 				}
+
+				// The agent is no longer in control of the page, so its pill fades (DEV-1473).
+				state.endAgentControl(where: { id, _ in id == tabID }, now: now)
 				return end(id, .tookOver, state: &state)
 			}
 

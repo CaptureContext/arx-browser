@@ -241,6 +241,8 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 				client.credentialDigest.allSatisfy({ $0.isHexDigit }),
 				client.scopes.count <= 128
 			else { throw AutomationFailure.invalidRequest }
+
+			try client.fileSaving.validate()
 		}
 	}
 }
@@ -279,6 +281,9 @@ public struct AutomationClient: Codable, Equatable, Identifiable, Sendable {
 	/// grants still decide which profiles it works in.
 	public var backgroundOnly: Bool
 
+	/// Where and how the client may save files once it holds `saveFiles` (DEV-1461).
+	public var fileSaving: AutomationFileSaving
+
 	public init(
 		id: UUID,
 		name: String,
@@ -292,7 +297,8 @@ public struct AutomationClient: Codable, Equatable, Identifiable, Sendable {
 		isPaused: Bool = false,
 		followsPresets: Bool = false,
 		reachesAllProfiles: Bool = false,
-		backgroundOnly: Bool = false
+		backgroundOnly: Bool = false,
+		fileSaving: AutomationFileSaving = .default
 	) {
 		self.id = id
 		self.name = name
@@ -307,6 +313,7 @@ public struct AutomationClient: Codable, Equatable, Identifiable, Sendable {
 		self.followsPresets = followsPresets
 		self.reachesAllProfiles = reachesAllProfiles
 		self.backgroundOnly = backgroundOnly
+		self.fileSaving = fileSaving
 	}
 
 	public init(
@@ -376,7 +383,8 @@ public struct AutomationClient: Codable, Equatable, Identifiable, Sendable {
 			isPaused: try values.decodeIfPresent(Bool.self, forKey: .isPaused) ?? false,
 			followsPresets: try values.decodeIfPresent(Bool.self, forKey: .followsPresets) ?? false,
 			reachesAllProfiles: try values.decodeIfPresent(Bool.self, forKey: .reachesAllProfiles) ?? false,
-			backgroundOnly: try values.decodeIfPresent(Bool.self, forKey: .backgroundOnly) ?? false
+			backgroundOnly: try values.decodeIfPresent(Bool.self, forKey: .backgroundOnly) ?? false,
+			fileSaving: try values.decodeIfPresent(AutomationFileSaving.self, forKey: .fileSaving) ?? .default
 		)
 	}
 
@@ -401,6 +409,9 @@ public struct AutomationClient: Codable, Equatable, Identifiable, Sendable {
 
 		// Written only when limited, so every other saved grant stays as it was (DEV-868).
 		if backgroundOnly { try values.encode(backgroundOnly, forKey: .backgroundOnly) }
+
+		// Written only once the person changed it, so every other saved grant stays as it was (DEV-1461).
+		if fileSaving != .default { try values.encode(fileSaving, forKey: .fileSaving) }
 	}
 
 	public var allowsRead: Bool {
@@ -417,6 +428,12 @@ public struct AutomationClient: Codable, Equatable, Identifiable, Sendable {
 	public var allowsRecording: Bool {
 		get { capabilities.contains(.recording) }
 		set { set(.recording, newValue) }
+	}
+
+	/// DEV-1461.
+	public var allowsSavingFiles: Bool {
+		get { capabilities.contains(.saveFiles) }
+		set { set(.saveFiles, newValue) }
 	}
 
 	public var allowsPageContent: Bool {
@@ -486,6 +503,7 @@ public struct AutomationClient: Codable, Equatable, Identifiable, Sendable {
 	private enum CodingKeys: String, CodingKey {
 		case id, name, credentialDigest, scopes, capabilities, approvalPolicy, allowsFocusedTab
 		case mutationGrantUntil, grantRevision, isPaused, followsPresets, reachesAllProfiles, backgroundOnly
+		case fileSaving
 	}
 
 	private enum LegacyCodingKeys: String, CodingKey {
@@ -875,6 +893,9 @@ public enum AutomationOperation: Codable, Equatable, Sendable {
 
 	/// Records a tab to an MP4 (DEV-870).
 	case record(AutomationRecordingRequest)
+
+	/// Writes a text file to a folder the person allows (DEV-1461).
+	case saveFile(AutomationSaveFileRequest)
 	case inspect(AutomationInspectionRequest)
 	case click(AutomationClickRequest)
 	case wait(AutomationWaitRequest)
@@ -1161,6 +1182,7 @@ public enum AutomationResult: Codable, Equatable, Sendable {
 	case command(AutomationCommandResult)
 	case capture(AutomationCaptureResult)
 	case recording(AutomationRecordingResult)
+	case savedFile(AutomationSavedFile)
 	case inspection(AutomationInspectionResult)
 	case click(AutomationClickResult)
 	case wait(AutomationWaitResult)
@@ -1273,6 +1295,13 @@ public enum AutomationFailure: String, Error, Codable, Equatable, Sendable {
 	/// The tab is in the other target from the one the request named, or the action doesn't
 	/// apply there: a background tab can't be pinned, selected or moved between spaces (DEV-868).
 	case wrongTarget
+
+	/// browser_save_file: the folder has a file with that name, and the call asked to fail, or to
+	/// replace it when the person doesn't allow replacing (DEV-1461).
+	case fileExists
+
+	/// browser_save_file: the person doesn't allow saving to that folder (DEV-1461).
+	case folderNotAllowed
 }
 
 public struct AutomationActivity: Equatable, Identifiable, Sendable {

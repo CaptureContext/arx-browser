@@ -803,6 +803,22 @@ extension AppFeature.State {
 			// operation outcome metadata, never stale or newly navigated page content.
 			return nil
 
+		case let (.saveFile(request), .savedFile(file)):
+			// The file is written: the reply only says where, if the client may still save there.
+			guard
+				client.allowsSavingFiles,
+				client.fileSaving.allows(request.folder),
+				file.folder == request.folder,
+				(file.path as NSString).lastPathComponent.hasSuffix("." + (request.fileName as NSString).pathExtension)
+			else { return .denied }
+
+			do {
+				try file.validate()
+				return nil
+			} catch {
+				return error as? AutomationFailure ?? .invalidRequest
+			}
+
 		case let (.record(record), .recording(response)):
 			// A recording runs for seconds, so the page's revision moved on, and the tab may have
 			// closed (`pageClosed`); one still open is still the grant's, in the same profile.
@@ -1113,6 +1129,11 @@ extension AppFeature.State {
 		}
 		if case let .signIn(request) = pending.request.operation {
 			return automationSignInValidation(request, client: client, snapshots: snapshots)
+		}
+
+		// Names no tab or window, so the workspace needn't be settled (DEV-1461).
+		if case let .saveFile(request) = pending.request.operation {
+			return automationSaveFileValidation(request, client: client)
 		}
 
 		// Window edits publish asynchronously. Do not authorize against a stale canonical copy.

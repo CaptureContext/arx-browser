@@ -441,6 +441,41 @@ internal struct ArxScrollEdgeTests {
 		}
 	}
 
+	/// The progressive edge under a floating footer blurs only what scrolls under it, never the
+	/// footer itself (DEV-1472): the chat's composer is drawn above the edge, sharp, as a header
+	/// bar is drawn above the top one. Read from the view tree, as the blur isn't drawn offscreen:
+	/// the composer's view comes after the bottom edge's blur, so it draws over it.
+	@Test
+	@MainActor
+	internal func floatingFooterIsDrawnAboveItsProgressiveEdge() throws {
+		let view = ScrollView {
+			Self.rows
+		}
+		.arxScrollBar(background: nil) {
+			Text(verbatim: "Bar").frame(maxWidth: .infinity).frame(height: 52)
+		} footer: {
+			FooterMarker().frame(maxWidth: .infinity).frame(height: 80)
+		}
+		let (window, _) = try Self.host(view, scrolled: true, settingsWindow: true, options: .init())
+		defer { window.close() }
+
+		let content = try #require(window.contentView)
+		let drawingOrder = Self.views(in: content)
+		let footer = try #require(drawingOrder.firstIndex { $0 is FooterMarker.MarkerView })
+		let blurs = drawingOrder.indices.filter { drawingOrder[$0] is ArxVariableBlur.BlurView }
+
+		// The bottom edge is the blur nearest the window's bottom: the footer's height, across the
+		// scroll view's width, drawn before the footer.
+		let bottom = try #require(blurs.max {
+			Self.minY(of: drawingOrder[$0]) > Self.minY(of: drawingOrder[$1])
+		})
+		let edge = drawingOrder[bottom].convert(drawingOrder[bottom].bounds, to: nil)
+		#expect(edge.minY < 1)
+		#expect(abs(edge.height - 80) < 1)
+		#expect(edge.width == 300)
+		#expect(bottom < footer)
+	}
+
 	/// The progressive edge also runs from the bottom, over a footer (DEV-826): its mask is
 	/// opaque at the bottom and eases out going up, and a ramp in points becomes the share of the
 	/// height at full strength.
@@ -575,7 +610,31 @@ internal struct ArxScrollEdgeTests {
 		return view.subviews.lazy.compactMap(hider(in:)).first
 	}
 
+	/// Every view under `view`, back to front: a view draws over the ones before it.
+	@MainActor
+	private static func views(in view: NSView) -> [NSView] {
+		[view] + view.subviews.flatMap(views(in:))
+	}
+
+	/// The view's lower edge in its window, from the window's bottom.
+	@MainActor
+	private static func minY(of view: NSView) -> CGFloat {
+		view.convert(view.bounds, to: nil).minY
+	}
+
 	private static func layers(in layer: CALayer) -> [CALayer] {
 		[layer] + (layer.sublayers ?? []).flatMap(layers(in:))
 	}
+}
+
+/// A view of its own in the footer, to find where it's drawn.
+private struct FooterMarker: NSViewRepresentable {
+	internal final class MarkerView: NSView {}
+
+	internal func makeNSView(context: Context) -> MarkerView { MarkerView() }
+
+	internal func updateNSView(
+		_ view: MarkerView,
+		context: Context
+	) {}
 }

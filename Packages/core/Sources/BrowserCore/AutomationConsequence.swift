@@ -71,7 +71,7 @@ extension AutomationConsequence {
 			return scripting(request.script).map { $0.on(host) }
 
 		case .inventory, .wait, .command, .capture, .record, .inspect, .scroll, .signIn, .batch, .data, .link, .load,
-			.pdf, .findInPage, .dialog, .media, .settings, .logs, .passwordSignIn, .person:
+			.pdf, .findInPage, .dialog, .media, .settings, .logs, .passwordSignIn, .person, .saveFile:
 			return nil
 		}
 	}
