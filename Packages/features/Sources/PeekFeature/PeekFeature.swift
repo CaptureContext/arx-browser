@@ -53,6 +53,10 @@ public struct PeekFeature {
 		/// Where the link was clicked, in screen coordinates; nil for keyboard, menu, and routing.
 		public let origin: CGPoint?
 
+		/// A Peek of one of the window's open tabs can move that tab into Little Arx, as dragging
+		/// it out of the window does (5 Dec). The parent sets it.
+		public var canMoveTabToLittleArx: Bool
+
 		public init(
 			id: UUID,
 			source: Source,
@@ -77,6 +81,7 @@ public struct PeekFeature {
 			self.error = error
 			self.replacementURL = replacementURL
 			self.orphanCloseRequested = orphanCloseRequested
+			self.canMoveTabToLittleArx = false
 			self.isHidden = false
 			self.handsOver = false
 			self.isExpanded = false
@@ -233,7 +238,7 @@ public struct PeekFeature {
 		Pullback(\.ui.promote) { state, destination in
 			guard
 				state.phase == .idle,
-				state.isTemporary || destination == .tab
+				state.isTemporary || destination == .tab || state.canMoveTabToLittleArx
 			else { return .none }
 			state.phase = .promoting
 			state.error = nil

@@ -101,78 +101,162 @@ extension RoutingDestination.Scope {
 	}
 }
 
-/// Where a route opens: the most recent space, Ask for a Destination, or for each profile its most
-/// recent space or one of its spaces.
-public struct RoutingSpaceMenu: View {
+/// Where a route opens, window first: a main window or Little Arx. A main window then takes a
+/// space, the most recent one or Ask for a Destination; Little Arx takes a profile, or the most
+/// recent one, and then one of its spaces, its most recent space or Ask for a Destination.
+///
+/// Each choice is Arx's dropdown, one flat list: a system menu nesting spaces under profiles
+/// inside a route's row let only its first item be chosen (5 Dec).
+public struct RoutingDestinationPicker: View {
 	public let organization: BrowserOrganization
-	public let scope: RoutingDestination.Scope
-	public let onSelect: (RoutingDestination.Scope) -> Void
+	public let destination: RoutingDestination
+	public let onSelect: (RoutingDestination) -> Void
 
 	public init(
 		organization: BrowserOrganization,
-		scope: RoutingDestination.Scope,
-		onSelect: @escaping (RoutingDestination.Scope) -> Void
+		destination: RoutingDestination,
+		onSelect: @escaping (RoutingDestination) -> Void
 	) {
 		self.organization = organization
-		self.scope = scope
+		self.destination = destination
 		self.onSelect = onSelect
 	}
 
 	public var body: some View {
-		Menu {
-			Button(String.localized(.appUI.routing.currentSpace)) { onSelect(.currentSpace) }
-			Button(String.localized(.appUI.routing.askEveryTime)) { onSelect(.ask) }
-			Divider()
-			ForEach(organization.profiles) { profile in
-				Menu(profile.name) {
-					Button(String.localized(.appUI.routing.currentSpace)) { onSelect(.profile(profile.id)) }
-					Divider()
-					ForEach(organization.spaces.filter { $0.profileID == profile.id }) { space in
-						Button(space.name) { onSelect(.space(space.id)) }
-					}
-				}
+		let choices = RoutingDestinationChoices(organization: organization, destination: destination)
+		HStack(spacing: 8) {
+			ArxDropdown(
+				String.localized(.appUI.routing.openIn),
+				selection: Binding(get: { destination.mode }, set: { onSelect(choices.window($0)) }),
+				options: RoutingWindowMode.allCases.map { .init(id: $0, title: $0.routingTitle, symbol: $0.routingSymbol) }
+			)
+			.fixedSize()
+			if destination.mode == .littleArx {
+				ArxDropdown(
+					String.localized(.appUI.routing.profile),
+					selection: Binding(get: { choices.profile }, set: { onSelect(choices.profile($0)) }),
+					options: choices.profileOptions
+				)
+				.fixedSize()
 			}
-		} label: {
-			Label(scope.routingTitle(in: organization), systemImage: symbol)
-		}
-
-		// A system menu, since its profiles nest their spaces, drawn as an Arx button so it
-		// matches the dropdowns beside it.
-		.menuStyle(.button)
-		.buttonStyle(.arx)
-		.fixedSize()
-		.arxMenuHover()
-	}
-
-	private var symbol: String {
-		switch scope {
-		case .currentSpace, .profile: "clock.arrow.circlepath"
-		case .space: "square.stack"
-		case .ask: "questionmark.circle"
+			ArxDropdown(
+				String.localized(.appUI.routing.space),
+				selection: Binding(get: { choices.space }, set: { onSelect(choices.space($0)) }),
+				options: choices.spaceOptions
+			)
+			.fixedSize()
 		}
 	}
 }
 
-/// Whether a route opens in a main window or in Little Arx, as Arx's dropdown: it sits inside a
-/// rule's row, where a system pop-up looks out of place.
-public struct RoutingWindowPicker: View {
-	public let mode: RoutingWindowMode
-	public let onSelect: (RoutingWindowMode) -> Void
+extension RoutingWindowMode {
+	internal var routingSymbol: String {
+		switch self {
+		case .mainBrowser: "macwindow"
+		case .littleArx: "rectangle.inset.topright.filled"
+		}
+	}
+}
 
-	public init(
-		mode: RoutingWindowMode,
-		onSelect: @escaping (RoutingWindowMode) -> Void
-	) {
-		self.mode = mode
-		self.onSelect = onSelect
+/// What `RoutingDestinationPicker` lists and what each choice makes of the destination.
+internal struct RoutingDestinationChoices {
+	internal enum Profile: Hashable {
+		case recent
+		case profile(BrowserCore.Profile.ID)
 	}
 
-	public var body: some View {
-		ArxDropdown(
-			String.localized(.appUI.routing.openIn),
-			selection: Binding(get: { mode }, set: { onSelect($0) }),
-			options: RoutingWindowMode.allCases.map { .init(id: $0, title: $0.routingTitle) }
-		)
-		.fixedSize()
+	internal enum Space: Hashable {
+		case recent
+		case ask
+
+		/// A profile's most recent space, kept for a main-window route saved with one.
+		case profileRecent(BrowserCore.Profile.ID)
+		case space(BrowserCore.Space.ID)
+	}
+
+	internal let organization: BrowserOrganization
+	internal let destination: RoutingDestination
+
+	/// The profile chosen: a space's own, or the one whose most recent space the route opens in.
+	internal var profile: Profile {
+		switch destination.scope {
+		case .currentSpace, .ask: .recent
+		case let .profile(id): .profile(id)
+		case let .space(id): organization.spaces[id: id].map { .profile($0.profileID) } ?? .recent
+		}
+	}
+
+	internal var space: Space {
+		switch destination.scope {
+		case .currentSpace: .recent
+		case .ask: .ask
+		case let .profile(id): destination.mode == .littleArx ? .recent : .profileRecent(id)
+		case let .space(id): .space(id)
+		}
+	}
+
+	internal var profileOptions: [ArxSuggestion<Profile>] {
+		[.init(id: .recent, title: String.localized(.appUI.routing.mostRecentProfile), symbol: "clock.arrow.circlepath")]
+		+ organization.profiles.enumerated().map { index, profile in
+			.init(id: .profile(profile.id), title: profile.name, symbol: "person.crop.circle", startsSection: index == 0)
+		}
+	}
+
+	/// Most Recent Space and Ask for a Destination, then the spaces: in Little Arx only the chosen
+	/// profile's; in a main window every space, named with its profile when there's more than one.
+	internal var spaceOptions: [ArxSuggestion<Space>] {
+		var options: [ArxSuggestion<Space>] = [
+			.init(id: .recent, title: String.localized(.appUI.routing.currentSpace), symbol: "clock.arrow.circlepath"),
+			.init(id: .ask, title: String.localized(.appUI.routing.askEveryTime), symbol: "questionmark.circle"),
+		]
+		if case let .profileRecent(id) = space {
+			options.append(.init(id: space, title: RoutingDestination.Scope.profile(id).routingTitle(in: organization), symbol: "clock.arrow.circlepath"))
+		}
+		let spaces: [BrowserCore.Space] = switch (destination.mode, profile) {
+		case let (.littleArx, .profile(id)): Array(organization.spaces.filter { $0.profileID == id })
+		default: Array(organization.spaces)
+		}
+		let named = destination.mode == .mainBrowser || profile == .recent
+		options += spaces.enumerated().map { index, space in
+			.init(
+				id: .space(space.id),
+				title: named ? RoutingDestination.Scope.space(space.id).routingTitle(in: organization) : space.name,
+				symbol: "square.stack",
+				startsSection: index == 0
+			)
+		}
+		return options
+	}
+
+	/// Another window keeps where the route opens.
+	internal func window(_ mode: RoutingWindowMode) -> RoutingDestination {
+		.init(scope: destination.scope, mode: mode)
+	}
+
+	/// A profile keeps the space when it's that profile's, else opens in its most recent space;
+	/// Most Recent Profile opens in the most recent space, and leaves Ask for a Destination as it is.
+	internal func profile(_ choice: Profile) -> RoutingDestination {
+		switch choice {
+		case .recent:
+			return destination.scope == .ask ? destination : .init(scope: .currentSpace, mode: destination.mode)
+
+		case let .profile(id):
+			if case let .space(spaceID) = destination.scope, organization.spaces[id: spaceID]?.profileID == id {
+				return destination
+			}
+			return .init(scope: .profile(id), mode: destination.mode)
+		}
+	}
+
+	/// Most Recent Space is the chosen profile's in Little Arx, any profile's in a main window.
+	internal func space(_ choice: Space) -> RoutingDestination {
+		let scope: RoutingDestination.Scope = switch choice {
+		case .recent:
+			if destination.mode == .littleArx, case let .profile(id) = profile { .profile(id) } else { .currentSpace }
+		case .ask: .ask
+		case let .profileRecent(id): .profile(id)
+		case let .space(id): .space(id)
+		}
+		return .init(scope: scope, mode: destination.mode)
 	}
 }

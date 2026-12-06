@@ -122,7 +122,12 @@ private struct SidebarHoverPanelAnchor: NSViewRepresentable {
 	}
 
 	internal func makeNSView(context: Context) -> NSView {
-		NSView()
+		let view = SidebarHoverPanelAnchorView()
+		view.windowChanged = { [weak coordinator = context.coordinator, weak view] in
+			guard let coordinator, let view else { return }
+			coordinator.anchorMoved(view)
+		}
+		return view
 	}
 
 	internal func updateNSView(
@@ -178,6 +183,7 @@ private final class SidebarHoverPanelPresenter: SidebarHoverPreviewPresentation 
 	private var alignment: SidebarHoverPanelAlignment = .center
 	private var margin: CGFloat = 0
 	private var observer: (any NSObjectProtocol)?
+	private var parentObserver: (any NSObjectProtocol)?
 	private var keyObservers: [any NSObjectProtocol] = []
 	private var keyMonitor: Any?
 
@@ -204,6 +210,10 @@ private final class SidebarHoverPanelPresenter: SidebarHoverPreviewPresentation 
 			return
 		}
 		guard !isTurnedAway, panel == nil, let parent = view.window else { return }
+
+		// Only over one of Arx's own windows: never over a copy of the row drawn elsewhere, as for
+		// a drag's image, whose window goes without a close and left the card on every Space.
+		guard parent.canBecomeKey, parent.isVisible else { return }
 
 		// The window shows one preview: any other goes now, before this one is ordered in.
 		let owner = SidebarHoverPreviewOwner.owner(for: parent)
@@ -234,6 +244,15 @@ private final class SidebarHoverPanelPresenter: SidebarHoverPreviewPresentation 
 		place()
 		parent.addChildWindow(panel, ordered: .above)
 		panel.orderFront(nil)
+
+		// The window it shows over closing takes it along.
+		parentObserver = NotificationCenter.default.addObserver(
+			forName: NSWindow.willCloseNotification,
+			object: parent,
+			queue: .main
+		) { [weak self] _ in
+			MainActor.assumeIsolated { self?.orphaned() }
+		}
 
 		// The card grows once its picture loads: keep it beside the row.
 		observer = NotificationCenter.default.addObserver(
@@ -275,11 +294,28 @@ private final class SidebarHoverPanelPresenter: SidebarHoverPreviewPresentation 
 		close()
 	}
 
+	/// The row left the window the panel shows over, as a tab torn off into Little Arx does: the
+	/// panel goes with it. Left open, it outlived its row and stayed on screen, on every Space,
+	/// until Arx quit (5 Dec).
+	internal func anchorMoved(_ view: NSView) {
+		guard let panel, view.window == nil || view.window !== panel.parent else { return }
+		orphaned()
+	}
+
+	/// Closes the panel its row can no longer close, and tells the row it's closed. Until the row
+	/// has heard, it doesn't open again, as over the window the row moved to.
+	private func orphaned() {
+		close()
+		turnAway()
+	}
+
 	private func close() {
 		owner?.release(self)
 		owner = nil
 		if let observer { NotificationCenter.default.removeObserver(observer) }
 		observer = nil
+		if let parentObserver { NotificationCenter.default.removeObserver(parentObserver) }
+		parentObserver = nil
 		keyObservers.forEach(NotificationCenter.default.removeObserver)
 		keyObservers = []
 		if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
@@ -476,5 +512,16 @@ internal enum SidebarHoverPanelPlacement {
 			x: min(max(row.minX, visible.minX + gap), visible.maxX - size.width - gap),
 			y: min(max(row.maxY + gap, visible.minY + gap), visible.maxY - size.height - gap)
 		)
+	}
+}
+
+/// The view a hover panel is placed beside, which says when it moves to another window or out of
+/// every window.
+private final class SidebarHoverPanelAnchorView: NSView {
+	var windowChanged: (() -> Void)?
+
+	override func viewDidMoveToWindow() {
+		super.viewDidMoveToWindow()
+		windowChanged?()
 	}
 }

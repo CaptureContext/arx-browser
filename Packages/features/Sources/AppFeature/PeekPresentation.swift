@@ -265,7 +265,7 @@ internal struct PeekPresentation {
 			case let .delegate(.promote(destination)):
 				guard
 					state.peekSourceIsAvailable(peek.source),
-					peek.isTemporary || destination == .tab
+					peek.isTemporary || destination == .tab || peek.canMoveTabToLittleArx
 				else { return failure(id, state: &state) }
 				let requestID = state.automation.hostTransitions[id]
 				return .run { [engine, tab = peek.tab] send in
@@ -413,7 +413,11 @@ internal struct PeekPresentation {
 		}
 
 		let id = uuid()
-		state.peeks.append(.init(id: id, source: request.source, tab: tab, isTemporary: isTemporary, origin: request.origin))
+		var peek = PeekFeature.State(id: id, source: request.source, tab: tab, isTemporary: isTemporary, origin: request.origin)
+		peek.canMoveTabToLittleArx = !isTemporary
+		&& request.source.host == .window
+		&& state.window(request.source.windowID)?.tabTearingOff(tab.id) != nil
+		state.peeks.append(peek)
 		state.focusedWindowID = request.source.windowID
 		if case .littleArx = request.source.host {
 			state.littleWindows[id: request.source.windowID]?.peekID = id
@@ -466,6 +470,19 @@ internal struct PeekPresentation {
 
 		if borrowedSessionIsMissing {
 			return failure(peek.id, state: &state)
+		}
+
+		// The Peek of one of the window's open tabs moves that tab into Little Arx, as dragging it
+		// out of the window does: the Peek goes first, since a tab a Peek shows can't leave.
+		if destination == .littleArx, !peek.isTemporary {
+			let windowID = peek.source.windowID
+			guard peek.canMoveTabToLittleArx, state.window(windowID)?.tabTearingOff(peek.tab.id) != nil
+			else { return failure(peek.id, state: &state) }
+			state.peeks.remove(id: peek.id)
+			state.releaseLittlePeek(peek)
+			state.peekReplacements[peek.id] = nil
+			state.completeAutomationHostTransition(peek.id, requestID: requestID)
+			return state.send(.transfer(.tearOff(peek.tab.id, nil)), to: windowID)
 		}
 
 		if destination == .littleArx {

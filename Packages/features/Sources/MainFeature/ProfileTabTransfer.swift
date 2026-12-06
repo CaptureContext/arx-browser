@@ -22,7 +22,9 @@ public enum TabTransferAction: Sendable {
 	case performTabMove(TabMoveRequest)
 
 	/// The app allowed the tab dropped outside every window to leave for Little Arx (DEV-793).
-	case tearOff(BrowserCore.Tab.ID, CGPoint)
+	/// Where it was dropped, or nil for a tab moved without a drag, as from a Peek: Little Arx
+	/// then opens where it usually does.
+	case tearOff(BrowserCore.Tab.ID, CGPoint?)
 
 	/// Move to Window or Open in New Window, after this window let the tabs go: they join the
 	/// other window's space, if it's another one, as they are, pinned or open, as one undo;

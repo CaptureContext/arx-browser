@@ -60,7 +60,7 @@ public struct LittleWindowHeader<
 	///     whatever the environment has.
 	///   - translation: Translation Available and its popover; `nil` keeps whatever the
 	///     environment has.
-	///   - keepOnTop: Little Arx's pin between the window's buttons and the URL bar; `nil` shows none.
+	///   - keepOnTop: Little Arx's pin right before the URL bar; `nil` shows none.
 	///   - dragArea: Fills the header behind its controls, and moves the window.
 	public init(
 		leading: Leading,
@@ -93,8 +93,10 @@ public struct LittleWindowHeader<
 	public var body: some View {
 		HStack(spacing: 6) {
 			leadingControl
-			pin
 			historyButtons
+
+			// Right beside the URL bar, whose field it shares the look of (5 Dec).
+			pin
 			URLBar(
 				url: url,
 				height: BrowserMetrics.LittleArx.addressHeight,
@@ -147,21 +149,11 @@ public struct LittleWindowHeader<
 	}
 
 	/// Keep Window on Top as a pin (Max, 4 December): pinned, Little Arx floats above other apps'
-	/// windows; unpinned, it's a regular window. Right after the window's buttons, before the URL bar.
+	/// windows; unpinned, it's a regular window. Right before the URL bar, after Back.
 	@ViewBuilder
 	private var pin: some View {
 		if case .windowControls = leading, let keepOnTop {
-			let title = String.localized(.appUI.menu.keepWindowOnTop)
-			Button(action: keepOnTop.toggle) {
-				Image(systemName: keepOnTop.isOn ? "pin.fill" : "pin.slash")
-					.font(.system(size: 12, weight: .semibold))
-					.contentTransition(.symbolEffect(.replace))
-			}
-			.buttonStyle(BrowserToolbarButtonStyle())
-			.help(title)
-			.accessibilityLabel(title)
-			.accessibilityAddTraits(keepOnTop.isOn ? [.isToggle, .isSelected] : .isToggle)
-			.accessibilityIdentifier("little-arx-keep-on-top")
+			LittleWindowPinButton(keepOnTop: keepOnTop)
 		}
 	}
 
@@ -274,6 +266,57 @@ public struct LittleWindowKeepOnTop {
 	) {
 		self.isOn = isOn
 		self.toggle = toggle
+	}
+}
+
+/// Little Arx's pin (Max, 5 December): a field of the URL bar's height and surface, holding the
+/// pin as the URL bar holds the profile picker. Pinned, the pin sits on the profile badge's pill;
+/// unpinned, the field stays and the pill goes.
+internal struct LittleWindowPinButton: View {
+	internal let keepOnTop: LittleWindowKeepOnTop
+
+	@SwiftUI.State
+	private var hovered: Bool = false
+
+	private static let height = BrowserMetrics.LittleArx.addressHeight
+	private static let inset = BrowserMetrics.URLBar.accessoryInset
+	private static let pillSize = BrowserMetrics.URLBar.accessoryHeight(forHeight: height)
+
+	internal var body: some View {
+		let title = String.localized(.appUI.menu.keepWindowOnTop)
+		Button(action: keepOnTop.toggle) {
+			Image(systemName: keepOnTop.isOn ? "pin.fill" : "pin.slash")
+				.font(.system(size: 12, weight: .semibold))
+				.contentTransition(.symbolEffect(.replace))
+				.foregroundStyle(BrowserTheme.text.opacity(hovered ? 0.9 : 0.62))
+				.frame(width: Self.pillSize, height: Self.pillSize)
+				.background(pillFill, in: RoundedRectangle(
+					cornerRadius: BrowserMetrics.URLBar.accessoryCornerRadius(forHeight: Self.height),
+					style: .continuous
+				))
+				.padding(Self.inset)
+				.modifier(SidebarControlSurface(
+					fill: SidebarControlFill.tint(hovered: hovered),
+					shape: RoundedRectangle(
+						cornerRadius: BrowserMetrics.URLBar.cornerRadius(forHeight: Self.height),
+						style: .continuous
+					)
+				))
+				.contentShape(.rect)
+		}
+		.buttonStyle(.plain)
+		.onHover { hovered = $0 }
+		.animation(.easeOut(duration: 0.12), value: hovered)
+		.animation(.easeOut(duration: 0.15), value: keepOnTop.isOn)
+		.help(title)
+		.accessibilityLabel(title)
+		.accessibilityAddTraits(keepOnTop.isOn ? [.isToggle, .isSelected] : .isToggle)
+		.accessibilityIdentifier("little-arx-keep-on-top")
+	}
+
+	/// The profile badge's pill while pinned; none while unpinned.
+	private var pillFill: Color {
+		keepOnTop.isOn ? .black.opacity(hovered ? 0.28 : 0.06) : .clear
 	}
 }
 

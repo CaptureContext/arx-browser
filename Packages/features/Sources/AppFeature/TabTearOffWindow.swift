@@ -109,11 +109,27 @@ internal final class TabTearOffController {
 		}
 		drag = .init(tabID: tabID, windowID: windowID, size: size)
 		drag?.tracking = Task { @MainActor [weak self] in
+			var release = DragReleaseWatch()
 			while !Task.isCancelled, let self, self.drag?.tabID == tabID {
 				self.follow(NSEvent.mouseLocation)
+
+				// Some drops never reach the row the drag came from, as the sidebar's own preview
+				// knows: the drag ends here once the button has been up a while, so the small
+				// window never stays behind following the pointer.
+				if release.update(isPressed: NSEvent.pressedMouseButtons & 1 != 0, at: .now) {
+					self.endUnreported(tabID)
+					return
+				}
 				try? await Task.sleep(for: .milliseconds(8))
 			}
 		}
+	}
+
+	/// A drag whose source never said it ended: dropped where the small window showed, outside
+	/// every Arx window, it opens there as a reported drop would; anywhere else nothing moves.
+	private func endUnreported(_ tabID: BrowserCore.Tab.ID) {
+		let point = NSEvent.mouseLocation
+		ended(tabID, at: ghost?.isShown == true ? point : nil)
 	}
 
 	private func follow(_ point: CGPoint) {
@@ -230,6 +246,31 @@ internal final class TabTearOffController {
 	}
 }
 
+/// Whether a drag is over although its source hasn't said so: the mouse button has been up for
+/// ``grace``, long enough for a late report to have come first.
+internal struct DragReleaseWatch {
+	internal static let grace: Duration = .milliseconds(250)
+
+	private var releasedAt: ContinuousClock.Instant?
+
+	internal init() {}
+
+	/// Whether the drag should end now, with the button `isPressed` at `now`.
+	internal mutating func update(
+		isPressed: Bool,
+		at now: ContinuousClock.Instant
+	) -> Bool {
+		guard !isPressed else {
+			releasedAt = nil
+			return false
+		}
+
+		let releasedAt = self.releasedAt ?? now
+		self.releasedAt = releasedAt
+		return releasedAt.duration(to: now) >= Self.grace
+	}
+}
+
 /// The small window that follows the pointer: a title strip and a picture of the page. It never
 /// takes clicks or the drop, so the drag goes on beneath it.
 @MainActor
@@ -318,7 +359,9 @@ internal final class TabTearOffGhost {
 		spring?.animate(to: frame, alpha: 1, with: .settle)
 	}
 
-	/// Folds away and closes.
+	/// Folds away and closes. It keeps itself until it has: nothing else holds it once the drag
+	/// is over, and freed mid-fade, its spring stopped with it and the window stayed on screen,
+	/// grown to the new window's size, until Arx quit (5 Dec).
 	internal func discard() {
 		isShown = false
 		let center = CGPoint(x: window.frame.midX, y: window.frame.midY)
@@ -329,12 +372,25 @@ internal final class TabTearOffGhost {
 		let target = model.isSettling
 		? window.frame
 		: seed(at: center)
-		spring.animate(to: target, alpha: 0, with: .collapse) { [weak self] in self?.close() }
+		spring.animate(to: target, alpha: 0, with: .collapse) { self.close() }
+
+		// A spring that never reports settling still closes the window.
+		Task { @MainActor in
+			try? await Task.sleep(for: Self.discardLimit)
+			self.close()
+		}
 	}
+
+	/// The longest the fold away takes before the window closes anyway.
+	internal static let discardLimit: Duration = .milliseconds(800)
+
+	/// The window, for tests that watch it go.
+	internal var windowForTesting: NSWindow { window }
 
 	private func close() {
 		spring?.stop()
 		spring = nil
+		guard window.isVisible else { return }
 		window.orderOut(nil)
 		window.close()
 	}
@@ -374,10 +430,14 @@ private struct TabTearOffGhostView: View {
 			ZStack {
 				Rectangle().fill(.background)
 				if let picture = model.picture {
-					Image(decorative: picture, scale: 1)
-						.resizable()
-						.aspectRatio(contentMode: .fill)
-						.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+					// Over a clear view, which takes the room left under the title: a filling image
+					// asks for its whole size, and pushed the title out of the window (5 Dec).
+					Color.clear
+						.overlay(alignment: .top) {
+							Image(decorative: picture, scale: 1)
+								.resizable()
+								.aspectRatio(contentMode: .fill)
+						}
 						.clipped()
 				} else {
 					Text(model.site)

@@ -52,14 +52,14 @@ public struct PeekView: View {
 				store.send(.ui(.promote(.tab)))
 			}
 			control(
-				store.isTemporary
+				store.isTemporary || store.canMoveTabToLittleArx
 				? String.localized(.appUI.peek.openLittle)
 				: String.localized(.appUI.peek.existingLittleUnavailable),
 				symbol: "macwindow"
 			) {
 				store.send(.ui(.promote(.littleArx)))
 			}
-			.disabled(!store.isTemporary)
+			.disabled(!store.isTemporary && !store.canMoveTabToLittleArx)
 			.accessibilityLabel(String.localized(.appUI.peek.openLittle))
 		}
 

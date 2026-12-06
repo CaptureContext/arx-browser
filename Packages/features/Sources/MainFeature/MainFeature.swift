@@ -590,7 +590,7 @@ public struct MainFeature {
 
 			/// A tab dropped outside every window asks to leave for Little Arx at this screen point
 			/// (DEV-793). The app answers with `tearOff` unless something else holds the tab.
-			case requestTearOff(BrowserCore.Tab.ID, at: CGPoint)
+			case requestTearOff(BrowserCore.Tab.ID, at: CGPoint?)
 
 			/// Delete from History (DEV-810): the app removes the entries from the profile's
 			/// history and every window's list. The Library's History page sends it too (DEV-817).
@@ -598,7 +598,7 @@ public struct MainFeature {
 
 			/// The tab left this window's space for a Little Arx window at this screen point
 			/// (DEV-793). Its page stays open for Little Arx to show.
-			case moveToLittleArx(BrowserCore.Tab, Space.ID, at: CGPoint)
+			case moveToLittleArx(BrowserCore.Tab, Space.ID, at: CGPoint?)
 
 			/// Move to Window: these tabs of this space go to that window, which shows the first.
 			/// Without a window, Open in New Window: a new window on the space shows it (DEV-883).

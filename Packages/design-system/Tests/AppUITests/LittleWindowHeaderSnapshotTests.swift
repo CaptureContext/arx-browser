@@ -105,6 +105,10 @@ internal struct LittleWindowHeaderSnapshotTests {
 		let headers = VStack(alignment: .leading, spacing: 12) {
 			Text(verbatim: "Little Arx").font(.caption).foregroundStyle(.secondary)
 			Self.window(Self.littleArx)
+			Text(verbatim: "Little Arx, pinned on top").font(.caption).foregroundStyle(.secondary)
+			Self.window(Self.littleArx(profile: "Personal", keepOnTop: true))
+			Text(verbatim: "Little Arx, not on top").font(.caption).foregroundStyle(.secondary)
+			Self.window(Self.littleArx(profile: "Personal", keepOnTop: false))
 			Text(verbatim: "Page PiP").font(.caption).foregroundStyle(.secondary)
 			Self.window(Self.pagePicture)
 			Text(verbatim: "Little Arx, reading, with a translation").font(.caption).foregroundStyle(.secondary)
@@ -119,9 +123,13 @@ internal struct LittleWindowHeaderSnapshotTests {
 	/// doesn't have), the profile picker and "Open in".
 	private static var littleArx: some View { littleArx(profile: "Personal") }
 
-	private static func littleArx(profile: String) -> some View {
+	private static func littleArx(
+		profile: String,
+		keepOnTop: Bool? = nil
+	) -> some View {
 		LittleWindowHeader(
 			leading: .windowControls,
+			keepOnTop: keepOnTop.map { LittleWindowKeepOnTop(isOn: $0, toggle: {}) },
 			url: url,
 			isLoading: false,
 			history: .back({}),

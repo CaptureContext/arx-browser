@@ -1,3 +1,4 @@
+import AppKit
 import AgentClient
 import BrowserCore
 import BrowserEngineClient
@@ -52,6 +53,58 @@ internal struct TabTearOffTests {
 		#expect(store.main.sidebar.undo.isEmpty)
 		expectNoDifference(closed, [])
 		#expect(released.contains(tab.id))
+	}
+
+	/// A Peek of one of the window's open tabs moves that tab into Little Arx, as dragging it out
+	/// does (5 Dec): the Peek goes, the tab leaves its space with its page open, and Little Arx
+	/// opens where it usually does, since nothing was dropped anywhere.
+	@Test
+	internal func aPeekOfAnOpenTabMovesItIntoLittleArx() async throws {
+		let state = fixture()
+		let tab = state.workspace.tabs[1]
+		var closed: [BrowserCore.Tab.ID] = []
+		let store = Store(initialState: state) { AppFeature() } withDependencies: {
+			$0.browserEngine.open = { _ in }
+			$0.browserEngine.close = { closed.append($0) }
+		}
+
+		await store.send(.peekPresentation(.ui(.peekTab(
+			tab.id,
+			sourceWindowID: state.main.id,
+			sourcePaneID: state.main.viewer.activePaneID
+		)))).finish()
+		let peek = try #require(store.peeks.first)
+		#expect(peek.canMoveTabToLittleArx)
+
+		await store.send(.peeks(.element(id: peek.id, action: .ui(.promote(.littleArx))))).finish()
+
+		let little = try #require(store.littleWindows.first)
+		expectNoDifference(little.tab, tab)
+		expectNoDifference(little.origin, nil)
+		#expect(store.peeks.isEmpty)
+		#expect(!store.workspace.tabs.ids.contains(tab.id))
+		#expect(!store.main.sidebar.organization.tabs.ids.contains(tab.id))
+		expectNoDifference(closed, [])
+	}
+
+	/// A pinned tab stays in its window: its Peek offers no Little Arx.
+	@Test
+	internal func aPeekOfAPinnedTabKeepsLittleArxOff() async throws {
+		var state = fixture()
+		let tab = state.workspace.tabs[1]
+		try state.workspace.move(.tab(tab.id.rawValue), to: .savedRoot, in: state.workspace.spaces[0].id)
+		state.main.sidebar.organization = state.workspace
+		let store = Store(initialState: state) { AppFeature() } withDependencies: {
+			$0.browserEngine.open = { _ in }
+		}
+
+		await store.send(.peekPresentation(.ui(.peekTab(
+			tab.id,
+			sourceWindowID: state.main.id,
+			sourcePaneID: state.main.viewer.activePaneID
+		)))).finish()
+		let peek = try #require(store.peeks.first)
+		#expect(!peek.canMoveTabToLittleArx)
 	}
 
 	/// The app smoke's tear-off phase closes the Little Arx it opened: the window goes, its page
@@ -623,5 +676,96 @@ internal struct TabTearOffTests {
 		))
 		state.main.viewer.item = .init(tab: organization.tabs[0])
 		return state
+	}
+}
+
+/// A tab dragged out whose drop never reaches its row ends anyway once the button is up, so the
+/// small window that follows the pointer doesn't stay on screen (5 Dec).
+internal struct DragReleaseWatchTests {
+	@Test
+	internal func aHeldButtonNeverEndsTheDrag() {
+		var watch = DragReleaseWatch()
+		let start = ContinuousClock.now
+		let result1 = watch.update(isPressed: true, at: start)
+		#expect(!result1)
+		let result2 = watch.update(isPressed: true, at: start.advanced(by: .seconds(5)))
+		#expect(!result2)
+	}
+
+	@Test
+	internal func aReleasedButtonEndsItAfterTheGrace() {
+		var watch = DragReleaseWatch()
+		let start = ContinuousClock.now
+		let result3 = watch.update(isPressed: false, at: start)
+		#expect(!result3)
+		let result4 = watch.update(isPressed: false, at: start.advanced(by: .milliseconds(100)))
+		#expect(!result4)
+		let result5 = watch.update(isPressed: false, at: start.advanced(by: DragReleaseWatch.grace))
+		#expect(result5)
+	}
+
+	@Test
+	internal func pressingAgainStartsTheGraceOver() {
+		var watch = DragReleaseWatch()
+		let start = ContinuousClock.now
+		_ = watch.update(isPressed: false, at: start)
+		let result6 = watch.update(isPressed: true, at: start.advanced(by: .milliseconds(200)))
+		#expect(!result6)
+		let result7 = watch.update(isPressed: false, at: start.advanced(by: .milliseconds(300)))
+		#expect(!result7)
+		let result8 = watch.update(isPressed: false, at: start.advanced(by: .milliseconds(550)))
+		#expect(result8)
+	}
+}
+
+/// The small window that grew into a dropped tab's new window fades and closes even though nothing
+/// holds it once the drag is over (5 Dec): freed mid-fade, it stayed on screen until Arx quit.
+@MainActor
+internal struct TabTearOffGhostTests {
+	/// A page's picture taller than the room under the title stays under it (5 Dec): filling the
+	/// window, it pushed the title out.
+	@Test
+	internal func thePicturesStayUnderTheTitle() async throws {
+		let ghost = TabTearOffGhost(title: "Page", site: "example.com", size: .init(width: 200, height: 130))
+		let context = try #require(CGContext(
+			data: nil, width: 800, height: 2_000, bitsPerComponent: 8, bytesPerRow: 0,
+			space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+		))
+		context.setFillColor(red: 1, green: 0, blue: 0, alpha: 1)
+		context.fill(CGRect(x: 0, y: 0, width: 800, height: 2_000))
+		ghost.picture = try #require(context.makeImage())
+		let view = try #require(ghost.windowForTesting.contentView)
+		view.frame = .init(x: 0, y: 0, width: 200, height: 130)
+		view.layoutSubtreeIfNeeded()
+		try await Task.sleep(for: .milliseconds(100))
+		view.layoutSubtreeIfNeeded()
+
+		let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+		view.cacheDisplay(in: view.bounds, to: bitmap)
+		let scale = CGFloat(bitmap.pixelsHigh) / view.bounds.height
+		func isRed(atPoint y: CGFloat) -> Bool {
+			let color = bitmap.colorAt(x: bitmap.pixelsWide / 2, y: Int(y * scale))?.usingColorSpace(.deviceRGB)
+			return (color?.redComponent ?? 0) > 0.8 && (color?.greenComponent ?? 1) < 0.4
+		}
+		#expect(!isRed(atPoint: 12), "the title strip is covered")
+		#expect(isRed(atPoint: 80), "the picture is missing")
+	}
+
+	@Test
+	internal func aSettledWindowClosesOnceDiscardedAndLetGo() async throws {
+		weak var window: NSWindow?
+		do {
+			let ghost = TabTearOffGhost(title: "Page", site: "example.com", size: .init(width: 120, height: 80))
+			window = ghost.windowForTesting
+			ghost.windowForTesting.alphaValue = 0
+			ghost.show(at: .init(x: -4_000, y: -4_000))
+			try await Task.sleep(for: .milliseconds(100))
+			ghost.settle(into: .init(x: -4_000, y: -4_000, width: 400, height: 300))
+			try await Task.sleep(for: .milliseconds(100))
+			#expect(window?.isVisible == true)
+			ghost.discard()
+		}
+		try await Task.sleep(for: TabTearOffGhost.discardLimit + .milliseconds(300))
+		#expect(window?.isVisible != true)
 	}
 }
