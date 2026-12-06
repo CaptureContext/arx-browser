@@ -435,16 +435,22 @@ extension SidebarItem {
 		/// The client records the tab (DEV-870).
 		public var isRecording: Bool
 
+		/// A request of the client's about the tab waits for the person's yes (DEV-1464). The row
+		/// shows a hand, which never fades while it waits.
+		public var needsYou: Bool
+
 		public init(
 			name: String,
 			fadesAt: Date? = nil,
 			openedBy: String? = nil,
-			isRecording: Bool = false
+			isRecording: Bool = false,
+			needsYou: Bool = false
 		) {
 			self.name = name
 			self.fadesAt = fadesAt
 			self.openedBy = openedBy
 			self.isRecording = isRecording
+			self.needsYou = needsYou
 		}
 
 		/// A tab its client opened and nothing acts on: only the opener shows.

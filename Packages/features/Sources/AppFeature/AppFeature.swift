@@ -959,6 +959,7 @@ public struct AppFeature {
 		.reportingPageActivityToSoundFeedback()
 		.publishingUnloadedTabs()
 		.filteringWindowTabs()
+		.escalatingWaitingApprovals()
 		.publishingAgentPresence()
 		.publishingUnreadBadges()
 		.reconfiguringGlobalShortcut()

@@ -652,8 +652,8 @@ internal struct BrowserAutomation {
 					state.automation.pending[id]?.batchAskedUser = nil
 					state.automation.pending[id]?.awaitingApproval = true
 
-					// Held back by launch onboarding, the approval shows once the window opens (DEV-838).
-					if state.openMainWindow() { state.focusedWindowID = state.main.id }
+					// In every window already; only with none open does one open (DEV-1464).
+					state.showWaitingApproval()
 					return waitForUser(id, kind: .approval, state: state)
 				}
 			}

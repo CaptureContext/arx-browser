@@ -270,8 +270,8 @@ extension BrowserAutomation {
 		}
 		state.automation.pending[requestID]?.awaitingApproval = true
 
-		// Held back by launch onboarding, the approval shows once the window opens (DEV-838).
-		if state.openMainWindow() { state.focusedWindowID = state.main.id }
+		// In every window already; only with none open does one open (DEV-1464).
+		state.showWaitingApproval()
 		return waitForUser(requestID, kind: .approval, state: state)
 	}
 
