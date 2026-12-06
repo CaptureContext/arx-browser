@@ -8,6 +8,12 @@ import uuid
 from mcp import ClientSession, StdioServerParameters, types
 from mcp.client.stdio import stdio_client
 
+
+def assert_error(result, code):
+    """An MCP error's kind and code, and since DEV-1465 the sentence that says what happened."""
+    assert (result.get("kind"), result.get("code")) == ("error", code), result
+    assert result.get("says"), result
+
 GRANT_CHANGE_TRIGGER = 77
 NAVIGATION_TRIGGER = 78
 REVOCATION_TRIGGER = 79
@@ -190,7 +196,7 @@ async def main():
                 reply = await client.call_tool(tool, arguments)
                 # The read-only host must deny the supported action after IPC delivery.
                 assert reply.isError
-                assert reply.structuredContent["result"] == {"kind": "error", "code": "denied"}
+                assert_error(reply.structuredContent["result"], "denied")
             command_schema = by_name["browser_tabs"].inputSchema["properties"]
             assert command_schema["route"]["type"] == "boolean"
             assert "closeTab" not in by_name["browser_folders"].inputSchema["properties"]["action"]["enum"]
@@ -200,14 +206,14 @@ async def main():
             })
             # Routing is resolved in Arx, so the helper forwards the opt-in and the read-only host denies it.
             assert routed.isError
-            assert routed.structuredContent["result"] == {"kind": "error", "code": "denied"}
+            assert_error(routed.structuredContent["result"], "denied")
             pressed = await client.call_tool("browser_keypress", {
                 "operationID": str(uuid.uuid4()), "targetID": item["id"],
                 "expectedRevision": item["revision"], "snapshotID": "snapshot", "reference": "opaque",
                 "key": "ArrowLeft",
             })
             assert pressed.isError
-            assert pressed.structuredContent["result"] == {"kind": "error", "code": "denied"}
+            assert_error(pressed.structuredContent["result"], "denied")
             assert "ArrowLeft" not in pressed.model_dump_json()
             scrolled = await client.call_tool("browser_scroll", {
                 "operationID": str(uuid.uuid4()), "targetID": item["id"],
@@ -215,14 +221,14 @@ async def main():
                 "axis": "vertical", "deltaCSSPixels": 120.5,
             })
             assert scrolled.isError
-            assert scrolled.structuredContent["result"] == {"kind": "error", "code": "denied"}
+            assert_error(scrolled.structuredContent["result"], "denied")
             dragged = await client.call_tool("browser_drag", {
                 "operationID": str(uuid.uuid4()), "targetID": item["id"],
                 "expectedRevision": item["revision"], "snapshotID": "snapshot",
                 "x": 11.25, "y": 22.5, "toReference": "opaque", "steps": 4,
             })
             assert dragged.isError
-            assert dragged.structuredContent["result"] == {"kind": "error", "code": "denied"}
+            assert_error(dragged.structuredContent["result"], "denied")
             assert "11.25" not in dragged.model_dump_json()
             typed = await client.call_tool("browser_type", {
                 "operationID": str(uuid.uuid4()), "targetID": item["id"],
@@ -230,14 +236,14 @@ async def main():
                 "text": "Private typed text",
             })
             assert typed.isError
-            assert typed.structuredContent["result"] == {"kind": "error", "code": "denied"}
+            assert_error(typed.structuredContent["result"], "denied")
             assert "Private typed text" not in typed.model_dump_json()
             sign_in = await client.call_tool("browser_sign_in", {
                 "operationID": str(uuid.uuid4()), "action": "begin", "targetID": item["id"],
                 "expectedRevision": item["revision"], "origin": "https://capturecontext.dev",
             })
             assert sign_in.isError
-            assert sign_in.structuredContent["result"] == {"kind": "error", "code": "denied"}
+            assert_error(sign_in.structuredContent["result"], "denied")
             background = await client.call_tool("browser_hosts", {
                 "operationID": str(uuid.uuid4()), "action": "openPeek", "targetID": item["id"],
                 "expectedRevision": item["revision"], "sourceTabID": item["id"],
@@ -245,7 +251,7 @@ async def main():
             })
             # Host openings are visible by nature; the helper refuses a background one explicitly.
             assert background.isError
-            assert background.structuredContent["result"] == {"kind": "error", "code": "unsupported"}
+            assert_error(background.structuredContent["result"], "unsupported")
             focused = await client.call_tool("browser_wait", {
                 "targetID": "focused", "expectedRevision": "focused", "condition": "loadingStopped",
             })
