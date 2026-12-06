@@ -191,6 +191,7 @@ internal actor AutomationGateway {
 		}
 		let deadline = ContinuousClock.now.advanced(by: policy.limit)
 		var wait = wait
+		policy.note.asked.withLock { $0 = wait }
 		while true {
 			await policy.progress("Waiting for the user to " + wait.question + ".")
 			let remaining = ContinuousClock.now.duration(to: deadline)
@@ -211,6 +212,7 @@ internal actor AutomationGateway {
 			case let .waitingForUser(next):
 				if !next.question.isEmpty { wait = next }
 				if let key { waiting[key]?.wait = wait }
+				policy.note.asked.withLock { $0 = wait }
 
 			default:
 				if let key { waiting[key] = nil }
@@ -286,6 +288,10 @@ internal actor AutomationGateway {
 
 		internal final class Note: Sendable {
 			internal let wait: Mutex<AutomationUserWait?> = .init(nil)
+
+			/// What Arx asked the person while the call waited, for its result to say they approved,
+			/// declined or didn't answer it (DEV-1465).
+			internal let asked: Mutex<AutomationUserWait?> = .init(nil)
 
 			/// Why the call's latest request was refused, when Arx said (DEV-1459).
 			internal let denial: Mutex<AutomationDenial?> = .init(nil)

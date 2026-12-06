@@ -599,7 +599,9 @@ internal final class AutomationRun: @unchecked Sendable {
 
 	private static func message(in structured: Value) -> String? {
 		guard case let .object(fields) = structured, case let .object(result)? = fields["result"] else { return nil }
-		return result["message"]?.stringValue
+		// What happened and the next step (DEV-1465), else an older shape's message.
+		guard let says = result["says"]?.stringValue else { return result["message"]?.stringValue }
+		return result["fix"]?.stringValue.map { says + " " + $0 } ?? says
 	}
 
 	/// What every script sees: `call`, a function per tool, `console`, `keep`.

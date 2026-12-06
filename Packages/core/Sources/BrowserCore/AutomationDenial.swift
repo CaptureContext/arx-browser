@@ -114,29 +114,49 @@ public struct AutomationDenial: Codable, Equatable, Hashable, Sendable {
 
 	/// One or two sentences for the agent, in English like every MCP text: what refused the call
 	/// and what the person can do about it.
-	public var message: String {
+	public var message: String { says + " " + fix }
+
+	/// What refused the call, naming who: the client's own access, a profile's preset, its reach,
+	/// or a rule (DEV-1465).
+	public var says: String {
 		let classes = missing.map(\.agentDescription).joined(separator: ", ")
-		let allow = " Arx shows the person this refusal with Allow once and Allow on this site; "
-		+ "ask them to allow it there, or to change it in Arx Settings."
 		switch source {
 		case .clientGrant:
 			let preset = preset.map { " (the \($0.agentName) preset)" } ?? ""
-			return "Your own access in Arx\(preset) doesn't include \(classes)." + allow
+			return "Your own access in Arx\(preset) doesn't include \(classes), so nothing was done."
 
 		case .profilePreset:
 			let named = profiles.isEmpty ? "this profile" : "the profile " + profiles.map { "“\($0)”" }.joined(separator: ", ")
 			let preset = preset.map { "The \($0.agentName) preset of " + named } ?? "The permission preset of " + named
-			return "\(preset) doesn't include \(classes). Your own access does, so another profile may allow it." + allow
+			return "\(preset) doesn't include \(classes), so nothing was done. Your own access does, so another "
+			+ "profile may allow it."
 
 		case .outOfReach:
-			return "You weren't given the profile, space or tab this acts in. Use browser_inventory to see what you "
-			+ "can reach; the person can add it under Settings › MCP › Clients."
+			return "You weren't given the profile, space or tab this acts in, so nothing was done."
 
 		case .grantChanged:
-			return "Your access changed while this call ran. Read browser_inventory again before retrying."
+			return "Your access changed while this call ran, so it was stopped."
 
 		case .rule:
-			return "A rule in Arx refused it, not your access classes. Don't retry the same call; tell the person what you tried."
+			return "A rule in Arx refused it, not your access classes; nothing was done."
+		}
+	}
+
+	/// The one next step.
+	public var fix: String {
+		switch source {
+		case .clientGrant, .profilePreset:
+			"Arx shows the person this refusal with Allow once and Allow on this site; tell them, and call again "
+			+ "once they allow it there or change it in Arx Settings."
+
+		case .outOfReach:
+			"Use browser_inventory to see what you can reach; the person can add it under Settings › MCP › Clients."
+
+		case .grantChanged:
+			"Read browser_inventory again before retrying."
+
+		case .rule:
+			"Don't retry the same call; tell the person what you tried."
 		}
 	}
 }

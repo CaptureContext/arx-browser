@@ -1220,69 +1220,6 @@ public enum AutomationFailure: String, Error, Codable, Equatable, Sendable {
 	/// The tab is in the other target from the one the request named, or the action doesn't
 	/// apply there: a background tab can't be pinned, selected or moved between spaces (DEV-868).
 	case wrongTarget
-
-	/// Guidance for failures a person can resolve in Arx itself.
-	public var message: String? {
-		switch self {
-		case .crossProfileTransferUnsupported:
-			"Only moveTab crosses profiles, by reopening the tab there. Pins, folders and Little Arx can't; "
-			+ "the user can move it to another profile in Arx."
-
-		case .routeUnresolved:
-			"Air Traffic Control has no usable destination for this URL. "
-			+ "Check the routing rules and fallback in Arx Settings, or open the tab in an explicit space."
-
-		case .noFileChooser:
-			"No file chooser is waiting on this page. Click the file input with browser_click (x/y, clickCount "
-			+ "or modifiers) first; a chooser opened right after that is held for about a minute."
-
-		case .fileUnavailable:
-			"Each upload path must be an existing, readable regular file, not a folder or a symbolic link."
-
-		case .protectedSetting:
-			"Security settings, developer mode and automation access can only be changed by the user in Arx Settings."
-
-		case .shortcutConflict:
-			"Another command or search shortcut already uses this. Read the section to see which; for keyboard "
-			+ "shortcuts pass replace:true to take it from the other command, as Settings' Replace does."
-
-		case .shortcutReserved:
-			"⌘A, ⌘C, ⌘X, ⌘V, ⌘Z, ⇧⌘Z, ⌘H, ⌥⌘H and ⌘M stay with macOS editing and window commands."
-
-		case .tooManySessions:
-			"Arx already has as many MCP sessions open as it allows (256, across all clients); every agent "
-			+ "session runs its own arx mcp helper. Ask the user to disconnect sessions they no longer use in "
-			+ "Arx under Settings › MCP › Clients, or to end agent sessions they've finished, then reconnect."
-
-		case .waitingForUser:
-			"Arx is still asking the user, and the request stays open for 15 minutes. Tell the user what Arx "
-			+ "asks, then call this tool again with exactly the same arguments, the same operationID included, "
-			+ "to get its result. A new operationID would be a second request."
-
-		case .developerModeRequired:
-			"Scripts and console and network logs need developer mode, which the user turns on in Arx Settings."
-
-		case .paused:
-			"The user stopped this assistant in Arx. Don't retry; ask them to resume it in Settings › "
-			+ "MCP › Clients when they want you to continue."
-
-		case .userTyping:
-			"The user is typing, so Arx didn't take keyboard focus. Try again without focus, or in a few "
-			+ "seconds; work in the background target to stay out of their way."
-
-		case .wrongTarget:
-			"The item is in the other target. Re-read browser_inventory: each tab's target is user or "
-			+ "background. Background tabs can navigate, reload, close and moveToUser; pinning, selecting and "
-			+ "moving between spaces are for the user's tabs."
-
-		case .installationUnavailable:
-			"This Arx can't install extensions from the Chrome Web Store, so installExtension isn't offered "
-			+ "(the extensions section's canInstall is false). Installed extensions can still be enabled or disabled."
-
-		default:
-			nil
-		}
-	}
 }
 
 public struct AutomationActivity: Equatable, Identifiable, Sendable {

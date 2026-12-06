@@ -260,8 +260,9 @@ internal struct AutomationRoutingSchemaTests {
 			return
 		}
 		expectNoDifference(result["code"], .string("crossProfileTransferUnsupported"))
-		expectNoDifference(result["message"], AutomationFailure.crossProfileTransferUnsupported.message.map(Value.string))
-		#expect(AutomationFailure.crossProfileTransferUnsupported.message?.contains("move it") == true)
+		expectNoDifference(result["says"], .string(AutomationFailure.crossProfileTransferUnsupported.says))
+		expectNoDifference(result["fix"], .string(AutomationFailure.crossProfileTransferUnsupported.fix))
+		#expect(AutomationFailure.crossProfileTransferUnsupported.fix.contains("move it"))
 
 		let plain = try BrowserMCPServer.toolResult(.failure(.denied))
 		guard
@@ -271,6 +272,15 @@ internal struct AutomationRoutingSchemaTests {
 			Issue.record("Missing error payload")
 			return
 		}
-		expectNoDifference(plainResult, ["kind": .string("error"), "code": .string("denied")])
+		// Without a reason from Arx, a refusal still says what happened and what to do next (DEV-1465).
+		expectNoDifference(
+			plainResult,
+			[
+				"kind": .string("error"),
+				"code": .string("denied"),
+				"says": .string(AutomationFailure.denied.says),
+				"fix": .string(AutomationFailure.denied.fix),
+			]
+		)
 	}
 }

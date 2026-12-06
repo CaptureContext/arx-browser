@@ -202,12 +202,27 @@ public enum BrowserMCPServer {
 		fields["untrustedData"] = .bool(true)
 		fields["result"] = try payload(result)
 
+		// A receipt's failure says what happened and what to do next, as a plain failure does (DEV-1465).
+		let isPlainFailure: Bool = if case .failure = result { true } else { false }
+		if !isPlainFailure, let failure = result.failure, case var .object(value)? = fields["result"] {
+			let (says, fix) = guidance(failure)
+			value["says"] = .string(says)
+			value["fix"] = .string(fix)
+			fields["result"] = .object(value)
+		}
+
 		// What refused it, and what the person can do (DEV-1459).
 		if
 			result.failure == .denied || result.failure == .deniedByProfile,
 			let denial = AutomationGateway.userWait?.note.denial.withLock({ $0 })
 		{
 			fields["denial"] = denialValue(denial)
+		}
+
+		// A call that waited for the person and then ran: they approved it (DEV-1465).
+		if result.failure == nil, !isFailure(result), let asked = AutomationGateway.userWait?.note.asked.withLock({ $0 }) {
+			fields["approved"] = .bool(true)
+			if !asked.question.isEmpty { fields["asked"] = .string(asked.question) }
 		}
 		if let focusedTab {
 			fields["focusedTab"] = .string(focusedTab.uuidString)
@@ -238,12 +253,38 @@ public enum BrowserMCPServer {
 		return response
 	}
 
+	/// What happened and the one next step, as this call knows them (DEV-1465): a refusal names
+	/// who refused it, and a call that waited quotes what the person declined or didn't answer.
+	internal static func guidance(_ error: AutomationFailure) -> (says: String, fix: String) {
+		let note = AutomationGateway.userWait?.note
+		switch error {
+		case .denied, .deniedByProfile:
+			if let denial = note?.denial.withLock({ $0 }) { return (denial.says, denial.fix) }
+
+		case .approvalDeclined:
+			if let asked = note?.asked.withLock({ $0 }), !asked.question.isEmpty {
+				return ("The user said no when Arx asked them to \(asked.question). Nothing was done.", error.fix)
+			}
+
+		case .timedOut:
+			if let asked = note?.asked.withLock({ $0 }), !asked.question.isEmpty {
+				return (
+					"Nobody answered when Arx asked the user to \(asked.question), and the request ended. Nothing was done.",
+					"Ask the user whether to try again; call again only if they say so."
+				)
+			}
+
+		default:
+			break
+		}
+		return (error.says, error.fix)
+	}
+
 	/// A refusal's reason as the tool result carries it beside `result`.
 	internal static func denialValue(_ denial: AutomationDenial) -> Value {
 		var value: [String: Value] = [
 			"source": .string(denial.source.rawValue),
 			"missing": .array(denial.missing.map { .string($0.rawValue) }),
-			"message": .string(denial.message),
 		]
 		if let preset = denial.preset { value["preset"] = .string(preset.rawValue) }
 		if !denial.profiles.isEmpty { value["profiles"] = .array(denial.profiles.map { .string($0) }) }
@@ -551,13 +592,12 @@ public enum BrowserMCPServer {
 			])
 
 		case let .failure(error):
-			guard let message = error.message
-			else { return .object(["kind": .string("error"), "code": .string(error.rawValue)]) }
-
+			let (says, fix) = guidance(error)
 			var value: [String: Value] = [
 				"kind": .string("error"),
 				"code": .string(error.rawValue),
-				"message": .string(message),
+				"says": .string(says),
+				"fix": .string(fix),
 			]
 
 			// What Arx asks, said the way its own prompt names the request (DEV-1024).

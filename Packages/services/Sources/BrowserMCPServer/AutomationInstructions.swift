@@ -7,8 +7,7 @@ extension AutomationTools {
 	tools their grant's classes cover (read, pageContent, screenshots, recording, interact, organize, \
 	browserAdmin, history, downloads, files, signIn; script and devtools need developer mode); \
 	notifications/tools/list_changed updates the list; browser_more_tools adds the rest by group. Profiles are sandboxes: other profiles and \
-	private windows don't exist for you; nothing crosses between them. A missing tool: the user grants it in Arx Settings > MCP > Clients. denied, \
-	deniedByProfile: tell them denial.message; retry once they allow it.
+	private windows don't exist for you; nothing crosses between them. A missing tool: the user grants it in Arx Settings > MCP > Clients.
 
 	Loop: browser_inventory gives each item an id and revision. Read cheaply: browser_read for text, \
 	browser_find to locate text, browser_inspect for references to act on, browser_capture only when \
@@ -25,15 +24,11 @@ extension AutomationTools {
 
 	Results: committed is done; acceptedLoading, navigation started: re-read the inventory before \
 	browser_wait; dispatched, the page got the input: look at what it did; possiblyDispatched, it may \
-	have acted. Check an action's own result before its returned snapshot. Errors: staleTarget, re-read \
-	the inventory; staleReference or staleCursor, inspect again (references expire in 30 seconds or on \
-	any DOM change; most actions use up their snapshot); notLoaded, pass load:true; notReady, \
-	browser_wait or offscreen:true; pageNotAnswering, Arx reloaded a page that stopped answering: read \
-	it again before repeating a change; approvalDeclined, stop and tell the user; waitingForUser, Arx \
-	still asks the user what `asking` says: tell them, then call again with the same arguments and \
-	operationID; paused, the user \
-	pressed Stop on the page: stop, tell them, wait to be resumed; userActionRequired or \
-	authenticationProtected, the user must act in Arx; limitExceeded, ask for less.
+	have acted. Check an action's own result before its returned snapshot. Every error has code, says \
+	(what happened, naming who refused) and fix (the one next step): do what fix says, and tell the user \
+	what says when it involves them. References expire in 30 seconds or on any DOM change; most actions \
+	use up their snapshot. waitingForUser: Arx still asks what `asking` says; call again with the same \
+	arguments and operationID. A call that waited and ran has approved:true.
 
 	Mutations follow the user's approval policy (every time, destructive only, never); Arx \
 	sets the risk, not you. Always asked: uploads, allowing a site a permission, browser_settings \
