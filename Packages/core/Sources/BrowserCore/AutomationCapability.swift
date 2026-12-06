@@ -34,6 +34,10 @@ public enum AutomationCapability: String, Codable, CaseIterable, Comparable, Has
 	/// Uploading local files to pages. Every upload also asks the user.
 	case files
 
+	/// Saving text files, such as a chat as Markdown, to folders the person allows (DEV-1461).
+	/// The client's `fileSaving` says which folders, whether a file may be replaced, and how big.
+	case saveFiles
+
 	/// Console and network logs of granted tabs. Needs developer mode.
 	case devtools
 
@@ -202,6 +206,7 @@ extension AutomationOperation {
 		case let .command(command): [.read, command.action.capability]
 		case .capture: [.read, .screenshots]
 		case .record: [.read, .recording]
+		case .saveFile: [.saveFiles]
 		case .inspect: [.read, .pageContent]
 		case let .form(request) where request.kind == .upload: [.read, .pageContent, .interact, .files]
 		case .click, .form, .scroll: [.read, .pageContent, .interact]
@@ -258,6 +263,9 @@ extension AutomationOperation {
 
 		// Submits a form as the user, on a site the user saved a password for.
 		case .passwordSignIn: .mutate
+
+		// Writes a new file the person can delete; replacing one removes what was there (DEV-1461).
+		case let .saveFile(request): request.ifExists == .replace ? .destructive : .mutate
 
 		// The person answers it directly, so it never needs an approval first.
 		case .person: .read

@@ -118,6 +118,7 @@ internal struct BrowserAutomationTests {
 			"browser_record",
 			"browser_handoff",
 			"browser_ask",
+			"browser_save_file",
 		]
 		expectNoDifference(AutomationTools.definitions.map(\.name), expectedTools)
 	}

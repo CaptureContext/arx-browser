@@ -111,6 +111,9 @@ extension AutomationTools {
 		"browser_password_sign_in",
 		"browser_handoff",
 		"browser_ask",
+
+		// Listed only to a client the person let save files, which is the point of the grant (DEV-1461).
+		"browser_save_file",
 	]
 
 	/// The listing a client starts with. Claude Code refetches the tool list on `list_changed`, so it
@@ -230,6 +233,12 @@ extension AutomationTools {
 	/// The core tools' words when they start a listing: what a model needs to choose and call them.
 	/// The server's instructions carry the loop, the results and the errors they share.
 	private static let coreDescriptions: [String: String] = [
+		"browser_save_file": """
+		Saves text, or conversation:true for this chat as Markdown, to a file in folder downloads, temporary or \
+		chosen, with a fresh operationID UUID; returns its path. name is a file name ending in .md, .txt, .json, \
+		.csv or another plain-text extension. ifExists rename (default), fail or replace; reveal:true shows it \
+		in Finder.
+		""",
 		"browser_inventory": """
 		Granted spaces, folders, pins, Favorites and tabs, each with an id, a revision and a target: user for \
 		the user's, background for your own background space and its pages. Never loads or focuses a page. \

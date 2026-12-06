@@ -116,6 +116,22 @@ extension AutomationSecurity {
 				request.frameID,
 			]
 
+		case let .saveFile(request):
+			let content: String
+			switch request.content {
+			case let .text(text): content = "text:" + digest(Data(text.utf8))
+			case .conversation: content = "conversation"
+			}
+			fields += [
+				"saveFile",
+				request.operationID.uuidString,
+				request.name,
+				request.folder.rawValue,
+				content,
+				request.ifExists.rawValue,
+				request.reveal ? "true" : "false",
+			]
+
 		case .inventory, .capture, .record, .inspect, .wait, .signIn, .batch, .data, .link, .load, .pdf, .findInPage, .logs, .person:
 			return nil
 		}

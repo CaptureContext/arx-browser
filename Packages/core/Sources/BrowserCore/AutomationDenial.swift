@@ -193,6 +193,7 @@ extension AutomationCapability {
 		case .history: "browsing history (history)"
 		case .downloads: "downloads (downloads)"
 		case .files: "file uploads (files)"
+		case .saveFiles: "saving files (saveFiles)"
 		case .devtools: "console and network logs (devtools)"
 		case .networkDetails: "request details (networkDetails)"
 		case .script: "scripts (script)"

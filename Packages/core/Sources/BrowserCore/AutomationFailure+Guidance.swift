@@ -50,7 +50,8 @@ extension AutomationFailure {
 		case .noFileChooser:
 			"No file chooser is waiting on this page."
 		case .fileUnavailable:
-			"An upload path isn't an existing, readable regular file: it's missing, a folder or a symbolic link."
+			"An upload path isn't an existing, readable regular file (it's missing, a folder or a symbolic link), "
+			+ "or the folder a file was to be saved in is gone."
 		case .staleTarget:
 			"The tab navigated, or what you named changed, since you read its revision. Nothing was done."
 		case .staleCursor:
@@ -105,6 +106,10 @@ extension AutomationFailure {
 			"The user is typing, so Arx didn't take keyboard focus."
 		case .wrongTarget:
 			"The item is in the other target, or the action doesn't apply to a background tab."
+		case .fileExists:
+			"A file with that name is already in the folder. Nothing was written."
+		case .folderNotAllowed:
+			"The user hasn't allowed saving files to that folder."
 		}
 	}
 
@@ -150,7 +155,8 @@ extension AutomationFailure {
 			"Click the file input with browser_click (x/y, clickCount or modifiers) first; a chooser opened right "
 			+ "after that is held for about a minute."
 		case .fileUnavailable:
-			"Call again with absolute paths of existing regular files."
+			"Call again with absolute paths of existing regular files; to save, use another folder or ask the user "
+			+ "to choose the folder again."
 		case .staleTarget:
 			"Read browser_inventory again, then retry with the new revision."
 		case .staleCursor:
@@ -208,6 +214,11 @@ extension AutomationFailure {
 		case .wrongTarget:
 			"Read browser_inventory: each tab's target is user or background. Background tabs can navigate, "
 			+ "reload, close and moveToUser; pinning, selecting and moving between spaces are for the user's tabs."
+		case .fileExists:
+			"Pass ifExists: rename to keep both, or another name. Replacing needs the user's leave in Settings › "
+			+ "MCP › Clients › this client."
+		case .folderNotAllowed:
+			"Use a folder the user allowed, or ask them to allow it in Settings › MCP › Clients › this client."
 		}
 	}
 }

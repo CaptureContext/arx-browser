@@ -17,7 +17,7 @@ internal struct AutomationFailureGuidanceTests {
 		.pageNotAnswering, .cancelled, .unsupported, .notLoaded, .notReady, .engineFailed, .approvalDeclined,
 		.userActionRequired, .waitingForUser, .duplicateOperation, .limitExceeded, .crossProfileTransferUnsupported,
 		.routeUnresolved, .protectedSetting, .shortcutConflict, .shortcutReserved, .developerModeRequired, .paused,
-		.installationUnavailable, .userTyping, .wrongTarget,
+		.installationUnavailable, .userTyping, .wrongTarget, .fileExists, .folderNotAllowed,
 	]
 
 	@Test

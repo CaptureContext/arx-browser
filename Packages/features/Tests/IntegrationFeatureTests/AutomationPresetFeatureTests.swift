@@ -14,7 +14,7 @@ import _TestSupport
 internal struct AutomationPresetFeatureTests {
 	private static let reading: Set<AutomationCapability> = [.read, .screenshots, .pageContent]
 	private static let acting: Set<AutomationCapability> = reading.union([.interact, .organize, .downloads, .signIn])
-	private static let everything: Set<AutomationCapability> = acting.union([.history, .browserAdmin, .files, .recording])
+	private static let everything: Set<AutomationCapability> = acting.union([.history, .browserAdmin, .files, .saveFiles, .recording])
 	private static let developer: Set<AutomationCapability> = [.devtools, .networkDetails, .script]
 
 	private let personal: Profile.ID

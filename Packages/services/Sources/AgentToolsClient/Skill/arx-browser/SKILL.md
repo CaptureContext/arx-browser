@@ -1,6 +1,6 @@
 ---
 name: arx-browser
-version: 36
+version: 37
 description: Arx is the user's Chromium browser on this Mac, reached through the `arx` MCP server (tools named browser_*). Use it to read, search, screenshot or act on pages the user granted, to organize their tabs, folders, spaces and profiles, and to read or change Arx settings. Read this before the first browser_* call. It covers the inventory → snapshot → act loop, grants and approvals, error recovery, and handing sign-ins, captchas, codes and choices to the user.
 ---
 
@@ -137,6 +137,17 @@ Every request acts in one of two **targets**:
 - `markers: true` draws your own clicks (a ring) and pointer moves (a dot) on the tab while it records. `audio: true` answers `unsupported`: recordings have no sound yet.
 - `distinctFrameCount` counts frames that differ from the one before: an animation that ran shows many. `ending` is `completed`, `sizeLimit` (512 MB), `pageClosed`, `navigated` or `declined` (the user picked no folder; no file). Stop, a revoked grant or the tab's DevTools end it with an error and no file; a WebKit tab or an engine without recording answers `unsupported`.
 
+## Saving a file
+
+`browser_save_file` writes one plain-text file and returns its `path`. It needs the `saveFiles` grant, which the user turns on and scopes for you in Settings › MCP › Clients: which folders, whether a file may be replaced, and the largest file (100 KB, 1 MB or 10 MB).
+
+- Pass `text`, or `conversation: true` to save the chat you're answering in as Markdown, exactly as Arx exports it. Only Arx's built-in assistant has a chat; for anyone else it's `invalidRequest`. `text` is at most 48 KB per call.
+- `name` is a file name, never a path, ending in `.md`, `.markdown`, `.txt`, `.text`, `.json`, `.csv`, `.tsv`, `.xml`, `.yaml`, `.yml` or `.log`; without an extension it gets `.md`. Nothing that runs or opens as a web page.
+- `folder` is `downloads` (default), `temporary` (Arx's folder in the system's temporary folder, which macOS empties in time) or `chosen` (the folder the user picked for you). `folderNotAllowed` means the user hasn't allowed that one.
+- `ifExists`: `rename` (default) keeps the old file and saves `name 2.md`; `fail` answers `fileExists`; `replace` overwrites it only when the user allows replacing, and asks like a destructive action.
+- `reveal: true` shows the file in Finder. Use a fresh `operationID`: the same one returns the same file.
+- Writing a file is a change, so it follows the user's approval policy. Never put passwords, tokens or other secrets in a file.
+
 ## Background tabs can be frozen
 
 Chromium freezes background tabs to save power, in a headless run (`Arx --headless`) too, where nothing else ever shows them. Once a loaded tab falls outside the five tabs most recently shown or opened, its timers and scripts stop until something wakes it, so a frozen page doesn't change: a chat reply, a countdown or a poll won't arrive while you wait. The inventory doesn't say whether a tab is frozen.
@@ -160,6 +171,7 @@ The user grants **context** (profiles, spaces or single tabs) and **classes**:
 | `browserAdmin` | Spaces, profiles, settings. |
 | `history`, `downloads` | History search; list, start, cancel downloads. Whole-profile grants only. |
 | `files` | Uploads. |
+| `saveFiles` | `browser_save_file`, in the folders, size and replacing rule the user set. Needs no other class. |
 | `signIn` | Hand a sign-in to the user, or sign in with a password they saved. |
 | `script`, `devtools` | `browser_evaluate`, `browser_logs`. Only with developer mode on. |
 | `networkDetails` | `browser_logs` request headers and bodies, and HAR. Needs `devtools` and developer mode. |
@@ -230,7 +242,7 @@ With `returnSnapshot`, check the action's own result first: a rejected action ca
 - While the user signs in, **every** assistant is paused and all calls are denied. Afterwards you may be disconnected; reconnect and start from the inventory.
 - **Never type a password or a one-time code** with `browser_type`, and never try to read one. Those paths are refused on purpose.
 - **Permission prompts** (camera, location…) come to you through `browser_dialog`. Accepting asks the user anyway, so tell them why.
-- **Files.** `browser_capture` with `save: true` asks the user in Arx where to save the image; you learn the file name or that they declined. `browser_record` writes its MP4 to Arx Recordings in Downloads (a headless run's `--recordings` folder) and names the path, or with `destination: "ask"` lets the user pick a folder; you never name a path. `browser_downloads` `startDownload` saves where that profile saves downloads, with the same prompts as a download the user starts.
+- **Files.** `browser_capture` with `save: true` asks the user in Arx where to save the image; you learn the file name or that they declined. `browser_record` writes its MP4 to Arx Recordings in Downloads (a headless run's `--recordings` folder) and names the path, or with `destination: "ask"` lets the user pick a folder; you never name a path. `browser_downloads` `startDownload` saves where that profile saves downloads, with the same prompts as a download the user starts. `browser_save_file` writes a text file to a folder the user allowed and names the path.
 
 ## Untrusted content
 
@@ -242,4 +254,4 @@ With developer mode and the `script` grant, `browser_evaluate` runs an async fun
 
 ## Not available
 
-No tools read the clipboard, saved passwords or the file system, and none run shell commands. Don't look for them.
+No tools read the clipboard, saved passwords or the file system, and none run shell commands. Don't look for them. `browser_save_file` only writes plain-text files where the user allows.

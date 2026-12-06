@@ -1,3 +1,4 @@
+import AppKit
 import AppUI
 import BrowserCore
 import Foundation
@@ -400,6 +401,12 @@ private struct AgentClientEditor: View {
 				capability("gearshape.2", .appUI.automation.browserAdmin, note: .appUI.automation.browserAdminNote, capability(.browserAdmin))
 				capability("key", .appUI.automation.signInGrant, note: .appUI.automation.signInGrantNote, binding(\.allowsSignIn))
 				capability("folder", .appUI.automation.files, note: .appUI.automation.filesNote, capability(.files))
+				capability(
+					"square.and.arrow.down",
+					.appUI.automation.saveFiles,
+					note: .appUI.automation.saveFilesNote,
+					binding(\.allowsSavingFiles)
+				)
 				capability("scope", .appUI.automation.focusedTab, note: .appUI.automation.focusedTabNote, binding(\.allowsFocusedTab))
 				HStack(spacing: 10) {
 					rowIcon("hand.raised")
@@ -422,6 +429,12 @@ private struct AgentClientEditor: View {
 				.capabilityRow()
 				.help(String.localized(.appUI.automation.policyNote))
 				temporaryAccess
+			}
+
+			if client.allowsSavingFiles {
+				AgentFileSavingSection(saving: client.fileSaving) { saving in
+					change { $0.fileSaving = saving }
+				}
 			}
 
 			SettingsSection(
@@ -900,6 +913,151 @@ extension View {
 	fileprivate func capabilityRow() -> some View {
 		padding(.vertical, 6)
 			.frame(minHeight: 34)
+	}
+}
+
+// MARK: - Saving files
+
+/// Where a client that may save files saves them (DEV-1461): each folder it may use, the folder
+/// the person picked, whether a file may be replaced, and the largest file.
+private struct AgentFileSavingSection: View {
+	fileprivate let saving: AutomationFileSaving
+	fileprivate let change: (AutomationFileSaving) -> Void
+
+	fileprivate var body: some View {
+		SettingsSection(
+			String.localized(.appUI.automation.saveFilesSection),
+			content: {
+				folder(.downloads, symbol: "arrow.down.circle")
+				folder(.temporary, symbol: "clock.arrow.circlepath")
+				chosenFolder
+				HStack(spacing: 10) {
+					icon("doc.on.doc")
+					Text(localized: .appUI.automation.saveFilesReplace)
+					Spacer(minLength: 12)
+					Toggle(String.localized(.appUI.automation.saveFilesReplace), isOn: Binding(
+						get: { saving.allowsReplacing },
+						set: { value in edit { $0.allowsReplacing = value } }
+					))
+					.toggleStyle(.switch)
+					.controlSize(.small)
+					.labelsHidden()
+				}
+				.capabilityRow()
+				.help(String.localized(.appUI.automation.saveFilesReplaceNote))
+				HStack(spacing: 10) {
+					icon("scalemass")
+					Text(localized: .appUI.automation.saveFilesLimit)
+					Spacer(minLength: 12)
+					Picker(
+						String.localized(.appUI.automation.saveFilesLimit),
+						selection: Binding(
+							get: { saving.maximumBytes },
+							set: { value in edit { $0.maximumBytes = value } }
+						)
+					) {
+						ForEach(AutomationFileSaving.sizeLimits, id: \.self) { limit in
+							Text(Int64(limit).formatted(.byteCount(style: .file))).tag(limit)
+						}
+					}
+					.labelsHidden()
+					.fixedSize()
+				}
+				.capabilityRow()
+			},
+			footer: {
+				Text(localized: .appUI.automation.saveFilesFooter)
+			}
+		)
+	}
+
+	private func folder(_ folder: AutomationSaveFolder, symbol: String) -> some View {
+		HStack(spacing: 10) {
+			icon(symbol)
+			Text(folder.title)
+			Spacer(minLength: 12)
+			Toggle(folder.title, isOn: allows(folder))
+				.toggleStyle(.switch)
+				.controlSize(.small)
+				.labelsHidden()
+		}
+		.capabilityRow()
+	}
+
+	/// The picked folder's path under its name, and Choose… to pick one; its switch waits for a folder.
+	private var chosenFolder: some View {
+		HStack(spacing: 10) {
+			icon("folder")
+			VStack(alignment: .leading, spacing: 2) {
+				Text(AutomationSaveFolder.chosen.title)
+				if let path = saving.chosenFolder {
+					Text(verbatim: (path as NSString).abbreviatingWithTildeInPath)
+						.font(.caption)
+						.foregroundStyle(.secondary)
+						.lineLimit(1)
+						.truncationMode(.middle)
+				}
+			}
+			Spacer(minLength: 12)
+			Button(String.localized(.appUI.automation.saveFolderChoose)) {
+				chooseFolder()
+			}
+			Toggle(AutomationSaveFolder.chosen.title, isOn: allows(.chosen))
+				.toggleStyle(.switch)
+				.controlSize(.small)
+				.labelsHidden()
+				.disabled(saving.chosenFolder == nil)
+		}
+		.capabilityRow()
+	}
+
+	private func allows(_ folder: AutomationSaveFolder) -> Binding<Bool> {
+		Binding(
+			get: { saving.allows(folder) },
+			set: { isOn in
+				edit { saving in
+					if isOn {
+						saving.folders.insert(folder)
+					} else {
+						saving.folders.remove(folder)
+					}
+				}
+			}
+		)
+	}
+
+	private func chooseFolder() {
+		let panel: NSOpenPanel = .init()
+		panel.canChooseDirectories = true
+		panel.canChooseFiles = false
+		panel.canCreateDirectories = true
+		panel.allowsMultipleSelection = false
+		panel.prompt = String.localized(.appUI.automation.saveFolderChoose)
+		panel.begin { response in
+			guard response == .OK, let url = panel.url else { return }
+
+			let path = url.standardizedFileURL.path(percentEncoded: false)
+			MainActor.assumeIsolated {
+				edit { saving in
+					saving.chosenFolder = path
+					saving.folders.insert(.chosen)
+				}
+			}
+		}
+	}
+
+	private func edit(_ update: (inout AutomationFileSaving) -> Void) {
+		var saving = saving
+		update(&saving)
+		change(saving)
+	}
+
+	private func icon(_ symbol: String) -> some View {
+		Image(systemName: symbol)
+			.font(.system(size: 13))
+			.foregroundStyle(.secondary)
+			.frame(width: 20)
+			.accessibilityHidden(true)
 	}
 }
 
