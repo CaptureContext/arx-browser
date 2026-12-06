@@ -1,6 +1,7 @@
 import AgentToolsClient
 import BrowserAutomationClient
 import BrowserCore
+import Darwin
 import Foundation
 import Synchronization
 
@@ -497,8 +498,33 @@ internal actor AutomationGateway {
 				credential: credential,
 				sessionID: sessionID,
 				epoch: epoch,
-				payload: payload
+				payload: payload,
+				helper: payload.isHello ? Self.helperInfo() : nil
 			)
 		)
+	}
+
+	/// This helper as Settings › MCP shows its session: its process, the process that started it
+	/// and the folder it runs in (DEV-1456).
+	internal static func helperInfo() -> AutomationHelperInfo {
+		let parent = getppid()
+		var name = [CChar](repeating: 0, count: 64)
+		let length = proc_name(parent, &name, UInt32(name.count))
+		let parentName: String? = length > 0
+			? String(decoding: name.prefix(Int(length)).map { UInt8(bitPattern: $0) }, as: UTF8.self)
+			: nil
+		return AutomationHelperInfo(
+			processID: getpid(),
+			parentProcessID: parent,
+			parentName: parentName,
+			workingDirectory: FileManager.default.currentDirectoryPath
+		).bounded
+	}
+}
+
+extension AutomationIPC.Payload {
+	fileprivate var isHello: Bool {
+		if case .hello = self { return true }
+		return false
 	}
 }

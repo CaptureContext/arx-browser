@@ -7,6 +7,9 @@ public struct AutomationControlClient: Sendable {
 	public var stop: @MainActor @Sendable () async -> Void
 	public var respond: @MainActor @Sendable (UUID, AutomationResult) -> Void
 	public var revoke: @MainActor @Sendable (UUID) -> Void
+
+	/// Ends one session by its ID, as Disconnect in Settings › MCP does (DEV-1456).
+	public var disconnect: @MainActor @Sendable (UUID) -> Void
 	public var authorize: @MainActor @Sendable (UUID) -> Bool
 	public var beginScroll: @MainActor @Sendable (UUID) -> Bool
 	public var beginForm: @MainActor @Sendable (UUID) -> Bool
@@ -24,6 +27,7 @@ public struct AutomationControlClient: Sendable {
 		stop: @escaping @MainActor @Sendable () async -> Void = {},
 		respond: @escaping @MainActor @Sendable (UUID, AutomationResult) -> Void = { _, _ in },
 		revoke: @escaping @MainActor @Sendable (UUID) -> Void = { _ in },
+		disconnect: @escaping @MainActor @Sendable (UUID) -> Void = { _ in },
 		authorize: @escaping @MainActor @Sendable (UUID) -> Bool = { _ in false },
 		beginForm: @escaping @MainActor @Sendable (UUID) -> Bool = { _ in false },
 		beginScroll: @escaping @MainActor @Sendable (UUID) -> Bool = { _ in false },
@@ -36,6 +40,7 @@ public struct AutomationControlClient: Sendable {
 		self.stop = stop
 		self.respond = respond
 		self.revoke = revoke
+		self.disconnect = disconnect
 		self.authorize = authorize
 		self.beginForm = beginForm
 		self.beginScroll = beginScroll

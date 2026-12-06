@@ -92,9 +92,10 @@ public enum BrowserMCPServer {
 				do {
 					try await gateway.initialize()
 				} catch {
-					let reason = (error as? AutomationFailure)?.rawValue
-					?? AutomationFailure.appUnavailable.rawValue
-					throw MCPError.internalError("Arx connection failed: " + reason)
+					// The failure's guidance too, so a full session table says what to do (DEV-1456).
+					let failure = error as? AutomationFailure ?? .appUnavailable
+					let guidance = failure.message.map { ". " + $0 } ?? ""
+					throw MCPError.internalError("Arx connection failed: " + failure.rawValue + guidance)
 				}
 			}
 			await server.waitUntilCompleted()

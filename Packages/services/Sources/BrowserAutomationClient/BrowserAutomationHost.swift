@@ -331,14 +331,23 @@ public final class BrowserAutomationHost {
 		if case .hello = envelope.payload {
 			guard
 				envelope.epoch == nil,
-				sessions[envelope.sessionID] == nil,
-				sessions.count < 32,
-				sessions.values.filter({ $0 == client.id }).count < 4
+				sessions[envelope.sessionID] == nil
 			else { return .failure(.invalidRequest) }
+
+			// A full table names its cause, so the agent can tell its user what to do: disconnect
+			// a session in Settings › MCP › Clients (DEV-1456).
+			guard
+				sessions.count < AutomationIPC.maximumSessions,
+				sessions.values.filter({ $0 == client.id }).count < AutomationIPC.maximumSessionsPerClient
+			else { return .failure(.tooManySessions) }
 
 			sessions[envelope.sessionID] = client.id
 			sessionActivity[envelope.sessionID] = clock.now
-			receive(.connected(clientID: client.id, sessionID: envelope.sessionID))
+			receive(.connected(
+				clientID: client.id,
+				sessionID: envelope.sessionID,
+				helper: envelope.helper?.bounded
+			))
 			return .hello(epoch)
 		}
 		guard envelope.epoch == epoch, sessions[envelope.sessionID] == client.id
@@ -473,6 +482,13 @@ public final class BrowserAutomationHost {
 				pending[id] = request
 			}
 		}
+	}
+
+	/// Ends one session, as Disconnect in Settings does. Its helper hears `staleSession` on its
+	/// next call; its pending requests fail as `disconnected`.
+	public func disconnect(session sessionID: UUID) {
+		guard sessions[sessionID] != nil else { return }
+		disconnect(sessionID)
 	}
 
 	private func disconnect(_ sessionID: UUID) {
