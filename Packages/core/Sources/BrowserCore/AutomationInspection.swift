@@ -274,6 +274,26 @@ public enum AutomationPageNeed: String, Codable, CaseIterable, Hashable, Sendabl
 	case captcha
 }
 
+/// An identity provider whose "Sign in with" button a page offers (DEV-1468). A read names one
+/// only when the tab's profile is already signed in to it, so the agent signs in through it
+/// instead of handing the sign-in over.
+public enum AutomationSignInProvider: String, Codable, CaseIterable, Hashable, Sendable {
+	case google
+	case apple
+	case microsoft
+	case github
+
+	/// The provider's name as its buttons write it.
+	public var displayName: String {
+		switch self {
+		case .google: "Google"
+		case .apple: "Apple"
+		case .microsoft: "Microsoft"
+		case .github: "GitHub"
+		}
+	}
+}
+
 public struct AutomationInspectionResult: Codable, Equatable, Sendable {
 	public var request: AutomationInspectionRequest
 	public var source: PageInspectionSource
@@ -283,16 +303,23 @@ public struct AutomationInspectionResult: Codable, Equatable, Sendable {
 	/// when it wasn't read, empty when the page asks nothing.
 	public var needs: [AutomationPageNeed]?
 
+	/// The providers the page offers a "Sign in with" button for and the tab's profile is signed
+	/// in to (DEV-1468), read with the main frame's first window; nil when it wasn't read, empty
+	/// when there are none. Only whether a session exists, never which account.
+	public var signsInWith: [AutomationSignInProvider]?
+
 	public init(
 		request: AutomationInspectionRequest,
 		source: PageInspectionSource,
 		snapshot: PageInspectionSnapshot,
-		needs: [AutomationPageNeed]? = nil
+		needs: [AutomationPageNeed]? = nil,
+		signsInWith: [AutomationSignInProvider]? = nil
 	) {
 		self.request = request
 		self.source = source
 		self.snapshot = snapshot
 		self.needs = needs
+		self.signsInWith = signsInWith
 	}
 
 	public func validate() throws {

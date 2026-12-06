@@ -7,8 +7,10 @@ import BrowserExtensionsClient
 import BrowserPageInspectionClient
 import BrowserPageInteractionClient
 import BrowserPageWaitClient
+import ChatFeature
 import Foundation
 import PageRecorder
+import SettingsFeature
 import _ComposableArchitecture
 
 @Reducer
@@ -212,6 +214,7 @@ internal struct BrowserAutomation {
 					.filter { $0.name == client.name }
 					.map(\.id)
 				state.automationPreferences.clients.removeAll { replaced.contains($0.id) }
+				state.automationPreferences.allowances.removeAll { replaced.contains($0.clientID) }
 				state.automationPreferences.clients.append(client)
 				let credential = AgentSetup.Credential(socket: socket, clientID: client.id, token: token)
 				let invalidated = replaced.map { invalidate($0, state: &state) }
@@ -412,6 +415,45 @@ internal struct BrowserAutomation {
 				return state.saveWorkspace()
 			}
 
+			Pullback(\.automation.ui.denialAnswered) { state, value in
+				let (id, answer) = value
+				return answerDenial(id, answer, state: &state)
+			}
+
+			Pullback(\.automation.ui.removeAllowance) { state, allowance in
+				guard state.automationPreferences.allowances.contains(allowance)
+				else { return .none }
+
+				// Less than before: what was approved under it no longer stands.
+				state.automationPreferences.allowances.removeAll { $0 == allowance }
+				return regrant(allowance.clientID, state: &state)
+			}
+
+			Pullback(\.automation.ui.answerForSite) { state, value in
+				let (id, decision) = value
+				guard
+					let pending = state.automation.pending[id],
+					pending.awaitingApproval,
+					!pending.approved,
+					let rule = state.automationSiteRuleKey(of: pending)
+				else { return .none }
+
+				state.automationPreferences.remember(decision, for: rule.consequence, in: rule.profileID)
+				switch decision {
+				case .always:
+					state.automation.pending[id]?.approved = true
+					return inspect(id, state: state)
+
+				case .never:
+					return finish(id, result: .failure(.approvalDeclined), state: &state)
+				}
+			}
+
+			Pullback(\.automation.ui.removeSiteRule) { state, rule in
+				state.automationPreferences.siteRules.removeAll { $0 == rule }
+				return .none
+			}
+
 			Pullback(\.automation.ui.disconnectSession) { _, id in
 				// The host's `disconnected` event clears the session, as for any other end.
 				.run { [control] _ in await control.disconnect(id) }
@@ -419,6 +461,10 @@ internal struct BrowserAutomation {
 
 			Pullback(\.automation.ui.revokeClient) { state, id in
 				state.automationPreferences.clients.removeAll { $0.id == id }
+
+				// What the person allowed it from refusals goes with it (DEV-1459).
+				state.automationPreferences.allowances.removeAll { $0.clientID == id }
+				state.automation.denials.removeAll { $0.clientID == id }
 				state.automation.configuration = nil
 				if state.automation.unattendedClientID == id {
 					state.automation.unattendedClientID = nil
@@ -499,6 +545,9 @@ internal struct BrowserAutomation {
 
 				case .passwordSignIn:
 					return passwordSignIn(requestID: id, state: &state)
+
+				case .person:
+					return person(requestID: id, client: client, state: &state)
 
 				case .wait:
 					return waitForPage(requestID: id, state: &state)
@@ -593,6 +642,23 @@ internal struct BrowserAutomation {
 						state.automation.pending[id]?.stepConsequences = steps
 						consequence = steps.sorted { $0.key < $1.key }.first?.value
 					}
+
+					// The person's Always and Never for these presses on this site (DEV-1466), before the
+					// policy: a Never refuses with words, and Always lifts the ask a press adds, never the
+					// client's own policy. Payments have no rules, so they still ask.
+					let presses: [AutomationConsequence] = if case .batch = operation {
+						state.automation.pending[id]?.stepConsequences.sorted { $0.key < $1.key }.map(\.value) ?? []
+					} else {
+						consequence.map { [$0] } ?? []
+					}
+					let rules = state.automationSiteRules(for: presses, of: operation)
+					if let never = rules.never {
+						return finish(id, result: .failure(.denied), denial: never, state: &state)
+					}
+					if rules.coversAll {
+						consequence = nil
+						state.automation.pending[id]?.stepConsequences = [:]
+					}
 					state.automation.pending[id]?.consequence = consequence
 
 					// Uploads ask every time, whatever the standing or temporary approval.
@@ -632,8 +698,8 @@ internal struct BrowserAutomation {
 					state.automation.pending[id]?.batchAskedUser = nil
 					state.automation.pending[id]?.awaitingApproval = true
 
-					// Held back by launch onboarding, the approval shows once the window opens (DEV-838).
-					if state.openMainWindow() { state.focusedWindowID = state.main.id }
+					// In every window already; only with none open does one open (DEV-1464).
+					state.showWaitingApproval()
 					return waitForUser(id, kind: .approval, state: state)
 				}
 			}
@@ -937,6 +1003,61 @@ internal struct BrowserAutomation {
 		)
 	}
 
+	/// The person's answer on a refusal's note (DEV-1459). Allowing adds what the refusal named
+	/// as missing, in its profile, on its site; nothing else about the client changes.
+	private func answerDenial(
+		_ id: UUID,
+		_ answer: AgentDenialAnswer,
+		state: inout State
+	) -> Effect<Action> {
+		guard let note = state.automation.denials.first(where: { $0.id == id }) else { return .none }
+
+		state.automation.denials.removeAll { $0.id == id }
+		let clearChat: Effect<Action> = note.assistantProfileID
+			.flatMap { profileID in state.chats[id: profileID] != nil ? profileID : nil }
+			.map { .send(.chats(.element(id: $0, action: .event(.denialCleared(id))))) } ?? .none
+
+		switch answer {
+		case .dismiss:
+			return clearChat
+
+		case .allowOnce, .allowOnSite:
+			let onSite = answer == .allowOnSite
+			guard
+				!state.automation.isUnattended,
+				note.canAllow,
+				!onSite || note.canAllowOnSite,
+				let profileID = note.denial.profileID,
+				state.workspace.profiles[id: profileID] != nil,
+				state.automationPreferences.clients.contains(where: { $0.id == note.clientID })
+			else { return clearChat }
+
+			state.automationPreferences.allow(
+				.init(
+					clientID: note.clientID,
+					profileID: profileID,
+					origin: note.denial.site,
+					capabilities: note.denial.missing,
+					expiresAt: onSite ? nil : now.addingTimeInterval(AutomationAllowance.onceDuration)
+				),
+				now: now
+			)
+			return .merge(clearChat, state.saveWorkspace())
+
+		case .openSettings:
+			let destination: SettingsDestination = note.denial.source == .profilePreset
+			? .row(.agents, .agentPresets)
+			: .pane(.agents)
+			return .merge(
+				clearChat,
+				.concatenate(
+					.send(.ui(.openSettings)),
+					.send(.settings(.ui(.searchResultChosen(destination))))
+				)
+			)
+		}
+	}
+
 	/// Drops everything bound to the client's previous grant without ending its sessions.
 	/// Its pending requests answer `failure` now (`denied`, or `paused` after Stop), since no
 	/// disconnect will end them.
@@ -946,7 +1067,14 @@ internal struct BrowserAutomation {
 		state: inout State
 	) -> Effect<Action> {
 		let ids = state.automation.pending.values.filter { $0.request.clientID == clientID }.map(\.request.id)
-		let replies = ids.map { finish($0, result: .failure(failure), state: &state) }
+		let replies = ids.map { id in
+			finish(
+				id,
+				result: .failure(failure),
+				denial: failure == .denied ? .init(source: .grantChanged) : nil,
+				state: &state
+			)
+		}
 		let scopes = state.automation.inspectionScopes.values.filter { $0.clientID == clientID }.map(\.id)
 		state.automation.inspectionScopes = state.automation.inspectionScopes.filter { $0.value.clientID != clientID }
 		state.automation.releasedInspections.removeAll { $0.request.clientID == clientID }
@@ -1228,6 +1356,7 @@ internal struct BrowserAutomation {
 	internal func finish(
 		_ id: UUID,
 		result: AutomationResult,
+		denial knownDenial: AutomationDenial? = nil,
 		state: inout State
 	) -> Effect<Action> {
 		guard let pending = state.automation.pending[id] else { return .none }
@@ -1255,7 +1384,7 @@ internal struct BrowserAutomation {
 
 		// Any request on an agent's tab, a read too, is a use (DEV-1022).
 		if let tabID = pending.request.operation.unloadTargetTabID { state.agentUsedTab(tabID) }
-		var result = result
+		var result = result.personEnding(for: pending.request.operation)
 		if case var .command(response) = result, let route = pending.route {
 			response.route = route
 			result = .command(response)
@@ -1306,6 +1435,16 @@ internal struct BrowserAutomation {
 			}
 		}
 		let mark = state.automationRecordingMark(for: pending, result: result)
+
+		// Why it was refused, for the agent and for the person, read before the request's
+		// profiles are let go (DEV-1459).
+		var denial: AutomationDenial?
+		var denialNote: AgentDenialNote?
+		if result.failure == .denied || result.failure == .deniedByProfile {
+			let reason = knownDenial ?? state.automationDenialReason(pending.request)
+			denial = reason
+			denialNote = state.noteAutomationDenial(pending.request, denial: reason, now: now)
+		}
 		state.endAgentPresence(id, now: now)
 		state.discardAutomationRequest(id)
 
@@ -1324,6 +1463,7 @@ internal struct BrowserAutomation {
 		case .script: operation = "script"
 		case .passwordSignIn: operation = "passwordSignIn"
 		case let .saveFile(value): operation = "saveFile." + value.folder.rawValue
+		case let .person(value): operation = value.kind.rawValue
 		case let .logs(value): operation = "logs." + value.action.rawValue
 		case let .settings(value):
 			switch value.kind {
@@ -1372,6 +1512,7 @@ internal struct BrowserAutomation {
 		case let .settings(value): outcome = value.operationID == nil ? "read" : "changed"
 		case let .script(value): outcome = value.outcome.rawValue
 		case let .passwordSignIn(value): outcome = value.outcome.rawValue + "." + value.reason.rawValue
+		case let .person(value): outcome = value.ending.rawValue
 		case let .logs(value):
 			outcome = value.action == .start || value.action == .stop
 			? (value.capturing ? "started" : "stopped")
@@ -1402,9 +1543,20 @@ internal struct BrowserAutomation {
 			state.automation.unreleasedReplies.removeFirst(state.automation.unreleasedReplies.count - 64)
 		}
 		var reply = Effect<Action>.concatenate(
-			.run { [control, result] _ in await control.respond(id, result) },
+			.run { [control, result, denial] _ in
+				if let denial, let respondDenied = control.respondDenied {
+					await respondDenied(id, result, denial)
+				} else {
+					await control.respond(id, result)
+				}
+			},
 			.send(.automation(.event(.replyReleased(id))))
 		)
+
+		// The assistant's own refusal shows in its chat, beside the turn that asked (DEV-1459).
+		if let denialNote, let profileID = denialNote.assistantProfileID, state.chats[id: profileID] != nil {
+			reply = .merge(reply, .send(.chats(.element(id: profileID, action: .event(.denied(.init(denialNote)))))))
+		}
 
 		// The client's own click or pointer move, on a tab it records with markers (DEV-870).
 		if let mark {

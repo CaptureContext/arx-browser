@@ -191,6 +191,7 @@ internal actor AutomationGateway {
 		}
 		let deadline = ContinuousClock.now.advanced(by: policy.limit)
 		var wait = wait
+		policy.note.asked.withLock { $0 = wait }
 		while true {
 			await policy.progress("Waiting for the user to " + wait.question + ".")
 			let remaining = ContinuousClock.now.duration(to: deadline)
@@ -211,6 +212,7 @@ internal actor AutomationGateway {
 			case let .waitingForUser(next):
 				if !next.question.isEmpty { wait = next }
 				if let key { waiting[key]?.wait = wait }
+				policy.note.asked.withLock { $0 = wait }
 
 			default:
 				if let key { waiting[key] = nil }
@@ -287,6 +289,13 @@ internal actor AutomationGateway {
 		internal final class Note: Sendable {
 			internal let wait: Mutex<AutomationUserWait?> = .init(nil)
 
+			/// What Arx asked the person while the call waited, for its result to say they approved,
+			/// declined or didn't answer it (DEV-1465).
+			internal let asked: Mutex<AutomationUserWait?> = .init(nil)
+
+			/// Why the call's latest request was refused, when Arx said (DEV-1459).
+			internal let denial: Mutex<AutomationDenial?> = .init(nil)
+
 			internal init() {}
 		}
 	}
@@ -294,6 +303,17 @@ internal actor AutomationGateway {
 	/// The current tool call's wait, set by the server around each call.
 	@TaskLocal
 	internal static var userWait: UserWait?
+
+	/// `denied` for a tab the client's inventory doesn't list, noted as out of its reach (DEV-1459).
+	internal static func outOfReach<Value>() -> Result<Value, AutomationFailure> {
+		userWait?.note.denial.withLock { $0 = .init(source: .outOfReach) }
+		return .failure(.denied)
+	}
+
+	internal static func outOfReach() -> AutomationResult {
+		userWait?.note.denial.withLock { $0 = .init(source: .outOfReach) }
+		return .failure(.denied)
+	}
 
 	private struct Waiting: Sendable {
 		internal var requestID: UUID
@@ -491,7 +511,7 @@ internal actor AutomationGateway {
 	private func cancel(_ id: UUID) async { _ = try? await exchange(.cancel(id)) }
 
 	private func exchange(_ payload: AutomationIPC.Payload) async throws -> AutomationIPC.Reply {
-		try await LocalAutomationSocket.exchange(
+		let reply = try await LocalAutomationSocket.exchange(
 			path: path,
 			envelope: .init(
 				clientID: clientID,
@@ -502,6 +522,21 @@ internal actor AutomationGateway {
 				helper: payload.isHello ? Self.helperInfo() : nil
 			)
 		)
+
+		// Why a request was refused reaches the call's result beside it (DEV-1459); everything
+		// else here reads the plain result.
+		switch (payload, reply) {
+		case let (_, .denied(result, denial)):
+			Self.userWait?.note.denial.withLock { $0 = denial }
+			return .result(result)
+
+		case (.request, _), (.wait, _):
+			Self.userWait?.note.denial.withLock { $0 = nil }
+			return reply
+
+		default:
+			return reply
+		}
 	}
 
 	/// This helper as Settings › MCP shows its session: its process, the process that started it
@@ -517,7 +552,8 @@ internal actor AutomationGateway {
 			processID: getpid(),
 			parentProcessID: parent,
 			parentName: parentName,
-			workingDirectory: FileManager.default.currentDirectoryPath
+			workingDirectory: FileManager.default.currentDirectoryPath,
+			readsDenials: true
 		).bounded
 	}
 }

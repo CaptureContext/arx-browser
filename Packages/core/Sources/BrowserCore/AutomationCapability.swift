@@ -226,6 +226,9 @@ extension AutomationOperation {
 		case .script: [.read, .script]
 		case let .logs(request): request.needsNetworkDetails ? [.read, .devtools, .networkDetails] : [.read, .devtools]
 		case .passwordSignIn: [.read, .signIn]
+
+		// Asking the person changes nothing by itself; the tab must be one the client reads.
+		case .person: [.read]
 		}
 	}
 
@@ -263,6 +266,9 @@ extension AutomationOperation {
 
 		// Writes a new file the person can delete; replacing one removes what was there (DEV-1461).
 		case let .saveFile(request): request.ifExists == .replace ? .destructive : .mutate
+
+		// The person answers it directly, so it never needs an approval first.
+		case .person: .read
 		}
 	}
 

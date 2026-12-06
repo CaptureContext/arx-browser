@@ -112,7 +112,7 @@ internal final class AutomationSmokeSession {
 	/// Connects and checks that the served tool list matches the grant `preferences` hold for this client.
 	internal func connect(grantedBy preferences: AutomationPreferences) async throws {
 		guard let grantee = preferences.clients.first(where: { $0.id == clientID })
-		else { throw AutomationSmokeFailure.authorizationFailed }
+		else { throw AutomationSmokeFailure.refused() }
 
 		let expected = AutomationTools.definitions(for: AutomationGrantSummary(grantee))
 		let names = expected.map(\.name)
@@ -127,7 +127,7 @@ internal final class AutomationSmokeSession {
 				output: .init(rawValue: input.fileHandleForWriting.fileDescriptor)
 			))
 			guard initialized.protocolVersion == "2025-11-25"
-			else { throw AutomationSmokeFailure.invalidResponse }
+			else { throw AutomationSmokeFailure.rejected() }
 
 			// Arx lists only the tools the client's current grant covers (DEV-659). The served
 			// names and input schemas must match the same filtering, so tool changes need no edit here.
@@ -135,7 +135,7 @@ internal final class AutomationSmokeSession {
 			guard
 				tools.tools.map(\.name) == names,
 				tools.tools.map(\.inputSchema) == schemas
-			else { throw AutomationSmokeFailure.invalidResponse }
+			else { throw AutomationSmokeFailure.rejected() }
 		}
 	}
 
@@ -147,11 +147,14 @@ internal final class AutomationSmokeSession {
 					output: .init(rawValue: input.fileHandleForWriting.fileDescriptor)
 				))
 			} catch let MCPError.internalError(message) {
-				guard message == "Arx connection failed: invalidCredential"
-				else { throw AutomationSmokeFailure.authorizationFailed }
+				// Since DEV-1456 the failure carries its guidance after the code.
+				let failure: String = "Arx connection failed: invalidCredential"
+				let guided: String = "\(failure). "
+				guard let message, message == failure || message.hasPrefix(guided)
+				else { throw AutomationSmokeFailure.refused() }
 				return
 			}
-			throw AutomationSmokeFailure.authorizationFailed
+			throw AutomationSmokeFailure.refused()
 		}
 	}
 

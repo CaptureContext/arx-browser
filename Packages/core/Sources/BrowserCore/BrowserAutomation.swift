@@ -29,6 +29,13 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 	/// `migratingToPerProfilePresets` moves over once.
 	public var presetsApplyPerProfile: Bool
 
+	/// What the person allowed clients from a refusal, on one site or for a few minutes (DEV-1459).
+	public var allowances: [AutomationAllowance]
+
+	/// The person's Always and Never answers to consequential presses, by profile, site and
+	/// button (DEV-1466). They hold for every agent.
+	public var siteRules: [AutomationSiteRule]
+
 	public init(
 		isEnabled: Bool = false,
 		clients: [AutomationClient] = [],
@@ -39,7 +46,9 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 		agentTabCleanup: AgentTabCleanup = .default,
 		preset: AutomationPreset = .default,
 		profilePresets: [AutomationProfilePreset] = [],
-		presetsApplyPerProfile: Bool = true
+		presetsApplyPerProfile: Bool = true,
+		allowances: [AutomationAllowance] = [],
+		siteRules: [AutomationSiteRule] = []
 	) {
 		self.isEnabled = isEnabled
 		self.clients = clients
@@ -51,6 +60,8 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 		self.preset = preset
 		self.profilePresets = profilePresets
 		self.presetsApplyPerProfile = presetsApplyPerProfile
+		self.allowances = allowances
+		self.siteRules = siteRules
 	}
 
 	public init(from decoder: any Decoder) throws {
@@ -72,13 +83,38 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 				.compactMap(\.value) ?? [],
 
 			// Saved before it existed: an earlier version's, which migrates once.
-			presetsApplyPerProfile: (try? values.decodeIfPresent(Bool.self, forKey: .presetsApplyPerProfile)) ?? false
+			presetsApplyPerProfile: (try? values.decodeIfPresent(Bool.self, forKey: .presetsApplyPerProfile)) ?? false,
+
+			// An allowance this version can't read is dropped, never widened (DEV-1459).
+			allowances: (try? values.decodeIfPresent([LossyAllowance].self, forKey: .allowances))?
+				.compactMap(\.value) ?? [],
+
+			// A rule this version can't read, or a payment's, is dropped (DEV-1466).
+			siteRules: (try? values.decodeIfPresent([LossySiteRule].self, forKey: .siteRules))?
+				.compactMap(\.value) ?? []
 		)
 	}
 
 	private enum CodingKeys: String, CodingKey {
 		case isEnabled, clients, authenticationLockID, authenticationTransitionID, agentSignInSites, assistantClients
-		case agentTabCleanup, preset, profilePresets, presetsApplyPerProfile
+		case agentTabCleanup, preset, profilePresets, presetsApplyPerProfile, allowances
+		case siteRules
+	}
+
+	private struct LossySiteRule: Decodable {
+		fileprivate var value: AutomationSiteRule?
+
+		fileprivate init(from decoder: any Decoder) throws {
+			self.value = (try? AutomationSiteRule(from: decoder)).flatMap { $0.isValid ? $0 : nil }
+		}
+	}
+
+	private struct LossyAllowance: Decodable {
+		fileprivate var value: AutomationAllowance?
+
+		fileprivate init(from decoder: any Decoder) throws {
+			self.value = try? AutomationAllowance(from: decoder)
+		}
 	}
 
 	/// A profile's preset that decodes to nothing when this version doesn't know it.
@@ -120,6 +156,8 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 			preferences.clients[index].mutationGrantUntil = nil
 			preferences.clients[index].grantRevision = makeID()
 		}
+		preferences.allowances.removeAll()
+		preferences.siteRules.removeAll()
 		return preferences
 	}
 
@@ -154,6 +192,16 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 		guard
 			profilePresets.count <= 256,
 			Set(profilePresets.map(\.profileID)).count == profilePresets.count
+		else { throw AutomationFailure.invalidRequest }
+
+		guard
+			allowances.count <= AutomationAllowance.maximumCount,
+			allowances.allSatisfy({ $0.origin.map { AutomationSignInRequest.canonicalOrigin($0) == $0 } ?? ($0.expiresAt != nil) })
+		else { throw AutomationFailure.invalidRequest }
+
+		guard
+			siteRules.count <= AutomationSiteRule.maximumCount,
+			siteRules.allSatisfy(\.isValid)
 		else { throw AutomationFailure.invalidRequest }
 
 		guard
@@ -856,6 +904,9 @@ public enum AutomationOperation: Codable, Equatable, Sendable {
 
 	/// Signs in with a password saved in the tab's profile, without revealing it (DEV-708).
 	case passwordSignIn(AutomationPasswordSignInRequest)
+
+	/// A handoff to the person, or a question put to them (DEV-1467).
+	case person(AutomationPersonRequest)
 }
 
 public struct AutomationRequest: Equatable, Sendable {
@@ -1126,6 +1177,7 @@ public enum AutomationResult: Codable, Equatable, Sendable {
 	case script(AutomationScriptResult)
 	case logs(AutomationLogResult)
 	case passwordSignIn(AutomationPasswordSignInResult)
+	case person(AutomationPersonResult)
 	case failure(AutomationFailure)
 }
 
@@ -1141,8 +1193,8 @@ public enum AutomationFailure: String, Error, Codable, Equatable, Sendable {
 	case invalidCredential
 	case staleSession
 
-	/// The client already holds as many sessions as Arx allows it, or Arx holds as many as it
-	/// allows in all (DEV-1456). The person disconnects one in Settings › MCP › Clients.
+	/// Arx already holds as many MCP sessions as it allows in all, across every client
+	/// (DEV-1456). The person disconnects one in Settings › MCP › Clients.
 	case tooManySessions
 	case staleReference
 	case notInteractable
@@ -1226,77 +1278,6 @@ public enum AutomationFailure: String, Error, Codable, Equatable, Sendable {
 
 	/// browser_save_file: the person doesn't allow saving to that folder (DEV-1461).
 	case folderNotAllowed
-
-	/// Guidance for failures a person can resolve in Arx itself.
-	public var message: String? {
-		switch self {
-		case .fileExists:
-			"A file with that name is already there. Pass ifExists:\"rename\" to keep both, or choose another "
-			+ "name; replacing needs the user to allow it in Settings › MCP › Clients › this client › Save files."
-
-		case .folderNotAllowed:
-			"The user hasn't allowed saving to that folder. Try another of downloads, temporary or chosen, or "
-			+ "ask them to allow it in Settings › MCP › Clients › this client › Save files."
-
-		case .crossProfileTransferUnsupported:
-			"Only moveTab crosses profiles, by reopening the tab there. Pins, folders and Little Arx can't; "
-			+ "the user can move it to another profile in Arx."
-
-		case .routeUnresolved:
-			"Air Traffic Control has no usable destination for this URL. "
-			+ "Check the routing rules and fallback in Arx Settings, or open the tab in an explicit space."
-
-		case .noFileChooser:
-			"No file chooser is waiting on this page. Click the file input with browser_click (x/y, clickCount "
-			+ "or modifiers) first; a chooser opened right after that is held for about a minute."
-
-		case .fileUnavailable:
-			"Each upload path must be an existing, readable regular file, not a folder or a symbolic link."
-
-		case .protectedSetting:
-			"Security settings, developer mode and automation access can only be changed by the user in Arx Settings."
-
-		case .shortcutConflict:
-			"Another command or search shortcut already uses this. Read the section to see which; for keyboard "
-			+ "shortcuts pass replace:true to take it from the other command, as Settings' Replace does."
-
-		case .shortcutReserved:
-			"⌘A, ⌘C, ⌘X, ⌘V, ⌘Z, ⇧⌘Z, ⌘H, ⌥⌘H and ⌘M stay with macOS editing and window commands."
-
-		case .tooManySessions:
-			"Arx already has as many sessions open for this client as it allows; every agent session runs "
-			+ "its own arx mcp helper. Ask the user to disconnect one they no longer use in Arx under "
-			+ "Settings › MCP › Clients › this client, or to end agent sessions they've finished, then reconnect."
-
-		case .waitingForUser:
-			"Arx is still asking the user, and the request stays open for 15 minutes. Tell the user what Arx "
-			+ "asks, then call this tool again with exactly the same arguments, the same operationID included, "
-			+ "to get its result. A new operationID would be a second request."
-
-		case .developerModeRequired:
-			"Scripts and console and network logs need developer mode, which the user turns on in Arx Settings."
-
-		case .paused:
-			"The user stopped this assistant in Arx. Don't retry; ask them to resume it in Settings › "
-			+ "MCP › Clients when they want you to continue."
-
-		case .userTyping:
-			"The user is typing, so Arx didn't take keyboard focus. Try again without focus, or in a few "
-			+ "seconds; work in the background target to stay out of their way."
-
-		case .wrongTarget:
-			"The item is in the other target. Re-read browser_inventory: each tab's target is user or "
-			+ "background. Background tabs can navigate, reload, close and moveToUser; pinning, selecting and "
-			+ "moving between spaces are for the user's tabs."
-
-		case .installationUnavailable:
-			"This Arx can't install extensions from the Chrome Web Store, so installExtension isn't offered "
-			+ "(the extensions section's canInstall is false). Installed extensions can still be enabled or disabled."
-
-		default:
-			nil
-		}
-	}
 }
 
 public struct AutomationActivity: Equatable, Identifiable, Sendable {

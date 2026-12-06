@@ -80,7 +80,7 @@ extension AutomationOperation {
 		case let .script(request): request.targetID
 		case let .passwordSignIn(request): request.targetID
 		case let .command(command): command.action.targetKind == .tab ? command.targetID : nil
-		case .inventory, .capture, .record, .inspect, .wait, .signIn, .batch, .data, .link, .load, .pdf, .settings, .logs, .saveFile: nil
+		case .inventory, .capture, .record, .inspect, .wait, .signIn, .batch, .data, .link, .load, .pdf, .settings, .logs, .person, .saveFile: nil
 		}
 		return id.map(BrowserCore.Tab.ID.init(rawValue:))
 	}
@@ -201,7 +201,24 @@ extension AppFeature.State {
 			guard let name = openerName(of: tabID) else { continue }
 			badges[tabID] = .opener(name)
 		}
+
+		// A tab a waiting request is about shows a hand until it's answered (DEV-1464).
+		for pending in automation.approvalQueue {
+			guard let client = automationClient(for: pending.request) else { continue }
+
+			for tabID in automation.tabsNeedingYou(by: pending) where isNeedsYouTab(tabID) {
+				var badge = badges[tabID] ?? .init(name: client.name, fadesAt: .distantPast, openedBy: openerName(of: tabID))
+				badge.needsYou = true
+				badges[tabID] = badge
+			}
+		}
 		return badges
+	}
+
+	/// A tab a sidebar row shows: one of the person's or an agent's. A request about a space or
+	/// a folder marks nothing.
+	private func isNeedsYouTab(_ id: BrowserCore.Tab.ID) -> Bool {
+		workspace.tabs[id: id] != nil || automation.agentSpaces.contains { $0.tabs[id: id] != nil }
 	}
 
 	/// The name of the client that opened the tab, while it's still the client's (DEV-1022).

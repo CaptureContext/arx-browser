@@ -132,7 +132,7 @@ extension AutomationSecurity {
 				request.reveal ? "true" : "false",
 			]
 
-		case .inventory, .capture, .record, .inspect, .wait, .signIn, .batch, .data, .link, .load, .pdf, .findInPage, .logs:
+		case .inventory, .capture, .record, .inspect, .wait, .signIn, .batch, .data, .link, .load, .pdf, .findInPage, .logs, .person:
 			return nil
 		}
 

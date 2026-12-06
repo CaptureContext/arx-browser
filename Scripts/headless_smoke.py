@@ -132,8 +132,11 @@ SIGN_IN_PAGES = {
   challenge: bytes('arx-headless-challenge'), rp: {name: 'Arx headless'},
   user: {id: bytes('arx'), name: 'arx@example.invalid', displayName: 'Arx'},
   pubKeyCredParams: [{type: 'public-key', alg: -7}], timeout: 120000}})"""),
+    # FedCM is off (DEV-1457): the title also says whether the page sees IdentityCredential.
     "/fedcm": SIGN_IN_SCRIPT.format(request="""navigator.credentials.get({identity: {providers: [{
-  configURL: `${location.origin}/fedcm/config.json`, clientId: 'arx-headless'}]}})"""),
+  configURL: `${location.origin}/fedcm/config.json`, clientId: 'arx-headless'}]}})""").replace(
+        "settle(error.name)",
+        "settle(`${error.name} IdentityCredential:${'IdentityCredential' in window ? 'present' : 'absent'}`)"),
 }
 # A loopback identity provider with one signed-in account, so a FedCM request
 # gets as far as its account chooser.
@@ -551,7 +554,8 @@ def verify_hosts_unsupported(client, space_id, tab_id, url):
         if action == "openPeek":
             request.update(sourceTabID=tab_id, sourceRevision=items[tab_id]["revision"])
         result, reply = client.call("browser_command", request)
-        if not result.get("isError") or reply != {"kind": "error", "code": "unsupported"}:
+        # Since DEV-1465 an error also says what happened and the next step: compare its kind and code.
+        if not result.get("isError") or (reply.get("kind"), reply.get("code")) != ("error", "unsupported") or not reply.get("says"):
             raise ValueError(f"{action} was not refused as unsupported: {json.dumps(reply)}")
     _, inventory = client.call("browser_inventory", {"limit": 100})
     if inventory.get("presentations") != []:
@@ -827,6 +831,7 @@ def unattended_failures(app, log, base):
             raise ValueError(f"Credentials were sent without a person: {Fixture.credentials}")
 
         sign_in_prompts(client, run, windows, localhost(base), log)
+        fedcm_unavailable(client, localhost(base), log)
     finally:
         client.close()
 
@@ -842,9 +847,8 @@ def localhost(base):
 
 
 def sign_in_prompts(client, run, windows, base, log):
-    """WebAuthn and FedCM requests settle promptly and need a person."""
-    for path, prompt in [("webauthn-get", "webAuthentication"), ("webauthn-create", "webAuthentication"),
-                         ("fedcm", "federatedSignIn")]:
+    """WebAuthn requests settle promptly and need a person."""
+    for path, prompt in [("webauthn-get", "webAuthentication"), ("webauthn-create", "webAuthentication")]:
         started = time.monotonic()
         tab_id = open_tab(client, base + path)
         tab = settle(client, tab_id, seconds=15)
@@ -869,6 +873,31 @@ def sign_in_prompts(client, run, windows, base, log):
             raise ValueError(f"userActionRequired did not name /{path}: {json.dumps(required)}")
         windows.expect_none(run, f"for the sign-in prompt on /{path}")
 
+
+
+def fedcm_unavailable(client, base, log):
+    """FedCM is off (DEV-1457): its chooser needs a Chrome tab, which Arx pages don't have.
+
+    The page sees no `IdentityCredential`, and its request settles at once without a prompt, so
+    identity providers such as Google Identity Services fall back to their pop-up.
+    """
+    started = time.monotonic()
+    tab_id = open_tab(client, base + "fedcm")
+    tab = settle(client, tab_id, seconds=15)
+    deadline = time.monotonic() + 15
+    while not (tab.get("title") or "").startswith("Arx sign-in settled:") and time.monotonic() < deadline:
+        time.sleep(0.25)
+        tab = settle(client, tab_id, seconds=1)
+    elapsed = time.monotonic() - started
+    waited = wait(client, tab)
+    log.write(f"ARX_HEADLESS_FEDCM title={tab.get('title')!r} wait={json.dumps(waited)} seconds={elapsed:.1f}\n")
+    title = tab.get("title") or ""
+    if not title.startswith("Arx sign-in settled:") or title == "Arx sign-in settled:resolved" or elapsed > 30:
+        raise ValueError("/fedcm did not settle without FedCM: " + json.dumps(tab))
+    if "IdentityCredential:absent" not in title:
+        raise ValueError("/fedcm still sees FedCM's IdentityCredential: " + json.dumps(tab))
+    if waited.get("kind") == "error" and waited.get("code") == "userActionRequired":
+        raise ValueError("/fedcm asked for a person although FedCM is off: " + json.dumps(waited))
 
 def device_requests(app, log, base):
     """WebUSB, WebHID, Web Serial and Web Bluetooth requests are cancelled at once (DEV-905).

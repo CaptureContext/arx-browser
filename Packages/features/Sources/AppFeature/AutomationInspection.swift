@@ -40,7 +40,7 @@ extension BrowserAutomation {
 			scopeID: scope.id
 		)
 
-		return .run { [control, pageInspection, engine] send in
+		return .run { [control, pageInspection, engine, pageEngines] send in
 			do {
 				try Task.checkCancellation()
 				guard await control.authorize(requestID)
@@ -57,11 +57,23 @@ extension BrowserAutomation {
 				} else {
 					nil
 				}
+				// "Sign in with" buttons for providers the profile is signed in to (DEV-1468), in
+				// Chromium pages, whose profile holds the cookies the check reads.
+				let signsInWith: [AutomationSignInProvider]? = if
+					request.frameID == nil,
+					request.windowStart == 0,
+					await pageEngines.engine(source.tabID) == .chromium
+				{
+					await Self.signedInProviders(of: source.tabID, profileID: source.profileID, engine: engine)
+				} else {
+					nil
+				}
 				let result = AutomationInspectionResult(
 					request: request,
 					source: source,
 					snapshot: snapshot,
-					needs: needs
+					needs: needs,
+					signsInWith: signsInWith
 				)
 				try result.validate()
 				let encoded = try JSONEncoder().encode(AutomationIPC.Reply.result(.inspection(result)))
@@ -102,6 +114,45 @@ extension BrowserAutomation {
 			)
 		else { return nil }
 		return AutomationPageNeeds.parse(json)
+	}
+
+	/// The providers the page offers a "Sign in with" button for and whose session cookies the
+	/// profile has (DEV-1468). Reads only whether the cookies are there, never their values; nil
+	/// when the engine can't run the script or check cookies.
+	@MainActor
+	private static func signedInProviders(
+		of tabID: BrowserCore.Tab.ID,
+		profileID: BrowserCore.Profile.ID,
+		engine: BrowserEngineClient
+	) async -> [AutomationSignInProvider]? {
+		guard
+			engine.credentialImportIsAvailable(),
+			case let .value(json) = try? await engine.evaluateTranslationScript(
+				tabID,
+				AutomationPageSignIns.script,
+				AutomationPageSignIns.maximumBytes,
+				AutomationPageSignIns.timeoutMilliseconds
+			),
+			let offered = AutomationPageSignIns.parse(json)
+		else { return nil }
+		guard !offered.isEmpty else { return [] }
+
+		let keys = offered.map { provider in
+			AutomationPageSignIns.sessionCookies(for: provider).map { cookie in
+				BrowserCookieKey(
+					domain: cookie.domain,
+					name: cookie.name,
+					path: cookie.path,
+					sourceScheme: cookie.sourceScheme,
+					sourcePort: cookie.sourcePort
+				)
+			}
+		}
+		guard let present = try? await engine.checkCookies(profileID, keys.flatMap(\.self))
+		else { return nil }
+		return zip(offered, keys).compactMap { provider, keys in
+			keys.contains(where: present.contains) ? provider : nil
+		}
 	}
 
 	internal func revokeInspectionScopes(_ scopes: [UUID]) -> Effect<Action> {

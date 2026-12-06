@@ -58,7 +58,7 @@ extension AutomationCalls {
 			case let .failure(failure): return .failure(failure)
 			}
 			guard let item = inventory.items.first(where: { $0.kind == .tab && $0.id == cursor.targetID })
-			else { return .failure(.denied) }
+			else { return AutomationGateway.outOfReach() }
 
 			base = .init(targetID: cursor.targetID, expectedRevision: item.revision)
 
@@ -220,7 +220,7 @@ extension AutomationCalls {
 			case let .failure(failure): return .failure(failure)
 			}
 			guard let item = inventory.items.first(where: { $0.kind == .tab && $0.id == targetID })
-			else { return .failure(.denied) }
+			else { return AutomationGateway.outOfReach() }
 
 			switch item.sessionState {
 			case .ready:
@@ -291,6 +291,10 @@ extension AutomationCalls {
 		// DEV-1377: what the page asks of the person, only when it asks something.
 		if let needs = inspection.needs, !needs.isEmpty {
 			fields["needs"] = .array(needs.map { .string($0.rawValue) })
+		}
+		// DEV-1468: a "Sign in with" button the profile is already signed in for.
+		if let hint = AutomationPageSignIns.hint(for: inspection.signsInWith ?? []) {
+			fields["signsInWith"] = .string(hint)
 		}
 
 		func cursor(at next: Int?) throws -> Value {

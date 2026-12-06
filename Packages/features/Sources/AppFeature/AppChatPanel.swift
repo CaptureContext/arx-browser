@@ -47,6 +47,11 @@ internal struct AppChatPanel: View {
 					)
 					.id(surfaceID)
 
+					// The in-app assistant's question for the person (DEV-1467).
+					.safeAreaInset(edge: .bottom, spacing: 0) {
+						AgentPersonChatQuestion(store: store, profileID: profileID)
+					}
+
 					// A restored pin's chat is placed once the panel shows it.
 					.task(id: pin) {
 						guard let pin, surface.selectedID?.rawValue != pin

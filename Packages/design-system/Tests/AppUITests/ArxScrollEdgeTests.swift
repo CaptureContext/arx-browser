@@ -20,6 +20,26 @@ internal struct ArxScrollEdgeTests {
 		#expect(ArxScrollEdgeFade.opacity(scrolledBy: 400) == 1)
 	}
 
+	/// Under a floating footer, as a chat's composer, the progressive edge is the footer's height
+	/// and comes in as content passes under it from below (DEV-1463): nothing at the bottom of
+	/// the content, full strength once a reveal distance of it lies under the footer.
+	@Test
+	@MainActor
+	internal func bottomEdgeComesInAsContentPassesUnderTheFooter() {
+		// 1,000 points of content in a 400-point view, its last 120 under the footer.
+		func edge(offset: CGFloat) -> ProgressiveEdgeGeometry {
+			.bottom(offset: offset, contentHeight: 1_000, containerHeight: 400, bottomInset: 120.4)
+		}
+		let atBottom: CGFloat = 1_000 + 120.4 - 400
+		#expect(edge(offset: atBottom) == .init(height: 120, reveal: 0))
+		#expect(edge(offset: atBottom - ArxVariableBlur.revealDistance / 2).reveal == 0.5)
+		#expect(edge(offset: atBottom - ArxVariableBlur.revealDistance).reveal == 1)
+		#expect(edge(offset: 0).reveal == 1)
+
+		// Overscrolled past the end: still nothing under the footer.
+		#expect(edge(offset: atBottom + 40).reveal == 0)
+	}
+
 	/// Content under an `arxScrollBar` gets the system's soft edge with no line (DEV-807): the
 	/// scroll view's top pocket is soft, covers the bar, draws its variable blur, and its
 	/// separator is off, at rest and scrolled, in a plain window and in one set up as Settings'

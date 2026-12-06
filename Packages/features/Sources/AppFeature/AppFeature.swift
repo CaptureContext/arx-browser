@@ -959,6 +959,7 @@ public struct AppFeature {
 		.reportingPageActivityToSoundFeedback()
 		.publishingUnloadedTabs()
 		.filteringWindowTabs()
+		.escalatingWaitingApprovals()
 		.publishingAgentPresence()
 		.publishingUnreadBadges()
 		.reconfiguringGlobalShortcut()
@@ -1074,6 +1075,7 @@ public struct AppFeature {
 			BrowserAutomation().cached()
 			AppChats().cached()
 			AutomationSignIn().cached()
+			AutomationPerson().cached()
 			AutomationPasswords().cached()
 			CombineReducers(filter: \.routing) { IncomingURLRouting().cached() }
 			CombineReducers(filter: \.profilePicker) { RoutingProfilePicking().cached() }

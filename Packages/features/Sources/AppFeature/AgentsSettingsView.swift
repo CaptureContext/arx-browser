@@ -74,6 +74,7 @@ internal struct AgentsDetails: View {
 				.settingsAnchor(.agentPresets)
 			agentTabs
 			passwordSites
+			siteRules
 			OutsideAgentsAppsSection(store: outsideAgents)
 				.settingsAnchor(.agentApps)
 			OutsideAgentsToolSection(store: outsideAgents)
@@ -125,6 +126,39 @@ internal struct AgentsDetails: View {
 					}
 				}
 			}
+		}
+	}
+
+	/// The person's Always and Never answers from approval cards (DEV-1466), each with Remove.
+	/// Shown only while there are any; none are made ahead of time.
+	@ViewBuilder
+	private var siteRules: some View {
+		let rules = store.automationPreferences.siteRules
+		if !rules.isEmpty {
+			SettingsSection(
+				String.localized(.appUI.automation.siteRules.title),
+				footer: String.localized(.appUI.automation.siteRules.footer)
+			) {
+				ForEach(rules, id: \.self) { rule in
+					SettingsRow(siteRuleTitle(rule), detail: siteRuleDetail(rule)) {
+						Button(String.localized(.appUI.automation.passwordSiteRemove)) {
+							store.send(.automation(.ui(.removeSiteRule(rule))))
+						}
+					}
+				}
+			}
+		}
+	}
+
+	private func siteRuleTitle(_ rule: AutomationSiteRule) -> String {
+		guard let profile = store.workspace.profiles[id: rule.profileID]?.name else { return rule.site }
+		return String.localized(.appUI.automation.preset.detail.inProfile(rule.site, profile))
+	}
+
+	private func siteRuleDetail(_ rule: AutomationSiteRule) -> String {
+		switch rule.decision {
+		case .always: String.localized(.appUI.automation.siteRules.always(rule.press.capitalized))
+		case .never: String.localized(.appUI.automation.siteRules.never(rule.press.capitalized))
 		}
 	}
 }
@@ -329,6 +363,7 @@ private struct AgentClientEditor: View {
 		VStack(alignment: .leading, spacing: SettingsPaneLayout.sectionSpacing) {
 			status
 			sessions
+			allowances
 
 			SettingsSection(
 				String.localized(.appUI.automation.scope),
@@ -506,6 +541,47 @@ private struct AgentClientEditor: View {
 				}
 			)
 		}
+	}
+
+	/// What the person allowed the client from a refusal's note (DEV-1459), each with Remove.
+	/// Shown only while it has any.
+	@ViewBuilder
+	private var allowances: some View {
+		let allowances = store.automationPreferences.allowances.filter { allowance in
+			allowance.clientID == client.id && allowance.isCurrent(at: Date())
+		}
+		if !allowances.isEmpty {
+			SettingsSection(String.localized(.appUI.automation.allowances.title)) {
+				ForEach(allowances, id: \.self) { allowance in
+					SettingsRow(
+						allowanceTitle(allowance),
+						detail: allowanceDetail(allowance)
+					) {
+						Button(String.localized(.appUI.automation.passwordSiteRemove)) {
+							store.send(.automation(.ui(.removeAllowance(allowance))))
+						}
+					}
+				}
+			}
+		}
+	}
+
+	private func allowanceTitle(_ allowance: AutomationAllowance) -> String {
+		let site = allowance.origin.map(AgentDenialText.siteName)
+		let profile = store.workspace.profiles[id: allowance.profileID]?.name
+		switch (site, profile) {
+		case let (site?, profile?): return String.localized(.appUI.automation.preset.detail.inProfile(site, profile))
+		case let (site?, nil): return site
+		case let (nil, profile?): return String.localized(.appUI.automation.wholeProfile(profile))
+		case (nil, nil): return ""
+		}
+	}
+
+	private func allowanceDetail(_ allowance: AutomationAllowance) -> String {
+		let classes = allowance.capabilities.map(AgentDenialText.capabilityName).formatted(.list(type: .and))
+		guard let expiresAt = allowance.expiresAt else { return classes }
+		let until = String.localized(.appUI.automation.allowances.until(expiresAt.formatted(date: .omitted, time: .shortened)))
+		return classes + "\n" + until
 	}
 
 	@ViewBuilder

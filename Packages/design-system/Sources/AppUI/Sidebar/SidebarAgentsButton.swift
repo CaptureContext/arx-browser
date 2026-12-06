@@ -35,13 +35,17 @@ public struct SidebarAgent: Equatable, Identifiable, Sendable {
 		public var drivenUntil: Date?
 		public var isDriven: Bool
 
+		/// A request of the agent's about this tab waits for the person's yes (DEV-1464).
+		public var needsYou: Bool
+
 		public init(
 			id: BrowserCore.Tab.ID,
 			title: String,
 			host: String?,
 			isBackground: Bool,
 			isDriven: Bool,
-			drivenUntil: Date? = nil
+			drivenUntil: Date? = nil,
+			needsYou: Bool = false
 		) {
 			self.id = id
 			self.title = title
@@ -49,6 +53,7 @@ public struct SidebarAgent: Equatable, Identifiable, Sendable {
 			self.isBackground = isBackground
 			self.isDriven = isDriven
 			self.drivenUntil = drivenUntil
+			self.needsYou = needsYou
 		}
 	}
 }
@@ -105,9 +110,18 @@ public struct SidebarAgentsButton: View {
 	public var body: some View {
 		Button { isOpen.toggle() } label: {
 			HStack(spacing: 4) {
-				Image(systemName: isDriving ? "cursorarrow.rays" : "square.stack.3d.down.right")
-					.symbolEffect(.pulse, isActive: isDriving)
-				if backgroundTabCount > 0 {
+				if needsYouCount > 0 {
+					// Waiting tabs come first: a hand, and how many (DEV-1464).
+					Image(systemName: "hand.raised.fill")
+						.foregroundStyle(Color.orange)
+						.symbolEffect(.pulse, options: .repeating)
+					Text(needsYouCount, format: .number)
+						.monospacedDigit()
+				} else {
+					Image(systemName: isDriving ? "cursorarrow.rays" : "square.stack.3d.down.right")
+						.symbolEffect(.pulse, isActive: isDriving)
+				}
+				if needsYouCount == 0, backgroundTabCount > 0 {
 					Text(backgroundTabCount, format: .number)
 						.monospacedDigit()
 				}
@@ -122,7 +136,11 @@ public struct SidebarAgentsButton: View {
 		.fixedSize()
 		.help(String.localized(.appUI.agents.help))
 		.accessibilityLabel(String.localized(.appUI.agents.title))
-		.accessibilityValue(String.localized(.appUI.agents.backgroundTabs(backgroundTabCount)))
+		.accessibilityValue(
+			needsYouCount > 0
+			? String.localized(.appUI.agents.needsYou(needsYouCount))
+			: String.localized(.appUI.agents.backgroundTabs(backgroundTabCount))
+		)
 		.accessibilityIdentifier("sidebar-agents")
 		.popover(isPresented: $isOpen, arrowEdge: .top) {
 			SidebarAgentsList(agents: agents, preview: preview, send: send)
@@ -136,7 +154,11 @@ public struct SidebarAgentsButton: View {
 		agents.reduce(0) { $0 + $1.tabs.count(where: \.isBackground) }
 	}
 
-	private var isDriving: Bool {
+	private var needsYouCount: Int {
+		agents.reduce(0) { $0 + $1.tabs.count(where: \.needsYou) }
+	}
+
+		private var isDriving: Bool {
 		agents.contains { $0.tabs.contains(where: \.isDriven) }
 	}
 }
@@ -214,7 +236,15 @@ private struct SidebarAgentTabRow: View {
 	internal var body: some View {
 		VStack(alignment: .leading, spacing: 6) {
 			HStack(spacing: 8) {
-				SidebarAgentDrivingDot(isDriven: tab.isDriven, drivenUntil: tab.drivenUntil)
+				if tab.needsYou {
+					Image(systemName: "hand.raised.fill")
+						.font(.system(size: 9, weight: .semibold))
+						.foregroundStyle(Color.orange)
+						.frame(width: 6)
+						.accessibilityLabel(String.localized(.appUI.agents.needsYou(1)))
+				} else {
+					SidebarAgentDrivingDot(isDriven: tab.isDriven, drivenUntil: tab.drivenUntil)
+				}
 				VStack(alignment: .leading, spacing: 1) {
 					Text(tab.title.isEmpty ? (tab.host ?? "") : tab.title)
 						.font(.system(size: 12, weight: .medium))

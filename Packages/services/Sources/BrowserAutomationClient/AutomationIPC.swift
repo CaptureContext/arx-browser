@@ -12,13 +12,13 @@ public enum AutomationIPC {
 	public static let maximumFrameBytes: Int = maximumImageResponseBytes
 	public static let maximumConnections: Int = 32
 
-	/// Open sessions across all clients. Each costs the host a table entry and a heartbeat
-	/// every 2 seconds; the work they send stays bounded by the pending-request limits.
-	public static let maximumSessions: Int = 64
-
-	/// Open sessions per client. Every Claude Code or Codex session runs its own `arx mcp`
-	/// helper, so one person with many agent sessions open needs many slots.
-	public static let maximumSessionsPerClient: Int = 16
+	/// Open sessions across all clients. A client has no limit of its own: every Claude Code or
+	/// Codex session runs its own `arx mcp` helper, and a person may keep many open (DEV-1456).
+	/// This bound only keeps the host's tables finite should an authenticated helper open
+	/// sessions in a loop; each session holds a table entry, up to 256 cancelled request IDs and
+	/// its kept replies until it ends or goes 45 seconds without a call. The work sessions send
+	/// stays bounded by the pending-request limits.
+	public static let maximumSessions: Int = 256
 	public static let protocolVersion: Int = 1
 
 	public struct Envelope: Codable, Sendable {
@@ -91,6 +91,11 @@ public enum AutomationIPC {
 
 		/// The request waits for the user in Arx and stays open; `wait` collects its result.
 		case waitingForUser(AutomationUserWait)
+
+		/// A result that reports `denied` or `deniedByProfile`, with why (DEV-1459). Sent only to
+		/// a helper that said it reads it (`AutomationHelperInfo.readsDenials`); every other one
+		/// gets the plain `result`.
+		case denied(AutomationResult, AutomationDenial)
 	}
 }
 
@@ -100,6 +105,10 @@ public struct AutomationUserWait: Codable, Equatable, Sendable {
 	public enum Kind: String, Codable, Sendable {
 		case approval
 		case extensionReview
+
+		/// A tab handed to the person, or a question put to them (DEV-1467).
+		case handoff
+		case question
 	}
 
 	public var kind: Kind
@@ -136,16 +145,22 @@ public struct AutomationHelperInfo: Codable, Equatable, Hashable, Sendable {
 	/// The helper's working folder: the folder the agent session works in, as a rule.
 	public var workingDirectory: String?
 
+	/// Whether the helper reads `AutomationIPC.Reply.denied` (DEV-1459). Nil from a helper made
+	/// before it, which then gets plain results.
+	public var readsDenials: Bool?
+
 	public init(
 		processID: Int32,
 		parentProcessID: Int32,
 		parentName: String? = nil,
-		workingDirectory: String? = nil
+		workingDirectory: String? = nil,
+		readsDenials: Bool? = nil
 	) {
 		self.processID = processID
 		self.parentProcessID = parentProcessID
 		self.parentName = parentName
 		self.workingDirectory = workingDirectory
+		self.readsDenials = readsDenials
 	}
 
 	/// The same, with a name or folder over its bound, or holding control characters, left out.

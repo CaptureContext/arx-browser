@@ -87,11 +87,11 @@ internal enum AutomationCaptureSmoke {
 
 	internal static func decode(_ result: CallTool.Result) throws -> Reply {
 		guard try JSONEncoder().encode(result).count <= 262_144
-		else { throw AutomationSmokeFailure.invalidResponse }
+		else { throw AutomationSmokeFailure.rejected() }
 
 		if result.isError == true {
 			guard case let .failure(failure) = try AutomationSmokeResponse.decode(result)
-			else { throw AutomationSmokeFailure.invalidResponse }
+			else { throw AutomationSmokeFailure.rejected() }
 			return .failure(failure)
 		}
 		guard
@@ -104,7 +104,7 @@ internal enum AutomationCaptureSmoke {
 			png.count <= AutomationCaptureResult.maximumImageBytes,
 			let structured = result.structuredContent,
 			try JSONDecoder().decode(Value.self, from: Data(text.utf8)) == structured
-		else { throw AutomationSmokeFailure.invalidResponse }
+		else { throw AutomationSmokeFailure.rejected() }
 
 		let envelope = try JSONDecoder().decode(Envelope.self, from: Data(text.utf8))
 		let metadata = envelope.result
@@ -124,7 +124,7 @@ internal enum AutomationCaptureSmoke {
 			metadata.viewportHeight > 0,
 			metadata.deviceScale > 0,
 			metadata.warnings == ["protectedMediaMayBeMissing"]
-		else { throw AutomationSmokeFailure.invalidResponse }
+		else { throw AutomationSmokeFailure.rejected() }
 
 		let image = PageCaptureImage(png: png, width: metadata.width, height: metadata.height)
 		_ = try PageCaptureCodec.decode(image)

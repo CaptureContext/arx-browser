@@ -145,6 +145,12 @@ internal struct ChatNotes: View {
 				}
 			}
 		}
+		// Tools Arx refused the assistant: what refused them, and the person's answers (DEV-1459).
+		ForEach(store.denials) { note in
+			ChatDenialNote(note: note) { answer in
+				store.send(.ui(.denialAnswered(note.id, answer)))
+			}
+		}
 		if store.browserAccess == .notGranted {
 			ChatNote(symbol: "hand.raised") {
 				Text(localized: .appUI.chat.browserTools).fontWeight(.medium)
@@ -162,6 +168,41 @@ internal struct ChatNotes: View {
 				.frame(maxWidth: .infinity)
 				.multilineTextAlignment(.center)
 		}
+	}
+}
+
+/// One refused tool: what refused it and the answers, beside the turn; it blocks nothing.
+internal struct ChatDenialNote: View {
+	internal let note: ChatDenial
+	internal let answer: (ChatDenialAnswer) -> Void
+
+	internal var body: some View {
+		ChatNote(symbol: "hand.raised") {
+			HStack(alignment: .firstTextBaseline) {
+				Text(AgentDenialText.title(clientName: note.clientName)).fontWeight(.medium)
+				Spacer(minLength: 4)
+				Button {
+					answer(.dismiss)
+				} label: {
+					Image(systemName: "xmark")
+				}
+				.buttonStyle(.borderless)
+				.help(String.localized(.appUI.common.close))
+				.accessibilityLabel(String.localized(.appUI.common.close))
+			}
+			Text(AgentDenialText.detail(note.denial)).foregroundStyle(.secondary)
+			HStack(spacing: 6) {
+				AgentDenialActions(
+					site: note.denial.site,
+					canAllow: note.canAllow,
+					onAllowOnce: { answer(.allowOnce) },
+					onAllowOnSite: { answer(.allowOnSite) },
+					onOpenSettings: { answer(.openSettings) }
+				)
+			}
+			.controlSize(.small)
+		}
+		.accessibilityIdentifier("chat-denial")
 	}
 }
 

@@ -300,7 +300,12 @@ extension AutomationPreferences {
 	/// holds them, as before: the tools answer `developerModeRequired` while it is off.
 	public func grantSummary(for client: AutomationClient) -> AutomationGrantSummary {
 		var summary = AutomationGrantSummary(client)
-		summary.capabilities = widestGrant(of: client, developerMode: true).capabilities.sorted()
+		// A class the person allowed on a site lists its tools too, so the agent can call them
+		// there; elsewhere the call is refused as before (DEV-1459).
+		let allowed = allowances
+			.filter { $0.clientID == client.id }
+			.reduce(into: Set<AutomationCapability>()) { $0.formUnion($1.capabilities) }
+		summary.capabilities = widestGrant(of: client, developerMode: true).capabilities.union(allowed).sorted()
 		return summary
 	}
 
@@ -463,6 +468,9 @@ extension AutomationOperation {
 
 		case let .passwordSignIn(request):
 			return [request.targetID]
+
+		case let .person(request):
+			return request.targetID.map { [$0] } ?? []
 
 		case let .media(request):
 			return request.targetID.map { [$0] } ?? []

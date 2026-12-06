@@ -44,4 +44,6 @@ Besides `hello`, `ping`, `request`, `cancel` and `disconnect`, the IPC carries `
 
 DEV-899: a client whose grant the user paused with Stop gets `paused` for every request, focused-tab lookup and change poll, and for a request already in the app when it was stopped.
 
+DEV-1459: `AutomationIPC.Reply.denied(result, denial)` carries why a request was refused, sent only to a session whose helper said `AutomationHelperInfo.readsDenials` in its hello; every other one gets the plain `result`, so older helpers and apps keep working. `respond(_:result:denial:)` takes the reason from the app (`AutomationControlClient.respondDenied`); a grant that changed under a pending request answers `grantChanged` itself.
+
 `AutomationPageNeeds` (DEV-1377) is the app's fixed script that finds a password field, a one-time code field or a captcha a page shows, by the kind of field and never its value, run in Chromium's translation world or a WebKit page's; an agent's inspection carries what it finds as `needs`.

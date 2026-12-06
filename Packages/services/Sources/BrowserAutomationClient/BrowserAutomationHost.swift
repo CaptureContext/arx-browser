@@ -20,6 +20,9 @@ public final class BrowserAutomationHost {
 	private var focusedTab: @MainActor (AutomationClient) -> AutomationFocusedTab? = { _ in nil }
 	private var changes: @MainActor (AutomationClient) -> AutomationChangeDigest? = { _ in nil }
 	private var sessions: [UUID: UUID] = [:]
+
+	/// The sessions whose helper reads `AutomationIPC.Reply.denied` (DEV-1459).
+	private var denialReaders: Set<UUID> = []
 	private var pending: [UUID: Pending] = [:]
 
 	/// Replies of requests that ended while no call waited for them, kept for `wait` (DEV-1024).
@@ -98,6 +101,7 @@ public final class BrowserAutomationHost {
 		settled.removeAll()
 		for id in sessions.keys { receive(.disconnected(sessionID: id)) }
 		sessions.removeAll()
+		denialReaders.removeAll()
 		cancelledRequests.removeAll()
 		await socket.stop()
 	}
@@ -147,7 +151,8 @@ public final class BrowserAutomationHost {
 
 	public func respond(
 		_ id: UUID,
-		result: AutomationResult
+		result: AutomationResult,
+		denial: AutomationDenial? = nil
 	) {
 		guard let request = pending.removeValue(forKey: id) else { return }
 		request.timeout.cancel()
@@ -169,6 +174,16 @@ public final class BrowserAutomationHost {
 			failure = .paused
 		} else if !isClientCurrent {
 			failure = .denied
+			if denialReaders.contains(request.sessionID) {
+				// The grant this request was accepted under is no longer the client's. A change keeps
+				// its receipt, which says whether it was sent.
+				let refused: AutomationResult = switch failureReply(request, failure: .denied, result: result) {
+				case let .result(receipt): receipt
+				default: .failure(.denied)
+				}
+				deliver(request, .denied(refused, .init(source: .grantChanged)))
+				return
+			}
 		} else {
 			failure = authorizeResponse(request.request, result)
 		}
@@ -208,10 +223,10 @@ public final class BrowserAutomationHost {
 
 			case let .logs(logs): try logs.validate()
 
-			case .inventory, .command, .click, .form, .scroll, .signIn, .batch, .data, .link, .load, .settings, .passwordSignIn, .failure:
+			case .inventory, .command, .click, .form, .scroll, .signIn, .batch, .data, .link, .load, .settings, .passwordSignIn, .person, .failure:
 				break
 			}
-			let replySize = try JSONEncoder().encode(AutomationIPC.Reply.result(result)).count
+			let replySize = try JSONEncoder().encode(reply(request, result: result, denial: denial)).count
 			guard replySize <= AutomationIPC.maximumResponseBytes(for: result)
 			else { throw AutomationFailure.limitExceeded }
 
@@ -235,7 +250,21 @@ public final class BrowserAutomationHost {
 				)
 			)
 		}
-		deliver(request, .result(result), result: result)
+		deliver(request, reply(request, result: result, denial: denial), result: result)
+	}
+
+	/// The reply for a result: with why it was refused, for a helper that reads it (DEV-1459).
+	private func reply(
+		_ request: Pending,
+		result: AutomationResult,
+		denial: AutomationDenial?
+	) -> AutomationIPC.Reply {
+		guard
+			let denial,
+			result.failure == .denied || result.failure == .deniedByProfile,
+			denialReaders.contains(request.sessionID)
+		else { return .result(result) }
+		return .denied(result, denial.bounded)
 	}
 
 	/// Called when Arx asks the user about a request (DEV-1024). Its call returns
@@ -336,15 +365,14 @@ public final class BrowserAutomationHost {
 				sessions[envelope.sessionID] == nil
 			else { return .failure(.invalidRequest) }
 
-			// A full table names its cause, so the agent can tell its user what to do: disconnect
-			// a session in Settings › MCP › Clients (DEV-1456).
-			guard
-				sessions.count < AutomationIPC.maximumSessions,
-				sessions.values.filter({ $0 == client.id }).count < AutomationIPC.maximumSessionsPerClient
+			// No per-client limit (DEV-1456). A full table names its cause, so the agent can tell
+			// its user what to do: disconnect a session in Settings › MCP › Clients.
+			guard sessions.count < AutomationIPC.maximumSessions
 			else { return .failure(.tooManySessions) }
 
 			sessions[envelope.sessionID] = client.id
 			sessionActivity[envelope.sessionID] = clock.now
+			if envelope.helper?.readsDenials == true { denialReaders.insert(envelope.sessionID) }
 			receive(.connected(
 				clientID: client.id,
 				sessionID: envelope.sessionID,
@@ -495,6 +523,7 @@ public final class BrowserAutomationHost {
 
 	private func disconnect(_ sessionID: UUID) {
 		sessions[sessionID] = nil
+		denialReaders.remove(sessionID)
 		cancelledRequests[sessionID] = nil
 		sessionActivity[sessionID] = nil
 		let sessionRequests = pending.filter { $0.value.sessionID == sessionID }.map(\.key)
@@ -650,7 +679,7 @@ extension AutomationResult {
 	/// checked again before a late release.
 	fileprivate var isReceipt: Bool {
 		switch self {
-		case .click, .form, .scroll, .signIn, .passwordSignIn, .failure: true
+		case .click, .form, .scroll, .signIn, .passwordSignIn, .person, .failure: true
 		default: false
 		}
 	}

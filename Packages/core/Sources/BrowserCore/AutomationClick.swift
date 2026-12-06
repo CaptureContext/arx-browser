@@ -73,7 +73,7 @@ extension AutomationOperation {
 		case let .script(request): request.operationID
 		case let .passwordSignIn(request): request.operationID
 		case let .saveFile(request): request.operationID
-		case .inventory, .capture, .record, .inspect, .wait, .signIn, .batch, .data, .link, .load, .pdf, .findInPage, .logs: nil
+		case .inventory, .capture, .record, .inspect, .wait, .signIn, .batch, .data, .link, .load, .pdf, .findInPage, .logs, .person: nil
 		}
 	}
 }

@@ -201,6 +201,7 @@ extension AppFeature.State {
 	internal var sidebarAgents: [SidebarAgent] {
 		var order: [UUID] = []
 		var tabs: [UUID: [SidebarAgent.Tab]] = [:]
+		let needsYou = automation.tabsNeedingYou
 		for space in automation.agentSpaces where !space.tabs.isEmpty {
 			if tabs[space.clientID] == nil { order.append(space.clientID) }
 			for tab in space.tabs {
@@ -211,7 +212,8 @@ extension AppFeature.State {
 					host: tab.restoration.url.host(percentEncoded: false),
 					isBackground: true,
 					isDriven: presence != nil,
-					drivenUntil: presence?.fadesAt
+					drivenUntil: presence?.fadesAt,
+					needsYou: needsYou.contains(tab.id)
 				))
 			}
 		}
@@ -226,8 +228,26 @@ extension AppFeature.State {
 				title: tab.displayTitle,
 				host: tab.reopeningURL.host(percentEncoded: false),
 				isBackground: false,
-				isDriven: true
+				isDriven: true,
+				needsYou: needsYou.contains(tab.id)
 			))
+		}
+
+		// The person's tabs a waiting request is about, which no agent acts on yet (DEV-1464).
+		for pending in automation.approvalQueue {
+			let clientID = pending.request.clientID
+			for tabID in automation.tabsNeedingYou(by: pending) where tabs[clientID]?.contains(where: { $0.id == tabID }) != true {
+				guard let tab = workspace.tabs[id: tabID] else { continue }
+				if tabs[clientID] == nil { order.append(clientID) }
+				tabs[clientID, default: []].append(.init(
+					id: tab.id,
+					title: tab.displayTitle,
+					host: tab.reopeningURL.host(percentEncoded: false),
+					isBackground: false,
+					isDriven: false,
+					needsYou: true
+				))
+			}
 		}
 		return order.compactMap { clientID in
 			guard let client = automationPreferences.clients.first(where: { $0.id == clientID }) else { return nil }

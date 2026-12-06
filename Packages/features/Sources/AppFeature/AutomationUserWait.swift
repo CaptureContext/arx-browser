@@ -24,6 +24,7 @@ extension AutomationOperation {
 	/// request only: never page content, values, files or what the agent typed.
 	internal func userQuestion(_ kind: AutomationUserWait.Kind) -> String {
 		if kind == .extensionReview { return "review installing the extension in Arx" }
+		if case let .person(request) = self { return request.userQuestion }
 		let action: String = switch self {
 		case let .command(command): "the \(command.action.rawValue) command"
 		case .click: "a click"
@@ -38,7 +39,7 @@ extension AutomationOperation {
 		case .script: "running a script"
 		case .passwordSignIn: "signing in with a saved password"
 		case let .saveFile(request): request.ifExists == .replace ? "saving a file, replacing one" : "saving a file"
-		case .inventory, .wait, .capture, .record, .inspect, .signIn, .data, .link, .load, .pdf, .logs: "this request"
+		case .inventory, .wait, .capture, .record, .inspect, .signIn, .data, .link, .load, .pdf, .logs, .person: "this request"
 		}
 		return "approve \(action) in Arx"
 	}

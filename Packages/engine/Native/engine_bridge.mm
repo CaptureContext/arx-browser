@@ -2895,6 +2895,12 @@ int RunWithOptions(const char* executable, const char* profile,
   // fall back to video Picture in Picture, which floats in Arx's Media PiP.
   AppendFeatures(arguments, "--disable-blink-features=",
                  "DocumentPictureInPictureAPI");
+  // DEV-1457: no FedCM. Its account chooser is Chrome browser UI that needs a
+  // Chrome tab, which an Arx page doesn't have, so a request stayed pending
+  // forever and Google's "Sign in with Google" button did nothing when clicked
+  // (studio.tripo3d.ai). Without the API, Google Identity Services and other
+  // identity providers use their pop-up, which opens in a Little Arx.
+  AppendFeatures(arguments, "--disable-blink-features=", "FedCm");
   if (const std::string purge = MemoryPurgeOnFreezeFeatures(); !purge.empty()) {
     AppendFeatures(arguments, "--enable-features=", purge);
     std::fprintf(stderr, "ARX_MEMORY_PURGE_ON_FREEZE %s\n", purge.c_str());

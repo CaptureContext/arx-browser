@@ -187,14 +187,14 @@ extension AutomationSmoke {
 				mode: .viewport
 			))
 			guard case .failure(.denied) = screenshotDenied
-			else { throw AutomationSmokeFailure.authorizationFailed }
+			else { throw AutomationSmokeFailure.refused() }
 
 			let contentDenied = try await session.inspect(.init(
 				targetID: source.id.rawValue,
 				expectedRevision: initial.revision
 			))
 			guard case .failure(.denied) = contentDenied
-			else { throw AutomationSmokeFailure.authorizationFailed }
+			else { throw AutomationSmokeFailure.refused() }
 
 			for tab in [excluded, privateTab] {
 				let before = engine.client.snapshot(tab.id)
@@ -204,7 +204,7 @@ extension AutomationSmoke {
 					url: url("revoked")
 				)
 				guard result == .failure(.denied), engine.client.snapshot(tab.id) == before
-				else { throw AutomationSmokeFailure.authorizationFailed }
+				else { throw AutomationSmokeFailure.refused() }
 			}
 
 			let next = url("next", sensitive: true)
@@ -234,7 +234,7 @@ extension AutomationSmoke {
 				url: url("revoked")
 			)
 			guard stale == .failure(.staleTarget), sourceLoaded(next, title: "Arx MCP next")
-			else { throw AutomationSmokeFailure.authorizationFailed }
+			else { throw AutomationSmokeFailure.refused() }
 
 			// Updating a grant invalidates existing sessions. Reconnect with the same credential,
 			// then revoke an actual native-target request while the normal approval UI is pending.
@@ -340,7 +340,7 @@ extension AutomationSmoke {
 				}
 			}
 			guard sourceLoaded(next, title: "Arx MCP next")
-			else { throw AutomationSmokeFailure.authorizationFailed }
+			else { throw AutomationSmokeFailure.refused() }
 
 			store.send(.automation(.ui(.revokeClient(client.id))))
 			guard let pending else { throw AutomationSmokeFailure.setupFailed }
@@ -349,7 +349,7 @@ extension AutomationSmoke {
 			guard
 				case let .failure(reason) = rejected,
 				[.disconnected, .denied, .invalidCredential].contains(reason)
-			else { throw AutomationSmokeFailure.authorizationFailed }
+			else { throw AutomationSmokeFailure.refused() }
 
 			try await wait {
 				self.store.automation.pending.isEmpty
@@ -358,7 +358,7 @@ extension AutomationSmoke {
 			guard
 				try await approvalSession.inventory() == .failure(.invalidCredential),
 				sourceLoaded(next, title: "Arx MCP next")
-			else { throw AutomationSmokeFailure.authorizationFailed }
+			else { throw AutomationSmokeFailure.refused() }
 
 			guard await approvalSession.close() else { throw AutomationSmokeFailure.helperFailed }
 			let revokedSession = try makeSession(helper: helper, configuration: configuration)
@@ -447,14 +447,14 @@ extension AutomationSmoke {
 				var denied = request
 				denied.targetID = tab.id.rawValue
 				guard case .failure(.denied) = try await session.capture(denied)
-				else { throw AutomationSmokeFailure.authorizationFailed }
+				else { throw AutomationSmokeFailure.refused() }
 			}
 
 			let next = url("next", sensitive: true)
 			navigateSource(next)
 			try await wait { self.sourceLoaded(next, title: "Arx MCP next") }
 			guard case .failure(.staleTarget) = try await session.capture(request)
-			else { throw AutomationSmokeFailure.authorizationFailed }
+			else { throw AutomationSmokeFailure.refused() }
 			try await exerciseDocumentCapture(session: session, excluded: excluded)
 			guard await session.close() else { throw AutomationSmokeFailure.helperFailed }
 			print("ARX_MCP_CAPTURE_NATIVE_SMOKE_SUCCESS")
@@ -618,7 +618,7 @@ extension AutomationSmoke {
 				var denied = request
 				denied.targetID = tab.id.rawValue
 				guard case .failure(.denied) = try await session.capture(denied)
-				else { throw AutomationSmokeFailure.authorizationFailed }
+				else { throw AutomationSmokeFailure.refused() }
 			}
 
 			// Reopen the real preview and retain its pixels while navigation invalidates
@@ -645,7 +645,7 @@ extension AutomationSmoke {
 			try require("staleDocument.documentID", staleCapture?.frame?.documentID, equals: documentID)
 			try require("staleDocument.imageHeight", staleCapture?.image?.height, equals: frame.image.height)
 			guard case .failure(.staleTarget) = try await session.capture(request)
-			else { throw AutomationSmokeFailure.authorizationFailed }
+			else { throw AutomationSmokeFailure.refused() }
 			try CaptureSmokePixels.expectSamePixels(preview, engine.capture.crop(frame, crop))
 			print("ARX_APP_DOCUMENT_CAPTURE_SMOKE_SUCCESS")
 			print("ARX_MCP_DOCUMENT_CAPTURE_NATIVE_SMOKE_SUCCESS")
@@ -842,7 +842,7 @@ extension AutomationSmoke {
 				guard
 					case .failure(.denied) = try await session.inspect(denied),
 					engine.client.snapshot(tab.id) == before
-				else { throw AutomationSmokeFailure.authorizationFailed }
+				else { throw AutomationSmokeFailure.refused() }
 			}
 			guard
 				store.focusedWindowID == focusedWindow,
@@ -853,7 +853,7 @@ extension AutomationSmoke {
 			navigateSource(replacementURL)
 			try await wait { self.sourceLoaded(replacementURL, title: "Arx inspection replacement") }
 			guard case .failure(.staleTarget) = try await session.inspect(request)
-			else { throw AutomationSmokeFailure.authorizationFailed }
+			else { throw AutomationSmokeFailure.refused() }
 			let fresh = try await inventory(session, url: replacementURL, title: "Arx inspection replacement")
 			let freshRequest = AutomationInspectionRequest(
 				targetID: source.id.rawValue,
@@ -912,7 +912,7 @@ extension AutomationSmoke {
 				denied.disposition == .notDispatched,
 				denied.failure == .denied,
 				engine.client.snapshot(source.id) == before
-			else { throw AutomationSmokeFailure.authorizationFailed }
+			else { throw AutomationSmokeFailure.refused() }
 			guard await readSession.close() else { throw AutomationSmokeFailure.helperFailed }
 
 			print("ARX_MCP_CLICK_PHASE_CONTENT_ONLY_DENIED")
@@ -927,7 +927,7 @@ extension AutomationSmoke {
 			let oldRequest = try AutomationClickSmoke.request(for: old, name: "Arx reference click")
 			let stale = try await session.click(oldRequest)
 			guard stale.disposition == .notDispatched, stale.failure == .staleReference
-			else { throw AutomationSmokeFailure.authorizationFailed }
+			else { throw AutomationSmokeFailure.refused() }
 
 			var request = try AutomationClickSmoke.request(for: snapshot, name: "Arx reference click")
 			for tab in excluded {
@@ -940,7 +940,7 @@ extension AutomationSmoke {
 					result.disposition == .notDispatched,
 					result.failure == .denied,
 					engine.client.snapshot(tab.id) == original
-				else { throw AutomationSmokeFailure.authorizationFailed }
+				else { throw AutomationSmokeFailure.refused() }
 			}
 			print("ARX_MCP_CLICK_PHASE_SCOPE_DENIED")
 			let focusedWindow = store.focusedWindowID
@@ -956,7 +956,7 @@ extension AutomationSmoke {
 				declined.disposition == .notDispatched,
 				declined.failure == .approvalDeclined,
 				engine.client.snapshot(source.id) == before
-			else { throw AutomationSmokeFailure.authorizationFailed }
+			else { throw AutomationSmokeFailure.refused() }
 
 			print("ARX_MCP_CLICK_PHASE_APPROVAL_DECLINED")
 			request.operationID = UUID()
@@ -1086,7 +1086,7 @@ extension AutomationSmoke {
 			)
 			let denied = try await readSession.form(request)
 			guard denied.disposition == .notDispatched, denied.failure == .denied
-			else { throw AutomationSmokeFailure.authorizationFailed }
+			else { throw AutomationSmokeFailure.refused() }
 			try await AutomationFormSmoke.evidence(at: evidenceURL, targets: [])
 			guard await readSession.close() else { throw AutomationSmokeFailure.helperFailed }
 
@@ -1107,14 +1107,14 @@ extension AutomationSmoke {
 					result.disposition == .notDispatched,
 					result.failure == .denied,
 					engine.client.snapshot(tab.id) == before
-				else { throw AutomationSmokeFailure.authorizationFailed }
+				else { throw AutomationSmokeFailure.refused() }
 			}
 			print("ARX_MCP_FORM_PHASE_SCOPE_DENIED")
 
 			let fresh = try await clickSnapshot(session, url: fixtureURL, title: "Arx form ready")
 			let stale = try await session.form(request)
 			guard stale.disposition == .notDispatched, stale.failure == .staleReference
-			else { throw AutomationSmokeFailure.authorizationFailed }
+			else { throw AutomationSmokeFailure.refused() }
 			request.target = try AutomationClickSmoke.request(for: fresh, name: "Arx form text")
 			let focusedWindow = store.focusedWindowID
 			let focusedPane = store.main.viewer.activePaneID
@@ -1128,7 +1128,7 @@ extension AutomationSmoke {
 				approve: false
 			)
 			guard declined.disposition == .notDispatched, declined.failure == .approvalDeclined
-			else { throw AutomationSmokeFailure.authorizationFailed }
+			else { throw AutomationSmokeFailure.refused() }
 			try await AutomationFormSmoke.evidence(at: evidenceURL, targets: [])
 
 			request.target.operationID = UUID()
@@ -1290,7 +1290,7 @@ extension AutomationSmoke {
 						result.disposition == .notDispatched,
 						result.failure == .denied,
 						engine.client.snapshot(tab.id) == before
-					else { throw AutomationSmokeFailure.authorizationFailed }
+					else { throw AutomationSmokeFailure.refused() }
 				}
 
 				let fresh = try await clickSnapshot(
@@ -1300,7 +1300,7 @@ extension AutomationSmoke {
 				)
 				let stale = try await session.form(request)
 				guard stale.disposition == .notDispatched, stale.failure == .staleReference
-				else { throw AutomationSmokeFailure.authorizationFailed }
+				else { throw AutomationSmokeFailure.refused() }
 				request.target = try AutomationClickSmoke.request(for: fresh, name: "Arx keypress target")
 				let declined = try await AutomationFormSmoke.approvedForm(
 					request,
@@ -1310,7 +1310,10 @@ extension AutomationSmoke {
 					approve: false
 				)
 				guard declined.disposition == .notDispatched, declined.failure == .approvalDeclined
-				else { throw AutomationSmokeFailure.authorizationFailed }
+				else {
+					FileHandle.standardError.write(Data("ARX_MCP_KEYPRESS_DECLINED mode=\(mode) disposition=\(declined.disposition) failure=\(String(describing: declined.failure))\n".utf8))
+					throw AutomationSmokeFailure.refused()
+				}
 
 				request.target.operationID = UUID()
 				let focusedWindow = store.focusedWindowID
@@ -1467,7 +1470,7 @@ extension AutomationSmoke {
 			guard
 				rejected.disposition == .notDispatched,
 				[.staleTarget, .staleReference].contains(rejected.failure)
-			else { throw AutomationSmokeFailure.authorizationFailed }
+			else { throw AutomationSmokeFailure.refused() }
 			guard await session.close() else { throw AutomationSmokeFailure.helperFailed }
 			print("ARX_MCP_SCROLL_NATIVE_SMOKE_SUCCESS")
 		}

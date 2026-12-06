@@ -64,6 +64,8 @@ internal struct MCPInteropTests {
 				"browser_run",
 				"browser_settings",
 				"browser_password_sign_in",
+				"browser_handoff",
+				"browser_ask",
 			]
 			#expect(tools.tools.map(\.name) == expectedTools)
 			let result = try await client.callTool(name: "browser_inventory", arguments: ["limit": .int(1)])
@@ -1015,7 +1017,7 @@ internal struct MCPInteropTests {
 							operationID: settings.change?.operationID
 						))
 
-					case .command, .click, .form, .scroll, .signIn, .data, .link, .script, .logs, .passwordSignIn, .saveFile:
+					case .command, .click, .form, .scroll, .signIn, .data, .link, .script, .logs, .passwordSignIn, .person, .saveFile:
 						result = .failure(.denied)
 					}
 					host?.respond(request.id, result: result)

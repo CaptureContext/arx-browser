@@ -8,10 +8,14 @@ import SwiftUI
 /// Dragging the edge sets the panel's width within ``BrowserChatWidth/range``, and never so wide
 /// that the page gets narrower than ``minimumPageWidth``. Double-clicking it goes back to the
 /// standard width. The width is committed when the drag ends, so the window saves it once.
+///
+/// The page card's margin pads the page alone: the panel is a sidebar and runs the window's
+/// full height, flush with its top, bottom and trailing edges (DEV-1463).
 internal struct MainChatPanelRow<Page: View, Panel: View>: View {
 	internal static var minimumPageWidth: CGFloat { 360 }
 
 	private let isOpen: Bool
+	private let isDocked: Bool
 	private let width: Double
 	private let onWidthCommitted: (Double) -> Void
 	private let page: Page
@@ -41,12 +45,14 @@ internal struct MainChatPanelRow<Page: View, Panel: View>: View {
 
 	internal init(
 		isOpen: Bool,
+		isDocked: Bool,
 		width: Double,
 		onWidthCommitted: @escaping (Double) -> Void,
 		@ViewBuilder page: () -> Page,
 		@ViewBuilder panel: () -> Panel
 	) {
 		self.isOpen = isOpen
+		self.isDocked = isDocked
 		self.width = width
 		self.onWidthCommitted = onWidthCommitted
 		self.page = page()
@@ -60,7 +66,11 @@ internal struct MainChatPanelRow<Page: View, Panel: View>: View {
 
 	internal var body: some View {
 		HStack(spacing: BrowserMetrics.PageCard.inset) {
+			// With the sidebar hidden, the page fills the window edge to edge. The margin slides
+			// without resizing the page, and pads it at rest. Beside the panel, the gap between them
+			// is the margin on that side.
 			page
+				.browserPageCardInset(isDocked: isDocked, edges: isOpen ? [.top, .bottom] : [.top, .bottom, .trailing])
 			if isOpen {
 				panel
 					.frame(width: shownWidth)

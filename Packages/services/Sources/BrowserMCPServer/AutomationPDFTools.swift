@@ -174,7 +174,7 @@ extension AutomationCalls {
 			case let .failure(failure): return try BrowserMCPServer.toolResult(.failure(failure))
 			}
 			guard let item = inventory.items.first(where: { $0.kind == .tab && $0.id == cursor.targetID })
-			else { return try BrowserMCPServer.toolResult(.failure(.denied)) }
+			else { return try BrowserMCPServer.toolResult(AutomationGateway.outOfReach()) }
 
 			request = .init(
 				targetID: cursor.targetID,
