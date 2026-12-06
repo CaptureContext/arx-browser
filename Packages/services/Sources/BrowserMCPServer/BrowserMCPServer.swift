@@ -201,6 +201,14 @@ public enum BrowserMCPServer {
 		var fields: [String: Value] = extra
 		fields["untrustedData"] = .bool(true)
 		fields["result"] = try payload(result)
+
+		// What refused it, and what the person can do (DEV-1459).
+		if
+			result.failure == .denied || result.failure == .deniedByProfile,
+			let denial = AutomationGateway.userWait?.note.denial.withLock({ $0 })
+		{
+			fields["denial"] = denialValue(denial)
+		}
 		if let focusedTab {
 			fields["focusedTab"] = .string(focusedTab.uuidString)
 		}
@@ -228,6 +236,19 @@ public enum BrowserMCPServer {
 			return try toolResult(.failure(.limitExceeded))
 		}
 		return response
+	}
+
+	/// A refusal's reason as the tool result carries it beside `result`.
+	internal static func denialValue(_ denial: AutomationDenial) -> Value {
+		var value: [String: Value] = [
+			"source": .string(denial.source.rawValue),
+			"missing": .array(denial.missing.map { .string($0.rawValue) }),
+			"message": .string(denial.message),
+		]
+		if let preset = denial.preset { value["preset"] = .string(preset.rawValue) }
+		if !denial.profiles.isEmpty { value["profiles"] = .array(denial.profiles.map { .string($0) }) }
+		if let site = denial.site { value["site"] = .string(site) }
+		return .object(value)
 	}
 
 	internal static func envelope(

@@ -8,8 +8,8 @@ extension AutomationTools {
 	browserAdmin, history, downloads, files, signIn; script and devtools need developer mode); \
 	notifications/tools/list_changed updates the list; browser_more_tools adds the rest by group. Profiles are sandboxes: other profiles and \
 	private windows don't exist for you, and no cookies, sessions or passwords cross between \
-	them. A missing tool, denied or deniedByProfile (a profile's preset): ask the user to allow it \
-	in Arx Settings > MCP > Clients.
+	them. A missing tool: the user grants it in Arx Settings > MCP > Clients. denied, \
+	deniedByProfile: tell them denial.message; retry once they allow it.
 
 	Loop: browser_inventory gives each item an id and revision. Read cheaply: browser_read for text, \
 	browser_find to locate text, browser_inspect for references to act on, browser_capture only when \
