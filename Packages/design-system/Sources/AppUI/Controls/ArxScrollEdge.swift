@@ -154,7 +154,7 @@ private struct ArxScrollBar<Bar: View, Footer: View>: ViewModifier {
 
 	internal func body(content: Content) -> some View {
 		let options = options
-		return floatingFooter(over: content)
+		return floatingFooter(over: content, options: options)
 			.overlay(alignment: .top) {
 				if options.isProgressive {
 					// Over the scroll view's top, from its top edge down to its top inset, which is
@@ -163,16 +163,6 @@ private struct ArxScrollBar<Bar: View, Footer: View>: ViewModifier {
 					ArxProgressiveEdge(background: background, ramp: ramp, style: edgeStyle)
 						.frame(height: edge.height)
 						.opacity(edge.reveal)
-						.ignoresSafeArea()
-				}
-			}
-			.overlay(alignment: .bottom) {
-				if options.isProgressive, footer != nil {
-					// From the scroll view's bottom edge up to its bottom inset, the footer's top
-					// edge: content further up stays sharp. Under the footer, which is drawn over it.
-					ArxProgressiveEdge(background: background, edge: .bottom, ramp: ramp, style: edgeStyle)
-						.frame(height: bottomEdge.height)
-						.opacity(bottomEdge.reveal)
 						.ignoresSafeArea()
 				}
 			}
@@ -220,10 +210,27 @@ private struct ArxScrollBar<Bar: View, Footer: View>: ViewModifier {
 extension ArxScrollBar {
 	/// The content with the footer floating over its bottom, which it scrolls under. An inset
 	/// rather than a safe-area bar, which would bring the system's soft edge with it.
+	///
+	/// The progressive edge is the footer's background, across the scroll view's width: from its
+	/// bottom edge up to the footer's top, so content further up stays sharp, and drawn under the
+	/// footer, which stays sharp over it, as the bar over the top edge (DEV-1472).
 	@ViewBuilder
-	fileprivate func floatingFooter(over content: Content) -> some View {
+	fileprivate func floatingFooter(
+		over content: Content,
+		options: ArxScrollEdgeOptions
+	) -> some View {
 		if let footer {
-			content.safeAreaInset(edge: .bottom, spacing: 0) { footer }
+			content.safeAreaInset(edge: .bottom, spacing: 0) {
+				footer
+					.frame(maxWidth: .infinity)
+					.background(alignment: .bottom) {
+						if options.isProgressive {
+							ArxProgressiveEdge(background: background, edge: .bottom, ramp: ramp, style: edgeStyle)
+								.opacity(bottomEdge.reveal)
+								.ignoresSafeArea()
+						}
+					}
+			}
 		} else {
 			content
 		}
