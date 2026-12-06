@@ -59,6 +59,9 @@ public struct ChatFeature {
 		public var models: [AgentProvider: [AgentModel]]
 		public var browserAccess: ChatBrowserAccess
 
+		/// Browser tools Arx refused the assistant, newest last (DEV-1459).
+		public var denials: [ChatDenial] = []
+
 		/// What plain Return does in the composer, from Settings › Assistant (DEV-798).
 		@Shared(.chatReturnKey)
 		public var returnKey: ChatReturnKeyBehavior
@@ -343,6 +346,9 @@ public struct ChatFeature {
 			/// Allow on the browser tools note.
 			case allowBrowserToolsTapped
 
+			/// An answer on a refused tool's note (DEV-1459).
+			case denialAnswered(UUID, ChatDenialAnswer)
+
 			/// Settings: the defaults new chats start with, and the retention preference.
 			case defaultProviderChanged(AgentProvider)
 			case defaultModelChanged(String?)
@@ -373,6 +379,12 @@ public struct ChatFeature {
 			/// The app's answer to ``Delegate/suggestionTapped(_:_:)``: the suggestion about the
 			/// page the surface stands for now. Attaches that page and sends the prompt.
 			case suggestionResolved(ChatSuggestion)
+
+			/// Arx refused one of the assistant's browser tools (DEV-1459).
+			case denied(ChatDenial)
+
+			/// The refusal was answered elsewhere, such as on the page.
+			case denialCleared(UUID)
 		}
 
 		@CasePathable
@@ -390,6 +402,9 @@ public struct ChatFeature {
 
 			/// A chat's title changed, so chat tabs showing it can follow.
 			case titlesChanged
+
+			/// The person answered a refused tool's note; the app allows it or opens Settings.
+			case denialAnswered(UUID, ChatDenialAnswer)
 
 			/// A suggestion was picked on a surface the app places. The suggestion was built when
 			/// the panel last rendered; the app retargets it to the page the surface stands for
@@ -980,6 +995,9 @@ public struct ChatFeature {
 			Pullback(\.event.turnStarted) { state, value in
 				let (_, access) = value
 				state.browserAccess = access
+
+				// A new turn starts from what the person allowed meanwhile; older refusals go.
+				state.denials.removeAll()
 				return .none
 			}
 
@@ -1307,6 +1325,29 @@ public struct ChatFeature {
 
 			Pullback(\.ui.allowBrowserToolsTapped) { _ in
 				.send(.delegate(.allowBrowserTools))
+			}
+
+			Pullback(\.ui.denialAnswered) { state, value in
+				let (id, answer) = value
+				guard state.denials.contains(where: { $0.id == id }) else { return .none }
+
+				state.denials.removeAll { $0.id == id }
+				return .send(.delegate(.denialAnswered(id, answer)))
+			}
+
+			Pullback(\.event.denied) { state, denial in
+				// One note a request; the newest few stay.
+				state.denials.removeAll { $0.id == denial.id }
+				state.denials.append(denial)
+				if state.denials.count > ChatDenial.maximumCount {
+					state.denials.removeFirst(state.denials.count - ChatDenial.maximumCount)
+				}
+				return .none
+			}
+
+			Pullback(\.event.denialCleared) { state, id in
+				state.denials.removeAll { $0.id == id }
+				return .none
 			}
 		}
 	}

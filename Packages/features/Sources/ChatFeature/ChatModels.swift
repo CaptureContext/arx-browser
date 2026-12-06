@@ -165,3 +165,37 @@ extension AgentConversation {
 
 	public static let titleLimit: Int = 48
 }
+
+/// A browser tool Arx refused the profile's assistant, shown in the chat with what refused it and
+/// the person's answers: Allow once, Allow on the site, Change Access… (DEV-1459). It never stops
+/// the turn or the composer; the agent hears the same reason in its tool result.
+public struct ChatDenial: Equatable, Identifiable, Sendable {
+	/// The most notes a chat shows, newest last.
+	public static let maximumCount: Int = 3
+
+	/// The refused request's ID.
+	public let id: UUID
+	public var clientName: String
+	public var denial: AutomationDenial
+	public var canAllow: Bool
+
+	public init(
+		id: UUID,
+		clientName: String,
+		denial: AutomationDenial,
+		canAllow: Bool
+	) {
+		self.id = id
+		self.clientName = clientName
+		self.denial = denial
+		self.canAllow = canAllow
+	}
+}
+
+/// The person's answer on a ``ChatDenial``.
+public enum ChatDenialAnswer: Equatable, Sendable {
+	case allowOnce
+	case allowOnSite
+	case openSettings
+	case dismiss
+}

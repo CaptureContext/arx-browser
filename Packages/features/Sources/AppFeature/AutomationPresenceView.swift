@@ -42,7 +42,21 @@ internal struct AgentPresenceNotice: View {
 	internal let tabID: BrowserCore.Tab.ID
 
 	internal var body: some View {
-		if let entry = store.state.agentPresence(on: tabID) {
+		// A refusal says why and offers to allow it (DEV-1459); while it shows, the client isn't
+		// acting on the page, so it takes the indicator's place.
+		if let note = store.state.agentDenial(on: tabID, at: Date()) {
+			AgentDenialPill(
+				clientName: note.clientName,
+				denial: note.denial,
+				canAllow: note.canAllow,
+				fadesAt: note.date.addingTimeInterval(AgentDenialNote.linger),
+				onAllowOnce: { store.send(.automation(.ui(.denialAnswered(note.id, .allowOnce)))) },
+				onAllowOnSite: { store.send(.automation(.ui(.denialAnswered(note.id, .allowOnSite)))) },
+				onOpenSettings: { store.send(.automation(.ui(.denialAnswered(note.id, .openSettings)))) },
+				onDismiss: { store.send(.automation(.ui(.denialAnswered(note.id, .dismiss)))) }
+			)
+			.id(note.id)
+		} else if let entry = store.state.agentPresence(on: tabID) {
 			let presence: AgentPresence = entry.presence
 			AgentPresencePill(
 				clientName: entry.clientName,

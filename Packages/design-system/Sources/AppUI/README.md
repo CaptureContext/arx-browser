@@ -142,6 +142,8 @@ A `SidebarItem` with a `localHost` (DEV-786) draws its row inside `ConstructionT
 
 `AgentPresencePill` and `SidebarAgentBadge` (DEV-899) show an MCP client acting on a page: the pill names it with Stop (or Resume after Stop) at the top of the page, the badge sits on its sidebar row, and both hide themselves at their fade time. `URLBar` shows a diagnostic page's `arx://` address.
 
+`AgentDenialPill`, `AgentDenialActions` and `AgentDenialText` (DEV-1459) show a refusal: what refused it in the words of Settings' switches and presets, with Allow once, Allow on the site and Change Access…. The pill takes the agent pill's place on the page and fades by itself; the assistant's chat uses the same text and buttons.
+
 DEV-1022: a tab an agent opened carries `SidebarItem.Agent.openedBy`, the client's name (`.opener(_:)` when nothing acts on it): once the acting badge fades, or from the start, `SidebarAgentBadge` shows a quiet sparkle, "… opened this tab", and the row's menu offers Keep Tab (`SidebarAction.keepAgentTab`).
 
 The site menu shows a Block ads and trackers switch when `SiteMenu.blocksContent` is set (DEV-884), and an extension tile's menu adds Turn Off and Remove… with a confirmation under the tiles (DEV-891), and Allow in Private Windows, a checkmark item, for an extension whose engine offers the switch (`SiteMenu.Extension.canAllowInPrivate`, DEV-889).
