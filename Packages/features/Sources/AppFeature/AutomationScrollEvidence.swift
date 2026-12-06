@@ -43,7 +43,7 @@ extension AutomationScrollSmoke {
 			fields["activation"] == .bool(false),
 			fields["trusted"] == .bool(true),
 			case let .bool(innerAtEnd) = fields["innerAtEnd"]
-		else { throw AutomationSmokeFailure.invalidResponse }
+		else { throw AutomationSmokeFailure.rejected() }
 
 		var offsets: [String: Double] = [:]
 		for key in offsetKeys {
@@ -51,10 +51,10 @@ extension AutomationScrollSmoke {
 			switch fields[key] {
 			case let .double(number): value = number
 			case let .int(number): value = Double(number)
-			default: throw AutomationSmokeFailure.invalidResponse
+			default: throw AutomationSmokeFailure.rejected()
 			}
 			guard value.isFinite, abs(value) <= 100_000
-			else { throw AutomationSmokeFailure.invalidResponse }
+			else { throw AutomationSmokeFailure.rejected() }
 			offsets[key] = value
 		}
 		return .init(offsets: offsets, sample: sample, events: events, innerAtEnd: innerAtEnd)

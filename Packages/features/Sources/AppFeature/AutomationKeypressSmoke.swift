@@ -14,7 +14,7 @@ internal enum AutomationKeypressSmoke {
 			case let .array(events) = root["events"],
 			!events.isEmpty,
 			events.count <= 32
-		else { throw AutomationSmokeFailure.invalidResponse }
+		else { throw AutomationSmokeFailure.rejected() }
 
 		let kinds = ["keydown", "keypress", "keyup", "beforeinput", "textInput", "input", "settled"]
 		var counts: [String: Int] = [:]
@@ -29,10 +29,10 @@ internal enum AutomationKeypressSmoke {
 				fields["activation"] == .bool(false),
 				fields["correct"] == .bool(true),
 				case .bool = fields["focused"]
-			else { throw AutomationSmokeFailure.invalidResponse }
+			else { throw AutomationSmokeFailure.rejected() }
 
 			if !redirected, fields["focused"] != .bool(true) {
-				throw AutomationSmokeFailure.invalidResponse
+				throw AutomationSmokeFailure.rejected()
 			}
 			counts[kind, default: 0] += 1
 		}
@@ -40,7 +40,7 @@ internal enum AutomationKeypressSmoke {
 			counts["keydown"] == 1,
 			counts["settled"] == 1,
 			counts["input", default: 0] == (redirected ? 0 : 1)
-		else { throw AutomationSmokeFailure.invalidResponse }
+		else { throw AutomationSmokeFailure.rejected() }
 	}
 
 	internal static func evidence(
@@ -58,7 +58,7 @@ internal enum AutomationKeypressSmoke {
 				(response as? HTTPURLResponse)?.statusCode == 200,
 				response.url == url,
 				data.count <= 16_384
-			else { throw AutomationSmokeFailure.invalidResponse }
+			else { throw AutomationSmokeFailure.rejected() }
 
 			do {
 				try verifyEvidence(data, redirected: redirected)

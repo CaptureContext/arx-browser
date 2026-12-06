@@ -58,7 +58,7 @@ extension AutomationScrollSmoke {
 				denied.disposition == .notDispatched,
 				denied.failure == .denied,
 				engine.client.snapshot(tab.id) == before
-			else { throw AutomationSmokeFailure.authorizationFailed }
+			else { throw AutomationSmokeFailure.refused() }
 		}
 		let declined = try await approvedScroll(
 			request,
@@ -68,7 +68,7 @@ extension AutomationScrollSmoke {
 			approve: false
 		)
 		guard declined.disposition == .notDispatched, declined.failure == .approvalDeclined
-		else { throw AutomationSmokeFailure.authorizationFailed }
+		else { throw AutomationSmokeFailure.refused() }
 		_ = try await evidence(at: evidenceURL, after: baseline.sample + 1) { value in
 			value.matches() && value.events == 0
 		}

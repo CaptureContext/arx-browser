@@ -82,6 +82,19 @@ internal enum AutomationSmokeFailure: String, Error {
 	case scrollMismatch
 	case waitMismatch
 	case hostMismatch
+
+	/// `invalidResponse`, after naming the check that refused the reply on standard error, so a
+	/// failed run says which of the many reply checks it was. The line carries no reply content.
+	internal static func rejected(file: StaticString = #fileID, line: UInt = #line) -> Self {
+		FileHandle.standardError.write(Data("ARX_AUTOMATION_SMOKE_INVALID_RESPONSE at=\(file):\(line)\n".utf8))
+		return .invalidResponse
+	}
+
+	/// `authorizationFailed`, after naming the check that refused on standard error.
+	internal static func refused(file: StaticString = #fileID, line: UInt = #line) -> Self {
+		FileHandle.standardError.write(Data("ARX_AUTOMATION_SMOKE_AUTHORIZATION_FAILED at=\(file):\(line)\n".utf8))
+		return .authorizationFailed
+	}
 }
 
 internal struct AutomationSmokeConfiguration {
@@ -107,7 +120,7 @@ internal struct AutomationSmokeConfiguration {
 			credential.utf8.count == 64,
 			credential.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
 			AutomationSecurity.matches(token: credential, digest: client.credentialDigest)
-		else { throw AutomationSmokeFailure.invalidResponse }
+		else { throw AutomationSmokeFailure.rejected() }
 
 		self.clientID = client.id
 		self.environment = server.env
@@ -146,7 +159,7 @@ internal enum AutomationSmokeResponse {
 			textValue == structured,
 			let envelope = try? JSONDecoder().decode(Envelope.self, from: Data(text.utf8)),
 			envelope.untrustedData
-		else { throw AutomationSmokeFailure.invalidResponse }
+		else { throw AutomationSmokeFailure.rejected() }
 
 		let payload = envelope.result
 		switch payload.kind {
@@ -158,7 +171,7 @@ internal enum AutomationSmokeResponse {
 				Set(items.map(\.id)).count == items.count,
 				items.allSatisfy({ $0.urlSanitized && $0.revision.utf8.count == 64 }),
 				payload.nextCursor.map({ $0.utf8.count <= 96 }) ?? true
-			else { throw AutomationSmokeFailure.invalidResponse }
+			else { throw AutomationSmokeFailure.rejected() }
 
 			return .inventory(.init(
 				items: items,
@@ -171,7 +184,7 @@ internal enum AutomationSmokeResponse {
 				result.isError == false,
 				let operationID = payload.operationID,
 				let status = payload.status
-			else { throw AutomationSmokeFailure.invalidResponse }
+			else { throw AutomationSmokeFailure.rejected() }
 
 			return .command(.init(
 				operationID: operationID,
@@ -182,12 +195,12 @@ internal enum AutomationSmokeResponse {
 
 		case "error":
 			guard result.isError == true, let code = payload.code
-			else { throw AutomationSmokeFailure.invalidResponse }
+			else { throw AutomationSmokeFailure.rejected() }
 
 			return .failure(code)
 
 		default:
-			throw AutomationSmokeFailure.invalidResponse
+			throw AutomationSmokeFailure.rejected()
 		}
 	}
 

@@ -178,7 +178,7 @@ internal enum AutomationOrganizationSmoke {
 			result.status == .committed,
 			let targetID = result.targetID,
 			command.action == .createFolder || targetID == command.targetID
-		else { throw AutomationSmokeFailure.authorizationFailed }
+		else { throw AutomationSmokeFailure.refused() }
 		return targetID
 	}
 

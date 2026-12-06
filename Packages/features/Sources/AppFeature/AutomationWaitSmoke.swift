@@ -38,7 +38,7 @@ internal enum AutomationWaitSmoke {
 				let sessionRevision = try UInt64(values.decode(String.self, forKey: .sessionRevision)),
 				let documentRevision = try UInt64(values.decode(String.self, forKey: .documentRevision)),
 				documentRevision > 0
-			else { throw AutomationSmokeFailure.invalidResponse }
+			else { throw AutomationSmokeFailure.rejected() }
 
 			self.targetID = try values.decode(UUID.self, forKey: .targetID)
 			self.profileID = try values.decode(UUID.self, forKey: .profileID)
@@ -57,11 +57,11 @@ internal enum AutomationWaitSmoke {
 
 	internal static func decode(_ result: CallTool.Result) throws -> Reply {
 		guard try JSONEncoder().encode(result).count <= 262_144
-		else { throw AutomationSmokeFailure.invalidResponse }
+		else { throw AutomationSmokeFailure.rejected() }
 
 		if result.isError == true {
 			guard case let .failure(failure) = try AutomationSmokeResponse.decode(result)
-			else { throw AutomationSmokeFailure.invalidResponse }
+			else { throw AutomationSmokeFailure.rejected() }
 
 			return .failure(failure)
 		}
@@ -72,10 +72,10 @@ internal enum AutomationWaitSmoke {
 			case let .text(text, _, _) = result.content[0],
 			let structured = result.structuredContent,
 			try JSONDecoder().decode(Value.self, from: Data(text.utf8)) == structured
-		else { throw AutomationSmokeFailure.invalidResponse }
+		else { throw AutomationSmokeFailure.rejected() }
 
 		let envelope = try JSONDecoder().decode(Envelope.self, from: Data(text.utf8))
-		guard envelope.untrustedData else { throw AutomationSmokeFailure.invalidResponse }
+		guard envelope.untrustedData else { throw AutomationSmokeFailure.rejected() }
 
 		return .observation(envelope.result)
 	}
