@@ -58,7 +58,7 @@ extension AutomationCalls {
 			case let .failure(failure): return .failure(failure)
 			}
 			guard let item = inventory.items.first(where: { $0.kind == .tab && $0.id == cursor.targetID })
-			else { return .failure(.denied) }
+			else { return AutomationGateway.outOfReach() }
 
 			base = .init(targetID: cursor.targetID, expectedRevision: item.revision)
 
@@ -220,7 +220,7 @@ extension AutomationCalls {
 			case let .failure(failure): return .failure(failure)
 			}
 			guard let item = inventory.items.first(where: { $0.kind == .tab && $0.id == targetID })
-			else { return .failure(.denied) }
+			else { return AutomationGateway.outOfReach() }
 
 			switch item.sessionState {
 			case .ready:

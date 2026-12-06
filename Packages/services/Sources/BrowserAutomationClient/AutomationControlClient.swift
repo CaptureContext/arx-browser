@@ -6,6 +6,9 @@ public struct AutomationControlClient: Sendable {
 	public var start: @MainActor @Sendable () async throws -> String
 	public var stop: @MainActor @Sendable () async -> Void
 	public var respond: @MainActor @Sendable (UUID, AutomationResult) -> Void
+
+	/// The same for a refused request, with why (DEV-1459). Without it, `respond` answers alone.
+	public var respondDenied: (@MainActor @Sendable (UUID, AutomationResult, AutomationDenial) -> Void)?
 	public var revoke: @MainActor @Sendable (UUID) -> Void
 
 	/// Ends one session by its ID, as Disconnect in Settings › MCP does (DEV-1456).
@@ -26,6 +29,7 @@ public struct AutomationControlClient: Sendable {
 		start: @escaping @MainActor @Sendable () async throws -> String = { throw AutomationFailure.appUnavailable },
 		stop: @escaping @MainActor @Sendable () async -> Void = {},
 		respond: @escaping @MainActor @Sendable (UUID, AutomationResult) -> Void = { _, _ in },
+		respondDenied: (@MainActor @Sendable (UUID, AutomationResult, AutomationDenial) -> Void)? = nil,
 		revoke: @escaping @MainActor @Sendable (UUID) -> Void = { _ in },
 		disconnect: @escaping @MainActor @Sendable (UUID) -> Void = { _ in },
 		authorize: @escaping @MainActor @Sendable (UUID) -> Bool = { _ in false },
@@ -39,6 +43,7 @@ public struct AutomationControlClient: Sendable {
 		self.start = start
 		self.stop = stop
 		self.respond = respond
+		self.respondDenied = respondDenied
 		self.revoke = revoke
 		self.disconnect = disconnect
 		self.authorize = authorize

@@ -422,6 +422,7 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 				} page: {
 					MainChatPanelRow(
 						isOpen: store.isChatOpen && chatPanel != nil,
+						isDocked: isSidebarPinned,
 						width: store.chatWidth,
 						onWidthCommitted: { store.send(.chatPanel(.ui(.chatWidthCommitted($0)))) }
 					) {
@@ -463,9 +464,7 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 					} panel: {
 						chatPanel
 					}
-					// With the sidebar hidden, the page fills the window edge to edge. The margin
-					// slides without resizing the page, and pads it at rest.
-					.browserPageCardInset(isDocked: isSidebarPinned)
+					// The page card's margin pads the page in the row, not the chat panel (DEV-1463).
 					.environment(\.browserPageIsFullBleed, !isSidebarPinned)
 
 					// A private window says so where the sidebar's space would, while it's hidden.

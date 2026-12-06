@@ -12,8 +12,14 @@ extension View {
 	/// The page card's margin beside the docked sidebar, on the top, bottom and trailing edges.
 	/// During the pin or unpin slide it moves and clips the page instead of padding it, so the page
 	/// keeps one size; it pads once the page is sized for the dock, at rest.
-	public func browserPageCardInset(isDocked: Bool) -> some View {
-		modifier(BrowserPageCardInset(isDocked: isDocked))
+	///
+	/// `edges` leaves out the trailing edge when something sits beside the page there, such as
+	/// the chat panel, which runs the window's full height (DEV-1463).
+	public func browserPageCardInset(
+		isDocked: Bool,
+		edges: Edge.Set = [.top, .bottom, .trailing]
+	) -> some View {
+		modifier(BrowserPageCardInset(isDocked: isDocked, edges: edges))
 	}
 }
 
@@ -60,15 +66,18 @@ internal struct BrowserPageCardInsetLayers: Equatable {
 
 private struct BrowserPageCardInset: ViewModifier {
 	private let isDocked: Bool
+	private let edges: Edge.Set
 
 	@Environment(\.browserPageIsSizedForDock)
 	private var isSizedForDock
 
-	fileprivate init(isDocked: Bool) {
+	fileprivate init(
+		isDocked: Bool,
+		edges: Edge.Set
+	) {
 		self.isDocked = isDocked
+		self.edges = edges
 	}
-
-	private static var edges: Edge.Set { [.top, .bottom, .trailing] }
 
 	fileprivate func body(content: Content) -> some View {
 		let layers = BrowserPageCardInsetLayers.layers(
@@ -77,7 +86,7 @@ private struct BrowserPageCardInset: ViewModifier {
 			inset: BrowserMetrics.PageCard.inset
 		)
 		content
-			.padding(Self.edges, layers.padding)
+			.padding(edges, layers.padding)
 
 			// Each offset follows one value, so the slide's half animates and the rest's doesn't.
 			.offset(y: -layers.padding)
@@ -89,7 +98,7 @@ private struct BrowserPageCardInset: ViewModifier {
 						.opacity(layers.isClippedToVisibleInset ? 0 : 1)
 					// Square with no margin, so edge to edge at rest it clips nothing.
 					RoundedRectangle(cornerRadius: layers.visibleCornerRadius, style: .continuous)
-						.padding(Self.edges, layers.visibleInset)
+						.padding(edges, layers.visibleInset)
 				}
 			}
 	}

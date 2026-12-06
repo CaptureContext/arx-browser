@@ -91,6 +91,11 @@ public enum AutomationIPC {
 
 		/// The request waits for the user in Arx and stays open; `wait` collects its result.
 		case waitingForUser(AutomationUserWait)
+
+		/// A result that reports `denied` or `deniedByProfile`, with why (DEV-1459). Sent only to
+		/// a helper that said it reads it (`AutomationHelperInfo.readsDenials`); every other one
+		/// gets the plain `result`.
+		case denied(AutomationResult, AutomationDenial)
 	}
 }
 
@@ -136,16 +141,22 @@ public struct AutomationHelperInfo: Codable, Equatable, Hashable, Sendable {
 	/// The helper's working folder: the folder the agent session works in, as a rule.
 	public var workingDirectory: String?
 
+	/// Whether the helper reads `AutomationIPC.Reply.denied` (DEV-1459). Nil from a helper made
+	/// before it, which then gets plain results.
+	public var readsDenials: Bool?
+
 	public init(
 		processID: Int32,
 		parentProcessID: Int32,
 		parentName: String? = nil,
-		workingDirectory: String? = nil
+		workingDirectory: String? = nil,
+		readsDenials: Bool? = nil
 	) {
 		self.processID = processID
 		self.parentProcessID = parentProcessID
 		self.parentName = parentName
 		self.workingDirectory = workingDirectory
+		self.readsDenials = readsDenials
 	}
 
 	/// The same, with a name or folder over its bound, or holding control characters, left out.

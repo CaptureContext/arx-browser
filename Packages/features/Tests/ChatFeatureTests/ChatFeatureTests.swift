@@ -599,6 +599,8 @@ internal struct ChatFeatureTests {
 		}
 		await store.send(.ui(.copyAnswerTapped))
 		await store.receive(\.delegate.copy, "Sunny")
+		await store.send(.ui(.copyConversationTapped))
+		await store.receive(\.delegate.copy, "# Weather\n\n### You\n\nWeather\n\n### Claude\n\nSunny\n")
 
 		await store.send(.ui(.newChatTapped)) {
 			$0.selectedID = nil

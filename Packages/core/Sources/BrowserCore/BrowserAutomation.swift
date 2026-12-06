@@ -29,6 +29,9 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 	/// `migratingToPerProfilePresets` moves over once.
 	public var presetsApplyPerProfile: Bool
 
+	/// What the person allowed clients from a refusal, on one site or for a few minutes (DEV-1459).
+	public var allowances: [AutomationAllowance]
+
 	public init(
 		isEnabled: Bool = false,
 		clients: [AutomationClient] = [],
@@ -39,7 +42,8 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 		agentTabCleanup: AgentTabCleanup = .default,
 		preset: AutomationPreset = .default,
 		profilePresets: [AutomationProfilePreset] = [],
-		presetsApplyPerProfile: Bool = true
+		presetsApplyPerProfile: Bool = true,
+		allowances: [AutomationAllowance] = []
 	) {
 		self.isEnabled = isEnabled
 		self.clients = clients
@@ -51,6 +55,7 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 		self.preset = preset
 		self.profilePresets = profilePresets
 		self.presetsApplyPerProfile = presetsApplyPerProfile
+		self.allowances = allowances
 	}
 
 	public init(from decoder: any Decoder) throws {
@@ -72,13 +77,25 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 				.compactMap(\.value) ?? [],
 
 			// Saved before it existed: an earlier version's, which migrates once.
-			presetsApplyPerProfile: (try? values.decodeIfPresent(Bool.self, forKey: .presetsApplyPerProfile)) ?? false
+			presetsApplyPerProfile: (try? values.decodeIfPresent(Bool.self, forKey: .presetsApplyPerProfile)) ?? false,
+
+			// An allowance this version can't read is dropped, never widened (DEV-1459).
+			allowances: (try? values.decodeIfPresent([LossyAllowance].self, forKey: .allowances))?
+				.compactMap(\.value) ?? []
 		)
 	}
 
 	private enum CodingKeys: String, CodingKey {
 		case isEnabled, clients, authenticationLockID, authenticationTransitionID, agentSignInSites, assistantClients
-		case agentTabCleanup, preset, profilePresets, presetsApplyPerProfile
+		case agentTabCleanup, preset, profilePresets, presetsApplyPerProfile, allowances
+	}
+
+	private struct LossyAllowance: Decodable {
+		fileprivate var value: AutomationAllowance?
+
+		fileprivate init(from decoder: any Decoder) throws {
+			self.value = try? AutomationAllowance(from: decoder)
+		}
 	}
 
 	/// A profile's preset that decodes to nothing when this version doesn't know it.
@@ -120,6 +137,7 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 			preferences.clients[index].mutationGrantUntil = nil
 			preferences.clients[index].grantRevision = makeID()
 		}
+		preferences.allowances.removeAll()
 		return preferences
 	}
 
@@ -154,6 +172,11 @@ public struct AutomationPreferences: Codable, Equatable, Sendable {
 		guard
 			profilePresets.count <= 256,
 			Set(profilePresets.map(\.profileID)).count == profilePresets.count
+		else { throw AutomationFailure.invalidRequest }
+
+		guard
+			allowances.count <= AutomationAllowance.maximumCount,
+			allowances.allSatisfy({ $0.origin.map { AutomationSignInRequest.canonicalOrigin($0) == $0 } ?? ($0.expiresAt != nil) })
 		else { throw AutomationFailure.invalidRequest }
 
 		guard

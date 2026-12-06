@@ -157,6 +157,15 @@ internal struct AppChats {
 			case let .element(profileID, .delegate(.allowBrowserTools)):
 				return .send(.chat(.allowBrowserTools(profileID)))
 
+			case let .element(_, .delegate(.denialAnswered(id, answer))):
+				let answered: AgentDenialAnswer = switch answer {
+				case .allowOnce: .allowOnce
+				case .allowOnSite: .allowOnSite
+				case .openSettings: .openSettings
+				case .dismiss: .dismiss
+				}
+				return .send(.automation(.ui(.denialAnswered(id, answered))))
+
 			case let .element(profileID, .delegate(.surfaceChanged(surfaceID, conversationID))):
 				return state.followSurface(surfaceID, to: conversationID, in: profileID)
 

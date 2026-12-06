@@ -32,6 +32,9 @@ public struct AutomationState: Equatable, Sendable {
 	/// Tabs an MCP client is changing or just changed, for the page's indicator (DEV-899).
 	public var presence: [BrowserCore.Tab.ID: AgentPresence]
 
+	/// Recent refusals the person is shown, newest last (DEV-1459).
+	public var denials: [AgentDenialNote]
+
 	/// The `ARX_AGENT_TABS` feature flag, read at launch (DEV-1022).
 	public var agentTabsEnabled: Bool
 
@@ -199,6 +202,7 @@ public struct AutomationState: Equatable, Sendable {
 		self.clickReceipts = [:]
 		self.activity = []
 		self.presence = [:]
+		self.denials = []
 		self.agentTabsEnabled = AgentTabs.isOn
 		self.agentTabs = [:]
 		self.agentTabsArchiving = [:]
@@ -547,6 +551,12 @@ public enum AutomationAction: Sendable {
 
 		/// Limits a client to its own background spaces, or lifts the limit (DEV-868).
 		case clientBackgroundOnly(UUID, Bool)
+
+		/// An answer on a refusal's note, by the refused request's ID (DEV-1459).
+		case denialAnswered(UUID, AgentDenialAnswer)
+
+		/// Remove on an allowance in Settings › MCP › Clients › a client.
+		case removeAllowance(AutomationAllowance)
 	}
 
 	@CasePathable

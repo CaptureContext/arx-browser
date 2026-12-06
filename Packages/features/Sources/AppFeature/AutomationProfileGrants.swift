@@ -141,11 +141,15 @@ extension AppFeature.State {
 		else { return nil }
 		if case .data = request.operation { return automationClientAnywhere(stored) }
 
-		return automationPreferences.client(
+		let profiles = automationProfiles(of: request)
+		let client = automationPreferences.client(
 			stored,
-			in: automationProfiles(of: request),
+			in: profiles,
 			developerMode: settings.general.developerModeEnabled
 		)
+
+		// What the person allowed from a refusal, on this call's site (DEV-1459).
+		return applyingAutomationAllowances(client, for: request, in: profiles)
 	}
 
 	/// The same for an operation outside a request, by where its items are now.
@@ -194,8 +198,66 @@ extension AppFeature.State {
 	/// Why a request the capped client may not run is refused: `deniedByProfile` when the
 	/// client's own grant covers it and a profile's preset doesn't, else `denied`.
 	internal func automationDenial(_ request: AutomationRequest) -> AutomationFailure {
-		let stored = automationPreferences.clients.first { $0.id == request.clientID }
-		return stored?.allows(request.operation.requiredCapabilities) == true ? .deniedByProfile : .denied
+		guard let stored = automationPreferences.clients.first(where: { $0.id == request.clientID })
+		else { return .denied }
+
+		let own = applyingAutomationAllowances(stored, for: request, in: automationProfiles(of: request))
+		return own.allows(request.operation.requiredCapabilities) ? .deniedByProfile : .denied
+	}
+
+	/// The client a request came from, as stored: for what only its own grant answers, such as why
+	/// the request was refused and the name its note shows (DEV-1459). Never for a check.
+	internal func automationStoredClient(of request: AutomationRequest) -> AutomationClient? {
+		automationPreferences.clients.first { $0.id == request.clientID }
+	}
+
+	/// Why `request` was refused (DEV-1459): the classes it needs that the client's own access or a
+	/// profile's preset leaves out, or, when it holds them all, its reach or another rule.
+	internal func automationDenialReason(_ request: AutomationRequest) -> AutomationDenial {
+		guard
+			let stored = automationStoredClient(of: request),
+			let effective = automationClient(for: request)
+		else { return .init(source: .grantChanged) }
+
+		let required = request.operation.requiredCapabilities
+		let profiles = automationProfiles(of: request)
+		let profileID = profiles.count == 1 ? profiles.first : nil
+		let site = automationSite(of: request.operation)
+
+		// The allowances this call already has count as the client's own.
+		let own = stored.capabilities.union(
+			applyingAutomationAllowances(stored, for: request, in: profiles).capabilities
+		)
+		let missingOwn = required.subtracting(own)
+		if !missingOwn.isEmpty {
+			let preset: AutomationPreset? = stored.followsPresets
+			? profileID.map(automationPreferences.preset(for:)) ?? automationPreferences.widestPreset(reaching: stored.scopes)
+			: nil
+			return .init(source: .clientGrant, missing: Array(missingOwn), preset: preset, profileID: profileID, site: site)
+		}
+
+		let missing = required.subtracting(effective.capabilities)
+		if !missing.isEmpty {
+			let named = profiles.isEmpty ? Set(stored.scopes.map(\.profileID)) : profiles
+			let refusing = workspace.profiles.filter { profile in
+				named.contains(profile.id)
+				&& !automationClient(stored, in: profile.id).allows(required)
+			}
+			return .init(
+				source: .profilePreset,
+				missing: Array(missing),
+				preset: refusing.first.map { automationPreferences.preset(for: $0.id) },
+				profiles: refusing.map(\.name),
+				profileID: profileID,
+				site: site
+			).bounded
+		}
+
+		let organization = automationOrganization(for: effective)
+		let outOfReach = automationPages(of: request.operation).contains { page in
+			!AutomationAccess.permitsTab(page, client: effective, organization: organization)
+		}
+		return .init(source: outOfReach ? .outOfReach : .rule, profileID: profileID, site: site)
 	}
 
 	/// The names of the profiles whose preset refuses the request, for Arx's own activity list.

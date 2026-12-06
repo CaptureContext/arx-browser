@@ -697,6 +697,7 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 				start: { try await automationHost.enable() },
 				stop: { await automationHost.stop() },
 				respond: { automationHost.respond($0, result: $1) },
+				respondDenied: { automationHost.respond($0, result: $1, denial: $2) },
 				revoke: { automationHost.revoke($0) },
 				disconnect: { automationHost.disconnect(session: $0) },
 				authorize: { authorization.check($0) },
