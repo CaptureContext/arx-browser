@@ -467,6 +467,9 @@ extension AutomationOperation {
 		case let .passwordSignIn(request):
 			return [request.targetID]
 
+		case let .person(request):
+			return request.targetID.map { [$0] } ?? []
+
 		case let .media(request):
 			return request.targetID.map { [$0] } ?? []
 

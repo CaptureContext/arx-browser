@@ -521,6 +521,9 @@ internal struct BrowserAutomation {
 				case .passwordSignIn:
 					return passwordSignIn(requestID: id, state: &state)
 
+				case .person:
+					return person(requestID: id, client: client, state: &state)
+
 				case .wait:
 					return waitForPage(requestID: id, state: &state)
 
@@ -1338,7 +1341,7 @@ internal struct BrowserAutomation {
 
 		// Any request on an agent's tab, a read too, is a use (DEV-1022).
 		if let tabID = pending.request.operation.unloadTargetTabID { state.agentUsedTab(tabID) }
-		var result = result
+		var result = result.personEnding(for: pending.request.operation)
 		if case var .command(response) = result, let route = pending.route {
 			response.route = route
 			result = .command(response)
@@ -1416,6 +1419,7 @@ internal struct BrowserAutomation {
 		case let .media(value): operation = "media." + value.action.rawValue
 		case .script: operation = "script"
 		case .passwordSignIn: operation = "passwordSignIn"
+		case let .person(value): operation = value.kind.rawValue
 		case let .logs(value): operation = "logs." + value.action.rawValue
 		case let .settings(value):
 			switch value.kind {
@@ -1463,6 +1467,7 @@ internal struct BrowserAutomation {
 		case let .settings(value): outcome = value.operationID == nil ? "read" : "changed"
 		case let .script(value): outcome = value.outcome.rawValue
 		case let .passwordSignIn(value): outcome = value.outcome.rawValue + "." + value.reason.rawValue
+		case let .person(value): outcome = value.ending.rawValue
 		case let .logs(value):
 			outcome = value.action == .start || value.action == .stop
 			? (value.capturing ? "started" : "stopped")

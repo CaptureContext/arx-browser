@@ -19,6 +19,9 @@ internal func pageNotices(
 				links.content(tabID)
 				AgentPresenceNotice(store: store, tabID: tabID)
 
+				// An agent's handoff or question, at the page's foot (DEV-1467).
+				AgentPersonNotice(store: store, tabID: tabID)
+
 				// Over a page in HTML full screen, which covers the window's corner (DEV-1264).
 				if store.pageFullScreen?.windowID == windowID, store.pageFullScreen?.tabID == tabID {
 					Color.clear

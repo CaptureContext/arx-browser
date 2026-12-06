@@ -869,6 +869,7 @@ extension AutomationOperation {
 		case let .script(request): request.targetID
 		case let .logs(request): request.targetID
 		case let .passwordSignIn(request): request.targetID
+		case let .person(request): request.targetID
 		case .inventory, .batch, .data, .link, .settings: nil
 		}
 		return target.map(BrowserCore.Tab.ID.init(rawValue:))

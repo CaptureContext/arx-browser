@@ -39,7 +39,7 @@ public struct AutomationBatchPlan: Codable, Equatable, Sendable {
 		var operationIDs: Set<UUID> = []
 		for step in steps {
 			switch step {
-			case .batch, .signIn, .load, .pdf, .findInPage, .dialog, .media, .settings, .script, .logs, .passwordSignIn, .record:
+			case .batch, .signIn, .load, .pdf, .findInPage, .dialog, .media, .settings, .script, .logs, .passwordSignIn, .record, .person:
 				throw AutomationFailure.invalidRequest
 
 			case let .command(command):

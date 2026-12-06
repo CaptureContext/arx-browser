@@ -12,7 +12,7 @@ public enum AgentSkill {
 	public static let name: String = "arx-browser"
 
 	/// Raise it with every change to the skill, so agents and `arx guide` can tell versions apart.
-	public static let version: Int = 34
+	public static let version: Int = 35
 
 	/// The skill's folder, relative to the home folder, for agents that load user skills from one.
 	/// `nil` for agents without file-based skills: Claude Desktop takes skills through its

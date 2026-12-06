@@ -554,6 +554,9 @@ public enum BrowserMCPServer {
 			fields["kind"] = .string("passwordSignIn")
 			return .object(fields)
 
+		case let .person(value):
+			return AutomationTools.personPayload(value)
+
 		case let .dialog(dialog):
 			// The prompt answer is never echoed; page text is marked untrusted.
 			var value: [String: Value] = [
