@@ -5,19 +5,123 @@ import Foundation
 /// The app writes each agent's credential to a private file, so an agent's own configuration
 /// only names the file's owner and never holds the secret.
 public enum AgentSetup {
-	public enum Agent: String, CaseIterable, Codable, Sendable {
-		case claude
-		case claudeDesktop = "claude-desktop"
-		case codex
-		case cursor
+	/// An agent Arx connects to: one of the apps in its default place, or one account of it in a
+	/// workspace that fxclaude or fxcodex manages (DEV-1450).
+	///
+	/// ``rawValue`` names it in `arx mcp --client` and its credential file: the kind alone, such as
+	/// `claude`, or the kind and the workspace's id, such as `claude@c3fbf10a-…`.
+	public struct Agent: Hashable, Codable, Sendable, RawRepresentable, CustomStringConvertible {
+		public enum Kind: String, CaseIterable, Codable, Sendable {
+			case claude
+			case claudeDesktop = "claude-desktop"
+			case codex
+			case cursor
+
+			public var title: String {
+				switch self {
+				case .claude: "Claude Code"
+				case .claudeDesktop: "Claude Desktop"
+				case .codex: "Codex"
+				case .cursor: "Cursor"
+				}
+			}
+		}
+
+		public var kind: Kind
+
+		/// The fxclaude or fxcodex workspace, or `nil` for the app's default configuration.
+		public var workspace: Workspace?
+
+		public init(
+			_ kind: Kind,
+			workspace: Workspace? = nil
+		) {
+			self.kind = kind
+			self.workspace = workspace
+		}
+
+		public static let claude: Self = .init(.claude)
+		public static let claudeDesktop: Self = .init(.claudeDesktop)
+		public static let codex: Self = .init(.codex)
+		public static let cursor: Self = .init(.cursor)
+
+		/// The apps in their default places.
+		public static let allCases: [Self] = Kind.allCases.map { Self($0) }
+
+		public var rawValue: String {
+			workspace.map { kind.rawValue + "@" + $0.id } ?? kind.rawValue
+		}
+
+		/// A workspace named this way carries only its id; ``AgentWorkspaces`` finds its name and folder.
+		public init?(rawValue: String) {
+			let parts = rawValue.split(separator: "@", maxSplits: 1).map(String.init)
+			guard let kind = parts.first.flatMap(Kind.init(rawValue:)) else { return nil }
+			guard parts.count == 2 else {
+				self.init(kind)
+				return
+			}
+
+			let id = parts[1]
+			guard Workspace.isValidID(id) else { return nil }
+			self.init(kind, workspace: .init(id: id, name: id, folder: nil))
+		}
 
 		public var title: String {
-			switch self {
-			case .claude: "Claude Code"
-			case .claudeDesktop: "Claude Desktop"
-			case .codex: "Codex"
-			case .cursor: "Cursor"
+			guard let workspace else { return kind.title }
+			return "\(kind.title) (\(workspace.name))"
+		}
+
+		public var description: String { rawValue }
+
+		public static func == (lhs: Self, rhs: Self) -> Bool {
+			lhs.rawValue == rhs.rawValue
+		}
+
+		public func hash(into hasher: inout Hasher) {
+			hasher.combine(rawValue)
+		}
+
+		public init(from decoder: any Decoder) throws {
+			let container = try decoder.singleValueContainer()
+			let rawValue = try container.decode(String.self)
+			guard let agent = Self(rawValue: rawValue) else {
+				throw DecodingError.dataCorruptedError(in: container, debugDescription: "Unknown agent \(rawValue)")
 			}
+			self = agent
+		}
+
+		public func encode(to encoder: any Encoder) throws {
+			var container = encoder.singleValueContainer()
+			try container.encode(rawValue)
+		}
+	}
+
+	/// One account's workspace in fxclaude (https://capturecontext.dev/tools/fxclaude) or
+	/// fxcodex (https://capturecontext.dev/tools/fxcodex).
+	public struct Workspace: Hashable, Codable, Sendable {
+		/// The id fxclaude or fxcodex gave it, which stays when the workspace is renamed.
+		public var id: String
+
+		/// The name a person gave it, such as `work`.
+		public var name: String
+
+		/// The agent's own folder in it: Claude Code's `CLAUDE_CONFIG_DIR`, Claude Desktop's
+		/// user data folder, or Codex's `CODEX_HOME`. `nil` when only the id is known.
+		public var folder: URL?
+
+		public init(
+			id: String,
+			name: String,
+			folder: URL?
+		) {
+			self.id = id
+			self.name = name
+			self.folder = folder
+		}
+
+		/// Ids go into file names, so only letters, digits, `-` and `_` are accepted.
+		public static func isValidID(_ id: String) -> Bool {
+			!id.isEmpty && id.count <= 64 && id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }
 		}
 	}
 
@@ -35,14 +139,23 @@ public enum AgentSetup {
 		}
 
 		public var userInfo: [String: String] {
-			["id": id.uuidString, "agent": agent.rawValue]
+			var info: [String: String] = ["id": id.uuidString, "agent": agent.rawValue]
+			info["workspaceName"] = agent.workspace?.name
+			info["workspaceFolder"] = agent.workspace?.folder?.path
+			return info
 		}
 
 		public init?(userInfo: [AnyHashable: Any]?) {
 			guard
 				let id = (userInfo?["id"] as? String).flatMap(UUID.init(uuidString:)),
-				let agent = (userInfo?["agent"] as? String).flatMap(Agent.init(rawValue:))
+				var agent = (userInfo?["agent"] as? String).flatMap(Agent.init(rawValue:))
 			else { return nil }
+			if agent.workspace != nil {
+				if let name = userInfo?["workspaceName"] as? String, !name.isEmpty {
+					agent.workspace?.name = String(name.prefix(80))
+				}
+				agent.workspace?.folder = (userInfo?["workspaceFolder"] as? String).map { URL(fileURLWithPath: $0, isDirectory: true) }
+			}
 			self.init(id: id, agent: agent)
 		}
 	}
@@ -107,6 +220,16 @@ public enum AgentSetup {
 		return try? JSONDecoder().decode(Reply.self, from: data)
 	}
 
+	/// Every agent with a credential file, the apps in their default places first.
+	public static func connected(home: URL) -> [Agent] {
+		let names = (try? FileManager.default.contentsOfDirectory(atPath: directory(home: home).path)) ?? []
+		let agents = names
+			.filter { $0.hasSuffix(".json") }
+			.compactMap { Agent(rawValue: String($0.dropLast(5))) }
+			.filter { read($0, home: home)?.credential != nil }
+		return agents.sorted { ($0.workspace != nil ? 1 : 0, $0.rawValue) < ($1.workspace != nil ? 1 : 0, $1.rawValue) }
+	}
+
 	/// Only this user can read the credential, including while it is being written.
 	public static func write(
 		_ reply: Reply,
@@ -148,10 +271,11 @@ public enum AgentSetup {
 	/// Adds or replaces Arx in a Codex `config.toml`, leaving everything else as it was.
 	public static func addingCodexServer(
 		command: String,
+		agent: Agent = .codex,
 		to configuration: String
 	) -> String {
 		let kept = removingCodexServer(from: configuration)
-		let block = codexServer(command: command)
+		let block = codexServer(command: command, agent: agent)
 		return kept.isEmpty ? block : kept.trimmingCharacters(in: .newlines) + "\n\n" + block
 	}
 
@@ -171,16 +295,28 @@ public enum AgentSetup {
 	}
 
 	/// The arguments `claude mcp add` takes to register Arx for every project of this user.
-	public static func claudeAddArguments(command: String) -> [String] {
-		["mcp", "add", "--scope", "user", "--transport", "stdio", "arx", "--", command] + arguments(for: .claude)
+	public static func claudeAddArguments(
+		command: String,
+		agent: Agent = .claude
+	) -> [String] {
+		["mcp", "add", "--scope", "user", "--transport", "stdio", "arx", "--", command] + arguments(for: agent)
+	}
+
+	/// What `claude` needs to edit a workspace's configuration instead of the default one.
+	public static func claudeEnvironment(for agent: Agent) -> [String: String] {
+		guard let folder = agent.workspace?.folder else { return [:] }
+		return ["CLAUDE_CONFIG_DIR": folder.path]
 	}
 
 	/// The arguments `claude mcp remove` takes to unregister Arx for this user.
 	public static let claudeRemoveArguments: [String] = ["mcp", "remove", "--scope", "user", "arx"]
 
 	/// Arx's own block in a Codex `config.toml`, exactly as ``addingCodexServer(command:to:)`` writes it.
-	public static func codexServer(command: String) -> String {
-		let arguments = arguments(for: .codex).map { "\"\($0)\"" }.joined(separator: ", ")
+	public static func codexServer(
+		command: String,
+		agent: Agent = .codex
+	) -> String {
+		let arguments = arguments(for: agent).map { "\"\($0)\"" }.joined(separator: ", ")
 		return """
 		[mcp_servers.arx]
 		command = "\(command.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\""))"
@@ -234,7 +370,7 @@ public enum AgentSetup {
 		agent: Agent
 	) -> [String: Any] {
 		var server: [String: Any] = ["command": command, "args": arguments(for: agent)]
-		if agent == .cursor {
+		if agent.kind == .cursor {
 			server["type"] = "stdio"
 		}
 		return server

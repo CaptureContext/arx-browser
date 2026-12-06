@@ -4,6 +4,9 @@ import SwiftUI
 /// The Library button at the footer's leading edge: the icon lifts a little on hover and
 /// dips on press, and resting on it shows the command's name and shortcut in the footer's hint pill.
 /// With recent downloads, hovering fans them out above the footer instead (DEV-758).
+///
+/// While downloads run it's a downloads button instead: its tile fills with water as they progress,
+/// and a click opens the Library's Downloads. The Library's icon comes back once they finish.
 public struct SidebarLibraryButton: View {
 	/// How long the pointer rests on the button before recent downloads fan out: shorter than the hint's wait.
 	public static let fanOutDelay: Duration = .milliseconds(350)
@@ -14,8 +17,10 @@ public struct SidebarLibraryButton: View {
 	private let isOpen: Bool
 	private let title: String
 	private let shortcut: [String]
+	private let downloadsShortcut: [String]
 	private let recentDownloads: SidebarRecentDownloads?
 	private let action: () -> Void
+	private let openDownloads: (() -> Void)?
 
 	@Environment(\.sidebarFooterHintTimer)
 	private var footerHintTimer
@@ -46,22 +51,39 @@ public struct SidebarLibraryButton: View {
 	@SwiftUI.State
 	private var pending: Task<Void, Never>?
 
+	/// The finished count the button last showed a completion for; nil until it first draws.
+	@SwiftUI.State
+	private var acknowledgedFinishes: Int?
+
+	/// Whether a completion being shown has filled its tile and shows its check.
+	@SwiftUI.State
+	private var completionShowsCheck: Bool
+
+	@Environment(\.accessibilityReduceMotion)
+	private var reduceMotion
+
 	/// - Parameters:
 	///   - title: The command's name, shown in the hint.
 	///   - shortcut: The keys bound to the command, such as ["⇧", "⌘", "L"], read from the shortcut registry.
+	///   - downloadsShortcut: The keys bound to Downloads, shown in the hint while downloads run.
 	///   - recentDownloads: The window's downloads, fanned out on hover. `nil` shows only the hint.
+	///   - openDownloads: What a click does while downloads run. `nil` keeps `action`.
 	public init(
 		isOpen: Bool,
 		title: String,
 		shortcut: [String],
+		downloadsShortcut: [String] = [],
 		recentDownloads: SidebarRecentDownloads? = nil,
+		openDownloads: (() -> Void)? = nil,
 		action: @escaping () -> Void
 	) {
 		self.isOpen = isOpen
 		self.title = title
 		self.shortcut = shortcut
+		self.downloadsShortcut = downloadsShortcut
 		self.recentDownloads = recentDownloads
 		self.action = action
+		self.openDownloads = openDownloads
 		self._ownHintTimer = .init(initialValue: .init())
 		self._isHovered = .init(initialValue: false)
 		self._downloadsPresented = .init(initialValue: false)
@@ -69,18 +91,51 @@ public struct SidebarLibraryButton: View {
 		self._downloadsHovered = .init(initialValue: false)
 		self._isWatching = .init(initialValue: false)
 		self._pending = .init(initialValue: nil)
+		self._acknowledgedFinishes = .init(initialValue: nil)
+		self._completionShowsCheck = .init(initialValue: false)
 	}
 
 	private var hintTimer: SidebarSpaceHintTimer {
 		footerHintTimer ?? ownHintTimer
 	}
 
+	private var summary: SidebarDownloadActivity.Summary {
+		recentDownloads?.activity() ?? .init()
+	}
+
+	/// Whether the last transfer has just finished and the button hasn't shown it yet.
+	private var showsCompletion: Bool {
+		guard let acknowledgedFinishes else { return false }
+
+		let summary: SidebarDownloadActivity.Summary = summary
+		return summary.activeCount == 0 && summary.finished > acknowledgedFinishes
+	}
+
+	private var completion: SidebarDownloadCompletion? {
+		guard openDownloads != nil, showsCompletion else { return nil }
+
+		return completionShowsCheck ? .check : .filling
+	}
+
+	/// Whether the button is the downloads button now, so a click opens Downloads.
+	private var isDownloadsButton: Bool {
+		openDownloads != nil && (summary.activeCount > 0 || showsCompletion)
+	}
+
 	private var hintEntry: SidebarSpacePickerEntry {
-		.init(
+		guard isDownloadsButton else {
+			return .init(
+				id: SidebarSpaceHintTimer.libraryHintID,
+				name: title,
+				symbol: BrowserCommand.toggleLibrary.symbol,
+				shortcut: shortcut
+			)
+		}
+		return .init(
 			id: SidebarSpaceHintTimer.libraryHintID,
-			name: title,
-			symbol: BrowserCommand.toggleLibrary.symbol,
-			shortcut: shortcut
+			name: BrowserCommand.downloads.title,
+			symbol: BrowserCommand.downloads.symbol,
+			shortcut: downloadsShortcut
 		)
 	}
 
@@ -88,9 +143,16 @@ public struct SidebarLibraryButton: View {
 		Button {
 			hintTimer.hide()
 			closeDownloads()
-			action()
+			if isDownloadsButton, let openDownloads {
+				openDownloads()
+			} else {
+				action()
+			}
 		} label: {
-			SidebarDownloadIndicator(summary: recentDownloads?.activity() ?? .init()) {
+			SidebarDownloadIndicator(
+				summary: openDownloads == nil ? .init() : summary,
+				completion: completion
+			) {
 				Image(systemName: isOpen ? "archivebox.fill" : "archivebox")
 					.foregroundStyle(isOpen || isHovered ? BrowserTheme.text : BrowserTheme.secondary)
 			}
@@ -144,8 +206,36 @@ public struct SidebarLibraryButton: View {
 		// A floating sidebar stays revealed while the rows are out.
 		.preference(key: SidebarHoverPreviewOpen.self, value: downloadsPresented)
 		.onDisappear(perform: closeDownloads)
-		.accessibilityLabel(title)
+		.task(id: summary.finished) { await acknowledgeFinishes() }
+		.accessibilityLabel(isDownloadsButton ? BrowserCommand.downloads.title : title)
 		.accessibilityAddTraits(isOpen ? .isSelected : [])
+	}
+
+	/// Plays the last transfer's finish: the tile fills, then shows its check for a moment, so even
+	/// a file that arrived at once shows. Reduce Motion shows the full tile and check still.
+	/// Transfers that finish while others still run are taken as seen, so a later cancelled one
+	/// shows nothing.
+	private func acknowledgeFinishes() async {
+		typealias Metrics = BrowserMetrics.DownloadIndicator
+
+		let summary: SidebarDownloadActivity.Summary = summary
+		guard let acknowledgedFinishes, summary.activeCount == 0, summary.finished > acknowledgedFinishes
+		else {
+			self.acknowledgedFinishes = summary.finished
+			return
+		}
+		completionShowsCheck = reduceMotion
+		if !reduceMotion {
+			try? await Task.sleep(for: Metrics.fillDuration)
+			guard !Task.isCancelled else { return }
+
+			completionShowsCheck = true
+		}
+		try? await Task.sleep(for: Metrics.checkDuration)
+		guard !Task.isCancelled else { return }
+
+		self.acknowledgedFinishes = self.summary.finished
+		completionShowsCheck = false
 	}
 
 	private func pointerEntered() {

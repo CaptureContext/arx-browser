@@ -16,7 +16,7 @@ import Testing
 internal struct EmptyPageMotionTests {
 	/// The test's window is never key and the test runner is never the active app, so it stands
 	/// for a window that has lost focus. Before DEV-1248 the homepage drew no frames here.
-	@Test
+	@Test(.enabled(if: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, "Reduce Motion stills the motion this checks"))
 	internal func itKeepsMovingInAWindowThatLostFocus() {
 		let frames = Self.frames(paused: false, windowIsVisible: true)
 		#expect(frames > 3, "\(frames) frames in an unfocused window")

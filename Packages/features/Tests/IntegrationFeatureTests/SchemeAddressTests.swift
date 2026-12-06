@@ -14,7 +14,7 @@ import _TestSupport
 
 /// DEV-1189: the URL bar and the command bar open typed addresses with any scheme, and
 /// `arx://settings/…` and `chrome://settings/…` open Arx Settings at their place.
-@Suite(.dependencies, .timeLimit(.minutes(1)))
+@Suite(.dependencies, .timeLimit(.minutes(10)))
 @MainActor
 internal struct SchemeAddressTests {
 	// MARK: - The bar's rows

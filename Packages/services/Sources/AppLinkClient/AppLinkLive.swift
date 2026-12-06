@@ -75,7 +75,10 @@ extension AppLinkClient {
 				guard response == .OK, let url = panel.url else { return nil }
 				return AppLinkApplications.choice(at: url)
 			},
-			bookmarked: AppLinkApplications.bookmarked
+			bookmarked: AppLinkApplications.bookmarked,
+			installedFxTools: {
+				FxTool.installed(in: FxTool.commandFolders(home: FileManager.default.homeDirectoryForCurrentUser))
+			}
 		)
 	}
 }
@@ -348,10 +351,13 @@ public struct AppLinkScriptRunner: Sendable {
 		}
 
 		guard let status else {
-			// Still running: stop the script's whole group, then make sure.
+			// Still running: stop the script's whole group, then make sure two seconds later by
+			// the clock. Counting 40 sleeps of 50 ms instead stretched past six seconds on a busy
+			// machine, CI's on 6 Dec, where each sleep woke late.
 			kill(-pid, SIGTERM)
-			for _ in 0 ..< 40 where !exit.hasExited {
-				try? await Task.sleep(for: .milliseconds(50))
+			let grace: ContinuousClock.Instant = .now.advanced(by: .seconds(2))
+			while !exit.hasExited, ContinuousClock.now < grace {
+				try? await Task.sleep(for: min(.milliseconds(50), grace - .now))
 			}
 			kill(-pid, SIGKILL)
 			return .timedOut(log: log)

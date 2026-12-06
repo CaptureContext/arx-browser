@@ -590,6 +590,9 @@ private final class StageView: NSView {
 	/// The drag types taken from each staged page while it's out of sight.
 	private var takenDragTypes: [ObjectIdentifier: [NSPasteboard.PasteboardType]] = [:]
 
+	/// Set once the stage is going away, from when it lets its pages go.
+	private var isTornDown: Bool = false
+
 	internal override init(frame: NSRect) {
 		super.init(frame: frame)
 		alphaValue = 0
@@ -597,6 +600,18 @@ private final class StageView: NSView {
 	}
 
 	internal required init?(coder: NSCoder) { nil }
+
+	/// Lets its pages go, with their drag types back, before AppKit takes the view apart, and
+	/// leaves its opacity alone meanwhile. A stage freed while it showed a page crashed the app
+	/// later (5 Dec): `NSView`'s dealloc removed the page, the stage then set its opacity, and
+	/// AppKit registered the view it was freeing in a table of its own. The next window to lay out
+	/// a titlebar or a scroll edge reached the freed view there.
+	isolated deinit {
+		isTornDown = true
+		for page in subviews {
+			page.removeFromSuperview()
+		}
+	}
 
 	internal override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -618,6 +633,7 @@ private final class StageView: NSView {
 	}
 
 	private func updateOpacity(pageCount: Int) {
+		guard !isTornDown else { return }
 		let shows: Bool = isShownForTransition || (isPresented && !isHeldForTransition)
 		let opacity: CGFloat = shows && pageCount > 0 ? 1 : 0
 		if alphaValue != opacity { alphaValue = opacity }

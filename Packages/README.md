@@ -1,6 +1,6 @@
 # Packages
 
-Arx has eight macOS-only packages. Their Swift package names use the `arx-` prefix. Directory names, role helpers, and module names remain unprefixed. Local dependency declarations explicitly associate each package name with its directory. All app-owned manifests use Swift 6.4 and macOS 27.
+Arx has seven macOS-only packages. Their Swift package names use the `arx-` prefix. Directory names, role helpers, and module names remain unprefixed. Local dependency declarations explicitly associate each package name with its directory. All app-owned manifests use Swift 6.4 and macOS 27.
 
 - [arx-engine](engine/README.md): independent Helium bridge and Swift runtime API.
 - [arx-extensions](extensions/README.md): foundational utility re-exports.
@@ -9,7 +9,6 @@ Arx has eight macOS-only packages. Their Swift package names use the `arx-` pref
 - [arx-services](services/README.md): browser effects and persistence boundaries.
 - [arx-design-system](design-system/README.md): shared native UI and resources.
 - [arx-features](features/README.md): TCA screens and application composition.
-- [arx-tools](tools/README.md): developer tools such as `make style`'s checker; nothing in the app links it.
 
 The executable connects `Application -> AppFeature -> MainFeature`, composing SidebarFeature, CommandBarFeature and ViewerFeature. ViewerFeature hosts one ViewerItemFeature without split logic. ChromiumBrowserEngine owns live pages and exposes BrowserEngineClient commands plus BrowserSurfaceClient attachments. Services depend on core, the engine adapter and shared dependency wrappers. AppUI uses shared UI extensions and wrappers without interpreting domain state. Core does not depend on UI or services. Dependencies may depend on extensions, never the reverse.
 

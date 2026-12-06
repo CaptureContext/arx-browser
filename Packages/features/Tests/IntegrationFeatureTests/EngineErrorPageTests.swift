@@ -127,6 +127,32 @@ internal struct EngineErrorPageTests {
 		}
 	}
 
+	/// Over the engine's page the explanation is a toast the person can close; later events on
+	/// that page keep it closed, and the next failed navigation shows its own.
+	@Test
+	internal func aClosedToastStaysClosedOnItsErrorPage() async throws {
+		let store = try store()
+		store.exhaustivity = .off
+		let tab = try #require(store.state.tab)
+		let local = try #require(URL(string: "http://localhost:3100/"))
+		func refused(document: UInt64, title: String = "") -> BrowserNavigation {
+			.init(url: local, title: title, errorCode: -102, history: [.init(id: 2, url: local, title: "", isCurrent: true)], document: document)
+		}
+		await store.send(.event(.navigation(tab.id, 1, Self.loaded(document: 3))))
+		await store.send(.event(.navigation(tab.id, 1, refused(document: 4))))
+		#expect(store.state.failure == String.localized(.appUI.viewer.localServerUnreachable(3100)))
+
+		await store.send(.ui(.dismissFailure)) {
+			$0.failure = nil
+			$0.dismissedFailureDocument = 4
+		}
+		await store.send(.event(.navigation(tab.id, 1, refused(document: 4, title: "localhost"))))
+		#expect(store.state.failure == nil)
+
+		await store.send(.event(.navigation(tab.id, 1, refused(document: 5))))
+		#expect(store.state.failure == String.localized(.appUI.viewer.localServerUnreachable(3100)))
+	}
+
 	/// The same tab shown again keeps its error page's document, so its first event there brings
 	/// no card back.
 	@Test

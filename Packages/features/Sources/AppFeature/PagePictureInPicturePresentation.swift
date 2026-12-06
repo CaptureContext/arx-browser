@@ -131,6 +131,10 @@ public enum PagePictureInPictureAction: Sendable {
 		/// `focusesTab` (Return to Tab).
 		case closePagePictureInPicture(focusesTab: Bool)
 
+		/// Page PiP's Minimize: ends it with its tab left unshown, and keeps automatic PiP from
+		/// floating that tab again until a window shows it.
+		case minimizePagePictureInPicture
+
 		/// Page PiP's Close (DEV-1345), and ⌘W while it's key: closes the tab as ⌘W does in its
 		/// window. An ordinary tab goes to the Tab Archive, after the page's own prompt, and Page
 		/// PiP ends with it; a pinned tab or a Favorite stays in place, unloaded, and its page
@@ -506,6 +510,13 @@ internal struct PagePictureInPicturePresentation {
 					break
 				}
 				return .none
+			}
+
+			Pullback(\.pictureInPicture.ui.minimizePagePictureInPicture) { state in
+				guard let current = state.pagePictureInPicture else { return .none }
+
+				state.minimizedPagePictureInPicture.insert(current.tabID)
+				return .send(.pictureInPicture(.ui(.closePagePictureInPicture(focusesTab: false))))
 			}
 
 			Pullback(\.pictureInPicture.ui.closePagePictureInPictureTab) { state in

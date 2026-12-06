@@ -142,7 +142,7 @@ internal struct AutofillDataFeatureTests {
 		} withDependencies: {
 			$0.browserEngine = engine.client
 			$0.uuid = .incrementing
-			$0.date.now = Date(timeIntervalSince1970: 1_775_000_000) // April 2026
+			$0.date.now = Date(timeIntervalSince1970: 1_776_000_000) // 12 April 2026, April in every time zone
 		}
 	}
 }

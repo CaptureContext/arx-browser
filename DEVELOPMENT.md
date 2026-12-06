@@ -37,7 +37,7 @@ For local signing, copy `.env.example` to `.env` and set `DEVELOPMENT_TEAM`, the
 - [.github/workflows](.github/workflows) runs the Make gate on GitHub's hosted macOS runner for pull requests and pushes to `main`; see [Public CI](#public-ci).
 - [.agents/AGENTS.md](.agents/AGENTS.md) contains project-specific agent guidance, and [.agents/skills](.agents/skills) the project's skills. The root `AGENTS.md` and `CLAUDE.md` only point there, and `.claude/skills` and `.codex/skills` are symlinks to `.agents/skills`.
 
-Generated Xcode projects, workspaces, container Info.plist and entitlements, SwiftPM build state, and build logs are ignored. Edit generator inputs and run `make project`; do not edit generated files as the source of truth. Open `Project.xcworkspace` to see the root package alongside the eight local packages. Arx is licensed under the GNU General Public License, version 3 ([LICENSE](LICENSE)); third-party licences are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Generated Xcode projects, workspaces, container Info.plist and entitlements, SwiftPM build state, and build logs are ignored. Edit generator inputs and run `make project`; do not edit generated files as the source of truth. Open `Project.xcworkspace` to see the root package alongside the seven local packages. Arx is licensed under the GNU General Public License, version 3 ([LICENSE](LICENSE)); third-party licences are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 XcodeGen 2.45.4 has no JSON project-output setting. JSON input specifications are supported, but changing the YAML input would not change the generated project format. Keep the pinned generator until a released version supports the desired output format.
 
@@ -52,7 +52,8 @@ XcodeGen 2.45.4 has no JSON project-output setting. JSON input specifications ar
 | `make project` or `make workspace` | Regenerate both Xcode artifacts |
 | `make check` | Validate manifests, target READMEs, plist, and deterministic generation |
 | `make test` | Run automation tests and any package-owned Swift tests |
-| `make style` | Advisory style warnings from SwiftFormat, SwiftLint and StyleCheck against the swift-style guide; exits 0 unless a tool crashes. See [Packages/tools](Packages/tools/README.md#style-checks) |
+| `make style` | Advisory style warnings from CaptureContext's swift-format fork and SwiftLint against the swift-style guide; exits 0 unless a tool crashes. See [Style](#style) |
+| `make format` | Rewrite Arx's own Swift files in place with the swift-format fork. See [Style](#style) |
 | `make build-package` | Compile the app graph and selected infrastructure wrappers |
 | `make build-app` | Generate and build the unsigned macOS app, embedding a completed local engine when available |
 | `make build-app-runtime` | Build unsigned with a required engine and validate the complete runtime bundle |
@@ -92,6 +93,25 @@ XcodeGen 2.45.4 has no JSON project-output setting. JSON input specifications ar
 `make test` runs at most 8 Swift tests at once (`TEST_PARALLELISM`, passed to Swift Testing as `SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH`; set that variable yourself to override both). Unbounded, Swift Testing starts every test together, and since most feature tests are `@MainActor` and share one main thread, each test's wall time becomes its wait behind the others: whenever load from an engine build stretches the run past a minute, suites with `.timeLimit(.minutes(1))` fail by the hundred (DEV-970). Run `swift test` by hand with the same variable when timing matters, for example `SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=8 swift test --package-path Packages/features`.
 
 IntegrationFeatureTests verifies navigation event ownership, cancellation, typed commands, tab closing, drag destinations and workspace restoration through injected clients. Add tests beside the owning package when introducing behavior; `make test` discovers package test targets. The automation tests cover process failure propagation and workspace membership. AppUIPreview exercises tabs, nested folders, renaming, drag and drop, and command-bar search against in-memory fixtures. `make test-preview` checks the preview's editing transactions. The Arx app composes AppFeature, MainFeature, SidebarFeature, CommandBarFeature, ViewerFeature and ViewerItemFeature. Native pages are owned by ChromiumBrowserEngine, while the engine-free preview imports the same sidebar editing operations. The engine package also has a separate development host.
+
+## Style
+
+`make style` (DEV-1280) lints Arx's Swift against the [swift-style guide](https://utils.capturecontext.dev/styleguide) with [CaptureContext's swift-format fork](https://github.com/capturecontext/swift-format), which implements the guide's rules under the guide's rule IDs, and runs SwiftLint on production code. `make format` rewrites the same files in place with the fork; it fixes what the fork can fix and leaves the rest to `make style`.
+
+- `mise.toml` pins the fork's release binary (`github:capturecontext/swift-format`); `mise install` puts it on the path `make` uses. Both commands skip a `swift-format` that isn't the pinned version, such as Apple's from a toolchain: it knows none of the guide's rules.
+- Both tools get one explicit list of Arx's own Swift files as Git lists them (tracked, or new and not ignored), never a directory to walk: not `Forks/`, the vendored `Files.swift`, or anything under `.build`, `build`, `vendor` or another dependency or build folder. SwiftLint gets the production part of that list.
+- Findings print as `path:line:column: warning: [rule] message`, or as GitHub annotations when `GITHUB_ACTIONS` is true. swift-format's rule IDs print bare, SwiftLint's as `swiftlint/<rule>`; a file swift-format can't parse is reported as `unparsable`. The summary counts findings per rule and names a binary whose version isn't the one `mise.toml` pins. `make style`, `make check` and CI never fail on findings.
+- Each rule's page in the guide shows what it asks for; a finding's rule ID is the page's ID. Silence a finding with `// format:disable:next <rule>`, or change a rule's parameter for a file or region with `// format:adjust <rule> <parameter>:<value>` ([comments](https://utils.capturecontext.dev/styleguide/swift-format-comments)).
+
+`.swift-format` lists only what differs from the fork's defaults ([configuration](https://utils.capturecontext.dev/styleguide/swift-format-configuration)), which already match `.editorconfig`: one tab, two columns wide.
+
+| Setting | Why |
+| --- | --- |
+| The six Composable Architecture rules on: `reduce-switch`, `tca-feature-layout`, `reducer-name-suffix`, `reducer-action-equatable`, `legacy-view-store`, `legacy-reduce-into` | Arx's features use TCA. `legacy-reduce-into` reports every TCA 1.x shape (`@Reducer`, `Effect`, `.run`, `.cancellable`, …) that 2.0 replaces, so until that migration lands it lists the migration's work rather than mistakes. |
+| `preferredLineLimit.local` 100 (default 80) | Arx's code is written to about 100 columns past its indentation: 9% of its lines are over 80, 2% over 100. |
+| `argument-layout` `inline-labeled-arguments` 2 (default 1) | Calls such as `.frame(width: 20, height: 20)` and `.system(size: 12, weight: .bold)` keep two labeled arguments on one line throughout the SwiftUI code. |
+
+SwiftLint (`.swiftlint.yml`) still runs `explicit_acl` and `modifier_order` on production sources; the fork's `explicit-access-control` and `modifier-order` cover the same ground, so SwiftLint can go once they've been compared.
 
 ## Chromium and delivery
 
@@ -174,6 +194,8 @@ Every workflow runs on GitHub's hosted runners; none uses a self-hosted machine.
 | `record-snapshots.yml` | hosted `xcode-27`, then hosted Ubuntu | a maintainer's `/record-snapshots` comment on a pull request | the first job runs the tests; the second runs none | read-only and no secrets while tests run; the second job commits PNGs only |
 
 **The hosted runner.** GitHub's macOS 27 image is labelled `xcode-27` (`actions/runner-images`, a public preview as of November 2026): arm64, macOS 27, Xcode 27.1 by default (Swift 6.4, as here) with 27.0 and 27.2 installed, and Node; `mise` comes from `jdx/mise-action`. It's free for public repositories. Every job that runs pull request code first refuses to run anywhere but a GitHub-hosted runner, before checkout, in case a self-hosted machine is ever registered with the same label.
+
+**Package macros.** Xcode asks a person once per Mac to enable each package's macros, and a fresh runner has nobody to ask. With `CI=true`, which GitHub sets, `make build-app-runtime` and the other app builds pass `-skipMacroValidation` and use the macros the resolved files pin. On a Mac, Xcode keeps the choices its developer made.
 
 **Danger.** Danger JS (`.github/danger`, the `danger` npm package at an exact version with a lockfile, installed with `--ignore-scripts`) since Node is on every runner and the rules are a few file and text checks; Danger Ruby would need Bundler, which the repository no longer uses. The rules warn or leave a message and never fail: dependency changes as a table, labelled `new dependency` (from `python3 -m Scripts.dependency_diff`, which also runs locally, see [Scripts](Scripts/README.md)); changes to `Packages/engine/Native` or `Scripts/engine`, which need an engine build; a change to views or AppUI with no image or video in the description; a user-visible change whose description doesn't mention the manual; pull requests over 1,500 lines or 60 files; and changes to CI or `.agents`. Run it locally with `npm ci --ignore-scripts --prefix .github/danger`, then `.github/danger/node_modules/.bin/danger local --base main --dangerfile .github/danger/dangerfile.js`.
 

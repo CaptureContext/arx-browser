@@ -1,0 +1,4 @@
+interface:
+  display_name: "CaptureContext"
+  short_description: "Apply shared CaptureContext and Point-Free preferences"
+  default_prompt: "Use $cctx to apply the shared dependency and architecture preferences for CaptureContext and Point-Free Swift guidance."

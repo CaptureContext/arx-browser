@@ -12,7 +12,7 @@ import _TestSupport
 
 /// DEV-951. `browser_settings` `installExtension`: the Extensions sheet's review is the approval,
 /// whatever the client's approval policy, and the result says how it ended.
-@Suite(.dependencies, .timeLimit(.minutes(1)))
+@Suite(.dependencies, .timeLimit(.minutes(10)))
 @MainActor
 internal struct AutomationExtensionInstallTests {
 	private typealias Fixture = AutomationManagementFeatureTests

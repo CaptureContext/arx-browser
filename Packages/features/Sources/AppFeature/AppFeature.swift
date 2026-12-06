@@ -115,6 +115,11 @@ public struct AppFeature {
 		/// shows again on the display, as a video's PiP does. One the person opened stays.
 		internal var automaticPagePictureInPicture: BrowserCore.Tab.ID?
 
+		/// Tabs whose Page PiP the person minimised: automatic PiP doesn't float them again until
+		/// a window shows them on the display. Their page went back to a tab no window shows, which
+		/// otherwise reads as the page leaving view and floats it straight back.
+		internal var minimizedPagePictureInPicture: Set<BrowserCore.Tab.ID>
+
 		/// The browser window that last showed each media tab's page, where an automatic Page PiP
 		/// floats from after a tab switch (DEV-1246). Windows share their organization, so it
 		/// can't tell which one held the tab.
@@ -460,6 +465,7 @@ public struct AppFeature {
 			self.mediaSurfaces = [:]
 			self.windowsOnDisplay = nil
 			self.automaticPagePictureInPicture = nil
+			self.minimizedPagePictureInPicture = []
 			self.mediaHostWindows = [:]
 			self.mediaSourceVisibility = [:]
 			self.mediaRehostingSources = []

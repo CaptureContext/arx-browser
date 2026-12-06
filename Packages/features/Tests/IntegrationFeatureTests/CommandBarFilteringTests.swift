@@ -84,9 +84,10 @@ internal struct CommandBarFilteringTests {
 			store.send(.present(mode, "", candidates))
 			store.send(.ui(.queryChanged(query)))
 
+			// Which pages match, not their order: ⌘T lists word starts first ("İstanbul" for "i").
 			expectNoDifference(
-				store.entries.map(\.presentation.id).filter { $0.hasPrefix("history-") },
-				expected,
+				store.entries.map(\.presentation.id).filter { $0.hasPrefix("history-") }.sorted(),
+				expected.sorted(),
 				"\(mode)"
 			)
 		}

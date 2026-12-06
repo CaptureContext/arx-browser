@@ -3,7 +3,7 @@ import SwiftUI
 
 /// A raised toolbar button (DEV-797): a glassy squircle, a continuous rounded
 /// rectangle whose radius is ``ArxRaisedShape/cornerRatio`` of its height, with a translucent
-/// fill, a faint lighter rim along its top edge and a soft shadow, and thin icons. Hovering
+/// fill over the regular material, a faint lighter rim along its top edge and a soft shadow, and thin icons. Hovering
 /// draws a lighter squircle inset ``ArxRaisedPalette/inset`` points from the tile's edges, with
 /// corners concentric with the tile's, and pressing darkens that inset squircle
 /// (DEV-806): the tile itself never changes.
@@ -104,8 +104,8 @@ extension ButtonStyle where Self == ArxRaisedButtonStyle {
 /// continuous corners whose radius is ``cornerRatio`` × the smaller side. It's rounder than
 /// ``ArxControlShape``.
 public struct ArxRaisedShape: InsettableShape {
-	/// A third of the side.
-	public static let cornerRatio: CGFloat = 0.34
+	/// Three eighths of the side.
+	public static let cornerRatio: CGFloat = 0.375
 
 	private var inset: CGFloat
 
@@ -167,8 +167,9 @@ public struct ArxRaisedGroup<Content: View>: View {
 }
 
 /// The glassy squircle surface behind a raised toolbar control (DEV-797), for any toolbar-like
-/// view that wants the same look, such as a search field: a translucent fill that's a touch
-/// lighter at the top, a hairline edge with a lighter rim along the top, and a soft shadow.
+/// view that wants the same look, such as a search field: the regular material under a
+/// translucent fill that's a touch lighter at the top, a hairline edge with a lighter rim along
+/// the top, and a soft shadow cast outside its edge.
 public struct ArxGlassTile: View {
 	private let cornerRadius: CGFloat
 	private let isHovered: Bool
@@ -203,16 +204,20 @@ public struct ArxGlassTile: View {
 	public var body: some View {
 		let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
 		shape
-			.fill(
-				LinearGradient(
-					colors: isKey
-					? [ArxRaisedPalette.keyFillTop, ArxRaisedPalette.keyFillBottom]
-					: [ArxRaisedPalette.fillTop, ArxRaisedPalette.fillBottom],
-					startPoint: .top,
-					endPoint: .bottom
+			.fill(.regularMaterial)
+			.overlay {
+				// The fill over the material keeps part of its strength, so the material shows.
+				shape.fill(
+					LinearGradient(
+						colors: isKey
+						? [ArxRaisedPalette.keyFillTop, ArxRaisedPalette.keyFillBottom]
+						: [ArxRaisedPalette.fillTop, ArxRaisedPalette.fillBottom],
+						startPoint: .top,
+						endPoint: .bottom
+					)
+					.opacity(fillOpacity * ArxRaisedPalette.fillOverMaterial)
 				)
-				.opacity(fillOpacity)
-			)
+			}
 			.overlay {
 				// Hover and press light an inset squircle, not the whole tile (DEV-806).
 				let inset: CGFloat = ArxRaisedPalette.inset
@@ -226,8 +231,25 @@ public struct ArxGlassTile: View {
 					highlight.fill(ArxRaisedPalette.itemHoverFill).padding(inset)
 				}
 			}
-			.shadow(color: castsShadow ? ArxRaisedPalette.shadow : .clear, radius: isKey ? (isPressed ? 2 : 4) : 5, y: isKey ? (isPressed ? 0.5 : 2) : 2)
-			.shadow(color: castsShadow && isKey ? ArxRaisedPalette.keyContactShadow : .clear, radius: isPressed ? 0.5 : 1, y: isPressed ? 0.5 : 1)
+			.background {
+				// Cast outside the edge only, so the shadow doesn't darken the material from under it.
+				if castsShadow {
+					ArxOuterShadow(
+						shape: shape,
+						color: ArxRaisedPalette.shadow,
+						radius: isKey ? (isPressed ? 2 : 4) : 5,
+						y: isKey ? (isPressed ? 0.5 : 2) : 2
+					)
+					if isKey {
+						ArxOuterShadow(
+							shape: shape,
+							color: ArxRaisedPalette.keyContactShadow,
+							radius: isPressed ? 0.5 : 1,
+							y: isPressed ? 0.5 : 1
+						)
+					}
+				}
+			}
 			.overlay { shape.strokeBorder(ArxRaisedPalette.hairline, lineWidth: 0.5) }
 			.overlay {
 				// A key's lip: a darker edge along its bottom, fading out by the middle.
@@ -257,8 +279,8 @@ public struct ArxGlassTile: View {
 	}
 }
 
-/// The raised tile behind a card, such as a composer or a message: a light tile with a hairline
-/// border and a faint soft shadow. Toolbar controls draw ``ArxGlassTile`` since DEV-797.
+/// The raised tile behind a card, such as a composer or a message: the regular material under a
+/// light tint, with a hairline border and a faint soft shadow outside its edge. Toolbar controls draw ``ArxGlassTile`` since DEV-797.
 public struct ArxRaisedTile: View {
 	private let cornerRadius: CGFloat
 	private let style: RoundedCornerStyle
@@ -286,7 +308,7 @@ public struct ArxRaisedTile: View {
 	public var body: some View {
 		let shape = RoundedRectangle(cornerRadius: cornerRadius, style: style)
 		fill(shape)
-			.shadow(color: .black.opacity(0.07), radius: 4, y: 1.5)
+			.background { ArxOuterShadow(shape: shape, color: .black.opacity(0.07), radius: 4, y: 1.5) }
 			.overlay { shape.strokeBorder(BrowserTheme.pageBorder, lineWidth: 0.5) }
 	}
 
@@ -297,8 +319,52 @@ public struct ArxRaisedTile: View {
 				.fill(.regularMaterial)
 				.overlay { shape.fill(BrowserTheme.selection.opacity(Self.translucentFillOpacity)) }
 		} else {
-			shape.fill(BrowserTheme.selection)
+			shape
+				.fill(.regularMaterial)
+				.overlay { shape.fill(BrowserTheme.selection.opacity(ArxRaisedPalette.fillOverMaterial)) }
 		}
+	}
+}
+
+/// A shape's shadow outside its edge only: the shadow with the shape's inside cut away, so a
+/// translucent surface on top isn't darkened by a shadow cast under it.
+internal struct ArxOuterShadow<S: Shape>: View {
+	internal let shape: S
+	internal let color: Color
+	internal let radius: CGFloat
+	internal let y: CGFloat
+
+	internal init(
+		shape: S,
+		color: Color,
+		radius: CGFloat,
+		y: CGFloat
+	) {
+		self.shape = shape
+		self.color = color
+		self.radius = radius
+		self.y = y
+	}
+
+	/// A panel's shadow, such as `BrowserMetrics.FloatingSidebar.shadow`, outside its edge only.
+	internal init(
+		shape: S,
+		shadow: BrowserShadow
+	) {
+		self.init(shape: shape, color: .black.opacity(shadow.opacity), radius: shadow.radius, y: shadow.y)
+	}
+
+	internal var body: some View {
+		shape
+			.fill(.black)
+			.shadow(color: color, radius: radius, y: y)
+			.mask {
+				Rectangle()
+					.padding(-(radius * 3 + abs(y) + 8))
+					.overlay { shape.blendMode(.destinationOut) }
+					.compositingGroup()
+			}
+			.allowsHitTesting(false)
 	}
 }
 
@@ -322,6 +388,10 @@ internal enum ArxRaisedPalette {
 	/// on light.
 	internal static let fillTop: Color = dynamic(dark: .white.withAlphaComponent(0.11), light: .white.withAlphaComponent(0.92))
 	internal static let fillBottom: Color = dynamic(dark: .white.withAlphaComponent(0.075), light: .white.withAlphaComponent(0.72))
+
+	/// How much of a raised surface's fill it keeps over the regular material under it: half, so
+	/// the material shows through (Max, 4 Dec).
+	internal static let fillOverMaterial: Double = 0.5
 
 	/// The inset squircle inside a tile or a group's item: hovered, pressed, and the darker
 	/// selected one.

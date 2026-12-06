@@ -288,12 +288,28 @@ struct WorkspaceStoreSyncTests {
 		#expect(!migrated.preferences.searchShortcuts.map(\.keyword).contains("cut"))
 	}
 
+	/// Runs `body` on a thread of its own and returns a task that ends with it.
+	///
+	/// The saves and the lock holder block their thread for seconds. Swift's shared pool has a
+	/// thread per core, three on CI's runner, so two of these tests running at once blocked every
+	/// thread in it. The tests' own waits had no thread to run on, and the first save's 10-second
+	/// busy timeout ran out with "database is locked" (5 Dec).
+	private func onItsOwnThread(_ body: @escaping @Sendable () throws -> Void) -> Task<Void, any Error> {
+		Task.detached {
+			try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+				Thread.detachNewThread {
+					continuation.resume(with: Result { try body() })
+				}
+			}
+		}
+	}
+
 	/// Opens a write transaction on `path` on another thread, as another process in the middle of a
 	/// write would, and returns once it holds the file's lock. It commits when `release` is signaled.
-	private func holdWriteLock(on path: String, until release: DispatchSemaphore) throws -> Task<Void, any Error> {
+	private func holdWriteLock(on path: String, until release: DispatchSemaphore) async throws -> Task<Void, any Error> {
 		let queue: DatabaseQueue = try sharedQueue(path: path)
 		let locked: DispatchSemaphore = .init(value: 0)
-		let holder: Task<Void, any Error> = Task.detached {
+		let holder: Task<Void, any Error> = onItsOwnThread {
 			try queue.inDatabase { db in
 				do {
 					try db.execute(sql: "BEGIN IMMEDIATE")
@@ -306,7 +322,7 @@ struct WorkspaceStoreSyncTests {
 				try db.execute(sql: "COMMIT")
 			}
 		}
-		locked.wait()
+		try await onItsOwnThread { locked.wait() }.value
 		return holder
 	}
 
@@ -350,13 +366,13 @@ struct WorkspaceStoreSyncTests {
 
 		// The organization file is busy, so the first save stops between its two files.
 		let release: DispatchSemaphore = .init(value: 0)
-		let blocker: Task<Void, any Error> = try holdWriteLock(on: first.organizationFile.path, until: release)
-		let firstSave: Task<Void, any Error> = Task.detached {
+		let blocker: Task<Void, any Error> = try await holdWriteLock(on: first.organizationFile.path, until: release)
+		let firstSave: Task<Void, any Error> = onItsOwnThread {
 			try first.save(organization, preferences: firstPreferences)
 		}
 		let preferencesFile: DatabaseQueue = try sharedQueue(path: first.preferencesFile.path)
 		try await waitUntil { try storeInfo(StoreInfoKey.revision, in: preferencesFile) == "2" }
-		let secondSave: Task<Void, any Error> = Task.detached {
+		let secondSave: Task<Void, any Error> = onItsOwnThread {
 			try second.save(organization, preferences: secondPreferences)
 		}
 		try await Task.sleep(for: .milliseconds(300))
@@ -385,15 +401,15 @@ struct WorkspaceStoreSyncTests {
 
 		// The first save stops between its two files, its mark in the preferences file.
 		let release: DispatchSemaphore = .init(value: 0)
-		let blocker: Task<Void, any Error> = try holdWriteLock(on: first.organizationFile.path, until: release)
-		let firstSave: Task<Void, any Error> = Task.detached {
+		let blocker: Task<Void, any Error> = try await holdWriteLock(on: first.organizationFile.path, until: release)
+		let firstSave: Task<Void, any Error> = onItsOwnThread {
 			try first.save(organization, preferences: firstPreferences)
 		}
 		let preferencesFile: DatabaseQueue = try sharedQueue(path: first.preferencesFile.path)
 		try await waitUntil { try storeInfo(StoreInfoKey.unfinishedFirstWrite, in: preferencesFile) != nil }
 
 		// The other first save doesn't take it for one cut short.
-		let secondSave: Task<Void, any Error> = Task.detached {
+		let secondSave: Task<Void, any Error> = onItsOwnThread {
 			try second.save(organization, preferences: secondPreferences)
 		}
 		try await Task.sleep(for: .milliseconds(300))

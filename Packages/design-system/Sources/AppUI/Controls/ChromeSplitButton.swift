@@ -86,12 +86,6 @@ public struct ChromeSplitButton<Label: View>: View {
 				))
 				.keyboardShortcut(shortcut)
 				.environment(\.arxControlStateOverride, stateOverrides[.main] ?? .init())
-
-				Rectangle()
-					.fill(BrowserTheme.text.opacity(ChromeSplitButtonMetrics.dividerOpacity))
-					.frame(width: 1, height: height * 0.4)
-					.padding(.horizontal, 1)
-					.accessibilityHidden(true)
 			}
 			Button(action: onMore) {
 				Image(systemName: "chevron.down")
@@ -153,7 +147,6 @@ internal enum ChromeSplitButtonMetrics {
 	internal static let mainPadding: CGFloat = 8
 	internal static let moreWidth: CGFloat = 22
 	internal static let chevronSize: CGFloat = 10
-	internal static let dividerOpacity: Double = 0.14
 }
 
 private struct ChromeSplitPartStyle: ButtonStyle {

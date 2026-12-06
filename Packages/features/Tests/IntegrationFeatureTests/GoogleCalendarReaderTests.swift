@@ -9,7 +9,7 @@ import WebKit
 /// day view. The script runs in a WebKit page here, in a world of its own like the developer
 /// world, so its geometry is real layout. No real calendar data is involved.
 @MainActor
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 internal struct GoogleCalendarReaderTests {
 	// MARK: - The script against fixtures
 

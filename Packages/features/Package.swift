@@ -281,6 +281,7 @@ let package = Package(
 			dependencies: .group(
 				.services("AgentToolsClient"),
 				.services("BrowserAutomationClient"),
+				.core("BrowserCore"),
 				.appUI,
 				.composableArchitecture,
 			),

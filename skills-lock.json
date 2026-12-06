@@ -1,0 +1,26 @@
+{
+  "skills": {
+    "ai-infrastructure": {
+      "computedHash": "a8cac6cf441545585f98c2b52962222815bba5cc946f87a8dea6ae31c8ae5855",
+      "source": "utils.capturecontext.dev",
+      "sourceType": "well-known",
+      "sourceUrl": "https://utils.capturecontext.dev",
+      "wellKnownDigest": "sha256:11e91d067642859d6d3ab17affc5a667ccfe38c996971f740b8fb157e71ffa22"
+    },
+    "cctx": {
+      "computedHash": "c0bd3d1ff5493c3fbc5112c49d26d1788778ceb0f7206fa3c596f87b567b6663",
+      "source": "utils.capturecontext.dev",
+      "sourceType": "well-known",
+      "sourceUrl": "https://utils.capturecontext.dev",
+      "wellKnownDigest": "sha256:7ad6124fbe87ac75d3d29f3f379a5b47a8236c209d83a90042a0b26dfbd43b57"
+    },
+    "swift-style": {
+      "computedHash": "2085f3d730ae4beea95c8929c1b1af6d23b58145973d30ea75f5efce76300f2e",
+      "source": "utils.capturecontext.dev",
+      "sourceType": "well-known",
+      "sourceUrl": "https://utils.capturecontext.dev",
+      "wellKnownDigest": "sha256:515fd8968ed6a8af3feca1b4b95bc7dcd5428b795b9c87c76aed129520038c15"
+    }
+  },
+  "version": 2
+}

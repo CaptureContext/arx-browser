@@ -111,12 +111,12 @@ public struct RunwayView: View {
 		.padding(Metrics.panelPadding)
 		.frame(width: Metrics.regularWidth)
 		.background { BrowserChromeBackground(textured: false, isTranslucent: TranslucentChrome.isEnabledForThisLaunch, blending: .behindWindow) }
-		.clipShape(.rect(cornerRadius: Metrics.panelCornerRadius, style: .continuous))
-		.overlay {
-			RoundedRectangle(cornerRadius: Metrics.panelCornerRadius, style: .continuous)
-				.strokeBorder(BrowserTheme.pageBorder, lineWidth: 1)
-		}
-		.browserShadow(BrowserMetrics.FloatingSidebar.shadow)
+		.clipShape(Self.panelShape)
+		.overlay { Self.panelShape.strokeBorder(BrowserTheme.pageBorder, lineWidth: 1) }
+
+		// Outside the edge only, as the raised glass casts it: a shadow under the see-through
+		// chrome darkened the panel from inside.
+		.background { ArxOuterShadow(shape: Self.panelShape, shadow: BrowserMetrics.FloatingSidebar.shadow) }
 		.arxRaisedControlHeight(Metrics.controlHeight)
 	}
 
@@ -138,12 +138,16 @@ public struct RunwayView: View {
 		.arxRaisedControlHeight(Metrics.controlHeight)
 	}
 
+	private static var panelShape: RoundedRectangle {
+		RoundedRectangle(cornerRadius: Metrics.panelCornerRadius, style: .continuous)
+	}
+
 	/// The chrome behind a compact control's glass, so the glass reads the same over any page,
-	/// with the shadow a panel would cast.
+	/// with the shadow a panel would cast, outside its edge only.
 	private static func backing(_ shape: some Shape) -> some View {
 		BrowserChromeBackground(textured: false, isTranslucent: TranslucentChrome.isEnabledForThisLaunch, blending: .behindWindow)
 			.clipShape(shape)
-			.browserShadow(BrowserMetrics.FloatingSidebar.shadow)
+			.background { ArxOuterShadow(shape: shape, shadow: BrowserMetrics.FloatingSidebar.shadow) }
 	}
 
 	// MARK: - Controls

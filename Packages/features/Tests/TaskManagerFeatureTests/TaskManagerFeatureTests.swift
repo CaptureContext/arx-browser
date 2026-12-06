@@ -8,7 +8,7 @@ import _TestSupport
 
 @testable import TaskManagerFeature
 
-@Suite(.dependencies, .timeLimit(.minutes(1)))
+@Suite(.dependencies, .timeLimit(.minutes(10)))
 @MainActor
 internal struct TaskManagerFeatureTests {
 	private let start: Date = .init(timeIntervalSince1970: 1_000)

@@ -28,7 +28,10 @@ extension AppFeature.State {
 			|| !mediaHostWindows.isEmpty
 			|| !fullScreenTransitionWindows.isEmpty
 			|| automaticPagePictureInPicture != nil
+			|| !minimizedPagePictureInPicture.isEmpty
 		else { return .none }
+
+		forgetShownMinimizedPagePictureInPicture()
 
 		// It looks up only the media's tabs rather than listing every tab.
 		let mediaTabs = Set(media.visibleSources.filter { !$0.isPrivate }.map { $0.id.tabID })
@@ -109,6 +112,26 @@ extension AppFeature.State {
 
 		automaticPagePictureInPicture = nil
 		return .send(.pictureInPicture(.ui(.closePagePictureInPicture(focusesTab: false))))
+	}
+
+	/// A minimised Page PiP's tab is automatic PiP's again once a window on the display shows it,
+	/// or once it's gone.
+	private mutating func forgetShownMinimizedPagePictureInPicture() {
+		guard !minimizedPagePictureInPicture.isEmpty else { return }
+
+		let hosts: [(id: UUID, tabs: [BrowserCore.Tab.ID])] = ((windowIsOpen ? [main] : []) + Array(windows)).map { window in
+			(window.id, window.viewer.panes.compactMap { $0.item.tab?.id })
+		} + littleWindows.map { little in
+			(little.id, [little.viewer.tab?.id].compactMap { $0 })
+		}
+		minimizedPagePictureInPicture = minimizedPagePictureInPicture.filter { tabID in
+			guard containsTab(tabID) else { return false }
+			guard pagePictureInPicture?.tabID != tabID else { return true }
+
+			return !hosts.contains { host in
+				host.tabs.contains(tabID) && windowsOnDisplay?.contains(host.id) != false
+			}
+		}
 	}
 
 	/// Nil means a source is moving or its expected native host has not reported yet.

@@ -68,6 +68,7 @@ extension BrowserWindow {
 
 	internal func placeBrowserWindow(_ window: NSWindow, id: UUID) {
 		let saved = savedGeometry(id)
+
 		if let frame = restoredFrame(of: window, id: id) {
 			window.setFrame(frame, display: false)
 		} else if let front = NSApplication.shared.orderedWindows.first(where: {

@@ -1271,6 +1271,36 @@ internal struct PageEngineRouterTests {
 		#expect(fixture.cookieReads.map(\.url) == [player])
 	}
 
+	/// The page reports the listed site again after a move to WebKit has its answer and is
+	/// reading the cookies. The router follows that move rather than starting one of its own,
+	/// which took over, asked the page to close a second time and read the cookies again: on CI's
+	/// loaded runner on 5 Dec, the report above came that late.
+	@Test
+	internal func aReportWhileAMoveReadsTheCookiesStartsNoOtherMove() async throws {
+		let fixture = RouterFixture()
+		fixture.chromium.closingAnswerDelay = .milliseconds(100)
+		fixture.router.siteCookies = { [weak fixture] profile, tab, url in
+			fixture?.cookieReads.append((profile, tab, url))
+			try? await Task.sleep(for: .milliseconds(200))
+			return []
+		}
+		let news = tab("https://news.example/")
+		try await fixture.client.open(news)
+		let player = URL(string: "https://video.example/watch/1")!
+		fixture.chromium.show(news.id, player, back: [news.reopeningURL])
+		try await Task.sleep(for: .milliseconds(50))
+		fixture.preferences.sites.append("video.example")
+		async let moved = fixture.router.move(news.id, to: .webKit, url: player)
+		try await fixture.waitFor { !fixture.cookieReads.isEmpty }
+		fixture.chromium.show(news.id, player, back: [news.reopeningURL])
+		_ = await moved
+		try await fixture.waitFor { fixture.router.engine(news.id) == .webKit }
+		try await Task.sleep(for: .milliseconds(600))
+		#expect(fixture.router.engine(news.id) == .webKit)
+		#expect(fixture.cookieReads.map(\.url) == [player])
+		#expect(fixture.chromium.permitsClosingAsked == [news.id])
+	}
+
 	/// DEV-1188: Netflix's video plays only in WebKit, but a page the person kept in Chromium at
 	/// the listed site doesn't move silently when it fails: the app asks, as for any streaming site.
 	@Test

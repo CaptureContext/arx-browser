@@ -25,7 +25,7 @@ internal struct WebKitSiteAccessTests {
 
 		let result = try await fixture.run(Self.getPosition)
 		if setting == .allow {
-			#expect(result["latitude"] as? Double == 50.45)
+			#expect(result["latitude"] as? Double == 50.45, "\(result)")
 			#expect(result["longitude"] as? Double == 30.52)
 			#expect(result["accuracy"] as? Double == 25)
 			#expect(result["isPosition"] as? Bool == true)
@@ -400,8 +400,7 @@ internal struct WebKitSiteAccessTests {
 			accuracy: position.coords.accuracy,
 			isPosition: position instanceof GeolocationPosition
 		}),
-		(error) => resolve({ code: error.code, isError: error instanceof GeolocationPositionError }),
-		{ timeout: 5000 }
+		(error) => resolve({ code: error.code, isError: error instanceof GeolocationPositionError })
 	));
 	"""
 
@@ -516,8 +515,10 @@ private final class SiteAccessFixture {
 	}
 
 	/// Runs `script` in the page's own world, where the shim is, and returns its JSON object.
+	/// Runs a script on the page. A loaded runner has taken over 5 s to bring a position from the
+	/// app to the page (5 Dec), so scripts here set no timeouts of their own and get 30 s.
 	internal func run(_ script: String) async throws -> [String: Any] {
-		let outcome = try await page.evaluate(script, in: .page, maximumBytes: 100_000, timeout: .seconds(10))
+		let outcome = try await page.evaluate(script, in: .page, maximumBytes: 100_000, timeout: .seconds(30))
 		guard case let .value(text) = outcome else {
 			Issue.record("The script didn't return a value: \(outcome)")
 			return [:]

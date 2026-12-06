@@ -182,6 +182,22 @@ private struct AppLinkHandlerRow: View {
 		AppLinkHandler.normalizedScheme(handler.scheme)
 	}
 
+	/// fxclaude for a `claude` handler and fxcodex for a `codex` one, once the check found it missing.
+	private var offeredFxTool: FxTool? {
+		guard
+			let installed = editor.installedFxTools,
+			let tool = FxTool(appLinkScheme: normalizedScheme),
+			!installed.contains(tool)
+		else { return nil }
+
+		return tool
+	}
+
+	/// A line with a link in it, written as Markdown in the string catalog.
+	private static func markdown(_ text: String) -> AttributedString {
+		(try? AttributedString(markdown: text)) ?? AttributedString(text)
+	}
+
 	internal var body: some View {
 		VStack(alignment: .leading, spacing: 8) {
 			// Rows 1–3: the picker, Name, Scheme and Remove; Host and Path; the links it catches.
@@ -242,6 +258,17 @@ private struct AppLinkHandlerRow: View {
 							.buttonStyle(.arx(.secondary, size: .small))
 					}
 					.padding(.leading, 26)
+				}
+
+				// A Claude or Codex handler offers the tool that sends each link to one account's
+				// window, while it isn't on this Mac (DEV-1450).
+				if let tool = offeredFxTool {
+					Text(Self.markdown(String.localized(
+						.appUI.appLinks.fxOffer(tool.appName, tool.rawValue, tool.page.absoluteString)
+					)))
+					.font(.caption)
+					.foregroundStyle(.secondary)
+					.fixedSize(horizontal: false, vertical: true)
 				}
 			}
 		}

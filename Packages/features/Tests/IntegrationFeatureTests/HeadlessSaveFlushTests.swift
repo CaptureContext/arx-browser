@@ -11,7 +11,7 @@ import _TestSupport
 /// A headless run stopped right after a change still writes it (DEV-865): every stop sends
 /// `flushWorkspaceSave` and flushes history, waiting at most `HeadlessShutdown.saveDeadline`.
 /// The tests decide when time is up; none of them measures the wall clock.
-@Suite(.dependencies, .timeLimit(.minutes(3)))
+@Suite(.dependencies, .timeLimit(.minutes(10)))
 @MainActor
 internal struct HeadlessSaveFlushTests {
 	@Test

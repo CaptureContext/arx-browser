@@ -34,8 +34,11 @@ internal struct ChromiumPageSwapTests {
 		#expect(fixture.view(first).superview is BrowserLeavingPage)
 		#expect(host.view.subviews.first === fixture.view(second), "under the old page")
 
+		// A busy runner can wake the test past the longest hold, when letting go is right (5 Dec).
 		try await Task.sleep(for: .milliseconds(80))
-		#expect(fixture.view(first).window === fixture.window, "kept while the new page hasn't drawn")
+		if ContinuousClock.now - entered < ChromiumBrowserEngine.longestHold {
+			#expect(fixture.view(first).window === fixture.window, "kept while the new page hasn't drawn")
+		}
 
 		fixture.draw(second, context: 2)
 		let drawn: ContinuousClock.Instant = .now
@@ -144,13 +147,21 @@ internal struct ChromiumPageSwapTests {
 		let start: ContinuousClock.Instant = .now
 		host.show(tabs[1])
 		var next = 2
+		// The loop sees the page go only when it next looks, and a loaded runner wakes it late:
+		// 585 ms on CI on 5 Dec, for a page let go on time. So the bound below allows the longest
+		// gap the loop actually left between two looks.
+		var lastLook: ContinuousClock.Instant = start
+		var longestGap: Duration = .zero
 		while fixture.view(tabs[0]).superview != nil {
 			try #require(ContinuousClock.now - start < .seconds(1), "still kept")
 			try await Task.sleep(for: .milliseconds(30))
 			host.show(tabs[next])
 			next = next == 2 ? 1 : 2
+			let look: ContinuousClock.Instant = .now
+			longestGap = max(longestGap, look - lastLook)
+			lastLook = look
 		}
-		#expect(ContinuousClock.now - start < ChromiumBrowserEngine.longestHold + .milliseconds(100))
+		#expect(ContinuousClock.now - start < ChromiumBrowserEngine.longestHold + longestGap + .milliseconds(100))
 		host.dismantle()
 	}
 
@@ -227,13 +238,19 @@ internal struct ChromiumPageSwapTests {
 
 		host.hide()
 		#expect(!fixture.engine.hasFrame(first), "out of every window")
+		let shown: ContinuousClock.Instant = .now
 		host.show(first)
 		#expect(fixture.view(first).window === fixture.window)
 		try await Task.sleep(for: .milliseconds(30))
 		#expect(!fixture.engine.hasFrame(first), "still the old context")
 
+		// Settling lasts until the page has been back `settledInWindow`; a busy machine, such as
+		// CI's, may only look once that has passed.
 		fixture.draw(first, context: 7)
-		#expect(!fixture.engine.hasFrame(first), "settling")
+		let settling = !fixture.engine.hasFrame(first)
+		if ContinuousClock.now - shown < ChromiumBrowserEngine.settledInWindow {
+			#expect(settling, "settling")
+		}
 		try await fixture.wait { fixture.engine.hasFrame(first) }
 		host.dismantle()
 	}

@@ -150,7 +150,7 @@ internal struct CommandBarScrollingTests {
 		bar.scrolling.keyboardMoved(to: "r6")
 		bar.select("r6")
 
-		// r6's highlight ends 16 + 7 × 54 − 2 = 392 points into the content; below it, the row's
+		// r6's highlight ends 8 + 7 × 54 − 2 = 384 points into the content; below it, the row's
 		// half gap and Actions ⌘K's 51 points of room end the viewport.
 		let palette = CommandBarStyle.palette
 		let highlightEnd = palette.resultsTopPadding + 7 * (palette.rowHeight + palette.rowSpacing) - palette.rowSpacing
@@ -199,11 +199,10 @@ internal struct CommandBarScrollingTests {
 		let raised = BrowserMetrics.CommandBar.Raised.self
 
 		// The last highlight stops the button's height, its inset and a gap above the panel's edge.
-		// From the panel's top: its inset, the input, the divider, the first highlight's inset and
-		// the rows.
-		let lastHighlightBottom = 2 * style.contentInset + style.inputHeight + 1
+		// From the bar's top: the input's panel, the gap, the results panel's bezel, the first
+		// highlight's inset and the rows.
+		let lastHighlightBottom = style.chromeHeight - style.contentInset
 		+ style.resultsTopPadding + CGFloat(count) * (style.rowHeight + style.rowSpacing) - style.rowSpacing
-		- style.contentInset
 		let gap = raised.floatingInset - style.contentInset
 		#expect(height - lastHighlightBottom == raised.floatingHeight + raised.floatingInset + gap)
 		#expect(height - lastHighlightBottom == 56)

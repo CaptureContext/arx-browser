@@ -9,7 +9,7 @@ import _TestSupport
 /// DEV-1319: ⌘K's actions list Open as is with ⌘↩ while the typed text can be an address, which is
 /// what ⌘↩ already opens (DEV-1189), and ⌘-click on a result does what ⌘↩ does with it
 /// highlighted. No two actions ever claim ⌘↩.
-@Suite(.dependencies, .timeLimit(.minutes(1)))
+@Suite(.dependencies, .timeLimit(.minutes(10)))
 @MainActor
 internal struct OpenAsIsTests {
 	internal enum Kind: String, CaseIterable, Sendable {

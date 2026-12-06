@@ -65,27 +65,68 @@ internal struct BrowserEmptyPageSnapshotTests {
 		try write(view, dark: true, name: "private-window.png")
 	}
 
-	/// The Library button's download ring (DEV-1391): none, one running at 60 %, size unknown.
+	/// The Library button while downloads run (DEV-1391): the Library's icon, then the downloads
+	/// button's water at 3 %, 60 %, size unknown, paused, and full with a check, held still.
+	/// Under them, a row's ring: running, size unknown, paused, just finished, and plain.
 	@Test(arguments: [false, true])
-	internal func downloadRing(dark: Bool) throws {
+	internal func downloadWater(dark: Bool) throws {
 		let summaries: [SidebarDownloadActivity.Summary] = [
-			.init(),
+			.init(activeCount: 1, fraction: 0.03),
 			.init(activeCount: 1, fraction: 0.6),
 			.init(activeCount: 1, fraction: nil),
+			.init(activeCount: 1, pausedCount: 1, fraction: 0.4),
 		]
-		let view = HStack(spacing: 24) {
-			ForEach(summaries.indices, id: \.self) { index in
-				SidebarDownloadIndicator(summary: summaries[index]) {
-					Image(systemName: "archivebox").foregroundStyle(BrowserTheme.secondary)
+		let faces: [SidebarDownloadFace] = summaries.compactMap { .init(summary: $0, completion: nil) }
+			+ [.init(summary: .init(), completion: .check)].compactMap { $0 }
+		let rings: [DownloadRowRing] = [
+			.init(fraction: 0.6, mood: .running, badge: nil),
+			.init(fraction: 0.35, mood: .paused, badge: .pause),
+			.init(fraction: 1, mood: .complete, badge: .check),
+		]
+		let view = VStack(alignment: .leading, spacing: 16) {
+			HStack(spacing: 18) {
+				Image(systemName: "archivebox")
+					.font(.system(size: 13, weight: .medium))
+					.foregroundStyle(BrowserTheme.secondary)
+					.frame(width: 24, height: 24)
+				ForEach(faces.indices, id: \.self) { index in
+					SidebarDownloadFaceView(
+						face: faces[index],
+						stillFrame: .init(
+							level: faces[index].level,
+							amplitude: faces[index].mood == .running ? 1.2 : 0.3,
+							phase: Double(index) * 1.7,
+							bubbles: faces[index].mood == .running ? 1 : 0,
+							time: 2 + Double(index),
+							opacity: 1,
+							reduceMotion: false
+						)
+					)
+					.frame(width: 24, height: 24)
 				}
-				.frame(width: 28, height: 28)
+			}
+			HStack(spacing: 18) {
+				ForEach(rings.indices, id: \.self) { index in
+					DownloadRowRingView(ring: rings[index])
+						.overlay {
+							Image(systemName: "doc.zipper")
+								.resizable()
+								.scaledToFit()
+								.frame(width: 15, height: 15)
+						}
+						.frame(width: 24, height: 24)
+				}
+				Image(systemName: "doc.zipper")
+					.resizable()
+					.scaledToFit()
+					.frame(width: 24, height: 24)
 			}
 		}
 		.padding(16)
 		.background { BrowserChromeBackground(textured: true) }
 		.fixedSize()
 
-		try write(view, dark: dark, name: "download-ring-\(dark ? "dark" : "light").png")
+		try write(view, dark: dark, name: "download-water-\(dark ? "dark" : "light").png")
 	}
 
 	/// DEV-1263: the three longest tips with the default keys, held still, each in its full box,

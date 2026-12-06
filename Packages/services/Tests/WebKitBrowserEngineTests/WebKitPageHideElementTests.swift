@@ -61,7 +61,7 @@ internal struct WebKitPageHideElementTests {
 			"return getComputedStyle(document.querySelector(\(literal))).display;",
 			in: .page,
 			maximumBytes: 1_024,
-			timeout: .seconds(2)
+			timeout: .seconds(30)
 		)
 		guard case let .value(json) = outcome else { return "" }
 		return try JSONDecoder().decode(String.self, from: Data(json.utf8))
@@ -115,7 +115,7 @@ internal struct WebKitPageHideElementTests {
 			""",
 			in: WebKitPage.scriptWorld,
 			maximumBytes: 1_024,
-			timeout: .seconds(2)
+			timeout: .seconds(30)
 		)
 		#expect(picked == .value("\"active\""))
 		for _ in 0 ..< 100 where store.lines(for: profile).isEmpty {

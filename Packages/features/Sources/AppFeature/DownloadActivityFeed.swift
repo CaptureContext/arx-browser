@@ -13,13 +13,16 @@ internal enum DownloadActivityFeed {
 
 	private static var task: Task<Void, Never>?
 
-	/// Starts following the queue, once for the app.
-	internal static func start() {
+	/// Starts following the queue, once for the app. It takes the store's own client: read as a
+	/// dependency outside the store, the client is the empty default, whose queue never changes,
+	/// so the button never showed a download.
+	internal static func start(downloads: BrowserDownloadsClient) {
 		guard task == nil else { return }
 
-		@Dependency(\.browserDownloads) var downloads
+		@Dependency(\.date) var date
+		let since: Date = date.now
 		task = Task { @MainActor in
-			var summarizer = DownloadActivitySummarizer()
+			var summarizer = DownloadActivitySummarizer(since: since)
 			for await queue in await downloads.events() {
 				activity.update(summarizer.summaries(after: queue))
 			}
@@ -29,15 +32,22 @@ internal enum DownloadActivityFeed {
 
 /// Turns queue snapshots into each window scope's summary. It counts the transfers that start and
 /// complete from the first snapshot on; ones already running or done then count as neither, so
-/// nothing lifts or checks at launch.
+/// nothing lifts or checks at launch. A transfer first seen already complete counts as started and
+/// finished if it started since watching began: a small file can finish between two snapshots,
+/// and the button still shows it (as `DownloadOutcomes` plays its sound).
 internal struct DownloadActivitySummarizer {
+	/// When watching began.
+	private let since: Date
 	private var hasBaseline: Bool = false
 	private var seen: Set<BrowserDownload.ID> = []
 	private var completed: Set<BrowserDownload.ID> = []
 	private var started: [SidebarDownloadActivity.Scope: Int] = [:]
 	private var finished: [SidebarDownloadActivity.Scope: Int] = [:]
 
-	internal init() {}
+	/// - Parameter since: When watching began. The default counts no transfer first seen complete.
+	internal init(since: Date = .distantFuture) {
+		self.since = since
+	}
 
 	internal mutating func summaries(
 		after queue: DownloadQueue
@@ -51,8 +61,13 @@ internal struct DownloadActivitySummarizer {
 				running[scope, default: []].append(download)
 				if seen.insert(download.id).inserted, hasBaseline { started[scope, default: 0] += 1 }
 			} else if download.status == .complete {
-				let wasSeen = seen.contains(download.id)
-				if completed.insert(download.id).inserted, hasBaseline, wasSeen {
+				let wasSeen: Bool = seen.contains(download.id)
+				let isNew: Bool = completed.insert(download.id).inserted
+				if isNew, hasBaseline, wasSeen {
+					finished[scope, default: 0] += 1
+				} else if isNew, !wasSeen, download.startedAt >= since {
+					// Started and finished between two snapshots.
+					started[scope, default: 0] += 1
 					finished[scope, default: 0] += 1
 				}
 				seen.insert(download.id)
@@ -67,6 +82,7 @@ internal struct DownloadActivitySummarizer {
 			let transfers = running[scope] ?? []
 			result[scope] = .init(
 				activeCount: transfers.count,
+				pausedCount: transfers.filter(\.isPaused).count,
 				fraction: Self.fraction(of: transfers),
 				started: started[scope] ?? 0,
 				finished: finished[scope] ?? 0

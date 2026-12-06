@@ -106,7 +106,24 @@ public struct ViewerItemView: View {
 				.background(BrowserTheme.page)
 				.hiddenWhilePageAreaMoves()
 			}
-			if store.navigation.download == nil, let failure = store.failure {
+			// Over the engine's own error page, which already says what failed and offers Reload,
+			// the local development fix is a toast in the corner the person can close.
+			if store.navigation.download == nil, let failure = store.failure, store.engineErrorDocument != 0 {
+				PageFailureToast(
+					message: failure,
+					plainHTTP: store.navigation.failure.flatMap { failure in
+						guard case let .localServerExpectsHTTP(url) = failure else { return nil }
+						return url
+					},
+					onOpenPlainHTTP: { store.send(.ui(.openPlainHTTP)) },
+					onRetry: { store.send(.ui(.retry)) },
+					onDismiss: { store.send(.ui(.dismissFailure), animation: reduceMotion ? nil : .smooth(duration: 0.2)) }
+				)
+				.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+				.padding(16)
+				.transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .trailing)))
+				.hiddenWhilePageAreaMoves()
+			} else if store.navigation.download == nil, let failure = store.failure {
 				VStack(spacing: 12) {
 					Text(failure).textSelection(.enabled)
 					if case let .localServerExpectsHTTP(httpURL) = store.navigation.failure {
@@ -245,4 +262,45 @@ public struct BrowserChatTabContent {
 extension EnvironmentValues {
 	@Entry
 	public var browserChatTab: BrowserChatTabContent? = nil
+}
+
+/// A page failure shown over the engine's own error page: the explanation, Open over HTTP when
+/// that's the fix, Retry, and Close. It sits in the page's bottom-right corner.
+private struct PageFailureToast: View {
+	internal let message: String
+	internal let plainHTTP: URL?
+	internal let onOpenPlainHTTP: () -> Void
+	internal let onRetry: () -> Void
+	internal let onDismiss: () -> Void
+
+	internal var body: some View {
+		HStack(alignment: .top, spacing: 10) {
+			VStack(alignment: .leading, spacing: 8) {
+				Text(message)
+					.textSelection(.enabled)
+					.fixedSize(horizontal: false, vertical: true)
+				HStack(spacing: 8) {
+					if let plainHTTP {
+						Button(String.localized(.appUI.viewer.openUnencrypted(plainHTTP.absoluteString)), action: onOpenPlainHTTP)
+					}
+					Button(String.localized(.appUI.viewer.retry), systemImage: "arrow.clockwise", action: onRetry)
+				}
+				.controlSize(.small)
+			}
+			Button(action: onDismiss) {
+				Image(systemName: "xmark")
+					.font(.caption.weight(.semibold))
+					.foregroundStyle(.secondary)
+					.frame(width: 18, height: 18)
+					.contentShape(.rect)
+			}
+			.buttonStyle(.plain)
+			.help(String.localized(.appUI.common.close))
+			.accessibilityLabel(Text(localized: .appUI.common.close))
+		}
+		.padding(14)
+		.frame(maxWidth: 360, alignment: .leading)
+		.background(.regularMaterial, in: .rect(cornerRadius: 12, style: .continuous))
+		.shadow(color: .black.opacity(0.18), radius: 12, y: 4)
+	}
 }

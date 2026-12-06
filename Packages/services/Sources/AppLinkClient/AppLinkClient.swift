@@ -36,6 +36,10 @@ public struct AppLinkClient: Sendable {
 	/// The app with a bookmark, made now if it has none, so it's found again after a move.
 	public var bookmarked: @MainActor @Sendable (AppLinkApplication) -> AppLinkApplication
 
+	/// Whether fxclaude and fxcodex are on this Mac, so a Claude or Codex handler can offer them.
+	/// Defaults to both, which offers nothing.
+	public var installedFxTools: @Sendable () async -> Set<FxTool>
+
 	public init(
 		runScript: @escaping @Sendable (AppLinkScript) async -> AppLinkScriptOutcome,
 		openApp: @escaping @MainActor @Sendable (URL, AppLinkApplication?) async -> AppLinkOpenOutcome,
@@ -45,7 +49,8 @@ public struct AppLinkClient: Sendable {
 		applicationsForScheme: @escaping @MainActor @Sendable (String) -> [AppLinkApplicationChoice] = { _ in [] },
 		installedApplications: @escaping @Sendable () async -> [AppLinkApplicationChoice] = { [] },
 		chooseApplication: @escaping @MainActor @Sendable () async -> AppLinkApplicationChoice? = { nil },
-		bookmarked: @escaping @MainActor @Sendable (AppLinkApplication) -> AppLinkApplication = { $0 }
+		bookmarked: @escaping @MainActor @Sendable (AppLinkApplication) -> AppLinkApplication = { $0 },
+		installedFxTools: @escaping @Sendable () async -> Set<FxTool> = { Set(FxTool.allCases) }
 	) {
 		self.runScript = runScript
 		self.openApp = openApp
@@ -56,6 +61,7 @@ public struct AppLinkClient: Sendable {
 		self.installedApplications = installedApplications
 		self.chooseApplication = chooseApplication
 		self.bookmarked = bookmarked
+		self.installedFxTools = installedFxTools
 	}
 }
 
@@ -210,7 +216,8 @@ extension AppLinkClient: DependencyKey {
 			applicationsForScheme: { _ in [] },
 			installedApplications: { [] },
 			chooseApplication: { nil },
-			bookmarked: { $0 }
+			bookmarked: { $0 },
+			installedFxTools: { [] }
 		)
 	}
 }
