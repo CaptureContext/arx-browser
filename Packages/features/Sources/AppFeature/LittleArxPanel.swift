@@ -88,10 +88,9 @@ internal final class LittleArxPanel: NSPanel, PagePictureInPictureMoving {
 		let screen = NSScreen.screens.first { $0.frame.contains(anchor) }
 			?? NSScreen.main
 		let visible = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
-		let size = NSSize(
-			width: min(commandOnly ? Self.launcherWidth : 800, visible.width - 40),
-			height: commandOnly ? 138 : min(620, visible.height - 60)
-		)
+		let size = commandOnly
+		? NSSize(width: min(Self.launcherWidth, visible.width - 40), height: 138)
+		: Self.browserSize(in: visible)
 
 		super.init(
 			contentRect: commandOnly
@@ -174,6 +173,23 @@ internal final class LittleArxPanel: NSPanel, PagePictureInPictureMoving {
 		return .init(x: x, y: y, width: size.width, height: size.height)
 	}
 
+	/// The size Little Arx opens at as a browser window.
+	private static func browserSize(in visible: NSRect) -> NSSize {
+		.init(width: min(800, visible.width - 40), height: min(620, visible.height - 60))
+	}
+
+	/// The frame Little Arx opens at for a tab dropped outside every window at `point` (DEV-793),
+	/// on that point's screen.
+	internal static func droppedTabFrame(at point: CGPoint) -> NSRect {
+		let screen = NSScreen.screens.first { $0.frame.contains(point) } ?? NSScreen.main
+		let visible = screen?.visibleFrame ?? NSRect(origin: .zero, size: .init(width: 1280, height: 800))
+		return droppedFrame(
+			at: point,
+			size: browserSize(in: visible),
+			visible: visible
+		)
+	}
+
 	/// Where a tab dropped outside every window opens (DEV-793): its toolbar under the pointer,
 	/// centered on it, and the whole window inside the screen's usable area.
 	internal static func droppedFrame(
@@ -224,6 +240,36 @@ internal final class LittleArxPanel: NSPanel, PagePictureInPictureMoving {
 		// they aren't cut off as they go.
 		guard commandOnly, !launcherEntrance.isClosing, height > 0 else { return }
 		resizeContent(to: .init(width: frame.width, height: ceil(height)))
+		showOnceFitted()
+	}
+
+	/// Shows the window once it's fitted to its launcher bar, so the bar opens at its size and
+	/// doesn't move while it comes in (5 Dec). The bar measures itself as its window lays it out,
+	/// a moment after the window gets it; if it hasn't by `fitWait`, the window shows anyway.
+	/// Any other Little Arx shows at once.
+	internal func present(whenFitted show: @escaping @MainActor () -> Void) {
+		guard commandOnly else { return show() }
+		if let height = contentView?.fittingSize.height, height > 0 {
+			resizeContent(to: .init(width: frame.width, height: ceil(height)))
+		}
+		pendingShow = show
+		contentView?.layoutSubtreeIfNeeded()
+		Task { @MainActor [weak self] in
+			try? await Task.sleep(for: Self.fitWait)
+			self?.showOnceFitted()
+		}
+	}
+
+	/// The longest a launcher waits to be fitted before it shows.
+	private static let fitWait: Duration = .milliseconds(80)
+
+	/// How the window shows once it's fitted, until it has.
+	private var pendingShow: (@MainActor () -> Void)?
+
+	private func showOnceFitted() {
+		guard let show = pendingShow else { return }
+		pendingShow = nil
+		show()
 	}
 
 	private func resizeContent(to size: NSSize) {

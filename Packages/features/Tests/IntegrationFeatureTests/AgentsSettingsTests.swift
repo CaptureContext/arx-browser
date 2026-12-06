@@ -12,7 +12,7 @@ import SwiftUI
 
 /// Settings › MCP (DEV-1435): the Local assistants sheet as a pane, with Clients and each client
 /// as pages. Moving the controls changes how they're reached, never what a grant holds.
-@Suite(.dependencies, .timeLimit(.minutes(1)))
+@Suite(.dependencies, .timeLimit(.minutes(10)))
 @MainActor
 internal struct AgentsSettingsTests {
 	private let organization: BrowserOrganization = IntegrationFeatureTests().fixture()

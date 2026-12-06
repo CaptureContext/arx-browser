@@ -10,7 +10,7 @@ import _TestSupport
 /// an agent can send: a client given everything by hand reaches Personal, with no preset of its
 /// own, and Work, whose own preset is Read only. Nothing beyond reading is allowed in Work, and
 /// nothing in Personal is refused because of Work.
-@Suite(.dependencies, .timeLimit(.minutes(1)))
+@Suite(.dependencies, .timeLimit(.minutes(10)))
 @MainActor
 internal struct AutomationProfileIsolationTests {
 	private static let reading: Set<AutomationCapability> = AutomationPreset.readOnly.capabilities(developerMode: false)

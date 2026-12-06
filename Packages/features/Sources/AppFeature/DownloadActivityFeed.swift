@@ -13,11 +13,12 @@ internal enum DownloadActivityFeed {
 
 	private static var task: Task<Void, Never>?
 
-	/// Starts following the queue, once for the app.
-	internal static func start() {
+	/// Starts following the queue, once for the app. It takes the store's own client: read as a
+	/// dependency outside the store, the client is the empty default, whose queue never changes,
+	/// so the button never showed a download.
+	internal static func start(downloads: BrowserDownloadsClient) {
 		guard task == nil else { return }
 
-		@Dependency(\.browserDownloads) var downloads
 		@Dependency(\.date) var date
 		let since: Date = date.now
 		task = Task { @MainActor in

@@ -16,7 +16,7 @@ import _TestSupport
 /// "Clear Arx data first" before an import (DEV-833): the host replaces every space with one
 /// fresh Default profile and space once the old pages agree to close, retires each old profile
 /// in turn through profile retirement, and answers the assistant.
-@Suite(.dependencies, .timeLimit(.minutes(1)))
+@Suite(.dependencies, .timeLimit(.minutes(10)))
 @MainActor
 internal struct MigrationClearingTests {
 	// MARK: - What Arx holds

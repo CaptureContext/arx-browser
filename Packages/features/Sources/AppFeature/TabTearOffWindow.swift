@@ -7,8 +7,7 @@ import _ComposableArchitecture
 
 /// A sidebar tab dragged out of its window. While the pointer is outside every Arx window, a
 /// small window with a picture of the page follows it; dropped there, that window grows into
-/// place and the tab moves into a new browser window with that frame, as Open in New Window
-/// moves it. Dropped on a Little Arx window, the tab moves into Little Arx in that window's place
+/// place and the tab moves into a Little Arx window with that frame (DEV-793). Dropped on a Little Arx window, the tab moves into Little Arx in that window's place
 /// (`LittleArxAction.UI.dropTab`). Inside Arx's windows the sidebar's own drag preview shows, and
 /// their drop targets (panes, other sidebars) take the tab as before.
 ///
@@ -61,7 +60,6 @@ internal final class TabTearOffController {
 
 	private var drag: Drag?
 	private var ghost: TabTearOffGhost?
-	private var windowFrames: [BrowserCore.Tab.ID: Promise] = [:]
 	private var littleFrames: [BrowserCore.Tab.ID: Promise] = [:]
 
 	/// Small windows grown into a new window's frame, waiting for that window.
@@ -162,17 +160,17 @@ internal final class TabTearOffController {
 			return
 		}
 
-		let frame = Self.windowFrame(
-			holding: point,
-			size: drag.size,
-			visible: Self.visibleFrame(at: point)
-		)
-		windowFrames[tabID] = .init(frame: frame, madeAt: .now)
+		// The tab moves into Little Arx there (DEV-793), not into a new browser window.
+		let frame = LittleArxPanel.droppedTabFrame(at: point)
+		littleFrames[tabID] = .init(frame: frame, madeAt: .now)
 		settling[tabID]?.discard()
 		settling[tabID] = ghost
 		ghost.settle(into: frame)
-		let move: MainFeature.Action = .sidebar(.ui(.sidebar(.moveToWindow([.tab(tabID.rawValue)], nil))))
-		store.send(drag.windowID == store.main.id ? .main(move) : .windows(.element(id: drag.windowID, action: move)))
+		let drop: MainFeature.Action = .transfer(.ui(.dropTabOutsideWindows(tabID, point)))
+		let action: AppFeature.Action = drag.windowID == store.main.id
+		? .main(drop)
+		: .windows(.element(id: drag.windowID, action: drop))
+		store.send(action)
 
 		// A move the app refused opens no window: the small one fades.
 		Task { @MainActor [weak self, weak ghost] in
@@ -193,31 +191,31 @@ internal final class TabTearOffController {
 
 	// MARK: Windows the drop opens
 
-	/// The frame promised to a new browser window that opens to show `tabID`, once.
-	internal func takeWindowFrame(showing tabID: BrowserCore.Tab.ID?) -> CGRect? {
-		guard let frame = take(tabID, from: &windowFrames) else { return nil }
+	/// The frame of the Little Arx window a tab dropped on took the place of, or that a tab dropped
+	/// outside every window opens at, once.
+	internal func takeLittleArxFrame(showing tabID: BrowserCore.Tab.ID) -> CGRect? {
+		guard let frame = take(tabID, from: &littleFrames) else { return nil }
 
-		// The new window is in front of it now; it fades once the window has drawn.
-		if let tabID, let ghost = settling.removeValue(forKey: tabID) {
-			Task { @MainActor in
-				try? await Task.sleep(for: .milliseconds(120))
-				ghost.discard()
-			}
-		}
+		fadeSettled(tabID)
 		return frame
 	}
 
-	/// The frame of the Little Arx window a tab dropped on took the place of, once.
-	internal func takeLittleArxFrame(showing tabID: BrowserCore.Tab.ID) -> CGRect? {
-		take(tabID, from: &littleFrames)
+	/// The new window is in front of the small one now; it fades once the window has drawn.
+	private func fadeSettled(_ tabID: BrowserCore.Tab.ID) {
+		guard let ghost = settling.removeValue(forKey: tabID) else { return }
+
+		Task { @MainActor in
+			try? await Task.sleep(for: .milliseconds(120))
+			ghost.discard()
+		}
 	}
 
 	private func take(
-		_ tabID: BrowserCore.Tab.ID?,
+		_ tabID: BrowserCore.Tab.ID,
 		from promises: inout [BrowserCore.Tab.ID: Promise]
 	) -> CGRect? {
 		promises = promises.filter { $0.value.madeAt.duration(to: .now) < Self.promiseLifetime }
-		guard let tabID, let promise = promises.removeValue(forKey: tabID) else { return nil }
+		guard let promise = promises.removeValue(forKey: tabID) else { return nil }
 		return promise.frame
 	}
 
@@ -229,30 +227,6 @@ internal final class TabTearOffController {
 		size: CGSize
 	) -> CGRect {
 		.init(x: point.x - grip.x, y: point.y + grip.y - size.height, width: size.width, height: size.height)
-	}
-
-	/// Where the new window opens: at its full size, with the point the pointer held in the small
-	/// window still under it, moved the least way to lie inside `visible`.
-	internal static func windowFrame(
-		holding point: CGPoint,
-		size: CGSize,
-		visible: CGRect
-	) -> CGRect {
-		let width = min(size.width, visible.width)
-		let height = min(size.height, visible.height)
-		let x = point.x - grip.x / miniScale
-		let top = point.y + grip.y / miniScale
-		return .init(
-			x: min(max(x, visible.minX), visible.maxX - width),
-			y: min(max(top - height, visible.minY), visible.maxY - height),
-			width: width,
-			height: height
-		)
-	}
-
-	private static func visibleFrame(at point: CGPoint) -> CGRect {
-		let screen = NSScreen.screens.first { $0.frame.contains(point) } ?? NSScreen.main
-		return screen?.visibleFrame ?? .init(origin: .zero, size: BrowserWindowSize.mainMinimum)
 	}
 }
 

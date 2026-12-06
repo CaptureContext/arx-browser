@@ -79,7 +79,7 @@ internal struct PeekHandOverTests {
 		await store.send(.peeks(.element(id: peek.id, action: .ui(.pageHandedOver))))
 		await store.receive(\.peekPresentation.finishHandOver)
 		#expect(store.state.peeks.isEmpty)
-		await clock.run()
+		await clock.run(timeout: .seconds(10))
 
 		// The pane's own effects take a while when many tests run at once.
 		await store.finish(timeout: .seconds(10))

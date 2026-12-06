@@ -13,7 +13,7 @@ from .core.process import execute, run
 from .engine import bundle
 from .project import main as project
 from .tools.swift import check_toolchain
-from .tools.xcodebuild import application_path, build_job_arguments, isolated_build_settings, require_mcp_helper
+from .tools.xcodebuild import application_path, build_job_arguments, isolated_build_settings, macro_trust_arguments, require_mcp_helper
 
 
 BUNDLE_ID = signing.BUNDLE_ID
@@ -202,6 +202,7 @@ def main(scheme="Arx", log="build-app.log", *, signed=False, require_engine=Fals
         "-derivedDataPath", str(derived_data),
         "-clonedSourcePackagesDirPath", str(ROOT / ".build"),
         "-onlyUsePackageVersionsFromResolvedFile",
+        *macro_trust_arguments(),
         *jobs,
         *signing_settings,
         *(isolated_build_settings(derived_data) if unsigned_arx else []),

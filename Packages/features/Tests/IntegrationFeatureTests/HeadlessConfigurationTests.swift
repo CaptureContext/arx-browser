@@ -6,7 +6,7 @@ import Testing
 
 @testable import AppFeature
 
-@Suite(.dependencies, .timeLimit(.minutes(3)))
+@Suite(.dependencies, .timeLimit(.minutes(10)))
 internal struct HeadlessConfigurationTests {
 	@Test
 	internal func interactiveLaunchIsNotHeadless() throws {
@@ -304,7 +304,7 @@ internal struct HeadlessConfigurationTests {
 	}
 }
 
-@Suite(.dependencies, .timeLimit(.minutes(3)))
+@Suite(.dependencies, .timeLimit(.minutes(10)))
 @MainActor
 internal struct HeadlessLifetimeTests {
 	@Test

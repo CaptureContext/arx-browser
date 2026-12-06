@@ -25,7 +25,10 @@ internal struct ArxScrollEdgeTests {
 	/// separator is off, at rest and scrolled, in a plain window and in one set up as Settings'
 	/// (titled, full-size content, transparent title bar). Read from AppKit's view and layer tree
 	/// offscreen, as the blur itself isn't drawn there.
-	@Test(arguments: [false, true], [false, true])
+	@Test(
+		.enabled(if: !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency, "Reduce Transparency draws the edge without a blur"),
+		arguments: [false, true], [false, true]
+	)
 	@MainActor
 	internal func barGetsTheSystemSoftEdgeWithNoSeparator(
 		scrolled: Bool,
@@ -51,7 +54,7 @@ internal struct ArxScrollEdgeTests {
 	/// a window into one backdrop group, and backdrop layers in a group share one capture, so with
 	/// a sidebar and a pane side by side, as in Settings, the pane's edge showed no content. Each
 	/// pocket gets a group of its own, and its blur draws in it.
-	@Test
+	@Test(.enabled(if: !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency, "Reduce Transparency draws the edge without a blur"))
 	@MainActor
 	internal func barsSideBySideBlurTheirOwnContent() throws {
 		func column() -> some View {
@@ -441,7 +444,7 @@ internal struct ArxScrollEdgeTests {
 	}
 
 	/// A modal's pinned footer gets the same soft edge above it, with no line either (DEV-807).
-	@Test
+	@Test(.enabled(if: !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency, "Reduce Transparency draws the edge without a blur"))
 	@MainActor
 	internal func modalFooterGetsTheSoftEdgeToo() throws {
 		let view = ArxModalScaffold {

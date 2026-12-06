@@ -457,6 +457,9 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 			ownsSecondary: WebKitDownloads.owns
 		)
 		self.downloads = downloads
+
+		// The Library button's downloads (DEV-1391) follow the same client the store gets.
+		DownloadActivityFeed.start(downloads: downloads)
 		let siteIcons = engine.siteIcons(
 			organization: organization,
 			storeDirectory: profileDirectory.appendingPathComponent("Site Icons", isDirectory: true)
@@ -2137,12 +2140,18 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 			// without the keyboard, so it never covers the page being read. A new panel joins the
 			// active macOS desktop Space, where the link was clicked, and takes the keyboard
 			// without activating Arx, which would switch to its main window's Space (DEV-931).
-			if store.focusedWindowID == child.id {
-				LinkActivationHandback.shared.present(panel)
-			} else if let focused = store.focusedWindowID.flatMap({ littleWindows[$0] }) {
-				panel.order(.below, relativeTo: focused.windowNumber)
-			} else {
-				panel.orderFront(nil)
+			// A launcher bar shows once it's fitted to its bar (5 Dec).
+			let focusedID = store.focusedWindowID
+			let childID: UUID = child.withState(\.id)
+			panel.present { [weak self, weak panel] in
+				guard let panel, panel.contentView != nil else { return }
+				if focusedID == childID {
+					LinkActivationHandback.shared.present(panel)
+				} else if let focused = focusedID.flatMap({ self?.littleWindows[$0] }) {
+					panel.order(.below, relativeTo: focused.windowNumber)
+				} else {
+					panel.orderFront(nil)
+				}
 			}
 		}
 

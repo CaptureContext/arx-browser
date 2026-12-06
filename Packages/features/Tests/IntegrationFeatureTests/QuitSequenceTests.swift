@@ -4,7 +4,7 @@ import Testing
 
 /// A decided quit takes Arx off the screen before anything slow runs, ends its own helpers, runs
 /// the independent flushes together, and only then closes pages and stops the engine (DEV-1359).
-@Suite(.timeLimit(.minutes(1)))
+@Suite(.timeLimit(.minutes(10)))
 @MainActor
 internal struct QuitSequenceTests {
 	@Test

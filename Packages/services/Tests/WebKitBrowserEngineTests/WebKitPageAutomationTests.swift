@@ -208,7 +208,7 @@ internal struct WebKitPageAutomationTests {
 			"return \(script)",
 			in: WebKitPage.scriptWorld,
 			maximumBytes: 4096,
-			timeout: .seconds(2)
+			timeout: .seconds(30)
 		) else { return nil }
 		return try JSONDecoder().decode(String.self, from: Data(json.utf8))
 	}

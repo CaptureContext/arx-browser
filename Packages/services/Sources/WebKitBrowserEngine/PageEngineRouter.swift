@@ -90,6 +90,11 @@ public final class PageEngineRouter {
 	/// Tabs the router is moving to WebKit on its own, so later events don't start another move.
 	private var followingListedSites: Set<Tab.ID> = []
 
+	/// Each tab's move to WebKit under way, by the generation it started. While it's the newest
+	/// operation on the tab, a report of the listed site follows it instead of starting a move of
+	/// its own, which would take over, ask the page to close again and read the cookies again.
+	private var movesToWebKit: [Tab.ID: UInt64] = [:]
+
 	/// Each tab's whole history across its engines, from its first move between them (DEV-1293).
 	private var timelines: [Tab.ID: SharedHistory.Timeline] = [:]
 
@@ -762,6 +767,7 @@ public final class PageEngineRouter {
 		keptInChromium[id] = nil
 		followingListedSites.remove(id)
 		webKitViewports[id] = nil
+		movesToWebKit[id] = nil
 		advance(id)
 		hosts[id] = nil
 		forwarders.removeValue(forKey: id)?.cancel()
@@ -818,6 +824,8 @@ public final class PageEngineRouter {
 			let target = url ?? current?.url ?? tab.reopeningURL
 			guard target.hasWebScheme else { return false }
 			let generation = advance(id)
+			movesToWebKit[id] = generation
+			defer { if movesToWebKit[id] == generation { movesToWebKit[id] = nil } }
 
 			// The page's before-unload asks about unsaved input; a refusal keeps it here.
 			guard
@@ -1381,6 +1389,7 @@ public final class PageEngineRouter {
 	) -> Bool {
 		guard engine(id) == .chromium, tabs[id] != nil else { return false }
 		if followingListedSites.contains(id) { return preferences().opensInWebKit(url) }
+		if let move = movesToWebKit[id], move == generations[id, default: 0] { return preferences().opensInWebKit(url) }
 		guard follows(id, to: url) else { return false }
 
 		followingListedSites.insert(id)

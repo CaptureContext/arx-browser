@@ -262,6 +262,9 @@ public final class WebKitPage: NSObject {
 		configuration.applicationNameForUserAgent = safariApplicationName
 		configuration.preferences.isElementFullscreenEnabled = true
 		configuration.preferences.isFraudulentWebsiteWarningEnabled = true
+		// A Mac's WebKit lets pages open windows without a click by default; a page may only once
+		// its site's pop-ups setting says so (DEV-1362).
+		configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
 		configuration.defaultWebpagePreferences.preferredContentMode = .desktop
 		return configuration
 	}
@@ -608,6 +611,8 @@ extension WebKitPage: WKNavigationDelegate {
 		if navigationResponse.isForMainFrame {
 			pendingResponseIsPDF = navigationResponse.response.mimeType?.lowercased() == "application/pdf"
 			prepareDarkPages(for: navigationResponse.response.url)
+			// Before the document parses: its scripts run before the page hears it committed.
+			applyPopupSetting(for: navigationResponse.response.url)
 		}
 		return .allow
 	}
@@ -625,6 +630,7 @@ extension WebKitPage: WKNavigationDelegate {
 		navigationResponse: WKNavigationResponse,
 		didBecome download: WKDownload
 	) {
+		applyPopupSetting(for: webView.backForwardList.currentItem?.url ?? URL(string: "about:blank"))
 		onDownload?(self, download)
 	}
 
@@ -634,6 +640,7 @@ extension WebKitPage: WKNavigationDelegate {
 		withError error: any Error
 	) {
 		pendingResponseIsPDF = nil
+		applyPopupSetting(for: webView.backForwardList.currentItem?.url ?? URL(string: "about:blank"))
 		fail(error)
 	}
 

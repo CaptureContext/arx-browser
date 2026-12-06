@@ -1,6 +1,8 @@
 import AppUI
 import BrowserCore
+import BrowserDownloadsClient
 import Foundation
+import _ComposableArchitecture
 import Testing
 
 @testable import AppFeature
@@ -111,6 +113,38 @@ extension IntegrationFeatureTests {
 		))
 		#expect(summaries[.privateTransfers] == .init(activeCount: 1, fraction: 0.25, started: 1, finished: 0))
 		#expect(summaries[.profile(Self.profile.rawValue)] == nil)
+	}
+
+	/// The feed follows the client the app gives it. It used to read its own as a dependency
+	/// outside the store, which is the empty default whose queue never changes: the Library
+	/// button showed no download at all, one that arrived at once included.
+	@MainActor
+	@Test
+	internal func theFeedFollowsTheClientItIsGiven() async throws {
+		let (queues, continuation) = AsyncStream<DownloadQueue>.makeStream()
+		let since = Date(timeIntervalSince1970: 1_000_000)
+		withDependencies {
+			$0.date = .constant(since)
+		} operation: {
+			DownloadActivityFeed.start(downloads: .init(events: { queues }))
+		}
+		let scope = SidebarDownloadActivity.Scope.profile(Self.profile.rawValue)
+
+		var instant = Self.download(
+			"instant",
+			.complete,
+			received: 10,
+			total: 10
+		)
+		instant.startedAt = since.addingTimeInterval(5)
+		continuation.yield(.init(downloads: []))
+		continuation.yield(.init(downloads: [instant]))
+
+		for _ in 0 ..< 100 where DownloadActivityFeed.activity.summary(for: scope).finished == 0 {
+			try await Task.sleep(for: .milliseconds(10))
+		}
+		#expect(DownloadActivityFeed.activity.summary(for: scope) == .init(started: 1, finished: 1))
+		continuation.finish()
 	}
 
 	@Test

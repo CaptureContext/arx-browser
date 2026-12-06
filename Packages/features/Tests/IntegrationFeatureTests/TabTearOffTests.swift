@@ -169,27 +169,6 @@ internal struct TabTearOffTests {
 		#expect(store.littleWindows[id: launcher.id]?.floatsOnTop == true)
 	}
 
-	/// The window a drop opens keeps the point the pointer held in the small window under it, and
-	/// stays on the screen.
-	@Test
-	internal func aTornOffWindowOpensAroundThePointer() {
-		let visible = CGRect(x: 0, y: 0, width: 1_600, height: 1_000)
-		let size = CGSize(width: 1_000, height: 700)
-		let point = CGPoint(x: 600, y: 800)
-		let frame = TabTearOffController.windowFrame(holding: point, size: size, visible: visible)
-		let grip = TabTearOffController.grip
-		let scale = TabTearOffController.miniScale
-		expectNoDifference(frame.size, size)
-		#expect(abs(frame.minX - (point.x - grip.x / scale)) < 0.001)
-		#expect(abs(frame.maxY - (point.y + grip.y / scale)) < 0.001)
-
-		// Near a corner it moves the least way to stay on the screen.
-		let corner = TabTearOffController.windowFrame(holding: .init(x: 20, y: 990), size: size, visible: visible)
-		#expect(visible.contains(corner))
-		expectNoDifference(corner.minX, 0)
-		expectNoDifference(corner.maxY, 1_000)
-	}
-
 	@Test
 	internal func theShownTabLeavesItsWindowShowingAnother() async throws {
 		let state = fixture()

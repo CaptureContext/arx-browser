@@ -376,6 +376,40 @@ internal struct WebKitSitePermissionsTests {
 		)))
 	}
 
+	/// A script that opens a window as the document is parsed runs before the page hears that
+	/// the document committed. WebKit lets a Mac's pages open windows by default, so the site's
+	/// setting has to be in place by then: on CI's busy runner on 6 Dec, a blocked site's page
+	/// opened one 50 ms in.
+	@Test(arguments: [false, true])
+	internal func aScriptOpeningAWindowAsThePageLoadsFollowsItsSitesSetting(allows: Bool) async throws {
+		let server = try LoopbackPageServer(pages: [
+			"/opener": "<!doctype html><script>window.open('/popup')</script>",
+		])
+		let base = try await server.start()
+		defer { server.stop() }
+
+		let page = WebKitPage(
+			tabID: .init(rawValue: UUID()),
+			profileID: profile,
+			isPrivate: true,
+			dataStore: .nonPersistent(),
+			swipes: false
+		)
+		defer { page.close() }
+		page.allowsPopups = { _ in allows }
+		var opened: [URL] = []
+		page.onNewTab = { url, _ in opened.append(url) }
+		var committed = false
+		page.load(base.appending(path: "opener"))
+		for _ in 0 ..< 250 where opened.isEmpty && !(committed && !allows) {
+			try await Task.sleep(for: .milliseconds(20))
+			committed = page.webView.url?.path() == "/opener" && !page.webView.isLoading
+		}
+		if !allows { try await Task.sleep(for: .milliseconds(300)) }
+
+		#expect(opened.map { $0.path() } == (allows ? ["/popup"] : []))
+	}
+
 	@Test
 	internal func aPageOpensAWindowWithoutAClickOnlyWhenItsSiteAllowsPopUps() async throws {
 		let server = try LoopbackPageServer(pages: [

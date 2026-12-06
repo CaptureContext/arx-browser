@@ -64,6 +64,16 @@ internal struct WebKitHistorySwipeTests {
 			swipe.acknowledge(.init(consumed: consumed, propagatesX: propagatesX, time: time))
 		}
 
+		/// Waits, held past the reveal distance, until the list opens. Its delay ends on the main
+		/// actor, which a busy runner can keep from it well past a fixed wait (5 Dec), so this
+		/// waits for the list itself.
+		func holdUntilTheListOpens() async throws {
+			try await Task.sleep(for: WebKitHistorySwipe.revealDelay)
+			for _ in 0 ..< 500 where swipe.ownership.owner != .scrubber {
+				try await Task.sleep(for: .milliseconds(10))
+			}
+		}
+
 		isolated deinit {
 			swipe.invalidate()
 			window.orderOut(nil)
@@ -185,7 +195,7 @@ internal struct WebKitHistorySwipeTests {
 
 		// Past half again the threshold, held, the list opens.
 		for _ in 0 ..< 6 { fixture.scroll(.changed, x: 40) }
-		try await Task.sleep(for: .milliseconds(450))
+		try await fixture.holdUntilTheListOpens()
 		fixture.scroll(.changed, x: 1)
 		#expect(fixture.swipe.ownership.owner == .scrubber)
 		#expect(fixture.swipe.panel?.isArmed == true)
@@ -247,7 +257,7 @@ internal struct WebKitHistorySwipeTests {
 		#expect(asked == [false])
 
 		for _ in 0 ..< 2 { fixture.scroll(.changed, x: 40) }
-		try await Task.sleep(for: .milliseconds(450))
+		try await fixture.holdUntilTheListOpens()
 		fixture.scroll(.changed, x: 1)
 		#expect(fixture.swipe.ownership.owner == .scrubber)
 		#expect(asked == [false, true])
@@ -375,7 +385,7 @@ internal struct WebKitHistorySwipeTests {
 		fixture.scroll(.began, x: -1)
 		fixture.answer()
 		for _ in 0 ..< 6 { fixture.scroll(.changed, x: -40) }
-		try await Task.sleep(for: .milliseconds(450))
+		try await fixture.holdUntilTheListOpens()
 		fixture.scroll(.changed, x: -1)
 		#expect(fixture.swipe.ownership.owner == .scrubber)
 		#expect(fixture.swipe.panel?.isArmed == true)
@@ -400,7 +410,7 @@ internal struct WebKitHistorySwipeTests {
 		fixture.scroll(.began, x: -1)
 		fixture.answer()
 		for _ in 0 ..< 6 { fixture.scroll(.changed, x: -40) }
-		try await Task.sleep(for: .milliseconds(450))
+		try await fixture.holdUntilTheListOpens()
 		fixture.scroll(.changed, x: -1)
 		#expect(fixture.swipe.ownership.owner == .scrubber)
 		for _ in 0 ..< 4 { fixture.scroll(.changed, y: 40) }
