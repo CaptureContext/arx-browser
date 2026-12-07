@@ -75,6 +75,7 @@ extension ChromiumBrowserEngine {
 	private static func autofillKind(_ kind: ChromiumAutofillItem.Kind) -> BrowserAutofillItem.Kind {
 		switch kind {
 		case .password: .password
+		case .passkey: .passkey
 		case .address: .address
 		case .card: .card
 		case .text: .text

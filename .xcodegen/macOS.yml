@@ -163,6 +163,10 @@ targets:
         com.apple.developer.icloud-services: [CloudKit]
         com.apple.developer.icloud-container-environment: $(ARX_ICLOUD_ENVIRONMENT)
         com.apple.developer.aps-environment: $(ARX_APS_ENVIRONMENT)
+        # Websites' passkeys through iCloud Keychain (DEV-558): Apple's managed browser capability,
+        # granted to Arx's App ID. Its profiles must carry it (make signing-check says when one
+        # doesn't); an Arx Dev profile without it, or no profile, drops it from the generated file.
+        com.apple.developer.web-browser.public-key-credential: true
     settings:
       base:
         PRODUCT_NAME: Arx

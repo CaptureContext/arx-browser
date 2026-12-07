@@ -29,6 +29,9 @@ PROFILE_DIRECTORIES = (
     Path.home() / "Library/MobileDevice/Provisioning Profiles",
 )
 ICLOUD_CONTAINER = "iCloud.dev.capturecontext.arx"
+# Apple's browser passkey entitlement (DEV-558), a managed capability granted to Arx's App ID: with it
+# Chromium's iCloud Keychain authenticator may sign in and save passkeys for any website.
+PASSKEYS = "com.apple.developer.web-browser.public-key-credential"
 # iCloud and push environments the app's entitlements ask for under each kind of profile.
 ICLOUD_ENVIRONMENTS = {DEVELOPMENT: "Development", DEVELOPER_ID: "Production"}
 APS_ENVIRONMENTS = {DEVELOPMENT: "development", DEVELOPER_ID: "production"}
@@ -41,6 +44,8 @@ MISSING_PROFILE = (
     "Run {setup} to restore it from Match. If Match has none, or the certificate or capabilities changed, "
     "the profiles have to be regenerated with the writing lane: mise exec -- fastlane mac signing_profiles force:true"
 )
+# Appended to MISSING_PROFILE when profiles of that name are installed but can't be used.
+UNUSABLE_PROFILES = " Installed profiles named so: {problems}."
 
 
 MISSING_DEVELOPER_ID = (
@@ -120,6 +125,9 @@ class Profile:
     path: Path
     uuid: str
     kind: str
+    # Whether the profile grants browser passkeys. Arx's own profiles must; Arx Dev's App ID may not
+    # have the capability, and its builds then drop the entitlement instead (DEV-558).
+    passkeys: bool = True
 
     @property
     def icloud_environment(self):
@@ -157,7 +165,7 @@ def profile_problems(contents, kind, team_id, fingerprint, *, bundle=BUNDLE_ID, 
         problems.append("not a Developer ID profile")
     if kind == DEVELOPMENT and "ProvisionedDevices" not in contents:
         problems.append("not a development profile")
-    problems += grant_problems(entitlements, kind)
+    problems += grant_problems(entitlements, kind, bundle)
     expiration = contents.get("ExpirationDate")
     now = now or datetime.datetime.now(datetime.timezone.utc)
     if expiration and expiration.replace(tzinfo=expiration.tzinfo or datetime.timezone.utc) <= now:
@@ -169,20 +177,29 @@ def profile_problems(contents, kind, team_id, fingerprint, *, bundle=BUNDLE_ID, 
 
 
 def _granted(value, wanted):
-    """A profile grants a value as a string, a list of strings, or the wildcard "*"."""
+    """A profile grants a value as a string, a list of strings, or the wildcard "*"; a switch as true."""
+    if isinstance(wanted, bool):
+        return value is wanted
     values = value if isinstance(value, list) else [value]
     return "*" in values or wanted in values
 
 
-def grant_problems(entitlements, kind):
-    """What the app's iCloud and push entitlements ask for that the profile doesn't grant, as with
-    a profile made before those capabilities were turned on."""
+def grants_passkeys(entitlements):
+    return _granted(entitlements.get(PASSKEYS), True)
+
+
+def grant_problems(entitlements, kind, bundle=BUNDLE_ID):
+    """What the app's iCloud, push and passkey entitlements ask for that the profile doesn't grant,
+    as with a profile made before those capabilities were turned on. Arx's own profiles must grant
+    passkeys (DEV-558); Arx Dev's may not."""
     wanted = [
         ("com.apple.developer.icloud-container-identifiers", ICLOUD_CONTAINER, "the iCloud container"),
         ("com.apple.developer.icloud-services", "CloudKit", "CloudKit"),
         ("com.apple.developer.icloud-container-environment", ICLOUD_ENVIRONMENTS[kind], f"the {ICLOUD_ENVIRONMENTS[kind]} iCloud environment"),
         ("com.apple.developer.aps-environment", APS_ENVIRONMENTS[kind], f"{APS_ENVIRONMENTS[kind]} push"),
     ]
+    if bundle == BUNDLE_ID:
+        wanted.append((PASSKEYS, True, f"passkeys for websites ({PASSKEYS})"))
     return [
         f"doesn't grant {name}" for key, value, name in wanted
         if key not in entitlements or not _granted(entitlements[key], value)
@@ -202,15 +219,25 @@ def profile(kind, fingerprint, bundle=BUNDLE_ID):
             for path in directory.iterdir() if path.suffix == ".provisionprofile"
         ]
     candidates = []
+    # Why each installed profile with the expected name can't be used, so a profile made before a
+    # capability was turned on says which grant it lacks.
+    unusable = []
     for path in paths:
         contents = decode_profile(path)
-        if not profile_problems(contents, kind, team_id, fingerprint, bundle=bundle):
-            candidates.append((contents.get("CreationDate"), contents["UUID"], path))
+        problems = profile_problems(contents, kind, team_id, fingerprint, bundle=bundle)
+        if not problems:
+            candidates.append((contents.get("CreationDate"), contents["UUID"], path, grants_passkeys(contents.get("Entitlements", {}))))
+        elif contents and contents.get("Name") == profile_name(kind, bundle):
+            created = contents.get("CreationDate")
+            unusable.append(f"{created:%Y-%m-%d} {', '.join(problems)}" if created else ", ".join(problems))
     if not candidates:
         setup = "make signing-setup" if kind == DEVELOPMENT else "make release-signing-setup"
-        raise ValueError(MISSING_PROFILE.format(kind=kind.replace("_", " "), name=profile_name(kind, bundle), team=team_id, setup=setup))
-    _, uuid, path = max(candidates, key=lambda candidate: candidate[0] or datetime.datetime.min)
-    return Profile(path, uuid, kind)
+        message = MISSING_PROFILE.format(kind=kind.replace("_", " "), name=profile_name(kind, bundle), team=team_id, setup=setup)
+        if unusable:
+            message += UNUSABLE_PROFILES.format(problems="; ".join(sorted(unusable)))
+        raise ValueError(message)
+    _, uuid, path, passkeys = max(candidates, key=lambda candidate: candidate[0] or datetime.datetime.min)
+    return Profile(path, uuid, kind, passkeys)
 
 
 def install_for_xcode(selected):

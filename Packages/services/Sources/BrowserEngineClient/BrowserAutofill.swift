@@ -7,6 +7,9 @@ import Foundation
 public struct BrowserAutofillItem: Equatable, Identifiable, Sendable {
 	public enum Kind: Equatable, Sendable {
 		case password
+
+		/// A passkey the page asked for (DEV-558). Choosing it signs in; macOS asks to verify it.
+		case passkey
 		case address
 		case card
 

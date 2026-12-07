@@ -42,6 +42,7 @@ def identity():
                PACKAGE.parents[1] / "Scripts/engine/extension_window_create_overlay.py",
                PACKAGE.parents[1] / "Scripts/engine/extension_tab_create_overlay.py",
                PACKAGE.parents[1] / "Scripts/engine/unattended_prompts_overlay.py",
+               PACKAGE.parents[1] / "Scripts/engine/passkey_window_overlay.py",
                PACKAGE.parents[1] / "Scripts/engine/bangs_overlay.py",
                PACKAGE.parents[1] / "Scripts/engine/services_overlay.py",
                PACKAGE.parents[1] / "Scripts/engine/developer_world_overlay.py",

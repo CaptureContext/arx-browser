@@ -356,6 +356,7 @@ extension BrowserAutofillItem {
 	internal var symbol: String {
 		switch kind {
 		case .password: "key.fill"
+		case .passkey: "person.badge.key.fill"
 		case .address: "house"
 		case .card: "creditcard"
 		case .text: "clock.arrow.circlepath"

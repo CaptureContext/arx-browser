@@ -1049,9 +1049,10 @@ typedef struct {
   //    "x", "y", "width", "height": the field in the page view's points from
   //    its top left, "rtl", "selected": the item index arrows chose or -1,
   //    "items": [{"index", "kind", "title", "subtitle"?}]}
-  // kind is password, address, card, text, undo, managePasswords,
-  // manageAddresses or manageCards. Titles and subtitles name accounts,
-  // addresses and masked cards; never a password, card number or code.
+  // kind is password, passkey (DEV-558: a passkey for the page's conditional
+  // request), address, card, text, undo, managePasswords, manageAddresses or
+  // manageCards. Titles and subtitles name accounts, addresses and masked
+  // cards; never a password, card number or code.
   //   {"state": "hidden", "open": "passwords"|"addresses"|"cards"?}
   // open asks the app to show that Settings list (a Manage item was chosen).
   // A newer session for the page replaces an older one without a hidden; a

@@ -22,6 +22,7 @@ from Scripts.engine.http_auth_prompt_overlay import patches as http_auth_prompt_
 from Scripts.engine.extension_windows_overlay import patches as extension_windows_patches
 from Scripts.engine.unattended_prompts_overlay import patches as unattended_prompts_patches
 from Scripts.engine.bangs_overlay import patches as bangs_patches
+from Scripts.engine.passkey_window_overlay import patches as passkey_window_patches
 from Scripts.engine.services_overlay import patches as services_patches
 from Scripts.engine.developer_world_overlay import patches as developer_world_patches
 from Scripts.engine.password_manager_overlay import patches as password_manager_patches
@@ -159,7 +160,7 @@ class EngineOverlayTests(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 with path.open("a") as stream:
                     stream.write(old + "\n")
-            for relative, old, _ in [*bangs_patches(), *services_patches(), *developer_world_patches(), *password_manager_patches(), *autofill_suggestions_patches(), *link_navigation_patches(), *external_link_patches(), *webstore_install_patches(), *badge_patches(), *startup_metrics_patches(), *component_updates_patches(), *safe_storage_patches()]:
+            for relative, old, _ in [*bangs_patches(), *passkey_window_patches(), *services_patches(), *developer_world_patches(), *password_manager_patches(), *autofill_suggestions_patches(), *link_navigation_patches(), *external_link_patches(), *webstore_install_patches(), *badge_patches(), *startup_metrics_patches(), *component_updates_patches(), *safe_storage_patches()]:
                 path = root / relative
                 path.parent.mkdir(parents=True, exist_ok=True)
                 with path.open("a") as stream:

@@ -7,6 +7,9 @@ import Foundation
 public struct ChromiumAutofillItem: Decodable, Equatable, Sendable {
 	public enum Kind: String, Decodable, Equatable, Sendable {
 		case password
+
+		/// A passkey for the page's conditional request (DEV-558); macOS asks to verify it.
+		case passkey
 		case address
 		case card
 

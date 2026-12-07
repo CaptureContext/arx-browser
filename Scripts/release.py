@@ -230,6 +230,9 @@ def profile_problems(app, entitlements, profile, team):
         problems.append(f"{EMBEDDED_PROFILE} isn't the {profile.kind.replace('_', ' ')} profile for this identity")
     if not entitlements.get(ICLOUD_CONTAINERS):
         problems.append(f"{Path(app).name} is missing {ICLOUD_CONTAINERS}")
+    # Websites' passkeys through iCloud Keychain (DEV-558) need the entitlement in the signature.
+    if entitlements.get(signing.PASSKEYS) is not True:
+        problems.append(f"{Path(app).name} is missing {signing.PASSKEYS}")
     expected = [
         *identity_entitlements(team).items(),
         (ICLOUD_ENVIRONMENT, profile.icloud_environment), (APS_ENVIRONMENT, profile.aps_environment),

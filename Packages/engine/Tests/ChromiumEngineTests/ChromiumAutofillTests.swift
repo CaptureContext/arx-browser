@@ -31,6 +31,24 @@ internal struct ChromiumAutofillTests {
 	}
 
 	@Test
+	internal func passkeySuggestionsDecode() throws {
+		// DEV-558: a conditional request lists passkeys beside the saved passwords.
+		let body = Data("""
+		{"state":"shown","product":"password","x":0,"y":0,"width":200,"height":24,"selected":-1,
+		 "items":[{"index":0,"kind":"passkey","title":"arx-fixture-user","subtitle":"Passkey"},
+		          {"index":1,"kind":"password","title":"arx-fixture-user"}]}
+		""".utf8)
+
+		let event = try #require(ChromiumAutofill.event(page: 1, session: 2, body: body))
+		guard case let .shown(suggestions) = event else {
+			Issue.record("expected shown")
+			return
+		}
+		#expect(suggestions.items.map(\.kind) == [.passkey, .password])
+		#expect(suggestions.items[0].subtitle == "Passkey")
+	}
+
+	@Test
 	internal func aSelectionOutsideTheItemsIsNone() throws {
 		let body = Data("""
 		{"state":"shown","product":"card","x":0,"y":0,"width":1,"height":1,"selected":5,

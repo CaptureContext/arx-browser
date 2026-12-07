@@ -72,7 +72,7 @@ std::optional<std::string> Reason(const char* text) {
 
 // What the app may show for a suggestion. Anything else is left out.
 enum class Kind {
-  kNone, kPassword, kAddress, kCard, kText, kUndo,
+  kNone, kPassword, kPasskey, kAddress, kCard, kText, kUndo,
   kManagePasswords, kManageAddresses, kManageCards,
 };
 
@@ -81,6 +81,11 @@ Kind KindOf(SuggestionType type) {
     case SuggestionType::kPasswordEntry:
     case SuggestionType::kAccountStoragePasswordEntry:
       return Kind::kPassword;
+    // DEV-558: a passkey for the page's conditional request (autocomplete
+    // "webauthn"). Chromium's password manager selects it on accept, and
+    // macOS asks for Touch ID or the password itself.
+    case SuggestionType::kWebauthnCredential:
+      return Kind::kPasskey;
     case SuggestionType::kAddressEntry:
     case SuggestionType::kAddressFieldByFieldFilling:
     case SuggestionType::kAddressEntryOnTyping:
@@ -107,6 +112,7 @@ Kind KindOf(SuggestionType type) {
 const char* KindName(Kind kind) {
   switch (kind) {
     case Kind::kPassword: return "password";
+    case Kind::kPasskey: return "passkey";
     case Kind::kAddress: return "address";
     case Kind::kCard: return "card";
     case Kind::kText: return "text";

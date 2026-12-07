@@ -26,6 +26,13 @@ PROVISIONED_ENTITLEMENTS = (
     "com.apple.developer.icloud-services",
     "com.apple.developer.icloud-container-environment",
     "com.apple.developer.aps-environment",
+    signing.PASSKEYS,
+)
+
+
+PASSKEYS_DROPPED = (
+    "The provisioning profile \"{name}\" doesn't grant passkeys for websites: this build can't use "
+    "iCloud Keychain passkeys. See DEVELOPMENT.md › Passkeys."
 )
 
 
@@ -134,12 +141,12 @@ def close_running_arx(bundle_id=None, *, variant=None):
         time.sleep(0.5)
 
 
-def drop_provisioned_entitlements(path=ENTITLEMENTS):
-    """Removes what needs a provisioning profile from the generated entitlements, for this
-    build only: every build generates the project, and with it the file, again first."""
+def drop_provisioned_entitlements(path=ENTITLEMENTS, keys=PROVISIONED_ENTITLEMENTS):
+    """Removes what needs a provisioning profile (or only `keys`) from the generated entitlements,
+    for this build only: every build generates the project, and with it the file, again first."""
     with path.open("rb") as file:
         entitlements = plistlib.load(file)
-    for key in PROVISIONED_ENTITLEMENTS:
+    for key in keys:
         entitlements.pop(key, None)
     path.write_bytes(plistlib.dumps(entitlements))
 
@@ -151,7 +158,8 @@ def signed_settings(configuration=None, *, require_profile=False, bundle_id=None
     profile-free.
 
     Until Arx Dev's profile exists (DEV-1013), a Debug build is signed without one, and main()
-    drops iCloud and push from its entitlements, unless the build needs them (require_profile)."""
+    drops iCloud and push from its entitlements, unless the build needs them (require_profile).
+    The second value is the profile, or None without one."""
     identity = signing.identity()
     bundle_id = bundle_id or signing.bundle_id(configuration_name(configuration))
     settings = [
@@ -163,14 +171,14 @@ def signed_settings(configuration=None, *, require_profile=False, bundle_id=None
     profile = signing.dev_profile(identity) if optional else signing.profile(signing.DEVELOPMENT, identity, bundle_id)
     if profile is None:
         print(signing.NO_DEV_PROFILE.format(name=signing.profile_name(signing.DEVELOPMENT, bundle_id)), flush=True)
-        return [*settings, "ARX_PROVISIONING_PROFILE="], False
+        return [*settings, "ARX_PROVISIONING_PROFILE="], None
     signing.install_for_xcode(profile)
     return [
         *settings,
         f"ARX_PROVISIONING_PROFILE={profile.uuid}",
         f"ARX_ICLOUD_ENVIRONMENT={profile.icloud_environment}",
         f"ARX_APS_ENVIRONMENT={profile.aps_environment}",
-    ], True
+    ], profile
 
 
 def prepare():
@@ -189,12 +197,16 @@ def main(scheme="Arx", log="build-app.log", *, signed=False, require_engine=Fals
     require_engine = require_engine or (scheme == "Arx" and os.environ.get("ARX_REQUIRE_ENGINE") == "1")
     if require_engine:
         bundle.require()
-    signing_settings, provisioned = signed_settings(configuration, require_profile=require_profile, bundle_id=bundle_id) if signed else (["CODE_SIGNING_ALLOWED=NO"], False)
+    signing_settings, provisioned = signed_settings(configuration, require_profile=require_profile, bundle_id=bundle_id) if signed else (["CODE_SIGNING_ALLOWED=NO"], None)
     unsigned_arx = not signed and scheme == "Arx"
     derived_data = derived_data or ROOT / "build" / ("UnsignedDerivedData" if unsigned_arx else "DerivedData")
     prepare()
     if signed and not provisioned and scheme == "Arx":
         drop_provisioned_entitlements()
+    elif signed and scheme == "Arx" and not provisioned.passkeys:
+        # Arx Dev's App ID may lack the browser passkey capability (DEV-558): keep iCloud and push.
+        print(PASSKEYS_DROPPED.format(name=signing.profile_name(provisioned.kind, bundle_id or signing.bundle_id(configuration_name(configuration)))), flush=True)
+        drop_provisioned_entitlements(keys=(signing.PASSKEYS,))
     arguments = [
         "xcodebuild", "-workspace", "Project.xcworkspace", "-scheme", scheme,
         "-configuration", configuration_name(configuration),

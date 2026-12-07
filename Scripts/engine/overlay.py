@@ -306,6 +306,9 @@ def apply(source=SOURCE, team=""):
     apply_extension_windows(source)
     from .unattended_prompts_overlay import apply as apply_unattended_prompts
     apply_unattended_prompts(source)
+    # DEV-558: the iCloud Keychain passkey sheet anchors on an Arx page's window.
+    from .passkey_window_overlay import apply as apply_passkey_window
+    apply_passkey_window(source)
     from .bangs_overlay import apply as apply_bangs
     apply_bangs(source)
     from .services_overlay import apply as apply_services

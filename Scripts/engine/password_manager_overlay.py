@@ -1,7 +1,9 @@
 """Chromium's password manager for Arx's ordinary profiles (DEV-708).
 
 - Helium's `DisabledPasswordManagerPolicyHandler` stops forcing
-  `credentials_enable_service` off. It still forces passkeys off (DEV-558).
+  `credentials_enable_service` off. It still forces `kCredentialsEnablePasskeys`
+  off, which only stops creating passkeys in Google Password Manager; iCloud
+  Keychain passkeys work through `passkey_window_overlay.py` (DEV-558).
 - Arx's native target may use `actor_login`'s delegate, which fills a saved
   password in the browser and renderer and returns only an outcome.
 - `ChromePasswordManagerClient` hands save and update offers to an embedder

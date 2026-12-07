@@ -149,6 +149,7 @@ class SigningOrderTests(unittest.TestCase):
             plistlib.dump({
                 "com.apple.security.device.camera": True,
                 release.ICLOUD_CONTAINERS: ["iCloud.dev.capturecontext.arx"],
+                release.signing.PASSKEYS: True,
                 release.ICLOUD_ENVIRONMENT: "$(ARX_ICLOUD_ENVIRONMENT)",
                 release.APS_ENVIRONMENT: "$(ARX_APS_ENVIRONMENT)",
             }, output)
@@ -175,6 +176,7 @@ class SigningOrderTests(unittest.TestCase):
         self.assertEqual(entitlements[release.ICLOUD_CONTAINERS], ["iCloud.dev.capturecontext.arx"])
         self.assertEqual(entitlements[release.APPLICATION_IDENTIFIER], "TEAM123456.dev.capturecontext.arx")
         self.assertEqual(entitlements[release.TEAM_IDENTIFIER], "TEAM123456")
+        self.assertTrue(entitlements[release.signing.PASSKEYS])
         self.assertTrue(entitlements["com.apple.security.device.camera"])
 
     def test_development_identity_embeds_the_development_profile(self):
@@ -292,6 +294,7 @@ class CheckTests(unittest.TestCase):
             profile = make_profile(directory)
             entitlements = {
                 release.ICLOUD_CONTAINERS: ["iCloud.dev.capturecontext.arx"],
+                release.signing.PASSKEYS: True,
                 release.ICLOUD_ENVIRONMENT: "Production",
                 release.APS_ENVIRONMENT: "production",
                 **release.identity_entitlements("TEAM123456"),
@@ -307,6 +310,10 @@ class CheckTests(unittest.TestCase):
             development = {**entitlements, release.ICLOUD_ENVIRONMENT: "Development"}
             self.assertIn("Development", release.profile_problems(app, development, profile, "TEAM123456")[0])
             self.assertIn(release.ICLOUD_CONTAINERS, release.profile_problems(app, {**entitlements, release.ICLOUD_CONTAINERS: []}, profile, "TEAM123456")[0])
+            # DEV-558: a release without the browser passkey entitlement can't use iCloud Keychain passkeys.
+            without_passkeys = {key: value for key, value in entitlements.items() if key != release.signing.PASSKEYS}
+            self.assertEqual(release.profile_problems(app, without_passkeys, profile, "TEAM123456"),
+                             [f"Arx.app is missing {release.signing.PASSKEYS}"])
 
     def test_signer_pairs_each_identity_with_its_own_profile(self):
         def options(*arguments):

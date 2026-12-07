@@ -453,6 +453,16 @@ Use `make run`, `make run-preview` or `make run-dev` for interactive development
 
 It isn't a secret. `.xcodegen/macOS.yml` writes it into Info.plist as `ArxAppleServicesID`; run `make project` after changing it. With `ARX_BACKEND_URL` pointing at a local `pnpm dev`, Apple's sign-in can't finish: Apple returns only to a registered HTTPS domain, never to localhost. [MemberNumberClient](Packages/services/Sources/MemberNumberClient/README.md) describes the flow.
 
+### Passkeys
+
+Websites sign in with and save passkeys in iCloud Keychain through Chromium's own WebAuthn code (DEV-558). macOS lets a browser do that for any website only with Apple's managed capability `com.apple.developer.web-browser.public-key-credential`, which Apple granted to the App ID `dev.capturecontext.arx` (request W78JP2TNG4) and which was turned on for it on 8 December 2026. `.xcodegen/macOS.yml` asks for it and `Scripts/core/privacy.py` sets `NSWebBrowserPublicKeyCredentialUsageDescription`, the text of macOS's one-time prompt.
+
+- A provisioning profile carries the capability only if it was made after the capability was turned on. `make signing-check` and `make release-signing-check` refuse an Arx profile without it and say which installed profile lacks it: regenerate with `mise exec -- fastlane mac signing_profiles force:true`, then run `make signing-setup` and `make release-signing-setup` on every Mac.
+- Arx Dev's App ID (`dev.capturecontext.arx.dev`) may not have the capability. A build signed with an Arx Dev profile that lacks it prints a notice and drops only that entitlement; with no profile at all it's dropped with iCloud and push. Either way that build can't use iCloud Keychain passkeys; security keys and phones still work.
+- The release's `check` step (`make dmg`, `release.profile_problems`) fails a signed app that lacks the entitlement.
+- Unsigned builds (CI, `make build-app`) don't sign, so no profile or entitlement is involved.
+- The engine half is `Scripts/engine/passkey_window_overlay.py`: Chromium creates its iCloud Keychain authenticator only with a window to anchor macOS's passkey sheet on, and found none for Arx's AppKit windows.
+
 On another Mac, install the pinned tools, Fastlane included, with `mise install`, configure the ignored `.env` from `.env.example`, and run `make signing-setup`. The [Fastlane lane](fastlane/README.md) restores existing shared development certificates read-only. It does not create or revoke certificates, register devices, provision distribution, or upload builds. Existing local certificates can be used immediately without accessing the signing repository.
 
 `make test-mcp` validates the bundled local assistant helper with two independent MCP SDK clients. It requires Python 3.10+ (`MCP_PYTHON`) for the test fixture only. The app ships a native Swift helper and starts with MCP disabled.

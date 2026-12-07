@@ -43,6 +43,7 @@ def profile_contents(kind=signing.DEVELOPMENT, **changes):
                 ["Production", "Development"] if kind == signing.DEVELOPMENT else "Production"
             ),
             "com.apple.developer.aps-environment": "development" if kind == signing.DEVELOPMENT else "production",
+            signing.PASSKEYS: True,
         },
         "DeveloperCertificates": [CERTIFICATE],
         "CreationDate": datetime.datetime(2026, 11, 8),
@@ -159,6 +160,41 @@ class ProfileTests(unittest.TestCase):
             without(signing.DEVELOPER_ID, prefix + "icloud-container-environment", "Development"),
             ["doesn't grant the Production iCloud environment"],
         )
+
+    def test_arx_profiles_without_the_passkey_grant_are_rejected(self):
+        # DEV-558: a profile made before the capability was turned on doesn't carry it.
+        for kind in (signing.DEVELOPMENT, signing.DEVELOPER_ID):
+            contents = profile_contents(kind)
+            entitlements = {key: value for key, value in contents["Entitlements"].items() if key != signing.PASSKEYS}
+            for granted in (entitlements, {**entitlements, signing.PASSKEYS: False}):
+                self.assertEqual(
+                    signing.profile_problems({**contents, "Entitlements": granted}, kind, TEAM, FINGERPRINT, now=NOW),
+                    [f"doesn't grant passkeys for websites ({signing.PASSKEYS})"],
+                    kind,
+                )
+
+    def test_arx_devs_profile_may_lack_the_passkey_grant(self):
+        release = profile_contents(signing.DEVELOPMENT)
+        entitlements = {key: value for key, value in release["Entitlements"].items() if key != signing.PASSKEYS}
+        dev = profile_contents(
+            signing.DEVELOPMENT,
+            Name=signing.profile_name(signing.DEVELOPMENT, signing.DEV_BUNDLE_ID),
+            Entitlements={**entitlements, "com.apple.application-identifier": f"{TEAM}.{signing.DEV_BUNDLE_ID}"},
+        )
+        self.assertEqual(signing.profile_problems(dev, signing.DEVELOPMENT, TEAM, FINGERPRINT, bundle=signing.DEV_BUNDLE_ID, now=NOW), [])
+        with tempfile.TemporaryDirectory() as directory:
+            directories, decode, environment = self.installed(directory, {"dev.provisionprofile": dev})
+            with directories, decode, environment:
+                self.assertFalse(signing.profile(signing.DEVELOPMENT, FINGERPRINT, signing.DEV_BUNDLE_ID).passkeys)
+
+    def test_a_missing_profile_says_why_the_installed_ones_cant_be_used(self):
+        stale = profile_contents(signing.DEVELOPER_ID, CreationDate=datetime.datetime(2026, 11, 22))
+        stale["Entitlements"] = {key: value for key, value in stale["Entitlements"].items() if key != signing.PASSKEYS}
+        with tempfile.TemporaryDirectory() as directory:
+            directories, decode, environment = self.installed(directory, {"stale.provisionprofile": stale})
+            with directories, decode, environment:
+                with self.assertRaisesRegex(ValueError, r"Installed profiles named so: 2026-11-22 doesn't grant passkeys for websites"):
+                    signing.profile(signing.DEVELOPER_ID, FINGERPRINT)
 
     def test_override_outside_xcodes_directory_is_installed_by_uuid(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -356,6 +392,24 @@ class SigningTests(unittest.TestCase):
                 build_app.main(signed=True, require_profile=True, configuration="Debug")
         prepare.assert_not_called()
         run.assert_not_called()
+
+    def test_arx_dev_without_the_passkey_grant_drops_only_passkeys(self):
+        profile = signing.Profile(Path("/profiles/dev.provisionprofile"), "DEV-UUID", signing.DEVELOPMENT, passkeys=False)
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.dict("os.environ", {"DEVELOPMENT_TEAM": "TEAM123456", "CONFIGURATION": "Debug"}),
+            patch.object(build_app, "prepare"),
+            patch.object(build_app, "require_mcp_helper"),
+            patch.object(build_app.signing, "identity", return_value="A" * 40),
+            patch.object(build_app.signing, "profile", return_value=profile),
+            patch.object(build_app.signing, "install_for_xcode"),
+            patch.object(build_app, "drop_provisioned_entitlements") as dropped,
+            patch.object(build_app, "application_path", return_value=signed_app(directory)),
+            patch.object(build_app, "run") as run,
+        ):
+            build_app.signed()
+        dropped.assert_called_once_with(keys=(signing.PASSKEYS,))
+        self.assertIn("ARX_PROVISIONING_PROFILE=DEV-UUID", run.call_args_list[0].args[0])
 
     def test_unprovisioned_entitlements_drop_only_what_needs_a_profile(self):
         with tempfile.TemporaryDirectory() as directory:
