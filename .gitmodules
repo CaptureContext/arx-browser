@@ -26,3 +26,6 @@
 [submodule "Forks/package-resources-cli"]
 	path = Forks/package-resources-cli
 	url = https://github.com/capturecontext/package-resources-cli.git
+[submodule "Forks/swift-keychain-tools"]
+	path = Forks/swift-keychain-tools
+	url = https://github.com/capturecontext/swift-keychain-tools.git

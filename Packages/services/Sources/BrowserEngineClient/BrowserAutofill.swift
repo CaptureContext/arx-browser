@@ -10,6 +10,10 @@ public struct BrowserAutofillItem: Equatable, Identifiable, Sendable {
 
 		/// A passkey the page asked for (DEV-558). Choosing it signs in; macOS asks to verify it.
 		case passkey
+
+		/// An account from Apple Passwords (DEV-1487, an experiment on its own branch). Arx adds these
+		/// rows itself; the engine never sends or receives them.
+		case applePassword
 		case address
 		case card
 

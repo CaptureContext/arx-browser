@@ -48,6 +48,7 @@ internal struct SettingsRowAccessTests {
 			.page(.agentClients),
 			.page(.agentClient),
 			.row(.general, .autofillAuthentication),
+			.row(.general, .applePasswords),
 			.row(.assistant, .assistantProviders),
 			.page(.proxyLinks),
 			.page(.appLinks),

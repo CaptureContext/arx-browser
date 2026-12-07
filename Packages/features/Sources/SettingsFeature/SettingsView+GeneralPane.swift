@@ -131,6 +131,16 @@ extension SettingsView {
 				destination: .row(.general, .passkeySource)
 			),
 			.init(
+				String.localized(.appUI.settings.applePasswords),
+				keywords: [
+					String.localized(.appUI.settings.applePasswordsExplanation),
+					String.localized(.appUI.settings.section.autofill),
+				],
+				in: .general,
+				trail: [String.localized(.appUI.settings.section.autofill)],
+				destination: .row(.general, .applePasswords)
+			),
+			.init(
 				String.localized(.appUI.settings.contentBlocking),
 				keywords: [
 					String.localized(.appUI.settings.section.contentBlocking),
@@ -326,6 +336,7 @@ extension SettingsView {
 						set: { store.send(.generalPane(.ui(.fillsPaymentCards($0)))) }
 					)
 				)
+				applePasswordsRow
 			}
 			if store.generalPane.contentBlockingAvailable {
 				SettingsContentBlockingSection(store: store.scope(state: \.generalPane, action: \.generalPane))

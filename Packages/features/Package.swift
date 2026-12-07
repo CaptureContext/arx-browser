@@ -56,6 +56,7 @@ let package = Package(
 				.services("HiddenElementsStore"),
 				.services("WebKitBrowserEngine"),
 				.services("PageTranslationClient"),
+				.services("PasswordsHelperClient"),
 				.services("BrowserWorkspaceClient"),
 				.services("WorkspaceDatabase"),
 				.services("WorkspaceSync"),

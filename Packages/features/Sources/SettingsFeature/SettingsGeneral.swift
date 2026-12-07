@@ -113,6 +113,9 @@ public struct SettingsGeneral {
 			case fillsAddresses(Bool)
 			case fillsPaymentCards(Bool)
 
+			/// The one profile whose autofill offers Apple Passwords logins, or nil (DEV-1487).
+			case applePasswordsProfile(Profile.ID?)
+
 			/// Arx's content blocking, and its cookie notice lists (DEV-884).
 			case blocksContent(Bool)
 			case blocksCookieBanners(Bool)
@@ -255,6 +258,11 @@ public struct SettingsGeneral {
 
 		Pullback(\.ui.fillsPaymentCards) { state, isEnabled in
 			state.$general.withLock { $0.fillsPaymentCards = isEnabled }
+			return .none
+		}
+
+		Pullback(\.ui.applePasswordsProfile) { state, profileID in
+			state.$general.withLock { $0.applePasswordsProfileID = profileID }
 			return .none
 		}
 

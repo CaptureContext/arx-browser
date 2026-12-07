@@ -44,7 +44,9 @@ internal final class AutofillDropdown {
 	private let client: BrowserEngineClient
 	private let view: @MainActor (BrowserCore.Tab.ID) -> NSView?
 	private let model: AutofillDropdownModel = .init()
+	private let applePasswords: ApplePasswordsAutofill
 	private var task: Task<Void, Never>?
+	private var applePasswordsTask: Task<Void, Never>?
 	private var panel: AutofillPanel?
 	private var shown: BrowserAutofillSuggestions?
 	private var observers: [any NSObjectProtocol] = []
@@ -57,6 +59,7 @@ internal final class AutofillDropdown {
 		self.store = store
 		self.client = client
 		self.view = view
+		self.applePasswords = ApplePasswordsAutofill(store: store, client: client)
 		model.accept = { [weak self] in self?.accept($0) }
 		model.hover = { [weak self] in self?.hover($0) }
 	}
@@ -120,10 +123,45 @@ internal final class AutofillDropdown {
 		}
 		panel.setFrame(frame, display: true)
 		panel.orderFront(nil)
+		offerApplePasswords(for: suggestions)
+	}
+
+	/// DEV-1487: adds the profile's Apple Passwords rows once the helper answers, if the same
+	/// suggestions still show.
+	private func offerApplePasswords(for suggestions: BrowserAutofillSuggestions) {
+		applePasswordsTask?.cancel()
+		applePasswordsTask = Task { @MainActor [weak self] in
+			guard let self else { return }
+			let extra = await applePasswords.items(for: suggestions)
+			guard
+				!Task.isCancelled, !extra.isEmpty,
+				var current = shown,
+				current.tabID == suggestions.tabID, current.session == suggestions.session,
+				let view = view(current.tabID),
+				let window = view.window
+			else { return }
+
+			current.items.removeAll { applePasswords.owns($0.id) || $0.kind == .applePassword }
+			current.items += extra
+			shown = current
+			model.items = current.items
+			if let frame = Self.frame(for: current, in: view, window: window) {
+				panel?.setFrame(frame, display: true)
+			}
+		}
 	}
 
 	private func accept(_ id: BrowserAutofillItem.ID) {
 		guard let shown else { return }
+
+		// Ours: the engine never knew the row, so it only forgets its own suggestions.
+		if applePasswords.owns(id) {
+			let window = view(shown.tabID)?.window
+			applePasswords.accept(id, tabID: shown.tabID, window: window)
+			client.dismissAutofillSuggestions(shown.tabID, shown.session)
+			close()
+			return
+		}
 
 		if !client.acceptAutofillSuggestion(shown.tabID, shown.session, id) {
 			client.dismissAutofillSuggestions(shown.tabID, shown.session)
@@ -135,7 +173,7 @@ internal final class AutofillDropdown {
 		guard let shown else { return }
 
 		model.selected = id
-		client.selectAutofillSuggestion(shown.tabID, shown.session, id)
+		client.selectAutofillSuggestion(shown.tabID, shown.session, id.flatMap { applePasswords.owns($0) ? nil : $0 })
 	}
 
 	/// Closes the panel and tells the engine, for the app's own reasons.
@@ -145,6 +183,9 @@ internal final class AutofillDropdown {
 	}
 
 	private func close() {
+		applePasswordsTask?.cancel()
+		applePasswordsTask = nil
+		applePasswords.reset()
 		shown = nil
 		model.items = []
 		model.selected = nil
@@ -357,6 +398,7 @@ extension BrowserAutofillItem {
 		switch kind {
 		case .password: "key.fill"
 		case .passkey: "person.badge.key.fill"
+		case .applePassword: "key.icloud.fill"
 		case .address: "house"
 		case .card: "creditcard"
 		case .text: "clock.arrow.circlepath"

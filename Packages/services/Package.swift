@@ -450,6 +450,17 @@ let package = Package(
 			exclude: ["README.md"]
 		),
 
+		// DEV-1487: an experiment, on its own branch only.
+		.target(
+			name: "PasswordsHelperClient",
+			product: .library(),
+			dependencies: .group(
+				.dependency("_ApplePasswordsHelper"),
+				.dependencies,
+			),
+			exclude: ["README.md"]
+		),
+
 		// MARK: - S
 
 		.target(
@@ -782,6 +793,16 @@ let package = Package(
 			dependencies: .group(
 				.core("BrowserCore"),
 				.services("PageTranslationClient"),
+				.testSupport,
+			),
+			exclude: ["README.md"]
+		),
+
+		.testTarget(
+			name: "PasswordsHelperTests",
+			dependencies: .group(
+				.services("PasswordsHelperClient"),
+				.dependency("_ApplePasswordsHelper"),
 				.testSupport,
 			),
 			exclude: ["README.md"]

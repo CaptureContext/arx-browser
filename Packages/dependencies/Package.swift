@@ -16,6 +16,7 @@ let package = Package(
 		.fork("swift-macro-toolkit"),
 		.fork("swift-navigation"),
 		.fork("swift-syntax"),
+		.fork("swift-keychain-tools"),
 		.extensions,
 		.mcp,
 		.sparkle,
@@ -84,6 +85,21 @@ let package = Package(
 		),
 	],
 	producibleTargets: [
+
+		// MARK: - A
+
+		// DEV-1487: an experiment, on its own branch only.
+		.target(
+			name: "_ApplePasswordsHelper",
+			product: .library(),
+			dependencies: .group(
+				.product(
+					name: "ApplePasswordsHelper",
+					package: "swift-keychain-tools"
+				),
+			),
+			exclude: ["README.md"]
+		),
 
 		// MARK: - C
 

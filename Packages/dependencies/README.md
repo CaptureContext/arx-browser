@@ -4,6 +4,7 @@ Project-owned wrappers around external libraries. Requires macOS 27 or later and
 
 May depend on extensions and selected external libraries. Must not depend on browser domain, services, design-system, or features.
 ## Targets
+- [_ApplePasswordsHelper](Sources/_ApplePasswordsHelper/README.md)
 - [_CocoaNavigation](Sources/_CocoaNavigation/README.md)
 - [_CommandLine](Sources/_CommandLine/README.md)
 - [_ComposableArchitecture](Sources/_ComposableArchitecture/README.md)
