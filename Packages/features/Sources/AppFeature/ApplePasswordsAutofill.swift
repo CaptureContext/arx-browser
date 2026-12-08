@@ -256,11 +256,76 @@ internal final class ApplePasswordsAutofill {
 
 	/// The helper starts and answers while the sheet asking for the code is already up: the key
 	/// exchange runs on the session's own executor, never the main thread, and takes seconds in a
-	/// Debug build.
+	/// Debug build. A code that doesn't match keeps the sheet up, clears it and asks macOS for a new
+	/// code; any other failure closes it with an alert.
 	private func pair(window: NSWindow?) async -> Bool {
 		names = nil
 		let helper = self.helper
-		let begin: Task<PasswordsHelperFailure?, Never> = Task {
+		let model: PairingSheetModel = .init()
+		let sheet: PairingSheetPresenter = .init(model: model, parent: window)
+		let flow: PairingFlow = .init(begin: Self.beginPairing(helper))
+
+		return await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+			let finish: @MainActor (Bool) -> Void = { paired in
+				guard !flow.finished else { return }
+				flow.finished = true
+				sheet.close()
+				continuation.resume(returning: paired)
+			}
+
+			model.cancel = {
+				let started = flow.begin
+				started.cancel()
+				// The helper may still wait for a code nobody will type: start over next time.
+				Task { if await started.value == nil { await helper.disconnect() } }
+				finish(false)
+			}
+			model.pair = { [weak self] code in
+				model.isChecking = true
+				Task { @MainActor [weak self] in
+					if let failure = await flow.begin.value {
+						applePasswordsLog.notice("pair: failed to start (\(String(describing: failure), privacy: .public))")
+						finish(false)
+						self?.present(failure, window: window)
+						return
+					}
+					do throws(PasswordsHelperFailure) {
+						try await helper.finishPairing(code)
+						applePasswordsLog.notice("pair: paired")
+						finish(true)
+					} catch {
+						if error == .wrongCode {
+							applePasswordsLog.notice("pair: wrong code, asking for a new one")
+							model.isChecking = false
+							model.code.clear()
+							model.message = String.localized(.appUI.autofill.applePasswordsWrongCodeAgain)
+							flow.begin = Self.beginPairing(helper)
+							return
+						}
+						applePasswordsLog.notice("pair: failed (\(String(describing: error), privacy: .public))")
+						finish(false)
+						self?.present(error, window: window)
+					}
+				}
+			}
+			sheet.show()
+		}
+	}
+
+	/// One pairing's start, replaced when a wrong code asks macOS for a new one, and whether it ended.
+	@MainActor
+	private final class PairingFlow {
+		var begin: Task<PasswordsHelperFailure?, Never>
+		var finished: Bool = false
+
+		init(begin: Task<PasswordsHelperFailure?, Never>) {
+			self.begin = begin
+		}
+	}
+
+	/// Starts a pairing: macOS shows a code. Nil once it waits for the code.
+	private static func beginPairing(_ helper: PasswordsHelperClient) -> Task<PasswordsHelperFailure?, Never> {
+		Task {
 			do throws(PasswordsHelperFailure) {
 				try await helper.beginPairing()
 				return nil
@@ -268,51 +333,6 @@ internal final class ApplePasswordsAutofill {
 				return error
 			}
 		}
-
-		// macOS shows the code in a notification; the person types it here.
-		guard let code = await askForCode(window: window) else {
-			begin.cancel()
-			// The helper may still wait for a code nobody will type: start over next time.
-			if await begin.value == nil { await helper.disconnect() }
-			return false
-		}
-		if let failure = await begin.value {
-			present(failure, window: window)
-			return false
-		}
-		do {
-			try await helper.finishPairing(code)
-			applePasswordsLog.notice("pair: paired")
-			return true
-		} catch {
-			applePasswordsLog.notice("pair: failed (\(String(describing: error), privacy: .public))")
-			present(error, window: window)
-			return false
-		}
-	}
-
-	private func askForCode(window: NSWindow?) async -> String? {
-		let alert: NSAlert = .init()
-		alert.messageText = String.localized(.appUI.autofill.applePasswordsCodeTitle)
-		alert.informativeText = String.localized(.appUI.autofill.applePasswordsCodeMessage)
-		alert.addButton(withTitle: String.localized(.appUI.autofill.applePasswordsPairButton))
-		alert.addButton(withTitle: String.localized(.appUI.common.cancel))
-
-		let field: NSTextField = .init(frame: NSRect(x: 0, y: 0, width: 120, height: 24))
-		field.placeholderString = "000000"
-		field.alignment = .center
-		field.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize + 2, weight: .regular)
-		alert.accessoryView = field
-		alert.window.initialFirstResponder = field
-
-		let response: NSApplication.ModalResponse
-		if let window {
-			response = await alert.beginSheetModal(for: window)
-		} else {
-			response = alert.runModal()
-		}
-		guard response == .alertFirstButtonReturn else { return nil }
-		return field.stringValue
 	}
 
 	// MARK: - Filling
