@@ -228,6 +228,7 @@ source_set("arx") {
     "//components/password_manager/core/browser/ui:credential_ui_entry",
     "//chrome/browser/password_manager",
     "//chrome/browser/ui/autofill",
+    "//components/autofill/content/browser",
     "//components/autofill/core/browser",
     "//chrome/browser/autofill",
     "//components/autofill/core/common",

@@ -360,8 +360,19 @@ extension ChromiumBrowserEngine {
 			return runtime.answerPasswordSave(page, token: token, answer: native)
 		}
 		client.autofillEvents = { [self] in autofillEvents() }
-		client.autofillFieldEvents = { [self] in autofillFieldEvents() }
-		client.reportsAutofillFields = { [runtime] in runtime.supportsAutofillFieldReports }
+		client.signInEvents = { [self] in signInEvents() }
+		client.answerSignIn = { [self] id, request, rows in
+			guard let page = pages[id], !page.isPrivate else { return false }
+			return runtime.answerSignIn(
+				page,
+				request: request,
+				rows: rows.map { ChromiumSignInRow(id: $0.id, title: $0.title, subtitle: $0.subtitle) }
+			)
+		}
+		client.fillSignIn = { [self] id, request, username, password in
+			guard let page = pages[id], !page.isPrivate else { return false }
+			return runtime.fillSignIn(page, request: request, username: username, password: password)
+		}
 		client.acceptAutofillSuggestion = { [self] id, session, item in
 			guard let page = pages[id], !page.isPrivate else { return false }
 			return runtime.acceptAutofillSuggestion(page, session: session, index: item)

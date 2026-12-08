@@ -12,9 +12,12 @@
 
 #include "base/callback_list.h"
 #include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
+#include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
 #include "base/memory/weak_ptr.h"
 #include "base/no_destructor.h"
+#include "base/strings/string_number_conversions.h"
 #include "base/strings/sys_string_conversions.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
@@ -22,9 +25,15 @@
 #include "base/values.h"
 #include "base/i18n/rtl.h"
 #include "chrome/browser/arx/sign_in_sources.h"
+#include "chrome/browser/password_manager/chrome_password_manager_client.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/autofill/chrome_autofill_client.h"
+#include "components/autofill/content/browser/content_autofill_client.h"
+#include "components/autofill/content/browser/content_autofill_driver.h"
+#include "components/autofill/core/browser/foundations/autofill_manager.h"
+#include "components/autofill/core/browser/foundations/scoped_autofill_managers_observation.h"
 #include "components/autofill/core/common/autofill_prefs.h"
+#include "components/autofill/core/common/form_data.h"
 #include "components/prefs/pref_service.h"
 #include "components/autofill/core/browser/filling/filling_product.h"
 #include "components/autofill/core/browser/foundations/autofill_client.h"
@@ -33,6 +42,10 @@
 #include "components/autofill/core/browser/suggestions/suggestion_type.h"
 #include "components/autofill/core/browser/ui/autofill_suggestion_delegate.h"
 #include "components/input/native_web_keyboard_event.h"
+#include "components/password_manager/content/browser/content_password_manager_driver.h"
+#include "components/password_manager/core/browser/password_form.h"
+#include "components/password_manager/core/browser/password_form_manager.h"
+#include "components/password_manager/core/browser/password_manager.h"
 #include "components/password_manager/core/common/password_manager_pref_names.h"
 #include "content/public/browser/browser_thread.h"
 #include "content/public/browser/focused_node_details.h"
@@ -47,8 +60,9 @@
 #include "content/public/browser/web_contents_observer.h"
 #include "third_party/blink/public/common/input/web_input_event.h"
 #include "ui/events/keycodes/keyboard_codes.h"
-#include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/rect_f.h"
+#include "url/origin.h"
+#include "url/url_constants.h"
 
 namespace arx {
 namespace {
@@ -77,6 +91,9 @@ std::optional<std::string> Reason(const char* text) {
 enum class Kind {
   kNone, kPassword, kPasskey, kAddress, kCard, kText, kUndo,
   kManagePasswords, kManageAddresses, kManageCards,
+  // DEV-1487 (an experiment on its own branch): an account the app's sign-in
+  // provider offered, or its row to pair. Chromium never sees these rows.
+  kApplePassword,
 };
 
 Kind KindOf(SuggestionType type) {
@@ -112,6 +129,25 @@ Kind KindOf(SuggestionType type) {
   }
 }
 
+// DEV-1487: a provider's row is tagged through its payload with its id.
+constexpr char kProviderRowPrefix[] = "arx-sign-in-provider:";
+
+std::optional<uint32_t> ProviderRow(const Suggestion& suggestion) {
+  const auto* guid = std::get_if<Suggestion::Guid>(&suggestion.payload);
+  if (!guid || !guid->value().starts_with(kProviderRowPrefix)) return std::nullopt;
+  uint32_t id = 0;
+  for (char c : guid->value().substr(sizeof(kProviderRowPrefix) - 1)) {
+    if (c < '0' || c > '9' || id > (UINT32_MAX - 9) / 10) return std::nullopt;
+    id = id * 10 + static_cast<uint32_t>(c - '0');
+  }
+  return id;
+}
+
+Kind KindOf(const Suggestion& suggestion) {
+  if (ProviderRow(suggestion)) return Kind::kApplePassword;
+  return KindOf(suggestion.type);
+}
+
 const char* KindName(Kind kind) {
   switch (kind) {
     case Kind::kPassword: return "password";
@@ -123,6 +159,7 @@ const char* KindName(Kind kind) {
     case Kind::kManagePasswords: return "managePasswords";
     case Kind::kManageAddresses: return "manageAddresses";
     case Kind::kManageCards: return "manageCards";
+    case Kind::kApplePassword: return "applePassword";
     case Kind::kNone: return "none";
   }
   return "none";
@@ -196,58 +233,6 @@ struct Showing {
 
 class Embedder;
 
-// DEV-1487. Which editable field has focus, for the app's own autofill rows:
-// the engine's suggestions come only for fields Chromium has something for.
-// Set through ArxEngineSetAutofillFieldHandler, outside the ABI table, so an
-// app that never sets it, and an engine built before it, behave as before.
-struct FieldReports {
-  void (*handler)(void* context, uint64_t page, const uint8_t* json, size_t size) = nullptr;
-  void* context = nullptr;
-  // Pages the app was last told have a focused field.
-  std::map<uint64_t, bool> focused;
-
-  static FieldReports& Self() {
-    static base::NoDestructor<FieldReports> reports;
-    return *reports;
-  }
-
-  // An editable element took focus: its bounds in the page view's points from
-  // its top left, as the suggestions' field. Never its value or its kind.
-  void Focused(content::WebContents* contents, uint64_t page, const gfx::Rect& screen) {
-    if (!handler || !contents || contents->GetBrowserContext()->IsOffTheRecord()) return;
-    const gfx::Rect container = contents->GetContainerBounds();
-    base::DictValue body;
-    body.Set("state", "focused");
-    body.Set("x", screen.x() - container.x());
-    body.Set("y", screen.y() - container.y());
-    body.Set("width", screen.width());
-    body.Set("height", screen.height());
-    focused[page] = true;
-    Post(page, std::move(body));
-  }
-
-  // Focus left the field, the page or its document; told once.
-  void Blurred(uint64_t page) {
-    if (!focused.erase(page) || !handler) return;
-    base::DictValue body;
-    body.Set("state", "blurred");
-    Post(page, std::move(body));
-  }
-
-  // After the current task, never inside Chromium's focus handling.
-  void Post(uint64_t page, base::DictValue body) {
-    std::string json;
-    if (!base::JSONWriter::Write(body, &json)) return;
-    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(FROM_HERE, base::BindOnce(
-        [](uint64_t page, std::string json) {
-          auto& self = Self();
-          if (self.handler)
-            self.handler(self.context, page, reinterpret_cast<const uint8_t*>(json.data()),
-                         json.size());
-        }, page, std::move(json)));
-  }
-};
-
 // A fill waiting for the device owner.
 struct Pending {
   uint64_t page = 0;
@@ -262,9 +247,45 @@ struct Pending {
   LAContext* context = nil;
 };
 
-class PageWatch final : public content::WebContentsObserver {
+// DEV-1487 (an experiment on its own branch). The app's sign-in provider: set
+// through ArxEngineSetSignInProvider, outside the ABI table, so an app that
+// never sets it, and one on an engine built before it, behave as before.
+using SignInProviderHandler = void (*)(void* context, uint64_t page, uint64_t request,
+                                       const uint8_t* json, size_t size);
+
+// The sign-in field a page's latest click asked about, and the provider's rows
+// for it.
+struct Ask {
+  uint64_t request = 0;
+  // The host of the field's frame, which a fill checks again.
+  std::string site;
+  autofill::FieldGlobalId field;
+  // The form's own username and current password fields, as Chromium's
+  // password manager parsed them: where a fill goes.
+  autofill::FieldRendererId username;
+  autofill::FieldRendererId password;
+  content::WeakDocumentPtr document;
+  gfx::RectF bounds;
+  bool rtl = false;
+  std::vector<Suggestion> rows;
+};
+
+class PageWatch final : public content::WebContentsObserver,
+                        public autofill::AutofillManager::Observer {
  public:
   PageWatch(content::WebContents* contents, uint64_t page);
+
+  // AutofillManager::Observer: a field in any of the page's frames asked for
+  // values, which a click or typing does.
+  void OnBeforeAskForValuesToFill(autofill::AutofillManager& manager,
+                                  autofill::FormGlobalId form,
+                                  autofill::FieldGlobalId field,
+                                  const autofill::FormData& form_data) override;
+  // A field took focus, a click or the page's own (a password step's field
+  // that the page focuses as it shows).
+  void OnAfterFocusOnFormField(autofill::AutofillManager& manager,
+                               autofill::FormGlobalId form,
+                               autofill::FieldGlobalId field) override;
 
   void OnVisibilityChanged(content::Visibility visibility) override;
   void FrameSizeChanged(content::RenderFrameHost* frame, const gfx::Size&) override;
@@ -281,6 +302,7 @@ class PageWatch final : public content::WebContentsObserver {
  private:
   const uint64_t page_;
   base::CallbackListSubscription zoom_;
+  autofill::ScopedAutofillManagersObservation managers_{this};
 };
 
 // The frame the suggestions' field is in.
@@ -309,6 +331,13 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
   std::map<uint64_t, Pending> pending;
   uint64_t next_fill = 1;
   uint64_t next_token = 1;
+  // DEV-1487.
+  SignInProviderHandler provider = nullptr;
+  void* provider_context = nullptr;
+  std::map<uint64_t, Ask> asks;
+  uint64_t next_request = 1;
+  // Lists of provider rows alone; far above the ids Chromium hands out.
+  uint32_t next_own_session = 0x80000000u;
 
   std::optional<uint64_t> PageOf(const content::WebContents* contents) const {
     for (const auto& [page, weak] : pages)
@@ -344,7 +373,8 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     }
     // DEV-1492: the rows this profile's Autofill choice offers. The session
     // keeps only those, so the arrow keys and Return reach nothing else.
-    std::vector<Suggestion> offered = Offered(contents, args.suggestions);
+    std::vector<Suggestion> offered =
+        Merged(*page, args.field_id, Offered(contents, args.suggestions));
     if (Count(offered) == 0) {
       TellHidden(*page, nullptr);
       return true;
@@ -375,7 +405,8 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     if (!page) return false;
     auto found = sessions.find(*page);
     if (found == sessions.end()) return false;
-    std::vector<Suggestion> offered = Offered(contents, suggestions);
+    std::vector<Suggestion> offered =
+        Merged(*page, found->second.field, Offered(contents, suggestions));
     if (product != found->second.product || Count(offered) == 0) {
       End(*page, SuggestionHidingReason::kStaleData, nullptr);
       return true;
@@ -421,7 +452,14 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     // Too early: ignored, and the list stays.
     if (base::TimeTicks::Now() - session.shown_at < kIgnoreEarlyAccepts) return true;
     const Suggestion& suggestion = session.suggestions[index];
-    const Kind kind = KindOf(suggestion.type);
+    const Kind kind = KindOf(suggestion);
+    // DEV-1487: the provider's row goes back to the app, never to Chromium.
+    if (kind == Kind::kApplePassword) {
+      const uint32_t row = *ProviderRow(suggestion);
+      End(page, SuggestionHidingReason::kAcceptSuggestion, nullptr);
+      Picked(page, row);
+      return true;
+    }
     if (const char* settings = SettingsOf(kind)) {
       End(page, SuggestionHidingReason::kAcceptSuggestion, settings);
       return true;
@@ -501,11 +539,119 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
         ++it;
       }
     }
+    if (auto ask = asks.find(page); ask != asks.end()) {
+      auto* frame = ask->second.document.AsRenderFrameHostIfValid();
+      if (!frame || !frame->IsActive()) asks.erase(ask);
+    }
     auto found = sessions.find(page);
     if (found == sessions.end()) return;
     auto* frame = found->second.document.AsRenderFrameHostIfValid();
     if (!frame || !frame->IsActive())
       End(page, SuggestionHidingReason::kViewDestroyed, nullptr);
+  }
+
+  // DEV-1487. A click or typing in a field of the page's focused frame that
+  // Chromium's password manager parsed as a sign-in field (its username, a
+  // username-only form's field, or its current password; never a new
+  // password): the provider is asked for rows for the field's site. Its answer
+  // comes later, as ArxEngineAnswerSignIn.
+  void AskForSignIn(uint64_t page, autofill::AutofillManager& manager,
+                    const autofill::FieldGlobalId& field_id, const autofill::FormData& form) {
+    const autofill::FormFieldData* field = form.FindFieldByGlobalId(field_id);
+    if (!field) return;
+    std::optional<Ask> ask = SignInAsk(page, manager, field_id);
+    if (!ask) return;
+    ask->bounds = field->bounds();
+    ask->rtl = field->text_direction() == base::i18n::RIGHT_TO_LEFT;
+    // The same field asks again as the person types: its rows stay until the
+    // provider answers.
+    if (auto old = asks.find(page); old != asks.end() && old->second.field == field_id)
+      ask->rows = std::move(old->second.rows);
+    const bool password = field_id.renderer_id == ask->password;
+    const uint64_t request = ask->request;
+    const std::string site = ask->site;
+    asks[page] = std::move(*ask);
+
+    base::DictValue body;
+    body.Set("type", "ask");
+    body.Set("site", site);
+    body.Set("field", password ? "password" : "username");
+    // What the person typed into an account field narrows the provider's rows.
+    // Never a password field's.
+    if (!password) body.Set("typed", Bounded(field->value()));
+    PostProvider(page, request, std::move(body));
+  }
+
+  // A sign-in form's password field took focus, the page's own focus
+  // included: the provider may fill the account the person picked on the
+  // flow's previous step, which it remembers, without a list or a click. It
+  // answers no rows for this.
+  void FocusedSignIn(uint64_t page, autofill::AutofillManager& manager,
+                     const autofill::FieldGlobalId& field_id) {
+    std::optional<Ask> ask = SignInAsk(page, manager, field_id);
+    if (!ask || field_id.renderer_id != ask->password) return;
+    const uint64_t request = ask->request;
+    const std::string site = ask->site;
+    asks[page] = std::move(*ask);
+
+    base::DictValue body;
+    body.Set("type", "focused");
+    body.Set("site", site);
+    PostProvider(page, request, std::move(body));
+  }
+
+  // The provider's rows for the page's current request. They join Chromium's
+  // list for the same field, or show alone.
+  void Answer(uint64_t page, uint64_t request, std::vector<Suggestion> rows) {
+    auto found = asks.find(page);
+    if (found == asks.end() || found->second.request != request) return;
+    Ask& ask = found->second;
+    ask.rows = std::move(rows);
+    auto session = sessions.find(page);
+    if (session != sessions.end()) {
+      // Another field's list stays as it is.
+      if (session->second.field != ask.field) return;
+      session->second.suggestions = Merged(page, ask.field, std::move(session->second.suggestions));
+      if (Count(session->second.suggestions) == 0) {
+        End(page, SuggestionHidingReason::kStaleData, nullptr);
+        return;
+      }
+      session->second.selected = -1;
+      if (session->second.shown) Notify(page, /*fresh=*/true);
+      return;
+    }
+    if (!ask.rows.empty()) ShowOwn(page);
+  }
+
+  // Fills an account through Chromium's password manager into the form's
+  // username and password fields the request found, by their ids, while the
+  // field's document is still the one asked about, on the same host, and its
+  // frame has focus. An empty username or password leaves that field as it is.
+  bool FillSignIn(uint64_t page, uint64_t request, const std::u16string& username,
+                  const std::u16string& password) {
+    auto found = asks.find(page);
+    if (found == asks.end() || found->second.request != request) return false;
+    const Ask& ask = found->second;
+    auto page_found = pages.find(page);
+    auto* contents = page_found == pages.end() ? nullptr : page_found->second.get();
+    auto* frame = ask.document.AsRenderFrameHostIfValid();
+    if (!contents || !frame || !frame->IsActive() || contents->GetFocusedFrame() != frame ||
+        frame->GetLastCommittedOrigin().host() != ask.site)
+      return false;
+    auto* driver = password_manager::ContentPasswordManagerDriver::GetForRenderFrameHost(frame);
+    if (!driver) return false;
+    bool filled = false;
+    if (!ask.username.is_null() && !username.empty()) {
+      driver->FillField(ask.username, username,
+                        autofill::FieldPropertiesFlags::kAutofilledOnUserTrigger, base::DoNothing());
+      filled = true;
+    }
+    if (!ask.password.is_null() && !password.empty()) {
+      driver->FillField(ask.password, password,
+                        autofill::FieldPropertiesFlags::kAutofilledOnUserTrigger, base::DoNothing());
+      filled = true;
+    }
+    return filled;
   }
 
   // Drops a page's fill waiting for the device owner.
@@ -523,6 +669,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
   void Forget(uint64_t page) {
     End(page, SuggestionHidingReason::kTabGone, nullptr);
     CancelPending(page);
+    asks.erase(page);
     told.erase(page);
     watches.erase(page);
     pages.erase(page);
@@ -534,6 +681,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     for (uint64_t page : shown) End(page, SuggestionHidingReason::kViewDestroyed, nullptr);
     for (auto& [token, waiting] : pending) [waiting.context invalidate];
     pending.clear();
+    asks.clear();
     told.clear();
     watches.clear();
     pages.clear();
@@ -589,7 +737,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
 
  private:
   static bool Selectable(const Suggestion& suggestion) {
-    return KindOf(suggestion.type) != Kind::kNone && suggestion.IsAcceptable();
+    return KindOf(suggestion) != Kind::kNone && suggestion.IsAcceptable();
   }
 
   // Selectable and among the first kMaximumItems the app was sent: the arrow
@@ -616,7 +764,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
   // Saved passwords or passkeys for a sign-in field.
   static bool SignIn(const std::vector<Suggestion>& suggestions) {
     for (const auto& suggestion : suggestions) {
-      const Kind kind = KindOf(suggestion.type);
+      const Kind kind = KindOf(suggestion);
       if (kind == Kind::kPassword || kind == Kind::kPasskey) return true;
     }
     return false;
@@ -633,7 +781,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     std::vector<Suggestion> kept;
     std::vector<Suggestion> passwords;
     for (const auto& suggestion : suggestions) {
-      const Kind kind = KindOf(suggestion.type);
+      const Kind kind = KindOf(suggestion);
       const bool password = kind == Kind::kPassword || kind == Kind::kManagePasswords;
       if (password && !(offers & arx::kOffersPasswords)) continue;
       if (kind == Kind::kPasskey && !(offers & arx::kOffersPasskeys)) continue;
@@ -647,7 +795,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     // Below everything else, above the footer that manages them.
     size_t at = kept.size();
     for (size_t i = 0; i < kept.size(); ++i) {
-      if (KindOf(kept[i].type) == Kind::kManagePasswords) {
+      if (KindOf(kept[i]) == Kind::kManagePasswords) {
         at = i;
         while (at > 0 && !Selectable(kept[at - 1])) --at;
         break;
@@ -662,6 +810,140 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     for (const auto& suggestion : suggestions)
       if (Selectable(suggestion)) ++count;
     return count;
+  }
+
+  // DEV-1487. The field's username and current password, when Chromium's
+  // password manager parsed `field` as one of them in `frame`.
+  static std::optional<std::pair<autofill::FieldRendererId, autofill::FieldRendererId>>
+  SignInFields(content::WebContents* contents, content::RenderFrameHost* frame,
+               autofill::FieldRendererId field) {
+    auto* client = ChromePasswordManagerClient::FromWebContents(contents);
+    auto* driver = password_manager::ContentPasswordManagerDriver::GetForRenderFrameHost(frame);
+    const auto* manager = client ? static_cast<const password_manager::PasswordManager*>(
+                                       client->GetPasswordManager())
+                                 : nullptr;
+    if (!manager || !driver) return std::nullopt;
+    for (const auto& form_manager : manager->form_managers()) {
+      if (!form_manager || !form_manager->DoesManage(field, driver)) continue;
+      const password_manager::PasswordForm* form = form_manager->GetParsedObservedForm();
+      if (!form) continue;
+      if (field == form->new_password_element_renderer_id ||
+          field == form->confirmation_password_element_renderer_id)
+        return std::nullopt;
+      if (field == form->username_element_renderer_id ||
+          field == form->password_element_renderer_id)
+        return std::pair(form->username_element_renderer_id, form->password_element_renderer_id);
+    }
+    return std::nullopt;
+  }
+
+  // A new ask for a sign-in field of the page's focused frame, when the
+  // provider may be asked about it.
+  std::optional<Ask> SignInAsk(uint64_t page, autofill::AutofillManager& manager,
+                               const autofill::FieldGlobalId& field_id) {
+    if (!provider) return std::nullopt;
+    auto page_found = pages.find(page);
+    auto* contents = page_found == pages.end() ? nullptr : page_found->second.get();
+    if (!contents || contents->GetBrowserContext()->IsOffTheRecord()) return std::nullopt;
+    auto* frame = static_cast<autofill::ContentAutofillDriver&>(manager.driver()).render_frame_host();
+    if (!frame || frame != contents->GetFocusedFrame()) return std::nullopt;
+    // DEV-1489: an extension that took over the profile's passwords draws its
+    // own list below the field; Arx's would cover it.
+    if (PasswordsHandedToExtension(contents)) return std::nullopt;
+    auto roles = SignInFields(contents, frame, field_id.renderer_id);
+    if (!roles) return std::nullopt;
+    const url::Origin& origin = frame->GetLastCommittedOrigin();
+    if (origin.scheme() != url::kHttpsScheme || origin.host().empty()) return std::nullopt;
+
+    Ask ask;
+    ask.request = next_request++;
+    ask.site = origin.host();
+    ask.field = field_id;
+    ask.username = roles->first;
+    ask.password = roles->second;
+    ask.document = frame->GetWeakDocumentPtr();
+    return ask;
+  }
+
+  static std::vector<Suggestion> WithoutProviderRows(std::vector<Suggestion> suggestions) {
+    std::erase_if(suggestions, [](const Suggestion& s) { return ProviderRow(s).has_value(); });
+    return suggestions;
+  }
+
+  // A list with the provider's current rows for `field`: above the saved
+  // passwords Auto puts last, or above the footer that manages them, or last.
+  std::vector<Suggestion> Merged(uint64_t page, const autofill::FieldGlobalId& field,
+                                 std::vector<Suggestion> suggestions) const {
+    suggestions = WithoutProviderRows(std::move(suggestions));
+    auto found = asks.find(page);
+    if (found == asks.end() || found->second.field != field || found->second.rows.empty())
+      return suggestions;
+    size_t at = suggestions.size();
+    for (size_t i = 0; i < suggestions.size(); ++i) {
+      const Kind kind = KindOf(suggestions[i]);
+      if (kind == Kind::kPassword) {
+        at = i;
+        break;
+      }
+      if (kind == Kind::kManagePasswords) {
+        at = i;
+        while (at > 0 && !Selectable(suggestions[at - 1])) --at;
+        break;
+      }
+    }
+    const auto& rows = found->second.rows;
+    suggestions.insert(suggestions.begin() + at, rows.begin(), rows.end());
+    return suggestions;
+  }
+
+  // The provider's rows alone, for a field Chromium has nothing for. Native
+  // keeps the keys as for Chromium's lists; no delegate hears of it.
+  void ShowOwn(uint64_t page) {
+    auto found = asks.find(page);
+    auto page_found = pages.find(page);
+    auto* contents = page_found == pages.end() ? nullptr : page_found->second.get();
+    auto* frame = found == asks.end() ? nullptr : found->second.document.AsRenderFrameHostIfValid();
+    if (!contents || !frame || contents->GetFocusedFrame() != frame) return;
+    const Ask& ask = found->second;
+    const SessionId id = SessionId::FromUnsafeValue(next_own_session++);
+    Showing& session = sessions[page];
+    session.id = id;
+    session.suggestions = ask.rows;
+    session.product = FillingProduct::kPassword;
+    session.field = ask.field;
+    session.bounds = ask.bounds;
+    session.rtl = ask.rtl;
+    session.document = ask.document;
+    session.shown = true;
+    session.keys_frame = frame->GetGlobalId();
+    session.keys = base::BindRepeating(
+        [](uint64_t page, uint32_t id, const input::NativeWebKeyboardEvent& event) {
+          return Self().Key(page, id, event);
+        }, page, id.value());
+    frame->GetRenderWidgetHost()->AddKeyPressEventCallback(session.keys);
+    Notify(page, /*fresh=*/true);
+  }
+
+  void Picked(uint64_t page, uint32_t row) {
+    auto found = asks.find(page);
+    if (found == asks.end()) return;
+    base::DictValue body;
+    body.Set("type", "picked");
+    body.Set("row", static_cast<int>(row));
+    PostProvider(page, found->second.request, std::move(body));
+  }
+
+  // After the current task, never inside Chromium's own handling.
+  void PostProvider(uint64_t page, uint64_t request, base::DictValue body) {
+    std::string json;
+    if (!base::JSONWriter::Write(base::Value(std::move(body)), &json)) return;
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(FROM_HERE, base::BindOnce(
+        [](uint64_t page, uint64_t request, std::string json) {
+          auto& self = Self();
+          if (self.provider)
+            self.provider(self.provider_context, page, request,
+                          reinterpret_cast<const uint8_t*>(json.data()), json.size());
+        }, page, request, std::move(json)));
   }
 
   content::RenderFrameHost* MainFrame(uint64_t page) {
@@ -690,7 +972,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
           return Self().Key(page, id, event);
         }, page, id.value());
     frame->GetRenderWidgetHost()->AddKeyPressEventCallback(session.keys);
-    session.delegate->OnSuggestionsShown(session.suggestions, {});
+    session.delegate->OnSuggestionsShown(WithoutProviderRows(session.suggestions), {});
     // The delegate may have hidden them while it was told.
     if (sessions.contains(page) && sessions.at(page).id == id) Notify(page, /*fresh=*/true);
   }
@@ -776,7 +1058,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
          ++index) {
       const Suggestion& suggestion = session.suggestions[index];
       if (!Selectable(suggestion)) continue;
-      const Kind kind = KindOf(suggestion.type);
+      const Kind kind = KindOf(suggestion);
       base::DictValue item;
       item.Set("index", static_cast<int>(index));
       item.Set("kind", KindName(kind));
@@ -828,6 +1110,11 @@ Embedder& Embedder::Self() {
 
 PageWatch::PageWatch(content::WebContents* contents, uint64_t page)
     : content::WebContentsObserver(contents), page_(page) {
+  // DEV-1487: every frame's AutofillManager, those already there included.
+  if (auto* client = autofill::ContentAutofillClient::FromWebContents(contents)) {
+    managers_.Observe(client, autofill::ScopedAutofillManagersObservation::
+                                  InitializationPolicy::kObservePreexistingManagers);
+  }
   // A zoom moves the field under the suggestions.
   if (auto* zoom = content::HostZoomMap::GetForWebContents(contents)) {
     zoom_ = zoom->AddZoomLevelChangedCallback(base::BindRepeating(
@@ -837,32 +1124,38 @@ PageWatch::PageWatch(content::WebContents* contents, uint64_t page)
   }
 }
 
+void PageWatch::OnBeforeAskForValuesToFill(autofill::AutofillManager& manager,
+                                           autofill::FormGlobalId,
+                                           autofill::FieldGlobalId field,
+                                           const autofill::FormData& form_data) {
+  Embedder::Self().AskForSignIn(page_, manager, field, form_data);
+}
+
+void PageWatch::OnAfterFocusOnFormField(autofill::AutofillManager& manager,
+                                        autofill::FormGlobalId,
+                                        autofill::FieldGlobalId field) {
+  Embedder::Self().FocusedSignIn(page_, manager, field);
+}
+
 void PageWatch::FrameSizeChanged(content::RenderFrameHost* frame, const gfx::Size&) {
   if (frame && frame->IsInPrimaryMainFrame())
     Embedder::Self().End(page_, SuggestionHidingReason::kContentAreaMoved, nullptr);
 }
 
 void PageWatch::OnVisibilityChanged(content::Visibility visibility) {
-  if (visibility == content::Visibility::HIDDEN) {
+  if (visibility == content::Visibility::HIDDEN)
     Embedder::Self().End(page_, SuggestionHidingReason::kTabGone, nullptr);
-    FieldReports::Self().Blurred(page_);
-  }
 }
 
 // Focus left the page, for the command bar or another pane: as Chrome's popup.
 void PageWatch::OnWebContentsLostFocus(content::RenderWidgetHost*) {
   Embedder::Self().End(page_, SuggestionHidingReason::kFocusChanged, nullptr);
-  FieldReports::Self().Blurred(page_);
 }
 
 // The page moved focus to another element (not a window losing focus to the
 // Touch ID prompt): a fill waiting for the device owner would land elsewhere.
-void PageWatch::OnFocusChangedInPage(const content::FocusedNodeDetails& details) {
+void PageWatch::OnFocusChangedInPage(const content::FocusedNodeDetails&) {
   Embedder::Self().CancelPending(page_);
-  if (details.editable_level != content::EditableLevel::kNotEditable)
-    FieldReports::Self().Focused(web_contents(), page_, details.node_bounds_in_screen);
-  else
-    FieldReports::Self().Blurred(page_);
 }
 
 // Checked after the current task: a deleted frame's document pointer is
@@ -885,13 +1178,12 @@ void PageWatch::DidFinishNavigation(content::NavigationHandle* navigation) {
 
 void PageWatch::PrimaryPageChanged(content::Page&) {
   Embedder::Self().CancelPending(page_);
+  Embedder::Self().asks.erase(page_);
   Embedder::Self().End(page_, SuggestionHidingReason::kStaleData, nullptr);
-  FieldReports::Self().Blurred(page_);
 }
 
 void PageWatch::WebContentsDestroyed() {
   Embedder::Self().End(page_, SuggestionHidingReason::kTabGone, nullptr);
-  FieldReports::Self().Blurred(page_);
 }
 }  // namespace
 
@@ -916,7 +1208,6 @@ void AttachAutofillPage(content::WebContents* contents, uint64_t page) {
 
 void ForgetAutofillPage(uint64_t page) {
   Embedder::Self().Forget(page);
-  FieldReports::Self().Blurred(page);
 }
 
 bool AcceptAutofillSuggestion(uint64_t page, uint64_t session, uint32_t index) {
@@ -971,16 +1262,80 @@ void SetAutofillAuthentication(ArxAutofillAuthentication mode, const char* passw
 }
 }  // namespace arx
 
-// DEV-1487: outside the ABI table, so the app looks it up and runs on engines
-// built before it, offering its own rows only beside the engine's suggestions.
-// Main thread. NULL stops the reports.
+// DEV-1487 (an experiment on its own branch): outside the ABI table, so the app
+// looks them up and runs on engines built before them, where its provider is
+// never asked. Main thread.
+
+// The app's sign-in provider; NULL stops. The handler gets JSON after the
+// engine's own task, under a request number: {"type":"ask","site","field":
+// "username"|"password","typed"?} for a sign-in field the person clicked or
+// typed in, {"type":"focused","site"} when a sign-in form's password field
+// took focus (no rows are shown for it; the provider may only fill), and
+// {"type":"picked","row"} for a provider row they chose.
 extern "C" __attribute__((visibility("default")))
-void ArxEngineSetAutofillFieldHandler(void (*handler)(void* context, uint64_t page,
-                                                      const uint8_t* json, size_t size),
-                                      void* context) {
+void ArxEngineSetSignInProvider(arx::SignInProviderHandler handler, void* context) {
   CHECK([NSThread isMainThread]);
-  auto& reports = arx::FieldReports::Self();
-  reports.handler = handler;
-  reports.context = handler ? context : nullptr;
-  reports.focused.clear();
+  auto& embedder = arx::Embedder::Self();
+  embedder.provider = handler;
+  embedder.provider_context = handler ? context : nullptr;
+  embedder.asks.clear();
+}
+
+// The provider's rows for a request, as a JSON array of {"id","title",
+// "subtitle"?}: account names, or one row to pair. Again for the same request
+// replaces them; an empty array takes them away. False for a request that's
+// no longer current or malformed rows.
+extern "C" __attribute__((visibility("default")))
+bool ArxEngineAnswerSignIn(uint64_t page, uint64_t request, const uint8_t* json, size_t size) {
+  CHECK([NSThread isMainThread]);
+  constexpr size_t kMaximumAnswerBytes = 64 * 1024;
+  if ((!json && size) || size > kMaximumAnswerBytes) return false;
+  auto& embedder = arx::Embedder::Self();
+  auto ask = embedder.asks.find(page);
+  if (ask == embedder.asks.end() || ask->second.request != request) return false;
+  auto parsed = base::JSONReader::Read(
+      std::string_view(reinterpret_cast<const char*>(json), size), base::JSON_PARSE_RFC);
+  if (!parsed || !parsed->is_list()) return false;
+  std::vector<autofill::Suggestion> rows;
+  for (const auto& item : parsed->GetList()) {
+    if (rows.size() >= arx::kMaximumItems) break;
+    const auto* dict = item.GetIfDict();
+    const auto id = dict ? dict->FindInt("id") : std::nullopt;
+    const std::string* title = dict ? dict->FindString("title") : nullptr;
+    if (!id || *id < 0 || !title || title->empty()) return false;
+    autofill::Suggestion row(base::UTF8ToUTF16(*title), autofill::SuggestionType::kTitle);
+    row.acceptability = autofill::Suggestion::Acceptability::kSelectableAndAcceptable;
+    row.payload = autofill::Suggestion::Guid(std::string(arx::kProviderRowPrefix) +
+                                             base::NumberToString(*id));
+    if (const std::string* subtitle = dict->FindString("subtitle"); subtitle && !subtitle->empty())
+      row.labels = {{autofill::Suggestion::Text(base::UTF8ToUTF16(*subtitle))}};
+    rows.push_back(std::move(row));
+  }
+  embedder.Answer(page, request, std::move(rows));
+  return true;
+}
+
+// Fills an account for a request through Chromium's password manager, into
+// the form's username and password fields; an empty one is left alone. The
+// password is copied once, for that fill, and the copy cleared. False when
+// the request is no longer current, or the field's document, host or focus
+// moved on.
+extern "C" __attribute__((visibility("default")))
+bool ArxEngineFillSignIn(uint64_t page, uint64_t request, const uint8_t* username,
+                         size_t username_size, const uint8_t* password, size_t password_size) {
+  CHECK([NSThread isMainThread]);
+  constexpr size_t kMaximumCredentialBytes = 4096;
+  if ((!username && username_size) || (!password && password_size) ||
+      username_size > kMaximumCredentialBytes ||
+      password_size > kMaximumCredentialBytes)
+    return false;
+  std::u16string account = username_size ? base::UTF8ToUTF16(std::string_view(
+                                               reinterpret_cast<const char*>(username), username_size))
+                                         : std::u16string();
+  std::u16string secret = password_size ? base::UTF8ToUTF16(std::string_view(
+                                              reinterpret_cast<const char*>(password), password_size))
+                                        : std::u16string();
+  const bool filled = arx::Embedder::Self().FillSignIn(page, request, account, secret);
+  std::fill(secret.begin(), secret.end(), u'\0');
+  return filled;
 }

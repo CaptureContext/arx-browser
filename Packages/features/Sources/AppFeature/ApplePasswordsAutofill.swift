@@ -8,153 +8,184 @@ import PasswordsHelperClient
 import SettingsFeature
 import _ComposableArchitecture
 
-/// DEV-1487 diagnostics: one line per decision from a focused field to the list, reasons only. Never
-/// a URL, host, field value, account name or anything the helper says.
+/// DEV-1487 diagnostics: one line per decision from the engine's ask to its answer, reasons only.
+/// Never a URL, host, field value, account name or anything the helper says.
 /// `log show --predicate 'subsystem == "dev.capturecontext.arx" && category == "ApplePasswords"'`
 internal let applePasswordsLog: Logger = .init(subsystem: "dev.capturecontext.arx", category: "ApplePasswords")
 
-/// Logins from Apple Passwords in the autofill dropdown (DEV-1487, an experiment on its own branch).
+/// Logins from Apple Passwords in the autofill suggestions (DEV-1487, an experiment on its own branch).
 ///
-/// They show in sign-in fields of profiles whose Autofill choice (Settings › General › Autofill, or
-/// the profile's own in Settings › Profiles, DEV-1492) is Apple Passwords, or Auto once Arx is
-/// paired, as rows the engine never sees: above the engine's saved passwords, which Auto puts last. Arx asks the Passwords helper for account names when
-/// a login field takes focus or shows suggestions, and for a password only when the person picks its
-/// account; it fills that one password into the page at once and keeps nothing. Pairing waits for
-/// the person to pick its row, which only a profile that chose Apple Passwords offers: nothing
-/// reaches the helper before they need a login, and Auto never starts a pairing.
+/// Arx is the engine's sign-in provider. When the person clicks or types in a field Chromium's
+/// password manager recognizes as a sign-in field, in any frame of an ordinary tab, the engine asks
+/// for rows for the site of that field's frame. Arx answers with the accounts Apple Passwords has
+/// for it, by name, or with a row to pair; the engine shows them with its own suggestions, above
+/// the saved passwords Auto puts last, or alone. When the person picks one, the engine says which:
+/// Arx pairs, or asks the Passwords helper for that one password and hands it to the engine, which
+/// fills it through Chromium's password manager and keeps nothing.
+///
+/// A sign-in that asks for the account and the password on separate steps (Google's, or a password
+/// field shown later, as App Store Connect's) needs one pick: Arx remembers the picked account's
+/// name and site for that tab, for two minutes and one use, and when a password field of the same
+/// site takes focus it asks the helper for the password then and has the engine fill it. A click on
+/// that field before then lists the remembered account first.
+///
+/// A profile offers these rows when its Autofill choice (Settings › General › Autofill, or the
+/// profile's own in Settings › Profiles, DEV-1492) is Apple Passwords, or Auto once Arx is paired.
+/// Only a profile that chose Apple Passwords offers to pair: nothing reaches the helper before the
+/// person picks that row, and Auto never starts a pairing. Private windows are never asked about.
+/// The engine doesn't ask where an extension took over the profile's passwords (DEV-1489).
 @MainActor
 internal final class ApplePasswordsAutofill {
-	/// The page's focused login field, as the probe script reads it in the translation world.
-	internal struct LoginField: Equatable, Sendable {
-		/// In the tab's page view, in points from its top left.
-		internal var bounds: CGRect
-		internal var isRightToLeft: Bool
-
-		/// Account rows narrow to this. Always empty in a password field: its value is never read.
-		internal var value: String
-		internal var isPassword: Bool
-	}
-
-	/// What a row of ours stands for.
+	/// What a row stands for.
 	private enum Choice {
 		case pair
 		case login(PasswordsHelperLogin)
 	}
 
-	/// Our rows count down from the top of the engine's index space, which counts up from zero.
-	private static let firstID: UInt32 = .max
+	/// The engine's latest ask for a tab, and what its rows stand for.
+	private struct Asked {
+		var request: UInt64
+		var site: String
+		var choices: [UInt32: Choice] = [:]
+	}
+
+	/// The pairing row's id; accounts count up from 1.
+	private static let pairID: UInt32 = 0
 
 	/// Account names stay this long, so typing in a field doesn't ask the helper on every key.
 	private static let namesLifetime: Duration = .seconds(60)
 
+	/// How long a picked account waits for the flow's password step.
+	private static let pickLifetime: Duration = .seconds(120)
+
 	@Dependency(\.passwordsHelper)
 	private var helper: PasswordsHelperClient
 
-	@Dependency(\.continuousClock)
-	private var clock: any Clock<Duration>
-
 	private let store: StoreOf<AppFeature>
 	private let client: BrowserEngineClient
-	private var choices: [UInt32: Choice] = [:]
+	private let window: @MainActor (BrowserCore.Tab.ID) -> NSWindow?
+	private var task: Task<Void, Never>?
+	private var answering: [BrowserCore.Tab.ID: Task<Void, Never>] = [:]
+	private var asked: [BrowserCore.Tab.ID: Asked] = [:]
 	private var names: (site: String, logins: [PasswordsHelperLogin], until: ContinuousClock.Instant)?
+
+	/// The account picked in each tab, by name and site only, until its password step or two minutes.
+	private var picked: [BrowserCore.Tab.ID: (login: PasswordsHelperLogin, until: ContinuousClock.Instant)] = [:]
 
 	internal init(
 		store: StoreOf<AppFeature>,
-		client: BrowserEngineClient
+		client: BrowserEngineClient,
+		window: @escaping @MainActor (BrowserCore.Tab.ID) -> NSWindow?
 	) {
 		self.store = store
 		self.client = client
+		self.window = window
 	}
 
-	internal func owns(_ id: BrowserAutofillItem.ID) -> Bool {
-		choices[id] != nil
-	}
+	internal func start() {
+		guard task == nil else { return }
 
-	internal func reset() {
-		choices = [:]
-	}
-
-	/// Whether the tab's profile offers Apple Passwords (Apple Passwords or Auto), on an https page.
-	internal func offers(in tabID: BrowserCore.Tab.ID) -> Bool {
-		site(for: tabID) != nil
-	}
-
-	/// The tab's focused login field, or nil for any other element. Only the page's main frame:
-	/// a login form inside a frame gets rows only beside the engine's suggestions.
-	internal func probe(
-		_ tabID: BrowserCore.Tab.ID,
-		backingScale: CGFloat
-	) async -> LoginField? {
-		guard offers(in: tabID) else { return nil }
-
-		let client = self.client
-		let json = await Self.answer(clock: clock) { () throws(BrowserDeveloperFailure) in
-			try await client.evaluateTranslationScript(tabID, Self.probeScript, 1024, 1000)
-		}
-		guard let json else { return nil }
-		if json == "null" {
-			applePasswordsLog.notice("probe: null answer (no login field in focus)")
-			return nil
-		}
-		guard let field = Self.loginField(json: json, backingScale: backingScale) else {
-			applePasswordsLog.notice("probe: answer not decodable")
-			return nil
-		}
-		applePasswordsLog.notice("probe: decoded field, password \(field.isPassword, privacy: .public), empty \(field.value.isEmpty, privacy: .public), \(Int(field.bounds.width), privacy: .public)x\(Int(field.bounds.height), privacy: .public) at \(Int(field.bounds.minX), privacy: .public),\(Int(field.bounds.minY), privacy: .public)")
-		return field
-	}
-
-	/// What one of our scripts returned, or nil when it couldn't run. A page busy with another of
-	/// the app's reads in the translation world is asked again: reading a page's language once it
-	/// loads holds it just as a field with `autofocus` takes focus, as Google's sign-in does, and
-	/// a busy page read as no login field would show no rows there at all.
-	internal static func answer(
-		clock: any Clock<Duration>,
-		_ evaluate: () async throws(BrowserDeveloperFailure) -> BrowserScriptOutcome
-	) async -> String? {
-		// `BrowserEngineClient.evaluateWhenFree`'s limits, on the main actor the script is run from.
-		var attempt: Int = 0
-		while true {
-			do {
-				let outcome: BrowserScriptOutcome = try await evaluate()
-				guard case let .value(json) = outcome else {
-					let kind: String = switch outcome {
-					case .value: "value"
-					case .undefined: "undefined"
-					case .unserializable: "unserializable"
-					case .exception: "exception"
-					case .syntaxError: "syntax error"
-					}
-					applePasswordsLog.notice("script: no value (\(kind, privacy: .public)) after \(attempt, privacy: .public) busy retries")
-					return nil
-				}
-				if attempt > 0 { applePasswordsLog.notice("script: answered after \(attempt, privacy: .public) busy retries") }
-				return json
-			} catch .busy where attempt < BrowserEngineClient.busyRetries {
-				attempt += 1
-				do {
-					try await clock.sleep(for: BrowserEngineClient.busyPause)
-				} catch {
-					applePasswordsLog.notice("script: cancelled while waiting for a busy page")
-					return nil
-				}
-			} catch {
-				applePasswordsLog.notice("script: failed (\(String(describing: error), privacy: .public)) after \(attempt, privacy: .public) busy retries")
-				return nil
+		let events = client.signInEvents()
+		task = Task { @MainActor [weak self] in
+			for await event in events {
+				guard !Task.isCancelled else { break }
+				self?.receive(event)
 			}
 		}
 	}
 
-	/// Our rows for the tab: the site's accounts, or one to pair where the profile chose Apple
-	/// Passwords, or none when its Autofill choice doesn't offer them.
-	internal func items(in tabID: BrowserCore.Tab.ID) async -> [BrowserAutofillItem] {
-		choices = [:]
-		guard let site = site(for: tabID), let source = source(for: tabID) else { return [] }
+	internal func stop() {
+		task?.cancel()
+		task = nil
+		for answer in answering.values { answer.cancel() }
+		answering = [:]
+		asked = [:]
+		picked = [:]
+	}
 
-		let pairing: [BrowserAutofillItem] = source.offersApplePasswords(paired: false) ? [pairItem()] : []
+	private func receive(_ event: BrowserSignInEvent) {
+		switch event {
+		case let .ask(tabID, request, site, field, typed):
+			applePasswordsLog.notice("ask: \(field == .password ? "password" : "username", privacy: .public) field, typed \(!(typed ?? "").isEmpty, privacy: .public)")
+			answering[tabID]?.cancel()
+			guard let source = source(for: tabID) else {
+				asked[tabID] = nil
+				return
+			}
+			asked[tabID] = Asked(request: request, site: site)
+			answering[tabID] = Task { @MainActor [weak self] in
+				guard let self else { return }
+				let rows = await rows(for: tabID, request: request, site: site, source: source, typed: typed ?? "")
+				guard !Task.isCancelled else { return }
+				answer(tabID, request: request, rows: rows)
+			}
+
+		case let .focused(tabID, request, site):
+			// The flow's password step: fill the account picked on its previous step, once.
+			guard
+				let pick = picked[tabID], pick.login.site == site, ContinuousClock.now < pick.until,
+				source(for: tabID) != nil
+			else { return }
+			picked[tabID] = nil
+			applePasswordsLog.notice("focused: filling the picked account's password")
+			Task { @MainActor [weak self] in
+				await self?.fill(pick.login, tabID: tabID, request: request, site: site, passwordOnly: true)
+			}
+
+		case let .picked(tabID, request, row):
+			guard let asked = asked[tabID], asked.request == request, let choice = asked.choices[row] else {
+				applePasswordsLog.notice("picked: not current")
+				return
+			}
+			switch choice {
+			case .pair:
+				applePasswordsLog.notice("picked: pair")
+				Task { @MainActor [weak self] in
+					guard let self, await pair(window: window(tabID)) else { return }
+					// Paired: offer the accounts for the field the person is still in.
+					guard let source = source(for: tabID), self.asked[tabID]?.request == request else { return }
+					let rows = await rows(for: tabID, request: request, site: asked.site, source: source, typed: "")
+					answer(tabID, request: request, rows: rows)
+				}
+
+			case let .login(login):
+				applePasswordsLog.notice("picked: account")
+				// Kept for the flow's password step, if it has one.
+				picked[tabID] = (PasswordsHelperLogin(username: login.username, site: asked.site), ContinuousClock.now.advanced(by: Self.pickLifetime))
+				Task { @MainActor [weak self] in
+					await self?.fill(login, tabID: tabID, request: request, site: asked.site, passwordOnly: false)
+				}
+			}
+		}
+	}
+
+	private func answer(
+		_ tabID: BrowserCore.Tab.ID,
+		request: UInt64,
+		rows: [BrowserSignInRow]
+	) {
+		let answered = client.answerSignIn(tabID, request, rows)
+		applePasswordsLog.notice("answer: \(rows.count, privacy: .public) rows, engine took it \(answered, privacy: .public)")
+	}
+
+	/// The tab's rows for the site: its accounts that match what the field holds, or one to pair
+	/// where the profile chose Apple Passwords, or none.
+	private func rows(
+		for tabID: BrowserCore.Tab.ID,
+		request: UInt64,
+		site: String,
+		source: AutofillSource,
+		typed: String
+	) async -> [BrowserSignInRow] {
+		let offersPairing: Bool = source.offersApplePasswords(paired: false) && typed.trimmingCharacters(in: .whitespaces).isEmpty
+		let pairing: [(UInt32, Choice, BrowserSignInRow)] = offersPairing
+			? [(Self.pairID, .pair, BrowserSignInRow(id: Self.pairID, title: String.localized(.appUI.autofill.applePasswordsPair)))]
+			: []
 
 		let state: PasswordsHelperState = await helper.state()
-		applePasswordsLog.notice("items: source \(source.rawValue, privacy: .public), helper \(String(describing: state), privacy: .public), pairing row \(!pairing.isEmpty, privacy: .public)")
+		applePasswordsLog.notice("rows: source \(source.rawValue, privacy: .public), helper \(String(describing: state), privacy: .public)")
+
+		let made: [(UInt32, Choice, BrowserSignInRow)]
 		switch state {
 		case .paired:
 			let logins: [PasswordsHelperLogin]
@@ -164,73 +195,61 @@ internal final class ApplePasswordsAutofill {
 				do {
 					logins = try await helper.logins(site)
 				} catch {
+					applePasswordsLog.notice("rows: logins failed (\(String(describing: error), privacy: .public))")
 					// Pairing ended: offer it again. Anything else shows nothing.
-					applePasswordsLog.notice("items: logins failed (\(String(describing: error), privacy: .public))")
-					return error == .notPaired || error == .helperExited ? pairing : []
+					made = error == .notPaired || error == .helperExited ? pairing : []
+					return keep(made, for: tabID, request: request)
 				}
 				names = (site, logins, ContinuousClock.now.advanced(by: Self.namesLifetime))
 			}
-			applePasswordsLog.notice("items: \(logins.count, privacy: .public) accounts")
-			return logins.enumerated().map { index, login in
-				let id: UInt32 = Self.firstID - UInt32(index)
-				choices[id] = .login(login)
-				return BrowserAutofillItem(
+			let pick: String? = picked[tabID].flatMap { $0.login.site == site && ContinuousClock.now < $0.until ? $0.login.username : nil }
+			made = Self.matching(logins, typed: typed, first: pick).enumerated().map { index, login in
+				let id: UInt32 = UInt32(index) + 1
+				return (id, .login(login), BrowserSignInRow(
 					id: id,
-					kind: .applePassword,
 					title: login.username,
 					subtitle: String.localized(.appUI.autofill.applePasswordsSource)
-				)
+				))
 			}
 
 		case .notPaired, .waitingForCode:
-			return pairing
+			made = pairing
 		}
+		return keep(made, for: tabID, request: request)
 	}
 
-	/// The rows to show for what the field holds: accounts whose name contains it, the best
-	/// matches (names starting with it) first. Pairing shows only while the field is empty.
-	internal static func filter(
-		_ items: [BrowserAutofillItem],
-		pairID: BrowserAutofillItem.ID?,
-		value: String
-	) -> [BrowserAutofillItem] {
+	/// Remembers what the rows stand for, while the ask is still the tab's latest.
+	private func keep(
+		_ made: [(UInt32, Choice, BrowserSignInRow)],
+		for tabID: BrowserCore.Tab.ID,
+		request: UInt64
+	) -> [BrowserSignInRow] {
+		guard asked[tabID]?.request == request else { return [] }
+		asked[tabID]?.choices = Dictionary(uniqueKeysWithValues: made.map { ($0.0, $0.1) })
+		return made.map(\.2)
+	}
+
+	/// The accounts for what the field holds: names containing it, those starting with it first, and
+	/// the account picked on the flow's previous step (`first`) before them all.
+	internal static func matching(
+		_ logins: [PasswordsHelperLogin],
+		typed value: String,
+		first: String? = nil
+	) -> [PasswordsHelperLogin] {
 		let typed: String = value.trimmingCharacters(in: .whitespaces)
-		guard !typed.isEmpty else { return items }
-
-		let matching: [BrowserAutofillItem] = items.filter { item in
-			item.id != pairID && item.title.range(of: typed, options: [.caseInsensitive, .diacriticInsensitive]) != nil
-		}
-		let starting: [BrowserAutofillItem] = matching.filter { item in
-			item.title.range(of: typed, options: [.caseInsensitive, .diacriticInsensitive, .anchored]) != nil
-		}
-		return starting + matching.filter { item in !starting.contains { $0.id == item.id } }
-	}
-
-	/// The id of the pairing row, when it's among our rows.
-	internal var pairID: BrowserAutofillItem.ID? {
-		if case .pair? = choices[Self.firstID] { Self.firstID } else { nil }
-	}
-
-	/// Pairs, or fills the picked account into the tab's focused form. `paired` runs once a pairing
-	/// finishes, so the accounts can show for the field the person is still in.
-	internal func accept(
-		_ id: BrowserAutofillItem.ID,
-		tabID: BrowserCore.Tab.ID,
-		window: NSWindow?,
-		paired: @escaping @MainActor () -> Void
-	) {
-		guard let choice = choices[id] else { return }
-		choices = [:]
-
-		Task { @MainActor [weak self] in
-			guard let self else { return }
-			switch choice {
-			case .pair:
-				if await pair(window: window) { paired() }
-			case let .login(login):
-				await fill(login, tabID: tabID, window: window)
+		var ordered: [PasswordsHelperLogin] = logins
+		if !typed.isEmpty {
+			let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+			let containing: [PasswordsHelperLogin] = logins.filter { $0.username.range(of: typed, options: options) != nil }
+			let starting: [PasswordsHelperLogin] = containing.filter {
+				$0.username.range(of: typed, options: options.union(.anchored)) != nil
 			}
+			ordered = starting + containing.filter { login in !starting.contains(login) }
 		}
+		if let first, let index = ordered.firstIndex(where: { $0.username == first }) {
+			ordered.insert(ordered.remove(at: index), at: 0)
+		}
+		return ordered
 	}
 
 	// MARK: - Pairing
@@ -263,8 +282,10 @@ internal final class ApplePasswordsAutofill {
 		}
 		do {
 			try await helper.finishPairing(code)
+			applePasswordsLog.notice("pair: paired")
 			return true
 		} catch {
+			applePasswordsLog.notice("pair: failed (\(String(describing: error), privacy: .public))")
 			present(error, window: window)
 			return false
 		}
@@ -296,197 +317,45 @@ internal final class ApplePasswordsAutofill {
 
 	// MARK: - Filling
 
+	/// Asks the helper for the one password and hands it to the engine to fill, with the account
+	/// unless `passwordOnly`. macOS may ask the person first; the engine fills only if the field's
+	/// page, host and focus are still where they were.
 	private func fill(
 		_ login: PasswordsHelperLogin,
 		tabID: BrowserCore.Tab.ID,
-		window: NSWindow?
+		request: UInt64,
+		site: String,
+		passwordOnly: Bool
 	) async {
-		guard let site = site(for: tabID) else { return }
-
 		let secret: PasswordsHelperSecret
 		do {
 			secret = try await helper.password(site, login.username)
 		} catch {
+			applePasswordsLog.notice("fill: password failed (\(String(describing: error), privacy: .public))")
 			// The person declining Touch ID, or the account gone, isn't worth an alert.
-			if error != .declined, error != .noResults { present(error, window: window) }
+			if error != .declined, error != .noResults { present(error, window: window(tabID)) }
 			return
 		}
-
-		// The page may have moved on while macOS asked: fill only the site the password is for.
-		guard self.site(for: tabID) == site else { return }
-		let client = self.client
-		let script: String = Self.fillScript(host: site, username: secret.username, password: secret.password)
-		_ = await Self.answer(clock: clock) { () throws(BrowserDeveloperFailure) in
-			try await client.evaluateTranslationScript(tabID, script, 256, 2000)
-		}
-	}
-
-	/// Puts the account into the focused field's form, as typing would: the page's own listeners see
-	/// `input` and `change`. Runs in the app's translation world, apart from the page's scripts, and
-	/// returns only whether it filled. It checks the host again inside the page. The engine runs it
-	/// as the body of an async function, so it returns its value.
-	internal static func fillScript(
-		host: String,
-		username: String,
-		password: String
-	) -> String {
-		let literal: (String) -> String = { value in
-			let data: Data = (try? JSONEncoder().encode(value)) ?? Data("\"\"".utf8)
-			return String(decoding: data, as: UTF8.self)
-		}
-		return """
-		return (() => {
-		  if (location.hostname !== \(literal(host))) return false;
-		  const set = (input, value) => {
-		    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value);
-		    input.dispatchEvent(new Event("input", { bubbles: true }));
-		    input.dispatchEvent(new Event("change", { bubbles: true }));
-		  };
-		  let active = document.activeElement;
-		  while (active && active.shadowRoot && active.shadowRoot.activeElement) active = active.shadowRoot.activeElement;
-		  if (!(active instanceof HTMLInputElement)) return false;
-		  const inputs = [...(active.form || document).querySelectorAll("input")]
-		    .filter((input) => !input.disabled && input.type !== "hidden" && input.getClientRects().length > 0);
-		  const password = active.type === "password" ? active : inputs.find((input) => input.type === "password");
-		  let account = active.type === "password" ? null : active;
-		  if (!account && password) {
-		    account = inputs.slice(0, inputs.indexOf(password)).reverse()
-		      .find((input) => ["text", "email", "tel", ""].includes(input.type)) || null;
-		  }
-		  if (account) set(account, \(literal(username)));
-		  if (password) set(password, \(literal(password)));
-		  return Boolean(account || password);
-		})()
-		"""
+		let filled: Bool = client.fillSignIn(tabID, request, passwordOnly ? "" : secret.username, secret.password)
+		applePasswordsLog.notice("fill: engine filled \(filled, privacy: .public)")
 	}
 
 	// MARK: - Helpers
 
-	/// The tab's host, when its profile's Autofill choice offers Apple Passwords. Only the main
-	/// workspace's tabs: a private window's are never there, so they never get these rows.
-	private func site(for tabID: BrowserCore.Tab.ID) -> String? {
-		guard let tab = store.state.workspace.tabs[id: tabID] else {
-			applePasswordsLog.notice("site: no tab in store")
-			return nil
-		}
-		guard source(for: tabID) != nil else {
-			let source: AutofillSource = SignInSettings.saved.autofill(for: tab.profileID)
-			applePasswordsLog.notice("site: no source (profile \(tab.profileID.rawValue.uuidString, privacy: .public) has \(source.rawValue, privacy: .public))")
-			return nil
-		}
-		guard let snapshot = client.snapshot(tabID) else {
-			applePasswordsLog.notice("site: no snapshot")
-			return nil
-		}
-		guard snapshot.nativeProfileID.map({ $0 == tab.profileID }) ?? true else {
-			applePasswordsLog.notice("site: profile mismatch (tab \(tab.profileID.rawValue.uuidString, privacy: .public), page \(snapshot.nativeProfileID?.rawValue.uuidString ?? "none", privacy: .public))")
-			return nil
-		}
-		guard let url = snapshot.navigation.url else {
-			applePasswordsLog.notice("site: no url")
-			return nil
-		}
-		guard url.scheme == "https" else {
-			applePasswordsLog.notice("site: not https (\(url.scheme ?? "no scheme", privacy: .public))")
-			return nil
-		}
-		guard let host = url.host(percentEncoded: false)?.lowercased(), !host.isEmpty else {
-			applePasswordsLog.notice("site: no host")
-			return nil
-		}
-		return host
-	}
-
 	/// The tab's Autofill choice (DEV-1492), when it can offer Apple Passwords: Apple Passwords, or
-	/// Auto, which shows them only once paired.
+	/// Auto, which shows them only once paired. Only the main workspace's tabs: a private window's
+	/// are never there.
 	private func source(for tabID: BrowserCore.Tab.ID) -> AutofillSource? {
-		guard let tab = store.state.workspace.tabs[id: tabID] else { return nil }
-
+		guard let tab = store.state.workspace.tabs[id: tabID] else {
+			applePasswordsLog.notice("source: no tab in store")
+			return nil
+		}
 		let source: AutofillSource = SignInSettings.saved.autofill(for: tab.profileID)
-		return source.offersApplePasswords(paired: true) ? source : nil
-	}
-
-	/// Reads the focused element in the translation world: a password field, or a text field in a
-	/// form with a visible password field or marked as a user name. Never a password's value. A
-	/// field for a new password isn't a login field. The engine runs it as the body of an async
-	/// function (`WrapDeveloperScript`), so it returns its value: a bare expression came back
-	/// undefined and no field ever showed rows.
-	internal static let probeScript: String = #"""
-	return (() => {
-	  let active = document.activeElement;
-	  while (active && active.shadowRoot && active.shadowRoot.activeElement) active = active.shadowRoot.activeElement;
-	  if (!(active instanceof HTMLInputElement) || active.disabled || active.readOnly) return null;
-	  const type = (active.getAttribute("type") || "text").toLowerCase();
-	  const complete = (active.getAttribute("autocomplete") || "").toLowerCase();
-	  if (complete.includes("new-password")) return null;
-	  const password = type === "password";
-	  const textual = ["text", "email", "tel"].includes(type);
-	  const visible = (input) => input.getClientRects().length > 0;
-	  const scope = active.form || document;
-	  const login = password || (textual && (/\b(username|email|webauthn)\b/.test(complete) ||
-	    [...scope.querySelectorAll("input[type=password]")].some(visible)));
-	  if (!login) return null;
-	  const rect = active.getBoundingClientRect();
-	  return {
-	    password,
-	    value: password ? "" : String(active.value).slice(0, 256),
-	    rtl: getComputedStyle(active).direction === "rtl",
-	    x: rect.x, y: rect.y, width: rect.width, height: rect.height,
-	    ratio: window.devicePixelRatio || 1
-	  };
-	})()
-	"""#
-
-	/// The probe's answer. Its bounds are CSS pixels of the viewport; the page view's points are
-	/// those times the page's zoom, which is the device pixel ratio over the screen's scale.
-	internal static func loginField(
-		json: String,
-		backingScale: CGFloat
-	) -> LoginField? {
-		struct Answer: Decodable {
-			var password: Bool
-			var value: String
-			var rtl: Bool
-			var x: Double
-			var y: Double
-			var width: Double
-			var height: Double
-			var ratio: Double
+		guard source.offersApplePasswords(paired: true) else {
+			applePasswordsLog.notice("source: profile has \(source.rawValue, privacy: .public)")
+			return nil
 		}
-
-		guard
-			let answer = try? JSONDecoder().decode(Answer.self, from: Data(json.utf8)),
-			[answer.x, answer.y, answer.width, answer.height, answer.ratio].allSatisfy(\.isFinite),
-			answer.ratio > 0, answer.width >= 0, answer.height >= 0,
-			backingScale > 0
-		else { return nil }
-
-		let zoom: Double = answer.ratio / Double(backingScale)
-		return LoginField(
-			bounds: CGRect(x: answer.x * zoom, y: answer.y * zoom, width: answer.width * zoom, height: answer.height * zoom),
-			isRightToLeft: answer.rtl,
-			value: answer.password ? "" : answer.value,
-			isPassword: answer.password
-		)
-	}
-
-	/// A field the engine offers passwords or passkeys for, or its Manage Passwords row.
-	internal static func isLoginField(_ items: [BrowserAutofillItem]) -> Bool {
-		items.contains { item in
-			switch item.kind {
-			case .password, .passkey, .manage(.passwords): true
-			default: false
-			}
-		}
-	}
-
-	private func pairItem() -> BrowserAutofillItem {
-		choices[Self.firstID] = .pair
-		return BrowserAutofillItem(
-			id: Self.firstID,
-			kind: .applePassword,
-			title: String.localized(.appUI.autofill.applePasswordsPair)
-		)
+		return source
 	}
 
 	private func present(

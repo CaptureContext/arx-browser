@@ -1,210 +1,252 @@
 @testable import AppFeature
 import BrowserCore
 import BrowserEngineClient
-import _ComposableArchitecture
-import CoreGraphics
 import Foundation
-import JavaScriptCore
+import PasswordsHelperClient
 import SettingsFeature
 import Testing
+import _ComposableArchitecture
 
-/// DEV-1487: Apple Passwords rows in autofill, an experiment on its own branch.
+/// DEV-1487: Arx as the engine's sign-in provider for Apple Passwords, an experiment on its own branch.
+/// The engine and the Passwords helper are fakes here; no real helper or password is ever used.
 @MainActor
 @Suite
 internal struct ApplePasswordsAutofillTests {
-	@Test
-	internal func appleLoginsJoinOnlyLoginFields() {
-		let password: BrowserAutofillItem = .init(id: 0, kind: .password, title: "ada")
-		let passkey: BrowserAutofillItem = .init(id: 0, kind: .passkey, title: "ada")
-		let managePasswords: BrowserAutofillItem = .init(id: 1, kind: .manage(.passwords), title: "Manage")
-		let address: BrowserAutofillItem = .init(id: 0, kind: .address, title: "1 Infinite Loop")
-		let manageAddresses: BrowserAutofillItem = .init(id: 1, kind: .manage(.addresses), title: "Manage")
-		let typed: BrowserAutofillItem = .init(id: 0, kind: .text, title: "hello")
+	/// What the fake engine was told.
+	@MainActor
+	private final class Engine {
+		var answers: [(tab: BrowserCore.Tab.ID, request: UInt64, rows: [BrowserSignInRow])] = []
+		var fills: [(tab: BrowserCore.Tab.ID, request: UInt64, username: String, password: String)] = []
+		let (events, continuation) = AsyncStream<BrowserSignInEvent>.makeStream()
 
-		#expect(ApplePasswordsAutofill.isLoginField([password]))
-		#expect(ApplePasswordsAutofill.isLoginField([passkey]))
-		#expect(ApplePasswordsAutofill.isLoginField([typed, managePasswords]))
-		#expect(!ApplePasswordsAutofill.isLoginField([address, manageAddresses]))
-		#expect(!ApplePasswordsAutofill.isLoginField([typed]))
-		#expect(!ApplePasswordsAutofill.isLoginField([]))
+		func client() -> BrowserEngineClient {
+			var client: BrowserEngineClient = .init(status: { .notIntegrated })
+			let events = self.events
+			client.signInEvents = { events }
+			client.answerSignIn = { [unowned self] tab, request, rows in
+				answers.append((tab, request, rows))
+				return true
+			}
+			client.fillSignIn = { [unowned self] tab, request, username, password in
+				fills.append((tab, request, username, password))
+				return true
+			}
+			return client
+		}
+
+		/// Lets the provider's tasks run until `done` holds.
+		func settle(until done: () -> Bool) async {
+			for _ in 0 ..< 200 where !done() { await Task.yield() }
+		}
+	}
+
+	private nonisolated static let ada: PasswordsHelperLogin = .init(username: "ada@example.com", site: "example.com")
+	private nonisolated static let grace: PasswordsHelperLogin = .init(username: "grace", site: "example.com")
+
+	/// A helper that's paired, or not, and knows two test accounts.
+	private static func helper(paired: Bool) -> PasswordsHelperClient {
+		let ada = Self.ada
+		let grace = Self.grace
+		return .init(
+			state: { paired ? .paired : .notPaired },
+			beginPairing: { () async throws(PasswordsHelperFailure) in throw .unexpectedReply },
+			finishPairing: { _ async throws(PasswordsHelperFailure) in throw .unexpectedReply },
+			logins: { _ async throws(PasswordsHelperFailure) in [ada, grace] },
+			password: { _, username async throws(PasswordsHelperFailure) in .init(username: username, password: "test-only") },
+			disconnect: {}
+		)
+	}
+
+	/// A provider over the fixture's first tab, whose profile's Autofill choice is `source`.
+	private func provider(
+		source: AutofillSource,
+		paired: Bool,
+		engine: Engine
+	) -> (ApplePasswordsAutofill, BrowserCore.Tab.ID) {
+		let organization = IntegrationFeatureTests().fixture()
+		let tab = organization.tabs[0]
+		let store = Store(initialState: AppFeature.State(main: .init(organization: organization, spaceID: organization.spaces[0].id))) {
+			AppFeature()
+		}
+		@Shared(.signInOverrides) var overrides: SignInOverrides
+		$overrides.withLock { $0[tab.profileID].autofill = source }
+
+		let provider = withDependencies {
+			$0.passwordsHelper = Self.helper(paired: paired)
+		} operation: {
+			ApplePasswordsAutofill(store: store, client: engine.client(), window: { _ in nil })
+		}
+		provider.start()
+		return (provider, tab.id)
 	}
 
 	@Test
-	internal func theFillScriptQuotesWhatItFillsAndChecksTheHost() throws {
-		let script: String = ApplePasswordsAutofill.fillScript(
-			host: "example.com",
-			username: "ada\"); alert(1); (\"",
-			password: "p\\a\"s\ns</script>"
-		)
+	internal func aProfileThatChoseApplePasswordsOffersToPair() async {
+		let engine = Engine()
+		let (provider, tab) = provider(source: .applePasswords, paired: false, engine: engine)
+		defer { provider.stop() }
 
-		#expect(script.contains(#"if (location.hostname !== "example.com") return false;"#))
-		#expect(script.contains(#"set(account, "ada\"); alert(1); (\"");"#))
-		#expect(script.contains(#"set(password, "p\\a\"s\ns<\/script>");"#))
+		engine.continuation.yield(.ask(tab, request: 1, site: "idmsa.apple.com", field: .username, typed: ""))
+		await engine.settle { !engine.answers.isEmpty }
+
+		#expect(engine.answers.count == 1)
+		#expect(engine.answers.first?.request == 1)
+		#expect(engine.answers.first?.rows.map(\.id) == [0])
+	}
+
+	@Test
+	internal func autoNeverOffersToPair() async {
+		let engine = Engine()
+		let (provider, tab) = provider(source: .auto, paired: false, engine: engine)
+		defer { provider.stop() }
+
+		engine.continuation.yield(.ask(tab, request: 1, site: "example.com", field: .password, typed: nil))
+		await engine.settle { !engine.answers.isEmpty }
+
+		#expect(engine.answers.first?.rows == [])
+	}
+
+	@Test
+	internal func aProfileOnChromiumIsNeverAnswered() async {
+		let engine = Engine()
+		let (provider, tab) = provider(source: .chromium, paired: true, engine: engine)
+		defer { provider.stop() }
+
+		engine.continuation.yield(.ask(tab, request: 1, site: "example.com", field: .username, typed: ""))
+		await engine.settle { false }
+
+		#expect(engine.answers.isEmpty)
+	}
+
+	@Test
+	internal func pairedAccountsNarrowAsYouTypeAndAPickFillsThroughTheEngine() async throws {
+		let engine = Engine()
+		let (provider, tab) = provider(source: .auto, paired: true, engine: engine)
+		defer { provider.stop() }
+
+		engine.continuation.yield(.ask(tab, request: 1, site: "example.com", field: .username, typed: ""))
+		await engine.settle { engine.answers.count == 1 }
+		#expect(engine.answers.last?.rows.map(\.title) == ["ada@example.com", "grace"])
+
+		engine.continuation.yield(.ask(tab, request: 2, site: "example.com", field: .username, typed: "gr"))
+		await engine.settle { engine.answers.count == 2 }
+		let rows = try #require(engine.answers.last?.rows)
+		#expect(rows.map(\.title) == ["grace"])
+
+		engine.continuation.yield(.picked(tab, request: 2, row: rows[0].id))
+		await engine.settle { !engine.fills.isEmpty }
+		#expect(engine.fills.count == 1)
+		#expect(engine.fills.first?.request == 2)
+		#expect(engine.fills.first?.username == "grace")
+	}
+
+	@Test
+	internal func aPickFromAnOlderAskFillsNothing() async {
+		let engine = Engine()
+		let (provider, tab) = provider(source: .applePasswords, paired: true, engine: engine)
+		defer { provider.stop() }
+
+		engine.continuation.yield(.ask(tab, request: 1, site: "example.com", field: .username, typed: ""))
+		await engine.settle { engine.answers.count == 1 }
+		engine.continuation.yield(.ask(tab, request: 2, site: "example.com", field: .password, typed: nil))
+		await engine.settle { engine.answers.count == 2 }
+
+		engine.continuation.yield(.picked(tab, request: 1, row: 1))
+		await engine.settle { false }
+		#expect(engine.fills.isEmpty)
+	}
+
+	@Test
+	internal func anAccountPickedOnTheUsernameStepFillsThePasswordStepOnce() async throws {
+		let engine = Engine()
+		let (provider, tab) = provider(source: .applePasswords, paired: true, engine: engine)
+		defer { provider.stop() }
+
+		// Google's first step: the account field alone.
+		engine.continuation.yield(.ask(tab, request: 1, site: "accounts.example.com", field: .username, typed: ""))
+		await engine.settle { engine.answers.count == 1 }
+		let rows = try #require(engine.answers.last?.rows)
+		engine.continuation.yield(.picked(tab, request: 1, row: rows[1].id))
+		await engine.settle { engine.fills.count == 1 }
+		#expect(engine.fills.last?.username == "grace")
+
+		// The next step's password field takes focus: its password alone, without a pick.
+		engine.continuation.yield(.focused(tab, request: 2, site: "accounts.example.com"))
+		await engine.settle { engine.fills.count == 2 }
+		#expect(engine.fills.count == 2)
+		#expect(engine.fills.last?.request == 2)
+		#expect(engine.fills.last?.username == "")
+		#expect(engine.fills.last?.password == "test-only")
+
+		// Once only.
+		engine.continuation.yield(.focused(tab, request: 3, site: "accounts.example.com"))
+		await engine.settle { false }
+		#expect(engine.fills.count == 2)
+	}
+
+	@Test
+	internal func aPickedAccountNeverFillsAnotherSite() async throws {
+		let engine = Engine()
+		let (provider, tab) = provider(source: .applePasswords, paired: true, engine: engine)
+		defer { provider.stop() }
+
+		engine.continuation.yield(.ask(tab, request: 1, site: "accounts.example.com", field: .username, typed: ""))
+		await engine.settle { engine.answers.count == 1 }
+		let rows = try #require(engine.answers.last?.rows)
+		engine.continuation.yield(.picked(tab, request: 1, row: rows[0].id))
+		await engine.settle { engine.fills.count == 1 }
+
+		engine.continuation.yield(.focused(tab, request: 2, site: "elsewhere.example.net"))
+		await engine.settle { false }
+		#expect(engine.fills.count == 1)
+	}
+
+	@Test
+	internal func aClickOnThePasswordStepListsThePickedAccountFirst() async throws {
+		let engine = Engine()
+		let (provider, tab) = provider(source: .applePasswords, paired: true, engine: engine)
+		defer { provider.stop() }
+
+		engine.continuation.yield(.ask(tab, request: 1, site: "example.com", field: .username, typed: ""))
+		await engine.settle { engine.answers.count == 1 }
+		let rows = try #require(engine.answers.last?.rows)
+		engine.continuation.yield(.picked(tab, request: 1, row: rows[1].id))
+		await engine.settle { engine.fills.count == 1 }
+
+		engine.continuation.yield(.ask(tab, request: 2, site: "example.com", field: .password, typed: nil))
+		await engine.settle { engine.answers.count == 2 }
+		#expect(engine.answers.last?.rows.map(\.title) == ["grace", "ada@example.com"])
+	}
+
+	@Test
+	internal func theListShowsRowsInTheOrderTheArrowsReachThem() {
+		// The engine's list for a field on Auto: a passkey, Arx's Apple Passwords rows, the saved
+		// password Auto puts last, then the footer. The arrows step through it in this order.
+		let passkey: BrowserAutofillItem = .init(id: 0, kind: .passkey, title: "ada")
+		let apple1: BrowserAutofillItem = .init(id: 1, kind: .applePassword, title: "grace")
+		let apple2: BrowserAutofillItem = .init(id: 2, kind: .applePassword, title: "linus")
+		let saved: BrowserAutofillItem = .init(id: 3, kind: .password, title: "ada")
+		let manage: BrowserAutofillItem = .init(id: 4, kind: .manage(.passwords), title: "Manage")
+		let engine = [passkey, apple1, apple2, saved, manage]
+
+		let shown = AutofillSuggestionList.entries(engine) + engine.filter(\.isManage)
+		#expect(shown.map(\.id) == engine.map(\.id))
 	}
 
 	@Test
 	internal func typingNarrowsTheAccountsBestMatchFirst() {
-		let pair: BrowserAutofillItem = .init(id: .max, kind: .applePassword, title: "Pair with Passwords…")
-		let ada: BrowserAutofillItem = .init(id: .max - 1, kind: .applePassword, title: "ada@example.com")
-		let grace: BrowserAutofillItem = .init(id: .max - 2, kind: .applePassword, title: "Grace.Ada")
-		let linus: BrowserAutofillItem = .init(id: .max - 3, kind: .applePassword, title: "linus")
-		let all = [ada, grace, linus]
+		let linus: PasswordsHelperLogin = .init(username: "Linus.Ada", site: "example.com")
+		let all = [Self.ada, Self.grace, linus]
 
-		#expect(ApplePasswordsAutofill.filter(all, pairID: nil, value: "") == all)
-		#expect(ApplePasswordsAutofill.filter(all, pairID: nil, value: "  ") == all)
-		#expect(ApplePasswordsAutofill.filter(all, pairID: nil, value: "ADA") == [ada, grace])
-		#expect(ApplePasswordsAutofill.filter(all, pairID: nil, value: "g") == [grace])
-		#expect(ApplePasswordsAutofill.filter(all, pairID: nil, value: "zed").isEmpty)
+		#expect(ApplePasswordsAutofill.matching(all, typed: "") == all)
+		#expect(ApplePasswordsAutofill.matching(all, typed: "  ") == all)
+		#expect(ApplePasswordsAutofill.matching(all, typed: "ADA") == [Self.ada, linus])
+		#expect(ApplePasswordsAutofill.matching(all, typed: "g") == [Self.grace])
+		#expect(ApplePasswordsAutofill.matching(all, typed: "zed").isEmpty)
 
-		// Pairing shows for an empty field only.
-		#expect(ApplePasswordsAutofill.filter([pair], pairID: pair.id, value: "") == [pair])
-		#expect(ApplePasswordsAutofill.filter([pair], pairID: pair.id, value: "pa").isEmpty)
-	}
-
-	@Test
-	internal func theProbeReadsAFieldInViewPoints() throws {
-		// A page zoomed to 150% on a 2× screen.
-		let json = #"{"password":false,"value":"ada","rtl":false,"x":10,"y":20,"width":200,"height":30,"ratio":3}"#
-		let field = try #require(ApplePasswordsAutofill.loginField(json: json, backingScale: 2))
-		#expect(field.bounds == CGRect(x: 15, y: 30, width: 300, height: 45))
-		#expect(field.value == "ada")
-		#expect(!field.isPassword)
-		#expect(!field.isRightToLeft)
-	}
-
-	@Test
-	internal func aBusyPageIsAskedAgainNotTakenForNoLoginField() async {
-		// Google's sign-in focuses its field as the page loads, while Arx reads the page's language
-		// in the same world: the engine answers busy, and the probe used to show nothing.
-		var attempts: Int = 0
-		let json: String? = await ApplePasswordsAutofill.answer(clock: ImmediateClock()) { () throws(BrowserDeveloperFailure) in
-			attempts += 1
-			if attempts < 3 { throw .busy }
-			return .value("{}")
-		}
-		#expect(json == "{}")
-		#expect(attempts == 3)
-
-		// A page that stays busy gives up in the end.
-		var busyTries: Int = 0
-		let busy: String? = await ApplePasswordsAutofill.answer(clock: ImmediateClock()) { () throws(BrowserDeveloperFailure) in
-			busyTries += 1
-			throw .busy
-		}
-		#expect(busy == nil)
-		#expect(busyTries == BrowserEngineClient.busyRetries + 1)
-
-		// Any other failure isn't asked again.
-		var otherTries: Int = 0
-		let unsupported: String? = await ApplePasswordsAutofill.answer(clock: ImmediateClock()) { () throws(BrowserDeveloperFailure) in
-			otherTries += 1
-			throw .unsupported
-		}
-		#expect(unsupported == nil)
-		#expect(otherTries == 1)
-	}
-
-	/// A page like Google's sign-in: an email field marked `username webauthn` with focus, and a
-	/// password field later in the form.
-	private static let googleLikePage: String = #"""
-	class Event { constructor(type) { this.type = type; } }
-	class HTMLInputElement {
-	  constructor(type, autocomplete) {
-	    this.type = type; this.autocomplete = autocomplete; this.disabled = false; this.readOnly = false;
-	    this.form = null; this.shadowRoot = null; this.events = []; this._value = "";
-	  }
-	  get value() { return this._value; }
-	  set value(value) { this._value = value; }
-	  getAttribute(name) { return name === "type" ? this.type : name === "autocomplete" ? this.autocomplete : null; }
-	  getBoundingClientRect() { return { x: 10, y: 20, width: 200, height: 30 }; }
-	  getClientRects() { return [1]; }
-	  dispatchEvent(event) { this.events.push(event.type); }
-	}
-	var email = new HTMLInputElement("email", "username webauthn");
-	var password = new HTMLInputElement("password", "current-password");
-	var document = { activeElement: email, querySelectorAll: (selector) => selector === "input[type=password]" ? [password] : [email, password] };
-	var window = { devicePixelRatio: 2 };
-	var location = { hostname: "accounts.example.com" };
-	var getComputedStyle = () => ({ direction: "ltr" });
-	"""#
-
-	/// Runs `script` as the engine does: the body of a function, whose value comes back as JSON.
-	private static func run(_ script: String, in context: JSContext) -> String? {
-		let value: JSValue? = context.evaluateScript("JSON.stringify((function() {\n\(script)\n})())")
-		guard let value, !value.isUndefined, !value.isNull else { return nil }
-		return value.toString()
-	}
-
-	@Test
-	internal func theScriptsReturnTheirValueAsTheEnginesFunctionBodies() throws {
-		let context: JSContext = try #require(JSContext())
-		context.evaluateScript(Self.googleLikePage)
-
-		// The probe finds the focused email field.
-		let json: String = try #require(Self.run(ApplePasswordsAutofill.probeScript, in: context))
-		let field = try #require(ApplePasswordsAutofill.loginField(json: json, backingScale: 2))
-		#expect(!field.isPassword)
-		#expect(field.bounds == CGRect(x: 10, y: 20, width: 200, height: 30))
-
-		// The fill puts the account into both fields and says it did.
-		let fill: String = ApplePasswordsAutofill.fillScript(host: "accounts.example.com", username: "ada", password: "secret")
-		#expect(Self.run(fill, in: context) == "true")
-		#expect(context.evaluateScript("email.value + '|' + password.value")?.toString() == "ada|secret")
-		#expect(context.evaluateScript("email.events.join(',')")?.toString() == "input,change")
-	}
-
-	@Test
-	internal func aPasswordFieldsValueIsNeverKept() throws {
-		let json = #"{"password":true,"value":"leaked","rtl":true,"x":0,"y":0,"width":100,"height":20,"ratio":2}"#
-		let field = try #require(ApplePasswordsAutofill.loginField(json: json, backingScale: 2))
-		#expect(field.value.isEmpty)
-		#expect(field.isPassword)
-		#expect(field.isRightToLeft)
-
-		// The script itself never reads it, and skips fields for a new password.
-		#expect(ApplePasswordsAutofill.probeScript.contains(#"value: password ? "" : String(active.value).slice(0, 256)"#))
-		#expect(ApplePasswordsAutofill.probeScript.contains(#"if (complete.includes("new-password")) return null;"#))
-	}
-
-	@Test
-	internal func malformedProbeAnswersAreNotLoginFields() {
-		for json in [
-			"null",
-			#"{"password":false}"#,
-			#"{"password":false,"value":"","rtl":false,"x":0,"y":0,"width":-1,"height":20,"ratio":2}"#,
-			#"{"password":false,"value":"","rtl":false,"x":0,"y":0,"width":1,"height":20,"ratio":0}"#,
-		] {
-			#expect(ApplePasswordsAutofill.loginField(json: json, backingScale: 2) == nil)
-		}
-		#expect(ApplePasswordsAutofill.loginField(
-			json: #"{"password":false,"value":"","rtl":false,"x":0,"y":0,"width":1,"height":20,"ratio":2}"#,
-			backingScale: 0
-		) == nil)
-	}
-
-	@Test
-	internal func theArrowKeysFollowTheListsOrder() {
-		let password: BrowserAutofillItem = .init(id: 0, kind: .password, title: "ada")
-		let manage: BrowserAutofillItem = .init(id: 1, kind: .manage(.passwords), title: "Manage")
-		let apple: BrowserAutofillItem = .init(id: .max - 1, kind: .applePassword, title: "grace")
-
-		// Arx's rows come after the engine's Manage row in the list it's sent, but show above it.
-		#expect(AutofillSuggestionList.order([password, manage, apple]).map(\.id) == [0, .max - 1, 1])
-	}
-
-	@Test
-	internal func applePasswordsRowsSitAboveTheSavedPasswordsAutoPutsLast() {
-		let passkey: BrowserAutofillItem = .init(id: 0, kind: .passkey, title: "ada")
-		let password: BrowserAutofillItem = .init(id: 1, kind: .password, title: "ada")
-		let manage: BrowserAutofillItem = .init(id: 2, kind: .manage(.passwords), title: "Manage")
-
-		// Auto (DEV-1492): passkeys, Apple Passwords, then the profile's saved passwords.
-		#expect(AutofillSuggestionList.applePasswordsIndex(in: [passkey, password, manage]) == 1)
-		// No saved passwords: above the Manage row.
-		#expect(AutofillSuggestionList.applePasswordsIndex(in: [passkey, manage]) == 1)
-		// Apple Passwords chosen: the engine shows nothing.
-		#expect(AutofillSuggestionList.applePasswordsIndex(in: []) == 0)
-		#expect(AutofillSuggestionList.applePasswordsIndex(in: [passkey]) == 1)
+		// The account picked on the flow's previous step comes first.
+		#expect(ApplePasswordsAutofill.matching(all, typed: "", first: "grace") == [Self.grace, Self.ada, linus])
+		#expect(ApplePasswordsAutofill.matching(all, typed: "ada", first: "Linus.Ada") == [linus, Self.ada])
 	}
 
 	@Test

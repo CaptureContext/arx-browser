@@ -11,8 +11,9 @@ public struct BrowserAutofillItem: Equatable, Identifiable, Sendable {
 		/// A passkey the page asked for (DEV-558). Choosing it signs in; macOS asks to verify it.
 		case passkey
 
-		/// An account from Apple Passwords (DEV-1487, an experiment on its own branch). Arx adds these
-		/// rows itself; the engine never sends or receives them.
+		/// An account from Apple Passwords, or the row to pair with it (DEV-1487, an experiment on its
+		/// own branch). Arx's sign-in provider answered the engine with these rows; Chromium never sees
+		/// them.
 		case applePassword
 		case address
 		case card
@@ -84,12 +85,41 @@ public enum BrowserAutofillEvent: Equatable, Sendable {
 	case hidden(Tab.ID, session: UInt64, open: BrowserAutofillList?)
 }
 
-/// Which field of an ordinary tab has focus (DEV-1487). Never its value or its kind.
-public enum BrowserAutofillFieldEvent: Equatable, Sendable {
-	/// An editable element took focus; its bounds are in the tab's page view, in points from its
-	/// top left.
-	case focused(Tab.ID, field: CGRect)
-	case blurred(Tab.ID)
+/// What the engine asks Arx's sign-in provider (DEV-1487, an experiment on its own branch). Never a
+/// password or a field's value, except what the person typed into an account field.
+public enum BrowserSignInEvent: Equatable, Sendable {
+	public enum Field: Equatable, Sendable {
+		case username, password
+	}
+
+	/// A sign-in field Chromium's password manager recognized, in any frame of an ordinary tab, was
+	/// clicked or typed in. `site` is the host of the frame its form is in; `typed`, what an account
+	/// field holds (nil for a password field).
+	case ask(Tab.ID, request: UInt64, site: String, field: Field, typed: String?)
+
+	/// A sign-in form's password field took focus, the page's own focus included. The engine shows
+	/// no rows for it; Arx may fill the account picked on the flow's previous step.
+	case focused(Tab.ID, request: UInt64, site: String)
+
+	/// The person picked one of the rows answered for the request.
+	case picked(Tab.ID, request: UInt64, row: UInt32)
+}
+
+/// A row Arx's sign-in provider answers with: an account by name, or one to pair.
+public struct BrowserSignInRow: Equatable, Sendable {
+	public var id: UInt32
+	public var title: String
+	public var subtitle: String?
+
+	public init(
+		id: UInt32,
+		title: String,
+		subtitle: String? = nil
+	) {
+		self.id = id
+		self.title = title
+		self.subtitle = subtitle
+	}
 }
 
 /// When a fill asks for Touch ID or the login password first.

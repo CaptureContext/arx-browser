@@ -21,6 +21,9 @@ public struct ChromiumAutofillItem: Decodable, Equatable, Sendable {
 		case managePasswords
 		case manageAddresses
 		case manageCards
+
+		/// DEV-1487 (an experiment on its own branch): a row the app's sign-in provider offered.
+		case applePassword
 	}
 
 	/// The suggestion's index in native's list; accept it with this.

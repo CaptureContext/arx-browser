@@ -51,28 +51,30 @@ extension ChromiumBrowserEngine {
 		}
 	}
 
-	/// This engine's ordinary tabs' focused fields (DEV-1487). The runtime has one handler, so the
-	/// latest stream wins; ending it stops the reports.
-	internal func autofillFieldEvents() -> AsyncStream<BrowserAutofillFieldEvent> {
-		guard runtime.supportsAutofillFieldReports else { return .finished }
+	/// The engine's sign-in asks for this engine's ordinary tabs (DEV-1487). The runtime has one
+	/// provider, so the latest stream wins; ending it stops the asks.
+	internal func signInEvents() -> AsyncStream<BrowserSignInEvent> {
+		guard runtime.supportsSignInProvider else { return .finished }
 
 		return .init { continuation in
-			runtime.observeAutofillFields { [weak self] page, field in
+			runtime.provideSignIn { [weak self] page, event in
 				guard
 					let self,
 					!page.isPrivate,
 					let tab = tabID(of: page)
 				else { return }
 
-				switch field {
-				case let .focused(bounds):
-					continuation.yield(.focused(tab, field: bounds))
-				case .blurred:
-					continuation.yield(.blurred(tab))
+				switch event {
+				case let .ask(request, site, field, typed):
+					continuation.yield(.ask(tab, request: request, site: site, field: field == .password ? .password : .username, typed: typed))
+				case let .focused(request, site):
+					continuation.yield(.focused(tab, request: request, site: site))
+				case let .picked(request, row):
+					continuation.yield(.picked(tab, request: request, row: row))
 				}
 			}
 			continuation.onTermination = { [runtime] _ in
-				Task { @MainActor in runtime.observeAutofillFields(nil) }
+				Task { @MainActor in runtime.provideSignIn(nil) }
 			}
 		}
 	}
@@ -109,6 +111,7 @@ extension ChromiumBrowserEngine {
 		case .managePasswords: .manage(.passwords)
 		case .manageAddresses: .manage(.addresses)
 		case .manageCards: .manage(.cards)
+		case .applePassword: .applePassword
 		}
 	}
 

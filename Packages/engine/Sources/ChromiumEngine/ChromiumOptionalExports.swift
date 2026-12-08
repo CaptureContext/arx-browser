@@ -144,8 +144,8 @@ internal struct ChromiumOptionalExports {
 	/// The window ahead of the engine.
 	internal var setBeforeProfilesHandler: ChromiumSetBeforeProfilesHandlerFunction?
 
-	/// DEV-1487.
-	internal var setAutofillFieldHandler: ChromiumSetAutofillFieldHandlerFunction?
+	/// DEV-1487 (an experiment on its own branch).
+	internal var signInProvider: ChromiumSignInProviderFunctions?
 
 	internal init(
 		contentBlocking: ChromiumContentBlockingFunction? = nil,
@@ -178,7 +178,7 @@ internal struct ChromiumOptionalExports {
 		followsAllShortcutKeys: ChromiumFollowsAllShortcutKeysFunction? = nil,
 		pagelessPopups: ChromiumPagelessPopupFunctions? = nil,
 		setBeforeProfilesHandler: ChromiumSetBeforeProfilesHandlerFunction? = nil,
-		setAutofillFieldHandler: ChromiumSetAutofillFieldHandlerFunction? = nil
+		signInProvider: ChromiumSignInProviderFunctions? = nil
 	) {
 		self.contentBlocking = contentBlocking
 		self.linkExtensionItems = linkExtensionItems
@@ -210,7 +210,7 @@ internal struct ChromiumOptionalExports {
 		self.followsAllShortcutKeys = followsAllShortcutKeys
 		self.pagelessPopups = pagelessPopups
 		self.setBeforeProfilesHandler = setBeforeProfilesHandler
-		self.setAutofillFieldHandler = setAutofillFieldHandler
+		self.signInProvider = signInProvider
 	}
 }
 
@@ -272,8 +272,7 @@ extension ChromiumFramework {
 			pagelessPopups: ChromiumPagelessPopupFunctions.load(handle),
 			setBeforeProfilesHandler: dlsym(handle, ChromiumSetBeforeProfilesHandlerSymbol)
 				.map { unsafeBitCast($0, to: ChromiumSetBeforeProfilesHandlerFunction.self) },
-			setAutofillFieldHandler: dlsym(handle, ChromiumSetAutofillFieldHandlerSymbol)
-				.map { unsafeBitCast($0, to: ChromiumSetAutofillFieldHandlerFunction.self) }
+			signInProvider: ChromiumSignInProviderFunctions.load(handle)
 		)
 	}
 }
