@@ -323,7 +323,8 @@ internal final class ApplePasswordsAutofill {
 
 	/// Puts the account into the focused field's form, as typing would: the page's own listeners see
 	/// `input` and `change`. Runs in the app's translation world, apart from the page's scripts, and
-	/// returns only whether it filled. It checks the host again inside the page.
+	/// returns only whether it filled. It checks the host again inside the page. The engine runs it
+	/// as the body of an async function, so it returns its value.
 	internal static func fillScript(
 		host: String,
 		username: String,
@@ -334,7 +335,7 @@ internal final class ApplePasswordsAutofill {
 			return String(decoding: data, as: UTF8.self)
 		}
 		return """
-		(() => {
+		return (() => {
 		  if (location.hostname !== \(literal(host))) return false;
 		  const set = (input, value) => {
 		    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value);
@@ -407,9 +408,11 @@ internal final class ApplePasswordsAutofill {
 
 	/// Reads the focused element in the translation world: a password field, or a text field in a
 	/// form with a visible password field or marked as a user name. Never a password's value. A
-	/// field for a new password isn't a login field.
+	/// field for a new password isn't a login field. The engine runs it as the body of an async
+	/// function (`WrapDeveloperScript`), so it returns its value: a bare expression came back
+	/// undefined and no field ever showed rows.
 	internal static let probeScript: String = #"""
-	(() => {
+	return (() => {
 	  let active = document.activeElement;
 	  while (active && active.shadowRoot && active.shadowRoot.activeElement) active = active.shadowRoot.activeElement;
 	  if (!(active instanceof HTMLInputElement) || active.disabled || active.readOnly) return null;

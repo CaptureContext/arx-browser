@@ -4,6 +4,7 @@ import BrowserEngineClient
 import _ComposableArchitecture
 import CoreGraphics
 import Foundation
+import JavaScriptCore
 import SettingsFeature
 import Testing
 
@@ -101,6 +102,55 @@ internal struct ApplePasswordsAutofillTests {
 		}
 		#expect(unsupported == nil)
 		#expect(otherTries == 1)
+	}
+
+	/// A page like Google's sign-in: an email field marked `username webauthn` with focus, and a
+	/// password field later in the form.
+	private static let googleLikePage: String = #"""
+	class Event { constructor(type) { this.type = type; } }
+	class HTMLInputElement {
+	  constructor(type, autocomplete) {
+	    this.type = type; this.autocomplete = autocomplete; this.disabled = false; this.readOnly = false;
+	    this.form = null; this.shadowRoot = null; this.events = []; this._value = "";
+	  }
+	  get value() { return this._value; }
+	  set value(value) { this._value = value; }
+	  getAttribute(name) { return name === "type" ? this.type : name === "autocomplete" ? this.autocomplete : null; }
+	  getBoundingClientRect() { return { x: 10, y: 20, width: 200, height: 30 }; }
+	  getClientRects() { return [1]; }
+	  dispatchEvent(event) { this.events.push(event.type); }
+	}
+	var email = new HTMLInputElement("email", "username webauthn");
+	var password = new HTMLInputElement("password", "current-password");
+	var document = { activeElement: email, querySelectorAll: (selector) => selector === "input[type=password]" ? [password] : [email, password] };
+	var window = { devicePixelRatio: 2 };
+	var location = { hostname: "accounts.example.com" };
+	var getComputedStyle = () => ({ direction: "ltr" });
+	"""#
+
+	/// Runs `script` as the engine does: the body of a function, whose value comes back as JSON.
+	private static func run(_ script: String, in context: JSContext) -> String? {
+		let value: JSValue? = context.evaluateScript("JSON.stringify((function() {\n\(script)\n})())")
+		guard let value, !value.isUndefined, !value.isNull else { return nil }
+		return value.toString()
+	}
+
+	@Test
+	internal func theScriptsReturnTheirValueAsTheEnginesFunctionBodies() throws {
+		let context: JSContext = try #require(JSContext())
+		context.evaluateScript(Self.googleLikePage)
+
+		// The probe finds the focused email field.
+		let json: String = try #require(Self.run(ApplePasswordsAutofill.probeScript, in: context))
+		let field = try #require(ApplePasswordsAutofill.loginField(json: json, backingScale: 2))
+		#expect(!field.isPassword)
+		#expect(field.bounds == CGRect(x: 10, y: 20, width: 200, height: 30))
+
+		// The fill puts the account into both fields and says it did.
+		let fill: String = ApplePasswordsAutofill.fillScript(host: "accounts.example.com", username: "ada", password: "secret")
+		#expect(Self.run(fill, in: context) == "true")
+		#expect(context.evaluateScript("email.value + '|' + password.value")?.toString() == "ada|secret")
+		#expect(context.evaluateScript("email.events.join(',')")?.toString() == "input,change")
 	}
 
 	@Test
