@@ -16,7 +16,8 @@ import _ComposableArchitecture
 /// Delete from iCloud isn't offered: "Stop syncing this Mac" replaces it (DEV-979), and under each
 /// category Settings lists the Macs syncing it, from the device directory. Turning Profiles and
 /// spaces or Tab Archive off is a leave (DEV-1148); turning Preferences or History off still pauses
-/// it.
+/// it. Its iCloud Data page (DEV-1484) lists what Arx keeps in iCloud, deletes it by hand from every
+/// Mac, and removes a Mac that's gone.
 @Reducer
 public struct ICloudSyncSettingsFeature {
 	@ObservableState
@@ -40,6 +41,22 @@ public struct ICloudSyncSettingsFeature {
 
 		/// The matches of ``WorkspaceSyncStatus/mergePreview`` the person keeps separate (DEV-1216).
 		public var keepingSeparate: Set<UUID> = []
+
+		/// iCloud Data (DEV-1484): what Arx keeps in iCloud, read when the page opens and after each
+		/// change; `nil` until then.
+		public var inventory: ICloudInventory?
+
+		/// The profiles and spaces picked for Delete from iCloud.
+		public var selection: Set<UUID> = []
+
+		/// Delete from iCloud waits for the person's confirmation, for these items.
+		public var confirmingDeletion: Set<UUID>?
+
+		/// A Delete from iCloud is running.
+		public var isDeleting: Bool = false
+
+		/// Removing this Mac from the device directory waits for the person's confirmation.
+		public var confirmingDeviceRemoval: UUID?
 
 		public init(
 			isAvailable: Bool = false,
@@ -83,11 +100,23 @@ public struct ICloudSyncSettingsFeature {
 			case setKeepingSeparate(UUID, Bool)
 			case confirmMerge
 			case cancelMerge
+
+			/// iCloud Data (DEV-1484).
+			case iCloudDataAppeared
+			case setSelected(UUID, Bool)
+			case deleteFromICloud(Set<UUID>)
+			case confirmDeleteFromICloud
+			case cancelDeleteFromICloud
+			case removeDevice(UUID)
+			case confirmRemoveDevice
+			case cancelRemoveDevice
 		}
 
 		@CasePathable
 		public enum Event: Sendable {
 			case statusChanged(WorkspaceSyncStatus)
+			case inventoryLoaded(ICloudInventory?)
+			case deletedFromICloud([UUID])
 		}
 
 		@CasePathable
@@ -122,7 +151,94 @@ public struct ICloudSyncSettingsFeature {
 				state.keepingSeparate = []
 			}
 			state.status = status
+
+			// What's in iCloud changes with sync: an open iCloud Data page reads it again.
+			guard state.inventory != nil else { return .none }
+
+			return loadInventory()
+		}
+
+		Pullback(\.ui.iCloudDataAppeared) { state in
+			guard state.isAvailable else { return .none }
+
+			return loadInventory()
+		}
+
+		Pullback(\.event.inventoryLoaded) { state, inventory in
+			state.inventory = inventory
+			let ids: Set<UUID> = Set(inventory?.items.map(\.id) ?? [])
+			state.selection.formIntersection(ids)
 			return .none
+		}
+
+		Pullback(\.ui.setSelected) { state, value in
+			let (id, isSelected) = value
+			if isSelected {
+				state.selection.insert(id)
+			} else {
+				state.selection.remove(id)
+			}
+			return .none
+		}
+
+		Pullback(\.ui.deleteFromICloud) { state, ids in
+			guard
+				!ids.isEmpty,
+				!state.isDeleting,
+				let inventory = state.inventory,
+				!inventory.leavesThisMacEmpty(deleting: ids)
+			else { return .none }
+
+			state.confirmingDeletion = ids
+			return .none
+		}
+
+		Pullback(\.ui.cancelDeleteFromICloud) { state in
+			state.confirmingDeletion = nil
+			return .none
+		}
+
+		Pullback(\.ui.confirmDeleteFromICloud) { state in
+			guard let ids = state.confirmingDeletion, !state.isDeleting else { return .none }
+
+			state.confirmingDeletion = nil
+			state.isDeleting = true
+			return .run { [sync] send in
+				await send(.event(.deletedFromICloud(await sync.deleteFromICloud(ids))))
+			}
+		}
+
+		Pullback(\.event.deletedFromICloud) { state, deleted in
+			state.isDeleting = false
+			state.selection.subtract(deleted)
+			return loadInventory()
+		}
+
+		Pullback(\.ui.removeDevice) { state, id in
+			guard
+				state.isAvailable,
+				let device = state.status.devices.first(where: { $0.id == id }),
+				!device.isThisMac,
+				device.stoppedAt == nil
+			else { return .none }
+
+			state.confirmingDeviceRemoval = id
+			return .none
+		}
+
+		Pullback(\.ui.cancelRemoveDevice) { state in
+			state.confirmingDeviceRemoval = nil
+			return .none
+		}
+
+		Pullback(\.ui.confirmRemoveDevice) { state in
+			guard let id = state.confirmingDeviceRemoval else { return .none }
+
+			state.confirmingDeviceRemoval = nil
+			return .run { [sync] send in
+				await sync.removeDevice(id)
+				await send(.event(.inventoryLoaded(await sync.iCloudInventory())))
+			}
 		}
 
 		Pullback(\.ui.previewProfileMerge) { state, profileIDs in
@@ -276,7 +392,15 @@ public struct ICloudSyncSettingsFeature {
 		}
 	}
 
+	private func loadInventory() -> Effect<Action> {
+		.run { [sync] send in
+			await send(.event(.inventoryLoaded(await sync.iCloudInventory())))
+		}
+		.cancellable(id: Cancellation.inventory, cancelInFlight: true)
+	}
+
 	private enum Cancellation: Hashable {
 		case status
+		case inventory
 	}
 }

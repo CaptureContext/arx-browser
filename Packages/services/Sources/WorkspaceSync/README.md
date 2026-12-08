@@ -54,6 +54,12 @@ Turning sync on for a Mac that already has its own workspace merges what belongs
 
 Preferences don't take part yet: they merge per column as before (DEV-1219). History that another Mac mirrors after a merge (DEV-1217) and downloads through a second merge (DEV-1218) are follow-ups too.
 
+## iCloud Data (DEV-1484)
+
+`ICloudInventory` is what Settings › Sync › iCloud Data lists: every profile and space in this Mac's copy of the organization zone, with the Macs that keep each (those that sync Profiles and spaces and didn't delete it), each Mac's last use of it or anything in it (`usage`), every Mac's `deletion` of it, whether it looks abandoned (`WorkspaceMerge.isAbandoned`, DEV-1483) and whether this Mac shows it. `WorkspaceSync.iCloudInventory()` reads it.
+
+`deleteFromICloud(items:)` is the forced deletion: it doesn't wait for "sync deletions after". `ICloudInventory.deleteFromICloud` writes a `deletion` row for every Mac the device directory or the synced device rows have ever named, those that left or stopped included, as if each had removed the item from iCloud. Then it deletes the item, which takes what's in it, and its use. The deletion rows stay as tombstones: a Mac that rejoins with the item in its kept rows (DEV-1148) finds its own deletion of it, so `KeptRows.restore` doesn't bring it back, and if its record comes back anyway, that Mac hides it. Nothing is deleted when it would leave this Mac no space to show. `removeDevice(_:)` writes `stoppedAt` into another Mac's directory row, so it no longer counts among the Macs that must all delete an item. If that Mac still syncs, its next write of its own row lists it again. No schema change.
+
 ## What SQLiteData 1.13 can't do
 
 - **Keep other Macs' rows when a zone is deleted.** A Mac that sees a zone deleted deletes every row it got from it, with no delegate hook. `deleteFromICloud` keeps this Mac's rows by resetting its own engine state (`resetEngineState`, which depends on the `sqlitedata_icloud` metadatabase layout), but other Macs lose theirs, so Settings doesn't offer it (ADR 0001, decision 1).

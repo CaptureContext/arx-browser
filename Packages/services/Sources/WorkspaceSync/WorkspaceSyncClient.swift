@@ -69,6 +69,15 @@ public struct WorkspaceSyncClient: Sendable {
 	/// Keep on a profile or space marked for deletion, with everything in it (DEV-1336).
 	public var keep: @Sendable (_ ids: Set<UUID>) async -> Void
 
+	/// What Arx keeps in iCloud of Profiles and spaces (DEV-1484), or `nil` when it can't be read.
+	public var iCloudInventory: @Sendable () async -> ICloudInventory?
+
+	/// Deletes profiles and spaces from iCloud now, from every Mac (DEV-1484); returns those deleted.
+	public var deleteFromICloud: @Sendable (_ ids: Set<UUID>) async -> [UUID]
+
+	/// Removes a Mac that's gone from the device directory (DEV-1484).
+	public var removeDevice: @Sendable (_ id: UUID) async -> Void
+
 	public init(
 		isAvailable: @escaping @Sendable () -> Bool,
 		statusUpdates: @escaping @Sendable () async -> AsyncStream<WorkspaceSyncStatus>,
@@ -90,7 +99,10 @@ public struct WorkspaceSyncClient: Sendable {
 		previewProfileMerge: @escaping @Sendable (_ profileIDs: [UUID]) async -> Void = { _ in },
 		confirmMerge: @escaping @Sendable (_ keepingSeparate: Set<UUID>) async -> Void = { _ in },
 		cancelMerge: @escaping @Sendable () async -> Void = {},
-		keep: @escaping @Sendable (_ ids: Set<UUID>) async -> Void = { _ in }
+		keep: @escaping @Sendable (_ ids: Set<UUID>) async -> Void = { _ in },
+		iCloudInventory: @escaping @Sendable () async -> ICloudInventory? = { nil },
+		deleteFromICloud: @escaping @Sendable (_ ids: Set<UUID>) async -> [UUID] = { _ in [] },
+		removeDevice: @escaping @Sendable (_ id: UUID) async -> Void = { _ in }
 	) {
 		self.isAvailable = isAvailable
 		self.statusUpdates = statusUpdates
@@ -111,6 +123,9 @@ public struct WorkspaceSyncClient: Sendable {
 		self.confirmMerge = confirmMerge
 		self.cancelMerge = cancelMerge
 		self.keep = keep
+		self.iCloudInventory = iCloudInventory
+		self.deleteFromICloud = deleteFromICloud
+		self.removeDevice = removeDevice
 	}
 
 	/// No iCloud sync this run: the flag is off, or this is a test or preview.
@@ -145,7 +160,10 @@ public struct WorkspaceSyncClient: Sendable {
 			previewProfileMerge: { await sync.previewProfileMerge($0) },
 			confirmMerge: { await sync.confirmMerge(keepingSeparate: $0) },
 			cancelMerge: { await sync.cancelMerge() },
-			keep: { await sync.keep($0) }
+			keep: { await sync.keep($0) },
+			iCloudInventory: { await sync.iCloudInventory() },
+			deleteFromICloud: { await sync.deleteFromICloud(items: $0) },
+			removeDevice: { await sync.removeDevice($0) }
 		)
 	}
 }
