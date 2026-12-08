@@ -244,7 +244,7 @@ class MainTests(unittest.TestCase):
         names = [entry[0] for entry in self.steps.mock_calls]
         self.assertEqual(names, ["signer", "build", "sign", "check", "replace"])
         self.assertFalse(self.steps.signer.call_args.args[0].development_identity)
-        self.steps.build.assert_called_once_with(bump=False, destination=install.STAGING)
+        self.steps.build.assert_called_once_with(bump=False, destination=install.STAGING, experiment=False)
         self.steps.replace.assert_called_once_with(install.STAGING, self.installed, requested_open=True)
 
     def test_update_replaces_an_installed_app(self):
@@ -308,3 +308,69 @@ class SymbolTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ApplePasswordsExperimentTests(unittest.TestCase):
+    """DEV-1487: --apw-exp sets the manifests' switch for an install only; a release refuses it."""
+
+    def build(self, experiment, environment):
+        seen = {}
+
+        def fake_build_app(**options):
+            seen["switch"] = release.os.environ.get(release.APPLE_PASSWORDS_EXPERIMENT)
+            seen["derived_data"] = options["derived_data"]
+            return Path("/nonexistent/Arx.app")
+
+        with patch.dict(release.os.environ, environment, clear=False), \
+                patch.object(release.build_app, "main", side_effect=fake_build_app), \
+                patch.object(release, "stage"), patch.object(release, "keep_dsym"), \
+                patch.object(release, "report_size"), \
+                patch.object(release.versioning, "build_number", return_value="1"), \
+                patch.object(release.versioning, "marketing_version", return_value="0.5.0"):
+            release.build(bump=False, destination=Path("/nonexistent/staged.app"), experiment=experiment)
+        return seen
+
+    def test_the_flag_is_parsed_with_no_timestamp(self):
+        options = install.parser("install").parse_args(["--no-timestamp", "--apw-exp"])
+        self.assertTrue(options.apw_exp)
+        self.assertTrue(options.no_timestamp)
+        self.assertFalse(install.parser("update").parse_args([]).apw_exp)
+
+    def test_an_experiment_build_sets_the_switch_and_its_own_derived_data(self):
+        seen = self.build(True, {})
+        self.assertEqual(seen["switch"], "1")
+        self.assertEqual(seen["derived_data"], release.EXPERIMENT_DERIVED_DATA)
+
+    def test_an_experiment_build_leaves_the_resolved_files_as_committed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            resolved = root / "Packages/features/Package.resolved"
+            resolved.parent.mkdir(parents=True)
+            resolved.write_text('{"originHash" : "committed"}')
+
+            def rewrite(**_):
+                resolved.write_text('{"originHash" : "experiment"}')
+                return Path("/nonexistent/Arx.app")
+
+            with patch.object(release, "ROOT", root), patch.dict(release.os.environ, {}), \
+                    patch.object(release.build_app, "main", side_effect=rewrite), \
+                    patch.object(release, "stage"), patch.object(release, "keep_dsym"), \
+                    patch.object(release, "report_size"), \
+                    patch.object(release.versioning, "build_number", return_value="1"), \
+                    patch.object(release.versioning, "marketing_version", return_value="0.5.0"):
+                release.build(bump=False, destination=root / "staged.app", experiment=True)
+            self.assertEqual(resolved.read_text(), '{"originHash" : "committed"}')
+
+    def test_any_other_build_clears_a_switch_left_in_the_environment(self):
+        seen = self.build(False, {release.APPLE_PASSWORDS_EXPERIMENT: "1"})
+        self.assertIsNone(seen["switch"])
+        self.assertEqual(seen["derived_data"], release.DERIVED_DATA)
+
+    def test_a_release_refuses_the_switch(self):
+        with self.assertRaisesRegex(ValueError, "never builds the Apple Passwords experiment"):
+            release.refuse_experiment({release.APPLE_PASSWORDS_EXPERIMENT: "1"})
+        release.refuse_experiment({})
+        release.refuse_experiment({release.APPLE_PASSWORDS_EXPERIMENT: "0"})
+        with patch.dict(release.os.environ, {release.APPLE_PASSWORDS_EXPERIMENT: "1"}), \
+                self.assertRaisesRegex(ValueError, "never builds"):
+            release.main([])
