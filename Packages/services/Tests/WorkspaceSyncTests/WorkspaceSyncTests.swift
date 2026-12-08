@@ -355,7 +355,7 @@ struct WorkspaceSyncTests {
 	}
 
 	@Test
-	func aJoiningMacEmptiesItsUntouchedStarterProfileAtItsFirstMerge() async throws {
+	func aJoiningMacsUntouchedStarterProfileGivesWayAtItsFirstMerge() async throws {
 		let cloud: TestCloud = .init()
 		let a: TestMac = try .init(cloud: cloud)
 		let b: TestMac = try .init(cloud: cloud)
@@ -375,26 +375,20 @@ struct WorkspaceSyncTests {
 		await a.sync.setEnabled(true)
 		try await a.send()
 
+		// B's copy is abandoned (DEV-1483): it merges into A's before anything uploads, so there's no
+		// copy left for B to offer removing (DEV-989).
 		await b.sync.setEnabled(true)
-
-		// B's copy loses its space and stays, for B to offer removing it with its data (DEV-989).
-		#expect(try Set(OrganizationRows(b.organization).profiles.map(\.id)) == [UUID(4), UUID(5)])
+		#expect(try Set(OrganizationRows(b.organization).profiles.map(\.id)) == [UUID(4)])
 		#expect(try OrganizationRows(b.organization).spaces.map(\.id) == [UUID(40)])
 		try await converge(a, b)
 		#expect(try OrganizationRows(a.organization) == OrganizationRows(b.organization))
-		#expect(try OrganizationRows(a.organization).spaces.map(\.id) == [UUID(40)])
-		#expect(await b.sync.currentSettings.starterProfileIDs.isEmpty)
-		#expect(await b.sync.duplicateStarterProfiles() == [UUID(5)])
-		#expect(await a.sync.duplicateStarterProfiles().isEmpty)
-
-		// Offered once, it isn't listed again, even after a relaunch.
-		await b.sync.forgetDuplicateStarterProfile(UUID(5))
+		#expect(try OrganizationRows(a.organization).profiles.map(\.id) == [UUID(4)])
 		#expect(await b.sync.duplicateStarterProfiles().isEmpty)
-		#expect(await b.sync.currentSettings.duplicateStarterProfileIDs.isEmpty)
+		#expect(await a.sync.duplicateStarterProfiles().isEmpty)
 	}
 
 	@Test
-	func aJoiningMacWithTheLowerIDStillEmptiesItsOwnStarterProfile() async throws {
+	func aJoiningMacWithTheLowerIDStillGivesWayToICloudsStarterProfile() async throws {
 		let cloud: TestCloud = .init()
 		let a: TestMac = try .init(cloud: cloud)
 		let b: TestMac = try .init(cloud: cloud)
@@ -418,8 +412,9 @@ struct WorkspaceSyncTests {
 		await b.sync.setEnabled(true)
 		try await converge(a, b)
 		#expect(try OrganizationRows(a.organization) == OrganizationRows(b.organization))
+		#expect(try OrganizationRows(a.organization).profiles.map(\.id) == [UUID(5)])
 		#expect(try OrganizationRows(a.organization).spaces.map(\.id) == [UUID(50)])
-		#expect(await b.sync.duplicateStarterProfiles() == [UUID(4)])
+		#expect(await b.sync.duplicateStarterProfiles().isEmpty)
 	}
 
 	@Test

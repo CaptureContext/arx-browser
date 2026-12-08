@@ -15,11 +15,25 @@ extension WorkspaceMerge {
 	/// website data stays: each kept profile becomes this Mac's alias for its storage
 	/// (``ProfileStorageRecord``). Run with synced deletions allowed: the merged rows never reached
 	/// iCloud, so deleting them sends nothing.
+	///
+	/// iCloud's abandoned profiles the matching leaves out (``Matching/hiddenProfiles``) are hidden here
+	/// with a deletion from this Mac only, uploaded with the rest (DEV-1483).
 	public static func applyJoining(
 		_ matching: Matching,
 		cloud: Snapshot,
+		now: Date = .init(),
 		_ db: Database
 	) throws {
+		if !matching.hiddenProfiles.isEmpty {
+			_ = try LocalDeletion.hide(
+				[(ProfileRecord.tableName, matching.hiddenProfiles.sorted { $0.uuidString < $1.uuidString })],
+				deviceID: LocalDeletion.deviceID(db),
+				now: now,
+				keepsElsewhere: true,
+				db
+			)
+		}
+
 		// iCloud's copies, parents first.
 		let keptProfiles: Set<UUID> = Set(matching.profiles.values)
 		for profile in cloud.profiles where try keptProfiles.contains(profile.id) && !exists(ProfileRecord.tableName, profile.id, db) {

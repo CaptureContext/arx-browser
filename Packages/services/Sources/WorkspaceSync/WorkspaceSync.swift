@@ -1456,7 +1456,6 @@ public actor WorkspaceSync {
 	/// iCloud's, goes ahead without asking.
 	private func joinMergeAllowsStart() async -> Bool {
 		guard
-			mergesWhenJoining,
 			settings.isOn(.organization),
 			!settings.startedCategories.contains(.organization),
 			!deletingCategories.contains(.organization),
@@ -1503,7 +1502,8 @@ public actor WorkspaceSync {
 			local: local,
 			cloud: cloudSnapshot,
 			macName: deviceName(),
-			keepingSeparate: keepingSeparate
+			keepingSeparate: keepingSeparate,
+			mergesOnlyAbandoned: !mergesWhenJoining
 		)
 		return (matching, cloudSnapshot)
 	}
@@ -1533,7 +1533,6 @@ public actor WorkspaceSync {
 	/// again instead. `false` when the organization mustn't start now.
 	private func applyJoinMerge() async throws -> Bool {
 		guard
-			mergesWhenJoining,
 			let decision = joinDecision,
 			let writer = writers[.organization]
 		else { return true }
@@ -1552,13 +1551,20 @@ public actor WorkspaceSync {
 		else { return false }
 
 		let macName: String = deviceName()
+		let onlyAbandoned: Bool = !mergesWhenJoining
+		let joinedAt: Date = now()
 		let approval: (plan: WorkspaceMerge.Plan, wasShown: Bool)? = joinApproval
 		let outcome: JoinOutcome = try await writer.writeAllowingSyncedDeletions { db in
 			guard !cloudSnapshot.profiles.isEmpty else { return .nothing }
 
 			// This Mac's rows as they are in this transaction: a save since the preview is merged too.
 			let local: WorkspaceMerge.Snapshot = try .init(db)
-			let shown: WorkspaceMerge.Plan = WorkspaceMerge.match(local: local, cloud: cloudSnapshot, macName: macName).plan
+			let shown: WorkspaceMerge.Plan = WorkspaceMerge.match(
+				local: local,
+				cloud: cloudSnapshot,
+				macName: macName,
+				mergesOnlyAbandoned: onlyAbandoned
+			).plan
 			let isApproved: Bool = switch approval {
 			case let (plan, true)?: shown == plan
 			case (_, false)?: !shown.needsReview
@@ -1570,11 +1576,12 @@ public actor WorkspaceSync {
 				local: local,
 				cloud: cloudSnapshot,
 				macName: macName,
-				keepingSeparate: decision
+				keepingSeparate: decision,
+				mergesOnlyAbandoned: onlyAbandoned
 			)
-			guard !matching.plan.isEmpty else { return .nothing }
+			guard !matching.isEmpty else { return .nothing }
 
-			try WorkspaceMerge.applyJoining(matching, cloud: cloudSnapshot, db)
+			try WorkspaceMerge.applyJoining(matching, cloud: cloudSnapshot, now: joinedAt, db)
 			return .applied(matching)
 		}
 		switch outcome {

@@ -267,11 +267,14 @@ extension LocalDeletion {
 
 	/// Hides each of `removed` here with a deletion row instead of deleting it.
 	///
+	/// - Parameters:
+	///   - keepsElsewhere: a deletion from this Mac only (DEV-1336), which asks no other Mac to remove it.
 	/// - Returns: how many deletion rows were written.
 	public static func hide(
 		_ removed: [(table: String, ids: [UUID])],
 		deviceID: UUID,
 		now: Date,
+		keepsElsewhere: Bool = false,
 		_ db: Database
 	) throws -> Int {
 		let itemIDs: [UUID] = removed.flatMap(\.ids)
@@ -288,7 +291,8 @@ extension LocalDeletion {
 					itemID: id,
 					itemTable: table,
 					deviceID: deviceID,
-					deletedAt: now.timeIntervalSince1970
+					deletedAt: now.timeIntervalSince1970,
+					keepsElsewhere: keepsElsewhere
 				)
 			}
 		}
