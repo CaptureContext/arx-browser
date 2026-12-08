@@ -282,7 +282,7 @@ public struct FavoriteTile: View {
 
 		// A tile's menu leaves out what a Favorite doesn't have.
 		case .mute, .volume, .keepAgentTab, .addSplit, .duplicate, .addToNewGroup, .moveToWindow,
-			.closeOthers, .closeBelow, .pin, .archive:
+			.closeOthers, .closeBelow, .pin, .archive, .addToFavorites:
 			EmptyView()
 		}
 	}

@@ -372,6 +372,55 @@ internal struct FavoritesTests {
 		)
 	}
 
+	/// With no favorites, and the empty Favorites card hidden or not, Add to Favorites from the menu
+	/// bar, the command bar or a tab's menu puts the tab in its profile's Favorites, from either
+	/// space of the profile, and the grid comes back with it (DEV-1481).
+	@Test(arguments: [0, 1])
+	internal func addToFavoritesWorksWithNoFavorites(_ spaceIndex: Int) async throws {
+		var organization = IntegrationFeatureTests().fixture()
+		let tab = organization.tabs[0]
+		organization.spaces[0].unpinnedTabs.removeAll { $0 == tab.id }
+		organization.spaces[spaceIndex].unpinnedTabs.append(tab.id)
+		organization.spaces[spaceIndex].selectedTabID = tab.id
+		let hasFavorites = organization.profiles.contains { !$0.favorites.isEmpty }
+		#expect(!hasFavorites)
+
+		var main = MainFeature.State(organization: organization, spaceID: organization.spaces[spaceIndex].id)
+		main.sidebar.select(tab.id)
+		main.viewer.item.tab = tab
+		let paneID = main.viewer.activePaneID
+		let enabled = try #require(main.commandContext(in: paneID))
+		#expect(BrowserCommand.addToFavorites.isEnabled(in: enabled))
+
+		let store = TestStore(initialState: main) { MainFeature() } withDependencies: {
+			$0.uuid = .incrementing
+		}
+		store.exhaustivity = .off(showSkippedAssertions: false)
+		await store.send(.panes(.ui(.paneCommand(.addToFavorites, paneID))))
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+
+		expectNoDifference(store.state.sidebar.organization.profiles[0].favorites, [tab.id])
+		expectNoDifference(store.state.sidebar.favorites.map(\.id), [.tab(tab.id.rawValue)])
+		#expect(!store.state.sidebar.organization.spaces.contains { $0.unpinnedTabs.contains(tab.id) })
+		#expect(store.state.sidebar.organization.tabs[id: tab.id]?.savedDestination != nil)
+
+		// Already a favorite: the command has nothing to do.
+		let favorite = try #require(store.state.commandContext(in: paneID))
+		#expect(favorite.isFavorite)
+		#expect(!BrowserCommand.addToFavorites.isEnabled(in: favorite))
+	}
+
+	/// The menu bar lists Add to Favorites in the Tab menu, a command like Pin Tab (DEV-1481).
+	@Test
+	internal func addToFavoritesIsACommandTabsCanTake() {
+		#expect(BrowserCommand.allCases.contains(.addToFavorites))
+		#expect(!BrowserCommand.addToFavorites.title.isEmpty)
+		#expect(!BrowserCommand.addToFavorites.isEnabled(in: .init(host: .main)))
+		#expect(BrowserCommand.addToFavorites.isEnabled(in: .init(host: .main, hasTab: true, isSaved: true)))
+		#expect(!BrowserCommand.addToFavorites.isEnabled(in: .init(host: .little, hasTab: true)))
+	}
+
 	private func fixture() -> BrowserOrganization {
 		var organization = IntegrationFeatureTests().fixture()
 		var tab = organization.tabs[0]

@@ -54,6 +54,7 @@ extension BrowserCommand {
 		case .toggleSidebar: "sidebar.left"
 		case .duplicateTab: "plus.square.on.square"
 		case .pinTab: "pin"
+		case .addToFavorites: "star"
 		case .newSplit: "rectangle.split.2x1"
 		case .focusOtherPane: "rectangle.righthalf.inset.filled"
 		case .closePane: "xmark.rectangle"
@@ -144,6 +145,7 @@ extension BrowserCommand {
 		case .toggleSidebar: String.localized(.appUI.sidebar.toggle)
 		case .duplicateTab: String.localized(.appUI.menu.duplicateTab)
 		case .pinTab: String.localized(.appUI.menu.pinTab)
+		case .addToFavorites: String.localized(.appUI.menu.addToFavorites)
 		case .newSplit: String.localized(.appUI.split.newPane)
 		case .focusOtherPane: String.localized(.appUI.split.focusOther)
 		case .closePane: String.localized(.appUI.split.closePane)

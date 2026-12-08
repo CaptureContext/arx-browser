@@ -104,6 +104,7 @@ internal struct SidebarTabMenuSnapshotTests {
 			: String.localized(.appUI.sidebar.unpinTabs(1))
 		case .archive: return String.localized(.appUI.sidebar.archiveTabs(2))
 		case .removeFavorite: return String.localized(.appUI.sidebar.removeFavorite)
+		case .addToFavorites: return BrowserCommand.addToFavorites.title
 		}
 	}
 

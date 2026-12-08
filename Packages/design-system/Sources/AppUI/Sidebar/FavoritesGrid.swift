@@ -45,7 +45,8 @@ internal struct FavoritesGrid: View {
 	@SwiftUI.State
 	private var zoneFrame: CGRect
 
-	/// The empty drop zone's ×. It stays hidden until the window closes.
+	/// The empty drop zone's ×. It hides the hint at rest until the window closes, but a drag still
+	/// shows the zone to drop on (DEV-1481).
 	@SwiftUI.State
 	private var isZoneDismissed: Bool
 
@@ -254,8 +255,27 @@ internal struct FavoritesGrid: View {
 	/// starting and ending a drag doesn't move the rows under it (DEV-1230). While the last favorite
 	/// is picked up and still holds its cell, the grid shows that cell instead.
 	private var showsDropZone: Bool {
-		guard !isZoneDismissed, insertion == nil else { return false }
-		return staying.isEmpty
+		Self.showsDropZone(
+			isDismissed: isZoneDismissed,
+			isDragging: preview?.item != nil && preview?.session != droppedHere,
+			dragRefusesZone: dragRefusesZone,
+			holdsCell: insertion != nil,
+			isEmpty: staying.isEmpty
+		)
+	}
+
+	/// Hiding the card hides only the hint: with no favorites, a drag that Favorites can take still
+	/// shows the card to drop on, or nothing at the top of the sidebar would take a new favorite
+	/// (DEV-1481). A folder's drag, which Favorites refuse, leaves a hidden card hidden.
+	internal static func showsDropZone(
+		isDismissed: Bool,
+		isDragging: Bool,
+		dragRefusesZone: Bool,
+		holdsCell: Bool,
+		isEmpty: Bool
+	) -> Bool {
+		guard !holdsCell, isEmpty else { return false }
+		return !isDismissed || isDragging && !dragRefusesZone
 	}
 
 	/// Folders can't be favorites, so the card stays as it is under one.

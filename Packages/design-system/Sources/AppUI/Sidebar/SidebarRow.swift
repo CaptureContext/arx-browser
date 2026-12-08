@@ -288,6 +288,10 @@ public struct SidebarRow: View {
 			Button(String.localized(.appUI.move.unpin)) { onAction(.move(item.id, .unpinnedRoot)) }
 				.disabled(!item.interactions.contains(.move))
 
+		case .addToFavorites:
+			Button(BrowserCommand.addToFavorites.title) { onAction(.move(item.id, .favoritesRoot)) }
+				.disabled(!item.interactions.contains(.move))
+
 		// A selection's and a Favorite's own items; a row's menu doesn't list them.
 		case .pin, .archive, .removeFavorite:
 			EmptyView()
@@ -412,7 +416,7 @@ public struct SidebarRow: View {
 
 		// One tab's own items; a selection's menu doesn't list them.
 		case .peek, .changeIcon, .rename, .updateSavedURL, .mute, .volume, .pictureInPicture, .badges,
-			.keepSiteLoaded, .keepAgentTab, .addSplit, .closeBelow, .removeFavorite:
+			.keepSiteLoaded, .keepAgentTab, .addSplit, .closeBelow, .removeFavorite, .addToFavorites:
 			EmptyView()
 		}
 	}

@@ -740,6 +740,7 @@ internal final class BrowserCommands: NSObject, NSMenuItemValidation {
 		let tab = submenu(String.localized(.appUI.menu.tab), in: root)
 		add(.newTab, to: tab)
 		add(.pinTab, to: tab)
+		add(.addToFavorites, to: tab)
 		add(.newFolder, to: tab)
 		add(.duplicateTab, to: tab)
 		add(.moveItems, to: tab)

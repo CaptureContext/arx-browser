@@ -306,6 +306,11 @@ internal struct SplitView {
 					guard let tab else { return .none }
 					return .send(.sidebar(.ui(.sidebar(.move(.tab(tab.id.rawValue), .savedRoot)))))
 
+				// Whether or not the empty Favorites card was hidden (DEV-1481).
+				case .addToFavorites:
+					guard let tab else { return .none }
+					return .send(.sidebar(.ui(.sidebar(.move(.tab(tab.id.rawValue), .favoritesRoot)))))
+
 				case .duplicateTab:
 					guard let tab else { return .none }
 					var copy = BrowserCore.Tab(

@@ -129,6 +129,9 @@ extension MainFeature.State {
 			host: .main,
 			hasTab: tab != nil,
 			isSaved: tab.flatMap { item in sidebar.organization.tabs[id: item.id] }?.savedDestination != nil,
+			isFavorite: tab.map { tab in
+				sidebar.organization.profiles.contains { $0.favorites.contains(tab.id) }
+			} ?? false,
 			isPrivate: isPrivate,
 			isBusy: isBusy,
 			isClosing: isClosing,
