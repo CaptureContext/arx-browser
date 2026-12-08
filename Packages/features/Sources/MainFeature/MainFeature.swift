@@ -1466,7 +1466,7 @@ public struct MainFeature {
 
 			let action: Action
 			switch command {
-			case .newTab, .address, .commandBar, .closeTab, .copyURL, .duplicateTab, .pinTab,
+			case .newTab, .address, .commandBar, .closeTab, .copyURL, .duplicateTab, .pinTab, .addToFavorites,
 				.archiveSelectedTabs, .findInPage, .findNext, .findPrevious, .goBack, .goForward,
 				.reload, .clearCacheAndReload, .reloadBypassingCache, .zoomIn, .zoomOut, .actualSize,
 				.developerTools, .inspectElement, .javaScriptConsole, .newSplit, .focusOtherPane, .closePane,

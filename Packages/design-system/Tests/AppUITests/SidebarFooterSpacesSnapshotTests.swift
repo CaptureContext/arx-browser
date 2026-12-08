@@ -42,6 +42,21 @@ internal struct SidebarFooterSpacesSnapshotTests {
 		}
 	}
 
+	/// DEV-1478: ten spaces as dots in the default sidebar at rest, the current space first, in
+	/// the middle and last, in light and dark. Every dot sits the same distance from the next, the
+	/// current space's included; only its strength marks it.
+	@Test(arguments: [0, 4, 9])
+	internal func dotsAtRestAreEvenlySpaced(selected: Int) throws {
+		for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+			try SidebarChromeSnapshot.write(
+				Self.footer(count: 10, selected: selected),
+				size: .init(width: 322, height: 64),
+				appearance: appearance,
+				name: "footer-10-spaces-at-rest-selected-\(selected + 1)"
+			)
+		}
+	}
+
 	private static func footer(
 		count: Int,
 		selected: Int

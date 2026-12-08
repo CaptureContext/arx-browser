@@ -21,20 +21,33 @@ internal struct SidebarTabMenuTests {
 				[.copy, .peek],
 				[.changeIcon, .rename, .mute, .volume, .pictureInPicture, .badges, .keepSiteLoaded, .keepAgentTab],
 				[.addSplit, .duplicate, .addToNewGroup, .moveTo, .moveToWindow],
-				[.close, .closeOthers, .closeBelow],
+				[.close, .closeOthers, .closeBelow, .addToFavorites],
 			]
 		)
 	}
 
+	/// A tab joins Favorites from its menu, the empty Favorites card hidden or not (DEV-1481);
+	/// a Favorite's own menu removes it instead.
 	@Test
-	internal func aPinnedTabsMenuEndsWithUnpin() {
+	internal func openAndPinnedTabsOfferAddToFavorites() {
+		let offers = { (kind: SidebarTabMenu.Kind) in
+			SidebarTabMenu.groups(for: kind, traits: Self.everything).joined().contains(.addToFavorites)
+		}
+		#expect(offers(.tab))
+		#expect(offers(.pinned))
+		#expect(!offers(.favorite))
+		#expect(!offers(.selection(.init(openTabCount: 2, savedTabCount: 1))))
+	}
+
+	@Test
+	internal func aPinnedTabsMenuUnpinsAndAddsToFavorites() {
 		expectNoDifference(
 			SidebarTabMenu.groups(for: .pinned, traits: Self.everything),
 			[
 				[.copy, .peek],
 				[.changeIcon, .rename, .updateSavedURL, .mute, .volume, .pictureInPicture, .badges, .keepSiteLoaded],
 				[.addSplit, .duplicate, .moveTo, .moveToWindow],
-				[.close, .closeOthers, .unpin],
+				[.close, .closeOthers, .unpin, .addToFavorites],
 			]
 		)
 	}

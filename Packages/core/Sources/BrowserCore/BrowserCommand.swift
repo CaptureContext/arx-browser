@@ -93,6 +93,10 @@ public enum BrowserCommand: String, Codable, CaseIterable, Sendable {
 	case mediaPictureInPicture
 	case duplicateTab
 	case pinTab
+
+	/// Add to Favorites (DEV-1481): the tab joins its profile's Favorites, whether or not the empty
+	/// Favorites card was hidden. No default shortcut.
+	case addToFavorites
 	case newSplit
 	case focusOtherPane
 	case closePane
@@ -433,6 +437,9 @@ public enum BrowserCommand: String, Codable, CaseIterable, Sendable {
 
 		case .pinTab: return context.host == .main && !context.isBusy && context.hasTab && !context.isSaved
 
+		case .addToFavorites:
+			return context.host == .main && !context.isBusy && context.hasTab && !context.isFavorite
+
 		case .developerTools, .inspectElement, .javaScriptConsole:
 			return context.developerModeEnabled && !context.isBusy && context.hasTab
 
@@ -520,6 +527,9 @@ public struct BrowserCommandContext: Equatable, Sendable {
 	public var host: Host
 	public var hasTab: Bool
 	public var isSaved: Bool
+
+	/// The tab is one of its profile's Favorites.
+	public var isFavorite: Bool
 	public var isPrivate: Bool
 	public var isBusy: Bool
 	public var isClosing: Bool
@@ -588,6 +598,7 @@ public struct BrowserCommandContext: Equatable, Sendable {
 		host: Host,
 		hasTab: Bool = false,
 		isSaved: Bool = false,
+		isFavorite: Bool = false,
 		isPrivate: Bool = false,
 		isBusy: Bool = false,
 		isClosing: Bool = false,
@@ -622,6 +633,7 @@ public struct BrowserCommandContext: Equatable, Sendable {
 		self.host = host
 		self.hasTab = hasTab
 		self.isSaved = isSaved
+		self.isFavorite = isFavorite
 		self.isPrivate = isPrivate
 		self.isBusy = isBusy
 		self.isClosing = isClosing

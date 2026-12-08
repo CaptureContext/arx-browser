@@ -69,6 +69,10 @@ public enum SidebarTabMenu {
 		case unpin
 		case archive
 		case removeFavorite
+
+		/// Add to Favorites (DEV-1481): open and pinned tabs, so a tab can join Favorites without a
+		/// drag, the empty Favorites card hidden or not.
+		case addToFavorites
 	}
 
 	/// What the tab has that some items need: a tab without sound has no Mute.
@@ -146,10 +150,10 @@ public enum SidebarTabMenu {
 			return items + [.moveTo, .moveToWindow]
 
 		case (.state, .tab):
-			return [.close, .closeOthers, .closeBelow]
+			return [.close, .closeOthers, .closeBelow, .addToFavorites]
 
 		case (.state, .pinned):
-			return [.close, .closeOthers, .unpin]
+			return [.close, .closeOthers, .unpin, .addToFavorites]
 
 		case (.state, .favorite):
 			return [.close, .unpin, .removeFavorite]
