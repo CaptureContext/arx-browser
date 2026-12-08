@@ -103,7 +103,7 @@ extension SettingsView {
 			String.localized(.appUI.settings.siteCount(store.webKitPages.sites.count))
 		case .agentClients:
 			agents.map { String.localized(.appUI.automation.clientCount($0.clientCount)) }
-		case .featureFlags, .acknowledgments, .agentClient:
+		case .featureFlags, .acknowledgments, .agentClient, .iCloudData:
 			nil
 		}
 	}
@@ -133,6 +133,7 @@ extension SettingsView {
 		case .acknowledgments: SettingsAcknowledgmentsView(store: store.scope(state: \.arx, action: \.arx))
 		case .agentClients: agents?.clients
 		case .agentClient: store.selectedAgentClientID.flatMap { agents?.client($0) }
+		case .iCloudData: ICloudDataSettingsView(store: store.scope(state: \.iCloudSync, action: \.iCloudSync))
 		}
 	}
 

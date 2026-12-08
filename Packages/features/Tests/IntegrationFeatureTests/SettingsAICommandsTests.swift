@@ -20,6 +20,7 @@ internal struct SettingsAICommandsTests {
 		.acknowledgments,
 		.agentClients,
 		.agentClient,
+		.iCloudData,
 	]
 
 	@Test

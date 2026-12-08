@@ -1456,7 +1456,6 @@ public actor WorkspaceSync {
 	/// iCloud's, goes ahead without asking.
 	private func joinMergeAllowsStart() async -> Bool {
 		guard
-			mergesWhenJoining,
 			settings.isOn(.organization),
 			!settings.startedCategories.contains(.organization),
 			!deletingCategories.contains(.organization),
@@ -1503,7 +1502,8 @@ public actor WorkspaceSync {
 			local: local,
 			cloud: cloudSnapshot,
 			macName: deviceName(),
-			keepingSeparate: keepingSeparate
+			keepingSeparate: keepingSeparate,
+			mergesOnlyAbandoned: !mergesWhenJoining
 		)
 		return (matching, cloudSnapshot)
 	}
@@ -1533,7 +1533,6 @@ public actor WorkspaceSync {
 	/// again instead. `false` when the organization mustn't start now.
 	private func applyJoinMerge() async throws -> Bool {
 		guard
-			mergesWhenJoining,
 			let decision = joinDecision,
 			let writer = writers[.organization]
 		else { return true }
@@ -1552,13 +1551,20 @@ public actor WorkspaceSync {
 		else { return false }
 
 		let macName: String = deviceName()
+		let onlyAbandoned: Bool = !mergesWhenJoining
+		let joinedAt: Date = now()
 		let approval: (plan: WorkspaceMerge.Plan, wasShown: Bool)? = joinApproval
 		let outcome: JoinOutcome = try await writer.writeAllowingSyncedDeletions { db in
 			guard !cloudSnapshot.profiles.isEmpty else { return .nothing }
 
 			// This Mac's rows as they are in this transaction: a save since the preview is merged too.
 			let local: WorkspaceMerge.Snapshot = try .init(db)
-			let shown: WorkspaceMerge.Plan = WorkspaceMerge.match(local: local, cloud: cloudSnapshot, macName: macName).plan
+			let shown: WorkspaceMerge.Plan = WorkspaceMerge.match(
+				local: local,
+				cloud: cloudSnapshot,
+				macName: macName,
+				mergesOnlyAbandoned: onlyAbandoned
+			).plan
 			let isApproved: Bool = switch approval {
 			case let (plan, true)?: shown == plan
 			case (_, false)?: !shown.needsReview
@@ -1570,11 +1576,12 @@ public actor WorkspaceSync {
 				local: local,
 				cloud: cloudSnapshot,
 				macName: macName,
-				keepingSeparate: decision
+				keepingSeparate: decision,
+				mergesOnlyAbandoned: onlyAbandoned
 			)
-			guard !matching.plan.isEmpty else { return .nothing }
+			guard !matching.isEmpty else { return .nothing }
 
-			try WorkspaceMerge.applyJoining(matching, cloud: cloudSnapshot, db)
+			try WorkspaceMerge.applyJoining(matching, cloud: cloudSnapshot, now: joinedAt, db)
 			return .applied(matching)
 		}
 		switch outcome {
@@ -3540,5 +3547,116 @@ extension WorkspaceSync {
 				lastUsedSpaceID: used.first(where: spaces.contains)
 			)
 		}
+	}
+}
+
+// MARK: - iCloud Data (DEV-1484)
+
+extension WorkspaceSync {
+	/// What Arx keeps in iCloud of Profiles and spaces, as this Mac's copy of it has it, or `nil`
+	/// when this run has no organization database.
+	public func iCloudInventory() async -> ICloudInventory? {
+		guard let writer = writers[.organization] else { return nil }
+
+		let devices: Set<UUID> = await inventoryDevices()
+		do {
+			return try await writer.read { db in try ICloudInventory.read(db, devices: devices) }
+		} catch {
+			logger.error("Couldn't read what's in iCloud: \(error.localizedDescription, privacy: .public)")
+			return nil
+		}
+	}
+
+	/// Deletes profiles and spaces from iCloud now, from every Mac (``ICloudInventory/deleteFromICloud(_:devices:now:_:)``),
+	/// through the organization's own connection, which its engine sends from. The app reloads its
+	/// workspace on the remote change this publishes.
+	/// Nothing is deleted when it would leave this Mac no space to show.
+	///
+	/// - Returns: the items deleted.
+	@discardableResult
+	public func deleteFromICloud(items ids: Set<UUID>) async -> [UUID] {
+		guard let writer = writers[.organization], !ids.isEmpty else { return [] }
+
+		let devices: Set<UUID> = await inventoryDevices()
+
+		// Every Mac ever known gets the deletion, those that left or stopped above all: they're the ones
+		// that may rejoin with the item in their kept rows.
+		let everyMac: Set<UUID> = await knownDevices()
+		let now: Date = now()
+		do {
+			let deleted: [UUID] = try await writer.writeAllowingSyncedDeletions { db in
+				// Arx always keeps a space to show.
+				guard !(try ICloudInventory.read(db, devices: devices).leavesThisMacEmpty(deleting: ids)) else { return [] }
+
+				return try ICloudInventory.deleteFromICloud(ids, devices: everyMac, now: now, db)
+			}
+			guard !deleted.isEmpty else { return [] }
+
+			for continuation in remoteChangeContinuations.values {
+				continuation.yield(.organization)
+			}
+			await refreshDeletionMarks()
+			publish()
+			return deleted
+		} catch {
+			logger.error("Couldn't delete from iCloud: \(error.localizedDescription, privacy: .public)")
+			return []
+		}
+	}
+
+	/// Removes a Mac that's gone from the device directory: its row says it stopped syncing, so it no
+	/// longer counts among the Macs that must all delete something. A Mac still in use writes its row
+	/// again the next time it syncs, and is back.
+	public func removeDevice(_ id: UUID) async {
+		guard
+			let directory,
+			let row = devices.first(where: { $0.id == id }),
+			!row.isThisMac,
+			row.stoppedAt == nil
+		else { return }
+
+		let now: Date = now()
+		do {
+			try await directory.write { db in
+				try DeviceDirectoryRecord.find(id).update { $0.stoppedAt = #bind(now.timeIntervalSince1970) }.execute(db)
+			}
+		} catch {
+			logger.error("Couldn't remove a Mac from the device directory: \(error.localizedDescription, privacy: .public)")
+			return
+		}
+		if let engine = directoryEngine, engine.isRunning {
+			try? await sendDirectoryChanges(engine)
+		}
+		await readDevices()
+		await refreshDeletionMarks()
+		publish()
+	}
+
+	/// Every Mac the device directory or the synced device rows name, whether it still syncs or not,
+	/// and this one.
+	private func knownDevices() async -> Set<UUID> {
+		var ids: Set<UUID> = Set(devices.map(\.id))
+		if let writer = writers[.organization] {
+			ids.formUnion((try? await writer.read { db in try SyncDeviceRecord.select(\.id).fetchAll(db) }) ?? [])
+		}
+		if let id = await thisDeviceID() {
+			ids.insert(id)
+		}
+		return ids
+	}
+
+	/// The Macs that keep Profiles and spaces: those in the device directory that haven't left it, and
+	/// those the synced device rows name that the directory doesn't say left, this one included.
+	private func inventoryDevices() async -> Set<UUID> {
+		var ids: Set<UUID> = Set(devices.filter { $0.stoppedAt == nil && !$0.leftCategories.contains(.organization) }.map(\.id))
+		let departed: Set<UUID> = departedDevices(from: .organization)
+		if let writer = writers[.organization] {
+			let synced: [UUID] = (try? await writer.read { db in try SyncDeviceRecord.select(\.id).fetchAll(db) }) ?? []
+			ids.formUnion(Set(synced).subtracting(departed))
+		}
+		if let id = await thisDeviceID() {
+			ids.insert(id)
+		}
+		return ids
 	}
 }

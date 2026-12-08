@@ -122,6 +122,10 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
 	/// MCP › Clients › a client: the one `selectedAgentClientID` names, one level below Clients.
 	case agentClient = "client"
 
+	/// Sync › iCloud Data: what Arx keeps in iCloud, to delete by hand, and the Macs that sync
+	/// (DEV-1484). Listed with the Sync pane, while the `ARX_ICLOUD_SYNC` feature flag is on.
+	case iCloudData
+
 	/// The pages this build shows.
 	public static var available: [Self] {
 		available(
@@ -144,6 +148,7 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
 			case .assistantFeatures: showingPendingOptions
 			case .profile, .searchShortcuts, .proxyLinks, .routing, .appLinks, .keptLoadedSites, .webKitSites, .featureFlags,
 				.acknowledgments, .agentClients, .agentClient: true
+			case .iCloudData: SettingsCategory.sync.isListed
 			}
 		}
 	}
@@ -173,6 +178,7 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
 		case .keptLoadedSites, .webKitSites, .featureFlags: .advanced
 		case .acknowledgments: .arx
 		case .agentClients, .agentClient: .agents
+		case .iCloudData: .sync
 		}
 	}
 
@@ -205,6 +211,7 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
 		case .acknowledgments: String.localized(.appUI.settings.acknowledgments.title)
 		case .agentClients: String.localized(.appUI.automation.clients)
 		case .agentClient: String.localized(.appUI.automation.client)
+		case .iCloudData: String.localized(.appUI.settings.iCloudSync.data.title)
 		}
 	}
 
@@ -223,6 +230,7 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
 		case .acknowledgments: "heart"
 		case .agentClients: "person.2"
 		case .agentClient: "app.connected.to.app.below.fill"
+		case .iCloudData: "icloud"
 		}
 	}
 }

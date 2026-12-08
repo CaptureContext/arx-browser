@@ -31,7 +31,7 @@ internal struct SettingsPendingOptionsTests {
 			SettingsPage.available(showingPendingOptions: false, hasAICommands: false),
 			[
 				.profile, .searchShortcuts, .proxyLinks, .routing, .appLinks, .keptLoadedSites, .webKitSites, .featureFlags,
-				.acknowledgments, .agentClients, .agentClient,
+				.acknowledgments, .agentClients, .agentClient, .iCloudData,
 			]
 		)
 	}

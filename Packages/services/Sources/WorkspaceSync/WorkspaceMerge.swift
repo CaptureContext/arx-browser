@@ -30,18 +30,24 @@ public enum WorkspaceMerge {
 		public var pinnedTabs: [PinnedTabRecord]
 		public var favorites: [FavoriteRecord]
 
+		/// The Macs' deletions of these items (DEV-980, DEV-1336), from iCloud's zone; a snapshot of
+		/// this Mac's rows leaves them out, having left out what this Mac deleted.
+		public var deletions: [DeletionRecord]
+
 		public init(
 			profiles: [ProfileRecord] = [],
 			spaces: [SpaceRecord] = [],
 			folders: [FolderRecord] = [],
 			pinnedTabs: [PinnedTabRecord] = [],
-			favorites: [FavoriteRecord] = []
+			favorites: [FavoriteRecord] = [],
+			deletions: [DeletionRecord] = []
 		) {
 			self.profiles = profiles
 			self.spaces = spaces
 			self.folders = folders
 			self.pinnedTabs = pinnedTabs
 			self.favorites = favorites
+			self.deletions = deletions
 		}
 
 		public var isEmpty: Bool {
@@ -114,6 +120,7 @@ public enum WorkspaceMerge {
 			var folders: [FolderRecord] = []
 			var pinnedTabs: [PinnedTabRecord] = []
 			var favorites: [FavoriteRecord] = []
+			var deletions: [DeletionRecord] = []
 			for record in records {
 				guard let id = record.id else { continue }
 
@@ -202,18 +209,44 @@ public enum WorkspaceMerge {
 						)
 					)
 
+				case DeletionRecord.tableName:
+					guard
+						let itemID = uuid("itemID"),
+						let itemTable = fields["itemTable"],
+						let deviceID = uuid("deviceID")
+					else { continue }
+
+					deletions.append(
+						.init(
+							id: id,
+							itemID: itemID,
+							itemTable: itemTable,
+							deviceID: deviceID,
+							deletedAt: fields["deletedAt"].flatMap(Double.init) ?? 0,
+							keepsElsewhere: flag("keepsElsewhere") ?? false
+						)
+					)
+
 				default:
 					continue
 				}
 			}
-			self.init(profiles: profiles, spaces: spaces, folders: folders, pinnedTabs: pinnedTabs, favorites: favorites)
+			self.init(
+				profiles: profiles,
+				spaces: spaces,
+				folders: folders,
+				pinnedTabs: pinnedTabs,
+				favorites: favorites,
+				deletions: deletions
+			)
 		}
 
-		/// Every column of the five tables, as ``CloudAccess/zoneRecords`` asks for them.
+		/// Every column of the five tables, and of the deletion rows (DEV-1483), as ``CloudAccess/zoneRecords`` asks for them.
 		public static let fields: [String] = [
 			"name", "searchEngine", "appearance", "tabArchiveInterval", "remoteSearchSuggestions", "showsFullURL",
 			"keptLoadedSites", "darkPagesOffSites", "unreadBadges", "position", "isStarter", "profileID", "icon", "spaceID",
 			"parentFolderID", "folderID", "title", "url", "iconURL", "customTitle",
+			"itemID", "itemTable", "deviceID", "deletedAt", "keepsElsewhere",
 		]
 
 		/// These profiles and everything in them.
@@ -289,8 +322,11 @@ public enum WorkspaceMerge {
 		public var needsReview: Bool {
 			guard addedProfiles.isEmpty else { return true }
 
+			// An abandoned profile has nothing of the person's to lose or change (DEV-1483).
 			return profiles.contains { profile in
-				!profile.addedSpaces.isEmpty
+				guard !profile.isAbandoned else { return false }
+
+				return !profile.addedSpaces.isEmpty
 					|| !profile.settings.isEmpty
 					|| profile.favorites.new > 0
 					|| profile.spaces.contains { space in
@@ -333,6 +369,10 @@ public enum WorkspaceMerge {
 		/// What iCloud's settings change here.
 		public var settings: [SettingChange]
 
+		/// This Mac's profile is an abandoned one (``WorkspaceMerge/isAbandoned(_:in:)``), giving way to
+		/// iCloud's whatever its name: it never needs the person to look (DEV-1483).
+		public var isAbandoned: Bool
+
 		public init(
 			mergedID: UUID,
 			keptID: UUID,
@@ -342,8 +382,10 @@ public enum WorkspaceMerge {
 			spaces: [SpaceMatch] = [],
 			addedSpaces: [Addition] = [],
 			favorites: Count = .init(),
-			settings: [SettingChange] = []
+			settings: [SettingChange] = [],
+			isAbandoned: Bool = false
 		) {
+			self.isAbandoned = isAbandoned
 			self.mergedID = mergedID
 			self.keptID = keptID
 			self.name = name
@@ -528,7 +570,16 @@ public enum WorkspaceMerge {
 		/// The preview.
 		public var plan: Plan = .init()
 
+		/// iCloud's abandoned profiles this Mac doesn't take (DEV-1483): it hides them with a deletion
+		/// from this Mac only (DEV-1336), which counts towards every Mac having deleted them.
+		public var hiddenProfiles: Set<UUID> = []
+
 		public init() {}
+
+		/// Nothing to merge, add or hide.
+		public var isEmpty: Bool {
+			plan.isEmpty && hiddenProfiles.isEmpty
+		}
 
 		/// Every merged item, with its table and the item it merges into.
 		public var pairs: [(table: String, merged: UUID, kept: UUID)] {
@@ -558,7 +609,8 @@ public enum WorkspaceMerge {
 		cloud: Snapshot,
 		macName: String,
 		keepingSeparate: Set<UUID> = [],
-		forcedProfiles: [UUID: UUID]? = nil
+		forcedProfiles: [UUID: UUID]? = nil,
+		mergesOnlyAbandoned: Bool = false
 	) -> Matching {
 		var matching: Matching = .init()
 
@@ -577,8 +629,24 @@ public enum WorkspaceMerge {
 		)
 		: local
 
-		let localProfiles: [ProfileRecord] = local.profiles.sorted(by: ordered)
-		let cloudProfiles: [ProfileRecord] = cloud.profiles.sorted(by: ordered)
+		// A joining Mac's abandoned profiles give way to iCloud's, and iCloud's abandoned ones stay out
+		// of this Mac (DEV-1483). From Settings, only the profiles being merged take part.
+		let abandoned: Set<UUID> = forcedProfiles == nil
+		? Set(local.profiles.filter { isAbandoned($0, in: local) }.map(\.id))
+		: []
+		let localProfiles: [ProfileRecord] = local.profiles
+			.filter { !mergesOnlyAbandoned || abandoned.contains($0.id) }
+			.sorted(by: ordered)
+		let cloudProfiles: [ProfileRecord]
+		if forcedProfiles == nil {
+			matching.hiddenProfiles = hiddenProfiles(cloud)
+			let removed: Set<UUID> = removedFromICloud(cloud)
+			cloudProfiles = cloud.profiles
+				.filter { !removed.contains($0.id) && !matching.hiddenProfiles.contains($0.id) }
+				.sorted(by: ordered)
+		} else {
+			cloudProfiles = cloud.profiles.sorted(by: ordered)
+		}
 
 		// Profiles: by name, the pair whose spaces overlap most first.
 		var profilePairs: [(merged: ProfileRecord, kept: ProfileRecord)] = []
@@ -611,6 +679,16 @@ public enum WorkspaceMerge {
 				keptTaken.insert(candidate.kept.id)
 				profilePairs.append((candidate.merged, candidate.kept))
 			}
+
+			// An abandoned profile with no profile of its name gives way to iCloud's first, one that
+			// isn't abandoned before one that is.
+			let target: ProfileRecord? = cloudProfiles.first { !isAbandoned($0, in: cloud) } ?? cloudProfiles.first
+			if let target {
+				for profile in localProfiles where abandoned.contains(profile.id) && !mergedTaken.contains(profile.id) {
+					mergedTaken.insert(profile.id)
+					profilePairs.append((profile, target))
+				}
+			}
 			profilePairs.sort { ordered($0.merged, $1.merged) }
 		}
 
@@ -629,7 +707,8 @@ public enum WorkspaceMerge {
 				name: kept.name,
 				mergedName: merged.name,
 				separateName: separateName,
-				settings: settingChanges(merged, kept)
+				settings: settingChanges(merged, kept),
+				isAbandoned: abandoned.contains(merged.id)
 			)
 			matchSpaces(
 				of: merged,
@@ -638,6 +717,7 @@ public enum WorkspaceMerge {
 				cloud: cloud,
 				macName: macName,
 				keepingSeparate: keepingSeparate,
+				foldsIn: abandoned.contains(merged.id),
 				profileMatch: &profileMatch,
 				matching: &matching
 			)
@@ -651,8 +731,9 @@ public enum WorkspaceMerge {
 			matching.plan.profiles.append(profileMatch)
 		}
 
-		// This Mac's other profiles are added after iCloud's, in its order.
-		for profile in localProfiles where !matching.profiles.keys.contains(profile.id) {
+		// This Mac's other profiles are added after iCloud's, in its order. Merging only what's abandoned,
+		// they upload as they are, as before.
+		for profile in localProfiles where !matching.profiles.keys.contains(profile.id) && !mergesOnlyAbandoned {
 			// From Settings, only the profiles being merged take part.
 			guard forcedProfiles == nil || pairedProfiles.contains(profile.id) else { continue }
 
@@ -676,11 +757,14 @@ public enum WorkspaceMerge {
 		cloud: Snapshot,
 		macName: String,
 		keepingSeparate: Set<UUID>,
+		foldsIn: Bool = false,
 		profileMatch: inout ProfileMatch,
 		matching: inout Matching
 	) {
 		let localSpaces: [SpaceRecord] = local.spaces.filter { $0.profileID == merged.id }.sorted(by: ordered)
-		let cloudSpaces: [SpaceRecord] = cloud.spaces.filter { $0.profileID == kept.id }.sorted(by: ordered)
+		let cloudSpaces: [SpaceRecord] = cloud.spaces
+			.filter { $0.profileID == kept.id && !removedFromICloud(cloud).contains($0.id) }
+			.sorted(by: ordered)
 		var pairs: [(merged: SpaceRecord, kept: SpaceRecord, reason: SpaceMatch.Reason)] = []
 		var keptTaken: Set<UUID> = []
 		var mergedTaken: Set<UUID> = []
@@ -695,8 +779,13 @@ public enum WorkspaceMerge {
 			keptTaken.insert(other.id)
 		}
 
+		// An abandoned profile's one empty space folds into the kept profile's first (DEV-1483).
+		if foldsIn, let space = localSpaces.first, let other = cloudSpaces.first {
+			take(space, other, .starter)
+		}
+
 		// The starter space with the starter space.
-		for space in localSpaces where space.isStarter {
+		for space in localSpaces where space.isStarter && !mergedTaken.contains(space.id) {
 			if let other = cloudSpaces.first(where: { $0.isStarter && !keptTaken.contains($0.id) }) {
 				take(space, other, .starter)
 			}

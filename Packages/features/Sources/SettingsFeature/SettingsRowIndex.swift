@@ -351,6 +351,9 @@ extension SettingsPage {
 		// The MCP grants: never an agent's to change (DEV-1435), recording pages (DEV-870) and saving
 		// files with their folders, replacing and size limit (DEV-1461) included.
 		case .agentClients, .agentClient: .user
+
+		// Deleting from iCloud on every Mac, and which Macs count: the person's own data (DEV-1484).
+		case .iCloudData: .user
 		}
 	}
 }

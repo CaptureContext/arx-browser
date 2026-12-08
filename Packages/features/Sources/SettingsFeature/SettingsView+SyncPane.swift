@@ -12,12 +12,25 @@ extension SettingsView {
 				in: .sync,
 				destination: .row(.sync, .iCloudSync)
 			),
+			.init(
+				SettingsPage.iCloudData.title,
+				keywords: SettingsSearchEntry.keywords(String.localized(.appUI.settingsSearch.keywords.iCloudData)),
+				in: .sync,
+				destination: .page(.iCloudData)
+			),
 		]
 	}
 
 	internal var syncPane: some View {
 		VStack(alignment: .leading, spacing: SettingsMetrics.cardSpacing) {
 			ICloudSyncSettingsSection(store: store.scope(state: \.iCloudSync, action: \.iCloudSync))
+
+			// What Arx keeps in iCloud, to delete by hand (DEV-1484).
+			if store.iCloudSync.isAvailable, store.iCloudSync.status.isEnabled {
+				SettingsSection {
+					pageRow(.iCloudData)
+				}
+			}
 		}
 		.settingsAnchor(.iCloudSync)
 	}
