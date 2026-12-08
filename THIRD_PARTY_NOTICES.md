@@ -48,7 +48,7 @@ MIT-licensed packages are under the MIT License ([Distribution/Licenses/MIT.txt]
 | [swift-identified-collections](https://github.com/pointfreeco/swift-identified-collections) | 1.1.1 | MIT | 2021 Point-Free, Inc. |
 | [swift-issue-reporting](https://github.com/pointfreeco/swift-issue-reporting) | 2.1.2 | MIT | 2021 Point-Free, Inc. |
 | [swift-keypath-mapping](https://github.com/capturecontext/swift-keypath-mapping) | 0.0.3 | MIT | 2026 CaptureContext |
-| [swift-keychain-tools](https://github.com/capturecontext/swift-keychain-tools) (`ApplePasswordsHelper` only) | fork | MIT | 2026 Bryan Matteson (original Rust implementation: keychain-tools) |
+| [swift-keychain-tools](https://github.com/capturecontext/swift-keychain-tools) (`ApplePasswordsHelper` only, in Apple Passwords experiment builds) | fork | MIT | 2026 Bryan Matteson (original Rust implementation: keychain-tools) |
 | [swift-keypaths-extensions](https://github.com/capturecontext/swift-keypaths-extensions) | 0.2.2 | MIT | 2026 CaptureContext |
 | [swift-log](https://github.com/apple/swift-log) | 1.17.0 | Apache-2.0 | Apple Inc. and the Swift Logging API project authors |
 | [swift-macro-toolkit](https://github.com/maximkrouk/swift-macro-toolkit) | fork | Apache-2.0 | The swift-macro-toolkit authors |
