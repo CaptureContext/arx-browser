@@ -3,14 +3,15 @@
 Set `ARX_SMOKE_OVERNIGHT=1` for `make app-smoke` to run it. The Swift `PasskeySheetSmoke` in
 AppFeature (started by `ARX_PASSKEY_SHEET_SMOKE`) opens `passkey-sheet.html` on `localhost` in a
 new Little Arx. Once the page has focus it calls `navigator.credentials.get` for one made-up
-credential over the hybrid transport (a phone, by QR code), and Chromium shows its passkey sheet.
-The phase checks that the sheet is a child window of the Little Arx panel, at its level and in
-front of it, at the top of the page, and that it moves with the panel. With the HTTP sign-in
-phase on (#8), it also checks that the sign-in sheet attaches to the panel. Closing the Little
-Arx ends the request; no authenticator answers and no account is used.
+credential over the hybrid transport (a phone, by QR code), and Arx shows its own passkey sheet
+(DEV-1442), attached to the Little Arx panel, where Chromium's views dialog used to open. The
+phase checks that the sheet is attached to the panel and that it's still there after the panel
+is ordered out and back (DEV-1482). With the HTTP sign-in phase on (#8), it also checks that the
+sign-in sheet attaches to the panel. Closing the Little Arx ends the request; no authenticator
+answers and no account is used.
 
-It needs a built engine with #9's change to `page_consent_host.mm` and the screen, so it runs in
-the coordinator's unattended round, never during the day.
+It needs a built engine with `passkey_sheet_overlay.py` and the screen, so it runs in the
+coordinator's unattended round, never during the day.
 """
 
 import os
@@ -64,9 +65,8 @@ def prepare(root: Path):
 def stages(environment=os.environ):
     lines = [
         "ARX_PASSKEY_SHEET_SMOKE request pending",
-        "ARX_PASSKEY_SHEET_SMOKE sheet is a child of the panel, in front of it",
-        "ARX_PASSKEY_SHEET_SMOKE sheet at the top of the page",
-        "ARX_PASSKEY_SHEET_SMOKE sheet moves with the panel",
+        "ARX_PASSKEY_SHEET_SMOKE sheet attached to the panel",
+        "ARX_PASSKEY_SHEET_SMOKE sheet stays while the page is hidden",
     ]
     if http_auth_smoke.enabled(environment):
         lines.append("ARX_PASSKEY_SHEET_SMOKE sign-in sheet attached to Little Arx")

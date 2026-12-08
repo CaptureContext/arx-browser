@@ -77,6 +77,7 @@ internal struct AppLittleArxView: View {
 		.modifier(WebKitPromptPresentation(store: app, windowID: child.id))
 		.modifier(BrowserLinkPromptPresentation(store: app, windowID: child.id))
 		.modifier(DeviceChooserPresentation(store: app, windowID: child.id))
+		.modifier(PasskeySheetPresentation(store: app, windowID: child.id))
 		.modifier(PageSignInPresentation(store: app, windowID: child.id))
 		.modifier(CastPickerPresentation(store: app, windowID: child.id))
 		.environment(\.browserLinkActions, browserLinkActions(store: app, windowID: child.id))

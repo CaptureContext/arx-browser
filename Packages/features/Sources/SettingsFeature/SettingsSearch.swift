@@ -304,6 +304,8 @@ public enum SettingsAnchor: String, CaseIterable, Hashable, Sendable {
 	case appIcon
 
 	// Privacy
+	/// Where websites' passkey requests go (DEV-1488).
+	case passkeySource
 	case crashReports
 	case reportProblem
 

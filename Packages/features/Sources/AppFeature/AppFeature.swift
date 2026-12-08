@@ -192,6 +192,12 @@ public struct AppFeature {
 		/// A page's request for a device, on that page's window (DEV-905).
 		public var deviceChooser: DeviceChooserPrompt.State?
 
+		/// A website's passkey request, on that page's window (DEV-1442).
+		public var passkeySheet: PasskeySheetPrompt.State?
+
+		/// The passkey request the person cancelled, until the engine closes it (DEV-1442).
+		public var dismissedPasskeySheet: DismissedPasskeySheet?
+
 		/// A server's or proxy's HTTP sign-in, on that page's window (#8).
 		public var pageSignIn: PageSignInPrompt.State?
 
@@ -498,6 +504,8 @@ public struct AppFeature {
 			self.webKitTabs = []
 			self.fairPlayOrigins = []
 			self.deviceChooser = nil
+			self.passkeySheet = nil
+			self.dismissedPasskeySheet = nil
 			self.pageSignIn = nil
 			self.waitingPageSignIns = [:]
 			self.translations = [:]
@@ -590,6 +598,10 @@ public struct AppFeature {
 
 		/// Pages' device requests from the engine (DEV-905).
 		case deviceChoosers(DeviceChooserAction)
+		case passkeySheet(PasskeySheetPrompt.Action)
+
+		/// Websites' passkey requests from the engine (DEV-1442).
+		case passkeySheets(PasskeySheetAction)
 		case pageSignIn(PageSignInPrompt.Action)
 
 		/// Pages' HTTP sign-in prompts from the engine (#8).
@@ -1602,6 +1614,7 @@ public struct AppFeature {
 			BrowserLinkRouting().cached()
 			BatterySaverNotice().cached()
 			DeviceChooserRouting().cached()
+			PasskeySheetRouting().cached()
 			PageSignInRouting().cached()
 			PageTranslationRouting().cached()
 			CastRouting().cached()
