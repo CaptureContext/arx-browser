@@ -388,6 +388,15 @@ public struct BrowserEngineClient: Sendable {
 		_ session: UInt64
 	) -> Void = { _, _ in }
 
+	/// Which field of an ordinary tab has focus (DEV-1487), for Arx's own autofill rows. Finished at
+	/// once on engines that can't say.
+	public var autofillFieldEvents: @MainActor @Sendable () -> AsyncStream<BrowserAutofillFieldEvent> = {
+		.finished
+	}
+
+	/// Whether `autofillFieldEvents` reports anything.
+	public var reportsAutofillFields: @MainActor @Sendable () -> Bool = { false }
+
 	/// App-wide. The reasons finish LocalAuthentication's prompt, "Arx is trying to …".
 	public var setAutofillAuthentication: @MainActor @Sendable (
 		BrowserAutofillAuthentication,

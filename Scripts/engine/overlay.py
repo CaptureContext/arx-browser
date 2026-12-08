@@ -23,6 +23,7 @@ EXTRA_EXPORTS = [
     "_ArxEngineRemoveDownload",
     "_ArxEngineLostOnQuitDownloadCount",
     "_ArxEngineSetBeforeProfilesHandler",
+    "_ArxEngineSetAutofillFieldHandler",
     "_ArxEngineEndPictureInPicture",
     "_ArxEngineCaptureWholePage",
     "_ArxEngineCancelWholePageCapture",

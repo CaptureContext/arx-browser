@@ -36,20 +36,56 @@ extension GeneralPreferences {
 /// Draws a tab's autofill suggestions (DEV-875, DEV-893) below its focused field, in
 /// whichever window shows the tab: a main window, a Split View pane, Little Arx or a
 /// Peek. The engine keeps the suggestions and every value; this only shows titles and
-/// sends back the chosen index. Arrow keys, Return and Escape stay with the page and
-/// reach the engine natively.
+/// sends back the chosen index.
+///
+/// DEV-1487 adds Apple Passwords rows of Arx's own, which the engine never sees. While the list
+/// shows, the arrow keys, Return and Escape are the list's: it moves the selection across the
+/// engine's rows and Arx's alike, and tells the engine which of its own is chosen. Typing still
+/// reaches the page and narrows Arx's rows to what the field holds; the engine narrows its own
+/// and may hide them, and Arx's stay while the field keeps focus.
 @MainActor
 internal final class AutofillDropdown {
+	/// Arx's own rows for a tab's focused login field.
+	private struct Own {
+		var tabID: BrowserCore.Tab.ID
+		var field: ApplePasswordsAutofill.LoginField
+
+		/// Every row for the site; the list shows those `field.value` matches.
+		var items: [BrowserAutofillItem]
+	}
+
+	/// What asked to read the focused field again.
+	private enum Probe {
+		/// Focus moved: a click, Tab, the engine's report or its suggestions.
+		case focus
+
+		/// The person typed: narrow the rows, but never bring back rows Escape closed.
+		case typing
+	}
+
 	private let store: StoreOf<AppFeature>
 	private let client: BrowserEngineClient
 	private let view: @MainActor (BrowserCore.Tab.ID) -> NSView?
 	private let model: AutofillDropdownModel = .init()
 	private let applePasswords: ApplePasswordsAutofill
 	private var task: Task<Void, Never>?
-	private var applePasswordsTask: Task<Void, Never>?
+	private var fieldTask: Task<Void, Never>?
+	private var probeTask: Task<Void, Never>?
 	private var panel: AutofillPanel?
+
+	/// The engine's suggestions on screen.
 	private var shown: BrowserAutofillSuggestions?
+
+	/// Arx's rows on screen, or ready to show as the field's text changes.
+	private var own: Own?
+
+	/// The focused field each tab's engine last reported, where it reports them.
+	private var reportedField: (tabID: BrowserCore.Tab.ID, bounds: CGRect)?
+
+	/// The tab whose rows Escape closed; they come back when focus moves.
+	private var closedByEscape: BrowserCore.Tab.ID?
 	private var observers: [any NSObjectProtocol] = []
+	private var monitor: Any?
 
 	internal init(
 		store: StoreOf<AppFeature>,
@@ -74,46 +110,254 @@ internal final class AutofillDropdown {
 				self?.receive(event)
 			}
 		}
+		let fields = client.autofillFieldEvents()
+		fieldTask = Task { @MainActor [weak self] in
+			for await event in fields {
+				guard !Task.isCancelled else { break }
+				self?.receive(event)
+			}
+		}
+		monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .scrollWheel]) { [weak self] event in
+			self?.handle(event) ?? event
+		}
 	}
 
 	internal func stop() {
 		task?.cancel()
 		task = nil
+		fieldTask?.cancel()
+		fieldTask = nil
+		if let monitor { NSEvent.removeMonitor(monitor) }
+		monitor = nil
 		dismiss()
 	}
+
+	// MARK: - Engine
 
 	private func receive(_ event: BrowserAutofillEvent) {
 		switch event {
 		case let .shown(suggestions):
-			present(suggestions)
+			if let own, own.tabID != suggestions.tabID { self.own = nil }
+			if let shown, shown.tabID != suggestions.tabID {
+				client.dismissAutofillSuggestions(shown.tabID, shown.session)
+			}
+			let selected = model.selected
+			shown = suggestions
+			model.selected = suggestions.selected ?? selected.flatMap { applePasswords.owns($0) ? $0 : nil }
+			render()
+			if own == nil || own?.tabID != suggestions.tabID {
+				probe(suggestions.tabID, .focus, engineOffersLogins: ApplePasswordsAutofill.isLoginField(suggestions.items))
+			}
 
 		case let .hidden(tabID, session, open):
 			guard shown?.tabID == tabID, shown?.session == session else { return }
-			close()
-			if let open { openSettings(open, tabID: tabID) }
+			shown = nil
+			if let open {
+				close()
+				openSettings(open, tabID: tabID)
+				return
+			}
+			// Typing that matches none of the engine's rows hides them; Arx's stay while the field
+			// is still a login field.
+			render()
+			if own?.tabID == tabID { probe(tabID, .typing) }
 		}
 	}
 
-	private func present(_ suggestions: BrowserAutofillSuggestions) {
+	private func receive(_ event: BrowserAutofillFieldEvent) {
+		switch event {
+		case let .focused(tabID, field):
+			reportedField = (tabID, field)
+			closedByEscape = nil
+			probe(tabID, .focus)
+
+		case let .blurred(tabID):
+			if reportedField?.tabID == tabID { reportedField = nil }
+			guard own?.tabID == tabID else { return }
+			probeTask?.cancel()
+			own = nil
+			render()
+		}
+	}
+
+	// MARK: - Keys and the pointer
+
+	/// Arrows, Return and Escape while the list shows; reads the field again after a key, a click
+	/// or Tab that may have moved focus or changed its text.
+	private func handle(_ event: NSEvent) -> NSEvent? {
+		switch event.type {
+		case .keyDown:
+			return key(event)
+
+		case .leftMouseDown:
+			guard event.window !== panel else { return event }
+			// The click lands first; read what it focused once the page has it.
+			if let tabID = tab(in: event.window, at: event.locationInWindow) {
+				closedByEscape = nil
+				probe(tabID, .focus, after: .milliseconds(80))
+			} else if own != nil {
+				own = nil
+				render()
+			}
+			return event
+
+		case .scrollWheel:
+			// The field moves away from the list: Arx's rows close as the engine's do.
+			if own != nil, event.window === tabWindow {
+				own = nil
+				render()
+			}
+			return event
+
+		default:
+			return event
+		}
+	}
+
+	private func key(_ event: NSEvent) -> NSEvent? {
+		let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+		let showing = panel?.isVisible == true && event.window === tabWindow && !model.items.isEmpty
+
+		if showing, modifiers.isEmpty {
+			switch event.keyCode {
+			case 125, 126: // Down, Up
+				move(event.keyCode == 125 ? 1 : -1)
+				return nil
+			case 36, 76: // Return, Enter
+				guard let selected = model.selected, model.items.contains(where: { $0.id == selected }) else { return event }
+				accept(selected)
+				return nil
+			case 53: // Escape
+				closedByEscape = own?.tabID ?? shown?.tabID
+				dismiss()
+				return nil
+			default:
+				break
+			}
+		}
+
+		guard modifiers.subtracting(.shift).isEmpty else { return event }
+		if event.keyCode == 48 { // Tab
+			if let tabID = tab(in: event.window) {
+				closedByEscape = nil
+				probe(tabID, .focus, after: .milliseconds(80))
+			}
+		} else if let tabID = own?.tabID, event.window === tabWindow {
+			probe(tabID, .typing, after: .milliseconds(60))
+		}
+		return event
+	}
+
+	/// Moves the selection through the list as shown, wrapping at either end.
+	private func move(_ step: Int) {
+		let order = AutofillSuggestionList.order(model.items)
+		guard !order.isEmpty else { return }
+
+		let current = model.selected.flatMap { selected in order.firstIndex { $0.id == selected } }
+		let next = current.map { ($0 + step + order.count) % order.count } ?? (step > 0 ? 0 : order.count - 1)
+		hover(order[next].id)
+	}
+
+	// MARK: - Arx's rows
+
+	/// Reads the tab's focused field and shows Arx's rows for it, or takes them away.
+	private func probe(
+		_ tabID: BrowserCore.Tab.ID,
+		_ reason: Probe,
+		engineOffersLogins: Bool = false,
+		after delay: Duration = .zero
+	) {
+		guard applePasswords.offers(in: tabID) else {
+			if own != nil {
+				own = nil
+				render()
+			}
+			return
+		}
+		if reason == .focus, closedByEscape == tabID { return }
+
+		probeTask?.cancel()
+		probeTask = Task { @MainActor [weak self] in
+			if delay > .zero { try? await Task.sleep(for: delay) }
+			guard let self, !Task.isCancelled else { return }
+
+			let scale = view(tabID)?.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
+			var field = await applePasswords.probe(tabID, backingScale: scale)
+			guard !Task.isCancelled else { return }
+
+			// A login form in a frame: only the engine can tell, and its suggestions say where.
+			if field == nil, engineOffersLogins, let shown, shown.tabID == tabID {
+				field = .init(bounds: shown.field, isRightToLeft: shown.isRightToLeft, value: "", isPassword: true)
+			}
+			guard var field else {
+				if own?.tabID == tabID || reason == .focus {
+					own = nil
+					render()
+				}
+				return
+			}
+			if reason == .typing, own?.tabID != tabID || closedByEscape == tabID { return }
+
+			// The engine measures the field exactly, frames and zoom included.
+			if let reported = reportedField, reported.tabID == tabID { field.bounds = reported.bounds }
+
+			let items: [BrowserAutofillItem]
+			if let own, own.tabID == tabID, reason == .typing {
+				items = own.items
+			} else {
+				items = await applePasswords.items(in: tabID)
+				guard !Task.isCancelled else { return }
+			}
+			own = Own(tabID: tabID, field: field, items: items)
+			render()
+		}
+	}
+
+	// MARK: - The list
+
+	/// Shows the engine's rows and Arx's for one tab, or closes the list when there are none.
+	private func render() {
+		let tabID = shown?.tabID ?? own?.tabID
+		let ownItems = own.flatMap { own in
+			own.tabID == tabID
+				? ApplePasswordsAutofill.filter(own.items, pairID: applePasswords.pairID, value: own.field.value)
+				: nil
+		} ?? []
+		var items = shown?.items ?? []
+		items.removeAll { $0.kind == .applePassword }
+		items += ownItems
+
+		guard let tabID, !items.isEmpty else {
+			hidePanel()
+			return
+		}
 		guard
-			let view = view(suggestions.tabID),
+			let view = view(tabID),
 			let window = view.window,
 			window.isVisible, !window.isMiniaturized,
-			!view.isHiddenOrHasHiddenAncestor,
-			let frame = Self.frame(for: suggestions, in: view, window: window)
+			!view.isHiddenOrHasHiddenAncestor
 		else {
 			// Nowhere to show them: the page keeps its field, the engine forgets them.
-			client.dismissAutofillSuggestions(suggestions.tabID, suggestions.session)
-			if shown?.tabID == suggestions.tabID { close() }
+			dismiss()
 			return
 		}
 
-		if let shown, shown.tabID != suggestions.tabID {
-			client.dismissAutofillSuggestions(shown.tabID, shown.session)
+		let suggestions = BrowserAutofillSuggestions(
+			tabID: tabID,
+			session: shown?.session ?? 0,
+			field: shown?.field ?? own?.field.bounds ?? .zero,
+			isRightToLeft: shown?.isRightToLeft ?? own?.field.isRightToLeft ?? false,
+			selected: nil,
+			items: items
+		)
+		guard let frame = Self.frame(for: suggestions, in: view, window: window) else {
+			// Nowhere to show them: the page keeps its field, the engine forgets them.
+			dismiss()
+			return
 		}
-		shown = suggestions
-		model.items = suggestions.items
-		model.selected = suggestions.selected
+
+		model.items = items
+		if let selected = model.selected, !items.contains(where: { $0.id == selected }) { model.selected = nil }
 
 		let panel = self.panel ?? makePanel()
 		if panel.parent !== window {
@@ -123,70 +367,50 @@ internal final class AutofillDropdown {
 		}
 		panel.setFrame(frame, display: true)
 		panel.orderFront(nil)
-		offerApplePasswords(for: suggestions)
-	}
-
-	/// DEV-1487: adds the profile's Apple Passwords rows once the helper answers, if the same
-	/// suggestions still show.
-	private func offerApplePasswords(for suggestions: BrowserAutofillSuggestions) {
-		applePasswordsTask?.cancel()
-		applePasswordsTask = Task { @MainActor [weak self] in
-			guard let self else { return }
-			let extra = await applePasswords.items(for: suggestions)
-			guard
-				!Task.isCancelled, !extra.isEmpty,
-				var current = shown,
-				current.tabID == suggestions.tabID, current.session == suggestions.session,
-				let view = view(current.tabID),
-				let window = view.window
-			else { return }
-
-			current.items.removeAll { applePasswords.owns($0.id) || $0.kind == .applePassword }
-			current.items += extra
-			shown = current
-			model.items = current.items
-			if let frame = Self.frame(for: current, in: view, window: window) {
-				panel?.setFrame(frame, display: true)
-			}
-		}
 	}
 
 	private func accept(_ id: BrowserAutofillItem.ID) {
-		guard let shown else { return }
-
 		// Ours: the engine never knew the row, so it only forgets its own suggestions.
-		if applePasswords.owns(id) {
-			let window = view(shown.tabID)?.window
-			applePasswords.accept(id, tabID: shown.tabID, window: window)
-			client.dismissAutofillSuggestions(shown.tabID, shown.session)
-			close()
+		if applePasswords.owns(id), let tabID = own?.tabID ?? shown?.tabID {
+			let window = view(tabID)?.window
+			applePasswords.accept(id, tabID: tabID, window: window) { [weak self] in
+				// Paired: offer the accounts for the field the person is still in.
+				self?.probe(tabID, .focus)
+			}
+			dismiss()
 			return
 		}
 
+		guard let shown else { return }
+
 		if !client.acceptAutofillSuggestion(shown.tabID, shown.session, id) {
-			client.dismissAutofillSuggestions(shown.tabID, shown.session)
-			close()
+			dismiss()
 		}
 	}
 
 	private func hover(_ id: BrowserAutofillItem.ID?) {
+		model.selected = id
 		guard let shown else { return }
 
-		model.selected = id
 		client.selectAutofillSuggestion(shown.tabID, shown.session, id.flatMap { applePasswords.owns($0) ? nil : $0 })
 	}
 
-	/// Closes the panel and tells the engine, for the app's own reasons.
+	/// Closes the list and tells the engine, for the app's own reasons.
 	private func dismiss() {
 		if let shown { client.dismissAutofillSuggestions(shown.tabID, shown.session) }
 		close()
 	}
 
 	private func close() {
-		applePasswordsTask?.cancel()
-		applePasswordsTask = nil
-		applePasswords.reset()
+		probeTask?.cancel()
+		probeTask = nil
 		shown = nil
+		own = nil
+		applePasswords.reset()
+		hidePanel()
+	}
+
+	private func hidePanel() {
 		model.items = []
 		model.selected = nil
 		for observer in observers { NotificationCenter.default.removeObserver(observer) }
@@ -195,6 +419,30 @@ internal final class AutofillDropdown {
 
 		panel.parent?.removeChildWindow(panel)
 		panel.orderOut(nil)
+	}
+
+	/// The window of the tab whose list shows.
+	private var tabWindow: NSWindow? {
+		(shown?.tabID ?? own?.tabID).flatMap { view($0)?.window }
+	}
+
+	/// The tab in Settings' Apple Passwords profile whose page is under `point`, or, without a
+	/// point, holds the window's focus.
+	private func tab(
+		in window: NSWindow?,
+		at point: NSPoint? = nil
+	) -> BrowserCore.Tab.ID? {
+		guard let window, let profileID = store.settings.general.applePasswordsProfileID else { return nil }
+
+		let responder = window.firstResponder as? NSView
+		return store.state.workspace.tabs.first { tab in
+			guard tab.profileID == profileID, let page = view(tab.id), page.window === window else { return false }
+
+			if let point {
+				return !page.isHiddenOrHasHiddenAncestor && page.bounds.contains(page.convert(point, from: nil))
+			}
+			return responder.map { $0 === page || $0.isDescendant(of: page) } ?? false
+		}?.id
 	}
 
 	private func makePanel() -> AutofillPanel {
@@ -309,6 +557,11 @@ internal struct AutofillSuggestionList: View {
 
 	internal let model: AutofillDropdownModel
 
+	/// The rows in the order the list shows them: the entries, then the Manage rows below the line.
+	internal static func order(_ items: [BrowserAutofillItem]) -> [BrowserAutofillItem] {
+		items.filter { !$0.isManage } + items.filter(\.isManage)
+	}
+
 	internal var body: some View {
 		let entries = model.items.filter { !$0.isManage }
 		let manage = model.items.filter(\.isManage)
@@ -321,7 +574,7 @@ internal struct AutofillSuggestionList: View {
 				}
 				.scrollIndicators(entries.count > Self.visibleRows ? .automatic : .never)
 
-				// The arrow keys choose natively; keep their choice in view.
+				// Keep the arrow keys' choice in view.
 				.onChange(of: model.selected) { _, selected in
 					guard let selected, entries.contains(where: { $0.id == selected }) else { return }
 					proxy.scrollTo(selected)

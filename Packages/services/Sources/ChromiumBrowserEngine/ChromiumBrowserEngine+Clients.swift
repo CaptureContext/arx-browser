@@ -360,6 +360,8 @@ extension ChromiumBrowserEngine {
 			return runtime.answerPasswordSave(page, token: token, answer: native)
 		}
 		client.autofillEvents = { [self] in autofillEvents() }
+		client.autofillFieldEvents = { [self] in autofillFieldEvents() }
+		client.reportsAutofillFields = { [runtime] in runtime.supportsAutofillFieldReports }
 		client.acceptAutofillSuggestion = { [self] id, session, item in
 			guard let page = pages[id], !page.isPrivate else { return false }
 			return runtime.acceptAutofillSuggestion(page, session: session, index: item)

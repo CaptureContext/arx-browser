@@ -84,6 +84,14 @@ public enum BrowserAutofillEvent: Equatable, Sendable {
 	case hidden(Tab.ID, session: UInt64, open: BrowserAutofillList?)
 }
 
+/// Which field of an ordinary tab has focus (DEV-1487). Never its value or its kind.
+public enum BrowserAutofillFieldEvent: Equatable, Sendable {
+	/// An editable element took focus; its bounds are in the tab's page view, in points from its
+	/// top left.
+	case focused(Tab.ID, field: CGRect)
+	case blurred(Tab.ID)
+}
+
 /// When a fill asks for Touch ID or the login password first.
 public enum BrowserAutofillAuthentication: Equatable, Sendable {
 	/// Passwords and cards ask.

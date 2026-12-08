@@ -10,10 +10,22 @@ import _ComposableArchitecture
 ///
 /// They show only in the one profile Settings › General › Autofill names, below the engine's own
 /// suggestions, as rows the engine never sees. Arx asks the Passwords helper for account names when
-/// a login field shows suggestions, and for a password only when the person picks its account; it
-/// fills that one password into the page at once and keeps nothing.
+/// a login field takes focus or shows suggestions, and for a password only when the person picks its
+/// account; it fills that one password into the page at once and keeps nothing. Pairing waits for
+/// the person to pick its row: nothing reaches the helper before they need a login.
 @MainActor
 internal final class ApplePasswordsAutofill {
+	/// The page's focused login field, as the probe script reads it in the translation world.
+	internal struct LoginField: Equatable, Sendable {
+		/// In the tab's page view, in points from its top left.
+		internal var bounds: CGRect
+		internal var isRightToLeft: Bool
+
+		/// Account rows narrow to this. Always empty in a password field: its value is never read.
+		internal var value: String
+		internal var isPassword: Bool
+	}
+
 	/// What a row of ours stands for.
 	private enum Choice {
 		case pair
@@ -53,11 +65,30 @@ internal final class ApplePasswordsAutofill {
 		choices = [:]
 	}
 
-	/// Our rows for these suggestions: the site's accounts, or one to pair, or none when the field
-	/// isn't a login field or the tab's profile isn't the one Settings names.
-	internal func items(for suggestions: BrowserAutofillSuggestions) async -> [BrowserAutofillItem] {
+	/// Whether the tab is in the profile Settings names, on an https page.
+	internal func offers(in tabID: BrowserCore.Tab.ID) -> Bool {
+		site(for: tabID) != nil
+	}
+
+	/// The tab's focused login field, or nil for any other element. Only the page's main frame:
+	/// a login form inside a frame gets rows only beside the engine's suggestions.
+	internal func probe(
+		_ tabID: BrowserCore.Tab.ID,
+		backingScale: CGFloat
+	) async -> LoginField? {
+		guard
+			offers(in: tabID),
+			case let .value(json)? = try? await client.evaluateTranslationScript(tabID, Self.probeScript, 1024, 1000)
+		else { return nil }
+
+		return Self.loginField(json: json, backingScale: backingScale)
+	}
+
+	/// Our rows for the tab: the site's accounts, or one to pair, or none when the tab's profile
+	/// isn't the one Settings names.
+	internal func items(in tabID: BrowserCore.Tab.ID) async -> [BrowserAutofillItem] {
 		choices = [:]
-		guard let site = site(for: suggestions.tabID), Self.isLoginField(suggestions.items) else { return [] }
+		guard let site = site(for: tabID) else { return [] }
 
 		switch await helper.state() {
 		case .paired:
@@ -89,11 +120,37 @@ internal final class ApplePasswordsAutofill {
 		}
 	}
 
-	/// Pairs, or fills the picked account into the tab's focused form.
+	/// The rows to show for what the field holds: accounts whose name contains it, the best
+	/// matches (names starting with it) first. Pairing shows only while the field is empty.
+	internal static func filter(
+		_ items: [BrowserAutofillItem],
+		pairID: BrowserAutofillItem.ID?,
+		value: String
+	) -> [BrowserAutofillItem] {
+		let typed: String = value.trimmingCharacters(in: .whitespaces)
+		guard !typed.isEmpty else { return items }
+
+		let matching: [BrowserAutofillItem] = items.filter { item in
+			item.id != pairID && item.title.range(of: typed, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+		}
+		let starting: [BrowserAutofillItem] = matching.filter { item in
+			item.title.range(of: typed, options: [.caseInsensitive, .diacriticInsensitive, .anchored]) != nil
+		}
+		return starting + matching.filter { item in !starting.contains { $0.id == item.id } }
+	}
+
+	/// The id of the pairing row, when it's among our rows.
+	internal var pairID: BrowserAutofillItem.ID? {
+		if case .pair? = choices[Self.firstID] { Self.firstID } else { nil }
+	}
+
+	/// Pairs, or fills the picked account into the tab's focused form. `paired` runs once a pairing
+	/// finishes, so the accounts can show for the field the person is still in.
 	internal func accept(
 		_ id: BrowserAutofillItem.ID,
 		tabID: BrowserCore.Tab.ID,
-		window: NSWindow?
+		window: NSWindow?,
+		paired: @escaping @MainActor () -> Void
 	) {
 		guard let choice = choices[id] else { return }
 		choices = [:]
@@ -102,7 +159,7 @@ internal final class ApplePasswordsAutofill {
 			guard let self else { return }
 			switch choice {
 			case .pair:
-				await pair(window: window)
+				if await pair(window: window) { paired() }
 			case let .login(login):
 				await fill(login, tabID: tabID, window: window)
 			}
@@ -111,21 +168,38 @@ internal final class ApplePasswordsAutofill {
 
 	// MARK: - Pairing
 
-	private func pair(window: NSWindow?) async {
+	/// The helper starts and answers while the sheet asking for the code is already up: the key
+	/// exchange runs on the session's own executor, never the main thread, and takes seconds in a
+	/// Debug build.
+	private func pair(window: NSWindow?) async -> Bool {
 		names = nil
-		do {
-			try await helper.beginPairing()
-		} catch {
-			present(error, window: window)
-			return
+		let helper = self.helper
+		let begin: Task<PasswordsHelperFailure?, Never> = Task {
+			do throws(PasswordsHelperFailure) {
+				try await helper.beginPairing()
+				return nil
+			} catch {
+				return error
+			}
 		}
 
 		// macOS shows the code in a notification; the person types it here.
-		guard let code = await askForCode(window: window) else { return }
+		guard let code = await askForCode(window: window) else {
+			begin.cancel()
+			// The helper may still wait for a code nobody will type: start over next time.
+			if await begin.value == nil { await helper.disconnect() }
+			return false
+		}
+		if let failure = await begin.value {
+			present(failure, window: window)
+			return false
+		}
 		do {
 			try await helper.finishPairing(code)
+			return true
 		} catch {
 			present(error, window: window)
+			return false
 		}
 	}
 
@@ -236,6 +310,68 @@ internal final class ApplePasswordsAutofill {
 			!host.isEmpty
 		else { return nil }
 		return host
+	}
+
+	/// Reads the focused element in the translation world: a password field, or a text field in a
+	/// form with a visible password field or marked as a user name. Never a password's value. A
+	/// field for a new password isn't a login field.
+	internal static let probeScript: String = #"""
+	(() => {
+	  let active = document.activeElement;
+	  while (active && active.shadowRoot && active.shadowRoot.activeElement) active = active.shadowRoot.activeElement;
+	  if (!(active instanceof HTMLInputElement) || active.disabled || active.readOnly) return null;
+	  const type = (active.getAttribute("type") || "text").toLowerCase();
+	  const complete = (active.getAttribute("autocomplete") || "").toLowerCase();
+	  if (complete.includes("new-password")) return null;
+	  const password = type === "password";
+	  const textual = ["text", "email", "tel"].includes(type);
+	  const visible = (input) => input.getClientRects().length > 0;
+	  const scope = active.form || document;
+	  const login = password || (textual && (/\b(username|email|webauthn)\b/.test(complete) ||
+	    [...scope.querySelectorAll("input[type=password]")].some(visible)));
+	  if (!login) return null;
+	  const rect = active.getBoundingClientRect();
+	  return {
+	    password,
+	    value: password ? "" : String(active.value).slice(0, 256),
+	    rtl: getComputedStyle(active).direction === "rtl",
+	    x: rect.x, y: rect.y, width: rect.width, height: rect.height,
+	    ratio: window.devicePixelRatio || 1
+	  };
+	})()
+	"""#
+
+	/// The probe's answer. Its bounds are CSS pixels of the viewport; the page view's points are
+	/// those times the page's zoom, which is the device pixel ratio over the screen's scale.
+	internal static func loginField(
+		json: String,
+		backingScale: CGFloat
+	) -> LoginField? {
+		struct Answer: Decodable {
+			var password: Bool
+			var value: String
+			var rtl: Bool
+			var x: Double
+			var y: Double
+			var width: Double
+			var height: Double
+			var ratio: Double
+		}
+
+		guard
+			let answer = try? JSONDecoder().decode(Answer.self, from: Data(json.utf8)),
+			[answer.x, answer.y, answer.width, answer.height, answer.ratio].allSatisfy(\.isFinite),
+			answer.ratio > 0, answer.width >= 0, answer.height >= 0,
+			backingScale > 0
+		else { return nil }
+
+		let zoom: Double = answer.ratio / Double(backingScale)
+		return LoginField(
+			bounds: CGRect(x: answer.x * zoom, y: answer.y * zoom, width: answer.width * zoom, height: answer.height * zoom),
+			isRightToLeft: answer.rtl,
+			value: answer.password ? "" : answer.value,
+			isPassword: answer.password
+		)
 	}
 
 	/// A field the engine offers passwords or passkeys for, or its Manage Passwords row.

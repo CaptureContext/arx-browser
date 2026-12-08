@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 @testable import PasswordsHelperClient
 import Testing
 import _ApplePasswordsHelper
@@ -195,6 +196,32 @@ internal struct PasswordsHelperTests {
 		try await client.finishPairing("123456")
 		#expect(await client.state() == .paired)
 		#expect(try await client.logins("other.test") == [.init(username: "linus", site: "other.test")])
+	}
+
+	/// Pairing takes seconds in a Debug build: the key exchange and the helper's replies run on the
+	/// session's executor, even when the app asks from the main actor.
+	@MainActor
+	@Test
+	internal func pairingNeverRunsOnTheMainThread() async throws {
+		let helper: FakePasswordsHelper = .init(accounts: Self.accounts)
+		let fake: PasswordsHelperTransport = helper.transport
+		final class Threads: Sendable {
+			let onMain: Mutex<[Bool]> = .init([])
+		}
+		let threads: Threads = .init()
+		let transport: PasswordsHelperTransport = .init(
+			send: { request in
+				threads.onMain.withLock { $0.append(pthread_main_np() != 0) }
+				return try await fake.send(request)
+			},
+			stop: fake.stop
+		)
+		let client: PasswordsHelperClient = .init(session: PasswordsHelperSession(transport: transport))
+
+		try await client.beginPairing()
+		try await client.finishPairing(helper.code)
+		#expect(await client.state() == .paired)
+		#expect(threads.onMain.withLock { $0 } == [false, false])
 	}
 
 	private static func paired(_ helper: FakePasswordsHelper) async throws -> PasswordsHelperSession {

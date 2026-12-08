@@ -51,6 +51,32 @@ extension ChromiumBrowserEngine {
 		}
 	}
 
+	/// This engine's ordinary tabs' focused fields (DEV-1487). The runtime has one handler, so the
+	/// latest stream wins; ending it stops the reports.
+	internal func autofillFieldEvents() -> AsyncStream<BrowserAutofillFieldEvent> {
+		guard runtime.supportsAutofillFieldReports else { return .finished }
+
+		return .init { continuation in
+			runtime.observeAutofillFields { [weak self] page, field in
+				guard
+					let self,
+					!page.isPrivate,
+					let tab = tabID(of: page)
+				else { return }
+
+				switch field {
+				case let .focused(bounds):
+					continuation.yield(.focused(tab, field: bounds))
+				case .blurred:
+					continuation.yield(.blurred(tab))
+				}
+			}
+			continuation.onTermination = { [runtime] _ in
+				Task { @MainActor in runtime.observeAutofillFields(nil) }
+			}
+		}
+	}
+
 	internal static func autofillEvent(
 		_ event: ChromiumAutofillEvent,
 		tab: Tab.ID

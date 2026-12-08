@@ -47,6 +47,7 @@
 #include "content/public/browser/web_contents_observer.h"
 #include "third_party/blink/public/common/input/web_input_event.h"
 #include "ui/events/keycodes/keyboard_codes.h"
+#include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/rect_f.h"
 
 namespace arx {
@@ -194,6 +195,58 @@ struct Showing {
 };
 
 class Embedder;
+
+// DEV-1487. Which editable field has focus, for the app's own autofill rows:
+// the engine's suggestions come only for fields Chromium has something for.
+// Set through ArxEngineSetAutofillFieldHandler, outside the ABI table, so an
+// app that never sets it, and an engine built before it, behave as before.
+struct FieldReports {
+  void (*handler)(void* context, uint64_t page, const uint8_t* json, size_t size) = nullptr;
+  void* context = nullptr;
+  // Pages the app was last told have a focused field.
+  std::map<uint64_t, bool> focused;
+
+  static FieldReports& Self() {
+    static base::NoDestructor<FieldReports> reports;
+    return *reports;
+  }
+
+  // An editable element took focus: its bounds in the page view's points from
+  // its top left, as the suggestions' field. Never its value or its kind.
+  void Focused(content::WebContents* contents, uint64_t page, const gfx::Rect& screen) {
+    if (!handler || !contents || contents->GetBrowserContext()->IsOffTheRecord()) return;
+    const gfx::Rect container = contents->GetContainerBounds();
+    base::DictValue body;
+    body.Set("state", "focused");
+    body.Set("x", screen.x() - container.x());
+    body.Set("y", screen.y() - container.y());
+    body.Set("width", screen.width());
+    body.Set("height", screen.height());
+    focused[page] = true;
+    Post(page, std::move(body));
+  }
+
+  // Focus left the field, the page or its document; told once.
+  void Blurred(uint64_t page) {
+    if (!focused.erase(page) || !handler) return;
+    base::DictValue body;
+    body.Set("state", "blurred");
+    Post(page, std::move(body));
+  }
+
+  // After the current task, never inside Chromium's focus handling.
+  void Post(uint64_t page, base::DictValue body) {
+    std::string json;
+    if (!base::JSONWriter::Write(body, &json)) return;
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(FROM_HERE, base::BindOnce(
+        [](uint64_t page, std::string json) {
+          auto& self = Self();
+          if (self.handler)
+            self.handler(self.context, page, reinterpret_cast<const uint8_t*>(json.data()),
+                         json.size());
+        }, page, std::move(json)));
+  }
+};
 
 // A fill waiting for the device owner.
 struct Pending {
@@ -790,19 +843,26 @@ void PageWatch::FrameSizeChanged(content::RenderFrameHost* frame, const gfx::Siz
 }
 
 void PageWatch::OnVisibilityChanged(content::Visibility visibility) {
-  if (visibility == content::Visibility::HIDDEN)
+  if (visibility == content::Visibility::HIDDEN) {
     Embedder::Self().End(page_, SuggestionHidingReason::kTabGone, nullptr);
+    FieldReports::Self().Blurred(page_);
+  }
 }
 
 // Focus left the page, for the command bar or another pane: as Chrome's popup.
 void PageWatch::OnWebContentsLostFocus(content::RenderWidgetHost*) {
   Embedder::Self().End(page_, SuggestionHidingReason::kFocusChanged, nullptr);
+  FieldReports::Self().Blurred(page_);
 }
 
 // The page moved focus to another element (not a window losing focus to the
 // Touch ID prompt): a fill waiting for the device owner would land elsewhere.
-void PageWatch::OnFocusChangedInPage(const content::FocusedNodeDetails&) {
+void PageWatch::OnFocusChangedInPage(const content::FocusedNodeDetails& details) {
   Embedder::Self().CancelPending(page_);
+  if (details.is_editable_node)
+    FieldReports::Self().Focused(web_contents(), page_, details.node_bounds_in_screen);
+  else
+    FieldReports::Self().Blurred(page_);
 }
 
 // Checked after the current task: a deleted frame's document pointer is
@@ -826,10 +886,12 @@ void PageWatch::DidFinishNavigation(content::NavigationHandle* navigation) {
 void PageWatch::PrimaryPageChanged(content::Page&) {
   Embedder::Self().CancelPending(page_);
   Embedder::Self().End(page_, SuggestionHidingReason::kStaleData, nullptr);
+  FieldReports::Self().Blurred(page_);
 }
 
 void PageWatch::WebContentsDestroyed() {
   Embedder::Self().End(page_, SuggestionHidingReason::kTabGone, nullptr);
+  FieldReports::Self().Blurred(page_);
 }
 }  // namespace
 
@@ -854,6 +916,7 @@ void AttachAutofillPage(content::WebContents* contents, uint64_t page) {
 
 void ForgetAutofillPage(uint64_t page) {
   Embedder::Self().Forget(page);
+  FieldReports::Self().Blurred(page);
 }
 
 bool AcceptAutofillSuggestion(uint64_t page, uint64_t session, uint32_t index) {
@@ -907,3 +970,17 @@ void SetAutofillAuthentication(ArxAutofillAuthentication mode, const char* passw
   Embedder::Self().authentication = ARX_AUTOFILL_ASK_DEVICE_OWNER;
 }
 }  // namespace arx
+
+// DEV-1487: outside the ABI table, so the app looks it up and runs on engines
+// built before it, offering its own rows only beside the engine's suggestions.
+// Main thread. NULL stops the reports.
+extern "C" __attribute__((visibility("default")))
+void ArxEngineSetAutofillFieldHandler(void (*handler)(void* context, uint64_t page,
+                                                      const uint8_t* json, size_t size),
+                                      void* context) {
+  CHECK([NSThread isMainThread]);
+  auto& reports = arx::FieldReports::Self();
+  reports.handler = handler;
+  reports.context = handler ? context : nullptr;
+  reports.focused.clear();
+}
