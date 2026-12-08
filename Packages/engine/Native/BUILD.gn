@@ -134,6 +134,10 @@ source_set("arx") {
     "device_chooser_hooks.h",
     "device_chooser_bridge.h",
     "device_chooser_bridge.mm",
+    # DEV-1442, DEV-1488.
+    "passkey_sheet_hooks.h",
+    "passkey_sheet_bridge.h",
+    "passkey_sheet_bridge.mm",
     "form_edits_bridge.h",
     "form_edits_bridge.mm",
     # DEV-1240.
@@ -262,6 +266,9 @@ source_set("arx") {
     "//chrome/browser/hid",
     "//chrome/browser/serial",
     "//chrome/browser/bluetooth",
+    # DEV-1442: Chrome's WebAuthn dialog model and sheet models, for Arx's passkey sheet.
+    "//chrome/browser/webauthn",
+    "//chrome/browser/ui/webauthn",
     "//chrome/browser:chrome_browser_main",
     "//chrome/browser:main_extra_parts",
     "//chrome/browser/lifetime",

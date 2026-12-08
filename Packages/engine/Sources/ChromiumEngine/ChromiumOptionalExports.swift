@@ -91,6 +91,9 @@ internal struct ChromiumOptionalExports {
 	/// DEV-905.
 	internal var deviceChoosers: ChromiumDeviceChooserFunctions?
 
+	/// DEV-1442, DEV-1488.
+	internal var passkeySheets: ChromiumPasskeySheetFunctions?
+
 	/// ABI63 (#8).
 	internal var httpAuthPrompts: ChromiumHttpAuthPromptFunctions?
 
@@ -150,6 +153,7 @@ internal struct ChromiumOptionalExports {
 		observeBatterySaver: ChromiumObserveBatterySaverFunction? = nil,
 		darkPages: ChromiumDarkPagesFunction? = nil,
 		deviceChoosers: ChromiumDeviceChooserFunctions? = nil,
+		passkeySheets: ChromiumPasskeySheetFunctions? = nil,
 		httpAuthPrompts: ChromiumHttpAuthPromptFunctions? = nil,
 		cast: ChromiumCastFunctions? = nil,
 		elementHiding: ChromiumElementHidingFunctions? = nil,
@@ -179,6 +183,7 @@ internal struct ChromiumOptionalExports {
 		self.observeBatterySaver = observeBatterySaver
 		self.darkPages = darkPages
 		self.deviceChoosers = deviceChoosers
+		self.passkeySheets = passkeySheets
 		self.httpAuthPrompts = httpAuthPrompts
 		self.cast = cast
 		self.elementHiding = elementHiding
@@ -228,6 +233,7 @@ extension ChromiumFramework {
 			darkPages: dlsym(handle, ChromiumDarkPagesSymbol)
 				.map { unsafeBitCast($0, to: ChromiumDarkPagesFunction.self) },
 			deviceChoosers: ChromiumDeviceChooserFunctions.load(handle),
+			passkeySheets: ChromiumPasskeySheetFunctions.load(handle),
 			httpAuthPrompts: ChromiumHttpAuthPromptFunctions.load(handle),
 			cast: ChromiumCastFunctions.load(handle),
 			elementHiding: ChromiumElementHidingFunctions.load(handle),

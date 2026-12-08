@@ -179,7 +179,7 @@ def check_native(env):
     outputs = []
     sources = ["//chrome/browser/arx/" + source for source in
                ["engine_bridge.mm", "popup_host.mm", "page_consent_host.mm", "downloads_bridge.mm", "capture_bridge.mm", "page_capture_bridge.mm", "media_bridge.mm",
-                "extensions_bridge.mm", "extensions_install_bridge.mm", "site_icons_bridge.mm", "inspection_bridge.mm", "pdf_bridge.mm", "devtools_bridge.mm", "developer_bridge.mm", "network_capture_bridge.mm", "focused_link_bridge.mm", "page_zoom_bridge.mm", "page_unload_bridge.mm", "page_menu_bridge.mm", "context_menu_bridge.mm", "webstore_install_bridge.mm", "link_navigation_bridge.mm", "autofill_bridge.mm", "autofill_settings.mm", "password_bridge.mm", "password_settings.mm", "credential_import.mm", "site_settings_bridge.mm", "browsing_data_bridge.mm", "content_blocking_bridge.mm", "extension_menu_items.mm", "private_download_prefs.mm", "protected_media_bridge.mm", "page_media_bridge.mm", "battery_saver_bridge.mm", "dark_pages_bridge.mm", "device_chooser_bridge.mm", "cast_bridge.mm", "http_auth_bridge.mm", "hovered_link_bridge.mm", "browser_scheme_link_bridge.mm",
+                "extensions_bridge.mm", "extensions_install_bridge.mm", "site_icons_bridge.mm", "inspection_bridge.mm", "pdf_bridge.mm", "devtools_bridge.mm", "developer_bridge.mm", "network_capture_bridge.mm", "focused_link_bridge.mm", "page_zoom_bridge.mm", "page_unload_bridge.mm", "page_menu_bridge.mm", "context_menu_bridge.mm", "webstore_install_bridge.mm", "link_navigation_bridge.mm", "autofill_bridge.mm", "autofill_settings.mm", "password_bridge.mm", "password_settings.mm", "credential_import.mm", "site_settings_bridge.mm", "browsing_data_bridge.mm", "content_blocking_bridge.mm", "extension_menu_items.mm", "private_download_prefs.mm", "protected_media_bridge.mm", "page_media_bridge.mm", "battery_saver_bridge.mm", "dark_pages_bridge.mm", "device_chooser_bridge.mm", "passkey_sheet_bridge.mm", "cast_bridge.mm", "http_auth_bridge.mm", "hovered_link_bridge.mm", "browser_scheme_link_bridge.mm",
                 "profile_erasure/journal.cc", "profile_erasure/bridge.cc",
                 "form_edits_bridge.mm",
                 "page_command_key.mm",
@@ -223,6 +223,9 @@ def check_native(env):
                 "//chrome/browser/ui/autofill/payments/chrome_payments_autofill_client.cc",
                 "//chrome/browser/policy/configuration_policy_handler_list_factory.cc",
                 "//chrome/browser/webauthn/chrome_authenticator_request_delegate.cc",
+                # DEV-1442, DEV-1488: Arx's passkey sheet and the Passkeys setting.
+                "//chrome/browser/webauthn/authenticator_request_dialog_controller.cc",
+                "//chrome/browser/ui/views/webauthn/authenticator_request_dialog_view_controller_views.cc",
                 "//chrome/browser/ui/webid/identity_dialog_controller.cc",
                 "//chrome/browser/shutdown_watchdog_mac.cc",
                 "//extensions/browser/extension_prefs.cc",
