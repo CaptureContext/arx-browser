@@ -859,7 +859,7 @@ void PageWatch::OnWebContentsLostFocus(content::RenderWidgetHost*) {
 // Touch ID prompt): a fill waiting for the device owner would land elsewhere.
 void PageWatch::OnFocusChangedInPage(const content::FocusedNodeDetails& details) {
   Embedder::Self().CancelPending(page_);
-  if (details.is_editable_node)
+  if (details.editable_level != content::EditableLevel::kNotEditable)
     FieldReports::Self().Focused(web_contents(), page_, details.node_bounds_in_screen);
   else
     FieldReports::Self().Blurred(page_);
