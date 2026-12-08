@@ -88,6 +88,35 @@ extension ChromiumBrowserEngine {
 		}
 	}
 
+	/// DEV-1492: each profile's sign-in route. An engine without routes gets the app-wide passkey
+	/// source alone, and its autofill list offers everything.
+	public var signInRoutes: BrowserSignInRoutesClient {
+		.init(apply: { [self] fallback, profiles in
+			guard runtime.supportsSignInRoutes else {
+				runtime.setPasskeySource(Self.source(fallback.passkeys))
+				return
+			}
+
+			runtime.setSignInRoute(
+				profileKey: nil,
+				passkeys: Self.source(fallback.passkeys),
+				suggestions: Self.suggestions(fallback.suggestions)
+			)
+			for (id, route) in profiles {
+				runtime.setSignInRoute(
+					// The engine names profile folders as downloads do: "" for the first profile.
+					profileKey: id.chromiumProfile(legacy: legacyProfileID)?.uuidString.lowercased() ?? "",
+					passkeys: Self.source(route.passkeys),
+					suggestions: Self.suggestions(route.suggestions)
+				)
+			}
+		})
+	}
+
+	internal static func suggestions(_ suggestions: BrowserSignInSuggestions) -> ChromiumSignInSuggestions {
+		.init(rawValue: suggestions.rawValue)
+	}
+
 	internal static func source(_ source: PasskeySource) -> ChromiumPasskeySource {
 		switch source {
 		case .alwaysAsk: .alwaysAsk

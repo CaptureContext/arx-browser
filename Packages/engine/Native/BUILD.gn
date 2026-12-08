@@ -138,6 +138,8 @@ source_set("arx") {
     "passkey_sheet_hooks.h",
     "passkey_sheet_bridge.h",
     "passkey_sheet_bridge.mm",
+    "sign_in_sources.h",
+    "sign_in_sources.mm",
     "form_edits_bridge.h",
     "form_edits_bridge.mm",
     # DEV-1240.

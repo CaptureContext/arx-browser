@@ -32,15 +32,17 @@ internal struct PasskeySheetRouting {
 	@Dependency(\.passkeySheets)
 	private var passkeySheets
 
+	@Dependency(\.signInRoutes)
+	private var signInRoutes
+
 	internal var body: some ReducerOf<Self> {
 		CombineReducers {
 			CombineReducers(filter: \.passkeySheets) {
 				Pullback(\.passkeySheets.observe) { _ in
-					@Shared(.passkeySource)
-					var source: PasskeySource
-
-					let saved = source
-					MainActor.assumeIsolated { [passkeySheets] in passkeySheets.setSource(saved) }
+					// The saved Autofill and Passkeys choices, app-wide and per profile (DEV-1492);
+					// Settings hands over each change.
+					let saved = SignInSettings.saved
+					MainActor.assumeIsolated { [signInRoutes] in signInRoutes.apply(saved) }
 					return .run { [passkeySheets] send in
 						for await event in await passkeySheets.events() {
 							await send(.passkeySheets(.changed(event)))

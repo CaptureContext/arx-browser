@@ -177,24 +177,53 @@ internal struct PasskeySheetTests {
 	}
 
 	@Test
-	internal func theSavedPasskeySourceReachesTheEngineAtLaunchAndOnEveryChange() async throws {
-		let sources = LockIsolated<[PasskeySource]>([])
-		@Shared(.passkeySource)
-		var saved: PasskeySource
-		$saved.withLock { $0 = .applePasswords }
+	internal func theSavedSignInChoicesReachTheEngineAtLaunchAndOnEveryChange() async throws {
+		let applied = LockIsolated<[(BrowserSignInRoute, [Profile.ID: BrowserSignInRoute])]>([])
+		let work = Profile.ID(rawValue: UUID())
+		@Shared(.autofillSource) var autofill: AutofillSource
+		@Shared(.passkeySource) var passkeys: PasskeySource
+		@Shared(.signInOverrides) var overrides: SignInOverrides
+		$autofill.withLock { $0 = .auto }
+		$passkeys.withLock { $0 = .applePasswords }
+		$overrides.withLock { $0[work].autofill = .chromium }
 
 		let store = TestStore(initialState: Self.state()) { AppFeature() } withDependencies: {
-			$0.passkeySheets.setSource = { source in sources.withValue { $0.append(source) } }
+			$0.signInRoutes.apply = { fallback, profiles in applied.withValue { $0.append((fallback, profiles)) } }
 			$0.passkeySheets.events = { .finished }
 		}
 		store.exhaustivity = .off
 
+		// At launch: the app's choices for every profile, and the work profile's own Autofill.
 		await store.send(.passkeySheets(.observe))
-		#expect(sources.value == [.applePasswords])
+		#expect(applied.value.count == 1)
+		#expect(applied.value.last?.0 == .init(passkeys: .applePasswords, suggestions: [.passwords, .passkeys]))
+		#expect(applied.value.last?.1 == [work: .init(passkeys: .applePasswords, suggestions: [.passwords])])
 
-		await store.send(.settings(.privacy(.ui(.passkeySource(.chromium)))))
-		#expect(sources.value == [.applePasswords, .chromium])
-		#expect(saved == .chromium)
+		// The work profile's passkeys go to Chromium; the app's choice stays.
+		await store.send(.settings(.generalPane(.ui(.profilePasskeySource(work, .chromium)))))
+		#expect(applied.value.last?.1 == [work: .init(passkeys: .chromium, suggestions: [.passwords])])
+		#expect(overrides[work] == .init(autofill: .chromium, passkeys: .chromium))
+
+		// Back to the app's choices: the profile has no route of its own any more.
+		await store.send(.settings(.generalPane(.ui(.profileAutofillSource(work, nil)))))
+		await store.send(.settings(.generalPane(.ui(.profilePasskeySource(work, nil)))))
+		#expect(applied.value.last?.1 == [:])
+		#expect(overrides.profiles.isEmpty)
+
+		// The app-wide Autofill choice reaches the default route.
+		await store.send(.settings(.generalPane(.ui(.autofillSource(.passkeys)))))
+		#expect(applied.value.last?.0 == .init(passkeys: .applePasswords, suggestions: [.passkeys]))
+		#expect(autofill == .passkeys)
 		await store.finish()
+	}
+
+	@Test
+	internal func iCloudPasswordsIsOfferedFromTheStoreInTheProfile() async throws {
+		let work = Profile.ID(rawValue: UUID())
+		let store = TestStore(initialState: SettingsGeneral.State()) { SettingsGeneral() }
+		store.exhaustivity = .off
+
+		await store.send(.ui(.getICloudPasswords(work)))
+		await store.receive(\.delegate.openStorePage)
 	}
 }

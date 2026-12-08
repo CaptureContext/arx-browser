@@ -226804,67 +226804,6 @@
         }
       }
     },
-    "settings.section.passkeys": {
-      "comment": "Settings › Privacy: the passkeys section.",
-      "extractionState": "manual",
-      "generatesSymbol": false,
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Passkeys"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Passkeys"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Llaves de acceso"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Clés d’accès"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "パスキー"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Klucze"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ключи входа"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ключі допуску"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "通行密钥"
-          }
-        }
-      }
-    },
     "settings.passkeySource.title": {
       "comment": "Settings › Privacy › Passkeys: the row choosing where a website's passkey requests go.",
       "extractionState": "manual",
@@ -227109,67 +227048,6 @@
         }
       }
     },
-    "settings.passkeysFooter": {
-      "comment": "Settings › Privacy › Passkeys: explains the three choices.",
-      "extractionState": "manual",
-      "generatesSymbol": false,
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "„Immer fragen“ zeigt das Arx-Fenster mit allen Möglichkeiten, einen Passkey zu verwenden. „Passwörter“ öffnet direkt die Passkey-Abfrage von macOS, die auch ein iPhone oder iPad in der Nähe verwenden kann. „Chromium“ bietet ein Telefon, ein Tablet oder einen Sicherheitsschlüssel an, aber nie die App Passwörter. Die Auswahl gilt für alle Profile: Die App Passwörter ist ein gemeinsamer Speicher für deinen Mac-Account."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Always Ask shows Arx’s sheet with every way to use a passkey. Apple Passwords goes straight to the macOS passkey prompt, which can also use a nearby iPhone or iPad. Chromium offers a phone, a tablet or a security key, and never Apple Passwords. The choice applies to every profile: Apple Passwords is one store for your Mac account."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Preguntar siempre muestra la hoja de Arx con todas las formas de usar una llave de acceso. Contraseñas abre directamente el aviso de llaves de acceso de macOS, que también puede usar un iPhone o iPad cercano. Chromium ofrece un teléfono, una tableta o una llave de seguridad, y nunca la app Contraseñas. La opción se aplica a todos los perfiles: la app Contraseñas es un único almacén para tu cuenta del Mac."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Toujours demander affiche la fenêtre d’Arx avec toutes les façons d’utiliser une clé d’accès. Mots de passe ouvre directement l’invite de clé d’accès de macOS, qui peut aussi utiliser un iPhone ou un iPad à proximité. Chromium propose un téléphone, une tablette ou une clé de sécurité, mais jamais l’app Mots de passe. Ce choix s’applique à tous les profils : l’app Mots de passe est un seul trousseau pour votre compte Mac."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "「常に確認」では、パスキーを使うすべての方法がArxのシートに表示されます。「パスワード」では、macOSのパスキーのプロンプトが直接開き、近くのiPhoneやiPadも使用できます。「Chromium」では、スマートフォン、タブレット、セキュリティキーが表示され、「パスワード」アプリは表示されません。この設定はすべてのプロファイルに適用されます。「パスワード」アプリは、Macのアカウントに1つしかないためです。"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zawsze pytaj pokazuje arkusz Arx ze wszystkimi sposobami użycia klucza. Hasła otwiera od razu monit kluczy systemu macOS, który może też użyć pobliskiego iPhone’a lub iPada. Chromium proponuje telefon, tablet lub klucz bezpieczeństwa, ale nigdy aplikację Hasła. Wybór dotyczy wszystkich profili: aplikacja Hasła to jeden magazyn dla konta na Macu."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "«Всегда спрашивать» показывает окно Arx со всеми способами использовать ключ входа. «Пароли» сразу открывает запрос ключа входа macOS, который также может использовать iPhone или iPad поблизости. «Chromium» предлагает телефон, планшет или ключ безопасности, но никогда приложение «Пароли». Выбор действует для всех профилей: приложение «Пароли» — одно хранилище для учетной записи Mac."
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "«Завжди питати» показує вікно Arx з усіма способами використати ключ допуску. «Паролі» одразу відкриває запит ключа допуску macOS, який також може використати iPhone або iPad поблизу. «Chromium» пропонує телефон, планшет або ключ безпеки, але ніколи програму «Паролі». Вибір діє для всіх профілів: програма «Паролі» — одне сховище для облікового запису Mac."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“始终询问”会在 Arx 的面板中列出使用通行密钥的所有方式。“密码”会直接打开 macOS 的通行密钥提示，它也可以使用附近的 iPhone 或 iPad。“Chromium”提供手机、平板电脑或安全密钥，但不会提供“密码” App。此选择适用于所有用户场景：“密码” App 是你 Mac 账户的唯一存储。"
-          }
-        }
-      }
-    },
     "settingsSearch.keywords.passkeys": {
       "comment": "Settings search: words that find Settings › Privacy › Passkeys.",
       "extractionState": "manual",
@@ -227227,6 +227105,799 @@
           "stringUnit": {
             "state": "translated",
             "value": "通行密钥,WebAuthn,FIDO,安全密钥,密码,iCloud 钥匙串,手机,登录"
+          }
+        }
+      }
+    },
+    "settings.autofillSource.title": {
+      "comment": "Settings › General › Autofill: what Arx offers in a site's sign-in fields (a menu of sources).",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anmeldefelder"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign-in fields"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Campos de inicio de sesión"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Champs de connexion"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サインインフィールド"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pola logowania"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поля входа"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поля входу"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录栏"
+          }
+        }
+      }
+    },
+    "settings.autofillSource.auto": {
+      "comment": "Settings › General › Autofill › Sign-in fields: passkeys and saved passwords, or the iCloud Passwords extension when it's set up.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatisch"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automático"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatique"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatycznie"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Автоматически"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Автоматично"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动"
+          }
+        }
+      }
+    },
+    "settings.autofillSource.chromium": {
+      "comment": "Settings › General › Autofill › Sign-in fields: only the passwords saved in the profile. Chromium is the browser engine's name; don't translate.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium"
+          }
+        }
+      }
+    },
+    "settings.autofillSource.iCloudPasswords": {
+      "comment": "Settings › General › Autofill › Sign-in fields: Apple's browser extension, named as Apple names it in the Chrome Web Store.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud-Passwörter"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud Passwords"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contraseñas de iCloud"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mots de passe iCloud"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloudパスワード"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hasła w iCloud"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пароли iCloud"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Паролі iCloud"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud 密码"
+          }
+        }
+      }
+    },
+    "settings.autofillSource.passkeys": {
+      "comment": "Settings › General › Autofill › Sign-in fields: only passkeys.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passkeys"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passkeys"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Llaves de acceso"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clés d’accès"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスキー"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klucze"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключи входа"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключі допуску"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通行密钥"
+          }
+        }
+      }
+    },
+    "settings.autofillSource.explanation": {
+      "comment": "Settings › General › Autofill › Sign-in fields: what each choice does.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Automatisch“ bietet Passkeys und die im Profil gesicherten Passwörter an und überlässt Anmeldefelder der Erweiterung „iCloud-Passwörter“ von Apple, sobald sie eingerichtet ist. „Chromium“ bietet nur gesicherte Passwörter an, „Passkeys“ nur Passkeys, und „iCloud-Passwörter“ überlässt Anmeldefelder der Erweiterung."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto offers passkeys and the passwords saved in the profile, and leaves sign-in fields to Apple’s iCloud Passwords extension once it’s set up. Chromium offers only saved passwords, Passkeys only passkeys, and iCloud Passwords leaves sign-in fields to the extension."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automático ofrece llaves de acceso y las contraseñas guardadas en el perfil, y deja los campos de inicio de sesión a la extensión Contraseñas de iCloud de Apple en cuanto está configurada. Chromium ofrece solo contraseñas guardadas, Llaves de acceso solo llaves de acceso, y Contraseñas de iCloud deja los campos de inicio de sesión a la extensión."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatique propose les clés d’accès et les mots de passe enregistrés dans le profil, et laisse les champs de connexion à l’extension Mots de passe iCloud d’Apple dès qu’elle est configurée. Chromium ne propose que les mots de passe enregistrés, Clés d’accès que les clés d’accès, et Mots de passe iCloud laisse les champs de connexion à l’extension."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「自動」は、パスキーとプロファイルに保存されたパスワードを提示し、Appleの「iCloudパスワード」機能拡張が設定されるとサインインフィールドをその機能拡張に任せます。「Chromium」は保存されたパスワードのみ、「パスキー」はパスキーのみを提示し、「iCloudパスワード」はサインインフィールドを機能拡張に任せます。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatycznie proponuje klucze i hasła zapisane w profilu, a gdy rozszerzenie Apple Hasła w iCloud jest skonfigurowane, zostawia mu pola logowania. Chromium proponuje tylko zapisane hasła, Klucze tylko klucze, a Hasła w iCloud zostawia pola logowania rozszerzeniu."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Автоматически» предлагает ключи входа и пароли, сохраненные в профиле, а когда расширение Apple «Пароли iCloud» настроено, оставляет поля входа ему. «Chromium» предлагает только сохраненные пароли, «Ключи входа» — только ключи входа, а «Пароли iCloud» оставляет поля входа расширению."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Автоматично» пропонує ключі допуску й паролі, збережені в профілі, а коли розширення Apple «Паролі iCloud» налаштовано, залишає поля входу йому. «Chromium» пропонує лише збережені паролі, «Ключі допуску» — лише ключі допуску, а «Паролі iCloud» залишає поля входу розширенню."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“自动”会提供通行密钥和存储在该用户场景中的密码，并在 Apple 的“iCloud 密码”扩展设置好后将登录栏交给它。“Chromium”只提供存储的密码，“通行密钥”只提供通行密钥，“iCloud 密码”会将登录栏交给该扩展。"
+          }
+        }
+      }
+    },
+    "settings.passkeySource.explanation": {
+      "comment": "Settings › General › Autofill › Use passkeys from: what each choice does.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Immer fragen“ zeigt das Arx-Fenster mit allen Möglichkeiten, einen Passkey zu verwenden. „Passwörter“ öffnet direkt die Passkey-Abfrage von macOS, die auch ein iPhone oder iPad in der Nähe verwenden kann. „Chromium“ bietet ein Telefon, ein Tablet oder einen Sicherheitsschlüssel an, aber nie die App Passwörter."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always Ask shows Arx’s sheet with every way to use a passkey. Apple Passwords goes straight to the macOS passkey prompt, which can also use a nearby iPhone or iPad. Chromium offers a phone, a tablet or a security key, and never Apple Passwords."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preguntar siempre muestra la hoja de Arx con todas las formas de usar una llave de acceso. Contraseñas abre directamente el aviso de llaves de acceso de macOS, que también puede usar un iPhone o iPad cercano. Chromium ofrece un teléfono, una tableta o una llave de seguridad, y nunca la app Contraseñas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toujours demander affiche la fenêtre d’Arx avec toutes les façons d’utiliser une clé d’accès. Mots de passe ouvre directement l’invite de clé d’accès de macOS, qui peut aussi utiliser un iPhone ou un iPad à proximité. Chromium propose un téléphone, une tablette ou une clé de sécurité, mais jamais l’app Mots de passe."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「常に確認」では、パスキーを使うすべての方法がArxのシートに表示されます。「パスワード」では、macOSのパスキーのプロンプトが直接開き、近くのiPhoneやiPadも使用できます。「Chromium」では、スマートフォン、タブレット、セキュリティキーが表示され、「パスワード」アプリは表示されません。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zawsze pytaj pokazuje arkusz Arx ze wszystkimi sposobami użycia klucza. Hasła otwiera od razu monit kluczy systemu macOS, który może też użyć pobliskiego iPhone’a lub iPada. Chromium proponuje telefon, tablet lub klucz bezpieczeństwa, ale nigdy aplikację Hasła."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Всегда спрашивать» показывает окно Arx со всеми способами использовать ключ входа. «Пароли» сразу открывает запрос ключа входа macOS, который также может использовать iPhone или iPad поблизости. «Chromium» предлагает телефон, планшет или ключ безопасности, но никогда приложение «Пароли»."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Завжди питати» показує вікно Arx з усіма способами використати ключ допуску. «Паролі» одразу відкриває запит ключа допуску macOS, який також може використати iPhone або iPad поблизу. «Chromium» пропонує телефон, планшет або ключ безпеки, але ніколи програму «Паролі»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“始终询问”会在 Arx 的面板中列出使用通行密钥的所有方式。“密码”会直接打开 macOS 的通行密钥提示，它也可以使用附近的 iPhone 或 iPad。“Chromium”提供手机、平板电脑或安全密钥，但不会提供“密码” App。"
+          }
+        }
+      }
+    },
+    "settings.section.signIn": {
+      "comment": "Settings › Profiles › a profile: the section with its own sign-in fields and passkeys choices.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passwörter und Passkeys"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passwords and Passkeys"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contraseñas y llaves de acceso"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mots de passe et clés d’accès"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスワードとパスキー"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hasła i klucze"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пароли и ключи входа"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Паролі та ключі допуску"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "密码和通行密钥"
+          }
+        }
+      }
+    },
+    "settings.profileSignInFooter": {
+      "comment": "Settings › Profiles › a profile › Passwords and Passkeys: the section's footer.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einstellungen nur für dieses Profil; „Standard“ folgt „Einstellungen“ > „Allgemein“. In diesem Profil gesicherte Passwörter bleiben darin. „Passwörter“ ist ein Speicher für deinen Mac-Account, egal welches Profil ihn verwendet."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choices for this profile only; Default follows Settings › General. Passwords saved in this profile stay in it. Apple Passwords is one store for your Mac account, whichever profile uses it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opciones solo para este perfil; Predeterminado sigue Ajustes > General. Las contraseñas guardadas en este perfil se quedan en él. Contraseñas es un solo almacén para tu cuenta del Mac, la use el perfil que la use."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choix pour ce profil uniquement ; Par défaut suit Réglages > Général. Les mots de passe enregistrés dans ce profil y restent. Mots de passe est un seul trousseau pour votre compte Mac, quel que soit le profil qui l’utilise."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このプロファイルだけの設定です。「デフォルト」は「設定」>「一般」に従います。このプロファイルに保存されたパスワードはこのプロファイルに残ります。「パスワード」は、どのプロファイルが使っても、Macのアカウントにひとつだけの保管場所です。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybory tylko dla tego profilu; Domyślne podąża za Ustawienia > Ogólne. Hasła zapisane w tym profilu w nim zostają. Hasła to jeden magazyn dla konta na Macu, niezależnie od profilu, który z niego korzysta."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбор только для этого профиля; «По умолчанию» следует настройкам «Настройки» > «Основные». Пароли, сохраненные в этом профиле, остаются в нем. «Пароли» — одно хранилище для учетной записи Mac, какой бы профиль его ни использовал."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вибір лише для цього профілю; «Стандартно» відповідає «Параметри» > «Загальні». Паролі, збережені в цьому профілі, залишаються в ньому. «Паролі» — одне сховище для облікового запису Mac, хоч би який профіль ним користувався."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅适用于此用户场景的选择；“默认”遵循“设置”>“通用”。存储在此用户场景中的密码会留在其中。无论哪个用户场景使用，“密码”都是你 Mac 账户的同一个存储。"
+          }
+        }
+      }
+    },
+    "settings.iCloudPasswordsMissing": {
+      "comment": "Settings: with iCloud Passwords chosen for sign-in fields, the profile doesn't have Apple's extension.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud-Passwörter ist nicht installiert"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud Passwords isn’t installed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contraseñas de iCloud no está instalada"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mots de passe iCloud n’est pas installée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloudパスワードがインストールされていません"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hasła w iCloud nie są zainstalowane"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Пароли iCloud» не установлены"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Паролі iCloud» не встановлено"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未安装“iCloud 密码”"
+          }
+        }
+      }
+    },
+    "settings.iCloudPasswordsMissingDetail": {
+      "comment": "Settings: the iCloud Passwords offer; %@ is the profile's name.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx überlässt Anmeldefelder der Erweiterung von Apple. Lade sie für „%@“ aus dem Chrome Web Store."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx leaves sign-in fields to Apple’s extension. Get it for “%@” from the Chrome Web Store."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx deja los campos de inicio de sesión a la extensión de Apple. Obtenla para “%@” en Chrome Web Store."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx laisse les champs de connexion à l’extension d’Apple. Obtenez-la pour « %@ » sur le Chrome Web Store."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arxはサインインフィールドを Apple の機能拡張に任せます。Chrome ウェブストアから「%@」用に入手してください。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx zostawia pola logowania rozszerzeniu Apple. Pobierz je dla „%@” z Chrome Web Store."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx оставляет поля входа расширению Apple. Загрузите его для «%@» из Интернет-магазина Chrome."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx залишає поля входу розширенню Apple. Завантажте його для «%@» з Вебмагазину Chrome."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx 会将登录栏交给 Apple 的扩展。请从 Chrome 应用商店为“%@”获取它。"
+          }
+        }
+      }
+    },
+    "settings.getICloudPasswords": {
+      "comment": "Settings: opens Apple's iCloud Passwords page on the Chrome Web Store in the profile.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud-Passwörter laden …"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Get iCloud Passwords…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obtener Contraseñas de iCloud…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obtenir Mots de passe iCloud…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloudパスワードを入手…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pobierz Hasła w iCloud…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загрузить «Пароли iCloud»…"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Завантажити «Паролі iCloud»…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "获取“iCloud 密码”…"
+          }
+        }
+      }
+    },
+    "settingsSearch.keywords.autofillSource": {
+      "comment": "Settings search: words that find Settings › General › Autofill › Sign-in fields.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatisch ausfüllen, Passwörter, Passkeys, Anmelden, Login, iCloud-Passwörter, Chromium, Erweiterung"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "autofill, passwords, passkeys, sign in, login, icloud passwords, chromium, extension"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "autorrelleno, contraseñas, llaves de acceso, iniciar sesión, login, contraseñas de icloud, chromium, extensión"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "remplissage automatique, mots de passe, clés d’accès, connexion, login, mots de passe icloud, chromium, extension"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動入力, パスワード, パスキー, サインイン, ログイン, iCloudパスワード, chromium, 機能拡張"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "wypełnianie, autouzupełnianie, hasła, klucze, logowanie, login, hasła w icloud, chromium, rozszerzenie"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "автозаполнение, пароли, ключи входа, вход, логин, пароли icloud, chromium, расширение"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "автозаповнення, паролі, ключі допуску, вхід, логін, паролі icloud, chromium, розширення"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动填充, 密码, 通行密钥, 登录, 账户, iCloud 密码, chromium, 扩展"
           }
         }
       }

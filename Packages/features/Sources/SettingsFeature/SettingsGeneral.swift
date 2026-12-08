@@ -1,11 +1,13 @@
 import AppUI
 import BrowserCore
+import BrowserEngineClient
 import Foundation
 import _ComposableArchitecture
 
 /// Settings › General: windows, hover previews, tabs and unloading, Picture in Picture, autofill,
 /// content blocking (DEV-884), Battery Saver (DEV-915) and Translation (DEV-996), and a profile's
-/// Reset Translation Choices (DEV-871). Every value is a shared key AppFeature saves.
+/// Reset Translation Choices (DEV-871), and what sign-in fields and passkey requests use, app-wide
+/// and per profile (DEV-1492). Every value is a shared key AppFeature saves.
 @Reducer
 public struct SettingsGeneral {
 	@ObservableState
@@ -37,6 +39,23 @@ public struct SettingsGeneral {
 		/// Each profile's Never and Always translate choices, and who translates pages (DEV-996).
 		@Shared
 		public var translation: TranslationPreferences
+
+		/// Settings › General › Autofill › Autofill (DEV-1492).
+		@Shared(.autofillSource)
+		public var autofillSource: AutofillSource
+
+		/// Settings › General › Autofill › Passkeys (DEV-1488, DEV-1492).
+		@Shared(.passkeySource)
+		public var passkeySource: PasskeySource
+
+		/// Each profile's own Autofill and Passkeys choices, from Settings › Profiles (DEV-1492).
+		@Shared(.signInOverrides)
+		public var signInOverrides: SignInOverrides
+
+		/// The app-wide choices and each profile's, as the engine gets them.
+		public var signIn: SignInSettings {
+			.init(autofill: autofillSource, passkeys: passkeySource, overrides: signInOverrides)
+		}
 
 		public init(
 			contentBlockingAvailable: Bool = false,
@@ -78,6 +97,17 @@ public struct SettingsGeneral {
 
 			/// Filling a saved password asks for Touch ID or the login password first (DEV-875).
 			case asksBeforeFillingPasswords(Bool)
+
+			/// What sign-in fields offer and where passkey requests go, app-wide (DEV-1492).
+			case autofillSource(AutofillSource)
+			case passkeySource(PasskeySource)
+
+			/// A profile's own choices; nil follows the app's (DEV-1492).
+			case profileAutofillSource(Profile.ID, AutofillSource?)
+			case profilePasskeySource(Profile.ID, PasskeySource?)
+
+			/// Opens Apple's iCloud Passwords on the Chrome Web Store in the profile (DEV-1492).
+			case getICloudPasswords(Profile.ID)
 
 			/// Addresses and payment cards fill in ordinary profiles (DEV-893).
 			case fillsAddresses(Bool)
@@ -136,15 +166,48 @@ public struct SettingsGeneral {
 		public enum Delegate: Sendable {
 			/// Opens uBlock Origin's dashboard in a tab of the front window (DEV-884).
 			case openContentBlockingDashboard
+
+			/// Opens a store page in a tab of the profile, whose Add to Chrome asks to install
+			/// there (DEV-1492: Apple's iCloud Passwords).
+			case openStorePage(URL, Profile.ID)
 		}
 
 		@CasePathable
 		public enum Observation: Sendable {}
 	}
 
+	@Dependency(\.signInRoutes)
+	private var signInRoutes
+
 	public init() {}
 
 	public var body: some ReducerOf<Self> {
+		Pullback(\.ui.autofillSource) { state, source in
+			state.$autofillSource.withLock { $0 = source }
+			return applySignIn(state)
+		}
+
+		Pullback(\.ui.passkeySource) { state, source in
+			state.$passkeySource.withLock { $0 = source }
+			return applySignIn(state)
+		}
+
+		Pullback(\.ui.profileAutofillSource) { state, change in
+			let (profileID, source) = change
+			state.$signInOverrides.withLock { $0[profileID].autofill = source }
+			return applySignIn(state)
+		}
+
+		Pullback(\.ui.profilePasskeySource) { state, change in
+			let (profileID, source) = change
+			state.$signInOverrides.withLock { $0[profileID].passkeys = source }
+			return applySignIn(state)
+		}
+
+		Pullback(\.ui.getICloudPasswords) { _, profileID in
+			.send(.delegate(.openStorePage(BrowserExtension.iCloudPasswordsStoreURL, profileID)))
+		}
+
 		Pullback(\.ui.notificationsOpenClosedSites) { state, isEnabled in
 			state.$general.withLock { $0.notificationsOpenClosedSites = isEnabled }
 			return .none
@@ -286,5 +349,14 @@ public struct SettingsGeneral {
 			state.$translation.withLock { $0[profileID] = .init() }
 			return .none
 		}
+	}
+}
+
+extension SettingsGeneral {
+	/// The engine takes the new choices for requests and lists that start afterwards.
+	private func applySignIn(_ state: State) -> Effect<Action> {
+		let settings = state.signIn
+		MainActor.assumeIsolated { [signInRoutes] in signInRoutes.apply(settings) }
+		return .none
 	}
 }

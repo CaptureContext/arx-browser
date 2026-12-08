@@ -1,5 +1,4 @@
 import AppUI
-import BrowserEngineClient
 import DiagnosticsClient
 import SwiftUI
 import _ComposableArchitecture
@@ -9,13 +8,6 @@ import _ComposableArchitecture
 extension SettingsView {
 	internal static var privacySearchIndex: [SettingsSearchEntry] {
 		[
-			.init(
-				String.localized(.appUI.settings.passkeySource.title),
-				keywords: SettingsSearchEntry.keywords(String.localized(.appUI.settingsSearch.keywords.passkeys))
-					+ PasskeySource.allCases.map(\.title),
-				in: .privacy,
-				destination: .row(.privacy, .passkeySource)
-			),
 			.init(
 				String.localized(.appUI.settings.crashReportsKept),
 				keywords: SettingsSearchEntry.keywords(String.localized(.appUI.settingsSearch.keywords.crashReports)),
@@ -33,36 +25,12 @@ extension SettingsView {
 
 }
 
-/// Where websites' passkey requests go, the crash reports kept on this Mac, and Report a
-/// Problem….
+/// The crash reports kept on this Mac, and Report a Problem….
 internal struct SettingsPrivacyPane: View {
 	internal let store: StoreOf<SettingsPrivacy>
 
 	internal var body: some View {
 		VStack(alignment: .leading, spacing: SettingsMetrics.cardSpacing) {
-			SettingsSection(
-				String.localized(.appUI.settings.section.passkeys),
-				footer: String.localized(.appUI.settings.passkeysFooter)
-			) {
-				SettingsRow(String.localized(.appUI.settings.passkeySource.title)) {
-					Picker(
-						String.localized(.appUI.settings.passkeySource.title),
-						selection: Binding(
-							get: { store.passkeySource },
-							set: { store.send(.ui(.passkeySource($0))) }
-						)
-					) {
-						ForEach(PasskeySource.allCases, id: \.self) { source in
-							Text(source.title).tag(source)
-						}
-					}
-					.pickerStyle(.menu)
-					.labelsHidden()
-					.fixedSize()
-				}
-				.settingsAnchor(.passkeySource)
-			}
-
 			SettingsSection(
 				String.localized(.appUI.settings.section.crashReports),
 				footer: String.localized(.appUI.settings.crashReportsFooter)
