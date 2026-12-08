@@ -5,8 +5,8 @@ import AppUI
 import Observation
 import SwiftUI
 
-/// The six digits of the code macOS shows to pair Arx with the Passwords app (DEV-1487, an
-/// experiment on its own branch), one per slot, and the slot typing goes to.
+/// The six digits of the code macOS shows to pair Arx with the Passwords app (DEV-1487, the
+/// Apple Passwords experiment), one per slot, and the slot typing goes to.
 internal struct PairingCode: Equatable, Sendable {
 	internal static let length: Int = 6
 

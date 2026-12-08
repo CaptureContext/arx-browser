@@ -144,7 +144,7 @@ internal struct ChromiumOptionalExports {
 	/// The window ahead of the engine.
 	internal var setBeforeProfilesHandler: ChromiumSetBeforeProfilesHandlerFunction?
 
-	/// DEV-1487 (an experiment on its own branch).
+	/// DEV-1487 (the Apple Passwords experiment; only its builds register a provider).
 	internal var signInProvider: ChromiumSignInProviderFunctions?
 
 	internal init(

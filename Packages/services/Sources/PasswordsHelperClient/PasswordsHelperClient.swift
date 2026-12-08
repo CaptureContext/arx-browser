@@ -4,7 +4,7 @@ import _Dependencies
 
 /// Saved logins from Apple Passwords, read through Apple's Passwords helper (DEV-1487).
 ///
-/// An experiment on its own branch. `PasswordManagerBrowserExtensionHelper` is the native host behind
+/// An experiment, compiled only with `ARX_APW_EXPERIMENT=1`. `PasswordManagerBrowserExtensionHelper` is the native host behind
 /// Apple's iCloud Passwords extension, and its launch constraint accepts a parent that holds the
 /// browser entitlement Arx has for passkeys. Arx starts it as its own child, pairs with the six-digit
 /// code macOS shows, and asks it for the current site's logins. Its protocol is an observed detail,

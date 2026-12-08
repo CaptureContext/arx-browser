@@ -15,7 +15,7 @@ import _ComposableArchitecture
 /// `log show --predicate 'subsystem == "dev.capturecontext.arx" && category == "ApplePasswords"'`
 internal let applePasswordsLog: Logger = .init(subsystem: "dev.capturecontext.arx", category: "ApplePasswords")
 
-/// Logins from Apple Passwords in the autofill suggestions (DEV-1487, an experiment on its own branch).
+/// Logins from Apple Passwords in the autofill suggestions (DEV-1487, an experiment compiled only with `ARX_APW_EXPERIMENT=1`).
 ///
 /// Arx is the engine's sign-in provider. When the person clicks or types in a field Chromium's
 /// password manager recognizes as a sign-in field, in any frame of an ordinary tab, the engine asks

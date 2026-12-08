@@ -11,8 +11,8 @@ public struct BrowserAutofillItem: Equatable, Identifiable, Sendable {
 		/// A passkey the page asked for (DEV-558). Choosing it signs in; macOS asks to verify it.
 		case passkey
 
-		/// An account from Apple Passwords, or the row to pair with it (DEV-1487, an experiment on its
-		/// own branch). Arx's sign-in provider answered the engine with these rows; Chromium never sees
+		/// An account from Apple Passwords, or the row to pair with it (DEV-1487, the Apple Passwords
+		/// experiment). Arx's sign-in provider answered the engine with these rows; Chromium never sees
 		/// them.
 		case applePassword
 		case address
@@ -85,8 +85,9 @@ public enum BrowserAutofillEvent: Equatable, Sendable {
 	case hidden(Tab.ID, session: UInt64, open: BrowserAutofillList?)
 }
 
-/// What the engine asks Arx's sign-in provider (DEV-1487, an experiment on its own branch). Never a
-/// password or a field's value, except what the person typed into an account field.
+/// What the engine asks Arx's sign-in provider (DEV-1487; only Apple Passwords experiment builds
+/// register one). Never a password or a field's value, except what the person typed into an account
+/// field.
 public enum BrowserSignInEvent: Equatable, Sendable {
 	public enum Field: Equatable, Sendable {
 		case username, password

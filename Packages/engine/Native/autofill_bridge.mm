@@ -91,7 +91,7 @@ std::optional<std::string> Reason(const char* text) {
 enum class Kind {
   kNone, kPassword, kPasskey, kAddress, kCard, kText, kUndo,
   kManagePasswords, kManageAddresses, kManageCards,
-  // DEV-1487 (an experiment on its own branch): an account the app's sign-in
+  // DEV-1487 (the Apple Passwords experiment): an account the app's sign-in
   // provider offered, or its row to pair. Chromium never sees these rows.
   kApplePassword,
 };
@@ -247,7 +247,7 @@ struct Pending {
   LAContext* context = nil;
 };
 
-// DEV-1487 (an experiment on its own branch). The app's sign-in provider: set
+// DEV-1487 (the Apple Passwords experiment). The app's sign-in provider: set
 // through ArxEngineSetSignInProvider, outside the ABI table, so an app that
 // never sets it, and one on an engine built before it, behave as before.
 using SignInProviderHandler = void (*)(void* context, uint64_t page, uint64_t request,
@@ -1257,7 +1257,7 @@ void SetAutofillAuthentication(ArxAutofillAuthentication mode, const char* passw
 }
 }  // namespace arx
 
-// DEV-1487 (an experiment on its own branch): outside the ABI table, so the app
+// DEV-1487 (the Apple Passwords experiment): outside the ABI table, so the app
 // looks them up and runs on engines built before them, where its provider is
 // never asked. Main thread.
 
