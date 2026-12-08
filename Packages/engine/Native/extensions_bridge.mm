@@ -7,6 +7,7 @@
 #include "chrome/browser/arx/content_blocking_bridge.h"
 #include "chrome/browser/arx/engine_bridge.h"
 #include "chrome/browser/extensions/api/runtime/chrome_runtime_api_delegate.h"
+#include "chrome/browser/extensions/api/web_navigation/web_navigation_tab_observer.h"
 #include "chrome/browser/extensions/api/management/chrome_management_api_delegate.h"
 #include "chrome/browser/profiles/keep_alive/scoped_profile_keep_alive.h"
 #include "chrome/browser/profiles/keep_alive/profile_keep_alive_types.h"
@@ -1447,6 +1448,10 @@ void AttachExtensionHelpers(content::WebContents* contents) {
   EnsureContentBlocking(Profile::FromBrowserContext(contents->GetBrowserContext()));
   extensions::SetViewType(contents, extensions::mojom::ViewType::kTabContents);
   extensions::ChromeExtensionWebContentsObserver::CreateForWebContents(contents);
+  // DEV-1489: as Chrome's tab features do, so `chrome.webNavigation` knows the
+  // page's frames (getFrame, getAllFrames) and reports its navigations. Apple's
+  // iCloud Passwords maps frames to sites with it.
+  extensions::WebNavigationTabObserver::CreateForWebContents(contents);
   extensions::TabHelper::CreateForWebContents(contents);
 }
 void InspectExtensions(Profile* profile, const std::string& key, uint64_t request) {

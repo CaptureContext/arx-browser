@@ -32,6 +32,7 @@
 #include "components/autofill/core/browser/suggestions/suggestion_type.h"
 #include "components/autofill/core/browser/ui/autofill_suggestion_delegate.h"
 #include "components/input/native_web_keyboard_event.h"
+#include "components/password_manager/core/common/password_manager_pref_names.h"
 #include "content/public/browser/browser_thread.h"
 #include "content/public/browser/focused_node_details.h"
 #include "content/public/browser/global_routing_id.h"
@@ -276,6 +277,14 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     auto* frame = FieldFrame(contents, args.field_id);
     if (!frame || frame != contents->GetFocusedFrame() || !delegate ||
         Count(args.suggestions) == 0) {
+      TellHidden(*page, nullptr);
+      return true;
+    }
+    // DEV-1489: an extension took over passwords in this profile (Apple's
+    // iCloud Passwords turns the browser's own off once paired). It draws its
+    // logins in the page, below the field, where Arx's panel would cover them,
+    // so sign-in fields are left to it. Addresses and cards are unaffected.
+    if (PasswordsHandedToExtension(contents) && SignIn(args.suggestions)) {
       TellHidden(*page, nullptr);
       return true;
     }
@@ -529,6 +538,26 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     for (size_t i = 0; i < index; ++i)
       if (Selectable(suggestions[i])) ++before;
     return before < kMaximumItems;
+  }
+
+  // `chrome.privacy.services.passwordSavingEnabled` set to false by an
+  // extension: that extension handles the profile's passwords.
+  static bool PasswordsHandedToExtension(content::WebContents* contents) {
+    const PrefService* prefs =
+        Profile::FromBrowserContext(contents->GetBrowserContext())->GetPrefs();
+    const PrefService::Preference* service =
+        prefs ? prefs->FindPreference(password_manager::prefs::kCredentialsEnableService)
+              : nullptr;
+    return service && service->IsExtensionControlled() && !service->GetValue()->GetBool();
+  }
+
+  // Saved passwords or passkeys for a sign-in field.
+  static bool SignIn(const std::vector<Suggestion>& suggestions) {
+    for (const auto& suggestion : suggestions) {
+      const Kind kind = KindOf(suggestion.type);
+      if (kind == Kind::kPassword || kind == Kind::kPasskey) return true;
+    }
+    return false;
   }
 
   static size_t Count(const std::vector<Suggestion>& suggestions) {

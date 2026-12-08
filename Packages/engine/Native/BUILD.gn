@@ -192,6 +192,7 @@ source_set("arx") {
     "//chrome/browser:file_select_helper",
     "//chrome/browser/devtools",
     "//chrome/browser/extensions/api/runtime",
+    "//chrome/browser/extensions/api/web_navigation",
     "//components/sessions",
     "//chrome/browser/favicon",
     "//chrome/browser/history",
