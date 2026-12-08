@@ -242,10 +242,16 @@ def apply(source=SOURCE, team=""):
     # content blocking (DEV-884), extension link menu items (DEV-890), a tab's back/forward
     # history (DEV-878), Badging API reports (DEV-907), the WebKit pages' protected media handler
     # and site cookies (DEV-877), Battery Saver (DEV-915), device choosers (DEV-905) and the passkey sheet (DEV-1442). The Mach-O export list wins over
-    # default visibility, so each must be listed.
-    for symbol in ["_ArxEngineGetAPI", *EXTRA_EXPORTS]:
-        if symbol not in exports.read_text().splitlines():
-            exports.write_text(exports.read_text().rstrip() + f"\n{symbol}\n")
+    # default visibility, so each must be listed. Arx's own lines are rewritten, not only added
+    # to: a tree an older or newer branch built keeps that branch's symbols, and a listed symbol
+    # the bridge doesn't define fails the link.
+    wanted = ["_ArxEngineGetAPI", *EXTRA_EXPORTS]
+    lines = [line for line in exports.read_text().splitlines()
+             if not line.startswith("_ArxEngine") or line in wanted]
+    lines += [symbol for symbol in wanted if symbol not in lines]
+    text = "\n".join(lines).rstrip() + "\n"
+    if text != exports.read_text():
+        exports.write_text(text)
 
     branding = source / "chrome/app/theme/chromium/BRANDING"
     fields = dict(line.split("=", 1) for line in branding.read_text().splitlines() if "=" in line)

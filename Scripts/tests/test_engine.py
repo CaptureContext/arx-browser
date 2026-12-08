@@ -204,6 +204,11 @@ class EngineOverlayTests(unittest.TestCase):
             apply(root)
             first = {path.relative_to(root): path.read_bytes() for path in root.rglob("*") if path.is_file()}
             apply(root)
+            # A tree another branch built keeps its exports: one this bridge doesn't define fails the
+            # link, so the overlay drops it and keeps Chromium's own.
+            exports_path = root / "chrome/app/framework.exports"
+            exports_path.write_text(exports_path.read_text() + "_ArxEngineFromAnotherBranch\n")
+            apply(root)
             second = {path.relative_to(root): path.read_bytes() for path in root.rglob("*") if path.is_file()}
             self.assertEqual(first, second)
             media = (root / "chrome/browser/media/chrome_media_session_client.cc").read_text()
@@ -231,6 +236,7 @@ class EngineOverlayTests(unittest.TestCase):
             # The exports the app looks up outside the ABI table (overlay.EXTRA_EXPORTS).
             exports = (root / "chrome/app/framework.exports").read_text().splitlines()
             self.assertEqual(exports, ["_ChromeMain", "_ArxEngineGetAPI", *EXTRA_EXPORTS])
+            self.assertEqual(exports_path.read_text().splitlines(), ["_ChromeMain", "_ArxEngineGetAPI", *EXTRA_EXPORTS])
             # DEV-1144: the page media agent is created once, after the inspection Inspector.
             renderer = (root / "chrome/renderer/chrome_content_renderer_client.cc").read_text()
             self.assertEqual(renderer.count("new arx::page_media::PageMediaAgent(render_frame);"), 1)
