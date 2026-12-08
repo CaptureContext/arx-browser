@@ -61,6 +61,7 @@ from Scripts.engine.popup_blocker_overlay import patches as popup_blocker_patche
 from Scripts.engine.user_data_dir_key_overlay import patches as user_data_dir_key_patches
 from Scripts.engine.extension_window_create_overlay import patches as extension_window_create_patches
 from Scripts.engine.extension_tab_create_overlay import patches as extension_tab_create_patches
+from Scripts.engine.extension_action_open_popup_overlay import patches as extension_action_open_popup_patches
 
 
 class EngineOverlayTests(unittest.TestCase):
@@ -179,7 +180,9 @@ class EngineOverlayTests(unittest.TestCase):
                                      # DEV-1240: extension windows in Little Arx.
                                      *extension_window_create_patches(),
                                      # DEV-1314: an extension's own tab in Little Arx.
-                                     *extension_tab_create_patches()]:
+                                     *extension_tab_create_patches(),
+                                     # DEV-1489: chrome.action.openPopup in Arx.
+                                     *extension_action_open_popup_patches()]:
                 path = root / relative
                 path.parent.mkdir(parents=True, exist_ok=True)
                 with path.open("a") as stream:

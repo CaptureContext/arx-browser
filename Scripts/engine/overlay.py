@@ -388,6 +388,9 @@ def apply(source=SOURCE, team=""):
     # DEV-1314: an extension's own tab in Little Arx; after extension_tabs_overlay, uses the same bridge.
     from .extension_tab_create_overlay import apply as apply_extension_tab_create
     apply_extension_tab_create(source)
+    # DEV-1489: chrome.action.openPopup opens the page-less popup; uses the same bridge.
+    from .extension_action_open_popup_overlay import apply as apply_extension_action_open_popup
+    apply_extension_action_open_popup(source)
     # DEV-1100: Arx's logo and name where Helium's were; preparation stops if Helium's come back.
     # Last: the overlays above find their anchors by Helium's own text (the Keychain message's
     # "Helium couldn't access…" included), which the rename would change.

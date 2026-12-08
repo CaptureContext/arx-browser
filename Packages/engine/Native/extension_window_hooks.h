@@ -49,6 +49,29 @@ bool OpenExtensionTab(content::BrowserContext* context,
                       const extensions::Extension& extension,
                       const GURL& url,
                       ExtensionTabOpened& opened);
+
+// DEV-1489. chrome.action.openPopup found no Chrome browser window either and
+// answered "Could not find an active browser window". iCloud Passwords calls it
+// when its row in a sign-in field ("Enable Password AutoFill") is clicked, to
+// show the popup that pairs it with the Mac; its fallback, window.open of its
+// own page from that frame, is a page Arx doesn't let a web page open, so the
+// click did nothing (extension_action_open_popup_overlay.py).
+enum class ExtensionPopupOpened {
+  kLeftToChrome,    // Not an ordinary Arx profile: Chrome answers.
+  kOpened,          // The popup opened, or the open one came forward.
+  kInactiveWindow,  // Arx isn't active, or no window of it shows this profile.
+  kNoPopup,         // The action has no popup.
+  kFailed,          // Arx can't open this extension's popup now.
+};
+
+// action.openPopup from `extension` in `context`, asked from `sender` (the
+// calling frame's page, or null for the service worker). The action's default
+// popup opens as the app's own popup does with no page under it (DEV-1371): no
+// activeTab is granted and action.onClicked doesn't fire, as Chrome's
+// openPopup. It hangs from the top of the window showing this profile.
+ExtensionPopupOpened OpenExtensionActionPopup(content::BrowserContext* context,
+                                              const extensions::Extension& extension,
+                                              content::WebContents* sender);
 }  // namespace arx
 
 #endif  // ARX_EXTENSION_WINDOW_HOOKS_H_
