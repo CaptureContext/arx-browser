@@ -25,7 +25,7 @@
 #include "base/values.h"
 #include "base/i18n/rtl.h"
 #include "chrome/browser/arx/sign_in_sources.h"
-#include "chrome/browser/password_manager/chrome_password_manager_client.h"
+#include "components/password_manager/core/browser/password_manager_interface.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/autofill/chrome_autofill_client.h"
 #include "components/autofill/content/browser/content_autofill_client.h"
@@ -44,7 +44,7 @@
 #include "components/input/native_web_keyboard_event.h"
 #include "components/password_manager/content/browser/content_password_manager_driver.h"
 #include "components/password_manager/core/browser/password_form.h"
-#include "components/password_manager/core/browser/password_form_manager.h"
+#include "components/password_manager/core/browser/password_form_cache.h"
 #include "components/password_manager/core/browser/password_manager.h"
 #include "components/password_manager/core/common/password_manager_pref_names.h"
 #include "content/public/browser/browser_thread.h"
@@ -815,25 +815,20 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
   // DEV-1487. The field's username and current password, when Chromium's
   // password manager parsed `field` as one of them in `frame`.
   static std::optional<std::pair<autofill::FieldRendererId, autofill::FieldRendererId>>
-  SignInFields(content::WebContents* contents, content::RenderFrameHost* frame,
+  SignInFields(content::WebContents*, content::RenderFrameHost* frame,
                autofill::FieldRendererId field) {
-    auto* client = ChromePasswordManagerClient::FromWebContents(contents);
     auto* driver = password_manager::ContentPasswordManagerDriver::GetForRenderFrameHost(frame);
-    const auto* manager = client ? static_cast<const password_manager::PasswordManager*>(
-                                       client->GetPasswordManager())
-                                 : nullptr;
-    if (!manager || !driver) return std::nullopt;
-    for (const auto& form_manager : manager->form_managers()) {
-      if (!form_manager || !form_manager->DoesManage(field, driver)) continue;
-      const password_manager::PasswordForm* form = form_manager->GetParsedObservedForm();
-      if (!form) continue;
-      if (field == form->new_password_element_renderer_id ||
-          field == form->confirmation_password_element_renderer_id)
-        return std::nullopt;
-      if (field == form->username_element_renderer_id ||
-          field == form->password_element_renderer_id)
-        return std::pair(form->username_element_renderer_id, form->password_element_renderer_id);
-    }
+    auto* manager = driver ? driver->GetPasswordManager() : nullptr;
+    auto* cache = manager ? manager->GetPasswordFormCache() : nullptr;
+    if (!cache) return std::nullopt;
+    const password_manager::PasswordForm* form = cache->GetPasswordForm(driver, field);
+    if (!form) return std::nullopt;
+    if (field == form->new_password_element_renderer_id ||
+        field == form->confirmation_password_element_renderer_id)
+      return std::nullopt;
+    if (field == form->username_element_renderer_id ||
+        field == form->password_element_renderer_id)
+      return std::pair(form->username_element_renderer_id, form->password_element_renderer_id);
     return std::nullopt;
   }
 
