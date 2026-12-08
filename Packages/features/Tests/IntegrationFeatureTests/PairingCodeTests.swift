@@ -1,3 +1,5 @@
+// DEV-1487: compiled only in Apple Passwords experiment builds (`ARX_APW_EXPERIMENT=1`).
+#if APPLE_PASSWORDS_EXPERIMENT
 @testable import AppFeature
 import Testing
 
@@ -79,3 +81,4 @@ internal struct PairingCodeTests {
 		#expect(code == PairingCode())
 	}
 }
+#endif

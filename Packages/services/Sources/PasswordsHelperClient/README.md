@@ -1,6 +1,6 @@
 # PasswordsHelperClient
 
-Reads saved logins from Apple Passwords through Apple's `PasswordManagerBrowserExtensionHelper`, the native host behind the iCloud Passwords extension (DEV-1487). An experiment on the `experiment/passwords-helper` branch; it isn't merged into `main`.
+Reads saved logins from Apple Passwords through Apple's `PasswordManagerBrowserExtensionHelper`, the native host behind the iCloud Passwords extension (DEV-1487). An experiment: the target exists only when the build sets `ARX_APW_EXPERIMENT=1` (`make install ARGS="--apw-exp"`); releases refuse that switch.
 
 - Arx starts the helper as its own child process. The helper's launch constraint accepts a parent holding `com.apple.developer.web-browser.public-key-credential`, which signed Arx builds carry for passkeys (DEV-558). Unsigned and Debug builds are refused.
 - Pairing is SRP-6a with the six-digit code macOS shows. The session key stays in this process: every launch of Arx, and every time the helper quits, pairs again.

@@ -5,6 +5,11 @@ import PackageDescription
 // MARK: - Package
 
 let packageName = "arx-services"
+
+/// DEV-1487: Apple Passwords autofill, an experiment built only when the build sets
+/// `ARX_APW_EXPERIMENT=1` (`make install ARGS="--apw-exp"`). Without it nothing of the experiment
+/// is declared, so production builds neither resolve nor link Apple's Passwords helper client.
+let applePasswordsExperiment = Context.environment["ARX_APW_EXPERIMENT"] == "1"
 let package = Package(
 	name: packageName,
 	platforms: [.macOS(.v27)],
@@ -450,17 +455,6 @@ let package = Package(
 			exclude: ["README.md"]
 		),
 
-		// DEV-1487: an experiment, on its own branch only.
-		.target(
-			name: "PasswordsHelperClient",
-			product: .library(),
-			dependencies: .group(
-				.dependency("_ApplePasswordsHelper"),
-				.dependencies,
-			),
-			exclude: ["README.md"]
-		),
-
 		// MARK: - S
 
 		.target(
@@ -798,16 +792,6 @@ let package = Package(
 			exclude: ["README.md"]
 		),
 
-		.testTarget(
-			name: "PasswordsHelperTests",
-			dependencies: .group(
-				.services("PasswordsHelperClient"),
-				.dependency("_ApplePasswordsHelper"),
-				.testSupport,
-			),
-			exclude: ["README.md"]
-		),
-
 		// MARK: - S
 
 		.testTarget(
@@ -874,6 +858,35 @@ let package = Package(
 	],
 	swiftLanguageModes: [.v6]
 )
+
+// MARK: - Apple Passwords experiment
+
+if applePasswordsExperiment {
+	package.add(
+		.target(
+			name: "PasswordsHelperClient",
+			product: .library(),
+			dependencies: .group(
+				.dependency("_ApplePasswordsHelper"),
+				.dependencies,
+			),
+			exclude: ["README.md"]
+		)
+	)
+	package.add(
+		.testTarget(
+			name: "PasswordsHelperTests",
+			dependencies: .group(
+				.services("PasswordsHelperClient"),
+				.dependency("_ApplePasswordsHelper"),
+				.testSupport,
+			),
+			exclude: ["README.md"]
+		)
+	)
+	package.target(named: "BrowserEngineClient").compilesApplePasswordsExperiment()
+	package.target(named: "ChromiumBrowserEngineTests").compilesApplePasswordsExperiment()
+}
 
 // MARK: - Helpers (Packages)
 
@@ -1297,6 +1310,30 @@ struct ProducibleTarget {
 			),
 			productType: .none
 		)
+	}
+}
+
+extension Package {
+	/// Adds a target, and its product if it has one.
+	func add(_ producible: ProducibleTarget) {
+		targets.append(producible.target)
+		if let product = producible.product {
+			products.append(product)
+		}
+	}
+
+	func target(named name: String) -> Target {
+		guard let target = targets.first(where: { $0.name == name }) else {
+			fatalError("No target named \(name)")
+		}
+		return target
+	}
+}
+
+extension Target {
+	/// Compiles the experiment's code in this target.
+	func compilesApplePasswordsExperiment() {
+		swiftSettings = (swiftSettings ?? []) + [.define("APPLE_PASSWORDS_EXPERIMENT")]
 	}
 }
 

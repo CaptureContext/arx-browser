@@ -1,3 +1,5 @@
+// DEV-1487: compiled only in Apple Passwords experiment builds (`ARX_APW_EXPERIMENT=1`).
+#if APPLE_PASSWORDS_EXPERIMENT
 import AppKit
 import AppUI
 import Observation
@@ -289,3 +291,4 @@ internal final class PairingSheetPresenter {
 	model.message = String.localized(.appUI.autofill.applePasswordsWrongCodeAgain)
 	return PairingSheetView(model: model)
 }
+#endif

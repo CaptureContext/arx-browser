@@ -39,9 +39,9 @@ extension GeneralPreferences {
 /// sends back the chosen index. Arrow keys, Return and Escape stay with the page and
 /// reach the engine natively.
 ///
-/// DEV-1487 (an experiment on its own branch): Apple Passwords rows come the same way. Arx's
-/// sign-in provider, started and stopped with the list, answers the engine's asks, and the engine
-/// shows the rows with its own.
+/// DEV-1487 (experiment builds only): Apple Passwords rows come the same way. Arx's sign-in
+/// provider, started and stopped with the list, answers the engine's asks, and the engine shows the
+/// rows with its own. Other builds never register a provider.
 @MainActor
 internal final class AutofillDropdown {
 	private let store: StoreOf<AppFeature>
@@ -52,7 +52,9 @@ internal final class AutofillDropdown {
 	private var panel: AutofillPanel?
 	private var shown: BrowserAutofillSuggestions?
 	private var observers: [any NSObjectProtocol] = []
+	#if APPLE_PASSWORDS_EXPERIMENT
 	private let applePasswords: ApplePasswordsAutofill
+	#endif
 
 	internal init(
 		store: StoreOf<AppFeature>,
@@ -62,7 +64,9 @@ internal final class AutofillDropdown {
 		self.store = store
 		self.client = client
 		self.view = view
+		#if APPLE_PASSWORDS_EXPERIMENT
 		self.applePasswords = ApplePasswordsAutofill(store: store, client: client, window: { view($0)?.window })
+		#endif
 		model.accept = { [weak self] in self?.accept($0) }
 		model.hover = { [weak self] in self?.hover($0) }
 	}
@@ -77,13 +81,17 @@ internal final class AutofillDropdown {
 				self?.receive(event)
 			}
 		}
+		#if APPLE_PASSWORDS_EXPERIMENT
 		applePasswords.start()
+		#endif
 	}
 
 	internal func stop() {
 		task?.cancel()
 		task = nil
+		#if APPLE_PASSWORDS_EXPERIMENT
 		applePasswords.stop()
+		#endif
 		dismiss()
 	}
 

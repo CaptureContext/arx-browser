@@ -5,6 +5,11 @@ import PackageDescription
 // MARK: - Package
 
 let packageName = "arx-features"
+
+/// DEV-1487: Apple Passwords autofill, an experiment built only when the build sets
+/// `ARX_APW_EXPERIMENT=1` (`make install ARGS="--apw-exp"`). Without it nothing of the experiment
+/// is declared, so production builds neither resolve nor link Apple's Passwords helper client.
+let applePasswordsExperiment = Context.environment["ARX_APW_EXPERIMENT"] == "1"
 let package = Package(
 	name: packageName,
 	platforms: [.macOS(.v27)],
@@ -56,7 +61,6 @@ let package = Package(
 				.services("HiddenElementsStore"),
 				.services("WebKitBrowserEngine"),
 				.services("PageTranslationClient"),
-				.services("PasswordsHelperClient"),
 				.services("BrowserWorkspaceClient"),
 				.services("WorkspaceDatabase"),
 				.services("WorkspaceSync"),
@@ -574,6 +578,15 @@ let package = Package(
 	swiftLanguageModes: [.v6]
 )
 
+// MARK: - Apple Passwords experiment
+
+if applePasswordsExperiment {
+	package.target(named: "AppFeature").dependencies.append(.services("PasswordsHelperClient"))
+	for name in ["AppFeature", "SettingsFeature", "IntegrationFeatureTests"] {
+		package.target(named: name).compilesApplePasswordsExperiment()
+	}
+}
+
 // MARK: - Helpers (Packages)
 
 extension Package.Dependency {
@@ -1003,6 +1016,30 @@ struct ProducibleTarget {
 			),
 			productType: .none
 		)
+	}
+}
+
+extension Package {
+	/// Adds a target, and its product if it has one.
+	func add(_ producible: ProducibleTarget) {
+		targets.append(producible.target)
+		if let product = producible.product {
+			products.append(product)
+		}
+	}
+
+	func target(named name: String) -> Target {
+		guard let target = targets.first(where: { $0.name == name }) else {
+			fatalError("No target named \(name)")
+		}
+		return target
+	}
+}
+
+extension Target {
+	/// Compiles the experiment's code in this target.
+	func compilesApplePasswordsExperiment() {
+		swiftSettings = (swiftSettings ?? []) + [.define("APPLE_PASSWORDS_EXPERIMENT")]
 	}
 }
 

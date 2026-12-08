@@ -1,3 +1,5 @@
+// DEV-1487: compiled only in Apple Passwords experiment builds (`ARX_APW_EXPERIMENT=1`).
+#if APPLE_PASSWORDS_EXPERIMENT
 @testable import AppFeature
 import BrowserCore
 import BrowserEngineClient
@@ -7,7 +9,7 @@ import SettingsFeature
 import Testing
 import _ComposableArchitecture
 
-/// DEV-1487: Arx as the engine's sign-in provider for Apple Passwords, an experiment on its own branch.
+/// DEV-1487: Arx as the engine's sign-in provider for Apple Passwords, in experiment builds only.
 /// The engine and the Passwords helper are fakes here; no real helper or password is ever used.
 @MainActor
 @Suite
@@ -257,3 +259,4 @@ internal struct ApplePasswordsAutofillTests {
 		#expect(AutofillSource.applePasswords.title != AutofillSource.auto.title)
 	}
 }
+#endif
