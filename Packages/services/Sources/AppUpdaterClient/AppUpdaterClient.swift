@@ -27,7 +27,8 @@ public struct AppUpdaterClient: Sendable {
 
 	/// Called once Chromium has stopped and before the process exits. In a build that updates,
 	/// it waits for Arx's engine helpers to exit, so Sparkle never replaces the app while one of
-	/// them still runs from it.
+	/// them still runs from it. After Install and Relaunch it then tells Sparkle to reopen Arx
+	/// once the update is in place (DEV-1491).
 	public var prepareForTermination: @MainActor @Sendable () -> Void
 
 	/// The quit a relaunch request started didn't happen: a page or download kept Arx open.

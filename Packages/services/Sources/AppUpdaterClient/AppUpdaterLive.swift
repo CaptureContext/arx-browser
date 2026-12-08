@@ -65,9 +65,9 @@ private final class LiveUpdater: NSObject, SPUUpdaterDelegate, @MainActor SPUSta
 		didSet { if foundUpdate != oldValue { publish() } }
 	}
 
-	/// Sparkle's go-ahead for a relaunch, kept while Arx's own quit runs. It's never invoked:
-	/// Sparkle would terminate Arx itself. The update installs once the process exits.
-	private var postponedRelaunch: (() -> Void)?
+	/// Sparkle's go-ahead for a relaunch, kept while Arx's own quit runs and sent once Chromium has
+	/// stopped. Without it Sparkle installs at exit and doesn't reopen Arx (DEV-1491).
+	private var postponedRelaunch: AppUpdaterClient.PostponedRelaunch = .init()
 
 	/// A quit for Install and Relaunch was cancelled and Sparkle's window closed. Sparkle has no
 	/// way to end that session and keep the staged update, so its session stays open until Arx
@@ -143,11 +143,14 @@ private final class LiveUpdater: NSObject, SPUUpdaterDelegate, @MainActor SPUSta
 
 	/// Always waits in a configured build: any update Sparkle has extracted installs once Arx
 	/// exits, whichever window or setting staged it. Helpers have usually exited already.
+	/// After Install and Relaunch it then tells Sparkle to reopen Arx once it has installed: the
+	/// quit Sparkle asks for in return goes unanswered, since Arx's event loop has ended.
 	internal func prepareForTermination() {
 		let bundle: URL = Bundle.main.bundleURL
 		AppUpdaterClient.waitForHelpers(deadline: Self.helperDeadline) {
 			BundleHelpers.running(in: bundle)
 		}
+		postponedRelaunch.send()
 	}
 
 	internal func setChannel(_ channel: AppUpdaterClient.Channel) {
@@ -171,11 +174,12 @@ private final class LiveUpdater: NSObject, SPUUpdaterDelegate, @MainActor SPUSta
 	}
 
 	internal func quitCancelled() {
-		guard postponedRelaunch != nil
+		guard postponedRelaunch.isHeld
 		else { return }
 
 		// The window's Install and Relaunch button has done its part and would stay inert.
-		// The update stays staged and installs at the next quit.
+		// The update stays staged and installs at the next quit, which doesn't reopen Arx.
+		postponedRelaunch.drop()
 		controller?.userDriver.dismissUpdateInstallation()
 		isWaitingForQuit = true
 		publish()
@@ -289,13 +293,14 @@ private final class LiveUpdater: NSObject, SPUUpdaterDelegate, @MainActor SPUSta
 		}
 	}
 
-	/// Install and Relaunch quits through Arx's own quit path; Sparkle installs once Arx has exited.
+	/// Install and Relaunch quits through Arx's own quit path; Sparkle installs once Arx has exited
+	/// and reopens it, because `prepareForTermination` sends the go-ahead kept here.
 	internal func updater(
 		_ updater: SPUUpdater,
 		shouldPostponeRelaunchForUpdate item: SUAppcastItem,
 		untilInvokingBlock installHandler: @escaping () -> Void
 	) -> Bool {
-		postponedRelaunch = installHandler
+		postponedRelaunch.hold(installHandler)
 		installsOnQuit = true
 		send(.quitRequested)
 		return true

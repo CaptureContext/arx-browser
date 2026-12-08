@@ -25,6 +25,9 @@ INSTALLED = Path("/Applications/Arx.app")
 STAGING = ROOT / "build/install/Arx.app"
 ENTITLEMENTS = ROOT / "build/install/Arx.entitlements"
 QUIT_TIMEOUT = build_app.QUIT_TIMEOUT
+# How long a reopened Arx has to show up as running. `open` returns once Launch Services has the
+# request, before the app has started.
+REOPEN_TIMEOUT = 30
 # renamex_np flags from <stdio.h>.
 RENAME_SWAP = 0x2
 RENAME_EXCL = 0x4
@@ -76,6 +79,17 @@ def should_relaunch(was_running, requested):
     return was_running or requested
 
 
+def wait_until_running(installed, *, running=build_app.running_arx, timeout=REOPEN_TIMEOUT, sleep=time.sleep, clock=time.monotonic):
+    """Whether an Arx launched from the installed bundle is running within `timeout`: asking
+    `open` to reopen it isn't proof that it did (DEV-1491)."""
+    deadline = clock() + timeout
+    while not running(path=installed):
+        if clock() >= deadline:
+            return False
+        sleep(0.5)
+    return True
+
+
 def remove(path):
     if path.is_symlink() or path.is_file():
         path.unlink()
@@ -97,9 +111,10 @@ def copy_next_to(app, installed):
     return new
 
 
-def replace(app, installed, *, requested_open=False, quit=quit_running, launch=None):
+def replace(app, installed, *, requested_open=False, quit=quit_running, launch=None, reopened=wait_until_running):
     """Quits the installed Arx if it's running, swaps the new bundle in and relaunches it when it
-    was running or asked to. If the copy, its check or quitting fails, the installed app stays as it was."""
+    was running or asked to, then checks that it's running again. If the copy, its check or
+    quitting fails, the installed app stays as it was."""
     launch = launch or (lambda path: run(["open", str(path)]))
     new = copy_next_to(app, installed)
     try:
@@ -111,6 +126,12 @@ def replace(app, installed, *, requested_open=False, quit=quit_running, launch=N
     print(f"Installed {installed}", flush=True)
     if should_relaunch(was_running, requested_open):
         launch(installed)
+        if not reopened(installed):
+            raise ValueError(
+                f"{installed} is installed, but Arx isn't running {REOPEN_TIMEOUT:g} seconds after it "
+                f"was asked to open. Open it yourself."
+            )
+        print(f"Reopened {installed}: Arx is running again.", flush=True)
     return was_running
 
 

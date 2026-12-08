@@ -40,6 +40,23 @@ class FakeClock:
         self.now += seconds
 
 
+class ReopenTests(unittest.TestCase):
+    installed = Path("/Applications/Arx.app")
+
+    def test_waits_until_the_installed_arx_runs(self):
+        clock = FakeClock()
+        running = Mock(side_effect=[0, 0, 1])
+        self.assertTrue(install.wait_until_running(self.installed, running=running, sleep=clock.sleep, clock=clock))
+        self.assertEqual(running.call_args_list, [call(path=self.installed)] * 3)
+        self.assertEqual(clock.now, 1.0)
+
+    def test_an_arx_that_never_starts_is_reported(self):
+        clock = FakeClock()
+        running = Mock(return_value=0)
+        self.assertFalse(install.wait_until_running(self.installed, running=running, timeout=5, sleep=clock.sleep, clock=clock))
+        self.assertEqual(clock.now, 5.0)
+
+
 class QuitTests(unittest.TestCase):
     installed = Path("/Applications/Arx.app")
 
@@ -121,11 +138,12 @@ class ReplaceTests(unittest.TestCase):
         self.run = runner.start()
         self.addCleanup(runner.stop)
 
-    def replace(self, *, running=False, requested_open=False, quit=None):
+    def replace(self, *, running=False, requested_open=False, quit=None, reopened=None):
         launch = Mock()
+        self.reopened = reopened or Mock(return_value=True)
         install.replace(
             self.app, self.installed, requested_open=requested_open,
-            quit=quit or Mock(return_value=running), launch=launch,
+            quit=quit or Mock(return_value=running), launch=launch, reopened=self.reopened,
         )
         return launch
 
@@ -135,6 +153,7 @@ class ReplaceTests(unittest.TestCase):
         self.assertEqual(marker(self.installed), "new")
         self.assertFalse(install.staged_path(self.installed).exists())
         launch.assert_not_called()
+        self.reopened.assert_not_called()
         commands = [entry.args[0][0] for entry in self.run.call_args_list]
         self.assertEqual(commands, ["ditto", "codesign"])
 
@@ -142,6 +161,14 @@ class ReplaceTests(unittest.TestCase):
         write_app(self.installed, "old")
         launch = self.replace(running=True)
         launch.assert_called_once_with(self.installed)
+        self.reopened.assert_called_once_with(self.installed)
+
+    def test_a_relaunch_that_does_not_start_arx_fails_after_installing(self):
+        write_app(self.installed, "old")
+        with self.assertRaisesRegex(ValueError, "isn't running"):
+            self.replace(running=True, reopened=Mock(return_value=False))
+        self.assertEqual(marker(self.installed), "new")
+        self.assertFalse(install.staged_path(self.installed).exists())
 
     def test_opens_when_asked(self):
         launch = self.replace(requested_open=True)

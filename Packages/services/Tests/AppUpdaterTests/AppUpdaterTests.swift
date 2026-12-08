@@ -146,4 +146,51 @@ internal struct AppUpdaterTests {
 		#expect(!finished)
 		#expect(naps == 5)
 	}
+
+	// MARK: - Relaunch
+
+	/// Sparkle reopens Arx only when its held go-ahead is sent (DEV-1491): holding it and never
+	/// sending it installed the update at quit and left Arx closed.
+	@Test
+	internal func sendsTheHeldRelaunchOnceAndWaitsForItToLeave() {
+		var relaunch: AppUpdaterClient.PostponedRelaunch = .init()
+		var resumed: Int = 0
+		var naps: [Duration] = []
+		relaunch.hold { resumed += 1 }
+		#expect(relaunch.isHeld)
+
+		let sent: Bool = relaunch.send(delivery: .milliseconds(250), sleep: { naps.append($0) })
+		#expect(sent)
+		#expect(resumed == 1)
+		#expect(naps == [.milliseconds(250)])
+		#expect(!relaunch.isHeld)
+
+		let sentAgain: Bool = relaunch.send(sleep: { naps.append($0) })
+		#expect(!sentAgain)
+		#expect(resumed == 1)
+		#expect(naps.count == 1)
+	}
+
+	/// A cancelled quit keeps the update for the next quit, which is the person's own and doesn't
+	/// reopen Arx.
+	@Test
+	internal func aCancelledQuitDropsTheRelaunch() {
+		var relaunch: AppUpdaterClient.PostponedRelaunch = .init()
+		var resumed: Bool = false
+		relaunch.hold { resumed = true }
+		relaunch.drop()
+
+		#expect(!relaunch.isHeld)
+		let sent: Bool = relaunch.send(sleep: { _ in Issue.record("Nothing to wait for") })
+		#expect(!sent)
+		#expect(!resumed)
+	}
+
+	/// A quit with nothing held, such as ⌘Q with an update staged to install on quit, adds no wait.
+	@Test
+	internal func aQuitWithoutARelaunchSendsNothing() {
+		var relaunch: AppUpdaterClient.PostponedRelaunch = .init()
+		let sent: Bool = relaunch.send(sleep: { _ in Issue.record("Nothing to wait for") })
+		#expect(!sent)
+	}
 }
