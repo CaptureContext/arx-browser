@@ -93,6 +93,46 @@ internal struct SidebarLibraryHoverPreviewTests {
 	}
 }
 
+/// DEV-1490: a space the pager moves away keeps its rows mounted, and a row the pointer rested
+/// on hears no exit while the pointer stays still. At launch, as the window's space was selected,
+/// a folder of another space opened its preview with nobody pointing at it. A preview never opens
+/// or stays open for a folder whose space isn't the one on screen.
+@MainActor
+@Suite(
+	.serialized,
+	.renderTurn,
+	.enabled(if: !NSScreen.screens.isEmpty, "Needs a window server to lay out views")
+)
+internal struct SidebarSpaceHoverPreviewTests {
+	@Test
+	internal func selectingAnotherSpaceClosesAnOpenPreview() async throws {
+		let pager = HostedLibraryPager(libraryProgress: 0)
+		defer { pager.close() }
+
+		try await pager.pointAtAFolder()
+		try #require(await pager.waits { pager.showsPreview })
+
+		pager.update { $0.selectedSpaceID = LibraryPagerRoot.otherSpaceID }
+		#expect(await pager.waits { !pager.showsPreview })
+	}
+
+	/// The hover delay is long here, so the space changes while the preview still waits, as the
+	/// window's space is selected at launch under a pointer that never moved.
+	@Test
+	internal func selectingAnotherSpaceDropsAPreviewWaitingToOpen() async throws {
+		let pager = HostedLibraryPager(libraryProgress: 0, hoverPreviewDelay: .seconds(3))
+		defer { pager.close() }
+
+		try await pager.pointAtAFolder()
+		try #require(!pager.showsPreview, "The pointer took the whole hover delay to arrive")
+
+		pager.update { $0.selectedSpaceID = LibraryPagerRoot.otherSpaceID }
+		try #require(pager.isOnAFolder, "The folder heard the pointer leave")
+		await pager.outwaitThePreview()
+		#expect(!pager.showsPreview)
+	}
+}
+
 private func uuid(_ index: Int) -> UUID {
 	UUID(uuidString: String(format: "00000000-0000-0000-1405-%012x", index))!
 }
@@ -102,6 +142,9 @@ private func uuid(_ index: Int) -> UUID {
 @Observable
 private final class LibraryInputs {
 	internal var isLibraryOpen: Bool
+
+	/// The space the window has selected (DEV-1490).
+	internal var selectedSpaceID: UUID = LibraryPagerRoot.spaceID
 
 	@ObservationIgnored
 	internal let libraryMotion: SidebarLibraryMotion
@@ -118,34 +161,46 @@ private final class LibraryInputs {
 	}
 }
 
-/// One space of nothing but folders, so the pointer rests on one wherever it is on the list,
-/// with the Library the window gives the pager.
+/// Spaces of nothing but folders, so the pointer rests on one wherever it is on the list, with
+/// the Library the window gives the pager. The first is selected until a test selects another.
 private struct LibraryPagerRoot: View {
 	internal let inputs: LibraryInputs
 	internal let hoverPreviewDelay: Duration
 
-	private static let spaceID: UUID = uuid(0xFFFF)
+	internal static let spaceID: UUID = uuid(0xFFFF)
+	internal static let otherSpaceID: UUID = uuid(0xFFFE)
 
-	private static let space: SidebarSpace = .init(
-		id: spaceID,
-		name: "Space",
-		favorites: [],
-		savedItems: (0..<24).map { index in
-			SidebarItem(
-				id: .folder(uuid(index)),
-				title: "Folder \(index)",
-				children: [.init(id: .tab(uuid(0x1000 + index)), title: "Page \(index)")]
-			)
-		},
-		unpinnedTabs: [],
-		selectedID: nil,
-		url: nil
-	)
+	private static let spaces: [SidebarSpace] = [
+		space(id: spaceID, name: "Space", offset: 0),
+		space(id: otherSpaceID, name: "Other", offset: 0x100),
+	]
+
+	private static func space(
+		id: UUID,
+		name: String,
+		offset: Int
+	) -> SidebarSpace {
+		.init(
+			id: id,
+			name: name,
+			favorites: [],
+			savedItems: (0..<24).map { index in
+				SidebarItem(
+					id: .folder(uuid(offset + index)),
+					title: "Folder \(index)",
+					children: [.init(id: .tab(uuid(0x1000 + offset + index)), title: "Page \(index)")]
+				)
+			},
+			unpinnedTabs: [],
+			selectedID: nil,
+			url: nil
+		)
+	}
 
 	internal var body: some View {
 		SidebarPager(
-			spaces: [Self.space],
-			selectedSpaceID: Self.spaceID,
+			spaces: Self.spaces,
+			selectedSpaceID: inputs.selectedSpaceID,
 			library: .init(
 				isOpen: inputs.isLibraryOpen,
 				motion: inputs.libraryMotion,
@@ -154,7 +209,7 @@ private struct LibraryPagerRoot: View {
 				setOpen: { [inputs] in inputs.isLibraryOpen = $0 },
 				select: { _ in }
 			),
-			onSelectSpace: { _ in },
+			onSelectSpace: { [inputs] in inputs.selectedSpaceID = $0 },
 			onAction: { _, _ in },
 			onCopyURL: {}
 		) {
