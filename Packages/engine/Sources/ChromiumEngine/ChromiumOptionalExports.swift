@@ -144,6 +144,9 @@ internal struct ChromiumOptionalExports {
 	/// The window ahead of the engine.
 	internal var setBeforeProfilesHandler: ChromiumSetBeforeProfilesHandlerFunction?
 
+	/// DEV-1487 (the Apple Passwords experiment; only its builds register a provider).
+	internal var signInProvider: ChromiumSignInProviderFunctions?
+
 	internal init(
 		contentBlocking: ChromiumContentBlockingFunction? = nil,
 		linkExtensionItems: ChromiumLinkExtensionItemsFunction? = nil,
@@ -174,7 +177,8 @@ internal struct ChromiumOptionalExports {
 		setExtensionPopupPresenter: ChromiumSetExtensionPopupPresenterFunction? = nil,
 		followsAllShortcutKeys: ChromiumFollowsAllShortcutKeysFunction? = nil,
 		pagelessPopups: ChromiumPagelessPopupFunctions? = nil,
-		setBeforeProfilesHandler: ChromiumSetBeforeProfilesHandlerFunction? = nil
+		setBeforeProfilesHandler: ChromiumSetBeforeProfilesHandlerFunction? = nil,
+		signInProvider: ChromiumSignInProviderFunctions? = nil
 	) {
 		self.contentBlocking = contentBlocking
 		self.linkExtensionItems = linkExtensionItems
@@ -206,6 +210,7 @@ internal struct ChromiumOptionalExports {
 		self.followsAllShortcutKeys = followsAllShortcutKeys
 		self.pagelessPopups = pagelessPopups
 		self.setBeforeProfilesHandler = setBeforeProfilesHandler
+		self.signInProvider = signInProvider
 	}
 }
 
@@ -266,7 +271,8 @@ extension ChromiumFramework {
 				.map { unsafeBitCast($0, to: ChromiumFollowsAllShortcutKeysFunction.self) },
 			pagelessPopups: ChromiumPagelessPopupFunctions.load(handle),
 			setBeforeProfilesHandler: dlsym(handle, ChromiumSetBeforeProfilesHandlerSymbol)
-				.map { unsafeBitCast($0, to: ChromiumSetBeforeProfilesHandlerFunction.self) }
+				.map { unsafeBitCast($0, to: ChromiumSetBeforeProfilesHandlerFunction.self) },
+			signInProvider: ChromiumSignInProviderFunctions.load(handle)
 		)
 	}
 }

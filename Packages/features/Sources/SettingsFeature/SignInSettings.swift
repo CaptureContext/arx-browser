@@ -54,6 +54,9 @@ extension AutofillSource {
 		case .chromium: String.localized(.appUI.settings.autofillSource.chromium)
 		case .iCloudPasswords: String.localized(.appUI.settings.autofillSource.iCloudPasswords)
 		case .passkeys: String.localized(.appUI.settings.autofillSource.passkeys)
+		#if APPLE_PASSWORDS_EXPERIMENT
+		case .applePasswords: String.localized(.appUI.settings.autofillSource.applePasswords)
+		#endif
 		}
 	}
 }

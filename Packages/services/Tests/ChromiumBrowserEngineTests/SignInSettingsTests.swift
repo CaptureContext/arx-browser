@@ -13,7 +13,15 @@ internal struct SignInSettingsTests {
 
 	@Test
 	internal func eachAutofillChoiceKeepsItsRows() {
+		#if APPLE_PASSWORDS_EXPERIMENT
+		// Experiment builds (DEV-1487): Auto puts saved passwords below Apple Passwords' rows, and
+		// Apple Passwords leaves the engine's list empty.
+		#expect(AutofillSource.auto.engineSuggestions == [.passwords, .passkeys, .passwordsLast])
+		#expect(AutofillSource.applePasswords.engineSuggestions == [])
+		#else
 		#expect(AutofillSource.auto.engineSuggestions == [.passwords, .passkeys])
+		#expect(AutofillSource.allCases == [.auto, .chromium, .iCloudPasswords, .passkeys])
+		#endif
 		#expect(AutofillSource.chromium.engineSuggestions == [.passwords])
 		#expect(AutofillSource.iCloudPasswords.engineSuggestions == [])
 		#expect(AutofillSource.passkeys.engineSuggestions == [.passkeys])
@@ -29,7 +37,7 @@ internal struct SignInSettingsTests {
 		#expect(settings.autofill(for: work) == .chromium)
 		#expect(settings.passkeys(for: work) == .applePasswords)
 		#expect(settings.autofill(for: home) == .auto)
-		#expect(settings.fallbackRoute == .init(passkeys: .applePasswords, suggestions: [.passwords, .passkeys]))
+		#expect(settings.fallbackRoute == .init(passkeys: .applePasswords, suggestions: AutofillSource.auto.engineSuggestions))
 		#expect(settings.profileRoutes == [work: .init(passkeys: .applePasswords, suggestions: [.passwords])])
 
 		// An app-wide change reaches the profile's route where it follows the app.
@@ -49,12 +57,33 @@ internal struct SignInSettingsTests {
 		overrides[home] = .init(passkeys: .applePasswords)
 		#expect(SignInOverrides(rawValue: overrides.rawValue) == overrides)
 
-		// The Apple Passwords experiment adds an Autofill choice main doesn't have.
+		// The Apple Passwords experiment's choice is known in its builds; other builds drop it, so
+		// the profile follows the app.
 		let saved = #"[{"profile":"\#(work.rawValue.uuidString)","autofill":"applePasswords","passkeys":"chromium"}]"#
 		let read = try #require(SignInOverrides(rawValue: saved))
+		#if APPLE_PASSWORDS_EXPERIMENT
+		#expect(read[work] == .init(autofill: .applePasswords, passkeys: .chromium))
+		#else
 		#expect(read[work] == .init(autofill: nil, passkeys: .chromium))
+		#endif
+		let unknown = #"[{"profile":"\#(work.rawValue.uuidString)","autofill":"somethingNew","passkeys":"chromium"}]"#
+		#expect(try #require(SignInOverrides(rawValue: unknown))[work] == .init(autofill: nil, passkeys: .chromium))
 		#expect(SignInOverrides(rawValue: "not json") == nil)
 	}
+
+	#if APPLE_PASSWORDS_EXPERIMENT
+	@Test
+	internal func applePasswordsRowsShowWhereTheChoiceOffersThem() {
+		// DEV-1487: a profile that chose Apple Passwords offers them, and pairing; Auto only once paired.
+		#expect(AutofillSource.applePasswords.offersApplePasswords(paired: false))
+		#expect(AutofillSource.applePasswords.offersApplePasswords(paired: true))
+		#expect(!AutofillSource.auto.offersApplePasswords(paired: false))
+		#expect(AutofillSource.auto.offersApplePasswords(paired: true))
+		for source in [AutofillSource.chromium, .iCloudPasswords, .passkeys] {
+			#expect(!source.offersApplePasswords(paired: true))
+		}
+	}
+	#endif
 
 	@Test
 	internal func theEngineGetsTheSameFlags() {

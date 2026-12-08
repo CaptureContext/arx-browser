@@ -157591,6 +157591,606 @@
         }
       }
     },
+    "autofill.applePasswordsSource": {
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passwörter"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passwords"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contraseñas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mots de passe"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスワード"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hasła"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пароли"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Паролі"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "密码"
+          }
+        }
+      }
+    },
+    "autofill.applePasswordsPair": {
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit „Passwörter“ koppeln …"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pair with Passwords…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enlazar con Contraseñas…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jumeler avec Mots de passe…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「パスワード」とペアリング…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sparuj z aplikacją Hasła…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключить «Пароли»…"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Підключити «Паролі»…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "与“密码”配对…"
+          }
+        }
+      }
+    },
+    "autofill.applePasswordsCodeTitle": {
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib den Code ein, den macOS anzeigt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the code macOS shows"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Introduce el código que muestra macOS"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saisissez le code affiché par macOS"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOSに表示されたコードを入力してください"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wpisz kod wyświetlony przez macOS"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введите код, который показывает macOS"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введіть код, який показує macOS"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入 macOS 显示的代码"
+          }
+        }
+      }
+    },
+    "autofill.applePasswordsCodeMessage": {
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx fragt die App „Passwörter“ nach den Anmeldedaten dieses Profils. Gib den sechsstelligen Code aus der Mitteilung ein."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx asks the Passwords app for this profile’s logins. Type the six-digit code from the notification."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx pide a la app Contraseñas los inicios de sesión de este perfil. Escribe el código de seis dígitos de la notificación."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx demande à l’app Mots de passe les identifiants de ce profil. Saisissez le code à six chiffres de la notification."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arxはこのプロファイルのログイン情報を「パスワード」アプリに問い合わせます。通知に表示された6桁のコードを入力してください。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx pobiera z aplikacji Hasła dane logowania dla tego profilu. Wpisz sześciocyfrowy kod z powiadomienia."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx запрашивает у приложения «Пароли» данные для входа этого профиля. Введите шестизначный код из уведомления."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx запитує в програми «Паролі» дані для входу цього профілю. Введіть шестизначний код зі сповіщення."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx 会向“密码” App 获取此用户场景的登录信息。请输入通知中的六位数代码。"
+          }
+        }
+      }
+    },
+    "autofill.applePasswordsPairButton": {
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koppeln"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pair"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enlazar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jumeler"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ペアリング"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sparuj"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключить"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Підключити"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配对"
+          }
+        }
+      }
+    },
+    "autofill.applePasswordsWrongCode": {
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Code stimmt nicht. Kopple erneut, um einen neuen zu erhalten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That code didn’t match. Pair again for a new one."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El código no coincide. Vuelve a enlazar para obtener uno nuevo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce code ne correspond pas. Jumelez de nouveau pour en obtenir un autre."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コードが一致しません。もう一度ペアリングして新しいコードを取得してください。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kod się nie zgadza. Sparuj ponownie, aby dostać nowy."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Код не совпадает. Подключитесь снова, чтобы получить новый."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Код не збігається. Підключіться знову, щоб отримати новий."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代码不匹配。请重新配对以获取新代码。"
+          }
+        }
+      }
+    },
+    "autofill.applePasswordsCodeField": {
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopplungscode"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pairing code"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Código de enlace"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code de jumelage"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ペアリングコード"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kod parowania"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Код подключения"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Код підключення"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配对代码"
+          }
+        }
+      }
+    },
+    "autofill.applePasswordsWrongCodeAgain": {
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Code stimmt nicht. Gib den neuen Code ein, den macOS anzeigt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That code didn’t match. Enter the new code macOS shows."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El código no coincide. Introduce el nuevo código que muestra macOS."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce code ne correspond pas. Saisissez le nouveau code affiché par macOS."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コードが一致しません。macOSに表示された新しいコードを入力してください。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kod się nie zgadza. Wpisz nowy kod wyświetlony przez macOS."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Код не совпадает. Введите новый код, который показывает macOS."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Код не збігається. Введіть новий код, який показує macOS."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "代码不匹配。请输入 macOS 显示的新代码。"
+          }
+        }
+      }
+    },
+    "autofill.applePasswordsUnavailable": {
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx erreicht die App „Passwörter“ auf diesem Mac nicht. Dafür braucht es ein signiertes Arx und eingerichtete iCloud-Passwörter."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx can’t reach the Passwords app on this Mac. It needs a signed Arx and iCloud Passwords set up."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx no puede acceder a la app Contraseñas en este Mac. Necesita un Arx firmado y Contraseñas de iCloud configurado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx ne peut pas joindre l’app Mots de passe sur ce Mac. Il faut un Arx signé et les mots de passe iCloud configurés."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このMacではArxから「パスワード」アプリにアクセスできません。署名済みのArxとiCloudパスワードの設定が必要です。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx nie może połączyć się z aplikacją Hasła na tym Macu. Potrzebny jest podpisany Arx i skonfigurowane Hasła iCloud."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx не может связаться с приложением «Пароли» на этом Mac. Нужны подписанная версия Arx и настроенные пароли iCloud."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx не може зв’язатися з програмою «Паролі» на цьому Mac. Потрібні підписана версія Arx і налаштовані паролі iCloud."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx 无法在这台 Mac 上访问“密码” App。需要已签名的 Arx 并设置 iCloud 密码。"
+          }
+        }
+      }
+    },
+    "autofill.applePasswordsFailed": {
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die App „Passwörter“ hat nicht geantwortet. Versuche es erneut."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Passwords app didn’t answer. Try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La app Contraseñas no ha respondido. Inténtalo de nuevo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’app Mots de passe n’a pas répondu. Réessayez."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「パスワード」アプリが応答しませんでした。もう一度お試しください。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aplikacja Hasła nie odpowiedziała. Spróbuj ponownie."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приложение «Пароли» не ответило. Попробуйте еще раз."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Програма «Паролі» не відповіла. Спробуйте ще раз."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“密码” App 没有响应。请再试一次。"
+          }
+        }
+      }
+    },
     "automation.presenceActing": {
       "extractionState": "manual",
       "generatesSymbol": false,
@@ -229569,6 +230169,67 @@
         }
       }
     },
+    "settings.autofillSource.applePasswords": {
+      "comment": "Settings › General › Autofill › Sign-in fields: logins from Apple Passwords, read through Apple's Passwords helper (DEV-1487, an experiment on its own branch).",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passwörter"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Passwords"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contraseñas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mots de passe"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスワード"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hasła"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пароли"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Паролі"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "密码"
+          }
+        }
+      }
+    },
     "settings.autofillSource.auto": {
       "comment": "Settings › General › Autofill › Sign-in fields: passkeys and saved passwords, or the iCloud Passwords extension when it's set up.",
       "extractionState": "manual",
@@ -229821,55 +230482,55 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "„Automatisch“ bietet Passkeys und die im Profil gesicherten Passwörter an und überlässt Anmeldefelder der Erweiterung „iCloud-Passwörter“ von Apple, sobald sie eingerichtet ist. „Chromium“ bietet nur gesicherte Passwörter an, „Passkeys“ nur Passkeys, und „iCloud-Passwörter“ überlässt Anmeldefelder der Erweiterung."
+            "value": "„Automatisch“ bietet Passkeys und die im Profil gesicherten Passwörter an und überlässt Anmeldefelder der Erweiterung „iCloud-Passwörter“ von Apple, sobald sie eingerichtet ist. „Chromium“ bietet nur gesicherte Passwörter an, „Passkeys“ nur Passkeys, und „iCloud-Passwörter“ überlässt Anmeldefelder der Erweiterung. „Passwörter“ bietet Anmeldedaten aus der App „Passwörter“ an, einem Speicher für dein gesamtes Mac-Konto; sobald Arx damit gekoppelt ist, bietet „Automatisch“ sie ebenfalls an, über den gesicherten Passwörtern."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Auto offers passkeys and the passwords saved in the profile, and leaves sign-in fields to Apple’s iCloud Passwords extension once it’s set up. Chromium offers only saved passwords, Passkeys only passkeys, and iCloud Passwords leaves sign-in fields to the extension."
+            "value": "Auto offers passkeys and the passwords saved in the profile, and leaves sign-in fields to Apple’s iCloud Passwords extension once it’s set up. Chromium offers only saved passwords, Passkeys only passkeys, and iCloud Passwords leaves sign-in fields to the extension. Apple Passwords offers logins from the Passwords app, one store for your whole Mac account; once Arx is paired with it, Auto offers them too, above saved passwords."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automático ofrece llaves de acceso y las contraseñas guardadas en el perfil, y deja los campos de inicio de sesión a la extensión Contraseñas de iCloud de Apple en cuanto está configurada. Chromium ofrece solo contraseñas guardadas, Llaves de acceso solo llaves de acceso, y Contraseñas de iCloud deja los campos de inicio de sesión a la extensión."
+            "value": "Automático ofrece llaves de acceso y las contraseñas guardadas en el perfil, y deja los campos de inicio de sesión a la extensión Contraseñas de iCloud de Apple en cuanto está configurada. Chromium ofrece solo contraseñas guardadas, Llaves de acceso solo llaves de acceso, y Contraseñas de iCloud deja los campos de inicio de sesión a la extensión. Contraseñas ofrece los inicios de sesión de la app Contraseñas, un único almacén para toda tu cuenta del Mac; cuando Arx está enlazado con ella, Automático también los ofrece, encima de las contraseñas guardadas."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automatique propose les clés d’accès et les mots de passe enregistrés dans le profil, et laisse les champs de connexion à l’extension Mots de passe iCloud d’Apple dès qu’elle est configurée. Chromium ne propose que les mots de passe enregistrés, Clés d’accès que les clés d’accès, et Mots de passe iCloud laisse les champs de connexion à l’extension."
+            "value": "Automatique propose les clés d’accès et les mots de passe enregistrés dans le profil, et laisse les champs de connexion à l’extension Mots de passe iCloud d’Apple dès qu’elle est configurée. Chromium ne propose que les mots de passe enregistrés, Clés d’accès que les clés d’accès, et Mots de passe iCloud laisse les champs de connexion à l’extension. Mots de passe propose les identifiants de l’app Mots de passe, un seul trousseau pour tout votre compte Mac ; une fois Arx jumelé avec elle, Automatique les propose aussi, au-dessus des mots de passe enregistrés."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「自動」は、パスキーとプロファイルに保存されたパスワードを提示し、Appleの「iCloudパスワード」機能拡張が設定されるとサインインフィールドをその機能拡張に任せます。「Chromium」は保存されたパスワードのみ、「パスキー」はパスキーのみを提示し、「iCloudパスワード」はサインインフィールドを機能拡張に任せます。"
+            "value": "「自動」は、パスキーとプロファイルに保存されたパスワードを提示し、Appleの「iCloudパスワード」機能拡張が設定されるとサインインフィールドをその機能拡張に任せます。「Chromium」は保存されたパスワードのみ、「パスキー」はパスキーのみを提示し、「iCloudパスワード」はサインインフィールドを機能拡張に任せます。「パスワード」は「パスワード」アプリのログイン情報を提示します。これはMacアカウント全体で1つの保管場所です。Arxをペアリングすると、「自動」でも保存済みパスワードの上に表示されます。"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automatycznie proponuje klucze i hasła zapisane w profilu, a gdy rozszerzenie Apple Hasła w iCloud jest skonfigurowane, zostawia mu pola logowania. Chromium proponuje tylko zapisane hasła, Klucze tylko klucze, a Hasła w iCloud zostawia pola logowania rozszerzeniu."
+            "value": "Automatycznie proponuje klucze i hasła zapisane w profilu, a gdy rozszerzenie Apple Hasła w iCloud jest skonfigurowane, zostawia mu pola logowania. Chromium proponuje tylko zapisane hasła, Klucze tylko klucze, a Hasła w iCloud zostawia pola logowania rozszerzeniu. Hasła podsuwa dane logowania z aplikacji Hasła, jednego magazynu dla całego konta na Macu; gdy Arx zostanie z nią sparowany, opcja Automatycznie też je podsuwa, nad zachowanymi hasłami."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "«Автоматически» предлагает ключи входа и пароли, сохраненные в профиле, а когда расширение Apple «Пароли iCloud» настроено, оставляет поля входа ему. «Chromium» предлагает только сохраненные пароли, «Ключи входа» — только ключи входа, а «Пароли iCloud» оставляет поля входа расширению."
+            "value": "«Автоматически» предлагает ключи входа и пароли, сохраненные в профиле, а когда расширение Apple «Пароли iCloud» настроено, оставляет поля входа ему. «Chromium» предлагает только сохраненные пароли, «Ключи входа» — только ключи входа, а «Пароли iCloud» оставляет поля входа расширению. «Пароли» предлагает данные для входа из приложения «Пароли» — одного хранилища для всей учетной записи Mac; когда Arx объединен с ним в пару, «Автоматически» тоже предлагает их, над сохраненными паролями."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "«Автоматично» пропонує ключі допуску й паролі, збережені в профілі, а коли розширення Apple «Паролі iCloud» налаштовано, залишає поля входу йому. «Chromium» пропонує лише збережені паролі, «Ключі допуску» — лише ключі допуску, а «Паролі iCloud» залишає поля входу розширенню."
+            "value": "«Автоматично» пропонує ключі допуску й паролі, збережені в профілі, а коли розширення Apple «Паролі iCloud» налаштовано, залишає поля входу йому. «Chromium» пропонує лише збережені паролі, «Ключі допуску» — лише ключі допуску, а «Паролі iCloud» залишає поля входу розширенню. «Паролі» пропонує дані для входу з програми «Паролі» — одного сховища для всього облікового запису Mac; коли Arx створить із нею пару, «Автоматично» теж пропонує їх, над збереженими паролями."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "“自动”会提供通行密钥和存储在该用户场景中的密码，并在 Apple 的“iCloud 密码”扩展设置好后将登录栏交给它。“Chromium”只提供存储的密码，“通行密钥”只提供通行密钥，“iCloud 密码”会将登录栏交给该扩展。"
+            "value": "“自动”会提供通行密钥和存储在该用户场景中的密码，并在 Apple 的“iCloud 密码”扩展设置好后将登录栏交给它。“Chromium”只提供存储的密码，“通行密钥”只提供通行密钥，“iCloud 密码”会将登录栏交给该扩展。“密码”会提供“密码” App 中的登录信息，它是整个 Mac 账户共用的一个存储；Arx 与其配对后，“自动”也会提供这些信息，显示在已存储的密码上方。"
           }
         }
       }

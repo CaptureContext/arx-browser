@@ -22,6 +22,12 @@ from .engine.bundle import HELPERS
 RELEASE = ROOT / "build/release"
 APP = RELEASE / "Arx.app"
 DERIVED_DATA = ROOT / "build/ReleaseDerivedData"
+# DEV-1487: the Apple Passwords experiment is compiled in only when the build's environment sets
+# this, which the package manifests read. make install and make update set it for --apw-exp; a
+# release never does, and refuses to run with it set. Experiment builds keep their own derived data,
+# so the two kinds of build never share manifest or build caches.
+APPLE_PASSWORDS_EXPERIMENT = "ARX_APW_EXPERIMENT"
+EXPERIMENT_DERIVED_DATA = ROOT / "build/ReleaseDerivedData-apw-exp"
 DISTRIBUTION = ROOT / "Distribution"
 ENTITLEMENTS = DISTRIBUTION / "Entitlements"
 DMG_SETTINGS = DISTRIBUTION / "dmg_settings.py"
@@ -546,16 +552,54 @@ def channel_problems(app, expected):
     return []
 
 
-def build(*, bump=True, destination=APP, update_channel="stable"):
+def experiment_requested(environment=None):
+    return (environment if environment is not None else os.environ).get(APPLE_PASSWORDS_EXPERIMENT, "").strip() not in ("", "0")
+
+
+def refuse_experiment(environment=None):
+    """A published build never carries the Apple Passwords experiment (DEV-1487)."""
+    if experiment_requested(environment):
+        raise ValueError(
+            f"{APPLE_PASSWORDS_EXPERIMENT} is set: a release never builds the Apple Passwords experiment. "
+            f"Unset it, or use make install ARGS='--apw-exp' for a build of your own."
+        )
+
+
+def build(*, bump=True, destination=APP, update_channel="stable", experiment=False):
     # Every release build gets the next build number; the marketing version only changes
     # through make version (DEV-837). make install and make update build with the current
     # number and leave the settings file alone (DEV-856).
     number = versioning.next_build_number() if bump else versioning.build_number()
     marketing = versioning.marketing_version()
-    print(f"Building Arx {marketing} ({number}) for the {update_channel} channel", flush=True)
-    app = build_app.main(
+    # The manifests read the switch from the environment xcodebuild inherits: set only on request.
+    if experiment:
+        os.environ[APPLE_PASSWORDS_EXPERIMENT] = "1"
+    else:
+        os.environ.pop(APPLE_PASSWORDS_EXPERIMENT, None)
+    kind = " with the Apple Passwords experiment" if experiment else ""
+    print(f"Building Arx {marketing} ({number}) for the {update_channel} channel{kind}", flush=True)
+    # The experiment's manifests give the resolved files another origin hash (the pins stay the
+    # same): put the committed ones back, so an experiment install leaves the checkout clean.
+    resolved = {path: path.read_bytes() for path in [ROOT / "Package.resolved", *ROOT.glob("Packages/*/Package.resolved")]
+                if path.is_file()} if experiment else {}
+    try:
+        app = _build_app(number, marketing, update_channel, experiment)
+    finally:
+        for path, data in resolved.items():
+            if path.read_bytes() != data:
+                path.write_bytes(data)
+    stage(app, destination)
+    keep_dsym(app, marketing, number)
+    report_size(destination, "Release app")
+    report_size(destination / "Contents/MacOS/Arx", "Its executable")
+    if bump:
+        print(f"Build number {number} is saved in {versioning.display_path()}; commit it.", flush=True)
+
+
+def _build_app(number, marketing, update_channel, experiment):
+    return build_app.main(
         log="build-app-release.log", require_engine=True,
-        configuration="Release", derived_data=DERIVED_DATA,
+        configuration="Release", derived_data=EXPERIMENT_DERIVED_DATA if experiment else DERIVED_DATA,
         # The engine is arm64 only, so the release is too.
         build_settings=[
             f"ARCHS={ARCHITECTURE}", "ONLY_ACTIVE_ARCH=NO",
@@ -563,12 +607,6 @@ def build(*, bump=True, destination=APP, update_channel="stable"):
             f"ARX_UPDATE_CHANNEL={update_channel}",
         ],
     )
-    stage(app, destination)
-    keep_dsym(app, marketing, number)
-    report_size(destination, "Release app")
-    report_size(destination / "Contents/MacOS/Arx", "Its executable")
-    if bump:
-        print(f"Build number {number} is saved in {versioning.display_path()}; commit it.", flush=True)
 
 
 def sign(app, signer, *, entitlements=None, timestamp=True):
@@ -617,6 +655,7 @@ def parser():
 
 def main(arguments=()):
     options = parser().parse_args(list(arguments))
+    refuse_experiment()
     steps = selected_steps(options)
     print("Release steps: " + ", ".join(steps), flush=True)
     needs_signer = {"sign", "check", "sign-dmg"} & set(steps)

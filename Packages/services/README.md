@@ -37,6 +37,7 @@ May depend on core, engine, dependencies, and extensions. BrowserSurfaceClient i
 - [MigrationAssistant](Sources/MigrationAssistant/README.md): import discovery, preview, staged execution, cancellation and reports. No source adapters yet.
 - [PageRecorder](Sources/PageRecorder/README.md): page recordings to H.264 MP4s, their contact sheets and the frame-by-frame page clock (DEV-870).
 - [PageTranslationClient](Sources/PageTranslationClient/README.md): page translation on this Mac with Apple's Translation framework (DEV-904).
+- [PasswordsHelperClient](Sources/PasswordsHelperClient/README.md): saved logins from Apple Passwords through Apple's Passwords helper; an experiment (DEV-1487), declared only with `ARX_APW_EXPERIMENT=1`.
 - [SearchSuggestionsClient](Sources/SearchSuggestionsClient/README.md): Search suggestions from the profile's provider for the command bar, without cookies.
 - [SoundFeedbackClient](Sources/SoundFeedbackClient/README.md): Arx's three interface sounds (capture, done, could not), played as macOS interface sounds when Sound feedback is on and nothing else is using sound (DEV-1256).
 - [WebKitBrowserEngine](Sources/WebKitBrowserEngine/README.md): WebKit pages for protected video and music, behind the app's engine client (DEV-877).
@@ -59,6 +60,7 @@ May depend on core, engine, dependencies, and extensions. BrowserSurfaceClient i
 - [MigrationAssistantTests](Tests/MigrationAssistantTests/README.md)
 - [PageRecorderTests](Tests/PageRecorderTests/README.md)
 - [PageTranslationTests](Tests/PageTranslationTests/README.md)
+- [PasswordsHelperTests](Tests/PasswordsHelperTests/README.md)
 - [SearchSuggestionsTests](Tests/SearchSuggestionsTests/README.md)
 - [SoundFeedbackTests](Tests/SoundFeedbackTests/README.md)
 - [WebKitBrowserEngineTests](Tests/WebKitBrowserEngineTests/README.md)

@@ -38,6 +38,10 @@ extension GeneralPreferences {
 /// Peek. The engine keeps the suggestions and every value; this only shows titles and
 /// sends back the chosen index. Arrow keys, Return and Escape stay with the page and
 /// reach the engine natively.
+///
+/// DEV-1487 (experiment builds only): Apple Passwords rows come the same way. Arx's sign-in
+/// provider, started and stopped with the list, answers the engine's asks, and the engine shows the
+/// rows with its own. Other builds never register a provider.
 @MainActor
 internal final class AutofillDropdown {
 	private let store: StoreOf<AppFeature>
@@ -48,6 +52,9 @@ internal final class AutofillDropdown {
 	private var panel: AutofillPanel?
 	private var shown: BrowserAutofillSuggestions?
 	private var observers: [any NSObjectProtocol] = []
+	#if APPLE_PASSWORDS_EXPERIMENT
+	private let applePasswords: ApplePasswordsAutofill
+	#endif
 
 	internal init(
 		store: StoreOf<AppFeature>,
@@ -57,6 +64,9 @@ internal final class AutofillDropdown {
 		self.store = store
 		self.client = client
 		self.view = view
+		#if APPLE_PASSWORDS_EXPERIMENT
+		self.applePasswords = ApplePasswordsAutofill(store: store, client: client, window: { view($0)?.window })
+		#endif
 		model.accept = { [weak self] in self?.accept($0) }
 		model.hover = { [weak self] in self?.hover($0) }
 	}
@@ -71,11 +81,17 @@ internal final class AutofillDropdown {
 				self?.receive(event)
 			}
 		}
+		#if APPLE_PASSWORDS_EXPERIMENT
+		applePasswords.start()
+		#endif
 	}
 
 	internal func stop() {
 		task?.cancel()
 		task = nil
+		#if APPLE_PASSWORDS_EXPERIMENT
+		applePasswords.stop()
+		#endif
 		dismiss()
 	}
 
@@ -260,6 +276,13 @@ internal final class AutofillDropdownModel {
 
 internal struct AutofillSuggestionList: View {
 	internal static let gap: CGFloat = 4
+
+	/// The rows above the line, in the engine's order. The engine sends the Manage rows last and
+	/// moves the arrow keys' selection through its list in order, so the list shows rows in the order
+	/// the arrows reach them, its own and Arx's Apple Passwords rows alike (DEV-1487).
+	internal static func entries(_ items: [BrowserAutofillItem]) -> [BrowserAutofillItem] {
+		items.filter { !$0.isManage }
+	}
 	private static let padding: CGFloat = 5
 	private static let rowHeight: CGFloat = 28
 	private static let detailedRowHeight: CGFloat = 40
@@ -269,7 +292,7 @@ internal struct AutofillSuggestionList: View {
 	internal let model: AutofillDropdownModel
 
 	internal var body: some View {
-		let entries = model.items.filter { !$0.isManage }
+		let entries = Self.entries(model.items)
 		let manage = model.items.filter(\.isManage)
 		VStack(spacing: 0) {
 			ScrollViewReader { proxy in
@@ -357,6 +380,7 @@ extension BrowserAutofillItem {
 		switch kind {
 		case .password: "key.fill"
 		case .passkey: "person.badge.key.fill"
+		case .applePassword: "key.icloud.fill"
 		case .address: "house"
 		case .card: "creditcard"
 		case .text: "clock.arrow.circlepath"

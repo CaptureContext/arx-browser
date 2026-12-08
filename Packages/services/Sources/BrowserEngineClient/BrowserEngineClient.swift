@@ -388,6 +388,31 @@ public struct BrowserEngineClient: Sendable {
 		_ session: UInt64
 	) -> Void = { _, _ in }
 
+	/// The engine's asks for Arx's sign-in rows and the picks among them (DEV-1487). One stream at a
+	/// time: a newer one takes over, and ending it stops the asks. Finished at once on engines that
+	/// don't ask.
+	public var signInEvents: @MainActor @Sendable () -> AsyncStream<BrowserSignInEvent> = {
+		.finished
+	}
+
+	/// The rows for an ask: they join the engine's suggestions for the field, or show alone. Again
+	/// for the same request replaces them; none takes them away. False when the request isn't current.
+	public var answerSignIn: @MainActor @Sendable (
+		Tab.ID,
+		_ request: UInt64,
+		[BrowserSignInRow]
+	) -> Bool = { _, _, _ in false }
+
+	/// Fills an account into a request's form through Chromium's password manager; an empty username
+	/// or password leaves that field as it is. False when the request isn't current, or the field's
+	/// page, host or focus moved on.
+	public var fillSignIn: @MainActor @Sendable (
+		Tab.ID,
+		_ request: UInt64,
+		_ username: String,
+		_ password: String
+	) -> Bool = { _, _, _, _ in false }
+
 	/// App-wide. The reasons finish LocalAuthentication's prompt, "Arx is trying to …".
 	public var setAutofillAuthentication: @MainActor @Sendable (
 		BrowserAutofillAuthentication,

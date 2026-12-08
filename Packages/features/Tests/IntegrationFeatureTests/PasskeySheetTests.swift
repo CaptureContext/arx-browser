@@ -196,7 +196,7 @@ internal struct PasskeySheetTests {
 		// At launch: the app's choices for every profile, and the work profile's own Autofill.
 		await store.send(.passkeySheets(.observe))
 		#expect(applied.value.count == 1)
-		#expect(applied.value.last?.0 == .init(passkeys: .applePasswords, suggestions: [.passwords, .passkeys]))
+		#expect(applied.value.last?.0 == .init(passkeys: .applePasswords, suggestions: AutofillSource.auto.engineSuggestions))
 		#expect(applied.value.last?.1 == [work: .init(passkeys: .applePasswords, suggestions: [.passwords])])
 
 		// The work profile's passkeys go to Chromium; the app's choice stays.

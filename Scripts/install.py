@@ -7,6 +7,10 @@ items. There's no notarization, disk image or checksum, and the build number sta
 `--no-timestamp` signs without Apple's secure timestamp. Only notarization needs one, and nothing
 here is notarized, so the installed app is the same to use; it lets an install go through while
 the timestamp service is down or out of reach.
+
+`--apw-exp` builds the Apple Passwords experiment in (DEV-1487): it sets `ARX_APW_EXPERIMENT=1`
+for the build, which the package manifests read. It's for Max's own installs; make dmg and
+make release refuse it.
 """
 
 import argparse
@@ -146,6 +150,10 @@ def parser(command):
         "--no-timestamp", action="store_true",
         help="sign without Apple's secure timestamp, for when its timestamp service is down or out of reach",
     )
+    result.add_argument(
+        "--apw-exp", action="store_true",
+        help="build the Apple Passwords experiment in (DEV-1487); never for a release",
+    )
     return result
 
 
@@ -156,7 +164,7 @@ def main(arguments=(), *, command="install", installed=None):
         raise ValueError(f"There's no {installed} to update. Run make install to install it.")
     # Before the build, so missing signing settings fail fast, as in make dmg.
     signer = release.signer(argparse.Namespace(development_identity=False))
-    release.build(bump=False, destination=STAGING)
+    release.build(bump=False, destination=STAGING, experiment=options.apw_exp)
     release.sign(STAGING, signer, entitlements=ENTITLEMENTS, timestamp=not options.no_timestamp)
     release.check(STAGING, signer)
     replace(STAGING, installed, requested_open=options.open)
