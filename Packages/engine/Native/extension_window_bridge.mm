@@ -16,6 +16,7 @@
 #include "base/task/single_thread_task_runner.h"
 #include "base/time/time.h"
 #include "chrome/browser/arx/engine_bridge.h"
+#include "chrome/browser/arx/extension_action_host.h"
 #include "chrome/browser/extensions/extension_tab_util.h"
 #include "chrome/browser/profiles/profile.h"
 #include "content/public/browser/arx_before_unload.h"
@@ -42,6 +43,10 @@
 // identity provider's page with tabs.create and then watches for its redirect
 // with tabs.query, which lists Little Arx's tab), as Chrome and Arc open it in a
 // tab of their own.
+//
+// DEV-1489. action.openPopup opens the action's popup as the app's own popup
+// with no page under it (DEV-1371), hanging from the top of the window that
+// shows the profile, as Chrome opens it under the toolbar of its active window.
 
 namespace arx {
 namespace {
@@ -136,7 +141,52 @@ content::WebContents* AdoptExtensionPage(content::BrowserContext* context,
   return page;
 }
 
+// How far below a window's top edge an openPopup popup hangs: about where
+// the toolbar ends, as iCloud Passwords places its own fallback window.
+constexpr CGFloat kPopupBelowWindowTop = 46;
+
+// The window an openPopup from `context` belongs to, as Chrome's active
+// browser window: the key window, or the one it is attached to, when it shows
+// the calling page or another page of this profile. Nil otherwise: another
+// profile's window never hosts this profile's popup.
+NSWindow* ActivePopupWindow(content::BrowserContext* context, content::WebContents* sender) {
+  NSWindow* key = NSApp.keyWindow;
+  if (!NSApp.active || !key) return nil;
+  auto window_of = [&](content::WebContents* contents) -> NSWindow* {
+    NSWindow* window = contents && !contents->IsBeingDestroyed()
+        ? contents->GetNativeView().GetNativeNSView().window : nil;
+    if (!window || !window.visible) return nil;
+    return window == key || window == key.parentWindow || window.parentWindow == key ? window : nil;
+  };
+  if (sender && sender->GetBrowserContext() == context) {
+    if (NSWindow* window = window_of(sender)) return window;
+  }
+  for (content::WebContents* contents : ProfilePages(context)) {
+    if (NSWindow* window = window_of(contents)) return window;
+  }
+  return nil;
+}
+
 }  // namespace
+
+ExtensionPopupOpened OpenExtensionActionPopup(content::BrowserContext* context,
+                                              const extensions::Extension& extension,
+                                              content::WebContents* sender) {
+  if (!context || !IsEmbedded() || context->IsOffTheRecord())
+    return ExtensionPopupOpened::kLeftToChrome;
+  Profile* profile = Profile::FromBrowserContext(context);
+  const auto key = CurrentExtensionProfileKey(profile);
+  if (!key) return ExtensionPopupOpened::kLeftToChrome;
+  NSWindow* window = ActivePopupWindow(context, sender);
+  if (!window) return ExtensionPopupOpened::kInactiveWindow;
+  const NSRect frame = window.frame;
+  switch (OpenPagelessExtensionPopup(profile, *key, extension.id(), NSMidX(frame),
+                                     NSMaxY(frame) - kPopupBelowWindowTop, /*anchored=*/true)) {
+    case ARX_EXTENSION_ACTION_RUN_POPUP: return ExtensionPopupOpened::kOpened;
+    case ARX_EXTENSION_ACTION_RUN_REFUSED: return ExtensionPopupOpened::kNoPopup;
+    default: return ExtensionPopupOpened::kFailed;
+  }
+}
 
 bool OpenExtensionWindow(content::BrowserContext* context,
                          const extensions::Extension& extension,
