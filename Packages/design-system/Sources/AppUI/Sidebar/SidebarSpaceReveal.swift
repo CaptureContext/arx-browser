@@ -186,9 +186,19 @@ internal struct SidebarSpaceFollow: Equatable {
 	internal let room: CGFloat
 
 	/// Whether the space turns from a dot into its icon as far as its share goes: among dots
-	/// with nothing hovered. Otherwise the picker's layout says which it is, and only how
-	/// strongly it's drawn follows.
+	/// with nothing hovered, while the sidebar is between two spaces. Otherwise the picker's
+	/// layout says which it is, and only how strongly it's drawn follows.
 	internal let morphs: Bool
+
+	/// A swipe or a slide morphs the spaces it passes between, and the dots beside them make room;
+	/// at rest every space is a dot again, evenly spaced (DEV-1478). A hover's icon is the layout's.
+	internal static func morphs(
+		isDotted: Bool,
+		isHovering: Bool,
+		isBetweenSpaces: Bool
+	) -> Bool {
+		isDotted && !isHovering && isBetweenSpaces
+	}
 
 	internal init(
 		emphasis: SidebarSpaceEmphasis,

@@ -5,7 +5,8 @@ import SwiftUI
 ///
 /// The gaps follow the width continuously, from roomy down to tight. While every icon fits with
 /// tight gaps, every space is an icon. Once they don't, the row collapses into dots and shows at
-/// most one icon: the hovered space's, or with nothing hovered the selected space's.
+/// most one icon, the hovered space's. At rest every space is a dot, evenly spaced, the selected
+/// one marked only by being drawn at full strength (DEV-1478).
 ///
 /// Each space owns a cell: its icon or dot with half a gap on either side. The cells sit edge to
 /// edge, so every point of the row belongs to exactly one space and the pointer passes straight
@@ -44,12 +45,13 @@ public struct SidebarSpacePickerLayout: Equatable, Sendable {
 	/// - Parameters:
 	///   - available: The room from the first icon's or dot's leading edge to the last one's
 	///     trailing edge.
-	///   - hoveredIndex: The space under the pointer, which shows its icon among dots.
+	///   - hoveredIndex: The space under the pointer, which shows its icon among dots. The
+	///     selected space doesn't: an icon at rest spread its neighbours and left the gaps either
+	///     side of it wider than the rest (DEV-1478).
 	///   - maximumSpacing: The widest gap between icons.
 	///   - maximumDotSpacing: The widest gap between dots.
 	public init(
 		count: Int,
-		selectedIndex: Int?,
 		available: CGFloat,
 		hoveredIndex: Int? = nil,
 		iconWidth: CGFloat = BrowserMetrics.SpaceSwitcher.buttonSize,
@@ -65,9 +67,7 @@ public struct SidebarSpacePickerLayout: Equatable, Sendable {
 		let gaps = CGFloat(max(count - 1, 0))
 		let indices = 0 ..< count
 		let isDotted = CGFloat(count) * iconWidth + gaps * minimumSpacing > available + 0.5
-		let iconIndex: Int? = isDotted
-		? [hoveredIndex, selectedIndex].lazy.compactMap { $0 }.first { indices.contains($0) }
-		: nil
+		let iconIndex: Int? = isDotted ? hoveredIndex.flatMap { indices.contains($0) ? $0 : nil } : nil
 		let collapsed: Set<Int> = isDotted ? Set(indices).subtracting(iconIndex.map { [$0] } ?? []) : []
 
 		// Every item takes the same room: an icon's among icons, a dot's among dots.
@@ -313,7 +313,6 @@ public struct SidebarSpacePicker<Item: View>: View {
 	private func layout(_ shown: [SidebarSpacePickerEntry]) -> SidebarSpacePickerLayout {
 		.init(
 			count: shown.count,
-			selectedIndex: shown.firstIndex { $0.id == selectedID },
 			// Room is kept at both ends for an icon or a nudged dot drawn past its own width.
 			available: max(available - 2 * BrowserMetrics.SpaceSwitcher.edgeInset, 0),
 			hoveredIndex: reorder == nil ? shown.firstIndex { $0.id == hovered } : nil
@@ -328,7 +327,11 @@ public struct SidebarSpacePicker<Item: View>: View {
 		// The items follow the sidebar only while the window has a space selected and none is
 		// being dragged: with the Library open nothing is selected, and a drag's order is its own.
 		let follows: Bool = selectedID != nil && reorder == nil
-		let morphs: Bool = layout.isDotted && hovered == nil
+		let morphs: Bool = SidebarSpaceFollow.morphs(
+			isDotted: layout.isDotted,
+			isHovering: hovered != nil,
+			isBetweenSpaces: reveal?.upper != nil
+		)
 		let room: CGFloat = layout.nudgeRoom
 
 		ScrollViewReader { reader in
@@ -426,6 +429,10 @@ public struct SidebarSpacePicker<Item: View>: View {
 
 			// A hover alone trades the one icon between two spaces straight away.
 			.animation(reduceMotion ? nil : .snappy(duration: 0.18), value: state.isCollapsed)
+
+			// A swipe's icon turns back into its dot once the sidebar lands, and the dots beside it
+			// settle back into even gaps (DEV-1478).
+			.animation(reduceMotion ? nil : .snappy(duration: 0.22), value: follow?.morphs)
 			.anchorPreference(key: SidebarSpaceHintKey.self, value: .bounds) { item in
 				hintTimer.hinted == space.id && reorder == nil ? .init(space: space, item: item) : nil
 			}

@@ -21,7 +21,7 @@ internal struct SpacePickerTests {
 
 	@Test
 	internal func spacesThatFitShowAsIconsWithRoomyGaps() {
-		let layout = SidebarSpacePickerLayout(count: 5, selectedIndex: 2, available: 200)
+		let layout = SidebarSpacePickerLayout(count: 5, available: 200)
 
 		#expect(!layout.isDotted)
 		#expect(layout.collapsed.isEmpty)
@@ -34,7 +34,7 @@ internal struct SpacePickerTests {
 	@Test
 	internal func cellsMeetSoTheRowHasNoDeadSpace() {
 		for (count, available, hovered) in [(5, 200.0, nil), (10, 200.0, 7), (40, 200.0, nil), (10, 150.0, 2)] as [(Int, CGFloat, Int?)] {
-			let layout = SidebarSpacePickerLayout(count: count, selectedIndex: 0, available: available, hoveredIndex: hovered)
+			let layout = SidebarSpacePickerLayout(count: count, available: available, hoveredIndex: hovered)
 
 			expectNoDifference(layout.frames.first?.lowerBound, 0)
 			expectNoDifference(layout.frames.last?.upperBound, layout.contentWidth)
@@ -46,8 +46,8 @@ internal struct SpacePickerTests {
 
 	@Test
 	internal func gapsFollowTheWidthContinuously() {
-		let wide = SidebarSpacePickerLayout(count: 5, selectedIndex: 0, available: 160)
-		let narrower = SidebarSpacePickerLayout(count: 5, selectedIndex: 0, available: 150)
+		let wide = SidebarSpacePickerLayout(count: 5, available: 160)
+		let narrower = SidebarSpacePickerLayout(count: 5, available: 150)
 
 		// Four gaps share what the five icons leave: 30 points, then 20.
 		expectNoDifference(wide.spacing, 7.5)
@@ -56,22 +56,23 @@ internal struct SpacePickerTests {
 	}
 
 	@Test
-	internal func onceTheIconsDontFitEveryInactiveSpaceIsADot() {
+	internal func onceTheIconsDontFitEverySpaceIsADot() {
 		// All icons need 5 * 26 + 4 * 3 = 142.
-		#expect(!SidebarSpacePickerLayout(count: 5, selectedIndex: 2, available: 142).isDotted)
-		let dotted = SidebarSpacePickerLayout(count: 5, selectedIndex: 2, available: 141)
+		#expect(!SidebarSpacePickerLayout(count: 5, available: 142).isDotted)
+		let dotted = SidebarSpacePickerLayout(count: 5, available: 141)
 
+		// The current space too: at rest the dots are evenly spaced (DEV-1478).
 		#expect(dotted.isDotted)
-		expectNoDifference(dotted.collapsed, [0, 1, 3, 4])
-		expectNoDifference(dotted.iconIndex, 2)
+		expectNoDifference(dotted.collapsed, [0, 1, 2, 3, 4])
+		expectNoDifference(dotted.iconIndex, nil)
 	}
 
 	@Test
-	internal func atEveryWidthTheRowIsAllIconsOrOneIconAmongDots() {
+	internal func atEveryWidthTheRowIsAllIconsOrAllDots() {
 		for available in stride(from: CGFloat(400), through: 40, by: -1) {
-			let layout = SidebarSpacePickerLayout(count: 10, selectedIndex: 4, available: available)
+			let layout = SidebarSpacePickerLayout(count: 10, available: available)
 			if layout.isDotted {
-				expectNoDifference(layout.collapsed, Set(0..<10).subtracting([4]))
+				expectNoDifference(layout.collapsed, Set(0..<10))
 			} else {
 				#expect(layout.collapsed.isEmpty)
 			}
@@ -80,16 +81,17 @@ internal struct SpacePickerTests {
 
 	@Test
 	internal func theHoveredSpaceShowsTheOnlyIcon() {
-		let resting = SidebarSpacePickerLayout(count: 10, selectedIndex: 4, available: 200)
-		let hovered = SidebarSpacePickerLayout(count: 10, selectedIndex: 4, available: 200, hoveredIndex: 7)
-		let hoveringSelected = SidebarSpacePickerLayout(count: 10, selectedIndex: 4, available: 200, hoveredIndex: 4)
+		let resting = SidebarSpacePickerLayout(count: 10, available: 200)
+		let hovered = SidebarSpacePickerLayout(count: 10, available: 200, hoveredIndex: 7)
+		let hoveringFifth = SidebarSpacePickerLayout(count: 10, available: 200, hoveredIndex: 4)
 
-		expectNoDifference(resting.iconIndex, 4)
+		// At rest every space is a dot, the current one included (DEV-1478).
+		expectNoDifference(resting.iconIndex, nil)
+		expectNoDifference(resting.collapsed, Set(0..<10))
 
-		// The selected space collapses while another is hovered.
 		expectNoDifference(hovered.iconIndex, 7)
 		expectNoDifference(hovered.collapsed, Set(0..<10).subtracting([7]))
-		expectNoDifference(hoveringSelected, resting)
+		expectNoDifference(hoveringFifth.iconIndex, 4)
 
 		// Trading the one icon leaves the row as wide as it was.
 		expectNoDifference(hovered.contentWidth, resting.contentWidth)
@@ -98,16 +100,16 @@ internal struct SpacePickerTests {
 
 	@Test
 	internal func hoveringChangesNothingWhileEveryIconFits() {
-		let resting = SidebarSpacePickerLayout(count: 5, selectedIndex: 0, available: 200)
-		let hovered = SidebarSpacePickerLayout(count: 5, selectedIndex: 0, available: 200, hoveredIndex: 3)
+		let resting = SidebarSpacePickerLayout(count: 5, available: 200)
+		let hovered = SidebarSpacePickerLayout(count: 5, available: 200, hoveredIndex: 3)
 
 		expectNoDifference(hovered, resting)
 	}
 
 	@Test
 	internal func withTheLibraryOpenEverySpaceIsADotUntilOneIsHovered() {
-		let resting = SidebarSpacePickerLayout(count: 10, selectedIndex: nil, available: 150)
-		let hovered = SidebarSpacePickerLayout(count: 10, selectedIndex: nil, available: 150, hoveredIndex: 2)
+		let resting = SidebarSpacePickerLayout(count: 10, available: 150)
+		let hovered = SidebarSpacePickerLayout(count: 10, available: 150, hoveredIndex: 2)
 
 		expectNoDifference(resting.collapsed.count, 10)
 		expectNoDifference(resting.iconIndex, nil)
@@ -133,12 +135,11 @@ internal struct SpacePickerTests {
 		for count in [5, 9, 14, 40] {
 			for available in stride(from: CGFloat(120), through: 320, by: 10) {
 				for selected in [0, count / 2, nil] {
-					let resting = SidebarSpacePickerLayout(count: count, selectedIndex: selected, available: available)
+					let resting = SidebarSpacePickerLayout(count: count, available: available)
 					for index in resting.collapsed {
 						let pointer = center(index, in: resting, available: available)
 						let hovered = SidebarSpacePickerLayout(
 							count: count,
-							selectedIndex: selected,
 							available: available,
 							hoveredIndex: index
 						)
@@ -168,13 +169,13 @@ internal struct SpacePickerTests {
 					// From resting, and from each space already hovered.
 					for start in [nil] + stride(from: 0, to: count, by: 3).map(Optional.some) {
 						let before = SidebarSpacePickerLayout(
-							count: count, selectedIndex: selected, available: available, hoveredIndex: start
+							count: count, available: available, hoveredIndex: start
 						)
 						let origin = leading(before, available)
 						for x in stride(from: origin, to: origin + before.contentWidth, by: 1) {
 							let hovered = before.hoveredSlot(at: x - origin, current: start)
 							let after = SidebarSpacePickerLayout(
-								count: count, selectedIndex: selected, available: available, hoveredIndex: hovered
+								count: count, available: available, hoveredIndex: hovered
 							)
 							let stays = after.hoveredSlot(at: x - leading(after, available), current: hovered) == hovered
 							#expect(stays, "\(count) spaces in \(available), selected \(String(describing: selected)), from \(String(describing: start)), x \(x)")
@@ -193,11 +194,11 @@ internal struct SpacePickerTests {
 		for count in [5, 10, 40] {
 			for available in stride(from: CGFloat(100), through: 300, by: 25) {
 				for selected in [0, count / 2, nil] {
-					let resting = SidebarSpacePickerLayout(count: count, selectedIndex: selected, available: available)
+					let resting = SidebarSpacePickerLayout(count: count, available: available)
 					guard resting.isDotted else { continue }
 					for hovered in 0..<count {
 						let layout = SidebarSpacePickerLayout(
-							count: count, selectedIndex: selected, available: available, hoveredIndex: hovered
+							count: count, available: available, hoveredIndex: hovered
 						)
 						expectNoDifference(layout.frames, resting.frames)
 						expectNoDifference(layout.contentWidth, resting.contentWidth)
@@ -211,7 +212,7 @@ internal struct SpacePickerTests {
 	@Test
 	internal func dotsBesideTheIconMoveOutALittleAndTheIconStaysPut() {
 		// 40 spaces in 200 points: tight 13-point cells.
-		let layout = SidebarSpacePickerLayout(count: 40, selectedIndex: 10, available: 200, hoveredIndex: 20)
+		let layout = SidebarSpacePickerLayout(count: 40, available: 200, hoveredIndex: 20)
 
 		expectNoDifference(layout.nudge(20), 0)
 		expectNoDifference(layout.nudge(19), -6)
@@ -224,8 +225,8 @@ internal struct SpacePickerTests {
 		expectNoDifference(layout.nudge(10), 0)
 
 		// Roomy dots need no nudge, and icons never move.
-		expectNoDifference(SidebarSpacePickerLayout(count: 10, selectedIndex: 4, available: 280).nudge(5), 0)
-		expectNoDifference(SidebarSpacePickerLayout(count: 5, selectedIndex: 2, available: 300).nudge(3), 0)
+		expectNoDifference(SidebarSpacePickerLayout(count: 10, available: 280).nudge(5), 0)
+		expectNoDifference(SidebarSpacePickerLayout(count: 5, available: 300).nudge(3), 0)
 	}
 
 	/// What draws past an end dot's own width, at the tightest dots: half the widest icon beyond
@@ -243,7 +244,7 @@ internal struct SpacePickerTests {
 		#expect(Metrics.edgeInset >= iconOverhang)
 		#expect(Metrics.edgeInset >= dotOverhang)
 		// The nudge rule really is that large in a tight scrolling row.
-		let layout = SidebarSpacePickerLayout(count: 40, selectedIndex: 1, available: 200)
+		let layout = SidebarSpacePickerLayout(count: 40, available: 200, hoveredIndex: 1)
 		expectNoDifference(abs(layout.nudge(0)), nudge)
 	}
 
@@ -290,9 +291,9 @@ internal struct SpacePickerTests {
 
 	@Test
 	internal func dotsThatStillOverflowScroll() {
-		let layout = SidebarSpacePickerLayout(count: 40, selectedIndex: 0, available: 200)
+		let layout = SidebarSpacePickerLayout(count: 40, available: 200)
 
-		expectNoDifference(layout.collapsed.count, 39)
+		expectNoDifference(layout.collapsed.count, 40)
 		expectNoDifference(layout.spacing, 3)
 		#expect(layout.scrolls)
 	}
@@ -300,7 +301,7 @@ internal struct SpacePickerTests {
 	@Test
 	internal func theSlotIsTheSpaceUnderThePointer() {
 		// Cells are 38 points wide: a 26-point icon with 6 points on either side.
-		let layout = SidebarSpacePickerLayout(count: 5, selectedIndex: 0, available: 200)
+		let layout = SidebarSpacePickerLayout(count: 5, available: 200)
 		expectNoDifference(layout.cellWidth(0), 38)
 
 		expectNoDifference(layout.slot(at: -20), 0)
@@ -309,12 +310,12 @@ internal struct SpacePickerTests {
 		expectNoDifference(layout.slot(at: 39), 1)
 		expectNoDifference(layout.slot(at: 38 * 2 + 20), 2)
 		expectNoDifference(layout.slot(at: 1_000), 4)
-		expectNoDifference(SidebarSpacePickerLayout(count: 0, selectedIndex: nil, available: 200).slot(at: 50), 0)
+		expectNoDifference(SidebarSpacePickerLayout(count: 0, available: 200).slot(at: 50), 0)
 	}
 
 	@Test
 	internal func aSmallDragOverItsOwnIconChangesNothing() throws {
-		let layout = SidebarSpacePickerLayout(count: 5, selectedIndex: 0, available: 200)
+		let layout = SidebarSpacePickerLayout(count: 5, available: 200)
 		for x in stride(from: CGFloat(0), through: 31, by: 1) {
 			var reorder = try #require(SidebarSpaceReorder(id: order[0], in: order))
 			reorder.track(slot: layout.slot(at: x), count: 5)
@@ -330,7 +331,7 @@ internal struct SpacePickerTests {
 
 	@Test
 	internal func draggingInThePickerNamesTheSameDestinationAsTheLibrary() throws {
-		let layout = SidebarSpacePickerLayout(count: 5, selectedIndex: 0, available: 200)
+		let layout = SidebarSpacePickerLayout(count: 5, available: 200)
 		var reorder = try #require(SidebarSpaceReorder(id: order[0], in: order))
 
 		let moved = reorder.track(slot: layout.slot(at: 38 * 3 + 5), count: 5)

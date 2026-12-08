@@ -28,7 +28,7 @@ internal struct SidebarSpacePickerEndGapTests {
 	@Test
 	internal func tenDotsInTheDefaultSidebarReachThePickersEnds() {
 		let room = Self.room(sidebar: 322)
-		let layout = SidebarSpacePickerLayout(count: 10, selectedIndex: 4, available: room)
+		let layout = SidebarSpacePickerLayout(count: 10, available: room)
 
 		#expect(layout.isDotted)
 		#expect(!layout.scrolls)
@@ -48,7 +48,7 @@ internal struct SidebarSpacePickerEndGapTests {
 		sidebar: CGFloat
 	) {
 		let room = Self.room(sidebar: sidebar)
-		let layout = SidebarSpacePickerLayout(count: count, selectedIndex: 0, available: room)
+		let layout = SidebarSpacePickerLayout(count: count, available: room)
 		let drawn = layout.contentWidth - 2 * layout.edgePadding
 
 		if layout.scrolls {
@@ -74,7 +74,7 @@ internal struct SidebarSpacePickerEndGapTests {
 	/// dot itself nudged outward by an icon beside it. The picker keeps that much room.
 	@Test
 	internal func theEndsKeepRoomForAnIconOrANudgedDot() {
-		let layout = SidebarSpacePickerLayout(count: 40, selectedIndex: 1, available: 200)
+		let layout = SidebarSpacePickerLayout(count: 40, available: 200, hoveredIndex: 1)
 		let iconOverhang = (Metrics.iconMaximumWidth - Metrics.dotWidth) / 2
 		let dotOverhang = abs(layout.nudge(0)) + Metrics.dotSize / 2 - Metrics.dotWidth / 2
 
@@ -90,8 +90,8 @@ internal struct SidebarSpacePickerEndGapTests {
 	/// One space keeps a full cell, and no spaces lay out as nothing.
 	@Test
 	internal func oneSpaceAndNone() {
-		let one = SidebarSpacePickerLayout(count: 1, selectedIndex: 0, available: 216)
-		let none = SidebarSpacePickerLayout(count: 0, selectedIndex: nil, available: 216)
+		let one = SidebarSpacePickerLayout(count: 1, available: 216)
+		let none = SidebarSpacePickerLayout(count: 0, available: 216)
 
 		#expect(!one.isDotted)
 		#expect(one.cellWidth(0) == Metrics.buttonSize + Metrics.maximumSpacing)

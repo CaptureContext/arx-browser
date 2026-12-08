@@ -81,26 +81,44 @@ internal struct SidebarFooterSwipeTests {
 
 	// MARK: - Pushes
 
-	/// At rest the pushes are the layout's nudges, so the selection landing changes nothing drawn.
+	/// At rest nothing morphs: every space is a dot in the middle of its cell, so the gaps are
+	/// even, whichever space is selected and whatever its pushes say (DEV-1478).
 	@Test(arguments: [0, 2, 5])
-	internal func atRestThePushesAreTheLayoutsNudges(selected: Int) {
-		let layout = SidebarSpacePickerLayout(count: 6, selectedIndex: selected, available: 90)
+	internal func atRestEverySpaceIsAnEvenlySpacedDot(selected: Int) {
+		let layout = SidebarSpacePickerLayout(count: 6, available: 90)
 		#expect(layout.isDotted)
 		#expect(layout.nudgeRoom > 0)
+		#expect(!SidebarSpaceFollow.morphs(isDotted: true, isHovering: false, isBetweenSpaces: false))
 
 		let levels = Self.levels(at: CGFloat(selected))
 		for index in 0..<6 {
-			let push: CGFloat = levels[index]?.push ?? 0
-			#expect(Self.isClose(push * layout.nudgeRoom, layout.nudge(index)), "space \(index)")
+			let level: SidebarSpaceEmphasis.Level = levels[index] ?? .none
+			let look = SidebarSpaceGlyphLook(
+				isSelected: index == selected,
+				isCollapsed: layout.isCollapsed(index),
+				nudge: layout.nudge(index),
+				weight: level.weight,
+				morphs: false,
+				push: level.push,
+				room: layout.nudgeRoom
+			)
+			#expect(look.icon == 0, "space \(index)")
+			#expect(look.offset == 0, "space \(index)")
+			#expect(look.emphasis == (index == selected ? 1 : 0), "space \(index)")
 		}
 	}
 
-	/// Between two spaces every push is between the two layouts' nudges, as far as the swipe has
-	/// gone, so no dot jumps as the icon passes from one space to the next.
+	/// Between two spaces the swipe morphs them as before: every push is between the two hovered
+	/// layouts' nudges, as far as the swipe has gone, so no dot jumps as the icon passes from one
+	/// space to the next.
 	@Test(arguments: [0.0, 0.3, 0.5, 0.85, 1.0] as [CGFloat])
 	internal func betweenSpacesThePushesBlendTheTwoLayouts(fraction: CGFloat) {
-		let from = SidebarSpacePickerLayout(count: 6, selectedIndex: 2, available: 90)
-		let to = SidebarSpacePickerLayout(count: 6, selectedIndex: 3, available: 90)
+		#expect(SidebarSpaceFollow.morphs(isDotted: true, isHovering: false, isBetweenSpaces: true))
+		#expect(!SidebarSpaceFollow.morphs(isDotted: true, isHovering: true, isBetweenSpaces: true))
+		#expect(!SidebarSpaceFollow.morphs(isDotted: false, isHovering: false, isBetweenSpaces: true))
+
+		let from = SidebarSpacePickerLayout(count: 6, available: 90, hoveredIndex: 2)
+		let to = SidebarSpacePickerLayout(count: 6, available: 90, hoveredIndex: 3)
 		let levels = Self.levels(at: 2 + fraction)
 		for index in 0..<6 {
 			let expected: CGFloat = from.nudge(index) * (1 - fraction) + to.nudge(index) * fraction
@@ -113,8 +131,8 @@ internal struct SidebarFooterSwipeTests {
 	@Test
 	internal func theCellsAreTheSameWhicheverSpaceIsSelected() {
 		for available in [90, 150, 400] as [CGFloat] {
-			let first = SidebarSpacePickerLayout(count: 6, selectedIndex: 0, available: available)
-			let fourth = SidebarSpacePickerLayout(count: 6, selectedIndex: 3, available: available)
+			let first = SidebarSpacePickerLayout(count: 6, available: available)
+			let fourth = SidebarSpacePickerLayout(count: 6, available: available)
 			#expect(first.frames == fourth.frames)
 			#expect(first.isDotted == fourth.isDotted)
 		}
@@ -247,19 +265,21 @@ internal struct SidebarFooterSwipeTests {
 		#expect(selected == .init(icon: 0, emphasis: 1, offset: 9))
 	}
 
-	/// When the swipe lands and the selection catches up, what's drawn is what the swipe left.
+	/// When the swipe lands and the selection catches up, the follow stops morphing and what's
+	/// drawn is the resting row: the same dots, emphasis and offsets as without a swipe.
 	@Test(arguments: [90, 400] as [CGFloat])
-	internal func theSelectionLandingChangesNothingDrawn(available: CGFloat) {
-		let layout = SidebarSpacePickerLayout(count: 6, selectedIndex: 3, available: available)
+	internal func theSelectionLandingSettlesIntoTheRestingRow(available: CGFloat) {
+		let layout = SidebarSpacePickerLayout(count: 6, available: available)
 		let levels = Self.levels(at: 3)
+		let morphs = SidebarSpaceFollow.morphs(isDotted: layout.isDotted, isHovering: false, isBetweenSpaces: false)
 		for index in 0..<6 {
 			let level: SidebarSpaceEmphasis.Level = levels[index] ?? .none
 			let followed = SidebarSpaceGlyphLook(
 				isSelected: index == 2,
-				isCollapsed: index != 2 && layout.isDotted,
-				nudge: SidebarSpacePickerLayout(count: 6, selectedIndex: 2, available: available).nudge(index),
+				isCollapsed: layout.isCollapsed(index),
+				nudge: layout.nudge(index),
 				weight: level.weight,
-				morphs: layout.isDotted,
+				morphs: morphs,
 				push: level.push,
 				room: layout.nudgeRoom
 			)
@@ -538,7 +558,6 @@ internal enum SidebarFooterSwipeFixture {
 		let picker: CGFloat = footerWidth - 2 * horizontalPadding - buttons
 		let layout = SidebarSpacePickerLayout(
 			count: count,
-			selectedIndex: 0,
 			available: picker - 2 * BrowserMetrics.SpaceSwitcher.edgeInset
 		)
 		return !layout.isDotted
