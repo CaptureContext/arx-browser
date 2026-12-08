@@ -138,6 +138,7 @@ internal final class AutofillDropdown {
 	private func receive(_ event: BrowserAutofillEvent) {
 		switch event {
 		case let .shown(suggestions):
+			applePasswordsLog.notice("engine: shown \(suggestions.items.count, privacy: .public) rows, login field \(ApplePasswordsAutofill.isLoginField(suggestions.items), privacy: .public)")
 			if let own, own.tabID != suggestions.tabID { self.own = nil }
 			if let shown, shown.tabID != suggestions.tabID {
 				client.dismissAutofillSuggestions(shown.tabID, shown.session)
@@ -151,6 +152,7 @@ internal final class AutofillDropdown {
 			}
 
 		case let .hidden(tabID, session, open):
+			applePasswordsLog.notice("engine: hidden")
 			guard shown?.tabID == tabID, shown?.session == session else { return }
 			shown = nil
 			if let open {
@@ -168,11 +170,13 @@ internal final class AutofillDropdown {
 	private func receive(_ event: BrowserAutofillFieldEvent) {
 		switch event {
 		case let .focused(tabID, field):
+			applePasswordsLog.notice("field event: focused, \(Int(field.width), privacy: .public)x\(Int(field.height), privacy: .public) at \(Int(field.minX), privacy: .public),\(Int(field.minY), privacy: .public)")
 			reportedField = (tabID, field)
 			closedByEscape = nil
 			probe(tabID, .focus)
 
 		case let .blurred(tabID):
+			applePasswordsLog.notice("field event: blurred")
 			if reportedField?.tabID == tabID { reportedField = nil }
 			guard own?.tabID == tabID else { return }
 			probeTask?.cancel()
@@ -193,7 +197,9 @@ internal final class AutofillDropdown {
 		case .leftMouseDown:
 			guard event.window !== panel else { return event }
 			// The click lands first; read what it focused once the page has it.
-			if let tabID = tab(in: event.window, at: event.locationInWindow) {
+			let clicked = tab(in: event.window, at: event.locationInWindow)
+			applePasswordsLog.notice("click: \(clicked == nil ? "no tab" : "found tab", privacy: .public)")
+			if let tabID = clicked {
 				closedByEscape = nil
 				probe(tabID, .focus, after: .milliseconds(80))
 			} else if own != nil {
@@ -269,13 +275,17 @@ internal final class AutofillDropdown {
 		after delay: Duration = .zero
 	) {
 		guard applePasswords.offers(in: tabID) else {
+			applePasswordsLog.notice("probe (\(String(describing: reason), privacy: .public)): tab doesn't offer Apple Passwords")
 			if own != nil {
 				own = nil
 				render()
 			}
 			return
 		}
-		if reason == .focus, closedByEscape == tabID { return }
+		if reason == .focus, closedByEscape == tabID {
+			applePasswordsLog.notice("probe: skipped, closed by Escape")
+			return
+		}
 
 		probeTask?.cancel()
 		probeTask = Task { @MainActor [weak self] in
@@ -291,24 +301,35 @@ internal final class AutofillDropdown {
 				field = .init(bounds: shown.field, isRightToLeft: shown.isRightToLeft, value: "", isPassword: true)
 			}
 			guard var field else {
+				applePasswordsLog.notice("probe (\(String(describing: reason), privacy: .public)): no login field")
 				if own?.tabID == tabID || reason == .focus {
 					own = nil
 					render()
 				}
 				return
 			}
-			if reason == .typing, own?.tabID != tabID || closedByEscape == tabID { return }
+			if reason == .typing, own?.tabID != tabID || closedByEscape == tabID {
+				applePasswordsLog.notice("probe (typing): skipped, no rows open")
+				return
+			}
 
 			// The engine measures the field exactly, frames and zoom included.
-			if let reported = reportedField, reported.tabID == tabID { field.bounds = reported.bounds }
+			if let reported = reportedField, reported.tabID == tabID {
+				applePasswordsLog.notice("probe: using the engine's bounds, \(Int(reported.bounds.width), privacy: .public)x\(Int(reported.bounds.height), privacy: .public) at \(Int(reported.bounds.minX), privacy: .public),\(Int(reported.bounds.minY), privacy: .public)")
+				field.bounds = reported.bounds
+			}
 
 			let items: [BrowserAutofillItem]
 			if let own, own.tabID == tabID, reason == .typing {
 				items = own.items
 			} else {
 				items = await applePasswords.items(in: tabID)
-				guard !Task.isCancelled else { return }
+				guard !Task.isCancelled else {
+					applePasswordsLog.notice("probe: cancelled while reading rows")
+					return
+				}
 			}
+			applePasswordsLog.notice("probe: \(items.count, privacy: .public) rows of ours")
 			own = Own(tabID: tabID, field: field, items: items)
 			render()
 		}
@@ -329,16 +350,22 @@ internal final class AutofillDropdown {
 		items.insert(contentsOf: ownItems, at: AutofillSuggestionList.applePasswordsIndex(in: items))
 
 		guard let tabID, !items.isEmpty else {
+			applePasswordsLog.notice("render: no items (ours \(ownItems.count, privacy: .public), own set \(self.own != nil, privacy: .public))")
 			hidePanel()
 			return
 		}
+		guard let view = view(tabID) else {
+			applePasswordsLog.notice("render: no view")
+			dismiss()
+			return
+		}
 		guard
-			let view = view(tabID),
 			let window = view.window,
 			window.isVisible, !window.isMiniaturized,
 			!view.isHiddenOrHasHiddenAncestor
 		else {
 			// Nowhere to show them: the page keeps its field, the engine forgets them.
+			applePasswordsLog.notice("render: window hidden (window \(view.window != nil, privacy: .public), visible \(view.window?.isVisible ?? false, privacy: .public), view hidden \(view.isHiddenOrHasHiddenAncestor, privacy: .public))")
 			dismiss()
 			return
 		}
@@ -353,6 +380,8 @@ internal final class AutofillDropdown {
 		)
 		guard let frame = Self.frame(for: suggestions, in: view, window: window) else {
 			// Nowhere to show them: the page keeps its field, the engine forgets them.
+			let field = suggestions.field
+			applePasswordsLog.notice("render: frame nil, field \(Int(field.width), privacy: .public)x\(Int(field.height), privacy: .public) at \(Int(field.minX), privacy: .public),\(Int(field.minY), privacy: .public) in view \(Int(view.bounds.width), privacy: .public)x\(Int(view.bounds.height), privacy: .public), flipped \(view.isFlipped, privacy: .public)")
 			dismiss()
 			return
 		}
@@ -368,6 +397,7 @@ internal final class AutofillDropdown {
 		}
 		panel.setFrame(frame, display: true)
 		panel.orderFront(nil)
+		applePasswordsLog.notice("render: shown \(items.count, privacy: .public) rows (ours \(ownItems.count, privacy: .public))")
 	}
 
 	private func accept(_ id: BrowserAutofillItem.ID) {

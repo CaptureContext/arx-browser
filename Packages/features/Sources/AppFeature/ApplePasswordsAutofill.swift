@@ -3,9 +3,15 @@ import AppUI
 import BrowserCore
 import BrowserEngineClient
 import Foundation
+import OSLog
 import PasswordsHelperClient
 import SettingsFeature
 import _ComposableArchitecture
+
+/// DEV-1487 diagnostics: one line per decision from a focused field to the list, reasons only. Never
+/// a URL, host, field value, account name or anything the helper says.
+/// `log show --predicate 'subsystem == "dev.capturecontext.arx" && category == "ApplePasswords"'`
+internal let applePasswordsLog: Logger = .init(subsystem: "dev.capturecontext.arx", category: "ApplePasswords")
 
 /// Logins from Apple Passwords in the autofill dropdown (DEV-1487, an experiment on its own branch).
 ///
@@ -85,7 +91,17 @@ internal final class ApplePasswordsAutofill {
 		let json = await Self.answer(clock: clock) { () throws(BrowserDeveloperFailure) in
 			try await client.evaluateTranslationScript(tabID, Self.probeScript, 1024, 1000)
 		}
-		return json.flatMap { Self.loginField(json: $0, backingScale: backingScale) }
+		guard let json else { return nil }
+		if json == "null" {
+			applePasswordsLog.notice("probe: null answer (no login field in focus)")
+			return nil
+		}
+		guard let field = Self.loginField(json: json, backingScale: backingScale) else {
+			applePasswordsLog.notice("probe: answer not decodable")
+			return nil
+		}
+		applePasswordsLog.notice("probe: decoded field, password \(field.isPassword, privacy: .public), empty \(field.value.isEmpty, privacy: .public), \(Int(field.bounds.width), privacy: .public)x\(Int(field.bounds.height), privacy: .public) at \(Int(field.bounds.minX), privacy: .public),\(Int(field.bounds.minY), privacy: .public)")
+		return field
 	}
 
 	/// What one of our scripts returned, or nil when it couldn't run. A page busy with another of
@@ -100,16 +116,30 @@ internal final class ApplePasswordsAutofill {
 		var attempt: Int = 0
 		while true {
 			do {
-				guard case let .value(json) = try await evaluate() else { return nil }
+				let outcome: BrowserScriptOutcome = try await evaluate()
+				guard case let .value(json) = outcome else {
+					let kind: String = switch outcome {
+					case .value: "value"
+					case .undefined: "undefined"
+					case .unserializable: "unserializable"
+					case .exception: "exception"
+					case .syntaxError: "syntax error"
+					}
+					applePasswordsLog.notice("script: no value (\(kind, privacy: .public)) after \(attempt, privacy: .public) busy retries")
+					return nil
+				}
+				if attempt > 0 { applePasswordsLog.notice("script: answered after \(attempt, privacy: .public) busy retries") }
 				return json
 			} catch .busy where attempt < BrowserEngineClient.busyRetries {
 				attempt += 1
 				do {
 					try await clock.sleep(for: BrowserEngineClient.busyPause)
 				} catch {
+					applePasswordsLog.notice("script: cancelled while waiting for a busy page")
 					return nil
 				}
 			} catch {
+				applePasswordsLog.notice("script: failed (\(String(describing: error), privacy: .public)) after \(attempt, privacy: .public) busy retries")
 				return nil
 			}
 		}
@@ -123,7 +153,9 @@ internal final class ApplePasswordsAutofill {
 
 		let pairing: [BrowserAutofillItem] = source.offersApplePasswords(paired: false) ? [pairItem()] : []
 
-		switch await helper.state() {
+		let state: PasswordsHelperState = await helper.state()
+		applePasswordsLog.notice("items: source \(source.rawValue, privacy: .public), helper \(String(describing: state), privacy: .public), pairing row \(!pairing.isEmpty, privacy: .public)")
+		switch state {
 		case .paired:
 			let logins: [PasswordsHelperLogin]
 			if let names, names.site == site, ContinuousClock.now < names.until {
@@ -133,10 +165,12 @@ internal final class ApplePasswordsAutofill {
 					logins = try await helper.logins(site)
 				} catch {
 					// Pairing ended: offer it again. Anything else shows nothing.
+					applePasswordsLog.notice("items: logins failed (\(String(describing: error), privacy: .public))")
 					return error == .notPaired || error == .helperExited ? pairing : []
 				}
 				names = (site, logins, ContinuousClock.now.advanced(by: Self.namesLifetime))
 			}
+			applePasswordsLog.notice("items: \(logins.count, privacy: .public) accounts")
 			return logins.enumerated().map { index, login in
 				let id: UInt32 = Self.firstID - UInt32(index)
 				choices[id] = .login(login)
@@ -330,16 +364,35 @@ internal final class ApplePasswordsAutofill {
 	/// The tab's host, when its profile's Autofill choice offers Apple Passwords. Only the main
 	/// workspace's tabs: a private window's are never there, so they never get these rows.
 	private func site(for tabID: BrowserCore.Tab.ID) -> String? {
-		guard
-			source(for: tabID) != nil,
-			let tab = store.state.workspace.tabs[id: tabID],
-			let snapshot = client.snapshot(tabID),
-			snapshot.nativeProfileID.map({ $0 == tab.profileID }) ?? true,
-			let url = snapshot.navigation.url,
-			url.scheme == "https",
-			let host = url.host(percentEncoded: false)?.lowercased(),
-			!host.isEmpty
-		else { return nil }
+		guard let tab = store.state.workspace.tabs[id: tabID] else {
+			applePasswordsLog.notice("site: no tab in store")
+			return nil
+		}
+		guard source(for: tabID) != nil else {
+			let source: AutofillSource = SignInSettings.saved.autofill(for: tab.profileID)
+			applePasswordsLog.notice("site: no source (profile \(tab.profileID.rawValue.uuidString, privacy: .public) has \(source.rawValue, privacy: .public))")
+			return nil
+		}
+		guard let snapshot = client.snapshot(tabID) else {
+			applePasswordsLog.notice("site: no snapshot")
+			return nil
+		}
+		guard snapshot.nativeProfileID.map({ $0 == tab.profileID }) ?? true else {
+			applePasswordsLog.notice("site: profile mismatch (tab \(tab.profileID.rawValue.uuidString, privacy: .public), page \(snapshot.nativeProfileID?.rawValue.uuidString ?? "none", privacy: .public))")
+			return nil
+		}
+		guard let url = snapshot.navigation.url else {
+			applePasswordsLog.notice("site: no url")
+			return nil
+		}
+		guard url.scheme == "https" else {
+			applePasswordsLog.notice("site: not https (\(url.scheme ?? "no scheme", privacy: .public))")
+			return nil
+		}
+		guard let host = url.host(percentEncoded: false)?.lowercased(), !host.isEmpty else {
+			applePasswordsLog.notice("site: no host")
+			return nil
+		}
 		return host
 	}
 
