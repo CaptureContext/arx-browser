@@ -65,7 +65,8 @@ extension EnvironmentValues {
 	internal var sidebarAcceptsDrops: Bool = true
 
 	/// Which of the pager's spaces this sidebar is, for its drop destinations to ask whether it's
-	/// the one on screen. Nil outside the pager, where `sidebarAcceptsDrops` says it all.
+	/// the one on screen. Nil outside the pager, where `sidebarAcceptsDrops` says it all. Hover
+	/// previews ask it too, and stay shut in a space that isn't on screen (DEV-1490).
 	@Entry
 	internal var sidebarDropGate: SidebarDropGate? = nil
 }
@@ -82,7 +83,8 @@ internal final class SidebarActiveSpace {
 	}
 }
 
-/// Whether one of the pager's spaces is the one on screen, which only its drop destinations ask.
+/// Whether one of the pager's spaces is the one on screen, which only its drop destinations and
+/// open hover previews ask.
 ///
 /// The pager used to tell each space through `sidebarAcceptsDrops`. An environment value that
 /// changes reaches every view under it, so selecting a space ran SwiftUI over all the rows of

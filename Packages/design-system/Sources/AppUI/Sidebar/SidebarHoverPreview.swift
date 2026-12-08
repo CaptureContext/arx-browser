@@ -490,6 +490,10 @@ private struct SidebarHoverPreviewSession: View {
 	@Environment(\.sidebarHoverPreviewGate)
 	private var gate
 
+	/// Which of the pager's spaces the item is in, nil outside the pager (DEV-1490).
+	@Environment(\.sidebarDropGate)
+	private var space
+
 	@SwiftUI.State
 	private var isPresented: Bool
 
@@ -551,10 +555,15 @@ private struct SidebarHoverPreviewSession: View {
 		self._isTurnedAway = .init(initialValue: false)
 	}
 
-	/// The item is busy, as while it's renamed, or something covers the sidebar's items, as the
-	/// Library does (DEV-1405): the preview closes and stays closed.
+	/// The item is busy, as while it's renamed, something covers the sidebar's items, as the
+	/// Library does (DEV-1405), or its space isn't the one on screen (DEV-1490): the preview
+	/// closes and stays closed.
+	///
+	/// A space the pager moved away keeps its rows mounted, and a row the pointer was on when it
+	/// went hears no exit until the pointer moves: at launch, as the window's space was selected,
+	/// a folder of another space went on to open its preview with nobody pointing at it.
 	private var isSuspended: Bool {
-		isItemSuspended || gate?.isShut == true
+		isItemSuspended || gate?.isShut == true || space?.isOpen == false
 	}
 
 	fileprivate var body: some View {
