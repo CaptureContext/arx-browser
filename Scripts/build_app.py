@@ -192,7 +192,7 @@ def prepare():
     workspace_lockfile.write_bytes(lockfile.read_bytes())
 
 
-def main(scheme="Arx", log="build-app.log", *, signed=False, require_engine=False, require_profile=False, configuration=None, derived_data=None, build_settings=(), bundle_id=None):
+def main(scheme="Arx", log="build-app.log", *, signed=False, require_engine=False, require_profile=False, configuration=None, derived_data=None, build_settings=(), bundle_id=None, cloned_packages=None):
     jobs = build_job_arguments()
     require_engine = require_engine or (scheme == "Arx" and os.environ.get("ARX_REQUIRE_ENGINE") == "1")
     if require_engine:
@@ -212,7 +212,7 @@ def main(scheme="Arx", log="build-app.log", *, signed=False, require_engine=Fals
         "-configuration", configuration_name(configuration),
         "-destination", os.environ.get("DESTINATION", "platform=macOS"),
         "-derivedDataPath", str(derived_data),
-        "-clonedSourcePackagesDirPath", str(ROOT / ".build"),
+        "-clonedSourcePackagesDirPath", str(cloned_packages or ROOT / ".build"),
         "-onlyUsePackageVersionsFromResolvedFile",
         *macro_trust_arguments(),
         *jobs,

@@ -319,6 +319,7 @@ class ApplePasswordsExperimentTests(unittest.TestCase):
         def fake_build_app(**options):
             seen["switch"] = release.os.environ.get(release.APPLE_PASSWORDS_EXPERIMENT)
             seen["derived_data"] = options["derived_data"]
+            seen["cloned_packages"] = options["cloned_packages"]
             return Path("/nonexistent/Arx.app")
 
         with patch.dict(release.os.environ, environment, clear=False), \
@@ -340,6 +341,7 @@ class ApplePasswordsExperimentTests(unittest.TestCase):
         seen = self.build(True, {})
         self.assertEqual(seen["switch"], "1")
         self.assertEqual(seen["derived_data"], release.EXPERIMENT_DERIVED_DATA)
+        self.assertEqual(seen["cloned_packages"], release.EXPERIMENT_PACKAGES)
 
     def test_an_experiment_build_leaves_the_resolved_files_as_committed(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -365,6 +367,7 @@ class ApplePasswordsExperimentTests(unittest.TestCase):
         seen = self.build(False, {release.APPLE_PASSWORDS_EXPERIMENT: "1"})
         self.assertIsNone(seen["switch"])
         self.assertEqual(seen["derived_data"], release.DERIVED_DATA)
+        self.assertIsNone(seen["cloned_packages"])
 
     def test_a_release_refuses_the_switch(self):
         with self.assertRaisesRegex(ValueError, "never builds the Apple Passwords experiment"):
