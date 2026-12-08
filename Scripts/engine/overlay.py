@@ -82,6 +82,11 @@ EXTRA_EXPORTS = [
     "_ArxEngineSetHttpAuthPromptHandler",
     "_ArxEngineCopyHttpAuthPrompt",
     "_ArxEngineAnswerHttpAuthPrompt",
+    # Arx's passkey sheet and the passkey source setting (DEV-1442, DEV-1488).
+    "_ArxEngineSetPasskeySheetHandler",
+    "_ArxEngineCopyPasskeySheet",
+    "_ArxEnginePasskeySheetAct",
+    "_ArxEngineSetPasskeySource",
 ]
 
 
@@ -231,7 +236,7 @@ def apply(source=SOURCE, team=""):
     # (DEV-898), download pause, resume and removal (DEV-892), request details (DEV-924),
     # content blocking (DEV-884), extension link menu items (DEV-890), a tab's back/forward
     # history (DEV-878), Badging API reports (DEV-907), the WebKit pages' protected media handler
-    # and site cookies (DEV-877), Battery Saver (DEV-915) and device choosers (DEV-905). The Mach-O export list wins over
+    # and site cookies (DEV-877), Battery Saver (DEV-915), device choosers (DEV-905) and the passkey sheet (DEV-1442). The Mach-O export list wins over
     # default visibility, so each must be listed.
     for symbol in ["_ArxEngineGetAPI", *EXTRA_EXPORTS]:
         if symbol not in exports.read_text().splitlines():

@@ -237,5 +237,22 @@ class EngineOverlayTests(unittest.TestCase):
             self.assertIn('"Arx Storage Key"', (root / "components/os_crypt/common/keychain_password_mac.mm").read_text())
 
 
+class EngineExportListTests(unittest.TestCase):
+    def test_every_function_a_native_header_declares_is_exported(self):
+        # The Mach-O export list wins over default visibility: a bridge function left out of
+        # overlay.EXTRA_EXPORTS builds, but the app can't find it, and the feature quietly falls
+        # back to Chrome's own UI. That is how the passkey sheet first shipped (DEV-1442).
+        import re
+        from Scripts.engine.overlay import EXTRA_EXPORTS
+
+        native = Path(__file__).resolve().parents[2] / "Packages/engine/Native"
+        missing = []
+        for header in sorted(native.glob("*.h")):
+            for match in re.finditer(r"^[A-Za-z_][\w \*]*?\b(ArxEngine\w+)\(", header.read_text(), re.M):
+                if f"_{match.group(1)}" not in EXTRA_EXPORTS:
+                    missing.append(f"{header.name}: {match.group(1)}")
+        self.assertEqual(missing, [])
+
+
 if __name__ == "__main__":
     unittest.main()
