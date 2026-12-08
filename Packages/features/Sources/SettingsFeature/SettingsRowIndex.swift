@@ -406,9 +406,6 @@ extension SettingsAnchor {
 
 		case .passkeySource: .user
 
-		// Which profile may read Apple Passwords (DEV-1487): the person's decision about their passwords.
-		case .applePasswords: .user
-
 		case .contentBlocking: .user
 
 		case .newTabPlacement: .agent(.newTabPlacement)

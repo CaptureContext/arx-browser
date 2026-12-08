@@ -142,12 +142,6 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 	public var fillsAddresses: Bool
 	public var fillsPaymentCards: Bool
 
-	/// The one ordinary profile whose autofill also offers logins from Apple Passwords, read
-	/// through Apple's Passwords helper (DEV-1487, an experiment on its own branch). Nil, the
-	/// default, offers them nowhere. One Apple Passwords store fits one profile: profiles are
-	/// sandboxes, so naming a profile here keeps every other one, and private windows, out.
-	public var applePasswordsProfileID: Profile.ID?
-
 	/// Arx's content blocking (Helium's uBlock Origin) in every profile (DEV-884). On by default.
 	public var blocksContent: Bool
 
@@ -280,7 +274,6 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		asksBeforeFillingPasswords: Bool = true,
 		fillsAddresses: Bool = true,
 		fillsPaymentCards: Bool = true,
-		applePasswordsProfileID: Profile.ID? = nil,
 		blocksContent: Bool = true,
 		blocksCookieBanners: Bool = false,
 		sidebarPosition: SidebarPosition = .left,
@@ -354,7 +347,6 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		self.asksBeforeFillingPasswords = asksBeforeFillingPasswords
 		self.fillsAddresses = fillsAddresses
 		self.fillsPaymentCards = fillsPaymentCards
-		self.applePasswordsProfileID = applePasswordsProfileID
 		self.blocksContent = blocksContent
 		self.blocksCookieBanners = blocksCookieBanners
 		self.sidebarPosition = sidebarPosition
@@ -530,7 +522,6 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		) ?? true
 		self.fillsAddresses = try values.decodeIfPresent(Bool.self, forKey: .fillsAddresses) ?? true
 		self.fillsPaymentCards = try values.decodeIfPresent(Bool.self, forKey: .fillsPaymentCards) ?? true
-		self.applePasswordsProfileID = try? values.decodeIfPresent(Profile.ID.self, forKey: .applePasswordsProfileID)
 		self.blocksContent = try values.decodeIfPresent(Bool.self, forKey: .blocksContent) ?? true
 		self.blocksCookieBanners = try values.decodeIfPresent(Bool.self, forKey: .blocksCookieBanners) ?? false
 

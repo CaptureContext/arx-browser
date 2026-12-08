@@ -155540,186 +155540,6 @@
         }
       }
     },
-    "settings.applePasswords": {
-      "extractionState": "manual",
-      "generatesSymbol": false,
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aus der App „Passwörter“ ausfüllen"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fill from the Passwords app"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rellenar desde la app Contraseñas"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remplir depuis l’app Mots de passe"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "「パスワード」アプリから入力"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wypełniaj z aplikacji Hasła"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Заполнять из приложения «Пароли»"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Заповнювати з програми «Паролі»"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "从“密码” App 填充"
-          }
-        }
-      }
-    },
-    "settings.applePasswordsExplanation": {
-      "extractionState": "manual",
-      "generatesSymbol": false,
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bietet in einem Profil Anmeldedaten aus der App „Passwörter“ an. Arx koppelt sich bei jedem Start erneut mit ihr. Ein Experiment."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Offers logins saved in the Passwords app in one profile. Arx pairs with it again each time Arx opens. An experiment."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ofrece en un perfil los inicios de sesión guardados en la app Contraseñas. Arx se vuelve a enlazar con ella cada vez que se abre. Es un experimento."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Propose dans un profil les identifiants enregistrés dans l’app Mots de passe. Arx s’y jumelle de nouveau à chaque ouverture. C’est une expérience."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1つのプロファイルで「パスワード」アプリに保存されたログイン情報を候補に表示します。Arxは起動するたびにペアリングし直します。試験的な機能です。"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Proponuje w jednym profilu dane logowania zapisane w aplikacji Hasła. Arx paruje się z nią przy każdym uruchomieniu. To eksperyment."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Предлагает в одном профиле данные для входа из приложения «Пароли». Arx заново подключается к нему при каждом запуске. Это эксперимент."
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Пропонує в одному профілі дані для входу з програми «Паролі». Arx заново підключається до неї під час кожного запуску. Це експеримент."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在一个用户场景中提供“密码” App 存储的登录信息。Arx 每次打开时都会重新配对。这是一项实验。"
-          }
-        }
-      }
-    },
-    "settings.applePasswordsOff": {
-      "extractionState": "manual",
-      "generatesSymbol": false,
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aus"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Off"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Desactivado"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Désactivé"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "オフ"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wyłączone"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Выкл."
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Вимкн."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "关"
-          }
-        }
-      }
-    },
     "autofill.title": {
       "extractionState": "manual",
       "generatesSymbol": false,
@@ -230229,6 +230049,67 @@
         }
       }
     },
+    "settings.autofillSource.applePasswords": {
+      "comment": "Settings › General › Autofill › Sign-in fields: logins from Apple Passwords, read through Apple's Passwords helper (DEV-1487, an experiment on its own branch).",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passwörter"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Passwords"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contraseñas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mots de passe"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスワード"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hasła"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пароли"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Паролі"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "密码"
+          }
+        }
+      }
+    },
     "settings.autofillSource.auto": {
       "comment": "Settings › General › Autofill › Sign-in fields: passkeys and saved passwords, or the iCloud Passwords extension when it's set up.",
       "extractionState": "manual",
@@ -230481,55 +230362,55 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "„Automatisch“ bietet Passkeys und die im Profil gesicherten Passwörter an und überlässt Anmeldefelder der Erweiterung „iCloud-Passwörter“ von Apple, sobald sie eingerichtet ist. „Chromium“ bietet nur gesicherte Passwörter an, „Passkeys“ nur Passkeys, und „iCloud-Passwörter“ überlässt Anmeldefelder der Erweiterung."
+            "value": "„Automatisch“ bietet Passkeys und die im Profil gesicherten Passwörter an und überlässt Anmeldefelder der Erweiterung „iCloud-Passwörter“ von Apple, sobald sie eingerichtet ist. „Chromium“ bietet nur gesicherte Passwörter an, „Passkeys“ nur Passkeys, und „iCloud-Passwörter“ überlässt Anmeldefelder der Erweiterung. „Passwörter“ bietet Anmeldedaten aus der App „Passwörter“ an, einem Speicher für dein gesamtes Mac-Konto; sobald Arx damit gekoppelt ist, bietet „Automatisch“ sie ebenfalls an, über den gesicherten Passwörtern."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Auto offers passkeys and the passwords saved in the profile, and leaves sign-in fields to Apple’s iCloud Passwords extension once it’s set up. Chromium offers only saved passwords, Passkeys only passkeys, and iCloud Passwords leaves sign-in fields to the extension."
+            "value": "Auto offers passkeys and the passwords saved in the profile, and leaves sign-in fields to Apple’s iCloud Passwords extension once it’s set up. Chromium offers only saved passwords, Passkeys only passkeys, and iCloud Passwords leaves sign-in fields to the extension. Apple Passwords offers logins from the Passwords app, one store for your whole Mac account; once Arx is paired with it, Auto offers them too, above saved passwords."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automático ofrece llaves de acceso y las contraseñas guardadas en el perfil, y deja los campos de inicio de sesión a la extensión Contraseñas de iCloud de Apple en cuanto está configurada. Chromium ofrece solo contraseñas guardadas, Llaves de acceso solo llaves de acceso, y Contraseñas de iCloud deja los campos de inicio de sesión a la extensión."
+            "value": "Automático ofrece llaves de acceso y las contraseñas guardadas en el perfil, y deja los campos de inicio de sesión a la extensión Contraseñas de iCloud de Apple en cuanto está configurada. Chromium ofrece solo contraseñas guardadas, Llaves de acceso solo llaves de acceso, y Contraseñas de iCloud deja los campos de inicio de sesión a la extensión. Contraseñas ofrece los inicios de sesión de la app Contraseñas, un único almacén para toda tu cuenta del Mac; cuando Arx está enlazado con ella, Automático también los ofrece, encima de las contraseñas guardadas."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automatique propose les clés d’accès et les mots de passe enregistrés dans le profil, et laisse les champs de connexion à l’extension Mots de passe iCloud d’Apple dès qu’elle est configurée. Chromium ne propose que les mots de passe enregistrés, Clés d’accès que les clés d’accès, et Mots de passe iCloud laisse les champs de connexion à l’extension."
+            "value": "Automatique propose les clés d’accès et les mots de passe enregistrés dans le profil, et laisse les champs de connexion à l’extension Mots de passe iCloud d’Apple dès qu’elle est configurée. Chromium ne propose que les mots de passe enregistrés, Clés d’accès que les clés d’accès, et Mots de passe iCloud laisse les champs de connexion à l’extension. Mots de passe propose les identifiants de l’app Mots de passe, un seul trousseau pour tout votre compte Mac ; une fois Arx jumelé avec elle, Automatique les propose aussi, au-dessus des mots de passe enregistrés."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「自動」は、パスキーとプロファイルに保存されたパスワードを提示し、Appleの「iCloudパスワード」機能拡張が設定されるとサインインフィールドをその機能拡張に任せます。「Chromium」は保存されたパスワードのみ、「パスキー」はパスキーのみを提示し、「iCloudパスワード」はサインインフィールドを機能拡張に任せます。"
+            "value": "「自動」は、パスキーとプロファイルに保存されたパスワードを提示し、Appleの「iCloudパスワード」機能拡張が設定されるとサインインフィールドをその機能拡張に任せます。「Chromium」は保存されたパスワードのみ、「パスキー」はパスキーのみを提示し、「iCloudパスワード」はサインインフィールドを機能拡張に任せます。「パスワード」は「パスワード」アプリのログイン情報を提示します。これはMacアカウント全体で1つの保管場所です。Arxをペアリングすると、「自動」でも保存済みパスワードの上に表示されます。"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automatycznie proponuje klucze i hasła zapisane w profilu, a gdy rozszerzenie Apple Hasła w iCloud jest skonfigurowane, zostawia mu pola logowania. Chromium proponuje tylko zapisane hasła, Klucze tylko klucze, a Hasła w iCloud zostawia pola logowania rozszerzeniu."
+            "value": "Automatycznie proponuje klucze i hasła zapisane w profilu, a gdy rozszerzenie Apple Hasła w iCloud jest skonfigurowane, zostawia mu pola logowania. Chromium proponuje tylko zapisane hasła, Klucze tylko klucze, a Hasła w iCloud zostawia pola logowania rozszerzeniu. Hasła podsuwa dane logowania z aplikacji Hasła, jednego magazynu dla całego konta na Macu; gdy Arx zostanie z nią sparowany, opcja Automatycznie też je podsuwa, nad zachowanymi hasłami."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "«Автоматически» предлагает ключи входа и пароли, сохраненные в профиле, а когда расширение Apple «Пароли iCloud» настроено, оставляет поля входа ему. «Chromium» предлагает только сохраненные пароли, «Ключи входа» — только ключи входа, а «Пароли iCloud» оставляет поля входа расширению."
+            "value": "«Автоматически» предлагает ключи входа и пароли, сохраненные в профиле, а когда расширение Apple «Пароли iCloud» настроено, оставляет поля входа ему. «Chromium» предлагает только сохраненные пароли, «Ключи входа» — только ключи входа, а «Пароли iCloud» оставляет поля входа расширению. «Пароли» предлагает данные для входа из приложения «Пароли» — одного хранилища для всей учетной записи Mac; когда Arx объединен с ним в пару, «Автоматически» тоже предлагает их, над сохраненными паролями."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "«Автоматично» пропонує ключі допуску й паролі, збережені в профілі, а коли розширення Apple «Паролі iCloud» налаштовано, залишає поля входу йому. «Chromium» пропонує лише збережені паролі, «Ключі допуску» — лише ключі допуску, а «Паролі iCloud» залишає поля входу розширенню."
+            "value": "«Автоматично» пропонує ключі допуску й паролі, збережені в профілі, а коли розширення Apple «Паролі iCloud» налаштовано, залишає поля входу йому. «Chromium» пропонує лише збережені паролі, «Ключі допуску» — лише ключі допуску, а «Паролі iCloud» залишає поля входу розширенню. «Паролі» пропонує дані для входу з програми «Паролі» — одного сховища для всього облікового запису Mac; коли Arx створить із нею пару, «Автоматично» теж пропонує їх, над збереженими паролями."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "“自动”会提供通行密钥和存储在该用户场景中的密码，并在 Apple 的“iCloud 密码”扩展设置好后将登录栏交给它。“Chromium”只提供存储的密码，“通行密钥”只提供通行密钥，“iCloud 密码”会将登录栏交给该扩展。"
+            "value": "“自动”会提供通行密钥和存储在该用户场景中的密码，并在 Apple 的“iCloud 密码”扩展设置好后将登录栏交给它。“Chromium”只提供存储的密码，“通行密钥”只提供通行密钥，“iCloud 密码”会将登录栏交给该扩展。“密码”会提供“密码” App 中的登录信息，它是整个 Mac 账户共用的一个存储；Arx 与其配对后，“自动”也会提供这些信息，显示在已存储的密码上方。"
           }
         }
       }

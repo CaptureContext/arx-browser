@@ -76,9 +76,6 @@ public struct GeneralPreferences: Equatable, Sendable {
 	public var fillsAddresses: Bool
 	public var fillsPaymentCards: Bool
 
-	/// DEV-1487: the profile that offers Apple Passwords logins, or nil.
-	public var applePasswordsProfileID: Profile.ID?
-
 	/// DEV-884.
 	public var blocksContent: Bool
 	public var blocksCookieBanners: Bool
@@ -137,7 +134,6 @@ public struct GeneralPreferences: Equatable, Sendable {
 		asksBeforeFillingPasswords: Bool = true,
 		fillsAddresses: Bool = true,
 		fillsPaymentCards: Bool = true,
-		applePasswordsProfileID: Profile.ID? = nil,
 		blocksContent: Bool = true,
 		blocksCookieBanners: Bool = false,
 		sidebarPosition: SidebarPosition = .left,
@@ -172,7 +168,6 @@ public struct GeneralPreferences: Equatable, Sendable {
 		self.asksBeforeFillingPasswords = asksBeforeFillingPasswords
 		self.fillsAddresses = fillsAddresses
 		self.fillsPaymentCards = fillsPaymentCards
-		self.applePasswordsProfileID = applePasswordsProfileID
 		self.blocksContent = blocksContent
 		self.blocksCookieBanners = blocksCookieBanners
 		self.sidebarPosition = sidebarPosition
@@ -242,7 +237,6 @@ extension BrowserPreferences {
 				asksBeforeFillingPasswords: asksBeforeFillingPasswords,
 				fillsAddresses: fillsAddresses,
 				fillsPaymentCards: fillsPaymentCards,
-				applePasswordsProfileID: applePasswordsProfileID,
 				blocksContent: blocksContent,
 				blocksCookieBanners: blocksCookieBanners,
 				sidebarPosition: sidebarPosition,
@@ -279,7 +273,6 @@ extension BrowserPreferences {
 			asksBeforeFillingPasswords = newValue.asksBeforeFillingPasswords
 			fillsAddresses = newValue.fillsAddresses
 			fillsPaymentCards = newValue.fillsPaymentCards
-			applePasswordsProfileID = newValue.applePasswordsProfileID
 			blocksContent = newValue.blocksContent
 			blocksCookieBanners = newValue.blocksCookieBanners
 			sidebarPosition = newValue.sidebarPosition

@@ -5,12 +5,15 @@ import Foundation
 /// What Arx's autofill list offers in sign-in fields (DEV-1492): Settings › General › Autofill ›
 /// Autofill, and each profile's own choice.
 ///
-/// Adding a source (the Apple Passwords experiment adds `applePasswords` on its own branch) is a
-/// new case here and its arm in ``engineSuggestions``. Rows the engine never sees, such as logins
-/// the app reads itself, go by ``SignInSettings/autofill(for:)`` for the field's profile.
+/// Adding a source is a new case here and its arm in ``engineSuggestions``. Rows the engine never
+/// sees, such as the logins the app reads from Apple Passwords (`applePasswords`, DEV-1487, only on
+/// the experiment's own branch), go by ``SignInSettings/autofill(for:)`` for the field's profile.
 public enum AutofillSource: String, CaseIterable, Codable, Equatable, Sendable {
 	/// Passkeys and the profile's saved passwords together. When an extension has taken over the
 	/// profile's passwords (Apple's iCloud Passwords, once paired), sign-in fields are left to it.
+	///
+	/// On the experiment's branch (DEV-1487) Auto also offers Apple Passwords logins once Arx is
+	/// paired with the Passwords helper, and the saved passwords go below every other row.
 	case auto
 
 	/// Only the passwords saved in the profile.
@@ -23,15 +26,32 @@ public enum AutofillSource: String, CaseIterable, Codable, Equatable, Sendable {
 	/// Only passkeys, from where the Passkeys setting sends them.
 	case passkeys
 
+	/// Only logins from Apple Passwords, which Arx reads through Apple's Passwords helper and shows
+	/// as rows of its own (DEV-1487, an experiment on its own branch). The engine's list keeps
+	/// nothing: no saved passwords, no passkeys. Picking the pairing row pairs Arx with the helper.
+	case applePasswords
+
 	public static let `default`: Self = .auto
 
 	/// The rows the engine's list keeps in a sign-in field.
 	public var engineSuggestions: BrowserSignInSuggestions {
 		switch self {
-		case .auto: [.passwords, .passkeys]
+		case .auto: [.passwords, .passkeys, .passwordsLast]
 		case .chromium: [.passwords]
 		case .iCloudPasswords: []
 		case .passkeys: [.passkeys]
+		case .applePasswords: []
+		}
+	}
+
+	/// Whether the app's own Apple Passwords rows show in the field (DEV-1487): always with Apple
+	/// Passwords chosen, and with Auto once Arx is paired with the helper, which only a profile
+	/// that chose Apple Passwords offers to do.
+	public func offersApplePasswords(paired: Bool) -> Bool {
+		switch self {
+		case .applePasswords: true
+		case .auto: paired
+		case .chromium, .iCloudPasswords, .passkeys: false
 		}
 	}
 }

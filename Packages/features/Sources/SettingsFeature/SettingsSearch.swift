@@ -270,9 +270,6 @@ public enum SettingsAnchor: String, CaseIterable, Hashable, Sendable {
 
 	/// Where websites' passkey requests go (DEV-1488, in General since DEV-1492).
 	case passkeySource
-
-	/// DEV-1487: an experiment on its own branch.
-	case applePasswords
 	case contentBlocking
 	case newTabPlacement
 

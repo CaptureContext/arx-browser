@@ -400,9 +400,6 @@ public enum AutomationPreferenceKey: String, Codable, CaseIterable, Comparable, 
 		"developerModeEnabled",
 		"automation",
 
-		// Which profile reads Apple Passwords (DEV-1487): the person's decision about their passwords.
-		"applePasswordsProfileID",
-
 		// Agent permission presets (DEV-1421): the person's own security decision.
 		"preset",
 		"profilePresets",

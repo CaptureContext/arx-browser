@@ -4,15 +4,18 @@ import BrowserCore
 import BrowserEngineClient
 import Foundation
 import PasswordsHelperClient
+import SettingsFeature
 import _ComposableArchitecture
 
 /// Logins from Apple Passwords in the autofill dropdown (DEV-1487, an experiment on its own branch).
 ///
-/// They show only in the one profile Settings › General › Autofill names, below the engine's own
-/// suggestions, as rows the engine never sees. Arx asks the Passwords helper for account names when
+/// They show in sign-in fields of profiles whose Autofill choice (Settings › General › Autofill, or
+/// the profile's own in Settings › Profiles, DEV-1492) is Apple Passwords, or Auto once Arx is
+/// paired, as rows the engine never sees: above the engine's saved passwords, which Auto puts last. Arx asks the Passwords helper for account names when
 /// a login field takes focus or shows suggestions, and for a password only when the person picks its
 /// account; it fills that one password into the page at once and keeps nothing. Pairing waits for
-/// the person to pick its row: nothing reaches the helper before they need a login.
+/// the person to pick its row, which only a profile that chose Apple Passwords offers: nothing
+/// reaches the helper before they need a login, and Auto never starts a pairing.
 @MainActor
 internal final class ApplePasswordsAutofill {
 	/// The page's focused login field, as the probe script reads it in the translation world.
@@ -65,7 +68,7 @@ internal final class ApplePasswordsAutofill {
 		choices = [:]
 	}
 
-	/// Whether the tab is in the profile Settings names, on an https page.
+	/// Whether the tab's profile offers Apple Passwords (Apple Passwords or Auto), on an https page.
 	internal func offers(in tabID: BrowserCore.Tab.ID) -> Bool {
 		site(for: tabID) != nil
 	}
@@ -84,11 +87,13 @@ internal final class ApplePasswordsAutofill {
 		return Self.loginField(json: json, backingScale: backingScale)
 	}
 
-	/// Our rows for the tab: the site's accounts, or one to pair, or none when the tab's profile
-	/// isn't the one Settings names.
+	/// Our rows for the tab: the site's accounts, or one to pair where the profile chose Apple
+	/// Passwords, or none when its Autofill choice doesn't offer them.
 	internal func items(in tabID: BrowserCore.Tab.ID) async -> [BrowserAutofillItem] {
 		choices = [:]
-		guard let site = site(for: tabID) else { return [] }
+		guard let site = site(for: tabID), let source = source(for: tabID) else { return [] }
+
+		let pairing: [BrowserAutofillItem] = source.offersApplePasswords(paired: false) ? [pairItem()] : []
 
 		switch await helper.state() {
 		case .paired:
@@ -100,7 +105,7 @@ internal final class ApplePasswordsAutofill {
 					logins = try await helper.logins(site)
 				} catch {
 					// Pairing ended: offer it again. Anything else shows nothing.
-					return error == .notPaired || error == .helperExited ? [pairItem()] : []
+					return error == .notPaired || error == .helperExited ? pairing : []
 				}
 				names = (site, logins, ContinuousClock.now.advanced(by: Self.namesLifetime))
 			}
@@ -116,7 +121,7 @@ internal final class ApplePasswordsAutofill {
 			}
 
 		case .notPaired, .waitingForCode:
-			return [pairItem()]
+			return pairing
 		}
 	}
 
@@ -295,21 +300,29 @@ internal final class ApplePasswordsAutofill {
 
 	// MARK: - Helpers
 
-	/// The tab's host, when its profile is the one Settings names. Private windows have profiles of
-	/// their own and never match.
+	/// The tab's host, when its profile's Autofill choice offers Apple Passwords. Only the main
+	/// workspace's tabs: a private window's are never there, so they never get these rows.
 	private func site(for tabID: BrowserCore.Tab.ID) -> String? {
 		guard
-			let profileID = store.settings.general.applePasswordsProfileID,
+			source(for: tabID) != nil,
 			let tab = store.state.workspace.tabs[id: tabID],
-			tab.profileID == profileID,
 			let snapshot = client.snapshot(tabID),
-			snapshot.nativeProfileID.map({ $0 == profileID }) ?? true,
+			snapshot.nativeProfileID.map({ $0 == tab.profileID }) ?? true,
 			let url = snapshot.navigation.url,
 			url.scheme == "https",
 			let host = url.host(percentEncoded: false)?.lowercased(),
 			!host.isEmpty
 		else { return nil }
 		return host
+	}
+
+	/// The tab's Autofill choice (DEV-1492), when it can offer Apple Passwords: Apple Passwords, or
+	/// Auto, which shows them only once paired.
+	private func source(for tabID: BrowserCore.Tab.ID) -> AutofillSource? {
+		guard let tab = store.state.workspace.tabs[id: tabID] else { return nil }
+
+		let source: AutofillSource = SignInSettings.saved.autofill(for: tab.profileID)
+		return source.offersApplePasswords(paired: true) ? source : nil
 	}
 
 	/// Reads the focused element in the translation world: a password field, or a text field in a

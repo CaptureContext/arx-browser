@@ -3,6 +3,7 @@ import BrowserCore
 import BrowserEngineClient
 import CoreGraphics
 import Foundation
+import SettingsFeature
 import Testing
 
 /// DEV-1487: Apple Passwords rows in autofill, an experiment on its own branch.
@@ -109,30 +110,25 @@ internal struct ApplePasswordsAutofillTests {
 	}
 
 	@Test
-	internal func noProfileOffersApplePasswordsByDefault() throws {
-		#expect(BrowserPreferences().applePasswordsProfileID == nil)
+	internal func applePasswordsRowsSitAboveTheSavedPasswordsAutoPutsLast() {
+		let passkey: BrowserAutofillItem = .init(id: 0, kind: .passkey, title: "ada")
+		let password: BrowserAutofillItem = .init(id: 1, kind: .password, title: "ada")
+		let manage: BrowserAutofillItem = .init(id: 2, kind: .manage(.passwords), title: "Manage")
 
-		// Preferences saved before the setting existed.
-		var saved: BrowserPreferences = .init()
-		saved.applePasswordsProfileID = .init(rawValue: UUID())
-		var object = try #require(
-			JSONSerialization.jsonObject(with: JSONEncoder().encode(saved)) as? [String: Any]
-		)
-		#expect(object.removeValue(forKey: "applePasswordsProfileID") != nil)
-		let older: Data = try JSONSerialization.data(withJSONObject: object)
-		let decoded: BrowserPreferences = try JSONDecoder().decode(BrowserPreferences.self, from: older)
-		#expect(decoded.applePasswordsProfileID == nil)
-		#expect(decoded.general.applePasswordsProfileID == nil)
+		// Auto (DEV-1492): passkeys, Apple Passwords, then the profile's saved passwords.
+		#expect(AutofillSuggestionList.applePasswordsIndex(in: [passkey, password, manage]) == 1)
+		// No saved passwords: above the Manage row.
+		#expect(AutofillSuggestionList.applePasswordsIndex(in: [passkey, manage]) == 1)
+		// Apple Passwords chosen: the engine shows nothing.
+		#expect(AutofillSuggestionList.applePasswordsIndex(in: []) == 0)
+		#expect(AutofillSuggestionList.applePasswordsIndex(in: [passkey]) == 1)
 	}
 
 	@Test
-	internal func theChosenProfileSurvivesSaving() throws {
-		let profileID: Profile.ID = .init(rawValue: UUID())
-		var preferences: BrowserPreferences = .init()
-		preferences.general.applePasswordsProfileID = profileID
-
-		let data: Data = try JSONEncoder().encode(preferences)
-		let decoded: BrowserPreferences = try JSONDecoder().decode(BrowserPreferences.self, from: data)
-		#expect(decoded.applePasswordsProfileID == profileID)
+	internal func theApplePasswordsChoiceIsInBothPickers() {
+		// Settings › General › Autofill and each profile's choice list every case.
+		#expect(AutofillSource.allCases.contains(.applePasswords))
+		#expect(!AutofillSource.applePasswords.title.isEmpty)
+		#expect(AutofillSource.applePasswords.title != AutofillSource.auto.title)
 	}
 }

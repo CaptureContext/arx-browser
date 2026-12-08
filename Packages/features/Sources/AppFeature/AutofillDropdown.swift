@@ -3,6 +3,7 @@ import AppUI
 import BrowserCore
 import BrowserEngineClient
 import Observation
+import SettingsFeature
 import SwiftUI
 import _ComposableArchitecture
 
@@ -325,7 +326,7 @@ internal final class AutofillDropdown {
 		} ?? []
 		var items = shown?.items ?? []
 		items.removeAll { $0.kind == .applePassword }
-		items += ownItems
+		items.insert(contentsOf: ownItems, at: AutofillSuggestionList.applePasswordsIndex(in: items))
 
 		guard let tabID, !items.isEmpty else {
 			hidePanel()
@@ -426,17 +427,22 @@ internal final class AutofillDropdown {
 		(shown?.tabID ?? own?.tabID).flatMap { view($0)?.window }
 	}
 
-	/// The tab in Settings' Apple Passwords profile whose page is under `point`, or, without a
-	/// point, holds the window's focus.
+	/// The tab, in a profile whose Autofill choice offers Apple Passwords (DEV-1492), whose page is
+	/// under `point`, or, without a point, holds the window's focus.
 	private func tab(
 		in window: NSWindow?,
 		at point: NSPoint? = nil
 	) -> BrowserCore.Tab.ID? {
-		guard let window, let profileID = store.settings.general.applePasswordsProfileID else { return nil }
+		guard let window else { return nil }
 
+		let settings: SignInSettings = .saved
 		let responder = window.firstResponder as? NSView
 		return store.state.workspace.tabs.first { tab in
-			guard tab.profileID == profileID, let page = view(tab.id), page.window === window else { return false }
+			guard
+				settings.autofill(for: tab.profileID).offersApplePasswords(paired: true),
+				let page = view(tab.id),
+				page.window === window
+			else { return false }
 
 			if let point {
 				return !page.isHiddenOrHasHiddenAncestor && page.bounds.contains(page.convert(point, from: nil))
@@ -560,6 +566,15 @@ internal struct AutofillSuggestionList: View {
 	/// The rows in the order the list shows them: the entries, then the Manage rows below the line.
 	internal static func order(_ items: [BrowserAutofillItem]) -> [BrowserAutofillItem] {
 		items.filter { !$0.isManage } + items.filter(\.isManage)
+	}
+
+	/// Where Arx's Apple Passwords rows go among the engine's: above its saved passwords, which
+	/// Auto puts below every other row (DEV-1492), so they read passkeys, Apple Passwords, saved
+	/// passwords. After the engine's entries when it shows no saved passwords.
+	internal static func applePasswordsIndex(in items: [BrowserAutofillItem]) -> Int {
+		items.firstIndex { $0.kind == .password }
+			?? items.firstIndex(where: \.isManage)
+			?? items.endIndex
 	}
 
 	internal var body: some View {
