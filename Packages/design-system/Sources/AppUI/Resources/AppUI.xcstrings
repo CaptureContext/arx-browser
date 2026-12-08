@@ -226498,6 +226498,738 @@
           }
         }
       }
+    },
+    "passkeySheet.title": {
+      "comment": "Passkey sheet: the title when Chromium gives the step none.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passkey verwenden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use a passkey"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar una llave de acceso"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utiliser une clé d’accès"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスキーを使用"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Użyj klucza"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использовать ключ входа"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Використати ключ допуску"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用通行密钥"
+          }
+        }
+      }
+    },
+    "passkeySheet.unsupported": {
+      "comment": "Passkey sheet: a step Arx has no layout for, with no text from Chromium.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx kann diesen Schritt nicht anzeigen. Brich ab und versuche eine andere Anmeldemethode."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx can’t show this step. Cancel, then try another way to sign in."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx no puede mostrar este paso. Cancela y prueba otra forma de iniciar sesión."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx ne peut pas afficher cette étape. Annulez, puis essayez une autre façon de vous connecter."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arxではこのステップを表示できません。キャンセルして、別の方法でサインインしてください。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx nie może pokazać tego kroku. Anuluj i spróbuj zalogować się w inny sposób."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx не может показать этот шаг. Отмените и попробуйте войти другим способом."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx не може показати цей крок. Скасуйте й спробуйте увійти іншим способом."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx 无法显示此步骤。请取消，然后尝试其他登录方式。"
+          }
+        }
+      }
+    },
+    "passkeySheet.pin": {
+      "comment": "Passkey sheet: the security key's PIN field.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN-код"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN-код"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN 码"
+          }
+        }
+      }
+    },
+    "passkeySheet.confirmPin": {
+      "comment": "Passkey sheet: repeats a new security key PIN.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN bestätigen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm PIN"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirmar PIN"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirmer le PIN"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PINを確認"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Potwierdź PIN"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подтвердите PIN-код"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Підтвердьте PIN-код"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "确认 PIN 码"
+          }
+        }
+      }
+    },
+    "passkeySheet.phoneCode": {
+      "comment": "Passkey sheet: VoiceOver label of the QR code a phone scans to sign in.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "QR-Code zum Scannen mit einem Telefon oder Tablet"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "QR code to scan with a phone or tablet"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Código QR para escanear con un teléfono o una tableta"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code QR à scanner avec un téléphone ou une tablette"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スマートフォンまたはタブレットでスキャンするQRコード"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kod QR do zeskanowania telefonem lub tabletem"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "QR-код для сканирования телефоном или планшетом"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "QR-код для сканування телефоном або планшетом"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用手机或平板电脑扫描的二维码"
+          }
+        }
+      }
+    },
+    "settings.section.passkeys": {
+      "comment": "Settings › Privacy: the passkeys section.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passkeys"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passkeys"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Llaves de acceso"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clés d’accès"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスキー"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klucze"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключи входа"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключі допуску"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通行密钥"
+          }
+        }
+      }
+    },
+    "settings.passkeySource.title": {
+      "comment": "Settings › Privacy › Passkeys: the row choosing where a website's passkey requests go.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passkeys verwenden aus"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use passkeys from"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar llaves de acceso de"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utiliser les clés d’accès de"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用するパスキー"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Używaj kluczy z"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использовать ключи входа из"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Використовувати ключі допуску з"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通行密钥来源"
+          }
+        }
+      }
+    },
+    "settings.passkeySource.alwaysAsk": {
+      "comment": "Settings › Privacy › Passkeys: Arx's sheet lists every way, Apple Passwords included.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Immer fragen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always Ask"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preguntar siempre"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toujours demander"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "常に確認"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zawsze pytaj"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всегда спрашивать"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Завжди питати"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "始终询问"
+          }
+        }
+      }
+    },
+    "settings.passkeySource.applePasswords": {
+      "comment": "Settings › Privacy › Passkeys: Apple's Passwords app (iCloud Keychain), by its name in each language.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passwörter"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Passwords"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contraseñas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mots de passe"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスワード"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hasła"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пароли"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Паролі"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "密码"
+          }
+        }
+      }
+    },
+    "settings.passkeySource.chromium": {
+      "comment": "Settings › Privacy › Passkeys: Chromium's own routes (a phone, a tablet or a security key). A product name.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium"
+          }
+        }
+      }
+    },
+    "settings.passkeysFooter": {
+      "comment": "Settings › Privacy › Passkeys: explains the three choices.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Immer fragen“ zeigt das Arx-Fenster mit allen Möglichkeiten, einen Passkey zu verwenden. „Passwörter“ öffnet direkt die Passkey-Abfrage von macOS, die auch ein iPhone oder iPad in der Nähe verwenden kann. „Chromium“ bietet ein Telefon, ein Tablet oder einen Sicherheitsschlüssel an, aber nie die App Passwörter. Die Auswahl gilt für alle Profile: Die App Passwörter ist ein gemeinsamer Speicher für deinen Mac-Account."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always Ask shows Arx’s sheet with every way to use a passkey. Apple Passwords goes straight to the macOS passkey prompt, which can also use a nearby iPhone or iPad. Chromium offers a phone, a tablet or a security key, and never Apple Passwords. The choice applies to every profile: Apple Passwords is one store for your Mac account."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preguntar siempre muestra la hoja de Arx con todas las formas de usar una llave de acceso. Contraseñas abre directamente el aviso de llaves de acceso de macOS, que también puede usar un iPhone o iPad cercano. Chromium ofrece un teléfono, una tableta o una llave de seguridad, y nunca la app Contraseñas. La opción se aplica a todos los perfiles: la app Contraseñas es un único almacén para tu cuenta del Mac."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toujours demander affiche la fenêtre d’Arx avec toutes les façons d’utiliser une clé d’accès. Mots de passe ouvre directement l’invite de clé d’accès de macOS, qui peut aussi utiliser un iPhone ou un iPad à proximité. Chromium propose un téléphone, une tablette ou une clé de sécurité, mais jamais l’app Mots de passe. Ce choix s’applique à tous les profils : l’app Mots de passe est un seul trousseau pour votre compte Mac."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「常に確認」では、パスキーを使うすべての方法がArxのシートに表示されます。「パスワード」では、macOSのパスキーのプロンプトが直接開き、近くのiPhoneやiPadも使用できます。「Chromium」では、スマートフォン、タブレット、セキュリティキーが表示され、「パスワード」アプリは表示されません。この設定はすべてのプロファイルに適用されます。「パスワード」アプリは、Macのアカウントに1つしかないためです。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zawsze pytaj pokazuje arkusz Arx ze wszystkimi sposobami użycia klucza. Hasła otwiera od razu monit kluczy systemu macOS, który może też użyć pobliskiego iPhone’a lub iPada. Chromium proponuje telefon, tablet lub klucz bezpieczeństwa, ale nigdy aplikację Hasła. Wybór dotyczy wszystkich profili: aplikacja Hasła to jeden magazyn dla konta na Macu."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Всегда спрашивать» показывает окно Arx со всеми способами использовать ключ входа. «Пароли» сразу открывает запрос ключа входа macOS, который также может использовать iPhone или iPad поблизости. «Chromium» предлагает телефон, планшет или ключ безопасности, но никогда приложение «Пароли». Выбор действует для всех профилей: приложение «Пароли» — одно хранилище для учетной записи Mac."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Завжди питати» показує вікно Arx з усіма способами використати ключ допуску. «Паролі» одразу відкриває запит ключа допуску macOS, який також може використати iPhone або iPad поблизу. «Chromium» пропонує телефон, планшет або ключ безпеки, але ніколи програму «Паролі». Вибір діє для всіх профілів: програма «Паролі» — одне сховище для облікового запису Mac."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“始终询问”会在 Arx 的面板中列出使用通行密钥的所有方式。“密码”会直接打开 macOS 的通行密钥提示，它也可以使用附近的 iPhone 或 iPad。“Chromium”提供手机、平板电脑或安全密钥，但不会提供“密码” App。此选择适用于所有用户场景：“密码” App 是你 Mac 账户的唯一存储。"
+          }
+        }
+      }
+    },
+    "settingsSearch.keywords.passkeys": {
+      "comment": "Settings search: words that find Settings › Privacy › Passkeys.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passkey, Passkeys, WebAuthn, FIDO, Sicherheitsschlüssel, Passwörter, iCloud-Schlüsselbund, Telefon, Anmelden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "passkey, passkeys, webauthn, fido, security key, apple passwords, icloud keychain, phone, sign in"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "llave de acceso, llaves de acceso, webauthn, fido, llave de seguridad, contraseñas, llavero de icloud, teléfono, iniciar sesión"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "clé d’accès, clés d’accès, webauthn, fido, clé de sécurité, mots de passe, trousseau icloud, téléphone, connexion"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスキー, WebAuthn, FIDO, セキュリティキー, パスワード, iCloudキーチェーン, スマートフォン, サインイン"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "klucz, klucze, klucz dostępu, webauthn, fido, klucz bezpieczeństwa, hasła, pęk kluczy icloud, telefon, logowanie"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ключ входа, ключи входа, webauthn, fido, ключ безопасности, пароли, связка ключей icloud, телефон, вход"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ключ допуску, ключі допуску, webauthn, fido, ключ безпеки, паролі, Вʼязка iCloud, iCloud Keychain, телефон, вхід"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通行密钥,WebAuthn,FIDO,安全密钥,密码,iCloud 钥匙串,手机,登录"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

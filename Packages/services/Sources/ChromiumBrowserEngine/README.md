@@ -143,6 +143,8 @@ DEV-877: `onProtectedMedia` reports a tab whose page asked for protected media k
 
 DEV-905: `deviceChoosers` is the `BrowserDeviceChooserClient` for the app's device sheet and the devices sites may use. The engine hears no chooser until something listens to its events, and cancels every request meanwhile, so a headless run never waits; a chooser for a page no tab shows is cancelled.
 
+DEV-1442, DEV-1488: `passkeySheets` is the `BrowserPasskeySheetClient` for the app's passkey sheet and the passkey source setting. Until something listens the engine shows Chrome's own dialog; a sheet for a page no tab shows is cancelled, and a step a later engine adds maps to `message`, so it still shows its text and Cancel.
+
 #8: `pageSignIns` is the `BrowserPageSignInClient` for the app's HTTP sign-in sheet. Until something listens to its events the engine shows Chromium's own dialog; a prompt for a page no tab shows is cancelled.
 
 Casting (DEV-927): `ChromiumCastAdapter.swift` makes `cast`, the `BrowserCastClient` over `ChromiumRuntime`'s Cast picker, mapping pages to tabs and closing a picker no tab shows.

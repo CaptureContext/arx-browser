@@ -8,11 +8,12 @@ import _ComposableArchitecture
 /// run only when the runner sets `ARX_PASSKEY_SHEET_SMOKE` (`Scripts/core/passkey_sheet_smoke.py`).
 ///
 /// A local page in a new Little Arx asks for a passkey with `navigator.credentials.get`, allowing
-/// one made-up credential over the hybrid transport, the phone and QR code route. Chromium answers
-/// with its own passkey sheet, a views window of its own. The phase checks that the sheet is a
-/// child window of the Little Arx panel, at the panel's level or above, in front of it and at
-/// the top of the page. Before the fix it opened at the normal level, under the floating panel.
-/// No authenticator answers and no account is used: closing the Little Arx ends the request.
+/// one made-up credential over the hybrid transport, the phone and QR code route. Since DEV-1442
+/// the request shows Arx's own passkey sheet, a window sheet on the Little Arx panel, and
+/// Chromium's views dialog never opens. The phase checks that the sheet is attached to the panel,
+/// and that it's still there after the panel is ordered out and back (DEV-1482: ConsentHost used
+/// to close Chromium's dialog when the page stopped counting as visible). No authenticator
+/// answers and no account is used: closing the Little Arx ends the request.
 ///
 /// With `ARX_HTTP_AUTH_SMOKE` set too, it also checks that the HTTP sign-in sheet from the dialog
 /// audit (#8) attaches to the Little Arx panel, and cancels it.
@@ -65,45 +66,32 @@ internal enum PasskeySheetSmoke {
 		}
 		print("\(marker) request pending")
 
-		// Chromium's sheet: a new views window, shown over the page's Little Arx.
-		var sheet: NSWindow?
+		// Arx's own sheet (DEV-1442), attached to the page's Little Arx; Chromium's views dialog
+		// never shows.
 		try await HandCheckSmoke.wait(
-			"the passkey sheet shows over Little Arx",
+			"Arx's passkey sheet attaches to Little Arx",
 			seconds: 20,
 			context: { context(panel: panel, before: windowsBefore, store: store, id: id) }
 		) {
-			sheet = dialogs(before: windowsBefore).first
-			guard let sheet else { return false }
-
-			return isAbove(sheet, panel: panel)
+			store.passkeySheet?.windowID == id && panel.attachedSheet != nil && dialogs(before: windowsBefore).isEmpty
 		}
-		guard let sheet else { throw HandCheckSmoke.Failure("the sheet went away") }
-		print("\(marker) sheet is a child of the panel, in front of it")
+		guard let token = store.passkeySheet?.id else { throw HandCheckSmoke.Failure("the sheet went away") }
+		print("\(marker) sheet attached to the panel")
 
-		// At the top of the page, centred, as Chromium places a page's dialog in its own windows.
-		let page = panel.contentLayoutRect.offsetBy(dx: panel.frame.minX, dy: panel.frame.minY)
-		guard
-			abs(sheet.frame.midX - page.midX) <= 2,
-			sheet.frame.maxY <= page.maxY + 1,
-			sheet.frame.maxY >= page.minY
-		else {
-			throw HandCheckSmoke.Failure("the sheet isn't at the top of the page: sheet=\(sheet.frame) page=\(page)")
-		}
-		print("\(marker) sheet at the top of the page")
-
-		// It follows the panel: AppKit moves a child window with its parent.
-		let offset = CGPoint(x: sheet.frame.minX - panel.frame.minX, y: sheet.frame.minY - panel.frame.minY)
-		panel.setFrameOrigin(.init(x: panel.frame.minX + 40, y: panel.frame.minY - 40))
+		// DEV-1482: the page stops counting as visible while the panel is ordered out. Chromium's
+		// web-modal dialog was closed then and the request waited with no sheet; Arx's stays.
+		panel.orderOut(nil)
+		try await Task.sleep(for: .seconds(1))
+		panel.makeKeyAndOrderFront(nil)
 		try await HandCheckSmoke.wait(
-			"the sheet moves with the panel",
-			seconds: 5,
-			context: { "sheet=\(sheet.frame) panel=\(panel.frame)" }
+			"the sheet is still there after the panel was hidden",
+			seconds: 10,
+			context: { context(panel: panel, before: windowsBefore, store: store, id: id) }
 		) {
-			abs(sheet.frame.minX - panel.frame.minX - offset.x) <= 1
-			&& abs(sheet.frame.minY - panel.frame.minY - offset.y) <= 1
-			&& isAbove(sheet, panel: panel)
+			store.passkeySheet?.id == token && panel.attachedSheet != nil
+			&& title(store: store, id: id) == "Arx passkey pending"
 		}
-		print("\(marker) sheet moves with the panel")
+		print("\(marker) sheet stays while the page is hidden")
 
 		// #8's HTTP sign-in sheet is attached to the panel too.
 		if checksHttpSignIn {
@@ -117,7 +105,9 @@ internal enum PasskeySheetSmoke {
 					+ "attached=\(panel.attachedSheet != nil) dialogs=\(dialogs(before: windowsBefore).count)"
 				}
 			) {
-				store.pageSignIn?.windowID == id && panel.attachedSheet != nil && dialogs(before: windowsBefore).isEmpty
+				// Navigating ends the passkey request, and its sheet with it.
+				store.passkeySheet == nil && store.pageSignIn?.windowID == id && panel.attachedSheet != nil
+				&& dialogs(before: windowsBefore).isEmpty
 			}
 			store.send(.pageSignIn(.ui(.cancelButtonTapped)))
 			try await HandCheckSmoke.wait("the sign-in sheet goes", seconds: 10) {
@@ -133,7 +123,7 @@ internal enum PasskeySheetSmoke {
 			seconds: 10,
 			context: { "littleArx=\(store.littleWindows[id: id] != nil) dialogs=\(dialogs(before: windowsBefore).count)" }
 		) {
-			store.littleWindows[id: id] == nil && dialogs(before: windowsBefore).isEmpty
+			store.littleWindows[id: id] == nil && store.passkeySheet == nil && dialogs(before: windowsBefore).isEmpty
 		}
 		print("\(marker)_SUCCESS")
 		fflush(stdout)
@@ -161,17 +151,6 @@ internal enum PasskeySheetSmoke {
 		}
 	}
 
-	/// A child of the panel, at its level or higher, and in front of it in the window list.
-	private static func isAbove(_ sheet: NSWindow, panel: NSWindow) -> Bool {
-		let order = NSWindow.windowNumbers(options: []) ?? []
-		guard
-			let sheetIndex = order.firstIndex(of: NSNumber(value: sheet.windowNumber)),
-			let panelIndex = order.firstIndex(of: NSNumber(value: panel.windowNumber))
-		else { return false }
-
-		return sheet.parent === panel && sheet.level >= panel.level && sheetIndex < panelIndex
-	}
-
 	private static func context(
 		panel: NSWindow,
 		before: Set<ObjectIdentifier>,
@@ -186,7 +165,8 @@ internal enum PasskeySheetSmoke {
 			+ "order=\(index) frame=\(window.frame)}"
 		}
 		return "title=\(title(store: store, id: id)) panelLevel=\(panel.level.rawValue) panelOrder=\(panelIndex) "
-		+ "panelFrame=\(panel.frame) sheets=\(sheets)"
+		+ "panelFrame=\(panel.frame) arxSheet=\(String(describing: store.passkeySheet?.sheet.stage)) "
+		+ "attached=\(panel.attachedSheet != nil) chromiumSheets=\(sheets)"
 	}
 }
 #endif

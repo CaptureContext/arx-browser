@@ -462,6 +462,7 @@ Websites sign in with and save passkeys in iCloud Keychain through Chromium's ow
 - The release's `check` step (`make dmg`, `release.profile_problems`) fails a signed app that lacks the entitlement.
 - Unsigned builds (CI, `make build-app`) don't sign, so no profile or entitlement is involved.
 - The engine half is `Scripts/engine/passkey_window_overlay.py`: Chromium creates its iCloud Keychain authenticator only with a window to anchor macOS's passkey sheet on, and found none for Arx's AppKit windows.
+- Arx draws the steps a person sees in its own sheet (DEV-1442, `Scripts/engine/passkey_sheet_overlay.py` and `passkey_sheet_bridge.mm`), and Settings › Privacy › Passkeys picks where requests go (DEV-1488). Chromium's own passkeys (its profile authenticator) need a keychain access group Arx's App ID doesn't have, and Helium turns Google Password Manager passkeys off, so "Chromium" there means a phone, a tablet or a security key.
 
 On another Mac, install the pinned tools, Fastlane included, with `mise install`, configure the ignored `.env` from `.env.example`, and run `make signing-setup`. The [Fastlane lane](fastlane/README.md) restores existing shared development certificates read-only. It does not create or revoke certificates, register devices, provision distribution, or upload builds. Existing local certificates can be used immediately without accessing the signing repository.
 

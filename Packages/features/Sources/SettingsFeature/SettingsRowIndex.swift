@@ -471,6 +471,9 @@ extension SettingsAnchor {
 		case .appIcon: .user
 
 		// Privacy
+		// Which passkeys a website may use and where they're kept: the person's own decision.
+		case .passkeySource: .user
+
 		case .crashReports: .user
 
 		case .reportProblem: .user

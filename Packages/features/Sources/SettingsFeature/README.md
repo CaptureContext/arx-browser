@@ -16,7 +16,7 @@ Settings is split into page groups, one child feature per group of pages. The pa
 - `SettingsFeature.Action.isUI` is true for the parent's `ui` actions and every group's. Code that asks whether an action is the person's input in Settings, such as AppFeature's retirement gate and onboarding's activity check, uses it rather than matching `.settings(.ui)`, which misses the groups.
 
 The groups:
-- `privacy`: `SettingsPrivacy`, crash reports and Report a Problem….
+- `privacy`: `SettingsPrivacy`, Passkeys (DEV-1488: Use passkeys from, `@Shared(.passkeySource)`, app-wide, handed to the engine on every change; a `user` row), crash reports and Report a Problem….
 - `developer`: `SettingsDeveloper`, the Developer switches and the security data.
 - `updates`: `SettingsUpdates`, General › Updates and What's New.
 - `appearance`: `SettingsAppearance`, Appearance & Sound, with the dark pages and Match site availability.

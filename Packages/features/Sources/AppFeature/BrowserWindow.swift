@@ -650,6 +650,10 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 			// Device requests (DEV-905); a headless run never listens, so the engine cancels them.
 			$0.deviceChoosers = engine.deviceChoosers
 
+			// Passkey sheets (DEV-1442); a headless run never listens, so the engine keeps Chrome's
+			// dialog, which its unattended hook cancels.
+			$0.passkeySheets = engine.passkeySheets
+
 			// HTTP sign-in (#8); a headless run never listens, and its engine cancels every challenge.
 			$0.pageSignIns = engine.pageSignIns
 
@@ -1272,6 +1276,9 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 
 		// Nobody answers a device chooser in a headless run: the engine cancels them at once.
 		if headless == nil { store.send(.deviceChoosers(.observe)) }
+
+		// Nobody answers a passkey request in a headless run either (DEV-1442).
+		if headless == nil { store.send(.passkeySheets(.observe)) }
 
 		// Nobody signs in for a headless run: its engine cancels every challenge before a prompt.
 		if headless == nil { store.send(.pageSignIns(.observe)) }
