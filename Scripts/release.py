@@ -28,6 +28,7 @@ DERIVED_DATA = ROOT / "build/ReleaseDerivedData"
 # so the two kinds of build never share manifest or build caches.
 APPLE_PASSWORDS_EXPERIMENT = "ARX_APW_EXPERIMENT"
 EXPERIMENT_DERIVED_DATA = ROOT / "build/ReleaseDerivedData-apw-exp"
+EXPERIMENT_PACKAGES = ROOT / ".build-apw-exp"
 DISTRIBUTION = ROOT / "Distribution"
 ENTITLEMENTS = DISTRIBUTION / "Entitlements"
 DMG_SETTINGS = DISTRIBUTION / "dmg_settings.py"
@@ -600,6 +601,9 @@ def _build_app(number, marketing, update_channel, experiment):
     return build_app.main(
         log="build-app-release.log", require_engine=True,
         configuration="Release", derived_data=EXPERIMENT_DERIVED_DATA if experiment else DERIVED_DATA,
+        # Its own package checkouts and resolution state too, so neither kind of build sees the
+        # other's package graph.
+        cloned_packages=EXPERIMENT_PACKAGES if experiment else None,
         # The engine is arm64 only, so the release is too.
         build_settings=[
             f"ARCHS={ARCHITECTURE}", "ONLY_ACTIVE_ARCH=NO",
