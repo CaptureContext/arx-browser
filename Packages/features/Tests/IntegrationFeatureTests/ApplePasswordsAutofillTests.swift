@@ -1,6 +1,7 @@
 @testable import AppFeature
 import BrowserCore
 import BrowserEngineClient
+import _ComposableArchitecture
 import CoreGraphics
 import Foundation
 import SettingsFeature
@@ -68,6 +69,38 @@ internal struct ApplePasswordsAutofillTests {
 		#expect(field.value == "ada")
 		#expect(!field.isPassword)
 		#expect(!field.isRightToLeft)
+	}
+
+	@Test
+	internal func aBusyPageIsAskedAgainNotTakenForNoLoginField() async {
+		// Google's sign-in focuses its field as the page loads, while Arx reads the page's language
+		// in the same world: the engine answers busy, and the probe used to show nothing.
+		var attempts: Int = 0
+		let json: String? = await ApplePasswordsAutofill.answer(clock: ImmediateClock()) { () throws(BrowserDeveloperFailure) in
+			attempts += 1
+			if attempts < 3 { throw .busy }
+			return .value("{}")
+		}
+		#expect(json == "{}")
+		#expect(attempts == 3)
+
+		// A page that stays busy gives up in the end.
+		var busyTries: Int = 0
+		let busy: String? = await ApplePasswordsAutofill.answer(clock: ImmediateClock()) { () throws(BrowserDeveloperFailure) in
+			busyTries += 1
+			throw .busy
+		}
+		#expect(busy == nil)
+		#expect(busyTries == BrowserEngineClient.busyRetries + 1)
+
+		// Any other failure isn't asked again.
+		var otherTries: Int = 0
+		let unsupported: String? = await ApplePasswordsAutofill.answer(clock: ImmediateClock()) { () throws(BrowserDeveloperFailure) in
+			otherTries += 1
+			throw .unsupported
+		}
+		#expect(unsupported == nil)
+		#expect(otherTries == 1)
 	}
 
 	@Test

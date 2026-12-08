@@ -79,12 +79,40 @@ internal final class ApplePasswordsAutofill {
 		_ tabID: BrowserCore.Tab.ID,
 		backingScale: CGFloat
 	) async -> LoginField? {
-		guard
-			offers(in: tabID),
-			case let .value(json)? = try? await client.evaluateTranslationScript(tabID, Self.probeScript, 1024, 1000)
-		else { return nil }
+		guard offers(in: tabID) else { return nil }
 
-		return Self.loginField(json: json, backingScale: backingScale)
+		let client = self.client
+		let json = await Self.answer(clock: clock) { () throws(BrowserDeveloperFailure) in
+			try await client.evaluateTranslationScript(tabID, Self.probeScript, 1024, 1000)
+		}
+		return json.flatMap { Self.loginField(json: $0, backingScale: backingScale) }
+	}
+
+	/// What one of our scripts returned, or nil when it couldn't run. A page busy with another of
+	/// the app's reads in the translation world is asked again: reading a page's language once it
+	/// loads holds it just as a field with `autofocus` takes focus, as Google's sign-in does, and
+	/// a busy page read as no login field would show no rows there at all.
+	internal static func answer(
+		clock: any Clock<Duration>,
+		_ evaluate: () async throws(BrowserDeveloperFailure) -> BrowserScriptOutcome
+	) async -> String? {
+		// `BrowserEngineClient.evaluateWhenFree`'s limits, on the main actor the script is run from.
+		var attempt: Int = 0
+		while true {
+			do {
+				guard case let .value(json) = try await evaluate() else { return nil }
+				return json
+			} catch .busy where attempt < BrowserEngineClient.busyRetries {
+				attempt += 1
+				do {
+					try await clock.sleep(for: BrowserEngineClient.busyPause)
+				} catch {
+					return nil
+				}
+			} catch {
+				return nil
+			}
+		}
 	}
 
 	/// Our rows for the tab: the site's accounts, or one to pair where the profile chose Apple
@@ -252,12 +280,11 @@ internal final class ApplePasswordsAutofill {
 
 		// The page may have moved on while macOS asked: fill only the site the password is for.
 		guard self.site(for: tabID) == site else { return }
-		_ = try? await client.evaluateTranslationScript(
-			tabID,
-			Self.fillScript(host: site, username: secret.username, password: secret.password),
-			256,
-			2000
-		)
+		let client = self.client
+		let script: String = Self.fillScript(host: site, username: secret.username, password: secret.password)
+		_ = await Self.answer(clock: clock) { () throws(BrowserDeveloperFailure) in
+			try await client.evaluateTranslationScript(tabID, script, 256, 2000)
+		}
 	}
 
 	/// Puts the account into the focused field's form, as typing would: the page's own listeners see
