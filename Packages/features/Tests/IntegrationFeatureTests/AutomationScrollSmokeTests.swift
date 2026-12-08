@@ -19,7 +19,7 @@ internal struct AutomationScrollSmokeTests {
 		expectNoDifference(result, .init(operationID: UUID(1), disposition: disposition, failure: failure))
 	}
 
-	@Test(arguments: ["operation", "navigation", "pageContent", "errorFlag", "untrusted", "textMismatch", "failure", "disposition"])
+	@Test(arguments: ["operation", "navigation", "pageContent", "errorFlag", "untrusted", "textMismatch", "failure", "disposition", "failureWithoutSays", "saysWithoutFailure"])
 	internal func malformedOrOverclaimedReceiptsAreRejected(change: String) async throws {
 		#expect(throws: AutomationSmokeFailure.invalidResponse) {
 			try AutomationScrollSmoke.decode(Self.response(change: change), operationID: UUID(1))
@@ -88,6 +88,14 @@ internal struct AutomationScrollSmokeTests {
 		if change == "navigation" { payload["navigationCompleted"] = .bool(true) }
 		if change == "pageContent" { payload["url"] = .string("https://fixture.invalid/private") }
 		if change == "failure" { payload["failure"] = .string("unknown") }
+		// Since DEV-1465 a receipt with a failure also says what happened and the next step.
+		if failure != nil || change == "failure" || change == "saysWithoutFailure" {
+			payload["says"] = .string("The page didn't answer in time.")
+			payload["fix"] = .string("Read the page again before retrying.")
+		}
+		if change == "failureWithoutSays" {
+			payload["failure"] = .string(AutomationFailure.timedOut.rawValue)
+		}
 		if change == "disposition" { payload["disposition"] = .string("completed") }
 		let envelope: Value = .object([
 			"untrustedData": .bool(change != "untrusted"),
@@ -99,7 +107,7 @@ internal struct AutomationScrollSmokeTests {
 		return .init(
 			content: [.text(text: text, annotations: nil, _meta: nil)],
 			structuredContent: Optional(envelope),
-			isError: change == "errorFlag" || failure != nil
+			isError: change == "errorFlag" || change == "failureWithoutSays" || failure != nil
 		)
 	}
 }
