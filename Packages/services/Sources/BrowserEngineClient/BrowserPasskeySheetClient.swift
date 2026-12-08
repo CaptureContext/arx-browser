@@ -188,9 +188,10 @@ public struct BrowserPasskeySheetEvent: Equatable, Sendable {
 	}
 }
 
-/// Where a website's passkey requests go (Settings › Privacy › Passkeys, DEV-1488). One choice
-/// for the whole app: Apple Passwords is one store for the Mac account, and a passkey kept on a
-/// phone or security key belongs to no profile.
+/// Where a website's passkey requests go (DEV-1488): Settings › General › Autofill › Passkeys,
+/// and each profile's own choice (DEV-1492, ``SignInSettings``). Apple Passwords is one store for
+/// the Mac account whichever profile asks, and a passkey kept on a phone or security key belongs
+/// to no profile.
 public enum PasskeySource: String, CaseIterable, Codable, Equatable, Sendable {
 	/// Arx's sheet lists every way, Apple Passwords included.
 	case alwaysAsk
@@ -205,7 +206,8 @@ public enum PasskeySource: String, CaseIterable, Codable, Equatable, Sendable {
 	public static let `default`: Self = .alwaysAsk
 }
 
-/// Passkey sheets (DEV-1442) and where passkey requests go (DEV-1488). Unavailable by default:
+/// Passkey sheets (DEV-1442) and the app-wide passkey source (DEV-1488) for an engine without
+/// sign-in routes (``BrowserSignInRoutesClient``). Unavailable by default:
 /// with nobody listening, the engine shows Chrome's own dialog.
 public struct BrowserPasskeySheetClient: Sendable {
 	public var events: @MainActor @Sendable () -> AsyncStream<BrowserPasskeySheetEvent>

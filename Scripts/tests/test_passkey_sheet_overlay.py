@@ -1,4 +1,4 @@
-"""Arx's own passkey sheet and the Passkeys setting reach Chrome's WebAuthn code (DEV-1442, DEV-1488)."""
+"""Arx's own passkey sheet and the Passkeys setting reach Chrome's WebAuthn code (DEV-1442, DEV-1488, DEV-1492)."""
 
 from pathlib import Path
 import re
@@ -52,11 +52,12 @@ class PasskeySheetOverlayTests(unittest.TestCase):
     def test_the_setting_routes_modal_requests_before_chromes_own_choice(self):
         with tempfile.TemporaryDirectory() as directory:
             controller = self.applied(directory)[overlay.CONTROLLER]
-            self.assertIn("arx::PasskeySource arx::CurrentPasskeySource()", controller)
-            self.assertLess(controller.index("arx::PasskeySource arx::CurrentPasskeySource()"),
+            definition = "arx::PasskeySource arx::PasskeySourceFor(content::RenderFrameHost* frame)"
+            self.assertIn(definition, controller)
+            self.assertLess(controller.index(definition),
                             controller.index("void AuthenticatorRequestDialogController::StartFlow("))
             guided = controller[controller.index("StartGuidedFlowForMostLikelyTransportOrShowMechanismSelection() {"):]
-            routing = guided.index("switch (arx::CurrentPasskeySource())")
+            routing = guided.index("switch (arx::PasskeySourceFor(MaybeGetRenderFrameHost()))")
             self.assertLess(routing, guided.index("  if (pending_step_) {"))
             block = guided[routing:guided.index("  if (pending_step_) {")]
             apple = block[block.index("case arx::PasskeySource::kApplePasswords:"):block.index("case arx::PasskeySource::kAlwaysAsk:")]
@@ -73,7 +74,7 @@ class PasskeySheetOverlayTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             controller = self.applied(directory)[overlay.CONTROLLER]
             denied = function(controller, "AuthenticatorRequestDialogController::OnUserConsentDenied")
-            guard = denied.index("arx::CurrentPasskeySource() != arx::PasskeySource::kApplePasswords")
+            guard = denied.index("arx::PasskeySourceFor(MaybeGetRenderFrameHost()) != arx::PasskeySource::kApplePasswords")
             self.assertLess(guard, denied.index("StartOver();"))
 
     def test_chromium_choice_hides_apple_passwords(self):
@@ -81,7 +82,28 @@ class PasskeySheetOverlayTests(unittest.TestCase):
             delegate = self.applied(directory)[overlay.DELEGATE]
             configure = function(delegate, "ChromeAuthenticatorRequestDelegate::ConfigureICloudKeychain")
             self.assertIn("request_source == RequestSource::kWebAuthentication &&\n"
-                          "      arx::CurrentPasskeySource() != arx::PasskeySource::kChromium);", configure)
+                          "      arx::PasskeySourceFor(GetRenderFrameHost()) != arx::PasskeySource::kChromium);", configure)
+
+    def test_a_tree_patched_by_the_first_version_gets_the_profile_resolver_once(self):
+        # DEV-1492: the first version read one app-wide source. Its text is replaced, not
+        # patched a second time beside it.
+        first = {overlay.ARX_START_FLOW: overlay.ARX_START_FLOW_V1,
+                 overlay.ARX_GUIDED_FLOW: overlay.ARX_GUIDED_FLOW_V1,
+                 overlay.ARX_CONSENT_DENIED: overlay.ARX_CONSENT_DENIED_V1,
+                 overlay.ARX_ALLOW_ICLOUD: overlay.ARX_ALLOW_ICLOUD_V1}
+        with tempfile.TemporaryDirectory() as fresh, tempfile.TemporaryDirectory() as upgraded:
+            expected = self.applied(fresh)
+            root = Path(upgraded)
+            prepare(root)
+            for relative, before, after in overlay.patches():
+                path = root / relative
+                path.write_text(path.read_text().replace(before, first.get(after, after), 1))
+            self.assertIn("arx::CurrentPasskeySource()", (root / overlay.CONTROLLER).read_text())
+            overlay.apply(root)
+            for relative in FILES:
+                text = (root / relative).read_text()
+                self.assertEqual(text, expected[relative], relative)
+                self.assertNotIn("CurrentPasskeySource", text, relative)
 
     def test_changed_anchor_fails_closed(self):
         for relative, anchor, _ in overlay.patches():

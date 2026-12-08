@@ -65,8 +65,9 @@ __attribute__((visibility("default")))
 bool ArxEnginePasskeySheetAct(uint64_t page, uint64_t token, uint64_t revision, int32_t action,
                               uint32_t index, const char* pin, const char* confirmation);
 
-// Settings › Privacy › Passkeys (DEV-1488): 0 always ask, 1 Apple Passwords,
-// 2 Chromium. Applies to requests that start afterwards.
+// The app-wide passkey source (DEV-1488): 0 always ask, 1 Apple Passwords,
+// 2 Chromium, for profiles without a route of their own
+// (ArxEngineSetSignInRoute, DEV-1492). Applies to requests that start afterwards.
 __attribute__((visibility("default")))
 void ArxEngineSetPasskeySource(int32_t source);
 }

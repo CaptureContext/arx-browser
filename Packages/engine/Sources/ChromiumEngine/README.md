@@ -205,6 +205,8 @@ DEV-905 (`ChromiumDeviceChoosers.swift`): `observeDeviceChoosers`, `deviceChoose
 
 DEV-1442, DEV-1488 (`ChromiumPasskeySheets.swift`): `observePasskeySheets`, `passkeySheet(on:)`, `actOnPasskeySheet` and `setPasskeySource` over the passkey sheet exports. Optional; without them Chrome's own dialog shows, as before.
 
+DEV-1492 (`ChromiumSignInRoutes.swift`): `setSignInRoute(profileKey:passkeys:suggestions:)` and `supportsSignInRoutes`, each profile's passkey source and autofill sign-in rows. Optional; without it only the app-wide passkey source reaches the engine.
+
 ABI63 (#8, `ChromiumHttpAuthPrompts.swift`): `observeHttpAuthPrompts`, `httpAuthPrompt(on:)` and `answerHttpAuthPrompt` over the HTTP sign-in exports: each page's current Basic, Digest or proxy sign-in, answered with credentials or a cancel. Optional; without them, or with no observer, Chromium's own dialog shows, as before.
 
 Casting (DEV-927): `ChromiumCast.swift` looks up the Cast picker's exports (all or none) into `ChromiumOptionalExports.cast`. `observeCastPickers(menuTitle:_:)` hands each page's picker to the app as `ChromiumCastPicker` (nil when it closes; an unreadable one is closed), and `showCastPicker`, `chooseCastDevice(_:mode:on:)`, `stopCasting(route:on:)` and `closeCastPicker(on:)` answer it. `supportsCasting` is false on older engines, which cast nothing.

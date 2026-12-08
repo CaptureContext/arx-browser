@@ -1,0 +1,48 @@
+import Foundation
+
+// DEV-1492: each profile's sign-in route, exported outside the ABI table (`sign_in_sources.h`).
+
+internal typealias ChromiumSetSignInRouteFunction = @convention(c) (UnsafePointer<CChar>?, Int32, UInt32) -> Void
+internal let ChromiumSetSignInRouteSymbol = "ArxEngineSetSignInRoute"
+
+/// What the autofill list offers in a sign-in field (`arx::SignInSuggestions`).
+public struct ChromiumSignInSuggestions: OptionSet, Equatable, Sendable {
+	public let rawValue: UInt32
+
+	public init(rawValue: UInt32) {
+		self.rawValue = rawValue
+	}
+
+	/// The profile's saved passwords, with the row that manages them.
+	public static let passwords = Self(rawValue: 1 << 0)
+
+	/// Passkeys for the page's request.
+	public static let passkeys = Self(rawValue: 1 << 1)
+
+	/// Saved passwords below every other row.
+	public static let passwordsLast = Self(rawValue: 1 << 2)
+}
+
+extension ChromiumRuntime {
+	/// Whether the engine takes a route per profile. Without it only the app-wide passkey source
+	/// reaches it (`setPasskeySource`), and the autofill list offers everything.
+	public var supportsSignInRoutes: Bool { optionalExports.setSignInRoute != nil }
+
+	/// One profile's sign-in route, or with a nil key the default route, which also forgets every
+	/// profile's own: send the default first, then each profile that differs. It only sets values,
+	/// so it may come before the engine runs; later requests and lists use it.
+	public func setSignInRoute(
+		profileKey: String?,
+		passkeys: ChromiumPasskeySource,
+		suggestions: ChromiumSignInSuggestions
+	) {
+		guard let set = optionalExports.setSignInRoute else { return }
+
+		if let profileKey {
+			profileKey.withCString { set($0, passkeys.rawValue, suggestions.rawValue) }
+		} else {
+			set(nil, passkeys.rawValue, suggestions.rawValue)
+		}
+	}
+
+}

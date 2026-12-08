@@ -145,6 +145,8 @@ DEV-905: `deviceChoosers` is the `BrowserDeviceChooserClient` for the app's devi
 
 DEV-1442, DEV-1488: `passkeySheets` is the `BrowserPasskeySheetClient` for the app's passkey sheet and the passkey source setting. Until something listens the engine shows Chrome's own dialog; a sheet for a page no tab shows is cancelled, and a step a later engine adds maps to `message`, so it still shows its text and Cancel.
 
+DEV-1492: `signInRoutes` sends the default route, then each overriding profile's by its folder key (`""` for the first profile); an engine without routes gets the app-wide passkey source alone.
+
 #8: `pageSignIns` is the `BrowserPageSignInClient` for the app's HTTP sign-in sheet. Until something listens to its events the engine shows Chromium's own dialog; a prompt for a page no tab shows is cancelled.
 
 Casting (DEV-927): `ChromiumCastAdapter.swift` makes `cast`, the `BrowserCastClient` over `ChromiumRuntime`'s Cast picker, mapping pages to tabs and closing a picker no tab shows.

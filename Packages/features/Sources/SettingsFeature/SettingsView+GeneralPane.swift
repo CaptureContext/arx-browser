@@ -1,6 +1,7 @@
 import AppUI
 import AppUpdaterClient
 import BrowserCore
+import BrowserEngineClient
 import DefaultBrowserClient
 import SwiftUI
 
@@ -110,6 +111,24 @@ extension SettingsView {
 				in: .general,
 				trail: [String.localized(.appUI.settings.section.autofill)],
 				destination: .row(.general, .autofillAuthentication)
+			),
+			.init(
+				String.localized(.appUI.settings.autofillSource.title),
+				keywords: [String.localized(.appUI.settings.autofillSource.explanation)]
+					+ SettingsSearchEntry.keywords(String.localized(.appUI.settingsSearch.keywords.autofillSource))
+					+ AutofillSource.allCases.map(\.title),
+				in: .general,
+				trail: [String.localized(.appUI.settings.section.autofill)],
+				destination: .row(.general, .autofillSource)
+			),
+			.init(
+				String.localized(.appUI.settings.passkeySource.title),
+				keywords: [String.localized(.appUI.settings.passkeySource.explanation)]
+					+ SettingsSearchEntry.keywords(String.localized(.appUI.settingsSearch.keywords.passkeys))
+					+ PasskeySource.allCases.map(\.title),
+				in: .general,
+				trail: [String.localized(.appUI.settings.section.autofill)],
+				destination: .row(.general, .passkeySource)
 			),
 			.init(
 				String.localized(.appUI.settings.contentBlocking),
@@ -282,6 +301,7 @@ extension SettingsView {
 				SettingsTranslationSection(store: store.scope(state: \.generalPane, action: \.generalPane))
 			}
 			SettingsSection(String.localized(.appUI.settings.section.autofill)) {
+				SettingsSignInRows(store: store)
 				SettingsToggle(
 					String.localized(.appUI.settings.asksBeforeFillingPasswords),
 					detail: String.localized(.appUI.settings.asksBeforeFillingPasswordsExplanation),

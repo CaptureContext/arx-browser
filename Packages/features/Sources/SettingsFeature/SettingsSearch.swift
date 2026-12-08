@@ -256,6 +256,12 @@ public enum SettingsAnchor: String, CaseIterable, Hashable, Sendable {
 	case batterySaver
 	case translation
 	case autofillAuthentication
+
+	/// What sign-in fields offer (DEV-1492).
+	case autofillSource
+
+	/// Where websites' passkey requests go (DEV-1488, in General since DEV-1492).
+	case passkeySource
 	case contentBlocking
 	case newTabPlacement
 
@@ -304,8 +310,6 @@ public enum SettingsAnchor: String, CaseIterable, Hashable, Sendable {
 	case appIcon
 
 	// Privacy
-	/// Where websites' passkey requests go (DEV-1488).
-	case passkeySource
 	case crashReports
 	case reportProblem
 

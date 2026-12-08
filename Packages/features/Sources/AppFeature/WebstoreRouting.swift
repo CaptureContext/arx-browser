@@ -116,6 +116,16 @@ internal struct WebstoreRouting {
 				.send(.openWebstore(profileID))
 			}
 
+			// DEV-1492: Settings offers Apple's iCloud Passwords to a profile without it. Its store
+			// page opens as the store does, in a Little Arx of the profile, so Add to Chrome asks
+			// to install it there.
+			Pullback(\.settings.generalPane.delegate.openStorePage) { state, page in
+				let (url, profileID) = page
+				guard let space = state.webstoreSpace(for: profileID) else { return .none }
+
+				return .send(.routing(.ui(.openURLInSpace(url, space, .littleArx))))
+			}
+
 			Pullback(\.settings.generalPane.delegate.openContentBlockingDashboard) { state in
 
 				// DEV-884: uBlock Origin's dashboard is its options page, in the front ordinary

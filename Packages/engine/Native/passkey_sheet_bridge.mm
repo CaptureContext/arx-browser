@@ -24,6 +24,7 @@
 #include "base/values.h"
 #include "chrome/browser/arx/engine_bridge.h"
 #include "chrome/browser/arx/passkey_sheet_hooks.h"
+#include "chrome/browser/arx/sign_in_sources.h"
 #include "chrome/browser/ui/webauthn/authenticator_request_dialog_view_controller.h"  // nogncheck
 #include "chrome/browser/ui/webauthn/authenticator_request_sheet_model.h"  // nogncheck
 #include "chrome/browser/ui/webauthn/sheet_models.h"  // nogncheck
@@ -498,12 +499,7 @@ bool ArxEnginePasskeySheetAct(uint64_t page, uint64_t token, uint64_t revision, 
 extern "C" __attribute__((visibility("default")))
 void ArxEngineSetPasskeySource(int32_t source) {
   CHECK([NSThread isMainThread]);
-  switch (source) {
-    case static_cast<int32_t>(arx::PasskeySource::kApplePasswords):
-    case static_cast<int32_t>(arx::PasskeySource::kChromium):
-      arx::SetPasskeySource(static_cast<arx::PasskeySource>(source));
-      return;
-    default:
-      arx::SetPasskeySource(arx::PasskeySource::kAlwaysAsk);
-  }
+  // The default route's; ArxEngineSetSignInRoute (sign_in_sources.mm) also sets
+  // each profile's (DEV-1492).
+  arx::SetDefaultPasskeySource(source);
 }

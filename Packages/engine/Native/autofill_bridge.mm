@@ -21,6 +21,7 @@
 #include "base/time/time.h"
 #include "base/values.h"
 #include "base/i18n/rtl.h"
+#include "chrome/browser/arx/sign_in_sources.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/autofill/chrome_autofill_client.h"
 #include "components/autofill/core/common/autofill_prefs.h"
@@ -288,9 +289,16 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
       TellHidden(*page, nullptr);
       return true;
     }
+    // DEV-1492: the rows this profile's Autofill choice offers. The session
+    // keeps only those, so the arrow keys and Return reach nothing else.
+    std::vector<Suggestion> offered = Offered(contents, args.suggestions);
+    if (Count(offered) == 0) {
+      TellHidden(*page, nullptr);
+      return true;
+    }
     Showing& session = sessions[*page];
     session.id = id;
-    session.suggestions = args.suggestions;
+    session.suggestions = std::move(offered);
     session.product = delegate->GetMainFillingProduct();
     session.delegate = delegate;
     session.form = args.form_id;
@@ -314,11 +322,12 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     if (!page) return false;
     auto found = sessions.find(*page);
     if (found == sessions.end()) return false;
-    if (product != found->second.product || Count(suggestions) == 0) {
+    std::vector<Suggestion> offered = Offered(contents, suggestions);
+    if (product != found->second.product || Count(offered) == 0) {
       End(*page, SuggestionHidingReason::kStaleData, nullptr);
       return true;
     }
-    found->second.suggestions = suggestions;
+    found->second.suggestions = std::move(offered);
     found->second.selected = -1;
     if (found->second.shown) Notify(*page, /*fresh=*/true);
     return true;
@@ -558,6 +567,41 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
       if (kind == Kind::kPassword || kind == Kind::kPasskey) return true;
     }
     return false;
+  }
+
+  // A sign-in list as the profile's route offers it (DEV-1492): saved
+  // passwords (with their "manage" row) and passkeys only where the Autofill
+  // choice includes them, and saved passwords below the rest when it asks.
+  // Other lists pass unchanged.
+  static std::vector<Suggestion> Offered(content::WebContents* contents,
+                                         const std::vector<Suggestion>& suggestions) {
+    if (!SignIn(suggestions)) return suggestions;
+    const uint32_t offers = arx::SignInRouteFor(contents->GetBrowserContext()).suggestions;
+    std::vector<Suggestion> kept;
+    std::vector<Suggestion> passwords;
+    for (const auto& suggestion : suggestions) {
+      const Kind kind = KindOf(suggestion.type);
+      const bool password = kind == Kind::kPassword || kind == Kind::kManagePasswords;
+      if (password && !(offers & arx::kOffersPasswords)) continue;
+      if (kind == Kind::kPasskey && !(offers & arx::kOffersPasskeys)) continue;
+      if (kind == Kind::kPassword && (offers & arx::kPasswordsLast)) {
+        passwords.push_back(suggestion);
+        continue;
+      }
+      kept.push_back(suggestion);
+    }
+    if (passwords.empty()) return kept;
+    // Below everything else, above the footer that manages them.
+    size_t at = kept.size();
+    for (size_t i = 0; i < kept.size(); ++i) {
+      if (KindOf(kept[i].type) == Kind::kManagePasswords) {
+        at = i;
+        while (at > 0 && !Selectable(kept[at - 1])) --at;
+        break;
+      }
+    }
+    kept.insert(kept.begin() + at, passwords.begin(), passwords.end());
+    return kept;
   }
 
   static size_t Count(const std::vector<Suggestion>& suggestions) {

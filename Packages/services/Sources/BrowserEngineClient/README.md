@@ -68,6 +68,8 @@ Device choosers (DEV-905, `BrowserDeviceChooserClient.swift`): `deviceChoosers` 
 
 Passkey sheets (DEV-1442, DEV-1488, `BrowserPasskeySheetClient.swift`): `passkeySheets` streams each tab's passkey request at the step a person sees (`BrowserPasskeySheet`, nil when it closes), acts on it (`BrowserPasskeySheetAction`) at the revision the person saw, and sets `PasskeySource`, Settings › Privacy › Passkeys (Always Ask by default, Apple Passwords, Chromium), app-wide. Unavailable by default.
 
+Sign-in sources (DEV-1492, `BrowserSignInSources.swift`): `AutofillSource` (Auto, Chromium, iCloud Passwords, Passkeys) and the engine rows each keeps (`engineSuggestions`), `SignInOverrides` (each profile's own choices, JSON in user defaults, dropping a choice this build doesn't know), `SignInSettings` (`autofill(for:)`, `passkeys(for:)`, the routes) and `signInRoutes`, which replaces every route in the engine. A new Autofill source, such as the Apple Passwords experiment's, is a case and its `engineSuggestions` arm; rows the app adds itself go by `SignInSettings.autofill(for:)`.
+
 Sign-in prompts (#8, `BrowserPageSignInClient.swift`): `pageSignIns` streams each tab's current HTTP sign-in prompt (`BrowserPageSignIn`: who asks, the realm, the scheme, proxy or not, encrypted or not; nil when none is left) and answers it with `BrowserPageSignInCredentials` or a cancel. Unavailable by default.
 
 `BrowserCastClient` (DEV-927, `\.cast`): a tab's Cast picker (`BrowserCastPicker`: the devices found, each with its state, kind, the modes it takes, what it casts and any problem) as `events(menuTitle)`, and `show`, `choose`, `stop` and `close`. Unavailable by default: with nobody listening the engine opens no picker and a site's Cast button fails at once.

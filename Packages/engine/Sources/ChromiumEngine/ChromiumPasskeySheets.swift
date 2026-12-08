@@ -232,7 +232,7 @@ public enum ChromiumPasskeySheetAction: Equatable, Sendable {
 	case enterPin(String, confirmation: String?)
 }
 
-/// Settings › Privacy › Passkeys, as the engine numbers it.
+/// Where passkey requests go (the Passkeys setting), as the engine numbers it.
 public enum ChromiumPasskeySource: Int32, Sendable {
 	case alwaysAsk = 0
 	case applePasswords = 1
@@ -317,7 +317,7 @@ extension ChromiumRuntime {
 		}
 	}
 
-	/// Where later passkey requests go (Settings › Privacy › Passkeys). It only sets a value, so
+	/// Where later passkey requests go for profiles without a route of their own. It only sets a value, so
 	/// it may come before the engine runs.
 	public func setPasskeySource(_ source: ChromiumPasskeySource) {
 		guard let functions = optionalExports.passkeySheets

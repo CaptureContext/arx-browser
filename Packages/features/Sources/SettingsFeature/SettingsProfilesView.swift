@@ -298,6 +298,7 @@ internal struct SettingsProfileView: View {
 					onClear: { store.send(.organization(.ui(.changeOrganization(.setProfileAppearance(profile.id, .init()))))) }
 				)
 			}
+			SettingsProfileSignInSection(store: store, profile: profile)
 			SettingsDownloadsView(store: store.scope(state: \.profileData, action: \.profileData), profile: profile)
 			SettingsHistoryView(store: store.scope(state: \.profileData, action: \.profileData), profile: profile)
 			dataSection(profile)

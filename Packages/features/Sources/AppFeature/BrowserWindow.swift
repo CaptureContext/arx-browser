@@ -654,6 +654,9 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 			// dialog, which its unattended hook cancels.
 			$0.passkeySheets = engine.passkeySheets
 
+			// Each profile's Autofill and Passkeys choices (DEV-1492).
+			$0.signInRoutes = engine.signInRoutes
+
 			// HTTP sign-in (#8); a headless run never listens, and its engine cancels every challenge.
 			$0.pageSignIns = engine.pageSignIns
 

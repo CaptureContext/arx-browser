@@ -1,9 +1,7 @@
-import BrowserEngineClient
 import DiagnosticsClient
 import _ComposableArchitecture
 
-/// Settings › Privacy (DEV-887): where websites' passkey requests go (DEV-1488), the crash reports
-/// kept on this Mac, and Report a Problem….
+/// Settings › Privacy (DEV-887): the crash reports kept on this Mac, and Report a Problem….
 /// Collecting at launch keeps new crash reports; Arx never sends them anywhere.
 @Reducer
 public struct SettingsPrivacy {
@@ -11,10 +9,6 @@ public struct SettingsPrivacy {
 	public struct State: Equatable {
 		/// Share crash reports and the reports kept; `nil` until read.
 		public var diagnostics: DiagnosticsClient.Status?
-
-		/// Settings › Privacy › Passkeys (DEV-1488).
-		@Shared(.passkeySource)
-		public var passkeySource: PasskeySource
 
 		public init(diagnostics: DiagnosticsClient.Status? = nil) {
 			self.diagnostics = diagnostics
@@ -39,9 +33,6 @@ public struct SettingsPrivacy {
 
 			/// Settings › Privacy › Report a Problem….
 			case reportProblem
-
-			/// Settings › Privacy › Passkeys › Use passkeys from.
-			case passkeySource(PasskeySource)
 		}
 
 		@CasePathable
@@ -61,9 +52,6 @@ public struct SettingsPrivacy {
 
 	@Dependency(\.diagnostics)
 	private var diagnostics
-
-	@Dependency(\.passkeySheets)
-	private var passkeySheets
 
 	public init() {}
 
@@ -97,13 +85,6 @@ public struct SettingsPrivacy {
 
 		Pullback(\.ui.reportProblem) { _ in
 			.send(.delegate(.reportProblem))
-		}
-
-		// Requests that start afterwards follow it; AppFeature hands the saved one over at launch.
-		Pullback(\.ui.passkeySource) { state, source in
-			state.$passkeySource.withLock { $0 = source }
-			MainActor.assumeIsolated { [passkeySheets] in passkeySheets.setSource(source) }
-			return .none
 		}
 	}
 
