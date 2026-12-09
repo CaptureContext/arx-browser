@@ -94,44 +94,45 @@ internal final class PairingSheetModel {
 	}
 }
 
-/// The sheet asking for the code macOS shows in a notification: six slots typed into from the
-/// keyboard, Pair once all six are there, Cancel. A code that doesn't match clears the slots and
-/// says so here; macOS shows a new one.
+/// The sheet asking for the code macOS shows in a notification, in the page prompt family the
+/// passkey sheet belongs to (`PagePromptCard`): Arx's icon badged with a key, the title, the
+/// step's text in the secondary style, six slots typed into from the keyboard, and full-width
+/// buttons with Pair last. A code that doesn't match clears the slots and says so as the passkey
+/// sheet says an error; macOS shows a new one.
 internal struct PairingSheetView: View {
 	@Bindable
 	internal var model: PairingSheetModel
 
 	internal var body: some View {
 		PagePromptCard(
-			symbols: [],
+			symbols: ["key.fill"],
 			title: String.localized(.appUI.autofill.applePasswordsCodeTitle),
 			embedder: nil,
 			icon: {
-				Image(systemName: "key.icloud.fill")
-					.font(.system(size: 30, weight: .regular))
-					.foregroundStyle(.tint)
-					.frame(width: 56, height: 56)
+				Image(nsImage: NSApplication.shared.applicationIconImage)
+					.resizable()
 					.accessibilityHidden(true)
 			},
 			details: {
-				VStack(spacing: 12) {
-					Text(localized: .appUI.autofill.applePasswordsCodeMessage)
-						.font(.callout)
+				Text(localized: .appUI.autofill.applePasswordsCodeMessage)
+					.foregroundStyle(.secondary)
+					.fixedSize(horizontal: false, vertical: true)
+				PairingCodeField(model: model)
+					.frame(maxWidth: .infinity)
+					.padding(.top, 4)
+				if let message = model.message {
+					Label(message, systemImage: "exclamationmark.triangle.fill")
 						.foregroundStyle(.secondary)
-						.multilineTextAlignment(.center)
 						.fixedSize(horizontal: false, vertical: true)
-					PairingCodeField(model: model)
-					if let message = model.message {
-						Text(verbatim: message)
-							.font(.callout)
-							.foregroundStyle(Color(nsColor: .systemRed))
-							.multilineTextAlignment(.center)
-							.fixedSize(horizontal: false, vertical: true)
-					}
+				}
+				if model.isChecking {
+					ProgressView()
+						.controlSize(.small)
+						.frame(maxWidth: .infinity)
 				}
 			},
 			actions: {
-				AppLinkPromptButton(String.localized(.appUI.common.cancel), keyHint: .escape) {
+				AppLinkPromptButton(String.localized(.appUI.pagePrompts.cancel), keyHint: .escape) {
 					model.cancel()
 				}
 				.keyboardShortcut(.cancelAction)
@@ -146,7 +147,6 @@ internal struct PairingSheetView: View {
 				.disabled(!model.code.isComplete || model.isChecking)
 			}
 		)
-		.frame(width: 420)
 		.background(ArxModalMetrics.background)
 	}
 }
@@ -161,8 +161,10 @@ internal struct PairingCodeField: View {
 	@FocusState
 	private var isFocused: Bool
 
-	private static let side: CGFloat = 48
-	private static let spacing: CGFloat = 10
+	/// Square slots with an Arx field's fill, corners and focus ring, as the passkey sheet's PIN
+	/// field has; taller than a large field's 34 pt so a digit reads at a glance.
+	private static let side: CGFloat = 44
+	private static let spacing: CGFloat = 8
 
 	internal var body: some View {
 		HStack(spacing: Self.spacing) {
@@ -189,23 +191,16 @@ internal struct PairingCodeField: View {
 
 	private func slot(_ slot: Int) -> some View {
 		let isCurrent: Bool = isFocused && slot == model.code.current
-		let shape: RoundedRectangle = .init(cornerRadius: Self.side / 4, style: .continuous)
-		return shape
-			.fill(Color(nsColor: .controlBackgroundColor))
-			.overlay {
-				shape.strokeBorder(
-					isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(Color(nsColor: .separatorColor)),
-					lineWidth: isCurrent ? 2 : 1
-				)
-			}
+		return Color.clear
+			.frame(width: Self.side, height: Self.side)
+			.arxFieldBackground(isFocused: isCurrent)
 			.overlay {
 				if let digit = model.code.digits[slot] {
 					Text(verbatim: String(digit))
-						.font(.system(size: 22, weight: .bold, design: .monospaced))
+						.font(.system(size: 20, weight: .semibold))
 						.monospacedDigit()
 				}
 			}
-			.frame(width: Self.side, height: Self.side)
 	}
 
 	private func key(_ press: KeyPress) -> KeyPress.Result {
