@@ -292,6 +292,9 @@ struct Ask {
   gfx::RectF bounds;
   bool rtl = false;
   std::vector<Suggestion> rows;
+  // How many of `rows`, from the first, go at the very top of a list, above
+  // the passkeys: the pairing row while Arx isn't paired (Max, DEV-1487).
+  size_t first = 0;
 };
 
 class PageWatch final : public content::WebContentsObserver,
@@ -616,8 +619,10 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     ask->rtl = field->text_direction() == base::i18n::RIGHT_TO_LEFT;
     // The same field asks again as the person types: its rows stay until the
     // provider answers.
-    if (auto old = asks.find(page); old != asks.end() && old->second.field == field_id)
+    if (auto old = asks.find(page); old != asks.end() && old->second.field == field_id) {
       ask->rows = std::move(old->second.rows);
+      ask->first = old->second.first;
+    }
     const bool password = field_id.renderer_id == ask->password;
     const uint64_t request = ask->request;
     const std::string site = ask->site;
@@ -654,11 +659,12 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
 
   // The provider's rows for the page's current request. They join Chromium's
   // list for the same field, or show alone.
-  void Answer(uint64_t page, uint64_t request, std::vector<Suggestion> rows) {
+  void Answer(uint64_t page, uint64_t request, std::vector<Suggestion> rows, size_t first) {
     auto found = asks.find(page);
     if (found == asks.end() || found->second.request != request) return;
     Ask& ask = found->second;
     ask.rows = std::move(rows);
+    ask.first = std::min(first, ask.rows.size());
     auto session = sessions.find(page);
     if (session != sessions.end()) {
       // Another field's list stays as it is.
@@ -934,16 +940,19 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
   // passkeys at its top: above Chromium's saved passwords, its text typed
   // before and every other row of its own (Max, DEV-1487). A passkey stays
   // first, as Chromium and Safari list it: it's the sign-in the page asked for.
+  // Rows the provider marked first (the pairing row) go above the passkeys.
   std::vector<Suggestion> Merged(uint64_t page, const autofill::FieldGlobalId& field,
                                  std::vector<Suggestion> suggestions) const {
     suggestions = WithoutProviderRows(std::move(suggestions));
     auto found = asks.find(page);
     if (found == asks.end() || found->second.field != field || found->second.rows.empty())
       return suggestions;
-    size_t at = 0;
+    const auto& all = found->second.rows;
+    const size_t first = std::min(found->second.first, all.size());
+    suggestions.insert(suggestions.begin(), all.begin(), all.begin() + first);
+    size_t at = first;
     while (at < suggestions.size() && KindOf(suggestions[at]) == Kind::kPasskey) ++at;
-    const auto& rows = found->second.rows;
-    suggestions.insert(suggestions.begin() + at, rows.begin(), rows.end());
+    suggestions.insert(suggestions.begin() + at, all.begin() + first, all.end());
     return suggestions;
   }
 
@@ -1342,7 +1351,8 @@ void ArxEngineSetSignInProvider(arx::SignInProviderHandler handler, void* contex
 }
 
 // The provider's rows for a request, as a JSON array of {"id","title",
-// "subtitle"?}: account names, or one row to pair. Again for the same request
+// "subtitle"?,"first"?}: account names, or one row to pair. Rows with "first"
+// true, leading the array, go at the very top of a list, above the passkeys. Again for the same request
 // replaces them; an empty array takes them away. False for a request that's
 // no longer current or malformed rows.
 extern "C" __attribute__((visibility("default")))
@@ -1357,6 +1367,8 @@ bool ArxEngineAnswerSignIn(uint64_t page, uint64_t request, const uint8_t* json,
       std::string_view(reinterpret_cast<const char*>(json), size), base::JSON_PARSE_RFC);
   if (!parsed || !parsed->is_list()) return false;
   std::vector<autofill::Suggestion> rows;
+  // Rows marked "first" lead the answer and go at the very top of a list.
+  size_t first = 0;
   for (const auto& item : parsed->GetList()) {
     if (rows.size() >= arx::kMaximumItems) break;
     const auto* dict = item.GetIfDict();
@@ -1372,9 +1384,10 @@ bool ArxEngineAnswerSignIn(uint64_t page, uint64_t request, const uint8_t* json,
                                              base::NumberToString(*id));
     if (const std::string* subtitle = dict->FindString("subtitle"); subtitle && !subtitle->empty())
       row.labels = {{autofill::Suggestion::Text(base::UTF8ToUTF16(*subtitle))}};
+    if (dict->FindBool("first").value_or(false) && first == rows.size()) ++first;
     rows.push_back(std::move(row));
   }
-  embedder.Answer(page, request, std::move(rows));
+  embedder.Answer(page, request, std::move(rows), first);
   return true;
 }
 

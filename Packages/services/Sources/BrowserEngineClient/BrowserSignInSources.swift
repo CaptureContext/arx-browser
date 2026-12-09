@@ -13,8 +13,9 @@ public enum AutofillSource: String, CaseIterable, Codable, Equatable, Sendable {
 	/// Passkeys and the profile's saved passwords together. When an extension has taken over the
 	/// profile's passwords (Apple's iCloud Passwords, once paired), sign-in fields are left to it.
 	///
-	/// In experiment builds (DEV-1487) Auto also offers Apple Passwords logins once Arx is paired
-	/// with the Passwords helper, and the saved passwords go below every other row.
+	/// In experiment builds (DEV-1487) Auto also offers Apple Passwords: the row to pair at the top
+	/// of the list until Arx is paired with the Passwords helper, then its logins below the
+	/// passkeys, and the saved passwords go below every other row.
 	case auto
 
 	/// Only the passwords saved in the profile.
@@ -53,13 +54,12 @@ public enum AutofillSource: String, CaseIterable, Codable, Equatable, Sendable {
 	}
 
 	#if APPLE_PASSWORDS_EXPERIMENT
-	/// Whether the app's own Apple Passwords rows show in the field (DEV-1487): always with Apple
-	/// Passwords chosen, and with Auto once Arx is paired with the helper, which only a profile
-	/// that chose Apple Passwords offers to do.
-	public func offersApplePasswords(paired: Bool) -> Bool {
+	/// Whether the app's own Apple Passwords rows show in the field (DEV-1487): its accounts once
+	/// Arx is paired with the helper, and the row to pair until then, at the top of the list. Max:
+	/// Auto offers to pair too, in experiment builds.
+	public var offersApplePasswords: Bool {
 		switch self {
-		case .applePasswords: true
-		case .auto: paired
+		case .applePasswords, .auto: true
 		case .chromium, .iCloudPasswords, .passkeys: false
 		}
 	}

@@ -140,6 +140,11 @@ class EngineOverlayTests(unittest.TestCase):
         self.assertIn("SignInFields(contents, frame, field.renderer_id).has_value()", provider_only)
         merged = native[native.index("  std::vector<Suggestion> Merged(uint64_t page,"):native.index("  void ShowOwn(uint64_t page) {")]
         self.assertIn("while (at < suggestions.size() && KindOf(suggestions[at]) == Kind::kPasskey) ++at;", merged)
+        # Rows the provider marks first (the pairing row, Auto included) go above the passkeys.
+        self.assertLess(merged.index("suggestions.insert(suggestions.begin(), all.begin(), all.begin() + first);"),
+                        merged.index("KindOf(suggestions[at]) == Kind::kPasskey"))
+        answer = native[native.index("bool ArxEngineAnswerSignIn("):native.index("bool ArxEngineFillSignIn(")]
+        self.assertIn('dict->FindBool("first").value_or(false) && first == rows.size()', answer)
         self.assertNotIn("Kind::kManagePasswords", merged)
         # The provider's own list is never Chromium's to update or report.
         update = native[native.index("  bool Update(content::WebContents* contents,"):native.index("  void Hide(content::WebContents* contents,")]

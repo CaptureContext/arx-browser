@@ -366,7 +366,7 @@ extension ChromiumBrowserEngine {
 			return runtime.answerSignIn(
 				page,
 				request: request,
-				rows: rows.map { ChromiumSignInRow(id: $0.id, title: $0.title, subtitle: $0.subtitle) }
+				rows: rows.map { ChromiumSignInRow(id: $0.id, title: $0.title, subtitle: $0.subtitle, first: $0.isFirst) }
 			)
 		}
 		client.fillSignIn = { [self] id, request, username, password in

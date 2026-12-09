@@ -44,10 +44,10 @@ internal struct ChromiumSignInProviderTests {
 
 	@Test
 	internal func rowsEncodeAsTheEngineReadsThem() throws {
-		let rows = [ChromiumSignInRow(id: 2, title: "ada@example.com", subtitle: "Apple Passwords"), ChromiumSignInRow(id: 0, title: "Pair")]
+		let rows = [ChromiumSignInRow(id: 0, title: "Pair", first: true), ChromiumSignInRow(id: 2, title: "ada@example.com", subtitle: "Apple Passwords")]
 		let encoder = JSONEncoder()
 		encoder.outputFormatting = .sortedKeys
 		let json = String(decoding: try encoder.encode(rows), as: UTF8.self)
-		#expect(json == #"[{"id":2,"subtitle":"Apple Passwords","title":"ada@example.com"},{"id":0,"title":"Pair"}]"#)
+		#expect(json == #"[{"first":true,"id":0,"title":"Pair"},{"id":2,"subtitle":"Apple Passwords","title":"ada@example.com"}]"#)
 	}
 }

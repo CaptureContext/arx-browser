@@ -182,12 +182,14 @@ internal final class ApplePasswordsAutofill {
 		source: AutofillSource,
 		typed: String
 	) async -> [BrowserSignInRow] {
-		let offersPairing: Bool = source.offersApplePasswords(paired: false) && typed.trimmingCharacters(in: .whitespaces).isEmpty
+		let offersPairing: Bool = source.offersApplePasswords && typed.trimmingCharacters(in: .whitespaces).isEmpty
 		let pairing: [(UInt32, Choice, BrowserSignInRow)] = offersPairing
 			? [(Self.pairID, .pair, BrowserSignInRow(
 				id: Self.pairID,
 				title: String.localized(.appUI.autofill.applePasswordsPair),
-				subtitle: String.localized(.appUI.autofill.applePasswordsPairDetail)
+				subtitle: String.localized(.appUI.autofill.applePasswordsPairDetail),
+				// Above the passkeys and everything else (Max).
+				isFirst: true
 			))]
 			: []
 
@@ -403,7 +405,7 @@ internal final class ApplePasswordsAutofill {
 			return nil
 		}
 		let source: AutofillSource = SignInSettings.saved.autofill(for: tab.profileID)
-		guard source.offersApplePasswords(paired: true) else {
+		guard source.offersApplePasswords else {
 			applePasswordsLog.notice("source: profile has \(source.rawValue, privacy: .public)")
 			return nil
 		}

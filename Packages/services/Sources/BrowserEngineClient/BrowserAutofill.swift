@@ -116,14 +116,20 @@ public struct BrowserSignInRow: Equatable, Sendable {
 	public var title: String
 	public var subtitle: String?
 
+	/// At the very top of the list, above the passkeys: the pairing row while Arx isn't paired.
+	/// Such rows lead the answer.
+	public var isFirst: Bool
+
 	public init(
 		id: UInt32,
 		title: String,
-		subtitle: String? = nil
+		subtitle: String? = nil,
+		isFirst: Bool = false
 	) {
 		self.id = id
 		self.title = title
 		self.subtitle = subtitle
+		self.isFirst = isFirst
 	}
 }
 
