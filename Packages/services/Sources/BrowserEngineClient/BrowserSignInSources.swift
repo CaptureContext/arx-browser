@@ -87,6 +87,10 @@ public struct BrowserSignInSuggestions: OptionSet, Hashable, Sendable {
 	/// suggestions, typed text included, stay out of sign-in fields, though the engine still
 	/// records what's typed.
 	public static let providerOnly = Self(rawValue: 1 << 3)
+
+	/// A sign-in field's list opens on its sources, one row each; choosing one shows its rows, and
+	/// nothing fills until one of those is chosen (DEV-1487, "Always ask").
+	public static let sourcesFirst = Self(rawValue: 1 << 4)
 }
 
 /// One profile's sign-in route, as the engine takes it.

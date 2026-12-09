@@ -92,7 +92,7 @@ extension ChromiumBrowserEngine {
 				isRightToLeft: native.isRightToLeft,
 				selected: native.selected,
 				items: native.items.map { item in
-					.init(id: item.index, kind: autofillKind(item.kind), title: item.title, subtitle: item.subtitle)
+					.init(id: item.index, kind: autofillKind(item), title: item.title, subtitle: item.subtitle)
 				}
 			))
 		case let .hidden(_, session, open, reason):
@@ -100,8 +100,8 @@ extension ChromiumBrowserEngine {
 		}
 	}
 
-	private static func autofillKind(_ kind: ChromiumAutofillItem.Kind) -> BrowserAutofillItem.Kind {
-		switch kind {
+	internal static func autofillKind(_ item: ChromiumAutofillItem) -> BrowserAutofillItem.Kind {
+		switch item.kind {
 		case .password: .password
 		case .passkey: .passkey
 		case .address: .address
@@ -113,6 +113,18 @@ extension ChromiumBrowserEngine {
 		case .manageAddresses: .manage(.addresses)
 		case .manageCards: .manage(.cards)
 		case .applePassword: .applePassword
+		case .source: .source(autofillSource(item.source), count: item.count ?? 0)
+		case .back: .back(autofillSource(item.source))
+		}
+	}
+
+	private static func autofillSource(_ source: ChromiumAutofillItem.Source?) -> BrowserAutofillSource {
+		switch source {
+		case .applePasswords: .applePasswords
+		case .passkeys: .passkeys
+		case .saved, nil: .saved
+		case .typed: .typed
+		case .listed: .listed
 		}
 	}
 

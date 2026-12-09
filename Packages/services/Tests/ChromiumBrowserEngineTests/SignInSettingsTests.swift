@@ -86,7 +86,7 @@ internal struct SignInSettingsTests {
 
 	@Test
 	internal func theEngineGetsTheSameFlags() {
-		let all: [BrowserSignInSuggestions] = [[], [.passwords], [.passkeys], [.passwords, .passkeys, .passwordsLast], [.providerOnly]]
+		let all: [BrowserSignInSuggestions] = [[], [.passwords], [.passkeys], [.passwords, .passkeys, .passwordsLast], [.providerOnly], [.sourcesFirst]]
 		for suggestions in all {
 			#expect(ChromiumBrowserEngine.suggestions(suggestions).rawValue == suggestions.rawValue)
 		}

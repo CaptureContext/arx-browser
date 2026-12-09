@@ -124,6 +124,30 @@ class EngineOverlayTests(unittest.TestCase):
         self.assertIn("WithoutProviderRows(found->second.suggestions)", suggestions)
         self.assertNotIn("return found->second.suggestions;", suggestions)
 
+    def test_a_sign_in_list_grouped_by_source_opens_on_its_sources_and_drills_in(self):
+        # DEV-1487, "Always ask": the route's kSourcesFirst groups a sign-in field's list by
+        # source. It opens on one row per source; a source shows its rows behind a row back, and
+        # nothing fills until one of those is picked.
+        native = (PACKAGE / "Native/autofill_bridge.mm").read_text()
+        header = (PACKAGE / "Native/sign_in_sources.h").read_text()
+        self.assertIn("kSourcesFirst = 1u << 4,", header)
+        self.assertIn("arx::kSourcesFirst", native)
+        rows = native[native.index("static std::vector<int> Rows(const Showing& session)"):native.index("static bool Visible(")]
+        self.assertIn("rows.push_back(kBackRow);", rows)
+        self.assertIn("rows.push_back(kSourceRowBase + static_cast<int>(source));", rows)
+        accept = native[native.index("  bool Accept(uint64_t page"):native.index("  void Select(uint64_t page")]
+        # A source or back row navigates before anything can fill.
+        self.assertLess(accept.index("Navigate(page, static_cast<int>(index));"),
+                        accept.index("const Suggestion& suggestion = session.suggestions[index];"))
+        key = native[native.index("  bool Key(uint64_t page"):native.index("  void Notify(uint64_t page")]
+        for code in ("case ui::VKEY_RIGHT:", "case ui::VKEY_LEFT:", "Navigate(page, kBackRow);"):
+            self.assertIn(code, key)
+        # Escape goes back from a source before it closes the list.
+        escape = key[key.index("case ui::VKEY_ESCAPE:"):]
+        self.assertLess(escape.index("Navigate(page, kBackRow);"), escape.index("Dismiss(page, token)"))
+        notify = native[native.index("  void Notify(uint64_t page"):native.index("  void Post(uint64_t page")]
+        self.assertIn('item.Set("kind", row == kBackRow ? "back" : "source");', notify)
+
     def test_apple_passwords_sign_in_fields_show_only_the_providers_rows_and_auto_puts_them_first(self):
         # DEV-1487, Max's decision: with Apple Passwords chosen, a sign-in field shows only the
         # provider's rows; with Auto, they come right below the passkeys, above Chromium's own rows

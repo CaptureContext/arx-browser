@@ -49,6 +49,30 @@ internal struct ChromiumAutofillTests {
 	}
 
 	@Test
+	internal func sourceAndBackRowsDecode() throws {
+		// DEV-1487: a list grouped by source sends its sources and the row back with indices past
+		// any native one.
+		let body = Data("""
+		{"state":"shown","product":"password","x":0,"y":0,"width":200,"height":24,"selected":65536,"grouped":true,
+		 "items":[{"index":65536,"kind":"source","title":"","source":"applePasswords","count":2},
+		          {"index":65791,"kind":"back","title":"","source":"saved","count":1},
+		          {"index":3,"kind":"managePasswords","title":"Manage passwords…"}]}
+		""".utf8)
+
+		let event = try #require(ChromiumAutofill.event(page: 1, session: 2, body: body))
+		guard case let .shown(suggestions) = event else {
+			Issue.record("expected shown")
+			return
+		}
+		#expect(suggestions.items.map(\.kind) == [.source, .back, .managePasswords])
+		#expect(suggestions.items[0].source == .applePasswords)
+		#expect(suggestions.items[0].count == 2)
+		#expect(suggestions.items[1].source == .saved)
+		#expect(suggestions.items[2].source == nil)
+		#expect(suggestions.selected == 65_536)
+	}
+
+	@Test
 	internal func aSelectionOutsideTheItemsIsNone() throws {
 		let body = Data("""
 		{"state":"shown","product":"card","x":0,"y":0,"width":1,"height":1,"selected":5,

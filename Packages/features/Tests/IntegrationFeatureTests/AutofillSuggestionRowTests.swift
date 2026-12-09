@@ -73,4 +73,28 @@ internal struct AutofillSuggestionRowTests {
 		#expect(managed.height > one.height + AutofillSuggestionRow.height(.init(manage)))
 		#expect(managed.width == 420)
 	}
+
+	/// DEV-1487, a list grouped by source: a source row names the source, says how many rows it opens
+	/// to and shows a chevron; the row back names the source it leaves.
+	@Test
+	internal func sourceRowsNameTheirSourceAndOpen() {
+		let source = AutofillRowContent(.init(id: 65_536, kind: .source(.applePasswords, count: 3), title: ""))
+		#expect(source.title == String.localized(.appUI.autofill.sourceApplePasswords))
+		#expect(source.subtitle == String.localized(.appUI.autofill.sourceCount(3)))
+		#expect(source.symbol == "key.icloud.fill")
+		#expect(source.opens)
+
+		let saved = AutofillRowContent(.init(id: 65_538, kind: .source(.saved, count: 1), title: ""))
+		#expect(saved.title == String.localized(.appUI.autofill.sourceSaved))
+		#expect(saved.symbol == "key.fill")
+
+		let back = AutofillRowContent(.init(id: 65_791, kind: .back(.passkeys), title: ""))
+		#expect(back.title == String.localized(.appUI.autofill.sourcePasskeys))
+		#expect(back.subtitle == String.localized(.appUI.autofill.sourcesBack))
+		#expect(back.symbol == "chevron.left")
+		#expect(!back.opens)
+
+		let account = AutofillRowContent(.init(id: 0, kind: .password, title: "kim"))
+		#expect(!account.opens)
+	}
 }

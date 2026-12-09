@@ -2,6 +2,8 @@
 
 #import <LocalAuthentication/LocalAuthentication.h>
 
+#include <algorithm>
+
 #include <cstring>
 #include <map>
 #include <memory>
@@ -168,6 +170,39 @@ const char* KindName(Kind kind) {
   return "none";
 }
 
+// DEV-1487: where a sign-in row comes from. A list grouped by source
+// (kSourcesFirst) opens on one row per source; picking one shows its rows.
+enum class Source { kNone = -1, kApplePasswords, kPasskeys, kSaved, kTyped, kListed };
+constexpr int kSourceCount = 5;
+
+Source SourceOf(Kind kind) {
+  switch (kind) {
+    case Kind::kApplePassword: return Source::kApplePasswords;
+    case Kind::kPasskey: return Source::kPasskeys;
+    case Kind::kPassword: return Source::kSaved;
+    case Kind::kText: return Source::kTyped;
+    case Kind::kListed: return Source::kListed;
+    default: return Source::kNone;
+  }
+}
+
+const char* SourceName(Source source) {
+  switch (source) {
+    case Source::kApplePasswords: return "applePasswords";
+    case Source::kPasskeys: return "passkeys";
+    case Source::kSaved: return "saved";
+    case Source::kTyped: return "typed";
+    case Source::kListed: return "listed";
+    case Source::kNone: return "none";
+  }
+  return "none";
+}
+
+// Rows the engine adds to a grouped list, with indices past any native one: a
+// source, and the row back to the sources.
+constexpr int kSourceRowBase = 1 << 16;
+constexpr int kBackRow = kSourceRowBase + 0xFF;
+
 // Why a list went away, for the app's diagnostics (DEV-1487).
 const char* ReasonName(SuggestionHidingReason reason) {
   switch (reason) {
@@ -250,6 +285,10 @@ struct Showing {
   // DEV-1487: the sign-in provider's rows alone, for a field Chromium has
   // nothing for. No delegate hears of it.
   bool own = false;
+  // DEV-1487: a sign-in list grouped by source, and the source it shows, or
+  // kNone for the sources themselves.
+  bool grouped = false;
+  Source level = Source::kNone;
   content::WeakDocumentPtr document;
   content::GlobalRenderFrameHostId keys_frame;
   content::RenderWidgetHost::KeyPressEventCallback keys;
@@ -429,6 +468,9 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     session.bounds = args.element_bounds;
     session.rtl = args.text_direction == base::i18n::RIGHT_TO_LEFT;
     session.document = frame->GetWeakDocumentPtr();
+    session.grouped = Grouped(contents, frame, args.field_id);
+    session.level = Source::kNone;
+    session.selected = -1;
     const autofill::FieldGlobalId expected = delegate->GetQueriedFieldId();
     // Like Chrome's popup, after the current task: the delegate finishes
     // asking first, and a newer query for another field wins.
@@ -497,13 +539,17 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
   // The app answers.
   bool Accept(uint64_t page, uint64_t id, uint32_t index) {
     auto found = sessions.find(page);
-    if (found == sessions.end() || found->second.token != id ||
-        index >= found->second.suggestions.size())
-      return false;
+    if (found == sessions.end() || found->second.token != id) return false;
     auto& session = found->second;
-    if (!Exported(session.suggestions, index)) return false;
+    if (!Visible(session, static_cast<int>(index))) return false;
     // Too early: ignored, and the list stays.
     if (base::TimeTicks::Now() - session.shown_at < kIgnoreEarlyAccepts) return true;
+    // DEV-1487: a source shows its rows, and back shows the sources again.
+    // Nothing fills until a row of a source is picked.
+    if (static_cast<int>(index) >= kSourceRowBase) {
+      Navigate(page, static_cast<int>(index));
+      return true;
+    }
     const Suggestion& suggestion = session.suggestions[index];
     const Kind kind = KindOf(suggestion);
     // DEV-1487: the provider's row goes back to the app, never to Chromium.
@@ -570,8 +616,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
   void Select(uint64_t page, uint64_t id, int32_t index) {
     auto found = sessions.find(page);
     if (found == sessions.end() || found->second.token != id) return;
-    const auto& suggestions = found->second.suggestions;
-    if (index < 0 || !Exported(suggestions, static_cast<size_t>(index))) index = -1;
+    if (index < 0 || !Visible(found->second, index)) index = -1;
     found->second.selected = index;
   }
 
@@ -801,14 +846,65 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     return KindOf(suggestion) != Kind::kNone && suggestion.IsAcceptable();
   }
 
-  // Selectable and among the first kMaximumItems the app was sent: the arrow
-  // keys, a selection and an accept reach only what the app can show.
-  static bool Exported(const std::vector<Suggestion>& suggestions, size_t index) {
-    if (index >= suggestions.size() || !Selectable(suggestions[index])) return false;
-    size_t before = 0;
-    for (size_t i = 0; i < index; ++i)
-      if (Selectable(suggestions[i])) ++before;
-    return before < kMaximumItems;
+  // The rows the app is sent, in order, by index: native suggestions, and in a
+  // grouped list the rows for its sources and the row back (DEV-1487).
+  static std::vector<int> Rows(const Showing& session) {
+    std::vector<int> rows;
+    const auto& suggestions = session.suggestions;
+    if (!session.grouped) {
+      for (size_t index = 0; index < suggestions.size() && rows.size() < kMaximumItems; ++index)
+        if (Selectable(suggestions[index])) rows.push_back(static_cast<int>(index));
+      return rows;
+    }
+    if (session.level != Source::kNone) {
+      rows.push_back(kBackRow);
+      for (size_t index = 0; index < suggestions.size() && rows.size() < kMaximumItems; ++index)
+        if (Selectable(suggestions[index]) && SourceOf(KindOf(suggestions[index])) == session.level)
+          rows.push_back(static_cast<int>(index));
+      return rows;
+    }
+    // The sources in the order their first rows come, then the rows that
+    // belong to none (Undo, Manage).
+    bool listed[kSourceCount] = {};
+    for (const auto& suggestion : suggestions) {
+      if (!Selectable(suggestion)) continue;
+      const Source source = SourceOf(KindOf(suggestion));
+      if (source == Source::kNone || listed[static_cast<int>(source)]) continue;
+      listed[static_cast<int>(source)] = true;
+      rows.push_back(kSourceRowBase + static_cast<int>(source));
+    }
+    for (size_t index = 0; index < suggestions.size() && rows.size() < kMaximumItems; ++index)
+      if (Selectable(suggestions[index]) && SourceOf(KindOf(suggestions[index])) == Source::kNone)
+        rows.push_back(static_cast<int>(index));
+    return rows;
+  }
+
+  static bool Visible(const Showing& session, int index) {
+    const auto rows = Rows(session);
+    return std::find(rows.begin(), rows.end(), index) != rows.end();
+  }
+
+  static size_t CountOf(const Showing& session, Source source) {
+    return std::count_if(session.suggestions.begin(), session.suggestions.end(),
+        [source](const Suggestion& s) { return Selectable(s) && SourceOf(KindOf(s)) == source; });
+  }
+
+  // Into a source's rows, or back to the sources with the one left selected.
+  void Navigate(uint64_t page, int row) {
+    auto found = sessions.find(page);
+    if (found == sessions.end() || !found->second.grouped) return;
+    auto& session = found->second;
+    if (row == kBackRow) {
+      const Source left = session.level;
+      session.level = Source::kNone;
+      session.selected = kSourceRowBase + static_cast<int>(left);
+    } else {
+      session.level = static_cast<Source>(row - kSourceRowBase);
+      const auto rows = Rows(session);
+      // The first row of the source, past the row back.
+      session.selected = rows.size() > 1 ? rows[1] : -1;
+    }
+    Notify(page);
   }
 
   // `chrome.privacy.services.passwordSavingEnabled` set to false by an
@@ -931,6 +1027,16 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     return SignInFields(contents, frame, field.renderer_id).has_value();
   }
 
+  // DEV-1487: a sign-in field of a profile whose choice groups the list by
+  // source ("Always ask").
+  static bool Grouped(content::WebContents* contents, content::RenderFrameHost* frame,
+                      const autofill::FieldGlobalId& field) {
+    if (!frame ||
+        !(arx::SignInRouteFor(contents->GetBrowserContext()).suggestions & arx::kSourcesFirst))
+      return false;
+    return SignInFields(contents, frame, field.renderer_id).has_value();
+  }
+
   static std::vector<Suggestion> WithoutProviderRows(std::vector<Suggestion> suggestions) {
     std::erase_if(suggestions, [](const Suggestion& s) { return ProviderRow(s).has_value(); });
     return suggestions;
@@ -976,6 +1082,9 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     session.document = ask.document;
     session.shown = true;
     session.own = true;
+    session.grouped = Grouped(contents, frame, ask.field);
+    session.level = Source::kNone;
+    session.selected = -1;
     session.keys_frame = frame->GetGlobalId();
     session.keys = base::BindRepeating(
         [](uint64_t page, uint32_t id, const input::NativeWebKeyboardEvent& event) {
@@ -1059,17 +1168,30 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     switch (event.windows_key_code) {
       case ui::VKEY_DOWN:
       case ui::VKEY_UP: {
-        const int count = static_cast<int>(session.suggestions.size());
+        const auto rows = Rows(session);
+        if (rows.empty()) return true;
+        const int count = static_cast<int>(rows.size());
         const int step = event.windows_key_code == ui::VKEY_DOWN ? 1 : -1;
-        int index = session.selected;
-        for (int tries = 0; tries < count; ++tries) {
-          index = index < 0 ? (step > 0 ? 0 : count - 1) : (index + step + count) % count;
-          if (Exported(session.suggestions, static_cast<size_t>(index))) break;
-        }
-        session.selected = index;
+        const auto at = std::find(rows.begin(), rows.end(), session.selected);
+        const int position = at == rows.end()
+            ? (step > 0 ? 0 : count - 1)
+            : (static_cast<int>(at - rows.begin()) + step + count) % count;
+        session.selected = rows[position];
         Notify(page);
         return true;
       }
+      // DEV-1487, a list grouped by source: Right opens the selected source,
+      // Left goes back to the sources. Otherwise they move the caret.
+      case ui::VKEY_RIGHT:
+        if (!session.grouped || session.selected < kSourceRowBase || session.selected == kBackRow)
+          return false;
+        Navigate(page, session.selected);
+        return true;
+      case ui::VKEY_LEFT:
+        if (!session.grouped || session.level == Source::kNone || session.selected < 0)
+          return false;
+        Navigate(page, kBackRow);
+        return true;
       case ui::VKEY_RETURN: {
         if (session.selected < 0) return false;
         // Never inside Chromium's key handling.
@@ -1080,6 +1202,11 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
         return true;
       }
       case ui::VKEY_ESCAPE:
+        // Inside a source, Escape goes back to the sources first.
+        if (session.grouped && session.level != Source::kNone) {
+          Navigate(page, kBackRow);
+          return true;
+        }
         base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(FROM_HERE, base::BindOnce(
             [](uint64_t page, uint64_t token) { Self().Dismiss(page, token); }, page,
             session.token));
@@ -1122,11 +1249,25 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
       session.token = next_token++;
       session.shown_at = base::TimeTicks::Now();
     }
+    // A source whose rows went with an update shows the sources again.
+    if (session.grouped && session.level != Source::kNone && CountOf(session, session.level) == 0)
+      session.level = Source::kNone;
+    if (session.selected >= 0 && !Visible(session, session.selected)) session.selected = -1;
     base::ListValue items;
-    for (size_t index = 0; index < session.suggestions.size() && items.size() < kMaximumItems;
-         ++index) {
+    for (const int row : Rows(session)) {
+      if (row >= kSourceRowBase) {
+        const Source source = row == kBackRow ? session.level : static_cast<Source>(row - kSourceRowBase);
+        base::DictValue item;
+        item.Set("index", row);
+        item.Set("kind", row == kBackRow ? "back" : "source");
+        item.Set("title", "");
+        item.Set("source", SourceName(source));
+        item.Set("count", static_cast<int>(CountOf(session, source)));
+        items.Append(std::move(item));
+        continue;
+      }
+      const size_t index = static_cast<size_t>(row);
       const Suggestion& suggestion = session.suggestions[index];
-      if (!Selectable(suggestion)) continue;
       const Kind kind = KindOf(suggestion);
       base::DictValue item;
       item.Set("index", static_cast<int>(index));
@@ -1155,6 +1296,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     body.Set("height", session.bounds.height());
     body.Set("rtl", session.rtl);
     body.Set("selected", session.selected);
+    body.Set("grouped", session.grouped);
     body.Set("items", std::move(items));
     told[page] = session.token;
     Post(page, session.token, std::move(body));

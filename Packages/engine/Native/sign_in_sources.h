@@ -18,6 +18,9 @@ enum SignInSuggestions : uint32_t {
   // Chromium's own suggestions, typed text included, stay out (and Chromium
   // keeps recording typed text as before).
   kProviderOnly = 1u << 3,
+  // DEV-1487: a sign-in field's list opens on its sources, one row each, and
+  // picking one shows its rows ("Always ask").
+  kSourcesFirst = 1u << 4,
 };
 
 // One profile's route for sign-ins: where passkey requests go and what the
