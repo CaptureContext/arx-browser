@@ -89,7 +89,7 @@ std::optional<std::string> Reason(const char* text) {
 
 // What the app may show for a suggestion. Anything else is left out.
 enum class Kind {
-  kNone, kPassword, kPasskey, kAddress, kCard, kText, kUndo,
+  kNone, kPassword, kPasskey, kAddress, kCard, kText, kListed, kUndo,
   kManagePasswords, kManageAddresses, kManageCards,
   // DEV-1487 (the Apple Passwords experiment): an account the app's sign-in
   // provider offered, or its row to pair. Chromium never sees these rows.
@@ -114,8 +114,10 @@ Kind KindOf(SuggestionType type) {
     case SuggestionType::kCreditCardEntry:
       return Kind::kCard;
     case SuggestionType::kAutocompleteEntry:
-    case SuggestionType::kDatalistEntry:
       return Kind::kText;
+    // The page's own list (<datalist>), which the app names apart from what was typed before.
+    case SuggestionType::kDatalistEntry:
+      return Kind::kListed;
     case SuggestionType::kUndo:
       return Kind::kUndo;
     case SuggestionType::kAllSavedPasswordsEntry:
@@ -155,6 +157,7 @@ const char* KindName(Kind kind) {
     case Kind::kAddress: return "address";
     case Kind::kCard: return "card";
     case Kind::kText: return "text";
+    case Kind::kListed: return "listed";
     case Kind::kUndo: return "undo";
     case Kind::kManagePasswords: return "managePasswords";
     case Kind::kManageAddresses: return "manageAddresses";

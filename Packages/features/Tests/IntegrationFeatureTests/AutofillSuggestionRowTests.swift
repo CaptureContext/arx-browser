@@ -5,36 +5,54 @@ import CoreGraphics
 import Testing
 
 /// The autofill list draws every kind as the passkey row: a symbol, the title and a second line
-/// naming where the suggestion comes from.
+/// naming its type and where it comes from, as Chromium writes "Passkey • Apple Passwords".
 @MainActor
 @Suite
 internal struct AutofillSuggestionRowTests {
+	private static let arx: String = .localized(.appUI.autofill.arxSource)
+
 	@Test
-	internal func aSavedPasswordNamesWhereItsSaved() {
+	internal func aSavedPasswordSaysItsAPasswordFromArxOrItsSite() {
 		let row = AutofillRowContent(.init(id: 1, kind: .password, title: "kim@example.com"))
 		#expect(row.symbol == "key.fill")
 		#expect(row.title == "kim@example.com")
-		#expect(row.subtitle == String.localized(.appUI.autofill.savedInArx))
+		#expect(row.subtitle == String.localized(.appUI.autofill.rowPassword(Self.arx)))
 
 		let blank = AutofillRowContent(.init(id: 1, kind: .password, title: "kim", subtitle: "  "))
-		#expect(blank.subtitle == String.localized(.appUI.autofill.savedInArx))
+		#expect(blank.subtitle == String.localized(.appUI.autofill.rowPassword(Self.arx)))
+
+		let site = AutofillRowContent(.init(id: 1, kind: .password, title: "kim", subtitle: "accounts.example.com"))
+		#expect(site.subtitle == String.localized(.appUI.autofill.rowPassword("accounts.example.com")))
 	}
 
 	@Test
-	internal func aSecondLineFromTheEngineStays() {
-		let password = AutofillRowContent(.init(id: 1, kind: .password, title: "kim", subtitle: "accounts.example.com"))
-		#expect(password.subtitle == "accounts.example.com")
-		let passkey = AutofillRowContent(.init(id: 2, kind: .passkey, title: "kim", subtitle: "iCloud Keychain"))
-		#expect(passkey == .init(symbol: "person.badge.key.fill", title: "kim", subtitle: "iCloud Keychain"))
+	internal func addressesAndCardsNameTheirTypeBeforeTheEnginesLine() {
 		let address = AutofillRowContent(.init(id: 3, kind: .address, title: "Kim Lee", subtitle: "1 Main St"))
-		#expect(address.subtitle == "1 Main St")
+		#expect(address.subtitle == String.localized(.appUI.autofill.rowAddress("1 Main St")))
+		let card = AutofillRowContent(.init(id: 4, kind: .card, title: "Visa ••••1111"))
+		#expect(card.subtitle == String.localized(.appUI.autofill.rowCard(Self.arx)))
 	}
 
 	@Test
-	internal func rowsWithNoSourceStayOnOneLine() {
-		for kind: BrowserAutofillItem.Kind in [.text, .undo, .manage(.passwords), .passkey, .card] {
-			#expect(AutofillRowContent(.init(id: 1, kind: kind, title: "a")).subtitle == nil)
-		}
+	internal func passkeyAndApplePasswordsRowsKeepTheirOwnLine() {
+		let passkey = AutofillRowContent(.init(id: 2, kind: .passkey, title: "kim", subtitle: "Passkey • Apple Passwords"))
+		#expect(passkey.symbol == "person.badge.key.fill")
+		#expect(passkey.subtitle == "Passkey • Apple Passwords")
+		let apple = AutofillRowContent(.init(
+			id: 1,
+			kind: .applePassword,
+			title: "kim",
+			subtitle: String.localized(.appUI.autofill.rowApplePasswords)
+		))
+		#expect(apple.subtitle == String.localized(.appUI.autofill.rowApplePasswords))
+	}
+
+	@Test
+	internal func everyRowButManageHasASecondLine() {
+		#expect(AutofillRowContent(.init(id: 1, kind: .text, title: "a")).subtitle == String.localized(.appUI.autofill.rowTypedBefore))
+		#expect(AutofillRowContent(.init(id: 1, kind: .listed, title: "a")).subtitle == String.localized(.appUI.autofill.rowFromThisPage))
+		#expect(AutofillRowContent(.init(id: 1, kind: .undo, title: "Undo")).subtitle == String.localized(.appUI.autofill.rowUndo))
+		#expect(AutofillRowContent(.init(id: 1, kind: .manage(.passwords), title: "Manage…")).subtitle == nil)
 	}
 
 	@Test
@@ -42,25 +60,17 @@ internal struct AutofillSuggestionRowTests {
 		let password: BrowserAutofillItem = .init(id: 1, kind: .password, title: "kim")
 		let text: BrowserAutofillItem = .init(id: 2, kind: .text, title: "kim")
 		let manage: BrowserAutofillItem = .init(id: 3, kind: .manage(.passwords), title: "Manage…")
-		let detailed = AutofillSuggestionRow.height(.init(password))
-		let plain = AutofillSuggestionRow.height(.init(text))
-		#expect(detailed > plain)
+		let row = AutofillSuggestionRow.height(.init(password))
+		#expect(AutofillSuggestionRow.height(.init(text)) == row)
+		#expect(AutofillSuggestionRow.height(.init(manage)) < row)
 
 		let one = AutofillSuggestionList.size(items: [password], fieldWidth: 100)
 		let two = AutofillSuggestionList.size(items: [password, text], fieldWidth: 100)
-		#expect(two.height - one.height == plain)
+		#expect(two.height - one.height == row)
 		#expect(one.width == 240)
 
 		let managed = AutofillSuggestionList.size(items: [password, manage], fieldWidth: 600)
-		#expect(managed.height > one.height + plain)
+		#expect(managed.height > one.height + AutofillSuggestionRow.height(.init(manage)))
 		#expect(managed.width == 420)
-	}
-}
-
-extension AutofillRowContent {
-	fileprivate init(symbol: String, title: String, subtitle: String?) {
-		self.init(.init(id: 0, kind: .text, title: title))
-		self.symbol = symbol
-		self.subtitle = subtitle
 	}
 }

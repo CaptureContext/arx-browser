@@ -18,8 +18,11 @@ public struct BrowserAutofillItem: Equatable, Identifiable, Sendable {
 		case address
 		case card
 
-		/// Something typed into this field before, or the page's own list.
+		/// Something typed into this field before.
 		case text
+
+		/// An entry of the page's own list for the field.
+		case listed
 		case undo
 		case manage(BrowserAutofillList)
 	}

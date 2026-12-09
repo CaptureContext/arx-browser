@@ -214,7 +214,7 @@ internal final class ApplePasswordsAutofill {
 				return (id, .login(login), BrowserSignInRow(
 					id: id,
 					title: login.username,
-					subtitle: String.localized(.appUI.autofill.applePasswordsSource)
+					subtitle: String.localized(.appUI.autofill.rowApplePasswords)
 				))
 			}
 

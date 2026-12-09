@@ -13,8 +13,11 @@ public struct ChromiumAutofillItem: Decodable, Equatable, Sendable {
 		case address
 		case card
 
-		/// Something typed into this field before, or the page's own list.
+		/// Something typed into this field before.
 		case text
+
+		/// An entry of the page's own list for the field (`<datalist>`).
+		case listed
 
 		/// Undoes the last fill.
 		case undo
