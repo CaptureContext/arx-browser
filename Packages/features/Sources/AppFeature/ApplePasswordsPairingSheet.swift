@@ -132,12 +132,46 @@ internal final class PairingSheetModel {
 }
 
 /// The sheet asking for the code macOS shows in a notification, laid out as Max's frames for it
-/// and Arx's quit confirmation are: one column on one content width, Arx's icon at the top left
+/// and Arx's quit confirmation are: one column on one content width, the Passwords app's icon at the top left
 /// beside the title and the step's text, the six slots across the full width, a line for a wrong
 /// code or the check in progress, then Cancel and Pair, full width, Pair last. A code that doesn't
 /// match clears the slots and says so there; macOS shows a new one.
 internal struct PairingSheetView: View {
 	internal static let width: CGFloat = 327
+	internal static let iconSide: CGFloat = 56
+	private static let iconSpacing: CGFloat = 10
+
+	/// The title's column beside the icon. Every language's title fits it on one line, which a test
+	/// measures; at larger text it wraps rather than being cut off.
+	internal static var titleWidth: CGFloat {
+		width - ArxModalMetrics.contentPadding * 2 - iconSide - iconSpacing
+	}
+
+	internal static let titleFont: NSFont = .systemFont(ofSize: 17, weight: .semibold)
+
+	/// The Passwords app, which Arx pairs with: its icon is the sheet's, read from the installed app.
+	internal static let passwordsBundleID = "com.apple.Passwords"
+
+	/// The Passwords app's icon, as macOS draws it for the installed app; nil when it can't be found.
+	@MainActor
+	internal static func passwordsIcon(workspace: NSWorkspace = .shared) -> NSImage? {
+		guard let url = workspace.urlForApplication(withBundleIdentifier: passwordsBundleID) else { return nil }
+		return workspace.icon(forFile: url.path)
+	}
+
+	/// Arx's icon with a key badge, where the Passwords app can't be found.
+	private var fallbackIcon: some View {
+		Image(nsImage: NSApplication.shared.applicationIconImage)
+			.resizable()
+			.interpolation(.high)
+			.overlay(alignment: .bottomTrailing) {
+				Image(systemName: "key.fill")
+					.font(.system(size: 11, weight: .semibold))
+					.foregroundStyle(.white)
+					.frame(width: 22, height: 22)
+					.background(.tint, in: .circle)
+			}
+	}
 
 	@Bindable
 	internal var model: PairingSheetModel
@@ -145,14 +179,20 @@ internal struct PairingSheetView: View {
 	internal var body: some View {
 		VStack(alignment: .leading, spacing: 0) {
 			HStack(alignment: .top, spacing: 10) {
-				Image(nsImage: NSApplication.shared.applicationIconImage)
-					.resizable()
-					.interpolation(.high)
-					.frame(width: 56, height: 56)
-					.accessibilityHidden(true)
+				Group {
+					if let icon = Self.passwordsIcon() {
+						Image(nsImage: icon)
+							.resizable()
+							.interpolation(.high)
+					} else {
+						fallbackIcon
+					}
+				}
+				.frame(width: Self.iconSide, height: Self.iconSide)
+				.accessibilityHidden(true)
 				VStack(alignment: .leading, spacing: 4) {
 					Text(localized: .appUI.autofill.applePasswordsCodeTitle)
-						.font(.system(size: 17, weight: .semibold))
+						.font(Font(Self.titleFont))
 						.accessibilityAddTraits(.isHeader)
 					Text(localized: .appUI.autofill.applePasswordsCodeMessage)
 						.font(.system(size: 12))
