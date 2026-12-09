@@ -111,7 +111,10 @@ internal final class ApplePasswordsAutofill {
 			applePasswordsLog.notice("ask: \(field == .password ? "password" : "username", privacy: .public) field, typed \(!(typed ?? "").isEmpty, privacy: .public)")
 			answering[tabID]?.cancel()
 			guard let source = source(for: tabID) else {
+				// Nothing of Apple Passwords for this profile (it chose Chromium, say): answer no rows,
+				// so the engine drops any it kept from before the choice changed.
 				asked[tabID] = nil
+				answer(tabID, request: request, rows: [])
 				return
 			}
 			asked[tabID] = Asked(request: request, site: site)
