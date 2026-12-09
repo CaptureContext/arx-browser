@@ -110,6 +110,20 @@ class EngineOverlayTests(unittest.TestCase):
         tell = native[native.index("  void TellHidden(uint64_t page, const char* settings, const char* reason) {"):]
         self.assertIn('body.Set("reason", reason);', tell[:tell.index("static Embedder& Self();")])
 
+    def test_the_sign_in_providers_rows_are_acceptable_and_kept_from_chromium(self):
+        # DEV-1487: the engine sends the app only acceptable rows, and Chromium's kTitle never is,
+        # so the provider's rows never reached the list, alone or merged into Chromium's.
+        native = (PACKAGE / "Native/autofill_bridge.mm").read_text()
+        answer = native[native.index("bool ArxEngineAnswerSignIn("):native.index("bool ArxEngineFillSignIn(")]
+        self.assertNotIn("SuggestionType::kTitle", answer)
+        self.assertIn("SuggestionType::kAutocompleteEntry", answer)
+        self.assertIn("Suggestion::Acceptability::kSelectableAndAcceptable", answer)
+        # Chromium reads back only its own rows.
+        suggestions = native[native.index("  base::span<const Suggestion> Suggestions(const content::WebContents* contents) const override {"):]
+        suggestions = suggestions[:suggestions.index("\n  }\n")]
+        self.assertIn("WithoutProviderRows(found->second.suggestions)", suggestions)
+        self.assertNotIn("return found->second.suggestions;", suggestions)
+
     def test_overlay_is_repeatable_and_separates_helium_identity(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

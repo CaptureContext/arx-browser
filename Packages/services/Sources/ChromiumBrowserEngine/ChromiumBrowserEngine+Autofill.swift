@@ -107,6 +107,7 @@ extension ChromiumBrowserEngine {
 		case .address: .address
 		case .card: .card
 		case .text: .text
+		case .listed: .listed
 		case .undo: .undo
 		case .managePasswords: .manage(.passwords)
 		case .manageAddresses: .manage(.addresses)

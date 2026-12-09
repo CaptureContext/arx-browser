@@ -89,7 +89,7 @@ std::optional<std::string> Reason(const char* text) {
 
 // What the app may show for a suggestion. Anything else is left out.
 enum class Kind {
-  kNone, kPassword, kPasskey, kAddress, kCard, kText, kUndo,
+  kNone, kPassword, kPasskey, kAddress, kCard, kText, kListed, kUndo,
   kManagePasswords, kManageAddresses, kManageCards,
   // DEV-1487 (the Apple Passwords experiment): an account the app's sign-in
   // provider offered, or its row to pair. Chromium never sees these rows.
@@ -114,8 +114,10 @@ Kind KindOf(SuggestionType type) {
     case SuggestionType::kCreditCardEntry:
       return Kind::kCard;
     case SuggestionType::kAutocompleteEntry:
-    case SuggestionType::kDatalistEntry:
       return Kind::kText;
+    // The page's own list (<datalist>), which the app names apart from what was typed before.
+    case SuggestionType::kDatalistEntry:
+      return Kind::kListed;
     case SuggestionType::kUndo:
       return Kind::kUndo;
     case SuggestionType::kAllSavedPasswordsEntry:
@@ -155,6 +157,7 @@ const char* KindName(Kind kind) {
     case Kind::kAddress: return "address";
     case Kind::kCard: return "card";
     case Kind::kText: return "text";
+    case Kind::kListed: return "listed";
     case Kind::kUndo: return "undo";
     case Kind::kManagePasswords: return "managePasswords";
     case Kind::kManageAddresses: return "manageAddresses";
@@ -359,6 +362,8 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
   uint64_t next_request = 1;
   // Lists of provider rows alone; far above the ids Chromium hands out.
   uint32_t next_own_session = 0x80000000u;
+  // Suggestions()'s answer per page, kept for the span it returns.
+  mutable std::map<uint64_t, std::vector<Suggestion>> chromium_suggestions;
 
   std::optional<uint64_t> PageOf(const content::WebContents* contents) const {
     for (const auto& [page, weak] : pages)
@@ -462,11 +467,14 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     return found->second.id;
   }
 
+  // What Chromium reads back of the shown list: its own rows, never the provider's (DEV-1487).
   base::span<const Suggestion> Suggestions(const content::WebContents* contents) const override {
     const auto page = PageOf(contents);
     auto found = page ? sessions.find(*page) : sessions.end();
     if (found == sessions.end()) return {};
-    return found->second.suggestions;
+    std::vector<Suggestion>& chromium = chromium_suggestions[*page];
+    chromium = WithoutProviderRows(found->second.suggestions);
+    return chromium;
   }
 
   // The app answers.
@@ -701,6 +709,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     CancelPending(page);
     asks.erase(page);
     told.erase(page);
+    chromium_suggestions.erase(page);
     watches.erase(page);
     pages.erase(page);
   }
@@ -713,6 +722,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     pending.clear();
     asks.clear();
     told.clear();
+    chromium_suggestions.clear();
     watches.clear();
     pages.clear();
     changed = nullptr;
@@ -1338,7 +1348,10 @@ bool ArxEngineAnswerSignIn(uint64_t page, uint64_t request, const uint8_t* json,
     const auto id = dict ? dict->FindInt("id") : std::nullopt;
     const std::string* title = dict ? dict->FindString("title") : nullptr;
     if (!id || *id < 0 || !title || title->empty()) return false;
-    autofill::Suggestion row(base::UTF8ToUTF16(*title), autofill::SuggestionType::kTitle);
+    // An acceptable type: Chromium's kTitle never is (Suggestion::IsAcceptable), and the engine
+    // counts and sends only acceptable rows, so the app never got these. Chromium never sees
+    // them either way: Suggestions() leaves them out, and Accept hands them to the app.
+    autofill::Suggestion row(base::UTF8ToUTF16(*title), autofill::SuggestionType::kAutocompleteEntry);
     row.acceptability = autofill::Suggestion::Acceptability::kSelectableAndAcceptable;
     row.payload = autofill::Suggestion::Guid(std::string(arx::kProviderRowPrefix) +
                                              base::NumberToString(*id));

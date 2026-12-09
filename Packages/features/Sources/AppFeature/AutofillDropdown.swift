@@ -211,7 +211,12 @@ internal final class AutofillDropdown {
 			NSWindow.didMiniaturizeNotification,
 		].map { name in
 			NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
-				MainActor.assumeIsolated { self?.dismiss() }
+				MainActor.assumeIsolated {
+					#if APPLE_PASSWORDS_EXPERIMENT
+					applePasswordsLog.notice("list: closed by the app, \(name.rawValue, privacy: .public)")
+					#endif
+					self?.dismiss()
+				}
 			}
 		}
 	}
@@ -380,9 +385,10 @@ internal struct AutofillSuggestionList: View {
 	}
 }
 
-/// What one suggestion row shows. A saved password whose engine row has no second line names
-/// where it's saved, as a passkey's names its authenticator; Text, Undo and Manage rows have no
-/// source to name and stay on one line.
+/// What one suggestion row shows. Every row but Manage has the passkey row's second line naming its
+/// type and where it comes from, as Chromium writes "Passkey • Apple Passwords": a saved password,
+/// address or card says Arx, or the site, address or expiry the engine gave; text typed before,
+/// the page's own suggestions and Undo say what they are. Apple Passwords rows bring their own.
 internal struct AutofillRowContent: Equatable {
 	internal var symbol: String
 	internal var title: String
@@ -391,13 +397,19 @@ internal struct AutofillRowContent: Equatable {
 	internal init(_ item: BrowserAutofillItem) {
 		symbol = item.symbol
 		title = item.title
-		let subtitle = item.subtitle?.trimmingCharacters(in: .whitespaces)
-		if let subtitle, !subtitle.isEmpty {
-			self.subtitle = subtitle
-		} else if item.kind == .password {
-			self.subtitle = String.localized(.appUI.autofill.savedInArx)
-		} else {
-			self.subtitle = nil
+		let detail: String? = item.subtitle
+			.map { $0.trimmingCharacters(in: .whitespaces) }
+			.flatMap { $0.isEmpty ? nil : $0 }
+		let source: String = detail ?? String.localized(.appUI.autofill.arxSource)
+		subtitle = switch item.kind {
+		case .password: String.localized(.appUI.autofill.rowPassword(source))
+		case .address: String.localized(.appUI.autofill.rowAddress(source))
+		case .card: String.localized(.appUI.autofill.rowCard(source))
+		case .passkey, .applePassword: detail
+		case .text: String.localized(.appUI.autofill.rowTypedBefore)
+		case .listed: String.localized(.appUI.autofill.rowFromThisPage)
+		case .undo: String.localized(.appUI.autofill.rowUndo)
+		case .manage: nil
 		}
 	}
 }
@@ -466,6 +478,7 @@ extension BrowserAutofillItem {
 		case .address: "house"
 		case .card: "creditcard"
 		case .text: "clock.arrow.circlepath"
+		case .listed: "list.bullet"
 		case .undo: "arrow.uturn.backward"
 		case .manage: "gearshape"
 		}
@@ -493,7 +506,7 @@ private func autofillListPreview(_ items: [BrowserAutofillItem], selected: Brows
 
 #Preview("Sign-in field") {
 	autofillListPreview([
-		.init(id: 0, kind: .passkey, title: "kim@example.com", subtitle: "iCloud Keychain"),
+		.init(id: 0, kind: .passkey, title: "kim@example.com", subtitle: "Passkey • Apple Passwords"),
 		.init(id: 1, kind: .password, title: "kim@example.com"),
 		.init(id: 2, kind: .password, title: "kim.work", subtitle: "accounts.example.com"),
 		.init(id: 3, kind: .manage(.passwords), title: String.localized(.appUI.autofill.manage)),
@@ -504,7 +517,8 @@ private func autofillListPreview(_ items: [BrowserAutofillItem], selected: Brows
 	autofillListPreview([
 		.init(id: 0, kind: .address, title: "Kim Lee", subtitle: "1 Infinite Loop, Cupertino"),
 		.init(id: 1, kind: .card, title: "Visa •••• 4242", subtitle: "Expires 04/29"),
-		.init(id: 2, kind: .text, title: "Previously typed"),
+		.init(id: 2, kind: .text, title: "kim@example.com"),
+		.init(id: 5, kind: .listed, title: "Cupertino"),
 		.init(id: 3, kind: .undo, title: "Undo"),
 		.init(id: 4, kind: .manage(.addresses), title: String.localized(.appUI.autofill.manage)),
 	])
@@ -513,7 +527,7 @@ private func autofillListPreview(_ items: [BrowserAutofillItem], selected: Brows
 #if APPLE_PASSWORDS_EXPERIMENT
 #Preview("Apple Passwords rows") {
 	autofillListPreview([
-		.init(id: 0, kind: .applePassword, title: "kim@example.com", subtitle: String.localized(.appUI.autofill.applePasswordsSource)),
+		.init(id: 0, kind: .applePassword, title: "kim@example.com", subtitle: String.localized(.appUI.autofill.rowApplePasswords)),
 		.init(id: 1, kind: .password, title: "kim@example.com"),
 	], selected: 0)
 }

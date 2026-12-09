@@ -1050,8 +1050,9 @@ typedef struct {
   //    its top left, "rtl", "selected": the item index arrows chose or -1,
   //    "items": [{"index", "kind", "title", "subtitle"?}]}
   // kind is password, passkey (DEV-558: a passkey for the page's conditional
-  // request), address, card, text, undo, managePasswords, manageAddresses or
-  // manageCards. Titles and subtitles name accounts, addresses and masked
+  // request), address, card, text (typed before), listed (the page's own
+  // datalist), undo, managePasswords, manageAddresses, manageCards or
+  // applePassword (DEV-1487: a row of the app's sign-in provider). Titles and subtitles name accounts, addresses and masked
   // cards; never a password, card number or code.
   //   {"state": "hidden", "open": "passwords"|"addresses"|"cards"?, "reason"?}
   // open asks the app to show that Settings list (a Manage item was chosen).
