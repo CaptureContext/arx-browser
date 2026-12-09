@@ -165,6 +165,24 @@ const char* KindName(Kind kind) {
   return "none";
 }
 
+// Why a list went away, for the app's diagnostics (DEV-1487).
+const char* ReasonName(SuggestionHidingReason reason) {
+  switch (reason) {
+    case SuggestionHidingReason::kAcceptSuggestion: return "accepted";
+    case SuggestionHidingReason::kEndEditing: return "endEditing";
+    case SuggestionHidingReason::kFocusChanged: return "focusChanged";
+    case SuggestionHidingReason::kContentAreaMoved: return "contentAreaMoved";
+    case SuggestionHidingReason::kNoSuggestions: return "noSuggestions";
+    case SuggestionHidingReason::kRendererEvent: return "rendererEvent";
+    case SuggestionHidingReason::kTabGone: return "tabGone";
+    case SuggestionHidingReason::kStaleData: return "staleData";
+    case SuggestionHidingReason::kUserAborted: return "dismissed";
+    case SuggestionHidingReason::kViewDestroyed: return "viewDestroyed";
+    case SuggestionHidingReason::kFieldValueChanged: return "fieldValueChanged";
+    default: return "other";
+  }
+}
+
 // Opened in the app's Settings instead of Chrome's settings page.
 const char* SettingsOf(Kind kind) {
   switch (kind) {
@@ -226,6 +244,9 @@ struct Showing {
   int selected = -1;
   // OnSuggestionsShown was delivered, so OnSuggestionsHidden must follow.
   bool shown = false;
+  // DEV-1487: the sign-in provider's rows alone, for a field Chromium has
+  // nothing for. No delegate hears of it.
+  bool own = false;
   content::WeakDocumentPtr document;
   content::GlobalRenderFrameHostId keys_frame;
   content::RenderWidgetHost::KeyPressEventCallback keys;
@@ -360,7 +381,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     auto* frame = FieldFrame(contents, args.field_id);
     if (!frame || frame != contents->GetFocusedFrame() || !delegate ||
         Count(args.suggestions) == 0) {
-      TellHidden(*page, nullptr);
+      TellHidden(*page, nullptr, "notShown");
       return true;
     }
     // DEV-1489: an extension took over passwords in this profile (Apple's
@@ -368,7 +389,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     // logins in the page, below the field, where Arx's panel would cover them,
     // so sign-in fields are left to it. Addresses and cards are unaffected.
     if (PasswordsHandedToExtension(contents) && SignIn(args.suggestions)) {
-      TellHidden(*page, nullptr);
+      TellHidden(*page, nullptr, "extension");
       return true;
     }
     // DEV-1492: the rows this profile's Autofill choice offers. The session
@@ -376,7 +397,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     std::vector<Suggestion> offered =
         Merged(*page, args.field_id, Offered(contents, args.suggestions));
     if (Count(offered) == 0) {
-      TellHidden(*page, nullptr);
+      TellHidden(*page, nullptr, "nothingOffered");
       return true;
     }
     Showing& session = sessions[*page];
@@ -423,6 +444,13 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     if (!page) return;
     auto found = sessions.find(*page);
     if (found != sessions.end() && product && *product != found->second.product) return;
+    // DEV-1487: Chromium found nothing of its own for the field, which is when
+    // the provider's rows show alone. Its answer often comes after theirs and
+    // would close them at once. Another field asking or taking focus ends them
+    // (EndOwnElsewhere), as do the page's focus and frame changes.
+    if (found != sessions.end() && found->second.own &&
+        reason == SuggestionHidingReason::kNoSuggestions)
+      return;
     End(*page, reason, nullptr);
   }
 
@@ -557,6 +585,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
   // comes later, as ArxEngineAnswerSignIn.
   void AskForSignIn(uint64_t page, autofill::AutofillManager& manager,
                     const autofill::FieldGlobalId& field_id, const autofill::FormData& form) {
+    EndOwnElsewhere(page, field_id);
     const autofill::FormFieldData* field = form.FindFieldByGlobalId(field_id);
     if (!field) return;
     std::optional<Ask> ask = SignInAsk(page, manager, field_id);
@@ -588,6 +617,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
   // answers no rows for this.
   void FocusedSignIn(uint64_t page, autofill::AutofillManager& manager,
                      const autofill::FieldGlobalId& field_id) {
+    EndOwnElsewhere(page, field_id);
     std::optional<Ask> ask = SignInAsk(page, manager, field_id);
     if (!ask || field_id.renderer_id != ask->password) return;
     const uint64_t request = ask->request;
@@ -691,7 +721,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
   // Ends a page's suggestions: no keys, the delegate told, the app told.
   void End(uint64_t page, SuggestionHidingReason reason, const char* settings) {
     auto found = sessions.find(page);
-    if (found == sessions.end()) return TellHidden(page, settings);
+    if (found == sessions.end()) return TellHidden(page, settings, ReasonName(reason));
     Showing session = std::move(found->second);
     sessions.erase(found);
     ReleaseKeys(session);
@@ -701,7 +731,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
         session.delegate->OnSuggestionsHidden(reason);
       }
     }
-    TellHidden(page, settings);
+    TellHidden(page, settings, ReasonName(reason));
   }
 
   // A newer Show replaces the page's session. The delegate hears of it after
@@ -722,7 +752,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
         }, session.delegate));
   }
 
-  void TellHidden(uint64_t page, const char* settings) {
+  void TellHidden(uint64_t page, const char* settings, const char* reason) {
     auto told_session = told.find(page);
     if (told_session == told.end()) return;
     const uint64_t id = told_session->second;
@@ -730,6 +760,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     base::DictValue body;
     body.Set("state", "hidden");
     if (settings) body.Set("open", settings);
+    body.Set("reason", reason);
     Post(page, id, std::move(body));
   }
 
@@ -910,6 +941,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     session.rtl = ask.rtl;
     session.document = ask.document;
     session.shown = true;
+    session.own = true;
     session.keys_frame = frame->GetGlobalId();
     session.keys = base::BindRepeating(
         [](uint64_t page, uint32_t id, const input::NativeWebKeyboardEvent& event) {
@@ -917,6 +949,14 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
         }, page, id.value());
     frame->GetRenderWidgetHost()->AddKeyPressEventCallback(session.keys);
     Notify(page, /*fresh=*/true);
+  }
+
+  // The provider's rows alone go once another field asks or takes focus: the
+  // hide Chromium sends then is one they ignore.
+  void EndOwnElsewhere(uint64_t page, const autofill::FieldGlobalId& field) {
+    auto found = sessions.find(page);
+    if (found != sessions.end() && found->second.own && found->second.field != field)
+      End(page, SuggestionHidingReason::kFocusChanged, nullptr);
   }
 
   void Picked(uint64_t page, uint32_t row) {
@@ -957,7 +997,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     if (!session.delegate || !frame || !contents || contents->GetFocusedFrame() != frame ||
         (expected && session.delegate->GetQueriedFieldId() != expected)) {
       sessions.erase(found);
-      TellHidden(page, nullptr);
+      TellHidden(page, nullptr, "notFocused");
       return;
     }
     session.shown = true;
