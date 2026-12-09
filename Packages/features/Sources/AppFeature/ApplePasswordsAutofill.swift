@@ -142,9 +142,12 @@ internal final class ApplePasswordsAutofill {
 				await self?.fill(pick.login, tabID: tabID, request: request, site: site, passwordOnly: true)
 			}
 
-		case let .key(tabID, request, field, rtl):
-			applePasswordsLog.notice("key: \(field == nil ? "hidden" : "shown", privacy: .public)")
+		case let .key(tabID, request, field, rtl, reason):
+			applePasswordsLog.notice("key: \(field == nil ? "hidden" : "shown", privacy: .public) (\(reason ?? "-", privacy: .public)), request \(request, privacy: .public)")
 			key(tabID, request, field, rtl)
+
+		case let .keyClicked(_, request, reason):
+			applePasswordsLog.notice("key: click found \(reason, privacy: .public), request \(request, privacy: .public)")
 
 		case let .picked(tabID, request, row):
 			guard let asked = asked[tabID], asked.request == request, let choice = asked.choices[row] else {

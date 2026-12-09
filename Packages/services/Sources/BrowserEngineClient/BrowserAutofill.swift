@@ -144,7 +144,10 @@ public enum BrowserSignInEvent: Equatable, Sendable {
 	/// Where an extension owns the request's sign-in field (DEV-1487): Arx's key shows at the
 	/// field, in the tab's page view, in points from its top left; nil takes it away (the field
 	/// moved, lost focus or went).
-	case key(Tab.ID, request: UInt64, field: CGRect?, isRightToLeft: Bool)
+	case key(Tab.ID, request: UInt64, field: CGRect?, isRightToLeft: Bool, reason: String? = nil)
+
+	/// A click on Arx's key found the engine's state off: the engine's reason name, for the log.
+	case keyClicked(Tab.ID, request: UInt64, reason: String)
 }
 
 /// A row Arx's sign-in provider answers with: an account by name, or one to pair.

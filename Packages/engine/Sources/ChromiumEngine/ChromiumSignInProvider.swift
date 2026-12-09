@@ -93,12 +93,23 @@ public enum ChromiumSignInEvent: Equatable, Sendable {
 	/// Where an extension owns the request's sign-in field (DEV-1487): Arx's key shows at the field,
 	/// in the page view's points from its top left, or goes with nil, the field having moved, lost
 	/// focus or gone.
-	case key(request: UInt64, field: CGRect?, isRightToLeft: Bool)
+	/// `reason` names why it went: one of the engine's own names, such as `focusChanged`.
+	case key(request: UInt64, field: CGRect?, isRightToLeft: Bool, reason: String? = nil)
+
+	/// A click on the key found the engine's state off (`notCurrent`, `noDocument`, `focusMoved`,
+	/// …): the engine's own names, for the log; `focusMoved` still opens the list.
+	case keyClicked(request: UInt64, reason: String)
 
 	public var request: UInt64 {
 		switch self {
-		case let .ask(request, _, _, _), let .focused(request, _), let .picked(request, _), let .key(request, _, _): request
+		case let .ask(request, _, _, _), let .focused(request, _), let .picked(request, _), let .key(request, _, _, _), let .keyClicked(request, _): request
 		}
+	}
+
+	/// Only a short name of letters, as the engine sends: never anything else in the log.
+	internal static func reasonName(_ reason: String?) -> String? {
+		guard let reason, (1...32).contains(reason.count), reason.allSatisfy({ $0.isASCII && $0.isLetter }) else { return nil }
+		return reason
 	}
 
 	/// Nil for anything malformed.
@@ -115,6 +126,7 @@ public enum ChromiumSignInEvent: Equatable, Sendable {
 			var width: Double?
 			var height: Double?
 			var rtl: Bool?
+			var reason: String?
 		}
 
 		guard request > 0, let body = try? JSONDecoder().decode(Body.self, from: data) else { return nil }
@@ -134,7 +146,10 @@ public enum ChromiumSignInEvent: Equatable, Sendable {
 		case "key":
 			switch body.state {
 			case "hidden":
-				return .key(request: request, field: nil, isRightToLeft: false)
+				return .key(request: request, field: nil, isRightToLeft: false, reason: reasonName(body.reason))
+			case "click":
+				guard let reason = reasonName(body.reason) else { return nil }
+				return .keyClicked(request: request, reason: reason)
 			case "shown":
 				guard
 					let x = body.x, let y = body.y, let width = body.width, let height = body.height,
