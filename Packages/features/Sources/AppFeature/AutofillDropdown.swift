@@ -296,6 +296,10 @@ internal final class AutofillDropdownModel {
 	internal var hover: (BrowserAutofillItem.ID?) -> Void = { _ in }
 }
 
+/// The list below a focused field. Every row is the passkey row's: a symbol, the account or value,
+/// and a second line saying where it comes from, so saved passwords, passkeys, addresses, cards
+/// and Arx's Apple Passwords rows read as one list. Rows touch: the gap between two highlights is
+/// padding inside each row, and the list's inset is padding on the scrolled content (DESIGN.md).
 internal struct AutofillSuggestionList: View {
 	internal static let gap: CGFloat = 4
 
@@ -305,9 +309,9 @@ internal struct AutofillSuggestionList: View {
 	internal static func entries(_ items: [BrowserAutofillItem]) -> [BrowserAutofillItem] {
 		items.filter { !$0.isManage }
 	}
-	private static let padding: CGFloat = 5
-	private static let rowHeight: CGFloat = 28
-	private static let detailedRowHeight: CGFloat = 40
+
+	/// Between the list's edge and the first and last highlight.
+	private static let inset: CGFloat = 4
 	private static let divider: CGFloat = 9
 	private static let visibleRows: Int = 8
 
@@ -322,21 +326,28 @@ internal struct AutofillSuggestionList: View {
 					VStack(spacing: 0) {
 						ForEach(entries) { row($0).id($0.id) }
 					}
+					.padding(.horizontal, Self.inset)
+					.padding(.top, Self.inset)
+					.padding(.bottom, manage.isEmpty ? Self.inset : 0)
 				}
 				.scrollIndicators(entries.count > Self.visibleRows ? .automatic : .never)
 
-				// The arrow keys choose natively; keep their choice in view.
+				// The arrow keys choose natively; keep their choice in view, with its padding.
 				.onChange(of: model.selected) { _, selected in
 					guard let selected, entries.contains(where: { $0.id == selected }) else { return }
 					proxy.scrollTo(selected)
 				}
 			}
 			if !manage.isEmpty {
-				Divider().padding(.vertical, 4)
-				ForEach(manage) { row($0) }
+				Divider()
+					.padding(.vertical, (Self.divider - 1) / 2)
+					.padding(.horizontal, Self.inset + AutofillSuggestionRow.horizontalPadding)
+				VStack(spacing: 0) {
+					ForEach(manage) { row($0) }
+				}
+				.padding([.horizontal, .bottom], Self.inset)
 			}
 		}
-		.padding(Self.padding)
 		.background(.regularMaterial, in: .rect(cornerRadius: 10, style: .continuous))
 		.overlay {
 			RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -347,34 +358,10 @@ internal struct AutofillSuggestionList: View {
 	}
 
 	private func row(_ item: BrowserAutofillItem) -> some View {
-		HStack(spacing: 8) {
-			Image(systemName: item.symbol)
-				.foregroundStyle(.secondary)
-				.frame(width: 18)
-			VStack(alignment: .leading, spacing: 1) {
-				Text(verbatim: item.title)
-					.lineLimit(1)
-				if let subtitle = item.subtitle {
-					Text(verbatim: subtitle)
-						.font(.caption)
-						.foregroundStyle(.secondary)
-						.lineLimit(1)
-				}
-			}
-			Spacer(minLength: 0)
-		}
-		.padding(.horizontal, 8)
-		.frame(height: item.subtitle == nil ? Self.rowHeight : Self.detailedRowHeight)
-		.background(
-			model.selected == item.id ? AnyShapeStyle(.selection) : AnyShapeStyle(.clear),
-			in: .rect(cornerRadius: 6, style: .continuous)
-		)
-		.contentShape(.rect)
-		.onHover { model.hover($0 ? item.id : nil) }
-		.onTapGesture { model.accept(item.id) }
-		.accessibilityElement(children: .combine)
-		.accessibilityAddTraits(.isButton)
-		.accessibilityAction { model.accept(item.id) }
+		AutofillSuggestionRow(content: .init(item), isSelected: model.selected == item.id)
+			.onHover { model.hover($0 ? item.id : nil) }
+			.onTapGesture { model.accept(item.id) }
+			.accessibilityAction { model.accept(item.id) }
 	}
 
 	internal static func size(
@@ -383,13 +370,86 @@ internal struct AutofillSuggestionList: View {
 	) -> CGSize {
 		let entries = items.filter { !$0.isManage }
 		let manage = items.filter(\.isManage)
-		let height = { (item: BrowserAutofillItem) in item.subtitle == nil ? rowHeight : detailedRowHeight }
-		var total = entries.prefix(visibleRows).map(height).reduce(0, +)
+		let height = { (item: BrowserAutofillItem) in AutofillSuggestionRow.height(AutofillRowContent(item)) }
+		var total = inset * 2 + entries.prefix(visibleRows).map(height).reduce(0, +)
 		if !manage.isEmpty { total += divider + manage.map(height).reduce(0, +) }
 		return CGSize(
 			width: min(max(fieldWidth, 240), 420),
-			height: total + padding * 2
+			height: total
 		)
+	}
+}
+
+/// What one suggestion row shows. A saved password whose engine row has no second line names
+/// where it's saved, as a passkey's names its authenticator; Text, Undo and Manage rows have no
+/// source to name and stay on one line.
+internal struct AutofillRowContent: Equatable {
+	internal var symbol: String
+	internal var title: String
+	internal var subtitle: String?
+
+	internal init(_ item: BrowserAutofillItem) {
+		symbol = item.symbol
+		title = item.title
+		let subtitle = item.subtitle?.trimmingCharacters(in: .whitespaces)
+		if let subtitle, !subtitle.isEmpty {
+			self.subtitle = subtitle
+		} else if item.kind == .password {
+			self.subtitle = String.localized(.appUI.autofill.savedInArx)
+		} else {
+			self.subtitle = nil
+		}
+	}
+}
+
+/// One row of the autofill list, every kind alike: the symbol in a fixed column, the title, and
+/// the second line in the caption's secondary style. The highlight sits half the gap in from the
+/// row's top and bottom, so rows touch and the selection never jumps.
+internal struct AutofillSuggestionRow: View {
+	internal static let horizontalPadding: CGFloat = 8
+	private static let highlight: CGFloat = 28
+	private static let detailedHighlight: CGFloat = 40
+
+	/// Between two highlights, half of it inside each row.
+	private static let gap: CGFloat = 2
+
+	internal let content: AutofillRowContent
+	internal let isSelected: Bool
+
+	internal static func height(_ content: AutofillRowContent) -> CGFloat {
+		(content.subtitle == nil ? highlight : detailedHighlight) + gap
+	}
+
+	internal var body: some View {
+		HStack(spacing: 8) {
+			Image(systemName: content.symbol)
+				.foregroundStyle(.secondary)
+				.frame(width: 18)
+				.accessibilityHidden(true)
+			VStack(alignment: .leading, spacing: 1) {
+				Text(verbatim: content.title)
+					.lineLimit(1)
+					.truncationMode(.middle)
+				if let subtitle = content.subtitle {
+					Text(verbatim: subtitle)
+						.font(.caption)
+						.foregroundStyle(.secondary)
+						.lineLimit(1)
+						.truncationMode(.middle)
+				}
+			}
+			Spacer(minLength: 0)
+		}
+		.padding(.horizontal, Self.horizontalPadding)
+		.frame(height: content.subtitle == nil ? Self.highlight : Self.detailedHighlight)
+		.background(
+			isSelected ? AnyShapeStyle(.selection) : AnyShapeStyle(.clear),
+			in: .rect(cornerRadius: 6, style: .continuous)
+		)
+		.padding(.vertical, Self.gap / 2)
+		.contentShape(.rect)
+		.accessibilityElement(children: .combine)
+		.accessibilityAddTraits(.isButton)
 	}
 }
 
@@ -411,3 +471,61 @@ extension BrowserAutofillItem {
 		}
 	}
 }
+
+// MARK: - Previews
+
+extension AutofillDropdownModel {
+	fileprivate static func preview(_ items: [BrowserAutofillItem], selected: BrowserAutofillItem.ID? = nil) -> AutofillDropdownModel {
+		let model: AutofillDropdownModel = .init()
+		model.items = items
+		model.selected = selected
+		return model
+	}
+}
+
+@MainActor
+private func autofillListPreview(_ items: [BrowserAutofillItem], selected: BrowserAutofillItem.ID? = nil) -> some View {
+	let size = AutofillSuggestionList.size(items: items, fieldWidth: 280)
+	return AutofillSuggestionList(model: .preview(items, selected: selected))
+		.frame(width: size.width, height: size.height)
+		.padding(20)
+}
+
+#Preview("Sign-in field") {
+	autofillListPreview([
+		.init(id: 0, kind: .passkey, title: "kim@example.com", subtitle: "iCloud Keychain"),
+		.init(id: 1, kind: .password, title: "kim@example.com"),
+		.init(id: 2, kind: .password, title: "kim.work", subtitle: "accounts.example.com"),
+		.init(id: 3, kind: .manage(.passwords), title: String.localized(.appUI.autofill.manage)),
+	], selected: 1)
+}
+
+#Preview("Address and card fields") {
+	autofillListPreview([
+		.init(id: 0, kind: .address, title: "Kim Lee", subtitle: "1 Infinite Loop, Cupertino"),
+		.init(id: 1, kind: .card, title: "Visa •••• 4242", subtitle: "Expires 04/29"),
+		.init(id: 2, kind: .text, title: "Previously typed"),
+		.init(id: 3, kind: .undo, title: "Undo"),
+		.init(id: 4, kind: .manage(.addresses), title: String.localized(.appUI.autofill.manage)),
+	])
+}
+
+#if APPLE_PASSWORDS_EXPERIMENT
+#Preview("Apple Passwords rows") {
+	autofillListPreview([
+		.init(id: 0, kind: .applePassword, title: "kim@example.com", subtitle: String.localized(.appUI.autofill.applePasswordsSource)),
+		.init(id: 1, kind: .password, title: "kim@example.com"),
+	], selected: 0)
+}
+
+#Preview("Pairing row") {
+	autofillListPreview([
+		.init(
+			id: 0,
+			kind: .applePassword,
+			title: String.localized(.appUI.autofill.applePasswordsPair),
+			subtitle: String.localized(.appUI.autofill.applePasswordsPairDetail)
+		),
+	])
+}
+#endif
