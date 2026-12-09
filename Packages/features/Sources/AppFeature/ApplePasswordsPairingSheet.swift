@@ -68,6 +68,43 @@ internal struct PairingCode: Equatable, Sendable {
 	}
 }
 
+/// What a key does in the code field. Backspace arrives on macOS as U+007F (and from some
+/// keyboards as U+0008), which SwiftUI's `KeyEquivalent.delete` doesn't match, so it's read from
+/// the characters too. Return, Escape, Tab and every other key are the sheet's.
+internal enum PairingCodeKey: Equatable, Sendable {
+	case digits(String)
+	case deleteBackward
+	case left
+	case right
+	case paste
+
+	private static let backspaces: Set<Character> = ["\u{7F}", "\u{08}"]
+
+	/// Nil for a key the field leaves alone.
+	internal init?(
+		characters: String,
+		key: Character,
+		command: Bool
+	) {
+		if command {
+			guard characters.lowercased() == "v" else { return nil }
+			self = .paste
+			return
+		}
+		if Self.backspaces.contains(key) || characters.count == 1 && characters.first.map(Self.backspaces.contains) == true {
+			self = .deleteBackward
+		} else if key == KeyEquivalent.leftArrow.character {
+			self = .left
+		} else if key == KeyEquivalent.rightArrow.character {
+			self = .right
+		} else if !characters.isEmpty, characters.allSatisfy({ $0.isASCII && $0.isNumber }) {
+			self = .digits(characters)
+		} else {
+			return nil
+		}
+	}
+}
+
 /// What the pairing sheet shows, and what its buttons do.
 @MainActor
 @Observable
@@ -204,31 +241,28 @@ internal struct PairingCodeField: View {
 	}
 
 	private func key(_ press: KeyPress) -> KeyPress.Result {
-		if press.modifiers.contains(.command) {
-			guard press.characters.lowercased() == "v" else { return .ignored }
-			paste()
-			return .handled
-		}
-		switch press.key {
-		case .delete:
+		guard let key = PairingCodeKey(
+			characters: press.characters,
+			key: press.key.character,
+			command: press.modifiers.contains(.command)
+		)
+		else { return .ignored }
+
+		switch key {
+		case let .digits(digits):
+			model.code.type(digits)
+			model.message = nil
+		case .deleteBackward:
 			model.code.deleteBackward()
 			model.message = nil
-			return .handled
-		case .leftArrow:
+		case .left:
 			model.code.move(by: -1)
-			return .handled
-		case .rightArrow:
+		case .right:
 			model.code.move(by: 1)
-			return .handled
-		default:
-			// Return and Escape go to the sheet's buttons.
-			guard !press.characters.isEmpty, press.characters.allSatisfy({ $0.isASCII && $0.isNumber }) else {
-				return .ignored
-			}
-			model.code.type(press.characters)
-			model.message = nil
-			return .handled
+		case .paste:
+			paste()
 		}
+		return .handled
 	}
 
 	private func paste() {
