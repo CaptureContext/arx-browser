@@ -16,10 +16,11 @@ internal struct SignInSettingsTests {
 		#if APPLE_PASSWORDS_EXPERIMENT
 		// Experiment builds (DEV-1487): Auto puts saved passwords below Apple Passwords' rows, and
 		// Apple Passwords keeps every row of the engine's own out of sign-in fields.
-		#expect(AutofillSource.auto.engineSuggestions == [.passwords, .passkeys, .passwordsLast, .otherSourcesBelow])
+		// Both show Arx's key where iCloud Passwords owns the field.
+		#expect(AutofillSource.auto.engineSuggestions == [.passwords, .passkeys, .passwordsLast, .otherSourcesBelow, .keyButton])
 		#expect(AutofillSource.applePasswords.engineSuggestions == [.providerOnly])
 		// "Always ask" offers what Auto does, grouped by source.
-		#expect(AutofillSource.alwaysAsk.engineSuggestions == [.passwords, .passkeys, .sourcesFirst])
+		#expect(AutofillSource.alwaysAsk.engineSuggestions == [.passwords, .passkeys, .sourcesFirst, .keyButton])
 		#else
 		#expect(AutofillSource.auto.engineSuggestions == [.passwords, .passkeys])
 		#expect(AutofillSource.allCases == [.auto, .chromium, .iCloudPasswords, .passkeys])
@@ -89,7 +90,7 @@ internal struct SignInSettingsTests {
 
 	@Test
 	internal func theEngineGetsTheSameFlags() {
-		let all: [BrowserSignInSuggestions] = [[], [.passwords], [.passkeys], [.passwords, .passkeys, .passwordsLast], [.providerOnly], [.sourcesFirst], [.otherSourcesBelow]]
+		let all: [BrowserSignInSuggestions] = [[], [.passwords], [.passkeys], [.passwords, .passkeys, .passwordsLast], [.providerOnly], [.sourcesFirst], [.otherSourcesBelow], [.keyButton]]
 		for suggestions in all {
 			#expect(ChromiumBrowserEngine.suggestions(suggestions).rawValue == suggestions.rawValue)
 		}
@@ -97,6 +98,8 @@ internal struct SignInSettingsTests {
 		#expect(ChromiumSignInSuggestions.passkeys.rawValue == 2)
 		#expect(ChromiumSignInSuggestions.passwordsLast.rawValue == 4)
 		#expect(ChromiumSignInSuggestions.providerOnly.rawValue == 8)
+		// sign_in_sources.h's kKeyButton (DEV-1487).
+		#expect(ChromiumSignInSuggestions.keyButton.rawValue == 1 << 6)
 		#expect(BrowserSignInSuggestions.providerOnly.rawValue == 8)
 	}
 }

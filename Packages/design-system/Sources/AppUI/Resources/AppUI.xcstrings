@@ -158074,6 +158074,67 @@
         }
       }
     },
+    "autofill.keyButton": {
+      "comment": "Arx's key beside a sign-in field that Apple's iCloud Passwords extension fills (experiment builds): its tooltip and VoiceOver label. Clicking it opens Arx's own AutoFill list below the field. AutoFill as Apple names it in the language.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatisch ausfüllen mit Arx"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AutoFill with Arx"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autorrelleno con Arx"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remplissage automatique avec Arx"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arxで自動入力"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autouzupełnianie w Arx"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Автозаполнение с Arx"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Автозаповнення з Arx"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用 Arx 自动填充"
+          }
+        }
+      }
+    },
     "autofill.rowPassword": {
       "comment": "Autofill list: a saved password's second line, its type and where it's from (Arx, or the site it was saved for), as Chromium labels a passkey \"Passkey • Apple Passwords\".",
       "extractionState": "manual",

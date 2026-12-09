@@ -97,6 +97,10 @@ public struct ChromiumAutofillSuggestions: Equatable, Sendable {
 	public var selected: UInt32?
 	public var items: [ChromiumAutofillItem]
 
+	/// A list Arx's key opened (DEV-1487): below the field, over an extension's list, even where
+	/// there's no room below.
+	public var staysBelow: Bool
+
 	public init(
 		page: UInt64,
 		session: UInt64,
@@ -104,7 +108,8 @@ public struct ChromiumAutofillSuggestions: Equatable, Sendable {
 		field: CGRect,
 		isRightToLeft: Bool,
 		selected: UInt32?,
-		items: [ChromiumAutofillItem]
+		items: [ChromiumAutofillItem],
+		staysBelow: Bool = false
 	) {
 		self.page = page
 		self.session = session
@@ -113,6 +118,7 @@ public struct ChromiumAutofillSuggestions: Equatable, Sendable {
 		self.isRightToLeft = isRightToLeft
 		self.selected = selected
 		self.items = items
+		self.staysBelow = staysBelow
 	}
 }
 
@@ -265,6 +271,7 @@ internal final class ChromiumAutofill {
 			var height: Double?
 			var rtl: Bool?
 			var selected: Int?
+			var below: Bool?
 			var items: [ChromiumAutofillItem]?
 		}
 
@@ -294,7 +301,8 @@ internal final class ChromiumAutofill {
 				field: CGRect(x: x, y: y, width: width, height: height),
 				isRightToLeft: native.rtl ?? false,
 				selected: selected,
-				items: items
+				items: items,
+				staysBelow: native.below ?? false
 			))
 
 		default:

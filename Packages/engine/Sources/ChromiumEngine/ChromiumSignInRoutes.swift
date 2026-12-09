@@ -33,6 +33,10 @@ public struct ChromiumSignInSuggestions: OptionSet, Equatable, Sendable {
 	/// A sign-in field's list shows passkeys and the sign-in provider's rows as results, then the
 	/// other sources below them, one row each to open (DEV-1487, Auto in experiment builds).
 	public static let otherSourcesBelow = Self(rawValue: 1 << 5)
+
+	/// Where an extension took over the profile's passwords, a sign-in field shows Arx's key, which
+	/// opens Arx's list below the field, over the extension's own (DEV-1487).
+	public static let keyButton = Self(rawValue: 1 << 6)
 }
 
 extension ChromiumRuntime {

@@ -90,13 +90,18 @@ public struct BrowserAutofillSuggestions: Equatable, Sendable {
 	public var selected: BrowserAutofillItem.ID?
 	public var items: [BrowserAutofillItem]
 
+	/// A list Arx's key opened (DEV-1487): below the field, over an extension's list, even where
+	/// there's no room below.
+	public var staysBelow: Bool
+
 	public init(
 		tabID: Tab.ID,
 		session: UInt64,
 		field: CGRect,
 		isRightToLeft: Bool,
 		selected: BrowserAutofillItem.ID?,
-		items: [BrowserAutofillItem]
+		items: [BrowserAutofillItem],
+		staysBelow: Bool = false
 	) {
 		self.tabID = tabID
 		self.session = session
@@ -104,6 +109,7 @@ public struct BrowserAutofillSuggestions: Equatable, Sendable {
 		self.isRightToLeft = isRightToLeft
 		self.selected = selected
 		self.items = items
+		self.staysBelow = staysBelow
 	}
 }
 
@@ -134,6 +140,11 @@ public enum BrowserSignInEvent: Equatable, Sendable {
 
 	/// The person picked one of the rows answered for the request.
 	case picked(Tab.ID, request: UInt64, row: UInt32)
+
+	/// Where an extension owns the request's sign-in field (DEV-1487): Arx's key shows at the
+	/// field, in the tab's page view, in points from its top left; nil takes it away (the field
+	/// moved, lost focus or went).
+	case key(Tab.ID, request: UInt64, field: CGRect?, isRightToLeft: Bool)
 }
 
 /// A row Arx's sign-in provider answers with: an account by name, or one to pair.

@@ -54,6 +54,7 @@ internal final class AutofillDropdown {
 	private var observers: [any NSObjectProtocol] = []
 	#if APPLE_PASSWORDS_EXPERIMENT
 	private let applePasswords: ApplePasswordsAutofill
+	private lazy var keyButton: AutofillKeyButton = .init(client: client, view: view)
 	#endif
 
 	internal init(
@@ -66,6 +67,11 @@ internal final class AutofillDropdown {
 		self.view = view
 		#if APPLE_PASSWORDS_EXPERIMENT
 		self.applePasswords = ApplePasswordsAutofill(store: store, client: client, window: { view($0)?.window })
+		#endif
+		#if APPLE_PASSWORDS_EXPERIMENT
+		applePasswords.key = { [weak self] tabID, request, field, rtl in
+			self?.keyButton.show(tabID: tabID, request: request, field: field, isRightToLeft: rtl)
+		}
 		#endif
 		model.accept = { [weak self] in self?.accept($0) }
 		model.hover = { [weak self] in self?.hover($0) }
@@ -91,6 +97,7 @@ internal final class AutofillDropdown {
 		task = nil
 		#if APPLE_PASSWORDS_EXPERIMENT
 		applePasswords.stop()
+		keyButton.hide()
 		#endif
 		dismiss()
 	}
@@ -253,7 +260,8 @@ internal final class AutofillDropdown {
 		#endif
 	}
 
-	/// Below the field, or above it when the screen has no room below; never off screen.
+	/// Below the field, or above it when the screen has no room below; never off screen. A list
+	/// Arx's key opened stays below, over the extension's list (DEV-1487): never above.
 	internal static func frame(
 		for suggestions: BrowserAutofillSuggestions,
 		in view: NSView,
@@ -272,9 +280,11 @@ internal final class AutofillDropdown {
 			y: anchor.minY - AutofillSuggestionList.gap - size.height
 		)
 		if let visible = (window.screen ?? NSScreen.main)?.visibleFrame {
-			if origin.y < visible.minY { origin.y = anchor.maxY + AutofillSuggestionList.gap }
+			if origin.y < visible.minY, !suggestions.staysBelow { origin.y = anchor.maxY + AutofillSuggestionList.gap }
 			origin.x = min(max(origin.x, visible.minX), visible.maxX - size.width)
-			origin.y = min(max(origin.y, visible.minY), visible.maxY - size.height)
+			if !suggestions.staysBelow {
+				origin.y = min(max(origin.y, visible.minY), visible.maxY - size.height)
+			}
 		}
 		return NSRect(origin: origin, size: size)
 	}

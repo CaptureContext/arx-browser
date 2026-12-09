@@ -49,9 +49,9 @@ public enum AutofillSource: String, CaseIterable, Codable, Equatable, Sendable {
 	public var engineSuggestions: BrowserSignInSuggestions {
 		switch self {
 		#if APPLE_PASSWORDS_EXPERIMENT
-		case .auto: [.passwords, .passkeys, .passwordsLast, .otherSourcesBelow]
+		case .auto: [.passwords, .passkeys, .passwordsLast, .otherSourcesBelow, .keyButton]
 		case .applePasswords: [.providerOnly]
-		case .alwaysAsk: [.passwords, .passkeys, .sourcesFirst]
+		case .alwaysAsk: [.passwords, .passkeys, .sourcesFirst, .keyButton]
 		#else
 		case .auto: [.passwords, .passkeys]
 		#endif
@@ -104,6 +104,11 @@ public struct BrowserSignInSuggestions: OptionSet, Hashable, Sendable {
 	/// sources below them, one row each to open, and the passkey from another device (DEV-1487,
 	/// Auto in experiment builds).
 	public static let otherSourcesBelow = Self(rawValue: 1 << 5)
+
+	/// Where an extension took over the profile's passwords (Apple's iCloud Passwords), a sign-in
+	/// field shows Arx's key, which opens Arx's list below the field, over the extension's own
+	/// (DEV-1487).
+	public static let keyButton = Self(rawValue: 1 << 6)
 }
 
 /// One profile's sign-in route, as the engine takes it.

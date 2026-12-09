@@ -35,7 +35,9 @@ internal let applePasswordsLog: Logger = .init(subsystem: "dev.capturecontext.ar
 /// profile's own in Settings › Profiles, DEV-1492) is Apple Passwords, or Auto once Arx is paired.
 /// Only a profile that chose Apple Passwords offers to pair: nothing reaches the helper before the
 /// person picks that row, and Auto never starts a pairing. Private windows are never asked about.
-/// The engine doesn't ask where an extension took over the profile's passwords (DEV-1489).
+/// Where an extension took over the profile's passwords (DEV-1489), the engine asks only for a
+/// profile whose choice shows Arx's key (Auto or Always ask): nothing shows by itself, and the key
+/// beside the field opens Arx's list below it, over the extension's.
 @MainActor
 internal final class ApplePasswordsAutofill {
 	/// What a row stands for.
@@ -70,6 +72,9 @@ internal final class ApplePasswordsAutofill {
 	private var answering: [BrowserCore.Tab.ID: Task<Void, Never>] = [:]
 	private var asked: [BrowserCore.Tab.ID: Asked] = [:]
 	private var names: (site: String, logins: [PasswordsHelperLogin], until: ContinuousClock.Instant)?
+
+	/// Arx's key at a field an extension owns comes and goes (DEV-1487); the autofill list shows it.
+	internal var key: @MainActor (BrowserCore.Tab.ID, _ request: UInt64, _ field: CGRect?, _ isRightToLeft: Bool) -> Void = { _, _, _, _ in }
 
 	/// The account picked in each tab, by name and site only, until its password step or two minutes.
 	private var picked: [BrowserCore.Tab.ID: (login: PasswordsHelperLogin, until: ContinuousClock.Instant)] = [:]
@@ -136,6 +141,10 @@ internal final class ApplePasswordsAutofill {
 			Task { @MainActor [weak self] in
 				await self?.fill(pick.login, tabID: tabID, request: request, site: site, passwordOnly: true)
 			}
+
+		case let .key(tabID, request, field, rtl):
+			applePasswordsLog.notice("key: \(field == nil ? "hidden" : "shown", privacy: .public)")
+			key(tabID, request, field, rtl)
 
 		case let .picked(tabID, request, row):
 			guard let asked = asked[tabID], asked.request == request, let choice = asked.choices[row] else {

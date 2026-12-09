@@ -71,6 +71,8 @@ extension ChromiumBrowserEngine {
 					continuation.yield(.focused(tab, request: request, site: site))
 				case let .picked(request, row):
 					continuation.yield(.picked(tab, request: request, row: row))
+				case let .key(request, field, rtl):
+					continuation.yield(.key(tab, request: request, field: field, isRightToLeft: rtl))
 				}
 			}
 			continuation.onTermination = { [runtime] _ in
@@ -93,7 +95,8 @@ extension ChromiumBrowserEngine {
 				selected: native.selected,
 				items: native.items.map { item in
 					.init(id: item.index, kind: autofillKind(item), title: item.title, subtitle: item.subtitle)
-				}
+				},
+				staysBelow: native.staysBelow
 			))
 		case let .hidden(_, session, open, reason):
 			return .hidden(tab, session: session, open: open.map(autofillList), reason: reason)
