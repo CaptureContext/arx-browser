@@ -25,6 +25,13 @@ public struct BrowserAutofillItem: Equatable, Identifiable, Sendable {
 		case listed
 		case undo
 		case manage(BrowserAutofillList)
+
+		/// In a list grouped by source (DEV-1487): a source and how many rows it has. Choosing it
+		/// shows them.
+		case source(BrowserAutofillSource, count: Int)
+
+		/// In a list grouped by source: back from a source's rows to all the sources.
+		case back(BrowserAutofillSource)
 	}
 
 	/// The engine's index for this suggestion.
@@ -44,6 +51,15 @@ public struct BrowserAutofillItem: Equatable, Identifiable, Sendable {
 		self.title = title
 		self.subtitle = subtitle
 	}
+}
+
+/// Where a sign-in suggestion comes from, in a list grouped by source (DEV-1487).
+public enum BrowserAutofillSource: Equatable, Sendable {
+	case applePasswords
+	case passkeys
+	case saved
+	case typed
+	case listed
 }
 
 /// A Settings list a Manage suggestion opens.

@@ -27,6 +27,21 @@ public struct ChromiumAutofillItem: Decodable, Equatable, Sendable {
 
 		/// DEV-1487 (the Apple Passwords experiment): a row the app's sign-in provider offered.
 		case applePassword
+
+		/// DEV-1487, a list grouped by source: a source, which shows its rows when accepted.
+		case source
+
+		/// DEV-1487, a list grouped by source: back from a source's rows to the sources.
+		case back
+	}
+
+	/// Where a sign-in row comes from, in a list grouped by source (DEV-1487).
+	public enum Source: String, Decodable, Equatable, Sendable {
+		case applePasswords
+		case passkeys
+		case saved
+		case typed
+		case listed
 	}
 
 	/// The suggestion's index in native's list; accept it with this.
@@ -35,16 +50,24 @@ public struct ChromiumAutofillItem: Decodable, Equatable, Sendable {
 	public var title: String
 	public var subtitle: String?
 
+	/// For a source or back row: which source, and how many rows it has.
+	public var source: Source?
+	public var count: Int?
+
 	public init(
 		index: UInt32,
 		kind: Kind,
 		title: String,
-		subtitle: String? = nil
+		subtitle: String? = nil,
+		source: Source? = nil,
+		count: Int? = nil
 	) {
 		self.index = index
 		self.kind = kind
 		self.title = title
 		self.subtitle = subtitle
+		self.source = source
+		self.count = count
 	}
 }
 

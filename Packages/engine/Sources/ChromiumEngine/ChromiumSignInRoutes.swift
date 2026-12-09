@@ -25,6 +25,10 @@ public struct ChromiumSignInSuggestions: OptionSet, Equatable, Sendable {
 	/// Only the app's sign-in provider's rows (DEV-1487): Chromium's own suggestions, typed text
 	/// included, stay out of sign-in fields. Chromium still records what's typed.
 	public static let providerOnly = Self(rawValue: 1 << 3)
+
+	/// A sign-in field's list opens on its sources, one row each, and accepting one shows its rows
+	/// (DEV-1487, "Always ask").
+	public static let sourcesFirst = Self(rawValue: 1 << 4)
 }
 
 extension ChromiumRuntime {

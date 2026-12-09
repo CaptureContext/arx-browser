@@ -394,6 +394,9 @@ internal struct AutofillRowContent: Equatable {
 	internal var title: String
 	internal var subtitle: String?
 
+	/// A source opens to its rows: a chevron at the trailing edge says so (DEV-1487).
+	internal var opens: Bool = false
+
 	internal init(_ item: BrowserAutofillItem) {
 		symbol = item.symbol
 		title = item.title
@@ -410,6 +413,39 @@ internal struct AutofillRowContent: Equatable {
 		case .listed: String.localized(.appUI.autofill.rowFromThisPage)
 		case .undo: String.localized(.appUI.autofill.rowUndo)
 		case .manage: nil
+		case let .source(_, count): String.localized(.appUI.autofill.sourceCount(count))
+		case .back: String.localized(.appUI.autofill.sourcesBack)
+		}
+		switch item.kind {
+		case let .source(source, _):
+			title = source.title
+			opens = true
+		case let .back(source):
+			title = source.title
+		default:
+			break
+		}
+	}
+}
+
+extension BrowserAutofillSource {
+	internal var title: String {
+		switch self {
+		case .applePasswords: String.localized(.appUI.autofill.sourceApplePasswords)
+		case .passkeys: String.localized(.appUI.autofill.sourcePasskeys)
+		case .saved: String.localized(.appUI.autofill.sourceSaved)
+		case .typed: String.localized(.appUI.autofill.sourceTyped)
+		case .listed: String.localized(.appUI.autofill.sourceListed)
+		}
+	}
+
+	internal var symbol: String {
+		switch self {
+		case .applePasswords: "key.icloud.fill"
+		case .passkeys: "person.badge.key.fill"
+		case .saved: "key.fill"
+		case .typed: "clock.arrow.circlepath"
+		case .listed: "list.bullet"
 		}
 	}
 }
@@ -451,6 +487,12 @@ internal struct AutofillSuggestionRow: View {
 				}
 			}
 			Spacer(minLength: 0)
+			if content.opens {
+				Image(systemName: "chevron.right")
+					.font(.caption.weight(.semibold))
+					.foregroundStyle(.tertiary)
+					.accessibilityHidden(true)
+			}
 		}
 		.padding(.horizontal, Self.horizontalPadding)
 		.frame(height: content.subtitle == nil ? Self.highlight : Self.detailedHighlight)
@@ -481,6 +523,8 @@ extension BrowserAutofillItem {
 		case .listed: "list.bullet"
 		case .undo: "arrow.uturn.backward"
 		case .manage: "gearshape"
+		case let .source(source, _): source.symbol
+		case .back: "chevron.left"
 		}
 	}
 }
@@ -529,6 +573,24 @@ private func autofillListPreview(_ items: [BrowserAutofillItem], selected: Brows
 	autofillListPreview([
 		.init(id: 0, kind: .applePassword, title: "kim@example.com", subtitle: String.localized(.appUI.autofill.rowApplePasswords)),
 		.init(id: 1, kind: .password, title: "kim@example.com"),
+	], selected: 0)
+}
+
+#Preview("Grouped by source") {
+	autofillListPreview([
+		.init(id: 65_536, kind: .source(.applePasswords, count: 2), title: ""),
+		.init(id: 65_537, kind: .source(.passkeys, count: 1), title: ""),
+		.init(id: 65_538, kind: .source(.saved, count: 3), title: ""),
+		.init(id: 65_539, kind: .source(.typed, count: 4), title: ""),
+		.init(id: 7, kind: .manage(.passwords), title: String.localized(.appUI.autofill.manage)),
+	], selected: 65_536)
+}
+
+#Preview("Inside a source") {
+	autofillListPreview([
+		.init(id: 65_791, kind: .back(.applePasswords), title: ""),
+		.init(id: 0, kind: .applePassword, title: "kim@example.com", subtitle: String.localized(.appUI.autofill.rowApplePasswords)),
+		.init(id: 1, kind: .applePassword, title: "kim.work", subtitle: String.localized(.appUI.autofill.rowApplePasswords)),
 	], selected: 0)
 }
 
