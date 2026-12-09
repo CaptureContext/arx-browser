@@ -103,29 +103,55 @@ internal struct AutofillSuggestionRowTests {
 	}
 
 	/// Auto (DEV-1487, frame 7 of Max's prototype): results, a line, the other sources to open, then
-	/// the passkey from another device and Manage below the list's last line.
+	/// below the list's last line the passkey from another device, Manage Passwords and Open
+	/// Passwords, each a single line in a full row.
 	@Test
-	internal func autoDividesItsResultsFromTheSourcesBelow() {
+	internal func autoDividesItsResultsFromTheSourcesAndActions() {
 		let items: [BrowserAutofillItem] = [
 			.init(id: 0, kind: .passkey, title: "kim"),
 			.init(id: 1, kind: .applePassword, title: "kim"),
 			.init(id: 65_538, kind: .source(.saved, count: 2), title: ""),
 			.init(id: 65_539, kind: .source(.typed, count: 2), title: ""),
 			.init(id: 5, kind: .passkeyFromAnotherDevice, title: ""),
-			.init(id: 6, kind: .manage(.passwords), title: "Manage"),
+			.init(id: 6, kind: .manage(.passwords), title: "Manage passwords…"),
+			.init(id: 65_790, kind: .openPasswords, title: ""),
 		]
+		#expect(AutofillSuggestionList.isGrouped(items))
 		let entries = AutofillSuggestionList.entries(items)
 		#expect(entries.map(\.id) == [0, 1, 65_538, 65_539])
 		#expect(entries.indices.filter { AutofillSuggestionList.dividesBefore($0, in: entries) } == [2])
-		#expect(items.filter(\.isAction).map(\.id) == [5, 6])
+		#expect(items.filter(\.isAction).map(\.id) == [5, 6, 65_790])
 
 		// "Always ask" opens on sources alone: no line above the first.
 		let sources = AutofillSuggestionList.entries(Array(items[2...]))
 		#expect(sources.indices.filter { AutofillSuggestionList.dividesBefore($0, in: sources) } == [])
 
-		let another = AutofillRowContent(items[4])
+		let another = AutofillRowContent(items[4], grouped: true)
 		#expect(another.title == String.localized(.appUI.autofill.passkeyFromAnotherDevice))
 		#expect(another.subtitle == nil)
 		#expect(another.symbol == "macbook.and.iphone")
+		#expect(another.isTall)
+
+		let manage = AutofillRowContent(items[5], grouped: true)
+		#expect(manage.title == String.localized(.appUI.autofill.managePasswords))
+		#expect(manage.picture == .chromium)
+		#expect(manage.isTall)
+
+		let open = AutofillRowContent(items[6], grouped: true)
+		#expect(open.title == String.localized(.appUI.autofill.openPasswords))
+		#expect(open.picture == .passwordsApp)
+		#expect(AutofillSuggestionRow.height(open) == AutofillSuggestionRow.height(AutofillRowContent(.init(id: 0, kind: .passkey, title: "kim", subtitle: "Passkey"))))
+	}
+
+	/// Outside a grouped sign-in list, Manage keeps the engine's title, its gear and its short row.
+	@Test
+	internal func manageStaysAsItWasElsewhere() {
+		let item: BrowserAutofillItem = .init(id: 6, kind: .manage(.passwords), title: "Manage passwords…")
+		#expect(!AutofillSuggestionList.isGrouped([item]))
+		let manage = AutofillRowContent(item)
+		#expect(manage.title == "Manage passwords…")
+		#expect(manage.picture == nil)
+		#expect(manage.symbol == "gearshape")
+		#expect(!manage.isTall)
 	}
 }

@@ -208,6 +208,12 @@ const char* SourceName(Source source) {
 // source, and the row back to the sources.
 constexpr int kSourceRowBase = 1 << 16;
 constexpr int kBackRow = kSourceRowBase + 0xFF;
+// The row that opens the Passwords app, last in a grouped list (Max's frame).
+constexpr int kOpenPasswordsRow = kSourceRowBase + 0xFE;
+
+bool IsSourceRow(int index) {
+  return index >= kSourceRowBase && index < kSourceRowBase + kSourceCount;
+}
 
 // Why a list went away, for the app's diagnostics (DEV-1487).
 const char* ReasonName(SuggestionHidingReason reason) {
@@ -552,6 +558,12 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     if (!Visible(session, static_cast<int>(index))) return false;
     // Too early: ignored, and the list stays.
     if (base::TimeTicks::Now() - session.shown_at < kIgnoreEarlyAccepts) return true;
+    // DEV-1487: the row to open the Passwords app closes the list and asks
+    // the app to open it.
+    if (static_cast<int>(index) == kOpenPasswordsRow) {
+      End(page, SuggestionHidingReason::kAcceptSuggestion, "passwordsApp");
+      return true;
+    }
     // DEV-1487: a source shows its rows, and back shows the sources again.
     // Nothing fills until a row of a source is picked.
     if (static_cast<int>(index) >= kSourceRowBase) {
@@ -902,14 +914,23 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
       listed[static_cast<int>(source)] = true;
       rows.push_back(kSourceRowBase + static_cast<int>(source));
     }
-    // The passkey from another device first, as Safari lists it, then the rest.
-    for (const bool another : {true, false})
+    // Undo, then below the list's line the actions in Max's order: the
+    // passkey from another device, Manage, then the row to open the Passwords
+    // app, which is the engine's own.
+    auto order = [](Kind kind) {
+      switch (kind) {
+        case Kind::kPasskeyFromAnotherDevice: return 1;
+        case Kind::kManagePasswords: case Kind::kManageAddresses: case Kind::kManageCards: return 2;
+        default: return 0;
+      }
+    };
+    for (const int group : {0, 1, 2})
       for (size_t index = 0; index < suggestions.size() && rows.size() < kMaximumItems; ++index) {
         const Kind kind = KindOf(suggestions[index]);
-        if (Selectable(suggestions[index]) && SourceOf(kind) == Source::kNone &&
-            (kind == Kind::kPasskeyFromAnotherDevice) == another)
+        if (Selectable(suggestions[index]) && SourceOf(kind) == Source::kNone && order(kind) == group)
           rows.push_back(static_cast<int>(index));
       }
+    if (rows.size() < kMaximumItems) rows.push_back(kOpenPasswordsRow);
     return rows;
   }
 
@@ -1227,8 +1248,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
       // DEV-1487, a list grouped by source: Right opens the highlighted source,
       // and Left goes back from inside one. Otherwise they move the caret.
       case ui::VKEY_RIGHT:
-        if (!session.grouped || session.selected < kSourceRowBase || session.selected == kBackRow)
-          return false;
+        if (!session.grouped || !IsSourceRow(session.selected)) return false;
         Navigate(page, session.selected);
         return true;
       case ui::VKEY_LEFT:
@@ -1299,6 +1319,14 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     if (session.selected >= 0 && !Visible(session, session.selected)) session.selected = -1;
     base::ListValue items;
     for (const int row : Rows(session)) {
+      if (row == kOpenPasswordsRow) {
+        base::DictValue item;
+        item.Set("index", row);
+        item.Set("kind", "openPasswords");
+        item.Set("title", "");
+        items.Append(std::move(item));
+        continue;
+      }
       if (row >= kSourceRowBase) {
         const Source source = row == kBackRow ? session.level : static_cast<Source>(row - kSourceRowBase);
         base::DictValue item;

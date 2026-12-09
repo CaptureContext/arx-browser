@@ -170,6 +170,12 @@ class EngineOverlayTests(unittest.TestCase):
         ungrouped = rows[:rows.index("if (session.level != Source::kNone)")]
         self.assertIn("KindOf(suggestions[index]) != Kind::kPasskeyFromAnotherDevice", ungrouped)
         self.assertIn("if (!any) inline_sources = ~0u;", rows)
+        # Max's action rows close a grouped list: the passkey from another device, Manage, then the
+        # engine's own row to open the Passwords app, which goes to the app.
+        self.assertIn("rows.push_back(kOpenPasswordsRow);", rows)
+        accept = native[native.index("  bool Accept(uint64_t page"):native.index("  void Select(uint64_t page")]
+        self.assertIn('End(page, SuggestionHidingReason::kAcceptSuggestion, "passwordsApp");', accept)
+        self.assertLess(accept.index("kOpenPasswordsRow"), accept.index("Navigate(page, static_cast<int>(index));"))
         self.assertLess(rows.index("is_inline(SourceOf(KindOf(suggestions[index])))"),
                         rows.index("rows.push_back(kSourceRowBase + static_cast<int>(source));"))
 

@@ -39,7 +39,7 @@ internal struct PairingSheetTitleTests {
 
 	@Test
 	internal func theIconIsThePasswordsApps() {
-		#expect(PairingSheetView.passwordsBundleID == "com.apple.Passwords")
+		#expect(PasswordsApp.bundleID == "com.apple.Passwords")
 	}
 }
 #endif

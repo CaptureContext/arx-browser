@@ -159069,55 +159069,177 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Passkey von einem anderen Gerät …"
+            "value": "Passkey von einem anderen Gerät"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Passkey from Another Device…"
+            "value": "Passkey from Another Device"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Llave de acceso de otro dispositivo…"
+            "value": "Llave de acceso de otro dispositivo"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clé d’identification d’un autre appareil…"
+            "value": "Clé d’identification d’un autre appareil"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "別のデバイスのパスキー…"
+            "value": "別のデバイスのパスキー"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Klucz dostępu z innego urządzenia…"
+            "value": "Klucz dostępu z innego urządzenia"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ключ входа с другого устройства…"
+            "value": "Ключ входа с другого устройства"
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ключ входу з іншого пристрою…"
+            "value": "Ключ входу з іншого пристрою"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "来自其他设备的通行密钥…"
+            "value": "来自其他设备的通行密钥"
+          }
+        }
+      }
+    },
+    "autofill.managePasswords": {
+      "comment": "Autofill list in a sign-in field grouped by source (experiment builds): the action row that opens the passwords saved in this Arx profile.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passwörter verwalten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage Passwords"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gestionar contraseñas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gérer les mots de passe"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスワードを管理"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zarządzaj hasłami"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Управлять паролями"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Керувати паролями"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理密码"
+          }
+        }
+      }
+    },
+    "autofill.openPasswords": {
+      "comment": "Autofill list in a sign-in field grouped by source (experiment builds): the action row that opens Apple's Passwords app. Passwords as Apple names the app in the language.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Passwörter“ öffnen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Passwords"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir Contraseñas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir Mots de passe"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“パスワード”を開く"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otwórz Hasła"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть «Пароли»"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Відкрити «Паролі»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开“密码”"
           }
         }
       }
