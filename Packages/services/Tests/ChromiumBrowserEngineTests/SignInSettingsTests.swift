@@ -18,6 +18,8 @@ internal struct SignInSettingsTests {
 		// Apple Passwords keeps every row of the engine's own out of sign-in fields.
 		#expect(AutofillSource.auto.engineSuggestions == [.passwords, .passkeys, .passwordsLast])
 		#expect(AutofillSource.applePasswords.engineSuggestions == [.providerOnly])
+		// "Always ask" offers what Auto does, grouped by source.
+		#expect(AutofillSource.alwaysAsk.engineSuggestions == [.passwords, .passkeys, .sourcesFirst])
 		#else
 		#expect(AutofillSource.auto.engineSuggestions == [.passwords, .passkeys])
 		#expect(AutofillSource.allCases == [.auto, .chromium, .iCloudPasswords, .passkeys])
@@ -78,6 +80,7 @@ internal struct SignInSettingsTests {
 		// Auto too); the other choices never do.
 		#expect(AutofillSource.applePasswords.offersApplePasswords)
 		#expect(AutofillSource.auto.offersApplePasswords)
+		#expect(AutofillSource.alwaysAsk.offersApplePasswords)
 		for source in [AutofillSource.chromium, .iCloudPasswords, .passkeys] {
 			#expect(!source.offersApplePasswords)
 		}

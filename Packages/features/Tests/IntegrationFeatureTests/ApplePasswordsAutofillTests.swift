@@ -127,6 +127,25 @@ internal struct ApplePasswordsAutofillTests {
 		#expect(!rows.contains { $0.isFirst })
 	}
 
+	/// "Always ask": Apple Passwords is one of the sources, and opens to the row to pair until Arx is
+	/// paired, then to the accounts.
+	@Test
+	internal func alwaysAskOffersApplePasswordsAsASource() async {
+		let engine = Engine()
+		let (unpaired, tab) = provider(source: .alwaysAsk, paired: false, engine: engine)
+		engine.continuation.yield(.ask(tab, request: 1, site: "example.com", field: .username, typed: ""))
+		await engine.settle { !engine.answers.isEmpty }
+		#expect(engine.answers.first?.rows.map(\.id) == [0])
+		unpaired.stop()
+
+		let pairedEngine = Engine()
+		let (paired, pairedTab) = provider(source: .alwaysAsk, paired: true, engine: pairedEngine)
+		defer { paired.stop() }
+		pairedEngine.continuation.yield(.ask(pairedTab, request: 1, site: "example.com", field: .username, typed: ""))
+		await pairedEngine.settle { !pairedEngine.answers.isEmpty }
+		#expect(pairedEngine.answers.first?.rows.map(\.title) == ["ada@example.com", "grace"])
+	}
+
 	@Test
 	internal func theRowToPairGoesFirstForApplePasswordsToo() async {
 		let engine = Engine()

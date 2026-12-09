@@ -34,6 +34,12 @@ public enum AutofillSource: String, CaseIterable, Codable, Equatable, Sendable {
 	/// sign-in field: no saved passwords, no passkeys, no text typed before (which it still
 	/// records). Picking the pairing row pairs Arx with the helper.
 	case applePasswords
+
+	/// Every source, asked each time (DEV-1487, experiment builds only): a sign-in field's list
+	/// opens on where its suggestions come from (Apple Passwords, passkeys, saved in Arx, typed
+	/// before), one row each, and choosing one shows its suggestions. Nothing fills until one of
+	/// those is chosen. Not paired, Apple Passwords opens to the row to pair.
+	case alwaysAsk
 	#endif
 
 	public static let `default`: Self = .auto
@@ -44,6 +50,7 @@ public enum AutofillSource: String, CaseIterable, Codable, Equatable, Sendable {
 		#if APPLE_PASSWORDS_EXPERIMENT
 		case .auto: [.passwords, .passkeys, .passwordsLast]
 		case .applePasswords: [.providerOnly]
+		case .alwaysAsk: [.passwords, .passkeys, .sourcesFirst]
 		#else
 		case .auto: [.passwords, .passkeys]
 		#endif
@@ -59,7 +66,7 @@ public enum AutofillSource: String, CaseIterable, Codable, Equatable, Sendable {
 	/// Auto offers to pair too, in experiment builds.
 	public var offersApplePasswords: Bool {
 		switch self {
-		case .applePasswords, .auto: true
+		case .applePasswords, .auto, .alwaysAsk: true
 		case .chromium, .iCloudPasswords, .passkeys: false
 		}
 	}

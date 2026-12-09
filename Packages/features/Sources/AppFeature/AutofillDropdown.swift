@@ -329,7 +329,11 @@ internal struct AutofillSuggestionList: View {
 			ScrollViewReader { proxy in
 				ScrollView(.vertical) {
 					VStack(spacing: 0) {
-						ForEach(entries) { row($0).id($0.id) }
+						ForEach(entries) { item in
+							row(item).id(item.id)
+							// Inside a source, a line under the row back, as Max's prototype has it.
+							if AutofillRowContent(item).isHeader { divider }
+						}
 					}
 					.padding(.horizontal, Self.inset)
 					.padding(.top, Self.inset)
@@ -344,9 +348,7 @@ internal struct AutofillSuggestionList: View {
 				}
 			}
 			if !manage.isEmpty {
-				Divider()
-					.padding(.vertical, (Self.divider - 1) / 2)
-					.padding(.horizontal, Self.inset + AutofillSuggestionRow.horizontalPadding)
+				divider
 				VStack(spacing: 0) {
 					ForEach(manage) { row($0) }
 				}
@@ -360,6 +362,12 @@ internal struct AutofillSuggestionList: View {
 		}
 		.accessibilityElement(children: .contain)
 		.accessibilityLabel(Text(localized: .appUI.autofill.suggestions))
+	}
+
+	private var divider: some View {
+		Divider()
+			.padding(.vertical, (Self.divider - 1) / 2)
+			.padding(.horizontal, Self.inset + AutofillSuggestionRow.horizontalPadding)
 	}
 
 	private func row(_ item: BrowserAutofillItem) -> some View {
@@ -377,6 +385,7 @@ internal struct AutofillSuggestionList: View {
 		let manage = items.filter(\.isManage)
 		let height = { (item: BrowserAutofillItem) in AutofillSuggestionRow.height(AutofillRowContent(item)) }
 		var total = inset * 2 + entries.prefix(visibleRows).map(height).reduce(0, +)
+		total += CGFloat(entries.prefix(visibleRows).filter { AutofillRowContent($0).isHeader }.count) * divider
 		if !manage.isEmpty { total += divider + manage.map(height).reduce(0, +) }
 		return CGSize(
 			width: min(max(fieldWidth, 240), 420),
@@ -397,6 +406,9 @@ internal struct AutofillRowContent: Equatable {
 	/// A source opens to its rows: a chevron at the trailing edge says so (DEV-1487).
 	internal var opens: Bool = false
 
+	/// The row back from a source's rows: its name in bold, one line, a line under it (DEV-1487).
+	internal var isHeader: Bool = false
+
 	internal init(_ item: BrowserAutofillItem) {
 		symbol = item.symbol
 		title = item.title
@@ -414,7 +426,7 @@ internal struct AutofillRowContent: Equatable {
 		case .undo: String.localized(.appUI.autofill.rowUndo)
 		case .manage: nil
 		case let .source(_, count): String.localized(.appUI.autofill.sourceCount(count))
-		case .back: String.localized(.appUI.autofill.sourcesBack)
+		case .back: nil
 		}
 		switch item.kind {
 		case let .source(source, _):
@@ -422,6 +434,7 @@ internal struct AutofillRowContent: Equatable {
 			opens = true
 		case let .back(source):
 			title = source.title
+			isHeader = true
 		default:
 			break
 		}
@@ -476,6 +489,7 @@ internal struct AutofillSuggestionRow: View {
 				.accessibilityHidden(true)
 			VStack(alignment: .leading, spacing: 1) {
 				Text(verbatim: content.title)
+					.fontWeight(content.isHeader ? .bold : nil)
 					.lineLimit(1)
 					.truncationMode(.middle)
 				if let subtitle = content.subtitle {
