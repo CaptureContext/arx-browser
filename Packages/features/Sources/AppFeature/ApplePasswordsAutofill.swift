@@ -181,7 +181,11 @@ internal final class ApplePasswordsAutofill {
 	) async -> [BrowserSignInRow] {
 		let offersPairing: Bool = source.offersApplePasswords(paired: false) && typed.trimmingCharacters(in: .whitespaces).isEmpty
 		let pairing: [(UInt32, Choice, BrowserSignInRow)] = offersPairing
-			? [(Self.pairID, .pair, BrowserSignInRow(id: Self.pairID, title: String.localized(.appUI.autofill.applePasswordsPair)))]
+			? [(Self.pairID, .pair, BrowserSignInRow(
+				id: Self.pairID,
+				title: String.localized(.appUI.autofill.applePasswordsPair),
+				subtitle: String.localized(.appUI.autofill.applePasswordsPairDetail)
+			))]
 			: []
 
 		let state: PasswordsHelperState = await helper.state()
