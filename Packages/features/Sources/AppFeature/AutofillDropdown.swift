@@ -350,28 +350,20 @@ internal struct AutofillSuggestionList: View {
 	internal var body: some View {
 		let entries = Self.entries(model.items)
 		let manage = model.items.filter(\.isAction)
+		let header = Self.header(entries, grouped: Self.isGrouped(model.items))
+		let rows = header == nil ? entries : Array(entries.dropFirst())
 		VStack(spacing: 0) {
-			ScrollViewReader { proxy in
-				ScrollView(.vertical) {
-					VStack(spacing: 0) {
-						ForEach(Array(entries.enumerated()), id: \.element.id) { position, item in
-							// Results, then the sources to open below them (Auto, DEV-1487).
-							if Self.dividesBefore(position, in: entries) { divider }
-							row(item).id(item.id)
-							// Inside a source, a line under the row back, as Max's prototype has it.
-						}
+			if let header {
+				// Inside a source, its name stays at the top while its rows scroll, and they pass under
+				// it, blurred, as under Settings' pane headers (Max, DEV-1487).
+				scroll(rows, manage: manage, top: false)
+					.arxScrollBar(background: nil) {
+						row(header)
+							.padding(.horizontal, Self.inset)
+							.padding(.top, Self.inset)
 					}
-					.padding(.horizontal, Self.inset)
-					.padding(.top, Self.inset)
-					.padding(.bottom, manage.isEmpty ? Self.inset : 0)
-				}
-				.scrollIndicators(entries.count > Self.visibleRows ? .automatic : .never)
-
-				// The arrow keys choose natively; keep their choice in view, with its padding.
-				.onChange(of: model.selected) { _, selected in
-					guard let selected, entries.contains(where: { $0.id == selected }) else { return }
-					proxy.scrollTo(selected)
-				}
+			} else {
+				scroll(rows, manage: manage, top: true)
 			}
 			if !manage.isEmpty {
 				// The footer stays put while the results scroll; its line runs edge to edge (Max).
@@ -389,6 +381,44 @@ internal struct AutofillSuggestionList: View {
 		}
 		.accessibilityElement(children: .contain)
 		.accessibilityLabel(Text(localized: .appUI.autofill.suggestions))
+	}
+
+	/// The rows, scrolling: below the list's top inset, or right below a pinned header.
+	private func scroll(
+		_ rows: [BrowserAutofillItem],
+		manage: [BrowserAutofillItem],
+		top: Bool
+	) -> some View {
+		ScrollViewReader { proxy in
+			ScrollView(.vertical) {
+				VStack(spacing: 0) {
+					ForEach(Array(rows.enumerated()), id: \.element.id) { position, item in
+						// Results, then the sources to open below them (Auto, DEV-1487).
+						if Self.dividesBefore(position, in: rows) { divider }
+						row(item).id(item.id)
+					}
+				}
+				.padding(.horizontal, Self.inset)
+				.padding(.top, top ? Self.inset : 0)
+				.padding(.bottom, manage.isEmpty ? Self.inset : 0)
+			}
+			.scrollIndicators(rows.count > Self.visibleRows ? .automatic : .never)
+
+			// The arrow keys choose natively; keep their choice in view, with its padding.
+			.onChange(of: model.selected) { _, selected in
+				guard let selected, rows.contains(where: { $0.id == selected }) else { return }
+				proxy.scrollTo(selected)
+			}
+		}
+	}
+
+	/// A source's name heading its rows, which stays at the top while they scroll (DEV-1487).
+	internal static func header(
+		_ entries: [BrowserAutofillItem],
+		grouped: Bool
+	) -> BrowserAutofillItem? {
+		guard let first = entries.first, AutofillRowContent(first, grouped: grouped).isHeader else { return nil }
+		return first
 	}
 
 	/// A line before the first source that follows results: Auto's other sources (DEV-1487).
@@ -466,9 +496,9 @@ internal struct AutofillRowContent: Equatable {
 	/// A source opens to its rows: a chevron at the trailing edge says so (DEV-1487).
 	internal var opens: Bool = false
 
-	/// The thin header back from a source's rows, as Max's frame has it: a faint back chevron and
-	/// the source's name, small and semibold (DEV-1487). Clicking it goes back; it's never
-	/// highlighted, and the arrow keys pass it.
+	/// The thin header over a source's rows: the source's name, small and semibold, with no back
+	/// chevron (Max, DEV-1487). It stays at the top while the rows scroll under it. Clicking it goes
+	/// back, as Left and Escape do; it's never highlighted, and the arrow keys pass it.
 	internal var isHeader: Bool = false
 
 	/// `grouped` for a sign-in list grouped by source (DEV-1487), whose action rows take Max's
@@ -592,15 +622,9 @@ internal struct AutofillSuggestionRow: View {
 		}
 	}
 
-	/// Max's frame: a faint back chevron, 4 pt, the source's name; no highlight and no line under it.
+	/// Max: the source's name alone, 11 pt semibold; no chevron, no highlight and no line under it.
 	private var headerBody: some View {
-		HStack(spacing: 4) {
-			Image(systemName: "chevron.left")
-				.font(.system(size: 8, weight: .semibold))
-				.foregroundStyle(.secondary)
-				.opacity(0.5)
-				.frame(width: 12, height: 12)
-				.accessibilityHidden(true)
+		HStack(spacing: 0) {
 			Text(verbatim: content.title)
 				.font(.system(size: 11, weight: .semibold))
 				.lineLimit(1)
