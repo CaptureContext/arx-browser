@@ -332,6 +332,7 @@ let package = Package(
 			dependencies: .group(
 				.feature("ExtensionsFeature"),
 				.services("AppLinkClient"),
+				.services("BrowserExtensionsClient"),
 				.services("AppUpdaterClient"),
 				.services("DefaultBrowserClient"),
 				.services("DiagnosticsClient"),

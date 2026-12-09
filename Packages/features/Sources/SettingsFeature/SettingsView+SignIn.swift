@@ -1,3 +1,4 @@
+import AppKit
 import AppUI
 import BrowserCore
 import BrowserEngineClient
@@ -6,11 +7,19 @@ import _ComposableArchitecture
 
 extension SettingsFeature.State {
 	/// Whether the profile has Apple's iCloud Passwords, when Settings has read its extensions; nil
-	/// when it hasn't.
+	/// when it hasn't. The Extensions sheet's inventory answers for its own profile; otherwise the
+	/// read the sign-in rows ask for (DEV-1489).
 	internal func hasICloudPasswords(_ profileID: Profile.ID) -> Bool? {
-		guard let inventory = extensions.inventory, inventory.profileID == profileID else { return nil }
+		if let inventory = extensions.inventory, inventory.profileID == profileID {
+			return inventory.extensions.contains { $0.id == BrowserExtension.iCloudPasswordsID }
+		}
+		return iCloudPasswordsInstalled[profileID]
+	}
 
-		return inventory.extensions.contains { $0.id == BrowserExtension.iCloudPasswordsID }
+	/// Whether Settings offers to get iCloud Passwords for the profile: only once it has read the
+	/// profile's extensions and found it missing. A profile not read yet isn't "missing" (DEV-1489).
+	internal func offersICloudPasswords(_ profileID: Profile.ID) -> Bool {
+		hasICloudPasswords(profileID) == false
 	}
 
 	/// The profile an app-wide iCloud Passwords choice offers to install it in: the one Settings
@@ -44,6 +53,10 @@ internal struct SettingsSignInRows: View {
 			.fixedSize()
 		}
 		.settingsAnchor(.autofillSource)
+		.readsICloudPasswords(
+			store: store,
+			profileID: store.generalPane.autofillSource == .iCloudPasswords ? store.iCloudPasswordsProfile?.id : nil
+		)
 		if store.generalPane.autofillSource == .iCloudPasswords, let profile = store.iCloudPasswordsProfile {
 			SettingsICloudPasswordsRow(store: store, profile: profile)
 		}
@@ -98,6 +111,10 @@ internal struct SettingsProfileSignInSection: View {
 				.labelsHidden()
 				.fixedSize()
 			}
+			.readsICloudPasswords(
+				store: store,
+				profileID: store.generalPane.signIn.autofill(for: profile.id) == .iCloudPasswords ? profile.id : nil
+			)
 			if store.generalPane.signIn.autofill(for: profile.id) == .iCloudPasswords {
 				SettingsICloudPasswordsRow(store: store, profile: profile)
 			}
@@ -131,7 +148,7 @@ internal struct SettingsICloudPasswordsRow: View {
 	internal let profile: Profile
 
 	internal var body: some View {
-		if store.state.hasICloudPasswords(profile.id) != true {
+		if store.state.offersICloudPasswords(profile.id) {
 			SettingsRow(
 				String.localized(.appUI.settings.iCloudPasswordsMissing),
 				detail: String.localized(.appUI.settings.iCloudPasswordsMissingDetail(profile.name))
@@ -140,6 +157,27 @@ internal struct SettingsICloudPasswordsRow: View {
 					store.send(.generalPane(.ui(.getICloudPasswords(profile.id))))
 				}
 			}
+		}
+	}
+}
+
+extension View {
+	/// Reads whether the profile has iCloud Passwords while its sign-in choice is iCloud Passwords
+	/// (`profileID`): when the row appears or the choice changes, and whenever a window comes to the
+	/// front, as after installing it from the store in a browser window (DEV-1489).
+	internal func readsICloudPasswords(
+		store: StoreOf<SettingsFeature>,
+		profileID: Profile.ID?
+	) -> some View {
+		task(id: profileID) {
+			guard let profileID else { return }
+
+			store.send(.ui(.iCloudPasswordsShown(profileID)))
+		}
+		.onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
+			guard let profileID else { return }
+
+			store.send(.ui(.iCloudPasswordsShown(profileID)))
 		}
 	}
 }
