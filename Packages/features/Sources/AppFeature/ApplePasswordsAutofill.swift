@@ -413,7 +413,10 @@ internal final class ApplePasswordsAutofill {
 			applePasswordsLog.notice("source: no tab in store")
 			return nil
 		}
-		let source: AutofillSource = SignInSettings.saved.autofill(for: tab.profileID)
+		var source: AutofillSource = SignInSettings.saved.autofill(for: tab.profileID)
+		// The engine asks for an "iCloud Passwords" profile only behind the extension, for the
+		// list Arx's key opens: Auto's (DEV-1487).
+		if source == .iCloudPasswords { source = .auto }
 		guard source.offersApplePasswords else {
 			applePasswordsLog.notice("source: profile has \(source.rawValue, privacy: .public)")
 			return nil

@@ -843,7 +843,12 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     if (chromium) {
       const Parked& kept = stored->second;
       session.id = kept.id;
-      session.suggestions = Merged(page, ask.field, Offered(contents, kept.suggestions));
+      // A route that leaves the field to the extension ("iCloud Passwords")
+      // keeps all of Chromium's rows behind the key, as Auto offers them.
+      const uint32_t route = arx::SignInRouteFor(contents->GetBrowserContext()).suggestions;
+      const bool filters = route & (arx::kOffersPasswords | arx::kOffersPasskeys);
+      session.suggestions =
+          Merged(page, ask.field, filters ? Offered(contents, kept.suggestions) : kept.suggestions);
       session.product = kept.product;
       session.delegate = kept.delegate;
       session.form = kept.form;
@@ -1230,8 +1235,11 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     // own list below the field; Arx's would cover it. With the key (DEV-1487),
     // the provider is still asked, and the key opens Arx's list on request.
     const bool behind = PasswordsHandedToExtension(contents);
-    if (behind &&
-        !(arx::SignInRouteFor(contents->GetBrowserContext()).suggestions & arx::kKeyButton))
+    const uint32_t route = arx::SignInRouteFor(contents->GetBrowserContext()).suggestions;
+    if (behind && !(route & arx::kKeyButton)) return std::nullopt;
+    // A route that shows nothing of Arx's but its key (the "iCloud Passwords"
+    // choice) asks only behind the extension.
+    if (!behind && !(route & (arx::kOffersPasswords | arx::kOffersPasskeys | arx::kProviderOnly)))
       return std::nullopt;
     auto roles = SignInFields(contents, frame, field_id.renderer_id);
     if (!roles) return std::nullopt;

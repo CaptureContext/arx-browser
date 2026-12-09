@@ -26,7 +26,12 @@ internal struct SignInSettingsTests {
 		#expect(AutofillSource.allCases == [.auto, .chromium, .iCloudPasswords, .passkeys])
 		#endif
 		#expect(AutofillSource.chromium.engineSuggestions == [.passwords])
+		#if APPLE_PASSWORDS_EXPERIMENT
+		// Only Arx's key, where the extension owns the field.
+		#expect(AutofillSource.iCloudPasswords.engineSuggestions == [.keyButton])
+		#else
 		#expect(AutofillSource.iCloudPasswords.engineSuggestions == [])
+		#endif
 		#expect(AutofillSource.passkeys.engineSuggestions == [.passkeys])
 		#expect(AutofillSource.default == .auto)
 		#expect(PasskeySource.default == .alwaysAsk)

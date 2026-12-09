@@ -56,7 +56,12 @@ public enum AutofillSource: String, CaseIterable, Codable, Equatable, Sendable {
 		case .auto: [.passwords, .passkeys]
 		#endif
 		case .chromium: [.passwords]
+		#if APPLE_PASSWORDS_EXPERIMENT
+		// Nothing of Arx's shows by itself; Arx's key at the field opens Auto's list (DEV-1487).
+		case .iCloudPasswords: [.keyButton]
+		#else
 		case .iCloudPasswords: []
+		#endif
 		case .passkeys: [.passkeys]
 		}
 	}
