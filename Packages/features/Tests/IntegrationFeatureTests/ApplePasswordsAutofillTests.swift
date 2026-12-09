@@ -108,16 +108,21 @@ internal struct ApplePasswordsAutofillTests {
 		#expect(engine.answers.first?.rows == [])
 	}
 
+	/// Max saw the pairing row on a profile switched to Chromium: the engine kept the rows from
+	/// before the switch, as nothing answered it any more. A profile with nothing of Apple Passwords
+	/// answers no rows, so the engine drops them.
 	@Test
-	internal func aProfileOnChromiumIsNeverAnswered() async {
+	internal func aProfileOnChromiumIsAnsweredWithNoRows() async {
 		let engine = Engine()
 		let (provider, tab) = provider(source: .chromium, paired: true, engine: engine)
 		defer { provider.stop() }
 
 		engine.continuation.yield(.ask(tab, request: 1, site: "example.com", field: .username, typed: ""))
-		await engine.settle { false }
+		await engine.settle { !engine.answers.isEmpty }
 
-		#expect(engine.answers.isEmpty)
+		#expect(engine.answers.count == 1)
+		#expect(engine.answers.first?.request == 1)
+		#expect(engine.answers.first?.rows == [])
 	}
 
 	@Test

@@ -68,6 +68,43 @@ internal struct PairingCode: Equatable, Sendable {
 	}
 }
 
+/// What a key does in the code field. Backspace arrives on macOS as U+007F (and from some
+/// keyboards as U+0008), which SwiftUI's `KeyEquivalent.delete` doesn't match, so it's read from
+/// the characters too. Return, Escape, Tab and every other key are the sheet's.
+internal enum PairingCodeKey: Equatable, Sendable {
+	case digits(String)
+	case deleteBackward
+	case left
+	case right
+	case paste
+
+	private static let backspaces: Set<Character> = ["\u{7F}", "\u{08}"]
+
+	/// Nil for a key the field leaves alone.
+	internal init?(
+		characters: String,
+		key: Character,
+		command: Bool
+	) {
+		if command {
+			guard characters.lowercased() == "v" else { return nil }
+			self = .paste
+			return
+		}
+		if Self.backspaces.contains(key) || characters.count == 1 && characters.first.map(Self.backspaces.contains) == true {
+			self = .deleteBackward
+		} else if key == KeyEquivalent.leftArrow.character {
+			self = .left
+		} else if key == KeyEquivalent.rightArrow.character {
+			self = .right
+		} else if !characters.isEmpty, characters.allSatisfy({ $0.isASCII && $0.isNumber }) {
+			self = .digits(characters)
+		} else {
+			return nil
+		}
+	}
+}
+
 /// What the pairing sheet shows, and what its buttons do.
 @MainActor
 @Observable
@@ -94,44 +131,55 @@ internal final class PairingSheetModel {
 	}
 }
 
-/// The sheet asking for the code macOS shows in a notification, in the page prompt family the
-/// passkey sheet belongs to (`PagePromptCard`): Arx's icon badged with a key, the title, the
-/// step's text in the secondary style, six slots typed into from the keyboard, and full-width
-/// buttons with Pair last. A code that doesn't match clears the slots and says so as the passkey
-/// sheet says an error; macOS shows a new one.
+/// The sheet asking for the code macOS shows in a notification, laid out as Max's frames for it
+/// and Arx's quit confirmation are: one column on one content width, Arx's icon at the top left
+/// beside the title and the step's text, the six slots across the full width, a line for a wrong
+/// code or the check in progress, then Cancel and Pair, full width, Pair last. A code that doesn't
+/// match clears the slots and says so there; macOS shows a new one.
 internal struct PairingSheetView: View {
+	internal static let width: CGFloat = 327
+
 	@Bindable
 	internal var model: PairingSheetModel
 
 	internal var body: some View {
-		PagePromptCard(
-			symbols: ["key.fill"],
-			title: String.localized(.appUI.autofill.applePasswordsCodeTitle),
-			embedder: nil,
-			icon: {
+		VStack(alignment: .leading, spacing: 0) {
+			HStack(alignment: .top, spacing: 10) {
 				Image(nsImage: NSApplication.shared.applicationIconImage)
 					.resizable()
+					.interpolation(.high)
+					.frame(width: 56, height: 56)
 					.accessibilityHidden(true)
-			},
-			details: {
-				Text(localized: .appUI.autofill.applePasswordsCodeMessage)
+				VStack(alignment: .leading, spacing: 4) {
+					Text(localized: .appUI.autofill.applePasswordsCodeTitle)
+						.font(.system(size: 17, weight: .semibold))
+						.accessibilityAddTraits(.isHeader)
+					Text(localized: .appUI.autofill.applePasswordsCodeMessage)
+						.font(.system(size: 12))
+						.foregroundStyle(.secondary)
+				}
+				.fixedSize(horizontal: false, vertical: true)
+				.padding(.vertical, 6)
+				.frame(maxWidth: .infinity, alignment: .leading)
+			}
+			.padding(.bottom, 16)
+
+			PairingCodeField(model: model)
+
+			if let message = model.message {
+				Label(message, systemImage: "exclamationmark.triangle.fill")
+					.font(.system(size: 12))
 					.foregroundStyle(.secondary)
 					.fixedSize(horizontal: false, vertical: true)
-				PairingCodeField(model: model)
+					.padding(.top, 8)
+			} else if model.isChecking {
+				ProgressView()
+					.controlSize(.small)
 					.frame(maxWidth: .infinity)
-					.padding(.top, 4)
-				if let message = model.message {
-					Label(message, systemImage: "exclamationmark.triangle.fill")
-						.foregroundStyle(.secondary)
-						.fixedSize(horizontal: false, vertical: true)
-				}
-				if model.isChecking {
-					ProgressView()
-						.controlSize(.small)
-						.frame(maxWidth: .infinity)
-				}
-			},
-			actions: {
+					.padding(.top, 8)
+			}
+
+			VStack(spacing: ArxModalMetrics.buttonSpacing) {
 				AppLinkPromptButton(String.localized(.appUI.pagePrompts.cancel), keyHint: .escape) {
 					model.cancel()
 				}
@@ -146,7 +194,10 @@ internal struct PairingSheetView: View {
 				.keyboardShortcut(.defaultAction)
 				.disabled(!model.code.isComplete || model.isChecking)
 			}
-		)
+			.padding(.top, 24)
+		}
+		.padding(ArxModalMetrics.contentPadding)
+		.frame(width: Self.width, alignment: .leading)
 		.background(ArxModalMetrics.background)
 	}
 }
@@ -161,10 +212,11 @@ internal struct PairingCodeField: View {
 	@FocusState
 	private var isFocused: Bool
 
-	/// Square slots with an Arx field's fill, corners and focus ring, as the passkey sheet's PIN
-	/// field has; taller than a large field's 34 pt so a digit reads at a glance.
-	private static let side: CGFloat = 44
-	private static let spacing: CGFloat = 8
+	/// Slots with an Arx field's fill, corners and focus ring, as the passkey sheet's PIN field has,
+	/// sharing the sheet's content width; taller than a large field's 34 pt so a digit reads at a
+	/// glance.
+	private static let height: CGFloat = 44
+	private static let spacing: CGFloat = 10
 
 	internal var body: some View {
 		HStack(spacing: Self.spacing) {
@@ -192,7 +244,8 @@ internal struct PairingCodeField: View {
 	private func slot(_ slot: Int) -> some View {
 		let isCurrent: Bool = isFocused && slot == model.code.current
 		return Color.clear
-			.frame(width: Self.side, height: Self.side)
+			.frame(maxWidth: .infinity)
+			.frame(height: Self.height)
 			.arxFieldBackground(isFocused: isCurrent)
 			.overlay {
 				if let digit = model.code.digits[slot] {
@@ -204,31 +257,28 @@ internal struct PairingCodeField: View {
 	}
 
 	private func key(_ press: KeyPress) -> KeyPress.Result {
-		if press.modifiers.contains(.command) {
-			guard press.characters.lowercased() == "v" else { return .ignored }
-			paste()
-			return .handled
-		}
-		switch press.key {
-		case .delete:
+		guard let key = PairingCodeKey(
+			characters: press.characters,
+			key: press.key.character,
+			command: press.modifiers.contains(.command)
+		)
+		else { return .ignored }
+
+		switch key {
+		case let .digits(digits):
+			model.code.type(digits)
+			model.message = nil
+		case .deleteBackward:
 			model.code.deleteBackward()
 			model.message = nil
-			return .handled
-		case .leftArrow:
+		case .left:
 			model.code.move(by: -1)
-			return .handled
-		case .rightArrow:
+		case .right:
 			model.code.move(by: 1)
-			return .handled
-		default:
-			// Return and Escape go to the sheet's buttons.
-			guard !press.characters.isEmpty, press.characters.allSatisfy({ $0.isASCII && $0.isNumber }) else {
-				return .ignored
-			}
-			model.code.type(press.characters)
-			model.message = nil
-			return .handled
+		case .paste:
+			paste()
 		}
+		return .handled
 	}
 
 	private func paste() {
@@ -278,6 +328,19 @@ internal final class PairingSheetPresenter {
 #Preview("Pairing sheet") {
 	let model: PairingSheetModel = .init()
 	model.code.type("482")
+	return PairingSheetView(model: model)
+}
+
+#Preview("Pairing sheet, code complete") {
+	let model: PairingSheetModel = .init()
+	model.code.paste("482917")
+	return PairingSheetView(model: model)
+}
+
+#Preview("Pairing sheet, checking") {
+	let model: PairingSheetModel = .init()
+	model.code.paste("482917")
+	model.isChecking = true
 	return PairingSheetView(model: model)
 }
 

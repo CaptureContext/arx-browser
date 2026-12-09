@@ -111,7 +111,10 @@ internal final class ApplePasswordsAutofill {
 			applePasswordsLog.notice("ask: \(field == .password ? "password" : "username", privacy: .public) field, typed \(!(typed ?? "").isEmpty, privacy: .public)")
 			answering[tabID]?.cancel()
 			guard let source = source(for: tabID) else {
+				// Nothing of Apple Passwords for this profile (it chose Chromium, say): answer no rows,
+				// so the engine drops any it kept from before the choice changed.
 				asked[tabID] = nil
+				answer(tabID, request: request, rows: [])
 				return
 			}
 			asked[tabID] = Asked(request: request, site: site)
@@ -271,6 +274,7 @@ internal final class ApplePasswordsAutofill {
 		let sheet: PairingSheetPresenter = .init(model: model, parent: window)
 		let flow: PairingFlow = .init(begin: Self.beginPairing(helper))
 
+		applePasswordsLog.notice("pair: started, asking the helper for a code")
 		return await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
 			let finish: @MainActor (Bool) -> Void = { paired in
 				guard !flow.finished else { return }
@@ -279,7 +283,24 @@ internal final class ApplePasswordsAutofill {
 				continuation.resume(returning: paired)
 			}
 
+			// Each start, the first and any after a wrong code: macOS shows its code, or the start
+			// failed and no code will come, so the sheet closes and says why at once.
+			let watch: @MainActor (Task<PasswordsHelperFailure?, Never>) -> Void = { [weak self] begin in
+				Task { @MainActor [weak self] in
+					let failure = await begin.value
+					guard !flow.finished, flow.begin == begin else { return }
+					guard let failure else {
+						applePasswordsLog.notice("pair: macOS is showing a code")
+						return
+					}
+					applePasswordsLog.notice("pair: failed to start (\(String(describing: failure), privacy: .public))")
+					finish(false)
+					self?.present(failure, window: window)
+				}
+			}
+
 			model.cancel = {
+				applePasswordsLog.notice("pair: cancelled")
 				let started = flow.begin
 				started.cancel()
 				// The helper may still wait for a code nobody will type: start over next time.
@@ -287,9 +308,12 @@ internal final class ApplePasswordsAutofill {
 				finish(false)
 			}
 			model.pair = { [weak self] code in
+				applePasswordsLog.notice("pair: code submitted")
 				model.isChecking = true
 				Task { @MainActor [weak self] in
 					if let failure = await flow.begin.value {
+						// The start's own watch already said so and closed the sheet.
+						guard !flow.finished else { return }
 						applePasswordsLog.notice("pair: failed to start (\(String(describing: failure), privacy: .public))")
 						finish(false)
 						self?.present(failure, window: window)
@@ -306,6 +330,7 @@ internal final class ApplePasswordsAutofill {
 							model.code.clear()
 							model.message = String.localized(.appUI.autofill.applePasswordsWrongCodeAgain)
 							flow.begin = Self.beginPairing(helper)
+							watch(flow.begin)
 							return
 						}
 						applePasswordsLog.notice("pair: failed (\(String(describing: error), privacy: .public))")
@@ -315,6 +340,7 @@ internal final class ApplePasswordsAutofill {
 				}
 			}
 			sheet.show()
+			watch(flow.begin)
 		}
 	}
 
