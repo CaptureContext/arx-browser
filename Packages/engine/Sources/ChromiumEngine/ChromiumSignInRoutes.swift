@@ -29,6 +29,10 @@ public struct ChromiumSignInSuggestions: OptionSet, Equatable, Sendable {
 	/// A sign-in field's list opens on its sources, one row each, and accepting one shows its rows
 	/// (DEV-1487, "Always ask").
 	public static let sourcesFirst = Self(rawValue: 1 << 4)
+
+	/// A sign-in field's list shows passkeys and the sign-in provider's rows as results, then the
+	/// other sources below them, one row each to open (DEV-1487, Auto in experiment builds).
+	public static let otherSourcesBelow = Self(rawValue: 1 << 5)
 }
 
 extension ChromiumRuntime {

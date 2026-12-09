@@ -113,6 +113,8 @@ extension ChromiumBrowserEngine {
 		case .manageAddresses: .manage(.addresses)
 		case .manageCards: .manage(.cards)
 		case .applePassword: .applePassword
+		case .passkeyFromAnotherDevice: .passkeyFromAnotherDevice
+		case .openPasswords: .openPasswords
 		case .source: .source(autofillSource(item.source), count: item.count ?? 0)
 		case .back: .back(autofillSource(item.source))
 		}
@@ -133,6 +135,7 @@ extension ChromiumBrowserEngine {
 		case .passwords: .passwords
 		case .addresses: .addresses
 		case .cards: .cards
+		case .passwordsApp: .passwordsApp
 		}
 	}
 }

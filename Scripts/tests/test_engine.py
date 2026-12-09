@@ -142,11 +142,42 @@ class EngineOverlayTests(unittest.TestCase):
         key = native[native.index("  bool Key(uint64_t page"):native.index("  void Notify(uint64_t page")]
         for code in ("case ui::VKEY_RIGHT:", "case ui::VKEY_LEFT:", "Navigate(page, kBackRow);"):
             self.assertIn(code, key)
+        # The header back from a source is no stop for Up and Down and never highlighted; Left
+        # goes back from inside a source whatever is highlighted.
+        self.assertIn("std::erase(rows, kBackRow);", key)
+        left = key[key.index("case ui::VKEY_LEFT:"):key.index("case ui::VKEY_ESCAPE:")]
+        self.assertIn("if (!session.grouped || session.level == Source::kNone) return false;", left)
+        select = native[native.index("  void Select(uint64_t page"):native.index("  void Dismiss(uint64_t page")]
+        self.assertIn("index == kBackRow", select)
         # Escape goes back from a source before it closes the list.
         escape = key[key.index("case ui::VKEY_ESCAPE:"):]
         self.assertLess(escape.index("Navigate(page, kBackRow);"), escape.index("Dismiss(page, token)"))
         notify = native[native.index("  void Notify(uint64_t page"):native.index("  void Post(uint64_t page")]
         self.assertIn('item.Set("kind", row == kBackRow ? "back" : "source");', notify)
+
+    def test_auto_shows_passkeys_and_apple_passwords_as_results_and_the_other_sources_below(self):
+        # DEV-1487, Auto in experiment builds (kOtherSourcesBelow): passkeys and the provider's rows
+        # are results; saved passwords and typed text are sources to open below them, unless there
+        # are no results; the passkey from another device shows only in a grouped list.
+        native = (PACKAGE / "Native/autofill_bridge.mm").read_text()
+        header = (PACKAGE / "Native/sign_in_sources.h").read_text()
+        self.assertIn("kOtherSourcesBelow = 1u << 5,", header)
+        self.assertIn("case SuggestionType::kWebauthnSignInWithAnotherDevice:\n      return Kind::kPasskeyFromAnotherDevice;", native)
+        group = native[native.index("  static void Group(Showing& session"):native.index("  static std::vector<Suggestion> WithoutProviderRows(")]
+        self.assertIn("(1u << static_cast<int>(Source::kPasskeys))", group)
+        self.assertIn("(1u << static_cast<int>(Source::kApplePasswords))", group)
+        rows = native[native.index("static std::vector<int> Rows(const Showing& session)"):native.index("static bool Visible(")]
+        ungrouped = rows[:rows.index("if (session.level != Source::kNone)")]
+        self.assertIn("KindOf(suggestions[index]) != Kind::kPasskeyFromAnotherDevice", ungrouped)
+        self.assertIn("if (!any) inline_sources = ~0u;", rows)
+        # Max's action rows close a grouped list: the passkey from another device, Manage, then the
+        # engine's own row to open the Passwords app, which goes to the app.
+        self.assertIn("rows.push_back(kOpenPasswordsRow);", rows)
+        accept = native[native.index("  bool Accept(uint64_t page"):native.index("  void Select(uint64_t page")]
+        self.assertIn('End(page, SuggestionHidingReason::kAcceptSuggestion, "passwordsApp");', accept)
+        self.assertLess(accept.index("kOpenPasswordsRow"), accept.index("Navigate(page, static_cast<int>(index));"))
+        self.assertLess(rows.index("is_inline(SourceOf(KindOf(suggestions[index])))"),
+                        rows.index("rows.push_back(kSourceRowBase + static_cast<int>(source));"))
 
     def test_apple_passwords_sign_in_fields_show_only_the_providers_rows_and_auto_puts_them_first(self):
         # DEV-1487, Max's decision: with Apple Passwords chosen, a sign-in field shows only the

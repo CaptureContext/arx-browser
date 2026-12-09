@@ -225,6 +225,11 @@ internal final class AutofillDropdown {
 		_ list: BrowserAutofillList,
 		tabID: BrowserCore.Tab.ID
 	) {
+		// The Passwords app, not a Settings list (DEV-1487).
+		if list == .passwordsApp {
+			Self.openPasswordsApp()
+			return
+		}
 		let profileID = client.snapshot(tabID)?.nativeProfileID
 			?? store.state.workspace.tabs.first(where: { $0.id == tabID })?.profileID
 		store.send(.ui(.openSettings))
@@ -235,7 +240,17 @@ internal final class AutofillDropdown {
 			store.send(.settings(.profileData(.ui(.showSavedPasswords(profileID)))))
 		case .addresses, .cards:
 			store.send(.settings(.profileData(.ui(.showAutofill(profileID)))))
+		case .passwordsApp:
+			break
 		}
+	}
+
+	private static func openPasswordsApp() {
+		guard !PasswordsApp.open() else { return }
+
+		#if APPLE_PASSWORDS_EXPERIMENT
+		applePasswordsLog.notice("list: the Passwords app wasn't found")
+		#endif
 	}
 
 	/// Below the field, or above it when the screen has no room below; never off screen.
@@ -312,7 +327,7 @@ internal struct AutofillSuggestionList: View {
 	/// moves the arrow keys' selection through its list in order, so the list shows rows in the order
 	/// the arrows reach them, its own and Arx's Apple Passwords rows alike (DEV-1487).
 	internal static func entries(_ items: [BrowserAutofillItem]) -> [BrowserAutofillItem] {
-		items.filter { !$0.isManage }
+		items.filter { !$0.isAction }
 	}
 
 	/// Between the list's edge and the first and last highlight.
@@ -324,15 +339,16 @@ internal struct AutofillSuggestionList: View {
 
 	internal var body: some View {
 		let entries = Self.entries(model.items)
-		let manage = model.items.filter(\.isManage)
+		let manage = model.items.filter(\.isAction)
 		VStack(spacing: 0) {
 			ScrollViewReader { proxy in
 				ScrollView(.vertical) {
 					VStack(spacing: 0) {
-						ForEach(entries) { item in
+						ForEach(Array(entries.enumerated()), id: \.element.id) { position, item in
+							// Results, then the sources to open below them (Auto, DEV-1487).
+							if Self.dividesBefore(position, in: entries) { divider }
 							row(item).id(item.id)
 							// Inside a source, a line under the row back, as Max's prototype has it.
-							if AutofillRowContent(item).isHeader { divider }
 						}
 					}
 					.padding(.horizontal, Self.inset)
@@ -364,14 +380,26 @@ internal struct AutofillSuggestionList: View {
 		.accessibilityLabel(Text(localized: .appUI.autofill.suggestions))
 	}
 
+	/// A line before the first source that follows results: Auto's other sources (DEV-1487).
+	internal static func dividesBefore(_ position: Int, in entries: [BrowserAutofillItem]) -> Bool {
+		guard position > 0, entries[position].isSource else { return false }
+		let previous = entries[position - 1]
+		return !previous.isSource && !AutofillRowContent(previous).isHeader
+	}
+
 	private var divider: some View {
 		Divider()
 			.padding(.vertical, (Self.divider - 1) / 2)
 			.padding(.horizontal, Self.inset + AutofillSuggestionRow.horizontalPadding)
 	}
 
+	/// A sign-in list grouped by source ends with the engine's row to open the Passwords app.
+	internal static func isGrouped(_ items: [BrowserAutofillItem]) -> Bool {
+		items.contains { $0.kind == .openPasswords }
+	}
+
 	private func row(_ item: BrowserAutofillItem) -> some View {
-		AutofillSuggestionRow(content: .init(item), isSelected: model.selected == item.id)
+		AutofillSuggestionRow(content: .init(item, grouped: Self.isGrouped(model.items)), isSelected: model.selected == item.id)
 			.onHover { model.hover($0 ? item.id : nil) }
 			.onTapGesture { model.accept(item.id) }
 			.accessibilityAction { model.accept(item.id) }
@@ -381,11 +409,13 @@ internal struct AutofillSuggestionList: View {
 		items: [BrowserAutofillItem],
 		fieldWidth: CGFloat
 	) -> CGSize {
-		let entries = items.filter { !$0.isManage }
-		let manage = items.filter(\.isManage)
-		let height = { (item: BrowserAutofillItem) in AutofillSuggestionRow.height(AutofillRowContent(item)) }
+		let entries = items.filter { !$0.isAction }
+		let manage = items.filter(\.isAction)
+		let grouped = isGrouped(items)
+		let height = { (item: BrowserAutofillItem) in AutofillSuggestionRow.height(AutofillRowContent(item, grouped: grouped)) }
 		var total = inset * 2 + entries.prefix(visibleRows).map(height).reduce(0, +)
-		total += CGFloat(entries.prefix(visibleRows).filter { AutofillRowContent($0).isHeader }.count) * divider
+		let visible = Array(entries.prefix(visibleRows))
+		total += CGFloat(visible.indices.filter { dividesBefore($0, in: visible) }.count) * divider
 		if !manage.isEmpty { total += divider + manage.map(height).reduce(0, +) }
 		return CGSize(
 			width: min(max(fieldWidth, 240), 420),
@@ -399,17 +429,34 @@ internal struct AutofillSuggestionList: View {
 /// address or card says Arx, or the site, address or expiry the engine gave; text typed before,
 /// the page's own suggestions and Undo say what they are. Apple Passwords rows bring their own.
 internal struct AutofillRowContent: Equatable {
+	/// An app's icon in place of a symbol, as Max's frame draws the action rows (DEV-1487).
+	internal enum Picture: Equatable {
+		/// Chromium's mark in grey: the passwords saved in the profile.
+		case chromium
+
+		/// The Passwords app's own icon, in colour.
+		case passwordsApp
+	}
+
 	internal var symbol: String
+	internal var picture: Picture?
+
+	/// A single line in a full 40 pt row: the action rows of a grouped sign-in list (DEV-1487).
+	internal var isTall: Bool = false
 	internal var title: String
 	internal var subtitle: String?
 
 	/// A source opens to its rows: a chevron at the trailing edge says so (DEV-1487).
 	internal var opens: Bool = false
 
-	/// The row back from a source's rows: its name in bold, one line, a line under it (DEV-1487).
+	/// The thin header back from a source's rows, as Max's frame has it: a faint back chevron and
+	/// the source's name, small and semibold (DEV-1487). Clicking it goes back; it's never
+	/// highlighted, and the arrow keys pass it.
 	internal var isHeader: Bool = false
 
-	internal init(_ item: BrowserAutofillItem) {
+	/// `grouped` for a sign-in list grouped by source (DEV-1487), whose action rows take Max's
+	/// titles, icons and full height.
+	internal init(_ item: BrowserAutofillItem, grouped: Bool = false) {
 		symbol = item.symbol
 		title = item.title
 		let detail: String? = item.subtitle
@@ -424,7 +471,7 @@ internal struct AutofillRowContent: Equatable {
 		case .text: String.localized(.appUI.autofill.rowTypedBefore)
 		case .listed: String.localized(.appUI.autofill.rowFromThisPage)
 		case .undo: String.localized(.appUI.autofill.rowUndo)
-		case .manage: nil
+		case .manage, .passkeyFromAnotherDevice, .openPasswords: nil
 		case let .source(_, count): String.localized(.appUI.autofill.sourceCount(count))
 		case .back: nil
 		}
@@ -435,9 +482,18 @@ internal struct AutofillRowContent: Equatable {
 		case let .back(source):
 			title = source.title
 			isHeader = true
+		case .passkeyFromAnotherDevice:
+			title = String.localized(.appUI.autofill.passkeyFromAnotherDevice)
+		case .openPasswords:
+			title = String.localized(.appUI.autofill.openPasswords)
+			picture = .passwordsApp
+		case .manage(.passwords) where grouped:
+			title = String.localized(.appUI.autofill.managePasswords)
+			picture = .chromium
 		default:
 			break
 		}
+		isTall = grouped && item.isAction
 	}
 }
 
@@ -477,19 +533,78 @@ internal struct AutofillSuggestionRow: View {
 	internal let content: AutofillRowContent
 	internal let isSelected: Bool
 
+	/// The thin header back from a source: one line of 11 pt text (DEV-1487).
+	private static let header: CGFloat = 13
+
 	internal static func height(_ content: AutofillRowContent) -> CGFloat {
-		(content.subtitle == nil ? highlight : detailedHighlight) + gap
+		if content.isHeader { return header + gap }
+		return (content.subtitle == nil && !content.isTall ? highlight : detailedHighlight) + gap
 	}
 
 	internal var body: some View {
-		HStack(spacing: 8) {
+		if content.isHeader {
+			headerBody
+		} else {
+			rowBody
+		}
+	}
+
+	@ViewBuilder
+	private var icon: some View {
+		switch content.picture {
+		case .chromium:
+			Image.resource(decorative: .acknowledgment.chromium)
+				.resizable()
+				.interpolation(.high)
+				.saturation(0)
+				.opacity(0.9)
+				.frame(width: 18, height: 18)
+		case .passwordsApp:
+			if let passwords = PasswordsApp.icon() {
+				Image(nsImage: passwords)
+					.resizable()
+					.interpolation(.high)
+					.frame(width: 18, height: 18)
+			} else {
+				Image(systemName: content.symbol)
+					.foregroundStyle(.secondary)
+			}
+		case nil:
 			Image(systemName: content.symbol)
 				.foregroundStyle(.secondary)
+		}
+	}
+
+	/// Max's frame: a faint back chevron, 4 pt, the source's name; no highlight and no line under it.
+	private var headerBody: some View {
+		HStack(spacing: 4) {
+			Image(systemName: "chevron.left")
+				.font(.system(size: 8, weight: .semibold))
+				.foregroundStyle(.secondary)
+				.opacity(0.5)
+				.frame(width: 12, height: 12)
+				.accessibilityHidden(true)
+			Text(verbatim: content.title)
+				.font(.system(size: 11, weight: .semibold))
+				.lineLimit(1)
+				.truncationMode(.middle)
+			Spacer(minLength: 0)
+		}
+		.padding(.horizontal, Self.horizontalPadding)
+		.frame(height: Self.header)
+		.padding(.vertical, Self.gap / 2)
+		.contentShape(.rect)
+		.accessibilityElement(children: .combine)
+		.accessibilityAddTraits(.isButton)
+	}
+
+	private var rowBody: some View {
+		HStack(spacing: 8) {
+			icon
 				.frame(width: 18)
 				.accessibilityHidden(true)
 			VStack(alignment: .leading, spacing: 1) {
 				Text(verbatim: content.title)
-					.fontWeight(content.isHeader ? .bold : nil)
 					.lineLimit(1)
 					.truncationMode(.middle)
 				if let subtitle = content.subtitle {
@@ -509,7 +624,7 @@ internal struct AutofillSuggestionRow: View {
 			}
 		}
 		.padding(.horizontal, Self.horizontalPadding)
-		.frame(height: content.subtitle == nil ? Self.highlight : Self.detailedHighlight)
+		.frame(height: content.subtitle == nil && !content.isTall ? Self.highlight : Self.detailedHighlight)
 		.background(
 			isSelected ? AnyShapeStyle(.selection) : AnyShapeStyle(.clear),
 			in: .rect(cornerRadius: 6, style: .continuous)
@@ -522,8 +637,16 @@ internal struct AutofillSuggestionRow: View {
 }
 
 extension BrowserAutofillItem {
-	internal var isManage: Bool {
-		if case .manage = kind { true } else { false }
+	/// Below the line at the list's end: Manage, and the passkey from another device (DEV-1487).
+	internal var isAction: Bool {
+		switch kind {
+		case .manage, .passkeyFromAnotherDevice, .openPasswords: true
+		default: false
+		}
+	}
+
+	internal var isSource: Bool {
+		if case .source = kind { true } else { false }
 	}
 
 	internal var symbol: String {
@@ -537,6 +660,8 @@ extension BrowserAutofillItem {
 		case .listed: "list.bullet"
 		case .undo: "arrow.uturn.backward"
 		case .manage: "gearshape"
+		case .passkeyFromAnotherDevice: "macbook.and.iphone"
+		case .openPasswords: "key.fill"
 		case let .source(source, _): source.symbol
 		case .back: "chevron.left"
 		}
@@ -597,7 +722,20 @@ private func autofillListPreview(_ items: [BrowserAutofillItem], selected: Brows
 		.init(id: 65_538, kind: .source(.saved, count: 3), title: ""),
 		.init(id: 65_539, kind: .source(.typed, count: 4), title: ""),
 		.init(id: 7, kind: .manage(.passwords), title: String.localized(.appUI.autofill.manage)),
+		.init(id: 65_790, kind: .openPasswords, title: ""),
 	], selected: 65_536)
+}
+
+#Preview("Auto, other sources below") {
+	autofillListPreview([
+		.init(id: 0, kind: .passkey, title: "kim@example.com", subtitle: "Passkey • Apple Passwords"),
+		.init(id: 1, kind: .applePassword, title: "kim@example.com", subtitle: String.localized(.appUI.autofill.rowApplePasswords)),
+		.init(id: 65_538, kind: .source(.saved, count: 2), title: ""),
+		.init(id: 65_539, kind: .source(.typed, count: 2), title: ""),
+		.init(id: 5, kind: .passkeyFromAnotherDevice, title: ""),
+		.init(id: 6, kind: .manage(.passwords), title: String.localized(.appUI.autofill.manage)),
+		.init(id: 65_790, kind: .openPasswords, title: ""),
+	], selected: 0)
 }
 
 #Preview("Inside a source") {

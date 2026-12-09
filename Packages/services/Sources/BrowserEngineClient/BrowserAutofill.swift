@@ -26,6 +26,13 @@ public struct BrowserAutofillItem: Equatable, Identifiable, Sendable {
 		case undo
 		case manage(BrowserAutofillList)
 
+		/// In a list grouped by source (DEV-1487): signing in with a passkey from a phone, tablet or
+		/// security key, which opens the passkey sheet's step for it.
+		case passkeyFromAnotherDevice
+
+		/// In a list grouped by source (DEV-1487): opens the Passwords app. Always the list's last row.
+		case openPasswords
+
 		/// In a list grouped by source (DEV-1487): a source and how many rows it has. Choosing it
 		/// shows them.
 		case source(BrowserAutofillSource, count: Int)
@@ -65,6 +72,9 @@ public enum BrowserAutofillSource: Equatable, Sendable {
 /// A Settings list a Manage suggestion opens.
 public enum BrowserAutofillList: Equatable, Sendable {
 	case passwords, addresses, cards
+
+	/// Not in Settings: the Passwords app, which the Open Passwords row opens (DEV-1487).
+	case passwordsApp
 }
 
 /// The suggestions shown for a tab's focused field.

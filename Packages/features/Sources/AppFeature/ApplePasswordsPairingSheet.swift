@@ -149,15 +149,6 @@ internal struct PairingSheetView: View {
 
 	internal static let titleFont: NSFont = .systemFont(ofSize: 17, weight: .semibold)
 
-	/// The Passwords app, which Arx pairs with: its icon is the sheet's, read from the installed app.
-	internal static let passwordsBundleID = "com.apple.Passwords"
-
-	/// The Passwords app's icon, as macOS draws it for the installed app; nil when it can't be found.
-	@MainActor
-	internal static func passwordsIcon(workspace: NSWorkspace = .shared) -> NSImage? {
-		guard let url = workspace.urlForApplication(withBundleIdentifier: passwordsBundleID) else { return nil }
-		return workspace.icon(forFile: url.path)
-	}
 
 	/// Arx's icon with a key badge, where the Passwords app can't be found.
 	private var fallbackIcon: some View {
@@ -180,7 +171,7 @@ internal struct PairingSheetView: View {
 		VStack(alignment: .leading, spacing: 0) {
 			HStack(alignment: .top, spacing: 10) {
 				Group {
-					if let icon = Self.passwordsIcon() {
+					if let icon = PasswordsApp.icon() {
 						Image(nsImage: icon)
 							.resizable()
 							.interpolation(.high)

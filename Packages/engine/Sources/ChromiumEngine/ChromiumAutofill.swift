@@ -28,6 +28,14 @@ public struct ChromiumAutofillItem: Decodable, Equatable, Sendable {
 		/// DEV-1487 (the Apple Passwords experiment): a row the app's sign-in provider offered.
 		case applePassword
 
+		/// DEV-1487, a list grouped by source: Chromium's row that opens the passkey sheet's step for
+		/// a phone, tablet or security key.
+		case passkeyFromAnotherDevice
+
+		/// DEV-1487, a list grouped by source: the engine's row that opens the Passwords app, last in
+		/// the list. Accepting it hides the list with `open` set to `passwordsApp`.
+		case openPasswords
+
 		/// DEV-1487, a list grouped by source: a source, which shows its rows when accepted.
 		case source
 
@@ -111,6 +119,9 @@ public struct ChromiumAutofillSuggestions: Equatable, Sendable {
 public enum ChromiumAutofillEvent: Equatable, Sendable {
 	public enum SettingsList: String, Decodable, Equatable, Sendable {
 		case passwords, addresses, cards
+
+		/// Not a Settings list: the Passwords app (DEV-1487, the row that opens it).
+		case passwordsApp
 	}
 
 	case shown(ChromiumAutofillSuggestions)

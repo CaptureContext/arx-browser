@@ -21,6 +21,10 @@ enum SignInSuggestions : uint32_t {
   // DEV-1487: a sign-in field's list opens on its sources, one row each, and
   // picking one shows its rows ("Always ask").
   kSourcesFirst = 1u << 4,
+  // DEV-1487: a sign-in field's list shows passkeys and the provider's rows
+  // as results, then the other sources below them, one row each to open
+  // (Auto in experiment builds).
+  kOtherSourcesBelow = 1u << 5,
 };
 
 // One profile's route for sign-ins: where passkey requests go and what the
