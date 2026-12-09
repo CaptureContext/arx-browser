@@ -2,6 +2,7 @@ import AppUI
 import AppUpdaterClient
 import BrowserCore
 import BrowserEngineClient
+import BrowserExtensionsClient
 import BrowserWorkspaceClient
 import DefaultBrowserClient
 import DiagnosticsClient
@@ -25,6 +26,10 @@ public struct SettingsFeature {
 		public var category: SettingsCategory
 		public var panel: SettingsPanel?
 		public var selectedProfileID: Profile.ID?
+
+		/// Whether each profile has Apple's iCloud Passwords, as Settings last read it for the row
+		/// that offers it (DEV-1489). A profile not read yet isn't here.
+		public var iCloudPasswordsInstalled: [Profile.ID: Bool] = [:]
 
 		/// The outside agent's client whose page MCP › Clients opened (DEV-1435). AppFeature owns
 		/// the clients; Settings only says which one.
@@ -254,6 +259,9 @@ public struct SettingsFeature {
 			/// Opens a client's page under MCP › Clients (DEV-1435).
 			case agentClientSelected(UUID)
 
+			/// A sign-in choice of iCloud Passwords is on screen for the profile, or Settings came
+			/// back to the front: read whether the profile has the extension (DEV-1489).
+			case iCloudPasswordsShown(Profile.ID)
 		}
 
 		@CasePathable
@@ -261,6 +269,9 @@ public struct SettingsFeature {
 
 			/// A search result's highlight has been shown long enough.
 			case highlightEnded(SettingsAnchor)
+
+			/// Whether the profile has iCloud Passwords; nil when its extensions couldn't be read.
+			case iCloudPasswordsRead(Profile.ID, Bool?)
 		}
 
 		@CasePathable
@@ -275,6 +286,9 @@ public struct SettingsFeature {
 
 	@Dependency(\.continuousClock)
 	private var clock
+
+	@Dependency(\.browserExtensions)
+	private var browserExtensions
 
 	private struct HighlightID: Hashable, Sendable {}
 
@@ -415,6 +429,22 @@ public struct SettingsFeature {
 				effects.append(.cancel(id: HighlightID()))
 			}
 			return .merge(effects)
+		}
+
+		Pullback(\.ui.iCloudPasswordsShown) { [browserExtensions] _, profileID in
+			.run { send in
+				let installed: Bool? = await MainActor.run { browserExtensions.isAvailable }
+					? (try? await browserExtensions.inspect(profileID))
+						.map { $0.extensions.contains { $0.id == BrowserExtension.iCloudPasswordsID } }
+					: nil
+				await send(.event(.iCloudPasswordsRead(profileID, installed)))
+			}
+		}
+
+		Pullback(\.event.iCloudPasswordsRead) { state, read in
+			let (profileID, installed) = read
+			state.iCloudPasswordsInstalled[profileID] = installed
+			return .none
 		}
 
 		Pullback(\.event.highlightEnded) { state, anchor in

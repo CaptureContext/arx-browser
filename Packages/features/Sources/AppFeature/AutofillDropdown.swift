@@ -364,7 +364,8 @@ internal struct AutofillSuggestionList: View {
 				}
 			}
 			if !manage.isEmpty {
-				divider
+				// The footer stays put while the results scroll; its line runs edge to edge (Max).
+				footerDivider
 				VStack(spacing: 0) {
 					ForEach(manage) { row($0) }
 				}
@@ -385,6 +386,12 @@ internal struct AutofillSuggestionList: View {
 		guard position > 0, entries[position].isSource else { return false }
 		let previous = entries[position - 1]
 		return !previous.isSource && !AutofillRowContent(previous).isHeader
+	}
+
+	/// Above the footer of actions, across the whole list: it ends the scrolling part.
+	private var footerDivider: some View {
+		Divider()
+			.padding(.vertical, (Self.divider - 1) / 2)
 	}
 
 	private var divider: some View {
