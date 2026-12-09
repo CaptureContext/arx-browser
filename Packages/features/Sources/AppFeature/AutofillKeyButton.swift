@@ -125,7 +125,7 @@ internal final class AutofillKeyButton {
 		guard let shown else { return }
 
 		let opened = client.openSignInList(shown.tabID, shown.request)
-		applePasswordsLog.notice("key: clicked, list opened \(opened, privacy: .public)")
+		applePasswordsLog.notice("key: clicked, request \(shown.request, privacy: .public), list opened \(opened, privacy: .public), window key \(self.panel?.parent?.isKeyWindow ?? false, privacy: .public)")
 		if !opened { hide() }
 	}
 
@@ -153,18 +153,22 @@ internal final class AutofillKeyButton {
 }
 
 /// Figma 605:695: the key on the panel material, a hairline, a soft shadow, 7 pt corners.
+///
+/// A tap, as the list's rows take one, not a SwiftUI button: a button in a panel that can't be
+/// key tracks the click in a loop of its own, and the page's field must keep its focus (DEV-1487).
 internal struct AutofillKeyButtonView: View {
 	internal var action: () -> Void
 
 	internal var body: some View {
-		Button(action: action) {
+		Group {
 			GeometryReader { proxy in
 				ZStack {
 					RoundedRectangle(cornerRadius: 7, style: .continuous)
 						.fill(.regularMaterial)
 					RoundedRectangle(cornerRadius: 7, style: .continuous)
 						.strokeBorder(Color.black.opacity(0.08), lineWidth: 0.5)
-					Image(systemName: "key.icloud.fill")
+					// The plain key, upright (Max).
+					Image(systemName: "key.fill")
 						.font(.system(size: 13))
 						.foregroundStyle(.primary)
 						.opacity(0.8)
@@ -174,7 +178,10 @@ internal struct AutofillKeyButtonView: View {
 			}
 			.padding(AutofillKeyButton.shadowMargin)
 		}
-		.buttonStyle(.plain)
+		.contentShape(.rect)
+		.onTapGesture(perform: action)
+		.accessibilityAddTraits(.isButton)
+		.accessibilityAction { action() }
 		.help(String.localized(.appUI.autofill.keyButton))
 		.accessibilityLabel(String.localized(.appUI.autofill.keyButton))
 	}

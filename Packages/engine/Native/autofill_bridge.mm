@@ -776,20 +776,31 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
 
   // The field moved, lost focus or went: the key goes too. A list closing
   // doesn't take it; the field still has focus.
-  void HideKey(uint64_t page) {
+  void HideKey(uint64_t page, const char* reason) {
     auto found = asks.find(page);
     if (found == asks.end() || !found->second.key_shown) return;
     found->second.key_shown = false;
     base::DictValue body;
     body.Set("type", "key");
     body.Set("state", "hidden");
+    body.Set("reason", reason);
     PostProvider(page, found->second.request, std::move(body));
+  }
+
+  // Why a click on the key opened nothing, for the app's log: a reason name,
+  // nothing from the page.
+  void KeyNotOpened(uint64_t page, uint64_t request, const char* reason) {
+    base::DictValue body;
+    body.Set("type", "key");
+    body.Set("state", "click");
+    body.Set("reason", reason);
+    PostProvider(page, request, std::move(body));
   }
 
   // Another field took focus or was clicked.
   void HideKeyElsewhere(uint64_t page, const autofill::FieldGlobalId& field_id) {
     auto found = asks.find(page);
-    if (found != asks.end() && found->second.field != field_id) HideKey(page);
+    if (found != asks.end() && found->second.field != field_id) HideKey(page, "otherField");
   }
 
   // The renderer's own hide comes with a scroll, among others; the next click
@@ -811,16 +822,39 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
   // DEV-1487: Arx's key was clicked. Its list opens below the field, over the
   // extension's: Chromium's suggestions it had for the field, with the
   // provider's rows, grouped as Auto's. False when the request isn't the
-  // page's current one or its field lost focus.
+  // page's current one or its field's document went.
+  //
+  // The click can take focus from the page before it gets here (Max's log:
+  // "list opened false", then "key: hidden"), so this works from what the
+  // engine kept when the key showed, not the page's live focus: it gives the
+  // page its focus back and opens the list for the field it kept.
   bool OpenFromKey(uint64_t page, uint64_t request) {
     auto found = asks.find(page);
-    if (found == asks.end() || found->second.request != request || !found->second.behind_extension)
+    const char* missing = found == asks.end()                    ? "noAsk"
+                          : found->second.request != request    ? "notCurrent"
+                          : !found->second.behind_extension      ? "notBehindExtension"
+                                                                 : nullptr;
+    if (missing) {
+      KeyNotOpened(page, request, missing);
       return false;
+    }
     const Ask& ask = found->second;
     auto page_found = pages.find(page);
     auto* contents = page_found == pages.end() ? nullptr : page_found->second.get();
     auto* frame = ask.document.AsRenderFrameHostIfValid();
-    if (!contents || !frame || contents->GetFocusedFrame() != frame) return false;
+    if (!contents || !frame || !frame->IsActive()) {
+      KeyNotOpened(page, request, !contents ? "noPage" : "noDocument");
+      return false;
+    }
+    if (contents->GetFocusedFrame() != frame) {
+      // The page's own focus moved; its view's first responder is restored
+      // here, the field keeps the page's focus within its frame.
+      KeyNotOpened(page, request, "focusMoved");
+      contents->Focus();
+      if (auto* view = frame->GetView()) view->Focus();
+    } else if (auto* view = frame->GetView(); view && !view->HasFocus()) {
+      contents->Focus();
+    }
     // Clicked again while its list is open: it stays as it is.
     if (auto open = sessions.find(page); open != sessions.end() && open->second.from_key &&
                                          open->second.field == ask.field && open->second.shown)
@@ -966,7 +1000,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
   void Forget(uint64_t page) {
     End(page, SuggestionHidingReason::kTabGone, nullptr);
     CancelPending(page);
-    HideKey(page);
+    HideKey(page, "tabGone");
     asks.erase(page);
     parked.erase(page);
     told.erase(page);
@@ -992,7 +1026,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
 
   // Ends a page's suggestions: no keys, the delegate told, the app told.
   void End(uint64_t page, SuggestionHidingReason reason, const char* settings) {
-    if (MovesTheField(reason)) HideKey(page);
+    if (MovesTheField(reason)) HideKey(page, ReasonName(reason));
     auto found = sessions.find(page);
     if (found == sessions.end()) return TellHidden(page, settings, ReasonName(reason));
     Showing session = std::move(found->second);
@@ -1385,7 +1419,10 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     auto* frame = session.document.AsRenderFrameHostIfValid();
     auto page_found = pages.find(page);
     auto* contents = page_found == pages.end() ? nullptr : page_found->second.get();
-    if (!session.delegate || !frame || !contents || contents->GetFocusedFrame() != frame ||
+    // A list Arx's key opened was for the field the engine kept; the click
+    // may have taken the page's focus for a moment (DEV-1487).
+    const bool focused = session.from_key || (contents && contents->GetFocusedFrame() == frame);
+    if (!session.delegate || !frame || !contents || !focused ||
         (expected && session.delegate->GetQueriedFieldId() != expected)) {
       sessions.erase(found);
       TellHidden(page, nullptr, "notFocused");
