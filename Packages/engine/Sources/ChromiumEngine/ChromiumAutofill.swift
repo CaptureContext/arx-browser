@@ -28,6 +28,10 @@ public struct ChromiumAutofillItem: Decodable, Equatable, Sendable {
 		/// DEV-1487 (the Apple Passwords experiment): a row the app's sign-in provider offered.
 		case applePassword
 
+		/// DEV-1487, a list grouped by source: Chromium's row that opens the passkey sheet's step for
+		/// a phone, tablet or security key.
+		case passkeyFromAnotherDevice
+
 		/// DEV-1487, a list grouped by source: a source, which shows its rows when accepted.
 		case source
 

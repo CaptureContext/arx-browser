@@ -15,7 +15,8 @@ public enum AutofillSource: String, CaseIterable, Codable, Equatable, Sendable {
 	///
 	/// In experiment builds (DEV-1487) Auto also offers Apple Passwords: the row to pair at the top
 	/// of the list until Arx is paired with the Passwords helper, then its logins below the
-	/// passkeys, and the saved passwords go below every other row.
+	/// passkeys. Passwords saved in the profile and text typed before are rows to open below them,
+	/// unless there's nothing above, and the list ends with the passkey from another device.
 	case auto
 
 	/// Only the passwords saved in the profile.
@@ -48,7 +49,7 @@ public enum AutofillSource: String, CaseIterable, Codable, Equatable, Sendable {
 	public var engineSuggestions: BrowserSignInSuggestions {
 		switch self {
 		#if APPLE_PASSWORDS_EXPERIMENT
-		case .auto: [.passwords, .passkeys, .passwordsLast]
+		case .auto: [.passwords, .passkeys, .passwordsLast, .otherSourcesBelow]
 		case .applePasswords: [.providerOnly]
 		case .alwaysAsk: [.passwords, .passkeys, .sourcesFirst]
 		#else
@@ -98,6 +99,11 @@ public struct BrowserSignInSuggestions: OptionSet, Hashable, Sendable {
 	/// A sign-in field's list opens on its sources, one row each; choosing one shows its rows, and
 	/// nothing fills until one of those is chosen (DEV-1487, "Always ask").
 	public static let sourcesFirst = Self(rawValue: 1 << 4)
+
+	/// A sign-in field's list shows passkeys and Apple Passwords as results, then the other
+	/// sources below them, one row each to open, and the passkey from another device (DEV-1487,
+	/// Auto in experiment builds).
+	public static let otherSourcesBelow = Self(rawValue: 1 << 5)
 }
 
 /// One profile's sign-in route, as the engine takes it.

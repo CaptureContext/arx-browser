@@ -16,7 +16,7 @@ internal struct SignInSettingsTests {
 		#if APPLE_PASSWORDS_EXPERIMENT
 		// Experiment builds (DEV-1487): Auto puts saved passwords below Apple Passwords' rows, and
 		// Apple Passwords keeps every row of the engine's own out of sign-in fields.
-		#expect(AutofillSource.auto.engineSuggestions == [.passwords, .passkeys, .passwordsLast])
+		#expect(AutofillSource.auto.engineSuggestions == [.passwords, .passkeys, .passwordsLast, .otherSourcesBelow])
 		#expect(AutofillSource.applePasswords.engineSuggestions == [.providerOnly])
 		// "Always ask" offers what Auto does, grouped by source.
 		#expect(AutofillSource.alwaysAsk.engineSuggestions == [.passwords, .passkeys, .sourcesFirst])
@@ -89,7 +89,7 @@ internal struct SignInSettingsTests {
 
 	@Test
 	internal func theEngineGetsTheSameFlags() {
-		let all: [BrowserSignInSuggestions] = [[], [.passwords], [.passkeys], [.passwords, .passkeys, .passwordsLast], [.providerOnly], [.sourcesFirst]]
+		let all: [BrowserSignInSuggestions] = [[], [.passwords], [.passkeys], [.passwords, .passkeys, .passwordsLast], [.providerOnly], [.sourcesFirst], [.otherSourcesBelow]]
 		for suggestions in all {
 			#expect(ChromiumBrowserEngine.suggestions(suggestions).rawValue == suggestions.rawValue)
 		}

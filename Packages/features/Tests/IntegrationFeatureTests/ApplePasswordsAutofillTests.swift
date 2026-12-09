@@ -286,7 +286,7 @@ internal struct ApplePasswordsAutofillTests {
 		let manage: BrowserAutofillItem = .init(id: 4, kind: .manage(.passwords), title: "Manage")
 		let engine = [passkey, apple1, apple2, saved, manage]
 
-		let shown = AutofillSuggestionList.entries(engine) + engine.filter(\.isManage)
+		let shown = AutofillSuggestionList.entries(engine) + engine.filter(\.isAction)
 		#expect(shown.map(\.id) == engine.map(\.id))
 	}
 

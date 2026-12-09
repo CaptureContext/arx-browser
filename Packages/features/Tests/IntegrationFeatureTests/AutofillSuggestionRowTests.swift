@@ -99,4 +99,31 @@ internal struct AutofillSuggestionRowTests {
 		#expect(!account.opens)
 		#expect(!account.isHeader)
 	}
+
+	/// Auto (DEV-1487, frame 7 of Max's prototype): results, a line, the other sources to open, then
+	/// the passkey from another device and Manage below the list's last line.
+	@Test
+	internal func autoDividesItsResultsFromTheSourcesBelow() {
+		let items: [BrowserAutofillItem] = [
+			.init(id: 0, kind: .passkey, title: "kim"),
+			.init(id: 1, kind: .applePassword, title: "kim"),
+			.init(id: 65_538, kind: .source(.saved, count: 2), title: ""),
+			.init(id: 65_539, kind: .source(.typed, count: 2), title: ""),
+			.init(id: 5, kind: .passkeyFromAnotherDevice, title: ""),
+			.init(id: 6, kind: .manage(.passwords), title: "Manage"),
+		]
+		let entries = AutofillSuggestionList.entries(items)
+		#expect(entries.map(\.id) == [0, 1, 65_538, 65_539])
+		#expect(entries.indices.filter { AutofillSuggestionList.dividesBefore($0, in: entries) } == [2])
+		#expect(items.filter(\.isAction).map(\.id) == [5, 6])
+
+		// "Always ask" opens on sources alone: no line above the first.
+		let sources = AutofillSuggestionList.entries(Array(items[2...]))
+		#expect(sources.indices.filter { AutofillSuggestionList.dividesBefore($0, in: sources) } == [])
+
+		let another = AutofillRowContent(items[4])
+		#expect(another.title == String.localized(.appUI.autofill.passkeyFromAnotherDevice))
+		#expect(another.subtitle == nil)
+		#expect(another.symbol == "macbook.and.iphone")
+	}
 }

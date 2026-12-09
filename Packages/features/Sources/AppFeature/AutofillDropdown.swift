@@ -312,7 +312,7 @@ internal struct AutofillSuggestionList: View {
 	/// moves the arrow keys' selection through its list in order, so the list shows rows in the order
 	/// the arrows reach them, its own and Arx's Apple Passwords rows alike (DEV-1487).
 	internal static func entries(_ items: [BrowserAutofillItem]) -> [BrowserAutofillItem] {
-		items.filter { !$0.isManage }
+		items.filter { !$0.isAction }
 	}
 
 	/// Between the list's edge and the first and last highlight.
@@ -324,12 +324,14 @@ internal struct AutofillSuggestionList: View {
 
 	internal var body: some View {
 		let entries = Self.entries(model.items)
-		let manage = model.items.filter(\.isManage)
+		let manage = model.items.filter(\.isAction)
 		VStack(spacing: 0) {
 			ScrollViewReader { proxy in
 				ScrollView(.vertical) {
 					VStack(spacing: 0) {
-						ForEach(entries) { item in
+						ForEach(Array(entries.enumerated()), id: \.element.id) { position, item in
+							// Results, then the sources to open below them (Auto, DEV-1487).
+							if Self.dividesBefore(position, in: entries) { divider }
 							row(item).id(item.id)
 							// Inside a source, a line under the row back, as Max's prototype has it.
 							if AutofillRowContent(item).isHeader { divider }
@@ -364,6 +366,13 @@ internal struct AutofillSuggestionList: View {
 		.accessibilityLabel(Text(localized: .appUI.autofill.suggestions))
 	}
 
+	/// A line before the first source that follows results: Auto's other sources (DEV-1487).
+	internal static func dividesBefore(_ position: Int, in entries: [BrowserAutofillItem]) -> Bool {
+		guard position > 0, entries[position].isSource else { return false }
+		let previous = entries[position - 1]
+		return !previous.isSource && !AutofillRowContent(previous).isHeader
+	}
+
 	private var divider: some View {
 		Divider()
 			.padding(.vertical, (Self.divider - 1) / 2)
@@ -381,11 +390,13 @@ internal struct AutofillSuggestionList: View {
 		items: [BrowserAutofillItem],
 		fieldWidth: CGFloat
 	) -> CGSize {
-		let entries = items.filter { !$0.isManage }
-		let manage = items.filter(\.isManage)
+		let entries = items.filter { !$0.isAction }
+		let manage = items.filter(\.isAction)
 		let height = { (item: BrowserAutofillItem) in AutofillSuggestionRow.height(AutofillRowContent(item)) }
 		var total = inset * 2 + entries.prefix(visibleRows).map(height).reduce(0, +)
-		total += CGFloat(entries.prefix(visibleRows).filter { AutofillRowContent($0).isHeader }.count) * divider
+		let visible = Array(entries.prefix(visibleRows))
+		total += CGFloat(visible.filter { AutofillRowContent($0).isHeader }.count) * divider
+		total += CGFloat(visible.indices.filter { dividesBefore($0, in: visible) }.count) * divider
 		if !manage.isEmpty { total += divider + manage.map(height).reduce(0, +) }
 		return CGSize(
 			width: min(max(fieldWidth, 240), 420),
@@ -424,7 +435,7 @@ internal struct AutofillRowContent: Equatable {
 		case .text: String.localized(.appUI.autofill.rowTypedBefore)
 		case .listed: String.localized(.appUI.autofill.rowFromThisPage)
 		case .undo: String.localized(.appUI.autofill.rowUndo)
-		case .manage: nil
+		case .manage, .passkeyFromAnotherDevice: nil
 		case let .source(_, count): String.localized(.appUI.autofill.sourceCount(count))
 		case .back: nil
 		}
@@ -435,6 +446,8 @@ internal struct AutofillRowContent: Equatable {
 		case let .back(source):
 			title = source.title
 			isHeader = true
+		case .passkeyFromAnotherDevice:
+			title = String.localized(.appUI.autofill.passkeyFromAnotherDevice)
 		default:
 			break
 		}
@@ -522,8 +535,16 @@ internal struct AutofillSuggestionRow: View {
 }
 
 extension BrowserAutofillItem {
-	internal var isManage: Bool {
-		if case .manage = kind { true } else { false }
+	/// Below the line at the list's end: Manage, and the passkey from another device (DEV-1487).
+	internal var isAction: Bool {
+		switch kind {
+		case .manage, .passkeyFromAnotherDevice: true
+		default: false
+		}
+	}
+
+	internal var isSource: Bool {
+		if case .source = kind { true } else { false }
 	}
 
 	internal var symbol: String {
@@ -537,6 +558,7 @@ extension BrowserAutofillItem {
 		case .listed: "list.bullet"
 		case .undo: "arrow.uturn.backward"
 		case .manage: "gearshape"
+		case .passkeyFromAnotherDevice: "macbook.and.iphone"
 		case let .source(source, _): source.symbol
 		case .back: "chevron.left"
 		}
@@ -598,6 +620,17 @@ private func autofillListPreview(_ items: [BrowserAutofillItem], selected: Brows
 		.init(id: 65_539, kind: .source(.typed, count: 4), title: ""),
 		.init(id: 7, kind: .manage(.passwords), title: String.localized(.appUI.autofill.manage)),
 	], selected: 65_536)
+}
+
+#Preview("Auto, other sources below") {
+	autofillListPreview([
+		.init(id: 0, kind: .passkey, title: "kim@example.com", subtitle: "Passkey • Apple Passwords"),
+		.init(id: 1, kind: .applePassword, title: "kim@example.com", subtitle: String.localized(.appUI.autofill.rowApplePasswords)),
+		.init(id: 65_538, kind: .source(.saved, count: 2), title: ""),
+		.init(id: 65_539, kind: .source(.typed, count: 2), title: ""),
+		.init(id: 5, kind: .passkeyFromAnotherDevice, title: ""),
+		.init(id: 6, kind: .manage(.passwords), title: String.localized(.appUI.autofill.manage)),
+	], selected: 0)
 }
 
 #Preview("Inside a source") {

@@ -96,6 +96,9 @@ enum class Kind {
   // DEV-1487 (the Apple Passwords experiment): an account the app's sign-in
   // provider offered, or its row to pair. Chromium never sees these rows.
   kApplePassword,
+  // DEV-1487: Chromium's "use a passkey from another device", which opens the
+  // passkey sheet's phone step. Only a list grouped by source shows it.
+  kPasskeyFromAnotherDevice,
 };
 
 Kind KindOf(SuggestionType type) {
@@ -108,6 +111,8 @@ Kind KindOf(SuggestionType type) {
     // macOS asks for Touch ID or the password itself.
     case SuggestionType::kWebauthnCredential:
       return Kind::kPasskey;
+    case SuggestionType::kWebauthnSignInWithAnotherDevice:
+      return Kind::kPasskeyFromAnotherDevice;
     case SuggestionType::kAddressEntry:
     case SuggestionType::kAddressFieldByFieldFilling:
     case SuggestionType::kAddressEntryOnTyping:
@@ -165,6 +170,7 @@ const char* KindName(Kind kind) {
     case Kind::kManageAddresses: return "manageAddresses";
     case Kind::kManageCards: return "manageCards";
     case Kind::kApplePassword: return "applePassword";
+    case Kind::kPasskeyFromAnotherDevice: return "passkeyFromAnotherDevice";
     case Kind::kNone: return "none";
   }
   return "none";
@@ -289,6 +295,10 @@ struct Showing {
   // kNone for the sources themselves.
   bool grouped = false;
   Source level = Source::kNone;
+  // The sources whose rows a grouped list shows at its top, as results; the
+  // rest are rows to open below them (Auto, kOtherSourcesBelow). None for
+  // "Always ask" (kSourcesFirst).
+  uint32_t inline_sources = 0;
   content::WeakDocumentPtr document;
   content::GlobalRenderFrameHostId keys_frame;
   content::RenderWidgetHost::KeyPressEventCallback keys;
@@ -468,9 +478,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     session.bounds = args.element_bounds;
     session.rtl = args.text_direction == base::i18n::RIGHT_TO_LEFT;
     session.document = frame->GetWeakDocumentPtr();
-    session.grouped = Grouped(contents, frame, args.field_id);
-    session.level = Source::kNone;
-    session.selected = -1;
+    Group(session, contents, frame, args.field_id);
     const autofill::FieldGlobalId expected = delegate->GetQueriedFieldId();
     // Like Chrome's popup, after the current task: the delegate finishes
     // asking first, and a newer query for another field wins.
@@ -853,7 +861,9 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     const auto& suggestions = session.suggestions;
     if (!session.grouped) {
       for (size_t index = 0; index < suggestions.size() && rows.size() < kMaximumItems; ++index)
-        if (Selectable(suggestions[index])) rows.push_back(static_cast<int>(index));
+        if (Selectable(suggestions[index]) &&
+            KindOf(suggestions[index]) != Kind::kPasskeyFromAnotherDevice)
+          rows.push_back(static_cast<int>(index));
       return rows;
     }
     if (session.level != Source::kNone) {
@@ -863,19 +873,42 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
           rows.push_back(static_cast<int>(index));
       return rows;
     }
-    // The sources in the order their first rows come, then the rows that
-    // belong to none (Undo, Manage).
+    // The inline sources' rows first, as results. With none of them, a list
+    // that has some (Auto) shows every source's rows as it would ungrouped.
+    uint32_t inline_sources = session.inline_sources;
+    if (inline_sources) {
+      const bool any = std::any_of(suggestions.begin(), suggestions.end(), [&](const Suggestion& s) {
+        const Source source = SourceOf(KindOf(s));
+        return Selectable(s) && source != Source::kNone &&
+               (inline_sources & (1u << static_cast<int>(source)));
+      });
+      if (!any) inline_sources = ~0u;
+    }
+    auto is_inline = [inline_sources](Source source) {
+      return source != Source::kNone && (inline_sources & (1u << static_cast<int>(source)));
+    };
+    for (size_t index = 0; index < suggestions.size() && rows.size() < kMaximumItems; ++index)
+      if (Selectable(suggestions[index]) && is_inline(SourceOf(KindOf(suggestions[index]))))
+        rows.push_back(static_cast<int>(index));
+    // Then the other sources, one row each, in the order their first rows
+    // come; then the rows that belong to none (passkey from another device,
+    // Undo, Manage).
     bool listed[kSourceCount] = {};
     for (const auto& suggestion : suggestions) {
-      if (!Selectable(suggestion)) continue;
+      if (!Selectable(suggestion) || rows.size() >= kMaximumItems) continue;
       const Source source = SourceOf(KindOf(suggestion));
-      if (source == Source::kNone || listed[static_cast<int>(source)]) continue;
+      if (source == Source::kNone || is_inline(source) || listed[static_cast<int>(source)]) continue;
       listed[static_cast<int>(source)] = true;
       rows.push_back(kSourceRowBase + static_cast<int>(source));
     }
-    for (size_t index = 0; index < suggestions.size() && rows.size() < kMaximumItems; ++index)
-      if (Selectable(suggestions[index]) && SourceOf(KindOf(suggestions[index])) == Source::kNone)
-        rows.push_back(static_cast<int>(index));
+    // The passkey from another device first, as Safari lists it, then the rest.
+    for (const bool another : {true, false})
+      for (size_t index = 0; index < suggestions.size() && rows.size() < kMaximumItems; ++index) {
+        const Kind kind = KindOf(suggestions[index]);
+        if (Selectable(suggestions[index]) && SourceOf(kind) == Source::kNone &&
+            (kind == Kind::kPasskeyFromAnotherDevice) == another)
+          rows.push_back(static_cast<int>(index));
+      }
     return rows;
   }
 
@@ -1027,14 +1060,24 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     return SignInFields(contents, frame, field.renderer_id).has_value();
   }
 
-  // DEV-1487: a sign-in field of a profile whose choice groups the list by
-  // source ("Always ask").
-  static bool Grouped(content::WebContents* contents, content::RenderFrameHost* frame,
-                      const autofill::FieldGlobalId& field) {
-    if (!frame ||
-        !(arx::SignInRouteFor(contents->GetBrowserContext()).suggestions & arx::kSourcesFirst))
-      return false;
-    return SignInFields(contents, frame, field.renderer_id).has_value();
+  // DEV-1487: how a sign-in field's list is grouped by source. "Always ask"
+  // (kSourcesFirst) opens on the sources; Auto (kOtherSourcesBelow) shows
+  // passkeys and Apple Passwords as results and the other sources below them.
+  static void Group(Showing& session, content::WebContents* contents,
+                    content::RenderFrameHost* frame, const autofill::FieldGlobalId& field) {
+    session.grouped = false;
+    session.inline_sources = 0;
+    session.level = Source::kNone;
+    session.selected = -1;
+    const uint32_t route = arx::SignInRouteFor(contents->GetBrowserContext()).suggestions;
+    if (!frame || !(route & (arx::kSourcesFirst | arx::kOtherSourcesBelow)) ||
+        !SignInFields(contents, frame, field.renderer_id).has_value())
+      return;
+    session.grouped = true;
+    if (!(route & arx::kSourcesFirst)) {
+      session.inline_sources = (1u << static_cast<int>(Source::kPasskeys)) |
+                               (1u << static_cast<int>(Source::kApplePasswords));
+    }
   }
 
   static std::vector<Suggestion> WithoutProviderRows(std::vector<Suggestion> suggestions) {
@@ -1082,9 +1125,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     session.document = ask.document;
     session.shown = true;
     session.own = true;
-    session.grouped = Grouped(contents, frame, ask.field);
-    session.level = Source::kNone;
-    session.selected = -1;
+    Group(session, contents, frame, ask.field);
     session.keys_frame = frame->GetGlobalId();
     session.keys = base::BindRepeating(
         [](uint64_t page, uint32_t id, const input::NativeWebKeyboardEvent& event) {
