@@ -96,8 +96,9 @@ internal struct ApplePasswordsAutofillTests {
 		#expect(engine.answers.first?.rows.map(\.id) == [0])
 	}
 
+	/// Max: in experiment builds Auto offers to pair too, at the very top of the list.
 	@Test
-	internal func autoNeverOffersToPair() async {
+	internal func autoOffersToPairAtTheTopUntilPaired() async {
 		let engine = Engine()
 		let (provider, tab) = provider(source: .auto, paired: false, engine: engine)
 		defer { provider.stop() }
@@ -105,7 +106,37 @@ internal struct ApplePasswordsAutofillTests {
 		engine.continuation.yield(.ask(tab, request: 1, site: "example.com", field: .password, typed: nil))
 		await engine.settle { !engine.answers.isEmpty }
 
-		#expect(engine.answers.first?.rows == [])
+		let rows = engine.answers.first?.rows ?? []
+		#expect(rows.map(\.id) == [0])
+		#expect(rows.allSatisfy { $0.isFirst })
+	}
+
+	/// Once paired, Auto lists the accounts where the engine puts provider rows, below the passkeys:
+	/// none of them goes first.
+	@Test
+	internal func autoOncePairedListsAccountsBelowThePasskeys() async {
+		let engine = Engine()
+		let (provider, tab) = provider(source: .auto, paired: true, engine: engine)
+		defer { provider.stop() }
+
+		engine.continuation.yield(.ask(tab, request: 1, site: "example.com", field: .username, typed: ""))
+		await engine.settle { !engine.answers.isEmpty }
+
+		let rows = engine.answers.first?.rows ?? []
+		#expect(rows.map(\.title) == ["ada@example.com", "grace"])
+		#expect(!rows.contains { $0.isFirst })
+	}
+
+	@Test
+	internal func theRowToPairGoesFirstForApplePasswordsToo() async {
+		let engine = Engine()
+		let (provider, tab) = provider(source: .applePasswords, paired: false, engine: engine)
+		defer { provider.stop() }
+
+		engine.continuation.yield(.ask(tab, request: 1, site: "example.com", field: .username, typed: ""))
+		await engine.settle { !engine.answers.isEmpty }
+
+		#expect(engine.answers.first?.rows.first?.isFirst == true)
 	}
 
 	/// Max saw the pairing row on a profile switched to Chromium: the engine kept the rows from

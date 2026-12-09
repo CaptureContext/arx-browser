@@ -74,13 +74,12 @@ internal struct SignInSettingsTests {
 	#if APPLE_PASSWORDS_EXPERIMENT
 	@Test
 	internal func applePasswordsRowsShowWhereTheChoiceOffersThem() {
-		// DEV-1487: a profile that chose Apple Passwords offers them, and pairing; Auto only once paired.
-		#expect(AutofillSource.applePasswords.offersApplePasswords(paired: false))
-		#expect(AutofillSource.applePasswords.offersApplePasswords(paired: true))
-		#expect(!AutofillSource.auto.offersApplePasswords(paired: false))
-		#expect(AutofillSource.auto.offersApplePasswords(paired: true))
+		// DEV-1487: Apple Passwords and Auto offer Apple Passwords, and pairing until paired (Max:
+		// Auto too); the other choices never do.
+		#expect(AutofillSource.applePasswords.offersApplePasswords)
+		#expect(AutofillSource.auto.offersApplePasswords)
 		for source in [AutofillSource.chromium, .iCloudPasswords, .passkeys] {
-			#expect(!source.offersApplePasswords(paired: true))
+			#expect(!source.offersApplePasswords)
 		}
 	}
 	#endif

@@ -118,20 +118,37 @@ public enum ChromiumSignInEvent: Equatable, Sendable {
 	}
 }
 
-/// One row the provider answers with: an account by name, or one to pair.
+/// One row the provider answers with: an account by name, or one to pair. Rows with `first`, at
+/// the start of an answer, go at the very top of the list, above the passkeys.
 public struct ChromiumSignInRow: Encodable, Equatable, Sendable {
 	public var id: UInt32
 	public var title: String
 	public var subtitle: String?
+	public var first: Bool
 
 	public init(
 		id: UInt32,
 		title: String,
-		subtitle: String? = nil
+		subtitle: String? = nil,
+		first: Bool = false
 	) {
 		self.id = id
 		self.title = title
 		self.subtitle = subtitle
+		self.first = first
+	}
+
+	private enum CodingKeys: String, CodingKey {
+		case id, title, subtitle, first
+	}
+
+	/// `first` only when set, as the engine reads a missing one as false.
+	public func encode(to encoder: any Encoder) throws {
+		var container = encoder.container(keyedBy: CodingKeys.self)
+		try container.encode(id, forKey: .id)
+		try container.encode(title, forKey: .title)
+		try container.encodeIfPresent(subtitle, forKey: .subtitle)
+		if first { try container.encode(true, forKey: .first) }
 	}
 }
 
