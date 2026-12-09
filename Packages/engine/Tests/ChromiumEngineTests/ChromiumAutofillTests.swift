@@ -72,6 +72,14 @@ internal struct ChromiumAutofillTests {
 	}
 
 	@Test
+	internal func hiddenNamesWhyForDiagnostics() {
+		let hidden = ChromiumAutofill.event(page: 2, session: 4, body: Data(#"{"state":"hidden","reason":"noSuggestions"}"#.utf8))
+		#expect(hidden == .hidden(page: 2, session: 4, open: nil, reason: "noSuggestions"))
+		let odd = ChromiumAutofill.event(page: 2, session: 4, body: Data(#"{"state":"hidden","reason":"no such\nthing"}"#.utf8))
+		#expect(odd == .hidden(page: 2, session: 4, open: nil, reason: nil))
+	}
+
+	@Test
 	internal func malformedOrEmptySuggestionsAreDropped() {
 		let empty = Data(#"{"state":"shown","x":0,"y":0,"width":1,"height":1,"items":[]}"#.utf8)
 		#expect(ChromiumAutofill.event(page: 1, session: 1, body: empty) == nil)

@@ -81,8 +81,9 @@ public struct BrowserAutofillSuggestions: Equatable, Sendable {
 public enum BrowserAutofillEvent: Equatable, Sendable {
 	case shown(BrowserAutofillSuggestions)
 
-	/// `open` asks for that Settings list: a Manage suggestion was chosen.
-	case hidden(Tab.ID, session: UInt64, open: BrowserAutofillList?)
+	/// `open` asks for that Settings list: a Manage suggestion was chosen. `reason` names why the
+	/// suggestions went, for diagnostics only (DEV-1487).
+	case hidden(Tab.ID, session: UInt64, open: BrowserAutofillList?, reason: String? = nil)
 }
 
 /// What the engine asks Arx's sign-in provider (DEV-1487; only Apple Passwords experiment builds

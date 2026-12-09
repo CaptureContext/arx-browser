@@ -89,6 +89,27 @@ class EngineOverlayTests(unittest.TestCase):
         new_document = navigation[navigation.index("!navigation->IsSameDocument()"):navigation.index("error_ = navigation->GetNetErrorCode();")]
         self.assertIn("PageBadgeChanged(web_contents(), false, 0, false);", new_document)
 
+    def test_the_sign_in_providers_own_list_outlives_chromiums_empty_answer(self):
+        # DEV-1487: on a field Chromium has nothing for, the provider's rows show alone, and
+        # Chromium's "no suggestions" hide for the same click often comes after them. The pairing
+        # row never stayed on screen while Hide ended every list.
+        native = (PACKAGE / "Native/autofill_bridge.mm").read_text()
+        show_own = native[native.index("  void ShowOwn(uint64_t page) {"):native.index("  void EndOwnElsewhere(")]
+        self.assertIn("session.own = true;", show_own)
+        hide = native[native.index("  void Hide(content::WebContents* contents, SuggestionHidingReason reason,"):native.index("  std::optional<SessionId> Session(")]
+        spared = hide.index("reason == SuggestionHidingReason::kNoSuggestions")
+        self.assertIn("found->second.own", hide[:spared + 60])
+        self.assertLess(spared, hide.index("End(*page, reason, nullptr);"))
+        # Spared only for its own field: another field asking or taking focus ends it.
+        for name in ("void AskForSignIn(", "void FocusedSignIn("):
+            body = native[native.index(name):]
+            self.assertLess(body.index("EndOwnElsewhere(page, field_id);"), body.index("SignInAsk(page, manager, field_id)"))
+        elsewhere = native[native.index("  void EndOwnElsewhere("):native.index("  void Picked(")]
+        self.assertIn("found->second.own && found->second.field != field", elsewhere)
+        # Every hidden names why, for the app's diagnostics.
+        tell = native[native.index("  void TellHidden(uint64_t page, const char* settings, const char* reason) {"):]
+        self.assertIn('body.Set("reason", reason);', tell[:tell.index("static Embedder& Self();")])
+
     def test_overlay_is_repeatable_and_separates_helium_identity(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -1053,8 +1053,10 @@ typedef struct {
   // request), address, card, text, undo, managePasswords, manageAddresses or
   // manageCards. Titles and subtitles name accounts, addresses and masked
   // cards; never a password, card number or code.
-  //   {"state": "hidden", "open": "passwords"|"addresses"|"cards"?}
+  //   {"state": "hidden", "open": "passwords"|"addresses"|"cards"?, "reason"?}
   // open asks the app to show that Settings list (a Manage item was chosen).
+  // reason names why, for diagnostics only (DEV-1487): accepted, dismissed,
+  // noSuggestions, focusChanged, staleData, notShown and the like.
   // A newer session for the page replaces an older one without a hidden; a
   // changed list (the user typed on) comes as a new session too, so an answer
   // to a list the app no longer shows is refused. The arrow keys' selection

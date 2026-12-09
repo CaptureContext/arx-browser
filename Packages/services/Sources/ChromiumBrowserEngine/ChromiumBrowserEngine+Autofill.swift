@@ -95,8 +95,8 @@ extension ChromiumBrowserEngine {
 					.init(id: item.index, kind: autofillKind(item.kind), title: item.title, subtitle: item.subtitle)
 				}
 			))
-		case let .hidden(_, session, open):
-			return .hidden(tab, session: session, open: open.map(autofillList))
+		case let .hidden(_, session, open, reason):
+			return .hidden(tab, session: session, open: open.map(autofillList), reason: reason)
 		}
 	}
 

@@ -146,7 +146,10 @@ extension PasswordSmoke {
 		session: UInt64
 	) async throws {
 		try await wait("hidden", seconds: 10) {
-			recorder.events.contains(.hidden(page: page.identifier, session: session, open: nil))
+			recorder.events.contains { event in
+				guard case let .hidden(hiddenPage, hiddenSession, open, _) = event else { return false }
+				return hiddenPage == page.identifier && hiddenSession == session && open == nil
+			}
 		}
 	}
 

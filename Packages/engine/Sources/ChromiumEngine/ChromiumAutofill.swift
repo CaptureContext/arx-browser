@@ -89,13 +89,14 @@ public enum ChromiumAutofillEvent: Equatable, Sendable {
 
 	case shown(ChromiumAutofillSuggestions)
 
-	/// `open` asks for that Settings list: a Manage item was chosen.
-	case hidden(page: UInt64, session: UInt64, open: SettingsList?)
+	/// `open` asks for that Settings list: a Manage item was chosen. `reason` names why the list
+	/// went, for diagnostics only (DEV-1487): `accepted`, `dismissed`, `noSuggestions` and the like.
+	case hidden(page: UInt64, session: UInt64, open: SettingsList?, reason: String? = nil)
 
 	public var page: UInt64 {
 		switch self {
 		case let .shown(suggestions): suggestions.page
-		case let .hidden(page, _, _): page
+		case let .hidden(page, _, _, _): page
 		}
 	}
 }
@@ -204,6 +205,13 @@ internal final class ChromiumAutofill {
 		observers.removeAll()
 	}
 
+	/// A short word from native, or nil.
+	private static func reason(_ text: String) -> String? {
+		guard (1...32).contains(text.count), text.allSatisfy({ $0.isASCII && $0.isLetter }) else { return nil }
+
+		return text
+	}
+
 	internal static func event(
 		page: UInt64,
 		session: UInt64,
@@ -212,6 +220,7 @@ internal final class ChromiumAutofill {
 		struct Native: Decodable {
 			var state: String
 			var open: ChromiumAutofillEvent.SettingsList?
+			var reason: String?
 			var product: ChromiumAutofillSuggestions.Product?
 			var x: Double?
 			var y: Double?
@@ -227,7 +236,7 @@ internal final class ChromiumAutofill {
 
 		switch native.state {
 		case "hidden":
-			return .hidden(page: page, session: session, open: native.open)
+			return .hidden(page: page, session: session, open: native.open, reason: native.reason.flatMap(Self.reason))
 
 		case "shown":
 			guard

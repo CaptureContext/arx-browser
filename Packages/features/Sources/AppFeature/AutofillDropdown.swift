@@ -98,9 +98,18 @@ internal final class AutofillDropdown {
 	private func receive(_ event: BrowserAutofillEvent) {
 		switch event {
 		case let .shown(suggestions):
+			#if APPLE_PASSWORDS_EXPERIMENT
+			let own = suggestions.items.count(where: { $0.kind == .applePassword })
+			applePasswordsLog.notice("list: shown, session \(suggestions.session, privacy: .public), \(suggestions.items.count, privacy: .public) rows, \(own, privacy: .public) Apple Passwords rows")
+			#endif
 			present(suggestions)
 
-		case let .hidden(tabID, session, open):
+		case let .hidden(tabID, session, open, reason):
+			#if APPLE_PASSWORDS_EXPERIMENT
+			applePasswordsLog.notice("list: gone (\(reason ?? "unknown", privacy: .public)), session \(session, privacy: .public), on screen \(self.shown?.tabID == tabID && self.shown?.session == session, privacy: .public)")
+			#else
+			_ = reason
+			#endif
 			guard shown?.tabID == tabID, shown?.session == session else { return }
 			close()
 			if let open { openSettings(open, tabID: tabID) }
@@ -116,6 +125,9 @@ internal final class AutofillDropdown {
 			let frame = Self.frame(for: suggestions, in: view, window: window)
 		else {
 			// Nowhere to show them: the page keeps its field, the engine forgets them.
+			#if APPLE_PASSWORDS_EXPERIMENT
+			applePasswordsLog.notice("list: nowhere to show session \(suggestions.session, privacy: .public)")
+			#endif
 			client.dismissAutofillSuggestions(suggestions.tabID, suggestions.session)
 			if shown?.tabID == suggestions.tabID { close() }
 			return
@@ -139,9 +151,19 @@ internal final class AutofillDropdown {
 	}
 
 	private func accept(_ id: BrowserAutofillItem.ID) {
-		guard let shown else { return }
+		guard let shown else {
+			#if APPLE_PASSWORDS_EXPERIMENT
+			applePasswordsLog.notice("accept: row \(id, privacy: .public) with no list shown")
+			#endif
+			return
+		}
 
-		if !client.acceptAutofillSuggestion(shown.tabID, shown.session, id) {
+		let accepted = client.acceptAutofillSuggestion(shown.tabID, shown.session, id)
+		#if APPLE_PASSWORDS_EXPERIMENT
+		let own = shown.items.first(where: { $0.id == id })?.kind == .applePassword
+		applePasswordsLog.notice("accept: row \(id, privacy: .public), session \(shown.session, privacy: .public), Apple Passwords row \(own, privacy: .public), engine took it \(accepted, privacy: .public)")
+		#endif
+		if !accepted {
 			client.dismissAutofillSuggestions(shown.tabID, shown.session)
 			close()
 		}
