@@ -81,7 +81,8 @@ internal struct AutofillSuggestionRowTests {
 		let source = AutofillRowContent(.init(id: 65_536, kind: .source(.applePasswords, count: 3), title: ""))
 		#expect(source.title == String.localized(.appUI.autofill.sourceApplePasswords))
 		#expect(source.subtitle == String.localized(.appUI.autofill.sourceCount(3)))
-		#expect(source.symbol == "key.icloud.fill")
+		// Max: a key with a shield for Apple Passwords, its source and its accounts alike.
+		#expect(source.symbol == "key.shield.fill")
 		#expect(source.opens)
 
 		let saved = AutofillRowContent(.init(id: 65_538, kind: .source(.saved, count: 1), title: ""))
@@ -101,6 +102,24 @@ internal struct AutofillSuggestionRowTests {
 		#expect(!account.opens)
 		#expect(!account.isHeader)
 	}
+
+	#if APPLE_PASSWORDS_EXPERIMENT
+	/// Max's icons (DEV-1487): Arx's saved passwords and their source take Chromium's mark, since
+	/// key.fill is Arx's key; Apple Passwords accounts a shield key; the row to pair the Passwords
+	/// app's icon.
+	@Test
+	internal func eachSourceHasItsOwnIcon() {
+		let saved = AutofillRowContent(.init(id: 1, kind: .password, title: "kim"))
+		#expect(saved.picture == .chromium)
+		let savedSource = AutofillRowContent(.init(id: 65_538, kind: .source(.saved, count: 2), title: ""), grouped: true)
+		#expect(savedSource.picture == .chromium)
+		let account = AutofillRowContent(.init(id: 2, kind: .applePassword, title: "kim@example.com", subtitle: "Apple Passwords"))
+		#expect(account.symbol == "key.shield.fill")
+		#expect(account.picture == nil)
+		let pair = AutofillRowContent(.init(id: 3, kind: .applePassword, title: String.localized(.appUI.autofill.applePasswordsPair)))
+		#expect(pair.picture == .passwordsApp)
+	}
+	#endif
 
 	/// Inside a source its name is pinned over the rows, which scroll under it (Max, DEV-1487); a
 	/// list without one scrolls all its rows.

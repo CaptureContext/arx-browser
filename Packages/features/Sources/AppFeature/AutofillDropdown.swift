@@ -107,7 +107,7 @@ internal final class AutofillDropdown {
 		case let .shown(suggestions):
 			#if APPLE_PASSWORDS_EXPERIMENT
 			let own = suggestions.items.count(where: { $0.kind == .applePassword })
-			applePasswordsLog.notice("list: shown, session \(suggestions.session, privacy: .public), \(suggestions.items.count, privacy: .public) rows, \(own, privacy: .public) Apple Passwords rows")
+			applePasswordsLog.notice("list: shown, session \(suggestions.session, privacy: .public), \(suggestions.items.count, privacy: .public) rows, \(own, privacy: .public) Apple Passwords rows, by kind: \(Self.kinds(suggestions.items), privacy: .public)")
 			#endif
 			present(suggestions)
 
@@ -122,6 +122,32 @@ internal final class AutofillDropdown {
 			if let open { openSettings(open, tabID: tabID) }
 		}
 	}
+
+	#if APPLE_PASSWORDS_EXPERIMENT
+	/// Counts by kind for the log, such as "password 2, text 7": kinds only, nothing from the page.
+	internal static func kinds(_ items: [BrowserAutofillItem]) -> String {
+		var counts: [String: Int] = [:]
+		for item in items {
+			let name: String = switch item.kind {
+			case .password: "password"
+			case .passkey: "passkey"
+			case .applePassword: "applePassword"
+			case .address: "address"
+			case .card: "card"
+			case .text: "text"
+			case .listed: "listed"
+			case .undo: "undo"
+			case .manage: "manage"
+			case .passkeyFromAnotherDevice: "anotherDevice"
+			case .openPasswords: "openPasswords"
+			case .source: "source"
+			case .back: "back"
+			}
+			counts[name, default: 0] += 1
+		}
+		return counts.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")
+	}
+	#endif
 
 	private func present(_ suggestions: BrowserAutofillSuggestions) {
 		guard
@@ -354,14 +380,18 @@ internal struct AutofillSuggestionList: View {
 		let rows = header == nil ? entries : Array(entries.dropFirst())
 		VStack(spacing: 0) {
 			if let header {
-				// Inside a source, its name stays at the top while its rows scroll, and they pass under
-				// it, blurred, as under Settings' pane headers (Max, DEV-1487).
+				// Inside a source, its name stays at the top while its rows scroll and pass under it,
+				// through a thin material: a plain bar, no soft edge (Max, DEV-1487). An inset, so
+				// the scroll view starts its rows below it and AppKit adds no edge effect of its own.
 				scroll(rows, manage: manage, top: false)
-					.arxScrollBar(background: nil) {
+					.safeAreaInset(edge: .top, spacing: 0) {
 						row(header)
 							.padding(.horizontal, Self.inset)
-							.padding(.top, Self.inset)
+							// As much room below the name as above it (Max).
+							.padding(.vertical, Self.inset)
+							.background(.thinMaterial)
 					}
+					.scrollEdgeEffectHidden(true, for: .top)
 			} else {
 				scroll(rows, manage: manage, top: true)
 			}
@@ -461,6 +491,8 @@ internal struct AutofillSuggestionList: View {
 		let grouped = isGrouped(items)
 		let height = { (item: BrowserAutofillItem) in AutofillSuggestionRow.height(AutofillRowContent(item, grouped: grouped)) }
 		var total = inset * 2 + entries.prefix(visibleRows).map(height).reduce(0, +)
+		// A source's pinned name has the list's inset below it too.
+		if header(entries, grouped: grouped) != nil { total += inset }
 		let visible = Array(entries.prefix(visibleRows))
 		total += CGFloat(visible.indices.filter { dividesBefore($0, in: visible) }.count) * divider
 		if !manage.isEmpty { total += divider + manage.map(height).reduce(0, +) }
@@ -526,6 +558,17 @@ internal struct AutofillRowContent: Equatable {
 		case let .source(source, _):
 			title = source.title
 			opens = true
+			#if APPLE_PASSWORDS_EXPERIMENT
+			// Arx's saved passwords: Chromium's mark, as Manage Passwords; key.fill is Arx's key (Max).
+			if source == .saved { picture = .chromium }
+			#endif
+		#if APPLE_PASSWORDS_EXPERIMENT
+		case .password:
+			picture = .chromium
+		case .applePassword where item.title == String.localized(.appUI.autofill.applePasswordsPair):
+			// Arx's own row to pair, by its own title: the Passwords app's icon (Max).
+			picture = .passwordsApp
+		#endif
 		case let .back(source):
 			title = source.title
 			isHeader = true
@@ -557,7 +600,7 @@ extension BrowserAutofillSource {
 
 	internal var symbol: String {
 		switch self {
-		case .applePasswords: "key.icloud.fill"
+		case .applePasswords: "key.shield.fill"
 		case .passkeys: "person.badge.key.fill"
 		case .saved: "key.fill"
 		case .typed: "clock.arrow.circlepath"
@@ -694,7 +737,7 @@ extension BrowserAutofillItem {
 		switch kind {
 		case .password: "key.fill"
 		case .passkey: "person.badge.key.fill"
-		case .applePassword: "key.icloud.fill"
+		case .applePassword: "key.shield.fill"
 		case .address: "house"
 		case .card: "creditcard"
 		case .text: "clock.arrow.circlepath"
