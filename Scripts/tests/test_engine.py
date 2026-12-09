@@ -142,6 +142,13 @@ class EngineOverlayTests(unittest.TestCase):
         key = native[native.index("  bool Key(uint64_t page"):native.index("  void Notify(uint64_t page")]
         for code in ("case ui::VKEY_RIGHT:", "case ui::VKEY_LEFT:", "Navigate(page, kBackRow);"):
             self.assertIn(code, key)
+        # The header back from a source is no stop for Up and Down and never highlighted; Left
+        # goes back from inside a source whatever is highlighted.
+        self.assertIn("std::erase(rows, kBackRow);", key)
+        left = key[key.index("case ui::VKEY_LEFT:"):key.index("case ui::VKEY_ESCAPE:")]
+        self.assertIn("if (!session.grouped || session.level == Source::kNone) return false;", left)
+        select = native[native.index("  void Select(uint64_t page"):native.index("  void Dismiss(uint64_t page")]
+        self.assertIn("index == kBackRow", select)
         # Escape goes back from a source before it closes the list.
         escape = key[key.index("case ui::VKEY_ESCAPE:"):]
         self.assertLess(escape.index("Navigate(page, kBackRow);"), escape.index("Dismiss(page, token)"))

@@ -75,7 +75,7 @@ internal struct AutofillSuggestionRowTests {
 	}
 
 	/// DEV-1487, a list grouped by source: a source row names the source, says how many rows it opens
-	/// to and shows a chevron; the row back is a one-line header naming the source it leaves.
+	/// to and shows a chevron; the row back is a thin header naming the source it leaves.
 	@Test
 	internal func sourceRowsNameTheirSourceAndOpen() {
 		let source = AutofillRowContent(.init(id: 65_536, kind: .source(.applePasswords, count: 3), title: ""))
@@ -93,6 +93,8 @@ internal struct AutofillSuggestionRowTests {
 		#expect(back.subtitle == nil)
 		#expect(back.symbol == "chevron.left")
 		#expect(back.isHeader)
+		// Max's thin header: one 13 pt line, well under a 28 pt row.
+		#expect(AutofillSuggestionRow.height(back) < AutofillSuggestionRow.height(AutofillRowContent(.init(id: 9, kind: .undo, title: "Undo"))))
 		#expect(!back.opens)
 
 		let account = AutofillRowContent(.init(id: 0, kind: .password, title: "kim"))

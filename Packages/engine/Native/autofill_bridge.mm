@@ -624,7 +624,8 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
   void Select(uint64_t page, uint64_t id, int32_t index) {
     auto found = sessions.find(page);
     if (found == sessions.end() || found->second.token != id) return;
-    if (index < 0 || !Visible(found->second, index)) index = -1;
+    // The header back from a source is clicked, never highlighted (Max's frame).
+    if (index < 0 || index == kBackRow || !Visible(found->second, index)) index = -1;
     found->second.selected = index;
   }
 
@@ -1209,7 +1210,9 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     switch (event.windows_key_code) {
       case ui::VKEY_DOWN:
       case ui::VKEY_UP: {
-        const auto rows = Rows(session);
+        // Up and Down skip the header back from a source: Left and Escape go back.
+        auto rows = Rows(session);
+        std::erase(rows, kBackRow);
         if (rows.empty()) return true;
         const int count = static_cast<int>(rows.size());
         const int step = event.windows_key_code == ui::VKEY_DOWN ? 1 : -1;
@@ -1221,16 +1224,16 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
         Notify(page);
         return true;
       }
-      // DEV-1487, a list grouped by source: Right opens the selected source,
-      // Left goes back to the sources. Otherwise they move the caret.
+      // DEV-1487, a list grouped by source: Right opens the highlighted source,
+      // and Left goes back from inside one. Otherwise they move the caret.
       case ui::VKEY_RIGHT:
         if (!session.grouped || session.selected < kSourceRowBase || session.selected == kBackRow)
           return false;
         Navigate(page, session.selected);
         return true;
       case ui::VKEY_LEFT:
-        if (!session.grouped || session.level == Source::kNone || session.selected < 0)
-          return false;
+        // Inside a source the list takes Left; elsewhere it moves the caret.
+        if (!session.grouped || session.level == Source::kNone) return false;
         Navigate(page, kBackRow);
         return true;
       case ui::VKEY_RETURN: {

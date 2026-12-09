@@ -334,7 +334,6 @@ internal struct AutofillSuggestionList: View {
 							if Self.dividesBefore(position, in: entries) { divider }
 							row(item).id(item.id)
 							// Inside a source, a line under the row back, as Max's prototype has it.
-							if AutofillRowContent(item).isHeader { divider }
 						}
 					}
 					.padding(.horizontal, Self.inset)
@@ -395,7 +394,6 @@ internal struct AutofillSuggestionList: View {
 		let height = { (item: BrowserAutofillItem) in AutofillSuggestionRow.height(AutofillRowContent(item)) }
 		var total = inset * 2 + entries.prefix(visibleRows).map(height).reduce(0, +)
 		let visible = Array(entries.prefix(visibleRows))
-		total += CGFloat(visible.filter { AutofillRowContent($0).isHeader }.count) * divider
 		total += CGFloat(visible.indices.filter { dividesBefore($0, in: visible) }.count) * divider
 		if !manage.isEmpty { total += divider + manage.map(height).reduce(0, +) }
 		return CGSize(
@@ -417,7 +415,9 @@ internal struct AutofillRowContent: Equatable {
 	/// A source opens to its rows: a chevron at the trailing edge says so (DEV-1487).
 	internal var opens: Bool = false
 
-	/// The row back from a source's rows: its name in bold, one line, a line under it (DEV-1487).
+	/// The thin header back from a source's rows, as Max's frame has it: a faint back chevron and
+	/// the source's name, small and semibold (DEV-1487). Clicking it goes back; it's never
+	/// highlighted, and the arrow keys pass it.
 	internal var isHeader: Bool = false
 
 	internal init(_ item: BrowserAutofillItem) {
@@ -490,11 +490,46 @@ internal struct AutofillSuggestionRow: View {
 	internal let content: AutofillRowContent
 	internal let isSelected: Bool
 
+	/// The thin header back from a source: one line of 11 pt text (DEV-1487).
+	private static let header: CGFloat = 13
+
 	internal static func height(_ content: AutofillRowContent) -> CGFloat {
-		(content.subtitle == nil ? highlight : detailedHighlight) + gap
+		if content.isHeader { return header + gap }
+		return (content.subtitle == nil ? highlight : detailedHighlight) + gap
 	}
 
 	internal var body: some View {
+		if content.isHeader {
+			headerBody
+		} else {
+			rowBody
+		}
+	}
+
+	/// Max's frame: a faint back chevron, 4 pt, the source's name; no highlight and no line under it.
+	private var headerBody: some View {
+		HStack(spacing: 4) {
+			Image(systemName: "chevron.left")
+				.font(.system(size: 8, weight: .semibold))
+				.foregroundStyle(.secondary)
+				.opacity(0.5)
+				.frame(width: 12, height: 12)
+				.accessibilityHidden(true)
+			Text(verbatim: content.title)
+				.font(.system(size: 11, weight: .semibold))
+				.lineLimit(1)
+				.truncationMode(.middle)
+			Spacer(minLength: 0)
+		}
+		.padding(.horizontal, Self.horizontalPadding)
+		.frame(height: Self.header)
+		.padding(.vertical, Self.gap / 2)
+		.contentShape(.rect)
+		.accessibilityElement(children: .combine)
+		.accessibilityAddTraits(.isButton)
+	}
+
+	private var rowBody: some View {
 		HStack(spacing: 8) {
 			Image(systemName: content.symbol)
 				.foregroundStyle(.secondary)
@@ -502,7 +537,6 @@ internal struct AutofillSuggestionRow: View {
 				.accessibilityHidden(true)
 			VStack(alignment: .leading, spacing: 1) {
 				Text(verbatim: content.title)
-					.fontWeight(content.isHeader ? .bold : nil)
 					.lineLimit(1)
 					.truncationMode(.middle)
 				if let subtitle = content.subtitle {
