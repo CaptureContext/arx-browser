@@ -124,6 +124,29 @@ class EngineOverlayTests(unittest.TestCase):
         self.assertIn("WithoutProviderRows(found->second.suggestions)", suggestions)
         self.assertNotIn("return found->second.suggestions;", suggestions)
 
+    def test_apple_passwords_sign_in_fields_show_only_the_providers_rows_and_auto_puts_them_first(self):
+        # DEV-1487, Max's decision: with Apple Passwords chosen, a sign-in field shows only the
+        # provider's rows; with Auto, they come right below the passkeys, above Chromium's own rows
+        # (its saved passwords and text typed before, which go to the bottom).
+        native = (PACKAGE / "Native/autofill_bridge.mm").read_text()
+        header = (PACKAGE / "Native/sign_in_sources.h").read_text()
+        self.assertIn("kProviderOnly = 1u << 3,", header)
+        show = native[native.index("  bool Show(content::WebContents* contents, SessionId id,"):native.index("  bool Update(content::WebContents* contents,")]
+        hidden = show.index("if (ProviderOnly(contents, FieldFrame(contents, args.field_id), args.field_id)) {")
+        self.assertLess(hidden, show.index("Merged(*page, args.field_id, Offered(contents, args.suggestions))"))
+        self.assertIn('TellHidden(*page, nullptr, "providerOnly");', show[hidden:])
+        provider_only = native[native.index("  static bool ProviderOnly("):native.index("  static std::vector<Suggestion> WithoutProviderRows(")]
+        self.assertIn("arx::kProviderOnly", provider_only)
+        self.assertIn("SignInFields(contents, frame, field.renderer_id).has_value()", provider_only)
+        merged = native[native.index("  std::vector<Suggestion> Merged(uint64_t page,"):native.index("  void ShowOwn(uint64_t page) {")]
+        self.assertIn("while (at < suggestions.size() && KindOf(suggestions[at]) == Kind::kPasskey) ++at;", merged)
+        self.assertNotIn("Kind::kManagePasswords", merged)
+        # The provider's own list is never Chromium's to update or report.
+        update = native[native.index("  bool Update(content::WebContents* contents,"):native.index("  void Hide(content::WebContents* contents,")]
+        self.assertIn("if (found->second.own) return true;", update)
+        session = native[native.index("  std::optional<SessionId> Session(const content::WebContents* contents) const override {"):]
+        self.assertIn("found->second.own) return std::nullopt;", session[:session.index("\n  }\n")])
+
     def test_overlay_is_repeatable_and_separates_helium_identity(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

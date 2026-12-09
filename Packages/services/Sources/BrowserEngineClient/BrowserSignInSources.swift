@@ -29,8 +29,9 @@ public enum AutofillSource: String, CaseIterable, Codable, Equatable, Sendable {
 
 	#if APPLE_PASSWORDS_EXPERIMENT
 	/// Only logins from Apple Passwords, which Arx reads through Apple's Passwords helper and shows
-	/// as rows of its own (DEV-1487, experiment builds only). The engine's list keeps nothing: no
-	/// saved passwords, no passkeys. Picking the pairing row pairs Arx with the helper.
+	/// as rows of its own (DEV-1487, experiment builds only). The engine's list keeps nothing in a
+	/// sign-in field: no saved passwords, no passkeys, no text typed before (which it still
+	/// records). Picking the pairing row pairs Arx with the helper.
 	case applePasswords
 	#endif
 
@@ -41,7 +42,7 @@ public enum AutofillSource: String, CaseIterable, Codable, Equatable, Sendable {
 		switch self {
 		#if APPLE_PASSWORDS_EXPERIMENT
 		case .auto: [.passwords, .passkeys, .passwordsLast]
-		case .applePasswords: []
+		case .applePasswords: [.providerOnly]
 		#else
 		case .auto: [.passwords, .passkeys]
 		#endif
@@ -81,6 +82,11 @@ public struct BrowserSignInSuggestions: OptionSet, Hashable, Sendable {
 
 	/// Saved passwords below every other row.
 	public static let passwordsLast = Self(rawValue: 1 << 2)
+
+	/// Only Arx's own rows from its sign-in provider (DEV-1487, Apple Passwords): the engine's own
+	/// suggestions, typed text included, stay out of sign-in fields, though the engine still
+	/// records what's typed.
+	public static let providerOnly = Self(rawValue: 1 << 3)
 }
 
 /// One profile's sign-in route, as the engine takes it.

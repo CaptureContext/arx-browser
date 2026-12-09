@@ -14,6 +14,10 @@ enum SignInSuggestions : uint32_t {
   kOffersPasswords = 1u << 0,  // the profile's saved passwords
   kOffersPasskeys = 1u << 1,   // passkeys for the page's request
   kPasswordsLast = 1u << 2,    // saved passwords below everything else
+  // DEV-1487: a sign-in field shows only the app's sign-in provider's rows;
+  // Chromium's own suggestions, typed text included, stay out (and Chromium
+  // keeps recording typed text as before).
+  kProviderOnly = 1u << 3,
 };
 
 // One profile's route for sign-ins: where passkey requests go and what the
