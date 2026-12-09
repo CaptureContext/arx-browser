@@ -403,6 +403,13 @@ public struct BrowserEngineClient: Sendable {
 		[BrowserSignInRow]
 	) -> Bool = { _, _, _ in false }
 
+	/// Opens Arx's list from its key for the request's field (DEV-1487): below the field, over the
+	/// extension's list. False when the request isn't current or the field lost focus.
+	public var openSignInList: @MainActor @Sendable (
+		Tab.ID,
+		_ request: UInt64
+	) -> Bool = { _, _ in false }
+
 	/// Fills an account into a request's form through Chromium's password manager; an empty username
 	/// or password leaves that field as it is. False when the request isn't current, or the field's
 	/// page, host or focus moved on.

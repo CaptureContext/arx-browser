@@ -28,6 +28,16 @@ internal struct ChromiumSignInProviderTests {
 	}
 
 	@Test
+	internal func theKeyDecodesItsFieldOrGoes() {
+		let shown = Data(#"{"type":"key","state":"shown","x":10,"y":20,"width":300,"height":48,"rtl":false}"#.utf8)
+		#expect(ChromiumSignInEvent.decode(shown, request: 5) == .key(request: 5, field: CGRect(x: 10, y: 20, width: 300, height: 48), isRightToLeft: false))
+		#expect(ChromiumSignInEvent.decode(Data(#"{"type":"key","state":"hidden"}"#.utf8), request: 5) == .key(request: 5, field: nil, isRightToLeft: false))
+		// No size, or no state: dropped.
+		#expect(ChromiumSignInEvent.decode(Data(#"{"type":"key","state":"shown","x":1,"y":2,"width":0,"height":4}"#.utf8), request: 5) == nil)
+		#expect(ChromiumSignInEvent.decode(Data(#"{"type":"key"}"#.utf8), request: 5) == nil)
+	}
+
+	@Test
 	internal func malformedAsksAreDropped() {
 		for body in [
 			#"{"type":"ask","field":"username"}"#,

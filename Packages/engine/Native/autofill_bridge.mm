@@ -305,6 +305,10 @@ struct Showing {
   // rest are rows to open below them (Auto, kOtherSourcesBelow). None for
   // "Always ask" (kSourcesFirst).
   uint32_t inline_sources = 0;
+  // Opened from Arx's key beside a field an extension owns (kKeyButton): it
+  // stays below the field, over the extension's list, Chromium's "nothing of
+  // mine" doesn't close it, and Chromium's newer suggestions open it again.
+  bool from_key = false;
   content::WeakDocumentPtr document;
   content::GlobalRenderFrameHostId keys_frame;
   content::RenderWidgetHost::KeyPressEventCallback keys;
@@ -350,6 +354,24 @@ struct Ask {
   // How many of `rows`, from the first, go at the very top of a list, above
   // the passkeys: the pairing row while Arx isn't paired (Max, DEV-1487).
   size_t first = 0;
+  // An extension took over the profile's passwords and the route shows Arx's
+  // key (kKeyButton): nothing shows on its own; the key opens the list.
+  bool behind_extension = false;
+  bool key_shown = false;
+};
+
+// DEV-1487: the suggestions Chromium had for a field an extension owns, kept
+// for Arx's key to open later.
+struct Parked {
+  SessionId id;
+  std::vector<Suggestion> suggestions;
+  FillingProduct product = FillingProduct::kNone;
+  base::WeakPtr<AutofillSuggestionDelegate> delegate;
+  autofill::FormGlobalId form;
+  autofill::FieldGlobalId field;
+  gfx::RectF bounds;
+  bool rtl = false;
+  content::WeakDocumentPtr document;
 };
 
 class PageWatch final : public content::WebContentsObserver,
@@ -417,6 +439,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
   SignInProviderHandler provider = nullptr;
   void* provider_context = nullptr;
   std::map<uint64_t, Ask> asks;
+  std::map<uint64_t, Parked> parked;
   uint64_t next_request = 1;
   // Lists of provider rows alone; far above the ids Chromium hands out.
   uint32_t next_own_session = 0x80000000u;
@@ -449,6 +472,11 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
       TellHidden(*page, nullptr, "providerOnly");
       return true;
     }
+    // DEV-1487: a list Arx's key opened for this field opens again with what
+    // Chromium has now, as the person types.
+    auto open = sessions.find(*page);
+    const bool reopen = open != sessions.end() && open->second.from_key &&
+                        open->second.field == args.field_id;
     Retire(*page);
     // Only for the field that has focus: suggestions for an iframe that lost
     // it on the way here are dropped.
@@ -463,6 +491,29 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     // logins in the page, below the field, where Arx's panel would cover them,
     // so sign-in fields are left to it. Addresses and cards are unaffected.
     if (PasswordsHandedToExtension(contents) && SignIn(args.suggestions)) {
+      // DEV-1487: kept for Arx's key, which opens them on request. A list the
+      // key opened for this field takes them at once.
+      auto ask = asks.find(*page);
+      if (ask != asks.end() && ask->second.behind_extension && ask->second.field == args.field_id) {
+        Parked& kept = parked[*page];
+        kept.id = id;
+        kept.suggestions = args.suggestions;
+        kept.product = delegate->GetMainFillingProduct();
+        kept.delegate = delegate;
+        kept.form = args.form_id;
+        kept.field = args.field_id;
+        kept.bounds = args.element_bounds;
+        kept.rtl = args.text_direction == base::i18n::RIGHT_TO_LEFT;
+        kept.document = frame->GetWeakDocumentPtr();
+        if (reopen) {
+          // After the current task, as a Show presents, and after the old
+          // list's delegate hears it went.
+          base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(FROM_HERE, base::BindOnce(
+              [](uint64_t page, uint64_t request) { Self().OpenFromKey(page, request); },
+              *page, ask->second.request));
+          return true;
+        }
+      }
       TellHidden(*page, nullptr, "extension");
       return true;
     }
@@ -525,7 +576,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     // the provider's rows show alone. Its answer often comes after theirs and
     // would close them at once. Another field asking or taking focus ends them
     // (EndOwnElsewhere), as do the page's focus and frame changes.
-    if (found != sessions.end() && found->second.own &&
+    if (found != sessions.end() && (found->second.own || found->second.from_key) &&
         reason == SuggestionHidingReason::kNoSuggestions)
       return;
     End(*page, reason, nullptr);
@@ -677,6 +728,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
   void AskForSignIn(uint64_t page, autofill::AutofillManager& manager,
                     const autofill::FieldGlobalId& field_id, const autofill::FormData& form) {
     EndOwnElsewhere(page, field_id);
+    HideKeyElsewhere(page, field_id);
     const autofill::FormFieldData* field = form.FindFieldByGlobalId(field_id);
     if (!field) return;
     std::optional<Ask> ask = SignInAsk(page, manager, field_id);
@@ -702,6 +754,124 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     // Never a password field's.
     if (!password) body.Set("typed", Bounded(field->value()));
     PostProvider(page, request, std::move(body));
+    if (asks[page].behind_extension) ShowKey(page);
+  }
+
+  // DEV-1487: Arx's key for the page's field an extension owns, at the field.
+  void ShowKey(uint64_t page) {
+    auto found = asks.find(page);
+    if (found == asks.end() || !found->second.behind_extension) return;
+    Ask& ask = found->second;
+    ask.key_shown = true;
+    base::DictValue body;
+    body.Set("type", "key");
+    body.Set("state", "shown");
+    body.Set("x", ask.bounds.x());
+    body.Set("y", ask.bounds.y());
+    body.Set("width", ask.bounds.width());
+    body.Set("height", ask.bounds.height());
+    body.Set("rtl", ask.rtl);
+    PostProvider(page, ask.request, std::move(body));
+  }
+
+  // The field moved, lost focus or went: the key goes too. A list closing
+  // doesn't take it; the field still has focus.
+  void HideKey(uint64_t page) {
+    auto found = asks.find(page);
+    if (found == asks.end() || !found->second.key_shown) return;
+    found->second.key_shown = false;
+    base::DictValue body;
+    body.Set("type", "key");
+    body.Set("state", "hidden");
+    PostProvider(page, found->second.request, std::move(body));
+  }
+
+  // Another field took focus or was clicked.
+  void HideKeyElsewhere(uint64_t page, const autofill::FieldGlobalId& field_id) {
+    auto found = asks.find(page);
+    if (found != asks.end() && found->second.field != field_id) HideKey(page);
+  }
+
+  // The renderer's own hide comes with a scroll, among others; the next click
+  // or key in the field shows the key again.
+  static bool MovesTheField(SuggestionHidingReason reason) {
+    switch (reason) {
+      case SuggestionHidingReason::kRendererEvent:
+      case SuggestionHidingReason::kEndEditing:
+      case SuggestionHidingReason::kFocusChanged:
+      case SuggestionHidingReason::kContentAreaMoved:
+      case SuggestionHidingReason::kTabGone:
+      case SuggestionHidingReason::kViewDestroyed:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  // DEV-1487: Arx's key was clicked. Its list opens below the field, over the
+  // extension's: Chromium's suggestions it had for the field, with the
+  // provider's rows, grouped as Auto's. False when the request isn't the
+  // page's current one or its field lost focus.
+  bool OpenFromKey(uint64_t page, uint64_t request) {
+    auto found = asks.find(page);
+    if (found == asks.end() || found->second.request != request || !found->second.behind_extension)
+      return false;
+    const Ask& ask = found->second;
+    auto page_found = pages.find(page);
+    auto* contents = page_found == pages.end() ? nullptr : page_found->second.get();
+    auto* frame = ask.document.AsRenderFrameHostIfValid();
+    if (!contents || !frame || contents->GetFocusedFrame() != frame) return false;
+    // Clicked again while its list is open: it stays as it is.
+    if (auto open = sessions.find(page); open != sessions.end() && open->second.from_key &&
+                                         open->second.field == ask.field && open->second.shown)
+      return true;
+    CancelPending(page);
+    Retire(page);
+    auto stored = parked.find(page);
+    const bool chromium = stored != parked.end() && stored->second.field == ask.field &&
+                          stored->second.delegate && stored->second.document.AsRenderFrameHostIfValid();
+    Showing& session = sessions[page];
+    session.grouped = true;
+    session.inline_sources = (1u << static_cast<int>(Source::kPasskeys)) |
+                             (1u << static_cast<int>(Source::kApplePasswords));
+    session.level = Source::kNone;
+    session.selected = -1;
+    session.from_key = true;
+    session.field = ask.field;
+    session.document = ask.document;
+    session.product = FillingProduct::kPassword;
+    if (chromium) {
+      const Parked& kept = stored->second;
+      session.id = kept.id;
+      // A route that leaves the field to the extension ("iCloud Passwords")
+      // keeps all of Chromium's rows behind the key, as Auto offers them.
+      const uint32_t route = arx::SignInRouteFor(contents->GetBrowserContext()).suggestions;
+      const bool filters = route & (arx::kOffersPasswords | arx::kOffersPasskeys);
+      session.suggestions =
+          Merged(page, ask.field, filters ? Offered(contents, kept.suggestions) : kept.suggestions);
+      session.product = kept.product;
+      session.delegate = kept.delegate;
+      session.form = kept.form;
+      session.bounds = kept.bounds;
+      session.rtl = kept.rtl;
+      session.document = kept.document;
+      Present(page, kept.id, ask.field);
+      return true;
+    }
+    session.id = SessionId::FromUnsafeValue(next_own_session++);
+    session.suggestions = Merged(page, ask.field, {});
+    session.bounds = ask.bounds;
+    session.rtl = ask.rtl;
+    session.own = true;
+    session.shown = true;
+    session.keys_frame = frame->GetGlobalId();
+    session.keys = base::BindRepeating(
+        [](uint64_t page, uint32_t id, const input::NativeWebKeyboardEvent& event) {
+          return Self().Key(page, id, event);
+        }, page, session.id.value());
+    frame->GetRenderWidgetHost()->AddKeyPressEventCallback(session.keys);
+    Notify(page, /*fresh=*/true);
+    return true;
   }
 
   // A sign-in form's password field took focus, the page's own focus
@@ -711,8 +881,11 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
   void FocusedSignIn(uint64_t page, autofill::AutofillManager& manager,
                      const autofill::FieldGlobalId& field_id) {
     EndOwnElsewhere(page, field_id);
+    HideKeyElsewhere(page, field_id);
     std::optional<Ask> ask = SignInAsk(page, manager, field_id);
     if (!ask || field_id.renderer_id != ask->password) return;
+    // Behind an extension the provider fills nothing by itself.
+    if (ask->behind_extension) return;
     const uint64_t request = ask->request;
     const std::string site = ask->site;
     asks[page] = std::move(*ask);
@@ -744,7 +917,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
       if (session->second.shown) Notify(page, /*fresh=*/true);
       return;
     }
-    if (!ask.rows.empty()) ShowOwn(page);
+    if (!ask.rows.empty() && !ask.behind_extension) ShowOwn(page);
   }
 
   // Fills an account through Chromium's password manager into the form's
@@ -793,7 +966,9 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
   void Forget(uint64_t page) {
     End(page, SuggestionHidingReason::kTabGone, nullptr);
     CancelPending(page);
+    HideKey(page);
     asks.erase(page);
+    parked.erase(page);
     told.erase(page);
     chromium_suggestions.erase(page);
     watches.erase(page);
@@ -807,6 +982,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     for (auto& [token, waiting] : pending) [waiting.context invalidate];
     pending.clear();
     asks.clear();
+    parked.clear();
     told.clear();
     chromium_suggestions.clear();
     watches.clear();
@@ -816,6 +992,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
 
   // Ends a page's suggestions: no keys, the delegate told, the app told.
   void End(uint64_t page, SuggestionHidingReason reason, const char* settings) {
+    if (MovesTheField(reason)) HideKey(page);
     auto found = sessions.find(page);
     if (found == sessions.end()) return TellHidden(page, settings, ReasonName(reason));
     Showing session = std::move(found->second);
@@ -1055,8 +1232,15 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     auto* frame = static_cast<autofill::ContentAutofillDriver&>(manager.driver()).render_frame_host();
     if (!frame || frame != contents->GetFocusedFrame()) return std::nullopt;
     // DEV-1489: an extension that took over the profile's passwords draws its
-    // own list below the field; Arx's would cover it.
-    if (PasswordsHandedToExtension(contents)) return std::nullopt;
+    // own list below the field; Arx's would cover it. With the key (DEV-1487),
+    // the provider is still asked, and the key opens Arx's list on request.
+    const bool behind = PasswordsHandedToExtension(contents);
+    const uint32_t route = arx::SignInRouteFor(contents->GetBrowserContext()).suggestions;
+    if (behind && !(route & arx::kKeyButton)) return std::nullopt;
+    // A route that shows nothing of Arx's but its key (the "iCloud Passwords"
+    // choice) asks only behind the extension.
+    if (!behind && !(route & (arx::kOffersPasswords | arx::kOffersPasskeys | arx::kProviderOnly)))
+      return std::nullopt;
     auto roles = SignInFields(contents, frame, field_id.renderer_id);
     if (!roles) return std::nullopt;
     const url::Origin& origin = frame->GetLastCommittedOrigin();
@@ -1069,6 +1253,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     ask.username = roles->first;
     ask.password = roles->second;
     ask.document = frame->GetWeakDocumentPtr();
+    ask.behind_extension = behind;
     return ask;
   }
 
@@ -1369,6 +1554,9 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     body.Set("rtl", session.rtl);
     body.Set("selected", session.selected);
     body.Set("grouped", session.grouped);
+    // DEV-1487: a list from Arx's key stays below its field, over the
+    // extension's, wherever the field is.
+    body.Set("below", session.from_key);
     body.Set("items", std::move(items));
     told[page] = session.token;
     Post(page, session.token, std::move(body));
@@ -1610,6 +1798,15 @@ bool ArxEngineAnswerSignIn(uint64_t page, uint64_t request, const uint8_t* json,
 // password is copied once, for that fill, and the copy cleared. False when
 // the request is no longer current, or the field's document, host or focus
 // moved on.
+// DEV-1487: Arx's key for the request's field was clicked; its list opens
+// below the field, over the extension's. False when the request isn't the
+// page's current one or the field lost focus.
+extern "C" __attribute__((visibility("default")))
+bool ArxEngineOpenSignInList(uint64_t page, uint64_t request) {
+  CHECK([NSThread isMainThread]);
+  return arx::Embedder::Self().OpenFromKey(page, request);
+}
+
 extern "C" __attribute__((visibility("default")))
 bool ArxEngineFillSignIn(uint64_t page, uint64_t request, const uint8_t* username,
                          size_t username_size, const uint8_t* password, size_t password_size) {

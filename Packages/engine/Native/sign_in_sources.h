@@ -25,6 +25,10 @@ enum SignInSuggestions : uint32_t {
   // as results, then the other sources below them, one row each to open
   // (Auto in experiment builds).
   kOtherSourcesBelow = 1u << 5,
+  // DEV-1487: where an extension took over the profile's passwords, a sign-in
+  // field shows Arx's key beside it, which opens Arx's list (the grouped one,
+  // with the other sources) below the field, over the extension's own.
+  kKeyButton = 1u << 6,
 };
 
 // One profile's route for sign-ins: where passkey requests go and what the

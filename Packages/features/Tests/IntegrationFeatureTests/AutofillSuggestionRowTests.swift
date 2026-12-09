@@ -102,6 +102,19 @@ internal struct AutofillSuggestionRowTests {
 		#expect(!account.isHeader)
 	}
 
+	/// Inside a source its name is pinned over the rows, which scroll under it (Max, DEV-1487); a
+	/// list without one scrolls all its rows.
+	@Test
+	internal func aSourcesNameIsPinnedOverItsRows() {
+		let back: BrowserAutofillItem = .init(id: 65_791, kind: .back(.passkeys), title: "")
+		let passkey: BrowserAutofillItem = .init(id: 1, kind: .passkey, title: "kim")
+		let open: BrowserAutofillItem = .init(id: 65_790, kind: .openPasswords, title: "")
+		let inside = AutofillSuggestionList.entries([back, passkey, open])
+		#expect(AutofillSuggestionList.header(inside, grouped: true) == back)
+		let top = AutofillSuggestionList.entries([passkey, open])
+		#expect(AutofillSuggestionList.header(top, grouped: true) == nil)
+	}
+
 	/// Auto (DEV-1487, frame 7 of Max's prototype): results, a line, the other sources to open, then
 	/// below the list's last line the passkey from another device, Manage Passwords and Open
 	/// Passwords, each a single line in a full row.

@@ -37,7 +37,12 @@ internal typealias ChromiumFillSignInFunction = @convention(c) (
 	Int
 ) -> Bool
 
+/// `bool ArxEngineOpenSignInList(page, request)`: Arx's key for the request's field was clicked
+/// (DEV-1487). Optional on its own: an engine without it shows no key.
+internal typealias ChromiumOpenSignInListFunction = @convention(c) (UInt64, UInt64) -> Bool
+
 internal let ChromiumSetSignInProviderSymbol: String = "ArxEngineSetSignInProvider"
+internal let ChromiumOpenSignInListSymbol: String = "ArxEngineOpenSignInList"
 internal let ChromiumAnswerSignInSymbol: String = "ArxEngineAnswerSignIn"
 internal let ChromiumFillSignInSymbol: String = "ArxEngineFillSignIn"
 
@@ -46,6 +51,9 @@ internal struct ChromiumSignInProviderFunctions {
 	internal var setProvider: ChromiumSetSignInProviderFunction
 	internal var answer: ChromiumAnswerSignInFunction
 	internal var fill: ChromiumFillSignInFunction
+
+	/// Opens Arx's list from its key; nil on engines before it.
+	internal var openList: ChromiumOpenSignInListFunction?
 
 	internal static func load(_ handle: UnsafeMutableRawPointer) -> Self? {
 		guard
@@ -57,7 +65,8 @@ internal struct ChromiumSignInProviderFunctions {
 		return .init(
 			setProvider: unsafeBitCast(setProvider, to: ChromiumSetSignInProviderFunction.self),
 			answer: unsafeBitCast(answer, to: ChromiumAnswerSignInFunction.self),
-			fill: unsafeBitCast(fill, to: ChromiumFillSignInFunction.self)
+			fill: unsafeBitCast(fill, to: ChromiumFillSignInFunction.self),
+			openList: dlsym(handle, ChromiumOpenSignInListSymbol).map { unsafeBitCast($0, to: ChromiumOpenSignInListFunction.self) }
 		)
 	}
 }
@@ -81,9 +90,14 @@ public enum ChromiumSignInEvent: Equatable, Sendable {
 	/// The person picked one of the rows answered for the request.
 	case picked(request: UInt64, row: UInt32)
 
+	/// Where an extension owns the request's sign-in field (DEV-1487): Arx's key shows at the field,
+	/// in the page view's points from its top left, or goes with nil, the field having moved, lost
+	/// focus or gone.
+	case key(request: UInt64, field: CGRect?, isRightToLeft: Bool)
+
 	public var request: UInt64 {
 		switch self {
-		case let .ask(request, _, _, _), let .focused(request, _), let .picked(request, _): request
+		case let .ask(request, _, _, _), let .focused(request, _), let .picked(request, _), let .key(request, _, _): request
 		}
 	}
 
@@ -95,6 +109,12 @@ public enum ChromiumSignInEvent: Equatable, Sendable {
 			var field: Field?
 			var typed: String?
 			var row: UInt32?
+			var state: String?
+			var x: Double?
+			var y: Double?
+			var width: Double?
+			var height: Double?
+			var rtl: Bool?
 		}
 
 		guard request > 0, let body = try? JSONDecoder().decode(Body.self, from: data) else { return nil }
@@ -111,6 +131,20 @@ public enum ChromiumSignInEvent: Equatable, Sendable {
 		case "picked":
 			guard let row = body.row else { return nil }
 			return .picked(request: request, row: row)
+		case "key":
+			switch body.state {
+			case "hidden":
+				return .key(request: request, field: nil, isRightToLeft: false)
+			case "shown":
+				guard
+					let x = body.x, let y = body.y, let width = body.width, let height = body.height,
+					[x, y, width, height].allSatisfy(\.isFinite), width > 0, height > 0
+				else { return nil }
+
+				return .key(request: request, field: CGRect(x: x, y: y, width: width, height: height), isRightToLeft: body.rtl ?? false)
+			default:
+				return nil
+			}
 
 		default:
 			return nil
@@ -225,6 +259,26 @@ extension ChromiumRuntime {
 				functions.fill(page.id, request, account.baseAddress, account.count, secret.baseAddress, secret.count)
 			}
 		}
+	}
+
+	/// Whether this engine shows Arx's key where an extension owns a sign-in field (DEV-1487).
+	public var supportsSignInKey: Bool {
+		optionalExports.signInProvider?.openList != nil
+	}
+
+	/// Opens Arx's list from its key for the request's field: below the field, over the extension's.
+	/// False when the request isn't current or the field lost focus.
+	@discardableResult
+	public func openSignInList(
+		_ page: ChromiumPage,
+		request: UInt64
+	) -> Bool {
+		guard
+			let open = optionalExports.signInProvider?.openList,
+			state == .running, pages[page.id] === page, !page.isClosed
+		else { return false }
+
+		return open(page.id, request)
 	}
 
 	/// Asks bigger than this are malformed.
