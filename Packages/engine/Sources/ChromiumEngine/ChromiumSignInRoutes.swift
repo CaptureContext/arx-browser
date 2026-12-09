@@ -21,6 +21,10 @@ public struct ChromiumSignInSuggestions: OptionSet, Equatable, Sendable {
 
 	/// Saved passwords below every other row.
 	public static let passwordsLast = Self(rawValue: 1 << 2)
+
+	/// Only the app's sign-in provider's rows (DEV-1487): Chromium's own suggestions, typed text
+	/// included, stay out of sign-in fields. Chromium still records what's typed.
+	public static let providerOnly = Self(rawValue: 1 << 3)
 }
 
 extension ChromiumRuntime {

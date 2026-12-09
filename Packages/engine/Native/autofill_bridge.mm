@@ -380,6 +380,17 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     if (!page || !changed) return false;
     // A new query: a fill still waiting for the device owner was for another.
     CancelPending(*page);
+    // DEV-1487: a sign-in field of a profile that chose Apple Passwords shows
+    // only the provider's rows. Chromium's list stays out; the provider's own
+    // list for the field stays, or comes with its answer.
+    if (ProviderOnly(contents, FieldFrame(contents, args.field_id), args.field_id)) {
+      auto own = sessions.find(*page);
+      if (own != sessions.end() && own->second.own && own->second.field == args.field_id)
+        return true;
+      Retire(*page);
+      TellHidden(*page, nullptr, "providerOnly");
+      return true;
+    }
     Retire(*page);
     // Only for the field that has focus: suggestions for an iframe that lost
     // it on the way here are dropped.
@@ -431,6 +442,8 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     if (!page) return false;
     auto found = sessions.find(*page);
     if (found == sessions.end()) return false;
+    // The provider's own list isn't Chromium's to update.
+    if (found->second.own) return true;
     std::vector<Suggestion> offered =
         Merged(*page, found->second.field, Offered(contents, suggestions));
     if (product != found->second.product || Count(offered) == 0) {
@@ -463,7 +476,8 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     const auto page = PageOf(contents);
     if (!page) return std::nullopt;
     auto found = sessions.find(*page);
-    if (found == sessions.end()) return std::nullopt;
+    // The provider's own list isn't one Chromium shows.
+    if (found == sessions.end() || found->second.own) return std::nullopt;
     return found->second.id;
   }
 
@@ -901,32 +915,33 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     return ask;
   }
 
+  // DEV-1487: whether `field` is a sign-in field of a profile whose route
+  // shows only the provider's rows there.
+  static bool ProviderOnly(content::WebContents* contents, content::RenderFrameHost* frame,
+                           const autofill::FieldGlobalId& field) {
+    if (!frame ||
+        !(arx::SignInRouteFor(contents->GetBrowserContext()).suggestions & arx::kProviderOnly))
+      return false;
+    return SignInFields(contents, frame, field.renderer_id).has_value();
+  }
+
   static std::vector<Suggestion> WithoutProviderRows(std::vector<Suggestion> suggestions) {
     std::erase_if(suggestions, [](const Suggestion& s) { return ProviderRow(s).has_value(); });
     return suggestions;
   }
 
-  // A list with the provider's current rows for `field`: above the saved
-  // passwords Auto puts last, or above the footer that manages them, or last.
+  // A list with the provider's current rows for `field`, right below the
+  // passkeys at its top: above Chromium's saved passwords, its text typed
+  // before and every other row of its own (Max, DEV-1487). A passkey stays
+  // first, as Chromium and Safari list it: it's the sign-in the page asked for.
   std::vector<Suggestion> Merged(uint64_t page, const autofill::FieldGlobalId& field,
                                  std::vector<Suggestion> suggestions) const {
     suggestions = WithoutProviderRows(std::move(suggestions));
     auto found = asks.find(page);
     if (found == asks.end() || found->second.field != field || found->second.rows.empty())
       return suggestions;
-    size_t at = suggestions.size();
-    for (size_t i = 0; i < suggestions.size(); ++i) {
-      const Kind kind = KindOf(suggestions[i]);
-      if (kind == Kind::kPassword) {
-        at = i;
-        break;
-      }
-      if (kind == Kind::kManagePasswords) {
-        at = i;
-        while (at > 0 && !Selectable(suggestions[at - 1])) --at;
-        break;
-      }
-    }
+    size_t at = 0;
+    while (at < suggestions.size() && KindOf(suggestions[at]) == Kind::kPasskey) ++at;
     const auto& rows = found->second.rows;
     suggestions.insert(suggestions.begin() + at, rows.begin(), rows.end());
     return suggestions;
