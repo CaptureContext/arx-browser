@@ -12,4 +12,6 @@ Ordinary metadata is atomically persisted in the service. On restart, Chromium's
 
 AppFeature owns presentation and origin filtering. Closing this utility cancels its observation, not transfers; reopening subscribes to the latest service snapshot. The native queue remains independent of every browser and utility window.
 
+Dragging out (DEV-1511): a finished download whose file is still there drags out of the Library panel, the Library button's recent downloads and the Downloads window as its own file URL, onto a page (which uploads it, as a drag from Finder does) or into another app. AppUI's `downloadFileDrag(_:dragChanged:)` decides which rows drag (`DownloadFileDrag.fileURL(for:)`: `canOpen` and the file exists) and shows the file's icon as the drag image. The URL is the download's own file, so its quarantine attributes stay. The recent downloads stay up while one of their rows is dragged, until the drag is over.
+
 Failure messages (DEV-1291): `downloadFailureMessage(_:)` shows a `BrowserDownloadsClient.Failure` in the interface's language from AppUI's `downloads.failure.*` keys, and any other error by its description. The client's `errorDescription` stays English, for agents and logs. AppFeature and ViewerItemFeature's downloading page use it too.

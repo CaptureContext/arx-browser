@@ -53,6 +53,9 @@ internal struct SidebarRecentDownloadsList: View {
 	private let isFanned: Bool
 	private let open: (BrowserDownload.ID) -> Void
 
+	/// A row's drag out as its file started or ended (DEV-1511).
+	private let dragChanged: @MainActor (Bool) -> Void
+
 	@Environment(\.accessibilityReduceMotion)
 	private var reduceMotion
 
@@ -60,12 +63,14 @@ internal struct SidebarRecentDownloadsList: View {
 		downloads: [BrowserDownload],
 		now: Date,
 		isFanned: Bool,
-		open: @escaping (BrowserDownload.ID) -> Void
+		open: @escaping (BrowserDownload.ID) -> Void,
+		dragChanged: @escaping @MainActor (Bool) -> Void = { _ in }
 	) {
 		self.downloads = downloads
 		self.now = now
 		self.isFanned = isFanned
 		self.open = open
+		self.dragChanged = dragChanged
 	}
 
 	internal var body: some View {
@@ -75,6 +80,7 @@ internal struct SidebarRecentDownloadsList: View {
 			ForEach(rows, id: \.element.id) { index, download in
 				let distance = rows.count - 1 - index
 				SidebarRecentDownloadRow(download: download, now: now) { open(download.id) }
+					.downloadFileDrag(download, dragChanged: dragChanged)
 					.opacity(isFanned ? 1 : 0)
 					.scaleEffect(isFanned || reduceMotion ? 1 : 0.92, anchor: .bottomLeading)
 					.offset(y: isFanned || reduceMotion ? 0 : CGFloat(distance + 1) * Metrics.tuck)
