@@ -35,4 +35,11 @@ internal struct SignInSourcesPageTests {
 		#expect(SettingsSignInSourcesPage.moving(.passkeys, to: .saved, in: order) == [.applePasswords, .saved, .passkeys, .typed, .listed])
 		#expect(SettingsSignInSourcesPage.moving(.saved, to: .saved, in: order) == order)
 	}
+
+	/// Max: Settings opens on Arx, the sidebar's first pane.
+	@Test
+	internal func settingsOpensOnArx() {
+		#expect(SettingsFeature.State().category == .arx)
+		#expect(SettingsCategory.available.first == .arx)
+	}
 }

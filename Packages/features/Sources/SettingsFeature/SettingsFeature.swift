@@ -164,8 +164,11 @@ public struct SettingsFeature {
 		@Shared
 		public var backForwardCachePages: Int
 
+		/// Settings opens on Arx, the sidebar's first pane, at its first opening after launch (Max);
+		/// after that it shows the pane it last showed, until quit. A link to a pane or a row sets
+		/// its own before Settings opens.
 		public init(
-			category: SettingsCategory = .general,
+			category: SettingsCategory = .arx,
 			panel: SettingsPanel? = nil,
 			selectedProfileID: Profile.ID? = nil,
 			shortcutQuery: String = "",
