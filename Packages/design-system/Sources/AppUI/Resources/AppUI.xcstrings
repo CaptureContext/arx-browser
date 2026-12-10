@@ -232928,67 +232928,6 @@
         }
       }
     },
-    "settings.signInSources.iCloudOnDetail": {
-      "comment": "Settings › Passwords and Passkeys page (DEV-1487): under the switch for Apple's iCloud Passwords extension while it's on. iCloud Passwords as Apple names the extension in the language.",
-      "extractionState": "manual",
-      "generatesSymbol": false,
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Erweiterung füllt Anmeldefelder in diesem Profil aus; die eigene Liste von Arx hält sich heraus."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The extension fills sign-in fields in this profile; Arx’s own list stays out of its way."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La extensión rellena los campos de inicio de sesión de este perfil; la lista propia de Arx no se interpone."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "L’extension remplit les champs de connexion de ce profil ; la liste d’Arx ne la gêne pas."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このプロファイルのサインインフィールドには機能拡張が入力し、Arx独自のリストは表示されません。"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rozszerzenie wypełnia pola logowania w tym profilu; własna lista Arx mu nie przeszkadza."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Расширение заполняет поля входа в этом профиле; собственный список Arx ему не мешает."
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Розширення заповнює поля входу в цьому профілі; власний список Arx йому не заважає."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "该扩展会填充此用户场景中的登录栏；Arx 自己的列表不会妨碍它。"
-          }
-        }
-      }
-    },
     "settings.signInSources.iCloudOnDetailKey": {
       "comment": "Settings › Passwords and Passkeys page (DEV-1487): under the switch for Apple's iCloud Passwords extension while it's on, in builds where Arx shows a key button beside the field.",
       "extractionState": "manual",

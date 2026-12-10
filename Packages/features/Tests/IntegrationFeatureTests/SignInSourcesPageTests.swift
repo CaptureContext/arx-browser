@@ -44,7 +44,6 @@ internal struct SignInSourcesPageTests {
 		#expect(SettingsCategory.available.first == .arx)
 	}
 
-	#if APPLE_PASSWORDS_EXPERIMENT
 	/// Max (DEV-1487): Arx's icon means Chromium's own store. Passkeys go to Apple Passwords unless the
 	/// profile's passkey requests go to Chromium.
 	@Test
@@ -57,5 +56,4 @@ internal struct SignInSourcesPageTests {
 		#expect(SignInSource.typed.icon(passkeys: .alwaysAsk) == .arxUsed)
 		#expect(SignInSource.listed.icon(passkeys: .alwaysAsk) == nil)
 	}
-	#endif
 }

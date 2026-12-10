@@ -141,8 +141,8 @@ extension AutofillSource {
 		case .passkeys: String.localized(.appUI.settings.autofillSource.passkeys)
 		#if APPLE_PASSWORDS_EXPERIMENT
 		case .applePasswords: String.localized(.appUI.settings.autofillSource.applePasswords)
-		case .alwaysAsk: String.localized(.appUI.settings.autofillSource.alwaysAsk)
 		#endif
+		case .alwaysAsk: String.localized(.appUI.settings.autofillSource.alwaysAsk)
 		}
 	}
 }

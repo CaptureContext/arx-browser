@@ -53,10 +53,8 @@ internal final class AutofillDropdown {
 	private var panel: AutofillPanel?
 	private var shown: BrowserAutofillSuggestions?
 	private var observers: [any NSObjectProtocol] = []
-	#if APPLE_PASSWORDS_EXPERIMENT
-	private let applePasswords: ApplePasswordsAutofill
+	private let signIn: SignInProvider
 	private lazy var keyButton: AutofillKeyButton = .init(client: client, view: view)
-	#endif
 
 	internal init(
 		store: StoreOf<AppFeature>,
@@ -66,14 +64,10 @@ internal final class AutofillDropdown {
 		self.store = store
 		self.client = client
 		self.view = view
-		#if APPLE_PASSWORDS_EXPERIMENT
-		self.applePasswords = ApplePasswordsAutofill(store: store, client: client, window: { view($0)?.window })
-		#endif
-		#if APPLE_PASSWORDS_EXPERIMENT
-		applePasswords.key = { [weak self] tabID, request, field, rtl in
+		self.signIn = SignInProvider(store: store, client: client, window: { view($0)?.window })
+		signIn.key = { [weak self] tabID, request, field, rtl in
 			self?.keyButton.show(tabID: tabID, request: request, field: field, isRightToLeft: rtl)
 		}
-		#endif
 		model.accept = { [weak self] in self?.accept($0) }
 		model.hover = { [weak self] in self?.hover($0) }
 	}
@@ -88,43 +82,31 @@ internal final class AutofillDropdown {
 				self?.receive(event)
 			}
 		}
-		#if APPLE_PASSWORDS_EXPERIMENT
-		applePasswords.start()
-		#endif
+		signIn.start()
 	}
 
 	internal func stop() {
 		task?.cancel()
 		task = nil
-		#if APPLE_PASSWORDS_EXPERIMENT
-		applePasswords.stop()
+		signIn.stop()
 		keyButton.hide()
-		#endif
 		dismiss()
 	}
 
 	private func receive(_ event: BrowserAutofillEvent) {
 		switch event {
 		case let .shown(suggestions):
-			#if APPLE_PASSWORDS_EXPERIMENT
-			let own = suggestions.items.count(where: { $0.kind == .applePassword })
-			applePasswordsLog.notice("list: shown, session \(suggestions.session, privacy: .public), \(Self.shape(suggestions), privacy: .public), \(suggestions.items.count, privacy: .public) rows, \(own, privacy: .public) Apple Passwords rows, by kind: \(Self.kinds(suggestions.items), privacy: .public)")
-			#endif
+			signInLog.notice("list: shown, session \(suggestions.session, privacy: .public), \(Self.shape(suggestions), privacy: .public), \(suggestions.items.count, privacy: .public) rows, by kind: \(Self.kinds(suggestions.items), privacy: .public)")
 			present(suggestions)
 
 		case let .hidden(tabID, session, open, reason):
-			#if APPLE_PASSWORDS_EXPERIMENT
-			applePasswordsLog.notice("list: gone (\(reason ?? "unknown", privacy: .public)), session \(session, privacy: .public), on screen \(self.shown?.tabID == tabID && self.shown?.session == session, privacy: .public)")
-			#else
-			_ = reason
-			#endif
+			signInLog.notice("list: gone (\(reason ?? "unknown", privacy: .public)), session \(session, privacy: .public), on screen \(self.shown?.tabID == tabID && self.shown?.session == session, privacy: .public)")
 			guard shown?.tabID == tabID, shown?.session == session else { return }
 			close()
 			if let open { openSettings(open, tabID: tabID) }
 		}
 	}
 
-	#if APPLE_PASSWORDS_EXPERIMENT
 	/// For the log (DEV-1487): whose list it is, the key's (it stays below the field) or a field's,
 	/// grouped or flat, and its source rows; counts only.
 	internal static func shape(_ suggestions: BrowserAutofillSuggestions) -> String {
@@ -160,7 +142,6 @@ internal final class AutofillDropdown {
 		}
 		return counts.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")
 	}
-	#endif
 
 	private func present(_ suggestions: BrowserAutofillSuggestions) {
 		guard
@@ -171,9 +152,7 @@ internal final class AutofillDropdown {
 			let frame = Self.frame(for: suggestions, in: view, window: window)
 		else {
 			// Nowhere to show them: the page keeps its field, the engine forgets them.
-			#if APPLE_PASSWORDS_EXPERIMENT
-			applePasswordsLog.notice("list: nowhere to show session \(suggestions.session, privacy: .public)")
-			#endif
+			signInLog.notice("list: nowhere to show session \(suggestions.session, privacy: .public)")
 			client.dismissAutofillSuggestions(suggestions.tabID, suggestions.session)
 			if shown?.tabID == suggestions.tabID { close() }
 			return
@@ -186,9 +165,7 @@ internal final class AutofillDropdown {
 		model.items = suggestions.items
 		model.selected = suggestions.selected
 		model.isGrouped = suggestions.isGrouped
-		#if APPLE_PASSWORDS_EXPERIMENT
 		model.passkeysFromArx = profileID(suggestions.tabID).map { SignInSettings.saved.passkeys(for: $0) == .chromium } ?? false
-		#endif
 
 		let panel = self.panel ?? makePanel()
 		if panel.parent !== window {
@@ -202,17 +179,12 @@ internal final class AutofillDropdown {
 
 	private func accept(_ id: BrowserAutofillItem.ID) {
 		guard let shown else {
-			#if APPLE_PASSWORDS_EXPERIMENT
-			applePasswordsLog.notice("accept: row \(id, privacy: .public) with no list shown")
-			#endif
+			signInLog.notice("accept: row \(id, privacy: .public) with no list shown")
 			return
 		}
 
 		let accepted = client.acceptAutofillSuggestion(shown.tabID, shown.session, id)
-		#if APPLE_PASSWORDS_EXPERIMENT
-		let own = shown.items.first(where: { $0.id == id })?.kind == .applePassword
-		applePasswordsLog.notice("accept: row \(id, privacy: .public), session \(shown.session, privacy: .public), Apple Passwords row \(own, privacy: .public), engine took it \(accepted, privacy: .public)")
-		#endif
+		signInLog.notice("accept: row \(id, privacy: .public), session \(shown.session, privacy: .public), engine took it \(accepted, privacy: .public)")
 		if !accepted {
 			client.dismissAutofillSuggestions(shown.tabID, shown.session)
 			close()
@@ -262,9 +234,7 @@ internal final class AutofillDropdown {
 		].map { name in
 			NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
 				MainActor.assumeIsolated {
-					#if APPLE_PASSWORDS_EXPERIMENT
-					applePasswordsLog.notice("list: closed by the app, \(name.rawValue, privacy: .public)")
-					#endif
+					signInLog.notice("list: closed by the app, \(name.rawValue, privacy: .public)")
 					self?.dismiss()
 				}
 			}
@@ -303,9 +273,7 @@ internal final class AutofillDropdown {
 	private static func openPasswordsApp() {
 		guard !PasswordsApp.open() else { return }
 
-		#if APPLE_PASSWORDS_EXPERIMENT
-		applePasswordsLog.notice("list: the Passwords app wasn't found")
-		#endif
+		signInLog.notice("list: the Passwords app wasn't found")
 	}
 
 	/// Below the field, or above it when the screen has no room below; never off screen. A list
@@ -658,13 +626,11 @@ internal struct AutofillRowContent: Equatable {
 		case let .source(source, _):
 			title = source.title
 			opens = true
-			#if APPLE_PASSWORDS_EXPERIMENT
 			// Arx's saved passwords: Chromium's mark, as Manage Passwords; key.fill is Arx's key (Max).
 			if source == .saved { picture = .chromium }
-			#endif
-		#if APPLE_PASSWORDS_EXPERIMENT
 		case .password:
 			picture = .chromium
+		#if APPLE_PASSWORDS_EXPERIMENT
 		case .applePassword where item.title == String.localized(.appUI.autofill.applePasswordsPair):
 			// Arx's own row to pair, by its own title: the Passwords app's icon (Max).
 			picture = .passwordsApp
@@ -684,15 +650,16 @@ internal struct AutofillRowContent: Equatable {
 			break
 		}
 		isTall = grouped && item.isAction
-		#if APPLE_PASSWORDS_EXPERIMENT
-		let icons = Self.icons(
-			for: item,
-			pairing: item.title == String.localized(.appUI.autofill.applePasswordsPair),
-			passkeysFromArx: passkeysFromArx
-		)
-		icon = icons.store
-		typeGlyph = icons.type?.symbol
-		#endif
+		if SignInIcon.isInUse {
+			#if APPLE_PASSWORDS_EXPERIMENT
+			let pairing: Bool = item.title == String.localized(.appUI.autofill.applePasswordsPair)
+			#else
+			let pairing: Bool = false
+			#endif
+			let icons = Self.icons(for: item, pairing: pairing, passkeysFromArx: passkeysFromArx)
+			icon = icons.store
+			typeGlyph = icons.type?.symbol
+		}
 	}
 
 	/// Max's rule for the list (DEV-1487): the leading icon says where a row comes from, the
@@ -788,12 +755,8 @@ internal struct AutofillSuggestionRow: View {
 	}
 
 	/// The icon column: 24 pt for Max's icons (DEV-1487, chosen from renders at 18, 22 and 24; the
-	/// rows keep their height), 18 pt for the symbols elsewhere.
-	#if APPLE_PASSWORDS_EXPERIMENT
-	internal static var iconSize: CGFloat = 24
-	#else
-	internal static var iconSize: CGFloat = 18
-	#endif
+	/// rows keep their height), 18 pt for the symbols where they're off.
+	internal static var iconSize: CGFloat = SignInIcon.isInUse ? 24 : 18
 
 	@ViewBuilder
 	private var icon: some View {
