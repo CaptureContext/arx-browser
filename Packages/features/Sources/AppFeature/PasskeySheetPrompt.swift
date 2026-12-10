@@ -25,18 +25,24 @@ public struct PasskeySheetPrompt {
 		public var pin: String
 		public var pinConfirmation: String
 
+		/// Arx chose the request's only way to sign in itself (DEV-1487): there's no chooser to go
+		/// back to, so the sheet has no Back and Cancel ends the request.
+		public var skippedChooser: Bool
+
 		public init(
 			windowID: UUID,
 			tabID: BrowserCore.Tab.ID,
 			sheet: BrowserPasskeySheet,
 			pin: String = "",
-			pinConfirmation: String = ""
+			pinConfirmation: String = "",
+			skippedChooser: Bool = false
 		) {
 			self.windowID = windowID
 			self.tabID = tabID
 			self.sheet = sheet
 			self.pin = pin
 			self.pinConfirmation = pinConfirmation
+			self.skippedChooser = skippedChooser
 		}
 
 		public var id: UInt64 { sheet.token }
@@ -108,7 +114,7 @@ public struct PasskeySheetPrompt {
 		}
 
 		Pullback(\.ui.backButtonTapped) { state in
-			guard state.sheet.backTitle != nil else { return .none }
+			guard state.sheet.backTitle != nil, !state.skippedChooser else { return .none }
 			return act(.back, state: state)
 		}
 

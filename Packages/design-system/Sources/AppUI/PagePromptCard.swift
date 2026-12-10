@@ -17,12 +17,16 @@ public struct PagePromptCard<Icon: View, Details: View, Actions: View>: View {
 	private let embedder: String?
 	private let details: Details
 	private let actions: Actions
+	private let isPlain: Bool
 
-	/// `symbols` badge the icon, one per permission, such as a camera and a microphone.
+	/// `symbols` badge the icon, one per permission, such as a camera and a microphone. A plain
+	/// card has no icon, and its title leads above the details, as Safari's QR code sheet has it
+	/// (DEV-1487).
 	public init(
 		symbols: [String],
 		title: String,
 		embedder: String?,
+		isPlain: Bool = false,
 		@ViewBuilder icon: () -> Icon,
 		@ViewBuilder details: () -> Details,
 		@ViewBuilder actions: () -> Actions
@@ -31,12 +35,45 @@ public struct PagePromptCard<Icon: View, Details: View, Actions: View>: View {
 		self.symbols = symbols
 		self.title = title
 		self.embedder = embedder
+		self.isPlain = isPlain
 		self.details = details()
 		self.actions = actions()
 	}
 
 	public var body: some View {
 		VStack(spacing: 0) {
+			if isPlain {
+				plainHeader
+			} else {
+				header
+			}
+
+			VStack(alignment: .leading, spacing: 10) {
+				details
+			}
+			.frame(maxWidth: .infinity, alignment: .leading)
+
+			Spacer(minLength: 18)
+
+			VStack(spacing: ArxModalMetrics.buttonSpacing) {
+				actions
+			}
+			.frame(maxWidth: .infinity)
+		}
+		.padding(ArxModalMetrics.contentPadding)
+		.frame(width: Self.width)
+	}
+
+	private var plainHeader: some View {
+		Text(title)
+			.font(.system(size: 17, weight: .bold))
+			.fixedSize(horizontal: false, vertical: true)
+			.accessibilityAddTraits(.isHeader)
+			.frame(maxWidth: .infinity, alignment: .leading)
+			.padding(.bottom, 6)
+	}
+
+	private var header: some View {
 			VStack(spacing: 10) {
 				badgedIcon
 					.padding(.bottom, 4)
@@ -55,21 +92,6 @@ public struct PagePromptCard<Icon: View, Details: View, Actions: View>: View {
 			}
 			.frame(maxWidth: .infinity)
 			.padding(.bottom, 16)
-
-			VStack(alignment: .leading, spacing: 10) {
-				details
-			}
-			.frame(maxWidth: .infinity, alignment: .leading)
-
-			Spacer(minLength: 18)
-
-			VStack(spacing: ArxModalMetrics.buttonSpacing) {
-				actions
-			}
-			.frame(maxWidth: .infinity)
-		}
-		.padding(ArxModalMetrics.contentPadding)
-		.frame(width: Self.width)
 	}
 
 	/// The site's icon with the permissions' symbols on its lower edge.

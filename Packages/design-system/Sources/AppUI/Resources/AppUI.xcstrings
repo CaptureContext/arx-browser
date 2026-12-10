@@ -231037,6 +231037,189 @@
         }
       }
     },
+    "passkeySheet.scanTitle": {
+      "comment": "Passkey sheet (DEV-1487): the title of the step that shows a QR code to scan with a phone or tablet. Apple's own wording, from Safari's sheet (AuthenticationServices).",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "QR-Code scannen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan QR Code"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escanea el código QR"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scanner un code QR"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "QRコードをスキャン"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skanuj kod QR"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отсканировать QR‑код"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сканувати QR-код"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫描二维码"
+          }
+        }
+      }
+    },
+    "passkeySheet.scanToSignIn": {
+      "comment": "Passkey sheet (DEV-1487): under Scan QR Code when signing in. %@ is the site. Apple's own wording, from Safari's sheet (AuthenticationServices).",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scanne diesen QR-Code mit einem kompatiblen Gerät, um dich bei „%@“ anzumelden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan this QR code with a compatible device to sign in to “%@”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para iniciar sesión en %@, escanea este código QR con un dispositivo compatible."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pour vous connecter à « %@ », scannez ce code QR avec un appareil compatible."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”にサインインするには、互換性のあるデバイスでこのQRコードをスキャンしてください。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aby zalogować się na koncie „%@”, zeskanuj ten kod QR, używając zgodnego urządzenia."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтобы войти на сайт %@, отсканируйте этот QR‑код на совместимом устройстве."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Зіскануйте цей QR‑код сумісним пристроєм, щоб увійти на вебсайт «%@»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通过兼容设备扫描此二维码以登录“%@”。"
+          }
+        }
+      }
+    },
+    "passkeySheet.scanToSave": {
+      "comment": "Passkey sheet (DEV-1487): under Scan QR Code when a site saves a new passkey. %@ is the site. Apple's own wording, from Safari's sheet (AuthenticationServices).",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scanne diesen QR-Code mit einem kompatiblen Gerät, um einen Passkey für „%@“ zu sichern."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan this QR code with a compatible device to save a passkey for “%@”."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si quieres guardar una llave de acceso para %@, escanea este código QR con un dispositivo compatible."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pour enregistrer une clé d’accès pour « %@ », scannez ce code QR avec un appareil compatible."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”のパスキーを保存するには、互換性のあるデバイスでこのQRコードをスキャンしてください。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aby zachować klucz dla „%@”, zeskanuj ten kod QR, używając zgodnego urządzenia."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтобы сохранить ключ входа для сайта %@, отсканируйте этот QR‑код на совместимом устройстве."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Зіскануйте цей QR‑код сумісним пристроєм, щоб зберегти ключ допуску для вебсайту «%@»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通过兼容设备扫描此二维码以保存“%@”的通行密钥。"
+          }
+        }
+      }
+    },
     "settings.passkeySource.title": {
       "comment": "Settings › Privacy › Passkeys: the row choosing where a website's passkey requests go.",
       "extractionState": "manual",

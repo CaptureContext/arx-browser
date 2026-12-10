@@ -663,7 +663,7 @@ internal struct AutofillRowContent: Equatable {
 			#endif
 			let icons = Self.icons(for: item, pairing: pairing, passkeysFromArx: passkeysFromArx)
 			icon = icons.store
-			typeGlyph = icons.type?.symbol
+			typeGlyph = icons.type.map(AutofillTrailingGlyph.symbol(for:))
 		}
 	}
 
@@ -870,11 +870,74 @@ internal struct AutofillTrailingGlyph: View {
 		return glyph
 	}
 
-	/// The widest glyph of the type set at the row's font, rounded up to a whole point.
+	/// A type's glyph in the list. A passkey is the person with a key, as the passkey sheet draws it
+	/// (Max, DEV-1487); the sign-in icon set in Settings keeps its key. The rest are the set's.
+	nonisolated internal static func symbol(for badge: SignInIconBadge) -> String {
+		switch badge {
+		case .passkey: "person.badge.key.fill"
+		case .password, .iCloud, .used, .settings, .otherDevice: badge.symbol
+		}
+	}
+
+	/// Every type glyph the list draws.
+	nonisolated internal static var symbols: [String] { SignInIconBadge.allCases.map(symbol(for:)) }
+
+	/// The widest glyph of the list's type set at the row's font, rounded up to a whole point.
 	internal static let column: CGFloat = {
-		let widths: [CGFloat] = SignInIconBadge.allCases.map { width(of: $0.symbol) }
+		let widths: [CGFloat] = symbols.map { width(of: $0) }
 		return (widths.max() ?? 18).rounded(.up)
 	}()
+
+	/// How far a glyph's ink sits right of its image's middle, in points, as the row draws it: a
+	/// badge pulls the person with a key off its middle (DEV-1487). Measured once per glyph.
+	@MainActor
+	internal static func inkOffset(_ symbol: String, isChevron: Bool) -> CGFloat {
+		let key: String = "\(symbol) \(isChevron)"
+		if let cached = inkOffsets[key] { return cached }
+		let view = Self.image(symbol, isChevron: isChevron)
+			.foregroundStyle(.black)
+			.frame(width: column + 8, height: 24)
+		let renderer: ImageRenderer = .init(content: view)
+		renderer.scale = 2
+		var offset: CGFloat = 0
+		if let image = renderer.cgImage {
+			let (width, height) = (image.width, image.height)
+			var pixels: [UInt8] = .init(repeating: 0, count: width * height * 4)
+			let context = CGContext(
+				data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+				space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+			)
+			context?.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+			var lowest: Int?
+			var highest: Int?
+			for x in 0 ..< width {
+				for y in 0 ..< height where pixels[(y * width + x) * 4 + 3] > 24 {
+					lowest = min(lowest ?? x, x)
+					highest = max(highest ?? x, x)
+					break
+				}
+			}
+			if let lowest, let highest {
+				offset = CGFloat(lowest + highest + 1) / 4 - CGFloat(width) / 4
+			}
+		}
+		inkOffsets[key] = offset
+		return offset
+	}
+
+	@MainActor
+	private static var inkOffsets: [String: CGFloat] = [:]
+
+	private static func image(_ symbol: String, isChevron: Bool) -> some View {
+		Group {
+			if isChevron {
+				Image(systemName: symbol)
+					.font(.caption.weight(.semibold))
+			} else {
+				Image(systemName: symbol)
+			}
+		}
+	}
 
 	/// A symbol's width at the body text style, as the row draws it.
 	internal static func width(of symbol: String) -> CGFloat {
@@ -885,18 +948,11 @@ internal struct AutofillTrailingGlyph: View {
 	}
 
 	internal var body: some View {
-		Group {
-			if isChevron {
-				Image(systemName: symbol)
-					.font(.caption.weight(.semibold))
-					.foregroundStyle(.tertiary)
-			} else {
-				Image(systemName: symbol)
-					.foregroundStyle(.secondary)
-			}
-		}
-		.frame(width: Self.column, alignment: .center)
-		.accessibilityHidden(true)
+		Self.image(symbol, isChevron: isChevron)
+			.foregroundStyle(isChevron ? .tertiary : .secondary)
+			.offset(x: -Self.inkOffset(symbol, isChevron: isChevron))
+			.frame(width: Self.column, alignment: .center)
+			.accessibilityHidden(true)
 	}
 }
 
