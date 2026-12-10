@@ -128,6 +128,30 @@ internal struct SignInSettingsTests {
 		#expect(read[work].autofill == .passkeys)
 	}
 
+	/// The list's two footer rows are switches, both on by default and for sources saved before
+	/// them (DEV-1487).
+	@Test
+	internal func theFooterRowsAreOnUnlessTurnedOff() throws {
+		#expect(SignInSources.default.showsOpenPasswords)
+		#expect(SignInSources.default.showsAnotherDevice)
+		#expect(!SignInSources.default.engineSuggestions.contains(.hidesOpenPasswords))
+		#expect(!SignInSources.default.engineSuggestions.contains(.hidesAnotherDevice))
+
+		let older = #"{"order":["saved","passkeys"],"enabled":["saved"],"typedLimit":3,"asksFirst":false}"#
+		let read = try JSONDecoder().decode(SignInSources.self, from: Data(older.utf8))
+		#expect(read.showsOpenPasswords && read.showsAnotherDevice)
+		#expect(read.typedLimit == .three)
+
+		var off = SignInSources.default
+		off.showsOpenPasswords = false
+		off.showsAnotherDevice = false
+		#expect(off.engineSuggestions.contains(.hidesOpenPasswords))
+		#expect(off.engineSuggestions.contains(.hidesAnotherDevice))
+		#expect(BrowserSignInSuggestions.hidesOpenPasswords.rawValue == 1 << 27)
+		#expect(BrowserSignInSuggestions.hidesAnotherDevice.rawValue == 1 << 28)
+		#expect(try JSONDecoder().decode(SignInSources.self, from: JSONEncoder().encode(off)) == off)
+	}
+
 	/// The engine's route carries which sources are off, the typed-before limit and the order.
 	@Test
 	internal func theRouteCarriesSourcesLimitAndOrder() {

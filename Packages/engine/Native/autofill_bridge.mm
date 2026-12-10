@@ -311,6 +311,9 @@ struct Showing {
   // rest are rows to open below them (Auto, kOtherSourcesBelow). None for
   // "Always ask" (kSourcesFirst).
   uint32_t inline_sources = 0;
+  // DEV-1487: a grouped list ends with the row that opens the Passwords app,
+  // unless the profile turned it off (kHidesOpenPasswords).
+  bool open_passwords = true;
   // Opened from Arx's key beside a field an extension owns (kKeyButton): it
   // stays below the field, over the extension's list, Chromium's "nothing of
   // mine" doesn't close it, and Chromium's newer suggestions open it again.
@@ -1029,6 +1032,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     session.level = Source::kNone;
     session.selected = -1;
     session.from_key = true;
+    session.open_passwords = !(arx::SignInRouteFor(contents->GetBrowserContext()).suggestions & arx::kHidesOpenPasswords);
     session.field = ask.field;
     session.document = ask.document;
     session.product = FillingProduct::kPassword;
@@ -1305,7 +1309,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
         if (Selectable(suggestions[index]) && SourceOf(kind) == Source::kNone && order(kind) == group)
           rows.push_back(static_cast<int>(index));
       }
-    if (rows.size() < kMaximumItems) rows.push_back(kOpenPasswordsRow);
+    if (session.open_passwords && rows.size() < kMaximumItems) rows.push_back(kOpenPasswordsRow);
     return rows;
   }
 
@@ -1474,6 +1478,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
       const bool password = kind == Kind::kPassword || kind == Kind::kManagePasswords;
       if (password && !(offers & arx::kOffersPasswords)) continue;
       if (kind == Kind::kPasskey && !(offers & arx::kOffersPasskeys)) continue;
+      if (kind == Kind::kPasskeyFromAnotherDevice && (offers & arx::kHidesAnotherDevice)) continue;
       // An order of the route's own places saved passwords already.
       if (kind == Kind::kPassword && (offers & arx::kPasswordsLast) && !arx::HasOrder(offers)) {
         passwords.push_back(suggestion);
@@ -1582,6 +1587,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
         !SignInFields(contents, frame, field.renderer_id).has_value())
       return;
     session.grouped = true;
+    session.open_passwords = !(route & arx::kHidesOpenPasswords);
     if (!(route & arx::kSourcesFirst)) {
       session.inline_sources = (1u << static_cast<int>(Source::kPasskeys)) |
                                (1u << static_cast<int>(Source::kApplePasswords));

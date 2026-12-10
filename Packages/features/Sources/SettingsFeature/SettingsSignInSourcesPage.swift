@@ -29,6 +29,7 @@ internal struct SettingsSignInSourcesPage: View {
 			header
 			sourcesSection
 			optionsSection
+			listEndSection
 			passkeysSection
 			if let profile {
 				profileSection(profile)
@@ -103,6 +104,30 @@ internal struct SettingsSignInSourcesPage: View {
 				)
 			)
 			#endif
+		}
+	}
+
+	/// The rows at the end of the list, each a switch (Max, DEV-1487). Manage Passwords stays.
+	private var listEndSection: some View {
+		SettingsSection(String.localized(.appUI.settings.signInSources.listEnd)) {
+			#if APPLE_PASSWORDS_EXPERIMENT
+			SettingsToggle(
+				String.localized(.appUI.autofill.openPasswords),
+				detail: String.localized(.appUI.settings.signInSources.openPasswordsDetail),
+				isOn: Binding(
+					get: { sources.showsOpenPasswords },
+					set: { isOn in change { $0.showsOpenPasswords = isOn } }
+				)
+			)
+			#endif
+			SettingsToggle(
+				String.localized(.appUI.autofill.passkeyFromAnotherDevice),
+				detail: String.localized(.appUI.settings.signInSources.anotherDeviceDetail),
+				isOn: Binding(
+					get: { sources.showsAnotherDevice },
+					set: { isOn in change { $0.showsAnotherDevice = isOn } }
+				)
+			)
 		}
 	}
 

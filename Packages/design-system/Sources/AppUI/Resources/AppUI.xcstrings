@@ -232745,6 +232745,189 @@
         }
       }
     },
+    "settings.signInSources.listEnd": {
+      "comment": "Settings › Passwords and Passkeys page (DEV-1487): the section of switches for the rows at the end of a sign-in field's suggestion list.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Am Ende der Liste"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At the End of the List"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al final de la lista"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "À la fin de la liste"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リストの最後"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na końcu listy"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В конце списка"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У кінці списку"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "列表末尾"
+          }
+        }
+      }
+    },
+    "settings.signInSources.openPasswordsDetail": {
+      "comment": "Settings › Passwords and Passkeys page (DEV-1487): under the switch for the row that opens Apple's Passwords app.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Zeile, die die App „Passwörter“ öffnet."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A row that opens the Passwords app."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una fila que abre la app Contraseñas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une ligne qui ouvre l’app Mots de passe."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「パスワード」アプリを開く行。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiersz otwierający aplikację Hasła."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Строка, открывающая приложение «Пароли»."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рядок, що відкриває програму «Паролі»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用于打开“密码” App 的一行。"
+          }
+        }
+      }
+    },
+    "settings.signInSources.anotherDeviceDetail": {
+      "comment": "Settings › Passwords and Passkeys page (DEV-1487): under the switch for the row that signs in with a passkey on another device.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Zeile zum Anmelden mit einem Passkey auf einem Telefon, Tablet oder Sicherheitsschlüssel."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A row to sign in with a passkey on a phone, tablet or security key."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una fila para iniciar sesión con una llave de acceso de un teléfono, una tableta o una llave de seguridad."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une ligne pour se connecter avec une clé d’identification sur un téléphone, une tablette ou une clé de sécurité."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "電話、タブレット、またはセキュリティキーのパスキーでサインインする行。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiersz do logowania kluczem dostępu z telefonu, tabletu lub klucza bezpieczeństwa."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Строка для входа с ключом входа на телефоне, планшете или ключе безопасности."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рядок для входу з ключем входу на телефоні, планшеті або ключі безпеки."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用手机、平板电脑或安全密钥上的通行密钥登录的一行。"
+          }
+        }
+      }
+    },
     "settings.signInSources.iCloudOnDetail": {
       "comment": "Settings › Passwords and Passkeys page (DEV-1487): under the switch for Apple's iCloud Passwords extension while it's on. iCloud Passwords as Apple names the extension in the language.",
       "extractionState": "manual",

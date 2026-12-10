@@ -33,6 +33,12 @@ enum SignInSuggestions : uint32_t {
   // (<datalist>) stay out of sign-in fields. Unset shows them.
   kHidesTyped = 1u << 7,
   kHidesListed = 1u << 8,
+  // Bits 9-11: the typed-before limit; bits 12-26: the sources' order.
+  // DEV-1487: the list's footer rows, each a switch on the Passwords and
+  // Passkeys page: the row that opens the Passwords app (grouped lists), and
+  // Chromium's passkey from another device.
+  kHidesOpenPasswords = 1u << 27,
+  kHidesAnotherDevice = 1u << 28,
 };
 
 // DEV-1487: the sources a sign-in field's list orders, numbered as the route's

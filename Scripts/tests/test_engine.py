@@ -223,6 +223,18 @@ class EngineOverlayTests(unittest.TestCase):
         self.assertIn("Embedder::Self().PageFocused(page_);", native)
         self.assertIn("void OnWebContentsFocused(content::RenderWidgetHost*) override;", native)
 
+    def test_the_lists_footer_rows_follow_the_route(self):
+        # DEV-1487: the Open Passwords row and the passkey from another device are switches on the
+        # Passwords and Passkeys page; the engine leaves them out, so the arrow keys never reach a
+        # row the app doesn't draw.
+        native = (PACKAGE / "Native/autofill_bridge.mm").read_text()
+        header = (PACKAGE / "Native/sign_in_sources.h").read_text()
+        self.assertIn("kHidesOpenPasswords = 1u << 27,", header)
+        self.assertIn("kHidesAnotherDevice = 1u << 28,", header)
+        self.assertIn("if (session.open_passwords && rows.size() < kMaximumItems) rows.push_back(kOpenPasswordsRow);", native)
+        self.assertEqual(native.count("session.open_passwords = !("), 2)
+        self.assertIn("if (kind == Kind::kPasskeyFromAnotherDevice && (offers & arx::kHidesAnotherDevice)) continue;", native)
+
     def test_a_passkey_row_names_its_store_from_chromiums_record(self):
         # DEV-1487: a passkey row says where the credential is kept, from its PasskeyCredential's
         # source found by the row's credential id, not from its label text.
