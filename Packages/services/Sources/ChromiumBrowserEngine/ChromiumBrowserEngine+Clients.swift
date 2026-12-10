@@ -373,6 +373,10 @@ extension ChromiumBrowserEngine {
 			guard let page = pages[id], !page.isPrivate else { return false }
 			return runtime.openSignInList(page, request: request)
 		}
+		client.refreshSignIn = { [self] id, request in
+			guard let page = pages[id], !page.isPrivate else { return false }
+			return runtime.refreshSignIn(page, request: request)
+		}
 		client.fillSignIn = { [self] id, request, username, password in
 			guard let page = pages[id], !page.isPrivate else { return false }
 			return runtime.fillSignIn(page, request: request, username: username, password: password)

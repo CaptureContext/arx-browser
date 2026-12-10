@@ -383,13 +383,24 @@ internal struct AutofillSuggestionList: View {
 				// Inside a source, its name stays at the top while its rows scroll and pass under it,
 				// through a thin material: a plain bar, no soft edge (Max, DEV-1487). An inset, so
 				// the scroll view starts its rows below it and AppKit adds no edge effect of its own.
-				scroll(rows, manage: manage, top: false)
+				scroll(rows, manage: manage, top: false, extra: Self.tucksRowsUnderHeader ? Self.tuck : 0)
 					.safeAreaInset(edge: .top, spacing: 0) {
 						row(header)
 							.padding(.horizontal, Self.inset)
 							// As much room below the name as above it (Max).
 							.padding(.vertical, Self.inset)
-							.background(.thinMaterial)
+							// A straight edge across the list's full width: the rectangle said, so no
+							// container corner rounds its bottom (Max).
+							.background(.thinMaterial, in: .rect)
+							.overlay(alignment: .bottom) {
+								if Self.tucksRowsUnderHeader {
+									HeaderTuck(radius: Self.tuck)
+										.fill(.thinMaterial, style: FillStyle(eoFill: true))
+										.frame(height: Self.tuck)
+										.offset(y: Self.tuck)
+										.allowsHitTesting(false)
+								}
+							}
 					}
 					.scrollEdgeEffectHidden(true, for: .top)
 			} else {
@@ -413,11 +424,17 @@ internal struct AutofillSuggestionList: View {
 		.accessibilityLabel(Text(localized: .appUI.autofill.suggestions))
 	}
 
+	/// Max's "maybe": the header's lower edge curves the other way, so the rows below read as a card
+	/// tucked under it. Off: a straight edge. Tests render both.
+	internal static var tucksRowsUnderHeader: Bool = false
+	private static let tuck: CGFloat = 6
+
 	/// The rows, scrolling: below the list's top inset, or right below a pinned header.
 	private func scroll(
 		_ rows: [BrowserAutofillItem],
 		manage: [BrowserAutofillItem],
-		top: Bool
+		top: Bool,
+		extra: CGFloat = 0
 	) -> some View {
 		ScrollViewReader { proxy in
 			ScrollView(.vertical) {
@@ -429,7 +446,7 @@ internal struct AutofillSuggestionList: View {
 					}
 				}
 				.padding(.horizontal, Self.inset)
-				.padding(.top, top ? Self.inset : 0)
+				.padding(.top, top ? Self.inset : extra)
 				.padding(.bottom, manage.isEmpty ? Self.inset : 0)
 			}
 			.scrollIndicators(rows.count > Self.visibleRows ? .automatic : .never)
@@ -492,7 +509,7 @@ internal struct AutofillSuggestionList: View {
 		let height = { (item: BrowserAutofillItem) in AutofillSuggestionRow.height(AutofillRowContent(item, grouped: grouped)) }
 		var total = inset * 2 + entries.prefix(visibleRows).map(height).reduce(0, +)
 		// A source's pinned name has the list's inset below it too.
-		if header(entries, grouped: grouped) != nil { total += inset }
+		if header(entries, grouped: grouped) != nil { total += inset + (tucksRowsUnderHeader ? tuck : 0) }
 		let visible = Array(entries.prefix(visibleRows))
 		total += CGFloat(visible.indices.filter { dividesBefore($0, in: visible) }.count) * divider
 		if !manage.isEmpty { total += divider + manage.map(height).reduce(0, +) }
@@ -503,6 +520,23 @@ internal struct AutofillSuggestionList: View {
 	}
 }
 
+/// The material below a pinned header's straight edge at the two corners only: a band less a
+/// rounded rectangle's top corners, filled even-odd, so the rows below look like a card with
+/// rounded top corners tucked under the header.
+internal struct HeaderTuck: Shape {
+	internal var radius: CGFloat
+
+	internal func path(in rect: CGRect) -> Path {
+		var path = Path(rect)
+		path.addRoundedRect(
+			in: CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height + radius),
+			cornerSize: CGSize(width: radius, height: radius),
+			style: .continuous
+		)
+		return path
+	}
+}
+
 /// What one suggestion row shows. Every row but Manage has the passkey row's second line naming its
 /// type and where it comes from, as Chromium writes "Passkey • Apple Passwords": a saved password,
 /// address or card says Arx, or the site, address or expiry the engine gave; text typed before,
@@ -510,7 +544,7 @@ internal struct AutofillSuggestionList: View {
 internal struct AutofillRowContent: Equatable {
 	/// An app's icon in place of a symbol, as Max's frame draws the action rows (DEV-1487).
 	internal enum Picture: Equatable {
-		/// Chromium's mark in grey: the passwords saved in the profile.
+		/// Chromium's mark alone, tinted as a symbol: the passwords saved in the profile.
 		case chromium
 
 		/// The Passwords app's own icon, in colour.
@@ -643,12 +677,13 @@ internal struct AutofillSuggestionRow: View {
 	private var icon: some View {
 		switch content.picture {
 		case .chromium:
-			Image.resource(decorative: .acknowledgment.chromium)
+			// Chromium's mark alone, no tile behind it, tinted as the other rows' symbols (Max).
+			Image.resource(decorative: .autofill.chromiumMark)
 				.resizable()
+				.renderingMode(.template)
 				.interpolation(.high)
-				.saturation(0)
-				.opacity(0.9)
-				.frame(width: 18, height: 18)
+				.foregroundStyle(.secondary)
+				.frame(width: 16, height: 16)
 		case .passwordsApp:
 			if let passwords = PasswordsApp.icon() {
 				Image(nsImage: passwords)

@@ -34,6 +34,33 @@ internal struct AutofillKeyButtonTests {
 		#expect(rtl == CGRect(x: 42, y: 212, width: 24, height: 24))
 	}
 
+	/// The engine's "hidden" right after a press is the press's own blur (Max's log: the key went
+	/// with "endEditing" as it was clicked): the key stays. Later, or with no press, it goes.
+	@Test
+	internal func aHideRightAfterAPressKeepsTheKey() {
+		let pressed: ContinuousClock.Instant = .now
+		#expect(AutofillKeyButton.keepsKey(hiddenAt: pressed.advanced(by: .milliseconds(100)), pressedAt: pressed))
+		#expect(!AutofillKeyButton.keepsKey(hiddenAt: pressed.advanced(by: .seconds(2)), pressedAt: pressed))
+		#expect(!AutofillKeyButton.keepsKey(hiddenAt: pressed.advanced(by: .milliseconds(100)), pressedAt: nil))
+		// A hide from before the press isn't the press's.
+		#expect(!AutofillKeyButton.keepsKey(hiddenAt: pressed.advanced(by: .milliseconds(-50)), pressedAt: pressed))
+	}
+
+	/// The key acts as the button goes down and takes an inactive window's first click, without
+	/// becoming first responder or ordering its window, so the page keeps its field.
+	@Test
+	internal func theKeyActsOnMouseDownWithoutTakingFocus() throws {
+		var pressed = 0
+		let control = AutofillKeyControl(content: NSView())
+		control.press = { pressed += 1 }
+		#expect(control.acceptsFirstMouse(for: nil))
+		#expect(!control.acceptsFirstResponder)
+		let down = try #require(NSEvent.mouseEvent(with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+		#expect(control.shouldDelayWindowOrdering(for: down))
+		control.mouseDown(with: down)
+		#expect(pressed == 1)
+	}
+
 	@Test
 	internal func theKeysListNeverFlipsAbove() throws {
 		let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: true)

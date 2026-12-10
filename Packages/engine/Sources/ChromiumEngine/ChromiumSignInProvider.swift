@@ -43,6 +43,10 @@ internal typealias ChromiumOpenSignInListFunction = @convention(c) (UInt64, UInt
 
 internal let ChromiumSetSignInProviderSymbol: String = "ArxEngineSetSignInProvider"
 internal let ChromiumOpenSignInListSymbol: String = "ArxEngineOpenSignInList"
+
+/// `bool ArxEngineRefreshSignIn(page, request)`: Chromium asks again for the request's field, so
+/// the list comes back whole after pairing (DEV-1487). Optional on its own.
+internal let ChromiumRefreshSignInSymbol: String = "ArxEngineRefreshSignIn"
 internal let ChromiumAnswerSignInSymbol: String = "ArxEngineAnswerSignIn"
 internal let ChromiumFillSignInSymbol: String = "ArxEngineFillSignIn"
 
@@ -55,6 +59,9 @@ internal struct ChromiumSignInProviderFunctions {
 	/// Opens Arx's list from its key; nil on engines before it.
 	internal var openList: ChromiumOpenSignInListFunction?
 
+	/// Asks Chromium again for a request's field; nil on engines before it.
+	internal var refresh: ChromiumOpenSignInListFunction?
+
 	internal static func load(_ handle: UnsafeMutableRawPointer) -> Self? {
 		guard
 			let setProvider = dlsym(handle, ChromiumSetSignInProviderSymbol),
@@ -66,7 +73,8 @@ internal struct ChromiumSignInProviderFunctions {
 			setProvider: unsafeBitCast(setProvider, to: ChromiumSetSignInProviderFunction.self),
 			answer: unsafeBitCast(answer, to: ChromiumAnswerSignInFunction.self),
 			fill: unsafeBitCast(fill, to: ChromiumFillSignInFunction.self),
-			openList: dlsym(handle, ChromiumOpenSignInListSymbol).map { unsafeBitCast($0, to: ChromiumOpenSignInListFunction.self) }
+			openList: dlsym(handle, ChromiumOpenSignInListSymbol).map { unsafeBitCast($0, to: ChromiumOpenSignInListFunction.self) },
+			refresh: dlsym(handle, ChromiumRefreshSignInSymbol).map { unsafeBitCast($0, to: ChromiumOpenSignInListFunction.self) }
 		)
 	}
 }
@@ -294,6 +302,22 @@ extension ChromiumRuntime {
 		else { return false }
 
 		return open(page.id, request)
+	}
+
+	/// Has Chromium ask again for the request's field, as a click does, so its list comes back
+	/// whole once the provider has more for it. False when the request isn't current or the engine
+	/// predates it.
+	@discardableResult
+	public func refreshSignIn(
+		_ page: ChromiumPage,
+		request: UInt64
+	) -> Bool {
+		guard
+			let refresh = optionalExports.signInProvider?.refresh,
+			state == .running, pages[page.id] === page, !page.isClosed
+		else { return false }
+
+		return refresh(page.id, request)
 	}
 
 	/// Asks bigger than this are malformed.

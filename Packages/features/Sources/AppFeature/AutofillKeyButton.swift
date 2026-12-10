@@ -32,6 +32,25 @@ internal final class AutofillKeyButton {
 	private let view: @MainActor (BrowserCore.Tab.ID) -> NSView?
 	private var panel: AutofillPanel?
 	private var shown: (tabID: BrowserCore.Tab.ID, request: UInt64)?
+
+	/// When the key was last pressed: the engine's word that it went, right after a press, is
+	/// the press's own blur, not the field leaving (DEV-1487).
+	private var pressedAt: ContinuousClock.Instant?
+
+	/// When the engine last said where the key goes.
+	private var shownAt: ContinuousClock.Instant = .now
+
+	/// How long after a press the engine's "hidden" is taken for the press's own blur.
+	internal static let pressSettle: Duration = .milliseconds(600)
+
+	/// Whether the key stays when the engine says it went at `hiddenAt`: only right after a press.
+	internal static func keepsKey(
+		hiddenAt: ContinuousClock.Instant,
+		pressedAt: ContinuousClock.Instant?
+	) -> Bool {
+		guard let pressedAt, hiddenAt >= pressedAt else { return false }
+		return hiddenAt - pressedAt < pressSettle
+	}
 	private var observers: [any NSObjectProtocol] = []
 
 	internal init(
@@ -50,8 +69,20 @@ internal final class AutofillKeyButton {
 		isRightToLeft: Bool
 	) {
 		guard let field else {
-			// Only the field's own key goes; a newer field's stays.
-			if shown?.tabID == tabID { hide() }
+			// Only the field's own key goes; a newer field's stays; and not for the press's own blur.
+			guard shown?.tabID == tabID else { return }
+			let hiddenAt: ContinuousClock.Instant = .now
+			if Self.keepsKey(hiddenAt: hiddenAt, pressedAt: pressedAt) {
+				applePasswordsLog.notice("key: kept, the hide followed a press")
+				// Unless the field shows it again by then, it goes after all.
+				Task { @MainActor [weak self] in
+					try? await Task.sleep(for: Self.pressSettle)
+					guard let self, self.shownAt < hiddenAt, self.shown?.tabID == tabID else { return }
+					self.hide()
+				}
+				return
+			}
+			hide()
 			return
 		}
 		guard
@@ -74,6 +105,7 @@ internal final class AutofillKeyButton {
 		}
 
 		shown = (tabID, request)
+		shownAt = .now
 		let panel = self.panel ?? makePanel()
 		if panel.parent !== window {
 			panel.parent?.removeChildWindow(panel)
@@ -124,13 +156,17 @@ internal final class AutofillKeyButton {
 	private func open() {
 		guard let shown else { return }
 
+		pressedAt = .now
 		let opened = client.openSignInList(shown.tabID, shown.request)
 		applePasswordsLog.notice("key: clicked, request \(shown.request, privacy: .public), list opened \(opened, privacy: .public), window key \(self.panel?.parent?.isKeyWindow ?? false, privacy: .public)")
 		if !opened { hide() }
 	}
 
 	private func makePanel() -> AutofillPanel {
-		let panel = AutofillPanel(content: NSHostingView(rootView: AutofillKeyButtonView { [weak self] in self?.open() }))
+		let control = AutofillKeyControl(content: NSHostingView(rootView: AutofillKeyButtonView()))
+		control.press = { [weak self] in self?.open() }
+		let panel = AutofillPanel(content: control)
+		panel.becomesKeyOnlyIfNeeded = true
 		panel.hasShadow = false
 		panel.setAccessibilityLabel(String.localized(.appUI.autofill.keyButton))
 		self.panel = panel
@@ -152,13 +188,55 @@ internal final class AutofillKeyButton {
 	}
 }
 
-/// Figma 605:695: the key on the panel material, a hairline, a soft shadow, 7 pt corners.
-///
-/// A tap, as the list's rows take one, not a SwiftUI button: a button in a panel that can't be
-/// key tracks the click in a loop of its own, and the page's field must keep its focus (DEV-1487).
-internal struct AutofillKeyButtonView: View {
-	internal var action: () -> Void
+/// Takes the key's clicks in AppKit, on mouse-down (DEV-1487). Max's build: the key went with
+/// the field's blur before a SwiftUI tap, which fires on mouse-up, could act, and no click was
+/// ever logged. This acts as the button goes down, takes the first click of an inactive window,
+/// never becomes first responder, and delays the window's ordering, so the click doesn't make
+/// anything key or take the page's focus.
+internal final class AutofillKeyControl: NSView {
+	internal var press: () -> Void = {}
 
+	internal init(content: NSView) {
+		super.init(frame: .zero)
+		content.translatesAutoresizingMaskIntoConstraints = false
+		addSubview(content)
+		NSLayoutConstraint.activate([
+			content.leadingAnchor.constraint(equalTo: leadingAnchor),
+			content.trailingAnchor.constraint(equalTo: trailingAnchor),
+			content.topAnchor.constraint(equalTo: topAnchor),
+			content.bottomAnchor.constraint(equalTo: bottomAnchor),
+		])
+		setAccessibilityElement(true)
+		setAccessibilityRole(.button)
+		setAccessibilityLabel(String.localized(.appUI.autofill.keyButton))
+		toolTip = String.localized(.appUI.autofill.keyButton)
+	}
+
+	@available(*, unavailable)
+	internal required init?(coder: NSCoder) { nil }
+
+	/// Every click lands here, not on the drawing inside.
+	override internal func hitTest(_ point: NSPoint) -> NSView? {
+		frame.contains(point) ? self : nil
+	}
+
+	override internal func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+	override internal func shouldDelayWindowOrdering(for event: NSEvent) -> Bool { true }
+	override internal var acceptsFirstResponder: Bool { false }
+
+	override internal func mouseDown(with event: NSEvent) {
+		press()
+	}
+
+	override internal func accessibilityPerformPress() -> Bool {
+		press()
+		return true
+	}
+}
+
+/// Figma 605:695: the key on the panel material, a hairline, a soft shadow, 7 pt corners. It only
+/// draws; AutofillKeyControl takes the clicks.
+internal struct AutofillKeyButtonView: View {
 	internal var body: some View {
 		Group {
 			GeometryReader { proxy in
@@ -178,12 +256,7 @@ internal struct AutofillKeyButtonView: View {
 			}
 			.padding(AutofillKeyButton.shadowMargin)
 		}
-		.contentShape(.rect)
-		.onTapGesture(perform: action)
-		.accessibilityAddTraits(.isButton)
-		.accessibilityAction { action() }
-		.help(String.localized(.appUI.autofill.keyButton))
-		.accessibilityLabel(String.localized(.appUI.autofill.keyButton))
+		.accessibilityHidden(true)
 	}
 }
 #endif
