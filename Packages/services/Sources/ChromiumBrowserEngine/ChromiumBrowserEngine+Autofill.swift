@@ -107,7 +107,8 @@ extension ChromiumBrowserEngine {
 					)
 				},
 				staysBelow: native.staysBelow,
-				isGrouped: native.isGrouped
+				isGrouped: native.isGrouped,
+				anotherDeviceWithheld: native.anotherDeviceWithheld
 			))
 		case let .hidden(_, session, open, reason):
 			return .hidden(tab, session: session, open: open.map(autofillList), reason: reason)

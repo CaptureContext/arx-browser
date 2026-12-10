@@ -115,6 +115,10 @@ public struct BrowserAutofillSuggestions: Equatable, Sendable {
 	/// can be turned off, so the rows alone don't say.
 	public var isGrouped: Bool
 
+	/// The page asked for a passkey but the engine had no security key or phone flow for it, so the
+	/// list has no passkey from another device (DEV-1487).
+	public var anotherDeviceWithheld: Bool
+
 	public init(
 		tabID: Tab.ID,
 		session: UInt64,
@@ -123,7 +127,8 @@ public struct BrowserAutofillSuggestions: Equatable, Sendable {
 		selected: BrowserAutofillItem.ID?,
 		items: [BrowserAutofillItem],
 		staysBelow: Bool = false,
-		isGrouped: Bool = false
+		isGrouped: Bool = false,
+		anotherDeviceWithheld: Bool = false
 	) {
 		self.tabID = tabID
 		self.session = session
@@ -133,6 +138,7 @@ public struct BrowserAutofillSuggestions: Equatable, Sendable {
 		self.items = items
 		self.staysBelow = staysBelow
 		self.isGrouped = isGrouped
+		self.anotherDeviceWithheld = anotherDeviceWithheld
 	}
 }
 

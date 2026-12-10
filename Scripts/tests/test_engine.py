@@ -189,7 +189,8 @@ class EngineOverlayTests(unittest.TestCase):
         self.assertIn("(1u << static_cast<int>(Source::kApplePasswords))", group)
         rows = native[native.index("static std::vector<int> Rows(const Showing& session)"):native.index("static bool Visible(")]
         ungrouped = rows[:rows.index("if (session.level != Source::kNone)")]
-        self.assertIn("KindOf(suggestions[index]) != Kind::kPasskeyFromAnotherDevice", ungrouped)
+        # Flat lists show the passkey from another device too, after the rows (DEV-1487, Max).
+        self.assertIn("ActionOrder(KindOf(suggestions[index])) == group", ungrouped)
         self.assertIn("if (!any) inline_sources = ~0u;", rows)
         # Max's action rows close a grouped list: the passkey from another device, Manage, then the
         # engine's own row to open the Passwords app, which goes to the app.
@@ -222,6 +223,61 @@ class EngineOverlayTests(unittest.TestCase):
         self.assertIn("found->second.refresh_until = base::TimeTicks::Now() + kRefreshWindow;", refresh)
         self.assertIn("Embedder::Self().PageFocused(page_);", native)
         self.assertIn("void OnWebContentsFocused(content::RenderWidgetHost*) override;", native)
+
+    def test_sign_in_lists_get_chromiums_footer_back(self):
+        # DEV-1487: Helium's patch drops Chromium's password footer; the bridge adds its two rows
+        # under Chromium's own conditions, before the route filters and parks them.
+        native = (PACKAGE / "Native/autofill_bridge.mm").read_text()
+        footer = native[native.index("  static std::vector<Suggestion> WithPasswordFooter("):]
+        footer = footer[:footer.index("\n  static std::vector<int> Rows(")]
+        # Another device: a passkey request whose security key or hybrid flow is available.
+        self.assertIn("const bool passkey_request = delegate && delegate->GetPasskeys().has_value();", footer)
+        self.assertIn("passkey_request && delegate->IsSecurityKeyOrHybridFlowAvailable();", footer)
+        self.assertIn("withheld = passkey_request && !another_device;", footer)
+        # Nothing to fill and no other device: no footer, as Chromium's.
+        self.assertIn("if (!fillable && !another_device) return suggestions;", footer)
+        self.assertIn("SuggestionType::kWebauthnSignInWithAnotherDevice", footer)
+        self.assertIn("SuggestionType::kAllSavedPasswordsEntry", footer)
+        # Never twice, should Chromium send them itself.
+        self.assertIn("!has(SuggestionType::kWebauthnSignInWithAnotherDevice)", footer)
+        self.assertIn("!has(SuggestionType::kAllSavedPasswordsEntry)", footer)
+        show = native[native.index("  bool Show(content::WebContents* contents, SessionId id,"):]
+        show = show[:show.index("\n  }\n")]
+        self.assertIn("SignIn(args.suggestions) ? WithPasswordFooter(frame, args.suggestions, another_device_withheld)", show)
+        # The key's parked rows and the shown list both take them.
+        self.assertIn("kept.suggestions = listed;", show)
+        self.assertIn("Offered(contents, listed, SignInField(", show)
+        self.assertEqual(show.count("args.suggestions"), 5)
+        # The route keeps its say: bit 28 hides another device, Manage goes with saved passwords.
+        self.assertIn("if (kind == Kind::kPasskeyFromAnotherDevice && (offers & arx::kHidesAnotherDevice)) continue;", native)
+        self.assertIn("const bool password = kind == Kind::kPassword || kind == Kind::kManagePasswords;", native)
+        # Flat and grouped lists end in the same order: another device, then Manage.
+        self.assertEqual(native.count("ActionOrder(KindOf(suggestions[index])) == group"), 1)
+        self.assertEqual(native.count("ActionOrder(kind) == group"), 1)
+        self.assertIn('if (session.another_device_withheld) body.Set("withheld", "anotherDevice");', native)
+        self.assertIn("session.another_device_withheld = kept.another_device_withheld;", native)
+
+    def test_a_repeated_show_keeps_the_persons_place(self):
+        # DEV-1487: Chromium shows the same list again for one focus; a highlighted row and the
+        # source the person opened stay when the rows they see are unchanged.
+        native = (PACKAGE / "Native/autofill_bridge.mm").read_text()
+        show = native[native.index("  bool Show(content::WebContents* contents, SessionId id,"):]
+        show = show[:show.index("\n  }\n")]
+        kept = show.index("before = open->second;")
+        self.assertIn("Retire(*page);", show[kept:kept + 120])
+        self.assertIn("!open->second.own && open->second.field == args.field_id &&", show)
+        carried = show.index("if (before && before->grouped == session.grouped && SameRows(*before, session)) {")
+        self.assertLess(show.index("Group(session, contents, frame, args.field_id);"), carried)
+        self.assertLess(carried, show.index("Self().Present(page, id, expected);"))
+        self.assertIn("session.selected = before->selected;", show)
+        self.assertIn("session.level = before->level;", show)
+        self.assertIn("if (!Visible(session, session.selected)) {", show)
+        same = native[native.index("  static bool SameRows("):]
+        same = same[:same.index("\n  }\n")]
+        # Compared at the level the person was on, by row type and title.
+        self.assertIn("after.level = before.level;", same)
+        self.assertIn("if (rows != Rows(after) || before.open_passwords != after.open_passwords) return false;", same)
+        self.assertIn("a.type != b.type || a.main_text.value != b.main_text.value", same)
 
     def test_the_key_opens_no_empty_list(self):
         # DEV-1487: with nothing for the field (normal builds have no Open Passwords row), a press
@@ -312,7 +368,7 @@ class EngineOverlayTests(unittest.TestCase):
         self.assertIn("kProviderOnly = 1u << 3,", header)
         show = native[native.index("  bool Show(content::WebContents* contents, SessionId id,"):native.index("  bool Update(content::WebContents* contents,")]
         hidden = show.index("if (ProviderOnly(contents, FieldFrame(contents, args.field_id), args.field_id)) {")
-        self.assertLess(hidden, show.index("Offered(contents, args.suggestions, SignInField(*page, contents, frame, args.field_id))"))
+        self.assertLess(hidden, show.index("Offered(contents, listed, SignInField(*page, contents, frame, args.field_id))"))
         self.assertIn('TellHidden(*page, nullptr, "providerOnly");', show[hidden:])
         provider_only = native[native.index("  static bool ProviderOnly("):native.index("  static std::vector<Suggestion> WithoutProviderRows(")]
         self.assertIn("arx::kProviderOnly", provider_only)
