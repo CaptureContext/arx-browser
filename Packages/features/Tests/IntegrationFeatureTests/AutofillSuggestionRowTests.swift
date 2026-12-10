@@ -3,6 +3,7 @@ import AppKit
 import AppUI
 import BrowserEngineClient
 import CoreGraphics
+import SwiftUI
 import Testing
 
 /// The autofill list draws every kind as the passkey row: a symbol, the title and a second line
@@ -311,5 +312,47 @@ internal struct AutofillSuggestionRowTests {
 		for badge in SignInIconBadge.allCases {
 			#expect(NSImage(systemSymbolName: badge.symbol, accessibilityDescription: nil) != nil, "\(badge.symbol)")
 		}
+	}
+
+	/// Max (DEV-1487): every trailing glyph, the type set and a source's chevron, sits on one vertical
+	/// axis. Each is drawn in its column and the centre of its ink measured: all at the column's
+	/// middle, within a pixel at 2x.
+	@Test
+	internal func trailingGlyphsShareOneAxis() throws {
+		let column: CGFloat = AutofillTrailingGlyph.column
+		for badge in SignInIconBadge.allCases {
+			#expect(AutofillTrailingGlyph.width(of: badge.symbol) <= column, "\(badge.symbol)")
+		}
+		let glyphs: [AutofillTrailingGlyph] = SignInIconBadge.allCases.map { .init($0.symbol) } + [.chevron]
+		for glyph in glyphs {
+			let centre: CGFloat = try #require(Self.inkCentre(of: glyph), "\(glyph.symbol)")
+			#expect(abs(centre - column / 2) <= 0.5, "\(glyph.symbol): \(centre) of \(column)")
+		}
+	}
+
+	/// The horizontal centre of a view's ink, in points, rendered at 2x.
+	private static func inkCentre(of glyph: AutofillTrailingGlyph) -> CGFloat? {
+		let renderer: ImageRenderer = .init(content: glyph.frame(height: 24).environment(\.colorScheme, .light))
+		renderer.scale = 2
+		guard let image = renderer.cgImage else { return nil }
+		let width: Int = image.width
+		let height: Int = image.height
+		var pixels: [UInt8] = .init(repeating: 0, count: width * height * 4)
+		guard let context = CGContext(
+			data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+			space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+		) else { return nil }
+		context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+		var lowest: Int?
+		var highest: Int?
+		for x in 0 ..< width {
+			for y in 0 ..< height where pixels[(y * width + x) * 4 + 3] > 24 {
+				lowest = min(lowest ?? x, x)
+				highest = max(highest ?? x, x)
+				break
+			}
+		}
+		guard let lowest, let highest else { return nil }
+		return CGFloat(lowest + highest + 1) / 2 / 2
 	}
 }
