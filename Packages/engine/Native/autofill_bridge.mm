@@ -532,8 +532,9 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     }
     // DEV-1492: the rows this profile's Autofill choice offers. The session
     // keeps only those, so the arrow keys and Return reach nothing else.
-    std::vector<Suggestion> offered =
-        Merged(*page, args.field_id, Offered(contents, args.suggestions));
+    std::vector<Suggestion> offered = Merged(
+        *page, args.field_id,
+        Offered(contents, args.suggestions, SignInField(*page, contents, frame, args.field_id)));
     if (Count(offered) == 0) {
       TellHidden(*page, nullptr, "nothingOffered");
       return true;
@@ -567,9 +568,12 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     if (found == sessions.end()) return false;
     // The provider's own list isn't Chromium's to update.
     if (found->second.own) return true;
+    const bool sign_in_field = SignInField(
+        *page, contents, found->second.document.AsRenderFrameHostIfValid(), found->second.field);
     std::vector<Suggestion> offered = Merged(
         *page, found->second.field,
-        found->second.from_key ? KeyOffered(contents, suggestions) : Offered(contents, suggestions));
+        found->second.from_key ? KeyOffered(contents, suggestions)
+                               : Offered(contents, suggestions, sign_in_field));
     if (product != found->second.product || Count(offered) == 0) {
       End(*page, SuggestionHidingReason::kStaleData, nullptr);
       return true;
@@ -1289,22 +1293,82 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
   static std::vector<Suggestion> KeyOffered(content::WebContents* contents,
                                             const std::vector<Suggestion>& suggestions) {
     const uint32_t route = arx::SignInRouteFor(contents->GetBrowserContext()).suggestions;
-    return route & (arx::kOffersPasswords | arx::kOffersPasskeys) ? Offered(contents, suggestions)
-                                                                   : suggestions;
+    return route & (arx::kOffersPasswords | arx::kOffersPasskeys)
+               ? Offered(contents, suggestions, /*sign_in_field=*/true)
+               : suggestions;
+  }
+
+  // DEV-1487: whether `field` takes a sign-in: one the app's provider asked
+  // about, or one Chromium's password manager parsed as a username or
+  // password field.
+  bool SignInField(uint64_t page, content::WebContents* contents,
+                   content::RenderFrameHost* frame, const autofill::FieldGlobalId& field) const {
+    auto ask = asks.find(page);
+    if (ask != asks.end() && ask->second.field == field) return true;
+    return frame && SignInFields(contents, frame, field.renderer_id).has_value();
+  }
+
+  // DEV-1487: the source a row belongs to, for the route's order.
+  static arx::SignInSource RouteSourceOf(Kind kind) {
+    switch (kind) {
+      case Kind::kPasskey: return arx::SignInSource::kPasskeys;
+      case Kind::kPassword: return arx::SignInSource::kSaved;
+      case Kind::kText: return arx::SignInSource::kTyped;
+      case Kind::kListed: return arx::SignInSource::kListed;
+      default: return arx::SignInSource::kNone;
+    }
+  }
+
+  // DEV-1487: a sign-in field's rows without the sources the route turned
+  // off, typed-before rows up to its limit, and the sources in its order.
+  // Rows of no source (footers, a passkey from another device) keep their
+  // place after them.
+  static std::vector<Suggestion> Ordered(uint32_t offers, const std::vector<Suggestion>& suggestions) {
+    const int limit = arx::TypedLimit(offers);
+    std::vector<std::pair<int, Suggestion>> sourced;
+    std::vector<Suggestion> rest;
+    int typed = 0;
+    for (const auto& suggestion : suggestions) {
+      const Kind kind = KindOf(suggestion);
+      if (kind == Kind::kText) {
+        if (offers & arx::kHidesTyped) continue;
+        if (limit >= 0 && typed >= limit) continue;
+        ++typed;
+      }
+      if (kind == Kind::kListed && (offers & arx::kHidesListed)) continue;
+      const arx::SignInSource source = RouteSourceOf(kind);
+      if (source == arx::SignInSource::kNone) {
+        rest.push_back(suggestion);
+        continue;
+      }
+      sourced.emplace_back(arx::SourceRank(offers, source), suggestion);
+    }
+    std::stable_sort(sourced.begin(), sourced.end(),
+                     [](const auto& a, const auto& b) { return a.first < b.first; });
+    std::vector<Suggestion> ordered;
+    ordered.reserve(sourced.size() + rest.size());
+    for (auto& [rank, suggestion] : sourced) ordered.push_back(std::move(suggestion));
+    // A separator never leads what's left.
+    size_t start = 0;
+    while (start < rest.size() && !Selectable(rest[start]) && ordered.empty()) ++start;
+    ordered.insert(ordered.end(), rest.begin() + start, rest.end());
+    return ordered;
   }
 
   static std::vector<Suggestion> Offered(content::WebContents* contents,
-                                         const std::vector<Suggestion>& suggestions) {
-    if (!SignIn(suggestions)) return suggestions;
+                                         const std::vector<Suggestion>& suggestions,
+                                         bool sign_in_field) {
+    if (!SignIn(suggestions) && !sign_in_field) return suggestions;
     const uint32_t offers = arx::SignInRouteFor(contents->GetBrowserContext()).suggestions;
     std::vector<Suggestion> kept;
     std::vector<Suggestion> passwords;
-    for (const auto& suggestion : suggestions) {
+    for (const auto& suggestion : Ordered(offers, suggestions)) {
       const Kind kind = KindOf(suggestion);
       const bool password = kind == Kind::kPassword || kind == Kind::kManagePasswords;
       if (password && !(offers & arx::kOffersPasswords)) continue;
       if (kind == Kind::kPasskey && !(offers & arx::kOffersPasskeys)) continue;
-      if (kind == Kind::kPassword && (offers & arx::kPasswordsLast)) {
+      // An order of the route's own places saved passwords already.
+      if (kind == Kind::kPassword && (offers & arx::kPasswordsLast) && !arx::HasOrder(offers)) {
         passwords.push_back(suggestion);
         continue;
       }
@@ -1437,7 +1501,22 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     const size_t first = std::min(found->second.first, all.size());
     suggestions.insert(suggestions.begin(), all.begin(), all.begin() + first);
     size_t at = first;
-    while (at < suggestions.size() && KindOf(suggestions[at]) == Kind::kPasskey) ++at;
+    auto contents = pages.find(page);
+    const uint32_t offers = contents == pages.end() || !contents->second
+                                ? 0
+                                : arx::SignInRouteFor(contents->second->GetBrowserContext()).suggestions;
+    if (arx::HasOrder(offers)) {
+      // DEV-1487: where Apple Passwords is in the route's order, among the
+      // sources' rows.
+      const int rank = arx::SourceRank(offers, arx::SignInSource::kApplePasswords);
+      while (at < suggestions.size()) {
+        const arx::SignInSource source = RouteSourceOf(KindOf(suggestions[at]));
+        if (source == arx::SignInSource::kNone || arx::SourceRank(offers, source) > rank) break;
+        ++at;
+      }
+    } else {
+      while (at < suggestions.size() && KindOf(suggestions[at]) == Kind::kPasskey) ++at;
+    }
     suggestions.insert(suggestions.begin() + at, all.begin() + first, all.end());
     return suggestions;
   }

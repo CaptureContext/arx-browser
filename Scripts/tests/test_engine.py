@@ -200,6 +200,30 @@ class EngineOverlayTests(unittest.TestCase):
         self.assertLess(rows.index("is_inline(SourceOf(KindOf(suggestions[index])))"),
                         rows.index("rows.push_back(kSourceRowBase + static_cast<int>(source));"))
 
+    def test_sign_in_fields_follow_the_routes_sources_order_and_typed_limit(self):
+        # DEV-1487, Max's settings page: each source can be off, typed-before rows show up to a
+        # limit, and the sources show in the person's order, Apple Passwords' rows included.
+        native = (PACKAGE / "Native/autofill_bridge.mm").read_text()
+        header = (PACKAGE / "Native/sign_in_sources.h").read_text()
+        self.assertIn("kHidesTyped = 1u << 7,", header)
+        self.assertIn("kHidesListed = 1u << 8,", header)
+        self.assertIn("switch ((suggestions >> 9) & 0x7u) {", header)
+        self.assertIn("const uint32_t id = (suggestions >> (12 + 3 * slot)) & 0x7u;", header)
+        ordered = native[native.index("  static std::vector<Suggestion> Ordered("):native.index("  static std::vector<Suggestion> Offered(")]
+        self.assertIn("if (offers & arx::kHidesTyped) continue;", ordered)
+        self.assertIn("if (limit >= 0 && typed >= limit) continue;", ordered)
+        self.assertIn("if (kind == Kind::kListed && (offers & arx::kHidesListed)) continue;", ordered)
+        self.assertIn("std::stable_sort(sourced.begin(), sourced.end(),", ordered)
+        offered = native[native.index("  static std::vector<Suggestion> Offered("):native.index("  static size_t Count(")]
+        # Typed text alone in a sign-in field follows the route too, not only lists with passwords.
+        self.assertIn("if (!SignIn(suggestions) && !sign_in_field) return suggestions;", offered)
+        self.assertIn("for (const auto& suggestion : Ordered(offers, suggestions)) {", offered)
+        self.assertIn("!arx::HasOrder(offers)", offered)
+        merged = native[native.index("  std::vector<Suggestion> Merged(uint64_t page,"):native.index("  void ShowOwn(uint64_t page) {")]
+        self.assertIn("arx::SourceRank(offers, arx::SignInSource::kApplePasswords)", merged)
+        update = native[native.index("  bool Update(content::WebContents* contents,"):native.index("  bool Update(content::WebContents* contents,") + 1200]
+        self.assertIn("Offered(contents, suggestions, sign_in_field)", update)
+
     def test_apple_passwords_sign_in_fields_show_only_the_providers_rows_and_auto_puts_them_first(self):
         # DEV-1487, Max's decision: with Apple Passwords chosen, a sign-in field shows only the
         # provider's rows; with Auto, they come right below the passkeys, above Chromium's own rows
@@ -209,7 +233,7 @@ class EngineOverlayTests(unittest.TestCase):
         self.assertIn("kProviderOnly = 1u << 3,", header)
         show = native[native.index("  bool Show(content::WebContents* contents, SessionId id,"):native.index("  bool Update(content::WebContents* contents,")]
         hidden = show.index("if (ProviderOnly(contents, FieldFrame(contents, args.field_id), args.field_id)) {")
-        self.assertLess(hidden, show.index("Merged(*page, args.field_id, Offered(contents, args.suggestions))"))
+        self.assertLess(hidden, show.index("Offered(contents, args.suggestions, SignInField(*page, contents, frame, args.field_id))"))
         self.assertIn('TellHidden(*page, nullptr, "providerOnly");', show[hidden:])
         provider_only = native[native.index("  static bool ProviderOnly("):native.index("  static std::vector<Suggestion> WithoutProviderRows(")]
         self.assertIn("arx::kProviderOnly", provider_only)
