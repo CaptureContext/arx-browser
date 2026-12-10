@@ -204,11 +204,7 @@ internal struct PasskeySheetView: View {
 	@ViewBuilder
 	private var phoneCode: some View {
 		if let code = store.sheet.phoneCode, let matrix = QRCodeMatrix(code, correction: .high) {
-			QRCodeCard(matrix) {
-				Image(systemName: Self.codeIcon)
-					.resizable()
-					.scaledToFit()
-			}
+			QRCodeCard(matrix, symbol: Self.codeIcon)
 			.padding(.top, 4)
 			.accessibilityElement()
 			.accessibilityLabel(Text(localized: .appUI.passkeySheet.phoneCode))

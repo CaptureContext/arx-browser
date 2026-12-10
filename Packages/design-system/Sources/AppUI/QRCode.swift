@@ -1,5 +1,6 @@
 import CoreImage
 import CoreImage.CIFilterBuiltins
+import AppKit
 import SwiftUI
 
 /// A QR code's modules, read from Core Image's generator (DEV-1487). The quiet zone Core Image adds
@@ -79,45 +80,44 @@ public struct QRCodeMatrix: Equatable, Sendable {
 }
 
 /// A QR code drawn as Max's Iris draws its mirror code (DEV-1487): each module rounds the corners
-/// that touch no neighbour, the finder patterns are rounded squares, and the modules under the icon
-/// in the middle are left out. Fills its square; the shape is the code's dark parts.
+/// that touch no neighbour, the finder patterns are rounded squares, and the modules of the square
+/// cut out of the middle for an icon are left out. Fills its square; the shape is the code's dark
+/// parts.
 public struct QRCodeShape: Shape {
 	public var matrix: QRCodeMatrix
 
-	/// The icon's side as a part of the code's (0 for none).
-	public var iconFraction: CGFloat
+	/// The side, in modules, of the square left empty in the middle for the icon (0 for none). Odd,
+	/// so it sits on the middle module with as many modules on each side.
+	public var cutOut: Int
 
 	/// Iris's preset: the finder's ring is 15% of its side and its centre 50%, each corner a quarter.
 	public static let finderBorder: CGFloat = 0.15
 	public static let finderCentre: CGFloat = 0.5
 	public static let finderCorner: CGFloat = 0.25
 
-	public init(matrix: QRCodeMatrix, iconFraction: CGFloat = 0) {
+	public init(matrix: QRCodeMatrix, cutOut: Int = 0) {
 		self.matrix = matrix
-		self.iconFraction = iconFraction
+		self.cutOut = cutOut
 	}
 
-	/// The icon's square in a code `side` points wide.
-	public static func iconRect(side: CGFloat, fraction: CGFloat) -> CGRect {
-		let icon: CGFloat = side * fraction
-		return CGRect(x: (side - icon) / 2, y: (side - icon) / 2, width: icon, height: icon)
+	/// Whether a module is inside the square cut out of the middle.
+	public func isCutOut(x: Int, y: Int) -> Bool {
+		guard cutOut > 0 else { return false }
+		let middle: Int = matrix.size / 2
+		let reach: Int = cutOut / 2
+		return abs(x - middle) <= reach && abs(y - middle) <= reach
 	}
 
 	public func path(in rect: CGRect) -> Path {
 		let side: CGFloat = min(rect.width, rect.height)
 		let origin: CGPoint = .init(x: rect.midX - side / 2, y: rect.midY - side / 2)
 		let module: CGFloat = side / CGFloat(matrix.size)
-		let icon: CGRect? = iconFraction > 0
-			? Self.iconRect(side: side, fraction: iconFraction)
-				.insetBy(dx: -module / 2, dy: -module / 2)
-				.offsetBy(dx: origin.x, dy: origin.y)
-			: nil
 
 		func cell(_ x: Int, _ y: Int) -> CGRect {
 			CGRect(x: origin.x + CGFloat(x) * module, y: origin.y + CGFloat(y) * module, width: module, height: module)
 		}
 		func drawn(_ x: Int, _ y: Int) -> Bool {
-			matrix[x, y] && !matrix.isFinder(x: x, y: y) && !(icon?.intersects(cell(x, y)) ?? false)
+			matrix[x, y] && !matrix.isFinder(x: x, y: y) && !isCutOut(x: x, y: y)
 		}
 
 		var path: Path = .init()
@@ -153,45 +153,154 @@ public struct QRCodeShape: Shape {
 	}
 }
 
-/// A QR code on a white card (DEV-1487), dark on white in light and dark mode alike so a phone
-/// reads it: the card fills the width it's given, square, and an icon sits in the middle on a
-/// rounded white square.
-public struct QRCodeCard<Icon: View>: View {
+/// How the QR card lays out, in modules, for a code `size` modules wide (DEV-1487).
+public struct QRCodeCardMetrics: Equatable, Sendable {
+	/// The light margin around the code, in modules: the code's quiet zone.
+	public static let quietZone: Int = 2
+
+	/// The icon's glyph as a part of the code's side (Max: as it was).
+	public static let glyphFraction: CGFloat = 0.15
+
+	/// The least room between the glyph and the nearest module, in modules.
+	public static let glyphMargin: CGFloat = 0.75
+
+	public let size: Int
+
+	public init(size: Int) {
+		self.size = size
+	}
+
+	/// Modules across the card, the quiet zone on both sides included.
+	public var span: Int { size + 2 * Self.quietZone }
+
+	/// The glyph's side, in modules.
+	public var glyph: CGFloat { CGFloat(size) * Self.glyphFraction }
+
+	/// The square cut out for the icon, in modules: the smallest odd side that holds the glyph and
+	/// its margin, so it sits on the middle module evenly.
+	public var cutOut: Int {
+		let least: Int = Int((glyph + 2 * Self.glyphMargin).rounded(.up))
+		return least.isMultiple(of: 2) ? least + 1 : least
+	}
+
+	/// The icon's tile, in modules: the cut-out less half a module of room on each side.
+	public var tile: CGFloat { CGFloat(cutOut) - 1 }
+
+	/// The card's corner, in modules: concentric with the finder patterns', which are a quarter of
+	/// their 7 modules, around them by the quiet zone.
+	public var cardCorner: CGFloat { 7 * QRCodeShape.finderCorner + CGFloat(Self.quietZone) }
+}
+
+/// Where a symbol's ink sits when SwiftUI draws it fitted in a square, so it can be centred by
+/// what's drawn rather than by its bounds (a badge or a tail pulls a symbol's middle off its
+/// image's). Measured once per symbol by drawing it as the card does.
+@MainActor
+public enum SymbolInk {
+	/// The ink's centre less the square's, as parts of the square's side.
+	public static func offset(_ symbol: String) -> CGVector {
+		if let cached = cache[symbol] { return cached }
+		let measured: CGVector = measure(symbol)
+		cache[symbol] = measured
+		return measured
+	}
+
+	/// The symbol as the card draws it: fitted in a square.
+	public static func fitted(_ symbol: String) -> some View {
+		Image(systemName: symbol)
+			.resizable()
+			.scaledToFit()
+	}
+
+	private static var cache: [String: CGVector] = [:]
+
+	private static func measure(_ symbol: String) -> CGVector {
+		let side: Int = 200
+		let renderer: ImageRenderer = .init(content: fitted(symbol)
+			.foregroundStyle(.black)
+			.frame(width: CGFloat(side), height: CGFloat(side)))
+		renderer.scale = 1
+		guard let image = renderer.cgImage, image.width > 0, image.height > 0 else { return .zero }
+		let (width, height) = (image.width, image.height)
+		var pixels: [UInt8] = .init(repeating: 0, count: width * height * 4)
+		let drawn: Bool = pixels.withUnsafeMutableBytes { buffer in
+			guard let context = CGContext(
+				data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+				space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+			) else { return false }
+			context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+			return true
+		}
+		guard drawn else { return .zero }
+		var lowest: (x: Int, y: Int) = (width, height)
+		var highest: (x: Int, y: Int) = (-1, -1)
+		for y in 0 ..< height {
+			for x in 0 ..< width where pixels[(y * width + x) * 4 + 3] > 24 {
+				lowest = (min(lowest.x, x), min(lowest.y, y))
+				highest = (max(highest.x, x), max(highest.y, y))
+			}
+		}
+		guard highest.x >= 0 else { return .zero }
+		// The bitmap's rows count from the top, as a view's do.
+		let inkX: CGFloat = CGFloat(lowest.x + highest.x + 1) / 2
+		let inkY: CGFloat = CGFloat(lowest.y + highest.y + 1) / 2
+		return CGVector(dx: inkX / CGFloat(width) - 0.5, dy: inkY / CGFloat(height) - 0.5)
+	}
+}
+
+/// A QR code on a card in the window's colours (DEV-1487, Max): dark modules on a light card in
+/// light mode, light ones on a dark card in dark mode. The card fills the width it's given, square,
+/// its corners concentric with the finder patterns', and a symbol sits in the middle on a tile cut
+/// from the module grid, centred by its ink.
+public struct QRCodeCard: View {
 	private let matrix: QRCodeMatrix
-	private let icon: Icon
+	private let symbol: String
 
-	/// The icon's side as a part of the code's; error correction high keeps the code readable.
-	public static var iconFraction: CGFloat { 0.22 }
+	@Environment(\.colorScheme)
+	private var colorScheme
 
-	public init(_ matrix: QRCodeMatrix, @ViewBuilder icon: () -> Icon) {
+	public init(_ matrix: QRCodeMatrix, symbol: String) {
 		self.matrix = matrix
-		self.icon = icon()
+		self.symbol = symbol
+	}
+
+	/// The modules' and the card's colours: near black on white, or near white on the dark sheet's
+	/// grey, contrast well past what a camera needs either way.
+	public static func colors(dark: Bool) -> (modules: Color, card: Color) {
+		dark ? (Color(white: 0.96), Color(white: 0.13)) : (Color(white: 0.07), .white)
 	}
 
 	public var body: some View {
 		GeometryReader { proxy in
+			let metrics: QRCodeCardMetrics = .init(size: matrix.size)
 			let side: CGFloat = min(proxy.size.width, proxy.size.height)
-			let iconSide: CGFloat = side * Self.iconFraction
+			let module: CGFloat = side / CGFloat(metrics.span)
+			let code: CGFloat = module * CGFloat(matrix.size)
+			let colors = Self.colors(dark: colorScheme == .dark)
+			let card: RoundedRectangle = .init(cornerRadius: metrics.cardCorner * module, style: .continuous)
+			let tile: CGFloat = metrics.tile * module
 			ZStack {
-				QRCodeShape(matrix: matrix, iconFraction: Self.iconFraction)
-					.fill(.black, style: FillStyle(eoFill: true))
-				RoundedRectangle(cornerRadius: iconSide * 0.25, style: .continuous)
-					.fill(.white)
-					.strokeBorder(.black.opacity(0.14), lineWidth: max(1, iconSide * 0.02))
-					.overlay {
-						icon
-							.foregroundStyle(.black)
-							.padding(iconSide * 0.16)
-					}
-					.frame(width: iconSide, height: iconSide)
+				card.fill(colors.card)
+				card.strokeBorder(colors.modules.opacity(0.12), lineWidth: 1)
+				QRCodeShape(matrix: matrix, cutOut: metrics.cutOut)
+					.fill(colors.modules, style: FillStyle(eoFill: true))
+					.frame(width: code, height: code)
+				RoundedRectangle(cornerRadius: tile * 0.25, style: .continuous)
+					.strokeBorder(colors.modules.opacity(0.14), lineWidth: max(1, module * 0.12))
+					.frame(width: tile, height: tile)
+				glyph(side: metrics.glyph * module)
+					.foregroundStyle(colors.modules)
 			}
 			.frame(width: side, height: side)
 			.frame(maxWidth: .infinity, maxHeight: .infinity)
 		}
 		.aspectRatio(1, contentMode: .fit)
-		.padding(14)
-		.background(.white, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-		.overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.black.opacity(0.12), lineWidth: 1))
-		.environment(\.colorScheme, .light)
+	}
+
+	/// The symbol fitted in a `side` square and moved so its ink, not its bounds, is in the middle.
+	private func glyph(side: CGFloat) -> some View {
+		let ink: CGVector = SymbolInk.offset(symbol)
+		return SymbolInk.fitted(symbol)
+			.frame(width: side, height: side)
+			.offset(x: -ink.dx * side, y: -ink.dy * side)
 	}
 }
