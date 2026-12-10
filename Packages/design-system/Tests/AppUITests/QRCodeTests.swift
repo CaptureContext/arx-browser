@@ -22,14 +22,15 @@ internal struct QRCodeTests {
 		#expect(matrix[matrix.size - 1, 0] && matrix[0, matrix.size - 1])
 	}
 
-	/// Max: the code follows the theme. Core Image's reader takes both, the dark card's light modules
-	/// included.
-	@Test(arguments: [ColorScheme.light, .dark])
-	internal func theRoundedCodeReadsBackInEitherTheme(scheme: ColorScheme) throws {
+	/// Max: the card sets itself off from the window in either theme. Core Image's reader takes every
+	/// palette in both, the inverted code (light modules on a dark card) included.
+	@Test(arguments: [ColorScheme.light, .dark], QRCodeCardPalette.allCases)
+	internal func theRoundedCodeReadsBackInEitherTheme(scheme: ColorScheme, palette: QRCodeCardPalette) throws {
 		let matrix: QRCodeMatrix = try #require(QRCodeMatrix(Self.payload, correction: .high))
 		let view = QRCodeCard(matrix, symbol: "person.badge.key.fill")
 			.frame(width: 320, height: 320)
 			.environment(\.colorScheme, scheme)
+			.environment(\.qrCodeCardPalette, palette)
 		#expect(try Self.decode(view) == [Self.payload])
 	}
 
@@ -57,12 +58,15 @@ internal struct QRCodeTests {
 	internal func theGlyphsInkIsInTheMiddle(symbol: String) throws {
 		let side: CGFloat = 320
 		let matrix: QRCodeMatrix = .init(size: 41, modules: .init(repeating: false, count: 41 * 41))
-		let view = QRCodeCard(matrix, symbol: symbol).frame(width: side, height: side)
+		// Dark modules on a light card, so the glyph is the dark ink.
+		let view = QRCodeCard(matrix, symbol: symbol)
+			.frame(width: side, height: side)
+			.environment(\.qrCodeCardPalette, .darkModules)
+			.environment(\.colorScheme, .light)
 		let renderer: ImageRenderer = .init(content: view)
 		renderer.scale = 2
 		let image: CGImage = try #require(renderer.cgImage)
-		// An empty code: the only dark ink well inside the card is the glyph (the tile's hairline
-		// is faint and symmetric).
+		// An empty code: the only dark ink well inside the card is the glyph.
 		let centre = try #require(Self.inkCentre(image, inside: 0.3))
 		#expect(abs(centre.x - side / 2) <= 0.75, "\(symbol) x \(centre.x)")
 		#expect(abs(centre.y - side / 2) <= 0.75, "\(symbol) y \(centre.y)")

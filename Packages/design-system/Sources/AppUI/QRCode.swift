@@ -247,10 +247,34 @@ public enum SymbolInk {
 	}
 }
 
-/// A QR code on a card in the window's colours (DEV-1487, Max): dark modules on a light card in
-/// light mode, light ones on a dark card in dark mode. The card fills the width it's given, square,
-/// its corners concentric with the finder patterns', and a symbol sits in the middle on a tile cut
-/// from the module grid, centred by its ink.
+/// How a QR card colours itself against the window (DEV-1487, Max).
+public enum QRCodeCardPalette: String, CaseIterable, Sendable {
+	/// The card stands out from the window: a near-black card with light modules in light mode (an
+	/// inverted code), a near-white card with dark modules in dark mode.
+	case contrasting
+
+	/// Never inverted: dark modules on a light grey card in light mode, on a near-white card in
+	/// dark mode.
+	case darkModules
+
+	/// The modules' and the card's colours.
+	public func colors(dark: Bool) -> (modules: Color, card: Color) {
+		switch (self, dark) {
+		case (.contrasting, false): (Color(white: 0.96), Color(white: 0.11))
+		case (.darkModules, false): (Color(white: 0.07), Color(white: 0.9))
+		case (_, true): (Color(white: 0.11), Color(white: 0.96))
+		}
+	}
+}
+
+extension EnvironmentValues {
+	/// How QR cards below colour themselves (DEV-1487).
+	@Entry public var qrCodeCardPalette: QRCodeCardPalette = .contrasting
+}
+
+/// A QR code on a filled card set off from the window (DEV-1487, Max), with no outline. The card
+/// fills the width it's given, square, its corners concentric with the finder patterns', and a
+/// symbol sits in the middle in a square cut from the module grid, centred by its ink.
 public struct QRCodeCard: View {
 	private let matrix: QRCodeMatrix
 	private let symbol: String
@@ -258,15 +282,12 @@ public struct QRCodeCard: View {
 	@Environment(\.colorScheme)
 	private var colorScheme
 
+	@Environment(\.qrCodeCardPalette)
+	private var palette
+
 	public init(_ matrix: QRCodeMatrix, symbol: String) {
 		self.matrix = matrix
 		self.symbol = symbol
-	}
-
-	/// The modules' and the card's colours: near black on white, or near white on the dark sheet's
-	/// grey, contrast well past what a camera needs either way.
-	public static func colors(dark: Bool) -> (modules: Color, card: Color) {
-		dark ? (Color(white: 0.96), Color(white: 0.13)) : (Color(white: 0.07), .white)
 	}
 
 	public var body: some View {
@@ -275,18 +296,15 @@ public struct QRCodeCard: View {
 			let side: CGFloat = min(proxy.size.width, proxy.size.height)
 			let module: CGFloat = side / CGFloat(metrics.span)
 			let code: CGFloat = module * CGFloat(matrix.size)
-			let colors = Self.colors(dark: colorScheme == .dark)
+			let colors = palette.colors(dark: colorScheme == .dark)
 			let card: RoundedRectangle = .init(cornerRadius: metrics.cardCorner * module, style: .continuous)
-			let tile: CGFloat = metrics.tile * module
 			ZStack {
+				// No outlines (Max): the filled card sets itself off, and the half module of room
+				// around the cut-out frames the glyph.
 				card.fill(colors.card)
-				card.strokeBorder(colors.modules.opacity(0.12), lineWidth: 1)
 				QRCodeShape(matrix: matrix, cutOut: metrics.cutOut)
 					.fill(colors.modules, style: FillStyle(eoFill: true))
 					.frame(width: code, height: code)
-				RoundedRectangle(cornerRadius: tile * 0.25, style: .continuous)
-					.strokeBorder(colors.modules.opacity(0.14), lineWidth: max(1, module * 0.12))
-					.frame(width: tile, height: tile)
 				glyph(side: metrics.glyph * module)
 					.foregroundStyle(colors.modules)
 			}

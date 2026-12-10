@@ -63,6 +63,15 @@ internal struct PasskeySheetQRCodeTests {
 				try Self.write(PasskeySheetView(store: store), dark: dark, name: "passkey-\(name)-\(dark ? "dark" : "light").png")
 			}
 		}
+		// The light-mode alternative that keeps the code dark on light.
+		let store = Store(initialState: PasskeySheetPrompt.State(windowID: UUID(), tabID: .init(rawValue: UUID()), sheet: Self.phone())) {
+			PasskeySheetPrompt()
+		}
+		try Self.write(
+			PasskeySheetView(store: store).environment(\.qrCodeCardPalette, .darkModules),
+			dark: false,
+			name: "passkey-qr-light-alternative-dark-modules.png"
+		)
 	}
 
 	private static func write(_ view: some View, dark: Bool, name: String) throws {
