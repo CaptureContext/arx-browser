@@ -149,6 +149,9 @@ internal final class ApplePasswordsAutofill {
 		case let .keyClicked(_, request, reason):
 			applePasswordsLog.notice("key: click found \(reason, privacy: .public), request \(request, privacy: .public)")
 
+		case let .refreshed(_, request, reason):
+			applePasswordsLog.notice("refresh: \(reason, privacy: .public), request \(request, privacy: .public)")
+
 		case let .picked(tabID, request, row):
 			guard let asked = asked[tabID], asked.request == request, let choice = asked.choices[row] else {
 				applePasswordsLog.notice("picked: not current")
@@ -167,6 +170,7 @@ internal final class ApplePasswordsAutofill {
 						applePasswordsLog.notice("pair: asked the engine for the field's whole list")
 						return
 					}
+					applePasswordsLog.notice("pair: the engine can't ask again, answering the accounts alone")
 					let rows = await rows(for: tabID, request: request, site: asked.site, source: source, typed: "")
 					answer(tabID, request: request, rows: rows)
 				}

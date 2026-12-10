@@ -8,11 +8,15 @@ import BrowserMediaClient
 import BrowserPageInspectionClient
 import BrowserPageInteractionClient
 import BrowserPageWaitClient
-import BrowserSurfaceClient
 import BrowserSiteIconClient
+import BrowserSurfaceClient
 import ChromiumEngine
 import ElementPicker
 import HiddenElementsStore
+import os
+
+/// The sign-in calls' reasons for skipping, beside the app's Apple Passwords log (DEV-1487).
+private let signInCallLog: Logger = .init(subsystem: "dev.capturecontext.arx", category: "ApplePasswords")
 
 extension ChromiumBrowserEngine {
 	// MARK: - Clients
@@ -370,11 +374,17 @@ extension ChromiumBrowserEngine {
 			)
 		}
 		client.openSignInList = { [self] id, request in
-			guard let page = pages[id], !page.isPrivate else { return false }
+			guard let page = pages[id], !page.isPrivate else {
+				signInCallLog.notice("open: skipped (noTabPage), request \(request, privacy: .public)")
+				return false
+			}
 			return runtime.openSignInList(page, request: request)
 		}
 		client.refreshSignIn = { [self] id, request in
-			guard let page = pages[id], !page.isPrivate else { return false }
+			guard let page = pages[id], !page.isPrivate else {
+				signInCallLog.notice("refresh: skipped (noTabPage), request \(request, privacy: .public)")
+				return false
+			}
 			return runtime.refreshSignIn(page, request: request)
 		}
 		client.fillSignIn = { [self] id, request, username, password in

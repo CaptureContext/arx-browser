@@ -365,6 +365,10 @@ struct Ask {
   // take the key or its list away (DEV-1487).
   base::TimeTicks focused_at;
   base::TimeTicks pressed_at;
+  // DEV-1487: until when Chromium is asked again for the field once the page
+  // has focus back, as after the pairing sheet closes. Chromium's next ask
+  // replaces this Ask, which ends it.
+  base::TimeTicks refresh_until;
 };
 
 // DEV-1487: the suggestions Chromium had for a field an extension owns, kept
@@ -401,6 +405,7 @@ class PageWatch final : public content::WebContentsObserver,
   void OnVisibilityChanged(content::Visibility visibility) override;
   void FrameSizeChanged(content::RenderFrameHost* frame, const gfx::Size&) override;
   void OnWebContentsLostFocus(content::RenderWidgetHost*) override;
+  void OnWebContentsFocused(content::RenderWidgetHost*) override;
   void OnFocusChangedInPage(const content::FocusedNodeDetails&) override;
   void RenderFrameDeleted(content::RenderFrameHost* frame) override;
   void RenderFrameHostStateChanged(content::RenderFrameHost* frame,
@@ -888,17 +893,81 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
   // list comes back whole (Chromium's rows, passkeys included, with the
   // provider's), not the provider's rows alone. False when the request isn't
   // current or its document went.
+  //
+  // The pairing sheet has the focus when this comes, and the renderer shows
+  // nothing for a field in a page without it (Max's log: no "ask" until a
+  // real refocus). So it asks now if the page has focus, and again when the
+  // page next takes focus, until Chromium asks for the field or a few
+  // seconds pass. Each step posts a reason for the app's log.
+  static constexpr base::TimeDelta kRefreshWindow = base::Seconds(5);
+
   bool RefreshSignIn(uint64_t page, uint64_t request) {
     auto found = asks.find(page);
-    if (found == asks.end() || found->second.request != request) return false;
+    if (found == asks.end() || found->second.request != request) {
+      Refreshed(page, request, found == asks.end() ? "noAsk" : "notCurrent");
+      return false;
+    }
     auto* frame = found->second.document.AsRenderFrameHostIfValid();
-    if (!frame || !frame->IsActive()) return false;
+    if (!frame || !frame->IsActive()) {
+      Refreshed(page, request, "noDocument");
+      return false;
+    }
+    found->second.refresh_until = base::TimeTicks::Now() + kRefreshWindow;
+    auto* view = frame->GetView();
+    if (!view || !view->HasFocus()) {
+      Refreshed(page, request, "waitsForFocus");
+      return true;
+    }
+    return TriggerRefresh(page);
+  }
+
+  // Has the renderer ask for the kept field again, as a click does.
+  bool TriggerRefresh(uint64_t page) {
+    auto found = asks.find(page);
+    if (found == asks.end()) return false;
+    const uint64_t request = found->second.request;
+    auto* frame = found->second.document.AsRenderFrameHostIfValid();
+    if (!frame || !frame->IsActive()) {
+      found->second.refresh_until = {};
+      Refreshed(page, request, "noDocument");
+      return false;
+    }
     // The base class's public call; ContentAutofillDriver keeps its override private.
     autofill::AutofillDriver* driver = autofill::ContentAutofillDriver::GetForRenderFrameHost(frame);
-    if (!driver) return false;
+    if (!driver) {
+      found->second.refresh_until = {};
+      Refreshed(page, request, "noDriver");
+      return false;
+    }
     driver->RendererShouldTriggerSuggestions(
         found->second.field, autofill::AutofillSuggestionTriggerSource::kFormControlElementClicked);
+    Refreshed(page, request, "asked");
     return true;
+  }
+
+  // The page took focus: a refresh still waiting asks now, after the
+  // renderer has the focus too.
+  void PageFocused(uint64_t page) {
+    auto found = asks.find(page);
+    if (found == asks.end() || found->second.refresh_until < base::TimeTicks::Now()) return;
+    const uint64_t request = found->second.request;
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostDelayedTask(FROM_HERE, base::BindOnce(
+        [](uint64_t page, uint64_t request) {
+          auto& self = Self();
+          auto ask = self.asks.find(page);
+          if (ask == self.asks.end() || ask->second.request != request ||
+              ask->second.refresh_until < base::TimeTicks::Now())
+            return;
+          self.TriggerRefresh(page);
+        }, page, request), base::Milliseconds(50));
+  }
+
+  // How a refresh went, for the app's log: a reason name, nothing from the page.
+  void Refreshed(uint64_t page, uint64_t request, const char* reason) {
+    base::DictValue body;
+    body.Set("type", "refresh");
+    body.Set("reason", reason);
+    PostProvider(page, request, std::move(body));
   }
 
   // DEV-1487: Arx's key was clicked. Its list opens below the field, over the
@@ -1000,6 +1069,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     // sends: its key stays, or shows again (DEV-1487).
     if (auto same = asks.find(page); same != asks.end() && same->second.field == field_id) {
       same->second.focused_at = base::TimeTicks::Now();
+      PageFocused(page);
       if (same->second.behind_extension && !same->second.key_shown) ShowKey(page);
     }
     std::optional<Ask> ask = SignInAsk(page, manager, field_id);
@@ -1833,6 +1903,12 @@ void PageWatch::OnVisibilityChanged(content::Visibility visibility) {
 // Focus left the page, for the command bar or another pane: as Chrome's popup.
 void PageWatch::OnWebContentsLostFocus(content::RenderWidgetHost*) {
   Embedder::Self().EndSoon(page_, SuggestionHidingReason::kFocusChanged);
+}
+
+// DEV-1487: the page has focus back, as after the pairing sheet: a refresh
+// waiting for it asks Chromium again.
+void PageWatch::OnWebContentsFocused(content::RenderWidgetHost*) {
+  Embedder::Self().PageFocused(page_);
 }
 
 // The page moved focus to another element (not a window losing focus to the

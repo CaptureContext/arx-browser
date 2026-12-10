@@ -26,6 +26,8 @@ EXTRA_EXPORTS = [
     "_ArxEngineSetSignInProvider",
     "_ArxEngineAnswerSignIn",
     "_ArxEngineFillSignIn",
+    "_ArxEngineOpenSignInList",
+    "_ArxEngineRefreshSignIn",
     "_ArxEngineEndPictureInPicture",
     "_ArxEngineCaptureWholePage",
     "_ArxEngineCancelWholePageCapture",
