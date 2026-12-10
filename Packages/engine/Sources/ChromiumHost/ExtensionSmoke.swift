@@ -210,6 +210,17 @@ internal final class ExtensionSmoke: NSObject, NSWindowDelegate {
 		)
 		_ = bare
 		diagnostic("ARX_EXTENSION_SMOKE_PAGELESS_POPUP")
+		phase("list-detail-popup")
+		let listDetail = try await ExtensionListDetailPopupSmoke.install(runtime: runtime, profileID: secondProfile)
+		for line in try await ExtensionListDetailPopupSmoke.run(
+			runtime: runtime,
+			page: second,
+			profileID: secondProfile,
+			extensionID: listDetail
+		) {
+			diagnostic(line)
+		}
+		diagnostic("ARX_EXTENSION_SMOKE_LIST_DETAIL_POPUP")
 
 		// Every action phase above checked the native button draws nothing (DEV-849).
 		diagnostic("ARX_EXTENSION_SMOKE_BUTTON_INVISIBLE")
