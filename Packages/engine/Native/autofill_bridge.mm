@@ -889,7 +889,8 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     if (found == asks.end() || found->second.request != request) return false;
     auto* frame = found->second.document.AsRenderFrameHostIfValid();
     if (!frame || !frame->IsActive()) return false;
-    auto* driver = autofill::ContentAutofillDriver::GetForRenderFrameHost(frame);
+    // The base class's public call; ContentAutofillDriver keeps its override private.
+    autofill::AutofillDriver* driver = autofill::ContentAutofillDriver::GetForRenderFrameHost(frame);
     if (!driver) return false;
     driver->RendererShouldTriggerSuggestions(
         found->second.field, autofill::AutofillSuggestionTriggerSource::kFormControlElementClicked);
