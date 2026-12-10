@@ -32,7 +32,7 @@ extension CommandBarFeature.Entry {
 				title: entry.title,
 				subtitle: String.localized(.appUI.command.settingsPath(place)),
 				actionTitle: String.localized(.appUI.command.showSetting),
-				symbol: "gearshape",
+				symbol: "gear",
 				state: state
 			),
 			intent: .openSettings(entry.destination.id),

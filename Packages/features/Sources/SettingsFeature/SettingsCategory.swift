@@ -109,7 +109,7 @@ public enum SettingsCategory: String, CaseIterable, Identifiable, Sendable {
 	public var glyph: ArxGlyph {
 		switch self {
 		case .arx: .arxMark
-		case .general: .symbol("gearshape.fill")
+		case .general: .symbol("gear")
 		case .profiles: .symbol("person.crop.circle.fill")
 		case .sync: .symbol("icloud.fill")
 		case .assistant: .symbol("sparkles")

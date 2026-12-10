@@ -40,7 +40,7 @@ internal struct ArxHeaderBarLayoutTests {
 	internal func closeEndsABarWithNoControlsOfItsOwn() throws {
 		let bar = try Host(width: 520) {
 			ArxHeaderBar(
-				icon: ArxHeaderBarIcon(systemImage: "gearshape.fill", tint: .gray),
+				icon: ArxHeaderBarIcon(systemImage: "gear", tint: .gray),
 				title: "Preview Settings",
 				subtitle: "General",
 				close: {}

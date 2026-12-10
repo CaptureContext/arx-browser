@@ -137,23 +137,31 @@ internal struct SettingsSignInSourcesPage: View {
 		}
 	}
 
-	/// The rows at the end of the list, each a switch (Max, DEV-1487). Manage Passwords stays.
+	/// The rows at the end of the list, each a switch, in the list's order (Max, DEV-1487).
 	private var listEndSection: some View {
 		SettingsSection(String.localized(.appUI.settings.signInSources.listEnd)) {
-			SettingsToggle(
-				String.localized(.appUI.autofill.openPasswords),
-				detail: String.localized(.appUI.settings.signInSources.openPasswordsDetail),
-				isOn: Binding(
-					get: { sources.showsOpenPasswords },
-					set: { isOn in change { $0.showsOpenPasswords = isOn } }
-				)
-			)
 			SettingsToggle(
 				String.localized(.appUI.autofill.passkeyFromAnotherDevice),
 				detail: String.localized(.appUI.settings.signInSources.anotherDeviceDetail),
 				isOn: Binding(
 					get: { sources.showsAnotherDevice },
 					set: { isOn in change { $0.showsAnotherDevice = isOn } }
+				)
+			)
+			SettingsToggle(
+				String.localized(.appUI.autofill.managePasswords),
+				detail: String.localized(.appUI.settings.signInSources.manageDetail),
+				isOn: Binding(
+					get: { sources.showsManagePasswords },
+					set: { isOn in change { $0.showsManagePasswords = isOn } }
+				)
+			)
+			SettingsToggle(
+				String.localized(.appUI.autofill.openPasswords),
+				detail: String.localized(.appUI.settings.signInSources.openPasswordsDetail),
+				isOn: Binding(
+					get: { sources.showsOpenPasswords },
+					set: { isOn in change { $0.showsOpenPasswords = isOn } }
 				)
 			)
 		}

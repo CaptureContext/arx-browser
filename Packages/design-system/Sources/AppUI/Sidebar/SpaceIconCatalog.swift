@@ -13,7 +13,7 @@ public enum SpaceIconCatalog {
 		"baseball.fill", "map.fill", "flame.fill", "gamecontroller.fill", "graduationcap.fill", "hand.thumbsup.fill", "tram.fill", "car.fill",
 		"bicycle", "cart.fill", "creditcard.fill", "banknote.fill", "chart.bar.fill", "briefcase.fill", "house.fill", "building.2.fill",
 		"camera.fill", "photo.fill", "film.fill", "headphones", "mic.fill", "tv.fill", "desktopcomputer", "laptopcomputer",
-		"iphone", "gearshape.fill", "wrench.and.screwdriver.fill", "paperclip", "link", "lock.fill", "key.fill", "shield.fill",
+		"iphone", "gear", "wrench.and.screwdriver.fill", "paperclip", "link", "lock.fill", "key.fill", "shield.fill",
 		"newspaper.fill", "pencil", "scissors", "ruler.fill", "cup.and.saucer.fill", "wineglass.fill", "carrot.fill", "tree.fill",
 		"mountain.2.fill", "drop.fill", "snowflake", "tortoise.fill", "hare.fill", "ant.fill", "ladybug.fill", "fish.fill",
 		// Spaces saved before the wider catalog keep their own choice selectable.
@@ -63,7 +63,7 @@ public enum SpaceIconCatalog {
 		"bubble.left.fill": "chat message",
 		"envelope.fill": "mail email",
 		"doc.fill": "file document",
-		"gearshape.fill": "settings",
+		"gear": "settings",
 		"person.2.fill": "people team",
 	]
 

@@ -90,7 +90,7 @@ extension CommandBarFeature.State {
 		switch kind {
 		case .settings:
 			subtitle = String.localized(.appUI.command.settingsAddress)
-			symbol = "gearshape"
+			symbol = "gear"
 
 		case let .app(scheme):
 			subtitle = (schemeApps[scheme] ?? nil).map { String.localized(.appUI.command.opensInApp($0)) }

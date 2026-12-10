@@ -18,7 +18,7 @@ internal struct CommandBarRaisedTests {
 		.init(id: "off", title: "Capture Area", subtitle: "Capture", actionTitle: "Command", symbol: "camera.viewfinder", isEnabled: false),
 		.init(id: "table", title: "Cap Table", subtitle: "https://cap.example", actionTitle: "Open URL", symbol: "clock.arrow.circlepath"),
 		.init(id: "capital", title: "Capital One", subtitle: "https://capitalone.com", actionTitle: "Switch to Tab", symbol: "globe"),
-		.init(id: "caps", title: "Caps Lock", subtitle: "Settings › Keyboard", actionTitle: "Show in Settings", symbol: "gearshape"),
+		.init(id: "caps", title: "Caps Lock", subtitle: "Settings › Keyboard", actionTitle: "Show in Settings", symbol: "gear"),
 	]
 
 	private static let actions: [CommandBarActionItem] = [

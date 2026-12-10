@@ -492,7 +492,7 @@ public struct OnboardingImportSummary: Equatable {
 			case .archivedTabs: "archivebox"
 			case .history: "clock.arrow.circlepath"
 			case .extensions: "puzzlepiece.extension"
-			case .preferences: "gearshape"
+			case .preferences: "gear"
 			case .passwords: "key"
 			}
 		}

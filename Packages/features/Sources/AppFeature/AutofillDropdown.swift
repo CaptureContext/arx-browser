@@ -835,15 +835,10 @@ internal struct AutofillSuggestionRow: View {
 			}
 			Spacer(minLength: 0)
 			if let glyph = content.typeGlyph {
-				Image(systemName: glyph)
-					.foregroundStyle(.secondary)
-					.accessibilityHidden(true)
+				AutofillTrailingGlyph(glyph)
 			}
 			if content.opens {
-				Image(systemName: "chevron.right")
-					.font(.caption.weight(.semibold))
-					.foregroundStyle(.tertiary)
-					.accessibilityHidden(true)
+				AutofillTrailingGlyph.chevron
 			}
 		}
 		.padding(.horizontal, Self.horizontalPadding)
@@ -856,6 +851,52 @@ internal struct AutofillSuggestionRow: View {
 		.contentShape(.rect)
 		.accessibilityElement(children: .combine)
 		.accessibilityAddTraits(.isButton)
+	}
+}
+
+/// A row's trailing glyph, its type or a source's chevron (Max, DEV-1487): centred in one column as
+/// wide as the widest glyph of the set, so every trailing glyph in a list shares one vertical axis.
+internal struct AutofillTrailingGlyph: View {
+	internal var symbol: String
+	internal var isChevron: Bool = false
+
+	internal init(_ symbol: String) {
+		self.symbol = symbol
+	}
+
+	internal static var chevron: Self {
+		var glyph: Self = .init("chevron.right")
+		glyph.isChevron = true
+		return glyph
+	}
+
+	/// The widest glyph of the type set at the row's font, rounded up to a whole point.
+	internal static let column: CGFloat = {
+		let widths: [CGFloat] = SignInIconBadge.allCases.map { width(of: $0.symbol) }
+		return (widths.max() ?? 18).rounded(.up)
+	}()
+
+	/// A symbol's width at the body text style, as the row draws it.
+	internal static func width(of symbol: String) -> CGFloat {
+		let configuration: NSImage.SymbolConfiguration = .init(textStyle: .body)
+		let image: NSImage? = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+			.withSymbolConfiguration(configuration)
+		return image?.size.width ?? 0
+	}
+
+	internal var body: some View {
+		Group {
+			if isChevron {
+				Image(systemName: symbol)
+					.font(.caption.weight(.semibold))
+					.foregroundStyle(.tertiary)
+			} else {
+				Image(systemName: symbol)
+					.foregroundStyle(.secondary)
+			}
+		}
+		.frame(width: Self.column, alignment: .center)
+		.accessibilityHidden(true)
 	}
 }
 
@@ -882,7 +923,7 @@ extension BrowserAutofillItem {
 		case .text: "clock.arrow.circlepath"
 		case .listed: "list.bullet"
 		case .undo: "arrow.uturn.backward"
-		case .manage: "gearshape"
+		case .manage: "gear"
 		case .passkeyFromAnotherDevice: "macbook.and.iphone"
 		case .openPasswords: "key.fill"
 		case let .source(source, _): source.symbol
