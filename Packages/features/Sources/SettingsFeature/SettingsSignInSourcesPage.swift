@@ -30,6 +30,9 @@ internal struct SettingsSignInSourcesPage: View {
 			sourcesSection
 			optionsSection
 			passkeysSection
+			if let profile {
+				profileSection(profile)
+			}
 		}
 	}
 
@@ -82,7 +85,7 @@ internal struct SettingsSignInSourcesPage: View {
 						set: { limit in change { $0.typedLimit = limit } }
 					)
 				) {
-					ForEach([TypedLimit.none, .one, .three, .five, .all], id: \.self) { limit in
+					ForEach(TypedLimit.menu, id: \.self) { limit in
 						Text(limit.title).tag(limit)
 					}
 				}
@@ -100,7 +103,6 @@ internal struct SettingsSignInSourcesPage: View {
 				)
 			)
 			#endif
-			iCloudPasswordsRows
 		}
 	}
 
@@ -146,30 +148,48 @@ internal struct SettingsSignInSourcesPage: View {
 		}
 	}
 
-	/// Whether Apple's iCloud Passwords is in the profile (the default page asks about the one
-	/// Settings shows): it fills sign-in fields there, behind Arx's key (DEV-1489).
-	@ViewBuilder
-	private var iCloudPasswordsRows: some View {
-		if let target = profile ?? store.iCloudPasswordsProfile {
+	/// The profile's own: Apple's iCloud Passwords, on or off as in the Extensions sheet, or the row to
+	/// get it (DEV-1489), and its saved passwords, as Data & Settings opens them (DEV-1487).
+	private func profileSection(_ profile: Profile) -> some View {
+		SettingsSection {
 			Group {
-				switch store.state.hasICloudPasswords(target.id) {
-				case true?:
-					SettingsRow(
-						String.localized(.appUI.settings.signInSources.iCloudInstalled),
-						detail: String.localized(.appUI.settings.signInSources.iCloudInstalledDetail)
-					) {
-						Image(systemName: "checkmark.circle.fill")
-							.foregroundStyle(.secondary)
-							.accessibilityHidden(true)
-					}
-				case false?:
-					SettingsICloudPasswordsRow(store: store, profile: target)
-				case nil:
-					EmptyView()
+				if let iCloud = store.state.iCloudPasswords(profile.id) {
+					iCloudPasswordsToggle(iCloud, profile: profile)
+				} else {
+					SettingsICloudPasswordsRow(store: store, profile: profile)
 				}
 			}
-			.readsICloudPasswords(store: store, profileID: target.id)
+			.readsICloudPasswords(store: store, profileID: profile.id)
+			SettingsDrillDownRow(
+				String.localized(.appUI.settings.passwords),
+				symbol: ProfileDataRowSymbol.passwords.rawValue
+			) {
+				store.send(.profileData(.ui(.showSavedPasswords(profile.id))))
+			}
 		}
+	}
+
+	/// What the switch says follows it at once: with the extension on, it fills sign-in fields.
+	private func iCloudPasswordsToggle(_ iCloud: BrowserExtension, profile: Profile) -> some View {
+		let isOn: Bool = iCloud.state == .enabled
+		let detail: String = if isOn {
+			#if APPLE_PASSWORDS_EXPERIMENT
+			String.localized(.appUI.settings.signInSources.iCloudOnDetailKey)
+			#else
+			String.localized(.appUI.settings.signInSources.iCloudOnDetail)
+			#endif
+		} else {
+			String.localized(.appUI.settings.signInSources.iCloudOffDetail)
+		}
+		return SettingsToggle(
+			String.localized(.appUI.settings.autofillSource.iCloudPasswords),
+			detail: detail,
+			isOn: Binding(
+				get: { isOn },
+				set: { store.send(.ui(.iCloudPasswordsEnabled(profile.id, $0))) }
+			)
+		)
+		.disabled(!iCloud.allows(isOn ? .disable : .enable))
 	}
 
 	// MARK: - Rows

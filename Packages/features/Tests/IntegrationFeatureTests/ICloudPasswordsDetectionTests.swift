@@ -82,4 +82,51 @@ internal struct ICloudPasswordsDetectionTests {
 		await store.receive(\.event.iCloudPasswordsRead)
 		#expect(!store.state.offersICloudPasswords(Self.work.id))
 	}
+
+	/// DEV-1487: the Passwords and Passkeys page's switch turns iCloud Passwords off and on in the
+	/// profile, as the Extensions sheet does, and shows what the profile has after.
+	@Test
+	internal func thePagesSwitchTurnsItOffAndOn() async {
+		let id = BrowserExtension.iCloudPasswordsID
+		let requests = LockIsolated<[BrowserExtensionAction]>([])
+		let inventory: @Sendable (Profile.ID, UInt64, BrowserExtension.State) -> BrowserExtensionInventory = { profileID, revision, state in
+			.init(id: UUID(7), profileID: profileID, revision: revision, extensions: [
+				.init(
+					id: id, name: "iCloud Passwords", version: "1", state: state,
+					disableReasons: state == .disabled ? [.userAction] : [],
+					canEnable: true, canDisable: true
+				),
+			])
+		}
+		let store = TestStore(initialState: SettingsFeature.State(selectedProfileID: Self.work.id)) {
+			SettingsFeature()
+		} withDependencies: {
+			$0.browserExtensions = .init(
+				isAvailable: true,
+				inspect: { inventory($0, 1, .enabled) },
+				manage: { request in
+					requests.withValue { $0.append(request.action) }
+					return inventory(request.profileID, request.revision + 1, request.action == .enable ? .enabled : .disabled)
+				}
+			)
+		}
+		store.exhaustivity = .off
+
+		await store.send(.ui(.iCloudPasswordsShown(Self.work.id)))
+		await store.receive(\.event.iCloudPasswordsInventory)
+		#expect(store.state.iCloudPasswords(Self.work.id)?.state == .enabled)
+
+		// Turning it on again does nothing: it's on.
+		await store.send(.ui(.iCloudPasswordsEnabled(Self.work.id, true)))
+		await store.send(.ui(.iCloudPasswordsEnabled(Self.work.id, false)))
+		await store.receive(\.event.iCloudPasswordsInventory)
+		#expect(store.state.iCloudPasswords(Self.work.id)?.state == .disabled)
+		// Still installed: the Get row stays away.
+		#expect(!store.state.offersICloudPasswords(Self.work.id))
+
+		await store.send(.ui(.iCloudPasswordsEnabled(Self.work.id, true)))
+		await store.receive(\.event.iCloudPasswordsInventory)
+		#expect(store.state.iCloudPasswords(Self.work.id)?.state == .enabled)
+		#expect(requests.value == [.disable, .enable])
+	}
 }

@@ -146,6 +146,10 @@ internal struct SignInSettingsTests {
 		// Apple Passwords isn't offered: its slot is left out.
 		#expect(slots == [3, 2, 4, 5, 0])
 		#endif
+		// Every limit in the menu has its own code in bits 9-11, All the 0 an older route sends.
+		#expect(TypedLimit.menu == [.none, .one, .two, .three, .four, .five, .all])
+		let codes = TypedLimit.menu.map { (BrowserSignInSuggestions.typedLimit($0).rawValue >> 9) & 0b111 }
+		#expect(codes == [1, 2, 5, 3, 6, 4, 0])
 		// All typed rows, and everything on, leave those bits clear.
 		let auto = SignInSources(.auto).engineSuggestions
 		#expect(!auto.contains(.hidesTyped))

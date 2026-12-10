@@ -16,6 +16,21 @@ extension SettingsFeature.State {
 		return iCloudPasswordsInstalled[profileID]
 	}
 
+	/// The profile's extensions as Settings knows them for the iCloud Passwords switch: the newer of
+	/// the Extensions sheet's inventory and the page's own read (DEV-1487).
+	internal func iCloudPasswordsInventory(_ profileID: Profile.ID) -> BrowserExtensionInventory? {
+		let sheet = extensions.inventory.flatMap { $0.profileID == profileID ? $0 : nil }
+		let own = iCloudPasswordsInventories[profileID]
+		guard let sheet, let own else { return sheet ?? own }
+
+		return own.revision > sheet.revision ? own : sheet
+	}
+
+	/// The profile's iCloud Passwords, when installed.
+	internal func iCloudPasswords(_ profileID: Profile.ID) -> BrowserExtension? {
+		iCloudPasswordsInventory(profileID)?.extensions.first { $0.id == BrowserExtension.iCloudPasswordsID }
+	}
+
 	/// Whether Settings offers to get iCloud Passwords for the profile: only once it has read the
 	/// profile's extensions and found it missing. A profile not read yet isn't "missing" (DEV-1489).
 	internal func offersICloudPasswords(_ profileID: Profile.ID) -> Bool {

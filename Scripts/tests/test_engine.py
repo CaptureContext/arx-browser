@@ -231,6 +231,9 @@ class EngineOverlayTests(unittest.TestCase):
         self.assertIn("kHidesTyped = 1u << 7,", header)
         self.assertIn("kHidesListed = 1u << 8,", header)
         self.assertIn("switch ((suggestions >> 9) & 0x7u) {", header)
+        # The app's codes: 1 none, 2 one, 3 three, 4 five, 5 two, 6 four; anything else all.
+        for code, rows in [(1, 0), (2, 1), (3, 3), (4, 5), (5, 2), (6, 4)]:
+            self.assertIn(f"case {code}: return {rows};", header)
         self.assertIn("const uint32_t id = (suggestions >> (12 + 3 * slot)) & 0x7u;", header)
         ordered = native[native.index("  static std::vector<Suggestion> Ordered("):native.index("  static std::vector<Suggestion> Offered(")]
         self.assertIn("if (offers & arx::kHidesTyped) continue;", ordered)
@@ -242,6 +245,10 @@ class EngineOverlayTests(unittest.TestCase):
         self.assertIn("if (!SignIn(suggestions) && !sign_in_field) return suggestions;", offered)
         self.assertIn("for (const auto& suggestion : Ordered(offers, suggestions)) {", offered)
         self.assertIn("!arx::HasOrder(offers)", offered)
+        # The key's list and the grouped lists take the same filtered, ordered rows: the sources
+        # are listed in the order their first rows come.
+        key = native[native.index("  static std::vector<Suggestion> KeyOffered("):native.index("  // DEV-1487: whether `field` takes a sign-in")]
+        self.assertIn("arx::HasOrder(route) ||", key)
         merged = native[native.index("  std::vector<Suggestion> Merged(uint64_t page,"):native.index("  void ShowOwn(uint64_t page) {")]
         self.assertIn("arx::SourceRank(offers, arx::SignInSource::kApplePasswords)", merged)
         update = native[native.index("  bool Update(content::WebContents* contents,"):native.index("  bool Update(content::WebContents* contents,") + 1200]

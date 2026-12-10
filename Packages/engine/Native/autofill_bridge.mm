@@ -1363,7 +1363,9 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
   static std::vector<Suggestion> KeyOffered(content::WebContents* contents,
                                             const std::vector<Suggestion>& suggestions) {
     const uint32_t route = arx::SignInRouteFor(contents->GetBrowserContext()).suggestions;
-    return route & (arx::kOffersPasswords | arx::kOffersPasskeys)
+    // A route with an order of its own names its sources exactly (DEV-1487):
+    // the key's list keeps only those, as the field would.
+    return arx::HasOrder(route) || (route & (arx::kOffersPasswords | arx::kOffersPasskeys))
                ? Offered(contents, suggestions, /*sign_in_field=*/true)
                : suggestions;
   }

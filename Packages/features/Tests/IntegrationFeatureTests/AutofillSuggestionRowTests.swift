@@ -134,6 +134,18 @@ internal struct AutofillSuggestionRowTests {
 		#expect(AutofillSuggestionList.header(top, grouped: true) == nil)
 	}
 
+	/// The pinned header's top corners are the list's, so its material never pokes out of them; its
+	/// bottom edge is straight (Max, DEV-1487).
+	@Test
+	internal func thePinnedHeaderFollowsTheListsTopCorners() {
+		let shape = AutofillSuggestionList.headerShape
+		#expect(shape.cornerRadii.topLeading == AutofillSuggestionList.cornerRadius)
+		#expect(shape.cornerRadii.topTrailing == AutofillSuggestionList.cornerRadius)
+		#expect(shape.cornerRadii.bottomLeading == 0)
+		#expect(shape.cornerRadii.bottomTrailing == 0)
+		#expect(shape.style == .continuous)
+	}
+
 	/// Auto (DEV-1487, frame 7 of Max's prototype): results, a line, the other sources to open, then
 	/// below the list's last line the passkey from another device, Manage Passwords and Open
 	/// Passwords, each a single line in a full row.

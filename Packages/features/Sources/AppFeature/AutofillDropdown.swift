@@ -389,9 +389,9 @@ internal struct AutofillSuggestionList: View {
 							.padding(.horizontal, Self.inset)
 							// As much room below the name as above it (Max).
 							.padding(.vertical, Self.inset)
-							// A straight edge across the list's full width: the rectangle said, so no
-							// container corner rounds its bottom (Max).
-							.background(.thinMaterial, in: .rect)
+							// Its top corners follow the list's, so they never poke out of them; its bottom
+							// is a straight edge across the list's full width (Max).
+							.background(.thinMaterial, in: Self.headerShape)
 							.overlay(alignment: .bottom) {
 								if Self.tucksRowsUnderHeader {
 									HeaderTuck(radius: Self.tuck)
@@ -415,9 +415,9 @@ internal struct AutofillSuggestionList: View {
 				.padding([.horizontal, .bottom], Self.inset)
 			}
 		}
-		.background(.regularMaterial, in: .rect(cornerRadius: 10, style: .continuous))
+		.background(.regularMaterial, in: .rect(cornerRadius: Self.cornerRadius, style: .continuous))
 		.overlay {
-			RoundedRectangle(cornerRadius: 10, style: .continuous)
+			RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
 				.strokeBorder(.separator, lineWidth: 0.5)
 		}
 		.accessibilityElement(children: .contain)
@@ -427,6 +427,16 @@ internal struct AutofillSuggestionList: View {
 	/// Max's "maybe": the header's lower edge curves the other way, so the rows below read as a card
 	/// tucked under it. Off: a straight edge. Tests render both.
 	internal static var tucksRowsUnderHeader: Bool = false
+
+	/// The list's corners.
+	internal static let cornerRadius: CGFloat = 10
+
+	/// A source's pinned header: the list's top corners, a straight bottom edge (Max, DEV-1487).
+	internal static let headerShape: UnevenRoundedRectangle = .init(
+		topLeadingRadius: cornerRadius,
+		topTrailingRadius: cornerRadius,
+		style: .continuous
+	)
 	private static let tuck: CGFloat = 6
 
 	/// The rows, scrolling: below the list's top inset, or right below a pinned header.
