@@ -175,16 +175,17 @@ internal struct SettingsSignInSourcesPage: View {
 
 	/// The profile's own: Apple's iCloud Passwords, on or off as in the Extensions sheet, or the row to
 	/// get it (DEV-1489), and its saved passwords, as Data & Settings opens them (DEV-1487).
+	///
+	/// The section reads the profile's extensions, not the iCloud row: until they're read that row
+	/// draws nothing, and SwiftUI starts no task for a view that draws nothing, so the read never ran
+	/// and the switch never showed (Max, on a normal build).
 	private func profileSection(_ profile: Profile) -> some View {
 		SettingsSection {
-			Group {
-				if let iCloud = store.state.iCloudPasswords(profile.id) {
-					iCloudPasswordsToggle(iCloud, profile: profile)
-				} else {
-					SettingsICloudPasswordsRow(store: store, profile: profile)
-				}
+			if let iCloud = store.state.iCloudPasswords(profile.id) {
+				iCloudPasswordsToggle(iCloud, profile: profile)
+			} else {
+				SettingsICloudPasswordsRow(store: store, profile: profile)
 			}
-			.readsICloudPasswords(store: store, profileID: profile.id)
 			SettingsDrillDownRow(
 				String.localized(.appUI.settings.passwords),
 				symbol: ProfileDataRowSymbol.passwords.rawValue
@@ -192,6 +193,7 @@ internal struct SettingsSignInSourcesPage: View {
 				store.send(.profileData(.ui(.showSavedPasswords(profile.id))))
 			}
 		}
+		.readsICloudPasswords(store: store, profileID: profile.id)
 	}
 
 	/// What the switch says follows it at once: with the extension on, it fills sign-in fields.
