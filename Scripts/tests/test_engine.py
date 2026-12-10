@@ -245,6 +245,10 @@ class EngineOverlayTests(unittest.TestCase):
         self.assertIn("if (!SignIn(suggestions) && !sign_in_field) return suggestions;", offered)
         self.assertIn("for (const auto& suggestion : Ordered(offers, suggestions)) {", offered)
         self.assertIn("!arx::HasOrder(offers)", offered)
+        # The key's list and the grouped lists take the same filtered, ordered rows: the sources
+        # are listed in the order their first rows come.
+        key = native[native.index("  static std::vector<Suggestion> KeyOffered("):native.index("  // DEV-1487: whether `field` takes a sign-in")]
+        self.assertIn("arx::HasOrder(route) ||", key)
         merged = native[native.index("  std::vector<Suggestion> Merged(uint64_t page,"):native.index("  void ShowOwn(uint64_t page) {")]
         self.assertIn("arx::SourceRank(offers, arx::SignInSource::kApplePasswords)", merged)
         update = native[native.index("  bool Update(content::WebContents* contents,"):native.index("  bool Update(content::WebContents* contents,") + 1200]
