@@ -1,8 +1,6 @@
 import AppKit
 import AppUI
 import BrowserEngineClient
-import CoreImage
-import CoreImage.CIFilterBuiltins
 import SwiftUI
 import _ComposableArchitecture
 
@@ -77,7 +75,7 @@ internal struct PasskeySheetView: View {
 
 	internal var body: some View {
 		PagePromptCard(
-			symbols: ["person.badge.key.fill"],
+			symbols: [Self.codeIcon],
 			title: title,
 			// Chromium's titles name the site.
 			embedder: nil,
@@ -94,7 +92,19 @@ internal struct PasskeySheetView: View {
 	}
 
 	private var title: String {
-		store.sheet.title.isEmpty ? String.localized(.appUI.passkeySheet.title) : store.sheet.title
+		if let words = Self.scanWords(store.sheet) { return words.title }
+		return store.sheet.title.isEmpty ? String.localized(.appUI.passkeySheet.title) : store.sheet.title
+	}
+
+	/// The QR code step speaks as Safari's sheet does (Max, DEV-1487): Apple's title, and one line
+	/// naming the site, in place of Chromium's. Nil for other steps, and where the engine named no
+	/// site.
+	internal static func scanWords(_ sheet: BrowserPasskeySheet) -> (title: String, text: String)? {
+		guard sheet.step == .phone, !sheet.site.isEmpty else { return nil }
+		let text: String = sheet.isCreating
+			? String.localized(.appUI.passkeySheet.scanToSave(sheet.site))
+			: String.localized(.appUI.passkeySheet.scanToSignIn(sheet.site))
+		return (String.localized(.appUI.passkeySheet.scanTitle), text)
 	}
 
 	private var hasText: Bool {
@@ -105,11 +115,15 @@ internal struct PasskeySheetView: View {
 
 	@ViewBuilder
 	private var details: some View {
-		if !store.sheet.message.isEmpty {
-			secondary(store.sheet.message)
-		}
-		ForEach(Array(store.sheet.details.enumerated()), id: \.offset) { _, detail in
-			secondary(detail)
+		if let words = Self.scanWords(store.sheet) {
+			secondary(words.text)
+		} else {
+			if !store.sheet.message.isEmpty {
+				secondary(store.sheet.message)
+			}
+			ForEach(Array(store.sheet.details.enumerated()), id: \.offset) { _, detail in
+				secondary(detail)
+			}
 		}
 		switch store.sheet.step {
 		case .mechanisms:
@@ -185,19 +199,24 @@ internal struct PasskeySheetView: View {
 		.padding(.top, 4)
 	}
 
+	/// The phone's QR code across the sheet's width, rounded as Iris draws its codes, with the
+	/// sheet's passkey glyph in the middle (Max, DEV-1487). Chromium's payload as it is.
 	@ViewBuilder
 	private var phoneCode: some View {
-		if let code = store.sheet.phoneCode, let image = Self.qrCode(code) {
-			Image(nsImage: image)
-				.interpolation(.none)
-				.resizable()
-				.frame(width: 168, height: 168)
-				.padding(8)
-				.background(.white, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-				.frame(maxWidth: .infinity)
-				.accessibilityLabel(Text(localized: .appUI.passkeySheet.phoneCode))
+		if let code = store.sheet.phoneCode, let matrix = QRCodeMatrix(code, correction: .high) {
+			QRCodeCard(matrix) {
+				Image(systemName: Self.codeIcon)
+					.resizable()
+					.scaledToFit()
+			}
+			.padding(.top, 4)
+			.accessibilityElement()
+			.accessibilityLabel(Text(localized: .appUI.passkeySheet.phoneCode))
 		}
 	}
+
+	/// The glyph the sheet's header shows: a person with a key.
+	internal static let codeIcon: String = "person.badge.key.fill"
 
 	private var pinFields: some View {
 		VStack(spacing: 8) {
@@ -271,19 +290,6 @@ internal struct PasskeySheetView: View {
 		}
 		guard generation == armGeneration else { return }
 		isArmed = true
-	}
-
-	/// The phone's QR code, drawn by Core Image at the size it's shown (`.interpolation(.none)`
-	/// keeps its modules sharp).
-	private static func qrCode(_ text: String) -> NSImage? {
-		let filter = CIFilter.qrCodeGenerator()
-		filter.message = Data(text.utf8)
-		filter.correctionLevel = "M"
-		guard let output = filter.outputImage else { return nil }
-		let representation = NSCIImageRep(ciImage: output)
-		let image = NSImage(size: representation.size)
-		image.addRepresentation(representation)
-		return image
 	}
 }
 
