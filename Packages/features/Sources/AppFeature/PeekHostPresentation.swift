@@ -31,6 +31,12 @@ internal struct PeekHostPresentation: ViewModifier {
 	@SwiftUI.State
 	private var pageAreaMotion: BrowserPageAreaMotion = .init()
 
+	/// The Peek over the page area as it set out between spaces, the one that moves with it. A
+	/// Peek that comes back with the space coming in isn't moved by the page area that left
+	/// (DEV-1508).
+	@SwiftUI.State
+	private var pageAreaFollowerID: UUID?
+
 	internal func body(content: Content) -> some View {
 		// A Peek parked with another space or tab isn't over this window now (DEV-1426).
 		let peek = store.peeks.first { $0.source.windowID == windowID && !$0.isHidden }
@@ -49,7 +55,8 @@ internal struct PeekHostPresentation: ViewModifier {
 				if let peek, !peek.isTemporary, !peek.isYielding { tabs.insert(peek.tab.id) }
 			}
 			.environment(\.browserSurfaceIsInteractive, peek == nil)
-			.environment(\.browserRecedingPaneID, peek.flatMap { $0.phase == .releasing ? nil : $0.source.paneID })
+			// A closing card's page behind comes back as the card goes (DEV-1509).
+			.environment(\.browserRecedingPaneID, peek.flatMap { $0.phase == .releasing || $0.phase == .dismissing ? nil : $0.source.paneID })
 			.environment(\.browserPeekBackgroundBlurRadius, backgroundBlurRadius(behind: peek))
 
 			// Under a card grown to the tab's page, the page behind comes back at once, covered.
@@ -65,7 +72,6 @@ internal struct PeekHostPresentation: ViewModifier {
 			.background { BrowserScreenPointProbe(converter: screenPoints) }
 			.overlayPreferenceValue(BrowserPeekPaneBoundsKey.self) { panes in
 				GeometryReader { geometry in
-					let card = cardFrame(for: peek, panes: panes, in: geometry)
 					ZStack(alignment: .topLeading) {
 						if peek != nil {
 							// Clicking anywhere outside the card dismisses it.
@@ -76,6 +82,12 @@ internal struct PeekHostPresentation: ViewModifier {
 						}
 						ForEach(store.scope(state: \.peeks, action: \.peeks)) { child in
 							if child.source.windowID == windowID {
+								// Each card over its own pane, parked or not: one framed by the Peek
+								// in front, or by the window, moved and grew from there when it came
+								// back (DEV-1508).
+								let card = cardFrame(for: child.state, panes: panes, in: geometry)
+								let anchor = anchor(for: child.state, card: card, in: geometry.size)
+
 								// Positioned rather than offset: the reveal scales the whole positioned
 								// view, so its anchor is measured in the overlay, where the click is.
 								PeekCard(
@@ -83,21 +95,33 @@ internal struct PeekHostPresentation: ViewModifier {
 									surface: surface,
 									motion: pinch,
 									card: card,
-									expanded: expandedFrame(for: peek, panes: panes, in: geometry),
+									expanded: expandedFrame(for: child.state, panes: panes, in: geometry),
 
 									// The find bar's Previous and Next name the keys bound to them (DEV-1297).
 									shortcuts: store.settings.keyboardShortcuts
 								)
+
+								// Closed, it goes where it is, with its page, before its tab is freed
+								// (DEV-1509); then nothing is left to animate out.
+								.browserPeekDismissal(isDismissed: child.isDismissed, anchor: anchor, reduceMotion: reduceMotion)
 								.transition(.browserPeekReveal(
-									anchor: anchor(for: child.state, card: card, in: geometry.size),
+									anchor: child.isDismissed ? nil : anchor,
 									reduceMotion: reduceMotion
 								))
 							}
 						}
 					}
 					.frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
-					.modifier(PeekFollowsPageArea(motion: pageAreaMotion))
+					.modifier(PeekFollowsPageArea(
+						motion: pageAreaMotion,
+						isFollowing: peek != nil && peek?.id == pageAreaFollowerID,
+						origin: geometry.frame(in: .global).origin
+					))
 				}
+			}
+			.onChange(of: pageAreaMotion.isMoving) { _, isMoving in
+				// Only the Peek in front as the page area sets out moves with it.
+				if isMoving { pageAreaFollowerID = store.peeks.first { $0.source.windowID == windowID && !$0.isHidden }?.id }
 			}
 			.onAppear {
 				pinch.didStep = { [blurFader] scale in
@@ -262,6 +286,10 @@ internal struct PeekCard: View {
 			.onChange(of: store.phase) { _, phase in
 				if phase == .idle, motion.ownerID == store.id { motion.settle(to: 1) }
 			}
+
+			// Parked and back, the card goes and comes with its tab's page, at once, frame and
+			// all: never sliding or growing from where it stood over another tab (DEV-1508).
+			.transaction(value: store.isHidden) { $0.animation = nil }
 	}
 
 	/// The card's page: its frame without the buttons beside it.
@@ -346,14 +374,17 @@ internal enum PeekPinchFlags {
 }
 
 /// Moves the window's Peek with the page area of the tab that opened it while the page area moves
-/// between spaces (DEV-1433), as it follows a pinch, and lets no click reach it meanwhile.
+/// between spaces (DEV-1433), as it follows a pinch, and lets no click reach it meanwhile. It's
+/// clipped where the pages are, so it goes under the sidebar with its page (DEV-1508).
 private struct PeekFollowsPageArea: ViewModifier {
 	let motion: BrowserPageAreaMotion
+	let isFollowing: Bool
+	let origin: CGPoint
 
 	func body(content: Content) -> some View {
 		// The overlay is outside the content the motion is handed to, so it's handed here too.
 		content
-			.followsPageAreaMotion()
+			.followsPageAreaMotion(isFollowing: isFollowing, origin: origin)
 			.environment(\.browserPageAreaMotion, motion)
 			.allowsHitTesting(!motion.isMoving)
 	}

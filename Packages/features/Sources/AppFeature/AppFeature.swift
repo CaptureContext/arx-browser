@@ -1422,6 +1422,7 @@ public struct AppFeature {
 						[
 							.cancel(id: PeekPromotionID(id: id)),
 							.cancel(id: PeekHandoffID(id: id)),
+							.cancel(id: PeekDismissalID(id: id)),
 						]
 					}
 

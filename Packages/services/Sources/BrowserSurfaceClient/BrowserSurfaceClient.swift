@@ -86,6 +86,9 @@ public struct BrowserSurface: NSViewRepresentable {
 	@Environment(\.browserSurfaceBlurFader)
 	private var blurFader
 
+	@Environment(\.browserSurfaceBlurEaseIn)
+	private var blurEaseIn
+
 	@Environment(\.yieldingBrowserTabs)
 	private var yieldingTabs
 
@@ -125,7 +128,7 @@ public struct BrowserSurface: NSViewRepresentable {
 		if let blurFader {
 			blurFader.register(view, radius: blurRadius)
 		} else {
-			SurfaceBlur.apply(radius: blurRadius, to: view)
+			SurfaceBlur.apply(radius: blurRadius, to: view, easesIn: blurEaseIn)
 		}
 		context.coordinator.onVisibility = { visibilityObserver?($0) }
 		if isInteractive && !isSuppressed {
@@ -916,10 +919,13 @@ private enum SurfaceBlur {
 	/// As AppUI's `BrowserPeekMotion.blurDuration`, which eases the SwiftUI content around the page.
 	private static let easeDuration: TimeInterval = 0.35
 
+	/// `easesIn`: how long a sharp page takes to blur, as a closing Peek's does (DEV-1509); nil
+	/// blurs it at once.
 	static func apply(
 		radius: CGFloat,
 		to view: NSView,
-		eases: Bool = true
+		eases: Bool = true,
+		easesIn: TimeInterval? = nil
 	) {
 		view.wantsLayer = true
 		guard let layer = view.layer else { return }
@@ -961,6 +967,16 @@ private enum SurfaceBlur {
 		var filters = (layer.filters ?? []).filter { ($0 as? NSObject)?.value(forKey: "name") as? String != filterName }
 		filters.append(filter)
 		layer.filters = filters
+
+		// From sharp, as a closing Peek's page blurs on its way out (DEV-1509).
+		if let easesIn, easesIn > 0 {
+			let animation = CABasicAnimation(keyPath: "filters.\(filterName).inputRadius")
+			animation.fromValue = 0
+			animation.toValue = radius
+			animation.duration = easesIn
+			animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+			layer.add(animation, forKey: animationKey)
+		}
 	}
 
 	private static func make() -> NSObject? {
@@ -987,6 +1003,11 @@ extension EnvironmentValues {
 	/// as a pinch closing a Peek clears the blur behind it (29 Nov 2026). Nil keeps the radius.
 	@Entry
 	public var browserSurfaceBlurFader: BrowserSurfaceBlurFader? = nil
+
+	/// How long a sharp page takes to reach `browserSurfaceBlurRadius`, as a closing Peek's page
+	/// does (DEV-1509); nil blurs it at once, as the page behind a Peek does.
+	@Entry
+	public var browserSurfaceBlurEaseIn: TimeInterval? = nil
 
 	/// Temporarily return a native page to another explicit host without replacing its session.
 	@Entry

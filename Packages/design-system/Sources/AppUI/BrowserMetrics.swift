@@ -722,6 +722,11 @@ public enum BrowserMetrics {
 		/// so the card stands alone until it has a page to show.
 		public static let loadingBackgroundBlurRadius: CGFloat = 28
 
+		/// How far a closing Peek's card blurs as it goes (DEV-1509): half the page behind's
+		/// blur, so the card softens on its way out without reading as a second loading state.
+		/// SwiftUI's blur on the card, and the same radius on its engine page's own layer.
+		public static let dismissalBlurRadius: CGFloat = 6
+
 		/// The blur behind a Peek whose page `isLoading`.
 		public static func backgroundBlurRadius(isLoading: Bool) -> CGFloat {
 			isLoading ? loadingBackgroundBlurRadius : backgroundBlurRadius

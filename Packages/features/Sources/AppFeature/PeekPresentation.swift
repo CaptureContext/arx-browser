@@ -28,6 +28,10 @@ public enum PeekPresentationAction: Sendable {
 	/// A Peek that handed its page to its tab goes, once the tab has the page (29 Nov 2026).
 	case finishHandOver(UUID)
 
+	/// A closed Peek's card has gone, or something can't wait for it to: its tab is freed now
+	/// (DEV-1509).
+	case finishDismissal(UUID)
+
 	@CasePathable
 	public enum UI: Sendable {
 		case peekURL(URL, sourceWindowID: UUID, sourcePaneID: UUID)
@@ -155,6 +159,14 @@ internal struct PeekPresentation {
 				return .cancel(id: PeekHandOverID(id: id))
 			}
 
+			Pullback(\.peekPresentation.finishDismissal) { state, id in
+				guard let peek = state.peeks[id: id], peek.phase == .dismissing
+				else { return .none }
+
+				let transition = state.peekReplacements.removeValue(forKey: id).map(PeekTransition.replace) ?? .dismiss
+				return .merge(.cancel(id: PeekDismissalID(id: id)), release(id, transition: transition, state: &state))
+			}
+
 			Pullback(\.peekPresentation.ui.peekTab) { state, value in
 				let (tabID, windowID, paneID) = value
 				guard let source = state.peekSource(windowID: windowID, paneID: paneID)
@@ -253,6 +265,7 @@ internal struct PeekPresentation {
 
 			switch action {
 			case .delegate(.close):
+				if state.dismissesInPlace(peek) { return dismiss(id, state: &state) }
 				let transition = state.peekReplacements.removeValue(forKey: id).map(PeekTransition.replace) ?? .dismiss
 				return release(id, transition: transition, state: &state)
 
@@ -362,6 +375,12 @@ internal struct PeekPresentation {
 		}
 
 		if let previous = state.frontPeek(in: request.source.windowID) {
+			// One closing over the window goes at once, and the new one opens after it, as after
+			// a Peek it replaces (DEV-1509).
+			if previous.phase == .dismissing {
+				state.peekReplacements[previous.id] = request
+				return .send(.peekPresentation(.finishDismissal(previous.id)))
+			}
 			guard previous.phase == .idle else { return .none }
 			if case let .tab(id) = request.content, previous.tab.id == id { return .none }
 			state.peekReplacements[previous.id] = request
@@ -427,6 +446,24 @@ internal struct PeekPresentation {
 			.run { [surface] _ in await surface.release(tab.id) },
 			.send(.peeks(.element(id: id, action: .ui(.task))))
 		).cancellable(id: PeekHandoffID(id: id))
+	}
+
+	/// Closes a Peek's card where it is, its page still in it, and frees its tab once the card has
+	/// gone (DEV-1509): freed first, the page left the card as it animated out. The wait is the
+	/// card's close on the clock, not the view's animation, so it ends however the animation
+	/// does; a window closing, another Peek opening or the Peek's tab going out of sight ends it
+	/// at once (`finishDismissal`).
+	private func dismiss(
+		_ id: UUID,
+		state: inout State
+	) -> Effect<Action> {
+		state.peeks[id: id]?.phase = .dismissing
+		state.peeks[id: id]?.isDismissed = true
+		return .run { [clock] send in
+			try await clock.sleep(for: BrowserPeekMotion.dismissalHold)
+			await send(.peekPresentation(.finishDismissal(id)))
+		}
+		.cancellable(id: PeekDismissalID(id: id), cancelInFlight: true)
 	}
 
 	private func release(
@@ -660,6 +697,14 @@ internal struct PeekPresentation {
 		for (peek, found) in standings {
 			var standing = found
 
+			// A card closing over a tab that's gone, or out of sight, goes at once: it isn't
+			// parked or kept, and its tab is freed now (DEV-1509).
+			if peek.phase == .dismissing {
+				if case .front = standing { continue }
+				effects.append(.send(.peekPresentation(.finishDismissal(peek.id))))
+				continue
+			}
+
 			// One card over a window at a time; the other waits its turn.
 			if case .front = standing, peek.isHidden, fronts.contains(peek.source.windowID) { standing = .hidden }
 
@@ -820,6 +865,16 @@ extension AppFeature.State {
 		return !(peek.orphanCloseRequested && !peek.isHidden && isInItsSpace)
 	}
 
+	/// Whether a closed Peek's card closes where it is before its tab is freed (DEV-1509): one
+	/// opened from a link, whose card shrinks back into it. A Peek that appeared at once goes at
+	/// once, and so does one whose window is closing, or one that's parked and has no card.
+	internal func dismissesInPlace(_ peek: PeekFeature.State) -> Bool {
+		peek.origin != nil
+		&& !peek.isHidden
+		&& !closingPeekHosts.contains(peek.source.windowID)
+		&& !(peekHost(peek.source.windowID)?.isClosing ?? false)
+	}
+
 	/// Whether the Peek is in front of its window, parked or over (DEV-1426).
 	internal func peekStanding(_ peek: PeekFeature.State) -> PeekStanding {
 		let source = peek.source
@@ -885,6 +940,12 @@ extension AppFeature.State {
 	internal mutating func requestPeekHostClose(_ id: UUID) -> Effect<AppFeature.Action>? {
 		guard let peek = frontPeek(in: id)
 		else { return nil }
+
+		// Closing already: its tab is freed now, and the window closes after it (DEV-1509).
+		if peek.phase == .dismissing {
+			closingPeekHosts.insert(id)
+			return .send(.peekPresentation(.finishDismissal(peek.id)))
+		}
 		guard peek.phase == .idle else { return .some(.none) }
 		closingPeekHosts.insert(id)
 		return .send(.peeks(.element(id: peek.id, action: .ui(.close))))
@@ -916,6 +977,15 @@ internal struct PeekHandOverID: Hashable {
 	/// How long the card waits at most: the page moves within a frame or two.
 	internal static let longestHold: Duration = .milliseconds(500)
 
+	internal let id: UUID
+
+	internal init(id: UUID) {
+		self.id = id
+	}
+}
+
+/// A closed Peek's card going before its tab is freed (DEV-1509).
+internal struct PeekDismissalID: Hashable {
 	internal let id: UUID
 
 	internal init(id: UUID) {

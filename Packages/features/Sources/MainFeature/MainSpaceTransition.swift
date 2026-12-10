@@ -214,6 +214,7 @@ internal final class MainSpaceTransition {
 		#endif
 		if let pageAreaMotion {
 			pageAreaMotion.centre = view.cardCentreFromTop
+			pageAreaMotion.clip = view.boundsFromTop
 			pageAreaMotion.outgoing = .resting
 			if !pageAreaMotion.isMoving { pageAreaMotion.isMoving = true }
 		}
@@ -402,6 +403,7 @@ internal final class MainSpaceTransition {
 		if let pageAreaMotion {
 			if pageAreaMotion.isMoving { pageAreaMotion.isMoving = false }
 			pageAreaMotion.outgoing = .resting
+			if pageAreaMotion.clip != nil { pageAreaMotion.clip = nil }
 		}
 		if isActive { isActive = false }
 		view?.onOutgoingFrame = nil
@@ -542,6 +544,19 @@ internal final class MainSpaceTransitionView: NSView {
 		guard let contentView = window?.contentView else { return .zero }
 		let centre = contentView.convert(CGPoint(x: cardRect.midX, y: cardRect.midY), from: self)
 		return .init(x: centre.x, y: contentView.isFlipped ? centre.y : contentView.bounds.height - centre.y)
+	}
+
+	/// Where the pages are drawn while they move, from the window content's top-left: this view's
+	/// bounds, the page card and its margin, outside which the sidebar covers them (DEV-1508).
+	internal var boundsFromTop: CGRect? {
+		guard let contentView = window?.contentView else { return nil }
+		let rect = contentView.convert(bounds, from: self)
+		return .init(
+			x: rect.minX,
+			y: contentView.isFlipped ? rect.minY : contentView.bounds.height - rect.maxY,
+			width: rect.width,
+			height: rect.height
+		)
 	}
 
 	/// Where each page leaving is, in the card's coordinates.
@@ -887,7 +902,9 @@ internal final class MainSpaceTransitionView: NSView {
 		startLanding(outgoingCards, every: interval)
 	}
 
-	/// The Peek follows the landing on the main thread, a frame at a time, from the same cards.
+	/// The Peek follows the landing on the main thread, a frame at a time, from the same cards,
+	/// between them as the render server goes (DEV-1508): stepped to the nearest one, it moved on
+	/// a path of its own beside its page.
 	private func startLanding(
 		_ cards: [SpaceTransitionCard],
 		every interval: TimeInterval
@@ -902,10 +919,9 @@ internal final class MainSpaceTransitionView: NSView {
 	@objc
 	private func landingFrame(_ link: CADisplayLink) {
 		guard let landing else { return }
-		let index = Int(((link.targetTimestamp - landing.start) / landing.interval).rounded())
-		let card = landing.cards[min(max(index, 0), landing.cards.count - 1)]
-		onOutgoingFrame?(card)
-		if index >= landing.cards.count - 1 { stopLanding() }
+		let elapsed: TimeInterval = link.targetTimestamp - landing.start
+		onOutgoingFrame?(SpaceTransitionCard.interpolated(landing.cards, elapsed: elapsed, every: landing.interval))
+		if elapsed >= landing.interval * Double(landing.cards.count - 1) { stopLanding() }
 	}
 
 	private func stopLanding() {
