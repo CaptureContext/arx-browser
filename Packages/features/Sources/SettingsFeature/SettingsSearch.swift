@@ -95,6 +95,14 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
 	/// General › Search Shortcuts: your shortcuts and the built-in bangs.
 	case searchShortcuts
 
+	/// General › Passwords and Passkeys: the sources profiles follow until given their own, and new
+	/// profiles start with (DEV-1487).
+	case signInSources
+
+	/// Profiles › a profile › Passwords and Passkeys: the profile's own sources (DEV-1487), one level
+	/// below the profile's page.
+	case profileSignIn
+
 	/// Links › Proxy Links: the rules, in the order they win (DEV-1113).
 	case proxyLinks
 
@@ -146,7 +154,7 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
 			switch page {
 			case .aiCommands: showingPendingOptions || hasAICommands
 			case .assistantFeatures: showingPendingOptions
-			case .profile, .searchShortcuts, .proxyLinks, .routing, .appLinks, .keptLoadedSites, .webKitSites, .featureFlags,
+			case .profile, .searchShortcuts, .signInSources, .profileSignIn, .proxyLinks, .routing, .appLinks, .keptLoadedSites, .webKitSites, .featureFlags,
 				.acknowledgments, .agentClients, .agentClient: true
 			case .iCloudData: SettingsCategory.sync.isListed
 			}
@@ -172,8 +180,8 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
 	public var category: SettingsCategory {
 		switch self {
 		case .aiCommands, .assistantFeatures: .assistant
-		case .profile: .profiles
-		case .searchShortcuts: .general
+		case .profile, .profileSignIn: .profiles
+		case .searchShortcuts, .signInSources: .general
 		case .proxyLinks, .routing, .appLinks: .links
 		case .keptLoadedSites, .webKitSites, .featureFlags: .advanced
 		case .acknowledgments: .arx
@@ -187,13 +195,14 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
 	public var parent: SettingsPage? {
 		switch self {
 		case .agentClient: .agentClients
+		case .profileSignIn: .profile
 		default: nil
 		}
 	}
 
 	/// Whether the search index lists it: a profile's or a client's page depends on which one.
 	internal var isSearchable: Bool {
-		self != .profile && self != .agentClient
+		self != .profile && self != .agentClient && self != .profileSignIn
 	}
 
 	public var title: String {
@@ -202,6 +211,7 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
 		case .assistantFeatures: String.localized(.appUI.settings.assistantFeatures)
 		case .profile: SettingsCategory.profiles.title
 		case .searchShortcuts: String.localized(.appUI.settings.bangs)
+		case .signInSources, .profileSignIn: String.localized(.appUI.settings.section.signIn)
 		case .proxyLinks: String.localized(.appUI.links.proxyTitle)
 		case .routing: String.localized(.appUI.settings.routing)
 		case .appLinks: String.localized(.appUI.appLinks.section)
@@ -221,6 +231,7 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
 		case .assistantFeatures: "sparkles.rectangle.stack"
 		case .profile: "person.crop.circle"
 		case .searchShortcuts: "magnifyingglass"
+		case .signInSources, .profileSignIn: "key.fill"
 		case .proxyLinks: "arrow.triangle.branch"
 		case .routing: "airplane"
 		case .appLinks: "app.badge"
@@ -265,11 +276,6 @@ public enum SettingsAnchor: String, CaseIterable, Hashable, Sendable {
 	case translation
 	case autofillAuthentication
 
-	/// What sign-in fields offer (DEV-1492).
-	case autofillSource
-
-	/// Where websites' passkey requests go (DEV-1488, in General since DEV-1492).
-	case passkeySource
 	case contentBlocking
 	case newTabPlacement
 

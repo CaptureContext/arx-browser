@@ -113,22 +113,16 @@ extension SettingsView {
 				destination: .row(.general, .autofillAuthentication)
 			),
 			.init(
-				String.localized(.appUI.settings.autofillSource.title),
-				keywords: [String.localized(.appUI.settings.autofillSource.explanation)]
+				String.localized(.appUI.settings.section.signIn),
+				keywords: [String.localized(.appUI.settings.autofillSource.title), String.localized(.appUI.settings.signInSources.typedLimit)]
 					+ SettingsSearchEntry.keywords(String.localized(.appUI.settingsSearch.keywords.autofillSource))
-					+ AutofillSource.allCases.map(\.title),
-				in: .general,
-				trail: [String.localized(.appUI.settings.section.autofill)],
-				destination: .row(.general, .autofillSource)
-			),
-			.init(
-				String.localized(.appUI.settings.passkeySource.title),
-				keywords: [String.localized(.appUI.settings.passkeySource.explanation)]
+					+ SignInSource.offered.map(\.title)
+					+ [String.localized(.appUI.settings.passkeySource.title), String.localized(.appUI.settings.passkeySource.explanation)]
 					+ SettingsSearchEntry.keywords(String.localized(.appUI.settingsSearch.keywords.passkeys))
 					+ PasskeySource.allCases.map(\.title),
 				in: .general,
 				trail: [String.localized(.appUI.settings.section.autofill)],
-				destination: .row(.general, .passkeySource)
+				destination: .page(.signInSources)
 			),
 			.init(
 				String.localized(.appUI.settings.contentBlocking),

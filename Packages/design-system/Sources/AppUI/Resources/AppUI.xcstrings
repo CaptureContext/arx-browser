@@ -231769,67 +231769,6 @@
         }
       }
     },
-    "settings.autofillSource.explanation": {
-      "comment": "Settings › General › Autofill › Sign-in fields: what each choice does.",
-      "extractionState": "manual",
-      "generatesSymbol": false,
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "„Automatisch“ bietet Passkeys und die im Profil gesicherten Passwörter an und überlässt Anmeldefelder der Erweiterung „iCloud-Passwörter“ von Apple, sobald sie eingerichtet ist. „Chromium“ bietet nur gesicherte Passwörter an, „Passkeys“ nur Passkeys, und „iCloud-Passwörter“ überlässt Anmeldefelder der Erweiterung. „Passwörter“ bietet Anmeldedaten aus der App „Passwörter“ an, einem Speicher für dein gesamtes Mac-Konto; sobald Arx damit gekoppelt ist, bietet „Automatisch“ sie ebenfalls an, über den gesicherten Passwörtern."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Auto offers passkeys and the passwords saved in the profile, and leaves sign-in fields to Apple’s iCloud Passwords extension once it’s set up. Chromium offers only saved passwords, Passkeys only passkeys, and iCloud Passwords leaves sign-in fields to the extension. Apple Passwords offers logins from the Passwords app, one store for your whole Mac account; once Arx is paired with it, Auto offers them too, above saved passwords."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Automático ofrece llaves de acceso y las contraseñas guardadas en el perfil, y deja los campos de inicio de sesión a la extensión Contraseñas de iCloud de Apple en cuanto está configurada. Chromium ofrece solo contraseñas guardadas, Llaves de acceso solo llaves de acceso, y Contraseñas de iCloud deja los campos de inicio de sesión a la extensión. Contraseñas ofrece los inicios de sesión de la app Contraseñas, un único almacén para toda tu cuenta del Mac; cuando Arx está enlazado con ella, Automático también los ofrece, encima de las contraseñas guardadas."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Automatique propose les clés d’accès et les mots de passe enregistrés dans le profil, et laisse les champs de connexion à l’extension Mots de passe iCloud d’Apple dès qu’elle est configurée. Chromium ne propose que les mots de passe enregistrés, Clés d’accès que les clés d’accès, et Mots de passe iCloud laisse les champs de connexion à l’extension. Mots de passe propose les identifiants de l’app Mots de passe, un seul trousseau pour tout votre compte Mac ; une fois Arx jumelé avec elle, Automatique les propose aussi, au-dessus des mots de passe enregistrés."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "「自動」は、パスキーとプロファイルに保存されたパスワードを提示し、Appleの「iCloudパスワード」機能拡張が設定されるとサインインフィールドをその機能拡張に任せます。「Chromium」は保存されたパスワードのみ、「パスキー」はパスキーのみを提示し、「iCloudパスワード」はサインインフィールドを機能拡張に任せます。「パスワード」は「パスワード」アプリのログイン情報を提示します。これはMacアカウント全体で1つの保管場所です。Arxをペアリングすると、「自動」でも保存済みパスワードの上に表示されます。"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Automatycznie proponuje klucze i hasła zapisane w profilu, a gdy rozszerzenie Apple Hasła w iCloud jest skonfigurowane, zostawia mu pola logowania. Chromium proponuje tylko zapisane hasła, Klucze tylko klucze, a Hasła w iCloud zostawia pola logowania rozszerzeniu. Hasła podsuwa dane logowania z aplikacji Hasła, jednego magazynu dla całego konta na Macu; gdy Arx zostanie z nią sparowany, opcja Automatycznie też je podsuwa, nad zachowanymi hasłami."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "«Автоматически» предлагает ключи входа и пароли, сохраненные в профиле, а когда расширение Apple «Пароли iCloud» настроено, оставляет поля входа ему. «Chromium» предлагает только сохраненные пароли, «Ключи входа» — только ключи входа, а «Пароли iCloud» оставляет поля входа расширению. «Пароли» предлагает данные для входа из приложения «Пароли» — одного хранилища для всей учетной записи Mac; когда Arx объединен с ним в пару, «Автоматически» тоже предлагает их, над сохраненными паролями."
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "«Автоматично» пропонує ключі допуску й паролі, збережені в профілі, а коли розширення Apple «Паролі iCloud» налаштовано, залишає поля входу йому. «Chromium» пропонує лише збережені паролі, «Ключі допуску» — лише ключі допуску, а «Паролі iCloud» залишає поля входу розширенню. «Паролі» пропонує дані для входу з програми «Паролі» — одного сховища для всього облікового запису Mac; коли Arx створить із нею пару, «Автоматично» теж пропонує їх, над збереженими паролями."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“自动”会提供通行密钥和存储在该用户场景中的密码，并在 Apple 的“iCloud 密码”扩展设置好后将登录栏交给它。“Chromium”只提供存储的密码，“通行密钥”只提供通行密钥，“iCloud 密码”会将登录栏交给该扩展。“密码”会提供“密码” App 中的登录信息，它是整个 Mac 账户共用的一个存储；Arx 与其配对后，“自动”也会提供这些信息，显示在已存储的密码上方。"
-          }
-        }
-      }
-    },
     "settings.passkeySource.explanation": {
       "comment": "Settings › General › Autofill › Use passkeys from: what each choice does.",
       "extractionState": "manual",
@@ -231948,6 +231887,982 @@
           "stringUnit": {
             "state": "translated",
             "value": "密码和通行密钥"
+          }
+        }
+      }
+    },
+    "settings.signInSources.defaultSummary": {
+      "comment": "Settings › Passwords and Passkeys page (DEV-1487): the summary on Settings › General's row that opens the default for profiles.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standard für Profile"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Default for profiles"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Predeterminado para perfiles"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Par défaut pour les profils"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロファイルのデフォルト"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Domyślne dla profili"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По умолчанию для профилей"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Типово для профілів"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用户场景的默认设置"
+          }
+        }
+      }
+    },
+    "settings.signInSources.defaultExplanation": {
+      "comment": "Settings › Passwords and Passkeys page (DEV-1487): the line at the top of the default for profiles.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profile verwenden diese Einstellungen, bis du ihre eigenen unter „Einstellungen“ > „Profile“ änderst, und neue Profile beginnen damit."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profiles use these until you change their own in Settings › Profiles, and new profiles start with them."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los perfiles usan estos ajustes hasta que cambies los suyos en Ajustes > Perfiles, y los perfiles nuevos empiezan con ellos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les profils utilisent ces réglages jusqu’à ce que vous modifiiez les leurs dans Réglages > Profils, et les nouveaux profils commencent avec eux."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「設定」>「プロファイル」で個別に変更するまで、プロファイルはこの設定を使います。新しいプロファイルもこの設定で始まります。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profile korzystają z tych ustawień, dopóki nie zmienisz ich własnych w Ustawienia > Profile; nowe profile zaczynają od nich."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Профили используют эти настройки, пока вы не измените их собственные в разделе «Настройки» > «Профили»; новые профили начинают с них."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Профілі використовують ці параметри, доки ви не зміните їхні власні в розділі «Параметри» > «Профілі»; нові профілі починають із них."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在你于“设置”>“用户场景”中更改各用户场景自己的设置之前，它们都使用这些设置；新用户场景也从这些设置开始。"
+          }
+        }
+      }
+    },
+    "settings.signInSources.sources": {
+      "comment": "Settings › Passwords and Passkeys page (DEV-1487): the section of sources: Apple Passwords, Passkeys, Saved in Arx, Typed Before, From This Page.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quellen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sources"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fuentes"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sources"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ソース"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Źródła"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Источники"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Джерела"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来源"
+          }
+        }
+      }
+    },
+    "settings.signInSources.sourcesFooter": {
+      "comment": "Settings › Passwords and Passkeys page (DEV-1487): under the sources, each with a switch, reordered by dragging.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anmeldefelder schlagen aus den aktivierten Quellen vor, in dieser Reihenfolge. Ziehe eine Quelle, um sie zu verschieben."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign-in fields suggest from the sources that are on, in this order. Drag a source to move it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los campos de inicio de sesión sugieren desde las fuentes activadas, en este orden. Arrastra una fuente para moverla."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les champs de connexion suggèrent à partir des sources activées, dans cet ordre. Faites glisser une source pour la déplacer."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サインインフィールドは、オンにしたソースからこの順番で候補を表示します。ソースをドラッグすると移動できます。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pola logowania podpowiadają z włączonych źródeł, w tej kolejności. Przeciągnij źródło, aby je przenieść."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поля входа предлагают варианты из включенных источников в этом порядке. Перетащите источник, чтобы переместить его."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поля входу пропонують варіанти з увімкнених джерел у цьому порядку. Перетягніть джерело, щоб перемістити його."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录栏会按此顺序从已打开的来源提供建议。拖移来源可更改其位置。"
+          }
+        }
+      }
+    },
+    "settings.signInSources.typedLimit": {
+      "comment": "Settings › Passwords and Passkeys page (DEV-1487): a menu of how many typed-before suggestions show: 0, 1, 3, 5 or All.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuvor eingegebene Vorschläge"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Typed-before suggestions"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sugerencias escritas antes"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggestions saisies précédemment"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以前に入力した候補"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podpowiedzi wpisane wcześniej"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Варианты, вводившиеся ранее"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Варіанти, що вводилися раніше"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以前输入过的建议"
+          }
+        }
+      }
+    },
+    "settings.signInSources.typedLimitDetail": {
+      "comment": "Settings › Passwords and Passkeys page (DEV-1487): under the typed-before menu.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wie viele frühere Eingaben eines Felds angezeigt werden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How many of a field’s earlier entries show."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuántas entradas anteriores de un campo se muestran."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre d’entrées précédentes d’un champ affichées."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フィールドに以前入力した内容をいくつ表示するか。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ile wcześniejszych wpisów pola jest pokazywanych."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сколько прежних значений поля показывать."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скільки попередніх значень поля показувати."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示某栏以前输入过的内容的数量。"
+          }
+        }
+      }
+    },
+    "settings.signInSources.typedAll": {
+      "comment": "Settings › Passwords and Passkeys page (DEV-1487): the typed-before menu's last item: every typed-before suggestion shows.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toutes"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべて"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wszystkie"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Усі"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部"
+          }
+        }
+      }
+    },
+    "settings.signInSources.asksFirst": {
+      "comment": "Settings › Passwords and Passkeys page (DEV-1487): a switch: the list opens on the sources and nothing fills until one is chosen.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuerst nach der Quelle fragen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask which source first"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preguntar primero la fuente"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demander d’abord la source"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最初にソースを尋ねる"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Najpierw pytaj o źródło"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сначала спрашивать источник"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спершу питати джерело"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先询问来源"
+          }
+        }
+      }
+    },
+    "settings.signInSources.asksFirstDetail": {
+      "comment": "Settings › Passwords and Passkeys page (DEV-1487): under the ask-first switch.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anmeldefelder zeigen zuerst die Quellen; nichts wird ausgefüllt, bis du eine wählst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign-in fields list the sources first; nothing fills until you choose one."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los campos de inicio de sesión muestran primero las fuentes; no se rellena nada hasta que eliges una."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les champs de connexion affichent d’abord les sources ; rien n’est rempli tant que vous n’en choisissez pas une."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サインインフィールドに最初にソースが表示され、選択するまで何も入力されません。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pola logowania najpierw pokazują źródła; nic nie zostanie wypełnione, dopóki nie wybierzesz jednego."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поля входа сначала показывают источники; ничего не заполняется, пока вы не выберете один."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поля входу спершу показують джерела; нічого не заповнюється, доки ви не виберете одне."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录栏先列出来源；在你选择一个之前不会填充任何内容。"
+          }
+        }
+      }
+    },
+    "settings.signInSources.followsDefault": {
+      "comment": "Settings › Passwords and Passkeys page (DEV-1487): the summary on a profile's row while it uses the default.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wie Standard"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Same as default"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Igual que el predeterminado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comme par défaut"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "デフォルトと同じ"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jak domyślne"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как по умолчанию"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Як типово"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "与默认相同"
+          }
+        }
+      }
+    },
+    "settings.signInSources.custom": {
+      "comment": "Settings › Passwords and Passkeys page (DEV-1487): the summary on a profile's row once it has its own sources.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eigene"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personalizado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personnalisé"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "カスタム"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Własne"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Свои"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Власні"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自定"
+          }
+        }
+      }
+    },
+    "settings.signInSources.useDefault": {
+      "comment": "Settings › Passwords and Passkeys page (DEV-1487): a button on a profile's page: the profile uses the default for profiles again.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standard verwenden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Default"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar predeterminado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utiliser les réglages par défaut"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "デフォルトを使用"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Użyj domyślnych"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использовать по умолчанию"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Використовувати типові"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用默认设置"
+          }
+        }
+      }
+    },
+    "settings.signInSources.followingDefault": {
+      "comment": "Settings › Passwords and Passkeys page (DEV-1487): a profile's page while the profile uses the default.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Profil verwendet den Standard aus „Einstellungen“ > „Allgemein“, bis du hier etwas änderst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This profile uses the default from Settings › General until you change something here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este perfil usa el predeterminado de Ajustes > General hasta que cambies algo aquí."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce profil utilise les réglages par défaut de Réglages > Général jusqu’à ce que vous modifiiez quelque chose ici."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ここで変更するまで、このプロファイルは「設定」>「一般」のデフォルトを使用します。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten profil korzysta z ustawień domyślnych z Ustawienia > Ogólne, dopóki czegoś tu nie zmienisz."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этот профиль использует настройки по умолчанию из раздела «Настройки» > «Основные», пока вы ничего не измените здесь."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Цей профіль використовує типові параметри з розділу «Параметри» > «Загальні», доки ви нічого тут не зміните."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在你于此处更改任何设置之前，此用户场景使用“设置”>“通用”中的默认设置。"
+          }
+        }
+      }
+    },
+    "settings.signInSources.reorder": {
+      "comment": "Settings › Passwords and Passkeys page (DEV-1487): VoiceOver's name for a source's drag handle.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neu anordnen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reorder"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reordenar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réorganiser"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "並べ替え"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmień kolejność"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить порядок"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Змінити порядок"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新排序"
+          }
+        }
+      }
+    },
+    "settings.signInSources.iCloudInstalled": {
+      "comment": "Settings › Passwords and Passkeys page (DEV-1487): the row saying Apple's iCloud Passwords extension is installed in the profile. iCloud Passwords as Apple names the extension in the language.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„iCloud-Passwörter“ ist installiert"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud Passwords is installed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contraseñas de iCloud está instalado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mots de passe iCloud est installé"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「iCloudパスワード」がインストールされています"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hasła w iCloud są zainstalowane"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Пароли iCloud» установлено"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Паролі iCloud» встановлено"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“iCloud 密码”已安装"
+          }
+        }
+      }
+    },
+    "settings.signInSources.iCloudInstalledDetail": {
+      "comment": "Settings › Passwords and Passkeys page (DEV-1487): under the iCloud Passwords installed row.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es füllt Anmeldefelder in diesem Profil aus."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It fills sign-in fields in this profile."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rellena los campos de inicio de sesión de este perfil."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elle remplit les champs de connexion de ce profil."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このプロファイルのサインインフィールドに入力します。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wypełnia pola logowania w tym profilu."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оно заполняет поля входа в этом профиле."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Воно заповнює поля входу в цьому профілі."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它会填充此用户场景中的登录栏。"
           }
         }
       }

@@ -11,6 +11,8 @@ internal struct SettingsAICommandsTests {
 	/// clients and a client's own page (DEV-1435).
 	private static let lists: [SettingsPage] = [
 		.searchShortcuts,
+		.signInSources,
+		.profileSignIn,
 		.proxyLinks,
 		.routing,
 		.appLinks,

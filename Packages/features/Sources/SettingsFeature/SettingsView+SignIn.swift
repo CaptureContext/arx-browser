@@ -29,119 +29,46 @@ extension SettingsFeature.State {
 	}
 }
 
-/// Settings › General › Autofill's Autofill and Passkeys choices (DEV-1492), app-wide.
+/// Settings › General › Autofill's Passwords and Passkeys row (DEV-1487): opens the default for
+/// profiles.
 internal struct SettingsSignInRows: View {
 	internal let store: StoreOf<SettingsFeature>
 
 	internal var body: some View {
-		SettingsRow(
-			String.localized(.appUI.settings.autofillSource.title),
-			detail: String.localized(.appUI.settings.autofillSource.explanation)
+		SettingsDrillDownRow(
+			String.localized(.appUI.settings.section.signIn),
+			symbol: SettingsPage.signInSources.symbol,
+			summary: String.localized(.appUI.settings.signInSources.defaultSummary)
 		) {
-			Picker(
-				String.localized(.appUI.settings.autofillSource.title),
-				selection: Binding(
-					get: { store.generalPane.autofillSource },
-					set: { store.send(.generalPane(.ui(.autofillSource($0)))) }
-				)
-			) {
-				ForEach(AutofillSource.allCases, id: \.self) { source in
-					Text(source.title).tag(source)
-				}
-			}
-			.labelsHidden()
-			.fixedSize()
+			store.send(.ui(.pagePresented(.signInSources)))
 		}
-		.settingsAnchor(.autofillSource)
-		.readsICloudPasswords(
-			store: store,
-			profileID: store.generalPane.autofillSource == .iCloudPasswords ? store.iCloudPasswordsProfile?.id : nil
-		)
-		if store.generalPane.autofillSource == .iCloudPasswords, let profile = store.iCloudPasswordsProfile {
-			SettingsICloudPasswordsRow(store: store, profile: profile)
-		}
-		SettingsRow(
-			String.localized(.appUI.settings.passkeySource.title),
-			detail: String.localized(.appUI.settings.passkeySource.explanation)
-		) {
-			Picker(
-				String.localized(.appUI.settings.passkeySource.title),
-				selection: Binding(
-					get: { store.generalPane.passkeySource },
-					set: { store.send(.generalPane(.ui(.passkeySource($0)))) }
-				)
-			) {
-				ForEach(PasskeySource.allCases, id: \.self) { source in
-					Text(source.title).tag(source)
-				}
-			}
-			.labelsHidden()
-			.fixedSize()
-		}
-		.settingsAnchor(.passkeySource)
 	}
 }
 
-/// A profile's own Autofill and Passkeys choices (DEV-1492), in Settings › Profiles.
+/// A profile's Passwords and Passkeys row (DEV-1487), in Settings › Profiles: opens its sources.
 internal struct SettingsProfileSignInSection: View {
 	internal let store: StoreOf<SettingsFeature>
 	internal let profile: Profile
 
 	internal var body: some View {
-		let overrides = store.generalPane.signInOverrides[profile.id]
 		SettingsSection(
 			String.localized(.appUI.settings.section.signIn),
 			footer: String.localized(.appUI.settings.profileSignInFooter)
 		) {
-			SettingsRow(String.localized(.appUI.settings.autofillSource.title)) {
-				Picker(
-					String.localized(.appUI.settings.autofillSource.title),
-					selection: Binding(
-						get: { overrides.autofill },
-						set: { store.send(.generalPane(.ui(.profileAutofillSource(profile.id, $0)))) }
-					)
-				) {
-					Text(String.localized(.appUI.siteMenu.defaultSetting(store.generalPane.autofillSource.title)))
-						.tag(AutofillSource?.none)
-					Divider()
-					ForEach(AutofillSource.allCases, id: \.self) { source in
-						Text(source.title).tag(Optional(source))
-					}
-				}
-				.labelsHidden()
-				.fixedSize()
-			}
-			.readsICloudPasswords(
-				store: store,
-				profileID: store.generalPane.signIn.autofill(for: profile.id) == .iCloudPasswords ? profile.id : nil
-			)
-			if store.generalPane.signIn.autofill(for: profile.id) == .iCloudPasswords {
-				SettingsICloudPasswordsRow(store: store, profile: profile)
-			}
-			SettingsRow(String.localized(.appUI.settings.passkeySource.title)) {
-				Picker(
-					String.localized(.appUI.settings.passkeySource.title),
-					selection: Binding(
-						get: { overrides.passkeys },
-						set: { store.send(.generalPane(.ui(.profilePasskeySource(profile.id, $0)))) }
-					)
-				) {
-					Text(String.localized(.appUI.siteMenu.defaultSetting(store.generalPane.passkeySource.title)))
-						.tag(PasskeySource?.none)
-					Divider()
-					ForEach(PasskeySource.allCases, id: \.self) { source in
-						Text(source.title).tag(Optional(source))
-					}
-				}
-				.labelsHidden()
-				.fixedSize()
+			SettingsDrillDownRow(
+				String.localized(.appUI.settings.autofillSource.title),
+				symbol: SettingsPage.profileSignIn.symbol,
+				summary: store.generalPane.signIn.hasOwnSources(profile.id)
+					? String.localized(.appUI.settings.signInSources.custom)
+					: String.localized(.appUI.settings.signInSources.followsDefault)
+			) {
+				store.send(.ui(.pagePresented(.profileSignIn)))
 			}
 		}
 	}
 }
 
-/// With iCloud Passwords chosen, Arx leaves sign-in fields to Apple's extension: this offers it to
-/// a profile that doesn't have it. The store page opens in the profile, where Add to Chrome shows
+/// Offers Apple's iCloud Passwords to a profile that doesn't have it (DEV-1489). The store page opens in the profile, where Add to Chrome shows
 /// Arx's install review.
 internal struct SettingsICloudPasswordsRow: View {
 	internal let store: StoreOf<SettingsFeature>

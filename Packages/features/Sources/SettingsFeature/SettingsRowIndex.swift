@@ -329,8 +329,8 @@ extension SettingsPage {
 		// The assistant's actions and its place in Arx are the person's AI decisions.
 		case .aiCommands, .assistantFeatures: .user
 
-		// A profile's sign-ins, passwords and data.
-		case .profile: .user
+		// A profile's sign-ins, passwords and data, and where sign-in fields' suggestions come from.
+		case .profile, .signInSources, .profileSignIn: .user
 
 		case .searchShortcuts: .agent(section: .searchShortcuts)
 
@@ -400,11 +400,6 @@ extension SettingsAnchor {
 		case .translation: .user
 
 		case .autofillAuthentication: .user
-
-		// Which passwords and passkeys a site is offered, and from where: the person's own decision.
-		case .autofillSource: .user
-
-		case .passkeySource: .user
 
 		case .contentBlocking: .user
 

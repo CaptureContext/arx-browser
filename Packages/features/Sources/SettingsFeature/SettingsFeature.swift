@@ -465,6 +465,12 @@ public struct SettingsFeature {
 				state.page = page.parent
 				return .none
 			}
+
+			// A profile's Passwords and Passkeys page needs its profile (DEV-1487).
+			if page == .profileSignIn, state.selectedProfileID == nil {
+				state.page = page.parent
+				return .none
+			}
 			state.page = page
 			return .none
 		}

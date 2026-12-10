@@ -42,15 +42,16 @@ internal struct SignInSettingsTests {
 		var settings = SignInSettings(autofill: .auto, passkeys: .applePasswords)
 		settings.overrides[work].autofill = .chromium
 
-		#expect(settings.autofill(for: work) == .chromium)
+		let chromium = SignInSources(.chromium).engineSuggestions
+		#expect(settings.sources(for: work) == SignInSources(.chromium))
 		#expect(settings.passkeys(for: work) == .applePasswords)
-		#expect(settings.autofill(for: home) == .auto)
-		#expect(settings.fallbackRoute == .init(passkeys: .applePasswords, suggestions: AutofillSource.auto.engineSuggestions))
-		#expect(settings.profileRoutes == [work: .init(passkeys: .applePasswords, suggestions: [.passwords])])
+		#expect(settings.sources(for: home) == SignInSources(.auto))
+		#expect(settings.fallbackRoute == .init(passkeys: .applePasswords, suggestions: SignInSources(.auto).engineSuggestions))
+		#expect(settings.profileRoutes == [work: .init(passkeys: .applePasswords, suggestions: chromium)])
 
 		// An app-wide change reaches the profile's route where it follows the app.
 		settings.passkeys = .chromium
-		#expect(settings.profileRoutes == [work: .init(passkeys: .chromium, suggestions: [.passwords])])
+		#expect(settings.profileRoutes == [work: .init(passkeys: .chromium, suggestions: chromium)])
 
 		// Choosing nothing for both forgets the profile.
 		settings.overrides[work].autofill = nil
@@ -79,6 +80,79 @@ internal struct SignInSettingsTests {
 		#expect(SignInOverrides(rawValue: "not json") == nil)
 	}
 
+	/// DEV-1487: each DEV-1492 preset reads into sources, so nobody's list changes at the switch.
+	@Test
+	internal func eachPresetReadsIntoSources() {
+		let everything = Set(SignInSource.offered)
+		#expect(SignInSources(.auto).enabled == everything)
+		#expect(!SignInSources(.auto).asksFirst)
+		// The extension owning the field is a state now: the sources show behind Arx's key.
+		#expect(SignInSources(.iCloudPasswords) == SignInSources(.auto))
+		#expect(SignInSources(.chromium).enabled == [.saved, .typed, .listed])
+		#expect(SignInSources(.passkeys).enabled == [.passkeys])
+		#if APPLE_PASSWORDS_EXPERIMENT
+		#expect(SignInSources(.applePasswords).enabled == [.applePasswords])
+		#expect(SignInSources(.alwaysAsk).asksFirst)
+		#expect(SignInSources(.alwaysAsk).enabled == everything)
+		#else
+		#expect(!everything.contains(.applePasswords))
+		#endif
+		// Every offered source is in the order once, whatever was saved.
+		let odd = SignInSources(order: [.typed, .typed, .saved], enabled: [.saved])
+		#expect(odd.order.count == SignInSource.allCases.count)
+		#expect(Array(odd.order.prefix(2)) == [.typed, .saved])
+		#expect(SignInSources.default == SignInSources(.auto))
+	}
+
+	/// A profile with its own sources keeps them; one with only its DEV-1492 preset reads that; the
+	/// rest follow the default for profiles, which reads the app-wide preset until it's set.
+	@Test
+	internal func aProfilesSourcesComeFromItsOwnItsPresetOrTheDefault() throws {
+		var settings = SignInSettings(autofill: .chromium)
+		#expect(settings.sources(for: home) == SignInSources(.chromium))
+		#expect(!settings.hasOwnSources(home))
+
+		settings.defaultSources = SignInSources(enabled: [.passkeys, .saved], typedLimit: .three)
+		#expect(settings.sources(for: home) == settings.defaultSources)
+
+		settings.overrides[work].autofill = .passkeys
+		#expect(settings.sources(for: work) == SignInSources(.passkeys))
+		let own = SignInSources(order: [.saved, .passkeys], enabled: [.saved], typedLimit: .none)
+		settings.overrides[work].sources = own
+		#expect(settings.sources(for: work) == own)
+		#expect(settings.hasOwnSources(work))
+
+		// Saved and read back, the sources and the old preset beside them.
+		let read = try #require(SignInOverrides(rawValue: settings.overrides.rawValue))
+		#expect(read[work].sources == own)
+		#expect(read[work].autofill == .passkeys)
+	}
+
+	/// The engine's route carries which sources are off, the typed-before limit and the order.
+	@Test
+	internal func theRouteCarriesSourcesLimitAndOrder() {
+		let sources = SignInSources(order: [.saved, .passkeys, .typed, .listed, .applePasswords], enabled: [.saved, .passkeys], typedLimit: .three)
+		let bits = sources.engineSuggestions
+		#expect(bits.contains(.passwords))
+		#expect(bits.contains(.passkeys))
+		#expect(bits.contains(.hidesTyped))
+		#expect(bits.contains(.hidesListed))
+		#expect((bits.rawValue >> 9) & 0b111 == 3)
+		var slots: [UInt32] = []
+		for slot in 0 ..< 5 { slots.append((bits.rawValue >> (12 + 3 * UInt32(slot))) & 0b111) }
+		#if APPLE_PASSWORDS_EXPERIMENT
+		#expect(slots == [3, 2, 4, 5, 1])
+		#else
+		// Apple Passwords isn't offered: its slot is left out.
+		#expect(slots == [3, 2, 4, 5, 0])
+		#endif
+		// All typed rows, and everything on, leave those bits clear.
+		let auto = SignInSources(.auto).engineSuggestions
+		#expect(!auto.contains(.hidesTyped))
+		#expect(!auto.contains(.hidesListed))
+		#expect((auto.rawValue >> 9) & 0b111 == 0)
+	}
+
 	#if APPLE_PASSWORDS_EXPERIMENT
 	@Test
 	internal func applePasswordsRowsShowWhereTheChoiceOffersThem() {
@@ -105,6 +179,9 @@ internal struct SignInSettingsTests {
 		#expect(ChromiumSignInSuggestions.providerOnly.rawValue == 8)
 		// sign_in_sources.h's kKeyButton (DEV-1487).
 		#expect(ChromiumSignInSuggestions.keyButton.rawValue == 1 << 6)
+		// The sources' bits ride through as they are (DEV-1487).
+		let sources = SignInSources(order: [.saved, .typed], enabled: [.saved], typedLimit: .five).engineSuggestions
+		#expect(ChromiumBrowserEngine.suggestions(sources).rawValue == sources.rawValue)
 		#expect(BrowserSignInSuggestions.providerOnly.rawValue == 8)
 	}
 }

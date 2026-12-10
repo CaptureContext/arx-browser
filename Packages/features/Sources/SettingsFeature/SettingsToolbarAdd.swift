@@ -65,7 +65,8 @@ internal enum SettingsAddTarget: CaseIterable, Equatable, Sendable {
 		case .keptLoadedSites: self = .keptLoadedSite
 		case .webKitSites: self = .webKitSite
 		case .agentClients: self = .agentClient
-		case .aiCommands, .assistantFeatures, .profile, .searchShortcuts, .featureFlags, .acknowledgments, .agentClient, .iCloudData:
+		case .aiCommands, .assistantFeatures, .profile, .searchShortcuts, .signInSources, .profileSignIn, .featureFlags, .acknowledgments,
+			.agentClient, .iCloudData:
 			return nil
 		}
 	}
