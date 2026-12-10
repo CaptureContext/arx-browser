@@ -163,8 +163,8 @@ public struct SignInSources: Codable, Equatable, Sendable {
 	public var asksFirst: Bool
 
 	/// The list's footer rows (DEV-1487, Max): the passkey from another device, Manage Passwords
-	/// (which also needs Saved in Arx on) and the row that opens the Passwords app. All on unless
-	/// turned off.
+	/// (which also needs Saved in Arx on) and the row that opens the Passwords app. Manage is off
+	/// by default, the others on.
 	public var showsOpenPasswords: Bool
 	public var showsAnotherDevice: Bool
 	public var showsManagePasswords: Bool
@@ -172,11 +172,11 @@ public struct SignInSources: Codable, Equatable, Sendable {
 	public init(
 		order: [SignInSource] = SignInSources.defaultOrder,
 		enabled: Set<SignInSource>,
-		typedLimit: TypedLimit = .all,
+		typedLimit: TypedLimit = SignInSources.defaultTypedLimit,
 		asksFirst: Bool = false,
 		showsOpenPasswords: Bool = true,
 		showsAnotherDevice: Bool = true,
-		showsManagePasswords: Bool = true
+		showsManagePasswords: Bool = SignInSources.defaultShowsManagePasswords
 	) {
 		self.order = order
 		self.enabled = enabled
@@ -198,17 +198,25 @@ public struct SignInSources: Codable, Equatable, Sendable {
 		self.init(
 			order: try container.decode([SignInSource].self, forKey: .order),
 			enabled: try container.decode(Set<SignInSource>.self, forKey: .enabled),
-			typedLimit: try container.decodeIfPresent(TypedLimit.self, forKey: .typedLimit) ?? .all,
+			typedLimit: try container.decodeIfPresent(TypedLimit.self, forKey: .typedLimit) ?? Self.defaultTypedLimit,
 			asksFirst: try container.decodeIfPresent(Bool.self, forKey: .asksFirst) ?? false,
 			showsOpenPasswords: try container.decodeIfPresent(Bool.self, forKey: .showsOpenPasswords) ?? true,
 			showsAnotherDevice: try container.decodeIfPresent(Bool.self, forKey: .showsAnotherDevice) ?? true,
-			showsManagePasswords: try container.decodeIfPresent(Bool.self, forKey: .showsManagePasswords) ?? true
+			showsManagePasswords: try container.decodeIfPresent(Bool.self, forKey: .showsManagePasswords)
+				?? Self.defaultShowsManagePasswords
 		)
 	}
 
-	/// Passkeys first: they're what the page asked for. Then Apple Passwords, the profile's saved
-	/// passwords, typed before and the page's list.
-	public static let defaultOrder: [SignInSource] = [.passkeys, .applePasswords, .saved, .typed, .listed]
+	/// Max's defaults (DEV-1487, 10 December): what was typed before first, then passkeys, Apple
+	/// Passwords (experiment builds), the profile's saved passwords and the page's list.
+	public static let defaultOrder: [SignInSource] = [.typed, .passkeys, .applePasswords, .saved, .listed]
+
+	/// One typed-before suggestion (Max's defaults).
+	public static let defaultTypedLimit: TypedLimit = .one
+
+	/// Manage Passwords is off at the end of the list (Max's defaults); Passkey from Another Device
+	/// and Open Passwords are on.
+	public static let defaultShowsManagePasswords: Bool = false
 
 	/// Auto's sources: everything this build offers.
 	public static var `default`: Self { .init(AutofillSource.default) }
