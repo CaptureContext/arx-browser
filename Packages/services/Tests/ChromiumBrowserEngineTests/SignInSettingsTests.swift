@@ -123,20 +123,21 @@ internal struct SignInSettingsTests {
 		#expect(read[work].autofill == .passkeys)
 	}
 
-	/// The list's footer rows are switches, on by default and for sources saved before them
-	/// (DEV-1487).
+	/// The list's footer rows are switches (DEV-1487): Passkey from Another Device and Open Passwords
+	/// on by default, Manage Passwords off (Max's defaults), and sources saved before a switch read
+	/// it as its default.
 	@Test
-	internal func theFooterRowsAreOnUnlessTurnedOff() throws {
+	internal func theFooterRowsFollowMaxsDefaults() throws {
 		#expect(SignInSources.default.showsOpenPasswords)
 		#expect(SignInSources.default.showsAnotherDevice)
 		#expect(!SignInSources.default.engineSuggestions.contains(.hidesOpenPasswords))
 		#expect(!SignInSources.default.engineSuggestions.contains(.hidesAnotherDevice))
-		#expect(SignInSources.default.showsManagePasswords)
-		#expect(!SignInSources.default.engineSuggestions.contains(.hidesManagePasswords))
+		#expect(!SignInSources.default.showsManagePasswords)
+		#expect(SignInSources.default.engineSuggestions.contains(.hidesManagePasswords))
 
 		let older = #"{"order":["saved","passkeys"],"enabled":["saved"],"typedLimit":3,"asksFirst":false}"#
 		let read = try JSONDecoder().decode(SignInSources.self, from: Data(older.utf8))
-		#expect(read.showsOpenPasswords && read.showsAnotherDevice && read.showsManagePasswords)
+		#expect(read.showsOpenPasswords && read.showsAnotherDevice && !read.showsManagePasswords)
 		#expect(read.typedLimit == .three)
 
 		var off = SignInSources.default
@@ -174,11 +175,34 @@ internal struct SignInSettingsTests {
 		#expect(TypedLimit.menu == [.none, .one, .two, .three, .four, .five, .all])
 		let codes = TypedLimit.menu.map { (BrowserSignInSuggestions.typedLimit($0).rawValue >> 9) & 0b111 }
 		#expect(codes == [1, 2, 5, 3, 6, 4, 0])
-		// All typed rows, and everything on, leave those bits clear.
+		// Everything on leaves the hide bits clear; the default's one typed row is its code.
 		let auto = SignInSources(.auto).engineSuggestions
 		#expect(!auto.contains(.hidesTyped))
 		#expect(!auto.contains(.hidesListed))
-		#expect((auto.rawValue >> 9) & 0b111 == 0)
+		#expect((auto.rawValue >> 9) & 0b111 == 2)
+		var all = SignInSources(.auto)
+		all.typedLimit = .all
+		#expect((all.engineSuggestions.rawValue >> 9) & 0b111 == 0)
+	}
+
+	/// Max's defaults (DEV-1487, 10 December): Typed Before, Passkeys, (Apple Passwords,) Saved in
+	/// Arx and From This Page, all on; one typed-before suggestion; the list doesn't ask first.
+	@Test
+	internal func theDefaultsAreMaxs() throws {
+		let sources: SignInSources = .default
+		#if APPLE_PASSWORDS_EXPERIMENT
+		#expect(sources.order == [.typed, .passkeys, .applePasswords, .saved, .listed])
+		#else
+		#expect(sources.order.filter(SignInSource.offered.contains) == [.typed, .passkeys, .saved, .listed])
+		#endif
+		#expect(sources.enabled == Set(SignInSource.offered))
+		#expect(sources.typedLimit == .one)
+		#expect(!sources.asksFirst)
+		#expect(sources.showsAnotherDevice && !sources.showsManagePasswords && sources.showsOpenPasswords)
+		#expect(PasskeySource.default == .alwaysAsk)
+		// Saved before the limit existed: the default's one.
+		let older = #"{"order":["saved"],"enabled":["saved"]}"#
+		#expect(try JSONDecoder().decode(SignInSources.self, from: Data(older.utf8)).typedLimit == .one)
 	}
 
 	/// Max (DEV-1487): the key, grouping and ask-first are regular; a normal build's route has them,
