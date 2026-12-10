@@ -787,8 +787,13 @@ internal struct AutofillSuggestionRow: View {
 		}
 	}
 
-	/// The icon column: 18 pt. Tests render larger ones for Max to compare.
+	/// The icon column: 24 pt for Max's icons (DEV-1487, chosen from renders at 18, 22 and 24; the
+	/// rows keep their height), 18 pt for the symbols elsewhere.
+	#if APPLE_PASSWORDS_EXPERIMENT
+	internal static var iconSize: CGFloat = 24
+	#else
 	internal static var iconSize: CGFloat = 18
+	#endif
 
 	@ViewBuilder
 	private var icon: some View {
