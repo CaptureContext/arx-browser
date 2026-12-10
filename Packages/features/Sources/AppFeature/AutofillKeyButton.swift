@@ -1,5 +1,3 @@
-// DEV-1487: compiled only in Apple Passwords experiment builds (`ARX_APW_EXPERIMENT=1`).
-#if APPLE_PASSWORDS_EXPERIMENT
 import AppKit
 import AppUI
 import BrowserCore
@@ -73,7 +71,7 @@ internal final class AutofillKeyButton {
 			guard shown?.tabID == tabID else { return }
 			let hiddenAt: ContinuousClock.Instant = .now
 			if Self.keepsKey(hiddenAt: hiddenAt, pressedAt: pressedAt) {
-				applePasswordsLog.notice("key: kept, the hide followed a press")
+				signInLog.notice("key: kept, the hide followed a press")
 				// Unless the field shows it again by then, it goes after all.
 				Task { @MainActor [weak self] in
 					try? await Task.sleep(for: Self.pressSettle)
@@ -158,7 +156,7 @@ internal final class AutofillKeyButton {
 
 		pressedAt = .now
 		let opened = client.openSignInList(shown.tabID, shown.request)
-		applePasswordsLog.notice("key: clicked, request \(shown.request, privacy: .public), list opened \(opened, privacy: .public), window key \(self.panel?.parent?.isKeyWindow ?? false, privacy: .public)")
+		signInLog.notice("key: clicked, request \(shown.request, privacy: .public), list opened \(opened, privacy: .public), window key \(self.panel?.parent?.isKeyWindow ?? false, privacy: .public)")
 		if !opened { hide() }
 	}
 
@@ -259,4 +257,3 @@ internal struct AutofillKeyButtonView: View {
 		.accessibilityHidden(true)
 	}
 }
-#endif

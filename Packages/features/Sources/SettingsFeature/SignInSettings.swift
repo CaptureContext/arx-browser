@@ -43,8 +43,17 @@ public struct SignInDefaultSources: Equatable, RawRepresentable, Sendable {
 	}
 
 	public var rawValue: String {
-		guard let sources, let data = try? JSONEncoder().encode(sources) else { return "" }
+		let encoder: JSONEncoder = .init()
+		encoder.outputFormatting = .sortedKeys
+		guard let sources, let data = try? encoder.encode(sources) else { return "" }
 		return String(decoding: data, as: UTF8.self)
+	}
+
+	/// By the sources, not the saved text: the standard library's `==` for raw-representable types
+	/// compares raw values, and JSON keeps neither its keys' nor a set's order, so the same sources
+	/// could read as a change.
+	public static func == (lhs: Self, rhs: Self) -> Bool {
+		lhs.sources == rhs.sources
 	}
 }
 
@@ -132,8 +141,8 @@ extension AutofillSource {
 		case .passkeys: String.localized(.appUI.settings.autofillSource.passkeys)
 		#if APPLE_PASSWORDS_EXPERIMENT
 		case .applePasswords: String.localized(.appUI.settings.autofillSource.applePasswords)
-		case .alwaysAsk: String.localized(.appUI.settings.autofillSource.alwaysAsk)
 		#endif
+		case .alwaysAsk: String.localized(.appUI.settings.autofillSource.alwaysAsk)
 		}
 	}
 }

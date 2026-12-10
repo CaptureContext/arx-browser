@@ -223,6 +223,7 @@ internal struct PasskeySheetTests {
 		@Shared(.signInDefaultSources) var defaults: SignInDefaultSources
 		#expect(defaults.sources == passkeysOnly)
 		#expect(autofill == .auto)
+		// Equal by its sources, whatever order JSON wrote the keys and the set in.
 		#expect(SignInDefaultSources(rawValue: defaults.rawValue) == defaults)
 		await store.finish()
 	}

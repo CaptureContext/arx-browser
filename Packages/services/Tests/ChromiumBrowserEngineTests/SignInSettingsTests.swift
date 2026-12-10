@@ -13,25 +13,20 @@ internal struct SignInSettingsTests {
 
 	@Test
 	internal func eachAutofillChoiceKeepsItsRows() {
-		#if APPLE_PASSWORDS_EXPERIMENT
-		// Experiment builds (DEV-1487): Auto puts saved passwords below Apple Passwords' rows, and
-		// Apple Passwords keeps every row of the engine's own out of sign-in fields.
-		// Both show Arx's key where iCloud Passwords owns the field.
+		// Grouping, ask-first and Arx's key are regular (Max, DEV-1487): every build. Auto puts saved
+		// passwords below the rows above them and shows Arx's key where iCloud Passwords owns the field.
 		#expect(AutofillSource.auto.engineSuggestions == [.passwords, .passkeys, .passwordsLast, .otherSourcesBelow, .keyButton])
-		#expect(AutofillSource.applePasswords.engineSuggestions == [.providerOnly])
 		// "Always ask" offers what Auto does, grouped by source.
 		#expect(AutofillSource.alwaysAsk.engineSuggestions == [.passwords, .passkeys, .sourcesFirst, .keyButton])
+		#if APPLE_PASSWORDS_EXPERIMENT
+		// Apple Passwords keeps every row of the engine's own out of sign-in fields.
+		#expect(AutofillSource.applePasswords.engineSuggestions == [.providerOnly])
 		#else
-		#expect(AutofillSource.auto.engineSuggestions == [.passwords, .passkeys])
-		#expect(AutofillSource.allCases == [.auto, .chromium, .iCloudPasswords, .passkeys])
+		#expect(AutofillSource.allCases == [.auto, .chromium, .iCloudPasswords, .passkeys, .alwaysAsk])
 		#endif
 		#expect(AutofillSource.chromium.engineSuggestions == [.passwords])
-		#if APPLE_PASSWORDS_EXPERIMENT
 		// Only Arx's key, where the extension owns the field.
 		#expect(AutofillSource.iCloudPasswords.engineSuggestions == [.keyButton])
-		#else
-		#expect(AutofillSource.iCloudPasswords.engineSuggestions == [])
-		#endif
 		#expect(AutofillSource.passkeys.engineSuggestions == [.passkeys])
 		#expect(AutofillSource.default == .auto)
 		#expect(PasskeySource.default == .alwaysAsk)
@@ -90,10 +85,10 @@ internal struct SignInSettingsTests {
 		#expect(SignInSources(.iCloudPasswords) == SignInSources(.auto))
 		#expect(SignInSources(.chromium).enabled == [.saved, .typed, .listed])
 		#expect(SignInSources(.passkeys).enabled == [.passkeys])
-		#if APPLE_PASSWORDS_EXPERIMENT
-		#expect(SignInSources(.applePasswords).enabled == [.applePasswords])
 		#expect(SignInSources(.alwaysAsk).asksFirst)
 		#expect(SignInSources(.alwaysAsk).enabled == everything)
+		#if APPLE_PASSWORDS_EXPERIMENT
+		#expect(SignInSources(.applePasswords).enabled == [.applePasswords])
 		#else
 		#expect(!everything.contains(.applePasswords))
 		#endif
@@ -134,7 +129,12 @@ internal struct SignInSettingsTests {
 	internal func theFooterRowsAreOnUnlessTurnedOff() throws {
 		#expect(SignInSources.default.showsOpenPasswords)
 		#expect(SignInSources.default.showsAnotherDevice)
+		#if APPLE_PASSWORDS_EXPERIMENT
 		#expect(!SignInSources.default.engineSuggestions.contains(.hidesOpenPasswords))
+		#else
+		// The row is the experiment's: other builds always leave it out.
+		#expect(SignInSources.default.engineSuggestions.contains(.hidesOpenPasswords))
+		#endif
 		#expect(!SignInSources.default.engineSuggestions.contains(.hidesAnotherDevice))
 
 		let older = #"{"order":["saved","passkeys"],"enabled":["saved"],"typedLimit":3,"asksFirst":false}"#
@@ -179,6 +179,32 @@ internal struct SignInSettingsTests {
 		#expect(!auto.contains(.hidesTyped))
 		#expect(!auto.contains(.hidesListed))
 		#expect((auto.rawValue >> 9) & 0b111 == 0)
+	}
+
+	/// Max (DEV-1487): the key, grouping and ask-first are regular; a normal build's route has them,
+	/// never Apple Passwords or the Open Passwords row, and no key where no source is on.
+	@Test
+	internal func theRouteCarriesTheKeyGroupingAndAskFirstInEveryBuild() {
+		let auto = SignInSources(.auto).engineSuggestions
+		#expect(auto.contains(.keyButton))
+		#expect(auto.contains(.otherSourcesBelow))
+		#expect(!auto.contains(.sourcesFirst))
+
+		var askFirst = SignInSources(.auto)
+		askFirst.asksFirst = true
+		#expect(askFirst.engineSuggestions.contains(.sourcesFirst))
+		#expect(askFirst.engineSuggestions.contains(.keyButton))
+
+		var nothing = SignInSources(.auto)
+		nothing.enabled = []
+		#expect(nothing.isEmpty)
+		#expect(!nothing.engineSuggestions.contains(.keyButton))
+
+		#if !APPLE_PASSWORDS_EXPERIMENT
+		#expect(!auto.contains(.providerOnly))
+		#expect(auto.contains(.hidesOpenPasswords))
+		#expect(!SignInSources(.auto).offeredOrder.contains(.applePasswords))
+		#endif
 	}
 
 	#if APPLE_PASSWORDS_EXPERIMENT

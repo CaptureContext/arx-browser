@@ -33,8 +33,40 @@ internal struct SettingsSignInSourcesPage: View {
 			passkeysSection
 			if let profile {
 				profileSection(profile)
+			} else {
+				perProfileFootnote
 			}
 		}
+	}
+
+	/// The default page has no profile's own rows: iCloud Passwords is switched on for each profile,
+	/// and each keeps its own saved passwords. The link opens Settings › Profiles.
+	private var perProfileFootnote: some View {
+		Text(Self.perProfileText)
+			.font(.callout)
+			.foregroundStyle(.secondary)
+			.fixedSize(horizontal: false, vertical: true)
+			// In line with the sections' headers (AppUI's SettingsGroupMetrics.inset).
+			.padding(.horizontal, 14)
+			.environment(\.openURL, OpenURLAction { url in
+				guard url == Self.profilesURL else { return .systemAction }
+
+				store.send(.ui(.categorySelected(.profiles)))
+				return .handled
+			})
+	}
+
+	/// The footnote's link, handled here; never opened outside Settings.
+	internal static let profilesURL: URL = URL(string: "arx-settings:profiles")!
+
+	/// The footnote with "Settings › Profiles" as a link.
+	internal static var perProfileText: AttributedString {
+		let link: String = String.localized(.appUI.settings.signInSources.profilesLink)
+		var text: AttributedString = AttributedString(String.localized(.appUI.settings.signInSources.perProfile(link)))
+		if let range = text.range(of: link) {
+			text[range].link = profilesURL
+		}
+		return text
 	}
 
 	// MARK: - Sections
@@ -94,7 +126,6 @@ internal struct SettingsSignInSourcesPage: View {
 				.fixedSize()
 				.disabled(!sources.isOn(.typed))
 			}
-			#if APPLE_PASSWORDS_EXPERIMENT
 			SettingsToggle(
 				String.localized(.appUI.settings.signInSources.asksFirst),
 				detail: String.localized(.appUI.settings.signInSources.asksFirstDetail),
@@ -103,7 +134,6 @@ internal struct SettingsSignInSourcesPage: View {
 					set: { isOn in change { $0.asksFirst = isOn } }
 				)
 			)
-			#endif
 		}
 	}
 
@@ -175,16 +205,17 @@ internal struct SettingsSignInSourcesPage: View {
 
 	/// The profile's own: Apple's iCloud Passwords, on or off as in the Extensions sheet, or the row to
 	/// get it (DEV-1489), and its saved passwords, as Data & Settings opens them (DEV-1487).
+	///
+	/// The section reads the profile's extensions, not the iCloud row: until they're read that row
+	/// draws nothing, and SwiftUI starts no task for a view that draws nothing, so the read never ran
+	/// and the switch never showed (Max, on a normal build).
 	private func profileSection(_ profile: Profile) -> some View {
 		SettingsSection {
-			Group {
-				if let iCloud = store.state.iCloudPasswords(profile.id) {
-					iCloudPasswordsToggle(iCloud, profile: profile)
-				} else {
-					SettingsICloudPasswordsRow(store: store, profile: profile)
-				}
+			if let iCloud = store.state.iCloudPasswords(profile.id) {
+				iCloudPasswordsToggle(iCloud, profile: profile)
+			} else {
+				SettingsICloudPasswordsRow(store: store, profile: profile)
 			}
-			.readsICloudPasswords(store: store, profileID: profile.id)
 			SettingsDrillDownRow(
 				String.localized(.appUI.settings.passwords),
 				symbol: ProfileDataRowSymbol.passwords.rawValue
@@ -192,17 +223,15 @@ internal struct SettingsSignInSourcesPage: View {
 				store.send(.profileData(.ui(.showSavedPasswords(profile.id))))
 			}
 		}
+		.readsICloudPasswords(store: store, profileID: profile.id)
 	}
 
 	/// What the switch says follows it at once: with the extension on, it fills sign-in fields.
 	private func iCloudPasswordsToggle(_ iCloud: BrowserExtension, profile: Profile) -> some View {
 		let isOn: Bool = iCloud.state == .enabled
+		// Arx's key opens its list beside the extension's, in every build (DEV-1487).
 		let detail: String = if isOn {
-			#if APPLE_PASSWORDS_EXPERIMENT
 			String.localized(.appUI.settings.signInSources.iCloudOnDetailKey)
-			#else
-			String.localized(.appUI.settings.signInSources.iCloudOnDetail)
-			#endif
 		} else {
 			String.localized(.appUI.settings.signInSources.iCloudOffDetail)
 		}
@@ -210,9 +239,18 @@ internal struct SettingsSignInSourcesPage: View {
 			get: { isOn },
 			set: { store.send(.ui(.iCloudPasswordsEnabled(profile.id, $0))) }
 		)
-		#if APPLE_PASSWORDS_EXPERIMENT
-		// Max's icon set: the Passwords app with an iCloud badge.
-		return HStack(spacing: 10) {
+		guard SignInIcon.isInUse else {
+			return AnyView(
+				SettingsToggle(
+					String.localized(.appUI.settings.autofillSource.iCloudPasswords),
+					detail: detail,
+					isOn: binding
+				)
+				.disabled(!iCloud.allows(isOn ? .disable : .enable))
+			)
+		}
+		// Max's icon set: the Passwords app with an iCloud badge, in the sources' icon column.
+		return AnyView(HStack(spacing: 10) {
 			SignInIconView(.passwordsICloud, size: Self.iconSize, fallback: "icloud")
 				.accessibilityHidden(true)
 			VStack(alignment: .leading, spacing: 2) {
@@ -231,15 +269,7 @@ internal struct SettingsSignInSourcesPage: View {
 				.labelsHidden()
 		}
 		.settingsGroupRow()
-		.disabled(!iCloud.allows(isOn ? .disable : .enable))
-		#else
-		return SettingsToggle(
-			String.localized(.appUI.settings.autofillSource.iCloudPasswords),
-			detail: detail,
-			isOn: binding
-		)
-		.disabled(!iCloud.allows(isOn ? .disable : .enable))
-		#endif
+		.disabled(!iCloud.allows(isOn ? .disable : .enable)))
 	}
 
 	/// Where the page's profile's passkey requests go, or the default's.
@@ -250,23 +280,17 @@ internal struct SettingsSignInSourcesPage: View {
 	/// The sources' icon column.
 	private static let iconSize: CGFloat = 20
 
-	/// Max's icon set in experiment builds (DEV-1487); the symbol otherwise, and for a source his set
-	/// has no icon for.
+	/// Max's icon set (DEV-1487); the symbol where the set is off, and for a source his set has no
+	/// icon for.
 	@ViewBuilder
 	private func sourceIcon(_ source: SignInSource) -> some View {
-		#if APPLE_PASSWORDS_EXPERIMENT
-		if let icon = source.icon(passkeys: passkeys) {
+		if SignInIcon.isInUse, let icon = source.icon(passkeys: passkeys) {
 			SignInIconView(icon, size: Self.iconSize, fallback: source.symbol)
 		} else {
 			Image(systemName: source.symbol)
 				.foregroundStyle(.secondary)
 				.frame(width: Self.iconSize)
 		}
-		#else
-		Image(systemName: source.symbol)
-			.foregroundStyle(.secondary)
-			.frame(width: Self.iconSize)
-		#endif
 	}
 
 	// MARK: - Rows

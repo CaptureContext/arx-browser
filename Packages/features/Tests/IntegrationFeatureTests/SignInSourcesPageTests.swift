@@ -44,7 +44,6 @@ internal struct SignInSourcesPageTests {
 		#expect(SettingsCategory.available.first == .arx)
 	}
 
-	#if APPLE_PASSWORDS_EXPERIMENT
 	/// Max (DEV-1487): Arx's icon means Chromium's own store. Passkeys go to Apple Passwords unless the
 	/// profile's passkey requests go to Chromium.
 	@Test
@@ -57,5 +56,17 @@ internal struct SignInSourcesPageTests {
 		#expect(SignInSource.typed.icon(passkeys: .alwaysAsk) == .arxUsed)
 		#expect(SignInSource.listed.icon(passkeys: .alwaysAsk) == nil)
 	}
-	#endif
+
+	/// The default page ends with a footnote (DEV-1487): iCloud Passwords and saved passwords are
+	/// each profile's, with "Settings › Profiles" a link to the profile list.
+	@Test
+	internal func theDefaultPagePointsAtProfilesWithALink() {
+		let text: AttributedString = SettingsSignInSourcesPage.perProfileText
+		let link: String = String.localized(.appUI.settings.signInSources.profilesLink)
+		let linked: [String] = text.runs.compactMap { run in
+			run.link == SettingsSignInSourcesPage.profilesURL ? String(text[run.range].characters) : nil
+		}
+		#expect(linked == [link])
+		#expect(String(text.characters).contains(String.localized(.appUI.settings.autofillSource.iCloudPasswords)))
+	}
 }

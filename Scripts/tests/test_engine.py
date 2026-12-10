@@ -223,6 +223,16 @@ class EngineOverlayTests(unittest.TestCase):
         self.assertIn("Embedder::Self().PageFocused(page_);", native)
         self.assertIn("void OnWebContentsFocused(content::RenderWidgetHost*) override;", native)
 
+    def test_the_key_opens_no_empty_list(self):
+        # DEV-1487: with nothing for the field (normal builds have no Open Passwords row), a press
+        # on the key opens no list, which would take the field's keys while showing nothing.
+        native = (PACKAGE / "Native/autofill_bridge.mm").read_text()
+        self.assertEqual(native.count("if (Rows(session).empty()) return NothingToOffer(page, request);"), 2)
+        helper = native[native.index("  bool NothingToOffer("):]
+        helper = helper[:helper.index("\n  }\n")]
+        self.assertIn("sessions.erase(page);", helper)
+        self.assertIn('KeyNotOpened(page, request, "nothingToOffer");', helper)
+
     def test_the_keys_list_asks_which_source_first_as_a_fields_does(self):
         # DEV-1487, Max: with an extension owning the field, Arx's key opened its list with the
         # passkeys and Apple Passwords inline even when the profile asks which source first. The

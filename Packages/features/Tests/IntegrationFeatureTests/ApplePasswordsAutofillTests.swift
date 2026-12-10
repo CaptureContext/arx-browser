@@ -64,7 +64,7 @@ internal struct ApplePasswordsAutofillTests {
 		source: AutofillSource,
 		paired: Bool,
 		engine: Engine
-	) -> (ApplePasswordsAutofill, BrowserCore.Tab.ID) {
+	) -> (SignInProvider, BrowserCore.Tab.ID) {
 		let organization = IntegrationFeatureTests().fixture()
 		let tab = organization.tabs[0]
 		let store = Store(initialState: AppFeature.State(main: .init(organization: organization, spaceID: organization.spaces[0].id))) {
@@ -76,7 +76,7 @@ internal struct ApplePasswordsAutofillTests {
 		let provider = withDependencies {
 			$0.passwordsHelper = Self.helper(paired: paired)
 		} operation: {
-			ApplePasswordsAutofill(store: store, client: engine.client(), window: { _ in nil })
+			SignInProvider(store: store, client: engine.client(), window: { _ in nil })
 		}
 		provider.start()
 		return (provider, tab.id)

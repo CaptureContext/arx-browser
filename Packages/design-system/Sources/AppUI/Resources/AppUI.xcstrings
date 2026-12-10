@@ -232745,6 +232745,128 @@
         }
       }
     },
+    "settings.signInSources.perProfile": {
+      "comment": "Settings › General › Autofill › Passwords and Passkeys, the default for profiles (DEV-1487): a footnote at the end of the page. %@ is the link “Settings › Profiles” (settings.signInSources.profilesLink).",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud-Passwörter wird für jedes Profil eingeschaltet, und jedes Profil hat eigene gesicherte Passwörter, beides unter %@."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud Passwords is turned on for each profile, and each profile keeps its own saved passwords, both in %@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contraseñas de iCloud se activa en cada perfil, y cada perfil guarda sus propias contraseñas, ambas cosas en %@."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mots de passe iCloud s’active pour chaque profil, et chaque profil conserve ses propres mots de passe enregistrés, les deux dans %@."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloudパスワードはプロファイルごとにオンにし、保存したパスワードもプロファイルごとに別々です。どちらも%@にあります。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hasła w iCloud włącza się dla każdego profilu, a każdy profil ma własne zachowane hasła; jedno i drugie znajdziesz w %@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пароли iCloud включаются для каждого профиля, и у каждого профиля свои сохраненные пароли — и то и другое в %@."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Паролі iCloud вмикаються для кожного профілю, і кожен профіль має власні збережені паролі — і те, і те в %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud 密码需为每个用户场景分别开启，每个用户场景也各自保存密码，两者都在%@中。"
+          }
+        }
+      }
+    },
+    "settings.signInSources.profilesLink": {
+      "comment": "Settings › General › Autofill › Passwords and Passkeys, the default for profiles (DEV-1487): the link in the footnote that opens Settings › Profiles.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Einstellungen“ > „Profile“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings › Profiles"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustes > Perfiles"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réglages > Profils"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「設定」>「プロファイル」"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ustawienia > Profile"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Настройки» > «Профили»"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Параметри» > «Профілі»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“设置”>“用户场景”"
+          }
+        }
+      }
+    },
     "settings.signInSources.listEnd": {
       "comment": "Settings › Passwords and Passkeys page (DEV-1487): the section of switches for the rows at the end of a sign-in field's suggestion list.",
       "extractionState": "manual",
@@ -232924,67 +233046,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "使用手机、平板电脑或安全密钥上的通行密钥登录的一行。"
-          }
-        }
-      }
-    },
-    "settings.signInSources.iCloudOnDetail": {
-      "comment": "Settings › Passwords and Passkeys page (DEV-1487): under the switch for Apple's iCloud Passwords extension while it's on. iCloud Passwords as Apple names the extension in the language.",
-      "extractionState": "manual",
-      "generatesSymbol": false,
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Erweiterung füllt Anmeldefelder in diesem Profil aus; die eigene Liste von Arx hält sich heraus."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The extension fills sign-in fields in this profile; Arx’s own list stays out of its way."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "La extensión rellena los campos de inicio de sesión de este perfil; la lista propia de Arx no se interpone."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "L’extension remplit les champs de connexion de ce profil ; la liste d’Arx ne la gêne pas."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このプロファイルのサインインフィールドには機能拡張が入力し、Arx独自のリストは表示されません。"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rozszerzenie wypełnia pola logowania w tym profilu; własna lista Arx mu nie przeszkadza."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Расширение заполняет поля входа в этом профиле; собственный список Arx ему не мешает."
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Розширення заповнює поля входу в цьому профілі; власний список Arx йому не заважає."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "该扩展会填充此用户场景中的登录栏；Arx 自己的列表不会妨碍它。"
           }
         }
       }

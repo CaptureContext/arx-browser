@@ -5,6 +5,11 @@ import SwiftUI
 /// "Icons"): an app's icon, the Passwords app's or Arx's, with an optional badge at its bottom
 /// trailing corner naming what the row is.
 public enum SignInIcon: CaseIterable, Equatable, Hashable, Sendable {
+	/// Whether Arx draws this set (DEV-1487): the autofill list's store-leading and type-trailing
+	/// icons and the sign-in settings' badged ones. On in every build (Max: the set isn't part of the
+	/// Apple Passwords experiment); false brings back the symbols everywhere, the one switch for it.
+	public static let isInUse: Bool = true
+
 	case passwords
 	case passwordsPassword
 	case passwordsICloud

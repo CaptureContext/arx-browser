@@ -68,13 +68,9 @@ internal final class ApplePasswordsAutofill {
 	private let store: StoreOf<AppFeature>
 	private let client: BrowserEngineClient
 	private let window: @MainActor (BrowserCore.Tab.ID) -> NSWindow?
-	private var task: Task<Void, Never>?
 	private var answering: [BrowserCore.Tab.ID: Task<Void, Never>] = [:]
 	private var asked: [BrowserCore.Tab.ID: Asked] = [:]
 	private var names: (site: String, logins: [PasswordsHelperLogin], until: ContinuousClock.Instant)?
-
-	/// Arx's key at a field an extension owns comes and goes (DEV-1487); the autofill list shows it.
-	internal var key: @MainActor (BrowserCore.Tab.ID, _ request: UInt64, _ field: CGRect?, _ isRightToLeft: Bool) -> Void = { _, _, _, _ in }
 
 	/// The account picked in each tab, by name and site only, until its password step or two minutes.
 	private var picked: [BrowserCore.Tab.ID: (login: PasswordsHelperLogin, until: ContinuousClock.Instant)] = [:]
@@ -89,28 +85,16 @@ internal final class ApplePasswordsAutofill {
 		self.window = window
 	}
 
-	internal func start() {
-		guard task == nil else { return }
-
-		let events = client.signInEvents()
-		task = Task { @MainActor [weak self] in
-			for await event in events {
-				guard !Task.isCancelled else { break }
-				self?.receive(event)
-			}
-		}
-	}
-
 	internal func stop() {
-		task?.cancel()
-		task = nil
 		for answer in answering.values { answer.cancel() }
 		answering = [:]
 		asked = [:]
 		picked = [:]
 	}
 
-	private func receive(_ event: BrowserSignInEvent) {
+	/// The engine's asks, picks and password steps, from ``SignInProvider``, which subscribes for
+	/// both kinds of build and handles Arx's key itself.
+	internal func receive(_ event: BrowserSignInEvent) {
 		switch event {
 		case let .ask(tabID, request, site, field, typed):
 			applePasswordsLog.notice("ask: \(field == .password ? "password" : "username", privacy: .public) field, typed \(!(typed ?? "").isEmpty, privacy: .public)")
@@ -142,15 +126,9 @@ internal final class ApplePasswordsAutofill {
 				await self?.fill(pick.login, tabID: tabID, request: request, site: site, passwordOnly: true)
 			}
 
-		case let .key(tabID, request, field, rtl, reason):
-			applePasswordsLog.notice("key: \(field == nil ? "hidden" : "shown", privacy: .public) (\(reason ?? "-", privacy: .public)), request \(request, privacy: .public)")
-			key(tabID, request, field, rtl)
-
-		case let .keyClicked(_, request, reason):
-			applePasswordsLog.notice("key: click found \(reason, privacy: .public), request \(request, privacy: .public)")
-
-		case let .refreshed(_, request, reason):
-			applePasswordsLog.notice("refresh: \(reason, privacy: .public), request \(request, privacy: .public)")
+		case .key, .keyClicked, .refreshed:
+			// SignInProvider's.
+			break
 
 		case let .picked(tabID, request, row):
 			guard let asked = asked[tabID], asked.request == request, let choice = asked.choices[row] else {

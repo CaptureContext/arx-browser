@@ -1,4 +1,3 @@
-#if APPLE_PASSWORDS_EXPERIMENT
 @testable import AppFeature
 import AppKit
 import BrowserCore
@@ -86,4 +85,3 @@ internal struct AutofillKeyButtonTests {
 		#expect(below.maxY <= field.minY)
 	}
 }
-#endif

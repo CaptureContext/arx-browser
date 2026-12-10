@@ -104,7 +104,6 @@ internal struct AutofillSuggestionRowTests {
 		#expect(!account.isHeader)
 	}
 
-	#if APPLE_PASSWORDS_EXPERIMENT
 	/// Max's icons (DEV-1487): Arx's saved passwords and their source take Chromium's mark, since
 	/// key.fill is Arx's key; Apple Passwords accounts a shield key; the row to pair the Passwords
 	/// app's icon.
@@ -114,13 +113,14 @@ internal struct AutofillSuggestionRowTests {
 		#expect(saved.picture == .chromium)
 		let savedSource = AutofillRowContent(.init(id: 65_538, kind: .source(.saved, count: 2), title: ""), grouped: true)
 		#expect(savedSource.picture == .chromium)
+		#if APPLE_PASSWORDS_EXPERIMENT
 		let account = AutofillRowContent(.init(id: 2, kind: .applePassword, title: "kim@example.com", subtitle: "Apple Passwords"))
 		#expect(account.symbol == "key.shield.fill")
 		#expect(account.picture == nil)
 		let pair = AutofillRowContent(.init(id: 3, kind: .applePassword, title: String.localized(.appUI.autofill.applePasswordsPair)))
 		#expect(pair.picture == .passwordsApp)
+		#endif
 	}
-	#endif
 
 	/// Inside a source its name is pinned over the rows, which scroll under it (Max, DEV-1487); a
 	/// list without one scrolls all its rows.
@@ -206,7 +206,6 @@ internal struct AutofillSuggestionRowTests {
 		// Source rows say so on their own.
 		#expect(AutofillSuggestionList.isGrouped([.init(id: 65_538, kind: .source(.saved, count: 2), title: "")]))
 
-		#if APPLE_PASSWORDS_EXPERIMENT
 		let askFirst: BrowserAutofillSuggestions = .init(
 			tabID: .init(rawValue: UUID()),
 			session: 1,
@@ -227,7 +226,6 @@ internal struct AutofillSuggestionRowTests {
 		flat.isGrouped = false
 		flat.staysBelow = false
 		#expect(AutofillDropdown.shape(flat) == "field list flat")
-		#endif
 	}
 
 	/// Outside a grouped sign-in list, Manage keeps the engine's title, its gear and its short row.
@@ -242,7 +240,6 @@ internal struct AutofillSuggestionRowTests {
 		#expect(!manage.isTall)
 	}
 
-	#if APPLE_PASSWORDS_EXPERIMENT
 	/// Max's rule for the list (DEV-1487): the leading icon is the row's store, a trailing glyph its
 	/// type. A passkey's store comes from the engine's record of it, not its kind.
 	@Test
@@ -312,5 +309,4 @@ internal struct AutofillSuggestionRowTests {
 			#expect(NSImage(systemSymbolName: badge.symbol, accessibilityDescription: nil) != nil, "\(badge.symbol)")
 		}
 	}
-	#endif
 }

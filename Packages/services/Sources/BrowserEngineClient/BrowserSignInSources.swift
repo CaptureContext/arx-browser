@@ -35,33 +35,27 @@ public enum AutofillSource: String, CaseIterable, Codable, Equatable, Sendable {
 	/// sign-in field: no saved passwords, no passkeys, no text typed before (which it still
 	/// records). Picking the pairing row pairs Arx with the helper.
 	case applePasswords
-
-	/// Every source, asked each time (DEV-1487, experiment builds only): a sign-in field's list
-	/// opens on where its suggestions come from (Apple Passwords, passkeys, saved in Arx, typed
-	/// before), one row each, and choosing one shows its suggestions. Nothing fills until one of
-	/// those is chosen. Not paired, Apple Passwords opens to the row to pair.
-	case alwaysAsk
 	#endif
+
+	/// Every source, asked each time (DEV-1487): a sign-in field's list opens on where its
+	/// suggestions come from (passkeys, saved in Arx, typed before; Apple Passwords in experiment
+	/// builds), one row each, and choosing one shows its suggestions. Nothing fills until one of
+	/// those is chosen.
+	case alwaysAsk
 
 	public static let `default`: Self = .auto
 
 	/// The rows the engine's list keeps in a sign-in field.
 	public var engineSuggestions: BrowserSignInSuggestions {
 		switch self {
-		#if APPLE_PASSWORDS_EXPERIMENT
 		case .auto: [.passwords, .passkeys, .passwordsLast, .otherSourcesBelow, .keyButton]
-		case .applePasswords: [.providerOnly]
-		case .alwaysAsk: [.passwords, .passkeys, .sourcesFirst, .keyButton]
-		#else
-		case .auto: [.passwords, .passkeys]
-		#endif
-		case .chromium: [.passwords]
 		#if APPLE_PASSWORDS_EXPERIMENT
+		case .applePasswords: [.providerOnly]
+		#endif
+		case .alwaysAsk: [.passwords, .passkeys, .sourcesFirst, .keyButton]
+		case .chromium: [.passwords]
 		// Nothing of Arx's shows by itself; Arx's key at the field opens Auto's list (DEV-1487).
 		case .iCloudPasswords: [.keyButton]
-		#else
-		case .iCloudPasswords: []
-		#endif
 		case .passkeys: [.passkeys]
 		}
 	}
@@ -228,9 +222,9 @@ public struct SignInSources: Codable, Equatable, Sendable {
 		#if APPLE_PASSWORDS_EXPERIMENT
 		case .applePasswords:
 			self.init(enabled: [.applePasswords])
+		#endif
 		case .alwaysAsk:
 			self.init(enabled: everything, asksFirst: true)
-		#endif
 		}
 	}
 
@@ -267,7 +261,8 @@ public struct SignInSources: Codable, Equatable, Sendable {
 		if isOn(.passkeys) { suggestions.insert(.passkeys) }
 		if !isOn(.typed) { suggestions.insert(.hidesTyped) }
 		if !isOn(.listed) { suggestions.insert(.hidesListed) }
-		#if APPLE_PASSWORDS_EXPERIMENT
+		// Grouping, ask-first and Arx's key are regular features (Max, DEV-1487); only the Apple
+		// Passwords source and its Open Passwords row are the experiment's.
 		let own: Set<SignInSource> = Set(SignInSource.offered.filter(isOn))
 		if own == [.applePasswords] { suggestions.insert(.providerOnly) }
 		if asksFirst {
@@ -281,8 +276,12 @@ public struct SignInSources: Codable, Equatable, Sendable {
 			suggestions.insert(.passwordsLast)
 		}
 		if !own.isEmpty { suggestions.insert(.keyButton) }
-		#endif
+		#if APPLE_PASSWORDS_EXPERIMENT
 		if !showsOpenPasswords { suggestions.insert(.hidesOpenPasswords) }
+		#else
+		// The Passwords app row is the experiment's.
+		suggestions.insert(.hidesOpenPasswords)
+		#endif
 		if !showsAnotherDevice { suggestions.insert(.hidesAnotherDevice) }
 		suggestions.formUnion(.typedLimit(typedLimit))
 		suggestions.formUnion(.order(offeredOrder))
