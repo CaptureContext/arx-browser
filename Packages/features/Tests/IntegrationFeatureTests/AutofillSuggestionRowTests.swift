@@ -1,4 +1,5 @@
 @testable import AppFeature
+import AppKit
 import AppUI
 import BrowserEngineClient
 import CoreGraphics
@@ -198,4 +199,52 @@ internal struct AutofillSuggestionRowTests {
 		#expect(manage.symbol == "gearshape")
 		#expect(!manage.isTall)
 	}
+
+	#if APPLE_PASSWORDS_EXPERIMENT
+	/// Max's icon set (DEV-1487, Figma "Icons"): each row kind's icon, and a badge on each named one.
+	@Test
+	internal func eachRowKindHasMaxsIcon() {
+		func icon(_ kind: BrowserAutofillItem.Kind, pairing: Bool = false) -> SignInIcon? {
+			AutofillRowContent.icon(for: .init(id: 1, kind: kind, title: "kim"), pairing: pairing)
+		}
+		#expect(icon(.source(.applePasswords, count: 24)) == .passwords)
+		#expect(icon(.source(.saved, count: 2)) == .arx)
+		#expect(icon(.source(.passkeys, count: 2)) == .arxPasskey)
+		#expect(icon(.source(.typed, count: 2)) == .arxUsed)
+		#expect(icon(.source(.listed, count: 2)) == nil)
+		#expect(icon(.back(.applePasswords)) == .passwords)
+		#expect(icon(.applePassword) == .passwordsPassword)
+		#expect(icon(.applePassword, pairing: true) == .passwords)
+		#expect(icon(.password) == .arxPassword)
+		#expect(icon(.passkey) == .arxPasskey)
+		#expect(icon(.text) == .arxUsed)
+		#expect(icon(.openPasswords) == .passwords)
+		#expect(icon(.manage(.passwords)) == .arxSettings)
+		#expect(icon(.manage(.passwordsApp)) == .passwords)
+		#expect(icon(.passkeyFromAnotherDevice) == .arxOtherDevice)
+		// Not in his set: today's symbols.
+		for kind: BrowserAutofillItem.Kind in [.address, .card, .listed, .undo, .manage(.addresses), .manage(.cards)] {
+			#expect(icon(kind) == nil)
+		}
+		// His frames' names: the base, then the badge.
+		#expect(SignInIcon.passwords.badge == nil)
+		#expect(SignInIcon.arx.badge == nil)
+		#expect(SignInIcon.passwordsPassword.badge == .password)
+		#expect(SignInIcon.passwordsICloud.badge == .iCloud)
+		#expect(SignInIcon.passwordsPasskey.badge == .passkey)
+		#expect(SignInIcon.passwordsUsed.badge == .used)
+		#expect(SignInIcon.arxSettings.badge == .settings)
+		#expect(SignInIcon.arxPassword.badge == .password)
+		#expect(SignInIcon.arxPasskey.badge == .passkey)
+		#expect(SignInIcon.arxUsed.badge == .used)
+		#expect(SignInIcon.arxOtherDevice.badge == .otherDevice)
+		#expect(SignInIcon.allCases.filter { $0.base == .passwordsApp }.count == 5)
+		// "Password" carries the fingerprint, "Passkey" the key.
+		#expect(SignInIconBadge.password.symbol == "touchid")
+		#expect(SignInIconBadge.passkey.symbol == "key.fill")
+		for badge in SignInIconBadge.allCases {
+			#expect(NSImage(systemSymbolName: badge.symbol, accessibilityDescription: nil) != nil, "\(badge.symbol)")
+		}
+	}
+	#endif
 }

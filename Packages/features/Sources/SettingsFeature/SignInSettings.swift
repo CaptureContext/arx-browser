@@ -79,6 +79,18 @@ extension SignInSource {
 		}
 	}
 
+	/// Max's icon for the source (DEV-1487, Figma "Icons"), as the autofill list's grouped rows draw
+	/// it: the page's own list has none in his set.
+	public var icon: SignInIcon? {
+		switch self {
+		case .applePasswords: .passwords
+		case .saved: .arx
+		case .passkeys: .arxPasskey
+		case .typed: .arxUsed
+		case .listed: nil
+		}
+	}
+
 	/// The source's symbol in Settings, as the autofill list draws it.
 	public var symbol: String {
 		switch self {

@@ -564,6 +564,10 @@ internal struct AutofillRowContent: Equatable {
 	internal var symbol: String
 	internal var picture: Picture?
 
+	/// Max's icon set (DEV-1487, Figma "Icons"), in experiment builds: an app's icon with a badge.
+	/// Nil keeps `picture` or `symbol`.
+	internal var icon: SignInIcon?
+
 	/// A single line in a full 40 pt row: the action rows of a grouped sign-in list (DEV-1487).
 	internal var isTall: Bool = false
 	internal var title: String
@@ -628,6 +632,26 @@ internal struct AutofillRowContent: Equatable {
 			break
 		}
 		isTall = grouped && item.isAction
+		#if APPLE_PASSWORDS_EXPERIMENT
+		icon = Self.icon(for: item, pairing: item.title == String.localized(.appUI.autofill.applePasswordsPair))
+		#endif
+	}
+
+	/// Max's icon for each row kind (DEV-1487, Figma "Icons"); nil where his set has none, which
+	/// keeps today's symbol. `pairing` for Arx's own row to pair with the Passwords app.
+	internal static func icon(for item: BrowserAutofillItem, pairing: Bool = false) -> SignInIcon? {
+		switch item.kind {
+		case let .source(source, _), let .back(source): source.icon
+		case .applePassword: pairing ? .passwords : .passwordsPassword
+		case .password: .arxPassword
+		case .passkey: .arxPasskey
+		case .text: .arxUsed
+		case .openPasswords: .passwords
+		case .manage(.passwords): .arxSettings
+		case .manage(.passwordsApp): .passwords
+		case .passkeyFromAnotherDevice: .arxOtherDevice
+		case .manage, .address, .card, .listed, .undo: nil
+		}
 	}
 }
 
@@ -639,6 +663,17 @@ extension BrowserAutofillSource {
 		case .saved: String.localized(.appUI.autofill.sourceSaved)
 		case .typed: String.localized(.appUI.autofill.sourceTyped)
 		case .listed: String.localized(.appUI.autofill.sourceListed)
+		}
+	}
+
+	/// Max's icon for the source (DEV-1487): the page's own list has none in his set.
+	internal var icon: SignInIcon? {
+		switch self {
+		case .applePasswords: .passwords
+		case .saved: .arx
+		case .passkeys: .arxPasskey
+		case .typed: .arxUsed
+		case .listed: nil
 		}
 	}
 
@@ -683,8 +718,20 @@ internal struct AutofillSuggestionRow: View {
 		}
 	}
 
+	/// The icon column: 18 pt.
+	internal static let iconSize: CGFloat = 18
+
 	@ViewBuilder
 	private var icon: some View {
+		if let icon = content.icon {
+			SignInIconView(icon, size: Self.iconSize, fallback: content.symbol)
+		} else {
+			legacyIcon
+		}
+	}
+
+	@ViewBuilder
+	private var legacyIcon: some View {
 		switch content.picture {
 		case .chromium:
 			// Chromium's mark alone, no tile behind it, tinted as the other rows' symbols (Max).

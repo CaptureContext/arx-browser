@@ -181,15 +181,62 @@ internal struct SettingsSignInSourcesPage: View {
 		} else {
 			String.localized(.appUI.settings.signInSources.iCloudOffDetail)
 		}
+		let binding: Binding<Bool> = Binding(
+			get: { isOn },
+			set: { store.send(.ui(.iCloudPasswordsEnabled(profile.id, $0))) }
+		)
+		#if APPLE_PASSWORDS_EXPERIMENT
+		// Max's icon set: the Passwords app with an iCloud badge.
+		return HStack(spacing: 10) {
+			SignInIconView(.passwordsICloud, size: Self.iconSize, fallback: "icloud")
+				.accessibilityHidden(true)
+			VStack(alignment: .leading, spacing: 2) {
+				Text(String.localized(.appUI.settings.autofillSource.iCloudPasswords))
+				Text(detail)
+					// As SettingsRow's detail.
+					.font(.system(size: 11))
+					.foregroundStyle(.secondary)
+					.fixedSize(horizontal: false, vertical: true)
+			}
+			Spacer(minLength: 16)
+			Toggle(String.localized(.appUI.settings.autofillSource.iCloudPasswords), isOn: binding)
+				.toggleStyle(.switch)
+				// As SettingsToggle's.
+				.controlSize(.small)
+				.labelsHidden()
+		}
+		.settingsGroupRow()
+		.disabled(!iCloud.allows(isOn ? .disable : .enable))
+		#else
 		return SettingsToggle(
 			String.localized(.appUI.settings.autofillSource.iCloudPasswords),
 			detail: detail,
-			isOn: Binding(
-				get: { isOn },
-				set: { store.send(.ui(.iCloudPasswordsEnabled(profile.id, $0))) }
-			)
+			isOn: binding
 		)
 		.disabled(!iCloud.allows(isOn ? .disable : .enable))
+		#endif
+	}
+
+	/// The sources' icon column.
+	private static let iconSize: CGFloat = 20
+
+	/// Max's icon set in experiment builds (DEV-1487); the symbol otherwise, and for a source his set
+	/// has no icon for.
+	@ViewBuilder
+	private func sourceIcon(_ source: SignInSource) -> some View {
+		#if APPLE_PASSWORDS_EXPERIMENT
+		if let icon = source.icon {
+			SignInIconView(icon, size: Self.iconSize, fallback: source.symbol)
+		} else {
+			Image(systemName: source.symbol)
+				.foregroundStyle(.secondary)
+				.frame(width: Self.iconSize)
+		}
+		#else
+		Image(systemName: source.symbol)
+			.foregroundStyle(.secondary)
+			.frame(width: Self.iconSize)
+		#endif
 	}
 
 	// MARK: - Rows
@@ -203,9 +250,7 @@ internal struct SettingsSignInSourcesPage: View {
 				.frame(width: 16)
 				.help(String.localized(.appUI.settings.signInSources.reorder))
 				.accessibilityHidden(true)
-			Image(systemName: source.symbol)
-				.foregroundStyle(.secondary)
-				.frame(width: 20)
+			sourceIcon(source)
 				.accessibilityHidden(true)
 			Text(source.title)
 			Spacer(minLength: 16)
