@@ -147,10 +147,16 @@ public final class BrowserPageAreaMotion {
 	/// The page card's centre, from the window content's top-left, which the page area scales about.
 	public var centre: CGPoint
 
+	/// Where the pages are drawn while they move, from the window content's top-left: the page
+	/// card and its margin, which the sidebar beside it covers (DEV-1508). A Peek following its
+	/// page is clipped there too, so it goes under the sidebar with its page instead of over it.
+	public var clip: CGRect?
+
 	public init() {
 		self.isMoving = false
 		self.outgoing = .resting
 		self.centre = .zero
+		self.clip = nil
 	}
 }
 
@@ -175,9 +181,18 @@ extension View {
 	}
 
 	/// Moves with the page area the window showed while it moves between spaces (DEV-1433), as a
-	/// Peek over its tab does. Only this reads the motion, so a frame renders nothing else.
-	public func followsPageAreaMotion() -> some View {
-		modifier(PageAreaMotionFollowing())
+	/// Peek over its tab does, clipped where the pages are (DEV-1508). Only this reads the motion,
+	/// so a frame renders nothing else.
+	///
+	/// - Parameters:
+	///   - isFollowing: Whether this view belonged to the page area as it set out. A Peek that comes
+	///     back with the page area coming in isn't moved by the one that left (DEV-1508).
+	///   - origin: This view's top-left in the window content, where `clip` is measured from.
+	public func followsPageAreaMotion(
+		isFollowing: Bool = true,
+		origin: CGPoint = .zero
+	) -> some View {
+		modifier(PageAreaMotionFollowing(isFollowing: isFollowing, origin: origin))
 	}
 }
 
@@ -217,23 +232,47 @@ private struct FreeingShape: Shape {
 }
 
 private struct PageAreaMotionFollowing: ViewModifier {
+	let isFollowing: Bool
+	let origin: CGPoint
+
 	@Environment(\.browserPageAreaMotion)
 	private var motion
 
 	func body(content: Content) -> some View {
 		// Kept where the landing left it until the transition ends: by then a Peek of the space
-		// left is parked with it, and doesn't come back over the page coming in.
-		let card: SpaceTransitionCard = motion?.outgoing ?? .resting
-		let centre: CGPoint = motion?.centre ?? .zero
+		// left is parked with it. One that comes back with the page area coming in isn't moved by
+		// it: it rests in its place (DEV-1508).
+		let card: SpaceTransitionCard = isFollowing ? motion?.outgoing ?? .resting : .resting
+		let centre: CGPoint = CGPoint(x: (motion?.centre.x ?? 0) - origin.x, y: (motion?.centre.y ?? 0) - origin.y)
+
+		// Clipped where the pages are while they move, in place, not moved with the content: the
+		// pages go under the sidebar at the page card's margin, and so does what follows them.
+		let clip: CGRect? = motion?.isMoving == true ? motion?.clip.map { $0.offsetBy(dx: -origin.x, dy: -origin.y) } : nil
 
 		// About the page card's centre: scaled about the top-left corner, then moved so the centre
-		// stays, plus the card's own move.
+		// stays, plus the card's own move. Never animated: it follows the pages frame by frame.
 		content
 			.scaleEffect(card.scale, anchor: .topLeading)
 			.offset(
 				x: centre.x * (1 - card.scale) + card.translation,
 				y: centre.y * (1 - card.scale)
 			)
+			.animation(nil, value: card)
+			.clipShape(PageAreaFollowingClip(rect: clip))
+	}
+}
+
+/// The pages' place while they move, or, at rest, a rounded rectangle far past the bounds: a
+/// rounded path either way, so the clip never changes kind and moves no page view between layers
+/// (as `FreeingShape`).
+private struct PageAreaFollowingClip: Shape {
+	let rect: CGRect?
+
+	func path(in bounds: CGRect) -> Path {
+		guard let rect else {
+			return Path(roundedRect: bounds.insetBy(dx: -100_000, dy: -100_000), cornerRadius: 1, style: .continuous)
+		}
+		return Path(roundedRect: rect, cornerRadius: 1, style: .continuous)
 	}
 }
 

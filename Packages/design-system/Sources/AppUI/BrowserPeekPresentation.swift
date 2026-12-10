@@ -191,8 +191,16 @@ private struct BrowserPeekRecedeAmount: ViewModifier {
 
 public enum BrowserPeekMotion {
 	public static let open: Animation = .spring(duration: 0.34, bounce: 0.1)
-	public static let close: Animation = .spring(duration: 0.26, bounce: 0)
+
+	/// How long a Peek's card takes to close, and its spring.
+	public static let closeDuration: TimeInterval = 0.26
+	public static let close: Animation = .spring(duration: closeDuration, bounce: 0)
 	public static let fade: Animation = .easeOut(duration: 0.15)
+
+	/// How long a closing Peek's card stays up, with its page, before its tab is freed (DEV-1509):
+	/// its close, settled. The card's spring has reached 1% of its way by `closeDuration`, and is
+	/// out of sight; this leaves a couple of frames more.
+	public static let dismissalHold: Duration = .milliseconds(300)
 
 	/// The page behind a Peek easing from its loading blur to its usual one, and back.
 	public static let blurDuration: TimeInterval = 0.35
@@ -223,6 +231,35 @@ extension AnyTransition {
 			)
 			.animation(BrowserPeekMotion.close)
 		)
+	}
+}
+
+extension View {
+	/// A Peek's card closing where it is (DEV-1509): it shrinks back into `anchor`, the clicked
+	/// link, as it grew out of it, fading and blurring a little (`dismissalBlurRadius`), while its
+	/// page is still in it. The Peek's tab is freed only once it has gone
+	/// (`BrowserPeekMotion.dismissalHold`). Without an anchor, or under Reduce Motion, it fades.
+	public func browserPeekDismissal(
+		isDismissed: Bool,
+		anchor: UnitPoint?,
+		reduceMotion: Bool
+	) -> some View {
+		modifier(BrowserPeekDismissal(isDismissed: isDismissed, anchor: anchor, reduceMotion: reduceMotion))
+	}
+}
+
+private struct BrowserPeekDismissal: ViewModifier {
+	let isDismissed: Bool
+	let anchor: UnitPoint?
+	let reduceMotion: Bool
+
+	func body(content: Content) -> some View {
+		let shrinks: Bool = anchor != nil && !reduceMotion
+		content
+			.blur(radius: isDismissed ? BrowserMetrics.Peek.dismissalBlurRadius : 0)
+			.modifier(BrowserPeekRevealEffect(progress: isDismissed && shrinks ? 0 : 1, anchor: anchor ?? .center))
+			.opacity(isDismissed && !shrinks ? 0 : 1)
+			.animation(shrinks ? BrowserPeekMotion.close : BrowserPeekMotion.fade, value: isDismissed)
 	}
 }
 

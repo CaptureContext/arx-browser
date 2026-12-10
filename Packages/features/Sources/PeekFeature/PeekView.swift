@@ -142,6 +142,11 @@ public struct PeekView: View {
 					if isYielding { opacity = 0 }
 				}
 				.environment(\.browserUnhandledEscape, unhandledEscape)
+
+				// The page blurs a little as the card closes over it, as the card's own parts do
+				// (DEV-1509): its own layer's filter, which SwiftUI's blur doesn't reach.
+				.environment(\.browserSurfaceBlurRadius, store.isDismissed ? BrowserMetrics.Peek.dismissalBlurRadius : 0)
+				.environment(\.browserSurfaceBlurEaseIn, BrowserPeekMotion.closeDuration)
 		}
 
 		// The corners, outline, ground and shadow a pinch gives the page.

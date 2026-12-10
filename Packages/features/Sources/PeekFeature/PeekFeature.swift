@@ -50,6 +50,11 @@ public struct PeekFeature {
 		/// own until it goes.
 		public var isYielding: Bool
 
+		/// The card is closing where it is, its page still in it (DEV-1509): it shrinks, fades and
+		/// blurs first, and only then is its tab freed. It stays set through the release that
+		/// follows, so the card isn't shown again or animated out a second time.
+		public var isDismissed: Bool
+
 		/// Where the link was clicked, in screen coordinates; nil for keyboard, menu, and routing.
 		public let origin: CGPoint?
 
@@ -87,6 +92,7 @@ public struct PeekFeature {
 			self.isExpanded = false
 			self.isPromotionReady = false
 			self.isYielding = false
+			self.isDismissed = false
 		}
 	}
 
@@ -126,6 +132,10 @@ public struct PeekFeature {
 	public enum Phase: Equatable, Sendable {
 		case idle
 		case closing
+
+		/// Closed, with its card animating out over its page (DEV-1509). Its tab is freed after,
+		/// as `releasing`, or at once when something interrupts the animation.
+		case dismissing
 		case replacing
 		case promoting
 		case releasing
@@ -313,7 +323,7 @@ extension PeekFeature.State {
 	/// Whether the Peek's page is still on its way: loading, or a new page the engine hasn't
 	/// reported yet. A page that failed, and a Peek on its way out, aren't.
 	public var isLoadingPage: Bool {
-		guard phase != .releasing, viewer.failure == nil else { return false }
+		guard phase != .releasing, phase != .dismissing, viewer.failure == nil else { return false }
 		return viewer.navigation.isLoading || (isTemporary && viewer.navigation.url == nil)
 	}
 
@@ -321,7 +331,7 @@ extension PeekFeature.State {
 	/// Favorite tile (DEV-1224). `nil` for a Peek that didn't come from a tab, and once it's
 	/// released into a tab or Little Arx.
 	public var peekedTab: BrowserPeekedTab? {
-		guard let tabID = source.tabID, phase != .releasing, phase != .promoting else { return nil }
+		guard let tabID = source.tabID, phase != .releasing, phase != .dismissing, phase != .promoting else { return nil }
 
 		let url: URL = viewer.navigation.url ?? tab.restoration.url
 		let title: String = viewer.navigation.title.isEmpty ? tab.restoration.title : viewer.navigation.title

@@ -36,6 +36,32 @@ public struct SpaceTransitionCard: Equatable, Sendable {
 		let back: CATransform3D = CATransform3DMakeTranslation(centre.x, centre.y, 0)
 		return CATransform3DConcat(CATransform3DConcat(toCentre, transform), back)
 	}
+
+	/// Where a landing through `cards`, a keyframe every `interval` seconds, draws its page area
+	/// `elapsed` seconds in, as Core Animation's linear keyframes do between two of them: what
+	/// follows a landing on the main thread draws it on the same path as the pages, never a
+	/// keyframe behind or ahead (DEV-1508).
+	public static func interpolated(
+		_ cards: [Self],
+		elapsed: TimeInterval,
+		every interval: TimeInterval
+	) -> Self {
+		guard let first = cards.first, let last = cards.last else { return .resting }
+		guard cards.count > 1, interval > 0, elapsed > 0 else { return first }
+
+		let position: Double = elapsed / interval
+		let index: Int = Int(position.rounded(.down))
+		guard index < cards.count - 1 else { return last }
+
+		let from = cards[index]
+		let to = cards[index + 1]
+		let fraction = CGFloat(position - Double(index))
+		return .init(
+			translation: from.translation + (to.translation - from.translation) * fraction,
+			scale: from.scale + (to.scale - from.scale) * fraction,
+			dim: from.dim + (to.dim - from.dim) * fraction
+		)
+	}
 }
 
 /// The geometry of the space transitions (DEV-1433).
