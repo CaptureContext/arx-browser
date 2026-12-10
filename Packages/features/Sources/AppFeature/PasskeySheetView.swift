@@ -1,5 +1,6 @@
 import AppKit
 import AppUI
+import BrowserCore
 import BrowserEngineClient
 import SwiftUI
 import _ComposableArchitecture
@@ -79,7 +80,10 @@ internal struct PasskeySheetView: View {
 			title: title,
 			// Chromium's titles name the site.
 			embedder: nil,
-			icon: { BrowserSiteIcon(key: nil, size: 56) },
+			// The QR code step has Safari's plain header: its title and line, no icon (Max).
+			isPlain: Self.scanWords(store.sheet) != nil,
+			// Arx's own icon, badged with the passkey (Max, DEV-1487).
+			icon: { Self.arxIcon },
 			details: { details },
 			actions: { actions }
 		)
@@ -213,6 +217,14 @@ internal struct PasskeySheetView: View {
 
 	/// The glyph the sheet's header shows: a person with a key.
 	internal static let codeIcon: String = "person.badge.key.fill"
+
+	/// Arx's app icon, as the sign-in icons draw it, in the header's rounded square.
+	private static var arxIcon: some View {
+		Image(nsImage: AppIconStyle.dark.image ?? NSImage())
+			.resizable()
+			.interpolation(.high)
+			.clipShape(.rect(cornerRadius: 56 * SignInIconMetrics.cornerRatio, style: .continuous))
+	}
 
 	private var pinFields: some View {
 		VStack(spacing: 8) {
