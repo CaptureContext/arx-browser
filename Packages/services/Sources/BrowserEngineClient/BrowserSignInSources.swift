@@ -79,6 +79,181 @@ public enum AutofillSource: String, CaseIterable, Codable, Equatable, Sendable {
 	#endif
 }
 
+/// Where a sign-in field's suggestions come from (DEV-1487, Max's settings): each can be switched
+/// off, and the list shows them in the person's order.
+public enum SignInSource: String, CaseIterable, Codable, Equatable, Hashable, Sendable {
+	/// Logins from Apple Passwords, read through Apple's Passwords helper (experiment builds).
+	case applePasswords
+
+	/// Passkeys for the page's request.
+	case passkeys
+
+	/// The passwords saved in the profile.
+	case saved
+
+	/// What was typed into fields like it before.
+	case typed
+
+	/// The page's own list for the field (`<datalist>`).
+	case listed
+
+	/// The sources this build offers: Apple Passwords only in experiment builds.
+	public static var offered: [Self] {
+		#if APPLE_PASSWORDS_EXPERIMENT
+		allCases
+		#else
+		allCases.filter { $0 != .applePasswords }
+		#endif
+	}
+
+	/// Its slot number in the engine's route, from 1.
+	internal var engineID: UInt32 {
+		switch self {
+		case .applePasswords: 1
+		case .passkeys: 2
+		case .saved: 3
+		case .typed: 4
+		case .listed: 5
+		}
+	}
+}
+
+/// How many "typed before" rows a sign-in field's list shows (Max: a menu of 0, 1, 3, 5, All).
+public enum TypedLimit: Int, CaseIterable, Codable, Equatable, Sendable {
+	case none = 0
+	case one = 1
+	case three = 3
+	case five = 5
+	case all = -1
+
+	/// Nil for all.
+	public var count: Int? { self == .all ? nil : rawValue }
+
+	/// Its code in the engine's route; 0, which an engine reads as all, is All.
+	internal var engineCode: UInt32 {
+		switch self {
+		case .all: 0
+		case .none: 1
+		case .one: 2
+		case .three: 3
+		case .five: 4
+		}
+	}
+}
+
+/// One profile's sign-in sources (DEV-1487, Max's settings page): which are on, their order, how
+/// many typed-before rows show, and whether the list asks which source first. Replaces the
+/// Autofill presets, which read into it (``init(_:)``).
+public struct SignInSources: Codable, Equatable, Sendable {
+	/// Every offered source, in the person's order, on or off.
+	public var order: [SignInSource]
+	public var enabled: Set<SignInSource>
+	public var typedLimit: TypedLimit
+
+	/// The list opens on the sources, one row each, and nothing fills until one is chosen (the
+	/// former "Always ask").
+	public var asksFirst: Bool
+
+	public init(
+		order: [SignInSource] = SignInSources.defaultOrder,
+		enabled: Set<SignInSource>,
+		typedLimit: TypedLimit = .all,
+		asksFirst: Bool = false
+	) {
+		self.order = order
+		self.enabled = enabled
+		self.typedLimit = typedLimit
+		self.asksFirst = asksFirst
+		normalize()
+	}
+
+	/// Passkeys first: they're what the page asked for. Then Apple Passwords, the profile's saved
+	/// passwords, typed before and the page's list.
+	public static let defaultOrder: [SignInSource] = [.passkeys, .applePasswords, .saved, .typed, .listed]
+
+	/// Auto's sources: everything this build offers.
+	public static var `default`: Self { .init(AutofillSource.default) }
+
+	/// A preset's sources (the migration from DEV-1492's choices).
+	///
+	/// - Auto: every source; "iCloud Passwords" the same, shown only behind Arx's key where the
+	///   extension owns the field (the extension owning it is a state now, not a choice).
+	/// - Chromium: the saved passwords, typed before and the page's list.
+	/// - Passkeys: passkeys alone.
+	/// - Apple Passwords (experiment): Apple Passwords alone.
+	/// - Always Ask (experiment): Auto's, asking which source first.
+	public init(_ preset: AutofillSource) {
+		let everything: Set<SignInSource> = Set(SignInSource.offered)
+		switch preset {
+		case .auto, .iCloudPasswords:
+			self.init(enabled: everything)
+		case .chromium:
+			self.init(enabled: [.saved, .typed, .listed])
+		case .passkeys:
+			self.init(enabled: [.passkeys])
+		#if APPLE_PASSWORDS_EXPERIMENT
+		case .applePasswords:
+			self.init(enabled: [.applePasswords])
+		case .alwaysAsk:
+			self.init(enabled: everything, asksFirst: true)
+		#endif
+		}
+	}
+
+	/// The order with every offered source once, in the person's order first: one this build
+	/// doesn't offer (Apple Passwords outside experiment builds) is kept where it was, so a saved
+	/// order survives a build switch, but it's never on.
+	private mutating func normalize() {
+		var seen: Set<SignInSource> = []
+		order = order.filter { seen.insert($0).inserted }
+		for source in Self.defaultOrder where !seen.contains(source) { order.append(source) }
+	}
+
+	/// The offered sources, in order.
+	public var offeredOrder: [SignInSource] {
+		order.filter(SignInSource.offered.contains)
+	}
+
+	/// Whether the source is on in this build.
+	public func isOn(_ source: SignInSource) -> Bool {
+		enabled.contains(source) && SignInSource.offered.contains(source)
+	}
+
+	/// Whether Arx's own Apple Passwords rows show: its accounts once paired, the row to pair
+	/// until then (DEV-1487).
+	public var offersApplePasswords: Bool { isOn(.applePasswords) }
+
+	/// Nothing of Arx's: sign-in fields are left to the extension, or to nothing.
+	public var isEmpty: Bool { !SignInSource.offered.contains(where: isOn) }
+
+	/// The engine's route bits.
+	public var engineSuggestions: BrowserSignInSuggestions {
+		var suggestions: BrowserSignInSuggestions = []
+		if isOn(.saved) { suggestions.insert(.passwords) }
+		if isOn(.passkeys) { suggestions.insert(.passkeys) }
+		if !isOn(.typed) { suggestions.insert(.hidesTyped) }
+		if !isOn(.listed) { suggestions.insert(.hidesListed) }
+		#if APPLE_PASSWORDS_EXPERIMENT
+		let own: Set<SignInSource> = Set(SignInSource.offered.filter(isOn))
+		if own == [.applePasswords] { suggestions.insert(.providerOnly) }
+		if asksFirst {
+			suggestions.insert(.sourcesFirst)
+		} else if !own.isEmpty {
+			suggestions.insert(.otherSourcesBelow)
+		}
+		if let apple = offeredOrder.firstIndex(of: .applePasswords),
+		   let saved = offeredOrder.firstIndex(of: .saved),
+		   saved > apple {
+			suggestions.insert(.passwordsLast)
+		}
+		if !own.isEmpty { suggestions.insert(.keyButton) }
+		#endif
+		suggestions.formUnion(.typedLimit(typedLimit))
+		suggestions.formUnion(.order(offeredOrder))
+		return suggestions
+	}
+}
+
 /// Rows of the engine's autofill list in a sign-in field (DEV-1492).
 public struct BrowserSignInSuggestions: OptionSet, Hashable, Sendable {
 	public let rawValue: UInt32
@@ -114,6 +289,28 @@ public struct BrowserSignInSuggestions: OptionSet, Hashable, Sendable {
 	/// field shows Arx's key, which opens Arx's list below the field, over the extension's own
 	/// (DEV-1487).
 	public static let keyButton = Self(rawValue: 1 << 6)
+
+	/// What was typed before stays out of sign-in fields (DEV-1487). Unset shows it, so an engine
+	/// route the app hasn't sent yet keeps today's list.
+	public static let hidesTyped = Self(rawValue: 1 << 7)
+
+	/// The page's own list stays out of sign-in fields (DEV-1487).
+	public static let hidesListed = Self(rawValue: 1 << 8)
+
+	/// Bits 9–11: how many typed-before rows show; 0 is all.
+	public static func typedLimit(_ limit: TypedLimit) -> Self {
+		.init(rawValue: limit.engineCode << 9)
+	}
+
+	/// Bits 12–26: the sources' order, five 3-bit slots from the first, each a source's number
+	/// from 1; an empty slot ends it. No order keeps the engine's own.
+	public static func order(_ sources: [SignInSource]) -> Self {
+		var raw: UInt32 = 0
+		for (slot, source) in sources.prefix(5).enumerated() {
+			raw |= source.engineID << (12 + 3 * UInt32(slot))
+		}
+		return .init(rawValue: raw)
+	}
 }
 
 /// One profile's sign-in route, as the engine takes it.
@@ -136,18 +333,25 @@ public struct BrowserSignInRoute: Equatable, Sendable {
 public struct SignInOverrides: Equatable, Sendable {
 	/// One profile's choices; nil follows the app-wide one.
 	public struct Override: Codable, Equatable, Sendable {
+		/// DEV-1492's preset, read for profiles that haven't been given sources yet; never written
+		/// by this build, so a build before the sources page still reads its choice.
 		public var autofill: AutofillSource?
 		public var passkeys: PasskeySource?
 
+		/// The profile's own sources (DEV-1487), once set on its Passwords and Passkeys page.
+		public var sources: SignInSources?
+
 		public init(
 			autofill: AutofillSource? = nil,
-			passkeys: PasskeySource? = nil
+			passkeys: PasskeySource? = nil,
+			sources: SignInSources? = nil
 		) {
 			self.autofill = autofill
 			self.passkeys = passkeys
+			self.sources = sources
 		}
 
-		public var isEmpty: Bool { autofill == nil && passkeys == nil }
+		public var isEmpty: Bool { autofill == nil && passkeys == nil && sources == nil }
 	}
 
 	public private(set) var profiles: [Profile.ID: Override]
@@ -167,6 +371,7 @@ extension SignInOverrides: RawRepresentable {
 		var profile: Profile.ID
 		var autofill: AutofillSource?
 		var passkeys: PasskeySource?
+		var sources: SignInSources?
 	}
 
 	/// JSON, for user defaults. Anything unreadable starts over with no overrides; a choice this
@@ -178,7 +383,7 @@ extension SignInOverrides: RawRepresentable {
 
 		var profiles: [Profile.ID: Override] = [:]
 		for entry in entries {
-			profiles[entry.profile] = .init(autofill: entry.autofill, passkeys: entry.passkeys)
+			profiles[entry.profile] = .init(autofill: entry.autofill, passkeys: entry.passkeys, sources: entry.sources)
 		}
 		self.init(profiles: profiles)
 	}
@@ -186,7 +391,7 @@ extension SignInOverrides: RawRepresentable {
 	public var rawValue: String {
 		let entries = profiles
 			.sorted { $0.key.rawValue.uuidString < $1.key.rawValue.uuidString }
-			.map { Entry(profile: $0.key, autofill: $0.value.autofill, passkeys: $0.value.passkeys) }
+			.map { Entry(profile: $0.key, autofill: $0.value.autofill, passkeys: $0.value.passkeys, sources: $0.value.sources) }
 		let encoder = JSONEncoder()
 		encoder.outputFormatting = .sortedKeys
 		let data = (try? encoder.encode(entries)) ?? Data()
@@ -202,9 +407,10 @@ extension SignInOverrides: RawRepresentable {
 		var profile: Profile.ID
 		var autofill: AutofillSource?
 		var passkeys: PasskeySource?
+		var sources: SignInSources?
 
 		private enum CodingKeys: String, CodingKey {
-			case profile, autofill, passkeys
+			case profile, autofill, passkeys, sources
 		}
 
 		init(from decoder: any Decoder) throws {
@@ -212,27 +418,53 @@ extension SignInOverrides: RawRepresentable {
 			profile = try container.decode(Profile.ID.self, forKey: .profile)
 			autofill = (try? container.decodeIfPresent(String.self, forKey: .autofill)).flatMap(AutofillSource.init(rawValue:))
 			passkeys = (try? container.decodeIfPresent(String.self, forKey: .passkeys)).flatMap(PasskeySource.init(rawValue:))
+			sources = try? container.decodeIfPresent(SignInSources.self, forKey: .sources)
 		}
 	}
 }
 
 /// The Autofill and Passkeys settings together: the app-wide choices and each profile's own.
 public struct SignInSettings: Equatable, Sendable {
+	/// DEV-1492's app-wide preset: what profiles without sources of their own start from until the
+	/// default sources are set (``defaultSources``).
 	public var autofill: AutofillSource
 	public var passkeys: PasskeySource
 	public var overrides: SignInOverrides
 
+	/// The sources profiles follow until they're given their own (Settings › General's default
+	/// for profiles, DEV-1487). Nil reads the app-wide preset.
+	public var defaultSources: SignInSources?
+
 	public init(
 		autofill: AutofillSource = .default,
 		passkeys: PasskeySource = .default,
-		overrides: SignInOverrides = .init()
+		overrides: SignInOverrides = .init(),
+		defaultSources: SignInSources? = nil
 	) {
 		self.autofill = autofill
 		self.passkeys = passkeys
 		self.overrides = overrides
+		self.defaultSources = defaultSources
 	}
 
-	/// What the profile's sign-in fields offer: its own choice, or the app's.
+	/// What profiles without their own sources follow.
+	public var fallbackSources: SignInSources {
+		defaultSources ?? SignInSources(autofill)
+	}
+
+	/// The profile's sources: its own, or its DEV-1492 preset read into sources, or the default.
+	public func sources(for profileID: Profile.ID) -> SignInSources {
+		let own = overrides[profileID]
+		return own.sources ?? own.autofill.map(SignInSources.init) ?? fallbackSources
+	}
+
+	/// Whether the profile has sources of its own rather than following the default.
+	public func hasOwnSources(_ profileID: Profile.ID) -> Bool {
+		let own = overrides[profileID]
+		return own.sources != nil || own.autofill != nil
+	}
+
+	/// DEV-1492's preset for the profile, for what still reads one.
 	public func autofill(for profileID: Profile.ID) -> AutofillSource {
 		overrides[profileID].autofill ?? autofill
 	}
@@ -244,11 +476,11 @@ public struct SignInSettings: Equatable, Sendable {
 
 	/// The route for profiles without a choice of their own.
 	public var fallbackRoute: BrowserSignInRoute {
-		.init(passkeys: passkeys, suggestions: autofill.engineSuggestions)
+		.init(passkeys: passkeys, suggestions: fallbackSources.engineSuggestions)
 	}
 
 	public func route(for profileID: Profile.ID) -> BrowserSignInRoute {
-		.init(passkeys: passkeys(for: profileID), suggestions: autofill(for: profileID).engineSuggestions)
+		.init(passkeys: passkeys(for: profileID), suggestions: sources(for: profileID).engineSuggestions)
 	}
 
 	/// The routes of the profiles that chose differently from the app.

@@ -196,24 +196,34 @@ internal struct PasskeySheetTests {
 		// At launch: the app's choices for every profile, and the work profile's own Autofill.
 		await store.send(.passkeySheets(.observe))
 		#expect(applied.value.count == 1)
-		#expect(applied.value.last?.0 == .init(passkeys: .applePasswords, suggestions: AutofillSource.auto.engineSuggestions))
-		#expect(applied.value.last?.1 == [work: .init(passkeys: .applePasswords, suggestions: [.passwords])])
+		let chromium = SignInSources(.chromium).engineSuggestions
+		#expect(applied.value.last?.0 == .init(passkeys: .applePasswords, suggestions: SignInSources(.auto).engineSuggestions))
+		#expect(applied.value.last?.1 == [work: .init(passkeys: .applePasswords, suggestions: chromium)])
 
 		// The work profile's passkeys go to Chromium; the app's choice stays.
 		await store.send(.settings(.generalPane(.ui(.profilePasskeySource(work, .chromium)))))
-		#expect(applied.value.last?.1 == [work: .init(passkeys: .chromium, suggestions: [.passwords])])
+		#expect(applied.value.last?.1 == [work: .init(passkeys: .chromium, suggestions: chromium)])
 		#expect(overrides[work] == .init(autofill: .chromium, passkeys: .chromium))
 
-		// Back to the app's choices: the profile has no route of its own any more.
-		await store.send(.settings(.generalPane(.ui(.profileAutofillSource(work, nil)))))
+		// The profile's own sources (DEV-1487) replace its preset in the route.
+		let own = SignInSources(order: [.saved, .passkeys], enabled: [.saved], typedLimit: .one)
+		await store.send(.settings(.generalPane(.ui(.signInSources(work, own)))))
+		#expect(applied.value.last?.1 == [work: .init(passkeys: .chromium, suggestions: own.engineSuggestions)])
+
+		// Back to the default: the profile has no route of its own any more.
+		await store.send(.settings(.generalPane(.ui(.signInSourcesFollowDefault(work)))))
 		await store.send(.settings(.generalPane(.ui(.profilePasskeySource(work, nil)))))
 		#expect(applied.value.last?.1 == [:])
 		#expect(overrides.profiles.isEmpty)
 
-		// The app-wide Autofill choice reaches the default route.
-		await store.send(.settings(.generalPane(.ui(.autofillSource(.passkeys)))))
-		#expect(applied.value.last?.0 == .init(passkeys: .applePasswords, suggestions: [.passkeys]))
-		#expect(autofill == .passkeys)
+		// The default for profiles reaches the default route, in place of the app-wide preset.
+		let passkeysOnly = SignInSources(.passkeys)
+		await store.send(.settings(.generalPane(.ui(.signInSources(nil, passkeysOnly)))))
+		#expect(applied.value.last?.0 == .init(passkeys: .applePasswords, suggestions: passkeysOnly.engineSuggestions))
+		@Shared(.signInDefaultSources) var defaults: SignInDefaultSources
+		#expect(defaults.sources == passkeysOnly)
+		#expect(autofill == .auto)
+		#expect(SignInDefaultSources(rawValue: defaults.rawValue) == defaults)
 		await store.finish()
 	}
 

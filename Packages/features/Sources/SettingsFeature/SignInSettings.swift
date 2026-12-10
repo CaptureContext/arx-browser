@@ -28,13 +28,76 @@ extension SharedKey where Self == AppStorageKey<SignInOverrides>.Default {
 	}
 }
 
+/// The sources profiles follow until they're given their own (DEV-1487), as user defaults keep
+/// them: JSON, or nothing for the app-wide preset's.
+public struct SignInDefaultSources: Equatable, RawRepresentable, Sendable {
+	public var sources: SignInSources?
+
+	public init(_ sources: SignInSources? = nil) {
+		self.sources = sources
+	}
+
+	/// Anything unreadable reads as not set.
+	public init?(rawValue: String) {
+		sources = try? JSONDecoder().decode(SignInSources.self, from: Data(rawValue.utf8))
+	}
+
+	public var rawValue: String {
+		guard let sources, let data = try? JSONEncoder().encode(sources) else { return "" }
+		return String(decoding: data, as: UTF8.self)
+	}
+}
+
+extension SharedKey where Self == AppStorageKey<SignInDefaultSources>.Default {
+	/// Settings › General › Autofill › Passwords and Passkeys (DEV-1487): what profiles follow
+	/// until they're given sources of their own, and what new profiles start with.
+	public static var signInDefaultSources: Self {
+		Self[.appStorage("signInDefaultSources"), default: .init()]
+	}
+}
+
 extension SignInSettings {
 	/// The saved choices, as the engine's routes are made from them.
 	public static var saved: Self {
 		@Shared(.autofillSource) var autofill: AutofillSource
 		@Shared(.passkeySource) var passkeys: PasskeySource
 		@Shared(.signInOverrides) var overrides: SignInOverrides
-		return .init(autofill: autofill, passkeys: passkeys, overrides: overrides)
+		@Shared(.signInDefaultSources) var defaultSources: SignInDefaultSources
+		return .init(autofill: autofill, passkeys: passkeys, overrides: overrides, defaultSources: defaultSources.sources)
+	}
+}
+
+extension SignInSource {
+	/// The source's name in Settings.
+	public var title: String {
+		switch self {
+		case .applePasswords: String.localized(.appUI.autofill.sourceApplePasswords)
+		case .passkeys: String.localized(.appUI.autofill.sourcePasskeys)
+		case .saved: String.localized(.appUI.autofill.sourceSaved)
+		case .typed: String.localized(.appUI.autofill.sourceTyped)
+		case .listed: String.localized(.appUI.autofill.sourceListed)
+		}
+	}
+
+	/// The source's symbol in Settings, as the autofill list draws it.
+	public var symbol: String {
+		switch self {
+		case .applePasswords: "key.shield.fill"
+		case .passkeys: "person.badge.key.fill"
+		case .saved: "key.fill"
+		case .typed: "clock"
+		case .listed: "list.bullet"
+		}
+	}
+}
+
+extension TypedLimit {
+	/// The limit's name in Settings' menu.
+	public var title: String {
+		switch self {
+		case .all: String.localized(.appUI.settings.signInSources.typedAll)
+		default: rawValue.formatted()
+		}
 	}
 }
 

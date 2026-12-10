@@ -148,6 +148,9 @@ public enum BrowserSignInEvent: Equatable, Sendable {
 
 	/// A click on Arx's key found the engine's state off: the engine's reason name, for the log.
 	case keyClicked(Tab.ID, request: UInt64, reason: String)
+
+	/// How asking the engine again for the request's field went: its reason name, for the log.
+	case refreshed(Tab.ID, request: UInt64, reason: String)
 }
 
 /// A row Arx's sign-in provider answers with: an account by name, or one to pair.

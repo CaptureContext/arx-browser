@@ -149,6 +149,9 @@ internal final class ApplePasswordsAutofill {
 		case let .keyClicked(_, request, reason):
 			applePasswordsLog.notice("key: click found \(reason, privacy: .public), request \(request, privacy: .public)")
 
+		case let .refreshed(_, request, reason):
+			applePasswordsLog.notice("refresh: \(reason, privacy: .public), request \(request, privacy: .public)")
+
 		case let .picked(tabID, request, row):
 			guard let asked = asked[tabID], asked.request == request, let choice = asked.choices[row] else {
 				applePasswordsLog.notice("picked: not current")
@@ -167,6 +170,7 @@ internal final class ApplePasswordsAutofill {
 						applePasswordsLog.notice("pair: asked the engine for the field's whole list")
 						return
 					}
+					applePasswordsLog.notice("pair: the engine can't ask again, answering the accounts alone")
 					let rows = await rows(for: tabID, request: request, site: asked.site, source: source, typed: "")
 					answer(tabID, request: request, rows: rows)
 				}
@@ -197,7 +201,7 @@ internal final class ApplePasswordsAutofill {
 		for tabID: BrowserCore.Tab.ID,
 		request: UInt64,
 		site: String,
-		source: AutofillSource,
+		source: SignInSources,
 		typed: String
 	) async -> [BrowserSignInRow] {
 		let offersPairing: Bool = source.offersApplePasswords && typed.trimmingCharacters(in: .whitespaces).isEmpty
@@ -212,7 +216,7 @@ internal final class ApplePasswordsAutofill {
 			: []
 
 		let state: PasswordsHelperState = await helper.state()
-		applePasswordsLog.notice("rows: source \(source.rawValue, privacy: .public), helper \(String(describing: state), privacy: .public)")
+		applePasswordsLog.notice("rows: \(source.offeredOrder.filter(source.isOn).count, privacy: .public) sources on, helper \(String(describing: state), privacy: .public)")
 
 		let made: [(UInt32, Choice, BrowserSignInRow)]
 		switch state {
@@ -433,23 +437,19 @@ internal final class ApplePasswordsAutofill {
 
 	// MARK: - Helpers
 
-	/// The tab's Autofill choice (DEV-1492), when it can offer Apple Passwords: Apple Passwords, or
-	/// Auto, which shows them only once paired. Only the main workspace's tabs: a private window's
-	/// are never there.
-	private func source(for tabID: BrowserCore.Tab.ID) -> AutofillSource? {
+	/// The tab's profile's sources (DEV-1487), when Apple Passwords is one of them that's on. Only
+	/// the main workspace's tabs: a private window's are never there.
+	private func source(for tabID: BrowserCore.Tab.ID) -> SignInSources? {
 		guard let tab = store.state.workspace.tabs[id: tabID] else {
 			applePasswordsLog.notice("source: no tab in store")
 			return nil
 		}
-		var source: AutofillSource = SignInSettings.saved.autofill(for: tab.profileID)
-		// The engine asks for an "iCloud Passwords" profile only behind the extension, for the
-		// list Arx's key opens: Auto's (DEV-1487).
-		if source == .iCloudPasswords { source = .auto }
-		guard source.offersApplePasswords else {
-			applePasswordsLog.notice("source: profile has \(source.rawValue, privacy: .public)")
+		let sources: SignInSources = SignInSettings.saved.sources(for: tab.profileID)
+		guard sources.offersApplePasswords else {
+			applePasswordsLog.notice("source: Apple Passwords is off for the profile")
 			return nil
 		}
-		return source
+		return sources
 	}
 
 	private func present(

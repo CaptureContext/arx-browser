@@ -29,7 +29,51 @@ enum SignInSuggestions : uint32_t {
   // field shows Arx's key beside it, which opens Arx's list (the grouped one,
   // with the other sources) below the field, over the extension's own.
   kKeyButton = 1u << 6,
+  // DEV-1487: what was typed before (autocomplete) and the page's own list
+  // (<datalist>) stay out of sign-in fields. Unset shows them.
+  kHidesTyped = 1u << 7,
+  kHidesListed = 1u << 8,
 };
+
+// DEV-1487: the sources a sign-in field's list orders, numbered as the route's
+// order slots name them.
+enum class SignInSource : uint32_t {
+  kNone = 0,
+  kApplePasswords = 1,
+  kPasskeys = 2,
+  kSaved = 3,
+  kTyped = 4,
+  kListed = 5,
+};
+
+// DEV-1487: how many typed-before rows a sign-in field shows, from bits 9-11:
+// 0 all, then 1 none, 2 one, 3 three, 4 five. -1 for all.
+inline int TypedLimit(uint32_t suggestions) {
+  switch ((suggestions >> 9) & 0x7u) {
+    case 1: return 0;
+    case 2: return 1;
+    case 3: return 3;
+    case 4: return 5;
+    default: return -1;
+  }
+}
+
+// DEV-1487: where `source` is in the route's order, from bits 12-26: five
+// 3-bit slots from the first, an empty slot ending them. A source the route
+// doesn't place comes after the ones it does, in the default order.
+inline int SourceRank(uint32_t suggestions, SignInSource source) {
+  for (int slot = 0; slot < 5; ++slot) {
+    const uint32_t id = (suggestions >> (12 + 3 * slot)) & 0x7u;
+    if (id == 0) break;
+    if (id == static_cast<uint32_t>(source)) return slot;
+  }
+  return 5 + static_cast<int>(source);
+}
+
+// DEV-1487: whether the route carries an order of its own.
+inline bool HasOrder(uint32_t suggestions) {
+  return ((suggestions >> 12) & 0x7u) != 0;
+}
 
 // One profile's route for sign-ins: where passkey requests go and what the
 // autofill list offers. The app resolves each profile's choice against the

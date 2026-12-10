@@ -75,6 +75,8 @@ extension ChromiumBrowserEngine {
 					continuation.yield(.key(tab, request: request, field: field, isRightToLeft: rtl, reason: reason))
 				case let .keyClicked(request, reason):
 					continuation.yield(.keyClicked(tab, request: request, reason: reason))
+				case let .refreshed(request, reason):
+					continuation.yield(.refreshed(tab, request: request, reason: reason))
 				}
 			}
 			continuation.onTermination = { [runtime] _ in

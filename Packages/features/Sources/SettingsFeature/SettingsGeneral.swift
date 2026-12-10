@@ -52,9 +52,13 @@ public struct SettingsGeneral {
 		@Shared(.signInOverrides)
 		public var signInOverrides: SignInOverrides
 
+		/// The sources profiles follow until given their own, and new profiles start with (DEV-1487).
+		@Shared(.signInDefaultSources)
+		public var signInDefaultSources: SignInDefaultSources
+
 		/// The app-wide choices and each profile's, as the engine gets them.
 		public var signIn: SignInSettings {
-			.init(autofill: autofillSource, passkeys: passkeySource, overrides: signInOverrides)
+			.init(autofill: autofillSource, passkeys: passkeySource, overrides: signInOverrides, defaultSources: signInDefaultSources.sources)
 		}
 
 		public init(
@@ -98,13 +102,17 @@ public struct SettingsGeneral {
 			/// Filling a saved password asks for Touch ID or the login password first (DEV-875).
 			case asksBeforeFillingPasswords(Bool)
 
-			/// What sign-in fields offer and where passkey requests go, app-wide (DEV-1492).
-			case autofillSource(AutofillSource)
+			/// Where passkey requests go, app-wide (DEV-1492).
 			case passkeySource(PasskeySource)
 
-			/// A profile's own choices; nil follows the app's (DEV-1492).
-			case profileAutofillSource(Profile.ID, AutofillSource?)
+			/// A profile's own passkeys choice; nil follows the app's (DEV-1492).
 			case profilePasskeySource(Profile.ID, PasskeySource?)
+
+			/// A profile's sources, or with nil the default for profiles (DEV-1487).
+			case signInSources(Profile.ID?, SignInSources)
+
+			/// The profile follows the default for profiles again (DEV-1487).
+			case signInSourcesFollowDefault(Profile.ID)
 
 			/// Opens Apple's iCloud Passwords on the Chrome Web Store in the profile (DEV-1492).
 			case getICloudPasswords(Profile.ID)
@@ -182,25 +190,32 @@ public struct SettingsGeneral {
 	public init() {}
 
 	public var body: some ReducerOf<Self> {
-		Pullback(\.ui.autofillSource) { state, source in
-			state.$autofillSource.withLock { $0 = source }
-			return applySignIn(state)
-		}
-
 		Pullback(\.ui.passkeySource) { state, source in
 			state.$passkeySource.withLock { $0 = source }
-			return applySignIn(state)
-		}
-
-		Pullback(\.ui.profileAutofillSource) { state, change in
-			let (profileID, source) = change
-			state.$signInOverrides.withLock { $0[profileID].autofill = source }
 			return applySignIn(state)
 		}
 
 		Pullback(\.ui.profilePasskeySource) { state, change in
 			let (profileID, source) = change
 			state.$signInOverrides.withLock { $0[profileID].passkeys = source }
+			return applySignIn(state)
+		}
+
+		Pullback(\.ui.signInSources) { state, change in
+			let (profileID, sources) = change
+			if let profileID {
+				state.$signInOverrides.withLock { $0[profileID].sources = sources }
+			} else {
+				state.$signInDefaultSources.withLock { $0.sources = sources }
+			}
+			return applySignIn(state)
+		}
+
+		Pullback(\.ui.signInSourcesFollowDefault) { state, profileID in
+			state.$signInOverrides.withLock {
+				$0[profileID].sources = nil
+				$0[profileID].autofill = nil
+			}
 			return applySignIn(state)
 		}
 

@@ -1,4 +1,9 @@
 import Foundation
+import os
+
+/// The sign-in calls' own reasons, beside the app's Apple Passwords log (DEV-1487). Reason names
+/// only: never a page, a site or a field's value.
+private let signInLog: Logger = .init(subsystem: "dev.capturecontext.arx", category: "ApplePasswords")
 
 /// `void ArxEngineSetSignInProvider(handler, context)` (DEV-1487): main thread. The engine asks the
 /// handler, after its own task, for rows for a sign-in field of an ordinary page that the person
@@ -108,9 +113,14 @@ public enum ChromiumSignInEvent: Equatable, Sendable {
 	/// …): the engine's own names, for the log; `focusMoved` still opens the list.
 	case keyClicked(request: UInt64, reason: String)
 
+	/// How asking Chromium again for the request's field went (`asked`, `waitsForFocus`,
+	/// `notCurrent`, …): the engine's own names, for the log.
+	case refreshed(request: UInt64, reason: String)
+
 	public var request: UInt64 {
 		switch self {
-		case let .ask(request, _, _, _), let .focused(request, _), let .picked(request, _), let .key(request, _, _, _), let .keyClicked(request, _): request
+		case let .ask(request, _, _, _), let .focused(request, _), let .picked(request, _), let .key(request, _, _, _), let .keyClicked(request, _),
+			let .refreshed(request, _): request
 		}
 	}
 
@@ -168,6 +178,10 @@ public enum ChromiumSignInEvent: Equatable, Sendable {
 			default:
 				return nil
 			}
+
+		case "refresh":
+			guard let reason = reasonName(body.reason) else { return nil }
+			return .refreshed(request: request, reason: reason)
 
 		default:
 			return nil
@@ -296,10 +310,15 @@ extension ChromiumRuntime {
 		_ page: ChromiumPage,
 		request: UInt64
 	) -> Bool {
-		guard
-			let open = optionalExports.signInProvider?.openList,
-			state == .running, pages[page.id] === page, !page.isClosed
-		else { return false }
+		guard let open = optionalExports.signInProvider?.openList else {
+			signInLog.notice("open: skipped (engine doesn't export it), request \(request, privacy: .public)")
+			return false
+		}
+		guard state == .running, pages[page.id] === page, !page.isClosed else {
+			let reason: String = state == .running ? "pageGone" : "notRunning"
+			signInLog.notice("open: skipped (\(reason, privacy: .public)), request \(request, privacy: .public)")
+			return false
+		}
 
 		return open(page.id, request)
 	}
@@ -312,10 +331,15 @@ extension ChromiumRuntime {
 		_ page: ChromiumPage,
 		request: UInt64
 	) -> Bool {
-		guard
-			let refresh = optionalExports.signInProvider?.refresh,
-			state == .running, pages[page.id] === page, !page.isClosed
-		else { return false }
+		guard let refresh = optionalExports.signInProvider?.refresh else {
+			signInLog.notice("refresh: skipped (engine doesn't export it), request \(request, privacy: .public)")
+			return false
+		}
+		guard state == .running, pages[page.id] === page, !page.isClosed else {
+			let reason: String = state == .running ? "pageGone" : "notRunning"
+			signInLog.notice("refresh: skipped (\(reason, privacy: .public)), request \(request, privacy: .public)")
+			return false
+		}
 
 		return refresh(page.id, request)
 	}

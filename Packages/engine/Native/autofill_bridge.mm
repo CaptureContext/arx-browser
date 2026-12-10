@@ -365,6 +365,10 @@ struct Ask {
   // take the key or its list away (DEV-1487).
   base::TimeTicks focused_at;
   base::TimeTicks pressed_at;
+  // DEV-1487: until when Chromium is asked again for the field once the page
+  // has focus back, as after the pairing sheet closes. Chromium's next ask
+  // replaces this Ask, which ends it.
+  base::TimeTicks refresh_until;
 };
 
 // DEV-1487: the suggestions Chromium had for a field an extension owns, kept
@@ -401,6 +405,7 @@ class PageWatch final : public content::WebContentsObserver,
   void OnVisibilityChanged(content::Visibility visibility) override;
   void FrameSizeChanged(content::RenderFrameHost* frame, const gfx::Size&) override;
   void OnWebContentsLostFocus(content::RenderWidgetHost*) override;
+  void OnWebContentsFocused(content::RenderWidgetHost*) override;
   void OnFocusChangedInPage(const content::FocusedNodeDetails&) override;
   void RenderFrameDeleted(content::RenderFrameHost* frame) override;
   void RenderFrameHostStateChanged(content::RenderFrameHost* frame,
@@ -532,8 +537,9 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     }
     // DEV-1492: the rows this profile's Autofill choice offers. The session
     // keeps only those, so the arrow keys and Return reach nothing else.
-    std::vector<Suggestion> offered =
-        Merged(*page, args.field_id, Offered(contents, args.suggestions));
+    std::vector<Suggestion> offered = Merged(
+        *page, args.field_id,
+        Offered(contents, args.suggestions, SignInField(*page, contents, frame, args.field_id)));
     if (Count(offered) == 0) {
       TellHidden(*page, nullptr, "nothingOffered");
       return true;
@@ -567,9 +573,12 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     if (found == sessions.end()) return false;
     // The provider's own list isn't Chromium's to update.
     if (found->second.own) return true;
+    const bool sign_in_field = SignInField(
+        *page, contents, found->second.document.AsRenderFrameHostIfValid(), found->second.field);
     std::vector<Suggestion> offered = Merged(
         *page, found->second.field,
-        found->second.from_key ? KeyOffered(contents, suggestions) : Offered(contents, suggestions));
+        found->second.from_key ? KeyOffered(contents, suggestions)
+                               : Offered(contents, suggestions, sign_in_field));
     if (product != found->second.product || Count(offered) == 0) {
       End(*page, SuggestionHidingReason::kStaleData, nullptr);
       return true;
@@ -884,17 +893,81 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
   // list comes back whole (Chromium's rows, passkeys included, with the
   // provider's), not the provider's rows alone. False when the request isn't
   // current or its document went.
+  //
+  // The pairing sheet has the focus when this comes, and the renderer shows
+  // nothing for a field in a page without it (Max's log: no "ask" until a
+  // real refocus). So it asks now if the page has focus, and again when the
+  // page next takes focus, until Chromium asks for the field or a few
+  // seconds pass. Each step posts a reason for the app's log.
+  static constexpr base::TimeDelta kRefreshWindow = base::Seconds(5);
+
   bool RefreshSignIn(uint64_t page, uint64_t request) {
     auto found = asks.find(page);
-    if (found == asks.end() || found->second.request != request) return false;
+    if (found == asks.end() || found->second.request != request) {
+      Refreshed(page, request, found == asks.end() ? "noAsk" : "notCurrent");
+      return false;
+    }
     auto* frame = found->second.document.AsRenderFrameHostIfValid();
-    if (!frame || !frame->IsActive()) return false;
+    if (!frame || !frame->IsActive()) {
+      Refreshed(page, request, "noDocument");
+      return false;
+    }
+    found->second.refresh_until = base::TimeTicks::Now() + kRefreshWindow;
+    auto* view = frame->GetView();
+    if (!view || !view->HasFocus()) {
+      Refreshed(page, request, "waitsForFocus");
+      return true;
+    }
+    return TriggerRefresh(page);
+  }
+
+  // Has the renderer ask for the kept field again, as a click does.
+  bool TriggerRefresh(uint64_t page) {
+    auto found = asks.find(page);
+    if (found == asks.end()) return false;
+    const uint64_t request = found->second.request;
+    auto* frame = found->second.document.AsRenderFrameHostIfValid();
+    if (!frame || !frame->IsActive()) {
+      found->second.refresh_until = {};
+      Refreshed(page, request, "noDocument");
+      return false;
+    }
     // The base class's public call; ContentAutofillDriver keeps its override private.
     autofill::AutofillDriver* driver = autofill::ContentAutofillDriver::GetForRenderFrameHost(frame);
-    if (!driver) return false;
+    if (!driver) {
+      found->second.refresh_until = {};
+      Refreshed(page, request, "noDriver");
+      return false;
+    }
     driver->RendererShouldTriggerSuggestions(
         found->second.field, autofill::AutofillSuggestionTriggerSource::kFormControlElementClicked);
+    Refreshed(page, request, "asked");
     return true;
+  }
+
+  // The page took focus: a refresh still waiting asks now, after the
+  // renderer has the focus too.
+  void PageFocused(uint64_t page) {
+    auto found = asks.find(page);
+    if (found == asks.end() || found->second.refresh_until < base::TimeTicks::Now()) return;
+    const uint64_t request = found->second.request;
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostDelayedTask(FROM_HERE, base::BindOnce(
+        [](uint64_t page, uint64_t request) {
+          auto& self = Self();
+          auto ask = self.asks.find(page);
+          if (ask == self.asks.end() || ask->second.request != request ||
+              ask->second.refresh_until < base::TimeTicks::Now())
+            return;
+          self.TriggerRefresh(page);
+        }, page, request), base::Milliseconds(50));
+  }
+
+  // How a refresh went, for the app's log: a reason name, nothing from the page.
+  void Refreshed(uint64_t page, uint64_t request, const char* reason) {
+    base::DictValue body;
+    body.Set("type", "refresh");
+    body.Set("reason", reason);
+    PostProvider(page, request, std::move(body));
   }
 
   // DEV-1487: Arx's key was clicked. Its list opens below the field, over the
@@ -996,6 +1069,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     // sends: its key stays, or shows again (DEV-1487).
     if (auto same = asks.find(page); same != asks.end() && same->second.field == field_id) {
       same->second.focused_at = base::TimeTicks::Now();
+      PageFocused(page);
       if (same->second.behind_extension && !same->second.key_shown) ShowKey(page);
     }
     std::optional<Ask> ask = SignInAsk(page, manager, field_id);
@@ -1289,22 +1363,82 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
   static std::vector<Suggestion> KeyOffered(content::WebContents* contents,
                                             const std::vector<Suggestion>& suggestions) {
     const uint32_t route = arx::SignInRouteFor(contents->GetBrowserContext()).suggestions;
-    return route & (arx::kOffersPasswords | arx::kOffersPasskeys) ? Offered(contents, suggestions)
-                                                                   : suggestions;
+    return route & (arx::kOffersPasswords | arx::kOffersPasskeys)
+               ? Offered(contents, suggestions, /*sign_in_field=*/true)
+               : suggestions;
+  }
+
+  // DEV-1487: whether `field` takes a sign-in: one the app's provider asked
+  // about, or one Chromium's password manager parsed as a username or
+  // password field.
+  bool SignInField(uint64_t page, content::WebContents* contents,
+                   content::RenderFrameHost* frame, const autofill::FieldGlobalId& field) const {
+    auto ask = asks.find(page);
+    if (ask != asks.end() && ask->second.field == field) return true;
+    return frame && SignInFields(contents, frame, field.renderer_id).has_value();
+  }
+
+  // DEV-1487: the source a row belongs to, for the route's order.
+  static arx::SignInSource RouteSourceOf(Kind kind) {
+    switch (kind) {
+      case Kind::kPasskey: return arx::SignInSource::kPasskeys;
+      case Kind::kPassword: return arx::SignInSource::kSaved;
+      case Kind::kText: return arx::SignInSource::kTyped;
+      case Kind::kListed: return arx::SignInSource::kListed;
+      default: return arx::SignInSource::kNone;
+    }
+  }
+
+  // DEV-1487: a sign-in field's rows without the sources the route turned
+  // off, typed-before rows up to its limit, and the sources in its order.
+  // Rows of no source (footers, a passkey from another device) keep their
+  // place after them.
+  static std::vector<Suggestion> Ordered(uint32_t offers, const std::vector<Suggestion>& suggestions) {
+    const int limit = arx::TypedLimit(offers);
+    std::vector<std::pair<int, Suggestion>> sourced;
+    std::vector<Suggestion> rest;
+    int typed = 0;
+    for (const auto& suggestion : suggestions) {
+      const Kind kind = KindOf(suggestion);
+      if (kind == Kind::kText) {
+        if (offers & arx::kHidesTyped) continue;
+        if (limit >= 0 && typed >= limit) continue;
+        ++typed;
+      }
+      if (kind == Kind::kListed && (offers & arx::kHidesListed)) continue;
+      const arx::SignInSource source = RouteSourceOf(kind);
+      if (source == arx::SignInSource::kNone) {
+        rest.push_back(suggestion);
+        continue;
+      }
+      sourced.emplace_back(arx::SourceRank(offers, source), suggestion);
+    }
+    std::stable_sort(sourced.begin(), sourced.end(),
+                     [](const auto& a, const auto& b) { return a.first < b.first; });
+    std::vector<Suggestion> ordered;
+    ordered.reserve(sourced.size() + rest.size());
+    for (auto& [rank, suggestion] : sourced) ordered.push_back(std::move(suggestion));
+    // A separator never leads what's left.
+    size_t start = 0;
+    while (start < rest.size() && !Selectable(rest[start]) && ordered.empty()) ++start;
+    ordered.insert(ordered.end(), rest.begin() + start, rest.end());
+    return ordered;
   }
 
   static std::vector<Suggestion> Offered(content::WebContents* contents,
-                                         const std::vector<Suggestion>& suggestions) {
-    if (!SignIn(suggestions)) return suggestions;
+                                         const std::vector<Suggestion>& suggestions,
+                                         bool sign_in_field) {
+    if (!SignIn(suggestions) && !sign_in_field) return suggestions;
     const uint32_t offers = arx::SignInRouteFor(contents->GetBrowserContext()).suggestions;
     std::vector<Suggestion> kept;
     std::vector<Suggestion> passwords;
-    for (const auto& suggestion : suggestions) {
+    for (const auto& suggestion : Ordered(offers, suggestions)) {
       const Kind kind = KindOf(suggestion);
       const bool password = kind == Kind::kPassword || kind == Kind::kManagePasswords;
       if (password && !(offers & arx::kOffersPasswords)) continue;
       if (kind == Kind::kPasskey && !(offers & arx::kOffersPasskeys)) continue;
-      if (kind == Kind::kPassword && (offers & arx::kPasswordsLast)) {
+      // An order of the route's own places saved passwords already.
+      if (kind == Kind::kPassword && (offers & arx::kPasswordsLast) && !arx::HasOrder(offers)) {
         passwords.push_back(suggestion);
         continue;
       }
@@ -1437,7 +1571,22 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     const size_t first = std::min(found->second.first, all.size());
     suggestions.insert(suggestions.begin(), all.begin(), all.begin() + first);
     size_t at = first;
-    while (at < suggestions.size() && KindOf(suggestions[at]) == Kind::kPasskey) ++at;
+    auto contents = pages.find(page);
+    const uint32_t offers = contents == pages.end() || !contents->second
+                                ? 0
+                                : arx::SignInRouteFor(contents->second->GetBrowserContext()).suggestions;
+    if (arx::HasOrder(offers)) {
+      // DEV-1487: where Apple Passwords is in the route's order, among the
+      // sources' rows.
+      const int rank = arx::SourceRank(offers, arx::SignInSource::kApplePasswords);
+      while (at < suggestions.size()) {
+        const arx::SignInSource source = RouteSourceOf(KindOf(suggestions[at]));
+        if (source == arx::SignInSource::kNone || arx::SourceRank(offers, source) > rank) break;
+        ++at;
+      }
+    } else {
+      while (at < suggestions.size() && KindOf(suggestions[at]) == Kind::kPasskey) ++at;
+    }
     suggestions.insert(suggestions.begin() + at, all.begin() + first, all.end());
     return suggestions;
   }
@@ -1754,6 +1903,12 @@ void PageWatch::OnVisibilityChanged(content::Visibility visibility) {
 // Focus left the page, for the command bar or another pane: as Chrome's popup.
 void PageWatch::OnWebContentsLostFocus(content::RenderWidgetHost*) {
   Embedder::Self().EndSoon(page_, SuggestionHidingReason::kFocusChanged);
+}
+
+// DEV-1487: the page has focus back, as after the pairing sheet: a refresh
+// waiting for it asks Chromium again.
+void PageWatch::OnWebContentsFocused(content::RenderWidgetHost*) {
+  Embedder::Self().PageFocused(page_);
 }
 
 // The page moved focus to another element (not a window losing focus to the

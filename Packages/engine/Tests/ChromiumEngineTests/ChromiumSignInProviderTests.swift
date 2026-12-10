@@ -35,6 +35,9 @@ internal struct ChromiumSignInProviderTests {
 		#expect(ChromiumSignInEvent.decode(Data(#"{"type":"key","state":"hidden","reason":"focusChanged"}"#.utf8), request: 5) == .key(request: 5, field: nil, isRightToLeft: false, reason: "focusChanged"))
 		// Why a click opened nothing: the engine's name only, never other text.
 		#expect(ChromiumSignInEvent.decode(Data(#"{"type":"key","state":"click","reason":"notCurrent"}"#.utf8), request: 5) == .keyClicked(request: 5, reason: "notCurrent"))
+		// DEV-1487: how a refresh after pairing went.
+		#expect(ChromiumSignInEvent.decode(Data(#"{"type":"refresh","reason":"waitsForFocus"}"#.utf8), request: 5) == .refreshed(request: 5, reason: "waitsForFocus"))
+		#expect(ChromiumSignInEvent.decode(Data(#"{"type":"refresh","reason":"example.com"}"#.utf8), request: 5) == nil)
 		#expect(ChromiumSignInEvent.decode(Data(#"{"type":"key","state":"click","reason":"https://example.com"}"#.utf8), request: 5) == nil)
 		#expect(ChromiumSignInEvent.decode(Data(#"{"type":"key","state":"hidden","reason":"kim@example.com"}"#.utf8), request: 5) == .key(request: 5, field: nil, isRightToLeft: false))
 		// No size, or no state: dropped.

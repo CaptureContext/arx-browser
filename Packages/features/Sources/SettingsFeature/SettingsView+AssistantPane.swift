@@ -87,6 +87,10 @@ extension SettingsView {
 			String.localized(.appUI.settings.aiCommandsComing)
 		case .profile:
 			nil
+		case .signInSources:
+			String.localized(.appUI.settings.signInSources.defaultSummary)
+		case .profileSignIn:
+			nil
 		case .searchShortcuts:
 			String.localized(.appUI.settings.shortcutCount(store.searchShortcuts.count))
 		case .proxyLinks:
@@ -114,6 +118,11 @@ extension SettingsView {
 		case .aiCommands: aiCommandsPage
 		case .assistantFeatures: assistantFeaturesPage
 		case .profile: SettingsProfileView(store: store, organization: organization)
+		case .signInSources: SettingsSignInSourcesPage(store: store, profile: nil)
+		case .profileSignIn:
+			if let profile = organization.profiles[id: store.selectedProfileID] {
+				SettingsSignInSourcesPage(store: store, profile: profile)
+			}
 		case .searchShortcuts:
 			SearchShortcutsSettingsView(
 				store: store.scope(state: \.searchShortcutsPage, action: \.searchShortcutsPage),
