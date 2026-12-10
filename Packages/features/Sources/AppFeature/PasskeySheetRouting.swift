@@ -15,7 +15,23 @@ extension AppFeature.State {
 			let windowID = windowShowing(event.tabID)
 		else { return nil }
 
-		return .init(windowID: windowID, tabID: event.tabID, sheet: sheet)
+		let skipped: Bool = skippedPasskeyChooser == .init(tabID: event.tabID, token: sheet.token)
+		return .init(windowID: windowID, tabID: event.tabID, sheet: sheet, skippedChooser: skipped)
+	}
+}
+
+extension BrowserPasskeySheet {
+	/// The chooser's only way to sign in, when it's one that just moves on: a phone or tablet's QR
+	/// code (with a security key where Chromium takes one there too), or a security key alone.
+	/// There's nothing to choose, so Arx picks it and the sheet opens on its step (Max, DEV-1487).
+	/// Nil with two or more ways, and for a way that signs in at once (a saved passkey, Apple
+	/// Passwords): the person still says which.
+	internal var loneMechanism: Int? {
+		guard step == .mechanisms, !isBusy, mechanisms.count == 1 else { return nil }
+		switch mechanisms[0].kind {
+		case .phone, .securityKey: return 0
+		case .applePasswords, .thisDevice, .password, .other: return nil
+		}
 	}
 }
 
@@ -56,7 +72,23 @@ internal struct PasskeySheetRouting {
 						// The request ended, moved on to macOS's prompt, or the page went away.
 						if state.passkeySheet?.tabID == event.tabID { state.passkeySheet = nil }
 						if state.dismissedPasskeySheet?.tabID == event.tabID { state.dismissedPasskeySheet = nil }
+						if state.skippedPasskeyChooser?.tabID == event.tabID { state.skippedPasskeyChooser = nil }
 						return .none
+					}
+					// A chooser with one way that only moves on is answered at once and never
+					// drawn (Max, DEV-1487). Should the engine refuse, the chooser shows.
+					if
+						let index = sheet.loneMechanism,
+						state.dismissedPasskeySheet != .init(tabID: event.tabID, token: sheet.token)
+					{
+						let (tabID, token, revision) = (event.tabID, sheet.token, sheet.revision)
+						let chosen: Bool = MainActor.assumeIsolated { [passkeySheets] in
+							passkeySheets.act(tabID, token, revision, .chooseMechanism(index))
+						}
+						if chosen {
+							state.skippedPasskeyChooser = .init(tabID: tabID, token: token)
+							return .none
+						}
 					}
 					if var current = state.passkeySheet, current.tabID == event.tabID, current.sheet.token == sheet.token {
 						// A new step starts with empty fields.
@@ -65,6 +97,9 @@ internal struct PasskeySheetRouting {
 							current.pinConfirmation = ""
 						}
 						current.sheet = sheet
+						if state.skippedPasskeyChooser == .init(tabID: event.tabID, token: sheet.token) {
+							current.skippedChooser = true
+						}
 						state.passkeySheet = current
 						return .none
 					}

@@ -255,7 +255,7 @@ internal struct PasskeySheetView: View {
 
 	@ViewBuilder
 	private var actions: some View {
-		if let back = store.sheet.backTitle {
+		if let back = store.sheet.backTitle, !store.skippedChooser {
 			AppLinkPromptButton(back) { store.send(.ui(.backButtonTapped)) }
 				.disabled(!isArmed || store.sheet.isBusy)
 		}

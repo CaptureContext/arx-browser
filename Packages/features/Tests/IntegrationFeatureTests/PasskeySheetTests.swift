@@ -82,6 +82,91 @@ internal struct PasskeySheetTests {
 	/// DEV-1482: the sheet belongs to the window, not to the page's web-modal dialogs, so only
 	/// the engine ending the request or the person cancelling closes it. Another tab's request
 	/// waits for nobody: it's cancelled at once, as device choosers are.
+	private static func chooser(_ kinds: [BrowserPasskeySheet.Mechanism.Kind], token: UInt64 = 7) -> BrowserPasskeySheet {
+		var sheet = mechanisms(token: token)
+		sheet.mechanisms = kinds.map { .init(name: "\($0)", kind: $0) }
+		return sheet
+	}
+
+	private static func qrCode(token: UInt64 = 7) -> BrowserPasskeySheet {
+		.init(
+			token: token,
+			revision: 2,
+			step: .phone,
+			stage: "kCableV2QRCode",
+			site: "example.com",
+			cancelTitle: "Cancel",
+			backTitle: "Back",
+			phoneCode: "FIDO:/0123456789"
+		)
+	}
+
+	/// Max (DEV-1487): a chooser whose one way is a phone, tablet or security key isn't shown. Arx
+	/// picks it, the sheet opens on its step, and that step has no Back: Cancel ends the request.
+	@Test(arguments: [BrowserPasskeySheet.Mechanism.Kind.phone, .securityKey])
+	internal func aLoneWayToSignInOpensItsStepDirectly(kind: BrowserPasskeySheet.Mechanism.Kind) async throws {
+		let actions = LockIsolated<[BrowserPasskeySheetAction]>([])
+		let store = TestStore(initialState: Self.state()) { AppFeature() } withDependencies: {
+			$0.passkeySheets.act = { _, _, _, action in
+				actions.withValue { $0.append(action) }
+				return true
+			}
+		}
+		store.exhaustivity = .off
+
+		await store.send(.passkeySheets(.changed(.init(tabID: Self.tab, sheet: Self.chooser([kind])))))
+		#expect(actions.value == [.chooseMechanism(0)])
+		#expect(store.state.passkeySheet == nil)
+
+		await store.send(.passkeySheets(.changed(.init(tabID: Self.tab, sheet: Self.qrCode()))))
+		#expect(store.state.passkeySheet?.sheet.step == .phone)
+		#expect(store.state.passkeySheet?.skippedChooser == true)
+
+		// No way back to a chooser that was never shown.
+		await store.send(.passkeySheet(.ui(.backButtonTapped)))
+		#expect(actions.value == [.chooseMechanism(0)])
+
+		await store.send(.passkeySheet(.ui(.cancelButtonTapped)))
+		await store.receive(\.passkeySheet.delegate.dismissed)
+		#expect(actions.value == [.chooseMechanism(0), .cancel])
+		#expect(store.state.passkeySheet == nil)
+	}
+
+	/// Two ways or more, or one that signs in at once, keep the chooser for the person.
+	@Test(arguments: [
+		[BrowserPasskeySheet.Mechanism.Kind.applePasswords, .phone],
+		[.phone, .securityKey],
+		[.applePasswords],
+	])
+	internal func aChoiceKeepsTheChooser(kinds: [BrowserPasskeySheet.Mechanism.Kind]) async throws {
+		let actions = LockIsolated<[BrowserPasskeySheetAction]>([])
+		let store = TestStore(initialState: Self.state()) { AppFeature() } withDependencies: {
+			$0.passkeySheets.act = { _, _, _, action in
+				actions.withValue { $0.append(action) }
+				return true
+			}
+		}
+		store.exhaustivity = .off
+
+		await store.send(.passkeySheets(.changed(.init(tabID: Self.tab, sheet: Self.chooser(kinds)))))
+		#expect(actions.value.isEmpty)
+		#expect(store.state.passkeySheet?.sheet.step == .mechanisms)
+		#expect(store.state.passkeySheet?.skippedChooser == false)
+	}
+
+	/// Should the engine refuse Arx's pick, the chooser shows after all.
+	@Test
+	internal func aRefusedPickShowsTheChooser() async throws {
+		let store = TestStore(initialState: Self.state()) { AppFeature() } withDependencies: {
+			$0.passkeySheets.act = { _, _, _, _ in false }
+		}
+		store.exhaustivity = .off
+
+		await store.send(.passkeySheets(.changed(.init(tabID: Self.tab, sheet: Self.chooser([.phone])))))
+		#expect(store.state.passkeySheet?.sheet.step == .mechanisms)
+		#expect(store.state.passkeySheet?.skippedChooser == false)
+	}
+
 	@Test
 	internal func onlyTheEngineOrThePersonClosesTheSheet() async throws {
 		let actions = LockIsolated<[(BrowserCore.Tab.ID, BrowserPasskeySheetAction)]>([])

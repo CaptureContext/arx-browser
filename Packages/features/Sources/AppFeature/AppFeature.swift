@@ -198,6 +198,10 @@ public struct AppFeature {
 		/// The passkey request the person cancelled, until the engine closes it (DEV-1442).
 		public var dismissedPasskeySheet: DismissedPasskeySheet?
 
+		/// The passkey request whose chooser Arx answered itself, its one way to sign in being a
+		/// phone, tablet or security key (DEV-1487): its next step has no Back.
+		public var skippedPasskeyChooser: DismissedPasskeySheet?
+
 		/// A server's or proxy's HTTP sign-in, on that page's window (#8).
 		public var pageSignIn: PageSignInPrompt.State?
 
@@ -506,6 +510,7 @@ public struct AppFeature {
 			self.deviceChooser = nil
 			self.passkeySheet = nil
 			self.dismissedPasskeySheet = nil
+			self.skippedPasskeyChooser = nil
 			self.pageSignIn = nil
 			self.waitingPageSignIns = [:]
 			self.translations = [:]
