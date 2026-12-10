@@ -757,8 +757,8 @@ internal struct AutofillSuggestionRow: View {
 		}
 	}
 
-	/// The icon column: 18 pt.
-	internal static let iconSize: CGFloat = 18
+	/// The icon column: 18 pt. Tests render larger ones for Max to compare.
+	internal static var iconSize: CGFloat = 18
 
 	@ViewBuilder
 	private var icon: some View {
@@ -816,7 +816,7 @@ internal struct AutofillSuggestionRow: View {
 	private var rowBody: some View {
 		HStack(spacing: 8) {
 			icon
-				.frame(width: 18)
+				.frame(width: Self.iconSize)
 				.accessibilityHidden(true)
 			VStack(alignment: .leading, spacing: 1) {
 				Text(verbatim: content.title)

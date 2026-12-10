@@ -79,13 +79,14 @@ extension SignInSource {
 		}
 	}
 
-	/// Max's icon for the source (DEV-1487, Figma "Icons"), as the autofill list's grouped rows draw
-	/// it: the page's own list has none in his set.
-	public var icon: SignInIcon? {
+	/// Max's icon for the source in Settings (DEV-1487, Figma "Icons"): Arx's icon only for
+	/// Chromium's own stores. Passkeys take the Passwords app's unless the profile's passkeys come
+	/// from its own authenticator (`passkeys` is Chromium). The page's own list has none in his set.
+	public func icon(passkeys: PasskeySource) -> SignInIcon? {
 		switch self {
 		case .applePasswords: .passwords
+		case .passkeys: passkeys == .chromium ? .arxPasskey : .passwordsPasskey
 		case .saved: .arx
-		case .passkeys: .arxPasskey
 		case .typed: .arxUsed
 		case .listed: nil
 		}

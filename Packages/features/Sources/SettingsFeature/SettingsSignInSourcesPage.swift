@@ -217,6 +217,11 @@ internal struct SettingsSignInSourcesPage: View {
 		#endif
 	}
 
+	/// Where the page's profile's passkey requests go, or the default's.
+	private var passkeys: PasskeySource {
+		profile.map { settings.passkeys(for: $0.id) } ?? store.generalPane.passkeySource
+	}
+
 	/// The sources' icon column.
 	private static let iconSize: CGFloat = 20
 
@@ -225,7 +230,7 @@ internal struct SettingsSignInSourcesPage: View {
 	@ViewBuilder
 	private func sourceIcon(_ source: SignInSource) -> some View {
 		#if APPLE_PASSWORDS_EXPERIMENT
-		if let icon = source.icon {
+		if let icon = source.icon(passkeys: passkeys) {
 			SignInIconView(icon, size: Self.iconSize, fallback: source.symbol)
 		} else {
 			Image(systemName: source.symbol)
