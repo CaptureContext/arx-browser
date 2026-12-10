@@ -129,12 +129,7 @@ internal struct SignInSettingsTests {
 	internal func theFooterRowsAreOnUnlessTurnedOff() throws {
 		#expect(SignInSources.default.showsOpenPasswords)
 		#expect(SignInSources.default.showsAnotherDevice)
-		#if APPLE_PASSWORDS_EXPERIMENT
 		#expect(!SignInSources.default.engineSuggestions.contains(.hidesOpenPasswords))
-		#else
-		// The row is the experiment's: other builds always leave it out.
-		#expect(SignInSources.default.engineSuggestions.contains(.hidesOpenPasswords))
-		#endif
 		#expect(!SignInSources.default.engineSuggestions.contains(.hidesAnotherDevice))
 
 		let older = #"{"order":["saved","passkeys"],"enabled":["saved"],"typedLimit":3,"asksFirst":false}"#
@@ -202,7 +197,8 @@ internal struct SignInSettingsTests {
 
 		#if !APPLE_PASSWORDS_EXPERIMENT
 		#expect(!auto.contains(.providerOnly))
-		#expect(auto.contains(.hidesOpenPasswords))
+		// Open Passwords only opens the Passwords app: on in every build (Max).
+		#expect(!auto.contains(.hidesOpenPasswords))
 		#expect(!SignInSources(.auto).offeredOrder.contains(.applePasswords))
 		#endif
 	}

@@ -93,10 +93,16 @@ public enum SignInSource: String, CaseIterable, Codable, Equatable, Hashable, Se
 
 	/// The sources this build offers: Apple Passwords only in experiment builds.
 	public static var offered: [Self] {
+		allCases.filter { $0 != .applePasswords || isApplePasswordsBuild }
+	}
+
+	/// Whether this build offers the Apple Passwords source (the DEV-1487 experiment).
+	public static var isApplePasswordsBuild: Bool {
 		#if APPLE_PASSWORDS_EXPERIMENT
-		allCases
+		// Apple Passwords, read through the Passwords helper.
+		true
 		#else
-		allCases.filter { $0 != .applePasswords }
+		false
 		#endif
 	}
 
@@ -156,8 +162,8 @@ public struct SignInSources: Codable, Equatable, Sendable {
 	/// former "Always ask").
 	public var asksFirst: Bool
 
-	/// The list's footer rows (DEV-1487, Max): the row that opens the Passwords app (experiment
-	/// builds), and the passkey from another device. Both on unless turned off.
+	/// The list's footer rows (DEV-1487, Max): the row that opens the Passwords app, and the passkey
+	/// from another device. Both on unless turned off.
 	public var showsOpenPasswords: Bool
 	public var showsAnotherDevice: Bool
 
@@ -276,12 +282,8 @@ public struct SignInSources: Codable, Equatable, Sendable {
 			suggestions.insert(.passwordsLast)
 		}
 		if !own.isEmpty { suggestions.insert(.keyButton) }
-		#if APPLE_PASSWORDS_EXPERIMENT
+		// The row only opens the Passwords app, which ships with macOS: a regular feature (Max).
 		if !showsOpenPasswords { suggestions.insert(.hidesOpenPasswords) }
-		#else
-		// The Passwords app row is the experiment's.
-		suggestions.insert(.hidesOpenPasswords)
-		#endif
 		if !showsAnotherDevice { suggestions.insert(.hidesAnotherDevice) }
 		suggestions.formUnion(.typedLimit(typedLimit))
 		suggestions.formUnion(.order(offeredOrder))
