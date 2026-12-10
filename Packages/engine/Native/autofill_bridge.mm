@@ -818,6 +818,15 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     PostProvider(page, found->second.request, std::move(body));
   }
 
+  // DEV-1487: the key's list would have no rows (no source has anything for
+  // the field, and no Open Passwords row): it doesn't open, so no empty list
+  // takes the field's keys.
+  bool NothingToOffer(uint64_t page, uint64_t request) {
+    sessions.erase(page);
+    KeyNotOpened(page, request, "nothingToOffer");
+    return false;
+  }
+
   // Why a click on the key opened nothing, for the app's log: a reason name,
   // nothing from the page.
   void KeyNotOpened(uint64_t page, uint64_t request, const char* reason) {
@@ -1046,11 +1055,13 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
       session.bounds = kept.bounds;
       session.rtl = kept.rtl;
       session.document = kept.document;
+      if (Rows(session).empty()) return NothingToOffer(page, request);
       Present(page, kept.id, ask.field);
       return true;
     }
     session.id = SessionId::FromUnsafeValue(next_own_session++);
     session.suggestions = Merged(page, ask.field, {});
+    if (Rows(session).empty()) return NothingToOffer(page, request);
     session.bounds = ask.bounds;
     session.rtl = ask.rtl;
     session.own = true;
