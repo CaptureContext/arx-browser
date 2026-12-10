@@ -30,8 +30,8 @@ internal struct SettingsPendingOptionsTests {
 		expectNoDifference(
 			SettingsPage.available(showingPendingOptions: false, hasAICommands: false),
 			[
-				.profile, .searchShortcuts, .proxyLinks, .routing, .appLinks, .keptLoadedSites, .webKitSites, .featureFlags,
-				.acknowledgments, .agentClients, .agentClient, .iCloudData,
+				.profile, .searchShortcuts, .signInSources, .profileSignIn, .proxyLinks, .routing, .appLinks, .keptLoadedSites,
+				.webKitSites, .featureFlags, .acknowledgments, .agentClients, .agentClient, .iCloudData,
 			]
 		)
 	}
