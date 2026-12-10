@@ -44,6 +44,10 @@ public struct SidebarLibraryButton: View {
 	@SwiftUI.State
 	private var downloadsHovered: Bool
 
+	/// Whether a row is being dragged out as its file (DEV-1511): the panel stays up until the drop lands.
+	@SwiftUI.State
+	private var downloadsDragging: Bool
+
 	/// Whether the app was asked to keep the downloads current.
 	@SwiftUI.State
 	private var isWatching: Bool
@@ -89,6 +93,7 @@ public struct SidebarLibraryButton: View {
 		self._downloadsPresented = .init(initialValue: false)
 		self._downloadsFanned = .init(initialValue: false)
 		self._downloadsHovered = .init(initialValue: false)
+		self._downloadsDragging = .init(initialValue: false)
 		self._isWatching = .init(initialValue: false)
 		self._pending = .init(initialValue: nil)
 		self._acknowledgedFinishes = .init(initialValue: nil)
@@ -188,7 +193,7 @@ public struct SidebarLibraryButton: View {
 			isPresented: $downloadsPresented,
 			edge: .top,
 			drawsCard: false,
-			exclusivity: .init(isHeld: downloadsHovered, refused: { closeDownloads() })
+			exclusivity: .init(isHeld: downloadsHovered || downloadsDragging, refused: { closeDownloads() })
 		) {
 			if let recentDownloads {
 				SidebarRecentDownloadsPanel(
@@ -197,7 +202,8 @@ public struct SidebarLibraryButton: View {
 					open: { id in
 						closeDownloads()
 						recentDownloads.open(id)
-					}
+					},
+					dragChanged: downloadsDragChanged
 				)
 				.onHover(perform: downloadsHoverChanged)
 			}
@@ -271,6 +277,17 @@ public struct SidebarLibraryButton: View {
 		}
 	}
 
+	/// A row dragged out as its file holds the rows up until the drag is over, wherever the
+	/// pointer goes meanwhile; then they collapse as usual once the pointer is off them.
+	private func downloadsDragChanged(_ dragging: Bool) {
+		downloadsDragging = dragging
+		if dragging {
+			pending?.cancel()
+		} else if !isHovered, !downloadsHovered {
+			scheduleCollapse()
+		}
+	}
+
 	/// The rows wait briefly, so the pointer can cross the gap between the button and them.
 	private func scheduleCollapse() {
 		guard recentDownloads != nil else { return }
@@ -279,13 +296,13 @@ public struct SidebarLibraryButton: View {
 		pending = Task { @MainActor in
 			if downloadsPresented {
 				try? await Task.sleep(for: interaction.hoverPreviewDismissDelay)
-				guard !Task.isCancelled, !isHovered, !downloadsHovered else { return }
+				guard !Task.isCancelled, !isHovered, !downloadsHovered, !downloadsDragging else { return }
 				downloadsFanned = false
 				try? await Task.sleep(for: Self.collapseDuration)
-				guard !Task.isCancelled, !isHovered, !downloadsHovered else { return }
+				guard !Task.isCancelled, !isHovered, !downloadsHovered, !downloadsDragging else { return }
 				downloadsPresented = false
 			}
-			guard !isHovered, !downloadsHovered else { return }
+			guard !isHovered, !downloadsHovered, !downloadsDragging else { return }
 			setWatching(false)
 		}
 	}
@@ -296,6 +313,7 @@ public struct SidebarLibraryButton: View {
 		pending = nil
 		downloadsFanned = false
 		downloadsHovered = false
+		downloadsDragging = false
 		if downloadsPresented { downloadsPresented = false }
 		setWatching(false)
 	}
@@ -313,6 +331,7 @@ private struct SidebarRecentDownloadsPanel: View {
 	internal let recentDownloads: SidebarRecentDownloads
 	internal let isFanned: Bool
 	internal let open: (BrowserDownload.ID) -> Void
+	internal let dragChanged: @MainActor (Bool) -> Void
 
 	/// Off for the first frame, so the rows fan out of the button rather than appearing in place.
 	@SwiftUI.State
@@ -324,7 +343,8 @@ private struct SidebarRecentDownloadsPanel: View {
 				downloads: SidebarRecentDownloads.recent(recentDownloads.downloads()),
 				now: context.date,
 				isFanned: isFanned && hasAppeared,
-				open: open
+				open: open,
+				dragChanged: dragChanged
 			)
 		}
 		.task { hasAppeared = true }

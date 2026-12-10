@@ -109,6 +109,8 @@ public struct DownloadsView: View {
 					}
 				}
 				.padding(.vertical, 6)
+				// A finished file drags out onto a page or into another app (DEV-1511).
+				.downloadFileDrag(download)
 				.contextMenu { DownloadActions(download: download, send: { store.send($0) }) }
 			}
 			.overlay {
