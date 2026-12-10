@@ -326,9 +326,11 @@ private struct PasskeySheetRowLabel: View {
 				.frame(width: 22)
 				.accessibilityHidden(true)
 			VStack(alignment: .leading, spacing: 1) {
+				// Chromium's names run long ("Use a phone, tablet, or security key"): two lines,
+				// never cut in the middle (Max, DEV-1487).
 				Text(name)
-					.lineLimit(1)
-					.truncationMode(.middle)
+					.lineLimit(2)
+					.fixedSize(horizontal: false, vertical: true)
 				if !detail.isEmpty {
 					Text(detail)
 						.font(.callout)
