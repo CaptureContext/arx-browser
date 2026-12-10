@@ -340,6 +340,39 @@ class CheckTests(unittest.TestCase):
                 release.assess(Path("/Arx.app"), "execute")
 
 
+class StapleTests(unittest.TestCase):
+    def test_a_disk_image_is_stapled_as_a_copy_and_moved_back(self):
+        # DEV-1501: stapler can't swap a file that sits on another volume.
+        calls = []
+
+        def run(command, **_):
+            calls.append(command)
+            if command[2] == "staple":
+                Path(command[3]).write_bytes(b"stapled")
+
+        with tempfile.TemporaryDirectory() as directory:
+            image = Path(directory) / "Arx.dmg"
+            image.write_bytes(b"image")
+            with patch.object(release, "run", side_effect=run):
+                release.staple(image)
+            self.assertEqual(image.read_bytes(), b"stapled")
+            self.assertEqual([path.name for path in Path(directory).iterdir()], ["Arx.dmg"])
+        self.assertEqual([command[2] for command in calls], ["staple", "validate"])
+        self.assertNotEqual(Path(calls[0][3]).parent, image.parent)
+        self.assertEqual(calls[1][3], str(image))
+
+    def test_an_app_is_stapled_in_place(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = Path(directory) / "Arx.app"
+            app.mkdir()
+            with patch.object(release, "run") as run:
+                release.staple(app)
+        self.assertEqual(
+            [call.args[0] for call in run.call_args_list],
+            [["xcrun", "stapler", "staple", str(app)], ["xcrun", "stapler", "validate", str(app)]],
+        )
+
+
 class ConfigurationTests(unittest.TestCase):
     def test_missing_developer_id_explains_the_one_time_portal_step(self):
         listing = subprocess.CompletedProcess([], 0, stdout=f'1) {"A" * 40} "Apple Development: Someone (TEAM123456)"')

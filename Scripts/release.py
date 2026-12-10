@@ -422,7 +422,25 @@ def notarize(path):
                 log = notarytool(["log", submission["id"]], credentials)
                 print(json.dumps(log, indent=2), file=sys.stderr)
             raise ValueError(f"Notarization of {Path(path).name} finished with status {status}")
-    run(["xcrun", "stapler", "staple", str(path)])
+    staple(path)
+
+
+def staple(path):
+    path = Path(path)
+    if path.is_dir():
+        run(["xcrun", "stapler", "staple", str(path)])
+    else:
+        # stapler writes a stapled copy in the temporary folder and swaps it for
+        # the file. The swap fails when the file is on another volume, as
+        # build/release can be behind a symlink (DEV-1501), so staple a copy
+        # beside stapler's own and move the result back in one step.
+        with tempfile.TemporaryDirectory(prefix="arx-staple-") as directory:
+            copy = Path(directory) / path.name
+            shutil.copyfile(path, copy)
+            run(["xcrun", "stapler", "staple", str(copy)])
+            stapled = path.with_name(path.name + ".stapled")
+            shutil.copyfile(copy, stapled)
+            os.replace(stapled, path)
     run(["xcrun", "stapler", "validate", str(path)])
 
 
