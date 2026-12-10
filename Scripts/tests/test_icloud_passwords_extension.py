@@ -29,10 +29,12 @@ class ExtensionPasswordsTests(unittest.TestCase):
 
     def test_show_takes_them_without_presenting(self):
         show = re.search(r"  bool Show\(content::WebContents\* contents.*?\n  \}\n", self.source, re.S).group(0)
-        guard = show.index("PasswordsHandedToExtension(contents) && SignIn(args.suggestions)")
+        # Sign-in suggestions, or any list in a field the extension owns (Arx's key shows there instead).
+        guard = show.index("PasswordsHandedToExtension(contents) && (SignIn(args.suggestions) || owned_field)")
         # Taken (true, so Chrome's popup stays closed) and hidden before a session is stored.
-        self.assertLess(guard, show.index("Showing& session = sessions[*page];"))
-        self.assertIn("TellHidden(*page, nullptr);\n      return true;", show[guard:guard + 200])
+        stored = show.index("Showing& session = sessions[*page];")
+        self.assertLess(guard, stored)
+        self.assertIn('TellHidden(*page, nullptr, "extension");\n      return true;\n    }', show[guard:stored])
 
 
 class WebNavigationTests(unittest.TestCase):
