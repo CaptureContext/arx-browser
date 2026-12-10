@@ -232745,124 +232745,185 @@
         }
       }
     },
-    "settings.signInSources.iCloudInstalled": {
-      "comment": "Settings › Passwords and Passkeys page (DEV-1487): the row saying Apple's iCloud Passwords extension is installed in the profile. iCloud Passwords as Apple names the extension in the language.",
+    "settings.signInSources.iCloudOnDetail": {
+      "comment": "Settings › Passwords and Passkeys page (DEV-1487): under the switch for Apple's iCloud Passwords extension while it's on. iCloud Passwords as Apple names the extension in the language.",
       "extractionState": "manual",
       "generatesSymbol": false,
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "„iCloud-Passwörter“ ist installiert"
+            "value": "Die Erweiterung füllt Anmeldefelder in diesem Profil aus; die eigene Liste von Arx hält sich heraus."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "iCloud Passwords is installed"
+            "value": "The extension fills sign-in fields in this profile; Arx’s own list stays out of its way."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Contraseñas de iCloud está instalado"
+            "value": "La extensión rellena los campos de inicio de sesión de este perfil; la lista propia de Arx no se interpone."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mots de passe iCloud est installé"
+            "value": "L’extension remplit les champs de connexion de ce profil ; la liste d’Arx ne la gêne pas."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「iCloudパスワード」がインストールされています"
+            "value": "このプロファイルのサインインフィールドには機能拡張が入力し、Arx独自のリストは表示されません。"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hasła w iCloud są zainstalowane"
+            "value": "Rozszerzenie wypełnia pola logowania w tym profilu; własna lista Arx mu nie przeszkadza."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "«Пароли iCloud» установлено"
+            "value": "Расширение заполняет поля входа в этом профиле; собственный список Arx ему не мешает."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "«Паролі iCloud» встановлено"
+            "value": "Розширення заповнює поля входу в цьому профілі; власний список Arx йому не заважає."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "“iCloud 密码”已安装"
+            "value": "该扩展会填充此用户场景中的登录栏；Arx 自己的列表不会妨碍它。"
           }
         }
       }
     },
-    "settings.signInSources.iCloudInstalledDetail": {
-      "comment": "Settings › Passwords and Passkeys page (DEV-1487): under the iCloud Passwords installed row.",
+    "settings.signInSources.iCloudOnDetailKey": {
+      "comment": "Settings › Passwords and Passkeys page (DEV-1487): under the switch for Apple's iCloud Passwords extension while it's on, in builds where Arx shows a key button beside the field.",
       "extractionState": "manual",
       "generatesSymbol": false,
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Es füllt Anmeldefelder in diesem Profil aus."
+            "value": "Die Erweiterung füllt Anmeldefelder in diesem Profil aus; der Schlüssel von Arx neben einem Feld öffnet die Quellen oben."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "It fills sign-in fields in this profile."
+            "value": "The extension fills sign-in fields in this profile; Arx’s key beside a field opens the sources above."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rellena los campos de inicio de sesión de este perfil."
+            "value": "La extensión rellena los campos de inicio de sesión de este perfil; la llave de Arx junto a un campo abre las fuentes de arriba."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elle remplit les champs de connexion de ce profil."
+            "value": "L’extension remplit les champs de connexion de ce profil ; la clé d’Arx à côté d’un champ ouvre les sources ci-dessus."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このプロファイルのサインインフィールドに入力します。"
+            "value": "このプロファイルのサインインフィールドには機能拡張が入力します。フィールド横のArxのキーで上記のソースを開けます。"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wypełnia pola logowania w tym profilu."
+            "value": "Rozszerzenie wypełnia pola logowania w tym profilu; klucz Arx obok pola otwiera źródła powyżej."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Оно заполняет поля входа в этом профиле."
+            "value": "Расширение заполняет поля входа в этом профиле; ключ Arx рядом с полем открывает источники выше."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Воно заповнює поля входу в цьому профілі."
+            "value": "Розширення заповнює поля входу в цьому профілі; ключ Arx поруч із полем відкриває джерела вище."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "它会填充此用户场景中的登录栏。"
+            "value": "该扩展会填充此用户场景中的登录栏；栏旁的 Arx 钥匙会打开上方的来源。"
+          }
+        }
+      }
+    },
+    "settings.signInSources.iCloudOffDetail": {
+      "comment": "Settings › Passwords and Passkeys page (DEV-1487): under the switch for Apple's iCloud Passwords extension while it's off.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In diesem Profil aus: Anmeldefelder zeigen die Liste von Arx aus den Quellen oben."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off in this profile: sign-in fields show Arx’s list from the sources above."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desactivada en este perfil: los campos de inicio de sesión muestran la lista de Arx con las fuentes de arriba."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Désactivée dans ce profil : les champs de connexion affichent la liste d’Arx issue des sources ci-dessus."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このプロファイルではオフ：サインインフィールドには上記のソースからArxのリストが表示されます。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wyłączone w tym profilu: pola logowania pokazują listę Arx ze źródeł powyżej."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выключено в этом профиле: поля входа показывают список Arx из источников выше."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вимкнено в цьому профілі: поля входу показують список Arx із джерел вище."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在此用户场景中已关闭：登录栏会显示来自上方来源的 Arx 列表。"
           }
         }
       }

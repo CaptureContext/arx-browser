@@ -31,6 +31,10 @@ public struct SettingsFeature {
 		/// that offers it (DEV-1489). A profile not read yet isn't here.
 		public var iCloudPasswordsInstalled: [Profile.ID: Bool] = [:]
 
+		/// Each profile's extensions as Settings last read them for its Passwords and Passkeys page,
+		/// whose iCloud Passwords switch acts on them (DEV-1487).
+		public var iCloudPasswordsInventories: [Profile.ID: BrowserExtensionInventory] = [:]
+
 		/// The outside agent's client whose page MCP › Clients opened (DEV-1435). AppFeature owns
 		/// the clients; Settings only says which one.
 		public var selectedAgentClientID: UUID?
@@ -262,6 +266,10 @@ public struct SettingsFeature {
 			/// A sign-in choice of iCloud Passwords is on screen for the profile, or Settings came
 			/// back to the front: read whether the profile has the extension (DEV-1489).
 			case iCloudPasswordsShown(Profile.ID)
+
+			/// The Passwords and Passkeys page's switch turns iCloud Passwords on or off in the
+			/// profile, as the Extensions sheet does (DEV-1487).
+			case iCloudPasswordsEnabled(Profile.ID, Bool)
 		}
 
 		@CasePathable
@@ -272,6 +280,9 @@ public struct SettingsFeature {
 
 			/// Whether the profile has iCloud Passwords; nil when its extensions couldn't be read.
 			case iCloudPasswordsRead(Profile.ID, Bool?)
+
+			/// The profile's extensions, read or changed for the iCloud Passwords switch (DEV-1487).
+			case iCloudPasswordsInventory(Profile.ID, BrowserExtensionInventory)
 		}
 
 		@CasePathable
@@ -433,10 +444,13 @@ public struct SettingsFeature {
 
 		Pullback(\.ui.iCloudPasswordsShown) { [browserExtensions] _, profileID in
 			.run { send in
-				let installed: Bool? = await MainActor.run { browserExtensions.isAvailable }
-					? (try? await browserExtensions.inspect(profileID))
-						.map { $0.extensions.contains { $0.id == BrowserExtension.iCloudPasswordsID } }
+				let inventory: BrowserExtensionInventory? = await MainActor.run { browserExtensions.isAvailable }
+					? try? await browserExtensions.inspect(profileID)
 					: nil
+				if let inventory {
+					await send(.event(.iCloudPasswordsInventory(profileID, inventory)))
+				}
+				let installed: Bool? = inventory.map { $0.extensions.contains { $0.id == BrowserExtension.iCloudPasswordsID } }
 				await send(.event(.iCloudPasswordsRead(profileID, installed)))
 			}
 		}
@@ -445,6 +459,35 @@ public struct SettingsFeature {
 			let (profileID, installed) = read
 			state.iCloudPasswordsInstalled[profileID] = installed
 			return .none
+		}
+
+		Pullback(\.event.iCloudPasswordsInventory) { state, read in
+			let (profileID, inventory) = read
+			guard inventory.profileID == profileID else { return .none }
+
+			state.iCloudPasswordsInventories[profileID] = inventory
+			state.iCloudPasswordsInstalled[profileID] = inventory.extensions.contains { $0.id == BrowserExtension.iCloudPasswordsID }
+			return .none
+		}
+
+		Pullback(\.ui.iCloudPasswordsEnabled) { [browserExtensions] state, change in
+			let (profileID, isOn) = change
+			let action: BrowserExtensionAction = isOn ? .enable : .disable
+			guard
+				let inventory = state.iCloudPasswordsInventory(profileID),
+				let item = inventory.extensions.first(where: { $0.id == BrowserExtension.iCloudPasswordsID }),
+				item.allows(action)
+			else { return .none }
+
+			let request = BrowserExtensionRequest(inventory: inventory, extensionID: item.id, action: action)
+			return .run { send in
+				guard let changed = try? await browserExtensions.manage(request) else {
+					// Read again, so the switch shows what the profile has.
+					await send(.ui(.iCloudPasswordsShown(profileID)))
+					return
+				}
+				await send(.event(.iCloudPasswordsInventory(profileID, changed)))
+			}
 		}
 
 		Pullback(\.event.highlightEnded) { state, anchor in
