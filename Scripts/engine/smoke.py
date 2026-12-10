@@ -118,7 +118,7 @@ def run(log, *, passwords=False, extension_install=False, extensions=False, auth
                        # DEV-1316: the action popup in a window of its own.
                        "ARX_EXTENSION_SMOKE_POPUP_WINDOW",
                        # DEV-1371: the popup with no page, and none for a private profile.
-                       "ARX_EXTENSION_SMOKE_PAGELESS_POPUP", "ARX_EXTENSION_SMOKE_PAGELESS_POPUP_PRIVATE",
+                       "ARX_EXTENSION_SMOKE_PAGELESS_POPUP", "ARX_EXTENSION_SMOKE_PAGELESS_POPUP_PRIVATE", "ARX_EXTENSION_SMOKE_LIST_DETAIL_POPUP",
                        "ARX_EXTENSION_SMOKE_SHORTCUT_SCOPE", "ARX_EXTENSION_SMOKE_SHORTCUT_REPLAY",
                        # DEV-974: a shortcut pressed before the renderer reports focus.
                        "ARX_EXTENSION_SMOKE_SHORTCUT_WITHOUT_FOCUS_WAIT",
