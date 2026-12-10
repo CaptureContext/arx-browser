@@ -223,6 +223,17 @@ class EngineOverlayTests(unittest.TestCase):
         self.assertIn("Embedder::Self().PageFocused(page_);", native)
         self.assertIn("void OnWebContentsFocused(content::RenderWidgetHost*) override;", native)
 
+    def test_a_passkey_row_names_its_store_from_chromiums_record(self):
+        # DEV-1487: a passkey row says where the credential is kept, from its PasskeyCredential's
+        # source found by the row's credential id, not from its label text.
+        native = (PACKAGE / "Native/autofill_bridge.mm").read_text()
+        store = native[native.index("  static const char* PasskeyStore("):native.index("  // DEV-1487: whether `field` takes a sign-in")]
+        self.assertIn("client->GetWebAuthnCredentialsDelegateForDriver(driver)", store)
+        self.assertIn("base::Base64Decode(guid->value(), &id)", store)
+        self.assertIn('Source::kICloudKeychain: return "applePasswords";', store)
+        self.assertIn('Source::kTouchId: return "profile";', store)
+        self.assertIn('item.Set("store", store);', native)
+
     def test_sign_in_fields_follow_the_routes_sources_order_and_typed_limit(self):
         # DEV-1487, Max's settings page: each source can be off, typed-before rows show up to a
         # limit, and the sources show in the person's order, Apple Passwords' rows included.

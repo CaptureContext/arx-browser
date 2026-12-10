@@ -62,13 +62,19 @@ public struct ChromiumAutofillItem: Decodable, Equatable, Sendable {
 	public var source: Source?
 	public var count: Int?
 
+	/// For a passkey (DEV-1487): where it's kept, as Chromium recorded the credential:
+	/// `applePasswords` (iCloud Keychain), `profile` (the profile's own authenticator) or `other`.
+	/// A name this build doesn't know reads as nil.
+	public var store: String?
+
 	public init(
 		index: UInt32,
 		kind: Kind,
 		title: String,
 		subtitle: String? = nil,
 		source: Source? = nil,
-		count: Int? = nil
+		count: Int? = nil,
+		store: String? = nil
 	) {
 		self.index = index
 		self.kind = kind
@@ -76,6 +82,7 @@ public struct ChromiumAutofillItem: Decodable, Equatable, Sendable {
 		self.subtitle = subtitle
 		self.source = source
 		self.count = count
+		self.store = store
 	}
 }
 

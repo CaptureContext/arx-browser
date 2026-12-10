@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/base64.h"
 #include "base/callback_list.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
@@ -46,7 +47,10 @@
 #include "components/autofill/core/browser/ui/autofill_suggestion_delegate.h"
 #include "components/input/native_web_keyboard_event.h"
 #include "components/password_manager/content/browser/content_password_manager_driver.h"
+#include "components/password_manager/core/browser/passkey_credential.h"
 #include "components/password_manager/core/browser/password_form.h"
+#include "components/password_manager/core/browser/password_manager_client.h"
+#include "components/password_manager/core/browser/webauthn_credentials_delegate.h"
 #include "components/password_manager/core/browser/password_form_cache.h"
 #include "components/password_manager/core/browser/password_manager.h"
 #include "components/password_manager/core/common/password_manager_pref_names.h"
@@ -1370,6 +1374,37 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
                : suggestions;
   }
 
+  // DEV-1487: the store of a passkey row, from Chromium's own record of the
+  // credential (its PasskeyCredential's source), found by the credential id
+  // the row carries: "applePasswords" for iCloud Keychain, "profile" for the
+  // profile's own authenticator, "other" for the rest; null when the record
+  // isn't there.
+  static const char* PasskeyStore(const Showing& session, const Suggestion& suggestion) {
+    const auto* guid = std::get_if<Suggestion::Guid>(&suggestion.payload);
+    auto* frame = session.document.AsRenderFrameHostIfValid();
+    if (!guid || !frame) return nullptr;
+    auto* driver = password_manager::ContentPasswordManagerDriver::GetForRenderFrameHost(frame);
+    auto* client = driver ? driver->client() : nullptr;
+    auto* delegate = client ? client->GetWebAuthnCredentialsDelegateForDriver(driver) : nullptr;
+    if (!delegate) return nullptr;
+    auto passkeys = delegate->GetPasskeys();
+    if (!passkeys.has_value() || !*passkeys) return nullptr;
+    std::string id;
+    if (!base::Base64Decode(guid->value(), &id)) return nullptr;
+    for (const auto& passkey : **passkeys) {
+      const auto& credential = passkey.credential_id();
+      if (credential.size() != id.size() || !std::equal(credential.begin(), credential.end(), id.begin(),
+                                                        [](uint8_t a, char b) { return a == static_cast<uint8_t>(b); }))
+        continue;
+      switch (passkey.source()) {
+        case password_manager::PasskeyCredential::Source::kICloudKeychain: return "applePasswords";
+        case password_manager::PasskeyCredential::Source::kTouchId: return "profile";
+        default: return "other";
+      }
+    }
+    return nullptr;
+  }
+
   // DEV-1487: whether `field` takes a sign-in: one the app's provider asked
   // about, or one Chromium's password manager parsed as a username or
   // password field.
@@ -1825,6 +1860,11 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
         if (row.empty() || row[0].value.empty() || (kind == Kind::kPassword && Masked(row[0].value)))
           continue;
         item.Set("subtitle", Bounded(row[0].value));
+      }
+      // DEV-1487: where a passkey is kept, so the app draws its store's
+      // icon: Apple Passwords (iCloud Keychain) or the profile's own.
+      if (kind == Kind::kPasskey) {
+        if (const char* store = PasskeyStore(session, suggestion)) item.Set("store", store);
       }
       items.Append(std::move(item));
     }

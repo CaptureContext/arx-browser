@@ -47,16 +47,33 @@ public struct BrowserAutofillItem: Equatable, Identifiable, Sendable {
 	public var title: String
 	public var subtitle: String?
 
+	/// Where a passkey is kept (DEV-1487); nil for other rows, and where the engine didn't say.
+	public var store: PasskeyStore?
+
 	public init(
 		id: UInt32,
 		kind: Kind,
 		title: String,
-		subtitle: String? = nil
+		subtitle: String? = nil,
+		store: PasskeyStore? = nil
 	) {
 		self.id = id
 		self.kind = kind
 		self.title = title
 		self.subtitle = subtitle
+		self.store = store
+	}
+
+	/// Where a passkey is kept, as Chromium recorded the credential (DEV-1487).
+	public enum PasskeyStore: String, Equatable, Sendable {
+		/// Apple Passwords: iCloud Keychain, through macOS.
+		case applePasswords
+
+		/// The profile's own authenticator, in Arx.
+		case profile
+
+		/// Elsewhere: a phone, a security key, another password manager.
+		case other
 	}
 }
 

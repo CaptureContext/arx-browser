@@ -98,7 +98,13 @@ extension ChromiumBrowserEngine {
 				isRightToLeft: native.isRightToLeft,
 				selected: native.selected,
 				items: native.items.map { item in
-					.init(id: item.index, kind: autofillKind(item), title: item.title, subtitle: item.subtitle)
+					.init(
+						id: item.index,
+						kind: autofillKind(item),
+						title: item.title,
+						subtitle: item.subtitle,
+						store: item.store.flatMap(BrowserAutofillItem.PasskeyStore.init(rawValue:))
+					)
 				},
 				staysBelow: native.staysBelow
 			))

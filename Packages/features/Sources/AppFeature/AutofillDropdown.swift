@@ -3,6 +3,7 @@ import AppUI
 import BrowserCore
 import BrowserEngineClient
 import Observation
+import SettingsFeature
 import SwiftUI
 import _ComposableArchitecture
 
@@ -172,6 +173,9 @@ internal final class AutofillDropdown {
 		shown = suggestions
 		model.items = suggestions.items
 		model.selected = suggestions.selected
+		#if APPLE_PASSWORDS_EXPERIMENT
+		model.passkeysFromArx = profileID(suggestions.tabID).map { SignInSettings.saved.passkeys(for: $0) == .chromium } ?? false
+		#endif
 
 		let panel = self.panel ?? makePanel()
 		if panel.parent !== window {
@@ -254,6 +258,12 @@ internal final class AutofillDropdown {
 		}
 	}
 
+	/// The tab's profile, as the engine or the workspace knows it.
+	private func profileID(_ tabID: BrowserCore.Tab.ID) -> Profile.ID? {
+		client.snapshot(tabID)?.nativeProfileID
+			?? store.state.workspace.tabs.first(where: { $0.id == tabID })?.profileID
+	}
+
 	private func openSettings(
 		_ list: BrowserAutofillList,
 		tabID: BrowserCore.Tab.ID
@@ -263,8 +273,7 @@ internal final class AutofillDropdown {
 			Self.openPasswordsApp()
 			return
 		}
-		let profileID = client.snapshot(tabID)?.nativeProfileID
-			?? store.state.workspace.tabs.first(where: { $0.id == tabID })?.profileID
+		let profileID = profileID(tabID)
 		store.send(.ui(.openSettings))
 		guard let profileID else { return }
 
@@ -344,6 +353,10 @@ internal final class AutofillPanel: NSPanel {
 internal final class AutofillDropdownModel {
 	internal var items: [BrowserAutofillItem] = []
 	internal var selected: BrowserAutofillItem.ID?
+
+	/// The profile's passkeys come from its own authenticator ("Use passkeys from" is Chromium):
+	/// the Passkeys source takes Arx's icon, not the Passwords app's (DEV-1487).
+	internal var passkeysFromArx: Bool = false
 
 	@ObservationIgnored
 	internal var accept: (BrowserAutofillItem.ID) -> Void = { _ in }
@@ -503,7 +516,10 @@ internal struct AutofillSuggestionList: View {
 	}
 
 	private func row(_ item: BrowserAutofillItem) -> some View {
-		AutofillSuggestionRow(content: .init(item, grouped: Self.isGrouped(model.items)), isSelected: model.selected == item.id)
+		AutofillSuggestionRow(
+			content: .init(item, grouped: Self.isGrouped(model.items), passkeysFromArx: model.passkeysFromArx),
+			isSelected: model.selected == item.id
+		)
 			.onHover { model.hover($0 ? item.id : nil) }
 			.onTapGesture { model.accept(item.id) }
 			.accessibilityAction { model.accept(item.id) }
@@ -564,9 +580,13 @@ internal struct AutofillRowContent: Equatable {
 	internal var symbol: String
 	internal var picture: Picture?
 
-	/// Max's icon set (DEV-1487, Figma "Icons"), in experiment builds: an app's icon with a badge.
-	/// Nil keeps `picture` or `symbol`.
+	/// Max's icons (DEV-1487), in experiment builds: the leading icon is the row's store, the
+	/// Passwords app's or Arx's plain icon; nil keeps `picture` or `symbol`.
 	internal var icon: SignInIcon?
+
+	/// The row's type as a bare glyph at its trailing edge (DEV-1487): a fingerprint for a password,
+	/// a key for a passkey, and so on. Nil for none.
+	internal var typeGlyph: String?
 
 	/// A single line in a full 40 pt row: the action rows of a grouped sign-in list (DEV-1487).
 	internal var isTall: Bool = false
@@ -583,7 +603,9 @@ internal struct AutofillRowContent: Equatable {
 
 	/// `grouped` for a sign-in list grouped by source (DEV-1487), whose action rows take Max's
 	/// titles, icons and full height.
-	internal init(_ item: BrowserAutofillItem, grouped: Bool = false) {
+	/// `passkeysFromArx` when the profile's passkeys come from its own authenticator, not Apple
+	/// Passwords: the Passkeys source then takes Arx's icon (DEV-1487).
+	internal init(_ item: BrowserAutofillItem, grouped: Bool = false, passkeysFromArx: Bool = false) {
 		symbol = item.symbol
 		title = item.title
 		let detail: String? = item.subtitle
@@ -633,24 +655,41 @@ internal struct AutofillRowContent: Equatable {
 		}
 		isTall = grouped && item.isAction
 		#if APPLE_PASSWORDS_EXPERIMENT
-		icon = Self.icon(for: item, pairing: item.title == String.localized(.appUI.autofill.applePasswordsPair))
+		let icons = Self.icons(
+			for: item,
+			pairing: item.title == String.localized(.appUI.autofill.applePasswordsPair),
+			passkeysFromArx: passkeysFromArx
+		)
+		icon = icons.store
+		typeGlyph = icons.type?.symbol
 		#endif
 	}
 
-	/// Max's icon for each row kind (DEV-1487, Figma "Icons"); nil where his set has none, which
-	/// keeps today's symbol. `pairing` for Arx's own row to pair with the Passwords app.
-	internal static func icon(for item: BrowserAutofillItem, pairing: Bool = false) -> SignInIcon? {
+	/// Max's rule for the list (DEV-1487): the leading icon says where a row comes from, the
+	/// Passwords app's for Apple Passwords and Arx's for Chromium's own stores, and a trailing glyph
+	/// says what it is. A passkey's store comes from the engine's record of the credential, never its
+	/// kind. Nil where his set has nothing, which keeps today's symbol.
+	internal static func icons(
+		for item: BrowserAutofillItem,
+		pairing: Bool = false,
+		passkeysFromArx: Bool = false
+	) -> (store: SignInIcon?, type: SignInIconBadge?) {
 		switch item.kind {
-		case let .source(source, _), let .back(source): source.icon
-		case .applePassword: pairing ? .passwords : .passwordsPassword
-		case .password: .arxPassword
-		case .passkey: .arxPasskey
-		case .text: .arxUsed
-		case .openPasswords: .passwords
-		case .manage(.passwords): .arxSettings
-		case .manage(.passwordsApp): .passwords
-		case .passkeyFromAnotherDevice: .arxOtherDevice
-		case .manage, .address, .card, .listed, .undo: nil
+		case let .source(source, _), let .back(source): (source.store(passkeysFromArx: passkeysFromArx), nil)
+		case .applePassword: (.passwords, pairing ? nil : .password)
+		case .password: (.arx, .password)
+		case .passkey:
+			switch item.store {
+			case .applePasswords: (.passwords, .passkey)
+			case .profile: (.arx, .passkey)
+			case .other, nil: (nil, .passkey)
+			}
+		case .text: (.arx, .used)
+		case .openPasswords, .manage(.passwordsApp): (.passwords, nil)
+		case .manage(.passwords): (.arx, .settings)
+		// Chromium's own flow for a phone, tablet or security key, not macOS's.
+		case .passkeyFromAnotherDevice: (.arx, .otherDevice)
+		case .manage, .address, .card, .listed, .undo: (nil, nil)
 		}
 	}
 }
@@ -666,13 +705,13 @@ extension BrowserAutofillSource {
 		}
 	}
 
-	/// Max's icon for the source (DEV-1487): the page's own list has none in his set.
-	internal var icon: SignInIcon? {
+	/// The source's store, as the list's leading icon (DEV-1487): Arx's for Chromium's own stores,
+	/// the Passwords app's for Apple Passwords and for passkeys macOS keeps; none for the page's list.
+	internal func store(passkeysFromArx: Bool) -> SignInIcon? {
 		switch self {
 		case .applePasswords: .passwords
-		case .saved: .arx
-		case .passkeys: .arxPasskey
-		case .typed: .arxUsed
+		case .passkeys: passkeysFromArx ? .arx : .passwords
+		case .saved, .typed: .arx
 		case .listed: nil
 		}
 	}
@@ -792,6 +831,11 @@ internal struct AutofillSuggestionRow: View {
 				}
 			}
 			Spacer(minLength: 0)
+			if let glyph = content.typeGlyph {
+				Image(systemName: glyph)
+					.foregroundStyle(.secondary)
+					.accessibilityHidden(true)
+			}
 			if content.opens {
 				Image(systemName: "chevron.right")
 					.font(.caption.weight(.semibold))
