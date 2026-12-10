@@ -68,15 +68,15 @@ public enum SignInIconBadge: CaseIterable, Equatable, Sendable {
 	}
 }
 
-/// Max's frame, 44 pt: the app's icon 40 pt at the top leading corner, the badge 18 pt at (26, 26),
-/// over the icon's corner by 4 pt, its glyph 11 pt. An icon without a badge fills the frame. Drawn
-/// at any size by scaling the frame.
+/// Max's frame, 44 pt (his second version): the app's icon 40 pt at the top leading corner, the
+/// badge 26 pt at (18, 18), over the icon's corner by 4 pt, its glyph about 16 pt. An icon without a
+/// badge fills the frame. Drawn at any size by scaling the frame.
 public enum SignInIconMetrics {
 	public static let frame: CGFloat = 44
 	public static let base: CGFloat = 40
-	public static let badge: CGFloat = 18
-	public static let badgeOrigin: CGFloat = 26
-	public static let glyph: CGFloat = 11
+	public static let badge: CGFloat = 26
+	public static let badgeOrigin: CGFloat = 18
+	public static let glyph: CGFloat = 15
 
 	/// An app icon's corner, as macOS draws its rounded square.
 	public static let cornerRatio: CGFloat = 0.225
@@ -158,16 +158,22 @@ public struct SignInIconView: View {
 			.clipShape(.rect(cornerRadius: side * SignInIconMetrics.cornerRatio, style: .continuous))
 	}
 
-	/// Max's badge is dark only: #141414 with a #D0D0D0 glyph. In light mode it takes the window's
-	/// background and the label's colour, so it reads as a cut-out in both.
+	/// Max's badge is a glass tile: the icon shows blurred through it, with a soft light edge. A
+	/// translucent fill under the material stands in where a material can't draw (offscreen); his
+	/// #141414 and #D0D0D0 in dark mode, the window's background and the label's colour in light.
 	private func badgeView(_ badge: SignInIconBadge, scale: CGFloat) -> some View {
 		let side: CGFloat = SignInIconMetrics.badge * scale
 		let dark: Bool = colorScheme == .dark
-		return RoundedRectangle(cornerRadius: side * SignInIconMetrics.cornerRatio, style: .continuous)
-			.fill(dark ? Color(white: 0x14 / 255) : Color(nsColor: .windowBackgroundColor))
+		let shape: RoundedRectangle = .init(cornerRadius: side * SignInIconMetrics.cornerRatio, style: .continuous)
+		return shape
+			.fill(dark ? Color(white: 0x14 / 255, opacity: 0.55) : Color(nsColor: .windowBackgroundColor).opacity(0.55))
+			.background(.ultraThinMaterial, in: shape)
+			.overlay {
+				shape.strokeBorder(Color.white.opacity(dark ? 0.22 : 0.6), lineWidth: max(0.5, scale))
+			}
 			.overlay {
 				Image(systemName: badge.symbol)
-					.font(.system(size: SignInIconMetrics.glyph * scale, weight: .semibold))
+					.font(.system(size: SignInIconMetrics.glyph * scale, weight: .medium))
 					.foregroundStyle(dark ? Color(white: 0xD0 / 255) : Color.primary)
 			}
 			.frame(width: side, height: side)

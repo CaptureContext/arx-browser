@@ -98,9 +98,16 @@ extension ChromiumBrowserEngine {
 				isRightToLeft: native.isRightToLeft,
 				selected: native.selected,
 				items: native.items.map { item in
-					.init(id: item.index, kind: autofillKind(item), title: item.title, subtitle: item.subtitle)
+					.init(
+						id: item.index,
+						kind: autofillKind(item),
+						title: item.title,
+						subtitle: item.subtitle,
+						store: item.store.flatMap(BrowserAutofillItem.PasskeyStore.init(rawValue:))
+					)
 				},
-				staysBelow: native.staysBelow
+				staysBelow: native.staysBelow,
+				isGrouped: native.isGrouped
 			))
 		case let .hidden(_, session, open, reason):
 			return .hidden(tab, session: session, open: open.map(autofillList), reason: reason)

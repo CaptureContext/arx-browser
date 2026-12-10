@@ -162,17 +162,43 @@ public struct SignInSources: Codable, Equatable, Sendable {
 	/// former "Always ask").
 	public var asksFirst: Bool
 
+	/// The list's footer rows (DEV-1487, Max): the row that opens the Passwords app (experiment
+	/// builds), and the passkey from another device. Both on unless turned off.
+	public var showsOpenPasswords: Bool
+	public var showsAnotherDevice: Bool
+
 	public init(
 		order: [SignInSource] = SignInSources.defaultOrder,
 		enabled: Set<SignInSource>,
 		typedLimit: TypedLimit = .all,
-		asksFirst: Bool = false
+		asksFirst: Bool = false,
+		showsOpenPasswords: Bool = true,
+		showsAnotherDevice: Bool = true
 	) {
 		self.order = order
 		self.enabled = enabled
 		self.typedLimit = typedLimit
 		self.asksFirst = asksFirst
+		self.showsOpenPasswords = showsOpenPasswords
+		self.showsAnotherDevice = showsAnotherDevice
 		normalize()
+	}
+
+	private enum CodingKeys: String, CodingKey {
+		case order, enabled, typedLimit, asksFirst, showsOpenPasswords, showsAnotherDevice
+	}
+
+	/// Sources saved before a setting existed read it as its default.
+	public init(from decoder: any Decoder) throws {
+		let container = try decoder.container(keyedBy: CodingKeys.self)
+		self.init(
+			order: try container.decode([SignInSource].self, forKey: .order),
+			enabled: try container.decode(Set<SignInSource>.self, forKey: .enabled),
+			typedLimit: try container.decodeIfPresent(TypedLimit.self, forKey: .typedLimit) ?? .all,
+			asksFirst: try container.decodeIfPresent(Bool.self, forKey: .asksFirst) ?? false,
+			showsOpenPasswords: try container.decodeIfPresent(Bool.self, forKey: .showsOpenPasswords) ?? true,
+			showsAnotherDevice: try container.decodeIfPresent(Bool.self, forKey: .showsAnotherDevice) ?? true
+		)
 	}
 
 	/// Passkeys first: they're what the page asked for. Then Apple Passwords, the profile's saved
@@ -256,6 +282,8 @@ public struct SignInSources: Codable, Equatable, Sendable {
 		}
 		if !own.isEmpty { suggestions.insert(.keyButton) }
 		#endif
+		if !showsOpenPasswords { suggestions.insert(.hidesOpenPasswords) }
+		if !showsAnotherDevice { suggestions.insert(.hidesAnotherDevice) }
 		suggestions.formUnion(.typedLimit(typedLimit))
 		suggestions.formUnion(.order(offeredOrder))
 		return suggestions
@@ -304,6 +332,12 @@ public struct BrowserSignInSuggestions: OptionSet, Hashable, Sendable {
 
 	/// The page's own list stays out of sign-in fields (DEV-1487).
 	public static let hidesListed = Self(rawValue: 1 << 8)
+
+	/// The list's footer leaves out the row that opens the Passwords app (DEV-1487).
+	public static let hidesOpenPasswords = Self(rawValue: 1 << 27)
+
+	/// The list leaves out Chromium's passkey from another device (DEV-1487).
+	public static let hidesAnotherDevice = Self(rawValue: 1 << 28)
 
 	/// Bits 9–11: how many typed-before rows show; 0 is all.
 	public static func typedLimit(_ limit: TypedLimit) -> Self {

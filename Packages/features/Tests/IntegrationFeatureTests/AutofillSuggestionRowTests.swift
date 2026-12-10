@@ -188,6 +188,48 @@ internal struct AutofillSuggestionRowTests {
 		#expect(AutofillSuggestionRow.height(open) == AutofillSuggestionRow.height(AutofillRowContent(.init(id: 0, kind: .passkey, title: "kim", subtitle: "Passkey"))))
 	}
 
+	/// The engine says a list is grouped (DEV-1487): with its Open Passwords row turned off, the rows
+	/// alone don't always show it. The log names the key's list and whether it asks which source
+	/// first (Max: the key ignored "Always ask" where an extension owns the field).
+	@Test
+	internal func theEnginesGroupingHoldsWithoutOpenPasswords() {
+		let passkeysInline: [BrowserAutofillItem] = [
+			.init(id: 0, kind: .passkey, title: "kim", store: .applePasswords),
+			.init(id: 6, kind: .manage(.passwords), title: "Manage passwords…"),
+		]
+		#expect(!AutofillSuggestionList.isGrouped(passkeysInline))
+		#expect(AutofillSuggestionList.isGrouped(passkeysInline, engine: true))
+		#expect(
+			AutofillSuggestionList.size(items: passkeysInline, fieldWidth: 300, grouped: true)
+				!= AutofillSuggestionList.size(items: passkeysInline, fieldWidth: 300)
+		)
+		// Source rows say so on their own.
+		#expect(AutofillSuggestionList.isGrouped([.init(id: 65_538, kind: .source(.saved, count: 2), title: "")]))
+
+		#if APPLE_PASSWORDS_EXPERIMENT
+		let askFirst: BrowserAutofillSuggestions = .init(
+			tabID: .init(rawValue: UUID()),
+			session: 1,
+			field: .zero,
+			isRightToLeft: false,
+			selected: nil,
+			items: [
+				.init(id: 65_536, kind: .source(.applePasswords, count: 8), title: ""),
+				.init(id: 65_538, kind: .source(.saved, count: 2), title: ""),
+				.init(id: 6, kind: .manage(.passwords), title: "Manage passwords…"),
+			],
+			staysBelow: true,
+			isGrouped: true
+		)
+		#expect(AutofillDropdown.shape(askFirst) == "key list grouped, sources first, 2 source rows")
+		var flat = askFirst
+		flat.items = passkeysInline
+		flat.isGrouped = false
+		flat.staysBelow = false
+		#expect(AutofillDropdown.shape(flat) == "field list flat")
+		#endif
+	}
+
 	/// Outside a grouped sign-in list, Manage keeps the engine's title, its gear and its short row.
 	@Test
 	internal func manageStaysAsItWasElsewhere() {
@@ -201,31 +243,55 @@ internal struct AutofillSuggestionRowTests {
 	}
 
 	#if APPLE_PASSWORDS_EXPERIMENT
-	/// Max's icon set (DEV-1487, Figma "Icons"): each row kind's icon, and a badge on each named one.
+	/// Max's rule for the list (DEV-1487): the leading icon is the row's store, a trailing glyph its
+	/// type. A passkey's store comes from the engine's record of it, not its kind.
 	@Test
-	internal func eachRowKindHasMaxsIcon() {
-		func icon(_ kind: BrowserAutofillItem.Kind, pairing: Bool = false) -> SignInIcon? {
-			AutofillRowContent.icon(for: .init(id: 1, kind: kind, title: "kim"), pairing: pairing)
+	internal func eachRowKindShowsItsStoreAndType() {
+		func icons(
+			_ kind: BrowserAutofillItem.Kind,
+			store: BrowserAutofillItem.PasskeyStore? = nil,
+			pairing: Bool = false,
+			passkeysFromArx: Bool = false
+		) -> [String] {
+			let icons = AutofillRowContent.icons(
+				for: .init(id: 1, kind: kind, title: "kim", store: store),
+				pairing: pairing,
+				passkeysFromArx: passkeysFromArx
+			)
+			return [icons.store.map { "\($0)" } ?? "-", icons.type?.symbol ?? "-"]
 		}
-		#expect(icon(.source(.applePasswords, count: 24)) == .passwords)
-		#expect(icon(.source(.saved, count: 2)) == .arx)
-		#expect(icon(.source(.passkeys, count: 2)) == .arxPasskey)
-		#expect(icon(.source(.typed, count: 2)) == .arxUsed)
-		#expect(icon(.source(.listed, count: 2)) == nil)
-		#expect(icon(.back(.applePasswords)) == .passwords)
-		#expect(icon(.applePassword) == .passwordsPassword)
-		#expect(icon(.applePassword, pairing: true) == .passwords)
-		#expect(icon(.password) == .arxPassword)
-		#expect(icon(.passkey) == .arxPasskey)
-		#expect(icon(.text) == .arxUsed)
-		#expect(icon(.openPasswords) == .passwords)
-		#expect(icon(.manage(.passwords)) == .arxSettings)
-		#expect(icon(.manage(.passwordsApp)) == .passwords)
-		#expect(icon(.passkeyFromAnotherDevice) == .arxOtherDevice)
+		// Max's bug: a passkey Apple Passwords keeps took Arx's icon.
+		#expect(icons(.passkey, store: .applePasswords) == ["passwords", "key.fill"])
+		#expect(icons(.passkey, store: .profile) == ["arx", "key.fill"])
+		#expect(icons(.passkey, store: .other) == ["-", "key.fill"])
+		#expect(icons(.passkey) == ["-", "key.fill"])
+		#expect(icons(.applePassword) == ["passwords", "touchid"])
+		#expect(icons(.applePassword, pairing: true) == ["passwords", "-"])
+		#expect(icons(.password) == ["arx", "touchid"])
+		#expect(icons(.text) == ["arx", "clock.arrow.circlepath"])
+		#expect(icons(.openPasswords) == ["passwords", "-"])
+		#expect(icons(.manage(.passwordsApp)) == ["passwords", "-"])
+		#expect(icons(.manage(.passwords)) == ["arx", "gearshape"])
+		#expect(icons(.passkeyFromAnotherDevice) == ["arx", "laptopcomputer.and.iphone"])
+		// Sources: the store alone, their chevron trailing.
+		#expect(icons(.source(.applePasswords, count: 24)) == ["passwords", "-"])
+		#expect(icons(.source(.saved, count: 2)) == ["arx", "-"])
+		#expect(icons(.source(.typed, count: 2)) == ["arx", "-"])
+		#expect(icons(.source(.passkeys, count: 8)) == ["passwords", "-"])
+		#expect(icons(.source(.passkeys, count: 8), passkeysFromArx: true) == ["arx", "-"])
+		#expect(icons(.source(.listed, count: 1)) == ["-", "-"])
 		// Not in his set: today's symbols.
 		for kind: BrowserAutofillItem.Kind in [.address, .card, .listed, .undo, .manage(.addresses), .manage(.cards)] {
-			#expect(icon(kind) == nil)
+			#expect(icons(kind) == ["-", "-"])
 		}
+		// The list draws no badges: its stores are the plain icons.
+		#expect(SignInIcon.passwords.badge == nil)
+		#expect(SignInIcon.arx.badge == nil)
+	}
+
+	/// The badged set, as Max's frames name them, for Settings.
+	@Test
+	internal func theBadgedIconsAreNamedAsMaxsFrames() {
 		// His frames' names: the base, then the badge.
 		#expect(SignInIcon.passwords.badge == nil)
 		#expect(SignInIcon.arx.badge == nil)

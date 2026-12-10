@@ -1,3 +1,4 @@
+import AppUI
 import BrowserCore
 import BrowserEngineClient
 import ComposableArchitecture
@@ -42,4 +43,19 @@ internal struct SignInSourcesPageTests {
 		#expect(SettingsFeature.State().category == .arx)
 		#expect(SettingsCategory.available.first == .arx)
 	}
+
+	#if APPLE_PASSWORDS_EXPERIMENT
+	/// Max (DEV-1487): Arx's icon means Chromium's own store. Passkeys go to Apple Passwords unless the
+	/// profile's passkey requests go to Chromium.
+	@Test
+	internal func eachSourcesIconNamesItsStore() {
+		#expect(SignInSource.applePasswords.icon(passkeys: .alwaysAsk) == .passwords)
+		#expect(SignInSource.passkeys.icon(passkeys: .alwaysAsk) == .passwordsPasskey)
+		#expect(SignInSource.passkeys.icon(passkeys: .applePasswords) == .passwordsPasskey)
+		#expect(SignInSource.passkeys.icon(passkeys: .chromium) == .arxPasskey)
+		#expect(SignInSource.saved.icon(passkeys: .alwaysAsk) == .arx)
+		#expect(SignInSource.typed.icon(passkeys: .alwaysAsk) == .arxUsed)
+		#expect(SignInSource.listed.icon(passkeys: .alwaysAsk) == nil)
+	}
+	#endif
 }

@@ -49,6 +49,25 @@ internal struct ChromiumAutofillTests {
 	}
 
 	@Test
+	internal func aPasskeysStoreDecodes() throws {
+		// DEV-1487: the engine names where a passkey is kept, from Chromium's record of it.
+		let body = Data("""
+		{"state":"shown","product":"password","x":0,"y":0,"width":200,"height":24,"selected":-1,
+		 "items":[{"index":0,"kind":"passkey","title":"kim","subtitle":"Apple Passwords","store":"applePasswords"},
+		          {"index":1,"kind":"passkey","title":"kim","store":"profile"},
+		          {"index":2,"kind":"passkey","title":"kim","store":"somethingNew"},
+		          {"index":3,"kind":"passkey","title":"kim"}]}
+		""".utf8)
+
+		let event = try #require(ChromiumAutofill.event(page: 1, session: 2, body: body))
+		guard case let .shown(suggestions) = event else {
+			Issue.record("expected shown")
+			return
+		}
+		#expect(suggestions.items.map(\.store) == ["applePasswords", "profile", "somethingNew", nil])
+	}
+
+	@Test
 	internal func sourceAndBackRowsDecode() throws {
 		// DEV-1487: a list grouped by source sends its sources and the row back with indices past
 		// any native one.
@@ -65,6 +84,7 @@ internal struct ChromiumAutofillTests {
 			return
 		}
 		#expect(suggestions.items.map(\.kind) == [.source, .back, .managePasswords])
+		#expect(suggestions.isGrouped)
 		#expect(suggestions.items[0].source == .applePasswords)
 		#expect(suggestions.items[0].count == 2)
 		#expect(suggestions.items[1].source == .saved)

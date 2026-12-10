@@ -3,6 +3,7 @@ import AppUI
 import BrowserCore
 import BrowserEngineClient
 import Observation
+import SettingsFeature
 import SwiftUI
 import _ComposableArchitecture
 
@@ -107,7 +108,7 @@ internal final class AutofillDropdown {
 		case let .shown(suggestions):
 			#if APPLE_PASSWORDS_EXPERIMENT
 			let own = suggestions.items.count(where: { $0.kind == .applePassword })
-			applePasswordsLog.notice("list: shown, session \(suggestions.session, privacy: .public), \(suggestions.items.count, privacy: .public) rows, \(own, privacy: .public) Apple Passwords rows, by kind: \(Self.kinds(suggestions.items), privacy: .public)")
+			applePasswordsLog.notice("list: shown, session \(suggestions.session, privacy: .public), \(Self.shape(suggestions), privacy: .public), \(suggestions.items.count, privacy: .public) rows, \(own, privacy: .public) Apple Passwords rows, by kind: \(Self.kinds(suggestions.items), privacy: .public)")
 			#endif
 			present(suggestions)
 
@@ -124,6 +125,18 @@ internal final class AutofillDropdown {
 	}
 
 	#if APPLE_PASSWORDS_EXPERIMENT
+	/// For the log (DEV-1487): whose list it is, the key's (it stays below the field) or a field's,
+	/// grouped or flat, and its source rows; counts only.
+	internal static func shape(_ suggestions: BrowserAutofillSuggestions) -> String {
+		let sources: Int = suggestions.items.filter(\.isSource).count
+		let owner: String = suggestions.staysBelow ? "key" : "field"
+		guard AutofillSuggestionList.isGrouped(suggestions.items, engine: suggestions.isGrouped) else {
+			return "\(owner) list flat"
+		}
+		let first: Bool = AutofillSuggestionList.entries(suggestions.items).first?.isSource ?? false
+		return "\(owner) list grouped\(first ? ", sources first" : ""), \(sources) source rows"
+	}
+
 	/// Counts by kind for the log, such as "password 2, text 7": kinds only, nothing from the page.
 	internal static func kinds(_ items: [BrowserAutofillItem]) -> String {
 		var counts: [String: Int] = [:]
@@ -172,6 +185,10 @@ internal final class AutofillDropdown {
 		shown = suggestions
 		model.items = suggestions.items
 		model.selected = suggestions.selected
+		model.isGrouped = suggestions.isGrouped
+		#if APPLE_PASSWORDS_EXPERIMENT
+		model.passkeysFromArx = profileID(suggestions.tabID).map { SignInSettings.saved.passkeys(for: $0) == .chromium } ?? false
+		#endif
 
 		let panel = self.panel ?? makePanel()
 		if panel.parent !== window {
@@ -254,6 +271,12 @@ internal final class AutofillDropdown {
 		}
 	}
 
+	/// The tab's profile, as the engine or the workspace knows it.
+	private func profileID(_ tabID: BrowserCore.Tab.ID) -> Profile.ID? {
+		client.snapshot(tabID)?.nativeProfileID
+			?? store.state.workspace.tabs.first(where: { $0.id == tabID })?.profileID
+	}
+
 	private func openSettings(
 		_ list: BrowserAutofillList,
 		tabID: BrowserCore.Tab.ID
@@ -263,8 +286,7 @@ internal final class AutofillDropdown {
 			Self.openPasswordsApp()
 			return
 		}
-		let profileID = client.snapshot(tabID)?.nativeProfileID
-			?? store.state.workspace.tabs.first(where: { $0.id == tabID })?.profileID
+		let profileID = profileID(tabID)
 		store.send(.ui(.openSettings))
 		guard let profileID else { return }
 
@@ -300,7 +322,11 @@ internal final class AutofillDropdown {
 		guard view.bounds.intersects(local) else { return nil }
 
 		let anchor = window.convertToScreen(view.convert(local, to: nil))
-		let size = AutofillSuggestionList.size(items: suggestions.items, fieldWidth: field.width)
+		let size = AutofillSuggestionList.size(
+			items: suggestions.items,
+			fieldWidth: field.width,
+			grouped: suggestions.isGrouped
+		)
 		var origin = NSPoint(
 			x: suggestions.isRightToLeft ? anchor.maxX - size.width : anchor.minX,
 			y: anchor.minY - AutofillSuggestionList.gap - size.height
@@ -345,6 +371,13 @@ internal final class AutofillDropdownModel {
 	internal var items: [BrowserAutofillItem] = []
 	internal var selected: BrowserAutofillItem.ID?
 
+	/// The profile's passkeys come from its own authenticator ("Use passkeys from" is Chromium):
+	/// the Passkeys source takes Arx's icon, not the Passwords app's (DEV-1487).
+	internal var passkeysFromArx: Bool = false
+
+	/// The engine grouped the list by source (DEV-1487).
+	internal var isGrouped: Bool = false
+
 	@ObservationIgnored
 	internal var accept: (BrowserAutofillItem.ID) -> Void = { _ in }
 
@@ -376,7 +409,7 @@ internal struct AutofillSuggestionList: View {
 	internal var body: some View {
 		let entries = Self.entries(model.items)
 		let manage = model.items.filter(\.isAction)
-		let header = Self.header(entries, grouped: Self.isGrouped(model.items))
+		let header = Self.header(entries, grouped: grouped)
 		let rows = header == nil ? entries : Array(entries.dropFirst())
 		VStack(spacing: 0) {
 			if let header {
@@ -497,13 +530,25 @@ internal struct AutofillSuggestionList: View {
 			.padding(.horizontal, Self.inset + AutofillSuggestionRow.horizontalPadding)
 	}
 
-	/// A sign-in list grouped by source ends with the engine's row to open the Passwords app.
-	internal static func isGrouped(_ items: [BrowserAutofillItem]) -> Bool {
-		items.contains { $0.kind == .openPasswords }
+	/// Whether the list is grouped by source: the engine says so (DEV-1487). Rows say so too, for
+	/// lists the engine didn't mark (previews, tests): a source, the row back to them, or the row
+	/// that opens the Passwords app, which the profile can turn off.
+	internal static func isGrouped(_ items: [BrowserAutofillItem], engine: Bool = false) -> Bool {
+		engine || items.contains { item in
+			switch item.kind {
+			case .openPasswords, .source, .back: true
+			default: false
+			}
+		}
 	}
 
+	private var grouped: Bool { Self.isGrouped(model.items, engine: model.isGrouped) }
+
 	private func row(_ item: BrowserAutofillItem) -> some View {
-		AutofillSuggestionRow(content: .init(item, grouped: Self.isGrouped(model.items)), isSelected: model.selected == item.id)
+		AutofillSuggestionRow(
+			content: .init(item, grouped: grouped, passkeysFromArx: model.passkeysFromArx),
+			isSelected: model.selected == item.id
+		)
 			.onHover { model.hover($0 ? item.id : nil) }
 			.onTapGesture { model.accept(item.id) }
 			.accessibilityAction { model.accept(item.id) }
@@ -511,11 +556,12 @@ internal struct AutofillSuggestionList: View {
 
 	internal static func size(
 		items: [BrowserAutofillItem],
-		fieldWidth: CGFloat
+		fieldWidth: CGFloat,
+		grouped engine: Bool = false
 	) -> CGSize {
 		let entries = items.filter { !$0.isAction }
 		let manage = items.filter(\.isAction)
-		let grouped = isGrouped(items)
+		let grouped = isGrouped(items, engine: engine)
 		let height = { (item: BrowserAutofillItem) in AutofillSuggestionRow.height(AutofillRowContent(item, grouped: grouped)) }
 		var total = inset * 2 + entries.prefix(visibleRows).map(height).reduce(0, +)
 		// A source's pinned name has the list's inset below it too.
@@ -564,9 +610,13 @@ internal struct AutofillRowContent: Equatable {
 	internal var symbol: String
 	internal var picture: Picture?
 
-	/// Max's icon set (DEV-1487, Figma "Icons"), in experiment builds: an app's icon with a badge.
-	/// Nil keeps `picture` or `symbol`.
+	/// Max's icons (DEV-1487), in experiment builds: the leading icon is the row's store, the
+	/// Passwords app's or Arx's plain icon; nil keeps `picture` or `symbol`.
 	internal var icon: SignInIcon?
+
+	/// The row's type as a bare glyph at its trailing edge (DEV-1487): a fingerprint for a password,
+	/// a key for a passkey, and so on. Nil for none.
+	internal var typeGlyph: String?
 
 	/// A single line in a full 40 pt row: the action rows of a grouped sign-in list (DEV-1487).
 	internal var isTall: Bool = false
@@ -583,7 +633,9 @@ internal struct AutofillRowContent: Equatable {
 
 	/// `grouped` for a sign-in list grouped by source (DEV-1487), whose action rows take Max's
 	/// titles, icons and full height.
-	internal init(_ item: BrowserAutofillItem, grouped: Bool = false) {
+	/// `passkeysFromArx` when the profile's passkeys come from its own authenticator, not Apple
+	/// Passwords: the Passkeys source then takes Arx's icon (DEV-1487).
+	internal init(_ item: BrowserAutofillItem, grouped: Bool = false, passkeysFromArx: Bool = false) {
 		symbol = item.symbol
 		title = item.title
 		let detail: String? = item.subtitle
@@ -633,24 +685,41 @@ internal struct AutofillRowContent: Equatable {
 		}
 		isTall = grouped && item.isAction
 		#if APPLE_PASSWORDS_EXPERIMENT
-		icon = Self.icon(for: item, pairing: item.title == String.localized(.appUI.autofill.applePasswordsPair))
+		let icons = Self.icons(
+			for: item,
+			pairing: item.title == String.localized(.appUI.autofill.applePasswordsPair),
+			passkeysFromArx: passkeysFromArx
+		)
+		icon = icons.store
+		typeGlyph = icons.type?.symbol
 		#endif
 	}
 
-	/// Max's icon for each row kind (DEV-1487, Figma "Icons"); nil where his set has none, which
-	/// keeps today's symbol. `pairing` for Arx's own row to pair with the Passwords app.
-	internal static func icon(for item: BrowserAutofillItem, pairing: Bool = false) -> SignInIcon? {
+	/// Max's rule for the list (DEV-1487): the leading icon says where a row comes from, the
+	/// Passwords app's for Apple Passwords and Arx's for Chromium's own stores, and a trailing glyph
+	/// says what it is. A passkey's store comes from the engine's record of the credential, never its
+	/// kind. Nil where his set has nothing, which keeps today's symbol.
+	internal static func icons(
+		for item: BrowserAutofillItem,
+		pairing: Bool = false,
+		passkeysFromArx: Bool = false
+	) -> (store: SignInIcon?, type: SignInIconBadge?) {
 		switch item.kind {
-		case let .source(source, _), let .back(source): source.icon
-		case .applePassword: pairing ? .passwords : .passwordsPassword
-		case .password: .arxPassword
-		case .passkey: .arxPasskey
-		case .text: .arxUsed
-		case .openPasswords: .passwords
-		case .manage(.passwords): .arxSettings
-		case .manage(.passwordsApp): .passwords
-		case .passkeyFromAnotherDevice: .arxOtherDevice
-		case .manage, .address, .card, .listed, .undo: nil
+		case let .source(source, _), let .back(source): (source.store(passkeysFromArx: passkeysFromArx), nil)
+		case .applePassword: (.passwords, pairing ? nil : .password)
+		case .password: (.arx, .password)
+		case .passkey:
+			switch item.store {
+			case .applePasswords: (.passwords, .passkey)
+			case .profile: (.arx, .passkey)
+			case .other, nil: (nil, .passkey)
+			}
+		case .text: (.arx, .used)
+		case .openPasswords, .manage(.passwordsApp): (.passwords, nil)
+		case .manage(.passwords): (.arx, .settings)
+		// Chromium's own flow for a phone, tablet or security key, not macOS's.
+		case .passkeyFromAnotherDevice: (.arx, .otherDevice)
+		case .manage, .address, .card, .listed, .undo: (nil, nil)
 		}
 	}
 }
@@ -666,13 +735,13 @@ extension BrowserAutofillSource {
 		}
 	}
 
-	/// Max's icon for the source (DEV-1487): the page's own list has none in his set.
-	internal var icon: SignInIcon? {
+	/// The source's store, as the list's leading icon (DEV-1487): Arx's for Chromium's own stores,
+	/// the Passwords app's for Apple Passwords and for passkeys macOS keeps; none for the page's list.
+	internal func store(passkeysFromArx: Bool) -> SignInIcon? {
 		switch self {
 		case .applePasswords: .passwords
-		case .saved: .arx
-		case .passkeys: .arxPasskey
-		case .typed: .arxUsed
+		case .passkeys: passkeysFromArx ? .arx : .passwords
+		case .saved, .typed: .arx
 		case .listed: nil
 		}
 	}
@@ -718,8 +787,13 @@ internal struct AutofillSuggestionRow: View {
 		}
 	}
 
-	/// The icon column: 18 pt.
-	internal static let iconSize: CGFloat = 18
+	/// The icon column: 24 pt for Max's icons (DEV-1487, chosen from renders at 18, 22 and 24; the
+	/// rows keep their height), 18 pt for the symbols elsewhere.
+	#if APPLE_PASSWORDS_EXPERIMENT
+	internal static var iconSize: CGFloat = 24
+	#else
+	internal static var iconSize: CGFloat = 18
+	#endif
 
 	@ViewBuilder
 	private var icon: some View {
@@ -777,7 +851,7 @@ internal struct AutofillSuggestionRow: View {
 	private var rowBody: some View {
 		HStack(spacing: 8) {
 			icon
-				.frame(width: 18)
+				.frame(width: Self.iconSize)
 				.accessibilityHidden(true)
 			VStack(alignment: .leading, spacing: 1) {
 				Text(verbatim: content.title)
@@ -792,6 +866,11 @@ internal struct AutofillSuggestionRow: View {
 				}
 			}
 			Spacer(minLength: 0)
+			if let glyph = content.typeGlyph {
+				Image(systemName: glyph)
+					.foregroundStyle(.secondary)
+					.accessibilityHidden(true)
+			}
 			if content.opens {
 				Image(systemName: "chevron.right")
 					.font(.caption.weight(.semibold))

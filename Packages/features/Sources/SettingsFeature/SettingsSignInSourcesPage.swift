@@ -29,6 +29,7 @@ internal struct SettingsSignInSourcesPage: View {
 			header
 			sourcesSection
 			optionsSection
+			listEndSection
 			passkeysSection
 			if let profile {
 				profileSection(profile)
@@ -103,6 +104,30 @@ internal struct SettingsSignInSourcesPage: View {
 				)
 			)
 			#endif
+		}
+	}
+
+	/// The rows at the end of the list, each a switch (Max, DEV-1487). Manage Passwords stays.
+	private var listEndSection: some View {
+		SettingsSection(String.localized(.appUI.settings.signInSources.listEnd)) {
+			#if APPLE_PASSWORDS_EXPERIMENT
+			SettingsToggle(
+				String.localized(.appUI.autofill.openPasswords),
+				detail: String.localized(.appUI.settings.signInSources.openPasswordsDetail),
+				isOn: Binding(
+					get: { sources.showsOpenPasswords },
+					set: { isOn in change { $0.showsOpenPasswords = isOn } }
+				)
+			)
+			#endif
+			SettingsToggle(
+				String.localized(.appUI.autofill.passkeyFromAnotherDevice),
+				detail: String.localized(.appUI.settings.signInSources.anotherDeviceDetail),
+				isOn: Binding(
+					get: { sources.showsAnotherDevice },
+					set: { isOn in change { $0.showsAnotherDevice = isOn } }
+				)
+			)
 		}
 	}
 
@@ -217,6 +242,11 @@ internal struct SettingsSignInSourcesPage: View {
 		#endif
 	}
 
+	/// Where the page's profile's passkey requests go, or the default's.
+	private var passkeys: PasskeySource {
+		profile.map { settings.passkeys(for: $0.id) } ?? store.generalPane.passkeySource
+	}
+
 	/// The sources' icon column.
 	private static let iconSize: CGFloat = 20
 
@@ -225,7 +255,7 @@ internal struct SettingsSignInSourcesPage: View {
 	@ViewBuilder
 	private func sourceIcon(_ source: SignInSource) -> some View {
 		#if APPLE_PASSWORDS_EXPERIMENT
-		if let icon = source.icon {
+		if let icon = source.icon(passkeys: passkeys) {
 			SignInIconView(icon, size: Self.iconSize, fallback: source.symbol)
 		} else {
 			Image(systemName: source.symbol)

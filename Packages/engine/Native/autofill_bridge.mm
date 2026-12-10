@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/base64.h"
 #include "base/callback_list.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
@@ -46,7 +47,10 @@
 #include "components/autofill/core/browser/ui/autofill_suggestion_delegate.h"
 #include "components/input/native_web_keyboard_event.h"
 #include "components/password_manager/content/browser/content_password_manager_driver.h"
+#include "components/password_manager/core/browser/passkey_credential.h"
 #include "components/password_manager/core/browser/password_form.h"
+#include "components/password_manager/core/browser/password_manager_client.h"
+#include "components/password_manager/core/browser/webauthn_credentials_delegate.h"
 #include "components/password_manager/core/browser/password_form_cache.h"
 #include "components/password_manager/core/browser/password_manager.h"
 #include "components/password_manager/core/common/password_manager_pref_names.h"
@@ -307,6 +311,9 @@ struct Showing {
   // rest are rows to open below them (Auto, kOtherSourcesBelow). None for
   // "Always ask" (kSourcesFirst).
   uint32_t inline_sources = 0;
+  // DEV-1487: a grouped list ends with the row that opens the Passwords app,
+  // unless the profile turned it off (kHidesOpenPasswords).
+  bool open_passwords = true;
   // Opened from Arx's key beside a field an extension owns (kKeyButton): it
   // stays below the field, over the extension's list, Chromium's "nothing of
   // mine" doesn't close it, and Chromium's newer suggestions open it again.
@@ -1018,13 +1025,14 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     auto stored = parked.find(page);
     const bool chromium = stored != parked.end() && stored->second.field == ask.field &&
                           stored->second.delegate && stored->second.document.AsRenderFrameHostIfValid();
+    const uint32_t route = arx::SignInRouteFor(contents->GetBrowserContext()).suggestions;
     Showing& session = sessions[page];
     session.grouped = true;
-    session.inline_sources = (1u << static_cast<int>(Source::kPasskeys)) |
-                             (1u << static_cast<int>(Source::kApplePasswords));
+    session.inline_sources = InlineSources(route);
     session.level = Source::kNone;
     session.selected = -1;
     session.from_key = true;
+    session.open_passwords = !(route & arx::kHidesOpenPasswords);
     session.field = ask.field;
     session.document = ask.document;
     session.product = FillingProduct::kPassword;
@@ -1301,7 +1309,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
         if (Selectable(suggestions[index]) && SourceOf(kind) == Source::kNone && order(kind) == group)
           rows.push_back(static_cast<int>(index));
       }
-    if (rows.size() < kMaximumItems) rows.push_back(kOpenPasswordsRow);
+    if (session.open_passwords && rows.size() < kMaximumItems) rows.push_back(kOpenPasswordsRow);
     return rows;
   }
 
@@ -1368,6 +1376,37 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     return arx::HasOrder(route) || (route & (arx::kOffersPasswords | arx::kOffersPasskeys))
                ? Offered(contents, suggestions, /*sign_in_field=*/true)
                : suggestions;
+  }
+
+  // DEV-1487: the store of a passkey row, from Chromium's own record of the
+  // credential (its PasskeyCredential's source), found by the credential id
+  // the row carries: "applePasswords" for iCloud Keychain, "profile" for the
+  // profile's own authenticator, "other" for the rest; null when the record
+  // isn't there.
+  static const char* PasskeyStore(const Showing& session, const Suggestion& suggestion) {
+    const auto* guid = std::get_if<Suggestion::Guid>(&suggestion.payload);
+    auto* frame = session.document.AsRenderFrameHostIfValid();
+    if (!guid || !frame) return nullptr;
+    auto* driver = password_manager::ContentPasswordManagerDriver::GetForRenderFrameHost(frame);
+    auto* client = driver ? driver->client() : nullptr;
+    auto* delegate = client ? client->GetWebAuthnCredentialsDelegateForDriver(driver) : nullptr;
+    if (!delegate) return nullptr;
+    auto passkeys = delegate->GetPasskeys();
+    if (!passkeys.has_value() || !*passkeys) return nullptr;
+    std::string id;
+    if (!base::Base64Decode(guid->value(), &id)) return nullptr;
+    for (const auto& passkey : **passkeys) {
+      const auto& credential = passkey.credential_id();
+      if (credential.size() != id.size() || !std::equal(credential.begin(), credential.end(), id.begin(),
+                                                        [](uint8_t a, char b) { return a == static_cast<uint8_t>(b); }))
+        continue;
+      switch (passkey.source()) {
+        case password_manager::PasskeyCredential::Source::kICloudKeychain: return "applePasswords";
+        case password_manager::PasskeyCredential::Source::kTouchId: return "profile";
+        default: return "other";
+      }
+    }
+    return nullptr;
   }
 
   // DEV-1487: whether `field` takes a sign-in: one the app's provider asked
@@ -1439,6 +1478,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
       const bool password = kind == Kind::kPassword || kind == Kind::kManagePasswords;
       if (password && !(offers & arx::kOffersPasswords)) continue;
       if (kind == Kind::kPasskey && !(offers & arx::kOffersPasskeys)) continue;
+      if (kind == Kind::kPasskeyFromAnotherDevice && (offers & arx::kHidesAnotherDevice)) continue;
       // An order of the route's own places saved passwords already.
       if (kind == Kind::kPassword && (offers & arx::kPasswordsLast) && !arx::HasOrder(offers)) {
         passwords.push_back(suggestion);
@@ -1547,10 +1587,20 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
         !SignInFields(contents, frame, field.renderer_id).has_value())
       return;
     session.grouped = true;
-    if (!(route & arx::kSourcesFirst)) {
-      session.inline_sources = (1u << static_cast<int>(Source::kPasskeys)) |
-                               (1u << static_cast<int>(Source::kApplePasswords));
-    }
+    session.open_passwords = !(route & arx::kHidesOpenPasswords);
+    session.inline_sources = InlineSources(route);
+  }
+
+  // DEV-1487: the sources a grouped list shows at its top, as results: none
+  // when the profile asks which source first (kSourcesFirst), so the list
+  // starts with the sources and nothing fills until one is chosen; else the
+  // passkeys and Apple Passwords. A field's list and the key's both use it:
+  // the key's list once ignored the route and always showed them (Max: "always
+  // ask option is ignored when extension is enabled").
+  static uint32_t InlineSources(uint32_t route) {
+    if (route & arx::kSourcesFirst) return 0;
+    return (1u << static_cast<int>(Source::kPasskeys)) |
+           (1u << static_cast<int>(Source::kApplePasswords));
   }
 
   static std::vector<Suggestion> WithoutProviderRows(std::vector<Suggestion> suggestions) {
@@ -1825,6 +1875,11 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
         if (row.empty() || row[0].value.empty() || (kind == Kind::kPassword && Masked(row[0].value)))
           continue;
         item.Set("subtitle", Bounded(row[0].value));
+      }
+      // DEV-1487: where a passkey is kept, so the app draws its store's
+      // icon: Apple Passwords (iCloud Keychain) or the profile's own.
+      if (kind == Kind::kPasskey) {
+        if (const char* store = PasskeyStore(session, suggestion)) item.Set("store", store);
       }
       items.Append(std::move(item));
     }
