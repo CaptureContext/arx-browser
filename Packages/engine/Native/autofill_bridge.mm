@@ -502,6 +502,13 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     auto open = sessions.find(*page);
     const bool reopen = open != sessions.end() && open->second.from_key &&
                         open->second.field == args.field_id;
+    // DEV-1487: Chromium often shows the same list again for one focus (the
+    // click, the focus, the passkeys arriving). The person's place in it
+    // stays when nothing they see changed (SameRows).
+    std::optional<Showing> before;
+    if (open != sessions.end() && !open->second.own && open->second.field == args.field_id &&
+        open->second.selected != -1)
+      before = open->second;
     Retire(*page);
     // Only for the field that has focus: suggestions for an iframe that lost
     // it on the way here are dropped.
@@ -575,6 +582,14 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     session.rtl = args.text_direction == base::i18n::RIGHT_TO_LEFT;
     session.document = frame->GetWeakDocumentPtr();
     Group(session, contents, frame, args.field_id);
+    if (before && before->grouped == session.grouped && SameRows(*before, session)) {
+      session.level = before->level;
+      session.selected = before->selected;
+      if (!Visible(session, session.selected)) {
+        session.level = Source::kNone;
+        session.selected = -1;
+      }
+    }
     const autofill::FieldGlobalId expected = delegate->GetQueriedFieldId();
     // Like Chrome's popup, after the current task: the delegate finishes
     // asking first, and a newer query for another field wins.
@@ -1381,6 +1396,21 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
       }
     if (session.open_passwords && rows.size() < kMaximumItems) rows.push_back(kOpenPasswordsRow);
     return rows;
+  }
+
+  // DEV-1487: whether two lists show the same rows, by type and title, in
+  // the same places, at the level the person was on.
+  static bool SameRows(const Showing& before, Showing after) {
+    after.level = before.level;
+    const auto rows = Rows(before);
+    if (rows != Rows(after) || before.open_passwords != after.open_passwords) return false;
+    for (const int row : rows) {
+      if (row < 0 || row >= static_cast<int>(before.suggestions.size())) continue;
+      const Suggestion& a = before.suggestions[row];
+      const Suggestion& b = after.suggestions[row];
+      if (a.type != b.type || a.main_text.value != b.main_text.value) return false;
+    }
+    return true;
   }
 
   static bool Visible(const Showing& session, int index) {

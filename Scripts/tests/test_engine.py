@@ -257,6 +257,28 @@ class EngineOverlayTests(unittest.TestCase):
         self.assertIn('if (session.another_device_withheld) body.Set("withheld", "anotherDevice");', native)
         self.assertIn("session.another_device_withheld = kept.another_device_withheld;", native)
 
+    def test_a_repeated_show_keeps_the_persons_place(self):
+        # DEV-1487: Chromium shows the same list again for one focus; a highlighted row and the
+        # source the person opened stay when the rows they see are unchanged.
+        native = (PACKAGE / "Native/autofill_bridge.mm").read_text()
+        show = native[native.index("  bool Show(content::WebContents* contents, SessionId id,"):]
+        show = show[:show.index("\n  }\n")]
+        kept = show.index("before = open->second;")
+        self.assertIn("Retire(*page);", show[kept:kept + 120])
+        self.assertIn("!open->second.own && open->second.field == args.field_id &&", show)
+        carried = show.index("if (before && before->grouped == session.grouped && SameRows(*before, session)) {")
+        self.assertLess(show.index("Group(session, contents, frame, args.field_id);"), carried)
+        self.assertLess(carried, show.index("Self().Present(page, id, expected);"))
+        self.assertIn("session.selected = before->selected;", show)
+        self.assertIn("session.level = before->level;", show)
+        self.assertIn("if (!Visible(session, session.selected)) {", show)
+        same = native[native.index("  static bool SameRows("):]
+        same = same[:same.index("\n  }\n")]
+        # Compared at the level the person was on, by row type and title.
+        self.assertIn("after.level = before.level;", same)
+        self.assertIn("if (rows != Rows(after) || before.open_passwords != after.open_passwords) return false;", same)
+        self.assertIn("a.type != b.type || a.main_text.value != b.main_text.value", same)
+
     def test_the_key_opens_no_empty_list(self):
         # DEV-1487: with nothing for the field (normal builds have no Open Passwords row), a press
         # on the key opens no list, which would take the field's keys while showing nothing.
