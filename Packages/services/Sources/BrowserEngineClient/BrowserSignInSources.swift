@@ -118,18 +118,24 @@ public enum SignInSource: String, CaseIterable, Codable, Equatable, Hashable, Se
 	}
 }
 
-/// How many "typed before" rows a sign-in field's list shows (Max: a menu of 0, 1, 3, 5, All).
+/// How many "typed before" rows a sign-in field's list shows (Max: a menu of 0 to 5, then All).
 public enum TypedLimit: Int, CaseIterable, Codable, Equatable, Sendable {
 	case none = 0
 	case one = 1
+	case two = 2
 	case three = 3
+	case four = 4
 	case five = 5
 	case all = -1
 
 	/// Nil for all.
 	public var count: Int? { self == .all ? nil : rawValue }
 
-	/// Its code in the engine's route; 0, which an engine reads as all, is All.
+	/// The menu's order.
+	public static let menu: [Self] = [.none, .one, .two, .three, .four, .five, .all]
+
+	/// Its code in the engine's route; 0, which an engine reads as all, is All. Two and four came
+	/// after the first codes, so those keep their meaning.
 	internal var engineCode: UInt32 {
 		switch self {
 		case .all: 0
@@ -137,6 +143,8 @@ public enum TypedLimit: Int, CaseIterable, Codable, Equatable, Sendable {
 		case .one: 2
 		case .three: 3
 		case .five: 4
+		case .two: 5
+		case .four: 6
 		}
 	}
 }

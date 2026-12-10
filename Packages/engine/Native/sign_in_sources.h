@@ -47,13 +47,15 @@ enum class SignInSource : uint32_t {
 };
 
 // DEV-1487: how many typed-before rows a sign-in field shows, from bits 9-11:
-// 0 all, then 1 none, 2 one, 3 three, 4 five. -1 for all.
+// 0 all, then 1 none, 2 one, 3 three, 4 five, 5 two, 6 four. -1 for all.
 inline int TypedLimit(uint32_t suggestions) {
   switch ((suggestions >> 9) & 0x7u) {
     case 1: return 0;
     case 2: return 1;
     case 3: return 3;
     case 4: return 5;
+    case 5: return 2;
+    case 6: return 4;
     default: return -1;
   }
 }
