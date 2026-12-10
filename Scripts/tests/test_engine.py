@@ -223,6 +223,22 @@ class EngineOverlayTests(unittest.TestCase):
         self.assertIn("Embedder::Self().PageFocused(page_);", native)
         self.assertIn("void OnWebContentsFocused(content::RenderWidgetHost*) override;", native)
 
+    def test_the_keys_list_asks_which_source_first_as_a_fields_does(self):
+        # DEV-1487, Max: with an extension owning the field, Arx's key opened its list with the
+        # passkeys and Apple Passwords inline even when the profile asks which source first. The
+        # key's list and a field's take their inline sources from the route through one function.
+        native = (PACKAGE / "Native/autofill_bridge.mm").read_text()
+        rule = native[native.index("  static uint32_t InlineSources(uint32_t route) {"):]
+        rule = rule[:rule.index("\n  }\n") + 4]
+        self.assertIn("if (route & arx::kSourcesFirst) return 0;", rule)
+        self.assertEqual(native.count("session.inline_sources = InlineSources(route);"), 2)
+        key_at = native.index("    session.from_key = true;")
+        key = native[key_at - 600:key_at]
+        self.assertIn("session.inline_sources = InlineSources(route);", key)
+        self.assertIn("arx::SignInRouteFor(contents->GetBrowserContext()).suggestions", key)
+        # No other place sets inline sources by hand.
+        self.assertEqual(native.count("session.inline_sources = ("), 0)
+
     def test_the_lists_footer_rows_follow_the_route(self):
         # DEV-1487: the Open Passwords row and the passkey from another device are switches on the
         # Passwords and Passkeys page; the engine leaves them out, so the arrow keys never reach a
@@ -232,7 +248,7 @@ class EngineOverlayTests(unittest.TestCase):
         self.assertIn("kHidesOpenPasswords = 1u << 27,", header)
         self.assertIn("kHidesAnotherDevice = 1u << 28,", header)
         self.assertIn("if (session.open_passwords && rows.size() < kMaximumItems) rows.push_back(kOpenPasswordsRow);", native)
-        self.assertEqual(native.count("session.open_passwords = !("), 2)
+        self.assertEqual(native.count("session.open_passwords = !(route & arx::kHidesOpenPasswords);"), 2)
         self.assertIn("if (kind == Kind::kPasskeyFromAnotherDevice && (offers & arx::kHidesAnotherDevice)) continue;", native)
 
     def test_a_passkey_row_names_its_store_from_chromiums_record(self):

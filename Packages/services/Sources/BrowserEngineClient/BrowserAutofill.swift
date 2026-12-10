@@ -111,6 +111,10 @@ public struct BrowserAutofillSuggestions: Equatable, Sendable {
 	/// there's no room below.
 	public var staysBelow: Bool
 
+	/// A sign-in list grouped by source (DEV-1487), as the engine built it. Its Open Passwords row
+	/// can be turned off, so the rows alone don't say.
+	public var isGrouped: Bool
+
 	public init(
 		tabID: Tab.ID,
 		session: UInt64,
@@ -118,7 +122,8 @@ public struct BrowserAutofillSuggestions: Equatable, Sendable {
 		isRightToLeft: Bool,
 		selected: BrowserAutofillItem.ID?,
 		items: [BrowserAutofillItem],
-		staysBelow: Bool = false
+		staysBelow: Bool = false,
+		isGrouped: Bool = false
 	) {
 		self.tabID = tabID
 		self.session = session
@@ -127,6 +132,7 @@ public struct BrowserAutofillSuggestions: Equatable, Sendable {
 		self.selected = selected
 		self.items = items
 		self.staysBelow = staysBelow
+		self.isGrouped = isGrouped
 	}
 }
 

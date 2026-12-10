@@ -108,6 +108,10 @@ public struct ChromiumAutofillSuggestions: Equatable, Sendable {
 	/// there's no room below.
 	public var staysBelow: Bool
 
+	/// A sign-in list grouped by source (DEV-1487), as the engine built it. Its Open Passwords row
+	/// can be turned off, so the rows alone don't say.
+	public var isGrouped: Bool
+
 	public init(
 		page: UInt64,
 		session: UInt64,
@@ -116,7 +120,8 @@ public struct ChromiumAutofillSuggestions: Equatable, Sendable {
 		isRightToLeft: Bool,
 		selected: UInt32?,
 		items: [ChromiumAutofillItem],
-		staysBelow: Bool = false
+		staysBelow: Bool = false,
+		isGrouped: Bool = false
 	) {
 		self.page = page
 		self.session = session
@@ -126,6 +131,7 @@ public struct ChromiumAutofillSuggestions: Equatable, Sendable {
 		self.selected = selected
 		self.items = items
 		self.staysBelow = staysBelow
+		self.isGrouped = isGrouped
 	}
 }
 
@@ -279,6 +285,7 @@ internal final class ChromiumAutofill {
 			var rtl: Bool?
 			var selected: Int?
 			var below: Bool?
+			var grouped: Bool?
 			var items: [ChromiumAutofillItem]?
 		}
 
@@ -309,7 +316,8 @@ internal final class ChromiumAutofill {
 				isRightToLeft: native.rtl ?? false,
 				selected: selected,
 				items: items,
-				staysBelow: native.below ?? false
+				staysBelow: native.below ?? false,
+				isGrouped: native.grouped ?? false
 			))
 
 		default:

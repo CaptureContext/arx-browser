@@ -108,7 +108,7 @@ internal final class AutofillDropdown {
 		case let .shown(suggestions):
 			#if APPLE_PASSWORDS_EXPERIMENT
 			let own = suggestions.items.count(where: { $0.kind == .applePassword })
-			applePasswordsLog.notice("list: shown, session \(suggestions.session, privacy: .public), \(suggestions.items.count, privacy: .public) rows, \(own, privacy: .public) Apple Passwords rows, by kind: \(Self.kinds(suggestions.items), privacy: .public)")
+			applePasswordsLog.notice("list: shown, session \(suggestions.session, privacy: .public), \(Self.shape(suggestions), privacy: .public), \(suggestions.items.count, privacy: .public) rows, \(own, privacy: .public) Apple Passwords rows, by kind: \(Self.kinds(suggestions.items), privacy: .public)")
 			#endif
 			present(suggestions)
 
@@ -125,6 +125,18 @@ internal final class AutofillDropdown {
 	}
 
 	#if APPLE_PASSWORDS_EXPERIMENT
+	/// For the log (DEV-1487): whose list it is, the key's (it stays below the field) or a field's,
+	/// grouped or flat, and its source rows; counts only.
+	internal static func shape(_ suggestions: BrowserAutofillSuggestions) -> String {
+		let sources: Int = suggestions.items.filter(\.isSource).count
+		let owner: String = suggestions.staysBelow ? "key" : "field"
+		guard AutofillSuggestionList.isGrouped(suggestions.items, engine: suggestions.isGrouped) else {
+			return "\(owner) list flat"
+		}
+		let first: Bool = AutofillSuggestionList.entries(suggestions.items).first?.isSource ?? false
+		return "\(owner) list grouped\(first ? ", sources first" : ""), \(sources) source rows"
+	}
+
 	/// Counts by kind for the log, such as "password 2, text 7": kinds only, nothing from the page.
 	internal static func kinds(_ items: [BrowserAutofillItem]) -> String {
 		var counts: [String: Int] = [:]
@@ -173,6 +185,7 @@ internal final class AutofillDropdown {
 		shown = suggestions
 		model.items = suggestions.items
 		model.selected = suggestions.selected
+		model.isGrouped = suggestions.isGrouped
 		#if APPLE_PASSWORDS_EXPERIMENT
 		model.passkeysFromArx = profileID(suggestions.tabID).map { SignInSettings.saved.passkeys(for: $0) == .chromium } ?? false
 		#endif
@@ -309,7 +322,11 @@ internal final class AutofillDropdown {
 		guard view.bounds.intersects(local) else { return nil }
 
 		let anchor = window.convertToScreen(view.convert(local, to: nil))
-		let size = AutofillSuggestionList.size(items: suggestions.items, fieldWidth: field.width)
+		let size = AutofillSuggestionList.size(
+			items: suggestions.items,
+			fieldWidth: field.width,
+			grouped: suggestions.isGrouped
+		)
 		var origin = NSPoint(
 			x: suggestions.isRightToLeft ? anchor.maxX - size.width : anchor.minX,
 			y: anchor.minY - AutofillSuggestionList.gap - size.height
@@ -358,6 +375,9 @@ internal final class AutofillDropdownModel {
 	/// the Passkeys source takes Arx's icon, not the Passwords app's (DEV-1487).
 	internal var passkeysFromArx: Bool = false
 
+	/// The engine grouped the list by source (DEV-1487).
+	internal var isGrouped: Bool = false
+
 	@ObservationIgnored
 	internal var accept: (BrowserAutofillItem.ID) -> Void = { _ in }
 
@@ -389,7 +409,7 @@ internal struct AutofillSuggestionList: View {
 	internal var body: some View {
 		let entries = Self.entries(model.items)
 		let manage = model.items.filter(\.isAction)
-		let header = Self.header(entries, grouped: Self.isGrouped(model.items))
+		let header = Self.header(entries, grouped: grouped)
 		let rows = header == nil ? entries : Array(entries.dropFirst())
 		VStack(spacing: 0) {
 			if let header {
@@ -510,14 +530,23 @@ internal struct AutofillSuggestionList: View {
 			.padding(.horizontal, Self.inset + AutofillSuggestionRow.horizontalPadding)
 	}
 
-	/// A sign-in list grouped by source ends with the engine's row to open the Passwords app.
-	internal static func isGrouped(_ items: [BrowserAutofillItem]) -> Bool {
-		items.contains { $0.kind == .openPasswords }
+	/// Whether the list is grouped by source: the engine says so (DEV-1487). Rows say so too, for
+	/// lists the engine didn't mark (previews, tests): a source, the row back to them, or the row
+	/// that opens the Passwords app, which the profile can turn off.
+	internal static func isGrouped(_ items: [BrowserAutofillItem], engine: Bool = false) -> Bool {
+		engine || items.contains { item in
+			switch item.kind {
+			case .openPasswords, .source, .back: true
+			default: false
+			}
+		}
 	}
+
+	private var grouped: Bool { Self.isGrouped(model.items, engine: model.isGrouped) }
 
 	private func row(_ item: BrowserAutofillItem) -> some View {
 		AutofillSuggestionRow(
-			content: .init(item, grouped: Self.isGrouped(model.items), passkeysFromArx: model.passkeysFromArx),
+			content: .init(item, grouped: grouped, passkeysFromArx: model.passkeysFromArx),
 			isSelected: model.selected == item.id
 		)
 			.onHover { model.hover($0 ? item.id : nil) }
@@ -527,11 +556,12 @@ internal struct AutofillSuggestionList: View {
 
 	internal static func size(
 		items: [BrowserAutofillItem],
-		fieldWidth: CGFloat
+		fieldWidth: CGFloat,
+		grouped engine: Bool = false
 	) -> CGSize {
 		let entries = items.filter { !$0.isAction }
 		let manage = items.filter(\.isAction)
-		let grouped = isGrouped(items)
+		let grouped = isGrouped(items, engine: engine)
 		let height = { (item: BrowserAutofillItem) in AutofillSuggestionRow.height(AutofillRowContent(item, grouped: grouped)) }
 		var total = inset * 2 + entries.prefix(visibleRows).map(height).reduce(0, +)
 		// A source's pinned name has the list's inset below it too.

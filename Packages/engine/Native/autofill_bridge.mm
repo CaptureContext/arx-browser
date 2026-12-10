@@ -1025,14 +1025,14 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     auto stored = parked.find(page);
     const bool chromium = stored != parked.end() && stored->second.field == ask.field &&
                           stored->second.delegate && stored->second.document.AsRenderFrameHostIfValid();
+    const uint32_t route = arx::SignInRouteFor(contents->GetBrowserContext()).suggestions;
     Showing& session = sessions[page];
     session.grouped = true;
-    session.inline_sources = (1u << static_cast<int>(Source::kPasskeys)) |
-                             (1u << static_cast<int>(Source::kApplePasswords));
+    session.inline_sources = InlineSources(route);
     session.level = Source::kNone;
     session.selected = -1;
     session.from_key = true;
-    session.open_passwords = !(arx::SignInRouteFor(contents->GetBrowserContext()).suggestions & arx::kHidesOpenPasswords);
+    session.open_passwords = !(route & arx::kHidesOpenPasswords);
     session.field = ask.field;
     session.document = ask.document;
     session.product = FillingProduct::kPassword;
@@ -1588,10 +1588,19 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
       return;
     session.grouped = true;
     session.open_passwords = !(route & arx::kHidesOpenPasswords);
-    if (!(route & arx::kSourcesFirst)) {
-      session.inline_sources = (1u << static_cast<int>(Source::kPasskeys)) |
-                               (1u << static_cast<int>(Source::kApplePasswords));
-    }
+    session.inline_sources = InlineSources(route);
+  }
+
+  // DEV-1487: the sources a grouped list shows at its top, as results: none
+  // when the profile asks which source first (kSourcesFirst), so the list
+  // starts with the sources and nothing fills until one is chosen; else the
+  // passkeys and Apple Passwords. A field's list and the key's both use it:
+  // the key's list once ignored the route and always showed them (Max: "always
+  // ask option is ignored when extension is enabled").
+  static uint32_t InlineSources(uint32_t route) {
+    if (route & arx::kSourcesFirst) return 0;
+    return (1u << static_cast<int>(Source::kPasskeys)) |
+           (1u << static_cast<int>(Source::kApplePasswords));
   }
 
   static std::vector<Suggestion> WithoutProviderRows(std::vector<Suggestion> suggestions) {

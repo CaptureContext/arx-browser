@@ -188,6 +188,48 @@ internal struct AutofillSuggestionRowTests {
 		#expect(AutofillSuggestionRow.height(open) == AutofillSuggestionRow.height(AutofillRowContent(.init(id: 0, kind: .passkey, title: "kim", subtitle: "Passkey"))))
 	}
 
+	/// The engine says a list is grouped (DEV-1487): with its Open Passwords row turned off, the rows
+	/// alone don't always show it. The log names the key's list and whether it asks which source
+	/// first (Max: the key ignored "Always ask" where an extension owns the field).
+	@Test
+	internal func theEnginesGroupingHoldsWithoutOpenPasswords() {
+		let passkeysInline: [BrowserAutofillItem] = [
+			.init(id: 0, kind: .passkey, title: "kim", store: .applePasswords),
+			.init(id: 6, kind: .manage(.passwords), title: "Manage passwords…"),
+		]
+		#expect(!AutofillSuggestionList.isGrouped(passkeysInline))
+		#expect(AutofillSuggestionList.isGrouped(passkeysInline, engine: true))
+		#expect(
+			AutofillSuggestionList.size(items: passkeysInline, fieldWidth: 300, grouped: true)
+				!= AutofillSuggestionList.size(items: passkeysInline, fieldWidth: 300)
+		)
+		// Source rows say so on their own.
+		#expect(AutofillSuggestionList.isGrouped([.init(id: 65_538, kind: .source(.saved, count: 2), title: "")]))
+
+		#if APPLE_PASSWORDS_EXPERIMENT
+		let askFirst: BrowserAutofillSuggestions = .init(
+			tabID: .init(rawValue: UUID()),
+			session: 1,
+			field: .zero,
+			isRightToLeft: false,
+			selected: nil,
+			items: [
+				.init(id: 65_536, kind: .source(.applePasswords, count: 8), title: ""),
+				.init(id: 65_538, kind: .source(.saved, count: 2), title: ""),
+				.init(id: 6, kind: .manage(.passwords), title: "Manage passwords…"),
+			],
+			staysBelow: true,
+			isGrouped: true
+		)
+		#expect(AutofillDropdown.shape(askFirst) == "key list grouped, sources first, 2 source rows")
+		var flat = askFirst
+		flat.items = passkeysInline
+		flat.isGrouped = false
+		flat.staysBelow = false
+		#expect(AutofillDropdown.shape(flat) == "field list flat")
+		#endif
+	}
+
 	/// Outside a grouped sign-in list, Manage keeps the engine's title, its gear and its short row.
 	@Test
 	internal func manageStaysAsItWasElsewhere() {

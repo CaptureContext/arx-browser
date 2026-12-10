@@ -106,7 +106,8 @@ extension ChromiumBrowserEngine {
 						store: item.store.flatMap(BrowserAutofillItem.PasskeyStore.init(rawValue:))
 					)
 				},
-				staysBelow: native.staysBelow
+				staysBelow: native.staysBelow,
+				isGrouped: native.isGrouped
 			))
 		case let .hidden(_, session, open, reason):
 			return .hidden(tab, session: session, open: open.map(autofillList), reason: reason)

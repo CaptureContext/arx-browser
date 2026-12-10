@@ -84,6 +84,7 @@ internal struct ChromiumAutofillTests {
 			return
 		}
 		#expect(suggestions.items.map(\.kind) == [.source, .back, .managePasswords])
+		#expect(suggestions.isGrouped)
 		#expect(suggestions.items[0].source == .applePasswords)
 		#expect(suggestions.items[0].count == 2)
 		#expect(suggestions.items[1].source == .saved)
