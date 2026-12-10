@@ -3,6 +3,7 @@ import AppKit
 import AppUI
 import BrowserEngineClient
 import CoreGraphics
+import Foundation
 import SwiftUI
 import Testing
 
@@ -259,13 +260,14 @@ internal struct AutofillSuggestionRowTests {
 				pairing: pairing,
 				passkeysFromArx: passkeysFromArx
 			)
-			return [icons.store.map { "\($0)" } ?? "-", icons.type?.symbol ?? "-"]
+			return [icons.store.map { "\($0)" } ?? "-", icons.type.map(AutofillTrailingGlyph.symbol(for:)) ?? "-"]
 		}
 		// Max's bug: a passkey Apple Passwords keeps took Arx's icon.
-		#expect(icons(.passkey, store: .applePasswords) == ["passwords", "key.fill"])
-		#expect(icons(.passkey, store: .profile) == ["arx", "key.fill"])
-		#expect(icons(.passkey, store: .other) == ["-", "key.fill"])
-		#expect(icons(.passkey) == ["-", "key.fill"])
+		// In the list a passkey is the person with a key, as the passkey sheet draws it (Max).
+		#expect(icons(.passkey, store: .applePasswords) == ["passwords", "person.badge.key.fill"])
+		#expect(icons(.passkey, store: .profile) == ["arx", "person.badge.key.fill"])
+		#expect(icons(.passkey, store: .other) == ["-", "person.badge.key.fill"])
+		#expect(icons(.passkey) == ["-", "person.badge.key.fill"])
 		#expect(icons(.applePassword) == ["passwords", "touchid"])
 		#expect(icons(.applePassword, pairing: true) == ["passwords", "-"])
 		#expect(icons(.password) == ["arx", "touchid"])
@@ -308,7 +310,9 @@ internal struct AutofillSuggestionRowTests {
 		#expect(SignInIcon.allCases.filter { $0.base == .passwordsApp }.count == 5)
 		// "Password" carries the fingerprint, "Passkey" the key.
 		#expect(SignInIconBadge.password.symbol == "touchid")
+		// Settings' set keeps Max's key for a passkey; only the autofill list draws the person.
 		#expect(SignInIconBadge.passkey.symbol == "key.fill")
+		#expect(AutofillTrailingGlyph.symbol(for: .passkey) == "person.badge.key.fill")
 		for badge in SignInIconBadge.allCases {
 			#expect(NSImage(systemSymbolName: badge.symbol, accessibilityDescription: nil) != nil, "\(badge.symbol)")
 		}
@@ -323,7 +327,11 @@ internal struct AutofillSuggestionRowTests {
 		for badge in SignInIconBadge.allCases {
 			#expect(AutofillTrailingGlyph.width(of: badge.symbol) <= column, "\(badge.symbol)")
 		}
-		let glyphs: [AutofillTrailingGlyph] = SignInIconBadge.allCases.map { .init($0.symbol) } + [.chevron]
+		#expect(AutofillTrailingGlyph.symbols.contains("person.badge.key.fill"))
+		for symbol in AutofillTrailingGlyph.symbols {
+			#expect(AutofillTrailingGlyph.width(of: symbol) <= column, "\(symbol)")
+		}
+		let glyphs: [AutofillTrailingGlyph] = AutofillTrailingGlyph.symbols.map { .init($0) } + [.chevron]
 		for glyph in glyphs {
 			let centre: CGFloat = try #require(Self.inkCentre(of: glyph), "\(glyph.symbol)")
 			#expect(abs(centre - column / 2) <= 0.5, "\(glyph.symbol): \(centre) of \(column)")
@@ -354,5 +362,52 @@ internal struct AutofillSuggestionRowTests {
 		}
 		guard let lowest, let highest else { return nil }
 		return CGFloat(lowest + highest + 1) / 2 / 2
+	}
+
+	/// Renders a grouped sign-in list in light and dark for review when `ARX_DESIGN_SNAPSHOTS` names a
+	/// folder: passkeys (the person with a key), a password, a source to open, and the footer.
+	@Test(.enabled(if: ProcessInfo.processInfo.environment["ARX_DESIGN_SNAPSHOTS"] != nil))
+	internal func rendersASignInList() throws {
+		let items: [BrowserAutofillItem] = [
+			.init(id: 0, kind: .passkey, title: "kim@example.com", subtitle: "Passkey", store: .applePasswords),
+			.init(id: 1, kind: .passkey, title: "kim.work", subtitle: "Passkey", store: .profile),
+			.init(id: 2, kind: .password, title: "kim@example.com"),
+			.init(id: 65_539, kind: .source(.typed, count: 2), title: ""),
+			.init(id: 5, kind: .passkeyFromAnotherDevice, title: ""),
+			.init(id: 6, kind: .manage(.passwords), title: "Manage Passwords"),
+			.init(id: 65_790, kind: .openPasswords, title: ""),
+		]
+		let directory = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["ARX_DESIGN_SNAPSHOTS"]))
+		for dark in [false, true] {
+			let model: AutofillDropdownModel = .init()
+			model.items = items
+			model.isGrouped = true
+			model.selected = 0
+			let size = AutofillSuggestionList.size(items: items, fieldWidth: 300)
+			let view = AutofillSuggestionList(model: model)
+				.frame(width: size.width, height: size.height)
+				.background(Color(nsColor: .windowBackgroundColor), in: .rect(cornerRadius: 12))
+				.padding(16)
+			let host = NSHostingView(rootView: view)
+			host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+			let fitting = host.fittingSize
+			host.frame = CGRect(origin: .zero, size: fitting)
+			let window = NSWindow(
+				contentRect: .init(origin: .init(x: -10_000, y: -10_000), size: fitting),
+				styleMask: [.borderless], backing: .buffered, defer: false
+			)
+			window.isReleasedWhenClosed = false
+			window.appearance = host.appearance
+			window.contentView = host
+			for _ in 0 ..< 8 {
+				host.layoutSubtreeIfNeeded()
+				RunLoop.main.run(until: .now.addingTimeInterval(0.05))
+			}
+			let representation = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+			host.cacheDisplay(in: host.bounds, to: representation)
+			let data = try #require(representation.representation(using: .png, properties: [:]))
+			try data.write(to: directory.appending(path: "autofill-list-\(dark ? "dark" : "light").png"))
+			window.close()
+		}
 	}
 }
