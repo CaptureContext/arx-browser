@@ -96,7 +96,10 @@ internal final class AutofillDropdown {
 	private func receive(_ event: BrowserAutofillEvent) {
 		switch event {
 		case let .shown(suggestions):
-			signInLog.notice("list: shown, session \(suggestions.session, privacy: .public), \(Self.shape(suggestions), privacy: .public), \(suggestions.items.count, privacy: .public) rows, by kind: \(Self.kinds(suggestions.items), privacy: .public)")
+			signInLog.notice("list: shown, session \(suggestions.session, privacy: .public), \(Self.shape(suggestions), privacy: .public), \(suggestions.items.count, privacy: .public) rows, by kind: \(Self.kinds(suggestions.items), privacy: .public); footer: \(Self.kinds(suggestions.items.filter(\.isAction)), privacy: .public)")
+			if suggestions.anotherDeviceWithheld {
+				signInLog.notice("list: no passkey from another device, the request has no security key or phone flow, session \(suggestions.session, privacy: .public)")
+			}
 			present(suggestions)
 
 		case let .hidden(tabID, session, open, reason):
@@ -643,9 +646,11 @@ internal struct AutofillRowContent: Equatable {
 		case .openPasswords:
 			title = String.localized(.appUI.autofill.openPasswords)
 			picture = .passwordsApp
-		case .manage(.passwords) where grouped:
+		case .manage(.passwords):
+			// Arx adds the row the engine leaves out, titled here in Arx's language (DEV-1487); a
+			// grouped list draws it tall, with Chromium's mark.
 			title = String.localized(.appUI.autofill.managePasswords)
-			picture = .chromium
+			if grouped { picture = .chromium }
 		default:
 			break
 		}

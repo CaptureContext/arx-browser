@@ -228,13 +228,16 @@ internal struct AutofillSuggestionRowTests {
 		#expect(AutofillDropdown.shape(flat) == "field list flat")
 	}
 
-	/// Outside a grouped sign-in list, Manage keeps the engine's title, its gear and its short row.
+	/// Outside a grouped sign-in list, Manage keeps its gear and its short row, titled in Arx's
+	/// language: the engine adds the row with a placeholder (DEV-1487). Addresses' and cards' keep
+	/// the engine's title.
 	@Test
 	internal func manageStaysAsItWasElsewhere() {
-		let item: BrowserAutofillItem = .init(id: 6, kind: .manage(.passwords), title: "Manage passwords…")
+		let item: BrowserAutofillItem = .init(id: 6, kind: .manage(.passwords), title: "Manage Passwords")
 		#expect(!AutofillSuggestionList.isGrouped([item]))
 		let manage = AutofillRowContent(item)
-		#expect(manage.title == "Manage passwords…")
+		#expect(manage.title == String.localized(.appUI.autofill.managePasswords))
+		#expect(AutofillRowContent(.init(id: 7, kind: .manage(.addresses), title: "Manage addresses…")).title == "Manage addresses…")
 		#expect(manage.picture == nil)
 		#expect(manage.symbol == "gearshape")
 		#expect(!manage.isTall)
