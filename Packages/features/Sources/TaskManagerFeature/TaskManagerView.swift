@@ -100,7 +100,7 @@ public struct TaskManagerView: View {
 		case .browser: "macwindow"
 		case .gpu: "cpu"
 		case .utility: "gearshape.2"
-		case .other: "gearshape"
+		case .other: "gear"
 		case .renderer:
 			switch process.owners.first {
 			case .extensionID: "puzzlepiece.extension"

@@ -471,7 +471,7 @@ internal struct SchemeAddressTests {
 			intent: .command(.downloads)
 		),
 		.init(
-			presentation: .init(id: "command-settings", title: "Settings", actionTitle: "Command", symbol: "gearshape"),
+			presentation: .init(id: "command-settings", title: "Settings", actionTitle: "Command", symbol: "gear"),
 			intent: .command(.settings)
 		),
 	]

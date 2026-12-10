@@ -26,12 +26,19 @@ public struct SpaceIcon: RawRepresentable, Hashable, Codable, Sendable {
 
 	public init?(rawValue: String) {
 		guard !rawValue.isEmpty else { return nil }
-		self.rawValue = rawValue
+		self.rawValue = Self.renamed[rawValue] ?? rawValue
 	}
 
 	public init(symbol: String) {
-		self.rawValue = symbol
+		self.rawValue = Self.renamed[symbol] ?? symbol
 	}
+
+	/// Symbols Arx no longer draws, and what a space saved with one shows instead: Max's rule is
+	/// "gear", never "gearshape".
+	private static let renamed: [String: String] = [
+		"gearshape": "gear",
+		"gearshape.fill": "gear",
+	]
 
 	public init(emoji: Character) {
 		self.rawValue = String(emoji)

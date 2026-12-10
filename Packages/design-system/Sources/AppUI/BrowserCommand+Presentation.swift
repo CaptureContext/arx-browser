@@ -34,7 +34,7 @@ extension BrowserCommand {
 		case .hideElement: "eye.slash"
 		case .pagePictureInPicture: "pip.enter"
 		case .mediaPictureInPicture: "pip"
-		case .settings: "gearshape"
+		case .settings: "gear"
 		case .extensions: "puzzlepiece.extension"
 		case .chromeWebStore: "storefront"
 		case .taskManager: "gauge.with.dots.needle.50percent"

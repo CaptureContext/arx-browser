@@ -315,7 +315,7 @@ extension CommandBarFeature.State {
 
 		case .openSettings:
 			title = entry.presentation.actionTitle
-			symbol = "gearshape"
+			symbol = "gear"
 
 		case .openExtensionPopup:
 			title = entry.presentation.actionTitle

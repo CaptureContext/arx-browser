@@ -280,7 +280,7 @@ internal struct SidebarCalendarCard: View {
 	private var buttons: some View {
 		HStack(spacing: 8) {
 			Button { showsOptions.toggle() } label: {
-				Image(systemName: "gearshape.fill")
+				Image(systemName: "gear")
 					.font(.system(size: 13, weight: .medium))
 					.frame(width: 30, height: 30)
 					.background(.thinMaterial, in: .circle)

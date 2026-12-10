@@ -882,7 +882,7 @@ extension BrowserAutofillItem {
 		case .text: "clock.arrow.circlepath"
 		case .listed: "list.bullet"
 		case .undo: "arrow.uturn.backward"
-		case .manage: "gearshape"
+		case .manage: "gear"
 		case .passkeyFromAnotherDevice: "macbook.and.iphone"
 		case .openPasswords: "key.fill"
 		case let .source(source, _): source.symbol

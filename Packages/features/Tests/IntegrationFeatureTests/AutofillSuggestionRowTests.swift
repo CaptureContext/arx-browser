@@ -239,7 +239,7 @@ internal struct AutofillSuggestionRowTests {
 		#expect(manage.title == String.localized(.appUI.autofill.managePasswords))
 		#expect(AutofillRowContent(.init(id: 7, kind: .manage(.addresses), title: "Manage addresses…")).title == "Manage addresses…")
 		#expect(manage.picture == nil)
-		#expect(manage.symbol == "gearshape")
+		#expect(manage.symbol == "gear")
 		#expect(!manage.isTall)
 	}
 
@@ -271,7 +271,7 @@ internal struct AutofillSuggestionRowTests {
 		#expect(icons(.text) == ["arx", "clock.arrow.circlepath"])
 		#expect(icons(.openPasswords) == ["passwords", "-"])
 		#expect(icons(.manage(.passwordsApp)) == ["passwords", "-"])
-		#expect(icons(.manage(.passwords)) == ["arx", "gearshape"])
+		#expect(icons(.manage(.passwords)) == ["arx", "gear"])
 		#expect(icons(.passkeyFromAnotherDevice) == ["arx", "laptopcomputer.and.iphone"])
 		// Sources: the store alone, their chevron trailing.
 		#expect(icons(.source(.applePasswords, count: 24)) == ["passwords", "-"])

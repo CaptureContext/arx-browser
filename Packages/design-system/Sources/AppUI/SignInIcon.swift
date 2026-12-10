@@ -67,7 +67,7 @@ public enum SignInIconBadge: CaseIterable, Equatable, Sendable {
 		case .iCloud: "icloud.fill"
 		case .passkey: "key.fill"
 		case .used: "clock.arrow.circlepath"
-		case .settings: "gearshape"
+		case .settings: "gear"
 		case .otherDevice: "laptopcomputer.and.iphone"
 		}
 	}

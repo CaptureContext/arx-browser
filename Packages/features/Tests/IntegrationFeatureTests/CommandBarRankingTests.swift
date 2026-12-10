@@ -207,7 +207,7 @@ internal struct CommandBarRankingTests {
 				title: title,
 				subtitle: "Settings › Advanced",
 				actionTitle: "Show in Settings",
-				symbol: "gearshape",
+				symbol: "gear",
 				state: state
 			),
 			intent: .openSettings(String(id.dropFirst("setting-".count))),
