@@ -314,6 +314,9 @@ struct Showing {
   // DEV-1487: a grouped list ends with the row that opens the Passwords app,
   // unless the profile turned it off (kHidesOpenPasswords).
   bool open_passwords = true;
+  // DEV-1487: the passkey from another device was left out: Chromium had no
+  // security key or hybrid flow for the request (WithPasswordFooter).
+  bool another_device_withheld = false;
   // Opened from Arx's key beside a field an extension owns (kKeyButton): it
   // stays below the field, over the extension's list, Chromium's "nothing of
   // mine" doesn't close it, and Chromium's newer suggestions open it again.
@@ -390,6 +393,9 @@ struct Parked {
   gfx::RectF bounds;
   bool rtl = false;
   content::WeakDocumentPtr document;
+  // DEV-1487: the page asked for a passkey, but Chromium had no phone,
+  // tablet or security key to offer (WithPasswordFooter).
+  bool another_device_withheld = false;
 };
 
 class PageWatch final : public content::WebContentsObserver,
@@ -505,6 +511,11 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
       TellHidden(*page, nullptr, "notShown");
       return true;
     }
+    // DEV-1487: Chromium's footer rows, which Helium leaves out.
+    bool another_device_withheld = false;
+    const std::vector<Suggestion> listed =
+        SignIn(args.suggestions) ? WithPasswordFooter(frame, args.suggestions, another_device_withheld)
+                                 : args.suggestions;
     // DEV-1489: an extension took over passwords in this profile (Apple's
     // iCloud Passwords turns the browser's own off once paired). It draws its
     // logins in the page, below the field, where Arx's panel would cover them,
@@ -522,7 +533,8 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
       if (ask != asks.end() && ask->second.behind_extension && ask->second.field == args.field_id) {
         Parked& kept = parked[*page];
         kept.id = id;
-        kept.suggestions = args.suggestions;
+        kept.suggestions = listed;
+        kept.another_device_withheld = another_device_withheld;
         kept.product = delegate->GetMainFillingProduct();
         kept.delegate = delegate;
         kept.form = args.form_id;
@@ -546,7 +558,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     // keeps only those, so the arrow keys and Return reach nothing else.
     std::vector<Suggestion> offered = Merged(
         *page, args.field_id,
-        Offered(contents, args.suggestions, SignInField(*page, contents, frame, args.field_id)));
+        Offered(contents, listed, SignInField(*page, contents, frame, args.field_id)));
     if (Count(offered) == 0) {
       TellHidden(*page, nullptr, "nothingOffered");
       return true;
@@ -554,6 +566,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     Showing& session = sessions[*page];
     session.id = id;
     session.suggestions = std::move(offered);
+    session.another_device_withheld = another_device_withheld;
     session.product = delegate->GetMainFillingProduct();
     session.delegate = delegate;
     session.form = args.form_id;
@@ -1055,6 +1068,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
       session.bounds = kept.bounds;
       session.rtl = kept.rtl;
       session.document = kept.document;
+      session.another_device_withheld = kept.another_device_withheld;
       if (Rows(session).empty()) return NothingToOffer(page, request);
       Present(page, kept.id, ask.field);
       return true;
@@ -1259,14 +1273,66 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
 
   // The rows the app is sent, in order, by index: native suggestions, and in a
   // grouped list the rows for its sources and the row back (DEV-1487).
+  // DEV-1487: the footer's order, in every list: the rows first (0), then the
+  // passkey from another device (1), then Manage (2); Open Passwords last.
+  static int ActionOrder(Kind kind) {
+    switch (kind) {
+      case Kind::kPasskeyFromAnotherDevice: return 1;
+      case Kind::kManagePasswords: case Kind::kManageAddresses: case Kind::kManageCards: return 2;
+      default: return 0;
+    }
+  }
+
+  // DEV-1487: Chromium's footer for a sign-in list, which Helium's patch
+  // leaves out (PasswordSuggestionGenerator::AppendOptionalFooterSection
+  // returns at once): under Chromium's own conditions, the passkey from another
+  // device when the page's passkey request can use a security key or a phone
+  // (hybrid), and Manage Passwords when the list has a password or a passkey,
+  // or that row. Both are Chromium's own suggestion types: Chromium's password
+  // manager takes the first on accept (its security key and hybrid flow); Arx
+  // opens its own list for the second. The app titles both. A request with no
+  // such flow sets `withheld`, for the app's log.
+  static std::vector<Suggestion> WithPasswordFooter(content::RenderFrameHost* frame,
+                                                    std::vector<Suggestion> suggestions,
+                                                    bool& withheld) {
+    withheld = false;
+    auto has = [&](SuggestionType type) {
+      return std::any_of(suggestions.begin(), suggestions.end(),
+                         [type](const Suggestion& s) { return s.type == type; });
+    };
+    const bool passkey_listed = has(SuggestionType::kWebauthnCredential);
+    const bool fillable = passkey_listed || has(SuggestionType::kPasswordEntry) ||
+                          has(SuggestionType::kAccountStoragePasswordEntry);
+    auto* driver = frame ? password_manager::ContentPasswordManagerDriver::GetForRenderFrameHost(frame) : nullptr;
+    auto* client = driver ? driver->client() : nullptr;
+    auto* delegate = client ? client->GetWebAuthnCredentialsDelegateForDriver(driver) : nullptr;
+    const bool passkey_request = delegate && delegate->GetPasskeys().has_value();
+    const bool another_device = passkey_request && delegate->IsSecurityKeyOrHybridFlowAvailable();
+    withheld = passkey_request && !another_device;
+    if (!fillable && !another_device) return suggestions;
+    if (another_device && !has(SuggestionType::kWebauthnSignInWithAnotherDevice)) {
+      suggestions.emplace_back(u"Passkey from Another Device", u"", Suggestion::Icon::kDevice,
+                               SuggestionType::kWebauthnSignInWithAnotherDevice);
+    }
+    if (!has(SuggestionType::kAllSavedPasswordsEntry)) {
+      Suggestion manage(u"Manage Passwords", u"", Suggestion::Icon::kSettings,
+                        SuggestionType::kAllSavedPasswordsEntry);
+      manage.filtration_policy = Suggestion::FiltrationPolicy::kStatic;
+      suggestions.push_back(std::move(manage));
+    }
+    return suggestions;
+  }
+
   static std::vector<int> Rows(const Showing& session) {
     std::vector<int> rows;
     const auto& suggestions = session.suggestions;
     if (!session.grouped) {
-      for (size_t index = 0; index < suggestions.size() && rows.size() < kMaximumItems; ++index)
-        if (Selectable(suggestions[index]) &&
-            KindOf(suggestions[index]) != Kind::kPasskeyFromAnotherDevice)
-          rows.push_back(static_cast<int>(index));
+      // DEV-1487: the rows in Chromium's order, then the footer in Max's:
+      // the passkey from another device, then Manage.
+      for (const int group : {0, 1, 2})
+        for (size_t index = 0; index < suggestions.size() && rows.size() < kMaximumItems; ++index)
+          if (Selectable(suggestions[index]) && ActionOrder(KindOf(suggestions[index])) == group)
+            rows.push_back(static_cast<int>(index));
       return rows;
     }
     if (session.level != Source::kNone) {
@@ -1307,17 +1373,10 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     // Undo, then below the list's line the actions in Max's order: the
     // passkey from another device, Manage, then the row to open the Passwords
     // app, which is the engine's own.
-    auto order = [](Kind kind) {
-      switch (kind) {
-        case Kind::kPasskeyFromAnotherDevice: return 1;
-        case Kind::kManagePasswords: case Kind::kManageAddresses: case Kind::kManageCards: return 2;
-        default: return 0;
-      }
-    };
     for (const int group : {0, 1, 2})
       for (size_t index = 0; index < suggestions.size() && rows.size() < kMaximumItems; ++index) {
         const Kind kind = KindOf(suggestions[index]);
-        if (Selectable(suggestions[index]) && SourceOf(kind) == Source::kNone && order(kind) == group)
+        if (Selectable(suggestions[index]) && SourceOf(kind) == Source::kNone && ActionOrder(kind) == group)
           rows.push_back(static_cast<int>(index));
       }
     if (session.open_passwords && rows.size() < kMaximumItems) rows.push_back(kOpenPasswordsRow);
@@ -1904,6 +1963,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     body.Set("rtl", session.rtl);
     body.Set("selected", session.selected);
     body.Set("grouped", session.grouped);
+    if (session.another_device_withheld) body.Set("withheld", "anotherDevice");
     // DEV-1487: a list from Arx's key stays below its field, over the
     // extension's, wherever the field is.
     body.Set("below", session.from_key);

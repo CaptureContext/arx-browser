@@ -49,6 +49,22 @@ internal struct ChromiumAutofillTests {
 	}
 
 	@Test
+	internal func aWithheldAnotherDeviceDecodes() throws {
+		// DEV-1487: the engine says when the request had no security key or phone flow.
+		func decode(_ extra: String) throws -> ChromiumAutofillSuggestions? {
+			let body = Data("""
+			{"state":"shown","product":"password","x":0,"y":0,"width":200,"height":24,"selected":-1\(extra),
+			 "items":[{"index":0,"kind":"passkey","title":"kim"},{"index":1,"kind":"managePasswords","title":"Manage Passwords"}]}
+			""".utf8)
+			guard case let .shown(suggestions) = try #require(ChromiumAutofill.event(page: 1, session: 2, body: body)) else { return nil }
+			return suggestions
+		}
+		#expect(try decode(#","withheld":"anotherDevice""#)?.anotherDeviceWithheld == true)
+		#expect(try decode("")?.anotherDeviceWithheld == false)
+		#expect(try decode("")?.items.map(\.kind) == [.passkey, .managePasswords])
+	}
+
+	@Test
 	internal func aPasskeysStoreDecodes() throws {
 		// DEV-1487: the engine names where a passkey is kept, from Chromium's record of it.
 		let body = Data("""

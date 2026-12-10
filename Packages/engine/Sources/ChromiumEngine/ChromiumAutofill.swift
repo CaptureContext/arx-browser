@@ -112,6 +112,10 @@ public struct ChromiumAutofillSuggestions: Equatable, Sendable {
 	/// can be turned off, so the rows alone don't say.
 	public var isGrouped: Bool
 
+	/// The page asked for a passkey but Chromium had no security key or phone flow for it, so the
+	/// list has no passkey from another device (DEV-1487).
+	public var anotherDeviceWithheld: Bool
+
 	public init(
 		page: UInt64,
 		session: UInt64,
@@ -121,7 +125,8 @@ public struct ChromiumAutofillSuggestions: Equatable, Sendable {
 		selected: UInt32?,
 		items: [ChromiumAutofillItem],
 		staysBelow: Bool = false,
-		isGrouped: Bool = false
+		isGrouped: Bool = false,
+		anotherDeviceWithheld: Bool = false
 	) {
 		self.page = page
 		self.session = session
@@ -132,6 +137,7 @@ public struct ChromiumAutofillSuggestions: Equatable, Sendable {
 		self.items = items
 		self.staysBelow = staysBelow
 		self.isGrouped = isGrouped
+		self.anotherDeviceWithheld = anotherDeviceWithheld
 	}
 }
 
@@ -286,6 +292,7 @@ internal final class ChromiumAutofill {
 			var selected: Int?
 			var below: Bool?
 			var grouped: Bool?
+			var withheld: String?
 			var items: [ChromiumAutofillItem]?
 		}
 
@@ -317,7 +324,8 @@ internal final class ChromiumAutofill {
 				selected: selected,
 				items: items,
 				staysBelow: native.below ?? false,
-				isGrouped: native.grouped ?? false
+				isGrouped: native.grouped ?? false,
+				anotherDeviceWithheld: native.withheld == "anotherDevice"
 			))
 
 		default:
