@@ -56,4 +56,17 @@ internal struct SignInSourcesPageTests {
 		#expect(SignInSource.typed.icon(passkeys: .alwaysAsk) == .arxUsed)
 		#expect(SignInSource.listed.icon(passkeys: .alwaysAsk) == nil)
 	}
+
+	/// The default page ends with a footnote (DEV-1487): iCloud Passwords and saved passwords are
+	/// each profile's, with "Settings › Profiles" a link to the profile list.
+	@Test
+	internal func theDefaultPagePointsAtProfilesWithALink() {
+		let text: AttributedString = SettingsSignInSourcesPage.perProfileText
+		let link: String = String.localized(.appUI.settings.signInSources.profilesLink)
+		let linked: [String] = text.runs.compactMap { run in
+			run.link == SettingsSignInSourcesPage.profilesURL ? String(text[run.range].characters) : nil
+		}
+		#expect(linked == [link])
+		#expect(String(text.characters).contains(String.localized(.appUI.settings.autofillSource.iCloudPasswords)))
+	}
 }

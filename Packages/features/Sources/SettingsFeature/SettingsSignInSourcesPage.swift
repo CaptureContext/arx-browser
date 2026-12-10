@@ -33,8 +33,40 @@ internal struct SettingsSignInSourcesPage: View {
 			passkeysSection
 			if let profile {
 				profileSection(profile)
+			} else {
+				perProfileFootnote
 			}
 		}
+	}
+
+	/// The default page has no profile's own rows: iCloud Passwords is switched on for each profile,
+	/// and each keeps its own saved passwords. The link opens Settings › Profiles.
+	private var perProfileFootnote: some View {
+		Text(Self.perProfileText)
+			.font(.callout)
+			.foregroundStyle(.secondary)
+			.fixedSize(horizontal: false, vertical: true)
+			// In line with the sections' headers (AppUI's SettingsGroupMetrics.inset).
+			.padding(.horizontal, 14)
+			.environment(\.openURL, OpenURLAction { url in
+				guard url == Self.profilesURL else { return .systemAction }
+
+				store.send(.ui(.categorySelected(.profiles)))
+				return .handled
+			})
+	}
+
+	/// The footnote's link, handled here; never opened outside Settings.
+	internal static let profilesURL: URL = URL(string: "arx-settings:profiles")!
+
+	/// The footnote with "Settings › Profiles" as a link.
+	internal static var perProfileText: AttributedString {
+		let link: String = String.localized(.appUI.settings.signInSources.profilesLink)
+		var text: AttributedString = AttributedString(String.localized(.appUI.settings.signInSources.perProfile(link)))
+		if let range = text.range(of: link) {
+			text[range].link = profilesURL
+		}
+		return text
 	}
 
 	// MARK: - Sections
