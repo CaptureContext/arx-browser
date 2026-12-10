@@ -148,6 +148,30 @@ internal struct ExtensionIconImageTests {
 		#expect(ExtensionIconImage.decode(Data(count: 512 * 1024 + 1)) == nil)
 	}
 
+	/// DEV-1510: iCloud Passwords' toolbar glyph is near-black keys on a clear field, and vanished
+	/// on the dark tile. One-colour glyphs, dark or light, are tinted for the theme.
+	@Test(arguments: [NSColor(white: 0.21, alpha: 1), .black, NSColor(white: 0.85, alpha: 1), .white])
+	internal func tintsOneColourGlyphs(_ color: NSColor) throws {
+		let data = try #require(SiteMenuIconFixture.glyph(color: color))
+		#expect(try #require(ExtensionIconImage.decode(data)).isTemplate)
+	}
+
+	/// Icons with colour or shading, and opaque tiles, are drawn as they are.
+	@Test
+	internal func drawsColourAndShadedIconsAsTheyAre() throws {
+		let colour = try #require(SiteMenuIconFixture.png(color: .systemGreen, pixels: 128))
+		#expect(try #require(ExtensionIconImage.decode(colour)).isTemplate == false)
+
+		let shaded = try #require(SiteMenuIconFixture.png(color: .black, pixels: 32))
+		#expect(try #require(ExtensionIconImage.decode(shaded)).isTemplate == false)
+
+		let colouredGlyph = try #require(SiteMenuIconFixture.glyph(color: .systemRed))
+		#expect(try #require(ExtensionIconImage.decode(colouredGlyph)).isTemplate == false)
+
+		let tile = try #require(SiteMenuIconFixture.glyph(color: .darkGray, filled: true))
+		#expect(try #require(ExtensionIconImage.decode(tile)).isTemplate == false)
+	}
+
 	@Test
 	internal func fallsBackToTheFirstLetter() {
 		#expect(SiteMenu.Extension(id: "a", name: "uBlock").initial == "U")
@@ -156,6 +180,45 @@ internal struct ExtensionIconImageTests {
 }
 
 internal enum SiteMenuIconFixture {
+	/// A one-colour glyph, as a toolbar icon would be: a ring and a bar on a clear field, or a
+	/// square that fills it when `filled`.
+	internal static func glyph(
+		color: NSColor,
+		pixels: Int = 32,
+		filled: Bool = false
+	) -> Data? {
+		guard
+			let representation = NSBitmapImageRep(
+				bitmapDataPlanes: nil,
+				pixelsWide: pixels,
+				pixelsHigh: pixels,
+				bitsPerSample: 8,
+				samplesPerPixel: 4,
+				hasAlpha: true,
+				isPlanar: false,
+				colorSpaceName: .deviceRGB,
+				bytesPerRow: 0,
+				bitsPerPixel: 0
+			)
+		else { return nil }
+
+		NSGraphicsContext.saveGraphicsState()
+		NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: representation)
+		let side = CGFloat(pixels)
+		color.setFill()
+		color.setStroke()
+		if filled {
+			NSBezierPath(rect: .init(x: 0, y: 0, width: side, height: side)).fill()
+		} else {
+			let ring = NSBezierPath(ovalIn: .init(x: side / 8, y: side / 2, width: side * 3 / 8, height: side * 3 / 8))
+			ring.lineWidth = side / 12
+			ring.stroke()
+			NSBezierPath(rect: .init(x: side / 2, y: side * 5 / 8, width: side * 3 / 8, height: side / 8)).fill()
+		}
+		NSGraphicsContext.restoreGraphicsState()
+		return representation.representation(using: .png, properties: [:])
+	}
+
 	/// A rounded square PNG, as a manifest icon would be.
 	internal static func png(
 		color: NSColor,
