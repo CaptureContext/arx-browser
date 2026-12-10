@@ -140,7 +140,6 @@ internal struct SettingsSignInSourcesPage: View {
 	/// The rows at the end of the list, each a switch (Max, DEV-1487). Manage Passwords stays.
 	private var listEndSection: some View {
 		SettingsSection(String.localized(.appUI.settings.signInSources.listEnd)) {
-			#if APPLE_PASSWORDS_EXPERIMENT
 			SettingsToggle(
 				String.localized(.appUI.autofill.openPasswords),
 				detail: String.localized(.appUI.settings.signInSources.openPasswordsDetail),
@@ -149,7 +148,6 @@ internal struct SettingsSignInSourcesPage: View {
 					set: { isOn in change { $0.showsOpenPasswords = isOn } }
 				)
 			)
-			#endif
 			SettingsToggle(
 				String.localized(.appUI.autofill.passkeyFromAnotherDevice),
 				detail: String.localized(.appUI.settings.signInSources.anotherDeviceDetail),

@@ -54,6 +54,33 @@ def ungated_lines(text):
             yield number, line
 
 
+def gated_regions(text):
+    """Each run of lines only an experiment build compiles, with its first line's number."""
+    stack = []
+    region, start = [], None
+    for number, line in enumerate(text.splitlines(), start=1):
+        stripped = line.strip()
+        directive = stripped.startswith(("#if ", "#else", "#endif"))
+        if directive:
+            if region:
+                yield start, region
+                region, start = [], None
+            if stripped.startswith("#if "):
+                condition = stripped[4:].strip()
+                stack.append({"APPLE_PASSWORDS_EXPERIMENT": False, "!APPLE_PASSWORDS_EXPERIMENT": True}.get(condition))
+            elif stripped.startswith("#else") and stack and stack[-1] is not None:
+                stack[-1] = not stack[-1]
+            elif stripped.startswith("#endif") and stack:
+                stack.pop()
+            continue
+        if any(state is False for state in stack):
+            if not region:
+                start = number
+            region.append(line)
+    if region:
+        yield start, region
+
+
 class ApplePasswordsBoundaryTests(unittest.TestCase):
     def test_the_manifests_declare_the_helper_only_for_the_experiment(self):
         for manifest in sorted(PACKAGES.glob("*/Package.swift")):
@@ -73,6 +100,19 @@ class ApplePasswordsBoundaryTests(unittest.TestCase):
                     code = line.split("//", 1)[0]
                     if EXPERIMENT_CODE.search(code):
                         found.append(f"{source.relative_to(ROOT)}:{number}: {line.strip()}")
+        self.assertEqual(found, [], "\n".join(found))
+
+    def test_the_flag_gates_only_apple_passwords_and_pairing(self):
+        # Max: Arx's key, the grouped list, ask-first, the icons and the Open Passwords row are
+        # regular. Each region only an experiment build compiles has to say it's about Apple
+        # Passwords or pairing, so a regular feature can't slip behind the flag.
+        about = re.compile(r"(?i)apple ?passwords|pairing|PasswordsHelper|providerOnly")
+        found = []
+        for folder in APP_SOURCES:
+            for source in sorted((PACKAGES / folder).rglob("*.swift")):
+                for start, region in gated_regions(source.read_text()):
+                    if not about.search("\n".join(region)):
+                        found.append(f"{source.relative_to(ROOT)}:{start}: {' / '.join(line.strip() for line in region)[:120]}")
         self.assertEqual(found, [], "\n".join(found))
 
     def test_the_gate_reader_follows_else_and_negation(self):
