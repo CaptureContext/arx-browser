@@ -117,6 +117,9 @@ internal final class PairingSheetModel {
 	/// The helper is checking the code.
 	internal var isChecking: Bool = false
 
+	/// Counts up when Arx takes focus back for the code: the code field takes focus.
+	internal var focusRequests: Int = 0
+
 	@ObservationIgnored
 	internal var pair: @MainActor (String) -> Void = { _ in }
 
@@ -266,6 +269,7 @@ internal struct PairingCodeField: View {
 		.onKeyPress(phases: [.down, .repeat]) { press in key(press) }
 		.onPasteCommand(of: [.plainText]) { _ in paste() }
 		.onAppear { isFocused = true }
+		.onChange(of: model.focusRequests) { isFocused = true }
 		.disabled(model.isChecking)
 		.accessibilityElement(children: .ignore)
 		.accessibilityLabel(Text(localized: .appUI.autofill.applePasswordsCodeField))
@@ -345,6 +349,19 @@ internal final class PairingSheetPresenter {
 			window.center()
 			window.makeKeyAndOrderFront(nil)
 		}
+	}
+
+	/// Brings Arx and the sheet forward, the sheet key. True once they are; false while macOS
+	/// refuses, or once the sheet is gone.
+	internal func bringForward() -> Bool {
+		guard window.isVisible else { return false }
+
+		NSApp.activate()
+		if let parent {
+			parent.makeKeyAndOrderFront(nil)
+		}
+		window.makeKeyAndOrderFront(nil)
+		return NSApp.isActive && window.isKeyWindow
 	}
 
 	internal func close() {

@@ -410,6 +410,14 @@ public struct BrowserEngineClient: Sendable {
 		_ request: UInt64
 	) -> Bool = { _, _ in false }
 
+	/// Has Chromium ask again for a request's field, so its list comes back whole once Arx has more
+	/// for it, as after pairing (DEV-1487). The engine then asks again, under a new request. False
+	/// when the request isn't current or the engine can't.
+	public var refreshSignIn: @MainActor @Sendable (
+		Tab.ID,
+		_ request: UInt64
+	) -> Bool = { _, _ in false }
+
 	/// Fills an account into a request's form through Chromium's password manager; an empty username
 	/// or password leaves that field as it is. False when the request isn't current, or the field's
 	/// page, host or focus moved on.

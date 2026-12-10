@@ -157598,55 +157598,55 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mit „Passwörter“ koppeln …"
+            "value": "Mit „Passwörter“ koppeln"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pair with Passwords…"
+            "value": "Pair with Passwords"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enlazar con Contraseñas…"
+            "value": "Enlazar con Contraseñas"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Jumeler avec Mots de passe…"
+            "value": "Jumeler avec Mots de passe"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「パスワード」とペアリング…"
+            "value": "「パスワード」とペアリング"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sparuj z aplikacją Hasła…"
+            "value": "Sparuj z aplikacją Hasła"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Подключить «Пароли»…"
+            "value": "Подключить «Пароли»"
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Підключити «Паролі»…"
+            "value": "Підключити «Паролі»"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "与“密码”配对…"
+            "value": "与“密码”配对"
           }
         }
       }

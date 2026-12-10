@@ -159,8 +159,14 @@ internal final class ApplePasswordsAutofill {
 				applePasswordsLog.notice("picked: pair")
 				Task { @MainActor [weak self] in
 					guard let self, await pair(window: window(tabID)) else { return }
-					// Paired: offer the accounts for the field the person is still in.
+					// Paired: the field the person is still in gets its whole list again, as a fresh
+					// focus gives it (Chromium's passkeys too, Max); the engine asks anew. An engine that
+					// can't gets the accounts alone, as before.
 					guard let source = source(for: tabID), self.asked[tabID]?.request == request else { return }
+					if client.refreshSignIn(tabID, request) {
+						applePasswordsLog.notice("pair: asked the engine for the field's whole list")
+						return
+					}
 					let rows = await rows(for: tabID, request: request, site: asked.site, source: source, typed: "")
 					answer(tabID, request: request, rows: rows)
 				}
@@ -355,8 +361,27 @@ internal final class ApplePasswordsAutofill {
 			}
 			sheet.show()
 			watch(flow.begin)
+			// macOS's code notification takes Arx's focus (Max): about a second in, Arx and the
+			// sheet's code field come back so the code can be typed at once, again every half
+			// second while that's refused, never once the sheet is gone.
+			Task { @MainActor in
+				for delay in Self.refocusDelays {
+					try? await Task.sleep(for: delay)
+					guard !flow.finished else { return }
+					if sheet.bringForward() {
+						model.focusRequests += 1
+						applePasswordsLog.notice("pair: code field focused again")
+						return
+					}
+				}
+				applePasswordsLog.notice("pair: Arx couldn't take focus back for the code")
+			}
 		}
 	}
+
+	/// When the sheet tries to take focus back after pairing starts: a second in, then every half
+	/// second for a few seconds more.
+	internal static let refocusDelays: [Duration] = [.seconds(1)] + Array(repeating: .milliseconds(500), count: 8)
 
 	/// One pairing's start, replaced when a wrong code asks macOS for a new one, and whether it ended.
 	@MainActor

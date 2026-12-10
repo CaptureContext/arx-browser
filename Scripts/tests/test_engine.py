@@ -99,7 +99,7 @@ class EngineOverlayTests(unittest.TestCase):
         hide = native[native.index("  void Hide(content::WebContents* contents, SuggestionHidingReason reason,"):native.index("  std::optional<SessionId> Session(")]
         spared = hide.index("reason == SuggestionHidingReason::kNoSuggestions")
         self.assertIn("found->second.own", hide[:spared + 60])
-        self.assertLess(spared, hide.index("End(*page, reason, nullptr);"))
+        self.assertLess(spared, hide.index("EndSoon(*page, reason);"))
         # Spared only for its own field: another field asking or taking focus ends it.
         for name in ("void AskForSignIn(", "void FocusedSignIn("):
             body = native[native.index(name):]
@@ -109,6 +109,27 @@ class EngineOverlayTests(unittest.TestCase):
         # Every hidden names why, for the app's diagnostics.
         tell = native[native.index("  void TellHidden(uint64_t page, const char* settings, const char* reason) {"):]
         self.assertIn('body.Set("reason", reason);', tell[:tell.index("static Embedder& Self();")])
+
+    def test_arx_key_owns_its_list_where_the_extension_owns_the_field(self):
+        # DEV-1487, Max: where iCloud Passwords owns a sign-in field, Arx's list shows only from
+        # Arx's key, which toggles it; typing never shows it over the extension's popup; and the
+        # page's blur around the extension's popup, or the key's own press, doesn't take the key
+        # or its list away unless the field stays unfocused past the settle.
+        native = (PACKAGE / "Native/autofill_bridge.mm").read_text()
+        show = native[native.index("  bool Show(content::WebContents* contents, SessionId id,"):native.index("  bool Update(content::WebContents* contents")]
+        self.assertIn("SignIn(args.suggestions) || owned_field", show)
+        open_key = native[native.index("  bool OpenFromKey(uint64_t page, uint64_t request) {"):]
+        open_key = open_key[:open_key.index("\n  }\n")]
+        self.assertIn("pressed_at = base::TimeTicks::Now();", open_key)
+        self.assertLess(open_key.index("End(page, SuggestionHidingReason::kUserAborted, nullptr);"), open_key.index("CancelPending(page);"))
+        end = native[native.index("  void End(uint64_t page, SuggestionHidingReason reason, const char* settings) {"):]
+        self.assertLess(end.index("if (Transient(reason)) {"), end.index("HideKey(page, ReasonName(reason));"))
+        soon = native[native.index("  void HideKeySoon("):native.index("  // Another field took focus or was clicked.")]
+        self.assertIn("if (!self.SettledSince(page, at)) self.HideKey(page, ReasonName(reason));", soon)
+        self.assertIn("if (!self.SettledSince(page, at)) self.End(page, reason, nullptr);", soon)
+        self.assertIn("kSettle);", soon)
+        lost = native[native.index("void PageWatch::OnWebContentsLostFocus("):]
+        self.assertIn("EndSoon(page_, SuggestionHidingReason::kFocusChanged);", lost[:200])
 
     def test_the_sign_in_providers_rows_are_acceptable_and_kept_from_chromium(self):
         # DEV-1487: the engine sends the app only acceptable rows, and Chromium's kTitle never is,
