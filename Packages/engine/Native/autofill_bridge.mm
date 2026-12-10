@@ -1579,6 +1579,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
       if (password && !(offers & arx::kOffersPasswords)) continue;
       if (kind == Kind::kPasskey && !(offers & arx::kOffersPasskeys)) continue;
       if (kind == Kind::kPasskeyFromAnotherDevice && (offers & arx::kHidesAnotherDevice)) continue;
+      if (kind == Kind::kManagePasswords && (offers & arx::kHidesManagePasswords)) continue;
       // An order of the route's own places saved passwords already.
       if (kind == Kind::kPassword && (offers & arx::kPasswordsLast) && !arx::HasOrder(offers)) {
         passwords.push_back(suggestion);

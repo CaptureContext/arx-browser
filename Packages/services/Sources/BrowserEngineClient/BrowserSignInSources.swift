@@ -162,10 +162,12 @@ public struct SignInSources: Codable, Equatable, Sendable {
 	/// former "Always ask").
 	public var asksFirst: Bool
 
-	/// The list's footer rows (DEV-1487, Max): the row that opens the Passwords app, and the passkey
-	/// from another device. Both on unless turned off.
+	/// The list's footer rows (DEV-1487, Max): the passkey from another device, Manage Passwords
+	/// (which also needs Saved in Arx on) and the row that opens the Passwords app. All on unless
+	/// turned off.
 	public var showsOpenPasswords: Bool
 	public var showsAnotherDevice: Bool
+	public var showsManagePasswords: Bool
 
 	public init(
 		order: [SignInSource] = SignInSources.defaultOrder,
@@ -173,7 +175,8 @@ public struct SignInSources: Codable, Equatable, Sendable {
 		typedLimit: TypedLimit = .all,
 		asksFirst: Bool = false,
 		showsOpenPasswords: Bool = true,
-		showsAnotherDevice: Bool = true
+		showsAnotherDevice: Bool = true,
+		showsManagePasswords: Bool = true
 	) {
 		self.order = order
 		self.enabled = enabled
@@ -181,11 +184,12 @@ public struct SignInSources: Codable, Equatable, Sendable {
 		self.asksFirst = asksFirst
 		self.showsOpenPasswords = showsOpenPasswords
 		self.showsAnotherDevice = showsAnotherDevice
+		self.showsManagePasswords = showsManagePasswords
 		normalize()
 	}
 
 	private enum CodingKeys: String, CodingKey {
-		case order, enabled, typedLimit, asksFirst, showsOpenPasswords, showsAnotherDevice
+		case order, enabled, typedLimit, asksFirst, showsOpenPasswords, showsAnotherDevice, showsManagePasswords
 	}
 
 	/// Sources saved before a setting existed read it as its default.
@@ -197,7 +201,8 @@ public struct SignInSources: Codable, Equatable, Sendable {
 			typedLimit: try container.decodeIfPresent(TypedLimit.self, forKey: .typedLimit) ?? .all,
 			asksFirst: try container.decodeIfPresent(Bool.self, forKey: .asksFirst) ?? false,
 			showsOpenPasswords: try container.decodeIfPresent(Bool.self, forKey: .showsOpenPasswords) ?? true,
-			showsAnotherDevice: try container.decodeIfPresent(Bool.self, forKey: .showsAnotherDevice) ?? true
+			showsAnotherDevice: try container.decodeIfPresent(Bool.self, forKey: .showsAnotherDevice) ?? true,
+			showsManagePasswords: try container.decodeIfPresent(Bool.self, forKey: .showsManagePasswords) ?? true
 		)
 	}
 
@@ -285,6 +290,7 @@ public struct SignInSources: Codable, Equatable, Sendable {
 		// The row only opens the Passwords app, which ships with macOS: a regular feature (Max).
 		if !showsOpenPasswords { suggestions.insert(.hidesOpenPasswords) }
 		if !showsAnotherDevice { suggestions.insert(.hidesAnotherDevice) }
+		if !showsManagePasswords { suggestions.insert(.hidesManagePasswords) }
 		suggestions.formUnion(.typedLimit(typedLimit))
 		suggestions.formUnion(.order(offeredOrder))
 		return suggestions
@@ -339,6 +345,9 @@ public struct BrowserSignInSuggestions: OptionSet, Hashable, Sendable {
 
 	/// The list leaves out Chromium's passkey from another device (DEV-1487).
 	public static let hidesAnotherDevice = Self(rawValue: 1 << 28)
+
+	/// The list leaves out Manage Passwords (DEV-1487); turning Saved in Arx off does too.
+	public static let hidesManagePasswords = Self(rawValue: 1 << 29)
 
 	/// Bits 9–11: how many typed-before rows show; 0 is all.
 	public static func typedLimit(_ limit: TypedLimit) -> Self {

@@ -313,6 +313,8 @@ class EngineOverlayTests(unittest.TestCase):
         header = (PACKAGE / "Native/sign_in_sources.h").read_text()
         self.assertIn("kHidesOpenPasswords = 1u << 27,", header)
         self.assertIn("kHidesAnotherDevice = 1u << 28,", header)
+        self.assertIn("kHidesManagePasswords = 1u << 29,", header)
+        self.assertIn("if (kind == Kind::kManagePasswords && (offers & arx::kHidesManagePasswords)) continue;", native)
         self.assertIn("if (session.open_passwords && rows.size() < kMaximumItems) rows.push_back(kOpenPasswordsRow);", native)
         self.assertEqual(native.count("session.open_passwords = !(route & arx::kHidesOpenPasswords);"), 2)
         self.assertIn("if (kind == Kind::kPasskeyFromAnotherDevice && (offers & arx::kHidesAnotherDevice)) continue;", native)

@@ -233050,6 +233050,67 @@
         }
       }
     },
+    "settings.signInSources.manageDetail": {
+      "comment": "Settings › Passwords and Passkeys page (DEV-1487): under the switch for the row that opens the passwords saved in this Arx profile. It shows only while the Saved in Arx source is on; the quoted name is that source's (autofill.sourceSaved).",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Zeile, die die in Arx gesicherten Passwörter öffnet, solange „In Arx gesichert“ eingeschaltet ist."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A row that opens the passwords saved in Arx, while “Saved in Arx” is on."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una fila que abre las contraseñas guardadas en Arx, mientras “Guardadas en Arx” esté activado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une ligne qui ouvre les mots de passe enregistrés dans Arx, tant que « Enregistrés dans Arx » est activé."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arxに保存されたパスワードを開く行。「Arxに保存済み」がオンのときに表示されます。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiersz otwierający hasła zapisane w Arx, gdy źródło „Zapisane w Arx” jest włączone."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Строка, открывающая пароли, сохранённые в Arx, пока источник «Сохранено в Arx» включён."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рядок, що відкриває паролі, збережені в Arx, поки джерело «Збережено в Arx» увімкнене."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用于打开存储在 Arx 中的密码的一行，在“存储在 Arx 中”打开时显示。"
+          }
+        }
+      }
+    },
     "settings.signInSources.iCloudOnDetailKey": {
       "comment": "Settings › Passwords and Passkeys page (DEV-1487): under the switch for Apple's iCloud Passwords extension while it's on, in builds where Arx shows a key button beside the field.",
       "extractionState": "manual",

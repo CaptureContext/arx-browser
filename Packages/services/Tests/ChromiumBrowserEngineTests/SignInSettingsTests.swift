@@ -123,23 +123,28 @@ internal struct SignInSettingsTests {
 		#expect(read[work].autofill == .passkeys)
 	}
 
-	/// The list's two footer rows are switches, both on by default and for sources saved before
-	/// them (DEV-1487).
+	/// The list's footer rows are switches, on by default and for sources saved before them
+	/// (DEV-1487).
 	@Test
 	internal func theFooterRowsAreOnUnlessTurnedOff() throws {
 		#expect(SignInSources.default.showsOpenPasswords)
 		#expect(SignInSources.default.showsAnotherDevice)
 		#expect(!SignInSources.default.engineSuggestions.contains(.hidesOpenPasswords))
 		#expect(!SignInSources.default.engineSuggestions.contains(.hidesAnotherDevice))
+		#expect(SignInSources.default.showsManagePasswords)
+		#expect(!SignInSources.default.engineSuggestions.contains(.hidesManagePasswords))
 
 		let older = #"{"order":["saved","passkeys"],"enabled":["saved"],"typedLimit":3,"asksFirst":false}"#
 		let read = try JSONDecoder().decode(SignInSources.self, from: Data(older.utf8))
-		#expect(read.showsOpenPasswords && read.showsAnotherDevice)
+		#expect(read.showsOpenPasswords && read.showsAnotherDevice && read.showsManagePasswords)
 		#expect(read.typedLimit == .three)
 
 		var off = SignInSources.default
 		off.showsOpenPasswords = false
 		off.showsAnotherDevice = false
+		off.showsManagePasswords = false
+		#expect(off.engineSuggestions.contains(.hidesManagePasswords))
+		#expect(BrowserSignInSuggestions.hidesManagePasswords.rawValue == 1 << 29)
 		#expect(off.engineSuggestions.contains(.hidesOpenPasswords))
 		#expect(off.engineSuggestions.contains(.hidesAnotherDevice))
 		#expect(BrowserSignInSuggestions.hidesOpenPasswords.rawValue == 1 << 27)
