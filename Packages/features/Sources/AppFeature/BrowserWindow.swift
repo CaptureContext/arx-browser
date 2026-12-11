@@ -834,7 +834,7 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 		// headless run refuses them.
 		if headless == nil {
 			AppIntentsBridge.connect(store)
-			AppleScriptBridge.connect(store, engine: engine.client) { [engine] id in
+			AppleScriptBridge.connect(store, engine: engine.client, downloads: downloads.snapshot) { [engine] id in
 				engine.client.snapshot(id)?.navigation.url
 			}
 		}

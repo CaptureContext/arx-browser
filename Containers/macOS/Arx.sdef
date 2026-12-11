@@ -2,7 +2,8 @@
 <!DOCTYPE dictionary SYSTEM "file://localhost/System/Library/DTDs/sdef.dtd">
 <!-- Arx's scripting dictionary (DEV-909): windows, spaces, profiles and tabs, with commands
      to open a page, show, reload and close a tab, and to run JavaScript in one only while
-     Settings › Developer allows it. -->
+     Settings › Developer allows it. History, downloads and new window came with the Raycast
+     extension's commands (DEV-1514). -->
 <dictionary title="Arx Terminology">
 	<suite name="Standard Suite" code="????" description="Common classes and commands for all applications.">
 		<class name="application" code="capp" description="Arx.">
@@ -23,6 +24,12 @@
 			</element>
 			<element type="tab" access="r">
 				<cocoa key="arxScriptTabs"/>
+			</element>
+			<element type="history item" access="r">
+				<cocoa key="arxScriptHistoryItems"/>
+			</element>
+			<element type="download" access="r">
+				<cocoa key="arxScriptDownloads"/>
 			</element>
 		</class>
 	</suite>
@@ -63,6 +70,33 @@
 			<responds-to command="close tab"><cocoa method="handleCloseCommand:"/></responds-to>
 			<responds-to command="execute"><cocoa method="handleExecuteCommand:"/></responds-to>
 		</class>
+
+		<class name="history item" code="ArHI" plural="history items" description="A page in a profile's history, newest visit first. Private windows keep no history.">
+			<cocoa class="ArxScriptHistoryItem"/>
+			<property name="id" code="ID  " type="text" access="r"><cocoa key="uniqueID"/></property>
+			<property name="title" code="ArTi" type="text" access="r"><cocoa key="title"/></property>
+			<property name="URL" code="ArUR" type="text" access="r"><cocoa key="address"/></property>
+			<property name="profile" code="ArPf" type="text" access="r" description="The name of its profile."><cocoa key="profileName"/></property>
+			<property name="profile id" code="ArPI" type="text" access="r" description="Its profile's ID, for open page's in profile."><cocoa key="profileID"/></property>
+			<property name="last visited" code="ArLV" type="date" access="r"><cocoa key="lastVisited"/></property>
+			<property name="visit count" code="ArVC" type="integer" access="r"><cocoa key="visitCount"/></property>
+		</class>
+
+		<class name="download" code="ArDl" plural="downloads" description="A download in Arx's downloads list, newest first. Private windows' downloads aren't listed.">
+			<cocoa class="ArxScriptDownload"/>
+			<property name="id" code="ID  " type="text" access="r"><cocoa key="uniqueID"/></property>
+			<property name="name" code="pnam" type="text" access="r" description="The file's name."/>
+			<property name="URL" code="ArUR" type="text" access="r" description="Where it was downloaded from."><cocoa key="address"/></property>
+			<property name="file path" code="ArFl" type="text" access="r" description="The POSIX path it's saved at; empty until Arx knows it."><cocoa key="file"/></property>
+			<property name="profile" code="ArPf" type="text" access="r"><cocoa key="profileName"/></property>
+			<property name="status" code="ArSt" type="text" access="r" description="in progress, paused, complete, cancelled, interrupted or missing."><cocoa key="status"/></property>
+			<property name="started" code="ArSD" type="date" access="r"><cocoa key="startedAt"/></property>
+		</class>
+
+		<command name="new window" code="ArxsNwWn" description="Opens a new Arx window, as File › New Window does, or a private one.">
+			<cocoa class="ArxNewWindowScriptCommand"/>
+			<parameter name="private" code="ArPv" type="boolean" optional="yes" description="Open a private window."><cocoa key="private"/></parameter>
+		</command>
 
 		<command name="open page" code="ArxsOpnP" description="Opens a web page (http or https) in Arx.">
 			<cocoa class="ArxOpenPageScriptCommand"/>
