@@ -390,6 +390,9 @@ extension ChromiumBrowserEngine {
 			}
 			return runtime.refreshSignIn(page, request: request)
 		}
+		client.setSignInFieldKinds = { [runtime] newPassword, oneTimeCode in
+			runtime.setSignInFieldKinds(newPassword: newPassword, oneTimeCode: oneTimeCode)
+		}
 		client.fillSignIn = { [self] id, request, username, password in
 			guard let page = pages[id], !page.isPrivate else { return false }
 			return runtime.fillSignIn(page, request: request, username: username, password: password)

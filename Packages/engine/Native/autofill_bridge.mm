@@ -36,6 +36,7 @@
 #include "components/autofill/core/browser/foundations/autofill_manager.h"
 #include "components/autofill/core/browser/foundations/scoped_autofill_managers_observation.h"
 #include "components/autofill/core/common/aliases.h"
+#include "components/autofill/core/common/autocomplete_parsing_util.h"
 #include "components/autofill/core/common/autofill_prefs.h"
 #include "components/autofill/core/common/form_data.h"
 #include "components/prefs/pref_service.h"
@@ -348,17 +349,31 @@ struct Pending {
 using SignInProviderHandler = void (*)(void* context, uint64_t page, uint64_t request,
                                        const uint8_t* json, size_t size);
 
+// DEV-1496, DEV-1494: field kinds beyond a sign-in's username and current
+// password that a provider asks to hear about (ArxEngineSetSignInProviderKinds).
+// None until it asks, so a provider that never does sees only sign-in fields.
+constexpr uint32_t kAsksNewPassword = 1u << 0;
+constexpr uint32_t kAsksOneTimeCode = 1u << 1;
+
+enum class AskKind { kSignIn, kNewPassword, kOneTimeCode };
+
 // The sign-in field a page's latest click asked about, and the provider's rows
 // for it.
 struct Ask {
   uint64_t request = 0;
+  AskKind kind = AskKind::kSignIn;
   // The host of the field's frame, which a fill checks again.
   std::string site;
   autofill::FieldGlobalId field;
   // The form's own username and current password fields, as Chromium's
   // password manager parsed them: where a fill goes.
   autofill::FieldRendererId username;
+  // A new-password ask's new password; a one-time-code ask's code field.
   autofill::FieldRendererId password;
+  // A new-password ask's confirmation field, filled with the same password.
+  autofill::FieldRendererId confirmation;
+  // A new-password field's maxlength, when the page set one.
+  std::optional<uint64_t> max_length;
   content::WeakDocumentPtr document;
   gfx::RectF bounds;
   bool rtl = false;
@@ -463,6 +478,8 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
   // DEV-1487.
   SignInProviderHandler provider = nullptr;
   void* provider_context = nullptr;
+  // DEV-1496, DEV-1494: kAsksNewPassword, kAsksOneTimeCode.
+  uint32_t provider_kinds = 0;
   std::map<uint64_t, Ask> asks;
   std::map<uint64_t, Parked> parked;
   uint64_t next_request = 1;
@@ -789,7 +806,7 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     HideKeyElsewhere(page, field_id);
     const autofill::FormFieldData* field = form.FindFieldByGlobalId(field_id);
     if (!field) return;
-    std::optional<Ask> ask = SignInAsk(page, manager, field_id);
+    std::optional<Ask> ask = SignInAsk(page, manager, field_id, field);
     if (!ask) return;
     ask->bounds = field->bounds();
     ask->rtl = field->text_direction() == base::i18n::RIGHT_TO_LEFT;
@@ -800,17 +817,24 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
       ask->first = old->second.first;
     }
     ask->focused_at = base::TimeTicks::Now();
-    const bool password = field_id.renderer_id == ask->password;
+    const AskKind kind = ask->kind;
+    const bool password = kind != AskKind::kSignIn || field_id.renderer_id == ask->password;
     const uint64_t request = ask->request;
     const std::string site = ask->site;
+    const std::optional<uint64_t> max_length = ask->max_length;
     asks[page] = std::move(*ask);
 
     base::DictValue body;
     body.Set("type", "ask");
     body.Set("site", site);
-    body.Set("field", password ? "password" : "username");
+    switch (kind) {
+      case AskKind::kSignIn: body.Set("field", password ? "password" : "username"); break;
+      case AskKind::kNewPassword: body.Set("field", "newPassword"); break;
+      case AskKind::kOneTimeCode: body.Set("field", "oneTimeCode"); break;
+    }
+    if (max_length) body.Set("maxLength", static_cast<int>(*max_length));
     // What the person typed into an account field narrows the provider's rows.
-    // Never a password field's.
+    // Never a password field's, a new password's or a code's.
     if (!password) body.Set("typed", Bounded(field->value()));
     PostProvider(page, request, std::move(body));
     if (asks[page].behind_extension) ShowKey(page);
@@ -1120,8 +1144,8 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
       PageFocused(page);
       if (same->second.behind_extension && !same->second.key_shown) ShowKey(page);
     }
-    std::optional<Ask> ask = SignInAsk(page, manager, field_id);
-    if (!ask || field_id.renderer_id != ask->password) return;
+    std::optional<Ask> ask = SignInAsk(page, manager, field_id, nullptr);
+    if (!ask || ask->kind != AskKind::kSignIn || field_id.renderer_id != ask->password) return;
     // Behind an extension the provider fills nothing by itself.
     if (ask->behind_extension) return;
     const uint64_t request = ask->request;
@@ -1186,6 +1210,10 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
                         autofill::FieldPropertiesFlags::kAutofilledOnUserTrigger, base::DoNothing());
       filled = true;
     }
+    // DEV-1496: a new password goes into its confirmation field too.
+    if (ask.kind == AskKind::kNewPassword && !ask.confirmation.is_null() && !password.empty())
+      driver->FillField(ask.confirmation, password,
+                        autofill::FieldPropertiesFlags::kAutofilledOnUserTrigger, base::DoNothing());
     return filled;
   }
 
@@ -1628,10 +1656,46 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     return std::nullopt;
   }
 
+  // DEV-1496, DEV-1494: whether `field` is a new-password or confirmation field
+  // of a form Chromium's password manager parsed, or a one-time-code field
+  // (autocomplete="one-time-code"), of a kind the provider asked about. Fills
+  // in the ask's kind and where a fill goes.
+  bool ExtraKind(content::WebContents*, content::RenderFrameHost* frame,
+                 autofill::FieldRendererId field, const autofill::FormFieldData* data,
+                 Ask& ask) const {
+    if (provider_kinds & kAsksNewPassword) {
+      auto* driver = password_manager::ContentPasswordManagerDriver::GetForRenderFrameHost(frame);
+      auto* manager = driver ? driver->GetPasswordManager() : nullptr;
+      auto* cache = manager ? manager->GetPasswordFormCache() : nullptr;
+      const password_manager::PasswordForm* form = cache ? cache->GetPasswordForm(driver, field) : nullptr;
+      if (form && !form->new_password_element_renderer_id.is_null() &&
+          (field == form->new_password_element_renderer_id ||
+           field == form->confirmation_password_element_renderer_id)) {
+        ask.kind = AskKind::kNewPassword;
+        ask.username = form->username_element_renderer_id;
+        ask.password = form->new_password_element_renderer_id;
+        ask.confirmation = form->confirmation_password_element_renderer_id;
+        // Chromium's default for an input without maxlength is far above any password.
+        constexpr uint64_t kMaximumMeaningfulLength = 4096;
+        if (data && data->max_length() > 0 && data->max_length() < kMaximumMeaningfulLength)
+          ask.max_length = data->max_length();
+        return true;
+      }
+    }
+    if ((provider_kinds & kAsksOneTimeCode) && data && data->parsed_autocomplete() &&
+        data->parsed_autocomplete()->field_type == autofill::HtmlFieldType::kOneTimeCode) {
+      ask.kind = AskKind::kOneTimeCode;
+      ask.password = field;
+      return true;
+    }
+    return false;
+  }
+
   // A new ask for a sign-in field of the page's focused frame, when the
   // provider may be asked about it.
   std::optional<Ask> SignInAsk(uint64_t page, autofill::AutofillManager& manager,
-                               const autofill::FieldGlobalId& field_id) {
+                               const autofill::FieldGlobalId& field_id,
+                               const autofill::FormFieldData* field_data) {
     if (!provider) return std::nullopt;
     auto page_found = pages.find(page);
     auto* contents = page_found == pages.end() ? nullptr : page_found->second.get();
@@ -1648,17 +1712,20 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     // choice) asks only behind the extension.
     if (!behind && !(route & (arx::kOffersPasswords | arx::kOffersPasskeys | arx::kProviderOnly)))
       return std::nullopt;
-    auto roles = SignInFields(contents, frame, field_id.renderer_id);
-    if (!roles) return std::nullopt;
     const url::Origin& origin = frame->GetLastCommittedOrigin();
     if (origin.scheme() != url::kHttpsScheme || origin.host().empty()) return std::nullopt;
-
     Ask ask;
+    if (auto roles = SignInFields(contents, frame, field_id.renderer_id)) {
+      ask.username = roles->first;
+      ask.password = roles->second;
+    } else if (!behind && ExtraKind(contents, frame, field_id.renderer_id, field_data, ask)) {
+      // DEV-1496, DEV-1494: a new password or a code, for a provider that asked.
+    } else {
+      return std::nullopt;
+    }
     ask.request = next_request++;
     ask.site = origin.host();
     ask.field = field_id;
-    ask.username = roles->first;
-    ask.password = roles->second;
     ask.document = frame->GetWeakDocumentPtr();
     ask.behind_extension = behind;
     return ask;
@@ -2199,6 +2266,21 @@ void ArxEngineSetSignInProvider(arx::SignInProviderHandler handler, void* contex
   embedder.asks.clear();
 }
 
+// DEV-1496, DEV-1494: the field kinds beyond a sign-in's the provider asks to
+// hear about, as bits: 1 a new password (and its confirmation) of a form
+// Chromium's password manager parsed, 2 a field marked
+// autocomplete="one-time-code". Their asks say "field":"newPassword" (with
+// "maxLength" when the page set one) or "oneTimeCode", never what the field
+// holds. 0, as before the call, asks about sign-in fields only. Apple
+// Passwords experiment builds set it; nothing else does.
+extern "C" __attribute__((visibility("default")))
+void ArxEngineSetSignInProviderKinds(uint32_t kinds) {
+  CHECK([NSThread isMainThread]);
+  auto& embedder = arx::Embedder::Self();
+  embedder.provider_kinds = kinds & (arx::kAsksNewPassword | arx::kAsksOneTimeCode);
+  embedder.asks.clear();
+}
+
 // The provider's rows for a request, as a JSON array of {"id","title",
 // "subtitle"?,"first"?}: account names, or one row to pair. Rows with "first"
 // true, leading the array, go at the very top of a list, above the passkeys. Again for the same request
@@ -2241,7 +2323,10 @@ bool ArxEngineAnswerSignIn(uint64_t page, uint64_t request, const uint8_t* json,
 }
 
 // Fills an account for a request through Chromium's password manager, into
-// the form's username and password fields; an empty one is left alone. The
+// the form's username and password fields; an empty one is left alone. For a
+// new-password request the password goes into the new password and its
+// confirmation; for a one-time-code request, `password` is the code and goes
+// into the code field. The
 // password is copied once, for that fill, and the copy cleared. False when
 // the request is no longer current, or the field's document, host or focus
 // moved on.

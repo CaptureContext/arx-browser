@@ -53,6 +53,12 @@ internal let ChromiumOpenSignInListSymbol: String = "ArxEngineOpenSignInList"
 /// the list comes back whole after pairing (DEV-1487). Optional on its own.
 internal let ChromiumRefreshSignInSymbol: String = "ArxEngineRefreshSignIn"
 internal let ChromiumAnswerSignInSymbol: String = "ArxEngineAnswerSignIn"
+
+/// `void ArxEngineSetSignInProviderKinds(kinds)` (DEV-1496, DEV-1494): the field kinds beyond a
+/// sign-in's the provider asks about, as bits. Optional on its own: an engine without it asks about
+/// sign-in fields only.
+internal typealias ChromiumSetSignInProviderKindsFunction = @convention(c) (UInt32) -> Void
+internal let ChromiumSetSignInProviderKindsSymbol: String = "ArxEngineSetSignInProviderKinds"
 internal let ChromiumFillSignInSymbol: String = "ArxEngineFillSignIn"
 
 /// The three exports, all or none.
@@ -67,6 +73,9 @@ internal struct ChromiumSignInProviderFunctions {
 	/// Asks Chromium again for a request's field; nil on engines before it.
 	internal var refresh: ChromiumOpenSignInListFunction?
 
+	/// Asks about new-password and one-time-code fields too; nil on engines before it.
+	internal var setKinds: ChromiumSetSignInProviderKindsFunction? = nil
+
 	internal static func load(_ handle: UnsafeMutableRawPointer) -> Self? {
 		guard
 			let setProvider = dlsym(handle, ChromiumSetSignInProviderSymbol),
@@ -79,7 +88,8 @@ internal struct ChromiumSignInProviderFunctions {
 			answer: unsafeBitCast(answer, to: ChromiumAnswerSignInFunction.self),
 			fill: unsafeBitCast(fill, to: ChromiumFillSignInFunction.self),
 			openList: dlsym(handle, ChromiumOpenSignInListSymbol).map { unsafeBitCast($0, to: ChromiumOpenSignInListFunction.self) },
-			refresh: dlsym(handle, ChromiumRefreshSignInSymbol).map { unsafeBitCast($0, to: ChromiumOpenSignInListFunction.self) }
+			refresh: dlsym(handle, ChromiumRefreshSignInSymbol).map { unsafeBitCast($0, to: ChromiumOpenSignInListFunction.self) },
+			setKinds: dlsym(handle, ChromiumSetSignInProviderKindsSymbol).map { unsafeBitCast($0, to: ChromiumSetSignInProviderKindsFunction.self) }
 		)
 	}
 }
@@ -87,8 +97,15 @@ internal struct ChromiumSignInProviderFunctions {
 /// What the engine asks the app's sign-in provider. Never a password or a field's value, except
 /// what the person typed into an account field.
 public enum ChromiumSignInEvent: Equatable, Sendable {
-	public enum Field: String, Decodable, Equatable, Sendable {
+	public enum Field: Equatable, Sendable {
 		case username, password
+
+		/// A new password of a sign-up or change-password form, and the field's `maxlength` when the
+		/// page set one (DEV-1496). Asked about only once the provider set its kinds.
+		case newPassword(maxLength: Int?)
+
+		/// A field marked `autocomplete="one-time-code"` (DEV-1494). Likewise.
+		case oneTimeCode
 	}
 
 	/// A sign-in field of the site, by the host of the frame its form is in, was clicked or typed in.
@@ -135,7 +152,8 @@ public enum ChromiumSignInEvent: Equatable, Sendable {
 		struct Body: Decodable {
 			var type: String
 			var site: String?
-			var field: Field?
+			var field: String?
+			var maxLength: Int?
 			var typed: String?
 			var row: UInt32?
 			var state: String?
@@ -151,8 +169,17 @@ public enum ChromiumSignInEvent: Equatable, Sendable {
 
 		switch body.type {
 		case "ask":
-			guard let site = body.site, !site.isEmpty, let field = body.field else { return nil }
-			return .ask(request: request, site: site, field: field, typed: field == .password ? nil : body.typed ?? "")
+			guard let site = body.site, !site.isEmpty else { return nil }
+			let field: Field
+			switch body.field {
+			case "username": field = .username
+			case "password": field = .password
+			case "newPassword": field = .newPassword(maxLength: body.maxLength.flatMap { $0 > 0 ? $0 : nil })
+			case "oneTimeCode": field = .oneTimeCode
+			default: return nil
+			}
+			// What an account field holds; never anything else's.
+			return .ask(request: request, site: site, field: field, typed: field == .username ? body.typed ?? "" : nil)
 
 		case "focused":
 			guard let site = body.site, !site.isEmpty else { return nil }
@@ -296,6 +323,18 @@ extension ChromiumRuntime {
 				functions.fill(page.id, request, account.baseAddress, account.count, secret.baseAddress, secret.count)
 			}
 		}
+	}
+
+	/// Has the engine ask about new-password fields and one-time-code fields too (DEV-1496,
+	/// DEV-1494), or stop. False on an engine that predates it, which asks about sign-in fields only.
+	@discardableResult
+	public func setSignInFieldKinds(
+		newPassword: Bool,
+		oneTimeCode: Bool
+	) -> Bool {
+		guard let setKinds = optionalExports.signInProvider?.setKinds else { return false }
+		setKinds((newPassword ? 1 : 0) | (oneTimeCode ? 2 : 0))
+		return true
 	}
 
 	/// Whether this engine shows Arx's key where an extension owns a sign-in field (DEV-1487).

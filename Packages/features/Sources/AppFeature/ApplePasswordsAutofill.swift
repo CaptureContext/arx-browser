@@ -44,6 +44,12 @@ internal final class ApplePasswordsAutofill {
 	private enum Choice {
 		case pair
 		case login(PasswordsHelperLogin)
+
+		/// A strong password for a new-password field, made when it's picked (DEV-1496).
+		case strongPassword(maxLength: Int?)
+
+		/// A verification code, revealed when it's picked (DEV-1494).
+		case oneTimeCode(PasswordsHelperOneTimeCode)
 	}
 
 	/// The engine's latest ask for a tab, and what its rows stand for.
@@ -52,6 +58,9 @@ internal final class ApplePasswordsAutofill {
 		var site: String
 		var choices: [UInt32: Choice] = [:]
 	}
+
+	/// Codes shown at most, newest first as the helper lists them.
+	private static let maximumCodeRows: Int = 3
 
 	/// The pairing row's id; accounts count up from 1.
 	private static let pairID: UInt32 = 0
@@ -85,7 +94,15 @@ internal final class ApplePasswordsAutofill {
 		self.window = window
 	}
 
+	/// Asks the engine about new-password and one-time-code fields too (DEV-1496, DEV-1494): only
+	/// this experiment does, so normal builds hear of sign-in fields alone.
+	internal func start() {
+		let asked: Bool = client.setSignInFieldKinds(true, true)
+		applePasswordsLog.notice("start: new-password and code fields \(asked ? "asked about" : "not supported by the engine", privacy: .public)")
+	}
+
 	internal func stop() {
+		_ = client.setSignInFieldKinds(false, false)
 		for answer in answering.values { answer.cancel() }
 		answering = [:]
 		asked = [:]
@@ -97,7 +114,7 @@ internal final class ApplePasswordsAutofill {
 	internal func receive(_ event: BrowserSignInEvent) {
 		switch event {
 		case let .ask(tabID, request, site, field, typed):
-			applePasswordsLog.notice("ask: \(field == .password ? "password" : "username", privacy: .public) field, typed \(!(typed ?? "").isEmpty, privacy: .public)")
+			applePasswordsLog.notice("ask: \(Self.name(of: field), privacy: .public) field, typed \(!(typed ?? "").isEmpty, privacy: .public)")
 			answering[tabID]?.cancel()
 			guard let source = source(for: tabID) else {
 				// Nothing of Apple Passwords for this profile (it chose Chromium, say): answer no rows,
@@ -109,7 +126,14 @@ internal final class ApplePasswordsAutofill {
 			asked[tabID] = Asked(request: request, site: site)
 			answering[tabID] = Task { @MainActor [weak self] in
 				guard let self else { return }
-				let rows = await rows(for: tabID, request: request, site: site, source: source, typed: typed ?? "")
+				let rows: [BrowserSignInRow] = switch field {
+				case .username, .password:
+					await rows(for: tabID, request: request, site: site, source: source, typed: typed ?? "")
+				case let .newPassword(maxLength):
+					await strongPasswordRows(for: tabID, request: request, source: source, maxLength: maxLength)
+				case .oneTimeCode:
+					await codeRows(for: tabID, request: request, site: site, source: source)
+				}
 				guard !Task.isCancelled else { return }
 				answer(tabID, request: request, rows: rows)
 			}
@@ -151,6 +175,18 @@ internal final class ApplePasswordsAutofill {
 					applePasswordsLog.notice("pair: the engine can't ask again, answering the accounts alone")
 					let rows = await rows(for: tabID, request: request, site: asked.site, source: source, typed: "")
 					answer(tabID, request: request, rows: rows)
+				}
+
+			case let .strongPassword(maxLength):
+				applePasswordsLog.notice("picked: strong password")
+				Task { @MainActor [weak self] in
+					await self?.fillStrongPassword(tabID: tabID, request: request, site: asked.site, maxLength: maxLength)
+				}
+
+			case let .oneTimeCode(item):
+				applePasswordsLog.notice("picked: verification code")
+				Task { @MainActor [weak self] in
+					await self?.fillCode(item, tabID: tabID, request: request, site: asked.site)
 				}
 
 			case let .login(login):
@@ -227,6 +263,98 @@ internal final class ApplePasswordsAutofill {
 			made = pairing
 		}
 		return keep(made, for: tabID, request: request)
+	}
+
+	/// A new-password field's row (DEV-1496): a strong password, once Arx is paired, so the password
+	/// is kept among Apple Passwords' generated passwords as it fills. Before that, the row to pair,
+	/// where the profile chose Apple Passwords: a password nothing keeps could be lost.
+	private func strongPasswordRows(
+		for tabID: BrowserCore.Tab.ID,
+		request: UInt64,
+		source: SignInSources,
+		maxLength: Int?
+	) async -> [BrowserSignInRow] {
+		let made: [(UInt32, Choice, BrowserSignInRow)]
+		switch await helper.state() {
+		case .paired:
+			made = [(1, .strongPassword(maxLength: maxLength), BrowserSignInRow(
+				id: 1,
+				title: String.localized(.appUI.autofill.strongPassword),
+				subtitle: String.localized(.appUI.autofill.rowApplePasswords),
+				isFirst: true
+			))]
+		case .notPaired, .waitingForCode:
+			made = pairingRow(source)
+		}
+		return keep(made, for: tabID, request: request)
+	}
+
+	/// A one-time-code field's rows (DEV-1494): the codes the helper offers for the site, without the
+	/// codes, from Apple Passwords and from what macOS found in Messages and Mail.
+	private func codeRows(
+		for tabID: BrowserCore.Tab.ID,
+		request: UInt64,
+		site: String,
+		source: SignInSources
+	) async -> [BrowserSignInRow] {
+		let made: [(UInt32, Choice, BrowserSignInRow)]
+		switch await helper.state() {
+		case .paired:
+			let codes: [PasswordsHelperOneTimeCode]
+			do {
+				guard try await helper.capabilities().oneTimeCodes else {
+					applePasswordsLog.notice("codes: the helper doesn't offer them")
+					return keep([], for: tabID, request: request)
+				}
+				codes = try await helper.oneTimeCodes(site)
+			} catch {
+				applePasswordsLog.notice("codes: failed (\(String(describing: error), privacy: .public))")
+				made = error == .notPaired || error == .helperExited ? pairingRow(source) : []
+				return keep(made, for: tabID, request: request)
+			}
+			made = codes.prefix(Self.maximumCodeRows).enumerated().map { index, item in
+				let id: UInt32 = UInt32(index) + 1
+				return (id, .oneTimeCode(item), BrowserSignInRow(
+					id: id,
+					title: String.localized(.appUI.autofill.oneTimeCode),
+					subtitle: Self.subtitle(of: item),
+					isFirst: true
+				))
+			}
+		case .notPaired, .waitingForCode:
+			made = pairingRow(source)
+		}
+		return keep(made, for: tabID, request: request)
+	}
+
+	internal static func subtitle(of item: PasswordsHelperOneTimeCode) -> String {
+		switch item.source {
+		case .messages: String.localized(.appUI.autofill.oneTimeCodeFromMessages)
+		case .mail: String.localized(.appUI.autofill.oneTimeCodeFromMail)
+		case .passwords, .other:
+			String.localized(.appUI.autofill.oneTimeCodeFromPasswords(item.username.isEmpty ? item.site : item.username))
+		}
+	}
+
+	/// The row to pair, where the profile chose Apple Passwords.
+	private func pairingRow(_ source: SignInSources) -> [(UInt32, Choice, BrowserSignInRow)] {
+		guard source.offersApplePasswords else { return [] }
+		return [(Self.pairID, .pair, BrowserSignInRow(
+			id: Self.pairID,
+			title: String.localized(.appUI.autofill.applePasswordsPair),
+			subtitle: String.localized(.appUI.autofill.applePasswordsPairDetail),
+			isFirst: true
+		))]
+	}
+
+	/// The field's kind, for the log.
+	private static func name(of field: BrowserSignInEvent.Field) -> String {
+		switch field {
+		case .username: "username"
+		case .password: "password"
+		case .newPassword: "newPassword"
+		case .oneTimeCode: "oneTimeCode"
+		}
 	}
 
 	/// Remembers what the rows stand for, while the ask is still the tab's latest.
@@ -411,6 +539,65 @@ internal final class ApplePasswordsAutofill {
 		}
 		let filled: Bool = client.fillSignIn(tabID, request, passwordOnly ? "" : secret.username, secret.password)
 		applePasswordsLog.notice("fill: engine filled \(filled, privacy: .public)")
+	}
+
+	/// Makes a strong password and has the engine fill it into the new password and its
+	/// confirmation, then tells the helper, which keeps it among the generated passwords. Nothing of
+	/// it is logged or kept here.
+	private func fillStrongPassword(
+		tabID: BrowserCore.Tab.ID,
+		request: UInt64,
+		site: String,
+		maxLength: Int?
+	) async {
+		let suggested: PasswordsHelperGeneratedPassword
+		do {
+			suggested = try await helper.strongPassword(site, PasswordsHelperPasswordRules(maxLength: maxLength))
+		} catch {
+			applePasswordsLog.notice("strong password: failed (\(String(describing: error), privacy: .public))")
+			return
+		}
+		let password: String = Self.fitting(suggested.password, maxLength: maxLength)
+		let filled: Bool = client.fillSignIn(tabID, request, "", password)
+		applePasswordsLog.notice("strong password: from the helper \(suggested.fromHelper, privacy: .public), engine filled \(filled, privacy: .public)")
+		guard filled else { return }
+		do {
+			try await helper.didFillGeneratedPassword(site, password)
+		} catch {
+			applePasswordsLog.notice("strong password: report failed (\(String(describing: error), privacy: .public))")
+		}
+	}
+
+	/// A password the field takes: Security's generator ignores `maxlength`, so a shorter field gets
+	/// its first characters.
+	internal static func fitting(_ password: String, maxLength: Int?) -> String {
+		guard let maxLength, maxLength > 0, password.count > maxLength else { return password }
+		return String(password.prefix(maxLength))
+	}
+
+	/// Asks the helper for the picked code, has the engine fill it, and reports it used.
+	private func fillCode(
+		_ item: PasswordsHelperOneTimeCode,
+		tabID: BrowserCore.Tab.ID,
+		request: UInt64,
+		site: String
+	) async {
+		let code: PasswordsHelperCode
+		do {
+			code = try await helper.oneTimeCode(site, item)
+		} catch {
+			applePasswordsLog.notice("code: failed (\(String(describing: error), privacy: .public))")
+			if error != .declined, error != .noResults { present(error, window: window(tabID)) }
+			return
+		}
+		let filled: Bool = client.fillSignIn(tabID, request, "", code.code)
+		applePasswordsLog.notice("code: engine filled \(filled, privacy: .public)")
+		guard filled else { return }
+		do {
+			try await helper.didFillOneTimeCode(site, code.id)
+		} catch {
+			applePasswordsLog.notice("code: report failed (\(String(describing: error), privacy: .public))")
+		}
 	}
 
 	// MARK: - Helpers

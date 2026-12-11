@@ -1,4 +1,5 @@
 import Foundation
+import Security
 import _ApplePasswordsHelper
 
 /// One pairing with the helper, held in memory only (DEV-1487).
@@ -18,8 +19,23 @@ internal actor PasswordsHelperSession {
 	/// A finished pairing.
 	private var session: SRPSession?
 
-	internal init(transport: PasswordsHelperTransport) {
+	/// The helper's capabilities, while it runs.
+	private var knownCapabilities: PasswordsHelperCapabilities?
+
+	/// Makes a password when the helper doesn't; Security's public generator outside tests.
+	private let generatePassword: @Sendable () -> String?
+
+	internal init(
+		transport: PasswordsHelperTransport,
+		generatePassword: @escaping @Sendable () -> String? = PasswordsHelperSession.publicStrongPassword
+	) {
 		self.transport = transport
+		self.generatePassword = generatePassword
+	}
+
+	/// `xxxxxx-xxxxxx-xxxxxx`-style passwords, as Safari suggests them.
+	internal static let publicStrongPassword: @Sendable () -> String? = {
+		SecCreateSharedWebCredentialPassword() as String?
 	}
 
 	internal var state: PasswordsHelperState {
@@ -96,9 +112,181 @@ internal actor PasswordsHelperSession {
 		}
 	}
 
+	// MARK: - Capabilities
+
+	/// What the helper says it can do. Needs no pairing; asked once per helper run.
+	internal func capabilities() async throws(PasswordsHelperFailure) -> PasswordsHelperCapabilities {
+		if let known = knownCapabilities { return known }
+		do {
+			let reply: HelperResponse = try await transport.send(HelperMessages.getCapabilities())
+			let parsed: HelperCapabilities = Self.capabilities(in: reply)
+			let capabilities: PasswordsHelperCapabilities = .init(
+				oneTimeCodes: parsed.canFillOneTimeCodes ?? false,
+				strongPasswords: parsed.supportsAutomaticStrongPasswords ?? false,
+				savesWithoutUsername: parsed.canSaveAccountWithEmptyUserName ?? false
+			)
+			knownCapabilities = capabilities
+			return capabilities
+		} catch {
+			throw forget(after: error)
+		}
+	}
+
+	private static func capabilities(in reply: HelperResponse) -> HelperCapabilities {
+		if let direct = reply.capabilities { return direct }
+		guard let payload = reply.payload else { return HelperCapabilities() }
+		let source: JSONValue = payload["capabilities"] ?? payload
+		guard
+			let data = try? JSONEncoder().encode(source),
+			let parsed = try? JSONDecoder().decode(HelperCapabilities.self, from: data)
+		else { return HelperCapabilities() }
+		return parsed
+	}
+
+	// MARK: - Strong passwords
+
+	/// A strong password for a new-password field of `site`: the helper's, to the page's rules, when it
+	/// says it makes them; otherwise one in the same format from Security's public generator
+	/// (`SecCreateSharedWebCredentialPassword`), which ignores rules.
+	internal func strongPassword(
+		site: String,
+		rules: PasswordsHelperPasswordRules
+	) async throws(PasswordsHelperFailure) -> PasswordsHelperGeneratedPassword {
+		var capable: Bool = false
+		if session != nil {
+			capable = (try? await capabilities())?.strongPasswords ?? false
+		}
+		if capable {
+			do {
+				let payload: DecryptedPayload = try await secureRequest { session in
+					try HelperMessages.strongPasswordSuggestions(
+						session: session,
+						url: site,
+						passwordRules: rules.passwordRules,
+						minLength: rules.minLength,
+						maxLength: rules.maxLength
+					)
+				}
+				try payload.ensureSuccess()
+				if let first = payload.strongPasswords.first {
+					return PasswordsHelperGeneratedPassword(password: first, fromHelper: true)
+				}
+			} catch {
+				// Pairing that ended is forgotten; anything else falls back to the public generator.
+				let failure: PasswordsHelperFailure = forget(after: error)
+				if failure == .helperExited || failure == .notPaired { knownCapabilities = nil }
+			}
+		}
+		guard let generated = generatePassword() else { throw .unexpectedReply }
+		return PasswordsHelperGeneratedPassword(password: generated, fromHelper: false)
+	}
+
+	/// Tells the helper a suggested password was filled, so it's kept among the generated passwords
+	/// until the account is saved.
+	internal func didFillGeneratedPassword(
+		site: String,
+		password: String
+	) async throws(PasswordsHelperFailure) {
+		do {
+			let payload: DecryptedPayload = try await secureRequest { session in
+				try HelperMessages.didFillGeneratedPassword(session: session, url: site, password: password)
+			}
+			try payload.ensureSuccess()
+		} catch {
+			throw forget(after: error)
+		}
+	}
+
+	// MARK: - Saving
+
+	/// Offers to save an account in Apple Passwords. The helper asks the person itself (its own
+	/// Save Password alert); nothing is saved without their answer there.
+	internal func save(
+		site: String,
+		username: String,
+		password: String
+	) async throws(PasswordsHelperFailure) {
+		do {
+			let payload: DecryptedPayload = try await secureRequest { session in
+				try HelperMessages.newAccount(session: session, url: site, loginName: username, password: password)
+			}
+			try payload.ensureSuccess()
+		} catch {
+			throw forget(after: error)
+		}
+	}
+
+	// MARK: - One-time codes
+
+	/// The verification codes on offer for `site`, without the codes: Apple Passwords' own, and the
+	/// recent ones macOS found in Messages and Mail.
+	internal func oneTimeCodes(site: String) async throws(PasswordsHelperFailure) -> [PasswordsHelperOneTimeCode] {
+		do {
+			let payload: DecryptedPayload = try await secureRequest { session in
+				try HelperMessages.oneTimeCodes(session: session, frameURLs: [Self.frameURL(for: site)], revealing: false)
+			}
+			if payload.status == .noResults { return [] }
+			try payload.ensureSuccess()
+			var seen: Set<PasswordsHelperOneTimeCode> = []
+			return payload.oneTimeCodes.compactMap { record in
+				let item: PasswordsHelperOneTimeCode = .init(
+					username: record.username,
+					site: record.domain.isEmpty ? site : record.domain,
+					source: .init(record.source),
+					id: record.guid
+				)
+				return seen.insert(item).inserted ? item : nil
+			}
+		} catch {
+			throw forget(after: error)
+		}
+	}
+
+	/// The current code for one offered item, to fill it at once. macOS may ask for Touch ID first.
+	internal func oneTimeCode(
+		site: String,
+		for item: PasswordsHelperOneTimeCode
+	) async throws(PasswordsHelperFailure) -> PasswordsHelperCode {
+		do {
+			let payload: DecryptedPayload = try await secureRequest { session in
+				try HelperMessages.oneTimeCodes(session: session, frameURLs: [Self.frameURL(for: site)], revealing: true)
+			}
+			try payload.ensureSuccess()
+			let records: [OTPRecord] = payload.oneTimeCodes.filter { $0.code != nil }
+			let record: OTPRecord? =
+				records.first(where: { item.id != nil && $0.guid == item.id })
+				?? records.first(where: { item.id == nil && $0.username == item.username })
+			guard let record, let code = record.code else { throw PasswordsHelperFailure.noResults }
+			return PasswordsHelperCode(code: code, id: record.guid)
+		} catch {
+			throw forget(after: error)
+		}
+	}
+
+	/// Tells the helper a code was filled, so a Messages or Mail code counts as used.
+	internal func didFillOneTimeCode(
+		site: String,
+		id: String?
+	) async throws(PasswordsHelperFailure) {
+		do {
+			let payload: DecryptedPayload = try await secureRequest { session in
+				try HelperMessages.didFillOneTimeCode(session: session, frameURLs: [Self.frameURL(for: site)], guid: id)
+			}
+			try payload.ensureSuccess()
+		} catch {
+			throw forget(after: error)
+		}
+	}
+
+	/// The helper matches codes by frame URL, not by host.
+	private static func frameURL(for site: String) -> String {
+		site.contains("://") ? site : "https://\(site)"
+	}
+
 	internal func disconnect() {
 		handshake = nil
 		session = nil
+		knownCapabilities = nil
 		transport.stop()
 	}
 
@@ -185,6 +373,7 @@ internal actor PasswordsHelperSession {
 		case .helperExited, .launchRefused, .helperMissing, .notPaired:
 			handshake = nil
 			session = nil
+			if failure != .notPaired { knownCapabilities = nil }
 		case .wrongCode:
 			// The helper drops a pairing after a wrong code; asking again starts a new one.
 			handshake = nil

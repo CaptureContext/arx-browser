@@ -66,7 +66,13 @@ extension ChromiumBrowserEngine {
 
 				switch event {
 				case let .ask(request, site, field, typed):
-					continuation.yield(.ask(tab, request: request, site: site, field: field == .password ? .password : .username, typed: typed))
+					let kind: BrowserSignInEvent.Field = switch field {
+					case .username: .username
+					case .password: .password
+					case let .newPassword(maxLength): .newPassword(maxLength: maxLength)
+					case .oneTimeCode: .oneTimeCode
+					}
+					continuation.yield(.ask(tab, request: request, site: site, field: kind, typed: typed))
 				case let .focused(request, site):
 					continuation.yield(.focused(tab, request: request, site: site))
 				case let .picked(request, row):

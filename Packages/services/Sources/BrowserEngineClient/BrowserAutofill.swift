@@ -156,11 +156,18 @@ public enum BrowserAutofillEvent: Equatable, Sendable {
 public enum BrowserSignInEvent: Equatable, Sendable {
 	public enum Field: Equatable, Sendable {
 		case username, password
+
+		/// A sign-up or change-password form's new password, with the field's `maxlength` when the
+		/// page set one (DEV-1496). Asked about only after ``BrowserEngineClient/setSignInFieldKinds``.
+		case newPassword(maxLength: Int?)
+
+		/// A field marked `autocomplete="one-time-code"` (DEV-1494). Likewise.
+		case oneTimeCode
 	}
 
 	/// A sign-in field Chromium's password manager recognized, in any frame of an ordinary tab, was
 	/// clicked or typed in. `site` is the host of the frame its form is in; `typed`, what an account
-	/// field holds (nil for a password field).
+	/// field holds (nil for any other field).
 	case ask(Tab.ID, request: UInt64, site: String, field: Field, typed: String?)
 
 	/// A sign-in form's password field took focus, the page's own focus included. The engine shows

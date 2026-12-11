@@ -103,7 +103,7 @@ class EngineOverlayTests(unittest.TestCase):
         # Spared only for its own field: another field asking or taking focus ends it.
         for name in ("void AskForSignIn(", "void FocusedSignIn("):
             body = native[native.index(name):]
-            self.assertLess(body.index("EndOwnElsewhere(page, field_id);"), body.index("SignInAsk(page, manager, field_id)"))
+            self.assertLess(body.index("EndOwnElsewhere(page, field_id);"), body.index("SignInAsk(page, manager, field_id,"))
         elsewhere = native[native.index("  void EndOwnElsewhere("):native.index("  void Picked(")]
         self.assertIn("found->second.own && found->second.field != field", elsewhere)
         # Every hidden names why, for the app's diagnostics.
@@ -212,6 +212,31 @@ class EngineOverlayTests(unittest.TestCase):
         self.assertIn("ArxEngineOpenSignInList", exported)
         for name in exported:
             self.assertIn("_" + name, overlay.EXTRA_EXPORTS, name)
+
+    def test_new_password_and_code_fields_reach_only_a_provider_that_asked(self):
+        # DEV-1496, DEV-1494: new-password and one-time-code fields are asked about only after the
+        # app sets their kinds (Apple Passwords experiment builds); until then, and in every normal
+        # build, the provider hears of sign-in fields alone, as before.
+        native = (PACKAGE / "Native/autofill_bridge.mm").read_text()
+        self.assertIn("uint32_t provider_kinds = 0;", native)
+        extra = native[native.index("  bool ExtraKind("):native.index("  std::optional<Ask> SignInAsk(")]
+        self.assertIn("if (provider_kinds & kAsksNewPassword) {", extra)
+        self.assertIn("if ((provider_kinds & kAsksOneTimeCode) && data && data->parsed_autocomplete() &&", extra)
+        self.assertIn("autofill::HtmlFieldType::kOneTimeCode", extra)
+        ask = native[native.index("  std::optional<Ask> SignInAsk("):native.index("  // DEV-1487: whether `field` is a sign-in field of a profile whose route")]
+        # A sign-in field first; another kind only where no extension owns the profile's passwords.
+        self.assertLess(ask.index("SignInFields(contents, frame, field_id.renderer_id)"), ask.index("ExtraKind("))
+        self.assertIn("} else if (!behind && ExtraKind(", ask)
+        # A focused new password or code field never fills a picked account's password.
+        self.assertIn("ask->kind != AskKind::kSignIn || field_id.renderer_id != ask->password", native)
+        # The ask names the kind and never sends what a new password or code field holds.
+        self.assertIn('body.Set("field", "newPassword");', native)
+        self.assertIn('body.Set("field", "oneTimeCode");', native)
+        self.assertIn("const bool password = kind != AskKind::kSignIn || field_id.renderer_id == ask->password;", native)
+        # A new password fills its confirmation too.
+        self.assertIn("ask.kind == AskKind::kNewPassword && !ask.confirmation.is_null()", native)
+        kinds = native[native.index("void ArxEngineSetSignInProviderKinds(uint32_t kinds) {"):]
+        self.assertIn("kinds & (arx::kAsksNewPassword | arx::kAsksOneTimeCode)", kinds[:400])
 
     def test_a_refresh_after_pairing_waits_for_the_page_to_have_focus(self):
         # DEV-1487: the pairing sheet has the focus when the refresh comes, and the renderer shows

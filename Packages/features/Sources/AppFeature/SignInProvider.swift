@@ -49,6 +49,9 @@ internal final class SignInProvider {
 		guard task == nil else { return }
 
 		let events = client.signInEvents()
+		#if APPLE_PASSWORDS_EXPERIMENT
+		applePasswords.start()
+		#endif
 		task = Task { @MainActor [weak self] in
 			for await event in events {
 				guard !Task.isCancelled else { break }
