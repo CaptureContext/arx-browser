@@ -68,6 +68,9 @@ public struct PeekView: View {
 
 		// Beside the page window as a pinch grows it, fading out (29 Nov 2026).
 		.browserPeekControlsFollowPage()
+
+		// Darker as the page beside them darkens between spaces (DEV-1517).
+		.dimsDrawingWithPageArea()
 	}
 
 	private func control(
@@ -148,6 +151,9 @@ public struct PeekView: View {
 				.environment(\.browserSurfaceBlurRadius, store.isDismissed ? BrowserMetrics.Peek.dismissalBlurRadius : 0)
 				.environment(\.browserSurfaceBlurEaseIn, BrowserPeekMotion.closeDuration)
 		}
+
+		// Darker as its page area darkens between spaces (DEV-1517), inside the page's corners.
+		.dimsWithPageArea(Rectangle())
 
 		// The corners, outline, ground and shadow a pinch gives the page.
 		.browserPeekPageWindow()

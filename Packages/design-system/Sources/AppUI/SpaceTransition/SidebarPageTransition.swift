@@ -134,8 +134,9 @@ extension SpaceTransitionStyle {
 /// nothing here changes on a frame but `outgoing`. While `isMoving`, the page card's SwiftUI
 /// parts (its ground, outline, shadow and headers, the empty page) hide and its clip lets go
 /// (`hiddenWhilePageAreaMoves()`, `clipShapeFreeWhilePageAreaMoves(_:)`), so the page itself moves
-/// past the card's place. A Peek follows the page area it's over, `outgoing`, each frame
-/// (`followsPageAreaMotion()`), as it follows a pinch.
+/// past the card's place. A Peek follows the page area it's over each frame
+/// (`followsPageAreaMotion(_:origin:)`), as it follows a pinch: the one leaving with `outgoing`, and
+/// the one coming back to its space with `incoming` (DEV-1517).
 @MainActor
 @Observable
 public final class BrowserPageAreaMotion {
@@ -143,6 +144,18 @@ public final class BrowserPageAreaMotion {
 
 	/// Where the page area the window showed is drawn: read only by what follows it.
 	public var outgoing: SpaceTransitionCard
+
+	/// Where the page area coming in is drawn: read only by what follows it (DEV-1517).
+	public var incoming: SpaceTransitionCard
+
+	/// The space coming in and the tab it shows, so the Peek parked over that tab comes in with
+	/// its page instead of showing at the hand-off (DEV-1517). Set from the transition's start to
+	/// its end, after the hand-off, so the Peek's card stays up while the window takes it back.
+	public var arrival: BrowserPageAreaArrival?
+
+	/// The page card, from the window content's top-left: where the page coming in is drawn, and
+	/// what a Peek coming in with it is framed over (DEV-1517).
+	public var cardFrame: CGRect?
 
 	/// The page card's centre, from the window content's top-left, which the page area scales about.
 	public var centre: CGPoint
@@ -155,8 +168,75 @@ public final class BrowserPageAreaMotion {
 	public init() {
 		self.isMoving = false
 		self.outgoing = .resting
+		self.incoming = .resting
+		self.arrival = nil
 		self.centre = .zero
 		self.clip = nil
+		self.cardFrame = nil
+	}
+
+	/// Where `follower` is drawn now.
+	public func card(for follower: BrowserPageAreaFollower) -> SpaceTransitionCard {
+		switch follower {
+		case .none: .resting
+		case .outgoing: outgoing
+		case .incoming: incoming
+		}
+	}
+}
+
+/// The page area a space transition brings in (DEV-1517): its space, and the tab it shows.
+public struct BrowserPageAreaArrival: Equatable, Sendable {
+	public var spaceID: UUID
+	public var tabID: UUID?
+
+	public init(
+		spaceID: UUID,
+		tabID: UUID?
+	) {
+		self.spaceID = spaceID
+		self.tabID = tabID
+	}
+}
+
+/// Which page area something drawn over the window moves with while the page area moves between
+/// spaces (DEV-1508, DEV-1517).
+public enum BrowserPageAreaFollower: Equatable, Sendable {
+	/// Neither: it rests in its place.
+	case none
+
+	/// The one the window showed as it set out.
+	case outgoing
+
+	/// The one coming in.
+	case incoming
+}
+
+/// A floating sidebar's place over the page, from the window content's top-left, which a Peek
+/// moving with its page goes under (DEV-1508). A docked sidebar is outside the page area, and
+/// the page area's own clip keeps a Peek off it.
+public struct BrowserFloatingSidebarFrame: Equatable, Sendable {
+	public var rect: CGRect
+	public var cornerRadius: CGFloat
+
+	public init(
+		rect: CGRect,
+		cornerRadius: CGFloat
+	) {
+		self.rect = rect
+		self.cornerRadius = cornerRadius
+	}
+}
+
+/// The window's floating sidebar while it shows over the page (DEV-1508).
+public struct BrowserFloatingSidebarFrameKey: PreferenceKey {
+	public static let defaultValue: BrowserFloatingSidebarFrame? = nil
+
+	public static func reduce(
+		value: inout BrowserFloatingSidebarFrame?,
+		nextValue: () -> BrowserFloatingSidebarFrame?
+	) {
+		value = value ?? nextValue()
 	}
 }
 
@@ -180,19 +260,35 @@ extension View {
 		modifier(PageAreaMotionClip(shape: AnyShape(shape)))
 	}
 
-	/// Moves with the page area the window showed while it moves between spaces (DEV-1433), as a
-	/// Peek over its tab does, clipped where the pages are (DEV-1508). Only this reads the motion,
-	/// so a frame renders nothing else.
+	/// Moves with a page area while it moves between spaces (DEV-1433), as a Peek over its tab
+	/// does, clipped where the pages are and under a floating sidebar (DEV-1508). Only this reads
+	/// the motion, so a frame renders nothing else.
 	///
 	/// - Parameters:
-	///   - isFollowing: Whether this view belonged to the page area as it set out. A Peek that comes
-	///     back with the page area coming in isn't moved by the one that left (DEV-1508).
+	///   - follower: The page area this view belongs to: the one the window showed as it set out,
+	///     the one coming in (DEV-1517), or neither, when it rests in its place.
 	///   - origin: This view's top-left in the window content, where `clip` is measured from.
+	///   - sidebar: The floating sidebar over the page, which the pages go under, and so does this.
 	public func followsPageAreaMotion(
-		isFollowing: Bool = true,
-		origin: CGPoint = .zero
+		_ follower: BrowserPageAreaFollower = .outgoing,
+		origin: CGPoint = .zero,
+		under sidebar: BrowserFloatingSidebarFrame? = nil
 	) -> some View {
-		modifier(PageAreaMotionFollowing(isFollowing: isFollowing, origin: origin))
+		modifier(PageAreaMotionFollowing(follower: follower, origin: origin, sidebar: sidebar))
+			.environment(\.browserPageAreaFollower, follower)
+	}
+
+	/// Darkens a part of a view following a page area as its page area darkens (DEV-1517): black
+	/// over it in `shape`, as dark as the page area's own dim. Only this reads the motion.
+	public func dimsWithPageArea(_ shape: some Shape) -> some View {
+		overlay { PageAreaMotionDim(shape: AnyShape(shape)) }
+	}
+
+	/// Darkens SwiftUI content following a page area as its page area darkens (DEV-1517), by
+	/// multiplying its colours, so only what it draws darkens. Not for a page's own view, which
+	/// takes `dimsWithPageArea(_:)` instead.
+	public func dimsDrawingWithPageArea() -> some View {
+		modifier(PageAreaMotionTint())
 	}
 }
 
@@ -232,22 +328,28 @@ private struct FreeingShape: Shape {
 }
 
 private struct PageAreaMotionFollowing: ViewModifier {
-	let isFollowing: Bool
+	let follower: BrowserPageAreaFollower
 	let origin: CGPoint
+	let sidebar: BrowserFloatingSidebarFrame?
 
 	@Environment(\.browserPageAreaMotion)
 	private var motion
 
 	func body(content: Content) -> some View {
 		// Kept where the landing left it until the transition ends: by then a Peek of the space
-		// left is parked with it. One that comes back with the page area coming in isn't moved by
-		// it: it rests in its place (DEV-1508).
-		let card: SpaceTransitionCard = isFollowing ? motion?.outgoing ?? .resting : .resting
+		// left is parked with it. The Peek coming back follows the page area coming in, which is at
+		// rest once it lands (DEV-1517).
+		let card: SpaceTransitionCard = motion?.card(for: follower) ?? .resting
 		let centre: CGPoint = CGPoint(x: (motion?.centre.x ?? 0) - origin.x, y: (motion?.centre.y ?? 0) - origin.y)
 
 		// Clipped where the pages are while they move, in place, not moved with the content: the
-		// pages go under the sidebar at the page card's margin, and so does what follows them.
-		let clip: CGRect? = motion?.isMoving == true ? motion?.clip.map { $0.offsetBy(dx: -origin.x, dy: -origin.y) } : nil
+		// pages go under the sidebar at the page card's margin, and so does what follows them. A
+		// floating sidebar lies over the pages: they go under it, and so does what follows them.
+		let isMoving: Bool = motion?.isMoving == true
+		let clip: CGRect? = isMoving ? motion?.clip.map { $0.offsetBy(dx: -origin.x, dy: -origin.y) } : nil
+		let cutOut: BrowserFloatingSidebarFrame? = isMoving ? sidebar.map {
+			.init(rect: $0.rect.offsetBy(dx: -origin.x, dy: -origin.y), cornerRadius: $0.cornerRadius)
+		} : nil
 
 		// About the page card's centre: scaled about the top-left corner, then moved so the centre
 		// stays, plus the card's own move. Never animated: it follows the pages frame by frame.
@@ -258,21 +360,64 @@ private struct PageAreaMotionFollowing: ViewModifier {
 				y: centre.y * (1 - card.scale)
 			)
 			.animation(nil, value: card)
-			.clipShape(PageAreaFollowingClip(rect: clip))
+			.clipShape(PageAreaFollowingClip(rect: clip, cutOut: cutOut), style: FillStyle(eoFill: true))
 	}
 }
 
-/// The pages' place while they move, or, at rest, a rounded rectangle far past the bounds: a
-/// rounded path either way, so the clip never changes kind and moves no page view between layers
-/// (as `FreeingShape`).
-private struct PageAreaFollowingClip: Shape {
+/// The pages' place while they move, less a floating sidebar over them, or, at rest, a rounded
+/// rectangle far past the bounds: a rounded path either way, so the clip never changes kind and
+/// moves no page view between layers (as `FreeingShape`). Filled even-odd, so the sidebar's shape
+/// inside the pages' place is left out.
+internal struct PageAreaFollowingClip: Shape {
 	let rect: CGRect?
+	let cutOut: BrowserFloatingSidebarFrame?
 
 	func path(in bounds: CGRect) -> Path {
 		guard let rect else {
 			return Path(roundedRect: bounds.insetBy(dx: -100_000, dy: -100_000), cornerRadius: 1, style: .continuous)
 		}
-		return Path(roundedRect: rect, cornerRadius: 1, style: .continuous)
+		var path = Path(roundedRect: rect, cornerRadius: 1, style: .continuous)
+		if let cutOut {
+			let hole = cutOut.rect.intersection(rect)
+			if !hole.isNull, !hole.isEmpty {
+				path.addPath(Path(roundedRect: hole, cornerRadius: cutOut.cornerRadius, style: .continuous))
+			}
+		}
+		return path
+	}
+}
+
+private struct PageAreaMotionTint: ViewModifier {
+	@Environment(\.browserPageAreaMotion)
+	private var motion
+
+	@Environment(\.browserPageAreaFollower)
+	private var follower
+
+	func body(content: Content) -> some View {
+		let dim: CGFloat = motion?.isMoving == true ? motion?.card(for: follower).dim ?? 0 : 0
+		content
+			.colorMultiply(Color(white: Double(1 - dim)))
+			.animation(nil, value: dim)
+	}
+}
+
+private struct PageAreaMotionDim: View {
+	let shape: AnyShape
+
+	@Environment(\.browserPageAreaMotion)
+	private var motion
+
+	@Environment(\.browserPageAreaFollower)
+	private var follower
+
+	var body: some View {
+		let dim: CGFloat = motion?.isMoving == true ? motion?.card(for: follower).dim ?? 0 : 0
+		shape
+			.fill(.black)
+			.opacity(Double(dim))
+			.animation(nil, value: dim)
+			.allowsHitTesting(false)
 	}
 }
 
@@ -284,4 +429,9 @@ extension EnvironmentValues {
 	/// Set by the window's Peek host, and kept by its space transition (DEV-1433).
 	@Entry
 	public var browserPageAreaMotion: BrowserPageAreaMotion? = nil
+
+	/// The page area what's drawn here moves with (`followsPageAreaMotion(_:origin:under:)`),
+	/// which `dimsWithPageArea(_:)` darkens with (DEV-1517).
+	@Entry
+	public var browserPageAreaFollower: BrowserPageAreaFollower = .none
 }
