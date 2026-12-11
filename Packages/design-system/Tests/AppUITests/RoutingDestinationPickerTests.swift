@@ -43,28 +43,45 @@ internal struct RoutingDestinationPickerTests {
 		#expect(choices(.space(code), .mainBrowser).space(.recent) == .init(scope: .currentSpace, mode: .mainBrowser))
 	}
 
-	/// Little Arx lists Most Recent Profile and the profiles, then the chosen profile's spaces.
+	/// Little Arx lists Ask for a Destination, Most Recent Profile and the profiles, then the chosen
+	/// profile's spaces with no Ask of their own (DEV-1523).
 	@Test
 	internal func littleArxListsTheProfilesThenItsSpaces() {
 		let picker = choices(.profile(home.id), .littleArx)
-		#expect(picker.profileOptions.map(\.id) == [.recent, .profile(work.id), .profile(home.id)])
+		#expect(picker.profileOptions.map(\.id) == [.ask, .recent, .profile(work.id), .profile(home.id)])
 		#expect(picker.profile == .profile(home.id))
+		#expect(picker.showsSpace)
 		#expect(picker.space == .recent)
-		#expect(picker.spaceOptions.map(\.id) == [.recent, .ask, .space(shops)])
+		#expect(picker.spaceOptions.map(\.id) == [.recent, .space(shops)])
 
-		// With Most Recent Profile, every space.
-		#expect(choices(.currentSpace, .littleArx).spaceOptions.count == 5)
+		// With Most Recent Profile, every space, and no Ask.
+		let recent = choices(.currentSpace, .littleArx)
+		#expect(recent.profile == .recent)
+		#expect(recent.showsSpace)
+		#expect(recent.spaceOptions.map(\.id) == [.recent, .space(mail), .space(code), .space(shops)])
+	}
+
+	/// Max (DEV-1523): while Little Arx's profile asks, its space menu hides; a main window still
+	/// asks in its space menu.
+	@Test
+	internal func askingHidesLittleArxsSpaceMenu() {
+		let asking = choices(.ask, .littleArx)
+		#expect(asking.profile == .ask)
+		#expect(!asking.showsSpace)
+		#expect(choices(.ask, .mainBrowser).showsSpace)
+		#expect(choices(.ask, .mainBrowser).space == .ask)
 	}
 
 	/// A profile's Most Recent Space opens in that profile; another profile drops a space that
-	/// isn't its own; Most Recent Profile opens in the most recent space.
+	/// isn't its own; Most Recent Profile opens in the most recent space; Ask for a Destination asks.
 	@Test
 	internal func littleArxProfileAndSpaceChoices() {
 		#expect(choices(.profile(home.id), .littleArx).space(.recent) == .init(scope: .profile(home.id), mode: .littleArx))
 		#expect(choices(.space(mail), .littleArx).profile(.profile(work.id)) == .init(scope: .space(mail), mode: .littleArx))
 		#expect(choices(.space(mail), .littleArx).profile(.profile(home.id)) == .init(scope: .profile(home.id), mode: .littleArx))
 		#expect(choices(.space(mail), .littleArx).profile(.recent) == .init(scope: .currentSpace, mode: .littleArx))
-		#expect(choices(.ask, .littleArx).profile(.recent) == .init(scope: .ask, mode: .littleArx))
+		#expect(choices(.space(mail), .littleArx).profile(.ask) == .init(scope: .ask, mode: .littleArx))
+		#expect(choices(.ask, .littleArx).profile(.recent) == .init(scope: .currentSpace, mode: .littleArx))
 		#expect(choices(.ask, .littleArx).profile(.profile(work.id)) == .init(scope: .profile(work.id), mode: .littleArx))
 	}
 

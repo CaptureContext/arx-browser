@@ -231944,6 +231944,67 @@
         }
       }
     },
+    "passkeySheet.securityKeyToo": {
+      "comment": "Passkey sheet: the line under the QR code when a security key also works on that step (as Safari's and Chrome's sheets say).",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du kannst auch einen Sicherheitsschlüssel verwenden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can also use a security key."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "También puedes usar una llave de seguridad."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vous pouvez aussi utiliser une clé de sécurité."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "セキュリティキーも使用できます。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Możesz też użyć klucza bezpieczeństwa."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Также можно использовать ключ безопасности."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Також можна використати ключ безпеки."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你也可以使用安全密钥。"
+          }
+        }
+      }
+    },
     "passkeySheet.scanTitle": {
       "comment": "Passkey sheet (DEV-1487): the title of the step that shows a QR code to scan with a phone or tablet. Apple's own wording, from Safari's sheet (AuthenticationServices).",
       "extractionState": "manual",

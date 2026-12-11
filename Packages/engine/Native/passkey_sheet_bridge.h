@@ -50,6 +50,7 @@ void ArxEngineSetPasskeySheetHandler(ArxPasskeySheetHandler handler, void* conte
 // "mechanisms" [{"name", "detail", "kind" ("applePasswords", "phone",
 // "securityKey", "thisDevice", "password", "other")}], "priority" (index or
 // -1), "accounts" [{"name", "displayName"}], "qr" (the phone's code, or ""),
+// "securityKey" (true when a security key also works while the code is up),
 // "pin" {"mode" ("entry", "setup", "change"), "minimumLength", "attempts" (-1
 // unknown)} or null}. Writes it when `capacity` is larger and returns its
 // length either way; 0 when the page has no sheet.

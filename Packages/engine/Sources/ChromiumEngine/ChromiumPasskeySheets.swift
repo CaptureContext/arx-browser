@@ -138,6 +138,9 @@ public struct ChromiumPasskeySheet: Decodable, Equatable, Sendable {
 	public var priority: Int
 	public var accounts: [Account]
 	public var qr: String
+
+	/// A security key works too while the QR code is up (DEV-1504).
+	public var securityKey: Bool
 	public var pin: Pin?
 
 	public init(
@@ -161,6 +164,7 @@ public struct ChromiumPasskeySheet: Decodable, Equatable, Sendable {
 		priority: Int = -1,
 		accounts: [Account] = [],
 		qr: String = "",
+		securityKey: Bool = false,
 		pin: Pin? = nil
 	) {
 		self.token = token
@@ -183,12 +187,13 @@ public struct ChromiumPasskeySheet: Decodable, Equatable, Sendable {
 		self.priority = priority
 		self.accounts = accounts
 		self.qr = qr
+		self.securityKey = securityKey
 		self.pin = pin
 	}
 
 	private enum CodingKeys: String, CodingKey {
 		case token, revision, step, stage, site, create, title, description, details, error, hint, busy
-		case accept, acceptEnabled, cancel, back, mechanisms, priority, accounts, qr, pin
+		case accept, acceptEnabled, cancel, back, mechanisms, priority, accounts, qr, securityKey, pin
 	}
 
 	public init(from decoder: any Decoder) throws {
@@ -218,6 +223,8 @@ public struct ChromiumPasskeySheet: Decodable, Equatable, Sendable {
 		self.priority = try values.decodeIfPresent(Int.self, forKey: .priority) ?? -1
 		self.accounts = try values.decodeIfPresent([Account].self, forKey: .accounts) ?? []
 		self.qr = try values.decodeIfPresent(String.self, forKey: .qr) ?? ""
+		// An engine built before DEV-1504 doesn't say.
+		self.securityKey = try values.decodeIfPresent(Bool.self, forKey: .securityKey) ?? false
 		self.pin = try values.decodeIfPresent(Pin.self, forKey: .pin)
 	}
 }

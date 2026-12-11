@@ -13,7 +13,11 @@ import _ComposableArchitecture
 /// the sheet's width.
 @MainActor
 internal struct PasskeySheetQRCodeTests {
-	private static func phone(site: String = "google.com", isCreating: Bool = false) -> BrowserPasskeySheet {
+	private static func phone(
+		site: String = "google.com",
+		isCreating: Bool = false,
+		acceptsSecurityKey: Bool = false
+	) -> BrowserPasskeySheet {
 		.init(
 			token: 7,
 			step: .phone,
@@ -23,7 +27,8 @@ internal struct PasskeySheetQRCodeTests {
 			title: "Use a phone or tablet to sign in to google.com",
 			message: "Scan this QR code with the camera on the device that has the passkey for google.com",
 			cancelTitle: "Cancel",
-			phoneCode: "FIDO:/" + String(repeating: "0123456789", count: 13)
+			phoneCode: "FIDO:/" + String(repeating: "0123456789", count: 13),
+			acceptsSecurityKey: acceptsSecurityKey
 		)
 	}
 
@@ -56,21 +61,21 @@ internal struct PasskeySheetQRCodeTests {
 			.init(name: "Use a phone, tablet, or security key", detail: "", kind: .phone),
 		]
 		for dark in [false, true] {
-			for (name, sheet) in [("qr", Self.phone()), ("choose", choose)] {
+			for (name, sheet) in [("qr", Self.phone()), ("qr-security-key", Self.phone(acceptsSecurityKey: true)), ("choose", choose)] {
 				let store = Store(initialState: PasskeySheetPrompt.State(windowID: UUID(), tabID: .init(rawValue: UUID()), sheet: sheet)) {
 					PasskeySheetPrompt()
 				}
 				try Self.write(PasskeySheetView(store: store), dark: dark, name: "passkey-\(name)-\(dark ? "dark" : "light").png")
 			}
 		}
-		// The light-mode alternative that keeps the code dark on light.
+		// The dark-mode alternative that keeps the code dark on light (DEV-1503).
 		let store = Store(initialState: PasskeySheetPrompt.State(windowID: UUID(), tabID: .init(rawValue: UUID()), sheet: Self.phone())) {
 			PasskeySheetPrompt()
 		}
 		try Self.write(
 			PasskeySheetView(store: store).environment(\.qrCodeCardPalette, .darkModules),
-			dark: false,
-			name: "passkey-qr-light-alternative-dark-modules.png"
+			dark: true,
+			name: "passkey-qr-dark-alternative-dark-modules.png"
 		)
 	}
 

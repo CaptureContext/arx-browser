@@ -108,9 +108,14 @@ public struct RoutingPreferences: Codable, Equatable, Sendable {
 	/// Handlers for pages' links to other apps (DEV-857). Missing before DEV-857.
 	public var appLinks: AppLinkPreferences
 
+	/// A new workspace's fallback: Little Arx, asking which profile (DEV-1523, Max). Saved
+	/// fallbacks keep what they say, the old default (Little Arx in the most recent space) too:
+	/// it reads the same as having chosen it.
+	public static let defaultFallback: RoutingDestination = .init(scope: .ask, mode: .littleArx)
+
 	public init(
 		rules: [RoutingRule] = [],
-		fallback: RoutingDestination? = .init(scope: .currentSpace),
+		fallback: RoutingDestination? = Self.defaultFallback,
 		appLinks: AppLinkPreferences = .init()
 	) {
 		self.rules = rules
