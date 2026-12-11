@@ -3,6 +3,7 @@
 #import <AppKit/AppKit.h>
 
 #include "chrome/browser/arx/extensions_install_bridge.h"
+#include "chrome/browser/arx/extension_install_revisions.h"
 #include "chrome/browser/arx/webstore_install_bridge.h"
 #include "chrome/browser/arx/content_blocking_bridge.h"
 #include "chrome/browser/arx/engine_bridge.h"
@@ -518,11 +519,19 @@ class Inventory final : public extensions::ExtensionRegistryObserver,
  public:
   explicit Inventory(Profile* profile, bool owned_fixture = false)
       : profile_(profile), revision_(NextRevision()), owned_fixture_(owned_fixture) {
+    install_revisions_.Visible(revision_);
     registry_observation_.Observe(extensions::ExtensionRegistry::Get(profile));
     prefs_observation_.Observe(extensions::ExtensionPrefs::Get(profile));
   }
 
   uint64_t revision() const { return revision_; }
+  // The revision reported to the app with the inventory just read.
+  uint64_t Issue() { install_revisions_.Issued(revision_); return revision_; }
+  // DEV-1270. Whether an install of `target` bound to `revision` may still go
+  // ahead: see ExtensionInstallRevisions. Call after a successful Read.
+  bool InstallCurrent(uint64_t revision, const std::string& target) const {
+    return install_revisions_.Current(revision, target);
+  }
   Profile* profile() const { return profile_; }
 
   std::optional<std::string> Read(const base::FilePath& fixture_path) {
@@ -632,19 +641,19 @@ class Inventory final : public extensions::ExtensionRegistryObserver,
     payload.Set("extensions", std::move(entries));
     auto json = base::WriteJson(payload);
     if (!json || json->size() > kMaximumInventoryBytes) return std::nullopt;
-    if (*json != last_json_) { revision_ = NextRevision(); last_json_ = *json; }
+    if (*json != last_json_) { ChangedAll(); last_json_ = *json; }
     return json;
   }
 
-  void OnExtensionLoaded(content::BrowserContext*, const extensions::Extension*) override { Changed(); }
-  void OnExtensionReady(content::BrowserContext*, const extensions::Extension*) override { Changed(); }
-  void OnExtensionUnloaded(content::BrowserContext*, const extensions::Extension*, extensions::UnloadedExtensionReason) override { Changed(); }
-  void OnExtensionEnabled(content::BrowserContext*, const extensions::Extension*) override { Changed(); }
-  void OnExtensionInstalled(content::BrowserContext*, const extensions::Extension*, bool) override { Changed(); }
-  void OnExtensionUninstalled(content::BrowserContext*, const extensions::Extension*, extensions::UninstallReason) override { Changed(); }
-  void OnExtensionDisableReasonsChanged(const extensions::ExtensionId&, extensions::DisableReasonSet) override { Changed(); }
-  void OnExtensionPrefsUpdated(const extensions::ExtensionId&) override { Changed(); }
-  void OnExtensionPrefUpdated(const extensions::ExtensionId&, std::string_view key) override {
+  void OnExtensionLoaded(content::BrowserContext*, const extensions::Extension* extension) override { ChangedExtension(extension); }
+  void OnExtensionReady(content::BrowserContext*, const extensions::Extension* extension) override { ChangedExtension(extension); }
+  void OnExtensionUnloaded(content::BrowserContext*, const extensions::Extension* extension, extensions::UnloadedExtensionReason) override { ChangedExtension(extension); }
+  void OnExtensionEnabled(content::BrowserContext*, const extensions::Extension* extension) override { ChangedExtension(extension); }
+  void OnExtensionInstalled(content::BrowserContext*, const extensions::Extension* extension, bool) override { ChangedExtension(extension); }
+  void OnExtensionUninstalled(content::BrowserContext*, const extensions::Extension* extension, extensions::UninstallReason) override { ChangedExtension(extension); }
+  void OnExtensionDisableReasonsChanged(const extensions::ExtensionId& id, extensions::DisableReasonSet) override { Changed(id); }
+  void OnExtensionPrefsUpdated(const extensions::ExtensionId& id) override { Changed(id); }
+  void OnExtensionPrefUpdated(const extensions::ExtensionId& id, std::string_view key) override {
     // Pinned ExtensionPrefs names: active_bit is updater ping bookkeeping;
     // running/is_active are AppRestoreService state, never permission authority.
     // Do NOT infer safety from unchanged public JSON: granted/desired permission
@@ -666,19 +675,32 @@ class Inventory final : public extensions::ExtensionRegistryObserver,
           operational, label, key.size() > count);
       std::fflush(stderr);
     }
-    if (!operational) { Changed(); return; }
+    if (!operational) { Changed(id); return; }
     // Retain semantic/policy drift and bounded-snapshot failure invalidation,
     // using the exact same fixture classification as the last actual read.
-    if (!Read(last_fixture_path_)) Changed();
+    if (!Read(last_fixture_path_)) ChangedAll();
   }
-  void OnExtensionRuntimePermissionsChanged(const extensions::ExtensionId&) override { Changed(); }
+  void OnExtensionRuntimePermissionsChanged(const extensions::ExtensionId& id) override { Changed(id); }
   void OnShutdown(extensions::ExtensionRegistry*) override { registry_observation_.Reset(); }
   void OnExtensionPrefsWillBeDestroyed(extensions::ExtensionPrefs*) override { prefs_observation_.Reset(); }
 
  private:
-  void Changed() { revision_ = NextRevision(); }
+  // Every event moves the revision that views and actions are bound to. An
+  // install only goes stale for its own target or a visible change (DEV-1270).
+  void Changed(const extensions::ExtensionId& id) {
+    revision_ = NextRevision();
+    install_revisions_.Touched(id, revision_);
+  }
+  void ChangedExtension(const extensions::Extension* extension) {
+    if (extension) Changed(extension->id()); else ChangedAll();
+  }
+  void ChangedAll() {
+    revision_ = NextRevision();
+    install_revisions_.Visible(revision_);
+  }
   raw_ptr<Profile> profile_;
   uint64_t revision_;
+  ExtensionInstallRevisions install_revisions_;
   std::string last_json_;
   base::FilePath last_fixture_path_;
   bool owned_fixture_ = false;
@@ -921,7 +943,10 @@ class Extensions final {
         loading_profiles_.contains(key) || HasExtensionInstallWork(key)) {
       refuse(ARX_EXTENSION_BUSY); return;
     }
-    if (!ValidateInstall(profile, key, revision)) {
+    // The update's target, or the store item's ID; a CRX's candidate is
+    // known from its prompt on, and the install bridge passes it then.
+    const std::string target = !expected_id.empty() ? expected_id : webstore_id;
+    if (!ValidateInstall(profile, key, revision, target)) {
       refuse(ARX_EXTENSION_STALE); return;
     }
     pending_[request].key = key;
@@ -929,8 +954,8 @@ class Extensions final {
     if (!BeginExtensionInstall(profile, key, request, revision, expected_id, webstore_id,
         source_basename, bytes,
         callbacks_, base::BindRepeating([](base::WeakPtr<Extensions> owner, Profile* profile,
-            const std::string& key, uint64_t revision) {
-          return owner && owner->ValidateInstall(profile, key, revision);
+            const std::string& key, uint64_t revision, const std::string& target) {
+          return owner && owner->ValidateInstall(profile, key, revision, target);
         }, weak_factory_.GetWeakPtr()),
         base::BindOnce(&Extensions::InstallCompleted, weak_factory_.GetWeakPtr(), request, key))) {
       pending_.erase(request);
@@ -962,7 +987,7 @@ class Extensions final {
       Reply(request, key, ARX_EXTENSION_INVALID_REQUEST); return;
     }
     auto* system = extensions::ExtensionSystem::Get(profile);
-    if (!system || !system->ready().is_signaled() || !ValidateInstall(profile, key, revision)) {
+    if (!system || !system->ready().is_signaled() || !ValidateInstall(profile, key, revision, {})) {
       Reply(request, key, ARX_EXTENSION_STALE); return;
     }
     pending_[request].key = key;
@@ -983,12 +1008,16 @@ class Extensions final {
   void ForgetProfile(const std::string& key) { inventories_.erase(key); }
 
  private:
-  bool ValidateInstall(Profile* profile, const std::string& key, uint64_t revision) {
+  // DEV-1270. Bound to the inventory the person saw, but only to what bears on
+  // this install: a visible change, or any event for `target` (the extension
+  // being updated, the store ID, or the candidate once the package is read).
+  bool ValidateInstall(Profile* profile, const std::string& key, uint64_t revision,
+                       const std::string& target) {
     if (!enabled_ || !ExtensionProfileIsCurrent(profile, key)) return false;
     auto found = inventories_.find(key);
     if (found == inventories_.end() || found->second->profile() != profile) return false;
     auto json = found->second->Read(FixturePath());
-    return json && revision && found->second->revision() == revision;
+    return json && revision && found->second->InstallCurrent(revision, target);
   }
 
   void InstallCompleted(uint64_t request, std::string key, ArxExtensionStatus status) {
@@ -1039,7 +1068,7 @@ class Extensions final {
     if (found == inventories_.end()) { Reply(request, key, ARX_EXTENSION_UNAVAILABLE); return; }
     auto json = found->second->Read(FixturePath());
     if (!json) { Reply(request, key, ARX_EXTENSION_LIMIT_EXCEEDED); return; }
-    Reply(request, key, status, found->second->revision(), *json);
+    Reply(request, key, status, found->second->Issue(), *json);
   }
 
   base::FilePath FixturePath() const { return fixture_path_; }

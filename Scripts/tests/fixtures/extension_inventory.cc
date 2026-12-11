@@ -6,9 +6,13 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "extension_install_revisions.h"
 namespace extensions {
 using ExtensionId = std::string;
-struct Extension {};
+struct Extension {
+  std::string id_;
+  const std::string& id() const { return id_; }
+};
 enum UnloadedExtensionReason { kUnload };
 enum UninstallReason { kUninstall };
 using DisableReasonSet = std::vector<int>;
@@ -17,6 +21,7 @@ namespace content { struct BrowserContext {}; }
 namespace base { using FilePath = std::string; }
 uint64_t NextRevision() { static uint64_t revision = 0; return ++revision; }
 using extensions::ExtensionId;
+using arx::ExtensionInstallRevisions;
 struct LegacyObserver {
   int changes = 0;
   virtual ~LegacyObserver() = default;
@@ -24,7 +29,9 @@ struct LegacyObserver {
   // DEFAULT_FORWARDING
 };
 struct Inventory {
+  Inventory() { install_revisions_.Visible(revision_); }
   uint64_t revision_ = NextRevision();
+  ExtensionInstallRevisions install_revisions_;
   std::string last_json_;
   base::FilePath last_fixture_path_;
   bool owned_fixture_ = false;
@@ -97,4 +104,79 @@ int main() {
   for (int i = 0; i < 100; ++i)
     diagnostics.OnExtensionPrefUpdated("id", "\n" + std::string(200, 'x'));
   assert(diagnostics.diagnostic_count_ == 64);
+
+  // DEV-1270. The prompt is bound to a revision the app was given; then, just
+  // after the profile starts, Chrome disables and re-enables its component
+  // extension before the person clicks Install.
+  Inventory fresh;
+  assert(fresh.Read("profile"));
+  const auto prompt = fresh.Issue();
+  const extensions::Extension component{"component"};
+  fresh.OnExtensionDisableReasonsChanged("component", {1});
+  fresh.OnExtensionPrefUpdated("component", "disable_reasons");
+  fresh.OnExtensionPrefUpdated("component", "disable_reason_by_extension_id");
+  fresh.OnExtensionUnloaded(nullptr, &component, extensions::kUnload);
+  fresh.OnExtensionPrefUpdated("component", "active_permissions.api");
+  fresh.OnExtensionPrefsUpdated("component");
+  fresh.OnExtensionRuntimePermissionsChanged("component");
+  fresh.OnExtensionLoaded(nullptr, &component);
+  fresh.OnExtensionReady(nullptr, &component);
+  fresh.OnExtensionEnabled(nullptr, &component);
+  fresh.OnExtensionDisableReasonsChanged("component", {});
+  assert(fresh.revision_ != prompt); // views and actions still see every event
+  assert(fresh.Read("profile")); // the visible list is back where it was
+  assert(fresh.InstallCurrent(prompt, "candidate")); // the click installs
+  assert(fresh.InstallCurrent(prompt, "")); // before the candidate is known too
+  assert(!fresh.InstallCurrent(prompt, "component"));
+
+  // Update guard: any event for the install's own target, ABA included.
+  const auto update = fresh.Issue();
+  fresh.OnExtensionPrefUpdated("target", "granted_permissions.api");
+  fresh.OnExtensionPrefUpdated("target", "granted_permissions.api");
+  assert(fresh.Read("profile"));
+  assert(!fresh.InstallCurrent(update, "target"));
+  assert(fresh.InstallCurrent(update, "candidate"));
+  for (auto event : std::vector<void (*)(Inventory&)>{
+           [](Inventory& i) { i.OnExtensionPrefsUpdated("target"); },
+           [](Inventory& i) { i.OnExtensionRuntimePermissionsChanged("target"); },
+           [](Inventory& i) { i.OnExtensionDisableReasonsChanged("target", {}); },
+           [](Inventory& i) { const extensions::Extension e{"target"}; i.OnExtensionLoaded(nullptr, &e); },
+           [](Inventory& i) { const extensions::Extension e{"target"}; i.OnExtensionInstalled(nullptr, &e, false); },
+           [](Inventory& i) { const extensions::Extension e{"target"}; i.OnExtensionUninstalled(nullptr, &e, extensions::kUninstall); }}) {
+    assert(fresh.Read("profile"));
+    const auto bound = fresh.Issue();
+    event(fresh);
+    assert(fresh.Read("profile"));
+    assert(!fresh.InstallCurrent(bound, "target"));
+    assert(fresh.InstallCurrent(bound, "other"));
+  }
+  // Operational keys stay quiet for the target as well.
+  const auto quiet = fresh.Issue();
+  fresh.OnExtensionPrefUpdated("target", "active_bit");
+  assert(fresh.InstallCurrent(quiet, "target"));
+
+  // A visible change, or a failed snapshot, makes every install stale.
+  const auto shown = fresh.Issue();
+  fresh.snapshot = "another extension appeared";
+  assert(fresh.Read("profile"));
+  assert(!fresh.InstallCurrent(shown, "candidate") && !fresh.InstallCurrent(shown, ""));
+  const auto failing = fresh.Issue();
+  fresh.snapshot.reset();
+  fresh.OnExtensionPrefUpdated("other", "running");
+  fresh.snapshot = "another extension appeared";
+  assert(fresh.Read("profile"));
+  assert(!fresh.InstallCurrent(failing, "candidate"));
+
+  // Only revisions this inventory reported count: never one it didn't issue,
+  // nor one from another profile's inventory or an earlier one of this profile.
+  assert(!fresh.InstallCurrent(0, "candidate"));
+  assert(!fresh.InstallCurrent(fresh.revision_ + 1, "candidate"));
+  fresh.OnExtensionPrefsUpdated("other");
+  assert(!fresh.InstallCurrent(fresh.revision_, "candidate")); // current but never issued
+  Inventory other;
+  assert(other.Read("other profile"));
+  const auto foreign = other.Issue();
+  assert(fresh.Read("profile"));
+  assert(!fresh.InstallCurrent(foreign, "candidate"));
+  assert(other.InstallCurrent(foreign, "candidate"));
 }
