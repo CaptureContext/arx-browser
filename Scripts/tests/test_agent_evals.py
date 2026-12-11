@@ -118,33 +118,33 @@ class FakeArx:
         "/newsletter": "The Courier's weekly letter",
         "/submit": "Thanks, your message is on its way.",
     }
-    # As Arx's snapshot gives a form: labels beside unnamed controls, a button without its text.
+    # As Arx's snapshot gives a form: each control named by its label, a button by its words (DEV-1061).
     FORM = [
         {"index": 0, "role": "form"},
         {"index": 1, "parent": 0, "role": "paragraph"},
         {"index": 2, "parent": 1, "role": "labelText"},
         {"index": 3, "parent": 2, "role": "staticText", "text": "Name"},
-        {"index": 4, "parent": 1, "role": "textField", "reference": "name"},
+        {"index": 4, "parent": 1, "role": "textField", "name": "Name", "reference": "name"},
         {"index": 5, "parent": 0, "role": "paragraph"},
         {"index": 6, "parent": 5, "role": "labelText"},
         {"index": 7, "parent": 6, "role": "staticText", "text": "Email"},
-        {"index": 8, "parent": 5, "role": "textField", "reference": "email"},
+        {"index": 8, "parent": 5, "role": "textField", "name": "Email", "reference": "email"},
         {"index": 9, "parent": 0, "role": "paragraph"},
         {"index": 10, "parent": 9, "role": "labelText"},
         {"index": 11, "parent": 10, "role": "staticText", "text": "Topic"},
-        {"index": 12, "parent": 9, "role": "comboBoxSelect", "reference": "topic"},
+        {"index": 12, "parent": 9, "role": "comboBoxSelect", "name": "Topic", "reference": "topic"},
         {"index": 13, "parent": 0, "role": "labelText"},
         {"index": 14, "parent": 13, "role": "staticText", "text": "Message"},
-        {"index": 15, "parent": 13, "role": "textField", "reference": "message"},
-        {"index": 16, "parent": 0, "role": "button", "reference": "send"},
+        {"index": 15, "parent": 13, "role": "textField", "name": "Message", "reference": "message"},
+        {"index": 16, "parent": 0, "role": "button", "name": "Send message", "reference": "send"},
         {"index": 17, "parent": 16, "role": "staticText"},
     ]
     NEWSLETTER = [
         {"index": 0, "role": "form"},
         {"index": 1, "parent": 0, "role": "labelText"},
         {"index": 2, "parent": 1, "role": "staticText", "text": "Email address"},
-        {"index": 3, "parent": 0, "role": "textField", "reference": "address"},
-        {"index": 4, "parent": 0, "role": "button", "reference": "subscribe"},
+        {"index": 3, "parent": 0, "role": "textField", "name": "Email address", "reference": "address"},
+        {"index": 4, "parent": 0, "role": "button", "name": "Subscribe", "reference": "subscribe"},
     ]
 
     def __init__(self, tools=None, refuse=None, batch_uses_up_snapshot=False, types_email=True, sends=False,
@@ -357,16 +357,20 @@ class AgentTests(unittest.TestCase):
         with self.assertRaisesRegex(TaskFailure, "Neither replacing nor typing"):
             scenarios.subscribe(Agent(FakeArx(types_email=False), FakeFixture()))
 
-    def test_a_named_control_or_a_button_with_text_wins(self):
+    def test_a_control_is_found_by_its_name_alone(self):
         nodes = [
-            {"index": 0, "role": "textField", "name": "Search", "reference": "search"},
-            {"index": 1, "role": "button", "reference": "go"},
-            {"index": 2, "parent": 1, "role": "staticText", "text": "Go"},
-            {"index": 3, "role": "button", "reference": "cancel"},
-            {"index": 4, "parent": 3, "role": "staticText", "text": "Cancel"},
+            {"index": 0, "role": "labelText"},
+            {"index": 1, "parent": 0, "role": "staticText", "text": "Query"},
+            {"index": 2, "role": "textField", "name": "Search", "reference": "search"},
+            {"index": 3, "role": "button", "name": "Go", "reference": "go"},
+            {"index": 4, "role": "button", "name": "Cancel", "reference": "cancel"},
+            {"index": 5, "role": "button", "reference": "unnamed"},
         ]
         self.assertEqual(scenarios.reference(nodes, "search"), "search")
         self.assertEqual(scenarios.reference(nodes, "Cancel", button=True), "cancel")
+        # A label beside a control no longer stands in for its name; nor does a form's only button.
+        with self.assertRaises(TaskFailure):
+            scenarios.reference(nodes, "Query")
         with self.assertRaises(TaskFailure):
             scenarios.reference(nodes, "Send", button=True)
 

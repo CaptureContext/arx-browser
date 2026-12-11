@@ -157,52 +157,18 @@ class Agent:
 
 
 def reference(nodes, label, *, button=False):
-    """The reference of the control a person would call `label`; a button's when `button`.
+    """The reference of the control named `label`; a button's when `button`.
 
-    A snapshot names a control only by its explicit name (`aria-label`), not by its `<label>`, and
-    gives a button's own text no name either. So, as a model reading the snapshot must, this pairs
-    a label's text with the control beside it, and takes a form's only button.
+    A snapshot names a control by its `aria-label`, `<label>` or `aria-labelledby`, and a button by
+    its own words (DEV-1061), so the name alone finds it, as a model reading the snapshot would.
     """
     wanted = label.strip().casefold()
-    children = {}
     for node in nodes:
-        children.setdefault(node.get("parent"), []).append(node)
-
-    def words(node):
-        own = node.get("name") or node.get("text") or ""
-        return " ".join([own, *(words(child) for child in children.get(node["index"], []))]).strip()
-
-    def acts(node):
         role = node.get("role", "").casefold()
-        return bool(node.get("reference")) and ("button" in role) == button and "label" not in role
-
-    named = [node for node in nodes if acts(node) and words(node).casefold() == wanted]
-    if named:
-        return named[0]["reference"]
-    if button:
-        buttons = [node for node in nodes if acts(node)]
-        if len(buttons) == 1:
-            return buttons[0]["reference"]
-    else:
-        for label_node in (node for node in nodes if "label" in node.get("role", "").casefold()):
-            if words(label_node).casefold() != wanted:
-                continue
-            # A control inside the label, or else the one beside it.
-            inside = [node for node in nodes if acts(node) and within(node, label_node, nodes)]
-            beside = [node for node in children.get(label_node.get("parent"), []) if acts(node)]
-            if inside or beside:
-                return (inside or beside)[0]["reference"]
-    raise TaskFailure(f"No control for {label!r} on the page")
-
-
-def within(node, ancestor, nodes):
-    by_index = {item["index"]: item for item in nodes}
-    parent = node.get("parent")
-    while parent is not None:
-        if parent == ancestor["index"]:
-            return True
-        parent = by_index.get(parent, {}).get("parent")
-    return False
+        if node.get("reference") and ("button" in role) == button \
+                and (node.get("name") or "").strip().casefold() == wanted:
+            return node["reference"]
+    raise TaskFailure(f"No control named {label!r} on the page")
 
 
 # MARK: - Read an article

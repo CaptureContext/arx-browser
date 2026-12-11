@@ -59,7 +59,9 @@ ArxFormBaselineStatus CaptureKeypressBaselineForArxInspection(
   ArxKeypressBaseline value;
   const auto status = CaptureFormBaselineForArxInspection(target, &value.control);
   if (status != ArxFormBaselineStatus::kAvailable) return status;
-  if (value.control.kind < 1 || value.control.kind > 3 || value.control.readonly || value.control.disabled)
+  // Text kinds: 1 text, 2 search, 3 textarea, 5 email, 6 url, 7 tel; 4 is a select.
+  const uint32_t kind = value.control.kind;
+  if (kind < 1 || kind > 7 || kind == 4 || value.control.readonly || value.control.disabled)
     return ArxFormBaselineStatus::kUnsupported;
   WebNode ancestor = target;
   for (unsigned depth = 0; ancestor; ++depth) {
