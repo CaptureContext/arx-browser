@@ -117,6 +117,11 @@ kind and a domain-separated, length-prefixed SHA-256 payload digest. Receipts an
 logs never retain supplied values. The request's bounded bytes exist only while
 executing or awaiting renderer IPC.
 
+DEV-1060 widens `replaceText` and keypresses to email, url and tel inputs, each
+with its own baseline kind (5, 6, 7) so a type change is stale. Number inputs
+stay refused: Blink sanitizes a partial entry such as `-` to an empty value, so
+neither the replacement nor the per-key baseline can be checked.
+
 Each retained eligible control has a renderer-only fixed SHA-256 baseline of its
 current value/option state, control kind, disabled/readonly state, maximum length
 and text selection metadata. Cached string lengths are checked before scanning

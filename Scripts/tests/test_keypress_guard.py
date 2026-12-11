@@ -265,6 +265,29 @@ int main() {
                     contents = (root / block["relative"]).read_text()
                     self.assertEqual(contents.count(current[block["relative"], block["upstream_anchor"]]), 1)
 
+    def test_helper_from_before_wider_text_kinds_upgrades_without_duplicating(self):
+        # DEV-1060: trees prepared with the fallback continuation but the
+        # text/search/textarea-only kind check.
+        current = {(relative, old): new for relative, old, new in keypress_actions_overlay.patches()}
+        relative, anchor = next(key for key in current if key[1] == "void WebFormControlElement::DispatchFocusEvent() {")
+        narrow = current[relative, anchor].replace(keypress_actions_overlay.KIND_CURRENT, keypress_actions_overlay.KIND_PREVIOUS, 1)
+        self.assertNotEqual(narrow, current[relative, anchor])
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for (path_relative, old), new in current.items():
+                if not (path_relative.endswith("web_form_control_element.cc") or path_relative.endswith("keyboard_event_manager.cc")):
+                    continue
+                path = root / path_relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with path.open("a") as stream:
+                    stream.write((narrow if (path_relative, old) == (relative, anchor) else new) + "\n")
+            for _ in range(2):
+                keypress_actions_overlay.upgrade_previous(root)
+            helper = (root / relative).read_text()
+            self.assertEqual(helper.count(current[relative, anchor]), 1)
+            self.assertEqual(helper.count("ArxKeypressResult PerformKeypressForArxInspection("), 1)
+            self.assertNotIn(keypress_actions_overlay.KIND_PREVIOUS, helper)
+
     def test_overlay_guard_locations_and_no_activation_or_focus_synthesis(self):
         patches = keypress_actions_overlay.patches()
         text = "\n".join(new for _, _, new in patches)

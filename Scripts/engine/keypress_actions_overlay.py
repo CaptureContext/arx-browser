@@ -104,6 +104,14 @@ def patches():
     return result
 
 
+# DEV-1060 widened the text kinds a keypress accepts (email, url and tel);
+# trees prepared before it hold the narrower check.
+KIND_CURRENT = """  // Text kinds: 1 text, 2 search, 3 textarea, 5 email, 6 url, 7 tel; 4 is a select.
+  const uint32_t kind = value.control.kind;
+  if (kind < 1 || kind > 7 || kind == 4 || value.control.readonly || value.control.disabled)"""
+KIND_PREVIOUS = """  if (value.control.kind < 1 || value.control.kind > 3 || value.control.readonly || value.control.disabled)"""
+
+
 def upgrade_previous(source):
     """Replace complete installed blocks before their nested upstream anchors."""
     current_continuation = '''  const bool character_continuation = down == DispatchEventResult::kNotCanceled ||
@@ -113,12 +121,14 @@ def upgrade_previous(source):
     upgrades = {}
     for relative, old, new in patches():
         if old == "void WebFormControlElement::DispatchFocusEvent() {":
-            if new.count(current_continuation) != 1:
+            if new.count(current_continuation) != 1 or new.count(KIND_CURRENT) != 1:
                 raise ValueError("Keypress continuation upgrade contract changed")
-            previous = new.replace(current_continuation, previous_continuation, 1)
+            narrow = new.replace(KIND_CURRENT, KIND_PREVIOUS, 1)
+            # Oldest first: before the fallback continuation, then before DEV-1060.
+            previous = (narrow.replace(current_continuation, previous_continuation, 1), narrow)
             marker = "ArxKeypressResult PerformKeypressForArxInspection("
         elif relative.endswith("keyboard_event_manager.cc") and "SetDefaultHandled" in new:
-            previous = new.replace("      ArxKeypressGuard::MarkFallbackHandled(event);\n", "")
+            previous = (new.replace("      ArxKeypressGuard::MarkFallbackHandled(event);\n", ""),)
             marker = "    if (ArxKeypressGuard::IsGuardedEvent(event)) {"
         else:
             continue
@@ -128,7 +138,7 @@ def upgrade_previous(source):
         contents = path.read_text()
         recognized = 0
         for previous, new, _ in blocks:
-            count = contents.count(previous) + contents.count(new)
+            count = sum(contents.count(version) for version in previous) + contents.count(new)
             if count > 1:
                 raise ValueError(f"Engine overlay anchor changed: {path} (duplicate keypress block)")
             recognized += count
@@ -138,8 +148,9 @@ def upgrade_previous(source):
             raise ValueError(f"Engine overlay anchor changed: {path} (installed keypress block)")
         updated = contents
         for previous, new, _ in blocks:
-            if previous in updated:
-                updated = updated.replace(previous, new, 1)
+            for version in previous:
+                if version in updated:
+                    updated = updated.replace(version, new, 1)
         if updated != contents:
             path.write_text(updated)
 

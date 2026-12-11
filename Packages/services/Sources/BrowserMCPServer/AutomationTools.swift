@@ -314,7 +314,7 @@ public enum AutomationTools {
 			name: "browser_keypress",
 			title: "Press a key on an approved field",
 			description: """
-			Dispatches a guarded key sequence only to an explicit reference for a plain text/search input or textarea \
+			Dispatches a guarded key sequence only to an explicit reference for a plain text, search, email, url or tel input or textarea \
 			that already owned document focus and the exact selection in this connection's latest released browser_inspect snapshot. \
 			Requires read, page-content, page-interaction and management grants plus mutation approval. \
 			key is one allowed Unicode scalar or Backspace, Delete, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, Home, End, Enter; at \
@@ -360,7 +360,7 @@ public enum AutomationTools {
 	private static func formDefinition(_ kind: AutomationFormRequest.Kind) -> Tool {
 		let isText = kind == .replaceText
 		let scope = isText
-		? "Replaces the whole value of a supported text/search input or textarea; this is not typing, paste, IME or autofill."
+		? "Replaces the whole value of a supported text, search, email, url or tel input or textarea; this is not typing, paste, IME or autofill."
 		: "Selects exactly one enabled option by its exact value in a supported single-select control. Duplicate matching values are ambiguous. "
 			+ "For a native multiple select pass values (up to 64 distinct exact option values) instead of value: they become "
 			+ "the whole selection; each must match one option, and enabling a disabled option is refused. An equal selection is unchanged."

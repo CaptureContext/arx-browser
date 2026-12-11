@@ -263,8 +263,9 @@ The staged reference keypress path reuses the form transport with distinct kind4
 The final subsequent ABI number/table order and matching framework acceptance are
 integration gates; this source draft must not be used with the ABI15 artifact.
 
-Keypresses require an already focused supported plain text/search input or
-textarea, exact control value/selection plus actual frame selection, and the
+Keypresses require an already focused supported plain text, search, email, url
+or tel input or textarea, exact control value/selection plus actual frame
+selection, and the
 latest retained reference. They dispatch bounded trusted keyboard events directly
 to that node, bypassing input-manager activation, focus retargeting and embedder
 shortcut handling. Supported keys are one permitted Unicode scalar, Backspace,
