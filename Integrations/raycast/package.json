@@ -2,30 +2,110 @@
   "$schema": "https://www.raycast.com/schemas/extension.json",
   "name": "arx",
   "title": "Arx",
-  "description": "Search Arx's tabs, open pages in a space and start Little Arx.",
+  "description": "Search Arx's tabs, Favorites, spaces, history and downloads, open windows and Little Arx, and copy or close the tab in front.",
   "icon": "icon.png",
   "author": "maximkrouk",
   "categories": [
     "Productivity",
     "Web"
   ],
+  "platforms": [
+    "macOS"
+  ],
+  "license": "MIT",
+  "keywords": [
+    "browser",
+    "tabs",
+    "history",
+    "arc",
+    "arx"
+  ],
   "private": true,
+  "preferences": [
+    {
+      "name": "edition",
+      "title": "Arx",
+      "description": "Which Arx the commands talk to.",
+      "type": "dropdown",
+      "required": false,
+      "default": "dev.capturecontext.arx",
+      "data": [
+        {
+          "title": "Arx",
+          "value": "dev.capturecontext.arx"
+        },
+        {
+          "title": "Arx Preview",
+          "value": "dev.capturecontext.arx.preview"
+        },
+        {
+          "title": "Arx Dev",
+          "value": "dev.capturecontext.arx.dev"
+        }
+      ]
+    }
+  ],
   "commands": [
     {
       "name": "search-tabs",
       "title": "Search Tabs",
+      "subtitle": "Arx",
       "description": "Find an open, pinned or Favorite tab in Arx and show it.",
+      "mode": "view"
+    },
+    {
+      "name": "search-favorites",
+      "title": "Search Favorites and Pinned Tabs",
+      "subtitle": "Arx",
+      "description": "Find a Favorite or a space's pinned tab and show it.",
+      "mode": "view"
+    },
+    {
+      "name": "search-spaces",
+      "title": "Search Spaces",
+      "subtitle": "Arx",
+      "description": "Switch Arx's main window to a space.",
+      "mode": "view"
+    },
+    {
+      "name": "search-history",
+      "title": "Search History",
+      "subtitle": "Arx",
+      "description": "Find a page you visited and open it again in its own profile.",
+      "mode": "view"
+    },
+    {
+      "name": "search-downloads",
+      "title": "Search Downloads",
+      "subtitle": "Arx",
+      "description": "Find a download and open it, show it in Finder or go back to its page.",
       "mode": "view"
     },
     {
       "name": "open-in-space",
       "title": "Open in Space",
+      "subtitle": "Arx",
       "description": "Open a web page in an Arx space.",
       "mode": "view"
     },
     {
+      "name": "new-window",
+      "title": "New Window",
+      "subtitle": "Arx",
+      "description": "Open a new Arx window.",
+      "mode": "no-view"
+    },
+    {
+      "name": "new-private-window",
+      "title": "New Private Window",
+      "subtitle": "Arx",
+      "description": "Open a new private Arx window.",
+      "mode": "no-view"
+    },
+    {
       "name": "new-little-arx",
       "title": "New Little Arx",
+      "subtitle": "Arx",
       "description": "Open a Little Arx window.",
       "mode": "no-view",
       "arguments": [
@@ -36,23 +116,54 @@
           "required": false
         }
       ]
+    },
+    {
+      "name": "open-in-little-arx",
+      "title": "Open URL in Little Arx",
+      "subtitle": "Arx",
+      "description": "Open a page in Little Arx: the one you type, the selected text or the address on the clipboard.",
+      "mode": "no-view",
+      "arguments": [
+        {
+          "name": "url",
+          "placeholder": "Page",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "copy-tab-url",
+      "title": "Copy Current Tab URL",
+      "subtitle": "Arx",
+      "description": "Copy the address of the tab in Arx's front window.",
+      "mode": "no-view"
+    },
+    {
+      "name": "close-tab",
+      "title": "Close Tab",
+      "subtitle": "Arx",
+      "description": "Close the tab in Arx's front window into the Tab Archive. Pinned tabs and Favorites stay.",
+      "mode": "no-view"
     }
   ],
   "dependencies": {
-    "@raycast/api": "^1.83.0",
-    "@raycast/utils": "^1.17.0"
+    "@raycast/api": "^2.9.0",
+    "@raycast/utils": "^2.3.3"
   },
   "devDependencies": {
-    "@raycast/eslint-config": "^1.0.11",
-    "@types/node": "20.8.10",
-    "@types/react": "18.3.3",
-    "eslint": "^8.57.0",
-    "prettier": "^3.3.3",
-    "typescript": "^5.4.5"
+    "@raycast/eslint-config": "^2.2.0",
+    "@types/node": "^22.10.0",
+    "@types/react": "19.3.0",
+    "eslint": "^9.20.0",
+    "prettier": "^3.4.0",
+    "typescript": "^5.7.0"
   },
   "scripts": {
     "build": "ray build",
     "dev": "ray develop",
-    "lint": "ray lint"
+    "fix-lint": "ray lint --fix",
+    "lint": "ray lint",
+    "typecheck": "tsc --noEmit"
   }
 }

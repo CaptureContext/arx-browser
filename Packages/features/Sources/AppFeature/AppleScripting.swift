@@ -14,17 +14,21 @@ import _ComposableArchitecture
 internal enum AppleScriptBridge {
 	fileprivate static weak var store: StoreOf<AppFeature>?
 	private static var currentURL: @MainActor (BrowserCore.Tab.ID) -> URL? = { _ in nil }
+	private static var downloadQueue: @MainActor () -> DownloadQueue = { .init() }
 	private static var engine: BrowserEngineClient?
 
 	/// `currentURL` is a loaded tab's live address, which can be newer than the one it saves.
-	/// `engine` runs `execute`'s JavaScript.
+	/// `engine` runs `execute`'s JavaScript. `downloads` is the downloads client's live list
+	/// (DEV-1514), which the store only mirrors while a downloads panel is open.
 	internal static func connect(
 		_ store: StoreOf<AppFeature>,
 		engine: BrowserEngineClient,
+		downloads: @escaping @MainActor () -> DownloadQueue,
 		currentURL: @escaping @MainActor (BrowserCore.Tab.ID) -> URL?
 	) {
 		self.store = store
 		self.engine = engine
+		self.downloadQueue = downloads
 		self.currentURL = currentURL
 	}
 
@@ -150,8 +154,59 @@ internal enum AppleScriptBridge {
 		)
 	}
 
+	/// Every profile's history (DEV-1514), newest visit first. Only the workspace's profiles:
+	/// private windows keep no history, and their profiles are never in the workspace.
+	internal static func historyItems(of state: AppFeature.State) -> [ScriptSnapshot.HistoryItem] {
+		let profiles = state.workspace.profiles
+		return profiles
+			.flatMap { profile -> [ScriptSnapshot.HistoryItem] in
+				(state.history.snapshots[profile.id]?.entries ?? []).map { entry in
+					.init(
+						id: entry.id.uuidString,
+						title: entry.title,
+						address: entry.url.absoluteString,
+						profileID: profile.id.rawValue.uuidString,
+						profileName: profile.name,
+						lastVisited: entry.lastVisited,
+						visitCount: entry.visitCount
+					)
+				}
+			}
+			.sorted { $0.lastVisited > $1.lastVisited }
+	}
+
+	/// The downloads list (DEV-1514), newest first. Private windows' transfers are a separate
+	/// collection and never listed, nor a profile the workspace no longer has.
+	internal static func downloads(
+		in queue: DownloadQueue,
+		of organization: BrowserOrganization
+	) -> [ScriptSnapshot.Download] {
+		queue.downloads
+			.filter { !$0.isPrivate && organization.profiles[id: $0.id.profileID] != nil }
+			.sorted { $0.startedAt > $1.startedAt }
+			.map { download in
+				.init(
+					id: "\(download.id.profileID.rawValue.uuidString):\(download.id.guid)",
+					name: download.filename,
+					address: download.url?.absoluteString ?? "",
+					file: download.target?.path ?? "",
+					profileName: organization.profiles[id: download.id.profileID]?.name ?? download.profileName,
+					status: ScriptSnapshot.Download.status(of: download),
+					startedAt: download.startedAt
+				)
+			}
+	}
+
 	fileprivate static var current: ScriptSnapshot? {
 		store.map { snapshot(of: $0.state, currentURL: currentURL) }
+	}
+
+	fileprivate static var currentHistory: [ScriptSnapshot.HistoryItem] {
+		store.map { historyItems(of: $0.state) } ?? []
+	}
+
+	fileprivate static var currentDownloads: [ScriptSnapshot.Download] {
+		store.map { downloads(in: downloadQueue(), of: $0.state.workspace) } ?? []
 	}
 
 	fileprivate static func send(_ action: AppFeature.Action) -> Bool {
@@ -198,6 +253,38 @@ internal struct ScriptSnapshot: Equatable {
 		internal let profileName: String
 		internal let isPinned: Bool
 		internal let isActive: Bool
+	}
+
+	/// A page in a profile's history (DEV-1514).
+	internal struct HistoryItem: Equatable {
+		internal let id: String
+		internal let title: String
+		internal let address: String
+		internal let profileID: String
+		internal let profileName: String
+		internal let lastVisited: Date
+		internal let visitCount: Int
+	}
+
+	/// A download in the downloads list (DEV-1514).
+	internal struct Download: Equatable {
+		internal let id: String
+		internal let name: String
+		internal let address: String
+		internal let file: String
+		internal let profileName: String
+		internal let status: String
+		internal let startedAt: Date
+
+		internal static func status(of download: BrowserDownload) -> String {
+			if download.isMissing { return "missing" }
+			switch download.status {
+			case .inProgress: return download.isPaused ? "paused" : "in progress"
+			case .complete: return "complete"
+			case .cancelled: return "cancelled"
+			case .interrupted: return "interrupted"
+			}
+		}
 	}
 
 	internal let windows: [Window]
@@ -395,6 +482,84 @@ internal final class ArxScriptTab: NSObject, @unchecked Sendable {
 	}
 }
 
+@objc(ArxScriptHistoryItem)
+internal final class ArxScriptHistoryItem: NSObject, @unchecked Sendable {
+	// Immutable once made; scripts read them on the main thread.
+	@objc
+	internal let uniqueID: String
+
+	@objc
+	internal let title: String
+
+	@objc
+	internal let address: String
+
+	@objc
+	internal let profileID: String
+
+	@objc
+	internal let profileName: String
+
+	@objc
+	internal let lastVisited: Date
+
+	@objc
+	internal let visitCount: Int
+
+	fileprivate init(_ item: ScriptSnapshot.HistoryItem) {
+		self.uniqueID = item.id
+		self.title = item.title
+		self.address = item.address
+		self.profileID = item.profileID
+		self.profileName = item.profileName
+		self.lastVisited = item.lastVisited
+		self.visitCount = item.visitCount
+	}
+
+	internal override var objectSpecifier: NSScriptObjectSpecifier? {
+		specifier(key: "arxScriptHistoryItems", id: uniqueID)
+	}
+}
+
+@objc(ArxScriptDownload)
+internal final class ArxScriptDownload: NSObject, @unchecked Sendable {
+	// Immutable once made; scripts read them on the main thread.
+	@objc
+	internal let uniqueID: String
+
+	@objc
+	internal let name: String
+
+	@objc
+	internal let address: String
+
+	@objc
+	internal let file: String
+
+	@objc
+	internal let profileName: String
+
+	@objc
+	internal let status: String
+
+	@objc
+	internal let startedAt: Date
+
+	fileprivate init(_ download: ScriptSnapshot.Download) {
+		self.uniqueID = download.id
+		self.name = download.name
+		self.address = download.address
+		self.file = download.file
+		self.profileName = download.profileName
+		self.status = download.status
+		self.startedAt = download.startedAt
+	}
+
+	internal override var objectSpecifier: NSScriptObjectSpecifier? {
+		specifier(key: "arxScriptDownloads", id: uniqueID)
+	}
+}
+
 /// What a script asks of one tab.
 public enum ScriptTabAction: Equatable, Sendable {
 	case show
@@ -443,6 +608,25 @@ internal final class ArxSwitchSpaceScriptCommand: NSScriptCommand {
 	}
 }
 
+/// `new window` (DEV-1514): the same actions as File › New Window and New Private Window.
+@objc(ArxNewWindowScriptCommand)
+internal final class ArxNewWindowScriptCommand: NSScriptCommand {
+	internal override func performDefaultImplementation() -> Any? {
+		let isPrivate = (evaluatedArguments?["private"] as? Bool) == true
+		if !MainActor.assumeIsolated({ AppleScriptBridge.send(AppleScriptBridge.newWindowAction(isPrivate: isPrivate)) }) {
+			scriptErrorNumber = errAEEventFailed
+			scriptErrorString = "Arx isn't open in a window."
+		}
+		return nil
+	}
+}
+
+extension AppleScriptBridge {
+	internal static func newWindowAction(isPrivate: Bool) -> AppFeature.Action {
+		isPrivate ? .privateWindows(.ui(.newPrivateWindow)) : .ui(.newWindow)
+	}
+}
+
 /// The application's elements, for Cocoa Scripting's key-value lookups (`Arx.sdef`).
 extension NSApplication {
 	@objc
@@ -463,6 +647,16 @@ extension NSApplication {
 	@objc
 	internal var arxScriptTabs: [ArxScriptTab] {
 		(AppleScriptBridge.current?.tabs ?? []).map(ArxScriptTab.init)
+	}
+
+	@objc
+	internal var arxScriptHistoryItems: [ArxScriptHistoryItem] {
+		AppleScriptBridge.currentHistory.map(ArxScriptHistoryItem.init)
+	}
+
+	@objc
+	internal var arxScriptDownloads: [ArxScriptDownload] {
+		AppleScriptBridge.currentDownloads.map(ArxScriptDownload.init)
 	}
 }
 
