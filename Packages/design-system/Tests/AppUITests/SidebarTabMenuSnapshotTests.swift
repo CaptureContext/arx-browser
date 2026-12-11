@@ -74,6 +74,7 @@ internal struct SidebarTabMenuSnapshotTests {
 		case .badges: return String.localized(.appUI.unreadBadges.tabMenu) + "  ▸"
 		case .keepSiteLoaded: return String.localized(.appUI.sidebar.keepSiteLoaded)
 		case .keepAgentTab: return String.localized(.appUI.automation.keepTab)
+		case .runAutomation: return String.localized(.appUI.aiAutomations.renameWithAssistant)
 		case .addSplit: return BrowserCommand.newSplit.title
 		case .duplicate:
 			return kind == .tab || kind == .pinned

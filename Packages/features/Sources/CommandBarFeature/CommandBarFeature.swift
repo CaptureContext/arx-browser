@@ -39,6 +39,10 @@ public struct CommandBarFeature {
 		/// An installed extension's popup, opened with no tab (DEV-1371): the extension's ID and
 		/// the profile it's installed in. The host opens it if the window still lists that profile.
 		case openExtensionPopup(extensionID: String, profileID: Profile.ID)
+
+		/// An AI command (DEV-1512): the host opens the chat with the page the window shows
+		/// attached and sends the command's prompt.
+		case runAICommand(AICommandReference)
 	}
 
 	public enum Mode: Equatable, Sendable {
@@ -1579,7 +1583,7 @@ extension CommandBarFeature.Entry {
 		case .selectTab:
 			return presentation.siteIcon?.pageURL.absoluteString
 		case .command, .disabledCommand, .newFolder, .toggleSidebar, .undo, .openSettings, .selectSpace, .revealFolder,
-			.openExtensionPopup:
+			.openExtensionPopup, .runAICommand:
 			return presentation.title
 		case .useShortcut, .openInNewTab, .openInPeek, .openInLittleArx, .copyURL, .copyText:
 			return nil
@@ -1607,7 +1611,8 @@ extension CommandBarFeature.Entry {
 	/// first (DEV-1015).
 	internal var isCommandOrSetting: Bool {
 		switch intent {
-		case .command, .disabledCommand, .newFolder, .toggleSidebar, .undo, .openSettings, .openExtensionPopup: true
+		case .command, .disabledCommand, .newFolder, .toggleSidebar, .undo, .openSettings, .openExtensionPopup,
+			.runAICommand: true
 		default: false
 		}
 	}

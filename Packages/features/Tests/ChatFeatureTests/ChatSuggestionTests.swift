@@ -143,3 +143,32 @@ internal struct ChatSuggestionTests {
 		#expect(store.state[surface: surfaceID].attachments.isEmpty)
 	}
 }
+
+/// DEV-1512: the person's AI commands follow Arx's suggestions in a new chat.
+@MainActor
+internal struct ChatCommandSuggestionTests {
+	private let tab: AgentContextAttachment.Tab = .init(title: "Release notes", url: "https://docs.example/notes")
+
+	@Test
+	internal func customCommandsFollowTheBuiltInOnes() throws {
+		let command = AICommand(id: UUID(), name: "Checklist", prompt: "Make {page} at {url} a checklist", symbol: "checklist")
+		let suggestions = ChatSuggestion.suggestions(for: tab, commands: [command])
+
+		expectNoDifference(suggestions.count, 4)
+		let custom = try #require(suggestions.last)
+		expectNoDifference(custom.kind, .custom(command))
+		expectNoDifference(custom.prompt, "Make Release notes at https://docs.example/notes a checklist")
+		expectNoDifference(custom.title, "Checklist")
+		expectNoDifference(custom.symbol, "checklist")
+	}
+
+	@Test
+	internal func aCustomCommandRetargetsToAnotherPage() throws {
+		let command = AICommand(id: UUID(), name: "Ask", prompt: "About {url}")
+		let suggestion = try #require(ChatSuggestion.make(.custom(command), for: tab))
+		let other: AgentContextAttachment.Tab = .init(title: "Other", url: "https://other.example/")
+
+		expectNoDifference(suggestion.retargeted(to: other)?.prompt, "About https://other.example/")
+		#expect(suggestion.retargeted(to: .init(title: "New Tab", url: "arx://newtab")) == nil)
+	}
+}

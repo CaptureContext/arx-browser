@@ -104,6 +104,7 @@ let package = Package(
 				.services("AgentClient"),
 				.services("ClaudeAgentClient"),
 				.services("CodexAgentClient"),
+				.services("BrowserWorkspaceClient"),
 				.core("BrowserCore"),
 				.appUI,
 				.composableArchitecture,

@@ -531,6 +531,13 @@ public struct MainFeature {
 			/// Text + Tab in the command bar, for a new chat in the profile.
 			case startChat(String, Profile.ID)
 
+			/// An AI command from the command bar (DEV-1512): the app sends it to the chat the
+			/// window shows, with the window's page attached.
+			case runAICommand(AICommandReference, Profile.ID)
+
+			/// An automation from a tab's menu (DEV-1513).
+			case runAutomation(BrowserCore.Tab.ID, automationID: UUID)
+
 			/// Pin Chat to This Tab or Open Chat in Tab, from the command bar or a menu (DEV-761).
 			/// The app knows which chat the window shows.
 			case chatPlacement(ChatPlacementRequest)
@@ -745,6 +752,12 @@ public struct MainFeature {
 			Pullback(\.sidebar.ui.sidebar.keepAgentTab) { _, id in
 				guard case let .tab(rawValue) = id else { return .none }
 				return .send(.delegate(.keepAgentTab(.init(rawValue: rawValue))))
+			}
+
+			// An automation from the tab's menu (DEV-1513). Private windows run none.
+			Pullback(\.sidebar.ui.sidebar.runAutomation) { state, value in
+				guard !state.isPrivate, case let (.tab(rawValue), automationID) = value else { return .none }
+				return .send(.delegate(.runAutomation(.init(rawValue: rawValue), automationID: automationID)))
 			}
 
 			// Always Keep This Site Loaded (DEV-932): the tab's profile adds its site, or drops every
@@ -1028,7 +1041,8 @@ public struct MainFeature {
 				default:
 					// Settings rows answer typed text, with each toggle's state as it is now (DEV-1015), and
 					// so do the space profile's extensions whose popup opens with no tab (DEV-1371).
-					state.commandCandidates + MainActor.assumeIsolated { [settingsRows, extensionRows, profile = state.extensionPopupProfileID] in
+					state.commandCandidates + state.aiCommandCandidates + MainActor.assumeIsolated {
+						[settingsRows, extensionRows, profile = state.extensionPopupProfileID] in
 						settingsRows.entries() + (profile.map(extensionRows.entries) ?? [])
 					}
 				}
@@ -1353,6 +1367,12 @@ public struct MainFeature {
 
 				case let .openSettings(id):
 					return .merge(.send(.delegate(.openSettingsRow(id))), closeEmptyPane)
+
+				case let .runAICommand(reference):
+					// Private windows have no chat, and list no AI commands.
+					guard !state.isPrivate else { return closeEmptyPane }
+					state.isChatOpen = true
+					return .merge(closeEmptyPane, .send(.delegate(.runAICommand(reference, state.sidebar.space.profileID))))
 
 				case let .openExtensionPopup(extensionID, profileID):
 					// Profiles are sandboxes: only the window's own space profile, never a private one.
@@ -1859,6 +1879,19 @@ extension MainFeature.State {
 			)
 		}
 		return entries
+	}
+
+	/// The AI commands the command bar lists (DEV-1512): over a web page in a window with chat,
+	/// Arx's and the person's. A private window, or a page off the web, lists none.
+	public var aiCommandCandidates: [CommandBarFeature.Entry] {
+		guard !isPrivate, let tab = focusedPageTab else { return [] }
+
+		let url: URL = viewer.panes.first { $0.item.tab?.id == tab.id }?.item.navigation.url ?? tab.restoration.url
+		guard ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return [] }
+
+		@SharedReader(.aiCommands)
+		var commands
+		return CommandBarFeature.Entry.aiCommands(commands)
 	}
 
 	/// The tab the person is looking at in this window: the focused pane's, or the selected one

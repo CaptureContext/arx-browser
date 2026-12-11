@@ -69,6 +69,10 @@ public struct SettingsFeature {
 		/// search. The shortcuts themselves are `searchShortcuts`, and the bangs `bangs`.
 		public var searchShortcutsPage: SettingsSearchShortcuts.State
 
+		/// Settings › Assistant › AI Commands: the person's commands and the automations
+		/// (DEV-1512, DEV-1513).
+		public var aiCommandsPage: SettingsAICommands.State
+
 		/// Profiles and spaces: the editor sheet, and the change on its way to AppFeature.
 		public var organization: SettingsOrganization.State
 
@@ -197,6 +201,7 @@ public struct SettingsFeature {
 			self.advanced = .init()
 			self.profileData = .init()
 			self.searchShortcutsPage = .init(error: error, draft: draft, editingKeyword: editingKeyword, bangQuery: bangQuery)
+			self.aiCommandsPage = .init()
 			self.profileRetirements = []
 			self.privacy = .init()
 			self.developer = .init()
@@ -238,6 +243,7 @@ public struct SettingsFeature {
 		case appearance(SettingsAppearance.Action)
 		case arx(SettingsArx.Action)
 		case searchShortcutsPage(SettingsSearchShortcuts.Action)
+		case aiCommandsPage(SettingsAICommands.Action)
 		case organization(SettingsOrganization.Action)
 		case shortcuts(SettingsShortcuts.Action)
 		case generalPane(SettingsGeneral.Action)
@@ -546,6 +552,10 @@ public struct SettingsFeature {
 		Scope(state: \.searchShortcutsPage, action: \.searchShortcutsPage) {
 			SettingsSearchShortcuts().cached()
 		}
+
+		Scope(state: \.aiCommandsPage, action: \.aiCommandsPage) {
+			SettingsAICommands().cached()
+		}
 	}
 }
 
@@ -555,7 +565,7 @@ extension SettingsFeature.Action {
 	public var isUI: Bool {
 		switch self {
 		case .ui, .privacy(.ui), .developer(.ui), .updates(.ui), .appearance(.ui), .arx(.ui),
-			.searchShortcutsPage(.ui), .organization(.ui), .shortcuts(.ui), .generalPane(.ui), .links(.ui),
+			.searchShortcutsPage(.ui), .aiCommandsPage(.ui), .organization(.ui), .shortcuts(.ui), .generalPane(.ui), .links(.ui),
 			.advanced(.ui), .profileData(.ui):
 			true
 

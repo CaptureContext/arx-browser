@@ -571,7 +571,7 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 		// A tab's sound belongs to the tab wherever it is, so it never switches the space (DEV-800),
 		// nor does choosing its unread badges (DEV-1258) or keeping its site loaded (DEV-932).
 		if action.is(\.setMuted) || action.is(\.setVolume) || action.is(\.setTabUnreadBadges)
-			|| action.is(\.setSiteKeptLoaded) || action.is(\.keepAgentTab)
+			|| action.is(\.setSiteKeptLoaded) || action.is(\.keepAgentTab) || action.is(\.runAutomation)
 
 			// Nor does a tab's icon, which a Favorite on another space's page can change (DEV-1251).
 			|| action.is(\.changeIcon) || action.is(\.dismissIconPicker) || action.is(\.setIcon)

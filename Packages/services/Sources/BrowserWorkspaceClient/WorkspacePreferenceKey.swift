@@ -273,3 +273,18 @@ extension SharedKey where Self == WorkspacePreferenceKey<TranslationPreferences>
 		.workspacePreference(\.translation)
 	}
 }
+
+extension SharedKey where Self == WorkspacePreferenceKey<[AICommand]>.Default {
+	/// The person's AI commands (DEV-1512). Validated: write it only from a reducer.
+	public static var aiCommands: Self {
+		.workspacePreference(\.aiCommands)
+	}
+}
+
+extension SharedKey where Self == WorkspacePreferenceKey<AIAutomationPreferences>.Default {
+	/// AI automations and the switch for all of them (DEV-1513). Validated: write it only from a
+	/// reducer.
+	public static var aiAutomations: Self {
+		.workspacePreference(\.aiAutomations)
+	}
+}

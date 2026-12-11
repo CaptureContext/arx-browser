@@ -54,6 +54,9 @@ public struct SidebarRow: View {
 	@Environment(\.highlightsLocalTabs)
 	private var highlightsLocalTabs
 
+	@Environment(\.sidebarTabAutomations)
+	private var tabAutomations
+
 	@Environment(\.sidebarSelectsOnFirstClick)
 	private var selectsOnFirstClick
 
@@ -174,7 +177,7 @@ public struct SidebarRow: View {
 	private func tabMenu(_ id: UUID) -> some View {
 		let groups = SidebarTabMenu.groups(
 			for: item.isPinned ? .pinned : .tab,
-			traits: .init(item)
+			traits: .init(item, automations: tabAutomations)
 		)
 		ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
 			if index > 0 { Divider() }
@@ -206,6 +209,10 @@ public struct SidebarRow: View {
 
 		case .rename:
 			Button(String.localized(.appUI.common.rename), action: beginRename)
+				.disabled(!item.interactions.contains(.rename))
+
+		case .runAutomation:
+			SidebarTabAutomationsMenu(automations: tabAutomations) { onAction(.runAutomation(item.id, $0)) }
 				.disabled(!item.interactions.contains(.rename))
 
 		case .updateSavedURL:
@@ -415,7 +422,7 @@ public struct SidebarRow: View {
 				.disabled(!canClose)
 
 		// One tab's own items; a selection's menu doesn't list them.
-		case .peek, .changeIcon, .rename, .updateSavedURL, .mute, .volume, .pictureInPicture, .badges,
+		case .peek, .changeIcon, .rename, .runAutomation, .updateSavedURL, .mute, .volume, .pictureInPicture, .badges,
 			.keepSiteLoaded, .keepAgentTab, .addSplit, .closeBelow, .removeFavorite, .addToFavorites:
 			EmptyView()
 		}

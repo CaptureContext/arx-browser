@@ -317,7 +317,7 @@ extension CommandBarFeature.State {
 			title = entry.presentation.actionTitle
 			symbol = "gear"
 
-		case .openExtensionPopup:
+		case .openExtensionPopup, .runAICommand:
 			title = entry.presentation.actionTitle
 			symbol = entry.presentation.symbol
 		}

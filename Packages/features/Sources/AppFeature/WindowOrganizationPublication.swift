@@ -1,3 +1,5 @@
+import BrowserCore
+import BrowserWorkspaceClient
 import Foundation
 import MainFeature
 import _ComposableArchitecture
@@ -25,6 +27,14 @@ extension AppFeature.State {
 		// moved to another profile gives its tabs new IDs; they stay in their windows.
 		remapOpenTabOwners(from: workspace, to: organization)
 		claimOpenedTabs(from: originID, previous: workspace, current: organization)
+
+		// Tabs the person pinned, for the automations that run then (DEV-1513). Only looked for
+		// while one would run.
+		@SharedReader(.aiAutomations)
+		var automations
+		let pinned: [BrowserCore.Tab.ID] = automations.active(for: .tabPinned).isEmpty
+			? []
+			: organization.tabsPinned(since: workspace)
 		workspace = organization
 		unsavedOrganization = organization
 		let recipients = ([main.id] + windows.filter { !$0.isPrivate }.map(\.id))
@@ -42,6 +52,7 @@ extension AppFeature.State {
 			))
 		}
 
+		if !pinned.isEmpty { effects.append(.send(.aiAutomation(.tabsPinned(pinned)))) }
 		return .merge(effects + [.send(.delegate(.save(organization)))])
 	}
 }

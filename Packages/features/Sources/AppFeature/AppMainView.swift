@@ -76,6 +76,7 @@ internal struct AppMainView: View {
 			.environment(\.browserAccentIsEnabled, ChromeAccent.isEnabled())
 			.environment(\.reorderHapticsEnabled, store.settings.general.hapticsEnabled)
 			.environment(\.highlightsLocalTabs, store.settings.general.localTabHighlightEnabled)
+			.environment(\.sidebarTabAutomations, SidebarTabAutomation.menu(store.settings.aiCommandsPage.automations))
 			.environment(\.sidebarEdge, store.settings.general.sidebarPosition == .right ? .trailing : .leading)
 			.environment(\.spaceTransitionStyle, store.settings.general.spaceTransition)
 			.modifier(ShowsFullURLEnvironment(store: store.scope(state: \.main, action: \.main)))
