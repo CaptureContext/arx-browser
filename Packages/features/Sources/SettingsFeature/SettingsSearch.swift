@@ -347,6 +347,9 @@ public enum SettingsAnchor: String, CaseIterable, Hashable, Sendable {
 	case webKitPages
 	case protectedMedia
 	case widevineAnswer
+
+	/// Protected video's player (DEV-1519), behind `ARX_WIDEVINE`.
+	case protectedVideo
 	case memoryTabUnloading
 	case memoryPressureGrace
 	case memoryPinnedTabs
@@ -361,6 +364,7 @@ extension SettingsAnchor {
 		var hidden: Set<Self> = []
 		if !PageTranslationFeatureFlag.isEnabled() { hidden.insert(.translation) }
 		if !LittleArxAutoArchiveFeatureFlag.isEnabled() { hidden.insert(.littleArxArchive) }
+		if !FeatureFlag.widevine.isOn() { hidden.insert(.protectedVideo) }
 		if !SettingsCategory.sync.isListed { hidden.insert(.iCloudSync) }
 		return hidden
 	}

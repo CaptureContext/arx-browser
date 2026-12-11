@@ -1,5 +1,5 @@
 {
-  "chromium": "158.0.8127.107",
+  "chromium": "159.0.8154.58",
   "source": "Pinned Chromium source prepared from engine.lock.json by Helium",
   "files": [
     {
@@ -23,6 +23,6 @@
       "sha256": "368cca1106be99d39ecd32a38d8305585d802a475effb66380b91ffc9bcf709b"
     }
   ],
-  "helium_macos_revision": "a1d6125a62fedcf7570d812e2971c43b6b709f2a",
-  "helium_revision": "9182fe6c33ea1a8d6cd6e2ee698579e626889ddc"
+  "helium_macos_revision": "ff17952636a4793b42732fd81344867dd912bc52",
+  "helium_revision": "42bc6558925c5c9a07b01437bbdd6c7e577680b2"
 }

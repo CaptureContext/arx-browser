@@ -50,17 +50,15 @@ def patches():
            HELPER + "bool IsPageCapturingDisplay(const PageNode* page_node) {")
     yield (POLICY, "  const bool is_periodic_unfreezing_active = IsPeriodicUnfreezingActive();\n",
            "  const bool is_periodic_unfreezing_active = IsPeriodicUnfreezingActive();\n" + LIVE_CONNECTION)
+    # Chromium 159 merged the memory-pressure branch into the infinite tabs one: a single
+    # `infinite_tab_freezing_status_` check covers freezing with or without memory pressure.
     yield (POLICY,
            "             !is_in_periodic_unfreeze &&\n"
-           "             base::FeatureList::IsEnabled(features::kInfiniteTabsFreezing)) {",
+           "             infinite_tab_freezing_status_ !=\n"
+           "                 InfiniteTabFreezingStatus::kInactive) {",
            "             !is_in_periodic_unfreeze &&\n"
-           "             base::FeatureList::IsEnabled(features::kInfiniteTabsFreezing) &&\n"
-           "             !holds_live_connection()) {")
-    yield (POLICY,
-           "             base::FeatureList::IsEnabled(\n"
-           "                 features::kInfiniteTabsFreezingOnMemoryPressure)) {",
-           "             base::FeatureList::IsEnabled(\n"
-           "                 features::kInfiniteTabsFreezingOnMemoryPressure) &&\n"
+           "             infinite_tab_freezing_status_ !=\n"
+           "                 InfiniteTabFreezingStatus::kInactive &&\n"
            "             !holds_live_connection()) {")
 
 

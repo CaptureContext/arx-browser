@@ -105,7 +105,16 @@ extension SettingsView {
 				in: .advanced,
 				destination: .row(.advanced, .browserData)
 			),
-		]
+		] + (FeatureFlag.widevine.isOn() ? [
+			.init(
+				String.localized(.appUI.settings.protectedVideo),
+				keywords: [String.localized(.appUI.settings.protectedVideoExplanation)]
+					+ SettingsSearchEntry.keywords(String.localized(.appUI.settingsSearch.keywords.protectedVideo)),
+				in: .advanced,
+				trail: [String.localized(.appUI.settings.section.webKit)],
+				destination: .row(.advanced, .protectedVideo)
+			),
+		] : [])
 	}
 
 	internal var advancedPane: some View {

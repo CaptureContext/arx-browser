@@ -156,6 +156,7 @@ extension FeatureFlag {
 		case .pageLiveResize: String.localized(.appUI.featureFlags.pageLiveResize)
 		case .pageSwapHold: String.localized(.appUI.featureFlags.pageSwapHold)
 		case .transparentPages: String.localized(.appUI.featureFlags.transparentPages)
+		case .widevine: String.localized(.appUI.featureFlags.widevine)
 		}
 	}
 
@@ -219,6 +220,7 @@ extension FeatureFlag {
 		case .pageLiveResize: String.localized(.appUI.featureFlags.pageLiveResizeDetail)
 		case .pageSwapHold: String.localized(.appUI.featureFlags.pageSwapHoldDetail)
 		case .transparentPages: String.localized(.appUI.featureFlags.transparentPagesDetail)
+		case .widevine: String.localized(.appUI.featureFlags.widevineDetail)
 		}
 	}
 
@@ -236,7 +238,7 @@ extension FeatureFlag {
 			.independentWindows, .fairPlayInChromium, .sidebarRowPolish, .inlineButtons, .copySubmenu,
 			.settingsScrollRestore, .settingsToolbarAdd, .pagePictureInPictureAddress, .recentTabSwitcher, .returnToPreviousTab, .pinResetShake, .shiftHoverPreview, .newTabsAtTop, .sidebarRowAnimations, .pagePictureInPictureSpaces, .schemeAddresses, .windowUndo, .browserLinks,
 			.captureBeyondViewport, .extensionUpdateReview, .onboardingICloud, .customizableHomepage, .webKitSwipe, .translucentChrome, .feedbackForm,
-			.peekLoadingBlur, .peekPinchExpand, .peekPinchDismiss, .pageLiveResize, .pageSwapHold, .transparentPages: nil
+			.peekLoadingBlur, .peekPinchExpand, .peekPinchDismiss, .pageLiveResize, .pageSwapHold, .transparentPages, .widevine: nil
 		}
 	}
 

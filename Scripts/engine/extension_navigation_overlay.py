@@ -54,10 +54,13 @@ def command_patches():
 }
 
 void ExtensionKeybindingRegistry::CommandExecuted('''
-    yield source, '''  if (tab_list_interface_) {
+    # Chromium 159 moved the active tab lookup out of the dispatch: `web_contents` starts null
+    # and the TabListInterface fills it. The embedder's contents replaces the whole lookup.
+    yield source, '''  content::WebContents* web_contents = nullptr;
+  if (tab_list_interface_) {
     auto* active_tab = tab_list_interface_->GetActiveTab();
-    content::WebContents* web_contents =
-        active_tab ? active_tab->GetContents() : nullptr;''', '''  if (content::WebContents* web_contents = GetCommandWebContents()) {'''
+    web_contents = active_tab ? active_tab->GetContents() : nullptr;
+  }''', '''  content::WebContents* web_contents = GetCommandWebContents();'''
 
 
 # Keep the two upstream seams in one fingerprinted next-batch overlay.

@@ -37,7 +37,7 @@ void FreezingPolicy::OnTakenFromGraph(Graph* graph) {
 void FreezingPolicy::OnIsAudibleChanged(const PageNode* page_node) {
 """,
     "freezing/freezing_policy_unittest.cc": """// A page with no `CannotFreezeReason` that is alone in its browsing instance is
-TEST_F(FreezingPolicyInfiniteTabsTest, ManyVisibleTabs) {
+TEST_F(InfiniteTabsFreezingTest, ManyVisibleTabs) {
 """,
 }
 

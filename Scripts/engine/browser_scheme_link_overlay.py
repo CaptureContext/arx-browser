@@ -39,17 +39,20 @@ HELPER_INCLUDE = '#include "third_party/blink/renderer/core/loader/arx_browser_s
 
 
 def patches():
-    yield MOJOM_BUILD, 'mojom("mojom_platform") {\n  generate_blink = true\n  generate_java = true\n  sources = [\n', (
-        'mojom("mojom_platform") {\n  generate_blink = true\n  generate_java = true\n  sources = [\n'
+    # Chromium 159 dropped `generate_java` from mojom_platform.
+    yield MOJOM_BUILD, 'mojom("mojom_platform") {\n  generate_blink = true\n  sources = [\n', (
+        'mojom("mojom_platform") {\n  generate_blink = true\n  sources = [\n'
         '    # Arx (DEV-1193): a page\'s refused chrome:// link.\n'
         '    "arx/browser_scheme_link.mojom",\n')
 
     # A link, location change or form in the frame.
     yield FRAME_LOADER, '#include "third_party/blink/renderer/core/loader/frame_loader.h"\n', (
         '#include "third_party/blink/renderer/core/loader/frame_loader.h"\n' + HELPER_INCLUDE)
-    yield FRAME_LOADER, ("  if (!request.CanDisplay(url)) {\n"
+    # Chromium 159 lets a document's own fragment navigation through; the refusal that
+    # remains is the one reported.
+    yield FRAME_LOADER, ("        request.GetOriginWindow() == frame_->DomWindow())) {\n"
                          "    request.GetOriginWindow()->AddConsoleMessage(\n"), (
-        "  if (!request.CanDisplay(url)) {\n"
+        "        request.GetOriginWindow() == frame_->DomWindow())) {\n"
         "    // Arx (DEV-1193): the app may open its place for a chrome:// link.\n"
         "    ArxReportRefusedBrowserLink(request.GetOriginWindow()->GetFrame(), url);\n"
         "    request.GetOriginWindow()->AddConsoleMessage(\n")

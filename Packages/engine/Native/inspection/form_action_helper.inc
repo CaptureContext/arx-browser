@@ -6,7 +6,7 @@ constexpr unsigned kArxMaximumOptionVisits = 1024;
 
 class ArxFormDigest final {
  public:
-  ArxFormDigest() : digest_(kHashAlgorithmSha256) {
+  ArxFormDigest() : digest_(HashAlgorithm::kSha256) {
     StringPart(String("Arx.FormBaseline.v1"), 64);
   }
   bool Number(uint64_t value) {
@@ -119,11 +119,18 @@ ArxFormBaselineStatus CaptureFormBaselineForArxInspection(
   TextControlElement* text = nullptr;
   HTMLSelectElement* select = nullptr;
   if (const auto* input = DynamicTo<HTMLInputElement>(control)) {
-    const auto type = input->FormControlType();
-    if (type != mojom::blink::FormControlType::kInputText &&
-        type != mojom::blink::FormControlType::kInputSearch)
-      return ArxFormBaselineStatus::kUnsupported;
-    state.kind = type == mojom::blink::FormControlType::kInputText ? 1 : 2;
+    // Single-line text fields whose value is the typed text (DEV-1060).
+    // Each type keeps its own kind so a type swap invalidates the baseline.
+    // Number stays out: Blink sanitizes a partial entry such as "-" to "",
+    // so neither a replacement nor a per-key baseline can be checked.
+    switch (input->FormControlType()) {
+      case mojom::blink::FormControlType::kInputText: state.kind = 1; break;
+      case mojom::blink::FormControlType::kInputSearch: state.kind = 2; break;
+      case mojom::blink::FormControlType::kInputEmail: state.kind = 5; break;
+      case mojom::blink::FormControlType::kInputUrl: state.kind = 6; break;
+      case mojom::blink::FormControlType::kInputTelephone: state.kind = 7; break;
+      default: return ArxFormBaselineStatus::kUnsupported;
+    }
     state.maximum_length = input->maxLength();
     text = const_cast<HTMLInputElement*>(input);
   } else if (const auto* textarea = DynamicTo<HTMLTextAreaElement>(control)) {

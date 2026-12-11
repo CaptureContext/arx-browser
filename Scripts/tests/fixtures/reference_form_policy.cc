@@ -27,7 +27,7 @@ struct String {
 };
 using WebString = String;
 using DigestValue = std::vector<uint8_t>;
-enum HashAlgorithm { kHashAlgorithmSha256 };
+enum class HashAlgorithm { kSha256 };
 struct Digestor {
   CC_SHA256_CTX context;
   explicit Digestor(HashAlgorithm) { CC_SHA256_Init(&context); }
@@ -41,7 +41,8 @@ struct Digestor {
 };
 // PRODUCTION_FORM_CONTRACT
 namespace mojom::blink {
-enum class FormControlType { kInputText, kInputSearch, kInputPassword, kInputFile, kOther };
+enum class FormControlType { kInputText, kInputSearch, kInputEmail, kInputUrl, kInputTelephone, kInputNumber,
+                             kInputPassword, kInputFile, kOther };
 }
 namespace html_names { constexpr int kHiddenAttr = 1; }
 enum class EDisplay { kBlock, kNone };
@@ -297,6 +298,40 @@ void BoundsAndUnchanged() {
   assert(fixture.Run(area, state, ArxFormActionKind::kReplaceText, "line\r\nbreak") == ArxFormActionResult::kInvalidValue);
   assert(fixture.Run(area, state, ArxFormActionKind::kReplaceText, "line\nbreak") == ArxFormActionResult::kDispatched);
 }
+// DEV-1060: email, url and tel take a replacement; number and other types don't.
+void TextFieldTypes() {
+  using Type = mojom::blink::FormControlType;
+  for (const auto type : {Type::kInputEmail, Type::kInputUrl, Type::kInputTelephone}) {
+    Fixture fixture;
+    HTMLInputElement input;
+    fixture.Attach(input);
+    input.type = type;
+    input.value = "old";
+    auto state = Baseline(input);
+    assert(state.kind != 4 && state.kind != 3);
+    assert(fixture.Run(input, state, ArxFormActionKind::kReplaceText, "new@example.com") ==
+           ArxFormActionResult::kDispatched);
+    assert(input.sets == 1);
+    // Another text type is another baseline: a type swap is stale.
+    input.type = Type::kInputText;
+    state = Baseline(input);
+    input.type = type;
+    assert(fixture.Run(input, state, ArxFormActionKind::kReplaceText, "other") == ArxFormActionResult::kStale);
+    assert(fixture.Run(input, Baseline(input), ArxFormActionKind::kReplaceText, "line\nbreak") ==
+           ArxFormActionResult::kInvalidValue);
+  }
+  ArxFormBaseline email, url, tel;
+  HTMLInputElement input;
+  input.type = Type::kInputEmail; email = Baseline(input);
+  input.type = Type::kInputUrl; url = Baseline(input);
+  input.type = Type::kInputTelephone; tel = Baseline(input);
+  assert(email.kind != url.kind && url.kind != tel.kind && email.kind != tel.kind);
+  for (const auto type : {Type::kInputNumber, Type::kInputPassword, Type::kInputFile, Type::kOther}) {
+    input.type = type;
+    ArxFormBaseline state;
+    assert(CaptureFormBaselineForArxInspection(WebElement{{&input}}, &state) == ArxFormBaselineStatus::kUnsupported);
+  }
+}
 void SelectCases() {
   for (int scenario = 0; scenario < 17; ++scenario) {
     Fixture fixture;
@@ -380,4 +415,4 @@ void AggregateBoundsAndDigestFraming() {
   std::array<uint8_t, 32> a, b;
   assert(first.Finish(a) && second.Finish(b) && a != b);
 }
-int main() { TextProperties(); BoundsAndUnchanged(); SelectCases(); AggregateBoundsAndDigestFraming(); }
+int main() { TextProperties(); BoundsAndUnchanged(); TextFieldTypes(); SelectCases(); AggregateBoundsAndDigestFraming(); }

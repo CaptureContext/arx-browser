@@ -21,6 +21,24 @@ public enum WebKitPagesAction: Sendable {
 
 	/// The FairPlay sites the bridge can keep in Chromium tabs changed (DEV-1151).
 	case fairPlayOriginsChanged(Set<String>)
+
+	/// Widevine couldn't play the page (DEV-1519): no CDM, or the profile isn't loaded. WebKit is
+	/// offered as before.
+	case widevineFailed(ProtectedMediaRequest)
+}
+
+/// A page Widevine was tried for (DEV-1519): its tab and site.
+public struct WidevineAttempt: Hashable, Sendable {
+	public var tabID: BrowserCore.Tab.ID
+	public var site: String
+
+	public init(
+		tabID: BrowserCore.Tab.ID,
+		site: String
+	) {
+		self.tabID = tabID
+		self.site = site
+	}
 }
 
 extension AppFeature.State {
@@ -35,7 +53,8 @@ extension AppFeature.State {
 		for request: ProtectedMediaRequest,
 		engine: PageEngine,
 		id: UUID,
-		app: WebKitPrompt.SiteApp? = nil
+		app: WebKitPrompt.SiteApp? = nil,
+		choosing: Bool = false
 	) -> WebKitPrompt.State? {
 		let preferences = settings.webKitPages
 		guard
@@ -53,7 +72,28 @@ extension AppFeature.State {
 			guard preferences.listedSite(for: request.url) != nil else { return nil }
 			return .init(id: id, windowID: windowID, request: request, kind: .unavailable(app: app))
 		}
-		return .init(id: id, windowID: windowID, request: request)
+		return .init(id: id, windowID: windowID, request: request, kind: choosing ? .choose : .offer)
+	}
+
+	/// What protected video does for `request`'s page (DEV-1519), with Widevine usable: its site's
+	/// choice in the page's profile, else the mode. Nil leaves the page to the WebKit prompt, as
+	/// before: a private window, whose profile isn't one of the person's (Chromium allows Widevine
+	/// only in ordinary profiles), a page that isn't https, a likely bot check, or a site Widevine
+	/// already failed for in this tab.
+	internal func protectedVideoDecision(for request: ProtectedMediaRequest) -> ProtectedVideoDecision? {
+		guard
+			workspace.profiles[id: request.profileID] != nil,
+			request.url.scheme?.lowercased() == "https",
+			Self.asksAboutWebKit(request, settings.webKitPages),
+			let site = ProtectedVideoPreferences.site(of: request.url)
+		else { return nil }
+
+		let decision = settings.protectedVideo.decision(for: request.url, profile: request.profileID, widevine: true)
+		let tried = widevineAttempts.contains(.init(tabID: request.tabID, site: site))
+		switch decision {
+		case .play(.widevine), .ask: return tried ? nil : decision
+		case .play(.webKit): return settings.protectedVideo[request.profileID].choice(for: request.url) == nil ? nil : decision
+		}
 	}
 
 	/// Max's rule (DEV-1211): a streaming site falls back to WebKit with a prompt, and a likely bot
@@ -128,6 +168,9 @@ internal struct WebKitPageRouting {
 	@Dependency(\.uuid)
 	private var uuid
 
+	@Dependency(\.widevine)
+	private var widevine
+
 	internal var body: some ReducerOf<Self> {
 		CombineReducers {
 			CombineReducers(filter: \.webKitPages) {
@@ -149,6 +192,24 @@ internal struct WebKitPageRouting {
 
 				Pullback(\.webKitPages.protectedMediaRequested) { state, request in
 					let engine = MainActor.assumeIsolated { [pageEngines] in pageEngines.engine(request.tabID) }
+
+					// DEV-1519: Widevine, a remembered WebKit choice, or Ask each time.
+					if engine == .chromium, widevineIsUsable(), let decision = state.protectedVideoDecision(for: request) {
+						switch decision {
+						case .play(.widevine):
+							return playWithWidevine(request, state: &state)
+
+						case .play(.webKit):
+							return moveToWebKit(request)
+
+						case .ask:
+							if let prompt = state.webKitPrompt(for: request, engine: engine, id: uuid(), choosing: true) {
+								state.webKitPrompt = prompt
+								return .none
+							}
+						}
+					}
+
 					let app = state.settings.webKitPages.isEnabled ? nil : siteApp(for: request.url)
 					guard let prompt = state.webKitPrompt(for: request, engine: engine, id: uuid(), app: app) else {
 						let preferences = state.settings.webKitPages
@@ -217,6 +278,13 @@ internal struct WebKitPageRouting {
 					state.publishFairPlayOrigins()
 					return .none
 				}
+
+				Pullback(\.webKitPages.widevineFailed) { state, request in
+					let engine = MainActor.assumeIsolated { [pageEngines] in pageEngines.engine(request.tabID) }
+					log.notice("Widevine couldn't play the page; offering WebKit")
+					state.webKitPrompt = state.webKitPrompt(for: request, engine: engine, id: uuid())
+					return .none
+				}
 			}
 
 			Pullback(\.webKitPrompt.delegate.answered) { state, value in
@@ -246,15 +314,34 @@ internal struct WebKitPageRouting {
 						state.settings.$webKitPages.withLock { $0.decline(request.url) }
 					}
 					return .none
+
+				case let .play(player, remember):
+					// Ask each time (DEV-1519): remembered for the page's profile, never a private
+					// window's, which this prompt never asks.
+					if remember, state.workspace.profiles[id: request.profileID] != nil {
+						state.settings.$protectedVideo.withLock { $0.remember(player, for: request.url, profile: request.profileID) }
+					}
+					switch player {
+					case .webKit: return moveToWebKit(request)
+					case .widevine: return playWithWidevine(request, state: &state)
+					}
 				}
 			}
 
 			// A window opened since the last move shows the marks too, and its site menu knows the
-			// FairPlay sites.
+			// FairPlay sites. The engine hears protected video's preferences whenever they change
+			// (DEV-1519).
 			Reduce { state, _ in
 				if !state.webKitTabs.isEmpty { state.publishWebKitTabs() }
 				if !state.fairPlayOrigins.isEmpty { state.publishFairPlayOrigins() }
-				return .none
+				let preferences = state.settings.protectedVideo
+				guard state.widevineSynced != preferences else { return .none }
+				state.widevineSynced = preferences
+				let profiles = Array(state.workspace.profiles.ids)
+				return .run { [widevine] _ in
+					await Self.applyWidevine(preferences, profiles: profiles, widevine: widevine)
+				}
+				.cancellable(id: Cancellation.widevineSync, cancelInFlight: true)
 			}
 		}
 		.ifLet(\.webKitPrompt, action: \.webKitPrompt) { WebKitPrompt().cached() }
@@ -270,6 +357,85 @@ internal struct WebKitPageRouting {
 
 	private enum Cancellation: Hashable {
 		case observe
+		case widevineSync
+	}
+
+	// MARK: - Protected video (DEV-1519)
+
+	/// Whether Widevine can be used: the engine has it and its feature flag is on, which the app
+	/// checks when it gives this feature the client.
+	private func widevineIsUsable() -> Bool {
+		MainActor.assumeIsolated { [widevine] in widevine.isAvailable() }
+	}
+
+	/// Plays the page with Widevine: consent and the CDM, the site allowed in its profile, then the
+	/// page loads again, which is when it sees Widevine. Tried once per tab and site this run.
+	private func playWithWidevine(
+		_ request: ProtectedMediaRequest,
+		state: inout State
+	) -> Effect<Action> {
+		guard let site = ProtectedVideoPreferences.site(of: request.url) else { return .none }
+
+		state.widevineAttempts.insert(.init(tabID: request.tabID, site: site))
+		let preferences = state.settings.protectedVideo
+		return .run { [widevine, engine] send in
+			// The profile may have loaded after the last change; it hears its sites first. A one-time
+			// choice in Ask each time keeps the CDM, which nothing remembered uses yet.
+			await Self.applyWidevine(preferences, profiles: [request.profileID], widevine: widevine, removesUnused: false)
+			guard
+				await widevine.setEnabled(true),
+				await widevine.setSite(request.profileID, request.url, .allow)
+			else {
+				await send(.webKitPages(.widevineFailed(request)))
+				return
+			}
+
+			// The page may have gone elsewhere meanwhile: only the address that failed loads again.
+			guard await engine.snapshot(request.tabID)?.navigation.url == request.url else { return }
+			try? await engine.command(request.tabID, .reload)
+		}
+	}
+
+	/// Moves the page to WebKit, without listing its site: a remembered or one-time choice.
+	private func moveToWebKit(_ request: ProtectedMediaRequest) -> Effect<Action> {
+		.run { [pageEngines, engine] _ in
+			guard await engine.snapshot(request.tabID)?.navigation.url == request.url else { return }
+			_ = await pageEngines.move(request.tabID, .webKit, request.url)
+		}
+	}
+
+	/// Tells the engine protected video's preferences: each loaded profile's default (Widevine
+	/// mode allows every site) and its remembered sites, and withdraws consent, removing the CDM,
+	/// when nothing uses Widevine and `removesUnused`. A profile that isn't loaded yet hears them
+	/// when a page of it next asks. Without Widevine in the engine, or with its flag off, nothing.
+	@MainActor
+	internal static func applyWidevine(
+		_ preferences: ProtectedVideoPreferences,
+		profiles: [Profile.ID],
+		widevine: BrowserWidevineClient,
+		removesUnused: Bool = true
+	) async {
+		guard widevine.isAvailable() else { return }
+		if preferences.usesWidevine {
+			// Downloads Google's CDM ahead of the first page that needs it; a no-op once installed.
+			_ = await widevine.setEnabled(true)
+		} else if removesUnused {
+			_ = await widevine.setEnabled(false)
+			return
+		}
+
+		for profile in profiles where widevine.clearSites(profile) {
+			_ = widevine.setSite(profile, nil, preferences.mode == .widevine ? .allow : .default)
+
+			// The engine keeps a setting per origin, and a remembered site covers its subdomains: the
+			// site and its www. here, and any other subdomain when its page fails and plays it again.
+			for (site, player) in preferences[profile].sites {
+				for host in [site, "www." + site] {
+					guard let url = URL(string: "https://" + host) else { continue }
+					_ = widevine.setSite(profile, url, player == .widevine ? .allow : .block)
+				}
+			}
+		}
 	}
 }
 

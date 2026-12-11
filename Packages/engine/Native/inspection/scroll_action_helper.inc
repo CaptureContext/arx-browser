@@ -56,7 +56,7 @@ ArxScrollResult ScrollReferenceForArxInspection(
   // slotted layout. An edge never selects a different outer container.
   LayoutBox* box = element->GetLayoutObject()->EnclosingBox();
   ScrollableArea* area = nullptr;
-  for (unsigned depth = 0; box; box = box->ContainingBlock(), ++depth) {
+  for (unsigned depth = 0; box; box = box->ContainingBox(), ++depth) {
     if (depth >= 512) return ArxScrollResult::kLimit;
     if (&box->GetDocument() != &document) return ArxScrollResult::kStale;
     auto* candidate = box->GetScrollableArea();

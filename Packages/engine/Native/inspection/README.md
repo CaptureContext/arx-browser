@@ -13,9 +13,19 @@ canvas pixels, generated/unresolvable text, computed names, form values and
 password subtrees are declared omissions. The omission list describes policy,
 not the presence or count of excluded content. Only connected DOM-backed static
 text outside shadow-including form-control, editable, UA-shadow and canvas
-ancestry is copied. Names must exactly equal the same node's explicit aria-label,
-alt or title attribute; a name-source enum alone cannot exclude embedded input
-values or appended file descriptions. Actual and former-password controls and
+ancestry is copied. A name is the same node's explicit aria-label, alt or title
+attribute, exactly as the AX name gives it; a name-source enum alone cannot
+exclude embedded input values or appended file descriptions, so the computed
+name is never projected otherwise. A form control without an aria-label is also
+named by the DOM words of the elements its aria-labelledby names or, without
+one, of its labels (a wrapping label without `for` whose first labelable element
+it is, and every label whose `for` names it) (DEV-1061, approved 12 Dec). A
+button without an aria-label or aria-labelledby is named by its own words, or a
+submit, button or reset input by its value (DEV-1008). Label and button words
+are read as text nodes only: nested controls and their values, hidden subtrees,
+password ancestry, editable regions, canvases and generated text stay out, and
+a source inside a control, an editable region or a UA shadow root is skipped.
+Actual and former-password controls and
 AX-protected subtrees are wholly omitted regardless of masking settings. No
 value, description, HTML attribute dictionary or raw DOM is returned. Page text
 and labels remain untrusted website data.
@@ -116,6 +126,11 @@ an operation or admit overlapping work. The receipt binding includes the action
 kind and a domain-separated, length-prefixed SHA-256 payload digest. Receipts and
 logs never retain supplied values. The request's bounded bytes exist only while
 executing or awaiting renderer IPC.
+
+DEV-1060 widens `replaceText` and keypresses to email, url and tel inputs, each
+with its own baseline kind (5, 6, 7) so a type change is stale. Number inputs
+stay refused: Blink sanitizes a partial entry such as `-` to an empty value, so
+neither the replacement nor the per-key baseline can be checked.
 
 Each retained eligible control has a renderer-only fixed SHA-256 baseline of its
 current value/option state, control kind, disabled/readonly state, maximum length

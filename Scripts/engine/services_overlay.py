@@ -188,27 +188,17 @@ ARX_RELEASE_NOTES = '''      // Arx (DEV-930): Arx has no enterprise release not
       {"https://chromeenterprise.qjz9zk/resources/release-notes/",
 '''
 
-# The two console messages share their text, so each anchor takes what follows it.
-SANDBOX_BLOCKED = '''              "https://chromestatus.com/feature/5680742077038592 and "
-              "https://chromeenterprise.google/policies/"
-              "#SandboxExternalProtocolBlocked");
-          return;
+# Chromium 159 keeps one console message for a blocked sandbox navigation (the warning that
+# shared its text is gone) and indents it two spaces less.
+SANDBOX_BLOCKED = '''            "https://chromestatus.com/feature/5680742077038592 and "
+            "https://chromeenterprise.google/policies/"
+            "#SandboxExternalProtocolBlocked");
+        return;
 '''
 
-ARX_SANDBOX_BLOCKED = '''              // Arx (DEV-930): no enterprise policy link.
-              "https://chromestatus.com/feature/5680742077038592.");
-          return;
-'''
-
-SANDBOX_WARNING = '''              "https://chromestatus.com/feature/5680742077038592 and "
-              "https://chromeenterprise.google/policies/"
-              "#SandboxExternalProtocolBlocked");
-        }
-'''
-
-ARX_SANDBOX_WARNING = '''              // Arx (DEV-930): no enterprise policy link.
-              "https://chromestatus.com/feature/5680742077038592.");
-        }
+ARX_SANDBOX_BLOCKED = '''            // Arx (DEV-930): no enterprise policy link.
+            "https://chromestatus.com/feature/5680742077038592.");
+        return;
 '''
 
 LENS = '''      "suggest_url": "https://www.google.com/complete/search?client=chrome&q={searchTerms}",
@@ -247,7 +237,6 @@ def patches():
     yield NTP_MICROSOFT_UI, NTP_MICROSOFT_CSP, ARX_NTP_MICROSOFT_CSP
     yield CHROME_PAGES, RELEASE_NOTES, ARX_RELEASE_NOTES
     yield CONTENT_CLIENT, SANDBOX_BLOCKED, ARX_SANDBOX_BLOCKED
-    yield CONTENT_CLIENT, SANDBOX_WARNING, ARX_SANDBOX_WARNING
     yield SEARCH_ENGINES, LENS, ARX_LENS
     yield SAFE_BROWSING, SAFE_BROWSING_RELAY, ARX_SAFE_BROWSING_RELAY
 

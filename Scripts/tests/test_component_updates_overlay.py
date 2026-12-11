@@ -71,7 +71,7 @@ class ComponentUpdatesOverlayTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "overlay anchor changed"):
                     overlay.apply(root)
 
-    def test_signing_stays_on_and_widevine_stays_off(self):
+    def test_signing_stays_on_and_widevine_is_listed_for_consent_only(self):
         cup_replacements = [new for _, old, new in overlay.patches() if "EnabledCupSigning" in old]
         self.assertEqual(len(cup_replacements), 1)
         self.assertIn("return true;", cup_replacements[0])
@@ -79,9 +79,12 @@ class ComponentUpdatesOverlayTests(unittest.TestCase):
         header = HEADER.read_text()
         allowlist = header[header.index("kNetworkUpdatedComponents ="):]
         allowlist = allowlist[:allowlist.index("});")]
+        # DEV-1519: Widevine is listed, but Helium registers it only after the person's consent,
+        # which Arx gives only when Widevine is chosen (widevine_bridge.mm).
         self.assertEqual(re.findall(r"k\w+ComponentId", allowlist),
-                         ["kCRLSetComponentId", "kPKIMetadataComponentId", "kSSLErrorAssistantComponentId"])
-        self.assertNotIn("oimompecagnajdejgnnjijobebaeigek", allowlist)
+                         ["kCRLSetComponentId", "kPKIMetadataComponentId", "kSSLErrorAssistantComponentId",
+                          "kWidevineComponentId"])
+        self.assertIn('kWidevineComponentId =\n    "oimompecagnajdejgnnjijobebaeigek";', header)
 
     def test_request_never_names_this_mac(self):
         header = HEADER.read_text()

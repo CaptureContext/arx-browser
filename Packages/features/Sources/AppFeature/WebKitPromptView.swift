@@ -51,7 +51,50 @@ internal struct WebKitPromptView: View {
 		switch store.kind {
 		case .offer: offer
 		case let .unavailable(app): unavailable(app)
+		case .choose: choose
 		}
+	}
+
+	/// Protected video is set to Ask each time (DEV-1519): play it with Widevine here or in WebKit.
+	private var choose: some View {
+		AppLinkPromptCard(
+			icon: nil,
+			symbol: "play.tv",
+			title: String.localized(.appUI.webKitPrompt.chooseTitle(store.host)),
+			source: store.host,
+			link: store.request.url.absoluteString,
+			details: {
+				Text(localized: .appUI.webKitPrompt.chooseMessage)
+					.foregroundStyle(.secondary)
+					.fixedSize(horizontal: false, vertical: true)
+				Toggle(
+					String.localized(.appUI.webKitPrompt.dontAskWebsite),
+					isOn: Binding(
+						get: { store.dontAskAgain },
+						set: { store.send(.ui(.dontAskAgainChanged($0))) }
+					)
+				)
+				.toggleStyle(.checkbox)
+			},
+			actions: {
+				// Stay first and the default last, as the offer orders them; WebKit takes Return.
+				AppLinkPromptButton(String.localized(.appUI.webKitPrompt.stay), keyHint: .escape) {
+					store.send(.ui(.stayButtonTapped))
+				}
+				.keyboardShortcut(.cancelAction)
+				AppLinkPromptButton(String.localized(.appUI.webKitPrompt.useWidevine)) {
+					store.send(.ui(.widevineButtonTapped))
+				}
+				AppLinkPromptButton(
+					String.localized(.appUI.webKitPrompt.useWebKit),
+					prominence: .primary,
+					keyHint: .return
+				) {
+					store.send(.ui(.openInWebKitButtonTapped))
+				}
+				.keyboardShortcut(.defaultAction)
+			}
+		)
 	}
 
 	private var offer: some View {

@@ -204,6 +204,10 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 	/// Each profile's Never translate sites and Always translate languages (DEV-904).
 	public var translation: TranslationPreferences
 
+	/// Settings › Advanced › WebKit › Protected Video, and each profile's remembered sites
+	/// (DEV-1519).
+	public var protectedVideo: ProtectedVideoPreferences
+
 	/// AppleScript's `execute` runs JavaScript in a tab (DEV-909). Off by default; only with
 	/// developer mode on, never in private windows or headless runs.
 	public var appleScriptJavaScriptEnabled: Bool
@@ -303,6 +307,7 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		webKitPages: WebKitPagePreferences = .init(),
 		batterySaver: BatterySaverMode = .whenBatteryLow,
 		translation: TranslationPreferences = .init(),
+		protectedVideo: ProtectedVideoPreferences = .init(),
 		appleScriptJavaScriptEnabled: Bool = false,
 		notificationsOpenClosedSites: Bool = true,
 		darkPages: DarkPagesMode = .off,
@@ -379,6 +384,7 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		self.webKitPages = webKitPages
 		self.batterySaver = batterySaver
 		self.translation = translation
+		self.protectedVideo = protectedVideo
 		self.appleScriptJavaScriptEnabled = appleScriptJavaScriptEnabled
 		self.notificationsOpenClosedSites = notificationsOpenClosedSites
 		self.darkPages = darkPages
@@ -583,6 +589,7 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		let batterySaver: String? = (try? values.decodeIfPresent(String.self, forKey: .batterySaver)) ?? nil
 		self.batterySaver = batterySaver.flatMap(BatterySaverMode.init(rawValue:)) ?? .whenBatteryLow
 		self.translation = (try? values.decodeIfPresent(TranslationPreferences.self, forKey: .translation)) ?? .init()
+		self.protectedVideo = (try? values.decodeIfPresent(ProtectedVideoPreferences.self, forKey: .protectedVideo)) ?? .init()
 		self.appleScriptJavaScriptEnabled = try values.decodeIfPresent(Bool.self, forKey: .appleScriptJavaScriptEnabled) ?? false
 		self.notificationsOpenClosedSites = try values.decodeIfPresent(Bool.self, forKey: .notificationsOpenClosedSites) ?? true
 

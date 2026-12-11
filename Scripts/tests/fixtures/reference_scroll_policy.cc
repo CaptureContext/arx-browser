@@ -91,7 +91,7 @@ struct LayoutBox {
   Style style;
   Rect bounds;
   LayoutBox* EnclosingBox() { return this; }
-  LayoutBox* ContainingBlock() { return parent; }
+  LayoutBox* ContainingBox() { return parent; }
   Document& GetDocument() const { return *document; }
   ScrollableArea* GetScrollableArea() { return area; }
   const Style& Style() const { return style; }

@@ -139,6 +139,7 @@ def patches():
 
 
 def apply(source):
+    form_actions_overlay.upgrade_previous(source)
     keypress_actions_overlay.upgrade_previous(source)
     for relative, old, new in patches():
         replace_once(source / relative, old, new)

@@ -279,7 +279,7 @@ extension AutomationTools {
 		a whole value.
 		""",
 		"browser_replace_text": """
-		Replaces the whole value of a text or search input or textarea reference with value. \(referenceActionNote)
+		Replaces the whole value of a text, search, email, url or tel input or textarea reference with value. \(referenceActionNote)
 		""",
 		"browser_select_value": """
 		Selects the option whose value is exactly value in a select reference; values (a list) sets a multiple \

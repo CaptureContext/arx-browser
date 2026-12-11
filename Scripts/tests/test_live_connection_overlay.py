@@ -28,14 +28,14 @@ class LiveConnectionOverlayTests(unittest.TestCase):
             self.assertTrue((root / "content/public/browser/arx_live_connection.h").is_file())
             self.assertTrue((root / "content/browser/renderer_host/arx_live_connection.cc").is_file())
 
-    def test_spares_both_infinite_tabs_branches_and_nothing_else(self):
+    def test_spares_infinite_tabs_freezing_and_nothing_else(self):
         policy = "".join(
             after for relative, _, after in live_connection_overlay.patches()
             if relative == live_connection_overlay.POLICY
         )
-        self.assertEqual(policy.count("!holds_live_connection()"), 2)
-        self.assertIn("features::kInfiniteTabsFreezing) &&", policy)
-        self.assertIn("features::kInfiniteTabsFreezingOnMemoryPressure) &&", policy)
+        # Chromium 159: one infinite tabs branch, with or without memory pressure.
+        self.assertEqual(policy.count("!holds_live_connection()"), 1)
+        self.assertIn("InfiniteTabFreezingStatus::kInactive &&\n             !holds_live_connection()", policy)
         self.assertNotIn("kVoting", policy)
         self.assertNotIn("kBatterySaver", policy)
 

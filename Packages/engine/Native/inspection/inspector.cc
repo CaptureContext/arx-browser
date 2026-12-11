@@ -27,6 +27,7 @@
 #include "third_party/blink/public/web/web_document.h"
 #include "third_party/blink/public/web/arx_inspection.h"
 #include "third_party/blink/public/web/web_element.h"
+#include "third_party/blink/public/web/web_element_collection.h"
 #include "third_party/blink/public/web/web_form_control_element.h"
 #include "third_party/blink/public/web/web_frame_widget.h"
 #include "third_party/blink/public/web/web_input_element.h"
@@ -150,6 +151,107 @@ std::string ButtonLabel(const blink::WebNode& node) {
   std::string bounded;
   base::TruncateUTF8ToByteSize(collapsed, 256, &bounded);
   return bounded;
+}
+
+// A form control's label (DEV-1061): the words of the elements its
+// aria-labelledby names or, without one, of its <label> elements (a wrapping
+// label and every label whose for= names it). The words are read from the DOM
+// as a button's are, so nested controls and their values, password ancestry,
+// editable regions, canvases, hidden text and generated text stay out, and a
+// source inside a control, an editable region or a UA shadow root is skipped.
+// The computed accessible name is never read. An aria-label stays with
+// HasSafeOwnName, so a control that has one gets nothing here.
+constexpr size_t kMaximumLabelSources = 16;
+constexpr size_t kMaximumLabelScan = 256;
+
+bool IsLabelable(const blink::WebNode& node) {
+  if (!node.DynamicTo<blink::WebFormControlElement>() || IsTag(node, "fieldset")) return false;
+  const auto element = node.DynamicTo<blink::WebElement>();
+  std::string type = element.GetAttribute(blink::WebString::FromUtf8("type")).Utf8();
+  for (auto& character : type) {
+    if (character >= 'A' && character <= 'Z') character = static_cast<char>(character - 'A' + 'a');
+  }
+  return !IsTag(node, "input") || type != "hidden";
+}
+
+// The first labelable element under `label`, in tree order, within a bound.
+blink::WebNode FirstLabelable(const blink::WebNode& label) {
+  std::vector<blink::WebNode> pending{label};
+  size_t visited = 0;
+  while (!pending.empty() && visited < kMaximumLabelScan) {
+    const auto parent = pending.back();
+    pending.pop_back();
+    std::vector<blink::WebNode> children;
+    for (auto child = parent.FirstChild(); !child.IsNull() && visited < kMaximumLabelScan;
+         child = child.NextSibling()) {
+      ++visited;
+      if (IsLabelable(child)) return child;
+      children.push_back(child);
+    }
+    pending.insert(pending.end(), children.rbegin(), children.rend());
+  }
+  return blink::WebNode();
+}
+
+std::string ControlLabel(const blink::WebNode& node) {
+  const auto element = node.DynamicTo<blink::WebElement>();
+  if (!element || !IsLabelable(node) || node.IsContentEditable() || !SafeNode(node, false) ||
+      element.HasAttribute(blink::WebString::FromUtf8("aria-label"))) return std::string();
+  const auto document = node.GetDocument();
+  std::string label;
+  size_t visited = 0, sources = 0;
+  bool bounded = true;
+  const auto append = [&](const blink::WebNode& source) {
+    if (source.IsNull() || !bounded || ++sources > kMaximumLabelSources || !SafeNode(source, true)) return;
+    label += ' ';
+    bounded = AppendButtonText(source, label, visited, 0);
+  };
+  const auto labelledby = element.GetAttribute(blink::WebString::FromUtf8("aria-labelledby"));
+  if (labelledby.length() > kMaximumStringBytes) return std::string();
+  if (labelledby.length() > 0) {
+    const std::string ids = labelledby.Utf8();
+    size_t start = 0;
+    while (start < ids.size()) {
+      const auto end = ids.find_first_of(" \t\n\r\f", start);
+      const auto id = ids.substr(start, end == std::string::npos ? std::string::npos : end - start);
+      if (!id.empty()) {
+        const auto source = document.GetElementById(blink::WebString::FromUtf8(id.c_str()));
+        // The control itself and other controls are values, not labels.
+        if (!source.IsNull() && !(source == node)) append(source);
+      }
+      if (end == std::string::npos) break;
+      start = end + 1;
+    }
+  } else {
+    // The nearest wrapping <label> without for= labels its first labelable element.
+    auto ancestor = node.ParentNode();
+    for (size_t depth = 0; !ancestor.IsNull() && depth < kMaximumNodes; ++depth) {
+      if (IsTag(ancestor, "label")) {
+        const auto wrapper = ancestor.DynamicTo<blink::WebElement>();
+        if (!wrapper.HasAttribute(blink::WebString::FromUtf8("for")) && FirstLabelable(ancestor) == node)
+          append(ancestor);
+        break;
+      }
+      ancestor = ancestor.ParentNode();
+    }
+    // A label's for= names the first element with that ID.
+    const auto id = element.GetAttribute(blink::WebString::FromUtf8("id"));
+    if (id.length() > 0 && id.length() <= kMaximumStringBytes &&
+        document.GetElementById(id) == element) {
+      auto labels = document.GetElementsByHTMLTagName(blink::WebString::FromUtf8("label"));
+      size_t scanned = 0;
+      for (auto item = labels.FirstItem(); !item.IsNull() && scanned < kMaximumLabelScan;
+           item = labels.NextItem(), ++scanned) {
+        const auto target = item.GetAttribute(blink::WebString::FromUtf8("for"));
+        if (target.length() == id.length() && target.Utf8() == id.Utf8()) append(item);
+      }
+    }
+  }
+  if (!bounded) return std::string();
+  std::string collapsed = base::CollapseWhitespaceASCII(label, false);
+  std::string result;
+  base::TruncateUTF8ToByteSize(collapsed, 256, &result);
+  return result;
 }
 
 size_t JSONStringBytes(std::string_view value) {
@@ -366,6 +468,10 @@ void Inspector::Inspect(const std::string& scope, const std::string& snapshot,
       } else if (!node.IsTextNode() && HasSafeOwnName(node, name)) {
         if (!TakeText(name, text_budget, output_budget)) { fail(mojom::Status::kLimit); return; }
         result.Set("name", name);
+      } else if (const auto label = ControlLabel(node); !label.empty()) {
+        // A <label> or aria-labelledby names a control before its own words.
+        if (!TakeText(label, text_budget, output_budget)) { fail(mojom::Status::kLimit); return; }
+        result.Set("name", label);
       } else if (const auto label = ButtonLabel(node); !label.empty()) {
         if (!TakeText(label, text_budget, output_budget)) { fail(mojom::Status::kLimit); return; }
         result.Set("name", label);

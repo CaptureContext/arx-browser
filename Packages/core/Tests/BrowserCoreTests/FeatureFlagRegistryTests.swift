@@ -107,7 +107,7 @@ internal struct FeatureFlagRegistryTests {
 		}
 		expectNoDifference(
 			FeatureFlag.offByDefault,
-			[.customizableHomepage, .bootstrapBackgroundPages, .transparentPages]
+			[.customizableHomepage, .bootstrapBackgroundPages, .transparentPages, .widevine]
 		)
 	}
 

@@ -2,6 +2,7 @@
 
 #import <Foundation/Foundation.h>
 
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -13,7 +14,12 @@
 #include "base/values.h"
 #include "chrome/browser/arx/engine_bridge.h"
 #include "chrome/browser/arx/protected_media_hooks.h"
+#include "chrome/browser/browser_process.h"
+#include "chrome/browser/content_settings/host_content_settings_map_factory.h"
 #include "chrome/browser/profiles/profile.h"
+#include "components/content_settings/core/browser/host_content_settings_map.h"
+#include "components/content_settings/core/common/content_settings.h"
+#include "components/content_settings/core/common/content_settings_types.h"
 #include "content/public/browser/browser_context.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/storage_partition.h"
@@ -25,7 +31,15 @@
 #include "net/cookies/cookie_options.h"
 #include "net/cookies/cookie_partition_key_collection.h"
 #include "services/network/public/mojom/cookie_manager.mojom.h"
+#include "third_party/widevine/cdm/buildflags.h"
 #include "url/gurl.h"
+#include "url/origin.h"
+#include "url/url_constants.h"
+
+#if BUILDFLAG(ENABLE_WIDEVINE_CDM_COMPONENT)
+#include "chrome/browser/component_updater/helium_widevine_install.h"
+#include "components/component_updater/component_updater_service.h"
+#endif
 
 namespace arx {
 namespace {
@@ -164,5 +178,96 @@ bool ArxEngineCopySiteCookies(const char* profile_key, uint64_t page, const char
                          mojo::WrapCallbackWithDefaultInvokeIfNotRun(
                              std::move(reply), net::CookieAccessResultList(),
                              net::CookieAccessResultList()));
+  return true;
+}
+
+namespace arx {
+namespace {
+
+#if BUILDFLAG(ENABLE_WIDEVINE_CDM_COMPONENT)
+// Helium may answer inside the call; the app always hears later, on the main thread.
+void WidevineDone(ArxWidevineCallback done, void* context, bool ready) {
+  if (!done) return;
+  base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE, base::BindOnce(
+                     [](ArxWidevineCallback done, void* context, bool ready) {
+                       done(context, ready);
+                     },
+                     done, context, ready));
+}
+#endif
+
+std::optional<ContentSetting> WidevineSetting(int32_t setting) {
+  switch (setting) {
+    case ARX_WIDEVINE_SITE_DEFAULT: return CONTENT_SETTING_DEFAULT;
+    case ARX_WIDEVINE_SITE_ALLOW: return CONTENT_SETTING_ALLOW;
+    case ARX_WIDEVINE_SITE_BLOCK: return CONTENT_SETTING_BLOCK;
+  }
+  return std::nullopt;
+}
+
+HostContentSettingsMap* WidevineSettings(const char* profile_key) {
+  Profile* profile = LoadedOrdinaryProfile(profile_key ? profile_key : "");
+  if (!profile || profile->IsOffTheRecord()) return nullptr;
+  return HostContentSettingsMapFactory::GetForProfile(profile);
+}
+
+}  // namespace
+}  // namespace arx
+
+extern "C" __attribute__((visibility("default")))
+bool ArxEngineWidevineIsAvailable(void) {
+  return BUILDFLAG(ENABLE_WIDEVINE_CDM_COMPONENT);
+}
+
+extern "C" __attribute__((visibility("default")))
+bool ArxEngineSetWidevineEnabled(bool enabled, ArxWidevineCallback done, void* context) {
+  CHECK([NSThread isMainThread]);
+  if (!arx::IsEmbedded()) return false;
+#if BUILDFLAG(ENABLE_WIDEVINE_CDM_COMPONENT)
+  auto* updater = g_browser_process ? g_browser_process->component_updater() : nullptr;
+  if (!updater) return false;
+  if (!enabled) {
+    if (component_updater::HasWidevineConsent()) component_updater::RemoveWidevine(updater);
+    arx::WidevineDone(done, context, false);
+    return true;
+  }
+  component_updater::GrantWidevineConsent();
+  component_updater::EnsureWidevineInstalled(
+      updater, base::BindOnce(&arx::WidevineDone, done, context));
+  return true;
+#else
+  return false;
+#endif
+}
+
+extern "C" __attribute__((visibility("default")))
+bool ArxEngineSetWidevineSite(const char* profile_key, const char* origin, int32_t setting) {
+  CHECK([NSThread isMainThread]);
+  if (!arx::IsEmbedded()) return false;
+  const auto value = arx::WidevineSetting(setting);
+  auto* map = arx::WidevineSettings(profile_key);
+  if (!value || !map) return false;
+  if (!origin || !*origin) {
+    map->SetDefaultContentSetting(
+        ContentSettingsType::HELIUM_DRM,
+        *value == CONTENT_SETTING_DEFAULT ? CONTENT_SETTING_ASK : *value);
+    return true;
+  }
+  const GURL url(origin);
+  if (!url.is_valid() || !url.SchemeIs(url::kHttpsScheme) ||
+      url.spec().size() > arx::kMaximumURLBytes) return false;
+  map->SetContentSettingDefaultScope(url::Origin::Create(url).GetURL(), GURL(),
+                                     ContentSettingsType::HELIUM_DRM, *value);
+  return true;
+}
+
+extern "C" __attribute__((visibility("default")))
+bool ArxEngineClearWidevineSites(const char* profile_key) {
+  CHECK([NSThread isMainThread]);
+  if (!arx::IsEmbedded()) return false;
+  auto* map = arx::WidevineSettings(profile_key);
+  if (!map) return false;
+  map->ClearSettingsForOneType(ContentSettingsType::HELIUM_DRM);
   return true;
 }
