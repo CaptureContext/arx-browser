@@ -106,14 +106,7 @@ internal struct RoutingSettingsView: View {
 	/// Where links no route matches open, or Ask for a Destination.
 	private var otherwise: some View {
 		let fallback = store.routingPreferences.fallback
-		return HStack(spacing: 8) {
-			Image(systemName: "arrow.turn.down.right")
-				.foregroundStyle(.secondary)
-				.frame(width: 18)
-				.accessibilityHidden(true)
-			Text(localized: .appUI.routing.otherwise)
-			Spacer(minLength: 12)
-
+		return RoutingDestinationLine(label: Text(localized: .appUI.routing.otherwise)) {
 			// Ask in a main window is stored as no fallback, as before; Ask keeps Little Arx when
 			// it's chosen there.
 			RoutingDestinationPicker(
@@ -231,6 +224,8 @@ private struct RoutingRuleRow: View {
 					.frame(width: 18)
 					.accessibilityHidden(true)
 				Text(localized: .appUI.routing.url)
+					.lineLimit(1)
+					.fixedSize()
 
 				// Inside the rule's row, beside its field: Arx's dropdown, not a system pop-up.
 				ArxDropdown(
@@ -260,15 +255,8 @@ private struct RoutingRuleRow: View {
 				.help(String.localized(.appUI.routing.removeRoute))
 				.accessibilityLabel(Text(localized: .appUI.routing.removeRoute))
 			}
-			HStack(spacing: 8) {
-				Image(systemName: "arrow.turn.down.right")
-					.foregroundStyle(.secondary)
-					.frame(width: 18)
-					.accessibilityHidden(true)
-				Text(localized: .appUI.routing.openIn)
-
-				// The menus trail, lined up with Otherwise's below the routes.
-				Spacer(minLength: 12)
+			// The menus trail, lined up with Otherwise's below the routes.
+			RoutingDestinationLine(label: Text(localized: .appUI.routing.openIn)) {
 				RoutingDestinationPicker(organization: organization, destination: rule.destination) { destination in
 					change { $0.destination = $1 }(destination)
 				}
@@ -332,6 +320,44 @@ private struct RoutingRuleRow: View {
 			var next = rule
 			edit(&next, value)
 			onChange(next)
+		}
+	}
+}
+
+/// A route's `↳ Open in`, or `↳ Otherwise`, and the menus for where it opens: on one line when they
+/// fit, and when they don't, the menus on a line of their own under the label, still trailing.
+/// The label never wraps: the menus give way first (DEV-1523, Max: "Otherwise" broke as
+/// "Othe / rwis / e" beside Little Arx's three menus).
+internal struct RoutingDestinationLine<Pickers: View>: View {
+	internal let label: Text
+
+	@ViewBuilder
+	internal let pickers: () -> Pickers
+
+	internal var body: some View {
+		ViewThatFits(in: .horizontal) {
+			HStack(spacing: 8) {
+				labelView
+				Spacer(minLength: 12)
+				pickers()
+			}
+			VStack(alignment: .leading, spacing: 8) {
+				labelView
+				pickers()
+					.frame(maxWidth: .infinity, alignment: .trailing)
+			}
+		}
+	}
+
+	private var labelView: some View {
+		HStack(spacing: 8) {
+			Image(systemName: "arrow.turn.down.right")
+				.foregroundStyle(.secondary)
+				.frame(width: 18)
+				.accessibilityHidden(true)
+			label
+				.lineLimit(1)
+				.fixedSize()
 		}
 	}
 }

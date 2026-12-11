@@ -159,7 +159,7 @@ internal struct URLRoutingTests {
 		let organization = fixture()
 		var localhost = rule(host: "localhost")
 		localhost.destination = .init(scope: .space(organization.spaces[1].id), mode: .mainBrowser)
-		let preferences = RoutingPreferences(rules: [localhost])
+		let preferences = RoutingPreferences(rules: [localhost], fallback: .init(scope: .currentSpace))
 		let fallback = try #require(preferences.fallback)
 		for raw in ["file:///Users/max/local-reports/index.html", "file://localhost/tmp/a%20b.html"] {
 			let decision = URLRouter.decide(
@@ -204,7 +204,7 @@ internal struct URLRoutingTests {
 	}
 
 	@Test
-	internal func routingPreferencesRoundTripAndOlderPreferencesKeepCurrentLittleArxFallback() async throws {
+	internal func routingPreferencesRoundTripAndOlderPreferencesTakeTheDefaultFallback() async throws {
 		var preferences = BrowserPreferences()
 		preferences.routing = .init(rules: [rule(host: "capturecontext.dev")], fallback: nil)
 		let data = try JSONEncoder().encode(preferences)
@@ -216,6 +216,22 @@ internal struct URLRoutingTests {
 			from: JSONSerialization.data(withJSONObject: object)
 		)
 		expectNoDifference(older.routing, RoutingPreferences())
+	}
+
+	/// Max (DEV-1523): a new workspace's fallback is Little Arx asking for the profile, and a saved
+	/// fallback, the old default (Little Arx in the most recent space) included, stays as saved.
+	@Test
+	internal func theDefaultFallbackAsksInLittleArxAndSavedOnesStay() throws {
+		expectNoDifference(RoutingPreferences().fallback, .init(scope: .ask, mode: .littleArx))
+		expectNoDifference(BrowserPreferences().routing.fallback, .init(scope: .ask, mode: .littleArx))
+
+		let saved = RoutingPreferences(fallback: .init(scope: .currentSpace, mode: .littleArx))
+		let data = try JSONEncoder().encode(saved)
+		expectNoDifference(try JSONDecoder().decode(RoutingPreferences.self, from: data).fallback, .init(scope: .currentSpace, mode: .littleArx))
+
+		// No fallback saved still asks in a main window, as Settings stores it.
+		let none = try JSONEncoder().encode(RoutingPreferences(fallback: nil))
+		expectNoDifference(try JSONDecoder().decode(RoutingPreferences.self, from: none).fallback, nil)
 	}
 
 	private func rule(host: String) -> RoutingRule {

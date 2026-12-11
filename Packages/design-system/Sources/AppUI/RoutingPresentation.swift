@@ -102,8 +102,10 @@ extension RoutingDestination.Scope {
 }
 
 /// Where a route opens, window first: a main window or Little Arx. A main window then takes a
-/// space, the most recent one or Ask for a Destination; Little Arx takes a profile, or the most
-/// recent one, and then one of its spaces, its most recent space or Ask for a Destination.
+/// space, the most recent one or Ask for a Destination. Little Arx takes Ask for a Destination, the
+/// most recent profile or a profile, and then, unless it asks, one of that profile's spaces or its
+/// most recent space (DEV-1523, Max: Ask is the profile's choice, so the space has no Ask of its
+/// own).
 ///
 /// Each choice is Arx's dropdown, one flat list: a system menu nesting spaces under profiles
 /// inside a route's row let only its first item be chosen (5 Dec).
@@ -139,12 +141,14 @@ public struct RoutingDestinationPicker: View {
 				)
 				.fixedSize()
 			}
-			ArxDropdown(
-				String.localized(.appUI.routing.space),
-				selection: Binding(get: { choices.space }, set: { onSelect(choices.space($0)) }),
-				options: choices.spaceOptions
-			)
-			.fixedSize()
+			if choices.showsSpace {
+				ArxDropdown(
+					String.localized(.appUI.routing.space),
+					selection: Binding(get: { choices.space }, set: { onSelect(choices.space($0)) }),
+					options: choices.spaceOptions
+				)
+				.fixedSize()
+			}
 		}
 	}
 }
@@ -161,6 +165,8 @@ extension RoutingWindowMode {
 /// What `RoutingDestinationPicker` lists and what each choice makes of the destination.
 internal struct RoutingDestinationChoices {
 	internal enum Profile: Hashable {
+		/// Ask for a Destination: the Runway asks which profile (DEV-1523).
+		case ask
 		case recent
 		case profile(BrowserCore.Profile.ID)
 	}
@@ -177,10 +183,11 @@ internal struct RoutingDestinationChoices {
 	internal let organization: BrowserOrganization
 	internal let destination: RoutingDestination
 
-	/// The profile chosen: a space's own, or the one whose most recent space the route opens in.
+	/// The profile chosen: Ask, a space's own, or the one whose most recent space the route opens in.
 	internal var profile: Profile {
 		switch destination.scope {
-		case .currentSpace, .ask: .recent
+		case .ask: .ask
+		case .currentSpace: .recent
 		case let .profile(id): .profile(id)
 		case let .space(id): organization.spaces[id: id].map { .profile($0.profileID) } ?? .recent
 		}
@@ -195,20 +202,32 @@ internal struct RoutingDestinationChoices {
 		}
 	}
 
+	/// Little Arx's space menu hides while the profile asks: the Runway picks the profile, and the
+	/// link opens in its most recent space (DEV-1523).
+	internal var showsSpace: Bool {
+		destination.mode == .mainBrowser || profile != .ask
+	}
+
 	internal var profileOptions: [ArxSuggestion<Profile>] {
-		[.init(id: .recent, title: String.localized(.appUI.routing.mostRecentProfile), symbol: "clock.arrow.circlepath")]
+		[
+			.init(id: .ask, title: String.localized(.appUI.routing.askEveryTime), symbol: "questionmark.circle"),
+			.init(id: .recent, title: String.localized(.appUI.routing.mostRecentProfile), symbol: "clock.arrow.circlepath"),
+		]
 		+ organization.profiles.enumerated().map { index, profile in
 			.init(id: .profile(profile.id), title: profile.name, symbol: "person.crop.circle", startsSection: index == 0)
 		}
 	}
 
-	/// Most Recent Space and Ask for a Destination, then the spaces: in Little Arx only the chosen
-	/// profile's; in a main window every space, named with its profile when there's more than one.
+	/// Most Recent Space, a main window's Ask for a Destination, then the spaces: in Little Arx only
+	/// the chosen profile's; in a main window every space, named with its profile when there's more
+	/// than one. Little Arx asks in its profile menu instead (DEV-1523).
 	internal var spaceOptions: [ArxSuggestion<Space>] {
 		var options: [ArxSuggestion<Space>] = [
 			.init(id: .recent, title: String.localized(.appUI.routing.currentSpace), symbol: "clock.arrow.circlepath"),
-			.init(id: .ask, title: String.localized(.appUI.routing.askEveryTime), symbol: "questionmark.circle"),
 		]
+		if destination.mode == .mainBrowser {
+			options.append(.init(id: .ask, title: String.localized(.appUI.routing.askEveryTime), symbol: "questionmark.circle"))
+		}
 		if case let .profileRecent(id) = space {
 			options.append(.init(id: space, title: RoutingDestination.Scope.profile(id).routingTitle(in: organization), symbol: "clock.arrow.circlepath"))
 		}
@@ -233,12 +252,16 @@ internal struct RoutingDestinationChoices {
 		.init(scope: destination.scope, mode: mode)
 	}
 
-	/// A profile keeps the space when it's that profile's, else opens in its most recent space;
-	/// Most Recent Profile opens in the most recent space, and leaves Ask for a Destination as it is.
+	/// Ask for a Destination asks for the profile; a profile keeps the space when it's that
+	/// profile's, else opens in its most recent space; Most Recent Profile opens in the most recent
+	/// space.
 	internal func profile(_ choice: Profile) -> RoutingDestination {
 		switch choice {
+		case .ask:
+			return .init(scope: .ask, mode: destination.mode)
+
 		case .recent:
-			return destination.scope == .ask ? destination : .init(scope: .currentSpace, mode: destination.mode)
+			return .init(scope: .currentSpace, mode: destination.mode)
 
 		case let .profile(id):
 			if case let .space(spaceID) = destination.scope, organization.spaces[id: spaceID]?.profileID == id {

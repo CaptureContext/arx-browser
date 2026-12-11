@@ -163,7 +163,9 @@ internal struct IncomingURLRouting {
 							name: String.localized(.appUI.routing.incognito),
 							note: String.localized(.appUI.routing.incognitoNote)
 						),
-					]
+					],
+					// No fallback is Ask in a main window, as Settings stores it.
+					mode: decision.destination?.mode ?? .mainBrowser
 				)
 				return .none
 			}

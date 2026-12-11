@@ -3,8 +3,9 @@ import Foundation
 import _ComposableArchitecture
 
 /// The panel at the pointer that asks which profile a link opens in, when its route asks for a
-/// destination (DEV-858). Return opens the link in Little Arx, in the chosen profile's most
-/// recent space. Esc or losing focus drops the link, and nothing loads before a choice.
+/// destination (DEV-858). Return opens the link in the chosen profile's most recent space, in the
+/// window the route names: Little Arx, or a main window (DEV-1523). Esc or losing focus drops the
+/// link, and nothing loads before a choice.
 public struct RoutingProfilePicker: Equatable, Sendable {
 	/// The request in `RoutingInbox.requests` the picker answers.
 	public let requestID: UUID
@@ -13,6 +14,9 @@ public struct RoutingProfilePicker: Equatable, Sendable {
 	/// Most recent first: the profile of the space in front, then of the spaces used before it,
 	/// then the rest in sidebar order.
 	public let options: [Option]
+
+	/// Where the chosen profile's space opens: the asking route's window (DEV-1523).
+	public let mode: RoutingWindowMode
 	public var query: String
 	public var highlightedID: Profile.ID?
 
@@ -20,12 +24,14 @@ public struct RoutingProfilePicker: Equatable, Sendable {
 		requestID: UUID,
 		url: URL,
 		options: [Option],
+		mode: RoutingWindowMode = .littleArx,
 		query: String = "",
 		highlightedID: Profile.ID? = nil
 	) {
 		self.requestID = requestID
 		self.url = url
 		self.options = options
+		self.mode = mode
 		self.query = query
 		self.highlightedID = highlightedID ?? options.first?.id
 	}
@@ -245,8 +251,9 @@ internal struct RoutingProfilePicking {
 			}
 
 			// The same route the Incoming Links list would take: this profile's most recent
-			// space, which the queue resolves again when it opens.
-			state.routingInbox.requests[index].override = .init(scope: .profile(option.id), mode: .littleArx)
+			// space, which the queue resolves again when it opens, in the asking route's window
+			// (DEV-1523, Max: a main window's Ask opened in Little Arx).
+			state.routingInbox.requests[index].override = .init(scope: .profile(option.id), mode: picker.mode)
 			state.routingInbox.requests[index].status = .queued
 			return .send(.routing(.processRouteQueue))
 		}

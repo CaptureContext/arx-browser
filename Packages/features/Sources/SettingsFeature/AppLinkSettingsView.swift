@@ -608,7 +608,10 @@ private struct HandlingRow: View {
 					.foregroundStyle(.secondary)
 					.frame(width: 18)
 					.accessibilityHidden(true)
+				// One line, like the routes' labels (DEV-1523): a long profile name truncates
+				// rather than breaking mid-word beside the menu.
 				Text(title)
+					.lineLimit(1)
 				Spacer(minLength: 12)
 				ArxDropdown(title, selection: selection, options: options)
 					.fixedSize()

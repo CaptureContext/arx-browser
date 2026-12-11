@@ -64,6 +64,58 @@ extension IntegrationFeatureTests {
 		expectNoDifference(store.state.workspace, harness.organization)
 	}
 
+	/// Max (DEV-1523): a route that asks in a main window opens the chosen profile's most recent
+	/// space in the main window, never in Little Arx.
+	@Test(.renderTurn)
+	internal func profilePickerForAMainWindowRouteOpensInTheMainWindow() async throws {
+		var harness = ProfilePickerHarness()
+		harness.initialState.settings.$routingPreferences.withLock {
+			$0.rules[0].destination = .init(scope: .ask, mode: .mainBrowser)
+		}
+		let store = harness.store()
+
+		await store.send(.routing(.ui(.routeURLs([harness.askURL(1)]))))
+		await store.receive(\.routing.processRouteQueue)
+		expectNoDifference(store.state.routingInbox.picker?.mode, .mainBrowser)
+
+		await store.send(.profilePicker(.ui(.move(1))))
+		await store.send(.profilePicker(.ui(.confirm)))
+		await store.receive(\.routing.processRouteQueue)
+		await store.receive(\.routing.event.routedSessionReady)
+		await store.finish()
+
+		#expect(store.state.routingInbox.picker == nil)
+		#expect(store.state.routingInbox.requests.isEmpty)
+		#expect(store.state.littleWindows.isEmpty)
+		let opened = try #require(harness.opened.value.last)
+		expectNoDifference(opened.restoration.url, harness.askURL(1))
+		expectNoDifference(opened.profileID, harness.club.id)
+		#expect(store.state.workspace.tabs.contains(where: { $0.id == opened.id }))
+	}
+
+	/// No fallback saved is Ask in a main window, as Settings stores it: the picker opens there.
+	/// The default fallback asks in Little Arx (DEV-1523).
+	@Test(.renderTurn)
+	internal func profilePickerTakesTheFallbacksWindow() async throws {
+		for (fallback, mode) in [
+			(nil, RoutingWindowMode.mainBrowser),
+			(RoutingPreferences.defaultFallback, .littleArx),
+			(RoutingDestination(scope: .ask, mode: .mainBrowser), .mainBrowser),
+		] as [(RoutingDestination?, RoutingWindowMode)] {
+			var harness = ProfilePickerHarness()
+			harness.initialState.settings.$routingPreferences.withLock {
+				$0.rules = []
+				$0.fallback = fallback
+			}
+			let store = harness.store()
+			await store.send(.routing(.ui(.routeURLs([harness.askURL(1)]))))
+			await store.receive(\.routing.processRouteQueue)
+			expectNoDifference(store.state.routingInbox.picker?.mode, mode)
+			await store.send(.profilePicker(.ui(.cancel)))
+			await store.finish()
+		}
+	}
+
 	@Test(.renderTurn)
 	internal func profilePickerArrowsAndFilterChooseAnotherProfile() async throws {
 		let harness = ProfilePickerHarness()
@@ -290,7 +342,7 @@ extension IntegrationFeatureTests {
 		expectNoDifference(harness.opened.value, [])
 	}
 
-	/// The default "Otherwise" route is unchanged: with no route asking, no picker shows.
+	/// With no route asking, and Otherwise not asking either, no picker shows.
 	@Test(.renderTurn)
 	internal func profilePickerShowsOnlyForLinksThatAsk() async throws {
 		let harness = ProfilePickerHarness()
@@ -363,6 +415,10 @@ internal struct ProfilePickerHarness {
 		state.routingInbox.picksProfileAtPointer = true
 		state.settings.$routingPreferences.withLock {
 			$0.rules = [.init(id: UUID(90), name: "Sign in", host: "accounts.example", destination: .init(scope: .ask))]
+
+			// Other links open without asking, in Little Arx's most recent space: the default
+			// before DEV-1523, which these tests keep so only the sign-in route asks.
+			$0.fallback = .init(scope: .currentSpace, mode: .littleArx)
 		}
 		initialState = state
 	}
