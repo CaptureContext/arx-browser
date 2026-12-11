@@ -562,6 +562,23 @@ class EngineExportListTests(unittest.TestCase):
                     missing.append(f"{header.name}: {match.group(1)}")
         self.assertEqual(missing, [])
 
+    def test_every_function_the_app_looks_up_is_exported(self):
+        # DEV-1497: ArxEngineSetPageSharedHistory and ArxEngineSetSharedHistoryHandler are declared
+        # in no header, so the test above missed them; dlsym found neither and a Chromium page's
+        # swipe never reached the tab's WebKit page. Every engine name the Swift side spells out
+        # must be in the export list.
+        import re
+        from Scripts.engine.overlay import EXTRA_EXPORTS
+
+        sources = Path(__file__).resolve().parents[2] / "Packages/engine/Sources"
+        names = set()
+        for swift in sources.rglob("*.swift"):
+            names.update(re.findall(r'"(ArxEngine\w+)"', swift.read_text()))
+        self.assertIn("ArxEngineSetPageSharedHistory", names)
+        self.assertIn("ArxEngineSetSharedHistoryHandler", names)
+        exported = {"_ArxEngineGetAPI", *EXTRA_EXPORTS}
+        self.assertEqual(sorted(name for name in names if f"_{name}" not in exported), [])
+
 
 if __name__ == "__main__":
     unittest.main()
