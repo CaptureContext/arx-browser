@@ -40,7 +40,7 @@ internal struct AgentSkillTests {
 		}
 	}
 
-	@Test(arguments: [AgentSetup.Agent.claude, .codex])
+	@Test(arguments: [AgentSetup.Agent.claude, .codex, .antigravity, .antigravityCLI])
 	internal func installWritesAndRemoveTakesItAway(agent: AgentSetup.Agent) throws {
 		let home: URL = try temporaryHome()
 		defer { try? FileManager.default.removeItem(at: home) }
@@ -103,6 +103,12 @@ internal struct AgentSkillTests {
 		#expect(AgentSkill.relativeFolder(for: agent) == nil)
 		#expect(try AgentSkill.install(for: agent, home: home) == nil)
 		#expect(try FileManager.default.contentsOfDirectory(atPath: home.path).isEmpty)
+	}
+
+	@Test
+	internal func antigravityAndItsCLILoadSkillsFromTheSharedGlobalFolder() {
+		#expect(AgentSkill.relativeFolder(for: .antigravity) == ".gemini/config/skills/arx-browser")
+		#expect(AgentSkill.relativeFolder(for: .antigravityCLI) == ".gemini/config/skills/arx-browser")
 	}
 
 	@Test

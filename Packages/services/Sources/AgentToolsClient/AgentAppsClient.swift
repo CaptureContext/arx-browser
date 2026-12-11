@@ -150,7 +150,7 @@ extension AgentAppsClient {
 					guard status == 0
 					else { throw AgentAppsFailure.commandFailed }
 
-				case .claudeDesktop, .codex, .cursor:
+				case .claudeDesktop, .codex, .cursor, .antigravity, .antigravityCLI:
 					try AgentConfigFiles.add(agent, launcher: search.launcher, home: home)
 				}
 
@@ -231,6 +231,28 @@ internal struct AgentAppsSearch: Sendable {
 				change: .file(path: displayPath(for: agent), entry: entry),
 				snippet: entry
 			)
+
+		// The app and `agy` share one configuration file, so each is installed only when its own
+		// program is there; their shared `~/.gemini` folder says nothing about which one is.
+		case .antigravity:
+			let entry: String = AgentConfigFiles.entry(for: agent, launcher: self.launcher)
+			return .init(
+				agent: agent,
+				isInstalled: application("Antigravity"),
+				isConfigured: isConfigured,
+				change: .file(path: displayPath(for: agent), entry: entry),
+				snippet: entry
+			)
+
+		case .antigravityCLI:
+			let entry: String = AgentConfigFiles.entry(for: agent, launcher: self.launcher)
+			return .init(
+				agent: agent,
+				isInstalled: command("agy") != nil,
+				isConfigured: isConfigured,
+				change: .file(path: displayPath(for: agent), entry: entry),
+				snippet: entry
+			)
 		}
 	}
 
@@ -275,7 +297,7 @@ internal struct AgentAppsSearch: Sendable {
 				snippet: line
 			)
 
-		case .claudeDesktop, .codex, .cursor:
+		case .claudeDesktop, .codex, .cursor, .antigravity, .antigravityCLI:
 			let entry: String = AgentConfigFiles.entry(for: agent, launcher: launcher)
 			return .init(
 				agent: agent,

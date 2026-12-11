@@ -18,7 +18,7 @@ internal enum AgentConfiguration {
 			guard try await runClaude(AgentSetup.claudeAddArguments(command: launcher.path, agent: agent), environment: environment)
 			else { throw Failure.claudeRefused }
 
-		case .claudeDesktop, .codex, .cursor:
+		case .claudeDesktop, .codex, .cursor, .antigravity, .antigravityCLI:
 			try AgentConfigFiles.add(agent, launcher: launcher, home: home)
 		}
 	}
@@ -45,7 +45,7 @@ internal enum AgentConfiguration {
 		case .claude:
 			_ = try? await runClaude(AgentSetup.claudeRemoveArguments, environment: AgentSetup.claudeEnvironment(for: agent))
 
-		case .claudeDesktop, .codex, .cursor:
+		case .claudeDesktop, .codex, .cursor, .antigravity, .antigravityCLI:
 			try AgentConfigFiles.remove(agent, home: home)
 		}
 

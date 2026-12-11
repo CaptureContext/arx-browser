@@ -20,6 +20,8 @@ public enum AgentSkill {
 	///
 	/// - Claude Code: https://code.claude.com/docs/en/skills
 	/// - Codex: https://developers.openai.com/codex/skills
+	/// - Antigravity: global skills in `~/.gemini/config/skills/<name>/SKILL.md`, which the app and
+	///   `agy` share (the guides bundled with both).
 	public static func relativeFolder(
 		for agent: AgentSetup.Agent,
 		skill: String = name
@@ -28,6 +30,7 @@ public enum AgentSkill {
 		switch agent.kind {
 		case .claude: return ".claude/skills/\(skill)"
 		case .codex: return ".codex/skills/\(skill)"
+		case .antigravity, .antigravityCLI: return ".gemini/config/skills/\(skill)"
 		case .claudeDesktop, .cursor: return nil
 		}
 	}
@@ -47,7 +50,7 @@ public enum AgentSkill {
 		case .claude, .codex:
 			return workspace.folder?.appending(path: "skills").appending(path: skill).appending(path: "SKILL.md")
 
-		case .claudeDesktop, .cursor:
+		case .claudeDesktop, .cursor, .antigravity, .antigravityCLI:
 			return nil
 		}
 	}

@@ -16,6 +16,8 @@ public enum AgentSetup {
 			case claudeDesktop = "claude-desktop"
 			case codex
 			case cursor
+			case antigravity
+			case antigravityCLI = "antigravity-cli"
 
 			public var title: String {
 				switch self {
@@ -23,6 +25,8 @@ public enum AgentSetup {
 				case .claudeDesktop: "Claude Desktop"
 				case .codex: "Codex"
 				case .cursor: "Cursor"
+				case .antigravity: "Antigravity"
+				case .antigravityCLI: "Antigravity CLI"
 				}
 			}
 		}
@@ -44,6 +48,8 @@ public enum AgentSetup {
 		public static let claudeDesktop: Self = .init(.claudeDesktop)
 		public static let codex: Self = .init(.codex)
 		public static let cursor: Self = .init(.cursor)
+		public static let antigravity: Self = .init(.antigravity)
+		public static let antigravityCLI: Self = .init(.antigravityCLI)
 
 		/// The apps in their default places.
 		public static let allCases: [Self] = Kind.allCases.map { Self($0) }

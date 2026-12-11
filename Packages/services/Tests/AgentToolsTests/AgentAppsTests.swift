@@ -71,6 +71,59 @@ internal struct AgentAppsTests {
 	}
 
 	@Test
+	internal func antigravityAndItsCLIShareOneFileThatStartsEmpty() async throws {
+		let world: AppsWorld = try .init()
+		defer { world.remove() }
+		// Antigravity creates its global file empty until a server is added.
+		try world.write(".gemini/config/mcp_config.json", "")
+
+		try await world.client().add(.antigravityCLI)
+
+		let path: String = ".gemini/config/mcp_config.json"
+		let servers = try #require(try world.json(path)["mcpServers"] as? [String: Any])
+		let arx = try #require(servers["arx"] as? [String: Any])
+		#expect(arx["command"] as? String == world.launcher.path)
+		#expect(arx["args"] as? [String] == ["mcp", "--client", "antigravity-cli"])
+		#expect(arx["type"] == nil)
+		// One file for both, so the app counts as configured too.
+		#expect(AgentConfigFiles.isConfigured(.antigravity, home: world.home))
+		#expect(AgentSkill.installedVersion(for: .antigravity, home: world.home) == AgentSkill.version)
+
+		try world.write(path, #"{"mcpServers":{"linear":{"url":"https://mcp.linear.app/mcp"},"arx":{"command":"old"}}}"#)
+		try await world.client().add(.antigravity)
+
+		let again = try #require(try world.json(path)["mcpServers"] as? [String: Any])
+		#expect(Set(again.keys) == ["linear", "arx"])
+		#expect((again["arx"] as? [String: Any])?["args"] as? [String] == ["mcp", "--client", "antigravity"])
+	}
+
+	@Test
+	internal func antigravityIsFoundByItsAppAndItsCLIByAgy() async throws {
+		let world: AppsWorld = try .init()
+		defer { world.remove() }
+		// The shared ~/.gemini folder alone says neither is installed.
+		try world.write(".gemini/config/config.json", "{}")
+
+		var apps: [AgentApp] = await world.client().detect()
+		#expect(apps.first { $0.agent == .antigravity }?.isInstalled == false)
+		#expect(apps.first { $0.agent == .antigravityCLI }?.isInstalled == false)
+
+		_ = try world.makeCommand("agy")
+		apps = await world.client().detect()
+		#expect(apps.first { $0.agent == .antigravity }?.isInstalled == false)
+		let cli = try #require(apps.first { $0.agent == .antigravityCLI })
+		#expect(cli.isInstalled)
+		#expect(cli.change == .file(
+			path: "~/.gemini/config/mcp_config.json",
+			entry: AgentSetup.jsonServerEntry(command: world.launcher.path, agent: .antigravityCLI)
+		))
+
+		try FileManager.default.createDirectory(at: world.applications.appending(path: "Antigravity.app"), withIntermediateDirectories: true)
+		apps = await world.client().detect()
+		#expect(apps.first { $0.agent == .antigravity }?.isInstalled == true)
+	}
+
+	@Test
 	internal func aFileThatIsNotJSONIsNeverReplaced() async throws {
 		let world: AppsWorld = try .init()
 		defer { world.remove() }

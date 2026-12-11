@@ -80,7 +80,7 @@ public enum AgentWorkspaces {
 			case .claude: claudeConfigURL
 			case .claudeDesktop: userDataURL
 			case .codex: codexHomeURL
-			case .cursor: nil
+			case .cursor, .antigravity, .antigravityCLI: nil
 			}
 			return url.flatMap { $0.isFileURL ? $0 : nil }
 		}
@@ -101,7 +101,7 @@ extension FxTool {
 		switch kind {
 		case .claude, .claudeDesktop: self = .fxclaude
 		case .codex: self = .fxcodex
-		case .cursor: return nil
+		case .cursor, .antigravity, .antigravityCLI: return nil
 		}
 	}
 }

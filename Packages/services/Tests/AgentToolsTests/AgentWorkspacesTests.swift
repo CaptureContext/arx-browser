@@ -209,7 +209,7 @@ extension AppsWorld {
 		let folder: String = switch kind {
 		case .claude: "Library/Application Support/fxclaude/workspaces/ws-1/claude-config"
 		case .claudeDesktop: "Library/Application Support/fxclaude/workspaces/ws-1/user-data"
-		case .codex, .cursor: "Library/Application Support/fxcodex/workspaces/ws-1/codex-home"
+		case .codex, .cursor, .antigravity, .antigravityCLI: "Library/Application Support/fxcodex/workspaces/ws-1/codex-home"
 		}
 		return .init(kind, workspace: .init(id: "ws-1", name: "work", folder: home.appending(path: folder, directoryHint: .isDirectory)))
 	}
