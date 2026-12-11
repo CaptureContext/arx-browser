@@ -26,6 +26,10 @@ public final class PageEngineRouter {
 	/// The current list and switch from Settings.
 	public var preferences: @MainActor () -> WebKitPagePreferences = { .init() }
 
+	/// Whether a listed site's page stays in Chromium for a profile (DEV-1519): Widevine plays its
+	/// protected video there, or Arx asks once it fails. A private window asks for its opener.
+	public var keepsInChromium: @MainActor (Profile.ID, URL) -> Bool = { _, _ in false }
+
 	/// A site's cookies from Chromium's store for the profile, or from the tab's own Chromium
 	/// page when it has one. Empty when they can't be read.
 	public var siteCookies: @MainActor (Profile.ID, Tab.ID?, URL) async -> [HTTPCookie] = { _, _, _ in [] }
@@ -595,7 +599,7 @@ public final class PageEngineRouter {
 			let url = tab.reopeningURL
 			let inherited = inheritedWebKitURLs.firstIndex(of: url)
 			if let inherited { inheritedWebKitURLs.remove(at: inherited) }
-			let opensInWebKit = preferences().opensInWebKit(url)
+			let opensInWebKit = opensInWebKit(url, profile: tab.profileID)
 			|| (inherited != nil && preferences().isEnabled && url.hasWebScheme)
 			guard opensInWebKit else {
 				engines[tab.id] = .chromium
@@ -653,7 +657,7 @@ public final class PageEngineRouter {
 		guard engine(id) == .webKit, let page = pages.page(id) else {
 			// A typed address on the list moves the page; when the page refuses to leave
 			// (unsaved input), it stays where it is, as a refused navigation would.
-			if case let .navigate(url) = command, tabs[id] != nil, preferences().opensInWebKit(url) {
+			if case let .navigate(url) = command, tabs[id] != nil, opensInWebKit(url, in: id) {
 				await move(id, to: .webKit, url: url)
 				return
 			}
@@ -680,7 +684,7 @@ public final class PageEngineRouter {
 		switch command {
 		case let .navigate(url):
 			// A typed address picks its engine by the list, as a new tab would.
-			if url.hasWebScheme, !preferences().opensInWebKit(url) {
+			if url.hasWebScheme, !opensInWebKit(url, in: id) {
 				_ = await move(id, to: .chromium, url: url)
 				return
 			}
@@ -1388,8 +1392,8 @@ public final class PageEngineRouter {
 		at url: URL
 	) -> Bool {
 		guard engine(id) == .chromium, tabs[id] != nil else { return false }
-		if followingListedSites.contains(id) { return preferences().opensInWebKit(url) }
-		if let move = movesToWebKit[id], move == generations[id, default: 0] { return preferences().opensInWebKit(url) }
+		if followingListedSites.contains(id) { return opensInWebKit(url, in: id) }
+		if let move = movesToWebKit[id], move == generations[id, default: 0] { return opensInWebKit(url, in: id) }
 		guard follows(id, to: url) else { return false }
 
 		followingListedSites.insert(id)
@@ -1435,7 +1439,25 @@ public final class PageEngineRouter {
 		to url: URL
 	) -> Bool {
 		guard !isKept(id, at: url) else { return false }
-		return preferences().opensInWebKit(url)
+		return opensInWebKit(url, in: id)
+	}
+
+	/// Whether `url` opens in WebKit for the tab's profile: a listed site's, unless the profile keeps
+	/// it in Chromium for Widevine (DEV-1519).
+	private func opensInWebKit(
+		_ url: URL,
+		in id: Tab.ID
+	) -> Bool {
+		opensInWebKit(url, profile: tabs[id]?.profileID)
+	}
+
+	private func opensInWebKit(
+		_ url: URL,
+		profile: Profile.ID?
+	) -> Bool {
+		guard preferences().opensInWebKit(url) else { return false }
+		guard let profile else { return true }
+		return !keepsInChromium(privateOpeners[profile] ?? profile, url)
 	}
 
 	/// Whether the tab is kept in Chromium at `url`'s site. An address off that site ends the

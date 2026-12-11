@@ -657,6 +657,9 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 			// Each profile's Autofill and Passkeys choices (DEV-1492).
 			$0.signInRoutes = engine.signInRoutes
 
+			// Widevine's consent and each profile's sites (DEV-1519); a headless run plays no video.
+			if headless == nil { $0.widevine = engine.widevine.gatedByFeatureFlag() }
+
 			// HTTP sign-in (#8); a headless run never listens, and its engine cancels every challenge.
 			$0.pageSignIns = engine.pageSignIns
 
@@ -895,6 +898,14 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 			// FairPlay in the tab (DEV-1144).
 			let pages = document.preferences.webKitPages
 			return pages.keepingInChromium(pages.bridgedOrigins(self?.fairPlayOrigins ?? []))
+		}
+
+		// Protected video (DEV-1519): a streaming site Widevine plays, or Arx asks about, stays in
+		// Chromium for the profile.
+		let widevine = engine.widevine.gatedByFeatureFlag()
+		pageRouter.keepsInChromium = { [document] profile, url in
+			guard showsWebKitPages else { return false }
+			return document.preferences.protectedVideo.keepsInChromium(url, profile: profile, widevine: widevine.isAvailable())
 		}
 		pageRouter.siteCookies = { [engine] profile, tab, url in
 			await engine.siteCookies(profile: profile, tab: tab, url: url)

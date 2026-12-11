@@ -64,6 +64,8 @@ Back/forward history (DEV-878): `cloneNavigation(source, copy)` gives a new tab'
 
 WebKit pages (DEV-877, `PageEngineClient.swift`): `PageEngineClient` (`pageEngines`) tells the engine showing a tab's page, moves a page between Chromium and WebKit, and streams `ProtectedMediaRequest`s and `PageEngineChange`s. It prints a WebKit page with WebKit's print panel and saves one as a `WebKitPageSaveFormat` (DEV-1199). The default has no WebKit pages; `PageEngineRouter` supplies the live one.
 
+Widevine (DEV-1519, `BrowserWidevineClient.swift`): `BrowserWidevineClient` (`widevine`) says whether the engine has Widevine, consents and waits for the CDM or removes it, and sets each profile's sites (`BrowserWidevineSiteSetting`) or default. The default has no Widevine; `ChromiumBrowserEngine.widevine` is the live one, and `gatedByFeatureFlag()` gives it only while `ARX_WIDEVINE` is on.
+
 Device choosers (DEV-905, `BrowserDeviceChooserClient.swift`): `deviceChoosers` streams each tab's WebUSB, WebHID, Web Serial or Web Bluetooth request (`BrowserDeviceChooser`, nil when it closes), answers it with chosen indices or none, scans again for Bluetooth, and lists and revokes a profile's `BrowserDeviceGrant`s. Unavailable by default.
 
 Passkey sheets (DEV-1442, DEV-1488, `BrowserPasskeySheetClient.swift`): `passkeySheets` streams each tab's passkey request at the step a person sees (`BrowserPasskeySheet`, nil when it closes), acts on it (`BrowserPasskeySheetAction`) at the revision the person saw, and sets `PasskeySource`, Settings › Privacy › Passkeys (Always Ask by default, Apple Passwords, Chromium), app-wide. Unavailable by default.

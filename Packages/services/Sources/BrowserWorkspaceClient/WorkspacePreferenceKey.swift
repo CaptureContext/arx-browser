@@ -260,6 +260,14 @@ extension SharedKey where Self == WorkspacePreferenceKey<WebKitPagePreferences>.
 	}
 }
 
+extension SharedKey where Self == WorkspacePreferenceKey<ProtectedVideoPreferences>.Default {
+	/// Settings › Advanced › WebKit › Protected Video and each profile's remembered sites
+	/// (DEV-1519).
+	public static var protectedVideo: Self {
+		.workspacePreference(\.protectedVideo)
+	}
+}
+
 extension SharedKey where Self == WorkspacePreferenceKey<BatterySaverMode>.Default {
 	/// Settings › General › Battery Saver (DEV-915).
 	public static var batterySaver: Self {
