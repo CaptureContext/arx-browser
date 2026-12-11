@@ -16,6 +16,19 @@ internal struct ChromiumSignInProviderTests {
 		#expect(ChromiumSignInEvent.decode(password, request: 8) == .ask(request: 8, site: "example.com", field: .password, typed: nil))
 	}
 
+	/// DEV-1496, DEV-1494: the kinds the engine names once the provider asks about them, never with
+	/// what the field holds.
+	@Test
+	internal func newPasswordAndCodeAsksDecodeWithoutWhatTheFieldHolds() {
+		let newPassword = Data(#"{"type":"ask","site":"example.com","field":"newPassword","maxLength":32,"typed":"x"}"#.utf8)
+		#expect(ChromiumSignInEvent.decode(newPassword, request: 2) == .ask(request: 2, site: "example.com", field: .newPassword(maxLength: 32), typed: nil))
+		let noLimit = Data(#"{"type":"ask","site":"example.com","field":"newPassword"}"#.utf8)
+		#expect(ChromiumSignInEvent.decode(noLimit, request: 2) == .ask(request: 2, site: "example.com", field: .newPassword(maxLength: nil), typed: nil))
+		let code = Data(#"{"type":"ask","site":"example.com","field":"oneTimeCode","typed":"12"}"#.utf8)
+		#expect(ChromiumSignInEvent.decode(code, request: 3) == .ask(request: 3, site: "example.com", field: .oneTimeCode, typed: nil))
+		#expect(ChromiumSignInEvent.decode(Data(#"{"type":"ask","site":"example.com","field":"creditCard"}"#.utf8), request: 3) == nil)
+	}
+
 	@Test
 	internal func aFocusedPasswordFieldDecodesItsSite() {
 		#expect(ChromiumSignInEvent.decode(Data(#"{"type":"focused","site":"accounts.google.com"}"#.utf8), request: 4) == .focused(request: 4, site: "accounts.google.com"))
@@ -50,7 +63,7 @@ internal struct ChromiumSignInProviderTests {
 		for body in [
 			#"{"type":"ask","field":"username"}"#,
 			#"{"type":"ask","site":"","field":"username"}"#,
-			#"{"type":"ask","site":"example.com","field":"newPassword"}"#,
+			#"{"type":"ask","site":"example.com","field":"address"}"#,
 			#"{"type":"picked"}"#,
 			#"{"type":"gone"}"#,
 			#"not json"#,

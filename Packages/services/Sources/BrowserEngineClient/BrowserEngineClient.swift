@@ -418,9 +418,17 @@ public struct BrowserEngineClient: Sendable {
 		_ request: UInt64
 	) -> Bool = { _, _ in false }
 
+	/// Has the engine ask about new-password and one-time-code fields too (DEV-1496, DEV-1494); only
+	/// Apple Passwords experiment builds do. False on an engine that can't.
+	public var setSignInFieldKinds: @MainActor @Sendable (
+		_ newPassword: Bool,
+		_ oneTimeCode: Bool
+	) -> Bool = { _, _ in false }
+
 	/// Fills an account into a request's form through Chromium's password manager; an empty username
-	/// or password leaves that field as it is. False when the request isn't current, or the field's
-	/// page, host or focus moved on.
+	/// or password leaves that field as it is. For a new-password request the password also goes into
+	/// its confirmation field; for a one-time-code request `password` is the code. False when the
+	/// request isn't current, or the field's page, host or focus moved on.
 	public var fillSignIn: @MainActor @Sendable (
 		Tab.ID,
 		_ request: UInt64,

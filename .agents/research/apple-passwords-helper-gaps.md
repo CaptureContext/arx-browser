@@ -45,7 +45,7 @@ The helper's `stringForExtensionCommand:` table lists its commands in order. Ent
 ## Strong passwords
 
 - **Helper:** command 20. The helper holds `passwordRules`, `minLength`, `maxLength` (request, inferred) and `typablePassword`, `alphanumericPassword` (reply variants, as Safari's "Other Options…"). It parses `passwordrules` itself (`parsePasswordRules:error:`, `generatedPasswordMatchingRequirements:`). The client reads `PWD`, `password` or `strongPassword` first, then the two variants.
-- **Fallback, public API:** `SecCreateSharedWebCredentialPassword()` (Security, macOS 11+) returns a password in Safari's own `xxxxxx-xxxxxx-xxxxxx` format. It ignores page rules. The client uses it when the helper isn't paired, doesn't say it makes passwords, or answers with nothing usable. This answers the ticket's open question: a suggestion doesn't wait for pairing. Saving it to Apple Passwords does.
+- **Fallback, public API:** `SecCreateSharedWebCredentialPassword()` (Security, macOS 11+) returns a password in Safari's own `xxxxxx-xxxxxx-xxxxxx` format. It ignores page rules. The client uses it when the helper doesn't say it makes passwords or answers with nothing usable. On the ticket's open question, the app offers a strong password only once Arx is paired, so the helper keeps every password it fills.
 - **Filled:** command 21 tells the helper, which keeps the password among Passwords' generated passwords (`addGeneratedPassword:forProtectionSpace:inPrivateBrowsingSession:`) until the account is saved. Arx never sends it for a private window.
 
 ## One-time codes
@@ -57,12 +57,12 @@ The helper answers command 16 from two places:
 
 So a paired experiment build may get Messages and Mail codes for free, the same ones Safari offers. That bears on DEV-910 (one-time codes from Messages and Mail). No public API gives them to a non-WebKit app: `NSTextContentType.oneTimeCode` works only in AppKit text fields, and Chromium's fields aren't. The `source` strings for each kind are inferred, and the client maps anything with "message", "sms" or "mail" in it.
 
-## What's still needed to show any of it on a page
+## How it reaches the page (built 12 Dec)
 
-The engine's sign-in provider (`autofill_bridge.mm`, `SignInFields`) asks Arx only about username and current-password fields. It deliberately skips new-password and confirmation fields, and one-time-code fields never reach it. Rows for "Use Strong Password" and "Verification code" need:
-
-1. **Engine:** the ask carries a field kind (`newPassword`, `oneTimeCode`), with the field's `passwordrules`, `minlength` and `maxlength`. One fill fills a password into the new and confirmation fields, another fills a code into the code field. Native change and rebuild.
-2. **App:** `ApplePasswordsAutofill` answers those kinds with rows from the client above. After the fill, it reports 17 or 21 and offers to save (7) when the form submits.
+- **Engine** (`autofill_bridge.mm`, needs the rebuild): the sign-in provider is asked about new-password and confirmation fields of a form Chromium's password manager parsed, and about fields with `autocomplete="one-time-code"`, once the app calls `ArxEngineSetSignInProviderKinds`. Only Apple Passwords experiment builds call it, so normal builds ask about sign-in fields alone, as before. Never where an extension owns the profile's passwords. The ask says `"field":"newPassword"` with `"maxLength"` when the page set one, or `"oneTimeCode"`, and never what the field holds. A fill for a new password also fills its confirmation; a fill for a code puts the code in the code field.
+- **App** (`ApplePasswordsAutofill`): a new-password field gets **Use Strong Password** once Arx is paired. Until then it gets the row to pair, so no password is made that nothing keeps. On a pick, the password is made, filled and reported (21). A code field lists up to three **Verification Code** rows, labelled Apple Passwords with the account, From Messages, or From Mail. On a pick, the code is revealed, filled and reported (17). No row carries a password or a code.
+- **Not available to the engine:** the page's `passwordrules` attribute. Chromium's `FormFieldData` doesn't carry it, so the helper is asked with `maxLength` only. A field shorter than the password gets its first characters.
+- **Not built yet:** saving the account when the form submits (7), and updating a changed password (6). Both need the engine to say when a sign-up or change-password form submits. Follow-up.
 
 ## Confirm on Max's run
 
