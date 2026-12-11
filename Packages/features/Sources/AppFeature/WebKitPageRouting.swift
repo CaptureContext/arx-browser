@@ -330,10 +330,12 @@ internal struct WebKitPageRouting {
 
 			// A window opened since the last move shows the marks too, and its site menu knows the
 			// FairPlay sites. The engine hears protected video's preferences whenever they change
-			// (DEV-1519).
-			Reduce { state, _ in
+			// (DEV-1519). Without Widevine (its flag off, or an engine without it) there's nothing to
+			// tell, and the state stays as it was.
+			Reduce { [widevine] state, _ in
 				if !state.webKitTabs.isEmpty { state.publishWebKitTabs() }
 				if !state.fairPlayOrigins.isEmpty { state.publishFairPlayOrigins() }
+				guard MainActor.assumeIsolated({ widevine.isAvailable() }) else { return .none }
 				let preferences = state.settings.protectedVideo
 				guard state.widevineSynced != preferences else { return .none }
 				state.widevineSynced = preferences

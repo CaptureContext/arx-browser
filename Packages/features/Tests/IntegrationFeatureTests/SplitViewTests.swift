@@ -195,7 +195,8 @@ internal struct SplitViewTests {
 			$0.commandBar.isPresented = true
 			$0.commandBar.mode = .currentTab
 			$0.commandBar.query = "https://origin.example"
-			$0.commandBar.candidates = initial.commandCandidates
+			// A web page in a window with chat lists the AI commands too (DEV-1512).
+			$0.commandBar.candidates = initial.commandCandidates + initial.aiCommandCandidates
 			$0.commandBar.prefilledQuery = "https://origin.example"
 			$0.commandBar.focusRequest = 1
 			$0.commandBar.selectedID = initial.commandCandidates.first?.presentation.id
