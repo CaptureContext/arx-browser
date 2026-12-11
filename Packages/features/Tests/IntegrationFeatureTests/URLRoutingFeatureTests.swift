@@ -282,6 +282,11 @@ extension IntegrationFeatureTests {
 		await store.send(.routing(.ui(.openURLInSpace(urls[0], organization.spaces[1].id, .mainBrowser)))).finish()
 		await store.send(.routing(.ui(.openURLInSpace(urls[1], organization.spaces[1].id, .mainBrowser)))).finish()
 		expectNoDifference(store.state.workspace.tabs.suffix(2).map(\.restoration.url), urls)
+
+		// Each link brings Arx forward with the main window, as one picked in the Runway does
+		// (DEV-1527).
+		expectNoDifference(store.state.focusedWindowID, store.state.main.id)
+		expectNoDifference(store.state.appActivationRequest, 2)
 		expectNoDifference(store.state.workspace.spaces[1].unpinnedTabs, store.state.workspace.tabs.suffix(2).map(\.id))
 		expectNoDifference(store.state.main.sidebar.spaceID, organization.spaces[1].id)
 		expectNoDifference(store.state.unsavedOrganization, store.state.workspace)

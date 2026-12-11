@@ -60,6 +60,9 @@ extension IntegrationFeatureTests {
 		expectNoDifference(little.spaceID, harness.workSpace.id)
 		expectNoDifference(store.state.focusedWindowID, little.id)
 
+		// Little Arx opens over the other app and doesn't activate Arx (DEV-1527).
+		expectNoDifference(store.state.appActivationRequest, harness.initialState.appActivationRequest)
+
 		// Little Arx pages stay out of the workspace.
 		expectNoDifference(store.state.workspace, harness.organization)
 	}
@@ -91,6 +94,12 @@ extension IntegrationFeatureTests {
 		expectNoDifference(opened.restoration.url, harness.askURL(1))
 		expectNoDifference(opened.profileID, harness.club.id)
 		#expect(store.state.workspace.tabs.contains(where: { $0.id == opened.id }))
+
+		// The Runway handed activation back to the other app, so Arx comes forward again with
+		// the main window, which was already the focused one (DEV-1527).
+		expectNoDifference(harness.initialState.focusedWindowID, store.state.main.id)
+		expectNoDifference(store.state.focusedWindowID, store.state.main.id)
+		expectNoDifference(store.state.appActivationRequest, harness.initialState.appActivationRequest + 1)
 	}
 
 	/// No fallback saved is Ask in a main window, as Settings stores it: the picker opens there.

@@ -283,8 +283,8 @@ public struct AppFeature {
 		internal var migrationClearing: MigrationClearing?
 		public var browserDataExport: BrowserDataExportState
 
-		/// Raised when a Little Arx page moves into a normal window, the one time it
-		/// should bring Arx forward.
+		/// Raised when Arx should come forward with its focused window: a Little Arx page moving
+		/// into a normal window, or a routed link opening in the main window (DEV-1527).
 		public var appActivationRequest: Int
 		public var main: MainFeature.State
 		public var littleWindows: IdentifiedArrayOf<LittleArxFeature.State>
