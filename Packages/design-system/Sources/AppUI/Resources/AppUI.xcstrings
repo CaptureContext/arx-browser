@@ -378,55 +378,55 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "While a Peek's page loads, the page behind the card blurs further, and eases back when the page has loaded or failed. Off, the page behind keeps its usual blur."
+            "value": "While a Peek's page loads, the page in its card is blurred, and comes into focus when it has loaded or failed. Off, the page shows sharp as it loads."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "While a Peek's page loads, the page behind the card blurs further, and eases back when the page has loaded or failed. Off, the page behind keeps its usual blur."
+            "value": "While a Peek's page loads, the page in its card is blurred, and comes into focus when it has loaded or failed. Off, the page shows sharp as it loads."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "While a Peek's page loads, the page behind the card blurs further, and eases back when the page has loaded or failed. Off, the page behind keeps its usual blur."
+            "value": "While a Peek's page loads, the page in its card is blurred, and comes into focus when it has loaded or failed. Off, the page shows sharp as it loads."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "While a Peek's page loads, the page behind the card blurs further, and eases back when the page has loaded or failed. Off, the page behind keeps its usual blur."
+            "value": "While a Peek's page loads, the page in its card is blurred, and comes into focus when it has loaded or failed. Off, the page shows sharp as it loads."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "While a Peek's page loads, the page behind the card blurs further, and eases back when the page has loaded or failed. Off, the page behind keeps its usual blur."
+            "value": "While a Peek's page loads, the page in its card is blurred, and comes into focus when it has loaded or failed. Off, the page shows sharp as it loads."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "While a Peek's page loads, the page behind the card blurs further, and eases back when the page has loaded or failed. Off, the page behind keeps its usual blur."
+            "value": "While a Peek's page loads, the page in its card is blurred, and comes into focus when it has loaded or failed. Off, the page shows sharp as it loads."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "While a Peek's page loads, the page behind the card blurs further, and eases back when the page has loaded or failed. Off, the page behind keeps its usual blur."
+            "value": "While a Peek's page loads, the page in its card is blurred, and comes into focus when it has loaded or failed. Off, the page shows sharp as it loads."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "While a Peek's page loads, the page behind the card blurs further, and eases back when the page has loaded or failed. Off, the page behind keeps its usual blur."
+            "value": "While a Peek's page loads, the page in its card is blurred, and comes into focus when it has loaded or failed. Off, the page shows sharp as it loads."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "While a Peek's page loads, the page behind the card blurs further, and eases back when the page has loaded or failed. Off, the page behind keeps its usual blur."
+            "value": "While a Peek's page loads, the page in its card is blurred, and comes into focus when it has loaded or failed. Off, the page shows sharp as it loads."
           }
         }
       },

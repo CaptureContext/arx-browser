@@ -89,6 +89,9 @@ public struct BrowserSurface: NSViewRepresentable {
 	@Environment(\.browserSurfaceBlurEaseIn)
 	private var blurEaseIn
 
+	@Environment(\.browserSurfaceBlurEasesOut)
+	private var blurEasesOut
+
 	@Environment(\.yieldingBrowserTabs)
 	private var yieldingTabs
 
@@ -128,7 +131,7 @@ public struct BrowserSurface: NSViewRepresentable {
 		if let blurFader {
 			blurFader.register(view, radius: blurRadius)
 		} else {
-			SurfaceBlur.apply(radius: blurRadius, to: view, easesIn: blurEaseIn)
+			SurfaceBlur.apply(radius: blurRadius, to: view, easesIn: blurEaseIn, easesOut: blurEasesOut)
 		}
 		context.coordinator.onVisibility = { visibilityObserver?($0) }
 		if isInteractive && !isSuppressed {
@@ -920,12 +923,14 @@ private enum SurfaceBlur {
 	private static let easeDuration: TimeInterval = 0.35
 
 	/// `easesIn`: how long a sharp page takes to blur, as a closing Peek's does (DEV-1509); nil
-	/// blurs it at once.
+	/// blurs it at once. `easesOut`: a blurred page eases into focus instead of sharpening at
+	/// once, as a Peek's page does once it has loaded.
 	static func apply(
 		radius: CGFloat,
 		to view: NSView,
 		eases: Bool = true,
-		easesIn: TimeInterval? = nil
+		easesIn: TimeInterval? = nil,
+		easesOut: Bool = false
 	) {
 		view.wantsLayer = true
 		guard let layer = view.layer else { return }
@@ -935,6 +940,26 @@ private enum SurfaceBlur {
 		guard currentRadius != radius else { return }
 
 		if radius <= 0 {
+			// Into focus, then the filter goes, unless the page blurred again meanwhile.
+			if easesOut, eases, current != nil, currentRadius > 0 {
+				let keyPath = "filters.\(filterName).inputRadius"
+				let animation = CABasicAnimation(keyPath: keyPath)
+				animation.fromValue = layer.presentation()?.value(forKeyPath: keyPath) ?? currentRadius
+				animation.toValue = 0
+				animation.duration = easeDuration
+				animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+				CATransaction.begin()
+				CATransaction.setCompletionBlock { [weak layer] in
+					MainActor.assumeIsolated {
+						guard let layer, (layer.value(forKeyPath: keyPath) as? CGFloat ?? 0) <= 0 else { return }
+						layer.filters = layer.filters?.filter { ($0 as? NSObject)?.value(forKey: "name") as? String != filterName }
+					}
+				}
+				layer.setValue(0, forKeyPath: keyPath)
+				layer.add(animation, forKey: animationKey)
+				CATransaction.commit()
+				return
+			}
 			layer.removeAnimation(forKey: animationKey)
 			layer.filters = layer.filters?.filter { ($0 as? NSObject)?.value(forKey: "name") as? String != filterName }
 			return
@@ -1008,6 +1033,11 @@ extension EnvironmentValues {
 	/// does (DEV-1509); nil blurs it at once, as the page behind a Peek does.
 	@Entry
 	public var browserSurfaceBlurEaseIn: TimeInterval? = nil
+
+	/// Whether a blurred page eases into focus, as a Peek's page does once it has loaded
+	/// (12 Dec 2026), instead of sharpening at once, as the page behind a Peek does.
+	@Entry
+	public var browserSurfaceBlurEasesOut: Bool = false
 
 	/// Temporarily return a native page to another explicit host without replacing its session.
 	@Entry

@@ -60,9 +60,14 @@ internal struct PeekHostPresentation: ViewModifier {
 				if let peek, !peek.isTemporary, !peek.isYielding { tabs.insert(peek.tab.id) }
 			}
 			.environment(\.browserSurfaceIsInteractive, peek == nil)
-			// A closing card's page behind comes back as the card goes (DEV-1509).
-			.environment(\.browserRecedingPaneID, peek.flatMap { $0.phase == .releasing || $0.phase == .dismissing ? nil : $0.source.paneID })
-			.environment(\.browserPeekBackgroundBlurRadius, backgroundBlurRadius(behind: peek))
+			// A closing card's page behind comes back as the card goes (DEV-1509). The page behind
+			// is the Peek's tab, wherever it's shown (DEV-1528): parking the Peek in the same update
+			// that shows another tab, the other tab comes in sharp.
+			.environment(\.browserRecedingPage, peek.flatMap { peek in
+				peek.phase == .releasing || peek.phase == .dismissing
+				? nil
+				: .init(paneID: peek.source.paneID, tabID: peek.source.tabID)
+			})
 
 			// Under a card grown to the tab's page, the page behind comes back at once, covered.
 			.environment(\.browserPeekRecedeEndsAtOnce, peek?.handsOver == true)
@@ -165,15 +170,6 @@ internal struct PeekHostPresentation: ViewModifier {
 			try? await Task.sleep(for: PeekPinchFlags.resetDelay)
 			pinch.reset(owner: owner)
 		}
-	}
-
-	/// The page behind blurs further while the Peek's page loads, behind `ARX_PEEK_LOADING_BLUR`
-	/// (DEV-1424), read as it's used, so Settings turns it on and off without a relaunch.
-	private func backgroundBlurRadius(behind peek: PeekFeature.State?) -> CGFloat {
-		guard let peek, peek.isLoadingPage, FeatureFlag.peekLoadingBlur.isOn()
-		else { return BrowserMetrics.Peek.backgroundBlurRadius }
-
-		return BrowserMetrics.Peek.loadingBackgroundBlurRadius
 	}
 
 	/// Over the page card, where the page of the space coming in is drawn, for the Peek coming in

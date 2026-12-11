@@ -147,9 +147,11 @@ public struct PeekView: View {
 				.environment(\.browserUnhandledEscape, unhandledEscape)
 
 				// The page blurs a little as the card closes over it, as the card's own parts do
-				// (DEV-1509): its own layer's filter, which SwiftUI's blur doesn't reach.
-				.environment(\.browserSurfaceBlurRadius, store.isDismissed ? BrowserMetrics.Peek.dismissalBlurRadius : 0)
+				// (DEV-1509), and further while it loads, coming into focus once it has (DEV-1424,
+				// 12 Dec 2026): its own layer's filter, which SwiftUI's blur doesn't reach.
+				.environment(\.browserSurfaceBlurRadius, pageBlurRadius)
 				.environment(\.browserSurfaceBlurEaseIn, BrowserPeekMotion.closeDuration)
+				.environment(\.browserSurfaceBlurEasesOut, true)
 		}
 
 		// Darker as its page area darkens between spaces (DEV-1517), inside the page's corners.
@@ -164,6 +166,14 @@ public struct PeekView: View {
 			BrowserLoadingLine(isLoading: store.viewer.navigation.isLoading)
 				.offset(y: loadingLineSitsAbove ? -(BrowserMetrics.PageCard.inset + BrowserMetrics.LoadingLine.height) / 2 : 0)
 		}
+	}
+
+	/// The card's page blurs while it's on its way (`ARX_PEEK_LOADING_BLUR`, read as it's used,
+	/// so Settings turns it on and off without a relaunch), and a little as the card closes.
+	private var pageBlurRadius: CGFloat {
+		if store.isDismissed { return BrowserMetrics.Peek.dismissalBlurRadius }
+		guard store.isLoadingPage, FeatureFlag.peekLoadingBlur.isOn() else { return 0 }
+		return BrowserMetrics.Peek.loadingContentBlurRadius
 	}
 
 	/// The page the card is handing to its tab, which the card then neither holds nor lets go.

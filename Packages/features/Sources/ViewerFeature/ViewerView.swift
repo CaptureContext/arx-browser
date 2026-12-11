@@ -6,12 +6,10 @@ import ViewerItemFeature
 import _ComposableArchitecture
 
 public struct ViewerView: View {
-	/// The pane a Peek was opened from, whose page blurs behind it (25 Nov 2026).
-	@Environment(\.browserRecedingPaneID)
-	private var recedingPaneID
-
-	@Environment(\.browserPeekBackgroundBlurRadius)
-	private var peekBlurRadius
+	/// The tab a Peek was opened over, whose page blurs behind it (25 Nov 2026), in whichever pane
+	/// shows it (DEV-1528).
+	@Environment(\.browserRecedingPage)
+	private var recedingPage
 
 	public let store: StoreOf<ViewerFeature>
 	private let surface: BrowserSurfaceClient
@@ -226,12 +224,14 @@ public struct ViewerView: View {
 		.commandBarPaneAnchor(isActive: store.isSplit && store.activePaneID == pane.id)
 
 		// The engine's page blurs its own layer behind an open Peek; SwiftUI's blur in
-		// `browserRecedesBehindPeek` doesn't reach it.
+		// `browserRecedesBehindPeek` doesn't reach it. The pane's host keeps its view from tab to
+		// tab, so the blur follows the tab it shows (DEV-1528): set in the same update that puts
+		// the other tab's page in the host, so no other tab is ever drawn blurred.
 		.environment(
 			\.browserSurfaceBlurRadius,
-			recedingPaneID == pane.id ? peekBlurRadius : 0
+			recedingPage?.isShown(inPane: pane.id, tabID: pane.item.tab?.id) == true ? BrowserMetrics.Peek.backgroundBlurRadius : 0
 		)
-		.browserRecedesBehindPeek(paneID: pane.id)
+		.browserRecedesBehindPeek(paneID: pane.id, tabID: pane.item.tab?.id)
 		.browserPeekPaneBounds(pane.id)
 
 		// Which header a page here has, for a Peek opened as a tab with a pinch (29 Nov 2026).

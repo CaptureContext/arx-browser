@@ -109,6 +109,27 @@ internal struct PeekPinchCostTests {
 		expectNoDifference(reversed.cardResizes, 0)
 		expectNoDifference(reversed.paneResizes, 0)
 	}
+
+	/// DEV-1528: scrolling the Peek's page, which takes the scroll as the engine's page does,
+	/// renders no SwiftUI body and resizes nothing, behind the card or in it: the page behind,
+	/// blurred and scaled back, and the card stay as they are, frame after frame.
+	@Test
+	internal func scrollingThePeeksPageRendersNothing() throws {
+		let window = PinchWindow()
+		defer { window.close() }
+
+		let run = try window.scroll(frames: 40)
+		expectNoDifference(run.cardResizes, 0)
+		expectNoDifference(run.paneResizes, 0)
+		expectNoDifference(run.first, [:])
+		expectNoDifference(run.middle, [:])
+		expectNoDifference(window.cardPage?.scrolls, 40)
+
+		// And with nothing scrolling, an open Peek renders nothing frame after frame.
+		let idle = window.run(steps: 30) { _ in }
+		expectNoDifference(idle.first, [:])
+		expectNoDifference(idle.middle, [:])
+	}
 	#endif
 
 	/// Prints what each frame of a pinch costs. Off unless `ARX_PEEK_PINCH_COST` is set;
@@ -196,9 +217,17 @@ private struct PinchFrame {
 	fileprivate var instructions: Double
 }
 
-/// A page's view, which counts its resizes.
+/// A page's view, which counts its resizes, and takes a scroll as a page does: its contents move
+/// and redraw, and the scroll goes no further.
 private final class PageProbeView: NSView {
 	fileprivate var resizes: Int = 0
+	fileprivate var scrolls: Int = 0
+
+	fileprivate override func scrollWheel(with event: NSEvent) {
+		scrolls += 1
+		bounds.origin.y += event.scrollingDeltaY
+		needsDisplay = true
+	}
 
 	fileprivate override func setFrameSize(_ newSize: NSSize) {
 		if newSize != frame.size { resizes += 1 }
@@ -231,7 +260,7 @@ private struct PinchRoot: View {
 		ZStack(alignment: .topLeading) {
 			PageProbe(view: pane)
 				.frame(width: paneFrame.width, height: paneFrame.height)
-				.browserRecedesBehindPeek(paneID: paneID)
+				.browserRecedesBehindPeek(paneID: paneID, tabID: nil)
 				.offset(x: paneFrame.minX, y: paneFrame.minY)
 			PeekCard(
 				store: store,
@@ -243,7 +272,7 @@ private struct PinchRoot: View {
 			)
 		}
 		.frame(width: PinchWindow.size.width, height: PinchWindow.size.height, alignment: .topLeading)
-		.environment(\.browserRecedingPaneID, paneID)
+		.environment(\.browserRecedingPage, .init(paneID: paneID, tabID: nil))
 		.environment(\.browserPeekPinchMotion, motion)
 	}
 }
@@ -341,7 +370,31 @@ private final class PinchWindow {
 		}
 	}
 
-	private func run(
+	/// Scrolls the card's page, a wheel event a display frame, as a trackpad does, delivered by
+	/// the window to the view under the pointer.
+	fileprivate func scroll(frames: Int) throws -> PinchRun {
+		let page = try #require(cardPage)
+		let centre: CGPoint = page.convert(CGPoint(x: page.bounds.midX, y: page.bounds.midY), to: nil)
+		let target: NSView? = host.hitTest(host.convert(centre, from: nil))
+		#expect(target === page, "the card's page is under the pointer: \(String(describing: target))")
+		return run(steps: frames) { _ in
+			guard
+				let wheel = CGEvent(
+					scrollWheelEvent2Source: nil,
+					units: .pixel,
+					wheelCount: 1,
+					wheel1: -8,
+					wheel2: 0,
+					wheel3: 0
+				),
+				let event = NSEvent(cgEvent: wheel)
+			else { return }
+
+			target?.scrollWheel(with: event)
+		}
+	}
+
+	fileprivate func run(
 		steps: Int,
 		move: (Int) -> Void
 	) -> PinchRun {

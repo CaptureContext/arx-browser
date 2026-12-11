@@ -204,8 +204,8 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 	/// backend (DEV-1284). Off, Send Feedback opens Report a Problem instead.
 	case feedbackForm = "ARX_FEEDBACK_FORM"
 
-	/// While a Peek's page loads, the page behind the card blurs further, and eases back once
-	/// the page has loaded or failed (DEV-1424). Off, the page behind keeps its usual blur.
+	/// While a Peek's page loads, the page in its card is blurred, and comes into focus once it
+	/// has loaded or failed (DEV-1424, 12 Dec 2026). Off, the page shows sharp as it loads.
 	case peekLoadingBlur = "ARX_PEEK_LOADING_BLUR"
 
 	/// A trackpad pinch apart over a Peek grows its card and opens it as a tab (DEV-1425). Off,

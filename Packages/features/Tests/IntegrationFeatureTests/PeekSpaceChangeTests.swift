@@ -9,6 +9,7 @@ import MainFeature
 import PeekFeature
 import SwiftUI
 import Testing
+import ViewerFeature
 import _ComposableArchitecture
 import _TestSupport
 
@@ -391,6 +392,98 @@ internal struct PeekSpaceChangeTests {
 			content.layoutSubtreeIfNeeded()
 			return fixture.viewStore.withState { $0.peeks.first?.isHidden == false } && hosts[page]?.window === window
 		}
+	}
+
+	/// DEV-1528: the page behind a Peek is its tab, not its pane. Switching the Peek's pane to
+	/// another tab shows that tab as it is on the first frame: full size, undimmed and with no
+	/// engine blur, not easing out of the Peek's. Coming back finds the Peek's tab behind it
+	/// already, scaled back, dimmed and blurred on the first frame, not receding again.
+	@Test
+	internal func switchingTabsTakesThePeeksPageBehindWithItsTab() async throws {
+		let fixture = try await Self.openPeek()
+		let peekTab = fixture.organization.tabs[0].id
+		let otherTab = fixture.organization.tabs[1].id
+		var hosts: [BrowserCore.Tab.ID: NSView] = [:]
+		let surface = BrowserSurfaceClient(
+			attach: { id, view in hosts[id] = view },
+			detach: { view in hosts = hosts.filter { $0.value !== view } }
+		)
+		let window = NSWindow(
+			contentRect: .init(x: -10_000, y: -10_000, width: 900, height: 600),
+			styleMask: [.borderless],
+			backing: .buffered,
+			defer: false
+		)
+		window.isReleasedWhenClosed = false
+		let viewer = fixture.viewStore.scope(state: \.main.viewer, action: \.main.viewer)
+		let content = NSHostingView(
+			rootView: ViewerView(store: viewer, surface: surface)
+				.frame(maxWidth: .infinity, maxHeight: .infinity)
+				.modifier(PeekHostPresentation(store: fixture.viewStore, windowID: fixture.store.state.main.id, surface: surface))
+		)
+		window.contentView = content
+		defer {
+			window.contentView = nil
+			window.close()
+		}
+		func frame() {
+			content.layoutSubtreeIfNeeded()
+			window.displayIfNeeded()
+			RunLoop.main.run(until: .now.addingTimeInterval(0.02))
+			content.layoutSubtreeIfNeeded()
+			window.displayIfNeeded()
+		}
+
+		// The Peek's tab behind it, receded all the way once the open has settled.
+		try await pollUntil("the Peek's tab receded behind it", within: .seconds(5)) {
+			frame()
+			guard let host = hosts[peekTab] else { return false }
+			return Self.blurRadius(of: host) > 0 && abs(Self.opacity(of: host, in: content) - BrowserMetrics.Peek.backgroundOpacity) < 0.01
+		}
+		let paneHost = try #require(hosts[peekTab])
+
+		fixture.viewStore.send(.main(.sidebar(.ui(.sidebar(.select(.tab(otherTab.rawValue)))))))
+		frame()
+		#expect(fixture.viewStore.withState { $0.peeks.first?.isHidden } == true)
+		#expect(hosts[otherTab] === paneHost, "the pane keeps its host from tab to tab")
+		expectNoDifference(Self.blurRadius(of: paneHost), 0)
+		#expect(abs(Self.opacity(of: paneHost, in: content) - 1) < 0.01, "the other tab is dimmed: \(Self.opacity(of: paneHost, in: content))")
+
+		// Settled, it's still the other tab's own look: nothing came back after the switch.
+		for _ in 0..<10 { frame() }
+		expectNoDifference(Self.blurRadius(of: paneHost), 0)
+		#expect(abs(Self.opacity(of: paneHost, in: content) - 1) < 0.01)
+
+		fixture.viewStore.send(.main(.sidebar(.ui(.sidebar(.select(.tab(peekTab.rawValue)))))))
+		frame()
+		#expect(fixture.viewStore.withState { $0.peeks.first?.isHidden } == false)
+		#expect(hosts[peekTab] === paneHost)
+		#expect(Self.blurRadius(of: paneHost) > 0)
+		#expect(
+			abs(Self.opacity(of: paneHost, in: content) - BrowserMetrics.Peek.backgroundOpacity) < 0.01,
+			"the Peek's tab recedes again: \(Self.opacity(of: paneHost, in: content))"
+		)
+	}
+
+	/// The engine page's own blur on a host's layer, as BrowserSurfaceClient sets it.
+	private static func blurRadius(of host: NSView) -> CGFloat {
+		let filter = host.layer?.filters?.first { ($0 as? NSObject)?.value(forKey: "name") as? String == "arxSurfaceBlur" }
+		return ((filter as? NSObject)?.value(forKey: "inputRadius") as? CGFloat) ?? 0
+	}
+
+	/// A host's opacity on screen: every layer's from its own up to the window's, as presented.
+	private static func opacity(
+		of host: NSView,
+		in root: NSView
+	) -> Double {
+		var opacity: Double = 1
+		var layer: CALayer? = host.layer
+		while let current = layer {
+			opacity *= Double((current.presentation() ?? current).opacity)
+			if current === root.layer { break }
+			layer = current.superlayer
+		}
+		return opacity
 	}
 
 	// MARK: - Fixture

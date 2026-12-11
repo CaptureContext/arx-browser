@@ -101,11 +101,22 @@ extension BrowserPeekPinch {
 	public struct Underlay: Equatable, Sendable {
 		/// 1 as far back as an open Peek puts it, 0 back to itself.
 		public var recede: CGFloat
+
+		/// In a pane large enough for `BrowserMetrics.Peek.backgroundScale`; `scale(in:)` gives
+		/// it in a pane of any size.
 		public var scale: CGFloat
 
 		/// Of its blur radius.
 		public var blurFraction: CGFloat
 		public var opacity: Double
+
+		/// The scale in a pane of `size` (DEV-1528): as far back as the spread of the page's blur
+		/// needs there (`BrowserMetrics.Peek.backgroundScale(in:)`), times how far back it is now.
+		/// At its own size, or under Reduce Motion, it's 1.
+		public nonisolated func scale(in size: CGSize) -> CGFloat {
+			guard scale < 1 else { return 1 }
+			return 1 - (1 - BrowserMetrics.Peek.backgroundScale(in: size)) * recede
+		}
 	}
 }
 
