@@ -43,9 +43,18 @@ struct WebString {
   size_t length() const { return value.size(); }
   std::string Utf8() const { return value; }
 };
-struct DocumentState { std::string token = "document"; uint64_t version = 7; bool active = true; };
+struct Data;
+struct WebElement;
+struct WebElementCollection;
+struct DocumentState {
+  std::string token = "document"; uint64_t version = 7; bool active = true;
+  // Every element of the document, in tree order, for ID and tag lookups.
+  std::vector<Data*> elements;
+};
 struct Document {
   DocumentState* state;
+  WebElement GetElementById(const WebString& id) const;
+  WebElementCollection GetElementsByHTMLTagName(const WebString& tag) const;
   explicit operator bool() const { return state; }
   bool IsActive() const { return state->active; }
   uint64_t DomTreeVersionForArxInspection() const { return state->version; }
@@ -72,6 +81,7 @@ struct WebNode {
   explicit operator bool() const { return data; }
   template <typename T> T DynamicTo() const;
   WebNode ParentOrShadowHostNode() const { return {data->parent ? data->parent : data->shadow_host}; }
+  WebNode ParentNode() const { return {data->parent}; }
   bool IsContentEditable() const { return data->editable; }
   bool IsInUserAgentShadowRoot() const { return data->user_agent; }
   bool IsConnected() const { return data && data->connected; }
@@ -116,6 +126,24 @@ struct WebFormControlElement : WebElement {
   }
 };
 template <> WebElement WebNode::DynamicTo() const { return {{data}}; }
+struct WebElementCollection {
+  std::vector<Data*> items;
+  mutable size_t current = 0;
+  WebElement FirstItem() const { current = 0; return NextItem(); }
+  WebElement NextItem() const { return {{current < items.size() ? items[current++] : nullptr}}; }
+};
+inline WebElement Document::GetElementById(const WebString& id) const {
+  for (auto* element : state->elements) {
+    auto found = element->attributes.find("id");
+    if (found != element->attributes.end() && found->second == id.value) return {{element}};
+  }
+  return {};
+}
+inline WebElementCollection Document::GetElementsByHTMLTagName(const WebString& tag) const {
+  WebElementCollection result;
+  for (auto* element : state->elements) if (element->tag == tag.value) result.items.push_back(element);
+  return result;
+}
 template <> WebFormControlElement WebNode::DynamicTo() const { return {{{data && data->control ? data : nullptr}}}; }
 }  // namespace blink
 
@@ -341,6 +369,141 @@ int main(int argc, char** argv) {
     paragraph.children = {&start};
     assert(ButtonLabel({&paragraph}).empty());
     assert(ButtonLabel({}).empty());
+  } else if (scenario == "labels") {
+    // DEV-1061: a control is named by its <label> or aria-labelledby, from DOM words only.
+    blink::DocumentState state;
+    auto make = [&](blink::Data& data, const char* tag, blink::Data* parent) {
+      data.tag = tag;
+      data.document = &state;
+      data.parent = parent;
+      if (parent) parent->children.push_back(&data);
+      state.elements.push_back(&data);
+    };
+    auto text = [](blink::Data& data, const char* value, blink::Data& parent) {
+      data.text = value;
+      data.parent = &parent;
+      parent.children.push_back(&data);
+    };
+    blink::Data page;
+    make(page, "form", nullptr);
+
+    // <label for=email>Email address</label><input id=email>
+    blink::Data forLabel, forText, email;
+    make(forLabel, "label", &page);
+    forLabel.attributes["for"] = "email";
+    text(forText, "  Email\n address ", forLabel);
+    make(email, "input", &page);
+    email.control = true;
+    email.attributes["id"] = "email";
+    assert(ControlLabel({&email}) == "Email address");
+    // A second element with the same ID isn't the label's.
+    blink::Data twin;
+    make(twin, "input", &page);
+    twin.control = true;
+    twin.attributes["id"] = "email";
+    assert(ControlLabel({&twin}).empty());
+    // Every label for it counts, in document order.
+    blink::Data extra, extraText;
+    make(extra, "label", &page);
+    extra.attributes["for"] = "email";
+    text(extraText, "(work)", extra);
+    assert(ControlLabel({&email}) == "Email address (work)");
+    extra.attributes["for"] = "other";
+
+    // <label>Name <input> <select>…</select> <span hidden>x</span></label>
+    blink::Data wrap, wrapText, name, nested, nestedText, hidden, hiddenText;
+    make(wrap, "label", &page);
+    text(wrapText, "Name ", wrap);
+    make(name, "input", &wrap);
+    name.control = true;
+    name.attributes["value"] = "ARX_LABEL_VALUE_SECRET";
+    make(nested, "select", &wrap);
+    nested.control = true;
+    text(nestedText, "ARX_NESTED_OPTION_SECRET", nested);
+    make(hidden, "span", &wrap);
+    hidden.attributes["hidden"] = "";
+    text(hiddenText, "ARX_HIDDEN_SECRET", hidden);
+    assert(ControlLabel({&name}) == "Name");
+    // Only the first labelable element is the wrapping label's.
+    assert(ControlLabel({&nested}).empty());
+    // A hidden input isn't labelable; the next control is.
+    blink::Data skipped;
+    make(skipped, "input", nullptr);
+    skipped.control = true;
+    skipped.type = "hidden";
+    skipped.attributes["type"] = "HIDDEN";
+    skipped.parent = &wrap;
+    wrap.children.insert(wrap.children.begin() + 1, &skipped);
+    assert(ControlLabel({&skipped}).empty());
+    assert(ControlLabel({&name}) == "Name");
+    // A wrapping label with for= labels the element it names, not its child.
+    wrap.attributes["for"] = "elsewhere";
+    assert(ControlLabel({&name}).empty());
+    wrap.attributes.clear();
+
+    // aria-labelledby names it instead of any <label>, in the order given.
+    blink::Data first, firstText, second, secondText, other;
+    make(first, "h2", &page);
+    first.attributes["id"] = "first";
+    text(firstText, "Billing", first);
+    make(second, "span", &page);
+    second.attributes["id"] = "second";
+    text(secondText, "address", second);
+    make(other, "input", &page);
+    other.control = true;
+    other.attributes["id"] = "value";
+    name.attributes["id"] = "self";
+    name.attributes["aria-labelledby"] = " second  first missing self value ";
+    assert(ControlLabel({&name}) == "address Billing");
+    // A source under a password, an editable region or a control is skipped.
+    blink::Data password;
+    password.control = true;
+    password.password = true;
+    first.parent = &password;
+    assert(ControlLabel({&name}) == "address");
+    first.parent = &page;
+    second.editable = true;
+    assert(ControlLabel({&name}) == "Billing");
+    second.editable = false;
+    // Over-long sources name nothing; long names are cut at 256 bytes.
+    firstText.text = std::string(4097, 'a');
+    assert(ControlLabel({&name}).empty());
+    firstText.text = std::string(300, 'b');
+    assert(ControlLabel({&name}) == "address " + std::string(248, 'b'));
+    firstText.text = "Billing";
+    name.attributes.erase("aria-labelledby");
+
+    // An aria-label stays the control's own name (HasSafeOwnName); nothing here.
+    email.attributes["aria-label"] = "Explicit";
+    assert(ControlLabel({&email}).empty());
+    email.attributes.erase("aria-label");
+    // Password controls, editable controls, fieldsets and non-controls get no label.
+    email.password = true;
+    assert(ControlLabel({&email}).empty());
+    email.password = false;
+    email.editable = true;
+    assert(ControlLabel({&email}).empty());
+    email.editable = false;
+    email.tag = "fieldset";
+    assert(ControlLabel({&email}).empty());
+    email.tag = "input";
+    email.control = false;
+    assert(ControlLabel({&email}).empty());
+    email.control = true;
+    assert(ControlLabel({&email}) == "Email address");
+    assert(ControlLabel({}).empty());
+
+    // DEV-1008 holds: a button with no label is named by its own words, and
+    // aria-labelledby now names it too.
+    blink::Data button, buttonText;
+    make(button, "button", &page);
+    button.control = true;
+    text(buttonText, "Send message", button);
+    assert(ControlLabel({&button}).empty());
+    assert(ButtonLabel({&button}) == "Send message");
+    button.attributes["aria-labelledby"] = "first";
+    assert(ButtonLabel({&button}).empty());
+    assert(ControlLabel({&button}) == "Billing");
   } else if (scenario == "reference") {
     blink::DocumentState state;
     blink::Data data, replacement;

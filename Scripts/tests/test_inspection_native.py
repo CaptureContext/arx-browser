@@ -50,6 +50,9 @@ class InspectionNativeTests(unittest.TestCase):
     def test_plain_buttons_are_named_by_their_own_words_and_inputs_by_value(self):
         self.run_scenario("buttons")
 
+    def test_controls_are_named_by_their_labels_from_dom_words_only(self):
+        self.run_scenario("labels")
+
     def test_dom_replacement_id_reuse_disconnect_and_document_change_reject(self):
         self.run_scenario("reference")
 

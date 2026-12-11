@@ -5,7 +5,7 @@ extension AgentSkill {
 	public static let text: String = #"""
 ---
 name: arx-browser
-version: 38
+version: 39
 description: Arx is the user's Chromium browser on this Mac, reached through the `arx` MCP server (tools named browser_*). Use it to read, search, screenshot or act on pages the user granted, to organize their tabs, folders, spaces and profiles, and to read or change Arx settings. Read this before the first browser_* call. It covers the inventory → snapshot → act loop, grants and approvals, error recovery, and handing sign-ins, captchas, codes and choices to the user.
 ---
 
@@ -32,7 +32,7 @@ Every change names exactly what it acts on, as of the moment you looked. That is
 | What's open, where | `browser_inventory` | Small. Titles and sanitized URLs. |
 | The words on a page | `browser_read` (Markdown or text, `scope: "main"` skips menus and footers) | Small to medium, in 16 KB chunks. No link targets. |
 | Is this text on the page, and where | `browser_find` | Small. Returns references you can act on. |
-| Elements to act on | `browser_inspect` (`limit` up to 512 nodes, `cursor` for more) | Medium. Roles, names, references. |
+| Elements to act on | `browser_inspect` (`limit` up to 512 nodes, `cursor` for more) | Medium. Roles, names (a field's label, a button's words), references. |
 | How it looks | `browser_capture` (`scale`, `jpeg`, `region` or `element` to shrink it) | Large. Use only when layout or images matter. |
 | A PDF the tab shows | `browser_pdf` `action: "text"` | Chunks with `cursor`. |
 
