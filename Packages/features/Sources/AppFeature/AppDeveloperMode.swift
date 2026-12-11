@@ -2,7 +2,8 @@ import BrowserCore
 import _ComposableArchitecture
 
 extension AppFeature.State {
-	/// Developer mode is one app-wide preference. Every window's command context
+	/// Developer mode is one app-wide preference, with the switch that gives loopback pages the
+	/// developer commands without it (DEV-1515). Every window's command context
 	/// reads the same value, including windows created after it changed, and so do the
 	/// `ARX_DEVICE_CAPTURE` (DEV-757), `ARX_HIDE_ELEMENT` (DEV-1019) and `ARX_TRANSLATE`
 	/// (DEV-1122) feature flags. The
@@ -46,6 +47,16 @@ extension AppFeature.State {
 		}
 		for id in littleWindows.ids where littleWindows[id: id]?.developerModeEnabled != isEnabled {
 			littleWindows[id: id]?.developerModeEnabled = isEnabled
+		}
+
+		// DEV-1515: a loopback page's developer commands, with developer mode off.
+		let localTools = settings.general.localDeveloperToolsEnabled
+		if main.localDeveloperToolsEnabled != localTools { main.localDeveloperToolsEnabled = localTools }
+		for id in windows.ids where windows[id: id]?.localDeveloperToolsEnabled != localTools {
+			windows[id: id]?.localDeveloperToolsEnabled = localTools
+		}
+		for id in littleWindows.ids where littleWindows[id: id]?.localDeveloperToolsEnabled != localTools {
+			littleWindows[id: id]?.localDeveloperToolsEnabled = localTools
 		}
 
 		guard settings.extensions.developerModeEnabled != isEnabled

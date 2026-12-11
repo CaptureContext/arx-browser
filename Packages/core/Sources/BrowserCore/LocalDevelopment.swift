@@ -2,6 +2,19 @@ import Foundation
 
 /// Local development pages, which show the developer header in developer mode (DEV-733).
 public enum LocalDevelopment {
+	/// An http(s) address on this computer: `localhost`, `*.localhost`, `127.0.0.0/8` or `[::1]`,
+	/// as the local development explanations take it. Such a page gets the developer commands
+	/// with developer mode off, while Settings › Developer allows it (DEV-1515).
+	public static func isLoopback(_ url: URL?) -> Bool {
+		guard
+			let url,
+			url.hasWebScheme,
+			let host = url.host(percentEncoded: false)
+		else { return false }
+
+		return BrowserNavigation.Failure.isLoopback(host: host)
+	}
+
 	/// An http(s) address on this computer (`localhost`, `*.localhost`, `127.0.0.0/8`,
 	/// `[::1]`), on a `*.test` host, or on a private-network IPv4 address with a port.
 	public static func isLocal(_ url: URL?) -> Bool {

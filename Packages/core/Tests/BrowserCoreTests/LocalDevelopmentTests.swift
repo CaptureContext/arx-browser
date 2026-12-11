@@ -36,6 +36,45 @@ internal struct LocalDevelopmentTests {
 	internal func noAddressIsntLocal() async throws {
 		#expect(!LocalDevelopment.isLocal(nil))
 	}
+
+	/// DEV-1515: the pages that get developer tools with developer mode off are this computer's,
+	/// as the local development explanations take them.
+	@Test(arguments: [
+		"http://localhost:3000",
+		"https://localhost",
+		"http://LOCALHOST.:8080/",
+		"http://app.localhost:5173/path",
+		"http://127.0.0.1:8080",
+		"http://127.1.2.3",
+		"http://[::1]:4000",
+		"https://[0:0:0:0:0:0:0:1]/",
+	])
+	internal func loopbackPagesAreThisComputers(_ address: String) async throws {
+		#expect(LocalDevelopment.isLoopback(URL(string: address)))
+	}
+
+	/// Local but not loopback (`*.test`, the private network), public, or not a web page.
+	@Test(arguments: [
+		"https://shop.test",
+		"http://192.168.1.10:5000",
+		"http://10.0.0.5:3000",
+		"http://printer.local",
+		"https://example.com",
+		"https://localhost.example.com",
+		"http://128.0.0.1",
+		"http://[::2]",
+		"file:///Users/me/index.html",
+		"ftp://localhost:21",
+		"about:blank",
+	])
+	internal func otherPagesArentLoopback(_ address: String) async throws {
+		#expect(!LocalDevelopment.isLoopback(URL(string: address)))
+	}
+
+	@Test
+	internal func noAddressIsntLoopback() async throws {
+		#expect(!LocalDevelopment.isLoopback(nil))
+	}
 }
 
 /// Which tabs the sidebar marks with construction tape, and the host it shows (DEV-786).

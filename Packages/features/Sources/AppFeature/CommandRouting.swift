@@ -45,6 +45,7 @@ extension AppFeature.State {
 			value.downloadsAvailable = downloadsReady
 			value.mediaAvailable = media.isAvailable
 			value.developerModeEnabled = settings.general.developerModeEnabled
+			value.localDeveloperToolsEnabled = settings.general.localDeveloperToolsEnabled
 			value.mainWindowIsHeld = mainWindowWaitsForOnboarding
 			value.canReopenClosedWindow = canReopenClosedWindow
 			return value
@@ -82,6 +83,8 @@ extension AppFeature.State {
 				mediaAvailable: media.isAvailable,
 				canPresentMedia: presentableMedia(of: peek.tab.id) != nil,
 				developerModeEnabled: settings.general.developerModeEnabled,
+				localDeveloperToolsEnabled: settings.general.localDeveloperToolsEnabled,
+				showsLoopbackPage: LocalDevelopment.isLoopback(peek.viewer.navigation.url ?? peek.tab.restoration.url),
 				isReading: peek.viewer.reader != nil,
 				usesWebKit: peek.viewer.navigation.engine == .webKit,
 				// Hide Element's feature flag (DEV-1019).

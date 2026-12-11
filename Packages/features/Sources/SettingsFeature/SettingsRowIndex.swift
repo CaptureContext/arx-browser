@@ -97,6 +97,9 @@ public enum SettingsSwitch: String, CaseIterable, Hashable, Sendable {
 	case developerMode
 	case developerHeader
 	case localTabHighlight
+
+	/// Developer tools on local development pages (DEV-1515).
+	case localDeveloperTools
 	case restoresWindowsAtStartup
 	case haptics
 	case keepsPinnedTabsLoaded
@@ -121,6 +124,7 @@ public enum SettingsSwitch: String, CaseIterable, Hashable, Sendable {
 		case .developerMode: general.developerModeEnabled
 		case .developerHeader: general.developerHeaderEnabled
 		case .localTabHighlight: general.localTabHighlightEnabled
+		case .localDeveloperTools: general.localDeveloperToolsEnabled
 		case .restoresWindowsAtStartup: general.restoresWindowsAtStartup
 		case .haptics: general.hapticsEnabled
 		case .keepsPinnedTabsLoaded: general.keepsPinnedTabsLoaded
@@ -168,6 +172,8 @@ extension SettingsAnchor {
 		case .developerHeader: .developerHeader
 
 		case .localTabHighlight: .localTabHighlight
+
+		case .localDeveloperTools: .localDeveloperTools
 
 		case .restoreWindows: .restoresWindowsAtStartup
 
@@ -484,6 +490,9 @@ extension SettingsAnchor {
 		case .developerHeader: .user
 
 		case .localTabHighlight: .user
+
+		// DEV-1515: gives pages developer tools without developer mode, which is the person's own.
+		case .localDeveloperTools: .user
 
 		// Agents: the MCP server, the command, agent apps and the presets are the person's own
 		// security decisions; no agent may change who reaches Arx or how far (DEV-1435).

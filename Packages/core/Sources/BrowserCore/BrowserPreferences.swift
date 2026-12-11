@@ -113,6 +113,11 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 	/// with or without developer mode (DEV-786).
 	public var localTabHighlightEnabled: Bool
 
+	/// A loopback page (`localhost`, `*.localhost`, `127.0.0.0/8`, `[::1]`) gets Developer Tools,
+	/// Inspect Element and the JavaScript Console while it's shown, with developer mode off
+	/// (DEV-1515).
+	public var localDeveloperToolsEnabled: Bool
+
 	/// Delete in an already-empty command bar or address field closes it, as Esc does (DEV-750).
 	public var closesCommandBarOnEmptyDelete: Bool
 
@@ -266,6 +271,7 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		hoverPreviewSources: HoverPreviewSources = .init(),
 		developerHeaderEnabled: Bool = true,
 		localTabHighlightEnabled: Bool = true,
+		localDeveloperToolsEnabled: Bool = true,
 		closesCommandBarOnEmptyDelete: Bool = true,
 		fetchesUnloadedSiteIcons: Bool = true,
 		tabUnloadDelay: TabUnloadDelay = .provisionalDefault,
@@ -339,6 +345,7 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		self.hoverPreviewSources = hoverPreviewSources
 		self.developerHeaderEnabled = developerHeaderEnabled
 		self.localTabHighlightEnabled = localTabHighlightEnabled
+		self.localDeveloperToolsEnabled = localDeveloperToolsEnabled
 		self.closesCommandBarOnEmptyDelete = closesCommandBarOnEmptyDelete
 		self.fetchesUnloadedSiteIcons = fetchesUnloadedSiteIcons
 		self.tabUnloadDelay = tabUnloadDelay
@@ -496,6 +503,10 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		self.localTabHighlightEnabled = try values.decodeIfPresent(
 			Bool.self,
 			forKey: .localTabHighlightEnabled
+		) ?? true
+		self.localDeveloperToolsEnabled = try values.decodeIfPresent(
+			Bool.self,
+			forKey: .localDeveloperToolsEnabled
 		) ?? true
 		self.closesCommandBarOnEmptyDelete = try values.decodeIfPresent(
 			Bool.self,

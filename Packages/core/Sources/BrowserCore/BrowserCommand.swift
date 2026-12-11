@@ -440,8 +440,9 @@ public enum BrowserCommand: String, Codable, CaseIterable, Sendable {
 		case .addToFavorites:
 			return context.host == .main && !context.isBusy && context.hasTab && !context.isFavorite
 
+		// Developer mode, or a loopback page while Settings › Developer allows it (DEV-1515).
 		case .developerTools, .inspectElement, .javaScriptConsole:
-			return context.developerModeEnabled && !context.isBusy && context.hasTab
+			return context.developerToolsAvailable && !context.isBusy && context.hasTab
 
 		// Print reads the page as PDF, which the engine does only for ordinary pages (DEV-816).
 		case .printPage: return !context.isBusy && context.hasTab && context.canSavePage
@@ -571,6 +572,18 @@ public struct BrowserCommandContext: Equatable, Sendable {
 	public var canPresentMedia: Bool
 	public var developerModeEnabled: Bool
 
+	/// Settings › Developer › Developer tools on local development pages (DEV-1515).
+	public var localDeveloperToolsEnabled: Bool
+
+	/// The page shown is on a loopback address: `LocalDevelopment.isLoopback(_:)` (DEV-1515).
+	public var showsLoopbackPage: Bool
+
+	/// Developer Tools, Inspect Element and the JavaScript Console are offered: in developer mode,
+	/// or on a loopback page while the local development switch is on (DEV-1515).
+	public var developerToolsAvailable: Bool {
+		developerModeEnabled || (localDeveloperToolsEnabled && showsLoopbackPage)
+	}
+
 	/// The `ARX_READING_MODE` feature flag (DEV-1028).
 	public var readingModeEnabled: Bool
 
@@ -622,6 +635,8 @@ public struct BrowserCommandContext: Equatable, Sendable {
 		mediaAvailable: Bool = false,
 		canPresentMedia: Bool = false,
 		developerModeEnabled: Bool = false,
+		localDeveloperToolsEnabled: Bool = false,
+		showsLoopbackPage: Bool = false,
 		readingModeEnabled: Bool = ReadingMode.isOn,
 		isReading: Bool = false,
 		usesWebKit: Bool = false,
@@ -657,6 +672,8 @@ public struct BrowserCommandContext: Equatable, Sendable {
 		self.mediaAvailable = mediaAvailable
 		self.canPresentMedia = canPresentMedia
 		self.developerModeEnabled = developerModeEnabled
+		self.localDeveloperToolsEnabled = localDeveloperToolsEnabled
+		self.showsLoopbackPage = showsLoopbackPage
 		self.readingModeEnabled = readingModeEnabled
 		self.isReading = isReading
 		self.usesWebKit = usesWebKit

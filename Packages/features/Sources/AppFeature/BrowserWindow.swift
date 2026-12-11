@@ -1615,17 +1615,22 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 
 	/// Native Inspect Element follows the app-wide preference; open inspectors stay
 	/// attached to their pages when it is turned off and close with them.
+	///
+	/// With developer mode off, Chromium's page menus still offer Inspect Element while the window
+	/// in front shows a loopback page that Settings › Developer lets have developer tools
+	/// (DEV-1515). The engine's switch is app-wide, so it follows the window in front.
 	private func configureDeveloperTools() {
 		let isEnabled = store.settings.general.developerModeEnabled
+		let inspectsContext = isEnabled || store.state.frontPageHasLocalDeveloperTools
 
-		// WebKit pages' Inspect Element is Safari's Web Inspector (DEV-1199).
+		// WebKit pages' Inspect Element is Safari's Web Inspector (DEV-1199): developer mode only.
 		pageRouter.pages.isInspectable = isEnabled
-		guard developerModeConfiguration != isEnabled, runtime.state == .running else { return }
-		developerModeConfiguration = isEnabled
+		guard developerModeConfiguration != inspectsContext, runtime.state == .running else { return }
+		developerModeConfiguration = inspectsContext
 		engine.configureDeveloperTools(
 			windowTitle: String.localized(.appUI.developer.windowTitle),
 			inspectTitle: String.localized(.appUI.developer.inspectElement),
-			isEnabled: isEnabled
+			isEnabled: inspectsContext
 		)
 		engine.configurePageMenu(titles: [
 			.back: BrowserCommand.goBack.title,

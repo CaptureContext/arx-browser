@@ -25,6 +25,12 @@ extension SettingsView {
 				in: .developer,
 				destination: .row(.developer, .localTabHighlight)
 			),
+			.init(
+				String.localized(.appUI.developer.localDeveloperToolsSetting),
+				keywords: [String.localized(.appUI.developer.localDeveloperToolsSettingExplanation)],
+				in: .developer,
+				destination: .row(.developer, .localDeveloperTools)
+			),
 		]
 	}
 
@@ -59,6 +65,18 @@ internal struct SettingsDeveloperPane: View {
 				)
 				.disabled(!store.general.developerModeEnabled)
 				.settingsAnchor(.developerHeader)
+
+				// DEV-1515: on by default. It matters with developer mode off, which already gives
+				// every page developer tools.
+				SettingsToggle(
+					String.localized(.appUI.developer.localDeveloperToolsSetting),
+					detail: String.localized(.appUI.developer.localDeveloperToolsSettingExplanation),
+					isOn: Binding(
+						get: { store.general.localDeveloperToolsEnabled },
+						set: { store.send(.ui(.localDeveloperToolsEnabled($0))) }
+					)
+				)
+				.settingsAnchor(.localDeveloperTools)
 
 				// DEV-909: off by default, and only in developer mode.
 				SettingsToggle(
