@@ -707,30 +707,47 @@ public enum BrowserMetrics {
 		public static var cornerRadius: CGFloat { Control.cornerRadius }
 		public static let shadow: BrowserShadow = .init(opacity: 0.30, radius: 40, y: 16)
 
-		/// The page behind an open Peek recedes by this much.
-		public static let backgroundScale: CGFloat = 0.96
+		/// The page behind an open Peek recedes to this scale at most (Max, 12 Dec 2026: 0.975,
+		/// from 0.96). A pane too small for its blur's spread at this scale recedes further
+		/// (`backgroundScale(in:)`).
+		public static let backgroundScale: CGFloat = 0.975
 
 		/// The page behind an open Peek fades to this opacity and blurs (`backgroundBlurRadius`), so
 		/// the Peek reads as the focus (DEV-1224; 0.55 and sharp until 25 Nov 2026). Only the page
 		/// fades: the Peek is drawn over it, not inside it (DEV-1173).
 		public static let backgroundOpacity: Double = 0.7
 
-		/// How far the page behind an open Peek blurs.
-		public static let backgroundBlurRadius: CGFloat = 12
+		/// How far the page behind an open Peek blurs, loading or not (Max, 12 Dec 2026: 10, from
+		/// 12, and no further blur while the Peek's page loads).
+		public static let backgroundBlurRadius: CGFloat = 10
 
-		/// How far it blurs while the Peek's page is loading (DEV-1424): the same blur, further,
-		/// so the card stands alone until it has a page to show.
-		public static let loadingBackgroundBlurRadius: CGFloat = 28
+		/// How far the Peek's own page blurs while it loads (DEV-1424, Max, 12 Dec 2026), behind
+		/// `ARX_PEEK_LOADING_BLUR`: the card's page comes into focus once it has loaded or failed.
+		public static let loadingContentBlurRadius: CGFloat = 24
 
-		/// How far a closing Peek's card blurs as it goes (DEV-1509): half the page behind's
-		/// blur, so the card softens on its way out without reading as a second loading state.
-		/// SwiftUI's blur on the card, and the same radius on its engine page's own layer.
+		/// How far a closing Peek's card blurs as it goes (DEV-1509), so the card softens on its
+		/// way out without reading as a loading state. SwiftUI's blur on the card, and the same
+		/// radius on its engine page's own layer.
 		public static let dismissalBlurRadius: CGFloat = 6
 
-		/// The blur behind a Peek whose page `isLoading`.
-		public static func backgroundBlurRadius(isLoading: Bool) -> CGFloat {
-			isLoading ? loadingBackgroundBlurRadius : backgroundBlurRadius
+		/// The scale of the page behind an open Peek in a pane of `size` (DEV-1528): at most
+		/// `backgroundScale`, and small enough that the blur's spread, about `blurRadius` past each
+		/// edge of the scaled page, stays inside the pane, so no blurred edge is clipped. The
+		/// spread is the same whatever the size, so a small pane, such as half of a split,
+		/// recedes further, by only as much as it needs; the shorter side decides, so the page
+		/// keeps its proportions under its rounded corners.
+		public nonisolated static func backgroundScale(
+			in size: CGSize,
+			blurRadius: CGFloat = backgroundBlurRadius
+		) -> CGFloat {
+			let side: CGFloat = min(size.width, size.height)
+			guard side > 0, blurRadius > 0 else { return backgroundScale }
+
+			return max(minimumBackgroundScale, min(backgroundScale, 1 - 2 * blurRadius / side))
 		}
+
+		/// However small its pane, the page behind a Peek never recedes past this.
+		public static let minimumBackgroundScale: CGFloat = 0.5
 
 		/// Inside its source pane, the card keeps this share of the width free on each side.
 		public static let paneInsetFraction: CGFloat = 0.07

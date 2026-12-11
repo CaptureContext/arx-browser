@@ -4,22 +4,47 @@ import SwiftUI
 
 // MARK: - Receding page
 
-extension EnvironmentValues {
-	/// The pane a Peek was opened from. It shrinks back a little and dims (DEV-1224).
-	@Entry
-	public var browserRecedingPaneID: UUID? = nil
+/// The page behind a window's Peek (DEV-1224): the tab the Peek was opened over, which shrinks
+/// back a little, dims and blurs while the Peek shows. Keyed by the tab, not by the pane that
+/// shows it (DEV-1528): a pane that switches to another tab shows that tab sharp at once, and the
+/// Peek's tab is behind its Peek again as soon as a pane shows it, with nothing to animate. A Peek
+/// opened over an empty pane has no tab, and is keyed by its pane.
+public struct BrowserRecedingPage: Equatable, Sendable {
+	public var paneID: UUID
+	public var tabID: BrowserCore.Tab.ID?
 
-	/// How far the page behind the open Peek blurs: further while the Peek's page is loading
-	/// (DEV-1424). One blur, whose radius changes; never a second one over it.
+	public init(
+		paneID: UUID,
+		tabID: BrowserCore.Tab.ID?
+	) {
+		self.paneID = paneID
+		self.tabID = tabID
+	}
+
+	/// Whether the page of a pane that shows `tabID`, or nothing, is this one.
+	public func isShown(
+		inPane paneID: UUID,
+		tabID: BrowserCore.Tab.ID?
+	) -> Bool {
+		guard let ownTabID = self.tabID else { return tabID == nil && paneID == self.paneID }
+		return tabID == ownTabID
+	}
+}
+
+extension EnvironmentValues {
+	/// The page behind the window's Peek (`BrowserRecedingPage`).
 	@Entry
-	public var browserPeekBackgroundBlurRadius: CGFloat = BrowserMetrics.Peek.backgroundBlurRadius
+	public var browserRecedingPage: BrowserRecedingPage? = nil
 }
 
 extension View {
-	/// Scales this pane back and dims it while a Peek opened from it is visible, and restores it
-	/// on close.
-	public func browserRecedesBehindPeek(paneID: UUID) -> some View {
-		modifier(BrowserPeekRecede(paneID: paneID))
+	/// Scales this pane's page back and dims it while it's the page behind a Peek, and restores
+	/// it on close. `tabID` is the tab the pane shows (DEV-1528).
+	public func browserRecedesBehindPeek(
+		paneID: UUID,
+		tabID: BrowserCore.Tab.ID?
+	) -> some View {
+		modifier(BrowserPeekRecede(paneID: paneID, tabID: tabID))
 	}
 
 	/// Reports this pane's unscaled frame, so a Peek opened from it covers only this pane.
@@ -114,28 +139,32 @@ public struct BrowserPeekPaneBoundsKey: PreferenceKey {
 
 private struct BrowserPeekRecede: ViewModifier {
 	private let paneID: UUID
+	private let tabID: BrowserCore.Tab.ID?
 
-	@Environment(\.browserRecedingPaneID)
-	private var recedingPaneID
-
-	@Environment(\.browserPeekBackgroundBlurRadius)
-	private var blurRadius
+	@Environment(\.browserRecedingPage)
+	private var recedingPage
 
 	@Environment(\.accessibilityReduceMotion)
 	private var reduceMotion
 
-	fileprivate init(paneID: UUID) {
+	fileprivate init(
+		paneID: UUID,
+		tabID: BrowserCore.Tab.ID?
+	) {
 		self.paneID = paneID
+		self.tabID = tabID
 	}
 
 	fileprivate func body(content: Content) -> some View {
-		let recedes = recedingPaneID == paneID
+		let recedes = recedingPage?.isShown(inPane: paneID, tabID: tabID) == true
 		content
-			.modifier(BrowserPeekRecedeAmount(recedes: recedes, blurRadius: blurRadius, reduceMotion: reduceMotion))
-			.animation(recedeAnimation, value: recedes)
+			.modifier(BrowserPeekRecedeAmount(recedes: recedes, reduceMotion: reduceMotion))
 
-			// The blur easing back once the Peek's page has loaded isn't motion either.
-			.animation(BrowserPeekMotion.blur, value: blurRadius)
+			// Only a Peek opening or closing animates its page. The pane showing another tab
+			// shows it as it is, behind its own Peek or sharp, at once (DEV-1528): the tab before
+			// it took its blur with it, and coming back to a Peek's tab finds it behind its Peek.
+			.transaction(value: tabID) { $0.animation = nil }
+			.animation(recedeAnimation, value: recedes)
 	}
 
 	/// A Peek that hands its page to the tab it became, under its card, lets the page go at once.
@@ -153,7 +182,6 @@ private struct BrowserPeekRecede: ViewModifier {
 /// so a frame of the pinch renders this modifier alone, and nothing of the page.
 private struct BrowserPeekRecedeAmount: ViewModifier {
 	private let recedes: Bool
-	private let blurRadius: CGFloat
 	private let reduceMotion: Bool
 
 	@Environment(\.browserPeekPinchMotion)
@@ -161,11 +189,9 @@ private struct BrowserPeekRecedeAmount: ViewModifier {
 
 	fileprivate init(
 		recedes: Bool,
-		blurRadius: CGFloat,
 		reduceMotion: Bool
 	) {
 		self.recedes = recedes
-		self.blurRadius = blurRadius
 		self.reduceMotion = reduceMotion
 	}
 
@@ -179,8 +205,13 @@ private struct BrowserPeekRecedeAmount: ViewModifier {
 		content
 			// Blurred rather than covered (25 Nov 2026): the page stays itself, out of focus. An
 			// engine's page blurs its own layer (`browserSurfaceBlurRadius`).
-			.blur(radius: blurRadius * underlay.blurFraction)
-			.scaleEffect(underlay.scale)
+			.blur(radius: BrowserMetrics.Peek.backgroundBlurRadius * underlay.blurFraction)
+
+			// Scaled back far enough for the blur's spread to stay inside the pane (DEV-1528),
+			// measured as it's drawn, so a resize renders nothing here.
+			.visualEffect { [underlay] effect, geometry in
+				effect.scaleEffect(underlay.scale(in: geometry.size))
+			}
 
 			// Dimming isn't motion: it stays under Reduce Motion, as a crossfade.
 			.opacity(underlay.opacity)

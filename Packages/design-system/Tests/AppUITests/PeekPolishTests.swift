@@ -92,8 +92,8 @@ internal struct PeekPolishTests {
 		page.wantsLayer = true
 		let view = PageStandIn(view: page)
 			.frame(width: 200, height: 120)
-			.browserRecedesBehindPeek(paneID: Self.paneID)
-			.environment(\.browserRecedingPaneID, isPeeking ? Self.paneID : nil)
+			.browserRecedesBehindPeek(paneID: Self.paneID, tabID: nil)
+			.environment(\.browserRecedingPage, isPeeking ? .init(paneID: Self.paneID, tabID: nil) : nil)
 			.transaction { $0.disablesAnimations = true }
 		let host = NSHostingView(rootView: view)
 		host.frame = .init(x: 0, y: 0, width: 200, height: 120)
