@@ -124,6 +124,7 @@ void FreezingPolicy::OnIsAudibleChanged(const PageNode* page_node) {""")
     basic_marker = "// A page with no `CannotFreezeReason` that is alone in its browsing instance is"
     replace_once(tests, basic_marker,
                  (PACKAGE / "Native/media_freeze_unittests.inc").read_text() + "\n" + basic_marker)
-    infinite_marker = "TEST_F(FreezingPolicyInfiniteTabsTest, ManyVisibleTabs) {"
+    # Chromium 159 renamed the fixture FreezingPolicyInfiniteTabsTest to InfiniteTabsFreezingTest.
+    infinite_marker = "TEST_F(InfiniteTabsFreezingTest, ManyVisibleTabs) {"
     replace_once(tests, infinite_marker,
                  (PACKAGE / "Native/media_freeze_infinite_tabs_unittest.inc").read_text() + "\n" + infinite_marker)

@@ -57,9 +57,9 @@ class ServicesOverlayTests(unittest.TestCase):
             for host in ("chromeenterprise.google", "chromestorage.goog", "webprotect-us.goog",
                          "webprotect-eu.goog", "lens.google.com", "safebrowsing-chrome.google"):
                 self.assertNotIn(host, text)
-            # Both console messages keep their Chrome Status link.
+            # The console message keeps its Chrome Status link (one message since Chromium 159).
             client = contents(root)[Path(services_overlay.CONTENT_CLIENT)]
-            self.assertEqual(client.count("5680742077038592."), 2)
+            self.assertEqual(client.count("5680742077038592."), 1)
             self.assertIn('"https://www.google.com/complete/search', contents(root)[Path(services_overlay.SEARCH_ENGINES)])
 
     def test_the_dummy_origin_is_helium_s_own_unreachable_host(self):

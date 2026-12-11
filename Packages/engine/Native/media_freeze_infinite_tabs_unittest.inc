@@ -1,4 +1,4 @@
-TEST_F(FreezingPolicyInfiniteTabsTest, MediaLeaseBeforeHideWithManyVisibleTabs) {
+TEST_F(InfiniteTabsFreezingTest, MediaLeaseBeforeHideWithManyVisibleTabs) {
   // Existing hidden pages leave the MRU allowance as visible tabs fill it.
   for (auto& page : pages_) {
     EXPECT_CALL(*freezer(), MaybeFreezePageNode(page.get()));
