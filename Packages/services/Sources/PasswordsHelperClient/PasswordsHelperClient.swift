@@ -32,6 +32,38 @@ public struct PasswordsHelperClient: Sendable {
 		_ username: String
 	) async throws(PasswordsHelperFailure) -> PasswordsHelperSecret
 
+	/// What the helper says it can do (DEV-1496). Needs no pairing.
+	public var capabilities: @Sendable () async throws(PasswordsHelperFailure) -> PasswordsHelperCapabilities
+
+	/// A strong password for a new-password field of a site (DEV-1496): the helper's, following the
+	/// page's rules, where it makes them; otherwise one in the same format from Security's generator.
+	public var strongPassword: @Sendable (
+		_ site: String,
+		_ rules: PasswordsHelperPasswordRules
+	) async throws(PasswordsHelperFailure) -> PasswordsHelperGeneratedPassword
+
+	/// Reports a suggested password filled into a site's form.
+	public var didFillGeneratedPassword: @Sendable (_ site: String, _ password: String) async throws(PasswordsHelperFailure) -> Void
+
+	/// Offers to save an account in Apple Passwords; the helper asks the person in its own alert.
+	public var save: @Sendable (
+		_ site: String,
+		_ username: String,
+		_ password: String
+	) async throws(PasswordsHelperFailure) -> Void
+
+	/// The verification codes on offer for a site, without the codes (DEV-1494).
+	public var oneTimeCodes: @Sendable (_ site: String) async throws(PasswordsHelperFailure) -> [PasswordsHelperOneTimeCode]
+
+	/// One offered item's current code, to fill it at once. macOS may ask for Touch ID first.
+	public var oneTimeCode: @Sendable (
+		_ site: String,
+		_ item: PasswordsHelperOneTimeCode
+	) async throws(PasswordsHelperFailure) -> PasswordsHelperCode
+
+	/// Reports a code filled, so one from Messages or Mail counts as used.
+	public var didFillOneTimeCode: @Sendable (_ site: String, _ id: String?) async throws(PasswordsHelperFailure) -> Void
+
 	/// Forgets the session and stops the helper.
 	public var disconnect: @Sendable () async -> Void
 
@@ -44,6 +76,31 @@ public struct PasswordsHelperClient: Sendable {
 			_ site: String,
 			_ username: String
 		) async throws(PasswordsHelperFailure) -> PasswordsHelperSecret,
+		capabilities: @escaping @Sendable () async throws(PasswordsHelperFailure) -> PasswordsHelperCapabilities = {
+			PasswordsHelperCapabilities()
+		},
+		strongPassword: @escaping @Sendable (
+			_ site: String,
+			_ rules: PasswordsHelperPasswordRules
+		) async throws(PasswordsHelperFailure) -> PasswordsHelperGeneratedPassword = { _, _ async throws(PasswordsHelperFailure) in
+			throw .unexpectedReply
+		},
+		didFillGeneratedPassword: @escaping @Sendable (_ site: String, _ password: String) async throws(PasswordsHelperFailure) -> Void = { _, _ in },
+		save: @escaping @Sendable (
+			_ site: String,
+			_ username: String,
+			_ password: String
+		) async throws(PasswordsHelperFailure) -> Void = { _, _, _ async throws(PasswordsHelperFailure) in
+			throw .unexpectedReply
+		},
+		oneTimeCodes: @escaping @Sendable (_ site: String) async throws(PasswordsHelperFailure) -> [PasswordsHelperOneTimeCode] = { _ in [] },
+		oneTimeCode: @escaping @Sendable (
+			_ site: String,
+			_ item: PasswordsHelperOneTimeCode
+		) async throws(PasswordsHelperFailure) -> PasswordsHelperCode = { _, _ async throws(PasswordsHelperFailure) in
+			throw .noResults
+		},
+		didFillOneTimeCode: @escaping @Sendable (_ site: String, _ id: String?) async throws(PasswordsHelperFailure) -> Void = { _, _ in },
 		disconnect: @escaping @Sendable () async -> Void
 	) {
 		self.state = state
@@ -51,6 +108,13 @@ public struct PasswordsHelperClient: Sendable {
 		self.finishPairing = finishPairing
 		self.logins = logins
 		self.password = password
+		self.capabilities = capabilities
+		self.strongPassword = strongPassword
+		self.didFillGeneratedPassword = didFillGeneratedPassword
+		self.save = save
+		self.oneTimeCodes = oneTimeCodes
+		self.oneTimeCode = oneTimeCode
+		self.didFillOneTimeCode = didFillOneTimeCode
 		self.disconnect = disconnect
 	}
 
@@ -69,6 +133,27 @@ public struct PasswordsHelperClient: Sendable {
 			},
 			password: { site, username async throws(PasswordsHelperFailure) in
 				try await session.password(site: site, username: username)
+			},
+			capabilities: { () async throws(PasswordsHelperFailure) in
+				try await session.capabilities()
+			},
+			strongPassword: { site, rules async throws(PasswordsHelperFailure) in
+				try await session.strongPassword(site: site, rules: rules)
+			},
+			didFillGeneratedPassword: { site, password async throws(PasswordsHelperFailure) in
+				try await session.didFillGeneratedPassword(site: site, password: password)
+			},
+			save: { site, username, password async throws(PasswordsHelperFailure) in
+				try await session.save(site: site, username: username, password: password)
+			},
+			oneTimeCodes: { site async throws(PasswordsHelperFailure) in
+				try await session.oneTimeCodes(site: site)
+			},
+			oneTimeCode: { site, item async throws(PasswordsHelperFailure) in
+				try await session.oneTimeCode(site: site, for: item)
+			},
+			didFillOneTimeCode: { site, id async throws(PasswordsHelperFailure) in
+				try await session.didFillOneTimeCode(site: site, id: id)
 			},
 			disconnect: { await session.disconnect() }
 		)
@@ -116,6 +201,132 @@ public struct PasswordsHelperSecret: Equatable, Sendable, CustomStringConvertibl
 	}
 
 	public var description: String { "PasswordsHelperSecret(<redacted>)" }
+	public var debugDescription: String { description }
+	public var customMirror: Mirror { Mirror(self, children: []) }
+}
+
+/// What the helper says it can do (its Hello reply, DEV-1496). Anything it doesn't say is off, so an
+/// older or newer macOS turns features off rather than failing.
+public struct PasswordsHelperCapabilities: Equatable, Sendable {
+	/// It offers verification codes (DEV-1494).
+	public var oneTimeCodes: Bool
+
+	/// It suggests strong passwords to a page's rules.
+	public var strongPasswords: Bool
+
+	/// It saves an account that has no user name.
+	public var savesWithoutUsername: Bool
+
+	public init(
+		oneTimeCodes: Bool = false,
+		strongPasswords: Bool = false,
+		savesWithoutUsername: Bool = false
+	) {
+		self.oneTimeCodes = oneTimeCodes
+		self.strongPasswords = strongPasswords
+		self.savesWithoutUsername = savesWithoutUsername
+	}
+}
+
+/// What a new-password field asks of a password: its `passwordrules`, `minlength` and `maxlength`.
+public struct PasswordsHelperPasswordRules: Equatable, Sendable {
+	public var passwordRules: String?
+	public var minLength: Int?
+	public var maxLength: Int?
+
+	public init(
+		passwordRules: String? = nil,
+		minLength: Int? = nil,
+		maxLength: Int? = nil
+	) {
+		self.passwordRules = passwordRules
+		self.minLength = minLength
+		self.maxLength = maxLength
+	}
+}
+
+/// A suggested strong password. Its descriptions and mirror never show it.
+public struct PasswordsHelperGeneratedPassword: Equatable, Sendable, CustomStringConvertible,
+	CustomDebugStringConvertible, CustomReflectable
+{
+	public var password: String
+
+	/// The helper made it, to the page's rules; otherwise Security's generator did.
+	public var fromHelper: Bool
+
+	public init(
+		password: String,
+		fromHelper: Bool
+	) {
+		self.password = password
+		self.fromHelper = fromHelper
+	}
+
+	public var description: String { "PasswordsHelperGeneratedPassword(<redacted>)" }
+	public var debugDescription: String { description }
+	public var customMirror: Mirror { Mirror(self, children: []) }
+}
+
+/// A verification code on offer for a site, without the code (DEV-1494).
+public struct PasswordsHelperOneTimeCode: Equatable, Hashable, Sendable {
+	public enum Source: Equatable, Hashable, Sendable {
+		/// A verification code saved with a login in the Passwords app.
+		case passwords
+
+		/// A code that arrived in Messages.
+		case messages
+
+		/// A code that arrived in Mail.
+		case mail
+		case other
+
+		internal init(_ source: String?) {
+			switch source?.lowercased() {
+			case nil, "", "passwords", "totp", "keychain": self = .passwords
+			case let value? where value.contains("message") || value.contains("sms"): self = .messages
+			case let value? where value.contains("mail"): self = .mail
+			default: self = .other
+			}
+		}
+	}
+
+	/// The login a Passwords code belongs to; may be empty for a Messages or Mail code.
+	public var username: String
+	public var site: String
+	public var source: Source
+
+	/// The helper's id for a code macOS received, used to report it filled.
+	public var id: String?
+
+	public init(
+		username: String,
+		site: String,
+		source: Source,
+		id: String? = nil
+	) {
+		self.username = username
+		self.site = site
+		self.source = source
+		self.id = id
+	}
+}
+
+/// A current verification code, to fill at once. Its descriptions and mirror never show it.
+public struct PasswordsHelperCode: Equatable, Sendable, CustomStringConvertible, CustomDebugStringConvertible,
+	CustomReflectable
+{
+	public var code: String
+	public var id: String?
+
+	public init(
+		code: String,
+		id: String? = nil
+	) {
+		self.code = code
+		self.id = id
+	}
+
+	public var description: String { "PasswordsHelperCode(<redacted>)" }
 	public var debugDescription: String { description }
 	public var customMirror: Mirror { Mirror(self, children: []) }
 }
@@ -174,6 +385,32 @@ extension PasswordsHelperClient: DependencyKey {
 			password: { _, _ async throws(PasswordsHelperFailure) in
 				reportIssue("Unimplemented: PasswordsHelperClient.password")
 				throw .unexpectedReply
+			},
+			capabilities: { () async throws(PasswordsHelperFailure) in
+				reportIssue("Unimplemented: PasswordsHelperClient.capabilities")
+				return PasswordsHelperCapabilities()
+			},
+			strongPassword: { _, _ async throws(PasswordsHelperFailure) in
+				reportIssue("Unimplemented: PasswordsHelperClient.strongPassword")
+				throw .unexpectedReply
+			},
+			didFillGeneratedPassword: { _, _ async throws(PasswordsHelperFailure) in
+				reportIssue("Unimplemented: PasswordsHelperClient.didFillGeneratedPassword")
+			},
+			save: { _, _, _ async throws(PasswordsHelperFailure) in
+				reportIssue("Unimplemented: PasswordsHelperClient.save")
+				throw .unexpectedReply
+			},
+			oneTimeCodes: { _ async throws(PasswordsHelperFailure) in
+				reportIssue("Unimplemented: PasswordsHelperClient.oneTimeCodes")
+				return []
+			},
+			oneTimeCode: { _, _ async throws(PasswordsHelperFailure) in
+				reportIssue("Unimplemented: PasswordsHelperClient.oneTimeCode")
+				throw .noResults
+			},
+			didFillOneTimeCode: { _, _ async throws(PasswordsHelperFailure) in
+				reportIssue("Unimplemented: PasswordsHelperClient.didFillOneTimeCode")
 			},
 			disconnect: unimplemented("PasswordsHelperClient.disconnect")
 		)

@@ -34,16 +34,38 @@ internal final class FakePasswordsHelper: Sendable {
 		var exitsOnNextRequest: Bool = false
 	}
 
+	/// A verification code the fake offers (DEV-1494). Fixtures only.
+	internal struct OneTimeCode: Equatable, Sendable {
+		var site: String
+		var username: String
+		var source: String
+		var code: String
+		var guid: String?
+	}
+
 	internal let code: String
 	internal let accounts: [Account]
+	internal let oneTimeCodes: [OneTimeCode]
+
+	/// What the Hello reply says; nil answers it without capabilities, as an older helper might.
+	internal let capabilities: [String: JSONValue]?
+
+	/// The helper's strong password suggestion, when it makes them.
+	internal let strongPassword: String?
 	private let state: Mutex<State> = .init(State())
 
 	internal init(
 		code: String = "123456",
-		accounts: [Account] = []
+		accounts: [Account] = [],
+		oneTimeCodes: [OneTimeCode] = [],
+		capabilities: [String: JSONValue]? = nil,
+		strongPassword: String? = nil
 	) {
 		self.code = code
 		self.accounts = accounts
+		self.oneTimeCodes = oneTimeCodes
+		self.capabilities = capabilities
+		self.strongPassword = strongPassword
 	}
 
 	internal var requests: [Request] { state.withLock { $0.requests } }
@@ -64,8 +86,8 @@ internal final class FakePasswordsHelper: Sendable {
 		)
 	}
 
-	internal func session() -> PasswordsHelperSession {
-		PasswordsHelperSession(transport: transport)
+	internal func session(generatePassword: @escaping @Sendable () -> String? = { "fallback-abcdef-234567" }) -> PasswordsHelperSession {
+		PasswordsHelperSession(transport: transport, generatePassword: generatePassword)
 	}
 
 	// MARK: - Helper side
@@ -83,6 +105,11 @@ internal final class FakePasswordsHelper: Sendable {
 			case HelperCommand.handshake.rawValue:
 				state.requests.append(Request(command: request.cmd, browser: request.msg?.browser))
 				return try handshake(request, state: &state)
+
+			case HelperCommand.getCapabilities.rawValue:
+				state.requests.append(Request(command: request.cmd))
+				guard let capabilities else { return HelperResponse(cmd: Int64(request.cmd)) }
+				return HelperResponse(cmd: Int64(request.cmd), payload: .object(["capabilities": .object(capabilities)]))
 
 			default:
 				return try search(request, state: &state)
@@ -181,6 +208,28 @@ internal final class FakePasswordsHelper: Sendable {
 						.object(["USR": .string($0.username), "PWD": .string($0.password), "sites": .array([.string($0.site)])])
 					}),
 				]
+			case HelperCommand.getOneTimeCodes.rawValue:
+				let frames: [String] = body["frameURLs"]?.arrayValue?.compactMap(\.stringValue) ?? []
+				let found: [OneTimeCode] = oneTimeCodes.filter { frames.contains("https://\($0.site)") }
+				let reveals: Bool = body["ACT"]?.int64Value == Int64(HelperAction.search.rawValue)
+				reply = [
+					"STATUS": .int(found.isEmpty ? HelperStatus.noResults.code : 0),
+					"Entries": .array(found.map { item in
+						var entry: [String: JSONValue] = [
+							"username": .string(item.username), "domain": .string(item.site), "source": .string(item.source),
+						]
+						if let guid = item.guid { entry["guid"] = .string(guid) }
+						if reveals { entry["code"] = .string(item.code) }
+						return .object(entry)
+					}),
+				]
+			case HelperCommand.getStrongPasswordSuggestions.rawValue:
+				reply = strongPassword.map { ["STATUS": .int(0), "PWD": .string($0)] }
+					?? ["STATUS": .int(HelperStatus.unknownAction.code)]
+			case HelperCommand.didFillOneTimeCode.rawValue,
+				HelperCommand.didFillGeneratedPassword.rawValue,
+				HelperCommand.newAccountForURL.rawValue:
+				reply = ["STATUS": .int(0)]
 			default:
 				reply = ["STATUS": .int(HelperStatus.unknownAction.code)]
 			}
