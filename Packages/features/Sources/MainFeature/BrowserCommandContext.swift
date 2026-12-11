@@ -158,6 +158,8 @@ extension MainFeature.State {
 			mediaAvailable: mediaAvailable,
 			canPresentMedia: tab.map { presentableMediaTabs.contains($0.id) } ?? false,
 			developerModeEnabled: developerModeEnabled,
+			localDeveloperToolsEnabled: localDeveloperToolsEnabled,
+			showsLoopbackPage: LocalDevelopment.isLoopback(navigation.url ?? tab?.restoration.url),
 			readingModeEnabled: readingModeEnabled,
 			isReading: isReading,
 			usesWebKit: navigation.engine == .webKit,

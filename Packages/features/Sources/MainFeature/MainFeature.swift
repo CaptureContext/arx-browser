@@ -46,6 +46,10 @@ public struct MainFeature {
 		public var canReopenClosedWindow: Bool
 		public var developerModeEnabled: Bool
 
+		/// Settings › Developer › Developer tools on local development pages: a loopback page gets
+		/// the developer commands with developer mode off (DEV-1515). AppFeature keeps it current.
+		public var localDeveloperToolsEnabled: Bool = true
+
 		/// The `ARX_READING_MODE` feature flag, read at launch (DEV-1028).
 		public var readingModeEnabled: Bool
 

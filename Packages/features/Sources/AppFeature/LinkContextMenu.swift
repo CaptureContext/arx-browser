@@ -233,7 +233,8 @@ internal final class LinkContextMenu {
 
 		// DEV-890: extensions' items for the link, from the engine, which runs the chosen one.
 		_ = client.appendLinkExtensionItems(context, menu)
-		if store.settings.general.developerModeEnabled {
+		// Developer mode, or a loopback page while Settings › Developer allows it (DEV-1515).
+		if store.state.linkContextOffersInspection(placement) {
 			menu.addItem(.separator())
 			menu.addItem(NSMenuItem(String.localized(.appUI.developer.inspectElement)) { [weak self, weak view] in
 				guard

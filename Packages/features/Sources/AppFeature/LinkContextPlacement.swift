@@ -151,3 +151,33 @@ extension AppFeature.State {
 		)
 	}
 }
+
+extension AppFeature.State {
+	/// The browser window in front, or its Peek, shows a loopback page that Settings › Developer
+	/// gives developer tools with developer mode off (DEV-1515). Chromium's page menus offer
+	/// Inspect Element by one app-wide switch, so it follows the window in front.
+	internal var frontPageHasLocalDeveloperTools: Bool {
+		guard settings.general.localDeveloperToolsEnabled else { return false }
+		let windowID = focusedWindowID ?? (windowIsOpen ? main.id : nil)
+		guard let windowID else { return false }
+		return commandContext(for: commandTarget(in: windowID))?.developerToolsAvailable == true
+	}
+
+	/// Whether a link's menu ends with Inspect Element: in developer mode, or on a loopback page
+	/// while Settings › Developer gives such pages developer tools (DEV-1515). A link in a page
+	/// floating in Page PiP gets it in developer mode only.
+	internal func linkContextOffersInspection(_ placement: LinkContextPlacement) -> Bool {
+		if settings.general.developerModeEnabled { return true }
+		guard settings.general.localDeveloperToolsEnabled, placement.floatingTabID == nil
+		else { return false }
+
+		let target: AppFeature.CommandTarget = if let peekID = placement.peekID {
+			.peek(peekID)
+		} else if littleWindows[id: placement.windowID] != nil {
+			.window(placement.windowID)
+		} else {
+			.window(placement.windowID, paneID: placement.paneID)
+		}
+		return commandContext(for: target)?.developerToolsAvailable == true
+	}
+}

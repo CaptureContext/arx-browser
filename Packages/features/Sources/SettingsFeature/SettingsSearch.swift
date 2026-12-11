@@ -332,6 +332,9 @@ public enum SettingsAnchor: String, CaseIterable, Hashable, Sendable {
 	case developerHeader
 	case localTabHighlight
 
+	/// Developer tools on local development pages (DEV-1515).
+	case localDeveloperTools
+
 	// Agents
 	/// Let outside agents use Arx: the MCP server's switch.
 	case agentsEnabled

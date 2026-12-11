@@ -104524,6 +104524,128 @@
         }
       }
     },
+    "developer.localDeveloperToolsSetting": {
+      "comment": "Settings › Developer: switch that gives loopback pages developer tools with developer mode off (DEV-1515).",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entwicklertools auf lokalen Entwicklungsseiten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Developer tools on local development pages"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Herramientas para desarrolladores en páginas de desarrollo local"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outils de développement sur les pages de développement local"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ローカル開発ページでデベロッパーツールを使用"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Narzędzia dla deweloperów na stronach lokalnego programowania"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Инструменты разработчика на страницах локальной разработки"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Інструменти розробника на сторінках локальної розробки"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在本地开发页面上使用开发者工具"
+          }
+        }
+      }
+    },
+    "developer.localDeveloperToolsSettingExplanation": {
+      "comment": "Settings › Developer: explanation under the local development pages' developer tools switch (DEV-1515).",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auch bei ausgeschaltetem Entwicklermodus erhalten Seiten auf localhost, *.localhost, 127.0.0.1 und [::1] Entwicklertools, „Element untersuchen“ und die JavaScript-Konsole, solange sie angezeigt werden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With developer mode off, pages on localhost, *.localhost, 127.0.0.1 and [::1] still get Developer Tools, Inspect Element and the JavaScript Console while they’re shown."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Con el modo de desarrollador desactivado, las páginas en localhost, *.localhost, 127.0.0.1 y [::1] siguen teniendo Herramientas para desarrolladores, Inspeccionar elemento y la consola de JavaScript mientras se muestran."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mode développeur désactivé, les pages sur localhost, *.localhost, 127.0.0.1 et [::1] disposent tout de même des Outils de développement, de « Inspecter l’élément » et de la console JavaScript tant qu’elles sont affichées."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "デベロッパモードがオフでも、localhost、*.localhost、127.0.0.1、[::1] のページを表示している間は、デベロッパーツール、「要素の詳細を表示」、JavaScriptコンソールを使用できます。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przy wyłączonym trybie dewelopera strony na localhost, *.localhost, 127.0.0.1 i [::1] nadal mają narzędzia dla deweloperów, „Zbadaj element” i konsolę JavaScript, gdy są wyświetlane."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Когда режим разработчика выключен, страницам на localhost, *.localhost, 127.0.0.1 и [::1] всё равно доступны инструменты разработчика, «Проверить элемент» и консоль JavaScript, пока они показаны."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Коли режим розробника вимкнено, сторінкам на localhost, *.localhost, 127.0.0.1 і [::1] все одно доступні інструменти розробника, «Перевірити елемент» і консоль JavaScript, поки вони показані."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭开发者模式时，位于 localhost、*.localhost、127.0.0.1 和 [::1] 的页面在显示期间仍可使用开发者工具、“检查元素”和 JavaScript 控制台。"
+          }
+        }
+      }
+    },
     "developer.localTabsSetting": {
       "extractionState": "manual",
       "generatesSymbol": false,

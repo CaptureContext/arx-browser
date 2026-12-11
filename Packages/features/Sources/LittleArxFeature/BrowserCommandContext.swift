@@ -20,6 +20,9 @@ extension LittleArxFeature.State {
 			mediaAvailable: mediaAvailable,
 			canPresentMedia: canPresentMedia,
 			developerModeEnabled: developerModeEnabled,
+			localDeveloperToolsEnabled: localDeveloperToolsEnabled,
+			showsLoopbackPage: !isCommandOnly
+				&& LocalDevelopment.isLoopback(viewer.navigation.url ?? tab.restoration.url),
 			readingModeEnabled: readingModeEnabled,
 			isReading: viewer.reader != nil,
 			usesWebKit: viewer.navigation.engine == .webKit,

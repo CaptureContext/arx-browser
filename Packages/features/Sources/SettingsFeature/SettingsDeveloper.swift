@@ -4,7 +4,8 @@ import Foundation
 import _ComposableArchitecture
 
 /// Settings › Developer: developer mode, the developer header, JavaScript from AppleScript
-/// (DEV-909), the local tab highlight, and the security data the engine keeps updating (DEV-874).
+/// (DEV-909), the local tab highlight, developer tools on local development pages (DEV-1515), and
+/// the security data the engine keeps updating (DEV-874).
 @Reducer
 public struct SettingsDeveloper {
 	@ObservableState
@@ -37,6 +38,9 @@ public struct SettingsDeveloper {
 			/// JavaScript from AppleScript (DEV-909).
 			case appleScriptJavaScriptEnabled(Bool)
 			case localTabHighlightEnabled(Bool)
+
+			/// Developer tools on local development pages (DEV-1515).
+			case localDeveloperToolsEnabled(Bool)
 
 			/// The Security data section appeared; reads the versions in use.
 			case loadSecurityComponents
@@ -80,6 +84,11 @@ public struct SettingsDeveloper {
 
 		Pullback(\.ui.localTabHighlightEnabled) { state, enabled in
 			state.$general.withLock { $0.localTabHighlightEnabled = enabled }
+			return .none
+		}
+
+		Pullback(\.ui.localDeveloperToolsEnabled) { state, enabled in
+			state.$general.withLock { $0.localDeveloperToolsEnabled = enabled }
 			return .none
 		}
 

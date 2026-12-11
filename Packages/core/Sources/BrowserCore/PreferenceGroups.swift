@@ -63,6 +63,9 @@ public struct GeneralPreferences: Equatable, Sendable {
 	public var hoverPreviewSources: HoverPreviewSources
 	public var developerHeaderEnabled: Bool
 	public var localTabHighlightEnabled: Bool
+
+	/// Developer tools on loopback pages with developer mode off (DEV-1515).
+	public var localDeveloperToolsEnabled: Bool
 	public var closesCommandBarOnEmptyDelete: Bool
 	public var fetchesUnloadedSiteIcons: Bool
 	public var tabUnloadDelay: TabUnloadDelay
@@ -126,6 +129,7 @@ public struct GeneralPreferences: Equatable, Sendable {
 		hoverPreviewSources: HoverPreviewSources = .init(),
 		developerHeaderEnabled: Bool = true,
 		localTabHighlightEnabled: Bool = true,
+		localDeveloperToolsEnabled: Bool = true,
 		closesCommandBarOnEmptyDelete: Bool = true,
 		fetchesUnloadedSiteIcons: Bool = true,
 		tabUnloadDelay: TabUnloadDelay = .provisionalDefault,
@@ -160,6 +164,7 @@ public struct GeneralPreferences: Equatable, Sendable {
 		self.hoverPreviewSources = hoverPreviewSources
 		self.developerHeaderEnabled = developerHeaderEnabled
 		self.localTabHighlightEnabled = localTabHighlightEnabled
+		self.localDeveloperToolsEnabled = localDeveloperToolsEnabled
 		self.closesCommandBarOnEmptyDelete = closesCommandBarOnEmptyDelete
 		self.fetchesUnloadedSiteIcons = fetchesUnloadedSiteIcons
 		self.tabUnloadDelay = tabUnloadDelay
@@ -229,6 +234,7 @@ extension BrowserPreferences {
 				hoverPreviewSources: hoverPreviewSources,
 				developerHeaderEnabled: developerHeaderEnabled,
 				localTabHighlightEnabled: localTabHighlightEnabled,
+				localDeveloperToolsEnabled: localDeveloperToolsEnabled,
 				closesCommandBarOnEmptyDelete: closesCommandBarOnEmptyDelete,
 				fetchesUnloadedSiteIcons: fetchesUnloadedSiteIcons,
 				tabUnloadDelay: tabUnloadDelay,
@@ -265,6 +271,7 @@ extension BrowserPreferences {
 			hoverPreviewSources = newValue.hoverPreviewSources
 			developerHeaderEnabled = newValue.developerHeaderEnabled
 			localTabHighlightEnabled = newValue.localTabHighlightEnabled
+			localDeveloperToolsEnabled = newValue.localDeveloperToolsEnabled
 			closesCommandBarOnEmptyDelete = newValue.closesCommandBarOnEmptyDelete
 			fetchesUnloadedSiteIcons = newValue.fetchesUnloadedSiteIcons
 			tabUnloadDelay = newValue.tabUnloadDelay
