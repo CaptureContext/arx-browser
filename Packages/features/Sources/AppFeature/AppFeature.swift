@@ -410,6 +410,13 @@ public struct AppFeature {
 		/// This launch's AI automation runs, newest first (DEV-1513), which Settings' Activity lists.
 		public var aiAutomationRuns: IdentifiedArrayOf<AIAutomationRun>
 
+		/// Tabs whose page is loading, while a "page finished loading" automation is on (DEV-1518).
+		internal var aiAutomationLoadingTabs: Set<BrowserCore.Tab.ID>
+
+		/// Downloads known to have finished, so only new ones run automations; nil until the first
+		/// queue (DEV-1518).
+		internal var aiAutomationFinishedDownloads: Set<BrowserDownload.ID>?
+
 		/// Profiles whose Allow is waiting for the MCP server to issue a credential.
 		internal var pendingAssistantProfiles: Set<Profile.ID>
 
@@ -581,6 +588,8 @@ public struct AppFeature {
 			self.automationPreferences = automation
 			self.chats = []
 			self.aiAutomationRuns = []
+			self.aiAutomationLoadingTabs = []
+			self.aiAutomationFinishedDownloads = nil
 			self.pendingAssistantProfiles = []
 			self.unrecordedSpaceRemovals = []
 			self.restoredOpenTabOwners = [:]
@@ -1528,6 +1537,7 @@ public struct AppFeature {
 				Pullback(\.ui.closeSettings) { [settings = SettingsFeature().cached()] state in
 					state.settingsIsOpen = false
 					state.settings.shortcuts.recordingCommand = nil
+					state.settings.shortcuts.recordingAICommand = nil
 					return settings
 						._reduce(into: &state.settings, action: .extensions(.ui(.dismiss)))
 						.map(Action.settings)

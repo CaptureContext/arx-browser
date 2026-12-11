@@ -236348,55 +236348,55 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eine Automation fragt den Assistenten zu einem Tab, wenn mit ihm etwas passiert, und ändert dann nur diesen Tab. Der Assistent sieht Titel und Adresse des Tabs und erhält keine Browser-Werkzeuge. Unter „Aktivität“ steht jeder Durchlauf, und „Stopp“ beendet ihn."
+            "value": "Eine Automation fragt den Assistenten zu einem Tab oder einem abgeschlossenen Download, wenn etwas passiert, und ändert dann nur diesen Tab oder zeigt eine Mitteilung. Der Assistent sieht Titel und Adresse des Tabs oder Name und Herkunft der Datei und erhält keine Browser-Werkzeuge. Unter „Aktivität“ steht jeder Durchlauf, und „Stopp“ beendet ihn."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "An automation asks the assistant about a tab when something happens to it, then changes only that tab. The assistant sees the tab's title and address and gets no browser tools. Activity below lists every run, and Stop ends one."
+            "value": "An automation asks the assistant about a tab, or a finished download, when something happens, then changes only that tab or shows a notification. The assistant sees the tab's title and address, or the file's name and where it came from, and gets no browser tools. Activity below lists every run, and Stop ends one."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Una automatización pregunta al asistente por una pestaña cuando le ocurre algo y cambia solo esa pestaña. El asistente ve el título y la dirección de la pestaña y no recibe herramientas del navegador. En Actividad aparece cada ejecución, y Detener la termina."
+            "value": "Una automatización pregunta al asistente por una pestaña o una descarga terminada cuando ocurre algo, y luego cambia solo esa pestaña o muestra una notificación. El asistente ve el título y la dirección de la pestaña, o el nombre del archivo y su origen, y no recibe herramientas del navegador. En Actividad aparece cada ejecución, y Detener la termina."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Une automatisation interroge l’assistant sur un onglet quand il lui arrive quelque chose, puis ne modifie que cet onglet. L’assistant voit le titre et l’adresse de l’onglet et ne reçoit aucun outil du navigateur. Activité liste chaque exécution, et Arrêter y met fin."
+            "value": "Une automatisation interroge l’assistant sur un onglet ou un téléchargement terminé quand il se passe quelque chose, puis ne modifie que cet onglet ou affiche une notification. L’assistant voit le titre et l’adresse de l’onglet, ou le nom du fichier et sa provenance, et ne reçoit aucun outil du navigateur. Activité liste chaque exécution, et Arrêter y met fin."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "オートメーションは、タブに何かが起きたときにそのタブについてアシスタントに尋ね、そのタブだけを変更します。アシスタントが見るのはタブのタイトルとアドレスだけで、ブラウザツールは使えません。下の「アクティビティ」にすべての実行が表示され、「停止」で終了できます。"
+            "value": "オートメーションは、何かが起きたときにタブや完了したダウンロードについてアシスタントに尋ね、そのタブだけを変更するか通知を表示します。アシスタントが見るのはタブのタイトルとアドレス、またはファイル名とダウンロード元だけで、ブラウザツールは使えません。下の「アクティビティ」にすべての実行が表示され、「停止」で終了できます。"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automatyzacja pyta asystenta o kartę, gdy coś się z nią dzieje, i zmienia tylko tę kartę. Asystent widzi tytuł i adres karty i nie dostaje narzędzi przeglądarki. W sekcji Aktywność widać każde uruchomienie, a Zatrzymaj je kończy."
+            "value": "Automatyzacja pyta asystenta o kartę lub zakończone pobieranie, gdy coś się dzieje, a potem zmienia tylko tę kartę albo pokazuje powiadomienie. Asystent widzi tytuł i adres karty albo nazwę pliku i jego źródło i nie dostaje narzędzi przeglądarki. W sekcji Aktywność widać każde uruchomienie, a Zatrzymaj je kończy."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Автоматизация спрашивает ассистента о вкладке, когда с ней что-то происходит, и меняет только эту вкладку. Ассистент видит заголовок и адрес вкладки и не получает инструментов браузера. В разделе «Активность» видны все запуски, а «Остановить» прерывает запуск."
+            "value": "Автоматизация спрашивает ассистента о вкладке или завершенной загрузке, когда что-то происходит, а затем меняет только эту вкладку или показывает уведомление. Ассистент видит заголовок и адрес вкладки или имя файла и его источник и не получает инструментов браузера. В разделе «Активность» видны все запуски, а «Остановить» прерывает запуск."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Автоматизація питає асистента про вкладку, коли з нею щось відбувається, і змінює лише цю вкладку. Асистент бачить заголовок і адресу вкладки та не отримує інструментів браузера. У розділі «Активність» видно кожен запуск, а «Зупинити» перериває його."
+            "value": "Автоматизація питає асистента про вкладку або завершене завантаження, коли щось відбувається, а потім змінює лише цю вкладку або показує сповіщення. Асистент бачить заголовок і адресу вкладки або назву файлу та його джерело й не отримує інструментів браузера. У розділі «Активність» видно кожен запуск, а «Зупинити» перериває його."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "自动化会在标签页发生某件事时向助理询问该标签页，然后只更改这个标签页。助理只能看到标签页的标题和地址，不会获得任何浏览器工具。下方“活动”列出每次运行，“停止”可将其结束。"
+            "value": "自动化会在发生某件事时向助理询问某个标签页或已完成的下载，然后只更改这个标签页或显示一条通知。助理只能看到标签页的标题和地址，或文件的名称和来源，不会获得任何浏览器工具。下方“活动”列出每次运行，“停止”可将其结束。"
           }
         }
       }
@@ -237871,6 +237871,1349 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "aiCommands.attachedSelectionPhrase": {
+      "comment": "Put into an AI command's prompt in place of {selection} when Arx attached the text selected on the page to the message.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "den angehängten ausgewählten Text"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the attached selected text"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "el texto seleccionado adjunto"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "le texte sélectionné joint"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添付した選択テキスト"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "załączony zaznaczony tekst"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "приложенный выделенный текст"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "доданий виділений текст"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "附带的选中文本"
+          }
+        }
+      }
+    },
+    "settings.aiCommandShortcutTaken": {
+      "comment": "Settings › Shortcuts, under an AI command whose new keys belong to a browser command. %@ is that command's name.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ verwendet diesen Kurzbefehl bereits."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” already uses this shortcut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” ya usa este atajo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "« %@ » utilise déjà ce raccourci."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」がすでにこのショートカットを使用しています。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@” już używa tego skrótu."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» уже использует это сочетание клавиш."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» уже використовує це клавіатурне скорочення."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”已在使用此快捷键。"
+          }
+        }
+      }
+    },
+    "aiAutomations.triggerTabFavorited": {
+      "comment": "Settings › AI Commands › automation's When picker.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn ein Tab zu den Favoriten hinzugefügt wird"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When a tab is added to Favorites"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuando se añade una pestaña a Favoritos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lorsqu’un onglet est ajouté aux favoris"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タブがお気に入りに追加されたとき"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gdy karta zostanie dodana do ulubionych"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Когда вкладка добавлена в Избранное"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Коли вкладку додано до Вибраного"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标签页添加到个人收藏时"
+          }
+        }
+      }
+    },
+    "aiAutomations.triggerPageLoaded": {
+      "comment": "Settings › AI Commands › automation's When picker: a page on the site the automation names finished loading.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn eine Seite einer Website fertig geladen ist"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When a page on a site finishes loading"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuando termina de cargarse una página de un sitio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lorsqu’une page d’un site a fini de se charger"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サイトのページの読み込みが完了したとき"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gdy strona z witryny skończy się wczytywać"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Когда страница сайта загрузилась"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Коли сторінку сайту завантажено"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网站的页面载入完成时"
+          }
+        }
+      }
+    },
+    "aiAutomations.triggerDownloadFinished": {
+      "comment": "Settings › AI Commands › automation's When picker.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn ein Download abgeschlossen ist"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When a download finishes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuando termina una descarga"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lorsqu’un téléchargement est terminé"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ダウンロードが完了したとき"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gdy pobieranie się zakończy"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Когда загрузка завершена"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Коли завантаження завершено"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载完成时"
+          }
+        }
+      }
+    },
+    "aiAutomations.actionMoveTab": {
+      "comment": "Settings › AI Commands › automation's Then picker: the assistant picks one of the profile's spaces or folders.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tab in einen Ordner oder Raum bewegen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move the tab to a folder or space"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mover la pestaña a una carpeta o sección"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déplacer l’onglet vers un dossier ou une section"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タブをフォルダまたはスペースに移動"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przenieś kartę do folderu lub strefy"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переместить вкладку в папку или раздел"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перемістити вкладку в папку або розділ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将标签页移到文件夹或分区"
+          }
+        }
+      }
+    },
+    "aiAutomations.actionNotify": {
+      "comment": "Settings › AI Commands › automation's Then picker: a macOS notification with the assistant's note.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mitteilung anzeigen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show a notification"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar una notificación"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher une notification"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通知を表示"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokaż powiadomienie"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать уведомление"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показати сповіщення"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示通知"
+          }
+        }
+      }
+    },
+    "aiAutomations.site": {
+      "comment": "Settings › AI Commands › automation editor: the site a page must be on.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Website"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Site"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sitio web"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Site web"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Webサイト"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Witryna"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сайт"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сайт"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网站"
+          }
+        }
+      }
+    },
+    "aiAutomations.invalidSite": {
+      "comment": "Settings › AI Commands › automation editor, when the site isn't a host name.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib eine Website ein, etwa github.com."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a site, such as github.com."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Introduce un sitio web, como github.com."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saisissez un site web, par exemple github.com."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "github.com のようにWebサイトを入力してください。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wpisz witrynę, np. github.com."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введите сайт, например github.com."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введіть сайт, наприклад github.com."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入一个网站，例如 github.com。"
+          }
+        }
+      }
+    },
+    "aiAutomations.askFirst": {
+      "comment": "Settings › AI Commands › automation editor switch.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vor dem Anwenden fragen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask Before Applying"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preguntar antes de aplicar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demander avant d’appliquer"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "適用する前に確認"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pytaj przed zastosowaniem"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спрашивать перед применением"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Питати перед застосуванням"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用前询问"
+          }
+        }
+      }
+    },
+    "aiAutomations.askFirstDetail": {
+      "comment": "Under the Ask Before Applying switch.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Änderung wartet in „Aktivität“, bis du sie anwendest."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The change waits in Activity until you apply it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El cambio espera en Actividad hasta que lo apliques."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La modification attend dans Activité jusqu’à ce que vous l’appliquiez."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "変更は適用するまで「アクティビティ」で待機します。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmiana czeka w sekcji Aktywność, aż ją zastosujesz."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменение ждет в разделе «Активность», пока Вы его не примените."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Зміна чекає в розділі «Активність», доки ви її не застосуєте."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更改会在“活动”中等待，直到你应用它。"
+          }
+        }
+      }
+    },
+    "aiAutomations.moved": {
+      "comment": "Activity: %1$@ is the tab's title, %2$@ the space or folder it moved to.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%1$@“ nach %2$@ bewegt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moved “%1$@” to %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se ha movido “%1$@” a %2$@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "« %1$@ » déplacé vers %2$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%1$@」を%2$@に移動しました"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przeniesiono „%1$@” do: %2$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%1$@» перемещена в %2$@"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%1$@» переміщено в %2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已将“%1$@”移到 %2$@"
+          }
+        }
+      }
+    },
+    "aiAutomations.notified": {
+      "comment": "Activity: %1$@ is the tab's title or the file's name, %2$@ the notification's note.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%1$@“ gemeldet: %2$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noted “%1$@”: %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aviso sobre “%1$@”: %2$@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notification pour « %1$@ » : %2$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%1$@」を通知しました：%2$@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Powiadomienie o „%1$@”: %2$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уведомление о «%1$@»: %2$@"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сповіщення про «%1$@»: %2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已通知“%1$@”：%2$@"
+          }
+        }
+      }
+    },
+    "aiAutomations.suggestedRename": {
+      "comment": "Activity, with Ask Before Applying: %1$@ is the tab's title, %2$@ the suggested one.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%1$@“ in „%2$@“ umbenennen?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rename “%1$@” to “%2$@”?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Renombrar “%1$@” como “%2$@”?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Renommer « %1$@ » en « %2$@ » ?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%1$@」の名前を「%2$@」に変更しますか？"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmienić nazwę „%1$@” na „%2$@”?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переименовать «%1$@» в «%2$@»?"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перейменувати «%1$@» на «%2$@»?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将“%1$@”重新命名为“%2$@”？"
+          }
+        }
+      }
+    },
+    "aiAutomations.suggestedMove": {
+      "comment": "Activity, with Ask Before Applying: %1$@ is the tab's title, %2$@ the suggested space or folder.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%1$@“ nach %2$@ bewegen?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move “%1$@” to %2$@?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Mover “%1$@” a %2$@?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déplacer « %1$@ » vers %2$@ ?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%1$@」を%2$@に移動しますか？"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przenieść „%1$@” do: %2$@?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переместить «%1$@» в %2$@?"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перемістити «%1$@» в %2$@?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将“%1$@”移到 %2$@？"
+          }
+        }
+      }
+    },
+    "aiAutomations.dismissed": {
+      "comment": "Activity: the person dismissed the suggestion for this tab.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für „%@“ verworfen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismissed for “%@”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descartado para “%@”"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ignoré pour « %@ »"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」の提案を却下しました"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odrzucono dla „%@”"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отклонено для «%@»"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Відхилено для «%@»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已忽略“%@”的建议"
+          }
+        }
+      }
+    },
+    "aiAutomations.apply": {
+      "comment": "Activity: applies an automation's suggestion.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anwenden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aplicar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appliquer"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "適用"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zastosuj"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Применить"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Застосувати"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用"
+          }
+        }
+      }
+    },
+    "aiAutomations.dismiss": {
+      "comment": "Activity: drops an automation's suggestion.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwerfen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismiss"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descartar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ignorer"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "却下"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odrzuć"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отклонить"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Відхилити"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "忽略"
+          }
+        }
+      }
+    },
+    "aiAutomations.siteExample": {
+      "comment": "Settings › AI Commands › automation editor: an example site, the same in every language.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "github.com"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "github.com"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "github.com"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "github.com"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "github.com"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "github.com"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "github.com"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "github.com"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "github.com"
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
+    "settings.aiCommandShortcuts": {
+      "comment": "Settings › Shortcuts: the section listing AI commands with the keys that run them.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KI-Befehle"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI Commands"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comandos de IA"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commandes IA"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AIコマンド"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Polecenia AI"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Команды ИИ"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Команди ШІ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 命令"
+          }
+        }
+      }
+    },
+    "settings.aiCommandShortcutsDescription": {
+      "comment": "Settings › Shortcuts, under the AI Commands section.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Kurzbefehl führt den KI-Befehl auf der angezeigten Seite aus, wie die Befehlsleiste. Der Kurzbefehl eines Browserbefehls hat immer Vorrang."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A shortcut runs the AI command on the page you're viewing, as the command bar does. A browser command's shortcut always comes first."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un atajo ejecuta el comando de IA en la página que estás viendo, como la barra de comandos. El atajo de un comando del navegador siempre tiene prioridad."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un raccourci exécute la commande IA sur la page que vous consultez, comme la barre de commandes. Le raccourci d’une commande du navigateur a toujours la priorité."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ショートカットを押すと、コマンドバーと同じように、表示中のページでAIコマンドが実行されます。ブラウザのコマンドのショートカットが常に優先されます。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skrót uruchamia polecenie AI na wyświetlanej stronie, tak jak pasek poleceń. Skrót polecenia przeglądarki zawsze ma pierwszeństwo."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сочетание клавиш выполняет команду ИИ на открытой странице, как панель команд. Сочетание команды браузера всегда имеет приоритет."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Клавіатурне скорочення виконує команду ШІ на відкритій сторінці, як панель команд. Скорочення команди браузера завжди має пріоритет."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快捷键会在你正在查看的页面上运行 AI 命令，与命令栏相同。浏览器命令的快捷键始终优先。"
+          }
+        }
+      }
+    },
+    "settings.aiCommandShortcutTakenByAnother": {
+      "comment": "Settings › Shortcuts, under an AI command whose new keys belong to another AI command.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein anderer KI-Befehl verwendet diesen Kurzbefehl bereits."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another AI command already uses this shortcut."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otro comando de IA ya usa este atajo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une autre commande IA utilise déjà ce raccourci."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "別のAIコマンドがすでにこのショートカットを使用しています。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inne polecenie AI już używa tego skrótu."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это сочетание клавиш уже использует другая команда ИИ."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Це клавіатурне скорочення вже використовує інша команда ШІ."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另一个 AI 命令已在使用此快捷键。"
           }
         }
       }

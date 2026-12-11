@@ -156,6 +156,11 @@ public struct BrowserEngineClient: Sendable {
 	/// as closing the window that owns the tab does while an agent keeps the page loaded.
 	public var endPictureInPicture: @MainActor @Sendable (Tab.ID) -> Void = { _ in }
 
+	/// DEV-1518: the text selected on the tab's page, for an AI command's `{selection}`. Nil when
+	/// nothing is selected, the selection is in a text field, the page is private or off the web,
+	/// or the engine can't read it (WebKit pages, engines built before it).
+	public var pageSelection: @MainActor @Sendable (Tab.ID) -> String? = { _ in nil }
+
 	/// ABI48 (DEV-828): whether the engine runs extensions' actions for a tab.
 	public var extensionActionsAreAvailable: @MainActor @Sendable () -> Bool = { false }
 

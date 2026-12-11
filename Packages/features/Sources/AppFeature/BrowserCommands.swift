@@ -106,7 +106,7 @@ internal final class BrowserCommands: NSObject, NSMenuItemValidation {
 			else { return event }
 
 			InteractionSignposts.keyReceived()
-			if commands.store.settings.shortcuts.recordingCommand != nil { return event }
+			if commands.store.settings.shortcuts.isRecording { return event }
 
 			// The inspector window owns its keys; Close Tab must never reach the inspected page. So
 			// does an extension's popup window (DEV-1316): its page gets them, and Close Window
@@ -240,7 +240,28 @@ internal final class BrowserCommands: NSObject, NSMenuItemValidation {
 			perform(.zoomIn)
 			return true
 		}
+
+		// An AI command's keys (DEV-1518), after every menu item's and every command's.
+		if command == nil, runAICommand(for: event) { return true }
 		return false
+	}
+
+	/// Runs the AI command bound to the event's keys in the browser window in front, where its
+	/// command bar would list it: over a web page, never in a private window or Little Arx. False
+	/// leaves the keys to the page.
+	private func runAICommand(for event: NSEvent) -> Bool {
+		guard
+			NSApplication.shared.modalWindow == nil,
+			!store.settings.shortcuts.isRecording,
+			let shortcut = Self.shortcut(for: event),
+			let reference = store.settings.shortcuts.aiCommandShortcuts.command(for: shortcut),
+			case let .window(windowID, _) = target,
+			let window = store.state.window(windowID),
+			window.aiCommandCandidates.contains(where: { $0.presentation.id == reference.id })
+		else { return false }
+
+		store.send(.chat(.runAICommand(reference, windowID: windowID)))
+		return true
 	}
 
 	/// The browser window ⌃Tab's recent-tab switcher works in now: the target's, with its feature
@@ -249,7 +270,7 @@ internal final class BrowserCommands: NSObject, NSMenuItemValidation {
 		guard
 			case let .window(id, _) = target,
 			NSApplication.shared.modalWindow == nil,
-			store.settings.shortcuts.recordingCommand == nil,
+			!store.settings.shortcuts.isRecording,
 			store.state.window(id)?.recentTabSwitcherEnabled == true,
 			let context = store.state.commandContext(for: target),
 			context.host == .main,
@@ -295,7 +316,7 @@ internal final class BrowserCommands: NSObject, NSMenuItemValidation {
 		}
 		guard
 			NSApplication.shared.modalWindow == nil,
-			store.settings.shortcuts.recordingCommand == nil,
+			!store.settings.shortcuts.isRecording,
 			let context = store.state.commandContext(for: target)
 		else { return false }
 
@@ -308,7 +329,7 @@ internal final class BrowserCommands: NSObject, NSMenuItemValidation {
 	/// Whether `command`, a Select Tab command, moves Page PiP's tab to a space now (DEV-1184).
 	private func movesPagePictureInPictureToSpace(_ command: BrowserCommand) -> Bool {
 		NSApplication.shared.modalWindow == nil
-		&& store.settings.shortcuts.recordingCommand == nil
+		&& !store.settings.shortcuts.isRecording
 		&& store.state.pagePictureInPictureSpaceShortcut(for: command, target: target) != nil
 	}
 

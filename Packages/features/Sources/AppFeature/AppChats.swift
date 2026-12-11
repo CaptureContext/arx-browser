@@ -2,6 +2,7 @@ import AgentClient
 import AppUI
 import BrowserAutomationClient
 import BrowserCore
+import BrowserEngineClient
 import BrowserWorkspaceClient
 import ChatFeature
 import Foundation
@@ -50,6 +51,9 @@ public enum AppChatAction: Sendable {
 
 	/// Move to Sidebar, from a chat tab: the tab closes and its chat shows in the window's panel.
 	case moveToSidebar(windowID: UUID, tabID: BrowserCore.Tab.ID, conversationID: AgentConversation.ID?)
+
+	/// An AI command's keys in a window (DEV-1518): the window runs it as its command bar would.
+	case runAICommand(AICommandReference, windowID: UUID)
 }
 
 @Reducer
@@ -195,6 +199,13 @@ internal struct AppChats {
 		ChatPlacements().cached()
 
 		CombineReducers(filter: \.chat) {
+			Pullback(\.chat.runAICommand) { state, value in
+				let (reference, windowID) = value
+				guard state.window(windowID) != nil else { return .none }
+
+				return state.send(.ui(.runAICommand(reference)), to: windowID)
+			}
+
 			Pullback(\.chat.allowBrowserTools) { state, profileID in
 				guard
 					!state.automation.isUnattended,
@@ -388,7 +399,7 @@ extension AppFeature.State {
 				tab.profileID == profileID
 			else { return nil }
 
-			return suggestion.retargeted(to: window.chatAttachment(tab))
+			return suggestion.retargeted(to: window.chatAttachment(tab))?.readingSelection(of: tab.id)
 
 		case let .pinned(tabID):
 			let id: BrowserCore.Tab.ID = .init(rawValue: tabID)
@@ -400,7 +411,7 @@ extension AppFeature.State {
 			let owner: MainFeature.State? = windows.first { window in
 				window.viewer.panes.contains { $0.item.tab?.id == id }
 			}
-			return suggestion.retargeted(to: (owner ?? main).chatAttachment(tab))
+			return suggestion.retargeted(to: (owner ?? main).chatAttachment(tab))?.readingSelection(of: tab.id)
 
 		case .tab, .standalone:
 			return suggestion
@@ -453,7 +464,7 @@ extension AppFeature.State {
 			guard let command = commands.first(where: { $0.id == id }) else { return .none }
 			kind = .custom(command)
 		}
-		guard let suggestion = ChatSuggestion.make(kind, for: window.chatAttachment(tab))
+		guard let suggestion = ChatSuggestion.make(kind, for: window.chatAttachment(tab))?.readingSelection(of: tab.id)
 		else { return .none }
 
 		return .send(.chats(.element(id: profileID, action: .surfaces(.element(
@@ -598,5 +609,19 @@ extension MainFeature.State {
 		let url: URL = item?.navigation.url ?? tab.restoration.url
 		let title: String = item.map(\.navigation.title).flatMap { $0.isEmpty ? nil : $0 } ?? tab.displayTitle
 		return .init(title: title, url: url.absoluteString)
+	}
+}
+
+extension ChatSuggestion {
+	/// The request with the tab's selected text, read from its page now, for a command that names
+	/// `{selection}` (DEV-1518). Nothing is read for any other command. Reducers run on the main
+	/// actor, where the engine answers synchronously.
+	fileprivate func readingSelection(of tabID: BrowserCore.Tab.ID) -> Self {
+		guard usesSelection else { return self }
+
+		@Dependency(\.browserEngine)
+		var engine
+		let selection = MainActor.assumeIsolated { engine.pageSelection(tabID) }
+		return reading(selection)
 	}
 }

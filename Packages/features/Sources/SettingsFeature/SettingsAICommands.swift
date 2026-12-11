@@ -81,6 +81,10 @@ public struct SettingsAICommands {
 
 			/// Stop on a running entry in Activity.
 			case stopRun(UUID)
+
+			/// Apply or Dismiss on a suggestion in Activity (DEV-1518).
+			case applySuggestion(UUID)
+			case dismissSuggestion(UUID)
 		}
 
 		@CasePathable
@@ -93,6 +97,12 @@ public struct SettingsAICommands {
 		public enum Delegate: Sendable {
 			/// AppFeature stops the run.
 			case stopRun(UUID)
+
+			/// AppFeature applies the run's suggestion, if it's still within its scope (DEV-1518).
+			case applySuggestion(UUID)
+
+			/// AppFeature drops the run's suggestion.
+			case dismissSuggestion(UUID)
 
 			/// Allow Automations went off: AppFeature stops every run.
 			case automationsTurnedOff
@@ -166,6 +176,13 @@ public struct SettingsAICommands {
 
 		Pullback(\.ui.deleteCommand) { state, id in
 			state.$commands.withLock { $0.removeAll { $0.id == id } }
+
+			// Its keys go with it (DEV-1518).
+			@Shared(.aiCommandShortcuts)
+			var shortcuts
+			if shortcuts.shortcut(for: .custom(id)) != nil {
+				$shortcuts.withLock { $0.setShortcut(nil, for: .custom(id)) }
+			}
 			if state.commandDraft?.id == id {
 				state.commandDraft = nil
 				state.isNewCommand = false
@@ -215,6 +232,13 @@ public struct SettingsAICommands {
 
 		Pullback(\.ui.automationDraftChanged) { state, draft in
 			guard state.automationDraft?.id == draft.id else { return .none }
+			var draft = draft
+
+			// A trigger offers only some actions (DEV-1518): a download can only be noted.
+			if !draft.trigger.actions.contains(draft.action), let first = draft.trigger.actions.first {
+				draft.action = first
+			}
+			if !draft.action.canAskFirst { draft.asksFirst = false }
 			state.automationDraft = draft
 			state.error = nil
 			return .none
@@ -229,6 +253,17 @@ public struct SettingsAICommands {
 			}
 			draft.name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
 			draft.instructions = draft.instructions.trimmingCharacters(in: .whitespacesAndNewlines)
+
+			// The site as a host (DEV-1518): "https://www.GitHub.com/x" is github.com.
+			if draft.trigger == .pageLoaded {
+				guard let site = AIAutomation.site(from: draft.site) else {
+					state.error = String.localized(.appUI.aiAutomations.invalidSite)
+					return .none
+				}
+				draft.site = site
+			} else {
+				draft.site = ""
+			}
 
 			var preferences = state.automations
 			if let index = preferences.automations.firstIndex(where: { $0.id == draft.id }) {
@@ -270,6 +305,14 @@ public struct SettingsAICommands {
 
 		Pullback(\.ui.stopRun) { _, id in
 			.send(.delegate(.stopRun(id)))
+		}
+
+		Pullback(\.ui.applySuggestion) { _, id in
+			.send(.delegate(.applySuggestion(id)))
+		}
+
+		Pullback(\.ui.dismissSuggestion) { _, id in
+			.send(.delegate(.dismissSuggestion(id)))
 		}
 
 		Pullback(\.event.activityChanged) { state, runs in

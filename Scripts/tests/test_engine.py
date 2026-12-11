@@ -546,6 +546,24 @@ class EngineOverlayTests(unittest.TestCase):
             self.assertIn('"Arx Storage Key"', (root / "components/os_crypt/common/keychain_password_mac.mm").read_text())
 
 
+class PageSelectionBridgeTests(unittest.TestCase):
+    def test_the_selection_never_comes_from_a_field_a_private_page_or_a_page_off_the_web(self):
+        # DEV-1518: AI commands attach the page's selected text. A selection in an editable element
+        # is a field's value (a password, say), so the engine answers nothing for it.
+        native = (Path(__file__).resolve().parents[2] / "Packages/engine/Native/engine_bridge.mm").read_text()
+        body = native[native.index("std::string PageSelection(uint64_t id) {"):]
+        body = body[:body.index("\n}\n")]
+        self.assertIn("IsOffTheRecord()) return {};", body)
+        self.assertIn("SchemeIsHTTPOrHTTPS()) return {};", body)
+        self.assertIn("IsFocusedElementEditable()) return {};", body)
+        self.assertLess(body.index("IsFocusedElementEditable"), body.index("GetSelectedText"))
+        self.assertNotIn("ExecuteJavaScript", body)
+
+    def test_the_selection_export_is_listed(self):
+        from Scripts.engine.overlay import EXTRA_EXPORTS
+        self.assertIn("_ArxEngineCopyPageSelection", EXTRA_EXPORTS)
+
+
 class EngineExportListTests(unittest.TestCase):
     def test_every_function_a_native_header_declares_is_exported(self):
         # The Mach-O export list wins over default visibility: a bridge function left out of

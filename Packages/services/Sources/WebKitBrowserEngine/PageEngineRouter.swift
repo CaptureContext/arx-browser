@@ -331,6 +331,11 @@ public final class PageEngineRouter {
 			guard engine(id) != .webKit else { return }
 			chromium.endPictureInPicture(id)
 		}
+
+		// A WebKit page has no selection call yet; its commands name the selection instead.
+		client.pageSelection = { [self] id in
+			engine(id) == .webKit ? nil : chromium.pageSelection(id)
+		}
 		client.pageZoom = { [self] id in
 			engine(id) == .webKit ? pages.page(id)?.zoom : chromium.pageZoom(id)
 		}

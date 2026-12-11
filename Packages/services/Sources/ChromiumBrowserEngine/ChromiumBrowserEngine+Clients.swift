@@ -201,6 +201,9 @@ extension ChromiumBrowserEngine {
 		client.endPictureInPicture = { [self] id in
 			if let page = pages[id] { runtime.endPictureInPicture(page) }
 		}
+		client.pageSelection = { [self] id in
+			pages[id].flatMap { runtime.pageSelection($0) }
+		}
 		client.extensionActionsAreAvailable = { [runtime] in runtime.supportsExtensionActions }
 		client.runExtensionAction = { [self] id, extensionID, point throws(BrowserExtensionActionFailure) in
 			guard let page = pages[id] else { throw .unavailable }

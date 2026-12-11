@@ -24,14 +24,43 @@ public struct ChatSuggestion: Equatable, Identifiable, Sendable {
 	public var prompt: String
 	public var tab: AgentContextAttachment.Tab
 
+	/// The text selected on the page, attached with it, for a command whose prompt names
+	/// `{selection}` (DEV-1518). Nil when there was none to read.
+	public var selection: String?
+
 	public init(
 		kind: Kind,
 		prompt: String,
-		tab: AgentContextAttachment.Tab
+		tab: AgentContextAttachment.Tab,
+		selection: String? = nil
 	) {
 		self.kind = kind
 		self.prompt = prompt
 		self.tab = tab
+		self.selection = selection
+	}
+
+	/// Whether running it reads the page's selection: a command of the person's that names
+	/// `{selection}`. Arx's own commands never read it.
+	public var usesSelection: Bool {
+		switch kind {
+		case .builtIn: false
+		case let .custom(command): command.usesSelection
+		}
+	}
+
+	/// What it attaches: the page, and the selection when one was read.
+	public var attachments: [AgentContextAttachment] {
+		var attachments: [AgentContextAttachment] = [.tabs([tab])]
+		if let selection { attachments.append(.selection(text: selection, url: tab.url)) }
+		return attachments
+	}
+
+	/// The same request with the page's selection read just now (DEV-1518): its prompt names the
+	/// attachment, or the selection on the page when `selection` is nil.
+	public func reading(_ selection: String?) -> Self {
+		guard usesSelection else { return self }
+		return Self.make(kind, for: tab, selection: selection) ?? self
 	}
 
 	public var id: String { prompt }
@@ -72,10 +101,12 @@ public struct ChatSuggestion: Equatable, Identifiable, Sendable {
 		return kinds.compactMap { make($0, for: tab) }
 	}
 
-	/// The request `kind` makes about `tab`, or `nil` for a page that isn't on the web.
+	/// The request `kind` makes about `tab`, or `nil` for a page that isn't on the web. `selection`
+	/// is the page's selected text, kept only for a command that names `{selection}`.
 	public static func make(
 		_ kind: Kind,
-		for tab: AgentContextAttachment.Tab
+		for tab: AgentContextAttachment.Tab,
+		selection: String? = nil
 	) -> Self? {
 		guard
 			let url = URL(string: tab.url),
@@ -91,15 +122,24 @@ public struct ChatSuggestion: Equatable, Identifiable, Sendable {
 			.map(String.init) ?? ""
 		let subject: String = title.isEmpty || title == tab.url ? site : shortened(title)
 
-		let prompt: String = switch kind {
+		let attached: String?
+		let prompt: String
+		switch kind {
 		case let .builtIn(command):
-			command.prompt(subject: subject, site: site)
+			attached = nil
+			prompt = command.prompt(subject: subject, site: site)
 		case let .custom(command):
-			command.rendered(title: subject, url: tab.url, selection: AICommand.selectionPhrase)
+			let text = selection?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+			attached = command.usesSelection && !text.isEmpty ? text : nil
+			prompt = command.rendered(
+				title: subject,
+				url: tab.url,
+				selection: attached == nil ? AICommand.selectionPhrase : AICommand.attachedSelectionPhrase
+			)
 		}
 		guard !prompt.isEmpty else { return nil }
 
-		return Self(kind: kind, prompt: prompt, tab: tab)
+		return Self(kind: kind, prompt: prompt, tab: tab, selection: attached)
 	}
 
 	/// The host without "www.", as people name a site.

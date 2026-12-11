@@ -114,6 +114,7 @@ internal struct SettingsShortcutsView: View {
 				)
 			}
 			.settingsAnchor(.commands)
+			aiCommandsSection
 			undoSection
 			Button(String.localized(.appUI.settings.shortcutResetAll)) {
 				store.send(.ui(.resetKeyboardShortcuts))
@@ -149,6 +150,28 @@ internal struct SettingsShortcutsView: View {
 		.onChange(of: store.recordingCommand, initial: true) { _, command in holdSections(recording: command) }
 		.onChange(of: store.shortcutConflict?.command) { _, _ in holdSections(recording: store.recordingCommand) }
 		.onDisappear { store.send(.ui(.recordKeyboardShortcut(nil))) }
+	}
+
+	/// AI Commands (DEV-1518): Arx's and the person's, each with keys that run it on the page in
+	/// front. They're no browser commands, so they have no menu items and no panel: the row's
+	/// hotkey records, and a command's keys are never theirs.
+	@ViewBuilder
+	private var aiCommandsSection: some View {
+		let rows: [SettingsAICommandShortcut] = store.state.aiCommandShortcutRows.filter { row in
+			SettingsShortcut(id: row.command.id, title: row.title, keys: row.keys, searchTerms: row.searchTerms)
+				.matches(store.shortcutQuery)
+		}
+		if !rows.isEmpty {
+			SettingsSection(
+				String.localized(.appUI.settings.aiCommandShortcuts),
+				content: {
+					ForEach(rows) { row in
+						SettingsAICommandShortcutRow(store: store, row: row)
+					}
+				},
+				footer: { Text(localized: .appUI.settings.aiCommandShortcutsDescription) }
+			)
+		}
 	}
 
 	/// Undo and Redo (DEV-1341): macOS's own keys, listed so ⌘Z can be found here, with who gets
@@ -381,6 +404,146 @@ extension ShortcutConflictResolution {
 		case .site: String.localized(.appUI.settings.conflictHintSite)
 		case .both: String.localized(.appUI.settings.conflictHintBoth)
 		case .delayed: String.localized(.appUI.settings.conflictHintDelayed)
+		}
+	}
+}
+
+/// An AI command in Settings › Shortcuts (DEV-1518): its name and symbol, and its keys.
+internal struct SettingsAICommandShortcut: Equatable, Identifiable {
+	internal let command: AICommandReference
+	internal let title: String
+	internal let symbol: String
+	internal let shortcut: BrowserCore.KeyboardShortcut?
+
+	internal var id: String { command.id }
+
+	internal var keys: String { shortcut?.display ?? "" }
+
+	internal var searchTerms: String { shortcut?.searchTerms ?? "" }
+}
+
+extension SettingsShortcuts.State {
+	/// Arx's AI commands, then the person's, with their keys.
+	internal var aiCommandShortcutRows: [SettingsAICommandShortcut] {
+		let commands = aiCommands
+		return aiCommandReferences.compactMap { reference in
+			switch reference {
+			case let .builtIn(command):
+				return .init(
+					command: reference,
+					title: command.title,
+					symbol: command.symbol,
+					shortcut: aiCommandShortcuts.shortcut(for: reference)
+				)
+			case let .custom(id):
+				guard let command = commands.first(where: { $0.id == id }) else { return nil }
+				return .init(
+					command: reference,
+					title: command.name,
+					symbol: command.displaySymbol,
+					shortcut: aiCommandShortcuts.shortcut(for: reference)
+				)
+			}
+		}
+	}
+}
+
+extension AICommandShortcutError {
+	/// What the row says under it.
+	internal var message: String {
+		switch failure {
+		case .invalid, .duplicate:
+			String.localized(.appUI.settings.shortcutInvalid)
+		case .reserved:
+			String.localized(.appUI.settings.shortcutReserved)
+		case let .takenByCommand(command?):
+			String.localized(.appUI.settings.aiCommandShortcutTaken(command.title))
+		case .takenByCommand(nil):
+			String.localized(.appUI.settings.shortcutReserved)
+		case .takenByAICommand:
+			String.localized(.appUI.settings.aiCommandShortcutTakenByAnother)
+		}
+	}
+}
+
+/// An AI command's row: its hotkey records its keys, and its menu removes them.
+private struct SettingsAICommandShortcutRow: View {
+	internal let store: StoreOf<SettingsShortcuts>
+	internal let row: SettingsAICommandShortcut
+
+	private var isRecording: Bool { store.recordingAICommand == row.command }
+
+	private var error: String? {
+		guard let error = store.aiCommandShortcutError, error.command == row.command else { return nil }
+		return error.message
+	}
+
+	internal var body: some View {
+		VStack(alignment: .leading, spacing: 4) {
+			HStack(spacing: 10) {
+				Image(systemName: row.symbol)
+					.font(.system(size: 13))
+					.foregroundStyle(.secondary)
+					.frame(width: 20)
+				Text(row.title)
+					.lineLimit(1)
+				Spacer(minLength: 0)
+				hotkeyButton
+			}
+			if isRecording {
+				Text(localized: .appUI.settings.shortcutRecording)
+					.font(SettingsTypography.caption)
+					.foregroundStyle(.secondary)
+			}
+			if let error {
+				Text(error)
+					.font(SettingsTypography.caption)
+					.foregroundStyle(.red)
+					.fixedSize(horizontal: false, vertical: true)
+			}
+		}
+		.padding(.vertical, 6)
+		.frame(minHeight: 40)
+		.contextMenu {
+			Button(String.localized(.appUI.settings.shortcutRemove)) {
+				store.send(.ui(.assignAICommandShortcut(row.command, nil)))
+			}
+			.disabled(row.shortcut == nil)
+		}
+		.accessibilityElement(children: .ignore)
+		.accessibilityLabel(Text(row.title))
+		.accessibilityValue(Text(row.shortcut == nil ? String.localized(.appUI.settings.shortcutNone) : row.keys))
+		.accessibilityAddTraits(.isButton)
+		.accessibilityAction { store.send(.ui(.recordAICommandShortcut(row.command))) }
+		.accessibilityAction(named: Text(localized: .appUI.settings.shortcutRemove)) {
+			store.send(.ui(.assignAICommandShortcut(row.command, nil)))
+		}
+	}
+
+	private var hotkeyButton: some View {
+		Button {
+			store.send(.ui(.recordAICommandShortcut(isRecording ? nil : row.command)))
+		} label: {
+			Text(row.shortcut == nil ? String.localized(.appUI.settings.shortcutRecord) : row.keys)
+				.opacity(row.shortcut != nil || isRecording ? 1 : 0.6)
+				.frame(minWidth: 92)
+		}
+		.buttonStyle(.arx(isRecording ? .primary : .secondary, size: .small))
+		.overlay {
+			// Only while recording: the browser's own shortcuts are held back just then.
+			if isRecording {
+				ShortcutRecorder(
+					record: { shortcut in
+						if let shortcut {
+							store.send(.ui(.assignAICommandShortcut(row.command, shortcut)))
+						} else {
+							store.send(.ui(.recordAICommandShortcut(nil)))
+						}
+					},
+					lostFocus: { store.send(.ui(.aiCommandRecordingLostFocus(row.command))) }
+				)
+				.allowsHitTesting(false)
+			}
 		}
 	}
 }

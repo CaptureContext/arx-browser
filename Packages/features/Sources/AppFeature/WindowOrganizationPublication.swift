@@ -35,6 +35,9 @@ extension AppFeature.State {
 		let pinned: [BrowserCore.Tab.ID] = automations.active(for: .tabPinned).isEmpty
 			? []
 			: organization.tabsPinned(since: workspace)
+		let favorited: [BrowserCore.Tab.ID] = automations.active(for: .tabFavorited).isEmpty
+			? []
+			: organization.tabsFavorited(since: workspace)
 		workspace = organization
 		unsavedOrganization = organization
 		let recipients = ([main.id] + windows.filter { !$0.isPrivate }.map(\.id))
@@ -53,6 +56,7 @@ extension AppFeature.State {
 		}
 
 		if !pinned.isEmpty { effects.append(.send(.aiAutomation(.tabsPinned(pinned)))) }
+		if !favorited.isEmpty { effects.append(.send(.aiAutomation(.tabsFavorited(favorited)))) }
 		return .merge(effects + [.send(.delegate(.save(organization)))])
 	}
 }

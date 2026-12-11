@@ -394,6 +394,7 @@ public struct SettingsFeature {
 		// Choosing another pane stops recording a shortcut.
 		Pullback(\.ui.categorySelected) { state, _ in
 			state.shortcuts.recordingCommand = nil
+			state.shortcuts.recordingAICommand = nil
 			return .none
 		}
 

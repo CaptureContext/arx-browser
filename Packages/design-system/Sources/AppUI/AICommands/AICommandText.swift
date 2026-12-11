@@ -49,9 +49,15 @@ extension AICommand {
 		"envelope",
 	]
 
-	/// What `{selection}` becomes in a prompt, while Arx reads no selection for a command.
+	/// What `{selection}` becomes in a prompt when Arx couldn't read the page's selection: the
+	/// assistant is told to read it itself, with its browser tools if it may.
 	public static var selectionPhrase: String {
 		String.localized(.appUI.aiCommands.selectionPhrase)
+	}
+
+	/// What `{selection}` becomes when the page's selection is attached to the message (DEV-1518).
+	public static var attachedSelectionPhrase: String {
+		String.localized(.appUI.aiCommands.attachedSelectionPhrase)
 	}
 }
 
@@ -71,6 +77,20 @@ extension AIAutomation.Trigger {
 		switch self {
 		case .tabPinned: String.localized(.appUI.aiAutomations.triggerTabPinned)
 		case .tabMenu: String.localized(.appUI.aiAutomations.triggerTabMenu)
+		case .tabFavorited: String.localized(.appUI.aiAutomations.triggerTabFavorited)
+		case .pageLoaded: String.localized(.appUI.aiAutomations.triggerPageLoaded)
+		case .downloadFinished: String.localized(.appUI.aiAutomations.triggerDownloadFinished)
+		}
+	}
+
+	/// The symbol Settings shows beside an automation with this trigger.
+	public var symbol: String {
+		switch self {
+		case .tabPinned: "pin"
+		case .tabMenu: "contextualmenu.and.cursorarrow"
+		case .tabFavorited: "star"
+		case .pageLoaded: "globe"
+		case .downloadFinished: "arrow.down.circle"
 		}
 	}
 }
@@ -79,6 +99,8 @@ extension AIAutomation.Action {
 	public var title: String {
 		switch self {
 		case .renameTab: String.localized(.appUI.aiAutomations.actionRenameTab)
+		case .moveTab: String.localized(.appUI.aiAutomations.actionMoveTab)
+		case .notify: String.localized(.appUI.aiAutomations.actionNotify)
 		}
 	}
 }
