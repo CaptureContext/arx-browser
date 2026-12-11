@@ -510,6 +510,8 @@ extension SettingsAnchor {
 		case .protectedMedia: .agent(.protectedMediaPlayback)
 
 		case .widevineAnswer: .agent(.widevineAnswer)
+		// Which DRM a site's video gets is the person's own decision (DEV-1519).
+		case .protectedVideo: .user
 
 		case .memoryTabUnloading: .user
 

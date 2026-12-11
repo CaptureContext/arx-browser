@@ -37,6 +37,10 @@ public struct SettingsAdvanced {
 		@Shared
 		public var webKitPages: WebKitPagePreferences
 
+		/// How protected video plays, and each profile's remembered sites (DEV-1519).
+		@Shared
+		public var protectedVideo: ProtectedVideoPreferences
+
 		/// Pages each tab keeps for Back and Forward from the next launch (DEV-943).
 		@Shared
 		public var backForwardCachePages: Int
@@ -45,6 +49,7 @@ public struct SettingsAdvanced {
 			self.siteDraft = nil
 			self._general = Shared(.general)
 			self._webKitPages = Shared(.webKitPages)
+			self._protectedVideo = Shared(.protectedVideo)
 			let backForwardCachePages = Shared(.backForwardCachePages)
 			self._backForwardCachePages = backForwardCachePages
 			self.backForwardCachePagesAtLaunch = backForwardCachePages.wrappedValue
@@ -86,6 +91,11 @@ public struct SettingsAdvanced {
 			/// Protected media (DEV-1144): FairPlay in the tab or a WebKit page, and the Widevine answer.
 			case protectedMediaPlayback(ProtectedMediaPlayback)
 			case widevineAnswer(Bool)
+
+			/// Protected video (DEV-1519): WebKit, Widevine or Ask each time, and a profile's
+			/// remembered site changed (nil forgets it).
+			case protectedVideoMode(ProtectedVideoMode)
+			case protectedVideoSite(Profile.ID, site: String, ProtectedVideoPlayer?)
 
 			/// Settings › Advanced › Feature Flags (DEV-1115): reads every flag, saves one, and
 			/// relaunches Arx for the changes that wait for it.

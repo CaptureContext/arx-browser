@@ -150,6 +150,11 @@ public struct SettingsFeature {
 		@Shared
 		public var webKitPages: WebKitPagePreferences
 
+		/// Settings › Advanced › WebKit › Protected Video and each profile's remembered sites
+		/// (DEV-1519).
+		@Shared
+		public var protectedVideo: ProtectedVideoPreferences
+
 		/// Settings › General › Battery Saver (DEV-915).
 		@Shared
 		public var batterySaver: BatterySaverMode
@@ -226,6 +231,7 @@ public struct SettingsFeature {
 			self._automaticPictureInPicture = Shared(.automaticPictureInPicture)
 			self._experiments = Shared(.experiments)
 			self._webKitPages = Shared(.webKitPages)
+			self._protectedVideo = Shared(.protectedVideo)
 			self._batterySaver = Shared(.batterySaver)
 			self._unreadBadgeOverrides = Shared(.unreadBadgeOverrides)
 			self._translation = Shared(.translation)

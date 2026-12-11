@@ -121,6 +121,8 @@ General › Windows › Allow Handoff (`handoffEnabled`, on by default, DEV-922)
 
 Advanced › WebKit (DEV-877): the switch and the row that opens WebKit sites (DEV-1114), the editable list of sites that open in WebKit pages (`webKitPages`, a shared key AppFeature saves), with Add, edit in place, Remove and Restore Defaults (`SettingsWebKitPages`, `SettingsWebKitPagesView`).
 
+Protected video (DEV-1519): with `ARX_WIDEVINE` on, Advanced › WebKit shows a Protected video choice (`protectedVideo`, a shared key: WebKit, Widevine or Ask each time; `SettingsAnchor.protectedVideo`, hidden while the flag is off, the person's own decision for agents), and the WebKit sites page lists each profile's remembered sites under Protected video sites, where a site's player changes or Remove forgets it (`ui.protectedVideoMode`, `ui.protectedVideoSite`).
+
 General › Battery Saver (DEV-915): When battery is low, When unplugged or Never (`batterySaver`, a shared key; `SettingsGeneral`).
 
 Site Settings' Devices (DEV-905): the USB, HID, serial and Bluetooth devices sites in the profile may use, each with Forget (`SiteSettingsDevicesSection`).

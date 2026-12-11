@@ -9,6 +9,9 @@ import _ComposableArchitecture
 ///
 /// With WebKit pages off, a listed site's page is told why it can't play instead, and offered
 /// the site's own app when it's installed (DEV-1000).
+///
+/// With Protected Video set to Ask each time (DEV-1519), it asks how to play: WebKit or Widevine,
+/// and "Don't ask again on this website" remembers the answer for the page's profile.
 @Reducer
 public struct WebKitPrompt {
 	@ObservableState
@@ -48,6 +51,9 @@ public struct WebKitPrompt {
 
 		/// WebKit pages are off: the page can't play, and the site's app may (DEV-1000).
 		case unavailable(app: SiteApp?)
+
+		/// Protected Video is Ask each time (DEV-1519): WebKit or Widevine.
+		case choose
 	}
 
 	/// The installed app that plays the site, and the link that opens the page's item in it.
@@ -73,6 +79,9 @@ public struct WebKitPrompt {
 		case openInWebKit
 		case openApp(URL, dontAskAgain: Bool)
 		case stay(dontAskAgain: Bool)
+
+		/// Ask each time's answer (DEV-1519); `remember` is "Don't ask again on this website".
+		case play(ProtectedVideoPlayer, remember: Bool)
 	}
 
 	@CasePathable
@@ -85,6 +94,7 @@ public struct WebKitPrompt {
 		@CasePathable
 		public enum UI: Sendable {
 			case openInWebKitButtonTapped
+			case widevineButtonTapped
 			case openAppButtonTapped
 			case stayButtonTapped
 			case dontAskAgainChanged(Bool)
@@ -111,7 +121,13 @@ public struct WebKitPrompt {
 		}
 
 		Pullback(\.ui.openInWebKitButtonTapped) { state in
-			.send(.delegate(.answered(state.request, .openInWebKit)))
+			guard state.kind == .choose else { return .send(.delegate(.answered(state.request, .openInWebKit))) }
+			return .send(.delegate(.answered(state.request, .play(.webKit, remember: state.dontAskAgain))))
+		}
+
+		Pullback(\.ui.widevineButtonTapped) { state in
+			guard state.kind == .choose else { return .none }
+			return .send(.delegate(.answered(state.request, .play(.widevine, remember: state.dontAskAgain))))
 		}
 
 		Pullback(\.ui.openAppButtonTapped) { state in
@@ -120,7 +136,9 @@ public struct WebKitPrompt {
 		}
 
 		Pullback(\.ui.stayButtonTapped) { state in
-			.send(.delegate(.answered(state.request, .stay(dontAskAgain: state.dontAskAgain))))
+			// Ask each time's checkbox remembers a player, never a refusal: staying asks again.
+			let dontAskAgain = state.kind == .choose ? false : state.dontAskAgain
+			return .send(.delegate(.answered(state.request, .stay(dontAskAgain: dontAskAgain))))
 		}
 	}
 }

@@ -141,6 +141,8 @@ DEV-1293: the client's `setSharedHistory` tells a tab's page whether the tab's W
 
 DEV-877: `onProtectedMedia` reports a tab whose page asked for protected media key systems (`ProtectedMediaRequest`), and `siteCookies(profile:tab:url:)` reads a site's cookies, from the tab's own page when it has one, as `HTTPCookie` values for a WebKit page's store. `PageEngineRouter` in WebKitBrowserEngine composes this engine with WebKit pages.
 
+DEV-1519: `widevine` (`ChromiumWidevineAdapter.swift`) maps `BrowserWidevineClient` to the runtime's Widevine exports, naming each Arx profile's Chromium profile.
+
 DEV-905: `deviceChoosers` is the `BrowserDeviceChooserClient` for the app's device sheet and the devices sites may use. The engine hears no chooser until something listens to its events, and cancels every request meanwhile, so a headless run never waits; a chooser for a page no tab shows is cancelled.
 
 DEV-1442, DEV-1488: `passkeySheets` is the `BrowserPasskeySheetClient` for the app's passkey sheet and the passkey source setting. Until something listens the engine shows Chrome's own dialog; a sheet for a page no tab shows is cancelled, and a step a later engine adds maps to `message`, so it still shows its text and Cancel.

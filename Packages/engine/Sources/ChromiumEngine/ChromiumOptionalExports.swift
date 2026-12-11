@@ -97,6 +97,9 @@ internal struct ChromiumOptionalExports {
 	/// DEV-1442, DEV-1488.
 	internal var passkeySheets: ChromiumPasskeySheetFunctions?
 
+	/// DEV-1519.
+	internal var widevine: ChromiumWidevineFunctions?
+
 	/// DEV-1492.
 	internal var setSignInRoute: ChromiumSetSignInRouteFunction?
 
@@ -164,6 +167,7 @@ internal struct ChromiumOptionalExports {
 		transparentBackground: ChromiumTransparentBackgroundFunction? = nil,
 		deviceChoosers: ChromiumDeviceChooserFunctions? = nil,
 		passkeySheets: ChromiumPasskeySheetFunctions? = nil,
+		widevine: ChromiumWidevineFunctions? = nil,
 		setSignInRoute: ChromiumSetSignInRouteFunction? = nil,
 		httpAuthPrompts: ChromiumHttpAuthPromptFunctions? = nil,
 		cast: ChromiumCastFunctions? = nil,
@@ -197,6 +201,7 @@ internal struct ChromiumOptionalExports {
 		self.transparentBackground = transparentBackground
 		self.deviceChoosers = deviceChoosers
 		self.passkeySheets = passkeySheets
+		self.widevine = widevine
 		self.setSignInRoute = setSignInRoute
 		self.httpAuthPrompts = httpAuthPrompts
 		self.cast = cast
@@ -251,6 +256,7 @@ extension ChromiumFramework {
 				.map { unsafeBitCast($0, to: ChromiumTransparentBackgroundFunction.self) },
 			deviceChoosers: ChromiumDeviceChooserFunctions.load(handle),
 			passkeySheets: ChromiumPasskeySheetFunctions.load(handle),
+			widevine: ChromiumWidevineFunctions.load(handle),
 			setSignInRoute: dlsym(handle, ChromiumSetSignInRouteSymbol)
 				.map { unsafeBitCast($0, to: ChromiumSetSignInRouteFunction.self) },
 			httpAuthPrompts: ChromiumHttpAuthPromptFunctions.load(handle),

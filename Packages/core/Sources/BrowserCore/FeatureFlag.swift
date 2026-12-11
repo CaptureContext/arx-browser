@@ -239,6 +239,14 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 	/// WebKitBrowserEngine and ViewerItemFeature.
 	case transparentPages = "ARX_TRANSPARENT_PAGES"
 
+	/// Settings › Advanced › WebKit's Protected Video offers Widevine and Ask each time beside WebKit
+	/// (DEV-1519): Google's Widevine CDM through Helium 0.23, downloaded only once someone chooses
+	/// it, playing protected video in the Chromium page. Off by default: a signed Arx can't load the
+	/// CDM while its helpers keep library validation, and services that need a VMP-signed browser,
+	/// such as Netflix, refuse it. Off, WebKit plays protected video as before. Needs an engine with
+	/// `ArxEngineSetWidevineEnabled`; read by AppFeature and SettingsFeature.
+	case widevine = "ARX_WIDEVINE"
+
 	/// The name read from the environment and user defaults.
 	public var name: String { rawValue }
 
@@ -257,6 +265,8 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 		.bootstrapBackgroundPages,
 		// Experimental until it has been checked on many sites (DEV-1505).
 		.transparentPages,
+		// Until a signed Arx can load Google's CDM (DEV-1519).
+		.widevine,
 	]
 
 	/// Whether it's on when nothing sets it.
@@ -270,7 +280,8 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 	public var needsRelaunch: Bool {
 		switch self {
 		case .feedbackForm, .peekLoadingBlur, .peekPinchExpand, .peekPinchDismiss: false
-		case .agentTabs, .readingMode, .liveCalendar, .pagePrompts, .deviceCapture, .sqliteWorkspace, .iCloudSync, .iCloudSyncMerge,
+		case .widevine,
+			.agentTabs, .readingMode, .liveCalendar, .pagePrompts, .deviceCapture, .sqliteWorkspace, .iCloudSync, .iCloudSyncMerge,
 			.sidebarPressSelects, .scrollPocketHider, .scrollPocketAdaptive, .translate, .hideElement,
 			.collapsedFolderShowsSelection, .swipeToCreateSpace, .idleTrim, .bootstrapBackgroundPages, .spareRenderer,
 			.spareLiveConnections,
@@ -294,7 +305,7 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 			.independentWindows, .fairPlayInChromium, .sidebarRowPolish, .inlineButtons, .copySubmenu,
 			.settingsScrollRestore, .settingsToolbarAdd, .pagePictureInPictureAddress, .recentTabSwitcher, .returnToPreviousTab, .pinResetShake, .shiftHoverPreview, .newTabsAtTop, .sidebarRowAnimations, .pagePictureInPictureSpaces, .schemeAddresses, .windowUndo, .browserLinks,
 			.captureBeyondViewport, .extensionUpdateReview, .onboardingICloud, .customizableHomepage, .webKitSwipe, .translucentChrome, .feedbackForm,
-			.peekLoadingBlur, .peekPinchExpand, .peekPinchDismiss, .pageLiveResize, .pageSwapHold, .transparentPages: false
+			.peekLoadingBlur, .peekPinchExpand, .peekPinchDismiss, .pageLiveResize, .pageSwapHold, .transparentPages, .widevine: false
 		}
 	}
 
@@ -320,7 +331,7 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 			.independentWindows, .fairPlayInChromium, .sidebarRowPolish, .inlineButtons, .copySubmenu,
 			.settingsScrollRestore, .settingsToolbarAdd, .pagePictureInPictureAddress, .recentTabSwitcher, .returnToPreviousTab, .pinResetShake, .shiftHoverPreview, .newTabsAtTop, .sidebarRowAnimations, .pagePictureInPictureSpaces, .schemeAddresses, .windowUndo, .browserLinks,
 			.captureBeyondViewport, .extensionUpdateReview, .onboardingICloud, .customizableHomepage, .webKitSwipe, .translucentChrome, .feedbackForm,
-			.peekLoadingBlur, .peekPinchExpand, .peekPinchDismiss, .pageLiveResize, .pageSwapHold, .transparentPages: false
+			.peekLoadingBlur, .peekPinchExpand, .peekPinchDismiss, .pageLiveResize, .pageSwapHold, .transparentPages, .widevine: false
 		}
 	}
 

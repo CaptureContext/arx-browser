@@ -184,6 +184,13 @@ public struct AppFeature {
 		/// Tabs whose page WebKit shows, for the sidebars' engine mark (DEV-877).
 		public var webKitTabs: Set<BrowserCore.Tab.ID>
 
+		/// Pages Widevine was tried for this run, as tab and site (DEV-1519). One that fails again
+		/// is offered WebKit instead, so a CDM that can't load never reloads it in a loop.
+		public var widevineAttempts: Set<WidevineAttempt>
+
+		/// Protected video's preferences as the engine last heard them (DEV-1519).
+		public var widevineSynced: ProtectedVideoPreferences?
+
 		/// The FairPlay sites Arx's helper can play in Chromium tabs now, before Settings'
 		/// Protected media: none without the bridge, and none whose track failed this run
 		/// (DEV-1151). The app keeps it; every window's site menu reads it.
@@ -509,6 +516,8 @@ public struct AppFeature {
 			self.webKitPrompt = nil
 			self.browserLinkPrompt = nil
 			self.webKitTabs = []
+			self.widevineAttempts = []
+			self.widevineSynced = nil
 			self.fairPlayOrigins = []
 			self.deviceChooser = nil
 			self.passkeySheet = nil

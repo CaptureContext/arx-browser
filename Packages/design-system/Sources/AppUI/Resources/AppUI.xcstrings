@@ -169806,6 +169806,308 @@
         }
       }
     },
+    "webKitPrompt.chooseTitle": {
+      "comment": "Protected video prompt title; the placeholder is the site, such as netflix.com.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ mit WebKit oder Widevine wiedergeben?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play %@ with WebKit or Widevine?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Reproducir %@ con WebKit o Widevine?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lire %@ avec WebKit ou Widevine ?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@をWebKitとWidevineのどちらで再生しますか？"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odtworzyć %@ za pomocą WebKit czy Widevine?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Воспроизвести «%@» в WebKit или Widevine?"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Відтворити «%@» у WebKit чи Widevine?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要使用 WebKit 还是 Widevine 播放%@？"
+          }
+        }
+      }
+    },
+    "webKitPrompt.chooseMessage": {
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Seite möchte geschütztes Video wiedergeben. WebKit gibt es in einer WebKit-Seite wieder, wie Safari; Widevine gibt es hier wieder."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This page wants to play protected video. WebKit plays it in a WebKit page, as Safari does; Widevine plays it here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta página quiere reproducir vídeo protegido. WebKit lo reproduce en una página de WebKit, como Safari; Widevine lo reproduce aquí."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette page veut lire une vidéo protégée. WebKit la lit dans une page WebKit, comme Safari ; Widevine la lit ici."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このページは保護されたビデオを再生しようとしています。WebKitでは、Safariと同様にWebKitページで再生します。Widevineでは、このページで再生します。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ta strona chce odtworzyć chronione wideo. WebKit odtwarza je na stronie WebKit, tak jak Safari; Widevine odtwarza je tutaj."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эта страница хочет воспроизвести защищенное видео. WebKit воспроизводит его на странице WebKit, как Safari; Widevine — здесь."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ця сторінка хоче відтворити захищене відео. WebKit відтворює його на сторінці WebKit, як Safari; Widevine — тут."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此页面想要播放受保护的视频。WebKit 会像 Safari 一样在 WebKit 页面中播放；Widevine 会在此处播放。"
+          }
+        }
+      }
+    },
+    "webKitPrompt.useWebKit": {
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebKit verwenden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use WebKit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar WebKit"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utiliser WebKit"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebKitを使用"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Użyj WebKit"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использовать WebKit"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Використовувати WebKit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用 WebKit"
+          }
+        }
+      }
+    },
+    "webKitPrompt.useWidevine": {
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widevine verwenden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Widevine"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar Widevine"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utiliser Widevine"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widevineを使用"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Użyj Widevine"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использовать Widevine"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Використовувати Widevine"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用 Widevine"
+          }
+        }
+      }
+    },
+    "webKitPrompt.dontAskWebsite": {
+      "comment": "Protected video prompt checkbox: remembers the chosen player for this site in this profile.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für diese Website nicht erneut fragen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Don't ask again on this website"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No volver a preguntar en este sitio web"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ne plus demander pour ce site web"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このWebサイトでは今後確認しない"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie pytaj ponownie na tej witrynie"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Больше не спрашивать на этом веб-сайте"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Більше не запитувати на цьому вебсайті"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不再针对此网站询问"
+          }
+        }
+      }
+    },
     "sidebar.webKitPage": {
       "extractionState": "manual",
       "generatesSymbol": false,
@@ -188408,6 +188710,429 @@
         }
       }
     },
+    "settings.protectedVideo": {
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geschütztes Video"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protected video"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vídeo protegido"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vidéo protégée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保護されたビデオ"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chronione wideo"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Защищенное видео"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Захищене відео"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "受保护的视频"
+          }
+        }
+      }
+    },
+    "settings.protectedVideoExplanation": {
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebKit gibt es in einer WebKit-Seite wieder, wie Safari. Widevine gibt es hier in der Chromium-Seite wieder."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebKit plays it in a WebKit page, as Safari does. Widevine plays it here, in the Chromium page."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebKit lo reproduce en una página de WebKit, como Safari. Widevine lo reproduce aquí, en la página de Chromium."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebKit la lit dans une page WebKit, comme Safari. Widevine la lit ici, dans la page Chromium."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebKitでは、Safariと同様にWebKitページで再生します。Widevineでは、このChromiumページで再生します。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebKit odtwarza je na stronie WebKit, tak jak Safari. Widevine odtwarza je tutaj, na stronie Chromium."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebKit воспроизводит его на странице WebKit, как Safari. Widevine воспроизводит его здесь, на странице Chromium."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebKit відтворює його на сторінці WebKit, як Safari. Widevine відтворює його тут, на сторінці Chromium."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebKit 会像 Safari 一样在 WebKit 页面中播放。Widevine 会在此 Chromium 页面中播放。"
+          }
+        }
+      }
+    },
+    "settings.protectedVideoWebKit": {
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebKit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebKit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebKit"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebKit"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebKit"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebKit"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebKit"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebKit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebKit"
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
+    "settings.protectedVideoWidevine": {
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widevine"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widevine"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widevine"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widevine"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widevine"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widevine"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widevine"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widevine"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widevine"
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
+    "settings.protectedVideoAsk": {
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jedes Mal fragen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask each time"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preguntar siempre"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toujours demander"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "毎回確認"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pytaj za każdym razem"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спрашивать каждый раз"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запитувати щоразу"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每次询问"
+          }
+        }
+      }
+    },
+    "settings.protectedVideoSites": {
+      "comment": "Section title on the WebKit Sites page: sites with a remembered protected-video player.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Websites mit geschütztem Video"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protected video sites"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sitios con vídeo protegido"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sites avec vidéo protégée"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保護されたビデオのサイト"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Witryny z chronionym wideo"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сайты с защищенным видео"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сайти із захищеним відео"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "受保护视频的网站"
+          }
+        }
+      }
+    },
+    "settings.protectedVideoSitesExplanation": {
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Websites, für die du einen Player gewählt hast. Entferne eine, um wieder gefragt zu werden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sites you chose a player for. Remove one to be asked again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sitios para los que has elegido un reproductor. Elimina uno para que se vuelva a preguntar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sites pour lesquels vous avez choisi un lecteur. Supprimez-en un pour que la question soit de nouveau posée."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再生方法を選択したサイトです。削除すると、次回また確認されます。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Witryny, dla których wybrano odtwarzacz. Usuń witrynę, aby znów pojawiało się pytanie."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сайты, для которых выбран проигрыватель. Удалите сайт, чтобы снова получать вопрос."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сайти, для яких вибрано програвач. Вилучіть сайт, щоб знову отримувати запитання."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你已为这些网站选择了播放方式。移除网站后会再次询问。"
+          }
+        }
+      }
+    },
     "settings.iCloudSync.leaveNote": {
       "extractionState": "manual",
       "generatesSymbol": false,
@@ -189306,6 +190031,66 @@
           "stringUnit": {
             "state": "translated",
             "value": "DRM,FairPlay,受保护的视频,受保护的音乐,Spotify,WebKit,流媒体,质量"
+          }
+        }
+      }
+    },
+    "settingsSearch.keywords.protectedVideo": {
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DRM, Widevine, FairPlay, geschütztes Video, Netflix, Streaming, WebKit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DRM, Widevine, FairPlay, protected video, Netflix, streaming, WebKit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DRM, Widevine, FairPlay, vídeo protegido, Netflix, streaming, WebKit"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DRM, Widevine, FairPlay, vidéo protégée, Netflix, streaming, WebKit"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DRM, Widevine, FairPlay, 保護されたビデオ, Netflix, ストリーミング, WebKit"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DRM, Widevine, FairPlay, chronione wideo, Netflix, streaming, WebKit"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DRM, Widevine, FairPlay, защищенное видео, Netflix, потоковая передача, WebKit"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DRM, Widevine, FairPlay, захищене відео, Netflix, потокове передавання, WebKit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DRM,Widevine,FairPlay,受保护的视频,Netflix,流媒体,WebKit"
           }
         }
       }
@@ -233962,6 +234747,130 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pages leave out the background behind their content, so the window shows through while text, images, cards and video stay. Experimental: some sites may look wrong."
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
+    "featureFlags.widevine": {
+      "comment": "Settings › Advanced › Feature Flags: the name of the ARX_WIDEVINE flag.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widevine"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widevine"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widevine"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widevine"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widevine"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widevine"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widevine"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widevine"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widevine"
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
+    "featureFlags.widevineDetail": {
+      "comment": "Settings › Advanced › Feature Flags: what the ARX_WIDEVINE flag does.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protected video can play with Widevine in the Chromium page, or ask each time, instead of only in WebKit pages. Services that need a certified browser, such as Netflix, may still refuse it."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protected video can play with Widevine in the Chromium page, or ask each time, instead of only in WebKit pages. Services that need a certified browser, such as Netflix, may still refuse it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protected video can play with Widevine in the Chromium page, or ask each time, instead of only in WebKit pages. Services that need a certified browser, such as Netflix, may still refuse it."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protected video can play with Widevine in the Chromium page, or ask each time, instead of only in WebKit pages. Services that need a certified browser, such as Netflix, may still refuse it."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protected video can play with Widevine in the Chromium page, or ask each time, instead of only in WebKit pages. Services that need a certified browser, such as Netflix, may still refuse it."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protected video can play with Widevine in the Chromium page, or ask each time, instead of only in WebKit pages. Services that need a certified browser, such as Netflix, may still refuse it."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protected video can play with Widevine in the Chromium page, or ask each time, instead of only in WebKit pages. Services that need a certified browser, such as Netflix, may still refuse it."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protected video can play with Widevine in the Chromium page, or ask each time, instead of only in WebKit pages. Services that need a certified browser, such as Netflix, may still refuse it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protected video can play with Widevine in the Chromium page, or ask each time, instead of only in WebKit pages. Services that need a certified browser, such as Netflix, may still refuse it."
           }
         }
       },

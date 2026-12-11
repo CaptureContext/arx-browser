@@ -139,7 +139,8 @@ extension SettingsView {
 			)
 		case .appLinks: AppLinkSettingsView(store: store.scope(state: \.links, action: \.links), organization: organization)
 		case .keptLoadedSites: SettingsKeptLoadedSitesView(store: store, organization: organization)
-		case .webKitSites: SettingsWebKitSitesView(store: store.scope(state: \.advanced, action: \.advanced))
+		case .webKitSites:
+			SettingsWebKitSitesView(store: store.scope(state: \.advanced, action: \.advanced), organization: organization)
 		case .featureFlags: SettingsFeatureFlagsView(store: store.scope(state: \.advanced, action: \.advanced))
 		case .acknowledgments: SettingsAcknowledgmentsView(store: store.scope(state: \.arx, action: \.arx))
 		case .agentClients: agents?.clients

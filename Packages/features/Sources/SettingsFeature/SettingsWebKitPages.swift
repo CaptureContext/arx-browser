@@ -59,5 +59,25 @@ internal struct SettingsWebKitPages {
 			state.$webKitPages.withLock { $0.answersWidevine = isOn }
 			return .none
 		}
+
+		Pullback(\.ui.protectedVideoMode) { state, mode in
+			state.$protectedVideo.withLock { $0.mode = mode }
+			return .none
+		}
+
+		Pullback(\.ui.protectedVideoSite) { state, change in
+			let (profile, site, player) = change
+			state.$protectedVideo.withLock { preferences in
+				guard let player else {
+					preferences.forget(site: site, profile: profile)
+					return
+				}
+				var choices = preferences[profile]
+				guard choices.sites[site] != nil else { return }
+				choices.sites[site] = player
+				preferences[profile] = choices
+			}
+			return .none
+		}
 	}
 }

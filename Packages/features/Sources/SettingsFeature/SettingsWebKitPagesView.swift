@@ -63,6 +63,32 @@ internal struct SettingsWebKitPagesSection<SitesRow: View>: View {
 			)
 			.settingsAnchor(.widevineAnswer)
 
+			// DEV-1519: WebKit, Widevine or ask, while Widevine is behind its flag.
+			if FeatureFlag.widevine.isOn() {
+				SettingsRow(
+					String.localized(.appUI.settings.protectedVideo),
+					detail: String.localized(.appUI.settings.protectedVideoExplanation)
+				) {
+					Picker(
+						String.localized(.appUI.settings.protectedVideo),
+						selection: Binding(
+							get: { store.protectedVideo.mode },
+							set: { store.send(.ui(.protectedVideoMode($0))) }
+						)
+					) {
+						Text(localized: .appUI.settings.protectedVideoWebKit)
+							.tag(ProtectedVideoMode.webKit)
+						Text(localized: .appUI.settings.protectedVideoWidevine)
+							.tag(ProtectedVideoMode.widevine)
+						Text(localized: .appUI.settings.protectedVideoAsk)
+							.tag(ProtectedVideoMode.ask)
+					}
+					.labelsHidden()
+					.fixedSize()
+				}
+				.settingsAnchor(.protectedVideo)
+			}
+
 			sitesRow
 		}
 	}
@@ -73,15 +99,29 @@ internal struct SettingsWebKitPagesSection<SitesRow: View>: View {
 /// site open the site form (DEV-1001).
 internal struct SettingsWebKitSitesView: View {
 	private let store: StoreOf<SettingsAdvanced>
+	private let organization: BrowserOrganization?
 
 	@Environment(\.settingsToolbarAdd)
 	private var addsFromToolbar
 
-	internal init(store: StoreOf<SettingsAdvanced>) {
+	internal init(
+		store: StoreOf<SettingsAdvanced>,
+		organization: BrowserOrganization? = nil
+	) {
 		self.store = store
+		self.organization = organization
 	}
 
 	internal var body: some View {
+		VStack(alignment: .leading, spacing: SettingsMetrics.cardSpacing) {
+			sites
+			if FeatureFlag.widevine.isOn(), let organization {
+				SettingsProtectedVideoSitesView(store: store, organization: organization)
+			}
+		}
+	}
+
+	private var sites: some View {
 		SettingsSection {
 			ForEach(store.webKitPages.sites, id: \.self) { site in
 				SettingsWebKitSiteRow(
@@ -144,5 +184,73 @@ private struct SettingsWebKitSiteRow: View {
 			.help(String.localized(.appUI.settings.webKitSiteRemove(site)))
 			.accessibilityLabel(Text(localized: .appUI.settings.webKitSiteRemove(site)))
 		}
+	}
+}
+
+/// The protected-video choices remembered with "Don't ask again on this website" (DEV-1519), each
+/// profile's own: change a site's player, or Remove it to be asked again.
+private struct SettingsProtectedVideoSitesView: View {
+	internal let store: StoreOf<SettingsAdvanced>
+	internal let organization: BrowserOrganization
+
+	internal var body: some View {
+		let profiles = organization.profiles.filter { !store.protectedVideo[$0.id].isEmpty }
+		if !profiles.isEmpty {
+			SettingsSection(
+				String.localized(.appUI.settings.protectedVideoSites),
+				caption: String.localized(.appUI.settings.protectedVideoSitesExplanation)
+			) {
+				ForEach(profiles) { profile in
+					ForEach(store.protectedVideo[profile.id].sorted, id: \.site) { entry in
+						row(entry.site, entry.player, in: profile, showsProfile: organization.profiles.count > 1)
+					}
+				}
+			}
+		}
+	}
+
+	private func row(
+		_ site: String,
+		_ player: ProtectedVideoPlayer,
+		in profile: Profile,
+		showsProfile: Bool
+	) -> some View {
+		HStack(spacing: 8) {
+			Image(systemName: "play.tv")
+				.foregroundStyle(.secondary)
+				.accessibilityHidden(true)
+			VStack(alignment: .leading, spacing: 2) {
+				Text(site)
+				if showsProfile {
+					Text(profile.name)
+						.font(.caption)
+						.foregroundStyle(.secondary)
+				}
+			}
+			Spacer(minLength: 8)
+			Picker(
+				site,
+				selection: Binding(
+					get: { player },
+					set: { store.send(.ui(.protectedVideoSite(profile.id, site: site, $0))) }
+				)
+			) {
+				Text(localized: .appUI.settings.protectedVideoWebKit)
+					.tag(ProtectedVideoPlayer.webKit)
+				Text(localized: .appUI.settings.protectedVideoWidevine)
+					.tag(ProtectedVideoPlayer.widevine)
+			}
+			.labelsHidden()
+			.fixedSize()
+			Button {
+				store.send(.ui(.protectedVideoSite(profile.id, site: site, nil)))
+			} label: {
+				Image(systemName: "minus.circle")
+			}
+			.buttonStyle(.borderless)
+			.help(String.localized(.appUI.settings.webKitSiteRemove(site)))
+			.accessibilityLabel(Text(localized: .appUI.settings.webKitSiteRemove(site)))
+		}
+		.settingsRow()
 	}
 }
