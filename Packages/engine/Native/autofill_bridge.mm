@@ -27,6 +27,7 @@
 #include "base/time/time.h"
 #include "base/values.h"
 #include "base/i18n/rtl.h"
+#include "chrome/browser/arx/sign_in_origin.h"
 #include "chrome/browser/arx/sign_in_sources.h"
 #include "components/password_manager/core/browser/password_manager_interface.h"
 #include "chrome/browser/profiles/profile.h"
@@ -67,11 +68,11 @@
 #include "content/public/browser/weak_document_ptr.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_contents_observer.h"
+#include "net/base/url_util.h"
 #include "third_party/blink/public/common/input/web_input_event.h"
 #include "ui/events/keycodes/keyboard_codes.h"
 #include "ui/gfx/geometry/rect_f.h"
 #include "url/origin.h"
-#include "url/url_constants.h"
 
 namespace arx {
 namespace {
@@ -1713,7 +1714,9 @@ class Embedder final : public ChromeAutofillClient::EmbedderSuggestions {
     if (!behind && !(route & (arx::kOffersPasswords | arx::kOffersPasskeys | arx::kProviderOnly)))
       return std::nullopt;
     const url::Origin& origin = frame->GetLastCommittedOrigin();
-    if (origin.scheme() != url::kHttpsScheme || origin.host().empty()) return std::nullopt;
+    // DEV-1530: https, or a local development server on loopback over http.
+    if (!arx::AsksSignInProviders(origin.scheme(), origin.host(), net::IsLocalhost(origin.GetURL())))
+      return std::nullopt;
     Ask ask;
     if (auto roles = SignInFields(contents, frame, field_id.renderer_id)) {
       ask.username = roles->first;
