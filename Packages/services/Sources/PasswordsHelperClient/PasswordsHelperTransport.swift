@@ -3,7 +3,13 @@ import _ApplePasswordsHelper
 
 /// How a session reaches the helper: Arx's own child process, or a fake in tests.
 internal struct PasswordsHelperTransport: Sendable {
-	internal var send: @Sendable (HelperRequest) async throws -> HelperResponse
+	/// Sends a request and waits up to the given time for its reply.
+	internal var send: @Sendable (HelperRequest, Duration) async throws -> HelperResponse
+
+	/// Sends a request without waiting for a reply, as Apple's extension sends reports and saves
+	/// (DEV-1532): the helper answers some of them late or never, and a request waiting for that
+	/// answer held up every request after it.
+	internal var post: @Sendable (HelperRequest) async throws -> Void
 	internal var stop: @Sendable () -> Void
 }
 
@@ -11,10 +17,14 @@ extension PasswordsHelperTransport {
 	/// Starts Apple's helper on first use, as a child of Arx, and talks to it over its standard input
 	/// and output the way a browser talks to a native messaging host. Nothing goes through a socket or
 	/// a file.
+	///
+	/// The helper process stays up between requests, and pairing with it, until it quits or Arx
+	/// disconnects.
 	internal static func live(timeout: Duration = .seconds(30)) -> Self {
 		let host: PasswordsHelperHost = .init(timeout: timeout)
 		return Self(
-			send: { request in try await host.send(request) },
+			send: { request, timeout in try await host.send(request, timeout: timeout) },
+			post: { request in try await host.post(request) },
 			stop: { host.stop() }
 		)
 	}
@@ -34,10 +44,27 @@ private final class PasswordsHelperHost: @unchecked Sendable {
 		self.timeout = timeout
 	}
 
-	func send(_ request: HelperRequest) async throws -> HelperResponse {
+	func send(_ request: HelperRequest, timeout: Duration) async throws -> HelperResponse {
 		try await withCheckedThrowingContinuation { continuation in
 			queue.async {
-				continuation.resume(with: Result { try self.exchange(request) })
+				continuation.resume(with: Result { try self.exchange(request, timeout: timeout) })
+			}
+		}
+	}
+
+	func post(_ request: HelperRequest) async throws {
+		try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+			queue.async {
+				continuation.resume(with: Result {
+					let bridge: HelperBridge = try self.running()
+					do {
+						try bridge.post(try JSONEncoder().encode(request))
+					} catch PasswordsError.helperExited {
+						self.bridge = nil
+						bridge.stop()
+						throw PasswordsError.helperExited
+					}
+				})
 			}
 		}
 	}
@@ -49,12 +76,12 @@ private final class PasswordsHelperHost: @unchecked Sendable {
 		}
 	}
 
-	private func exchange(_ request: HelperRequest) throws -> HelperResponse {
+	private func exchange(_ request: HelperRequest, timeout: Duration) throws -> HelperResponse {
 		let isFresh: Bool = bridge == nil
 		let bridge: HelperBridge = try running()
 		let reply: Data
 		do {
-			reply = try bridge.sendRaw(try JSONEncoder().encode(request))
+			reply = try bridge.sendRaw(try JSONEncoder().encode(request), timeout: timeout)
 		} catch PasswordsError.helperExited {
 			self.bridge = nil
 			bridge.stop()
@@ -80,11 +107,19 @@ private final class PasswordsHelperHost: @unchecked Sendable {
 		return URL(fileURLWithPath: systemHelperPath)
 	}
 
+	/// A frame no request took (DEV-1532 diagnostics): a push, a late reply, or a reply under another
+	/// `cmd` than the request's. Its `cmd` and top-level key names only.
+	private static let logSkipped: @Sendable (Data) -> Void = { frame in
+		let decoded: JSONValue? = try? JSONDecoder().decode(JSONValue.self, from: frame)
+		let command: String = HelperBridge.command(of: frame).map { HelperCommand.describe($0) } ?? "no cmd"
+		helperLog.notice("helper: skipped a frame, \(command, privacy: .public), keys \(PasswordsHelperSession.keys(of: decoded), privacy: .public)")
+	}
+
 	private func running() throws -> HelperBridge {
 		if let bridge { return bridge }
 
 		let url: URL = try Self.locateHelper()
-		let bridge: HelperBridge = try .init(helperURL: url, timeout: timeout)
+		let bridge: HelperBridge = try .init(helperURL: url, timeout: timeout, skipped: Self.logSkipped)
 		self.helperURL = url
 		self.bridge = bridge
 		return bridge

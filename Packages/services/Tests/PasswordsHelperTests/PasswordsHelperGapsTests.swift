@@ -51,7 +51,7 @@ internal struct PasswordsHelperGapsTests {
 		// Paired, but the helper doesn't say it makes them.
 		let plain: FakePasswordsHelper = .init(capabilities: [:])
 		let paired: PasswordsHelperSession = try await Self.paired(plain)
-		#expect(try await paired.strongPassword(site: "example.com", rules: .init()) == .init(password: "fallback-abcdef-234567", fromHelper: false))
+		#expect(try await paired.strongPassword(site: "example.com", rules: .init()) == .init(password: "fallback-abcdef-234567", fromHelper: false, fallback: .notOffered))
 		#expect(!plain.requests.contains { $0.command == HelperCommand.getStrongPasswordSuggestions.rawValue })
 
 		// Says it does but answers with nothing usable.

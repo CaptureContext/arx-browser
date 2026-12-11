@@ -52,20 +52,29 @@ internal final class FakePasswordsHelper: Sendable {
 
 	/// The helper's strong password suggestion, when it makes them.
 	internal let strongPassword: String?
+
+	/// Commands it never answers, as the helper seemed not to answer strong-password requests and
+	/// reports on 12 Dec (DEV-1532): a request for one waits out its whole timeout.
+	internal let unanswered: Set<UInt16>
 	private let state: Mutex<State> = .init(State())
+
+	/// The helper's one pipe: like the real one, it takes one request at a time.
+	private let line: Line = .init()
 
 	internal init(
 		code: String = "123456",
 		accounts: [Account] = [],
 		oneTimeCodes: [OneTimeCode] = [],
 		capabilities: [String: JSONValue]? = nil,
-		strongPassword: String? = nil
+		strongPassword: String? = nil,
+		unanswered: Set<UInt16> = []
 	) {
 		self.code = code
 		self.accounts = accounts
 		self.oneTimeCodes = oneTimeCodes
 		self.capabilities = capabilities
 		self.strongPassword = strongPassword
+		self.unanswered = unanswered
 	}
 
 	internal var requests: [Request] { state.withLock { $0.requests } }
@@ -81,13 +90,50 @@ internal final class FakePasswordsHelper: Sendable {
 
 	internal var transport: PasswordsHelperTransport {
 		PasswordsHelperTransport(
-			send: { [self] request in try respond(to: request) },
+			send: { [self] request, timeout in
+				await line.enter()
+				defer { Task { await line.leave() } }
+				guard unanswered.contains(request.cmd) else { return try respond(to: request) }
+				_ = try? respond(to: request)
+				try await Task.sleep(for: timeout)
+				throw PasswordsError.timeout(timeout)
+			},
+			post: { [self] request in
+				// A write to the pipe: it doesn't wait for the line, and any answer is dropped.
+				_ = try respond(to: request)
+			},
 			stop: { [self] in state.withLock { $0.stopped += 1 } }
 		)
 	}
 
-	internal func session(generatePassword: @escaping @Sendable () -> String? = { "fallback-abcdef-234567" }) -> PasswordsHelperSession {
-		PasswordsHelperSession(transport: transport, generatePassword: generatePassword)
+	internal func session(
+		timing: PasswordsHelperSession.Timing = .init(),
+		diagnose: @escaping @Sendable (String) -> Void = { _ in },
+		generatePassword: @escaping @Sendable () -> String? = { "fallback-abcdef-234567" }
+	) -> PasswordsHelperSession {
+		PasswordsHelperSession(transport: transport, timing: timing, diagnose: diagnose, generatePassword: generatePassword)
+	}
+
+	/// One request at a time, in order.
+	private actor Line {
+		private var busy: Bool = false
+		private var waiting: [CheckedContinuation<Void, Never>] = []
+
+		func enter() async {
+			guard busy else {
+				busy = true
+				return
+			}
+			await withCheckedContinuation { waiting.append($0) }
+		}
+
+		func leave() {
+			if waiting.isEmpty {
+				busy = false
+			} else {
+				waiting.removeFirst().resume()
+			}
+		}
 	}
 
 	// MARK: - Helper side
@@ -224,7 +270,8 @@ internal final class FakePasswordsHelper: Sendable {
 					}),
 				]
 			case HelperCommand.getStrongPasswordSuggestions.rawValue:
-				reply = strongPassword.map { ["STATUS": .int(0), "PWD": .string($0)] }
+				// As the macOS 27.3 helper answers (DEV-1532): the two passwords, and no STATUS.
+				reply = strongPassword.map { ["typablePassword": .string($0), "alphanumericPassword": .string("alnum0fixture1x")] }
 					?? ["STATUS": .int(HelperStatus.unknownAction.code)]
 			case HelperCommand.didFillOneTimeCode.rawValue,
 				HelperCommand.didFillGeneratedPassword.rawValue,

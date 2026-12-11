@@ -560,11 +560,30 @@ internal final class ApplePasswordsAutofill {
 		let password: String = Self.fitting(suggested.password, maxLength: maxLength)
 		let filled: Bool = client.fillSignIn(tabID, request, "", password)
 		applePasswordsLog.notice("strong password: from the helper \(suggested.fromHelper, privacy: .public), engine filled \(filled, privacy: .public)")
+		if let fallback = suggested.fallback {
+			// Reasons only: a status code or the reply's key names, never the password.
+			applePasswordsLog.notice("strong password: Security's generator, because \(String(describing: fallback), privacy: .public)")
+		}
 		guard filled else { return }
-		do {
+		Self.report { [helper] () async throws(PasswordsHelperFailure) in
 			try await helper.didFillGeneratedPassword(site, password)
-		} catch {
+		} failed: { error in
 			applePasswordsLog.notice("strong password: report failed (\(String(describing: error), privacy: .public))")
+		}
+	}
+
+	/// Sends a report to the helper off the fill path (DEV-1532): nothing waits for it, and a failure
+	/// is only logged.
+	private static func report(
+		_ send: @escaping @Sendable () async throws(PasswordsHelperFailure) -> Void,
+		failed: @escaping @Sendable (PasswordsHelperFailure) -> Void
+	) {
+		Task.detached {
+			do throws(PasswordsHelperFailure) {
+				try await send()
+			} catch {
+				failed(error)
+			}
 		}
 	}
 
@@ -593,9 +612,10 @@ internal final class ApplePasswordsAutofill {
 		let filled: Bool = client.fillSignIn(tabID, request, "", code.code)
 		applePasswordsLog.notice("code: engine filled \(filled, privacy: .public)")
 		guard filled else { return }
-		do {
-			try await helper.didFillOneTimeCode(site, code.id)
-		} catch {
+		let id: String? = code.id
+		Self.report { [helper] () async throws(PasswordsHelperFailure) in
+			try await helper.didFillOneTimeCode(site, id)
+		} failed: { error in
 			applePasswordsLog.notice("code: report failed (\(String(describing: error), privacy: .public))")
 		}
 	}

@@ -210,10 +210,11 @@ internal struct PasswordsHelperTests {
 		}
 		let threads: Threads = .init()
 		let transport: PasswordsHelperTransport = .init(
-			send: { request in
+			send: { request, timeout in
 				threads.onMain.withLock { $0.append(pthread_main_np() != 0) }
-				return try await fake.send(request)
+				return try await fake.send(request, timeout)
 			},
+			post: fake.post,
 			stop: fake.stop
 		)
 		let client: PasswordsHelperClient = .init(session: PasswordsHelperSession(transport: transport))
