@@ -15,6 +15,7 @@ extension IntegrationFeatureTests {
 	@Test
 	internal func aLinkFromAnotherAppOpensANewLittleArxBesideOneOnAnotherDesktopSpace() async throws {
 		var state = desktopSpaceFixture()
+		state.opensOtherLinksInLittleArx()
 		let existing = try #require(state.littleWindows.first)
 		state.littleWindowsOnOtherDesktopSpaces = [existing.id]
 		let url = URL(string: "https://slack.example/link")!
