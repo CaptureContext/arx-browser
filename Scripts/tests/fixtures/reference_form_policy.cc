@@ -27,7 +27,7 @@ struct String {
 };
 using WebString = String;
 using DigestValue = std::vector<uint8_t>;
-enum HashAlgorithm { kHashAlgorithmSha256 };
+enum class HashAlgorithm { kSha256 };
 struct Digestor {
   CC_SHA256_CTX context;
   explicit Digestor(HashAlgorithm) { CC_SHA256_Init(&context); }
