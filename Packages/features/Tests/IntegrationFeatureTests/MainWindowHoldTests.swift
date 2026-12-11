@@ -57,7 +57,7 @@ internal struct MainWindowHoldTests {
 	@Test
 	internal func aLinkWaitsForOnboardingThenOpens() async {
 		let opened = LockIsolated<[URL]>([])
-		let store = makeStore(dependencies: { dependencies in
+		let store = makeStore(configure: { $0.opensOtherLinksInLittleArx() }, dependencies: { dependencies in
 			dependencies.browserEngine.prepareProfile = { _ in }
 			dependencies.browserEngine.open = { tab in
 				opened.withValue { $0.append(tab.restoration.url) }

@@ -16,7 +16,8 @@ extension IntegrationFeatureTests {
 		var opened: [BrowserCore.Tab] = []
 		var prepared: [Profile.ID] = []
 		let ids = LockIsolated(20)
-		let initialState = AppFeature.State(main: .init(organization: organization, spaceID: organization.spaces[0].id))
+		var initialState = AppFeature.State(main: .init(organization: organization, spaceID: organization.spaces[0].id))
+		initialState.opensOtherLinksInLittleArx()
 		let store = TestStore(initialState: initialState) { AppFeature() } withDependencies: {
 			$0.uuid = .init {
 				ids.withValue {
@@ -48,6 +49,7 @@ extension IntegrationFeatureTests {
 	internal func queuedRoutingCapturesExplicitSourceSpaceBeforeFocusChanges() async throws {
 		let organization = fixture()
 		var state = AppFeature.State(main: .init(organization: organization, spaceID: organization.spaces[0].id, id: UUID(10)))
+		state.opensOtherLinksInLittleArx()
 		state.windows.append(.init(organization: organization, spaceID: organization.spaces[1].id, id: UUID(11)))
 		state.focusedWindowID = UUID(11)
 		let ids = LockIsolated(20)
@@ -76,6 +78,7 @@ extension IntegrationFeatureTests {
 		let organization = fixture()
 		let missingID = Space.ID(rawValue: UUID(99))
 		var state = AppFeature.State(main: .init(organization: organization, spaceID: organization.spaces[0].id))
+		state.opensOtherLinksInLittleArx()
 		state.routingInbox.isReady = true
 		state.settings.$routingPreferences.withLock { $0.rules = [.init(
 			id: UUID(90),
@@ -135,6 +138,7 @@ extension IntegrationFeatureTests {
 	internal func failedEngineOpenKeepsTheOriginalAndRetryCreatesAFreshSession() async throws {
 		let organization = fixture()
 		var state = AppFeature.State(main: .init(organization: organization, spaceID: organization.spaces[0].id))
+		state.opensOtherLinksInLittleArx()
 		state.routingInbox.isReady = true
 		let ids = LockIsolated(20)
 		var opened: [BrowserCore.Tab.ID] = []
@@ -214,6 +218,7 @@ extension IntegrationFeatureTests {
 	internal func cancelledRoutingClosesAnInFlightSessionAndLateCompletionCannotOpenAWindow() async throws {
 		let organization = fixture()
 		var state = AppFeature.State(main: .init(organization: organization, spaceID: organization.spaces[0].id))
+		state.opensOtherLinksInLittleArx()
 		state.routingInbox.isReady = true
 		let clock = TestClock()
 		let ids = LockIsolated(20)

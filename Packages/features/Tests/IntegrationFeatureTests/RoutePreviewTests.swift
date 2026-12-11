@@ -266,7 +266,9 @@ internal struct RoutePreviewTests {
 
 	@Test
 	internal func confirmedEngineFailureKeepsExactURLAndRetryUsesSameApprovedDestination() async throws {
-		var initial = try previewFixture()
+		var base = fixture()
+		base.opensOtherLinksInLittleArx()
+		var initial = try previewFixture(base)
 		initial.routingInbox.isReady = true
 		let preview = try #require(initial.routePreview)
 		var opens = 0

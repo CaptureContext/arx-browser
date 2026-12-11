@@ -390,3 +390,11 @@ internal struct IntegrationFeatureTests {
 		)
 	}
 }
+
+extension AppFeature.State {
+	/// Links no route matches open at once, in Little Arx's most recent space: Otherwise before
+	/// DEV-1523 made it ask. For tests about opening links rather than about the default.
+	internal mutating func opensOtherLinksInLittleArx() {
+		settings.$routingPreferences.withLock { $0.fallback = .init(scope: .currentSpace, mode: .littleArx) }
+	}
+}
