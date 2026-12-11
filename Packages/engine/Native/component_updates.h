@@ -30,14 +30,21 @@ inline constexpr std::string_view kPKIMetadataComponentId =
 inline constexpr std::string_view kSSLErrorAssistantComponentId =
     "giekcmmlnklenlaomppkphknjmnnpneh";
 
-// To add a component (the Widevine CDM, "oimompecagnajdejgnnjijobebaeigek", if
-// DEV-877 picks it), add its ID here, list its install directory in
+// The Widevine CDM (DEV-1519). Helium registers it only once the person has
+// consented (`helium.widevine_consent`), which Arx gives only when Widevine is
+// chosen in Settings (widevine_bridge.mm); without consent it's never
+// registered, downloaded or loaded, and its folder is deleted.
+inline constexpr std::string_view kWidevineComponentId =
+    "oimompecagnajdejgnnjijobebaeigek";
+
+// To add a component, add its ID here, list its install directory in
 // BrowserSecurityComponent.Kind and Scripts/component_updates_smoke.py, and say
 // in the manual's privacy page what it downloads.
 inline constexpr auto kNetworkUpdatedComponents = std::to_array<std::string_view>({
     kCRLSetComponentId,
     kPKIMetadataComponentId,
     kSSLErrorAssistantComponentId,
+    kWidevineComponentId,
 });
 
 inline bool IsNetworkUpdatedComponent(std::string_view crx_id) {

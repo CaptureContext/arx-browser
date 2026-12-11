@@ -95,6 +95,11 @@ EXTRA_EXPORTS = [
     "_ArxEngineSetPasskeySource",
     # Each profile's sign-in route (DEV-1492).
     "_ArxEngineSetSignInRoute",
+    # Widevine: consent, install and each profile's sites (DEV-1519).
+    "_ArxEngineWidevineIsAvailable",
+    "_ArxEngineSetWidevineEnabled",
+    "_ArxEngineSetWidevineSite",
+    "_ArxEngineClearWidevineSites",
 ]
 
 
@@ -244,7 +249,7 @@ def apply(source=SOURCE, team=""):
     # (DEV-898), download pause, resume and removal (DEV-892), request details (DEV-924),
     # content blocking (DEV-884), extension link menu items (DEV-890), a tab's back/forward
     # history (DEV-878), Badging API reports (DEV-907), the WebKit pages' protected media handler
-    # and site cookies (DEV-877), Battery Saver (DEV-915), device choosers (DEV-905) and the passkey sheet (DEV-1442). The Mach-O export list wins over
+    # and site cookies (DEV-877), Widevine (DEV-1519), Battery Saver (DEV-915), device choosers (DEV-905) and the passkey sheet (DEV-1442). The Mach-O export list wins over
     # default visibility, so each must be listed. Arx's own lines are rewritten, not only added
     # to: a tree an older or newer branch built keeps that branch's symbols, and a listed symbol
     # the bridge doesn't define fails the link.

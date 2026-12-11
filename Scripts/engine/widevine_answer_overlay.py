@@ -9,15 +9,9 @@ Widevine entry: software-secure VP8, VP9, AV1 and H.264, `cenc` and `cbcs`, temp
 sessions. `requestMediaKeySystemAccess('com.widevine.alpha', ...)` resolves, and
 `createMediaKeys()` then rejects cleanly with NotSupportedError.
 
-Nothing here can reach a real Widevine CDM, even one that appears on disk: the renderer
-ignores any Widevine capability the browser reports (the answer replaces it, and with the
-feature off Widevine isn't listed), and `MediaInterfaceProxy::CreateLibraryCdm` refuses
-Widevine before it looks for a CDM factory.
-
-Chromium 158 rewrote `OnKeySystemSupportUpdated`: a key system whose CDM is still
-registering goes into a pending list before the loop reaches Widevine's branch. The edit was
-redone for that code: Widevine is skipped first in the loop, ahead of the pending check, so a
-real CDM is never listed as pending beside the answer.
+Until DEV-1519 nothing here could reach a real Widevine CDM: the renderer ignored any Widevine
+capability the browser reported, and `MediaInterfaceProxy::CreateLibraryCdm` refused Widevine
+before it looked for a CDM factory. See DEV-1519 below for what Helium 0.23 changed.
 
 `ARX_WIDEVINE_ANSWER=off` makes the engine add the feature to `--disable-features`
 (`engine_bridge.mm`); Chromium copies feature state to renderers.
@@ -34,6 +28,21 @@ or another protected key system) with no protected key system granted to the doc
 3 seconds. Bot detection that probes every key system is granted Widevine, as Chrome is, and
 isn't offered WebKit (DEV-1205).
 
+DEV-1519, Helium 0.23: Helium now ships Widevine behind the person's consent and a per-site
+permission (`HELIUM_DRM`). Its browser lists a real CDM for a document only where
+`helium::IsWidevineAllowed` holds, and refuses Widevine in `MediaInterfaceProxy::CreateCdm`
+elsewhere, before `CreateLibraryCdm`. So:
+
+- the renderer uses the real CDM when the browser lists one, and the answer otherwise;
+- `CreateLibraryCdm` no longer refuses Widevine itself, and Helium's refusal reports the failure,
+  as `CreateLibraryCdm` did, so the app still offers WebKit (or Widevine) for the page;
+- Helium's own permission bubble (`ChromeContentBrowserClient::RequestWidevineAccess`, called
+  whenever a page asks for Widevine) never shows. The app grants consent and sites through
+  `widevine_bridge.mm`.
+
+Arx never gives consent unless the person chose Widevine, so by default nothing changes: no CDM is
+registered or downloaded, and every page gets the answer.
+
 If an anchor changes, the build stops.
 """
 from .overlay import replace_once
@@ -42,6 +51,7 @@ SWITCHES_HEADER = "media/base/media_switches.h"
 SWITCHES_SOURCE = "media/base/media_switches.cc"
 KEY_SYSTEMS = "components/cdm/renderer/key_system_support_update.cc"
 INTERFACE_PROXY = "content/browser/media/media_interface_proxy.cc"
+CONTENT_CLIENT = "chrome/browser/chrome_content_browser_client.cc"
 
 HOOKS = '#include "chrome/browser/arx/protected_media_hooks.h"  // nogncheck\n'
 
@@ -84,9 +94,11 @@ def patches():
     yield KEY_SYSTEMS, "void OnKeySystemSupportUpdated(\n", (
         "#if BUILDFLAG(ENABLE_WIDEVINE)" + CAPABILITY + "#endif  // BUILDFLAG(ENABLE_WIDEVINE)\n\n"
         "void OnKeySystemSupportUpdated(\n")
-    # Chromium 158 reports key systems whose CDM is still registering as pending,
-    # before the loop reaches Widevine's branch. Widevine is skipped ahead of that
-    # check, so a real CDM is never pending beside the answer either.
+    # DEV-1519: since Helium 0.23 the browser lists a real Widevine CDM for a document only where
+    # Helium's per-site check allows it (`KeySystemSupportImpl`, `helium::IsWidevineAllowed`:
+    # the person's consent, which Arx gives only when Widevine is chosen, and the site's
+    # `HELIUM_DRM` setting). Such a document uses it, pending or ready, as in Chrome. Every
+    # other document gets the answer, as before.
     yield KEY_SYSTEMS, (
         "  KeySystemInfos key_systems;\n"
         "  base::flat_set<std::string> pending_key_systems;\n"
@@ -95,43 +107,46 @@ def patches():
         "  KeySystemInfos key_systems;\n"
         "  base::flat_set<std::string> pending_key_systems;\n"
         "#if BUILDFLAG(ENABLE_WIDEVINE)\n"
-        "  // Arx (DEV-1144): Widevine answered as in Chrome. Arx has no Widevine; the\n"
-        "  // keys fail to be created, and every protected playback is FairPlay.\n"
-        "  if (base::FeatureList::IsEnabled(media::kArxWidevineAnswer)) {\n"
+        "  // Arx (DEV-1144): Widevine answered as in Chrome, without a CDM: the keys\n"
+        "  // fail to be created. Arx (DEV-1519): unless the browser lists a real CDM,\n"
+        "  // which it does only where the person chose Widevine.\n"
+        "  if (!key_system_capabilities.contains(kWidevineKeySystem) &&\n"
+        "      base::FeatureList::IsEnabled(media::kArxWidevineAnswer)) {\n"
         "    AddWidevine(ArxWidevineCapabilityWithoutCdm(), can_persist_data,\n"
         "                &key_systems);\n"
         "  }\n"
         "#endif  // BUILDFLAG(ENABLE_WIDEVINE)\n"
         "  for (const auto& [key_system, capability] : key_system_capabilities) {\n"
-        "#if BUILDFLAG(ENABLE_WIDEVINE)\n"
-        "    // Arx (DEV-1144): never a real Widevine CDM, even one on disk or one\n"
-        "    // still registering.\n"
-        "    if (key_system == kWidevineKeySystem) {\n"
-        "      continue;\n"
-        "    }\n"
-        "#endif  // BUILDFLAG(ENABLE_WIDEVINE)\n"
         "    if (capability.IsPending()) {\n")
-    # A Widevine capability the browser reports (a CDM on disk) is never used;
-    # since Chromium 158 the loop skips Widevine earlier, so this is unreachable.
-    yield KEY_SYSTEMS, "    if (key_system == kWidevineKeySystem) {\n      AddWidevine(capability, can_persist_data, &key_systems);\n      continue;\n    }\n", (
-        "    if (key_system == kWidevineKeySystem) {\n"
-        "      // Arx (DEV-1144): never a real Widevine CDM, even one on disk.\n"
-        "      continue;\n"
-        "    }\n")
     yield INTERFACE_PROXY, '#include "content/browser/media/media_interface_proxy.h"\n', (
         '#include "content/browser/media/media_interface_proxy.h"\n\n' + HOOKS)
+    # Helium 0.23 refuses Widevine in CreateCdm, before CreateLibraryCdm, unless the site is
+    # allowed. That's where a page that took the answer now fails, so it's reported there.
+    yield INTERFACE_PROXY, (
+        "       !GetContentClient()->browser()->IsWidevineAllowed(*frame))) {\n"
+        "    std::move(create_cdm_cb)\n"), (
+        "       !GetContentClient()->browser()->IsWidevineAllowed(*frame))) {\n"
+        "    // Arx (DEV-1144, DEV-1519): Widevine answered without a CDM, or not chosen\n"
+        "    // for this site. The embedder may offer WebKit or Widevine; it posts its work.\n"
+        "    if (cdm_config.key_system == kWidevineKeySystem) {\n"
+        "      arx::ReportProtectedMediaFailure(&render_frame_host());\n"
+        "    }\n"
+        "    std::move(create_cdm_cb)\n")
     yield INTERFACE_PROXY, "  auto* factory = GetCdmFactory(cdm_config.key_system);\n  if (!factory) {\n", (
-        "  // Arx (DEV-1144): Arx has no Widevine. Its keys are never created, even\n"
-        "  // with a Widevine CDM on disk; the page fails cleanly and plays FairPlay.\n"
-        "  auto* factory = cdm_config.key_system == \"com.widevine.alpha\"\n"
-        "                      ? nullptr\n"
-        "                      : GetCdmFactory(cdm_config.key_system);\n"
+        "  auto* factory = GetCdmFactory(cdm_config.key_system);\n"
         "  if (!factory) {\n"
-        "    // A page that wanted protected media and found no CDM, such as Widevine\n"
-        "    // answered without one. The embedder may offer another engine for the\n"
-        "    // page; it posts its work.\n"
+        "    // Arx (DEV-1144): a page that wanted protected media and found no CDM, such\n"
+        "    // as Widevine allowed while its CDM is still being installed. The embedder\n"
+        "    // may offer another engine for the page; it posts its work.\n"
         "    arx::ReportProtectedMediaFailure(&render_frame_host());\n")
-
+    # Helium 0.23 asks with its own permission bubble whenever a page asks for Widevine, bot
+    # checks included. Arx never shows it: the app asks when protected video fails (DEV-1519).
+    yield CONTENT_CLIENT, (
+        "#if BUILDFLAG(ENABLE_WIDEVINE_CDM_COMPONENT)\n"
+        "  helium::RequestWidevinePermission(frame, cdm_available);\n"
+        "#endif\n"), (
+        "  // Arx (DEV-1519): no Helium permission bubble. Arx asks in its own interface\n"
+        "  // when a page's protected video fails, and allows sites through the engine.\n")
 
 def apply(source):
     for relative, before, after in patches():

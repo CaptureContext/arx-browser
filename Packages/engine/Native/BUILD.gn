@@ -182,6 +182,9 @@ source_set("arx") {
     "//chrome/browser/ui/navigator",
     "//chrome/browser/ui/blocked_content",
     "//chrome/browser/content_settings:content_settings_factory",
+    # DEV-1519: Helium's Widevine consent and install, and its build flags.
+    "//chrome/browser/component_updater",
+    "//third_party/widevine/cdm:buildflags",
     "//chrome/browser/ui/zoom",
     "//chrome/browser/browsing_data",
     "//chrome/browser/browsing_data:constants",
