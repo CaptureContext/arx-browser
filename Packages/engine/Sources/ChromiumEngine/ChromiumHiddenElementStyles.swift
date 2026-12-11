@@ -34,6 +34,28 @@ extension ChromiumRuntime {
 		return HiddenElementStyles.documentStartScript(sites: sites).withCString { set(id, $0) }
 	}
 
+	/// Sets the scripts `page` runs as each of its documents starts, one after another, each on
+	/// its own: the engine keeps one document-start script per page, so the app's scripts share it,
+	/// as hidden elements (DEV-1019) and transparent pages (DEV-1505) do. None stops it. False when
+	/// the engine can't.
+	@discardableResult
+	public func setDocumentStartScripts(
+		_ scripts: [String],
+		on page: ChromiumPage
+	) -> Bool {
+		guard
+			let set = optionalExports.documentStartScript,
+			let id = livePageID(page)
+		else { return false }
+
+		guard !scripts.isEmpty else { return set(id, nil) }
+		// Each in its own block, so one that throws as it starts leaves the others running.
+		let source = scripts
+			.map { "try {\n\($0)\n} catch (error) {}" }
+			.joined(separator: "\n")
+		return source.withCString { set(id, $0) }
+	}
+
 	/// Applies `sites` to `page`'s current document and its same-origin frames now: a change to
 	/// the profile's lines, or a document an engine without document-start scripts committed.
 	/// Asked again while another of the app's scripts holds the page. False when it couldn't.

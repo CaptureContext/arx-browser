@@ -230,6 +230,15 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 	/// `BrowserPageSwap`.
 	case pageSwapHold = "ARX_PAGE_SWAP_HOLD"
 
+	/// Pages draw no opaque background of their own where it's the page's ground, so the page card
+	/// lets the window through behind their content (DEV-1505): the html, body and full-page
+	/// containers lose their background color, while cards, code blocks, dialogs, video and
+	/// images keep theirs, and only on a page whose text reads against the window's appearance.
+	/// Off by default (Max, 11 Dec 2026). Off, pages draw their backgrounds as ever. Chromium pages
+	/// need an engine with `ArxEngineSetPageTransparentBackground`; read by ChromiumBrowserEngine,
+	/// WebKitBrowserEngine and ViewerItemFeature.
+	case transparentPages = "ARX_TRANSPARENT_PAGES"
+
 	/// The name read from the environment and user defaults.
 	public var name: String { rawValue }
 
@@ -246,6 +255,8 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 	public static let offByDefault: Set<Self> = [
 		.customizableHomepage,
 		.bootstrapBackgroundPages,
+		// Experimental until it has been checked on many sites (DEV-1505).
+		.transparentPages,
 	]
 
 	/// Whether it's on when nothing sets it.
@@ -267,7 +278,7 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 			.pendingSettings,
 			.independentWindows, .fairPlayInChromium, .sidebarRowPolish, .inlineButtons, .copySubmenu,
 			.settingsScrollRestore, .settingsToolbarAdd, .pagePictureInPictureAddress, .recentTabSwitcher, .returnToPreviousTab, .pinResetShake, .shiftHoverPreview, .newTabsAtTop, .sidebarRowAnimations, .pagePictureInPictureSpaces, .schemeAddresses, .windowUndo, .browserLinks,
-			.captureBeyondViewport, .extensionUpdateReview, .onboardingICloud, .customizableHomepage, .webKitSwipe, .translucentChrome, .pageLiveResize, .pageSwapHold: true
+			.captureBeyondViewport, .extensionUpdateReview, .onboardingICloud, .customizableHomepage, .webKitSwipe, .translucentChrome, .pageLiveResize, .pageSwapHold, .transparentPages: true
 		}
 	}
 
@@ -283,7 +294,7 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 			.independentWindows, .fairPlayInChromium, .sidebarRowPolish, .inlineButtons, .copySubmenu,
 			.settingsScrollRestore, .settingsToolbarAdd, .pagePictureInPictureAddress, .recentTabSwitcher, .returnToPreviousTab, .pinResetShake, .shiftHoverPreview, .newTabsAtTop, .sidebarRowAnimations, .pagePictureInPictureSpaces, .schemeAddresses, .windowUndo, .browserLinks,
 			.captureBeyondViewport, .extensionUpdateReview, .onboardingICloud, .customizableHomepage, .webKitSwipe, .translucentChrome, .feedbackForm,
-			.peekLoadingBlur, .peekPinchExpand, .peekPinchDismiss, .pageLiveResize, .pageSwapHold: false
+			.peekLoadingBlur, .peekPinchExpand, .peekPinchDismiss, .pageLiveResize, .pageSwapHold, .transparentPages: false
 		}
 	}
 
@@ -309,7 +320,7 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 			.independentWindows, .fairPlayInChromium, .sidebarRowPolish, .inlineButtons, .copySubmenu,
 			.settingsScrollRestore, .settingsToolbarAdd, .pagePictureInPictureAddress, .recentTabSwitcher, .returnToPreviousTab, .pinResetShake, .shiftHoverPreview, .newTabsAtTop, .sidebarRowAnimations, .pagePictureInPictureSpaces, .schemeAddresses, .windowUndo, .browserLinks,
 			.captureBeyondViewport, .extensionUpdateReview, .onboardingICloud, .customizableHomepage, .webKitSwipe, .translucentChrome, .feedbackForm,
-			.peekLoadingBlur, .peekPinchExpand, .peekPinchDismiss, .pageLiveResize, .pageSwapHold: false
+			.peekLoadingBlur, .peekPinchExpand, .peekPinchDismiss, .pageLiveResize, .pageSwapHold, .transparentPages: false
 		}
 	}
 

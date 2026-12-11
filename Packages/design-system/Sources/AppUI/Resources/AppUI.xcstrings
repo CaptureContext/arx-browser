@@ -233720,6 +233720,130 @@
           }
         }
       }
+    },
+    "featureFlags.transparentPages": {
+      "comment": "Settings › Advanced › Feature Flags: the name of the ARX_TRANSPARENT_PAGES flag.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transparent Pages"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transparent Pages"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transparent Pages"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transparent Pages"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transparent Pages"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transparent Pages"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transparent Pages"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transparent Pages"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transparent Pages"
+          }
+        }
+      },
+      "shouldTranslate": false
+    },
+    "featureFlags.transparentPagesDetail": {
+      "comment": "Settings › Advanced › Feature Flags: what the ARX_TRANSPARENT_PAGES flag does.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pages leave out the background behind their content, so the window shows through while text, images, cards and video stay. Experimental: some sites may look wrong."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pages leave out the background behind their content, so the window shows through while text, images, cards and video stay. Experimental: some sites may look wrong."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pages leave out the background behind their content, so the window shows through while text, images, cards and video stay. Experimental: some sites may look wrong."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pages leave out the background behind their content, so the window shows through while text, images, cards and video stay. Experimental: some sites may look wrong."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pages leave out the background behind their content, so the window shows through while text, images, cards and video stay. Experimental: some sites may look wrong."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pages leave out the background behind their content, so the window shows through while text, images, cards and video stay. Experimental: some sites may look wrong."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pages leave out the background behind their content, so the window shows through while text, images, cards and video stay. Experimental: some sites may look wrong."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pages leave out the background behind their content, so the window shows through while text, images, cards and video stay. Experimental: some sites may look wrong."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pages leave out the background behind their content, so the window shows through while text, images, cards and video stay. Experimental: some sites may look wrong."
+          }
+        }
+      },
+      "shouldTranslate": false
     }
   },
   "version": "1.0"

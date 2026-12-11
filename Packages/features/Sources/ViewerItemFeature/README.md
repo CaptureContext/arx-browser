@@ -8,6 +8,8 @@ A navigation that became a download (DEV-1116) isn't a page error. A tab showing
 
 With no tab, `ViewerItemView` draws AppUI's `BrowserEmptyPage`, the homepage, which MainView gives the person's shortcuts through `browserShortcuts`.
 
+With `ARX_TRANSPARENT_PAGES` on (DEV-1505, read once), a page's surface makes its page card see-through (`BrowserPageSeeThroughKey`), as an empty page's is, so a page that draws no ground of its own shows the window's material through the card. With Reduce Transparency the card keeps its solid ground, the space's page color. A Peek draws the same view but has no page card: its ground stays the page color.
+
 A chat tab (`Tab.isChat`, DEV-761) never reaches the engine: `show` keeps its tab and title and starts no observation, and `ViewerItemView` draws the `browserChatTab` environment's content, which the app fills with the profile's chat, instead of a page surface.
 
 `isObserving` is true from a `show` of a tab until `suspend` or a `show(nil)`. ViewerFeature keeps such a pane through a space switch instead of showing its page again (DEV-771).

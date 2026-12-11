@@ -224,7 +224,8 @@ public final class WebKitPage: NSObject {
 		profileID: Profile.ID,
 		isPrivate: Bool,
 		adopting view: WebKitPageView,
-		swipes: Bool = FeatureFlag.webKitSwipe.isOn()
+		swipes: Bool = FeatureFlag.webKitSwipe.isOn(),
+		transparent: Bool = FeatureFlag.transparentPages.isOn()
 	) {
 		self.tabID = tabID
 		self.profileID = profileID
@@ -246,6 +247,7 @@ public final class WebKitPage: NSObject {
 		watchFullScreen()
 		watchSiteAccess()
 		observe()
+		if transparent { makeTransparent() }
 	}
 
 	/// Safari's application name for the user agent, from the installed Safari, so sites see

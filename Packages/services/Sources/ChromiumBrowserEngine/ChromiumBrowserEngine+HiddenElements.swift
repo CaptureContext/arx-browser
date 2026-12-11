@@ -23,21 +23,34 @@ extension ChromiumBrowserEngine {
 		for id in openPageIDs { setHiddenElements(on: id) }
 	}
 
-	/// Gives the tab's page its profile's lines as its document-start script, and brings the
-	/// profile's My filters lines over the first time.
+	/// Gives the tab's page its profile's lines as its document-start script, beside transparent
+	/// pages' (DEV-1505), and brings the profile's My filters lines over the first time.
 	internal func setHiddenElements(on id: Tab.ID) {
-		guard
-			let store = hiddenElementsStore,
-			let page = chromiumPage(id),
-			let profile = pageProfiles[id]
-		else { return }
+		guard let page = chromiumPage(id) else { return }
 
-		if page.isPrivate {
+		if let store = hiddenElementsStore, let profile = pageProfiles[id], page.isPrivate {
 			store.setPrivate(profile)
-			return
 		}
-		runtime.setHiddenElements(store.sites(for: profile), on: page)
-		convertMyFilters(of: profile, on: page)
+		setDocumentStartScripts(on: id)
+		if let profile = pageProfiles[id], !page.isPrivate {
+			convertMyFilters(of: profile, on: page)
+		}
+	}
+
+	/// The tab's page's document-start scripts: its profile's hidden elements, unless it's
+	/// private, and transparent pages' while they're on.
+	internal func setDocumentStartScripts(on id: Tab.ID) {
+		guard let page = chromiumPage(id) else { return }
+
+		var scripts: [String] = []
+		if let store = hiddenElementsStore, let profile = pageProfiles[id], !page.isPrivate {
+			let sites = store.sites(for: profile)
+			if !sites.isEmpty { scripts.append(HiddenElementStyles.documentStartScript(sites: sites)) }
+		}
+		if transparentPagesAreActive {
+			scripts.append(TransparentPageStyles.documentStartScript)
+		}
+		runtime.setDocumentStartScripts(scripts, on: page)
 	}
 
 	/// The profile's lines changed: its pages get them as each document starts, and now.
@@ -48,7 +61,7 @@ extension ChromiumBrowserEngine {
 		for id in openPageIDs where pageProfiles[id] == profile {
 			guard let page = chromiumPage(id), !page.isPrivate else { continue }
 
-			runtime.setHiddenElements(sites, on: page)
+			setDocumentStartScripts(on: id)
 			Task { @MainActor [runtime] in await runtime.applyHiddenElements(sites, on: page) }
 		}
 	}

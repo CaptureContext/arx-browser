@@ -158,6 +158,7 @@
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/visibility.h"
 #include "content/public/browser/render_frame_host.h"
+#include "content/public/browser/render_widget_host_view.h"
 #include "content/public/browser/arx_before_unload.h"
 #include "content/public/browser/weak_document_ptr.h"
 #include "content/public/browser/web_contents_delegate.h"
@@ -494,6 +495,26 @@ class Page final : public content::WebContentsDelegate,
   }
 
   content::WebContents* contents() { return contents_.get(); }
+
+  // DEV-1505 transparent pages: no base color under the page's document, in
+  // Blink (the page's base background) and in the compositor (the view's
+  // background), so what the document leaves unpainted shows the app's view
+  // behind the page. Blink keeps the base color for every later document; each
+  // new main-frame view gets the view's color again (RenderFrameHostChanged,
+  // RenderViewReady).
+  void SetTransparentBackground(bool transparent) {
+    if (transparent_background_ == transparent) return;
+    transparent_background_ = transparent;
+    contents_->SetPageBaseBackgroundColor(
+        transparent ? std::optional<SkColor>(SK_ColorTRANSPARENT) : std::nullopt);
+    ApplyTransparentBackground();
+  }
+
+  void ApplyTransparentBackground() {
+    content::RenderWidgetHostView* view = contents_->GetRenderWidgetHostView();
+    if (!view) return;
+    view->SetBackgroundColor(transparent_background_ ? SK_ColorTRANSPARENT : SK_ColorWHITE);
+  }
   void PublishNavigation() { Notify(); }
   // ABI21: an unattended run cancelled a subframe/subresource HTTP challenge.
   void AuthenticationCancelled() {
@@ -1623,6 +1644,8 @@ class Page final : public content::WebContentsDelegate,
   void RenderFrameHostChanged(content::RenderFrameHost* old_host,
                               content::RenderFrameHost* new_host) override {
     if (!new_host || !new_host->IsInPrimaryMainFrame()) return;
+    // DEV-1505: a new main-frame view starts with the default white.
+    if (transparent_background_) ApplyTransparentBackground();
     if (old_host && old_host->GetProcess() == new_host->GetProcess()) return;
     ObserveRenderer(new_host);
     ForgetHang();
@@ -1653,6 +1676,11 @@ class Page final : public content::WebContentsDelegate,
 
   void RenderProcessHostDestroyed(content::RenderProcessHost*) override {
     renderer_observation_.Reset();
+  }
+
+  // DEV-1505: a view made again after its renderer went starts white.
+  void RenderViewReady() override {
+    if (transparent_background_) ApplyTransparentBackground();
   }
 
   void PrimaryMainFrameRenderProcessGone(base::TerminationStatus status) override {
@@ -2133,6 +2161,8 @@ class Page final : public content::WebContentsDelegate,
   std::u16string link_suggested_filename_;
   std::shared_ptr<ExtensionMenuItems> link_extensions_;  // DEV-890
   uint64_t id_;
+  // DEV-1505: the page draws no base color of its own.
+  bool transparent_background_ = false;
   // DEV-878. Restored entries wait for LoadRestored.
   bool restored_ = false;
   std::string document_id_ = base::Uuid::GenerateRandomV4().AsLowercaseString();
@@ -4181,6 +4211,15 @@ bool SetPageSharedHistory(uint64_t id, bool back, bool forward) {
   gestures->SetSharedHistory(back, forward);
   return true;
 }
+// DEV-1505 transparent pages, exported as ArxEngineSetPageTransparentBackground
+// outside the ABI table. Ordinary and private pages alike.
+bool SetPageTransparentBackground(uint64_t id, bool transparent) {
+  CheckThread();
+  auto* page = State().running ? Find(id) : nullptr;
+  if (!page) return false;
+  page->SetTransparentBackground(transparent);
+  return true;
+}
 // DEV-1020 dark pages, exported as ArxEngineSetPageDarkPages outside the ABI
 // table. Page 0 is the default for later pages; any other id an Arx page,
 // ordinary or private.
@@ -5310,6 +5349,15 @@ void AttachEngine(ChromeBrowserMainParts* parts) {
 extern "C" __attribute__((visibility("default")))
 bool ArxEngineSetPageAudioVolume(uint64_t page, double volume) {
   return arx::SetPageAudioVolume(page, volume);
+}
+
+// DEV-1505: outside the ABI table, so engines built before it still load
+// (ChromiumTransparentBackground.swift looks it up). Main thread, once the
+// engine runs. A transparent page draws no base color under its document;
+// false for an unknown page.
+extern "C" __attribute__((visibility("default")))
+bool ArxEngineSetPageTransparentBackground(uint64_t page, bool transparent) {
+  return arx::SetPageTransparentBackground(page, transparent);
 }
 
 // DEV-1020, declared in dark_pages_bridge.h.
