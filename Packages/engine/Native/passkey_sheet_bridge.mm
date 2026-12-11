@@ -390,6 +390,10 @@ base::DictValue Describe(const PasskeySheet& passkey) {
   body.Set("qr", model->step() == Step::kCableV2QRCode
                      ? model->cable_qr_string.value_or(std::string())
                      : std::string());
+  // Chromium folds the security key into the phone's way and then takes one only
+  // while the QR code is up (DEV-1504); Chrome's own sheet says so under the code.
+  body.Set("securityKey", model->step() == Step::kCableV2QRCode &&
+                              model->show_security_key_on_qr_sheet);
 
   if (std::strcmp(StepKind(model->step()), "pin") == 0) {
     base::DictValue pin;

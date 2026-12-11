@@ -22,8 +22,8 @@ internal struct QRCodeTests {
 		#expect(matrix[matrix.size - 1, 0] && matrix[0, matrix.size - 1])
 	}
 
-	/// Max: the card sets itself off from the window in either theme. Core Image's reader takes every
-	/// palette in both, the inverted code (light modules on a dark card) included.
+	/// Core Image's reader takes every palette in both themes, the inverted code (light modules on a
+	/// dark card, the dark theme's default) included.
 	@Test(arguments: [ColorScheme.light, .dark], QRCodeCardPalette.allCases)
 	internal func theRoundedCodeReadsBackInEitherTheme(scheme: ColorScheme, palette: QRCodeCardPalette) throws {
 		let matrix: QRCodeMatrix = try #require(QRCodeMatrix(Self.payload, correction: .high))
@@ -32,6 +32,47 @@ internal struct QRCodeTests {
 			.environment(\.colorScheme, scheme)
 			.environment(\.qrCodeCardPalette, palette)
 		#expect(try Self.decode(view) == [Self.payload])
+	}
+
+	/// Max (DEV-1503): by default the card follows the theme, white with dark modules in light mode
+	/// and near-black with light modules in dark mode.
+	@Test(arguments: [ColorScheme.light, .dark])
+	internal func theCardFollowsTheTheme(scheme: ColorScheme) throws {
+		let side: CGFloat = 320
+		let matrix: QRCodeMatrix = try #require(QRCodeMatrix(Self.payload, correction: .high))
+		let view = QRCodeCard(matrix, symbol: "person.badge.key.fill")
+			.frame(width: side, height: side)
+			.environment(\.colorScheme, scheme)
+		let renderer: ImageRenderer = .init(content: view)
+		renderer.scale = 1
+		let image: CGImage = try #require(renderer.cgImage)
+		// The quiet zone by the top edge's middle is the card; the middle of the finder pattern's top edge a module.
+		let metrics: QRCodeCardMetrics = .init(size: matrix.size)
+		let module: CGFloat = side / CGFloat(metrics.span)
+		let quiet: CGFloat = CGFloat(QRCodeCardMetrics.quietZone) * module
+		let card: Int = try #require(Self.luminance(image, at: CGPoint(x: side / 2, y: quiet / 2)))
+		let finder: Int = try #require(Self.luminance(image, at: CGPoint(x: quiet + 3.5 * module, y: quiet + module / 2)))
+		if scheme == .light {
+			#expect(card >= 250, "a white card in light mode, got \(card)")
+			#expect(finder <= 40, "dark modules in light mode, got \(finder)")
+		} else {
+			#expect(card <= 40, "a dark card in dark mode, got \(card)")
+			#expect(finder >= 220, "light modules in dark mode, got \(finder)")
+		}
+	}
+
+	/// The red channel of an image's pixel at a point, at 1x.
+	private static func luminance(_ image: CGImage, at point: CGPoint) -> Int? {
+		let (width, height) = (image.width, image.height)
+		var pixels: [UInt8] = .init(repeating: 0, count: width * height * 4)
+		guard let context = CGContext(
+			data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+			space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+		) else { return nil }
+		context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+		let (x, y) = (Int(point.x), Int(point.y))
+		guard (0 ..< width).contains(x), (0 ..< height).contains(y) else { return nil }
+		return Int(pixels[(y * width + x) * 4])
 	}
 
 	/// The icon's square sits on the middle module with as many modules on each side, its glyph as

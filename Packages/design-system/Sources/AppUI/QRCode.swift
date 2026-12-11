@@ -247,11 +247,12 @@ public enum SymbolInk {
 	}
 }
 
-/// How a QR card colours itself against the window (DEV-1487, Max).
+/// How a QR card colours itself against the window (DEV-1487, DEV-1503, Max).
 public enum QRCodeCardPalette: String, CaseIterable, Sendable {
-	/// The card stands out from the window: a near-black card with light modules in light mode (an
-	/// inverted code), a near-white card with dark modules in dark mode.
-	case contrasting
+	/// The card follows the theme (Max, 12 December 2026): dark modules on a white card in light
+	/// mode, light modules on a near-black card in dark mode (an inverted code, which phone cameras
+	/// read).
+	case matchingTheme
 
 	/// Never inverted: dark modules on a light grey card in light mode, on a near-white card in
 	/// dark mode.
@@ -260,19 +261,20 @@ public enum QRCodeCardPalette: String, CaseIterable, Sendable {
 	/// The modules' and the card's colours.
 	public func colors(dark: Bool) -> (modules: Color, card: Color) {
 		switch (self, dark) {
-		case (.contrasting, false): (Color(white: 0.96), Color(white: 0.11))
+		case (.matchingTheme, false): (Color(white: 0.07), Color(white: 1))
+		case (.matchingTheme, true): (Color(white: 0.94), Color(white: 0.06))
 		case (.darkModules, false): (Color(white: 0.07), Color(white: 0.9))
-		case (_, true): (Color(white: 0.11), Color(white: 0.96))
+		case (.darkModules, true): (Color(white: 0.11), Color(white: 0.96))
 		}
 	}
 }
 
 extension EnvironmentValues {
-	/// How QR cards below colour themselves (DEV-1487).
-	@Entry public var qrCodeCardPalette: QRCodeCardPalette = .contrasting
+	/// How QR cards below colour themselves (DEV-1487, DEV-1503).
+	@Entry public var qrCodeCardPalette: QRCodeCardPalette = .matchingTheme
 }
 
-/// A QR code on a filled card set off from the window (DEV-1487, Max), with no outline. The card
+/// A QR code on a filled card in the window's theme (DEV-1487, DEV-1503, Max), with no outline. The card
 /// fills the width it's given, square, its corners concentric with the finder patterns', and a
 /// symbol sits in the middle in a square cut from the module grid, centred by its ink.
 public struct QRCodeCard: View {

@@ -64,6 +64,16 @@ internal struct ChromiumPasskeySheetTests {
 		let json = Data(#"{"token":"5","revision":"1","step":"message","title":"Something went wrong"}"#.utf8)
 		let sheet = try JSONDecoder().decode(ChromiumPasskeySheet.self, from: json)
 		#expect(sheet == .init(token: 5, revision: 1, step: "message", title: "Something went wrong"))
+		#expect(!sheet.securityKey)
+	}
+
+	/// DEV-1504: the QR step says when a security key works there too.
+	@Test
+	internal func theQRStepSaysWhenASecurityKeyWorksToo() throws {
+		let json = Data(#"{"token":"5","revision":"1","step":"phone","qr":"FIDO:/1","securityKey":true}"#.utf8)
+		let sheet = try JSONDecoder().decode(ChromiumPasskeySheet.self, from: json)
+		#expect(sheet.qr == "FIDO:/1")
+		#expect(sheet.securityKey)
 	}
 }
 

@@ -212,6 +212,18 @@ internal struct PasskeySheetView: View {
 			.padding(.top, 4)
 			.accessibilityElement()
 			.accessibilityLabel(Text(localized: .appUI.passkeySheet.phoneCode))
+			if store.sheet.acceptsSecurityKey {
+				// Safari's sheet says it under the code, and so does Chrome's: Chromium takes a
+				// key only on this step when it offers the two as one way (DEV-1504).
+				Label {
+					Text(localized: .appUI.passkeySheet.securityKeyToo)
+				} icon: {
+					Image(systemName: "key.horizontal.fill")
+				}
+				.font(.callout)
+				.foregroundStyle(.secondary)
+				.fixedSize(horizontal: false, vertical: true)
+			}
 		}
 	}
 

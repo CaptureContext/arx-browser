@@ -67,6 +67,7 @@ extension ChromiumBrowserEngine {
 			priority: native.mechanisms.indices.contains(native.priority) ? native.priority : nil,
 			accounts: native.accounts.map { .init(name: $0.name, displayName: $0.displayName) },
 			phoneCode: native.qr.isEmpty ? nil : native.qr,
+			acceptsSecurityKey: native.securityKey,
 			pin: native.pin.map { pin in
 				.init(
 					mode: BrowserPasskeySheet.Pin.Mode(rawValue: pin.mode) ?? .entry,

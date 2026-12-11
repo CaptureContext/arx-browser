@@ -115,6 +115,10 @@ public struct BrowserPasskeySheet: Equatable, Sendable {
 
 	/// What a phone scans to sign in, at the `phone` step.
 	public var phoneCode: String?
+
+	/// A security key works too while the phone's code is up: Chromium offers the two as one way,
+	/// "Use a phone, tablet, or security key" (DEV-1504).
+	public var acceptsSecurityKey: Bool
 	public var pin: Pin?
 
 	public init(
@@ -138,6 +142,7 @@ public struct BrowserPasskeySheet: Equatable, Sendable {
 		priority: Int? = nil,
 		accounts: [Account] = [],
 		phoneCode: String? = nil,
+		acceptsSecurityKey: Bool = false,
 		pin: Pin? = nil
 	) {
 		self.token = token
@@ -160,6 +165,7 @@ public struct BrowserPasskeySheet: Equatable, Sendable {
 		self.priority = priority
 		self.accounts = accounts
 		self.phoneCode = phoneCode
+		self.acceptsSecurityKey = acceptsSecurityKey
 		self.pin = pin
 	}
 }
