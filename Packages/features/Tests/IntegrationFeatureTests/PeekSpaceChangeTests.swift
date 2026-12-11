@@ -66,6 +66,61 @@ internal struct PeekSpaceChangeTests {
 		expectNoDifference(shown.source.profileID, peek.source.profileID)
 	}
 
+	/// DEV-1517: coming back to its space during a space transition, a parked Peek moves in with
+	/// the page area coming in, over the tab it was opened over, instead of showing in its place at
+	/// the hand-off. The Peek in front as the transition set out moves with the page area leaving,
+	/// and nothing else moves.
+	@Test
+	internal func aParkedPeekComesBackWithThePageAreaOfItsTab() async throws {
+		let fixture = try await Self.openPeek()
+		let store = fixture.store
+		let peek = fixture.peek
+		let work = fixture.organization.spaces[0].id
+		let personal = fixture.organization.spaces[1].id
+		let tabID = try #require(peek.source.tabID)
+
+		// In front as the page area sets out: it leaves with it.
+		let front = try #require(store.state.peeks[id: peek.id])
+		let toPersonal = BrowserPageAreaArrival(spaceID: personal.rawValue, tabID: nil)
+		expectNoDifference(PeekPageAreaFollowing.follower(for: front, leaving: peek.id, arrival: toPersonal), .outgoing)
+		expectNoDifference(PeekPageAreaFollowing.follower(for: front, leaving: nil, arrival: toPersonal), BrowserPageAreaFollower.none)
+		#expect(!front.arrives(with: .init(spaceID: work.rawValue, tabID: tabID.rawValue)))
+
+		await store.send(.main(.sidebar(.ui(.spaceSelected(personal)))))
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+		let parked = try #require(store.state.peeks[id: peek.id])
+		#expect(parked.isHidden)
+
+		// Coming back to its space, over its tab: it moves in with that page area, and only then.
+		let back = BrowserPageAreaArrival(spaceID: work.rawValue, tabID: tabID.rawValue)
+		#expect(parked.arrives(with: back))
+		expectNoDifference(PeekPageAreaFollowing.follower(for: parked, leaving: peek.id, arrival: back), .incoming)
+		#expect(!parked.arrives(with: nil))
+		#expect(!parked.arrives(with: .init(spaceID: work.rawValue, tabID: UUID(999))))
+		#expect(!parked.arrives(with: .init(spaceID: work.rawValue, tabID: nil)))
+		#expect(!parked.arrives(with: .init(spaceID: personal.rawValue, tabID: tabID.rawValue)))
+		expectNoDifference(PeekPageAreaFollowing.follower(for: parked, leaving: peek.id, arrival: toPersonal), BrowserPageAreaFollower.none)
+
+		// One on its way out stays parked: it doesn't come back to be closed again.
+		var closing = parked
+		closing.phase = .releasing
+		#expect(!closing.arrives(with: back))
+		var dismissed = parked
+		dismissed.isDismissed = true
+		#expect(!dismissed.arrives(with: back))
+
+		// Shown again at the hand-off, it's in front and rests in its place: the page area that
+		// brought it is at rest by then.
+		await store.send(.main(.sidebar(.ui(.spaceSelected(work)))))
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+		let shown = try #require(store.state.peeks[id: peek.id])
+		#expect(!shown.isHidden)
+		#expect(!shown.arrives(with: back))
+		expectNoDifference(PeekPageAreaFollowing.follower(for: shown, leaving: nil, arrival: back), BrowserPageAreaFollower.none)
+	}
+
 	@Test
 	internal func aPeekNeverShowsOverASpaceOfAnotherProfile() async throws {
 		let fixture = try await Self.openPeek()

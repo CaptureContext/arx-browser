@@ -1,4 +1,5 @@
 import AppKit
+import CustomDump
 import AppUI
 import BrowserCore
 import QuartzCore
@@ -128,6 +129,51 @@ internal struct SpaceTransitionPageMoveTests {
 		view.end()
 		#expect(stage.layer?.animation(forKey: "spaceTransition") == nil)
 		#expect(CATransform3DIsIdentity(stage.layer?.transform ?? CATransform3DIdentity))
+	}
+
+	/// DEV-1517: what follows the page areas hears both, under the fingers and on every frame of
+	/// a landing, between keyframes as the render server draws them: the Peek leaving moves with
+	/// the page area leaving, and the one coming back with the page area coming in.
+	@Test
+	internal func bothPageAreasArePublishedForWhatFollowsThem() throws {
+		let (_, content, _) = Self.window()
+		let view = MainSpaceTransitionView()
+		view.frame = CGRect(x: 292, y: 0, width: 908, height: 800)
+		content.addSubview(view)
+		view.begin(stage: nil, pages: [], outgoingContent: .page, incomingContent: .page, incomingAppearance: nil, isRevealed: false)
+
+		// Before the first frame the page area coming in stands off to the side.
+		#expect(view.incomingPlace.translation > view.bounds.width)
+		let card = try #require(view.cardFromTop)
+		#expect(card.width == view.cardFrame.width)
+		#expect(card.height == view.cardFrame.height)
+
+		var heard: [(outgoing: SpaceTransitionCard, incoming: SpaceTransitionCard)] = []
+		view.onFrame = { heard.append(($0, $1)) }
+		let width: CGFloat = view.cardFrame.width
+		view.show(style: .scroll, direction: 1, progress: 0.25)
+		let expected = SpaceTransitionLayout.cards(style: .scroll, progress: 0.25, direction: 1, width: width)
+		expectNoDifference(heard.last?.outgoing, expected.outgoing)
+		expectNoDifference(heard.last?.incoming, expected.incoming)
+		expectNoDifference(view.incomingPlace, expected.incoming)
+
+		// Scroll darkens both as they're off the middle, the Peeks with them.
+		#expect((heard.last?.outgoing.dim ?? 0) > 0)
+		#expect((heard.last?.incoming.dim ?? 0) > 0)
+
+		let progresses: [CGFloat] = [0.25, 0.5, 0.75, 1]
+		view.play(style: .scroll, direction: 1, progresses: progresses, every: 0.1)
+		view.followLanding(elapsed: 0.15)
+		let between = progresses.map { SpaceTransitionLayout.cards(style: .scroll, progress: $0, direction: 1, width: width) }
+		expectNoDifference(heard.last?.outgoing, SpaceTransitionCard.interpolated(between.map(\.outgoing), elapsed: 0.15, every: 0.1))
+		expectNoDifference(heard.last?.incoming, SpaceTransitionCard.interpolated(between.map(\.incoming), elapsed: 0.15, every: 0.1))
+
+		// Landed, the page area coming in is where it rests, undarkened.
+		view.followLanding(elapsed: 1)
+		let landed = try #require(heard.last?.incoming)
+		#expect(abs(landed.translation) < 0.001)
+		#expect(abs(landed.dim) < 0.001)
+		view.end()
 	}
 
 	/// 3 Dec 2026, the flash as a transition ends: the page leaving stays off to the side after
