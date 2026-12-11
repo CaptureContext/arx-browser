@@ -45,6 +45,19 @@ internal typealias ChromiumExtensionActionIconFunction = @convention(c) (
 
 internal let ChromiumExtensionActionIconSymbol: String = "ArxEngineCopyExtensionActionIcon"
 
+/// `size_t ArxEngineCopyPageSelection(uint64_t page, char* buffer, size_t capacity)` (DEV-1518): main
+/// thread. The text selected in an ordinary http(s) page's focused frame, as its renderer last
+/// reported it for macOS text services; nothing for a private page or a selection in an editable
+/// element. Copies the NUL-terminated UTF-8 when `buffer` holds it, and returns its length in bytes
+/// either way. Outside the ABI table: engines built before it lack it.
+internal typealias ChromiumCopyPageSelectionFunction = @convention(c) (
+	UInt64,
+	UnsafeMutablePointer<CChar>?,
+	Int
+) -> Int
+
+internal let ChromiumCopyPageSelectionSymbol: String = "ArxEngineCopyPageSelection"
+
 /// `bool ArxEngineFollowsAllShortcutKeys(void)` (DEV-1332): true when the engine reports whether a
 /// page used every key combination Arx can bind (⌘ or ⌃ held, or an F-key), not only ⌘ ones.
 /// Outside the ABI table: engines built before it lack it, and only ⌘ keys reach a page first.
@@ -144,6 +157,9 @@ internal struct ChromiumOptionalExports {
 	/// DEV-1332.
 	internal var followsAllShortcutKeys: ChromiumFollowsAllShortcutKeysFunction?
 
+	/// DEV-1518.
+	internal var copyPageSelection: ChromiumCopyPageSelectionFunction?
+
 	/// DEV-1371.
 	internal var pagelessPopups: ChromiumPagelessPopupFunctions?
 
@@ -184,6 +200,7 @@ internal struct ChromiumOptionalExports {
 		setSharedHistoryHandler: ChromiumSetSharedHistoryHandlerFunction? = nil,
 		setExtensionPopupPresenter: ChromiumSetExtensionPopupPresenterFunction? = nil,
 		followsAllShortcutKeys: ChromiumFollowsAllShortcutKeysFunction? = nil,
+		copyPageSelection: ChromiumCopyPageSelectionFunction? = nil,
 		pagelessPopups: ChromiumPagelessPopupFunctions? = nil,
 		setBeforeProfilesHandler: ChromiumSetBeforeProfilesHandlerFunction? = nil,
 		signInProvider: ChromiumSignInProviderFunctions? = nil
@@ -218,6 +235,7 @@ internal struct ChromiumOptionalExports {
 		self.setSharedHistoryHandler = setSharedHistoryHandler
 		self.setExtensionPopupPresenter = setExtensionPopupPresenter
 		self.followsAllShortcutKeys = followsAllShortcutKeys
+		self.copyPageSelection = copyPageSelection
 		self.pagelessPopups = pagelessPopups
 		self.setBeforeProfilesHandler = setBeforeProfilesHandler
 		self.signInProvider = signInProvider
@@ -282,6 +300,8 @@ extension ChromiumFramework {
 				.map { unsafeBitCast($0, to: ChromiumSetExtensionPopupPresenterFunction.self) },
 			followsAllShortcutKeys: dlsym(handle, ChromiumFollowsAllShortcutKeysSymbol)
 				.map { unsafeBitCast($0, to: ChromiumFollowsAllShortcutKeysFunction.self) },
+			copyPageSelection: dlsym(handle, ChromiumCopyPageSelectionSymbol)
+				.map { unsafeBitCast($0, to: ChromiumCopyPageSelectionFunction.self) },
 			pagelessPopups: ChromiumPagelessPopupFunctions.load(handle),
 			setBeforeProfilesHandler: dlsym(handle, ChromiumSetBeforeProfilesHandlerSymbol)
 				.map { unsafeBitCast($0, to: ChromiumSetBeforeProfilesHandlerFunction.self) },
@@ -358,4 +378,48 @@ extension ChromiumRuntime {
 
 	/// A 512-pixel PNG fits well under this; the engine refuses larger bitmaps.
 	internal static let maximumExtensionActionIconBytes: Int = 2 * 1024 * 1024
+
+	/// Whether this engine reads a page's selection (DEV-1518).
+	public var supportsPageSelection: Bool { optionalExports.copyPageSelection != nil }
+
+	/// The text selected on the page (DEV-1518), for an AI command's `{selection}`: nil when
+	/// nothing is selected, the selection is in a text field, the page is private or off the web,
+	/// or the engine was built before the export. Cut at ``maximumPageSelectionBytes``.
+	public func pageSelection(_ page: ChromiumPage) -> String? {
+		guard let copy = optionalExports.copyPageSelection else { return nil }
+
+		return performIfOpen(on: page) { _, id in Self.copyPageSelection(copy, page: id) } ?? nil
+	}
+
+	/// The engine's text, read once its length is known. A selection that grew between the two
+	/// calls is read again once; past the limit it's cut on a character boundary.
+	internal static func copyPageSelection(
+		_ copy: ChromiumCopyPageSelectionFunction,
+		page: UInt64
+	) -> String? {
+		for _ in 0..<2 {
+			let size = copy(page, nil, 0)
+			guard size > 0 else { return nil }
+
+			var buffer = [CChar](repeating: 0, count: size + 1)
+			let copied = buffer.withUnsafeMutableBufferPointer { copy(page, $0.baseAddress, size + 1) }
+			guard copied == size else { continue }
+
+			let bytes = buffer.prefix(size).map { UInt8(bitPattern: $0) }
+			var text = String(decoding: bytes, as: UTF8.self)
+			if text.utf8.count > maximumPageSelectionBytes {
+				var cut = text.utf8.index(text.utf8.startIndex, offsetBy: maximumPageSelectionBytes)
+				while !text.unicodeScalars.indices.contains(cut), cut > text.utf8.startIndex {
+					cut = text.utf8.index(before: cut)
+				}
+				text = String(text[..<cut])
+			}
+			let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+			return trimmed.isEmpty ? nil : trimmed
+		}
+		return nil
+	}
+
+	/// About ten pages of text: a selection is for a passage, and the chat has its own limits.
+	public static let maximumPageSelectionBytes: Int = 32 * 1024
 }

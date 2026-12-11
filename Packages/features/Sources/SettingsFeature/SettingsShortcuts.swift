@@ -1,5 +1,6 @@
 import AppUI
 import BrowserCore
+import BrowserWorkspaceClient
 import _ComposableArchitecture
 
 /// Settings › Shortcuts: the list's selection, which the panel beside it edits (DEV-1416): the
@@ -53,6 +54,20 @@ public struct SettingsShortcuts {
 		@Shared
 		public var linkClicks: LinkClickPreferences
 
+		/// The AI command whose keys are being recorded in the AI Commands section (DEV-1518).
+		public var recordingAICommand: AICommandReference?
+
+		/// Why the keys just pressed for an AI command weren't saved.
+		public var aiCommandShortcutError: AICommandShortcutError?
+
+		/// The keys that run AI commands (DEV-1518). Validated before every write.
+		@Shared
+		public var aiCommandShortcuts: [AICommandShortcut]
+
+		/// The person's AI commands, which the AI Commands section lists after Arx's.
+		@SharedReader
+		public var aiCommands: [AICommand]
+
 		public init(query: String = "") {
 			self.selectedCommand = nil
 			self.recordingCommand = nil
@@ -66,6 +81,21 @@ public struct SettingsShortcuts {
 			self._commandAliases = Shared(.commandAliases)
 			self._shortcutConflictChoices = Shared(.shortcutConflictChoices)
 			self._linkClicks = Shared(.linkClicks)
+			self.recordingAICommand = nil
+			self.aiCommandShortcutError = nil
+			self._aiCommandShortcuts = Shared(.aiCommandShortcuts)
+			self._aiCommands = SharedReader(.aiCommands)
+		}
+
+		/// Whether keys go to a recorder now: a command's, or an AI command's. Arx's own shortcuts
+		/// are held back meanwhile.
+		public var isRecording: Bool {
+			recordingCommand != nil || recordingAICommand != nil
+		}
+
+		/// Arx's AI commands, then the person's, as the AI Commands section lists them.
+		public var aiCommandReferences: [AICommandReference] {
+			BuiltInAICommand.allCases.map(AICommandReference.builtIn) + aiCommands.map { .custom($0.id) }
 		}
 
 		/// Whether the person changed anything of the command (DEV-1332): its shortcuts (recorded or
@@ -122,6 +152,16 @@ public struct SettingsShortcuts {
 			/// New Little Arx window's own option in the panel (DEV-1416): the same setting as
 			/// Settings › Links' "Enable global Little Arx shortcut".
 			case globalLittleArxEnabled(Bool)
+
+			/// An AI command's hotkey was clicked: its keys are recorded, or the recording ends with
+			/// nil (DEV-1518).
+			case recordAICommandShortcut(AICommandReference?)
+
+			/// Keys pressed for an AI command, or nil to remove its shortcut.
+			case assignAICommandShortcut(AICommandReference, BrowserCore.KeyboardShortcut?)
+
+			/// An AI command's recorder stopped getting the keys.
+			case aiCommandRecordingLostFocus(AICommandReference)
 		}
 
 		@CasePathable
@@ -180,6 +220,7 @@ public struct SettingsShortcuts {
 		}
 
 		Pullback(\.ui.recordKeyboardShortcut) { state, command in
+			state.endAIRecording()
 			if let command {
 				state.selectedCommand = command
 				state.recordingCommand = command
@@ -193,6 +234,7 @@ public struct SettingsShortcuts {
 		}
 
 		Pullback(\.ui.addKeyboardShortcut) { state, command in
+			state.endAIRecording()
 			state.selectedCommand = command
 			state.recordingCommand = command
 			state.recordingAddsShortcut = true
@@ -231,6 +273,7 @@ public struct SettingsShortcuts {
 					bindings.setShortcut(shortcut, for: command)
 				}
 			}
+			state.releaseAICommandShortcutsTakenByCommands()
 			state.endRecording()
 			state.shortcutError = nil
 			return .none
@@ -259,6 +302,7 @@ public struct SettingsShortcuts {
 					bindings.setShortcut(shortcut, for: pending.command)
 				}
 			}
+			state.releaseAICommandShortcutsTakenByCommands()
 			state.endRecording()
 			state.shortcutConflict = nil
 			state.shortcutError = nil
@@ -287,11 +331,13 @@ public struct SettingsShortcuts {
 				return .none
 			}
 			state.$keyboardShortcuts.withLock { $0.removeAll { $0.command == command } }
+			state.releaseAICommandShortcutsTakenByCommands()
 			return .none
 		}
 
 		Pullback(\.ui.resetKeyboardShortcuts) { state in
 			state.$keyboardShortcuts.withLock { $0 = [] }
+			state.releaseAICommandShortcutsTakenByCommands()
 
 			// The page's reset starts over: every command's Conflict resolution too (DEV-1332).
 			state.$shortcutConflictChoices.withLock { $0 = [] }
@@ -345,6 +391,62 @@ public struct SettingsShortcuts {
 			state.followsAllShortcutKeys = follows
 			return .none
 		}
+
+		Pullback(\.ui.recordAICommandShortcut) { state, command in
+			// A command's recording ends, and its recorder's keys go to this one.
+			state.endRecording(returningKeysToList: false)
+			state.shortcutConflict = nil
+			state.shortcutConflictResets = false
+			state.shortcutError = nil
+			state.aiCommandShortcutError = nil
+			state.recordingAICommand = command
+			return .none
+		}
+
+		Pullback(\.ui.aiCommandRecordingLostFocus) { state, command in
+			guard state.recordingAICommand == command else { return .none }
+
+			state.recordingAICommand = nil
+			state.aiCommandShortcutError = nil
+			return .none
+		}
+
+		Pullback(\.ui.assignAICommandShortcut) { state, value in
+			let (command, shortcut) = value
+			guard state.aiCommandReferences.contains(command) else {
+				state.endAIRecording()
+				return .none
+			}
+
+			// A refused shortcut keeps recording, so trying again records instead of running a command.
+			if let shortcut, let failure = state.aiCommandShortcuts.failure(
+				binding: shortcut,
+				to: command,
+				browserCommands: state.keyboardShortcuts
+			) {
+				state.aiCommandShortcutError = .init(command: command, failure: failure)
+				return .none
+			}
+
+			// A shared key: AppFeature saves the edit.
+			state.$aiCommandShortcuts.withLock { $0.setShortcut(shortcut, for: command) }
+			state.endAIRecording()
+			return .none
+		}
+	}
+}
+
+/// Why an AI command's keys weren't saved (DEV-1518), shown under its row.
+public struct AICommandShortcutError: Equatable, Sendable {
+	public var command: AICommandReference
+	public var failure: AICommandShortcut.Failure
+
+	public init(
+		command: AICommandReference,
+		failure: AICommandShortcut.Failure
+	) {
+		self.command = command
+		self.failure = failure
 	}
 }
 
@@ -352,11 +454,29 @@ extension SettingsShortcuts.State {
 	/// Shows `command` in the panel, and ends the recording, the conflict and the errors on screen.
 	fileprivate mutating func select(_ command: BrowserCommand?) {
 		selectedCommand = command
+		endAIRecording()
 		endRecording()
 		shortcutConflict = nil
 		shortcutConflictResets = false
 		shortcutError = nil
 		aliasError = nil
+	}
+
+	/// Ends an AI command's recording and its error (DEV-1518).
+	fileprivate mutating func endAIRecording() {
+		recordingAICommand = nil
+		aiCommandShortcutError = nil
+	}
+
+	/// A browser command's keys stay its own (DEV-1518): an AI command bound to keys a command
+	/// has just taken, by a recording or a reset, loses them.
+	fileprivate mutating func releaseAICommandShortcutsTakenByCommands() {
+		let bindings = keyboardShortcuts
+		guard aiCommandShortcuts.contains(where: { bindings.command(for: $0.shortcut) != nil }) else { return }
+
+		$aiCommandShortcuts.withLock { shortcuts in
+			shortcuts.removeAll { bindings.command(for: $0.shortcut) != nil }
+		}
 	}
 
 	/// Ends a recording, if there is one. The list gets the keys back unless something else has

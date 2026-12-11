@@ -81,6 +81,8 @@ EXTRA_EXPORTS = [
     "_ArxEngineHideElement",
     "_ArxEngineSetPageDocumentStartScript",
     "_ArxEngineCopyExtensionActionIcon",
+    # The page's selected text for AI commands (DEV-1518).
+    "_ArxEngineCopyPageSelection",
     # DEV-1107.
     "_ArxEnginePageUnloadBlockers",
     "_ArxEngineUnloadAnsweredPage",

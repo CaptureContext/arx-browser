@@ -39,8 +39,10 @@ public struct AICommand: Codable, Equatable, Identifiable, Sendable {
 		/// The page's address.
 		case url
 
-		/// The text selected on the page. Arx doesn't read a selection for a command yet, so the
-		/// prompt names it and the assistant reads it with its own browser tools when it may.
+		/// The text selected on the page (DEV-1518). Arx reads it when the command runs and
+		/// attaches it to the message, and the prompt names the attachment. When there's none to
+		/// read (nothing selected, a text field's selection, an engine that can't), the prompt names
+		/// the selection and the assistant reads it with its own browser tools when it may.
 		case selection
 
 		public var token: String { "{\(rawValue)}" }
@@ -69,8 +71,13 @@ public struct AICommand: Codable, Equatable, Identifiable, Sendable {
 		guard name.count <= Self.nameLimit, prompt.count <= Self.promptLimit else { throw Failure.tooLong }
 	}
 
-	/// The prompt for a page, its placeholders filled in. `selection` is what `{selection}` becomes,
-	/// since no selection is read yet.
+	/// Whether the prompt names `{selection}`: only then does running it read the page's selection.
+	public var usesSelection: Bool {
+		prompt.contains(Placeholder.selection.token)
+	}
+
+	/// The prompt for a page, its placeholders filled in. `selection` is what `{selection}` becomes:
+	/// words naming the attached selection, or the selection on the page when none is attached.
 	public func rendered(
 		title: String,
 		url: String,

@@ -464,6 +464,9 @@ public struct MainFeature {
 			/// The sidebar footer's Update button (DEV-1437).
 			case installUpdate
 
+			/// An AI command's keys (DEV-1518): runs it as the command bar's row would.
+			case runAICommand(AICommandReference)
+
 			/// The sidebar footer's Agents list (DEV-867).
 			case agents(SidebarAgentAction)
 			case closeTab
@@ -995,6 +998,14 @@ public struct MainFeature {
 					.map(Action.siteMenu)
 			}
 
+			// An AI command's keys (DEV-1518): only where the command bar would list it.
+			Pullback(\.ui.runAICommand) { state, reference in
+				guard state.aiCommandCandidates.contains(where: { $0.presentation.id == reference.id })
+				else { return .none }
+
+				return state.runAICommand(reference)
+			}
+
 			Pullback(\.ui.copyURL) { state in
 				let url = state.viewer.item.navigation.url
 				?? state.sidebar.selectedTab?.restoration.url
@@ -1375,8 +1386,7 @@ public struct MainFeature {
 				case let .runAICommand(reference):
 					// Private windows have no chat, and list no AI commands.
 					guard !state.isPrivate else { return closeEmptyPane }
-					state.isChatOpen = true
-					return .merge(closeEmptyPane, .send(.delegate(.runAICommand(reference, state.sidebar.space.profileID))))
+					return .merge(closeEmptyPane, state.runAICommand(reference))
 
 				case let .openExtensionPopup(extensionID, profileID):
 					// Profiles are sandboxes: only the window's own space profile, never a private one.
@@ -1885,6 +1895,14 @@ extension MainFeature.State {
 		return entries
 	}
 
+	/// Opens the chat panel and asks the app to send the AI command there (DEV-1512, DEV-1518).
+	fileprivate mutating func runAICommand(_ reference: AICommandReference) -> Effect<MainFeature.Action> {
+		guard !isPrivate else { return .none }
+
+		isChatOpen = true
+		return .send(.delegate(.runAICommand(reference, sidebar.space.profileID)))
+	}
+
 	/// The AI commands the command bar lists (DEV-1512): over a web page in a window with chat,
 	/// Arx's and the person's. A private window, or a page off the web, lists none.
 	public var aiCommandCandidates: [CommandBarFeature.Entry] {
@@ -1895,7 +1913,9 @@ extension MainFeature.State {
 
 		@SharedReader(.aiCommands)
 		var commands
-		return CommandBarFeature.Entry.aiCommands(commands)
+		@SharedReader(.aiCommandShortcuts)
+		var shortcuts
+		return CommandBarFeature.Entry.aiCommands(commands, shortcuts: shortcuts)
 	}
 
 	/// The tab the person is looking at in this window: the focused pane's, or the selected one

@@ -49,6 +49,19 @@ internal struct GlobalShortcuts {
 				state.settings.linkClicks.globalLittleArxEnabled ? .send(.configureGlobalShortcut) : .none
 			}
 
+			// An AI command's recorder holds the global hotkey back too (DEV-1518).
+			Pullback(\.settings.shortcuts.ui.recordAICommandShortcut) { state, _ in
+				state.settings.linkClicks.globalLittleArxEnabled ? .send(.configureGlobalShortcut) : .none
+			}
+
+			Pullback(\.settings.shortcuts.ui.assignAICommandShortcut) { state, _ in
+				state.settings.linkClicks.globalLittleArxEnabled ? .send(.configureGlobalShortcut) : .none
+			}
+
+			Pullback(\.settings.shortcuts.ui.aiCommandRecordingLostFocus) { state, _ in
+				state.settings.linkClicks.globalLittleArxEnabled ? .send(.configureGlobalShortcut) : .none
+			}
+
 			Pullback(\.settings.ui.categorySelected) { state, _ in
 				state.settings.linkClicks.globalLittleArxEnabled ? .send(.configureGlobalShortcut) : .none
 			}
@@ -59,7 +72,7 @@ internal struct GlobalShortcuts {
 		}
 
 		Pullback(\.configureGlobalShortcut) { state in
-			let isActive = state.settings.linkClicks.globalLittleArxEnabled && state.settings.shortcuts.recordingCommand == nil
+			let isActive = state.settings.linkClicks.globalLittleArxEnabled && !state.settings.shortcuts.isRecording
 			let binding = isActive ? state.settings.keyboardShortcuts.shortcut(for: .littleArx) : nil
 			if isActive, binding == nil {
 				state.settings.links.globalShortcutMessage = String.localized(.appUI.settings.globalShortcutNeedsBinding)
@@ -129,7 +142,7 @@ internal struct GlobalShortcuts {
 					return .none
 
 				case .pressed:
-					guard state.settings.shortcuts.recordingCommand == nil else { return .none }
+					guard !state.settings.shortcuts.isRecording else { return .none }
 
 					var target: AppFeature.CommandTarget = .application
 					if let id = state.focusedWindowID {

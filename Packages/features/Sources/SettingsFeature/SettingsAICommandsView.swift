@@ -112,9 +112,11 @@ internal struct SettingsAICommandsView: View {
 				)
 				ForEach(store.automations.automations) { automation in
 					AICommandRow(
-						symbol: automation.trigger == .tabPinned ? "pin" : "contextualmenu.and.cursorarrow",
+						symbol: automation.trigger.symbol,
 						title: automation.displayName,
-						detail: automation.trigger.title
+						detail: automation.trigger == .pageLoaded && !automation.site.isEmpty
+							? automation.trigger.title + " · " + automation.site
+							: automation.trigger.title
 					) {
 						Toggle(
 							automation.displayName,
@@ -158,6 +160,14 @@ internal struct SettingsAICommandsView: View {
 						Button(String.localized(.appUI.chat.stop)) { store.send(.ui(.stopRun(run.id))) }
 							.controlSize(.small)
 					}
+					if case .suggested = run.status {
+						// Ask Before Applying (DEV-1518): nothing changes until Apply.
+						Button(String.localized(.appUI.aiAutomations.dismiss)) { store.send(.ui(.dismissSuggestion(run.id))) }
+							.controlSize(.small)
+						Button(String.localized(.appUI.aiAutomations.apply)) { store.send(.ui(.applySuggestion(run.id))) }
+							.controlSize(.small)
+							.buttonStyle(.borderedProminent)
+					}
 				}
 				.settingsRow()
 			}
@@ -168,6 +178,15 @@ internal struct SettingsAICommandsView: View {
 		switch run.status {
 		case .running: String.localized(.appUI.aiAutomations.running(run.tabTitle))
 		case let .renamed(title): String.localized(.appUI.aiAutomations.renamed(run.tabTitle, title))
+		case let .moved(place): String.localized(.appUI.aiAutomations.moved(run.tabTitle, place))
+		case let .notified(note): String.localized(.appUI.aiAutomations.notified(run.tabTitle, note))
+		case let .suggested(suggestion):
+			switch suggestion.change {
+			case .renameTab: String.localized(.appUI.aiAutomations.suggestedRename(run.tabTitle, suggestion.label))
+			case .moveTab: String.localized(.appUI.aiAutomations.suggestedMove(run.tabTitle, suggestion.label))
+			case .notify: String.localized(.appUI.aiAutomations.notified(run.tabTitle, suggestion.label))
+			}
+		case .dismissed: String.localized(.appUI.aiAutomations.dismissed(run.tabTitle))
 		case .failed: String.localized(.appUI.aiAutomations.failed(run.tabTitle))
 		case .stopped: String.localized(.appUI.aiAutomations.stopped(run.tabTitle))
 		case .refused: String.localized(.appUI.aiAutomations.refused(run.tabTitle))
@@ -325,12 +344,24 @@ private struct AICommandEditor: View {
 private struct AIAutomationEditor: View {
 	internal let store: StoreOf<SettingsAICommands>
 
+	/// Valid once saved: a site is typed as people do, and saving makes it a host (DEV-1518).
+	private static func isValid(_ draft: AIAutomation) -> Bool {
+		var draft = draft
+		if draft.trigger == .pageLoaded {
+			guard let site = AIAutomation.site(from: draft.site) else { return false }
+			draft.site = site
+		} else {
+			draft.site = ""
+		}
+		return (try? draft.validate()) != nil
+	}
+
 	internal var body: some View {
 		if let draft = store.automationDraft {
 			SettingsListForm(
 				title: store.isNewAutomation ? String.localized(.appUI.aiAutomations.new) : draft.displayName,
 				primaryTitle: String.localized(store.isNewAutomation ? .appUI.settings.siteForm.add : .appUI.common.save),
-				isValid: (try? draft.validate()) != nil,
+				isValid: Self.isValid(draft),
 				message: store.error,
 				deleteTitle: String.localized(.appUI.aiAutomations.remove),
 				onCancel: { store.send(.ui(.cancelAutomation)) },
@@ -365,6 +396,20 @@ private struct AIAutomationEditor: View {
 							Text(trigger.title).tag(trigger)
 						}
 					}
+					if draft.trigger == .pageLoaded {
+						SettingsTextField(
+							String.localized(.appUI.aiAutomations.site),
+							text: Binding(
+								get: { store.automationDraft?.site ?? "" },
+								set: { value in
+									var changed = store.automationDraft ?? draft
+									changed.site = value
+									store.send(.ui(.automationDraftChanged(changed)))
+								}
+							),
+							prompt: String.localized(.appUI.aiAutomations.siteExample)
+						)
+					}
 				}
 				Picker(
 					String.localized(.appUI.aiAutomations.action),
@@ -377,9 +422,23 @@ private struct AIAutomationEditor: View {
 						}
 					)
 				) {
-					ForEach(AIAutomation.Action.allCases, id: \.self) { action in
+					ForEach(draft.trigger.actions, id: \.self) { action in
 						Text(action.title).tag(action)
 					}
+				}
+				if draft.action.canAskFirst {
+					SettingsToggle(
+						String.localized(.appUI.aiAutomations.askFirst),
+						detail: String.localized(.appUI.aiAutomations.askFirstDetail),
+						isOn: Binding(
+							get: { store.automationDraft?.asksFirst ?? false },
+							set: { value in
+								var changed = store.automationDraft ?? draft
+								changed.asksFirst = value
+								store.send(.ui(.automationDraftChanged(changed)))
+							}
+						)
+					)
 				}
 				SettingsTextField(
 					String.localized(.appUI.aiAutomations.instructions),

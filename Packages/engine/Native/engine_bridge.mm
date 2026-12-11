@@ -3897,6 +3897,27 @@ std::vector<uint8_t> PageExtensionActionIcon(uint64_t id, const char* extension_
   return page->ExtensionActionIcon(extension_id, scale);
 }
 
+// DEV-1518, exported as ArxEngineCopyPageSelection outside the ABI table: the
+// text selected in an ordinary http(s) page's focused frame, as its renderer
+// last reported it to the browser for macOS text services (Look Up, Services).
+// Read-only and synchronous: nothing reaches the page. Empty for a private
+// page, a page off http(s), no selection, and a selection inside an editable
+// element, so a text field's value, a password above all, never leaves.
+std::string PageSelection(uint64_t id) {
+  CheckThread();
+  auto* page = State().running ? Find(id) : nullptr;
+  if (!page || State().adoption_scope.DestroyRequested(id)) return {};
+  content::WebContents* contents = page->contents();
+  if (!contents || contents->GetBrowserContext()->IsOffTheRecord()) return {};
+  if (!contents->GetLastCommittedURL().SchemeIsHTTPOrHTTPS()) return {};
+  if (contents->IsFocusedElementEditable()) return {};
+  content::RenderFrameHost* frame = contents->GetFocusedFrame();
+  if (!frame) frame = contents->GetPrimaryMainFrame();
+  content::RenderWidgetHostView* view = frame ? frame->GetView() : nullptr;
+  if (!view) return {};
+  return base::UTF16ToUTF8(view->GetSelectedText());
+}
+
 // ABI50 (DEV-857). Whether the page's last taken external link still has a
 // current source; see Page::ExternalLinkIsCurrent.
 bool ExternalLinkIsCurrent(uint64_t id, uint64_t token) {
@@ -5381,6 +5402,20 @@ size_t ArxEngineCopyExtensionActionIcon(uint64_t page, const char* extension_id,
   if (buffer && capacity >= png.size() && !png.empty())
     std::memcpy(buffer, png.data(), png.size());
   return png.size();
+}
+
+// DEV-1518: see arx::PageSelection. Writes the selection's UTF-8 text,
+// NUL-terminated, into `buffer` when `capacity` is larger than it, and returns
+// its length in bytes either way; 0 when there's none. Main thread.
+extern "C" __attribute__((visibility("default")))
+size_t ArxEngineCopyPageSelection(uint64_t page, char* buffer, size_t capacity) {
+  CHECK([NSThread isMainThread]);
+  const std::string text = arx::PageSelection(page);
+  if (buffer && capacity > text.size()) {
+    std::memcpy(buffer, text.data(), text.size());
+    buffer[text.size()] = '\0';
+  }
+  return text.size();
 }
 
 // DEV-1371: an extension's action popup with no page, for an ordinary

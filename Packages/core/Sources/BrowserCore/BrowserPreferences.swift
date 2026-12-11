@@ -239,6 +239,10 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 	/// Validated: write it only from a reducer.
 	public var aiAutomations: AIAutomationPreferences
 
+	/// The keys that run AI commands (DEV-1518), from Settings › Shortcuts. App-wide and kept on
+	/// this Mac. Validated: write it only from a reducer.
+	public var aiCommandShortcuts: [AICommandShortcut]
+
 	public init(
 		grainEnabled: Bool = false,
 		grainIntensity: Double = 0.18,
@@ -315,7 +319,8 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		experiments: ExperimentalPreferences = .init(),
 		installedAt: Date? = nil,
 		aiCommands: [AICommand] = [],
-		aiAutomations: AIAutomationPreferences = .init()
+		aiAutomations: AIAutomationPreferences = .init(),
+		aiCommandShortcuts: [AICommandShortcut] = []
 	) {
 		self.grainEnabled = grainEnabled
 		self.grainIntensity = grainIntensity
@@ -393,6 +398,7 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		self.installedAt = installedAt
 		self.aiCommands = aiCommands
 		self.aiAutomations = aiAutomations
+		self.aiCommandShortcuts = aiCommandShortcuts
 	}
 
 	/// Keys older files have that no field reads directly any more.
@@ -604,6 +610,7 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		self.installedAt = (try? values.decodeIfPresent(Date.self, forKey: .installedAt)) ?? nil
 		self.aiCommands = (try? values.decodeIfPresent([AICommand].self, forKey: .aiCommands)) ?? []
 		self.aiAutomations = (try? values.decodeIfPresent(AIAutomationPreferences.self, forKey: .aiAutomations)) ?? .init()
+		self.aiCommandShortcuts = (try? values.decodeIfPresent([AICommandShortcut].self, forKey: .aiCommandShortcuts)) ?? []
 	}
 
 	/// Adds each default Proxy Links rule this Mac hasn't offered yet, after the person's own
@@ -662,6 +669,7 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		try automation.validate()
 		try aiCommands.validate()
 		try aiAutomations.validate()
+		try aiCommandShortcuts.validate()
 		guard
 			grainIntensity.isFinite,
 			grainSize.isFinite,

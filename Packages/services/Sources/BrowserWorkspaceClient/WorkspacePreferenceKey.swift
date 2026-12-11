@@ -296,3 +296,10 @@ extension SharedKey where Self == WorkspacePreferenceKey<AIAutomationPreferences
 		.workspacePreference(\.aiAutomations)
 	}
 }
+
+extension SharedKey where Self == WorkspacePreferenceKey<[AICommandShortcut]>.Default {
+	/// The keys that run AI commands (DEV-1518). Validated: write it only from a reducer.
+	public static var aiCommandShortcuts: Self {
+		.workspacePreference(\.aiCommandShortcuts)
+	}
+}

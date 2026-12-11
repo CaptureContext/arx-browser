@@ -823,8 +823,7 @@ public struct ChatFeature {
 		state: inout State
 	) -> Effect<Action> {
 		state.draft = suggestion.prompt
-		let attachment: AgentContextAttachment = .tabs([suggestion.tab])
-		if !state.attachments.contains(attachment) {
+		for attachment in suggestion.attachments where !state.attachments.contains(attachment) {
 			state.attachments.append(attachment)
 		}
 		return send(&state)
