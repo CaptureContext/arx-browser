@@ -284,7 +284,15 @@ internal struct IncomingURLRouting {
 				state.main.knownTabIDs = Set(organization.tabs.map(\.id))
 				state.workspace = organization
 				state.unsavedOrganization = organization
-				if state.openMainWindow() { state.focusedWindowID = state.main.id }
+
+				// Arx comes forward with the main window, however the link got here. A direct
+				// route used to rely on macOS activating Arx to deliver the link, but the Runway
+				// hands that activation back to the other app (DEV-1392), so a main window picked
+				// there stayed behind it, and the main window is usually focused already (DEV-1527).
+				if state.openMainWindow() {
+					state.focusedWindowID = state.main.id
+					state.appActivationRequest += 1
+				}
 				return .merge([
 					.send(.main(.present(tab.id, in: state.main.viewer.activePaneID))),
 					.send(.delegate(.save(organization))),
