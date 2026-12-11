@@ -14,14 +14,20 @@ public enum AgentConfigFiles {
 	/// - Claude Desktop: https://modelcontextprotocol.io/docs/develop/connect-local-servers
 	/// - Codex: https://learn.chatgpt.com/docs/extend/mcp (the CLI, IDE extension and app share it)
 	/// - Cursor: https://cursor.com/docs/context/mcp
+	/// - Antigravity: the "MCP Servers" guide bundled with `agy` and the app's language server. The
+	///   app and the `agy` command read the same global file, so adding Arx for one adds it for both.
 	public static func relativePath(for kind: AgentSetup.Agent.Kind) -> String? {
 		switch kind {
 		case .claude: nil
 		case .claudeDesktop: "Library/Application Support/Claude/claude_desktop_config.json"
 		case .codex: ".codex/config.toml"
 		case .cursor: ".cursor/mcp.json"
+		case .antigravity, .antigravityCLI: antigravityConfiguration
 		}
 	}
+
+	/// The global file Antigravity and `agy` share.
+	public static let antigravityConfiguration: String = ".gemini/config/mcp_config.json"
 
 	/// The file Arx is written to. In an fxclaude or fxcodex workspace it's the same file in the
 	/// workspace's own folder: Claude Desktop's user data folder, or Codex's `CODEX_HOME`.
@@ -35,7 +41,7 @@ public enum AgentConfigFiles {
 
 		guard let folder = workspace.folder else { return nil }
 		switch agent.kind {
-		case .claude, .cursor: return nil
+		case .claude, .cursor, .antigravity, .antigravityCLI: return nil
 		case .claudeDesktop: return folder.appending(path: "claude_desktop_config.json")
 		case .codex: return folder.appending(path: "config.toml")
 		}
@@ -71,7 +77,7 @@ public enum AgentConfigFiles {
 		case .codex:
 			AgentSetup.codexServer(command: launcher.path, agent: agent)
 
-		case .claude, .claudeDesktop, .cursor:
+		case .claude, .claudeDesktop, .cursor, .antigravity, .antigravityCLI:
 			AgentSetup.jsonServerEntry(command: launcher.path, agent: agent)
 		}
 	}
@@ -91,7 +97,7 @@ public enum AgentConfigFiles {
 		case .codex:
 			try file.write(AgentSetup.addingCodexServer(command: launcher.path, agent: agent, to: file.readAsString()))
 
-		case .claude, .claudeDesktop, .cursor:
+		case .claude, .claudeDesktop, .cursor, .antigravity, .antigravityCLI:
 			try file.write(AgentSetup.addingJSONServer(command: launcher.path, agent: agent, to: file.read()))
 		}
 	}
@@ -111,7 +117,7 @@ public enum AgentConfigFiles {
 		case .codex:
 			try file.write(AgentSetup.removingCodexServer(from: file.readAsString()))
 
-		case .claude, .claudeDesktop, .cursor:
+		case .claude, .claudeDesktop, .cursor, .antigravity, .antigravityCLI:
 			try file.write(AgentSetup.removingJSONServer(from: file.read()))
 		}
 	}
@@ -135,7 +141,7 @@ public enum AgentConfigFiles {
 
 			return AgentSetup.containsCodexServer(text)
 
-		case .claudeDesktop, .cursor:
+		case .claudeDesktop, .cursor, .antigravity, .antigravityCLI:
 			return AgentSetup.containsJSONServer(url(for: agent, home: home).flatMap { try? Data(contentsOf: $0) })
 		}
 	}

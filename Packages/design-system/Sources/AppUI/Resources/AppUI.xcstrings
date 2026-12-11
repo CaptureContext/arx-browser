@@ -90268,55 +90268,55 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "MCP, Agents, Claude, Codex, Cursor, Automatisierung, Clients"
+            "value": "MCP, Agents, Claude, Codex, Cursor, Antigravity, Automatisierung, Clients"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "MCP, agents, Claude, Codex, Cursor, automation, clients"
+            "value": "MCP, agents, Claude, Codex, Cursor, Antigravity, automation, clients"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "MCP, agentes, Claude, Codex, Cursor, automatización, clientes"
+            "value": "MCP, agentes, Claude, Codex, Cursor, Antigravity, automatización, clientes"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "MCP, agents, Claude, Codex, Cursor, automatisation, clients"
+            "value": "MCP, agents, Claude, Codex, Cursor, Antigravity, automatisation, clients"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "MCP, エージェント, Claude, Codex, Cursor, オートメーション, クライアント"
+            "value": "MCP, エージェント, Claude, Codex, Cursor, Antigravity, オートメーション, クライアント"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "MCP, agenci, Claude, Codex, Cursor, automatyzacja, klienci"
+            "value": "MCP, agenci, Claude, Codex, Cursor, Antigravity, automatyzacja, klienci"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "MCP, агенты, Claude, Codex, Cursor, автоматизация, клиенты"
+            "value": "MCP, агенты, Claude, Codex, Cursor, Antigravity, автоматизация, клиенты"
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "MCP, агенти, Claude, Codex, Cursor, автоматизація, клієнти"
+            "value": "MCP, агенти, Claude, Codex, Cursor, Antigravity, автоматизація, клієнти"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "MCP,智能体,Claude,Codex,Cursor,自动化,客户端"
+            "value": "MCP,智能体,Claude,Codex,Cursor,Antigravity,自动化,客户端"
           }
         }
       }

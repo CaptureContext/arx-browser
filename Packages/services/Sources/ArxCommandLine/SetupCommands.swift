@@ -128,7 +128,7 @@ internal struct SetupCommand: AsyncParsableCommand {
 
 	private static let approvalTimeout: Duration = .seconds(180)
 
-	@Argument(help: "What to set up: claude, claude-desktop, codex, cursor, command, or an fxclaude or fxcodex account such as claude@work. Asks at a terminal when left out.")
+	@Argument(help: "What to set up: claude, claude-desktop, codex, cursor, antigravity, antigravity-cli, command, or an fxclaude or fxcodex account such as claude@work. Asks at a terminal when left out.")
 	internal var target: SetupArgument?
 
 	internal init() {}

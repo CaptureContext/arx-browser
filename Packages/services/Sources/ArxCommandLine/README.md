@@ -1,6 +1,6 @@
 # ArxCommandLine
 
-The `arx` command, run by the ArxMCP executable: `setup`, `remove`, `status`, `guide` and `mcp`. Uses swift-argument-parser for commands, Promptberry for prompts, swift-subprocess for `claude` and `open`, and AgentToolsClient's `AgentConfigFiles` for other tools' configuration (Claude Desktop, Codex and Cursor).
+The `arx` command, run by the ArxMCP executable: `setup`, `remove`, `status`, `guide` and `mcp`. Uses swift-argument-parser for commands, Promptberry for prompts, swift-subprocess for `claude` and `open`, and AgentToolsClient's `AgentConfigFiles` for other tools' configuration (Claude Desktop, Codex, Cursor and Antigravity).
 
 Exit codes are 0 done, 1 failed, 2 usage and 3 needs a person. ArgumentParser's usage failures are mapped to 2.
 

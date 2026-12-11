@@ -38,7 +38,7 @@ Besides `hello`, `ping`, `request`, `cancel` and `disconnect`, the IPC carries `
 
 `AutomationInventoryBuilder.profiles` names the profiles a client can see, and `changes` builds the digest from the same permitted projection as inventory, so it never contains ungranted tabs.
 
-`AgentSetup` is shared by the `arx` command and the app: the agents (Claude Code, Claude Desktop, Codex, Cursor), the setup request and private credential file, and each agent's Arx entry (`claude mcp add` arguments, the Codex table, the JSON `mcpServers` entry, with `"type": "stdio"` for Cursor). `CommandLineTool` installs, updates and uninstalls the `arx` copy at `~/.local/bin/arx`, recognizes Arx's own copy by its `ArxMCP` code-signing identifier, checks a PATH value, and gives the shell profile line.
+`AgentSetup` is shared by the `arx` command and the app: the agents (Claude Code, Claude Desktop, Codex, Cursor, Antigravity and the Antigravity CLI, `agy`), the setup request and private credential file, and each agent's Arx entry (`claude mcp add` arguments, the Codex table, the JSON `mcpServers` entry, with `"type": "stdio"` for Cursor). `CommandLineTool` installs, updates and uninstalls the `arx` copy at `~/.local/bin/arx`, recognizes Arx's own copy by its `ArxMCP` code-signing identifier, checks a PATH value, and gives the shell profile line.
 
 `RealHomeGuard.check(_:)` runs before every agent-tools write (`CommandLineTool`, `AgentSetup.write`, AgentToolsClient's files and `claude`). While tests run, it reports and throws for any path inside the real home folder, resolving `..` and symbolic links first.
 

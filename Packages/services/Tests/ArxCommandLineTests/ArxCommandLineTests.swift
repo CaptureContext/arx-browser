@@ -8,6 +8,7 @@ internal struct ArxCommandLineTests {
 	@Test(arguments: [
 		["setup", "bogus"],
 		["setup", "cursor@work"],
+		["setup", "antigravity@work"],
 		["setup", "claude@"],
 		["remove", "bogus"],
 		["status", "--bogus"],
@@ -63,6 +64,33 @@ internal struct ArxCommandLineTests {
 
 		#expect(try String(contentsOf: file, encoding: .utf8).contains(launcher.path) == false)
 		#expect(try permissions(of: file) == 0o600)
+	}
+
+	@Test
+	internal func antigravityAndItsCLIAreNamedAndSetUpInTheirSharedFile() async throws {
+		let mcp = try #require(try ArxCommand.parseAsRoot(["mcp", "--client", "antigravity-cli"]) as? MCPCommand)
+		#expect(mcp.client == .antigravityCLI)
+		let setup = try #require(try ArxCommand.parseAsRoot(["setup", "antigravity"]) as? SetupCommand)
+		#expect(setup.target?.text == "antigravity")
+
+		let home = try temporaryHome()
+		defer { try? FileManager.default.removeItem(at: home) }
+		let file = home.appending(path: ".gemini/config/mcp_config.json")
+		try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+		try Data(#"{"mcpServers":{"linear":{"url":"https://mcp.linear.app/mcp"}}}"#.utf8).write(to: file)
+		let launcher = home.appending(path: ".local/bin/arx")
+
+		try await AgentConfiguration.add(.antigravityCLI, launcher: launcher, home: home)
+
+		let added = try String(contentsOf: file, encoding: .utf8)
+		#expect(added.contains("linear"))
+		#expect(added.contains(#""antigravity-cli""#))
+
+		try await AgentConfiguration.remove(.antigravity, home: home)
+
+		let removed = try String(contentsOf: file, encoding: .utf8)
+		#expect(removed.contains("linear"))
+		#expect(removed.contains(launcher.path) == false)
 	}
 
 	@Test
