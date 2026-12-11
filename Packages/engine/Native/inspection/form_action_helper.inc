@@ -6,7 +6,7 @@ constexpr unsigned kArxMaximumOptionVisits = 1024;
 
 class ArxFormDigest final {
  public:
-  ArxFormDigest() : digest_(kHashAlgorithmSha256) {
+  ArxFormDigest() : digest_(HashAlgorithm::kSha256) {
     StringPart(String("Arx.FormBaseline.v1"), 64);
   }
   bool Number(uint64_t value) {

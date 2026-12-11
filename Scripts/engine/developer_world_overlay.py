@@ -31,10 +31,10 @@ WORLD_ID_HEADER = '''#ifndef THIRD_PARTY_BLINK_PUBLIC_COMMON_ARX_DEVELOPER_WORLD
 
 namespace blink {
 // chrome::ISOLATED_WORLD_ID_ARX_DEVELOPER; the renderer asserts they match.
-inline constexpr int32_t kArxDeveloperWorldId = 6;
+inline constexpr int32_t kArxDeveloperWorldId = 8;
 // chrome::ISOLATED_WORLD_ID_ARX_TRANSLATION (ABI57, DEV-996): the app's page
 // translation scripts, in ordinary and private pages.
-inline constexpr int32_t kArxTranslationWorldId = 7;
+inline constexpr int32_t kArxTranslationWorldId = 9;
 }  // namespace blink
 #endif
 '''

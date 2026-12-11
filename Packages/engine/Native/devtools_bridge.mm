@@ -4,6 +4,7 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -120,7 +121,7 @@ class DevToolsDelegate final : public DevToolsUIBindings::Delegate {
   void InspectElementCompleted() override {}
   void SetIsDocked(bool docked) override;
   // Arx never routes frontend links into a browsing space without ownership.
-  void OpenInNewTab(const std::string&) override {}
+  void OpenInNewTab(const std::string&, const std::optional<std::string>&) override {}
   void OpenSearchResultsInNewTab(const std::string&) override {}
   void SetWhitelistedShortcuts(const std::string&) override {}
   void SetEyeDropperActive(bool) override {}
