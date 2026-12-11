@@ -162,6 +162,9 @@ public final class ChromiumBrowserEngine {
 	/// DEV-1020: what pages darken, as the app last set it.
 	internal var darkPages: DarkPagesConfiguration = .off
 
+	/// `ARX_TRANSPARENT_PAGES` (DEV-1505), read once: it waits for a relaunch.
+	internal let transparentPagesAreOn: Bool = FeatureFlag.transparentPages.isOn()
+
 	/// DEV-1019: each profile's hidden elements, which every page of the profile hides.
 	internal var hiddenElementsStore: HiddenElementsStore?
 	internal var hiddenElementsObservation: HiddenElementsStore.Observation?
@@ -635,6 +638,7 @@ public final class ChromiumBrowserEngine {
 		tabIDsByPage[page.identifier] = id
 		applyDarkPages(to: id)
 		setHiddenElements(on: id)
+		applyTransparentBackground(to: id)
 	}
 
 	@discardableResult

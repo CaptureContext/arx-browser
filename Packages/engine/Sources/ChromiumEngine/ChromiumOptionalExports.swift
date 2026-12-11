@@ -88,6 +88,9 @@ internal struct ChromiumOptionalExports {
 	/// DEV-1020.
 	internal var darkPages: ChromiumDarkPagesFunction?
 
+	/// DEV-1505.
+	internal var transparentBackground: ChromiumTransparentBackgroundFunction?
+
 	/// DEV-905.
 	internal var deviceChoosers: ChromiumDeviceChooserFunctions?
 
@@ -158,6 +161,7 @@ internal struct ChromiumOptionalExports {
 		batterySaverIsActive: ChromiumBatterySaverIsActiveFunction? = nil,
 		observeBatterySaver: ChromiumObserveBatterySaverFunction? = nil,
 		darkPages: ChromiumDarkPagesFunction? = nil,
+		transparentBackground: ChromiumTransparentBackgroundFunction? = nil,
 		deviceChoosers: ChromiumDeviceChooserFunctions? = nil,
 		passkeySheets: ChromiumPasskeySheetFunctions? = nil,
 		setSignInRoute: ChromiumSetSignInRouteFunction? = nil,
@@ -190,6 +194,7 @@ internal struct ChromiumOptionalExports {
 		self.batterySaverIsActive = batterySaverIsActive
 		self.observeBatterySaver = observeBatterySaver
 		self.darkPages = darkPages
+		self.transparentBackground = transparentBackground
 		self.deviceChoosers = deviceChoosers
 		self.passkeySheets = passkeySheets
 		self.setSignInRoute = setSignInRoute
@@ -242,6 +247,8 @@ extension ChromiumFramework {
 				.map { unsafeBitCast($0, to: ChromiumObserveBatterySaverFunction.self) },
 			darkPages: dlsym(handle, ChromiumDarkPagesSymbol)
 				.map { unsafeBitCast($0, to: ChromiumDarkPagesFunction.self) },
+			transparentBackground: dlsym(handle, ChromiumTransparentBackgroundSymbol)
+				.map { unsafeBitCast($0, to: ChromiumTransparentBackgroundFunction.self) },
 			deviceChoosers: ChromiumDeviceChooserFunctions.load(handle),
 			passkeySheets: ChromiumPasskeySheetFunctions.load(handle),
 			setSignInRoute: dlsym(handle, ChromiumSetSignInRouteSymbol)

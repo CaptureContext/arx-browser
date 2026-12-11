@@ -34,6 +34,12 @@ public struct ViewerItemView: View {
 	@Environment(\.accessibilityReduceMotion)
 	private var reduceMotion
 
+	@Environment(\.accessibilityReduceTransparency)
+	private var reduceTransparency
+
+	/// `ARX_TRANSPARENT_PAGES` (DEV-1505), read once: it waits for a relaunch.
+	private static let transparentPages: Bool = FeatureFlag.transparentPages.isOn()
+
 	/// Off while Peek is open over the window: the reader then leaves the keyboard alone.
 	@Environment(\.browserSurfaceIsInteractive)
 	private var isInteractive
@@ -82,6 +88,10 @@ public struct ViewerItemView: View {
 					// Reading mode holds the keyboard while it covers the page (DEV-1028).
 					isFocused: isFocused && store.reader == nil
 				)
+				// A transparent page (DEV-1505) lets the card's see-through ground through, as an
+				// empty page's card does; with Reduce Transparency the ground stays solid, the
+				// space's page color, which the page's text reads over as it does over its own.
+				.preference(key: BrowserPageSeeThroughKey.self, value: Self.transparentPages && !reduceTransparency)
 			} else {
 				BrowserEmptyPage()
 					.hiddenWhilePageAreaMoves()

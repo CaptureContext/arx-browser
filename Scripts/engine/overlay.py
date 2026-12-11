@@ -69,6 +69,7 @@ EXTRA_EXPORTS = [
     "_ArxEngineSetCastPickerHandler",
     "_ArxEngineShowCastPicker",
     "_ArxEngineSetPageDarkPages",
+    "_ArxEngineSetPageTransparentBackground",
     "_ArxEngineChooseCastDevice",
     "_ArxEngineStopCasting",
     "_ArxEngineCloseCastPicker",
