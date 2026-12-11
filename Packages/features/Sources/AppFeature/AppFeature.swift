@@ -400,6 +400,9 @@ public struct AppFeature {
 		/// They live outside windows, so hiding a panel or closing a window never stops a turn.
 		public var chats: IdentifiedArrayOf<ChatFeature.State>
 
+		/// This launch's AI automation runs, newest first (DEV-1513), which Settings' Activity lists.
+		public var aiAutomationRuns: IdentifiedArrayOf<AIAutomationRun>
+
 		/// Profiles whose Allow is waiting for the MCP server to issue a credential.
 		internal var pendingAssistantProfiles: Set<Profile.ID>
 
@@ -568,6 +571,7 @@ public struct AppFeature {
 			self.quitsToInstallUpdate = false
 			self.automationPreferences = automation
 			self.chats = []
+			self.aiAutomationRuns = []
 			self.pendingAssistantProfiles = []
 			self.unrecordedSpaceRemovals = []
 			self.restoredOpenTabOwners = [:]
@@ -703,6 +707,9 @@ public struct AppFeature {
 		case windows(IdentifiedActionOf<MainFeature>)
 		case chats(IdentifiedActionOf<ChatFeature>)
 		case chat(AppChatAction)
+
+		/// AI automations: their triggers, runs and Stop (DEV-1513).
+		case aiAutomation(AIAutomationAction)
 		/// Media across windows: the media library, mute and volume, and the media that follows
 		/// the windows and the app's activity.
 		case appMedia(AppMediaAction)
@@ -1091,6 +1098,7 @@ public struct AppFeature {
 			TabUnloading().cached()
 			BrowserAutomation().cached()
 			AppChats().cached()
+			AIAutomations().cached()
 			AutomationSignIn().cached()
 			AutomationPerson().cached()
 			AutomationPasswords().cached()

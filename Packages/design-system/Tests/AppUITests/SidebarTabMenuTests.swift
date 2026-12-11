@@ -123,3 +123,16 @@ internal struct SidebarTabMenuTests {
 		}
 	}
 }
+
+/// DEV-1513: a tab's menu offers the automations its trigger runs, after Rename, only while one is on.
+internal struct SidebarTabMenuAutomationTests {
+	@Test
+	internal func automationsFollowRenameWhileOneIsOn() {
+		let on: SidebarTabMenu.Traits = .init(hasAutomations: true)
+		#expect(SidebarTabMenu.items(in: .identity, for: .tab, traits: on).starts(with: [.changeIcon, .rename, .runAutomation]))
+		#expect(SidebarTabMenu.items(in: .identity, for: .pinned, traits: on).contains(.runAutomation))
+		#expect(SidebarTabMenu.items(in: .identity, for: .favorite, traits: on).contains(.runAutomation))
+		#expect(!SidebarTabMenu.items(in: .identity, for: .tab).contains(.runAutomation))
+		#expect(!SidebarTabMenu.items(in: .identity, for: .selection(.init(openTabCount: 2, savedTabCount: 0)), traits: on).contains(.runAutomation))
+	}
+}

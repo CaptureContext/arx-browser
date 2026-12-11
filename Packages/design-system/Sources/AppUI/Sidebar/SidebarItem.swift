@@ -268,6 +268,9 @@ public enum SidebarAction: Sendable {
 	/// Change Icon…: the tab's icon picker opens at its row or Favorite (DEV-1251).
 	case changeIcon(SidebarItem.ID)
 
+	/// An automation from the tab's menu runs on the tab (DEV-1513).
+	case runAutomation(SidebarItem.ID, UUID)
+
 	/// The icon picker closed without a choice (DEV-1251).
 	case dismissIconPicker
 

@@ -30,6 +30,9 @@ public struct FavoriteTile: View {
 	@Environment(\.sidebarHoverPreviews)
 	private var hoverPreviews
 
+	@Environment(\.sidebarTabAutomations)
+	private var tabAutomations
+
 	@Environment(\.siteColors)
 	private var siteColors
 
@@ -198,7 +201,7 @@ public struct FavoriteTile: View {
 	/// A Favorite's menu, in `SidebarTabMenu`'s order (DEV-1250).
 	@ViewBuilder
 	private func tabMenu(_ id: UUID) -> some View {
-		let groups = SidebarTabMenu.groups(for: .favorite, traits: .init(item))
+		let groups = SidebarTabMenu.groups(for: .favorite, traits: .init(item, automations: tabAutomations))
 		ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
 			if index > 0 { Divider() }
 			ForEach(group, id: \.self) { menuItem in
@@ -229,6 +232,10 @@ public struct FavoriteTile: View {
 
 		case .rename:
 			Button(String.localized(.appUI.common.rename), action: beginRename)
+				.disabled(!item.interactions.contains(.rename))
+
+		case .runAutomation:
+			SidebarTabAutomationsMenu(automations: tabAutomations) { onAction(.runAutomation(item.id, $0)) }
 				.disabled(!item.interactions.contains(.rename))
 
 		case .updateSavedURL:

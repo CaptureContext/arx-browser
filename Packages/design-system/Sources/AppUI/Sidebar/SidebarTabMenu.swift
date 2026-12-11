@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 /// The order of a tab's context menu (DEV-1250): the link, then the tab's own
 /// identity and behaviour, then where it sits, then what changes its state, last. A regular tab,
@@ -44,6 +45,10 @@ public enum SidebarTabMenu {
 		// Identity and behaviour
 		case changeIcon
 		case rename
+
+		/// Rename with Assistant, or Run Automation ▸ with several: the automations whose trigger
+		/// is the tab menu (DEV-1513).
+		case runAutomation
 		case updateSavedURL
 		case mute
 		case volume
@@ -82,16 +87,21 @@ public enum SidebarTabMenu {
 		public var canKeepSiteLoaded: Bool
 		public var isAgentTab: Bool
 
+		/// Whether automations the tab menu runs are on (DEV-1513).
+		public var hasAutomations: Bool
+
 		public init(
 			hasAudio: Bool = false,
 			hasVolume: Bool = false,
 			canKeepSiteLoaded: Bool = false,
-			isAgentTab: Bool = false
+			isAgentTab: Bool = false,
+			hasAutomations: Bool = false
 		) {
 			self.hasAudio = hasAudio
 			self.hasVolume = hasVolume
 			self.canKeepSiteLoaded = canKeepSiteLoaded
 			self.isAgentTab = isAgentTab
+			self.hasAutomations = hasAutomations
 		}
 	}
 
@@ -123,6 +133,7 @@ public enum SidebarTabMenu {
 
 		case (.identity, _):
 			var items: [Item] = [.changeIcon, .rename]
+			if traits.hasAutomations { items.append(.runAutomation) }
 			if kind != .tab { items.append(.updateSavedURL) }
 
 			// A Favorite's tile has no speaker, so its menu has no Mute either.
@@ -170,12 +181,44 @@ public enum SidebarTabMenu {
 
 extension SidebarTabMenu.Traits {
 	/// The traits of `item`'s tab.
-	public init(_ item: SidebarItem) {
+	public init(
+		_ item: SidebarItem,
+		automations: [SidebarTabAutomation] = []
+	) {
 		self.init(
 			hasAudio: item.audio != nil,
 			hasVolume: item.audio?.volume != nil,
 			canKeepSiteLoaded: item.keepLoaded != nil,
-			isAgentTab: item.agent?.openedBy != nil
+			isAgentTab: item.agent?.openedBy != nil,
+
+			// A web page's tab: a chat tab has nothing for the assistant to name.
+			hasAutomations: !automations.isEmpty && item.keepLoaded != nil
 		)
+	}
+}
+
+/// A tab menu's automations (DEV-1513): one shows as its own item, several under Run Automation.
+public struct SidebarTabAutomationsMenu: View {
+	private let automations: [SidebarTabAutomation]
+	private let run: (UUID) -> Void
+
+	public init(
+		automations: [SidebarTabAutomation],
+		run: @escaping (UUID) -> Void
+	) {
+		self.automations = automations
+		self.run = run
+	}
+
+	public var body: some View {
+		if automations.count == 1, let automation = automations.first {
+			Button(automation.title) { run(automation.id) }
+		} else if !automations.isEmpty {
+			Menu(String.localized(.appUI.aiAutomations.runMenu)) {
+				ForEach(automations) { automation in
+					Button(automation.title) { run(automation.id) }
+				}
+			}
+		}
 	}
 }

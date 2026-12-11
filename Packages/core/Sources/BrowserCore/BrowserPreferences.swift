@@ -227,6 +227,14 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 	/// a member number's sign-in sends; see ``InstallDate``.
 	public var installedAt: Date?
 
+	/// The person's AI commands (DEV-1512), in the order Settings lists them. App-wide, since a
+	/// command is only a prompt, and kept on this Mac. Validated: write it only from a reducer.
+	public var aiCommands: [AICommand]
+
+	/// AI automations (DEV-1513): off until the person turns them on. App-wide and kept on this Mac.
+	/// Validated: write it only from a reducer.
+	public var aiAutomations: AIAutomationPreferences
+
 	public init(
 		grainEnabled: Bool = false,
 		grainIntensity: Double = 0.18,
@@ -300,7 +308,9 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		darkPages: DarkPagesMode = .off,
 		tabsLastViewed: [Tab.ID: Date] = [:],
 		experiments: ExperimentalPreferences = .init(),
-		installedAt: Date? = nil
+		installedAt: Date? = nil,
+		aiCommands: [AICommand] = [],
+		aiAutomations: AIAutomationPreferences = .init()
 	) {
 		self.grainEnabled = grainEnabled
 		self.grainIntensity = grainIntensity
@@ -375,6 +385,8 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		self.tabsLastViewed = tabsLastViewed
 		self.experiments = experiments
 		self.installedAt = installedAt
+		self.aiCommands = aiCommands
+		self.aiAutomations = aiAutomations
 	}
 
 	/// Keys older files have that no field reads directly any more.
@@ -583,6 +595,8 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		self.experiments = (try? values.decodeIfPresent(ExperimentalPreferences.self, forKey: .experiments)) ?? .init()
 		// Saved before DEV-1323, or unreadable: recorded again at the next launch.
 		self.installedAt = (try? values.decodeIfPresent(Date.self, forKey: .installedAt)) ?? nil
+		self.aiCommands = (try? values.decodeIfPresent([AICommand].self, forKey: .aiCommands)) ?? []
+		self.aiAutomations = (try? values.decodeIfPresent(AIAutomationPreferences.self, forKey: .aiAutomations)) ?? .init()
 	}
 
 	/// Adds each default Proxy Links rule this Mac hasn't offered yet, after the person's own
@@ -639,6 +653,8 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		try commandAliases.validate()
 		try routing.validate()
 		try automation.validate()
+		try aiCommands.validate()
+		try aiAutomations.validate()
 		guard
 			grainIntensity.isFinite,
 			grainSize.isFinite,

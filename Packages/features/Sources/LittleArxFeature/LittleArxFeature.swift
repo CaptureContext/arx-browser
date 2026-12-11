@@ -595,6 +595,10 @@ public struct LittleArxFeature {
 				state.invalidateCommandBar()
 				return .merge(.send(.delegate(.copyURL(url))), .send(.delegate(.close)))
 
+			// Little Arx has no chat, so it lists no AI commands (DEV-1512).
+			case .runAICommand:
+				return .none
+
 			case let .openExtensionPopup(extensionID, profileID):
 				// Profiles are sandboxes: only this window's profile, never a private one.
 				guard

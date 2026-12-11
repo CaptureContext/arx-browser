@@ -2,6 +2,7 @@ import AgentClient
 import AppUI
 import BrowserAutomationClient
 import BrowserCore
+import BrowserWorkspaceClient
 import ChatFeature
 import Foundation
 import MainFeature
@@ -143,6 +144,11 @@ internal struct AppChats {
 		WindowDelegate(\.startChat) { state, windowID, value in
 			let (prompt, profileID) = value
 			return state.startChat(prompt, in: profileID, windowID: windowID)
+		}
+
+		WindowDelegate(\.runAICommand) { state, windowID, value in
+			let (reference, profileID) = value
+			return state.runAICommand(reference, in: profileID, windowID: windowID)
 		}
 
 		WindowDelegate(\.chatPlacement) { state, windowID, request in
@@ -417,6 +423,42 @@ extension AppFeature.State {
 		return .send(.chats(.element(id: profileID, action: .surfaces(.element(
 			id: window.chatSurfaceID,
 			action: .ui(.start(prompt))
+		)))))
+	}
+
+	/// An AI command from a window's command bar (DEV-1512): the chat the window shows sends the
+	/// command's prompt with the window's focused page attached, as a picked suggestion does. A
+	/// page of another profile, or one off the web, sends nothing: profiles never share pages.
+	fileprivate mutating func runAICommand(
+		_ reference: AICommandReference,
+		in profileID: Profile.ID,
+		windowID: UUID
+	) -> Effect<AppFeature.Action> {
+		prepareChat(profileID)
+		guard
+			chats[id: profileID] != nil,
+			let window = window(windowID),
+			let tab = window.focusedPageTab,
+			tab.profileID == profileID
+		else { return .none }
+
+		let kind: ChatSuggestion.Kind
+		switch reference {
+		case let .builtIn(command):
+			kind = .builtIn(command)
+
+		case let .custom(id):
+			@SharedReader(.aiCommands)
+			var commands
+			guard let command = commands.first(where: { $0.id == id }) else { return .none }
+			kind = .custom(command)
+		}
+		guard let suggestion = ChatSuggestion.make(kind, for: window.chatAttachment(tab))
+		else { return .none }
+
+		return .send(.chats(.element(id: profileID, action: .surfaces(.element(
+			id: window.chatSurfaceID,
+			action: .event(.suggestionResolved(suggestion))
 		)))))
 	}
 

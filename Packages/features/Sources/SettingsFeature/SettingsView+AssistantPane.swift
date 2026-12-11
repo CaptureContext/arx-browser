@@ -83,7 +83,9 @@ extension SettingsView {
 	/// What a page holds, as its row shows it: a count for a list.
 	private func pageSummary(_ page: SettingsPage) -> String? {
 		switch page {
-		case .aiCommands, .assistantFeatures:
+		case .aiCommands:
+			String.localized(.appUI.settings.aiCommandCount(store.aiCommandsPage.commandCount))
+		case .assistantFeatures:
 			String.localized(.appUI.settings.aiCommandsComing)
 		case .profile:
 			nil
@@ -146,10 +148,11 @@ extension SettingsView {
 		}
 	}
 
-	/// Assistant › AI Commands: actions you'd run, none available yet. Debug builds list them;
-	/// release builds don't list the page until one works (`SettingsPage.hasAICommands`).
+	/// Assistant › AI Commands: Arx's commands and the person's, then the automations
+	/// (DEV-1512, DEV-1513). Debug builds with pending options also list the commands still to come.
 	private var aiCommandsPage: some View {
 		VStack(alignment: .leading, spacing: SettingsMetrics.cardSpacing) {
+			SettingsAICommandsView(store: store.scope(state: \.aiCommandsPage, action: \.aiCommandsPage))
 			#if DEBUG
 			if SettingsPage.showsPendingOptions {
 				SettingsSection(caption: String.localized(.appUI.settings.aiCommandsList)) {

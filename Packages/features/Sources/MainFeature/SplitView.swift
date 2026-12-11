@@ -359,7 +359,7 @@ internal struct SplitView {
 					return .send(.commandBar(.present(
 						mode,
 						mode == .currentTab ? (pane.item.navigation.url?.absoluteString ?? "") : "",
-						origin.commandCandidates + MainActor.assumeIsolated { [settingsRows, extensionRows, profile = origin.extensionPopupProfileID] in
+						origin.commandCandidates + origin.aiCommandCandidates + MainActor.assumeIsolated { [settingsRows, extensionRows, profile = origin.extensionPopupProfileID] in
 							settingsRows.entries() + (profile.map(extensionRows.entries) ?? [])
 						}
 					)))

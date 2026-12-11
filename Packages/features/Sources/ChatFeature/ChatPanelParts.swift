@@ -1,5 +1,6 @@
 import AgentClient
 import AppUI
+import BrowserCore
 import SwiftUI
 import _ComposableArchitecture
 
@@ -31,9 +32,10 @@ internal struct ChatPanelContext {
 		attachables.first { $0.id == ChatAttachable.currentID }?.tabs.first
 	}
 
-	/// A new chat's suggestions about ``currentTab``.
-	internal var suggestions: [ChatSuggestion] {
-		currentTab.map(ChatSuggestion.suggestions(for:)) ?? []
+	/// A new chat's suggestions about ``currentTab``: Arx's AI commands, then the person's
+	/// (DEV-1512).
+	internal func suggestions(commands: [AICommand]) -> [ChatSuggestion] {
+		currentTab.map { ChatSuggestion.suggestions(for: $0, commands: commands) } ?? []
 	}
 }
 

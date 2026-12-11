@@ -1,6 +1,7 @@
 import AgentClient
 import AppUI
 import BrowserCore
+import BrowserWorkspaceClient
 import SwiftUI
 import _ComposableArchitecture
 
@@ -195,6 +196,10 @@ private struct ChatStudioEmpty: View {
 	internal let store: StoreOf<ChatFeature>
 	internal let context: ChatPanelContext
 
+	/// The person's AI commands, which follow Arx's suggestions (DEV-1512).
+	@SharedReader(.aiCommands)
+	private var aiCommands: [AICommand]
+
 	/// A symbol for each of a tab's three suggestions: summarize, takeaways, explain.
 	private static let symbols: [String] = [
 		"text.alignleft", "list.bullet", "lightbulb",
@@ -203,13 +208,13 @@ private struct ChatStudioEmpty: View {
 	internal var body: some View {
 		VStack(alignment: .leading, spacing: 4) {
 			Spacer(minLength: 0)
-			let suggestions = context.suggestions
+			let suggestions = context.suggestions(commands: aiCommands)
 			if !suggestions.isEmpty {
 				sectionTitle(.appUI.chat.suggestions)
 				ForEach(Array(suggestions.enumerated()), id: \.element.id) { index, suggestion in
 					ChatStudioRow(
-						symbol: Self.symbols[index % Self.symbols.count],
-						title: suggestion.prompt,
+						symbol: suggestion.symbol ?? Self.symbols[index % Self.symbols.count],
+						title: suggestion.title,
 						isProminent: index == 0
 					) {
 						store.send(.ui(.suggestionTapped(suggestion)))

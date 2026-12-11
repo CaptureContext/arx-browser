@@ -172,10 +172,9 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
 		#endif
 	}
 
-	/// Whether any AI command works yet. None does: AI Commands lists them only in debug builds,
-	/// as "Not yet available". Make this true with the first working command, which lists the
-	/// page in release builds too.
-	internal static let hasAICommands: Bool = false
+	/// Whether any AI command works yet: Summarize This Page and the other built-in commands do,
+	/// with the person's own (DEV-1512), so release builds list the page.
+	internal static let hasAICommands: Bool = true
 
 	public var category: SettingsCategory {
 		switch self {
