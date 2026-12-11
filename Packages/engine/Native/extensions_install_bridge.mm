@@ -157,7 +157,8 @@ class Installs final {
     DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
     if (!profile || profile->IsOffTheRecord() || !callbacks.extension_install_prompt ||
         !request || !revision || bytes.empty() || bytes.size() > kMaximumCRXBytes ||
-        !validate.Run(profile, key, revision) || operations_.contains(request) ||
+        !validate.Run(profile, key, revision, Target(expected_id, webstore_id, nullptr)) ||
+        operations_.contains(request) ||
         operations_.size() >= kMaximumPhysicalInstalls || Retains(key) ||
         (!expected_id.empty() && !crx_file::id_util::IdIsValid(expected_id)) ||
         (!webstore_id.empty() && ((!expected_id.empty() && expected_id != webstore_id) ||
@@ -206,7 +207,8 @@ class Installs final {
     if (operation.key != key || !operation.prompt || !operation.authority || !token) return false;
     const auto* candidate = operation.installer ? operation.installer->extension() : nullptr;
     const bool current = profile && operation.profile.get() == profile && !operation.cancelled &&
-        operation.stage && candidate && operation.validate.Run(profile, key, operation.revision);
+        operation.stage && candidate &&
+        operation.validate.Run(profile, key, operation.revision, Target(operation, candidate));
     const bool matches = operation.authority->Consume(key, current ? operation.revision : 0,
         operation.stage ? operation.stage->digest() : "", candidate ? candidate->id() : "",
         candidate ? candidate->version().GetString() : "", token);
@@ -283,7 +285,8 @@ class Installs final {
     const bool current = target_matches && operation.profile && !operation.cancelled && !operation.prompt &&
         candidate && candidate->manifest_version() == 3 && candidate->is_extension() &&
         operation.stage && operation.callbacks.extension_install_prompt &&
-        operation.validate.Run(operation.profile.get(), operation.key, operation.revision) &&
+        operation.validate.Run(operation.profile.get(), operation.key, operation.revision,
+            Target(operation, candidate)) &&
         (operation.expected_id.empty() || candidate->id() == operation.expected_id);
     if (!current || next_token_ == std::numeric_limits<uint64_t>::max()) {
       operation.cancelled = ARX_EXTENSION_STALE;
@@ -396,6 +399,18 @@ class Installs final {
     bool accepted = false;
   };
 
+  // DEV-1270. The extension this install is about, for its staleness check:
+  // the one being updated, the store item, or the candidate once it's read.
+  static std::string Target(const std::string& expected_id, const std::string& webstore_id,
+                            const extensions::Extension* candidate) {
+    if (!expected_id.empty()) return expected_id;
+    if (!webstore_id.empty()) return webstore_id;
+    return candidate ? candidate->id() : std::string();
+  }
+  static std::string Target(const Operation& operation, const extensions::Extension* candidate) {
+    return Target(operation.expected_id, operation.webstore_id, candidate);
+  }
+
   void Abort(Operation& operation) {
     if (operation.authority) operation.authority->Invalidate();
     if (operation.prompt) {
@@ -417,7 +432,8 @@ class Installs final {
     operation.stage = std::move(stage);
     if (!operation.stage) { Drain(request, ARX_EXTENSION_FAILED); return; }
     if (!operation.profile || operation.cancelled ||
-        !operation.validate.Run(operation.profile.get(), operation.key, operation.revision)) {
+        !operation.validate.Run(operation.profile.get(), operation.key, operation.revision,
+            Target(operation, nullptr))) {
       Drain(request, operation.cancelled.value_or(ARX_EXTENSION_STALE));
       return;
     }

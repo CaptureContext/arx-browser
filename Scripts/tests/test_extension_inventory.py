@@ -36,6 +36,12 @@ class ExtensionInventoryTests(unittest.TestCase):
                     self.assertEqual(first, {p: p.read_bytes() for p in root.rglob('*') if p.is_file()})
 
     def test_actual_dispatch_noise_security_aba_and_failed_snapshot(self):
+        """Also DEV-1270: the order of events behind a stale install accept.
+
+        A prompt is bound to an issued revision, then the component extension's
+        disable and enable land before the click. Views go stale; the install
+        doesn't, unless the event is for its own target or the visible list moved.
+        """
         source = (PACKAGE / 'Native/extensions_bridge.mm').read_text()
         methods = ['OnExtensionPrefsUpdated', 'OnExtensionPrefUpdated',
                    'OnExtensionLoaded', 'OnExtensionReady', 'OnExtensionUnloaded',
@@ -43,7 +49,9 @@ class ExtensionInventoryTests(unittest.TestCase):
                    'OnExtensionDisableReasonsChanged', 'OnExtensionRuntimePermissionsChanged']
         observers = '\n'.join(method(source, '  void ' + name + '(').replace(' override', '')
                               for name in methods)
-        changed = method(source, '  void Changed()')
+        changed = '\n'.join(method(source, marker) for marker in [
+            '  void Changed(const extensions::ExtensionId& id)', '  void ChangedExtension(',
+            '  void ChangedAll()', '  uint64_t Issue()', '  bool InstallCurrent('])
         read_tail = source[source.index('    if (*json != last_json_)'):source.index('\n  void OnExtensionLoaded')]
         default = next(new for _, old, new in extension_inventory_overlay.patches()
                        if old.startswith('  virtual void OnExtensionPrefsUpdated'))
@@ -57,7 +65,8 @@ class ExtensionInventoryTests(unittest.TestCase):
             binary = source.with_suffix('')
             built = subprocess.run(['xcrun', 'clang++', '-std=c++20', '-Wall', '-Wextra',
                 '-Werror', '-Wno-unused-parameter', '-fsanitize=address,undefined',
-                '-fno-omit-frame-pointer', str(source), '-o', str(binary)],
+                '-fno-omit-frame-pointer', '-I', str(PACKAGE / 'Native'), str(source),
+                '-o', str(binary)],
                 capture_output=True, text=True, timeout=30)
             self.assertEqual(built.returncode, 0, built.stderr)
             ran = subprocess.run([str(binary)], capture_output=True, text=True, timeout=5)

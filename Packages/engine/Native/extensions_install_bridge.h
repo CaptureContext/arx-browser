@@ -10,8 +10,11 @@
 
 class Profile;
 namespace arx {
+// Profile, profile key, inventory revision and the install's target ID: the
+// extension being updated, the store ID, or the candidate once it's read.
+// Empty when not yet known (DEV-1270).
 using ExtensionInstallValidation = base::RepeatingCallback<bool(
-    Profile*, const std::string&, uint64_t)>;
+    Profile*, const std::string&, uint64_t, const std::string&)>;
 using ExtensionInstallCompletion = base::OnceCallback<void(ArxExtensionStatus)>;
 
 // UI sequence; no caller path survives intake. Physical work retains the profile
