@@ -654,6 +654,35 @@ internal struct PeekSpaceChangeTests {
 		#expect(restored.suppressedTabs.isEmpty)
 	}
 
+	/// DEV-1509 inside the tab content (DEV-1529): a clicked Peek's page blurs on its way out, its
+	/// engine page's own layer easing to `dismissalBlurRadius` as the card closes.
+	@Test
+	internal func aClosingPeeksPageBlursInItsTabContent() async throws {
+		let fixture = try await Self.openPeek(origin: CGPoint(x: 400, y: 300))
+		let (window, content, hosts) = Self.host(fixture)
+		defer {
+			window.contentView = nil
+			window.close()
+		}
+		let page = fixture.peek.tab.id
+		try await pollUntil("the Peek's page in its card", within: .seconds(5)) {
+			content.layoutSubtreeIfNeeded()
+			return hosts.value[page] != nil
+		}
+		Self.report(fixture, isLoading: true)
+		Self.report(fixture, isLoading: false)
+		try await pollUntil("the Peek's page sharp", within: .seconds(5)) {
+			content.layoutSubtreeIfNeeded()
+			CATransaction.flush()
+			return hosts.value[page].map { !Self.hasBlurFilter($0) } == true
+		}
+		fixture.viewStore.send(.peekPresentation(.ui(.dismissPeek(windowID: fixture.store.state.main.id))))
+		try await pollUntil("the closing Peek's page blurred", within: .seconds(5)) {
+			content.layoutSubtreeIfNeeded()
+			return hosts.value[page].map(Self.blurRadius) == BrowserMetrics.Peek.dismissalBlurRadius
+		}
+	}
+
 	private static func host(
 		_ fixture: Fixture
 	) -> (NSWindow, NSView, LockIsolated<[BrowserCore.Tab.ID: NSView]>) {
@@ -734,7 +763,10 @@ internal struct PeekSpaceChangeTests {
 
 	/// A window in the first space with a Peek open over its tab: of a link, or of the space's
 	/// other tab.
-	private static func openPeek(ofExistingTab: Bool = false) async throws -> Fixture {
+	private static func openPeek(
+		ofExistingTab: Bool = false,
+		origin: CGPoint? = nil
+	) async throws -> Fixture {
 		var organization = IntegrationFeatureTests().fixture()
 		organization.profiles.append(.init(id: Self.otherProfile, name: "Other"))
 		organization.spaces.append(.init(id: Self.otherProfileSpace, profileID: Self.otherProfile, name: "Elsewhere"))
@@ -743,8 +775,11 @@ internal struct PeekSpaceChangeTests {
 		let state = AppFeature.State(main: main)
 		let closed: LockIsolated<[BrowserCore.Tab.ID]> = .init([])
 		let asked: LockIsolated<[BrowserCore.Tab.ID]> = .init([])
+		// A closing card waits on it: never advanced, the card stays up as it closes.
+		let clock = TestClock()
 		let dependencies: (inout DependencyValues) -> Void = {
 			$0.browserSurface = .init(attach: { _, _ in }, detach: { _ in })
+			$0.continuousClock = clock
 			$0.uuid = .incrementing
 			$0.browserEngine.open = { _ in }
 			$0.browserEngine.close = { id in closed.withValue { $0.append(id) } }
@@ -757,9 +792,16 @@ internal struct PeekSpaceChangeTests {
 		store.exhaustivity = .off(showSkippedAssertions: false)
 		let viewStore = Store(initialState: state, reducer: { AppFeature() }, withDependencies: dependencies)
 		let paneID = state.main.viewer.activePaneID
-		let open: AppFeature.Action = ofExistingTab
-		? .peekPresentation(.ui(.peekTab(organization.tabs[1].id, sourceWindowID: state.main.id, sourcePaneID: paneID)))
-		: .peekPresentation(.ui(.peekURL(URL(string: "https://preview.example/")!, sourceWindowID: state.main.id, sourcePaneID: paneID)))
+		let url = URL(string: "https://preview.example/")!
+		let open: AppFeature.Action
+		if ofExistingTab {
+			open = .peekPresentation(.ui(.peekTab(organization.tabs[1].id, sourceWindowID: state.main.id, sourcePaneID: paneID)))
+		} else if let origin {
+			let source = try #require(state.peekSource(windowID: state.main.id, paneID: paneID))
+			open = .peekPresentation(.ui(.peekURLFromSource(url, source, origin: origin)))
+		} else {
+			open = .peekPresentation(.ui(.peekURL(url, sourceWindowID: state.main.id, sourcePaneID: paneID)))
+		}
 		await store.send(open)
 		await store.finish()
 		await store.skipReceivedActions(strict: false)
