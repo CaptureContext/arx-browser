@@ -9,14 +9,19 @@ public struct PeekRequest: Equatable, Sendable {
 	/// Where the link was clicked, in screen coordinates. Peek opens from and closes toward it.
 	public var origin: CGPoint?
 
+	/// The Peek this one opens over (DEV-1534), or nil for one over the page.
+	public var parentID: UUID?
+
 	public init(
 		source: PeekFeature.Source,
 		content: Content,
-		origin: CGPoint? = nil
+		origin: CGPoint? = nil,
+		parentID: UUID? = nil
 	) {
 		self.source = source
 		self.content = content
 		self.origin = origin
+		self.parentID = parentID
 	}
 
 	public enum Content: Equatable, Sendable {

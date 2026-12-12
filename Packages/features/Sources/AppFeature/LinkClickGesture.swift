@@ -183,7 +183,7 @@ internal enum LinkOpenRoute: CaseIterable, Equatable, Sendable {
 extension AppFeature.State {
 	/// Opens a link from a placement that is already bound to its source tab, profile and
 	/// space. Nil where Arx leaves the link to Chromium: links that aren't http(s), and
-	/// Peek from a page inside Peek. Callers reject private sources before resolving a
+	/// Peek from a page inside a Peek with no room for another over it (DEV-1534). Callers reject private sources before resolving a
 	/// placement, so nothing here reaches a private window.
 	internal func linkOpenAction(
 		_ url: URL,
@@ -195,9 +195,20 @@ extension AppFeature.State {
 
 		switch route {
 		case .peek:
+			// From the page of the Peek in front, a Peek over it, while the pane has room for
+			// another level (DEV-1534); otherwise the page follows the link itself.
+			if let peekID = placement.peekID {
+				guard
+					let parent = peeks[id: peekID],
+					canOpenPeek(over: parent),
+					PeekFeature.previewURL(url.absoluteString) != nil
+				else { return nil }
+
+				return .peekPresentation(.ui(.peekURLOverPeek(url, peekID: parent.id, origin: origin)))
+			}
+
 			// A floating page has no pane for a Peek to cover (DEV-1105).
 			guard
-				placement.peekID == nil,
 				placement.floatingTabID == nil,
 				let peek = peekSource(windowID: placement.windowID, paneID: placement.paneID),
 				PeekFeature.previewURL(url.absoluteString) != nil

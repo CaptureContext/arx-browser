@@ -186,9 +186,11 @@ public struct PeekView: View {
 	}
 
 	/// The card's page blurs while it's on its way (`ARX_PEEK_LOADING_BLUR`, read as it's used,
-	/// so Settings turns it on and off without a relaunch), and a little as the card closes.
+	/// so Settings turns it on and off without a relaunch), a little as the card closes, and as the
+	/// page behind a Peek does while another Peek is open over it (DEV-1534).
 	private var pageBlurRadius: CGFloat {
 		if store.isDismissed { return BrowserMetrics.Peek.dismissalBlurRadius }
+		if store.isCovered { return BrowserMetrics.Peek.backgroundBlurRadius }
 		guard store.isLoadingPage, FeatureFlag.peekLoadingBlur.isOn() else { return 0 }
 		return BrowserMetrics.Peek.loadingContentBlurRadius
 	}

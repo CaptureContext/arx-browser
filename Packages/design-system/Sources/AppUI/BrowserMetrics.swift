@@ -774,6 +774,43 @@ public enum BrowserMetrics {
 			)
 		}
 
+		/// A card's page: its frame without the buttons beside it.
+		public static func page(inCard card: CGRect) -> CGRect {
+			let controls: CGFloat = Control.size + controlsSpacing
+			return CGRect(x: card.minX, y: card.minY, width: max(0, card.width - controls), height: card.height)
+		}
+
+		/// The most Peeks open over one page, each over the one before (DEV-1534, Max, 12 Dec
+		/// 2026): page → Peek → Peek → Peek.
+		public static let maximumDepth: Int = 3
+
+		/// A Peek opens over another only while its own page stays at least this wide, so a page
+		/// in it is still usable; otherwise the link opens in the Peek it was clicked in.
+		public static let minimumNestedPageWidth: CGFloat = 560
+
+		/// The card of a Peek opened over the Peek in `card` (DEV-1534): inset from that card's
+		/// page by the same rule as the first card from its pane.
+		public static func nestedFrame(over card: CGRect) -> CGRect {
+			frame(inPane: page(inCard: card))
+		}
+
+		/// How many Peeks fit over one another, the first in `card`: up to `maximumDepth`, and a
+		/// level above the first only while its page is at least `minimumNestedPageWidth` wide.
+		/// 0 when even the first card has no room.
+		public static func depth(fittingFirstCard card: CGRect) -> Int {
+			guard !card.isEmpty else { return 0 }
+
+			var depth: Int = 1
+			var current: CGRect = card
+			while depth < maximumDepth {
+				let next: CGRect = nestedFrame(over: current)
+				guard page(inCard: next).width >= minimumNestedPageWidth else { break }
+				depth += 1
+				current = next
+			}
+			return depth
+		}
+
 		/// The Arx buttons beside the card (DEV-1224).
 		public enum Control {
 			public static let size: CGFloat = 36

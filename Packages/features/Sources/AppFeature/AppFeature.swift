@@ -138,6 +138,10 @@ public struct AppFeature {
 		public var peekTransitions: [UUID: PeekTransition]
 		public var peekReplacements: [UUID: PeekRequest]
 		public var closingPeekHosts: Set<UUID>
+
+		/// How many Peeks each window's pane has room for over one another (DEV-1534), as its
+		/// Peek host last measured it. A window it hasn't measured has room for one.
+		public var peekRoom: [UUID: Int]
 		public var privateWindowCloseRequests: [UUID: PrivateWindowCloseRequest]
 
 		/// Ordinary windows asking their pages with unsaved input before closing (DEV-1107).
@@ -507,6 +511,7 @@ public struct AppFeature {
 			self.peekTransitions = [:]
 			self.peekReplacements = [:]
 			self.closingPeekHosts = []
+			self.peekRoom = [:]
 			self.privateWindowCloseRequests = [:]
 			self.windowCloseRequests = [:]
 			self.windowCloseRequestCount = 0
