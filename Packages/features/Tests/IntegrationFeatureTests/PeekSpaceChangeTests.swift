@@ -365,8 +365,9 @@ internal struct PeekSpaceChangeTests {
 			defer: false
 		)
 		window.isReleasedWhenClosed = false
+		let viewer = fixture.viewStore.scope(state: \.main.viewer, action: \.main.viewer)
 		let content = NSHostingView(
-			rootView: Color.gray
+			rootView: ViewerView(store: viewer, surface: surface)
 				.frame(maxWidth: .infinity, maxHeight: .infinity)
 				.modifier(PeekHostPresentation(store: fixture.viewStore, windowID: store.state.main.id, surface: surface))
 		)
@@ -463,6 +464,120 @@ internal struct PeekSpaceChangeTests {
 			abs(Self.opacity(of: paneHost, in: content) - BrowserMetrics.Peek.backgroundOpacity) < 0.01,
 			"the Peek's tab recedes again: \(Self.opacity(of: paneHost, in: content))"
 		)
+	}
+
+	/// DEV-1529: the Peek is drawn in the tab content of the pane that shows its tab. Switching the
+	/// pane to another tab takes the card and its page away with the tab; coming back brings them
+	/// with it. With the Peek open and nothing changing, nothing renders, frame after frame, so a
+	/// scroll in either page costs no SwiftUI work.
+	@Test
+	internal func thePeekIsInItsTabsContentAndGoesWithItsTab() async throws {
+		let fixture = try await Self.openPeek()
+		let peekPage = fixture.peek.tab.id
+		let peekTab = fixture.organization.tabs[0].id
+		let otherTab = fixture.organization.tabs[1].id
+		var hosts: [BrowserCore.Tab.ID: NSView] = [:]
+		let surface = BrowserSurfaceClient(
+			attach: { id, view in hosts[id] = view },
+			detach: { view in hosts = hosts.filter { $0.value !== view } }
+		)
+		let window = NSWindow(
+			contentRect: .init(x: -10_000, y: -10_000, width: 900, height: 600),
+			styleMask: [.borderless],
+			backing: .buffered,
+			defer: false
+		)
+		window.isReleasedWhenClosed = false
+		let viewer = fixture.viewStore.scope(state: \.main.viewer, action: \.main.viewer)
+		let content = NSHostingView(
+			rootView: ViewerView(store: viewer, surface: surface)
+				.frame(maxWidth: .infinity, maxHeight: .infinity)
+				.modifier(PeekHostPresentation(store: fixture.viewStore, windowID: fixture.store.state.main.id, surface: surface))
+		)
+		window.contentView = content
+		defer {
+			window.contentView = nil
+			window.close()
+		}
+		func frame() {
+			content.layoutSubtreeIfNeeded()
+			window.displayIfNeeded()
+			RunLoop.main.run(until: .now.addingTimeInterval(0.02))
+			content.layoutSubtreeIfNeeded()
+			window.displayIfNeeded()
+		}
+
+		// The card's page is in the window, inside the pane showing the Peek's tab.
+		try await pollUntil("the Peek's page in its tab's content", within: .seconds(5)) {
+			frame()
+			return hosts[peekPage]?.window === window && hosts[peekTab] != nil
+		}
+		let card = try #require(hosts[peekPage]).convert(try #require(hosts[peekPage]).bounds, to: nil)
+		let pane = try #require(hosts[peekTab]).convert(try #require(hosts[peekTab]).bounds, to: nil)
+		// It keeps its pane's height and leaves the pane's sides free: across, it's within the page
+		// behind, which recedes about its centre.
+		#expect(card.minX > pane.minX && card.maxX < pane.maxX, "the card is in its pane: \(card) in \(pane)")
+
+		// Open and still, nothing renders.
+		for _ in 0..<10 { frame() }
+		#if DEBUG
+		RenderTrace.startRecording()
+		for _ in 0..<20 { frame() }
+		let idle = RenderTrace.counts ?? [:]
+		RenderTrace.stopRecording()
+		expectNoDifference(idle["PeekTabContent"], nil)
+		expectNoDifference(idle["PeekCard"], nil)
+		#endif
+
+		// Another tab in the pane: the card and its page go with the Peek's tab.
+		fixture.viewStore.send(.main(.sidebar(.ui(.sidebar(.select(.tab(otherTab.rawValue)))))))
+		try await pollUntil("the Peek's page gone with its tab", within: .seconds(5)) {
+			frame()
+			return hosts[peekPage] == nil
+		}
+
+		// Back to the Peek's tab: the card comes back with it.
+		fixture.viewStore.send(.main(.sidebar(.ui(.sidebar(.select(.tab(peekTab.rawValue)))))))
+		try await pollUntil("the Peek's page back with its tab", within: .seconds(5)) {
+			frame()
+			return hosts[peekPage]?.window === window
+		}
+	}
+
+	/// DEV-1529: the click-outside area covers the window less the card in front, which is under
+	/// it, inside its tab content.
+	@Test
+	internal func theClickOutsideAreaLeavesTheCardOut() {
+		let shape = PeekClickOutsideShape(hole: CGRect(x: 100, y: 50, width: 400, height: 300))
+		let path = shape.path(in: CGRect(x: 0, y: 0, width: 900, height: 600))
+		#expect(path.contains(CGPoint(x: 20, y: 20), eoFill: true))
+		#expect(!path.contains(CGPoint(x: 200, y: 200), eoFill: true))
+		#expect(path.contains(CGPoint(x: 800, y: 500), eoFill: true))
+		let whole = PeekClickOutsideShape(hole: nil).path(in: CGRect(x: 0, y: 0, width: 900, height: 600))
+		#expect(whole.contains(CGPoint(x: 200, y: 200), eoFill: true))
+	}
+
+	/// DEV-1529: a tab content draws the window's Peeks over the tab it shows, and no other: not
+	/// another tab's, another window's, or Little Arx's.
+	@Test
+	internal func aTabContentDrawsOnlyItsTabsPeeks() async throws {
+		let fixture = try await Self.openPeek()
+		let peek = try #require(fixture.store.state.peeks.first)
+		let tabID = try #require(peek.source.tabID)
+		let windowID = fixture.store.state.main.id
+		let headers = BrowserPeekPaneHeaders(showsDeveloperHeaders: false, isSplit: false)
+		let own = BrowserTabPeekPlacement(paneID: peek.source.paneID, tabID: tabID, headers: headers)
+		let other = BrowserTabPeekPlacement(paneID: peek.source.paneID, tabID: fixture.organization.tabs[1].id, headers: headers)
+		#expect(PeekTabContent.shows(peek, in: own, windowID: windowID))
+		#expect(PeekTabContent.isFront(peek, in: own, windowID: windowID))
+		#expect(!PeekTabContent.shows(peek, in: other, windowID: windowID))
+		#expect(!PeekTabContent.shows(peek, in: own, windowID: UUID(999)))
+
+		// Parked with another space, it isn't drawn, even where its tab is shown, as a Favorite is.
+		var parked = peek
+		parked.isHidden = true
+		#expect(!PeekTabContent.shows(parked, in: own, windowID: windowID))
+		#expect(!PeekTabContent.isFront(parked, in: own, windowID: windowID))
 	}
 
 	/// The engine page's own blur on a host's layer, as BrowserSurfaceClient sets it.

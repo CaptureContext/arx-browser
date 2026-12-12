@@ -5,6 +5,7 @@ import BrowserSurfaceClient
 import Foundation
 import MainFeature
 import PeekFeature
+import ViewerFeature
 import SwiftUI
 import Testing
 import _ComposableArchitecture
@@ -118,10 +119,11 @@ internal struct PeekPageSizeTests {
 	/// The size of the card's page in a window with no viewer pane: the window-inset card less
 	/// the buttons beside it.
 	private static func pageSize(in window: NSWindow) -> CGSize {
+		// The card is in its pane's tab content (DEV-1529), and the pane fills the window here.
 		let size = window.contentView?.bounds.size ?? .zero
-		let inset = BrowserMetrics.Peek.inset(in: size)
+		let card = BrowserMetrics.Peek.frame(inPane: CGRect(origin: .zero, size: size))
 		let controls = BrowserMetrics.Peek.Control.size + BrowserMetrics.Peek.controlsSpacing
-		return .init(width: size.width - 2 * inset.width - controls, height: size.height - 2 * inset.height)
+		return .init(width: card.width - controls, height: card.height)
 	}
 
 	/// A window hosting Peek's presentation with a Peek opened from a click, growing out of the
@@ -135,7 +137,9 @@ internal struct PeekPageSizeTests {
 		let page = ChromiumLikePage()
 		page.commit()
 		let client = BrowserSurfaceClient(
-			attach: { _, view in
+			// Only the Peek's page: the pane's own tab has none here.
+			attach: { id, view in
+				guard id != organization.tabs[0].id else { return }
 				Self.mount(page, in: view)
 			},
 			detach: { _ in }
@@ -155,7 +159,7 @@ internal struct PeekPageSizeTests {
 		)
 		window.isReleasedWhenClosed = false
 		let content = NSHostingView(
-			rootView: Color.gray
+			rootView: ViewerView(store: store.scope(state: \.main.viewer, action: \.main.viewer), surface: client)
 				.frame(maxWidth: .infinity, maxHeight: .infinity)
 				.modifier(PeekHostPresentation(store: store, windowID: state.main.id, surface: client))
 		)

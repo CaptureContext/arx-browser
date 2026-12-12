@@ -93,6 +93,10 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 	@Environment(\.browserPageAreaMotion)
 	private var pageAreaMotion
 
+	/// Off while a Peek is open over the window (`PeekHostPresentation`).
+	@Environment(\.browserSurfaceIsInteractive)
+	private var surfaceIsInteractive
+
 	@Environment(\.browserChromeTint)
 	private var chromeTint
 
@@ -420,6 +424,10 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 					// Resets of pins shake their rows (DEV-1225).
 					.environment(\.sidebarResetPulses, store.sidebar.resetPulses)
 					.modifier(MainSiteMenuEnvironment(store: store))
+
+					// Under a Peek, only the Peek is there for VoiceOver (DEV-1529): it's inside the
+					// page area now, so the window's content can't be hidden whole.
+					.accessibilityHidden(!surfaceIsInteractive)
 				} page: {
 					MainChatPanelRow(
 						isOpen: store.isChatOpen && chatPanel != nil,
