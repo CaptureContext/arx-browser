@@ -115,7 +115,7 @@ public struct ViewerItemView: View {
 				) { action in
 					store.send(.ui(.download(action)))
 				}
-				.background(BrowserTheme.page)
+				.background { BrowserPageGround() }
 				.hiddenWhilePageAreaMoves()
 			}
 			// Over the engine's own error page, which already says what failed and offers Reload,

@@ -1231,18 +1231,31 @@ private struct BrowserPageCard: ViewModifier {
 				if !isSeeThrough {
 					// Only the shadow: the card's ground is see-through glass now, which this
 					// shape's own fill would show through (12 Dec 2026).
-					shape
-						.fill(.black)
-						.browserShadow(BrowserMetrics.PageCard.shadow)
-						.mask {
-							Rectangle()
-								.padding(-4 * BrowserMetrics.PageCard.inset)
-								.overlay { shape.blendMode(.destinationOut) }
-								.compositingGroup()
-						}
+					BrowserCardShadow(shape: shape, shadow: BrowserMetrics.PageCard.shadow)
 						.opacity(isFullBleed ? 0 : 1)
 						.hiddenWhilePageAreaMoves()
 				}
 			}
+	}
+}
+
+/// A card's shadow without the card: cut out inside its shape, so a see-through ground over it,
+/// glass rather than a solid colour (12 Dec 2026), shows what's behind the card, not the shape
+/// casting the shadow.
+internal struct BrowserCardShadow<CardShape: Shape>: View {
+	let shape: CardShape
+	let shadow: BrowserShadow
+
+	var body: some View {
+		shape
+			.fill(.black)
+			.browserShadow(shadow)
+			.mask {
+				Rectangle()
+					.padding(-4 * max(shadow.radius + abs(shadow.y), BrowserMetrics.PageCard.inset))
+					.overlay { shape.blendMode(.destinationOut) }
+					.compositingGroup()
+			}
+			.allowsHitTesting(false)
 	}
 }
