@@ -190,12 +190,42 @@ public struct BrowserPageAreaArrival: Equatable, Sendable {
 	public var spaceID: UUID
 	public var tabID: UUID?
 
+	/// A Split View's panes coming in (DEV-1529): each pane's tab and its pane's frame, from the
+	/// window content's top-left, so a Peek over any of them comes in over its own pane.
+	public var panes: [Pane]
+
 	public init(
 		spaceID: UUID,
-		tabID: UUID?
+		tabID: UUID?,
+		panes: [Pane] = []
 	) {
 		self.spaceID = spaceID
 		self.tabID = tabID
+		self.panes = panes
+	}
+
+	/// Whether the page area coming in shows `tab`: its one page, or one of its panes.
+	public func shows(_ tab: UUID) -> Bool {
+		tabID == tab || panes.contains { $0.tabID == tab }
+	}
+
+	/// The frame of the pane coming in that shows `tab`, from the window content's top-left; nil
+	/// for a page alone, which is the page card.
+	public func paneFrame(showing tab: UUID) -> CGRect? {
+		panes.first { $0.tabID == tab }?.frame
+	}
+
+	public struct Pane: Equatable, Sendable {
+		public var tabID: UUID
+		public var frame: CGRect
+
+		public init(
+			tabID: UUID,
+			frame: CGRect
+		) {
+			self.tabID = tabID
+			self.frame = frame
+		}
 	}
 }
 

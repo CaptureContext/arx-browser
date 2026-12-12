@@ -243,7 +243,27 @@ internal final class MainSpaceTransition {
 	/// The space coming in and the tab it shows, which the Peek parked over that tab comes in with
 	/// (DEV-1517).
 	private func arrival(at space: UUID) -> BrowserPageAreaArrival {
-		.init(spaceID: space, tabID: selectedTab(of: space)?.rawValue)
+		let tab = selectedTab(of: space)
+		let split = store.sidebar.organization.splitShown(selecting: tab, in: .init(rawValue: space))
+		return Self.arrival(at: space, tab: tab, split: split, card: view?.cardFromTop)
+	}
+
+	/// The space coming in, the tab it shows and, for a Split View, each pane's tab over its pane's
+	/// card in `card`, the page card from the window content's top-left (DEV-1529): a Peek parked
+	/// over any of them comes in over its own pane.
+	internal static func arrival(
+		at space: UUID,
+		tab: BrowserCore.Tab.ID?,
+		split: SplitGroup?,
+		card: CGRect?
+	) -> BrowserPageAreaArrival {
+		guard let split, let card else { return .init(spaceID: space, tabID: tab?.rawValue) }
+		let tabs = Array(split.tabIDs.prefix(MainIncomingSplit.maximumPanes))
+		let cards = MainSpaceTransitionCardContent.SplitCards(orientation: split.orientation, fractions: Array(split.fractions.prefix(tabs.count)))
+		let panes = zip(tabs, cards.frames(in: card.size)).map { tab, frame in
+			BrowserPageAreaArrival.Pane(tabID: tab.rawValue, frame: frame.offsetBy(dx: card.minX, dy: card.minY))
+		}
+		return .init(spaceID: space, tabID: tab?.rawValue, panes: panes)
 	}
 
 	/// What the page area of the space coming in shows until its page moves in: its empty page

@@ -108,7 +108,7 @@ internal struct PeekHostPresentation: ViewModifier {
 							let isArriving: Bool = child.state.arrives(with: pageAreaMotion.arrival)
 							if child.source.windowID == windowID, isLittleArx || isArriving {
 								let card = isArriving
-								? arrivingFrame(origin: origin) ?? windowFrame(in: geometry.size)
+								? arrivingFrame(for: child.state, origin: origin) ?? windowFrame(in: geometry.size)
 								: windowFrame(in: geometry.size)
 								let anchor = PeekCardAnchor.unit(
 									for: child.state,
@@ -185,9 +185,13 @@ internal struct PeekHostPresentation: ViewModifier {
 	}
 
 	/// Over the page card, where the page of the space coming in is drawn, for the Peek coming in
-	/// with it (DEV-1517).
-	private func arrivingFrame(origin: CGPoint) -> CGRect? {
-		guard let page = pageAreaMotion.cardFrame else { return nil }
+	/// with it (DEV-1517); over its own pane when that space shows a Split View (DEV-1529).
+	private func arrivingFrame(
+		for peek: PeekFeature.State,
+		origin: CGPoint
+	) -> CGRect? {
+		let pane: CGRect? = peek.source.tabID.flatMap { pageAreaMotion.arrival?.paneFrame(showing: $0.rawValue) }
+		guard let page = pane ?? pageAreaMotion.cardFrame else { return nil }
 		return BrowserMetrics.Peek.frame(inPane: page.offsetBy(dx: -origin.x, dy: -origin.y))
 	}
 
@@ -634,6 +638,6 @@ extension PeekFeature.State {
 			let tabID = source.tabID
 		else { return false }
 
-		return arrival.spaceID == source.spaceID.rawValue && arrival.tabID == tabID.rawValue
+		return arrival.spaceID == source.spaceID.rawValue && arrival.shows(tabID.rawValue)
 	}
 }

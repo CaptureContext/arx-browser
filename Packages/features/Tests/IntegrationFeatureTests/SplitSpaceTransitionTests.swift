@@ -4,6 +4,7 @@ import BrowserCore
 import QuartzCore
 import SwiftUI
 import Testing
+import CustomDump
 
 @testable import MainFeature
 
@@ -275,6 +276,28 @@ internal struct SplitSpaceTransitionTests {
 			#expect(layer.mask == nil)
 		}
 		#expect(!view.hasIncomingPage)
+	}
+
+	/// DEV-1529: a Split View coming in names each pane's tab with its pane's card, from the window
+	/// content's top-left, so a Peek parked over any pane, not only the selected tab's, comes in
+	/// over its own pane.
+	@Test
+	internal func aSplitsArrivalNamesEachPaneAndItsFrame() throws {
+		let group = try #require(Self.organization().splits.first)
+		let card = CGRect(x: 300, y: 8, width: 1_008, height: 700)
+		let arrival = MainSpaceTransition.arrival(at: Self.space.rawValue, tab: Self.left, split: group, card: card)
+		let frames = MainSpaceTransitionCardContent.SplitCards(orientation: .horizontal, fractions: [0.7, 0.3]).frames(in: card.size)
+		expectNoDifference(arrival.panes.map(\.tabID), [Self.left.rawValue, Self.right.rawValue])
+		expectNoDifference(arrival.paneFrame(showing: Self.right.rawValue), frames[1].offsetBy(dx: 300, dy: 8))
+		#expect(arrival.shows(Self.right.rawValue))
+		#expect(arrival.shows(Self.left.rawValue))
+		#expect(!arrival.shows(Self.alone.rawValue))
+
+		// A page alone is the page card: no panes.
+		let page = MainSpaceTransition.arrival(at: Self.space.rawValue, tab: Self.alone, split: nil, card: card)
+		#expect(page.panes.isEmpty)
+		#expect(page.shows(Self.alone.rawValue))
+		#expect(page.paneFrame(showing: Self.alone.rawValue) == nil)
 	}
 
 	/// A window that's never shown.
