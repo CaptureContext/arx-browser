@@ -16,27 +16,70 @@ import _TestSupport
 @MainActor
 @Suite(.renderTurn, .dependencies, .serialized)
 internal struct PeekLoadingTests {
+	/// DEV-1533: only the Peek's first page blurs, from opening until the engine reports it
+	/// loaded. Navigating inside the Peek afterwards keeps the page on screen sharp.
 	@Test
-	internal func aPeekIsLoadingUntilItsPageHasLoadedOrFailed() async throws {
+	internal func onlyThePeeksFirstLoadBlurs() async throws {
+		let store = Self.store(isTemporary: true)
+		#expect(store.isLoadingPage, "a new page the engine hasn't reported yet")
+
+		Self.report(store, url: store.tab.restoration.url, isLoading: true)
+		#expect(store.isLoadingPage)
+		#expect(store.firstLoad == .loading)
+
+		Self.report(store, url: store.tab.restoration.url, isLoading: false)
+		#expect(!store.isLoadingPage)
+		#expect(store.firstLoad == .done)
+
+		// A link followed inside the Peek, and a reload.
+		let next = URL(string: "https://arx.example/changelog/0.6.0")!
+		Self.report(store, url: next, isLoading: true)
+		#expect(!store.isLoadingPage, "a later load in the same Peek doesn't blur")
+		Self.report(store, url: next, isLoading: false)
+		Self.report(store, url: next, isLoading: true)
+		#expect(!store.isLoadingPage)
+	}
+
+	@Test
+	internal func aFailedFirstLoadEndsTheBlurForGood() async throws {
+		let store = Self.store(isTemporary: true)
+		Self.report(store, url: store.tab.restoration.url, isLoading: true)
+		#expect(store.isLoadingPage)
+
+		store.send(.viewer(.event(.failed(store.tab.id, store.viewer.generation, "The page didn't load."))))
+		#expect(!store.isLoadingPage, "a failed page isn't loading")
+		#expect(store.firstLoad == .done)
+
+		store.send(.viewer(.ui(.dismissFailure)))
+		Self.report(store, url: store.tab.restoration.url, isLoading: true)
+		#expect(!store.isLoadingPage, "trying again isn't the first load")
+	}
+
+	@Test
+	internal func aPeekOfALoadedTabNeverBlurs() async throws {
+		let store = Self.store(isTemporary: false)
+		#expect(!store.isLoadingPage)
+
+		Self.report(store, url: store.tab.restoration.url, isLoading: true)
+		#expect(!store.isLoadingPage, "the tab's page is on screen as it loads again")
+	}
+
+	@Test
+	internal func aStaleReportDoesntEndTheFirstLoad() async throws {
+		let store = Self.store(isTemporary: true)
+		store.send(.viewer(.event(.navigation(store.tab.id, store.viewer.generation - 1, .init(url: store.tab.restoration.url)))))
+		#expect(store.firstLoad == .pending)
+		#expect(store.isLoadingPage)
+	}
+
+	@Test
+	internal func aPeekOnItsWayOutIsntLoading() async throws {
 		var peek = Self.peek(isTemporary: true)
-		#expect(peek.isLoadingPage, "a new page the engine hasn't reported yet")
-
-		peek.viewer.navigation = .init(url: peek.tab.restoration.url, isLoading: true)
 		#expect(peek.isLoadingPage)
-
-		peek.viewer.navigation.isLoading = false
-		#expect(!peek.isLoadingPage)
-
-		peek.viewer.navigation.isLoading = true
-		peek.viewer.failure = "The page didn't load."
-		#expect(!peek.isLoadingPage, "a failed page isn't loading")
-
-		peek.viewer.failure = nil
 		peek.phase = .releasing
-		#expect(!peek.isLoadingPage, "a Peek on its way out isn't loading")
-
-		// A tab shown in a Peek has its page already.
-		#expect(!Self.peek(isTemporary: false).isLoadingPage)
+		#expect(!peek.isLoadingPage)
+		peek.phase = .dismissing
+		#expect(!peek.isLoadingPage)
 	}
 
 	/// Max's values (12 Dec 2026): the page behind at 0.975 and 10 points whether or not the
@@ -52,16 +95,40 @@ internal struct PeekLoadingTests {
 	/// has loaded.
 	@Test(arguments: [true, false])
 	internal func theCardsPageBlursOnlyWhileItLoads(isLoading: Bool) async throws {
-		var state = Self.peek(isTemporary: true)
-		if !isLoading {
-			state.viewer.tab = state.tab
-			state.viewer.navigation.url = state.tab.restoration.url
-			state.viewer.navigation.isLoading = false
+		try await Self.expectPageBlur(isLoading ? [BrowserMetrics.Peek.loadingContentBlurRadius] : []) { state in
+			if !isLoading {
+				state.viewer.navigation.url = state.tab.restoration.url
+				state.viewer.navigation.isLoading = false
+				state.firstLoad = .done
+			}
+			#expect(state.isLoadingPage == isLoading)
 		}
-		#expect(state.isLoadingPage == isLoading)
+	}
+
+	/// DEV-1533: the card's engine page blurs as the card closes, whether or not its first load
+	/// has finished, and a later load doesn't blur it.
+	@Test
+	internal func theCardsPageBlursAsItClosesAndNotOnALaterLoad() async throws {
+		try await Self.expectPageBlur([BrowserMetrics.Peek.dismissalBlurRadius]) { state in
+			state.phase = .dismissing
+			state.isDismissed = true
+		}
+		try await Self.expectPageBlur([]) { state in
+			state.firstLoad = .done
+			state.viewer.navigation = .init(url: URL(string: "https://arx.example/next")!, isLoading: true)
+		}
+	}
+
+	private static func expectPageBlur(
+		_ expected: [CGFloat],
+		sourceLocation: SourceLocation = #_sourceLocation,
+		_ prepare: (inout PeekFeature.State) -> Void
+	) async throws {
+		var state = Self.peek(isTemporary: true)
+		state.viewer.tab = state.tab
+		prepare(&state)
 		var host: NSView?
 		let client = BrowserSurfaceClient(attach: { _, view in host = view }, detach: { _ in })
-		state.viewer.tab = state.tab
 		let store = Store(initialState: state) { PeekFeature() }
 		let content = NSHostingView(rootView: PeekView(store: store, surface: client).frame(width: 600, height: 400))
 		let window = NSWindow(
@@ -76,8 +143,7 @@ internal struct PeekLoadingTests {
 			window.contentView = nil
 			window.close()
 		}
-		let expected: [CGFloat] = isLoading ? [BrowserMetrics.Peek.loadingContentBlurRadius] : []
-		try await pollUntil("the card's page blur", within: .seconds(5)) {
+		try await pollUntil("the card's page blur at \(expected)", within: .seconds(5), sourceLocation: sourceLocation) {
 			content.layoutSubtreeIfNeeded()
 			return host.map(Self.blurRadii) == expected
 		}
@@ -161,6 +227,20 @@ internal struct PeekLoadingTests {
 		let step = BrowserMetrics.Peek.Control.size + BrowserMetrics.Peek.Control.spacing
 		expectNoDifference(BrowserMetrics.Peek.Control.topInset, step / 2)
 		expectNoDifference(BrowserMetrics.Peek.Control.topInset, 23)
+	}
+
+	private static func store(isTemporary: Bool) -> StoreOf<PeekFeature> {
+		var state = Self.peek(isTemporary: isTemporary)
+		state.viewer = .init(tab: state.tab, generation: 3)
+		return Store(initialState: state) { PeekFeature() }
+	}
+
+	private static func report(_ store: StoreOf<PeekFeature>, url: URL, isLoading: Bool) {
+		store.send(.viewer(.event(.navigation(
+			store.tab.id,
+			store.viewer.generation,
+			.init(url: url, title: "Changelog", isLoading: isLoading)
+		))))
 	}
 
 	/// The radius of every Gaussian blur on the page host's layer.

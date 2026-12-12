@@ -81,6 +81,47 @@ internal struct PeekDismissalTests {
 		await store.finish()
 	}
 
+	/// DEV-1533: closing the tab a Peek is over closes the card where it is, blurring with its page,
+	/// and the window's later actions don't cut it short; its tab is freed once it has gone.
+	@Test
+	internal func closingItsTabClosesTheCardWithItsBlur() async throws {
+		let fixture = try await Self.openPeek(clicked: true)
+		let store = fixture.store
+		let peek = fixture.peek
+		let tabID = try #require(peek.source.tabID)
+		// The closed tab's own page closes too; only the Peek's is followed here.
+		let peekFreed: () -> [Freed] = {
+			fixture.freed.value.filter { $0 == .surface(peek.tab.id) || $0 == .engine(peek.tab.id) }
+		}
+		guard case .unpinned = store.state.workspace.location(of: tabID) else {
+			Issue.record("The fixture's tab is an open tab")
+			return
+		}
+
+		// The tab row's close button.
+		await store.send(.main(.sidebar(.ui(.sidebar(.close(.tab(tabID.rawValue)))))))
+		await store.skipReceivedActions(strict: false)
+		#expect(!store.state.workspace.tabs.ids.contains(tabID))
+		let closing = try #require(store.state.peeks[id: peek.id])
+		expectNoDifference(closing.phase, .dismissing)
+		#expect(closing.isDismissed)
+		expectNoDifference(peekFreed(), [])
+
+		// The window goes on, as after any tab closes; the card keeps closing.
+		await store.send(.main(.synchronize))
+		await store.skipReceivedActions(strict: false)
+		expectNoDifference(store.state.peeks[id: peek.id]?.phase, .dismissing)
+		expectNoDifference(peekFreed(), [])
+
+		await fixture.clock.advance(by: BrowserPeekMotion.dismissalHold)
+		await store.receive(\.peekPresentation.finishDismissal)
+		await store.receive(\.peekPresentation.event.peekReleased)
+		await store.skipReceivedActions(strict: false)
+		expectNoDifference(peekFreed(), [.surface(peek.tab.id), .engine(peek.tab.id)])
+		#expect(store.state.peeks.isEmpty)
+		await store.finish()
+	}
+
 	/// Another Peek opened while one closes: the closing one's tab is freed now, and the new one
 	/// opens after it, with no wait for the card.
 	@Test
@@ -211,6 +252,7 @@ internal struct PeekDismissalTests {
 			)
 			$0.uuid = .incrementing
 			$0.continuousClock = clock
+			$0.date.now = Date(timeIntervalSince1970: 1_800_000_000)
 			$0.browserEngine.open = { _ in }
 			$0.browserEngine.close = { id in freed.withValue { $0.append(.engine(id)) } }
 			$0.browserEngine.permitsClosing = { _ in true }

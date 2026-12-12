@@ -697,10 +697,12 @@ internal struct PeekPresentation {
 		for (peek, found) in standings {
 			var standing = found
 
-			// A card closing over a tab that's gone, or out of sight, goes at once: it isn't
-			// parked or kept, and its tab is freed now (DEV-1509).
+			// A card closing over a tab that's out of sight, or over a pane or window that's going,
+			// goes at once: it isn't parked or kept, and its tab is freed now (DEV-1509). One whose
+			// tab was closed under it keeps closing where it is, blurring with its page (DEV-1533).
 			if peek.phase == .dismissing {
 				if case .front = standing { continue }
+				if state.keepsClosing(peek, standing: standing, closedPane: closedPane) { continue }
 				effects.append(.send(.peekPresentation(.finishDismissal(peek.id))))
 				continue
 			}
@@ -861,7 +863,15 @@ extension AppFeature.State {
 	internal func parks(_ peek: PeekFeature.State) -> Bool {
 		guard peek.phase == .idle else { return false }
 
-		let isInItsSpace = peekHost(peek.source.windowID)?.sidebar.spaceID == peek.source.spaceID
+		// Its tab closing in its window isn't out of sight: the Peek stays up and closes where it
+		// is once the tab has gone, blurring with its page (DEV-1533).
+		let host = peekHost(peek.source.windowID)
+		if let tabID = peek.source.tabID, let host, !peek.isHidden {
+			let isClosing = host.pendingTabCloses.contains(tabID) || host.sidebar.organization.tabs[id: tabID] == nil
+			if isClosing, host.sidebar.spaceID == peek.source.spaceID { return false }
+		}
+
+		let isInItsSpace = host?.sidebar.spaceID == peek.source.spaceID
 		return !(peek.orphanCloseRequested && !peek.isHidden && isInItsSpace)
 	}
 
@@ -873,6 +883,27 @@ extension AppFeature.State {
 		&& !peek.isHidden
 		&& !closingPeekHosts.contains(peek.source.windowID)
 		&& !(peekHost(peek.source.windowID)?.isClosing ?? false)
+	}
+
+	/// Whether a closing card whose tab was closed under it finishes closing where it is (DEV-1533):
+	/// a temporary Peek, whose own page is still there, over a window and pane that stay.
+	internal func keepsClosing(
+		_ peek: PeekFeature.State,
+		standing: PeekStanding,
+		closedPane: (windowID: UUID, paneID: UUID)?
+	) -> Bool {
+		guard
+			case .orphan = standing,
+			peek.isTemporary,
+			!peek.isHidden,
+			!closingPeekHosts.contains(peek.source.windowID),
+			let host = peekHost(peek.source.windowID),
+			!host.isClosing,
+			host.sidebar.spaceID == peek.source.spaceID,
+			!(closedPane?.windowID == peek.source.windowID && closedPane?.paneID == peek.source.paneID)
+		else { return false }
+
+		return host.viewer.panes.contains { $0.id == peek.source.paneID }
 	}
 
 	/// Whether the Peek is in front of its window, parked or over (DEV-1426).
