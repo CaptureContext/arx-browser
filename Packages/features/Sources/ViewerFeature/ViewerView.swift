@@ -236,6 +236,10 @@ public struct ViewerView: View {
 
 		// Which header a page here has, for a Peek opened as a tab with a pinch (29 Nov 2026).
 		.browserPeekPaneHeaders(pane.id, headers)
+
+		// A space transition moves each pane's page as a card of its own: a pane leaves no place
+		// behind it (DEV-1537).
+		.environment(\.browserPageKeepsPlaceWhileMoving, !store.isSplit)
 	}
 
 	private func paneHeader(_ pane: StoreOf<ViewerPaneFeature>) -> some View {

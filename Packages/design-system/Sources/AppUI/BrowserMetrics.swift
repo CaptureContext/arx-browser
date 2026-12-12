@@ -1171,6 +1171,9 @@ private struct BrowserPageCard: ViewModifier {
 						.shownOnlyWhilePageAreaMoves()
 				}
 				.clipShape(shape)
+
+				// A Split View pane leaves no place behind (DEV-1537).
+				.pagePlaceWhilePageAreaMoves()
 				.allowsHitTesting(false)
 			}
 
