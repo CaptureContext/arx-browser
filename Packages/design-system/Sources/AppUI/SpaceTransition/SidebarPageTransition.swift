@@ -473,3 +473,20 @@ extension EnvironmentValues {
 	@Entry
 	public var browserPageKeepsPlaceWhileMoving: Bool = true
 }
+
+/// Whether a page leaves its place behind while the page area moves between spaces: the
+/// see-through ground and hairline the card coming in lies over (DEV-1433, `browserPageKeepsPlaceWhileMoving`).
+///
+/// A Split View's panes leave none (DEV-1537). A page alone does, as Max asked on 3 Dec 2026.
+/// Whether it should stop too is his open choice (DEV-1529): it's `singlePageKeepsPlace`, read by
+/// the page card and by the transition alike.
+public enum SpaceTransitionPlace {
+	/// Whether a page alone in its page area leaves its place behind as it moves.
+	public static let singlePageKeepsPlace: Bool = true
+
+	/// Whether the page area's pages leave their place behind: a Split View's never do.
+	public static func keepsPlace(isSplit: Bool) -> Bool {
+		!isSplit && singlePageKeepsPlace
+	}
+}
+

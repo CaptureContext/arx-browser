@@ -22,6 +22,18 @@ import _ComposableArchitecture
 @MainActor
 internal final class MainPageStaging {
 	internal let controller: BrowserSurfaceStageController
+
+	/// One stage per pane of a Split View coming in (DEV-1529), laid out by `splitStage`.
+	internal let paneControllers: [BrowserSurfaceStageController]
+
+	/// Where the panes' stages are, over the page card.
+	internal weak var splitStage: MainSplitStageView? {
+		didSet { splitStage?.split = incomingSplit }
+	}
+
+	/// The Split View whose panes are staged now, if any.
+	internal private(set) var incomingSplit: MainIncomingSplit?
+
 	private let store: StoreOf<MainFeature>
 
 	/// The sidebar tab under the pointer. Nothing is staged for it until it's pressed.
@@ -46,6 +58,10 @@ internal final class MainPageStaging {
 	) {
 		self.store = store
 		self.controller = .init(client: surface, waitsForFrame: waitsForFrame)
+		self.paneControllers = (0..<MainIncomingSplit.maximumPanes).map { _ in
+			.init(client: surface, waitsForFrame: waitsForFrame)
+		}
+		self.incomingSplit = nil
 		self.hoveredTabID = nil
 		self.pressedTabID = nil
 		self.pressMonitor = nil
@@ -123,8 +139,9 @@ internal final class MainPageStaging {
 		let shown = store.viewer.item.tab?.id
 		// What the space shows once selected from this one: a Favorite selected here stays, so
 		// its own page is already shown and nothing is staged (3 Dec 2026).
+		let organization = store.sidebar.organization
 		var revealed = revealedSpaceID.flatMap {
-			store.sidebar.organization.selectedTab(switchingFrom: store.sidebar.spaceID, to: $0)
+			organization.selectedTab(switchingFrom: store.sidebar.spaceID, to: $0)
 		}
 
 		// The page card has taken the landed page, so the landing is over.
@@ -133,17 +150,53 @@ internal final class MainPageStaging {
 			isLanding = false
 			revealed = nil
 		}
+		let revealedSplit: SplitGroup? = revealedSpaceID.flatMap { organization.splitShown(selecting: revealed, in: $0) }
 		let staged = Self.stagedTab(
 			isSplit: store.viewer.isSplit,
 			revealed: revealed,
-			revealedShowsSplit: revealedSpaceID.map {
-				store.sidebar.organization.splitShown(selecting: revealed, in: $0) != nil
-			} ?? false,
+			revealedShowsSplit: revealedSplit != nil,
 			isLanding: isLanding,
 			pressed: pressedTabID,
 			shown: shown
 		)
+		let split: MainIncomingSplit? = Self.stagedSplit(
+			revealedSplit,
+			revealed: revealed,
+			shown: shown,
+			headers: .init(showsDeveloperHeaders: store.showsDeveloperHeader, isSplit: true),
+			url: { organization.tabs[id: $0]?.restoration.url }
+		)
+
+		// The one-page stage lets go first, so a page it held is free for a pane's stage.
 		controller.stage(staged.id, isPresented: staged.isPresented)
+		stagePanes(split)
+	}
+
+	/// Each pane of the Split View coming in on a stage of its own, at its pane's page, before its
+	/// page is staged there, so it comes into the window at the size its host gives it.
+	private func stagePanes(_ split: MainIncomingSplit?) {
+		incomingSplit = split
+		if let splitStage {
+			splitStage.split = split
+			splitStage.layoutSubtreeIfNeeded()
+		}
+		for (index, pane) in paneControllers.enumerated() {
+			pane.stage(split?.tabIDs[safe: index], isPresented: false)
+		}
+	}
+
+	/// The Split View a landing or a swipe is bringing in, whose panes' pages are staged: not
+	/// once the window shows it, nor while it shows the one-page stage's tab alone (DEV-1529).
+	internal static func stagedSplit(
+		_ group: SplitGroup?,
+		revealed: BrowserCore.Tab.ID?,
+		shown: BrowserCore.Tab.ID?,
+		headers: BrowserPeekPaneHeaders = .init(showsDeveloperHeaders: false, isSplit: true),
+		url: (BrowserCore.Tab.ID) -> URL? = { _ in nil }
+	) -> MainIncomingSplit? {
+		guard let group, let revealed, revealed != shown, group.tabIDs.contains(revealed) else { return nil }
+		if let shown, group.tabIDs.contains(shown) { return nil }
+		return .init(group: group, headers: headers, url: url)
 	}
 
 	/// The page to keep drawing on the stage, and whether the stage shows it over the page card.
@@ -152,8 +205,8 @@ internal final class MainPageStaging {
 	/// is: the page it stages leaves the stage a moment after the hover ends, so showing the
 	/// stage then would show that page over the card (DEV-787). Nor is a landing space's page
 	/// that's one pane of the Split View the space shows (`revealedShowsSplit`): over the card, alone,
-	/// it showed as one tab until the split took its place (DEV-1537). It's still staged, so it
-	/// draws ahead of the hand-off.
+	/// it showed as one tab until the split took its place (DEV-1537). Its panes are staged on
+	/// stages of their own instead (`stagedSplit`, DEV-1529), so it isn't staged here.
 	internal static func stagedTab(
 		isSplit: Bool,
 		revealed: BrowserCore.Tab.ID?,
@@ -163,13 +216,19 @@ internal final class MainPageStaging {
 		shown: BrowserCore.Tab.ID?
 	) -> (id: BrowserCore.Tab.ID?, isPresented: Bool) {
 		guard !isSplit else { return (nil, false) }
-		if let revealed, revealed != shown {
+		if let revealed, revealed != shown, !revealedShowsSplit {
 			// Held until the page card has taken it.
-			if isLanding, !revealedShowsSplit { return (revealed, true) }
+			if isLanding { return (revealed, true) }
 			return (revealed, false)
 		}
 		guard let pressed, pressed != shown else { return (nil, false) }
 		return (pressed, false)
+	}
+}
+
+extension Array {
+	fileprivate subscript(safe index: Int) -> Element? {
+		indices.contains(index) ? self[index] : nil
 	}
 }
 

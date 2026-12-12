@@ -239,7 +239,7 @@ public struct ViewerView: View {
 
 		// A space transition moves each pane's page as a card of its own: a pane leaves no place
 		// behind it (DEV-1537).
-		.environment(\.browserPageKeepsPlaceWhileMoving, !store.isSplit)
+		.environment(\.browserPageKeepsPlaceWhileMoving, SpaceTransitionPlace.keepsPlace(isSplit: store.isSplit))
 	}
 
 	private func paneHeader(_ pane: StoreOf<ViewerPaneFeature>) -> some View {

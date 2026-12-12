@@ -164,7 +164,8 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 		self._spaceTransition = .init(initialValue: .init(
 			store: store,
 			surface: surface,
-			stage: pageStaging.controller
+			stage: pageStaging.controller,
+			paneStages: pageStaging.paneControllers
 		))
 	}
 
@@ -447,6 +448,13 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 						.modifier(MainSiteMenuEnvironment(store: store))
 						.overlay {
 							MainPageStage(staging: pageStaging)
+						}
+
+						// Each pane's page of a Split View coming in between spaces (DEV-1529).
+						.overlay {
+							MainSplitStage(staging: pageStaging)
+								.accessibilityHidden(true)
+								.allowsHitTesting(false)
 						}
 
 						// The page area moving with the sidebar between spaces, over the page (DEV-1433).

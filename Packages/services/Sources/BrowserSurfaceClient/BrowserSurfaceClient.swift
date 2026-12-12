@@ -489,6 +489,16 @@ public final class BrowserSurfaceStageController {
 		present()
 	}
 
+	/// A stage view this controller drives, for a container that lays its stages out in AppKit,
+	/// as the panes of a Split View coming in between spaces are (DEV-1529): placing them from
+	/// SwiftUI would render it again on the frame a swipe starts.
+	public func makeView() -> NSView {
+		let view = StageView()
+		view.onWindowChanged = { [weak self] in self?.apply() }
+		self.view = view
+		return view
+	}
+
 	fileprivate func apply() {
 		guard let view, view.window != nil else { return }
 		view.isShownForTransition = isShownForTransition
@@ -548,10 +558,7 @@ public struct BrowserSurfaceStage: NSViewRepresentable {
 	}
 
 	public func makeNSView(context: Context) -> NSView {
-		let view = StageView()
-		view.onWindowChanged = { [weak controller] in controller?.apply() }
-		controller.view = view
-		return view
+		controller.makeView()
 	}
 
 	public func updateNSView(
