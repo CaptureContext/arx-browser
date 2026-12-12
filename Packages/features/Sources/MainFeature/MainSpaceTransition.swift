@@ -62,6 +62,10 @@ internal final class MainSpaceTransition {
 	@ObservationIgnored
 	private let stage: BrowserSurfaceStageController
 
+	/// The stages of a Split View's panes coming in, in the group's order (DEV-1529).
+	@ObservationIgnored
+	private let paneStages: [BrowserSurfaceStageController]
+
 	/// The transition being drawn, between these two spaces.
 	@ObservationIgnored
 	private var spaces: (from: UUID, to: UUID)?
@@ -93,10 +97,19 @@ internal final class MainSpaceTransition {
 	/// How long the window may take to select the space after landing.
 	private static let longestHandOff: Duration = .seconds(1)
 
+	/// Takes pictures of the pages, from the app (DEV-1529).
+	@ObservationIgnored
+	internal var pagePictures: BrowserPagePictures?
+
+	/// The panes of the spaces this window's transitions left, pictured (DEV-1529).
+	@ObservationIgnored
+	internal private(set) var panePictures: MainPanePictureCache = .init()
+
 	internal init(
 		store: StoreOf<MainFeature>,
 		surface: BrowserSurfaceClient,
-		stage: BrowserSurfaceStageController
+		stage: BrowserSurfaceStageController,
+		paneStages: [BrowserSurfaceStageController] = []
 	) {
 		self.pageTransition = .init()
 		self.isActive = false
@@ -104,6 +117,7 @@ internal final class MainSpaceTransition {
 		self.store = store
 		self.surface = surface
 		self.stage = stage
+		self.paneStages = paneStages
 		self.isSkipping = false
 		self.hasIncomingPage = false
 		self.hasLanded = false
@@ -161,7 +175,8 @@ internal final class MainSpaceTransition {
 				self.spaces = (from, to)
 				hasIncomingPage = false
 				stage.isShownForTransition = false
-				view.retarget(incomingContent: content(of: to), incomingAppearance: appearance(of: to))
+				for pane in paneStages { pane.isShownForTransition = false }
+				view.retarget(incomingContent: content(of: to), incomingAppearance: appearance(of: to), incomingPictures: incomingPictures(for: to))
 				pageAreaMotion?.arrival = arrival(at: to)
 				takeIncoming()
 				watchIncoming()
@@ -188,6 +203,10 @@ internal final class MainSpaceTransition {
 		hasIncomingPage = false
 		stage.isShownForTransition = false
 		stage.isHeldForTransition = true
+		for pane in paneStages {
+			pane.isShownForTransition = false
+			pane.isHeldForTransition = true
+		}
 		signpost = InteractionSignposts.spaceTransitionBegan(style.rawValue)
 		view.begin(
 			stage: stage.stageView,
@@ -202,37 +221,96 @@ internal final class MainSpaceTransition {
 
 			// Still moving from a transition that hadn't handed off, the card's parts are hidden
 			// already, and no update comes to say so.
-			isRevealed: pageAreaMotion.map(\.isMoving) ?? isActive
+			isRevealed: pageAreaMotion.map(\.isMoving) ?? isActive,
+			paneOrder: store.viewer.panes.compactMap(\.item.tab?.id),
+			headerHeights: headerHeights(),
+			incomingPictures: incomingPictures(for: to)
 		)
-		view.onFrame = { [weak self] outgoing, incoming in
-			self?.pageAreaMotion?.outgoing = outgoing
-			self?.pageAreaMotion?.incoming = incoming
-			#if DEBUG
-			MainSpaceTransitionProbe.update { $0.followedFrames += 1 }
-			#endif
-		}
+		keepPictures(view.outgoingPictures, of: from)
 		#if DEBUG
 		MainSpaceTransitionProbe.began(style: style, from: from, to: to, cardSize: view.cardFrame.size, pages: view.outgoingFrames)
+		MainSpaceTransitionProbe.update { $0.outgoingLayers = view.outgoingLayerCount }
 		#endif
 		if let pageAreaMotion {
-			pageAreaMotion.centre = view.cardCentreFromTop
-			pageAreaMotion.clip = view.boundsFromTop
 			pageAreaMotion.cardFrame = view.cardFromTop
-			pageAreaMotion.outgoing = .resting
-			pageAreaMotion.incoming = view.incomingPlace
 			pageAreaMotion.arrival = arrival(at: to)
 			if !pageAreaMotion.isMoving { pageAreaMotion.isMoving = true }
 		}
 		takeIncoming()
+		takeIncomingLayers()
 		if !isActive { isActive = true }
 		watchIncoming()
 		return true
 	}
 
+	/// How tall the header over each pane's page is now: the developer header over a local page,
+	/// else a Split View pane's row, else none.
+	private func headerHeights() -> [BrowserCore.Tab.ID: CGFloat] {
+		let headers = BrowserPeekPaneHeaders(showsDeveloperHeaders: store.showsDeveloperHeader, isSplit: store.viewer.isSplit)
+		var heights: [BrowserCore.Tab.ID: CGFloat] = [:]
+		for pane in store.viewer.panes {
+			guard let tab = pane.item.tab?.id else { continue }
+			heights[tab] = headers.height(over: pane.item.navigation.url)
+		}
+		return heights
+	}
+
+	/// Keeps the panes of `space`, pictured as the transition set out, for coming back to it, and
+	/// has the engine picture each page for them (DEV-1529).
+	private func keepPictures(
+		_ pictures: [MainPanePicture],
+		of space: UUID
+	) {
+		panePictures.keep(pictures, for: space)
+		guard let pagePictures, !pictures.isEmpty else { return }
+		let scale: CGFloat = view?.window?.backingScaleFactor ?? 2
+		for picture in pictures {
+			let width = Int((picture.frame.width * scale).rounded())
+			let tab = picture.tabID
+			Task { @MainActor [weak self] in
+				let image = await pagePictures.picture(tab.rawValue, width)
+				self?.panePictures.setPage(image, of: tab, in: space)
+			}
+		}
+	}
+
+	/// The pictures of the panes `space` shows as it comes in, from when it was last left: only
+	/// for the same tabs in the same panes (DEV-1529).
+	private func incomingPictures(for space: UUID) -> [MainPanePicture] {
+		let tab = selectedTab(of: space)
+		let tabs: [BrowserCore.Tab.ID]
+		if let split = store.sidebar.organization.splitShown(selecting: tab, in: .init(rawValue: space)) {
+			tabs = Array(split.tabIDs.prefix(MainIncomingSplit.maximumPanes))
+		} else {
+			tabs = tab.map { [$0] } ?? []
+		}
+		return MainPanePicture.matching(panePictures[space], tabs: tabs)
+	}
+
 	/// The space coming in and the tab it shows, which the Peek parked over that tab comes in with
 	/// (DEV-1517).
 	private func arrival(at space: UUID) -> BrowserPageAreaArrival {
-		.init(spaceID: space, tabID: selectedTab(of: space)?.rawValue)
+		let tab = selectedTab(of: space)
+		let split = store.sidebar.organization.splitShown(selecting: tab, in: .init(rawValue: space))
+		return Self.arrival(at: space, tab: tab, split: split, card: view?.cardFromTop)
+	}
+
+	/// The space coming in, the tab it shows and, for a Split View, each pane's tab over its pane's
+	/// card in `card`, the page card from the window content's top-left (DEV-1529): a Peek parked
+	/// over any of them comes in over its own pane.
+	internal static func arrival(
+		at space: UUID,
+		tab: BrowserCore.Tab.ID?,
+		split: SplitGroup?,
+		card: CGRect?
+	) -> BrowserPageAreaArrival {
+		guard let split, let card else { return .init(spaceID: space, tabID: tab?.rawValue) }
+		let tabs = Array(split.tabIDs.prefix(MainIncomingSplit.maximumPanes))
+		let cards = MainSpaceTransitionCardContent.SplitCards(orientation: split.orientation, fractions: Array(split.fractions.prefix(tabs.count)))
+		let panes = zip(tabs, cards.frames(in: card.size)).map { tab, frame in
+			BrowserPageAreaArrival.Pane(tabID: tab.rawValue, frame: frame.offsetBy(dx: card.minX, dy: card.minY))
+		}
+		return .init(spaceID: space, tabID: tab?.rawValue, panes: panes)
 	}
 
 	/// What the page area of the space coming in shows until its page moves in: its empty page
@@ -293,19 +371,18 @@ internal final class MainSpaceTransition {
 	}
 
 	/// The stage's page, once it's the selected tab of the space coming in and has drawn: it moves
-	/// in from where the transition stands.
+	/// in from where the transition stands. A Split View coming in moves in pane by pane, each
+	/// from its own stage (DEV-1529).
 	private func takeIncoming() {
+		guard !hasIncomingPage, !hasLanded, let view else { return }
+		if case let .split(cards) = view.incomingContent {
+			takeIncomingPanes(count: cards.fractions.count, in: view)
+			return
+		}
 		guard
-			!hasIncomingPage,
-			!hasLanded,
-			let view,
 			let stageView = stage.stageView,
 			let stagedTabID = stage.stagedTabID,
 			incomingTab() == stagedTabID,
-
-			// A Split View coming in is its panes, and the stage holds one page: moved in alone,
-			// it showed one pane the size of the card, which snapped to the split at the hand-off
-			// (DEV-1537). Its panes' cards stand in until then.
 			view.movesIncomingPage,
 
 			// The engine may have declined to stage the page: only a page on the stage moves in,
@@ -324,16 +401,87 @@ internal final class MainSpaceTransition {
 		#endif
 	}
 
+	/// Each pane of the Split View coming in whose page is on its stage and has drawn joins the
+	/// page area coming in; until every pane has, the watch goes on.
+	private func takeIncomingPanes(
+		count: Int,
+		in view: MainSpaceTransitionView
+	) {
+		let expected: [BrowserCore.Tab.ID] = incomingSplitTabs()
+		for (index, pane) in paneStages.prefix(count).enumerated() {
+			guard
+				let stageView = pane.stageView,
+				let tabID = pane.stagedTabID,
+				expected[safe: index] == tabID,
+				!view.movesIncoming(stage: stageView),
+				!stageView.subviews.isEmpty,
+				surface.hasFrame(tabID)
+			else { continue }
+
+			view.takeIncomingPane(stage: stageView)
+			pane.isShownForTransition = true
+		}
+		guard view.incomingPageCount >= count else { return }
+		hasIncomingPage = true
+		InteractionSignposts.spaceTransitionIncomingDrawn()
+		#if DEBUG
+		MainSpaceTransitionProbe.update { $0.incomingDrawn = true }
+		#endif
+	}
+
+	/// The tabs of the Split View the space coming in shows, in its panes' order.
+	private func incomingSplitTabs() -> [BrowserCore.Tab.ID] {
+		guard let spaces else { return [] }
+		let tab = selectedTab(of: spaces.to)
+		return store.sidebar.organization.splitShown(selecting: tab, in: .init(rawValue: spaces.to)).map {
+			Array($0.tabIDs.prefix(MainIncomingSplit.maximumPanes))
+		} ?? []
+	}
+
 	private func watchIncoming() {
 		watch?.cancel()
 		watch = Task { @MainActor [weak self] in
 			while !Task.isCancelled {
 				try? await Task.sleep(for: BrowserPageFrames.pollInterval)
-				guard !Task.isCancelled, let self, self.spaces != nil, !self.hasIncomingPage, !self.hasLanded
-				else { return }
+				guard !Task.isCancelled, let self, self.spaces != nil, !self.hasLanded else { return }
 				self.takeIncoming()
+				self.takeIncomingLayers()
 			}
 		}
+	}
+
+	/// The layers of the space coming in that the window has drawn by now (DEV-1529): a Peek
+	/// parked over one of the tabs it shows, coming back with it, in its tab content coming in
+	/// (`MainIncomingTabContent`).
+	private func takeIncomingLayers() {
+		guard let view, let contentView = view.window?.contentView, let spaces else { return }
+		let tab = selectedTab(of: spaces.to)
+		let split = incomingSplitTabs()
+		let tabs: Set<BrowserCore.Tab.ID> = split.isEmpty ? Set([tab].compactMap { $0 }) : Set(split)
+		for host in BrowserLayerHostView.views(under: contentView) where host.isArriving {
+			guard let tabID = host.tabID, tabs.contains(tabID), hasDrawnPages(in: host) else { continue }
+			view.takeIncomingLayer(host)
+		}
+	}
+
+	/// Whether every page in a layer coming in, a Peek's, is in its host and has drawn, so it moves
+	/// in with its page rather than as its buttons over nothing (12 Dec 2026, Max's recording
+	/// rec-1933, f47-f52). A layer with no page in it yet waits for one.
+	private func hasDrawnPages(in host: NSView) -> Bool {
+		let pages = BrowserSurfacePages.pages(under: host, in: host, includesTransparent: true)
+		return !pages.isEmpty && pages.allSatisfy { page in
+			surface.hasFrame(page.tabID) && page.view?.subviews.isEmpty == false
+		}
+	}
+
+	/// The pages of the Peeks the window shows in its panes' tab content, which hand off with the
+	/// panes' own (12 Dec 2026, Max: a Peek's page came back gray after a transition).
+	private func shownLayerPages() -> [BrowserCore.Tab.ID] {
+		guard let contentView = view?.window?.contentView else { return [] }
+		return BrowserLayerHostView.views(under: contentView)
+			.filter { !$0.isArriving }
+			.flatMap { BrowserSurfacePages.pages(under: $0, in: $0) }
+			.map(\.tabID)
 	}
 
 	/// At rest on `space`: every page is where it belongs, the page coming in on the stage over the
@@ -346,10 +494,10 @@ internal final class MainSpaceTransition {
 		MainSpaceTransitionProbe.update { $0.landedOn = space }
 		#endif
 		view?.land()
-		if pageAreaMotion?.incoming != .resting { pageAreaMotion?.incoming = .resting }
 
 		// At rest, a page that hasn't moved in shows in place as the stage presents it.
 		stage.isHeldForTransition = false
+		for pane in paneStages { pane.isHeldForTransition = false }
 		if store.sidebar.spaceID.rawValue == space {
 			handOver()
 			handOff()
@@ -368,14 +516,15 @@ internal final class MainSpaceTransition {
 
 	private func handOff() {
 		handOffWait?.cancel()
-		let tabID: BrowserCore.Tab.ID? = store.viewer.item.tab?.id
 		handOffWait = Task { @MainActor [weak self] in
 			let start: ContinuousClock.Instant = .now
 			while !Task.isCancelled, ContinuousClock.now - start < Self.longestHandOff {
 				guard let self else { return }
 
-				// A Split View's panes aren't one tab: they've had the landing to draw.
-				if let tabID, !self.surface.hasFrame(tabID) || !self.hostHolds(tabID) {
+				// Every pane's page, a Split View's taken from its pane's stage (DEV-1529), and every
+				// Peek's page over them, is drawn and in its host before the stages stop showing.
+				let tabIDs: [BrowserCore.Tab.ID] = self.store.viewer.panes.compactMap(\.item.tab?.id) + self.shownLayerPages()
+				if tabIDs.contains(where: { !self.surface.hasFrame($0) || !self.hostHolds($0) }) {
 					try? await Task.sleep(for: BrowserPageFrames.pollInterval)
 					continue
 				}
@@ -419,16 +568,16 @@ internal final class MainSpaceTransition {
 		hasIncomingPage = false
 		stage.isShownForTransition = false
 		stage.isHeldForTransition = false
+		for pane in paneStages {
+			pane.isShownForTransition = false
+			pane.isHeldForTransition = false
+		}
 		if let pageAreaMotion {
 			if pageAreaMotion.isMoving { pageAreaMotion.isMoving = false }
-			pageAreaMotion.outgoing = .resting
-			pageAreaMotion.incoming = .resting
-			if pageAreaMotion.clip != nil { pageAreaMotion.clip = nil }
 			if pageAreaMotion.cardFrame != nil { pageAreaMotion.cardFrame = nil }
 			if pageAreaMotion.arrival != nil { pageAreaMotion.arrival = nil }
 		}
 		if isActive { isActive = false }
-		view?.onFrame = nil
 		view?.end()
 	}
 }
@@ -481,7 +630,8 @@ internal enum MainSpaceTransitionCardContent: Equatable, Sendable {
 	case panes
 
 	/// A Split View coming in (DEV-1537): a blank card for each pane, laid out as the window lays
-	/// the group out. The stage holds one page, so the panes' pages show at the hand-off.
+	/// the group out. Each pane's page moves in over its card from a stage of its own once it has
+	/// drawn (DEV-1529).
 	case split(SplitCards)
 
 	/// What a tab shows in place of its page while another window holds it, such as Page PiP's
@@ -561,6 +711,12 @@ internal enum MainSpaceTransitionCardContent: Equatable, Sendable {
 	}
 }
 
+extension Array {
+	fileprivate subscript(safe index: Int) -> Element? {
+		indices.contains(index) ? self[index] : nil
+	}
+}
+
 extension BrowserOrganization {
 	/// The Split View group `space` shows once it selects `tab` (DEV-1537): the group holding the
 	/// tab, in that space, with every member there, as the window lays it out when the space is
@@ -588,12 +744,27 @@ internal final class MainSpaceTransitionView: NSView {
 	private let outgoing: MainSpaceTransitionCardView
 	private let incoming: MainSpaceTransitionCardView
 
-	/// The pages leaving, and the stage's page coming in once it has drawn.
+	/// The pages leaving, and the pages coming in once each has drawn: the stage's page, or each
+	/// pane's of a Split View coming in (DEV-1529).
 	private var outgoingPages: [MainPageMover] = []
-	private var incomingPage: MainPageMover?
+	private var incomingPages: [MainPageMover] = []
+
+	/// What else of the space leaving moves with its pages, in layers of its own: the Peeks in its
+	/// tabs' content (DEV-1529).
+	private var outgoingLayers: [MainPageMover] = []
+
+	/// Everything leaving that moves.
+	private var leaving: [MainPageMover] { outgoingPages + outgoingLayers }
+
+	/// What else of the space coming in moves in with its pages, in layers of its own: the Peeks
+	/// parked over its tabs, coming back with them (DEV-1529).
+	private var incomingLayers: [(host: BrowserLayerHostView, mover: MainPageMover)] = []
+
+	/// Everything coming in that moves.
+	private var arriving: [MainPageMover] { incomingPages + incomingLayers.map(\.mover) }
 
 	/// What the page area coming in shows of its own until its page moves in.
-	private var incomingContent: MainSpaceTransitionCardContent = .page
+	internal private(set) var incomingContent: MainSpaceTransitionCardContent = .page
 
 	/// Whether the page area leaving keeps its place, the see-through ground under the card coming
 	/// in: a Split View's panes leave none (DEV-1537), so a see-through card coming in draws the
@@ -605,6 +776,10 @@ internal final class MainSpaceTransitionView: NSView {
 
 	/// Where the page area coming in stands now, for a page that joins it mid-way.
 	private var incomingCard: SpaceTransitionCard = .resting
+
+	/// The panes leaving, pictured as the transition set out (DEV-1529): their headers travel as
+	/// these with their pages, and the space keeps them for coming back.
+	internal private(set) var outgoingPictures: [MainPanePicture] = []
 
 
 	/// The page card, in this view, from the stage that lies over it.
@@ -624,41 +799,17 @@ internal final class MainSpaceTransitionView: NSView {
 	private var intercepts: Bool = false
 	private var keyMonitor: Any?
 
-	/// Publishes the page areas' places on every frame of a landing, for the Peeks.
-	private var landing: (
-		link: CADisplayLink,
-		start: CFTimeInterval,
-		interval: TimeInterval,
-		outgoing: [SpaceTransitionCard],
-		incoming: [SpaceTransitionCard]
-	)?
-
 	/// The landing of the page area coming in, for a page that joins it mid-way.
 	private var incomingLanding: (start: CFTimeInterval, interval: TimeInterval, cards: [SpaceTransitionCard])?
 
 	/// The window's environment, which the cards' SwiftUI content draws with.
 	internal var environment: EnvironmentValues = .init()
 
-	/// Hears the places of the page area leaving and the one coming in, under the fingers and on
-	/// each frame of a landing: a Peek moves with each (DEV-1508, DEV-1517).
-	internal var onFrame: ((_ outgoing: SpaceTransitionCard, _ incoming: SpaceTransitionCard) -> Void)?
-
 	/// Where the page area coming in stands now.
 	internal var incomingPlace: SpaceTransitionCard { incomingCard }
 
 	/// The page card, where the page areas rest.
 	internal var cardFrame: CGRect { cardRect }
-
-	/// The page card's centre, from the window content's top-left.
-	internal var cardCentreFromTop: CGPoint {
-		guard let contentView = window?.contentView else { return .zero }
-		let centre = contentView.convert(CGPoint(x: cardRect.midX, y: cardRect.midY), from: self)
-		return .init(x: centre.x, y: contentView.isFlipped ? centre.y : contentView.bounds.height - centre.y)
-	}
-
-	/// Where the pages are drawn while they move, from the window content's top-left: this view's
-	/// bounds, the page card and its margin, outside which the sidebar covers them (DEV-1508).
-	internal var boundsFromTop: CGRect? { fromTop(bounds) }
 
 	/// The page card, from the window content's top-left: where the page coming in rests
 	/// (DEV-1517).
@@ -681,7 +832,15 @@ internal final class MainSpaceTransitionView: NSView {
 	}
 
 	/// Whether the stage's page is moving in.
-	internal var hasIncomingPage: Bool { incomingPage != nil }
+	internal var hasIncomingPage: Bool { !incomingPages.isEmpty }
+
+	/// How many pages are moving in: one, or each pane of a Split View that has joined (DEV-1529).
+	internal var incomingPageCount: Int { incomingPages.count }
+
+	/// Whether `stage`'s page is moving in.
+	internal func movesIncoming(stage: NSView) -> Bool {
+		incomingPages.contains { $0.movingView === stage }
+	}
 
 	/// Whether the stage's page may move in as the page area coming in: not as a Split View's
 	/// (DEV-1537).
@@ -698,7 +857,7 @@ internal final class MainSpaceTransitionView: NSView {
 
 	/// The views of the pages moving now.
 	private var movingViews: [NSView] {
-		(outgoingPages + [incomingPage].compactMap { $0 }).compactMap(\.movingView)
+		(leaving + arriving).compactMap(\.movingView)
 	}
 
 	internal init() {
@@ -724,7 +883,6 @@ internal final class MainSpaceTransitionView: NSView {
 
 	isolated deinit {
 		if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
-		landing?.link.invalidate()
 	}
 
 	// MARK: Input
@@ -783,7 +941,7 @@ internal final class MainSpaceTransitionView: NSView {
 		guard size.width > 0, size.height > 0 else { return nil }
 		let environment = environment
 		let renderer = ImageRenderer(content:
-			BrowserPageGround(opacity: 1)
+			BrowserPageGround(opacity: 1, isTranslucent: false)
 				.frame(width: size.width, height: size.height)
 				.spaceAppearance(appearance)
 				.transformEnvironment(\.self) { $0 = environment }
@@ -869,7 +1027,10 @@ internal final class MainSpaceTransitionView: NSView {
 		outgoingContent: MainSpaceTransitionCardContent,
 		incomingContent: MainSpaceTransitionCardContent,
 		incomingAppearance: AppearanceOverride?,
-		isRevealed revealed: Bool
+		isRevealed revealed: Bool,
+		paneOrder: [BrowserCore.Tab.ID] = [],
+		headerHeights: [BrowserCore.Tab.ID: CGFloat] = [:],
+		incomingPictures: [MainPanePicture] = []
 	) {
 		guard layer != nil, let contentView = window?.contentView else { return }
 		if let stage {
@@ -879,14 +1040,38 @@ internal final class MainSpaceTransitionView: NSView {
 		}
 		self.incomingContent = incomingContent
 		self.incomingAppearance = incomingAppearance
-		keepsPlace = outgoingContent != .panes
+		keepsPlace = SpaceTransitionPlace.keepsPlace(isSplit: outgoingContent == .panes)
 		let centre: CGPoint = cardCentreInWindow
 		outgoingHairline = hairline(appearance: nil)
 		incomingHairline = hairline(appearance: incomingAppearance)
 		isRevealed = revealed
+		let pageViews: [(tabID: BrowserCore.Tab.ID, view: NSView, frame: CGRect)] = BrowserSurfacePages.pages(under: contentView, in: self)
+			.filter { pages.contains($0.tabID) && $0.frame.intersects(cardRect) }
+			.compactMap { page in page.view.map { (page.tabID, $0, page.frame) } }
+
+		// Pictured before anything hides: the headers are still drawn.
+		outgoingPictures = Self.pictures(
+			of: pageViews.map { ($0.tabID, $0.frame) },
+			order: paneOrder,
+			headerHeights: headerHeights,
+			card: cardRect
+		) { [weak self] rect in self?.picture(of: rect, in: contentView) }
 		withoutActions {
-			outgoing.prepare(in: cardRect, content: outgoingContent, hairline: outgoingHairline, environment: environment)
-			outgoing.isHidden = !outgoingContent.drawsItself
+			takeOutgoing(pageViews.map(\.view), centre: centre)
+
+			// A tab with no page view of its own, a chat, leaves as a blank card: what it shows
+			// hides while the page area moves.
+			let drawsItself: Bool = outgoingContent.drawsItself || outgoingContent == .page && outgoingPages.isEmpty
+			let headers: [MainPanePicture] = outgoingPictures.filter { $0.header != nil }.map(\.headerOnly)
+			outgoing.prepare(
+				in: cardRect,
+				content: outgoingContent,
+				hairline: outgoingHairline,
+				pictures: headers,
+				drawsContent: drawsItself,
+				environment: environment
+			)
+			outgoing.isHidden = !drawsItself && headers.isEmpty
 			outgoing.isRevealed = revealed
 			outgoing.place(.resting)
 			incoming.prepare(
@@ -895,22 +1080,22 @@ internal final class MainSpaceTransitionView: NSView {
 				hairline: incomingHairline,
 				appearance: incomingAppearance,
 				drawsGround: !keepsPlace,
+				pictures: placed(incomingPictures, for: incomingContent),
 				environment: environment
 			)
 			incoming.isHidden = false
 			incoming.isRevealed = revealed
 			incomingCard = .init(translation: bounds.width * 2, scale: 1, dim: 0)
 			incoming.place(incomingCard)
-			takeOutgoing(
-				BrowserSurfacePages.pages(under: contentView, in: self)
-					.filter { pages.contains($0.tabID) && $0.frame.intersects(cardRect) }
-					.compactMap(\.view),
+
+			// The Peeks over the pages leaving go with them, each in its own layer (DEV-1529).
+			takeOutgoingLayers(
+				BrowserLayerHostView.views(under: contentView).filter { host in
+					guard !host.isArriving, let tabID = host.tabID else { return false }
+					return pages.contains(tabID) && host.convert(host.bounds, to: self).intersects(cardRect)
+				},
 				centre: centre
 			)
-
-			// A tab with no page view of its own, a chat, leaves as a blank card: what it shows
-			// hides while the page area moves.
-			if outgoingContent == .page, outgoingPages.isEmpty { outgoing.isHidden = false }
 		}
 		intercept(true)
 	}
@@ -931,23 +1116,40 @@ internal final class MainSpaceTransitionView: NSView {
 		for page in outgoingPages { page.isRevealed = isRevealed }
 	}
 
+	/// The layers leaving with the pages (`BrowserLayerHostView`), moved as they are: no ground,
+	/// hairline or clip of their own, and only their card darkens (DEV-1529).
+	internal func takeOutgoingLayers(
+		_ views: [BrowserLayerHostView],
+		centre: CGPoint
+	) {
+		outgoingLayers = views.compactMap { view in
+			MainPageMover(view, centre: centre, shade: (view.shade, view.shadeCornerRadius))
+		}
+	}
+
+	/// How many layers other than pages leave with them.
+	internal var outgoingLayerCount: Int { outgoingLayers.count }
+
 	/// The space coming in changed: its card starts over with `content`.
 	internal func retarget(
 		incomingContent: MainSpaceTransitionCardContent,
-		incomingAppearance: AppearanceOverride?
+		incomingAppearance: AppearanceOverride?,
+		incomingPictures: [MainPanePicture] = []
 	) {
 		self.incomingContent = incomingContent
 		self.incomingAppearance = incomingAppearance
 		incomingHairline = hairline(appearance: incomingAppearance)
 		withoutActions {
-			incomingPage?.restore()
-			incomingPage = nil
+			for page in incomingPages { page.restore() }
+			incomingPages = []
+			dropIncomingLayers()
 			incoming.prepare(
 				in: cardRect,
 				content: incomingContent,
 				hairline: incomingHairline,
 				appearance: incomingAppearance,
 				drawsGround: !keepsPlace,
+				pictures: placed(incomingPictures, for: incomingContent),
 				environment: environment
 			)
 			incoming.isHidden = false
@@ -956,32 +1158,139 @@ internal final class MainSpaceTransitionView: NSView {
 		}
 	}
 
+	/// The panes' pictures of the page area coming in, where its card lays its panes out now: a
+	/// Split View's as the window lays the group out, a page's over the whole card.
+	private func placed(
+		_ pictures: [MainPanePicture],
+		for content: MainSpaceTransitionCardContent
+	) -> [MainPanePicture] {
+		let size: CGSize = cardRect.size
+		switch content {
+		case let .split(cards):
+			let frames = cards.frames(in: size)
+			guard frames.count == pictures.count else { return [] }
+			return zip(pictures, frames).map { picture, frame in
+				var placed = picture
+				placed.frame = frame
+				return placed
+			}
+
+		case .page:
+			guard pictures.count == 1, var picture = pictures.first else { return [] }
+			picture.frame = .init(origin: .zero, size: size)
+			return [picture]
+
+		case .emptyPage, .panes, .placeholder:
+			return []
+		}
+	}
+
+	/// The panes showing `pages` (each tab's page view's frame in a view with y up, as this one),
+	/// in `order`, each with the header over it, `headerHeights` tall, pictured by `picture` (given
+	/// the header's rect in that view). Each pane's frame is in `card`, from its top-left.
+	internal static func pictures(
+		of pages: [(tabID: BrowserCore.Tab.ID, frame: CGRect)],
+		order: [BrowserCore.Tab.ID],
+		headerHeights: [BrowserCore.Tab.ID: CGFloat],
+		card: CGRect,
+		picture: (CGRect) -> CGImage?
+	) -> [MainPanePicture] {
+		let ordered: [BrowserCore.Tab.ID] = order.isEmpty ? pages.map(\.tabID) : order
+		return ordered.compactMap { tab in
+			guard let page = pages.first(where: { $0.tabID == tab }) else { return nil }
+			let height: CGFloat = headerHeights[tab] ?? 0
+			let header = CGRect(x: page.frame.minX, y: page.frame.maxY, width: page.frame.width, height: height)
+			let pane = CGRect(
+				x: page.frame.minX - card.minX,
+				y: card.maxY - header.maxY,
+				width: page.frame.width,
+				height: page.frame.height + height
+			)
+			return .init(tabID: tab, frame: pane, headerHeight: height, header: height > 0 ? picture(header) : nil)
+		}
+	}
+
+	/// What the window draws at `rect` in this view, now: its SwiftUI parts, not an engine's page.
+	private func picture(
+		of rect: CGRect,
+		in contentView: NSView
+	) -> CGImage? {
+		let area: CGRect = contentView.convert(rect, from: self).integral
+		guard area.width >= 1, area.height >= 1, let bitmap = contentView.bitmapImageRepForCachingDisplay(in: area)
+		else { return nil }
+		contentView.cacheDisplay(in: area, to: bitmap)
+		return bitmap.cgImage
+	}
+
 	/// The stage's page moves in from where the page area coming in stands; the card standing in
 	/// for it goes.
 	internal func takeIncoming(stage: NSView) {
-		let centre: CGPoint = cardCentreInWindow
 		withoutActions {
-			incomingPage?.restore()
-			incomingPage = MainPageMover(
-				stage,
-				centre: centre,
-				ground: ground(size: stage.bounds.size, appearance: incomingAppearance),
-				hairline: incomingHairline
-			)
-			incomingPage?.isRevealed = isRevealed
-			incomingPage?.place(incomingCard)
-
-			// Mid-landing, it goes on from where the landing is now.
-			if let incomingLanding {
-				let elapsed: CFTimeInterval = CACurrentMediaTime() - incomingLanding.start
-				let index: Int = min(max(Int(elapsed / incomingLanding.interval), 0), incomingLanding.cards.count - 1)
-				let remaining = Array(incomingLanding.cards[index...])
-				if remaining.count > 1 {
-					incomingPage?.play(remaining, duration: incomingLanding.interval * Double(remaining.count - 1))
-				}
-			}
+			for page in incomingPages { page.restore() }
+			incomingPages = []
+			join(stage)
 			if incomingContent == .page { incoming.isHidden = true }
 		}
+	}
+
+	/// A layer of the space coming in, a Peek parked over one of its tabs, moves in with its page
+	/// from where the page area coming in stands, and shows (DEV-1529).
+	internal func takeIncomingLayer(_ host: BrowserLayerHostView) {
+		guard !incomingLayers.contains(where: { $0.host === host }) else { return }
+		withoutActions {
+			guard let mover = MainPageMover(host, centre: cardCentreInWindow, shade: (host.shade, host.shadeCornerRadius)) else { return }
+			mover.place(incomingCard)
+			playRemainingLanding(on: mover)
+			incomingLayers.append((host, mover))
+			host.isShownForTransition = true
+		}
+	}
+
+	/// How many layers other than pages are moving in.
+	internal var incomingLayerCount: Int { incomingLayers.count }
+
+	/// Every layer moving in goes back as it was, out of sight again.
+	private func dropIncomingLayers() {
+		for layer in incomingLayers {
+			layer.mover.restore()
+			layer.host.isShownForTransition = false
+		}
+		incomingLayers = []
+	}
+
+	/// Mid-landing, something joining the page area coming in goes on from where the landing is.
+	private func playRemainingLanding(on mover: MainPageMover) {
+		guard let incomingLanding else { return }
+		let elapsed: CFTimeInterval = CACurrentMediaTime() - incomingLanding.start
+		let index: Int = min(max(Int(elapsed / incomingLanding.interval), 0), incomingLanding.cards.count - 1)
+		let remaining = Array(incomingLanding.cards[index...])
+		if remaining.count > 1 {
+			mover.play(remaining, duration: incomingLanding.interval * Double(remaining.count - 1))
+		}
+	}
+
+	/// A pane's stage of the Split View coming in moves in, once its page has drawn (DEV-1529):
+	/// at its pane's page, over that pane's blank card, from where the page area coming in stands.
+	/// Panes join one by one; a pane whose page hasn't drawn keeps its blank card meanwhile.
+	internal func takeIncomingPane(stage: NSView) {
+		guard !movesIncoming(stage: stage) else { return }
+		withoutActions { join(stage) }
+	}
+
+	private func join(_ stage: NSView) {
+		let centre: CGPoint = cardCentreInWindow
+		guard let page = MainPageMover(
+			stage,
+			centre: centre,
+			ground: ground(size: stage.bounds.size, appearance: incomingAppearance),
+			hairline: incomingHairline
+		) else { return }
+		page.isRevealed = isRevealed
+		page.place(incomingCard)
+
+		// Mid-landing, it goes on from where the landing is now.
+		playRemainingLanding(on: page)
+		incomingPages.append(page)
 	}
 
 	internal func show(
@@ -989,17 +1298,15 @@ internal final class MainSpaceTransitionView: NSView {
 		direction: CGFloat,
 		progress: CGFloat
 	) {
-		stopLanding()
 		incomingLanding = nil
 		let cards = SpaceTransitionLayout.cards(style: style, progress: progress, direction: direction, width: cardRect.width)
 		incomingCard = cards.incoming
 		withoutActions {
-			for page in outgoingPages { page.place(cards.outgoing) }
-			incomingPage?.place(cards.incoming)
+			for page in leaving { page.place(cards.outgoing) }
+			for page in arriving { page.place(cards.incoming) }
 			outgoing.place(cards.outgoing)
 			incoming.place(cards.incoming)
 		}
-		onFrame?(cards.outgoing, cards.incoming)
 	}
 
 	/// Hands the landing to the render server, as the sidebar's pages are (`SidebarSlidLayerView`).
@@ -1023,60 +1330,20 @@ internal final class MainSpaceTransitionView: NSView {
 		incomingCard = incomingCards[incomingCards.count - 1]
 		incomingLanding = (CACurrentMediaTime(), interval, incomingCards)
 		withoutActions {
-			for page in outgoingPages { page.play(outgoingCards, duration: duration) }
-			incomingPage?.play(incomingCards, duration: duration)
+			for page in leaving { page.play(outgoingCards, duration: duration) }
+			for page in arriving { page.play(incomingCards, duration: duration) }
 			outgoing.play(outgoingCards, duration: duration)
 			incoming.play(incomingCards, duration: duration)
 		}
-		startLanding(outgoing: outgoingCards, incoming: incomingCards, every: interval)
-	}
-
-	/// The Peeks follow the landing on the main thread, a frame at a time, from the same cards,
-	/// between them as the render server goes (DEV-1508): stepped to the nearest one, a Peek moved
-	/// on a path of its own beside its page. The one coming back follows the page area coming in
-	/// the same way (DEV-1517).
-	private func startLanding(
-		outgoing: [SpaceTransitionCard],
-		incoming: [SpaceTransitionCard],
-		every interval: TimeInterval
-	) {
-		stopLanding()
-		guard onFrame != nil else { return }
-		let link = displayLink(target: self, selector: #selector(landingFrame(_:)))
-		link.add(to: .main, forMode: .common)
-		landing = (link, CACurrentMediaTime(), interval, outgoing, incoming)
-	}
-
-	@objc
-	private func landingFrame(_ link: CADisplayLink) {
-		guard let landing else { return }
-		let elapsed: TimeInterval = link.targetTimestamp - landing.start
-		followLanding(elapsed: elapsed)
-		if elapsed >= landing.interval * Double(landing.outgoing.count - 1) { stopLanding() }
-	}
-
-	/// Publishes where the landing draws both page areas `elapsed` seconds in.
-	internal func followLanding(elapsed: TimeInterval) {
-		guard let landing else { return }
-		onFrame?(
-			SpaceTransitionCard.interpolated(landing.outgoing, elapsed: elapsed, every: landing.interval),
-			SpaceTransitionCard.interpolated(landing.incoming, elapsed: elapsed, every: landing.interval)
-		)
-	}
-
-	private func stopLanding() {
-		landing?.link.invalidate()
-		landing = nil
 	}
 
 	/// Landed: the page coming in is in place, on the stage over the card until the window's host
 	/// takes it, and the transition's own card coming in stands until the hand-off. The pages
 	/// leaving stay off to the side until `handOver()`.
 	internal func land() {
-		stopLanding()
 		incomingLanding = nil
 		withoutActions {
-			incomingPage?.place(.resting)
+			for page in arriving { page.place(.resting) }
 			outgoing.isHidden = true
 			outgoing.clear()
 			incoming.place(.resting)
@@ -1087,20 +1354,22 @@ internal final class MainSpaceTransitionView: NSView {
 	/// The pages leaving go back to their places, in the update that selects the space.
 	internal func handOver() {
 		withoutActions {
-			for page in outgoingPages { page.restore() }
+			for page in leaving { page.restore() }
 			outgoingPages = []
+			outgoingLayers = []
 		}
 	}
 
 	/// Every page's layer as it was, now.
 	internal func restore() {
-		stopLanding()
 		incomingLanding = nil
 		withoutActions {
-			for page in outgoingPages { page.restore() }
+			for page in leaving { page.restore() }
 			outgoingPages = []
-			incomingPage?.restore()
-			incomingPage = nil
+			outgoingLayers = []
+			for page in incomingPages { page.restore() }
+			incomingPages = []
+			dropIncomingLayers()
 		}
 		intercept(false)
 	}
@@ -1122,7 +1391,7 @@ internal final class MainSpaceTransitionView: NSView {
 		isRevealed = true
 		withoutActions {
 			for page in outgoingPages { page.isRevealed = true }
-			incomingPage?.isRevealed = true
+			for page in incomingPages { page.isRevealed = true }
 			outgoing.isRevealed = true
 			incoming.isRevealed = true
 		}
@@ -1175,11 +1444,15 @@ internal final class MainPageMover {
 	///   - centre: The page card's centre, in the window.
 	///   - ground: A picture of the page card's ground at the view's size, drawn under the page.
 	///   - hairline: The card's hairline colour, opaque.
+	///   - shade: For content that isn't a page, such as a Peek's layer (DEV-1529): the part of
+	///     the view that darkens, with its corners; nothing clips it. Nil for a page, clipped to its
+	///     card's corners and darkened whole.
 	internal init?(
 		_ view: NSView,
 		centre: CGPoint,
 		ground image: CGImage? = nil,
-		hairline colour: CGColor? = nil
+		hairline colour: CGColor? = nil,
+		shade: (rect: CGRect, cornerRadius: CGFloat)? = nil
 	) {
 		guard let layer = view.layer, let superview = view.superview else { return nil }
 		self.view = view
@@ -1212,7 +1485,13 @@ internal final class MainPageMover {
 		dim.opacity = 0
 		dim.zPosition = 10_000
 		dim.frame = layer.bounds
+		if let shade {
+			dim.frame = view.convertToLayer(shade.rect)
+			dim.cornerRadius = shade.cornerRadius
+			dim.cornerCurve = .continuous
+		}
 		layer.addSublayer(dim)
+		guard shade == nil else { return }
 		mask.path = CGPath(
 			roundedRect: layer.bounds,
 			cornerWidth: BrowserMetrics.PageCard.cornerRadius,
@@ -1296,6 +1575,9 @@ internal final class MainSpaceTransitionCardView: NSView {
 
 	/// What it was last prepared to show, and whether it draws the page card's ground itself.
 	internal private(set) var content: MainSpaceTransitionCardContent?
+
+	/// The panes' pictures it shows over its content (DEV-1529).
+	internal private(set) var pictures: [MainPanePicture] = []
 	internal private(set) var drawsGround: Bool = false
 
 	/// Whether its hairline, the page card's around all of it, shows.
@@ -1348,6 +1630,8 @@ internal final class MainSpaceTransitionCardView: NSView {
 		hairline: CGColor?,
 		appearance: AppearanceOverride? = nil,
 		drawsGround: Bool = false,
+		pictures: [MainPanePicture] = [],
+		drawsContent: Bool = true,
 		environment: EnvironmentValues
 	) {
 		layer?.removeAnimation(forKey: Self.playKey)
@@ -1357,12 +1641,21 @@ internal final class MainSpaceTransitionCardView: NSView {
 			child.frame = rect
 		}
 		hairlineView.hostedLayer.borderColor = hairline
-		hairlineView.isHidden = hairline == nil || !content.hasOneHairline
+		hairlineView.isHidden = hairline == nil || !content.hasOneHairline || !drawsContent
 		self.content = content
+		self.pictures = pictures
+
+		// Only pictures over the real pages, which dim themselves: the dim covers the pictures alone.
+		dimView.hostedLayer.mask = drawsContent ? nil : Self.dimMask(for: pictures, in: rect)
 		self.drawsGround = drawsGround
 		centre = convertToLayer(.init(x: rect.midX, y: rect.midY))
 		host.rootView = AnyView(
-			MainSpaceTransitionCard(content: content, drawsGround: drawsGround)
+			ZStack(alignment: .topLeading) {
+				if drawsContent {
+					MainSpaceTransitionCard(content: content, drawsGround: drawsGround)
+				}
+				MainPanePicturesView(pictures: pictures)
+			}
 				.spaceAppearance(appearance)
 
 				// Drawn as at rest: what hides while the page area moves is this card's to show.
@@ -1405,6 +1698,23 @@ internal final class MainSpaceTransitionCardView: NSView {
 		layer?.removeAnimation(forKey: Self.playKey)
 		dimView.hostedLayer.removeAnimation(forKey: Self.playKey)
 		host.rootView = AnyView(EmptyView())
+		pictures = []
+	}
+
+	/// The pictures' parts of a card at `rect`, in its dim's layer, which isn't flipped.
+	private static func dimMask(
+		for pictures: [MainPanePicture],
+		in rect: CGRect
+	) -> CALayer {
+		let path = CGMutablePath()
+		for picture in pictures {
+			let part = picture.page == nil ? picture.headerFrame : picture.frame
+			path.addRect(.init(x: part.minX, y: rect.height - part.maxY, width: part.width, height: part.height))
+		}
+		let mask = CAShapeLayer()
+		mask.frame = .init(origin: .zero, size: rect.size)
+		mask.path = path
+		return mask
 	}
 
 	/// The page card's centre from the point a `sublayerTransform` turns about, the layer's anchor.
@@ -1550,6 +1860,7 @@ private struct MainSpaceTransitionLayers: NSViewRepresentable {
 		context: Context
 	) {
 		view.environment = context.environment
+		transition.pagePictures = context.environment.browserPagePictures
 		if transition.view !== view { transition.view = view }
 
 		// The page card hides its own parts, or shows them again, in this same update.
@@ -1588,8 +1899,9 @@ public enum MainSpaceTransitionProbe {
 		public var shownFrames: Int
 		public var landings: Int
 
-		/// Frames of the motion a Peek over the page leaving follows (`BrowserPageAreaMotion`).
-		public var followedFrames: Int
+		/// The layers other than pages that moved with the page area leaving: the Peek in a tab's
+		/// content (DEV-1529).
+		public var outgoingLayers: Int
 
 		/// Where the track came to rest, and whether the live page took over.
 		public var landedOn: UUID?
@@ -1614,7 +1926,7 @@ public enum MainSpaceTransitionProbe {
 			incomingDrawn: false,
 			shownFrames: 0,
 			landings: 0,
-			followedFrames: 0,
+			outgoingLayers: 0,
 			landedOn: nil,
 			ended: false
 		))

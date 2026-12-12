@@ -463,11 +463,12 @@ private struct BrowserPeekPageWindow: ViewModifier {
 					.opacity(isHandingOver ? 0 : 1)
 					.allowsHitTesting(false)
 			}
+			// Only the shadow: the page's own ground is glass, which a solid fill here would turn
+			// gray (12 Dec 2026, Max: a fresh Peek "still looks hella gray"; nothing under a page
+			// is a solid colour).
 			.background {
 				if !isHandingOver {
-					shape
-						.fill(BrowserTheme.page)
-						.browserShadow(BrowserMetrics.Peek.shadow.scaled(by: appearance?.shadowOpacity ?? 1))
+					BrowserCardShadow(shape: shape, shadow: BrowserMetrics.Peek.shadow.scaled(by: appearance?.shadowOpacity ?? 1))
 				}
 			}
 	}

@@ -83,6 +83,11 @@ internal struct AppMainView: View {
 			.environment(\.browserLinkActions, browserLinkActions(store: store, windowID: store.main.id))
 			.modifier(SidebarWindowTargetsEnvironment(store: store, windowID: store.main.id, isPrivate: false))
 			.environment(\.sidebarHoverPreviews, sidebarHoverPreviews(store: store, windowID: store.main.id, clients: previewClients))
+
+			// Pictures of the pages for a space transition, whatever hover previews do (DEV-1529).
+			.environment(\.browserPagePictures, .init { [previewClients] id, width in
+				await SidebarThumbnails.shared.picture(for: .init(rawValue: id), clients: previewClients, maximumWidth: width)
+			})
 			.environment(\.sidebarTabTearOff, tearOff?.tracking(windowID: store.main.id))
 			.pagePopups {
 				Group {

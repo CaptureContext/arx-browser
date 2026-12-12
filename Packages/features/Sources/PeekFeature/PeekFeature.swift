@@ -63,6 +63,21 @@ public struct PeekFeature {
 		/// Peek keep the page they leave on screen sharp. A Peek of a tab has its page already.
 		public var firstLoad: FirstLoad
 
+		/// The Peek this one was opened over, from a link in its page (DEV-1534), or nil for a
+		/// Peek over the page itself. A Peek over a Peek has its source, so the levels are parked,
+		/// brought back and closed with their tab together.
+		public let parentID: UUID?
+
+		/// The first Peek of the levels this one is in, its own `id` for a Peek over the page.
+		public let stackID: UUID
+
+		/// 1 over the page, 2 over that Peek, and so on, with no limit (Max, 12 Dec 2026).
+		public let depth: Int
+
+		/// Another Peek is open over this one (DEV-1534): the card recedes, blurs and dims as the
+		/// page behind the first Peek does, and nothing reaches it. The parent sets it.
+		public var isCovered: Bool
+
 		/// A Peek of one of the window's open tabs can move that tab into Little Arx, as dragging
 		/// it out of the window does (5 Dec). The parent sets it.
 		public var canMoveTabToLittleArx: Bool
@@ -77,9 +92,14 @@ public struct PeekFeature {
 			locationFocusRequest: Int = 0,
 			error: String? = nil,
 			replacementURL: URL? = nil,
-			orphanCloseRequested: Bool = false
+			orphanCloseRequested: Bool = false,
+			parent: (id: UUID, stackID: UUID, depth: Int)? = nil
 		) {
 			self.id = id
+			self.parentID = parent?.id
+			self.stackID = parent?.stackID ?? id
+			self.depth = (parent?.depth ?? 0) + 1
+			self.isCovered = false
 			self.origin = origin
 			self.source = source
 			self.tab = tab

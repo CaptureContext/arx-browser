@@ -50,19 +50,25 @@ internal struct PeekRecedeByTabTests {
 		// About the pane's centre, as the scale is drawn.
 		let page = CGRect(origin: .zero, size: size)
 		let scaled = page.insetBy(dx: size.width * (1 - scale) / 2, dy: size.height * (1 - scale) / 2)
-		let blurred = scaled.insetBy(dx: -radius, dy: -radius)
+		let spread: CGFloat = BrowserMetrics.Peek.blurSpread(radius: radius)
+		let blurred = scaled.insetBy(dx: -spread, dy: -spread)
 		#expect(page.insetBy(dx: -0.001, dy: -0.001).contains(blurred), "\(blurred) in \(page) at \(scale)")
 
 		// Never further back than the spread needs, unless the pane is tiny.
-		let needed: CGFloat = 1 - 2 * radius / min(size.width, size.height)
+		let needed: CGFloat = 1 - 2 * spread / min(size.width, size.height)
 		#expect(abs(scale - max(BrowserMetrics.Peek.minimumBackgroundScale, min(BrowserMetrics.Peek.backgroundScale, needed))) < 0.0001)
 	}
 
 	@Test
 	internal func aWindowsPaneRecedesToTheUsualScaleAndASmallOneFurther() {
-		expectNoDifferenceScale(BrowserMetrics.Peek.backgroundScale(in: CGSize(width: 1_280, height: 860)), 0.975)
+		// 0.975 is only the bound: a window's pane needs a little further for the spread, and
+		// half of a split further still.
+		let window: CGFloat = BrowserMetrics.Peek.backgroundScale(in: CGSize(width: 1_280, height: 860))
+		expectNoDifferenceScale(window, 1 - 40.0 / 860)
+		expectNoDifferenceScale(BrowserMetrics.Peek.backgroundScale(in: CGSize(width: 3_200, height: 2_000)), 0.975)
 		let half: CGFloat = BrowserMetrics.Peek.backgroundScale(in: CGSize(width: 470, height: 784))
-		#expect(half < 0.975 && half > 0.95, "\(half)")
+		expectNoDifferenceScale(half, 1 - 40.0 / 470)
+		#expect(half < window, "\(half)")
 
 		// The pinch's page behind follows the same rule, all the way back at rest.
 		let open = BrowserPeekPinch.underlay(scale: 1)

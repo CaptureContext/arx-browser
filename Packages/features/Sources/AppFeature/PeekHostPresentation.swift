@@ -6,6 +6,12 @@ import PeekFeature
 import SwiftUI
 import _ComposableArchitecture
 
+/// A window's Peeks (DEV-1529): each is drawn inside the tab content of the pane that shows its
+/// tab (`BrowserTabPeekSlot`), so a tab switch takes it away with its tab and brings it back with
+/// it, and nothing parks it in the window. The window keeps what is the window's: the
+/// click-outside area, with a hole where the card is, the page behind's blur and recede, the
+/// pinch, and, until the space transition moves space content, the Peek that comes in with its
+/// space over the stage (DEV-1517). Little Arx has no panes: its card stays over the window.
 internal struct PeekHostPresentation: ViewModifier {
 	internal let store: StoreOf<AppFeature>
 	internal let windowID: UUID
@@ -13,6 +19,29 @@ internal struct PeekHostPresentation: ViewModifier {
 
 	@Environment(\.accessibilityReduceMotion)
 	private var reduceMotion
+
+	/// What the window's content had before this host set it for the page behind a Peek, which a
+	/// Peek in a pane's tab content takes back (`PeekCardEnvironment`).
+	@Environment(\.suppressedBrowserTabs)
+	private var outerSuppressedTabs
+
+	@Environment(\.browserSurfaceIsInteractive)
+	private var outerIsInteractive
+
+	@Environment(\.browserPeekRecedeEndsAtOnce)
+	private var outerRecedeEndsAtOnce
+
+	@Environment(\.browserSurfaceBlurFader)
+	private var outerBlurFader
+
+	@Environment(\.browserRecedingPage)
+	private var outerRecedingPage
+
+	@Environment(\.browserPeekedTab)
+	private var outerPeekedTab
+
+	@Environment(\.browserPeekActions)
+	private var outerPeekActions
 
 	@SwiftUI.State
 	private var screenPoints: BrowserScreenPointConverter = .init()
@@ -26,29 +55,42 @@ internal struct PeekHostPresentation: ViewModifier {
 	@SwiftUI.State
 	private var blurFader: BrowserSurfaceBlurFader = .init()
 
+	/// The pinched Peek's own page's blur, which the pinch brings on as it closes the Peek.
+	@SwiftUI.State
+	private var closeBlurFader: BrowserSurfaceBlurFader = .init(fraction: 0)
+
 	/// Whether the window's page area is moving between spaces, which draws the Peek with its tab
 	/// meanwhile (DEV-1433).
 	@SwiftUI.State
 	private var pageAreaMotion: BrowserPageAreaMotion = .init()
 
-	/// The Peek over the page area as it set out between spaces, the one that moves with it. A
-	/// Peek that comes back with the space coming in isn't moved by the page area that left
-	/// (DEV-1508).
-	@SwiftUI.State
-	private var pageAreaFollowerID: UUID?
 
-	/// The window's sidebar while it floats over the page, which a Peek moving with its page goes
-	/// under (DEV-1508).
+	/// The slot each pane draws its tab's Peeks through, the same one for the window's life.
 	@SwiftUI.State
-	private var floatingSidebar: BrowserFloatingSidebarFrame?
+	private var slotID: UUID = .init()
 
 	internal func body(content: Content) -> some View {
-		// A Peek parked with another space or tab isn't over this window now (DEV-1426).
-		let peek = store.peeks.first { $0.source.windowID == windowID && !$0.isHidden }
+		// A Peek parked with another space or tab isn't over this window now (DEV-1426). Each pane
+		// of a Split View may have a stack of its own (DEV-1536 (b)): `peek` is the active pane's,
+		// `shown` every one up over the window.
+		let shown = store.peeks.filter { $0.source.windowID == windowID && !$0.isHidden }
 		let window = windowID == store.main.id ? store.main : store.windows[id: windowID]
-		let sourcePaneID = store.littleWindows[id: windowID] != nil
+		let activeTab = window.flatMap { $0.viewer.panes[id: $0.viewer.activePaneID]?.item.tab?.id }
+		let peek = shown.filter { $0.source.tabID == activeTab }.max { $0.depth < $1.depth } ?? shown.first
+		let isLittleArx: Bool = store.littleWindows[id: windowID] != nil
+		let sourcePaneID = isLittleArx
 		? windowID : window.flatMap { $0.isPrivate ? nil : $0.viewer.activePaneID }
 		content
+			// Set first, so it's what this host found, not what it sets below.
+			.environment(\.peekCardEnvironment, .init(
+				suppressedTabs: outerSuppressedTabs,
+				isInteractive: outerIsInteractive,
+				recedeEndsAtOnce: outerRecedeEndsAtOnce,
+				blurFader: outerBlurFader,
+				recedingPage: outerRecedingPage,
+				peekedTab: outerPeekedTab,
+				peekActions: outerPeekActions
+			))
 			.environment(\.browserPeekActions, sourcePaneID == nil ? nil : .init { tabID in
 				guard let sourcePaneID else { return }
 				store.send(.peekPresentation(.ui(.peekTab(.init(rawValue: tabID), sourceWindowID: windowID, sourcePaneID: sourcePaneID))))
@@ -57,108 +99,118 @@ internal struct PeekHostPresentation: ViewModifier {
 			// Added to what the host suppresses already, such as a page in full screen (DEV-949).
 			// A Peek handing its page to its tab lets the pane take it.
 			.transformEnvironment(\.suppressedBrowserTabs) { tabs in
-				if let peek, !peek.isTemporary, !peek.isYielding { tabs.insert(peek.tab.id) }
+				for peek in shown where !peek.isTemporary && !peek.isYielding { tabs.insert(peek.tab.id) }
+
+				// Under a stack two levels deep or more, the pane's own page is below the page
+				// behind (DEV-1534): it leaves the window until the levels over it close, so a pane
+				// keeps at most two live pages. It's back as the second level starts to close.
+				for tabID in Set(shown.compactMap(\.source.tabID)) {
+					let stack = shown.filter { $0.source.tabID == tabID }
+					if stack.contains(where: { $0.depth > 1 && !$0.isDismissed && $0.phase != .releasing }) {
+						tabs.insert(tabID)
+					}
+				}
 			}
-			.environment(\.browserSurfaceIsInteractive, peek == nil)
+			// Little Arx is all Peek while one is open. A window keeps its panes: only the page
+			// behind the Peek stops taking input (`ViewerView`), and a click in another pane of a
+			// Split View reaches it and leaves the Peek open (DEV-1536 (a), Max, 12 Dec 2026).
+			.environment(\.browserSurfaceIsInteractive, isLittleArx ? shown.isEmpty : outerIsInteractive)
 			// A closing card's page behind comes back as the card goes (DEV-1509). The page behind
 			// is the Peek's tab, wherever it's shown (DEV-1528): parking the Peek in the same update
 			// that shows another tab, the other tab comes in sharp.
-			.environment(\.browserRecedingPage, peek.flatMap { peek in
-				peek.phase == .releasing || peek.phase == .dismissing
+			// Every pane's, under the first level of its own stack (DEV-1536 (b)).
+			.environment(\.browserRecedingPage, BrowserRecedingPage(shown.compactMap { peek in
+				peek.parentID != nil || peek.phase == .releasing || peek.phase == .dismissing
 				? nil
 				: .init(paneID: peek.source.paneID, tabID: peek.source.tabID)
-			})
+			}))
 
 			// Under a card grown to the tab's page, the page behind comes back at once, covered.
-			.environment(\.browserPeekRecedeEndsAtOnce, peek?.handsOver == true)
+			.environment(\.browserPeekRecedeEndsAtOnce, shown.contains { $0.handsOver })
 			.environment(\.browserPeekPinchMotion, pinch)
 			.environment(\.browserSurfaceBlurFader, blurFader)
+			.environment(\.browserPeekCloseBlurFader, closeBlurFader)
 			.environment(\.browserPageAreaMotion, pageAreaMotion)
 
 			// The tab it came from shows the peeked site's favicon in the sidebar (DEV-1224).
 			.environment(\.browserPeekedTab, peek?.peekedTab)
-			.allowsHitTesting(peek == nil)
-			.accessibilityHidden(peek != nil)
+
+			// Each pane draws its tab's Peeks in its tab content (DEV-1529).
+			.environment(\.browserTabPeekSlot, isLittleArx ? nil : tabPeekSlot)
+
+			// Little Arx's card is over the window, outside its content; a pane's card is inside it,
+			// with its click-outside area over its own pane.
+			.allowsHitTesting(!isLittleArx || shown.isEmpty)
+			.accessibilityHidden(isLittleArx && !shown.isEmpty)
 			.background { BrowserScreenPointProbe(converter: screenPoints) }
-			.overlayPreferenceValue(BrowserPeekPaneBoundsKey.self) { panes in
+			.overlay {
 				GeometryReader { geometry in
 					ZStack(alignment: .topLeading) {
-						if peek != nil {
-							// Clicking anywhere outside the card dismisses it.
-							Color.clear
-								.contentShape(.rect)
-								.onTapGesture { store.send(.peekPresentation(.ui(.dismissPeek(windowID: windowID)))) }
-								.accessibilityHidden(true)
-						}
-						let origin: CGPoint = geometry.frame(in: .global).origin
-						ForEach(store.scope(state: \.peeks, action: \.peeks)) { child in
-							if child.source.windowID == windowID {
-								// Parked, a Peek over the tab the space coming in shows comes in with
-								// its page, over the stage, before the hand-off (DEV-1517).
-								let isArriving: Bool = child.state.arrives(with: pageAreaMotion.arrival)
-								let follower = PeekPageAreaFollowing.follower(
-									for: child.state,
-									leaving: pageAreaFollowerID,
-									arrival: pageAreaMotion.arrival
-								)
+						if isLittleArx {
+							// Clicking anywhere outside the card dismisses it. A window's Peek
+							// has this in its tab content, over its own pane only.
+							if peek != nil {
+								PeekClickOutside(hole: nil) {
+									store.send(.peekPresentation(.ui(.dismissPeek(windowID: windowID))))
+								}
+							}
+							ForEach(store.scope(state: \.peeks, action: \.peeks)) { child in
+								// Little Arx has no panes: its card is over the window.
+								if child.source.windowID == windowID {
+									let card = windowFrame(in: geometry.size)
+									let anchor = PeekCardAnchor.unit(
+										for: child.state,
+										transition: store.peekTransitions[child.id],
+										card: card,
+										in: geometry.size,
+										screenPoints: screenPoints
+									)
+									PeekCard(
+										store: child,
+										surface: surface,
+										motion: pinch,
+										card: card,
+										expanded: BrowserMetrics.Peek.expandedFrame(inPane: CGRect(origin: .zero, size: geometry.size)),
 
-								// Each card over its own pane, parked or not: one framed by the Peek
-								// in front, or by the window, moved and grew from there when it came
-								// back (DEV-1508). One coming in is over the page card, where the
-								// page coming in is.
-								let card = isArriving
-								? arrivingFrame(in: geometry, origin: origin) ?? cardFrame(for: child.state, panes: panes, in: geometry)
-								: cardFrame(for: child.state, panes: panes, in: geometry)
-								let anchor = anchor(for: child.state, card: card, in: geometry.size)
-
-								// Positioned rather than offset: the reveal scales the whole positioned
-								// view, so its anchor is measured in the overlay, where the click is.
-								PeekCard(
-									store: child,
-									surface: surface,
-									motion: pinch,
-									card: card,
-									expanded: expandedFrame(for: child.state, panes: panes, in: geometry),
-
-									// The find bar's Previous and Next name the keys bound to them (DEV-1297).
-									shortcuts: store.settings.keyboardShortcuts,
-									isArriving: isArriving
-								)
-
-								// A local page in the card has the developer header the pane would
-								// draw (DEV-1535).
-								.environment(\.browserShowsDeveloperHeaders, showsDeveloperHeaders)
-
-								// With its page area between spaces: the one leaving, or the one
-								// coming in, clipped where the pages are and under a floating sidebar
-								// (DEV-1508, DEV-1517).
-								.followsPageAreaMotion(follower, origin: origin, under: floatingSidebar)
-
-								// Closed, it goes where it is, with its page, before its tab is freed
-								// (DEV-1509); then nothing is left to animate out.
-								.browserPeekDismissal(isDismissed: child.isDismissed, anchor: anchor, reduceMotion: reduceMotion)
-								.transition(.browserPeekReveal(
-									anchor: child.isDismissed ? nil : anchor,
-									reduceMotion: reduceMotion
-								))
+										// The find bar's Previous and Next name the keys bound to them (DEV-1297).
+										shortcuts: store.settings.keyboardShortcuts
+									)
+									.environment(\.browserShowsDeveloperHeaders, showsDeveloperHeaders)
+									.browserPeekDismissal(isDismissed: child.isDismissed, anchor: anchor, reduceMotion: reduceMotion)
+									.transition(.browserPeekReveal(
+										anchor: child.isDismissed ? nil : anchor,
+										reduceMotion: reduceMotion
+									))
+								}
 							}
 						}
 					}
 					.frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
-					.modifier(PeekFollowsPageArea(motion: pageAreaMotion))
+
+					// No click reaches a Peek while the page area moves between spaces (DEV-1433).
+					.allowsHitTesting(!pageAreaMotion.isMoving)
 				}
 			}
-			.onPreferenceChange(BrowserFloatingSidebarFrameKey.self) { floatingSidebar = $0 }
-			.onChange(of: pageAreaMotion.isMoving) { _, isMoving in
-				// Only the Peek in front as the page area sets out moves with it.
-				if isMoving { pageAreaFollowerID = store.peeks.first { $0.source.windowID == windowID && !$0.isHidden }?.id }
-			}
 			.onAppear {
-				pinch.didStep = { [blurFader] scale in
+				pinch.didStep = { [blurFader, closeBlurFader] scale in
 					blurFader.fraction = BrowserPeekPinch.underlay(scale: scale).blurFraction
+					closeBlurFader.fraction = BrowserPeekPinch.restoration(scale: scale)
 				}
 			}
 			.onChange(of: store.peeks.ids.elements) { _, ids in settlePinch(keeping: ids) }
+	}
+
+	/// The panes' slot: each draws the Peeks of the tab it shows (`PeekTabContent`).
+	private var tabPeekSlot: BrowserTabPeekSlot {
+		.init(id: slotID) { [store, windowID, surface, pinch] placement in
+			AnyView(PeekTabContent(
+				store: store,
+				windowID: windowID,
+				placement: placement,
+				surface: surface,
+				pinch: pinch
+			))
+		}
 	}
 
 	/// The pinch goes back to rest once its Peek has gone: at once when another Peek takes the
@@ -176,33 +228,14 @@ internal struct PeekHostPresentation: ViewModifier {
 		}
 	}
 
-	/// Over the page card, where the page of the space coming in is drawn, for the Peek coming in
-	/// with it (DEV-1517).
-	private func arrivingFrame(
-		in geometry: GeometryProxy,
-		origin: CGPoint
-	) -> CGRect? {
-		guard let page = pageAreaMotion.cardFrame else { return nil }
-		return BrowserMetrics.Peek.frame(inPane: page.offsetBy(dx: -origin.x, dy: -origin.y))
-	}
-
-	/// Over the pane the Peek came from, so the sidebar and other split panes stay visible.
 	/// Little Arx has no viewer panes and keeps the window-inset card.
-	private func cardFrame(
-		for peek: PeekFeature.State?,
-		panes: [UUID: BrowserPeekPaneAnchors],
-		in geometry: GeometryProxy
-	) -> CGRect {
-		if let anchor = peek.flatMap({ panes[$0.source.paneID]?.pane }) {
-			return BrowserMetrics.Peek.frame(inPane: geometry[anchor])
-		}
-
-		let inset = BrowserMetrics.Peek.inset(in: geometry.size)
+	private func windowFrame(in size: CGSize) -> CGRect {
+		let inset = BrowserMetrics.Peek.inset(in: size)
 		return CGRect(
 			x: inset.width,
 			y: inset.height,
-			width: max(0, geometry.size.width - 2 * inset.width),
-			height: max(0, geometry.size.height - 2 * inset.height)
+			width: max(0, size.width - 2 * inset.width),
+			height: max(0, size.height - 2 * inset.height)
 		)
 	}
 
@@ -211,32 +244,281 @@ internal struct PeekHostPresentation: ViewModifier {
 	private var showsDeveloperHeaders: Bool {
 		store.settings.general.developerModeEnabled && store.settings.general.developerHeaderEnabled
 	}
+}
 
-	/// Where the card's page fills what the Peek is over, as the tab it becomes does: the pane's
-	/// page, below the header the pane will draw over the Peek's page as a tab (a split pane's),
-	/// or the whole of a Little Arx window. A local page brings its developer header in the card,
-	/// so it fills the pane, header and all, and the header stays where it is (DEV-1535).
-	private func expandedFrame(
-		for peek: PeekFeature.State?,
-		panes: [UUID: BrowserPeekPaneAnchors],
-		in geometry: GeometryProxy
-	) -> CGRect {
-		let anchors = peek.flatMap { panes[$0.source.paneID] }
-		let url: URL? = peek.map { $0.viewer.navigation.url ?? $0.tab.restoration.url }
-		let pane = anchors.flatMap { anchors in
-			anchors.pane.map { anchors.page(inPane: geometry[$0], showing: url, headerInCard: showsDeveloperHeaders) }
+/// A pane's tab's Peeks, inside its tab content (DEV-1529): over the page behind, framed in the
+/// pane, from the bottom of the stack up. Only what a Peek changes renders it: a scroll in the
+/// page behind changes nothing here.
+internal struct PeekTabContent: View {
+	internal let store: StoreOf<AppFeature>
+	internal let windowID: UUID
+	internal let placement: BrowserTabPeekPlacement
+	internal let surface: BrowserSurfaceClient
+	internal let pinch: BrowserPeekPinchMotion
+
+	/// The window's page area motion, whose arrival names the space and tabs coming in.
+	@Environment(\.browserPageAreaMotion)
+	private var pageAreaMotion
+
+	/// What the window had before its Peek host set it for the page behind.
+	@Environment(\.peekCardEnvironment)
+	private var cardEnvironment
+
+	@SwiftUI.State
+	private var screenPoints: BrowserScreenPointConverter = .init()
+
+	internal var body: some View {
+		let _ = RenderTrace.body("PeekTabContent")
+		GeometryReader { geometry in
+			let pane = CGRect(origin: .zero, size: geometry.size)
+			let card: CGRect = BrowserMetrics.Peek.frame(inPane: pane)
+			let arrival: BrowserPageAreaArrival? = placement.isArriving ? pageAreaMotion?.arrival : nil
+			let hasPeek: Bool = store.peeks.contains { Self.shows($0, in: placement, windowID: windowID, arrival: arrival) }
+			ZStack(alignment: .topLeading) {
+				// A click in the pane outside the card closes the Peek; one in another pane of a
+				// Split View reaches that pane and leaves it open (DEV-1536 (a), 12 Dec 2026).
+				if hasPeek, !placement.isArriving {
+					PeekClickOutside(hole: card) {
+						store.send(.peekPresentation(.ui(.dismissPeek(windowID: windowID))))
+					}
+					.allowsHitTesting(pageAreaMotion?.isMoving != true)
+				}
+
+				// In a layer of its own, which a space transition moves with the tab's page
+				// (DEV-1529). One per tab: another tab's content takes this one's place at once,
+				// so its Peeks don't animate out or in.
+				// The card's page darkens with its page area; its buttons beside it don't.
+				BrowserLayerHosted(
+					tabID: placement.tabID,
+					card: card,
+					shade: PeekCardShade.page(of: card),
+					shadeCornerRadius: BrowserMetrics.Peek.cornerRadius,
+					isActive: hasPeek,
+					isArriving: placement.isArriving
+				) {
+					PeekStack(
+						store: store,
+						windowID: windowID,
+						placement: placement,
+						surface: surface,
+						pinch: pinch,
+						screenPoints: screenPoints,
+						pane: pane,
+						arrival: arrival
+					)
+				}
+				.id(placement.tabID)
+				.modifier(PeekCardEnvironment.Restoring(environment: cardEnvironment))
+			}
+			.frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
 		}
-		return BrowserMetrics.Peek.expandedFrame(inPane: pane ?? CGRect(origin: .zero, size: geometry.size))
+		.background { BrowserScreenPointProbe(converter: screenPoints) }
+
+		// The tab content's Peek is the page a pane keeps in place while it moves, as it was over
+		// the window (DEV-1537 only frees a Split View's own pages).
+		.environment(\.browserPageKeepsPlaceWhileMoving, true)
 	}
 
-	/// The clicked link in the overlay's unit space, kept on the card so a link in the
-	/// pane's margin grows the card from its nearest edge. A promotion keeps the page where it is.
-	private func anchor(
+	/// Whether this tab content draws `peek`: the window's Peek over the tab the pane shows, not
+	/// one over Little Arx or on its way in with another space (DEV-1517). One parked with another
+	/// space isn't drawn even where its tab is shown, as a Favorite is in every space of its profile
+	/// (DEV-1426): it's that space's Peek.
+	///
+	/// Coming in with its space (`placement.isArriving`), the content draws instead the Peek parked
+	/// over its tab that comes back with that space (`arrives(with:)`, DEV-1517): never the same Peek
+	/// as the tab's content in its pane, which draws it only once it's in front.
+	internal static func shows(
+		_ peek: PeekFeature.State,
+		in placement: BrowserTabPeekPlacement,
+		windowID: UUID,
+		arrival: BrowserPageAreaArrival? = nil
+	) -> Bool {
+		guard
+			peek.source.windowID == windowID,
+			peek.source.host == .window,
+			peek.source.tabID == placement.tabID
+		else { return false }
+		if placement.isArriving { return peek.arrives(with: arrival) }
+		return !peek.isHidden
+	}
+
+	/// The lowest level of a tab's stack that's drawn (DEV-1534): the one right under the top,
+	/// which is its page behind. A level closing doesn't count as the top, so the one under it is
+	/// drawn again as soon as it starts to go. 1 with one level or none.
+	internal static func lowestLiveDepth(of stack: some Collection<PeekFeature.State>) -> Int {
+		let open = stack.filter { !$0.isDismissed && $0.phase != .releasing }
+		let top: Int = open.map(\.depth).max() ?? stack.map(\.depth).max() ?? 1
+		return max(1, top - 1)
+	}
+
+	/// Whether `peek` is the one in front in this tab content, the one a click outside closes.
+	internal static func isFront(
+		_ peek: PeekFeature.State,
+		in placement: BrowserTabPeekPlacement,
+		windowID: UUID
+	) -> Bool {
+		shows(peek, in: placement, windowID: windowID)
+	}
+}
+
+/// What a window's content had before its Peek host set it for the page behind a Peek, which a
+/// Peek in a pane's tab content takes back (DEV-1529, 12 Dec 2026). Over the window, as it was,
+/// the card was outside what the host sets; inside the pane, it's under it, and took the page
+/// behind's settings for its own page: the pinch's blur fader, which blurs without easing, so the
+/// first load's blur went at once instead of easing into focus (DEV-1533), and its page wasn't
+/// interactive and, a Peek of a tab, was suppressed.
+internal struct PeekCardEnvironment {
+	var suppressedTabs: Set<BrowserCore.Tab.ID> = []
+	var isInteractive: Bool = true
+	var recedeEndsAtOnce: Bool = false
+	var blurFader: BrowserSurfaceBlurFader? = nil
+	var recedingPage: BrowserRecedingPage? = nil
+	var peekedTab: BrowserPeekedTab? = nil
+	var peekActions: BrowserPeekActions? = nil
+
+	internal struct Restoring: ViewModifier {
+		let environment: PeekCardEnvironment
+
+		func body(content: Content) -> some View {
+			content
+				.environment(\.suppressedBrowserTabs, environment.suppressedTabs)
+				.environment(\.browserSurfaceIsInteractive, environment.isInteractive)
+				.environment(\.browserPeekRecedeEndsAtOnce, environment.recedeEndsAtOnce)
+				.environment(\.browserSurfaceBlurFader, environment.blurFader)
+				.environment(\.browserRecedingPage, environment.recedingPage)
+				.environment(\.browserPeekedTab, environment.peekedTab)
+				.environment(\.browserPeekActions, environment.peekActions)
+		}
+	}
+}
+
+extension EnvironmentValues {
+	/// Set by a window's Peek host for the Peeks in its panes' tab content (DEV-1529).
+	@Entry
+	internal var peekCardEnvironment: PeekCardEnvironment = .init()
+}
+
+/// A tab's Peeks, bottom first, in the tab content's layer host (DEV-1529). It reads the Peeks
+/// itself, so opening or closing one updates it in place, with the card's own motion.
+private struct PeekStack: View {
+	let store: StoreOf<AppFeature>
+	let windowID: UUID
+	let placement: BrowserTabPeekPlacement
+	let surface: BrowserSurfaceClient
+	let pinch: BrowserPeekPinchMotion
+	let screenPoints: BrowserScreenPointConverter
+
+	/// The pane, in its own space.
+	let pane: CGRect
+
+	/// The space coming in, for a tab's content coming in with it.
+	let arrival: BrowserPageAreaArrival?
+
+	@Environment(\.accessibilityReduceMotion)
+	private var reduceMotion
+
+	var body: some View {
+		let card: CGRect = BrowserMetrics.Peek.frame(inPane: pane)
+		let lowestLive: Int = PeekTabContent.lowestLiveDepth(
+			of: store.peeks.filter { PeekTabContent.shows($0, in: placement, windowID: windowID, arrival: arrival) }
+		)
+		ZStack(alignment: .topLeading) {
+			ForEach(store.scope(state: \.peeks, action: \.peeks)) { child in
+				// Only the top level and the one right under it are drawn (DEV-1534, Max, 12 Dec
+				// 2026): a level further down has no page in the window until the levels over it
+				// close, so a pane keeps at most two live pages.
+				if
+					PeekTabContent.shows(child.state, in: placement, windowID: windowID, arrival: arrival),
+					child.depth >= lowestLive || child.isDismissed
+				{
+					let expanded: CGRect = expandedFrame(for: child.state)
+					let anchor = PeekCardAnchor.unit(
+						for: child.state,
+						transition: store.peekTransitions[child.id],
+						card: card,
+						in: pane.size,
+						screenPoints: screenPoints
+					)
+					PeekCard(
+						store: child,
+						surface: surface,
+						motion: pinch,
+
+						// Covered by a Peek over it, it's that Peek's page behind (DEV-1534): it
+						// fills the tab's page, laid out once at that size, and moves there by
+						// transform (`PeekLevelMorph`), as the pinch's expanded page window.
+						card: child.isCovered ? expanded : card,
+						expanded: expanded,
+
+						// The find bar's Previous and Next name the keys bound to them (DEV-1297).
+						shortcuts: store.settings.keyboardShortcuts,
+
+						// Parked and coming in with its space: drawn, but not in front yet.
+						isArriving: placement.isArriving
+					)
+					.modifier(PeekLevelMorph(isCovered: child.isCovered, card: card, expanded: expanded, reduceMotion: reduceMotion))
+
+					// Recedes as the page behind a Peek does: scaled back, blurred and dimmed. Its
+					// engine page blurs its own layer (`PeekView`).
+					.browserPeekCovered(child.isCovered, reduceMotion: reduceMotion)
+					.allowsHitTesting(!child.isCovered)
+
+					// A local page in the card has the developer header the pane would draw
+					// (DEV-1535).
+					.environment(\.browserShowsDeveloperHeaders, showsDeveloperHeaders)
+
+					// Closed, it goes where it is, with its page, before its tab is freed
+					// (DEV-1509); then nothing is left to animate out.
+					.browserPeekDismissal(isDismissed: child.isDismissed, anchor: anchor, reduceMotion: reduceMotion)
+					.transition(.browserPeekReveal(
+						anchor: child.isDismissed ? nil : anchor,
+						reduceMotion: reduceMotion
+					))
+				}
+			}
+		}
+		.frame(width: pane.width, height: pane.height, alignment: .topLeading)
+	}
+
+	/// Developer mode and its header preference, for the developer header over a local page in a
+	/// Peek (DEV-1535).
+	private var showsDeveloperHeaders: Bool {
+		store.settings.general.developerModeEnabled && store.settings.general.developerHeaderEnabled
+	}
+
+	/// Where the card's page fills the pane, as the tab it becomes does: the pane's page, below the
+	/// header the pane will draw over the Peek's page as a tab (a split pane's). A local page brings
+	/// its developer header in the card, so it fills the pane, header and all, and the header stays
+	/// where it is (DEV-1535).
+	private func expandedFrame(for peek: PeekFeature.State) -> CGRect {
+		let url: URL? = peek.viewer.navigation.url ?? peek.tab.restoration.url
+		let page = BrowserPeekPaneAnchors(headers: placement.headers)
+			.page(inPane: pane, showing: url, headerInCard: showsDeveloperHeaders)
+		return BrowserMetrics.Peek.expandedFrame(inPane: page)
+	}
+}
+
+/// The part of a Peek's card that a space transition darkens with its page area (DEV-1529): its
+/// page, without the buttons beside it.
+internal enum PeekCardShade {
+	internal static func page(of card: CGRect) -> CGRect {
+		let controls: CGFloat = BrowserMetrics.Peek.Control.size + BrowserMetrics.Peek.controlsSpacing
+		return CGRect(x: card.minX, y: card.minY, width: max(0, card.width - controls), height: card.height)
+	}
+}
+
+/// The clicked link in a card's space, kept on the card so a link in the pane's margin grows the
+/// card from its nearest edge. A promotion keeps the page where it is.
+internal enum PeekCardAnchor {
+	@MainActor
+	internal static func unit(
 		for peek: PeekFeature.State,
+		transition: PeekTransition?,
 		card: CGRect,
-		in size: CGSize
+		in size: CGSize,
+		screenPoints: BrowserScreenPointConverter
 	) -> UnitPoint? {
-		if case .promote = store.peekTransitions[peek.id] { return nil }
+		if case .promote = transition { return nil }
 
 		// Nor does a card that handed its page to its tab: it goes where it is.
 		if peek.handsOver || peek.isYielding { return nil }
@@ -250,6 +532,34 @@ internal struct PeekHostPresentation: ViewModifier {
 			x: min(max(point.x, card.minX), card.maxX) / size.width,
 			y: min(max(point.y, card.minY), card.maxY) / size.height
 		)
+	}
+}
+
+/// Clicking anywhere outside the Peek's card closes it. A card inside its tab content lies under
+/// this area, which leaves a hole where it is (DEV-1529).
+internal struct PeekClickOutside: View {
+	let hole: CGRect?
+	let dismiss: () -> Void
+
+	var body: some View {
+		Color.clear
+			.contentShape(PeekClickOutsideShape(hole: hole), eoFill: true)
+			.onTapGesture(perform: dismiss)
+			.accessibilityHidden(true)
+	}
+}
+
+/// The pane, or Little Arx's window, less the card's hole, filled even-odd.
+internal struct PeekClickOutsideShape: Shape {
+	let hole: CGRect?
+
+	func path(in rect: CGRect) -> Path {
+		var path = Path(rect)
+		if let hole {
+			let inside = hole.intersection(rect)
+			if !inside.isNull, !inside.isEmpty { path.addRect(inside) }
+		}
+		return path
 	}
 }
 
@@ -424,36 +734,6 @@ internal enum PeekPinchFlags {
 	}
 }
 
-/// Hands the window's Peeks the page area motion while the page area moves between spaces
-/// (DEV-1433), and lets no click reach them meanwhile. Each card follows its own page area
-/// (`PeekPageAreaFollowing`).
-private struct PeekFollowsPageArea: ViewModifier {
-	let motion: BrowserPageAreaMotion
-
-	func body(content: Content) -> some View {
-		// The overlay is outside the content the motion is handed to, so it's handed here too.
-		content
-			.environment(\.browserPageAreaMotion, motion)
-			.allowsHitTesting(!motion.isMoving)
-	}
-}
-
-/// Which page area a window's Peek moves with during a space transition (DEV-1508, DEV-1517).
-internal enum PeekPageAreaFollowing {
-	/// The Peek in front as the page area set out, `leaving`, moves with it. A parked Peek over
-	/// the tab the space coming in shows moves in with that page area. Any other rests in its
-	/// place: a Peek that comes back isn't moved by the page area that left.
-	internal static func follower(
-		for peek: PeekFeature.State,
-		leaving: UUID?,
-		arrival: BrowserPageAreaArrival?
-	) -> BrowserPageAreaFollower {
-		if peek.arrives(with: arrival) { return .incoming }
-		if !peek.isHidden, peek.id == leaving { return .outgoing }
-		return .none
-	}
-}
-
 extension PeekFeature.State {
 	/// Whether this Peek, parked, comes back with the page area a space transition brings in
 	/// (DEV-1517): the space it was opened in, showing the tab it was opened over. A Peek on its
@@ -468,6 +748,66 @@ extension PeekFeature.State {
 			let tabID = source.tabID
 		else { return false }
 
-		return arrival.spaceID == source.spaceID.rawValue && arrival.tabID == tabID.rawValue
+		return arrival.spaceID == source.spaceID.rawValue && arrival.shows(tabID.rawValue)
 	}
 }
+
+/// A Peek level growing to the tab's page as another Peek opens over it, and back as that one
+/// closes (DEV-1534). Its card is laid out once at its new frame and drawn where it was, then
+/// moves there by transform only: its page isn't laid out again on every frame.
+private struct PeekLevelMorph: ViewModifier {
+	let isCovered: Bool
+	let card: CGRect
+	let expanded: CGRect
+	let reduceMotion: Bool
+
+	@SwiftUI.State
+	private var from: CGRect?
+
+	@SwiftUI.State
+	private var progress: CGFloat = 1
+
+	func body(content: Content) -> some View {
+		let to: CGRect = isCovered ? expanded : card
+		content
+			.modifier(PeekLevelMorphEffect(from: from ?? to, to: to, progress: progress))
+			.onChange(of: isCovered) { _, isCovered in
+				guard !reduceMotion else { return }
+				from = isCovered ? card : expanded
+				progress = 0
+				Task { @MainActor in
+					withAnimation(BrowserPeekMotion.open) { progress = 1 }
+				}
+			}
+	}
+}
+
+/// Draws a view laid out at `to` where `from` and `to` meet at `progress`.
+private struct PeekLevelMorphEffect: GeometryEffect {
+	let from: CGRect
+	let to: CGRect
+	var progress: CGFloat
+
+	var animatableData: CGFloat {
+		get { progress }
+		set { progress = newValue }
+	}
+
+	func effectValue(size: CGSize) -> ProjectionTransform {
+		guard progress < 1, to.width > 0, to.height > 0 else { return .init() }
+		let shown = CGRect(
+			x: from.minX + (to.minX - from.minX) * progress,
+			y: from.minY + (to.minY - from.minY) * progress,
+			width: from.width + (to.width - from.width) * progress,
+			height: from.height + (to.height - from.height) * progress
+		)
+		let sx: CGFloat = shown.width / to.width
+		let sy: CGFloat = shown.height / to.height
+		return .init(CGAffineTransform(
+			a: sx, b: 0, c: 0, d: sy,
+			tx: shown.minX - sx * to.minX,
+			ty: shown.minY - sy * to.minY
+		))
+	}
+}
+

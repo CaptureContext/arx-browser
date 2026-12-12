@@ -38,6 +38,12 @@ public enum PeekPresentationAction: Sendable {
 
 		case peekURLFromSource(URL, PeekFeature.Source, origin: CGPoint? = nil)
 
+		/// A link opened as a Peek from the page of the Peek in front (DEV-1534): a Peek over it.
+		case peekURLOverPeek(URL, peekID: UUID, origin: CGPoint?)
+
+		/// How many Peeks the window's pane has room for over one another, as its Peek host
+		/// measures it (DEV-1534).
+
 		case peekTab(BrowserCore.Tab.ID, sourceWindowID: UUID, sourcePaneID: UUID)
 
 		case dismissPeek(windowID: UUID)
@@ -135,6 +141,17 @@ internal struct PeekPresentation {
 				else { return .none }
 
 				return request(.init(source: source, content: .url(url), origin: origin), state: &state)
+			}
+
+			Pullback(\.peekPresentation.ui.peekURLOverPeek) { state, value in
+				let (url, peekID, origin) = value
+				guard
+					let parent = state.peeks[id: peekID],
+					state.canOpenPeek(over: parent),
+					PeekFeature.previewURL(url.absoluteString) != nil
+				else { return .none }
+
+				return request(.init(source: parent.source, content: .url(url), origin: origin, parentID: parent.id), state: &state)
 			}
 
 			Pullback(\.peekPresentation.peekNewContents) { state, value in
@@ -253,6 +270,12 @@ internal struct PeekPresentation {
 				let closedHost = state.closingPeekHosts.remove(peek.source.windowID) != nil
 				if closedHost { return closeHost(peek.source, state: &state) }
 				if case let .replace(request) = transition { return start(request, state: &state) }
+
+				// Back to the Peek below it, if it's still there (DEV-1534).
+				if let parent = peek.parentID.flatMap({ state.peeks[id: $0] }), parent.phase == .idle {
+					state.focusedWindowID = parent.source.windowID
+					return .run { [surface, tabID = parent.tab.id] _ in await surface.focus(tabID) }
+				}
 				return restoreFocus(peek.source, state: &state)
 			}
 		}
@@ -265,9 +288,13 @@ internal struct PeekPresentation {
 
 			switch action {
 			case .delegate(.close):
-				if state.dismissesInPlace(peek) { return dismiss(id, state: &state) }
+				// The Peeks over it close with it (DEV-1534).
+				let above: [Effect<Action>] = state.peeks
+					.filter { $0.parentID == id && $0.phase == .idle }
+					.map { .send(.peeks(.element(id: $0.id, action: .ui(.close)))) }
+				if state.dismissesInPlace(peek) { return .merge(above + [dismiss(id, state: &state)]) }
 				let transition = state.peekReplacements.removeValue(forKey: id).map(PeekTransition.replace) ?? .dismiss
-				return release(id, transition: transition, state: &state)
+				return .merge(above + [release(id, transition: transition, state: &state)])
 
 			case let .delegate(.replace(url)):
 				let next = PeekRequest(source: peek.source, content: .url(url))
@@ -340,6 +367,12 @@ internal struct PeekPresentation {
 
 			return reconcile(state: &state)
 		}
+
+		// Which Peeks have another over them (DEV-1534), once everything above has run.
+		Reduce { state, _ in
+			state.restackPeeks()
+			return .none
+		}
 	}
 
 	private func request(
@@ -377,7 +410,19 @@ internal struct PeekPresentation {
 			}
 		}
 
-		if let previous = state.frontPeek(in: request.source.windowID) {
+		var request = request
+		let front = state.frontPeek(over: request.source)
+
+		// Over the Peek in front, a level up (DEV-1534); over one closing above it, in its place.
+		if let parentID = request.parentID {
+			if front?.id == parentID { return start(request, state: &state) }
+			guard front?.parentID == parentID else { return .none }
+		}
+
+		if let previous = front {
+			// It takes the place of the Peek it replaces, at its level (DEV-1534).
+			request.parentID = previous.parentID
+
 			// One closing over the window goes at once, and the new one opens after it, as after
 			// a Peek it replaces (DEV-1509).
 			if previous.phase == .dismissing {
@@ -397,10 +442,18 @@ internal struct PeekPresentation {
 		_ request: PeekRequest,
 		state: inout State
 	) -> Effect<Action> {
-		guard
-			state.peekSourceIsValid(request.source),
-			state.frontPeek(in: request.source.windowID) == nil
-		else { return .none }
+		guard state.peekSourceIsValid(request.source) else { return .none }
+
+		// Over the page, nothing else is in front; over a Peek, that Peek is (DEV-1534).
+		let front = state.frontPeek(over: request.source)
+		let parent: PeekFeature.State?
+		if let parentID = request.parentID {
+			guard let over = front, over.id == parentID, state.canOpenPeek(over: over) else { return .none }
+			parent = over
+		} else {
+			guard front == nil else { return .none }
+			parent = nil
+		}
 
 		let tab: BrowserCore.Tab
 		let isTemporary: Bool
@@ -435,7 +488,14 @@ internal struct PeekPresentation {
 		}
 
 		let id = uuid()
-		var peek = PeekFeature.State(id: id, source: request.source, tab: tab, isTemporary: isTemporary, origin: request.origin)
+		var peek = PeekFeature.State(
+			id: id,
+			source: parent?.source ?? request.source,
+			tab: tab,
+			isTemporary: isTemporary,
+			origin: request.origin,
+			parent: parent.map { ($0.id, $0.stackID, $0.depth) }
+		)
 		peek.canMoveTabToLittleArx = !isTemporary
 		&& request.source.host == .window
 		&& state.window(request.source.windowID)?.tabTearingOff(tab.id) != nil
@@ -553,7 +613,7 @@ internal struct PeekPresentation {
 				!state.main.archive.isWorking,
 				state.main.pendingFolderDeletion == nil,
 				state.main.pendingTabCloses.isEmpty,
-				state.frontPeek(in: state.main.id) == nil
+				!state.showsPeek(in: state.main.id)
 			else { return failure(peek.id, state: &state) }
 		}
 
@@ -689,12 +749,14 @@ internal struct PeekPresentation {
 			return (peek, lostItsPane ? PeekStanding.orphan : state.peekStanding(peek))
 		}
 
-		// The windows that keep the card they have: every Peek that's up and isn't parked by this
+		// The stacks that keep the card they have: every Peek that's up and isn't parked by this
 		// pass, whether it stays in front, is on its way out, or is kept up because its page
-		// refused to close.
-		var fronts: Set<UUID> = []
+		// refused to close. By the tab it's over, so each pane of a Split View keeps its own
+		// (DEV-1536 (b)), and by stack, the levels in front (DEV-1534): a Peek over a Peek comes
+		// back with it.
+		var fronts: [PeekStackKey: UUID] = [:]
 		for (peek, standing) in standings where !peek.isHidden {
-			if standing != .hidden || !state.parks(peek) { fronts.insert(peek.source.windowID) }
+			if standing != .hidden || !state.parks(peek) { fronts[peek.source.stackKey] = peek.stackID }
 		}
 
 		for (peek, found) in standings {
@@ -710,12 +772,14 @@ internal struct PeekPresentation {
 				continue
 			}
 
-			// One card over a window at a time; the other waits its turn.
-			if case .front = standing, peek.isHidden, fronts.contains(peek.source.windowID) { standing = .hidden }
+			// One stack over a tab at a time; the other waits its turn.
+			if case .front = standing, peek.isHidden, let front = fronts[peek.source.stackKey], front != peek.stackID {
+				standing = .hidden
+			}
 
 			switch standing {
 			case let .front(paneID):
-				fronts.insert(peek.source.windowID)
+				fronts[peek.source.stackKey] = peek.stackID
 				guard peek.phase == .idle || !peek.isHidden else { continue }
 				state.peeks[id: peek.id]?.source.paneID = paneID
 				state.peeks[id: peek.id]?.isHidden = false
@@ -855,10 +919,54 @@ extension AppFeature.State {
 		)
 	}
 
-	/// The Peek showing over the window. One parked with another space or tab doesn't count
-	/// (DEV-1426).
+	/// The Peek in front in the window, the one its commands, Escape and closing it reach: the top
+	/// of the stack over the tab its active pane shows (DEV-1536 (b)), as each pane of a Split View
+	/// has a stack of its own. One parked with another space or tab doesn't count (DEV-1426).
 	internal func frontPeek(in windowID: UUID) -> PeekFeature.State? {
-		peeks.first { $0.source.windowID == windowID && !$0.isHidden && !$0.isYielding }
+		let shown = peeks.filter { $0.source.windowID == windowID && !$0.isHidden && !$0.isYielding }
+		guard littleWindows[id: windowID] == nil, let host = peekHost(windowID) else {
+			return shown.max { $0.depth < $1.depth }
+		}
+		let pane = host.viewer.panes[id: host.viewer.activePaneID]
+		let key = PeekStackKey(windowID: windowID, paneID: host.viewer.activePaneID, tabID: pane?.item.tab?.id)
+		return shown.filter { $0.source.stackKey == key }.max { $0.depth < $1.depth }
+	}
+
+	/// The top of the stack over `source`'s tab (DEV-1534, DEV-1536 (b)): the levels a Peek opened
+	/// from there goes over, or replaces.
+	internal func frontPeek(over source: PeekFeature.Source) -> PeekFeature.State? {
+		peeks
+			.filter { $0.source.stackKey == source.stackKey && !$0.isHidden && !$0.isYielding }
+			.max { $0.depth < $1.depth }
+	}
+
+	/// Whether any Peek is up in the window, over any of its panes.
+	internal func showsPeek(in windowID: UUID) -> Bool {
+		peeks.contains { $0.source.windowID == windowID && !$0.isHidden && !$0.isYielding }
+	}
+
+	/// Whether a link in `peek`'s page can open a Peek over it (DEV-1534): it's the Peek in front,
+	/// and idle. There's no limit on how many (Max, 12 Dec 2026): the one below grows to the tab's
+	/// space as the page behind the new one.
+	internal func canOpenPeek(over peek: PeekFeature.State) -> Bool {
+		peek.phase == .idle
+		&& !peek.orphanCloseRequested
+		&& frontPeek(over: peek.source)?.id == peek.id
+	}
+
+	/// Marks each Peek with another open over it as covered, and the rest not (DEV-1534). One
+	/// closing over it uncovers it as its card goes, as the page behind the first Peek comes back.
+	internal mutating func restackPeeks() {
+		for peek in peeks {
+			let isCovered = peeks.contains {
+				$0.parentID == peek.id
+				&& !$0.isHidden
+				&& !$0.isYielding
+				&& $0.phase != .dismissing
+				&& $0.phase != .releasing
+			}
+			if peek.isCovered != isCovered { peeks[id: peek.id]?.isCovered = isCovered }
+		}
 	}
 
 	/// Whether a Peek whose source tab isn't shown is parked now. One that's busy closing or being
@@ -911,6 +1019,11 @@ extension AppFeature.State {
 
 	/// Whether the Peek is in front of its window, parked or over (DEV-1426).
 	internal func peekStanding(_ peek: PeekFeature.State) -> PeekStanding {
+		// A Peek over a Peek that has gone goes too (DEV-1534).
+		if let parentID = peek.parentID {
+			guard let parent = peeks[id: parentID], parent.phase != .releasing else { return .orphan }
+		}
+
 		let source = peek.source
 		let borrowedTabIsGone = !peek.isTemporary && !workspace.tabs.ids.contains(peek.tab.id)
 		if peekSourceIsValid(source) { return borrowedTabIsGone ? .orphan : .front(paneID: source.paneID) }
@@ -968,7 +1081,10 @@ extension AppFeature.State {
 
 	internal mutating func releaseLittlePeek(_ peek: PeekFeature.State) {
 		guard littleWindows[id: peek.source.windowID]?.peekID == peek.id else { return }
-		littleWindows[id: peek.source.windowID]?.peekID = nil
+
+		// The Peek below it is Little Arx's Peek again (DEV-1534).
+		let below: UUID? = peek.parentID.flatMap { peeks[id: $0]?.id }
+		littleWindows[id: peek.source.windowID]?.peekID = below
 	}
 
 	internal mutating func requestPeekHostClose(_ id: UUID) -> Effect<AppFeature.Action>? {
@@ -1068,3 +1184,28 @@ extension AppFeature.State {
 		}
 	}
 }
+
+/// The tab a stack of Peeks is over, in its window (DEV-1536 (b)): each pane of a Split View has a
+/// stack of its own, over the tab it shows, and an empty pane over its own place.
+internal struct PeekStackKey: Hashable, Sendable {
+	internal let windowID: UUID
+	internal let tabID: BrowserCore.Tab.ID?
+	internal let paneID: UUID?
+
+	internal init(
+		windowID: UUID,
+		paneID: UUID,
+		tabID: BrowserCore.Tab.ID?
+	) {
+		self.windowID = windowID
+		self.tabID = tabID
+		self.paneID = tabID == nil ? paneID : nil
+	}
+}
+
+extension PeekFeature.Source {
+	internal var stackKey: PeekStackKey {
+		.init(windowID: windowID, paneID: paneID, tabID: tabID)
+	}
+}
+

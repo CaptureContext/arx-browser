@@ -11,6 +11,10 @@ public struct ViewerView: View {
 	@Environment(\.browserRecedingPage)
 	private var recedingPage
 
+	/// What draws each pane's tab's Peeks inside its tab content (DEV-1529).
+	@Environment(\.browserTabPeekSlot)
+	private var tabPeekSlot
+
 	public let store: StoreOf<ViewerFeature>
 	private let surface: BrowserSurfaceClient
 	private let onOpenEmptyPane: (UUID) -> Void
@@ -101,6 +105,7 @@ public struct ViewerView: View {
 	}
 
 	public var body: some View {
+		let _ = RenderTrace.body("ViewerView")
 		paneStack(size: splitSize)
 
 			// Takes the size offered, as the page shrinks too, whatever the panes' extents were.
@@ -164,9 +169,21 @@ public struct ViewerView: View {
 		}
 	}
 
+	/// A pane's tab portal (DEV-1529): the pane's card, its focus ring and its loading line, around
+	/// the tab content it shows, which is the tab's page with its headers and, over them, the tab's
+	/// Peeks. A tab switch puts another tab's content here, Peeks and all.
 	private func paneView(_ pane: StoreOf<ViewerPaneFeature>) -> some View {
+		let _ = RenderTrace.body("ViewerPane")
 		let headers = BrowserPeekPaneHeaders(showsDeveloperHeaders: showsDeveloperHeader, isSplit: store.isSplit)
 		let showsHeader = headers.showsDeveloperHeader(over: pane.item.navigation.url)
+		let tabID = pane.item.tab?.id
+
+		// Only the page behind a Peek stops taking input: the other panes of a Split View still
+		// do (DEV-1536 (a), Max, 12 Dec 2026).
+		let isInteractive: Bool = Self.paneIsInteractive(
+			windowIsInteractive: isInteractive,
+			isBehindPeek: recedingPage?.isShown(inPane: pane.id, tabID: tabID) == true
+		)
 		return VStack(spacing: 0) {
 			Group {
 				if showsHeader {
@@ -232,6 +249,18 @@ public struct ViewerView: View {
 			recedingPage?.isShown(inPane: pane.id, tabID: pane.item.tab?.id) == true ? BrowserMetrics.Peek.backgroundBlurRadius : 0
 		)
 		.browserRecedesBehindPeek(paneID: pane.id, tabID: pane.item.tab?.id)
+		.environment(\.browserSurfaceIsInteractive, isInteractive)
+
+		// Under a Peek, only the Peek is there for VoiceOver, as only it takes clicks.
+		.accessibilityHidden(!isInteractive)
+
+		// The tab's Peeks, in its tab content, over the page behind and not scaled or blurred with
+		// it: they come and go with the tab this pane shows (DEV-1529).
+		.overlay {
+			if let tabPeekSlot, let tabID {
+				tabPeekSlot(.init(paneID: pane.id, tabID: tabID, headers: headers))
+			}
+		}
 		.browserPeekPaneBounds(pane.id)
 
 		// Which header a page here has, for a Peek opened as a tab with a pinch (29 Nov 2026).
@@ -239,7 +268,15 @@ public struct ViewerView: View {
 
 		// A space transition moves each pane's page as a card of its own: a pane leaves no place
 		// behind it (DEV-1537).
-		.environment(\.browserPageKeepsPlaceWhileMoving, !store.isSplit)
+		.environment(\.browserPageKeepsPlaceWhileMoving, SpaceTransitionPlace.keepsPlace(isSplit: store.isSplit))
+	}
+
+	/// Whether a pane takes input: while its window does, unless it's the page behind a Peek.
+	public static func paneIsInteractive(
+		windowIsInteractive: Bool,
+		isBehindPeek: Bool
+	) -> Bool {
+		windowIsInteractive && !isBehindPeek
 	}
 
 	private func paneHeader(_ pane: StoreOf<ViewerPaneFeature>) -> some View {

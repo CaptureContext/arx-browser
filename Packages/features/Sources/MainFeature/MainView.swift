@@ -93,6 +93,10 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 	@Environment(\.browserPageAreaMotion)
 	private var pageAreaMotion
 
+	/// Off while a Peek is open over the window (`PeekHostPresentation`).
+	@Environment(\.browserSurfaceIsInteractive)
+	private var surfaceIsInteractive
+
 	@Environment(\.browserChromeTint)
 	private var chromeTint
 
@@ -164,7 +168,8 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 		self._spaceTransition = .init(initialValue: .init(
 			store: store,
 			surface: surface,
-			stage: pageStaging.controller
+			stage: pageStaging.controller,
+			paneStages: pageStaging.paneControllers
 		))
 	}
 
@@ -419,6 +424,10 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 					// Resets of pins shake their rows (DEV-1225).
 					.environment(\.sidebarResetPulses, store.sidebar.resetPulses)
 					.modifier(MainSiteMenuEnvironment(store: store))
+
+					// Under a Peek, only the Peek is there for VoiceOver (DEV-1529): it's inside the
+					// page area now, so the window's content can't be hidden whole.
+					.accessibilityHidden(!surfaceIsInteractive)
 				} page: {
 					MainChatPanelRow(
 						isOpen: store.isChatOpen && chatPanel != nil,
@@ -447,6 +456,18 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 						.modifier(MainSiteMenuEnvironment(store: store))
 						.overlay {
 							MainPageStage(staging: pageStaging)
+						}
+
+						// Each pane's page of a Split View coming in between spaces (DEV-1529).
+						.overlay {
+							MainSplitStage(staging: pageStaging)
+								.accessibilityHidden(true)
+								.allowsHitTesting(false)
+						}
+
+						// The tab content coming in with the space coming in, its Peek (DEV-1529).
+						.overlay {
+							MainIncomingTabContent(showsDeveloperHeaders: store.showsDeveloperHeader)
 						}
 
 						// The page area moving with the sidebar between spaces, over the page (DEV-1433).

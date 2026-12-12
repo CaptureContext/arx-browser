@@ -9,9 +9,34 @@ import SwiftUI
 /// shows it (DEV-1528): a pane that switches to another tab shows that tab sharp at once, and the
 /// Peek's tab is behind its Peek again as soon as a pane shows it, with nothing to animate. A Peek
 /// opened over an empty pane has no tab, and is keyed by its pane.
+///
+/// Each pane of a Split View may have a Peek of its own (DEV-1536 (b)), so there's a page behind
+/// for each: `others` holds the rest.
 public struct BrowserRecedingPage: Equatable, Sendable {
 	public var paneID: UUID
 	public var tabID: BrowserCore.Tab.ID?
+	public var others: [Entry]
+
+	public struct Entry: Equatable, Sendable {
+		public var paneID: UUID
+		public var tabID: BrowserCore.Tab.ID?
+
+		public init(
+			paneID: UUID,
+			tabID: BrowserCore.Tab.ID?
+		) {
+			self.paneID = paneID
+			self.tabID = tabID
+		}
+
+		fileprivate func isShown(
+			inPane paneID: UUID,
+			tabID: BrowserCore.Tab.ID?
+		) -> Bool {
+			guard let ownTabID = self.tabID else { return tabID == nil && paneID == self.paneID }
+			return tabID == ownTabID
+		}
+	}
 
 	public init(
 		paneID: UUID,
@@ -19,15 +44,24 @@ public struct BrowserRecedingPage: Equatable, Sendable {
 	) {
 		self.paneID = paneID
 		self.tabID = tabID
+		self.others = []
 	}
 
-	/// Whether the page of a pane that shows `tabID`, or nothing, is this one.
+	/// The pages behind every Peek over a window, nil when there's none.
+	public init?(_ entries: [Entry]) {
+		guard let first = entries.first else { return nil }
+		self.paneID = first.paneID
+		self.tabID = first.tabID
+		self.others = Array(entries.dropFirst())
+	}
+
+	/// Whether the page of a pane that shows `tabID`, or nothing, is behind a Peek.
 	public func isShown(
 		inPane paneID: UUID,
 		tabID: BrowserCore.Tab.ID?
 	) -> Bool {
-		guard let ownTabID = self.tabID else { return tabID == nil && paneID == self.paneID }
-		return tabID == ownTabID
+		Entry(paneID: self.paneID, tabID: self.tabID).isShown(inPane: paneID, tabID: tabID)
+		|| others.contains { $0.isShown(inPane: paneID, tabID: tabID) }
 	}
 }
 
@@ -211,6 +245,17 @@ private struct BrowserPeekRecedeAmount: ViewModifier {
 			// engine's page blurs its own layer (`browserSurfaceBlurRadius`).
 			.blur(radius: BrowserMetrics.Peek.backgroundBlurRadius * underlay.blurFraction)
 
+			// The card's hairline stays sharp over its blurred page, so the page behind still
+			// reads as a card (12 Dec 2026: the blur took it away). It stays with the card's place
+			// while the page area moves, as the card's own hairline does (12 Dec 2026, Max: the
+			// stroke was "baked into the window" after leaving a split).
+			.overlay {
+				if underlay.recede > 0 {
+					RecedingPageHairline(opacity: Double(underlay.recede))
+						.hiddenWhilePageAreaMoves()
+				}
+			}
+
 			// Scaled back far enough for the blur's spread to stay inside the pane (DEV-1528),
 			// measured as it's drawn, so a resize renders nothing here.
 			.visualEffect { [underlay] effect, geometry in
@@ -219,6 +264,21 @@ private struct BrowserPeekRecedeAmount: ViewModifier {
 
 			// Dimming isn't motion: it stays under Reduce Motion, as a crossfade.
 			.opacity(underlay.opacity)
+	}
+}
+
+/// The page card's hairline over a page receding behind a Peek, drawn after its blur.
+private struct RecedingPageHairline: View {
+	let opacity: Double
+
+	@Environment(\.browserPageIsFullBleed)
+	private var isFullBleed
+
+	var body: some View {
+		RoundedRectangle(cornerRadius: BrowserMetrics.PageCard.cornerRadius, style: .continuous)
+			.strokeBorder(BrowserTheme.pageBorder, lineWidth: BrowserMetrics.PageCard.borderWidth)
+			.opacity(isFullBleed ? 0 : opacity)
+			.allowsHitTesting(false)
 	}
 }
 
@@ -266,6 +326,34 @@ extension AnyTransition {
 			)
 			.animation(BrowserPeekMotion.close)
 		)
+	}
+}
+
+extension View {
+	/// A Peek's card under another Peek opened over it (DEV-1534): it recedes as the page behind
+	/// the first Peek does, scaled back by `backgroundScale(in:)`, blurred `backgroundBlurRadius`
+	/// and dimmed, and comes back as the Peek over it closes. Its engine page blurs its own layer
+	/// (`browserSurfaceBlurRadius`), which this blur doesn't reach.
+	public func browserPeekCovered(
+		_ isCovered: Bool,
+		reduceMotion: Bool
+	) -> some View {
+		modifier(BrowserPeekCovered(isCovered: isCovered, reduceMotion: reduceMotion))
+	}
+}
+
+private struct BrowserPeekCovered: ViewModifier {
+	let isCovered: Bool
+	let reduceMotion: Bool
+
+	func body(content: Content) -> some View {
+		content
+			.blur(radius: isCovered ? BrowserMetrics.Peek.backgroundBlurRadius : 0)
+			.visualEffect { [isCovered, reduceMotion] effect, geometry in
+				effect.scaleEffect(isCovered && !reduceMotion ? BrowserMetrics.Peek.backgroundScale(in: geometry.size) : 1)
+			}
+			.opacity(isCovered ? BrowserMetrics.Peek.backgroundOpacity : 1)
+			.animation(reduceMotion ? BrowserPeekMotion.fade : BrowserPeekMotion.open, value: isCovered)
 	}
 }
 

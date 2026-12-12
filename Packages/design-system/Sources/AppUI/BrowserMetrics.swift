@@ -86,6 +86,12 @@ public enum BrowserMetrics {
 		public static let borderWidth: CGFloat = 0.5
 		public static let shadow: BrowserShadow = .init(opacity: 0.12, radius: 3, y: 1)
 
+		/// How strongly the space's page colour tints the card's ground, a thin material, under a
+		/// page that hasn't drawn (Max, 12 Dec 2026: the flat gray should be "somewhat transparent
+		/// or use some material ... thin material to make interface more glassy"). The card's
+		/// ground and the viewer's lie one over the other, about 64% together.
+		public static let groundTintOpacity: Double = 0.4
+
 		/// How solid the card is under a homepage that paints no ground of its own, so the
 		/// window's background, the space's theme, shows through it.
 		public static let seeThroughOpacity: Double = WindowMaterial.defaultEmptyPage(isDark: false)
@@ -731,11 +737,12 @@ public enum BrowserMetrics {
 		public static let dismissalBlurRadius: CGFloat = 6
 
 		/// The scale of the page behind an open Peek in a pane of `size` (DEV-1528): at most
-		/// `backgroundScale`, and small enough that the blur's spread, about `blurRadius` past each
-		/// edge of the scaled page, stays inside the pane, so no blurred edge is clipped. The
+		/// `backgroundScale`, and small enough that the blur's spread (`blurSpread(radius:)`) past
+		/// each edge of the scaled page stays inside the pane, so no blurred edge is clipped. The
 		/// spread is the same whatever the size, so a small pane, such as half of a split,
 		/// recedes further, by only as much as it needs; the shorter side decides, so the page
-		/// keeps its proportions under its rounded corners.
+		/// keeps its proportions under its rounded corners. Measured in the pane, never the window
+		/// (Max, 12 Dec 2026: "you can't just use a constant scaling of 0.975").
 		public nonisolated static func backgroundScale(
 			in size: CGSize,
 			blurRadius: CGFloat = backgroundBlurRadius
@@ -743,7 +750,14 @@ public enum BrowserMetrics {
 			let side: CGFloat = min(size.width, size.height)
 			guard side > 0, blurRadius > 0 else { return backgroundScale }
 
-			return max(minimumBackgroundScale, min(backgroundScale, 1 - 2 * blurRadius / side))
+			return max(minimumBackgroundScale, min(backgroundScale, 1 - 2 * blurSpread(radius: blurRadius) / side))
+		}
+
+		/// How far a Gaussian blur of `radius` shows past the edge of what it blurs: about twice
+		/// its radius before it fades out (12 Dec 2026; one radius left the blur cut off at a
+		/// split pane's edge).
+		public nonisolated static func blurSpread(radius: CGFloat) -> CGFloat {
+			2 * radius
 		}
 
 		/// However small its pane, the page behind a Peek never recedes past this.
@@ -772,6 +786,12 @@ public enum BrowserMetrics {
 				width: max(0, pane.width - 2 * inset + controls),
 				height: pane.height
 			)
+		}
+
+		/// A card's page: its frame without the buttons beside it.
+		public static func page(inCard card: CGRect) -> CGRect {
+			let controls: CGFloat = Control.size + controlsSpacing
+			return CGRect(x: card.minX, y: card.minY, width: max(0, card.width - controls), height: card.height)
 		}
 
 		/// The Arx buttons beside the card (DEV-1224).
@@ -1009,6 +1029,7 @@ extension EnvironmentValues {
 /// stay the selected space's until the slide landed, a patch of the old theme on the new.
 public struct BrowserPageGround: View {
 	private let fixedOpacity: Double?
+	private let isTranslucent: Bool
 
 	@Environment(\.browserPageFillOpacity)
 	private var environmentOpacity
@@ -1027,8 +1048,15 @@ public struct BrowserPageGround: View {
 
 	/// - Parameters:
 	///   - opacity: How solid it is; nil reads `browserPageFillOpacity`.
-	public init(opacity: Double? = nil) {
+	///   - isTranslucent: Whether a solid ground is a thin material tinted with the page colour
+	///     (`BrowserMetrics.PageCard.groundTintOpacity`), as on screen, or the page colour itself,
+	///     for a picture of it, which can't draw a material.
+	public init(
+		opacity: Double? = nil,
+		isTranslucent: Bool = true
+	) {
 		self.fixedOpacity = opacity
+		self.isTranslucent = isTranslucent
 	}
 
 	public var body: some View {
@@ -1042,7 +1070,21 @@ public struct BrowserPageGround: View {
 		}
 	}
 
+	@ViewBuilder
 	private func ground(_ opacity: Double) -> some View {
+		if isTranslucent, opacity >= 1 {
+			ZStack {
+				Rectangle().fill(.thinMaterial)
+				Rectangle()
+					.fill(BrowserTheme.page)
+					.opacity(BrowserMetrics.PageCard.groundTintOpacity)
+			}
+		} else {
+			solidGround(opacity)
+		}
+	}
+
+	private func solidGround(_ opacity: Double) -> some View {
 		Rectangle()
 			.fill(BrowserTheme.page)
 			.overlay {
@@ -1193,12 +1235,33 @@ private struct BrowserPageCard: ViewModifier {
 			.background {
 				// A see-through card casts no shadow: it would show through the card itself.
 				if !isSeeThrough {
-					shape
-						.fill(BrowserTheme.page)
-						.browserShadow(BrowserMetrics.PageCard.shadow)
+					// Only the shadow: the card's ground is see-through glass now, which this
+					// shape's own fill would show through (12 Dec 2026).
+					BrowserCardShadow(shape: shape, shadow: BrowserMetrics.PageCard.shadow)
 						.opacity(isFullBleed ? 0 : 1)
 						.hiddenWhilePageAreaMoves()
 				}
 			}
+	}
+}
+
+/// A card's shadow without the card: cut out inside its shape, so a see-through ground over it,
+/// glass rather than a solid colour (12 Dec 2026), shows what's behind the card, not the shape
+/// casting the shadow.
+internal struct BrowserCardShadow<CardShape: Shape>: View {
+	let shape: CardShape
+	let shadow: BrowserShadow
+
+	var body: some View {
+		shape
+			.fill(.black)
+			.browserShadow(shadow)
+			.mask {
+				Rectangle()
+					.padding(-4 * max(shadow.radius + abs(shadow.y), BrowserMetrics.PageCard.inset))
+					.overlay { shape.blendMode(.destinationOut) }
+					.compositingGroup()
+			}
+			.allowsHitTesting(false)
 	}
 }

@@ -65,6 +65,7 @@ public struct ViewerItemView: View {
 	}
 
 	public var body: some View {
+		let _ = RenderTrace.body("ViewerItemView")
 		ZStack {
 			// While the page area moves between spaces only the page's own view goes (DEV-1433):
 			// everything else here hides, and a card of the transition's own stands in for what
@@ -115,7 +116,7 @@ public struct ViewerItemView: View {
 				) { action in
 					store.send(.ui(.download(action)))
 				}
-				.background(BrowserTheme.page)
+				.background { BrowserPageGround() }
 				.hiddenWhilePageAreaMoves()
 			}
 			// Over the engine's own error page, which already says what failed and offers Reload,

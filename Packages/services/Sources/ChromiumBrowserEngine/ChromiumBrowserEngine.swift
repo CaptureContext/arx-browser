@@ -198,8 +198,10 @@ public final class ChromiumBrowserEngine {
 	private var extensionTabPlacementsScheduled: Bool = false
 	internal var hosts: [Tab.ID: WeakHost] = [:]
 
-	/// A page kept in the window behind the shown one, so it is already drawing when it's shown.
-	private var staged: (id: Tab.ID, stage: WeakHost)?
+	/// The pages kept in the window behind the shown ones, so they're already drawing when shown:
+	/// one per stage view (DEV-1529). A Split View coming in between spaces stages each of its
+	/// panes on a stage of its own, and two windows' stages no longer take each other's page.
+	private var staged: [ObjectIdentifier: (id: Tab.ID, stage: WeakHost)] = [:]
 
 	/// What each page's layers drew as it last left a window (`BrowserPageFrames`), until it
 	/// has drawn something else since coming back into one.
@@ -740,7 +742,7 @@ public final class ChromiumBrowserEngine {
 		// SwiftUI may replace a host within one window before dismantling its old
 		// view. Remap first so that old-host teardown cannot detach the replacement.
 		hosts[id] = WeakHost(host)
-		if staged?.id == id { staged = nil }
+		for (key, entry) in staged where entry.id == id { staged[key] = nil }
 		if let page = pages[id] { mount(page, in: host) }
 
 		// The page comes back before the page that took its place had drawn. Moved straight to its
@@ -829,8 +831,14 @@ public final class ChromiumBrowserEngine {
 	}
 
 	private func isStaged(_ id: Tab.ID) -> Bool {
-		guard let staged, staged.id == id, let page = pages[id] else { return false }
-		return page.view.superview === staged.stage.view
+		guard let page = pages[id], let superview = page.view.superview else { return false }
+		return staged[ObjectIdentifier(superview)].map { $0.id == id && $0.stage.view === superview } ?? false
+	}
+
+	/// The page staged on `stage`, if it's there.
+	internal func stagedTab(on stage: NSView) -> Tab.ID? {
+		guard let entry = staged[ObjectIdentifier(stage)], entry.stage.view === stage else { return nil }
+		return pages[entry.id]?.view.superview === stage ? entry.id : nil
 	}
 
 	/// Keeps a loaded page that's about to be shown, such as a pressed sidebar tab or the space a
@@ -845,19 +853,16 @@ public final class ChromiumBrowserEngine {
 		_ id: Tab.ID?,
 		in stage: NSView
 	) {
-		if let previous = staged, previous.id != id || previous.stage.view !== stage {
-			staged = nil
-			Task { @MainActor [weak self] in
-				try? await Task.sleep(for: .milliseconds(300))
-				guard let self, self.staged?.id != previous.id else { return }
-				guard let view = self.pages[previous.id]?.view, view.superview === previous.stage.view
-				else { return }
-				self.unmount(previous.id)
-			}
+		// A stage that went away lets its page go with it; its key may be another view's next.
+		for (key, entry) in staged where entry.stage.view == nil { staged[key] = nil }
+		let key = ObjectIdentifier(stage)
+		if let previous = staged[key], previous.id != id {
+			staged[key] = nil
+			letGoOfStaged(previous.id, from: stage)
 		}
 		guard
 			let id,
-			staged == nil,
+			staged[key] == nil,
 			let page = pages[id],
 			stage.window != nil,
 			page.view.window == nil || page.view.superview === stage,
@@ -870,13 +875,28 @@ public final class ChromiumBrowserEngine {
 			!runtime.isUnloaded(page)
 		else { return }
 
-		staged = (id, WeakHost(stage))
+		staged[key] = (id, WeakHost(stage))
 		guard page.view.superview !== stage else { return }
 		if holdsLeavingPages { willEnterWindow(id, page) }
 		page.view.frame = stage.bounds
 		page.view.autoresizingMask = [.width, .height]
 		stage.addSubview(page.view)
 		placeDeveloperTools(id)
+	}
+
+	/// A page no longer wanted on `stage` leaves a moment later, so a host taking it in the same
+	/// update gets it first. Staged again meanwhile, on this stage or another, it stays.
+	private func letGoOfStaged(
+		_ id: Tab.ID,
+		from stage: NSView
+	) {
+		let weakStage = WeakHost(stage)
+		Task { @MainActor [weak self] in
+			try? await Task.sleep(for: .milliseconds(300))
+			guard let self, !self.staged.values.contains(where: { $0.id == id }) else { return }
+			guard let view = self.pages[id]?.view, let stage = weakStage.view, view.superview === stage else { return }
+			self.unmount(id)
+		}
 	}
 
 	/// The page's navigation for the app: why its renderer last ended and whether it keeps

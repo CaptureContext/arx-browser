@@ -489,6 +489,16 @@ public final class BrowserSurfaceStageController {
 		present()
 	}
 
+	/// A stage view this controller drives, for a container that lays its stages out in AppKit,
+	/// as the panes of a Split View coming in between spaces are (DEV-1529): placing them from
+	/// SwiftUI would render it again on the frame a swipe starts.
+	public func makeView() -> NSView {
+		let view = StageView()
+		view.onWindowChanged = { [weak self] in self?.apply() }
+		self.view = view
+		return view
+	}
+
 	fileprivate func apply() {
 		guard let view, view.window != nil else { return }
 		view.isShownForTransition = isShownForTransition
@@ -548,10 +558,7 @@ public struct BrowserSurfaceStage: NSViewRepresentable {
 	}
 
 	public func makeNSView(context: Context) -> NSView {
-		let view = StageView()
-		view.onWindowChanged = { [weak controller] in controller?.apply() }
-		controller.view = view
-		return view
+		controller.makeView()
 	}
 
 	public func updateNSView(
@@ -1093,28 +1100,31 @@ public enum BrowserSurfacePages {
 	}
 
 	/// The page hosts under `root` that show a page and aren't hidden, back to front, with their
-	/// frames in `space`.
+	/// frames in `space`. `includesTransparent` counts those under a view drawn at no opacity too,
+	/// such as content waiting out of sight to move in with a space transition.
 	public static func pages(
 		under root: NSView,
-		in space: NSView
+		in space: NSView,
+		includesTransparent: Bool = false
 	) -> [Page] {
 		var pages: [Page] = []
-		collect(root, space: space, into: &pages)
+		collect(root, space: space, includesTransparent: includesTransparent, into: &pages)
 		return pages
 	}
 
 	private static func collect(
 		_ view: NSView,
 		space: NSView,
+		includesTransparent: Bool,
 		into pages: inout [Page]
 	) {
-		guard !view.isHidden, view.alphaValue > 0.01 else { return }
+		guard !view.isHidden, includesTransparent || view.alphaValue > 0.01 else { return }
 		if let host = view as? SurfaceHost {
 			if let tabID = host.shownTabID {
 				pages.append(.init(tabID: tabID, view: host, frame: host.convert(host.bounds, to: space)))
 			}
 			return
 		}
-		for subview in view.subviews { collect(subview, space: space, into: &pages) }
+		for subview in view.subviews { collect(subview, space: space, includesTransparent: includesTransparent, into: &pages) }
 	}
 }

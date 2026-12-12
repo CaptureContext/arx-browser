@@ -131,8 +131,8 @@ public final class PageEngineRouter {
 	internal var popupAdoptionLimit: Duration = .seconds(30)
 	private var hosts: [Tab.ID: WeakView] = [:]
 
-	/// The WebKit page kept drawing on a stage (`stageWebKit`).
-	private var stagedWebKit: (id: Tab.ID, stage: WeakView)?
+	/// The WebKit pages kept drawing on stages (`stageWebKit`), one per stage view (DEV-1529).
+	private var stagedWebKit: [ObjectIdentifier: (id: Tab.ID, stage: WeakView)] = [:]
 
 	/// Every stage a WebKit page was put on: a page on one, staged or on its way off, draws out
 	/// of sight.
@@ -1655,6 +1655,9 @@ public final class PageEngineRouter {
 			if let view = pages.page(other)?.webView, view.superview === host { view.removeFromSuperview() }
 		}
 		hosts[id] = WeakView(host)
+
+		// A host taking a staged page ends its staging, so another stage's let-go isn't held up.
+		for (key, entry) in stagedWebKit where entry.id == id { stagedWebKit[key] = nil }
 		mount(id)
 	}
 
@@ -1701,31 +1704,37 @@ public final class PageEngineRouter {
 		_ id: Tab.ID?,
 		in stage: NSView
 	) {
-		if let previous = stagedWebKit, previous.id != id || previous.stage.view !== stage {
-			stagedWebKit = nil
+		for (key, entry) in stagedWebKit where entry.stage.view == nil { stagedWebKit[key] = nil }
+		let key = ObjectIdentifier(stage)
+		if let previous = stagedWebKit[key], previous.id != id {
+			stagedWebKit[key] = nil
 
 			// On its way off, behind whatever is staged next, a Chromium page included.
-			if let view = pages.page(previous.id)?.webView, view.superview === previous.stage.view {
+			if let view = pages.page(previous.id)?.webView, view.superview === stage {
 				view.layer?.zPosition = -1
 			}
+			let weakStage = WeakView(stage)
 			Task { @MainActor [weak self] in
 				try? await Task.sleep(for: .milliseconds(300))
-				guard let self, self.stagedWebKit?.id != previous.id else { return }
-				guard let view = self.pages.page(previous.id)?.webView, view.superview === previous.stage.view
+				guard let self, !self.stagedWebKit.values.contains(where: { $0.id == previous.id }) else { return }
+				guard
+					let view = self.pages.page(previous.id)?.webView,
+					let stage = weakStage.view,
+					view.superview === stage
 				else { return }
 				view.removeFromSuperview()
 			}
 		}
 		guard
 			let id,
-			stagedWebKit == nil,
+			stagedWebKit[key] == nil,
 			stage.window != nil,
 			let view = pages.page(id)?.webView,
 			view.window == nil || view.superview === stage,
 			view.fullscreenState == .notInFullscreen
 		else { return }
 
-		stagedWebKit = (id, WeakView(stage))
+		stagedWebKit[key] = (id, WeakView(stage))
 		endWebKitViewport(id)
 		stageViews.removeAll { $0.view == nil }
 		if !stageViews.contains(where: { $0.view === stage }) { stageViews.append(WeakView(stage)) }
