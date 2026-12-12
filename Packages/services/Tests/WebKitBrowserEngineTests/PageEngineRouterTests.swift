@@ -2154,6 +2154,9 @@ internal final class FakeChromium {
 	internal var scripts: [Tab.ID] = []
 	internal var translationScripts: [Tab.ID] = []
 	internal var readerScripts: [Tab.ID] = []
+
+	/// Cookies the engine switch copied back into a profile's Chromium store.
+	internal var importedCookies: [(profile: Profile.ID, cookies: [BrowserImportedCookie])] = []
 	internal var darkPages: [DarkPagesConfiguration] = []
 
 	/// What the router last told each page's own swipe about the WebKit pages beside it.
@@ -2365,6 +2368,10 @@ internal final class FakeChromium {
 		client.evaluateTranslationScript = { [weak self] id, _, _, _ in
 			self?.translationScripts.append(id)
 			return .value("\"chromium\"")
+		}
+		client.importCookies = { [weak self] profile, cookies throws(BrowserCredentialImportFailure) in
+			self?.importedCookies.append((profile, cookies))
+			return .init(accepted: [])
 		}
 		client.evaluateReaderScript = { [weak self] id, _, _, _ in
 			self?.readerScripts.append(id)

@@ -307,6 +307,71 @@ internal struct WebKitPagesTests {
 		#expect(store.state.menu?.webKit?.isListed == false)
 	}
 
+	/// The engine switch (ARX_ENGINE_HOT_SWAP): the site menu's WebKit key names the engine it
+	/// moves the tab to and sends Switch Engine, leaving the site's list as it is.
+	@Test
+	internal func siteMenuKeySendsSwitchEngineNamedForTheOtherEngine() async throws {
+		var state = SiteMenuFeature.State()
+		state.$webKitPages.withLock { $0 = .init() }
+		state.swapsTabEngines = true
+		let netflix = URL(string: "https://www.netflix.com/browse")!
+		state.context = .init(url: netflix, tabID: Self.tab, profileID: Self.profile)
+		let store = TestStore(initialState: state) { SiteMenuFeature() } withDependencies: {
+			$0.pageEngines.move = { _, _, _ in
+				Issue.record("The engine switch moves the tab with Switch Engine, not move")
+				return false
+			}
+		}
+		store.exhaustivity = .off
+
+		// A listed site's tab that shows in Chromium: the key is an action to WebKit.
+		let key = try #require(store.state.menu?.keys.first { $0.id == .webKit })
+		#expect(key.switchesTo == .webKit)
+		#expect(key.isOn == nil)
+
+		await store.send(.ui(.menu(.setWebKit(true))))
+		await store.receive(\.delegate.command, .switchEngine)
+
+		#expect(store.state.webKitPages.sites == WebKitPagePreferences().sites)
+
+		// Shown in WebKit, it goes back to Chromium.
+		var shown = state
+		shown.context?.usesWebKit = true
+		#expect(shown.menu?.keys.first { $0.id == .webKit }?.switchesTo == .chromium)
+		let back = TestStore(initialState: shown) { SiteMenuFeature() }
+		back.exhaustivity = .off
+		await back.send(.ui(.menu(.setWebKit(false))))
+		await back.receive(\.delegate.command, .switchEngine)
+		#expect(back.state.webKitPages.sites == WebKitPagePreferences().sites)
+	}
+
+	/// Switch Engine moves the window's tab to the other engine through the page engines.
+	@Test
+	internal func switchEngineSwapsTheWindowsTab() async throws {
+		var state = Self.state()
+		state.engineSwitchEnabled = true
+		// As the app publishes it to every window after its first action.
+		state.publishEngineSwitch()
+		state.main.viewer.item.navigation.url = URL(string: "https://news.example/")
+		let swaps = LockIsolated<[PageEngine]>([])
+		let store = TestStore(initialState: state) { AppFeature() } withDependencies: {
+			$0.pageEngines.swap = { _, engine in
+				swaps.withValue { $0.append(engine) }
+				return true
+			}
+		}
+		store.exhaustivity = .off
+
+		#expect(store.state.engineSwitch(for: .window(store.state.main.id))?.engine == .webKit)
+		await store.send(.ui(.command(.switchEngine, .window(store.state.main.id))))
+		await store.finish()
+		#expect(swaps.value == [.webKit])
+
+		var off = Self.state()
+		off.engineSwitchEnabled = false
+		#expect(off.engineSwitch(for: .window(off.main.id)) == nil)
+	}
+
 	/// DEV-1151: without the bridge (or after a failed track) the list sends a FairPlay site to
 	/// WebKit whatever Protected media says, and the switch shows that; off takes it off the list.
 	@Test

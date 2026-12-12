@@ -150,6 +150,10 @@ public enum BrowserCommand: String, Codable, CaseIterable, Sendable {
 	/// Turns dark pages off for the page's site, or back on (DEV-1020).
 	case darkPage
 
+	/// Shows the tab in the other engine, WebKit or Chromium, and keeps it there whatever
+	/// Settings › Advanced › WebKit's list says (`ARX_ENGINE_HOT_SWAP`). ⌃⌘E by default.
+	case switchEngine
+
 	/// Stops loading the page (DEV-795).
 	case stopLoading
 
@@ -203,6 +207,8 @@ public enum BrowserCommand: String, Codable, CaseIterable, Sendable {
 		// ⇧⌘D, not Dark Reader's ⌥⇧D: a menu's key equivalent without ⌘ would take Î from
 		// every text field (DEV-1020).
 		case .darkPage: .init(key: "d", modifiers: [.command, .shift])
+
+		case .switchEngine: .init(key: "e", modifiers: [.command, .control])
 
 		case .toggleSidebar: .init(key: "s")
 
@@ -318,7 +324,7 @@ public enum BrowserCommand: String, Codable, CaseIterable, Sendable {
 			.closeWindow, .openFocusedLinkInPeek, .pagePictureInPicture, .zoomIn, .zoomOut, .actualSize, .toggleLibrary,
 			.printPage, .openFile, .showHistory, .viewSource, .readingMode, .stopLoading, .nextTab, .previousTab,
 			.taskManager, .inspectElement, .javaScriptConsole, .newSplit, .focusOtherPane, .closePane, .swapPanes, .toggleSplitOrientation,
-			.darkPage, .sendFeedback, .nextSpace, .previousSpace,
+			.darkPage, .sendFeedback, .nextSpace, .previousSpace, .switchEngine,
 		].contains(self) || spaceNumber != nil || tabNumber != nil
 	}
 
@@ -457,6 +463,12 @@ public enum BrowserCommand: String, Codable, CaseIterable, Sendable {
 			return context.host == .main && !context.isPrivate && !context.isBusy && context.hasTab
 			&& context.canSavePage && context.darkPagesOffered
 
+		// A web page in a window, private ones too, with the engine switch on: back to Chromium
+		// always, and to WebKit from a page WebKit takes, https or this Mac's own.
+		case .switchEngine:
+			return context.host == .main && !context.isBusy && context.hasTab && context.canSavePage
+			&& context.engineSwitchOffered && (context.usesWebKit || context.canShowInWebKit)
+
 		// Web pages in a window. Private and WebKit pages translate only with the `ARX_TRANSLATE`
 		// feature flag, whose scripts run in a world of their own (DEV-996, DEV-1122, DEV-1356).
 		case .translatePage:
@@ -593,6 +605,12 @@ public struct BrowserCommandContext: Equatable, Sendable {
 	/// The page shows in WebKit (DEV-877), which reading mode can't read.
 	public var usesWebKit: Bool
 
+	/// The engine switch is on: the `ARX_ENGINE_HOT_SWAP` feature flag, with WebKit pages on.
+	public var engineSwitchOffered: Bool
+
+	/// WebKit takes the page: it's https, or on this Mac (`WebKitPagePreferences.isSecure`).
+	public var canShowInWebKit: Bool
+
 	/// Launch onboarding is holding the main window back (DEV-838): commands that would open it,
 	/// or another browser window, wait until onboarding ends.
 	public var mainWindowIsHeld: Bool
@@ -640,6 +658,8 @@ public struct BrowserCommandContext: Equatable, Sendable {
 		readingModeEnabled: Bool = ReadingMode.isOn,
 		isReading: Bool = false,
 		usesWebKit: Bool = false,
+		engineSwitchOffered: Bool = false,
+		canShowInWebKit: Bool = false,
 		mainWindowIsHeld: Bool = false,
 		canHideElements: Bool = false,
 		pageTranslationEnabled: Bool = false,
@@ -677,6 +697,8 @@ public struct BrowserCommandContext: Equatable, Sendable {
 		self.readingModeEnabled = readingModeEnabled
 		self.isReading = isReading
 		self.usesWebKit = usesWebKit
+		self.engineSwitchOffered = engineSwitchOffered
+		self.canShowInWebKit = canShowInWebKit
 		self.mainWindowIsHeld = mainWindowIsHeld
 		self.canHideElements = canHideElements
 		self.pageTranslationEnabled = pageTranslationEnabled

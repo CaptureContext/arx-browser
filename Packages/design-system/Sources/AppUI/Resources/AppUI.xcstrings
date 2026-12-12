@@ -184,6 +184,250 @@
         }
       }
     },
+    "engineSwitch.command": {
+      "comment": "View menu and command bar: shows the tab in the other engine, WebKit or Chromium.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Engine wechseln"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch Engine"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambiar de motor"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changer de moteur"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エンジンを切り替える"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przełącz silnik"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сменить движок"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Змінити рушій"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换引擎"
+          }
+        }
+      }
+    },
+    "engineSwitch.subtitle": {
+      "comment": "Command bar: the second line of Switch Engine, what it does.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeigt diesen Tab in der anderen Engine, WebKit oder Chromium"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows this tab in the other engine, WebKit or Chromium"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muestra esta pestaña en el otro motor, WebKit o Chromium"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Affiche cet onglet dans l’autre moteur, WebKit ou Chromium"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このタブをもう一方のエンジン(WebKit または Chromium)で表示します"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokazuje tę kartę w drugim silniku, WebKit lub Chromium"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показывает эту вкладку в другом движке — WebKit или Chromium"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показує цю вкладку в іншому рушії — WebKit або Chromium"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在另一个引擎(WebKit 或 Chromium)中显示此标签页"
+          }
+        }
+      }
+    },
+    "engineSwitch.toWebKit": {
+      "comment": "Site menu key with the engine switch: moves this tab to WebKit.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu WebKit wechseln"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch to WebKit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambiar a WebKit"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passer à WebKit"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebKitに切り替える"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przełącz na WebKit"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переключить на WebKit"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перемкнути на WebKit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换到 WebKit"
+          }
+        }
+      }
+    },
+    "engineSwitch.toChromium": {
+      "comment": "Site menu key with the engine switch: moves this tab back to Chromium.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu Chromium wechseln"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch to Chromium"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambiar a Chromium"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passer à Chromium"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromiumに切り替える"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przełącz na Chromium"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переключить на Chromium"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перемкнути на Chromium"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换到 Chromium"
+          }
+        }
+      }
+    },
     "featureFlags.feedbackForm": {
       "comment": "Settings › Advanced › Feature Flags: the ARX_FEEDBACK_FORM flag's name.",
       "extractionState": "manual",
@@ -235300,6 +235544,128 @@
         }
       },
       "shouldTranslate": false
+    },
+    "featureFlags.engineHotSwap": {
+      "comment": "Settings › Advanced › Feature Flags: the name of the ARX_ENGINE_HOT_SWAP flag.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Engine-Wechsel"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Engine switch"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambio de motor"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changement de moteur"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エンジンの切り替え"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przełączanie silnika"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переключение движка"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перемикання рушія"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换引擎"
+          }
+        }
+      }
+    },
+    "featureFlags.engineHotSwapDetail": {
+      "comment": "Settings › Advanced › Feature Flags: what the ARX_ENGINE_HOT_SWAP flag does.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View ▸ Switch Engine and the site menu move only this tab to the other engine, WebKit or Chromium, and keep it there, whatever the WebKit list says, carrying the scroll position and the site’s cookies over. The page loads again, so what you typed in it is lost."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View ▸ Switch Engine and the site menu move only this tab to the other engine, WebKit or Chromium, and keep it there, whatever the WebKit list says, carrying the scroll position and the site’s cookies over. The page loads again, so what you typed in it is lost."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View ▸ Switch Engine and the site menu move only this tab to the other engine, WebKit or Chromium, and keep it there, whatever the WebKit list says, carrying the scroll position and the site’s cookies over. The page loads again, so what you typed in it is lost."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View ▸ Switch Engine and the site menu move only this tab to the other engine, WebKit or Chromium, and keep it there, whatever the WebKit list says, carrying the scroll position and the site’s cookies over. The page loads again, so what you typed in it is lost."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View ▸ Switch Engine and the site menu move only this tab to the other engine, WebKit or Chromium, and keep it there, whatever the WebKit list says, carrying the scroll position and the site’s cookies over. The page loads again, so what you typed in it is lost."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View ▸ Switch Engine and the site menu move only this tab to the other engine, WebKit or Chromium, and keep it there, whatever the WebKit list says, carrying the scroll position and the site’s cookies over. The page loads again, so what you typed in it is lost."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View ▸ Switch Engine and the site menu move only this tab to the other engine, WebKit or Chromium, and keep it there, whatever the WebKit list says, carrying the scroll position and the site’s cookies over. The page loads again, so what you typed in it is lost."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View ▸ Switch Engine and the site menu move only this tab to the other engine, WebKit or Chromium, and keep it there, whatever the WebKit list says, carrying the scroll position and the site’s cookies over. The page loads again, so what you typed in it is lost."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View ▸ Switch Engine and the site menu move only this tab to the other engine, WebKit or Chromium, and keep it there, whatever the WebKit list says, carrying the scroll position and the site’s cookies over. The page loads again, so what you typed in it is lost."
+          }
+        }
+      }
     },
     "featureFlags.widevine": {
       "comment": "Settings › Advanced › Feature Flags: the name of the ARX_WIDEVINE flag.",

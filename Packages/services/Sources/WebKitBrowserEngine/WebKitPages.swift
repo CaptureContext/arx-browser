@@ -283,6 +283,16 @@ public final class WebKitPages {
 		}
 	}
 
+	/// The cookies an ordinary profile's WebKit store sends to `host`, for the engine switch's
+	/// copy back to Chromium. None when the profile has no WebKit store yet: reading would make one.
+	internal func siteCookies(
+		for host: String,
+		profileID: Profile.ID
+	) async -> [HTTPCookie] {
+		guard let store = await existingDataStore(for: profileID, isPrivate: false) else { return [] }
+		return await store.httpCookieStore.allCookies().filter { WebKitCookieSync.matches($0, host: host) }
+	}
+
 	internal static func cookieKey(_ cookie: HTTPCookie) -> String {
 		"\(cookie.name)\u{0}\(cookie.domain.lowercased())\u{0}\(cookie.path)"
 	}

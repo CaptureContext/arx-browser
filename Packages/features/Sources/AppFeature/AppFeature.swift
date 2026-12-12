@@ -48,6 +48,11 @@ public struct AppFeature {
 		/// (DEV-1143); off in a new state until BrowserWindow reads it.
 		public var hideElementEnabled: Bool
 
+		/// The `ARX_ENGINE_HOT_SWAP` feature flag, read at launch: View › Switch Engine, its shortcut
+		/// and command bar entry, and the site menu's WebKit key swapping the tab alone. On by
+		/// default; off in a new state until BrowserWindow reads it.
+		public var engineSwitchEnabled: Bool
+
 		/// The `ARX_CAPTURE_BEYOND_VIEWPORT` feature flag, read at launch: Capture Page's frame shows
 		/// the whole page it took, and Capture Area scrolls the page near its edges (DEV-1208). On by
 		/// default (DEV-1143); off in a new state until BrowserWindow reads it.
@@ -466,6 +471,7 @@ public struct AppFeature {
 			self.hideElementSessions = []
 			self.deviceCaptureEnabled = false
 			self.hideElementEnabled = false
+			self.engineSwitchEnabled = false
 			self.captureBeyondViewportEnabled = false
 			self.independentWindows = false
 			self.windowTabOwners = [:]

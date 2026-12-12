@@ -738,6 +738,7 @@ internal final class BrowserCommands: NSObject, NSMenuItemValidation {
 		view.addItem(.separator())
 		addAction(String.localized(.appUI.menu.showFullURL), #selector(toggleFullURL(_:)), to: view)
 		add(.darkPage, to: view)
+		add(.switchEngine, to: view)
 		view.addItem(.separator())
 		add(.readingMode, to: view)
 		add(.translatePage, to: view)
@@ -1078,6 +1079,7 @@ extension BrowserCommand {
 		if !ReadingMode.isOn { commands.insert(.readingMode) }
 		if !state.hideElementEnabled { commands.insert(.hideElement) }
 		if !DarkPagesFeatureFlag.isEnabled() { commands.insert(.darkPage) }
+		if !state.engineSwitchEnabled { commands.insert(.switchEngine) }
 		return commands
 	}
 }

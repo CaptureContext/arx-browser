@@ -86,6 +86,18 @@ internal struct MenuCommandInvariantTests {
 		expectNoDifference(CommandBarFeature.Entry.omittedCommands(in: .little), [.littleArx])
 	}
 
+	/// Switch Engine waits for `ARX_ENGINE_HOT_SWAP`: off, the menu bar leaves it out and ⌃⌘E
+	/// isn't taken; on, View has it with ⌃⌘E.
+	@Test(arguments: [false, true])
+	internal func switchEngineIsInTheMenuOnlyWithItsFeatureFlag(isOn: Bool) {
+		let items = menuItems(bindings: [], engineSwitchEnabled: isOn).filter { $0.item.command == .switchEngine }
+		let shortcut: BrowserCore.KeyboardShortcut = .init(key: "e", modifiers: [.command, .control])
+		expectNoDifference(items.map(\.item.shortcut), isOn ? [shortcut] : [])
+
+		let state = appState(bindings: [], hideElementEnabled: true, engineSwitchEnabled: isOn)
+		expectNoDifference(BrowserCommand.leftOutOfMenu(in: state).contains(.switchEngine), !isOn)
+	}
+
 	/// Hide Element waits for its `ARX_HIDE_ELEMENT` feature flag (DEV-1019): off, neither the menu
 	/// bar nor a command bar has it, and ⇧⌘H isn't taken; on, both have it, with ⇧⌘H.
 	@Test(arguments: [false, true])
@@ -325,6 +337,9 @@ extension MenuCommandInvariantTests {
 						mediaAvailable: true,
 						canPresentMedia: true,
 						developerModeEnabled: true,
+						// The engine switch on, on a page WebKit takes (ARX_ENGINE_HOT_SWAP).
+						engineSwitchOffered: true,
+						canShowInWebKit: true,
 						// Content blocking on, so Hide Element is offered (DEV-1019).
 						canHideElements: true,
 						// A proxy link rule matches the page, so the proxy link commands are offered (DEV-1262).
@@ -338,12 +353,14 @@ extension MenuCommandInvariantTests {
 	/// The app with these bindings, and Hide Element's feature flag on or off.
 	private func appState(
 		bindings: [ShortcutBinding],
-		hideElementEnabled: Bool
+		hideElementEnabled: Bool,
+		engineSwitchEnabled: Bool = true
 	) -> AppFeature.State {
 		let organization = IntegrationFeatureTests().fixture()
 		var state = AppFeature.State(main: .init(organization: organization, spaceID: organization.spaces[0].id))
 		state.settings.$keyboardShortcuts.withLock { $0 = bindings }
 		state.hideElementEnabled = hideElementEnabled
+		state.engineSwitchEnabled = engineSwitchEnabled
 		return state
 	}
 
@@ -352,9 +369,10 @@ extension MenuCommandInvariantTests {
 	private func menuItems(
 		bindings: [ShortcutBinding],
 		hideElementEnabled: Bool = true,
+		engineSwitchEnabled: Bool = true,
 		nestsCopies: Bool = true
 	) -> [(path: String, item: NSMenuItem)] {
-		let state = appState(bindings: bindings, hideElementEnabled: hideElementEnabled)
+		let state = appState(bindings: bindings, hideElementEnabled: hideElementEnabled, engineSwitchEnabled: engineSwitchEnabled)
 		let store = Store(initialState: state) { AppFeature() }
 		let menu = BrowserCommands(store: store, nestsCopies: nestsCopies).makeMainMenu()
 

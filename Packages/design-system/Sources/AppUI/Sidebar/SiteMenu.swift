@@ -141,6 +141,10 @@ public struct SiteMenu: Equatable, Sendable {
 		/// Chromium tab, Arx offers WebKit when its video starts.
 		public var playsVideoOnlyInWebKit: Bool
 
+		/// The engine switch (`ARX_ENGINE_HOT_SWAP`): the key moves this tab alone to the other
+		/// engine and says which, instead of switching the site's place on the list.
+		public var switchesTab: Bool
+
 		/// Whether Open in WebKit's switch is on: the site is listed, or the page shows in WebKit
 		/// now. A page that moved from the fallback prompt, such as Netflix's off the list
 		/// (DEV-1188), is in WebKit, so the switch says so; turning it off moves the page back to
@@ -152,11 +156,13 @@ public struct SiteMenu: Equatable, Sendable {
 		public init(
 			isListed: Bool,
 			isShown: Bool,
-			playsVideoOnlyInWebKit: Bool = false
+			playsVideoOnlyInWebKit: Bool = false,
+			switchesTab: Bool = false
 		) {
 			self.isListed = isListed
 			self.isShown = isShown
 			self.playsVideoOnlyInWebKit = playsVideoOnlyInWebKit
+			self.switchesTab = switchesTab
 		}
 	}
 
@@ -530,14 +536,20 @@ extension SiteMenu {
 		/// A switch's state, which the key shows and VoiceOver reads; nil for an action.
 		public var isOn: Bool?
 
+		/// The engine the WebKit key moves the tab to, with the engine switch: it's an action
+		/// named after that engine. Nil for every other key.
+		public var switchesTo: PageEngine?
+
 		public init(
 			_ id: ID,
 			isEnabled: Bool = true,
-			isOn: Bool? = nil
+			isOn: Bool? = nil,
+			switchesTo: PageEngine? = nil
 		) {
 			self.id = id
 			self.isEnabled = isEnabled
 			self.isOn = isOn
+			self.switchesTo = switchesTo
 		}
 	}
 
@@ -570,6 +582,9 @@ extension SiteMenu {
 				return .init(id, isEnabled: canRead)
 
 			case .webKit:
+				if let webKit, webKit.switchesTab {
+					return .init(id, isEnabled: !isApplying, switchesTo: webKit.isShown ? .chromium : .webKit)
+				}
 				return .init(id, isEnabled: webKit != nil && !isApplying, isOn: webKit?.isOn ?? false)
 
 			case .darkPage:

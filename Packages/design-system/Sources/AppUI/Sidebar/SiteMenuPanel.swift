@@ -161,7 +161,7 @@ public struct SiteMenuPanel: View {
 		index: Int,
 		count: Int
 	) -> some View {
-		let title = Self.title(key.id)
+		let title = Self.title(key)
 		let tooltip: String = switch key.isOn {
 		case true?: String.localized(.appUI.siteMenu.toggleOn(title))
 		case false?: String.localized(.appUI.siteMenu.toggleOff(title))
@@ -236,8 +236,23 @@ public struct SiteMenuPanel: View {
 		case .hideElement: leave(.hideElement)
 		case .pagePictureInPicture: leave(.pagePictureInPicture)
 		case .readingMode: leave(.readingMode)
-		case .webKit: send(.setWebKit(key.isOn != true))
+		case .webKit:
+			// The engine switch moves the tab and closes the menu, as an action does.
+			if let target = key.switchesTo {
+				leave(.setWebKit(target == .webKit))
+			} else {
+				send(.setWebKit(key.isOn != true))
+			}
 		case .darkPage: send(.setDarkPage(key.isOn != true))
+		}
+	}
+
+	/// A key's name, with the engine it switches the tab to when it does.
+	internal static func title(_ key: SiteMenu.Key) -> String {
+		switch key.switchesTo {
+		case .webKit?: String.localized(.appUI.engineSwitch.toWebKit)
+		case .chromium?: String.localized(.appUI.engineSwitch.toChromium)
+		case nil: title(key.id)
 		}
 	}
 
@@ -263,7 +278,7 @@ public struct SiteMenuPanel: View {
 		case .hideElement: BrowserCommand.hideElement.symbol
 		case .pagePictureInPicture: BrowserCommand.pagePictureInPicture.symbol
 		case .readingMode: BrowserCommand.readingMode.symbol
-		case .webKit: "safari"
+		case .webKit: key.switchesTo == .chromium ? "globe" : "safari"
 		case .darkPage: key.isOn == true ? "moon.fill" : "moon"
 		}
 	}

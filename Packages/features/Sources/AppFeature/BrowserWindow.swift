@@ -416,6 +416,9 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 		let pageRouter = PageEngineRouter(chromium: engine.client, chromiumSurface: engine.surface, pages: webKitPages)
 		self.pageRouter = pageRouter
 
+		// The engine switch moves a tab alone and holds it there (ARX_ENGINE_HOT_SWAP).
+		pageRouter.swapsTabEngines = FeatureFlag.engineHotSwap.isOn()
+
 		// Hide Element's hidden elements, each profile's own, for Chromium and WebKit pages alike
 		// (DEV-1019). A headless run's disposable profile keeps them in memory only.
 		let hiddenElements = HiddenElementsStore(
@@ -558,6 +561,7 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 
 		// DEV-1019: Hide Element, with the feature flag on.
 		initialState.hideElementEnabled = HideElementFeatureFlag.isOn(environment: ProcessInfo.processInfo.environment)
+		initialState.engineSwitchEnabled = pageRouter.swapsTabEngines
 
 		// DEV-1208: whole-page frames and Capture Area's scrolling, with the feature flag on.
 		initialState.captureBeyondViewportEnabled = CaptureBeyondViewportFeatureFlag.isOn(

@@ -146,6 +146,10 @@ public struct SiteMenuFeature {
 		/// scripts run in a world of their own (DEV-1356). Set by the app.
 		public var translatesWebKitPages: Bool
 
+		/// Whether Open in WebKit moves this tab alone and holds it there, rather than listing the
+		/// site (`ARX_ENGINE_HOT_SWAP`), as Switch Engine does. Set by the app.
+		public var swapsTabEngines: Bool
+
 		/// The filters that hide elements on the page's site, read when the menu opens (DEV-1019);
 		/// nil while they're read or when Hide Element isn't available for the page.
 		public var hiddenElements: [String]?
@@ -195,6 +199,7 @@ public struct SiteMenuFeature {
 			self.devices = []
 			self.hideElementEnabled = false
 			self.translatesWebKitPages = false
+			self.swapsTabEngines = false
 			self.hiddenElements = nil
 			self.pageLanguage = nil
 			self.translatedTabs = [:]
@@ -300,9 +305,12 @@ public struct SiteMenuFeature {
 				} == true,
 				webKit: webKitPages.isEnabled && WebKitPagePreferences.isSecure(context.url)
 				? .init(
-					isListed: SiteMenuFeature.opensInWebKit(context.url, webKitPages, fairPlayOrigins: fairPlayOrigins),
+					// With the engine switch the row is this tab's engine: the list doesn't turn it on.
+					isListed: !swapsTabEngines
+						&& SiteMenuFeature.opensInWebKit(context.url, webKitPages, fairPlayOrigins: fairPlayOrigins),
 					isShown: context.usesWebKit,
-					playsVideoOnlyInWebKit: SiteMenuFeature.playsVideoOnlyInWebKit(context.url, webKitPages, fairPlayOrigins: fairPlayOrigins)
+					playsVideoOnlyInWebKit: SiteMenuFeature.playsVideoOnlyInWebKit(context.url, webKitPages, fairPlayOrigins: fairPlayOrigins),
+					switchesTab: swapsTabEngines
 				)
 				: nil,
 				darkPage: context.darkPage,
@@ -817,6 +825,13 @@ public struct SiteMenuFeature {
 				state.webKitPages.isEnabled,
 				WebKitPagePreferences.isSecure(context.url)
 			else { return .none }
+
+			// The engine switch (ARX_ENGINE_HOT_SWAP): Switch Engine, as the menu bar sends it, moves
+			// this tab alone and leaves the site's list as it is.
+			if state.swapsTabEngines {
+				guard context.tabID != nil, context.usesWebKit != isOn else { return .none }
+				return .send(.delegate(.command(.switchEngine)))
+			}
 
 			let fairPlayOrigins = state.fairPlayOrigins
 			state.$webKitPages.withLock { preferences in

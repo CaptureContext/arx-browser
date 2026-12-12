@@ -33,6 +33,7 @@ extension AppFeature.State {
 		for id in floatingSiteMenus.ids where floatingSiteMenus[id: id]?.siteMenu.hideElementEnabled != hideElement {
 			floatingSiteMenus[id: id]?.siteMenu.hideElementEnabled = hideElement
 		}
+		publishEngineSwitch()
 		let translates = translationFeatureFlag
 		if main.siteMenu.translatesWebKitPages != translates { main.siteMenu.translatesWebKitPages = translates }
 		for id in windows.ids where windows[id: id]?.siteMenu.translatesWebKitPages != translates {
