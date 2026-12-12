@@ -58,7 +58,22 @@ void Run(int elapsed) {
   base::tasks = std::move(later);
   for (auto& task : due) task.run();
 }
+namespace blink::mojom {
+enum class SuddenTerminationDisablerType { kBeforeUnloadHandler, kPageHideHandler, kUnloadHandler, kVisibilityChangeHandler };
+}  // namespace blink::mojom
 namespace content {
+struct RenderFrameHost {
+  bool live = true, visibility_handler = false;
+  std::vector<RenderFrameHost> subframes;
+  bool IsRenderFrameLive() { return live; }
+  bool GetSuddenTerminationDisablerState(blink::mojom::SuddenTerminationDisablerType type) {
+    return type == blink::mojom::SuddenTerminationDisablerType::kVisibilityChangeHandler && visibility_handler;
+  }
+  template <typename F> void ForEachRenderFrameHost(F on_frame) {
+    on_frame(this);
+    for (auto& frame : subframes) on_frame(&frame);
+  }
+};
 struct BrowserContext {
   bool off_the_record = false;
   bool IsOffTheRecord() { return off_the_record; }
@@ -75,6 +90,8 @@ class WebContents {
   WebContents(BrowserContext* context, bool handlers) : context(context), handlers(handlers) {}
   ~WebContents() { ++destroyed; if (delegate) ++destroyed_with_delegate; }
   BrowserContext* GetBrowserContext() { return context; }
+  RenderFrameHost* GetPrimaryMainFrame() { return &main_frame; }
+  // Chromium's count: a hidden page's visibilitychange handler isn't in it.
   bool NeedToFireBeforeUnloadOrUnloadEvents() { return handlers; }
   void SetAudioMuted(bool mute) { muted = mute; }
   void SetDelegate(WebContentsDelegate* next) { delegate = next; }
@@ -82,6 +99,7 @@ class WebContents {
   void ClosePage() { ++close_page_calls; if (answers_inside_close_page) Answer(); }
   void Answer() { if (delegate) delegate->CloseContents(this); }
   BrowserContext* context;
+  RenderFrameHost main_frame;
   bool handlers, answers_inside_close_page = false, muted = false;
   int close_page_calls = 0;
   WebContentsDelegate* delegate = nullptr;
@@ -203,6 +221,23 @@ int main() {
   assert(destroyed == 9 && state.closing_contents.empty());
   Run(1000);
   assert(destroyed == 9);
+
+  // A page that only listens for visibilitychange, in any live frame, was hidden when the app
+  // took it out of its window: Chromium counts nothing, and its handler still gets to finish.
+  closing = Open(10, &ordinary, false);
+  closing->main_frame.subframes.push_back({true, true, {}});
+  DestroyPage(10);
+  assert(destroyed == 9 && state.closing_contents.size() == 1 && closing->close_page_calls == 1);
+  closing->Answer();
+  Run(0);
+  assert(destroyed == 10 && state.closing_contents.empty());
+  Run(1000);
+  // A frame without a renderer runs nothing.
+  closing = Open(11, &ordinary, false);
+  closing->main_frame.live = false;
+  closing->main_frame.visibility_handler = true;
+  DestroyPage(11);
+  assert(destroyed == 11 && state.closing_contents.empty() && base::tasks.empty());
 
   // The delegate is off before any contents go.
   assert(content::destroyed_with_delegate == 0);

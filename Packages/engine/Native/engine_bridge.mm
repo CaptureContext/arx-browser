@@ -151,6 +151,7 @@
 #include "content/public/browser/global_routing_id.h"
 #include "content/public/common/stop_find_action.h"
 #include "third_party/blink/public/mojom/frame/find_in_page.mojom.h"
+#include "third_party/blink/public/mojom/frame/sudden_termination_disabler_type.mojom.h"
 #include "third_party/blink/public/mojom/window_features/window_features.mojom.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "content/public/browser/navigation_entry.h"
@@ -3771,9 +3772,22 @@ constexpr base::TimeDelta kClosingContentsLimit = base::Seconds(1);
 
 // Private pages go at once: the app releases their browsing context right
 // after them. A document without a live renderer has nothing to run.
+// Chromium leaves a hidden page's visibilitychange handler out of its own
+// count. The app takes a page out of its window right before destroying it, so
+// the handler that hiding it started may not have finished: it counts here.
+bool HasVisibilityChangeHandler(content::WebContents* contents) {
+  bool found = false;
+  contents->GetPrimaryMainFrame()->ForEachRenderFrameHost([&](content::RenderFrameHost* frame) {
+    found = found || (frame->IsRenderFrameLive() &&
+                      frame->GetSuddenTerminationDisablerState(
+                          blink::mojom::SuddenTerminationDisablerType::kVisibilityChangeHandler));
+  });
+  return found;
+}
+
 bool HasUnloadHandlersToRun(content::WebContents* contents) {
   return State().running && !contents->GetBrowserContext()->IsOffTheRecord() &&
-         contents->NeedToFireBeforeUnloadOrUnloadEvents();
+         (contents->NeedToFireBeforeUnloadOrUnloadEvents() || HasVisibilityChangeHandler(contents));
 }
 
 void EndClosingContents(uint64_t token) {
