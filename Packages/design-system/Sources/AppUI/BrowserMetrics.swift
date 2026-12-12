@@ -86,6 +86,12 @@ public enum BrowserMetrics {
 		public static let borderWidth: CGFloat = 0.5
 		public static let shadow: BrowserShadow = .init(opacity: 0.12, radius: 3, y: 1)
 
+		/// How strongly the space's page colour tints the card's ground, a thin material, under a
+		/// page that hasn't drawn (Max, 12 Dec 2026: the flat gray should be "somewhat transparent
+		/// or use some material ... thin material to make interface more glassy"). The card's
+		/// ground and the viewer's lie one over the other, about 64% together.
+		public static let groundTintOpacity: Double = 0.4
+
 		/// How solid the card is under a homepage that paints no ground of its own, so the
 		/// window's background, the space's theme, shows through it.
 		public static let seeThroughOpacity: Double = WindowMaterial.defaultEmptyPage(isDark: false)
@@ -1017,6 +1023,7 @@ extension EnvironmentValues {
 /// stay the selected space's until the slide landed, a patch of the old theme on the new.
 public struct BrowserPageGround: View {
 	private let fixedOpacity: Double?
+	private let isTranslucent: Bool
 
 	@Environment(\.browserPageFillOpacity)
 	private var environmentOpacity
@@ -1035,8 +1042,15 @@ public struct BrowserPageGround: View {
 
 	/// - Parameters:
 	///   - opacity: How solid it is; nil reads `browserPageFillOpacity`.
-	public init(opacity: Double? = nil) {
+	///   - isTranslucent: Whether a solid ground is a thin material tinted with the page colour
+	///     (`BrowserMetrics.PageCard.groundTintOpacity`), as on screen, or the page colour itself,
+	///     for a picture of it, which can't draw a material.
+	public init(
+		opacity: Double? = nil,
+		isTranslucent: Bool = true
+	) {
 		self.fixedOpacity = opacity
+		self.isTranslucent = isTranslucent
 	}
 
 	public var body: some View {
@@ -1050,7 +1064,21 @@ public struct BrowserPageGround: View {
 		}
 	}
 
+	@ViewBuilder
 	private func ground(_ opacity: Double) -> some View {
+		if isTranslucent, opacity >= 1 {
+			ZStack {
+				Rectangle().fill(.thinMaterial)
+				Rectangle()
+					.fill(BrowserTheme.page)
+					.opacity(BrowserMetrics.PageCard.groundTintOpacity)
+			}
+		} else {
+			solidGround(opacity)
+		}
+	}
+
+	private func solidGround(_ opacity: Double) -> some View {
 		Rectangle()
 			.fill(BrowserTheme.page)
 			.overlay {
@@ -1201,9 +1229,17 @@ private struct BrowserPageCard: ViewModifier {
 			.background {
 				// A see-through card casts no shadow: it would show through the card itself.
 				if !isSeeThrough {
+					// Only the shadow: the card's ground is see-through glass now, which this
+					// shape's own fill would show through (12 Dec 2026).
 					shape
-						.fill(BrowserTheme.page)
+						.fill(.black)
 						.browserShadow(BrowserMetrics.PageCard.shadow)
+						.mask {
+							Rectangle()
+								.padding(-4 * BrowserMetrics.PageCard.inset)
+								.overlay { shape.blendMode(.destinationOut) }
+								.compositingGroup()
+						}
 						.opacity(isFullBleed ? 0 : 1)
 						.hiddenWhilePageAreaMoves()
 				}

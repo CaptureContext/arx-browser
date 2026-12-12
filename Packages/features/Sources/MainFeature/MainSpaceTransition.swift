@@ -921,7 +921,7 @@ internal final class MainSpaceTransitionView: NSView {
 		guard size.width > 0, size.height > 0 else { return nil }
 		let environment = environment
 		let renderer = ImageRenderer(content:
-			BrowserPageGround(opacity: 1)
+			BrowserPageGround(opacity: 1, isTranslucent: false)
 				.frame(width: size.width, height: size.height)
 				.spaceAppearance(appearance)
 				.transformEnvironment(\.self) { $0 = environment }
