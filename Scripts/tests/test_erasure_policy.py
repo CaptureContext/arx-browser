@@ -43,6 +43,7 @@ class ErasurePolicyTests(unittest.TestCase):
 #include <memory>
 #include <set>
 #include <string>
+#include <vector>
 struct Profile {
   bool download = false;
   Profile* original = nullptr;
@@ -69,6 +70,9 @@ bool HasExtensionViewWork(const std::string& key) { return physical_extension_vi
 bool HasExtensionLoadWork(const std::string& key) { return physical_loads.contains(key); }
 std::set<std::string> physical_requests;
 bool HasExtensionRequestWork(const std::string& key) { return physical_requests.contains(key); }
+// DEV-1544: what ends a closed page's contents still running unload handlers.
+std::vector<Profile*> ended_closing_contents;
+void EndClosingContentsOf(Profile* profile) { ended_closing_contents.push_back(profile); }
 '''
         source += policy
         source += r'''
@@ -117,8 +121,12 @@ int main() {
   target.download = true; assert(!ProfileErasureMayQueue("target")); target.download = false;
   state.pages[1] = std::make_unique<Page>(Contents{&target});
   assert(!ProfileErasureMayQueue("target"));
+  // DEV-1544: a refusal leaves a closed page's unload handlers running.
+  assert(ended_closing_contents.empty());
   state.pages[1]->value.value = &survivor;
   assert(ProfileErasureMayQueue("target"));
+  // Erasure never waits for them: they end with the answer that lets it queue.
+  assert(ended_closing_contents == std::vector<Profile*>{&target});
   // DEV-889: a private window's context is its opener's child, while open and
   // while it's being destroyed.
   Profile opened{false, &target}, elsewhere{false, &survivor};
