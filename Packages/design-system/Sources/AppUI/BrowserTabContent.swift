@@ -260,3 +260,23 @@ public final class BrowserLayerHostView: NSView {
 		return found
 	}
 }
+
+// MARK: - Page pictures (DEV-1529)
+
+/// Pictures of a window's pages, as the engine draws them, for a space transition: a Split
+/// View's panes coming back to a space show their last pictures until their pages have drawn
+/// (Max, 12 Dec 2026: "it's fine to make a snapshot ... better than displaying empty stuff").
+public struct BrowserPagePictures: Sendable {
+	/// A picture of the tab's page at most this many pixels wide, or nil when there's none.
+	public var picture: @MainActor @Sendable (UUID, Int) async -> CGImage?
+
+	public init(picture: @escaping @MainActor @Sendable (UUID, Int) async -> CGImage?) {
+		self.picture = picture
+	}
+}
+
+extension EnvironmentValues {
+	/// Set by the app for each browser window (DEV-1529).
+	@Entry
+	public var browserPagePictures: BrowserPagePictures? = nil
+}

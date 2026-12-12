@@ -97,6 +97,14 @@ internal final class MainSpaceTransition {
 	/// How long the window may take to select the space after landing.
 	private static let longestHandOff: Duration = .seconds(1)
 
+	/// Takes pictures of the pages, from the app (DEV-1529).
+	@ObservationIgnored
+	internal var pagePictures: BrowserPagePictures?
+
+	/// The panes of the spaces this window's transitions left, pictured (DEV-1529).
+	@ObservationIgnored
+	internal private(set) var panePictures: MainPanePictureCache = .init()
+
 	internal init(
 		store: StoreOf<MainFeature>,
 		surface: BrowserSurfaceClient,
@@ -168,7 +176,7 @@ internal final class MainSpaceTransition {
 				hasIncomingPage = false
 				stage.isShownForTransition = false
 				for pane in paneStages { pane.isShownForTransition = false }
-				view.retarget(incomingContent: content(of: to), incomingAppearance: appearance(of: to))
+				view.retarget(incomingContent: content(of: to), incomingAppearance: appearance(of: to), incomingPictures: incomingPictures(for: to))
 				pageAreaMotion?.arrival = arrival(at: to)
 				takeIncoming()
 				watchIncoming()
@@ -213,8 +221,12 @@ internal final class MainSpaceTransition {
 
 			// Still moving from a transition that hadn't handed off, the card's parts are hidden
 			// already, and no update comes to say so.
-			isRevealed: pageAreaMotion.map(\.isMoving) ?? isActive
+			isRevealed: pageAreaMotion.map(\.isMoving) ?? isActive,
+			paneOrder: store.viewer.panes.compactMap(\.item.tab?.id),
+			headerHeights: headerHeights(),
+			incomingPictures: incomingPictures(for: to)
 		)
+		keepPictures(view.outgoingPictures, of: from)
 		#if DEBUG
 		MainSpaceTransitionProbe.began(style: style, from: from, to: to, cardSize: view.cardFrame.size, pages: view.outgoingFrames)
 		MainSpaceTransitionProbe.update { $0.outgoingLayers = view.outgoingLayerCount }
@@ -229,6 +241,50 @@ internal final class MainSpaceTransition {
 		if !isActive { isActive = true }
 		watchIncoming()
 		return true
+	}
+
+	/// How tall the header over each pane's page is now: the developer header over a local page,
+	/// else a Split View pane's row, else none.
+	private func headerHeights() -> [BrowserCore.Tab.ID: CGFloat] {
+		let headers = BrowserPeekPaneHeaders(showsDeveloperHeaders: store.showsDeveloperHeader, isSplit: store.viewer.isSplit)
+		var heights: [BrowserCore.Tab.ID: CGFloat] = [:]
+		for pane in store.viewer.panes {
+			guard let tab = pane.item.tab?.id else { continue }
+			heights[tab] = headers.height(over: pane.item.navigation.url)
+		}
+		return heights
+	}
+
+	/// Keeps the panes of `space`, pictured as the transition set out, for coming back to it, and
+	/// has the engine picture each page for them (DEV-1529).
+	private func keepPictures(
+		_ pictures: [MainPanePicture],
+		of space: UUID
+	) {
+		panePictures.keep(pictures, for: space)
+		guard let pagePictures, !pictures.isEmpty else { return }
+		let scale: CGFloat = view?.window?.backingScaleFactor ?? 2
+		for picture in pictures {
+			let width = Int((picture.frame.width * scale).rounded())
+			let tab = picture.tabID
+			Task { @MainActor [weak self] in
+				let image = await pagePictures.picture(tab.rawValue, width)
+				self?.panePictures.setPage(image, of: tab, in: space)
+			}
+		}
+	}
+
+	/// The pictures of the panes `space` shows as it comes in, from when it was last left: only
+	/// for the same tabs in the same panes (DEV-1529).
+	private func incomingPictures(for space: UUID) -> [MainPanePicture] {
+		let tab = selectedTab(of: space)
+		let tabs: [BrowserCore.Tab.ID]
+		if let split = store.sidebar.organization.splitShown(selecting: tab, in: .init(rawValue: space)) {
+			tabs = Array(split.tabIDs.prefix(MainIncomingSplit.maximumPanes))
+		} else {
+			tabs = tab.map { [$0] } ?? []
+		}
+		return MainPanePicture.matching(panePictures[space], tabs: tabs)
 	}
 
 	/// The space coming in and the tab it shows, which the Peek parked over that tab comes in with
@@ -701,6 +757,10 @@ internal final class MainSpaceTransitionView: NSView {
 	/// Where the page area coming in stands now, for a page that joins it mid-way.
 	private var incomingCard: SpaceTransitionCard = .resting
 
+	/// The panes leaving, pictured as the transition set out (DEV-1529): their headers travel as
+	/// these with their pages, and the space keeps them for coming back.
+	internal private(set) var outgoingPictures: [MainPanePicture] = []
+
 
 	/// The page card, in this view, from the stage that lies over it.
 	private var cardRect: CGRect = .zero
@@ -947,7 +1007,10 @@ internal final class MainSpaceTransitionView: NSView {
 		outgoingContent: MainSpaceTransitionCardContent,
 		incomingContent: MainSpaceTransitionCardContent,
 		incomingAppearance: AppearanceOverride?,
-		isRevealed revealed: Bool
+		isRevealed revealed: Bool,
+		paneOrder: [BrowserCore.Tab.ID] = [],
+		headerHeights: [BrowserCore.Tab.ID: CGFloat] = [:],
+		incomingPictures: [MainPanePicture] = []
 	) {
 		guard layer != nil, let contentView = window?.contentView else { return }
 		if let stage {
@@ -962,9 +1025,33 @@ internal final class MainSpaceTransitionView: NSView {
 		outgoingHairline = hairline(appearance: nil)
 		incomingHairline = hairline(appearance: incomingAppearance)
 		isRevealed = revealed
+		let pageViews: [(tabID: BrowserCore.Tab.ID, view: NSView, frame: CGRect)] = BrowserSurfacePages.pages(under: contentView, in: self)
+			.filter { pages.contains($0.tabID) && $0.frame.intersects(cardRect) }
+			.compactMap { page in page.view.map { (page.tabID, $0, page.frame) } }
+
+		// Pictured before anything hides: the headers are still drawn.
+		outgoingPictures = Self.pictures(
+			of: pageViews.map { ($0.tabID, $0.frame) },
+			order: paneOrder,
+			headerHeights: headerHeights,
+			card: cardRect
+		) { [weak self] rect in self?.picture(of: rect, in: contentView) }
 		withoutActions {
-			outgoing.prepare(in: cardRect, content: outgoingContent, hairline: outgoingHairline, environment: environment)
-			outgoing.isHidden = !outgoingContent.drawsItself
+			takeOutgoing(pageViews.map(\.view), centre: centre)
+
+			// A tab with no page view of its own, a chat, leaves as a blank card: what it shows
+			// hides while the page area moves.
+			let drawsItself: Bool = outgoingContent.drawsItself || outgoingContent == .page && outgoingPages.isEmpty
+			let headers: [MainPanePicture] = outgoingPictures.filter { $0.header != nil }.map(\.headerOnly)
+			outgoing.prepare(
+				in: cardRect,
+				content: outgoingContent,
+				hairline: outgoingHairline,
+				pictures: headers,
+				drawsContent: drawsItself,
+				environment: environment
+			)
+			outgoing.isHidden = !drawsItself && headers.isEmpty
 			outgoing.isRevealed = revealed
 			outgoing.place(.resting)
 			incoming.prepare(
@@ -973,22 +1060,13 @@ internal final class MainSpaceTransitionView: NSView {
 				hairline: incomingHairline,
 				appearance: incomingAppearance,
 				drawsGround: !keepsPlace,
+				pictures: placed(incomingPictures, for: incomingContent),
 				environment: environment
 			)
 			incoming.isHidden = false
 			incoming.isRevealed = revealed
 			incomingCard = .init(translation: bounds.width * 2, scale: 1, dim: 0)
 			incoming.place(incomingCard)
-			takeOutgoing(
-				BrowserSurfacePages.pages(under: contentView, in: self)
-					.filter { pages.contains($0.tabID) && $0.frame.intersects(cardRect) }
-					.compactMap(\.view),
-				centre: centre
-			)
-
-			// A tab with no page view of its own, a chat, leaves as a blank card: what it shows
-			// hides while the page area moves.
-			if outgoingContent == .page, outgoingPages.isEmpty { outgoing.isHidden = false }
 
 			// The Peeks over the pages leaving go with them, each in its own layer (DEV-1529).
 			takeOutgoingLayers(
@@ -1035,7 +1113,8 @@ internal final class MainSpaceTransitionView: NSView {
 	/// The space coming in changed: its card starts over with `content`.
 	internal func retarget(
 		incomingContent: MainSpaceTransitionCardContent,
-		incomingAppearance: AppearanceOverride?
+		incomingAppearance: AppearanceOverride?,
+		incomingPictures: [MainPanePicture] = []
 	) {
 		self.incomingContent = incomingContent
 		self.incomingAppearance = incomingAppearance
@@ -1050,12 +1129,77 @@ internal final class MainSpaceTransitionView: NSView {
 				hairline: incomingHairline,
 				appearance: incomingAppearance,
 				drawsGround: !keepsPlace,
+				pictures: placed(incomingPictures, for: incomingContent),
 				environment: environment
 			)
 			incoming.isHidden = false
 			incoming.isRevealed = isRevealed
 			incoming.place(incomingCard)
 		}
+	}
+
+	/// The panes' pictures of the page area coming in, where its card lays its panes out now: a
+	/// Split View's as the window lays the group out, a page's over the whole card.
+	private func placed(
+		_ pictures: [MainPanePicture],
+		for content: MainSpaceTransitionCardContent
+	) -> [MainPanePicture] {
+		let size: CGSize = cardRect.size
+		switch content {
+		case let .split(cards):
+			let frames = cards.frames(in: size)
+			guard frames.count == pictures.count else { return [] }
+			return zip(pictures, frames).map { picture, frame in
+				var placed = picture
+				placed.frame = frame
+				return placed
+			}
+
+		case .page:
+			guard pictures.count == 1, var picture = pictures.first else { return [] }
+			picture.frame = .init(origin: .zero, size: size)
+			return [picture]
+
+		case .emptyPage, .panes, .placeholder:
+			return []
+		}
+	}
+
+	/// The panes showing `pages` (each tab's page view's frame in a view with y up, as this one),
+	/// in `order`, each with the header over it, `headerHeights` tall, pictured by `picture` (given
+	/// the header's rect in that view). Each pane's frame is in `card`, from its top-left.
+	internal static func pictures(
+		of pages: [(tabID: BrowserCore.Tab.ID, frame: CGRect)],
+		order: [BrowserCore.Tab.ID],
+		headerHeights: [BrowserCore.Tab.ID: CGFloat],
+		card: CGRect,
+		picture: (CGRect) -> CGImage?
+	) -> [MainPanePicture] {
+		let ordered: [BrowserCore.Tab.ID] = order.isEmpty ? pages.map(\.tabID) : order
+		return ordered.compactMap { tab in
+			guard let page = pages.first(where: { $0.tabID == tab }) else { return nil }
+			let height: CGFloat = headerHeights[tab] ?? 0
+			let header = CGRect(x: page.frame.minX, y: page.frame.maxY, width: page.frame.width, height: height)
+			let pane = CGRect(
+				x: page.frame.minX - card.minX,
+				y: card.maxY - header.maxY,
+				width: page.frame.width,
+				height: page.frame.height + height
+			)
+			return .init(tabID: tab, frame: pane, headerHeight: height, header: height > 0 ? picture(header) : nil)
+		}
+	}
+
+	/// What the window draws at `rect` in this view, now: its SwiftUI parts, not an engine's page.
+	private func picture(
+		of rect: CGRect,
+		in contentView: NSView
+	) -> CGImage? {
+		let area: CGRect = contentView.convert(rect, from: self).integral
+		guard area.width >= 1, area.height >= 1, let bitmap = contentView.bitmapImageRepForCachingDisplay(in: area)
+		else { return nil }
+		contentView.cacheDisplay(in: area, to: bitmap)
+		return bitmap.cgImage
 	}
 
 	/// The stage's page moves in from where the page area coming in stands; the card standing in
@@ -1411,6 +1555,9 @@ internal final class MainSpaceTransitionCardView: NSView {
 
 	/// What it was last prepared to show, and whether it draws the page card's ground itself.
 	internal private(set) var content: MainSpaceTransitionCardContent?
+
+	/// The panes' pictures it shows over its content (DEV-1529).
+	internal private(set) var pictures: [MainPanePicture] = []
 	internal private(set) var drawsGround: Bool = false
 
 	/// Whether its hairline, the page card's around all of it, shows.
@@ -1463,6 +1610,8 @@ internal final class MainSpaceTransitionCardView: NSView {
 		hairline: CGColor?,
 		appearance: AppearanceOverride? = nil,
 		drawsGround: Bool = false,
+		pictures: [MainPanePicture] = [],
+		drawsContent: Bool = true,
 		environment: EnvironmentValues
 	) {
 		layer?.removeAnimation(forKey: Self.playKey)
@@ -1472,12 +1621,21 @@ internal final class MainSpaceTransitionCardView: NSView {
 			child.frame = rect
 		}
 		hairlineView.hostedLayer.borderColor = hairline
-		hairlineView.isHidden = hairline == nil || !content.hasOneHairline
+		hairlineView.isHidden = hairline == nil || !content.hasOneHairline || !drawsContent
 		self.content = content
+		self.pictures = pictures
+
+		// Only pictures over the real pages, which dim themselves: the dim covers the pictures alone.
+		dimView.hostedLayer.mask = drawsContent ? nil : Self.dimMask(for: pictures, in: rect)
 		self.drawsGround = drawsGround
 		centre = convertToLayer(.init(x: rect.midX, y: rect.midY))
 		host.rootView = AnyView(
-			MainSpaceTransitionCard(content: content, drawsGround: drawsGround)
+			ZStack(alignment: .topLeading) {
+				if drawsContent {
+					MainSpaceTransitionCard(content: content, drawsGround: drawsGround)
+				}
+				MainPanePicturesView(pictures: pictures)
+			}
 				.spaceAppearance(appearance)
 
 				// Drawn as at rest: what hides while the page area moves is this card's to show.
@@ -1520,6 +1678,23 @@ internal final class MainSpaceTransitionCardView: NSView {
 		layer?.removeAnimation(forKey: Self.playKey)
 		dimView.hostedLayer.removeAnimation(forKey: Self.playKey)
 		host.rootView = AnyView(EmptyView())
+		pictures = []
+	}
+
+	/// The pictures' parts of a card at `rect`, in its dim's layer, which isn't flipped.
+	private static func dimMask(
+		for pictures: [MainPanePicture],
+		in rect: CGRect
+	) -> CALayer {
+		let path = CGMutablePath()
+		for picture in pictures {
+			let part = picture.page == nil ? picture.headerFrame : picture.frame
+			path.addRect(.init(x: part.minX, y: rect.height - part.maxY, width: part.width, height: part.height))
+		}
+		let mask = CAShapeLayer()
+		mask.frame = .init(origin: .zero, size: rect.size)
+		mask.path = path
+		return mask
 	}
 
 	/// The page card's centre from the point a `sublayerTransform` turns about, the layer's anchor.
@@ -1665,6 +1840,7 @@ private struct MainSpaceTransitionLayers: NSViewRepresentable {
 		context: Context
 	) {
 		view.environment = context.environment
+		transition.pagePictures = context.environment.browserPagePictures
 		if transition.view !== view { transition.view = view }
 
 		// The page card hides its own parts, or shows them again, in this same update.

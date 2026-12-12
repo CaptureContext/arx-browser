@@ -337,6 +337,37 @@ internal final class SidebarThumbnails {
 		return image
 	}
 
+	/// A picture of a loaded page at most `maximumWidth` pixels wide, for a space transition to
+	/// show while the page can't (DEV-1529): taken now, queued behind other captures, and not kept.
+	internal func picture(
+		for tabID: BrowserCore.Tab.ID,
+		clients: SidebarPreviewClients,
+		maximumWidth: Int
+	) async -> CGImage? {
+		let capture = clients.capture
+		guard let snapshot = clients.snapshot(tabID), capture.isAvailable() else { return nil }
+		let request = PageCaptureRequest(
+			tabID: tabID,
+			revision: snapshot.revision,
+			limits: .init(maximumEncodedBytes: 32 * 1024 * 1024, timeoutMilliseconds: 2_000),
+			documentRevision: snapshot.documentRevision.flatMap { $0 > 0 ? $0 : nil },
+			offscreen: true
+		)
+		let previous = lastCapture
+		let task = Task { @MainActor () -> CGImage? in
+			_ = await previous?.value
+			if !snapshot.isVisibleForCapture, !capture.offscreenIsAvailable() { return nil }
+			guard let frame = await Self.capture(request, with: capture) else { return nil }
+			let image = frame.image
+			let limits = request.limits
+			return await Task.detached(priority: .userInitiated) {
+				SidebarThumbnails.thumbnail(from: image, limits: limits, maximumWidth: maximumWidth)
+			}.value
+		}
+		lastCapture = task
+		return await task.value
+	}
+
 	/// Another capture (an assistant's, say) may hold Chromium's capture slot; wait briefly and retry.
 	private static func capture(
 		_ request: PageCaptureRequest,
