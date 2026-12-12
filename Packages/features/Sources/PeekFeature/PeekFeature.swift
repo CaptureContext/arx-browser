@@ -180,6 +180,9 @@ public struct PeekFeature {
 
 			/// The page has left the card for its tab.
 			case pageHandedOver
+
+			/// A button in the developer header over the card's local page (DEV-1535).
+			case developerHeader(DeveloperHeaderAction)
 		}
 
 		@CasePathable
@@ -200,6 +203,9 @@ public struct PeekFeature {
 
 			/// The tab has the page, and the card can go.
 			case handedOver
+
+			/// A button in the developer header over the card's page, for its tab (DEV-1535).
+			case developerHeader(DeveloperHeaderAction)
 		}
 
 		@CasePathable
@@ -290,6 +296,10 @@ public struct PeekFeature {
 		Pullback(\.ui.pageHandedOver) { state in
 			guard state.isYielding else { return .none }
 			return .send(.delegate(.handedOver))
+		}
+		Pullback(\.ui.developerHeader) { state, action in
+			guard state.phase == .idle else { return .none }
+			return .send(.delegate(.developerHeader(action)))
 		}
 		Pullback(\.event.promotionFailed) { state, message in
 			state.phase = .idle

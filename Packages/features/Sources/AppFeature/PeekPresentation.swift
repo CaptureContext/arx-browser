@@ -305,6 +305,9 @@ internal struct PeekPresentation {
 			case .delegate(.handedOver):
 				return .send(.peekPresentation(.finishHandOver(id)))
 
+			case let .delegate(.developerHeader(action)):
+				return state.peekDeveloperHeader(action, peekID: id)
+
 			case .event(.closeDecision(false)):
 				state.peekReplacements[id] = nil
 				state.closingPeekHosts.remove(peek.source.windowID)
@@ -1029,5 +1032,39 @@ internal struct PeekHandoffID: Hashable {
 
 	internal init(id: UUID) {
 		self.id = id
+	}
+}
+
+extension AppFeature.State {
+	/// A button in the developer header over a Peek's local page (DEV-1535): it acts on the Peek's
+	/// own tab, as the pane's header does on the pane's, through the Peek's command target.
+	internal func peekDeveloperHeader(
+		_ action: DeveloperHeaderAction,
+		peekID: UUID
+	) -> Effect<AppFeature.Action> {
+		guard
+			let peek = peeks[id: peekID],
+			peek.phase == .idle,
+			settings.general.developerModeEnabled,
+			settings.general.developerHeaderEnabled
+		else { return .none }
+
+		let target: AppFeature.CommandTarget = .peek(peekID)
+		let engine: (BrowserEngineClient.Command) -> Effect<AppFeature.Action> = { command in
+			.send(.peeks(.element(id: peekID, action: .viewer(.ui(.command(command))))))
+		}
+		switch action {
+		case .editAddress: return .send(.ui(.command(.address, target)))
+		case .copyURL: return .send(.ui(.command(.copyURL, target)))
+		case .toggleDeveloperTools: return .send(.ui(.command(.developerTools, target)))
+		case .captureViewport: return .send(.ui(.command(.captureViewport, target)))
+		case .captureRegion: return .send(.ui(.command(.captureRegion, target)))
+		case .console: return engine(.showDeveloperToolsPanel(.console))
+		case .network: return engine(.showDeveloperToolsPanel(.network))
+		case .inspectElement: return engine(.inspectElementMode)
+
+		// A Peek's header has no device capture popover or split menu, and is always in front.
+		case .captureDevice, .split, .focus: return .none
+		}
 	}
 }

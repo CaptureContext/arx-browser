@@ -36,6 +36,10 @@ public struct DeveloperHeader: View {
 	/// with; nil keeps the Capture menu (DEV-757).
 	public let deviceCapture: DeviceCaptureStyle?
 
+	/// Whether the split menu ends the buttons: a pane's header has it, a Peek's doesn't
+	/// (DEV-1535).
+	public let showsSplitMenu: Bool
+
 	@Environment(\.siteMenu)
 	private var siteMenu
 
@@ -50,20 +54,23 @@ public struct DeveloperHeader: View {
 		isActive: Bool,
 		send: @escaping (DeveloperHeaderAction) -> Void,
 		onClose: (() -> Void)? = nil,
-		deviceCapture: DeviceCaptureStyle? = nil
+		deviceCapture: DeviceCaptureStyle? = nil,
+		showsSplitMenu: Bool = true
 	) {
 		self.url = url
 		self.isActive = isActive
 		self.send = send
 		self.onClose = onClose
 		self.deviceCapture = deviceCapture
+		self.showsSplitMenu = showsSplitMenu
 		self._showsSiteMenu = .init(initialValue: false)
 		self._showsDeviceCapture = .init(initialValue: false)
 	}
 
 	public var body: some View {
 		HStack(spacing: 2) {
-			siteMenuButton
+			// A page with no site menu here, as in a Peek, has no button for one (DEV-1535).
+			if siteMenu != nil { siteMenuButton }
 			addressButton
 			Button { send(.copyURL) } label: { FigmaSymbol(.link, pointSize: BrowserMetrics.PaneHeader.symbolSize) }
 				.help(String.localized(.appUI.developer.headerCopyURL))
@@ -77,7 +84,7 @@ public struct DeveloperHeader: View {
 			button(.console, "terminal", .appUI.developer.headerConsole)
 			button(.network, "network", .appUI.developer.headerNetwork)
 			button(.inspectElement, "scope", .appUI.developer.headerInspect)
-			splitMenu
+			if showsSplitMenu { splitMenu }
 			if let onClose {
 				Button(action: onClose) { Image(systemName: "xmark") }
 					.help(String.localized(.appUI.split.closePane))
@@ -195,4 +202,11 @@ public struct DeveloperHeader: View {
 		.help(String.localized(.appUI.developer.headerSplit))
 		.accessibilityLabel(String.localized(.appUI.developer.headerSplit))
 	}
+}
+
+extension EnvironmentValues {
+	/// Whether a local page draws the developer header over itself here (DEV-733): developer
+	/// mode and its header preference are on. A Peek's card reads it for its own page (DEV-1535).
+	@Entry
+	public var browserShowsDeveloperHeaders: Bool = false
 }
