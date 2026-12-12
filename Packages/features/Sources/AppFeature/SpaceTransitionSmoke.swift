@@ -180,14 +180,14 @@ internal enum SpaceTransitionSmoke {
 		return record
 	}
 
-	/// The tab's own page view moved, and the Peek over it, which isn't hidden, was given the motion
-	/// to follow on every frame (`BrowserPageAreaMotion`).
+	/// The tab's own page view moved, and the Peek over it, which isn't hidden, moved with it by its
+	/// own layer (DEV-1529).
 	private static func requirePeek(
 		in record: MainSpaceTransitionProbe.Record,
 		style: SpaceTransitionStyle
 	) throws {
-		guard record.outgoingPages.count == 1, record.followedFrames > 0
-		else { throw HandCheckSmoke.Failure("\(style): the Peek had nothing to follow: \(record)") }
+		guard record.outgoingPages.count == 1, record.outgoingLayers > 0
+		else { throw HandCheckSmoke.Failure("\(style): the Peek didn't move with its page: \(record)") }
 	}
 
 	// MARK: - Swipe

@@ -215,22 +215,12 @@ internal final class MainSpaceTransition {
 			// already, and no update comes to say so.
 			isRevealed: pageAreaMotion.map(\.isMoving) ?? isActive
 		)
-		view.onFrame = { [weak self] outgoing, incoming in
-			self?.pageAreaMotion?.outgoing = outgoing
-			self?.pageAreaMotion?.incoming = incoming
-			#if DEBUG
-			MainSpaceTransitionProbe.update { $0.followedFrames += 1 }
-			#endif
-		}
 		#if DEBUG
 		MainSpaceTransitionProbe.began(style: style, from: from, to: to, cardSize: view.cardFrame.size, pages: view.outgoingFrames)
+		MainSpaceTransitionProbe.update { $0.outgoingLayers = view.outgoingLayerCount }
 		#endif
 		if let pageAreaMotion {
-			pageAreaMotion.centre = view.cardCentreFromTop
-			pageAreaMotion.clip = view.boundsFromTop
 			pageAreaMotion.cardFrame = view.cardFromTop
-			pageAreaMotion.outgoing = .resting
-			pageAreaMotion.incoming = view.incomingPlace
 			pageAreaMotion.arrival = arrival(at: to)
 			if !pageAreaMotion.isMoving { pageAreaMotion.isMoving = true }
 		}
@@ -428,7 +418,6 @@ internal final class MainSpaceTransition {
 		MainSpaceTransitionProbe.update { $0.landedOn = space }
 		#endif
 		view?.land()
-		if pageAreaMotion?.incoming != .resting { pageAreaMotion?.incoming = .resting }
 
 		// At rest, a page that hasn't moved in shows in place as the stage presents it.
 		stage.isHeldForTransition = false
@@ -509,14 +498,10 @@ internal final class MainSpaceTransition {
 		}
 		if let pageAreaMotion {
 			if pageAreaMotion.isMoving { pageAreaMotion.isMoving = false }
-			pageAreaMotion.outgoing = .resting
-			pageAreaMotion.incoming = .resting
-			if pageAreaMotion.clip != nil { pageAreaMotion.clip = nil }
 			if pageAreaMotion.cardFrame != nil { pageAreaMotion.cardFrame = nil }
 			if pageAreaMotion.arrival != nil { pageAreaMotion.arrival = nil }
 		}
 		if isActive { isActive = false }
-		view?.onFrame = nil
 		view?.end()
 	}
 }
@@ -734,41 +719,17 @@ internal final class MainSpaceTransitionView: NSView {
 	private var intercepts: Bool = false
 	private var keyMonitor: Any?
 
-	/// Publishes the page areas' places on every frame of a landing, for the Peeks.
-	private var landing: (
-		link: CADisplayLink,
-		start: CFTimeInterval,
-		interval: TimeInterval,
-		outgoing: [SpaceTransitionCard],
-		incoming: [SpaceTransitionCard]
-	)?
-
 	/// The landing of the page area coming in, for a page that joins it mid-way.
 	private var incomingLanding: (start: CFTimeInterval, interval: TimeInterval, cards: [SpaceTransitionCard])?
 
 	/// The window's environment, which the cards' SwiftUI content draws with.
 	internal var environment: EnvironmentValues = .init()
 
-	/// Hears the places of the page area leaving and the one coming in, under the fingers and on
-	/// each frame of a landing: a Peek moves with each (DEV-1508, DEV-1517).
-	internal var onFrame: ((_ outgoing: SpaceTransitionCard, _ incoming: SpaceTransitionCard) -> Void)?
-
 	/// Where the page area coming in stands now.
 	internal var incomingPlace: SpaceTransitionCard { incomingCard }
 
 	/// The page card, where the page areas rest.
 	internal var cardFrame: CGRect { cardRect }
-
-	/// The page card's centre, from the window content's top-left.
-	internal var cardCentreFromTop: CGPoint {
-		guard let contentView = window?.contentView else { return .zero }
-		let centre = contentView.convert(CGPoint(x: cardRect.midX, y: cardRect.midY), from: self)
-		return .init(x: centre.x, y: contentView.isFlipped ? centre.y : contentView.bounds.height - centre.y)
-	}
-
-	/// Where the pages are drawn while they move, from the window content's top-left: this view's
-	/// bounds, the page card and its margin, outside which the sidebar covers them (DEV-1508).
-	internal var boundsFromTop: CGRect? { fromTop(bounds) }
 
 	/// The page card, from the window content's top-left: where the page coming in rests
 	/// (DEV-1517).
@@ -842,7 +803,6 @@ internal final class MainSpaceTransitionView: NSView {
 
 	isolated deinit {
 		if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
-		landing?.link.invalidate()
 	}
 
 	// MARK: Input
@@ -1174,7 +1134,6 @@ internal final class MainSpaceTransitionView: NSView {
 		direction: CGFloat,
 		progress: CGFloat
 	) {
-		stopLanding()
 		incomingLanding = nil
 		let cards = SpaceTransitionLayout.cards(style: style, progress: progress, direction: direction, width: cardRect.width)
 		incomingCard = cards.incoming
@@ -1184,7 +1143,6 @@ internal final class MainSpaceTransitionView: NSView {
 			outgoing.place(cards.outgoing)
 			incoming.place(cards.incoming)
 		}
-		onFrame?(cards.outgoing, cards.incoming)
 	}
 
 	/// Hands the landing to the render server, as the sidebar's pages are (`SidebarSlidLayerView`).
@@ -1213,52 +1171,12 @@ internal final class MainSpaceTransitionView: NSView {
 			outgoing.play(outgoingCards, duration: duration)
 			incoming.play(incomingCards, duration: duration)
 		}
-		startLanding(outgoing: outgoingCards, incoming: incomingCards, every: interval)
-	}
-
-	/// The Peeks follow the landing on the main thread, a frame at a time, from the same cards,
-	/// between them as the render server goes (DEV-1508): stepped to the nearest one, a Peek moved
-	/// on a path of its own beside its page. The one coming back follows the page area coming in
-	/// the same way (DEV-1517).
-	private func startLanding(
-		outgoing: [SpaceTransitionCard],
-		incoming: [SpaceTransitionCard],
-		every interval: TimeInterval
-	) {
-		stopLanding()
-		guard onFrame != nil else { return }
-		let link = displayLink(target: self, selector: #selector(landingFrame(_:)))
-		link.add(to: .main, forMode: .common)
-		landing = (link, CACurrentMediaTime(), interval, outgoing, incoming)
-	}
-
-	@objc
-	private func landingFrame(_ link: CADisplayLink) {
-		guard let landing else { return }
-		let elapsed: TimeInterval = link.targetTimestamp - landing.start
-		followLanding(elapsed: elapsed)
-		if elapsed >= landing.interval * Double(landing.outgoing.count - 1) { stopLanding() }
-	}
-
-	/// Publishes where the landing draws both page areas `elapsed` seconds in.
-	internal func followLanding(elapsed: TimeInterval) {
-		guard let landing else { return }
-		onFrame?(
-			SpaceTransitionCard.interpolated(landing.outgoing, elapsed: elapsed, every: landing.interval),
-			SpaceTransitionCard.interpolated(landing.incoming, elapsed: elapsed, every: landing.interval)
-		)
-	}
-
-	private func stopLanding() {
-		landing?.link.invalidate()
-		landing = nil
 	}
 
 	/// Landed: the page coming in is in place, on the stage over the card until the window's host
 	/// takes it, and the transition's own card coming in stands until the hand-off. The pages
 	/// leaving stay off to the side until `handOver()`.
 	internal func land() {
-		stopLanding()
 		incomingLanding = nil
 		withoutActions {
 			for page in arriving { page.place(.resting) }
@@ -1280,7 +1198,6 @@ internal final class MainSpaceTransitionView: NSView {
 
 	/// Every page's layer as it was, now.
 	internal func restore() {
-		stopLanding()
 		incomingLanding = nil
 		withoutActions {
 			for page in leaving { page.restore() }
@@ -1786,8 +1703,9 @@ public enum MainSpaceTransitionProbe {
 		public var shownFrames: Int
 		public var landings: Int
 
-		/// Frames of the motion a Peek over the page leaving follows (`BrowserPageAreaMotion`).
-		public var followedFrames: Int
+		/// The layers other than pages that moved with the page area leaving: the Peek in a tab's
+		/// content (DEV-1529).
+		public var outgoingLayers: Int
 
 		/// Where the track came to rest, and whether the live page took over.
 		public var landedOn: UUID?
@@ -1812,7 +1730,7 @@ public enum MainSpaceTransitionProbe {
 			incomingDrawn: false,
 			shownFrames: 0,
 			landings: 0,
-			followedFrames: 0,
+			outgoingLayers: 0,
 			landedOn: nil,
 			ended: false
 		))

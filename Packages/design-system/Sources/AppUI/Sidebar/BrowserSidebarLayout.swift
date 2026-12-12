@@ -170,18 +170,6 @@ public struct BrowserSidebarLayout<Sidebar: View, Page: View>: View {
 				})
 				.browserShadow(isPinned ? .none : floating.shadow)
 
-				// Floating over the page, it says where, so a Peek moving with its page between
-				// spaces goes under it as the page does (DEV-1508).
-				.background {
-					if !isPinned, isVisible {
-						GeometryReader { proxy in
-							Color.clear.preference(
-								key: BrowserFloatingSidebarFrameKey.self,
-								value: .init(rect: proxy.frame(in: .global), cornerRadius: floating.cornerRadius)
-							)
-						}
-					}
-				}
 				.padding(.vertical, isPinned ? 0 : floating.inset)
 				.offset(x: direction * (isVisible ? (isPinned ? 0 : floating.inset) : -laidOutWidth - 24))
 				.allowsHitTesting(isVisible && !isSuspended)
