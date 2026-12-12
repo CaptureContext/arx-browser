@@ -50,6 +50,9 @@ internal struct CredentialConfiguration: View {
 
 /// A CSV export per source profile, with why Arx is on this path.
 private struct CredentialFiles: View {
+	@Environment(\.isOnboardingCheck)
+	private var isOnboardingCheck
+
 	internal let store: StoreOf<CredentialMigrationFeature>
 	internal let reason: CredentialMigrationFeature.CSVReason
 
@@ -76,7 +79,7 @@ private struct CredentialFiles: View {
 						Button(String.localized(.appUI.migration.credentials.removeFile)) {
 							store.send(.ui(.removeCSV(profile.id)))
 						}
-					} else {
+					} else if !isOnboardingCheck {
 						Button(String.localized(.appUI.migration.credentials.chooseFile)) {
 							chooseCSV(for: profile.id)
 						}
@@ -106,6 +109,8 @@ private struct CredentialFiles: View {
 	}
 
 	private func chooseCSV(for id: String) {
+		guard !isOnboardingCheck else { return }
+
 		let panel = NSOpenPanel()
 		panel.canChooseDirectories = false
 		panel.allowsMultipleSelection = false

@@ -10,7 +10,7 @@ import _TestSupport
 @Suite(.dependencies)
 @MainActor
 internal struct OnboardingFeatureTests {
-	private static let beforeTour: [OnboardingStep] = [.welcome, .migration, .search, .appearance]
+	private static let beforeTour: [OnboardingStep] = [.welcome, .migration, .appearance, .search]
 
 	// MARK: - Paging
 
@@ -51,7 +51,7 @@ internal struct OnboardingFeatureTests {
 
 		await store.send(.ui(.continueSetup)) {
 			$0.index = 2
-			$0.page = .search
+			$0.page = .appearance
 		}
 		await store.send(.ui(.back)) {
 			$0.index = 1
@@ -60,7 +60,7 @@ internal struct OnboardingFeatureTests {
 		}
 		await store.send(.ui(.continueSetup)) {
 			$0.index = 2
-			$0.page = .search
+			$0.page = .appearance
 			$0.direction = .forward
 		}
 		#expect(store.state.completedSteps == completed)
@@ -72,29 +72,29 @@ internal struct OnboardingFeatureTests {
 			initialState: OnboardingFeature.State(completedSteps: [.welcome, .migration]),
 			reducer: OnboardingFeature.init
 		)
-		#expect(store.state.step == .search)
+		#expect(store.state.step == .appearance)
 		await store.send(.ui(.continueSetup)) {
 			$0.index = 3
-			$0.page = .appearance
-			$0.completedSteps.append(.search)
+			$0.page = .search
+			$0.completedSteps.append(.appearance)
 		}
-		await store.receive(\.delegate.stepCompleted, .search)
+		await store.receive(\.delegate.stepCompleted, .appearance)
 		await store.send(.ui(.back)) {
 			$0.index = 2
-			$0.page = .search
+			$0.page = .appearance
 			$0.direction = .backward
 		}
 		await store.send(.ui(.continueSetup)) {
 			$0.index = 3
-			$0.page = .appearance
+			$0.page = .search
 			$0.direction = .forward
 		}
 		await store.send(.ui(.continueSetup)) {
 			$0.index = 4
 			$0.page = .tour(.init())
-			$0.completedSteps.append(.appearance)
+			$0.completedSteps.append(.search)
 		}
-		await store.receive(\.delegate.stepCompleted, .appearance)
+		await store.receive(\.delegate.stepCompleted, .search)
 	}
 
 	// MARK: - Tour
@@ -106,7 +106,7 @@ internal struct OnboardingFeatureTests {
 			reducer: OnboardingFeature.init
 		)
 		#expect(store.state.step == .tour)
-		#expect(store.state.page.tour?.page == .peek)
+		#expect(store.state.page.tour?.page == .commandBar)
 
 		for index in 1..<OnboardingTour.Page.allCases.count {
 			await store.send(.ui(.continueSetup)) {
@@ -118,7 +118,7 @@ internal struct OnboardingFeatureTests {
 
 		await store.send(.ui(.continueSetup)) {
 			$0.index = 5
-			$0.page = .outsideAgents(.init())
+			$0.page = .defaultBrowser(.init())
 			$0.completedSteps.append(.tour)
 		}
 		await store.receive(\.delegate.stepCompleted, .tour)
@@ -131,14 +131,14 @@ internal struct OnboardingFeatureTests {
 		) {
 			OnboardingFeature()
 		}
-		#expect(store.state.step == .outsideAgents)
+		#expect(store.state.step == .defaultBrowser)
 
 		await store.send(.ui(.back)) {
 			$0.index = 4
-			$0.page = .tour(.init(index: 4))
+			$0.page = .tour(.init(index: OnboardingTour.Page.allCases.count - 1))
 			$0.direction = .backward
 		}
-		for index in (0..<4).reversed() {
+		for index in (0..<(OnboardingTour.Page.allCases.count - 1)).reversed() {
 			await store.send(.ui(.back)) {
 				$0.page = .tour(.init(index: index))
 			}
@@ -147,11 +147,11 @@ internal struct OnboardingFeatureTests {
 
 		await store.send(.ui(.back)) {
 			$0.index = 3
-			$0.page = .appearance
+			$0.page = .search
 		}
 		await store.send(.ui(.back)) {
 			$0.index = 2
-			$0.page = .search
+			$0.page = .appearance
 		}
 
 		// A completed import is a one-way boundary.
@@ -169,7 +169,7 @@ internal struct OnboardingFeatureTests {
 		)
 		await store.send(.ui(.skip)) {
 			$0.index = 5
-			$0.page = .outsideAgents(.init())
+			$0.page = .defaultBrowser(.init())
 		}
 		#expect(store.state.completedSteps == Self.beforeTour)
 	}
@@ -218,7 +218,7 @@ internal struct OnboardingFeatureTests {
 
 		await store.send(.ui(.skip)) {
 			$0.index = 2
-			$0.page = .search
+			$0.page = .appearance
 		}
 		#expect(store.state.completedSteps == completed)
 	}
@@ -282,7 +282,7 @@ internal struct OnboardingFeatureTests {
 
 	@Test
 	internal func plainReturnOnlyAdvancesAnAvailablePrimaryAction() {
-		for step in [OnboardingStep.welcome, .search, .appearance, .ready] {
+		for step in [OnboardingStep.welcome, .appearance, .search, .ready] {
 			let state = OnboardingFeature.State(mode: .step(step))
 			#expect(state.allowsReturn(hasMemberNumber: false))
 		}
@@ -327,11 +327,11 @@ internal struct OnboardingFeatureTests {
 			([], OnboardingStep.welcome),
 			([.welcome], .migration),
 			([.welcome, .tour], .migration),
-			([.welcome, .migration], .search),
-			([.welcome, .tour, .migration], .search),
-			([.welcome, .migration, .search], .appearance),
-			([.welcome, .migration, .search, .appearance], .tour),
-			([.welcome, .migration, .search, .appearance, .tour], .outsideAgents),
+			([.welcome, .migration], .appearance),
+			([.welcome, .tour, .migration], .appearance),
+			([.welcome, .migration, .appearance], .search),
+			([.welcome, .migration, .appearance, .search], .tour),
+			([.welcome, .migration, .appearance, .search, .tour], .defaultBrowser),
 			(OnboardingFlow.steps, .welcome),
 		] as [([OnboardingStep], OnboardingStep)]
 	)
@@ -477,7 +477,7 @@ internal struct OnboardingFeatureTests {
 		await store.send(.ui(.back))
 		await store.send(.ui(.continueSetup)) {
 			$0.index = 2
-			$0.page = .search
+			$0.page = .appearance
 		}
 		#expect(!store.state.canGoBack)
 		await store.send(.ui(.back))

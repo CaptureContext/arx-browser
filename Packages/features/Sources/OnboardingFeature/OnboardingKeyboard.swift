@@ -1,7 +1,6 @@
 import AppKit
 import AppUI
 import BrowserCore
-import SettingsFeature
 import SwiftUI
 import _ComposableArchitecture
 
@@ -34,17 +33,30 @@ extension OnboardingFeature.State {
 }
 
 extension OnboardingView {
+	internal func revealWelcome() {
+		guard !controlsVisible else { return }
+		OnboardingSounds.shared.play(.skip)
+		withAnimation(.easeOut(duration: 0.25)) { welcomeReady = true }
+	}
+
 	internal func handleKey(_ event: NSEvent) -> Bool {
 		guard store.showsFooter else { return false }
+		if store.mode == .flow && store.page.migration?.eligibleForCompletedStream == true { return true }
 
 		let modifiers: NSEvent.ModifierFlags = event.modifierFlags.intersection([.command, .option, .control, .shift])
 		let isReturn: Bool = event.keyCode == 36 || event.keyCode == 76
+		let pictureShortcut = modifiers == [.command, .option] && event.keyCode == 35
+		if pictureShortcut && store.page.tour?.page == .littleArx {
+			if !event.isARepeat { store.send(.page(.tour(.ui(.practice(.littleArx, .togglePicture))))) }
+			return true
+		}
+
 		guard modifiers.isEmpty || (isReturn && modifiers == .command) else { return false }
 
 		if isReturn {
 			guard !event.isARepeat else { return true }
 			if !controlsVisible {
-				welcomeReady = true
+				if modifiers == .command { revealWelcome() }
 				return true
 			}
 			if modifiers.isEmpty, let tour = store.page.tour, tour.handlesReturn, let page = tour.page {
@@ -59,12 +71,18 @@ extension OnboardingView {
 			return true
 		}
 
-		guard controlsVisible else { return false }
+		guard controlsVisible else {
+			if event.keyCode == 53 { revealWelcome() }
+			return true
+		}
 		switch event.keyCode {
 		case 53:
 			guard !event.isARepeat else { return true }
 
-			if let tour = store.page.tour, tour.handlesEscape, let page = tour.page {
+			if store.page.migration?.phase == .importing {
+				OnboardingSounds.shared.play(.skip)
+				store.send(.page(.migration(.ui(.cancel))))
+			} else if let tour = store.page.tour, tour.handlesEscape, let page = tour.page {
 				store.send(.page(.tour(.ui(.practice(page, .dismiss)))))
 			} else if store.canClose, footer.isEnabled {
 				footer.skip?()
@@ -86,14 +104,14 @@ extension OnboardingView {
 			case .appearance:
 				selectTheme(shifted(
 					AppTheme.allCases,
-					from: settings.general.appTheme,
+					from: preferences.appTheme,
 					by: offset
 				))
 
 			case .member:
 				selectCard(shifted(
 					ArxIdentityCard.finishes,
-					from: settings.general.identityCardStyle,
+					from: preferences.identityCardStyle,
 					by: offset
 				))
 
@@ -144,9 +162,14 @@ extension OnboardingView {
 /// Scope the local monitor to this hosting view's key window. A sheet, text
 /// editor, menu or separate sign-in window keeps its own keyboard behavior.
 internal struct OnboardingKeyMonitor: NSViewRepresentable {
+	internal let isTour: Bool
 	internal let handle: @MainActor (NSEvent) -> Bool
 
-	internal init(handle: @escaping @MainActor (NSEvent) -> Bool) {
+	internal init(
+		isTour: Bool,
+		handle: @escaping @MainActor (NSEvent) -> Bool
+	) {
+		self.isTour = isTour
 		self.handle = handle
 	}
 
@@ -158,6 +181,7 @@ internal struct OnboardingKeyMonitor: NSViewRepresentable {
 		_ view: Monitor,
 		context: Context
 	) {
+		view.isTour = isTour
 		view.handle = handle
 	}
 
@@ -169,6 +193,7 @@ internal struct OnboardingKeyMonitor: NSViewRepresentable {
 	}
 
 	internal final class Monitor: NSView {
+		internal var isTour: Bool = false
 		internal var handle: (@MainActor (NSEvent) -> Bool)?
 		private var token: Any?
 
@@ -181,12 +206,17 @@ internal struct OnboardingKeyMonitor: NSViewRepresentable {
 				guard
 					let self, let window = self.window, window.isKeyWindow,
 					event.window === window, window.attachedSheet == nil,
-					!(window.firstResponder is NSTextView),
+					!(window.firstResponder is NSTextView) || self.isTourContinue(event),
 					handle?(event) == true
 				else { return event }
 
 				return nil
 			}
+		}
+
+		private func isTourContinue(_ event: NSEvent) -> Bool {
+			isTour && (event.keyCode == 36 || event.keyCode == 76)
+			&& event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command
 		}
 
 		internal func stop() {

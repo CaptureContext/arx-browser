@@ -332,6 +332,23 @@ Chromium DevTools opens in its own window, one per inspected page; docking is no
 
 Local development servers work at addresses such as `localhost:3000` and `127.0.0.1:8080`, including WebSocket live reload. Developer mode never disables certificate validation, same-origin protections or Chromium's sandbox; use http on localhost or trust a development certificate in Keychain Access. 
 With developer mode on, Settings → Extensions also offers **Load Unpacked…**, which loads an extension folder (the folder that contains `manifest.json`) into the selected profile only, and **Reload** for an extension loaded that way after you edit its files. Chromium's own unpacked loader reads the folder, so a missing folder, an unreadable folder and an invalid manifest each show their own message with Chromium's reason. Management policy still applies, as in Chrome, and an unpacked folder gets its declared permissions without an install prompt. Remove works as for any other extension. Loading turns on Chromium's developer mode for that profile, so unpacked extensions keep running there. Turning Arx's developer mode off hides Load Unpacked and Reload, but loaded extensions stay installed and enabled until you remove them.
+
+## Onboarding Check
+
+To try first launch with sample data, run the app executable from the directory containing the built bundle. Use `--onboarding-check` without another launch mode or a URL.
+
+```sh
+./Arx.app/Contents/MacOS/Arx --onboarding-check
+```
+
+To preview a language and region, append `-AppleLanguages '(pl)' -AppleLocale pl_PL` to the command. These overrides apply only to the check.
+
+Choose **Get Started** to see the inspector beside the guide. Reopen it with **Window › Open inspector**. Under **Simulated responses**, choose outcomes for iCloud, import, the default-browser request and member sign-in. Follow the current step at the top and review selections under **Session choices**.
+
+To try a sample import, select **Not now** on the iCloud page. Arc is selected initially. **Slow import** gives you more time to inspect the progress of each category. In the inspector, switch **Import** to **No browsers**, then back to **Success**. Choose **Configure…** in the guide to review sample profiles and categories. A successful import advances to appearance after the final checkmark. A failure stays on the page for a retry. The check keeps changes in memory and leaves browser profiles, system settings and accounts alone.
+
+Use the window’s red close button to quit the check. **Done**, **Open Arx** after restore, and **Close** on Welcome discard the session and bring the running browser to the front. If no browser is running, macOS opens this build and skips automatic onboarding for that launch. The normal guide remains available in **Settings › General › Setup Guide**.
+
 ## Headless runs
 
 `Arx.app/Contents/MacOS/Arx --headless` starts the Chromium runtime for scripts, agents and CI without showing browser windows, a Dock icon or a menu bar. It composes the same AppFeature, local MCP endpoint and capture service as an interactive run, hosted in a transparent, click-through window sized so the page viewport is exactly `--viewport` points.

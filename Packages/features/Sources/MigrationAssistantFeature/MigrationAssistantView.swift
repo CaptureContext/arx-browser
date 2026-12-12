@@ -12,6 +12,9 @@ import _ComposableArchitecture
 /// actions pinned in a footer as modal buttons. Passwords and sign-ins are one of the kinds;
 /// after the import their step takes over the modal.
 public struct MigrationAssistantView: View {
+	@Environment(\.isOnboardingCheck)
+	private var isOnboardingCheck
+
 	public let store: StoreOf<MigrationAssistantFeature>
 	private let barTopInset: CGFloat
 
@@ -35,7 +38,7 @@ public struct MigrationAssistantView: View {
 				subtitle: store.selectedSource?.name,
 				close: { store.send(.ui(.dismiss)) }
 			) {
-				if store.phase == .selecting {
+				if store.phase == .selecting && !isOnboardingCheck {
 					Button(String.localized(.appUI.migration.chooseFile), action: chooseFile)
 						.buttonStyle(.arxRaised(.capsule))
 				}
@@ -204,6 +207,8 @@ public struct MigrationAssistantView: View {
 	}
 
 	private func chooseFile() {
+		guard !isOnboardingCheck else { return }
+
 		let panel = NSOpenPanel()
 		panel.canChooseDirectories = false
 		panel.allowsMultipleSelection = false
@@ -567,6 +572,9 @@ private struct UnsupportedNote: View {
 /// Extensions Arx can't install for the user: not from the Chrome Web Store, or with no
 /// source profile (an Arx archive's). Store extensions link to their page.
 private struct ReinstallNote: View {
+	@Environment(\.isOnboardingCheck)
+	private var isOnboardingCheck
+
 	private let issues: [MigrationIssue]
 
 	internal init(issues: [MigrationIssue]) {
@@ -593,7 +601,7 @@ private struct ReinstallNote: View {
 				.fixedSize(horizontal: false, vertical: true)
 
 				ForEach(extensions, id: \.id) { value in
-					if value.fromWebStore, let url = value.storeURL {
+					if !isOnboardingCheck, value.fromWebStore, let url = value.storeURL {
 						Link(value.name, destination: url)
 					}
 				}

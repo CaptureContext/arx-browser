@@ -14,9 +14,18 @@ extension OnboardingImport.State {
 		)
 	}
 
+	/// Configure can run a different browser's plan. Its results and retries
+	/// must show that browser, even when the wheel was left on another one.
+	private var displayedSource: MigrationSource? {
+		guard phase != .choosing, let plan else { return selectedSource }
+
+		return sources.first { $0.id == plan.sourceID }
+	}
+
 	@MainActor
 	private var browsers: [OnboardingImportSummary.Browser] {
 		let recent = OnboardingImport.mostRecentSource(in: sources)?.id
+		let selected = displayedSource?.id
 		let supported: [OnboardingImportSummary.Browser] = wheelSources.map { source in
 			let status: OnboardingImportSummary.Browser.Status = if
 				let identifier = source.applicationIdentifier,
@@ -33,8 +42,9 @@ extension OnboardingImport.State {
 				id: source.id.rawValue,
 				name: source.name,
 				status: status,
-				isSelected: source.id == selectedSourceID,
-				icon: OnboardingBrowserIcons.icon(for: source.applicationIdentifier)
+				isSelected: source.id == selected,
+				icon: OnboardingIcon.image(for: source.id.rawValue)
+				?? OnboardingBrowserIcons.icon(for: source.applicationIdentifier)
 			)
 		}
 		let unsupported: [OnboardingImportSummary.Browser] = unsupportedBrowsers.map { browser in
@@ -68,7 +78,7 @@ extension OnboardingImport.State {
 		case .importing, .cancelling:
 			return .importing(
 				.init(
-					browserName: selectedSource?.name ?? "",
+					browserName: displayedSource?.name ?? "",
 					category: progress?.category.map(OnboardingImportSummary.Category.init),
 					fraction: progress?.fractionCompleted ?? 0,
 					isCancelling: phase == .cancelling,
@@ -83,12 +93,13 @@ extension OnboardingImport.State {
 
 			return .finished(
 				.init(
-					browserName: selectedSource?.name ?? "",
+					browserName: displayedSource?.name ?? "",
 					outcome: .init(report.outcome),
 					importedCount: report.importedCount,
 					reinstalls: reinstalls(report),
 					extensions: extensionImport.flatMap(Self.extensionsResult),
-					problem: problem.flatMap { summaryProblem($0, browserName: selectedSource?.name ?? "") }
+					completedStream: completedStream(report),
+					problem: problem.flatMap { summaryProblem($0, browserName: displayedSource?.name ?? "") }
 				)
 			)
 		}
@@ -114,6 +125,54 @@ extension OnboardingImport.State {
 			}
 		}
 		return result
+	}
+
+	private var includedProfileNames: [String] {
+		guard let preview else { return [] }
+
+		return preview.profiles
+			.filter {
+				$0.id != MigrationSourceProfile.wholeSource
+				&& !$0.name.isEmpty
+				&& !preview.destination.excludedProfileIDs.contains($0.id)
+			}
+			.map(\.name)
+	}
+
+	/// Progress reaching the end of the plan is not a successful commit. Wait
+	/// for the report. Keep extension review and partial results on their own page.
+	internal var eligibleForCompletedStream: Bool {
+		guard
+			phase == .finished,
+			displayedSource != nil,
+			let report,
+			plan?.id == report.planID,
+			problem == nil,
+			extensionImport == nil,
+			report.outcome == .completed,
+			!report.categories.isEmpty
+		else { return false }
+
+		return report.categories.allSatisfy { $0.status == .committed && $0.issues.isEmpty }
+	}
+
+	private func completedStream(_ report: MigrationReport) -> OnboardingImportSummary.Importing? {
+		guard eligibleForCompletedStream, let source = displayedSource else { return nil }
+
+		var counts: [OnboardingImportSummary.Category: Int] = [:]
+		for row in report.categories {
+			counts[.init(row.category)] = row.imported.count
+		}
+		return .init(
+			browserName: source.name,
+			category: nil,
+			fraction: 1,
+			isCancelling: false,
+			categories: report.categories.map { .init($0.category) },
+			completedCategories: report.categories.count,
+			counts: counts,
+			isComplete: true
+		)
 	}
 
 	/// Extensions to reinstall by hand: those Arx can't install from the store, and store
@@ -189,10 +248,7 @@ extension OnboardingImport.State {
 			+ (source.offersCredentials ? [] : [.passwords]),
 			problem: problem.flatMap { summaryProblem($0, browserName: source.name) },
 			fromICloud: workspaceCameFromICloud,
-			profileNames: preview?.profiles
-				.filter { $0.id != MigrationSourceProfile.wholeSource && !$0.name.isEmpty }
-				.map(\.name)
-			?? []
+			profileNames: includedProfileNames
 		)
 	}
 
@@ -261,7 +317,7 @@ extension OnboardingImportSummary.Result.Outcome {
 	}
 }
 
-/// App icons for the browser tiles, looked up once per bundle identifier. Only the
+/// Fallback for browsers without bundled artwork, looked up once per bundle identifier. Only the
 /// app's icon is read; nothing in the browser is opened.
 @MainActor
 private enum OnboardingBrowserIcons {

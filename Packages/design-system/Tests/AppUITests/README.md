@@ -39,7 +39,11 @@ Every suite that lays out AppUI views takes `.renderTurn` (DEV-1080). `RenderTra
 
 `TourSiteGlyphTests` checks that the tour's sample favicons round-trip through an item's `symbol` and that no other symbol is read as one (DEV-791).
 
-`OnboardingTourSnapshotTests` writes each tour page at its demo's key frame, light and dark, at the onboarding window's size, when `ARX_DESIGN_SNAPSHOTS` names a directory (DEV-1300).
+`OnboardingWindowLayoutTests` mounts the top bar and background in hidden, titled windows at 760 × 540 and 1200 × 800 points. It checks that the page clip fills the window and contains the entire bar even with AppKit’s native title-bar inset.
+
+`OnboardingSoundTests` checks that all 14 effects decode from the AppUI bundle and that the 60-millisecond tick limit leaves other cues alone. It never plays audio. `OnboardingShaderTests` checks that AppUI’s compiled Metal library exports the opening, background and logo functions.
+
+`OnboardingTourSnapshotTests` writes compact and wide snapshots of the interactive command bar, tab and Little Arx lessons in both appearances when `ARX_DESIGN_SNAPSHOTS` names a directory. It also renders the five scripted demos at their key frames (DEV-1300).
 
 `BrowserEmptyPageSnapshotTests` draws a pane with no page, which shows the Arx mark in place of the globe, in the default and a strong chrome tint, and the Settings tiles with the Arx pane's mark beside symbol tiles, in light and dark (DEV-829).
 

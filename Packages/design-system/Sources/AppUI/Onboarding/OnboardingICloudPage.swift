@@ -56,20 +56,20 @@ public struct OnboardingICloudPage: View {
 		GeometryReader { geometry in
 			let size: CGSize = OnboardingICloudIllustration.size
 			let scale: CGFloat = geometry.size.height < 530 ? 0.76 : 1
-			VStack(spacing: 24) {
+			VStack(spacing: 14) {
 				OnboardingICloudIllustration(phase: illustrationPhase)
 					.frame(width: size.width, height: size.height)
 					.scaleEffect(scale)
 					.frame(width: size.width * scale, height: size.height * scale)
 				OnboardingPageHeader(title: title, message: message)
-					.frame(maxWidth: 530)
+					.frame(maxWidth: 470)
 					.id(status)
 					.transition(.blurReplace(.downUp))
 				indicator
 					.frame(height: 26)
 			}
 			.padding(.horizontal, 36)
-			.padding(.top, 44)
+			.padding(.top, 58)
 			.frame(width: geometry.size.width, height: geometry.size.height)
 			.animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: status)
 		}

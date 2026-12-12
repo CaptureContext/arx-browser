@@ -5,6 +5,18 @@ import Foundation
 public struct TourPractice: Equatable, Sendable {
 	public typealias Tab = TourSample.Tab
 
+	/// Stable identifiers for the sample stories. Filtering text never leaves the field.
+	public enum CommandPage: String, CaseIterable, Sendable {
+		case release
+		case field
+		case bookmarks
+		case color
+		case weekend
+		case essays
+		case reading
+		case design
+	}
+
 	public enum Profile: Int, CaseIterable, Sendable {
 		case personal
 		case work
@@ -37,22 +49,23 @@ public struct TourPractice: Equatable, Sendable {
 	public enum Action: Equatable, Sendable {
 		case confirm
 		case dismiss
-		case toggleDemo
 		case toggleSidebar
 		case select(Tab)
 		case close(Tab)
 		case reopen
 		case restore
 		case newTab
-		case move(Tab, beside: Tab, after: Bool)
+		case move([Tab], beside: Tab?, after: Bool)
+		case pinTab(Bool)
 		case drop(Tab, onto: Tab)
 		case incorrectClick
 		case peek
 		case split
 		case separate
 		case openCommand
-		case highlight(Tab?, keyboard: Bool)
-		case choose(Tab)
+		case highlight(CommandPage?, keyboard: Bool)
+		case choose(CommandPage)
+		case selectPage(CommandPage)
 		case openRunway
 		case highlightProfile(Profile?, keyboard: Bool)
 		case openWindow(Profile)
@@ -61,16 +74,8 @@ public struct TourPractice: Equatable, Sendable {
 		case togglePin
 		case togglePicture
 		case closeWindow
-
-		public var playsFeedback: Bool {
-			switch self {
-			case let .highlight(_, keyboard), let .highlightProfile(_, keyboard): keyboard
-			default: true
-			}
-		}
 	}
 
-	public var watching: Bool
 	public var sidebar: Sidebar
 	public var tabs: [Tab]
 	public var closed: [Tab]
@@ -79,7 +84,11 @@ public struct TourPractice: Equatable, Sendable {
 	public var corrections: Int
 	public var pair: Pair?
 	public var commandVisible: Bool
-	public var highlighted: Tab?
+	public var highlighted: CommandPage?
+	public var chosen: CommandPage
+	public var switched: Bool
+	public var didPeek: Bool
+	public var invalidSelections: Int
 	public var choosingProfile: Bool
 	public var profile: Profile?
 	public var window: Profile?
@@ -90,24 +99,27 @@ public struct TourPractice: Equatable, Sendable {
 	public var completed: Bool
 
 	public init(demo: TourDemo) {
-		self.watching = false
 		self.sidebar = demo == .peek ? .visible : .restored
 		self.tabs = Tab.allCases
 		self.closed = []
-		self.selected = demo == .peek || demo == .commandBar ? .plan : .sidebarWidth
-		self.peeking = demo == .splitView
+		self.selected = .plan
+		self.peeking = false
 		self.corrections = 0
 		self.pair = nil
 		self.commandVisible = false
 		self.highlighted = nil
+		self.chosen = .release
+		self.switched = false
+		self.didPeek = false
+		self.invalidSelections = 0
 		self.choosingProfile = false
 		self.profile = nil
 		self.window = nil
-		self.pinned = true
+		self.pinned = demo == .littleArx
 		self.messageFocused = false
 		self.recalled = false
 		self.picture = false
-		self.completed = demo == .chats
+		self.completed = false
 	}
 
 	public var activePair: Pair? {
@@ -116,7 +128,7 @@ public struct TourPractice: Equatable, Sendable {
 	}
 
 	public var canPeek: Bool {
-		sidebar == .restored && selected == .sidebarWidth && activePair == nil && !peeking
+		sidebar == .restored && switched && selected == .sidebarWidth && activePair == nil && !peeking
 	}
 
 	public var behind: Bool {

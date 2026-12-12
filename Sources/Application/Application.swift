@@ -9,6 +9,7 @@ public enum Application {
 		// First, while the main thread is the only one: prepareDependencies below starts
 		// dispatch's worker threads, and the allocator refuses to start after that.
 		BrowserApplication.prepareAllocator()
+		BrowserApplication.runOnboardingCheckIfRequested()
 
 		// The move-to-Applications prompts speak the interface's language (DEV-1291); services
 		// can't read AppUI's catalog, so the app hands them their text.

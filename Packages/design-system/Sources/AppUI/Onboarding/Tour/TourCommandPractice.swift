@@ -1,244 +1,239 @@
 import AppKit
+import BrowserCore
 import SwiftUI
 
 internal struct TourCommandPractice: View {
-	private typealias Tab = TourSample.Tab
-
 	private let practice: TourPractice
+	private let motion: Bool
 	private let send: (TourPractice.Action) -> Void
 
-	@Environment(\.accessibilityReduceMotion)
-	private var reduceMotion
+	private let tint: ChromeTint = .init(
+		hue: 0,
+		intensity: 0.40,
+		isMonochrome: true
+	)
+
+	internal init(
+		practice: TourPractice,
+		motion: Bool,
+		send: @escaping (TourPractice.Action) -> Void
+	) {
+		self.practice = practice
+		self.motion = motion
+		self.send = send
+	}
+
+	private var searching: Bool { practice.commandVisible }
+
+	internal var body: some View {
+		commandPractice
+			.frame(width: 852, height: 456)
+			.environment(\.browserChromeTint, tint)
+			.animation(motion ? .smooth(duration: 0.30) : nil, value: searching)
+			.animation(motion ? .spring(duration: 0.38, bounce: 0.055) : nil, value: practice.chosen)
+			.transaction { if !motion { $0.disablesAnimations = true } }
+	}
+
+	@ViewBuilder
+	private var commandPractice: some View {
+		if searching {
+			VStack(spacing: 24) {
+				heading(
+					String.localized(.appUI.onboarding.tour.command.choose),
+					String.localized(.appUI.onboarding.tour.command.chooseDetail)
+				)
+				PracticeSearch(
+					practice: practice,
+					motion: motion,
+					send: send
+				)
+					.frame(
+						width: 562,
+						height: 330,
+						alignment: .top
+					)
+			}
+			.transition(.opacity.combined(with: .offset(y: 9)))
+		} else if practice.completed {
+			VStack(spacing: 21) {
+				CommandDestination(
+					page: practice.chosen,
+					tint: tint,
+					motion: motion,
+					search: openSearch
+				) { send(.selectPage($0)) }
+				action(
+					String.localized(.appUI.onboarding.tour.command.another),
+					icon: "magnifyingglass",
+					key: "T",
+					perform: openSearch
+				)
+			}
+			.transition(.opacity.combined(with: .scale(scale: 0.97)))
+		} else {
+			VStack(spacing: 30) {
+				Button(action: openSearch) {
+					HStack(spacing: 11) {
+						ForEach(["⌘", "T"], id: \.self) { key in
+							Text(verbatim: key)
+								.font(.system(
+									size: 40,
+									weight: .medium,
+									design: .rounded
+								))
+								.frame(width: 88, height: 84)
+								.background { ArxGlassTile(cornerRadius: 19) }
+						}
+					}
+					.contentShape(.rect)
+				}
+				.buttonStyle(.plain)
+				.accessibilityLabel(String.localized(.appUI.onboarding.tour.command.openLabel))
+				.keyboardShortcut(KeyboardShortcut("t", modifiers: .command))
+				heading(
+					String.localized(.appUI.onboarding.tour.command.title),
+					String.localized(.appUI.onboarding.tour.command.detail)
+				)
+			}
+			.transition(.opacity.combined(with: .scale(scale: 0.97)))
+		}
+	}
+
+	private func heading(
+		_ title: String,
+		_ detail: String
+	) -> some View {
+		VStack(alignment: .center, spacing: 9) {
+			Text(title)
+				.font(.system(size: 30, weight: .semibold))
+				.tracking(-0.75)
+			Text(detail)
+				.font(.system(size: 15))
+				.lineSpacing(3)
+				.foregroundStyle(.primary.opacity(0.73))
+		}
+		.multilineTextAlignment(.center)
+		.fixedSize(horizontal: false, vertical: true)
+		.contentTransition(.opacity)
+		.accessibilityElement(children: .combine)
+	}
+
+	private func action(
+		_ label: String,
+		icon: String,
+		key: String,
+		perform: @escaping () -> Void
+	) -> some View {
+		Button(action: perform) {
+			HStack(spacing: 12) {
+				Label(label, systemImage: icon)
+				ChromeKeyHint("⌘" + key)
+			}
+		}
+		.buttonStyle(.arx(.secondary, size: .large))
+		.keyboardShortcut(KeyboardShortcut(KeyEquivalent(Character(key.lowercased())), modifiers: .command))
+	}
+
+	private func openSearch() {
+		guard !searching else { return }
+		send(.openCommand)
+	}
+}
+
+private struct PracticeSearch: View {
+	private typealias Page = TourPractice.CommandPage
+	internal let practice: TourPractice
+	internal let motion: Bool
+	internal let send: (TourPractice.Action) -> Void
 
 	@SwiftUI.State
 	private var query: String = ""
 
-	internal init(
-		practice: TourPractice,
-		send: @escaping (TourPractice.Action) -> Void
-	) {
-		self.practice = practice
-		self.send = send
-	}
-
-	internal var body: some View {
-		ZStack {
-			browser
-				.allowsHitTesting(!practice.commandVisible)
-				.accessibilityHidden(practice.commandVisible)
-				.disabled(practice.commandVisible)
-
-			if practice.commandVisible {
-				RoundedRectangle(cornerRadius: TourPracticeChrome.radius, style: .continuous)
-					.fill(.black.opacity(0.17))
-					.onTapGesture { send(.dismiss) }
-					.accessibilityHidden(true)
-				CommandBar(
-					query: $query,
-					selectedID: selection,
-					results: results,
-					placeholder: String.localized(.appUI.url.search),
-					actionsKey: nil,
-					maximumResultsHeight: 212,
-					onSelect: { id in
-						if let tab = Tab(rawValue: id) { send(.choose(tab)) }
-					},
-					onDismiss: { send(.dismiss) }
-				)
-				.frame(width: 548)
-				.autocorrectionDisabled()
-				.writingToolsBehavior(.disabled)
-				.transition(.scale(scale: 0.98).combined(with: .opacity))
-			}
-		}
-		.animation(reduceMotion ? nil : .smooth(duration: 0.2), value: practice.commandVisible)
-		.onChange(of: practice.commandVisible) { _, visible in
-			if !visible { query = "" }
-		}
-		.onChange(of: query) { _, _ in
-			guard practice.commandVisible else { return }
-			send(.highlight(results.first.flatMap { Tab(rawValue: $0.id) }, keyboard: false))
-		}
-	}
-
-	private var browser: some View {
-		let tab: Tab = practice.selected ?? .plan
-		return VStack(spacing: 0) {
-			HStack(spacing: 5) {
-				TourWindowLights()
-				Spacer()
-				Button {
-					send(.openCommand)
-				} label: {
-					HStack(spacing: 7) {
-						Image(systemName: "magnifyingglass")
-							.font(.system(size: 11, weight: .medium))
-						Text(verbatim: tab.host)
-					}
-					.font(.system(size: 13, weight: .medium))
-					.foregroundStyle(BrowserTheme.secondary)
-					.frame(width: 310, height: 29)
-					.background(.primary.opacity(0.055), in: .rect(cornerRadius: 10))
-					.contentShape(.rect)
-				}
-				.buttonStyle(.plain)
-				.accessibilityLabel(String.localized(.appUI.command.openCommands))
-				.help(String.localized(.appUI.command.openCommands))
-				.tourTarget(!practice.commandVisible && !practice.completed, radius: 10)
-				Spacer()
-				arrow(-1, from: tab)
-				arrow(1, from: tab)
-			}
-			.padding(.leading, 17)
-			.padding(.trailing, 12)
-			.frame(height: 47)
-
-			HStack(spacing: 28) {
-				VStack(alignment: .leading, spacing: 15) {
-					Text(verbatim: tab.host.uppercased())
-						.font(.system(size: 11, weight: .semibold))
-						.tracking(1.35)
-						.foregroundStyle(.secondary)
-					Text(verbatim: tab.item.title)
-						.font(.system(size: 35, weight: .semibold))
-						.tracking(-0.9)
-						.lineLimit(2)
-						.minimumScaleFactor(0.8)
-					Text(verbatim: summary(tab))
-						.font(.system(size: 16))
-						.foregroundStyle(.primary.opacity(0.75))
-						.lineSpacing(5)
-						.fixedSize(horizontal: false, vertical: true)
-				}
-				.frame(maxWidth: .infinity, alignment: .leading)
-				.accessibilityElement(children: .combine)
-				swatches(tab)
-					.frame(width: 316, height: 238)
-					.accessibilityHidden(true)
-			}
-			.padding(.horizontal, 35)
-			.frame(maxWidth: .infinity, maxHeight: .infinity)
-			.contentTransition(.opacity)
-			.animation(reduceMotion ? nil : .smooth(duration: 0.25), value: tab)
-			.tourPaper()
-			.browserPageCard(cornerRadius: TourPracticeChrome.pageRadius)
-			.padding([.horizontal, .bottom], TourLayout.pageInset)
-		}
-		.practiceChrome(tint: .init(hue: 210, intensity: 0.08))
-	}
-
-	private var selection: Binding<String?> {
-		Binding(
-			get: { practice.highlighted?.rawValue },
-			set: { id in
-				let tab: Tab? = id.flatMap(Tab.init(rawValue:))
-				let key: NSEvent? = NSApp.currentEvent
-				let keyboard: Bool = key?.type == .keyDown && (key?.keyCode == 125 || key?.keyCode == 126)
-				send(.highlight(tab, keyboard: keyboard))
-			}
-		)
-	}
-
-	/// Filtering never leaves this view, even when there are no matches.
 	private var results: [CommandBarResult] {
-		let term: String = query.trimmingCharacters(in: .whitespacesAndNewlines)
-		return Tab.allCases.compactMap { tab in
-			let item: SidebarItem = tab.item
-			guard term.isEmpty || item.title.localizedCaseInsensitiveContains(term)
-				|| tab.host.localizedCaseInsensitiveContains(term)
-			else { return nil }
-			return .init(
-				id: tab.rawValue,
-				title: item.title,
-				subtitle: tab.host,
-				actionTitle: String.localized(.appUI.onboarding.tour.sample.command.switchToTab),
-				symbol: item.symbol,
-				tint: item.tint,
+		let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+		return Page.allCases.compactMap { page in
+			guard term.isEmpty || page.title.localizedCaseInsensitiveContains(term) else { return nil }
+			return CommandBarResult(
+				id: page.rawValue,
+				title: page.title,
+				subtitle: String.localized(.appUI.onboarding.tour.command.sample),
+				actionTitle: String.localized(.appUI.onboarding.tour.sample.command.open),
+				symbol: page.symbol,
 				siteIconFetch: .storedOnly
 			)
 		}
 	}
 
-	private func arrow(
-		_ delta: Int,
-		from tab: Tab
-	) -> some View {
-		let tabs: [Tab] = Tab.allCases
-		let index: Int = tabs.firstIndex(of: tab) ?? 0
-		let destination: Tab = tabs[(index + delta + tabs.count) % tabs.count]
-		return Button {
-			send(.select(destination))
-		} label: {
-			Image(systemName: delta < 0 ? "chevron.left" : "chevron.right")
-				.font(.system(size: 13, weight: .semibold))
-				.foregroundStyle(BrowserTheme.text)
-		}
-		.buttonStyle(BrowserToolbarButtonStyle())
-		.accessibilityLabel(
-			delta < 0 ? String.localized(.appUI.menu.previousTab) : String.localized(.appUI.menu.nextTab)
-		)
-		.help(destination.item.title)
-	}
-
-	private func summary(_ tab: Tab) -> String {
-		switch tab {
-		case .plan: String.localized(.appUI.onboarding.defaultBrowser.sample.summary)
-		case .sidebarWidth: String.localized(.appUI.onboarding.tour.sample.page.body)
-		case .peekSpec: String.localized(.appUI.onboarding.tour.sample.peek.body1)
-		case .pullRequests: String.localized(.appUI.onboarding.defaultBrowser.sample.item1)
+	private var highlighted: Binding<String?> {
+		Binding { practice.highlighted?.rawValue } set: { next in
+			let page = next.flatMap(Page.init(rawValue:))
+			guard page != practice.highlighted else { return }
+			let event = NSApp.currentEvent
+			let keyboard = event?.type == .keyDown && (event?.specialKey == .upArrow || event?.specialKey == .downArrow)
+			if keyboard && page != nil { OnboardingSounds.shared.play(.tick) }
+			send(.highlight(page, keyboard: keyboard))
 		}
 	}
 
-	private func swatches(_ tab: Tab) -> some View {
-		let shift: Double = Double(Tab.allCases.firstIndex(of: tab) ?? 0) * 0.24
-		let hues: [Double] = [0.65, 0.55, 0.42, 0.10, 0.01]
-		return ZStack {
-			ForEach(hues.indices, id: \.self) { index in
-				let hue: Double = (hues[index] + shift).truncatingRemainder(dividingBy: 1)
-				VStack(spacing: 0) {
-					ForEach(0..<4, id: \.self) { shade in
-						Color(
-							hue: hue,
-							saturation: 0.83 - Double(shade) * 0.18,
-							brightness: 0.77 + Double(shade) * 0.07
-						)
-						.frame(height: 32)
-					}
-					Text(verbatim: "P–0\(index + 1)")
-						.font(.system(
-							size: 9,
-							weight: .semibold,
-							design: .monospaced
-						))
-						.foregroundStyle(.black.opacity(0.65))
-						.padding(.top, 6)
-					Spacer(minLength: 0)
-				}
-				.padding(6)
-				.frame(width: 76, height: 194)
-				.background(Color(white: 0.98).gradient, in: .rect(cornerRadius: 9))
-				.shadow(
-					color: .black.opacity(0.20),
-					radius: 5,
-					x: -3,
-					y: 5
-				)
-				.rotationEffect(.degrees(Double(index - 2) * 24), anchor: .init(x: 0.5, y: 0.88))
+	internal var body: some View {
+		let rows = results
+		VStack(spacing: 12) {
+			CommandBar(
+				query: $query,
+				selectedID: highlighted,
+				results: rows,
+				placeholder: String.localized(.appUI.onboarding.tour.command.placeholder),
+				actionsKey: nil,
+				maximumResultsHeight: 229,
+				onSelect: { id in
+					guard rows.contains(where: { $0.id == id }), let page = Page(rawValue: id) else { return }
+					send(.choose(page))
+				},
+				onDismiss: { send(.dismiss) }
+			)
+			.environment(\.commandBarEntrance, motion ? .revealed : .immediate)
+			.autocorrectionDisabled()
+			.writingToolsBehavior(.disabled)
+			.onChange(of: query) { _, _ in
+				let choice = results.first.flatMap { Page(rawValue: $0.id) }
+				send(.highlight(choice, keyboard: false))
 			}
-			Circle()
-				.fill(LinearGradient(
-					colors: [.white, .gray],
-					startPoint: .top,
-					endPoint: .bottom
-				))
-				.overlay { Circle().strokeBorder(.black.opacity(0.24)) }
-				.frame(width: 13, height: 13)
-				.shadow(
-					color: .black.opacity(0.2),
-					radius: 1,
-					y: 1
-				)
-				.offset(y: 73.7)
+			if rows.isEmpty {
+				Button(String.localized(.appUI.onboarding.tour.command.clear)) {
+					OnboardingSounds.shared.play(.skip)
+					query = ""
+				}
+				.buttonStyle(.arx(.secondary))
+			}
+		}
+		.onExitCommand { send(.dismiss) }
+	}
+}
+
+extension TourPractice.CommandPage {
+	internal var title: String {
+		switch self {
+		case .release: String.localized(.appUI.onboarding.tour.story.release)
+		case .field: String.localized(.appUI.onboarding.tour.story.field)
+		case .bookmarks: String.localized(.appUI.onboarding.tour.story.bookmarks)
+		case .color: String.localized(.appUI.onboarding.tour.story.color)
+		case .weekend: String.localized(.appUI.onboarding.tour.story.weekend)
+		case .essays: String.localized(.appUI.onboarding.tour.story.essays)
+		case .reading: String.localized(.appUI.onboarding.tour.story.reading)
+		case .design: String.localized(.appUI.onboarding.tour.story.design)
+		}
+	}
+
+	fileprivate var symbol: String {
+		switch self {
+		case .release: "doc.text"
+		case .field: "leaf"
+		case .bookmarks: "bookmark"
+		case .color: "swatchpalette"
+		case .weekend: "figure.walk"
+		case .essays: "text.book.closed"
+		case .reading: "books.vertical"
+		case .design: "square.grid.2x2"
 		}
 	}
 }

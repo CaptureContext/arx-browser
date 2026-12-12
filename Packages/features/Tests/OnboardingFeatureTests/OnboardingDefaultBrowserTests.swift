@@ -10,7 +10,7 @@ import _TestSupport
 @MainActor
 internal struct OnboardingDefaultBrowserTests {
 	/// Every step before the default-browser page, so the flow opens on it as its last page.
-	private static let earlierSteps: [OnboardingStep] = [.welcome, .migration, .search, .appearance, .tour, .outsideAgents]
+	private static let earlierSteps: [OnboardingStep] = [.welcome, .migration, .appearance, .search, .tour]
 
 	// MARK: - Checking
 
@@ -56,7 +56,7 @@ internal struct OnboardingDefaultBrowserTests {
 		await store.receive(\.page.defaultBrowser.event.statusChecked)
 
 		await store.send(.ui(.continueSetup)) {
-			$0.index = 7
+			$0.index = 6
 			$0.page = .member
 		}
 	}
@@ -81,7 +81,7 @@ internal struct OnboardingDefaultBrowserTests {
 			$0.page = .defaultBrowser(.init(status: .isDefault, outcome: .accepted))
 		}
 		await store.receive(\.page.defaultBrowser.delegate.madeDefault) {
-			$0.index = 7
+			$0.index = 6
 			$0.page = .member
 			$0.completedSteps = Self.earlierSteps + [.defaultBrowser]
 		}
@@ -111,7 +111,7 @@ internal struct OnboardingDefaultBrowserTests {
 
 		// Not Now moves on without recording the step.
 		await store.send(.ui(.skip)) {
-			$0.index = 7
+			$0.index = 6
 			$0.page = .member
 		}
 		#expect(store.state.completedSteps == Self.earlierSteps)
@@ -134,7 +134,7 @@ internal struct OnboardingDefaultBrowserTests {
 			$0.page = .defaultBrowser(.init(status: .isDefault, outcome: .alreadyDefault))
 		}
 		await store.receive(\.page.defaultBrowser.delegate.madeDefault) {
-			$0.index = 7
+			$0.index = 6
 			$0.page = .member
 			$0.completedSteps = Self.earlierSteps + [.defaultBrowser]
 		}

@@ -14,6 +14,9 @@ public struct OnboardingWelcomePage: View {
 	@Environment(\.accessibilityVoiceOverEnabled)
 	private var voiceOver
 
+	@Environment(\.onboardingWindowButtons)
+	private var setWindowButtons
+
 	@SwiftUI.State
 	private var entered: Bool
 
@@ -42,27 +45,26 @@ public struct OnboardingWelcomePage: View {
 		VStack(spacing: 24) {
 			OnboardingMark()
 				.frame(width: 121, height: 121 * ArxLogo.designSize.height / ArxLogo.designSize.width)
-				.scaleEffect(visible ? 1 : 0.7)
-				.blur(radius: visible ? 0 : 12)
-				.offset(y: visible ? 0 : 17)
-				.animation(.spring(duration: 0.76, bounce: 0.12), value: entered)
+				.scaleEffect(visible ? 1 : 0.64)
+				.blur(radius: visible ? 0 : 14)
+				.offset(y: visible ? 0 : 20)
+				.animation(.spring(duration: 0.76, bounce: 0.16), value: entered)
 
 			VStack(spacing: 14) {
 				title
 					.font(.system(size: 42, weight: .semibold))
-					.tracking(-1.25)
+					.tracking(-1.45)
 					.lineLimit(2)
 					.minimumScaleFactor(0.72)
-					.id(displayedBeat == .tagline ? Beat.title : displayedBeat)
-					.transition(.blurReplace(.downUp))
+					.accessibilityElement(children: .combine)
 					.accessibilityAddTraits(.isHeader)
 
-				Text(localized: .appUI.onboarding.welcome.keep)
-					.font(.system(size: 18))
-					.foregroundStyle(.primary.opacity(0.7))
-					.opacity(displayedBeat == .tagline ? 1 : 0)
-					.blur(radius: displayedBeat == .tagline ? 0 : 4)
-					.offset(y: displayedBeat == .tagline ? 0 : 6)
+				if displayedBeat == .tagline {
+					Text(localized: .appUI.onboarding.welcome.keep)
+						.font(.system(size: 18))
+						.foregroundStyle(.primary.opacity(0.7))
+						.transition(.blurReplace(.downUp))
+				}
 			}
 			.multilineTextAlignment(.center)
 			.frame(
@@ -78,7 +80,8 @@ public struct OnboardingWelcomePage: View {
 				OnboardingPrimaryButton(String.localized(.appUI.onboarding.getStarted), action: getStarted)
 			}
 		}
-		.padding(32)
+		.padding(.top, 58)
+		.padding(.horizontal, 24)
 		.frame(maxWidth: .infinity, maxHeight: .infinity)
 		.overlay {
 			if !settled {
@@ -89,6 +92,13 @@ public struct OnboardingWelcomePage: View {
 					.accessibilityAddTraits(.isButton)
 					.accessibilityAction { reveal() }
 			}
+		}
+		.onChange(of: settled, initial: true) { previous, current in
+			setWindowButtons?(current, current && !previous && !reduceMotion && !voiceOver)
+		}
+		.onDisappear {
+			setWindowButtons?(true, false)
+			if getStarted == nil { OnboardingSounds.shared.endIntro() }
 		}
 		.task(id: settled) { await introduce() }
 	}
@@ -101,11 +111,27 @@ public struct OnboardingWelcomePage: View {
 
 	private var displayedBeat: Beat { settled ? .tagline : beat }
 
-	private var title: Text {
-		switch displayedBeat {
-		case .tabs: Text(localized: .appUI.onboarding.welcome.tabs)
-		case .greeting: Text(localized: .appUI.onboarding.step.welcome)
-		case .title, .tagline, .controls: Text(localized: .appUI.onboarding.title)
+	@ViewBuilder
+	private var title: some View {
+		let greeting = String.localized(.appUI.onboarding.step.welcome)
+		let complete = String.localized(.appUI.onboarding.title)
+		if displayedBeat == .tabs {
+			Text(localized: .appUI.onboarding.welcome.tabs)
+				.transition(.blurReplace(.downUp))
+		} else if complete.hasPrefix(greeting) {
+			HStack(spacing: 0) {
+				Text(verbatim: greeting)
+				if displayedBeat != .greeting {
+					Text(verbatim: String(complete.dropFirst(greeting.count)))
+						.transition(.blurReplace(.downUp))
+				}
+			}
+			.transition(.blurReplace(.downUp))
+		} else {
+			// Some languages put the name first or change the greeting.
+			Text(verbatim: displayedBeat == .greeting ? greeting : complete)
+				.id(displayedBeat == .greeting)
+				.transition(.blurReplace(.downUp))
 		}
 	}
 
@@ -117,7 +143,6 @@ public struct OnboardingWelcomePage: View {
 		}
 
 		entered = true
-		if getStarted == nil { OnboardingSounds.shared.play(.arrival) }
 
 		for (delay, next) in Beat.sequence {
 			do {

@@ -12,7 +12,7 @@ import _TestSupport
 @Suite(.dependencies)
 @MainActor
 internal struct OnboardingConnectAgentTests {
-	private static let earlierSteps: [OnboardingStep] = [.welcome, .migration, .search, .appearance, .tour]
+	private static let earlierSteps: [OnboardingStep] = [.welcome, .migration, .appearance, .search, .tour]
 
 	private static let claudeSignedIn: AgentAccount = .init(
 		provider: .claude,
@@ -29,10 +29,10 @@ internal struct OnboardingConnectAgentTests {
 	@Test
 	internal func thePageShowsOnlyWhenAProviderShipsAndAgentsMayRun() {
 		#expect(
-			OnboardingFlow.steps(includesConnectAgent: true)
-				== [.welcome, .migration, .search, .appearance, .tour, .connectAgent, .outsideAgents, .defaultBrowser, .member, .ready]
+			OnboardingFlow.settingsSteps(includesConnectAgent: true)
+				== [.welcome, .migration, .appearance, .search, .tour, .connectAgent, .outsideAgents, .defaultBrowser, .member]
 		)
-		#expect(!OnboardingFlow.steps(includesConnectAgent: false).contains(.connectAgent))
+		#expect(!OnboardingFlow.settingsSteps(includesConnectAgent: false).contains(.connectAgent))
 
 		let cases: [(AgentProviders, Bool)] = [
 			(Self.providers(isEnabled: true), true),
@@ -43,7 +43,7 @@ internal struct OnboardingConnectAgentTests {
 			let steps: [OnboardingStep] = withDependencies {
 				$0.agentProviders = providers
 			} operation: {
-				OnboardingFlow.steps
+				OnboardingFlow.settingsSteps
 			}
 			#expect(steps.contains(.connectAgent) == shows)
 		}
@@ -215,7 +215,13 @@ internal struct OnboardingConnectAgentTests {
 		let state: OnboardingFeature.State = withDependencies {
 			$0.agentProviders = providers
 		} operation: {
-			OnboardingFeature.State(mode: mode, completedSteps: earlierSteps)
+			var page = OnboardingFeature.State(mode: .step(.connectAgent), completedSteps: earlierSteps)
+			if mode == .flow {
+				page.mode = .flow
+				page.steps = OnboardingFlow.settingsSteps
+				page.index = earlierSteps.count
+			}
+			return page
 		}
 		return TestStore(initialState: state) {
 			OnboardingFeature()

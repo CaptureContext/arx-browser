@@ -28,6 +28,9 @@ public struct OnboardingImportSummaryPage: View {
 	@SwiftUI.State
 	private var showsDetails: Bool
 
+	@SwiftUI.State
+	private var hoveringDetails: Bool
+
 	public init(
 		summary: OnboardingImportSummary,
 		selectBrowser: @escaping (String) -> Void,
@@ -49,6 +52,7 @@ public struct OnboardingImportSummaryPage: View {
 		self.setUpPasswords = setUpPasswords
 		self.skipExtensions = skipExtensions
 		self._showsDetails = .init(initialValue: false)
+		self._hoveringDetails = .init(initialValue: false)
 	}
 
 	public var body: some View {
@@ -57,19 +61,19 @@ public struct OnboardingImportSummaryPage: View {
 			let compact = area.size.width < 874 || height < 520
 			ScrollView {
 				VStack(spacing: 0) {
-					switch summary.content {
-					case let .importing(importing):
+					if let stream = summary.stream {
 						OnboardingImportStream(
-							importing: importing,
+							importing: stream,
 							browser: summary.browsers.first(where: \.isSelected),
 							width: area.size.width
 						)
+						.transition(.opacity.combined(with: .scale(scale: 0.975)))
 
-					case let .finished(result):
+					} else if case let .finished(result) = summary.content {
 						resultView(result)
 
-					default:
-						browserPicker(compact: compact)
+					} else {
+						browserPicker(compact: compact, width: area.size.width)
 						content(compact: compact)
 							.padding(.horizontal, 20)
 							.frame(minHeight: compact ? 128 : 152)
@@ -77,7 +81,8 @@ public struct OnboardingImportSummaryPage: View {
 					}
 				}
 				.frame(maxWidth: .infinity)
-				.padding(.top, compact ? 42 : 58)
+				.padding(.top, 58)
+				.animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: summary.stream != nil)
 				.transaction { transaction in
 					if reduceMotion {
 						transaction.animation = nil
@@ -91,7 +96,7 @@ public struct OnboardingImportSummaryPage: View {
 			.safeAreaInset(edge: .bottom, spacing: 0) {
 				if case let .importing(importing) = summary.content {
 					Button(action: cancel) {
-						ArxButtonLabel(String.localized(.appUI.onboarding.makeItYours.cancel), keyHint: .escape)
+						ArxButtonLabel(String.localized(.appUI.onboarding.makeItYours.cancelImport), keyHint: .escape)
 					}
 					.buttonStyle(.arx(.secondary, size: .large))
 					.keyboardShortcut(.cancelAction)
@@ -102,6 +107,7 @@ public struct OnboardingImportSummaryPage: View {
 				}
 			}
 		}
+		.arxControlState(.init(isFocused: false))
 		.onChange(of: summary.browsers.first(where: \.isSelected)?.id) {
 			showsDetails = false
 		}
@@ -155,7 +161,10 @@ public struct OnboardingImportSummaryPage: View {
 		}
 	}
 
-	private func browserPicker(compact: Bool) -> some View {
+	private func browserPicker(
+		compact: Bool,
+		width: CGFloat
+	) -> some View {
 		let sources = summary.browsers.filter { $0.status != .unsupported }
 		return VStack(spacing: 0) {
 			VStack(spacing: 8) {
@@ -178,6 +187,7 @@ public struct OnboardingImportSummaryPage: View {
 				OnboardingImportBrowserWheel(
 					browsers: sources,
 					compact: compact,
+					width: width,
 					select: selectBrowser
 				)
 				.id(sources.map(\.id))
@@ -216,26 +226,18 @@ public struct OnboardingImportSummaryPage: View {
 					.fixedSize(horizontal: false, vertical: true)
 
 				} else {
-					OnboardingImportCounts(choosing: choosing)
+					OnboardingImportCounts(choosing: choosing, setUpPasswords: configurePasswords)
 				}
 			}
 			.frame(minHeight: compact ? 70 : 84)
 
 			HStack(spacing: 17) {
-				if !choosing.isReading && choosing.problem == nil {
+				if choosing.isReading {
 					selection(choosing)
-				}
-
-				customizeButton
-			}
-
-			// Reserve the same amount on each side so that the info button
-			// doesn’t pull the selection and Configure away from center.
-			.padding(.horizontal, 38)
-			.overlay(alignment: .trailing) {
-				if !choosing.isReading {
+				} else {
 					detailsButton(choosing)
 				}
+				customizeButton
 			}
 			.frame(minHeight: compact ? 58 : 68)
 		}
@@ -243,7 +245,7 @@ public struct OnboardingImportSummaryPage: View {
 
 	private func selection(_ choosing: OnboardingImportSummary.Choosing) -> some View {
 		let count = String.localized(.appUI.onboarding.makeItYours.selectedCount(choosing.selectedCount))
-		let title: String = "\(choosing.browserName)  ·  \(count)"
+		let title = choosing.isReading ? choosing.browserName : "\(choosing.browserName)  ·  \(count)"
 		let profiles = choosing.profileNames.formatted(.list(type: .and, width: .short))
 		return VStack(alignment: .leading, spacing: 3) {
 			Text(verbatim: title)
@@ -275,14 +277,30 @@ public struct OnboardingImportSummaryPage: View {
 			OnboardingSounds.shared.play(.pop)
 			showsDetails = true
 		} label: {
-			Image(systemName: "info.circle")
-				.font(.system(size: 16))
-				.frame(width: 28, height: 30)
-				.contentShape(.rect)
+			if choosing.problem == nil {
+				selection(choosing)
+					.padding(.leading, 24)
+					.overlay(alignment: .leading) {
+						Image(systemName: "info.circle")
+							.foregroundStyle(.secondary)
+							.padding(.leading, 2)
+							.opacity(hoveringDetails || showsDetails ? 1 : 0)
+							.animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hoveringDetails)
+							.accessibilityHidden(true)
+					}
+					.contentShape(.rect)
+					.onHover { hoveringDetails = $0 }
+					.padding(.leading, -24)
+			} else {
+				Image(systemName: "info.circle")
+					.font(.system(size: 16))
+					.foregroundStyle(.secondary)
+					.frame(width: 28, height: 30)
+					.contentShape(.rect)
+					.accessibilityLabel(Text(localized: .appUI.onboarding.makeItYours.details))
+			}
 		}
 		.buttonStyle(.plain)
-		.foregroundStyle(.secondary)
-		.accessibilityLabel(Text(localized: .appUI.onboarding.makeItYours.details))
 		.accessibilityHint(Text(localized: .appUI.onboarding.makeItYours.readOnly(choosing.browserName)))
 		.help(String.localized(.appUI.onboarding.makeItYours.details))
 		.popover(isPresented: $showsDetails) {
@@ -384,17 +402,26 @@ public struct OnboardingImportSummaryPage: View {
 		}
 	}
 
+	private func configurePasswords() {
+		OnboardingSounds.shared.play(.pop)
+		showsDetails = false
+		setUpPasswords()
+	}
+
 	/// Passwords and sign-ins need macOS's prompt explained and their own choices, so the
-	/// row leads to Customize instead of a switch.
+	/// row leads to Configure instead of a switch.
 	private var passwordsRow: some View {
 		OnboardingImportRow(
 			symbol: OnboardingImportSummary.Category.passwords.symbol,
 			title: OnboardingImportSummary.Category.passwords.title,
 			subtitle: String.localized(.appUI.onboarding.makeItYours.passwordsSubtitle)
 		) {
-			Button(String.localized(.appUI.onboarding.makeItYours.passwordsSetUp), action: setUpPasswords)
-				.buttonStyle(.arxRaised(.capsule))
-				.controlSize(.small)
+			Button(
+				String.localized(.appUI.onboarding.makeItYours.passwordsSetUp),
+				action: configurePasswords
+			)
+			.buttonStyle(.arxRaised(.capsule))
+			.controlSize(.small)
 		}
 	}
 
@@ -530,6 +557,16 @@ public struct OnboardingImportSummary: Equatable {
 		self.canChangeBrowser = canChangeBrowser
 	}
 
+	/// Preserve the illustration and list across a clean finish. Other results
+	/// need the full report, including any extension prompts or retry options.
+	fileprivate var stream: Importing? {
+		switch content {
+		case let .importing(stream): stream
+		case let .finished(result): result.completedStream
+		default: nil
+		}
+	}
+
 	public struct Browser: Identifiable, Equatable {
 		public var id: String
 		public var name: String
@@ -551,6 +588,11 @@ public struct OnboardingImportSummary: Equatable {
 			self.status = status
 			self.isSelected = isSelected
 			self.icon = icon
+		}
+
+		@MainActor
+		internal var artwork: NSImage? {
+			OnboardingIcon.image(for: id) ?? icon
 		}
 
 		public enum Status: Equatable, Sendable {
@@ -704,7 +746,10 @@ public struct OnboardingImportSummary: Equatable {
 		public var categories: [Category]
 		public var completedCategories: Int
 
-		/// Preview totals, never an estimate of how many items have been copied.
+		/// Only the final report can confirm success, even at 100% progress.
+		public var isComplete: Bool
+
+		/// Planned totals while running and imported items on completion.
 		public var counts: [Category: Int]
 
 		public init(
@@ -714,7 +759,8 @@ public struct OnboardingImportSummary: Equatable {
 			isCancelling: Bool,
 			categories: [Category] = [],
 			completedCategories: Int = 0,
-			counts: [Category: Int] = [:]
+			counts: [Category: Int] = [:],
+			isComplete: Bool = false
 		) {
 			self.browserName = browserName
 			self.category = category
@@ -723,6 +769,7 @@ public struct OnboardingImportSummary: Equatable {
 			self.categories = categories
 			self.completedCategories = completedCategories
 			self.counts = counts
+			self.isComplete = isComplete
 		}
 	}
 
@@ -743,6 +790,7 @@ public struct OnboardingImportSummary: Equatable {
 
 		/// Store extensions installed after the import (DEV-845), when there were any.
 		public var extensions: Extensions?
+		public var completedStream: Importing?
 		public var problem: Problem?
 
 		public init(
@@ -751,6 +799,7 @@ public struct OnboardingImportSummary: Equatable {
 			importedCount: Int,
 			reinstalls: [String] = [],
 			extensions: Extensions? = nil,
+			completedStream: Importing? = nil,
 			problem: Problem? = nil
 		) {
 			self.browserName = browserName
@@ -758,6 +807,7 @@ public struct OnboardingImportSummary: Equatable {
 			self.importedCount = importedCount
 			self.reinstalls = reinstalls
 			self.extensions = extensions
+			self.completedStream = completedStream
 			self.problem = problem
 		}
 
@@ -985,6 +1035,7 @@ private struct OnboardingImportCategoryRow: View {
 /// destination stay in the details and the full migration assistant.
 private struct OnboardingImportCounts: View {
 	private let choosing: OnboardingImportSummary.Choosing
+	private let setUpPasswords: () -> Void
 
 	@Environment(\.accessibilityReduceMotion)
 	private var reduceMotion
@@ -992,12 +1043,18 @@ private struct OnboardingImportCounts: View {
 	@SwiftUI.State
 	private var expanded: Bool
 
-	fileprivate init(choosing: OnboardingImportSummary.Choosing) {
+	fileprivate init(
+		choosing: OnboardingImportSummary.Choosing,
+		setUpPasswords: @escaping () -> Void
+	) {
 		self.choosing = choosing
+		self.setUpPasswords = setUpPasswords
 		self._expanded = .init(initialValue: false)
 	}
 
 	private var entries: [Entry] {
+		guard choosing.selectedCount > 0 else { return [] }
+
 		var result: [Entry] = []
 		if !choosing.profileNames.isEmpty {
 			result.append(.init(
@@ -1022,8 +1079,13 @@ private struct OnboardingImportCounts: View {
 
 	internal var body: some View {
 		let items = entries
-		let hidden = items.count - 3
+		let hidden = max(0, items.count - 3) + (choosing.offersPasswords ? 1 : 0)
 		HStack(spacing: 18) {
+			if items.isEmpty {
+				Text(localized: .appUI.onboarding.makeItYours.chooseItems)
+					.foregroundStyle(.secondary)
+			}
+
 			ForEach(0..<min(3, items.count), id: \.self) { slot in
 				entry(items[slot])
 					.frame(minWidth: slot == 0 ? 92 : 116, alignment: .leading)
@@ -1058,6 +1120,9 @@ private struct OnboardingImportCounts: View {
 					ForEach(items.indices.dropFirst(3), id: \.self) { index in
 						entry(items[index])
 					}
+					if choosing.offersPasswords {
+						passwordsButton
+					}
 				}
 				.frame(height: 24)
 				.offset(y: 28)
@@ -1070,9 +1135,30 @@ private struct OnboardingImportCounts: View {
 		.onChange(of: choosing.browserName) {
 			expanded = false
 		}
-		.onChange(of: items.count) { _, count in
-			if count <= 3 { expanded = false }
+		.onChange(of: hidden) { _, count in
+			if count == 0 { expanded = false }
 		}
+	}
+
+	/// Passwords need a separate, explicit setup in the full assistant. They
+	/// are never included in the running total of selected items.
+	private var passwordsButton: some View {
+		Button(action: setUpPasswords) {
+			HStack(spacing: 6) {
+				Image(systemName: "key")
+					.foregroundStyle(.secondary)
+					.accessibilityHidden(true)
+				Text(localized: .appUI.onboarding.makeItYours.category.passwords)
+				Text(verbatim: "·")
+					.foregroundStyle(.secondary)
+				Text(localized: .appUI.onboarding.makeItYours.passwordsSetUp)
+					.fontWeight(.medium)
+					.foregroundStyle(.tint)
+			}
+			.contentShape(.rect)
+		}
+		.buttonStyle(.plain)
+		.help(String.localized(.appUI.onboarding.makeItYours.passwordsSubtitle))
 	}
 
 	private func entry(_ item: Entry) -> some View {

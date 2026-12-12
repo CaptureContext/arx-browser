@@ -1,85 +1,59 @@
 import SwiftUI
 
-/// A guided exercise or its looping demonstration, both on sample data.
-///
-/// The footer is drawn by the onboarding window. A small Pause button beside the note stops
-/// the demo for people who'd rather it held still; it's reachable from the keyboard.
+/// Interactive lessons use the real controls with local, fictional data. The separate
+/// frozen-frame initializer keeps the existing video and design snapshots reproducible.
 public struct OnboardingTourPage: View {
 	public let demo: TourDemo
 	public let frozenTime: TimeInterval?
-	private let practice: TourPractice?
+	private let practice: TourPractice
+	private let motion: Bool
 	private let send: (TourPractice.Action) -> Void
 
-	@Environment(\.accessibilityReduceMotion)
-	private var reduceMotion
-
-	@SwiftUI.State
-	private var isPlaying: Bool
-
-	/// - Parameters:
-	///   - frozenTime: Holds the demo at this time and hides Pause, for snapshots.
 	public init(
 		demo: TourDemo,
 		frozenTime: TimeInterval? = nil
 	) {
 		self.demo = demo
 		self.frozenTime = frozenTime
-		self.practice = nil
+		self.practice = .init(demo: demo)
+		self.motion = true
 		self.send = { _ in }
-		self._isPlaying = .init(initialValue: true)
 	}
 
 	public init(
 		demo: TourDemo,
 		practice: TourPractice,
+		motion: Bool = true,
 		send: @escaping (TourPractice.Action) -> Void
 	) {
 		self.demo = demo
 		self.frozenTime = nil
 		self.practice = practice
+		self.motion = motion
 		self.send = send
-		self._isPlaying = .init(initialValue: true)
 	}
 
 	public var body: some View {
-		if let practice, demo != .chats {
-			TourExercise(
-				demo: demo,
-				practice: practice,
-				send: send
-			)
-		} else {
-			demonstration
-		}
-	}
-
-	private var demonstration: some View {
-		OnboardingPageLayout(
-			title: demo.headline,
-			message: demo.message
-		) {
-			VStack(spacing: 10) {
-				Group {
-					if let frozenTime {
-						TourDemoCanvas(demo: demo, time: frozenTime)
-					} else {
-						TourDemoPlayer(demo: demo, isPlaying: isPlaying)
-					}
-				}
-				.frame(maxWidth: .infinity, maxHeight: .infinity)
-
-				HStack(spacing: 10) {
+		if let frozenTime {
+			OnboardingPageLayout(title: demo.headline, message: demo.message) {
+				VStack(spacing: 10) {
+					TourDemoCanvas(demo: demo, time: frozenTime)
+						.frame(maxWidth: .infinity, maxHeight: .infinity)
 					Text(localized: .appUI.onboarding.tour.note)
 						.font(.system(size: 13))
 						.foregroundStyle(.secondary)
-					if !reduceMotion, frozenTime == nil {
-						TourPlaybackButton(playing: $isPlaying)
-					}
+						.frame(height: 32)
 				}
-				.frame(height: 32)
+				.frame(maxWidth: 900, maxHeight: 540)
+				.padding(.bottom, 8)
 			}
-			.frame(maxWidth: 900, maxHeight: 540)
-			.padding(.bottom, 8)
+		} else {
+			TourExercise(
+				demo: demo,
+				practice: practice,
+				motion: motion,
+				send: send
+			)
 		}
 	}
 }

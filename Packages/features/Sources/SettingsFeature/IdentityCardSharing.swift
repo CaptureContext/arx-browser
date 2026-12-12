@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 
 extension View {
 	/// Shows the system share sheet with the identity card as an image, with Copy and Save added.
-	internal func identityCardSharing(
+	public func identityCardSharing(
 		isPresented: Bool,
 		style: IdentityCardStyle,
 		stats: ArxIdentityCard.Stats,
@@ -61,7 +61,11 @@ private struct IdentityCardSharePicker: NSViewRepresentable {
 
 		// The picker anchors to a laid-out view; wait for this update to finish.
 		DispatchQueue.main.async {
-			picker.show(relativeTo: view.bounds, of: view, preferredEdge: .maxY)
+			picker.show(
+				relativeTo: view.bounds,
+				of: view,
+				preferredEdge: .maxY
+			)
 		}
 	}
 

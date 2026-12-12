@@ -6,6 +6,7 @@ import SwiftUI
 internal struct OnboardingImportBrowserWheel: View {
 	private let browsers: [OnboardingImportSummary.Browser]
 	private let compact: Bool
+	private let scale: CGFloat
 	private let select: (String) -> Void
 
 	@Environment(\.accessibilityReduceMotion)
@@ -29,10 +30,12 @@ internal struct OnboardingImportBrowserWheel: View {
 	internal init(
 		browsers: [OnboardingImportSummary.Browser],
 		compact: Bool,
+		width: CGFloat,
 		select: @escaping (String) -> Void
 	) {
 		self.browsers = browsers
 		self.compact = compact
+		self.scale = compact ? 0.82 : min(1, (width - 44) / 1004)
 		self.select = select
 		self._position = .init(initialValue: CGFloat(browsers.firstIndex(where: \.isSelected) ?? 0))
 		self._dragOrigin = .init(initialValue: nil)
@@ -42,7 +45,6 @@ internal struct OnboardingImportBrowserWheel: View {
 
 	private var nearest: Int { Int(position.rounded()) }
 	private var selected: Int? { browsers.firstIndex(where: \.isSelected) }
-	private var scale: CGFloat { compact ? 0.82 : 1 }
 	private var spring: Animation? { reduceMotion ? nil : .spring(duration: 0.41, bounce: 0.11) }
 
 	internal var body: some View {
@@ -70,7 +72,7 @@ internal struct OnboardingImportBrowserWheel: View {
 					.frame(height: compact ? 142 : 170)
 			}
 		}
-		.frame(maxWidth: 1004)
+		.frame(maxWidth: 1004 * scale)
 		.padding(.horizontal, compact ? 8 : 22)
 		.onChange(of: selected) { _, target in
 			guard let target, index(nearest) != target else { return }
@@ -113,7 +115,7 @@ internal struct OnboardingImportBrowserWheel: View {
 		.clipped()
 		.mask {
 			GeometryReader { area in
-				let fade = max(0.001, 0.5 - 405 * scale / max(1, area.size.width))
+				let fade = max(0.001, 0.5 - 405.06 * scale / max(1, area.size.width))
 				LinearGradient(
 					stops: [
 						.init(color: .clear, location: 0),
@@ -459,7 +461,7 @@ private struct OnboardingGlassFolder: View {
 					sheet(index)
 				}
 				front
-				OnboardingImportIcon(icon: browser.icon, size: 76)
+				OnboardingIcon(icon: browser.artwork, size: 76)
 					.shadow(
 						color: .black.opacity(0.14),
 						radius: 5,
@@ -474,7 +476,7 @@ private struct OnboardingGlassFolder: View {
 			)
 			.offset(y: hovered ? -4 : 0)
 
-			Text(verbatim: browser.name)
+			Text(verbatim: browser.name == "Google Chrome" ? "Chrome" : browser.name)
 				.font(.system(size: 15, weight: distance < 0.5 ? .semibold : .medium))
 				.lineLimit(1)
 				.minimumScaleFactor(0.8)
@@ -566,36 +568,5 @@ private struct OnboardingGlassFolder: View {
 			)
 			.rotationEffect(.degrees(Double(index - 1) * (hovered ? 6 : 2)))
 			.offset(y: CGFloat(index) * 5 - (hovered ? 30 : 21))
-	}
-}
-
-internal struct OnboardingImportIcon: View {
-	private let icon: NSImage?
-	private let size: CGFloat
-
-	internal init(
-		icon: NSImage?,
-		size: CGFloat
-	) {
-		self.icon = icon
-		self.size = size
-	}
-
-	internal var body: some View {
-		Group {
-			if let icon {
-				Image(nsImage: icon)
-					.resizable()
-					.interpolation(.high)
-					.scaledToFit()
-
-			} else {
-				Image(systemName: "globe")
-					.font(.system(size: size * 0.60, weight: .medium))
-					.foregroundStyle(.secondary)
-			}
-		}
-		.frame(width: size, height: size)
-		.accessibilityHidden(true)
 	}
 }

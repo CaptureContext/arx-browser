@@ -29,7 +29,7 @@ internal struct OnboardingImportStream: View {
 	}
 
 	private var animates: Bool {
-		active && !reduceMotion && !importing.isCancelling && importing.fraction < 1
+		active && !reduceMotion && !importing.isCancelling && !importing.isComplete && importing.fraction < 1
 	}
 
 	internal var body: some View {
@@ -38,11 +38,13 @@ internal struct OnboardingImportStream: View {
 		HStack(spacing: compact ? 24 : 44) {
 			VStack(spacing: 15) {
 				illustration
+					.fixedSize()
 					.scaleEffect(illustrationWidth / 522)
 					.frame(width: illustrationWidth, height: illustrationWidth * 0.35)
 
 				VStack(spacing: 8) {
-					Text(localized: .appUI.onboarding.makeItYours.importingFrom(importing.browserName))
+					Text(heading)
+						.contentTransition(reduceMotion ? .identity : .opacity)
 						.font(.system(size: compact ? 24 : 30, weight: .semibold))
 						.tracking(-0.75)
 						.accessibilityAddTraits(.isHeader)
@@ -63,17 +65,24 @@ internal struct OnboardingImportStream: View {
 			categories
 				.frame(width: min(369, width * 0.43))
 		}
+		.animation(reduceMotion ? nil : .smooth(duration: 0.22), value: importing.completedCategories)
+		.animation(reduceMotion ? nil : .smooth(duration: 0.22), value: importing.isComplete)
+	}
+
+	private var heading: String {
+		if importing.isComplete {
+			return String.localized(.appUI.onboarding.makeItYours.complete)
+		}
+		return String.localized(.appUI.onboarding.makeItYours.importingFrom(importing.browserName))
 	}
 
 	private var status: String {
 		if importing.isCancelling {
 			return String.localized(.appUI.onboarding.makeItYours.cancelling)
 		}
-		let percent = importing.fraction.formatted(.percent.precision(.fractionLength(0)))
-		guard let category = importing.category else { return percent }
-
-		let activity = String.localized(.appUI.onboarding.makeItYours.bringing(category.title))
-		return "\(percent)  ·  \(activity)"
+		return String.localized(
+			.appUI.onboarding.makeItYours.categoryProgress(importing.completedCategories, importing.categories.count)
+		)
 	}
 
 	private var categories: some View {
@@ -82,10 +91,13 @@ internal struct OnboardingImportStream: View {
 			ForEach(importing.categories.indices, id: \.self) { index in
 				let category = importing.categories[index]
 				let completed = index < importing.completedCategories
-				let running = category == importing.category && !completed
+
+				// The runner's initial event has no category. Its next
+				// event can be coalesced, so follow the ordered plan.
+				let running = index == importing.completedCategories && !importing.isComplete
 				HStack(spacing: 12) {
 					Image(systemName: category.symbol)
-						.frame(width: 20)
+						.frame(width: 21)
 						.foregroundStyle(running ? Color.accentColor : Color.secondary)
 						.accessibilityHidden(true)
 					Text(category == .bookmarks ? String.localized(.appUI.migration.bookmarks) : category.title)
@@ -97,28 +109,8 @@ internal struct OnboardingImportStream: View {
 							.foregroundStyle(.secondary)
 							.fixedSize()
 					}
-					Group {
-						// A processed category can still have issues in the final
-						// report. Avoid promising success ahead of that report.
-						switch true {
-						case completed:
-							Image(systemName: "circle.inset.filled")
-								.foregroundStyle(Color.accentColor)
-
-						case running && animates:
-							ProgressView()
-								.controlSize(.small)
-
-						case running:
-							Image(systemName: "ellipsis.circle")
-								.foregroundStyle(.tint)
-
-						default:
-							Image(systemName: "circle")
-								.foregroundStyle(.quaternary)
-						}
-					}
-					.frame(width: 18, height: 18)
+					indicator(completed: completed, running: running)
+						.frame(width: 16, height: 16)
 				}
 				.font(.system(size: 14, weight: .medium))
 				.padding(.horizontal, 12)
@@ -132,11 +124,12 @@ internal struct OnboardingImportStream: View {
 			}
 		}
 		.padding(11)
-		.background(.primary.opacity(0.065), in: shape)
-		.overlay { shape.strokeBorder(.primary.opacity(0.08)) }
-		.animation(
-			reduceMotion ? nil : .easeInOut(duration: 0.16),
-			value: importing.completedCategories
+		.background(.regularMaterial, in: shape)
+		.overlay { shape.strokeBorder(.primary.opacity(0.09)) }
+		.shadow(
+			color: .black.opacity(0.07),
+			radius: 17,
+			y: 7
 		)
 	}
 
@@ -154,23 +147,77 @@ internal struct OnboardingImportStream: View {
 				}
 				.frame(width: 380, height: 176)
 			}
+			.opacity(importing.isComplete ? 0 : 1)
 
 			HStack(spacing: 306) {
-				OnboardingImportIcon(icon: browser?.icon, size: 104)
+				OnboardingIcon(
+					icon: browser?.artwork ?? OnboardingIcon.image(for: importing.browserName),
+					size: 104
+				)
 					.shadow(
 						color: .black.opacity(0.12),
 						radius: 9,
 						y: 7
 					)
-				OnboardingImportIcon(icon: NSApp.applicationIconImage, size: 104)
+				OnboardingIcon("Arx", 104)
 					.shadow(
 						color: .black.opacity(0.13),
 						radius: 11,
 						y: 8
 					)
+					.overlay {
+						if importing.isComplete {
+							Image(systemName: "checkmark.circle.fill")
+								.font(.system(size: 31, weight: .semibold))
+								.symbolRenderingMode(.palette)
+								.foregroundStyle(.white, Color.green)
+								.background(.white, in: Circle())
+								.shadow(
+									color: .black.opacity(0.15),
+									radius: 4,
+									y: 2
+								)
+								.offset(x: 31.2, y: 31.2)
+								.transition(.scale(scale: 0.76).combined(with: .opacity))
+						}
+					}
 			}
 		}
 		.accessibilityHidden(true)
+	}
+
+	@ViewBuilder
+	private func indicator(
+		completed: Bool,
+		running: Bool
+	) -> some View {
+		switch true {
+		case completed:
+			Image(systemName: "checkmark.circle.fill")
+				.font(.system(size: 17))
+				.symbolRenderingMode(.palette)
+				.foregroundStyle(.white, Color.accentColor)
+				.transition(.scale(scale: 0.76).combined(with: .opacity))
+
+		case running && animates:
+			TimelineView(.animation(minimumInterval: 1.0 / 40)) { clock in
+				let turns = clock.date.timeIntervalSince(started) / 0.78
+				Circle()
+					.trim(from: 0.02, to: 0.68)
+					.stroke(
+						AngularGradient(colors: [.accentColor.opacity(0.1), .accentColor], center: .center),
+						style: StrokeStyle(lineWidth: 2, lineCap: .round)
+					)
+					.rotationEffect(.degrees(turns * 360))
+			}
+
+		case running:
+			Image(systemName: "ellipsis.circle")
+				.foregroundStyle(.tint)
+
+		default:
+			Circle().stroke(.primary.opacity(0.14), lineWidth: 1.5)
+		}
 	}
 
 	private func path(_ lane: Int) -> some View {
