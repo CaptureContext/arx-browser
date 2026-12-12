@@ -1100,28 +1100,31 @@ public enum BrowserSurfacePages {
 	}
 
 	/// The page hosts under `root` that show a page and aren't hidden, back to front, with their
-	/// frames in `space`.
+	/// frames in `space`. `includesTransparent` counts those under a view drawn at no opacity too,
+	/// such as content waiting out of sight to move in with a space transition.
 	public static func pages(
 		under root: NSView,
-		in space: NSView
+		in space: NSView,
+		includesTransparent: Bool = false
 	) -> [Page] {
 		var pages: [Page] = []
-		collect(root, space: space, into: &pages)
+		collect(root, space: space, includesTransparent: includesTransparent, into: &pages)
 		return pages
 	}
 
 	private static func collect(
 		_ view: NSView,
 		space: NSView,
+		includesTransparent: Bool,
 		into pages: inout [Page]
 	) {
-		guard !view.isHidden, view.alphaValue > 0.01 else { return }
+		guard !view.isHidden, includesTransparent || view.alphaValue > 0.01 else { return }
 		if let host = view as? SurfaceHost {
 			if let tabID = host.shownTabID {
 				pages.append(.init(tabID: tabID, view: host, frame: host.convert(host.bounds, to: space)))
 			}
 			return
 		}
-		for subview in view.subviews { collect(subview, space: space, into: &pages) }
+		for subview in view.subviews { collect(subview, space: space, includesTransparent: includesTransparent, into: &pages) }
 	}
 }

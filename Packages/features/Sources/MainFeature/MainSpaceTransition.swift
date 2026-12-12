@@ -459,9 +459,29 @@ internal final class MainSpaceTransition {
 		let split = incomingSplitTabs()
 		let tabs: Set<BrowserCore.Tab.ID> = split.isEmpty ? Set([tab].compactMap { $0 }) : Set(split)
 		for host in BrowserLayerHostView.views(under: contentView) where host.isArriving {
-			guard let tabID = host.tabID, tabs.contains(tabID) else { continue }
+			guard let tabID = host.tabID, tabs.contains(tabID), hasDrawnPages(in: host) else { continue }
 			view.takeIncomingLayer(host)
 		}
+	}
+
+	/// Whether every page in a layer coming in, a Peek's, is in its host and has drawn, so it moves
+	/// in with its page rather than as its buttons over nothing (12 Dec 2026, Max's recording
+	/// rec-1933, f47-f52). A layer with no page in it yet waits for one.
+	private func hasDrawnPages(in host: NSView) -> Bool {
+		let pages = BrowserSurfacePages.pages(under: host, in: host, includesTransparent: true)
+		return !pages.isEmpty && pages.allSatisfy { page in
+			surface.hasFrame(page.tabID) && page.view?.subviews.isEmpty == false
+		}
+	}
+
+	/// The pages of the Peeks the window shows in its panes' tab content, which hand off with the
+	/// panes' own (12 Dec 2026, Max: a Peek's page came back gray after a transition).
+	private func shownLayerPages() -> [BrowserCore.Tab.ID] {
+		guard let contentView = view?.window?.contentView else { return [] }
+		return BrowserLayerHostView.views(under: contentView)
+			.filter { !$0.isArriving }
+			.flatMap { BrowserSurfacePages.pages(under: $0, in: $0) }
+			.map(\.tabID)
 	}
 
 	/// At rest on `space`: every page is where it belongs, the page coming in on the stage over the
@@ -501,9 +521,9 @@ internal final class MainSpaceTransition {
 			while !Task.isCancelled, ContinuousClock.now - start < Self.longestHandOff {
 				guard let self else { return }
 
-				// Every pane's page, a Split View's taken from its pane's stage (DEV-1529), is drawn
-				// and in its host before the stages stop showing.
-				let tabIDs: [BrowserCore.Tab.ID] = self.store.viewer.panes.compactMap(\.item.tab?.id)
+				// Every pane's page, a Split View's taken from its pane's stage (DEV-1529), and every
+				// Peek's page over them, is drawn and in its host before the stages stop showing.
+				let tabIDs: [BrowserCore.Tab.ID] = self.store.viewer.panes.compactMap(\.item.tab?.id) + self.shownLayerPages()
 				if tabIDs.contains(where: { !self.surface.hasFrame($0) || !self.hostHolds($0) }) {
 					try? await Task.sleep(for: BrowserPageFrames.pollInterval)
 					continue

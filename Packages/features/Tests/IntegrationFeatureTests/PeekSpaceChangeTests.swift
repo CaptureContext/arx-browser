@@ -5,7 +5,7 @@ import BrowserEngineClient
 import BrowserSurfaceClient
 import CustomDump
 import Foundation
-import MainFeature
+@testable import MainFeature
 import PeekFeature
 import SwiftUI
 import Testing
@@ -435,6 +435,74 @@ internal struct PeekSpaceChangeTests {
 		}
 	}
 
+	/// Max's recording of 12 Dec 2026 (rec-1933, f42-f139): coming back to a split with a Peek
+	/// parked over one pane, the Peek came in with its buttons and no page, and once the window
+	/// showed the space its page stayed gray. Here the window comes back as a space transition
+	/// brings it: the Peek arrives in the tab content coming in, then the window shows the space
+	/// and its pane's own tab content takes the Peek over, then the transition ends.
+	@Test
+	internal func aParkedPeekComingBackWithATransitionKeepsItsPage() async throws {
+		let fixture = try await Self.openPeek(inSplit: true)
+		let motionBox: LockIsolated<BrowserPageAreaMotion?> = .init(nil)
+		let engine = EnginePages()
+		let (window, content, hosts) = Self.host(fixture, arriving: true, motion: motionBox, engine: engine)
+		defer {
+			window.contentView = nil
+			window.close()
+		}
+		let page = fixture.peek.tab.id
+		let behind = fixture.organization.tabs[0].id
+		let other = fixture.organization.tabs[1].id
+		let space = fixture.organization.spaces[0].id
+		try await pollUntil("the Peek's page and both panes' in the window", within: .seconds(5)) {
+			content.layoutSubtreeIfNeeded()
+			return [page, behind, other].allSatisfy { hosts.value[$0]?.window === window }
+		}
+		let motion = try #require(motionBox.value)
+
+		fixture.viewStore.send(.main(.sidebar(.ui(.spaceSelected(fixture.organization.spaces[1].id)))))
+		try await pollUntil("the parked Peek's page out of the window", within: .seconds(5)) {
+			content.layoutSubtreeIfNeeded()
+			return fixture.viewStore.withState { $0.peeks.first?.isHidden == true } && hosts.value[page] == nil
+		}
+
+		// The transition sets out for the space: its panes and the Peek over one come in.
+		motion.isMoving = true
+		motion.cardFrame = CGRect(x: 8, y: 8, width: 884, height: 584)
+		motion.arrival = .init(spaceID: space.rawValue, tabID: behind.rawValue, panes: [
+			.init(tabID: behind.rawValue, frame: CGRect(x: 8, y: 8, width: 438, height: 584)),
+			.init(tabID: other.rawValue, frame: CGRect(x: 454, y: 8, width: 438, height: 584)),
+		])
+		try await pollUntil("the Peek's page coming in with its space", within: .seconds(5)) {
+			content.layoutSubtreeIfNeeded()
+			return hosts.value[page]?.window === window
+		}
+
+		// The window shows the space, then the transition ends.
+		fixture.viewStore.send(.main(.sidebar(.ui(.spaceSelected(space)))))
+		try await pollUntil("the Peek back in front", within: .seconds(5)) {
+			content.layoutSubtreeIfNeeded()
+			return fixture.viewStore.withState { $0.peeks.first?.isHidden == false }
+		}
+		motion.arrival = nil
+		motion.cardFrame = nil
+		motion.isMoving = false
+		for _ in 0..<10 {
+			content.layoutSubtreeIfNeeded()
+			try await Task.sleep(for: .milliseconds(20))
+		}
+		#expect(hosts.value[page]?.window === window)
+		#expect(hosts.value[behind]?.window === window)
+		#expect(hosts.value[other]?.window === window)
+
+		// The page's own view, as the engine moves it: in the window, in the host the Peek's tab
+		// content in its pane draws, and never out of the window since it came in.
+		let view = try #require(engine.pages[page])
+		#expect(view.window === window)
+		#expect(view.superview === hosts.value[page])
+		#expect(engine.leftWindow[page, default: 0] == 1, "\(engine.leftWindow)")
+	}
+
 	/// DEV-1536 (a), Max, 12 Dec 2026: a click in the other pane of a Split View reaches it and
 	/// leaves the Peek open; only the page behind the Peek stops taking input.
 	@Test
@@ -743,12 +811,21 @@ internal struct PeekSpaceChangeTests {
 	}
 
 	private static func host(
-		_ fixture: Fixture
+		_ fixture: Fixture,
+		arriving: Bool = false,
+		motion: LockIsolated<BrowserPageAreaMotion?> = .init(nil),
+		engine: EnginePages? = nil
 	) -> (NSWindow, NSView, LockIsolated<[BrowserCore.Tab.ID: NSView]>) {
 		let hosts: LockIsolated<[BrowserCore.Tab.ID: NSView]> = .init([:])
 		let surface = BrowserSurfaceClient(
-			attach: { id, view in hosts.withValue { $0[id] = view } },
-			detach: { view in hosts.withValue { $0 = $0.filter { $0.value !== view } } }
+			attach: { id, view in
+				hosts.withValue { $0[id] = view }
+				engine?.attach(id, to: view)
+			},
+			detach: { view in
+				hosts.withValue { $0 = $0.filter { $0.value !== view } }
+				engine?.detach(view)
+			}
 		)
 		let window = NSWindow(
 			contentRect: .init(x: -10_000, y: -10_000, width: 900, height: 600),
@@ -759,7 +836,13 @@ internal struct PeekSpaceChangeTests {
 		window.isReleasedWhenClosed = false
 		let viewer = fixture.viewStore.scope(state: \.main.viewer, action: \.main.viewer)
 		let content = NSHostingView(
-			rootView: ViewerView(store: viewer, surface: surface)
+			rootView: ZStack {
+				ViewerView(store: viewer, surface: surface)
+				if arriving {
+					MainIncomingTabContent(showsDeveloperHeaders: false)
+				}
+				PageAreaMotionProbe(motion: motion)
+			}
 				.frame(maxWidth: .infinity, maxHeight: .infinity)
 				.modifier(PeekHostPresentation(store: fixture.viewStore, windowID: fixture.store.state.main.id, surface: surface))
 		)
@@ -890,5 +973,89 @@ internal struct PeekSpaceChangeTests {
 		closed.setValue([])
 		asked.setValue([])
 		return .init(store: store, viewStore: viewStore, organization: organization, peek: peek, closed: closed, asked: asked)
+	}
+}
+
+/// Hands a test the window's page area motion, which its Peek host owns.
+private struct PageAreaMotionProbe: View {
+	let motion: LockIsolated<BrowserPageAreaMotion?>
+
+	@Environment(\.browserPageAreaMotion)
+	private var pageAreaMotion
+
+	var body: some View {
+		Color.clear
+			.allowsHitTesting(false)
+			.onAppear { motion.setValue(pageAreaMotion) }
+	}
+}
+
+/// The engine's hosting rules for page views (`ChromiumBrowserEngine.attach`, `detach`, `mount`):
+/// a page in a window waits for a windowless host to join one, a host in another window doesn't
+/// take it, and a detached host's page leaves its host. Counts each time a page leaves a window,
+/// which hides it until it has drawn again.
+@MainActor
+private final class EnginePages {
+	private(set) var pages: [BrowserCore.Tab.ID: NSView] = [:]
+	private(set) var leftWindow: [BrowserCore.Tab.ID: Int] = [:]
+	private var hosts: [BrowserCore.Tab.ID: WeakView] = [:]
+	private var watchers: [ObjectIdentifier: NSKeyValueObservation] = [:]
+
+	private struct WeakView {
+		weak var view: NSView?
+	}
+
+	func attach(
+		_ id: BrowserCore.Tab.ID,
+		to host: NSView
+	) {
+		let existing = hosts[id]?.view
+		if existing !== host, existing?.window != nil, existing?.window !== host.window { return }
+		for other in Array(hosts.keys) where other != id && hosts[other]?.view === host {
+			unmount(other)
+			hosts[other] = nil
+		}
+		hosts[id] = .init(view: host)
+		mount(page(id), in: host)
+	}
+
+	func detach(_ host: NSView) {
+		for id in Array(hosts.keys) where hosts[id]?.view === host {
+			unmount(id)
+			hosts[id] = nil
+		}
+	}
+
+	private func page(_ id: BrowserCore.Tab.ID) -> NSView {
+		if let page = pages[id] { return page }
+		let page = PageView(frame: .zero)
+		page.left = { [weak self] in self?.leftWindow[id, default: 0] += 1 }
+		pages[id] = page
+		return page
+	}
+
+	private func mount(
+		_ page: NSView,
+		in host: NSView
+	) {
+		guard page.superview !== host else { return }
+		if page.window != nil, host.window == nil { return }
+		page.frame = host.bounds
+		host.addSubview(page)
+	}
+
+	private func unmount(_ id: BrowserCore.Tab.ID) {
+		pages[id]?.removeFromSuperview()
+	}
+
+	private final class PageView: NSView {
+		var left: () -> Void = {}
+		private var wasInWindow: Bool = false
+
+		override func viewDidMoveToWindow() {
+			super.viewDidMoveToWindow()
+			if wasInWindow, window == nil { left() }
+			wasInWindow = window != nil
+		}
 	}
 }
