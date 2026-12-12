@@ -26,8 +26,9 @@ extension AppFeature {
 
 extension AppFeature.State {
 	internal func commandTarget(in id: UUID) -> AppFeature.CommandTarget {
-		// A Peek handing its page to its tab is no longer in front (29 Nov 2026).
-		if let peek = peeks.first(where: { $0.source.windowID == id && !$0.isHidden && !$0.isYielding }) { return .peek(peek.id) }
+		// A Peek handing its page to its tab is no longer in front (29 Nov 2026). In a Split View,
+		// the active pane's Peek, the top of its stack (DEV-1536 (b), DEV-1534).
+		if let peek = frontPeek(in: id) { return .peek(peek.id) }
 		return .window(id, paneID: commandPaneID(in: id))
 	}
 

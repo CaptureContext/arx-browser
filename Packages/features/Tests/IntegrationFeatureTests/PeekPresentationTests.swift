@@ -78,8 +78,9 @@ extension IntegrationFeatureTests {
 		let peek = try #require(store.state.peeks.first)
 		expectNoDifference(store.state.workspace, state.workspace)
 		expectNoDifference(store.state.main.viewer, state.main.viewer)
+		// Another pane in front, the Peek's own Open as Tab still promotes it into its own pane.
 		await store.send(.main(.viewer(.ui(.focus(otherID)))))
-		await store.send(.peekPresentation(.ui(.promotePeek(windowID: state.main.id, destination: .tab))))
+		await store.send(.peeks(.element(id: peek.id, action: .ui(.promote(.tab)))))
 		await store.receive(\.peekPresentation.event.peekPromotionReady)
 		await store.receive(\.peekPresentation.event.peekReleased)
 		await store.receive { if case .main(.viewer(.show)) = $0 { true } else { false } }

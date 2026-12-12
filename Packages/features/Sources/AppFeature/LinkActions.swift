@@ -273,7 +273,7 @@ extension AppFeature.State {
 		saved: Bool = false,
 		paneID: UUID? = nil
 	) -> [LinkCopyItem] {
-		let peek = peeks.first(where: { $0.source.windowID == (windowID ?? main.id) && !$0.isHidden })
+		let peek = frontPeek(in: windowID ?? main.id)
 		if tabIDs == nil, paneID == nil, !saved, let peek {
 			guard peek.phase == .idle else { return [] }
 

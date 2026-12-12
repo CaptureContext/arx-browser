@@ -262,10 +262,11 @@ internal struct PeekSpaceChangeTests {
 		expectNoDifference(closed.value.contains(peek.tab.id), true)
 	}
 
-	/// The review round: a Peek kept up because its page refused to close still has the window,
-	/// so a parked Peek whose tab is on screen waits.
+	/// DEV-1536 (b), Max, 12 Dec 2026: each pane of a Split View has its own Peek, side by side. A
+	/// Peek parked over the second pane's tab shows as soon as that tab is on screen, beside the
+	/// first pane's, and a Peek kept up because its page refused to close keeps its own pane only.
 	@Test
-	internal func aPeekWhosePageRefusedToCloseKeepsTheWindowToItself() async throws {
+	internal func eachPaneShowsItsOwnPeekSideBySide() async throws {
 		let organization = IntegrationFeatureTests().fixture()
 		var main = MainFeature.State(organization: organization, spaceID: organization.spaces[0].id)
 		main.viewer.item.tab = organization.tabs[0]
@@ -310,9 +311,16 @@ internal struct PeekSpaceChangeTests {
 		))))
 		await store.finish()
 		await store.skipReceivedActions(strict: false)
-		expectNoDifference(store.state.peeks.filter { !$0.isHidden }.count, 1)
+		await store.send(.main(.viewer(.ui(.focus(firstPane)))))
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+		expectNoDifference(store.state.peeks.filter { !$0.isHidden }.count, 2)
+		expectNoDifference(store.state.peeks[id: waiting.id]?.isHidden, false)
 
-		// Its pane closes and its page refuses: it stays, and the other still waits.
+		// The window's commands reach the active pane's Peek.
+		expectNoDifference(store.state.frontPeek(in: state.main.id)?.source.paneID, firstPane)
+
+		// Its pane closes and its page refuses: it stays, and the other pane keeps its own.
 		await store.send(.main(.viewer(.ui(.closePane(firstPane)))))
 		await store.finish()
 		await store.skipReceivedActions(strict: false)
@@ -320,8 +328,8 @@ internal struct PeekSpaceChangeTests {
 		await store.finish()
 		await store.skipReceivedActions(strict: false)
 		expectNoDifference(store.state.peeks.count, 2)
-		expectNoDifference(store.state.peeks.filter { !$0.isHidden }.map(\.id) == [store.state.frontPeek(in: state.main.id)?.id], true)
-		expectNoDifference(store.state.peeks[id: waiting.id]?.isHidden, true)
+		expectNoDifference(store.state.peeks[id: waiting.id]?.isHidden, false)
+		expectNoDifference(store.state.frontPeek(in: state.main.id)?.id, waiting.id)
 	}
 
 	@Test
