@@ -342,9 +342,13 @@ public struct DownloadsFeature {
 		}
 	}
 
+	/// The client publishes its queue again after every configuration, which every save of the
+	/// workspace causes, a tab selection included; the same queue again is no event (DEV-1552).
 	private func observeQueue() -> Effect<Action> {
 		.run { [downloads] send in
-			for await queue in await downloads.events() {
+			var last: DownloadQueue?
+			for await queue in await downloads.events() where queue != last {
+				last = queue
 				await send(.event(.queueChanged(queue)))
 			}
 		}.cancellable(id: Cancellation.observation, cancelInFlight: true)
