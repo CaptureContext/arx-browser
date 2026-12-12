@@ -80,6 +80,13 @@ public final class PageEngineRouter {
 	private var siteSettingsObservation: Task<Void, Never>?
 
 	private var engines: [Tab.ID: PageEngine] = [:]
+
+	/// Whether the engine switch moves a tab alone and holds it there (`ARX_ENGINE_HOT_SWAP`):
+	/// set once, as the app makes the router. Off, nothing is pinned and the list routes every tab.
+	public var swapsTabEngines: Bool = false
+
+	/// Tabs held in one engine by the engine switch, whatever the list says.
+	private var pins: TabEnginePins = .init()
 	private var tabs: [Tab.ID: Tab] = [:]
 	private var revisions: [Tab.ID: UInt64] = [:]
 
@@ -503,6 +510,8 @@ public final class PageEngineRouter {
 		.init(
 			engine: { [self] id in engine(id) },
 			move: { [self] id, engine, url in await move(id, to: engine, url: url) },
+			swapsTabs: { [self] in swapsTabEngines },
+			swap: { [self] id, engine in await swap(id, to: engine) },
 			protectedMediaRequests: { [self] in protectedMediaRequests() },
 			changes: { [self] in changes() },
 			// DEV-1199: Print and Save As are WebKit's own on a WebKit page.
@@ -604,8 +613,9 @@ public final class PageEngineRouter {
 			let url = tab.reopeningURL
 			let inherited = inheritedWebKitURLs.firstIndex(of: url)
 			if let inherited { inheritedWebKitURLs.remove(at: inherited) }
-			let opensInWebKit = opensInWebKit(url, profile: tab.profileID)
-			|| (inherited != nil && preferences().isEnabled && url.hasWebScheme)
+			let pinned = pins.opensInWebKit(url, tab: tab.id, webKitPagesEnabled: preferences().isEnabled)
+			let opensInWebKit = pinned ?? (opensInWebKit(url, profile: tab.profileID)
+			|| (inherited != nil && preferences().isEnabled && url.hasWebScheme))
 			guard opensInWebKit else {
 				engines[tab.id] = .chromium
 				ensureForwarder(tab.id)
@@ -765,6 +775,7 @@ public final class PageEngineRouter {
 		pages.close(id)
 		mediaChanged(id, profile: tabs[id]?.profileID, isPrivate: false, to: nil)
 		engines[id] = nil
+		pins.unpin(id)
 		tabs[id] = nil
 		revisions[id] = nil
 		timelines[id] = nil
@@ -914,6 +925,107 @@ public final class PageEngineRouter {
 		default:
 			if let url { try? await command(id, .navigate(url)) }
 			return url != nil
+		}
+	}
+
+	// MARK: - The engine switch (ARX_ENGINE_HOT_SWAP)
+
+	/// The engine the tab is held in by the engine switch, or nil when the list routes it.
+	public func pinnedEngine(_ id: Tab.ID) -> PageEngine? {
+		pins[id]
+	}
+
+	/// Moves the tab alone to `engine` and holds it there, whatever the list says, carrying the
+	/// page's scroll position over once the other engine has loaded it. False when it didn't move:
+	/// the switch is off, the page refused to leave (unsaved input), or WebKit can't show it; the
+	/// tab's pin is then as it was.
+	@discardableResult
+	public func swap(
+		_ id: Tab.ID,
+		to engine: PageEngine
+	) async -> Bool {
+		guard swapsTabEngines, tabs[id] != nil else { return false }
+
+		let previous = pins[id]
+		pins.pin(id, to: engine)
+		guard self.engine(id) != engine else { return true }
+
+		let address = navigation(of: id)?.url
+		let scroll = await scrollPosition(of: id)
+		guard await move(id, to: engine, url: nil) else {
+			if let previous { pins.pin(id, to: previous) } else { pins.unpin(id) }
+			return false
+		}
+
+		if let address, let scroll, !scroll.isOrigin {
+			let generation = generations[id, default: 0]
+			Task { [weak self] in
+				await self?.restoreScroll(scroll, in: id, at: address, generation: generation)
+			}
+		}
+		return true
+	}
+
+	/// The navigation the engine showing the tab reports.
+	private func navigation(of id: Tab.ID) -> BrowserNavigation? {
+		engine(id) == .webKit ? pages.page(id)?.navigation : chromium.snapshot(id)?.navigation
+	}
+
+	/// Runs one of Arx's own fixed scripts in the tab's page: Chromium's developer world or
+	/// WebKit's Arx world, as Reading mode's run. Nil for a private page, which runs none, or one
+	/// that couldn't run it.
+	private func runOwnScript(
+		_ script: String,
+		in id: Tab.ID
+	) async -> BrowserScriptOutcome? {
+		do {
+			switch engine(id) {
+			case .chromium:
+				return try await chromium.evaluateReaderScript(id, script, 256, 1000)
+
+			case .webKit:
+				guard let page = pages.page(id), !page.isPrivate else { return nil }
+				return try await page.evaluate(script, in: WebKitPage.scriptWorld, maximumBytes: 256, timeout: .seconds(1))
+			}
+		} catch {
+			return nil
+		}
+	}
+
+	private func scrollPosition(of id: Tab.ID) async -> EngineSwap.ScrollPosition? {
+		guard case let .value(json) = await runOwnScript(EngineSwap.readScrollScript, in: id) else { return nil }
+		return EngineSwap.ScrollPosition(json: json)
+	}
+
+	/// Scrolls the tab's new page to `scroll` once it has loaded `address`, unless something newer
+	/// drove the tab meanwhile. A page that's still laying itself out may stop short, so it's asked
+	/// a few times; it gives up after about ten seconds.
+	private func restoreScroll(
+		_ scroll: EngineSwap.ScrollPosition,
+		in id: Tab.ID,
+		at address: URL,
+		generation: UInt64
+	) async {
+		var attempts = 0
+		while attempts < 40 {
+			try? await Task.sleep(for: .milliseconds(250))
+			guard generations[id, default: 0] == generation, tabs[id] != nil else { return }
+			guard let shown = navigation(of: id), !shown.isLoading, shown.url == address else {
+				attempts += 1
+				continue
+			}
+
+			for _ in 0 ..< 4 {
+				guard
+					generations[id, default: 0] == generation,
+					case let .value(json) = await runOwnScript(EngineSwap.applyScrollScript(scroll), in: id),
+					let reached = EngineSwap.ScrollPosition(json: json)
+				else { return }
+
+				if abs(reached.y - scroll.y) < 1, abs(reached.x - scroll.x) < 1 { return }
+				try? await Task.sleep(for: .milliseconds(250))
+			}
+			return
 		}
 	}
 
@@ -1453,7 +1565,11 @@ public final class PageEngineRouter {
 		_ url: URL,
 		in id: Tab.ID
 	) -> Bool {
-		opensInWebKit(url, profile: tabs[id]?.profileID)
+		// The engine switch's pin holds the tab, ahead of the list.
+		if let pinned = pins.opensInWebKit(url, tab: id, webKitPagesEnabled: preferences().isEnabled) {
+			return pinned
+		}
+		return opensInWebKit(url, profile: tabs[id]?.profileID)
 	}
 
 	private func opensInWebKit(

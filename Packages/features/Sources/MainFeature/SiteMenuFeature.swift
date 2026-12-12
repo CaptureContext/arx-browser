@@ -146,6 +146,10 @@ public struct SiteMenuFeature {
 		/// scripts run in a world of their own (DEV-1356). Set by the app.
 		public var translatesWebKitPages: Bool
 
+		/// Whether Open in WebKit moves this tab alone and holds it there, rather than listing the
+		/// site (`ARX_ENGINE_HOT_SWAP`). Read from the page engines as the menu opens.
+		public var swapsTabEngines: Bool
+
 		/// The filters that hide elements on the page's site, read when the menu opens (DEV-1019);
 		/// nil while they're read or when Hide Element isn't available for the page.
 		public var hiddenElements: [String]?
@@ -195,6 +199,7 @@ public struct SiteMenuFeature {
 			self.devices = []
 			self.hideElementEnabled = false
 			self.translatesWebKitPages = false
+			self.swapsTabEngines = false
 			self.hiddenElements = nil
 			self.pageLanguage = nil
 			self.translatedTabs = [:]
@@ -300,7 +305,9 @@ public struct SiteMenuFeature {
 				} == true,
 				webKit: webKitPages.isEnabled && WebKitPagePreferences.isSecure(context.url)
 				? .init(
-					isListed: SiteMenuFeature.opensInWebKit(context.url, webKitPages, fairPlayOrigins: fairPlayOrigins),
+					// With the engine switch the row is this tab's engine: the list doesn't turn it on.
+					isListed: !swapsTabEngines
+						&& SiteMenuFeature.opensInWebKit(context.url, webKitPages, fairPlayOrigins: fairPlayOrigins),
 					isShown: context.usesWebKit,
 					playsVideoOnlyInWebKit: SiteMenuFeature.playsVideoOnlyInWebKit(context.url, webKitPages, fairPlayOrigins: fairPlayOrigins)
 				)
@@ -418,6 +425,7 @@ public struct SiteMenuFeature {
 	public var body: some ReducerOf<Self> {
 		Pullback(\.ui.open) { state, context in
 			state.context = context
+			state.swapsTabEngines = MainActor.assumeIsolated { [pageEngines] in pageEngines.swapsTabs() }
 			state.isOpen = true
 			state.extensions = nil
 			state.settings = nil
@@ -817,6 +825,18 @@ public struct SiteMenuFeature {
 				state.webKitPages.isEnabled,
 				WebKitPagePreferences.isSecure(context.url)
 			else { return .none }
+
+			// The engine switch (ARX_ENGINE_HOT_SWAP): this tab alone moves and stays, and the
+			// site's list is left as it is.
+			if state.swapsTabEngines {
+				let engine: PageEngine = isOn ? .webKit : .chromium
+				guard let tabID = context.tabID, context.usesWebKit != isOn else { return .none }
+
+				return .run { [pageEngines] send in
+					let moved = await pageEngines.swap(tabID, engine)
+					await send(.event(.engineChanged(tabID, moved ? engine : (isOn ? .chromium : .webKit))))
+				}
+			}
 
 			let fairPlayOrigins = state.fairPlayOrigins
 			state.$webKitPages.withLock { preferences in

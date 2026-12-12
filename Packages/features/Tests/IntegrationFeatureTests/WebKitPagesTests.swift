@@ -307,6 +307,45 @@ internal struct WebKitPagesTests {
 		#expect(store.state.menu?.webKit?.isListed == false)
 	}
 
+	/// The engine switch (ARX_ENGINE_HOT_SWAP): Open in WebKit swaps this tab alone and leaves the
+	/// site's list as it is; the row shows the tab's engine, not the list.
+	@Test
+	internal func siteMenuOpenInWebKitSwapsOnlyTheTabWithTheEngineSwitch() async throws {
+		var state = SiteMenuFeature.State()
+		state.$webKitPages.withLock { $0 = .init() }
+		let netflix = URL(string: "https://www.netflix.com/browse")!
+		let swaps = LockIsolated<[PageEngine]>([])
+		let store = TestStore(initialState: state) { SiteMenuFeature() } withDependencies: {
+			$0.pageEngines.swapsTabs = { true }
+			$0.pageEngines.swap = { _, engine in
+				swaps.withValue { $0.append(engine) }
+				return true
+			}
+			$0.pageEngines.move = { _, _, _ in
+				Issue.record("The engine switch moves the tab with swap, not move")
+				return false
+			}
+		}
+		store.exhaustivity = .off
+
+		// A listed site's tab that shows in Chromium: the row is off, as the tab is.
+		await store.send(.ui(.open(.init(url: netflix, tabID: Self.tab, profileID: Self.profile))))
+		#expect(store.state.swapsTabEngines)
+		#expect(store.state.menu?.webKit?.isListed == false)
+		#expect(store.state.menu?.webKit?.isOn == false)
+
+		await store.send(.ui(.menu(.setWebKit(true))))
+		await store.receive(\.event.engineChanged)
+		#expect(store.state.menu?.webKit?.isOn == true)
+
+		await store.send(.ui(.menu(.setWebKit(false))))
+		await store.receive(\.event.engineChanged)
+		#expect(store.state.menu?.webKit?.isOn == false)
+
+		#expect(swaps.value == [.webKit, .chromium])
+		#expect(store.state.webKitPages.sites == WebKitPagePreferences().sites)
+	}
+
 	/// DEV-1151: without the bridge (or after a failed track) the list sends a FairPlay site to
 	/// WebKit whatever Protected media says, and the switch shows that; off takes it off the list.
 	@Test

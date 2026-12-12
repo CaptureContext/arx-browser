@@ -75,6 +75,15 @@ public struct PageEngineClient: Sendable {
 	/// refused to leave (unsaved input), the tab has no page, or WebKit pages are off.
 	public var move: @MainActor @Sendable (Tab.ID, PageEngine, URL?) async -> Bool
 
+	/// Whether the engine switch moves a tab alone and holds it there (`ARX_ENGINE_HOT_SWAP`),
+	/// rather than listing its site.
+	public var swapsTabs: @MainActor @Sendable () -> Bool
+
+	/// Moves a tab alone to the engine and holds it there, whatever Settings › Advanced ›
+	/// WebKit's list says, carrying the scroll position over. False when it didn't move, as
+	/// `move`, and always without the engine switch.
+	public var swap: @MainActor @Sendable (Tab.ID, PageEngine) async -> Bool
+
 	/// Pages that asked for protected media, as Chromium reports them.
 	public var protectedMediaRequests: @MainActor @Sendable () -> AsyncStream<ProtectedMediaRequest>
 
@@ -93,6 +102,8 @@ public struct PageEngineClient: Sendable {
 	public init(
 		engine: @escaping @MainActor @Sendable (Tab.ID) -> PageEngine = { _ in .chromium },
 		move: @escaping @MainActor @Sendable (Tab.ID, PageEngine, URL?) async -> Bool = { _, _, _ in false },
+		swapsTabs: @escaping @MainActor @Sendable () -> Bool = { false },
+		swap: @escaping @MainActor @Sendable (Tab.ID, PageEngine) async -> Bool = { _, _ in false },
 		protectedMediaRequests: @escaping @MainActor @Sendable () -> AsyncStream<ProtectedMediaRequest> = {
 			.finished
 		},
@@ -106,6 +117,8 @@ public struct PageEngineClient: Sendable {
 	) {
 		self.engine = engine
 		self.move = move
+		self.swapsTabs = swapsTabs
+		self.swap = swap
 		self.protectedMediaRequests = protectedMediaRequests
 		self.changes = changes
 		self.printWebKitPage = printWebKitPage
