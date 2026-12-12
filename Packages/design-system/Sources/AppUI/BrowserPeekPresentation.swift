@@ -9,9 +9,34 @@ import SwiftUI
 /// shows it (DEV-1528): a pane that switches to another tab shows that tab sharp at once, and the
 /// Peek's tab is behind its Peek again as soon as a pane shows it, with nothing to animate. A Peek
 /// opened over an empty pane has no tab, and is keyed by its pane.
+///
+/// Each pane of a Split View may have a Peek of its own (DEV-1536 (b)), so there's a page behind
+/// for each: `others` holds the rest.
 public struct BrowserRecedingPage: Equatable, Sendable {
 	public var paneID: UUID
 	public var tabID: BrowserCore.Tab.ID?
+	public var others: [Entry]
+
+	public struct Entry: Equatable, Sendable {
+		public var paneID: UUID
+		public var tabID: BrowserCore.Tab.ID?
+
+		public init(
+			paneID: UUID,
+			tabID: BrowserCore.Tab.ID?
+		) {
+			self.paneID = paneID
+			self.tabID = tabID
+		}
+
+		fileprivate func isShown(
+			inPane paneID: UUID,
+			tabID: BrowserCore.Tab.ID?
+		) -> Bool {
+			guard let ownTabID = self.tabID else { return tabID == nil && paneID == self.paneID }
+			return tabID == ownTabID
+		}
+	}
 
 	public init(
 		paneID: UUID,
@@ -19,15 +44,24 @@ public struct BrowserRecedingPage: Equatable, Sendable {
 	) {
 		self.paneID = paneID
 		self.tabID = tabID
+		self.others = []
 	}
 
-	/// Whether the page of a pane that shows `tabID`, or nothing, is this one.
+	/// The pages behind every Peek over a window, nil when there's none.
+	public init?(_ entries: [Entry]) {
+		guard let first = entries.first else { return nil }
+		self.paneID = first.paneID
+		self.tabID = first.tabID
+		self.others = Array(entries.dropFirst())
+	}
+
+	/// Whether the page of a pane that shows `tabID`, or nothing, is behind a Peek.
 	public func isShown(
 		inPane paneID: UUID,
 		tabID: BrowserCore.Tab.ID?
 	) -> Bool {
-		guard let ownTabID = self.tabID else { return tabID == nil && paneID == self.paneID }
-		return tabID == ownTabID
+		Entry(paneID: self.paneID, tabID: self.tabID).isShown(inPane: paneID, tabID: tabID)
+		|| others.contains { $0.isShown(inPane: paneID, tabID: tabID) }
 	}
 }
 

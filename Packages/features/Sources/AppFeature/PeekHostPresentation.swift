@@ -70,9 +70,13 @@ internal struct PeekHostPresentation: ViewModifier {
 	private var slotID: UUID = .init()
 
 	internal func body(content: Content) -> some View {
-		// A Peek parked with another space or tab isn't over this window now (DEV-1426).
-		let peek = store.peeks.first { $0.source.windowID == windowID && !$0.isHidden }
+		// A Peek parked with another space or tab isn't over this window now (DEV-1426). Each pane
+		// of a Split View may have a stack of its own (DEV-1536 (b)): `peek` is the active pane's,
+		// `shown` every one up over the window.
+		let shown = store.peeks.filter { $0.source.windowID == windowID && !$0.isHidden }
 		let window = windowID == store.main.id ? store.main : store.windows[id: windowID]
+		let activeTab = window.flatMap { $0.viewer.panes[id: $0.viewer.activePaneID]?.item.tab?.id }
+		let peek = shown.filter { $0.source.tabID == activeTab }.max { $0.depth < $1.depth } ?? shown.first
 		let isLittleArx: Bool = store.littleWindows[id: windowID] != nil
 		let sourcePaneID = isLittleArx
 		? windowID : window.flatMap { $0.isPrivate ? nil : $0.viewer.activePaneID }
@@ -95,23 +99,24 @@ internal struct PeekHostPresentation: ViewModifier {
 			// Added to what the host suppresses already, such as a page in full screen (DEV-949).
 			// A Peek handing its page to its tab lets the pane take it.
 			.transformEnvironment(\.suppressedBrowserTabs) { tabs in
-				if let peek, !peek.isTemporary, !peek.isYielding { tabs.insert(peek.tab.id) }
+				for peek in shown where !peek.isTemporary && !peek.isYielding { tabs.insert(peek.tab.id) }
 			}
 			// Little Arx is all Peek while one is open. A window keeps its panes: only the page
 			// behind the Peek stops taking input (`ViewerView`), and a click in another pane of a
 			// Split View reaches it and leaves the Peek open (DEV-1536 (a), Max, 12 Dec 2026).
-			.environment(\.browserSurfaceIsInteractive, isLittleArx ? peek == nil : outerIsInteractive)
+			.environment(\.browserSurfaceIsInteractive, isLittleArx ? shown.isEmpty : outerIsInteractive)
 			// A closing card's page behind comes back as the card goes (DEV-1509). The page behind
 			// is the Peek's tab, wherever it's shown (DEV-1528): parking the Peek in the same update
 			// that shows another tab, the other tab comes in sharp.
-			.environment(\.browserRecedingPage, peek.flatMap { peek in
-				peek.phase == .releasing || peek.phase == .dismissing
+			// Every pane's, under the first level of its own stack (DEV-1536 (b)).
+			.environment(\.browserRecedingPage, BrowserRecedingPage(shown.compactMap { peek in
+				peek.parentID != nil || peek.phase == .releasing || peek.phase == .dismissing
 				? nil
 				: .init(paneID: peek.source.paneID, tabID: peek.source.tabID)
-			})
+			}))
 
 			// Under a card grown to the tab's page, the page behind comes back at once, covered.
-			.environment(\.browserPeekRecedeEndsAtOnce, peek?.handsOver == true)
+			.environment(\.browserPeekRecedeEndsAtOnce, shown.contains { $0.handsOver })
 			.environment(\.browserPeekPinchMotion, pinch)
 			.environment(\.browserSurfaceBlurFader, blurFader)
 			.environment(\.browserPeekCloseBlurFader, closeBlurFader)
@@ -125,8 +130,8 @@ internal struct PeekHostPresentation: ViewModifier {
 
 			// Little Arx's card is over the window, outside its content; a pane's card is inside it,
 			// with its click-outside area over its own pane.
-			.allowsHitTesting(!isLittleArx || peek == nil)
-			.accessibilityHidden(isLittleArx && peek != nil)
+			.allowsHitTesting(!isLittleArx || shown.isEmpty)
+			.accessibilityHidden(isLittleArx && !shown.isEmpty)
 			.background { BrowserScreenPointProbe(converter: screenPoints) }
 			.overlay {
 				GeometryReader { geometry in

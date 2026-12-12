@@ -558,6 +558,47 @@ internal struct PeekSpaceChangeTests {
 	}
 	#endif
 
+	/// DEV-1536 (b), Max, 12 Dec 2026: "I cannot open two peaks side by side in split view". Each
+	/// pane opens its own Peek; both cards and their pages are up, each pane's page behind recedes
+	/// and blurs under its own Peek, and Escape's close reaches the active pane's only.
+	@Test
+	internal func twoPeeksOpenSideBySideInASplit() async throws {
+		let fixture = try await Self.openPeek(inSplit: true)
+		let (window, content, hosts) = Self.host(fixture)
+		defer {
+			window.contentView = nil
+			window.close()
+		}
+		let left = fixture.organization.tabs[0].id
+		let right = fixture.organization.tabs[1].id
+		let rightPane = try #require(fixture.viewStore.withState { $0.main.viewer.panes.last?.id })
+		fixture.viewStore.send(.peekPresentation(.ui(.peekURL(
+			URL(string: "https://second.example/")!,
+			sourceWindowID: fixture.store.state.main.id,
+			sourcePaneID: rightPane
+		))))
+		let peeks = fixture.viewStore.withState { $0.peeks.filter { !$0.isHidden }.map(\.tab.id) }
+		try #require(peeks.count == 2, "\(peeks)")
+		try await pollUntil("both Peeks' pages up and both pages behind blurred", within: .seconds(5)) {
+			content.layoutSubtreeIfNeeded()
+			let pagesUp = peeks.allSatisfy { hosts.value[$0]?.window === window }
+			let behind = [left, right].allSatisfy { tab in
+				hosts.value[tab].map(Self.blurRadius) == BrowserMetrics.Peek.backgroundBlurRadius
+			}
+			return pagesUp && behind
+		}
+
+		// The window's close reaches the active pane's Peek, the right one, alone.
+		fixture.viewStore.send(.main(.viewer(.ui(.focus(rightPane)))))
+		fixture.viewStore.send(.peekPresentation(.ui(.dismissPeek(windowID: fixture.store.state.main.id))))
+		try await pollUntil("the right Peek closing, the left one up", within: .seconds(5)) {
+			fixture.viewStore.withState { state in
+				state.peeks.first { $0.source.paneID == rightPane }.map { $0.isDismissed || $0.phase != .idle } ?? true
+				&& state.peeks.first { $0.source.tabID == left }?.phase == .idle
+			}
+		}
+	}
+
 	/// DEV-1536 (a), Max, 12 Dec 2026: a click in the other pane of a Split View reaches it and
 	/// leaves the Peek open; only the page behind the Peek stops taking input.
 	@Test
