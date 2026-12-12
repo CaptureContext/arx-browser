@@ -4,7 +4,9 @@ import Synchronization
 import _ApplePasswordsHelper
 
 /// Plays Apple's helper: answers the pairing with real SRP-6a for one code and the searches with
-/// encrypted replies, from accounts the test gives it. It never starts a process.
+/// encrypted replies, from accounts the test gives it. It never starts a process. Each reply goes out
+/// as a JSON frame and is read back the way Arx reads the helper's, so a reply shape Arx can't read
+/// fails here as it would on a Mac.
 internal final class FakePasswordsHelper: Sendable {
 	internal struct Account: Equatable, Sendable {
 		var site: String
@@ -47,8 +49,24 @@ internal final class FakePasswordsHelper: Sendable {
 	internal let accounts: [Account]
 	internal let oneTimeCodes: [OneTimeCode]
 
-	/// What the Hello reply says; nil answers it without capabilities, as an older helper might.
+	/// What the Hello reply says, at its top level as the helper sends it; nil answers it without
+	/// capabilities, as an older helper might.
 	internal let capabilities: [String: JSONValue]?
+
+	/// The whole Hello frame instead, for a reply Arx can't read.
+	internal let helloFrame: JSONValue?
+
+	/// The capabilities the macOS 27.3 helper's 14 handler sends, read from its code on 12 Dec: five
+	/// flags from `kCFBooleanTrue`, and `supportsAutomaticStrongPasswords` from an integer `@1`.
+	internal static let macOS27Capabilities: [String: JSONValue] = [
+		"shouldUseBase64": .bool(true),
+		"canFillOneTimeCodes": .bool(true),
+		"scanForOTPURI": .bool(true),
+		"canSaveAccountWithEmptyUserName": .bool(true),
+		"canOpenPasswordsAppToNewPasswordSheet": .bool(true),
+		"supportsAutomaticStrongPasswords": .int(1),
+		"operatingSystem": .object(["name": .string("macos"), "majorVersion": .int(27), "minorVersion": .int(3)]),
+	]
 
 	/// The helper's strong password suggestion, when it makes them.
 	internal let strongPassword: String?
@@ -66,6 +84,7 @@ internal final class FakePasswordsHelper: Sendable {
 		accounts: [Account] = [],
 		oneTimeCodes: [OneTimeCode] = [],
 		capabilities: [String: JSONValue]? = nil,
+		helloFrame: JSONValue? = nil,
 		strongPassword: String? = nil,
 		unanswered: Set<UInt16> = []
 	) {
@@ -73,6 +92,7 @@ internal final class FakePasswordsHelper: Sendable {
 		self.accounts = accounts
 		self.oneTimeCodes = oneTimeCodes
 		self.capabilities = capabilities
+		self.helloFrame = helloFrame
 		self.strongPassword = strongPassword
 		self.unanswered = unanswered
 	}
@@ -93,7 +113,7 @@ internal final class FakePasswordsHelper: Sendable {
 			send: { [self] request, timeout in
 				await line.enter()
 				defer { Task { await line.leave() } }
-				guard unanswered.contains(request.cmd) else { return try respond(to: request) }
+				guard unanswered.contains(request.cmd) else { return try Self.frame(try respond(to: request)) }
 				_ = try? respond(to: request)
 				try await Task.sleep(for: timeout)
 				throw PasswordsError.timeout(timeout)
@@ -138,7 +158,12 @@ internal final class FakePasswordsHelper: Sendable {
 
 	// MARK: - Helper side
 
-	private func respond(to request: HelperRequest) throws -> HelperResponse {
+	/// Sends a reply as a frame and reads it back as Arx's transport does.
+	private static func frame(_ reply: JSONValue) throws -> HelperResponse {
+		try PasswordsHelperTransport.reply(from: try JSONEncoder().encode(reply))
+	}
+
+	private func respond(to request: HelperRequest) throws -> JSONValue {
 		try state.withLock { state in
 			if state.exitsOnNextRequest {
 				state.exitsOnNextRequest = false
@@ -154,8 +179,9 @@ internal final class FakePasswordsHelper: Sendable {
 
 			case HelperCommand.getCapabilities.rawValue:
 				state.requests.append(Request(command: request.cmd))
-				guard let capabilities else { return HelperResponse(cmd: Int64(request.cmd)) }
-				return HelperResponse(cmd: Int64(request.cmd), payload: .object(["capabilities": .object(capabilities)]))
+				if let helloFrame { return helloFrame }
+				guard let capabilities else { return .object(["cmd": .int(Int64(request.cmd))]) }
+				return .object(["cmd": .int(Int64(request.cmd)), "capabilities": .object(capabilities)])
 
 			default:
 				return try search(request, state: &state)
@@ -163,7 +189,7 @@ internal final class FakePasswordsHelper: Sendable {
 		}
 	}
 
-	private func handshake(_ request: HelperRequest, state: inout State) throws -> HelperResponse {
+	private func handshake(_ request: HelperRequest, state: inout State) throws -> JSONValue {
 		guard
 			let message = request.msg,
 			let pake = Data(base64Encoded: message.pake)
@@ -214,7 +240,7 @@ internal final class FakePasswordsHelper: Sendable {
 		}
 	}
 
-	private func search(_ request: HelperRequest, state: inout State) throws -> HelperResponse {
+	private func search(_ request: HelperRequest, state: inout State) throws -> JSONValue {
 		guard
 			state.paired,
 			let server = state.server,
@@ -283,22 +309,22 @@ internal final class FakePasswordsHelper: Sendable {
 			}
 		}
 
-		return HelperResponse(
-			cmd: Int64(request.cmd),
-			payload: .object([
+		return .object([
+			"cmd": .int(Int64(request.cmd)),
+			"payload": .object([
 				"SMSG": .object([
 					"TID": .string(tid),
 					"SDATA": .string(server.encode(try server.sealReply(reply), prefix: true)),
 				]),
-			])
-		)
+			]),
+		])
 	}
 
-	private static func pake(_ body: [String: JSONValue]) throws -> HelperResponse {
+	private static func pake(_ body: [String: JSONValue]) throws -> JSONValue {
 		let data: Data = try JSONEncoder().encode(JSONValue.object(body))
-		return HelperResponse(
-			cmd: Int64(HelperCommand.handshake.rawValue),
-			payload: .object(["PAKE": .string(data.base64EncodedString())])
-		)
+		return .object([
+			"cmd": .int(Int64(HelperCommand.handshake.rawValue)),
+			"payload": .object(["PAKE": .string(data.base64EncodedString())]),
+		])
 	}
 }

@@ -50,6 +50,20 @@ The helper's `stringForExtensionCommand:` table lists its commands in order. Ent
 
 `canFillOneTimeCodes`, `scanForOTPURI`, `shouldUseBase64`, `canSaveAccountWithEmptyUserName`, `canOpenPasswordsAppToNewPasswordSheet`, `supportsAutomaticStrongPasswords`, `operatingSystem` {`name`, `majorVersion`, `minorVersion`}. Arx reads the first, the last two booleans and `canSaveAccountWithEmptyUserName`. Anything missing counts as off, so an older or newer macOS turns a feature off instead of failing.
 
+**The reply's shape on macOS 27.3**, read from the 14 handler on 12 Dec (DEV-1532, second round):
+- It's `{cmd: 14, capabilities: {…}}`, with the capabilities at the top level. There's no `payload`, no `STATUS` and no encryption, and it answers before pairing too.
+- Five flags are `kCFBooleanTrue`, so JSON gets `true`: `shouldUseBase64`, `canFillOneTimeCodes`, `scanForOTPURI`, `canSaveAccountWithEmptyUserName` and `canOpenPasswordsAppToNewPasswordSheet`.
+- `supportsAutomaticStrongPasswords` is a constant integer `@1` (`__objc_intobj`, encoding `i`), so JSON gets `1`, not `true`.
+- `operatingSystem` is `{name: "macos", majorVersion, minorVersion}`, the numbers coming from `NSProcessInfo.operatingSystemVersion`.
+
+Arx used to decode flags as strict `Bool`. The `1` threw, the whole `HelperResponse` decode failed before the reply was logged, and the failure surfaced as `unexpectedReply` after 0 ms. Capabilities never loaded, so 20 was never asked, and every strong password came from Security's generator.
+
+Now:
+- A flag reads as a boolean, a number (non-zero is on) or `"true"`/`"1"`.
+- A capabilities block that can't be read leaves capabilities missing without failing the reply.
+- A Hello that fails no longer stops Arx asking 20, which still has its 700 ms deadline.
+- A reply Arx can't read is logged with its `cmd`, `STATUS` and key names, never its values.
+
 ## Strong passwords
 
 - **Helper:** command 20, read from `_handleGetStrongPasswordSuggestionsCommand:completionHandler:`.

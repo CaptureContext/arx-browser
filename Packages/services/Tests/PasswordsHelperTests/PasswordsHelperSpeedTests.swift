@@ -144,6 +144,66 @@ internal struct PasswordsHelperSpeedTests {
 		#expect(!log.contains { $0.contains("helper-abcdef-234567") || $0.contains("alnum0fixture1x") || $0.contains("example.com") })
 	}
 
+	/// Max's run on 12 Dec, 16:36: paired, a login lookup, then Use Strong Password. The macOS 27.3
+	/// helper's Hello sends `supportsAutomaticStrongPasswords` as `1`; read strictly, that failed the
+	/// whole reply in 0 ms, 20 was never sent and every password came from Security's generator.
+	@Test
+	internal func theMacOS27HelloLeadsToTheHelpersOwnPassword() async throws {
+		let lines: Lines = .init()
+		let helper: FakePasswordsHelper = .init(
+			accounts: [.init(site: "example.com", username: "ada", password: "fixture-abcdef-234567")],
+			capabilities: FakePasswordsHelper.macOS27Capabilities,
+			strongPassword: "helper-abcdef-234567"
+		)
+		let session: PasswordsHelperSession = helper.session(timing: Self.timing, diagnose: { line in lines.append(line) })
+		try await session.beginPairing()
+		try await session.finishPairing(code: helper.code)
+		_ = try await session.logins(site: "example.com")
+
+		for _ in 0 ..< 2 {
+			let suggested: PasswordsHelperGeneratedPassword = try await session.strongPassword(site: "example.com", rules: .init())
+			#expect(suggested == .init(password: "helper-abcdef-234567", fromHelper: true))
+			try await session.didFillGeneratedPassword(site: "example.com", password: suggested.password)
+		}
+
+		#expect(helper.requests.map(\.command).filter { $0 == HelperCommand.getCapabilities.rawValue }.count == 1)
+		#expect(helper.requests.map(\.command).filter { $0 == HelperCommand.getStrongPasswordSuggestions.rawValue }.count == 2)
+		let log: [String] = lines.all
+		#expect(log.contains { $0.contains("GET_CAPABILITIES (14), ACT none, answered as cmd 14") })
+		#expect(log.contains { $0.contains("Hello says supportsAutomaticStrongPasswords true, canFillOneTimeCodes true, canSaveAccountWithEmptyUserName true") })
+		#expect(!log.contains { $0.contains("unexpectedReply") })
+		#expect(try await session.capabilities() == .init(oneTimeCodes: true, strongPasswords: true, savesWithoutUsername: true))
+	}
+
+	/// A Hello Arx can't read doesn't stop Arx asking for the helper's password, and the log says
+	/// what the reply looked like: its cmd, status and key names, never a value.
+	@Test
+	internal func aHelloArxCantReadStillAsksForTheHelpersPassword() async throws {
+		let lines: Lines = .init()
+		let helper: FakePasswordsHelper = .init(
+			helloFrame: .object([
+				"cmd": .string("fourteen"),
+				"capabilities": .object(["supportsAutomaticStrongPasswords": .string("fixture-value-never-logged")]),
+			]),
+			strongPassword: "helper-abcdef-234567"
+		)
+		let session: PasswordsHelperSession = helper.session(timing: Self.timing, diagnose: { line in lines.append(line) })
+		try await session.beginPairing()
+		try await session.finishPairing(code: helper.code)
+
+		let suggested: PasswordsHelperGeneratedPassword = try await session.strongPassword(site: "example.com", rules: .init())
+		#expect(suggested == .init(password: "helper-abcdef-234567", fromHelper: true))
+		#expect(helper.requests.contains { $0.command == HelperCommand.getStrongPasswordSuggestions.rawValue })
+
+		let log: [String] = lines.all
+		#expect(log.contains {
+			$0.contains("GET_CAPABILITIES (14), ACT none, no answer (unexpectedReply) after")
+				&& $0.contains("the reply: cmd not a number, STATUS none, keys [capabilities, cmd], capabilities [supportsAutomaticStrongPasswords]")
+		})
+		#expect(log.contains { $0.contains("capabilities failed (unexpectedReply), asking the helper anyway") })
+		#expect(!log.contains { $0.contains("fixture-value-never-logged") || $0.contains("helper-abcdef-234567") })
+	}
+
 	private final class Lines: Sendable {
 		private let lines: Mutex<[String]> = .init([])
 		func append(_ line: String) { lines.withLock { $0.append(line) } }
