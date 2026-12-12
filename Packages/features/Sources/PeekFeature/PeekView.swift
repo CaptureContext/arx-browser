@@ -163,7 +163,13 @@ public struct PeekView: View {
 				// The page blurs a little as the card closes over it, as the card's own parts do
 				// (DEV-1509), and further while it loads, coming into focus once it has (DEV-1424,
 				// 12 Dec 2026): its own layer's filter, which SwiftUI's blur doesn't reach.
-				.environment(\.browserSurfaceBlurRadius, pageBlurRadius)
+				// While a pinch is on this card, the page blurs as the fingers close, a frame at a
+				// time (12 Dec 2026, Max: an interactive dismissal didn't blur the content).
+				.modifier(PeekPinchBlur(
+					peekID: store.id,
+					radius: pageBlurRadius,
+					followsPinch: !store.isDismissed && !isLoadingBlurred
+				))
 				.environment(\.browserSurfaceBlurEaseIn, BrowserPeekMotion.closeDuration)
 				.environment(\.browserSurfaceBlurEasesOut, true)
 		}
@@ -183,9 +189,15 @@ public struct PeekView: View {
 	/// so Settings turns it on and off without a relaunch), and a little as the card closes.
 	private var pageBlurRadius: CGFloat {
 		if store.isDismissed { return BrowserMetrics.Peek.dismissalBlurRadius }
-		guard store.isLoadingPage, FeatureFlag.peekLoadingBlur.isOn() else { return 0 }
-		return BrowserMetrics.Peek.loadingContentBlurRadius
+		if isLoadingBlurred { return BrowserMetrics.Peek.loadingContentBlurRadius }
+		return 0
 	}
+
+	private var isLoadingBlurred: Bool {
+		store.isLoadingPage && FeatureFlag.peekLoadingBlur.isOn()
+	}
+
+
 
 	/// Whether the card's page is local and the developer header is on (DEV-1535).
 	private var showsDeveloperHeader: Bool {
@@ -245,4 +257,35 @@ public struct PeekView: View {
 			}
 		)
 	}
+}
+
+/// The card's page blur, or, while a pinch has this card (`BrowserPeekPinchMotion.ownerID`, which
+/// changes once a pinch), the close's blur scaled by the pinch's own fader as the fingers close.
+/// A closed card's blur eases on as a close's does, and a page still loading keeps its own. Read
+/// here, a leaf, so a pinch's first frame renders nothing else of the card.
+private struct PeekPinchBlur: ViewModifier {
+	let peekID: UUID
+	let radius: CGFloat
+	let followsPinch: Bool
+
+	@Environment(\.browserPeekPinchMotion)
+	private var motion
+
+	@Environment(\.browserPeekCloseBlurFader)
+	private var closeBlurFader
+
+	func body(content: Content) -> some View {
+		let _ = RenderTrace.body("PeekPinchBlur")
+		let fader: BrowserSurfaceBlurFader? = followsPinch && motion?.ownerID == peekID ? closeBlurFader : nil
+		content
+			.environment(\.browserSurfaceBlurRadius, fader == nil ? radius : BrowserMetrics.Peek.dismissalBlurRadius)
+			.environment(\.browserSurfaceBlurFader, fader)
+	}
+}
+
+extension EnvironmentValues {
+	/// Blurs a Peek's own page as a pinch closes it, a frame at a time: the pinch sets its
+	/// `fraction` from how far the fingers have closed (`BrowserPeekPinch.restoration(scale:)`).
+	@Entry
+	public var browserPeekCloseBlurFader: BrowserSurfaceBlurFader? = nil
 }

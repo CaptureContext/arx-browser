@@ -55,6 +55,10 @@ internal struct PeekHostPresentation: ViewModifier {
 	@SwiftUI.State
 	private var blurFader: BrowserSurfaceBlurFader = .init()
 
+	/// The pinched Peek's own page's blur, which the pinch brings on as it closes the Peek.
+	@SwiftUI.State
+	private var closeBlurFader: BrowserSurfaceBlurFader = .init(fraction: 0)
+
 	/// Whether the window's page area is moving between spaces, which draws the Peek with its tab
 	/// meanwhile (DEV-1433).
 	@SwiftUI.State
@@ -110,6 +114,7 @@ internal struct PeekHostPresentation: ViewModifier {
 			.environment(\.browserPeekRecedeEndsAtOnce, peek?.handsOver == true)
 			.environment(\.browserPeekPinchMotion, pinch)
 			.environment(\.browserSurfaceBlurFader, blurFader)
+			.environment(\.browserPeekCloseBlurFader, closeBlurFader)
 			.environment(\.browserPageAreaMotion, pageAreaMotion)
 
 			// The tab it came from shows the peeked site's favicon in the sidebar (DEV-1224).
@@ -172,8 +177,9 @@ internal struct PeekHostPresentation: ViewModifier {
 				}
 			}
 			.onAppear {
-				pinch.didStep = { [blurFader] scale in
+				pinch.didStep = { [blurFader, closeBlurFader] scale in
 					blurFader.fraction = BrowserPeekPinch.underlay(scale: scale).blurFraction
+					closeBlurFader.fraction = BrowserPeekPinch.restoration(scale: scale)
 				}
 			}
 			.onChange(of: store.peeks.ids.elements) { _, ids in settlePinch(keeping: ids) }

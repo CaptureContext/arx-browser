@@ -113,6 +113,37 @@ internal struct PeekPinchCostTests {
 	/// DEV-1528: scrolling the Peek's page, which takes the scroll as the engine's page does,
 	/// renders no SwiftUI body and resizes nothing, behind the card or in it: the page behind,
 	/// blurred and scaled back, and the card stay as they are, frame after frame.
+	/// 12 Dec 2026, Max: closing a Peek with a pinch, "it doesn't get its content blurred
+	/// progressively alongside the dismissal". The card's own page blurs with the fingers, frame
+	/// by frame, toward the close's radius, and clears as they open again; the first frame
+	/// renders the blur's leaf alone, not the card.
+	@Test(.enabled(if: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, "Reduce Motion keeps the card its size"))
+	internal func togetherThePeeksPageBlursWithTheFingers() throws {
+		let window = PinchWindow()
+		defer { window.close() }
+		let host = try #require(window.cardPage?.superview)
+		#expect(Self.blurRadius(of: host) < 0.1)
+
+		var radii: [CGFloat] = []
+		let steps: Int = 8
+		for step in 1...steps {
+			_ = window.pinch(from: 1 - 0.3 * CGFloat(step - 1) / CGFloat(steps), to: 1 - 0.3 * CGFloat(step) / CGFloat(steps), steps: 1)
+			radii.append(Self.blurRadius(of: host))
+		}
+		#expect(zip(radii, radii.dropFirst()).allSatisfy { $1 >= $0 }, "\(radii)")
+		#expect((radii.last ?? 0) > BrowserMetrics.Peek.dismissalBlurRadius * 0.5, "\(radii)")
+		#expect((radii.last ?? 0) <= BrowserMetrics.Peek.dismissalBlurRadius + 0.001, "\(radii)")
+
+		_ = window.pinch(from: 0.7, to: 1, steps: 4)
+		#expect(Self.blurRadius(of: host) < 0.1)
+	}
+
+	/// The engine page's own blur on a host's layer, as BrowserSurfaceClient sets it.
+	private static func blurRadius(of host: NSView) -> CGFloat {
+		let filter = host.layer?.filters?.first { ($0 as? NSObject)?.value(forKey: "name") as? String == "arxSurfaceBlur" }
+		return ((filter as? NSObject)?.value(forKey: "inputRadius") as? CGFloat) ?? 0
+	}
+
 	@Test
 	internal func scrollingThePeeksPageRendersNothing() throws {
 		let window = PinchWindow()
@@ -251,6 +282,7 @@ private struct PinchRoot: View {
 	fileprivate let store: StoreOf<PeekFeature>
 	fileprivate let surface: BrowserSurfaceClient
 	fileprivate let motion: BrowserPeekPinchMotion
+	fileprivate let closeBlurFader: BrowserSurfaceBlurFader
 	fileprivate let pane: PageProbeView
 	fileprivate let paneFrame: CGRect
 	fileprivate let paneID: UUID
@@ -274,6 +306,7 @@ private struct PinchRoot: View {
 		.frame(width: PinchWindow.size.width, height: PinchWindow.size.height, alignment: .topLeading)
 		.environment(\.browserRecedingPage, .init(paneID: paneID, tabID: nil))
 		.environment(\.browserPeekPinchMotion, motion)
+		.environment(\.browserPeekCloseBlurFader, closeBlurFader)
 	}
 }
 
@@ -283,6 +316,7 @@ private final class PinchWindow {
 
 	fileprivate let paneFrame: CGRect = .init(x: 248, y: 8, width: 944, height: 784)
 	fileprivate let motion: BrowserPeekPinchMotion = .init()
+	fileprivate let closeBlurFader: BrowserSurfaceBlurFader = .init(fraction: 0)
 	fileprivate let pane: PageProbeView = .init()
 	fileprivate private(set) var cardPage: PageProbeView?
 	private let peekID: UUID = UUID(1_425)
@@ -323,16 +357,21 @@ private final class PinchWindow {
 			isTemporary: true
 		)
 		state.viewer.tab = tab
+
+		// Loaded, so the card's page isn't blurred for its load.
+		state.firstLoad = .done
 		let store = Store(initialState: state) { PeekFeature() }
 		self.host = NSHostingView(rootView: PinchRoot(
 			store: store,
 			surface: surface,
 			motion: motion,
+			closeBlurFader: closeBlurFader,
 			pane: pane,
 			paneFrame: paneFrame,
 			paneID: state.source.paneID
 		))
 		host.frame = CGRect(origin: .zero, size: Self.size)
+
 
 		// In the window server's list, so its layers are committed, but far off every screen.
 		self.window = NSWindow(
@@ -346,6 +385,11 @@ private final class PinchWindow {
 		window.orderFrontRegardless()
 		settleWindow()
 		cardPage = mounted
+
+		// As the window's Peek host wires it.
+		motion.didStep = { [closeBlurFader] scale in
+			closeBlurFader.fraction = BrowserPeekPinch.restoration(scale: scale)
+		}
 	}
 
 	/// Moves the fingers from `start` to `end` in `steps` frames.
