@@ -48,6 +48,7 @@ public struct ArxIdentityCard: View {
 	private let spaceColors: SpaceColors?
 	private let member: MemberNumber?
 	private let memberSince: Date?
+	private let showsControls: Bool
 	private let cycle: () -> Void
 	private let share: (() -> Void)?
 
@@ -63,6 +64,7 @@ public struct ArxIdentityCard: View {
 		spaceColors: SpaceColors? = nil,
 		member: MemberNumber? = nil,
 		memberSince: Date? = nil,
+		showsControls: Bool = true,
 		cycle: @escaping () -> Void,
 		share: (() -> Void)? = nil
 	) {
@@ -71,30 +73,9 @@ public struct ArxIdentityCard: View {
 		self.spaceColors = spaceColors
 		self.member = member
 		self.memberSince = memberSince
+		self.showsControls = showsControls
 		self.cycle = cycle
 		self.share = share
-	}
-
-	/// The card's face as a still image, without tilt or glare, to share or save.
-	@MainActor
-	public static func image(
-		style: IdentityCardStyle,
-		stats: Stats,
-		spaceColors: SpaceColors? = nil,
-		member: MemberNumber? = nil,
-		memberSince: Date? = nil,
-		scale: CGFloat = 3
-	) -> NSImage? {
-		let renderer = ImageRenderer(
-			content: IdentityCardFace(style: style, stats: stats, spaceColors: spaceColors, pointer: nil)
-				.environment(\.identityCardMember, member)
-				.environment(\.identityCardMemberSince, memberSince)
-				.frame(width: size.width, height: size.height)
-				.clipShape(.rect(cornerRadius: cornerRadius, style: .continuous))
-		)
-		renderer.scale = scale
-		renderer.isOpaque = false
-		return renderer.nsImage
 	}
 
 	public var body: some View {
@@ -112,10 +93,26 @@ public struct ArxIdentityCard: View {
 					.transition(changeTransition)
 			}
 			.frame(width: Self.size.width, height: Self.size.height)
-			.shadow(color: .black.opacity(0.14), radius: 14, y: 8)
-			.shadow(color: .black.opacity(0.08), radius: 2, y: 1)
-			.rotation3DEffect(tilt.x, axis: (x: 0, y: 1, z: 0), perspective: 0.6)
-			.rotation3DEffect(tilt.y, axis: (x: 1, y: 0, z: 0), perspective: 0.6)
+			.shadow(
+				color: .black.opacity(0.14),
+				radius: 14,
+				y: 8
+			)
+			.shadow(
+				color: .black.opacity(0.08),
+				radius: 2,
+				y: 1
+			)
+			.rotation3DEffect(
+				tilt.x,
+				axis: (x: 0, y: 1, z: 0),
+				perspective: 0.6
+			)
+			.rotation3DEffect(
+				tilt.y,
+				axis: (x: 1, y: 0, z: 0),
+				perspective: 0.6
+			)
 			.animation(reduceMotion ? nil : .spring(duration: 0.45, bounce: 0.2), value: pointer)
 			.animation(reduceMotion ? .easeInOut(duration: 0.3) : .smooth(duration: 0.55), value: style)
 			.onContinuousHover(coordinateSpace: .local) { phase in
@@ -131,35 +128,39 @@ public struct ArxIdentityCard: View {
 				}
 			}
 
-			HStack(spacing: 6) {
-				Text(localized: style.title)
-					.font(.caption)
-					.foregroundStyle(.secondary)
-				Spacer(minLength: 0)
-				if let share {
-					Button(action: share) {
-						Image(systemName: "square.and.arrow.up")
-							.font(.caption.weight(.semibold))
-							.frame(width: 22, height: 22)
-							.contentShape(.circle)
-					}
-					.buttonStyle(.borderless)
-					.help(String.localized(.appUI.settings.identity.share))
-					.accessibilityLabel(Text(localized: .appUI.settings.identity.share))
-				}
-				Button(action: cycle) {
-					Image(systemName: "arrow.trianglehead.2.clockwise")
+			if showsControls { controls }
+		}
+	}
+
+	private var controls: some View {
+		HStack(spacing: 6) {
+			Text(localized: style.title)
+				.font(.caption)
+				.foregroundStyle(.secondary)
+			Spacer(minLength: 0)
+			if let share {
+				Button(action: share) {
+					Image(systemName: "square.and.arrow.up")
 						.font(.caption.weight(.semibold))
 						.frame(width: 22, height: 22)
 						.contentShape(.circle)
 				}
 				.buttonStyle(.borderless)
-				.help(String.localized(.appUI.settings.identity.nextStyle))
-				.accessibilityLabel(Text(localized: .appUI.settings.identity.nextStyle))
-				.accessibilityValue(Text(localized: style.title))
+				.help(String.localized(.appUI.settings.identity.share))
+				.accessibilityLabel(Text(localized: .appUI.settings.identity.share))
 			}
-			.frame(width: Self.size.width)
+			Button(action: cycle) {
+				Image(systemName: "arrow.trianglehead.2.clockwise")
+					.font(.caption.weight(.semibold))
+					.frame(width: 22, height: 22)
+					.contentShape(.circle)
+			}
+			.buttonStyle(.borderless)
+			.help(String.localized(.appUI.settings.identity.nextStyle))
+			.accessibilityLabel(Text(localized: .appUI.settings.identity.nextStyle))
+			.accessibilityValue(Text(localized: style.title))
 		}
+		.frame(width: Self.size.width)
 	}
 
 	/// A few degrees toward the pointer, flat when it leaves.
@@ -175,6 +176,33 @@ public struct ArxIdentityCard: View {
 			insertion: .opacity.combined(with: .scale(scale: 0.96)),
 			removal: .opacity.combined(with: .scale(scale: 1.02))
 		)
+	}
+
+	/// The card's face as a still image, without tilt or glare, to share or save.
+	@MainActor
+	public static func image(
+		style: IdentityCardStyle,
+		stats: Stats,
+		spaceColors: SpaceColors? = nil,
+		member: MemberNumber? = nil,
+		memberSince: Date? = nil,
+		scale: CGFloat = 3
+	) -> NSImage? {
+		let renderer = ImageRenderer(
+			content: IdentityCardFace(
+				style: style,
+				stats: stats,
+				spaceColors: spaceColors,
+				pointer: nil
+			)
+				.environment(\.identityCardMember, member)
+				.environment(\.identityCardMemberSince, memberSince)
+				.frame(width: size.width, height: size.height)
+				.clipShape(.rect(cornerRadius: cornerRadius, style: .continuous))
+		)
+		renderer.scale = scale
+		renderer.isOpaque = false
+		return renderer.nsImage
 	}
 }
 
@@ -213,6 +241,8 @@ extension ArxWordmark {
 }
 
 extension IdentityCardStyle {
+	public var displayName: String { String.localized(title) }
+
 	fileprivate var title: _XCStringResource {
 		switch self {
 		case .holographicFoil: .appUI.settings.identity.style.holographicFoil
@@ -254,7 +284,7 @@ public struct ArxCardFinishes: View {
 	public var body: some View {
 		ScrollViewReader { proxy in
 			ScrollView(.horizontal) {
-				HStack(spacing: 4) {
+				HStack(spacing: 3) {
 					ForEach(ArxIdentityCard.finishes, id: \.self) { style in
 						Button { select(style) } label: {
 							IdentityCardFace(
@@ -352,6 +382,7 @@ internal struct IdentityCardContent<Mark: View, Footer: View>: View {
 			HStack(alignment: .top, spacing: 8) {
 				mark
 				Spacer(minLength: 0)
+
 				// Empty until this Mac claims a number; Settings › Arx's Member number claims it.
 				if let member {
 					Text(member.cornerText)
@@ -391,7 +422,11 @@ internal struct IdentityCardContent<Mark: View, Footer: View>: View {
 			}
 		}
 		.padding(24)
-		.frame(width: ArxIdentityCard.size.width, height: ArxIdentityCard.size.height, alignment: .leading)
+		.frame(
+			width: ArxIdentityCard.size.width,
+			height: ArxIdentityCard.size.height,
+			alignment: .leading
+		)
 		.accessibilityElement(children: .combine)
 	}
 }
@@ -403,7 +438,13 @@ extension IdentityCardContent where Footer == EmptyView {
 		blendMode: BlendMode = .normal,
 		@ViewBuilder mark: () -> Mark
 	) {
-		self.init(wordmark: wordmark, subtitle: subtitle, blendMode: blendMode, mark: mark) { EmptyView() }
+		self.init(
+			wordmark: wordmark,
+			subtitle: subtitle,
+			blendMode: blendMode,
+			mark: mark,
+			footer: EmptyView.init
+		)
 	}
 }
 
@@ -440,16 +481,22 @@ extension View {
 }
 
 extension Color {
+	internal static let ink: Color = .init(28, 28, 30)
+
 	internal init(
 		_ red: Double,
 		_ green: Double,
 		_ blue: Double,
 		opacity: Double = 1
 	) {
-		self.init(.sRGB, red: red / 255, green: green / 255, blue: blue / 255, opacity: opacity)
+		self.init(
+			.sRGB,
+			red: red / 255,
+			green: green / 255,
+			blue: blue / 255,
+			opacity: opacity
+		)
 	}
-
-	internal static let ink: Color = .init(28, 28, 30)
 }
 
 /// A linear gradient at a CSS angle (0° points up, clockwise), as Figma exports it.
@@ -480,13 +527,56 @@ private struct HolographicFoilCard: View {
 		.background {
 			ZStack {
 				Color(237, 237, 242)
-				cssGradient(118.23, [
-					.init(color: .init(255, 154, 213, opacity: 0.55), location: 0.141),
-					.init(color: .init(154, 208, 255, opacity: 0.55), location: 0.3205),
-					.init(color: .init(185, 255, 207, opacity: 0.55), location: 0.5),
-					.init(color: .init(255, 231, 154, opacity: 0.55), location: 0.6795),
-					.init(color: .init(201, 166, 255, opacity: 0.55), location: 0.859),
-				])
+				cssGradient(
+					118.23,
+					[
+						.init(
+							color: .init(
+								255,
+								154,
+								213,
+								opacity: 0.55
+							),
+							location: 0.141
+						),
+						.init(
+							color: .init(
+								154,
+								208,
+								255,
+								opacity: 0.55
+							),
+							location: 0.3205
+						),
+						.init(
+							color: .init(
+								185,
+								255,
+								207,
+								opacity: 0.55
+							),
+							location: 0.5
+						),
+						.init(
+							color: .init(
+								255,
+								231,
+								154,
+								opacity: 0.55
+							),
+							location: 0.6795
+						),
+						.init(
+							color: .init(
+								201,
+								166,
+								255,
+								opacity: 0.55
+							),
+							location: 0.859
+						),
+					]
+				)
 				.hueRotation(hueShift)
 				sheen
 			}
@@ -601,8 +691,15 @@ private struct MemberPassCard: View {
 				.opacity(isFlipped ? 1 : 0)
 				.accessibilityHidden(!isFlipped)
 		}
-		.rotation3DEffect(reduceMotion || !isFlipped ? .zero : .degrees(180), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
-		.animation(reduceMotion ? .easeInOut(duration: 0.25) : .smooth(duration: 0.6), value: isFlipped)
+		.rotation3DEffect(
+			reduceMotion || !isFlipped ? .zero : .degrees(180),
+			axis: (x: 0, y: 1, z: 0),
+			perspective: 0.5
+		)
+		.animation(
+			reduceMotion ? .easeInOut(duration: 0.25) : .smooth(duration: 0.6),
+			value: isFlipped
+		)
 		.contentShape(.rect)
 		.onTapGesture { isFlipped.toggle() }
 		.accessibilityAddTraits(.isButton)
@@ -653,7 +750,11 @@ private struct MemberPassCard: View {
 				.accessibilityHidden(true)
 		}
 		.padding(24)
-		.frame(width: ArxIdentityCard.size.width, height: ArxIdentityCard.size.height, alignment: .leading)
+		.frame(
+			width: ArxIdentityCard.size.width,
+			height: ArxIdentityCard.size.height,
+			alignment: .leading
+		)
 		.background(Color(250, 247, 240))
 		.identityCardShape(border: .ink.opacity(0.1))
 		.accessibilityElement(children: .combine)

@@ -224,7 +224,7 @@ internal struct OnboardingPresentationTests {
 		await store.receive(\.delegate.save)
 		await store.send(.onboarding(.ui(.skip))) {
 			$0.onboarding?.index = 2
-			$0.onboarding?.page = .search
+			$0.onboarding?.page = .appearance
 		}
 
 		// Quitting with the window open: the next launch presents it again at import.

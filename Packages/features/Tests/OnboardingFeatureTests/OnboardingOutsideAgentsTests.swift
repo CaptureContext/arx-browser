@@ -13,7 +13,7 @@ import _TestSupport
 @Suite(.dependencies)
 @MainActor
 internal struct OnboardingOutsideAgentsTests {
-	private static let earlierSteps: [OnboardingStep] = [.welcome, .migration, .search, .appearance, .tour]
+	private static let earlierSteps: [OnboardingStep] = [.welcome, .migration, .appearance, .search, .tour]
 
 	private static let cursor: AgentApp = .init(
 		agent: .cursor,
@@ -36,9 +36,7 @@ internal struct OnboardingOutsideAgentsTests {
 	@Test
 	internal func thePageOpensWithMCPOffAndChecksTheCommandAndApps() async {
 		let world: AgentToolsDouble = .init()
-		let store = TestStore(initialState: OnboardingFeature.State(completedSteps: Self.earlierSteps)) {
-			OnboardingFeature()
-		} withDependencies: {
+		let store = TestStore(initialState: Self.initialPage(), reducer: OnboardingFeature.init) {
 			world.install(into: &$0)
 		}
 		#expect(store.state.page == .outsideAgents(.init()))
@@ -305,13 +303,25 @@ internal struct OnboardingOutsideAgentsTests {
 
 	// MARK: - Helpers
 
+	private static func initialPage() -> OnboardingFeature.State {
+		var state = OnboardingFeature.State(mode: .step(.outsideAgents), completedSteps: earlierSteps)
+		state.mode = .flow
+		state.steps = OnboardingFlow.settingsSteps(includesConnectAgent: false)
+		state.index = earlierSteps.count
+		return state
+	}
+
 	/// The flow on the outside-agents page, with the command installed and the apps found.
 	private func page(
 		tool: CommandLineToolClient.Status = .init(installation: .current, isOnPath: true),
 		mcp: OutsideAgents.MCPStatus = .off
 	) -> OnboardingFeature.State {
-		var state = OnboardingFeature.State(completedSteps: Self.earlierSteps)
-		state.page = .outsideAgents(.init(tool: tool, mcp: mcp, apps: [Self.cursor, Self.codex]))
+		var state = Self.initialPage()
+		state.page = .outsideAgents(.init(
+			tool: tool,
+			mcp: mcp,
+			apps: [Self.cursor, Self.codex]
+		))
 		return state
 	}
 }
@@ -329,8 +339,9 @@ private final class AgentToolsDouble: Sendable {
 		dependencies.commandLineTool = .init(
 			status: { [self] in .init(installation: installation.value, isOnPath: false) },
 			install: { [self] in
-				guard !installFails.value
-				else { throw CommandLineTool.Failure.occupied }
+				guard !installFails.value else {
+					throw CommandLineTool.Failure.occupied
+				}
 
 				installs.withValue { $0 += 1 }
 				installation.setValue(.current)
@@ -350,12 +361,19 @@ private final class AgentToolsDouble: Sendable {
 						change: .file(path: "~/.cursor/mcp.json", entry: #"{"mcpServers":{"arx":{}}}"#),
 						snippet: #"{"mcpServers":{"arx":{}}}"#
 					),
-					.init(agent: .codex, isInstalled: false, isConfigured: false, change: nil, snippet: "[mcp_servers.arx]"),
+					.init(
+						agent: .codex,
+						isInstalled: false,
+						isConfigured: false,
+						change: nil,
+						snippet: "[mcp_servers.arx]"
+					),
 				]
 			},
 			add: { [self] agent in
-				guard !addFails.value
-				else { throw AgentAppsFailure.commandFailed }
+				guard !addFails.value else {
+					throw AgentAppsFailure.commandFailed
+				}
 
 				added.withValue { $0.append(agent) }
 			}

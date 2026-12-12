@@ -735,7 +735,7 @@ internal struct OnboardingImportTests {
 
 		await store.send(.ui(.skip)) {
 			$0.index = 2
-			$0.page = .search
+			$0.page = .appearance
 		}
 		#expect(store.state.completedSteps == [.welcome])
 	}
@@ -773,7 +773,7 @@ internal struct OnboardingImportTests {
 		#expect(store.state.step == .migration)
 
 		await store.send(.ui(.continueSetup))
-		#expect(store.state.step == .search)
+		#expect(store.state.step == .appearance)
 		#expect(!store.state.canGoBack)
 	}
 

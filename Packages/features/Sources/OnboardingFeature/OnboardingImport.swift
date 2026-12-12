@@ -878,8 +878,9 @@ extension OnboardingImport.State {
 			return .none
 		}
 
-		// Every category the source has, so each switch shows its count without reading again.
-		let categories: [MigrationCategory] = source.categories.sorted()
+		// Include every offered category, even if a switch is off, so changing a
+		// switch doesn't need a second inspection. Respect the iCloud limit here too.
+		let categories = offeredCategories(of: source).sorted()
 		inspecting = choice
 		problem = nil
 		let inspection: Effect<OnboardingImport.Action> = .run { send in

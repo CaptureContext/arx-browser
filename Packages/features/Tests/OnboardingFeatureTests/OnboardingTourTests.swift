@@ -27,6 +27,7 @@ internal struct OnboardingTourTests {
 			$0.practice.tabs.append(.sidebarWidth)
 			$0.practice.closed = []
 			$0.practice.selected = .sidebarWidth
+			$0.practice.switched = true
 		}
 		#expect(store.state.practice.canPeek)
 		await store.send(.ui(.practice(.peek, .incorrectClick))) {
@@ -39,57 +40,118 @@ internal struct OnboardingTourTests {
 		await store.send(.ui(.practice(.peek, .peek))) {
 			$0.practice.corrections = 0
 			$0.practice.peeking = true
-			$0.practice.completed = true
+			$0.practice.didPeek = true
 		}
-		#expect(store.state.canAdvanceWithReturn)
+		#expect(!store.state.canAdvanceWithReturn)
 		#expect(store.state.handlesEscape)
 		await store.send(.ui(.practice(.peek, .dismiss))) {
 			$0.practice.peeking = false
 		}
 		#expect(!store.state.handlesEscape)
-		#expect(store.state.canAdvanceWithReturn)
-	}
-
-	@Test
-	internal func openingASplitWaitsForAChangeOfFocus() async {
-		let store = tour(.splitView)
-		#expect(store.state.handlesEscape)
-		await store.send(.ui(.practice(.splitView, .split))) {
+		#expect(!store.state.canAdvanceWithReturn)
+		await store.send(.ui(.practice(.peek, .peek))) {
+			$0.practice.peeking = true
+		}
+		await store.send(.ui(.practice(.peek, .split))) {
 			$0.practice.peeking = false
 			$0.practice.pair = .init(left: .sidebarWidth, right: .peekSpec)
 			$0.practice.selected = .peekSpec
-		}
-		#expect(!store.state.canAdvanceWithReturn)
-		await store.send(.ui(.practice(.splitView, .select(.sidebarWidth)))) {
-			$0.practice.selected = .sidebarWidth
 			$0.practice.completed = true
 		}
 		#expect(store.state.canAdvanceWithReturn)
-		await store.send(.ui(.practice(.splitView, .close(.sidebarWidth)))) {
+		await store.send(.ui(.practice(.peek, .select(.sidebarWidth)))) {
+			$0.practice.selected = .sidebarWidth
+		}
+		await store.send(.ui(.practice(.peek, .close(.sidebarWidth)))) {
 			$0.practice.tabs = [.peekSpec, .pullRequests, .plan]
 			$0.practice.closed = [.sidebarWidth]
-			$0.practice.selected = .peekSpec
 			$0.practice.pair = nil
+			$0.practice.selected = .peekSpec
 		}
+		#expect(store.state.canAdvanceWithReturn)
 	}
 
 	@Test
-	internal func draggingATabOntoAnotherUsesTheSameSplitExercise() async {
-		let store = tour(.splitView)
-		await store.send(.ui(.practice(.splitView, .drop(.plan, onto: .plan))))
-		await store.send(.ui(.practice(.splitView, .drop(.plan, onto: .pullRequests)))) {
-			$0.practice.peeking = false
+	internal func draggingTabsCanMakeASplitButDoesNotSkipPeek() async {
+		let store = tour(.peek)
+		await store.send(.ui(.practice(.peek, .toggleSidebar))) {
+			$0.practice.sidebar = .hidden
+		}
+		await store.send(.ui(.practice(.peek, .toggleSidebar))) {
+			$0.practice.sidebar = .restored
+		}
+		await store.send(.ui(.practice(.peek, .drop(.plan, onto: .plan))))
+		await store.send(.ui(.practice(.peek, .drop(.plan, onto: .pullRequests)))) {
 			$0.practice.pair = .init(left: .pullRequests, right: .plan)
-			$0.practice.selected = .plan
 		}
 		#expect(!store.state.canAdvanceWithReturn)
-		await store.send(.ui(.practice(.splitView, .select(.pullRequests)))) {
+		await store.send(.ui(.practice(.peek, .separate))) {
+			$0.practice.pair = nil
 			$0.practice.selected = .pullRequests
+		}
+		await store.send(.ui(.practice(.peek, .select(.sidebarWidth)))) {
+			$0.practice.selected = .sidebarWidth
+			$0.practice.switched = true
+		}
+		await store.send(.ui(.practice(.peek, .peek))) {
+			$0.practice.peeking = true
+			$0.practice.didPeek = true
+		}
+		await store.send(.ui(.practice(.peek, .dismiss))) {
+			$0.practice.peeking = false
+		}
+		await store.send(.ui(.practice(.peek, .drop(.plan, onto: .pullRequests)))) {
+			$0.practice.selected = .plan
+			$0.practice.pair = .init(left: .pullRequests, right: .plan)
 			$0.practice.completed = true
 		}
 		#expect(store.state.canAdvanceWithReturn)
-		await store.send(.ui(.practice(.splitView, .separate))) {
-			$0.practice.pair = nil
+		await store.send(.ui(.practice(.peek, .restore))) {
+			$0.practice = .init(demo: .peek)
+		}
+		#expect(!store.state.canAdvanceWithReturn)
+	}
+
+	@Test
+	internal func aReorderPreservesIDsAndPinningMovesOnlyTheTracker() async {
+		let store = tour(.peek)
+		await store.send(.ui(.practice(.peek, .pinTab(true)))) {
+			$0.practice.pinned = true
+		}
+		await store.send(
+			.ui(.practice(
+				.peek,
+				.move(
+					[.pullRequests, .plan],
+					beside: .peekSpec,
+					after: false
+				)
+			))
+		) {
+			$0.practice.tabs = [.sidebarWidth, .pullRequests, .plan, .peekSpec]
+		}
+		await store.send(
+			.ui(.practice(
+				.peek,
+				.move(
+					[.plan, .plan],
+					beside: .peekSpec,
+					after: false
+				)
+			))
+		)
+		await store.send(
+			.ui(.practice(
+				.peek,
+				.move(
+					[.sidebarWidth],
+					beside: nil,
+					after: true
+				)
+			))
+		) {
+			$0.practice.tabs = [.pullRequests, .plan, .peekSpec, .sidebarWidth]
+			$0.practice.pinned = false
 		}
 	}
 
@@ -98,20 +160,22 @@ internal struct OnboardingTourTests {
 		let store = tour(.commandBar)
 		await store.send(.ui(.practice(.commandBar, .openCommand))) {
 			$0.practice.commandVisible = true
-			$0.practice.highlighted = .sidebarWidth
+			$0.practice.highlighted = .release
 		}
 		#expect(store.state.handlesReturn)
 		await store.send(.ui(.practice(.commandBar, .highlight(nil, keyboard: false)))) {
 			$0.practice.highlighted = nil
 		}
-		await store.send(.ui(.practice(.commandBar, .confirm)))
+		await store.send(.ui(.practice(.commandBar, .confirm))) {
+			$0.practice.invalidSelections = 1
+		}
 		#expect(!store.state.canAdvanceWithReturn)
 		#expect(store.state.handlesReturn)
-		await store.send(.ui(.practice(.commandBar, .highlight(.peekSpec, keyboard: true)))) {
-			$0.practice.highlighted = .peekSpec
+		await store.send(.ui(.practice(.commandBar, .highlight(.field, keyboard: true)))) {
+			$0.practice.highlighted = .field
 		}
 		await store.send(.ui(.practice(.commandBar, .confirm))) {
-			$0.practice.selected = .peekSpec
+			$0.practice.chosen = .field
 			$0.practice.commandVisible = false
 			$0.practice.completed = true
 		}
@@ -120,7 +184,7 @@ internal struct OnboardingTourTests {
 		#expect(!store.state.handlesReturn)
 		await store.send(.ui(.practice(.commandBar, .openCommand))) {
 			$0.practice.commandVisible = true
-			$0.practice.highlighted = .sidebarWidth
+			$0.practice.highlighted = .release
 		}
 		#expect(!store.state.canAdvanceWithReturn)
 		await store.send(.ui(.practice(.commandBar, .dismiss))) {
@@ -140,7 +204,9 @@ internal struct OnboardingTourTests {
 		await store.send(.ui(.practice(.littleArx, .highlightProfile(nil, keyboard: false)))) {
 			$0.practice.profile = nil
 		}
-		await store.send(.ui(.practice(.littleArx, .confirm)))
+		await store.send(.ui(.practice(.littleArx, .confirm))) {
+			$0.practice.invalidSelections = 1
+		}
 		#expect(store.state.handlesReturn)
 		await store.send(.ui(.practice(.littleArx, .highlightProfile(.work, keyboard: true)))) {
 			$0.practice.profile = .work
@@ -179,34 +245,54 @@ internal struct OnboardingTourTests {
 	}
 
 	@Test
-	internal func lateEventsCannotCompleteTheNextLessonOrAPlayingDemo() async {
-		let store = tour(.commandBar)
-		await store.send(.ui(.practice(.splitView, .split)))
-		await store.send(.ui(.practice(.commandBar, .toggleDemo))) {
-			$0.practice.watching = true
+	internal func commandRecallsTheUnpinnedWindowAndClosingResetsTheInvitation() async {
+		let store = tour(.littleArx)
+		await store.send(.ui(.practice(.littleArx, .openWindow(.work)))) {
+			$0.practice.window = .work
+			$0.practice.profile = .work
 		}
-		await store.send(.ui(.practice(.commandBar, .openCommand)))
-		#expect(store.state.handlesEscape)
+		await store.send(.ui(.practice(.littleArx, .togglePin))) {
+			$0.practice.pinned = false
+		}
+		await store.send(.ui(.practice(.littleArx, .focusMessage))) {
+			$0.practice.messageFocused = true
+		}
+		await store.send(.ui(.practice(.littleArx, .bringForward))) {
+			$0.practice.messageFocused = false
+			$0.practice.recalled = true
+		}
+		#expect(!store.state.practice.pinned)
+		await store.send(.ui(.practice(.littleArx, .closeWindow))) {
+			$0.practice = .init(demo: .littleArx)
+		}
 		#expect(!store.state.canAdvanceWithReturn)
-		await store.send(.ui(.practice(.commandBar, .dismiss))) {
-			$0.practice.watching = false
-		}
 	}
 
 	@Test
-	internal func pagingInitializesEachSampleAndLeavesChatsSkippableByReturn() {
+	internal func lateEventsCannotCompleteTheNextLesson() async {
+		let store = tour(.commandBar)
+		await store.send(.ui(.practice(.peek, .split)))
+		await store.send(.ui(.practice(.littleArx, .openWindow(.personal))))
+		#expect(!store.state.handlesEscape)
+		#expect(!store.state.canAdvanceWithReturn)
+	}
+
+	@Test
+	internal func essentialsMovesThroughThreeInteractiveLessons() {
 		var state: OnboardingTour.State = .init()
+		#expect(state.pages == [.commandBar, .peek, .littleArx])
+		#expect(!state.canAdvanceWithReturn)
 		state.practice.completed = true
 		let advanced: Bool = state.showNext()
 		#expect(advanced)
-		#expect(state.practice == TourPractice(demo: .splitView))
+		#expect(state.practice == TourPractice(demo: .peek))
 		#expect(!state.canAdvanceWithReturn)
 		state.showLast()
 		#expect(state.practice == TourPractice(demo: .littleArx))
 		let returned: Bool = state.showPrevious()
 		#expect(returned)
-		#expect(state.page == .chats)
-		#expect(state.canAdvanceWithReturn)
+		#expect(state.page == .peek)
+		#expect(!state.canAdvanceWithReturn)
 		#expect(!OnboardingTour.State(pages: []).canAdvanceWithReturn)
 	}
 

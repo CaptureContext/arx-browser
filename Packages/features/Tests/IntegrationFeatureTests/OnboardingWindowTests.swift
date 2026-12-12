@@ -1,4 +1,5 @@
 import AppKit
+import AppUI
 import BrowserCore
 import Foundation
 import MigrationAssistant
@@ -60,6 +61,13 @@ internal struct OnboardingWindowTests {
 			organization: { store.main.sidebar.organization }
 		)
 
+		#expect(page.step == .appearance)
+		#expect(try view.handleKey(key(124)))
+		#expect(store.settings.general.appTheme == .light)
+		#expect(try view.handleKey(key(51)))
+		#expect(page.step == .appearance)
+		#expect(try view.handleKey(key(36)))
+		#expect(page.step == .search)
 		#expect(view.selectedEngine == .google)
 		#expect(try view.handleKey(key(126)))
 		#expect(view.selectedEngine == SearchEngine.allCases.last)
@@ -69,16 +77,10 @@ internal struct OnboardingWindowTests {
 		#expect(store.main.sidebar.organization.profiles[1].searchEngine == .duckDuckGo)
 		#expect(store.main.sidebar.organization.profiles[0].searchEngine == nil)
 
-		#expect(try view.handleKey(key(36)))
+		#expect(try view.handleKey(key(51)))
 		#expect(page.step == .appearance)
-		#expect(try view.handleKey(key(124)))
-		#expect(store.settings.general.appTheme == .light)
-		#expect(try view.handleKey(key(51)))
-		#expect(page.step == .search)
-		#expect(try view.handleKey(key(51)))
-		#expect(page.step == .search)
 		#expect(try view.handleKey(key(36, modifiers: .command)))
-		#expect(page.step == .appearance)
+		#expect(page.step == .search)
 	}
 
 	@Test
@@ -282,8 +284,8 @@ internal struct OnboardingWindowSnapshots {
 			for (dark, wide) in [(false, false), (true, false), (false, true), (true, true)] {
 				let size: CGSize = wide ? .init(width: 1200, height: 800) : .init(width: 760, height: 540)
 				var initial = OnboardingFeature.State(offersICloud: true)
-				if step == .connectAgent {
-					initial.steps = OnboardingFlow.steps(includesConnectAgent: true)
+				if step == .connectAgent || step == .outsideAgents {
+					initial.steps = [step]
 				}
 				initial.index = try #require(initial.steps.firstIndex(of: step))
 				initial.page = OnboardingFeature.State(mode: .step(step)).page
@@ -325,15 +327,9 @@ internal struct OnboardingWindowSnapshots {
 				}
 				let workspace = OnboardingWindowTests.fixture
 				let view = OnboardingView(store: store, settings: settings) { workspace }
-					.frame(width: size.width, height: size.height)
-				let host = NSHostingView(rootView: view)
-				let window = NSWindow(
-					contentRect: .init(origin: .init(x: -10_000, y: -10_000), size: size),
-					styleMask: [.borderless],
-					backing: .buffered,
-					defer: false
-				)
-				window.isReleasedWhenClosed = false
+				let host = OnboardingWindow.hostingView(for: view)
+				let window = OnboardingWindow(size: size)
+				window.setFrameOrigin(.init(x: -10_000, y: -10_000))
 				window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
 				window.contentView = host
 				defer { window.close() }

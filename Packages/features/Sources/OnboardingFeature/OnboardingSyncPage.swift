@@ -51,7 +51,7 @@ internal struct OnboardingSyncPage: View {
 	}
 
 	private func choices(_ selection: OnboardingICloud.Selection) -> some View {
-		VStack(spacing: 24) {
+		VStack(spacing: 27) {
 			OnboardingPageHeader(
 				title: String.localized(.appUI.onboarding.iCloud.choicesTitle),
 				message: String.localized(.appUI.onboarding.iCloud.choicesDetail)
@@ -75,16 +75,15 @@ internal struct OnboardingSyncPage: View {
 							.frame(maxWidth: .infinity, alignment: .leading)
 					}
 					.toggleStyle(.switch)
-					.frame(minHeight: 50)
+					.frame(minHeight: 54)
 					.help(category.onboardingDetail)
 					.accessibilityHint(category.onboardingDetail)
 				}
 			}
-			.padding(.horizontal, 18)
+			.padding(.horizontal, 21)
 			.padding(.vertical, 4)
-			.frame(maxWidth: 390)
-			.background(.thinMaterial, in: .rect(cornerRadius: 21))
-			.overlay { RoundedRectangle(cornerRadius: 21).strokeBorder(.primary.opacity(0.08)) }
+			.frame(maxWidth: 370)
+			.onboardingPane(21)
 
 			if selection.enabled.isEmpty {
 				Text(localized: .appUI.onboarding.iCloud.notNowNote)
@@ -96,13 +95,13 @@ internal struct OnboardingSyncPage: View {
 		}
 		.multilineTextAlignment(.center)
 		.padding(.horizontal, 36)
-		.padding(.top, 54)
+		.padding(.top, 58)
 		.frame(maxWidth: .infinity, maxHeight: .infinity)
 	}
 }
 
 extension SyncCategory {
-	fileprivate var onboardingTitle: String {
+	public var onboardingTitle: String {
 		switch self {
 		case .organization: String.localized(.appUI.settings.iCloudSync.organization)
 		case .preferences: String.localized(.appUI.settings.iCloudSync.preferences)

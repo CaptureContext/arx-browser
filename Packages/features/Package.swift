@@ -54,6 +54,8 @@ let package = Package(
 				.core("BrowserCore"),
 				.engine("ChromiumEngine"),
 				.engine("ElementPicker"),
+				.services("AgentClient"),
+				.services("AgentToolsClient"),
 				.services("AppUpdaterClient"),
 				.services("ChromiumBrowserEngine"),
 				.services("DefaultBrowserClient"),

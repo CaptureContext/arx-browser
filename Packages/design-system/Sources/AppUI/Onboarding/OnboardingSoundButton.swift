@@ -9,18 +9,18 @@ public struct OnboardingSoundButton: View {
 	}
 
 	public var body: some View {
-		Button { OnboardingSounds.shared.toggle() } label: {
+		Button(action: OnboardingSounds.shared.toggle) {
 			Image(systemName: enabled ? "speaker.wave.2" : "speaker.slash")
-				.font(.system(size: 13, weight: .medium))
-				.foregroundStyle(.primary.opacity(hovered ? 0.94 : 0.68))
+				.font(.system(size: 12.5, weight: .medium))
+				.foregroundStyle(.primary.opacity(hovered ? 0.9 : 0.62))
 				.frame(width: 36, height: 36)
-				.background(.primary.opacity(hovered ? 0.085 : 0), in: .rect(cornerRadius: 12))
+				.background(.primary.opacity(hovered ? 0.105 : 0.001), in: .rect(cornerRadius: 12))
 				.contentShape(.rect)
 		}
 		.buttonStyle(.plain)
+		.onHover { hovered = $0 }
 		.accessibilityLabel(Text(verbatim: title))
 		.help(title)
-		.onHover { hovered = $0 }
 	}
 
 	private var enabled: Bool { OnboardingSounds.shared.enabled }

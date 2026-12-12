@@ -1,6 +1,12 @@
 import AppKit
 import SwiftUI
 
+extension EnvironmentValues {
+	/// The isolated onboarding session uses sample data and keeps external actions in the guide.
+	@Entry
+	public var isOnboardingCheck: Bool = false
+}
+
 /// The shared heading and content for a lesson or setup page.
 public struct OnboardingPageLayout<Content: View>: View {
 	public let title: String
@@ -87,6 +93,9 @@ public struct OnboardingScrollingPageLayout<Pinned: View, Content: View>: View {
 
 /// The import picker can acknowledge a completed sync in place of the wordmark.
 public struct OnboardingTopBar: View {
+	@Environment(\.isOnboardingCheck)
+	private var isOnboardingCheck
+
 	private let welcome: Bool
 	private let status: String?
 
@@ -113,13 +122,26 @@ public struct OnboardingTopBar: View {
 						.font(.arxWordmark(size: 19, weight: ArxWordmark.weights.upperBound))
 						.offset(y: -2)
 				}
-				.foregroundStyle(.primary.opacity(0.72))
+				.foregroundStyle(.primary.opacity(0.74))
 				.accessibilityHidden(true)
 			}
 		}
 		.frame(maxWidth: .infinity)
-		.frame(height: 54)
+		.frame(height: 58)
 		.allowsHitTesting(false)
+		.overlay(alignment: .topLeading) {
+			if isOnboardingCheck {
+				Label(String.localized(.appUI.onboarding.check.session), systemImage: "memorychip")
+					.font(.caption.weight(.medium))
+					.foregroundStyle(.secondary)
+					.padding(.horizontal, 8)
+					.frame(height: 22)
+					.background(.quaternary.opacity(0.6), in: .capsule)
+					.padding(.leading, 86)
+					.padding(.top, 6)
+					.help(String.localized(.appUI.onboarding.check.subtitle))
+			}
+		}
 		.overlay(alignment: .topTrailing) {
 			OnboardingSoundButton().padding(5)
 		}
@@ -149,16 +171,17 @@ public struct OnboardingPageHeader: View {
 	}
 
 	public var body: some View {
-		VStack(spacing: 8) {
+		VStack(spacing: 10) {
 			Text(title)
-				.font(.system(size: 30, weight: .bold))
-				.tracking(-0.75)
+				.font(.system(size: 31, weight: .semibold))
+				.tracking(-0.8)
 				.multilineTextAlignment(.center)
 				.accessibilityAddTraits(.isHeader)
 
 			Text(message)
-				.font(.system(size: 15, weight: .medium))
-				.foregroundStyle(.secondary)
+				.font(.system(size: 15))
+				.foregroundStyle(.primary.opacity(0.68))
+				.lineSpacing(3)
 				.multilineTextAlignment(.center)
 				.fixedSize(horizontal: false, vertical: true)
 		}
@@ -167,7 +190,7 @@ public struct OnboardingPageHeader: View {
 
 internal enum OnboardingPageMetrics {
 	/// Leave room for the wordmark.
-	internal static let top: CGFloat = 54
+	internal static let top: CGFloat = 58
 	internal static let horizontal: CGFloat = 40
 
 	/// The empty space at the bottom of a scrolling page's header, where its soft edge eases out.
@@ -219,6 +242,7 @@ public struct OnboardingFooter: View {
 	public let isPrimaryEnabled: Bool
 	public var acceptsReturn: Bool
 	public var showsSkipOnLeadingEdge: Bool
+	public var reservesBrowserName: Bool
 
 	@SwiftUI.State
 	private var actionWidth: CGFloat = 0
@@ -250,6 +274,7 @@ public struct OnboardingFooter: View {
 		self.isPrimaryEnabled = isPrimaryEnabled
 		self.acceptsReturn = acceptsReturn
 		self.showsSkipOnLeadingEdge = showsSkipOnLeadingEdge
+		self.reservesBrowserName = false
 	}
 
 	public var body: some View {
@@ -263,7 +288,7 @@ public struct OnboardingFooter: View {
 
 			Spacer(minLength: 12)
 
-			HStack(spacing: ArxModalMetrics.buttonSpacing) {
+			HStack(spacing: 10) {
 				if let skip, !showsSkipOnLeadingEdge {
 					OnboardingSecondaryButton(skipTitle, action: skip)
 				}
@@ -272,6 +297,7 @@ public struct OnboardingFooter: View {
 					OnboardingPrimaryButton(
 						primaryTitle,
 						acceptsReturn: acceptsReturn,
+						reservesBrowserName: reservesBrowserName,
 						action: primary
 					)
 					.disabled(!isPrimaryEnabled)
@@ -297,9 +323,10 @@ public struct OnboardingFooter: View {
 
 		// Back leaves once going back no longer makes sense, as after an import.
 		.animation(.smooth(duration: 0.3), value: back == nil)
+		.arxControlState(.init(isFocused: false))
 		.disabled(!isEnabled)
 		.padding(.horizontal, 28)
-		.padding(.vertical, 22)
+		.frame(minHeight: 85)
 	}
 }
 
@@ -307,21 +334,36 @@ public struct OnboardingFooter: View {
 public struct OnboardingPrimaryButton: View {
 	private let title: String
 	private let acceptsReturn: Bool
+	private let reservesBrowserName: Bool
 	private let action: () -> Void
 
 	public init(
 		_ title: String,
 		acceptsReturn: Bool = false,
+		reservesBrowserName: Bool = false,
 		action: @escaping () -> Void
 	) {
 		self.title = title
+		self.reservesBrowserName = reservesBrowserName
 		self.acceptsReturn = acceptsReturn
 		self.action = action
 	}
 
 	public var body: some View {
 		Button(action: action) {
-			ArxButtonLabel(title, keyHint: acceptsReturn ? .return : .init("⌘ ↩"))
+			HStack(spacing: 13) {
+				Text(title)
+					.font(.system(size: 14, weight: .semibold))
+					.frame(minWidth: reservesBrowserName ? 140 : nil, alignment: .leading)
+					.contentTransition(.identity)
+				Text(verbatim: acceptsReturn ? "↩" : "⌘ ↩")
+					.font(.system(size: 12, weight: .medium))
+					.fixedSize()
+					.padding(.horizontal, 5)
+					.padding(.vertical, 2)
+					.background(.white.opacity(0.17), in: .rect(cornerRadius: 5))
+					.accessibilityHidden(true)
+			}
 		}
 		.buttonStyle(.arx(.primary, size: OnboardingButtonMetrics.size))
 		.focusEffectDisabled()
@@ -411,7 +453,10 @@ private struct OnboardingFooterEdgeTracking: ViewModifier {
 			} action: { _, hidden in
 				hiddenBelow = hidden
 			}
-			.preference(key: OnboardingFooterEdgeKey.self, value: ArxScrollEdgeFade.opacity(scrolledBy: hiddenBelow))
+			.preference(
+				key: OnboardingFooterEdgeKey.self,
+				value: ArxScrollEdgeFade.opacity(scrolledBy: hiddenBelow)
+			)
 	}
 }
 
@@ -428,7 +473,11 @@ public struct OnboardingFooterEdge: View {
 	}
 
 	public var body: some View {
-		ArxProgressiveEdge(background: Color(nsColor: .windowBackgroundColor), edge: .bottom, ramp: 14)
+		ArxProgressiveEdge(
+			background: Color(nsColor: .windowBackgroundColor),
+			edge: .bottom,
+			ramp: 14
+		)
 			.frame(height: Self.height)
 			.opacity(reveal)
 	}

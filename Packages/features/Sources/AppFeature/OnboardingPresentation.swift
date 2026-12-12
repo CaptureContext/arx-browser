@@ -150,9 +150,13 @@ internal struct OnboardingPresentation {
 internal enum OnboardingLaunchPolicy {
 	internal static func presentsAutomatically(
 		environment: [String: String],
-		isHeadless: Bool
+		isHeadless: Bool,
+		arguments: [String] = CommandLine.arguments
 	) -> Bool {
-		guard !isHeadless else { return false }
+		// The provisional workspace, early window and initial presentation must agree for
+		// this one launch. A manual guide request and later launches remain unaffected.
+		guard !isHeadless, OnboardingCheckLaunch(arguments: arguments) != .afterCheck
+		else { return false }
 
 		let automationKeys: [String] = [
 			"ARX_ENGINE_PROFILE",

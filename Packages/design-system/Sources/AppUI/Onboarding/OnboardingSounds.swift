@@ -1,38 +1,38 @@
+import AVFAudio
 import AppKit
-import AudioToolbox
 import Observation
-import SwiftUI
 
-/// A session-local switch for onboarding. The real window opts in, so mounting a page
-/// in a preview or a design snapshot never starts audio.
+/// One sound switch per app session. Only a presented guide opts in. A preview
+/// or an offscreen snapshot cannot start playback by mounting a page.
 @MainActor
 @Observable
 public final class OnboardingSounds {
-	public enum Cue {
+	public enum Cue: String, CaseIterable, Sendable {
 		case arrival
-		case tick
-		case pop
-		case skip
-		case toggle
-		case valid
-		case invalid
-		case ready
+		case land
+		case transfer
+		case lift
 		case learned
 		case issue
-		case transfer
 		case turn
+		case ready
+		case tick
+		case pop
+		case toggle
+		case skip
+		case valid
+		case invalid
 
-		fileprivate var effect: String {
-			switch self {
-			case .arrival, .ready: "Blow"
-			case .tick, .toggle, .valid, .learned: "Tink"
-			case .pop, .skip, .issue, .transfer, .turn: "Pop"
-			case .invalid: "Funk"
-			}
+		internal var resourceURL: URL? {
+			Bundle.module.url(forResource: rawValue, withExtension: "wav")
 		}
 	}
 
 	public static let shared: OnboardingSounds = .init()
+
+	private let output: Playback = .init()
+
+	public private(set) var enabled: Bool = true
 
 	@ObservationIgnored
 	private weak var host: NSWindow?
@@ -40,27 +40,35 @@ public final class OnboardingSounds {
 	@ObservationIgnored
 	private var pagesAreQuiet: () -> Bool = { false }
 
-	@ObservationIgnored
-	private var sounds: [String: SystemSoundID] = [:]
-
-	@ObservationIgnored
-	private var lastPlayed: ContinuousClock.Instant?
-
-	public private(set) var enabled: Bool = true
-
 	private init() {}
 
 	internal func attach(
 		to window: NSWindow,
 		pagesAreQuiet: @escaping () -> Bool
 	) {
-		self.host = window
+		if host !== window { output.stop() }
+		host = window
 		self.pagesAreQuiet = pagesAreQuiet
+	}
+
+	internal func detach(from window: NSWindow) {
+		guard host === window else { return }
+		host = nil
+		pagesAreQuiet = { false }
+		output.stop()
 	}
 
 	public func toggle() {
 		enabled.toggle()
-		if enabled { play(.toggle) }
+		if enabled {
+			play(.toggle)
+		} else {
+			output.stop()
+		}
+	}
+
+	public func endIntro() {
+		if enabled { output.endIntro() }
 	}
 
 	public func play(_ cue: Cue) {
@@ -73,29 +81,80 @@ public final class OnboardingSounds {
 			pagesAreQuiet()
 		else { return }
 
-		// A control and the resulting page change can land in the same event.
-		let now: ContinuousClock.Instant = .now
-		if let lastPlayed, lastPlayed.duration(to: now) < .milliseconds(50) { return }
-		guard let sound = soundID(named: cue.effect) else { return }
+		output.play(cue)
+	}
+}
 
-		lastPlayed = now
-		AudioServicesPlaySystemSoundWithCompletion(sound, nil)
+extension OnboardingSounds {
+	/// A fling can pass several browser icons per frame. Discard excess
+	/// ticks while other feedback stays responsive.
+	internal struct TickGate {
+		private var earliest: DispatchTime?
+
+		internal init() {}
+
+		internal mutating func accepts(
+			_ cue: Cue,
+			at now: DispatchTime
+		) -> Bool {
+			guard cue == .tick else { return true }
+			if let earliest, now < earliest { return false }
+
+			earliest = now + .milliseconds(60)
+			return true
+		}
 	}
 
-	/// Audio Services plays these as interface sounds, respecting the Mac's mute,
-	/// sound-effects device, alert volume and interface sound preference.
-	private func soundID(named name: String) -> SystemSoundID? {
-		if let sound = sounds[name] { return sound }
+	/// All player access, including decoding, runs on this single serial queue.
+	/// Relative levels are baked into the samples. Leave system volume alone.
+	private final class Playback: @unchecked Sendable {
+		private let queue: DispatchQueue = .init(label: "arx.onboarding.cues", qos: .userInitiated)
+		private var voices: [Cue: AVAudioPlayer] = [:]
+		private var ticks: TickGate = .init()
 
-		guard let library = FileManager.default.urls(for: .libraryDirectory, in: .systemDomainMask).first
-		else { return nil }
+		internal func play(_ cue: Cue) {
+			let requested: DispatchTime = .now()
+			let deadline: DispatchTime = requested + .milliseconds(cue == .tick ? 80 : 260)
+			queue.async { [self] in
+				guard ticks.accepts(cue, at: requested) else { return }
+				if voices[cue] == nil, let url = cue.resourceURL {
+					voices[cue] = try? AVAudioPlayer(contentsOf: url)
+				}
+				guard let player = voices[cue], DispatchTime.now() <= deadline else { return }
+				if player.isPlaying && cue != .arrival { return }
 
-		let url: URL = library.appending(path: "Sounds/\(name).aiff")
-		var sound: SystemSoundID = 0
-		guard AudioServicesCreateSystemSoundID(url as CFURL, &sound) == noErr
-		else { return nil }
+				if cue == .arrival {
+					player.stop()
+					player.volume = 1
+				}
+				player.currentTime = 0
+				player.play()
+			}
+		}
 
-		sounds[name] = sound
-		return sound
+		internal func endIntro() {
+			queue.async { [self] in
+				guard let player = voices[.arrival], player.isPlaying else { return }
+				player.setVolume(0, fadeDuration: 0.22)
+				let fading = ObjectIdentifier(player)
+				queue.asyncAfter(deadline: .now() + .milliseconds(240)) { [self] in
+					guard
+						let current = voices[.arrival],
+						ObjectIdentifier(current) == fading,
+						current.volume < 0.02
+					else { return }
+
+					current.stop()
+				}
+			}
+		}
+
+		internal func stop() {
+			queue.async { [self] in
+				for player in voices.values { player.stop() }
+				voices.removeAll()
+				ticks = .init()
+			}
+		}
 	}
 }

@@ -14,6 +14,8 @@ Cancel during review cancels the inspection effect. Cancel during an import asks
 
 Delegates: `finished(MigrationReport)` when the user closes the results and `dismissed` otherwise. The feature never writes the organization itself.
 
+During [Onboarding Check](../../../../DEVELOPMENT.md#onboarding-check), Configure uses the same profile mapping, preview and retry flow with sample sources. `isOnboardingCheck` hides the import and credential file pickers and prevents extension links from opening the store. The check’s migration client also rejects file registration.
+
 The view is drawn as an Arx modal (DEV-791): `ArxModalScaffold` with an `ArxHeaderBar` (the title over the source's name, Choose a File… as a raised capsule while selecting, and Close last), `SettingsSection` cards with `ArxDropdown`s for the source and each profile's mapping, a name field for a new profile, `SettingsToggle` rows for the kinds of data and count rows for the review and results, and `ArxModalButton`s pinned in the footer. Onboarding shows it under the window's traffic lights.
 
 The review lists the source's spaces with an `AppearanceSwatch` of their colors when any of them brings colors (DEV-897).

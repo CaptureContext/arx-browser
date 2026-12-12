@@ -1953,29 +1953,18 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 
 	private func renderOnboardingWindow() {
 		if let onboarding = store.scope(state: \.onboarding, action: \.onboarding), onboardingWindow == nil {
-			let window = OnboardingWindow(
-				contentRect: .init(origin: .zero, size: OnboardingView.size),
-				styleMask: [.titled, .closable, .fullSizeContentView],
-				backing: .buffered,
-				defer: false
-			)
+			let window = OnboardingWindow(size: OnboardingView.size)
 			onboardingWindow = window
-			window.identifier = .init("onboarding")
-			window.title = String.localized(.appUI.onboarding.title)
-			window.titleVisibility = .hidden
-			window.titlebarAppearsTransparent = true
-			window.isMovableByWindowBackground = true
 			window.delegate = self
-			window.isReleasedWhenClosed = false
 			window.center()
 			window.present(introducing: onboarding.mode == .flow && onboarding.step == .welcome) { [weak self] in
 				self?.store.state.soundFeedbackPageActivity.isQuiet == true
 			} content: { [store] in
-				NSHostingView(rootView: OnboardingView(
+				OnboardingView(
 					store: onboarding,
 					settings: store.scope(state: \.settings, action: \.settings),
 					organization: { [store] in store.main.sidebar.organization }
-				))
+				)
 			}
 		}
 

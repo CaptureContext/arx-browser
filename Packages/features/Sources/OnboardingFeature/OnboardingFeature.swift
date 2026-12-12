@@ -13,207 +13,7 @@ import _ComposableArchitecture
 /// where the flow ended.
 @Reducer
 public struct OnboardingFeature {
-	@ObservableState
-	public struct State: Equatable {
-		/// Whether the window shows the whole flow or one step opened from Settings.
-		public var mode: Mode
-
-		/// The pages this window steps through, in order.
-		public var steps: [OnboardingStep]
-
-		/// The index of the visible page in `steps`.
-		public var index: Int
-
-		/// The visible page's own state.
-		public var page: Page
-
-		/// Which way the last page change went, so the view slides the right way.
-		public var direction: Direction
-
-		/// Finished steps, supplied by the parent from persisted preferences.
-		public var completedSteps: [OnboardingStep]
-
-		/// Where the import page imports into, supplied by the parent.
-		public var destination: MigrationDestination?
-
-		/// Existing spaces the import page can import into, supplied by the parent.
-		public var spaceOptions: [MigrationAssistantFeature.SpaceOption]
-
-		/// What "Clear Arx data first" would remove, supplied by a parent that can clear
-		/// (DEV-833). Nil on a fresh Arx.
-		public var existingData: MigrationAssistantFeature.ExistingData?
-
-		/// A space an import created, which the hand-off selects in the main window.
-		public var importedSpaceID: Space.ID?
-
-		/// How the "Sync with iCloud" step ended (DEV-1215), once it has. The parent sets
-		/// `adopted` when its background wait adopts iCloud's workspace later.
-		public var iCloudResolution: OnboardingICloud.Resolution?
-
-		/// Preferences alone can sync without looking for profiles or spaces.
-		internal var didCheckForWorkspace: Bool = false
-
-		/// The import page has been shown in this window, so something may have been imported,
-		/// passwords and sign-ins included, which the workspace doesn't show (DEV-1215).
-		public var importWasShown: Bool
-
-		/// Opens at the first unfinished step of `mode`.
-		///
-		/// - Parameters:
-		///   - offersICloud: The flow includes "Sync with iCloud" (DEV-1215). The parent sets it
-		///     while the first launch's Default profile is held back for that step.
-		///   - iCloudResolution: How that step ended before a relaunch, when it adopted iCloud's
-		///     workspace.
-		public init(
-			mode: Mode = .flow,
-			completedSteps: [OnboardingStep] = [],
-			destination: MigrationDestination? = nil,
-			spaceOptions: [MigrationAssistantFeature.SpaceOption] = [],
-			existingData: MigrationAssistantFeature.ExistingData? = nil,
-			offersICloud: Bool = false,
-			iCloudResolution: OnboardingICloud.Resolution? = nil
-		) {
-			let steps: [OnboardingStep] = mode.steps(offersICloud: offersICloud)
-			let step: OnboardingStep = OnboardingFlow.resumeStep(
-				in: steps,
-				completed: completedSteps
-			) ?? .welcome
-
-			self.init(
-				mode: mode,
-				steps: steps,
-				index: steps.firstIndex(of: step) ?? 0,
-				page: OnboardingFlow.page(
-					for: step,
-					destination: destination,
-					spaceOptions: spaceOptions,
-					existingData: existingData,
-					iCloudResolution: iCloudResolution
-				),
-				direction: .forward,
-				completedSteps: completedSteps,
-				destination: destination,
-				spaceOptions: spaceOptions,
-				importedSpaceID: nil,
-				existingData: existingData
-			)
-			self.iCloudResolution = iCloudResolution
-		}
-
-		public init(
-			mode: Mode,
-			steps: [OnboardingStep],
-			index: Int,
-			page: Page,
-			direction: Direction,
-			completedSteps: [OnboardingStep],
-			destination: MigrationDestination?,
-			spaceOptions: [MigrationAssistantFeature.SpaceOption],
-			importedSpaceID: Space.ID?,
-			existingData: MigrationAssistantFeature.ExistingData? = nil
-		) {
-			self.mode = mode
-			self.steps = steps
-			self.index = index
-			self.page = page
-			self.direction = direction
-			self.completedSteps = completedSteps
-			self.destination = destination
-			self.spaceOptions = spaceOptions
-			self.importedSpaceID = importedSpaceID
-			self.existingData = existingData
-			self.iCloudResolution = nil
-			self.importWasShown = page.migration != nil
-		}
-
-		/// iCloud's workspace replaced the first launch's (DEV-1215).
-		public var workspaceCameFromICloud: Bool {
-			iCloudResolution?.adoptedWorkspace == true
-		}
-
-		/// Takes the host's current destination, spaces and data, for this flow, its import
-		/// page and the open assistant (DEV-833).
-		public mutating func updateMigrationTargets(
-			destination: MigrationDestination?,
-			spaceOptions: [MigrationAssistantFeature.SpaceOption],
-			existingData: MigrationAssistantFeature.ExistingData?
-		) {
-			self.destination = destination
-			self.spaceOptions = spaceOptions
-			self.existingData = existingData
-			guard case var .migration(migration) = page else { return }
-
-			migration.updateMigrationTargets(
-				destination: destination,
-				spaceOptions: spaceOptions,
-				existingData: existingData
-			)
-			page = .migration(migration)
-		}
-
-		/// The visible step.
-		public var step: OnboardingStep {
-			steps.indices.contains(index) ? steps[index] : .welcome
-		}
-
-		/// Back is offered after the first page of the full flow, and between tour pages, but
-		/// not once an import has completed: what it brought stays, so there's nothing to redo.
-		public var canGoBack: Bool {
-			if page.tour?.isOnFirstPage == false || page.iCloud?.phase == .choosing { return true }
-			if page.migration?.isCompleted == true { return false }
-
-			guard
-				mode == .flow,
-				index > 0,
-				canClose
-			else { return false }
-			if case .syncing = page.iCloud?.phase { return false }
-			if case .failed = page.iCloud?.phase { return false }
-			if case .finished(.adopted) = page.iCloud?.phase { return false }
-
-			// A committed import or sync cannot be undone by revisiting its page.
-			let previous: OnboardingStep = steps[index - 1]
-			if previous == .iCloud, iCloudResolution?.finishesStep == true { return false }
-			return previous != .migration || !completedSteps.contains(.migration)
-		}
-
-		/// Page dots are shown when there's more than one page; each tour page has its own.
-		public var showsProgress: Bool {
-			progress != nil
-		}
-
-		/// One dot per page, counting each tour page, and the visible one.
-		public var progress: Progress? {
-			let counts: [Int] = steps.map { step in
-				step == .tour ? OnboardingTour.Page.allCases.count : 1
-			}
-			let count: Int = counts.reduce(0, +)
-			guard count > 1 else { return nil }
-
-			let current: Int = counts.prefix(index).reduce(0, +) + (page.tour?.index ?? 0)
-			return .init(count: count, current: current)
-		}
-
-		/// The footer is hidden while the import assistant shows its own controls.
-		public var showsFooter: Bool {
-			page.migration?.migration == nil
-		}
-
-		/// Closing and leaving the page are refused while an import may be committing,
-		/// macOS's default-browser confirmation may be showing, or the outside-agents page
-		/// is installing the command or writing an agent app's configuration.
-		public var canClose: Bool {
-			guard page.defaultBrowser?.isRequesting != true
-			else { return false }
-
-			if let outsideAgents = page.outsideAgents {
-				guard outsideAgents.toolActivity == nil, outsideAgents.adding == nil
-				else { return false }
-			}
-
-			return page.migration?.canClose ?? true
-		}
-	}
+	public init() {}
 
 	public enum Mode: Equatable, Sendable {
 		/// Every page of ``OnboardingFlow/steps``, ending in the hand-off to the main window.
@@ -269,6 +69,218 @@ public struct OnboardingFeature {
 		case appearance
 		case member
 		case ready
+	}
+
+	@ObservableState
+	public struct State: Equatable {
+		/// Whether the window shows the whole flow or one step opened from Settings.
+		public var mode: Mode
+
+		/// The pages this window steps through, in order.
+		public var steps: [OnboardingStep]
+
+		/// The index of the visible page in `steps`.
+		public var index: Int
+
+		/// The visible page's own state.
+		public var page: Page
+
+		/// Which way the last page change went, so the view slides the right way.
+		public var direction: Direction
+
+		/// Finished steps, supplied by the parent from persisted preferences.
+		public var completedSteps: [OnboardingStep]
+
+		/// Where the import page imports into, supplied by the parent.
+		public var destination: MigrationDestination?
+
+		/// Existing spaces the import page can import into, supplied by the parent.
+		public var spaceOptions: [MigrationAssistantFeature.SpaceOption]
+
+		/// What "Clear Arx data first" would remove, supplied by a parent that can clear
+		/// (DEV-833). Nil on a fresh Arx.
+		public var existingData: MigrationAssistantFeature.ExistingData?
+
+		/// A space an import created, which the hand-off selects in the main window.
+		public var importedSpaceID: Space.ID?
+
+		/// How the "Sync with iCloud" step ended (DEV-1215), once it has. The parent sets
+		/// `adopted` when its background wait adopts iCloud's workspace later.
+		public var iCloudResolution: OnboardingICloud.Resolution?
+
+		/// Preferences alone can sync without looking for profiles or spaces.
+		internal var didCheckForWorkspace: Bool = false
+		internal var receipt: OnboardingReceipt?
+
+		/// The import page has been shown in this window, so something may have been imported,
+		/// passwords and sign-ins included, which the workspace doesn't show (DEV-1215).
+		public var importWasShown: Bool
+
+		/// Opens at the first unfinished step of `mode`.
+		///
+		/// - Parameters:
+		///   - offersICloud: The flow includes "Sync with iCloud" (DEV-1215). The parent sets it
+		///     while the first launch's Default profile is held back for that step.
+		///   - iCloudResolution: How that step ended before a relaunch, when it adopted iCloud's
+		///     workspace.
+		public init(
+			mode: Mode = .flow,
+			completedSteps: [OnboardingStep] = [],
+			destination: MigrationDestination? = nil,
+			spaceOptions: [MigrationAssistantFeature.SpaceOption] = [],
+			existingData: MigrationAssistantFeature.ExistingData? = nil,
+			offersICloud: Bool = false,
+			iCloudResolution: OnboardingICloud.Resolution? = nil
+		) {
+			let steps: [OnboardingStep] = mode.steps(offersICloud: offersICloud)
+			let step: OnboardingStep = OnboardingFlow.resumeStep(
+				in: steps,
+				completed: completedSteps
+			)
+			?? .welcome
+
+			self.init(
+				mode: mode,
+				steps: steps,
+				index: steps.firstIndex(of: step) ?? 0,
+				page: OnboardingFlow.page(
+					for: step,
+					destination: destination,
+					spaceOptions: spaceOptions,
+					existingData: existingData,
+					iCloudResolution: iCloudResolution
+				),
+				direction: .forward,
+				completedSteps: completedSteps,
+				destination: destination,
+				spaceOptions: spaceOptions,
+				importedSpaceID: nil,
+				existingData: existingData
+			)
+			self.iCloudResolution = iCloudResolution
+		}
+
+		public init(
+			mode: Mode,
+			steps: [OnboardingStep],
+			index: Int,
+			page: Page,
+			direction: Direction,
+			completedSteps: [OnboardingStep],
+			destination: MigrationDestination?,
+			spaceOptions: [MigrationAssistantFeature.SpaceOption],
+			importedSpaceID: Space.ID?,
+			existingData: MigrationAssistantFeature.ExistingData? = nil
+		) {
+			self.mode = mode
+			self.steps = steps
+			self.index = index
+			self.page = page
+			self.direction = direction
+			self.completedSteps = completedSteps
+			self.destination = destination
+			self.spaceOptions = spaceOptions
+			self.importedSpaceID = importedSpaceID
+			self.existingData = existingData
+			self.iCloudResolution = nil
+			self.importWasShown = page.migration != nil
+		}
+
+		/// iCloud's workspace replaced the first launch's (DEV-1215).
+		public var workspaceCameFromICloud: Bool {
+			iCloudResolution?.adoptedWorkspace == true
+		}
+
+		/// The visible step.
+		public var step: OnboardingStep {
+			steps.indices.contains(index) ? steps[index] : .welcome
+		}
+
+		/// Back is offered after the first page of the full flow, and between tour pages, but
+		/// not once an import has completed: what it brought stays, so there's nothing to redo.
+		public var canGoBack: Bool {
+			if page.tour?.isOnFirstPage == false || page.iCloud?.phase == .choosing { return true }
+			if page.migration?.isCompleted == true { return false }
+
+			guard
+				mode == .flow,
+				index > 0,
+				canClose
+			else { return false }
+			if case .syncing = page.iCloud?.phase { return false }
+			if case .failed = page.iCloud?.phase { return false }
+			if case .finished(.adopted) = page.iCloud?.phase { return false }
+
+			// A committed import or sync cannot be undone by revisiting its page.
+			let previous: OnboardingStep = steps[index - 1]
+			if previous == .iCloud, iCloudResolution?.finishesStep == true { return false }
+			return previous != .migration || !completedSteps.contains(.migration)
+		}
+
+		/// Page dots are shown when there's more than one page; each tour page has its own.
+		public var showsProgress: Bool {
+			progress != nil
+		}
+
+		/// One dot per page, counting each tour page, and the visible one.
+		public var progress: Progress? {
+			let counts: [Int] = steps.map { step in
+				switch step {
+				case .tour: OnboardingTour.Page.allCases.count
+				case .iCloud where mode == .flow: 2
+				default: 1
+				}
+			}
+			let count: Int = counts.reduce(0, +)
+			guard count > 1 else { return nil }
+
+			let cloudOffset: Int = switch page.iCloud?.phase {
+			case .choosing, .syncing, .failed, .finished: 1
+			default: 0
+			}
+			let current: Int = counts.prefix(index).reduce(0, +) + (page.tour?.index ?? cloudOffset)
+			return .init(count: count, current: current)
+		}
+
+		/// The footer is hidden while the import assistant shows its own controls.
+		public var showsFooter: Bool {
+			page.migration?.migration == nil
+		}
+
+		/// Closing and leaving the page are refused while an import may be committing,
+		/// macOS's default-browser confirmation may be showing, or the outside-agents page
+		/// is installing the command or writing an agent app's configuration.
+		public var canClose: Bool {
+			guard page.defaultBrowser?.isRequesting != true
+			else { return false }
+
+			if let outsideAgents = page.outsideAgents {
+				guard outsideAgents.toolActivity == nil, outsideAgents.adding == nil
+				else { return false }
+			}
+
+			return page.migration?.canClose ?? true
+		}
+
+		/// Takes the host's current destination, spaces and data, for this flow, its import
+		/// page and the open assistant (DEV-833).
+		public mutating func updateMigrationTargets(
+			destination: MigrationDestination?,
+			spaceOptions: [MigrationAssistantFeature.SpaceOption],
+			existingData: MigrationAssistantFeature.ExistingData?
+		) {
+			self.destination = destination
+			self.spaceOptions = spaceOptions
+			self.existingData = existingData
+			guard case var .migration(migration) = page else { return }
+
+			migration.updateMigrationTargets(
+				destination: destination,
+				spaceOptions: spaceOptions,
+				existingData: existingData
+			)
+			page = .migration(migration)
+		}
 	}
 
 	@CasePathable
@@ -344,8 +356,6 @@ public struct OnboardingFeature {
 		@CasePathable
 		public enum Observation: Equatable, Sendable {}
 	}
-
-	public init() {}
 
 	public var body: some ReducerOf<Self> {
 		// Pages run before this feature, which may replace the page in response.
@@ -530,6 +540,7 @@ extension OnboardingFeature.State {
 	fileprivate mutating func advance() -> Effect<OnboardingFeature.Action> {
 		guard canClose else { return .none }
 
+		if let migration = page.migration, let summary = OnboardingReceipt(migration) { receipt = summary }
 		let next: Int = index + 1
 		guard steps.indices.contains(next) else {
 			switch mode {

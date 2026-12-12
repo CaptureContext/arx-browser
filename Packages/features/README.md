@@ -8,7 +8,7 @@ May depend on core, engine, services, design-system, dependencies, extensions, a
 A reducer's `body` is rebuilt on every action unless it is cached, and Arx's bodies hold over a thousand `Pullback`s. Every store root and every child feature created inside a body is wrapped with `.cached()` (`composable-architecture-extensions`), which builds the body on the first action and keeps it: `Store(initialState:) { AppFeature().cached() }`, `Scope(state: \.child, action: \.child) { ChildFeature().cached() }`, and the same in `ifLet` and `forEach`. A child reducer a closure runs directly is built once, in the closure's capture list (`Reduce { [panes = ViewerPanes().cached()] state, action in … }`), not inside the closure. So is a feature a handler runs synchronously for one action, including a feature's own re-entry (`Pullback(\.dispatchCommand) { [main = MainFeature().cached()] state, value in … }`); a helper method keeps it as a stored property of a reducer built once in a body, as BrowserAutomation does. A cached body must not depend on a dependency, a global or a changing property while it's built; `@Dependency` properties still resolve when they are read. `ReducerCostTests` in IntegrationFeatureTests measures the result.
 ## Targets
 
-- [AppFeature](Sources/AppFeature/README.md)
+- [AppFeature](Sources/AppFeature/README.md) owns browser startup and the isolated [Onboarding Check](Sources/AppFeature/README.md#onboarding-check) inspector.
 - [ChatFeature](Sources/ChatFeature/README.md): the built-in assistant's per-profile chats, panel and chat settings.
 - [CommandBarFeature](Sources/CommandBarFeature/README.md)
 - [DownloadsFeature](Sources/DownloadsFeature/README.md): the service-owned queue, with ordinary-profile and separate private-transfer filters.
@@ -20,7 +20,7 @@ A reducer's `body` is rebuilt on every action unless it is cached, and Arx's bod
 - [MainFeature](Sources/MainFeature/README.md)
 - [MediaFeature](Sources/MediaFeature/README.md): media state and commands behind the native capability boundary.
 - [MigrationAssistantFeature](Sources/MigrationAssistantFeature/README.md): import selection, preview, progress, cancellation, results and retry over MigrationAssistant.
-- [OnboardingFeature](Sources/OnboardingFeature/README.md): the setup guide, migration summary, interactive tour and hand-off. AppFeature provides Settings and saves progress.
+- [OnboardingFeature](Sources/OnboardingFeature/README.md): the setup guide, migration summary, interactive tour and hand-off. The browser provides Settings and saves progress. Onboarding Check keeps choices in memory.
 - [OutsideAgentsFeature](Sources/OutsideAgentsFeature/README.md): the `arx` command, the MCP switch and agent apps, shared by onboarding and Settings.
 - [PageCaptureFeature](Sources/PageCaptureFeature/README.md): frozen viewport/region selection, preview and local export.
 - [PeekFeature](Sources/PeekFeature/README.md)

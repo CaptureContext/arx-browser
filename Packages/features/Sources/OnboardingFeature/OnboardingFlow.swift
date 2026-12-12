@@ -9,15 +9,18 @@ import _Dependencies
 /// This is the one place a page is added or removed. A step listed here without
 /// its own page shows ``OnboardingPlaceholder`` until its ticket replaces it.
 public enum OnboardingFlow {
-	/// Every page of the full flow, in order. The hand-off to the main window follows the last one.
-	///
-	/// `connectAgent` appears only when this build ships a provider and this run may use
-	/// agents, so test, smoke and headless runs never show it.
-	public static var steps: [OnboardingStep] {
+	/// Essentials keeps the three practice pages together inside the tour.
+	public static let steps: [OnboardingStep] = [
+		.welcome, .migration, .appearance, .search, .tour, .defaultBrowser, .member, .ready,
+	]
+
+	/// Agent setup remains available as individual guides in Settings. It isn't
+	/// part of the browser introduction, even when providers are installed.
+	public static var settingsSteps: [OnboardingStep] {
 		@Dependency(\.agentProviders)
 		var agentProviders
 
-		return steps(includesConnectAgent: agentProviders.isEnabled && !agentProviders.clients.isEmpty)
+		return settingsSteps(includesConnectAgent: agentProviders.isEnabled && !agentProviders.clients.isEmpty)
 	}
 
 	/// The full flow for a first launch that may set Arx up from iCloud (DEV-1215): `iCloud`
@@ -31,20 +34,12 @@ public enum OnboardingFlow {
 		return flow
 	}
 
-	public static func steps(includesConnectAgent: Bool) -> [OnboardingStep] {
-		[
-			.welcome,
-			.migration,
-			.search,
-			.appearance,
-			.tour,
-			includesConnectAgent ? .connectAgent : nil,
-			.outsideAgents,
-			.defaultBrowser,
-			.member,
-			.ready,
-		]
-		.compactMap(\.self)
+	public static func settingsSteps(includesConnectAgent: Bool) -> [OnboardingStep] {
+		var guides = steps.filter { $0 != .ready }
+		let index = guides.firstIndex(of: .defaultBrowser) ?? guides.endIndex
+		guides.insert(.outsideAgents, at: index)
+		if includesConnectAgent { guides.insert(.connectAgent, at: index) }
+		return guides
 	}
 
 	/// The first step of `steps` that hasn't finished, or the first step when all have.

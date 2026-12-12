@@ -142,6 +142,10 @@ used under the MIT License. The full notice is at the top of that file.
 
 Reading mode reads a page's article with Mozilla Readability 0.6.0 (<https://github.com/mozilla/readability>), Copyright (c) 2010 Arc90 Inc, under the Apache License, Version 2.0 ([Distribution/Licenses/Apache-2.0.txt](Distribution/Licenses/Apache-2.0.txt)). Its `Readability.js` and `Readability-readerable.js` are in `Packages/services/Sources/PageReaderClient/Resources/` with their comments and indentation taken out (`Scripts/strip_js.py`), beside the package's licence notice, `Readability-LICENSE.md`.
 
+## Onboarding sounds
+
+The six short control sounds in `Packages/design-system/Sources/AppUI/Resources/OnboardingSounds/` (tick, pop, toggle, skip, valid and invalid) adapt the Minimal sound effects from l10n-review using [@web-kits/audio](https://audio.raphaelsalaja.com/). Copyright (c) 2026 Raphael Salaja. The full MIT licence ships with the effects as `WebKitsAudio-LICENSE.txt`.
+
 ## Arx Wordmark font
 
 `Packages/design-system/Sources/AppUI/Resources/Fonts/ArxWordmark-Regular.ttf` is a modified version of Comfortaa, renamed "Arx Wordmark", with its weight axis extended to 1000. Copyright 2011 The Comfortaa Project Authors (<https://github.com/alexeiva/comfortaa>), with Reserved Font Name "Comfortaa". It is licensed under the SIL Open Font License 1.1. The full licence ships beside the font as `ArxWordmark-OFL.txt` and is available at <https://openfontlicense.org>.

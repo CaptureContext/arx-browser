@@ -8,7 +8,11 @@ May depend on AppFeature and AppRelocationClient. Must not own browser behavior,
 
 ## Public surface
 
-`Application.run()` first prepares Chromium's allocator with `BrowserApplication.prepareAllocator()`, which must happen while the main thread is the only one: installing dependencies starts dispatch's worker threads, and the allocator then refuses to start. It then installs the relocation prompts' text and runs `AppRelocationLauncher`, which moves Arx to Applications when it's opened from the release disk image or a translocated location (see [AppRelocationClient](../../Packages/services/Sources/AppRelocationClient/README.md)). When Arx was moved, or a copy in Applications is already running, the process quits before the engine starts. Otherwise it starts `BrowserApplication` on the main actor. If the move fails, the launcher sets `RelocationRetry.isOffered`, and AppFeature's Arx menu shows Move to Applications… to try again.
+`Application.run()` calls `BrowserApplication.prepareAllocator()` before dependency setup starts dispatch worker threads. Chromium’s allocator requires a single thread at startup.
+
+`BrowserApplication.runOnboardingCheckIfRequested()` handles [`--onboarding-check`](../../DEVELOPMENT.md#onboarding-check) next. Only an ordinary launch returns to this bridge.
+
+`Application.run()` then installs the relocation prompts' text and runs `AppRelocationLauncher`, which moves Arx to Applications when it's opened from the release disk image or a translocated location (see [AppRelocationClient](../../Packages/services/Sources/AppRelocationClient/README.md)). When Arx was moved, or a copy in Applications is already running, the process quits before the engine starts. Otherwise it starts `BrowserApplication` on the main actor. If the move fails, the launcher sets `RelocationRetry.isOffered`, and AppFeature's Arx menu shows Move to Applications… to try again.
 
 Relocation is compiled out of Debug builds and skipped for test, headless and smoke runs. Set `ARX_SKIP_RELOCATION=1` to skip it in a Release build.
 
