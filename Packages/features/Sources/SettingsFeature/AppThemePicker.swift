@@ -23,18 +23,43 @@ internal struct AppThemePicker: View {
 			String.localized(.appUI.appearance.theme),
 			footer: String.localized(.appUI.appearance.themeDescription)
 		) {
-			HStack(alignment: .top, spacing: 16) {
-				ForEach(AppTheme.allCases, id: \.self) { theme in
-					AppThemeOption(
-						theme: theme,
-						isSelected: theme == selection,
-						chromeAppearance: chromeAppearance
-					) { select(theme) }
-				}
-			}
-			.frame(maxWidth: .infinity)
-			.padding(.vertical, 14)
+			AppThemeOptions(
+				selection: selection,
+				chromeAppearance: chromeAppearance,
+				select: select
+			)
+				.padding(.vertical, 14)
 		}
+	}
+}
+
+/// The same three window previews in Settings and the setup guide.
+public struct AppThemeOptions: View {
+	private let selection: AppTheme
+	private let chromeAppearance: ChromeAppearance
+	private let select: (AppTheme) -> Void
+
+	public init(
+		selection: AppTheme,
+		chromeAppearance: ChromeAppearance,
+		select: @escaping (AppTheme) -> Void
+	) {
+		self.selection = selection
+		self.chromeAppearance = chromeAppearance
+		self.select = select
+	}
+
+	public var body: some View {
+		HStack(alignment: .top, spacing: 16) {
+			ForEach(AppTheme.allCases, id: \.self) { theme in
+				AppThemeOption(
+					theme: theme,
+					isSelected: theme == selection,
+					chromeAppearance: chromeAppearance
+				) { select(theme) }
+			}
+		}
+		.frame(maxWidth: .infinity)
 	}
 }
 

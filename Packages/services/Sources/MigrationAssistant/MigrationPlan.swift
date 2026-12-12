@@ -15,18 +15,23 @@ public struct MigrationDestination: Equatable, Hashable, Sendable {
 	/// Where each source profile goes, by `MigrationSourceProfile.ID` (DEV-842).
 	public var profileRoutes: [String: MigrationProfileRoute]
 
+	/// Profiles omitted from this import. Unscoped items remain available.
+	public var excludedProfileIDs: Set<String>
+
 	public init(
 		profileID: Profile.ID,
 		spaceID: Space.ID,
 		defaultRoute: MigrationRoute? = nil,
 		routes: [MigrationSourceSpace.ID: MigrationRoute] = [:],
-		profileRoutes: [String: MigrationProfileRoute] = [:]
+		profileRoutes: [String: MigrationProfileRoute] = [:],
+		excludedProfileIDs: Set<String> = []
 	) {
 		self.profileID = profileID
 		self.spaceID = spaceID
 		self.defaultRoute = defaultRoute
 		self.routes = routes
 		self.profileRoutes = profileRoutes
+		self.excludedProfileIDs = excludedProfileIDs
 	}
 }
 
@@ -59,10 +64,10 @@ public struct MigrationPreview: Equatable, Sendable {
 	public var destination: MigrationDestination
 	public var categories: [Category]
 
-	/// Source spaces found in the snapshot, in source order, for the user to route.
+	/// Spaces of the selected source profiles, in source order, for the user to route.
 	public var spaces: [MigrationSourceSpace]
 
-	/// Source profiles found in the snapshot, in source order, for the user to map.
+	/// All source profiles in source order, including any the user can reselect.
 	public var profiles: [MigrationSourceProfile]
 
 	public init(

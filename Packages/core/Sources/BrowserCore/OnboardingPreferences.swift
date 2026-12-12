@@ -93,4 +93,16 @@ public enum OnboardingStep: String, Codable, CaseIterable, Sendable {
 
 	/// Making Arx the browser for web links.
 	case defaultBrowser
+
+	/// The search engine for the destination profile.
+	case search
+
+	/// The app-wide theme.
+	case appearance
+
+	/// The optional member number and identity card.
+	case member
+
+	/// The final hand-off to the browser.
+	case ready
 }

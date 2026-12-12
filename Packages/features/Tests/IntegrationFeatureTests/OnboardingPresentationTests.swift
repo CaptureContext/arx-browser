@@ -213,7 +213,10 @@ internal struct OnboardingPresentationTests {
 		await store.receive(\.onboarding.page.welcome.delegate.finished) {
 			$0.onboarding?.completedSteps = [.welcome]
 			$0.onboarding?.index = 1
-			$0.onboarding?.page = .tour(.init())
+			$0.onboarding?.page = .migration(
+				.init(destination: destination, spaceOptions: spaceOptions(organization))
+			)
+			$0.onboarding?.importWasShown = true
 		}
 		await store.receive(\.onboarding.delegate.stepCompleted) {
 			$0.unsavedOrganization = organization
@@ -221,13 +224,10 @@ internal struct OnboardingPresentationTests {
 		await store.receive(\.delegate.save)
 		await store.send(.onboarding(.ui(.skip))) {
 			$0.onboarding?.index = 2
-			$0.onboarding?.page = .migration(
-				.init(destination: self.destination, spaceOptions: self.spaceOptions(organization))
-			)
-			$0.onboarding?.importWasShown = true
+			$0.onboarding?.page = .search
 		}
 
-		// Quitting with the window open: the next launch presents it again at the tour.
+		// Quitting with the window open: the next launch presents it again at import.
 		let relaunched = TestStore(
 			initialState: state(organization, preferences: store.state.persistedPreferences)
 		) {
@@ -245,7 +245,7 @@ internal struct OnboardingPresentationTests {
 			$0.windowIsOpen = false
 			$0.mainWindowWaitsForOnboarding = true
 		}
-		#expect(relaunched.state.onboarding?.step == .tour)
+		#expect(relaunched.state.onboarding?.step == .migration)
 		#expect(!relaunched.state.onboardingProgress.introductionDismissed)
 	}
 
@@ -253,7 +253,7 @@ internal struct OnboardingPresentationTests {
 	internal func theEndOfTheFlowHandsOffToTheMainWindow() async {
 		let organization = fixture()
 		var preferences = BrowserPreferences()
-		preferences.onboarding.completedSteps = [.welcome, .tour, .migration, .outsideAgents]
+		preferences.onboarding.completedSteps = [.welcome, .migration, .search, .appearance, .tour, .outsideAgents, .defaultBrowser, .member]
 		let store = TestStore(initialState: state(organization, preferences: preferences)) {
 			AppFeature()
 		}
@@ -270,11 +270,19 @@ internal struct OnboardingPresentationTests {
 			$0.windowIsOpen = false
 			$0.mainWindowWaitsForOnboarding = true
 		}
-		#expect(store.state.onboarding?.step == .defaultBrowser)
+		#expect(store.state.onboarding?.step == .ready)
 
 		await store.send(.onboarding(.ui(.continueSetup))) {
-			// Shared state: the delegate action runs inside this send.
-			$0.$onboardingProgress.withLock { $0.introductionDismissed = true }
+			$0.onboarding?.completedSteps.append(.ready)
+
+			// Shared writes from both delegates are visible at the end of this send.
+			$0.$onboardingProgress.withLock {
+				$0.complete(.ready)
+				$0.introductionDismissed = true
+			}
+		}
+		await store.receive(\.onboarding.delegate.stepCompleted) {
+			$0.unsavedOrganization = organization
 		}
 		await store.receive(\.onboarding.delegate.handOff) {
 			$0.onboarding = nil
@@ -282,15 +290,15 @@ internal struct OnboardingPresentationTests {
 			$0.mainWindowWaitsForOnboarding = false
 			$0.focusedWindowID = $0.main.id
 			$0.onboardingHandOffRequest = 1
-			$0.unsavedOrganization = organization
 		}
+		await store.receive(\.delegate.save)
 		await store.receive(\.delegate.save)
 
 		// The main window held back for onboarding opens, then the links that waited (DEV-838).
 		await store.receive(\.routing.processRouteQueue)
 		expectNoDifference(
 			store.state.onboardingProgress.completedSteps,
-			preferences.onboarding.completedSteps
+			preferences.onboarding.completedSteps + [.ready]
 		)
 	}
 

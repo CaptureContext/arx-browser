@@ -12,55 +12,81 @@ internal struct OnboardingConnectAgentPage: View {
 	internal let store: StoreOf<OnboardingConnectAgent>
 
 	internal var body: some View {
-		VStack(alignment: .leading, spacing: 12) {
-			VStack(spacing: 0) {
-				ForEach(Array(store.providers.enumerated()), id: \.element) { index, provider in
-					if index > 0 {
-						Divider()
-					}
+		ViewThatFits(in: .vertical) {
+			providers.fixedSize(horizontal: false, vertical: true)
+			ScrollView {
+				providers
+			}
+			.scrollBounceBehavior(.basedOnSize)
+		}
+		.frame(maxWidth: 600)
+		.task { store.send(.ui(.task)) }
+	}
+
+	private var providers: some View {
+		VStack(alignment: .leading, spacing: 16) {
+			VStack(spacing: 10) {
+				ForEach(store.providers, id: \.self) { provider in
 					row(provider)
 				}
 			}
-			.background(.quaternary.opacity(0.4), in: .rect(cornerRadius: 10, style: .continuous))
 			.accessibilityElement(children: .contain)
 			.accessibilityLabel(Text(localized: .appUI.onboarding.connectAgent.list))
 
-			HStack(alignment: .firstTextBaseline, spacing: 12) {
+			HStack(spacing: 16) {
 				Text(localized: .appUI.onboarding.connectAgent.note)
-					.font(.callout)
+					.font(.system(size: 13))
 					.foregroundStyle(.secondary)
 					.fixedSize(horizontal: false, vertical: true)
 				Spacer(minLength: 0)
-				Button(String.localized(.appUI.onboarding.connectAgent.checkAgain)) {
+				Button {
 					store.send(.ui(.checkAgain))
+				} label: {
+					HStack(spacing: 6) {
+						if store.isChecking {
+							ProgressView().controlSize(.small)
+						} else {
+							Image(systemName: "arrow.clockwise")
+						}
+						Text(localized: .appUI.onboarding.connectAgent.checkAgain)
+					}
 				}
+				.buttonStyle(.arx(.plain, size: .regular))
 				.disabled(store.isChecking)
 			}
+			.padding(.horizontal, 6)
 		}
-		.frame(maxWidth: 520)
-		.task { store.send(.ui(.task)) }
+		.padding(.horizontal, 10)
 	}
 
 	private func row(_ provider: AgentProvider) -> some View {
 		let status: OnboardingConnectAgent.Status? = store.state.status(of: provider)
 		let isConnected: Bool = store.connected == provider
+		let shape: RoundedRectangle = .init(cornerRadius: 19, style: .continuous)
 
-		return HStack(alignment: .center, spacing: 12) {
+		return HStack(spacing: 16) {
 			Image(systemName: provider.symbol)
-				.font(.title2)
-				.frame(width: 32)
+				.font(.system(size: 20, weight: .medium))
+				.frame(width: 44, height: 44)
+				.background(.primary.opacity(0.06), in: .rect(cornerRadius: 13))
 				.accessibilityHidden(true)
 
-			VStack(alignment: .leading, spacing: 2) {
+			VStack(alignment: .leading, spacing: 5) {
 				HStack(spacing: 8) {
-					Text(provider.title).font(.headline)
+					Text(provider.title)
+						.font(.system(size: 16, weight: .semibold))
+					if isConnected {
+						Image(systemName: "checkmark.circle.fill")
+							.foregroundStyle(.green)
+							.accessibilityHidden(true)
+					}
 					Text(statusTitle(status, isConnected: isConnected))
-						.font(.caption.weight(.medium))
-						.foregroundStyle(status?.isReady == true ? Color.green : Color.secondary)
+						.font(.system(size: 12, weight: .medium))
+						.foregroundStyle(.secondary)
 				}
 				if let detail = detail(status, provider: provider) {
 					Text(detail)
-						.font(.callout)
+						.font(.system(size: 13))
 						.foregroundStyle(.secondary)
 						.textSelection(.enabled)
 						.fixedSize(horizontal: false, vertical: true)
@@ -74,10 +100,13 @@ internal struct OnboardingConnectAgentPage: View {
 				Button(String.localized(.appUI.onboarding.connectAgent.connect)) {
 					store.send(.ui(.connect(provider)))
 				}
+				.buttonStyle(.arx(.secondary, size: .large))
 				.accessibilityLabel(Text(localized: .appUI.onboarding.connectAgent.connectProvider(provider.title)))
 			}
 		}
-		.padding(12)
+		.padding(18)
+		.background(.primary.opacity(0.045), in: shape)
+		.overlay { shape.strokeBorder(.primary.opacity(0.08), lineWidth: 0.7).allowsHitTesting(false) }
 	}
 
 	private func statusTitle(

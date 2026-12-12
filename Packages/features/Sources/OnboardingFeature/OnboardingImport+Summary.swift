@@ -4,25 +4,20 @@ import MigrationAssistant
 import MigrationAssistantFeature
 
 extension OnboardingImport.State {
-	/// What the "Make it yours" page shows for this state.
+	/// The browser picker and preview for the current selection.
 	@MainActor
 	internal var summary: OnboardingImportSummary {
 		.init(
 			browsers: browsers,
 			content: content,
-			canChangeBrowser: phase == .choosing
+			canChangeBrowser: phase == .choosing && migration == nil
 		)
 	}
 
 	@MainActor
 	private var browsers: [OnboardingImportSummary.Browser] {
-		let recent: MigrationSource.ID? = OnboardingImport.preferredSource(
-			in: sources,
-			defaultBrowserIdentifier: nil
-		)
-		.flatMap { $0.lastUsed == nil ? nil : $0.id }
-
-		let supported: [OnboardingImportSummary.Browser] = sources.map { source in
+		let recent = OnboardingImport.mostRecentSource(in: sources)?.id
+		let supported: [OnboardingImportSummary.Browser] = wheelSources.map { source in
 			let status: OnboardingImportSummary.Browser.Status = if
 				let identifier = source.applicationIdentifier,
 				identifier == defaultBrowserIdentifier
@@ -76,7 +71,10 @@ extension OnboardingImport.State {
 					browserName: selectedSource?.name ?? "",
 					category: progress?.category.map(OnboardingImportSummary.Category.init),
 					fraction: progress?.fractionCompleted ?? 0,
-					isCancelling: phase == .cancelling
+					isCancelling: phase == .cancelling,
+					categories: plan?.categories.map(OnboardingImportSummary.Category.init) ?? [],
+					completedCategories: progress?.completedCategories ?? 0,
+					counts: plannedCounts
 				)
 			)
 
@@ -94,6 +92,28 @@ extension OnboardingImport.State {
 				)
 			)
 		}
+	}
+
+	/// A retry may have a different plan or no preview. Only show the planned
+	/// totals when the preview describes this exact source and destination.
+	private var plannedCounts: [OnboardingImportSummary.Category: Int] {
+		guard
+			let plan,
+			let preview,
+			plan.sourceID == preview.sourceID,
+			plan.snapshotID == preview.snapshotID,
+			plan.destination == preview.destination
+		else { return [:] }
+
+		var result: [OnboardingImportSummary.Category: Int] = [:]
+		for row in preview.categories where plan.categories.contains(row.category) {
+			result[.init(row.category)] = switch row.category {
+			case .extensions: row.reinstalls.count
+			case .preferences: row.preferences == nil ? 0 : 1
+			default: row.items.count { $0.kind == .tab || $0.kind == .folder }
+			}
+		}
+		return result
 	}
 
 	/// Extensions to reinstall by hand: those Arx can't install from the store, and store
@@ -168,7 +188,11 @@ extension OnboardingImport.State {
 				.map(OnboardingImportSummary.Category.init)
 			+ (source.offersCredentials ? [] : [.passwords]),
 			problem: problem.flatMap { summaryProblem($0, browserName: source.name) },
-			fromICloud: workspaceCameFromICloud
+			fromICloud: workspaceCameFromICloud,
+			profileNames: preview?.profiles
+				.filter { $0.id != MigrationSourceProfile.wholeSource && !$0.name.isEmpty }
+				.map(\.name)
+			?? []
 		)
 	}
 

@@ -20,7 +20,7 @@ A reducer's `body` is rebuilt on every action unless it is cached, and Arx's bod
 - [MainFeature](Sources/MainFeature/README.md)
 - [MediaFeature](Sources/MediaFeature/README.md): media state and commands behind the native capability boundary.
 - [MigrationAssistantFeature](Sources/MigrationAssistantFeature/README.md): import selection, preview, progress, cancellation, results and retry over MigrationAssistant.
-- [OnboardingFeature](Sources/OnboardingFeature/README.md): the placeholder setup window; AppFeature owns presentation and dismissal persistence.
+- [OnboardingFeature](Sources/OnboardingFeature/README.md): the setup guide, migration summary, interactive tour and hand-off. AppFeature provides Settings and saves progress.
 - [OutsideAgentsFeature](Sources/OutsideAgentsFeature/README.md): the `arx` command, the MCP switch and agent apps, shared by onboarding and Settings.
 - [PageCaptureFeature](Sources/PageCaptureFeature/README.md): frozen viewport/region selection, preview and local export.
 - [PeekFeature](Sources/PeekFeature/README.md)

@@ -1,3 +1,4 @@
+import AppKit
 import AppUI
 import BrowserCore
 import DefaultBrowserClient
@@ -5,8 +6,8 @@ import ExtensionsFeature
 import MigrationAssistant
 import MigrationAssistantFeature
 import OutsideAgentsFeature
+import SettingsFeature
 import SwiftUI
-import WorkspaceSync
 import _ComposableArchitecture
 
 /// The onboarding window's content: the visible page over a footer with Back,
@@ -15,12 +16,16 @@ import _ComposableArchitecture
 /// Entrance and page transitions are view-local animations keyed on store values
 /// that change once per page, so no animation frames go through the store.
 public struct OnboardingView: View {
-	public static let size: CGSize = .init(width: 760, height: 540)
-
 	/// The transparent title bar's height, which holds the traffic lights.
 	internal static let titleBarHeight: CGFloat = 28
 
 	public let store: StoreOf<OnboardingFeature>
+
+	internal let settings: StoreOf<SettingsFeature>
+	internal let organization: () -> BrowserOrganization
+
+	@SwiftUI.State
+	internal var welcomeReady: Bool
 
 	@Environment(\.accessibilityReduceMotion)
 	private var reduceMotion
@@ -32,17 +37,33 @@ public struct OnboardingView: View {
 	@SwiftUI.State
 	private var footerEdge: CGFloat
 
-	public init(store: StoreOf<OnboardingFeature>) {
+	public init(
+		store: StoreOf<OnboardingFeature>,
+		settings: StoreOf<SettingsFeature>,
+		organization: @escaping () -> BrowserOrganization
+	) {
 		self.store = store
+		self.settings = settings
+		self.organization = organization
+		self._welcomeReady = .init(initialValue: store.step != .welcome)
 		self._hasAppeared = .init(initialValue: false)
 		self._footerEdge = .init(initialValue: 0)
 	}
 
+	public static var size: CGSize {
+		let available: CGSize = NSScreen.main?.visibleFrame.size ?? .init(width: 1200, height: 800)
+		let width: CGFloat = min(1200, max(760, available.width - 64))
+		let height: CGFloat = min(800, max(540, available.height - 48))
+		return .init(width: min(width, height * 1.55), height: min(height, width * 0.75))
+	}
+
 	public var body: some View {
 		ZStack {
-			page
-				.id(pageID)
-				.transition(pageTransition)
+			if reduceMotion {
+				page.id(pageID).transition(.opacity)
+			} else {
+				page.id(pageID).transition(.blurReplace(.downUp))
+			}
 		}
 		.frame(maxWidth: .infinity, maxHeight: .infinity)
 		.animation(pageAnimation, value: pageID)
@@ -50,15 +71,28 @@ public struct OnboardingView: View {
 		// A page's scrolling content runs under the footer, which sits over Arx's soft edge
 		// down to the window's bottom, and takes its own clicks.
 		.safeAreaInset(edge: .bottom, spacing: 0) {
-			if store.showsFooter {
+			if store.showsFooter && !importing {
 				footer
+					.opacity(controlsVisible ? 1 : 0)
+					.allowsHitTesting(controlsVisible)
+					.accessibilityHidden(!controlsVisible)
 					.background(alignment: .bottom) {
 						OnboardingFooterEdge(reveal: footerEdge)
 					}
 			}
 		}
 		.onPreferenceChange(OnboardingFooterEdgeKey.self) { footerEdge = $0 }
-		.frame(width: Self.size.width, height: Self.size.height)
+		.background { OnboardingBackground(hero: store.step == .welcome) }
+		.overlay(alignment: .top) {
+			if store.showsFooter && controlsVisible {
+				OnboardingTopBar(welcome: store.step == .welcome, status: syncHint)
+					.ignoresSafeArea(edges: .top)
+					.transition(.opacity)
+			}
+		}
+		.animation(.easeOut(duration: 0.25), value: controlsVisible)
+		.background { OnboardingKeyMonitor(handle: handleKey) }
+		.frame(maxWidth: .infinity, maxHeight: .infinity)
 		.clipped()
 		.scaleEffect(hasAppeared || reduceMotion ? 1 : 0.94)
 		.opacity(hasAppeared ? 1 : 0)
@@ -68,9 +102,34 @@ public struct OnboardingView: View {
 			: .spring(duration: 0.55, bounce: 0.2)
 			withAnimation(animation) { hasAppeared = true }
 		}
-		.onExitCommand { store.send(.ui(.dismiss)) }
 		.onChange(of: pageID) {
 			AccessibilityNotification.Announcement(headline).post()
+			let cue: OnboardingSounds.Cue = store.direction == .backward ? .skip : .turn
+			OnboardingSounds.shared.play(store.step == .ready ? .ready : cue)
+		}
+	}
+
+	internal var controlsVisible: Bool {
+		store.step != .welcome || welcomeReady
+	}
+
+	private var syncHint: String? {
+		guard store.page.migration?.phase == .choosing else { return nil }
+
+		// A restored workspace already has its own explanation beneath the folders.
+		guard store.iCloudResolution == .empty else { return nil }
+
+		return store.didCheckForWorkspace
+		? String.localized(.appUI.onboarding.iCloud.emptyHint)
+		: String.localized(.appUI.onboarding.iCloud.synced)
+	}
+
+	private var importing: Bool {
+		guard let migration = store.page.migration else { return false }
+
+		switch migration.phase {
+		case .importing, .cancelling: return true
+		default: return false
 		}
 	}
 
@@ -81,10 +140,10 @@ public struct OnboardingView: View {
 
 	/// The visible page's headline, which VoiceOver announces when it changes.
 	private var headline: String {
-		store.page.tour?.page.map { TourDemo($0).headline } ?? store.step.headline
+		store.page.tour?.page?.demo.headline ?? store.step.headline
 	}
 
-	private var progress: (count: Int, current: Int)? {
+	internal var progress: (count: Int, current: Int)? {
 		store.progress.map { ($0.count, $0.current) }
 	}
 
@@ -92,19 +151,32 @@ public struct OnboardingView: View {
 	private var page: some View {
 		switch store.page {
 		case .welcome:
-			if let welcome = store.scope(state: \.page.welcome, action: \.page.welcome) {
-				OnboardingWelcomePage { welcome.send(.ui(.getStarted)) }
-			}
+			OnboardingWelcomePage(controlsVisible: $welcomeReady)
+
+		case .search:
+			searchPage
+
+		case .appearance:
+			themePage
+
+		case .member:
+			memberPage
+
+		case .ready:
+			OnboardingReadyPage()
 
 		case .iCloud:
 			if let page = store.scope(state: \.page.iCloud, action: \.page.iCloud) {
-				OnboardingICloudPage(status: page.state.status)
+				OnboardingSyncPage(store: page)
 					.task { page.send(.ui(.task)) }
 			}
 
 		case let .tour(tour):
 			if let page = tour.page {
-				OnboardingTourPage(demo: TourDemo(page))
+				OnboardingTourPage(demo: page.demo, practice: tour.practice) { action in
+					if action.playsFeedback { OnboardingSounds.shared.play(.tick) }
+					store.send(.page(.tour(.ui(.practice(page, action)))))
+				}
 			}
 
 		case .placeholder:
@@ -122,16 +194,16 @@ public struct OnboardingView: View {
 
 		case .outsideAgents:
 			if let page = store.scope(state: \.page.outsideAgents, action: \.page.outsideAgents) {
-				OnboardingPageLayout(
-					title: store.step.headline,
-					message: store.step.message
-				) {
+				OnboardingChoicePage(step: .outsideAgents) {
 					ScrollView {
 						OutsideAgentsView(store: page)
-							.padding(.horizontal, 4)
-							.padding(.bottom, 12)
+							.padding(20)
+							.background(.thinMaterial, in: .rect(cornerRadius: 22))
+							.overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(.primary.opacity(0.08)) }
+							.frame(maxWidth: 630)
 					}
-					.scrollIndicators(.automatic)
+					.scrollBounceBehavior(.basedOnSize)
+					.defaultScrollAnchor(.center, for: .alignment)
 					.onboardingFooterEdge()
 				}
 			}
@@ -148,13 +220,24 @@ public struct OnboardingView: View {
 
 		case .defaultBrowser:
 			if let page = store.scope(state: \.page.defaultBrowser, action: \.page.defaultBrowser) {
-				OnboardingDefaultBrowserPage(note: page.note)
+				linkPage(note: page.note)
 					.task { page.send(.ui(.task)) }
 			}
 		}
 	}
 
-	private var footer: some View {
+	internal var footer: OnboardingFooter {
+		var controls: OnboardingFooter = actions
+		controls.acceptsReturn = store.state.allowsReturn(hasMemberNumber: store.step == .member && hasMemberNumber)
+		controls.showsSkipOnLeadingEdge = store.step == .welcome
+		return controls
+	}
+
+	private var actions: OnboardingFooter {
+		if store.step == .member || store.step == .ready || store.step == .search || store.step == .appearance {
+			return preferenceFooter
+		}
+
 		if let defaultBrowser = store.page.defaultBrowser {
 			return defaultBrowserFooter(defaultBrowser)
 		}
@@ -185,10 +268,14 @@ public struct OnboardingView: View {
 			back: store.canGoBack ? { store.send(.ui(.back)) } : nil,
 			skipTitle: skipTitle,
 			skip: { store.send(.ui(isWelcome ? .skipSetup : .skip)) },
-			// The welcome page's Get Started is its main action.
-			primaryTitle: isWelcome ? nil : String.localized(.appUI.onboarding.continue),
-			primary: isWelcome ? nil : { store.send(.ui(.continueSetup)) }
-		)
+			primaryTitle: isWelcome ? String.localized(.appUI.onboarding.getStarted) : String.localized(.appUI.onboarding.continue)
+		) {
+			if store.step == .welcome {
+				store.send(.page(.welcome(.ui(.getStarted))))
+			} else {
+				store.send(.ui(.continueSetup))
+			}
+		}
 	}
 
 	/// Not Now and Make Default while Arx isn't the default; Continue once it is.
@@ -217,9 +304,7 @@ public struct OnboardingView: View {
 		)
 	}
 
-	/// Not now and Sync with iCloud; nothing to press while the first fetch runs until it's slow,
-	/// then Continue without waiting; Continue without waiting and Try again after a failure;
-	/// Continue once the step decided (DEV-1215).
+	/// Only the final, explicit sync action commits this Mac's selection.
 	private func iCloudFooter(_ page: OnboardingICloud.State) -> OnboardingFooter {
 		let back: (() -> Void)? = store.canGoBack ? { store.send(.ui(.back)) } : nil
 		let sync: String = String.localized(.appUI.onboarding.iCloud.sync)
@@ -227,14 +312,26 @@ public struct OnboardingView: View {
 
 		switch page.phase {
 		case .checking, .ready:
+			let canChoose: Bool = page.selection != nil
 			return OnboardingFooter(
 				progress: progress,
 				back: back,
 				skipTitle: String.localized(.appUI.onboarding.iCloud.notNow),
 				skip: { store.send(.page(.iCloud(.ui(.notNow)))) },
-				primaryTitle: sync,
-				primary: { store.send(.page(.iCloud(.ui(.sync)))) },
+				primaryTitle: canChoose ? String.localized(.appUI.onboarding.iCloud.choose) : sync,
+				primary: { store.send(.page(.iCloud(.ui(canChoose ? .chooseCategories : .sync)))) },
 				isPrimaryEnabled: page.phase == .ready
+			)
+
+		case .choosing:
+			let hasSelection: Bool = page.selection?.enabled.isEmpty == false
+			return OnboardingFooter(
+				progress: progress,
+				back: back,
+				skipTitle: String.localized(.appUI.onboarding.iCloud.notNow),
+				skip: nil,
+				primaryTitle: hasSelection ? sync : String.localized(.appUI.onboarding.iCloud.withoutSync),
+				primary: { store.send(.page(.iCloud(.ui(hasSelection ? .sync : .notNow)))) }
 			)
 
 		case .syncing where page.isSlow:
@@ -254,9 +351,8 @@ public struct OnboardingView: View {
 				back: nil,
 				skipTitle: continueWithoutWaiting,
 				skip: nil,
-				primaryTitle: sync,
-				primary: { store.send(.page(.iCloud(.ui(.sync)))) },
-				isPrimaryEnabled: false
+				primaryTitle: nil,
+				primary: nil
 			)
 
 		case .failed:
@@ -267,6 +363,16 @@ public struct OnboardingView: View {
 				skip: { store.send(.page(.iCloud(.ui(.continueWithoutWaiting)))) },
 				primaryTitle: String.localized(.appUI.onboarding.iCloud.tryAgain),
 				primary: { store.send(.page(.iCloud(.ui(.sync)))) }
+			)
+
+		case .finished(.adopted) where store.mode == .flow:
+			return OnboardingFooter(
+				progress: progress,
+				back: nil,
+				skipTitle: String.localized(.appUI.onboarding.iCloud.setup),
+				skip: { store.send(.ui(.continueSetup)) },
+				primaryTitle: String.localized(.appUI.onboarding.ready.open),
+				primary: { store.send(.ui(.skipSetup)) }
 			)
 
 		case .finished:
@@ -360,17 +466,6 @@ public struct OnboardingView: View {
 		}
 	}
 
-	private var pageTransition: AnyTransition {
-		guard !reduceMotion else { return .opacity }
-
-		let leading: AnyTransition = .move(edge: .leading).combined(with: .opacity)
-		let trailing: AnyTransition = .move(edge: .trailing).combined(with: .opacity)
-		return switch store.direction {
-		case .forward: .asymmetric(insertion: trailing, removal: leading)
-		case .backward: .asymmetric(insertion: leading, removal: trailing)
-		}
-	}
-
 	private var pageAnimation: Animation {
 		reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.4)
 	}
@@ -407,9 +502,13 @@ private struct OnboardingImportPage: View {
 				toggleCategory: { category in
 					guard let category = MigrationCategory(category) else { return }
 
+					OnboardingSounds.shared.play(.toggle)
 					store.send(.ui(.toggleCategory(category)))
 				},
-				setKeepsSpaces: { store.send(.ui(.setKeepsSpaces($0))) },
+				setKeepsSpaces: {
+					OnboardingSounds.shared.play(.toggle)
+					store.send(.ui(.setKeepsSpaces($0)))
+				},
 				customize: { store.send(.ui(.customize)) },
 				cancel: { store.send(.ui(.cancel)) },
 				allowFullDiskAccess: { store.send(.ui(.allowFullDiskAccess)) },
@@ -417,48 +516,19 @@ private struct OnboardingImportPage: View {
 				skipExtensions: { store.send(.extensionImport(.ui(.skipAll))) }
 			)
 			.task { store.send(.ui(.task)) }
+			.onChange(of: store.selectedSourceID) { old, _ in
+				if old != nil { OnboardingSounds.shared.play(.tick) }
+			}
+			.onChange(of: store.phase) { _, phase in
+				switch phase {
+				case .importing: OnboardingSounds.shared.play(.transfer)
+				case .finished: OnboardingSounds.shared.play(store.isCompleted ? .valid : .issue)
+				default: break
+				}
+			}
 
 			// DEV-845: each store extension from the import gets the usual review.
 			.extensionImportReview(store.scope(state: \.extensionImport, action: \.extensionImport))
-		}
-	}
-}
-
-extension OnboardingICloud.State {
-	/// What the page says under its illustration.
-	fileprivate var status: OnboardingICloudPage.Status {
-		switch phase {
-		case .checking, .ready:
-			.none
-
-		case let .syncing(category):
-			isSlow ? .slow(category.map(OnboardingICloudPage.Stage.init)) : .syncing(category.map(OnboardingICloudPage.Stage.init))
-
-		case let .failed(message):
-			.failed(message)
-
-		case .finished(.adopted):
-			.adopted
-
-		case .finished(.empty):
-			.empty
-
-		case .finished(.continuedWithoutWaiting):
-			.continuedWithoutWaiting
-
-		case .finished(.notNow), .finished(.unavailable):
-			.notNow
-		}
-	}
-}
-
-extension OnboardingICloudPage.Stage {
-	fileprivate init(_ category: SyncCategory) {
-		switch category {
-		case .organization: self = .organization
-		case .preferences: self = .preferences
-		case .history: self = .history
-		case .archive: self = .archive
 		}
 	}
 }
@@ -475,19 +545,6 @@ extension OnboardingDefaultBrowser.State {
 
 		case .unavailable, nil:
 			.none
-		}
-	}
-}
-
-extension TourDemo {
-	/// The demo a tour page plays.
-	fileprivate init(_ page: OnboardingTour.Page) {
-		switch page {
-		case .peek: self = .peek
-		case .splitView: self = .splitView
-		case .commandBar: self = .commandBar
-		case .chats: self = .chats
-		case .littleArx: self = .littleArx
 		}
 	}
 }

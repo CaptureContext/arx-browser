@@ -2,12 +2,9 @@ import AppKit
 import BrowserCore
 import SwiftUI
 
-/// "Make it yours": the browsers on this Mac, what the chosen one holds with a switch per
-/// category, "Keep its spaces", and inline progress and results.
-///
-/// "Bring from" and "Start Fresh" are in the footer, which the onboarding window draws.
-/// The page holds no logic: the owner supplies a ``OnboardingImportSummary`` and handles
-/// the callbacks.
+/// A browser picker with a preview of selected items and profiles.
+/// Import and Start Fresh belong to the window footer. During an import the
+/// only action here is Cancel. The owner controls discovery and migration.
 public struct OnboardingImportSummaryPage: View {
 	public let summary: OnboardingImportSummary
 	public let selectBrowser: (String) -> Void
@@ -19,11 +16,17 @@ public struct OnboardingImportSummaryPage: View {
 	/// Opens System Settings at Full Disk Access, for a browser that needs it (Safari).
 	public let allowFullDiskAccess: () -> Void
 
-	/// Opens Customize with Passwords and sign-ins on (DEV-842).
+	/// Opens Configure with Passwords and sign-ins on (DEV-842).
 	public let setUpPasswords: () -> Void
 
 	/// Leaves out the store extensions still to install (DEV-845).
 	public let skipExtensions: () -> Void
+
+	@Environment(\.accessibilityReduceMotion)
+	private var reduceMotion
+
+	@SwiftUI.State
+	private var showsDetails: Bool
 
 	public init(
 		summary: OnboardingImportSummary,
@@ -45,26 +48,62 @@ public struct OnboardingImportSummaryPage: View {
 		self.allowFullDiskAccess = allowFullDiskAccess
 		self.setUpPasswords = setUpPasswords
 		self.skipExtensions = skipExtensions
+		self._showsDetails = .init(initialValue: false)
 	}
 
 	public var body: some View {
-		// The card and its notes scroll once they outgrow the window (six rows since Passwords
-		// and sign-ins), under the header and the browsers, and under the footer, fading at
-		// both ends rather than cut at a line (DEV-1300).
-		OnboardingScrollingPageLayout(
-			title: OnboardingStep.migration.headline,
-			message: OnboardingStep.migration.message
-		) {
-			if !summary.browsers.isEmpty {
-				browsers
-					.padding(.top, 24)
-			}
-		} content: {
-			content
+		GeometryReader { area in
+			let height = area.size.height - area.safeAreaInsets.bottom
+			let compact = area.size.width < 874 || height < 520
+			ScrollView {
+				VStack(spacing: 0) {
+					switch summary.content {
+					case let .importing(importing):
+						OnboardingImportStream(
+							importing: importing,
+							browser: summary.browsers.first(where: \.isSelected),
+							width: area.size.width
+						)
 
-				// Room for the card's shadow.
-				.padding(.top, 6)
-				.padding(.bottom, 16)
+					case let .finished(result):
+						resultView(result)
+
+					default:
+						browserPicker(compact: compact)
+						content(compact: compact)
+							.padding(.horizontal, 20)
+							.frame(minHeight: compact ? 128 : 152)
+						unsupportedBrowsers
+					}
+				}
+				.frame(maxWidth: .infinity)
+				.padding(.top, compact ? 42 : 58)
+				.transaction { transaction in
+					if reduceMotion {
+						transaction.animation = nil
+						transaction.disablesAnimations = true
+					}
+				}
+			}
+			.defaultScrollAnchor(.center, for: .alignment)
+			.scrollBounceBehavior(.basedOnSize)
+			.onboardingFooterEdge()
+			.safeAreaInset(edge: .bottom, spacing: 0) {
+				if case let .importing(importing) = summary.content {
+					Button(action: cancel) {
+						ArxButtonLabel(String.localized(.appUI.onboarding.makeItYours.cancel), keyHint: .escape)
+					}
+					.buttonStyle(.arx(.secondary, size: .large))
+					.keyboardShortcut(.cancelAction)
+					.disabled(importing.isCancelling)
+					.padding(.horizontal, 28)
+					.frame(maxWidth: .infinity, alignment: .trailing)
+					.frame(height: compact ? 68 : 85)
+				}
+			}
+		}
+		.onChange(of: summary.browsers.first(where: \.isSelected)?.id) {
+			showsDetails = false
 		}
 		.onChange(of: summary.announcement) { _, announcement in
 			guard let announcement else { return }
@@ -73,40 +112,22 @@ public struct OnboardingImportSummaryPage: View {
 		}
 	}
 
-	// MARK: - Browsers
-
-	/// Centered while they fit; scrolling sideways once there are more than the page holds.
-	private var browsers: some View {
-		ViewThatFits(in: .horizontal) {
-			browserTiles
-
-			ScrollView(.horizontal) {
-				browserTiles
-			}
-			.scrollIndicators(.never)
+	@ViewBuilder
+	private var unsupportedBrowsers: some View {
+		let names = summary.browsers.filter { $0.status == .unsupported }.map(\.name)
+		if !names.isEmpty {
+			Text(localized: .appUI.onboarding.makeItYours.notYet(names.formatted(.list(type: .and))))
+				.font(.callout)
+				.foregroundStyle(.secondary)
+				.multilineTextAlignment(.center)
+				.padding(.horizontal, 24)
 		}
-		.frame(maxWidth: .infinity)
-		.frame(height: 86)
-	}
-
-	private var browserTiles: some View {
-		HStack(alignment: .top, spacing: 8) {
-			ForEach(summary.browsers) { browser in
-				OnboardingBrowserTile(
-					browser: browser,
-					isEnabled: summary.canChangeBrowser
-				) {
-					selectBrowser(browser.id)
-				}
-			}
-		}
-		.padding(.horizontal, 4)
 	}
 
 	// MARK: - Content
 
 	@ViewBuilder
-	private var content: some View {
+	private func content(compact: Bool) -> some View {
 		switch summary.content {
 		case .discovering:
 			ProgressView(String.localized(.appUI.onboarding.makeItYours.discovering))
@@ -124,60 +145,189 @@ public struct OnboardingImportSummaryPage: View {
 			.padding(.top, 24)
 
 		case let .choosing(choosing):
-			choosingView(choosing)
+			choosingView(choosing, compact: compact)
 
 		case let .needsFullDiskAccess(access):
-			fullDiskAccessView(access)
+			fullDiskAccessView(access, compact: compact)
 
-		case let .importing(importing):
-			importingView(importing)
-
-		case let .finished(result):
-			resultView(result)
+		case .importing, .finished:
+			EmptyView()
 		}
 	}
 
-	private func choosingView(_ choosing: OnboardingImportSummary.Choosing) -> some View {
-		VStack(spacing: 10) {
-			OnboardingImportCard {
-				if choosing.fromICloud {
-					fromICloudRow
+	private func browserPicker(compact: Bool) -> some View {
+		let sources = summary.browsers.filter { $0.status != .unsupported }
+		return VStack(spacing: 0) {
+			VStack(spacing: 8) {
+				Text(localized: .appUI.onboarding.makeItYours.question)
+					.font(.system(size: compact ? 26 : 30, weight: .semibold))
+					.tracking(-0.8)
+					.accessibilityAddTraits(.isHeader)
+
+				if sources.count > 1 {
+					Text(localized: .appUI.onboarding.makeItYours.chooseBrowser)
+						.font(.system(size: compact ? 14 : 15))
+						.foregroundStyle(.secondary)
+				}
+			}
+			.multilineTextAlignment(.center)
+			.padding(.horizontal, 20)
+			.frame(minHeight: compact ? 64 : 76)
+
+			if !sources.isEmpty {
+				OnboardingImportBrowserWheel(
+					browsers: sources,
+					compact: compact,
+					select: selectBrowser
+				)
+				.id(sources.map(\.id))
+				.disabled(!summary.canChangeBrowser)
+			}
+		}
+	}
+
+	private func choosingView(
+		_ choosing: OnboardingImportSummary.Choosing,
+		compact: Bool
+	) -> some View {
+		VStack(spacing: 0) {
+			if choosing.fromICloud {
+				Label(String.localized(.appUI.onboarding.makeItYours.fromIcloud), systemImage: "icloud")
+					.font(.callout)
+					.foregroundStyle(.secondary)
+					.help(String.localized(.appUI.onboarding.makeItYours.fromIcloudSubtitle))
+					.padding(.top, 6)
+			}
+
+			Group {
+				if choosing.isReading {
+					ProgressView(String.localized(.appUI.onboarding.makeItYours.reading(choosing.browserName)))
+						.controlSize(.small)
+
+				} else if let problem = choosing.problem {
+					Label {
+						Text(problemText(problem))
+					} icon: {
+						Image(systemName: "exclamationmark.triangle.fill")
+							.foregroundStyle(.orange)
+					}
+					.font(.callout)
+					.multilineTextAlignment(.center)
+					.fixedSize(horizontal: false, vertical: true)
+
+				} else {
+					OnboardingImportCounts(choosing: choosing)
+				}
+			}
+			.frame(minHeight: compact ? 70 : 84)
+
+			HStack(spacing: 17) {
+				if !choosing.isReading && choosing.problem == nil {
+					selection(choosing)
 				}
 
-				if choosing.isReading {
-					HStack(spacing: 8) {
-						ProgressView()
-							.controlSize(.small)
-						Text(localized: .appUI.onboarding.makeItYours.reading(choosing.browserName))
-							.foregroundStyle(.secondary)
+				customizeButton
+			}
+
+			// Reserve the same amount on each side so that the info button
+			// doesn’t pull the selection and Configure away from center.
+			.padding(.horizontal, 38)
+			.overlay(alignment: .trailing) {
+				if !choosing.isReading {
+					detailsButton(choosing)
+				}
+			}
+			.frame(minHeight: compact ? 58 : 68)
+		}
+	}
+
+	private func selection(_ choosing: OnboardingImportSummary.Choosing) -> some View {
+		let count = String.localized(.appUI.onboarding.makeItYours.selectedCount(choosing.selectedCount))
+		let title: String = "\(choosing.browserName)  ·  \(count)"
+		let profiles = choosing.profileNames.formatted(.list(type: .and, width: .short))
+		return VStack(alignment: .leading, spacing: 3) {
+			Text(verbatim: title)
+				.font(.system(size: 14, weight: .semibold))
+				.monospacedDigit()
+				.importValueChange(title, reduceMotion: reduceMotion)
+				.help(title)
+
+			if !profiles.isEmpty {
+				Text(verbatim: profiles)
+					.font(.system(size: 13))
+					.foregroundStyle(.secondary)
+					.importValueChange(profiles, reduceMotion: reduceMotion)
+					.help(profiles)
+			}
+		}
+		.lineLimit(1)
+		.minimumScaleFactor(0.88)
+		.frame(
+			minWidth: 138,
+			maxWidth: 235,
+			alignment: .leading
+		)
+		.fixedSize(horizontal: true, vertical: true)
+	}
+
+	private func detailsButton(_ choosing: OnboardingImportSummary.Choosing) -> some View {
+		Button {
+			OnboardingSounds.shared.play(.pop)
+			showsDetails = true
+		} label: {
+			Image(systemName: "info.circle")
+				.font(.system(size: 16))
+				.frame(width: 28, height: 30)
+				.contentShape(.rect)
+		}
+		.buttonStyle(.plain)
+		.foregroundStyle(.secondary)
+		.accessibilityLabel(Text(localized: .appUI.onboarding.makeItYours.details))
+		.accessibilityHint(Text(localized: .appUI.onboarding.makeItYours.readOnly(choosing.browserName)))
+		.help(String.localized(.appUI.onboarding.makeItYours.details))
+		.popover(isPresented: $showsDetails) {
+			ScrollView {
+				Text(localized: .appUI.onboarding.makeItYours.readOnly(choosing.browserName))
+					.font(.callout)
+					.foregroundStyle(.secondary)
+					.multilineTextAlignment(.center)
+					.padding(.horizontal, 16)
+					.padding(.top, 14)
+
+				OnboardingImportCard {
+					if choosing.fromICloud {
+						fromICloudRow
 					}
-					.frame(maxWidth: .infinity, minHeight: 34)
-				} else {
+
 					ForEach(choosing.rows) { row in
 						OnboardingImportCategoryRow(row: row) { toggleCategory(row.category) }
 					}
-				}
 
-				if let keepsSpaces = choosing.keepsSpaces {
-					keepSpacesRow(keepsSpaces)
-				}
+					if let keepsSpaces = choosing.keepsSpaces {
+						keepSpacesRow(keepsSpaces)
+					}
 
-				if choosing.offersPasswords, !choosing.isReading {
-					passwordsRow
-				}
+					if choosing.offersPasswords {
+						passwordsRow
+					}
 
-				if !choosing.unavailable.isEmpty {
-					unavailableRow(choosing.unavailable, browserName: choosing.browserName)
+					if !choosing.unavailable.isEmpty {
+						unavailableRow(choosing.unavailable, browserName: choosing.browserName)
+					}
 				}
+				.padding(14)
 			}
-
-			footnote(choosing)
+			.scrollBounceBehavior(.basedOnSize)
+			.frame(width: 448, height: min(408, 172 + CGFloat(choosing.rows.count) * 42))
 		}
 	}
 
 	/// Asked in place of the categories (DEV-840): why, and the way to System Settings.
-	private func fullDiskAccessView(_ access: OnboardingImportSummary.FullDiskAccess) -> some View {
-		VStack(spacing: 10) {
+	private func fullDiskAccessView(
+		_ access: OnboardingImportSummary.FullDiskAccess,
+		compact: Bool
+	) -> some View {
+		VStack(spacing: compact ? 6 : 10) {
 			OnboardingImportCard {
 				OnboardingImportRow(
 					symbol: "lock.shield",
@@ -192,7 +342,7 @@ public struct OnboardingImportSummaryPage: View {
 				Button(String.localized(.appUI.migration.fullDiskAccess.openSettings), action: allowFullDiskAccess)
 					.buttonStyle(.arxRaised(.capsule))
 					.frame(maxWidth: .infinity, alignment: .trailing)
-					.padding(.vertical, 8)
+					.padding(.vertical, compact ? 4 : 8)
 			}
 
 			Text(localized: .appUI.migration.fullDiskAccess.steps)
@@ -200,7 +350,7 @@ public struct OnboardingImportSummaryPage: View {
 				.foregroundStyle(.secondary)
 				.multilineTextAlignment(.center)
 				.fixedSize(horizontal: false, vertical: true)
-				.frame(width: 420)
+				.frame(maxWidth: compact ? 550 : 420)
 		}
 	}
 
@@ -264,63 +414,15 @@ public struct OnboardingImportSummaryPage: View {
 		}
 	}
 
-	private func footnote(_ choosing: OnboardingImportSummary.Choosing) -> some View {
-		VStack(spacing: 6) {
-			if let problem = choosing.problem {
-				Label {
-					Text(problemText(problem))
-				} icon: {
-					Image(systemName: "exclamationmark.triangle.fill")
-						.foregroundStyle(.orange)
-				}
-				.font(.callout)
-				.fixedSize(horizontal: false, vertical: true)
-			}
-
-			HStack(spacing: 6) {
-				Text(localized: .appUI.onboarding.makeItYours.readOnly(choosing.browserName))
-					.foregroundStyle(.secondary)
-				Text(verbatim: "·")
-					.foregroundStyle(.tertiary)
-					.accessibilityHidden(true)
-				customizeButton
-			}
-			.font(.callout)
-		}
-		.multilineTextAlignment(.center)
-	}
-
 	private var customizeButton: some View {
-		Button(String.localized(.appUI.onboarding.makeItYours.customize), action: customize)
-			.buttonStyle(.link)
-			.disabled(!summary.canChangeBrowser)
-	}
-
-	private func importingView(_ importing: OnboardingImportSummary.Importing) -> some View {
-		OnboardingImportCard {
-			VStack(alignment: .leading, spacing: 10) {
-				Text(
-					importing.isCancelling
-					? String.localized(.appUI.onboarding.makeItYours.cancelling)
-					: importing.category.map { String.localized(.appUI.onboarding.makeItYours.bringing($0.title)) }
-					?? String.localized(.appUI.onboarding.makeItYours.bringingAll(importing.browserName))
-				)
-
-				ProgressView(value: importing.fraction)
-					.accessibilityLabel(Text(localized: .appUI.onboarding.makeItYours.progress))
-
-				HStack {
-					Spacer()
-					Button(action: cancel) {
-						ArxButtonLabel(String.localized(.appUI.onboarding.makeItYours.cancel), keyHint: .escape)
-					}
-					.buttonStyle(.arx(.secondary, size: .regular))
-					.keyboardShortcut(.cancelAction)
-					.disabled(importing.isCancelling)
-				}
-			}
-			.padding(.vertical, 8)
+		Button(action: customize) {
+			Label(
+				String.localized(.appUI.onboarding.makeItYours.customize),
+				systemImage: "slider.horizontal.3"
+			)
 		}
+		.buttonStyle(.arxRaised(size: .large))
+		.disabled(!summary.canChangeBrowser)
 	}
 
 	private func resultView(_ result: OnboardingImportSummary.Result) -> some View {
@@ -484,7 +586,7 @@ public struct OnboardingImportSummary: Equatable {
 			}
 		}
 
-		fileprivate var symbol: String {
+		internal var symbol: String {
 			switch self {
 			case .favorites: "star"
 			case .bookmarks: "pin"
@@ -553,7 +655,7 @@ public struct OnboardingImportSummary: Equatable {
 		/// "Keep its spaces", when the browser has spaces.
 		public var keepsSpaces: Bool?
 
-		/// Passwords and sign-ins can come from this browser, through Customize (DEV-842).
+		/// Passwords and sign-ins can come from this browser, through Configure (DEV-842).
 		public var offersPasswords: Bool
 
 		/// Categories Arx can't bring from this browser yet.
@@ -564,6 +666,13 @@ public struct OnboardingImportSummary: Equatable {
 		/// iCloud doesn't sync.
 		public var fromICloud: Bool
 
+		/// Profiles the source actually reported to the preview.
+		public var profileNames: [String]
+
+		fileprivate var selectedCount: Int {
+			rows.filter(\.isOn).reduce(0) { $0 + $1.count + $1.folders }
+		}
+
 		public init(
 			browserName: String,
 			isReading: Bool,
@@ -572,7 +681,8 @@ public struct OnboardingImportSummary: Equatable {
 			offersPasswords: Bool = false,
 			unavailable: [Category],
 			problem: Problem? = nil,
-			fromICloud: Bool = false
+			fromICloud: Bool = false,
+			profileNames: [String] = []
 		) {
 			self.browserName = browserName
 			self.isReading = isReading
@@ -582,6 +692,7 @@ public struct OnboardingImportSummary: Equatable {
 			self.unavailable = unavailable
 			self.problem = problem
 			self.fromICloud = fromICloud
+			self.profileNames = profileNames
 		}
 	}
 
@@ -590,17 +701,28 @@ public struct OnboardingImportSummary: Equatable {
 		public var category: Category?
 		public var fraction: Double
 		public var isCancelling: Bool
+		public var categories: [Category]
+		public var completedCategories: Int
+
+		/// Preview totals, never an estimate of how many items have been copied.
+		public var counts: [Category: Int]
 
 		public init(
 			browserName: String,
 			category: Category?,
 			fraction: Double,
-			isCancelling: Bool
+			isCancelling: Bool,
+			categories: [Category] = [],
+			completedCategories: Int = 0,
+			counts: [Category: Int] = [:]
 		) {
 			self.browserName = browserName
 			self.category = category
 			self.fraction = fraction
 			self.isCancelling = isCancelling
+			self.categories = categories
+			self.completedCategories = completedCategories
+			self.counts = counts
 		}
 	}
 
@@ -834,7 +956,7 @@ private struct OnboardingImportCategoryRow: View {
 				)
 			)
 		}
-		.disabled(row.count == 0)
+		.disabled(row.count == 0 && row.folders == 0)
 	}
 
 	private var subtitle: String? {
@@ -859,64 +981,155 @@ private struct OnboardingImportCategoryRow: View {
 	}
 }
 
-private struct OnboardingBrowserTile: View {
-	internal let browser: OnboardingImportSummary.Browser
-	internal let isEnabled: Bool
-	internal let select: () -> Void
+/// A disclosure only reveals more counts. Toggling data and choosing the
+/// destination stay in the details and the full migration assistant.
+private struct OnboardingImportCounts: View {
+	private let choosing: OnboardingImportSummary.Choosing
+
+	@Environment(\.accessibilityReduceMotion)
+	private var reduceMotion
+
+	@SwiftUI.State
+	private var expanded: Bool
+
+	fileprivate init(choosing: OnboardingImportSummary.Choosing) {
+		self.choosing = choosing
+		self._expanded = .init(initialValue: false)
+	}
+
+	private var entries: [Entry] {
+		var result: [Entry] = []
+		if !choosing.profileNames.isEmpty {
+			result.append(.init(
+				symbol: "person.2",
+				title: String.localized(.appUI.migration.mapping.title),
+				count: choosing.profileNames.count
+			))
+		}
+
+		for row in choosing.rows where row.isOn && row.count + row.folders > 0 {
+			let title = row.category == .bookmarks
+			? String.localized(.appUI.migration.bookmarks)
+			: row.category.title
+			result.append(.init(
+				symbol: row.category.symbol,
+				title: title,
+				count: row.count + row.folders
+			))
+		}
+		return result
+	}
 
 	internal var body: some View {
-		Button(action: select) {
-			VStack(spacing: 4) {
-				icon
-					.frame(width: 40, height: 40)
-					.padding(4)
-					.background {
-						RoundedRectangle(cornerRadius: 12, style: .continuous)
-							.fill(browser.isSelected ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear))
-					}
-					.overlay {
-						RoundedRectangle(cornerRadius: 12, style: .continuous)
-							.strokeBorder(browser.isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.clear), lineWidth: 2)
-					}
-
-				Text(browser.name)
-					.font(.callout.weight(browser.isSelected ? .semibold : .regular))
-					.lineLimit(1)
-				Text(statusText)
-					.font(.caption2)
-					.foregroundStyle(.secondary)
-					.lineLimit(1)
+		let items = entries
+		let hidden = items.count - 3
+		HStack(spacing: 18) {
+			ForEach(0..<min(3, items.count), id: \.self) { slot in
+				entry(items[slot])
+					.frame(minWidth: slot == 0 ? 92 : 116, alignment: .leading)
 			}
-			.frame(width: 100)
-			.opacity(browser.status == .unsupported ? 0.45 : 1)
-			.contentShape(.rect)
+
+			if hidden > 0 {
+				Button {
+					OnboardingSounds.shared.play(expanded ? .skip : .pop)
+					withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
+						expanded.toggle()
+					}
+				} label: {
+					Text(
+						expanded
+						? String.localized(.appUI.onboarding.makeItYours.less)
+						: String.localized(.appUI.onboarding.makeItYours.more(hidden))
+					)
+					.fontWeight(.medium)
+					.foregroundStyle(.secondary)
+					.importValueChange(hidden, reduceMotion: reduceMotion)
+					.frame(minWidth: 80, minHeight: 24)
+					.contentShape(.rect)
+				}
+				.buttonStyle(.plain)
+			}
 		}
-		.buttonStyle(.plain)
-		.disabled(browser.status == .unsupported || !isEnabled)
-		.accessibilityElement(children: .ignore)
-		.accessibilityLabel(Text(verbatim: "\(browser.name), \(statusText)"))
-		.accessibilityAddTraits(browser.isSelected ? [.isButton, .isSelected] : .isButton)
+		.frame(maxWidth: .infinity, minHeight: 24)
+		.overlay {
+			// Keep the wheel and first row in place during disclosure.
+			if expanded && hidden > 0 {
+				HStack(spacing: 22) {
+					ForEach(items.indices.dropFirst(3), id: \.self) { index in
+						entry(items[index])
+					}
+				}
+				.frame(height: 24)
+				.offset(y: 28)
+				.transition(.opacity)
+			}
+		}
+		.font(.system(size: 13))
+		.lineLimit(1)
+		.minimumScaleFactor(0.82)
+		.onChange(of: choosing.browserName) {
+			expanded = false
+		}
+		.onChange(of: items.count) { _, count in
+			if count <= 3 { expanded = false }
+		}
 	}
 
+	private func entry(_ item: Entry) -> some View {
+		HStack(spacing: 6) {
+			HStack(spacing: 6) {
+				Image(systemName: item.symbol)
+					.foregroundStyle(.secondary)
+					.accessibilityHidden(true)
+				Text(item.title)
+			}
+			.importValueChange(item.title, reduceMotion: reduceMotion)
+
+			Text(item.count.formatted())
+				.monospacedDigit()
+				.fontWeight(.semibold)
+				.importValueChange(item.count, reduceMotion: reduceMotion)
+				.layoutPriority(1)
+		}
+		.accessibilityElement(children: .combine)
+	}
+
+	private struct Entry {
+		fileprivate let symbol: String
+		fileprivate let title: String
+		fileprivate let count: Int
+
+		fileprivate init(
+			symbol: String,
+			title: String,
+			count: Int
+		) {
+			self.symbol = symbol
+			self.title = title
+			self.count = count
+		}
+	}
+}
+
+extension View where Self: SendableMetatype {
+	/// Keep a single copy of each changing value, even during fast wheel turns.
 	@ViewBuilder
-	private var icon: some View {
-		if let image = browser.icon {
-			Image(nsImage: image)
-				.resizable()
-				.interpolation(.high)
+	fileprivate func importValueChange<Value: Equatable>(
+		_ value: Value,
+		reduceMotion: Bool
+	) -> some View {
+		if reduceMotion {
+			self
 		} else {
-			Image(systemName: "globe")
-				.font(.system(size: 26))
-				.foregroundStyle(.secondary)
-		}
-	}
-
-	private var statusText: String {
-		switch browser.status {
-		case .defaultBrowser: String.localized(.appUI.onboarding.makeItYours.status.defaultBrowser)
-		case .usedMostRecently: String.localized(.appUI.onboarding.makeItYours.status.recent)
-		case .onThisMac: String.localized(.appUI.onboarding.makeItYours.status.found)
-		case .unsupported: String.localized(.appUI.onboarding.makeItYours.status.unsupported)
+			contentTransition(.identity)
+				.keyframeAnimator(initialValue: 0.0, trigger: value) { content, softness in
+					content
+						.opacity(1 - 0.58 * softness)
+						.blur(radius: 1.6 * softness)
+				} keyframes: { _ in
+					MoveKeyframe(1.0)
+					CubicKeyframe(0.0, duration: 0.17)
+				}
 		}
 	}
 }

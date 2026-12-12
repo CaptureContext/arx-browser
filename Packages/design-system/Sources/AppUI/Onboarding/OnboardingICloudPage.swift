@@ -1,15 +1,11 @@
 import BrowserCore
 import SwiftUI
 
-/// "Your Arx on every Mac": two Macs around iCloud (`OnboardingICloudIllustration`), and a line
-/// saying what sync is doing (DEV-1215).
-///
-/// Sync with iCloud, Not now, Continue without waiting and Try again are in the footer, which
-/// the onboarding window draws.
+/// Arx's first connection, including live first-fetch stages and the restored workspace.
 public struct OnboardingICloudPage: View {
 	/// What the line under the illustration says.
-	public enum Status: Equatable, Sendable {
-		/// Checking the iCloud account, or waiting for the person's choice: the line stays empty.
+	public enum Status: Hashable, Sendable {
+		case checking
 		case none
 
 		/// The first fetch is running, on this part once it's known.
@@ -35,7 +31,7 @@ public struct OnboardingICloudPage: View {
 	}
 
 	/// The part of the workspace being fetched.
-	public enum Stage: Equatable, Sendable {
+	public enum Stage: Hashable, Sendable {
 		case organization
 		case preferences
 		case history
@@ -43,109 +39,112 @@ public struct OnboardingICloudPage: View {
 	}
 
 	public let status: Status
+	public let stages: [Stage]
 
-	public init(status: Status) {
+	@Environment(\.accessibilityReduceMotion)
+	private var reduceMotion
+
+	public init(
+		status: Status,
+		stages: [Stage] = []
+	) {
 		self.status = status
+		self.stages = stages
 	}
 
 	public var body: some View {
-		OnboardingPageLayout(
-			title: OnboardingStep.iCloud.headline,
-			message: OnboardingStep.iCloud.message
-		) {
-			VStack(spacing: 20) {
+		GeometryReader { geometry in
+			let size: CGSize = OnboardingICloudIllustration.size
+			let scale: CGFloat = geometry.size.height < 530 ? 0.76 : 1
+			VStack(spacing: 24) {
 				OnboardingICloudIllustration(phase: illustrationPhase)
-				statusLine
+					.frame(width: size.width, height: size.height)
+					.scaleEffect(scale)
+					.frame(width: size.width * scale, height: size.height * scale)
+				OnboardingPageHeader(title: title, message: message)
+					.frame(maxWidth: 530)
+					.id(status)
+					.transition(.blurReplace(.downUp))
+				indicator
+					.frame(height: 26)
 			}
+			.padding(.horizontal, 36)
+			.padding(.top, 44)
+			.frame(width: geometry.size.width, height: geometry.size.height)
+			.animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: status)
 		}
-		.onChange(of: status) { _, status in
-			guard let text = Self.text(status) else { return }
-
-			AccessibilityNotification.Announcement(text).post()
+		.onChange(of: status) {
+			AccessibilityNotification.Announcement(message).post()
 		}
 	}
 
-	/// What the illustration shows: the other Mac empty until sync starts, filling in while it
-	/// runs or goes on in the background, and complete once iCloud's Arx is here.
 	private var illustrationPhase: OnboardingICloudIllustration.Phase {
 		switch status {
-		case .none, .failed, .notNow: .ready
+		case .checking, .none, .failed, .notNow: .ready
 		case .syncing, .slow, .continuedWithoutWaiting: .syncing
 		case .adopted, .empty: .done
 		}
 	}
 
-	@ViewBuilder
-	private var statusLine: some View {
-		Group {
-			switch status {
-			case .none:
-				// Keeps the line's height, so the page doesn't move once it's syncing.
-				Text(verbatim: " ")
-					.accessibilityHidden(true)
-
-			case .syncing, .slow:
-				HStack(spacing: 8) {
-					ProgressView()
-						.controlSize(.small)
-					Text(Self.text(status) ?? "")
-				}
-
-			case .failed:
-				Label {
-					Text(Self.text(status) ?? "")
-				} icon: {
-					Image(systemName: "exclamationmark.icloud")
-						.foregroundStyle(.orange)
-				}
-
-			case .adopted, .empty, .continuedWithoutWaiting:
-				Label {
-					Text(Self.text(status) ?? "")
-				} icon: {
-					Image(systemName: "checkmark.icloud")
-						.foregroundStyle(.green)
-				}
-
-			case .notNow:
-				Text(Self.text(status) ?? "")
-			}
+	private var title: String {
+		switch status {
+		case .syncing, .slow: String.localized(.appUI.onboarding.iCloud.syncingTitle)
+		case .failed: String.localized(.appUI.onboarding.iCloud.errorTitle)
+		case .adopted: String.localized(.appUI.onboarding.iCloud.restoredTitle)
+		default: OnboardingStep.iCloud.headline
 		}
-		.font(.callout)
-		.foregroundStyle(.secondary)
-		.multilineTextAlignment(.center)
-		.fixedSize(horizontal: false, vertical: true)
-		.frame(maxWidth: 440)
 	}
 
-	private static func text(_ status: Status) -> String? {
+	private var message: String {
+		switch status {
+		case .checking: String.localized(.appUI.onboarding.iCloud.checking)
+		case .none: OnboardingStep.iCloud.message
+		case let .syncing(stage): Self.stageText(stage)
+		case let .slow(stage): String.localized(.appUI.onboarding.iCloud.slow(Self.stageText(stage)))
+		case .failed: String.localized(.appUI.onboarding.iCloud.errorHint)
+		case .adopted: String.localized(.appUI.onboarding.iCloud.restoredDetail)
+		case .empty: String.localized(.appUI.onboarding.iCloud.empty)
+		case .continuedWithoutWaiting: String.localized(.appUI.onboarding.iCloud.inBackground)
+		case .notNow: String.localized(.appUI.onboarding.iCloud.notNowNote)
+		}
+	}
+
+	/// The first fetch reports category boundaries, never a byte count. Only mark
+	/// earlier stages complete when the service has begun the next one.
+	@ViewBuilder
+	private var indicator: some View {
 		switch status {
 		case .none:
-			nil
-
-		case let .syncing(stage):
-			stageText(stage)
-
-		case let .slow(stage):
-			String.localized(.appUI.onboarding.iCloud.slow(stageText(stage)))
-
-		case let .failed(message?):
-			String.localized(.appUI.onboarding.iCloud.failed(message))
-
-		case .failed(nil):
-			String.localized(.appUI.onboarding.iCloud.unreachable)
-
-		case .adopted:
-			String.localized(.appUI.onboarding.iCloud.adopted)
-
-		case .empty:
-			String.localized(.appUI.onboarding.iCloud.empty)
-
-		case .continuedWithoutWaiting:
-			String.localized(.appUI.onboarding.iCloud.inBackground)
-
-		case .notNow:
-			String.localized(.appUI.onboarding.iCloud.notNowNote)
+			OnboardingSettingsHint()
+		case .failed:
+			Image(systemName: "exclamationmark.icloud").foregroundStyle(.orange)
+		case .adopted, .empty:
+			// The illustration already confirms success on the receiving Mac.
+			Color.clear
+		case .checking:
+			ProgressView().controlSize(.small)
+		case let .syncing(stage), let .slow(stage):
+			HStack(spacing: 8) {
+				if let stage, let current = stages.firstIndex(of: stage) {
+					ForEach(stages.indices, id: \.self) { index in
+						Capsule()
+							.fill(index < current ? Color.accentColor : Color.secondary.opacity(0.18))
+							.frame(width: 46, height: 5)
+							.overlay {
+								if index == current {
+									ProgressView()
+										.progressViewStyle(.linear)
+										.clipShape(Capsule())
+								}
+							}
+					}
+				} else {
+					ProgressView().controlSize(.small)
+				}
+			}
+			.accessibilityHidden(true)
+		case .continuedWithoutWaiting, .notNow:
+			EmptyView()
 		}
 	}
 
@@ -157,5 +156,58 @@ public struct OnboardingICloudPage: View {
 		case .history: String.localized(.appUI.onboarding.iCloud.fetchingHistory)
 		case .archive: String.localized(.appUI.onboarding.iCloud.fetchingArchive)
 		}
+	}
+}
+
+/// Keep the service's reason in a dismissible sheet. The page underneath still
+/// offers both actions after dismissal.
+public struct OnboardingSyncFailure: View {
+	private let message: String?
+	private let dismiss: () -> Void
+	private let proceed: () -> Void
+	private let retry: () -> Void
+
+	public init(
+		message: String?,
+		dismiss: @escaping () -> Void,
+		proceed: @escaping () -> Void,
+		retry: @escaping () -> Void
+	) {
+		self.message = message
+		self.dismiss = dismiss
+		self.proceed = proceed
+		self.retry = retry
+	}
+
+	public var body: some View {
+		ArxModalScaffold {
+			ArxHeaderBar(
+				icon: .init(systemImage: "exclamationmark.icloud", tint: .orange),
+				title: String.localized(.appUI.onboarding.iCloud.errorTitle),
+				close: dismiss
+			)
+		} content: {
+			VStack(alignment: .leading, spacing: 10) {
+				if let message {
+					Text(localized: .appUI.onboarding.iCloud.failed(message))
+				} else {
+					Text(localized: .appUI.onboarding.iCloud.unreachable)
+				}
+				Text(localized: .appUI.onboarding.iCloud.errorHint)
+					.foregroundStyle(.secondary)
+			}
+			.fixedSize(horizontal: false, vertical: true)
+		} footer: {
+			HStack(spacing: ArxModalMetrics.buttonSpacing) {
+				Spacer(minLength: 0)
+				OnboardingSecondaryButton(
+					String.localized(.appUI.onboarding.iCloud.continueWithoutWaiting),
+					action: proceed
+				)
+				OnboardingPrimaryButton(String.localized(.appUI.onboarding.iCloud.tryAgain), action: retry)
+					.keyboardShortcut(.return, modifiers: .command)
+			}
+		}
+		.frame(width: 530, height: 208)
 	}
 }

@@ -1949,7 +1949,7 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 
 	private func renderOnboardingWindow() {
 		if let onboarding = store.scope(state: \.onboarding, action: \.onboarding), onboardingWindow == nil {
-			let window = NSWindow(
+			let window = OnboardingWindow(
 				contentRect: .init(origin: .zero, size: OnboardingView.size),
 				styleMask: [.titled, .closable, .fullSizeContentView],
 				backing: .buffered,
@@ -1963,15 +1963,15 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 			window.isMovableByWindowBackground = true
 			window.delegate = self
 			window.isReleasedWhenClosed = false
-			window.contentView = NSHostingView(rootView: OnboardingView(store: onboarding))
 			window.center()
-
-			// The content springs in itself; the window only fades so the two don't fight.
-			window.alphaValue = 0
-			window.makeKeyAndOrderFront(nil)
-			NSAnimationContext.runAnimationGroup { context in
-				context.duration = 0.25
-				window.animator().alphaValue = 1
+			window.present(introducing: onboarding.mode == .flow && onboarding.step == .welcome) { [weak self] in
+				self?.store.state.soundFeedbackPageActivity.isQuiet == true
+			} content: { [store] in
+				NSHostingView(rootView: OnboardingView(
+					store: onboarding,
+					settings: store.scope(state: \.settings, action: \.settings),
+					organization: { [store] in store.main.sidebar.organization }
+				))
 			}
 		}
 

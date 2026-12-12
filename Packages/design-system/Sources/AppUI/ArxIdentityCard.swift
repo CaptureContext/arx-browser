@@ -230,6 +230,69 @@ extension IdentityCardStyle {
 	}
 }
 
+extension ArxIdentityCard {
+	public static let finishes: [IdentityCardStyle] = [
+		.graphite, .titanium, .obsidianGold, .sunsetGrain, .prismGlass, .holographicFoil,
+		.memberPass, .liquidGlass, .smokedGlass, .spaceTint, .carbon,
+	]
+}
+
+/// A non-interactive miniature of every real card face. Only the selected
+/// full-size card tracks pointer movement.
+public struct ArxCardFinishes: View {
+	private let selection: IdentityCardStyle
+	private let select: (IdentityCardStyle) -> Void
+
+	public init(
+		selection: IdentityCardStyle,
+		select: @escaping (IdentityCardStyle) -> Void
+	) {
+		self.selection = selection
+		self.select = select
+	}
+
+	public var body: some View {
+		ScrollViewReader { proxy in
+			ScrollView(.horizontal) {
+				HStack(spacing: 4) {
+					ForEach(ArxIdentityCard.finishes, id: \.self) { style in
+						Button { select(style) } label: {
+							IdentityCardFace(
+								style: style,
+								stats: .init(
+									profiles: 0,
+									spaces: 0,
+									tabs: 0
+								),
+								spaceColors: nil,
+								pointer: nil
+							)
+							.frame(width: ArxIdentityCard.size.width, height: ArxIdentityCard.size.height)
+							.clipShape(.rect(cornerRadius: ArxIdentityCard.cornerRadius))
+							.scaleEffect(0.13)
+							.frame(width: 30, height: 39)
+							.padding(3)
+							.overlay {
+								RoundedRectangle(cornerRadius: 5)
+									.strokeBorder(Color.accentColor, lineWidth: style == selection ? 2 : 0)
+							}
+							.contentShape(.rect)
+						}
+						.buttonStyle(.plain)
+						.focusEffectDisabled()
+						.accessibilityLabel(Text(localized: style.title))
+						.accessibilityAddTraits(selection == style ? .isSelected : [])
+						.help(String.localized(style.title))
+						.id(style)
+					}
+				}
+			}
+			.scrollIndicators(.hidden)
+			.onChange(of: selection, initial: true) { _, style in proxy.scrollTo(style) }
+		}
+	}
+}
+
 private struct IdentityCardFace: View {
 	internal let style: IdentityCardStyle
 	internal let stats: ArxIdentityCard.Stats

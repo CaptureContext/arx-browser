@@ -149,9 +149,21 @@ public struct MigrationAssistantFeature {
 				destination.defaultRoute = .newProfile
 			}
 			for mapping in mappings {
-				destination.profileRoutes[mapping.id] = mapping.route
+				if mapping.isIncluded {
+					destination.profileRoutes[mapping.id] = mapping.route
+				} else {
+					destination.excludedProfileIDs.insert(mapping.id)
+				}
 			}
 			return destination
+		}
+
+		/// Keep one selection. If a source lost a profile between reads, let
+		/// the user choose a remaining one before anything can be imported.
+		internal func canToggleProfile(_ id: String) -> Bool {
+			guard let mapping = mappings[id: id] else { return false }
+
+			return !mapping.isIncluded || mappings.contains { $0.id != id && $0.isIncluded }
 		}
 
 		/// Arx profiles a source profile can go into, once each in the host's order, with the
@@ -195,6 +207,7 @@ public struct MigrationAssistantFeature {
 
 		public var canImport: Bool {
 			guard phase == .previewing, let preview else { return false }
+			guard mappings.isEmpty || mappings.contains(where: \.isIncluded) else { return false }
 
 			// Passwords in CSV mode need a file before Import.
 			if let credentials, !credentials.isReady { return false }
@@ -239,6 +252,7 @@ public struct MigrationAssistantFeature {
 		/// The source profile's ID.
 		public var id: String
 		public var sourceName: String
+		public var isIncluded: Bool
 
 		/// The existing Arx profile it goes into, or nil for a new one.
 		public var profileID: Profile.ID?
@@ -250,11 +264,13 @@ public struct MigrationAssistantFeature {
 		public init(
 			id: String,
 			sourceName: String,
+			isIncluded: Bool = true,
 			profileID: Profile.ID? = nil,
 			newName: String? = nil
 		) {
 			self.id = id
 			self.sourceName = sourceName
+			self.isIncluded = isIncluded
 			self.profileID = profileID
 			self.newName = newName ?? sourceName
 		}
@@ -368,6 +384,8 @@ public struct MigrationAssistantFeature {
 			/// Passwords and sign-ins as a kind of data, off until the user turns it on.
 			case toggleCredentials
 			case fileChosen(URL)
+
+			case toggleProfile(String)
 
 			/// A source profile into an existing Arx profile, or a new one for nil.
 			case mapProfile(String, Profile.ID?)
@@ -520,6 +538,7 @@ public struct MigrationAssistantFeature {
 			Pullback(\.ui.selectSource) { state, id in
 				guard
 					state.phase == .selecting,
+					state.selectedSourceID != id,
 					let source = state.sources.first(where: { $0.id == id })
 				else { return .none }
 
@@ -803,6 +822,18 @@ extension MigrationAssistantFeature {
 	/// Each source profile into a new Arx profile, with a name, or an existing one (DEV-842).
 	private var mapping: some ReducerOf<Self> {
 		CombineReducers {
+			Pullback(\.ui.toggleProfile) { state, id in
+				guard state.phase == .previewing, state.canToggleProfile(id) else { return .none }
+
+				state.mappings[id: id]?.isIncluded.toggle()
+				if state.mappings[id: id]?.isIncluded == false {
+					state.credentials?.csvFiles[id] = nil
+				}
+				let included = state.mappedProfiles
+				state.credentials?.mappedProfiles = included
+				return state.inspect(client: migration)
+			}
+
 			// Whether something was already imported depends on where it would go.
 			Pullback(\.ui.mapProfile) { state, value in
 				let (id, profileID) = value
@@ -814,7 +845,7 @@ extension MigrationAssistantFeature {
 				} ?? state.allowsNewProfiles
 				guard
 					state.phase == .previewing,
-					state.mappings[id: id] != nil,
+					state.mappings[id: id]?.isIncluded == true,
 					isOffered
 				else { return .none }
 
@@ -826,6 +857,7 @@ extension MigrationAssistantFeature {
 				let (id, name) = value
 				guard
 					state.phase == .previewing,
+					state.mappings[id: id]?.isIncluded == true,
 					state.mappings[id: id]?.profileID == nil
 				else { return .none }
 
@@ -918,7 +950,7 @@ extension MigrationAssistantFeature.State {
 	public var mappedProfiles: [MigrationSourceProfile] {
 		guard offersMapping else { return [] }
 
-		return mappings.map { .init(id: $0.id, name: $0.sourceName) }
+		return mappings.filter(\.isIncluded).map { .init(id: $0.id, name: $0.sourceName) }
 	}
 
 	/// Checks Full Disk Access while the selected source needs it and Arx doesn't have it.

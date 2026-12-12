@@ -2,7 +2,7 @@ import BrowserCore
 import Foundation
 import MigrationAssistant
 import MigrationAssistantFeature
-import OnboardingFeature
+@testable import OnboardingFeature
 import Testing
 import _ComposableArchitecture
 import _TestSupport
@@ -10,6 +10,8 @@ import _TestSupport
 @Suite(.dependencies)
 @MainActor
 internal struct OnboardingFeatureTests {
+	private static let beforeTour: [OnboardingStep] = [.welcome, .migration, .search, .appearance]
+
 	// MARK: - Paging
 
 	@Test
@@ -33,43 +35,76 @@ internal struct OnboardingFeatureTests {
 		await store.receive(\.page.welcome.delegate.finished) {
 			$0.completedSteps = [.welcome]
 			$0.index = 1
-			$0.page = .tour(.init())
+			$0.page = .migration(.init())
+			$0.importWasShown = true
 		}
 		await store.receive(\.delegate.stepCompleted)
 	}
 
 	@Test
-	internal func continueAndBackMoveThroughPagesWithoutRecordingSteps() async {
-		let completed: [OnboardingStep] = [.welcome, .tour]
+	internal func continueAndBackMoveThroughAnUnfinishedImportWithoutRecordingIt() async {
+		let completed: [OnboardingStep] = [.welcome]
 		let store = TestStore(initialState: OnboardingFeature.State(completedSteps: completed)) {
 			OnboardingFeature()
 		}
 		#expect(store.state.step == .migration)
 
 		await store.send(.ui(.continueSetup)) {
-			$0.index = 3
-			$0.page = .outsideAgents(.init())
+			$0.index = 2
+			$0.page = .search
 		}
 		await store.send(.ui(.back)) {
-			$0.index = 2
+			$0.index = 1
 			$0.page = .migration(.init())
 			$0.direction = .backward
 		}
 		await store.send(.ui(.continueSetup)) {
-			$0.index = 3
-			$0.page = .outsideAgents(.init())
+			$0.index = 2
+			$0.page = .search
 			$0.direction = .forward
 		}
 		#expect(store.state.completedSteps == completed)
+	}
+
+	@Test
+	internal func searchAndAppearanceOnlyReportEachChoiceOnce() async {
+		let store = TestStore(
+			initialState: OnboardingFeature.State(completedSteps: [.welcome, .migration]),
+			reducer: OnboardingFeature.init
+		)
+		#expect(store.state.step == .search)
+		await store.send(.ui(.continueSetup)) {
+			$0.index = 3
+			$0.page = .appearance
+			$0.completedSteps.append(.search)
+		}
+		await store.receive(\.delegate.stepCompleted, .search)
+		await store.send(.ui(.back)) {
+			$0.index = 2
+			$0.page = .search
+			$0.direction = .backward
+		}
+		await store.send(.ui(.continueSetup)) {
+			$0.index = 3
+			$0.page = .appearance
+			$0.direction = .forward
+		}
+		await store.send(.ui(.continueSetup)) {
+			$0.index = 4
+			$0.page = .tour(.init())
+			$0.completedSteps.append(.appearance)
+		}
+		await store.receive(\.delegate.stepCompleted, .appearance)
 	}
 
 	// MARK: - Tour
 
 	@Test
 	internal func continueStepsThroughTheTourPagesAndFinishesTheTourAfterTheLast() async {
-		let store = TestStore(initialState: OnboardingFeature.State(completedSteps: [.welcome])) {
-			OnboardingFeature()
-		}
+		let store = TestStore(
+			initialState: OnboardingFeature.State(completedSteps: Self.beforeTour),
+			reducer: OnboardingFeature.init
+		)
 		#expect(store.state.step == .tour)
 		#expect(store.state.page.tour?.page == .peek)
 
@@ -79,13 +114,12 @@ internal struct OnboardingFeatureTests {
 			}
 		}
 		#expect(store.state.page.tour?.page == .littleArx)
-		#expect(store.state.completedSteps == [.welcome])
+		#expect(store.state.completedSteps == Self.beforeTour)
 
 		await store.send(.ui(.continueSetup)) {
-			$0.index = 2
-			$0.page = .migration(.init())
-			$0.completedSteps = [.welcome, .tour]
-			$0.importWasShown = true
+			$0.index = 5
+			$0.page = .outsideAgents(.init())
+			$0.completedSteps.append(.tour)
 		}
 		await store.receive(\.delegate.stepCompleted, .tour)
 	}
@@ -93,79 +127,65 @@ internal struct OnboardingFeatureTests {
 	@Test
 	internal func backMovesBetweenTourPagesAndReturnsToTheLastOneFromTheNextStep() async {
 		let store = TestStore(
-			initialState: OnboardingFeature.State(completedSteps: [.welcome, .tour])
+			initialState: OnboardingFeature.State(completedSteps: Self.beforeTour + [.tour])
 		) {
 			OnboardingFeature()
 		}
-		#expect(store.state.step == .migration)
+		#expect(store.state.step == .outsideAgents)
 
 		await store.send(.ui(.back)) {
-			$0.index = 1
+			$0.index = 4
 			$0.page = .tour(.init(index: 4))
 			$0.direction = .backward
 		}
-		await store.send(.ui(.back)) {
-			$0.page = .tour(.init(index: 3))
-		}
-		await store.send(.ui(.back)) {
-			$0.page = .tour(.init(index: 2))
-		}
-		await store.send(.ui(.back)) {
-			$0.page = .tour(.init(index: 1))
-		}
-		await store.send(.ui(.back)) {
-			$0.page = .tour(.init(index: 0))
+		for index in (0..<4).reversed() {
+			await store.send(.ui(.back)) {
+				$0.page = .tour(.init(index: index))
+			}
 		}
 		#expect(store.state.canGoBack)
 
 		await store.send(.ui(.back)) {
-			$0.index = 0
-			$0.page = .welcome(.init())
+			$0.index = 3
+			$0.page = .appearance
+		}
+		await store.send(.ui(.back)) {
+			$0.index = 2
+			$0.page = .search
 		}
 
-		// There's nothing before the welcome page.
+		// A completed import is a one-way boundary.
+		#expect(!store.state.canGoBack)
 		await store.send(.ui(.back))
 	}
 
 	@Test
 	internal func skipLeavesTheWholeTourWithoutRecordingIt() async {
+		var state = OnboardingFeature.State(completedSteps: Self.beforeTour)
+		state.page = .tour(.init(index: 1))
 		let store = TestStore(
-			initialState: OnboardingFeature.State(
-				mode: .flow,
-				steps: OnboardingFlow.steps,
-				index: 1,
-				page: .tour(.init(index: 1)),
-				direction: .forward,
-				completedSteps: [.welcome],
-				destination: nil,
-				spaceOptions: [],
-				importedSpaceID: nil
-			)
-		) {
-			OnboardingFeature()
-		}
-
+			initialState: state,
+			reducer: OnboardingFeature.init
+		)
 		await store.send(.ui(.skip)) {
-			$0.index = 2
-			$0.page = .migration(.init())
-			$0.importWasShown = true
+			$0.index = 5
+			$0.page = .outsideAgents(.init())
 		}
-		#expect(store.state.completedSteps == [.welcome])
+		#expect(store.state.completedSteps == Self.beforeTour)
 	}
 
 	@Test
 	internal func progressCountsEveryTourPage() {
 		let pages: Int = OnboardingTour.Page.allCases.count
-		let steps: Int = OnboardingFlow.steps.count
-		var state = OnboardingFeature.State(completedSteps: [.welcome])
-
-		#expect(state.progress == .init(count: steps - 1 + pages, current: 1))
+		let total: Int = OnboardingFlow.steps.count - 1 + pages
+		var state = OnboardingFeature.State(completedSteps: Self.beforeTour)
+		#expect(state.progress == .init(count: total, current: 4))
 
 		state.page = .tour(.init(index: 2))
-		#expect(state.progress == .init(count: steps - 1 + pages, current: 3))
+		#expect(state.progress == .init(count: total, current: 6))
 
-		let migration = OnboardingFeature.State(completedSteps: [.welcome, .tour])
-		#expect(migration.progress == .init(count: steps - 1 + pages, current: 1 + pages))
+		let after = OnboardingFeature.State(completedSteps: Self.beforeTour + [.tour])
+		#expect(after.progress == .init(count: total, current: 4 + pages))
 	}
 
 	@Test
@@ -191,14 +211,14 @@ internal struct OnboardingFeatureTests {
 
 	@Test
 	internal func skipMovesOnWithoutRecordingTheStep() async {
-		let completed: [OnboardingStep] = [.welcome, .tour]
+		let completed: [OnboardingStep] = [.welcome]
 		let store = TestStore(initialState: OnboardingFeature.State(completedSteps: completed)) {
 			OnboardingFeature()
 		}
 
 		await store.send(.ui(.skip)) {
-			$0.index = 3
-			$0.page = .outsideAgents(.init())
+			$0.index = 2
+			$0.page = .search
 		}
 		#expect(store.state.completedSteps == completed)
 	}
@@ -215,19 +235,89 @@ internal struct OnboardingFeatureTests {
 	}
 
 	@Test
-	internal func theLastPageHandsOffWithTheImportedSpace() async {
+	internal func skippingTheOptionalCardLeavesItUnrecordedAndHandsOffWithTheImportedSpace() async {
 		let space = Space.ID(rawValue: UUID(9))
-		let completed: [OnboardingStep] = [.welcome, .tour, .migration, .outsideAgents]
+		let completed: [OnboardingStep] = Array(OnboardingFlow.steps.dropLast(2))
 		let store = TestStore(initialState: OnboardingFeature.State(completedSteps: completed)) {
 			OnboardingFeature()
 		}
-		#expect(store.state.step == .defaultBrowser)
+		#expect(store.state.step == .member)
 
 		await store.send(.event(.importCreatedSpace(space))) {
 			$0.importedSpaceID = space
 		}
-		await store.send(.ui(.continueSetup))
+		await store.send(.ui(.skip)) {
+			$0.index += 1
+			$0.page = .ready
+		}
+		#expect(store.state.completedSteps == completed)
+		await store.send(.ui(.continueSetup)) {
+			$0.completedSteps.append(.ready)
+		}
+		await store.receive(\.delegate.stepCompleted, .ready)
 		await store.receive(\.delegate.handOff, space)
+	}
+
+	@Test
+	internal func acceptingTheOptionalCardRecordsItBeforeOpeningArx() async {
+		let completed: [OnboardingStep] = Array(OnboardingFlow.steps.dropLast(2))
+		let store = TestStore(
+			initialState: OnboardingFeature.State(completedSteps: completed),
+			reducer: OnboardingFeature.init
+		)
+		await store.send(.ui(.continueSetup)) {
+			$0.index += 1
+			$0.page = .ready
+			$0.completedSteps.append(.member)
+		}
+		await store.receive(\.delegate.stepCompleted, .member)
+		await store.send(.ui(.continueSetup)) {
+			$0.completedSteps.append(.ready)
+		}
+		await store.receive(\.delegate.stepCompleted, .ready)
+		await store.receive(\.delegate.handOff, nil)
+	}
+
+	// MARK: - Keyboard navigation
+
+	@Test
+	internal func plainReturnOnlyAdvancesAnAvailablePrimaryAction() {
+		for step in [OnboardingStep.welcome, .search, .appearance, .ready] {
+			let state = OnboardingFeature.State(mode: .step(step))
+			#expect(state.allowsReturn(hasMemberNumber: false))
+		}
+		for step in [OnboardingStep.iCloud, .connectAgent, .outsideAgents, .migration, .defaultBrowser, .tour] {
+			let state = OnboardingFeature.State(mode: .step(step))
+			#expect(!state.allowsReturn(hasMemberNumber: true))
+		}
+		let member = OnboardingFeature.State(mode: .step(.member))
+		#expect(!member.allowsReturn(hasMemberNumber: false))
+		#expect(member.allowsReturn(hasMemberNumber: true))
+
+		var browser = OnboardingFeature.State(mode: .step(.defaultBrowser))
+		browser.page = .defaultBrowser(.init(status: .otherBrowser("Safari")))
+		#expect(browser.allowsReturn(hasMemberNumber: false))
+		browser.page = .defaultBrowser(.init(status: .otherBrowser("Safari"), isRequesting: true))
+		#expect(!browser.allowsReturn(hasMemberNumber: false))
+	}
+
+	@Test
+	internal func returnCannotSkipTheOpenCommandBarOrAnUnfinishedImport() {
+		var state = OnboardingFeature.State(mode: .step(.tour))
+		var tour = OnboardingTour.State(pages: [.commandBar])
+		tour.practice.completed = true
+		state.page = .tour(tour)
+		#expect(state.allowsReturn(hasMemberNumber: false))
+		tour.practice.commandVisible = true
+		state.page = .tour(tour)
+		#expect(!state.allowsReturn(hasMemberNumber: false))
+
+		var migration = migrating()
+		#expect(!migration.allowsReturn(hasMemberNumber: false))
+		migration.page = .migration(finished(.failed))
+		#expect(!migration.allowsReturn(hasMemberNumber: false))
+		migration.page = .migration(finished(.completed))
+		#expect(migration.allowsReturn(hasMemberNumber: false))
 	}
 
 	// MARK: - Resuming
@@ -235,9 +325,13 @@ internal struct OnboardingFeatureTests {
 	@Test(
 		arguments: [
 			([], OnboardingStep.welcome),
-			([.welcome], .tour),
-			([.welcome, .migration], .tour),
-			([.welcome, .tour, .migration], .outsideAgents),
+			([.welcome], .migration),
+			([.welcome, .tour], .migration),
+			([.welcome, .migration], .search),
+			([.welcome, .tour, .migration], .search),
+			([.welcome, .migration, .search], .appearance),
+			([.welcome, .migration, .search, .appearance], .tour),
+			([.welcome, .migration, .search, .appearance, .tour], .outsideAgents),
 			(OnboardingFlow.steps, .welcome),
 		] as [([OnboardingStep], OnboardingStep)]
 	)
@@ -302,7 +396,7 @@ internal struct OnboardingFeatureTests {
 		}
 
 		await store.send(.ui(.importData)) {
-			$0.index = 2
+			$0.index = 1
 			$0.page = .migration(.init(destination: self.destination))
 			$0.importWasShown = true
 		}
@@ -366,6 +460,27 @@ internal struct OnboardingFeatureTests {
 		// What it brought stays in Arx, so there's nothing to go back for.
 		state.page = .migration(finished(.completed))
 		#expect(!state.canGoBack)
+	}
+
+	@Test
+	internal func backDoesNotReopenAnImportThatCommittedInThisRun() async {
+		var state = OnboardingFeature.State(completedSteps: [.welcome], destination: destination)
+		state.page = .migration(finished(.completed))
+		let store = TestStore(
+			initialState: state,
+			reducer: OnboardingFeature.init
+		)
+		await store.send(.page(.migration(.delegate(.completed)))) {
+			$0.completedSteps.append(.migration)
+		}
+		await store.receive(\.delegate.stepCompleted, .migration)
+		await store.send(.ui(.back))
+		await store.send(.ui(.continueSetup)) {
+			$0.index = 2
+			$0.page = .search
+		}
+		#expect(!store.state.canGoBack)
+		await store.send(.ui(.back))
 	}
 
 	// MARK: - Helpers

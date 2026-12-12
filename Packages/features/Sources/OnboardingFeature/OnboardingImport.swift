@@ -5,12 +5,12 @@ import MigrationAssistant
 import MigrationAssistantFeature
 import _ComposableArchitecture
 
-/// "Make it yours": a one-page import summary over MigrationAssistant.
+/// “What’s coming with you?” presents a one-page summary over MigrationAssistant.
 ///
-/// The page finds the browsers on this Mac, preselects the default browser when Arx
-/// can read it (otherwise the one used most recently) and inspects it once per browser
-/// and spaces choice. Categories switch on and off without inspecting again. "Bring from"
-/// runs the import inline with progress and cancel; "Customize…" opens the full
+/// The page finds the browsers on this Mac, prefers Arc when available and otherwise
+/// chooses the default or most recently used source. It inspects once per browser
+/// and spaces choice. Categories switch on and off without inspecting again. “Import from”
+/// runs the import inline with progress and cancel. “Configure…” opens the full
 /// `MigrationAssistantFeature` with the same choices filled in.
 ///
 /// Only a completed import finishes the step. Partial, failed and cancelled imports stay
@@ -42,6 +42,9 @@ public struct OnboardingImport {
 
 		public var selectedSourceID: MigrationSource.ID?
 		public var selectedCategories: Set<MigrationCategory>
+
+		/// Only non-default choices need saving when a folder moves off center.
+		fileprivate var selections: [MigrationSource.ID: Selection]
 
 		/// Whether the source's spaces come in as spaces of their own, or as one list in
 		/// the current space. Only offered for sources with spaces.
@@ -106,6 +109,7 @@ public struct OnboardingImport {
 			self.defaultBrowserIdentifier = defaultBrowserIdentifier
 			self.selectedSourceID = selectedSourceID
 			self.selectedCategories = selectedCategories
+			self.selections = [:]
 			self.keepsSpaces = keepsSpaces
 			self.previews = previews
 			self.inspecting = inspecting
@@ -117,6 +121,16 @@ public struct OnboardingImport {
 			self.fullDiskAccess = fullDiskAccess
 			self.extensionImport = extensionImport
 			self.workspaceCameFromICloud = workspaceCameFromICloud
+		}
+
+		/// Keep discovery order for the fallback and full assistant. Unlisted adapters
+		/// stay available after the familiar browsers, in the order they were found.
+		internal var wheelSources: [MigrationSource] {
+			let order: [String] = ["search", "yab", "safari", "arc", "chrome", "helium", "ardia", "cra", "dia"]
+			func rank(_ source: MigrationSource) -> Int {
+				order.firstIndex(of: source.id.rawValue) ?? order.count
+			}
+			return sources.sorted { rank($0) < rank($1) }
 		}
 
 		/// The categories this page may bring from `source`.
@@ -201,7 +215,7 @@ public struct OnboardingImport {
 		}
 
 		public var canImport: Bool {
-			phase == .choosing && !plannedCategories.isEmpty
+			phase == .choosing && migration == nil && !needsFullDiskAccess && !plannedCategories.isEmpty
 		}
 
 		public var canRetry: Bool {
@@ -235,6 +249,19 @@ public struct OnboardingImport {
 				destination.defaultRoute = .newProfile
 			}
 			return destination
+		}
+	}
+
+	fileprivate struct Selection: Equatable, Sendable {
+		fileprivate let categories: Set<MigrationCategory>
+		fileprivate let keepsSpaces: Bool
+
+		fileprivate init(
+			categories: Set<MigrationCategory>,
+			keepsSpaces: Bool
+		) {
+			self.categories = categories
+			self.keepsSpaces = keepsSpaces
 		}
 	}
 
@@ -306,10 +333,11 @@ public struct OnboardingImport {
 			/// The page appeared; finds browsers the first time.
 			case task
 			case selectSource(MigrationSource.ID)
+			case moveSource(Int)
 			case toggleCategory(MigrationCategory)
 			case setKeepsSpaces(Bool)
 
-			/// "Bring from <browser>", also on Return.
+			/// Confirm the current selection.
 			case bring
 			case cancel
 			case retry
@@ -402,21 +430,26 @@ public struct OnboardingImport {
 		)
 	}
 
-	/// The browser to preselect: the default browser when Arx can read it, otherwise
-	/// the one used most recently, otherwise the first one found.
+	/// Prefer Arc when present. Otherwise keep the existing fallback through the
+	/// default browser, recent use, and finally discovery order.
 	public static func preferredSource(
 		in sources: [MigrationSource],
 		defaultBrowserIdentifier: String?
 	) -> MigrationSource? {
+		if let arc = sources.first(where: { $0.id.rawValue == "arc" }) { return arc }
+
 		if let defaultBrowserIdentifier {
 			let match: MigrationSource? = sources.first { $0.applicationIdentifier == defaultBrowserIdentifier }
 			if let match { return match }
 		}
 
-		let recent: MigrationSource? = sources
+		return mostRecentSource(in: sources) ?? sources.first
+	}
+
+	internal static func mostRecentSource(in sources: [MigrationSource]) -> MigrationSource? {
+		sources
 			.filter { $0.lastUsed != nil }
 			.max { ($0.lastUsed ?? .distantPast) < ($1.lastUsed ?? .distantPast) }
-		return recent ?? sources.first
 	}
 
 	// MARK: - Choosing
@@ -472,9 +505,27 @@ public struct OnboardingImport {
 				return .none
 			}
 
+			Pullback(\.ui.moveSource) { state, delta in
+				guard
+					state.phase == .choosing,
+					state.migration == nil,
+					state.sources.count > 1,
+					delta == -1 || delta == 1
+				else { return .none }
+
+				let sources = state.wheelSources
+				guard let current = sources.firstIndex(where: { $0.id == state.selectedSourceID })
+				else { return .none }
+
+				let next = (current + sources.count + delta) % sources.count
+				state.select(sources[next])
+				return state.prepare(client: migrationAssistant, access: fullDiskAccess)
+			}
+
 			Pullback(\.ui.selectSource) { state, id in
 				guard
 					state.phase == .choosing,
+					state.migration == nil,
 					let source = state.sources.first(where: { $0.id == id })
 				else { return .none }
 
@@ -753,11 +804,23 @@ public struct OnboardingImport {
 
 extension OnboardingImport.State {
 	fileprivate mutating func select(_ source: MigrationSource) {
-		selectedSourceID = source.id
-		selectedCategories = Set(offeredCategories(of: source))
+		if let previous = selectedSource {
+			let customized = selectedCategories != Set(offeredCategories(of: previous))
+			|| keepsSpaces != (previous.preservesOrganization && !workspaceCameFromICloud)
+			selections[previous.id] = customized
+			? .init(categories: selectedCategories, keepsSpaces: keepsSpaces)
+			: nil
+		}
 
-		// iCloud's spaces are already here: what's brought goes into the current space.
-		keepsSpaces = source.preservesOrganization && !workspaceCameFromICloud
+		let saved = selections.removeValue(forKey: source.id)
+		let offered = Set(offeredCategories(of: source))
+		selectedSourceID = source.id
+		selectedCategories = saved?.categories.intersection(offered) ?? offered
+
+		// Never let a saved choice widen what may come in after iCloud.
+		keepsSpaces = !workspaceCameFromICloud
+		&& source.offersLayouts
+		&& (saved?.keepsSpaces ?? source.preservesOrganization)
 		problem = nil
 	}
 
@@ -793,8 +856,16 @@ extension OnboardingImport.State {
 	fileprivate mutating func inspectIfNeeded(
 		client: MigrationAssistantClient
 	) -> Effect<OnboardingImport.Action> {
+		// A fast wheel turn can land on a cached or protected source. There is
+		// then no new inspection to supersede the previous source's pending work.
+		if inspecting != nil, !isInspecting, needsFullDiskAccess || preview != nil {
+			inspecting = nil
+			return Self.replacingInspection(with: .none)
+		}
+
 		guard
 			phase == .choosing,
+			migration == nil,
 			!needsFullDiskAccess,
 			let choice,
 			let source = selectedSource,
@@ -821,6 +892,12 @@ extension OnboardingImport.State {
 		}
 		.cancellable(id: OnboardingImport.Cancellation.inspection)
 
+		return Self.replacingInspection(with: inspection)
+	}
+
+	private static func replacingInspection(
+		with inspection: EffectOf<OnboardingImport>
+	) -> EffectOf<OnboardingImport> {
 		// `cancelInFlight` cancels when the task registers, off the main actor, so an older
 		// inspection could cancel this one and leave this choice inspecting for good. Cancel in
 		// reducer order instead; an older inspection that registers late is for another choice,

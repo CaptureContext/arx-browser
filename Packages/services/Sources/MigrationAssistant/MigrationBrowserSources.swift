@@ -9,7 +9,7 @@ public enum MigrationBrowserSources {
 	internal static let spaceSeparator: String = "/"
 
 	/// Sources a hand check against the real browser has confirmed are always offered.
-	/// The others (every unchecked `ChromiumBrowser`, Firefox, Zen, Safari and Chromium
+	/// The others (every unchecked `ChromiumBrowser`, Firefox, Zen, Search, Safari and Chromium
 	/// open tabs, DEV-651, DEV-831, DEV-896) are offered only with `includesUnchecked`. The
 	/// app passes `offersUncheckedSources`, which is on unless the `MigrationUncheckedSources`
 	/// default turns it off.
@@ -31,6 +31,7 @@ public enum MigrationBrowserSources {
 				mozilla(browser, root: support.appending(path: browser.folder, directoryHint: .isDirectory))
 			}
 			adapters.append(safari(.init(home: home)))
+			adapters.append(SearchSidebar.adapter(in: support))
 		}
 		return adapters.compactMap { $0 }
 	}
@@ -48,7 +49,7 @@ public enum MigrationBrowserSources {
 
 	/// Browsers on this Mac that aren't offered, listed so they aren't hidden (DEV-651).
 	///
-	/// Without `includesUnchecked`: Safari, which ships with macOS, and Firefox and Zen when
+	/// Without `includesUnchecked`: Safari, which ships with macOS, and Firefox, Zen and Search when
 	/// their support folder exists; only the folder's presence is checked. With it, every
 	/// one of them is offered and nothing is listed.
 	public static func unsupportedBrowsers(
@@ -64,12 +65,17 @@ public enum MigrationBrowserSources {
 			applicationIdentifier: "com.apple.Safari"
 		)
 
-		return [safari] + MozillaBrowser.allCases.compactMap { browser in
+		let mozilla: [MigrationUnsupportedBrowser] = MozillaBrowser.allCases.compactMap { browser in
 			let folder = support.appending(path: browser.folder, directoryHint: .isDirectory)
 			return FileManager.default.fileExists(atPath: folder.path(percentEncoded: false))
 			? .init(id: browser.rawValue, name: browser.name, applicationIdentifier: browser.applicationIdentifier)
 			: nil
 		}
+		var unavailable: [MigrationUnsupportedBrowser] = [safari] + mozilla
+		if SearchSidebar.isInstalled(in: support) {
+			unavailable.append(SearchSidebar.browser)
+		}
+		return unavailable
 	}
 
 	/// When a file was last written, read from its attributes without opening it.

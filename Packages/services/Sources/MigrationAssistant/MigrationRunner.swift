@@ -64,7 +64,7 @@ internal actor MigrationRunner {
 					state: state
 				)
 			},
-			spaces: Self.spaces(in: snapshot.records),
+			spaces: Self.spaces(in: snapshot.records, destination: destination),
 			profiles: Self.profiles(in: snapshot.records, issues: snapshot.issues)
 		)
 	}
@@ -175,12 +175,13 @@ internal actor MigrationRunner {
 		of plan: MigrationPlan,
 		source: MigrationSource
 	) async {
+		let selected = plan.profiles.filter { plan.destination.includes($0) }
 		guard
-			!plan.profiles.isEmpty,
+			!selected.isEmpty,
 			let state = try? await writer.state()
 		else { return }
 
-		let missing = plan.profiles.filter { profile in
+		let missing = selected.filter { profile in
 			state.organization.receivingProfile(
 				forSourceProfile: profile.id,
 				destination: plan.destination,
@@ -282,7 +283,11 @@ internal actor MigrationRunner {
 	) -> MigrationPreview.Category {
 		var result: MigrationPreview.Category = .init(
 			category: category,
-			issues: snapshot.issues.filter { $0.category == category }
+			issues: snapshot.issues.filter { issue in
+				guard issue.category == category else { return false }
+				guard case let .reinstallManually(value) = issue.reason else { return true }
+				return destination.includes(value.profile)
+			}
 		)
 		if category == .preferences, let preferences = snapshot.preferences {
 			let key: MigrationItemKey = .init(
@@ -299,7 +304,7 @@ internal actor MigrationRunner {
 		}
 		var seenItems: Set<String> = []
 
-		for record in snapshot.records where record.category == category {
+		for record in snapshot.records where record.category == category && destination.includes(record) {
 			guard seenItems.insert(record.sourceItemID).inserted else {
 				result.issues.append(
 					.init(
@@ -331,24 +336,30 @@ internal actor MigrationRunner {
 		return result
 	}
 
-	private static func spaces(in records: [MigrationRecord]) -> [MigrationSourceSpace] {
+	private static func spaces(
+		in records: [MigrationRecord],
+		destination: MigrationDestination
+	) -> [MigrationSourceSpace] {
 		var seen: Set<MigrationSourceSpace.ID> = []
-		return records.compactMap(\.space).filter { seen.insert($0.id).inserted }
+		return records.compactMap { record in
+			guard
+				let space = record.space,
+				destination.includes(record),
+				seen.insert(space.id).inserted
+			else { return nil }
+			return space
+		}
 	}
 
-	/// Profiles in source order: a space's, or the record's own for favorites and history.
-	/// Profiles from the records, then those that only have extensions to install (DEV-845),
-	/// so the user maps where those go too.
+	/// Keep the full list for re-selection, including profiles whose only items are
+	/// manual reinstall suggestions. Only store extensions require creating profiles.
 	private static func profiles(
 		in records: [MigrationRecord],
 		issues: [MigrationIssue] = []
 	) -> [MigrationSourceProfile] {
 		var seen: Set<String> = []
 		let extensions: [MigrationSourceProfile] = issues.compactMap { issue in
-			guard
-				case let .reinstallManually(value) = issue.reason,
-				value.installsFromStore
-			else { return nil }
+			guard case let .reinstallManually(value) = issue.reason else { return nil }
 			return value.profile
 		}
 		return (records.compactMap { $0.space?.profile ?? $0.profile } + extensions)
@@ -363,5 +374,16 @@ internal actor MigrationRunner {
 		let committed = results.filter { $0.status == .committed }.count
 		if committed == results.count { return .completed }
 		return committed > 0 ? .partiallyCompleted : .failed
+	}
+}
+
+extension MigrationDestination {
+	fileprivate func includes(_ profile: MigrationSourceProfile?) -> Bool {
+		guard let profile else { return true }
+		return !excludedProfileIDs.contains(profile.id)
+	}
+
+	fileprivate func includes(_ record: MigrationRecord) -> Bool {
+		excludedProfileIDs.isEmpty || (includes(record.space?.profile) && includes(record.profile))
 	}
 }

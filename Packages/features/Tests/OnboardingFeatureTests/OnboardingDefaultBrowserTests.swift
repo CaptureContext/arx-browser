@@ -10,7 +10,7 @@ import _TestSupport
 @MainActor
 internal struct OnboardingDefaultBrowserTests {
 	/// Every step before the default-browser page, so the flow opens on it as its last page.
-	private static let earlierSteps: [OnboardingStep] = [.welcome, .tour, .migration, .outsideAgents]
+	private static let earlierSteps: [OnboardingStep] = [.welcome, .migration, .search, .appearance, .tour, .outsideAgents]
 
 	// MARK: - Checking
 
@@ -55,8 +55,10 @@ internal struct OnboardingDefaultBrowserTests {
 		await store.send(.page(.defaultBrowser(.event(.applicationBecameActive))))
 		await store.receive(\.page.defaultBrowser.event.statusChecked)
 
-		await store.send(.ui(.continueSetup))
-		await store.receive(\.delegate.handOff)
+		await store.send(.ui(.continueSetup)) {
+			$0.index = 7
+			$0.page = .member
+		}
 	}
 
 	// MARK: - Make Default
@@ -79,10 +81,11 @@ internal struct OnboardingDefaultBrowserTests {
 			$0.page = .defaultBrowser(.init(status: .isDefault, outcome: .accepted))
 		}
 		await store.receive(\.page.defaultBrowser.delegate.madeDefault) {
+			$0.index = 7
+			$0.page = .member
 			$0.completedSteps = Self.earlierSteps + [.defaultBrowser]
 		}
 		await store.receive(\.delegate.stepCompleted, .defaultBrowser)
-		await store.receive(\.delegate.handOff)
 		#expect(system.requests == [.http])
 	}
 
@@ -107,8 +110,10 @@ internal struct OnboardingDefaultBrowserTests {
 		#expect(store.state.step == .defaultBrowser)
 
 		// Not Now moves on without recording the step.
-		await store.send(.ui(.skip))
-		await store.receive(\.delegate.handOff)
+		await store.send(.ui(.skip)) {
+			$0.index = 7
+			$0.page = .member
+		}
 		#expect(store.state.completedSteps == Self.earlierSteps)
 	}
 
@@ -129,10 +134,11 @@ internal struct OnboardingDefaultBrowserTests {
 			$0.page = .defaultBrowser(.init(status: .isDefault, outcome: .alreadyDefault))
 		}
 		await store.receive(\.page.defaultBrowser.delegate.madeDefault) {
+			$0.index = 7
+			$0.page = .member
 			$0.completedSteps = Self.earlierSteps + [.defaultBrowser]
 		}
 		await store.receive(\.delegate.stepCompleted, .defaultBrowser)
-		await store.receive(\.delegate.handOff)
 		#expect(system.requests.isEmpty)
 	}
 

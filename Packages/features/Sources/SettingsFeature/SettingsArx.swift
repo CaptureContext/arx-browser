@@ -69,6 +69,7 @@ public struct SettingsArx {
 
 			/// Moves the Settings identity card to its next style and remembers it.
 			case cycleIdentityCardStyle
+			case selectIdentityCardStyle(IdentityCardStyle)
 
 			/// Opens the share sheet with the identity card as an image.
 			case shareIdentityCard
@@ -162,6 +163,11 @@ public struct SettingsArx {
 
 		Pullback(\.ui.cycleIdentityCardStyle) { state in
 			state.$general.withLock { $0.identityCardStyle = $0.identityCardStyle.next }
+			return .none
+		}
+
+		Pullback(\.ui.selectIdentityCardStyle) { state, style in
+			state.$general.withLock { $0.identityCardStyle = style }
 			return .none
 		}
 

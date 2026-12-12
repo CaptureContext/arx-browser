@@ -86,15 +86,14 @@ public struct MigrationAssistantView: View {
 		case .clearing:
 			MigrationProgressRow(title: String.localized(.appUI.migration.clearing))
 
-		case .inspecting:
-			MigrationProgressRow(title: String.localized(.appUI.migration.reading))
+		case .inspecting, .previewing:
+			if store.offersMapping, !store.mappings.isEmpty {
+				mappings.disabled(store.phase == .inspecting)
+			}
 
-		case .previewing:
-			if let preview = store.preview {
-				if store.offersMapping, !store.mappings.isEmpty {
-					mappings
-				}
-
+			if store.phase == .inspecting {
+				MigrationProgressRow(title: String.localized(.appUI.migration.reading))
+			} else if let preview = store.preview {
 				// Passwords follow the mapping, so they're set up right under it.
 				if let credentials = store.scope(state: \.credentials, action: \.credentials) {
 					CredentialConfiguration(store: credentials)
@@ -218,14 +217,19 @@ public struct MigrationAssistantView: View {
 	private var mappings: some View {
 		SettingsSection(
 			String.localized(.appUI.migration.mapping.title),
-			footer: String.localized(.appUI.migration.mapping.footer(store.selectedSource?.name ?? ""))
+			footer: store.mappings.count > 1
+			? String.localized(.appUI.migration.mapping.footer(store.selectedSource?.name ?? ""))
+			: String.localized(.appUI.migration.sourceUnchanged)
 		) {
 			ForEach(store.mappings) { mapping in
 				ProfileMappingRow(
 					mapping: mapping,
 					options: store.profileOptions,
 					allowsNewProfile: store.allowsNewProfiles,
-					map:{ store.send(.ui(.mapProfile(mapping.id, $0))) },
+					showsSelection: store.mappings.count > 1 || !mapping.isIncluded,
+					canToggle: store.state.canToggleProfile(mapping.id),
+					toggle: { store.send(.ui(.toggleProfile(mapping.id))) },
+					map: { store.send(.ui(.mapProfile(mapping.id, $0))) },
 					rename: { store.send(.ui(.renameProfile(mapping.id, $0))) }
 				)
 			}
@@ -287,11 +291,36 @@ private struct ProfileMappingRow: View {
 
 	/// Onboarding after iCloud offers existing profiles only (DEV-1220).
 	internal let allowsNewProfile: Bool
+	internal let showsSelection: Bool
+	internal let canToggle: Bool
+	internal let toggle: () -> Void
 	internal let map: (Profile.ID?) -> Void
 	internal let rename: (String) -> Void
 
 	internal var body: some View {
-		SettingsRow(mapping.sourceName) {
+		HStack(spacing: 12) {
+			if showsSelection {
+				let checkbox = Toggle(
+					mapping.sourceName,
+					isOn: Binding(
+						get: { mapping.isIncluded },
+						set: { _ in toggle() }
+					)
+				)
+				.toggleStyle(.checkbox)
+
+				if canToggle {
+					checkbox
+				} else {
+					HStack(spacing: 6) {
+						checkbox.labelsHidden().disabled(true)
+						Text(mapping.sourceName).accessibilityHidden(true)
+					}
+				}
+			} else {
+				Text(mapping.sourceName)
+			}
+			Spacer(minLength: 16)
 			ArxDropdown(
 				mapping.sourceName,
 				selection: Binding<Profile.ID?>(
@@ -302,9 +331,11 @@ private struct ProfileMappingRow: View {
 					ArxSuggestion(id: Optional(option.id), title: option.title)
 				}
 			)
+			.disabled(!mapping.isIncluded)
 		}
+		.settingsGroupRow()
 
-		if mapping.profileID == nil {
+		if mapping.isIncluded, mapping.profileID == nil {
 			// Arx's labelled field (DEV-847). An empty name shows the source's as its prompt,
 			// and the import names the new profile after the source then.
 			SettingsTextField(

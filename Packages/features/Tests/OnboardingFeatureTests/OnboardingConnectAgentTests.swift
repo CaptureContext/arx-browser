@@ -12,7 +12,7 @@ import _TestSupport
 @Suite(.dependencies)
 @MainActor
 internal struct OnboardingConnectAgentTests {
-	private static let earlierSteps: [OnboardingStep] = [.welcome, .tour, .migration]
+	private static let earlierSteps: [OnboardingStep] = [.welcome, .migration, .search, .appearance, .tour]
 
 	private static let claudeSignedIn: AgentAccount = .init(
 		provider: .claude,
@@ -30,7 +30,7 @@ internal struct OnboardingConnectAgentTests {
 	internal func thePageShowsOnlyWhenAProviderShipsAndAgentsMayRun() {
 		#expect(
 			OnboardingFlow.steps(includesConnectAgent: true)
-				== [.welcome, .tour, .migration, .connectAgent, .outsideAgents, .defaultBrowser]
+				== [.welcome, .migration, .search, .appearance, .tour, .connectAgent, .outsideAgents, .defaultBrowser, .member, .ready]
 		)
 		#expect(!OnboardingFlow.steps(includesConnectAgent: false).contains(.connectAgent))
 
@@ -138,7 +138,7 @@ internal struct OnboardingConnectAgentTests {
 		}
 		await store.receive(\.page.connectAgent.delegate.connected, .claude) {
 			$0.completedSteps = Self.earlierSteps + [.connectAgent]
-			$0.index = 4
+			$0.index = 6
 			$0.page = .outsideAgents(.init())
 		}
 		await store.receive(\.delegate.stepCompleted, .connectAgent)
@@ -164,7 +164,7 @@ internal struct OnboardingConnectAgentTests {
 		let store = Self.store(accounts: [Self.claudeSignedIn, Self.codexSignedOut])
 
 		await store.send(.ui(.skip)) {
-			$0.index = 4
+			$0.index = 6
 			$0.page = .outsideAgents(.init())
 		}
 		#expect(store.state.completedSteps == Self.earlierSteps)

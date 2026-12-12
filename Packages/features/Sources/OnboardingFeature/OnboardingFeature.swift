@@ -50,6 +50,9 @@ public struct OnboardingFeature {
 		/// `adopted` when its background wait adopts iCloud's workspace later.
 		public var iCloudResolution: OnboardingICloud.Resolution?
 
+		/// Preferences alone can sync without looking for profiles or spaces.
+		internal var didCheckForWorkspace: Bool = false
+
 		/// The import page has been shown in this window, so something may have been imported,
 		/// passwords and sign-ins included, which the workspace doesn't show (DEV-1215).
 		public var importWasShown: Bool
@@ -156,10 +159,22 @@ public struct OnboardingFeature {
 		/// Back is offered after the first page of the full flow, and between tour pages, but
 		/// not once an import has completed: what it brought stays, so there's nothing to redo.
 		public var canGoBack: Bool {
-			if page.tour?.isOnFirstPage == false { return true }
+			if page.tour?.isOnFirstPage == false || page.iCloud?.phase == .choosing { return true }
 			if page.migration?.isCompleted == true { return false }
 
-			return mode == .flow && index > 0
+			guard
+				mode == .flow,
+				index > 0,
+				canClose
+			else { return false }
+			if case .syncing = page.iCloud?.phase { return false }
+			if case .failed = page.iCloud?.phase { return false }
+			if case .finished(.adopted) = page.iCloud?.phase { return false }
+
+			// A committed import or sync cannot be undone by revisiting its page.
+			let previous: OnboardingStep = steps[index - 1]
+			if previous == .iCloud, iCloudResolution?.finishesStep == true { return false }
+			return previous != .migration || !completedSteps.contains(.migration)
 		}
 
 		/// Page dots are shown when there's more than one page; each tour page has its own.
@@ -250,6 +265,10 @@ public struct OnboardingFeature {
 		case connectAgent(OnboardingConnectAgent.State)
 		case outsideAgents(OutsideAgents.State)
 		case defaultBrowser(OnboardingDefaultBrowser.State)
+		case search
+		case appearance
+		case member
+		case ready
 	}
 
 	@CasePathable
@@ -358,6 +377,15 @@ public struct OnboardingFeature {
 		}
 
 		Pullback(\.ui.continueSetup) { state in
+			switch state.page {
+			case .search, .appearance, .member, .ready:
+				let completed = state.complete(state.step)
+				return .concatenate(completed, state.advance())
+
+			default:
+				break
+			}
+
 			guard case var .tour(tour) = state.page else { return state.advance() }
 			guard state.canClose else { return .none }
 
@@ -380,6 +408,10 @@ public struct OnboardingFeature {
 		Pullback(\.ui.back) { state in
 			guard state.canGoBack, state.canClose else { return .none }
 
+			if state.page.iCloud?.phase == .choosing {
+				return .send(.page(.iCloud(.ui(.backToPrompt))))
+			}
+
 			if case var .tour(tour) = state.page, tour.showPrevious() {
 				state.page = .tour(tour)
 				state.direction = .backward
@@ -390,6 +422,7 @@ public struct OnboardingFeature {
 		}
 
 		Pullback(\.ui.skipSetup) { state in
+			guard state.canClose else { return .none }
 			guard state.mode == .flow else { return state.close() }
 
 			return .send(.delegate(.handOff(state.importedSpaceID)))
@@ -432,9 +465,15 @@ public struct OnboardingFeature {
 		}
 
 		Pullback(\.page.iCloud.delegate.resolved) { state, resolution in
+			state.didCheckForWorkspace = state.page.iCloud?.selection?.enabled.contains(.organization) == true
 			state.iCloudResolution = resolution
 			let finished: Effect<Action> = resolution.finishesStep ? state.complete(.iCloud) : .none
 			let reported: Effect<Action> = .send(.delegate(.iCloudResolved(resolution)))
+
+			// A restored workspace can go straight to Arx. Continuing setup is optional.
+			if resolution.adoptedWorkspace, state.mode == .flow {
+				return .concatenate(finished, reported)
+			}
 
 			// Without an account the page steps aside, the way it was being passed.
 			let next: Effect<Action> = resolution == .unavailable && state.direction == .backward && state.index > 0
@@ -514,7 +553,8 @@ extension OnboardingFeature.State {
 		case .outsideAgents: OutsideAgents.cancelInFlightWork()
 		case .connectAgent: OnboardingConnectAgent.cancelInFlightWork()
 		case .iCloud: OnboardingICloud.cancelInFlightWork()
-		case .welcome, .tour, .placeholder, .migration: .none
+		case .migration: OnboardingImport.cancelInFlightWork()
+		case .welcome, .tour, .placeholder, .search, .appearance, .member, .ready: .none
 		}
 
 		// Leaving "Sync with iCloud" undecided is Not now, or Continue without waiting once it
