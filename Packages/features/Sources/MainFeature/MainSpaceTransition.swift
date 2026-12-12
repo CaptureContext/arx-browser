@@ -236,11 +236,13 @@ internal final class MainSpaceTransition {
 	}
 
 	/// What the page area of the space coming in shows until its page moves in: its empty page
-	/// when it has no tab selected, else a blank card.
+	/// when it has no tab selected, its Split View's panes when the tab is in a group, else a
+	/// blank card.
 	private func content(of space: UUID) -> MainSpaceTransitionCardContent {
-		.of(
-			selectedTab: selectedTab(of: space),
-			isSplit: false,
+		let tab = selectedTab(of: space)
+		return .incoming(
+			selectedTab: tab,
+			split: store.sidebar.organization.splitShown(selecting: tab, in: .init(rawValue: space)),
 			placeholds: placeholds
 		)
 	}
@@ -300,6 +302,11 @@ internal final class MainSpaceTransition {
 			let stageView = stage.stageView,
 			let stagedTabID = stage.stagedTabID,
 			incomingTab() == stagedTabID,
+
+			// A Split View coming in is its panes, and the stage holds one page: moved in alone,
+			// it showed one pane the size of the card, which snapped to the split at the hand-off
+			// (DEV-1537). Its panes' cards stand in until then.
+			view.movesIncomingPage,
 
 			// The engine may have declined to stage the page: only a page on the stage moves in,
 			// and until then the card standing in for it stays (3 Dec 2026: a WebKit page, and a
@@ -473,6 +480,10 @@ internal enum MainSpaceTransitionCardContent: Equatable, Sendable {
 	/// Split View's panes, which move themselves.
 	case panes
 
+	/// A Split View coming in (DEV-1537): a blank card for each pane, laid out as the window lays
+	/// the group out. The stage holds one page, so the panes' pages show at the hand-off.
+	case split(SplitCards)
+
 	/// What a tab shows in place of its page while another window holds it, such as Page PiP's
 	/// (`browserTabPlaceholder`): no page view draws it, so the card does, as the window does.
 	case placeholder(BrowserCore.Tab.ID)
@@ -490,13 +501,82 @@ internal enum MainSpaceTransitionCardContent: Equatable, Sendable {
 		return placeholds(selectedTab) ? .placeholder(selectedTab) : .page
 	}
 
+	/// What the page area of the space coming in shows: as `of(selectedTab:isSplit:placeholds:)`,
+	/// with the Split View group `split` it shows as its panes' cards (DEV-1537).
+	internal static func incoming(
+		selectedTab: BrowserCore.Tab.ID?,
+		split: SplitGroup?,
+		placeholds: (BrowserCore.Tab.ID) -> Bool = { _ in false }
+	) -> Self {
+		if let split { return .split(.init(orientation: split.orientation, fractions: split.fractions)) }
+		return .of(selectedTab: selectedTab, isSplit: false, placeholds: placeholds)
+	}
+
+	/// Whether the stage's one page may move in as this page area: not as a Split View's
+	/// (DEV-1537).
+	internal var takesStagedPage: Bool {
+		switch self {
+		case .page, .emptyPage, .placeholder: true
+		case .panes, .split: false
+		}
+	}
+
+	/// Whether the card draws the page card's hairline around all of it: not around Split View's
+	/// panes, each a card of its own.
+	internal var hasOneHairline: Bool {
+		switch self {
+		case .page, .emptyPage, .placeholder: true
+		case .panes, .split: false
+		}
+	}
+
 	/// Whether the card draws something of its own as the page area leaving, where no page view
 	/// moves.
 	internal var drawsItself: Bool {
 		switch self {
-		case .emptyPage, .placeholder: true
+		case .emptyPage, .placeholder, .split: true
 		case .page, .panes: false
 		}
+	}
+
+	/// The panes of a Split View coming in (DEV-1537), as the window lays them out.
+	internal struct SplitCards: Equatable, Sendable {
+		internal var orientation: BrowserSpacePresentation.Orientation
+		internal var fractions: [Double]
+
+		/// Each pane's card in a page area of `size`: the panes' extents from `SplitLayout`, with
+		/// the divider's gap between them, as `ViewerView` lays them out.
+		internal func frames(in size: CGSize) -> [CGRect] {
+			let horizontal = orientation == .horizontal
+			let length = Double(horizontal ? size.width : size.height)
+			var offset: CGFloat = 0
+			return SplitLayout.extents(fractions, length: length).map { extent in
+				let extent = CGFloat(extent)
+				defer { offset += extent + CGFloat(SplitLayout.dividerLength) }
+				return horizontal
+				? CGRect(x: offset, y: 0, width: extent, height: size.height)
+				: CGRect(x: 0, y: offset, width: size.width, height: extent)
+			}
+		}
+	}
+}
+
+extension BrowserOrganization {
+	/// The Split View group `space` shows once it selects `tab` (DEV-1537): the group holding the
+	/// tab, in that space, with every member there, as the window lays it out when the space is
+	/// selected (`splitGroupSynchronization`).
+	internal func splitShown(
+		selecting tab: BrowserCore.Tab.ID?,
+		in space: Space.ID
+	) -> SplitGroup? {
+		guard
+			let tab,
+			let group = split(containing: tab),
+			group.spaceID == space,
+			group.tabIDs.count > 1,
+			group.tabIDs.allSatisfy({ tabs[id: $0] != nil })
+		else { return nil }
+		return group
 	}
 }
 
@@ -514,6 +594,11 @@ internal final class MainSpaceTransitionView: NSView {
 
 	/// What the page area coming in shows of its own until its page moves in.
 	private var incomingContent: MainSpaceTransitionCardContent = .page
+
+	/// Whether the page area leaving keeps its place, the see-through ground under the card coming
+	/// in: a Split View's panes leave none (DEV-1537), so a see-through card coming in draws the
+	/// ground itself.
+	private var keepsPlace: Bool = true
 
 	/// The appearance of the space coming in, when it isn't the selected one's.
 	private var incomingAppearance: AppearanceOverride?
@@ -597,6 +682,16 @@ internal final class MainSpaceTransitionView: NSView {
 
 	/// Whether the stage's page is moving in.
 	internal var hasIncomingPage: Bool { incomingPage != nil }
+
+	/// Whether the stage's page may move in as the page area coming in: not as a Split View's
+	/// (DEV-1537).
+	internal var movesIncomingPage: Bool { incomingContent.takesStagedPage }
+
+	/// The card standing in for the page area coming in.
+	internal var incomingCardView: MainSpaceTransitionCardView { incoming }
+
+	/// Whether the card coming in draws the page card's ground itself, with no place under it.
+	internal var incomingDrawsGround: Bool { !keepsPlace }
 
 	/// Whether a card of the transition's own is up.
 	internal var showsOwnCards: Bool { !outgoing.isHidden || !incoming.isHidden }
@@ -784,6 +879,7 @@ internal final class MainSpaceTransitionView: NSView {
 		}
 		self.incomingContent = incomingContent
 		self.incomingAppearance = incomingAppearance
+		keepsPlace = outgoingContent != .panes
 		let centre: CGPoint = cardCentreInWindow
 		outgoingHairline = hairline(appearance: nil)
 		incomingHairline = hairline(appearance: incomingAppearance)
@@ -798,6 +894,7 @@ internal final class MainSpaceTransitionView: NSView {
 				content: incomingContent,
 				hairline: incomingHairline,
 				appearance: incomingAppearance,
+				drawsGround: !keepsPlace,
 				environment: environment
 			)
 			incoming.isHidden = false
@@ -850,6 +947,7 @@ internal final class MainSpaceTransitionView: NSView {
 				content: incomingContent,
 				hairline: incomingHairline,
 				appearance: incomingAppearance,
+				drawsGround: !keepsPlace,
 				environment: environment
 			)
 			incoming.isHidden = false
@@ -1196,6 +1294,13 @@ internal final class MainSpaceTransitionCardView: NSView {
 	/// The page card's centre, in this view's layer.
 	private var centre: CGPoint = .zero
 
+	/// What it was last prepared to show, and whether it draws the page card's ground itself.
+	internal private(set) var content: MainSpaceTransitionCardContent?
+	internal private(set) var drawsGround: Bool = false
+
+	/// Whether its hairline, the page card's around all of it, shows.
+	internal var drawsOneHairline: Bool { !hairlineView.isHidden }
+
 	internal override init(frame: NSRect) {
 		self.host = .init(rootView: AnyView(EmptyView()))
 		self.hairlineView = .init()
@@ -1242,6 +1347,7 @@ internal final class MainSpaceTransitionCardView: NSView {
 		content: MainSpaceTransitionCardContent,
 		hairline: CGColor?,
 		appearance: AppearanceOverride? = nil,
+		drawsGround: Bool = false,
 		environment: EnvironmentValues
 	) {
 		layer?.removeAnimation(forKey: Self.playKey)
@@ -1251,10 +1357,12 @@ internal final class MainSpaceTransitionCardView: NSView {
 			child.frame = rect
 		}
 		hairlineView.hostedLayer.borderColor = hairline
-		hairlineView.isHidden = hairline == nil || content == .panes
+		hairlineView.isHidden = hairline == nil || !content.hasOneHairline
+		self.content = content
+		self.drawsGround = drawsGround
 		centre = convertToLayer(.init(x: rect.midX, y: rect.midY))
 		host.rootView = AnyView(
-			MainSpaceTransitionCard(content: content)
+			MainSpaceTransitionCard(content: content, drawsGround: drawsGround)
 				.spaceAppearance(appearance)
 
 				// Drawn as at rest: what hides while the page area moves is this card's to show.
@@ -1335,9 +1443,12 @@ internal final class MainLayerHostingView: NSView {
 /// An empty page and a placeholder bring no ground of their own: their card is see-through at
 /// rest, and while the page area moves the page card's place keeps that ground
 /// (`browserPageCard()`), so a ground here would lie over it and darken the card twice (3 Dec
-/// 2026). An empty page with a background of its own still draws it.
+/// 2026). An empty page with a background of its own still draws it. With no place under it, as
+/// after a Split View, whose panes leave none (DEV-1537), it draws the card as the window does at
+/// rest, ground and all (`drawsGround`).
 private struct MainSpaceTransitionCard: View {
 	let content: MainSpaceTransitionCardContent
+	let drawsGround: Bool
 
 	var body: some View {
 		let shape = RoundedRectangle(cornerRadius: BrowserMetrics.PageCard.cornerRadius, style: .continuous)
@@ -1347,15 +1458,44 @@ private struct MainSpaceTransitionCard: View {
 				.browserPageCard()
 
 		case .emptyPage:
-			BrowserEmptyPage()
-				.clipShape(shape)
+			if drawsGround {
+				ZStack {
+					BrowserPageGround()
+					BrowserEmptyPage()
+				}
+				.browserPageCard()
+			} else {
+				BrowserEmptyPage()
+					.clipShape(shape)
+			}
 
 		case let .placeholder(tab):
-			MainSpaceTransitionPlaceholder(tab: tab)
-				.clipShape(shape)
+			if drawsGround {
+				ZStack {
+					BrowserPageGround()
+					MainSpaceTransitionPlaceholder(tab: tab)
+				}
+				.browserPageCard()
+			} else {
+				MainSpaceTransitionPlaceholder(tab: tab)
+					.clipShape(shape)
+			}
 
 		case .panes:
 			Color.clear
+
+		case let .split(cards):
+			// Each pane a blank card of its own, where the window puts it (DEV-1537).
+			GeometryReader { geometry in
+				ZStack(alignment: .topLeading) {
+					ForEach(Array(cards.frames(in: geometry.size).enumerated()), id: \.offset) { _, frame in
+						BrowserPageGround()
+							.browserPageCard()
+							.frame(width: frame.width, height: frame.height)
+							.offset(x: frame.minX, y: frame.minY)
+					}
+				}
+			}
 		}
 	}
 }

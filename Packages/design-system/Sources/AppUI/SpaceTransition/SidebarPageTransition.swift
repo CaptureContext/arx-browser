@@ -253,6 +253,13 @@ extension View {
 		modifier(PageAreaMotionHiding(showsWhileMoving: true))
 	}
 
+	/// The page card's place while the page area moves between spaces (DEV-1433): shown at rest
+	/// and while it moves, unless the card keeps no place then (`browserPageKeepsPlaceWhileMoving`,
+	/// a Split View pane, DEV-1537).
+	public func pagePlaceWhilePageAreaMoves() -> some View {
+		modifier(PageAreaMotionPlace())
+	}
+
 	/// Clips to `shape`, except while the page area moves between spaces (DEV-1433), when the page
 	/// moves past the card's place. The shape stays: only its path grows, so nothing under it is
 	/// laid out or mounted again.
@@ -289,6 +296,29 @@ extension View {
 	/// takes `dimsWithPageArea(_:)` instead.
 	public func dimsDrawingWithPageArea() -> some View {
 		modifier(PageAreaMotionTint())
+	}
+}
+
+private struct PageAreaMotionPlace: ViewModifier {
+	@Environment(\.browserPageAreaMotion)
+	private var motion
+
+	@Environment(\.browserPageKeepsPlaceWhileMoving)
+	private var keepsPlace
+
+	func body(content: Content) -> some View {
+		content.opacity(BrowserPagePlace.isShown(isMoving: motion?.isMoving == true, keepsPlace: keepsPlace) ? 1 : 0)
+	}
+}
+
+/// Whether a page card's place shows (DEV-1537): always at rest, and while the page area moves
+/// only for a card that keeps it.
+public enum BrowserPagePlace {
+	public static func isShown(
+		isMoving: Bool,
+		keepsPlace: Bool
+	) -> Bool {
+		!isMoving || keepsPlace
 	}
 }
 
@@ -434,4 +464,12 @@ extension EnvironmentValues {
 	/// which `dimsWithPageArea(_:)` darkens with (DEV-1517).
 	@Entry
 	public var browserPageAreaFollower: BrowserPageAreaFollower = .none
+
+	/// Whether a page card keeps its place, its see-through ground and hairline, while the page
+	/// area moves between spaces (DEV-1433). A page alone does: the card coming in lies over it,
+	/// as an empty page lies over its card at rest. A Split View pane doesn't (DEV-1537): its page
+	/// travels with a ground and a hairline of its own, and a place left in the pane's shape showed
+	/// as a grey card over the space coming in until the transition ended.
+	@Entry
+	public var browserPageKeepsPlaceWhileMoving: Bool = true
 }

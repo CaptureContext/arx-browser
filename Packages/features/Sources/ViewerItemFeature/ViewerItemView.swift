@@ -70,8 +70,10 @@ public struct ViewerItemView: View {
 			// everything else here hides, and a card of the transition's own stands in for what
 			// has no page view, an empty page or a chat. The ground stays with the card's place,
 			// see-through then (`browserPageCard()`), in its own shape as the clip lets go.
+			// A Split View pane's goes too: its page takes a ground of its own along (DEV-1537).
 			BrowserPageGround()
 				.clipShape(BrowserMetrics.PageCard.viewportShape(squaresTopCorners: squaresTopCorners))
+				.pagePlaceWhilePageAreaMoves()
 			if let tab = store.tab, tab.isChat {
 				if let chatTab {
 					// A chat tab is see-through, as an empty page's card is: the card's ground

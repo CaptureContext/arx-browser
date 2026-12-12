@@ -136,6 +136,9 @@ internal final class MainPageStaging {
 		let staged = Self.stagedTab(
 			isSplit: store.viewer.isSplit,
 			revealed: revealed,
+			revealedShowsSplit: revealedSpaceID.map {
+				store.sidebar.organization.splitShown(selecting: revealed, in: $0) != nil
+			} ?? false,
 			isLanding: isLanding,
 			pressed: pressedTabID,
 			shown: shown
@@ -147,10 +150,14 @@ internal final class MainPageStaging {
 	///
 	/// Only a landing space's page that the card hasn't taken yet is shown. A pressed tab never
 	/// is: the page it stages leaves the stage a moment after the hover ends, so showing the
-	/// stage then would show that page over the card (DEV-787).
+	/// stage then would show that page over the card (DEV-787). Nor is a landing space's page
+	/// that's one pane of the Split View the space shows (`revealedShowsSplit`): over the card, alone,
+	/// it showed as one tab until the split took its place (DEV-1537). It's still staged, so it
+	/// draws ahead of the hand-off.
 	internal static func stagedTab(
 		isSplit: Bool,
 		revealed: BrowserCore.Tab.ID?,
+		revealedShowsSplit: Bool = false,
 		isLanding: Bool,
 		pressed: BrowserCore.Tab.ID?,
 		shown: BrowserCore.Tab.ID?
@@ -158,7 +165,7 @@ internal final class MainPageStaging {
 		guard !isSplit else { return (nil, false) }
 		if let revealed, revealed != shown {
 			// Held until the page card has taken it.
-			if isLanding { return (revealed, true) }
+			if isLanding, !revealedShowsSplit { return (revealed, true) }
 			return (revealed, false)
 		}
 		guard let pressed, pressed != shown else { return (nil, false) }
