@@ -54,6 +54,8 @@ bool HasExtensionViewWork(const std::string& key) { return views.contains(key); 
 bool HasExtensionLoadWork(const std::string& key) { return loads.contains(key); }
 bool HasExtensionRequestWork(const std::string& key) { return requests.contains(key); }
 void StopDownloads(Profile*) { events.push_back("downloads"); }
+// DEV-1544: what ends a closed page's contents still running unload handlers.
+void EndClosingContentsOf(Profile*) { events.push_back("closing-contents"); }
 void ForgetPasswordSettingsProfile(Profile*) { events.push_back("passwords"); }
 void ForgetExtensionProfile(const std::string& key) { events.push_back("extensions:" + key); }
 void ClearInitialKeepAlive(Profile*) { events.push_back("first-window"); }
@@ -108,9 +110,10 @@ int main() {
   state.running = true;
   assert(!ReleaseProfile(nullptr));
   assert(ReleaseProfile(key.c_str()));
+  // A closed page's contents still running unload handlers end first (DEV-1544).
   // Bridges forget their raw pointers, and Chromium's first-window keep-alive
   // goes, while Arx's own keep-alive still holds the profile; it goes last.
-  assert((events == std::vector<std::string>{"downloads", "passwords", "extensions:" + key,
+  assert((events == std::vector<std::string>{"closing-contents", "downloads", "passwords", "extensions:" + key,
                                              "first-window", "session", "watch:" + key,
                                              "keep-alive:" + key}));
   assert(!state.profiles.contains(key) && state.ordinary_profile_keys.contains(key));

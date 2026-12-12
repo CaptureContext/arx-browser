@@ -229,8 +229,11 @@ internal struct PageTranslationRouting {
 		// feature flag, every window's URL bar has the translation offers.
 		Reduce { state, _ in
 			state.publishTranslatedTabs()
-			state.publishTranslationOffers { state in (translationTarget(state), Self.options(state)) }
-			return refreshForSettings(&state)
+
+			// Before the offers, which are worked out again when the settings it notes changed.
+			let refresh = refreshForSettings(&state)
+			state.publishChangedTranslationOffers { state in (translationTarget(state), Self.options(state)) }
+			return refresh
 		}
 
 		// A new document isn't translated; Always translate may translate it. With the feature
@@ -704,6 +707,55 @@ internal struct TranslationContext: Equatable {
 	internal var preferences: ProfileTranslationPreferences
 }
 
+/// The offers every window's URL bar has, and what they were worked out from (DEV-1547).
+internal struct TranslationOfferPublication: Equatable {
+	internal var inputs: TranslationOfferInputs
+	internal var offers: [BrowserCore.Tab.ID: PageTranslationOffer]
+}
+
+/// Everything ``AppFeature/State/publishTranslationOffers(resolve:)`` reads. Collections that
+/// didn't change are the same storage as last time, which comparing them finds out at once,
+/// so the comparison costs the same with three tabs or three hundred.
+internal struct TranslationOfferInputs: Equatable {
+	private var pageLanguages: [BrowserCore.Tab.ID: PageLanguage]
+	private var translations: [BrowserCore.Tab.ID: TabTranslation]
+
+	/// The target and options, as ``AppFeature/State/translationSettings`` has just noted them.
+	private var settings: TranslationSettingsSnapshot?
+	private var preferences: TranslationPreferences
+	private var languages: TranslationLanguages?
+	private var privateChoices: [Profile.ID: ProfileTranslationPreferences]
+
+	/// Ordinary tabs: a tab that is gone has no offer, and its language is forgotten.
+	private var tabs: [BrowserCore.Tab.ID]
+	private var privateWindows: [PrivateWindow]
+
+	private struct PrivateWindow: Equatable {
+		var id: UUID
+		var opener: Profile.ID?
+		var tabs: [BrowserCore.Tab.ID]
+		var profiles: [Profile.ID]
+	}
+
+	internal init(_ state: AppFeature.State) {
+		self.pageLanguages = state.pageLanguages
+		self.translations = state.translations
+		self.settings = state.translationSettings
+		self.preferences = state.settings.translation
+		self.languages = state.translationLanguages
+		self.privateChoices = state.privateTranslationChoices
+		self.tabs = state.workspace.tabs.ids.elements
+		self.privateWindows = state.windows.filter(\.isPrivate).map { window in
+			.init(
+				id: window.id,
+				opener: window.privateOpenerProfileID,
+				tabs: window.sidebar.organization.tabs.ids.elements,
+				profiles: window.sidebar.organization.profiles.ids.elements
+			)
+		}
+	}
+}
+
 extension AppFeature.State {
 	/// An ordinary tab, or with the feature flag a private window's tab, which follows the
 	/// choices of the profile that opened its window plus its own, which aren't saved (DEV-996).
@@ -743,11 +795,42 @@ extension AppFeature.State {
 		publishTranslationOffers { _ in (target, options) }
 	}
 
+	/// The same for every action, which is why the offers are worked out only when something
+	/// they come from changed since the last time (DEV-1547): working them out visits every
+	/// tab whose language was read, so each action cost more with every page visited. A window
+	/// opened or built anew since still gets them.
+	internal mutating func publishChangedTranslationOffers(
+		resolve: (Self) -> (target: String, options: PageTranslationClient.Options)
+	) {
+		guard translationFeatureFlag else {
+			if translationOfferPublication != nil { translationOfferPublication = nil }
+			return publishTranslationOffers(resolve: resolve)
+		}
+		if let published = translationOfferPublication, published.inputs == TranslationOfferInputs(self) {
+			return deliverTranslationOffers(published.offers)
+		}
+
+		// Offers that came to the same stay the dictionary the windows hold already, which
+		// delivering them tells from its storage.
+		let worked = translationOffers(resolve: resolve)
+		let offers = translationOfferPublication.map(\.offers).flatMap { $0 == worked ? $0 : nil } ?? worked
+
+		// Read again: working them out forgets the languages of tabs that are gone.
+		translationOfferPublication = .init(inputs: .init(self), offers: offers)
+		deliverTranslationOffers(offers)
+	}
+
 	/// The same, with the target and options worked out by `resolve` only for a tab with a
-	/// language or a translation, at most once: it runs for every action.
+	/// language or a translation, at most once.
 	internal mutating func publishTranslationOffers(
 		resolve: (Self) -> (target: String, options: PageTranslationClient.Options)
 	) {
+		deliverTranslationOffers(translationOffers(resolve: resolve))
+	}
+
+	private mutating func translationOffers(
+		resolve: (Self) -> (target: String, options: PageTranslationClient.Options)
+	) -> [BrowserCore.Tab.ID: PageTranslationOffer] {
 		var offers: [BrowserCore.Tab.ID: PageTranslationOffer] = [:]
 		if translationFeatureFlag {
 			var resolved: (target: String, options: PageTranslationClient.Options)?
@@ -769,6 +852,10 @@ extension AppFeature.State {
 				}
 			}
 		}
+		return offers
+	}
+
+	private mutating func deliverTranslationOffers(_ offers: [BrowserCore.Tab.ID: PageTranslationOffer]) {
 		if main.translationOffers != offers { main.translationOffers = offers }
 		for id in windows.ids where windows[id: id]?.translationOffers != offers {
 			windows[id: id]?.translationOffers = offers

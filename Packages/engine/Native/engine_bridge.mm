@@ -151,6 +151,7 @@
 #include "content/public/browser/global_routing_id.h"
 #include "content/public/common/stop_find_action.h"
 #include "third_party/blink/public/mojom/frame/find_in_page.mojom.h"
+#include "third_party/blink/public/mojom/frame/sudden_termination_disabler_type.mojom.h"
 #include "third_party/blink/public/mojom/window_features/window_features.mojom.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "content/public/browser/navigation_entry.h"
@@ -178,6 +179,8 @@ namespace {
 
 class Page;
 void DestroyPage(uint64_t id);
+bool HasUnloadHandlersToRun(content::WebContents* contents);
+void CloseAfterUnloadHandlers(std::unique_ptr<content::WebContents> contents);
 void ReportConsumedCommandKey(uint64_t id, PageCommandKey::Key key);
 bool ExtensionActionsProfileIsCurrent(Profile* profile);
 Profile* ExtensionProfile(const char* key);
@@ -239,6 +242,10 @@ struct EngineState {
   uint64_t next_link_context_token = 1;
   std::unique_ptr<ScopedKeepAlive> keep_alive;
   std::map<uint64_t, std::unique_ptr<Page>> pages;
+  // DEV-1544: closed pages' contents while their documents run pagehide,
+  // visibilitychange and unload handlers (CloseAfterUnloadHandlers).
+  std::map<uint64_t, std::unique_ptr<content::WebContents>> closing_contents;
+  uint64_t next_closing_contents = 1;
   AdoptionScope adoption_scope;
   std::map<std::string, std::unique_ptr<ScopedProfileKeepAlive>> profiles;
   std::map<std::string, Profile*> private_profiles;
@@ -492,9 +499,15 @@ class Page final : public content::WebContentsDelegate,
     site_icons_.reset();
     Observe(nullptr);
     contents_->SetDelegate(nullptr);
+    // DEV-1544: nothing of the page is left on the contents but its document.
+    if (unload_handlers_on_destruction_ && HasUnloadHandlersToRun(contents_.get()))
+      CloseAfterUnloadHandlers(std::move(contents_));
   }
 
   content::WebContents* contents() { return contents_.get(); }
+  // DEV-1544: the app closed this page (DestroyPage). Its destructor leaves the
+  // contents to CloseAfterUnloadHandlers when their document has handlers to run.
+  void RunUnloadHandlersOnDestruction() { unload_handlers_on_destruction_ = true; }
 
   // DEV-1505 transparent pages: no base color under the page's document, in
   // Blink (the page's base background) and in the compositor (the view's
@@ -1957,6 +1970,7 @@ class Page final : public content::WebContentsDelegate,
     uint64_t generation;
   };
   bool destroying_ = false;
+  bool unload_handlers_on_destruction_ = false;
   bool content_hosting_ = false;
   // ABI54 (DEV-949): the page is in (or entering) HTML full screen, what the
   // app last heard, and whether a report is posted.
@@ -2796,6 +2810,7 @@ class EngineParts final : public ChromeBrowserMainExtraParts {
     StopPageExternalTargets();
     CloseAllDevTools();
     state.pages.clear();
+    state.closing_contents.clear();
     StopAllDownloads();
     ShutdownExtensions();
     state.retired_private_profiles.clear();
@@ -3745,9 +3760,85 @@ void GoToEntry(uint64_t id, int entry_id) {
   }
 }
 
+// DEV-1544. The app closes a page at once, but a document with pagehide,
+// visibilitychange or unload handlers still has them to run, as when a Chrome
+// tab closes: sites save state and send their last beacons there, and
+// destroying the contents never runs them. So such contents outlive their Page,
+// out of the app's reach, until Chromium's close path has run the handlers:
+// ClosePage reports CloseContents when they are done, after its own 500 ms
+// limit at the latest. Nothing waits for them: quitting ends them, and so does
+// releasing or erasing their profile.
+constexpr base::TimeDelta kClosingContentsLimit = base::Seconds(1);
+
+// Private pages go at once: the app releases their browsing context right
+// after them. A document without a live renderer has nothing to run.
+// Chromium leaves a hidden page's visibilitychange handler out of its own
+// count. The app takes a page out of its window right before destroying it, so
+// the handler that hiding it started may not have finished: it counts here.
+bool HasVisibilityChangeHandler(content::WebContents* contents) {
+  bool found = false;
+  contents->GetPrimaryMainFrame()->ForEachRenderFrameHost([&](content::RenderFrameHost* frame) {
+    found = found || (frame->IsRenderFrameLive() &&
+                      frame->GetSuddenTerminationDisablerState(
+                          blink::mojom::SuddenTerminationDisablerType::kVisibilityChangeHandler));
+  });
+  return found;
+}
+
+bool HasUnloadHandlersToRun(content::WebContents* contents) {
+  return State().running && !contents->GetBrowserContext()->IsOffTheRecord() &&
+         (contents->NeedToFireBeforeUnloadOrUnloadEvents() || HasVisibilityChangeHandler(contents));
+}
+
+void EndClosingContents(uint64_t token) {
+  auto& closing = State().closing_contents;
+  auto found = closing.find(token);
+  if (found == closing.end()) return;
+  std::unique_ptr<content::WebContents> contents = std::move(found->second);
+  closing.erase(found);
+  contents->SetDelegate(nullptr);
+}
+
+void EndClosingContentsOf(content::BrowserContext* context) {
+  std::vector<uint64_t> tokens;
+  for (const auto& [token, contents] : State().closing_contents)
+    if (contents->GetBrowserContext() == context) tokens.push_back(token);
+  for (const uint64_t token : tokens) EndClosingContents(token);
+}
+
+class ClosingContentsDelegate final : public content::WebContentsDelegate {
+ public:
+  // Posted: Chromium is still inside the close it reports.
+  void CloseContents(content::WebContents* source) override {
+    for (const auto& [token, contents] : State().closing_contents) {
+      if (contents.get() != source) continue;
+      base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+          FROM_HERE, base::BindOnce(&EndClosingContents, token));
+      return;
+    }
+  }
+};
+
+void CloseAfterUnloadHandlers(std::unique_ptr<content::WebContents> contents) {
+  static base::NoDestructor<ClosingContentsDelegate> delegate;
+  auto& state = State();
+  const uint64_t token = state.next_closing_contents++;
+  content::WebContents* closing = contents.get();
+  state.closing_contents.emplace(token, std::move(contents));
+  // A renderer too busy to answer keeps its page for the whole limit, unheard.
+  closing->SetAudioMuted(true);
+  closing->SetDelegate(delegate.get());
+  base::SingleThreadTaskRunner::GetCurrentDefault()->PostDelayedTask(
+      FROM_HERE, base::BindOnce(&EndClosingContents, token), kClosingContentsLimit);
+  // Reports CloseContents before it returns when nothing is left to run.
+  closing->ClosePage();
+}
+
 void DestroyPage(uint64_t id) {
   CheckThread();
-  if (!State().adoption_scope.DeferDestroy(id)) State().pages.erase(id);
+  if (State().adoption_scope.DeferDestroy(id)) return;
+  if (auto* page = Find(id)) page->RunUnloadHandlersOnDestruction();
+  State().pages.erase(id);
 }
 
 // ABI62 (DEV-1264, DEV-1073). Posted: the page used a ⌘ key. The app drops a
@@ -5158,7 +5249,12 @@ bool ProfileErasureMayQueue(const std::string& key) {
   CheckThread();
   auto& state = State();
   if (!state.running || state.private_profiles.contains(key)) return false;
-  return !OrdinaryProfileInUse(key);
+  if (OrdinaryProfileInUse(key)) return false;
+  // DEV-1544: a closed page's contents still running unload handlers hold no
+  // profile; they end before it is erased.
+  if (auto found = state.profiles.find(key); found != state.profiles.end())
+    EndClosingContentsOf(found->second->profile());
+  return true;
 }
 
 // DEV-880. A profile Arx released, until Chromium destroys it.
@@ -5240,6 +5336,9 @@ bool ReleaseProfile(const char* raw_key) {
   if (found == state.profiles.end() || state.private_profile_keys.contains(key) ||
       (key.empty() && !erasure::Enabled()) || OrdinaryProfileInUse(key)) return false;
   Profile* profile = found->second->profile();
+  // DEV-1544: a closed page's contents still running unload handlers hold no
+  // profile; they end before it unloads.
+  EndClosingContentsOf(profile);
   // Nothing may keep a raw pointer into a profile Chromium is about to unload.
   // Site settings, browsing data, site icons and private download links observe
   // the profile's destruction themselves.

@@ -898,4 +898,113 @@ internal struct PageTranslationOfferTests {
 		#expect(store.state.pageLanguages.isEmpty)
 		#expect(store.state.main.translationOffers.isEmpty)
 	}
+
+	/// DEV-1547: the offers are published for every action, and worked out again only when
+	/// something they come from changed since the last time, whoever changed it. Working them
+	/// out visits every tab whose language was read, so it made each action cost more with
+	/// every page visited.
+	@Test
+	internal func offersAreWorkedOutAgainOnlyWhenWhatTheyComeFromChanged() throws {
+		let url = try #require(Self.loaded.url)
+		var state = Self.state()
+		state.translationSettings = .init(target: "en", options: .init())
+		state.pageLanguages[Self.tab] = .init(url: url, source: "fr", target: "en", options: .init(), availability: .ready)
+		var worked = 0
+		func publish() {
+			state.publishChangedTranslationOffers { state in
+				worked += 1
+				return (state.translationSettings?.target ?? "en", .init())
+			}
+		}
+
+		publish()
+		#expect(worked == 1)
+		#expect(state.main.translationOffers[Self.tab]?.phase == .available)
+
+		// Actions that change nothing the offers come from.
+		publish()
+		publish()
+		#expect(worked == 1)
+
+		// A window built anew gets the offers there are.
+		state.main.translationOffers = [:]
+		publish()
+		#expect(worked == 1)
+		#expect(state.main.translationOffers[Self.tab]?.phase == .available)
+
+		// A preference changed outside any action, as Settings changes it.
+		state.settings.$translation.withLock { $0[Self.profile].setNeverTranslates(true, for: url) }
+		publish()
+		#expect(worked == 2)
+		#expect(state.main.translationOffers[Self.tab] == nil)
+		state.settings.$translation.withLock { $0[Self.profile].setNeverTranslates(false, for: url) }
+		publish()
+		#expect(worked == 3)
+		#expect(state.main.translationOffers[Self.tab]?.phase == .available)
+
+		// Another target language in Settings.
+		state.translationSettings = .init(target: "de", options: .init())
+		publish()
+		#expect(worked == 4)
+		#expect(state.main.translationOffers[Self.tab]?.target == "de")
+
+		// The page's availability, read again: the pair it was read for needs a download.
+		state.pageLanguages[Self.tab]?.availability = .needsDownload
+		publish()
+		#expect(worked == 5)
+		#expect(state.main.translationOffers[Self.tab]?.phase == .needsDownload)
+
+		// The provider's languages, for Choose Another Language.
+		state.translationLanguages = .init(provider: .apple, codes: ["de", "en"])
+		publish()
+		#expect(worked == 6)
+		#expect(state.main.translationOffers[Self.tab]?.targets == ["de", "en"])
+
+		// A translation that runs.
+		state.translations[Self.tab] = .init(source: "fr", target: "de", phase: .translated)
+		publish()
+		#expect(worked == 7)
+		#expect(state.main.translationOffers[Self.tab]?.phase == .translated)
+		publish()
+		#expect(worked == 7)
+
+		// A closed tab: its language is forgotten, and that alone doesn't work them out again.
+		state.translations[Self.tab] = nil
+		state.workspace.tabs.remove(id: Self.tab)
+		publish()
+		#expect(state.pageLanguages[Self.tab] == nil)
+		#expect(state.main.translationOffers.isEmpty)
+		let afterClose = worked
+		publish()
+		#expect(worked == afterClose)
+
+		// Off, nothing is kept.
+		state.translationFeatureFlag = false
+		publish()
+		#expect(state.translationOfferPublication == nil)
+		#expect(state.main.translationOffers.isEmpty)
+	}
+
+	/// DEV-1547: a private window's own tabs and choices are among what the offers come from.
+	@Test
+	internal func aPrivateWindowsOffersFollowItsTabsAndItsWindow() throws {
+		let url = try #require(Self.loaded.url)
+		var state = Self.withPrivateWindow(Self.state())
+		state.translationSettings = .init(target: "en", options: .init())
+		state.pageLanguages[Self.privateTab] = .init(url: url, source: "fr", target: "en", options: .init(), availability: .ready)
+		func publish() { state.publishChangedTranslationOffers { _ in ("en", .init()) } }
+
+		publish()
+		#expect(state.windows[id: Self.privateWindow]?.translationOffers[Self.privateTab]?.phase == .available)
+
+		state.privateTranslationChoices[Self.privateProfile, default: .init()].setNeverTranslates(true, for: url)
+		publish()
+		#expect(state.windows[id: Self.privateWindow]?.translationOffers[Self.privateTab] == nil)
+
+		// Gone with the window.
+		state.windows.remove(id: Self.privateWindow)
+		publish()
+		#expect(state.privateTranslationChoices.isEmpty)
+		#expect(state.pageLanguages[Self.privateTab] == nil)
+	}
 }

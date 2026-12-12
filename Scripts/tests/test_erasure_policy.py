@@ -43,6 +43,7 @@ class ErasurePolicyTests(unittest.TestCase):
 #include <memory>
 #include <set>
 #include <string>
+#include <vector>
 struct Profile {
   bool download = false;
   Profile* original = nullptr;
@@ -69,6 +70,9 @@ bool HasExtensionViewWork(const std::string& key) { return physical_extension_vi
 bool HasExtensionLoadWork(const std::string& key) { return physical_loads.contains(key); }
 std::set<std::string> physical_requests;
 bool HasExtensionRequestWork(const std::string& key) { return physical_requests.contains(key); }
+// DEV-1544: what ends a closed page's contents still running unload handlers.
+std::vector<Profile*> ended_closing_contents;
+void EndClosingContentsOf(Profile* profile) { ended_closing_contents.push_back(profile); }
 '''
         source += policy
         source += r'''
@@ -117,8 +121,12 @@ int main() {
   target.download = true; assert(!ProfileErasureMayQueue("target")); target.download = false;
   state.pages[1] = std::make_unique<Page>(Contents{&target});
   assert(!ProfileErasureMayQueue("target"));
+  // DEV-1544: a refusal leaves a closed page's unload handlers running.
+  assert(ended_closing_contents.empty());
   state.pages[1]->value.value = &survivor;
   assert(ProfileErasureMayQueue("target"));
+  // Erasure never waits for them: they end with the answer that lets it queue.
+  assert(ended_closing_contents == std::vector<Profile*>{&target});
   // DEV-889: a private window's context is its opener's child, while open and
   // while it's being destroyed.
   Profile opened{false, &target}, elsewhere{false, &survivor};
@@ -384,6 +392,83 @@ int main() {
   state.journal.reset();
   Publish(CollectResult(Status::kIO));
   assert(!state.active && !state.snapshot.durable && state.snapshot.records.empty());
+}
+'''
+        run_policy(source)
+
+    def test_shutdown_waits_for_helpers_only_while_a_clean_receipt_is_possible(self):
+        # DEV-1543: a receipt BeginRun denied stays denied, so waiting for it only delays the exit.
+        bridge = (PACKAGE / "Native/profile_erasure/bridge.cc").read_text()
+        shutdown = "void AfterNativeRun(" + bridge.split("void AfterNativeRun(", 1)[1].split("bool ProfilePathAllowed(", 1)[0]
+        source = r'''
+#include "profile_erasure/journal.h"
+#include <cassert>
+#include <memory>
+#include <vector>
+using namespace arx::erasure;
+namespace base {
+struct TimeDelta { int milliseconds; };
+inline TimeDelta Seconds(int value) { return {value * 1000}; }
+inline TimeDelta Milliseconds(int value) { return {value}; }
+int now = 0, sleeps = 0;
+struct TimeTicks {
+  int value;
+  static TimeTicks Now() { return {now}; }
+  TimeTicks operator+(TimeDelta delta) const { return {value + delta.milliseconds}; }
+  bool operator<(const TimeTicks& other) const { return value < other.value; }
+};
+struct PlatformThread {
+  static void Sleep(TimeDelta delta) { now += delta.milliseconds; sleeps++; }
+};
+}
+namespace content {
+struct Launches { bool complete = true; std::vector<ProcessIdentity> identities; };
+Launches launches;
+Launches FinishArxChildLaunchObservation() { return launches; }
+}
+// A journal whose recorded helpers exit after `helpers_exit_after` polls.
+struct Ledger {
+  bool may_finish_clean = false;
+  int helpers_exit_after = 0, polls = 0, tracked = 0;
+  static inline int receipts = 0;
+  Status TrackChild(const ProcessIdentity&) { tracked++; return Status::kOK; }
+  bool CanFinishCleanRun() const { return may_finish_clean; }
+  Status FinishCleanRun() {
+    if (!may_finish_clean || polls++ < helpers_exit_after) return Status::kPending;
+    receipts++;
+    return Status::kOK;
+  }
+};
+struct State {
+  bool enabled = true, shutdown_started = true;
+  std::unique_ptr<Ledger> journal;
+};
+State& Current() { static State state; return state; }
+'''
+        source += shutdown
+        source += r'''
+void Run(bool may_finish_clean, int helpers_exit_after) {
+  base::now = 0, base::sleeps = 0, Ledger::receipts = 0;
+  Current().journal = std::make_unique<Ledger>();
+  Current().journal->may_finish_clean = may_finish_clean;
+  Current().journal->helpers_exit_after = helpers_exit_after;
+  content::launches.identities = {{101, 1, 1}, {102, 1, 2}};
+  AfterNativeRun(0);
+  assert(!Current().journal);
+}
+int main() {
+  // No proven prior boundary, as every generic startup has today: exit at once.
+  Run(false, 0);
+  assert(base::sleeps == 0 && Ledger::receipts == 0);
+  // A provable run with its helpers gone takes its receipt without waiting.
+  Run(true, 0);
+  assert(base::sleeps == 0 && Ledger::receipts == 1);
+  // Helpers still exiting are waited for, 20 ms at a time.
+  Run(true, 5);
+  assert(base::sleeps == 5 && Ledger::receipts == 1);
+  // And for no longer than 2 s.
+  Run(true, 1000);
+  assert(base::sleeps == 100 && Ledger::receipts == 0);
 }
 '''
         run_policy(source)

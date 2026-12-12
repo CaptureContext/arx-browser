@@ -112,6 +112,33 @@ internal struct DownloadsFeatureTests {
 		#expect(store.state.queue.activeCount == 1)
 	}
 
+	/// DEV-1552: the client publishes its queue after every configuration, and every save of the
+	/// workspace configures it. A queue that is the same as the last one is no event.
+	@Test
+	internal func aQueuePublishedAgainUnchangedIsNoEvent() async {
+		let value = record()
+		var finished = value
+		finished.status = .complete
+		let (stream, continuation) = AsyncStream<DownloadQueue>.makeStream()
+		let store = TestStore(initialState: DownloadsFeature.State(profileID: value.id.profileID)) {
+			DownloadsFeature()
+		} withDependencies: {
+			$0.browserDownloads.events = { stream }
+		}
+		await store.send(.ui(.appeared))
+		continuation.yield(.init(downloads: [value]))
+		await store.receive(\.event.queueChanged) { $0.queue = .init(downloads: [value]) }
+
+		continuation.yield(.init(downloads: [value]))
+		continuation.yield(.init(downloads: [value]))
+		continuation.yield(.init(downloads: [finished]))
+
+		// The next event received is the change: the two before it sent nothing.
+		await store.receive(\.event.queueChanged) { $0.queue = .init(downloads: [finished]) }
+		continuation.finish()
+		await store.finish()
+	}
+
 	/// DEV-770: profiles picked in the filter pane show as header chips, and removing a chip there
 	/// narrows the list back, to the current profile once none is left.
 	@Test
