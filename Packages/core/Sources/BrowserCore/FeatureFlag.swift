@@ -230,13 +230,15 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 	/// `BrowserPageSwap`.
 	case pageSwapHold = "ARX_PAGE_SWAP_HOLD"
 
-	/// Pages draw no opaque background of their own where it's the page's ground, so the page card
-	/// lets the window through behind their content (DEV-1505): the html, body and full-page
-	/// containers lose their background color, while cards, code blocks, dialogs, video and
-	/// images keep theirs, and only on a page whose text reads against the window's appearance.
-	/// Off by default (Max, 11 Dec 2026). Off, pages draw their backgrounds as ever. Chromium pages
-	/// need an engine with `ArxEngineSetPageTransparentBackground`; read by ChromiumBrowserEngine,
-	/// WebKitBrowserEngine and ViewerItemFeature.
+	/// Pages paint their background colors fainter, so the page card lets the window through
+	/// (DEV-1505; Max, 13 Dec 2026): each element's background color keeps its hue and has its
+	/// own alpha multiplied, html and body by 0.05, headers (and fixed or sticky bars) by 0.40,
+	/// everything else by 0.25, so stacked backgrounds still blend, more faintly. Images, video,
+	/// canvases, gradients and text are untouched. Off by default (Max, 11 Dec 2026). Chromium
+	/// pages scale in Blink's style adjustment (`translucent_backgrounds_overlay.py`), which the
+	/// engine turns on for this flag, and need an engine with it and
+	/// `ArxEngineSetPageTransparentBackground`; WebKit pages run `TransparentPageStyles`' script.
+	/// Read by the engine, ChromiumBrowserEngine, WebKitBrowserEngine and ViewerItemFeature.
 	case transparentPages = "ARX_TRANSPARENT_PAGES"
 
 	/// Settings › Advanced › WebKit's Protected Video offers Widevine and Ask each time beside WebKit
@@ -329,7 +331,7 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 	/// default) changes it.
 	public var isReadByEngine: Bool {
 		switch self {
-		case .idleTrim, .bootstrapBackgroundPages, .spareRenderer, .spareLiveConnections: true
+		case .idleTrim, .bootstrapBackgroundPages, .spareRenderer, .spareLiveConnections, .transparentPages: true
 		case .agentTabs, .readingMode, .liveCalendar, .pagePrompts, .deviceCapture, .sqliteWorkspace, .iCloudSync, .iCloudSyncMerge,
 			.sidebarPressSelects, .scrollPocketHider, .scrollPocketAdaptive, .translate, .hideElement,
 			.collapsedFolderShowsSelection, .swipeToCreateSpace,
@@ -338,7 +340,7 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 			.independentWindows, .fairPlayInChromium, .sidebarRowPolish, .inlineButtons, .copySubmenu,
 			.settingsScrollRestore, .settingsToolbarAdd, .pagePictureInPictureAddress, .recentTabSwitcher, .returnToPreviousTab, .pinResetShake, .shiftHoverPreview, .newTabsAtTop, .sidebarRowAnimations, .pagePictureInPictureSpaces, .schemeAddresses, .windowUndo, .browserLinks,
 			.captureBeyondViewport, .extensionUpdateReview, .onboardingICloud, .customizableHomepage, .webKitSwipe, .translucentChrome, .feedbackForm,
-			.peekLoadingBlur, .peekPinchExpand, .peekPinchDismiss, .pageLiveResize, .pageSwapHold, .transparentPages, .widevine, .engineHotSwap: false
+			.peekLoadingBlur, .peekPinchExpand, .peekPinchDismiss, .pageLiveResize, .pageSwapHold, .widevine, .engineHotSwap: false
 		}
 	}
 

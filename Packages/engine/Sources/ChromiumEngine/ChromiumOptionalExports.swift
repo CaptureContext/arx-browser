@@ -103,6 +103,7 @@ internal struct ChromiumOptionalExports {
 
 	/// DEV-1505.
 	internal var transparentBackground: ChromiumTransparentBackgroundFunction?
+	internal var translucentBackgroundsEnabled: ChromiumTranslucentBackgroundsEnabledFunction?
 
 	/// DEV-905.
 	internal var deviceChoosers: ChromiumDeviceChooserFunctions?
@@ -181,6 +182,7 @@ internal struct ChromiumOptionalExports {
 		observeBatterySaver: ChromiumObserveBatterySaverFunction? = nil,
 		darkPages: ChromiumDarkPagesFunction? = nil,
 		transparentBackground: ChromiumTransparentBackgroundFunction? = nil,
+		translucentBackgroundsEnabled: ChromiumTranslucentBackgroundsEnabledFunction? = nil,
 		deviceChoosers: ChromiumDeviceChooserFunctions? = nil,
 		passkeySheets: ChromiumPasskeySheetFunctions? = nil,
 		widevine: ChromiumWidevineFunctions? = nil,
@@ -216,6 +218,7 @@ internal struct ChromiumOptionalExports {
 		self.observeBatterySaver = observeBatterySaver
 		self.darkPages = darkPages
 		self.transparentBackground = transparentBackground
+		self.translucentBackgroundsEnabled = translucentBackgroundsEnabled
 		self.deviceChoosers = deviceChoosers
 		self.passkeySheets = passkeySheets
 		self.widevine = widevine
@@ -272,6 +275,8 @@ extension ChromiumFramework {
 				.map { unsafeBitCast($0, to: ChromiumDarkPagesFunction.self) },
 			transparentBackground: dlsym(handle, ChromiumTransparentBackgroundSymbol)
 				.map { unsafeBitCast($0, to: ChromiumTransparentBackgroundFunction.self) },
+			translucentBackgroundsEnabled: dlsym(handle, ChromiumTranslucentBackgroundsEnabledSymbol)
+				.map { unsafeBitCast($0, to: ChromiumTranslucentBackgroundsEnabledFunction.self) },
 			deviceChoosers: ChromiumDeviceChooserFunctions.load(handle),
 			passkeySheets: ChromiumPasskeySheetFunctions.load(handle),
 			widevine: ChromiumWidevineFunctions.load(handle),

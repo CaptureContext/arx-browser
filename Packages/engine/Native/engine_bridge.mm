@@ -154,6 +154,7 @@
 #include "third_party/blink/public/mojom/frame/sudden_termination_disabler_type.mojom.h"
 #include "third_party/blink/public/mojom/window_features/window_features.mojom.h"
 #include "third_party/skia/include/core/SkColor.h"
+#include "third_party/blink/public/common/features.h"
 #include "content/public/browser/navigation_entry.h"
 #include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/web_contents.h"
@@ -2989,6 +2990,14 @@ int RunWithOptions(const char* executable, const char* profile,
     AppendFeatures(arguments, "--disable-features=", "ArxSpareLiveConnections");
     std::fputs("ARX_SPARE_LIVE_CONNECTIONS off\n", stderr);
   }
+  // DEV-1505: pages paint their background colors fainter, by a factor of their
+  // own alpha (blink::features::kArxTranslucentBackgrounds,
+  // translucent_backgrounds_overlay.py). Off by default, as in the app's
+  // FeatureFlag.offByDefault: ARX_TRANSPARENT_PAGES=on turns it on.
+  if (FeatureFlag("ARX_TRANSPARENT_PAGES") == "on") {
+    AppendFeatures(arguments, "--enable-features=", "ArxTranslucentBackgrounds");
+    std::fputs("ARX_TRANSPARENT_PAGES on\n", stderr);
+  }
   if (state.unattended) {
     // Nobody looks at an unattended run's transparent host; occlusion by other
     // windows must not hide or throttle its pages. Sandboxing is unchanged.
@@ -5478,6 +5487,16 @@ bool ArxEngineSetPageAudioVolume(uint64_t page, double volume) {
 extern "C" __attribute__((visibility("default")))
 bool ArxEngineSetPageTransparentBackground(uint64_t page, bool transparent) {
   return arx::SetPageTransparentBackground(page, transparent);
+}
+
+// DEV-1505, 13 Dec: whether pages paint their background colors fainter
+// (blink::features::kArxTranslucentBackgrounds, which ARX_TRANSPARENT_PAGES
+// turns on). The app gives pages a transparent base color only then: without
+// it, a page whose root paints nothing would show the window with nothing over
+// it. Outside the ABI table, like ArxEngineSetPageTransparentBackground.
+extern "C" __attribute__((visibility("default")))
+bool ArxEngineTranslucentBackgroundsEnabled() {
+  return base::FeatureList::IsEnabled(blink::features::kArxTranslucentBackgrounds);
 }
 
 // DEV-1020, declared in dark_pages_bridge.h.

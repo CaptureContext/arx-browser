@@ -71,6 +71,7 @@ EXTRA_EXPORTS = [
     "_ArxEngineShowCastPicker",
     "_ArxEngineSetPageDarkPages",
     "_ArxEngineSetPageTransparentBackground",
+    "_ArxEngineTranslucentBackgroundsEnabled",
     "_ArxEngineChooseCastDevice",
     "_ArxEngineStopCasting",
     "_ArxEngineCloseCastPicker",
@@ -408,6 +409,9 @@ def apply(source=SOURCE, team=""):
     # OS workspace flash: a page keeps its compositor and frame while only occluded.
     from .occluded_frame_overlay import apply as apply_occluded_frame
     apply_occluded_frame(source)
+    # DEV-1505: translucent backgrounds, behind kArxTranslucentBackgrounds (ARX_TRANSPARENT_PAGES).
+    from .translucent_backgrounds_overlay import apply as apply_translucent_backgrounds
+    apply_translucent_backgrounds(source)
     # DEV-1240: extension windows in Little Arx; after extension_windows_overlay, whose helper it calls.
     from .extension_window_create_overlay import apply as apply_extension_window_create
     apply_extension_window_create(source)

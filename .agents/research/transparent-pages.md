@@ -1,10 +1,52 @@
 # Transparent pages, forced dark and light pages, per-site customizations
 
-11 December 2026, DEV-1505. What a page with no opaque ground of its own takes in Arx, what the first version does, and notes for the ticket's parts 2 and 3.
+11 December 2026, DEV-1505, revised 13 December. What a page with no opaque ground of its own takes in Arx, what the first version does, and notes for the ticket's parts 2 and 3. **The 13 December revision below replaces the first version's model**: the sections after it describe the 11 December version, kept for its findings on the engine, cost and coverage.
 
 ## Question
 
 Max (10 Dec): "we basically won't render opaque page backgrounds, but will render contents". The page's own ground (html, body, the full-page wrappers sites paint instead) goes, so the window's material shows through the page card; content surfaces (cards, code blocks, dialogs, video) and every image stay. Where can that run, what does it cost, and how does it decide what is ground?
+
+## 13 December revision: translucent backgrounds
+
+Max (13 Dec): not "just not have a background for the page", but "a page style or page rendering adjustment that would make backgrounds on the page somewhat transparent": html and body at 5%, headers at 40%, everything else at 25%, and "not just set an opacity, but reduce the current one", so a see-through color gets fainter by the same factor and stacked backgrounds still mix, more subtly. Images, video, canvases and text are untouched.
+
+So each element's computed `background-color` keeps its hue and has its alpha multiplied by its factor. Gradients and image layers stay as they are (an open choice: a gradient is a background too).
+
+### Script or engine
+
+| | Page script (computed styles) | Blink style adjustment (engine) |
+| --- | --- | --- |
+| Where | the app's isolated world, as now | `StyleAdjuster::RunUncacheableStyleAdjustment`, every style resolution, after the matched-properties cache |
+| Content added later | on its next look (a `MutationObserver`, 200 ms to 1 s) | at once: the new element's style is resolved with it |
+| `:hover`, `:focus`, other states | lost: the marked color covers the state's until the next look, and a look can't see a hover | followed: each state's style is resolved and scaled |
+| Transitions and animations | jump to the marked color | run between scaled values |
+| Pseudo-elements, shadow roots, frames | not reached | reached (pseudo-elements at 0.25) |
+| Applying twice | needs the site's colors read with its sheet off on every look | can't: the uncacheable adjustment runs on the cascaded value each time, and is never stored in the cache |
+| Blink's opacity checks (what a background hides) | see the faint color | see the faint color |
+| `getComputedStyle` | reports the faint color | reports the faint color |
+| Cost | a full read of up to 5000 elements' styles, with two whole-document style recalculations, per look | a branch and a multiply per element style resolution |
+| Needs | nothing | an engine build |
+
+The engine wins on every row but the last, so Chromium pages use it, and the script stays as WebKit's approximation, which has no such hook.
+
+Why there: the matched-properties cache can hand one element's adjusted style to another (`ElementTypeForCache`), so `AdjustComputedStyle` can't depend on whether the element is the body or a header; `RunUncacheableStyleAdjustment` runs after the cache on every resolution. `FillLayerInfo` (where print economy whitens backgrounds) doesn't know the element, and changing the color only at paint would leave Blink's opacity checks believing a background still hides what's under it. The builder's color getters are protected and `StyleAdjuster` is its friend, so the read and write sit in that function itself.
+
+### What needs an engine build
+
+- `Scripts/engine/translucent_backgrounds_overlay.py`: `blink::features::kArxTranslucentBackgrounds` (off by default) and the adjustment. Checked: its four anchors occur once each in the 0.23.1.1 tree, it applies twice without change, and the patched `style_adjuster.cc` passes `clang++ -fsyntax-only` with the engine's own flags. Not built or run.
+- `engine_bridge.mm`: `ARX_TRANSPARENT_PAGES=on` adds `--enable-features=ArxTranslucentBackgrounds` (Chromium copies feature state to renderers), and `ArxEngineTranslucentBackgroundsEnabled()` tells the app. The flag is now read by the engine, so like the other engine flags only the exact word `on` turns it on.
+- `ArxEngineSetPageTransparentBackground`, from 11 December, stays: the faint root needs no white base under it.
+
+### What changed in the app
+
+Chromium pages get no script for transparent pages any more, and a page's base color is cleared only when the engine reports the scaling, so an engine with only the 11 December export never shows a bare canvas. WebKit pages run the new script.
+
+### Open
+
+- **Readability.** Max's model has no tone check: a light site in a dark window is dark text over 95% of the dark material. Dark pages darkens such a site at paint time, which helps; without it the text may not read. A tone check in Blink would have to look at the body's resolved text color as the root is styled; possible, but not in the prototype.
+- **Default canvas.** A site that paints no background at all relied on the white (or dark) canvas, which now isn't there, so it shows the window with nothing over it. A base color at 5% of white or of the scheme's canvas would match the root's factor; the base color is the app's to choose (`SetPageBaseBackgroundColor` takes any color).
+- **Gradients** are untouched; scaling them would need the same treatment in `CSSGradientValue`'s color stops.
+- **Match site** reads the document's background color, now faint.
 
 ## What the engines allow
 
