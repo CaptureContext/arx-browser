@@ -98,6 +98,10 @@ public struct BrowserLayerHosted<Content: View>: NSViewRepresentable {
 	/// its page area while it moves.
 	private let card: CGRect
 
+	/// The part of the card that darkens with its page area while it moves, and its corners.
+	private let shade: CGRect?
+	private let shadeCornerRadius: CGFloat
+
 	/// Whether the content draws anything now: until it does, it takes no click and doesn't move.
 	private let isActive: Bool
 	private let content: Content
@@ -105,11 +109,15 @@ public struct BrowserLayerHosted<Content: View>: NSViewRepresentable {
 	public init(
 		tabID: BrowserCore.Tab.ID?,
 		card: CGRect,
+		shade: CGRect? = nil,
+		shadeCornerRadius: CGFloat = 0,
 		isActive: Bool,
 		@ViewBuilder content: () -> Content
 	) {
 		self.tabID = tabID
 		self.card = card
+		self.shade = shade
+		self.shadeCornerRadius = shadeCornerRadius
 		self.isActive = isActive
 		self.content = content()
 	}
@@ -133,6 +141,8 @@ public struct BrowserLayerHosted<Content: View>: NSViewRepresentable {
 	) {
 		view.tabID = tabID
 		view.card = card
+		view.shade = shade ?? card
+		view.shadeCornerRadius = shadeCornerRadius
 		view.isActive = isActive
 		let environment = context.environment
 		view.host.rootView = AnyView(content.transformEnvironment(\.self) { $0 = environment })
@@ -150,6 +160,10 @@ public final class BrowserLayerHostView: NSView {
 	/// Where the content draws its card, from the top-left of this view.
 	public fileprivate(set) var card: CGRect = .zero
 
+	/// The part of the card that darkens with its page area while it moves, and its corners.
+	public fileprivate(set) var shade: CGRect = .zero
+	public fileprivate(set) var shadeCornerRadius: CGFloat = 0
+
 	/// Whether the content draws anything now.
 	public fileprivate(set) var isActive: Bool = false
 
@@ -162,6 +176,22 @@ public final class BrowserLayerHostView: NSView {
 		host.frame = bounds
 		host.autoresizingMask = [.width, .height]
 		addSubview(host)
+	}
+
+	/// A host with nothing in it yet, for its tab and card, as a test or an AppKit owner makes it.
+	public convenience init(
+		tabID: BrowserCore.Tab.ID?,
+		card: CGRect,
+		shade: CGRect? = nil,
+		shadeCornerRadius: CGFloat = 0,
+		isActive: Bool
+	) {
+		self.init()
+		self.tabID = tabID
+		self.card = card
+		self.shade = shade ?? card
+		self.shadeCornerRadius = shadeCornerRadius
+		self.isActive = isActive
 	}
 
 	@available(*, unavailable)

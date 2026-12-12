@@ -300,6 +300,44 @@ internal struct SplitSpaceTransitionTests {
 		#expect(page.paneFrame(showing: Self.alone.rawValue) == nil)
 	}
 
+	/// DEV-1529: a Peek in the tab content of a page leaving moves with it by its own layer, and only
+	/// its card's page darkens; a Peek over a tab the window doesn't show, or one with nothing in it,
+	/// stays. Every layer is back as it was at the hand-off.
+	@Test
+	internal func aPeekLeavesWithItsPageByItsLayer() throws {
+		let (_, content) = Self.window()
+		let card = CGRect(x: 60, y: 0, width: 760, height: 784)
+		let shade = CGRect(x: 60, y: 0, width: 714, height: 784)
+		let peek = BrowserLayerHostView(tabID: Self.left, card: card, shade: shade, shadeCornerRadius: 12, isActive: true)
+		let other = BrowserLayerHostView(tabID: Self.alone, card: card, isActive: true)
+		let empty = BrowserLayerHostView(tabID: Self.left, card: card, isActive: false)
+		for host in [peek, other, empty] {
+			host.frame = CGRect(x: 300, y: 8, width: 892, height: 784)
+			content.addSubview(host)
+		}
+		let view = MainSpaceTransitionView()
+		view.frame = CGRect(x: 292, y: 0, width: 908, height: 800)
+		content.addSubview(view)
+		view.begin(stage: nil, pages: [Self.left], outgoingContent: .page, incomingContent: .emptyPage, incomingAppearance: nil, isRevealed: true)
+		#expect(view.outgoingLayerCount == 1)
+
+		view.show(style: .scroll, direction: 1, progress: 0.5)
+		let layer = try #require(peek.layer)
+		#expect(!CATransform3DIsIdentity(layer.transform))
+		#expect(CATransform3DIsIdentity(try #require(other.layer).transform), "another tab's Peek stays")
+		#expect(layer.mask == nil, "nothing clips it")
+		let dim = try #require(layer.sublayers?.first { $0.zPosition == 10_000 })
+		#expect(dim.frame == peek.convertToLayer(shade))
+		#expect(dim.cornerRadius == 12)
+
+		view.land()
+		view.handOver()
+		#expect(CATransform3DIsIdentity(layer.transform))
+		#expect(layer.sublayers?.contains { $0.zPosition == 10_000 } != true)
+		#expect(view.outgoingLayerCount == 0)
+		view.end()
+	}
+
 	/// A window that's never shown.
 	private static func window() -> (window: NSWindow, content: NSView) {
 		let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1200, height: 800), styleMask: [.borderless], backing: .buffered, defer: true)

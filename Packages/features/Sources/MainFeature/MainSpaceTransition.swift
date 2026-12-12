@@ -673,6 +673,13 @@ internal final class MainSpaceTransitionView: NSView {
 	private var outgoingPages: [MainPageMover] = []
 	private var incomingPages: [MainPageMover] = []
 
+	/// What else of the space leaving moves with its pages, in layers of its own: the Peeks in its
+	/// tabs' content (DEV-1529).
+	private var outgoingLayers: [MainPageMover] = []
+
+	/// Everything leaving that moves.
+	private var leaving: [MainPageMover] { outgoingPages + outgoingLayers }
+
 	/// What the page area coming in shows of its own until its page moves in.
 	internal private(set) var incomingContent: MainSpaceTransitionCardContent = .page
 
@@ -787,7 +794,7 @@ internal final class MainSpaceTransitionView: NSView {
 
 	/// The views of the pages moving now.
 	private var movingViews: [NSView] {
-		(outgoingPages + incomingPages).compactMap(\.movingView)
+		(leaving + incomingPages).compactMap(\.movingView)
 	}
 
 	internal init() {
@@ -1000,6 +1007,15 @@ internal final class MainSpaceTransitionView: NSView {
 			// A tab with no page view of its own, a chat, leaves as a blank card: what it shows
 			// hides while the page area moves.
 			if outgoingContent == .page, outgoingPages.isEmpty { outgoing.isHidden = false }
+
+			// The Peeks over the pages leaving go with them, each in its own layer (DEV-1529).
+			takeOutgoingLayers(
+				BrowserLayerHostView.views(under: contentView).filter { host in
+					guard let tabID = host.tabID else { return false }
+					return pages.contains(tabID) && host.convert(host.bounds, to: self).intersects(cardRect)
+				},
+				centre: centre
+			)
 		}
 		intercept(true)
 	}
@@ -1019,6 +1035,20 @@ internal final class MainSpaceTransitionView: NSView {
 		}
 		for page in outgoingPages { page.isRevealed = isRevealed }
 	}
+
+	/// The layers leaving with the pages (`BrowserLayerHostView`), moved as they are: no ground,
+	/// hairline or clip of their own, and only their card darkens (DEV-1529).
+	internal func takeOutgoingLayers(
+		_ views: [BrowserLayerHostView],
+		centre: CGPoint
+	) {
+		outgoingLayers = views.compactMap { view in
+			MainPageMover(view, centre: centre, shade: (view.shade, view.shadeCornerRadius))
+		}
+	}
+
+	/// How many layers other than pages leave with them.
+	internal var outgoingLayerCount: Int { outgoingLayers.count }
 
 	/// The space coming in changed: its card starts over with `content`.
 	internal func retarget(
@@ -1097,7 +1127,7 @@ internal final class MainSpaceTransitionView: NSView {
 		let cards = SpaceTransitionLayout.cards(style: style, progress: progress, direction: direction, width: cardRect.width)
 		incomingCard = cards.incoming
 		withoutActions {
-			for page in outgoingPages { page.place(cards.outgoing) }
+			for page in leaving { page.place(cards.outgoing) }
 			for page in incomingPages { page.place(cards.incoming) }
 			outgoing.place(cards.outgoing)
 			incoming.place(cards.incoming)
@@ -1126,7 +1156,7 @@ internal final class MainSpaceTransitionView: NSView {
 		incomingCard = incomingCards[incomingCards.count - 1]
 		incomingLanding = (CACurrentMediaTime(), interval, incomingCards)
 		withoutActions {
-			for page in outgoingPages { page.play(outgoingCards, duration: duration) }
+			for page in leaving { page.play(outgoingCards, duration: duration) }
 			for page in incomingPages { page.play(incomingCards, duration: duration) }
 			outgoing.play(outgoingCards, duration: duration)
 			incoming.play(incomingCards, duration: duration)
@@ -1190,8 +1220,9 @@ internal final class MainSpaceTransitionView: NSView {
 	/// The pages leaving go back to their places, in the update that selects the space.
 	internal func handOver() {
 		withoutActions {
-			for page in outgoingPages { page.restore() }
+			for page in leaving { page.restore() }
 			outgoingPages = []
+			outgoingLayers = []
 		}
 	}
 
@@ -1200,8 +1231,9 @@ internal final class MainSpaceTransitionView: NSView {
 		stopLanding()
 		incomingLanding = nil
 		withoutActions {
-			for page in outgoingPages { page.restore() }
+			for page in leaving { page.restore() }
 			outgoingPages = []
+			outgoingLayers = []
 			for page in incomingPages { page.restore() }
 			incomingPages = []
 		}
@@ -1278,11 +1310,15 @@ internal final class MainPageMover {
 	///   - centre: The page card's centre, in the window.
 	///   - ground: A picture of the page card's ground at the view's size, drawn under the page.
 	///   - hairline: The card's hairline colour, opaque.
+	///   - shade: For content that isn't a page, such as a Peek's layer (DEV-1529): the part of
+	///     the view that darkens, with its corners; nothing clips it. Nil for a page, clipped to its
+	///     card's corners and darkened whole.
 	internal init?(
 		_ view: NSView,
 		centre: CGPoint,
 		ground image: CGImage? = nil,
-		hairline colour: CGColor? = nil
+		hairline colour: CGColor? = nil,
+		shade: (rect: CGRect, cornerRadius: CGFloat)? = nil
 	) {
 		guard let layer = view.layer, let superview = view.superview else { return nil }
 		self.view = view
@@ -1315,7 +1351,13 @@ internal final class MainPageMover {
 		dim.opacity = 0
 		dim.zPosition = 10_000
 		dim.frame = layer.bounds
+		if let shade {
+			dim.frame = view.convertToLayer(shade.rect)
+			dim.cornerRadius = shade.cornerRadius
+			dim.cornerCurve = .continuous
+		}
 		layer.addSublayer(dim)
+		guard shade == nil else { return }
 		mask.path = CGPath(
 			roundedRect: layer.bounds,
 			cornerWidth: BrowserMetrics.PageCard.cornerRadius,

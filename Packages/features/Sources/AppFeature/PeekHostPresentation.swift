@@ -37,10 +37,10 @@ internal struct PeekHostPresentation: ViewModifier {
 	@SwiftUI.State
 	private var pageAreaMotion: BrowserPageAreaMotion = .init()
 
-	/// What the panes' tab Peek slots read that changes, so the slot handed to them stays the same
-	/// and no pane renders when it changes.
+	/// The window's sidebar while it floats over the page, which a Peek coming in with its page
+	/// goes under (DEV-1508).
 	@SwiftUI.State
-	private var tabPeeks: PeekTabSlotModel = .init()
+	private var floatingSidebar: BrowserFloatingSidebarFrame?
 
 	/// The slot each pane draws its tab's Peeks through, the same one for the window's life.
 	@SwiftUI.State
@@ -129,7 +129,7 @@ internal struct PeekHostPresentation: ViewModifier {
 									isArriving: isArriving
 								)
 								.environment(\.browserShowsDeveloperHeaders, showsDeveloperHeaders)
-								.followsPageAreaMotion(isArriving ? .incoming : .none, origin: origin, under: tabPeeks.floatingSidebar)
+								.followsPageAreaMotion(isArriving ? .incoming : .none, origin: origin, under: floatingSidebar)
 								.browserPeekDismissal(isDismissed: child.isDismissed, anchor: anchor, reduceMotion: reduceMotion)
 								.transition(.browserPeekReveal(
 									anchor: child.isDismissed ? nil : anchor,
@@ -142,11 +142,7 @@ internal struct PeekHostPresentation: ViewModifier {
 					.modifier(PeekFollowsPageArea(motion: pageAreaMotion))
 				}
 			}
-			.onPreferenceChange(BrowserFloatingSidebarFrameKey.self) { tabPeeks.floatingSidebar = $0 }
-			.onChange(of: pageAreaMotion.isMoving) { _, isMoving in
-				// Only the Peek in front as the page area sets out moves with it.
-				if isMoving { tabPeeks.leavingID = store.peeks.first { $0.source.windowID == windowID && !$0.isHidden }?.id }
-			}
+			.onPreferenceChange(BrowserFloatingSidebarFrameKey.self) { floatingSidebar = $0 }
 			.onAppear {
 				pinch.didStep = { [blurFader] scale in
 					blurFader.fraction = BrowserPeekPinch.underlay(scale: scale).blurFraction
@@ -157,14 +153,13 @@ internal struct PeekHostPresentation: ViewModifier {
 
 	/// The panes' slot: each draws the Peeks of the tab it shows (`PeekTabContent`).
 	private var tabPeekSlot: BrowserTabPeekSlot {
-		.init(id: slotID) { [store, windowID, surface, pinch, tabPeeks] placement in
+		.init(id: slotID) { [store, windowID, surface, pinch] placement in
 			AnyView(PeekTabContent(
 				store: store,
 				windowID: windowID,
 				placement: placement,
 				surface: surface,
-				pinch: pinch,
-				model: tabPeeks
+				pinch: pinch
 			))
 		}
 	}
@@ -213,25 +208,6 @@ internal struct PeekHostPresentation: ViewModifier {
 	}
 }
 
-/// What a window's tab Peek slots read that changes while the slot stays the same (DEV-1529).
-@MainActor
-@Observable
-internal final class PeekTabSlotModel {
-	/// The Peek in front as the page area set out between spaces, the one that moves with it. A
-	/// Peek that comes back with the space coming in isn't moved by the page area that left
-	/// (DEV-1508).
-	internal var leavingID: UUID?
-
-	/// The window's sidebar while it floats over the page, which a Peek moving with its page goes
-	/// under (DEV-1508).
-	internal var floatingSidebar: BrowserFloatingSidebarFrame?
-
-	internal init() {
-		self.leavingID = nil
-		self.floatingSidebar = nil
-	}
-}
-
 /// A pane's tab's Peeks, inside its tab content (DEV-1529): over the page behind, framed in the
 /// pane, from the bottom of the stack up. Only what a Peek changes renders it: a scroll in the
 /// page behind changes nothing here.
@@ -241,7 +217,6 @@ internal struct PeekTabContent: View {
 	internal let placement: BrowserTabPeekPlacement
 	internal let surface: BrowserSurfaceClient
 	internal let pinch: BrowserPeekPinchMotion
-	internal let model: PeekTabSlotModel
 
 	@SwiftUI.State
 	private var screenPoints: BrowserScreenPointConverter = .init()
@@ -250,24 +225,28 @@ internal struct PeekTabContent: View {
 		let _ = RenderTrace.body("PeekTabContent")
 		GeometryReader { geometry in
 			let pane = CGRect(origin: .zero, size: geometry.size)
-			let origin: CGPoint = geometry.frame(in: .global).origin
 			let card: CGRect = BrowserMetrics.Peek.frame(inPane: pane)
 			let hasPeek: Bool = store.peeks.contains { Self.shows($0, in: placement, windowID: windowID) }
 			ZStack(alignment: .topLeading) {
 				// In a layer of its own, which a space transition moves with the tab's page
 				// (DEV-1529). One per tab: another tab's content takes this one's place at once,
 				// so its Peeks don't animate out or in.
-				BrowserLayerHosted(tabID: placement.tabID, card: card, isActive: hasPeek) {
+				// The card's page darkens with its page area; its buttons beside it don't.
+				BrowserLayerHosted(
+					tabID: placement.tabID,
+					card: card,
+					shade: PeekCardShade.page(of: card),
+					shadeCornerRadius: BrowserMetrics.Peek.cornerRadius,
+					isActive: hasPeek
+				) {
 					PeekStack(
 						store: store,
 						windowID: windowID,
 						placement: placement,
 						surface: surface,
 						pinch: pinch,
-						model: model,
 						screenPoints: screenPoints,
-						pane: pane,
-						origin: origin
+						pane: pane
 					)
 				}
 				.id(placement.tabID)
@@ -323,12 +302,10 @@ private struct PeekStack: View {
 	let placement: BrowserTabPeekPlacement
 	let surface: BrowserSurfaceClient
 	let pinch: BrowserPeekPinchMotion
-	let model: PeekTabSlotModel
 	let screenPoints: BrowserScreenPointConverter
 
-	/// The pane, and its top-left in the window content.
+	/// The pane, in its own space.
 	let pane: CGRect
-	let origin: CGPoint
 
 	@Environment(\.accessibilityReduceMotion)
 	private var reduceMotion
@@ -360,14 +337,6 @@ private struct PeekStack: View {
 					// (DEV-1535).
 					.environment(\.browserShowsDeveloperHeaders, showsDeveloperHeaders)
 
-					// The page area leaving between spaces moves its Peek with it, clipped where
-					// the pages are and under a floating sidebar (DEV-1508).
-					.followsPageAreaMotion(
-						PeekPageAreaFollowing.follower(for: child.state, leaving: model.leavingID, arrival: nil),
-						origin: origin,
-						under: model.floatingSidebar
-					)
-
 					// Closed, it goes where it is, with its page, before its tab is freed
 					// (DEV-1509); then nothing is left to animate out.
 					.browserPeekDismissal(isDismissed: child.isDismissed, anchor: anchor, reduceMotion: reduceMotion)
@@ -396,6 +365,15 @@ private struct PeekStack: View {
 		let page = BrowserPeekPaneAnchors(headers: placement.headers)
 			.page(inPane: pane, showing: url, headerInCard: showsDeveloperHeaders)
 		return BrowserMetrics.Peek.expandedFrame(inPane: page)
+	}
+}
+
+/// The part of a Peek's card that a space transition darkens with its page area (DEV-1529): its
+/// page, without the buttons beside it.
+internal enum PeekCardShade {
+	internal static func page(of card: CGRect) -> CGRect {
+		let controls: CGFloat = BrowserMetrics.Peek.Control.size + BrowserMetrics.Peek.controlsSpacing
+		return CGRect(x: card.minX, y: card.minY, width: max(0, card.width - controls), height: card.height)
 	}
 }
 
