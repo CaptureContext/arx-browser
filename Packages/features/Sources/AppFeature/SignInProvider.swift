@@ -29,6 +29,12 @@ internal final class SignInProvider {
 
 	#if APPLE_PASSWORDS_EXPERIMENT
 	private let applePasswords: ApplePasswordsAutofill
+
+	/// The tab's page, for showing a filled strong password over it (DEV-1531).
+	internal var pageView: @MainActor (BrowserCore.Tab.ID) -> NSView? {
+		get { applePasswords.pageView }
+		set { applePasswords.pageView = newValue }
+	}
 	#endif
 
 	internal init(

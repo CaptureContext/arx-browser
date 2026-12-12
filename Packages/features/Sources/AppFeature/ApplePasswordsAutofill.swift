@@ -84,6 +84,13 @@ internal final class ApplePasswordsAutofill {
 	/// The account picked in each tab, by name and site only, until its password step or two minutes.
 	private var picked: [BrowserCore.Tab.ID: (login: PasswordsHelperLogin, until: ContinuousClock.Instant)] = [:]
 
+	/// Strong passwords filled and not yet submitted or edited (DEV-1531): shown to the person, never
+	/// kept in the store.
+	internal var generated: GeneratedPasswords = .shared
+
+	/// The tab's page, for showing a filled strong password over it; the autofill list sets it.
+	internal var pageView: @MainActor (BrowserCore.Tab.ID) -> NSView? = { _ in nil }
+
 	internal init(
 		store: StoreOf<AppFeature>,
 		client: BrowserEngineClient,
@@ -115,6 +122,7 @@ internal final class ApplePasswordsAutofill {
 		switch event {
 		case let .ask(tabID, request, site, field, typed):
 			applePasswordsLog.notice("ask: \(Self.name(of: field), privacy: .public) field, typed \(!(typed ?? "").isEmpty, privacy: .public)")
+			generated.asked(tabID, field: field)
 			answering[tabID]?.cancel()
 			guard let source = source(for: tabID) else {
 				// Nothing of Apple Passwords for this profile (it chose Chromium, say): answer no rows,
@@ -565,6 +573,7 @@ internal final class ApplePasswordsAutofill {
 			applePasswordsLog.notice("strong password: Security's generator, because \(String(describing: fallback), privacy: .public)")
 		}
 		guard filled else { return }
+		generated.filled(GeneratedPassword(tabID: tabID, site: site, password: password), view: pageView(tabID), client: client)
 		Self.report { [helper] () async throws(PasswordsHelperFailure) in
 			try await helper.didFillGeneratedPassword(site, password)
 		} failed: { error in
