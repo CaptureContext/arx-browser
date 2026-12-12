@@ -243,9 +243,6 @@ internal struct PeekTabContent: View {
 	internal let pinch: BrowserPeekPinchMotion
 	internal let model: PeekTabSlotModel
 
-	@Environment(\.accessibilityReduceMotion)
-	private var reduceMotion
-
 	@SwiftUI.State
 	private var screenPoints: BrowserScreenPointConverter = .init()
 
@@ -255,51 +252,28 @@ internal struct PeekTabContent: View {
 			let pane = CGRect(origin: .zero, size: geometry.size)
 			let origin: CGPoint = geometry.frame(in: .global).origin
 			let card: CGRect = BrowserMetrics.Peek.frame(inPane: pane)
+			let hasPeek: Bool = store.peeks.contains { Self.shows($0, in: placement, windowID: windowID) }
 			ZStack(alignment: .topLeading) {
-				ForEach(store.scope(state: \.peeks, action: \.peeks)) { child in
-					if Self.shows(child.state, in: placement, windowID: windowID) {
-						let anchor = PeekCardAnchor.unit(
-							for: child.state,
-							transition: store.peekTransitions[child.id],
-							card: card,
-							in: geometry.size,
-							screenPoints: screenPoints
-						)
-						PeekCard(
-							store: child,
-							surface: surface,
-							motion: pinch,
-							card: card,
-							expanded: expandedFrame(for: child.state, pane: pane),
-
-							// The find bar's Previous and Next name the keys bound to them (DEV-1297).
-							shortcuts: store.settings.keyboardShortcuts
-						)
-
-						// A local page in the card has the developer header the pane would draw
-						// (DEV-1535).
-						.environment(\.browserShowsDeveloperHeaders, showsDeveloperHeaders)
-
-						// The page area leaving between spaces moves its Peek with it, clipped where
-						// the pages are and under a floating sidebar (DEV-1508).
-						.followsPageAreaMotion(
-							PeekPageAreaFollowing.follower(for: child.state, leaving: model.leavingID, arrival: nil),
-							origin: origin,
-							under: model.floatingSidebar
-						)
-
-						// Closed, it goes where it is, with its page, before its tab is freed
-						// (DEV-1509); then nothing is left to animate out.
-						.browserPeekDismissal(isDismissed: child.isDismissed, anchor: anchor, reduceMotion: reduceMotion)
-						.transition(.browserPeekReveal(
-							anchor: child.isDismissed ? nil : anchor,
-							reduceMotion: reduceMotion
-						))
-					}
+				// In a layer of its own, which a space transition moves with the tab's page
+				// (DEV-1529). One per tab: another tab's content takes this one's place at once,
+				// so its Peeks don't animate out or in.
+				BrowserLayerHosted(tabID: placement.tabID, card: card, isActive: hasPeek) {
+					PeekStack(
+						store: store,
+						windowID: windowID,
+						placement: placement,
+						surface: surface,
+						pinch: pinch,
+						model: model,
+						screenPoints: screenPoints,
+						pane: pane,
+						origin: origin
+					)
 				}
+				.id(placement.tabID)
 
 				// The front card's place, which the window's click-outside area leaves out.
-				if store.peeks.contains(where: { Self.isFront($0, in: placement, windowID: windowID) }) {
+				if hasPeek {
 					Color.clear
 						.frame(width: card.width, height: card.height)
 						.offset(x: card.minX, y: card.minY)
@@ -314,12 +288,6 @@ internal struct PeekTabContent: View {
 		// The tab content's Peek is the page a pane keeps in place while it moves, as it was over
 		// the window (DEV-1537 only frees a Split View's own pages).
 		.environment(\.browserPageKeepsPlaceWhileMoving, true)
-
-		// Another tab's content takes this one's place at once: its Peeks don't animate out or in.
-		.transaction(value: placement.tabID) {
-			$0.animation = nil
-			$0.disablesAnimations = true
-		}
 	}
 
 	/// Whether this tab content draws `peek`: the window's Peek over the tab the pane shows, not
@@ -345,6 +313,73 @@ internal struct PeekTabContent: View {
 	) -> Bool {
 		shows(peek, in: placement, windowID: windowID)
 	}
+}
+
+/// A tab's Peeks, bottom first, in the tab content's layer host (DEV-1529). It reads the Peeks
+/// itself, so opening or closing one updates it in place, with the card's own motion.
+private struct PeekStack: View {
+	let store: StoreOf<AppFeature>
+	let windowID: UUID
+	let placement: BrowserTabPeekPlacement
+	let surface: BrowserSurfaceClient
+	let pinch: BrowserPeekPinchMotion
+	let model: PeekTabSlotModel
+	let screenPoints: BrowserScreenPointConverter
+
+	/// The pane, and its top-left in the window content.
+	let pane: CGRect
+	let origin: CGPoint
+
+	@Environment(\.accessibilityReduceMotion)
+	private var reduceMotion
+
+	var body: some View {
+		let card: CGRect = BrowserMetrics.Peek.frame(inPane: pane)
+		ZStack(alignment: .topLeading) {
+			ForEach(store.scope(state: \.peeks, action: \.peeks)) { child in
+				if PeekTabContent.shows(child.state, in: placement, windowID: windowID) {
+					let anchor = PeekCardAnchor.unit(
+						for: child.state,
+						transition: store.peekTransitions[child.id],
+						card: card,
+						in: pane.size,
+						screenPoints: screenPoints
+					)
+					PeekCard(
+						store: child,
+						surface: surface,
+						motion: pinch,
+						card: card,
+						expanded: expandedFrame(for: child.state),
+
+						// The find bar's Previous and Next name the keys bound to them (DEV-1297).
+						shortcuts: store.settings.keyboardShortcuts
+					)
+
+					// A local page in the card has the developer header the pane would draw
+					// (DEV-1535).
+					.environment(\.browserShowsDeveloperHeaders, showsDeveloperHeaders)
+
+					// The page area leaving between spaces moves its Peek with it, clipped where
+					// the pages are and under a floating sidebar (DEV-1508).
+					.followsPageAreaMotion(
+						PeekPageAreaFollowing.follower(for: child.state, leaving: model.leavingID, arrival: nil),
+						origin: origin,
+						under: model.floatingSidebar
+					)
+
+					// Closed, it goes where it is, with its page, before its tab is freed
+					// (DEV-1509); then nothing is left to animate out.
+					.browserPeekDismissal(isDismissed: child.isDismissed, anchor: anchor, reduceMotion: reduceMotion)
+					.transition(.browserPeekReveal(
+						anchor: child.isDismissed ? nil : anchor,
+						reduceMotion: reduceMotion
+					))
+				}
+			}
+		}
+		.frame(width: pane.width, height: pane.height, alignment: .topLeading)
+	}
 
 	/// Developer mode and its header preference, for the developer header over a local page in a
 	/// Peek (DEV-1535).
@@ -356,10 +391,7 @@ internal struct PeekTabContent: View {
 	/// header the pane will draw over the Peek's page as a tab (a split pane's). A local page brings
 	/// its developer header in the card, so it fills the pane, header and all, and the header stays
 	/// where it is (DEV-1535).
-	private func expandedFrame(
-		for peek: PeekFeature.State,
-		pane: CGRect
-	) -> CGRect {
+	private func expandedFrame(for peek: PeekFeature.State) -> CGRect {
 		let url: URL? = peek.viewer.navigation.url ?? peek.tab.restoration.url
 		let page = BrowserPeekPaneAnchors(headers: placement.headers)
 			.page(inPane: pane, showing: url, headerInCard: showsDeveloperHeaders)

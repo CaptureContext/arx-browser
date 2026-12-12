@@ -1,3 +1,4 @@
+import AppKit
 import BrowserCore
 import SwiftUI
 
@@ -79,4 +80,120 @@ extension EnvironmentValues {
 	/// The window's tab Peek slot, which each pane draws its tab's Peeks through (DEV-1529).
 	@Entry
 	public var browserTabPeekSlot: BrowserTabPeekSlot? = nil
+}
+
+// MARK: - Layer-hosted content (DEV-1529)
+
+/// SwiftUI content in a layer-backed view of its own, which a space transition moves by its layer
+/// with the page it belongs to (DEV-1529), as it moves the pages' own views: no frame changes and
+/// nothing renders on a frame. A tab's Peeks are hosted this way.
+///
+/// The window's environment is handed to the content on each update, as the hosting view doesn't
+/// inherit it; preferences don't leave it, so anything measured for the window is measured outside.
+public struct BrowserLayerHosted<Content: View>: NSViewRepresentable {
+	/// The tab the content belongs to: a space transition moves it with that tab's page.
+	private let tabID: BrowserCore.Tab.ID?
+
+	/// Where the content draws a card, in its own space from the top-left, which darkens with
+	/// its page area while it moves.
+	private let card: CGRect
+
+	/// Whether the content draws anything now: until it does, it takes no click and doesn't move.
+	private let isActive: Bool
+	private let content: Content
+
+	public init(
+		tabID: BrowserCore.Tab.ID?,
+		card: CGRect,
+		isActive: Bool,
+		@ViewBuilder content: () -> Content
+	) {
+		self.tabID = tabID
+		self.card = card
+		self.isActive = isActive
+		self.content = content()
+	}
+
+	public func makeNSView(context: Context) -> BrowserLayerHostView {
+		let view = BrowserLayerHostView()
+		update(view, context: context)
+		return view
+	}
+
+	public func updateNSView(
+		_ view: BrowserLayerHostView,
+		context: Context
+	) {
+		update(view, context: context)
+	}
+
+	private func update(
+		_ view: BrowserLayerHostView,
+		context: Context
+	) {
+		view.tabID = tabID
+		view.card = card
+		view.isActive = isActive
+		let environment = context.environment
+		view.host.rootView = AnyView(content.transformEnvironment(\.self) { $0 = environment })
+	}
+}
+
+/// The view `BrowserLayerHosted` draws its content in. `views(under:)` lists those in a window
+/// for a space transition.
+public final class BrowserLayerHostView: NSView {
+	fileprivate let host: NSHostingView<AnyView>
+
+	/// The tab the content belongs to.
+	public fileprivate(set) var tabID: BrowserCore.Tab.ID?
+
+	/// Where the content draws its card, from the top-left of this view.
+	public fileprivate(set) var card: CGRect = .zero
+
+	/// Whether the content draws anything now.
+	public fileprivate(set) var isActive: Bool = false
+
+	public init() {
+		self.host = .init(rootView: AnyView(EmptyView()))
+		super.init(frame: .zero)
+		wantsLayer = true
+		host.sizingOptions = []
+		host.safeAreaRegions = []
+		host.frame = bounds
+		host.autoresizingMask = [.width, .height]
+		addSubview(host)
+	}
+
+	@available(*, unavailable)
+	public required init?(coder: NSCoder) {
+		fatalError("init(coder:) is unavailable")
+	}
+
+	public override var isFlipped: Bool { true }
+
+	/// Only the card takes a click, while there is one: elsewhere, the click goes to what's under
+	/// it, the page, or the window's click-outside area over it.
+	public override func hitTest(_ point: NSPoint) -> NSView? {
+		guard isActive, let superview else { return nil }
+		let local = convert(point, from: superview)
+		guard card.contains(local) else { return nil }
+		let hit = super.hitTest(point)
+		return hit === self ? nil : hit
+	}
+
+	/// Every visible layer-hosted view under `root` that draws something for a tab, back to front.
+	public static func views(under root: NSView) -> [BrowserLayerHostView] {
+		var found: [BrowserLayerHostView] = []
+		func visit(_ view: NSView) {
+			if let hosted = view as? BrowserLayerHostView {
+				if hosted.isActive, hosted.tabID != nil, !hosted.isHiddenOrHasHiddenAncestor, hosted.window != nil {
+					found.append(hosted)
+				}
+				return
+			}
+			for child in view.subviews { visit(child) }
+		}
+		visit(root)
+		return found
+	}
 }
