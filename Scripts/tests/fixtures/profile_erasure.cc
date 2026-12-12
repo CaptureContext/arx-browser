@@ -102,7 +102,9 @@ void Clean(bool same_cache, bool legacy) {
   assert(journal->RegisterProfile(legacy ? kLegacy : kProfile,
                                   legacy ? Storage::kLegacyDefault : Storage::kOrdinary) == Status::kRetired);
   fixture.VerifySurvivor(legacy);
+  assert(journal->CanFinishCleanRun());
   assert(journal->FinishCleanRun() == Status::kOK);
+  assert(!journal->CanFinishCleanRun());
   journal.reset();
   auto next = fixture.Open();
   assert(next->IsRetired(legacy ? kLegacy : kProfile));
@@ -691,6 +693,7 @@ void UnprovenInitialBoundary() {
     assert(journal->RequirePriorCleanBoundary() == Status::kInvalid);
     assert(journal->CanUseLedger());
     assert(journal->RegisterProfile(kSurvivor, Storage::kOrdinary) == Status::kOK);
+    assert(!journal->CanFinishCleanRun());
     assert(journal->FinishCleanRun() == Status::kPending);
     journal.reset();
     _exit(0);
@@ -700,6 +703,8 @@ void UnprovenInitialBoundary() {
   auto journal = fixture.Restart();
   assert(!journal->GetSnapshot().may_erase && journal->Execute() == Status::kPending);
   assert(journal->RegisterProfile(kSurvivor, Storage::kOrdinary) == Status::kOK);
+  // The denial carries over: a later orderly run has nothing to wait for either (DEV-1543).
+  assert(!journal->CanFinishCleanRun());
   assert(journal->FinishCleanRun() == Status::kPending);
   fixture.VerifySurvivor();
 }
@@ -975,6 +980,8 @@ void Children() {
   auto journal = fixture.Restart();
   assert(journal->TrackChild(CurrentProcessIdentity()) == Status::kOK);
   assert(journal->FinishCleanRun() == Status::kPending);
+  // Pending on a live helper, unlike a denied boundary, can still turn into a receipt.
+  assert(journal->CanFinishCleanRun());
   fixture.VerifySurvivor();
 }
 int main(int argc, char** argv) {

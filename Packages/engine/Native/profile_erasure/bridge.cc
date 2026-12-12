@@ -156,7 +156,10 @@ void AfterNativeRun(int exit_code) {
       if (state.journal->TrackChild({child.pid, child.seconds, child.microseconds}) != Status::kOK)
         captured = false;
     }
-    if (captured) {
+    // Helpers get up to 2 s to exit, but only while a clean receipt is still
+    // possible: one BeginRun denied stays denied, and waiting for it held every
+    // quit for the whole 2 s (DEV-1543).
+    if (captured && state.journal->CanFinishCleanRun()) {
       const auto end = base::TimeTicks::Now() + base::Seconds(2);
       while (state.journal->FinishCleanRun() == Status::kPending && base::TimeTicks::Now() < end)
         base::PlatformThread::Sleep(base::Milliseconds(20));

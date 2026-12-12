@@ -766,6 +766,9 @@ Status Journal::FinishCleanRun() {
   }
   return status;
 }
+bool Journal::CanFinishCleanRun() const {
+  return impl_->OwnerMatches() && impl_->may_finish_clean;
+}
 Status Journal::RegisterProfile(const std::string& profile_id, Storage storage) {
   FinishStartup();
   if (!impl_->OwnerMatches() || !UUID(profile_id) ||

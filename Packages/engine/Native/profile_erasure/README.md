@@ -24,6 +24,12 @@ an independent recovery mechanism proves absence of the old writers.
 `FinishStartup` seals deletion authority before any profile is loaded; profile
 registration also seals it. No API deletes a loaded Chromium profile.
 
+After ChromeMain returns, the bridge gives recorded helpers up to 2 s to exit
+before it asks for the clean receipt, but only while `CanFinishCleanRun` says a
+receipt is still possible (DEV-1543). A run whose boundary `BeginRun` denied,
+which is every generic startup until a bootstrap proof exists, has nothing to
+wait for and exits at once; the wait used to hold every quit for the whole 2 s.
+
 The filesystem executor uses directory descriptors and no-follow component
 opening, checks root and target inode/device identity, rejects symlinks, hard
 links, non-owned files, writable shared entries and mounted descendants, and

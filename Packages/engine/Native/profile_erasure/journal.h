@@ -111,6 +111,10 @@ class Journal {
   // absence of orphan helpers from an earlier crash. A pristine journal still
   // requires the embedder to prove that the root has no unjournaled writers.
   Status FinishCleanRun();
+  // Whether FinishCleanRun can still succeed in this run (DEV-1543). BeginRun
+  // decides it once: without a proven prior boundary it stays false, and no
+  // child's exit changes that, so a caller has nothing to wait for.
+  bool CanFinishCleanRun() const;
   Status RegisterProfile(const std::string& profile_id, Storage storage);
   Status Queue(const std::string& profile_id, Storage storage,
                const std::string& request_id, uint64_t expected_revision);
