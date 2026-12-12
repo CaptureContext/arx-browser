@@ -105,6 +105,7 @@ public struct ViewerView: View {
 	}
 
 	public var body: some View {
+		let _ = RenderTrace.body("ViewerView")
 		paneStack(size: splitSize)
 
 			// Takes the size offered, as the page shrinks too, whatever the panes' extents were.
@@ -172,6 +173,7 @@ public struct ViewerView: View {
 	/// the tab content it shows, which is the tab's page with its headers and, over them, the tab's
 	/// Peeks. A tab switch puts another tab's content here, Peeks and all.
 	private func paneView(_ pane: StoreOf<ViewerPaneFeature>) -> some View {
+		let _ = RenderTrace.body("ViewerPane")
 		let headers = BrowserPeekPaneHeaders(showsDeveloperHeaders: showsDeveloperHeader, isSplit: store.isSplit)
 		let showsHeader = headers.showsDeveloperHeader(over: pane.item.navigation.url)
 		let tabID = pane.item.tab?.id

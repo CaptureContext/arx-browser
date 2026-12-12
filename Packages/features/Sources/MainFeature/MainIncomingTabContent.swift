@@ -21,11 +21,10 @@ internal struct MainIncomingTabContent: View {
 
 	internal var body: some View {
 		GeometryReader { geometry in
-			let origin: CGPoint = geometry.frame(in: .global).origin
 			ZStack(alignment: .topLeading) {
 				if let tabPeekSlot, let pageAreaMotion, let arrival = pageAreaMotion.arrival {
 					ForEach(Self.panes(of: arrival, card: pageAreaMotion.cardFrame), id: \.tabID) { pane in
-						let frame = pane.frame.offsetBy(dx: -origin.x, dy: -origin.y)
+						let frame = Self.local(pane.frame, card: pageAreaMotion.cardFrame)
 						tabPeekSlot(.init(
 							paneID: pane.tabID,
 							tabID: .init(rawValue: pane.tabID),
@@ -41,6 +40,18 @@ internal struct MainIncomingTabContent: View {
 		}
 		.allowsHitTesting(false)
 		.accessibilityHidden(true)
+	}
+
+	/// A pane's frame here, over the viewer, which is the page card: from the card's own top-left,
+	/// both measured from the window content's top-left, rather than from SwiftUI's global origin,
+	/// which put the Peek coming in some 15 points above where its pane then put it (12 Dec 2026,
+	/// Max's recording rec-1933, f48 against f53).
+	internal static func local(
+		_ frame: CGRect,
+		card: CGRect?
+	) -> CGRect {
+		guard let card else { return frame }
+		return frame.offsetBy(dx: -card.minX, dy: -card.minY)
 	}
 
 	/// Each pane coming in, from the window content's top-left: a Split View's, or the page card

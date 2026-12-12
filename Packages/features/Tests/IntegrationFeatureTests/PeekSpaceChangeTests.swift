@@ -466,17 +466,22 @@ internal struct PeekSpaceChangeTests {
 			return fixture.viewStore.withState { $0.peeks.first?.isHidden == true } && hosts.value[page] == nil
 		}
 
-		// The transition sets out for the space: its panes and the Peek over one come in.
+		// The transition sets out for the space: its panes and the Peek over one come in, laid out
+		// over the page card as the transition lays the split out, from the window's top-left.
+		let card = CGRect(x: 0, y: 0, width: content.bounds.width, height: content.bounds.height)
+		let cardOffset = CGPoint(x: 30, y: 52)
+		let panes = MainSpaceTransitionCardContent.SplitCards(orientation: .horizontal, fractions: [0.5, 0.5]).frames(in: card.size)
 		motion.isMoving = true
-		motion.cardFrame = CGRect(x: 8, y: 8, width: 884, height: 584)
+		motion.cardFrame = card.offsetBy(dx: cardOffset.x, dy: cardOffset.y)
 		motion.arrival = .init(spaceID: space.rawValue, tabID: behind.rawValue, panes: [
-			.init(tabID: behind.rawValue, frame: CGRect(x: 8, y: 8, width: 438, height: 584)),
-			.init(tabID: other.rawValue, frame: CGRect(x: 454, y: 8, width: 438, height: 584)),
+			.init(tabID: behind.rawValue, frame: panes[0].offsetBy(dx: cardOffset.x, dy: cardOffset.y)),
+			.init(tabID: other.rawValue, frame: panes[1].offsetBy(dx: cardOffset.x, dy: cardOffset.y)),
 		])
 		try await pollUntil("the Peek's page coming in with its space", within: .seconds(5)) {
 			content.layoutSubtreeIfNeeded()
 			return hosts.value[page]?.window === window
 		}
+		let arriving = try #require(hosts.value[page].map { $0.convert($0.bounds, to: nil) })
 
 		// The window shows the space, then the transition ends.
 		fixture.viewStore.send(.main(.sidebar(.ui(.spaceSelected(space)))))
@@ -501,7 +506,49 @@ internal struct PeekSpaceChangeTests {
 		#expect(view.window === window)
 		#expect(view.superview === hosts.value[page])
 		#expect(engine.leftWindow[page, default: 0] == 1, "\(engine.leftWindow)")
+
+		// Where it came in is where its pane puts it: nothing jumps at the hand-off.
+		let shown = try #require(hosts.value[page].map { $0.convert($0.bounds, to: nil) })
+		#expect(abs(arriving.minX - shown.minX) < 1 && abs(arriving.minY - shown.minY) < 1, "\(arriving) then \(shown)")
+		#expect(abs(arriving.width - shown.width) < 1 && abs(arriving.height - shown.height) < 1, "\(arriving) then \(shown)")
 	}
+
+	#if DEBUG
+	/// 12 Dec 2026, Max: "there should be no re-layout ... we are working with final layout
+	/// states with just transforms", and no child re-rendered. The page area setting out between
+	/// spaces and coming to rest renders no pane, page or Peek body: only the leaf modifiers that
+	/// hide the card's own parts and free its clip.
+	@Test
+	internal func thePageAreaMovingRendersNoPaneOrPeek() async throws {
+		let fixture = try await Self.openPeek(inSplit: true)
+		let motionBox: LockIsolated<BrowserPageAreaMotion?> = .init(nil)
+		let (window, content, hosts) = Self.host(fixture, arriving: true, motion: motionBox)
+		defer {
+			window.contentView = nil
+			window.close()
+		}
+		let page = fixture.peek.tab.id
+		try await pollUntil("the Peek's page in the window", within: .seconds(5)) {
+			content.layoutSubtreeIfNeeded()
+			return hosts.value[page]?.window === window
+		}
+		let motion = try #require(motionBox.value)
+		for _ in 0..<5 {
+			content.layoutSubtreeIfNeeded()
+			try await Task.sleep(for: .milliseconds(20))
+		}
+
+		let moving = RenderTrace.recording {
+			motion.isMoving = true
+			content.layoutSubtreeIfNeeded()
+			motion.isMoving = false
+			content.layoutSubtreeIfNeeded()
+		}
+		for name in ["ViewerView", "ViewerPane", "ViewerItemView", "PeekTabContent", "PeekCard", "PeekView"] {
+			#expect(moving[name] == nil, "\(name): \(moving)")
+		}
+	}
+	#endif
 
 	/// DEV-1536 (a), Max, 12 Dec 2026: a click in the other pane of a Split View reaches it and
 	/// leaves the Peek open; only the page behind the Peek stops taking input.
