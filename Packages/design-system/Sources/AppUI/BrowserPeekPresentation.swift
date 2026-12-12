@@ -296,6 +296,34 @@ extension AnyTransition {
 }
 
 extension View {
+	/// A Peek's card under another Peek opened over it (DEV-1534): it recedes as the page behind
+	/// the first Peek does, scaled back by `backgroundScale(in:)`, blurred `backgroundBlurRadius`
+	/// and dimmed, and comes back as the Peek over it closes. Its engine page blurs its own layer
+	/// (`browserSurfaceBlurRadius`), which this blur doesn't reach.
+	public func browserPeekCovered(
+		_ isCovered: Bool,
+		reduceMotion: Bool
+	) -> some View {
+		modifier(BrowserPeekCovered(isCovered: isCovered, reduceMotion: reduceMotion))
+	}
+}
+
+private struct BrowserPeekCovered: ViewModifier {
+	let isCovered: Bool
+	let reduceMotion: Bool
+
+	func body(content: Content) -> some View {
+		content
+			.blur(radius: isCovered ? BrowserMetrics.Peek.backgroundBlurRadius : 0)
+			.visualEffect { [isCovered, reduceMotion] effect, geometry in
+				effect.scaleEffect(isCovered && !reduceMotion ? BrowserMetrics.Peek.backgroundScale(in: geometry.size) : 1)
+			}
+			.opacity(isCovered ? BrowserMetrics.Peek.backgroundOpacity : 1)
+			.animation(reduceMotion ? BrowserPeekMotion.fade : BrowserPeekMotion.open, value: isCovered)
+	}
+}
+
+extension View {
 	/// A Peek's card closing where it is (DEV-1509): it shrinks back into `anchor`, the clicked
 	/// link, as it grew out of it, fading and blurring a little (`dismissalBlurRadius`), while its
 	/// page is still in it. The Peek's tab is freed only once it has gone

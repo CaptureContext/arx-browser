@@ -263,7 +263,7 @@ internal struct LinkStatusTests {
 	}
 
 	@Test
-	internal func peekKeepsChromiumsChoiceAndOpensNoPeekInsideItself() throws {
+	internal func aLinkInAPeekOpensAPeekOverIt() throws {
 		var current = state()
 		let page = BrowserCore.Tab(
 			id: .init(rawValue: UUID(80)),
@@ -290,11 +290,12 @@ internal struct LinkStatusTests {
 			"⌘": .backgroundTab,
 			// A tab in front from Peek opens in a window of its own.
 			"⇧⌘": .newWindow,
-			"⇧": .newWindow,
+			// A Peek over this one (DEV-1534): Peeks nest without a limit.
+			"⇧": .peek,
 			"⌥": .download,
 			"⌥⌘": .littleArx,
 			"⇧⌥⌘": .newWindow,
-			"⇧⌥": .newWindow,
+			"⇧⌥": .peek,
 			"⌃": .follow,
 		])
 	}

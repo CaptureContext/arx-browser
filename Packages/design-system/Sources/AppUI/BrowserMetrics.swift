@@ -788,6 +788,12 @@ public enum BrowserMetrics {
 			)
 		}
 
+		/// A card's page: its frame without the buttons beside it.
+		public static func page(inCard card: CGRect) -> CGRect {
+			let controls: CGFloat = Control.size + controlsSpacing
+			return CGRect(x: card.minX, y: card.minY, width: max(0, card.width - controls), height: card.height)
+		}
+
 		/// The Arx buttons beside the card (DEV-1224).
 		public enum Control {
 			public static let size: CGFloat = 36
