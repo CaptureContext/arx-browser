@@ -411,6 +411,68 @@ internal struct PeekSpaceChangeTests {
 		}
 	}
 
+	/// DEV-1534 (Max, 12 Dec 2026): Peeks nest without a limit, and only the top Peek and the page
+	/// right behind it are live. Three levels over each pane of a split leave two pages per pane in
+	/// the window, the top two levels: the first level and the pane's own page have left it. Closing
+	/// the top brings the level under the new page behind back as soon as it starts to close.
+	@Test
+	internal func aStackKeepsTwoLivePagesPerPane() async throws {
+		let fixture = try await Self.openPeek(inSplit: true)
+		let (window, content, hosts) = Self.host(fixture)
+		defer {
+			window.contentView = nil
+			window.close()
+		}
+		let windowID = fixture.store.state.main.id
+		let rightPane = UUID(62)
+		fixture.viewStore.send(.peekPresentation(.ui(.peekURL(
+			URL(string: "https://right.example/1")!,
+			sourceWindowID: windowID,
+			sourcePaneID: rightPane
+		))))
+		func top(over tabID: BrowserCore.Tab.ID) throws -> PeekFeature.State {
+			try #require(fixture.viewStore.withState { state in
+				state.peeks.filter { $0.source.tabID == tabID && !$0.isDismissed }.max { $0.depth < $1.depth }
+			})
+		}
+		let panes = [fixture.organization.tabs[0].id, fixture.organization.tabs[1].id]
+		for level in 2 ... 3 {
+			for tabID in panes {
+				let below = try top(over: tabID)
+				fixture.viewStore.send(.peekPresentation(.ui(.peekURLOverPeek(
+					URL(string: "https://level.example/\(tabID.rawValue)/\(level)")!,
+					peekID: below.id,
+					origin: nil
+				))))
+				expectNoDifference(try top(over: tabID).depth, level)
+			}
+		}
+		let levels = fixture.viewStore.withState { state in
+			Dictionary(grouping: state.peeks, by: { $0.source.tabID! }).mapValues { $0.sorted { $0.depth < $1.depth }.map(\.tab.id) }
+		}
+		func live() -> Set<BrowserCore.Tab.ID> {
+			content.layoutSubtreeIfNeeded()
+			return Set(hosts.value.filter { $0.value.window === window }.keys)
+		}
+		let expected: Set<BrowserCore.Tab.ID> = Set(panes.flatMap { levels[$0]!.suffix(2) })
+		try await pollUntil("the top two levels over each pane live, nothing else", within: .seconds(5)) {
+			live() == expected
+		}
+		expectNoDifference(live().count, 4)
+
+		// Both levels under each top are covered; only the tops aren't.
+		let covered = fixture.viewStore.withState { state in state.peeks.filter(\.isCovered).map(\.tab.id) }
+		expectNoDifference(Set(covered), Set(panes.flatMap { levels[$0]!.prefix(2) }))
+
+		// The left pane's top closes: its first level is its page behind again, drawn at once.
+		fixture.viewStore.send(.main(.viewer(.ui(.focus(UUID(61))))))
+		fixture.viewStore.send(.peekPresentation(.ui(.dismissPeek(windowID: windowID))))
+		try await pollUntil("the left pane's first level live again", within: .seconds(5)) {
+			live().contains(levels[panes[0]]![0])
+		}
+		#expect(!live().contains(panes[0]))
+	}
+
 	/// DEV-1529 (Max, 12 Dec 2026): coming back to a Split View with a Peek open over one of its
 	/// panes, the Peek's page is back in its card, as the page behind it is in its pane.
 	@Test

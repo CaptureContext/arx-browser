@@ -37,10 +37,14 @@ public struct PeekView: View {
 		let _ = RenderTrace.body("PeekView")
 		HStack(alignment: .top, spacing: BrowserMetrics.Peek.controlsSpacing) {
 			page
+			// Covered by a Peek over it (DEV-1534), the card is the page behind: no buttons.
 			controls
+				.opacity(store.isCovered ? 0 : 1)
+				.allowsHitTesting(!store.isCovered)
+				.accessibilityHidden(store.isCovered)
 		}
 		.onChange(of: store.locationFocusRequest) { isEditingLocation = true }
-		.disabled(store.phase != .idle)
+		.disabled(store.phase != .idle || store.isCovered)
 		.accessibilityElement(children: .contain)
 		.accessibilityLabel(String.localized(.appUI.peek.title))
 	}

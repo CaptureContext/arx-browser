@@ -100,6 +100,16 @@ internal struct PeekHostPresentation: ViewModifier {
 			// A Peek handing its page to its tab lets the pane take it.
 			.transformEnvironment(\.suppressedBrowserTabs) { tabs in
 				for peek in shown where !peek.isTemporary && !peek.isYielding { tabs.insert(peek.tab.id) }
+
+				// Under a stack two levels deep or more, the pane's own page is below the page
+				// behind (DEV-1534): it leaves the window until the levels over it close, so a pane
+				// keeps at most two live pages. It's back as the second level starts to close.
+				for tabID in Set(shown.compactMap(\.source.tabID)) {
+					let stack = shown.filter { $0.source.tabID == tabID }
+					if stack.contains(where: { $0.depth > 1 && !$0.isDismissed && $0.phase != .releasing }) {
+						tabs.insert(tabID)
+					}
+				}
 			}
 			// Little Arx is all Peek while one is open. A window keeps its panes: only the page
 			// behind the Peek stops taking input (`ViewerView`), and a click in another pane of a
@@ -332,6 +342,15 @@ internal struct PeekTabContent: View {
 		return !peek.isHidden
 	}
 
+	/// The lowest level of a tab's stack that's drawn (DEV-1534): the one right under the top,
+	/// which is its page behind. A level closing doesn't count as the top, so the one under it is
+	/// drawn again as soon as it starts to go. 1 with one level or none.
+	internal static func lowestLiveDepth(of stack: some Collection<PeekFeature.State>) -> Int {
+		let open = stack.filter { !$0.isDismissed && $0.phase != .releasing }
+		let top: Int = open.map(\.depth).max() ?? stack.map(\.depth).max() ?? 1
+		return max(1, top - 1)
+	}
+
 	/// Whether `peek` is the one in front in this tab content, the one a click outside closes.
 	internal static func isFront(
 		_ peek: PeekFeature.State,
@@ -400,9 +419,19 @@ private struct PeekStack: View {
 
 	var body: some View {
 		let card: CGRect = BrowserMetrics.Peek.frame(inPane: pane)
+		let lowestLive: Int = PeekTabContent.lowestLiveDepth(
+			of: store.peeks.filter { PeekTabContent.shows($0, in: placement, windowID: windowID, arrival: arrival) }
+		)
 		ZStack(alignment: .topLeading) {
 			ForEach(store.scope(state: \.peeks, action: \.peeks)) { child in
-				if PeekTabContent.shows(child.state, in: placement, windowID: windowID, arrival: arrival) {
+				// Only the top level and the one right under it are drawn (DEV-1534, Max, 12 Dec
+				// 2026): a level further down has no page in the window until the levels over it
+				// close, so a pane keeps at most two live pages.
+				if
+					PeekTabContent.shows(child.state, in: placement, windowID: windowID, arrival: arrival),
+					child.depth >= lowestLive || child.isDismissed
+				{
+					let expanded: CGRect = expandedFrame(for: child.state)
 					let anchor = PeekCardAnchor.unit(
 						for: child.state,
 						transition: store.peekTransitions[child.id],
@@ -414,8 +443,12 @@ private struct PeekStack: View {
 						store: child,
 						surface: surface,
 						motion: pinch,
-						card: card,
-						expanded: expandedFrame(for: child.state),
+
+						// Covered by a Peek over it, it's that Peek's page behind (DEV-1534): it
+						// fills the tab's page, laid out once at that size, and moves there by
+						// transform (`PeekLevelMorph`), as the pinch's expanded page window.
+						card: child.isCovered ? expanded : card,
+						expanded: expanded,
 
 						// The find bar's Previous and Next name the keys bound to them (DEV-1297).
 						shortcuts: store.settings.keyboardShortcuts,
@@ -423,6 +456,12 @@ private struct PeekStack: View {
 						// Parked and coming in with its space: drawn, but not in front yet.
 						isArriving: placement.isArriving
 					)
+					.modifier(PeekLevelMorph(isCovered: child.isCovered, card: card, expanded: expanded, reduceMotion: reduceMotion))
+
+					// Recedes as the page behind a Peek does: scaled back, blurred and dimmed. Its
+					// engine page blurs its own layer (`PeekView`).
+					.browserPeekCovered(child.isCovered, reduceMotion: reduceMotion)
+					.allowsHitTesting(!child.isCovered)
 
 					// A local page in the card has the developer header the pane would draw
 					// (DEV-1535).
@@ -712,3 +751,63 @@ extension PeekFeature.State {
 		return arrival.spaceID == source.spaceID.rawValue && arrival.shows(tabID.rawValue)
 	}
 }
+
+/// A Peek level growing to the tab's page as another Peek opens over it, and back as that one
+/// closes (DEV-1534). Its card is laid out once at its new frame and drawn where it was, then
+/// moves there by transform only: its page isn't laid out again on every frame.
+private struct PeekLevelMorph: ViewModifier {
+	let isCovered: Bool
+	let card: CGRect
+	let expanded: CGRect
+	let reduceMotion: Bool
+
+	@SwiftUI.State
+	private var from: CGRect?
+
+	@SwiftUI.State
+	private var progress: CGFloat = 1
+
+	func body(content: Content) -> some View {
+		let to: CGRect = isCovered ? expanded : card
+		content
+			.modifier(PeekLevelMorphEffect(from: from ?? to, to: to, progress: progress))
+			.onChange(of: isCovered) { _, isCovered in
+				guard !reduceMotion else { return }
+				from = isCovered ? card : expanded
+				progress = 0
+				Task { @MainActor in
+					withAnimation(BrowserPeekMotion.open) { progress = 1 }
+				}
+			}
+	}
+}
+
+/// Draws a view laid out at `to` where `from` and `to` meet at `progress`.
+private struct PeekLevelMorphEffect: GeometryEffect {
+	let from: CGRect
+	let to: CGRect
+	var progress: CGFloat
+
+	var animatableData: CGFloat {
+		get { progress }
+		set { progress = newValue }
+	}
+
+	func effectValue(size: CGSize) -> ProjectionTransform {
+		guard progress < 1, to.width > 0, to.height > 0 else { return .init() }
+		let shown = CGRect(
+			x: from.minX + (to.minX - from.minX) * progress,
+			y: from.minY + (to.minY - from.minY) * progress,
+			width: from.width + (to.width - from.width) * progress,
+			height: from.height + (to.height - from.height) * progress
+		)
+		let sx: CGFloat = shown.width / to.width
+		let sy: CGFloat = shown.height / to.height
+		return .init(CGAffineTransform(
+			a: sx, b: 0, c: 0, d: sy,
+			tx: shown.minX - sx * to.minX,
+			ty: shown.minY - sy * to.minY
+		))
+	}
+}
+
