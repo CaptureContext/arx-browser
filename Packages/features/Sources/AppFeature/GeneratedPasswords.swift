@@ -224,8 +224,8 @@ internal final class GeneratedPasswordReveal {
 		let size: NSSize = panel.contentView?.fittingSize ?? NSSize(width: 320, height: 56)
 		let frame: NSRect = window.convertToScreen(view.convert(view.bounds, to: nil))
 		let origin: NSPoint = .init(
-			x: frame.maxX - size.width - Self.inset,
-			y: frame.maxY - size.height - Self.inset
+			x: frame.maxX - size.width - Self.inset + GeneratedPasswordView.shadowRoom,
+			y: frame.maxY - size.height - Self.inset + GeneratedPasswordView.shadowRoom
 		)
 		panel.setFrame(NSRect(origin: origin, size: size), display: true)
 	}
@@ -293,7 +293,8 @@ internal final class GeneratedPasswordPanel: NSPanel {
 		)
 		isReleasedWhenClosed = false
 		hidesOnDeactivate = true
-		hasShadow = true
+		// The toast draws its own shadow.
+		hasShadow = false
 		isOpaque = false
 		backgroundColor = .clear
 		sharingType = .none
@@ -369,48 +370,38 @@ internal final class GeneratedPasswordModel {
 	}
 }
 
-/// The key, "Strong Password" over the password (bullets until Show), then Show, Copy and Close.
+/// The key, "Strong Password" over the password (bullets until Show), then Show, Copy and Close:
+/// AppUI's glass toast, so it matches the other toasts over the page, with its three actions as
+/// one evenly spaced row of small raised buttons.
 internal struct GeneratedPasswordView: View {
 	internal let model: GeneratedPasswordModel
 
 	internal var body: some View {
-		HStack(spacing: 10) {
-			Image(systemName: "key.fill")
-				.foregroundStyle(.secondary)
-				.accessibilityHidden(true)
-			VStack(alignment: .leading, spacing: 2) {
-				Text(localized: .appUI.autofill.generatedPassword)
-					.font(.caption)
-					.foregroundStyle(.secondary)
-				Text(verbatim: model.shown)
-					.font(.system(.body, design: .monospaced))
-					.lineLimit(1)
-					.truncationMode(.middle)
-					.accessibilityLabel(Text(localized: .appUI.autofill.generatedPassword))
-					.accessibilityValue(model.isRevealed ? Text(verbatim: model.shown) : Text(localized: .appUI.autofill.generatedPasswordHidden))
-			}
-			.frame(minWidth: 180, alignment: .leading)
-			HStack(spacing: 2) {
-				button(
-					model.isRevealed ? "eye.slash" : "eye",
-					help: model.isRevealed ? .appUI.autofill.generatedPasswordHide : .appUI.savedPasswords.show,
-					action: model.toggle
-				)
-				button(
-					model.copied ? "checkmark" : "doc.on.doc",
-					help: model.copied ? .appUI.savedPasswords.copied : .appUI.savedPasswords.copy,
-					action: model.copy
-				)
-			}
-			// Close stands alone, last (DESIGN.md › Headers).
+		ArxToast(
+			String.localized(.appUI.autofill.generatedPassword),
+			detail: model.shown,
+			systemImage: "key.fill"
+		) {
+			button(
+				model.isRevealed ? "eye.slash" : "eye",
+				help: model.isRevealed ? .appUI.autofill.generatedPasswordHide : .appUI.savedPasswords.show,
+				action: model.toggle
+			)
+			button(
+				model.copied ? "checkmark" : "doc.on.doc",
+				help: model.copied ? .appUI.savedPasswords.copied : .appUI.savedPasswords.copy,
+				action: model.copy
+			)
 			button("xmark", help: .appUI.common.close, action: model.close)
 		}
-		.padding(.horizontal, 12)
-		.padding(.vertical, 8)
-		.background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-		.overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.separator, lineWidth: 0.5))
+		.accessibilityValue(model.isRevealed ? Text(verbatim: model.shown) : Text(localized: .appUI.autofill.generatedPasswordHidden))
 		.fixedSize()
+		// Room for the toast's own shadow inside the borderless panel.
+		.padding(GeneratedPasswordView.shadowRoom)
 	}
+
+	/// Around the toast inside the panel, so its shadow isn't cut off.
+	internal static let shadowRoom: CGFloat = 12
 
 	private func button(
 		_ symbol: String,
@@ -419,10 +410,8 @@ internal struct GeneratedPasswordView: View {
 	) -> some View {
 		Button(action: action) {
 			Image(systemName: symbol)
-				.frame(width: 22, height: 22)
-				.contentShape(Rectangle())
 		}
-		.buttonStyle(.borderless)
+		.buttonStyle(.arxRaised(size: .small))
 		.help(Text(localized: help))
 		.accessibilityLabel(Text(localized: help))
 	}
