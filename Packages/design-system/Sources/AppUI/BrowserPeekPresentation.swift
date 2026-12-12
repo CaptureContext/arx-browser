@@ -212,10 +212,13 @@ private struct BrowserPeekRecedeAmount: ViewModifier {
 			.blur(radius: BrowserMetrics.Peek.backgroundBlurRadius * underlay.blurFraction)
 
 			// The card's hairline stays sharp over its blurred page, so the page behind still
-			// reads as a card (12 Dec 2026: the blur took it away).
+			// reads as a card (12 Dec 2026: the blur took it away). It stays with the card's place
+			// while the page area moves, as the card's own hairline does (12 Dec 2026, Max: the
+			// stroke was "baked into the window" after leaving a split).
 			.overlay {
 				if underlay.recede > 0 {
 					RecedingPageHairline(opacity: Double(underlay.recede))
+						.hiddenWhilePageAreaMoves()
 				}
 			}
 
