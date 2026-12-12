@@ -167,6 +167,9 @@ internal actor PasswordsHelperSession {
 		if let known = knownCapabilities { return known }
 		do {
 			let reply: HelperResponse = try await send(HelperMessages.getCapabilities(), act: nil, timeout: timing.quick)
+			if reply.capabilities == nil, reply.payload?["capabilities"] == nil {
+				diagnose("helper: Hello reply carries no capabilities, payload keys \(Self.keys(of: reply.payload)); counted as off")
+			}
 			let parsed: HelperCapabilities = Self.capabilities(in: reply)
 			let capabilities: PasswordsHelperCapabilities = .init(
 				oneTimeCodes: parsed.canFillOneTimeCodes ?? false,
@@ -239,11 +242,14 @@ internal actor PasswordsHelperSession {
 		site: String,
 		rules: PasswordsHelperPasswordRules
 	) async -> StrongPasswordAnswer {
+		// A Hello that fails doesn't keep the helper from being asked: 20 still has the short deadline,
+		// and only its own failure falls back (DEV-1532). A Hello that says no is believed.
 		let capable: Bool
 		do {
 			capable = try await capabilities().strongPasswords
 		} catch {
-			return .none(.failed(error))
+			diagnose("strong password: capabilities failed (\(error)), asking the helper anyway")
+			capable = true
 		}
 		guard capable else {
 			helperMakesPasswords = false
@@ -542,6 +548,9 @@ internal actor PasswordsHelperSession {
 			let reply: HelperResponse = try await transport.send(request, timeout)
 			diagnose("helper: \(name), ACT \(Self.name(act)), answered as cmd \(reply.cmd.map(String.init) ?? "none") in \(Self.milliseconds(since: started)) ms")
 			return reply
+		} catch let unreadable as PasswordsHelperUnreadableReply {
+			diagnose("helper: \(name), ACT \(Self.name(act)), no answer (\(Self.failure(for: unreadable))) after \(Self.milliseconds(since: started)) ms, the reply: \(unreadable.shape)")
+			throw unreadable
 		} catch {
 			diagnose("helper: \(name), ACT \(Self.name(act)), no answer (\(Self.failure(for: error))) after \(Self.milliseconds(since: started)) ms")
 			throw error

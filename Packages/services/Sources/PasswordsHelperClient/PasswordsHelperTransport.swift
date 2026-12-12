@@ -30,6 +30,40 @@ extension PasswordsHelperTransport {
 	}
 }
 
+/// A frame that doesn't read as a helper reply (DEV-1532). It carries the frame's shape for the log:
+/// its `cmd`, `STATUS` and key names, never a value.
+internal struct PasswordsHelperUnreadableReply: Error, Sendable, Equatable {
+	internal let shape: String
+}
+
+extension PasswordsHelperTransport {
+	/// Reads a reply frame as the helper sent it, or throws ``PasswordsHelperUnreadableReply``.
+	internal static func reply(from frame: Data) throws -> HelperResponse {
+		do {
+			return try JSONDecoder().decode(HelperResponse.self, from: frame)
+		} catch {
+			throw PasswordsHelperUnreadableReply(shape: shape(of: frame))
+		}
+	}
+
+	/// A frame's `cmd`, its `STATUS` (at the top or in `payload`), its key names and those of each
+	/// object in it, one level down: `cmd 14, STATUS none, keys [capabilities, cmd], capabilities [...]`.
+	/// Never a value: no URL, account, password or code.
+	internal static func shape(of frame: Data) -> String {
+		guard let decoded = try? JSONDecoder().decode(JSONValue.self, from: frame) else { return "not JSON" }
+		guard let object = decoded.objectValue else { return "not an object" }
+
+		let command: String = object["cmd"]?.int64Value.map(String.init) ?? (object["cmd"] == nil ? "none" : "not a number")
+		let status: String = (object["STATUS"] ?? object["payload"]?["STATUS"])?.int64Value.map(String.init) ?? "none"
+		var parts: [String] = ["cmd \(command)", "STATUS \(status)", "keys \(PasswordsHelperSession.keys(of: decoded))"]
+		for key in object.keys.sorted() {
+			guard let nested = object[key]?.objectValue else { continue }
+			parts.append("\(key) [" + nested.keys.sorted().joined(separator: ", ") + "]")
+		}
+		return parts.joined(separator: ", ")
+	}
+}
+
 /// Owns the helper process. Requests run one at a time on their own queue: the helper's pipe
 /// answers in order, and a reply may take as long as a Touch ID prompt.
 private final class PasswordsHelperHost: @unchecked Sendable {
@@ -93,7 +127,7 @@ private final class PasswordsHelperHost: @unchecked Sendable {
 			}
 			throw PasswordsError.helperExited
 		}
-		return try JSONDecoder().decode(HelperResponse.self, from: reply)
+		return try PasswordsHelperTransport.reply(from: reply)
 	}
 
 	/// Where macOS keeps the helper when no native messaging manifest names it (macOS 27.3).

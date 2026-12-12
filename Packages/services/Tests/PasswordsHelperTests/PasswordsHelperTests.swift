@@ -217,7 +217,8 @@ internal struct PasswordsHelperTests {
 			post: fake.post,
 			stop: fake.stop
 		)
-		let client: PasswordsHelperClient = .init(session: PasswordsHelperSession(transport: transport))
+		// Its diagnostics stay out of the unified log, where a fake's lines read as the real helper's.
+		let client: PasswordsHelperClient = .init(session: PasswordsHelperSession(transport: transport, diagnose: { _ in }))
 
 		try await client.beginPairing()
 		try await client.finishPairing(helper.code)
