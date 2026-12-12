@@ -583,6 +583,80 @@ internal struct PeekSpaceChangeTests {
 		#expect(abs(arriving.width - shown.width) < 1 && abs(arriving.height - shown.height) < 1, "\(arriving) then \(shown)")
 	}
 
+	/// DEV-1534 (Max, 12 Dec 2026): a stack of Peeks travels with its tab. Two levels over a split
+	/// pane go with their space and come back with a transition: both levels' pages come in with
+	/// the space and stay through the hand-off, each leaving the window only once, and the pane's
+	/// own page stays out, under the covered level.
+	@Test
+	internal func aStackComingBackWithATransitionKeepsBothLevels() async throws {
+		let fixture = try await Self.openPeek(inSplit: true)
+		let motionBox: LockIsolated<BrowserPageAreaMotion?> = .init(nil)
+		let engine = EnginePages()
+		let (window, content, hosts) = Self.host(fixture, arriving: true, motion: motionBox, engine: engine)
+		defer {
+			window.contentView = nil
+			window.close()
+		}
+		let first = fixture.peek.tab.id
+		let behind = fixture.organization.tabs[0].id
+		let other = fixture.organization.tabs[1].id
+		let space = fixture.organization.spaces[0].id
+		fixture.viewStore.send(.peekPresentation(.ui(.peekURLOverPeek(
+			URL(string: "https://second.example/")!,
+			peekID: fixture.peek.id,
+			origin: nil
+		))))
+		let second = try #require(fixture.viewStore.withState { $0.peeks.first { $0.depth == 2 }?.tab.id })
+		try await pollUntil("both levels and the other pane in the window, the pane's own page out", within: .seconds(5)) {
+			content.layoutSubtreeIfNeeded()
+			return [first, second, other].allSatisfy { hosts.value[$0]?.window === window } && hosts.value[behind]?.window !== window
+		}
+		let motion = try #require(motionBox.value)
+
+		fixture.viewStore.send(.main(.sidebar(.ui(.spaceSelected(fixture.organization.spaces[1].id)))))
+		try await pollUntil("both parked levels out of the window", within: .seconds(5)) {
+			content.layoutSubtreeIfNeeded()
+			return fixture.viewStore.withState { $0.peeks.allSatisfy(\.isHidden) } && hosts.value[first] == nil && hosts.value[second] == nil
+		}
+
+		let card = CGRect(x: 0, y: 0, width: content.bounds.width, height: content.bounds.height)
+		let cardOffset = CGPoint(x: 30, y: 52)
+		let panes = MainSpaceTransitionCardContent.SplitCards(orientation: .horizontal, fractions: [0.5, 0.5]).frames(in: card.size)
+		motion.isMoving = true
+		motion.cardFrame = card.offsetBy(dx: cardOffset.x, dy: cardOffset.y)
+		motion.arrival = .init(spaceID: space.rawValue, tabID: behind.rawValue, panes: [
+			.init(tabID: behind.rawValue, frame: panes[0].offsetBy(dx: cardOffset.x, dy: cardOffset.y)),
+			.init(tabID: other.rawValue, frame: panes[1].offsetBy(dx: cardOffset.x, dy: cardOffset.y)),
+		])
+		try await pollUntil("both levels coming in with their space", within: .seconds(5)) {
+			content.layoutSubtreeIfNeeded()
+			return [first, second].allSatisfy { hosts.value[$0]?.window === window }
+		}
+
+		fixture.viewStore.send(.main(.sidebar(.ui(.spaceSelected(space)))))
+		try await pollUntil("the stack back in front", within: .seconds(5)) {
+			content.layoutSubtreeIfNeeded()
+			return fixture.viewStore.withState { $0.peeks.allSatisfy { !$0.isHidden } }
+		}
+		motion.arrival = nil
+		motion.cardFrame = nil
+		motion.isMoving = false
+		for _ in 0..<10 {
+			content.layoutSubtreeIfNeeded()
+			try await Task.sleep(for: .milliseconds(20))
+		}
+		for page in [first, second, other] {
+			#expect(hosts.value[page]?.window === window, "\(page)")
+		}
+		#expect(hosts.value[behind]?.window !== window)
+		for page in [first, second] {
+			let view = try #require(engine.pages[page])
+			#expect(view.window === window)
+			#expect(view.superview === hosts.value[page])
+			#expect(engine.leftWindow[page, default: 0] == 1, "\(engine.leftWindow)")
+		}
+	}
+
 	#if DEBUG
 	/// 12 Dec 2026, Max: "there should be no re-layout ... we are working with final layout
 	/// states with just transforms", and no child re-rendered. The page area setting out between
