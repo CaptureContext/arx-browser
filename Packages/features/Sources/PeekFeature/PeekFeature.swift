@@ -58,6 +58,11 @@ public struct PeekFeature {
 		/// Where the link was clicked, in screen coordinates; nil for keyboard, menu, and routing.
 		public let origin: CGPoint?
 
+		/// How far the Peek's first page has come (DEV-1533). Only that first load blurs the card's
+		/// page, while there's nothing of it to show as the card opens; later loads in the same
+		/// Peek keep the page they leave on screen sharp. A Peek of a tab has its page already.
+		public var firstLoad: FirstLoad
+
 		/// A Peek of one of the window's open tabs can move that tab into Little Arx, as dragging
 		/// it out of the window does (5 Dec). The parent sets it.
 		public var canMoveTabToLittleArx: Bool
@@ -93,7 +98,15 @@ public struct PeekFeature {
 			self.isPromotionReady = false
 			self.isYielding = false
 			self.isDismissed = false
+			self.firstLoad = isTemporary ? .pending : .done
 		}
+	}
+
+	/// The Peek's first page: not reported yet, loading, or shown (loaded, committed or failed).
+	public enum FirstLoad: Equatable, Sendable {
+		case pending
+		case loading
+		case done
 	}
 
 	public struct Source: Equatable, Sendable {
@@ -167,6 +180,9 @@ public struct PeekFeature {
 
 			/// The page has left the card for its tab.
 			case pageHandedOver
+
+			/// A button in the developer header over the card's local page (DEV-1535).
+			case developerHeader(DeveloperHeaderAction)
 		}
 
 		@CasePathable
@@ -187,6 +203,9 @@ public struct PeekFeature {
 
 			/// The tab has the page, and the card can go.
 			case handedOver
+
+			/// A button in the developer header over the card's page, for its tab (DEV-1535).
+			case developerHeader(DeveloperHeaderAction)
 		}
 
 		@CasePathable
@@ -200,6 +219,10 @@ public struct PeekFeature {
 
 	public var body: some ReducerOf<Self> {
 		Scope(state: \.viewer, action: \.viewer) { ViewerItemFeature().cached() }
+		Pullback(\.viewer) { state, action in
+			state.advanceFirstLoad(after: action)
+			return .none
+		}
 		Pullback(\.ui.task) { state in .send(.viewer(.show(state.tab))) }
 		Pullback(\.ui.focusLocation) { state in
 			guard state.phase == .idle else { return .none }
@@ -274,6 +297,10 @@ public struct PeekFeature {
 			guard state.isYielding else { return .none }
 			return .send(.delegate(.handedOver))
 		}
+		Pullback(\.ui.developerHeader) { state, action in
+			guard state.phase == .idle else { return .none }
+			return .send(.delegate(.developerHeader(action)))
+		}
 		Pullback(\.event.promotionFailed) { state, message in
 			state.phase = .idle
 			state.error = message
@@ -320,11 +347,37 @@ public struct PeekFeature {
 }
 
 extension PeekFeature.State {
-	/// Whether the Peek's page is still on its way: loading, or a new page the engine hasn't
-	/// reported yet. A page that failed, and a Peek on its way out, aren't.
+	/// Whether the Peek's first page is still on its way: loading, or not reported by the engine
+	/// yet (DEV-1533). Later loads in the same Peek, a page that failed, a Peek of a tab, and a
+	/// Peek on its way out aren't.
 	public var isLoadingPage: Bool {
-		guard phase != .releasing, phase != .dismissing, viewer.failure == nil else { return false }
-		return viewer.navigation.isLoading || (isTemporary && viewer.navigation.url == nil)
+		firstLoad != .done
+		&& phase != .releasing
+		&& phase != .dismissing
+		&& viewer.failure == nil
+	}
+
+	/// Moves the first load on from what the engine reports to the viewer, once the viewer has
+	/// taken it: loading starts it; a page that isn't loading, or one that failed, ends it for
+	/// good. Showing the tab, before the engine has said anything, moves nothing.
+	internal mutating func advanceFirstLoad(after action: ViewerItemFeature.Action) {
+		guard firstLoad != .done else { return }
+
+		if viewer.failure != nil {
+			firstLoad = .done
+			return
+		}
+		guard
+			case let .event(.navigation(id, generation, _)) = action,
+			id == viewer.tab?.id,
+			generation == viewer.generation
+		else { return }
+
+		if viewer.navigation.isLoading {
+			firstLoad = .loading
+		} else if viewer.navigation.url != nil {
+			firstLoad = .done
+		}
 	}
 
 	/// The tab this Peek was opened from, with the site it shows, for that tab's sidebar row and

@@ -305,6 +305,9 @@ internal struct PeekPresentation {
 			case .delegate(.handedOver):
 				return .send(.peekPresentation(.finishHandOver(id)))
 
+			case let .delegate(.developerHeader(action)):
+				return state.peekDeveloperHeader(action, peekID: id)
+
 			case .event(.closeDecision(false)):
 				state.peekReplacements[id] = nil
 				state.closingPeekHosts.remove(peek.source.windowID)
@@ -697,10 +700,12 @@ internal struct PeekPresentation {
 		for (peek, found) in standings {
 			var standing = found
 
-			// A card closing over a tab that's gone, or out of sight, goes at once: it isn't
-			// parked or kept, and its tab is freed now (DEV-1509).
+			// A card closing over a tab that's out of sight, or over a pane or window that's going,
+			// goes at once: it isn't parked or kept, and its tab is freed now (DEV-1509). One whose
+			// tab was closed under it keeps closing where it is, blurring with its page (DEV-1533).
 			if peek.phase == .dismissing {
 				if case .front = standing { continue }
+				if state.keepsClosing(peek, standing: standing, closedPane: closedPane) { continue }
 				effects.append(.send(.peekPresentation(.finishDismissal(peek.id))))
 				continue
 			}
@@ -861,7 +866,15 @@ extension AppFeature.State {
 	internal func parks(_ peek: PeekFeature.State) -> Bool {
 		guard peek.phase == .idle else { return false }
 
-		let isInItsSpace = peekHost(peek.source.windowID)?.sidebar.spaceID == peek.source.spaceID
+		// Its tab closing in its window isn't out of sight: the Peek stays up and closes where it
+		// is once the tab has gone, blurring with its page (DEV-1533).
+		let host = peekHost(peek.source.windowID)
+		if let tabID = peek.source.tabID, let host, !peek.isHidden {
+			let isClosing = host.pendingTabCloses.contains(tabID) || host.sidebar.organization.tabs[id: tabID] == nil
+			if isClosing, host.sidebar.spaceID == peek.source.spaceID { return false }
+		}
+
+		let isInItsSpace = host?.sidebar.spaceID == peek.source.spaceID
 		return !(peek.orphanCloseRequested && !peek.isHidden && isInItsSpace)
 	}
 
@@ -873,6 +886,27 @@ extension AppFeature.State {
 		&& !peek.isHidden
 		&& !closingPeekHosts.contains(peek.source.windowID)
 		&& !(peekHost(peek.source.windowID)?.isClosing ?? false)
+	}
+
+	/// Whether a closing card whose tab was closed under it finishes closing where it is (DEV-1533):
+	/// a temporary Peek, whose own page is still there, over a window and pane that stay.
+	internal func keepsClosing(
+		_ peek: PeekFeature.State,
+		standing: PeekStanding,
+		closedPane: (windowID: UUID, paneID: UUID)?
+	) -> Bool {
+		guard
+			case .orphan = standing,
+			peek.isTemporary,
+			!peek.isHidden,
+			!closingPeekHosts.contains(peek.source.windowID),
+			let host = peekHost(peek.source.windowID),
+			!host.isClosing,
+			host.sidebar.spaceID == peek.source.spaceID,
+			!(closedPane?.windowID == peek.source.windowID && closedPane?.paneID == peek.source.paneID)
+		else { return false }
+
+		return host.viewer.panes.contains { $0.id == peek.source.paneID }
 	}
 
 	/// Whether the Peek is in front of its window, parked or over (DEV-1426).
@@ -998,5 +1032,39 @@ internal struct PeekHandoffID: Hashable {
 
 	internal init(id: UUID) {
 		self.id = id
+	}
+}
+
+extension AppFeature.State {
+	/// A button in the developer header over a Peek's local page (DEV-1535): it acts on the Peek's
+	/// own tab, as the pane's header does on the pane's, through the Peek's command target.
+	internal func peekDeveloperHeader(
+		_ action: DeveloperHeaderAction,
+		peekID: UUID
+	) -> Effect<AppFeature.Action> {
+		guard
+			let peek = peeks[id: peekID],
+			peek.phase == .idle,
+			settings.general.developerModeEnabled,
+			settings.general.developerHeaderEnabled
+		else { return .none }
+
+		let target: AppFeature.CommandTarget = .peek(peekID)
+		let engine: (BrowserEngineClient.Command) -> Effect<AppFeature.Action> = { command in
+			.send(.peeks(.element(id: peekID, action: .viewer(.ui(.command(command))))))
+		}
+		switch action {
+		case .editAddress: return .send(.ui(.command(.address, target)))
+		case .copyURL: return .send(.ui(.command(.copyURL, target)))
+		case .toggleDeveloperTools: return .send(.ui(.command(.developerTools, target)))
+		case .captureViewport: return .send(.ui(.command(.captureViewport, target)))
+		case .captureRegion: return .send(.ui(.command(.captureRegion, target)))
+		case .console: return engine(.showDeveloperToolsPanel(.console))
+		case .network: return engine(.showDeveloperToolsPanel(.network))
+		case .inspectElement: return engine(.inspectElementMode)
+
+		// A Peek's header has no device capture popover or split menu, and is always in front.
+		case .captureDevice, .split, .focus: return .none
+		}
 	}
 }

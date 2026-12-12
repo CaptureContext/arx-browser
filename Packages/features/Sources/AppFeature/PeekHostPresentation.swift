@@ -125,6 +125,10 @@ internal struct PeekHostPresentation: ViewModifier {
 									isArriving: isArriving
 								)
 
+								// A local page in the card has the developer header the pane would
+								// draw (DEV-1535).
+								.environment(\.browserShowsDeveloperHeaders, showsDeveloperHeaders)
+
 								// With its page area between spaces: the one leaving, or the one
 								// coming in, clipped where the pages are and under a floating sidebar
 								// (DEV-1508, DEV-1517).
@@ -202,9 +206,16 @@ internal struct PeekHostPresentation: ViewModifier {
 		)
 	}
 
+	/// Developer mode and its header preference, for the developer header over a local page in a
+	/// Peek (DEV-1535).
+	private var showsDeveloperHeaders: Bool {
+		store.settings.general.developerModeEnabled && store.settings.general.developerHeaderEnabled
+	}
+
 	/// Where the card's page fills what the Peek is over, as the tab it becomes does: the pane's
-	/// page, below the header the pane will draw over the Peek's page as a tab (a split pane's,
-	/// or the developer header over a local page), or the whole of a Little Arx window.
+	/// page, below the header the pane will draw over the Peek's page as a tab (a split pane's),
+	/// or the whole of a Little Arx window. A local page brings its developer header in the card,
+	/// so it fills the pane, header and all, and the header stays where it is (DEV-1535).
 	private func expandedFrame(
 		for peek: PeekFeature.State?,
 		panes: [UUID: BrowserPeekPaneAnchors],
@@ -212,7 +223,9 @@ internal struct PeekHostPresentation: ViewModifier {
 	) -> CGRect {
 		let anchors = peek.flatMap { panes[$0.source.paneID] }
 		let url: URL? = peek.map { $0.viewer.navigation.url ?? $0.tab.restoration.url }
-		let pane = anchors.flatMap { anchors in anchors.pane.map { anchors.page(inPane: geometry[$0], showing: url) } }
+		let pane = anchors.flatMap { anchors in
+			anchors.pane.map { anchors.page(inPane: geometry[$0], showing: url, headerInCard: showsDeveloperHeaders) }
+		}
 		return BrowserMetrics.Peek.expandedFrame(inPane: pane ?? CGRect(origin: .zero, size: geometry.size))
 	}
 

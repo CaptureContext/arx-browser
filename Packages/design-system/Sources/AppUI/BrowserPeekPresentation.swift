@@ -113,11 +113,15 @@ public struct BrowserPeekPaneAnchors: Sendable {
 	}
 
 	/// Where the pane would show a page at `url`, from the pane's frame: below the header it
-	/// would draw over that page.
+	/// would draw over that page. With `headerInCard`, a Peek draws the developer header over a
+	/// local page itself (DEV-1535), so that page fills the pane, header and all, and the card's
+	/// header lands on the pane's.
 	public func page(
 		inPane pane: CGRect,
-		showing url: URL?
+		showing url: URL?,
+		headerInCard: Bool = false
 	) -> CGRect {
+		if headerInCard, LocalDevelopment.isLocal(url), headers?.showsDeveloperHeader(over: url) != false { return pane }
 		let inset: CGFloat = min(headers?.height(over: url) ?? 0, pane.height)
 		return CGRect(x: pane.minX, y: pane.minY + inset, width: pane.width, height: pane.height - inset)
 	}

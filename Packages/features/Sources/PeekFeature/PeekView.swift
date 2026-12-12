@@ -19,6 +19,9 @@ public struct PeekView: View {
 	@SwiftUI.State
 	private var isEditingLocation: Bool
 
+	@Environment(\.browserShowsDeveloperHeaders)
+	private var showsDeveloperHeaders
+
 	public init(
 		store: StoreOf<PeekFeature>,
 		surface: BrowserSurfaceClient,
@@ -124,12 +127,26 @@ public struct PeekView: View {
 				.frame(maxWidth: .infinity)
 				.background(.regularMaterial)
 			}
+
+			// A local page has its developer header in the card too, acting on the Peek's own tab
+			// (DEV-1535), as the pane draws it over the page once the Peek is a tab.
+			if showsDeveloperHeader {
+				DeveloperHeader(
+					url: store.viewer.navigation.url,
+					isActive: true,
+					send: { store.send(.ui(.developerHeader($0))) },
+					showsSplitMenu: false
+				)
+				.frame(maxWidth: .infinity)
+				.background(.regularMaterial)
+			}
 			ViewerItemView(
 				store: store.scope(state: \.viewer, action: \.viewer),
 				surface: surface,
 
 				// The card has Arx's loading line (DEV-1424), not the page's own spinner.
-				showsLoading: false
+				showsLoading: false,
+				squaresTopCorners: showsDeveloperHeader
 			)
 
 				// Added to the host's, so a page in full screen elsewhere stays there (DEV-949). A
@@ -174,6 +191,11 @@ public struct PeekView: View {
 		if store.isDismissed { return BrowserMetrics.Peek.dismissalBlurRadius }
 		guard store.isLoadingPage, FeatureFlag.peekLoadingBlur.isOn() else { return 0 }
 		return BrowserMetrics.Peek.loadingContentBlurRadius
+	}
+
+	/// Whether the card's page is local and the developer header is on (DEV-1535).
+	private var showsDeveloperHeader: Bool {
+		showsDeveloperHeaders && LocalDevelopment.isLocal(store.viewer.navigation.url)
 	}
 
 	/// The page the card is handing to its tab, which the card then neither holds nor lets go.
