@@ -247,10 +247,11 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 	/// `ArxEngineSetWidevineEnabled`; read by AppFeature and SettingsFeature.
 	case widevine = "ARX_WIDEVINE"
 
-	/// The engine switch (exploratory, after 0.6.0): the site menu's Open in WebKit moves this tab
-	/// alone to the other engine and holds it there, whatever Settings › Advanced › WebKit's list
-	/// says, carrying the scroll position over. Off, the switch lists the site, as before. Read by
-	/// AppFeature as the page engines are made.
+	/// The engine switch: View ▸ Switch Engine and the site menu move a tab alone to the other
+	/// engine, WebKit or Chromium, and hold it there, whatever Settings › Advanced › WebKit's list
+	/// says, carrying the scroll position and the site's cookies over both ways. It keeps WebKit
+	/// working beside Chromium for any site, not only the listed ones. Off, Open in WebKit lists
+	/// the site, as before. Read by AppFeature as the page engines are made.
 	case engineHotSwap = "ARX_ENGINE_HOT_SWAP"
 
 	/// The name read from the environment and user defaults.
@@ -273,8 +274,6 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 		.transparentPages,
 		// Until a signed Arx can load Google's CDM (DEV-1519).
 		.widevine,
-		// Exploratory until Max accepts it.
-		.engineHotSwap,
 	]
 
 	/// Whether it's on when nothing sets it.

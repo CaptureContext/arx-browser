@@ -1,6 +1,6 @@
 # What does "hot-swapping browser engines" mean in Bark, and how does it map onto Arx?
 
-Researched 12 Dec 2026 for an exploratory prototype after 0.6.0 (branch `exp/engine-hot-swap`, flag `ARX_ENGINE_HOT_SWAP`).
+Researched 12 Dec 2026 for an exploratory prototype after 0.6.0 (branch `exp/engine-hot-swap`, flag `ARX_ENGINE_HOT_SWAP`, on by default since Max asked for it, 12 Dec; Max confirmed the scope is a per-tab WebKit ↔ Chromium switch in either direction, not reloading a rebuilt engine).
 
 ## Answer
 

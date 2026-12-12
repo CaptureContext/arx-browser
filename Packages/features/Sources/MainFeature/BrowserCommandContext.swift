@@ -163,6 +163,9 @@ extension MainFeature.State {
 			readingModeEnabled: readingModeEnabled,
 			isReading: isReading,
 			usesWebKit: navigation.engine == .webKit,
+			// The engine switch (ARX_ENGINE_HOT_SWAP), which the site menu's row follows too.
+			engineSwitchOffered: siteMenu.swapsTabEngines && siteMenu.webKitPages.isEnabled,
+			canShowInWebKit: (navigation.url ?? tab?.restoration.url).map(WebKitPagePreferences.isSecure) ?? false,
 			// Hide Element is uBlock's picker, so it needs content blocking on, and its feature flag
 			// while the picker is proven (DEV-1019).
 			canHideElements: siteMenu.hideElementEnabled,

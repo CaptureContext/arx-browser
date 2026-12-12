@@ -119,4 +119,47 @@ internal struct EngineSwapTests {
 		let broken = EngineSwap.applyScrollScript(.init(x: .nan, y: .infinity))
 		#expect(broken.contains("left: 0.0, top: 0.0"))
 	}
+
+	// MARK: - Switch Engine
+
+	@Test
+	internal func switchEngineTakesAWebPageWithTheSwitchOn() {
+		let page = BrowserCommandContext(
+			host: .main,
+			hasTab: true,
+			canSavePage: true,
+			engineSwitchOffered: true,
+			canShowInWebKit: true
+		)
+		#expect(BrowserCommand.switchEngine.isEnabled(in: page))
+
+		// Off without the switch, without a web page, or in a Peek or Little Arx.
+		var off = page
+		off.engineSwitchOffered = false
+		#expect(!BrowserCommand.switchEngine.isEnabled(in: off))
+		off = page
+		off.canSavePage = false
+		#expect(!BrowserCommand.switchEngine.isEnabled(in: off))
+		off = page
+		off.host = .peek
+		#expect(!BrowserCommand.switchEngine.isEnabled(in: off))
+
+		// To WebKit only from a page it takes; back to Chromium always.
+		var plain = page
+		plain.canShowInWebKit = false
+		#expect(!BrowserCommand.switchEngine.isEnabled(in: plain))
+		plain.usesWebKit = true
+		#expect(BrowserCommand.switchEngine.isEnabled(in: plain))
+
+		// A private window's page switches too.
+		var isPrivate = page
+		isPrivate.isPrivate = true
+		#expect(BrowserCommand.switchEngine.isEnabled(in: isPrivate))
+	}
+
+	@Test
+	internal func switchEngineHasControlCommandE() {
+		#expect(BrowserCommand.switchEngine.shortcut == .init(key: "e", modifiers: [.command, .control]))
+		#expect(BrowserCommand.switchEngine.defaultShortcutYieldsToUserBindings)
+	}
 }

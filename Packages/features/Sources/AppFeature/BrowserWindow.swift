@@ -561,6 +561,7 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 
 		// DEV-1019: Hide Element, with the feature flag on.
 		initialState.hideElementEnabled = HideElementFeatureFlag.isOn(environment: ProcessInfo.processInfo.environment)
+		initialState.engineSwitchEnabled = pageRouter.swapsTabEngines
 
 		// DEV-1208: whole-page frames and Capture Area's scrolling, with the feature flag on.
 		initialState.captureBeyondViewportEnabled = CaptureBeyondViewportFeatureFlag.isOn(

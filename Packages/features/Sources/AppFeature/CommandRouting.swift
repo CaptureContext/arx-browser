@@ -133,6 +133,9 @@ internal struct CommandRouting {
 	@Dependency(\.browserEngine)
 	private var engine
 
+	@Dependency(\.pageEngines)
+	private var pageEngines
+
 	internal init() {}
 
 	/// Hide Element on `target`'s page (DEV-1298): Arx's own mode, outlined in the mode's red, on a
@@ -389,6 +392,15 @@ internal struct CommandRouting {
 				case .darkPage:
 					guard let change = state.toggleDarkPage(for: target) else { return .none }
 					return .send(.settings(.organization(.delegate(.changeOrganization(change)))))
+
+				// Switch Engine (ARX_ENGINE_HOT_SWAP) from the menu, its keys, the command bar or the
+				// site menu: the tab alone moves to the other engine. Its move reaches the sidebar's
+				// mark and the site menu as any move does (`webKitPages.engineChanged`).
+				case .switchEngine:
+					guard let swap = state.engineSwitch(for: target) else { return .none }
+					return .run { [pageEngines] _ in
+						_ = await pageEngines.swap(swap.tabID, swap.engine)
+					}
 
 				case .castTab:
 					guard let request = state.castTab(for: target) else { return .none }

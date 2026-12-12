@@ -100,7 +100,7 @@ The proxy link items show only on a site a proxy link rule matches (DEV-1262): `
 
 `HideElementFeatureFlag.swift` (DEV-1019) is the `ARX_HIDE_ELEMENT` feature flag, read through `FeatureFlag` and on by default since DEV-1143: Hide Element's menu item, shortcut and command bar entry, and the site menu's Hidden Elements.
 
-`EngineSwap.swift` is the engine switch's model (`ARX_ENGINE_HOT_SWAP`, exploratory, off by default): `TabEnginePins`, the engine each swapped tab is held in, ahead of Settings › Advanced › WebKit's list (a WebKit pin takes secure addresses only, and only while WebKit pages are on); `EngineSwap.target(from:url:isUnloaded:webKitPagesEnabled:)`, which engine the switch moves a page to or why it can't; and `EngineSwap.ScrollPosition` with the engine-neutral scripts that read and set it.
+`EngineSwap.swift` is the engine switch's model (`ARX_ENGINE_HOT_SWAP`, on by default; View ▸ Switch Engine, `BrowserCommand.switchEngine`, ⌃⌘E): `TabEnginePins`, the engine each swapped tab is held in, ahead of Settings › Advanced › WebKit's list (a WebKit pin takes secure addresses only, and only while WebKit pages are on); `EngineSwap.target(from:url:isUnloaded:webKitPagesEnabled:)`, which engine the switch moves a page to or why it can't; and `EngineSwap.ScrollPosition` with the engine-neutral scripts that read and set it.
 
 `BrowserCommand.hideElement` is enabled on WebKit pages too (DEV-1019): Arx's own picker runs on both engines. The `ARX_ELEMENT_PICKER` flag, which chose between it and uBlock Origin's picker, is gone.
 

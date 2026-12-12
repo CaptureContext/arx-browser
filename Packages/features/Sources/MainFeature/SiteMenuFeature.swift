@@ -147,7 +147,7 @@ public struct SiteMenuFeature {
 		public var translatesWebKitPages: Bool
 
 		/// Whether Open in WebKit moves this tab alone and holds it there, rather than listing the
-		/// site (`ARX_ENGINE_HOT_SWAP`). Read from the page engines as the menu opens.
+		/// site (`ARX_ENGINE_HOT_SWAP`), as Switch Engine does. Set by the app.
 		public var swapsTabEngines: Bool
 
 		/// The filters that hide elements on the page's site, read when the menu opens (DEV-1019);
@@ -309,7 +309,8 @@ public struct SiteMenuFeature {
 					isListed: !swapsTabEngines
 						&& SiteMenuFeature.opensInWebKit(context.url, webKitPages, fairPlayOrigins: fairPlayOrigins),
 					isShown: context.usesWebKit,
-					playsVideoOnlyInWebKit: SiteMenuFeature.playsVideoOnlyInWebKit(context.url, webKitPages, fairPlayOrigins: fairPlayOrigins)
+					playsVideoOnlyInWebKit: SiteMenuFeature.playsVideoOnlyInWebKit(context.url, webKitPages, fairPlayOrigins: fairPlayOrigins),
+					switchesTab: swapsTabEngines
 				)
 				: nil,
 				darkPage: context.darkPage,
@@ -425,7 +426,6 @@ public struct SiteMenuFeature {
 	public var body: some ReducerOf<Self> {
 		Pullback(\.ui.open) { state, context in
 			state.context = context
-			state.swapsTabEngines = MainActor.assumeIsolated { [pageEngines] in pageEngines.swapsTabs() }
 			state.isOpen = true
 			state.extensions = nil
 			state.settings = nil
@@ -826,16 +826,11 @@ public struct SiteMenuFeature {
 				WebKitPagePreferences.isSecure(context.url)
 			else { return .none }
 
-			// The engine switch (ARX_ENGINE_HOT_SWAP): this tab alone moves and stays, and the
-			// site's list is left as it is.
+			// The engine switch (ARX_ENGINE_HOT_SWAP): Switch Engine, as the menu bar sends it, moves
+			// this tab alone and leaves the site's list as it is.
 			if state.swapsTabEngines {
-				let engine: PageEngine = isOn ? .webKit : .chromium
-				guard let tabID = context.tabID, context.usesWebKit != isOn else { return .none }
-
-				return .run { [pageEngines] send in
-					let moved = await pageEngines.swap(tabID, engine)
-					await send(.event(.engineChanged(tabID, moved ? engine : (isOn ? .chromium : .webKit))))
-				}
+				guard context.tabID != nil, context.usesWebKit != isOn else { return .none }
+				return .send(.delegate(.command(.switchEngine)))
 			}
 
 			let fairPlayOrigins = state.fairPlayOrigins

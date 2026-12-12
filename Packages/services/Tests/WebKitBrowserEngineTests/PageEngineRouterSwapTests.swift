@@ -35,7 +35,6 @@ internal struct PageEngineRouterSwapTests {
 		#expect(await !fixture.router.swap(news.id, to: .webKit))
 		#expect(fixture.router.engine(news.id) == .chromium)
 		#expect(fixture.router.pinnedEngine(news.id) == nil)
-		#expect(!fixture.router.pageEngines.swapsTabs())
 	}
 
 	@Test
@@ -121,6 +120,43 @@ internal struct PageEngineRouterSwapTests {
 		// Held in Chromium, a listed site stays there.
 		try await fixture.client.command(news.id, .navigate(URL(string: "https://www.netflix.com")!))
 		#expect(fixture.router.engine(news.id) == .chromium)
+	}
+
+	@Test
+	internal func swappingBackCarriesTheSitesWebKitCookiesToChromium() async throws {
+		let fixture = fixture()
+		let netflix = tab("https://www.netflix.com/browse")
+		try await fixture.client.open(netflix)
+		let store = fixture.router.pages.dataStore(for: profile, isPrivate: false).httpCookieStore
+		let signIn = try #require(HTTPCookie(properties: [
+			.domain: ".netflix.com", .path: "/", .name: "NetflixId", .value: "v",
+			.secure: "TRUE", .expires: Date.now.addingTimeInterval(3600),
+		]))
+		let other = try #require(HTTPCookie(properties: [
+			.domain: "other.example", .path: "/", .name: "other", .value: "v",
+			.expires: Date.now.addingTimeInterval(3600),
+		]))
+		await store.setCookie(signIn)
+		await store.setCookie(other)
+		fixture.router.pages.page(netflix.id)?.navigation.url = URL(string: "https://www.netflix.com/browse")
+
+		#expect(await fixture.router.swap(netflix.id, to: .chromium))
+
+		#expect(fixture.router.engine(netflix.id) == .chromium)
+		let imported = try #require(fixture.chromium.importedCookies.first)
+		#expect(imported.profile == profile)
+		#expect(imported.cookies.map(\.name) == ["NetflixId"])
+		#expect(imported.cookies.first?.domain == ".netflix.com")
+	}
+
+	@Test
+	internal func withoutTheSwitchNoCookiesGoBack() async throws {
+		let fixture = RouterFixture()
+		let netflix = tab("https://www.netflix.com/browse")
+		try await fixture.client.open(netflix)
+
+		#expect(await fixture.router.move(netflix.id, to: .chromium, url: nil))
+		#expect(fixture.chromium.importedCookies.isEmpty)
 	}
 
 	@Test

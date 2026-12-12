@@ -29,6 +29,7 @@ extension BrowserCommand {
 		case .routeCurrentURL: "arrow.triangle.branch"
 		case .openFocusedLinkInPeek: "rectangle.portrait.on.rectangle.portrait"
 		case .darkPage: "moon"
+		case .switchEngine: "arrow.triangle.2.circlepath"
 		case .shareProxyLink, .sharePage: "square.and.arrow.up"
 		case .castTab: "tv.badge.wifi"
 		case .hideElement: "eye.slash"
@@ -118,6 +119,7 @@ extension BrowserCommand {
 		case .routeCurrentURL: String.localized(.appUI.routing.routeCurrent)
 		case .openFocusedLinkInPeek: String.localized(.appUI.command.openFocusedLinkInPeek)
 		case .darkPage: String.localized(.appUI.darkPages.command)
+		case .switchEngine: String.localized(.appUI.engineSwitch.command)
 		case .shareProxyLink: String.localized(.appUI.menu.shareProxyLink)
 		case .sharePage: String.localized(.appUI.menu.sharePage)
 		case .castTab: String.localized(.appUI.cast.command)
@@ -190,6 +192,7 @@ extension BrowserCommand {
 		case .taskManager: String.localized(.appUI.taskManager.subtitle)
 		case .sendFeedback: String.localized(.appUI.sendFeedback.commandSubtitle)
 		case .darkPage: String.localized(.appUI.darkPages.subtitle)
+		case .switchEngine: String.localized(.appUI.engineSwitch.subtitle)
 		case .pagePictureInPicture: String.localized(.appUI.pagePicture.subtitle)
 		case .mediaPictureInPicture: String.localized(.appUI.media.presentInTabPictureSubtitle)
 		case .castTab: String.localized(.appUI.cast.subtitle)

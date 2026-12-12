@@ -510,7 +510,6 @@ public final class PageEngineRouter {
 		.init(
 			engine: { [self] id in engine(id) },
 			move: { [self] id, engine, url in await move(id, to: engine, url: url) },
-			swapsTabs: { [self] in swapsTabEngines },
 			swap: { [self] id, engine in await swap(id, to: engine) },
 			protectedMediaRequests: { [self] in protectedMediaRequests() },
 			changes: { [self] in changes() },
@@ -889,6 +888,13 @@ public final class PageEngineRouter {
 					pages.page(id) === page,
 					self.engine(id) == .webKit
 				else { return false }
+
+				// The engine switch carries the site's cookies back, so a sign-in in WebKit holds in
+				// Chromium too; an ordinary profile only.
+				if swapsTabEngines, !isPrivate(id), let host = page.navigation.url?.host() {
+					await copyCookiesToChromium(for: host, profile: tab.profileID)
+					guard generations[id] == generation, self.engine(id) == .webKit else { return false }
+				}
 			}
 			let target = url ?? pages.page(id)?.navigation.url ?? tab.reopeningURL
 
@@ -1484,6 +1490,20 @@ public final class PageEngineRouter {
 			try? await chromium.open(opening)
 		}
 		announce(id, .chromium)
+	}
+
+	/// Copies the WebKit cookies that go to `host` into the profile's Chromium store, keeping
+	/// those it has, within the cookies' time limit: a slow store doesn't hold the move.
+	private func copyCookiesToChromium(
+		for host: String,
+		profile: Profile.ID
+	) async {
+		_ = await withCookieTimeLimit { [pages, chromium] in
+			let cookies = await pages.siteCookies(for: host, profileID: profile)
+				.compactMap { WebKitCookieSync.importable($0, now: .now) }
+			if !cookies.isEmpty { _ = try? await chromium.importCookies(profile, cookies) }
+			return []
+		}
 	}
 
 	private func withCookieTimeLimit(
