@@ -85,7 +85,7 @@ internal struct PasswordsHelperGapsTests {
 
 		try await session.save(site: "example.com", username: "ada", password: "fixture-abcdef-234567")
 		let saved: FakePasswordsHelper.Request? = helper.requests.last
-		#expect(saved?.command == HelperCommand.newAccountForURL.rawValue)
+		#expect(saved?.command == HelperCommand.setPasswordForLoginNameAndURL.rawValue)
 		#expect(saved?.body?["NURL"]?.stringValue == "example.com")
 		#expect(saved?.body?["NUSR"]?.stringValue == "ada")
 		#expect(saved?.body?["ACT"]?.int64Value == Int64(HelperAction.maybeAdd.rawValue))

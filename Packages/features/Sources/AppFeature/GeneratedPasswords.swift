@@ -127,12 +127,15 @@ internal final class GeneratedPasswords {
 	/// The filled password a save offer is for (DEV-1524): same tab, same host, still current. It's
 	/// handed over once, so one submission never gets two offers.
 	internal func take(for offer: BrowserPasswordSaveOffer) -> GeneratedPassword? {
-		guard
-			let password = current(offer.tabID),
-			Self.host(of: offer.origin) == password.site.lowercased()
-		else { return nil }
+		guard holds(for: offer), let password = current(offer.tabID) else { return nil }
 		forget(offer.tabID)
 		return password
+	}
+
+	/// Whether `take(for:)` would return a password, without taking it.
+	internal func holds(for offer: BrowserPasswordSaveOffer) -> Bool {
+		guard let password = current(offer.tabID) else { return false }
+		return Self.host(of: offer.origin) == password.site.lowercased()
 	}
 
 	internal static func host(of origin: String) -> String? {

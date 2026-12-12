@@ -328,18 +328,20 @@ internal actor PasswordsHelperSession {
 
 	// MARK: - Saving
 
-	/// Offers to save an account in Apple Passwords. The helper asks the person itself (its own
-	/// Save Password alert); nothing is saved without their answer there.
+	/// Offers to save an account in Apple Passwords, or its changed password (DEV-1524). The helper asks
+	/// the person itself, in its own "Save Password?" or "Update Password" alert; nothing is saved
+	/// without their answer there. Posted: the helper answers only once the person has, and Arx waits
+	/// for nothing. `site` is the host, with the port when the page has one, as Apple's extension
+	/// sends it.
 	internal func save(
 		site: String,
 		username: String,
 		password: String
 	) async throws(PasswordsHelperFailure) {
 		do {
-			let payload: DecryptedPayload = try await secureRequest(act: .maybeAdd) { session in
-				try HelperMessages.newAccount(session: session, url: site, loginName: username, password: password)
+			try await securePost(act: .maybeAdd) { session in
+				try HelperMessages.maybeAddAccount(session: session, url: site, loginName: username, password: password)
 			}
-			try payload.ensureSuccess()
 		} catch {
 			throw forget(after: error)
 		}

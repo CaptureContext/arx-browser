@@ -152,6 +152,14 @@ internal struct AutomationPasswordsFeatureTests {
 		expectNoDifference(fixture.answers, [.init(tabID: fixture.tab.id, token: 4, answer: .save)])
 		#expect(fixture.store.automation.passwordSave == nil)
 	}
+
+	@Test
+	internal func aRoutedSaveOfferIsAnsweredNotNowAndNeverReachesTheSheet() async throws {
+		let fixture = try PasswordFixture(offers: [4, 5], routed: [4])
+		await fixture.store.send(.automation(.ui(.observePasswordSaves))).finish()
+		expectNoDifference(fixture.answers, [.init(tabID: fixture.tab.id, token: 4, answer: .notNow)])
+		expectNoDifference(fixture.store.automation.passwordSave?.token, 5)
+	}
 }
 
 @MainActor
@@ -176,6 +184,8 @@ private final class PasswordFixture {
 	fileprivate var accounts: [BrowserSavedAccount]
 	fileprivate var attempts: [Attempt] = []
 	fileprivate var answers: [Answer] = []
+	fileprivate var offers: [BrowserPasswordSaveOffer] = []
+	fileprivate var routed: Set<UInt64> = []
 	fileprivate var listings: Int = 0
 	fileprivate var responses: [AutomationResult] = []
 	fileprivate var result = BrowserPasswordSignInResult(outcome: .signedIn, reason: .signedIn, filled: true, passwordVisible: false)
@@ -185,13 +195,21 @@ private final class PasswordFixture {
 	fileprivate init(
 		accounts: [BrowserSavedAccount] = [.init(id: 1, username: "me", hasForm: true)],
 		capabilities: Set<AutomationCapability> = [.read, .signIn, .screenshots],
-		allowed: Bool = false
+		allowed: Bool = false,
+		offers: [UInt64] = [],
+		routed: Set<UInt64> = []
 	) throws {
 		let organization = IntegrationFeatureTests().fixture()
 		self.tab = organization.tabs[0]
 		self.other = organization.tabs[1]
 		self.accounts = accounts
-		self.origin = try #require(AppFeature.State.signInOrigin(tab.restoration.url))
+		let origin = try #require(AppFeature.State.signInOrigin(organization.tabs[0].restoration.url))
+		let tabID = organization.tabs[0].id
+		self.origin = origin
+		self.offers = offers.map { token in
+			BrowserPasswordSaveOffer(tabID: tabID, token: token, origin: origin, username: "me", isUpdate: false)
+		}
+		self.routed = routed
 		self.snapshots = [
 			tab.id: .init(
 				navigation: .init(url: tab.restoration.url),
@@ -237,6 +255,15 @@ private final class PasswordFixture {
 				self.attempts.append(.init(tabID: tabID, document: document, account: account))
 				if let failure = self.failure { throw failure }
 				return self.result
+			}
+			dependencies.browserEngine.passwordSaveOffers = {
+				AsyncStream { continuation in
+					for offer in self?.offers ?? [] { continuation.yield(offer) }
+					continuation.finish()
+				}
+			}
+			dependencies.passwordSaveRouting = .init { [routed = self?.routed ?? []] offer in
+				routed.contains(offer.token)
 			}
 			dependencies.browserEngine.answerPasswordSave = { tabID, token, answer in
 				self?.answers.append(.init(tabID: tabID, token: token, answer: answer))

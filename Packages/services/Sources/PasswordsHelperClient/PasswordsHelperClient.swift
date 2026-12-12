@@ -46,7 +46,9 @@ public struct PasswordsHelperClient: Sendable {
 	/// answer isn't awaited (DEV-1532).
 	public var didFillGeneratedPassword: @Sendable (_ site: String, _ password: String) async throws(PasswordsHelperFailure) -> Void
 
-	/// Offers to save an account in Apple Passwords; the helper asks the person in its own alert.
+	/// Offers to save an account in Apple Passwords, or its changed password; the helper asks the
+	/// person in its own alert. Returns once it's sent (DEV-1524). `site` is the host, with the port
+	/// when there is one.
 	public var save: @Sendable (
 		_ site: String,
 		_ username: String,

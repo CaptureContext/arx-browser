@@ -275,7 +275,8 @@ internal final class FakePasswordsHelper: Sendable {
 					?? ["STATUS": .int(HelperStatus.unknownAction.code)]
 			case HelperCommand.didFillOneTimeCode.rawValue,
 				HelperCommand.didFillGeneratedPassword.rawValue,
-				HelperCommand.newAccountForURL.rawValue:
+				HelperCommand.newAccountForURL.rawValue,
+				HelperCommand.setPasswordForLoginNameAndURL.rawValue:
 				reply = ["STATUS": .int(0)]
 			default:
 				reply = ["STATUS": .int(HelperStatus.unknownAction.code)]

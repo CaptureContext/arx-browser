@@ -110,7 +110,12 @@ internal struct GeneratedPasswordsTests {
 		#expect(generated.take(for: otherTab) == nil)
 
 		let offer: BrowserPasswordSaveOffer = .init(tabID: tabID, token: 3, origin: "http://localhost:3200", username: "ada", isUpdate: false)
+		// Asking whether it holds one doesn't take it.
+		#expect(!generated.holds(for: elsewhere))
+		#expect(generated.holds(for: offer))
+		#expect(generated.holds(for: offer))
 		#expect(generated.take(for: offer)?.password == Self.password)
+		#expect(!generated.holds(for: offer))
 		#expect(generated.take(for: offer) == nil)
 
 		// After the page changed, its form submitted, an offer that comes much later isn't its own.
