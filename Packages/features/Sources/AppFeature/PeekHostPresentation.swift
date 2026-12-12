@@ -20,6 +20,29 @@ internal struct PeekHostPresentation: ViewModifier {
 	@Environment(\.accessibilityReduceMotion)
 	private var reduceMotion
 
+	/// What the window's content had before this host set it for the page behind a Peek, which a
+	/// Peek in a pane's tab content takes back (`PeekCardEnvironment`).
+	@Environment(\.suppressedBrowserTabs)
+	private var outerSuppressedTabs
+
+	@Environment(\.browserSurfaceIsInteractive)
+	private var outerIsInteractive
+
+	@Environment(\.browserPeekRecedeEndsAtOnce)
+	private var outerRecedeEndsAtOnce
+
+	@Environment(\.browserSurfaceBlurFader)
+	private var outerBlurFader
+
+	@Environment(\.browserRecedingPage)
+	private var outerRecedingPage
+
+	@Environment(\.browserPeekedTab)
+	private var outerPeekedTab
+
+	@Environment(\.browserPeekActions)
+	private var outerPeekActions
+
 	@SwiftUI.State
 	private var screenPoints: BrowserScreenPointConverter = .init()
 
@@ -50,6 +73,16 @@ internal struct PeekHostPresentation: ViewModifier {
 		let sourcePaneID = isLittleArx
 		? windowID : window.flatMap { $0.isPrivate ? nil : $0.viewer.activePaneID }
 		content
+			// Set first, so it's what this host found, not what it sets below.
+			.environment(\.peekCardEnvironment, .init(
+				suppressedTabs: outerSuppressedTabs,
+				isInteractive: outerIsInteractive,
+				recedeEndsAtOnce: outerRecedeEndsAtOnce,
+				blurFader: outerBlurFader,
+				recedingPage: outerRecedingPage,
+				peekedTab: outerPeekedTab,
+				peekActions: outerPeekActions
+			))
 			.environment(\.browserPeekActions, sourcePaneID == nil ? nil : .init { tabID in
 				guard let sourcePaneID else { return }
 				store.send(.peekPresentation(.ui(.peekTab(.init(rawValue: tabID), sourceWindowID: windowID, sourcePaneID: sourcePaneID))))
@@ -202,6 +235,10 @@ internal struct PeekTabContent: View {
 	@Environment(\.browserPageAreaMotion)
 	private var pageAreaMotion
 
+	/// What the window had before its Peek host set it for the page behind.
+	@Environment(\.peekCardEnvironment)
+	private var cardEnvironment
+
 	@SwiftUI.State
 	private var screenPoints: BrowserScreenPointConverter = .init()
 
@@ -237,6 +274,7 @@ internal struct PeekTabContent: View {
 					)
 				}
 				.id(placement.tabID)
+				.modifier(PeekCardEnvironment.Restoring(environment: cardEnvironment))
 
 				// The front card's place, which the window's click-outside area leaves out.
 				if hasPeek, !placement.isArriving {
@@ -287,6 +325,43 @@ internal struct PeekTabContent: View {
 	) -> Bool {
 		shows(peek, in: placement, windowID: windowID)
 	}
+}
+
+/// What a window's content had before its Peek host set it for the page behind a Peek, which a
+/// Peek in a pane's tab content takes back (DEV-1529, 12 Dec 2026). Over the window, as it was,
+/// the card was outside what the host sets; inside the pane, it's under it, and took the page
+/// behind's settings for its own page: the pinch's blur fader, which blurs without easing, so the
+/// first load's blur went at once instead of easing into focus (DEV-1533), and its page wasn't
+/// interactive and, a Peek of a tab, was suppressed.
+internal struct PeekCardEnvironment {
+	var suppressedTabs: Set<BrowserCore.Tab.ID> = []
+	var isInteractive: Bool = true
+	var recedeEndsAtOnce: Bool = false
+	var blurFader: BrowserSurfaceBlurFader? = nil
+	var recedingPage: BrowserRecedingPage? = nil
+	var peekedTab: BrowserPeekedTab? = nil
+	var peekActions: BrowserPeekActions? = nil
+
+	internal struct Restoring: ViewModifier {
+		let environment: PeekCardEnvironment
+
+		func body(content: Content) -> some View {
+			content
+				.environment(\.suppressedBrowserTabs, environment.suppressedTabs)
+				.environment(\.browserSurfaceIsInteractive, environment.isInteractive)
+				.environment(\.browserPeekRecedeEndsAtOnce, environment.recedeEndsAtOnce)
+				.environment(\.browserSurfaceBlurFader, environment.blurFader)
+				.environment(\.browserRecedingPage, environment.recedingPage)
+				.environment(\.browserPeekedTab, environment.peekedTab)
+				.environment(\.browserPeekActions, environment.peekActions)
+		}
+	}
+}
+
+extension EnvironmentValues {
+	/// Set by a window's Peek host for the Peeks in its panes' tab content (DEV-1529).
+	@Entry
+	internal var peekCardEnvironment: PeekCardEnvironment = .init()
 }
 
 /// A tab's Peeks, bottom first, in the tab content's layer host (DEV-1529). It reads the Peeks

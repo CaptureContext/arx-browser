@@ -588,6 +588,116 @@ internal struct PeekSpaceChangeTests {
 		#expect(!PeekTabContent.isFront(parked, in: own, windowID: windowID))
 	}
 
+	/// DEV-1533 inside the tab content (DEV-1529, 12 Dec 2026): the card's page goes through its
+	/// first load as it did over the window. Blurred 24 pt until the engine reports the page
+	/// loaded, then easing into focus with its filter kept until it's sharp, never dropped at
+	/// once; the page behind keeps its own blur all along. Under the pane the card took the
+	/// window's pinch blur fader, which sets a radius without easing, and the blur snapped off.
+	@Test
+	internal func aPeeksFirstLoadInItsTabContentEasesIntoFocus() async throws {
+		let fixture = try await Self.openPeek()
+		let (window, content, hosts) = Self.host(fixture)
+		defer {
+			window.contentView = nil
+			window.close()
+		}
+		let page = fixture.peek.tab.id
+		let behind = fixture.organization.tabs[0].id
+		try await pollUntil("the Peek's page blurred while it loads", within: .seconds(5)) {
+			content.layoutSubtreeIfNeeded()
+			return hosts.value[page].map(Self.blurRadius) == BrowserMetrics.Peek.loadingContentBlurRadius
+		}
+		let host = try #require(hosts.value[page])
+		#expect(hosts.value[behind].map(Self.blurRadius) == BrowserMetrics.Peek.backgroundBlurRadius)
+
+		// Loading, still blurred.
+		Self.report(fixture, isLoading: true)
+		content.layoutSubtreeIfNeeded()
+		#expect(Self.blurRadius(of: host) == BrowserMetrics.Peek.loadingContentBlurRadius)
+
+		// Loaded: the filter stays, easing to nothing, then goes.
+		Self.report(fixture, isLoading: false)
+		try await pollUntil("the Peek's page easing into focus", within: .seconds(5)) {
+			content.layoutSubtreeIfNeeded()
+			return Self.hasBlurFilter(host) && Self.blurRadius(of: host) == 0
+		}
+		#expect(host.layer?.animation(forKey: "arxSurfaceBlurRadius") != nil, "it eases, not at once")
+		try await pollUntil("the filter gone once the page is sharp", within: .seconds(5)) {
+			CATransaction.flush()
+			return !Self.hasBlurFilter(host)
+		}
+		#expect(hosts.value[behind].map(Self.blurRadius) == BrowserMetrics.Peek.backgroundBlurRadius)
+	}
+
+	/// The card's page is the window's as it was over the window (DEV-1529, 12 Dec 2026): a Peek
+	/// of a tab shows that tab's page, not the placeholder the window's suppression of it put
+	/// there, and the tab content gets what the window had, not what its host set for the page
+	/// behind.
+	@Test
+	internal func aPeeksTabContentHasTheWindowsOwnPageSettings() async throws {
+		let fixture = try await Self.openPeek(ofExistingTab: true)
+		let (window, content, hosts) = Self.host(fixture)
+		defer {
+			window.contentView = nil
+			window.close()
+		}
+		let page = fixture.organization.tabs[1].id
+		try await pollUntil("the Peek's tab's page in its card", within: .seconds(5)) {
+			content.layoutSubtreeIfNeeded()
+			return hosts.value[page]?.window === window
+		}
+		#expect(hosts.value[page].map(Self.blurRadius) == 0, "a Peek of a loaded tab never blurs")
+
+		let restored = PeekCardEnvironment()
+		#expect(restored.isInteractive)
+		#expect(restored.blurFader == nil)
+		#expect(restored.suppressedTabs.isEmpty)
+	}
+
+	private static func host(
+		_ fixture: Fixture
+	) -> (NSWindow, NSView, LockIsolated<[BrowserCore.Tab.ID: NSView]>) {
+		let hosts: LockIsolated<[BrowserCore.Tab.ID: NSView]> = .init([:])
+		let surface = BrowserSurfaceClient(
+			attach: { id, view in hosts.withValue { $0[id] = view } },
+			detach: { view in hosts.withValue { $0 = $0.filter { $0.value !== view } } }
+		)
+		let window = NSWindow(
+			contentRect: .init(x: -10_000, y: -10_000, width: 900, height: 600),
+			styleMask: [.borderless],
+			backing: .buffered,
+			defer: false
+		)
+		window.isReleasedWhenClosed = false
+		let viewer = fixture.viewStore.scope(state: \.main.viewer, action: \.main.viewer)
+		let content = NSHostingView(
+			rootView: ViewerView(store: viewer, surface: surface)
+				.frame(maxWidth: .infinity, maxHeight: .infinity)
+				.modifier(PeekHostPresentation(store: fixture.viewStore, windowID: fixture.store.state.main.id, surface: surface))
+		)
+		window.contentView = content
+		window.orderFrontRegardless()
+		return (window, content, hosts)
+	}
+
+	/// The engine's report on the Peek's first page.
+	private static func report(
+		_ fixture: Fixture,
+		isLoading: Bool
+	) {
+		let peek = fixture.viewStore.withState { $0.peeks[id: fixture.peek.id] }
+		guard let peek else { return }
+		fixture.viewStore.send(.peeks(.element(id: peek.id, action: .viewer(.event(.navigation(
+			peek.tab.id,
+			peek.viewer.generation,
+			.init(url: peek.tab.restoration.url, title: "Preview", isLoading: isLoading)
+		))))))
+	}
+
+	private static func hasBlurFilter(_ host: NSView) -> Bool {
+		host.layer?.filters?.contains { ($0 as? NSObject)?.value(forKey: "name") as? String == "arxSurfaceBlur" } == true
+	}
+
 	/// The engine page's own blur on a host's layer, as BrowserSurfaceClient sets it.
 	private static func blurRadius(of host: NSView) -> CGFloat {
 		let filter = host.layer?.filters?.first { ($0 as? NSObject)?.value(forKey: "name") as? String == "arxSurfaceBlur" }
