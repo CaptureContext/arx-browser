@@ -42,10 +42,13 @@ public struct PasswordsHelperClient: Sendable {
 		_ rules: PasswordsHelperPasswordRules
 	) async throws(PasswordsHelperFailure) -> PasswordsHelperGeneratedPassword
 
-	/// Reports a suggested password filled into a site's form.
+	/// Reports a suggested password filled into a site's form. Returns once it's sent: the helper's
+	/// answer isn't awaited (DEV-1532).
 	public var didFillGeneratedPassword: @Sendable (_ site: String, _ password: String) async throws(PasswordsHelperFailure) -> Void
 
-	/// Offers to save an account in Apple Passwords; the helper asks the person in its own alert.
+	/// Offers to save an account in Apple Passwords, or its changed password; the helper asks the
+	/// person in its own alert. Returns once it's sent (DEV-1524). `site` is the host, with the port
+	/// when there is one.
 	public var save: @Sendable (
 		_ site: String,
 		_ username: String,
@@ -61,7 +64,8 @@ public struct PasswordsHelperClient: Sendable {
 		_ item: PasswordsHelperOneTimeCode
 	) async throws(PasswordsHelperFailure) -> PasswordsHelperCode
 
-	/// Reports a code filled, so one from Messages or Mail counts as used.
+	/// Reports a code filled, so one from Messages or Mail counts as used. A code without an id, from
+	/// Apple Passwords, isn't reported.
 	public var didFillOneTimeCode: @Sendable (_ site: String, _ id: String?) async throws(PasswordsHelperFailure) -> Void
 
 	/// Forgets the session and stops the helper.
@@ -254,12 +258,54 @@ public struct PasswordsHelperGeneratedPassword: Equatable, Sendable, CustomStrin
 	/// The helper made it, to the page's rules; otherwise Security's generator did.
 	public var fromHelper: Bool
 
+	/// Why Security's generator made it, for the log; nil when the helper did.
+	public var fallback: Fallback?
+
+	/// Why a strong password didn't come from the helper (DEV-1532). Reasons only: never the
+	/// password or anything else the helper holds.
+	public enum Fallback: Equatable, Sendable, CustomStringConvertible {
+		/// Arx isn't paired with the helper.
+		case notPaired
+
+		/// The helper doesn't say it makes them.
+		case notOffered
+
+		/// It didn't answer before the fill's deadline.
+		case deadline
+
+		/// It didn't make one when asked earlier in this run, so it wasn't asked again.
+		case helperDidntBefore
+
+		/// It answered with this status.
+		case status(Int64)
+
+		/// It answered without a password, with these keys.
+		case noPassword(keys: [String])
+
+		/// The request failed.
+		case failed(PasswordsHelperFailure)
+
+		public var description: String {
+			switch self {
+			case .notPaired: "not paired"
+			case .notOffered: "the helper doesn't offer them"
+			case .deadline: "no answer before the deadline"
+			case .helperDidntBefore: "the helper didn't make one earlier"
+			case let .status(code): "status \(code)"
+			case let .noPassword(keys): "no password in the reply (keys: \(keys.joined(separator: ", ")))"
+			case let .failed(failure): "failed (\(failure))"
+			}
+		}
+	}
+
 	public init(
 		password: String,
-		fromHelper: Bool
+		fromHelper: Bool,
+		fallback: Fallback? = nil
 	) {
 		self.password = password
 		self.fromHelper = fromHelper
+		self.fallback = fallback
 	}
 
 	public var description: String { "PasswordsHelperGeneratedPassword(<redacted>)" }

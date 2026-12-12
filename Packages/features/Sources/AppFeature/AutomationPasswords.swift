@@ -108,6 +108,9 @@ internal struct AutomationPasswords {
 	@Dependency(\.browserEngine)
 	private var engine
 
+	@Dependency(\.passwordSaveRouting)
+	private var routing
+
 	private enum Cancellation: Hashable {
 		case saveOffers
 	}
@@ -117,8 +120,14 @@ internal struct AutomationPasswords {
 	internal var body: some ReducerOf<Self> {
 		CombineReducers(filter: \.automation) {
 			Pullback(\.automation.ui.observePasswordSaves) { _ in
-				.run { [engine] send in
+				.run { [engine, routing] send in
 					for await offer in await engine.passwordSaveOffers() {
+						// A strong password Arx filled from Apple Passwords saves there, in the helper's
+						// own alert, so Arx's sheet doesn't offer it a second time (DEV-1524).
+						if await routing.takes(offer) {
+							_ = await engine.answerPasswordSave(offer.tabID, offer.token, .notNow)
+							continue
+						}
 						await send(.automation(.event(.passwordSaveOffered(offer))))
 					}
 				}

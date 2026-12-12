@@ -70,6 +70,11 @@ internal final class AutofillDropdown {
 		}
 		model.accept = { [weak self] in self?.accept($0) }
 		model.hover = { [weak self] in self?.hover($0) }
+		#if APPLE_PASSWORDS_EXPERIMENT
+		// DEV-1531: a strong password filled from Apple Passwords shows over its tab's page.
+		signIn.pageView = view
+		if GeneratedPasswords.shared.reveal == nil { GeneratedPasswords.shared.reveal = GeneratedPasswordReveal() }
+		#endif
 	}
 
 	internal func start() {

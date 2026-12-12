@@ -51,7 +51,7 @@ internal struct PasswordsHelperGapsTests {
 		// Paired, but the helper doesn't say it makes them.
 		let plain: FakePasswordsHelper = .init(capabilities: [:])
 		let paired: PasswordsHelperSession = try await Self.paired(plain)
-		#expect(try await paired.strongPassword(site: "example.com", rules: .init()) == .init(password: "fallback-abcdef-234567", fromHelper: false))
+		#expect(try await paired.strongPassword(site: "example.com", rules: .init()) == .init(password: "fallback-abcdef-234567", fromHelper: false, fallback: .notOffered))
 		#expect(!plain.requests.contains { $0.command == HelperCommand.getStrongPasswordSuggestions.rawValue })
 
 		// Says it does but answers with nothing usable.
@@ -85,7 +85,7 @@ internal struct PasswordsHelperGapsTests {
 
 		try await session.save(site: "example.com", username: "ada", password: "fixture-abcdef-234567")
 		let saved: FakePasswordsHelper.Request? = helper.requests.last
-		#expect(saved?.command == HelperCommand.newAccountForURL.rawValue)
+		#expect(saved?.command == HelperCommand.setPasswordForLoginNameAndURL.rawValue)
 		#expect(saved?.body?["NURL"]?.stringValue == "example.com")
 		#expect(saved?.body?["NUSR"]?.stringValue == "ada")
 		#expect(saved?.body?["ACT"]?.int64Value == Int64(HelperAction.maybeAdd.rawValue))
@@ -112,7 +112,14 @@ internal struct PasswordsHelperGapsTests {
 
 		try await session.didFillOneTimeCode(site: "example.com", id: "G-2")
 		#expect(helper.requests.last?.command == HelperCommand.didFillOneTimeCode.rawValue)
-		#expect(helper.requests.last?.body?["guid"]?.stringValue == "G-2")
+		#expect(helper.requests.last?.body?["oneTimeCode"]?["guid"]?.stringValue == "G-2")
+		#expect(helper.requests.last?.body?["guid"] == nil)
+
+		// A code from Apple Passwords has no id: nothing is reported, so the helper never takes a
+		// report for a request for the code and asks for Touch ID again.
+		let sent: Int = helper.requests.count
+		try await session.didFillOneTimeCode(site: "example.com", id: nil)
+		#expect(helper.requests.count == sent)
 
 		#expect(try await session.oneTimeCodes(site: "nothing.test") == [])
 	}

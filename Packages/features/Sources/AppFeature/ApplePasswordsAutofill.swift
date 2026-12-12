@@ -84,6 +84,13 @@ internal final class ApplePasswordsAutofill {
 	/// The account picked in each tab, by name and site only, until its password step or two minutes.
 	private var picked: [BrowserCore.Tab.ID: (login: PasswordsHelperLogin, until: ContinuousClock.Instant)] = [:]
 
+	/// Strong passwords filled and not yet submitted or edited (DEV-1531): shown to the person, never
+	/// kept in the store.
+	internal var generated: GeneratedPasswords = .shared
+
+	/// The tab's page, for showing a filled strong password over it; the autofill list sets it.
+	internal var pageView: @MainActor (BrowserCore.Tab.ID) -> NSView? = { _ in nil }
+
 	internal init(
 		store: StoreOf<AppFeature>,
 		client: BrowserEngineClient,
@@ -115,6 +122,7 @@ internal final class ApplePasswordsAutofill {
 		switch event {
 		case let .ask(tabID, request, site, field, typed):
 			applePasswordsLog.notice("ask: \(Self.name(of: field), privacy: .public) field, typed \(!(typed ?? "").isEmpty, privacy: .public)")
+			generated.asked(tabID, field: field)
 			answering[tabID]?.cancel()
 			guard let source = source(for: tabID) else {
 				// Nothing of Apple Passwords for this profile (it chose Chromium, say): answer no rows,
@@ -560,11 +568,31 @@ internal final class ApplePasswordsAutofill {
 		let password: String = Self.fitting(suggested.password, maxLength: maxLength)
 		let filled: Bool = client.fillSignIn(tabID, request, "", password)
 		applePasswordsLog.notice("strong password: from the helper \(suggested.fromHelper, privacy: .public), engine filled \(filled, privacy: .public)")
+		if let fallback = suggested.fallback {
+			// Reasons only: a status code or the reply's key names, never the password.
+			applePasswordsLog.notice("strong password: Security's generator, because \(String(describing: fallback), privacy: .public)")
+		}
 		guard filled else { return }
-		do {
+		generated.filled(GeneratedPassword(tabID: tabID, site: site, password: password), view: pageView(tabID), client: client)
+		Self.report { [helper] () async throws(PasswordsHelperFailure) in
 			try await helper.didFillGeneratedPassword(site, password)
-		} catch {
+		} failed: { error in
 			applePasswordsLog.notice("strong password: report failed (\(String(describing: error), privacy: .public))")
+		}
+	}
+
+	/// Sends a report to the helper off the fill path (DEV-1532): nothing waits for it, and a failure
+	/// is only logged.
+	private static func report(
+		_ send: @escaping @Sendable () async throws(PasswordsHelperFailure) -> Void,
+		failed: @escaping @Sendable (PasswordsHelperFailure) -> Void
+	) {
+		Task.detached {
+			do throws(PasswordsHelperFailure) {
+				try await send()
+			} catch {
+				failed(error)
+			}
 		}
 	}
 
@@ -593,9 +621,10 @@ internal final class ApplePasswordsAutofill {
 		let filled: Bool = client.fillSignIn(tabID, request, "", code.code)
 		applePasswordsLog.notice("code: engine filled \(filled, privacy: .public)")
 		guard filled else { return }
-		do {
-			try await helper.didFillOneTimeCode(site, code.id)
-		} catch {
+		let id: String? = code.id
+		Self.report { [helper] () async throws(PasswordsHelperFailure) in
+			try await helper.didFillOneTimeCode(site, id)
+		} failed: { error in
 			applePasswordsLog.notice("code: report failed (\(String(describing: error), privacy: .public))")
 		}
 	}
