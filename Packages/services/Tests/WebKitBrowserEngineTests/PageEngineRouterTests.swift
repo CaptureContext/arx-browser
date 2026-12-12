@@ -233,6 +233,32 @@ internal struct PageEngineRouterTests {
 		#expect(view.superview === host)
 	}
 
+	/// DEV-1529: a Split View coming in stages each pane on its own stage, in one window. Each
+	/// keeps its page; letting one go leaves the other.
+	@Test
+	internal func eachStageKeepsItsOwnWebKitPage() async throws {
+		let fixture = RouterFixture()
+		let first = tab("https://www.netflix.com")
+		let second = tab("https://www.netflix.com/browse")
+		try await fixture.client.open(first)
+		try await fixture.client.open(second)
+		let leading = Self.windowHost()
+		let trailing = NSView(frame: leading.host.bounds)
+		leading.window.contentView?.addSubview(trailing)
+
+		fixture.router.surface.stage(first.id, leading.host)
+		fixture.router.surface.stage(second.id, trailing)
+		let firstView = try #require(fixture.router.pages.page(first.id)?.webView)
+		let secondView = try #require(fixture.router.pages.page(second.id)?.webView)
+		#expect(firstView.superview === leading.host)
+		#expect(secondView.superview === trailing)
+
+		fixture.router.surface.stage(nil, leading.host)
+		try await Task.sleep(for: .milliseconds(400))
+		#expect(firstView.superview == nil)
+		#expect(secondView.superview === trailing, "the other stage's page stays")
+	}
+
 	/// Codex review: staged again before it left, a page is drawn in front of the one staged
 	/// meanwhile, which is on its way off; neither counts as visible for capture there.
 	@Test

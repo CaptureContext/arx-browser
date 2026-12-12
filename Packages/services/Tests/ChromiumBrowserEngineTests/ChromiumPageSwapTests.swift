@@ -226,6 +226,33 @@ internal struct ChromiumPageSwapTests {
 		host.dismantle()
 	}
 
+	/// DEV-1529: each stage keeps its own page, so a Split View coming in between spaces draws
+	/// every pane live; letting one stage's page go leaves the other's where it is.
+	@Test
+	internal func eachStageKeepsItsOwnPage() async throws {
+		let fixture = try SwapFixture(pages: 3)
+		defer { fixture.close() }
+		let tabs = try await fixture.open()
+		let host = fixture.host(showing: tabs[0])
+		try await fixture.drawn(tabs[0], context: 1)
+		let leading = NSView(frame: host.view.frame)
+		let trailing = NSView(frame: host.view.frame)
+		fixture.window.contentView?.addSubview(leading)
+		fixture.window.contentView?.addSubview(trailing)
+
+		fixture.engine.stage(tabs[1], in: leading)
+		fixture.engine.stage(tabs[2], in: trailing)
+		#expect(fixture.view(tabs[1]).superview === leading)
+		#expect(fixture.view(tabs[2]).superview === trailing)
+		#expect(fixture.engine.stagedTab(on: leading) == tabs[1])
+		#expect(fixture.engine.stagedTab(on: trailing) == tabs[2])
+
+		fixture.engine.stage(nil, in: leading)
+		try await fixture.wait { fixture.view(tabs[1]).superview == nil }
+		#expect(fixture.view(tabs[2]).superview === trailing, "the other stage's page stays")
+		host.dismantle()
+	}
+
 	/// A page counts as drawn only once it draws something it didn't as it left its window.
 	@Test
 	internal func aPageBackInAWindowHasDrawnOnlyOnceItsLayersChange() async throws {
