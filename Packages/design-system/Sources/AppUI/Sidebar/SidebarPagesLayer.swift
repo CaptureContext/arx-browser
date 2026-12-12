@@ -142,6 +142,18 @@ internal struct SidebarSlidLayer<Content: View>: NSViewRepresentable {
 		.init()
 	}
 
+	/// The layer is as large as the frame the pager puts it in. Left to itself SwiftUI asks
+	/// AppKit for the view's fitting size on every layout, and AppKit works that out from the
+	/// constraints of every view under the layer, every row of the sidebar, to arrive at the
+	/// same size (DEV-1554).
+	internal func sizeThatFits(
+		_ proposal: ProposedViewSize,
+		nsView: SidebarSlidLayerView,
+		context: Context
+	) -> CGSize? {
+		proposal.replacingUnspecifiedDimensions(by: .zero)
+	}
+
 	internal func updateNSView(
 		_ view: SidebarSlidLayerView,
 		context: Context

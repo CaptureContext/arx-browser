@@ -86,6 +86,67 @@ internal struct LibrarySlideCostTests {
 	}
 	#endif
 
+	/// DEV-1554: a selected tab lays the sidebar out again, and SwiftUI sizes the pager's slid
+	/// layers from what it offers them. Before, it asked AppKit for each layer's fitting size,
+	/// which AppKit works out from the constraints of every view under the layer, every row of
+	/// the sidebar, several times a selection.
+	@Test
+	internal func selectingATabNeverSizesASlidLayerFromItsConstraints() throws {
+		try SlidLayerFitting.install()
+		let measured: Int = SlidLayerFitting.count
+		let window = SlidWindow(pageFollowsLibrary: false)
+		defer { window.close() }
+
+		let layers: [CGRect] = window.slidLayerFrames
+		for index in 1...4 { window.selectTab(index) }
+		#expect(SlidLayerFitting.count == measured)
+
+		// The pages and the Favorites over them, each as wide as the sidebar and as tall as the
+		// pager made it.
+		#expect(layers.count >= 2, "\(layers)")
+		#expect(layers.allSatisfy { $0.width == SlidWindow.sidebarWidth && $0.height > 0 }, "\(layers)")
+		#expect(window.slidLayerFrames == layers)
+	}
+
+	/// Prints what selecting a tab costs the sidebar. Off unless `ARX_TAB_SELECT_COST` is set;
+	/// `ARX_TAB_SELECT_TABS` lists how many tabs each space has, and `ARX_TAB_SELECT_COST_OUT`
+	/// names a file for the report.
+	@Test(.enabled(if: ProcessInfo.processInfo.environment["ARX_TAB_SELECT_COST"] != nil))
+	internal func selectingATab() throws {
+		try SlidLayerFitting.install()
+		let environment = ProcessInfo.processInfo.environment
+		let counts: [Int] = (environment["ARX_TAB_SELECT_TABS"] ?? "10,40,100")
+			.split(separator: ",")
+			.compactMap { Int($0) }
+		let selections: Int = 40
+		var lines: [String] = []
+		for tabs in counts {
+			let window = SlidWindow(tabs: tabs, pageFollowsLibrary: false)
+			defer { window.close() }
+
+			for index in 0..<4 { window.selectTab(index % tabs) }
+			let measured: Int = SlidLayerFitting.count
+			let frames: [SlideFrame] = (0..<selections).map { window.selectTab(($0 * 7 + 1) % tabs) }
+			let instructions: [Double] = frames.map(\.instructions).sorted()
+			let wall: [Double] = frames.map(\.wall).sorted()
+			lines.append(String(
+				format: "TAB_SELECT_COST tabs=%d selections=%d instructions median=%.1fM p90=%.1fM | wall median=%.2fms p90=%.2fms | slid layers sized from constraints per selection=%.1f",
+				tabs,
+				selections,
+				instructions[selections / 2],
+				instructions[selections * 9 / 10],
+				wall[selections / 2],
+				wall[selections * 9 / 10],
+				Double(SlidLayerFitting.count - measured) / Double(selections)
+			))
+		}
+		let report: String = lines.joined(separator: "\n")
+		print(report)
+		if let path = environment["ARX_TAB_SELECT_COST_OUT"] {
+			try (report + "\n").write(toFile: path, atomically: true, encoding: .utf8)
+		}
+	}
+
 	/// Prints what each frame of the slide costs. Off unless `ARX_LIBRARY_SLIDE_COST` is set;
 	/// `ARX_LIBRARY_SLIDE_TABS` sets each space's tabs and `ARX_LIBRARY_SLIDE_STEPS` the frames
 	/// of one slide.
@@ -171,6 +232,38 @@ internal struct LibrarySlideCostTests {
 			idle[idle.count / 2]
 		))
 		return lines
+	}
+}
+
+/// Counts how often AppKit works out a slid layer's size from its constraints, which is what
+/// SwiftUI asks of a representable's view when the representable doesn't size it. AppKit has no
+/// public hook for that, so the layer's class gets its own implementation of the method SwiftUI
+/// calls, which counts and hands on to `NSView`'s.
+@MainActor
+private enum SlidLayerFitting {
+	fileprivate nonisolated(unsafe) static var count: Int = 0
+	private static var isInstalled: Bool = false
+
+	fileprivate static func install() throws {
+		guard !isInstalled else { return }
+
+		typealias Fitting = @convention(c) (NSView, Selector, NSSize, Float, Float) -> NSSize
+		let selector = NSSelectorFromString(
+			"systemLayoutSizeFittingSize:withHorizontalFittingPriority:verticalFittingPriority:"
+		)
+		let method: Method = try #require(class_getInstanceMethod(NSView.self, selector))
+		let inherited = unsafeBitCast(method_getImplementation(method), to: Fitting.self)
+		let counting: @convention(block) (NSView, NSSize, Float, Float) -> NSSize = { view, size, horizontal, vertical in
+			count += 1
+			return inherited(view, selector, size, horizontal, vertical)
+		}
+		try #require(class_addMethod(
+			SidebarSlidLayerView.self,
+			selector,
+			imp_implementationWithBlock(counting),
+			method_getTypeEncoding(method)
+		))
+		isInstalled = true
 	}
 }
 
@@ -346,7 +439,7 @@ private struct SlidRoot: View {
 			isPinned: true,
 			libraryMotion: inputs.libraryMotion,
 			pageFollowsLibrary: pageFollowsLibrary,
-			width: 260
+			width: SlidWindow.sidebarWidth
 		) {
 			SidebarPager(
 				spaces: inputs.spaces.map(\.summary),
@@ -391,6 +484,7 @@ private struct SlidRoot: View {
 @MainActor
 private final class SlidWindow {
 	private static let size: CGSize = .init(width: 1_200, height: 800)
+	fileprivate static let sidebarWidth: CGFloat = 260
 
 	private let inputs: SlideInputs
 	private let page: PageProbeView
@@ -505,6 +599,30 @@ private final class SlidWindow {
 
 	fileprivate func close() {
 		window.close()
+	}
+
+	/// Selects another of the first space's tabs and runs the frame that shows it.
+	@discardableResult
+	fileprivate func selectTab(_ index: Int) -> SlideFrame {
+		let wallStart: CFTimeInterval = CACurrentMediaTime()
+		let instructionsStart: Double = threadInstructions()
+		inputs.spaces[0].selectedID = .tab(uuid(0, index))
+		frame()
+		return .init(
+			wall: (CACurrentMediaTime() - wallStart) * 1_000,
+			instructions: threadInstructions() - instructionsStart
+		)
+	}
+
+	/// Where the pager's slid layers are in the window, in reading order.
+	fileprivate var slidLayerFrames: [CGRect] {
+		var frames: [CGRect] = []
+		func visit(_ view: NSView) {
+			if view is SidebarSlidLayerView { frames.append(view.convert(view.bounds, to: nil)) }
+			view.subviews.forEach(visit)
+		}
+		visit(host)
+		return frames.sorted { ($0.minY, $0.minX) < ($1.minY, $1.minX) }
 	}
 
 	/// What a frame costs when nothing changes, for comparison.
