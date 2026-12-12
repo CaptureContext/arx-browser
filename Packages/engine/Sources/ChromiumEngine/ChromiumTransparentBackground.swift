@@ -9,10 +9,23 @@ internal typealias ChromiumTransparentBackgroundFunction = @convention(c) (UInt6
 
 internal let ChromiumTransparentBackgroundSymbol: String = "ArxEngineSetPageTransparentBackground"
 
+/// `bool ArxEngineTranslucentBackgroundsEnabled(void)` (DEV-1505, 13 Dec): whether the engine's
+/// pages paint their background colors fainter, Blink's `kArxTranslucentBackgrounds`, which the
+/// engine turns on for `ARX_TRANSPARENT_PAGES`. Outside the ABI table.
+internal typealias ChromiumTranslucentBackgroundsEnabledFunction = @convention(c) () -> Bool
+
+internal let ChromiumTranslucentBackgroundsEnabledSymbol: String = "ArxEngineTranslucentBackgroundsEnabled"
+
 extension ChromiumRuntime {
 	/// Whether this engine can draw a page with no base color of its own (DEV-1505).
 	public var supportsTransparentBackgrounds: Bool {
 		optionalExports.transparentBackground != nil
+	}
+
+	/// Whether this engine's pages paint their background colors fainter (DEV-1505): it has the
+	/// export, and `ARX_TRANSPARENT_PAGES` turned Blink's feature on as it started.
+	public var hasTranslucentBackgrounds: Bool {
+		state == .running && optionalExports.translucentBackgroundsEnabled?() == true
 	}
 
 	/// Sets whether `page` draws a base color under its document. False when the engine can't.

@@ -1,20 +1,22 @@
-import Foundation
 import AppKit
+import Foundation
 import JavaScriptCore
 import Testing
 import WebKit
 
 @testable import ElementPicker
 
-/// DEV-1505: the heuristic that tells a page's ground from its content surfaces, run as the page
-/// runs it, in JavaScriptCore.
+/// DEV-1505 (Max, 13 Dec 2026): a WebKit page's background colors paint fainter by a factor of
+/// their own alpha, html and body by 0.05, headers by 0.40, everything else by 0.25. The factors
+/// and the arithmetic run as the page runs them, in JavaScriptCore; the whole script in an
+/// offscreen `WKWebView`.
 @Suite
 internal struct TransparentPageStylesTests {
 	private let context: JSContext
 
 	internal init() throws {
 		let context = try #require(JSContext())
-		context.evaluateScript(TransparentPageStyles.core + "\nglobalThis.__core = { parseColor, luminance, contrast, imageKind, gradientIsOpaque, classify, applies };")
+		context.evaluateScript(TransparentPageStyles.core + "\nglobalThis.__core = { parseColor, factor, scaled, css };")
 		#expect(context.exception == nil, "\(context.exception?.toString() ?? "")")
 		self.context = context
 	}
@@ -28,115 +30,52 @@ internal struct TransparentPageStylesTests {
 		#expect(color("rgba(10, 20, 30, 0.5)") == [10, 20, 30, 0.5])
 		#expect(color("rgb(10 20 30 / 50%)") == [10, 20, 30, 0.5])
 		#expect(color("transparent") == [0, 0, 0, 0])
-		// A color space getComputedStyle keeps as written is unknown, so nothing is cleared for it.
+		// A color space getComputedStyle keeps as written is unknown, so it's left as it is.
 		#expect(color("oklch(0.7 0.1 200)") == nil)
-		#expect(color("") == nil)
+	}
+
+	// MARK: - Factors
+
+	@Test
+	internal func theFactorsAreMaxs() {
+		#expect(TransparentPageStyles.rootFactor == 0.05)
+		#expect(TransparentPageStyles.headerFactor == 0.40)
+		#expect(TransparentPageStyles.otherFactor == 0.25)
+		#expect(factor(tag: "html", isRoot: true) == 0.05)
+		#expect(factor(tag: "body", isRoot: true) == 0.05)
+		#expect(factor(tag: "header") == 0.4)
+		#expect(factor(tag: "nav") == 0.4)
+		#expect(factor(tag: "div", role: "banner") == 0.4)
+		#expect(factor(tag: "div", role: "navigation") == 0.4)
+		#expect(factor(tag: "div", position: "sticky") == 0.4)
+		#expect(factor(tag: "div", position: "fixed") == 0.4)
+		#expect(factor(tag: "div") == 0.25)
+		#expect(factor(tag: "pre") == 0.25)
+		#expect(factor(tag: "section", position: "relative") == 0.25)
+	}
+
+	/// The alpha is multiplied, not set: a color that's already see-through gets fainter by the
+	/// same factor, so a stack of them still blends.
+	@Test
+	internal func theAlphaIsMultipliedNotSet() {
+		#expect(scaled([255, 255, 255, 1], by: 0.05) == "rgba(255, 255, 255, 0.05)")
+		#expect(scaled([255, 255, 255, 1], by: 0.25) == "rgba(255, 255, 255, 0.25)")
+		#expect(scaled([0, 0, 0, 0.5], by: 0.25) == "rgba(0, 0, 0, 0.125)")
+		#expect(scaled([20, 40, 60, 0.4], by: 0.4) == "rgba(20, 40, 60, 0.16)")
+		// Nothing to scale.
+		#expect(scaled([0, 0, 0, 0], by: 0.25) == nil)
+		#expect(scaled(nil, by: 0.25) == nil)
 	}
 
 	@Test
-	internal func itTellsImagesFromGradients() {
-		#expect(text("imageKind", "none") == "none")
-		#expect(text("imageKind", "linear-gradient(rgb(255, 255, 255), rgb(0, 0, 0))") == "gradient")
-		#expect(text("imageKind", "url(\"https://example.com/a.png\")") == "image")
-		#expect(text("imageKind", "linear-gradient(rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0)), url(\"a.png\")") == "image")
-		#expect(flag("gradientIsOpaque", "linear-gradient(rgb(255, 255, 255), rgb(240, 240, 240))") == true)
-		#expect(flag("gradientIsOpaque", "linear-gradient(rgba(255, 255, 255, 0.3), rgba(0, 0, 0, 0))") == false)
-		#expect(flag("gradientIsOpaque", "radial-gradient(rgb(255, 255, 255), transparent)") == false)
-	}
-
-	// MARK: - Classification
-
-	@Test
-	internal func theRootLosesAnOpaqueColorButNeverAnImage() {
-		#expect(classify(.root(background: white)) == "color/root")
-		#expect(classify(.root(background: white, image: "linear-gradient(rgb(255, 255, 255), rgb(230, 230, 240))")) == "all/root")
-		// A subtle see-through gradient over the ground stays; the color under it goes.
-		#expect(classify(.root(background: white, image: "linear-gradient(rgba(0, 0, 255, 0.1), rgba(0, 0, 0, 0))")) == "color/root")
-		#expect(classify(.root(background: white, image: "url(\"paper.png\")")) == "keep/image")
-		#expect(classify(.root(background: transparent)) == "none/clear")
-	}
-
-	@Test
-	internal func aFullPageContainerIsTheGround() {
-		// Body and html paint nothing: the first tall, full-width wrapper is the page.
-		#expect(classify(.element("div", background: white, width: 1, height: 3, depth: 1)) == "color/container")
-		#expect(classify(.element("main", background: white, width: 1, height: 0.8, depth: 2)) == "color/container")
-		// Too deep, or too short, to be the page itself.
-		#expect(classify(.element("div", background: white, width: 1, height: 3, depth: 5)) == "keep/band")
-		#expect(classify(.element("div", background: white, width: 1, height: 0.2, depth: 1)) == "keep/band")
-	}
-
-	@Test
-	internal func aWideBlockInThePagesColorIsTheGroundAndAnotherColorIsContent() {
-		let page = Page(color: white)
-		#expect(classify(.element("header", background: white, width: 1, height: 0.1, depth: 1), page: page) == "color/page")
-		#expect(classify(.element("section", background: [252, 252, 252, 1], width: 1, height: 0.5, depth: 2), page: page) == "color/page")
-		// A dark hero band or footer is the site's content.
-		#expect(classify(.element("footer", background: [20, 20, 30, 1], width: 1, height: 0.3, depth: 1), page: page) == "keep/band")
-	}
-
-	@Test
-	internal func contentSurfacesKeepTheirBackgrounds() {
-		let page = Page(color: white)
-		#expect(classify(.element("pre", background: [246, 248, 250, 1], width: 1, height: 0.3, depth: 3), page: page) == "keep/content")
-		#expect(classify(.element("div", background: white, width: 0.95, height: 0.4, depth: 2, radius: 12), page: page) == "keep/card")
-		#expect(classify(.element("div", background: white, width: 0.95, height: 0.4, depth: 2, shadow: true), page: page) == "keep/card")
-		#expect(classify(.element("article", background: white, width: 0.5, height: 2, depth: 2), page: page) == "keep/narrow")
-		#expect(classify(.element("div", background: white, width: 0.6, height: 0.6, depth: 1, role: "dialog"), page: page) == "keep/dialog")
-		#expect(classify(.element("div", background: white, width: 1, height: 1, depth: 1, modal: true), page: page) == "keep/dialog")
-	}
-
-	@Test
-	internal func mediaAndImagesAreNeverCleared() {
-		for tag in ["img", "video", "canvas", "svg", "iframe", "picture"] {
-			#expect(classify(.element(tag, background: white, width: 1, height: 1, depth: 1)) == "keep/media", "\(tag)")
+	internal func theSheetSetsEachGroupInALayer() {
+		let css = core.objectForKeyedSubscript("css").call(withArguments: [[["0", "rgba(255, 255, 255, 0.05)"]]])?.toString()
+		#expect(css == """
+		arx-transparent-pages {}
+		@layer arx-transparent-pages {
+		[data-arx-transparent="0"] { background-color: rgba(255, 255, 255, 0.05) !important; }
 		}
-		#expect(classify(.element("div", background: white, width: 1, height: 1, depth: 1, image: "url(\"hero.jpg\")")) == "keep/image")
-	}
-
-	@Test
-	internal func floatingBarsStayAndABackdropLayerGoes() {
-		let page = Page(color: white)
-		// A sticky header in the page's color would let the page scroll visibly under its text.
-		#expect(classify(.element("header", background: white, width: 1, height: 0.08, depth: 1, position: "sticky"), page: page) == "keep/floating")
-		#expect(classify(.element("nav", background: white, width: 1, height: 0.08, depth: 1, position: "fixed", zIndex: 10), page: page) == "keep/floating")
-		#expect(classify(.element("div", background: white, width: 1, height: 1, depth: 1, position: "fixed", zIndex: -1), page: page) == "color/backdrop")
-	}
-
-	@Test
-	internal func translucentLayersStay() {
-		let page = Page(color: white)
-		#expect(classify(.element("div", background: [0, 0, 0, 0.4], width: 1, height: 1, depth: 1, position: "fixed", zIndex: 100), page: page) == "none/translucent")
-		#expect(classify(.element("div", background: [255, 255, 255, 0.6], width: 1, height: 2, depth: 1), page: page) == "none/translucent")
-		#expect(classify(.element("div", background: transparent, width: 1, height: 2, depth: 1), page: page) == "none/clear")
-	}
-
-	// MARK: - Readability
-
-	@Test
-	internal func itAppliesOnlyWhereTheTextReadsOverTheWindow() {
-		let dark: [Double] = [17, 17, 17, 1]
-		let light: [Double] = [230, 230, 230, 1]
-		#expect(applies(dark, isDark: false))
-		#expect(!applies(dark, isDark: true))
-		#expect(applies(light, isDark: true))
-		#expect(!applies(light, isDark: false))
-		// Mid-gray text reads over neither well enough.
-		#expect(!applies([128, 128, 128, 1], isDark: false))
-		#expect(!applies([128, 128, 128, 1], isDark: true))
-		#expect(!applies(nil, isDark: false))
-	}
-
-	// MARK: - The script
-
-	/// The document-start script runs anywhere without throwing: outside a page it does nothing.
-	@Test
-	internal func theDocumentStartScriptIsValid() throws {
-		let context = try #require(JSContext())
-		context.evaluateScript(TransparentPageStyles.documentStartScript)
-		#expect(context.exception == nil, "\(context.exception?.toString() ?? "")")
-		#expect(TransparentPageStyles.documentStartScript.contains(TransparentPageStyles.attribute))
-		#expect(TransparentPageStyles.css.hasPrefix(TransparentPageStyles.marker + " {}"))
+		""")
 	}
 
 	// MARK: - On a page
@@ -148,153 +87,129 @@ internal struct TransparentPageStylesTests {
 	body { margin: 0; color: #111; background: #fff; }
 	#app { background: #fff !important; min-height: 100vh; }
 	header { background: #fff; height: 60px; }
-	.bar { position: sticky; top: 0; background: #fff; height: 40px; }
-	.card { background: #fff; border-radius: 12px; width: 300px; height: 100px; }
-	pre { background: #f6f8fa; }
+	.bar { position: sticky; top: 0; background: rgb(20, 40, 60); height: 40px; }
+	.card { background: rgba(0, 0, 0, 0.5); width: 300px; height: 100px; }
+	.gradient { background: linear-gradient(red, blue); height: 40px; }
 	.hero { background: #eee url("hero.png"); height: 100px; }
-	footer { background: #123; color: #eee; height: 120px; }
-	.scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.4); z-index: 5; }
 	</style></head><body>
 	<div id="app"><div class="bar">Bar</div><header>Header</header><div class="card">Card</div>
-	<pre>let code = 1</pre><div class="hero">Hero</div><footer>Footer</footer></div>
-	<div class="scrim"></div>
+	<div class="gradient">Gradient</div><div class="hero">Hero</div><p id="text">Text</p></div>
 	</body></html>
 	"""
 
-	/// The walker marks the page's ground, html, body, the full-page wrapper and a header in the
-	/// page's color, and leaves the sticky bar, the card, the code block, the image, the dark
-	/// footer and the translucent scrim as the site draws them.
+	/// Each background paints fainter by its factor, a site's own `!important` included, and the
+	/// see-through card fainter by the same factor; text, gradients and images stay.
 	@MainActor
 	@Test
-	internal func itClearsThePagesGroundAndKeepsItsContent() async throws {
-		let page = try await WebPage(html: Self.page, isDark: false)
+	internal func everyBackgroundPaintsFainterOnAPage() async throws {
+		let page = try await WebPage(html: Self.page)
 		try await page.waitFor("return document.body.hasAttribute('\(TransparentPageStyles.attribute)');")
-		let marked: [String] = try await page.run("""
-		return Array.from(document.querySelectorAll('[\(TransparentPageStyles.attribute)]'))
-			.map((element) => element.id ? '#' + element.id : element.localName);
-		""")
-		#expect(marked == ["html", "body", "#app", "header"])
-
 		let backgrounds: [String] = try await page.run("""
-		return ['body', '#app', '.card', 'pre', 'footer'].map((selector) => getComputedStyle(document.querySelector(selector)).backgroundColor);
+		return ['html', 'body', '#app', 'header', '.bar', '.card', '.hero', '#text']
+			.map((selector) => getComputedStyle(document.querySelector(selector)).backgroundColor);
 		""")
-		#expect(backgrounds == ["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)", "rgb(255, 255, 255)", "rgb(246, 248, 250)", "rgb(17, 34, 51)"])
-		let image: String = try await page.run("return getComputedStyle(document.querySelector('.hero')).backgroundImage;")
-		#expect(image.contains("hero.png"))
+		#expect(backgrounds == [
+			"rgba(255, 255, 255, 0.05)",
+			"rgba(255, 255, 255, 0.05)",
+			"rgba(255, 255, 255, 0.25)",
+			"rgba(255, 255, 255, 0.4)",
+			"rgba(20, 40, 60, 0.4)",
+			"rgba(0, 0, 0, 0.125)",
+			"rgba(238, 238, 238, 0.25)",
+			"rgba(0, 0, 0, 0)",
+		])
+		let kept: [String] = try await page.run("""
+		return [getComputedStyle(document.querySelector('.gradient')).backgroundImage,
+			getComputedStyle(document.querySelector('.hero')).backgroundImage,
+			getComputedStyle(document.body).color];
+		""")
+		#expect(kept[0].contains("linear-gradient"))
+		#expect(kept[1].contains("hero.png"))
+		#expect(kept[2] == "rgb(17, 17, 17)")
 	}
 
-	/// Dark text over a dark window wouldn't read: the page keeps its ground.
+	/// A second look reads the site's own colors, not the faint ones: nothing gets fainter twice.
 	@MainActor
 	@Test
-	internal func aLightPageInADarkWindowKeepsItsGround() async throws {
-		let page = try await WebPage(html: Self.page, isDark: true)
-		try await page.waitFor("return document.readyState === 'complete' && !!globalThis.__arxTransparentPages;")
-		let count: Int = try await page.run("globalThis.__arxTransparentPages.run(); return document.querySelectorAll('[\(TransparentPageStyles.attribute)]').length;")
-		#expect(count == 0)
-		let background: String = try await page.run("return getComputedStyle(document.body).backgroundColor;")
-		#expect(background == "rgb(255, 255, 255)")
+	internal func lookingAgainScalesOnce() async throws {
+		let page = try await WebPage(html: Self.page)
+		try await page.waitFor("return document.body.hasAttribute('\(TransparentPageStyles.attribute)');")
+		let background: String = try await page.run("""
+		globalThis.__arxTransparentPages.run();
+		globalThis.__arxTransparentPages.run();
+		return getComputedStyle(document.querySelector('.card')).backgroundColor;
+		""")
+		#expect(background == "rgba(0, 0, 0, 0.125)")
+	}
+
+	/// An element the page adds later is scaled on the next look.
+	@MainActor
+	@Test
+	internal func contentAddedLaterIsScaled() async throws {
+		let page = try await WebPage(html: Self.page)
+		try await page.waitFor("return document.body.hasAttribute('\(TransparentPageStyles.attribute)');")
+		let _: Bool = try await page.run("""
+		const added = document.createElement('div');
+		added.id = 'added';
+		added.style.background = 'rgb(200, 0, 0)';
+		document.body.append(added);
+		return true;
+		""")
+		try await page.waitFor("return getComputedStyle(document.getElementById('added')).backgroundColor === 'rgba(200, 0, 0, 0.25)';")
+	}
+
+	/// The document-start script runs anywhere without throwing: outside a page it does nothing.
+	@Test
+	internal func theDocumentStartScriptIsValid() throws {
+		let context = try #require(JSContext())
+		context.evaluateScript(TransparentPageStyles.documentStartScript)
+		#expect(context.exception == nil, "\(context.exception?.toString() ?? "")")
 	}
 
 	// MARK: - Helpers
 
-	private let white: [Double] = [255, 255, 255, 1]
-	private let transparent: [Double] = [0, 0, 0, 0]
-
-	private struct Page {
-		var color: [Double]?
-	}
-
-	private struct Descriptor {
-		var values: [String: Any]
-
-		static func root(
-			background: [Double],
-			image: String = "none"
-		) -> Self {
-			.init(values: [
-				"tag": "body", "role": "", "modal": false, "isRoot": true, "depth": 0, "width": 1, "height": 1,
-				"position": "static", "zIndex": NSNull(), "background": TransparentPageStylesTests.color(background),
-				"image": image, "radius": 0, "shadow": false,
-			])
-		}
-
-		static func element(
-			_ tag: String,
-			background: [Double],
-			width: Double,
-			height: Double,
-			depth: Int,
-			radius: Double = 0,
-			shadow: Bool = false,
-			role: String = "",
-			modal: Bool = false,
-			position: String = "static",
-			zIndex: Int? = nil,
-			image: String = "none"
-		) -> Self {
-			.init(values: [
-				"tag": tag, "role": role, "modal": modal, "isRoot": false, "depth": depth, "width": width,
-				"height": height, "position": position, "zIndex": zIndex.map { $0 as Any } ?? NSNull(),
-				"background": TransparentPageStylesTests.color(background), "image": image, "radius": radius,
-				"shadow": shadow,
-			])
-		}
-	}
+	private var core: JSValue { context.objectForKeyedSubscript("__core") }
 
 	private static func color(_ values: [Double]) -> [String: Double] {
 		["r": values[0], "g": values[1], "b": values[2], "a": values[3]]
 	}
 
-	private var core: JSValue { context.objectForKeyedSubscript("__core") }
-
-	private func call(_ name: String, _ argument: Any) -> Any? {
-		core.objectForKeyedSubscript(name).call(withArguments: [argument])?.toObject()
-	}
-
-	private func text(_ name: String, _ argument: String) -> String? {
-		core.objectForKeyedSubscript(name).call(withArguments: [argument])?.toString()
-	}
-
-	private func flag(_ name: String, _ argument: String) -> Bool? {
-		core.objectForKeyedSubscript(name).call(withArguments: [argument])?.toBool()
-	}
-
 	private func color(_ text: String) -> [Double]? {
-		guard let object = call("parseColor", text) as? [String: Any] else { return nil }
+		guard let object = core.objectForKeyedSubscript("parseColor").call(withArguments: [text])?.toObject() as? [String: Any]
+		else { return nil }
 
 		return ["r", "g", "b", "a"].compactMap { (object[$0] as? NSNumber)?.doubleValue }
 	}
 
-	private func classify(
-		_ descriptor: Descriptor,
-		page: Page = .init()
-	) -> String {
-		let pageValue: [String: Any] = ["color": page.color.map { Self.color($0) as Any } ?? NSNull()]
-		let result = core.objectForKeyedSubscript("classify").call(withArguments: [descriptor.values, pageValue])
-		let action = result?.objectForKeyedSubscript("action").toString() ?? "?"
-		let reason = result?.objectForKeyedSubscript("reason").toString() ?? "?"
-		return "\(action)/\(reason)"
+	private func factor(
+		tag: String,
+		role: String = "",
+		isRoot: Bool = false,
+		position: String = "static"
+	) -> Double? {
+		let descriptor: [String: Any] = ["tag": tag, "role": role, "isRoot": isRoot, "position": position]
+		return core.objectForKeyedSubscript("factor").call(withArguments: [descriptor])?.toDouble()
 	}
 
-	private func applies(
-		_ text: [Double]?,
-		isDark: Bool
-	) -> Bool {
-		let value: Any = text.map { Self.color($0) as Any } ?? NSNull()
-		return core.objectForKeyedSubscript("applies").call(withArguments: [value, isDark])?.toBool() ?? false
+	private func scaled(
+		_ values: [Double]?,
+		by factor: Double
+	) -> String? {
+		let value: Any = values.map { Self.color($0) as Any } ?? NSNull()
+		guard let result = core.objectForKeyedSubscript("scaled").call(withArguments: [value, factor]), !result.isNull
+		else { return nil }
+
+		return result.toString()
 	}
 
-	/// A page at `https://www.example.com/` loaded offscreen in a light or dark view, with the
-	/// document-start script in the client world.
+	/// A page at `https://www.example.com/` loaded offscreen, with the document-start script in
+	/// the client world.
 	@MainActor
 	private final class WebPage {
 		let view: WKWebView
 		let window: NSWindow
 
-		init(
-			html: String,
-			isDark: Bool
-		) async throws {
+		init(html: String) async throws {
 			let configuration = WKWebViewConfiguration()
 			configuration.websiteDataStore = .nonPersistent()
 			configuration.userContentController.addUserScript(WKUserScript(
@@ -304,7 +219,6 @@ internal struct TransparentPageStylesTests {
 				in: .defaultClient
 			))
 			view = WKWebView(frame: .init(x: 0, y: 0, width: 640, height: 480), configuration: configuration)
-			view.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
 			window = NSWindow(
 				contentRect: .init(x: -10_000, y: -10_000, width: 640, height: 480),
 				styleMask: [.borderless],

@@ -23,8 +23,8 @@ extension ChromiumBrowserEngine {
 		for id in openPageIDs { setHiddenElements(on: id) }
 	}
 
-	/// Gives the tab's page its profile's lines as its document-start script, beside transparent
-	/// pages' (DEV-1505), and brings the profile's My filters lines over the first time.
+	/// Gives the tab's page its profile's lines as its document-start script, and brings the
+	/// profile's My filters lines over the first time.
 	internal func setHiddenElements(on id: Tab.ID) {
 		guard let page = chromiumPage(id) else { return }
 
@@ -38,7 +38,7 @@ extension ChromiumBrowserEngine {
 	}
 
 	/// The tab's page's document-start scripts: its profile's hidden elements, unless it's
-	/// private, and transparent pages' while they're on.
+	/// private. Transparent pages need none on Chromium pages: Blink scales their backgrounds.
 	internal func setDocumentStartScripts(on id: Tab.ID) {
 		guard let page = chromiumPage(id) else { return }
 
@@ -46,9 +46,6 @@ extension ChromiumBrowserEngine {
 		if let store = hiddenElementsStore, let profile = pageProfiles[id], !page.isPrivate {
 			let sites = store.sites(for: profile)
 			if !sites.isEmpty { scripts.append(HiddenElementStyles.documentStartScript(sites: sites)) }
-		}
-		if transparentPagesAreActive {
-			scripts.append(TransparentPageStyles.documentStartScript)
 		}
 		runtime.setDocumentStartScripts(scripts, on: page)
 	}
