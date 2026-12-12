@@ -731,11 +731,12 @@ public enum BrowserMetrics {
 		public static let dismissalBlurRadius: CGFloat = 6
 
 		/// The scale of the page behind an open Peek in a pane of `size` (DEV-1528): at most
-		/// `backgroundScale`, and small enough that the blur's spread, about `blurRadius` past each
-		/// edge of the scaled page, stays inside the pane, so no blurred edge is clipped. The
+		/// `backgroundScale`, and small enough that the blur's spread (`blurSpread(radius:)`) past
+		/// each edge of the scaled page stays inside the pane, so no blurred edge is clipped. The
 		/// spread is the same whatever the size, so a small pane, such as half of a split,
 		/// recedes further, by only as much as it needs; the shorter side decides, so the page
-		/// keeps its proportions under its rounded corners.
+		/// keeps its proportions under its rounded corners. Measured in the pane, never the window
+		/// (Max, 12 Dec 2026: "you can't just use a constant scaling of 0.975").
 		public nonisolated static func backgroundScale(
 			in size: CGSize,
 			blurRadius: CGFloat = backgroundBlurRadius
@@ -743,7 +744,14 @@ public enum BrowserMetrics {
 			let side: CGFloat = min(size.width, size.height)
 			guard side > 0, blurRadius > 0 else { return backgroundScale }
 
-			return max(minimumBackgroundScale, min(backgroundScale, 1 - 2 * blurRadius / side))
+			return max(minimumBackgroundScale, min(backgroundScale, 1 - 2 * blurSpread(radius: blurRadius) / side))
+		}
+
+		/// How far a Gaussian blur of `radius` shows past the edge of what it blurs: about twice
+		/// its radius before it fades out (12 Dec 2026; one radius left the blur cut off at a
+		/// split pane's edge).
+		public nonisolated static func blurSpread(radius: CGFloat) -> CGFloat {
+			2 * radius
 		}
 
 		/// However small its pane, the page behind a Peek never recedes past this.

@@ -211,6 +211,14 @@ private struct BrowserPeekRecedeAmount: ViewModifier {
 			// engine's page blurs its own layer (`browserSurfaceBlurRadius`).
 			.blur(radius: BrowserMetrics.Peek.backgroundBlurRadius * underlay.blurFraction)
 
+			// The card's hairline stays sharp over its blurred page, so the page behind still
+			// reads as a card (12 Dec 2026: the blur took it away).
+			.overlay {
+				if underlay.recede > 0 {
+					RecedingPageHairline(opacity: Double(underlay.recede))
+				}
+			}
+
 			// Scaled back far enough for the blur's spread to stay inside the pane (DEV-1528),
 			// measured as it's drawn, so a resize renders nothing here.
 			.visualEffect { [underlay] effect, geometry in
@@ -219,6 +227,21 @@ private struct BrowserPeekRecedeAmount: ViewModifier {
 
 			// Dimming isn't motion: it stays under Reduce Motion, as a crossfade.
 			.opacity(underlay.opacity)
+	}
+}
+
+/// The page card's hairline over a page receding behind a Peek, drawn after its blur.
+private struct RecedingPageHairline: View {
+	let opacity: Double
+
+	@Environment(\.browserPageIsFullBleed)
+	private var isFullBleed
+
+	var body: some View {
+		RoundedRectangle(cornerRadius: BrowserMetrics.PageCard.cornerRadius, style: .continuous)
+			.strokeBorder(BrowserTheme.pageBorder, lineWidth: BrowserMetrics.PageCard.borderWidth)
+			.opacity(isFullBleed ? 0 : opacity)
+			.allowsHitTesting(false)
 	}
 }
 
