@@ -338,6 +338,54 @@ internal struct SplitSpaceTransitionTests {
 		view.end()
 	}
 
+	/// DEV-1529: a Peek coming back with its space is drawn in the tab content coming in, out of
+	/// sight until the transition moves it in with its page; it shows from where the page area
+	/// coming in stands, and goes back out of sight at the end.
+	@Test
+	internal func aPeekComesInWithItsPageByItsLayer() throws {
+		let (_, content) = Self.window()
+		let card = CGRect(x: 60, y: 0, width: 760, height: 784)
+		let peek = BrowserLayerHostView(tabID: Self.left, card: card, isActive: true, isArriving: true)
+		peek.frame = CGRect(x: 300, y: 8, width: 892, height: 784)
+		content.addSubview(peek)
+		#expect(peek.alphaValue == 0, "out of sight until it moves")
+		#expect(peek.hitTest(CGPoint(x: 500, y: 400)) == nil, "no click reaches it")
+
+		let view = MainSpaceTransitionView()
+		view.frame = CGRect(x: 292, y: 0, width: 908, height: 800)
+		content.addSubview(view)
+		view.begin(stage: nil, pages: [Self.left], outgoingContent: .page, incomingContent: .page, incomingAppearance: nil, isRevealed: true)
+		#expect(view.outgoingLayerCount == 0, "a layer coming in never leaves")
+		view.takeIncomingLayer(peek)
+		view.takeIncomingLayer(peek)
+		#expect(view.incomingLayerCount == 1)
+		#expect(peek.alphaValue == 1)
+		let layer = try #require(peek.layer)
+		#expect(!CATransform3DIsIdentity(layer.transform), "where the page area coming in stands")
+
+		view.show(style: .scroll, direction: 1, progress: 0.5)
+		view.land()
+		#expect(CATransform3DIsIdentity(layer.transform), "at rest in place")
+		view.end()
+		#expect(view.incomingLayerCount == 0)
+		#expect(peek.alphaValue == 0)
+	}
+
+	/// DEV-1529: the tab content coming in stands over each pane coming in: a Split View's, or the
+	/// page card for a page alone.
+	@Test
+	internal func theTabContentComingInIsOverEachPane() {
+		let card = CGRect(x: 300, y: 8, width: 900, height: 784)
+		let page = BrowserPageAreaArrival(spaceID: Self.space.rawValue, tabID: Self.alone.rawValue)
+		expectNoDifference(MainIncomingTabContent.panes(of: page, card: card), [.init(tabID: Self.alone.rawValue, frame: card)])
+		expectNoDifference(MainIncomingTabContent.panes(of: page, card: nil), [])
+		let empty = BrowserPageAreaArrival(spaceID: Self.space.rawValue, tabID: nil)
+		expectNoDifference(MainIncomingTabContent.panes(of: empty, card: card), [])
+		let panes: [BrowserPageAreaArrival.Pane] = [.init(tabID: Self.left.rawValue, frame: .init(x: 300, y: 8, width: 440, height: 784))]
+		let split = BrowserPageAreaArrival(spaceID: Self.space.rawValue, tabID: Self.left.rawValue, panes: panes)
+		expectNoDifference(MainIncomingTabContent.panes(of: split, card: card), panes)
+	}
+
 	/// A window that's never shown.
 	private static func window() -> (window: NSWindow, content: NSView) {
 		let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1200, height: 800), styleMask: [.borderless], backing: .buffered, defer: true)

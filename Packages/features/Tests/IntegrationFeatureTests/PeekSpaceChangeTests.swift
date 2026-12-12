@@ -80,11 +80,16 @@ internal struct PeekSpaceChangeTests {
 		let personal = fixture.organization.spaces[1].id
 		let tabID = try #require(peek.source.tabID)
 
-		// In front as the page area sets out: it leaves with it.
+		// In front as the page area sets out: it's in its tab's content in the pane, which leaves
+		// with its page (DEV-1529), and isn't in any content coming in.
 		let front = try #require(store.state.peeks[id: peek.id])
 		let toPersonal = BrowserPageAreaArrival(spaceID: personal.rawValue, tabID: nil)
-		expectNoDifference(PeekPageAreaFollowing.follower(for: front, leaving: peek.id, arrival: toPersonal), .outgoing)
-		expectNoDifference(PeekPageAreaFollowing.follower(for: front, leaving: nil, arrival: toPersonal), BrowserPageAreaFollower.none)
+		let windowID = store.state.main.id
+		let headers = BrowserPeekPaneHeaders(showsDeveloperHeaders: false, isSplit: false)
+		let inPane = BrowserTabPeekPlacement(paneID: peek.source.paneID, tabID: tabID, headers: headers)
+		let comingIn = BrowserTabPeekPlacement(paneID: tabID.rawValue, tabID: tabID, headers: headers, isArriving: true)
+		#expect(PeekTabContent.shows(front, in: inPane, windowID: windowID))
+		#expect(!PeekTabContent.shows(front, in: comingIn, windowID: windowID, arrival: toPersonal))
 		#expect(!front.arrives(with: .init(spaceID: work.rawValue, tabID: tabID.rawValue)))
 
 		await store.send(.main(.sidebar(.ui(.spaceSelected(personal)))))
@@ -96,12 +101,13 @@ internal struct PeekSpaceChangeTests {
 		// Coming back to its space, over its tab: it moves in with that page area, and only then.
 		let back = BrowserPageAreaArrival(spaceID: work.rawValue, tabID: tabID.rawValue)
 		#expect(parked.arrives(with: back))
-		expectNoDifference(PeekPageAreaFollowing.follower(for: parked, leaving: peek.id, arrival: back), .incoming)
+		#expect(PeekTabContent.shows(parked, in: comingIn, windowID: windowID, arrival: back))
+		#expect(!PeekTabContent.shows(parked, in: inPane, windowID: windowID))
 		#expect(!parked.arrives(with: nil))
 		#expect(!parked.arrives(with: .init(spaceID: work.rawValue, tabID: UUID(999))))
 		#expect(!parked.arrives(with: .init(spaceID: work.rawValue, tabID: nil)))
 		#expect(!parked.arrives(with: .init(spaceID: personal.rawValue, tabID: tabID.rawValue)))
-		expectNoDifference(PeekPageAreaFollowing.follower(for: parked, leaving: peek.id, arrival: toPersonal), BrowserPageAreaFollower.none)
+		#expect(!PeekTabContent.shows(parked, in: comingIn, windowID: windowID, arrival: toPersonal))
 
 		// One on its way out stays parked: it doesn't come back to be closed again.
 		var closing = parked
@@ -119,7 +125,9 @@ internal struct PeekSpaceChangeTests {
 		let shown = try #require(store.state.peeks[id: peek.id])
 		#expect(!shown.isHidden)
 		#expect(!shown.arrives(with: back))
-		expectNoDifference(PeekPageAreaFollowing.follower(for: shown, leaving: nil, arrival: back), BrowserPageAreaFollower.none)
+		// Drawn by its tab's content in the pane from then on, never by the content coming in.
+		#expect(PeekTabContent.shows(shown, in: inPane, windowID: windowID))
+		#expect(!PeekTabContent.shows(shown, in: comingIn, windowID: windowID, arrival: back))
 	}
 
 	@Test

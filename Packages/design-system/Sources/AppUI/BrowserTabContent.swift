@@ -21,14 +21,20 @@ public struct BrowserTabPeekPlacement: Equatable, Sendable {
 	/// The headers the pane draws over its page, which a Peek opened as a tab grows under.
 	public var headers: BrowserPeekPaneHeaders
 
+	/// The tab's content coming in with its space during a space transition (DEV-1529): it draws
+	/// the Peek parked over the tab, which comes back with it, until the window shows the tab.
+	public var isArriving: Bool
+
 	public init(
 		paneID: UUID,
 		tabID: BrowserCore.Tab.ID,
-		headers: BrowserPeekPaneHeaders
+		headers: BrowserPeekPaneHeaders,
+		isArriving: Bool = false
 	) {
 		self.paneID = paneID
 		self.tabID = tabID
 		self.headers = headers
+		self.isArriving = isArriving
 	}
 }
 
@@ -104,6 +110,9 @@ public struct BrowserLayerHosted<Content: View>: NSViewRepresentable {
 
 	/// Whether the content draws anything now: until it does, it takes no click and doesn't move.
 	private let isActive: Bool
+
+	/// Whether it's coming in with a space transition: out of sight until the transition moves it.
+	private let isArriving: Bool
 	private let content: Content
 
 	public init(
@@ -112,8 +121,10 @@ public struct BrowserLayerHosted<Content: View>: NSViewRepresentable {
 		shade: CGRect? = nil,
 		shadeCornerRadius: CGFloat = 0,
 		isActive: Bool,
+		isArriving: Bool = false,
 		@ViewBuilder content: () -> Content
 	) {
+		self.isArriving = isArriving
 		self.tabID = tabID
 		self.card = card
 		self.shade = shade
@@ -144,6 +155,7 @@ public struct BrowserLayerHosted<Content: View>: NSViewRepresentable {
 		view.shade = shade ?? card
 		view.shadeCornerRadius = shadeCornerRadius
 		view.isActive = isActive
+		view.isArriving = isArriving
 		let environment = context.environment
 		view.host.rootView = AnyView(content.transformEnvironment(\.self) { $0 = environment })
 	}
@@ -167,6 +179,22 @@ public final class BrowserLayerHostView: NSView {
 	/// Whether the content draws anything now.
 	public fileprivate(set) var isActive: Bool = false
 
+	/// Coming in with a space transition: out of sight until the transition shows it where it
+	/// stands (`isShownForTransition`), so it never shows at rest over the page leaving.
+	public fileprivate(set) var isArriving: Bool = false {
+		didSet { updateOpacity() }
+	}
+
+	/// Shown by the space transition moving it in.
+	public var isShownForTransition: Bool = false {
+		didSet { updateOpacity() }
+	}
+
+	private func updateOpacity() {
+		let opacity: CGFloat = isArriving && !isShownForTransition ? 0 : 1
+		if alphaValue != opacity { alphaValue = opacity }
+	}
+
 	public init() {
 		self.host = .init(rootView: AnyView(EmptyView()))
 		super.init(frame: .zero)
@@ -184,14 +212,19 @@ public final class BrowserLayerHostView: NSView {
 		card: CGRect,
 		shade: CGRect? = nil,
 		shadeCornerRadius: CGFloat = 0,
-		isActive: Bool
+		isActive: Bool,
+		isArriving: Bool = false
 	) {
 		self.init()
+		self.isArriving = isArriving
 		self.tabID = tabID
 		self.card = card
 		self.shade = shade ?? card
 		self.shadeCornerRadius = shadeCornerRadius
 		self.isActive = isActive
+
+		// Set in an initializer, so its observer hasn't run.
+		updateOpacity()
 	}
 
 	@available(*, unavailable)
@@ -204,7 +237,7 @@ public final class BrowserLayerHostView: NSView {
 	/// Only the card takes a click, while there is one: elsewhere, the click goes to what's under
 	/// it, the page, or the window's click-outside area over it.
 	public override func hitTest(_ point: NSPoint) -> NSView? {
-		guard isActive, let superview else { return nil }
+		guard isActive, !isArriving, let superview else { return nil }
 		let local = convert(point, from: superview)
 		guard card.contains(local) else { return nil }
 		let hit = super.hitTest(point)

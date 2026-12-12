@@ -235,6 +235,7 @@ internal final class MainSpaceTransition {
 			if !pageAreaMotion.isMoving { pageAreaMotion.isMoving = true }
 		}
 		takeIncoming()
+		takeIncomingLayers()
 		if !isActive { isActive = true }
 		watchIncoming()
 		return true
@@ -396,10 +397,24 @@ internal final class MainSpaceTransition {
 		watch = Task { @MainActor [weak self] in
 			while !Task.isCancelled {
 				try? await Task.sleep(for: BrowserPageFrames.pollInterval)
-				guard !Task.isCancelled, let self, self.spaces != nil, !self.hasIncomingPage, !self.hasLanded
-				else { return }
+				guard !Task.isCancelled, let self, self.spaces != nil, !self.hasLanded else { return }
 				self.takeIncoming()
+				self.takeIncomingLayers()
 			}
+		}
+	}
+
+	/// The layers of the space coming in that the window has drawn by now (DEV-1529): a Peek
+	/// parked over one of the tabs it shows, coming back with it, in its tab content coming in
+	/// (`MainIncomingTabContent`).
+	private func takeIncomingLayers() {
+		guard let view, let contentView = view.window?.contentView, let spaces else { return }
+		let tab = selectedTab(of: spaces.to)
+		let split = incomingSplitTabs()
+		let tabs: Set<BrowserCore.Tab.ID> = split.isEmpty ? Set([tab].compactMap { $0 }) : Set(split)
+		for host in BrowserLayerHostView.views(under: contentView) where host.isArriving {
+			guard let tabID = host.tabID, tabs.contains(tabID) else { continue }
+			view.takeIncomingLayer(host)
 		}
 	}
 
@@ -680,6 +695,13 @@ internal final class MainSpaceTransitionView: NSView {
 	/// Everything leaving that moves.
 	private var leaving: [MainPageMover] { outgoingPages + outgoingLayers }
 
+	/// What else of the space coming in moves in with its pages, in layers of its own: the Peeks
+	/// parked over its tabs, coming back with them (DEV-1529).
+	private var incomingLayers: [(host: BrowserLayerHostView, mover: MainPageMover)] = []
+
+	/// Everything coming in that moves.
+	private var arriving: [MainPageMover] { incomingPages + incomingLayers.map(\.mover) }
+
 	/// What the page area coming in shows of its own until its page moves in.
 	internal private(set) var incomingContent: MainSpaceTransitionCardContent = .page
 
@@ -794,7 +816,7 @@ internal final class MainSpaceTransitionView: NSView {
 
 	/// The views of the pages moving now.
 	private var movingViews: [NSView] {
-		(leaving + incomingPages).compactMap(\.movingView)
+		(leaving + arriving).compactMap(\.movingView)
 	}
 
 	internal init() {
@@ -1011,7 +1033,7 @@ internal final class MainSpaceTransitionView: NSView {
 			// The Peeks over the pages leaving go with them, each in its own layer (DEV-1529).
 			takeOutgoingLayers(
 				BrowserLayerHostView.views(under: contentView).filter { host in
-					guard let tabID = host.tabID else { return false }
+					guard !host.isArriving, let tabID = host.tabID else { return false }
 					return pages.contains(tabID) && host.convert(host.bounds, to: self).intersects(cardRect)
 				},
 				centre: centre
@@ -1061,6 +1083,7 @@ internal final class MainSpaceTransitionView: NSView {
 		withoutActions {
 			for page in incomingPages { page.restore() }
 			incomingPages = []
+			dropIncomingLayers()
 			incoming.prepare(
 				in: cardRect,
 				content: incomingContent,
@@ -1086,6 +1109,42 @@ internal final class MainSpaceTransitionView: NSView {
 		}
 	}
 
+	/// A layer of the space coming in, a Peek parked over one of its tabs, moves in with its page
+	/// from where the page area coming in stands, and shows (DEV-1529).
+	internal func takeIncomingLayer(_ host: BrowserLayerHostView) {
+		guard !incomingLayers.contains(where: { $0.host === host }) else { return }
+		withoutActions {
+			guard let mover = MainPageMover(host, centre: cardCentreInWindow, shade: (host.shade, host.shadeCornerRadius)) else { return }
+			mover.place(incomingCard)
+			playRemainingLanding(on: mover)
+			incomingLayers.append((host, mover))
+			host.isShownForTransition = true
+		}
+	}
+
+	/// How many layers other than pages are moving in.
+	internal var incomingLayerCount: Int { incomingLayers.count }
+
+	/// Every layer moving in goes back as it was, out of sight again.
+	private func dropIncomingLayers() {
+		for layer in incomingLayers {
+			layer.mover.restore()
+			layer.host.isShownForTransition = false
+		}
+		incomingLayers = []
+	}
+
+	/// Mid-landing, something joining the page area coming in goes on from where the landing is.
+	private func playRemainingLanding(on mover: MainPageMover) {
+		guard let incomingLanding else { return }
+		let elapsed: CFTimeInterval = CACurrentMediaTime() - incomingLanding.start
+		let index: Int = min(max(Int(elapsed / incomingLanding.interval), 0), incomingLanding.cards.count - 1)
+		let remaining = Array(incomingLanding.cards[index...])
+		if remaining.count > 1 {
+			mover.play(remaining, duration: incomingLanding.interval * Double(remaining.count - 1))
+		}
+	}
+
 	/// A pane's stage of the Split View coming in moves in, once its page has drawn (DEV-1529):
 	/// at its pane's page, over that pane's blank card, from where the page area coming in stands.
 	/// Panes join one by one; a pane whose page hasn't drawn keeps its blank card meanwhile.
@@ -1106,14 +1165,7 @@ internal final class MainSpaceTransitionView: NSView {
 		page.place(incomingCard)
 
 		// Mid-landing, it goes on from where the landing is now.
-		if let incomingLanding {
-			let elapsed: CFTimeInterval = CACurrentMediaTime() - incomingLanding.start
-			let index: Int = min(max(Int(elapsed / incomingLanding.interval), 0), incomingLanding.cards.count - 1)
-			let remaining = Array(incomingLanding.cards[index...])
-			if remaining.count > 1 {
-				page.play(remaining, duration: incomingLanding.interval * Double(remaining.count - 1))
-			}
-		}
+		playRemainingLanding(on: page)
 		incomingPages.append(page)
 	}
 
@@ -1128,7 +1180,7 @@ internal final class MainSpaceTransitionView: NSView {
 		incomingCard = cards.incoming
 		withoutActions {
 			for page in leaving { page.place(cards.outgoing) }
-			for page in incomingPages { page.place(cards.incoming) }
+			for page in arriving { page.place(cards.incoming) }
 			outgoing.place(cards.outgoing)
 			incoming.place(cards.incoming)
 		}
@@ -1157,7 +1209,7 @@ internal final class MainSpaceTransitionView: NSView {
 		incomingLanding = (CACurrentMediaTime(), interval, incomingCards)
 		withoutActions {
 			for page in leaving { page.play(outgoingCards, duration: duration) }
-			for page in incomingPages { page.play(incomingCards, duration: duration) }
+			for page in arriving { page.play(incomingCards, duration: duration) }
 			outgoing.play(outgoingCards, duration: duration)
 			incoming.play(incomingCards, duration: duration)
 		}
@@ -1209,7 +1261,7 @@ internal final class MainSpaceTransitionView: NSView {
 		stopLanding()
 		incomingLanding = nil
 		withoutActions {
-			for page in incomingPages { page.place(.resting) }
+			for page in arriving { page.place(.resting) }
 			outgoing.isHidden = true
 			outgoing.clear()
 			incoming.place(.resting)
@@ -1236,6 +1288,7 @@ internal final class MainSpaceTransitionView: NSView {
 			outgoingLayers = []
 			for page in incomingPages { page.restore() }
 			incomingPages = []
+			dropIncomingLayers()
 		}
 		intercept(false)
 	}

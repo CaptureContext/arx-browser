@@ -465,6 +465,11 @@ public struct MainView<DownloadsPanel: View, MediaPanel: View>: View {
 								.allowsHitTesting(false)
 						}
 
+						// The tab content coming in with the space coming in, its Peek (DEV-1529).
+						.overlay {
+							MainIncomingTabContent(showsDeveloperHeaders: store.showsDeveloperHeader)
+						}
+
 						// The page area moving with the sidebar between spaces, over the page (DEV-1433).
 						.overlay {
 							if effectiveSpaceTransition != .instant {
