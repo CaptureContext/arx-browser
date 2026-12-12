@@ -1004,7 +1004,7 @@ extension View {
 
 // MARK: - Sample data
 
-internal enum TourSample {
+public enum TourSample {
 	internal static let trackerHost: String = "tracker.example.com"
 	internal static let docsHost: String = "docs.example.com"
 	internal static let notesLink: String = "notes.example.com/launch"
@@ -1035,7 +1035,7 @@ internal enum TourSample {
 		)
 	}
 
-	internal enum Tab: CaseIterable, Hashable {
+	public enum Tab: String, CaseIterable, Hashable, Sendable {
 		case sidebarWidth
 		case peekSpec
 		case pullRequests

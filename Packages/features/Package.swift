@@ -271,6 +271,7 @@ let package = Package(
 				.feature("ExtensionsFeature"),
 				.feature("MigrationAssistantFeature"),
 				.feature("OutsideAgentsFeature"),
+				.feature("SettingsFeature"),
 				.services("MigrationAssistant"),
 				.services("DefaultBrowserClient"),
 				.services("AgentClient"),

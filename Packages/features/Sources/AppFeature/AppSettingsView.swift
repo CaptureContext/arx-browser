@@ -31,7 +31,7 @@ internal struct AppSettingsView: View {
 			importData: { store.send(.onboardingHost(.ui(.openImport))) },
 			agentSignInSites: store.automationPreferences.agentSignInSites,
 			removeAgentSignInSite: { store.send(.automation(.ui(.removeAgentSignInSite($0)))) },
-			onboardingSteps: OnboardingFlow.steps,
+			onboardingSteps: OnboardingFlow.steps.filter { $0 != .ready },
 			openOnboarding: { step in
 				if let step {
 					store.send(.onboardingHost(.ui(.openOnboardingStep(step))))

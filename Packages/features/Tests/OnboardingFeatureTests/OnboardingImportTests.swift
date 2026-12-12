@@ -17,9 +17,9 @@ internal struct OnboardingImportTests {
 	// MARK: - Discovery
 
 	@Test
-	internal func discoveryPreselectsTheDefaultBrowserAndInspectsItOnce() async {
+	internal func discoveryPrefersArcAndInspectsItOnce() async {
 		let service: ImportServiceDouble = .init()
-		let store = makeStore(service: service, defaultBrowser: Fixtures.arcIdentifier)
+		let store = makeStore(service: service, defaultBrowser: Fixtures.chrome.applicationIdentifier)
 
 		await store.send(.ui(.task)) {
 			$0.phase = .discovering
@@ -28,7 +28,7 @@ internal struct OnboardingImportTests {
 			$0.phase = .choosing
 			$0.sources = [Fixtures.arc, Fixtures.chrome]
 			$0.unsupportedBrowsers = [Fixtures.safari]
-			$0.defaultBrowserIdentifier = Fixtures.arcIdentifier
+			$0.defaultBrowserIdentifier = Fixtures.chrome.applicationIdentifier
 			$0.selectedSourceID = Fixtures.arc.id
 			$0.selectedCategories = [.favorites, .bookmarks, .openTabs]
 			$0.keepsSpaces = true
@@ -56,8 +56,8 @@ internal struct OnboardingImportTests {
 	}
 
 	@Test
-	internal func anUnsupportedDefaultFallsBackToTheMostRecentlyUsedBrowser() async {
-		let service: ImportServiceDouble = .init()
+	internal func withoutArcAnUnsupportedDefaultFallsBackToTheMostRecentlyUsedBrowser() async {
+		let service: ImportServiceDouble = .init(sources: [Fixtures.search, Fixtures.chrome])
 		let store = makeStore(service: service, defaultBrowser: Fixtures.safari.applicationIdentifier)
 		store.exhaustivity = .off
 
@@ -68,8 +68,9 @@ internal struct OnboardingImportTests {
 	}
 
 	@Test
-	internal func preferredSourceUsesTheDefaultThenRecentUseThenDiscoveryOrder() {
-		let undated: [MigrationSource] = [Fixtures.arc, Fixtures.chrome].map { source in
+	internal func preferredSourceUsesArcThenDefaultThenRecentUseThenDiscoveryOrder() {
+		let sources: [MigrationSource] = [Fixtures.search, Fixtures.chrome]
+		let undated: [MigrationSource] = sources.map { source in
 			var source = source
 			source.lastUsed = nil
 			return source
@@ -77,23 +78,49 @@ internal struct OnboardingImportTests {
 
 		#expect(
 			OnboardingImport.preferredSource(
-				in: [Fixtures.arc, Fixtures.chrome],
-				defaultBrowserIdentifier: Fixtures.arcIdentifier
-			) == Fixtures.arc
+				in: sources + [Fixtures.arc],
+				defaultBrowserIdentifier: Fixtures.chrome.applicationIdentifier
+			)
+			== Fixtures.arc
 		)
 		#expect(
 			OnboardingImport.preferredSource(
-				in: [Fixtures.arc, Fixtures.chrome],
-				defaultBrowserIdentifier: nil
-			) == Fixtures.chrome
+				in: sources,
+				defaultBrowserIdentifier: Fixtures.search.applicationIdentifier
+			)
+			== Fixtures.search
 		)
+		let recent = OnboardingImport.preferredSource(in: sources, defaultBrowserIdentifier: nil)
+		#expect(recent == Fixtures.chrome)
 		#expect(
 			OnboardingImport.preferredSource(
 				in: undated,
 				defaultBrowserIdentifier: "com.apple.Safari"
-			) == undated[0]
+			)
+			== undated[0]
 		)
 		#expect(OnboardingImport.preferredSource(in: [], defaultBrowserIdentifier: nil) == nil)
+	}
+
+	@Test
+	internal func wheelOrdersOnlyDiscoveredSourcesAndKeepsAdditionalBrowsers() {
+		let ids: [String] = [
+			"newer", "chrome", "dia", "safari", "yab", "helium", "other", "cra", "arc", "search", "ardia",
+		]
+		let sources: [MigrationSource] = ids.map { id in
+			.init(
+				id: .init(rawValue: id),
+				kind: .externalBrowser,
+				name: id,
+				categories: [.bookmarks]
+			)
+		}
+		let state = OnboardingImport.State(phase: .choosing, sources: sources)
+		let ordered: [String] = [
+			"search", "yab", "safari", "arc", "chrome", "helium", "ardia", "cra", "dia", "newer", "other",
+		]
+		#expect(state.summary.browsers.map(\.id) == ordered)
+		#expect(state.sources == sources)
 	}
 
 	@Test
@@ -194,7 +221,83 @@ internal struct OnboardingImportTests {
 	}
 
 	// MARK: - Choosing
-	// MARK: - Choosing
+
+	@Test
+	internal func arrowsWrapThroughSearchAndRetainIndependentSettings() async {
+		let service: ImportServiceDouble = .init(sources: [Fixtures.chrome, Fixtures.arc, Fixtures.search])
+		var state = choosingArc()
+		state.sources = service.sources
+		let store = makeStore(service: service, initialState: state)
+		store.exhaustivity = .off(showSkippedAssertions: false)
+
+		await store.send(.ui(.toggleCategory(.openTabs)))
+		await store.send(.ui(.setKeepsSpaces(false)))
+		await store.receive(\.event.inspected)
+		await store.send(.ui(.moveSource(-1)))
+		await store.receive(\.event.inspected)
+		#expect(store.state.selectedSourceID == Fixtures.search.id)
+		#expect(store.state.canImport)
+		#expect(store.state.keepsSpaces)
+		await store.send(.ui(.toggleCategory(.bookmarks)))
+
+		// Wrap across both ends. An unsupported browser never becomes a selection.
+		await store.send(.ui(.moveSource(-1)))
+		await store.receive(\.event.inspected)
+		#expect(store.state.selectedSourceID == Fixtures.chrome.id)
+		#expect(store.state.selectedCategories == [.bookmarks])
+		await store.send(.ui(.moveSource(1)))
+		#expect(store.state.selectedSourceID == Fixtures.search.id)
+		#expect(store.state.plannedCategories == [.openTabs])
+		await store.send(.ui(.moveSource(1)))
+		#expect(store.state.selectedSourceID == Fixtures.arc.id)
+		#expect(!store.state.keepsSpaces)
+		#expect(store.state.plannedCategories == [.favorites, .bookmarks])
+		let inspected = service.inspections.value.map(\.sourceID)
+		#expect(inspected == [Fixtures.arc.id, Fixtures.search.id, Fixtures.chrome.id])
+
+		await store.send(.ui(.customize))
+		await store.send(.ui(.moveSource(1)))
+		await store.send(.ui(.selectSource(Fixtures.search.id)))
+		#expect(store.state.selectedSourceID == Fixtures.arc.id)
+		#expect(!store.state.canImport)
+	}
+
+	@Test
+	internal func cachedSelectionIgnoresAStaleInspectionFailure() async {
+		let service: ImportServiceDouble = .init()
+		var state = choosingArc()
+		state.selectedSourceID = Fixtures.chrome.id
+		state.selectedCategories = [.bookmarks]
+		state.inspecting = Fixtures.chromeKeepingSpaces
+		let store = makeStore(service: service, initialState: state)
+		await store.send(.ui(.moveSource(1))) {
+			$0.selectedSourceID = Fixtures.arc.id
+			$0.selectedCategories = [.favorites, .bookmarks, .openTabs]
+			$0.inspecting = nil
+		}
+		await store.send(.event(.inspectionFailed(Fixtures.chromeKeepingSpaces, nil)))
+		#expect(store.state.problem == nil)
+		#expect(store.state.canImport)
+		#expect(service.inspections.value.isEmpty)
+	}
+
+	@Test
+	internal func profileSummaryUsesOnlyNamedSourceProfilesFromThePreview() {
+		var preview = Fixtures.arcPreview(keepsSpaces: true)
+		preview.profiles = [
+			.init(id: MigrationSourceProfile.wholeSource, name: "All"),
+			.init(id: "one", name: "Personal"),
+			.init(id: "two", name: "Work"),
+		]
+		let state = choosingArc(previews: [Fixtures.arcKeepingSpaces: preview])
+		guard case let .choosing(choosing) = state.summary.content else {
+			Issue.record("Missing import summary")
+			return
+		}
+		#expect(choosing.profileNames == ["Personal", "Work"])
+		let chrome = state.summary.browsers.first { $0.id == Fixtures.chrome.id.rawValue }
+		#expect(chrome?.status == .usedMostRecently)
+	}
 
 	@Test
 	internal func categoriesSwitchWithoutInspectingAgainAndBrowsersAreReadOnceEach() async {
@@ -315,6 +418,16 @@ internal struct OnboardingImportTests {
 		run.yield(.progress(Fixtures.progress(1)))
 		await store.receive(\.event.execution) {
 			$0.progress = Fixtures.progress(1)
+		}
+
+		await store.send(.ui(.moveSource(1)))
+		#expect(store.state.selectedSourceID == Fixtures.arc.id)
+		if case let .importing(summary) = store.state.summary.content {
+			#expect(summary.categories == [.favorites, .bookmarks])
+			#expect(summary.completedCategories == 1)
+			#expect(summary.fraction == 0.5)
+		} else {
+			Issue.record("Missing live import progress")
 		}
 
 		run.yield(.finished(Fixtures.report(.completed)))
@@ -614,24 +727,24 @@ internal struct OnboardingImportTests {
 	@Test
 	internal func startFreshMovesOnWithoutRecordingTheStep() async {
 		var state = OnboardingFeature.State(
-			completedSteps: [.welcome, .tour],
+			completedSteps: [.welcome],
 			destination: Fixtures.destination(keepsSpaces: false)
 		)
 		state.page = .migration(choosingArc())
 		let store = TestStore(initialState: state) { OnboardingFeature() }
 
 		await store.send(.ui(.skip)) {
-			$0.index = 3
-			$0.page = .outsideAgents(.init())
+			$0.index = 2
+			$0.page = .search
 		}
-		#expect(store.state.completedSteps == [.welcome, .tour])
+		#expect(store.state.completedSteps == [.welcome])
 	}
 
 	@Test
 	internal func aCompletedImportRecordsTheMigrationStepAndStaysForContinue() async {
 		let service: ImportServiceDouble = .init()
 		var state = OnboardingFeature.State(
-			completedSteps: [.welcome, .tour],
+			completedSteps: [.welcome],
 			destination: Fixtures.destination(keepsSpaces: false)
 		)
 		state.page = .migration(choosingArc())
@@ -654,13 +767,14 @@ internal struct OnboardingImportTests {
 		run.yield(.finished(Fixtures.report(.completed)))
 		await store.receive(\.page.migration.delegate.completed)
 		await store.receive(\.delegate.stepCompleted, .migration) {
-			$0.completedSteps = [.welcome, .tour, .migration]
+			$0.completedSteps = [.welcome, .migration]
 		}
 		run.finish()
 		#expect(store.state.step == .migration)
 
 		await store.send(.ui(.continueSetup))
-		#expect(store.state.step == .outsideAgents)
+		#expect(store.state.step == .search)
+		#expect(!store.state.canGoBack)
 	}
 
 	// MARK: - After iCloud (DEV-1215)
@@ -767,6 +881,16 @@ private enum Fixtures {
 		preservesOrganization: true,
 		applicationIdentifier: arcIdentifier,
 		lastUsed: Date(timeIntervalSince1970: 1_000)
+	)
+
+	internal static let search: MigrationSource = .init(
+		id: .init(rawValue: "search"),
+		kind: .externalBrowser,
+		name: "Search",
+		categories: [.bookmarks, .openTabs],
+		preservesOrganization: true,
+		applicationIdentifier: "org.example.search",
+		lastUsed: Date(timeIntervalSince1970: 500)
 	)
 
 	internal static let chrome: MigrationSource = .init(

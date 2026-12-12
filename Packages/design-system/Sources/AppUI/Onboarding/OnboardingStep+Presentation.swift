@@ -11,6 +11,10 @@ extension OnboardingStep {
 		case .connectAgent: String.localized(.appUI.onboarding.step.connectAgent)
 		case .outsideAgents: String.localized(.appUI.onboarding.step.outsideAgents)
 		case .defaultBrowser: String.localized(.appUI.onboarding.step.defaultBrowser)
+		case .search: String.localized(.appUI.onboarding.search.title)
+		case .appearance: String.localized(.appUI.appearance.theme)
+		case .member: String.localized(.appUI.settings.identity.member.section)
+		case .ready: String.localized(.appUI.onboarding.ready.title)
 		}
 	}
 
@@ -20,10 +24,14 @@ extension OnboardingStep {
 		case .welcome: String.localized(.appUI.onboarding.title)
 		case .iCloud: String.localized(.appUI.onboarding.headline.iCloud)
 		case .tour: String.localized(.appUI.onboarding.headline.tour)
-		case .migration: String.localized(.appUI.onboarding.headline.migration)
+		case .migration: String.localized(.appUI.onboarding.makeItYours.question)
 		case .connectAgent: String.localized(.appUI.onboarding.headline.connectAgent)
 		case .outsideAgents: String.localized(.appUI.onboarding.headline.outsideAgents)
 		case .defaultBrowser: String.localized(.appUI.onboarding.headline.defaultBrowser)
+		case .search: String.localized(.appUI.onboarding.search.title)
+		case .appearance: String.localized(.appUI.onboarding.theme.title)
+		case .member: String.localized(.appUI.onboarding.member.title)
+		case .ready: String.localized(.appUI.onboarding.ready.title)
 		}
 	}
 
@@ -33,10 +41,14 @@ extension OnboardingStep {
 		case .welcome: String.localized(.appUI.onboarding.welcome.tagline)
 		case .iCloud: String.localized(.appUI.onboarding.message.iCloud)
 		case .tour: String.localized(.appUI.onboarding.message.tour)
-		case .migration: String.localized(.appUI.onboarding.message.migration)
+		case .migration: String.localized(.appUI.onboarding.makeItYours.chooseBrowser)
 		case .connectAgent: String.localized(.appUI.onboarding.message.connectAgent)
 		case .outsideAgents: String.localized(.appUI.onboarding.message.outsideAgents)
 		case .defaultBrowser: String.localized(.appUI.onboarding.message.defaultBrowser)
+		case .search: String.localized(.appUI.onboarding.search.detail)
+		case .appearance: String.localized(.appUI.onboarding.theme.detail)
+		case .member: String.localized(.appUI.onboarding.member.detail)
+		case .ready: String.localized(.appUI.onboarding.ready.detail)
 		}
 	}
 }

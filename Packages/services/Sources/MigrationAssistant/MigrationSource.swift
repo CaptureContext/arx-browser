@@ -58,9 +58,9 @@ public struct MigrationSource: Identifiable, Equatable, Sendable {
 extension MigrationSource {
 	/// Passwords and sign-ins can come from this source (DEV-842): directly from a Chromium
 	/// browser whose key Arx knows, otherwise from the browser's CSV export. Arx files
-	/// carry none.
+	/// carry none. Search only contributes its public sidebar records.
 	public var offersCredentials: Bool {
-		kind == .externalBrowser
+		kind == .externalBrowser && id != .search
 	}
 }
 
@@ -86,6 +86,9 @@ extension MigrationSource {
 	/// Stable adapter-defined identity, for example a browser and profile name.
 	/// It is part of every imported item's idempotence key.
 	public struct ID: RawRepresentable, Hashable, Codable, Sendable {
+		/// Office Commun’s Search browser, whose sidebar is stored as JSON.
+		public static let search: Self = .init(rawValue: "search")
+
 		public let rawValue: String
 
 		public init(rawValue: String) {

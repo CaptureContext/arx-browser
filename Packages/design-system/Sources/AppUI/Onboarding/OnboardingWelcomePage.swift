@@ -1,69 +1,161 @@
 import SwiftUI
 
-/// The first onboarding page: the Arx app logo, the "arx" wordmark, a tagline and Get Started.
-///
-/// The entrance plays once when the page appears. It is view-local state, so no
-/// animation frames reach a store. Under Reduce Motion everything fades in place.
+/// Keep the clock local to the welcome page. The surrounding window only needs to know
+/// when to reveal its controls, including when someone skips the introduction.
 public struct OnboardingWelcomePage: View {
-	public let getStarted: () -> Void
+	private let getStarted: (() -> Void)?
+
+	@Binding
+	private var controlsVisible: Bool
 
 	@Environment(\.accessibilityReduceMotion)
 	private var reduceMotion
 
-	@SwiftUI.State
-	private var hasAppeared: Bool
+	@Environment(\.accessibilityVoiceOverEnabled)
+	private var voiceOver
 
-	/// - Parameters:
-	///   - hasAppeared: Starts the page in its final state, for snapshots.
-	///   - getStarted: Get Started, also on Return.
+	@SwiftUI.State
+	private var entered: Bool
+
+	@SwiftUI.State
+	private var beat: Beat
+
+	public init(controlsVisible: Binding<Bool>) {
+		self.getStarted = nil
+		self._controlsVisible = controlsVisible
+		self._entered = .init(initialValue: controlsVisible.wrappedValue)
+		self._beat = .init(initialValue: .tabs)
+	}
+
+	/// Standalone hosts, including design snapshots, supply their own action.
 	public init(
 		hasAppeared: Bool = false,
 		getStarted: @escaping () -> Void
 	) {
 		self.getStarted = getStarted
-		self._hasAppeared = .init(initialValue: hasAppeared)
+		self._controlsVisible = .constant(hasAppeared)
+		self._entered = .init(initialValue: hasAppeared)
+		self._beat = .init(initialValue: .tabs)
 	}
 
 	public var body: some View {
-		VStack(spacing: 0) {
-			OnboardingAppLogo(size: 112)
-				.scaleEffect(hasAppeared || reduceMotion ? 1 : 0.6)
-				.rotationEffect(hasAppeared || reduceMotion ? .zero : .degrees(-12))
-				.opacity(hasAppeared ? 1 : 0)
-				.animation(entrance(delay: 0), value: hasAppeared)
-				.padding(.bottom, 28)
+		VStack(spacing: 24) {
+			OnboardingMark()
+				.frame(width: 121, height: 121 * ArxLogo.designSize.height / ArxLogo.designSize.width)
+				.scaleEffect(visible ? 1 : 0.7)
+				.blur(radius: visible ? 0 : 12)
+				.offset(y: visible ? 0 : 17)
+				.animation(.spring(duration: 0.76, bounce: 0.12), value: entered)
 
-			Text(verbatim: ArxWordmark.text)
-				.font(.arxWordmark(size: 64, weight: ArxWordmark.weights.upperBound))
-				.foregroundStyle(.primary)
-				.accessibilityLabel(Text(localized: .appUI.onboarding.welcome.wordmark))
-				.accessibilityAddTraits(.isHeader)
-				.modifier(Rise(isVisible: hasAppeared, reduceMotion: reduceMotion))
-				.animation(entrance(delay: 0.12), value: hasAppeared)
+			VStack(spacing: 14) {
+				title
+					.font(.system(size: 42, weight: .semibold))
+					.tracking(-1.25)
+					.lineLimit(2)
+					.minimumScaleFactor(0.72)
+					.id(displayedBeat == .tagline ? Beat.title : displayedBeat)
+					.transition(.blurReplace(.downUp))
+					.accessibilityAddTraits(.isHeader)
 
-			Text(localized: .appUI.onboarding.welcome.tagline)
-				.font(.title3)
-				.foregroundStyle(.secondary)
-				.multilineTextAlignment(.center)
-				.fixedSize(horizontal: false, vertical: true)
-				.padding(.top, 8)
-				.modifier(Rise(isVisible: hasAppeared, reduceMotion: reduceMotion))
-				.animation(entrance(delay: 0.2), value: hasAppeared)
+				Text(localized: .appUI.onboarding.welcome.keep)
+					.font(.system(size: 18))
+					.foregroundStyle(.primary.opacity(0.7))
+					.opacity(displayedBeat == .tagline ? 1 : 0)
+					.blur(radius: displayedBeat == .tagline ? 0 : 4)
+					.offset(y: displayedBeat == .tagline ? 0 : 6)
+			}
+			.multilineTextAlignment(.center)
+			.frame(
+				maxWidth: 640,
+				minHeight: 102,
+				alignment: .top
+			)
+			.opacity(visible ? 1 : 0)
+			.offset(y: visible ? 0 : 10)
+			.animation(.smooth(duration: 0.38).delay(0.2), value: entered)
 
-			OnboardingPrimaryButton(String.localized(.appUI.onboarding.getStarted), action: getStarted)
-			.padding(.top, 32)
-			.modifier(Rise(isVisible: hasAppeared, reduceMotion: reduceMotion))
-			.animation(entrance(delay: 0.3), value: hasAppeared)
+			if let getStarted {
+				OnboardingPrimaryButton(String.localized(.appUI.onboarding.getStarted), action: getStarted)
+			}
 		}
 		.padding(32)
 		.frame(maxWidth: .infinity, maxHeight: .infinity)
-		.onAppear { hasAppeared = true }
+		.overlay {
+			if !settled {
+				Color.clear
+					.contentShape(.rect)
+					.onTapGesture { reveal() }
+					.accessibilityLabel(Text(localized: .appUI.onboarding.welcome.reveal))
+					.accessibilityAddTraits(.isButton)
+					.accessibilityAction { reveal() }
+			}
+		}
+		.task(id: settled) { await introduce() }
 	}
 
-	private func entrance(delay: Double) -> Animation {
-		reduceMotion
-		? .easeOut(duration: 0.3).delay(delay)
-		: .spring(duration: 0.7, bounce: 0.3).delay(delay)
+	private var settled: Bool {
+		controlsVisible || reduceMotion || voiceOver || beat == .controls
+	}
+
+	private var visible: Bool { entered || settled }
+
+	private var displayedBeat: Beat { settled ? .tagline : beat }
+
+	private var title: Text {
+		switch displayedBeat {
+		case .tabs: Text(localized: .appUI.onboarding.welcome.tabs)
+		case .greeting: Text(localized: .appUI.onboarding.step.welcome)
+		case .title, .tagline, .controls: Text(localized: .appUI.onboarding.title)
+		}
+	}
+
+	private func introduce() async {
+		guard !controlsVisible else { return }
+		guard !settled else {
+			controlsVisible = true
+			return
+		}
+
+		entered = true
+		if getStarted == nil { OnboardingSounds.shared.play(.arrival) }
+
+		for (delay, next) in Beat.sequence {
+			do {
+				try await Task.sleep(for: delay)
+			} catch {
+				return
+			}
+			guard !Task.isCancelled, !settled else { return }
+
+			withAnimation(.smooth(duration: 0.41)) {
+				beat = next
+				if next == .controls { controlsVisible = true }
+			}
+		}
+	}
+
+	private func reveal() {
+		guard !settled else { return }
+		if getStarted == nil { OnboardingSounds.shared.play(.skip) }
+		withAnimation(.easeOut(duration: 0.25)) {
+			beat = .controls
+			controlsVisible = true
+		}
+	}
+
+	private enum Beat {
+		case tabs
+		case greeting
+		case title
+		case tagline
+		case controls
+
+		internal static let sequence: [(Duration, Self)] = [
+			(.milliseconds(1760), .greeting),
+			(.milliseconds(440), .title),
+			(.milliseconds(450), .tagline),
+			(.milliseconds(470), .controls),
+		]
 	}
 }
 
@@ -85,7 +177,11 @@ public struct OnboardingAppLogo: View {
 		ZStack {
 			shape
 				.fill(.background)
-				.shadow(color: .black.opacity(0.18), radius: size * 0.08, y: size * 0.04)
+				.shadow(
+					color: .black.opacity(0.18),
+					radius: size * 0.08,
+					y: size * 0.04
+				)
 			shape
 				.strokeBorder(.primary.opacity(0.08), lineWidth: 1)
 			ArxLogo()
@@ -97,16 +193,5 @@ public struct OnboardingAppLogo: View {
 		}
 		.frame(width: size, height: size)
 		.accessibilityHidden(true)
-	}
-}
-
-private struct Rise: ViewModifier {
-	internal let isVisible: Bool
-	internal let reduceMotion: Bool
-
-	internal func body(content: Content) -> some View {
-		content
-			.opacity(isVisible ? 1 : 0)
-			.offset(y: isVisible || reduceMotion ? 0 : 12)
 	}
 }

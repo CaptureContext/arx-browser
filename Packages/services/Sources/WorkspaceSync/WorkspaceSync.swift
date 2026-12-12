@@ -61,6 +61,10 @@ public actor WorkspaceSync {
 	private let logger: Logger = .init(subsystem: "dev.capturecontext.arx", category: "iCloudSync")
 
 	private var settings: SyncSettings
+
+	/// Only a retry of this run's first join may repeat its consent. Even before an account
+	/// was reachable, turning sync off in Settings must prevent a stale retry from enabling it.
+	private var savedOnboardingSelection: Set<SyncCategory>?
 	private var engines: [SyncCategory: SyncEngine] = [:]
 	private var observers: [SyncCategory: SyncBatchObserver] = [:]
 	private var activityTasks: [SyncCategory: Task<Void, Never>] = [:]
@@ -411,6 +415,7 @@ public actor WorkspaceSync {
 			isEnabled: settings.isEnabled,
 			categories: categories,
 			availableCategories: availableCategories,
+			onboardingSelection: onboardingSelection,
 			historyWindowDays: settings.historyWindowDays,
 			review: settings.review,
 			isResolving: isResolving,
@@ -598,6 +603,13 @@ public actor WorkspaceSync {
 		}
 	}
 
+	private func startEnabledSync() async {
+		updateHistoryMirror()
+		updateArchiveState()
+		observeAccountChanges()
+		await startCategories()
+	}
+
 	/// The overall toggle.
 	public func setEnabled(_ isEnabled: Bool) async {
 		// The same answer again retries a save that failed.
@@ -641,10 +653,7 @@ public actor WorkspaceSync {
 				return
 			}
 
-			updateHistoryMirror()
-			updateArchiveState()
-			observeAccountChanges()
-			await startCategories()
+			await startEnabledSync()
 		} else {
 			updateHistoryMirror()
 			updateArchiveState()
@@ -3198,9 +3207,9 @@ public actor WorkspaceSync {
 
 	/// Saves the settings; on failure the error shows in Settings until a save succeeds.
 	@discardableResult
-	private func persist() -> Bool {
+	private func persist(_ candidate: SyncSettings? = nil) -> Bool {
 		do {
-			try settingsStore.save(settings)
+			try settingsStore.save(candidate ?? settings)
 			saveError = nil
 			return true
 		} catch {
@@ -3418,6 +3427,36 @@ private struct PreferenceRowsSnapshot: Equatable, Sendable {
 // MARK: - Onboarding (DEV-1215)
 
 extension WorkspaceSync {
+	private var chosenCategories: Set<SyncCategory> {
+		Set(availableCategories.filter { settings.isChosen($0) })
+	}
+
+	/// Onboarding may choose categories before this Mac joins. A paused or stopped Mac
+	/// must go through the usual Settings flow for account review, leaves and rejoins.
+	private var onboardingSelection: Set<SyncCategory>? {
+		guard
+			savedOnboardingSelection == nil,
+			!settings.isEnabled,
+			!settings.isStopped,
+			!settings.stopIsUnpublished,
+			settings.account == nil,
+			settings.directoryAccount == nil,
+			settings.review == nil,
+			settings.startedCategories.isEmpty,
+			settings.leftCategories.isEmpty,
+			settings.unpublishedLeaves.isEmpty,
+			settings.pendingRejoins.isEmpty,
+			settings.pendingMerges.isEmpty,
+			settings.pendingResets.isEmpty,
+			settings.pendingReplacements.isEmpty,
+			!isStopping,
+			!isResolving,
+			!isReplacing,
+			deletingCategories.isEmpty
+		else { return nil }
+		return chosenCategories
+	}
+
 	/// Whether this Mac is signed in to iCloud and the account can be read now, for onboarding's
 	/// "Sync with iCloud" step, which is skipped otherwise.
 	public func accountIsAvailable() async -> Bool {
@@ -3438,6 +3477,18 @@ extension WorkspaceSync {
 	///     waiting: sync is never turned on again, and `turnedOff` ends it when the person turned
 	///     it off.
 	public func joinFromOnboarding(turningSyncOn: Bool = true) -> AsyncStream<OnboardingSyncEvent> {
+		onboardingJoin(turningSyncOn: turningSyncOn, selection: nil)
+	}
+
+	/// The first join, or a retry with the very same choices after sync started.
+	public func joinWithSelection(_ selection: Set<SyncCategory>) -> AsyncStream<OnboardingSyncEvent> {
+		onboardingJoin(turningSyncOn: true, selection: selection)
+	}
+
+	private func onboardingJoin(
+		turningSyncOn: Bool,
+		selection: Set<SyncCategory>?
+	) -> AsyncStream<OnboardingSyncEvent> {
 		let (stream, continuation) = AsyncStream<OnboardingSyncEvent>.makeStream()
 		let task: Task<Void, Never> = Task { [weak self] in
 			guard let self else {
@@ -3445,7 +3496,11 @@ extension WorkspaceSync {
 				return
 			}
 
-			await self.runOnboardingJoin(continuation, turningSyncOn: turningSyncOn)
+			await self.runOnboardingJoin(
+				continuation,
+				turningSyncOn: turningSyncOn,
+				selection: selection
+			)
 			continuation.finish()
 		}
 		continuation.onTermination = { _ in task.cancel() }
@@ -3454,16 +3509,43 @@ extension WorkspaceSync {
 
 	private func runOnboardingJoin(
 		_ continuation: AsyncStream<OnboardingSyncEvent>.Continuation,
-		turningSyncOn: Bool
+		turningSyncOn: Bool,
+		selection: Set<SyncCategory>?
 	) async {
-		guard turningSyncOn || settings.isEnabled else {
+		let requested = selection ?? chosenCategories
+		guard !requested.isEmpty, turningSyncOn || settings.isEnabled else {
 			continuation.yield(.turnedOff)
 			return
 		}
 
 		// The person asked for sync: it's on even when iCloud can't be reached now, and starts
 		// once it can.
-		if turningSyncOn, settings.isEnabled, saveError == nil {
+		if let selection, !settings.isEnabled {
+			guard onboardingSelection != nil, selection.isSubset(of: availableCategories) else {
+				continuation.yield(.unavailable)
+				return
+			}
+
+			// Save the entire selection and consent in one write. A failed save leaves the
+			// previous choices intact and no engine has started, even momentarily.
+			var candidate = settings
+			for category in SyncCategory.allCases {
+				candidate.choose(category, selection.contains(category))
+			}
+			candidate.isEnabled = true
+			guard persist(candidate) else {
+				continuation.yield(saveError.map(OnboardingSyncEvent.failed) ?? .unavailable)
+				return
+			}
+			settings = candidate
+			savedOnboardingSelection = selection
+			accountCheck += 1
+			await startEnabledSync()
+		} else if let selection, selection != savedOnboardingSelection || selection != chosenCategories {
+			// Settings changed after the choice was shown. Never overwrite it on retry.
+			continuation.yield(.unavailable)
+			return
+		} else if turningSyncOn, settings.isEnabled, saveError == nil {
 			// Try again with sync already on: start what didn't, as an account change does.
 			await accountDidChange()
 		} else if turningSyncOn {
@@ -3487,8 +3569,12 @@ extension WorkspaceSync {
 			return
 		}
 
-		for category in availableCategories where settings.isOn(category) {
+		for category in availableCategories where requested.contains(category) {
 			guard !Task.isCancelled else { return }
+			guard settings.isOn(category) else {
+				continuation.yield(.turnedOff)
+				return
+			}
 
 			continuation.yield(.fetching(category))
 
@@ -3518,12 +3604,33 @@ extension WorkspaceSync {
 			continuation.yield(.turnedOff)
 			return
 		}
-		guard settings.review == nil else {
-			continuation.yield(.unavailable)
+		guard
+			settings.review == nil,
+			chosenCategories == requested,
+			saveError == nil
+		else {
+			continuation.yield(saveError.map(OnboardingSyncEvent.failed) ?? .unavailable)
+			return
+		}
+
+		// Only a completed organization fetch can authorize adoption. A local database
+		// may already contain rows even when this join fetched preferences alone.
+		guard requested.contains(.organization) else {
+			continuation.yield(.finished(.init(hasWorkspace: false)))
 			return
 		}
 		do {
-			continuation.yield(.finished(try await onboardingResult()))
+			let result = try await onboardingResult()
+			guard
+				settings.isOn(.organization),
+				settings.review == nil,
+				chosenCategories == requested,
+				saveError == nil
+			else {
+				continuation.yield(saveError.map(OnboardingSyncEvent.failed) ?? .unavailable)
+				return
+			}
+			continuation.yield(.finished(result))
 		} catch {
 			// What arrived can't be read: not an empty iCloud.
 			continuation.yield(.failed(error.localizedDescription))

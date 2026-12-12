@@ -55,6 +55,11 @@ public struct WorkspaceSyncClient: Sendable {
 	/// waits without turning sync on.
 	public var joinFromOnboarding: @Sendable (_ turningSyncOn: Bool) async -> AsyncStream<OnboardingSyncEvent>
 
+	/// Commits the first join and this Mac's choices together. A retry passes the same selection.
+	public var joinWithSelection: @Sendable (
+		Set<SyncCategory>
+	) async -> AsyncStream<OnboardingSyncEvent>
+
 	/// Shows what merging these synced profiles of the same name does, in
 	/// ``WorkspaceSyncStatus/mergePreview`` (DEV-1216).
 	public var previewProfileMerge: @Sendable (_ profileIDs: [UUID]) async -> Void
@@ -96,6 +101,12 @@ public struct WorkspaceSyncClient: Sendable {
 		joinFromOnboarding: @escaping @Sendable (_ turningSyncOn: Bool) async -> AsyncStream<OnboardingSyncEvent> = { _ in
 			AsyncStream { $0.finish() }
 		},
+		joinWithSelection: @escaping @Sendable (Set<SyncCategory>) async -> AsyncStream<OnboardingSyncEvent> = { _ in
+			AsyncStream {
+				$0.yield(.unavailable)
+				$0.finish()
+			}
+		},
 		previewProfileMerge: @escaping @Sendable (_ profileIDs: [UUID]) async -> Void = { _ in },
 		confirmMerge: @escaping @Sendable (_ keepingSeparate: Set<UUID>) async -> Void = { _ in },
 		cancelMerge: @escaping @Sendable () async -> Void = {},
@@ -119,6 +130,7 @@ public struct WorkspaceSyncClient: Sendable {
 		self.stopSyncingThisMac = stopSyncingThisMac
 		self.accountIsAvailable = accountIsAvailable
 		self.joinFromOnboarding = joinFromOnboarding
+		self.joinWithSelection = joinWithSelection
 		self.previewProfileMerge = previewProfileMerge
 		self.confirmMerge = confirmMerge
 		self.cancelMerge = cancelMerge
@@ -157,6 +169,7 @@ public struct WorkspaceSyncClient: Sendable {
 			stopSyncingThisMac: { await sync.stopSyncingThisMac() },
 			accountIsAvailable: { await sync.accountIsAvailable() },
 			joinFromOnboarding: { turningSyncOn in await sync.joinFromOnboarding(turningSyncOn: turningSyncOn) },
+			joinWithSelection: { await sync.joinWithSelection($0) },
 			previewProfileMerge: { await sync.previewProfileMerge($0) },
 			confirmMerge: { await sync.confirmMerge(keepingSeparate: $0) },
 			cancelMerge: { await sync.cancelMerge() },

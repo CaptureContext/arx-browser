@@ -34,11 +34,15 @@ public enum OnboardingFlow {
 	public static func steps(includesConnectAgent: Bool) -> [OnboardingStep] {
 		[
 			.welcome,
-			.tour,
 			.migration,
+			.search,
+			.appearance,
+			.tour,
 			includesConnectAgent ? .connectAgent : nil,
 			.outsideAgents,
 			.defaultBrowser,
+			.member,
+			.ready,
 		]
 		.compactMap(\.self)
 	}
@@ -87,6 +91,18 @@ public enum OnboardingFlow {
 
 		case .connectAgent:
 			.connectAgent(.init())
+
+		case .search:
+			.search
+
+		case .appearance:
+			.appearance
+
+		case .member:
+			.member
+
+		case .ready:
+			.ready
 		}
 	}
 }

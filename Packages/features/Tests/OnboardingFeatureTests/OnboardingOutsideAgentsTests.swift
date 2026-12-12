@@ -13,7 +13,7 @@ import _TestSupport
 @Suite(.dependencies)
 @MainActor
 internal struct OnboardingOutsideAgentsTests {
-	private static let earlierSteps: [OnboardingStep] = [.welcome, .tour, .migration]
+	private static let earlierSteps: [OnboardingStep] = [.welcome, .migration, .search, .appearance, .tour]
 
 	private static let cursor: AgentApp = .init(
 		agent: .cursor,
@@ -297,7 +297,7 @@ internal struct OnboardingOutsideAgentsTests {
 		}
 
 		await store.send(.ui(.skip)) {
-			$0.index = 4
+			$0.index = 6
 			$0.page = .defaultBrowser(.init())
 		}
 		#expect(store.state.completedSteps == Self.earlierSteps)

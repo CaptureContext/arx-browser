@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// A page after the welcome: the small logo and wordmark, a title, a one-line message and content.
+/// The shared heading and content for a lesson or setup page.
 public struct OnboardingPageLayout<Content: View>: View {
 	public let title: String
 	public let message: String
@@ -85,7 +85,57 @@ public struct OnboardingScrollingPageLayout<Pinned: View, Content: View>: View {
 	}
 }
 
-/// The logo and wordmark, the title and the one-line message at the top of a page.
+/// The import picker can acknowledge a completed sync in place of the wordmark.
+public struct OnboardingTopBar: View {
+	private let welcome: Bool
+	private let status: String?
+
+	public init(
+		welcome: Bool,
+		status: String? = nil
+	) {
+		self.welcome = welcome
+		self.status = status
+	}
+
+	public var body: some View {
+		ZStack {
+			if let status {
+				Label(status, systemImage: "checkmark.icloud")
+					.font(.system(size: 13, weight: .medium))
+					.foregroundStyle(.secondary)
+					.multilineTextAlignment(.center)
+					.padding(.horizontal, 92)
+			} else if !welcome {
+				HStack(spacing: 6) {
+					ArxLogo().frame(width: 17, height: 16)
+					Text(verbatim: ArxWordmark.text)
+						.font(.arxWordmark(size: 19, weight: ArxWordmark.weights.upperBound))
+						.offset(y: -2)
+				}
+				.foregroundStyle(.primary.opacity(0.72))
+				.accessibilityHidden(true)
+			}
+		}
+		.frame(maxWidth: .infinity)
+		.frame(height: 54)
+		.allowsHitTesting(false)
+		.overlay(alignment: .topTrailing) {
+			OnboardingSoundButton().padding(5)
+		}
+	}
+}
+
+public struct OnboardingSettingsHint: View {
+	public init() {}
+
+	public var body: some View {
+		Label(String.localized(.appUI.onboarding.settingsHint), systemImage: "gear")
+			.font(.system(size: 13, weight: .medium))
+			.foregroundStyle(.secondary)
+	}
+}
+
 public struct OnboardingPageHeader: View {
 	public let title: String
 	public let message: String
@@ -99,33 +149,25 @@ public struct OnboardingPageHeader: View {
 	}
 
 	public var body: some View {
-		VStack(spacing: 0) {
-			HStack(spacing: 6) {
-				OnboardingAppLogo(size: 22)
-				Text(verbatim: ArxWordmark.text)
-					.font(.arxWordmark(size: 18, weight: ArxWordmark.weights.upperBound))
-			}
-			.accessibilityHidden(true)
-			.padding(.bottom, 20)
-
+		VStack(spacing: 8) {
 			Text(title)
-				.font(.title.weight(.semibold))
+				.font(.system(size: 30, weight: .bold))
+				.tracking(-0.75)
 				.multilineTextAlignment(.center)
 				.accessibilityAddTraits(.isHeader)
 
 			Text(message)
-				.font(.body)
+				.font(.system(size: 15, weight: .medium))
 				.foregroundStyle(.secondary)
 				.multilineTextAlignment(.center)
 				.fixedSize(horizontal: false, vertical: true)
-				.padding(.top, 6)
 		}
 	}
 }
 
 internal enum OnboardingPageMetrics {
-	/// From the window's title bar to the logo.
-	internal static let top: CGFloat = 36
+	/// Leave room for the wordmark.
+	internal static let top: CGFloat = 54
 	internal static let horizontal: CGFloat = 40
 
 	/// The empty space at the bottom of a scrolling page's header, where its soft edge eases out.
@@ -149,11 +191,12 @@ public struct OnboardingProgress: View {
 	}
 
 	public var body: some View {
-		HStack(spacing: 4) {
+		HStack(spacing: 6) {
 			ForEach(0..<count, id: \.self) { index in
+				let inactive: Double = index < current ? 0.4 : 0.15
 				Capsule()
-					.fill(index == current ? AnyShapeStyle(.primary) : AnyShapeStyle(.quaternary))
-					.frame(width: index == current ? 18 : 8, height: 4)
+					.fill(.primary.opacity(index == current ? 0.75 : inactive))
+					.frame(width: index == current ? 19 : 6, height: 6)
 			}
 		}
 		.animation(reduceMotion ? nil : .smooth(duration: 0.3), value: current)
@@ -162,10 +205,9 @@ public struct OnboardingProgress: View {
 	}
 }
 
-/// The bottom bar: Back and progress on the left, Skip and the main action on the right.
+/// Back on the left, progress in the center when it fits, and actions on the right.
 ///
-/// The buttons follow the app's controls (DEV-791): Back is a round raised tile, the
-/// main action an accent Arx button showing ↩, and Skip a quiet plain Arx button beside it.
+/// The hint follows the same policy as the window's key monitor.
 public struct OnboardingFooter: View {
 	public let progress: (count: Int, current: Int)?
 	public let back: (() -> Void)?
@@ -175,6 +217,11 @@ public struct OnboardingFooter: View {
 	public let primary: (() -> Void)?
 	public let isEnabled: Bool
 	public let isPrimaryEnabled: Bool
+	public var acceptsReturn: Bool
+	public var showsSkipOnLeadingEdge: Bool
+
+	@SwiftUI.State
+	private var actionWidth: CGFloat = 0
 
 	/// - Parameters:
 	///   - skip: Skip, or `nil` when the page has nothing to skip.
@@ -189,7 +236,9 @@ public struct OnboardingFooter: View {
 		primaryTitle: String?,
 		primary: (() -> Void)?,
 		isEnabled: Bool = true,
-		isPrimaryEnabled: Bool = true
+		isPrimaryEnabled: Bool = true,
+		acceptsReturn: Bool = false,
+		showsSkipOnLeadingEdge: Bool = false
 	) {
 		self.progress = progress
 		self.back = back
@@ -199,60 +248,83 @@ public struct OnboardingFooter: View {
 		self.primary = primary
 		self.isEnabled = isEnabled
 		self.isPrimaryEnabled = isPrimaryEnabled
+		self.acceptsReturn = acceptsReturn
+		self.showsSkipOnLeadingEdge = showsSkipOnLeadingEdge
 	}
 
 	public var body: some View {
 		HStack(spacing: 12) {
-			if let back {
+			if let skip, showsSkipOnLeadingEdge {
+				OnboardingSecondaryButton(skipTitle, action: skip)
+			} else if let back {
 				OnboardingBackButton(action: back)
 					.transition(.opacity.combined(with: .scale(scale: 0.8)))
-			}
-
-			if let progress {
-				OnboardingProgress(count: progress.count, current: progress.current)
 			}
 
 			Spacer(minLength: 12)
 
 			HStack(spacing: ArxModalMetrics.buttonSpacing) {
-				if let skip {
+				if let skip, !showsSkipOnLeadingEdge {
 					OnboardingSecondaryButton(skipTitle, action: skip)
 				}
 
 				if let primaryTitle, let primary {
-					OnboardingPrimaryButton(primaryTitle, action: primary)
-						.disabled(!isPrimaryEnabled)
+					OnboardingPrimaryButton(
+						primaryTitle,
+						acceptsReturn: acceptsReturn,
+						action: primary
+					)
+					.disabled(!isPrimaryEnabled)
 				}
 			}
+			.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { actionWidth = $0 }
 		}
+
+		.overlay {
+			if let progress {
+				GeometryReader { geometry in
+					let width: CGFloat = .init(progress.count * 12 + 10)
+					if (geometry.size.width - width) / 2 > actionWidth + 12 {
+						OnboardingProgress(count: progress.count, current: progress.current)
+							.frame(maxWidth: .infinity, maxHeight: .infinity)
+					}
+				}
+				.allowsHitTesting(false)
+			}
+		}
+
+		.frame(minHeight: 34)
 
 		// Back leaves once going back no longer makes sense, as after an import.
 		.animation(.smooth(duration: 0.3), value: back == nil)
 		.disabled(!isEnabled)
-		.padding(.horizontal, 20)
-		.padding(.vertical, 16)
+		.padding(.horizontal, 28)
+		.padding(.vertical, 22)
 	}
 }
 
-/// The setup guide's main action: an accent Arx button showing ↩, which it answers.
+/// Show Return only when it invokes the primary action.
 public struct OnboardingPrimaryButton: View {
 	private let title: String
+	private let acceptsReturn: Bool
 	private let action: () -> Void
 
 	public init(
 		_ title: String,
+		acceptsReturn: Bool = false,
 		action: @escaping () -> Void
 	) {
 		self.title = title
+		self.acceptsReturn = acceptsReturn
 		self.action = action
 	}
 
 	public var body: some View {
 		Button(action: action) {
-			ArxButtonLabel(title, keyHint: .return)
+			ArxButtonLabel(title, keyHint: acceptsReturn ? .return : .init("⌘ ↩"))
 		}
 		.buttonStyle(.arx(.primary, size: OnboardingButtonMetrics.size))
-		.keyboardShortcut(.defaultAction)
+		.focusEffectDisabled()
 	}
 }
 
@@ -273,10 +345,11 @@ public struct OnboardingSecondaryButton: View {
 	public var body: some View {
 		Button(title, action: action)
 			.buttonStyle(.arx(.plain, size: OnboardingButtonMetrics.size))
+			.focusEffectDisabled()
 	}
 }
 
-/// Back: a rounded-square raised tile with a chevron, the same tile as a header bar's Back (DEV-790). ⌘[ goes back too.
+/// Back uses the same treatment as the other secondary actions.
 public struct OnboardingBackButton: View {
 	private let action: () -> Void
 
@@ -286,10 +359,10 @@ public struct OnboardingBackButton: View {
 
 	public var body: some View {
 		Button(action: action) {
-			Image(systemName: "chevron.left")
-				.font(.system(size: 13, weight: .medium))
+			Label(String.localized(.appUI.onboarding.back), systemImage: "chevron.left")
 		}
-		.buttonStyle(.arxRaised(.square, size: OnboardingButtonMetrics.size))
+		.buttonStyle(.arx(.plain, size: OnboardingButtonMetrics.size))
+		.focusEffectDisabled()
 		.keyboardShortcut("[", modifiers: .command)
 		.accessibilityLabel(Text(localized: .appUI.onboarding.back))
 		.help(String.localized(.appUI.onboarding.back))
@@ -345,9 +418,8 @@ private struct OnboardingFooterEdgeTracking: ViewModifier {
 /// Arx's progressive soft edge behind the onboarding footer, from the window's bottom up past
 /// the footer: content scrolling under it is blurred and veiled most at the bottom.
 public struct OnboardingFooterEdge: View {
-	/// How far above the window's bottom it reaches: the footer (16-point padding around 34-point
-	/// buttons) and a short fade just above it, so content further up stays sharp (Maxim, 12 Nov).
-	public static let height: CGFloat = 76
+	/// The button row, its padding and a short fade above it.
+	public static let height: CGFloat = 90
 
 	public let reveal: CGFloat
 

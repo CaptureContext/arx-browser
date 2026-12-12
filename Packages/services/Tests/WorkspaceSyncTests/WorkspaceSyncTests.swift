@@ -120,6 +120,134 @@ struct WorkspaceSyncTests {
 		#expect(await join(b).last == .finished(.init(hasWorkspace: false)))
 	}
 
+	private func join(
+		_ mac: TestMac,
+		selecting selection: Set<SyncCategory>
+	) async -> [OnboardingSyncEvent] {
+		let client: WorkspaceSyncClient = .live(mac.sync)
+		var events: [OnboardingSyncEvent] = []
+		for await event in await client.joinWithSelection(selection) {
+			events.append(event)
+		}
+		return events
+	}
+
+	@Test
+	internal func onboardingOffersTheActualChoicesAndRejectsMissingCategories() async throws {
+		let mac: TestMac = try .init(cloud: .init(), hasHistory: false)
+		defer { mac.remove() }
+
+		let status = await mac.sync.status
+		#expect(status.availableCategories == [.organization, .preferences])
+		#expect(status.onboardingSelection == [.organization, .preferences])
+		#expect(status[.organization] == .off)
+		await mac.sync.setCategory(.organization, isEnabled: false)
+		#expect(await mac.sync.status.onboardingSelection == [.preferences])
+		#expect(await join(mac, selecting: [.history, .preferences]) == [.unavailable])
+		#expect(await join(mac, selecting: []) == [.turnedOff])
+		await mac.sync.setCategory(.preferences, isEnabled: false)
+		#expect(await mac.sync.status.onboardingSelection == [])
+		#expect(await join(mac) == [.turnedOff])
+		#expect(await !mac.sync.currentSettings.isEnabled)
+		#expect(mac.accountReads.value == 0)
+	}
+
+	@Test
+	internal func onboardingPreferencesAloneNeverAdoptLocalOrganizationRows() async throws {
+		let mac: TestMac = try .init(cloud: .init(), mergesWhenJoining: true)
+		defer { mac.remove() }
+		try seed(mac)
+
+		let expected: [OnboardingSyncEvent] = [.fetching(.preferences), .finished(.init(hasWorkspace: false))]
+		#expect(await join(mac, selecting: [.preferences]) == expected)
+		#expect(await mac.sync.status.onboardingSelection == nil)
+		#expect(await mac.sync.engine(.organization) == nil)
+		let settings = try SyncSettingsStore(directory: mac.directory).load()
+		#expect(settings.isEnabled)
+		#expect(settings.startedCategories == [.preferences])
+		#expect(!settings.isChosen(.organization))
+		#expect(await join(mac, turningSyncOn: false) == expected)
+		#expect(await join(mac) == expected)
+	}
+
+	@Test
+	internal func onboardingFetchesOnlyChosenCategoriesAndCanAdoptAFetchedWorkspace() async throws {
+		let cloud = TestCloud()
+		let original: TestMac = try .init(cloud: cloud)
+		let joining: TestMac = try .init(cloud: cloud, syncsArchive: true)
+		defer {
+			original.remove()
+			joining.remove()
+		}
+		try seed(original)
+		await original.sync.setEnabled(true)
+		try await original.send()
+
+		let selection: Set<SyncCategory> = [.organization, .history, .archive]
+		let events = await join(joining, selecting: selection)
+		let expected: [OnboardingSyncEvent] = [
+			.fetching(.organization),
+			.fetching(.history),
+			.fetching(.archive),
+			.finished(.init(hasWorkspace: true)),
+		]
+		#expect(events == expected)
+		#expect(await joining.sync.currentSettings.startedCategories == selection)
+		#expect(await joining.sync.engine(.preferences) == nil)
+	}
+
+	@Test
+	internal func onboardingRetriesTheSameSelectionAndNeverReplacesANewerDecision() async throws {
+		let mac: TestMac = try .init(cloud: .init())
+		defer { mac.remove() }
+		mac.account.setValue(.noAccount)
+		#expect(await join(mac, selecting: [.preferences]) == [.unavailable])
+		#expect(await mac.sync.currentSettings.isEnabled)
+		mac.account.setValue(.available("account-a"))
+		#expect(await join(mac, selecting: [.preferences]).last == .finished(.init(hasWorkspace: false)))
+		#expect(await join(mac, selecting: [.organization]) == [.unavailable])
+		#expect(await mac.sync.engine(.organization) == nil)
+		await mac.sync.setEnabled(false)
+		#expect(await mac.sync.status.onboardingSelection == nil)
+		#expect(await join(mac, selecting: [.preferences]) == [.unavailable])
+		#expect(await !mac.sync.currentSettings.isEnabled)
+	}
+
+	@Test
+	internal func onboardingRetryCannotUndoTurningSyncOffBeforeTheFirstAccountBinds() async throws {
+		let mac: TestMac = try .init(cloud: .init())
+		defer { mac.remove() }
+		mac.account.setValue(.noAccount)
+		#expect(await join(mac, selecting: [.preferences]) == [.unavailable])
+		#expect(await mac.sync.currentSettings.account == nil)
+		await mac.sync.setEnabled(false)
+		mac.account.setValue(.available("account-a"))
+		#expect(await mac.sync.status.onboardingSelection == nil)
+		#expect(await join(mac, selecting: [.preferences]) == [.unavailable])
+		#expect(await !mac.sync.currentSettings.isEnabled)
+		#expect(await mac.sync.engine(.preferences) == nil)
+	}
+
+	@Test
+	internal func onboardingSaveFailureStartsNothingAndPreservesThePreviousChoices() async throws {
+		let mac: TestMac = try .init(cloud: .init())
+		defer { mac.remove() }
+		let settingsFile = mac.directory.appendingPathComponent(SyncSettingsStore.fileName)
+		try FileManager.default.createDirectory(at: settingsFile, withIntermediateDirectories: false)
+
+		let events = await join(mac, selecting: [.history])
+		let message = try #require(await mac.sync.status.saveError)
+		#expect(events == [.failed(message)])
+		#expect(await mac.sync.currentSettings == SyncSettings())
+		#expect(await mac.sync.status.onboardingSelection == [.organization, .preferences])
+		#expect(mac.accountReads.value == 0)
+
+		try FileManager.default.removeItem(at: settingsFile)
+		let retry = await join(mac, selecting: [.history])
+		#expect(retry == [.fetching(.history), .finished(.init(hasWorkspace: false))])
+		#expect(try SyncSettingsStore(directory: mac.directory).load().startedCategories == [.history])
+	}
+
 	// MARK: - Feature flag
 
 	@Test

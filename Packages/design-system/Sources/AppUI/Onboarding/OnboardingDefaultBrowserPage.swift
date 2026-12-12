@@ -51,7 +51,7 @@ public struct OnboardingDefaultBrowserPage: View {
 	}
 
 	@ViewBuilder
-	private var noteLine: some View {
+	public var noteLine: some View {
 		Group {
 			switch note {
 			case .isDefault:

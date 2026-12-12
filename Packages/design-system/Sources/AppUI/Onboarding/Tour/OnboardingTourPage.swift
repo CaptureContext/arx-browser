@@ -1,12 +1,14 @@
 import SwiftUI
 
-/// A tour page: the headline, one line, a looping demo and a note that it's sample data.
+/// A guided exercise or its looping demonstration, both on sample data.
 ///
 /// The footer is drawn by the onboarding window. A small Pause button beside the note stops
 /// the demo for people who'd rather it held still; it's reachable from the keyboard.
 public struct OnboardingTourPage: View {
 	public let demo: TourDemo
 	public let frozenTime: TimeInterval?
+	private let practice: TourPractice?
+	private let send: (TourPractice.Action) -> Void
 
 	@Environment(\.accessibilityReduceMotion)
 	private var reduceMotion
@@ -22,10 +24,36 @@ public struct OnboardingTourPage: View {
 	) {
 		self.demo = demo
 		self.frozenTime = frozenTime
+		self.practice = nil
+		self.send = { _ in }
+		self._isPlaying = .init(initialValue: true)
+	}
+
+	public init(
+		demo: TourDemo,
+		practice: TourPractice,
+		send: @escaping (TourPractice.Action) -> Void
+	) {
+		self.demo = demo
+		self.frozenTime = nil
+		self.practice = practice
+		self.send = send
 		self._isPlaying = .init(initialValue: true)
 	}
 
 	public var body: some View {
+		if let practice, demo != .chats {
+			TourExercise(
+				demo: demo,
+				practice: practice,
+				send: send
+			)
+		} else {
+			demonstration
+		}
+	}
+
+	private var demonstration: some View {
 		OnboardingPageLayout(
 			title: demo.headline,
 			message: demo.message
@@ -40,33 +68,18 @@ public struct OnboardingTourPage: View {
 				}
 				.frame(maxWidth: .infinity, maxHeight: .infinity)
 
-				HStack(spacing: 8) {
+				HStack(spacing: 10) {
 					Text(localized: .appUI.onboarding.tour.note)
-						.font(.caption)
+						.font(.system(size: 13))
 						.foregroundStyle(.secondary)
-
 					if !reduceMotion, frozenTime == nil {
-						Button {
-							isPlaying.toggle()
-						} label: {
-							Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-								.font(.system(size: 9, weight: .semibold))
-								.frame(width: 16, height: 16)
-						}
-						.buttonStyle(.borderless)
-						.foregroundStyle(.secondary)
-						.help(playTitle)
-						.accessibilityLabel(playTitle)
+						TourPlaybackButton(playing: $isPlaying)
 					}
 				}
+				.frame(height: 32)
 			}
-			.padding(.bottom, 4)
+			.frame(maxWidth: 900, maxHeight: 540)
+			.padding(.bottom, 8)
 		}
-	}
-
-	private var playTitle: String {
-		isPlaying
-		? String.localized(.appUI.onboarding.tour.pause)
-		: String.localized(.appUI.onboarding.tour.play)
 	}
 }

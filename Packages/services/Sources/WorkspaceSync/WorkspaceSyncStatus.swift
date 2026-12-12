@@ -9,6 +9,10 @@ public struct WorkspaceSyncStatus: Equatable, Sendable {
 	/// The categories this run can sync, in the order Settings lists them.
 	public var availableCategories: [SyncCategory]
 
+	/// The categories chosen on this Mac before its first join. Nil once sync has started
+	/// or another account decision is pending. Unlike category status, this ignores the master switch.
+	public var onboardingSelection: Set<SyncCategory>?
+
 	/// How many days of visits History sync mirrors.
 	public var historyWindowDays: Int
 	public var review: AccountReview?
@@ -63,6 +67,7 @@ public struct WorkspaceSyncStatus: Equatable, Sendable {
 		isEnabled: Bool = false,
 		categories: [SyncCategory: CategoryStatus] = [:],
 		availableCategories: [SyncCategory] = SyncCategory.allCases,
+		onboardingSelection: Set<SyncCategory>? = nil,
 		historyWindowDays: Int = SyncSettings.defaultHistoryWindowDays,
 		review: AccountReview? = nil,
 		isResolving: Bool = false,
@@ -83,6 +88,7 @@ public struct WorkspaceSyncStatus: Equatable, Sendable {
 		self.isEnabled = isEnabled
 		self.categories = categories
 		self.availableCategories = availableCategories
+		self.onboardingSelection = onboardingSelection
 		self.historyWindowDays = historyWindowDays
 		self.review = review
 		self.isResolving = isResolving
