@@ -69,19 +69,6 @@ public struct BrowserTabPeekSlot: Equatable {
 	}
 }
 
-/// The frame of the front Peek's card in its tab content, for the window's click-outside area,
-/// which leaves it out (DEV-1529): the card is inside the page area now, under that area.
-public struct BrowserTabPeekCardFrameKey: PreferenceKey {
-	public static let defaultValue: Anchor<CGRect>? = nil
-
-	public static func reduce(
-		value: inout Anchor<CGRect>?,
-		nextValue: () -> Anchor<CGRect>?
-	) {
-		value = value ?? nextValue()
-	}
-}
-
 extension EnvironmentValues {
 	/// The window's tab Peek slot, which each pane draws its tab's Peeks through (DEV-1529).
 	@Entry

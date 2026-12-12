@@ -403,6 +403,65 @@ internal struct PeekSpaceChangeTests {
 		}
 	}
 
+	/// DEV-1529 (Max, 12 Dec 2026): coming back to a Split View with a Peek open over one of its
+	/// panes, the Peek's page is back in its card, as the page behind it is in its pane.
+	@Test
+	internal func aParkedPeekInASplitIsBackWithItsPage() async throws {
+		let fixture = try await Self.openPeek(inSplit: true)
+		let (window, content, hosts) = Self.host(fixture)
+		defer {
+			window.contentView = nil
+			window.close()
+		}
+		let page = fixture.peek.tab.id
+		let behind = fixture.organization.tabs[0].id
+		let other = fixture.organization.tabs[1].id
+		try await pollUntil("the Peek's page and both panes' in the window", within: .seconds(5)) {
+			content.layoutSubtreeIfNeeded()
+			return [page, behind, other].allSatisfy { hosts.value[$0]?.window === window }
+		}
+
+		fixture.viewStore.send(.main(.sidebar(.ui(.spaceSelected(fixture.organization.spaces[1].id)))))
+		try await pollUntil("the parked Peek's page out of the window", within: .seconds(5)) {
+			content.layoutSubtreeIfNeeded()
+			return fixture.viewStore.withState { $0.peeks.first?.isHidden == true } && hosts.value[page] == nil
+		}
+
+		fixture.viewStore.send(.main(.sidebar(.ui(.spaceSelected(fixture.organization.spaces[0].id)))))
+		try await pollUntil("the Peek's page back in its card", within: .seconds(5)) {
+			content.layoutSubtreeIfNeeded()
+			return fixture.viewStore.withState { $0.peeks.first?.isHidden == false }
+			&& [page, behind, other].allSatisfy { hosts.value[$0]?.window === window }
+		}
+	}
+
+	/// DEV-1536 (a), Max, 12 Dec 2026: a click in the other pane of a Split View reaches it and
+	/// leaves the Peek open; only the page behind the Peek stops taking input.
+	@Test
+	internal func aClickInAnotherPaneLeavesThePeekOpen() async throws {
+		let fixture = try await Self.openPeek(inSplit: true)
+		let other = try #require(fixture.store.state.main.viewer.panes.last?.id)
+		await fixture.store.send(.main(.viewer(.ui(.focus(other)))))
+		await fixture.store.finish()
+		await fixture.store.skipReceivedActions(strict: false)
+		expectNoDifference(fixture.store.state.main.viewer.activePaneID, other)
+		let peek = try #require(fixture.store.state.peeks.first)
+		#expect(!peek.isHidden)
+		#expect(!peek.isDismissed)
+		#expect(peek.phase == .idle)
+
+		#expect(ViewerView.paneIsInteractive(windowIsInteractive: true, isBehindPeek: false))
+		#expect(!ViewerView.paneIsInteractive(windowIsInteractive: true, isBehindPeek: true))
+		#expect(!ViewerView.paneIsInteractive(windowIsInteractive: false, isBehindPeek: false))
+
+		// The click-outside area is the pane less the card.
+		let pane = CGRect(x: 0, y: 0, width: 442, height: 784)
+		let card = BrowserMetrics.Peek.frame(inPane: pane)
+		let area = PeekClickOutsideShape(hole: card).path(in: pane)
+		#expect(area.contains(CGPoint(x: 2, y: 2), eoFill: true))
+		#expect(!area.contains(CGPoint(x: card.midX, y: card.midY), eoFill: true))
+	}
+
 	/// DEV-1528: the page behind a Peek is its tab, not its pane. Switching the Peek's pane to
 	/// another tab shows that tab as it is on the first frame: full size, undimmed and with no
 	/// engine blur, not easing out of the Peek's. Coming back finds the Peek's tab behind it
@@ -765,13 +824,31 @@ internal struct PeekSpaceChangeTests {
 	/// other tab.
 	private static func openPeek(
 		ofExistingTab: Bool = false,
-		origin: CGPoint? = nil
+		origin: CGPoint? = nil,
+		inSplit: Bool = false
 	) async throws -> Fixture {
 		var organization = IntegrationFeatureTests().fixture()
 		organization.profiles.append(.init(id: Self.otherProfile, name: "Other"))
 		organization.spaces.append(.init(id: Self.otherProfileSpace, profileID: Self.otherProfile, name: "Elsewhere"))
+		if inSplit {
+			organization.splits = [SplitGroup(
+				id: .init(rawValue: UUID(60)),
+				spaceID: organization.spaces[0].id,
+				tabIDs: [organization.tabs[0].id, organization.tabs[1].id],
+				orientation: .horizontal,
+				fractions: [0.5, 0.5]
+			)]
+		}
 		var main = MainFeature.State(organization: organization, spaceID: organization.spaces[0].id)
 		main.viewer.item.tab = organization.tabs[0]
+		if inSplit {
+			main.viewer.panes = [
+				.init(id: UUID(61), item: .init(tab: organization.tabs[0])),
+				.init(id: UUID(62), item: .init(tab: organization.tabs[1])),
+			]
+			main.viewer.fractions = [0.5, 0.5]
+			main.viewer.activePaneID = UUID(61)
+		}
 		let state = AppFeature.State(main: main)
 		let closed: LockIsolated<[BrowserCore.Tab.ID]> = .init([])
 		let asked: LockIsolated<[BrowserCore.Tab.ID]> = .init([])

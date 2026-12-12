@@ -175,6 +175,13 @@ public struct ViewerView: View {
 		let headers = BrowserPeekPaneHeaders(showsDeveloperHeaders: showsDeveloperHeader, isSplit: store.isSplit)
 		let showsHeader = headers.showsDeveloperHeader(over: pane.item.navigation.url)
 		let tabID = pane.item.tab?.id
+
+		// Only the page behind a Peek stops taking input: the other panes of a Split View still
+		// do (DEV-1536 (a), Max, 12 Dec 2026).
+		let isInteractive: Bool = Self.paneIsInteractive(
+			windowIsInteractive: isInteractive,
+			isBehindPeek: recedingPage?.isShown(inPane: pane.id, tabID: tabID) == true
+		)
 		return VStack(spacing: 0) {
 			Group {
 				if showsHeader {
@@ -240,6 +247,7 @@ public struct ViewerView: View {
 			recedingPage?.isShown(inPane: pane.id, tabID: pane.item.tab?.id) == true ? BrowserMetrics.Peek.backgroundBlurRadius : 0
 		)
 		.browserRecedesBehindPeek(paneID: pane.id, tabID: pane.item.tab?.id)
+		.environment(\.browserSurfaceIsInteractive, isInteractive)
 
 		// Under a Peek, only the Peek is there for VoiceOver, as only it takes clicks.
 		.accessibilityHidden(!isInteractive)
@@ -259,6 +267,14 @@ public struct ViewerView: View {
 		// A space transition moves each pane's page as a card of its own: a pane leaves no place
 		// behind it (DEV-1537).
 		.environment(\.browserPageKeepsPlaceWhileMoving, SpaceTransitionPlace.keepsPlace(isSplit: store.isSplit))
+	}
+
+	/// Whether a pane takes input: while its window does, unless it's the page behind a Peek.
+	public static func paneIsInteractive(
+		windowIsInteractive: Bool,
+		isBehindPeek: Bool
+	) -> Bool {
+		windowIsInteractive && !isBehindPeek
 	}
 
 	private func paneHeader(_ pane: StoreOf<ViewerPaneFeature>) -> some View {

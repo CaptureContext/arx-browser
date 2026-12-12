@@ -93,7 +93,10 @@ internal struct PeekHostPresentation: ViewModifier {
 			.transformEnvironment(\.suppressedBrowserTabs) { tabs in
 				if let peek, !peek.isTemporary, !peek.isYielding { tabs.insert(peek.tab.id) }
 			}
-			.environment(\.browserSurfaceIsInteractive, peek == nil)
+			// Little Arx is all Peek while one is open. A window keeps its panes: only the page
+			// behind the Peek stops taking input (`ViewerView`), and a click in another pane of a
+			// Split View reaches it and leaves the Peek open (DEV-1536 (a), Max, 12 Dec 2026).
+			.environment(\.browserSurfaceIsInteractive, isLittleArx ? peek == nil : outerIsInteractive)
 			// A closing card's page behind comes back as the card goes (DEV-1509). The page behind
 			// is the Peek's tab, wherever it's shown (DEV-1528): parking the Peek in the same update
 			// that shows another tab, the other tab comes in sharp.
@@ -116,20 +119,21 @@ internal struct PeekHostPresentation: ViewModifier {
 			.environment(\.browserTabPeekSlot, isLittleArx ? nil : tabPeekSlot)
 
 			// Little Arx's card is over the window, outside its content; a pane's card is inside it,
-			// and the click-outside area over the content leaves the card out instead.
+			// with its click-outside area over its own pane.
 			.allowsHitTesting(!isLittleArx || peek == nil)
 			.accessibilityHidden(isLittleArx && peek != nil)
 			.background { BrowserScreenPointProbe(converter: screenPoints) }
-			.overlayPreferenceValue(BrowserTabPeekCardFrameKey.self) { frontCard in
+			.overlay {
 				GeometryReader { geometry in
 					ZStack(alignment: .topLeading) {
-						if peek != nil {
-							// Clicking anywhere outside the card dismisses it.
-							PeekClickOutside(hole: isLittleArx ? nil : frontCard.map { geometry[$0] }) {
-								store.send(.peekPresentation(.ui(.dismissPeek(windowID: windowID))))
-							}
-						}
 						if isLittleArx {
+							// Clicking anywhere outside the card dismisses it. A window's Peek
+							// has this in its tab content, over its own pane only.
+							if peek != nil {
+								PeekClickOutside(hole: nil) {
+									store.send(.peekPresentation(.ui(.dismissPeek(windowID: windowID))))
+								}
+							}
 							ForEach(store.scope(state: \.peeks, action: \.peeks)) { child in
 								// Little Arx has no panes: its card is over the window.
 								if child.source.windowID == windowID {
@@ -250,6 +254,15 @@ internal struct PeekTabContent: View {
 			let arrival: BrowserPageAreaArrival? = placement.isArriving ? pageAreaMotion?.arrival : nil
 			let hasPeek: Bool = store.peeks.contains { Self.shows($0, in: placement, windowID: windowID, arrival: arrival) }
 			ZStack(alignment: .topLeading) {
+				// A click in the pane outside the card closes the Peek; one in another pane of a
+				// Split View reaches that pane and leaves it open (DEV-1536 (a), 12 Dec 2026).
+				if hasPeek, !placement.isArriving {
+					PeekClickOutside(hole: card) {
+						store.send(.peekPresentation(.ui(.dismissPeek(windowID: windowID))))
+					}
+					.allowsHitTesting(pageAreaMotion?.isMoving != true)
+				}
+
 				// In a layer of its own, which a space transition moves with the tab's page
 				// (DEV-1529). One per tab: another tab's content takes this one's place at once,
 				// so its Peeks don't animate out or in.
@@ -275,15 +288,6 @@ internal struct PeekTabContent: View {
 				}
 				.id(placement.tabID)
 				.modifier(PeekCardEnvironment.Restoring(environment: cardEnvironment))
-
-				// The front card's place, which the window's click-outside area leaves out.
-				if hasPeek, !placement.isArriving {
-					Color.clear
-						.frame(width: card.width, height: card.height)
-						.offset(x: card.minX, y: card.minY)
-						.anchorPreference(key: BrowserTabPeekCardFrameKey.self, value: .bounds) { $0 }
-						.allowsHitTesting(false)
-				}
 			}
 			.frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
 		}
@@ -483,7 +487,7 @@ internal enum PeekCardAnchor {
 
 /// Clicking anywhere outside the Peek's card closes it. A card inside its tab content lies under
 /// this area, which leaves a hole where it is (DEV-1529).
-private struct PeekClickOutside: View {
+internal struct PeekClickOutside: View {
 	let hole: CGRect?
 	let dismiss: () -> Void
 
@@ -495,7 +499,7 @@ private struct PeekClickOutside: View {
 	}
 }
 
-/// The window less the card's hole, filled even-odd.
+/// The pane, or Little Arx's window, less the card's hole, filled even-odd.
 internal struct PeekClickOutsideShape: Shape {
 	let hole: CGRect?
 
