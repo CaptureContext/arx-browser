@@ -62,7 +62,8 @@ public struct PasswordsHelperClient: Sendable {
 		_ item: PasswordsHelperOneTimeCode
 	) async throws(PasswordsHelperFailure) -> PasswordsHelperCode
 
-	/// Reports a code filled, so one from Messages or Mail counts as used.
+	/// Reports a code filled, so one from Messages or Mail counts as used. A code without an id, from
+	/// Apple Passwords, isn't reported.
 	public var didFillOneTimeCode: @Sendable (_ site: String, _ id: String?) async throws(PasswordsHelperFailure) -> Void
 
 	/// Forgets the session and stops the helper.

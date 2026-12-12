@@ -112,7 +112,14 @@ internal struct PasswordsHelperGapsTests {
 
 		try await session.didFillOneTimeCode(site: "example.com", id: "G-2")
 		#expect(helper.requests.last?.command == HelperCommand.didFillOneTimeCode.rawValue)
-		#expect(helper.requests.last?.body?["guid"]?.stringValue == "G-2")
+		#expect(helper.requests.last?.body?["oneTimeCode"]?["guid"]?.stringValue == "G-2")
+		#expect(helper.requests.last?.body?["guid"] == nil)
+
+		// A code from Apple Passwords has no id: nothing is reported, so the helper never takes a
+		// report for a request for the code and asks for Touch ID again.
+		let sent: Int = helper.requests.count
+		try await session.didFillOneTimeCode(site: "example.com", id: nil)
+		#expect(helper.requests.count == sent)
 
 		#expect(try await session.oneTimeCodes(site: "nothing.test") == [])
 	}

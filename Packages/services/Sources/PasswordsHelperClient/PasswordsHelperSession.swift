@@ -392,12 +392,14 @@ internal actor PasswordsHelperSession {
 		}
 	}
 
-	/// Tells the helper a code was filled, so a Messages or Mail code counts as used. Posted without
-	/// waiting, as Apple's extension does (DEV-1532).
+	/// Tells the helper a Messages or Mail code was filled, so it counts as used. Posted without
+	/// waiting. A code from Apple Passwords has no id and isn't reported: the helper would take the
+	/// report for a request for the code and ask for Touch ID again.
 	internal func didFillOneTimeCode(
 		site: String,
 		id: String?
 	) async throws(PasswordsHelperFailure) {
+		guard let id else { return }
 		do {
 			try await securePost(act: .update) { session in
 				try HelperMessages.didFillOneTimeCode(session: session, frameURLs: [Self.frameURL(for: site)], guid: id)

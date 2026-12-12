@@ -67,6 +67,8 @@ The helper answers command 16 from two places:
 1. **Verification codes saved with a login** in the Passwords app (TOTP). Replies carry `username`, `domain`, `code`.
 2. **Codes macOS received in Messages and Mail.** The helper holds `SFAppAutoFillOneTimeCodeProvider` and calls `currentOneTimeCodesForWebBrowserWithWebsiteFrameURLs:fieldClassification:` and `consumeMessagesOneTimeCodeWithGUID:`. Entries then carry `source` and `guid`, and command 17 marks the code used by its guid.
 
+Read from the handlers (DEV-1532): command 16 with `ACT: SEARCH` fills in the codes (`shouldPopulateSensitiveData` is `ACT == 2`) without a prompt, which is how Arx reveals a picked code. Command 17 reports a Messages or Mail code used only as `{oneTimeCode: {guid}}`. Since then, Arx sends that, posted, and sends nothing after a code from Apple Passwords, since any other 17 body asks for Touch ID and fetches the code again.
+
 So a paired experiment build may get Messages and Mail codes for free, the same ones Safari offers. That bears on DEV-910 (one-time codes from Messages and Mail). No public API gives them to a non-WebKit app: `NSTextContentType.oneTimeCode` works only in AppKit text fields, and Chromium's fields aren't. The `source` strings for each kind are inferred, and the client maps anything with "message", "sms" or "mail" in it.
 
 ## How it reaches the page (built 12 Dec)
