@@ -2,6 +2,7 @@ import AppFeature
 import BrowserCore
 import Foundation
 import MainFeature
+import PageTranslationClient
 import SettingsFeature
 import Testing
 import ViewerItemFeature
@@ -13,7 +14,8 @@ import _TestSupport
 /// own feature, to its window's and to the app's, so each layer's share shows; the same event
 /// sent to an additional window; an app-level action that changes nothing; and two Settings
 /// actions that change nothing, a Links preference set to what it is and no panel, sent to a
-/// Settings store and through the app.
+/// Settings store and through the app; and the app-level action again once every tab's page
+/// language has been read, as after a session that visited them all (DEV-1547).
 ///
 /// Off unless `ARX_REDUCER_COST` is set: it prints numbers rather than asserting them. Debug
 /// numbers are several times a Release build's; compare like with like.
@@ -43,6 +45,9 @@ internal struct ReducerCostTests {
 			let app = Store(initialState: fixture.app) { AppFeature().cached() } withDependencies: {
 				Self.quiet(&$0)
 			}
+			let visited = Store(initialState: fixture.visited) { AppFeature().cached() } withDependencies: {
+				Self.quiet(&$0)
+			}
 			let window = fixture.windowID
 			let settings = Store(initialState: SettingsFeature.State()) { SettingsFeature().cached() } withDependencies: {
 				Self.quiet(&$0)
@@ -58,6 +63,7 @@ internal struct ReducerCostTests {
 				}),
 				("no-op", Self.cost(sends) { app.send(.linkActions(.ui(.dismissLinkFeedback))) }),
 				("root no-op", Self.cost(sends) { app.send(.ui(.focusWindow(UUID(99)))) }),
+				("no-op, pages read", Self.cost(sends) { visited.send(.linkActions(.ui(.dismissLinkFeedback))) }),
 				("settings links", Self.cost(sends) { settings.send(.links(.ui(.shiftClickLinkAction(shiftClick)))) }),
 				("settings navigation", Self.cost(sends) { settings.send(.ui(.panelPresented(nil))) }),
 				("app settings links", Self.cost(sends) { app.send(.settings(.links(.ui(.shiftClickLinkAction(shiftClick))))) }),
@@ -103,6 +109,8 @@ internal struct ReducerCostTests {
 		dependencies.browserEngine.events = { _ in .finished }
 		dependencies.browserEngine.open = { _ in }
 		dependencies.browserEngine.close = { _ in }
+		dependencies.pageTranslation.targetLanguage = { "en" }
+		dependencies.pageTranslation.targetLanguages = { _ in ["de", "en", "fr"] }
 	}
 }
 
@@ -113,6 +121,9 @@ private struct Fixture {
 	let main: MainFeature.State
 	let item: ViewerItemFeature.State
 	let app: AppFeature.State
+
+	/// `app` with every tab's page language read, a fifth of them in another language.
+	let visited: AppFeature.State
 	let windowID: UUID = UUID(2)
 	let active: BrowserCore.Tab
 	let navigation: BrowserNavigation
@@ -158,8 +169,21 @@ private struct Fixture {
 		var app = AppFeature.State(main: main)
 		app.windows.append(window)
 
+		var visited = app
+		visited.translationFeatureFlag = true
+		for (index, tab) in tabs.enumerated() {
+			visited.pageLanguages[tab.id] = PageLanguage(
+				url: tab.restoration.url,
+				source: index % 5 == 0 ? "fr" : "en",
+				target: "en",
+				options: .init(),
+				availability: .ready
+			)
+		}
+
 		self.main = main
 		self.app = app
+		self.visited = visited
 		self.item = item
 		self.active = active
 		self.navigation = navigation

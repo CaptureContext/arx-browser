@@ -240,6 +240,11 @@ public struct AppFeature {
 		/// The target and options as last seen; a change reads availability again (DEV-996).
 		public var translationSettings: TranslationSettingsSnapshot?
 
+		/// What the translation offers were last worked out from, and what they came to, so an
+		/// action that changes none of it doesn't work them out again (DEV-1547). Nil while the
+		/// feature flag is off.
+		internal var translationOfferPublication: TranslationOfferPublication?
+
 		/// A tab's Cast picker, on that tab's window (DEV-927).
 		public var castPicker: CastPicker.State?
 
@@ -538,6 +543,7 @@ public struct AppFeature {
 			self.pageLanguages = [:]
 			self.privateTranslationChoices = [:]
 			self.translationLanguages = nil
+			self.translationOfferPublication = nil
 			self.translationSettings = nil
 			self.castPicker = nil
 			self.castPickerRequest = nil
