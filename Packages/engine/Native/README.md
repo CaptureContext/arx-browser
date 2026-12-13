@@ -710,6 +710,16 @@ A document is dark when the page's setting is on and its main frame's last commi
 
 13 Dec 2026 (Max): pages no longer lose their backgrounds; every background color paints fainter by a factor of its own alpha. `translucent_backgrounds_overlay.py` adds `blink::features::kArxTranslucentBackgrounds`, off by default, and has `StyleAdjuster::RunUncacheableStyleAdjustment`, which Blink runs on every style resolution after the matched-properties cache, multiply the computed `background-color` (and its visited copy) of an element in an http(s) or file document: the root element and body by 0.05, `<header>`, `<nav>`, `role="banner"` or `"navigation"` and any fixed or sticky box by 0.40, everything else, pseudo-elements included, by 0.25. Never while printing or in forced colors mode; `currentcolor`, unresolved color functions and system colors stay. Since the computed style changes, content added later, `:hover` and other states, transitions and animations follow by themselves, and Blink's opacity checks see the faint color. The engine turns the feature on with `--enable-features=ArxTranslucentBackgrounds` when `ARX_TRANSPARENT_PAGES` is `on`, and `ArxEngineTranslucentBackgroundsEnabled()` tells the app, which clears a page's base color only then. Nothing here is compiled until the integrator builds the engine.
 
+14 Dec 2026 (Max, after trying it): controls and overlays keep their own colors, with everything inside them. That covers:
+
+- form controls and control roles;
+- a link, `<summary>` or `<label>` styled as a button (inline before blockification, rounded, padded);
+- anything in the top layer, `<dialog>`, `popover` elements and `<details-menu>`;
+- the dialog, alertdialog, menu, listbox and tooltip roles, and `aria-modal`;
+- absolute or fixed boxes with a z-index of 10 or more that aren't headers or fixed bars spanning the viewport one way.
+
+Bars keep 0.40. "Inside" is a walk up the flat tree to the body. The helpers are a whole file, `core/css/resolver/arx_translucent_backgrounds.h`, rewritten on every application. The overlay removes the 13 Dec helpers from a tree patched with them, and the call in `style_adjuster.cc` is unchanged.
+
 ## Device choosers (DEV-905)
 
 Chrome shows its WebUSB, WebHID, Web Serial and Web Bluetooth choosers through `chrome::ShowDeviceChooserDialog`, which anchors a bubble to a Chrome browser window; an Arx page has none, so every request was cancelled. `device_chooser_overlay.py` calls `device_chooser_hooks.h`'s handler first, and `device_chooser_bridge.mm` takes each chooser for an Arx page: it owns Chrome's `permissions::ChooserController`, stands in for its view, and reports the page's chooser opening, changing and closing after a posted task. The app reads it as JSON (`ArxEngineCopyDeviceChooser`), answers it once (`ArxEngineAnswerDeviceChooser`, no indices to cancel) or scans again for Bluetooth. A chooser ends when its frame goes away or the page moves on. Without a handler (a headless run), or while the page already has one, a chooser is cancelled at once. `ArxEngineCopyDeviceGrants` and `ArxEngineRevokeDeviceGrant` list and revoke an ordinary profile's granted devices from the USB, HID, serial and Bluetooth chooser contexts.

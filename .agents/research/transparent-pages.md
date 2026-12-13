@@ -48,6 +48,29 @@ Chromium pages get no script for transparent pages any more, and a page's base c
 - **Gradients** are untouched; scaling them would need the same treatment in `CSSGradientValue`'s color stops.
 - **Match site** reads the document's background color, now faint.
 
+### 14 December: controls and overlays keep their colors
+
+Max, after trying the built engine: the pages and header bars look good ("glassy windows look cool"), but buttons, controls and sheets fade too. Two screenshots: GitHub's "Switch branches/tags" menu with the file list showing through it, and arxbrowser.net's Download buttons washed out. These now keep their own colors (factor 1), with everything inside them:
+
+- **Controls**: `<button>`, `<input>`, `<select>`, `<textarea>`, `<option>`, `<optgroup>`, `<progress>`, `<meter>`, and the roles button, switch, checkbox, radio, tab, slider, option, menuitem (and its checkbox and radio forms), combobox, textbox, searchbox and spinbutton.
+- **A link, `<summary>` or `<label>` styled as a button**, the element alone. Blink: laid out inline before a flex or grid parent blockified it (`IsOriginalDisplayInlineType`), a rounded corner, and side padding. arxbrowser.net's buttons are `<a>` with `inline-flex`, padding and a 12px radius. The WebKit script can't see the original display, so it measures instead: rounded, padded, under half the viewport wide and at most 80 points tall.
+- **Overlays**: anything in the top layer (a modal dialog, an open popover, a fullscreen element), any `<dialog>`, any `popover` element, GitHub's `<details-menu>`, the roles dialog, alertdialog, menu, listbox and tooltip, and `aria-modal="true"`.
+- **Floating boxes**: a box positioned absolute or fixed with a z-index of 10 or more. A header (`<header>`, `<nav>`, banner and navigation roles) never floats, and neither does a fixed bar across or down the viewport. Blink checks both left and right set or a 100% width, and the same top to bottom; the script measures 90% of the viewport. Bars keep the header factor of 0.40. A fixed box set on all four sides, such as a modal's backdrop or shell, floats.
+
+Blink decides "inside" with a walk up the flat tree to the body, reading each ancestor's markup and its resolved style. That's a few flag and attribute reads per ancestor on each style resolution, with nothing added to `ComputedStyle`. The script carries the answer down in document order.
+
+The helpers moved into a whole file, `arx_translucent_backgrounds.h`, which the overlay rewrites on every application. That way changing them never applies twice over a tree that's already patched. The call in `style_adjuster.cc` is unchanged. The overlay takes the 13 December block out of a tree patched with it (`ROUND_1_ADJUSTMENT`).
+
+Judgement calls, to check on screen:
+
+- **The z-index threshold of 10.** Dropdowns and sheets are almost always higher (Bootstrap's 1000, Tailwind's z-10 to z-50). A decorative layer at z-index 10 or more now keeps its color.
+- **An absolutely positioned bar** (Tailwind UI's `absolute inset-x-0 top-0 z-50` hero header) keeps its color unless it's a `<header>` or `<nav>`. Only fixed boxes have a viewport to measure against.
+- **Big link cards** still fade: Blink needs inline layout, and the script needs the size of a button. A block-level link styled as a button fades too.
+- **Fixed side drawers** (top and bottom set, one side) count as bars, so they get 0.40 even when they're sheets.
+- **Persistent `role="menu"`, `"listbox"` or `"textbox"` regions**, such as a nav built as a menu, a list picker or a large editor, keep their color.
+- **An element whose ancestor becomes an overlay** without its subtree being styled again keeps the old factor until it's styled again. Overlays almost always render their subtree anew (display, a portal, a popover or a dialog opening).
+- **GitHub's branch menu** is Primer's anchored overlay. It's covered by the dialog role or the raised absolute box, but not checked on the page.
+
 ## What the engines allow
 
 ### Chromium

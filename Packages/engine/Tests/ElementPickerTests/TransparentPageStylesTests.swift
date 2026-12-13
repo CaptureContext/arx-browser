@@ -9,7 +9,7 @@ import WebKit
 /// DEV-1505 (Max, 13 Dec 2026): a WebKit page's background colors paint fainter by a factor of
 /// their own alpha, html and body by 0.05, headers by 0.40, everything else by 0.25. The factors
 /// and the arithmetic run as the page runs them, in JavaScriptCore; the whole script in an
-/// offscreen `WKWebView`.
+/// offscreen `WKWebView`. Max, 14 Dec 2026: controls and overlays keep their own colors.
 @Suite
 internal struct TransparentPageStylesTests {
 	private let context: JSContext
@@ -52,6 +52,44 @@ internal struct TransparentPageStylesTests {
 		#expect(factor(tag: "div") == 0.25)
 		#expect(factor(tag: "pre") == 0.25)
 		#expect(factor(tag: "section", position: "relative") == 0.25)
+	}
+
+	/// Controls, overlays and floating boxes keep their own colors, with everything inside them;
+	/// a header and a fixed bar across the viewport still fade like headers.
+	@Test
+	internal func controlsAndOverlaysKeepTheirOwnColor() {
+		#expect(TransparentPageStyles.overlayZIndex == 10)
+		for tag in ["button", "input", "select", "textarea", "option", "progress", "meter"] {
+			#expect(factor(tag: tag) == 1, "\(tag)")
+		}
+		for role in ["button", "switch", "checkbox", "radio", "tab", "slider", "option", "menuitem", "combobox", "textbox", "searchbox", "spinbutton"] {
+			#expect(factor(tag: "div", role: role) == 1, "\(role)")
+		}
+		for role in ["dialog", "alertdialog", "menu", "listbox", "tooltip"] {
+			#expect(factor(tag: "div", role: role) == 1, "\(role)")
+		}
+		#expect(factor(tag: "dialog") == 1)
+		#expect(factor(tag: "details-menu") == 1)
+		#expect(factor(tag: "div", ["overlay": true]) == 1)
+		#expect(factor(tag: "div", ["inside": true]) == 1)
+		// Floating: positioned and raised, unless it's a header or a fixed bar one way.
+		#expect(factor(tag: "div", position: "absolute", ["zIndex": 10]) == 1)
+		#expect(factor(tag: "div", position: "absolute", ["zIndex": 9]) == 0.25)
+		#expect(factor(tag: "div", position: "absolute") == 0.25)
+		#expect(factor(tag: "div", position: "fixed", ["zIndex": 50]) == 1)
+		#expect(factor(tag: "div", position: "fixed", ["zIndex": 50, "across": true, "down": true]) == 1)
+		#expect(factor(tag: "div", position: "fixed", ["zIndex": 50, "across": true]) == 0.4)
+		#expect(factor(tag: "div", position: "fixed", ["zIndex": 50, "down": true]) == 0.4)
+		#expect(factor(tag: "div", position: "fixed", ["zIndex": 5]) == 0.4)
+		#expect(factor(tag: "header", position: "fixed", ["zIndex": 50]) == 0.4)
+		#expect(factor(tag: "div", position: "sticky", ["zIndex": 50]) == 0.4)
+		// A link styled as a button keeps; only a link, summary or label.
+		#expect(factor(tag: "a", ["button": true]) == 1)
+		#expect(factor(tag: "summary", ["button": true]) == 1)
+		#expect(factor(tag: "div", ["button": true]) == 0.25)
+		#expect(factor(tag: "a") == 0.25)
+		// The page itself always fades.
+		#expect(factor(tag: "body", isRoot: true, ["overlay": true, "inside": true]) == 0.05)
 	}
 
 	/// The alpha is multiplied, not set: a color that's already see-through gets fainter by the
@@ -128,6 +166,56 @@ internal struct TransparentPageStylesTests {
 		#expect(kept[2] == "rgb(17, 17, 17)")
 	}
 
+	private static let controlsPage: String = """
+	<!doctype html>
+	<html><head><style>
+	body { margin: 0; background: #fff; }
+	.topbar { position: fixed; top: 0; left: 0; right: 0; height: 40px; z-index: 50; background: rgb(10, 10, 10); }
+	button { background: rgb(0, 128, 255); }
+	.download { display: inline-flex; padding: 10px 16px; border-radius: 12px; background: rgb(51, 51, 51); }
+	.card { display: block; padding: 16px; border-radius: 12px; width: 500px; height: 200px; background: rgb(60, 60, 60); }
+	.anchor { position: relative; }
+	.menu { position: absolute; top: 100%; left: 0; z-index: 100; background: rgb(30, 30, 30); }
+	.menu li { background: rgb(40, 40, 40); }
+	dialog .inside { background: rgb(70, 70, 70); }
+	</style></head><body>
+	<div class="topbar">Bar</div>
+	<div style="height: 60px"></div>
+	<button id="button">Button</button>
+	<a class="download" href="#">Download</a>
+	<a class="card" href="#">Card</a>
+	<div class="anchor"><ul class="menu"><li id="item">Item</li></ul></div>
+	<dialog open style="background: rgb(80, 80, 80)"><p class="inside">Sheet</p></dialog>
+	<div id="pop" popover style="background: rgb(90, 90, 90)">Popover</div>
+	</body></html>
+	"""
+
+	/// On a page: buttons, a link styled as one, a raised menu and what's in it, a dialog and a
+	/// popover keep their colors; a fixed bar across the top and a big link card fade.
+	@MainActor
+	@Test
+	internal func controlsAndOverlaysKeepOnAPage() async throws {
+		let page = try await WebPage(html: Self.controlsPage)
+		try await page.waitFor("return document.body.hasAttribute('\(TransparentPageStyles.attribute)');")
+		let backgrounds: [String] = try await page.run("""
+		document.getElementById('pop').showPopover();
+		globalThis.__arxTransparentPages.run();
+		return ['.topbar', '#button', '.download', '.card', '.menu', '#item', 'dialog', 'dialog .inside', '#pop']
+			.map((selector) => getComputedStyle(document.querySelector(selector)).backgroundColor);
+		""")
+		#expect(backgrounds == [
+			"rgba(10, 10, 10, 0.4)",
+			"rgb(0, 128, 255)",
+			"rgb(51, 51, 51)",
+			"rgba(60, 60, 60, 0.25)",
+			"rgb(30, 30, 30)",
+			"rgb(40, 40, 40)",
+			"rgb(80, 80, 80)",
+			"rgb(70, 70, 70)",
+			"rgb(90, 90, 90)",
+		])
+	}
+
 	/// A second look reads the site's own colors, not the faint ones: nothing gets fainter twice.
 	@MainActor
 	@Test
@@ -185,9 +273,11 @@ internal struct TransparentPageStylesTests {
 		tag: String,
 		role: String = "",
 		isRoot: Bool = false,
-		position: String = "static"
+		position: String = "static",
+		_ more: [String: Any] = [:]
 	) -> Double? {
 		let descriptor: [String: Any] = ["tag": tag, "role": role, "isRoot": isRoot, "position": position]
+			.merging(more) { _, new in new }
 		return core.objectForKeyedSubscript("factor").call(withArguments: [descriptor])?.toDouble()
 	}
 

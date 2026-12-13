@@ -234,7 +234,8 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 	/// (DEV-1505; Max, 13 Dec 2026): each element's background color keeps its hue and has its
 	/// own alpha multiplied, html and body by 0.05, headers (and fixed or sticky bars) by 0.40,
 	/// everything else by 0.25, so stacked backgrounds still blend, more faintly. Images, video,
-	/// canvases, gradients and text are untouched. Off by default (Max, 11 Dec 2026). Chromium
+	/// canvases, gradients and text are untouched; controls, menus, dialogs and other overlays
+	/// keep their own colors (Max, 14 Dec 2026). Off by default (Max, 11 Dec 2026). Chromium
 	/// pages scale in Blink's style adjustment (`translucent_backgrounds_overlay.py`), which the
 	/// engine turns on for this flag, and need an engine with it and
 	/// `ArxEngineSetPageTransparentBackground`; WebKit pages run `TransparentPageStyles`' script.
