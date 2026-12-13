@@ -23,6 +23,10 @@ import Foundation
 /// a fixed bar spans 90% of the viewport one way, and a link styled as a button is smaller than
 /// half the viewport's width and ``buttonHeight`` tall, whatever its display.
 ///
+/// Like Blink, only the top-level document scales (Max, 14 Dec 2026: "iFrames should probably be
+/// ignored by default"): the script runs in the main frame only, and an `<iframe>`, `<frame>`,
+/// `<embed>` or `<object>` box keeps its own background.
+///
 /// What the script can't follow, unlike Blink: a color a state brings (`:hover`, `:focus`), which
 /// the marked color covers until the next look; pseudo-elements; shadow roots; and frames.
 /// Images, gradients, video, canvases, text, borders and shadows are untouched; a PDF, image or
@@ -73,6 +77,7 @@ public enum TransparentPageStyles {
 	const OVERLAY_TAGS = new Set(['dialog', 'details-menu']);
 	const OVERLAY_ROLES = new Set(['dialog', 'alertdialog', 'menu', 'listbox', 'tooltip']);
 	const BUTTON_TAGS = new Set(['a', 'summary', 'label']);
+	const EMBED_TAGS = new Set(['iframe', 'frame', 'embed', 'object']);
 
 	const parseColor = (text) => {
 		if (!text) return null;
@@ -115,6 +120,7 @@ public enum TransparentPageStyles {
 		if (descriptor.isRoot) return ROOT_FACTOR;
 		if (holds(descriptor)) return 1;
 		if (descriptor.button && BUTTON_TAGS.has(tagOf(descriptor))) return 1;
+		if (EMBED_TAGS.has(tagOf(descriptor))) return 1;
 		if (box(descriptor) === 'bar' || isHeader(descriptor)) return HEADER_FACTOR;
 		return OTHER_FACTOR;
 	};

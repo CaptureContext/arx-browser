@@ -119,7 +119,15 @@ class TranslucentBackgroundsOverlayTests(unittest.TestCase):
     def test_a_link_styled_as_a_button_keeps(self):
         helpers = self.helpers()
         self.assertIn("return builder.IsOriginalDisplayInlineType() &&", helpers)
-        self.assertIn("(!is_pseudo_element && ArxLooksLikeButton(builder, element))", helpers)
+        self.assertIn("(ArxIsEmbed(element) || ArxLooksLikeButton(builder, element))", helpers)
+
+    def test_only_the_main_frame_scales_and_embeds_keep(self):
+        # Max, 14 Dec 2026: "iFrames should probably be ignored by default".
+        helpers = self.helpers()
+        self.assertIn("if (!frame || !frame->IsOutermostMainFrame()) {\n    return 1;", helpers)
+        for tag in ("kIFrameTag", "kFrameTag", "kEmbedTag", "kObjectTag", "kFencedframeTag"):
+            self.assertIn(f"html_names::{tag}", helpers)
+        self.assertIn("(ArxIsEmbed(element) || ArxLooksLikeButton(builder, element))", helpers)
 
     def test_only_sites_and_never_printing(self):
         source = self.helpers()

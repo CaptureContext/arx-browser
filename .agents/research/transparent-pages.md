@@ -61,7 +61,11 @@ Blink decides "inside" with a walk up the flat tree to the body, reading each an
 
 The helpers moved into a whole file, `arx_translucent_backgrounds.h`, which the overlay rewrites on every application. That way changing them never applies twice over a tree that's already patched. The call in `style_adjuster.cc` is unchanged. The overlay takes the 13 December block out of a tree patched with it (`ROUND_1_ADJUSTMENT`).
 
+Embedded pages (Max, 14 Dec: "iFrames should probably be ignored by default"; arxbrowser.net's capturecontext.dev preview read as washed out). Only the outermost main frame's document scales: Blink returns 1 for a document whose frame isn't `IsOutermostMainFrame()`, which covers iframes of any origin, fenced frames and portals. The `<iframe>`, `<frame>`, `<embed>`, `<object>` or `<fencedframe>` box keeps its own background too, so the embedded page sits on what its parent drew under it rather than on a faded one. The WebKit script was already main frame only (`forMainFrameOnly` and its own `window.top` check), and it now keeps the embed boxes as well.
+
 Judgement calls, to check on screen:
+
+- **Sticky and fixed header bars at 0.40** let the content scrolling under them show through. arxbrowser.net's hero text shows behind its header. Unchanged; options are a higher factor for bars, or a backdrop blur under any bar that Arx fades.
 
 - **The z-index threshold of 10.** Dropdowns and sheets are almost always higher (Bootstrap's 1000, Tailwind's z-10 to z-50). A decorative layer at z-index 10 or more now keeps its color.
 - **An absolutely positioned bar** (Tailwind UI's `absolute inset-x-0 top-0 z-50` hero header) keeps its color unless it's a `<header>` or `<nav>`. Only fixed boxes have a viewport to measure against.

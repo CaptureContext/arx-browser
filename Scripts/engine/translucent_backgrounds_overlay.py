@@ -45,6 +45,11 @@ later, without the subtree being styled again, keeps the factor it had until it 
 almost always shown by rendering their subtree anew (display, a portal, a popover or a dialog
 opening), which styles it.
 
+Only the outermost main frame's document scales (Max, 14 Dec 2026: "iFrames should probably be
+ignored by default"): a document in an iframe, same-origin or not, a fenced frame or a portal
+keeps its own backgrounds, and so does the `<iframe>`, `<frame>`, `<embed>`, `<object>` or
+`<fencedframe>` box itself in the page around it, so an embedded page reads as its site drew it.
+
 Only http(s) and file documents, never while printing or in forced colors mode, so Chrome's own
 pages, DevTools, extension pages and the PDF viewer are untouched. A color that depends on
 `currentcolor` or an unresolved color function, and system colors, are left as they are.
@@ -77,14 +82,19 @@ OTHER_FACTOR = 0.25
 OVERLAY_Z_INDEX = 10
 
 CONTROL_TAGS = ("button", "input", "select", "textarea", "option", "optgroup", "progress", "meter")
+EMBED_TAGS = ("iframe", "frame", "embed", "object", "fencedframe")
 CONTROL_ROLES = ("button", "switch", "checkbox", "radio", "tab", "slider", "option", "menuitem",
                  "menuitemcheckbox", "menuitemradio", "combobox", "textbox", "searchbox",
                  "spinbutton")
 OVERLAY_ROLES = ("dialog", "alertdialog", "menu", "listbox", "tooltip")
 
 
+_TAG_NAMES = {"iframe": "kIFrameTag"}
+
+
 def _tags(tags):
-    return " ||\n         ".join(f"element.HasTagName(html_names::k{tag.capitalize()}Tag)" for tag in tags)
+    return " ||\n         ".join(
+        f"element.HasTagName(html_names::{_TAG_NAMES.get(tag, f'k{tag.capitalize()}Tag')})" for tag in tags)
 
 
 def _roles(roles):
@@ -106,6 +116,7 @@ HELPERS_SOURCE = f'''// Arx (DEV-1505): translucent backgrounds. Written by
 #include "third_party/blink/renderer/core/dom/document.h"
 #include "third_party/blink/renderer/core/dom/element.h"
 #include "third_party/blink/renderer/core/dom/flat_tree_traversal.h"
+#include "third_party/blink/renderer/core/frame/local_frame.h"
 #include "third_party/blink/renderer/core/html_names.h"
 #include "third_party/blink/renderer/core/style/computed_style.h"
 #include "third_party/blink/renderer/platform/geometry/length.h"
@@ -125,6 +136,11 @@ inline bool ArxIsControl(const Element& element) {{
     }}
   }}
   return false;
+}}
+
+// An embedded document's box: what's in it is its own page.
+inline bool ArxIsEmbed(const Element& element) {{
+  return {_tags(EMBED_TAGS)};
 }}
 
 // An overlay by its markup or the top layer.
@@ -246,7 +262,8 @@ inline float ArxTranslucentBackgroundFactor(
     return {ROOT_FACTOR}f;
   }}
   if (ArxKeepsOwnBackground(builder, element, is_pseudo_element) ||
-      (!is_pseudo_element && ArxLooksLikeButton(builder, element))) {{
+      (!is_pseudo_element &&
+       (ArxIsEmbed(element) || ArxLooksLikeButton(builder, element)))) {{
     return 1;
   }}
   if (is_pseudo_element) {{
@@ -275,7 +292,9 @@ inline std::optional<StyleColor> ArxTranslucentBackgroundColor(
 }}
 
 // The factor for an element's background, or 1 while
-// kArxTranslucentBackgrounds is off and outside http(s) and file documents.
+// kArxTranslucentBackgrounds is off, outside the outermost main frame (an
+// iframe, a fenced frame or a portal keeps its own) and outside http(s) and
+// file documents.
 inline float ArxTranslucentBackgroundFactorFor(
     const ComputedStyleBuilder& builder,
     const Element& element,
@@ -286,6 +305,10 @@ inline float ArxTranslucentBackgroundFactorFor(
     return 1;
   }}
   const Document& document = element.GetDocument();
+  const LocalFrame* frame = document.GetFrame();
+  if (!frame || !frame->IsOutermostMainFrame()) {{
+    return 1;
+  }}
   const KURL& url = document.Url();
   if (document.Printing() || document.InForcedColorsMode() ||
       !(url.ProtocolIsInHttpFamily() || url.IsLocalFile())) {{

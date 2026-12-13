@@ -718,7 +718,7 @@ A document is dark when the page's setting is on and its main frame's last commi
 - the dialog, alertdialog, menu, listbox and tooltip roles, and `aria-modal`;
 - absolute or fixed boxes with a z-index of 10 or more that aren't headers or fixed bars spanning the viewport one way.
 
-Bars keep 0.40. "Inside" is a walk up the flat tree to the body. The helpers are a whole file, `core/css/resolver/arx_translucent_backgrounds.h`, rewritten on every application. The overlay removes the 13 Dec helpers from a tree patched with them, and the call in `style_adjuster.cc` is unchanged.
+Bars keep 0.40. Only the outermost main frame's document scales: iframes, fenced frames and portals keep their own backgrounds, and so do the embedding boxes. "Inside" is a walk up the flat tree to the body. The helpers are a whole file, `core/css/resolver/arx_translucent_backgrounds.h`, rewritten on every application. The overlay removes the 13 Dec helpers from a tree patched with them, and the call in `style_adjuster.cc` is unchanged.
 
 ## Device choosers (DEV-905)
 

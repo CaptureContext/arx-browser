@@ -88,6 +88,10 @@ internal struct TransparentPageStylesTests {
 		#expect(factor(tag: "summary", ["button": true]) == 1)
 		#expect(factor(tag: "div", ["button": true]) == 0.25)
 		#expect(factor(tag: "a") == 0.25)
+		// An embedded page's box keeps; what's in it is another document, which the script never runs in.
+		for tag in ["iframe", "frame", "embed", "object"] {
+			#expect(factor(tag: tag) == 1, "\(tag)")
+		}
 		// The page itself always fades.
 		#expect(factor(tag: "body", isRoot: true, ["overlay": true, "inside": true]) == 0.05)
 	}
@@ -187,11 +191,13 @@ internal struct TransparentPageStylesTests {
 	<div class="anchor"><ul class="menu"><li id="item">Item</li></ul></div>
 	<dialog open style="background: rgb(80, 80, 80)"><p class="inside">Sheet</p></dialog>
 	<div id="pop" popover style="background: rgb(90, 90, 90)">Popover</div>
+	<iframe id="frame" style="background: rgb(100, 100, 100)" srcdoc="<body style='background: rgb(110, 110, 110)'>Inside</body>"></iframe>
 	</body></html>
 	"""
 
 	/// On a page: buttons, a link styled as one, a raised menu and what's in it, a dialog and a
-	/// popover keep their colors; a fixed bar across the top and a big link card fade.
+	/// popover keep their colors, and so do an iframe and the page inside it; a fixed bar across
+	/// the top and a big link card fade.
 	@MainActor
 	@Test
 	internal func controlsAndOverlaysKeepOnAPage() async throws {
@@ -200,8 +206,11 @@ internal struct TransparentPageStylesTests {
 		let backgrounds: [String] = try await page.run("""
 		document.getElementById('pop').showPopover();
 		globalThis.__arxTransparentPages.run();
-		return ['.topbar', '#button', '.download', '.card', '.menu', '#item', 'dialog', 'dialog .inside', '#pop']
-			.map((selector) => getComputedStyle(document.querySelector(selector)).backgroundColor);
+		const frame = document.getElementById('frame');
+		await new Promise((resolve) => frame.contentDocument?.readyState === 'complete' ? resolve() : frame.addEventListener('load', resolve, { once: true }));
+		return ['.topbar', '#button', '.download', '.card', '.menu', '#item', 'dialog', 'dialog .inside', '#pop', '#frame']
+			.map((selector) => getComputedStyle(document.querySelector(selector)).backgroundColor)
+			.concat([getComputedStyle(frame.contentDocument.body).backgroundColor]);
 		""")
 		#expect(backgrounds == [
 			"rgba(10, 10, 10, 0.4)",
@@ -213,6 +222,8 @@ internal struct TransparentPageStylesTests {
 			"rgb(80, 80, 80)",
 			"rgb(70, 70, 70)",
 			"rgb(90, 90, 90)",
+			"rgb(100, 100, 100)",
+			"rgb(110, 110, 110)",
 		])
 	}
 
