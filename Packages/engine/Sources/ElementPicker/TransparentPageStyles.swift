@@ -37,7 +37,11 @@ import Foundation
 /// paints nothing takes the body's color, or the page's canvas color, since the view draws no
 /// background of its own. ``blurProperty`` on the root, which the sheet sets while the blur is on,
 /// gives a faint element over other content (sticky, fixed, absolute, or a header) a backdrop blur
-/// of that radius, unless it or an ancestor has one already, as Blink does.
+/// of that radius, unless it or an ancestor has one already, as Blink does. Round 4: so does the
+/// first box that paints inside a box over other content, up to ``painterDepth`` ancestors that
+/// paint nothing below it, unless that box covers the whole page both ways; and a relatively
+/// positioned box with a z-index of its own sits over other content too (Railway's panel and
+/// toolbar paint their backgrounds on an in-flow child).
 ///
 /// What the script can't follow, unlike Blink: a color a state brings (`:hover`, `:focus`), which
 /// the marked color covers until the next look; pseudo-elements; shadow roots; and frames.
@@ -71,6 +75,10 @@ public enum TransparentPageStyles {
 	/// The custom property that sets an element's factor: a number from 0 to 1, a percentage, or
 	/// `none` (1). Boosts write it for a picked element.
 	public static let factorProperty: String = "--arx-transparent-factor"
+
+	/// How many ancestors that paint nothing a blurred box may sit under, below the box over the
+	/// page; Blink's overlay matches it.
+	public static let painterDepth: Int = 3
 
 	/// The custom property that asks for a blur behind faint bars and floating boxes, in CSS
 	/// pixels (DEV-1505 round 3).
@@ -178,10 +186,16 @@ public enum TransparentPageStyles {
 		return Math.min(64, Math.max(0, parseFloat(value)));
 	};
 
-	// Whether a faint element blurs what's behind it: over other content, with no backdrop filter
-	// of its own or above it. `descriptor.blurred` says an ancestor has one.
+	// Whether a box sits over other content by its own position: sticky, fixed or absolute, or
+	// relatively positioned with a z-index of its own.
+	const sitsOver = (descriptor) => ['sticky', 'fixed', 'absolute'].includes(descriptor.position) ||
+		(descriptor.position === 'relative' && Number.isFinite(descriptor.zIndex));
+
+	// Whether a faint element blurs what's behind it: over other content, or the first box that
+	// paints inside one (`descriptor.insideOver`), with no backdrop filter of its own or above it.
+	// `descriptor.blurred` says an ancestor has one.
 	const blurs = (descriptor, by) => !descriptor.isRoot && by < 1 && !descriptor.ownBackdrop && !descriptor.blurred &&
-		(['sticky', 'fixed', 'absolute'].includes(descriptor.position) || isHeader(descriptor));
+		(sitsOver(descriptor) || isHeader(descriptor) || !!descriptor.insideOver);
 
 	const scaled = (color, by) => {
 		if (!color || !(color.a > 0) || !(by < 1)) return null;
@@ -268,6 +282,9 @@ public enum TransparentPageStyles {
 		const holding = new Map();
 		const blurring = new Map();
 		const declaring = new Map();
+		// For a box that paints nothing: how many such boxes up to the nearest one over other
+		// content, itself included, while that's no more than the painter depth.
+		const reaching = new Map();
 		for (const element of elements) {
 			const style = getComputedStyle(element);
 			const tag = element.localName;
@@ -290,6 +307,7 @@ public enum TransparentPageStyles {
 				off: style.getPropertyValue('\#(modeProperty)').trim().toLowerCase() === 'off',
 				ownBackdrop: hasBackdrop(style),
 				blurred: blurring.get(element.parentElement) === true,
+				insideOver: reaching.has(element.parentElement),
 				overlay: element.hasAttribute('popover') || element.getAttribute('aria-modal') === 'true' ||
 					document.fullscreenElement === element || matches(element, ':modal') || matches(element, ':popover-open'),
 			};
@@ -313,6 +331,17 @@ public enum TransparentPageStyles {
 			const color = scaled(parsed, by);
 			const blur = color && radius > 0 && blurs(descriptor, by) ? radius : 0;
 			blurring.set(element, descriptor.blurred || descriptor.ownBackdrop || blur > 0);
+			if (!descriptor.isRoot && !(parsed && parsed.a > 0) && style.backgroundImage === 'none') {
+				let covers = false;
+				if (style.position === 'fixed' || style.position === 'absolute') {
+					const rect = element.getBoundingClientRect();
+					covers = rect.width >= innerWidth * 0.9 && rect.height >= innerHeight * 0.9;
+				}
+				const reach = isHeader(descriptor) || (sitsOver(descriptor) && !covers)
+					? 1
+					: (reaching.has(element.parentElement) ? reaching.get(element.parentElement) + 1 : 0);
+				if (reach > 0 && reach <= \#(painterDepth)) reaching.set(element, reach);
+			}
 			if (color) found.set(element, blur > 0 ? { color, blur } : color);
 		}
 		// A site kept opaque whose root paints nothing: the view draws no background, so the root

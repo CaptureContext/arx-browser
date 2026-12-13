@@ -187,8 +187,7 @@ class TranslucentBackgroundsOverlayTests(unittest.TestCase):
         helpers = self.helpers()
         for condition in ("radius <= 0 || builder.HasBackdropFilter() ||",
                           "background.GetColor().IsFullyTransparent() ||",
-                          "position == EPosition::kSticky ||",
-                          "position == EPosition::kAbsolute ||",
+                          "    case EPosition::kSticky:\n    case EPosition::kFixed:\n    case EPosition::kAbsolute:\n      return true;",
                           "element_or_pseudo_element) >= 1 ||",
                           "ArxHasBackdropFilterAbove(element, is_pseudo_element)) {",
                           "if (style && style->HasBackdropFilter()) {",
@@ -202,6 +201,19 @@ class TranslucentBackgroundsOverlayTests(unittest.TestCase):
         self.assertEqual(source.index(overlay.BLUR_CALL) + len(overlay.BLUR_CALL), source.index(overlay.BLUR_ANCHOR))
         self.assertIn("builder.SetBackdropFilter(ArxBlurFilter(blur));", source)
         self.assertEqual(source.count("ArxTranslucentBackgroundBlurFor("), 1)
+
+    def test_the_first_box_that_paints_inside_a_panel_blurs(self):
+        # Round 4, 14 Dec 2026: Railway's panel and toolbar paint their backgrounds on an in-flow
+        # child of the positioned box, and a layout can raise a panel with a z-index alone.
+        helpers = self.helpers()
+        self.assertIn("    case EPosition::kRelative:\n      return !style.HasAutoZIndex();", helpers)
+        self.assertIn(f"depth < {overlay.PAINTER_DEPTH};", helpers)
+        self.assertIn("if (!style || style->HasBackground()) {\n      return false;", helpers)
+        self.assertIn("(ArxSitsOver(*style) && !ArxCoversPage(*style))", helpers)
+        self.assertIn("return across && down;", helpers)
+        self.assertIn("ArxPaintsInsideOver(element, is_pseudo_element);", helpers)
+        styles = (ROOT / "Packages/engine/Sources/ElementPicker/TransparentPageStyles.swift").read_text()
+        self.assertIn(f"public static let painterDepth: Int = {overlay.PAINTER_DEPTH}", styles)
 
     def test_the_blur_limit_matches_the_app(self):
         styles = (ROOT / "Packages/engine/Sources/ElementPicker/BoostStyles.swift").read_text()
