@@ -239,7 +239,10 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 	/// pages scale in Blink's style adjustment (`translucent_backgrounds_overlay.py`), which the
 	/// engine turns on for this flag, and need an engine with it and
 	/// `ArxEngineSetPageTransparentBackground`; WebKit pages run `TransparentPageStyles`' script.
-	/// Read by the engine, ChromiumBrowserEngine, WebKitBrowserEngine and ViewerItemFeature.
+	/// With it on, a site's page look in the site menu can keep it opaque (Dark, Light) or make it
+	/// Transparent, and Settings › Appearance & Sound offers the blur behind faint page elements,
+	/// off by default (DEV-1505 round 3, 14 Dec 2026). Read by the engine, ChromiumBrowserEngine,
+	/// WebKitBrowserEngine, ViewerItemFeature, MainFeature and SettingsFeature.
 	case transparentPages = "ARX_TRANSPARENT_PAGES"
 
 	/// Settings › Advanced › WebKit's Protected Video offers Widevine and Ask each time beside WebKit

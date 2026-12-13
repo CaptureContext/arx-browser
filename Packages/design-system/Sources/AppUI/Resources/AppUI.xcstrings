@@ -254873,6 +254873,494 @@
           }
         }
       }
+    },
+    "pageLook.siteRow": {
+      "comment": "The site menu's row that chooses how the page's site looks: Dark, Light or Transparent, or the default, which follows Settings.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seitendarstellung"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Page look"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aspecto de la página"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apparence de la page"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ページの外観"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wygląd strony"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вид страницы"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вигляд сторінки"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "页面外观"
+          }
+        }
+      }
+    },
+    "pageLook.dark": {
+      "comment": "A page look in the site menu: the site is darkened whatever Arx's appearance, with its backgrounds opaque.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dunkel"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dark"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oscuro"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sombre"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ダーク"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ciemny"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Темный"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Темний"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "深色"
+          }
+        }
+      }
+    },
+    "pageLook.light": {
+      "comment": "A page look in the site menu: the site as it draws itself, never darkened, with its backgrounds opaque.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hell"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Light"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claro"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clair"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ライト"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jasny"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Светлый"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Світлий"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "浅色"
+          }
+        }
+      }
+    },
+    "pageLook.transparent": {
+      "comment": "A page look in the site menu: the site's backgrounds are faint, so the window shows through the page.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transparent"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transparent"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transparente"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transparent"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "透明"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przezroczysty"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прозрачный"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прозорий"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "透明"
+          }
+        }
+      }
+    },
+    "transparentPages.section": {
+      "comment": "Settings › Appearance & Sound: the heading of the section for transparent pages, whose backgrounds let the window show through.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transparente Seiten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transparent pages"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Páginas transparentes"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pages transparentes"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "透明なページ"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przezroczyste strony"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прозрачные страницы"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прозорі сторінки"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "透明页面"
+          }
+        }
+      }
+    },
+    "transparentPages.blur": {
+      "comment": "Settings › Appearance & Sound › Transparent pages: a switch that blurs what's behind a page's faint bars, sheets and floating boxes.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hinter Seitenelementen weichzeichnen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blur behind page elements"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desenfocar detrás de los elementos de la página"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flouter derrière les éléments de la page"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ページ要素の背後をぼかす"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rozmyj tło za elementami strony"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Размывать фон под элементами страницы"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Розмивати тло під елементами сторінки"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模糊页面元素后方的内容"
+          }
+        }
+      }
+    },
+    "transparentPages.blurExplanation": {
+      "comment": "Settings › Appearance & Sound › Transparent pages: the footer under the blur switch, which says what it costs.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeichnet weich, was hinter den blassen Leisten, Fenstern und schwebenden Feldern einer Seite liegt, damit sie wie Glas wirken. Jede Weichzeichnung ist zusätzliche Arbeit für die GPU: Sie braucht mehr Energie und Batterie und eignet sich am besten für einen leistungsstarken Mac."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blurs what's behind a page's faint bars, sheets and floating boxes, so they read like glass. Each blur is extra work for the GPU: it uses more power and battery, and is best on a powerful Mac."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desenfoca lo que hay detrás de las barras, hojas y recuadros flotantes atenuados de una página, para que se vean como cristal. Cada desenfoque supone trabajo extra para la GPU: consume más energía y batería, y funciona mejor en un Mac potente."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Floute ce qui se trouve derrière les barres, feuilles et encadrés flottants estompés d’une page, pour qu’ils ressemblent à du verre. Chaque flou demande davantage au GPU : il consomme plus d’énergie et de batterie, et convient mieux à un Mac puissant."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ページの淡いバー、シート、浮かんだボックスの背後をぼかし、ガラスのように見せます。ぼかしごとにGPUの処理が増えるため、電力とバッテリーの消費が増えます。高性能なMacに向いています。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rozmywa to, co znajduje się za bladymi paskami, arkuszami i pływającymi polami strony, aby wyglądały jak szkło. Każde rozmycie to dodatkowa praca dla GPU: zużywa więcej energii i baterii i najlepiej sprawdza się na wydajnym Macu."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Размывает то, что находится под бледными панелями, листами и плавающими блоками страницы, чтобы они выглядели как стекло. Каждое размытие — дополнительная работа для GPU: оно расходует больше энергии и заряда аккумулятора и лучше подходит для мощного Mac."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Розмиває те, що під блідими панелями, аркушами й плаваючими блоками сторінки, щоб вони виглядали як скло. Кожне розмиття — додаткова робота для GPU: воно витрачає більше енергії та заряду акумулятора й найкраще підходить для потужного Mac."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模糊页面中淡化的栏、表单和浮动框后方的内容，使其看起来像玻璃。每处模糊都会增加 GPU 的工作量：耗电更多、更费电池，适合性能强劲的 Mac。"
+          }
+        }
+      }
+    },
+    "settingsSearch.keywords.transparentPageBlur": {
+      "comment": "Search keywords for Settings › Appearance & Sound › Transparent pages › Blur behind page elements, comma separated.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weichzeichnen, Glas, transparent, durchscheinend, Hintergrund, Milchglas, GPU, Batterie"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "blur, glass, transparent, translucent, backdrop, frosted, GPU, battery"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "desenfoque, cristal, transparente, translúcido, fondo, esmerilado, GPU, batería"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "flou, verre, transparent, translucide, arrière-plan, givré, GPU, batterie"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ぼかし, ガラス, 透明, 半透明, 背景, すりガラス, GPU, バッテリー"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "rozmycie, szkło, przezroczysty, półprzezroczysty, tło, matowe, GPU, bateria"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "размытие, стекло, прозрачный, полупрозрачный, фон, матовый, GPU, аккумулятор"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "розмиття, скло, прозорий, напівпрозорий, тло, матовий, GPU, акумулятор"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模糊, 玻璃, 透明, 半透明, 背景, 磨砂, GPU, 电池"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

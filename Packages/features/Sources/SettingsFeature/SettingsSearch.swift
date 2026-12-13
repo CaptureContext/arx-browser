@@ -314,6 +314,9 @@ public enum SettingsAnchor: String, CaseIterable, Hashable, Sendable {
 	// Appearance
 	case theme
 	case darkPages
+
+	/// Appearance › Transparent Pages › Blur Behind Page Elements (DEV-1505 round 3).
+	case transparentPageBlur
 	case windowBackground
 	case matchSite
 	case windowMaterial

@@ -254,6 +254,25 @@ public struct BrowserEngineClient: Sendable {
 		_ factor: Double?
 	) -> Bool = { _, _, _, _ in false }
 
+	/// DEV-1505 round 3: the page look `profile` keeps for `site` itself, nil for none.
+	public var pageLook: @MainActor @Sendable (Profile.ID, _ site: String) -> BrowserPageLook? = { _, _ in nil }
+
+	/// DEV-1505 round 3: sets the page look `profile` keeps for `site`, nil for none. The app
+	/// sends the engine the dark pages configuration it gives; false when it can't keep it.
+	public var setPageLook: @MainActor @Sendable (
+		Profile.ID,
+		_ site: String,
+		BrowserPageLook?
+	) -> Bool = { _, _, _ in false }
+
+	/// DEV-1505 round 3: every profile's sites with each page look, for the dark pages
+	/// configuration.
+	public var pageLookSites: @MainActor @Sendable (BrowserPageLook) -> [Profile.ID: [String]] = { _ in [:] }
+
+	/// DEV-1505 round 3: the blur behind faint bars and floating boxes on transparent pages, in
+	/// CSS pixels; nil turns it off.
+	public var setTransparentPageBlur: @MainActor @Sendable (Double?) -> Void = { _ in }
+
 	/// ABI31: the JavaScript dialog or permission prompt the tab is showing.
 	public var pageDialog: @MainActor @Sendable (Tab.ID) -> BrowserPageDialog? = { _ in nil }
 

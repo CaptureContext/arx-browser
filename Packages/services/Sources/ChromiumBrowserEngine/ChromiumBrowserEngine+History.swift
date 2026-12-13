@@ -433,5 +433,6 @@ extension ChromiumBrowserEngine {
 		shownEntries[id] = (entry, navigation.isLoading)
 		for observer in entryObservers[id, default: [:]].values { observer.yield(navigation) }
 		hiddenElementsNavigated(id)
+		applyTransparentBackground(to: id)
 	}
 }

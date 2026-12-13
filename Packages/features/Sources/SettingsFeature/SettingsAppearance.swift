@@ -12,6 +12,10 @@ public struct SettingsAppearance {
 		/// DEV-1020: the `ARX_DARK_PAGES` feature flag is on and the engine can darken pages.
 		public var darkPagesAvailable: Bool
 
+		/// DEV-1505: `ARX_TRANSPARENT_PAGES` is on, so Appearance offers the blur behind faint page
+		/// elements.
+		public var transparentPagesAvailable: Bool
+
 		/// The `ARX_MATCH_SITE_BACKGROUND` feature flag is on (DEV-1101). Without it Appearance shows
 		/// no Match site, here or in a profile's settings (DEV-1170).
 		public var matchSiteAvailable: Bool
@@ -31,9 +35,11 @@ public struct SettingsAppearance {
 
 		public init(
 			darkPagesAvailable: Bool = false,
+			transparentPagesAvailable: Bool = FeatureFlag.transparentPages.isOn(),
 			matchSiteAvailable: Bool = false
 		) {
 			self.darkPagesAvailable = darkPagesAvailable
+			self.transparentPagesAvailable = transparentPagesAvailable
 			self.matchSiteAvailable = matchSiteAvailable
 			self._chromeAppearance = Shared(.chromeAppearance)
 			self._general = Shared(.general)
@@ -57,6 +63,9 @@ public struct SettingsAppearance {
 
 			/// DEV-1020.
 			case darkPages(DarkPagesMode)
+
+			/// DEV-1505 round 3.
+			case transparentPageBlur(Bool)
 			case appIcon(AppIconStyle)
 
 			/// Settings › Appearance › Sidebar (DEV-913).
@@ -102,6 +111,13 @@ public struct SettingsAppearance {
 			guard state.darkPagesAvailable else { return .none }
 
 			state.$general.withLock { $0.darkPages = mode }
+			return .none
+		}
+
+		Pullback(\.ui.transparentPageBlur) { state, isOn in
+			guard state.transparentPagesAvailable else { return .none }
+
+			state.$general.withLock { $0.transparentPageBlur = isOn }
 			return .none
 		}
 

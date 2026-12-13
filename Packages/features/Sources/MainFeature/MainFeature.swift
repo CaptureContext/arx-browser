@@ -1434,6 +1434,9 @@ public struct MainFeature {
 			case let .command(command):
 				return .send(.delegate(.command(command)))
 
+			case let .changeOrganization(change):
+				return .send(.delegate(.changeOrganization(change)))
+
 			case let .manageExtensions(profileID):
 				return .send(.delegate(.manageExtensions(profileID)))
 

@@ -44,7 +44,8 @@ extension ChromiumBrowserEngine {
 		else { return nil }
 
 		let boosts = store.boosts(for: profile)
-		return boosts.isEmpty ? nil : BoostStyles.documentStartScript(boosts: boosts)
+		let style = transparentPageStyle(for: profile)
+		return boosts.isEmpty && style == .none ? nil : BoostStyles.documentStartScript(boosts: boosts, page: style)
 	}
 
 	/// The element overrides that apply on the tab's site.
@@ -74,16 +75,19 @@ extension ChromiumBrowserEngine {
 			: store.setTransparentFactor(factor, selector: selector, site: site, in: profile)
 	}
 
-	/// The profile's Boosts changed: its pages get them as each document starts, and now.
+	/// The profile's Boosts changed: its pages get them as each document starts, and now, with
+	/// the sites kept opaque, the blur and each page's base color (DEV-1505 round 3).
 	internal func boostsChanged(_ profile: Profile.ID) {
-		guard let store = boostsStore, transparentPagesAreActive else { return }
+		guard transparentPagesAreActive else { return }
 
-		let boosts = store.boosts(for: profile)
+		let boosts = boostsStore?.boosts(for: profile) ?? [:]
+		let style = transparentPageStyle(for: profile)
 		for id in openPageIDs where pageProfiles[id] == profile {
 			guard let page = chromiumPage(id), !page.isPrivate else { continue }
 
 			setDocumentStartScripts(on: id)
-			Task { @MainActor [runtime] in await runtime.applyBoosts(boosts, on: page) }
+			applyTransparentBackground(to: id)
+			Task { @MainActor [runtime] in await runtime.applyBoosts(boosts, page: style, on: page) }
 		}
 	}
 }

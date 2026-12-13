@@ -58,6 +58,9 @@ public struct GeneralPreferences: Equatable, Sendable {
 
 	/// DEV-1020.
 	public var darkPages: DarkPagesMode
+
+	/// DEV-1505 round 3: the blur behind transparent pages' faint bars and floating boxes.
+	public var transparentPageBlur: Bool
 	public var appIcon: AppIconStyle
 	public var hoverPreviewsEnabled: Bool
 	public var hoverPreviewSources: HoverPreviewSources
@@ -124,6 +127,7 @@ public struct GeneralPreferences: Equatable, Sendable {
 		soundsEnabled: Bool = false,
 		appTheme: AppTheme = .system,
 		darkPages: DarkPagesMode = .off,
+		transparentPageBlur: Bool = false,
 		appIcon: AppIconStyle = .dark,
 		hoverPreviewsEnabled: Bool = true,
 		hoverPreviewSources: HoverPreviewSources = .init(),
@@ -159,6 +163,7 @@ public struct GeneralPreferences: Equatable, Sendable {
 		self.soundsEnabled = soundsEnabled
 		self.appTheme = appTheme
 		self.darkPages = darkPages
+		self.transparentPageBlur = transparentPageBlur
 		self.appIcon = appIcon
 		self.hoverPreviewsEnabled = hoverPreviewsEnabled
 		self.hoverPreviewSources = hoverPreviewSources
@@ -229,6 +234,7 @@ extension BrowserPreferences {
 				soundsEnabled: soundsEnabled,
 				appTheme: appTheme,
 				darkPages: darkPages,
+				transparentPageBlur: transparentPageBlur,
 				appIcon: appIcon,
 				hoverPreviewsEnabled: hoverPreviewsEnabled,
 				hoverPreviewSources: hoverPreviewSources,
@@ -266,6 +272,7 @@ extension BrowserPreferences {
 			soundsEnabled = newValue.soundsEnabled
 			appTheme = newValue.appTheme
 			darkPages = newValue.darkPages
+			transparentPageBlur = newValue.transparentPageBlur
 			appIcon = newValue.appIcon
 			hoverPreviewsEnabled = newValue.hoverPreviewsEnabled
 			hoverPreviewSources = newValue.hoverPreviewSources

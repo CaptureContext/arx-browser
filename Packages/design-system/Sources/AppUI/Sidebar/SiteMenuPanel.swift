@@ -106,6 +106,9 @@ public struct SiteMenuPanel: View {
 			if !showsPermissions, menu.shows(.unreadBadges), let unreadBadges = menu.unreadBadges {
 				unreadBadgesRow(unreadBadges)
 			}
+			if !showsPermissions, menu.shows(.pageLook), let pageLook = menu.pageLook {
+				pageLookRow(pageLook)
+			}
 
 			if let clearing = menu.clearing {
 				clearingSection(clearing)
@@ -470,6 +473,9 @@ public struct SiteMenuPanel: View {
 			if menu.shows(.unreadBadges), let unreadBadges = menu.unreadBadges {
 				unreadBadgesRow(unreadBadges)
 			}
+			if menu.shows(.pageLook), let pageLook = menu.pageLook {
+				pageLookRow(pageLook)
+			}
 
 			if menu.shows(.zoom), let zoom = menu.zoom {
 				HStack(spacing: 8) {
@@ -626,6 +632,23 @@ public struct SiteMenuPanel: View {
 				choice: unreadBadges.choice,
 				name: \.title,
 				selection: Binding(get: { unreadBadges.site }, set: { send(.setUnreadBadges($0)) })
+			)
+			.disabled(menu.isApplying)
+		}
+		.frame(minHeight: 24)
+	}
+
+	/// The site's page look (DEV-1505 round 3): Dark, Light or Transparent, or Automatic, which
+	/// names the look Settings gives it now.
+	private func pageLookRow(_ pageLook: SiteMenu.PageLook) -> some View {
+		HStack(spacing: 6) {
+			rowLabel(String.localized(.appUI.pageLook.siteRow), symbol: "circle.lefthalf.filled", lineLimit: 2)
+				.frame(maxWidth: .infinity, alignment: .leading)
+			choicePicker(
+				String.localized(.appUI.pageLook.siteRow),
+				choice: pageLook.choice,
+				name: \.title,
+				selection: Binding(get: { pageLook.site }, set: { send(.setPageLook($0)) })
 			)
 			.disabled(menu.isApplying)
 		}

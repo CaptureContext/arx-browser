@@ -79,6 +79,25 @@ opacity, and stop Arx fading automatically; Boosts set the same properties):
   from an ancestor, it replaces the automatic factors, but controls, overlays, embedded pages and
   links styled as buttons inside still keep their own colors.
 
+Max, 14 Dec 2026, round 3, after Railway's sheets mixed with the canvas under them: "if we use
+transparent, it's a good idea to add blurs so that the elements behind can be blurred … the
+feature itself is disabled by default". A site's page look and the blur reach Blink as the same
+properties, from the app's Boost sheet (`BoostStyles`):
+
+- `--arx-transparent-mode: off` keeps a document opaque: no factor applies to anything in it, the
+  declared ones included. The app sets it on `:root` for a site whose page look is Dark or Light,
+  and gives that page its base color back. `@media (-arx-transparent-page)` still matches, since
+  a media query can't read the style it decides.
+- `--arx-transparent-blur: <length> | <number> | none`, inherited, in CSS pixels up to
+  {MAXIMUM_BLUR}: the app sets it on `:root` while Settings › Appearance › Blur Behind Page
+  Elements is on (off by default: every blurred box is one more offscreen pass for the GPU). Then
+  an element whose background color Arx made fainter (a factor under 1, the root and body aside)
+  and that sits over other content, a sticky, fixed or absolutely positioned box or a header, gets
+  `backdrop-filter: blur(<radius>)`. Not one whose ancestor already has a backdrop filter, which
+  would sample a blurred layer again for little to see, and not one that sets its own; a site sets
+  `none` to have none. In-flow boxes show only the root behind them, which the window's own
+  material already blurs, so they get none.
+
 Custom properties, not prefixed ones: Blink reads them in the style adjustment and WebKit's
 script reads them with `getComputedStyle`, with no parser work, so one Boost stylesheet works on
 both engines; the media feature is how a site detects support, since `@supports` accepts any
@@ -102,6 +121,9 @@ MEDIA_QUERY_EVALUATOR = "third_party/blink/renderer/core/css/media_query_evaluat
 MEDIA_FEATURE = "-arx-transparent-page"
 MODE_PROPERTY = "--arx-transparent-mode"
 FACTOR_PROPERTY = "--arx-transparent-factor"
+BLUR_PROPERTY = "--arx-transparent-blur"
+# The largest blur radius, in CSS pixels; BoostStyles.maximumBlur matches it.
+MAXIMUM_BLUR = 64
 
 ROOT_FACTOR = 0.05
 HEADER_FACTOR = 0.40
@@ -190,6 +212,40 @@ bool ArxTransparentModeIsManual(const Style& style) {{
                                 "manual");
 }}
 
+// Whether a document is kept opaque: {MODE_PROPERTY}: off, as the app sets
+// it for a site whose page look is Dark or Light.
+template <typename Style>
+bool ArxTransparentModeIsOff(const Style& style) {{
+  return EqualIgnoringAsciiCase(ArxTransparentProperty(style, "{MODE_PROPERTY}"),
+                                "off");
+}}
+
+// A plain number's value, or nothing.
+inline std::optional<float> ArxTransparentNumber(const String& text) {{
+  if (text.empty()) {{
+    return std::nullopt;
+  }}
+  const std::optional<float> parsed = text.Is8Bit()
+                                          ? CharactersToFloat(text.Span8())
+                                          : CharactersToFloat(text.Span16());
+  if (!parsed || !std::isfinite(*parsed)) {{
+    return std::nullopt;
+  }}
+  return parsed;
+}}
+
+// The blur radius {BLUR_PROPERTY} asks for, in CSS pixels: a length in px or
+// a number, clamped to 0…{MAXIMUM_BLUR}; 0 for none or anything else.
+template <typename Style>
+float ArxTransparentBlurRadius(const Style& style) {{
+  String text = ArxTransparentProperty(style, "{BLUR_PROPERTY}");
+  if (text.ends_with("px")) {{
+    text = text.substr(0, text.length() - 2).StripWhiteSpace();
+  }}
+  const std::optional<float> radius = ArxTransparentNumber(text);
+  return radius ? std::clamp(*radius, 0.0f, {MAXIMUM_BLUR}.0f) : 0;
+}}
+
 // A factor's text as a number from 0 to 1: a number, a percentage, or none
 // (1); nothing for anything else.
 inline std::optional<float> ArxTransparentFactorValue(const String& text) {{
@@ -252,7 +308,10 @@ HELPERS_SOURCE = f'''// Arx (DEV-1505): translucent backgrounds. Written by
 #include "third_party/blink/renderer/core/dom/flat_tree_traversal.h"
 #include "third_party/blink/renderer/core/html_names.h"
 #include "third_party/blink/renderer/core/style/computed_style.h"
+#include "third_party/blink/renderer/core/style/filter_operation.h"
+#include "third_party/blink/renderer/core/style/filter_operations.h"
 #include "third_party/blink/renderer/platform/geometry/length.h"
+#include "third_party/blink/renderer/platform/heap/garbage_collected.h"
 
 namespace blink {{
 
@@ -399,6 +458,10 @@ inline float ArxTranslucentBackgroundFactor(
     const Element* element_or_pseudo_element) {{
   const bool is_pseudo_element =
       element_or_pseudo_element && element_or_pseudo_element != &element;
+  // A site the person keeps opaque: nothing fades.
+  if (ArxTransparentModeIsOff(builder)) {{
+    return 1;
+  }}
   // A factor the site or a Boost declares: on the element itself it wins over
   // every rule; inherited, it gives way to controls and overlays.
   const String declared_text =
@@ -470,6 +533,70 @@ inline float ArxTranslucentBackgroundFactorFor(
   }}
   return ArxTranslucentBackgroundFactor(builder, element,
                                         element_or_pseudo_element);
+}}
+
+// Whether an ancestor of the element, or the element of a pseudo-element, has
+// a backdrop filter: a blur inside it would sample a blurred layer again.
+inline bool ArxHasBackdropFilterAbove(const Element& element,
+                                      bool is_pseudo_element) {{
+  const Document& document = element.GetDocument();
+  for (const Element* current =
+           is_pseudo_element ? &element : FlatTreeTraversal::ParentElement(element);
+       current && current != document.body() &&
+       current != document.documentElement();
+       current = FlatTreeTraversal::ParentElement(*current)) {{
+    const ComputedStyle* style = current->GetComputedStyle();
+    if (style && style->HasBackdropFilter()) {{
+      return true;
+    }}
+  }}
+  return false;
+}}
+
+// The blur behind an element (DEV-1505 round 3), in CSS pixels, or 0: while
+// {BLUR_PROPERTY} asks for one, an element whose background color Arx made
+// fainter and that sits over other content (sticky, fixed or absolutely
+// positioned, or a header), with no backdrop filter of its own or above it.
+// `background` is its background color after the factor.
+inline float ArxTranslucentBackgroundBlurFor(
+    const ComputedStyleBuilder& builder,
+    const Element& element,
+    const Element* element_or_pseudo_element,
+    const StyleColor& background) {{
+  const float radius = ArxTransparentBlurRadius(builder);
+  if (radius <= 0 || builder.HasBackdropFilter() ||
+      !background.IsAbsoluteColor() ||
+      background.GetColor().IsFullyTransparent() ||
+      !ArxIsTransparentPage(element.GetDocument())) {{
+    return 0;
+  }}
+  const bool is_pseudo_element =
+      element_or_pseudo_element && element_or_pseudo_element != &element;
+  const Document& document = element.GetDocument();
+  if (!is_pseudo_element && (&element == document.documentElement() ||
+                             &element == document.body())) {{
+    return 0;
+  }}
+  const EPosition position = builder.GetPosition();
+  const bool over = position == EPosition::kSticky ||
+                    position == EPosition::kFixed ||
+                    position == EPosition::kAbsolute ||
+                    (!is_pseudo_element && ArxIsHeader(element));
+  if (!over ||
+      ArxTranslucentBackgroundFactor(builder, element,
+                                     element_or_pseudo_element) >= 1 ||
+      ArxHasBackdropFilterAbove(element, is_pseudo_element)) {{
+    return 0;
+  }}
+  return radius;
+}}
+
+// backdrop-filter: blur(radius).
+inline FilterOperations ArxBlurFilter(float radius) {{
+  FilterOperations filters;
+  filters.Operations().push_back(
+      MakeGarbageCollected<BlurFilterOperation>(Length::Fixed(radius)));
+  return filters;
 }}
 
 }}  // namespace blink
@@ -566,6 +693,18 @@ CALL = """  // Arx (DEV-1505): translucent backgrounds.
   }
 
 """
+# The blur goes after the factor, so it sees the faint color, and before the
+# file selector's appearance, an upstream anchor outside CALL's block (DEV-1505 round 3). Here,
+# not in the helpers, for the protected color getter.
+BLUR_ANCHOR = "  // File selector buttons must inherent appearance base from\n"
+BLUR_CALL = """  // Arx (DEV-1505): a blur behind faint bars and floating boxes.
+  if (const float blur = ArxTranslucentBackgroundBlurFor(
+          builder, element, element_or_pseudo_element, builder.BackgroundColor());
+      blur > 0) {
+    builder.SetBackdropFilter(ArxBlurFilter(blur));
+  }
+
+"""
 BODY = (
     "    const ComputedStyle* parent_style) {\n"
     "  // Elements are almost never view transition scopes (i.e., we get an\n"
@@ -598,6 +737,7 @@ def patches():
     yield STYLE_ADJUSTER, BODY, (
         "    const ComputedStyle* parent_style) {\n" + CALL +
         "  // Elements are almost never view transition scopes (i.e., we get an\n")
+    yield STYLE_ADJUSTER, BLUR_ANCHOR, BLUR_CALL + BLUR_ANCHOR
 
 
 def write_sources(source):

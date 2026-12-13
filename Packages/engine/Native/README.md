@@ -704,7 +704,7 @@ FairPlay in Chromium tabs needs a script in the page's main world before the pag
 
 A document is dark when the page's setting is on and its main frame's last committed URL is http(s) with a site that isn't turned off (the lowercased host without a trailing dot or `www.`, matching an off site or one of its subdomains, as `KeptLoadedSite` does), or is empty or `about:blank`, so a new page's blank document starts dark and never flashes white. The decision follows each navigation, so a page that moves between a darkened site and one turned off may show its first frame in the old look.
 
-`ArxEngineSetPageDarkPages(page, enabled, off_sites, count)` is an optional export outside the ABI table (in `overlay.EXTRA_EXPORTS`): page 0 sets the default `Page` gives new pages; any other page, ordinary or private, gets its own setting and is restyled at once (`NotifyPreferencesChanged`) when its current document's decision changes. More than 4,096 sites are refused. Printing already turns forced darkening off (`StyleEngine::UpdateColorScheme`).
+`ArxEngineSetPageDarkPages(page, enabled, off_sites, count)` is an optional export outside the ABI table (in `overlay.EXTRA_EXPORTS`): page 0 sets the default `Page` gives new pages; any other page, ordinary or private, gets its own setting and is restyled at once (`NotifyPreferencesChanged`) when its current document's decision changes. More than 4,096 sites are refused. An entry that starts with `+` is a site kept dark while the page is off, a page look of Dark (DEV-1505 round 3); an off site wins over it, and an engine before it reads the entry as an off site no host matches. Printing already turns forced darkening off (`StyleEngine::UpdateColorScheme`).
 
 ## Transparent pages (DEV-1505)
 

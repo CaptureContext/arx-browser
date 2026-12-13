@@ -33,8 +33,10 @@ void AttachDarkPages(content::WebContents* contents);
 
 // Sets contents' dark pages: on or off, and the sites it stays off on, each a
 // lowercased host without "www." that also covers its subdomains, as
-// KeptLoadedSite matches. Applies to the current document at once and to
-// every later navigation.
+// KeptLoadedSite matches. An entry that starts with "+" is instead a site kept
+// dark while the page is off (DEV-1505 round 3, a page look of Dark); an off
+// site wins over it. Applies to the current document at once and to every
+// later navigation.
 void SetDarkPages(content::WebContents* contents,
                   bool enabled,
                   std::vector<std::string> off_sites);

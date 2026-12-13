@@ -25,6 +25,13 @@ extension SettingsView {
 				destination: .row(.appearance, .darkPages)
 			),
 			.init(
+				String.localized(.appUI.transparentPages.blur),
+				keywords: SettingsSearchEntry.keywords(String.localized(.appUI.settingsSearch.keywords.transparentPageBlur)),
+				in: .appearance,
+				trail: [String.localized(.appUI.transparentPages.section)],
+				destination: .row(.appearance, .transparentPageBlur)
+			),
+			.init(
 				String.localized(.appUI.appearance.windowBackground),
 				keywords: SettingsSearchEntry.keywords(String.localized(.appUI.settingsSearch.keywords.windowBackground)),
 				in: .appearance,
@@ -108,6 +115,23 @@ internal struct SettingsAppearancePane: View {
 		}
 	}
 
+	/// Transparent pages (DEV-1505 round 3), while their feature flag is on: the blur behind faint
+	/// bars and floating boxes, which costs the GPU and battery.
+	private var transparentPagesSection: some View {
+		SettingsSection(
+			String.localized(.appUI.transparentPages.section),
+			footer: String.localized(.appUI.transparentPages.blurExplanation)
+		) {
+			SettingsToggle(
+				String.localized(.appUI.transparentPages.blur),
+				isOn: Binding(
+					get: { store.general.transparentPageBlur },
+					set: { store.send(.ui(.transparentPageBlur($0))) }
+				)
+			)
+		}
+	}
+
 	internal var body: some View {
 		VStack(alignment: .leading, spacing: SettingsMetrics.cardSpacing) {
 			AppThemePicker(
@@ -119,6 +143,10 @@ internal struct SettingsAppearancePane: View {
 			if store.darkPagesAvailable {
 				darkPagesSection
 					.settingsAnchor(.darkPages)
+			}
+			if store.transparentPagesAvailable {
+				transparentPagesSection
+					.settingsAnchor(.transparentPageBlur)
 			}
 			AppearanceSettingsSection(store: store)
 				.settingsAnchor(.windowBackground)

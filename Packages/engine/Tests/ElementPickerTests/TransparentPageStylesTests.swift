@@ -331,6 +331,55 @@ internal struct TransparentPageStylesTests {
 		#expect(backgrounds == ["rgba(130, 140, 150, 0.8)", "rgba(10, 20, 30, 0)", "rgba(40, 50, 60, 0)"])
 	}
 
+	private static let lookPage: String = """
+	<!doctype html>
+	<html><head><style>
+	body { margin: 0; background: rgb(250, 240, 230); }
+	.card { background: rgb(10, 20, 30); height: 40px; }
+	.sheet { position: absolute; top: 0; right: 0; width: 200px; background: rgb(200, 200, 200); }
+	.sheet .inner { position: absolute; background: rgb(100, 100, 100); }
+	.glass { position: fixed; bottom: 0; left: 0; right: 0; background: rgb(0, 0, 0); backdrop-filter: blur(4px); }
+	</style></head><body>
+	<div class="card">Card</div>
+	<div class="sheet">Sheet<div class="inner">Inner</div></div>
+	<div class="glass">Glass</div>
+	</body></html>
+	"""
+
+	/// Round 3: a page look of Dark or Light keeps the site opaque: nothing fades, and the root,
+	/// which paints nothing, takes the body's color, since the view draws no background.
+	@MainActor
+	@Test
+	internal func aSiteKeptOpaqueFadesNothing() async throws {
+		let style = BoostStyles.Page(opaqueSites: ["example.com"])
+		let page = try await WebPage(html: Self.lookPage, before: [BoostStyles.documentStartScript(boosts: [:], page: style)])
+		try await page.waitFor("return !!globalThis.__arxTransparentPages;")
+		let backgrounds: [String] = try await page.run("""
+		globalThis.__arxTransparentPages.run();
+		return ['html', 'body', '.card', '.sheet'].map((selector) => getComputedStyle(document.querySelector(selector)).backgroundColor);
+		""")
+		#expect(backgrounds == ["rgb(250, 240, 230)", "rgb(250, 240, 230)", "rgb(10, 20, 30)", "rgb(200, 200, 200)"])
+	}
+
+	/// Round 3: with the blur on, a faint box over other content blurs what's behind it; one in
+	/// the flow, one inside a blurred box and one with its own backdrop filter don't get one.
+	@MainActor
+	@Test
+	internal func faintBoxesOverOtherContentBlurWhatIsBehind() async throws {
+		let style = BoostStyles.Page(blur: 20)
+		let page = try await WebPage(html: Self.lookPage, before: [BoostStyles.documentStartScript(boosts: [:], page: style)])
+		try await page.waitFor("return document.body.hasAttribute('\(TransparentPageStyles.attribute)');")
+		let filters: [String] = try await page.run("""
+		globalThis.__arxTransparentPages.run();
+		const filter = (selector) => {
+			const style = getComputedStyle(document.querySelector(selector));
+			return style.backdropFilter || style.webkitBackdropFilter || 'none';
+		};
+		return ['body', '.card', '.sheet', '.inner', '.glass'].map(filter);
+		""")
+		#expect(filters == ["none", "none", "blur(20px)", "none", "blur(4px)"])
+	}
+
 	/// A second look reads the site's own colors, not the faint ones: nothing gets fainter twice.
 	@MainActor
 	@Test

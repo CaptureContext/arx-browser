@@ -283,6 +283,11 @@ public struct SiteMenu: Equatable, Sendable {
 	/// pages off, a private window, or a page that isn't a web page).
 	public var darkPage: Bool?
 
+	/// The Page look row (DEV-1505 round 3): the site's own look and what Automatic gives it. Nil
+	/// hides it (neither dark pages nor transparent pages are on, a private window, or a page that
+	/// isn't a web page).
+	public var pageLook: PageLook?
+
 	/// The Unread badges row (DEV-1258): the site's own choice and what its tabs get without one.
 	/// Nil hides it (a private window, or a page that is not on the web).
 	public var unreadBadges: UnreadBadges?
@@ -337,6 +342,7 @@ public struct SiteMenu: Equatable, Sendable {
 		contentBlockingIsManaged: Bool = false,
 		webKit: WebKit? = nil,
 		darkPage: Bool? = nil,
+		pageLook: PageLook? = nil,
 		unreadBadges: UnreadBadges? = nil,
 		devices: [Device]? = nil,
 		hiddenElements: [HiddenElement]? = nil,
@@ -367,6 +373,7 @@ public struct SiteMenu: Equatable, Sendable {
 		self.contentBlockingIsManaged = contentBlockingIsManaged
 		self.webKit = webKit
 		self.darkPage = darkPage
+		self.pageLook = pageLook
 		self.unreadBadges = unreadBadges
 		self.devices = devices
 		self.hiddenElements = hiddenElements
@@ -471,6 +478,9 @@ extension SiteMenu {
 		/// The Unread badges choice for the site (DEV-1258).
 		case unreadBadges
 
+		/// The Page look choice for the site (DEV-1505 round 3).
+		case pageLook
+
 		/// The "…" menu's Clear Cache and Clear Cookies.
 		case clearSiteData
 
@@ -481,7 +491,7 @@ extension SiteMenu {
 		/// commands only a main window's page takes.
 		/// Unread badges show only in a main window's sidebar.
 		fileprivate static let mainWindowOnly: Set<Item> = [
-			.translation, .hideElement, .darkPage, .unreadBadges,
+			.translation, .hideElement, .darkPage, .unreadBadges, .pageLook,
 		]
 
 		/// Items a floating page can't take: capture has nowhere in the window to draw its controls,
@@ -515,6 +525,7 @@ extension SiteMenu {
 			case .setWebKit: self = .webKit
 			case .setDarkPage: self = .darkPage
 			case .setUnreadBadges: self = .unreadBadges
+			case .setPageLook: self = .pageLook
 			case .requestClear: self = .clearSiteData
 			case .allSiteSettings: self = .allSiteSettings
 			case .opened, .closed, .confirmExtensionRemoval, .cancelExtensionRemoval, .confirmClear,
@@ -692,6 +703,33 @@ extension SiteMenu.UnreadBadges {
 	}
 }
 
+extension SiteMenu.PageLook {
+	/// The row's pop-up: Automatic names the look Settings gives the site now.
+	public var choice: SiteMenu.Choice<SitePageLook> {
+		.init(stored: site, inherited: automatic, options: options)
+	}
+}
+
+extension SiteMenu {
+	/// The site's page look (DEV-1505 round 3), nil while it's Automatic, what Automatic gives it
+	/// now, and the looks it can take: Transparent only while transparent pages are on.
+	public struct PageLook: Equatable, Sendable {
+		public var site: SitePageLook?
+		public var automatic: SitePageLook
+		public var options: [SitePageLook]
+
+		public init(
+			site: SitePageLook?,
+			automatic: SitePageLook,
+			options: [SitePageLook] = SitePageLook.allCases
+		) {
+			self.site = site
+			self.automatic = automatic
+			self.options = options
+		}
+	}
+}
+
 extension SiteMenu {
 	/// The site's unread badges choice (DEV-1258), or nil while it inherits, and what it inherits
 	/// from the profile or the browser default.
@@ -768,6 +806,9 @@ public enum SiteMenuAction: Equatable, Sendable {
 	/// The site's unread badges (DEV-1258): shown or hidden on its tabs and Favorites, or nil to
 	/// follow the profile and the browser default.
 	case setUnreadBadges(UnreadBadgeVisibility?)
+
+	/// The site's page look, nil for Automatic (DEV-1505 round 3).
+	case setPageLook(SitePageLook?)
 
 	/// Forget: the site may no longer use this device without asking (DEV-905).
 	case forgetDevice(String)

@@ -220,6 +220,12 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 	/// default, and only offered while the `ARX_DARK_PAGES` feature flag is on.
 	public var darkPages: DarkPagesMode
 
+	/// Transparent pages blur what's behind their faint bars, sheets and floating boxes
+	/// (DEV-1505 round 3; Max, 14 Dec 2026: for "people with powerful enough hardware"). Off by
+	/// default: each blurred box costs the GPU another pass, and battery with it. Only offered
+	/// while transparent pages are on.
+	public var transparentPageBlur: Bool
+
 	/// When each unpinned tab of a profile that archives automatically was last on screen.
 	/// Only kept while some profile archives; stays on this Mac.
 	public var tabsLastViewed: [Tab.ID: Date]
@@ -315,6 +321,7 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		appleScriptJavaScriptEnabled: Bool = false,
 		notificationsOpenClosedSites: Bool = true,
 		darkPages: DarkPagesMode = .off,
+		transparentPageBlur: Bool = false,
 		tabsLastViewed: [Tab.ID: Date] = [:],
 		experiments: ExperimentalPreferences = .init(),
 		installedAt: Date? = nil,
@@ -393,6 +400,7 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		self.appleScriptJavaScriptEnabled = appleScriptJavaScriptEnabled
 		self.notificationsOpenClosedSites = notificationsOpenClosedSites
 		self.darkPages = darkPages
+		self.transparentPageBlur = transparentPageBlur
 		self.tabsLastViewed = tabsLastViewed
 		self.experiments = experiments
 		self.installedAt = installedAt
@@ -602,6 +610,7 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		// A mode this build doesn't know (from a newer one) is off.
 		let darkPages: String? = (try? values.decodeIfPresent(String.self, forKey: .darkPages)) ?? nil
 		self.darkPages = darkPages.flatMap(DarkPagesMode.init(rawValue:)) ?? .off
+		self.transparentPageBlur = (try? values.decodeIfPresent(Bool.self, forKey: .transparentPageBlur)) ?? false
 		self.tabsLastViewed = (try? values.decodeIfPresent([Tab.ID: Date].self, forKey: .tabsLastViewed)) ?? [:]
 
 		// Experiments come and go: a missing or unreadable set starts from the defaults.
