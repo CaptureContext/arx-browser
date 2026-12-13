@@ -56,5 +56,32 @@ extension PageEngineRouter {
 			guard let page = pages.page(id) else { return false }
 			return ElementPicker.send(command.picker, over: page.webView)
 		}
+
+		// Boosts (DEV-1555): the same per-profile store, so a site moved to WebKit keeps them.
+		client.boostsAreAvailable = { [self] id in
+			guard engine(id) == .webKit else { return chromium.boostsAreAvailable(id) }
+			guard pages.boosts != nil, let page = pages.page(id) else { return false }
+			return page.isTransparent && page.canPickElements
+		}
+		client.boostElements = { [self] id in
+			guard engine(id) == .webKit else { return chromium.boostElements(id) }
+			guard
+				let store = pages.boosts,
+				let page = pages.page(id),
+				!page.isPrivate,
+				let site = page.webView.url.flatMap(ElementPicker.site(of:))
+			else { return nil }
+
+			return store.elements(for: page.profileID, site: site).map {
+				.init(site: $0.site, selector: $0.element.selector, transparentFactor: $0.element.transparentFactor)
+			}
+		}
+		client.setBoostTransparency = { [self] id, site, selector, factor in
+			guard engine(id) == .webKit else { return chromium.setBoostTransparency(id, site, selector, factor) }
+			guard let store = pages.boosts, let page = pages.page(id) else { return false }
+			return factor == nil
+				? store.remove(selector: selector, site: site, from: page.profileID)
+				: store.setTransparentFactor(factor, selector: selector, site: site, in: page.profileID)
+		}
 	}
 }

@@ -48,6 +48,44 @@ Chromium pages get no script for transparent pages any more, and a page's base c
 - **Gradients** are untouched; scaling them would need the same treatment in `CSSGradientValue`'s color stops.
 - **Match site** reads the document's background color, now faint.
 
+### 14 December: controls and overlays keep their colors
+
+Max, after trying the built engine: the pages and header bars look good ("glassy windows look cool"), but buttons, controls and sheets fade too. Two screenshots: GitHub's "Switch branches/tags" menu with the file list showing through it, and arxbrowser.net's Download buttons washed out. These now keep their own colors (factor 1), with everything inside them:
+
+- **Controls**: `<button>`, `<input>`, `<select>`, `<textarea>`, `<option>`, `<optgroup>`, `<progress>`, `<meter>`, and the roles button, switch, checkbox, radio, tab, slider, option, menuitem (and its checkbox and radio forms), combobox, textbox, searchbox and spinbutton.
+- **A link, `<summary>` or `<label>` styled as a button**, the element alone. Blink: laid out inline before a flex or grid parent blockified it (`IsOriginalDisplayInlineType`), a rounded corner, and side padding. arxbrowser.net's buttons are `<a>` with `inline-flex`, padding and a 12px radius. The WebKit script can't see the original display, so it measures instead: rounded, padded, under half the viewport wide and at most 80 points tall.
+- **Overlays**: anything in the top layer (a modal dialog, an open popover, a fullscreen element), any `<dialog>`, any `popover` element, GitHub's `<details-menu>`, the roles dialog, alertdialog, menu, listbox and tooltip, and `aria-modal="true"`.
+- **Floating boxes**: a box positioned absolute or fixed with a z-index of 10 or more. A header (`<header>`, `<nav>`, banner and navigation roles) never floats, and neither does a fixed bar across or down the viewport. Blink checks both left and right set or a 100% width, and the same top to bottom; the script measures 90% of the viewport. Bars keep the header factor of 0.40. A fixed box set on all four sides, such as a modal's backdrop or shell, floats.
+
+Blink decides "inside" with a walk up the flat tree to the body, reading each ancestor's markup and its resolved style. That's a few flag and attribute reads per ancestor on each style resolution, with nothing added to `ComputedStyle`. The script carries the answer down in document order.
+
+The helpers moved into a whole file, `arx_translucent_backgrounds.h`, which the overlay rewrites on every application. That way changing them never applies twice over a tree that's already patched. The call in `style_adjuster.cc` is unchanged. The overlay takes the 13 December block out of a tree patched with it (`ROUND_1_ADJUSTMENT`).
+
+Embedded pages (Max, 14 Dec: "iFrames should probably be ignored by default"; arxbrowser.net's capturecontext.dev preview read as washed out). Only the outermost main frame's document scales: Blink returns 1 for a document whose frame isn't `IsOutermostMainFrame()`, which covers iframes of any origin, fenced frames and portals. The `<iframe>`, `<frame>`, `<embed>`, `<object>` or `<fencedframe>` box keeps its own background too, so the embedded page sits on what its parent drew under it rather than on a faded one. The WebKit script was already main frame only (`forMainFrameOnly` and its own `window.top` check), and it now keeps the embed boxes as well.
+
+Judgement calls, to check on screen:
+
+- **Sticky and fixed header bars at 0.40** let the content scrolling under them show through. arxbrowser.net's hero text shows behind its header. Unchanged; options are a higher factor for bars, or a backdrop blur under any bar that Arx fades.
+
+- **The z-index threshold of 10.** Dropdowns and sheets are almost always higher (Bootstrap's 1000, Tailwind's z-10 to z-50). A decorative layer at z-index 10 or more now keeps its color.
+- **An absolutely positioned bar** (Tailwind UI's `absolute inset-x-0 top-0 z-50` hero header) keeps its color unless it's a `<header>` or `<nav>`. Only fixed boxes have a viewport to measure against.
+- **Big link cards** still fade: Blink needs inline layout, and the script needs the size of a button. A block-level link styled as a button fades too.
+- **Fixed side drawers** (top and bottom set, one side) count as bars, so they get 0.40 even when they're sheets.
+- **Persistent `role="menu"`, `"listbox"` or `"textbox"` regions**, such as a nav built as a menu, a list picker or a large editor, keep their color.
+- **An element whose ancestor becomes an overlay** without its subtree being styled again keeps the old factor until it's styled again. Overlays almost always render their subtree anew (display, a portal, a popover or a dialog opening).
+- **GitHub's branch menu** is Primer's anchored overlay. It's covered by the dialog role or the raised absolute box, but not checked on the page.
+
+### 14 December: sites opt in with CSS (DEV-1556)
+
+Max: a site should be able to detect the mode, declare its own opacity and stop Arx fading automatically, and Boosts should set the same properties rather than only inject CSS or JS. There's no standard, so it's an Arx engine feature.
+
+- **Detection: `@media (-arx-transparent-page)`.** A real media feature: it's the only way a page can tell from CSS, since `@supports` accepts any custom property. It matches while Blink would scale the document: the feature on, the outermost main frame, http(s) or file, not printing, no forced colors. Prior art: `prefers-reduced-transparency`, the user's ask in the other direction. Wiring: one entry in `media_feature_names.json5` (the vendor prefix becomes `kArxTransparentPageMediaFeature`), the parser's list of features allowed without a value, and an evaluator. It takes no value, and a value fails to parse. WebKit can't have it: a script can't add a media feature.
+- **Mode: `--arx-transparent-mode: auto | manual`**, inherited, usually on `:root`, modelled on `color-scheme`: the page says how it wants to be drawn. `manual` turns the automatic factors off.
+- **Factor: `--arx-transparent-factor: <number> | <percentage> | none`** on any element, clamped to 0…1, where `none` means 1. On the element itself it wins over every rule. Inherited, it replaces the automatic factors but gives way to controls, overlays, embeds and button-styled links. Blink tells "itself" from "inherited" by comparing with the inheritance parent's value.
+- **Why custom properties, not `-arx-` properties.** A prefixed property needs Blink parser and computed-style work for each one. WebKit's script can't read one it doesn't know, so a Boost would need two spellings. A custom property needs no parser work: Blink reads it in the style adjustment (`GetVariableData`), the script reads it with `getComputedStyle`, cascades and `!important` work, and inheritance gives the subtree rule for free. The price is that `@supports` can't detect it, which the media feature covers, and that the names live in the page's own namespace, where `--arx-` is unlikely to clash.
+
+The page predicate and the property parsing are a whole file, `core/css/arx_transparent_page.h`, shared by the evaluator and the style helpers.
+
 ## What the engines allow
 
 ### Chromium

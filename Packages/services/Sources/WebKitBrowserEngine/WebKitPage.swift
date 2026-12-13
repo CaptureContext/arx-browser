@@ -173,6 +173,12 @@ public final class WebKitPage: NSObject {
 	/// The user script that hides the profile's hidden elements as each document starts (DEV-1019).
 	internal var hiddenElementsScript: WKUserScript?
 
+	/// Whether the page is transparent (DEV-1505), which Boosts' background factors need.
+	internal private(set) var isTransparent: Bool = false
+
+	/// The user script that applies the profile's Boosts as each document starts (DEV-1555).
+	internal var boostsScript: WKUserScript?
+
 	/// The state of a site permission for an origin the page's site-access shim asks about, the
 	/// person asked when the flag says so and the site is set to ask. Without one the page gets
 	/// no location, notifications or clipboard reads.
@@ -247,7 +253,10 @@ public final class WebKitPage: NSObject {
 		watchFullScreen()
 		watchSiteAccess()
 		observe()
-		if transparent { makeTransparent() }
+		if transparent {
+			isTransparent = true
+			makeTransparent()
+		}
 	}
 
 	/// Safari's application name for the user agent, from the installed Safari, so sites see

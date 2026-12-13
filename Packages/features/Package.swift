@@ -60,6 +60,7 @@ let package = Package(
 				.services("ChromiumBrowserEngine"),
 				.services("DefaultBrowserClient"),
 				.services("FairPlayBridge"),
+				.services("BoostsStore"),
 				.services("HiddenElementsStore"),
 				.services("WebKitBrowserEngine"),
 				.services("PageTranslationClient"),

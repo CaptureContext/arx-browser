@@ -17,6 +17,10 @@ public enum BrowserElementHidingEvent: Equatable, Sendable {
 	/// A pick went from the page, but `filter` couldn't be saved.
 	case refused(filter: String)
 
+	/// A pick while picks adjust backgrounds (DEV-1555): `filter`, `site##selector`, names what
+	/// it found, which stays on the page and out of the profile's hidden elements.
+	case selected(filter: String, element: BrowserHiddenElementDescription)
+
 	/// The outline's box in the page's points from its top-left corner; nil while there's none.
 	case target(CGRect?)
 
@@ -95,6 +99,15 @@ public enum BrowserElementHidingKey: Equatable, Sendable {
 	case delete
 }
 
+/// What a pick does in Hide Element's mode (DEV-1555).
+public enum BrowserPickAction: Equatable, Sendable {
+	/// Hides the element and saves it to the profile's hidden elements.
+	case hide
+
+	/// Selects the element, whose background the toast then adjusts for the site's Boost.
+	case adjustBackground
+}
+
 /// What the app asks of Hide Element's mode on a tab (DEV-1298).
 public enum BrowserElementHidingCommand: Equatable, Sendable {
 	/// Shows the element of a line this session hid again. Taking the line out of the profile
@@ -106,6 +119,9 @@ public enum BrowserElementHidingCommand: Equatable, Sendable {
 
 	/// The toast's list opened or closed: while it's open, ↑, ↓ and Delete are the list's.
 	case listOpen(Bool)
+
+	/// What a pick does from now on (DEV-1555).
+	case pickAction(BrowserPickAction)
 
 	/// Done: the picker closes and the event stream ends.
 	case close

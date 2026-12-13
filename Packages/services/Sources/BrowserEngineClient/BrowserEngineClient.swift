@@ -236,6 +236,24 @@ public struct BrowserEngineClient: Sendable {
 	/// mode is open there.
 	public var elementHidingCommand: @MainActor @Sendable (Tab.ID, BrowserElementHidingCommand) -> Bool = { _, _ in false }
 
+	/// DEV-1555: whether the tab's page takes Boost background factors: an ordinary http(s) page
+	/// while transparent pages are on.
+	public var boostsAreAvailable: @MainActor @Sendable (Tab.ID) -> Bool = { _ in false }
+
+	/// DEV-1555: the element overrides of the tab's profile's Boosts that apply on its site, its
+	/// parent domains' first. Nil when the engine keeps none.
+	public var boostElements: @MainActor @Sendable (Tab.ID) -> [BrowserBoostElement]? = { _ in nil }
+
+	/// DEV-1555: sets the background factor, 0 to 1, of the elements `selector` finds on `site`
+	/// in the tab's profile; nil takes the override away. Every open page of the profile follows at
+	/// once. False when it can't.
+	public var setBoostTransparency: @MainActor @Sendable (
+		Tab.ID,
+		_ site: String,
+		_ selector: String,
+		_ factor: Double?
+	) -> Bool = { _, _, _, _ in false }
+
 	/// ABI31: the JavaScript dialog or permission prompt the tab is showing.
 	public var pageDialog: @MainActor @Sendable (Tab.ID) -> BrowserPageDialog? = { _ in nil }
 

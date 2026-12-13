@@ -28,8 +28,9 @@ extension ChromiumBrowserEngine {
 	internal func setHiddenElements(on id: Tab.ID) {
 		guard let page = chromiumPage(id) else { return }
 
-		if let store = hiddenElementsStore, let profile = pageProfiles[id], page.isPrivate {
-			store.setPrivate(profile)
+		if let profile = pageProfiles[id], page.isPrivate {
+			hiddenElementsStore?.setPrivate(profile)
+			boostsStore?.setPrivate(profile)
 		}
 		setDocumentStartScripts(on: id)
 		if let profile = pageProfiles[id], !page.isPrivate {
@@ -37,8 +38,9 @@ extension ChromiumBrowserEngine {
 		}
 	}
 
-	/// The tab's page's document-start scripts: its profile's hidden elements, unless it's
-	/// private. Transparent pages need none on Chromium pages: Blink scales their backgrounds.
+	/// The tab's page's document-start scripts: its profile's hidden elements and Boosts
+	/// (DEV-1555), unless it's private. Transparent pages need none on Chromium pages: Blink scales
+	/// their backgrounds, reading the factors a Boost sets.
 	internal func setDocumentStartScripts(on id: Tab.ID) {
 		guard let page = chromiumPage(id) else { return }
 
@@ -47,6 +49,7 @@ extension ChromiumBrowserEngine {
 			let sites = store.sites(for: profile)
 			if !sites.isEmpty { scripts.append(HiddenElementStyles.documentStartScript(sites: sites)) }
 		}
+		if let script = boostScript(for: id, page: page) { scripts.append(script) }
 		runtime.setDocumentStartScripts(scripts, on: page)
 	}
 
