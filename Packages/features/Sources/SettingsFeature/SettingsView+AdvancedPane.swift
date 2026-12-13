@@ -28,11 +28,11 @@ extension SettingsView {
 			),
 			.init(
 				String.localized(.appUI.featureFlags.title),
-				keywords: SettingsSearchEntry.keywords(String.localized(.appUI.settingsSearch.keywords.featureFlags))
-					+ FeatureFlag.allCases.flatMap { [$0.title, $0.name] },
+				keywords: SettingsSearchEntry.keywords(String.localized(.appUI.settingsSearch.keywords.featureFlags)),
 				in: .advanced,
 				destination: .page(.featureFlags)
 			),
+		] + FeatureFlag.allCases.map(\.searchEntry) + [
 			.init(
 				String.localized(.appUI.settings.webKitSites),
 				keywords: SettingsSearchEntry.keywords(String.localized(.appUI.settingsSearch.keywords.webKitSites))

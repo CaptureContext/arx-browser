@@ -61,3 +61,34 @@ extension SettingsAdvanced.State {
 		}
 	}
 }
+
+extension FeatureFlag {
+	/// The sidebar's entry for it (DEV-1557): found by its name in Settings and its `ARX_*`
+	/// variable, it opens Feature Flags scrolled to it. Its description stays out, so a search
+	/// for a common word lists the settings it names before the flags.
+	internal var searchEntry: SettingsSearchEntry {
+		.init(
+			title,
+			keywords: [name],
+			in: SettingsPage.featureFlags.category,
+			trail: [SettingsPage.featureFlags.title],
+			destination: .featureFlag(self)
+		)
+	}
+
+	/// Whether the Feature Flags page's search finds it (DEV-1557): every word of `query` is in
+	/// its name, its description or its `ARX_*` variable, ignoring case and accents. An empty
+	/// query finds every flag.
+	internal func matches(_ query: String) -> Bool {
+		let words = SettingsSearchEntry.fold(query).split(whereSeparator: \.isWhitespace)
+		guard !words.isEmpty else { return true }
+
+		let text = [title, detail, name].map(SettingsSearchEntry.fold)
+		return words.allSatisfy { word in text.contains { $0.contains(word) } }
+	}
+
+	/// The flags the Feature Flags page lists for `query`, in the registry's order.
+	internal static func matching(_ query: String) -> [Self] {
+		allCases.filter { $0.matches(query) }
+	}
+}

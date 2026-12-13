@@ -138,10 +138,19 @@ extension SettingsView {
 				context: routingContext
 			)
 		case .appLinks: AppLinkSettingsView(store: store.scope(state: \.links, action: \.links), organization: organization)
-		case .keptLoadedSites: SettingsKeptLoadedSitesView(store: store, organization: organization)
+		case .keptLoadedSites: SettingsKeptLoadedSitesView(store: store, organization: organization, query: store.pageQuery)
 		case .webKitSites:
-			SettingsWebKitSitesView(store: store.scope(state: \.advanced, action: \.advanced), organization: organization)
-		case .featureFlags: SettingsFeatureFlagsView(store: store.scope(state: \.advanced, action: \.advanced))
+			SettingsWebKitSitesView(
+				store: store.scope(state: \.advanced, action: \.advanced),
+				organization: organization,
+				query: store.pageQuery
+			)
+		case .featureFlags:
+			SettingsFeatureFlagsView(
+				store: store.scope(state: \.advanced, action: \.advanced),
+				query: store.pageQuery,
+				highlighted: store.highlightedFeatureFlag
+			)
 		case .acknowledgments: SettingsAcknowledgmentsView(store: store.scope(state: \.arx, action: \.arx))
 		case .agentClients: agents?.clients
 		case .agentClient: store.selectedAgentClientID.flatMap { agents?.client($0) }

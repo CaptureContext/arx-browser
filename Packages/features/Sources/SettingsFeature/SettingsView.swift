@@ -411,7 +411,8 @@ public struct SettingsView: View {
 
 	/// A page inside a pane, such as Assistant › AI Commands: the same pinned bar, with a raised
 	/// Back tile (⌘[), the page's title and its pane as the trail under it. Search Shortcuts keeps
-	/// the built-in bangs' search on the bar's trailing edge (DEV-782), and a list's page its "+".
+	/// the built-in bangs' search on the bar's trailing edge (DEV-782), Feature Flags, WebKit sites
+	/// and Sites kept loaded their own list's (DEV-1557), and a list's page its "+".
 	private func subpageBar(_ page: SettingsPage) -> some View {
 		SettingsNavigationBar(
 			back: { store.send(.ui(.pagePresented(page.parent))) },
@@ -433,6 +434,16 @@ public struct SettingsView: View {
 					),
 					isExpanded: isPaneSearchExpanded
 				)
+			} else if let placeholder = page.searchPlaceholder {
+				ArxHeaderSearch(
+					placeholder,
+					query: Binding(
+						get: { store.pageQuery },
+						set: { store.send(.ui(.pageQueryChanged($0))) }
+					),
+					isExpanded: isPaneSearchExpanded
+				)
+				.id(page)
 			}
 		}
 		.padding(.top, SettingsMetrics.navigationBarTopInset)
@@ -482,13 +493,24 @@ public struct SettingsView: View {
 	}
 
 	private func pageLayer(_ page: SettingsPage) -> some View {
-		ScrollView {
-			pageContent(page)
-				.frame(maxWidth: 620, alignment: .leading)
-				.padding(.horizontal, 24)
-				.padding(.top, SettingsMetrics.contentTopInset)
-				.padding(.bottom, 16)
-				.frame(maxWidth: .infinity)
+		ScrollViewReader { proxy in
+			ScrollView {
+				pageContent(page)
+					.frame(maxWidth: 620, alignment: .leading)
+					.padding(.horizontal, 24)
+					.padding(.top, SettingsMetrics.contentTopInset)
+					.padding(.bottom, 16)
+					.frame(maxWidth: .infinity)
+			}
+
+			// A feature flag the sidebar's search found scrolls into view (DEV-1557).
+			.task(id: page == .featureFlags ? store.highlightedFeatureFlag : nil) {
+				guard page == .featureFlags, let flag = store.highlightedFeatureFlag else { return }
+
+				// Once the page has laid out, in case the result opened it.
+				try? await Task.sleep(for: .milliseconds(60))
+				withAnimation(.smooth) { proxy.scrollTo(flag, anchor: .center) }
+			}
 		}
 		.arxScrollBar(background: SettingsBarStyle.paneBarBackground) {
 			subpageBar(page)

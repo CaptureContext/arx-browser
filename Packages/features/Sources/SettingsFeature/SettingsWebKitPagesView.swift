@@ -101,15 +101,20 @@ internal struct SettingsWebKitSitesView: View {
 	private let store: StoreOf<SettingsAdvanced>
 	private let organization: BrowserOrganization?
 
+	/// The search in the page's bar, which narrows the listed sites (DEV-1557).
+	private let query: String
+
 	@Environment(\.settingsToolbarAdd)
 	private var addsFromToolbar
 
 	internal init(
 		store: StoreOf<SettingsAdvanced>,
-		organization: BrowserOrganization? = nil
+		organization: BrowserOrganization? = nil,
+		query: String = ""
 	) {
 		self.store = store
 		self.organization = organization
+		self.query = query
 	}
 
 	internal var body: some View {
@@ -123,7 +128,8 @@ internal struct SettingsWebKitSitesView: View {
 
 	private var sites: some View {
 		SettingsSection {
-			ForEach(store.webKitPages.sites, id: \.self) { site in
+			let sites = SettingsSiteSearch.sites(store.webKitPages.sites, matching: query)
+			ForEach(sites, id: \.self) { site in
 				SettingsWebKitSiteRow(
 					site: site,
 					onEdit: { store.send(.ui(.siteDraft(.edit(.webKit, site: site, profileID: nil)))) },
@@ -131,6 +137,9 @@ internal struct SettingsWebKitSitesView: View {
 				)
 			}
 			.disabled(!store.webKitPages.isEnabled)
+			if sites.isEmpty, !SettingsSiteSearch.isEmpty(query) {
+				SettingsSiteSearch.noMatches
+			}
 
 			HStack(spacing: 8) {
 				if !addsFromToolbar {
