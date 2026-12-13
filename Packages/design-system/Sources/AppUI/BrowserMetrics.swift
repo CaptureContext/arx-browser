@@ -970,6 +970,29 @@ extension View {
 
 }
 
+extension View {
+	/// A page Arx shows transparent (DEV-1505) lets its card's see-through ground through, as an
+	/// empty page's card does; with Reduce Transparency the ground stays solid, the space's page
+	/// color, which the page's text reads over as it does over its own. The main window's page and
+	/// Page PiP's (round 5, 14 Dec 2026, Max: "it's opaque") both say it here.
+	///
+	/// - Parameter isTransparent: Whether transparent pages are on for this launch.
+	public func browserTransparentPage(_ isTransparent: Bool) -> some View {
+		modifier(BrowserTransparentPage(isTransparent: isTransparent))
+	}
+}
+
+private struct BrowserTransparentPage: ViewModifier {
+	let isTransparent: Bool
+
+	@Environment(\.accessibilityReduceTransparency)
+	private var reduceTransparency
+
+	func body(content: Content) -> some View {
+		content.preference(key: BrowserPageSeeThroughKey.self, value: isTransparent && !reduceTransparency)
+	}
+}
+
 /// Whether a page card's content lets the window's background through: the homepage with motes
 /// or a bare grid on it, and no ground of its own.
 public struct BrowserPageSeeThroughKey: PreferenceKey {
