@@ -144,6 +144,9 @@ public enum ElementPicker {
 			internal var selector: String
 			internal var label: String
 			internal var kind: String
+
+			/// `select` for a pick the app adjusts rather than hides (DEV-1555); nil hides.
+			internal var action: String?
 		}
 
 		internal struct Box: Decodable, Equatable {
@@ -232,6 +235,9 @@ public enum ElementPicker {
 		/// Names what each selector finds on the page, for the list of hidden elements (DEV-1298).
 		case describe([String])
 
+		/// What a pick does in Hide Element's mode from now on (DEV-1555).
+		case action(PickAction)
+
 		/// A key the app answers (DEV-1298), told in its turn after the input before it; never
 		/// sent to the script.
 		case app(Key)
@@ -251,9 +257,19 @@ public enum ElementPicker {
 			case .menu: ["type": "menu"]
 			case let .unhide(selector): ["type": "unhide", "selector": selector]
 			case let .describe(selectors): ["type": "describe", "selectors": selectors]
+			case let .action(action): ["type": "action", "action": action.rawValue]
 			case .app: ["type": "app"]
 			}
 		}
+	}
+
+	/// What a pick does in Hide Element's mode (DEV-1555).
+	public enum PickAction: String, Equatable, Sendable {
+		/// Hides the element and saves its line to the profile, as always.
+		case hide
+
+		/// Leaves the element on the page and tells the app, which adjusts its background.
+		case select
 	}
 
 	/// The keys Hide Element's mode leaves to the app (DEV-1298).
@@ -337,6 +353,10 @@ public enum ElementPicker {
 		/// A pick went from the page, but its line couldn't be saved.
 		case refused(filter: String)
 
+		/// A pick in the `select` action (DEV-1555): the line naming what it found, which stays
+		/// off the profile's hidden elements, and what it is.
+		case selected(filter: String, description: Description)
+
 		/// The outline's box in the page's view's points, top-left origin; nil when there's none.
 		case target(CGRect?)
 
@@ -362,6 +382,9 @@ public enum ElementPicker {
 
 		/// The toast's list opened or closed, which takes ↑, ↓ and Delete.
 		case listOpen(Bool)
+
+		/// What a pick does from now on (DEV-1555).
+		case pickAction(PickAction)
 
 		/// Done: the picker closes.
 		case close
@@ -406,6 +429,9 @@ public enum ElementPicker {
 		const reduceMotion = style.reduceMotion || matchMedia('(prefers-reduced-motion: reduce)').matches;
 		// Hide Element's mode (DEV-1298): a pick hides and the picker stays for the next one.
 		const keepsOpen = style.keepsOpen === true;
+		// What a pick does in that mode: 'hide' it, or 'select' it for the app to adjust its
+		// background (DEV-1555), leaving it on the page.
+		let pickAction = 'hide';
 		// Picks the app hasn't looked at yet, in order.
 		const picks = [];
 		// What this session hid, by selector, with the inline display each had, to show again.
@@ -875,6 +901,10 @@ public enum ElementPicker {
 			const element = current;
 			const selector = selectorOf(element);
 			if (!selector) return;
+			if (keepsOpen && pickAction === 'select') {
+				picks.push({ selector, label: nameOf(element), kind: kindOf(element), action: 'select' });
+				return;
+			}
 			if (keepsOpen) {
 				picks.push({ selector, label: nameOf(element), kind: kindOf(element) });
 				const hidden = hiddenHere.get(selector) || [];
@@ -1124,6 +1154,9 @@ public enum ElementPicker {
 					break;
 				case 'describe':
 					Object.assign(described, describeAll(command.selectors));
+					break;
+				case 'action':
+					pickAction = command.action === 'select' ? 'select' : 'hide';
 					break;
 				}
 			}

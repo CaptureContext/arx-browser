@@ -1,0 +1,7 @@
+# BoostsStore
+
+Each profile's Boosts (DEV-545, DEV-1555): one `Boost` per site, the person's own style overrides there, in one JSON file per profile, `<directory>/<profile UUID>.json` (`{version, boosts: [{site, elements: [{selector, transparentFactor}]}]}`). The app keeps the files in `Boosts` beside its other per-profile files. Profiles are sandboxes: a profile's Boosts apply only on its own pages. Private profiles keep none (`setPrivate`), and a store made without a directory, such as a headless run's, keeps Boosts in memory only.
+
+Today a Boost holds element background factors for transparent pages: `setTransparentFactor(_:selector:site:in:)` sets one from 0 to 1 for a site and a plain selector (`isValid`, the same check as Hide Element's lines), and nil takes it away. A profile keeps at most 4,096 element overrides. `remove(selector:site:from:)` takes every override for a selector away, and an element or Boost left with nothing to override goes. `boosts(for:)` reads them by site, for `BoostStyles`. `elements(for:site:)` reads the site's own and its parent domains' overrides, as Hide Element's list shows them. `observe(_:)` hears each profile whose Boosts changed, so both engines apply the new sheet to that profile's open pages at once. `retain(_:)` forgets the files of profiles that are gone, and `flush()` waits for the writes as the app quits.
+
+Later Boost pieces, such as colors, fonts or a site's own CSS, add optional fields to `Boost` and `Boost.ElementStyle` in ElementPicker; the file and this store stay as they are.

@@ -312,6 +312,25 @@ internal struct TransparentPageStylesTests {
 		#expect(manual == ["rgba(10, 20, 30, 0.6)", "rgb(130, 140, 150)", "rgb(255, 255, 255)"])
 	}
 
+	/// DEV-1555: a Boost's sheet sets a picked element's factor, which the transparent pages
+	/// script reads like a site's own; a site's own declaration gives way to it.
+	@MainActor
+	@Test
+	internal func aBoostSetsAnElementsFactor() async throws {
+		let boosts: [String: Boost] = ["www.example.com": .init(site: "www.example.com", elements: [
+			.init(selector: ".plain", transparentFactor: 0.8),
+			.init(selector: ".panel", transparentFactor: 0),
+		])]
+		let page = try await WebPage(html: Self.declaringPage, before: [BoostStyles.documentStartScript(boosts: boosts)])
+		try await page.waitFor("return document.body.hasAttribute('\(TransparentPageStyles.attribute)');")
+		let backgrounds: [String] = try await page.run("""
+		globalThis.__arxTransparentPages.run();
+		return ['.plain', '.panel', '.child']
+			.map((selector) => getComputedStyle(document.querySelector(selector)).backgroundColor);
+		""")
+		#expect(backgrounds == ["rgba(130, 140, 150, 0.8)", "rgba(10, 20, 30, 0)", "rgba(40, 50, 60, 0)"])
+	}
+
 	/// A second look reads the site's own colors, not the faint ones: nothing gets fainter twice.
 	@MainActor
 	@Test
@@ -402,9 +421,20 @@ internal struct TransparentPageStylesTests {
 		let view: WKWebView
 		let window: NSWindow
 
-		init(html: String) async throws {
+		init(
+			html: String,
+			before scripts: [String] = []
+		) async throws {
 			let configuration = WKWebViewConfiguration()
 			configuration.websiteDataStore = .nonPersistent()
+			for script in scripts {
+				configuration.userContentController.addUserScript(WKUserScript(
+					source: script,
+					injectionTime: .atDocumentStart,
+					forMainFrameOnly: false,
+					in: .defaultClient
+				))
+			}
 			configuration.userContentController.addUserScript(WKUserScript(
 				source: TransparentPageStyles.documentStartScript,
 				injectionTime: .atDocumentStart,

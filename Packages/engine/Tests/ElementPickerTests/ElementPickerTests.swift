@@ -317,6 +317,30 @@ internal struct ElementPickerTests {
 		#expect(closed.state == "closed")
 	}
 
+	/// DEV-1555: in the `select` action a pick stays on the page and is told as one to adjust;
+	/// back in `hide`, a pick hides again.
+	@Test
+	internal func aSelectPickLeavesTheElementAndIsToldToAdjust() async throws {
+		let page = try await Page(html: Self.rules, keepsOpen: true)
+		let session = try #require(page.session)
+		let _: ElementPicker.Event = try await page.run(ElementPicker.poll(session: session, commands: [.action(.select)]))
+		let _: Drawn? = try await page.run(
+			"return globalThis.__arxElementPicker.pickForTesting(document.getElementById('promo')) && null;"
+		)
+		let polled: ElementPicker.Event = try await page.run(ElementPicker.poll(session: session))
+		#expect(polled.state == "active")
+		#expect(polled.picks == [.init(selector: "#promo", label: "Spring sale", kind: "element", action: "select")])
+		let display: String = try await page.run("return getComputedStyle(document.getElementById('promo')).display;")
+		#expect(display != "none")
+
+		let _: ElementPicker.Event = try await page.run(ElementPicker.poll(session: session, commands: [.action(.hide)]))
+		let _: Drawn? = try await page.run(
+			"return globalThis.__arxElementPicker.pickForTesting(document.getElementById('promo')) && null;"
+		)
+		let hidden: ElementPicker.Event = try await page.run(ElementPicker.poll(session: session))
+		#expect(hidden.picks == [.init(selector: "#promo", label: "Spring sale", kind: "element")])
+	}
+
 	/// Undo and an entry's Delete show again what this session hid; what uBlock's rule hid before
 	/// it stays hidden until the page loads again.
 	@Test

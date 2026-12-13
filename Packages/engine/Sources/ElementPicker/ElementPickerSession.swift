@@ -244,6 +244,9 @@ extension ElementPicker {
 		case let .listOpen(isOpen):
 			input.listIsOpen = isOpen
 
+		case let .pickAction(action):
+			input.enqueue(.action(action))
+
 		case .close:
 			input.takesAppKeys = false
 			input.enqueue(.key("Escape"))
@@ -277,6 +280,11 @@ extension ElementPicker {
 				let filter = filter(site: site, selector: pick.selector)
 			else { continue }
 
+			// A pick to adjust stays on the page and out of the profile's hidden elements.
+			if pick.action == "select" {
+				events(.selected(filter: filter, description: .init(label: pick.label, kind: pick.kind)))
+				continue
+			}
 			events(save(filter)
 			? .hidden(filter: filter, description: .init(label: pick.label, kind: pick.kind))
 			: .refused(filter: filter))

@@ -285,6 +285,11 @@ extension ChromiumBrowserEngine {
 			guard let page = pages[id] else { return false }
 			return runtime.sendHidingCommand(command.picker, on: page)
 		}
+		client.boostsAreAvailable = { [self] id in boostsAreAvailable(on: id) }
+		client.boostElements = { [self] id in boostElements(on: id) }
+		client.setBoostTransparency = { [self] id, site, selector, factor in
+			setBoostTransparency(on: id, site: site, selector: selector, factor: factor)
+		}
 		client.pageZoom = { [self] id in pages[id].flatMap { runtime.pageZoom($0) } }
 		client.processTable = { [self] in
 			guard runtime.supportsProcesses else { return nil }

@@ -52,6 +52,18 @@ public struct HideElementFeature {
 		/// The engine can't run the mode on the page: once its stream ends, the host lets it go.
 		public var isUnavailable: Bool = false
 
+		/// Whether picks can adjust backgrounds instead (DEV-1555): transparent pages are on.
+		public var canAdjustBackgrounds: Bool = false
+
+		/// What a click does: hide the element, or pick it to adjust its background.
+		public var pickAction: BrowserPickAction = .hide
+
+		/// The element picked to adjust, and its factor.
+		public var adjustment: Adjustment?
+
+		/// The site's element overrides, its parent domains' first (DEV-1555).
+		public var boosts: IdentifiedArrayOf<BrowserBoostElement> = []
+
 		public init(
 			id: BrowserCore.Tab.ID,
 			site: String,
@@ -78,6 +90,33 @@ public struct HideElementFeature {
 
 		public var canUndo: Bool { !undoable.isEmpty && !isFinishing }
 	}
+
+	/// An element picked to adjust its background (DEV-1555): the site its override is saved for,
+	/// its selector, what it is, and its factor; nil while Arx's own rules decide.
+	public struct Adjustment: Equatable, Sendable {
+		public var site: String
+		public var selector: String
+		public var element: BrowserHiddenElementDescription?
+		public var factor: Double?
+
+		public init(
+			site: String,
+			selector: String,
+			element: BrowserHiddenElementDescription? = nil,
+			factor: Double? = nil
+		) {
+			self.site = site
+			self.selector = selector
+			self.element = element
+			self.factor = factor
+		}
+
+		public var id: BrowserBoostElement.ID { "\(site)##\(selector)" }
+	}
+
+	/// The factor the slider starts at for an element with no override: the factor most elements
+	/// keep by Arx's own rules.
+	public static let defaultFactor: Double = 0.25
 
 	/// A line of the profile's hidden elements on the site, and what it hides when the page has it.
 	public struct Entry: Equatable, Identifiable, Sendable {
@@ -112,6 +151,18 @@ public struct HideElementFeature {
 
 			/// An entry's eye, or Delete on the chosen one: the element shows again.
 			case show(String)
+
+			/// Hide or Background (DEV-1555).
+			case setPickAction(BrowserPickAction)
+
+			/// The slider: the picked element's factor, 0 to 1.
+			case setFactor(Double)
+
+			/// Reset: the picked element goes back to Arx's own rules.
+			case resetFactor
+
+			/// An adjusted entry's reset button: its override goes.
+			case removeBoost(BrowserBoostElement.ID)
 		}
 
 		@CasePathable
@@ -120,6 +171,9 @@ public struct HideElementFeature {
 
 			/// The site's lines, read from the profile.
 			case entriesLoaded([String]?)
+
+			/// The site's element overrides, read from the profile (DEV-1555).
+			case boostsLoaded([BrowserBoostElement]?)
 
 			/// The picker closed.
 			case ended
@@ -186,6 +240,51 @@ public struct HideElementFeature {
 				let id = state.id
 				_ = MainActor.assumeIsolated { [engine] in engine.elementHidingCommand(id, .describe(unnamed)) }
 				return .none
+
+			case let .event(.boostsLoaded(boosts)):
+				guard let boosts else { return .none }
+
+				state.boosts = .init(uniqueElements: boosts)
+				if var adjustment = state.adjustment {
+					adjustment.factor = state.boosts[id: adjustment.id]?.transparentFactor
+					state.adjustment = adjustment
+				}
+				return .none
+
+			case let .ui(.setPickAction(action)):
+				guard !state.isFinishing, state.canAdjustBackgrounds || action == .hide, action != state.pickAction else { return .none }
+
+				state.pickAction = action
+				if action == .hide { state.adjustment = nil }
+				let id = state.id
+				_ = MainActor.assumeIsolated { [engine] in engine.elementHidingCommand(id, .pickAction(action)) }
+				return .none
+
+			case let .ui(.setFactor(factor)):
+				guard !state.isFinishing, var adjustment = state.adjustment else { return .none }
+
+				let factor = min(max(factor.isFinite ? factor : 1, 0), 1)
+				adjustment.factor = factor
+				state.adjustment = adjustment
+				return saveFactor(factor, for: adjustment, state: &state)
+
+			case .ui(.resetFactor):
+				guard !state.isFinishing, var adjustment = state.adjustment else { return .none }
+
+				adjustment.factor = nil
+				state.adjustment = adjustment
+				return saveFactor(nil, for: adjustment, state: &state)
+
+			case let .ui(.removeBoost(boostID)):
+				guard !state.isFinishing, let boost = state.boosts[id: boostID] else { return .none }
+
+				state.boosts.remove(id: boostID)
+				if state.adjustment?.id == boostID { state.adjustment?.factor = nil }
+				let id = state.id
+				let removed = MainActor.assumeIsolated { [engine] in
+					engine.setBoostTransparency(id, boost.site, boost.selector, nil)
+				}
+				return removed ? .none : loadBoosts(state)
 
 			case .event(.ended):
 				// Told once the stream is over, so the host lets the session go with nothing left
@@ -266,7 +365,23 @@ public struct HideElementFeature {
 		case .opened:
 			let id = state.id
 			state.documentRevision = MainActor.assumeIsolated { [engine] in engine.snapshot(id)?.documentRevision }
-			return loadEntries(state)
+			state.canAdjustBackgrounds = MainActor.assumeIsolated { [engine] in engine.boostsAreAvailable(id) }
+			return state.canAdjustBackgrounds ? .merge(loadEntries(state), loadBoosts(state)) : loadEntries(state)
+
+		case let .selected(filter, element):
+			guard state.pickAction == .adjustBackground, let range = filter.range(of: "##") else { return .none }
+
+			// A pick names the page's own site; an override saved for a parent domain covers it.
+			let selector = String(filter[range.upperBound...])
+			let site = String(filter[..<range.lowerBound])
+			let saved = state.boosts.last { $0.selector == selector }
+			state.adjustment = .init(
+				site: saved?.site ?? site,
+				selector: selector,
+				element: element,
+				factor: saved?.transparentFactor
+			)
+			return .none
 
 		case let .hidden(filter, element):
 			state.note = nil
@@ -359,6 +474,37 @@ public struct HideElementFeature {
 		return .none
 	}
 
+	/// Saves the adjusted element's factor to the site's Boost; every page of the profile follows.
+	private func saveFactor(
+		_ factor: Double?,
+		for adjustment: Adjustment,
+		state: inout State
+	) -> Effect<Action> {
+		let id = state.id
+		let saved = MainActor.assumeIsolated { [engine] in
+			engine.setBoostTransparency(id, adjustment.site, adjustment.selector, factor)
+		}
+		if saved {
+			if let factor {
+				var boost = state.boosts[id: adjustment.id] ?? .init(site: adjustment.site, selector: adjustment.selector)
+				boost.transparentFactor = factor
+				state.boosts[id: adjustment.id] = boost
+			} else {
+				state.boosts.remove(id: adjustment.id)
+			}
+		}
+		// Not saved, as on a full store: read what the profile holds.
+		return saved ? .none : loadBoosts(state)
+	}
+
+	private func loadBoosts(_ state: State) -> Effect<Action> {
+		let id = state.id
+		return .run { [engine] send in
+			let boosts = await MainActor.run { engine.boostElements(id) }
+			await send(.event(.boostsLoaded(boosts)))
+		}
+	}
+
 	private func loadEntries(_ state: State) -> Effect<Action> {
 		let id = state.id
 		let site = state.site
@@ -423,6 +569,31 @@ extension HideElementFeature.Entry {
 			title: element?.label.isEmpty == false ? element?.label ?? selector : selector,
 			detail: String.localized(.appUI.hideElement.toast.entryDetail(kind.title, selector)),
 			symbol: kind.symbol
+		)
+	}
+}
+
+extension HideElementFeature.Adjustment {
+	/// The picked element as the toast shows it, as a hidden element's entry is.
+	internal var presentation: HideElementToast.Background.Picked {
+		let kind = element?.kind ?? .element
+		return .init(
+			title: element?.label.isEmpty == false ? element?.label ?? selector : selector,
+			detail: String.localized(.appUI.hideElement.toast.entryDetail(kind.title, selector)),
+			symbol: kind.symbol,
+			factor: factor
+		)
+	}
+}
+
+extension BrowserBoostElement {
+	/// An adjusted element as the toast's list shows it: its selector and its factor.
+	internal var presentation: HideElementToast.Entry {
+		.init(
+			id: id,
+			title: selector,
+			detail: transparentFactor.map(HideElementToast.Background.value) ?? selector,
+			symbol: "circle.lefthalf.filled"
 		)
 	}
 }
@@ -521,7 +692,17 @@ internal struct HideElementOverlay: View {
 				undo: { store.send(.ui(.undo)) },
 				done: { store.send(.ui(.done)) },
 				toggle: { store.send(.ui(.toggleList)) },
-				show: { store.send(.ui(.show($0))) }
+				show: { store.send(.ui(.show($0))) },
+				background: store.canAdjustBackgrounds ? .init(
+					isAdjusting: store.pickAction == .adjustBackground,
+					picked: store.adjustment?.presentation,
+					defaultFactor: HideElementFeature.defaultFactor,
+					entries: store.boosts.map(\.presentation),
+					setAdjusting: { store.send(.ui(.setPickAction($0 ? .adjustBackground : .hide))) },
+					setFactor: { store.send(.ui(.setFactor($0))) },
+					reset: { store.send(.ui(.resetFactor)) },
+					remove: { store.send(.ui(.removeBoost($0))) }
+				) : nil
 			)
 			.onGeometryChange(for: CGSize.self, of: \.size) { toastSize = $0 }
 			.onHover { isPointerOver = $0 }

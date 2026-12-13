@@ -1,3 +1,4 @@
+import BoostsStore
 import BrowserCore
 import CryptoKit
 import Foundation
@@ -42,6 +43,21 @@ public final class WebKitPages {
 	}
 
 	private var hiddenElementsObservation: HiddenElementsStore.Observation?
+
+	/// Each profile's Boosts (DEV-1555): every ordinary transparent page applies its profile's as
+	/// each document starts, and a change reaches the documents open now at once. Nil applies none.
+	public var boosts: BoostsStore? {
+		didSet {
+			boostsObservation = boosts?.observe { [weak self] profile in
+				self?.boostsChanged(profile)
+			}
+			for page in pages.values where !page.isPrivate && page.isTransparent {
+				page.setBoosts(boosts?.boosts(for: page.profileID) ?? [:])
+			}
+		}
+	}
+
+	private var boostsObservation: BoostsStore.Observation?
 
 	/// The buttons of a page's JavaScript alert and confirm dialogs, in the interface's language:
 	/// the app sets them from its catalog (DEV-1291), which this package can't read.
@@ -145,8 +161,10 @@ public final class WebKitPages {
 		page.webView.isInspectable = isInspectable
 		if isPrivate {
 			hiddenElements?.setPrivate(tab.profileID)
-		} else if let hiddenElements {
-			page.setHiddenElements(hiddenElements.sites(for: tab.profileID))
+			boosts?.setPrivate(tab.profileID)
+		} else {
+			if let hiddenElements { page.setHiddenElements(hiddenElements.sites(for: tab.profileID)) }
+			if let boosts, page.isTransparent { page.setBoosts(boosts.boosts(for: tab.profileID)) }
 		}
 		page.darkening.darkens = darkens(page)
 		pages[tab.id] = page
@@ -162,6 +180,18 @@ public final class WebKitPages {
 		for page in pages.values where page.profileID == profile && !page.isPrivate {
 			page.setHiddenElements(sites)
 			Task { @MainActor in await page.applyHiddenElements(sites) }
+		}
+	}
+
+	/// A profile's Boosts changed: its transparent pages apply the new set from their next
+	/// document, and in the one they show now (DEV-1555).
+	private func boostsChanged(_ profile: Profile.ID) {
+		guard let boosts else { return }
+
+		let set = boosts.boosts(for: profile)
+		for page in pages.values where page.profileID == profile && !page.isPrivate && page.isTransparent {
+			page.setBoosts(set)
+			Task { @MainActor in await page.applyBoosts(set) }
 		}
 	}
 

@@ -97,8 +97,9 @@ public struct SiteMenuPanel: View {
 				devicesSection(devices)
 			}
 
-			if menu.shows(.hiddenElements), let hiddenElements = menu.hiddenElements, !hiddenElements.isEmpty {
-				hiddenElementsSection(hiddenElements)
+			if menu.shows(.hiddenElements), let hiddenElements = menu.hiddenElements,
+				!hiddenElements.isEmpty || !(menu.boosts ?? []).isEmpty {
+				hiddenElementsSection(hiddenElements, boosts: menu.boosts ?? [])
 			}
 
 			// Unread badges is a row of Site Settings; alone only where the menu lists no permissions.
@@ -527,11 +528,14 @@ public struct SiteMenuPanel: View {
 		}
 	}
 
-	/// The elements hidden on the site, each with Show (DEV-1019). Hide Element… is a key since
-	/// DEV-1333.
-	private func hiddenElementsSection(_ elements: [SiteMenu.HiddenElement]) -> some View {
+	/// The elements hidden on the site, each with Show (DEV-1019), then those whose backgrounds
+	/// its Boost adjusts, each with Reset (DEV-1555). Hide Element… is a key since DEV-1333.
+	private func hiddenElementsSection(
+		_ elements: [SiteMenu.HiddenElement],
+		boosts: [SiteMenu.Boost]
+	) -> some View {
 		VStack(alignment: .leading, spacing: 4) {
-			if !elements.isEmpty {
+			if !elements.isEmpty || !boosts.isEmpty {
 				sectionTitle(String.localized(.appUI.siteMenu.hiddenElements))
 					.padding(.bottom, 4)
 			}
@@ -558,6 +562,33 @@ public struct SiteMenuPanel: View {
 								.controlSize(.small)
 								.disabled(menu.isApplying)
 								.accessibilityLabel(String.localized(.appUI.siteMenu.showHiddenElementNamed(element.selector)))
+						}
+						.frame(minHeight: 24)
+					}
+					ForEach(boosts) { boost in
+						HStack(spacing: 6) {
+							HStack(spacing: 6) {
+								Image(systemName: "circle.lefthalf.filled")
+									.font(.system(size: 12))
+									.foregroundStyle(.secondary)
+									.frame(width: 18)
+									.accessibilityHidden(true)
+								Text(boost.selector)
+									.font(.system(size: 12, design: .monospaced))
+									.lineLimit(1)
+									.truncationMode(.middle)
+								Text(boost.detail)
+									.font(.system(size: 11))
+									.foregroundStyle(.secondary)
+									.lineLimit(1)
+									.layoutPriority(1)
+							}
+							.frame(maxWidth: .infinity, alignment: .leading)
+							.help(boost.id)
+							Button(String.localized(.appUI.hideElement.toast.resetBackground)) { send(.resetBoost(boost.id)) }
+								.controlSize(.small)
+								.disabled(menu.isApplying)
+								.accessibilityLabel(String.localized(.appUI.hideElement.toast.resetBackgroundNamed(boost.selector)))
 						}
 						.frame(minHeight: 24)
 					}

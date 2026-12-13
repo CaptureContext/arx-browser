@@ -21,6 +21,7 @@ import ChromiumBrowserEngine
 import ChromiumEngine
 import DownloadsFeature
 import FairPlayBridge
+import BoostsStore
 import HiddenElementsStore
 import MainFeature
 import MigrationAssistant
@@ -426,6 +427,16 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 		hiddenElements.retain(Set(organization.profiles.map(\.id)))
 		engine.keepHiddenElements(hiddenElements)
 		webKitPages.hiddenElements = hiddenElements
+
+		// Boosts, each profile's own per-site style overrides (DEV-1555), kept as hidden elements are.
+		let boosts = BoostsStore(
+			directory: headless == nil || headless?.configuration.profile != nil
+			? profileDirectory.appendingPathComponent("Boosts", isDirectory: true)
+			: nil
+		)
+		boosts.retain(Set(organization.profiles.map(\.id)))
+		engine.keepBoosts(boosts)
+		webKitPages.boosts = boosts
 		let webKitContentBlocking = WebKitContentBlockingSites(client: engine.client)
 		self.webKitContentBlocking = webKitContentBlocking
 

@@ -254,7 +254,7 @@ AppLinkPromptTests cover Arx's prompt for app links (DEV-857) with an injected `
 
 `SiteMenuFeatureTests` also cover Hide Element (DEV-1019): the site menu lists the lines hiding elements on the page's site and its parent domains, Show takes only a listed one out with no reload, a refused Show keeps the row, Hide Element… sends the command, and the section needs the engine and an ordinary window but not content blocking, on the site or at all.
 
-`HideElementFeatureTests` also cover the command with no uBlock Origin fallback (DEV-1019): a page the mode can't run on, and an engine without Hide Element, open nothing. `MenuCommandInvariantTests` check Hide Element is enabled on a WebKit page too.
+`HideElementFeatureTests` also cover Background (DEV-1555): without transparent pages clicks only hide, while with them Background makes a click pick the element without hiding it, the slider saves its factor to the site's Boost, Reset and the list's button take an override away, and a pick an override already covers adjusts that override. They also cover the command with no uBlock Origin fallback (DEV-1019): a page the mode can't run on, and an engine without Hide Element, open nothing. `MenuCommandInvariantTests` check Hide Element is enabled on a WebKit page too.
 
 Newest-wins races (DEV-606): `ClearBrowsingDataFeatureTests` changes the range back to back a thousand times on a real store and expects the newest range counted every time (about one pair in a hundred registers its effect out of order), and `TabUnloadingTests` shows a tab right after a sweep is reduced, before its task registers, and expects the tab to stay loaded. `SpaceReturnTests` keeps returning to a space at one selectSpace, resume and show.
 

@@ -8,6 +8,11 @@ import SwiftUI
 ///
 /// The list grows upward from the bar, so the bar stays where the pointer left it. Its rows
 /// touch, and its highlight is concentric with the toast's corners (DESIGN.md).
+///
+/// With transparent pages on (DEV-1555), a Hide and Background switch above the bar chooses what
+/// a click does: Background picks the element instead, and a slider sets how much of its
+/// background it keeps on the site, saved to the site's Boost. The list then also shows the
+/// site's adjusted elements, each with a button that resets it.
 public struct HideElementToast: View {
 	/// An element hidden on the site.
 	public struct Entry: Equatable, Identifiable, Sendable {
@@ -36,6 +41,69 @@ public struct HideElementToast: View {
 		}
 	}
 
+	/// Adjusting backgrounds (DEV-1555): what the toast shows and does for it.
+	public struct Background {
+		/// The element picked to adjust: its name, its kind and selector, a symbol, and its factor,
+		/// nil while Arx's own rules decide.
+		public struct Picked: Equatable, Sendable {
+			public var title: String
+			public var detail: String
+			public var symbol: String
+			public var factor: Double?
+
+			public init(
+				title: String,
+				detail: String,
+				symbol: String,
+				factor: Double?
+			) {
+				self.title = title
+				self.detail = detail
+				self.symbol = symbol
+				self.factor = factor
+			}
+		}
+
+		/// Whether a click picks an element to adjust instead of hiding it.
+		public var isAdjusting: Bool
+		public var picked: Picked?
+
+		/// Where the slider starts for an element with no factor of its own.
+		public var defaultFactor: Double
+
+		/// The site's adjusted elements, each `detail` saying its factor.
+		public var entries: [Entry]
+		public var setAdjusting: (Bool) -> Void
+		public var setFactor: (Double) -> Void
+		public var reset: () -> Void
+		public var remove: (Entry.ID) -> Void
+
+		public init(
+			isAdjusting: Bool,
+			picked: Picked?,
+			defaultFactor: Double,
+			entries: [Entry],
+			setAdjusting: @escaping (Bool) -> Void,
+			setFactor: @escaping (Double) -> Void,
+			reset: @escaping () -> Void,
+			remove: @escaping (Entry.ID) -> Void
+		) {
+			self.isAdjusting = isAdjusting
+			self.picked = picked
+			self.defaultFactor = defaultFactor
+			self.entries = entries
+			self.setAdjusting = setAdjusting
+			self.setFactor = setFactor
+			self.reset = reset
+			self.remove = remove
+		}
+
+		/// A factor as the toast writes it, such as "Background 60%".
+		public static func value(_ factor: Double) -> String {
+			String.localized(.appUI.hideElement.toast.backgroundValue(factor.formatted(.percent.precision(.fractionLength(0)))))
+		}
+	}
+
 	/// The names of the toast's smoke markers (`smokeMarker`): the toast, and each of its
 	/// buttons, which all start with `control`.
 	public enum Marker {
@@ -44,9 +112,15 @@ public struct HideElementToast: View {
 		public static let hiddenElements: String = control + "hiddenElements"
 		public static let undo: String = control + "undo"
 		public static let done: String = control + "done"
+		public static let mode: String = control + "mode"
+		public static let slider: String = control + "slider"
+		public static let reset: String = control + "reset"
 
 		/// The eye that shows the element `id` again.
 		public static func show(_ id: Entry.ID) -> String { control + "show." + id }
+
+		/// The button that resets the adjusted element `id`.
+		public static func resetEntry(_ id: Entry.ID) -> String { control + "reset." + id }
 	}
 
 	/// A line under what a click does, in place of the hint.
@@ -66,6 +140,7 @@ public struct HideElementToast: View {
 	private let done: () -> Void
 	private let toggle: () -> Void
 	private let show: (Entry.ID) -> Void
+	private let background: Background?
 
 	@State
 	private var hovered: Entry.ID?
@@ -81,7 +156,8 @@ public struct HideElementToast: View {
 		undo: @escaping () -> Void,
 		done: @escaping () -> Void,
 		toggle: @escaping () -> Void,
-		show: @escaping (Entry.ID) -> Void
+		show: @escaping (Entry.ID) -> Void,
+		background: Background? = nil
 	) {
 		self.site = site
 		self.entries = entries
@@ -94,14 +170,24 @@ public struct HideElementToast: View {
 		self.done = done
 		self.toggle = toggle
 		self.show = show
+		self.background = background
 	}
 
 	public var body: some View {
 		VStack(spacing: 0) {
 			if isExpanded {
 				list
+				if let background, !background.entries.isEmpty {
+					adjustedList(background)
+				}
 				Divider()
 					.padding(.horizontal, Metrics.inset)
+			}
+			if let background {
+				if background.isAdjusting, let picked = background.picked {
+					adjustmentRow(picked, background: background)
+				}
+				modeRow(background)
 			}
 			bar
 		}
@@ -120,7 +206,9 @@ public struct HideElementToast: View {
 			FigmaSymbol(.scope, pointSize: 15)
 				.foregroundStyle(Self.red)
 			VStack(alignment: .leading, spacing: 1) {
-				Text(localized: .appUI.hideElement.toast.title)
+				Text(localized: background?.isAdjusting == true
+					? .appUI.hideElement.toast.backgroundTitle
+					: .appUI.hideElement.toast.title)
 					.font(.system(size: 13, weight: .semibold))
 					.foregroundStyle(BrowserTheme.text)
 				Text(hint)
@@ -161,6 +249,7 @@ public struct HideElementToast: View {
 
 	private var hint: String {
 		if note == .refused { return String.localized(.appUI.hideElement.toast.refused) }
+		if background?.isAdjusting == true, !isExpanded { return String.localized(.appUI.hideElement.toast.backgroundHint) }
 		return isExpanded
 		? String.localized(.appUI.hideElement.toast.closeListHint)
 		: String.localized(.appUI.hideElement.toast.listHint)
@@ -178,6 +267,106 @@ public struct HideElementToast: View {
 				.accessibilityHidden(true)
 		}
 		.font(.system(size: 12, weight: .medium))
+	}
+
+	// MARK: - Backgrounds (DEV-1555)
+
+	/// Hide or Background: what a click on the page does.
+	private func modeRow(_ background: Background) -> some View {
+		Picker(selection: Binding(get: { background.isAdjusting }, set: { background.setAdjusting($0) })) {
+			Text(localized: .appUI.hideElement.toast.mode.hide).tag(false)
+			Text(localized: .appUI.hideElement.toast.mode.background).tag(true)
+		} label: {
+			Text(localized: .appUI.hideElement.command)
+		}
+		.pickerStyle(.segmented)
+		.labelsHidden()
+		.controlSize(.small)
+		.padding(.horizontal, Metrics.leadingPadding)
+		.padding(.top, 10)
+		.smokeMarker(Marker.mode)
+	}
+
+	/// The picked element and the slider that sets how much of its background it keeps.
+	private func adjustmentRow(
+		_ picked: Background.Picked,
+		background: Background
+	) -> some View {
+		let factor = picked.factor ?? background.defaultFactor
+		return VStack(alignment: .leading, spacing: 6) {
+			HStack(spacing: 8) {
+				Image(systemName: picked.symbol)
+					.font(.system(size: 12))
+					.foregroundStyle(BrowserTheme.secondary)
+					.frame(width: 18)
+					.accessibilityHidden(true)
+				VStack(alignment: .leading, spacing: 1) {
+					Text(verbatim: picked.title)
+						.font(.system(size: 12, weight: .medium))
+						.foregroundStyle(BrowserTheme.text)
+						.lineLimit(1)
+					Text(verbatim: picked.detail)
+						.font(.system(size: 10.5))
+						.foregroundStyle(BrowserTheme.secondary)
+						.lineLimit(1)
+						.truncationMode(.middle)
+				}
+				.frame(maxWidth: .infinity, alignment: .leading)
+				Button(String.localized(.appUI.hideElement.toast.resetBackground), action: background.reset)
+					.buttonStyle(.arxRaised(size: .small))
+					.disabled(picked.factor == nil)
+					.smokeMarker(Marker.reset)
+			}
+			HStack(spacing: 8) {
+				Slider(
+					value: Binding(get: { factor }, set: { background.setFactor($0) }),
+					in: 0 ... 1,
+					step: 0.05
+				)
+				.controlSize(.small)
+				.accessibilityLabel(Text(localized: .appUI.hideElement.toast.backgroundSlider))
+				.accessibilityValue(Text(verbatim: factor.formatted(.percent.precision(.fractionLength(0)))))
+				.smokeMarker(Marker.slider)
+				Text(verbatim: factor.formatted(.percent.precision(.fractionLength(0))))
+					.font(.system(size: 11).monospacedDigit())
+					.foregroundStyle(picked.factor == nil ? BrowserTheme.secondary : BrowserTheme.text)
+					.frame(width: 38, alignment: .trailing)
+					.accessibilityHidden(true)
+			}
+		}
+		.padding(.horizontal, Metrics.leadingPadding)
+		.padding(.top, 10)
+	}
+
+	/// The site's adjusted elements, each with a button that resets it.
+	private func adjustedList(_ background: Background) -> some View {
+		VStack(alignment: .leading, spacing: 0) {
+			Text(localized: .appUI.hideElement.toast.adjustedTitle(site))
+				.font(.system(size: 11, weight: .semibold))
+				.foregroundStyle(BrowserTheme.secondary)
+				.lineLimit(1)
+				.padding(.horizontal, Metrics.leadingPadding)
+				.padding(.top, 6)
+				.padding(.bottom, 4)
+				.accessibilityAddTraits(.isHeader)
+			ScrollView {
+				VStack(spacing: 0) {
+					ForEach(background.entries) { entry in
+						row(entry, action: .init(
+							symbol: "arrow.counterclockwise",
+							help: String.localized(.appUI.hideElement.toast.resetBackgroundNamed(entry.title)),
+							marker: Marker.resetEntry(entry.id),
+							perform: { background.remove(entry.id) }
+						))
+					}
+				}
+				.padding(.horizontal, Metrics.inset)
+				.padding(.bottom, Metrics.inset / 2)
+			}
+			.scrollBounceBehavior(.basedOnSize)
+			.frame(maxHeight: Metrics.rowHeight * 3)
+			.fixedSize(horizontal: false, vertical: true)
+		}
 	}
 
 	// MARK: - List
@@ -239,7 +428,27 @@ public struct HideElementToast: View {
 		}
 	}
 
+	/// A row's trailing button.
+	private struct RowAction {
+		var symbol: String
+		var help: String
+		var marker: String
+		var perform: () -> Void
+	}
+
 	private func row(_ entry: Entry) -> some View {
+		row(entry, action: .init(
+			symbol: "eye",
+			help: String.localized(.appUI.siteMenu.showHiddenElementNamed(entry.title)),
+			marker: Marker.show(entry.id),
+			perform: { show(entry.id) }
+		))
+	}
+
+	private func row(
+		_ entry: Entry,
+		action: RowAction
+	) -> some View {
 		let isHighlighted = entry.id == selection || entry.id == hovered
 		return HStack(spacing: 8) {
 			Image(systemName: entry.symbol)
@@ -259,16 +468,14 @@ public struct HideElementToast: View {
 					.truncationMode(.middle)
 			}
 			.frame(maxWidth: .infinity, alignment: .leading)
-			Button {
-				show(entry.id)
-			} label: {
-				Image(systemName: "eye")
+			Button(action: action.perform) {
+				Image(systemName: action.symbol)
 					.font(.system(size: 11, weight: .medium))
 			}
 			.buttonStyle(.arxRaised(.square, size: .small))
-			.help(String.localized(.appUI.hideElement.toast.showAgain))
-			.accessibilityLabel(Text(localized: .appUI.siteMenu.showHiddenElementNamed(entry.title)))
-			.smokeMarker(Marker.show(entry.id))
+			.help(action.symbol == "eye" ? String.localized(.appUI.hideElement.toast.showAgain) : action.help)
+			.accessibilityLabel(Text(verbatim: action.help))
+			.smokeMarker(action.marker)
 		}
 		.padding(.horizontal, Metrics.rowPadding)
 		.frame(height: Metrics.rowHeight - Metrics.rowGap)

@@ -10,6 +10,7 @@ import BrowserPageInteractionClient
 import BrowserPageWaitClient
 import BrowserSurfaceClient
 import BrowserSiteIconClient
+import BoostsStore
 import ChromiumEngine
 import HiddenElementsStore
 
@@ -168,6 +169,11 @@ public final class ChromiumBrowserEngine {
 	/// DEV-1019: each profile's hidden elements, which every page of the profile hides.
 	internal var hiddenElementsStore: HiddenElementsStore?
 	internal var hiddenElementsObservation: HiddenElementsStore.Observation?
+
+	/// DEV-1555: each profile's Boosts, which every page of the profile applies while transparent
+	/// pages are on.
+	internal var boostsStore: BoostsStore?
+	internal var boostsObservation: BoostsStore.Observation?
 
 	/// DEV-1019: profiles whose lines from uBlock's My filters are being brought over.
 	internal var convertingMyFilters: Set<Profile.ID> = []
@@ -676,6 +682,7 @@ public final class ChromiumBrowserEngine {
 		}
 		navigationStore?.flush()
 		hiddenElementsStore?.flush()
+		boostsStore?.flush()
 	}
 
 	// MARK: - Unread badges (DEV-907)

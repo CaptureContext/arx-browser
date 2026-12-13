@@ -150,6 +150,10 @@ public struct SiteMenuFeature {
 		/// nil while they're read or when Hide Element isn't available for the page.
 		public var hiddenElements: [String]?
 
+		/// The element overrides of the site's Boost, read when the menu opens (DEV-1555); nil
+		/// while they're read or where Boosts don't apply.
+		public var boosts: [BrowserBoostElement]?
+
 		/// The page's language, read when the menu opens, when it isn't the person's (DEV-904).
 		public var pageLanguage: String?
 
@@ -196,6 +200,7 @@ public struct SiteMenuFeature {
 			self.hideElementEnabled = false
 			self.translatesWebKitPages = false
 			self.hiddenElements = nil
+			self.boosts = nil
 			self.pageLanguage = nil
 			self.translatedTabs = [:]
 			self._translation = Shared(.translation)
@@ -314,6 +319,11 @@ public struct SiteMenuFeature {
 				hiddenElements: ordinary && hideElementEnabled ? hiddenElements.map { filters in
 					filters.map { .init(id: $0, selector: BrowserHiddenElements.selector(of: $0)) }
 				} : nil,
+				boosts: ordinary && hideElementEnabled ? boosts?.compactMap { boost in
+					boost.transparentFactor.map { factor in
+						.init(id: boost.id, selector: boost.selector, detail: HideElementToast.Background.value(factor))
+					}
+				} : nil,
 				translation: translationRow,
 				zoom: zoom,
 				isLoading: isLoadingExtensions || isLoadingSettings,
@@ -364,6 +374,9 @@ public struct SiteMenuFeature {
 			/// The filters that hide elements on the tab's site, or nil when they can't be read
 			/// (DEV-1019).
 			case hiddenElementsLoaded(BrowserCore.Tab.ID, [String]?)
+
+			/// The element overrides of the tab's site's Boost (DEV-1555).
+			case boostsLoaded(BrowserCore.Tab.ID, [BrowserBoostElement]?)
 		}
 
 		@CasePathable
@@ -430,6 +443,7 @@ public struct SiteMenuFeature {
 			state.extensionChangeFailed = false
 			state.devices = context.isPrivate ? [] : loadDevices(context)
 			state.hiddenElements = nil
+			state.boosts = nil
 			state.pageLanguage = nil
 			guard !context.isPrivate else {
 				// DEV-956: the opener's extensions allowed in private windows; nothing else.
@@ -494,6 +508,13 @@ public struct SiteMenuFeature {
 			let (tabID, filters) = value
 			guard state.context?.tabID == tabID else { return .none }
 			state.hiddenElements = filters
+			return .none
+		}
+
+		Pullback(\.event.boostsLoaded) { state, value in
+			let (tabID, boosts) = value
+			guard state.context?.tabID == tabID else { return .none }
+			state.boosts = boosts
 			return .none
 		}
 
@@ -779,6 +800,21 @@ public struct SiteMenuFeature {
 			let shown = MainActor.assumeIsolated { [engine] in engine.showHiddenElement(tabID, filter) }
 			guard shown else { return .none }
 			state.hiddenElements?.removeAll { $0 == filter }
+			return .none
+
+		case let .resetBoost(id):
+			guard
+				let context = state.context,
+				let tabID = context.tabID,
+				let boost = state.boosts?.first(where: { $0.id == id })
+			else { return .none }
+
+			// The override leaves the site's Boost, and every open page of the profile follows.
+			let removed = MainActor.assumeIsolated { [engine] in
+				engine.setBoostTransparency(tabID, boost.site, boost.selector, nil)
+			}
+			guard removed else { return .none }
+			state.boosts?.removeAll { $0.id == id }
 			return .none
 
 		case let .forgetDevice(id):
@@ -1273,6 +1309,10 @@ extension SiteMenuFeature {
 		return .run { [engine] send in
 			let hidden = await engine.hiddenElements(tabID)
 			await send(.event(.hiddenElementsLoaded(tabID, hidden?.filters(for: site))))
+
+			// Boosts (DEV-1555), listed with them while transparent pages are on.
+			let boosts = await MainActor.run { engine.boostsAreAvailable(tabID) ? engine.boostElements(tabID) : nil }
+			await send(.event(.boostsLoaded(tabID, boosts)))
 		}
 		.cancellable(id: Cancellation.hiddenElements, cancelInFlight: true)
 	}

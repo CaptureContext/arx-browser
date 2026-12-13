@@ -13,6 +13,7 @@ extension BrowserElementHidingEvent {
 		case .opened: .opened
 		case let .hidden(filter, description): .hidden(filter: filter, element: element(description))
 		case let .refused(filter): .refused(filter: filter)
+		case let .selected(filter, description): .selected(filter: filter, element: element(description))
 		case let .target(box): .target(box)
 		case let .described(found): .described(found.mapValues { $0.map(element) })
 		case let .shown(filter, isVisible): .shown(filter: filter, isVisible: isVisible)
@@ -36,6 +37,11 @@ extension BrowserElementHidingCommand {
 		case let .unhide(filter): .unhide(filter)
 		case let .describe(filters): .describe(filters)
 		case let .listOpen(isOpen): .listOpen(isOpen)
+		case let .pickAction(action):
+			switch action {
+			case .hide: .pickAction(.hide)
+			case .adjustBackground: .pickAction(.select)
+			}
 		case .close: .close
 		}
 	}

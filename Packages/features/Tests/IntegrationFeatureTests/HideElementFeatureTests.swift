@@ -27,6 +27,10 @@ internal struct HideElementFeatureTests {
 		let reloads = LockIsolated<Int>(0)
 		let accents = LockIsolated<[ChromePalette.RGB]>([])
 
+		/// DEV-1555: whether the page takes Boost factors, and the profile's overrides.
+		let boostsAreAvailable = LockIsolated<Bool>(false)
+		let boosts = LockIsolated<[BrowserBoostElement]>([])
+
 		/// The page's document; browsing on changes it.
 		let document = LockIsolated<UInt64>(8)
 		let events = AsyncStream<BrowserElementHidingEvent>.makeStream()
@@ -54,6 +58,23 @@ internal struct HideElementFeatureTests {
 			}
 			client.command = { [reloads] _, command in
 				if command == .reload { reloads.withValue { $0 += 1 } }
+			}
+			client.boostsAreAvailable = { [boostsAreAvailable] _ in boostsAreAvailable.value }
+			client.boostElements = { [boosts] _ in boosts.value }
+			client.setBoostTransparency = { [boosts] _, site, selector, factor in
+				boosts.withValue { boosts in
+					let id = "\(site)##\(selector)"
+					if let factor {
+						if let index = boosts.firstIndex(where: { $0.id == id }) {
+							boosts[index].transparentFactor = factor
+						} else {
+							boosts.append(.init(site: site, selector: selector, transparentFactor: factor))
+						}
+					} else {
+						boosts.removeAll { $0.id == id }
+					}
+				}
+				return true
 			}
 			return client
 		}
@@ -276,6 +297,94 @@ internal struct HideElementFeatureTests {
 	}
 
 	// MARK: - From the command
+
+	// MARK: - Backgrounds (DEV-1555)
+
+	/// Without transparent pages there's no Background switch, and asking for it does nothing.
+	@Test
+	internal func withoutTransparentPagesClicksOnlyHide() async {
+		let engine = Engine()
+		let store = store(engine)
+
+		await store.send(.event(.engine(.opened)))
+		#expect(!store.state.canAdjustBackgrounds)
+		await store.send(.ui(.setPickAction(.adjustBackground)))
+		#expect(store.state.pickAction == .hide)
+		#expect(engine.commands.value.isEmpty)
+	}
+
+	/// Background makes a click pick the element; the slider saves its factor to the site's Boost,
+	/// Reset takes it away, and Hide puts clicks back to hiding.
+	@Test
+	internal func backgroundPicksAnElementAndTheSliderSavesItsFactor() async {
+		let engine = Engine()
+		engine.boostsAreAvailable.setValue(true)
+		let store = store(engine)
+
+		await store.send(.event(.engine(.opened)))
+		await store.receive(\.event.boostsLoaded)
+		#expect(store.state.canAdjustBackgrounds)
+
+		await store.send(.ui(.setPickAction(.adjustBackground))) {
+			$0.pickAction = .adjustBackground
+		}
+		#expect(engine.commands.value == [.pickAction(.adjustBackground)])
+
+		let element = BrowserHiddenElementDescription(label: "Sidebar", kind: .sidebar)
+		await store.send(.event(.engine(.selected(filter: "capturecontext.dev##aside.sidebar", element: element)))) {
+			$0.adjustment = .init(site: Self.site, selector: "aside.sidebar", element: element)
+		}
+		// Nothing was hidden or saved as a hidden element.
+		#expect(store.state.entries.ids.elements == [Self.earlier])
+
+		await store.send(.ui(.setFactor(0.6))) {
+			$0.adjustment?.factor = 0.6
+			$0.boosts = [.init(site: Self.site, selector: "aside.sidebar", transparentFactor: 0.6)]
+		}
+		#expect(engine.boosts.value == [.init(site: Self.site, selector: "aside.sidebar", transparentFactor: 0.6)])
+
+		await store.send(.ui(.setFactor(4))) {
+			$0.adjustment?.factor = 1
+			$0.boosts = [.init(site: Self.site, selector: "aside.sidebar", transparentFactor: 1)]
+		}
+
+		await store.send(.ui(.resetFactor)) {
+			$0.adjustment?.factor = nil
+			$0.boosts = []
+		}
+		#expect(engine.boosts.value.isEmpty)
+
+		await store.send(.ui(.setPickAction(.hide))) {
+			$0.pickAction = .hide
+			$0.adjustment = nil
+		}
+		#expect(engine.commands.value == [.pickAction(.adjustBackground), .pickAction(.hide)])
+	}
+
+	/// A pick an override for a parent domain already covers adjusts that override; the list's
+	/// reset button takes one away.
+	@Test
+	internal func aSavedOverrideIsAdjustedAndTheListResetsOne() async {
+		let engine = Engine()
+		engine.boostsAreAvailable.setValue(true)
+		engine.boosts.setValue([.init(site: "dev", selector: "header", transparentFactor: 0.3)])
+		let store = store(engine)
+
+		await store.send(.event(.engine(.opened)))
+		await store.receive(\.event.boostsLoaded) {
+			$0.boosts = [.init(site: "dev", selector: "header", transparentFactor: 0.3)]
+		}
+		await store.send(.ui(.setPickAction(.adjustBackground)))
+		await store.send(.event(.engine(.selected(filter: "capturecontext.dev##header", element: .init(label: "", kind: .banner))))) {
+			$0.adjustment = .init(site: "dev", selector: "header", element: .init(label: "", kind: .banner), factor: 0.3)
+		}
+
+		await store.send(.ui(.removeBoost("dev##header"))) {
+			$0.boosts = []
+			$0.adjustment?.factor = nil
+		}
+		#expect(engine.boosts.value.isEmpty)
+	}
 
 	private func appState() -> AppFeature.State {
 		let organization = IntegrationFeatureTests().fixture()

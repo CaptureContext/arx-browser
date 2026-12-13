@@ -98,6 +98,16 @@ let package = Package(
 		// MARK: - B
 
 		.target(
+			name: "BoostsStore",
+			product: .library(),
+			dependencies: .group(
+				.core("BrowserCore"),
+				.engine("ElementPicker"),
+			),
+			exclude: ["README.md"]
+		),
+
+		.target(
 			name: "BrowserAutomationClient",
 			product: .library(),
 			dependencies: .group(
@@ -283,6 +293,7 @@ let package = Package(
 				.services("BrowserDownloadsClient"),
 				.services("BrowserEngineClient"),
 				.services("BrowserSurfaceClient"),
+				.services("BoostsStore"),
 				.services("HiddenElementsStore"),
 				.services("PageRecorder"),
 				.core("BrowserCore"),
@@ -496,6 +507,7 @@ let package = Package(
 				.services("BrowserPageInteractionClient"),
 				.services("BrowserPageWaitClient"),
 				.services("BrowserSurfaceClient"),
+				.services("BoostsStore"),
 				.services("HiddenElementsStore"),
 				.core("BrowserCore"),
 				.engine("ElementPicker"),
@@ -611,6 +623,15 @@ let package = Package(
 		),
 
 		// MARK: - B
+
+		.testTarget(
+			name: "BoostsStoreTests",
+			dependencies: .group(
+				.services("BoostsStore"),
+				.testSupport,
+			),
+			exclude: ["README.md"]
+		),
 
 		.testTarget(
 			name: "BrowserAutomationTests",

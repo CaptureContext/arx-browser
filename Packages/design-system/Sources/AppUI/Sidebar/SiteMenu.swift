@@ -197,6 +197,26 @@ public struct SiteMenu: Equatable, Sendable {
 		}
 	}
 
+	/// An element whose background a Boost adjusts on the site (DEV-1555).
+	public struct Boost: Equatable, Identifiable, Sendable {
+		/// The site and selector, `site##selector`, which Reset takes out of the Boost.
+		public var id: String
+		public var selector: String
+
+		/// What it sets, such as "Background 60%".
+		public var detail: String
+
+		public init(
+			id: String,
+			selector: String,
+			detail: String
+		) {
+			self.id = id
+			self.selector = selector
+			self.detail = detail
+		}
+	}
+
 	/// A device the site may use (DEV-905).
 	public struct Device: Equatable, Identifiable, Sendable {
 		public var id: String
@@ -269,6 +289,10 @@ public struct SiteMenu: Equatable, Sendable {
 	/// isn't http(s).
 	public var hiddenElements: [HiddenElement]?
 
+	/// The elements whose backgrounds the site's Boost adjusts, each with Reset, under the hidden
+	/// elements (DEV-1555). Nil or empty lists none.
+	public var boosts: [Boost]?
+
 	/// Hide Element… under them: not on a site with blocking off, where a picked filter
 	/// wouldn't apply (DEV-1019).
 	public var canHideElement: Bool
@@ -310,6 +334,7 @@ public struct SiteMenu: Equatable, Sendable {
 		unreadBadges: UnreadBadges? = nil,
 		devices: [Device]? = nil,
 		hiddenElements: [HiddenElement]? = nil,
+		boosts: [Boost]? = nil,
 		canHideElement: Bool = true,
 		translation: Translation? = nil,
 		zoom: Double? = nil,
@@ -339,6 +364,7 @@ public struct SiteMenu: Equatable, Sendable {
 		self.unreadBadges = unreadBadges
 		self.devices = devices
 		self.hiddenElements = hiddenElements
+		self.boosts = boosts
 		self.canHideElement = canHideElement
 		self.translation = translation
 		self.zoom = zoom
@@ -478,7 +504,7 @@ extension SiteMenu {
 			case .resetZoom: self = .zoom
 			case .translate, .setNeverTranslate, .setAlwaysTranslate: self = .translation
 			case .forgetDevice: self = .devices
-			case .showHiddenElement: self = .hiddenElements
+			case .showHiddenElement, .resetBoost: self = .hiddenElements
 			case .hideElement: self = .hideElement
 			case .setWebKit: self = .webKit
 			case .setDarkPage: self = .darkPage
@@ -736,6 +762,9 @@ public enum SiteMenuAction: Equatable, Sendable {
 
 	/// Shows a hidden element again: its filter line (DEV-1019).
 	case showHiddenElement(String)
+
+	/// Takes an element's background adjustment out of the site's Boost (DEV-1555).
+	case resetBoost(String)
 
 	/// Translates the page, or shows the original (DEV-904).
 	case translate(Bool)
