@@ -98,6 +98,15 @@ properties, from the app's Boost sheet (`BoostStyles`):
   `none` to have none. In-flow boxes show only the root behind them, which the window's own
   material already blurs, so they get none.
 
+Round 4 (Max, 14 Dec 2026): Railway's service panel and canvas toolbar stayed sharp with the blur
+on. Their positioned boxes paint nothing, and an in-flow child inside paints the background: the
+rounded boxes of the toolbar, the panel's body. So the first box that paints inside a box over
+other content gets the blur too: up to {PAINTER_DEPTH} ancestors that paint nothing, the nearest
+of them sitting over, and not one that covers the whole page both ways (an app's full-window
+wrapper), so the cards of a page under such a wrapper stay unblurred. A relatively positioned box
+with a z-index of its own sits over too: a layout can raise a panel over a canvas without taking it
+out of the flow.
+
 Custom properties, not prefixed ones: Blink reads them in the style adjustment and WebKit's
 script reads them with `getComputedStyle`, with no parser work, so one Boost stylesheet works on
 both engines; the media feature is how a site detects support, since `@supports` accepts any
@@ -130,6 +139,8 @@ HEADER_FACTOR = 0.40
 OTHER_FACTOR = 0.25
 # The z-index from which a positioned box floats over the page as an overlay.
 OVERLAY_Z_INDEX = 10
+# How many ancestors that paint nothing a blurred box may sit under, below the box over the page.
+PAINTER_DEPTH = 3
 
 CONTROL_TAGS = ("button", "input", "select", "textarea", "option", "optgroup", "progress", "meter")
 EMBED_TAGS = ("iframe", "frame", "embed", "object", "fencedframe")
@@ -553,11 +564,67 @@ inline bool ArxHasBackdropFilterAbove(const Element& element,
   return false;
 }}
 
-// The blur behind an element (DEV-1505 round 3), in CSS pixels, or 0: while
-// {BLUR_PROPERTY} asks for one, an element whose background color Arx made
-// fainter and that sits over other content (sticky, fixed or absolutely
-// positioned, or a header), with no backdrop filter of its own or above it.
-// `background` is its background color after the factor.
+// Whether a box sits over other content by its own position: sticky, fixed or
+// absolute, or relatively positioned with a z-index of its own.
+template <typename Style>
+bool ArxSitsOver(const Style& style) {{
+  switch (style.GetPosition()) {{
+    case EPosition::kSticky:
+    case EPosition::kFixed:
+    case EPosition::kAbsolute:
+      return true;
+    case EPosition::kRelative:
+      return !style.HasAutoZIndex();
+    default:
+      return false;
+  }}
+}}
+
+// Whether a positioned box covers the whole page both ways, as an app's
+// full-window wrapper does.
+inline bool ArxCoversPage(const ComputedStyle& style) {{
+  if (style.GetPosition() != EPosition::kFixed &&
+      style.GetPosition() != EPosition::kAbsolute) {{
+    return false;
+  }}
+  const bool across = (!style.Left().IsAuto() && !style.Right().IsAuto()) ||
+                      ArxSpansWhole(style.Width());
+  const bool down = (!style.Top().IsAuto() && !style.Bottom().IsAuto()) ||
+                    ArxSpansWhole(style.Height());
+  return across && down;
+}}
+
+// Whether the element, or the element of a pseudo-element, paints the first
+// background inside a box over other content (round 4): up to {PAINTER_DEPTH}
+// ancestors that paint nothing, the nearest of them a header or sitting over
+// without covering the whole page.
+inline bool ArxPaintsInsideOver(const Element& element,
+                                bool is_pseudo_element) {{
+  const Document& document = element.GetDocument();
+  const Element* current =
+      is_pseudo_element ? &element : FlatTreeTraversal::ParentElement(element);
+  for (int depth = 0; current && current != document.body() &&
+                      current != document.documentElement() &&
+                      depth < {PAINTER_DEPTH};
+       ++depth, current = FlatTreeTraversal::ParentElement(*current)) {{
+    const ComputedStyle* style = current->GetComputedStyle();
+    if (!style || style->HasBackground()) {{
+      return false;
+    }}
+    if (ArxIsHeader(*current) ||
+        (ArxSitsOver(*style) && !ArxCoversPage(*style))) {{
+      return true;
+    }}
+  }}
+  return false;
+}}
+
+// The blur behind an element (DEV-1505 rounds 3 and 4), in CSS pixels, or 0:
+// while {BLUR_PROPERTY} asks for one, an element whose background color Arx
+// made fainter and that sits over other content (ArxSitsOver, a header, or
+// the first box that paints inside one: ArxPaintsInsideOver), with no
+// backdrop filter of its own or above it. `background` is its background
+// color after the factor.
 inline float ArxTranslucentBackgroundBlurFor(
     const ComputedStyleBuilder& builder,
     const Element& element,
@@ -577,18 +644,15 @@ inline float ArxTranslucentBackgroundBlurFor(
                              &element == document.body())) {{
     return 0;
   }}
-  const EPosition position = builder.GetPosition();
-  const bool over = position == EPosition::kSticky ||
-                    position == EPosition::kFixed ||
-                    position == EPosition::kAbsolute ||
-                    (!is_pseudo_element && ArxIsHeader(element));
-  if (!over ||
-      ArxTranslucentBackgroundFactor(builder, element,
+  if (ArxTranslucentBackgroundFactor(builder, element,
                                      element_or_pseudo_element) >= 1 ||
       ArxHasBackdropFilterAbove(element, is_pseudo_element)) {{
     return 0;
   }}
-  return radius;
+  const bool over = ArxSitsOver(builder) ||
+                    (!is_pseudo_element && ArxIsHeader(element)) ||
+                    ArxPaintsInsideOver(element, is_pseudo_element);
+  return over ? radius : 0;
 }}
 
 // backdrop-filter: blur(radius).

@@ -380,6 +380,58 @@ internal struct TransparentPageStylesTests {
 		#expect(filters == ["none", "none", "blur(20px)", "none", "blur(4px)"])
 	}
 
+	/// A page shaped like Railway's project canvas (round 4): an app wrapper covering the window, a
+	/// canvas of cards, a side panel and a toolbar whose positioned boxes paint nothing, with the
+	/// background on an in-flow child, and a panel raised by a z-index without leaving the flow.
+	private static let canvasPage = """
+	<html><head><style>
+	html, body { margin: 0; background: rgb(20, 20, 20); }
+	.app { position: fixed; inset: 0; }
+	.canvas { position: absolute; inset: 0; }
+	.card { position: absolute; left: 40px; top: 40px; width: 120px; height: 60px; background: rgb(40, 40, 40); }
+	.deep { padding: 4px; }
+	.deep .card { position: static; }
+	.panel { position: absolute; top: 0; right: 0; bottom: 0; width: 300px; }
+	.panel-body { height: 100%; background: rgb(30, 30, 30); }
+	.row { height: 40px; background: rgb(50, 50, 50); }
+	.toolbar { position: absolute; left: 8px; top: 120px; }
+	.group { margin: 4px; border-radius: 8px; background: rgb(35, 35, 35); }
+	.group button { background: transparent; }
+	.raised { position: relative; z-index: 1; width: 200px; background: rgb(30, 30, 30); }
+	.list { position: relative; }
+	.list .item { background: rgb(60, 60, 60); }
+	</style></head><body>
+	<div class="app">
+		<div class="canvas"><div class="card" id="canvas-card"></div></div>
+		<div class="deep"><div><div><div class="card" id="plain-card"></div></div></div></div>
+		<div class="panel"><div class="panel-body"><div class="row" id="row"></div></div></div>
+		<div class="toolbar"><div><div class="group" id="group"><button>+</button></div></div></div>
+		<div class="raised" id="raised"></div>
+		<div class="list"><div class="item" id="item"></div></div>
+	</div>
+	</body></html>
+	"""
+
+	/// The first box that paints inside a box over other content blurs what's behind it, even
+	/// when the positioned box paints nothing itself; boxes under it, cards in a wrapper covering
+	/// the window, and content in a box only relatively positioned stay unblurred.
+	@MainActor
+	@Test
+	internal func faintPanelsPaintedByAChildBlurWhatIsBehind() async throws {
+		let style = BoostStyles.Page(blur: 20)
+		let page = try await WebPage(html: Self.canvasPage, before: [BoostStyles.documentStartScript(boosts: [:], page: style)])
+		try await page.waitFor("return document.body.hasAttribute('\(TransparentPageStyles.attribute)');")
+		let filters: [String] = try await page.run("""
+		globalThis.__arxTransparentPages.run();
+		const filter = (selector) => {
+			const style = getComputedStyle(document.querySelector(selector));
+			return style.backdropFilter || style.webkitBackdropFilter || 'none';
+		};
+		return ['.panel-body', '#row', '#group', '#canvas-card', '#plain-card', '#raised', '#item'].map(filter);
+		""")
+		#expect(filters == ["blur(20px)", "none", "blur(20px)", "blur(20px)", "none", "blur(20px)", "none"])
+	}
+
 	/// A second look reads the site's own colors, not the faint ones: nothing gets fainter twice.
 	@MainActor
 	@Test
