@@ -16,7 +16,7 @@ internal struct TransparentPageStylesTests {
 
 	internal init() throws {
 		let context = try #require(JSContext())
-		context.evaluateScript(TransparentPageStyles.core + "\nglobalThis.__core = { parseColor, factor, scaled, css };")
+		context.evaluateScript(TransparentPageStyles.core + "\nglobalThis.__core = { parseColor, factor, factorValue, scaled, css };")
 		#expect(context.exception == nil, "\(context.exception?.toString() ?? "")")
 		self.context = context
 	}
@@ -94,6 +94,45 @@ internal struct TransparentPageStylesTests {
 		}
 		// The page itself always fades.
 		#expect(factor(tag: "body", isRoot: true, ["overlay": true, "inside": true]) == 0.05)
+	}
+
+	/// DEV-1556: a page declares a factor with `--arx-transparent-factor`: a number, a percentage
+	/// or `none`, clamped to 0...1.
+	@Test
+	internal func aDeclaredFactorReadsLikeCSS() {
+		#expect(TransparentPageStyles.factorProperty == "--arx-transparent-factor")
+		#expect(TransparentPageStyles.modeProperty == "--arx-transparent-mode")
+		#expect(factorValue("0.6") == 0.6)
+		#expect(factorValue(" .5 ") == 0.5)
+		#expect(factorValue("40%") == 0.4)
+		#expect(factorValue("none") == 1)
+		#expect(factorValue("NONE") == 1)
+		#expect(factorValue("2") == 1)
+		#expect(factorValue("-1") == 0)
+		#expect(factorValue("0") == 0)
+		#expect(factorValue("") == nil)
+		#expect(factorValue("half") == nil)
+		#expect(factorValue("0.5px") == nil)
+		#expect(factorValue("%") == nil)
+	}
+
+	/// A factor set on an element wins over every rule; inherited, it replaces the automatic
+	/// factors but gives way to controls and overlays; `manual` turns the automatic factors off.
+	@Test
+	internal func aDeclaredFactorAndTheManualMode() {
+		#expect(factor(tag: "div", ["declared": 0.6, "declaredOwn": true]) == 0.6)
+		#expect(factor(tag: "button", ["declared": 0.6, "declaredOwn": true]) == 0.6)
+		#expect(factor(tag: "div", ["declared": 0.6, "declaredOwn": true, "inside": true]) == 0.6)
+		#expect(factor(tag: "body", isRoot: true, ["declared": 0.3, "declaredOwn": true]) == 0.3)
+		#expect(factor(tag: "div", ["declared": 0.6]) == 0.6)
+		#expect(factor(tag: "header", ["declared": 0.6]) == 0.6)
+		#expect(factor(tag: "button", ["declared": 0.6]) == 1)
+		#expect(factor(tag: "div", ["declared": 0.6, "inside": true]) == 1)
+		#expect(factor(tag: "body", isRoot: true, ["declared": 0.3]) == 0.3)
+		#expect(factor(tag: "div", ["manual": true]) == 1)
+		#expect(factor(tag: "header", ["manual": true]) == 1)
+		#expect(factor(tag: "body", isRoot: true, ["manual": true]) == 1)
+		#expect(factor(tag: "div", ["manual": true, "declared": 0.5]) == 0.5)
 	}
 
 	/// The alpha is multiplied, not set: a color that's already see-through gets fainter by the
@@ -227,6 +266,52 @@ internal struct TransparentPageStylesTests {
 		])
 	}
 
+	private static let declaringPage: String = """
+	<!doctype html>
+	<html><head><style>
+	body { margin: 0; background: #fff; }
+	.panel { --arx-transparent-factor: 0.6; background: rgb(10, 20, 30); }
+	.panel .child { background: rgb(40, 50, 60); }
+	.panel button { background: rgb(0, 128, 255); }
+	.panel .clear { --arx-transparent-factor: 0; background: rgb(70, 80, 90); }
+	.solid { --arx-transparent-factor: none; background: rgb(100, 110, 120); }
+	.plain { background: rgb(130, 140, 150); }
+	</style></head><body>
+	<div class="panel"><p class="child">Child</p><button>Button</button><div class="clear">Clear</div></div>
+	<div class="solid">Solid</div><div class="plain">Plain</div>
+	</body></html>
+	"""
+
+	/// On a page: a declared factor applies to its element and what's inside, but not to a button
+	/// inside; `0` clears and `none` keeps. With `manual` on the root nothing fades by Arx's rules.
+	@MainActor
+	@Test
+	internal func aPageDeclaresItsFactorsAndMode() async throws {
+		let page = try await WebPage(html: Self.declaringPage)
+		try await page.waitFor("return document.body.hasAttribute('\(TransparentPageStyles.attribute)');")
+		let backgrounds: [String] = try await page.run("""
+		globalThis.__arxTransparentPages.run();
+		return ['.panel', '.child', 'button', '.clear', '.solid', '.plain', 'body']
+			.map((selector) => getComputedStyle(document.querySelector(selector)).backgroundColor);
+		""")
+		#expect(backgrounds == [
+			"rgba(10, 20, 30, 0.6)",
+			"rgba(40, 50, 60, 0.6)",
+			"rgb(0, 128, 255)",
+			"rgba(70, 80, 90, 0)",
+			"rgb(100, 110, 120)",
+			"rgba(130, 140, 150, 0.25)",
+			"rgba(255, 255, 255, 0.05)",
+		])
+		let manual: [String] = try await page.run("""
+		document.documentElement.style.setProperty('--arx-transparent-mode', 'manual');
+		globalThis.__arxTransparentPages.run();
+		return ['.panel', '.plain', 'body']
+			.map((selector) => getComputedStyle(document.querySelector(selector)).backgroundColor);
+		""")
+		#expect(manual == ["rgba(10, 20, 30, 0.6)", "rgb(130, 140, 150)", "rgb(255, 255, 255)"])
+	}
+
 	/// A second look reads the site's own colors, not the faint ones: nothing gets fainter twice.
 	@MainActor
 	@Test
@@ -290,6 +375,13 @@ internal struct TransparentPageStylesTests {
 		let descriptor: [String: Any] = ["tag": tag, "role": role, "isRoot": isRoot, "position": position]
 			.merging(more) { _, new in new }
 		return core.objectForKeyedSubscript("factor").call(withArguments: [descriptor])?.toDouble()
+	}
+
+	private func factorValue(_ text: String) -> Double? {
+		guard let result = core.objectForKeyedSubscript("factorValue").call(withArguments: [text]), !result.isNull
+		else { return nil }
+
+		return result.toDouble()
 	}
 
 	private func scaled(

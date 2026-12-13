@@ -64,6 +64,26 @@ so changing them never applies twice; `style_adjuster.cc` gets only its include 
 tree patched by the first version (13 Dec), which inserted the helpers into `style_adjuster.cc`,
 has that block taken out first (`ROUND_1_ADJUSTMENT`).
 
+Sites can take part (DEV-1556, Max, 14 Dec 2026: a site can detect the mode, declare its own
+opacity, and stop Arx fading automatically; Boosts set the same properties):
+
+- `@media (-arx-transparent-page)` matches in a document Arx shows transparent: the feature on,
+  the outermost main frame, an http(s) or file document, not printing, no forced colors. A real
+  media feature, so it needs Blink's parser (`media_feature_names.json5`, the parser's list of
+  features allowed without a value, and an evaluator); it takes no value.
+- `--arx-transparent-mode: auto | manual`, usually on `:root`, inherited. `manual` means the site
+  draws its own translucency: Arx fades nothing by its own rules.
+- `--arx-transparent-factor: <number> | <percentage> | none` on any element, inherited: the
+  factor for the element's background alpha, clamped to 0…1; `none` is 1, the site's own color.
+  Set on an element itself, it wins over every rule, controls and overlays included. Inherited
+  from an ancestor, it replaces the automatic factors, but controls, overlays, embedded pages and
+  links styled as buttons inside still keep their own colors.
+
+Custom properties, not prefixed ones: Blink reads them in the style adjustment and WebKit's
+script reads them with `getComputedStyle`, with no parser work, so one Boost stylesheet works on
+both engines; the media feature is how a site detects support, since `@supports` accepts any
+custom property.
+
 Blink is shared code without a Mac guard here; Arx builds only for the Mac. If an anchor changes,
 the build stops.
 """
@@ -73,7 +93,15 @@ FEATURES_HEADER = "third_party/blink/public/common/features.h"
 FEATURES_SOURCE = "third_party/blink/common/features.cc"
 STYLE_ADJUSTER = "third_party/blink/renderer/core/css/resolver/style_adjuster.cc"
 HELPERS = "third_party/blink/renderer/core/css/resolver/arx_translucent_backgrounds.h"
+PAGE = "third_party/blink/renderer/core/css/arx_transparent_page.h"
 CSS_BUILD = "third_party/blink/renderer/core/css/build.gni"
+MEDIA_FEATURE_NAMES = "third_party/blink/renderer/core/css/media_feature_names.json5"
+MEDIA_QUERY_PARSER = "third_party/blink/renderer/core/css/parser/media_query_parser.cc"
+MEDIA_QUERY_EVALUATOR = "third_party/blink/renderer/core/css/media_query_evaluator.cc"
+
+MEDIA_FEATURE = "-arx-transparent-page"
+MODE_PROPERTY = "--arx-transparent-mode"
+FACTOR_PROPERTY = "--arx-transparent-factor"
 
 ROOT_FACTOR = 0.05
 HEADER_FACTOR = 0.40
@@ -101,6 +129,113 @@ def _roles(roles):
     return ", ".join(f'"{role}"' for role in roles)
 
 
+PAGE_SOURCE = f'''// Arx (DEV-1505, DEV-1556): whether a document is shown transparent, and the
+// properties a site or a Boost sets. Written by
+// Scripts/engine/translucent_backgrounds_overlay.py on every application;
+// edit it there.
+
+#ifndef THIRD_PARTY_BLINK_RENDERER_CORE_CSS_ARX_TRANSPARENT_PAGE_H_
+#define THIRD_PARTY_BLINK_RENDERER_CORE_CSS_ARX_TRANSPARENT_PAGE_H_
+
+#include <algorithm>
+#include <cmath>
+#include <optional>
+
+#include "base/feature_list.h"
+#include "third_party/blink/public/common/features.h"
+#include "third_party/blink/renderer/core/css/css_variable_data.h"
+#include "third_party/blink/renderer/core/dom/document.h"
+#include "third_party/blink/renderer/core/frame/local_frame.h"
+#include "third_party/blink/renderer/platform/weborigin/kurl.h"
+#include "third_party/blink/renderer/platform/wtf/text/atomic_string.h"
+#include "third_party/blink/renderer/platform/wtf/text/string_to_number.h"
+#include "third_party/blink/renderer/platform/wtf/text/wtf_string.h"
+
+namespace blink {{
+
+// Whether Arx shows `document` transparent: kArxTranslucentBackgrounds on, the
+// outermost main frame (an iframe, a fenced frame or a portal keeps its own),
+// an http(s) or file document, not printing, no forced colors. What
+// `@media ({MEDIA_FEATURE})` matches.
+inline bool ArxIsTransparentPage(const Document& document) {{
+  static const bool enabled =
+      base::FeatureList::IsEnabled(features::kArxTranslucentBackgrounds);
+  if (!enabled) {{
+    return false;
+  }}
+  const LocalFrame* frame = document.GetFrame();
+  if (!frame || !frame->IsOutermostMainFrame()) {{
+    return false;
+  }}
+  const KURL& url = document.Url();
+  return !document.Printing() && !document.InForcedColorsMode() &&
+         (url.ProtocolIsInHttpFamily() || url.IsLocalFile());
+}}
+
+// A custom property's text on a style or a builder, trimmed, or a null string.
+template <typename Style>
+String ArxTransparentProperty(const Style& style, const char* name) {{
+  const AtomicString property(name);
+  const CSSVariableData* data = style.GetVariableData(property, true);
+  if (!data) {{
+    data = style.GetVariableData(property, false);
+  }}
+  return data ? data->OriginalText().ToString().StripWhiteSpace() : String();
+}}
+
+// Whether a site draws its own translucency: {MODE_PROPERTY}: manual.
+template <typename Style>
+bool ArxTransparentModeIsManual(const Style& style) {{
+  return EqualIgnoringAsciiCase(ArxTransparentProperty(style, "{MODE_PROPERTY}"),
+                                "manual");
+}}
+
+// A factor's text as a number from 0 to 1: a number, a percentage, or none
+// (1); nothing for anything else.
+inline std::optional<float> ArxTransparentFactorValue(const String& text) {{
+  if (text.empty()) {{
+    return std::nullopt;
+  }}
+  if (EqualIgnoringAsciiCase(text, "none")) {{
+    return 1;
+  }}
+  const bool percentage = text.ends_with('%');
+  const String number = percentage ? text.substr(0, text.length() - 1) : text;
+  if (number.empty()) {{
+    return std::nullopt;
+  }}
+  const std::optional<float> parsed = number.Is8Bit()
+                                          ? CharactersToFloat(number.Span8())
+                                          : CharactersToFloat(number.Span16());
+  if (!parsed || !std::isfinite(*parsed)) {{
+    return std::nullopt;
+  }}
+  float value = *parsed;
+  if (percentage) {{
+    value /= 100;
+  }}
+  return std::clamp(value, 0.0f, 1.0f);
+}}
+
+}}  // namespace blink
+
+#endif  // THIRD_PARTY_BLINK_RENDERER_CORE_CSS_ARX_TRANSPARENT_PAGE_H_
+'''
+
+EVALUATOR_INCLUDE = '#include "third_party/blink/renderer/core/css/media_query_evaluator.h"\n'
+PAGE_INCLUDE = '#include "third_party/blink/renderer/core/css/arx_transparent_page.h"\n'
+TRANSFORM_3D_EVAL = "static bool Transform3dMediaFeatureEval(const MediaQueryExpValue& value,\n"
+MEDIA_EVAL = f"""// Arx (DEV-1556): ({MEDIA_FEATURE}) matches while Arx shows the document
+// transparent. It takes no value.
+static bool ArxTransparentPageMediaFeatureEval(const MediaQueryExpValue& value,
+                                               MediaQueryOperator,
+                                               const MediaValues& media_values) {{
+  const Document* document = media_values.GetDocument();
+  return !value.IsValid() && document && ArxIsTransparentPage(*document);
+}}
+
+"""
+
 HELPERS_SOURCE = f'''// Arx (DEV-1505): translucent backgrounds. Written by
 // Scripts/engine/translucent_backgrounds_overlay.py on every application;
 // edit it there.
@@ -110,17 +245,14 @@ HELPERS_SOURCE = f'''// Arx (DEV-1505): translucent backgrounds. Written by
 
 #include <optional>
 
-#include "base/feature_list.h"
-#include "third_party/blink/public/common/features.h"
+#include "third_party/blink/renderer/core/css/arx_transparent_page.h"
 #include "third_party/blink/renderer/core/css/style_color.h"
 #include "third_party/blink/renderer/core/dom/document.h"
 #include "third_party/blink/renderer/core/dom/element.h"
 #include "third_party/blink/renderer/core/dom/flat_tree_traversal.h"
-#include "third_party/blink/renderer/core/frame/local_frame.h"
 #include "third_party/blink/renderer/core/html_names.h"
 #include "third_party/blink/renderer/core/style/computed_style.h"
 #include "third_party/blink/renderer/platform/geometry/length.h"
-#include "third_party/blink/renderer/platform/weborigin/kurl.h"
 
 namespace blink {{
 
@@ -249,6 +381,17 @@ inline bool ArxLooksLikeButton(const ComputedStyleBuilder& builder,
          (!builder.PaddingLeft().IsZero() || !builder.PaddingRight().IsZero());
 }}
 
+// The style this one inherits from: the flat tree parent's, or for a
+// pseudo-element its element's.
+inline const ComputedStyle* ArxInheritedStyle(const Element& element,
+                                              bool is_pseudo_element) {{
+  if (is_pseudo_element) {{
+    return element.GetComputedStyle();
+  }}
+  const Element* parent = FlatTreeTraversal::ParentElement(element);
+  return parent ? parent->GetComputedStyle() : nullptr;
+}}
+
 // How much of its background color an element keeps.
 inline float ArxTranslucentBackgroundFactor(
     const ComputedStyleBuilder& builder,
@@ -256,15 +399,40 @@ inline float ArxTranslucentBackgroundFactor(
     const Element* element_or_pseudo_element) {{
   const bool is_pseudo_element =
       element_or_pseudo_element && element_or_pseudo_element != &element;
-  const Document& document = element.GetDocument();
-  if (!is_pseudo_element && (&element == document.documentElement() ||
-                             &element == document.body())) {{
-    return {ROOT_FACTOR}f;
+  // A factor the site or a Boost declares: on the element itself it wins over
+  // every rule; inherited, it gives way to controls and overlays.
+  const String declared_text =
+      ArxTransparentProperty(builder, "{FACTOR_PROPERTY}");
+  const std::optional<float> declared =
+      ArxTransparentFactorValue(declared_text);
+  if (declared) {{
+    const ComputedStyle* inherited =
+        ArxInheritedStyle(element, is_pseudo_element);
+    if (!inherited ||
+        ArxTransparentProperty(*inherited, "{FACTOR_PROPERTY}") !=
+            declared_text) {{
+      return *declared;
+    }}
   }}
-  if (ArxKeepsOwnBackground(builder, element, is_pseudo_element) ||
-      (!is_pseudo_element &&
-       (ArxIsEmbed(element) || ArxLooksLikeButton(builder, element)))) {{
+  const Document& document = element.GetDocument();
+  const bool is_root =
+      !is_pseudo_element && (&element == document.documentElement() ||
+                             &element == document.body());
+  if (!is_root &&
+      (ArxKeepsOwnBackground(builder, element, is_pseudo_element) ||
+       (!is_pseudo_element &&
+        (ArxIsEmbed(element) || ArxLooksLikeButton(builder, element))))) {{
     return 1;
+  }}
+  if (declared) {{
+    return *declared;
+  }}
+  // The site draws its own translucency: no automatic factors.
+  if (ArxTransparentModeIsManual(builder)) {{
+    return 1;
+  }}
+  if (is_root) {{
+    return {ROOT_FACTOR}f;
   }}
   if (is_pseudo_element) {{
     return {OTHER_FACTOR}f;
@@ -291,27 +459,13 @@ inline std::optional<StyleColor> ArxTranslucentBackgroundColor(
   return StyleColor(scaled);
 }}
 
-// The factor for an element's background, or 1 while
-// kArxTranslucentBackgrounds is off, outside the outermost main frame (an
-// iframe, a fenced frame or a portal keeps its own) and outside http(s) and
-// file documents.
+// The factor for an element's background, or 1 in a document Arx doesn't show
+// transparent (ArxIsTransparentPage).
 inline float ArxTranslucentBackgroundFactorFor(
     const ComputedStyleBuilder& builder,
     const Element& element,
     const Element* element_or_pseudo_element) {{
-  static const bool enabled =
-      base::FeatureList::IsEnabled(features::kArxTranslucentBackgrounds);
-  if (!enabled) {{
-    return 1;
-  }}
-  const Document& document = element.GetDocument();
-  const LocalFrame* frame = document.GetFrame();
-  if (!frame || !frame->IsOutermostMainFrame()) {{
-    return 1;
-  }}
-  const KURL& url = document.Url();
-  if (document.Printing() || document.InForcedColorsMode() ||
-      !(url.ProtocolIsInHttpFamily() || url.IsLocalFile())) {{
+  if (!ArxIsTransparentPage(element.GetDocument())) {{
     return 1;
   }}
   return ArxTranslucentBackgroundFactor(builder, element,
@@ -430,6 +584,16 @@ def patches():
         "BASE_FEATURE(kArxTranslucentBackgrounds, base::FEATURE_DISABLED_BY_DEFAULT);\n")
     yield CSS_BUILD, '  "resolver/style_adjuster.h",\n', (
         '  "resolver/style_adjuster.h",\n  "resolver/arx_translucent_backgrounds.h",\n')
+    yield CSS_BUILD, '  "media_query_evaluator.h",\n', (
+        '  "media_query_evaluator.h",\n  "arx_transparent_page.h",\n')
+    yield MEDIA_FEATURE_NAMES, '    "-webkit-transform-3d",\n', (
+        '    "-webkit-transform-3d",\n'
+        f'    // Arx (DEV-1556): matches while Arx shows the page transparent.\n    "{MEDIA_FEATURE}",\n')
+    yield MEDIA_QUERY_PARSER, "         feature == media_feature_names::kTransform3dMediaFeature ||\n", (
+        "         feature == media_feature_names::kTransform3dMediaFeature ||\n"
+        "         feature == media_feature_names::kArxTransparentPageMediaFeature ||\n")
+    yield MEDIA_QUERY_EVALUATOR, EVALUATOR_INCLUDE, EVALUATOR_INCLUDE + PAGE_INCLUDE
+    yield MEDIA_QUERY_EVALUATOR, TRANSFORM_3D_EVAL, MEDIA_EVAL + TRANSFORM_3D_EVAL
     yield STYLE_ADJUSTER, ADJUSTER_INCLUDE, ADJUSTER_INCLUDE + HELPERS_INCLUDE
     yield STYLE_ADJUSTER, BODY, (
         "    const ComputedStyle* parent_style) {\n" + CALL +
@@ -438,6 +602,7 @@ def patches():
 
 def write_sources(source):
     """The helpers, a whole file rewritten on every application, so edits never double-apply."""
+    (source / PAGE).write_text(PAGE_SOURCE)
     (source / HELPERS).write_text(HELPERS_SOURCE)
 
 

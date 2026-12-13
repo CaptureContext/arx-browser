@@ -75,6 +75,17 @@ Judgement calls, to check on screen:
 - **An element whose ancestor becomes an overlay** without its subtree being styled again keeps the old factor until it's styled again. Overlays almost always render their subtree anew (display, a portal, a popover or a dialog opening).
 - **GitHub's branch menu** is Primer's anchored overlay. It's covered by the dialog role or the raised absolute box, but not checked on the page.
 
+### 14 December: sites opt in with CSS (DEV-1556)
+
+Max: a site should be able to detect the mode, declare its own opacity and stop Arx fading automatically, and Boosts should set the same properties rather than only inject CSS or JS. There's no standard, so it's an Arx engine feature.
+
+- **Detection: `@media (-arx-transparent-page)`.** A real media feature: it's the only way a page can tell from CSS, since `@supports` accepts any custom property. It matches while Blink would scale the document: the feature on, the outermost main frame, http(s) or file, not printing, no forced colors. Prior art: `prefers-reduced-transparency`, the user's ask in the other direction. Wiring: one entry in `media_feature_names.json5` (the vendor prefix becomes `kArxTransparentPageMediaFeature`), the parser's list of features allowed without a value, and an evaluator. It takes no value, and a value fails to parse. WebKit can't have it: a script can't add a media feature.
+- **Mode: `--arx-transparent-mode: auto | manual`**, inherited, usually on `:root`, modelled on `color-scheme`: the page says how it wants to be drawn. `manual` turns the automatic factors off.
+- **Factor: `--arx-transparent-factor: <number> | <percentage> | none`** on any element, clamped to 0…1, where `none` means 1. On the element itself it wins over every rule. Inherited, it replaces the automatic factors but gives way to controls, overlays, embeds and button-styled links. Blink tells "itself" from "inherited" by comparing with the inheritance parent's value.
+- **Why custom properties, not `-arx-` properties.** A prefixed property needs Blink parser and computed-style work for each one. WebKit's script can't read one it doesn't know, so a Boost would need two spellings. A custom property needs no parser work: Blink reads it in the style adjustment (`GetVariableData`), the script reads it with `getComputedStyle`, cascades and `!important` work, and inheritance gives the subtree rule for free. The price is that `@supports` can't detect it, which the media feature covers, and that the names live in the page's own namespace, where `--arx-` is unlikely to clash.
+
+The page predicate and the property parsing are a whole file, `core/css/arx_transparent_page.h`, shared by the evaluator and the style helpers.
+
 ## What the engines allow
 
 ### Chromium

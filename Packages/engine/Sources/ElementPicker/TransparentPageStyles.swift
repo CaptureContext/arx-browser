@@ -27,6 +27,11 @@ import Foundation
 /// ignored by default"): the script runs in the main frame only, and an `<iframe>`, `<frame>`,
 /// `<embed>` or `<object>` box keeps its own background.
 ///
+/// A site or a Boost takes part with the custom properties Blink reads (DEV-1556): ``modeProperty``
+/// (`manual`: no automatic factors) and ``factorProperty`` (a number, a percentage or `none`, set on
+/// an element itself winning over every rule, inherited giving way to controls and overlays). The
+/// `@media (-arx-transparent-page)` feature is Blink's alone: a script can't add a media feature.
+///
 /// What the script can't follow, unlike Blink: a color a state brings (`:hover`, `:focus`), which
 /// the marked color covers until the next look; pseudo-elements; shadow roots; and frames.
 /// Images, gradients, video, canvases, text, borders and shadows are untouched; a PDF, image or
@@ -52,6 +57,14 @@ public enum TransparentPageStyles {
 	/// own color.
 	public static let overlayZIndex: Int = 10
 
+	/// The custom property a site sets, usually on `:root`, to draw its own translucency:
+	/// `manual` turns Arx's automatic factors off; `auto` is the default.
+	public static let modeProperty: String = "--arx-transparent-mode"
+
+	/// The custom property that sets an element's factor: a number from 0 to 1, a percentage, or
+	/// `none` (1). Boosts write it for a picked element.
+	public static let factorProperty: String = "--arx-transparent-factor"
+
 	/// The tallest a link, `<summary>` or `<label>` styled as a button is, in points.
 	public static let buttonHeight: Double = 80
 
@@ -62,7 +75,9 @@ public enum TransparentPageStyles {
 	/// factor for its background. More of the descriptor says whether it keeps its own color, 1:
 	/// `inside` (an ancestor holds, see `holds`), `zIndex` (a number or null), `across` and `down`
 	/// (a fixed box spans the viewport that way), `overlay` (in the top layer, a popover or
-	/// `aria-modal`) and `button` (a link styled as a button, measured). `scaled` multiplies a parsed color's alpha, so a color that's
+	/// `aria-modal`) and `button` (a link styled as a button, measured). `declared` is a factor the
+	/// page declares (see `factorValue`), `declaredOwn` whether it's set on the element itself
+	/// rather than inherited, and `manual` whether the page draws its own translucency. `scaled` multiplies a parsed color's alpha, so a color that's
 	/// already see-through gets fainter by the same factor, and answers null for one with nothing
 	/// to scale. `css` writes the sheet for `[[group, rgba], …]`.
 	public static let core: String = #"""
@@ -116,11 +131,29 @@ public enum TransparentPageStyles {
 	const holds = (descriptor) => !descriptor.isRoot && (!!descriptor.inside || isControl(descriptor) ||
 		isOverlay(descriptor) || (!isHeader(descriptor) && box(descriptor) === 'floating'));
 
+	// A declared factor's text as a number from 0 to 1, or null.
+	const factorValue = (text) => {
+		const value = String(text == null ? '' : text).trim().toLowerCase();
+		if (!value) return null;
+		if (value === 'none') return 1;
+		const percentage = value.endsWith('%');
+		const number = percentage ? value.slice(0, -1) : value;
+		if (!/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/.test(number)) return null;
+		const parsed = parseFloat(number) / (percentage ? 100 : 1);
+		return Number.isFinite(parsed) ? Math.min(1, Math.max(0, parsed)) : null;
+	};
+
 	const factor = (descriptor) => {
+		const declared = Number.isFinite(descriptor.declared) ? descriptor.declared : null;
+		if (declared !== null && descriptor.declaredOwn) return declared;
+		if (!descriptor.isRoot) {
+			if (holds(descriptor)) return 1;
+			if (descriptor.button && BUTTON_TAGS.has(tagOf(descriptor))) return 1;
+			if (EMBED_TAGS.has(tagOf(descriptor))) return 1;
+		}
+		if (declared !== null) return declared;
+		if (descriptor.manual) return 1;
 		if (descriptor.isRoot) return ROOT_FACTOR;
-		if (holds(descriptor)) return 1;
-		if (descriptor.button && BUTTON_TAGS.has(tagOf(descriptor))) return 1;
-		if (EMBED_TAGS.has(tagOf(descriptor))) return 1;
 		if (box(descriptor) === 'bar' || isHeader(descriptor)) return HEADER_FACTOR;
 		return OTHER_FACTOR;
 	};
@@ -191,10 +224,16 @@ public enum TransparentPageStyles {
 		const pixels = (value) => parseFloat(value) || 0;
 		// Elements come in document order, so a parent is described before its children.
 		const holding = new Map();
+		const declaring = new Map();
 		for (const element of elements) {
 			const style = getComputedStyle(element);
 			const tag = element.localName;
 			const zIndex = parseInt(style.zIndex, 10);
+			const declaredText = style.getPropertyValue('\#(factorProperty)').trim();
+			declaring.set(element, declaredText);
+			const parentText = declaring.has(element.parentElement)
+				? declaring.get(element.parentElement)
+				: (element.parentElement ? getComputedStyle(element.parentElement).getPropertyValue('\#(factorProperty)').trim() : '');
 			const descriptor = {
 				tag,
 				role: element.getAttribute('role') || '',
@@ -202,6 +241,9 @@ public enum TransparentPageStyles {
 				position: style.position,
 				zIndex: Number.isFinite(zIndex) ? zIndex : null,
 				inside: holding.get(element.parentElement) === true,
+				declared: factorValue(declaredText),
+				declaredOwn: declaredText !== '' && declaredText !== parentText,
+				manual: style.getPropertyValue('\#(modeProperty)').trim().toLowerCase() === 'manual',
 				overlay: element.hasAttribute('popover') || element.getAttribute('aria-modal') === 'true' ||
 					document.fullscreenElement === element || matches(element, ':modal') || matches(element, ':popover-open'),
 			};
