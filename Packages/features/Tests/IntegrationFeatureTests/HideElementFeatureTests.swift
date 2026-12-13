@@ -23,6 +23,12 @@ internal struct HideElementFeatureTests {
 	private final class Engine: Sendable {
 		let lines = LockIsolated<[String]>([HideElementFeatureTests.earlier])
 		let commands = LockIsolated<[BrowserElementHidingCommand]>([])
+
+		/// The pick actions the app sent, without the descriptions it asks for as the site's lines
+		/// load, which may come first or not.
+		var pickActions: [BrowserPickAction] {
+			commands.value.compactMap { if case let .pickAction(action) = $0 { action } else { nil } }
+		}
 		let shown = LockIsolated<[String]>([])
 		let reloads = LockIsolated<Int>(0)
 		let accents = LockIsolated<[ChromePalette.RGB]>([])
@@ -310,7 +316,7 @@ internal struct HideElementFeatureTests {
 		#expect(!store.state.canAdjustBackgrounds)
 		await store.send(.ui(.setPickAction(.adjustBackground)))
 		#expect(store.state.pickAction == .hide)
-		#expect(engine.commands.value.isEmpty)
+		#expect(engine.pickActions.isEmpty)
 	}
 
 	/// Background makes a click pick the element; the slider saves its factor to the site's Boost,
@@ -328,7 +334,7 @@ internal struct HideElementFeatureTests {
 		await store.send(.ui(.setPickAction(.adjustBackground))) {
 			$0.pickAction = .adjustBackground
 		}
-		#expect(engine.commands.value == [.pickAction(.adjustBackground)])
+		#expect(engine.pickActions == [.adjustBackground])
 
 		let element = BrowserHiddenElementDescription(label: "Sidebar", kind: .sidebar)
 		await store.send(.event(.engine(.selected(filter: "capturecontext.dev##aside.sidebar", element: element)))) {
@@ -358,7 +364,7 @@ internal struct HideElementFeatureTests {
 			$0.pickAction = .hide
 			$0.adjustment = nil
 		}
-		#expect(engine.commands.value == [.pickAction(.adjustBackground), .pickAction(.hide)])
+		#expect(engine.pickActions == [.adjustBackground, .hide])
 	}
 
 	/// A pick an override for a parent domain already covers adjusts that override; the list's

@@ -170,6 +170,44 @@ class TranslucentBackgroundsOverlayTests(unittest.TestCase):
         self.assertLess(manual, automatic)
         self.assertIn('ArxTransparentProperty(*inherited, "--arx-transparent-factor") !=\n            declared_text', helpers)
 
+    def test_a_site_kept_opaque_fades_nothing(self):
+        # Round 3: a page look of Dark or Light sets the mode to off, before any declared factor.
+        self.assertIn('ArxTransparentProperty(style, "--arx-transparent-mode"),\n                                "off");', self.page())
+        helpers = self.helpers()
+        off = helpers.index("  if (ArxTransparentModeIsOff(builder)) {\n    return 1;\n  }\n")
+        declared = helpers.index('ArxTransparentProperty(builder, "--arx-transparent-factor")')
+        self.assertLess(off, declared)
+
+    def test_faint_bars_and_floating_boxes_blur_what_is_behind_them(self):
+        # Max, 14 Dec 2026: "if we use transparent, it's a good idea to add blurs".
+        self.assertEqual(overlay.BLUR_PROPERTY, "--arx-transparent-blur")
+        page = self.page()
+        self.assertIn("return radius ? std::clamp(*radius, 0.0f, 64.0f) : 0;", page)
+        self.assertIn('if (text.ends_with("px")) {', page)
+        helpers = self.helpers()
+        for condition in ("radius <= 0 || builder.HasBackdropFilter() ||",
+                          "background.GetColor().IsFullyTransparent() ||",
+                          "position == EPosition::kSticky ||",
+                          "position == EPosition::kAbsolute ||",
+                          "element_or_pseudo_element) >= 1 ||",
+                          "ArxHasBackdropFilterAbove(element, is_pseudo_element)) {",
+                          "if (style && style->HasBackdropFilter()) {",
+                          "MakeGarbageCollected<BlurFilterOperation>(Length::Fixed(radius))"):
+            self.assertIn(condition, helpers)
+        source = (self.applied() / overlay.STYLE_ADJUSTER).read_text()
+        # After the factor, so it sees the faint color; on an upstream anchor outside its block.
+        factor = source.index("  if (const float factor = ArxTranslucentBackgroundFactorFor(")
+        blur = source.index("  if (const float blur = ArxTranslucentBackgroundBlurFor(")
+        self.assertLess(factor, blur)
+        self.assertEqual(source.index(overlay.BLUR_CALL) + len(overlay.BLUR_CALL), source.index(overlay.BLUR_ANCHOR))
+        self.assertIn("builder.SetBackdropFilter(ArxBlurFilter(blur));", source)
+        self.assertEqual(source.count("ArxTranslucentBackgroundBlurFor("), 1)
+
+    def test_the_blur_limit_matches_the_app(self):
+        styles = (ROOT / "Packages/engine/Sources/ElementPicker/BoostStyles.swift").read_text()
+        self.assertIn(f"public static let maximumBlur: Double = {overlay.MAXIMUM_BLUR}", styles)
+        self.assertIn('public static let blurProperty: String = "--arx-transparent-blur"', styles)
+
     def test_only_the_main_frame_scales_and_embeds_keep(self):
         # Max, 14 Dec 2026: "iFrames should probably be ignored by default".
         helpers = self.helpers()

@@ -1,4 +1,5 @@
 import AppKit
+import BoostsStore
 import BrowserCaptureClient
 import BrowserCore
 import BrowserDownloadsClient
@@ -290,6 +291,17 @@ extension ChromiumBrowserEngine {
 		client.setBoostTransparency = { [self] id, site, selector, factor in
 			setBoostTransparency(on: id, site: site, selector: selector, factor: factor)
 		}
+		client.pageLook = { [self] profile, site in
+			boostsStore?.look(for: profile, site: site).flatMap { BrowserPageLook(rawValue: $0.rawValue) }
+		}
+		client.setPageLook = { [self] profile, site, look in
+			boostsStore?.setLook(look.flatMap { Boost.Look(rawValue: $0.rawValue) }, site: site, in: profile) ?? false
+		}
+		client.pageLookSites = { [self] look in
+			guard let store = boostsStore, let kept = Boost.Look(rawValue: look.rawValue) else { return [:] }
+			return store.sitesByProfile(with: kept)
+		}
+		client.setTransparentPageBlur = { [self] in setTransparentPageBlur($0) }
 		client.pageZoom = { [self] id in pages[id].flatMap { runtime.pageZoom($0) } }
 		client.processTable = { [self] in
 			guard runtime.supportsProcesses else { return nil }

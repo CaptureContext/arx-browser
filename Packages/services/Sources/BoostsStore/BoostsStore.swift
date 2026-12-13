@@ -77,6 +77,66 @@ public final class BoostsStore {
 		}
 	}
 
+	/// The page look the profile keeps for `site` itself, nil for Automatic (DEV-1505 round 3).
+	public func look(
+		for profile: Profile.ID,
+		site: String
+	) -> Boost.Look? {
+		boosts(for: profile)[site.lowercased()]?.look
+	}
+
+	/// The sites of the profile whose page look is `look`.
+	public func sites(
+		with look: Boost.Look,
+		in profile: Profile.ID
+	) -> [String] {
+		file(profile).boosts.filter { $0.look == look }.map(\.site).sorted()
+	}
+
+	/// Every profile's sites whose page look is `look`, from the files on disk and in memory.
+	/// Reads each profile's file once.
+	public func sitesByProfile(with look: Boost.Look) -> [Profile.ID: [String]] {
+		var profiles = Set(files.keys)
+		if let directory, let names = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
+			for file in names where file.pathExtension == "json" {
+				if let id = UUID(uuidString: file.deletingPathExtension().lastPathComponent) { profiles.insert(.init(rawValue: id)) }
+			}
+		}
+		var sites: [Profile.ID: [String]] = [:]
+		for profile in profiles where !privateProfiles.contains(profile) {
+			let kept = self.sites(with: look, in: profile)
+			if !kept.isEmpty { sites[profile] = kept }
+		}
+		return sites
+	}
+
+	/// Sets the page look of `site`, nil for Automatic. True when the profile holds it
+	/// afterwards; false for a private profile or a site Hide Element can't name.
+	@discardableResult
+	public func setLook(
+		_ look: Boost.Look?,
+		site: String,
+		in profile: Profile.ID
+	) -> Bool {
+		let site = site.lowercased()
+		guard
+			!privateProfiles.contains(profile),
+			ElementPicker.filter(site: site, selector: "html") != nil
+		else { return false }
+
+		var file = self.file(profile)
+		if let index = file.boosts.firstIndex(where: { $0.site == site }) {
+			file.boosts[index].look = look
+			if file.boosts[index].isEmpty { file.boosts.remove(at: index) }
+		} else if let look {
+			file.boosts.append(.init(site: site, look: look))
+		}
+		guard file != self.file(profile) else { return true }
+
+		store(file, for: profile)
+		return true
+	}
+
 	/// Takes every override for `selector` on `site` away. True when none is left.
 	@discardableResult
 	public func remove(

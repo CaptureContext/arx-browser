@@ -16,16 +16,33 @@ public struct Boost: Codable, Equatable, Sendable {
 	/// Overrides for the elements a selector finds, in the order they were made.
 	public var elements: [ElementStyle]
 
+	/// How the site's pages look, as the site menu's Page look sets it (DEV-1505 round 3); nil
+	/// is Automatic. Light isn't kept here: it's the profile's dark pages off sites, which iCloud
+	/// syncs, so the Dark Page command and other Macs agree.
+	public var look: Look?
+
 	public init(
 		site: String,
-		elements: [ElementStyle] = []
+		elements: [ElementStyle] = [],
+		look: Look? = nil
 	) {
 		self.site = site
 		self.elements = elements
+		self.look = look
 	}
 
 	/// Whether the Boost overrides nothing.
-	public var isEmpty: Bool { elements.allSatisfy(\.isEmpty) }
+	public var isEmpty: Bool { look == nil && elements.allSatisfy(\.isEmpty) }
+
+	/// A page look a Boost keeps (DEV-1505 round 3).
+	public enum Look: String, Codable, CaseIterable, Sendable {
+		/// Dark whatever Arx's appearance, with backgrounds as the site draws them.
+		case dark
+
+		/// Transparent backgrounds, dark while Arx's windows are dark and as the site draws them
+		/// while they're light, so text reads on the glass.
+		case transparent
+	}
 
 	/// What a Boost changes about the elements one selector finds.
 	public struct ElementStyle: Codable, Equatable, Identifiable, Sendable {
@@ -79,6 +96,44 @@ public enum BoostStyles {
 	/// The property an element's background factor sets (DEV-1556).
 	public static let factorProperty: String = "--arx-transparent-factor"
 
+	/// The property that says how a document takes part (DEV-1556): `off` keeps it opaque.
+	public static let modeProperty: String = "--arx-transparent-mode"
+
+	/// The property that sets the blur behind faint bars and floating boxes (DEV-1505 round 3).
+	public static let blurProperty: String = "--arx-transparent-blur"
+
+	/// The key of the rules that apply on every site: the blur.
+	public static let everySite: String = "*"
+
+	/// The rule that keeps a site opaque: Arx fades none of its backgrounds.
+	public static let opaqueRule: String = ":root { --arx-transparent-mode: off !important; }"
+
+	/// The rule that asks for a blur of `radius` points. Not `!important`, so a site's own value,
+	/// `none` included, wins.
+	public static func blurRule(_ radius: Double) -> String {
+		":root { \(blurProperty): \(Int(min(max(radius.isFinite ? radius : 0, 0), maximumBlur).rounded()))px; }"
+	}
+
+	/// The largest blur radius, in CSS pixels.
+	public static let maximumBlur: Double = 64
+
+	/// What applies to every page beside the Boosts: the sites kept opaque (a page look of Dark
+	/// or Light) and the blur, if it's on.
+	public struct Page: Equatable, Sendable {
+		public var opaqueSites: Set<String>
+		public var blur: Double?
+
+		public init(
+			opaqueSites: Set<String> = [],
+			blur: Double? = nil
+		) {
+			self.opaqueSites = opaqueSites
+			self.blur = blur
+		}
+
+		public static let none: Self = .init()
+	}
+
 	/// A factor as CSS writes it: clamped to 0…1, to two decimals, with no trailing zeros.
 	public static func factorText(_ factor: Double) -> String {
 		let clamped = factor.isFinite ? min(max(factor, 0), 1) : 1
@@ -105,13 +160,21 @@ public enum BoostStyles {
 		([marker + " {}", "@layer \(layer) {"] + rules + ["}"]).joined(separator: "\n")
 	}
 
-	/// Each site's rules, for the scripts; sites whose Boost overrides nothing are left out.
-	public static func sites(_ boosts: [String: Boost]) -> [String: [String]] {
+	/// Each site's rules, for the scripts; sites whose Boost overrides nothing are left out. A
+	/// site kept opaque starts with ``opaqueRule``; the blur is under ``everySite``.
+	public static func sites(
+		_ boosts: [String: Boost],
+		page: Page = .none
+	) -> [String: [String]] {
 		var sites: [String: [String]] = [:]
 		for (site, boost) in boosts {
 			let rules = rules(boost.elements)
 			if !rules.isEmpty { sites[site.lowercased()] = rules }
 		}
+		for site in page.opaqueSites {
+			sites[site.lowercased(), default: []].insert(opaqueRule, at: 0)
+		}
+		if let blur = page.blur, blur > 0 { sites[everySite] = [blurRule(blur)] }
 		return sites
 	}
 
@@ -123,21 +186,40 @@ public enum BoostStyles {
 	) -> [String] {
 		var chain: [[String]] = []
 		var name = host.lowercased()
+		let everywhere = sites[everySite] ?? []
 		while !name.isEmpty {
 			if let rules = sites[name] { chain.append(rules) }
 			guard !name.hasPrefix("["), let dot = name.firstIndex(of: ".") else { break }
 
 			name = String(name[name.index(after: dot)...])
 		}
-		return chain.reversed().flatMap(\.self)
+		return everywhere + chain.reversed().flatMap(\.self)
+	}
+
+	/// Whether `host` is one of `sites` or a subdomain of one.
+	public static func covers(
+		_ host: String,
+		sites: Set<String>
+	) -> Bool {
+		var name = host.lowercased()
+		while !name.isEmpty {
+			if sites.contains(name) { return true }
+			guard !name.hasPrefix("["), let dot = name.firstIndex(of: ".") else { break }
+
+			name = String(name[name.index(after: dot)...])
+		}
+		return false
 	}
 
 	/// A plain script, as each document starts: adopts the sheet for the document's site, or for
 	/// its parent's when it has none of its own (`about:srcdoc`, `about:blank`).
-	public static func documentStartScript(boosts: [String: Boost]) -> String {
+	public static func documentStartScript(
+		boosts: [String: Boost],
+		page: Page = .none
+	) -> String {
 		"""
 		(() => {
-		\(functions(sites: sites(boosts)))
+		\(functions(sites: sites(boosts, page: page)))
 		apply(document, globalThis);
 		})();
 		"""
@@ -146,9 +228,12 @@ public enum BoostStyles {
 	/// The body of an async function, for a page already open: applies `boosts` anew to the
 	/// document and the same-origin frames in it, and returns how many rules the top document's
 	/// sheet holds.
-	public static func updateScript(boosts: [String: Boost]) -> String {
+	public static func updateScript(
+		boosts: [String: Boost],
+		page: Page = .none
+	) -> String {
 		"""
-		\(functions(sites: sites(boosts)))
+		\(functions(sites: sites(boosts, page: page)))
 		const visit = (doc, win, depth) => {
 			apply(doc, win);
 			if (depth >= 4) return;
@@ -192,7 +277,7 @@ public enum BoostStyles {
 				if (name.startsWith('[') || dot < 0) break;
 				name = name.slice(dot + 1);
 			}
-			return chain.reverse().flat();
+			return (sites['\#(everySite)'] || []).concat(chain.reverse().flat());
 		};
 		const apply = (doc, win) => {
 			if (!doc || !('adoptedStyleSheets' in doc)) return;

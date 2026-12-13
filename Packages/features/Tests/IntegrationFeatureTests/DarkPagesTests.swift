@@ -1,4 +1,5 @@
 import BrowserCore
+import BrowserEngineClient
 import BrowserWorkspaceClient
 import Foundation
 import Testing
@@ -134,6 +135,39 @@ internal struct DarkPagesTests {
 		await store.receive(\.delegate.save)
 		#expect(store.state.workspace.profiles[id: profileID]?.darkPagesOffSites == ["capturecontext.dev"])
 		#expect(store.state.main.siteMenuContext?.darkPage == false)
+	}
+
+	/// DEV-1505 round 3: the site menu's Page look. Light is the profile's off site, as the switch
+	/// sets it; Dark goes to the site's Boost and takes the off site away.
+	@Test
+	internal func thePageLookSetsLightInTheProfileAndDarkInTheBoost() async throws {
+		var (state, document) = Self.state(available: true, mode: .withTheme)
+		let profileID = try #require(state.workspace.profiles.first?.id)
+		state.main.siteMenu.context = state.main.siteMenuContext
+		let row = try #require(state.main.siteMenu.context?.pageLook)
+		#expect(!row.isLight)
+		#expect(row.lightSite == "capturecontext.dev")
+		let kept = LockIsolated<[(String, BrowserPageLook?)]>([])
+		let store = TestStore(initialState: state) { AppFeature() } withDependencies: {
+			$0.workspaceDocument = document
+			$0.uuid = .incrementing
+			$0.browserEngine.setPageLook = { _, site, look in
+				kept.withValue { $0.append((site, look)) }
+				return true
+			}
+		}
+		store.exhaustivity = .off(showSkippedAssertions: false)
+
+		await store.send(.main(.ui(.siteMenu(.setPageLook(.light)))))
+		await store.receive(\.delegate.save)
+		#expect(store.state.workspace.profiles[id: profileID]?.darkPagesOffSites == ["capturecontext.dev"])
+		#expect(store.state.main.siteMenu.menu?.pageLook?.site == .light)
+
+		await store.send(.main(.ui(.siteMenu(.setPageLook(.dark)))))
+		await store.receive(\.delegate.save)
+		#expect(store.state.workspace.profiles[id: profileID]?.darkPagesOffSites == nil)
+		#expect(store.state.main.siteMenu.storedPageLook == .dark)
+		#expect(kept.value.map(\.1) == [nil, .dark])
 	}
 
 	private static func state(

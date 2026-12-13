@@ -32,6 +32,13 @@ import Foundation
 /// an element itself winning over every rule, inherited giving way to controls and overlays). The
 /// `@media (-arx-transparent-page)` feature is Blink's alone: a script can't add a media feature.
 ///
+/// Round 3 (Max, 14 Dec 2026): ``modeProperty`` `off`, which the app's Boost sheet sets for a site
+/// whose page look is Dark or Light, keeps the document opaque: nothing fades, and a root that
+/// paints nothing takes the body's color, or the page's canvas color, since the view draws no
+/// background of its own. ``blurProperty`` on the root, which the sheet sets while the blur is on,
+/// gives a faint element over other content (sticky, fixed, absolute, or a header) a backdrop blur
+/// of that radius, unless it or an ancestor has one already, as Blink does.
+///
 /// What the script can't follow, unlike Blink: a color a state brings (`:hover`, `:focus`), which
 /// the marked color covers until the next look; pseudo-elements; shadow roots; and frames.
 /// Images, gradients, video, canvases, text, borders and shadows are untouched; a PDF, image or
@@ -64,6 +71,10 @@ public enum TransparentPageStyles {
 	/// The custom property that sets an element's factor: a number from 0 to 1, a percentage, or
 	/// `none` (1). Boosts write it for a picked element.
 	public static let factorProperty: String = "--arx-transparent-factor"
+
+	/// The custom property that asks for a blur behind faint bars and floating boxes, in CSS
+	/// pixels (DEV-1505 round 3).
+	public static let blurProperty: String = "--arx-transparent-blur"
 
 	/// The tallest a link, `<summary>` or `<label>` styled as a button is, in points.
 	public static let buttonHeight: Double = 80
@@ -144,6 +155,8 @@ public enum TransparentPageStyles {
 	};
 
 	const factor = (descriptor) => {
+		// A site kept opaque: nothing fades.
+		if (descriptor.off) return 1;
 		const declared = Number.isFinite(descriptor.declared) ? descriptor.declared : null;
 		if (declared !== null && descriptor.declaredOwn) return declared;
 		if (!descriptor.isRoot) {
@@ -158,14 +171,37 @@ public enum TransparentPageStyles {
 		return OTHER_FACTOR;
 	};
 
+	// The blur radius `text` asks for, in pixels, 0 to 64; 0 for none.
+	const blurRadius = (text) => {
+		const value = String(text == null ? '' : text).trim().toLowerCase().replace(/px$/, '').trim();
+		if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(value)) return 0;
+		return Math.min(64, Math.max(0, parseFloat(value)));
+	};
+
+	// Whether a faint element blurs what's behind it: over other content, with no backdrop filter
+	// of its own or above it. `descriptor.blurred` says an ancestor has one.
+	const blurs = (descriptor, by) => !descriptor.isRoot && by < 1 && !descriptor.ownBackdrop && !descriptor.blurred &&
+		(['sticky', 'fixed', 'absolute'].includes(descriptor.position) || isHeader(descriptor));
+
 	const scaled = (color, by) => {
 		if (!color || !(color.a > 0) || !(by < 1)) return null;
 		const round = (value) => Math.round(value * 1000) / 1000;
 		return 'rgba(' + [Math.round(color.r), Math.round(color.g), Math.round(color.b), round(color.a * by)].join(', ') + ')';
 	};
 
+	// A group's look: a color, or `{ color, blur }` with a blur radius in pixels.
+	const declarations = (look) => {
+		const value = typeof look === 'string' ? { color: look, blur: 0 } : look;
+		const parts = value.color ? ['background-color: ' + value.color + ' !important'] : [];
+		if (value.blur > 0) {
+			const filter = 'blur(' + Math.round(value.blur) + 'px)';
+			parts.push('-webkit-backdrop-filter: ' + filter + ' !important', 'backdrop-filter: ' + filter + ' !important');
+		}
+		return parts.join('; ');
+	};
+
 	const css = (groups) => ['\#(marker) {}', '@layer arx-transparent-pages {']
-		.concat(groups.map(([group, color]) => '[\#(attribute)="' + group + '"] { background-color: ' + color + ' !important; }'))
+		.concat(groups.map(([group, look]) => '[\#(attribute)="' + group + '"] { ' + declarations(look) + '; }'))
 		.concat(['}'])
 		.join('\n');
 	"""#
@@ -222,8 +258,15 @@ public enum TransparentPageStyles {
 			try { return element.matches(selector); } catch (error) { return false; }
 		};
 		const pixels = (value) => parseFloat(value) || 0;
+		const rootStyle = getComputedStyle(root);
+		const radius = blurRadius(rootStyle.getPropertyValue('\#(blurProperty)'));
+		const hasBackdrop = (style) => {
+			const filter = style.backdropFilter || style.webkitBackdropFilter || 'none';
+			return filter !== 'none' && filter !== '';
+		};
 		// Elements come in document order, so a parent is described before its children.
 		const holding = new Map();
+		const blurring = new Map();
 		const declaring = new Map();
 		for (const element of elements) {
 			const style = getComputedStyle(element);
@@ -244,6 +287,9 @@ public enum TransparentPageStyles {
 				declared: factorValue(declaredText),
 				declaredOwn: declaredText !== '' && declaredText !== parentText,
 				manual: style.getPropertyValue('\#(modeProperty)').trim().toLowerCase() === 'manual',
+				off: style.getPropertyValue('\#(modeProperty)').trim().toLowerCase() === 'off',
+				ownBackdrop: hasBackdrop(style),
+				blurred: blurring.get(element.parentElement) === true,
 				overlay: element.hasAttribute('popover') || element.getAttribute('aria-modal') === 'true' ||
 					document.fullscreenElement === element || matches(element, ':modal') || matches(element, ':popover-open'),
 			};
@@ -262,8 +308,21 @@ public enum TransparentPageStyles {
 				}
 			}
 			holding.set(element, holds(descriptor));
-			const color = scaled(parseColor(style.backgroundColor), factor(descriptor));
-			if (color) found.set(element, color);
+			const by = factor(descriptor);
+			const parsed = parseColor(style.backgroundColor);
+			const color = scaled(parsed, by);
+			const blur = color && radius > 0 && blurs(descriptor, by) ? radius : 0;
+			blurring.set(element, descriptor.blurred || descriptor.ownBackdrop || blur > 0);
+			if (color) found.set(element, blur > 0 ? { color, blur } : color);
+		}
+		// A site kept opaque whose root paints nothing: the view draws no background, so the root
+		// takes the body's color as the canvas would, or the page's canvas color.
+		if (rootStyle.getPropertyValue('\#(modeProperty)').trim().toLowerCase() === 'off') {
+			const rootColor = parseColor(rootStyle.backgroundColor);
+			if (rootColor && rootColor.a === 0) {
+				const bodyColor = body ? parseColor(getComputedStyle(body).backgroundColor) : null;
+				found.set(root, bodyColor && bodyColor.a > 0 ? getComputedStyle(body).backgroundColor : 'Canvas');
+			}
 		}
 		return found;
 	};
@@ -277,18 +336,24 @@ public enum TransparentPageStyles {
 		try {
 			found = measure();
 		} catch (error) {}
+		const keyOf = (look) => typeof look === 'string' ? look : look.color + '|' + look.blur;
 		const groups = new Map();
-		for (const color of found.values()) {
-			if (!groups.has(color)) groups.set(color, String(groups.size));
+		const looks = new Map();
+		for (const look of found.values()) {
+			const key = keyOf(look);
+			if (!groups.has(key)) {
+				groups.set(key, String(groups.size));
+				looks.set(key, look);
+			}
 		}
 		for (const element of document.querySelectorAll('[' + ATTRIBUTE + ']')) {
 			if (!found.has(element)) element.removeAttribute(ATTRIBUTE);
 		}
-		for (const [element, color] of found) {
-			const group = groups.get(color);
+		for (const [element, look] of found) {
+			const group = groups.get(keyOf(look));
 			if (element.getAttribute(ATTRIBUTE) !== group) element.setAttribute(ATTRIBUTE, group);
 		}
-		const next = css(Array.from(groups, ([color, group]) => [group, color]));
+		const next = css(Array.from(groups, ([key, group]) => [group, looks.get(key)]));
 		if (next !== text) {
 			try {
 				current.replaceSync(next);

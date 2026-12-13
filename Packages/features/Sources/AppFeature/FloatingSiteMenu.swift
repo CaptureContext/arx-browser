@@ -167,6 +167,10 @@ internal struct FloatingSiteMenuRouting {
 		case .translatePage:
 			// Translate acts on a main window's page; a floating menu leaves it out.
 			return .none
+
+		case .changeOrganization:
+			// Page look belongs to a main window's menu (DEV-1505 round 3).
+			return .none
 		}
 	}
 }

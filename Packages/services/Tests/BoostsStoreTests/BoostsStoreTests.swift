@@ -105,4 +105,27 @@ internal struct BoostsStoreTests {
 		#expect(BoostsStore(directory: directory).boosts(for: first).count == 1)
 		#expect(BoostsStore(directory: directory).boosts(for: second).isEmpty)
 	}
+
+	/// Round 3 (DEV-1505): a site's page look is part of its Boost, per profile, on disk.
+	@Test
+	internal func aPageLookStaysWithItsProfileAndSite() throws {
+		defer { try? FileManager.default.removeItem(at: directory) }
+		let store = BoostsStore(directory: directory)
+		#expect(store.setLook(.dark, site: "Railway.com", in: first))
+		#expect(store.setLook(.transparent, site: "linear.app", in: first))
+		#expect(store.setLook(.transparent, site: "linear.app", in: second))
+		#expect(store.look(for: first, site: "railway.com") == .dark)
+		#expect(store.look(for: second, site: "railway.com") == nil)
+		store.flush()
+
+		let reopened = BoostsStore(directory: directory)
+		#expect(reopened.sitesByProfile(with: .transparent) == [first: ["linear.app"], second: ["linear.app"]])
+		#expect(reopened.sitesByProfile(with: .dark) == [first: ["railway.com"]])
+
+		// Automatic takes the look away, and a Boost with nothing else goes.
+		#expect(reopened.setLook(nil, site: "railway.com", in: first))
+		#expect(reopened.boosts(for: first)["railway.com"] == nil)
+		reopened.setPrivate(second)
+		#expect(!reopened.setLook(.dark, site: "railway.com", in: second))
+	}
 }

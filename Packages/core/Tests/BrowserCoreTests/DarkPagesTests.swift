@@ -13,7 +13,7 @@ internal struct DarkPagesTests {
 	}
 
 	@Test
-	internal func aConfigurationCarriesEachProfilesSitesOnlyWhileActive() async throws {
+	internal func aConfigurationCarriesEachProfilesSitesWhetherOrNotActive() async throws {
 		let work: Profile = .init(id: .init(rawValue: UUID()), name: "Work", darkPagesOffSites: ["figma.com"])
 		let home: Profile = .init(id: .init(rawValue: UUID()), name: "Home")
 
@@ -22,8 +22,42 @@ internal struct DarkPagesTests {
 		#expect(active.offSites(for: work.id) == ["figma.com"])
 		#expect(active.offSites(for: home.id).isEmpty)
 
+		// Inactive, the off sites still come: they're Light, which transparent pages keep opaque.
 		let inactive: DarkPagesConfiguration = .init(mode: .withTheme, appearanceIsDark: false, profiles: [work, home])
-		#expect(inactive == .off)
+		#expect(!inactive.isActive)
+		#expect(inactive.offSites(for: work.id) == ["figma.com"])
+		#expect(!inactive.darkens(URL(string: "https://news.example")!, in: home.id))
+	}
+
+	@Test
+	internal func pageLooksDecideWhatIsDarkAndWhatStaysOpaque() async throws {
+		let profile: Profile.ID = .init(rawValue: UUID())
+		let work: Profile = .init(id: profile, name: "Work", darkPagesOffSites: ["figma.com"])
+		let looks = (dark: [profile: ["railway.com", "figma.com"]], transparent: [profile: ["linear.app"]])
+
+		// Dark windows: Dark and Transparent sites are dark whatever the mode; Light wins.
+		let dark: DarkPagesConfiguration = .init(
+			mode: .off, appearanceIsDark: true, profiles: [work],
+			darkSites: looks.dark, transparentSites: looks.transparent
+		)
+		#expect(!dark.isActive)
+		#expect(dark.darkensAny(in: profile))
+		#expect(dark.darkens(URL(string: "https://railway.com/project")!, in: profile))
+		#expect(dark.darkens(URL(string: "https://docs.railway.com")!, in: profile))
+		#expect(dark.darkens(URL(string: "https://linear.app")!, in: profile))
+		#expect(!dark.darkens(URL(string: "https://figma.com")!, in: profile))
+		#expect(!dark.darkens(URL(string: "https://news.example")!, in: profile))
+		#expect(Set(dark.opaqueSites(for: profile)) == ["figma.com", "railway.com"])
+
+		// Light windows: a Transparent site is never dark, even while the mode is Always.
+		let light: DarkPagesConfiguration = .init(
+			mode: .always, appearanceIsDark: false, profiles: [work],
+			darkSites: looks.dark, transparentSites: looks.transparent
+		)
+		#expect(light.darkens(URL(string: "https://railway.com")!, in: profile))
+		#expect(!light.darkens(URL(string: "https://linear.app")!, in: profile))
+		#expect(light.darkens(URL(string: "https://news.example")!, in: profile))
+		#expect(Set(light.opaqueSites(for: profile)) == ["figma.com", "railway.com"])
 	}
 
 	@Test

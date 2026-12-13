@@ -1,6 +1,7 @@
 import BoostsStore
 import BrowserCore
 import CryptoKit
+import ElementPicker
 import Foundation
 import HiddenElementsStore
 import WebKit
@@ -52,12 +53,41 @@ public final class WebKitPages {
 				self?.boostsChanged(profile)
 			}
 			for page in pages.values where !page.isPrivate && page.isTransparent {
-				page.setBoosts(boosts?.boosts(for: page.profileID) ?? [:])
+				page.setBoosts(boosts?.boosts(for: page.profileID) ?? [:], page: transparentPageStyle(page))
 			}
 		}
 	}
 
 	private var boostsObservation: BoostsStore.Observation?
+
+	/// The blur behind faint bars and floating boxes, in CSS pixels, nil while it's off (DEV-1505
+	/// round 3).
+	public private(set) var transparentPageBlur: Double?
+
+	/// What a transparent page takes beside its Boosts: its profile's sites kept opaque and the
+	/// blur.
+	internal func transparentPageStyle(_ page: WebKitPage) -> BoostStyles.Page {
+		.init(opaqueSites: Set(darkPages.opaqueSites(for: darkPagesProfile(page))), blur: transparentPageBlur)
+	}
+
+	/// Sets the blur, nil for none: every transparent page follows now and as documents start.
+	public func setTransparentPageBlur(_ radius: Double?) {
+		let radius = radius.flatMap { $0 > 0 ? min($0, BoostStyles.maximumBlur) : nil }
+		guard radius != transparentPageBlur else { return }
+
+		transparentPageBlur = radius
+		transparentPageStylesChanged()
+	}
+
+	/// The sites kept opaque or the blur changed: every ordinary transparent page follows.
+	private func transparentPageStylesChanged() {
+		for page in pages.values where !page.isPrivate && page.isTransparent {
+			let set = boosts?.boosts(for: page.profileID) ?? [:]
+			let style = transparentPageStyle(page)
+			page.setBoosts(set, page: style)
+			Task { @MainActor in await page.applyBoosts(set, page: style) }
+		}
+	}
 
 	/// The buttons of a page's JavaScript alert and confirm dialogs, in the interface's language:
 	/// the app sets them from its catalog (DEV-1291), which this package can't read.
@@ -164,7 +194,7 @@ public final class WebKitPages {
 			boosts?.setPrivate(tab.profileID)
 		} else {
 			if let hiddenElements { page.setHiddenElements(hiddenElements.sites(for: tab.profileID)) }
-			if let boosts, page.isTransparent { page.setBoosts(boosts.boosts(for: tab.profileID)) }
+			if page.isTransparent { page.setBoosts(boosts?.boosts(for: tab.profileID) ?? [:], page: transparentPageStyle(page)) }
 		}
 		page.darkening.darkens = darkens(page)
 		pages[tab.id] = page
@@ -190,8 +220,9 @@ public final class WebKitPages {
 
 		let set = boosts.boosts(for: profile)
 		for page in pages.values where page.profileID == profile && !page.isPrivate && page.isTransparent {
-			page.setBoosts(set)
-			Task { @MainActor in await page.applyBoosts(set) }
+			let style = transparentPageStyle(page)
+			page.setBoosts(set, page: style)
+			Task { @MainActor in await page.applyBoosts(set, page: style) }
 		}
 	}
 
@@ -199,18 +230,20 @@ public final class WebKitPages {
 	public func setDarkPages(_ configuration: DarkPagesConfiguration) {
 		guard configuration != darkPages else { return }
 
+		let opaqueChanged = configuration.opaqueSites != darkPages.opaqueSites
 		darkPages = configuration
 		for page in pages.values {
 			page.darkening.darkens = darkens(page)
 			page.applyDarkPages()
 		}
+		if opaqueChanged { transparentPageStylesChanged() }
 	}
 
 	private func darkens(_ page: WebKitPage) -> (@MainActor (URL) -> Bool)? {
-		guard darkPages.isActive else { return nil }
+		let profile = darkPagesProfile(page)
+		guard darkPages.darkensAny(in: profile) else { return nil }
 
 		let configuration = darkPages
-		let profile = darkPagesProfile(page)
 		return { url in configuration.darkens(url, in: profile) }
 	}
 

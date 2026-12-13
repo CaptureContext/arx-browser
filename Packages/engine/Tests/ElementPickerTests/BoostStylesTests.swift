@@ -57,6 +57,40 @@ internal struct BoostStylesTests {
 		#expect(BoostStyles.rules(for: "example.org", in: sites).isEmpty)
 	}
 
+	/// Round 3 (DEV-1505): a site kept opaque turns Arx's fading off before its own rules, and the
+	/// blur, under every site, comes first and gives way to a site's own value.
+	@Test
+	internal func opaqueSitesAndTheBlurAreRulesOfTheSheet() {
+		let sites = BoostStyles.sites(
+			["railway.com": .init(site: "railway.com", elements: [.init(selector: ".sheet", transparentFactor: 0.8)], look: .dark)],
+			page: .init(opaqueSites: ["railway.com", "Figma.com"], blur: 20)
+		)
+		#expect(sites["railway.com"] == [
+			":root { --arx-transparent-mode: off !important; }",
+			".sheet { --arx-transparent-factor: 0.8 !important; }",
+		])
+		#expect(sites["figma.com"] == [":root { --arx-transparent-mode: off !important; }"])
+		#expect(sites[BoostStyles.everySite] == [":root { --arx-transparent-blur: 20px; }"])
+		#expect(BoostStyles.rules(for: "www.figma.com", in: sites) == [
+			":root { --arx-transparent-blur: 20px; }",
+			":root { --arx-transparent-mode: off !important; }",
+		])
+		#expect(BoostStyles.rules(for: "news.example", in: sites) == [":root { --arx-transparent-blur: 20px; }"])
+		#expect(BoostStyles.blurRule(500) == ":root { --arx-transparent-blur: 64px; }")
+		#expect(BoostStyles.sites([:], page: .none).isEmpty)
+		#expect(BoostStyles.covers("docs.railway.com", sites: ["railway.com"]))
+		#expect(!BoostStyles.covers("railway.co", sites: ["railway.com"]))
+	}
+
+	/// Round 3: a Boost that keeps only a page look isn't empty, and an older file reads without one.
+	@Test
+	internal func aLookIsPartOfTheBoost() throws {
+		#expect(!Boost(site: "railway.com", look: .transparent).isEmpty)
+		#expect(Boost(site: "railway.com").isEmpty)
+		let old = try JSONDecoder().decode(Boost.self, from: Data(#"{"site":"example.com","elements":[]}"#.utf8))
+		#expect(old.look == nil)
+	}
+
 	/// A file written today reads after later Boost pieces add fields, and the other way round.
 	@Test
 	internal func aBoostDecodesWithFieldsItDoesntKnow() throws {

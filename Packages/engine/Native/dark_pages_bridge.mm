@@ -19,6 +19,8 @@ class DarkPagesData final : public content::WebContentsUserData<DarkPagesData> {
 
   bool enabled = false;
   std::vector<std::string> off_sites;
+  // Sites kept dark whether or not the page is (DEV-1505 round 3).
+  std::vector<std::string> on_sites;
 
  private:
   explicit DarkPagesData(content::WebContents* contents)
@@ -47,21 +49,22 @@ std::string SiteOf(const GURL& url) {
   return host;
 }
 
-bool IsOff(const std::string& site, const std::vector<std::string>& off_sites) {
-  for (const auto& off : off_sites) {
-    if (site == off || base::EndsWith(site, "." + off)) return true;
+bool Matches(const std::string& site, const std::vector<std::string>& sites) {
+  for (const auto& listed : sites) {
+    if (site == listed || base::EndsWith(site, "." + listed)) return true;
   }
   return false;
 }
 
 // Whether the page's main document is darkened: an http(s) site that isn't
-// turned off, or the blank document a new page starts with.
+// turned off, while the page is dark or the site is kept dark, or the blank
+// document a dark page starts with.
 bool ShouldDarken(content::WebContents* contents, const DarkPagesData& data) {
-  if (!data.enabled) return false;
   const GURL& url = contents->GetPrimaryMainFrame()->GetLastCommittedURL();
-  if (url.is_empty() || url.IsAboutBlank()) return true;
+  if (url.is_empty() || url.IsAboutBlank()) return data.enabled;
   const std::string site = SiteOf(url);
-  return !site.empty() && !IsOff(site, data.off_sites);
+  if (site.empty() || Matches(site, data.off_sites)) return false;
+  return data.enabled || Matches(site, data.on_sites);
 }
 
 }  // namespace
@@ -88,7 +91,17 @@ void SetDarkPages(content::WebContents* contents,
   }
   const bool was = ShouldDarken(contents, *data);
   data->enabled = enabled;
-  data->off_sites = std::move(off_sites);
+  data->off_sites.clear();
+  data->on_sites.clear();
+  // An entry starting with "+" is a site kept dark; an engine before round 3
+  // reads it as an off site no host matches.
+  for (auto& site : off_sites) {
+    if (base::StartsWith(site, "+")) {
+      if (site.size() > 1) data->on_sites.push_back(site.substr(1));
+    } else {
+      data->off_sites.push_back(std::move(site));
+    }
+  }
   // Recomputing runs ApplyDarkPages again; only a change is worth a restyle.
   if (ShouldDarken(contents, *data) != was) contents->NotifyPreferencesChanged();
 }

@@ -175,6 +175,13 @@ public final class ChromiumBrowserEngine {
 	internal var boostsStore: BoostsStore?
 	internal var boostsObservation: BoostsStore.Observation?
 
+	/// The blur behind faint bars and floating boxes, in CSS pixels, nil while it's off
+	/// (DEV-1505 round 3).
+	internal var transparentPageBlur: Double?
+
+	/// Whether each page draws without a base color now, as its site's page look says.
+	internal var transparentBackgrounds: [Tab.ID: Bool] = [:]
+
 	/// DEV-1019: profiles whose lines from uBlock's My filters are being brought over.
 	internal var convertingMyFilters: Set<Profile.ID> = []
 	internal var pages: [Tab.ID: ChromiumPage] = [:] {
@@ -642,6 +649,7 @@ public final class ChromiumBrowserEngine {
 		}
 		pages[id] = page
 		tabIDsByPage[page.identifier] = id
+		transparentBackgrounds[id] = nil
 		applyDarkPages(to: id)
 		setHiddenElements(on: id)
 		applyTransparentBackground(to: id)
@@ -656,6 +664,7 @@ public final class ChromiumBrowserEngine {
 			tabIDsByPage[page.identifier] = nil
 		}
 		blankStartPages.remove(page.identifier)
+		transparentBackgrounds[id] = nil
 		pageDownloads[id] = nil
 		frameBaselines[id] = nil
 		framesSeen[id] = nil
