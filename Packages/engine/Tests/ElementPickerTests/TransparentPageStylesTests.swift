@@ -432,6 +432,75 @@ internal struct TransparentPageStylesTests {
 		#expect(filters == ["blur(20px)", "none", "blur(20px)", "blur(20px)", "none", "blur(20px)", "none"])
 	}
 
+	/// Railway's side panel as Max read its computed chain (round 5): the painter is a static grid
+	/// row; its parent, the pane, is a static grid item raised with `z-index: 30` inside a relative
+	/// grid wrapper that covers the canvas; the stack under it is relative and absolute boxes with
+	/// `inset: 0` down to a painted page background.
+	private static let railwayPanelPage = """
+	<html><head><style>
+	html, body { margin: 0; }
+	.page { position: relative; height: 100vh; background: rgb(19, 17, 28); }
+	.inset { position: absolute; inset: 0; display: flex; flex-direction: column; }
+	.grow { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+	.relative { position: relative; flex: 1; min-height: 0; }
+	.cover { position: absolute; inset: 0; overflow: hidden; }
+	.grid-cover { position: absolute; inset: 0; display: grid; }
+	.stack { position: relative; z-index: 0; display: grid; }
+	.nested { position: relative; height: 100%; overflow-y: auto; display: block; }
+	.wrapper { position: relative; display: grid; justify-items: end; inset: 0; transform: translateX(-1px); }
+	.pane { z-index: 30; width: 300px; }
+	.painter { display: grid; width: 100%; background: rgb(24, 22, 34); }
+	.content { height: 400px; }
+	</style></head><body>
+	<div class="page"><div class="inset"><div class="grow"><div class="grow"><div class="relative">
+	<div class="cover"><div class="grid-cover"><div class="stack"><div class="nested"><div class="wrapper">
+	<div class="pane"><div class="painter" id="painter"><div class="scroller"><div class="content" id="content"></div></div></div></div>
+	</div></div></div></div></div>
+	</div></div></div></div></div>
+	</body></html>
+	"""
+
+	/// A static grid item raised with a z-index sits over other content: the first box that
+	/// paints inside it blurs what's behind it, and the page under the stack doesn't.
+	@MainActor
+	@Test
+	internal func aGridItemRaisedByAZIndexBlursWhatIsBehind() async throws {
+		let style = BoostStyles.Page(blur: 20)
+		let page = try await WebPage(html: Self.railwayPanelPage, before: [BoostStyles.documentStartScript(boosts: [:], page: style)])
+		try await page.waitFor("return document.querySelector('.page').hasAttribute('\(TransparentPageStyles.attribute)');")
+		let filters: [String] = try await page.run("""
+		globalThis.__arxTransparentPages.run();
+		const filter = (selector) => {
+			const style = getComputedStyle(document.querySelector(selector));
+			return style.backdropFilter || style.webkitBackdropFilter || 'none';
+		};
+		return ['#painter', '.page', '.pane', '#content'].map(filter);
+		""")
+		#expect(filters == ["blur(20px)", "none", "none", "none"])
+	}
+
+	/// A z-index alone doesn't raise a static box that isn't a grid or flex item.
+	@MainActor
+	@Test
+	internal func aZIndexOutsideAGridOrFlexDoesNotRaiseAStaticBox() async throws {
+		let style = BoostStyles.Page(blur: 20)
+		let html = """
+		<html><head><style>
+		html, body { margin: 0; background: rgb(19, 17, 28); }
+		.pane { z-index: 30; }
+		.painter { background: rgb(24, 22, 34); height: 40px; }
+		</style></head><body><div><div class="pane"><div class="painter" id="painter"></div></div></div></body></html>
+		"""
+		let page = try await WebPage(html: html, before: [BoostStyles.documentStartScript(boosts: [:], page: style)])
+		try await page.waitFor("return document.body.hasAttribute('\(TransparentPageStyles.attribute)');")
+		let filter: String = try await page.run("""
+		globalThis.__arxTransparentPages.run();
+		const style = getComputedStyle(document.getElementById('painter'));
+		return style.backdropFilter || style.webkitBackdropFilter || 'none';
+		""")
+		#expect(filter == "none")
+	}
+
 	/// A second look reads the site's own colors, not the faint ones: nothing gets fainter twice.
 	@MainActor
 	@Test

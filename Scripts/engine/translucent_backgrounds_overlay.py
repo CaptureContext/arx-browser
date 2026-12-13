@@ -107,6 +107,11 @@ wrapper), so the cards of a page under such a wrapper stay unblurred. A relative
 with a z-index of its own sits over too: a layout can raise a panel over a canvas without taking it
 out of the flow.
 
+Round 5 (Max's computed chain from Railway's side panel, 14 Dec 2026): the painter is a static
+grid row whose parent, the pane, is a static grid item raised with `z-index: 30`, inside a
+relative wrapper with `inset-0` over the canvas. A grid or flex item honours a z-index without
+being positioned, so such an item with a z-index of its own sits over other content too.
+
 Custom properties, not prefixed ones: Blink reads them in the style adjustment and WebKit's
 script reads them with `getComputedStyle`, with no parser work, so one Boost stylesheet works on
 both engines; the media feature is how a site detects support, since `@supports` accepts any
@@ -565,7 +570,9 @@ inline bool ArxHasBackdropFilterAbove(const Element& element,
 }}
 
 // Whether a box sits over other content by its own position: sticky, fixed or
-// absolute, or relatively positioned with a z-index of its own.
+// absolute, or raised by a z-index of its own where a z-index applies: a
+// relatively positioned box, or a grid or flex item, static too (round 5,
+// Railway's side panel). AllowsZIndex is Blink's own record of both.
 template <typename Style>
 bool ArxSitsOver(const Style& style) {{
   switch (style.GetPosition()) {{
@@ -573,10 +580,8 @@ bool ArxSitsOver(const Style& style) {{
     case EPosition::kFixed:
     case EPosition::kAbsolute:
       return true;
-    case EPosition::kRelative:
-      return !style.HasAutoZIndex();
     default:
-      return false;
+      return style.AllowsZIndex() && !style.HasAutoZIndex();
   }}
 }}
 

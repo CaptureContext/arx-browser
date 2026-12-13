@@ -41,7 +41,8 @@ import Foundation
 /// first box that paints inside a box over other content, up to ``painterDepth`` ancestors that
 /// paint nothing below it, unless that box covers the whole page both ways; and a relatively
 /// positioned box with a z-index of its own sits over other content too (Railway's panel and
-/// toolbar paint their backgrounds on an in-flow child).
+/// toolbar paint their backgrounds on an in-flow child). Round 5: so does a grid or flex item with a
+/// z-index of its own, static or not, as Railway's side panel is.
 ///
 /// What the script can't follow, unlike Blink: a color a state brings (`:hover`, `:focus`), which
 /// the marked color covers until the next look; pseudo-elements; shadow roots; and frames.
@@ -187,9 +188,10 @@ public enum TransparentPageStyles {
 	};
 
 	// Whether a box sits over other content by its own position: sticky, fixed or absolute, or
-	// relatively positioned with a z-index of its own.
+	// raised by a z-index of its own where a z-index applies: a relatively positioned box, or a
+	// grid or flex item, static too (`descriptor.zItem`, round 5).
 	const sitsOver = (descriptor) => ['sticky', 'fixed', 'absolute'].includes(descriptor.position) ||
-		(descriptor.position === 'relative' && Number.isFinite(descriptor.zIndex));
+		((descriptor.position === 'relative' || !!descriptor.zItem) && Number.isFinite(descriptor.zIndex));
 
 	// Whether a faint element blurs what's behind it: over other content, or the first box that
 	// paints inside one (`descriptor.insideOver`), with no backdrop filter of its own or above it.
@@ -285,12 +287,15 @@ public enum TransparentPageStyles {
 		// For a box that paints nothing: how many such boxes up to the nearest one over other
 		// content, itself included, while that's no more than the painter depth.
 		const reaching = new Map();
+		// Each element's computed display, for whether its children are grid or flex items.
+		const displays = new Map();
 		for (const element of elements) {
 			const style = getComputedStyle(element);
 			const tag = element.localName;
 			const zIndex = parseInt(style.zIndex, 10);
 			const declaredText = style.getPropertyValue('\#(factorProperty)').trim();
 			declaring.set(element, declaredText);
+			displays.set(element, style.display);
 			const parentText = declaring.has(element.parentElement)
 				? declaring.get(element.parentElement)
 				: (element.parentElement ? getComputedStyle(element.parentElement).getPropertyValue('\#(factorProperty)').trim() : '');
@@ -308,6 +313,9 @@ public enum TransparentPageStyles {
 				ownBackdrop: hasBackdrop(style),
 				blurred: blurring.get(element.parentElement) === true,
 				insideOver: reaching.has(element.parentElement),
+				zItem: /\b(flex|grid)\b/.test(displays.has(element.parentElement)
+					? displays.get(element.parentElement)
+					: (element.parentElement ? getComputedStyle(element.parentElement).display : '')),
 				overlay: element.hasAttribute('popover') || element.getAttribute('aria-modal') === 'true' ||
 					document.fullscreenElement === element || matches(element, ':modal') || matches(element, ':popover-open'),
 			};
