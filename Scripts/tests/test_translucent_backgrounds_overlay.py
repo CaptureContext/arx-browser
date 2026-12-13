@@ -206,7 +206,6 @@ class TranslucentBackgroundsOverlayTests(unittest.TestCase):
         # Round 4, 14 Dec 2026: Railway's panel and toolbar paint their backgrounds on an in-flow
         # child of the positioned box, and a layout can raise a panel with a z-index alone.
         helpers = self.helpers()
-        self.assertIn("    case EPosition::kRelative:\n      return !style.HasAutoZIndex();", helpers)
         self.assertIn(f"depth < {overlay.PAINTER_DEPTH};", helpers)
         self.assertIn("if (!style || style->HasBackground()) {\n      return false;", helpers)
         self.assertIn("(ArxSitsOver(*style) && !ArxCoversPage(*style))", helpers)
@@ -214,6 +213,18 @@ class TranslucentBackgroundsOverlayTests(unittest.TestCase):
         self.assertIn("ArxPaintsInsideOver(element, is_pseudo_element);", helpers)
         styles = (ROOT / "Packages/engine/Sources/ElementPicker/TransparentPageStyles.swift").read_text()
         self.assertIn(f"public static let painterDepth: Int = {overlay.PAINTER_DEPTH}", styles)
+
+    def test_a_grid_or_flex_item_raised_by_a_z_index_sits_over(self):
+        # Round 5, Max's chain from Railway's side panel: the pane is a static grid item with
+        # z-index 30, the painter a static row inside it, the wrapper relative with inset 0.
+        helpers = self.helpers()
+        sits = helpers[helpers.index("bool ArxSitsOver(const Style& style) {"):]
+        sits = sits[:sits.index("\n}\n") + 3]
+        self.assertIn("    default:\n      return style.AllowsZIndex() && !style.HasAutoZIndex();", sits)
+        self.assertNotIn("kRelative", sits)
+        # Blink sets AllowsZIndex for positioned boxes and grid and flex items in
+        # AdjustComputedStyle, which runs before the uncacheable adjustment that holds the blur.
+        self.assertIn("RunUncacheableStyleAdjustment", overlay.UNCACHEABLE)
 
     def test_the_blur_limit_matches_the_app(self):
         styles = (ROOT / "Packages/engine/Sources/ElementPicker/BoostStyles.swift").read_text()

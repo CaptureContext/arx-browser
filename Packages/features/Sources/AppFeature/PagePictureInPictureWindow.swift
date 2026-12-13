@@ -222,6 +222,9 @@ internal struct PagePictureInPictureContent: View {
 /// outside the page, which keeps every click; while the pointer is away it fades with the window
 /// around the page, which stays where it is (DEV-1389).
 internal struct PagePictureInPictureView: View {
+	/// `ARX_TRANSPARENT_PAGES` (DEV-1505), read once: it waits for a relaunch.
+	private static let transparentPages: Bool = FeatureFlag.transparentPages.isOn()
+
 	internal let tabID: BrowserCore.Tab.ID
 	internal let surface: BrowserSurfaceClient
 	internal let url: URL?
@@ -289,6 +292,9 @@ internal struct PagePictureInPictureView: View {
 					.allowsHitTesting(false)
 				ZStack(alignment: .top) {
 					BrowserSurface(tabID: tabID, client: surface)
+						// A transparent page (DEV-1505) lets the card's see-through ground through,
+						// as in the main window: the solid ground under it made PiP opaque.
+						.browserTransparentPage(Self.transparentPages)
 					if let notice {
 						notice
 					}
