@@ -32,7 +32,9 @@ internal struct SettingsPageSearchTests {
 		if let firstFlag {
 			#expect(results[firstFlag...].allSatisfy { $0.destination.featureFlag != nil })
 		}
-		expectNoDifference(results.first?.destination, .row(.appearance, .windowMaterial))
+		#expect(results.first?.destination.featureFlag == nil)
+		#expect(results.contains { $0.destination == .row(.appearance, .windowMaterial) })
+		#expect(results.contains { $0.destination == .row(.appearance, .transparentPageBlur) })
 	}
 
 	@Test
