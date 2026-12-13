@@ -181,8 +181,9 @@ internal struct SettingsFeatureFlagsTests {
 		expectNoDifference(entry.category, .advanced)
 		expectNoDifference(
 			SettingsCategory.searchIndex.matching(FeatureFlag.iCloudSync.name).first?.destination,
-			.page(.featureFlags)
+			.featureFlag(.iCloudSync)
 		)
+		expectNoDifference(SettingsDestination.featureFlag(.iCloudSync).access, .user)
 	}
 
 	private static func client(

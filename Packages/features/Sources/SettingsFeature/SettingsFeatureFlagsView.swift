@@ -6,12 +6,21 @@ import _ComposableArchitecture
 
 /// The Feature Flags page: Relaunch while a change waits for one, then every flag with what it
 /// does, its name, a warning where it has one, why it's off by default where it is, and its
-/// toggle, locked when the environment sets it.
+/// toggle, locked when the environment sets it. The search in the page's bar narrows the list
+/// (DEV-1557), and a flag the sidebar's search found is highlighted for a moment.
 internal struct SettingsFeatureFlagsView: View {
 	private let store: StoreOf<SettingsAdvanced>
+	private let query: String
+	private let highlighted: FeatureFlag?
 
-	internal init(store: StoreOf<SettingsAdvanced>) {
+	internal init(
+		store: StoreOf<SettingsAdvanced>,
+		query: String = "",
+		highlighted: FeatureFlag? = nil
+	) {
 		self.store = store
+		self.query = query
+		self.highlighted = highlighted
 	}
 
 	internal var body: some View {
@@ -29,8 +38,17 @@ internal struct SettingsFeatureFlagsView: View {
 			SettingsSection(
 				caption: String.localized(.appUI.featureFlags.description),
 				content: {
-					ForEach(FeatureFlag.allCases, id: \.self) { flag in
-						row(flag)
+					let flags = FeatureFlag.matching(query)
+					if flags.isEmpty {
+						Text(localized: .appUI.featureFlags.noMatches)
+							.foregroundStyle(.secondary)
+							.frame(maxWidth: .infinity, minHeight: 48)
+					} else {
+						ForEach(flags, id: \.self) { flag in
+							row(flag)
+								.settingsHighlight(highlighted == flag)
+								.id(flag)
+						}
 					}
 				},
 				footer: { Text(localized: .appUI.featureFlags.environmentNote) }

@@ -45,6 +45,15 @@ public struct SettingsFeature {
 		/// The row a search result scrolled to, highlighted for a moment.
 		public var highlightedAnchor: SettingsAnchor?
 
+		/// The feature flag a search result scrolled to on Feature Flags, highlighted for a moment
+		/// (DEV-1557).
+		public var highlightedFeatureFlag: FeatureFlag?
+
+		/// What the page in front filters its list by, from the search in its bar (DEV-1557):
+		/// Feature Flags, WebKit sites and Sites kept loaded. Another page, or none, starts with
+		/// an empty one.
+		public var pageQuery: String
+
 		/// Helium's bundled !bang list; empty until the app has read it.
 		public var bangs: BangCatalog
 
@@ -198,6 +207,8 @@ public struct SettingsFeature {
 			self.selectedAgentClientID = nil
 			self.page = nil
 			self.highlightedAnchor = nil
+			self.highlightedFeatureFlag = nil
+			self.pageQuery = ""
 			self.bangs = bangs
 			self.organization = .init()
 			self.shortcuts = .init(query: shortcutQuery)
@@ -275,6 +286,9 @@ public struct SettingsFeature {
 			/// Opens a page inside the pane, or goes back with nil.
 			case pagePresented(SettingsPage?)
 
+			/// The search in the bar of the page in front changed (DEV-1557).
+			case pageQueryChanged(String)
+
 			/// Opens a client's page under MCP › Clients (DEV-1435).
 			case agentClientSelected(UUID)
 
@@ -292,6 +306,9 @@ public struct SettingsFeature {
 
 			/// A search result's highlight has been shown long enough.
 			case highlightEnded(SettingsAnchor)
+
+			/// A found feature flag's highlight has been shown long enough (DEV-1557).
+			case featureFlagHighlightEnded(FeatureFlag)
 
 			/// Whether the profile has iCloud Passwords; nil when its extensions couldn't be read.
 			case iCloudPasswordsRead(Profile.ID, Bool?)
@@ -406,7 +423,9 @@ public struct SettingsFeature {
 			state.category = category
 			state.panel = nil
 			state.page = nil
+			state.pageQuery = ""
 			state.highlightedAnchor = nil
+			state.highlightedFeatureFlag = nil
 			return .cancel(id: HighlightID())
 		}
 
@@ -414,13 +433,18 @@ public struct SettingsFeature {
 			state.category = destination.category
 			state.panel = nil
 
-			// A page this build doesn't list opens its pane instead (DEV-871).
+			// A page this build doesn't list opens its pane instead (DEV-871). A feature flag opens
+			// Feature Flags with the whole list, so the flag is on it (DEV-1557).
 			if case let .page(page) = destination, SettingsPage.available.contains(page) {
 				state.page = page
+			} else if destination.featureFlag != nil {
+				state.page = .featureFlags
 			} else {
 				state.page = nil
 			}
+			state.pageQuery = ""
 			state.highlightedAnchor = destination.anchor
+			state.highlightedFeatureFlag = destination.featureFlag
 			var effects: [Effect<Action>] = []
 			switch destination {
 			case let .panel(panel, _):
@@ -438,10 +462,17 @@ public struct SettingsFeature {
 					.send(.extensions(.ui(.present)))
 				))
 
-			case .pane, .row, .page:
+			case .pane, .row, .page, .featureFlag:
 				break
 			}
-			if let anchor = destination.anchor {
+			if let flag = destination.featureFlag {
+				let timer: Effect<Action> = .run { [clock] send in
+					try await clock.sleep(for: Self.highlightDuration)
+					await send(.event(.featureFlagHighlightEnded(flag)))
+				}
+				.cancellable(id: HighlightID())
+				effects.append(.concatenate(.cancel(id: HighlightID()), timer))
+			} else if let anchor = destination.anchor {
 				let timer: Effect<Action> = .run { [clock] send in
 					try await clock.sleep(for: Self.highlightDuration)
 					await send(.event(.highlightEnded(anchor)))
@@ -511,6 +542,22 @@ public struct SettingsFeature {
 			return .none
 		}
 
+		Pullback(\.event.featureFlagHighlightEnded) { state, flag in
+			if state.highlightedFeatureFlag == flag { state.highlightedFeatureFlag = nil }
+			return .none
+		}
+
+		Pullback(\.ui.pageQueryChanged) { state, query in
+			state.pageQuery = query
+			return .none
+		}
+
+		// A page's search belongs to it: another page, or going back, starts with an empty one.
+		Pullback(\.ui.pagePresented) { state, page in
+			if page != state.page { state.pageQuery = "" }
+			return .none
+		}
+
 		Pullback(\.ui.pagePresented) { state, page in
 
 			// A page this build doesn't list stays closed (DEV-871).
@@ -539,6 +586,7 @@ public struct SettingsFeature {
 			state.panel = nil
 			state.selectedAgentClientID = id
 			state.page = .agentClient
+			state.pageQuery = ""
 			return .none
 		}
 

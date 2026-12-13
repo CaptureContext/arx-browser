@@ -61,6 +61,10 @@ public enum SettingsDestination: Hashable, Sendable {
 	/// The selected profile's Extensions sheet (DEV-801).
 	case extensions
 
+	/// A flag on Advanced › Feature Flags (DEV-1557): the page opens scrolled to it and highlights
+	/// it briefly.
+	case featureFlag(FeatureFlag)
+
 	/// The pane Settings shows for it.
 	public var category: SettingsCategory {
 		switch self {
@@ -68,6 +72,7 @@ public enum SettingsDestination: Hashable, Sendable {
 		case let .page(page): page.category
 		case let .panel(panel, _): panel.category
 		case .extensions: .profiles
+		case .featureFlag: SettingsPage.featureFlags.category
 		}
 	}
 
@@ -75,8 +80,14 @@ public enum SettingsDestination: Hashable, Sendable {
 	public var anchor: SettingsAnchor? {
 		switch self {
 		case let .row(_, anchor), let .panel(_, anchor): anchor
-		case .pane, .page, .extensions: nil
+		case .pane, .page, .extensions, .featureFlag: nil
 		}
+	}
+
+	/// The feature flag Feature Flags scrolls to and highlights, if any.
+	public var featureFlag: FeatureFlag? {
+		guard case let .featureFlag(flag) = self else { return nil }
+		return flag
 	}
 }
 
@@ -221,6 +232,18 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
 		case .agentClients: String.localized(.appUI.automation.clients)
 		case .agentClient: String.localized(.appUI.automation.client)
 		case .iCloudData: String.localized(.appUI.settings.iCloudSync.data.title)
+		}
+	}
+
+	/// The placeholder of the search in its bar, for a page whose list it filters (DEV-1557).
+	/// Search Shortcuts' bangs and Shortcuts' list keep searches of their own; the rest are
+	/// short, ordered or built of editors, where a filter would hide what a change does.
+	internal var searchPlaceholder: String? {
+		switch self {
+		case .featureFlags: String.localized(.appUI.featureFlags.search)
+		case .webKitSites, .keptLoadedSites: String.localized(.appUI.settings.siteListSearch)
+		case .aiCommands, .assistantFeatures, .profile, .searchShortcuts, .signInSources, .profileSignIn,
+			.proxyLinks, .routing, .appLinks, .acknowledgments, .agentClients, .agentClient, .iCloudData: nil
 		}
 	}
 
@@ -473,12 +496,16 @@ extension SettingsSearchEntry {
 
 extension [SettingsSearchEntry] {
 	/// The entries `query` finds, the best first; panes before the settings inside them on a tie.
+	/// Feature flags come after every setting found (DEV-1557): they're features being tested,
+	/// so a word such as "blur" finds Window material before Peek's loading blur flag.
 	public func matching(_ query: String) -> [SettingsSearchEntry] {
 		let query = SettingsSearchEntry.fold(query.trimmingCharacters(in: .whitespacesAndNewlines))
 		guard !query.isEmpty else { return [] }
 		return enumerated()
-			.compactMap { offset, entry in entry.rank(for: query).map { (entry, $0, offset) } }
-			.sorted { ($0.1, $0.2) < ($1.1, $1.2) }
+			.compactMap { offset, entry in
+				entry.rank(for: query).map { (entry, entry.destination.featureFlag == nil ? 0 : 1, $0, offset) }
+			}
+			.sorted { ($0.1, $0.2, $0.3) < ($1.1, $1.2, $1.3) }
 			.map(\.0)
 	}
 }
@@ -501,15 +528,22 @@ private struct SettingsAnchorModifier: ViewModifier {
 
 	internal func body(content: Content) -> some View {
 		content
-			.background {
-				RoundedRectangle(cornerRadius: 8, style: .continuous)
-					.fill(.tint.opacity(highlighted == anchor ? 0.16 : 0))
-					.padding(.horizontal, -8)
-					.allowsHitTesting(false)
-			}
-			.animation(.easeOut(duration: 0.35), value: highlighted == anchor)
+			.settingsHighlight(highlighted == anchor)
 			.id(anchor)
 			.transformPreference(SettingsAnchorsKey.self) { $0.insert(anchor) }
+	}
+}
+
+extension View {
+	/// The tint a search result's row shows while Settings highlights it, fading in and out.
+	internal func settingsHighlight(_ isHighlighted: Bool) -> some View {
+		background {
+			RoundedRectangle(cornerRadius: 8, style: .continuous)
+				.fill(.tint.opacity(isHighlighted ? 0.16 : 0))
+				.padding(.horizontal, -8)
+				.allowsHitTesting(false)
+		}
+		.animation(.easeOut(duration: 0.35), value: isHighlighted)
 	}
 }
 

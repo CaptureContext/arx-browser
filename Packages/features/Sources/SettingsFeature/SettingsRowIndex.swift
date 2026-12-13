@@ -8,8 +8,8 @@ import _ComposableArchitecture
 
 extension SettingsDestination {
 	/// A stable, readable identity: `pane/general`, `row/general/warnBeforeQuitting`,
-	/// `page/aiCommands`, `panel/previews/previews` or `extensions`. Command bar
-	/// results carry it, and `init(id:)` reads it back.
+	/// `page/aiCommands`, `panel/previews/previews`, `extensions` or a feature flag's
+	/// `flag/ARX_READING_MODE`. Command bar results carry it, and `init(id:)` reads it back.
 	public var id: String {
 		switch self {
 		case let .pane(category): "pane/" + category.rawValue
@@ -17,6 +17,7 @@ extension SettingsDestination {
 		case let .page(page): "page/" + page.rawValue
 		case let .panel(panel, anchor): "panel/" + panel.rawValue + "/" + anchor.rawValue
 		case .extensions: "extensions"
+		case let .featureFlag(flag): "flag/" + flag.name
 		}
 	}
 
@@ -62,6 +63,10 @@ extension SettingsDestination {
 
 		case "extensions" where parts.count == 1:
 			self = .extensions
+
+		case "flag" where parts.count == 2:
+			guard let flag = FeatureFlag(rawValue: parts[1]) else { return nil }
+			self = .featureFlag(flag)
 
 		default:
 			return nil
@@ -325,6 +330,9 @@ extension SettingsDestination {
 		case let .panel(panel, _): panel.access
 
 		case .extensions: .agent(section: .extensions)
+
+		// A flag is on the Feature Flags page, which is the person's.
+		case .featureFlag: SettingsPage.featureFlags.access
 		}
 	}
 }
