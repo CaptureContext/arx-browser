@@ -182,6 +182,10 @@ public final class ChromiumBrowserEngine {
 	/// Whether each page draws without a base color now, as its site's page look says.
 	internal var transparentBackgrounds: [Tab.ID: Bool] = [:]
 
+	/// The tabs whose pages show opaque on every site, their window in full screen (DEV-1505
+	/// round 6), as the app last said.
+	internal var opaquePages: Set<Tab.ID> = []
+
 	/// DEV-1019: profiles whose lines from uBlock's My filters are being brought over.
 	internal var convertingMyFilters: Set<Profile.ID> = []
 	internal var pages: [Tab.ID: ChromiumPage] = [:] {

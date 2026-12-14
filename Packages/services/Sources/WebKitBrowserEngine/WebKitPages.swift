@@ -64,10 +64,33 @@ public final class WebKitPages {
 	/// round 3).
 	public private(set) var transparentPageBlur: Double?
 
-	/// What a transparent page takes beside its Boosts: its profile's sites kept opaque and the
-	/// blur.
+	/// The tabs whose pages show opaque on every site, their window in full screen (DEV-1505
+	/// round 6).
+	public private(set) var opaquePages: Set<Tab.ID> = []
+
+	/// What a transparent page takes beside its Boosts: its profile's sites kept opaque, the blur,
+	/// and whether it's opaque everywhere, its window in full screen.
 	internal func transparentPageStyle(_ page: WebKitPage) -> BoostStyles.Page {
-		.init(opaqueSites: Set(darkPages.opaqueSites(for: darkPagesProfile(page))), blur: transparentPageBlur)
+		.init(
+			opaqueSites: Set(darkPages.opaqueSites(for: darkPagesProfile(page))),
+			blur: transparentPageBlur,
+			isOpaque: opaquePages.contains(page.tabID)
+		)
+	}
+
+	/// Sets the tabs whose pages show opaque on every site: the pages that came in or left restyle
+	/// now, without a reload.
+	public func setOpaquePages(_ ids: Set<Tab.ID>) {
+		guard ids != opaquePages else { return }
+
+		let changed = ids.symmetricDifference(opaquePages)
+		opaquePages = ids
+		for page in pages.values where changed.contains(page.tabID) && !page.isPrivate && page.isTransparent {
+			let set = boosts?.boosts(for: page.profileID) ?? [:]
+			let style = transparentPageStyle(page)
+			page.setBoosts(set, page: style)
+			Task { @MainActor in await page.applyBoosts(set, page: style) }
+		}
 	}
 
 	/// Sets the blur, nil for none: every transparent page follows now and as documents start.

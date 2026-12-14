@@ -151,6 +151,11 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 	/// What automatic Picture in Picture last heard about which windows are on the display
 	/// (DEV-1246), and the AppKit notifications that can change it.
 	private var windowsOnDisplay: Set<UUID>?
+
+	/// Browser windows on their way into macOS full screen, and the pages shown opaque for the
+	/// windows in it (DEV-1505 round 6), as the engines last heard.
+	internal var enteringFullScreenWindows: Set<UUID> = []
+	internal var opaquePageIDs: Set<BrowserCore.Tab.ID> = []
 	private var windowsOnDisplayObservers: [any NSObjectProtocol] = []
 	private var onboardingFocusRequest: Int = 0
 	private var onboardingHandOffRequest: Int = 0
@@ -1588,6 +1593,7 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 		renderDownloadsWindow()
 		renderTaskManagerWindow()
 		renderAdditionalWindows()
+		applyOpaquePages()
 
 		// A headless run has no screen to fill and shows no floating windows.
 		if headless == nil {

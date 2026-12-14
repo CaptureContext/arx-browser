@@ -59,6 +59,17 @@ internal struct BoostStylesTests {
 
 	/// Round 3 (DEV-1505): a site kept opaque turns Arx's fading off before its own rules, and the
 	/// blur, under every site, comes first and gives way to a site's own value.
+	/// A page opaque everywhere, its window in full screen (DEV-1505 round 6), starts every site's
+	/// rules with the opaque rule, before the blur.
+	@Test
+	internal func aPageOpaqueEverywhereKeepsEverySiteOpaque() {
+		let sites = BoostStyles.sites([:], page: .init(blur: 20, isOpaque: true))
+		#expect(sites[BoostStyles.everySite] == [BoostStyles.opaqueRule, BoostStyles.blurRule(20)])
+		#expect(BoostStyles.rules(for: "railway.com", in: sites).first == BoostStyles.opaqueRule)
+		#expect(BoostStyles.sites([:], page: .init(isOpaque: true))[BoostStyles.everySite] == [BoostStyles.opaqueRule])
+		#expect(BoostStyles.sites([:], page: .init(blur: 20))[BoostStyles.everySite] == [BoostStyles.blurRule(20)])
+	}
+
 	@Test
 	internal func opaqueSitesAndTheBlurAreRulesOfTheSheet() {
 		let sites = BoostStyles.sites(

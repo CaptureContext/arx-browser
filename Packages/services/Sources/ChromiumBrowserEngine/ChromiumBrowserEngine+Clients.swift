@@ -302,6 +302,7 @@ extension ChromiumBrowserEngine {
 			return store.sitesByProfile(with: kept)
 		}
 		client.setTransparentPageBlur = { [self] in setTransparentPageBlur($0) }
+		client.setOpaquePages = { [self] in setOpaquePages($0) }
 		client.pageZoom = { [self] id in pages[id].flatMap { runtime.pageZoom($0) } }
 		client.processTable = { [self] in
 			guard runtime.supportsProcesses else { return nil }

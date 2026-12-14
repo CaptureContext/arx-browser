@@ -14,6 +14,10 @@ import ElementPicker
 /// base color back as it shows the site, so a site that paints no background of its own isn't
 /// see-through either. The blur behind faint bars and floating boxes is `--arx-transparent-blur`
 /// in the same sheet, on every site, while Settings turns it on.
+///
+/// Round 6 (Max, 15 Dec 2026): "disable transparent pages automatically in fullscreen since there
+/// is no bg behind". A page whose window is in full screen (`opaquePages`) is opaque on every
+/// site the same way, with ``BoostStyles/Page/isOpaque``, and transparent again as it leaves.
 extension ChromiumBrowserEngine {
 	/// Whether pages are transparent: the flag is on and the engine scales backgrounds and can
 	/// clear a page's base color.
@@ -21,19 +25,49 @@ extension ChromiumBrowserEngine {
 		transparentPagesAreOn && runtime.supportsTransparentBackgrounds && runtime.hasTranslucentBackgrounds
 	}
 
-	/// What every page of `profile` takes beside its Boosts: the sites kept opaque and the blur.
-	internal func transparentPageStyle(for profile: Profile.ID) -> BoostStyles.Page {
-		.init(opaqueSites: Set(darkPages.opaqueSites(for: profile)), blur: transparentPageBlur)
+	/// What the tab's page takes beside its profile's Boosts: the sites kept opaque, the blur, and
+	/// whether it's opaque everywhere, its window in full screen.
+	internal func transparentPageStyle(for id: Tab.ID, profile: Profile.ID) -> BoostStyles.Page {
+		.init(
+			opaqueSites: Set(darkPages.opaqueSites(for: profile)),
+			blur: transparentPageBlur,
+			isOpaque: opaquePages.contains(id)
+		)
 	}
 
-	/// Whether the tab's page shows its site opaque: a page look of Dark or Light.
+	/// Whether the tab's page shows opaque: its window is in full screen, or its site's page look
+	/// is Dark or Light.
 	internal func showsOpaque(_ id: Tab.ID) -> Bool {
+		if opaquePages.contains(id) { return true }
 		guard
 			let profile = pageProfiles[id],
 			let host = chromiumPage(id)?.navigation.url?.host()
 		else { return false }
 
-		return BoostStyles.covers(host, sites: transparentPageStyle(for: profile).opaqueSites)
+		return BoostStyles.covers(host, sites: Set(darkPages.opaqueSites(for: profile)))
+	}
+
+	/// Sets the tabs whose pages show opaque on every site, their window in full screen: the pages
+	/// that came in or left take their sheet and base color now, without a reload.
+	public func setOpaquePages(_ ids: Set<Tab.ID>) {
+		guard ids != opaquePages else { return }
+
+		let changed = ids.symmetricDifference(opaquePages)
+		opaquePages = ids
+		guard transparentPagesAreActive else { return }
+
+		for id in changed { transparentPageStyleChanged(on: id) }
+	}
+
+	/// One page's sheet, base color and next documents follow its style.
+	private func transparentPageStyleChanged(on id: Tab.ID) {
+		guard let page = chromiumPage(id), !page.isPrivate, let profile = pageProfiles[id] else { return }
+
+		let boosts = boostsStore?.boosts(for: profile) ?? [:]
+		let style = transparentPageStyle(for: id, profile: profile)
+		setDocumentStartScripts(on: id)
+		applyTransparentBackground(to: id)
+		Task { @MainActor [runtime] in await runtime.applyBoosts(boosts, page: style, on: page) }
 	}
 
 	/// Gives the tab's page no base color while transparent pages are on, unless its site is kept

@@ -427,6 +427,10 @@ public final class PageEngineRouter {
 		}
 
 		// Dark pages (DEV-1020) darken WebKit pages with Arx's own stylesheet (DEV-1369).
+		client.setOpaquePages = { [self] ids in
+			chromium.setOpaquePages(ids)
+			pages.setOpaquePages(ids)
+		}
 		client.setTransparentPageBlur = { [self] radius in
 			chromium.setTransparentPageBlur(radius)
 			pages.setTransparentPageBlur(radius)
