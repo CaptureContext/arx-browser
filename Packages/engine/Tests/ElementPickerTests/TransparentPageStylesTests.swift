@@ -380,6 +380,40 @@ internal struct TransparentPageStylesTests {
 		#expect(looks == ["rgb(250, 240, 230) none", "rgb(10, 20, 30) none", "rgb(200, 200, 200) none"])
 	}
 
+	/// Round 7: with Website appearance other than Transparent the page is opaque everywhere, but a
+	/// site whose page look is Transparent fades as before.
+	@MainActor
+	@Test
+	internal func aTransparentSiteFadesOnAPageOpaqueElsewhere() async throws {
+		let style = BoostStyles.Page(isOpaque: true, transparentSites: ["example.com"])
+		let page = try await WebPage(html: Self.lookPage, before: [BoostStyles.documentStartScript(boosts: [:], page: style)])
+		try await page.waitFor("return document.body.hasAttribute('\(TransparentPageStyles.attribute)');")
+		let card: String = try await page.run("""
+		return getComputedStyle(document.querySelector('.card')).backgroundColor;
+		""")
+		#expect(card == "rgba(10, 20, 30, 0.25)")
+
+		let elsewhere = BoostStyles.Page(isOpaque: true, transparentSites: ["other.example"])
+		let opaque = try await WebPage(html: Self.lookPage, before: [BoostStyles.documentStartScript(boosts: [:], page: elsewhere)])
+		try await opaque.waitFor("return !!globalThis.__arxTransparentPages;")
+		let kept: String = try await opaque.run("""
+		globalThis.__arxTransparentPages.run();
+		return getComputedStyle(document.querySelector('.card')).backgroundColor;
+		""")
+		#expect(kept == "rgb(10, 20, 30)")
+
+		// The site's own mode comes back, not Arx's: a site drawing its own translucency stays so.
+		let manual = Self.lookPage.replacingOccurrences(of: "<style>", with: "<style>:root { --arx-transparent-mode: manual; }")
+		let own = try await WebPage(html: manual, before: [BoostStyles.documentStartScript(boosts: [:], page: style)])
+		try await own.waitFor("return !!globalThis.__arxTransparentPages;")
+		let mode: String = try await own.run("""
+		globalThis.__arxTransparentPages.run();
+		return getComputedStyle(document.documentElement).getPropertyValue('--arx-transparent-mode').trim() + ' ' +
+			getComputedStyle(document.querySelector('.card')).backgroundColor;
+		""")
+		#expect(mode == "manual rgb(10, 20, 30)")
+	}
+
 	/// Round 3: with the blur on, a faint box over other content blurs what's behind it; one in
 	/// the flow, one inside a blurred box and one with its own backdrop filter don't get one.
 	@MainActor

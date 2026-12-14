@@ -226,6 +226,14 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 	/// while transparent pages are on.
 	public var transparentPageBlur: Bool
 
+	/// Sites are transparent unless their page look says otherwise (DEV-1505 round 7; Max, 15 Dec
+	/// 2026: "a setting in Appearance that changes default appearance for websites"). On by
+	/// default, as transparent pages were before. Off, sites are opaque and darkened as
+	/// ``darkPages`` says, and only a site whose page look is Transparent is. Settings ›
+	/// Appearance & Sound shows the two together as Website appearance
+	/// (``WebsiteAppearance``), only while transparent pages are on.
+	public var transparentPagesByDefault: Bool
+
 	/// When each unpinned tab of a profile that archives automatically was last on screen.
 	/// Only kept while some profile archives; stays on this Mac.
 	public var tabsLastViewed: [Tab.ID: Date]
@@ -322,6 +330,7 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		notificationsOpenClosedSites: Bool = true,
 		darkPages: DarkPagesMode = .off,
 		transparentPageBlur: Bool = false,
+		transparentPagesByDefault: Bool = true,
 		tabsLastViewed: [Tab.ID: Date] = [:],
 		experiments: ExperimentalPreferences = .init(),
 		installedAt: Date? = nil,
@@ -401,6 +410,7 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		self.notificationsOpenClosedSites = notificationsOpenClosedSites
 		self.darkPages = darkPages
 		self.transparentPageBlur = transparentPageBlur
+		self.transparentPagesByDefault = transparentPagesByDefault
 		self.tabsLastViewed = tabsLastViewed
 		self.experiments = experiments
 		self.installedAt = installedAt
@@ -611,6 +621,7 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		let darkPages: String? = (try? values.decodeIfPresent(String.self, forKey: .darkPages)) ?? nil
 		self.darkPages = darkPages.flatMap(DarkPagesMode.init(rawValue:)) ?? .off
 		self.transparentPageBlur = (try? values.decodeIfPresent(Bool.self, forKey: .transparentPageBlur)) ?? false
+		self.transparentPagesByDefault = (try? values.decodeIfPresent(Bool.self, forKey: .transparentPagesByDefault)) ?? true
 		self.tabsLastViewed = (try? values.decodeIfPresent([Tab.ID: Date].self, forKey: .tabsLastViewed)) ?? [:]
 
 		// Experiments come and go: a missing or unreadable set starts from the defaults.

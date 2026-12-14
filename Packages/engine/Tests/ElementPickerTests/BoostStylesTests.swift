@@ -70,6 +70,17 @@ internal struct BoostStylesTests {
 		#expect(BoostStyles.sites([:], page: .init(blur: 20))[BoostStyles.everySite] == [BoostStyles.blurRule(20)])
 	}
 
+	/// Round 7: on a page opaque everywhere, a Transparent site and its subdomains take no opaque
+	/// rule; on a page transparent anyway, the site isn't marked.
+	@Test
+	internal func aTransparentSiteWinsOverAPageOpaqueEverywhere() {
+		let sites = BoostStyles.sites([:], page: .init(isOpaque: true, transparentSites: ["github.com"]))
+		#expect(sites["github.com"] == [BoostStyles.transparentRule])
+		#expect(BoostStyles.rules(for: "gist.github.com", in: sites) == [BoostStyles.transparentRule])
+		#expect(BoostStyles.rules(for: "railway.com", in: sites) == [BoostStyles.opaqueRule])
+		#expect(BoostStyles.sites([:], page: .init(transparentSites: ["github.com"]))["github.com"] == nil)
+	}
+
 	@Test
 	internal func opaqueSitesAndTheBlurAreRulesOfTheSheet() {
 		let sites = BoostStyles.sites(

@@ -255607,6 +255607,250 @@
           }
         }
       }
+    },
+    "websiteAppearance.setting": {
+      "comment": "Settings › Appearance & Sound, while transparent pages are on: the setting, and its section's heading, for how sites look by default: Light, Dark with the theme, Dark or Transparent. It takes the place of Dark pages.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erscheinungsbild von Websites"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Website appearance"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aspecto de los sitios web"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apparence des sites web"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Webサイトの外観"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wygląd witryn"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вид сайтов"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вигляд сайтів"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "网站外观"
+          }
+        }
+      }
+    },
+    "websiteAppearance.darkWithTheme": {
+      "comment": "Settings › Appearance & Sound › Website appearance: sites are opaque and darkened while Arx's windows are dark, with the theme.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dunkel mit dem Design"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dark with the theme"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oscuro con el tema"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sombre avec le thème"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "テーマに合わせてダーク"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ciemny z motywem"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Темный вместе с темой"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Темний разом із темою"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跟随主题变深色"
+          }
+        }
+      }
+    },
+    "websiteAppearance.explanation": {
+      "comment": "Settings › Appearance & Sound › Website appearance: the footer under the setting.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wie Websites aussehen, sofern du für eine Website keine Seitendarstellung in ihrem Website-Menü wählst. „Transparent“ lässt das Fenster durch die Hintergründe einer Seite scheinen, abgedunkelt, solange das Design dunkel ist. „Dunkel“ dunkelt Websites ab, die kein eigenes dunkles Erscheinungsbild haben; eine Website mit eigenem dunklem Design behält es."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How sites look unless you choose a page look for one in its site menu. Transparent lets the window show through a page's backgrounds, darkened while the theme is dark. Dark darkens sites that have no dark look of their own; a site with its own dark theme keeps it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cómo se ven los sitios, salvo que elijas un aspecto de la página para uno en su menú del sitio. “Transparente” deja ver la ventana a través de los fondos de la página, oscurecidos mientras el tema es oscuro. “Oscuro” oscurece los sitios que no tienen un aspecto oscuro propio; un sitio con su propio tema oscuro lo conserva."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’apparence des sites, sauf si vous choisissez une apparence de la page pour l’un d’eux dans son menu du site. « Transparent » laisse voir la fenêtre à travers les arrière-plans d’une page, assombris tant que le thème est sombre. « Sombre » assombrit les sites qui n’ont pas d’apparence sombre ; un site doté de son propre thème sombre le conserve."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サイトメニューでサイトごとにページの外観を選ばない限り、サイトはこの外観で表示されます。「透明」はページの背景越しにウインドウが見え、テーマがダークの間は暗くなります。「ダーク」は独自のダークな外観を持たないサイトを暗くします。独自のダークテーマを持つサイトはそのまま表示されます。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jak wyglądają witryny, chyba że wybierzesz wygląd strony dla witryny w jej menu witryny. „Przezroczysty” pokazuje okno przez tła strony, przyciemnione, gdy motyw jest ciemny. „Ciemny” przyciemnia witryny, które nie mają własnego ciemnego wyglądu; witryna z własnym ciemnym motywem go zachowuje."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как выглядят сайты, если в меню сайта для него не выбран вид страницы. «Прозрачный» показывает окно сквозь фон страницы, затемненный, пока тема темная. «Темный» затемняет сайты, у которых нет собственного темного вида; сайт со своей темной темой сохраняет ее."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Як виглядають сайти, якщо в меню сайту для нього не вибрано вигляд сторінки. «Прозорий» показує вікно крізь тло сторінки, затемнене, поки тема темна. «Темний» затемнює сайти, які не мають власного темного вигляду; сайт із власною темною темою зберігає її."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "除非你在网站菜单中为某个网站选择了页面外观，否则网站都按此显示。“透明”会透过页面背景显示窗口，主题为深色时调暗。“深色”会将没有自带深色外观的网站调暗；拥有自带深色主题的网站会保留其主题。"
+          }
+        }
+      }
+    },
+    "settingsSearch.keywords.websiteAppearance": {
+      "comment": "Search keywords for Settings › Appearance & Sound › Website appearance, comma-separated.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dunkelmodus, Nacht, Design, Websites abdunkeln, dunkle Websites, hell, transparent, Glas, Seitendarstellung"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dark mode, night, theme, darken websites, dark sites, light, transparent, glass, page look"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "modo oscuro, noche, tema, oscurecer sitios web, sitios oscuros, claro, transparente, cristal, aspecto de la página"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mode sombre, nuit, thème, assombrir les sites web, sites sombres, clair, transparent, verre, apparence de la page"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ダークモード, 夜, テーマ, ウェブサイトを暗くする, ダークサイト, ライト, 透明, ガラス, ページの外観"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tryb ciemny, noc, motyw, przyciemnianie witryn, ciemne witryny, jasny, przezroczysty, szkło, wygląd strony"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "темный режим, ночь, тема, затемнить веб-сайты, темные сайты, светлый, прозрачный, стекло, вид страницы"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "темний режим, ніч, тема, затемнити вебсайти, темні сайти, світлий, прозорий, скло, вигляд сторінки"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "深色模式,夜间,主题,调暗网站,深色网站,浅色,透明,玻璃,页面外观"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

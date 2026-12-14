@@ -33,16 +33,27 @@ public struct DarkPagesConfiguration: Equatable, Sendable {
 	/// The sites whose page look is Dark or Light: transparent pages show them opaque.
 	public var opaqueSites: [Profile.ID: [String]]
 
+	/// Whether transparent pages show every other site transparent (DEV-1505 round 7): Settings'
+	/// Website appearance is Transparent. Off, they show only ``transparentSites`` transparent.
+	public var transparentByDefault: Bool
+
+	/// The sites whose page look is Transparent, which are while ``transparentByDefault`` is off.
+	public var transparentSites: [Profile.ID: [String]]
+
 	public init(
 		isActive: Bool,
 		offSites: [Profile.ID: [String]] = [:],
 		onSites: [Profile.ID: [String]] = [:],
-		opaqueSites: [Profile.ID: [String]] = [:]
+		opaqueSites: [Profile.ID: [String]] = [:],
+		transparentByDefault: Bool = true,
+		transparentSites: [Profile.ID: [String]] = [:]
 	) {
 		self.isActive = isActive
 		self.offSites = offSites
 		self.onSites = onSites
 		self.opaqueSites = opaqueSites
+		self.transparentByDefault = transparentByDefault
+		self.transparentSites = transparentSites
 	}
 
 	/// Off, as it is while the feature flag is off or the engine can't darken pages.
@@ -58,17 +69,21 @@ public struct DarkPagesConfiguration: Equatable, Sendable {
 	/// - Automatic: everything else, as the mode says.
 	///
 	/// A Light site is Light whatever else lists it, as the Dark Page command and other Macs set
-	/// it. The off sites come whether or not the mode darkens anything now.
+	/// it. The off sites come whether or not the mode darkens anything now. With
+	/// `transparentByDefault` off (Website appearance isn't Transparent, round 7), only the
+	/// Transparent sites are.
 	public init(
 		mode: DarkPagesMode,
 		appearanceIsDark: Bool,
 		profiles: some Sequence<Profile>,
 		darkSites: [Profile.ID: [String]] = [:],
-		transparentSites: [Profile.ID: [String]] = [:]
+		transparentSites: [Profile.ID: [String]] = [:],
+		transparentByDefault: Bool = true
 	) {
 		var offSites: [Profile.ID: [String]] = [:]
 		var onSites: [Profile.ID: [String]] = [:]
 		var opaqueSites: [Profile.ID: [String]] = [:]
+		var transparentOnes: [Profile.ID: [String]] = [:]
 		var seen: Set<Profile.ID> = []
 		for profile in profiles where seen.insert(profile.id).inserted {
 			let light = profile.darkPagesOffSites ?? []
@@ -80,12 +95,15 @@ public struct DarkPagesConfiguration: Equatable, Sendable {
 			if !off.isEmpty { offSites[profile.id] = off }
 			if !on.isEmpty { onSites[profile.id] = on }
 			if !(light + dark).isEmpty { opaqueSites[profile.id] = light + dark }
+			if !transparentByDefault, !transparent.isEmpty { transparentOnes[profile.id] = transparent }
 		}
 		self.init(
 			isActive: mode.isActive(appearanceIsDark: appearanceIsDark),
 			offSites: offSites,
 			onSites: onSites,
-			opaqueSites: opaqueSites
+			opaqueSites: opaqueSites,
+			transparentByDefault: transparentByDefault,
+			transparentSites: transparentOnes
 		)
 	}
 
@@ -97,6 +115,11 @@ public struct DarkPagesConfiguration: Equatable, Sendable {
 	/// The sites `profile`'s pages show opaque while transparent pages are on.
 	public func opaqueSites(for profile: Profile.ID) -> [String] {
 		opaqueSites[profile] ?? []
+	}
+
+	/// The sites `profile`'s pages show transparent while other sites are opaque (round 7).
+	public func transparentSites(for profile: Profile.ID) -> [String] {
+		transparentSites[profile] ?? []
 	}
 
 	/// The sites `profile`'s pages are dark on whatever the mode.
@@ -149,4 +172,55 @@ public enum SitePageLook: String, CaseIterable, Codable, Sendable {
 	/// Transparent backgrounds, dark while Arx's windows are dark and as the site draws itself
 	/// while they're light, so its text reads on the window behind.
 	case transparent
+}
+
+/// How sites look by default while transparent pages are on (DEV-1505 round 7; Max, 15 Dec 2026:
+/// "Flag enabled - there is a setting in Appearance that changes default appearance for
+/// websites"). Settings › Appearance & Sound shows it in place of Dark pages, so the two don't
+/// overlap: it's Dark pages' mode and ``BrowserPreferences/transparentPagesByDefault`` together.
+/// A site's page look in the site menu overrides it. The looks are the site menu's.
+public enum WebsiteAppearance: String, CaseIterable, Sendable {
+	/// As sites draw themselves, opaque: Dark pages off.
+	case light
+
+	/// Opaque, darkened while Arx's windows are dark: Dark pages with the theme.
+	case darkWithTheme
+
+	/// Opaque, always darkened: Dark pages always.
+	case dark
+
+	/// Transparent backgrounds, darkened while Arx's windows are dark.
+	case transparent
+
+	/// The appearance Settings shows for a mode and whether sites are transparent by default.
+	public init(
+		darkPages: DarkPagesMode,
+		transparentByDefault: Bool
+	) {
+		if transparentByDefault {
+			self = .transparent
+			return
+		}
+		switch darkPages {
+		case .off: self = .light
+		case .withTheme: self = .darkWithTheme
+		case .always: self = .dark
+		}
+	}
+
+	/// The Dark pages mode it sets. Transparent darkens while Arx's windows are dark, as a site
+	/// whose page look is Transparent does.
+	public var darkPages: DarkPagesMode {
+		switch self {
+		case .light: .off
+		case .darkWithTheme, .transparent: .withTheme
+		case .dark: .always
+		}
+	}
+
+	/// Whether sites are transparent by default.
+	public var isTransparent: Bool { self == .transparent }
+
+	/// Whether it darkens sites, which needs dark pages.
+	public var darkens: Bool { darkPages != .off }
 }

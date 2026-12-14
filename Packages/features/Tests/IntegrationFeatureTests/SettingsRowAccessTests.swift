@@ -81,7 +81,10 @@ internal struct SettingsRowAccessTests {
 	/// isn't listed, nor are its keys.
 	@Test
 	internal func aFlaggedRowAndItsKeysHideWithItsFeatureFlag() async throws {
-		let darkPages = try #require(SettingsCategory.automationRows(.all).first { $0.id == "row/appearance/darkPages" })
+		// Every flag but transparent pages, whose Website appearance takes Dark pages' place.
+		var flags: SettingsFeatureFlags = .all
+		flags.transparentPages = false
+		let darkPages = try #require(SettingsCategory.automationRows(flags).first { $0.id == "row/appearance/darkPages" })
 		expectNoDifference(darkPages.access, .agent)
 		expectNoDifference(darkPages.keys, [.darkPages])
 		expectNoDifference(darkPages.path, SettingsCategory.appearance.title + " › " + String.localized(.appUI.darkPages.setting))
@@ -89,12 +92,32 @@ internal struct SettingsRowAccessTests {
 		let off: SettingsFeatureFlags = .init()
 		#expect(!SettingsCategory.automationRows(off).contains { $0.id == darkPages.id })
 		expectNoDifference(
-			Set(SettingsCategory.agentPreferenceKeys(.all)).subtracting(SettingsCategory.agentPreferenceKeys(off)),
+			Set(SettingsCategory.agentPreferenceKeys(flags)).subtracting(SettingsCategory.agentPreferenceKeys(off)),
 			[.darkPages, .matchesSite, .showsLinkStatus, .openedTabPlacement]
 		)
 		let onlyDarkPages: SettingsFeatureFlags = .init(darkPages: true)
 		#expect(SettingsCategory.agentPreferenceKeys(onlyDarkPages).contains(.darkPages))
 		#expect(!SettingsCategory.agentPreferenceKeys(onlyDarkPages).contains(.showsLinkStatus))
+	}
+
+	/// DEV-1505 round 7: with transparent pages, Website appearance takes Dark pages' place and
+	/// reaches its key, and the blur stays the person's; with the flag off, neither is listed.
+	@Test
+	internal func websiteAppearanceTakesDarkPagesPlaceWithTransparentPages() async throws {
+		let flags: SettingsFeatureFlags = .init(darkPages: true, transparentPages: true)
+		let rows = SettingsCategory.automationRows(flags)
+		let appearance = try #require(rows.first { $0.id == "row/appearance/websiteAppearance" })
+		expectNoDifference(appearance.access, .agent)
+		expectNoDifference(appearance.keys, [.darkPages])
+		#expect(SettingsCategory.agentPreferenceKeys(flags).contains(.darkPages))
+		expectNoDifference(appearance.path, SettingsCategory.appearance.title + " › " + String.localized(.appUI.websiteAppearance.setting))
+		#expect(!rows.contains { $0.id == "row/appearance/darkPages" })
+		#expect(rows.contains { $0.id == "row/appearance/transparentPageBlur" })
+
+		let off = SettingsCategory.automationRows(.init(darkPages: true))
+		#expect(!off.contains { $0.id == appearance.id })
+		#expect(!off.contains { $0.id == "row/appearance/transparentPageBlur" })
+		#expect(off.contains { $0.id == "row/appearance/darkPages" })
 	}
 
 	/// DEV-1170: Match site's browser default is its own row, an agent's to change, shown with its

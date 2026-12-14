@@ -60,6 +60,28 @@ internal struct DarkPagesTests {
 		#expect(Set(light.opaqueSites(for: profile)) == ["figma.com", "railway.com"])
 	}
 
+	/// DEV-1505 round 7: with Website appearance other than Transparent, only the Transparent
+	/// sites are, Light winning; with it Transparent, every site is and none is listed.
+	@Test
+	internal func websiteAppearanceListsTheTransparentSites() async throws {
+		let profile: Profile.ID = .init(rawValue: UUID())
+		let work: Profile = .init(id: profile, name: "Work", darkPagesOffSites: ["figma.com"])
+		let transparent = [profile: ["linear.app", "figma.com"]]
+
+		let opaque: DarkPagesConfiguration = .init(
+			mode: .withTheme, appearanceIsDark: true, profiles: [work],
+			transparentSites: transparent, transparentByDefault: false
+		)
+		#expect(!opaque.transparentByDefault)
+		#expect(opaque.transparentSites(for: profile) == ["linear.app"])
+
+		let everywhere: DarkPagesConfiguration = .init(
+			mode: .withTheme, appearanceIsDark: true, profiles: [work], transparentSites: transparent
+		)
+		#expect(everywhere.transparentByDefault)
+		#expect(everywhere.transparentSites(for: profile).isEmpty)
+	}
+
 	@Test
 	internal func aSiteTurnedOffStaysLightWithItsSubdomains() async throws {
 		let profile: Profile.ID = .init(rawValue: UUID())

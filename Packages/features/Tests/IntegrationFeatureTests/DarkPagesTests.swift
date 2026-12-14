@@ -141,7 +141,7 @@ internal struct DarkPagesTests {
 	/// sets it; Dark goes to the site's Boost and takes the off site away.
 	@Test
 	internal func thePageLookSetsLightInTheProfileAndDarkInTheBoost() async throws {
-		var (state, document) = Self.state(available: true, mode: .withTheme)
+		var (state, document) = Self.state(available: true, mode: .withTheme, transparent: true)
 		let profileID = try #require(state.workspace.profiles.first?.id)
 		state.main.siteMenu.context = state.main.siteMenuContext
 		let row = try #require(state.main.siteMenu.context?.pageLook)
@@ -170,9 +170,76 @@ internal struct DarkPagesTests {
 		#expect(kept.value.map(\.1) == [nil, .dark])
 	}
 
+	/// DEV-1505 round 7: with transparent pages, Settings' Website appearance sets Dark pages'
+	/// mode and whether sites are transparent by default; Dark ones need dark pages, and with the
+	/// flag off it changes nothing.
+	@Test
+	internal func websiteAppearanceSetsTheModeAndTheDefault() async {
+		let (state, document) = Self.state(available: true, transparent: true)
+		let store = TestStore(initialState: state) { AppFeature() } withDependencies: {
+			$0.workspaceDocument = document
+		}
+		store.exhaustivity = .off(showSkippedAssertions: false)
+
+		await store.send(.settings(.appearance(.ui(.websiteAppearance(.dark)))))
+		#expect(document.preferences.darkPages == .always)
+		#expect(!document.preferences.transparentPagesByDefault)
+		#expect(!store.state.main.transparentPagesByDefault)
+
+		await store.send(.settings(.appearance(.ui(.websiteAppearance(.light)))))
+		#expect(document.preferences.darkPages == .off)
+		#expect(!document.preferences.transparentPagesByDefault)
+
+		await store.send(.settings(.appearance(.ui(.websiteAppearance(.transparent)))))
+		#expect(document.preferences.darkPages == .withTheme)
+		#expect(document.preferences.transparentPagesByDefault)
+		#expect(store.state.main.transparentPagesByDefault)
+		#expect(WebsiteAppearance(darkPages: .always, transparentByDefault: false) == .dark)
+		#expect(WebsiteAppearance(darkPages: .off, transparentByDefault: true) == .transparent)
+
+		// Without dark pages, only Light and Transparent.
+		let (noDark, noDarkDocument) = Self.state(available: false, transparent: true)
+		let light = TestStore(initialState: noDark) { AppFeature() } withDependencies: {
+			$0.workspaceDocument = noDarkDocument
+		}
+		light.exhaustivity = .off(showSkippedAssertions: false)
+		await light.send(.settings(.appearance(.ui(.websiteAppearance(.dark)))))
+		#expect(noDarkDocument.preferences.transparentPagesByDefault)
+		await light.send(.settings(.appearance(.ui(.websiteAppearance(.light)))))
+		#expect(!noDarkDocument.preferences.transparentPagesByDefault)
+		#expect(noDarkDocument.preferences.darkPages == .off)
+
+		// With the flag off, nothing.
+		let (off, offDocument) = Self.state(available: true)
+		let hidden = TestStore(initialState: off) { AppFeature() } withDependencies: {
+			$0.workspaceDocument = offDocument
+		}
+		hidden.exhaustivity = .off(showSkippedAssertions: false)
+		await hidden.send(.settings(.appearance(.ui(.websiteAppearance(.light)))))
+		#expect(offDocument.preferences.transparentPagesByDefault)
+	}
+
+	/// DEV-1505 round 7: the site menu's Page look shows only with transparent pages, Automatic
+	/// naming what Website appearance gives the site; with the flag off, dark pages keep their
+	/// switch.
+	@Test
+	internal func thePageLookShowsOnlyWithTransparentPages() async throws {
+		var (state, _) = Self.state(available: true, mode: .always)
+		#expect(state.main.siteMenuContext?.pageLook == nil)
+		#expect(state.main.siteMenuContext?.darkPage == true)
+
+		(state, _) = Self.state(available: true, mode: .always, transparent: true)
+		#expect(try #require(state.main.siteMenuContext?.pageLook).automatic == .transparent)
+
+		state.settings.$general.withLock { $0.transparentPagesByDefault = false }
+		state.reconcileDarkPages()
+		#expect(try #require(state.main.siteMenuContext?.pageLook).automatic == .dark)
+	}
+
 	private static func state(
 		available: Bool,
-		mode: DarkPagesMode = .off
+		mode: DarkPagesMode = .off,
+		transparent: Bool = false
 	) -> (AppFeature.State, WorkspaceDocument) {
 		let organization = IntegrationFeatureTests().fixture()
 		let document = WorkspaceDocument.unsaved()
@@ -189,6 +256,7 @@ internal struct DarkPagesTests {
 			state.main.viewer.item.navigation = .init(url: tab.restoration.url)
 		}
 		state.settings.appearance.darkPagesAvailable = available
+		state.settings.appearance.transparentPagesAvailable = transparent
 		state.reconcileDarkPages()
 		return (state, document)
 	}

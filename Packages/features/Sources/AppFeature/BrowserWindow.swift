@@ -1503,18 +1503,23 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 	}
 
 	/// DEV-1020: what the engine darkens. The engine ignores a configuration it already has.
+	/// Transparent pages read the page looks and Website appearance from it too (DEV-1505 round
+	/// 7), with or without dark pages; a change restyles open pages without a reload.
 	private func applyDarkPages() {
-		guard store.settings.appearance.darkPagesAvailable else { return }
+		let appearance = store.settings.appearance
+		guard appearance.darkPagesAvailable || appearance.transparentPagesAvailable else { return }
 
 		// Only what decides it is read, so the observation follows only those.
 		let isDark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
 		engine.client.setDarkPages(
 			.init(
-				mode: store.settings.general.darkPages,
+				mode: appearance.darkPagesAvailable ? store.settings.general.darkPages : .off,
 				appearanceIsDark: isDark,
 				profiles: store.workspace.profiles,
 				darkSites: engine.client.pageLookSites(.dark),
-				transparentSites: engine.client.pageLookSites(.transparent)
+				transparentSites: engine.client.pageLookSites(.transparent),
+				transparentByDefault: !appearance.transparentPagesAvailable
+					|| store.settings.general.transparentPagesByDefault
 			)
 		)
 	}
