@@ -361,6 +361,25 @@ internal struct TransparentPageStylesTests {
 		#expect(backgrounds == ["rgb(250, 240, 230)", "rgb(250, 240, 230)", "rgb(10, 20, 30)", "rgb(200, 200, 200)"])
 	}
 
+	/// Round 6: a page whose window is in full screen is opaque on any site, as a site kept opaque
+	/// is, and its blur rule doesn't bring a blur back: nothing is faint.
+	@MainActor
+	@Test
+	internal func aPageOpaqueEverywhereFadesNothing() async throws {
+		let style = BoostStyles.Page(blur: 20, isOpaque: true)
+		let page = try await WebPage(html: Self.lookPage, before: [BoostStyles.documentStartScript(boosts: [:], page: style)])
+		try await page.waitFor("return !!globalThis.__arxTransparentPages;")
+		let looks: [String] = try await page.run("""
+		globalThis.__arxTransparentPages.run();
+		const look = (selector) => {
+			const style = getComputedStyle(document.querySelector(selector));
+			return style.backgroundColor + ' ' + (style.backdropFilter || style.webkitBackdropFilter || 'none');
+		};
+		return ['html', '.card', '.sheet'].map(look);
+		""")
+		#expect(looks == ["rgb(250, 240, 230) none", "rgb(10, 20, 30) none", "rgb(200, 200, 200) none"])
+	}
+
 	/// Round 3: with the blur on, a faint box over other content blurs what's behind it; one in
 	/// the flow, one inside a blurred box and one with its own backdrop filter don't get one.
 	@MainActor

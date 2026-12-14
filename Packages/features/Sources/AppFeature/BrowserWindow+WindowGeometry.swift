@@ -163,6 +163,8 @@ extension BrowserWindow {
 		else { return }
 		normalWindowFrames[id] = window.frame
 		fullScreenTransitions.insert(id)
+		enteringFullScreenWindows.insert(id)
+		applyOpaquePages()
 	}
 
 	internal func windowDidEnterFullScreen(_ notification: Notification) {
@@ -171,6 +173,7 @@ extension BrowserWindow {
 		guard let window = notification.object as? NSWindow, let id = browserWindowID(window)
 		else { return }
 		fullScreenTransitions.remove(id)
+		enteringFullScreenWindows.remove(id)
 		rememberWindowGeometry(window)
 		if restoringFullScreenWindowID == id { restoringFullScreenWindowID = nil }
 		restoreNextFullScreenWindow()
@@ -208,6 +211,9 @@ extension BrowserWindow {
 		fullScreenTransitions.remove(id)
 		rememberWindowGeometry(window)
 		renderPageFullScreen()
+
+		// Out on the desktop again: its pages are transparent again (DEV-1505 round 6).
+		applyOpaquePages()
 	}
 
 	internal func windowDidFailToExitFullScreen(_ window: NSWindow) {
@@ -255,6 +261,8 @@ extension BrowserWindow {
 		if littleFullScreenTransitionEnded(window, failedToEnter: true) { return }
 		if let id = browserWindowID(window) {
 			fullScreenTransitions.remove(id)
+			enteringFullScreenWindows.remove(id)
+			applyOpaquePages()
 			if restoringFullScreenWindowID == id { restoringFullScreenWindowID = nil }
 			rememberWindowGeometry(window)
 		}

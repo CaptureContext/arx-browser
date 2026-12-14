@@ -273,6 +273,10 @@ public struct BrowserEngineClient: Sendable {
 	/// CSS pixels; nil turns it off.
 	public var setTransparentPageBlur: @MainActor @Sendable (Double?) -> Void = { _ in }
 
+	/// DEV-1505 round 6: the tabs whose pages show opaque whatever their site, because their
+	/// window is in full screen with nothing behind it; the rest follow their page look again.
+	public var setOpaquePages: @MainActor @Sendable (Set<Tab.ID>) -> Void = { _ in }
+
 	/// ABI31: the JavaScript dialog or permission prompt the tab is showing.
 	public var pageDialog: @MainActor @Sendable (Tab.ID) -> BrowserPageDialog? = { _ in nil }
 

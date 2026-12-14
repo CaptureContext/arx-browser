@@ -44,7 +44,7 @@ extension ChromiumBrowserEngine {
 		else { return nil }
 
 		let boosts = store.boosts(for: profile)
-		let style = transparentPageStyle(for: profile)
+		let style = transparentPageStyle(for: id, profile: profile)
 		return boosts.isEmpty && style == .none ? nil : BoostStyles.documentStartScript(boosts: boosts, page: style)
 	}
 
@@ -81,10 +81,10 @@ extension ChromiumBrowserEngine {
 		guard transparentPagesAreActive else { return }
 
 		let boosts = boostsStore?.boosts(for: profile) ?? [:]
-		let style = transparentPageStyle(for: profile)
 		for id in openPageIDs where pageProfiles[id] == profile {
 			guard let page = chromiumPage(id), !page.isPrivate else { continue }
 
+			let style = transparentPageStyle(for: id, profile: profile)
 			setDocumentStartScripts(on: id)
 			applyTransparentBackground(to: id)
 			Task { @MainActor [runtime] in await runtime.applyBoosts(boosts, page: style, on: page) }

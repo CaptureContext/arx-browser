@@ -123,12 +123,18 @@ public enum BoostStyles {
 		public var opaqueSites: Set<String>
 		public var blur: Double?
 
+		/// The page is opaque on every site: its window is in full screen, with nothing behind it
+		/// to show through (DEV-1505 round 6).
+		public var isOpaque: Bool
+
 		public init(
 			opaqueSites: Set<String> = [],
-			blur: Double? = nil
+			blur: Double? = nil,
+			isOpaque: Bool = false
 		) {
 			self.opaqueSites = opaqueSites
 			self.blur = blur
+			self.isOpaque = isOpaque
 		}
 
 		public static let none: Self = .init()
@@ -161,7 +167,8 @@ public enum BoostStyles {
 	}
 
 	/// Each site's rules, for the scripts; sites whose Boost overrides nothing are left out. A
-	/// site kept opaque starts with ``opaqueRule``; the blur is under ``everySite``.
+	/// site kept opaque starts with ``opaqueRule``; the blur is under ``everySite``, and so is
+	/// ``opaqueRule`` for a page opaque everywhere.
 	public static func sites(
 		_ boosts: [String: Boost],
 		page: Page = .none
@@ -174,7 +181,9 @@ public enum BoostStyles {
 		for site in page.opaqueSites {
 			sites[site.lowercased(), default: []].insert(opaqueRule, at: 0)
 		}
-		if let blur = page.blur, blur > 0 { sites[everySite] = [blurRule(blur)] }
+		var everywhere: [String] = page.isOpaque ? [opaqueRule] : []
+		if let blur = page.blur, blur > 0 { everywhere.append(blurRule(blur)) }
+		if !everywhere.isEmpty { sites[everySite] = everywhere }
 		return sites
 	}
 
