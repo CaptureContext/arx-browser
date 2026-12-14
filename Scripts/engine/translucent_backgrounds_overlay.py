@@ -112,6 +112,13 @@ grid row whose parent, the pane, is a static grid item raised with `z-index: 30`
 relative wrapper with `inset-0` over the canvas. A grid or flex item honours a z-index without
 being positioned, so such an item with a z-index of its own sits over other content too.
 
+Round 7 (Max, 15 Dec 2026): "on github some things like circles marking used language are made
+transparent". Small solid shapes are content, not surfaces, so they keep their own colors: a box
+with both sides fixed at most 32 CSS pixels (GitHub's 12-pixel language dots, badges,
+avatar placeholders), and a thin strip, its own fixed height or its parent's at most
+12 (GitHub's 8-pixel language bar and its segments, progress bars, rules). A height of
+0 doesn't count: a box sized by its padding is a surface.
+
 Custom properties, not prefixed ones: Blink reads them in the style adjustment and WebKit's
 script reads them with `getComputedStyle`, with no parser work, so one Boost stylesheet works on
 both engines; the media feature is how a site detects support, since `@supports` accepts any
@@ -146,6 +153,9 @@ OTHER_FACTOR = 0.25
 OVERLAY_Z_INDEX = 10
 # How many ancestors that paint nothing a blurred box may sit under, below the box over the page.
 PAINTER_DEPTH = 3
+
+SWATCH_SIZE = 32
+STRIP_HEIGHT = 12
 
 CONTROL_TAGS = ("button", "input", "select", "textarea", "option", "optgroup", "progress", "meter")
 EMBED_TAGS = ("iframe", "frame", "embed", "object", "fencedframe")
@@ -467,6 +477,32 @@ inline const ComputedStyle* ArxInheritedStyle(const Element& element,
   return parent ? parent->GetComputedStyle() : nullptr;
 }}
 
+// Whether `length` is a fixed length above 0 and at most `limit` CSS pixels.
+inline bool ArxFixedAtMost(const Length& length, float limit, float zoom) {{
+  return length.IsFixed() && length.Pixels() > 0 &&
+         length.Pixels() <= limit * zoom;
+}}
+
+// A small graphic that paints a background, content rather than a surface: a
+// color dot, a badge or an avatar's placeholder, both sides fixed at most
+// {SWATCH_SIZE} CSS pixels; or a thin strip, such as a progress bar or one of
+// its segments, its own fixed height or its parent's at most {STRIP_HEIGHT}.
+inline bool ArxIsSwatch(const ComputedStyleBuilder& builder,
+                        const Element& element,
+                        bool is_pseudo_element) {{
+  const float zoom = builder.EffectiveZoom();
+  if (ArxFixedAtMost(builder.Width(), {SWATCH_SIZE}, zoom) &&
+      ArxFixedAtMost(builder.Height(), {SWATCH_SIZE}, zoom)) {{
+    return true;
+  }}
+  if (ArxFixedAtMost(builder.Height(), {STRIP_HEIGHT}, zoom)) {{
+    return true;
+  }}
+  const ComputedStyle* parent = ArxInheritedStyle(element, is_pseudo_element);
+  return parent && ArxFixedAtMost(parent->Height(), {STRIP_HEIGHT},
+                                  parent->EffectiveZoom());
+}}
+
 // How much of its background color an element keeps.
 inline float ArxTranslucentBackgroundFactor(
     const ComputedStyleBuilder& builder,
@@ -499,6 +535,7 @@ inline float ArxTranslucentBackgroundFactor(
                              &element == document.body());
   if (!is_root &&
       (ArxKeepsOwnBackground(builder, element, is_pseudo_element) ||
+       ArxIsSwatch(builder, element, is_pseudo_element) ||
        (!is_pseudo_element &&
         (ArxIsEmbed(element) || ArxLooksLikeButton(builder, element))))) {{
     return 1;

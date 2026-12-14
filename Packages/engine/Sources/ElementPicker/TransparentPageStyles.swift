@@ -44,6 +44,13 @@ import Foundation
 /// toolbar paint their backgrounds on an in-flow child). Round 5: so does a grid or flex item with a
 /// z-index of its own, static or not, as Railway's side panel is.
 ///
+/// Round 7 (Max, 15 Dec 2026: GitHub's language dots faded): a small solid shape keeps its own
+/// color, as it's content rather than a surface: a box at most ``swatchSize`` both ways, such as a
+/// color dot, a badge or an avatar's placeholder, or a thin strip, its own height or its parent's
+/// at most ``stripHeight``, such as a language bar and its segments. Blink reads the same sizes
+/// from fixed `width` and `height`; the script reads the box as laid out, so its small box also
+/// has no elements inside.
+///
 /// What the script can't follow, unlike Blink: a color a state brings (`:hover`, `:focus`), which
 /// the marked color covers until the next look; pseudo-elements; shadow roots; and frames.
 /// Images, gradients, video, canvases, text, borders and shadows are untouched; a PDF, image or
@@ -87,6 +94,14 @@ public enum TransparentPageStyles {
 
 	/// The tallest a link, `<summary>` or `<label>` styled as a button is, in points.
 	public static let buttonHeight: Double = 80
+
+	/// The largest a small solid shape is both ways, in CSS pixels, to keep its own color
+	/// (round 7); Blink's overlay matches it.
+	public static let swatchSize: Int = 32
+
+	/// The tallest a thin strip is, or the strip a segment sits in, in CSS pixels, to keep its own
+	/// color (round 7); Blink's overlay matches it.
+	public static let stripHeight: Int = 12
 
 	/// The heuristic, plain functions with no DOM: `parseColor(text)`, `factor(descriptor)`,
 	/// `scaled(color, factor)` and `css(groups)`. Tests evaluate it on its own.
@@ -172,6 +187,7 @@ public enum TransparentPageStyles {
 			if (holds(descriptor)) return 1;
 			if (descriptor.button && BUTTON_TAGS.has(tagOf(descriptor))) return 1;
 			if (EMBED_TAGS.has(tagOf(descriptor))) return 1;
+			if (descriptor.swatch) return 1;
 		}
 		if (declared !== null) return declared;
 		if (descriptor.manual) return 1;
@@ -237,6 +253,8 @@ public enum TransparentPageStyles {
 	const ATTRIBUTE = '\#(attribute)';
 	const MAXIMUM_ELEMENTS = 5000;
 	const BUTTON_HEIGHT = \#(buttonHeight);
+	const SWATCH_SIZE = \#(swatchSize);
+	const STRIP_HEIGHT = \#(stripHeight);
 	const started = Date.now();
 	let sheet = null;
 	let text = '';
@@ -289,6 +307,13 @@ public enum TransparentPageStyles {
 		const reaching = new Map();
 		// Each element's computed display, for whether its children are grid or flex items.
 		const displays = new Map();
+		// The heights measured so far, for whether a box is a segment of a thin strip.
+		const heights = new Map();
+		const heightOf = (element) => {
+			if (!element) return 0;
+			if (!heights.has(element)) heights.set(element, element.getBoundingClientRect().height);
+			return heights.get(element);
+		};
 		for (const element of elements) {
 			const style = getComputedStyle(element);
 			const tag = element.localName;
@@ -333,9 +358,22 @@ public enum TransparentPageStyles {
 					descriptor.button = rect.width > 0 && rect.width < innerWidth / 2 && rect.height <= BUTTON_HEIGHT;
 				}
 			}
+			const parsed = parseColor(style.backgroundColor);
+			// Round 7: a small solid shape is content, not a surface: both sides at most
+			// SWATCH_SIZE with no elements inside, such as GitHub's language dots (the box as laid out,
+			// so a toolbar group around one button isn't one), or a thin strip, its own height or its
+			// parent's at most STRIP_HEIGHT, such as GitHub's language bar and its segments.
+			if (!descriptor.isRoot && parsed && parsed.a > 0) {
+				const rect = element.getBoundingClientRect();
+				heights.set(element, rect.height);
+				const parentHeight = heightOf(element.parentElement);
+				descriptor.swatch = rect.width > 0 && rect.height > 0 &&
+					((element.childElementCount === 0 && rect.width <= SWATCH_SIZE && rect.height <= SWATCH_SIZE) ||
+						rect.height <= STRIP_HEIGHT ||
+						(parentHeight > 0 && parentHeight <= STRIP_HEIGHT));
+			}
 			holding.set(element, holds(descriptor));
 			const by = factor(descriptor);
-			const parsed = parseColor(style.backgroundColor);
 			const color = scaled(parsed, by);
 			const blur = color && radius > 0 && blurs(descriptor, by) ? radius : 0;
 			blurring.set(element, descriptor.blurred || descriptor.ownBackdrop || blur > 0);

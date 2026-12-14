@@ -520,6 +520,48 @@ internal struct TransparentPageStylesTests {
 		#expect(filter == "none")
 	}
 
+	/// GitHub's language dots and language bar, as its public pages draw them (round 7): an empty
+	/// 12-pixel round span with an inline color beside the name, and an 8-pixel track of colored
+	/// segments.
+	private static let languagesPage = """
+	<!doctype html>
+	<html><head><style>
+	body { margin: 0; background: #fff; }
+	.repo-language-color { border: 1px solid rgba(31, 35, 40, 0.15); border-radius: 50%; width: 12px; height: 12px; display: inline-block; position: relative; top: 1px; }
+	.Progress { background-color: rgb(232, 235, 239); border-radius: 6px; height: 8px; display: flex; overflow: hidden; }
+	.Progress-item { outline: 2px solid transparent; }
+	.Progress-item + .Progress-item { margin-left: 2px; }
+	.card { width: 300px; padding: 16px; background: rgb(246, 248, 250); }
+	.label { padding: 0 7px; border-radius: 2em; background: rgb(221, 244, 255); }
+	</style></head><body>
+	<div class="card" id="card">
+	<span class="repo-language-color" id="dot" style="background-color: #F05138"></span><span>Swift</span>
+	<span class="label" id="label">Public archive with a long label</span>
+	<span class="Progress" id="track"><span class="Progress-item" id="segment" style="background-color: #F05138 !important; width: 74.2%;"></span><span class="Progress-item" style="background-color: #555555 !important; width: 25.8%;"></span></span>
+	</div>
+	</body></html>
+	"""
+
+	/// Small solid shapes keep their own colors (round 7): GitHub's language dot, its language bar
+	/// and the bar's segments. The card around them and a wide label still fade.
+	@MainActor
+	@Test
+	internal func smallSolidShapesKeepTheirOwnColors() async throws {
+		let page = try await WebPage(html: Self.languagesPage)
+		try await page.waitFor("return document.getElementById('card').hasAttribute('\(TransparentPageStyles.attribute)');")
+		let backgrounds: [String] = try await page.run("""
+		return ['#dot', '#track', '#segment', '#card', '#label']
+			.map((selector) => getComputedStyle(document.querySelector(selector)).backgroundColor);
+		""")
+		#expect(backgrounds == [
+			"rgb(240, 81, 56)",
+			"rgb(232, 235, 239)",
+			"rgb(240, 81, 56)",
+			"rgba(246, 248, 250, 0.25)",
+			"rgba(221, 244, 255, 0.25)",
+		])
+	}
+
 	/// A second look reads the site's own colors, not the faint ones: nothing gets fainter twice.
 	@MainActor
 	@Test
