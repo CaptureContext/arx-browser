@@ -26,23 +26,31 @@ extension ChromiumBrowserEngine {
 	}
 
 	/// What the tab's page takes beside its profile's Boosts: the sites kept opaque, the blur, and
-	/// whether it's opaque everywhere, its window in full screen.
+	/// whether it's opaque everywhere: its window in full screen, or Website appearance isn't
+	/// Transparent (round 7), when only the profile's Transparent sites are.
 	internal func transparentPageStyle(for id: Tab.ID, profile: Profile.ID) -> BoostStyles.Page {
-		.init(
+		let fullScreen = opaquePages.contains(id)
+		return .init(
 			opaqueSites: Set(darkPages.opaqueSites(for: profile)),
 			blur: transparentPageBlur,
-			isOpaque: opaquePages.contains(id)
+			isOpaque: fullScreen || !darkPages.transparentByDefault,
+			transparentSites: fullScreen ? [] : Set(darkPages.transparentSites(for: profile))
 		)
 	}
 
 	/// Whether the tab's page shows opaque: its window is in full screen, or its site's page look
-	/// is Dark or Light.
+	/// is Dark or Light, or Website appearance isn't Transparent and the site's page look isn't
+	/// either.
 	internal func showsOpaque(_ id: Tab.ID) -> Bool {
 		if opaquePages.contains(id) { return true }
-		guard
-			let profile = pageProfiles[id],
-			let host = chromiumPage(id)?.navigation.url?.host()
-		else { return false }
+		let profile = pageProfiles[id]
+		let host = chromiumPage(id)?.navigation.url?.host()
+		guard darkPages.transparentByDefault else {
+			guard let profile, let host else { return true }
+
+			return !BoostStyles.covers(host, sites: Set(darkPages.transparentSites(for: profile)))
+		}
+		guard let profile, let host else { return false }
 
 		return BoostStyles.covers(host, sites: Set(darkPages.opaqueSites(for: profile)))
 	}

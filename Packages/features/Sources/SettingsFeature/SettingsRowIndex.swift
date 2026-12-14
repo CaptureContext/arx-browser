@@ -212,7 +212,8 @@ public struct SettingsFeatureFlags: Equatable, Sendable {
 	/// Appearance › Window material, while windows are see-through (`ARX_TRANSLUCENT_CHROME`).
 	public var windowMaterial: Bool
 
-	/// Appearance › Transparent Pages, while pages are (`ARX_TRANSPARENT_PAGES`, DEV-1505).
+	/// Appearance › Website appearance, in place of Dark pages, and Transparent Pages, while pages
+	/// are (`ARX_TRANSPARENT_PAGES`, DEV-1505).
 	public var transparentPages: Bool
 
 	public init(
@@ -262,7 +263,9 @@ extension SettingsSearchEntry {
 	public func isAvailable(_ flags: SettingsFeatureFlags) -> Bool {
 		switch destination {
 		case .row(.links, .linkStatus): flags.linkStatus
-		case .row(.appearance, .darkPages): flags.darkPages
+		// Website appearance takes Dark pages' place while transparent pages are on (round 7).
+		case .row(.appearance, .darkPages): flags.darkPages && !flags.transparentPages
+		case .row(.appearance, .websiteAppearance): flags.transparentPages
 		case .row(.appearance, .matchSite): flags.matchSite
 		case .row(.appearance, .windowMaterial): flags.windowMaterial
 		case .row(.appearance, .transparentPageBlur): flags.transparentPages
@@ -477,6 +480,11 @@ extension SettingsAnchor {
 		case .theme: .agent(.appTheme)
 
 		case .darkPages: .agent(.darkPages)
+
+		// It replaces Dark pages while transparent pages are on, so it reaches Dark pages' key
+		// (DEV-1243): agents set the dark part. Whether sites are transparent by default has no
+		// key: while transparent pages, behind their flag, are tried out, that's the person's.
+		case .websiteAppearance: .agent(.darkPages)
 
 		// What the GPU and battery spend on blurs is the person's own call (resource limits).
 		case .transparentPageBlur: .user

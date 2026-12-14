@@ -380,6 +380,40 @@ internal struct TransparentPageStylesTests {
 		#expect(looks == ["rgb(250, 240, 230) none", "rgb(10, 20, 30) none", "rgb(200, 200, 200) none"])
 	}
 
+	/// Round 7: with Website appearance other than Transparent the page is opaque everywhere, but a
+	/// site whose page look is Transparent fades as before.
+	@MainActor
+	@Test
+	internal func aTransparentSiteFadesOnAPageOpaqueElsewhere() async throws {
+		let style = BoostStyles.Page(isOpaque: true, transparentSites: ["example.com"])
+		let page = try await WebPage(html: Self.lookPage, before: [BoostStyles.documentStartScript(boosts: [:], page: style)])
+		try await page.waitFor("return document.body.hasAttribute('\(TransparentPageStyles.attribute)');")
+		let card: String = try await page.run("""
+		return getComputedStyle(document.querySelector('.card')).backgroundColor;
+		""")
+		#expect(card == "rgba(10, 20, 30, 0.25)")
+
+		let elsewhere = BoostStyles.Page(isOpaque: true, transparentSites: ["other.example"])
+		let opaque = try await WebPage(html: Self.lookPage, before: [BoostStyles.documentStartScript(boosts: [:], page: elsewhere)])
+		try await opaque.waitFor("return !!globalThis.__arxTransparentPages;")
+		let kept: String = try await opaque.run("""
+		globalThis.__arxTransparentPages.run();
+		return getComputedStyle(document.querySelector('.card')).backgroundColor;
+		""")
+		#expect(kept == "rgb(10, 20, 30)")
+
+		// The site's own mode comes back, not Arx's: a site drawing its own translucency stays so.
+		let manual = Self.lookPage.replacingOccurrences(of: "<style>", with: "<style>:root { --arx-transparent-mode: manual; }")
+		let own = try await WebPage(html: manual, before: [BoostStyles.documentStartScript(boosts: [:], page: style)])
+		try await own.waitFor("return !!globalThis.__arxTransparentPages;")
+		let mode: String = try await own.run("""
+		globalThis.__arxTransparentPages.run();
+		return getComputedStyle(document.documentElement).getPropertyValue('--arx-transparent-mode').trim() + ' ' +
+			getComputedStyle(document.querySelector('.card')).backgroundColor;
+		""")
+		#expect(mode == "manual rgb(10, 20, 30)")
+	}
+
 	/// Round 3: with the blur on, a faint box over other content blurs what's behind it; one in
 	/// the flow, one inside a blurred box and one with its own backdrop filter don't get one.
 	@MainActor
@@ -518,6 +552,48 @@ internal struct TransparentPageStylesTests {
 		return style.backdropFilter || style.webkitBackdropFilter || 'none';
 		""")
 		#expect(filter == "none")
+	}
+
+	/// GitHub's language dots and language bar, as its public pages draw them (round 7): an empty
+	/// 12-pixel round span with an inline color beside the name, and an 8-pixel track of colored
+	/// segments.
+	private static let languagesPage = """
+	<!doctype html>
+	<html><head><style>
+	body { margin: 0; background: #fff; }
+	.repo-language-color { border: 1px solid rgba(31, 35, 40, 0.15); border-radius: 50%; width: 12px; height: 12px; display: inline-block; position: relative; top: 1px; }
+	.Progress { background-color: rgb(232, 235, 239); border-radius: 6px; height: 8px; display: flex; overflow: hidden; }
+	.Progress-item { outline: 2px solid transparent; }
+	.Progress-item + .Progress-item { margin-left: 2px; }
+	.card { width: 300px; padding: 16px; background: rgb(246, 248, 250); }
+	.label { padding: 0 7px; border-radius: 2em; background: rgb(221, 244, 255); }
+	</style></head><body>
+	<div class="card" id="card">
+	<span class="repo-language-color" id="dot" style="background-color: #F05138"></span><span>Swift</span>
+	<span class="label" id="label">Public archive with a long label</span>
+	<span class="Progress" id="track"><span class="Progress-item" id="segment" style="background-color: #F05138 !important; width: 74.2%;"></span><span class="Progress-item" style="background-color: #555555 !important; width: 25.8%;"></span></span>
+	</div>
+	</body></html>
+	"""
+
+	/// Small solid shapes keep their own colors (round 7): GitHub's language dot, its language bar
+	/// and the bar's segments. The card around them and a wide label still fade.
+	@MainActor
+	@Test
+	internal func smallSolidShapesKeepTheirOwnColors() async throws {
+		let page = try await WebPage(html: Self.languagesPage)
+		try await page.waitFor("return document.getElementById('card').hasAttribute('\(TransparentPageStyles.attribute)');")
+		let backgrounds: [String] = try await page.run("""
+		return ['#dot', '#track', '#segment', '#card', '#label']
+			.map((selector) => getComputedStyle(document.querySelector(selector)).backgroundColor);
+		""")
+		#expect(backgrounds == [
+			"rgb(240, 81, 56)",
+			"rgb(232, 235, 239)",
+			"rgb(240, 81, 56)",
+			"rgba(246, 248, 250, 0.25)",
+			"rgba(221, 244, 255, 0.25)",
+		])
 	}
 
 	/// A second look reads the site's own colors, not the faint ones: nothing gets fainter twice.

@@ -241,7 +241,8 @@ public enum FeatureFlag: String, CaseIterable, Hashable, Sendable {
 	/// `ArxEngineSetPageTransparentBackground`; WebKit pages run `TransparentPageStyles`' script.
 	/// With it on, a site's page look in the site menu can keep it opaque (Dark, Light) or make it
 	/// Transparent, and Settings › Appearance & Sound offers the blur behind faint page elements,
-	/// off by default (DEV-1505 round 3, 14 Dec 2026). Read by the engine, ChromiumBrowserEngine,
+	/// off by default (DEV-1505 round 3, 14 Dec 2026), and Website appearance in place of Dark pages
+	/// (round 7, 15 Dec 2026); off, none of it shows. Read by the engine, ChromiumBrowserEngine,
 	/// WebKitBrowserEngine, ViewerItemFeature, MainFeature and SettingsFeature.
 	case transparentPages = "ARX_TRANSPARENT_PAGES"
 

@@ -226,6 +226,24 @@ class TranslucentBackgroundsOverlayTests(unittest.TestCase):
         # AdjustComputedStyle, which runs before the uncacheable adjustment that holds the blur.
         self.assertIn("RunUncacheableStyleAdjustment", overlay.UNCACHEABLE)
 
+    def test_small_solid_shapes_keep_their_own_color(self):
+        # Round 7: GitHub's language dots are empty 12-pixel round spans with an inline color,
+        # its language bar an 8-pixel track of colored segments. Both sides at most 32 pixels, or
+        # a fixed height of at most 12, the element's own or its parent's, keeps the color.
+        helpers = self.helpers()
+        swatch = helpers[helpers.index("inline bool ArxIsSwatch("):]
+        swatch = swatch[:swatch.index("\n}\n") + 3]
+        self.assertEqual((overlay.SWATCH_SIZE, overlay.STRIP_HEIGHT), (32, 12))
+        self.assertIn("ArxFixedAtMost(builder.Width(), 32, zoom) &&\n      ArxFixedAtMost(builder.Height(), 32, zoom)", swatch)
+        self.assertIn("ArxFixedAtMost(builder.Height(), 12, zoom)", swatch)
+        self.assertIn("ArxFixedAtMost(parent->Height(), 12,", swatch)
+        self.assertIn("length.IsFixed() && length.Pixels() > 0", helpers)
+        factor = helpers[helpers.index("inline float ArxTranslucentBackgroundFactor("):]
+        factor = factor[:factor.index("\n}\n")]
+        # Not for the root or body, and a factor the element declares itself still wins.
+        self.assertLess(factor.index("if (declared) {"), factor.index("ArxIsSwatch(builder, element, is_pseudo_element)"))
+        self.assertLess(factor.index("if (!is_root &&"), factor.index("ArxIsSwatch(builder, element, is_pseudo_element)"))
+
     def test_the_blur_limit_matches_the_app(self):
         styles = (ROOT / "Packages/engine/Sources/ElementPicker/BoostStyles.swift").read_text()
         self.assertIn(f"public static let maximumBlur: Double = {overlay.MAXIMUM_BLUR}", styles)

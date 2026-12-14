@@ -344,7 +344,8 @@ public struct SiteMenuFeature {
 				hiddenElements: ordinary && hideElementEnabled ? hiddenElements.map { filters in
 					filters.map { .init(id: $0, selector: BrowserHiddenElements.selector(of: $0)) }
 				} : nil,
-				boosts: ordinary && hideElementEnabled ? boosts?.compactMap { boost in
+				// Background overrides are transparent pages' own: hidden with their flag (round 7).
+				boosts: ordinary && hideElementEnabled && MainFeature.State.transparentPagesAreOn ? boosts?.compactMap { boost in
 					boost.transparentFactor.map { factor in
 						.init(id: boost.id, selector: boost.selector, detail: HideElementToast.Background.value(factor))
 					}
@@ -1460,16 +1461,16 @@ extension MainFeature.State {
 	/// Whether pages are transparent this launch (DEV-1505).
 	fileprivate static let transparentPagesAreOn: Bool = FeatureFlag.transparentPages.isOn()
 
-	/// The Page look row (DEV-1505 round 3): an ordinary web page while dark pages or transparent
-	/// pages are offered. Automatic is Transparent while pages are, else Dark where dark pages
-	/// darken the site and Light where they don't.
+	/// The Page look row (DEV-1505 round 3): an ordinary web page while transparent pages are on;
+	/// with their flag off it's hidden, and dark pages keep the Dark page switch (round 7).
+	/// Automatic is Transparent while Website appearance is, else Dark where dark pages darken the
+	/// site and Light where they don't.
 	fileprivate func pageLookContext(
 		url: URL,
 		profileID: Profile.ID
 	) -> SiteMenuFeature.PageLookContext? {
-		let transparent = Self.transparentPagesAreOn
 		guard
-			darkPagesOffered || transparent,
+			transparentPagesOffered,
 			!isPrivate,
 			let lightSite = KeptLoadedSite.site(of: url),
 			let host = url.host()
@@ -1482,8 +1483,8 @@ extension MainFeature.State {
 			site: host.contains(":") ? "[\(host)]" : host.lowercased(),
 			lightSite: lightSite,
 			isLight: isLight,
-			automatic: transparent ? .transparent : darkens ? .dark : .light,
-			offersTransparent: transparent
+			automatic: transparentPagesByDefault ? .transparent : darkens ? .dark : .light,
+			offersTransparent: true
 		)
 	}
 }

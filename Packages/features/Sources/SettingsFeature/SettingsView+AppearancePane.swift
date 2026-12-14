@@ -25,6 +25,13 @@ extension SettingsView {
 				destination: .row(.appearance, .darkPages)
 			),
 			.init(
+				String.localized(.appUI.websiteAppearance.setting),
+				keywords: SettingsSearchEntry.keywords(String.localized(.appUI.settingsSearch.keywords.websiteAppearance))
+					+ WebsiteAppearance.allCases.map(\.title),
+				in: .appearance,
+				destination: .row(.appearance, .websiteAppearance)
+			),
+			.init(
 				String.localized(.appUI.transparentPages.blur),
 				keywords: SettingsSearchEntry.keywords(String.localized(.appUI.settingsSearch.keywords.transparentPageBlur)),
 				in: .appearance,
@@ -115,6 +122,37 @@ internal struct SettingsAppearancePane: View {
 		}
 	}
 
+	/// How sites look by default (DEV-1505 round 7), while transparent pages are on: in place of
+	/// Dark pages, whose mode it sets. Dark and Dark with the theme need dark pages.
+	private var websiteAppearanceSection: some View {
+		SettingsSection(
+			String.localized(.appUI.websiteAppearance.setting),
+			footer: String.localized(.appUI.websiteAppearance.explanation)
+		) {
+			SettingsRow(String.localized(.appUI.websiteAppearance.setting)) {
+				Picker(
+					String.localized(.appUI.websiteAppearance.setting),
+					selection: Binding(
+						get: {
+							WebsiteAppearance(
+								darkPages: store.darkPagesAvailable ? store.general.darkPages : .off,
+								transparentByDefault: store.general.transparentPagesByDefault
+							)
+						},
+						set: { store.send(.ui(.websiteAppearance($0))) }
+					)
+				) {
+					ForEach(WebsiteAppearance.allCases.filter { store.darkPagesAvailable || !$0.darkens }, id: \.self) {
+						Text($0.title).tag($0)
+					}
+				}
+				.pickerStyle(.menu)
+				.labelsHidden()
+				.fixedSize()
+			}
+		}
+	}
+
 	/// Transparent pages (DEV-1505 round 3), while their feature flag is on: the blur behind faint
 	/// bars and floating boxes, which costs the GPU and battery.
 	private var transparentPagesSection: some View {
@@ -140,7 +178,10 @@ internal struct SettingsAppearancePane: View {
 				select: { store.send(.ui(.appTheme($0))) }
 			)
 			.settingsAnchor(.theme)
-			if store.darkPagesAvailable {
+			if store.transparentPagesAvailable {
+				websiteAppearanceSection
+					.settingsAnchor(.websiteAppearance)
+			} else if store.darkPagesAvailable {
 				darkPagesSection
 					.settingsAnchor(.darkPages)
 			}
@@ -210,6 +251,18 @@ internal struct SettingsAppearancePane: View {
 				select: { store.send(.ui(.appIcon($0))) }
 			)
 				.settingsAnchor(.appIcon)
+		}
+	}
+}
+
+extension WebsiteAppearance {
+	/// Its name in Settings: the site menu's page looks, and Dark with the theme.
+	internal var title: String {
+		switch self {
+		case .light: String.localized(.appUI.pageLook.light)
+		case .darkWithTheme: String.localized(.appUI.websiteAppearance.darkWithTheme)
+		case .dark: String.localized(.appUI.pageLook.dark)
+		case .transparent: String.localized(.appUI.pageLook.transparent)
 		}
 	}
 }

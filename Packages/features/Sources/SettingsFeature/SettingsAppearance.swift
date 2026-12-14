@@ -12,8 +12,8 @@ public struct SettingsAppearance {
 		/// DEV-1020: the `ARX_DARK_PAGES` feature flag is on and the engine can darken pages.
 		public var darkPagesAvailable: Bool
 
-		/// DEV-1505: `ARX_TRANSPARENT_PAGES` is on, so Appearance offers the blur behind faint page
-		/// elements.
+		/// DEV-1505: `ARX_TRANSPARENT_PAGES` is on, so Appearance offers Website appearance in
+		/// place of Dark pages (round 7) and the blur behind faint page elements.
 		public var transparentPagesAvailable: Bool
 
 		/// The `ARX_MATCH_SITE_BACKGROUND` feature flag is on (DEV-1101). Without it Appearance shows
@@ -66,6 +66,9 @@ public struct SettingsAppearance {
 
 			/// DEV-1505 round 3.
 			case transparentPageBlur(Bool)
+
+			/// DEV-1505 round 7: how sites look by default, Dark pages' mode with it.
+			case websiteAppearance(WebsiteAppearance)
 			case appIcon(AppIconStyle)
 
 			/// Settings › Appearance › Sidebar (DEV-913).
@@ -111,6 +114,16 @@ public struct SettingsAppearance {
 			guard state.darkPagesAvailable else { return .none }
 
 			state.$general.withLock { $0.darkPages = mode }
+			return .none
+		}
+
+		Pullback(\.ui.websiteAppearance) { state, appearance in
+			guard state.transparentPagesAvailable, state.darkPagesAvailable || !appearance.darkens else { return .none }
+
+			state.$general.withLock {
+				$0.transparentPagesByDefault = appearance.isTransparent
+				if state.darkPagesAvailable { $0.darkPages = appearance.darkPages }
+			}
 			return .none
 		}
 

@@ -108,6 +108,12 @@ public enum BoostStyles {
 	/// The rule that keeps a site opaque: Arx fades none of its backgrounds.
 	public static let opaqueRule: String = ":root { --arx-transparent-mode: off !important; }"
 
+	/// The rule that marks a site transparent on a page opaque everywhere else (DEV-1505 round 7).
+	/// It matches nothing: a site whose rules hold it, or whose parent domain's do, takes no
+	/// ``opaqueRule`` from ``everySite``, so its own mode, `manual` included, applies as on any
+	/// transparent page.
+	public static let transparentRule: String = "arx-transparent-site {}"
+
 	/// The rule that asks for a blur of `radius` points. Not `!important`, so a site's own value,
 	/// `none` included, wins.
 	public static func blurRule(_ radius: Double) -> String {
@@ -124,17 +130,23 @@ public enum BoostStyles {
 		public var blur: Double?
 
 		/// The page is opaque on every site: its window is in full screen, with nothing behind it
-		/// to show through (DEV-1505 round 6).
+		/// to show through (DEV-1505 round 6), or Website appearance isn't Transparent (round 7).
 		public var isOpaque: Bool
+
+		/// The sites transparent on a page opaque everywhere else: their page look is
+		/// Transparent while Website appearance isn't (round 7).
+		public var transparentSites: Set<String>
 
 		public init(
 			opaqueSites: Set<String> = [],
 			blur: Double? = nil,
-			isOpaque: Bool = false
+			isOpaque: Bool = false,
+			transparentSites: Set<String> = []
 		) {
 			self.opaqueSites = opaqueSites
 			self.blur = blur
 			self.isOpaque = isOpaque
+			self.transparentSites = transparentSites
 		}
 
 		public static let none: Self = .init()
@@ -168,7 +180,8 @@ public enum BoostStyles {
 
 	/// Each site's rules, for the scripts; sites whose Boost overrides nothing are left out. A
 	/// site kept opaque starts with ``opaqueRule``; the blur is under ``everySite``, and so is
-	/// ``opaqueRule`` for a page opaque everywhere.
+	/// ``opaqueRule`` for a page opaque everywhere, whose transparent sites start with
+	/// ``transparentRule``.
 	public static func sites(
 		_ boosts: [String: Boost],
 		page: Page = .none
@@ -181,6 +194,11 @@ public enum BoostStyles {
 		for site in page.opaqueSites {
 			sites[site.lowercased(), default: []].insert(opaqueRule, at: 0)
 		}
+		if page.isOpaque {
+			for site in page.transparentSites where !page.opaqueSites.contains(site) {
+				sites[site.lowercased(), default: []].insert(transparentRule, at: 0)
+			}
+		}
 		var everywhere: [String] = page.isOpaque ? [opaqueRule] : []
 		if let blur = page.blur, blur > 0 { everywhere.append(blurRule(blur)) }
 		if !everywhere.isEmpty { sites[everySite] = everywhere }
@@ -188,19 +206,23 @@ public enum BoostStyles {
 	}
 
 	/// The rules that apply on a page at `host`: its parent domains' first, then its own, so the
-	/// closer site's override wins where both set one.
+	/// closer site's override wins where both set one. A site marked with ``transparentRule``
+	/// takes no ``opaqueRule`` from ``everySite``.
 	public static func rules(
 		for host: String,
 		in sites: [String: [String]]
 	) -> [String] {
 		var chain: [[String]] = []
 		var name = host.lowercased()
-		let everywhere = sites[everySite] ?? []
+		var everywhere = sites[everySite] ?? []
 		while !name.isEmpty {
 			if let rules = sites[name] { chain.append(rules) }
 			guard !name.hasPrefix("["), let dot = name.firstIndex(of: ".") else { break }
 
 			name = String(name[name.index(after: dot)...])
+		}
+		if chain.contains(where: { $0.contains(transparentRule) }) {
+			everywhere.removeAll { $0 == opaqueRule }
 		}
 		return everywhere + chain.reversed().flatMap(\.self)
 	}
@@ -286,7 +308,11 @@ public enum BoostStyles {
 				if (name.startsWith('[') || dot < 0) break;
 				name = name.slice(dot + 1);
 			}
-			return (sites['\#(everySite)'] || []).concat(chain.reverse().flat());
+			let everywhere = sites['\#(everySite)'] || [];
+			if (chain.some((rules) => rules.includes('\#(transparentRule)'))) {
+				everywhere = everywhere.filter((rule) => rule !== '\#(opaqueRule)');
+			}
+			return everywhere.concat(chain.reverse().flat());
 		};
 		const apply = (doc, win) => {
 			if (!doc || !('adoptedStyleSheets' in doc)) return;

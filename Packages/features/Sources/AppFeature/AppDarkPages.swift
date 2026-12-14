@@ -23,6 +23,18 @@ extension AppFeature.State {
 		for id in windows.ids where windows[id: id]?.darkPagesOffered != offered {
 			windows[id: id]?.darkPagesOffered = offered
 		}
+		// The site menu's Page look shows with transparent pages, its Automatic following Website
+		// appearance (DEV-1505 round 7).
+		let offersLooks = settings.appearance.transparentPagesAvailable
+		if main.transparentPagesOffered != offersLooks { main.transparentPagesOffered = offersLooks }
+		for id in windows.ids where windows[id: id]?.transparentPagesOffered != offersLooks {
+			windows[id: id]?.transparentPagesOffered = offersLooks
+		}
+		let transparent = settings.general.transparentPagesByDefault
+		if main.transparentPagesByDefault != transparent { main.transparentPagesByDefault = transparent }
+		for id in windows.ids where windows[id: id]?.transparentPagesByDefault != transparent {
+			windows[id: id]?.transparentPagesByDefault = transparent
+		}
 	}
 
 	/// The Dark Page command: turns dark pages off for the target page's site in its profile, or

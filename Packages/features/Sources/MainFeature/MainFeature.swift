@@ -69,6 +69,14 @@ public struct MainFeature {
 		/// Off (DEV-1020). Shows the Dark Page command and the site menu's row.
 		public var darkPagesOffered: Bool
 
+		/// Transparent pages are on (`ARX_TRANSPARENT_PAGES`, DEV-1505): the site menu shows the
+		/// Page look row. Off, it's hidden (round 7).
+		public var transparentPagesOffered: Bool
+
+		/// Settings' Website appearance is Transparent (DEV-1505 round 7): the site menu's Page
+		/// look names Transparent as Automatic. On, as it is by default.
+		public var transparentPagesByDefault: Bool
+
 		/// The device capture last taken in this window, which the popover opens with.
 		public var deviceCaptureStyle: DeviceCaptureStyle
 		public var isClosing: Bool
@@ -260,6 +268,8 @@ public struct MainFeature {
 			self.showsDeveloperHeader = false
 			self.deviceCaptureEnabled = false
 			self.darkPagesOffered = false
+			self.transparentPagesOffered = false
+			self.transparentPagesByDefault = true
 			self.deviceCaptureStyle = .default
 			self.isClosing = false
 			self.sidebarWidth = sidebarWidth
