@@ -268,7 +268,7 @@ class BuildNumberTests(unittest.TestCase):
             destination = Path(directory) / "install/Arx.app"
             with patch.object(versioning, "SETTINGS", settings), \
                     patch.object(release.build_app, "main", return_value=Path("/tmp/Arx.app")) as build, \
-                    patch.object(release, "stage") as stage, patch.dict("os.environ", {"ARX_BUILD_NUMBER": "99"}):
+                    patch.object(release, "stage") as stage, patch.object(release.source_paths, "prepare"), patch.dict("os.environ", {"ARX_BUILD_NUMBER": "99"}):
                 release.build(bump=False, destination=destination)
             self.assertIn("CURRENT_PROJECT_VERSION=41", build.call_args.kwargs["build_settings"])
             stage.assert_called_once_with(Path("/tmp/Arx.app"), destination)
@@ -324,7 +324,7 @@ class ApplePasswordsExperimentTests(unittest.TestCase):
 
         with patch.dict(release.os.environ, environment, clear=False), \
                 patch.object(release.build_app, "main", side_effect=fake_build_app), \
-                patch.object(release, "stage"), patch.object(release, "keep_dsym"), \
+                patch.object(release, "stage"), patch.object(release.source_paths, "prepare"), patch.object(release, "keep_dsym"), \
                 patch.object(release, "report_size"), \
                 patch.object(release.versioning, "build_number", return_value="1"), \
                 patch.object(release.versioning, "marketing_version", return_value="0.5.0"):
@@ -356,7 +356,7 @@ class ApplePasswordsExperimentTests(unittest.TestCase):
 
             with patch.object(release, "ROOT", root), patch.dict(release.os.environ, {}), \
                     patch.object(release.build_app, "main", side_effect=rewrite), \
-                    patch.object(release, "stage"), patch.object(release, "keep_dsym"), \
+                    patch.object(release, "stage"), patch.object(release.source_paths, "prepare"), patch.object(release, "keep_dsym"), \
                     patch.object(release, "report_size"), \
                     patch.object(release.versioning, "build_number", return_value="1"), \
                     patch.object(release.versioning, "marketing_version", return_value="0.5.0"):

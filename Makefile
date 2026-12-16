@@ -2,7 +2,7 @@
 MISE ?= mise
 TASKS = $(MISE) exec -- python3 -m Scripts.tasks
 
-.PHONY: help bootstrap project workspace check bangs test build-package build-app build-app-runtime build-app-signed run run-preview run-dev signing-check signing-setup release-signing-check release-signing-setup release-signing-cleanup test-all test-runtime test-mcp open submodules resolve check-toolchain engine-tools engine-checkout engine-prepare engine-overlay-report engine-upstream engine-bump engine-anchor-check engine-check engine-build engine-cache engine-manifest engine-restore engine-fetch engine-validate engine-hosts engine-host engine-smoke extension-install-smoke webstore-install-smoke extensions-smoke close-smoke inspection-smoke reference-click-smoke reference-form-smoke reference-keypress-smoke reference-scroll-smoke link-context-smoke focused-link-smoke back-forward-cache-smoke cross-site-link-smoke site-settings-smoke browsing-data-smoke document-capture-smoke gesture-smoke background-visibility-smoke external-consent-smoke extension-settings-smoke app-smoke password-smoke routing-smoke profile-retirement-smoke migration-clear-smoke developer-tools-smoke local-failure-smoke profile-release-smoke tab-unload-smoke headless-smoke little-arx-space-smoke notification-smoke component-updates-smoke sign-in-smoke sign-in-interface-smoke build-preview preview test-preview tour-videos dmg dmg-verify appcast install update cloudkit-probe cloudkit-schema benchmark quit-timing sidebar-scroll hand-check-smoke load-ladder perf-gate agent-evals version credits hang-smoke
+.PHONY: help bootstrap project workspace check bangs test build-package build-app build-app-runtime build-app-signed run run-preview run-dev signing-check signing-setup release-signing-check release-signing-setup release-signing-cleanup test-all test-runtime test-mcp open submodules resolve check-toolchain engine-tools engine-checkout engine-prepare engine-overlay-report engine-upstream engine-bump engine-anchor-check engine-check engine-build engine-cache engine-manifest engine-restore engine-fetch engine-validate engine-hosts engine-host engine-smoke extension-install-smoke webstore-install-smoke extensions-smoke close-smoke inspection-smoke reference-click-smoke reference-form-smoke reference-keypress-smoke reference-scroll-smoke link-context-smoke focused-link-smoke back-forward-cache-smoke cross-site-link-smoke site-settings-smoke browsing-data-smoke document-capture-smoke gesture-smoke background-visibility-smoke external-consent-smoke extension-settings-smoke app-smoke password-smoke routing-smoke profile-retirement-smoke migration-clear-smoke developer-tools-smoke local-failure-smoke profile-release-smoke tab-unload-smoke headless-smoke little-arx-space-smoke notification-smoke component-updates-smoke sign-in-smoke sign-in-interface-smoke build-preview preview test-preview tour-videos dmg dmg-verify source-paths-check appcast install update cloudkit-probe cloudkit-schema benchmark quit-timing sidebar-scroll hand-check-smoke load-ladder perf-gate agent-evals version credits hang-smoke
 help:
 	@$(TASKS) help
 bootstrap:
@@ -21,6 +21,10 @@ dmg-verify:
 # make engine-anchor-check [ARGS='--report PATH --json PATH']: every overlay anchor on the locked release, without the
 # Chromium tree (DEV-955). See DEVELOPMENT.md › Engine updates.
 engine-upstream engine-bump engine-anchor-check:
+	@$(TASKS) $@ $(ARGS)
+# make source-paths-check [ARGS='path/to/Arx.app path/to/arx --counts']: fails when a binary names a home folder or an
+# external volume, such as Swift's #filePath literals (DEV-1559). make dmg, install and update run it on the staged app.
+source-paths-check:
 	@$(TASKS) $@ $(ARGS)
 # make engine-hosts [ARGS=path/to/Arx Framework.framework]: every hard-coded host in the engine;
 # fails on a Helium host or a Google URL host not in Scripts/engine/allowed-hosts.json (DEV-930).

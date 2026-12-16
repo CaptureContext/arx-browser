@@ -13,7 +13,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import build_app, signing, versioning
+from . import build_app, signing, source_paths, versioning
 from .core.paths import ROOT
 from .core.process import run
 from .engine.bundle import HELPERS
@@ -527,10 +527,16 @@ def stage(source, destination=APP):
 DSYMS = RELEASE / "dSYMs"
 
 
+# The helpers Xcode builds next to the app, each with a dSYM of its own (DEV-1559).
+HELPER_DSYMS = {"ArxMCP": "ArxMCP.dSYM", "ArxFairPlay": "ArxFairPlay.app.dSYM"}
+
+
 def keep_dsym(app, marketing, number):
     """Archives the release executable's dSYM (DEV-901): the shipped binary is stripped, so
     crash reports from this build can only be symbolicated with it. Xcode leaves it next to
-    the built app in the derived data, which the next build overwrites."""
+    the built app in the derived data, which the next build overwrites. The dSYMs stay out of
+    the bundle and the disk image: they hold the build Mac's paths (DEV-1559), so the archive
+    is kept privately. The helpers' dSYMs get archives of their own."""
     dsym = app.with_name(app.name + ".dSYM")
     if not dsym.is_dir():
         print(f"warning: no dSYM next to {app}; crash reports from this build can't be symbolicated", flush=True)
@@ -540,6 +546,14 @@ def keep_dsym(app, marketing, number):
     archive.unlink(missing_ok=True)
     run(["ditto", "-c", "-k", "--keepParent", str(dsym), str(archive)])
     print(f"dSYM: {archive}", flush=True)
+    for helper, name in HELPER_DSYMS.items():
+        helper_dsym = app.with_name(name)
+        if not helper_dsym.is_dir():
+            continue
+        helper_archive = DSYMS / f"Arx-{marketing}-{number}-{ARCHITECTURE}-{helper}.dSYM.zip"
+        helper_archive.unlink(missing_ok=True)
+        run(["ditto", "-c", "-k", "--keepParent", str(helper_dsym), str(helper_archive)])
+        print(f"dSYM: {helper_archive}", flush=True)
     return archive
 
 
@@ -608,6 +622,8 @@ def build(*, bump=True, destination=APP, update_channel="stable", experiment=Fal
             if path.read_bytes() != data:
                 path.write_bytes(data)
     stage(app, destination)
+    # Before signing: no shipped binary names the build Mac's folders (DEV-1559).
+    source_paths.prepare(destination)
     keep_dsym(app, marketing, number)
     report_size(destination, "Release app")
     report_size(destination / "Contents/MacOS/Arx", "Its executable")
@@ -627,8 +643,21 @@ def _build_app(number, marketing, update_channel, experiment):
             f"ARCHS={ARCHITECTURE}", "ONLY_ACTIVE_ARCH=NO",
             f"MARKETING_VERSION={marketing}", f"CURRENT_PROJECT_VERSION={number}",
             f"ARX_UPDATE_CHANNEL={update_channel}",
+            *prefix_map_settings(),
         ],
     )
+
+
+def prefix_map_settings(root=ROOT):
+    """Debug info names the checkout as `.` rather than the build Mac's folder (DEV-1559): Swift and
+    Clang, for Arx's targets and the packages' alike, since settings given to xcodebuild reach
+    every target. Swift's map leaves `#filePath` literals alone; `source_paths.scrub` rewrites
+    those in the staged app."""
+    folder = str(root)
+    return [
+        f'OTHER_SWIFT_FLAGS=$(inherited) -file-prefix-map "{folder}=."',
+        f'OTHER_CFLAGS=$(inherited) "-ffile-prefix-map={folder}=."',
+    ]
 
 
 def sign(app, signer, *, entitlements=None, timestamp=True):
@@ -766,6 +795,7 @@ def verify(arguments=()):
         problems = code_problems(app, team)
         if problems:
             raise ValueError(f"Arx.app on {image.name} failed the signature check:\n  " + "\n  ".join(problems))
+        source_paths.check(app)
         if notarized:
             run(["xcrun", "stapler", "validate", str(app)])
             assess(app, "execute")

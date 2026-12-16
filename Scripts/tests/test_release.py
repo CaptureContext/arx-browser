@@ -500,7 +500,7 @@ class DiskImageTests(unittest.TestCase):
             patch.object(release.versioning, "next_build_number", return_value=8),
             patch.object(release.versioning, "marketing_version", return_value="1.2.3"),
             patch.object(release.build_app, "main", return_value=Path(directory) / "Arx.app") as build_app,
-            patch.object(release, "stage"),
+            patch.object(release, "stage"), patch.object(release.source_paths, "prepare"),
             patch.object(release, "keep_dsym"),
             patch.object(release, "report_size"),
             patch("builtins.print"),

@@ -13,6 +13,7 @@ from . import tab_unload_smoke
 from . import little_arx_space_smoke
 from . import notification_smoke
 from . import hand_check_smoke
+from . import source_paths
 from .core import bangs
 from . import style
 from . import localization
@@ -55,6 +56,7 @@ COMMANDS = {
     "release-signing-cleanup": signing.release_cleanup,
     "dmg": release.main,
     "dmg-verify": release.verify,
+    "source-paths-check": source_paths.main,
     "appcast": appcast.main,
     "install": install.install,
     "update": install.update,
@@ -131,7 +133,7 @@ COMMANDS = {
     "background-visibility-smoke": background_visibility_smoke.main,
 }
 # Commands that take their own options, passed through from Make's ARGS.
-ARGUMENT_COMMANDS = {"localization-export", "localization-import", "localization-check", "dmg", "dmg-verify", "appcast", "install", "update", "cloudkit-probe", "cloudkit-schema", "version", "benchmark", "quit-timing", "sidebar-scroll", "load-ladder", "engine-hosts", "perf-gate", "engine-upstream", "engine-bump", "engine-anchor-check", "agent-evals", "hand-check-smoke"}
+ARGUMENT_COMMANDS = {"localization-export", "localization-import", "localization-check", "dmg", "dmg-verify", "appcast", "install", "update", "cloudkit-probe", "cloudkit-schema", "version", "benchmark", "quit-timing", "sidebar-scroll", "load-ladder", "engine-hosts", "source-paths-check", "perf-gate", "engine-upstream", "engine-bump", "engine-anchor-check", "agent-evals", "hand-check-smoke"}
 SUMMARIES = {
     "localization-export": "Strings a language still needs, as JSON chunks with its glossary (ARGS='--lang de [--chunk-size N --out DIR]')",
     "localization-import": "Validate translated chunks and merge them into the catalogs (ARGS='--lang de --from DIR [--validate-only]')",
@@ -154,6 +156,7 @@ SUMMARIES = {
     "engine-bump": "Move engine.lock.json and the files naming its pins to a release (ARGS='--version TAG' or '--json PATH')",
     "engine-anchor-check": "Check every overlay anchor on the locked release without the Chromium tree [ARGS='--report PATH']",
     "engine-hosts": "List the engine framework's hard-coded hosts; fail on Helium or unlisted Google ones [ARGS=path]",
+    "source-paths-check": "Fail when a shipped binary names a home folder or external volume [ARGS='APP|BINARY ... --counts']",
     "install": "Build Release, sign it as make dmg does and install it as /Applications/Arx.app [ARGS=--open]",
     "update": "Like make install, but only replaces an Arx already in /Applications [ARGS=--open]",
 }
