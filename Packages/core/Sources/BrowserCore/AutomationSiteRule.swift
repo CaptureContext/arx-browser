@@ -3,7 +3,9 @@ import Foundation
 /// The person's lasting answer to one consequential press on one site, in one profile (DEV-1466):
 /// Always lets every agent make it there without asking, Never refuses it with words. Kept by the
 /// site's host and the pressed button's first word ("Send now" counts as Send). Made only from
-/// the approval card, never ahead of time, and never for payments, which ask every time.
+/// the approval card, never ahead of time. Since DEV-1560 the card offers Never for every press,
+/// payments too, and a client's own Always comes from its choices (`AutomationApprovalRule`);
+/// Always rules kept from before still hold.
 public struct AutomationSiteRule: Codable, Equatable, Hashable, Sendable {
 	public enum Decision: String, Codable, Hashable, Sendable {
 		case always
@@ -41,10 +43,9 @@ public struct AutomationSiteRule: Codable, Equatable, Hashable, Sendable {
 	public static let maximumCount: Int = 256
 
 	/// The rule key of a consequential press: its site and first word. Nil for a press no rule may
-	/// cover: a payment, one with no label or no site, or a script's.
+	/// cover: one with no label or no site, or a script's.
 	public static func key(of consequence: AutomationConsequence) -> (site: String, press: String)? {
 		guard
-			consequence.kind != .pay,
 			let site = consequence.host.flatMap(Self.site),
 			let press = consequence.label.flatMap(Self.press)
 		else { return nil }
@@ -73,9 +74,10 @@ public struct AutomationSiteRule: Codable, Equatable, Hashable, Sendable {
 		return word
 	}
 
-	/// Whether the rule is one this version keeps: a site and a press as `key` makes them, and never a payment.
+	/// Whether the rule is one this version keeps: a site and a press as `key` makes them, and
+	/// never an Always for a payment, which the card never made.
 	public var isValid: Bool {
-		kind != .pay && Self.site(site) == site && Self.press(press) == press
+		(kind != .pay || decision == .never) && Self.site(site) == site && Self.press(press) == press
 	}
 }
 
@@ -96,7 +98,10 @@ extension AutomationPreferences {
 		for consequence: AutomationConsequence,
 		in profileID: Profile.ID
 	) {
-		guard let key = AutomationSiteRule.key(of: consequence) else { return }
+		guard
+			let key = AutomationSiteRule.key(of: consequence),
+			consequence.kind != .pay || decision == .never
+		else { return }
 		siteRules.removeAll { $0.profileID == profileID && $0.site == key.site && $0.press == key.press }
 		siteRules.append(.init(profileID: profileID, site: key.site, press: key.press, kind: consequence.kind, decision: decision))
 		if siteRules.count > AutomationSiteRule.maximumCount {

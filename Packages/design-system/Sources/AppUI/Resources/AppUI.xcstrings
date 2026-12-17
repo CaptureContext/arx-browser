@@ -10385,6 +10385,1958 @@
         }
       }
     },
+    "automation.approvalAction.acceptDialog": {
+      "comment": "A kind of action an approval rule covers (DEV-1560), mid-sentence after “Allows”: accepting a page’s alert, confirm or prompt.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "das Bestätigen von Seitendialogen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "accepting page dialogs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "aceptar diálogos de páginas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "l’acceptation des dialogues des pages"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ページのダイアログの承認"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "akceptowanie okien dialogowych stron"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "подтверждение диалогов страниц"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "підтвердження діалогів сторінок"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接受页面对话框"
+          }
+        }
+      }
+    },
+    "automation.approvalAction.background": {
+      "comment": "A kind of action an approval rule covers (DEV-1560), mid-sentence after “Allows”: taking pages out of the person’s sight into the assistant’s background space.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "das Verschieben von Seiten in den Hintergrund"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "moving pages into the background"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mover páginas a segundo plano"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "le déplacement de pages en arrière-plan"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ページのバックグラウンドへの移動"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "przenoszenie stron w tło"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "перемещение страниц в фон"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "переміщення сторінок у фон"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将页面移到后台"
+          }
+        }
+      }
+    },
+    "automation.approvalAction.changes": {
+      "comment": "A kind of action an approval rule covers (DEV-1560), mid-sentence after “Allows”: ordinary changes such as clicks, typing and organizing tabs.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Änderungen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "changes"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cambios"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "les modifications"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "変更"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "zmiany"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "изменения"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "зміни"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "进行更改"
+          }
+        }
+      }
+    },
+    "automation.approvalAction.changesAndRemovals": {
+      "comment": "A kind of action an approval rule covers (DEV-1560), mid-sentence after “Allows”: ordinary changes, and closing or removing things too.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Änderungen und Entfernungen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "changes and removals"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cambios y eliminaciones"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "les modifications et suppressions"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "変更と削除"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "zmiany i usunięcia"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "изменения и удаления"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "зміни й видалення"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "进行更改和移除"
+          }
+        }
+      }
+    },
+    "automation.approvalAction.delete": {
+      "comment": "A kind of action an approval rule covers (DEV-1560), mid-sentence after “Allows”: presses that delete something on a website.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "das Löschen auf Websites"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "deleting on websites"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "eliminar en sitios web"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "la suppression sur les sites web"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ウェブサイト上での削除"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "usuwanie w witrynach"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "удаление на сайтах"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "видалення на сайтах"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在网站上删除内容"
+          }
+        }
+      }
+    },
+    "automation.approvalAction.download": {
+      "comment": "A kind of action an approval rule covers (DEV-1560), mid-sentence after “Allows”: starting downloads.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloads"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "downloads"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "descargas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "les téléchargements"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ダウンロード"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "pobieranie"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "загрузки"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "викачування"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载"
+          }
+        }
+      }
+    },
+    "automation.approvalAction.pay": {
+      "comment": "A kind of action an approval rule covers (DEV-1560), mid-sentence after “Allows”: presses that pay, buy, order or donate.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zahlungen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "payments"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "pagos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "les paiements"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支払い"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "płatności"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "платежи"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "платежі"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "付款"
+          }
+        }
+      }
+    },
+    "automation.approvalAction.post": {
+      "comment": "A kind of action an approval rule covers (DEV-1560), mid-sentence after “Allows”: presses that post or publish.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "das Veröffentlichen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "posting"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "publicar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "la publication"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "投稿"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "publikowanie"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "публикацию"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "публікацію"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发布内容"
+          }
+        }
+      }
+    },
+    "automation.approvalAction.script": {
+      "comment": "A kind of action an approval rule covers (DEV-1560), mid-sentence after “Allows”: running scripts on pages.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skripte"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "scripts"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "scripts"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "les scripts"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スクリプト"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "skrypty"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "скрипты"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "скрипти"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行脚本"
+          }
+        }
+      }
+    },
+    "automation.approvalAction.send": {
+      "comment": "A kind of action an approval rule covers (DEV-1560), mid-sentence after “Allows”: presses that send a message.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "das Senden von Nachrichten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sending messages"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "enviar mensajes"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "l’envoi de messages"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メッセージの送信"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "wysyłanie wiadomości"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "отправку сообщений"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "надсилання повідомлень"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送消息"
+          }
+        }
+      }
+    },
+    "automation.approvalAction.sitePermission": {
+      "comment": "A kind of action an approval rule covers (DEV-1560), mid-sentence after “Allows”: allowing a site a permission such as the camera.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Website-Berechtigungen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "permissions for sites"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "permisos para sitios web"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "les autorisations des sites"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サイトへの許可"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "uprawnienia dla witryn"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "разрешения для сайтов"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "дозволи для сайтів"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "授予网站权限"
+          }
+        }
+      }
+    },
+    "automation.approvalAction.submit": {
+      "comment": "A kind of action an approval rule covers (DEV-1560), mid-sentence after “Allows”: other last steps Arx can’t name, such as submitting a form.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "andere letzte Schritte wie das Absenden von Formularen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "other last steps, such as submitting forms"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "otros pasos finales, como enviar formularios"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "d’autres dernières étapes, comme l’envoi de formulaires"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フォームの送信などの最終操作"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "inne końcowe kroki, np. wysyłanie formularzy"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "другие завершающие действия, например отправку форм"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "інші завершальні дії, як-от надсилання форм"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提交表单等其他最后步骤"
+          }
+        }
+      }
+    },
+    "automation.approvalAction.upload": {
+      "comment": "A kind of action an approval rule covers (DEV-1560), mid-sentence after “Allows”: putting files on a page.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datei-Uploads"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "file uploads"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "subidas de archivos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "l’envoi de fichiers"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ファイルのアップロード"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "przesyłanie plików"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "отправку файлов"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "надсилання файлів"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上传文件"
+          }
+        }
+      }
+    },
+    "automation.approvalChoice.allow": {
+      "comment": "Approval card (DEV-1560): the button that allows the request and keeps the chosen rule.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erlauben"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permitir"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autoriser"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "許可"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pozwól"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешить"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дозволити"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许"
+          }
+        }
+      }
+    },
+    "automation.approvalChoice.alwaysForClient": {
+      "comment": "Approval card (DEV-1560): stop asking this assistant wherever it has access. %@ is the assistant’s name, such as “Claude”.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Immer für %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always for %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siempre para %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toujours pour %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@には常に許可"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zawsze dla: %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всегда для %@"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Завжди для %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "始终允许 %@"
+          }
+        }
+      }
+    },
+    "automation.approvalChoice.alwaysInProfile": {
+      "comment": "Approval card (DEV-1560): stop asking in this profile.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Immer in diesem Profil"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always in this profile"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siempre en este perfil"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toujours dans ce profil"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このプロファイルでは常に許可"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zawsze w tym profilu"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всегда в этом профиле"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Завжди в цьому профілі"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在此用户场景中始终允许"
+          }
+        }
+      }
+    },
+    "automation.approvalChoice.alwaysInSpace": {
+      "comment": "Approval card (DEV-1560): stop asking in this space.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Immer in diesem Raum"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always in this space"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siempre en esta sección"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toujours dans cette section"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このスペースでは常に許可"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zawsze w tej strefie"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всегда в этом разделе"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Завжди в цьому розділі"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在此分区中始终允许"
+          }
+        }
+      }
+    },
+    "automation.approvalChoice.alwaysInTab": {
+      "comment": "Approval card (DEV-1560): stop asking in this tab while it stays on this site.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Immer in diesem Tab"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always in this tab"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siempre en esta pestaña"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toujours dans cet onglet"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このタブでは常に許可"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zawsze w tej karcie"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всегда в этой вкладке"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Завжди в цій вкладці"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在此标签页中始终允许"
+          }
+        }
+      }
+    },
+    "automation.approvalChoice.alwaysOnSite": {
+      "comment": "Approval card (DEV-1560): stop asking on this site. %@ is the site, such as “mail.example.com”.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Immer auf %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always on %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siempre en %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toujours sur %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@では常に許可"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zawsze w %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всегда на %@"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Завжди на %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 %@ 上始终允许"
+          }
+        }
+      }
+    },
+    "automation.approvalChoice.consequenceWarning": {
+      "comment": "Approval card (DEV-1560): shown in red when a rule would let presses that pay, send, post or delete through without asking.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx kann nicht widerrufen, was solche Klicks auf einer Website bewirken. Erlaube sie ohne Nachfrage nur einem Assistenten und an einem Ort, dem du vertraust."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx can’t undo what these presses do on a website. Allow them without asking only for an assistant and a place you trust."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx no puede deshacer lo que hacen estas pulsaciones en un sitio web. Permítelas sin preguntar solo a un asistente y en un lugar de confianza."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx ne peut pas annuler ce que ces appuis font sur un site web. Ne les autorisez sans demander que pour un assistant et un endroit de confiance."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このような操作によるウェブサイト上の結果はArxでは取り消せません。確認なしで許可するのは、信頼できるアシスタントと場所に限ってください。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx nie może cofnąć tego, co takie naciśnięcia robią w witrynie. Pozwalaj na nie bez pytania tylko zaufanemu asystentowi i w zaufanym miejscu."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx не может отменить то, что такие нажатия делают на сайте. Разрешайте их без запроса только доверенному ассистенту и в доверенном месте."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx не може скасувати те, що такі натискання роблять на сайті. Дозволяйте їх без запиту лише довіреному асистентові й у довіреному місці."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arx 无法撤销这些操作在网站上造成的结果。请仅对你信任的助理和位置允许无需询问。"
+          }
+        }
+      }
+    },
+    "automation.approvalChoice.covers": {
+      "comment": "Approval card (DEV-1560): what the chosen rule lets through. %1$@ is a list of kinds of action, such as “file uploads” or “payments and sending messages”; %2$@ is the assistant’s name; %3$@ is where, such as “in this space”.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erlaubt %1$@ durch %2$@ ohne Nachfrage, %3$@."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allows %1$@ by %2$@ without asking, %3$@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permite %1$@ de %2$@ sin preguntar, %3$@."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autorise %1$@ par %2$@ sans demander, %3$@."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%3$@、%2$@による%1$@を確認なしで許可します。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pozwala na %1$@ przez %2$@ bez pytania, %3$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешает %1$@ от %2$@ без запроса, %3$@."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дозволяє %1$@ від %2$@ без запиту, %3$@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%3$@，允许 %2$@ %1$@，无需询问。"
+          }
+        }
+      }
+    },
+    "automation.approvalChoice.forAWhile": {
+      "comment": "Approval card (DEV-1560): stop asking in this profile for a chosen time, picked in a menu beside it.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für eine Weile"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For a while"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durante un tiempo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pendant un moment"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一定時間"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przez pewien czas"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На время"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На певний час"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一段时间"
+          }
+        }
+      }
+    },
+    "automation.approvalChoice.once": {
+      "comment": "Approval card (DEV-1560): allow only this request and ask again next time.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur dieses Mal"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Just this once"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo esta vez"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette fois seulement"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今回のみ"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tylko tym razem"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только в этот раз"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лише цього разу"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅此一次"
+          }
+        }
+      }
+    },
+    "automation.approvalChoice.placeClient": {
+      "comment": "Approval card (DEV-1560): where the assistant’s own rule holds: wherever its access reaches.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "überall, wo es Zugriff hat"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "wherever it has access"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dondequiera que tenga acceso"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "partout où il a accès"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アクセスできるすべての場所で"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "wszędzie tam, gdzie ma dostęp"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "везде, где у него есть доступ"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "скрізь, де він має доступ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在其有权访问的所有位置"
+          }
+        }
+      }
+    },
+    "automation.approvalChoice.placeForPeriod": {
+      "comment": "Approval card (DEV-1560): where and how long a timed rule holds. %@ is a duration such as “1 hour”.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "in diesem Profil für %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "in this profile for %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "en este perfil durante %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dans ce profil pendant %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このプロファイルで%@の間"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "w tym profilu przez %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "в этом профиле на %@"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "у цьому профілі на %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在此用户场景中 %@ 内"
+          }
+        }
+      }
+    },
+    "automation.approvalChoice.placeProfile": {
+      "comment": "Approval card (DEV-1560): where a profile rule holds.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "in diesem Profil"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "in this profile"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "en este perfil"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dans ce profil"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このプロファイルで"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "w tym profilu"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "в этом профиле"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "у цьому профілі"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在此用户场景中"
+          }
+        }
+      }
+    },
+    "automation.approvalChoice.placeSite": {
+      "comment": "Approval card (DEV-1560): where a site rule holds. %@ is the site, such as “mail.example.com”.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "auf %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "on %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "en %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sur %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@で"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "w %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "на %@"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "на %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 %@ 上"
+          }
+        }
+      }
+    },
+    "automation.approvalChoice.placeSpace": {
+      "comment": "Approval card (DEV-1560): where a space rule holds.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "in diesem Raum"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "in this space"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "en esta sección"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dans cette section"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このスペースで"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "w tej strefie"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "в этом разделе"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "у цьому розділі"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在此分区中"
+          }
+        }
+      }
+    },
+    "automation.approvalChoice.placeTab": {
+      "comment": "Approval card (DEV-1560): where a tab rule holds.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "in diesem Tab, bis er geschlossen wird oder die Website verlässt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "in this tab until it closes or leaves this site"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "en esta pestaña hasta que se cierre o salga de este sitio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dans cet onglet jusqu’à sa fermeture ou jusqu’à ce qu’il quitte ce site"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このタブで（閉じるか別のサイトに移るまで）"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "w tej karcie, dopóki nie zostanie zamknięta lub nie opuści tej witryny"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "в этой вкладке, пока она не закроется или не уйдёт с этого сайта"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "у цій вкладці, доки її не закриють або вона не залишить цей сайт"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在此标签页中（直到它关闭或离开此网站）"
+          }
+        }
+      }
+    },
+    "automation.approvalChoice.remember": {
+      "comment": "Approval card (DEV-1560): the label of the choices that say what to remember: just this once, for a while, or always somewhere.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merken"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remember"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recordar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mémoriser"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "記憶する"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapamiętaj"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запомнить"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запамʼятати"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "记住"
+          }
+        }
+      }
+    },
+    "automation.approvalRules.allows": {
+      "comment": "Settings › MCP › Clients › a client: what a rule lets through (DEV-1560). %@ is a kind of action, such as “file uploads”.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erlaubt %@ ohne Nachfrage"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allows %@ without asking"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permite %@ sin preguntar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autorise %@ sans demander"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@を確認なしで許可"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pozwala na %@ bez pytania"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешает %@ без запроса"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дозволяє %@ без запиту"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无需询问即可%@"
+          }
+        }
+      }
+    },
+    "automation.approvalRules.tab": {
+      "comment": "Settings › MCP › Clients › a client: a rule for one tab (DEV-1560). %1$@ is the tab’s title, %2$@ its site, %3$@ the profile.",
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ (%2$@) in „%3$@“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ (%2$@) in %3$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ (%2$@) en %3$@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ (%2$@) dans %3$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%3$@」の%1$@（%2$@）"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ (%2$@) w profilu %3$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ (%2$@) в профиле «%3$@»"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ (%2$@) у профілі «%3$@»"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%3$@”中的 %1$@（%2$@）"
+          }
+        }
+      }
+    },
     "automation.closeTab": {
       "extractionState": "manual",
       "generatesSymbol": false,
@@ -231090,128 +233042,6 @@
         }
       }
     },
-    "automation.siteRule.always": {
-      "comment": "Approval card (DEV-1466): allow this press now and from now on on this site, for every agent in the profile.",
-      "extractionState": "manual",
-      "generatesSymbol": false,
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Immer auf dieser Website"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Always on This Site"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Siempre en este sitio"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Toujours sur ce site"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このサイトでは常に許可"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zawsze w tej witrynie"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Всегда на этом сайте"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Завжди на цьому сайті"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在此网站上始终允许"
-          }
-        }
-      }
-    },
-    "automation.siteRule.alwaysHelp": {
-      "comment": "Tooltip of Always on This Site. %1$@ is the button's first word (Send), %2$@ the site's host.",
-      "extractionState": "manual",
-      "generatesSymbol": false,
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "„%1$@“ auf %2$@ ab jetzt für alle Assistenten in diesem Profil erlauben. Zahlungen werden immer erfragt."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Allow “%1$@” on %2$@ from now on, for every assistant in this profile. Payments always ask."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Permitir “%1$@” en %2$@ a partir de ahora, para todos los asistentes de este perfil. Los pagos siempre se preguntan."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Autoriser « %1$@ » sur %2$@ dorénavant, pour tous les assistants de ce profil. Les paiements sont toujours demandés."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "今後、このプロファイルのすべてのアシスタントに%2$@での「%1$@」を許可します。支払いは常に確認されます。"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Od teraz zezwalaj na „%1$@” w %2$@ wszystkim asystentom w tym profilu. O płatności zawsze jest pytanie."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Отныне разрешать «%1$@» на %2$@ всем ассистентам в этом профиле. О платежах Arx спрашивает всегда."
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Відтепер дозволяти «%1$@» на %2$@ усім асистентам у цьому профілі. Про платежі Arx питає завжди."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "从现在起，允许此用户场景中的所有助理在 %2$@ 上“%1$@”。付款始终会询问。"
-          }
-        }
-      }
-    },
     "automation.siteRule.never": {
       "comment": "Approval card (DEV-1466): decline this press now and refuse it from now on on this site, for every agent in the profile.",
       "extractionState": "manual",
@@ -231403,55 +233233,55 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deine Antworten auf der Bestätigungskarte, für alle Assistenten in diesem Profil. Zahlungen werden immer erfragt."
+            "value": "Deine Antworten auf Bestätigungskarten, für alle Assistenten in diesem Profil."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your answers on the approval card, for every assistant in that profile. Payments always ask."
+            "value": "Your answers on approval cards, for every assistant in that profile."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tus respuestas en la tarjeta de aprobación, para todos los asistentes de ese perfil. Los pagos siempre se preguntan."
+            "value": "Tus respuestas en las tarjetas de aprobación, para todos los asistentes de ese perfil."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vos réponses sur la carte d’approbation, pour tous les assistants de ce profil. Les paiements sont toujours demandés."
+            "value": "Vos réponses sur les cartes d’approbation, pour tous les assistants de ce profil."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "承認カードでの回答です。そのプロファイルのすべてのアシスタントに適用されます。支払いは常に確認されます。"
+            "value": "承認カードでの回答です。そのプロファイルのすべてのアシスタントに適用されます。"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Twoje odpowiedzi na karcie zatwierdzenia, dla wszystkich asystentów w tym profilu. O płatności zawsze jest pytanie."
+            "value": "Twoje odpowiedzi na kartach zatwierdzenia, dla wszystkich asystentów w tym profilu."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ваши ответы на карточке подтверждения, для всех ассистентов в этом профиле. О платежах Arx спрашивает всегда."
+            "value": "Ваши ответы на карточках подтверждения, для всех ассистентов в этом профиле."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ваші відповіді на картці підтвердження, для всіх асистентів у цьому профілі. Про платежі Arx питає завжди."
+            "value": "Ваші відповіді на картках підтвердження, для всіх асистентів у цьому профілі."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "你在批准卡片上的回答，适用于该用户场景中的所有助理。付款始终会询问。"
+            "value": "你在批准卡片上的回答，适用于该用户场景中的所有助理。"
           }
         }
       }
@@ -231578,250 +233408,6 @@
         }
       }
     },
-    "automation.approvalRule.alwaysInSpace": {
-      "comment": "Approval card's Allow once menu (DEV-1474): stop asking for this client's requests of this kind in this space.",
-      "extractionState": "manual",
-      "generatesSymbol": false,
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Immer in diesem Raum"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Always in This Space"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Siempre en esta sección"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Toujours dans cette section"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このスペースでは常に許可"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zawsze w tej strefie"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Всегда в этом разделе"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Завжди в цьому розділі"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在此分区中始终允许"
-          }
-        }
-      }
-    },
-    "automation.approvalRule.alwaysInProfile": {
-      "comment": "Approval card's Allow once menu (DEV-1474): stop asking for this client's requests of this kind in this profile.",
-      "extractionState": "manual",
-      "generatesSymbol": false,
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Immer in diesem Profil"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Always in This Profile"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Siempre en este perfil"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Toujours dans ce profil"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このプロファイルでは常に許可"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zawsze w tym profilu"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Всегда в этом профиле"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Завжди в цьому профілі"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在此用户场景中始终允许"
-          }
-        }
-      }
-    },
-    "automation.approvalRule.alwaysAllow": {
-      "comment": "Approval card's Allow once menu (DEV-1474): stop asking for this client's requests of this kind everywhere it has access.",
-      "extractionState": "manual",
-      "generatesSymbol": false,
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Immer erlauben"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Always Allow"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Permitir siempre"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Toujours autoriser"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "常に許可"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zawsze pozwalaj"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Всегда разрешать"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Завжди дозволяти"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "始终允许"
-          }
-        }
-      }
-    },
-    "automation.approvalRule.allowFor": {
-      "comment": "Approval card's Allow once menu (DEV-1474): stop asking in this profile for a while. %@ is a duration such as “1 hour” or “15 minutes”.",
-      "extractionState": "manual",
-      "generatesSymbol": false,
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ lang erlauben"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Allow for %@"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Permitir durante %@"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Autoriser pendant %@"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@だけ許可"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pozwól (%@)"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Разрешить на %@"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Дозволити (%@)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "允许%@"
-          }
-        }
-      }
-    },
     "automation.approvalRules.title": {
       "comment": "Settings › MCP › Clients › a client: rules from approval cards' other options (DEV-1474).",
       "extractionState": "manual",
@@ -231891,55 +233477,55 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Was du diesem Client über die weiteren Optionen einer Freigabeanfrage erlaubt hast. Uploads, Zahlungen, Beiträge, Löschungen, Downloads, Skripte und Website-Berechtigungen werden weiterhin jedes Mal erfragt."
+            "value": "Was du diesem Client auf Freigabeanfragen erlaubt hast. Jede Regel gilt für eine Art von Aktion: Wer Änderungen erlaubt, erlaubt damit nie Uploads oder Zahlungen."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "What you allowed this client from an approval card’s other options. Uploads, payments, posts, deletions, downloads, scripts and site permissions still ask every time."
+            "value": "What you allowed this client on approval cards. Each rule covers one kind of action: allowing changes never allows uploads or payments."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lo que permitiste a este cliente desde las otras opciones de una solicitud de aprobación. Las subidas, los pagos, las publicaciones, las eliminaciones, las descargas, los scripts y los permisos de sitios se siguen preguntando cada vez."
+            "value": "Lo que permitiste a este cliente en las solicitudes de aprobación. Cada regla cubre un tipo de acción: permitir cambios nunca permite subidas ni pagos."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ce que vous avez autorisé à ce client depuis les autres options d’une demande d’approbation. Les envois de fichiers, paiements, publications, suppressions, téléchargements, scripts et autorisations de sites sont toujours demandés à chaque fois."
+            "value": "Ce que vous avez autorisé à ce client sur les demandes d’approbation. Chaque règle couvre un type d’action : autoriser les modifications n’autorise jamais l’envoi de fichiers ni les paiements."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "承認カードのその他のオプションからこのクライアントに許可した内容です。アップロード、支払い、投稿、削除、ダウンロード、スクリプト、サイトの許可は引き続き毎回確認されます。"
+            "value": "承認カードでこのクライアントに許可した内容です。各ルールは1種類の操作だけに適用されます。変更を許可しても、アップロードや支払いは許可されません。"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "To, na co pozwolono temu klientowi w innych opcjach karty zatwierdzania. O przesyłanie plików, płatności, publikowanie, usuwanie, pobieranie, skrypty i uprawnienia witryn nadal jest pytanie za każdym razem."
+            "value": "To, na co pozwolono temu klientowi na kartach zatwierdzania. Każda reguła obejmuje jeden rodzaj działania: zezwolenie na zmiany nigdy nie zezwala na przesyłanie plików ani płatności."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Что Вы разрешили этому клиенту в других вариантах запроса на подтверждение. Об отправке файлов, платежах, публикациях, удалениях, загрузках, скриптах и разрешениях сайтов Arx по-прежнему спрашивает каждый раз."
+            "value": "Что Вы разрешили этому клиенту на карточках подтверждения. Каждое правило охватывает один вид действий: разрешение изменений никогда не разрешает отправку файлов или платежи."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Що ви дозволили цьому клієнту в інших варіантах запиту на підтвердження. Про надсилання файлів, платежі, публікації, видалення, завантаження, скрипти й дозволи сайтів Arx і далі питає щоразу."
+            "value": "Що ви дозволили цьому клієнту на картках підтвердження. Кожне правило охоплює один вид дій: дозвіл на зміни ніколи не дозволяє надсилання файлів чи платежі."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "你通过审批卡片的其他选项允许此客户端执行的操作。上传、付款、发布、删除、下载、脚本和网站权限仍会每次询问。"
+            "value": "你在审批卡片上允许此客户端执行的操作。每条规则只适用于一类操作：允许更改绝不会允许上传或付款。"
           }
         }
       }
@@ -232001,128 +233587,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "所有位置"
-          }
-        }
-      }
-    },
-    "automation.approvalRules.changes": {
-      "comment": "Settings › MCP › Clients › a client: a rule covers changes the person can usually undo (DEV-1474).",
-      "extractionState": "manual",
-      "generatesSymbol": false,
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Änderungen"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Changes"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cambios"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Modifications"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "変更"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zmiany"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Изменения"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Зміни"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "更改"
-          }
-        }
-      }
-    },
-    "automation.approvalRules.removals": {
-      "comment": "Settings › MCP › Clients › a client: a rule covers changes, and closing or removing things too (DEV-1474).",
-      "extractionState": "manual",
-      "generatesSymbol": false,
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Änderungen und Entfernen"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Changes and removals"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cambios y eliminaciones"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Modifications et suppressions"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "変更と削除"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zmiany i usuwanie"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Изменения и удаление"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Зміни й видалення"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "更改和删除"
           }
         }
       }

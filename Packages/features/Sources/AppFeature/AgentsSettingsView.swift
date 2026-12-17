@@ -567,13 +567,16 @@ private struct AgentClientEditor: View {
 		}
 	}
 
-	/// What the person let the client do without asking, from approval cards (DEV-1474), each
-	/// with Remove and, for a timed one, the time left. Shown only while it has any.
+	/// What the person let the client do without asking, from approval cards (DEV-1474,
+	/// DEV-1560), each with its scope, what it covers, Remove and, for a timed one, the time left.
+	/// A tab rule goes with its tab. Shown only while it has any.
 	@ViewBuilder
 	private var approvalRules: some View {
 		TimelineView(.periodic(from: .now, by: 60)) { context in
 			let rules = store.automationPreferences.approvalRules.filter { rule in
-				rule.clientID == client.id && rule.isCurrent(at: context.date)
+				rule.clientID == client.id
+				&& rule.isCurrent(at: context.date)
+				&& rule.scope.tabID.map { store.state.automationTab($0) != nil } != false
 			}
 			if !rules.isEmpty {
 				SettingsSection(
@@ -595,6 +598,9 @@ private struct AgentClientEditor: View {
 	private func approvalRuleTitle(_ rule: AutomationApprovalRule) -> String {
 		let profile = rule.scope.profileID.flatMap { store.workspace.profiles[id: $0]?.name } ?? ""
 		switch rule.scope {
+		case let .tab(_, tabID, origin):
+			let tab = store.state.automationTab(tabID)?.displayTitle ?? AgentDenialText.siteName(origin)
+			return String.localized(.appUI.automation.approvalRules.tab(tab, AgentDenialText.siteName(origin), profile))
 		case let .site(_, origin):
 			return String.localized(.appUI.automation.preset.detail.inProfile(AgentDenialText.siteName(origin), profile))
 		case let .space(_, spaceID):
@@ -611,10 +617,9 @@ private struct AgentClientEditor: View {
 		_ rule: AutomationApprovalRule,
 		now: Date
 	) -> String {
-		let tier = switch rule.tier {
-		case .mutate: String.localized(.appUI.automation.approvalRules.changes)
-		case .destructive: String.localized(.appUI.automation.approvalRules.removals)
-		}
+		let tier = String.localized(.appUI.automation.approvalRules.allows(
+			AutomationApprovalView.actionName(rule.action, tier: rule.tier)
+		))
 		guard let expiresAt = rule.expiresAt else { return tier }
 		let left = Duration.seconds(max(60, expiresAt.timeIntervalSince(now)))
 			.formatted(.units(allowed: [.hours, .minutes], width: .abbreviated, maximumUnitCount: 2))

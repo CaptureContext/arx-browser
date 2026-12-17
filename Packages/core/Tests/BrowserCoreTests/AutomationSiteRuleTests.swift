@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 /// The person's Always and Never for a press on a site (DEV-1466): kept by profile, site and the
-/// button's first word, and never for payments.
+/// button's first word; a payment takes Never only (DEV-1560).
 internal struct AutomationSiteRuleTests {
 	private let work: Profile.ID = .init(rawValue: UUID())
 	private let personal: Profile.ID = .init(rawValue: UUID())
@@ -18,14 +18,21 @@ internal struct AutomationSiteRuleTests {
 	}
 
 	@Test
-	internal func aPaymentAPressWithNoLabelAndAScriptHaveNoRule() {
-		#expect(AutomationSiteRule.key(of: .init(kind: .pay, label: "Send money", host: "bank.com")) == nil)
+	internal func aPressWithNoLabelAndAScriptHaveNoRuleAndAPaymentTakesOnlyNever() throws {
 		#expect(AutomationSiteRule.key(of: .init(kind: .submit, host: "example.com")) == nil)
 		#expect(AutomationSiteRule.key(of: .init(kind: .send, label: "Send")) == nil)
 
+		// DEV-1560: Never on This Site for payments too; Always for a payment is never kept.
+		let pay = AutomationConsequence(kind: .pay, label: "Pay", host: "shop.com")
 		var preferences = AutomationPreferences()
-		preferences.remember(.always, for: .init(kind: .pay, label: "Pay", host: "shop.com"), in: work)
+		preferences.remember(.always, for: pay, in: work)
 		expectNoDifference(preferences.siteRules, [])
+		preferences.remember(.never, for: pay, in: work)
+		expectNoDifference(preferences.siteRule(for: pay, in: work)?.decision, .never)
+		#expect(preferences.siteRules.allSatisfy { $0.isValid })
+		var always = try #require(preferences.siteRules.first)
+		always.decision = .always
+		#expect(!always.isValid)
 	}
 
 	@Test

@@ -437,7 +437,9 @@ internal struct BrowserAutomation {
 					let pending = state.automation.pending[id],
 					pending.awaitingApproval,
 					!pending.approved,
-					let rule = state.automationSiteRuleKey(of: pending)
+					let rule = state.automationSiteRuleKey(of: pending),
+					// A payment takes Never on This Site only (DEV-1560); its Always is the card's choices.
+					decision == .never || rule.consequence.kind != .pay
 				else { return .none }
 
 				state.automationPreferences.remember(decision, for: rule.consequence, in: rule.profileID)
@@ -460,29 +462,35 @@ internal struct BrowserAutomation {
 				let (id, choice) = value
 				guard
 					let pending = state.automation.pending[id],
-					pending.executing == false,
-					let rule = state.automationApprovalRule(choice, for: pending, id: uuid(), now: now)
+					pending.executing == false
 				else { return .none }
 
-				state.automationPreferences.addApprovalRule(rule, now: now)
-				state.noteAutomationGrant { .init(sequence: $0, rule: rule, time: now) }
+				let rules = state.automationApprovalRules(choice, for: pending, id: { uuid() }, now: now)
+				guard let clientID = rules.first?.clientID else { return .none }
+
+				let openTabs = Set(state.workspace.tabs.ids).union(
+					state.automation.agentSpaces.flatMap { $0.tabs.ids }
+				)
+				for rule in rules {
+					state.automationPreferences.addApprovalRule(rule, openTabs: openTabs, now: now)
+					state.noteAutomationGrant { .init(sequence: $0, rule: rule, time: now) }
+				}
 				state.automation.pending[id]?.approved = true
 
-				// The client's other cards the rule covers are answered with it: they complete
+				// The client's other cards the rules cover are answered with them: they complete
 				// instead of waiting on (DEV-1475).
 				let covered = state.automation.pending.values
 					.filter { other in
 						other.request.id != id
-						&& other.request.clientID == rule.clientID
+						&& other.request.clientID == clientID
 						&& other.awaitingApproval
 						&& !other.approved
 						&& !other.executing
-						&& state.automationApprovalChoices(of: other).isEmpty == false
-						&& rule.covers(
-							clientID: other.request.clientID,
-							tier: other.request.operation.riskTier,
-							in: state.automationApprovalContext(of: other.request),
-							at: now
+						&& state.automationApprovalRuleCovers(
+							other.request,
+							actions: state.automationApprovalActions(of: other),
+							clientID: clientID,
+							now: now
 						)
 					}
 					.map(\.request.id)
@@ -708,16 +716,25 @@ internal struct BrowserAutomation {
 					}
 					state.automation.pending[id]?.consequence = consequence
 
-					// Uploads ask every time, whatever the standing or temporary approval.
+					// The person's Always or Allow for on an earlier card (DEV-1474), one rule for each kind of
+					// action the request is: an upload or a press that pays runs without asking only under a
+					// rule for exactly that (DEV-1560).
+					let isRuleGranted = state.automation.pending[id].map { waiting in
+						state.automationApprovalRuleCovers(
+							pending.request,
+							actions: state.automationApprovalActions(of: waiting),
+							clientID: client.id,
+							now: now
+						)
+					} ?? false
+
+					// Otherwise uploads and such presses ask every time, whatever the standing or temporary approval.
 					let alwaysAsks = operation.alwaysAsks || consequence != nil
 					let isTemporarilyGranted = !alwaysAsks
 					&& !operation.ignoresTemporaryGrant
 					&& state.automation.mutationGrantIsActive(for: client, now: now)
-					let isStandingGranted = !alwaysAsks && (
-						client.skipsApproval(for: operation, consequence: consequence)
-						// The person's Always or Allow for on an earlier card (DEV-1474).
-						|| state.automationApprovalRuleCovers(pending.request, client: client, now: now)
-					)
+					let isStandingGranted = isRuleGranted
+					|| (!alwaysAsks && client.skipsApproval(for: operation, consequence: consequence))
 
 					// A batch approval covers a consequential step only when the user saw that batch's prompt.
 					let isApproved = pending.approved && (consequence == nil || pending.batchAskedUser != false)

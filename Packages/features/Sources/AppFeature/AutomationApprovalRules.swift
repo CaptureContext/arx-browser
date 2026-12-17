@@ -2,18 +2,20 @@ import BrowserCore
 import Foundation
 import MainFeature
 
-// The approval card's other options beside Allow once (DEV-1474), and what Arx tells a client
-// when the person allows it more (DEV-1475).
+// The approval card's choices beside Allow once (DEV-1474, DEV-1560), and what Arx tells a
+// client when the person allows it more (DEV-1475).
 //
 // A rule is the person's own security setting: made on the card, listed and removed in
 // Settings › MCP › Clients › the client, never reached by `browser_settings`. It holds for one
-// client, at the approved request's tier or below. A site, space or profile rule, and every
-// timed one, holds in its own profile only; Always Allow holds wherever the client's own grant
-// reaches. What every policy asks for keeps Allow once only (`acceptsApprovalRule`).
+// client and one kind of action: ordinary changes at the approved request's tier or below, or
+// the one thing every policy asks for that the request does (an upload, a press that pays…). A
+// tab, site, space or profile rule, and every timed one, holds in its own profile only; the
+// client's own rule holds wherever its grant reaches. An extension install and a password
+// sign-in keep Allow once only (`approvalAction`).
 
-/// One of the approval card's other options.
+/// One of the approval card's choices beside Allow once.
 public enum AutomationApprovalChoice: Equatable, Hashable, Sendable {
-	/// Always on this site, in this space, in this profile, or everywhere the client reaches.
+	/// Always in this tab, on this site, in this space, in this profile, or wherever the client reaches.
 	case always(AutomationApprovalRule.Scope.Kind)
 
 	/// For a while, in the request's profile.
@@ -21,8 +23,8 @@ public enum AutomationApprovalChoice: Equatable, Hashable, Sendable {
 }
 
 extension AppFeature.State {
-	/// Where a request acts, as approval rules read it: one profile, and in it one space and one
-	/// site when it acts in one.
+	/// Where a request acts, as approval rules read it: one profile, and in it one tab, one space
+	/// and one site when it acts in one.
 	internal func automationApprovalContext(of request: AutomationRequest) -> AutomationApprovalContext {
 		let profiles = automationProfiles(of: request)
 		guard profiles.count == 1, let profileID = profiles.first else { return .init() }
@@ -30,7 +32,22 @@ extension AppFeature.State {
 		let items = request.operation.namedItemIDs
 		let spaces = Set(items.map(automationSpace(ofItem:)))
 		let spaceID = spaces.count == 1 ? spaces.first ?? nil : nil
-		return .init(profileID: profileID, spaceID: spaceID, origin: automationSite(of: request.operation))
+		let pages = automationPages(of: request.operation)
+		return .init(
+			profileID: profileID,
+			tabID: pages.count == 1 ? pages.first : nil,
+			spaceID: spaceID,
+			origin: automationSite(of: request.operation)
+		)
+	}
+
+	/// The kinds of action a waiting request needs rules for: its own, and each press it makes
+	/// that the person's site rules didn't already allow (DEV-1560).
+	internal func automationApprovalActions(of pending: AutomationState.Pending) -> Set<AutomationApprovalRule.Action>? {
+		let presses = pending.request.operation.isBatch
+		? pending.stepConsequences.sorted { $0.key < $1.key }.map(\.value.kind)
+		: pending.consequence.map { [$0.kind] } ?? []
+		return pending.request.operation.approvalActions(presses: presses)
 	}
 
 	/// The person's space a named item is in: a tab outside Favorites, a space or a folder. Nil
@@ -47,80 +64,88 @@ extension AppFeature.State {
 		return nil
 	}
 
-	/// Whether one of the person's rules lets the client's request through without asking.
+	/// Whether the person's rules let the client's request through without asking: one rule for
+	/// each kind of action it is, uploads and presses that pay, send, post or delete included.
 	internal func automationApprovalRuleCovers(
 		_ request: AutomationRequest,
-		client: AutomationClient,
+		actions: Set<AutomationApprovalRule.Action>?,
+		clientID: UUID,
 		now: Date
 	) -> Bool {
 		guard
 			!automationPreferences.approvalRules.isEmpty,
-			request.operation.acceptsApprovalRule
+			let actions
 		else { return false }
 
-		return automationPreferences.approvalRule(
-			covering: client.id,
+		return automationPreferences.approvalRulesCover(
+			actions,
+			clientID: clientID,
 			tier: request.operation.riskTier,
 			in: automationApprovalContext(of: request),
 			at: now
-		) != nil
+		)
 	}
 
-	/// What a waiting card offers beside Allow once, narrowest first: nothing for a request no
-	/// rule may cover, or one with a press that pays, sends, posts or deletes.
+	/// What a waiting card offers beside Allow once: Allow for each period, then always in this
+	/// tab, on this site, in this space, in this profile and for this client, as far as the
+	/// request acts in one of each. Nothing for a request no rule may cover.
 	public func automationApprovalChoices(of pending: AutomationState.Pending) -> [AutomationApprovalChoice] {
 		guard
 			!automation.isUnattended,
 			pending.awaitingApproval,
 			!pending.approved,
-			pending.consequence == nil,
-			pending.stepConsequences.isEmpty,
-			pending.request.operation.acceptsApprovalRule,
+			automationApprovalActions(of: pending) != nil,
 			automationPreferences.clients.contains(where: { $0.id == pending.request.clientID })
 		else { return [] }
 
 		let context = automationApprovalContext(of: pending.request)
-		var choices: [AutomationApprovalChoice] = context.scopes.map { .always($0.kind) }
+		var choices: [AutomationApprovalChoice] = []
 		if context.profileID != nil {
 			choices += AutomationApprovalRule.Period.allCases.map(AutomationApprovalChoice.allowFor)
 		}
+		choices += context.scopes.map { .always($0.kind) }
 		return choices
 	}
 
-	/// The rule a choice on the card makes, or nil when the card doesn't offer it.
-	internal func automationApprovalRule(
+	/// The rules a choice on the card makes, one for each kind of action the request is, or none
+	/// when the card doesn't offer it.
+	internal func automationApprovalRules(
 		_ choice: AutomationApprovalChoice,
 		for pending: AutomationState.Pending,
-		id: UUID,
+		id: () -> UUID,
 		now: Date
-	) -> AutomationApprovalRule? {
+	) -> [AutomationApprovalRule] {
 		guard
 			automationApprovalChoices(of: pending).contains(choice),
+			let actions = automationApprovalActions(of: pending),
 			let tier = AutomationApprovalRule.Tier(pending.request.operation.riskTier)
-		else { return nil }
+		else { return [] }
 
 		let context = automationApprovalContext(of: pending.request)
 		let scope: AutomationApprovalRule.Scope
 		let expiresAt: Date?
 		switch choice {
 		case let .always(kind):
-			guard let match = context.scopes.first(where: { $0.kind == kind }) else { return nil }
+			guard let match = context.scopes.first(where: { $0.kind == kind }) else { return [] }
 			scope = match
 			expiresAt = nil
 
 		case let .allowFor(period):
-			guard let profileID = context.profileID else { return nil }
+			guard let profileID = context.profileID else { return [] }
 			scope = .profile(profileID)
 			expiresAt = now.addingTimeInterval(period.interval)
 		}
-		return .init(
-			id: id,
-			clientID: pending.request.clientID,
-			scope: scope,
-			tier: tier,
-			expiresAt: expiresAt,
-			createdAt: now
-		)
+		return AutomationApprovalRule.Action.allCases.filter(actions.contains).map { action in
+			.init(
+				id: id(),
+				clientID: pending.request.clientID,
+				scope: scope,
+				action: action,
+				tier: tier,
+				expiresAt: expiresAt,
+				createdAt: now
+			)
+		}
 	}
 
 	// MARK: - Grant notices (DEV-1475)
