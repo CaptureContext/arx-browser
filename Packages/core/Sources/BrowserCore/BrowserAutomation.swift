@@ -1215,7 +1215,15 @@ public enum AutomationFailure: String, Error, Codable, Equatable, Sendable {
 	case deniedByProfile
 	case invalidRequest
 	case invalidCredential
+
+	/// Arx no longer knows the helper's session: Arx restarted, or the session sat idle past its
+	/// limit (the Mac slept). The helper reconnects by itself (DEV-1558); a call sees this only
+	/// when it couldn't be carried over.
 	case staleSession
+
+	/// The person ended this session with Disconnect in Settings › MCP (DEV-1558). Final: the
+	/// helper doesn't reconnect.
+	case sessionDisconnected
 
 	/// Arx already holds as many MCP sessions as it allows in all, across every client
 	/// (DEV-1456). The person disconnects one in Settings › MCP › Clients.

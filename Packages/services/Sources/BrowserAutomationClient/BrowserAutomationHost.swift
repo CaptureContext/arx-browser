@@ -31,6 +31,10 @@ public final class BrowserAutomationHost {
 	private var generation: UUID = .init()
 	private var isEnabled: Bool = false
 	private var sessionActivity: [UUID: AnyClock<Duration>.Instant] = [:]
+
+	/// Sessions the person ended with Disconnect in Settings (DEV-1558). Their helpers hear
+	/// `sessionDisconnected`, and may not say hello again, until Arx quits. Bounded.
+	private var disconnectedSessions: Set<UUID> = []
 	private var expiry: Task<Void, Never>?
 
 	public init(
@@ -168,7 +172,9 @@ public final class BrowserAutomationHost {
 		} else if clock.now >= request.deadline {
 			failure = .timedOut
 		} else if sessions[request.sessionID] != request.client.id {
-			failure = .staleSession
+			// The request reached the app, so it may have run: never `staleSession`, which tells the
+			// helper Arx refused before running and lets it send the call again (DEV-1558).
+			failure = .disconnected
 		} else if settings.clients.first(where: { $0.id == request.client.id })?.isPaused == true {
 			// Stop on the page's agent indicator; the reply says so instead of a bare denial.
 			failure = .paused
@@ -359,6 +365,11 @@ public final class BrowserAutomationHost {
 			let client = settings.clients.first(where: { $0.id == envelope.clientID }),
 			AutomationSecurity.matches(token: envelope.credential, digest: client.credentialDigest)
 		else { return .failure(.invalidCredential) }
+
+		// Disconnect in Settings is final: the helper hears why, and its hello is refused too (DEV-1558).
+		guard !disconnectedSessions.contains(envelope.sessionID)
+		else { return .failure(.sessionDisconnected) }
+
 		if case .hello = envelope.payload {
 			guard
 				envelope.epoch == nil,
@@ -514,10 +525,12 @@ public final class BrowserAutomationHost {
 		}
 	}
 
-	/// Ends one session, as Disconnect in Settings does. Its helper hears `staleSession` on its
-	/// next call; its pending requests fail as `disconnected`.
+	/// Ends one session, as Disconnect in Settings does. Its helper hears `sessionDisconnected` on
+	/// its next call and doesn't reconnect (DEV-1558); its pending requests fail as `disconnected`.
 	public func disconnect(session sessionID: UUID) {
 		guard sessions[sessionID] != nil else { return }
+		if disconnectedSessions.count >= 1024, let any = disconnectedSessions.first { disconnectedSessions.remove(any) }
+		disconnectedSessions.insert(sessionID)
 		disconnect(sessionID)
 	}
 

@@ -517,7 +517,7 @@ public enum AutomationAction: Sendable {
 		case revokeClient(UUID)
 
 		/// Disconnect on a session in Settings › MCP › Clients › a client: ends that session
-		/// alone; its helper hears `staleSession` (DEV-1456).
+		/// alone; its helper hears `sessionDisconnected` and doesn't reconnect (DEV-1456, DEV-1558).
 		case disconnectSession(UUID)
 
 		/// Stop on a page's agent indicator: ends the client's operations and pauses its grant

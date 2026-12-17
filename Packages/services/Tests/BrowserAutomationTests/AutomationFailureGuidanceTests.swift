@@ -11,7 +11,7 @@ import Testing
 internal struct AutomationFailureGuidanceTests {
 	private static let failures: [AutomationFailure] = [
 		.authenticationProtected, .disabled, .denied, .deniedByProfile, .invalidRequest, .invalidCredential,
-		.staleSession, .tooManySessions, .staleReference, .notInteractable, .noScrollableContainer, .invalidDelta,
+		.staleSession, .sessionDisconnected, .tooManySessions, .staleReference, .notInteractable, .noScrollableContainer, .invalidDelta,
 		.unsupportedControl, .invalidValue, .optionNotFound, .ambiguousOption, .obscured, .noFileChooser,
 		.fileUnavailable, .staleTarget, .staleCursor, .appUnavailable, .disconnected, .busy, .timedOut,
 		.pageNotAnswering, .cancelled, .unsupported, .notLoaded, .notReady, .engineFailed, .approvalDeclined,
