@@ -89,6 +89,133 @@ internal struct AutomationFormFeatureTests {
 		expectNoDifference(fixture.store.automation.pending[request.id]?.awaitingApproval, true)
 	}
 
+	// MARK: - Standing choices for uploads (DEV-1560)
+
+	/// The ticket's test: allow uploads in one space; the next upload there doesn't ask, and one in
+	/// another space or from another client does.
+	@Test
+	internal func allowingUploadsInASpaceSkipsTheNextUploadThereOnly() async throws {
+		let fixture = try FormFixture(temporaryApproval: false, grantsFiles: true)
+		let first = fixture.request(kind: .upload)
+		await fixture.send(first).finish()
+		let pending = try #require(fixture.store.automation.pending[first.id])
+		expectNoDifference(fixture.store.state.automationApprovalActions(of: pending), [.upload])
+		let choices = fixture.store.state.automationApprovalChoices(of: pending)
+		for choice in [AutomationApprovalChoice.allowFor(.oneHour), .always(.tab), .always(.space), .always(.profile), .always(.everywhere)] {
+			#expect(choices.contains(choice))
+		}
+
+		await fixture.store.send(.automation(.ui(.approveWithRule(first.id, .always(.space))))).finish()
+		expectNoDifference(fixture.writes, 1)
+		expectNoDifference(fixture.store.automationPreferences.approvalRules.count, 1)
+		let rule = try #require(fixture.store.automationPreferences.approvalRules.first)
+		expectNoDifference(rule.action, .upload)
+		expectNoDifference(rule.clientID, UUID(80))
+		expectNoDifference(rule.scope, .space(fixture.tab.profileID, fixture.store.workspace.spaces[0].id))
+		expectNoDifference(rule.expiresAt, nil)
+		expectNoDifference(fixture.store.automation.grantNotices.last?.action, .upload)
+
+		// The next upload in the space doesn't ask.
+		fixture.release(snapshotID: "snapshot")
+		let second = fixture.request(kind: .upload)
+		await fixture.send(second).finish()
+		expectNoDifference(fixture.writes, 2)
+		#expect(fixture.store.automation.pending[second.id]?.awaitingApproval != true)
+
+		// Typing still asks: an upload rule never covers another kind of action.
+		fixture.release(snapshotID: "snapshot")
+		let typing = fixture.request(kind: .replaceText)
+		await fixture.send(typing).finish()
+		expectNoDifference(fixture.writes, 2)
+		#expect(fixture.store.automation.pending[typing.id]?.awaitingApproval == true)
+		await fixture.store.send(.automation(.ui(.decline(typing.id)))).finish()
+
+		// From another client, or in another space, an upload asks.
+		var state = fixture.store.state
+		let upload = fixture.request(kind: .upload)
+		#expect(state.automationApprovalRuleCovers(upload, actions: [.upload], clientID: UUID(80), now: fixture.now))
+		var foreign = upload
+		foreign.clientID = UUID(90)
+		foreign.sessionID = UUID(91)
+		#expect(!state.automationApprovalRuleCovers(foreign, actions: [.upload], clientID: UUID(90), now: fixture.now))
+		state.workspace.spaces[0].unpinnedTabs.removeAll { $0 == fixture.tab.id }
+		state.workspace.spaces[1].unpinnedTabs.append(fixture.tab.id)
+		#expect(!state.automationApprovalRuleCovers(upload, actions: [.upload], clientID: UUID(80), now: fixture.now))
+
+		// Removed in Settings, the rule asks again.
+		await fixture.store.send(.automation(.ui(.removeApprovalRule(rule.id)))).finish()
+		fixture.release(snapshotID: "snapshot")
+		let third = fixture.request(kind: .upload)
+		await fixture.send(third).finish()
+		expectNoDifference(fixture.writes, 2)
+		#expect(fixture.store.automation.pending[third.id]?.awaitingApproval == true)
+	}
+
+	@Test
+	internal func allowingChangesNeverAllowsUploadsAndATimedUploadRuleEnds() async throws {
+		let fixture = try FormFixture(temporaryApproval: false, grantsFiles: true)
+		let typing = fixture.request(kind: .replaceText)
+		await fixture.send(typing).finish()
+		await fixture.store.send(.automation(.ui(.approveWithRule(typing.id, .always(.everywhere))))).finish()
+		expectNoDifference(fixture.writes, 1)
+		expectNoDifference(fixture.store.automationPreferences.approvalRules.map(\.action), [.changes])
+
+		fixture.release(snapshotID: "snapshot")
+		let upload = fixture.request(kind: .upload)
+		await fixture.send(upload).finish()
+		expectNoDifference(fixture.writes, 1)
+		#expect(fixture.store.automation.pending[upload.id]?.awaitingApproval == true)
+
+		await fixture.store.send(.automation(.ui(.approveWithRule(upload.id, .allowFor(.fifteenMinutes))))).finish()
+		expectNoDifference(fixture.writes, 2)
+		let timed = try #require(fixture.store.automationPreferences.approvalRules.last)
+		expectNoDifference(timed.action, .upload)
+		expectNoDifference(timed.scope, .profile(fixture.tab.profileID))
+		expectNoDifference(timed.expiresAt, fixture.now.addingTimeInterval(900))
+
+		fixture.release(snapshotID: "snapshot")
+		await fixture.send(fixture.request(kind: .upload)).finish()
+		expectNoDifference(fixture.writes, 3)
+
+		// Fifteen minutes later an upload asks again.
+		fixture.now = fixture.now.addingTimeInterval(901)
+		fixture.release(snapshotID: "snapshot")
+		let late = fixture.request(kind: .upload)
+		await fixture.send(late).finish()
+		expectNoDifference(fixture.writes, 3)
+		#expect(fixture.store.automation.pending[late.id]?.awaitingApproval == true)
+	}
+
+	@Test
+	internal func alwaysInThisTabHoldsOnItsSiteAndGoesWithTheTab() async throws {
+		let fixture = try FormFixture(temporaryApproval: false, grantsFiles: true)
+		let first = fixture.request(kind: .upload)
+		await fixture.send(first).finish()
+		await fixture.store.send(.automation(.ui(.approveWithRule(first.id, .always(.tab))))).finish()
+		let rule = try #require(fixture.store.automationPreferences.approvalRules.first)
+		expectNoDifference(rule.action, .upload)
+		expectNoDifference(rule.scope, .tab(fixture.tab.profileID, fixture.tab.id, origin: "https://capturecontext.dev"))
+
+		fixture.release(snapshotID: "snapshot")
+		let second = fixture.request(kind: .upload)
+		await fixture.send(second).finish()
+		expectNoDifference(fixture.writes, 2)
+
+		// On another site the tab asks again.
+		var state = fixture.store.state
+		let upload = fixture.request(kind: .upload)
+		#expect(state.automationApprovalRuleCovers(upload, actions: [.upload], clientID: UUID(80), now: fixture.now))
+		state.workspace.tabs[id: fixture.tab.id]?.restoration.url = URL(string: "https://example.com/form")!
+		#expect(!state.automationApprovalRuleCovers(upload, actions: [.upload], clientID: UUID(80), now: fixture.now))
+
+		// Once the tab closes, the next rule kept drops it.
+		state.workspace.tabs.remove(id: fixture.tab.id)
+		var preferences = state.automationPreferences
+		let next = AutomationApprovalRule(id: UUID(7300), clientID: UUID(80), scope: .everywhere, tier: .mutate, createdAt: fixture.now)
+		preferences.addApprovalRule(next, openTabs: Set(state.workspace.tabs.ids), now: fixture.now)
+		expectNoDifference(preferences.approvalRules, [next])
+	}
+
 	@Test(arguments: [AutomationApprovalPolicy.alwaysAsk, .never])
 	internal func acceptingADialogAlwaysAsksAndDismissingNever(policy: AutomationApprovalPolicy) async throws {
 		let fixture = try FormFixture(temporaryApproval: false, approvalPolicy: policy)

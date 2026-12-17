@@ -403,16 +403,33 @@ internal struct AutomationClickFeatureTests {
 		#expect(fixture.store.automation.pending[third.id]?.awaitingApproval == true)
 	}
 
+	/// DEV-1560: a payment takes Never on This Site and the card's own choices, with a warning,
+	/// but never DEV-1466's Always for every assistant.
 	@Test
-	internal func aPaymentNeverBecomesARule() async throws {
+	internal func aPaymentTakesNeverOnThisSiteAndAPaymentRuleButNoSiteAlways() async throws {
 		let fixture = try Fixture(temporaryApproval: false, label: "Pay now", policy: .never)
 		let request = try fixture.request()
 		await fixture.send(request).finish()
 		await fixture.store.send(.automation(.ui(.answerForSite(request.id, .always)))).finish()
 		expectNoDifference(fixture.store.automationPreferences.siteRules, [])
 		expectNoDifference(fixture.clicks, 0)
-		#expect(fixture.store.automation.pending[request.id]?.awaitingApproval == true)
-		#expect(fixture.store.state.automationSiteRuleKey(of: try #require(fixture.store.automation.pending[request.id])) == nil)
+		let pending = try #require(fixture.store.automation.pending[request.id])
+		#expect(pending.awaitingApproval)
+		#expect(fixture.store.state.automationSiteRuleKey(of: pending) != nil)
+		expectNoDifference(fixture.store.state.automationApprovalActions(of: pending), [.pay])
+		#expect(fixture.store.state.automationApprovalChoices(of: pending).contains(.always(.profile)))
+
+		await fixture.store.send(.automation(.ui(.approveWithRule(request.id, .always(.profile))))).finish()
+		expectNoDifference(fixture.clicks, 1)
+		let rule = try #require(fixture.store.automationPreferences.approvalRules.first)
+		expectNoDifference(rule.action, .pay)
+		expectNoDifference(rule.scope, .profile(fixture.tab.profileID))
+
+		fixture.release(snapshotID: "snapshot")
+		let second = try fixture.request()
+		await fixture.send(second).finish()
+		expectNoDifference(fixture.clicks, 2)
+		#expect(fixture.store.automation.pending[second.id]?.awaitingApproval != true)
 	}
 
 	@Test
@@ -537,17 +554,17 @@ internal struct AutomationClickFeatureTests {
 		let client = try #require(state.automationPreferences.clients.first { $0.id == UUID(80) })
 		let other = try #require(state.automationPreferences.clients.first { $0.id == UUID(90) })
 		let click = try fixture.request()
-		#expect(state.automationApprovalRuleCovers(click, client: client, now: now))
+		#expect(state.automationApprovalRuleCovers(click, actions: [.changes], clientID: client.id, now: now))
 
 		// Another client, on the same tab, still asks.
 		var foreign = click
 		foreign.clientID = other.id
-		#expect(!state.automationApprovalRuleCovers(foreign, client: other, now: now))
+		#expect(!state.automationApprovalRuleCovers(foreign, actions: [.changes], clientID: other.id, now: now))
 
 		// The same tab moved to another space of the profile still asks.
 		state.workspace.spaces[0].unpinnedTabs.removeAll { $0 == fixture.tab.id }
 		state.workspace.spaces[1].unpinnedTabs.append(fixture.tab.id)
-		#expect(!state.automationApprovalRuleCovers(click, client: client, now: now))
+		#expect(!state.automationApprovalRuleCovers(click, actions: [.changes], clientID: client.id, now: now))
 
 		// A tab in another profile still asks, even under a rule for the whole first profile.
 		let work = Profile.ID(rawValue: UUID(7100))
@@ -565,21 +582,60 @@ internal struct AutomationClickFeatureTests {
 			elsewhere.operation = .click(request)
 		}
 		elsewhere.id = UUID()
-		#expect(!state.automationApprovalRuleCovers(elsewhere, client: client, now: now))
+		#expect(!state.automationApprovalRuleCovers(elsewhere, actions: [.changes], clientID: client.id, now: now))
 	}
 
+	/// DEV-1560: a press that sends gets the card's choices too, and its rule covers sending only.
 	@Test
-	internal func aPressThatSendsOffersOnlyAllowOnce() async throws {
+	internal func aPressThatSendsTakesASendRuleForThisClientOnly() async throws {
 		let fixture = try Fixture(temporaryApproval: false, label: "Send now", policy: .never)
 		let request = try fixture.request()
 		await fixture.send(request).finish()
 		let pending = try #require(fixture.store.automation.pending[request.id])
-		expectNoDifference(fixture.store.state.automationApprovalChoices(of: pending), [])
+		expectNoDifference(fixture.store.state.automationApprovalActions(of: pending), [.send])
+		expectNoDifference(
+			fixture.store.state.automationApprovalChoices(of: pending),
+			AutomationApprovalRule.Period.allCases.map(AutomationApprovalChoice.allowFor)
+			+ [.always(.tab), .always(.site), .always(.space), .always(.profile), .always(.everywhere)]
+		)
 
 		await fixture.store.send(.automation(.ui(.approveWithRule(request.id, .always(.everywhere))))).finish()
-		expectNoDifference(fixture.store.automationPreferences.approvalRules, [])
-		expectNoDifference(fixture.clicks, 0)
-		#expect(fixture.store.automation.pending[request.id]?.awaitingApproval == true)
+		expectNoDifference(fixture.clicks, 1)
+		let rule = try #require(fixture.store.automationPreferences.approvalRules.first)
+		expectNoDifference(rule.action, .send)
+		expectNoDifference(rule.scope, .everywhere)
+		expectNoDifference(fixture.store.automation.grantNotices.last?.action, .send)
+
+		fixture.release(snapshotID: "snapshot")
+		let second = try fixture.request()
+		await fixture.send(second).finish()
+		expectNoDifference(fixture.clicks, 2)
+		#expect(fixture.store.automation.pending[second.id]?.awaitingApproval != true)
+
+		// Sending says nothing about paying or plain changes, and nothing for another client.
+		let state = fixture.store.state
+		#expect(!state.automationApprovalRuleCovers(second, actions: [.pay], clientID: UUID(80), now: fixture.now))
+		#expect(!state.automationApprovalRuleCovers(second, actions: [.changes], clientID: UUID(80), now: fixture.now))
+		var foreign = second
+		foreign.clientID = UUID(90)
+		#expect(!state.automationApprovalRuleCovers(foreign, actions: [.send], clientID: UUID(90), now: fixture.now))
+	}
+
+	/// DEV-1560: a rule from before the card had kinds covers changes, and never a press that sends.
+	@Test
+	internal func aChangesRuleNeverAllowsAPressThatSends() async throws {
+		let fixture = try Fixture(temporaryApproval: false)
+		let first = try fixture.request()
+		await fixture.send(first).finish()
+		await fixture.store.send(.automation(.ui(.approveWithRule(first.id, .always(.everywhere))))).finish()
+		expectNoDifference(fixture.store.automationPreferences.approvalRules.map(\.action), [.changes])
+
+		let sending = try Fixture(temporaryApproval: false, label: "Send now", policy: .alwaysAsk)
+		var state = sending.store.state
+		state.automationPreferences.approvalRules = fixture.store.automationPreferences.approvalRules
+		let request = try sending.request()
+		#expect(!state.automationApprovalRuleCovers(request, actions: [.send], clientID: UUID(80), now: sending.now))
+		#expect(state.automationApprovalRuleCovers(request, actions: [.changes], clientID: UUID(80), now: sending.now))
 	}
 
 	@Test

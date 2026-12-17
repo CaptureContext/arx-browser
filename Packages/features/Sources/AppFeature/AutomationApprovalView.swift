@@ -260,86 +260,13 @@ internal struct AutomationApprovalView: View {
 						.font(.callout)
 				}
 
-				HStack {
-					if let rule = store.state.automationSiteRuleKey(of: pending), let key = AutomationSiteRule.key(of: rule.consequence) {
-						// Never on This Site sits with Decline, and Always on This Site beside the yes (DEV-1466).
-						let press = key.press.capitalized
-						Menu(String.localized(.appUI.automation.decline)) {
-							Button(String.localized(.appUI.automation.siteRule.never)) {
-								store.send(.automation(.ui(.answerForSite(pending.request.id, .never))))
-							}
-							.help(String.localized(.appUI.automation.siteRule.neverHelp(press, key.site)))
-						} primaryAction: {
-							store.send(.automation(.ui(.decline(pending.request.id))))
-						}
-						.fixedSize()
-						Button(String.localized(.appUI.automation.siteRule.always)) {
-							store.send(.automation(.ui(.answerForSite(pending.request.id, .always))))
-						}
-						.help(String.localized(.appUI.automation.siteRule.alwaysHelp(press, key.site)))
-					} else {
-						Button(String.localized(.appUI.automation.decline)) {
-							store.send(.automation(.ui(.decline(pending.request.id))))
-						}
-					}
-					let choices = store.state.automationApprovalChoices(of: pending)
-					if choices.isEmpty {
-						Button(String.localized(.appUI.automation.approve)) {
-							store.send(.automation(.ui(.approve(pending.request.id))))
-						}
-					} else {
-						// Allow once stays the yes; its menu holds the other options (DEV-1474).
-						Menu(String.localized(.appUI.automation.approve)) {
-							approvalChoices(choices, requestID: pending.request.id)
-						} primaryAction: {
-							store.send(.automation(.ui(.approve(pending.request.id))))
-						}
-						.fixedSize()
-					}
-				}
+				// Decline and Allow, with the choices that stop asking (DEV-1474, DEV-1560) in sight.
+				AutomationApprovalAnswer(store: store, pending: pending, client: client)
+					.id(pending.request.id)
 			}
 			.padding()
 			.frame(maxWidth: 540, alignment: .leading)
 			.pagePopupSurface()
-		}
-	}
-
-	/// Always on this site, in this space, in this profile, Always Allow, then Allow for each period.
-	@ViewBuilder
-	private func approvalChoices(
-		_ choices: [AutomationApprovalChoice],
-		requestID: UUID
-	) -> some View {
-		let lasting = choices.filter { if case .always = $0 { true } else { false } }
-		let timed = choices.filter { if case .allowFor = $0 { true } else { false } }
-		Section {
-			ForEach(lasting, id: \.self) { choice in
-				Button(Self.approvalChoiceTitle(choice)) {
-					store.send(.automation(.ui(.approveWithRule(requestID, choice))))
-				}
-			}
-		}
-		if !timed.isEmpty {
-			Section {
-				ForEach(timed, id: \.self) { choice in
-					Button(Self.approvalChoiceTitle(choice)) {
-						store.send(.automation(.ui(.approveWithRule(requestID, choice))))
-					}
-				}
-			}
-		}
-	}
-
-	internal static func approvalChoiceTitle(_ choice: AutomationApprovalChoice) -> String {
-		switch choice {
-		case .always(.site): String.localized(.appUI.automation.siteRule.always)
-		case .always(.space): String.localized(.appUI.automation.approvalRule.alwaysInSpace)
-		case .always(.profile): String.localized(.appUI.automation.approvalRule.alwaysInProfile)
-		case .always(.everywhere): String.localized(.appUI.automation.approvalRule.alwaysAllow)
-		case let .allowFor(period):
-			String.localized(.appUI.automation.approvalRule.allowFor(
-				period.duration.formatted(.units(allowed: [.days, .hours, .minutes], width: .wide))
-			))
 		}
 	}
 
@@ -647,6 +574,179 @@ extension AutomationOperation {
 		case let .form(request): request.target.targetID
 		case let .script(request): request.targetID
 		default: nil
+		}
+	}
+}
+
+/// The card's answer: what to remember, what that covers, and Decline and Allow (DEV-1560).
+///
+/// Every choice is on the card, not in a menu: just this once, for a while, and always in this
+/// tab, on this site, in this space, in this profile or for this client, as far as the request
+/// acts in one of each. A line under them says what the chosen one lets through, kind by kind,
+/// and presses Arx can't undo carry a warning.
+private struct AutomationApprovalAnswer: View {
+	let store: StoreOf<AppFeature>
+	let pending: AutomationState.Pending
+	let client: AutomationClient
+
+	/// What to remember, Just this once to start with.
+	@State private var remember: Remember = .once
+	@State private var period: AutomationApprovalRule.Period = .oneHour
+
+	enum Remember: Hashable {
+		case once
+		case forAWhile
+		case always(AutomationApprovalRule.Scope.Kind)
+	}
+
+	var body: some View {
+		let choices = store.state.automationApprovalChoices(of: pending)
+		let scopes = choices.compactMap { choice -> AutomationApprovalRule.Scope.Kind? in
+			guard case let .always(kind) = choice else { return nil }
+			return kind
+		}
+		let periods = choices.compactMap { choice -> AutomationApprovalRule.Period? in
+			guard case let .allowFor(period) = choice else { return nil }
+			return period
+		}
+		let actions = store.state.automationApprovalActions(of: pending) ?? []
+
+		VStack(alignment: .leading, spacing: 8) {
+			if !choices.isEmpty {
+				Divider()
+				Picker(String.localized(.appUI.automation.approvalChoice.remember), selection: $remember) {
+					Text(localized: .appUI.automation.approvalChoice.once).tag(Remember.once)
+					if !periods.isEmpty {
+						Text(localized: .appUI.automation.approvalChoice.forAwhile).tag(Remember.forAWhile)
+					}
+					ForEach(scopes, id: \.self) { kind in
+						Text(verbatim: title(kind)).tag(Remember.always(kind))
+					}
+				}
+				.pickerStyle(.radioGroup)
+				.accessibilityIdentifier("automation-approval-remember")
+
+				if remember == .forAWhile {
+					Picker(String.localized(.appUI.automation.approvalChoice.forAwhile), selection: $period) {
+						ForEach(periods, id: \.self) { period in
+							Text(verbatim: Self.duration(period)).tag(period)
+						}
+					}
+					.pickerStyle(.menu)
+					.fixedSize()
+				}
+
+				if remember != .once {
+					Text(verbatim: coverage(actions))
+						.font(.callout)
+						.fixedSize(horizontal: false, vertical: true)
+						.accessibilityIdentifier("automation-approval-covers")
+					if actions.contains(where: \.isConsequential) {
+						Text(localized: .appUI.automation.approvalChoice.consequenceWarning)
+							.font(.callout)
+							.bold()
+							.foregroundStyle(.red)
+							.fixedSize(horizontal: false, vertical: true)
+					}
+				}
+			}
+
+			HStack {
+				if let rule = store.state.automationSiteRuleKey(of: pending), let key = AutomationSiteRule.key(of: rule.consequence) {
+					// Never on This Site sits with Decline (DEV-1466), payments too (DEV-1560).
+					let press = key.press.capitalized
+					Menu(String.localized(.appUI.automation.decline)) {
+						Button(String.localized(.appUI.automation.siteRule.never)) {
+							store.send(.automation(.ui(.answerForSite(pending.request.id, .never))))
+						}
+						.help(String.localized(.appUI.automation.siteRule.neverHelp(press, key.site)))
+					} primaryAction: {
+						store.send(.automation(.ui(.decline(pending.request.id))))
+					}
+					.fixedSize()
+				} else {
+					Button(String.localized(.appUI.automation.decline)) {
+						store.send(.automation(.ui(.decline(pending.request.id))))
+					}
+				}
+				Button(String.localized(remember == .once ? .appUI.automation.approve : .appUI.automation.approvalChoice.allow)) {
+					switch remember {
+					case .once:
+						store.send(.automation(.ui(.approve(pending.request.id))))
+					case .forAWhile:
+						store.send(.automation(.ui(.approveWithRule(pending.request.id, .allowFor(period)))))
+					case let .always(kind):
+						store.send(.automation(.ui(.approveWithRule(pending.request.id, .always(kind)))))
+					}
+				}
+			}
+		}
+	}
+
+	private var context: AutomationApprovalContext {
+		store.state.automationApprovalContext(of: pending.request)
+	}
+
+	private func title(_ kind: AutomationApprovalRule.Scope.Kind) -> String {
+		switch kind {
+		case .tab: String.localized(.appUI.automation.approvalChoice.alwaysInTab)
+		case .site: String.localized(.appUI.automation.approvalChoice.alwaysOnSite(siteName))
+		case .space: String.localized(.appUI.automation.approvalChoice.alwaysInSpace)
+		case .profile: String.localized(.appUI.automation.approvalChoice.alwaysInProfile)
+		case .everywhere: String.localized(.appUI.automation.approvalChoice.alwaysForClient(client.name))
+		}
+	}
+
+	private var siteName: String {
+		context.origin.map(AgentDenialText.siteName) ?? ""
+	}
+
+	/// "Allows file uploads by Claude in this space without asking."
+	private func coverage(_ actions: Set<AutomationApprovalRule.Action>) -> String {
+		let tier = AutomationApprovalRule.Tier(pending.request.operation.riskTier) ?? .mutate
+		let what = AutomationApprovalRule.Action.allCases
+			.filter(actions.contains)
+			.map { AutomationApprovalView.actionName($0, tier: tier) }
+			.formatted(.list(type: .and))
+		let place: String = switch remember {
+		case .once: ""
+		case .forAWhile: String.localized(.appUI.automation.approvalChoice.placeForPeriod(Self.duration(period)))
+		case .always(.tab): String.localized(.appUI.automation.approvalChoice.placeTab)
+		case .always(.site): String.localized(.appUI.automation.approvalChoice.placeSite(siteName))
+		case .always(.space): String.localized(.appUI.automation.approvalChoice.placeSpace)
+		case .always(.profile): String.localized(.appUI.automation.approvalChoice.placeProfile)
+		case .always(.everywhere): String.localized(.appUI.automation.approvalChoice.placeClient)
+		}
+		return String.localized(.appUI.automation.approvalChoice.covers(what, client.name, place))
+	}
+
+	private static func duration(_ period: AutomationApprovalRule.Period) -> String {
+		period.duration.formatted(.units(allowed: [.days, .hours, .minutes], width: .wide))
+	}
+}
+
+extension AutomationApprovalView {
+	/// A kind of action as the card and Settings › MCP name it, in a sentence.
+	internal static func actionName(
+		_ action: AutomationApprovalRule.Action,
+		tier: AutomationApprovalRule.Tier
+	) -> String {
+		switch action {
+		case .changes:
+			tier == .mutate
+			? String.localized(.appUI.automation.approvalAction.changes)
+			: String.localized(.appUI.automation.approvalAction.changesAndRemovals)
+		case .upload: String.localized(.appUI.automation.approvalAction.upload)
+		case .sitePermission: String.localized(.appUI.automation.approvalAction.sitePermission)
+		case .acceptDialog: String.localized(.appUI.automation.approvalAction.acceptDialog)
+		case .background: String.localized(.appUI.automation.approvalAction.background)
+		case .download: String.localized(.appUI.automation.approvalAction.download)
+		case .script: String.localized(.appUI.automation.approvalAction.script)
+		case .pay: String.localized(.appUI.automation.approvalAction.pay)
+		case .send: String.localized(.appUI.automation.approvalAction.send)
+		case .post: String.localized(.appUI.automation.approvalAction.post)
+		case .delete: String.localized(.appUI.automation.approvalAction.delete)
+		case .submit: String.localized(.appUI.automation.approvalAction.submit)
 		}
 	}
 }
