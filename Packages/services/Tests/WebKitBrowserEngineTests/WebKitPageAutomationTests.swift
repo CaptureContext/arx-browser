@@ -99,6 +99,28 @@ internal struct WebKitPageAutomationTests {
 	<button id=top>Top</button><div style="height:5000px">Tall</div></body></html>
 	"""
 
+	/// DEV-1561: GitHub's file drop area, a <label> wrapping a visually hidden file input and its
+	/// words, beside a field labelled with for= and one with aria-labelledby.
+	private static let labels = """
+	<!doctype html><html><head><title>Labels</title></head><body>
+	<label class=drop><input id=files type=file multiple style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden">
+	<span>Paste, drop, or click to add files</span><span hidden>Hidden words</span></label>
+	<label for=title>Title</label><input id=title value="Draft">
+	<h2 id=billing>Billing</h2><input aria-labelledby="billing missing" value="Street">
+	<button>Comment</button>
+	</body></html>
+	"""
+
+	/// DEV-1561: a page larger than one inspection window, every row with a link, a field and its value.
+	private static let large: String = {
+		let rows = (0 ..< 400).map { row in
+			"<li><a href=\"#r\(row)\">Row \(row) of a long pull request page</a> "
+			+ "<input aria-label=\"Row \(row)\" value=\"Value \(row) with some words\"></li>"
+		}
+		return "<!doctype html><html><head><title>Large</title></head><body><ul>"
+		+ rows.joined() + "</ul></body></html>"
+	}()
+
 	/// Red above the fold of a phone, green below it (DEV-866).
 	private static let stripes = """
 	<!doctype html><html><head><title>Stripes</title></head><body style="margin:0">
@@ -128,6 +150,8 @@ internal struct WebKitPageAutomationTests {
 			"/frames": Self.frames,
 			"/child": Self.child,
 			"/stripes": Self.stripes,
+			"/labels": Self.labels,
+			"/large": Self.large,
 		])
 		let base = try await server.start()
 		let fixture = RouterFixture()
@@ -270,6 +294,44 @@ internal struct WebKitPageAutomationTests {
 		#expect(first.snapshot.totalNodes == whole.snapshot.totalNodes)
 		let joined = (first.snapshot.nodes + second.snapshot.nodes).map(\.role)
 		#expect(joined == whole.snapshot.nodes.map(\.role))
+	}
+
+	@Test
+	internal func aLabelWrappedFileInputIsNamedByTheLabelsVisibleWords() async throws {
+		let loaded = try await loaded("/labels")
+		defer { loaded.server.stop() }
+
+		for (formValues, bounds) in [(false, false), (true, false), (false, true), (true, true)] {
+			let nodes = try await inspect(loaded, formValues: formValues, bounds: bounds).snapshot.nodes
+			let files = try #require(nodes.first { $0.name == "Paste, drop, or click to add files" })
+			#expect(files.reference != nil)
+			#expect(files.value == nil)
+			#expect(!nodes.contains { $0.name?.contains("Hidden words") == true })
+			#expect(nodes.first { $0.name == "Title" }?.reference != nil)
+			#expect(nodes.first { $0.name == "Billing" }?.reference != nil)
+			#expect(nodes.first { $0.name == "Comment" }?.reference != nil)
+			if formValues { #expect(nodes.first { $0.name == "Title" }?.value == "Draft") }
+		}
+	}
+
+	@Test
+	internal func theLargestWindowOfALargePageReturnsAPageAndTheRestByWindowStart() async throws {
+		let loaded = try await loaded("/large")
+		defer { loaded.server.stop() }
+
+		var start = 0
+		var nodes: [PageInspectionNode] = []
+		var total = 0
+		repeat {
+			let result = try await inspect(loaded, formValues: true, bounds: true, maximumNodes: 512, windowStart: start)
+			#expect(!result.snapshot.nodes.isEmpty)
+			nodes += result.snapshot.nodes
+			total = result.snapshot.totalNodes
+			start = result.snapshot.windowStart + result.snapshot.nodes.count
+		} while start < total
+		#expect(total > 512)
+		#expect(nodes.map(\.index) == Array(0 ..< total))
+		#expect(nodes.first { $0.name == "Row 399" }?.value == "Value 399 with some words")
 	}
 
 	// MARK: - Acting

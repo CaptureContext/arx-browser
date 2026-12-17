@@ -152,7 +152,7 @@ internal struct ChromiumInspectionAdapterTests {
 		expectNoDifference(fixture.limits, .init(
 			maximumNodes: 256,
 			maximumTextBytes: 32_768,
-			maximumOutputBytes: 114_688
+			maximumOutputBytes: 196_608
 		))
 		#expect(fixture.client.documentIsCurrent(fixture.result))
 	}

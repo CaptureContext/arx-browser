@@ -4,6 +4,11 @@ import ChromiumEngine
 import Foundation
 
 internal enum ChromiumInspectionAdapter {
+	/// The renderer reserves 256 output bytes for every node it emits and the JSON of its text on
+	/// top (DEV-1561). This holds a full 512-node window with the whole 64 KiB text budget, so a
+	/// window fails only for its references or its real size, which the reader pages around.
+	internal static let maximumOutputBytes: Int = 512 * 256 + 65_536
+
 	@MainActor
 	internal static func client(
 		isAvailable: @escaping @MainActor @Sendable () -> Bool,
@@ -40,7 +45,7 @@ internal enum ChromiumInspectionAdapter {
 						.init(
 							maximumNodes: request.maximumNodes,
 							maximumTextBytes: request.maximumTextBytes,
-							maximumOutputBytes: 114_688,
+							maximumOutputBytes: Self.maximumOutputBytes,
 							windowStart: request.windowStart,
 							includesFormValues: request.includesFormValues,
 							includesBounds: request.includesBounds
