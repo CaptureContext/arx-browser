@@ -1,6 +1,6 @@
 ---
 name: arx-browser
-version: 39
+version: 40
 description: Arx is the user's Chromium browser on this Mac, reached through the `arx` MCP server (tools named browser_*). Use it to read, search, screenshot or act on pages the user granted, to organize their tabs, folders, spaces and profiles, and to read or change Arx settings. Read this before the first browser_* call. It covers the inventory → snapshot → act loop, grants and approvals, error recovery, and handing sign-ins, captchas, codes and choices to the user.
 ---
 
@@ -27,7 +27,7 @@ Every change names exactly what it acts on, as of the moment you looked. That is
 | What's open, where | `browser_inventory` | Small. Titles and sanitized URLs. |
 | The words on a page | `browser_read` (Markdown or text, `scope: "main"` skips menus and footers) | Small to medium, in 16 KB chunks. No link targets. |
 | Is this text on the page, and where | `browser_find` | Small. Returns references you can act on. |
-| Elements to act on | `browser_inspect` (`limit` up to 512 nodes, `cursor` for more) | Medium. Roles, names (a field's label, a button's words), references. |
+| Elements to act on | `browser_inspect` (`limit` up to 512 nodes, `cursor` for more) | Medium. Roles, names (a field's label, a button's words, a file drop area's words), references. A large page may answer fewer nodes than `limit`; follow `nextCursor`. |
 | How it looks | `browser_capture` (`scale`, `jpeg`, `region` or `element` to shrink it) | Large. Use only when layout or images matter. |
 | A PDF the tab shows | `browser_pdf` `action: "text"` | Chunks with `cursor`. |
 
@@ -223,7 +223,7 @@ Every error result has `code` (for programs), `says` (what happened, naming who 
 | `paused` | The user pressed Stop on the page, or Pause in Settings. | Stop working. Tell the user, and wait until they resume you in Arx; don't retry. |
 | `userActionRequired` | It needs the user's yes, and nobody is there to ask (unattended run). | Don't retry; report what needs their yes. |
 | `authenticationProtected` | A sign-in privacy lock is on, or a page with a filled password is locked. | Wait for the user, or navigate that tab away. |
-| `limitExceeded` | Too big, or too many background tabs or viewports. | Smaller `scale`, `jpeg`, a region, a lower `limit`; close a background tab. |
+| `limitExceeded` | Too big, or too many background tabs or viewports. | Smaller `scale`, `jpeg`, a region, a lower `limit`; close a background tab. Page reads already shrink their pages: do what their `fix` says. |
 | `wrongTarget` | The tab is in the other target, or the action doesn't apply to a background tab. | Read the inventory's `target`; use `moveToUser` to hand a background tab over. |
 | `userTyping` | The user is typing, so Arx didn't take keyboard focus. | Try again in a few seconds, without `focus`, or in the background. |
 | `duplicateOperation` | That `operationID` was used. | New UUID for a new change. |

@@ -215,6 +215,71 @@ internal enum WebKitPageAutomationScript {
 			buttonText(element, 0, parts);
 			return truncate(collapse(parts.join('')), 256);
 		};
+		// A form control's label (DEV-1061, DEV-1561), as the Chromium inspector reads it: the words
+		// of the elements its aria-labelledby names or, without one, of its <label> elements (a
+		// wrapping label and every label whose for= names it), read from the DOM as a button's
+		// words are, so nested controls, hidden text and password ancestry stay out. A
+		// label-wrapped file input, as a "drop files here" area, gets the label's visible words.
+		const isLabelable = (element) => formControls.has(tag(element))
+			&& !(tag(element) === 'input' && String(element.getAttribute('type') || '').toLowerCase() === 'hidden');
+		const firstLabelable = (label) => {
+			const pending = [label];
+			let visited = 0;
+			while (pending.length && visited < 256) {
+				const parent = pending.pop();
+				const children = [];
+				for (const child of parent.childNodes) {
+					if (visited >= 256) break;
+					visited += 1;
+					if (child.nodeType === 1 && isLabelable(child)) return child;
+					children.push(child);
+				}
+				for (let index = children.length - 1; index >= 0; index -= 1) pending.push(children[index]);
+			}
+			return null;
+		};
+		const labelSourceIsSafe = (source) => {
+			for (let current = source, depth = 0; current && depth < 1024; current = composedParent(current), depth += 1) {
+				if (current.nodeType !== 1) continue;
+				if (isPasswordElement(current) || formControls.has(tag(current)) || tag(current) === 'canvas'
+					|| current.isContentEditable) return false;
+			}
+			return true;
+		};
+		const controlLabel = (element) => {
+			if (!isLabelable(element) || element.isContentEditable || inPassword(element)
+				|| element.hasAttribute('aria-label')) return '';
+			const parts = [];
+			let sources = 0;
+			const append = (source) => {
+				if (!source || ++sources > 16 || !labelSourceIsSafe(source)) return;
+				parts.push(' ');
+				buttonText(source, 0, parts);
+			};
+			const labelledby = element.getAttribute('aria-labelledby');
+			if (labelledby) {
+				for (const id of labelledby.split(/[\t\n\f\r ]+/)) {
+					if (!id) continue;
+					const source = document.getElementById(id);
+					if (source && source !== element) append(source);
+				}
+			} else {
+				// The nearest wrapping <label> without for= labels its first labelable element.
+				const wrapper = element.parentElement ? element.parentElement.closest('label') : null;
+				if (wrapper && !wrapper.hasAttribute('for') && firstLabelable(wrapper) === element) append(wrapper);
+				// A label's for= names the first element with that ID.
+				const id = element.getAttribute('id');
+				if (id && document.getElementById(id) === element) {
+					let scanned = 0;
+					for (const label of document.getElementsByTagName('label')) {
+						if (scanned >= 256) break;
+						scanned += 1;
+						if (label.getAttribute('for') === id) append(label);
+					}
+				}
+			}
+			return truncate(collapse(parts.join('')), 256);
+		};
 		const formValue = (element) => {
 			const name = tag(element);
 			if (!formControls.has(name) || name === 'button' || name === 'output' || inPassword(element)) return null;
@@ -337,7 +402,7 @@ internal enum WebKitPageAutomationScript {
 				let next = parent;
 				if (style.visibility !== 'hidden' && style.visibility !== 'collapse' && style.display !== 'contents') {
 					const focusable = isFocusable(element);
-					const label = ownName(element) || buttonLabel(element);
+					const label = ownName(element) || controlLabel(element) || buttonLabel(element);
 					let role = roleOf(element);
 					if (!role && (focusable || label)) role = 'genericContainer';
 					let frame = null;

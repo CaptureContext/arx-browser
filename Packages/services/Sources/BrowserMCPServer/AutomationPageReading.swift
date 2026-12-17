@@ -29,14 +29,44 @@ extension AutomationCalls {
 		let source: PageReadSource
 		switch try await snapshot(for: request) {
 		case let .success(value): source = value
-		case let .failure(failure): return try BrowserMCPServer.toolResult(.failure(failure))
+		case let .failure(failure): return try Self.readFailure(failure, kind: kind)
 		}
 
 		do {
 			return try page(request, source: source)
 		} catch let failure as AutomationFailure {
-			return try BrowserMCPServer.toolResult(.failure(failure))
+			return try Self.readFailure(failure, kind: kind)
 		}
+	}
+
+	/// A read's failure. Reads already shrink their pages to fit (DEV-1561), so `limitExceeded`
+	/// here means even the smallest window didn't, and its fix says what to use instead.
+	internal static func readFailure(
+		_ failure: AutomationFailure,
+		kind: AutomationPageCursor.Kind
+	) throws -> CallTool.Result {
+		guard failure == .limitExceeded else { return try BrowserMCPServer.toolResult(.failure(failure)) }
+
+		let says = "Part of this page is too large to read, even \(minimumWindowNodes) nodes at a time: "
+		+ "a node there holds more than 4 KB of text, or the page has more than "
+		+ "\(AutomationInspectionRequest.maximumTreeNodes) nodes."
+		let fix = switch kind {
+		case .inspect:
+			"Don't retry with a lower limit; Arx already did. Look at this part with browser_capture, "
+			+ "or read a child frame with frameID."
+		case .read, .find:
+			"Call browser_inspect with limit 100 and follow nextCursor: it reads the pages before that part. "
+			+ "Look at the part itself with browser_capture."
+		}
+		return try BrowserMCPServer.envelope([
+			"untrustedData": .bool(true),
+			"result": .object([
+				"kind": .string("error"),
+				"code": .string(failure.rawValue),
+				"says": .string(says),
+				"fix": .string(fix),
+			]),
+		], isError: true)
 	}
 
 	// MARK: - Snapshot
@@ -120,6 +150,14 @@ extension AutomationCalls {
 	}
 
 	private func window(_ request: AutomationInspectionRequest) async -> Result<AutomationInspectionResult, AutomationFailure> {
+		await Self.fittingWindow(request) { request in await self.nativeWindow(request) }
+	}
+
+	private func wholeDocument(_ base: AutomationInspectionRequest) async -> Result<AutomationInspectionResult, AutomationFailure> {
+		await Self.wholeDocument(base) { request in await self.nativeWindow(request) }
+	}
+
+	private func nativeWindow(_ request: AutomationInspectionRequest) async -> Result<AutomationInspectionResult, AutomationFailure> {
 		switch await gateway.perform(.inspect(request)) {
 		case let .inspection(result):
 			do {
@@ -135,10 +173,36 @@ extension AutomationCalls {
 		}
 	}
 
+	/// The smallest window Arx asks for before a page read fails with `limitExceeded`.
+	internal static let minimumWindowNodes: Int = 8
+
+	/// One native window, shrunk until it fits (DEV-1561). A renderer fails a whole window that
+	/// runs over its text, reference or output budget, so a large page answers a smaller window
+	/// instead; the cursor resumes after the nodes it returned.
+	internal static func fittingWindow(
+		_ base: AutomationInspectionRequest,
+		perform: (AutomationInspectionRequest) async -> Result<AutomationInspectionResult, AutomationFailure>
+	) async -> Result<AutomationInspectionResult, AutomationFailure> {
+		var request = base
+		while true {
+			let result = await perform(request)
+			guard
+				case .failure(.limitExceeded) = result,
+				request.maximumNodes > Self.minimumWindowNodes
+			else { return result }
+
+			request.maximumNodes = max(Self.minimumWindowNodes, request.maximumNodes / 2)
+		}
+	}
+
 	/// Every window of one DOM version, joined. A page that changes while it is
 	/// read is read again once from the start; references stay only in the last
-	/// window, the connection's latest snapshot.
-	private func wholeDocument(_ base: AutomationInspectionRequest) async -> Result<AutomationInspectionResult, AutomationFailure> {
+	/// window, the connection's latest snapshot. A window that had to shrink keeps
+	/// its size for the rest of the document.
+	internal static func wholeDocument(
+		_ base: AutomationInspectionRequest,
+		perform: (AutomationInspectionRequest) async -> Result<AutomationInspectionResult, AutomationFailure>
+	) async -> Result<AutomationInspectionResult, AutomationFailure> {
 		for _ in 0..<2 {
 			var request = base
 			request.windowStart = 0
@@ -147,10 +211,11 @@ extension AutomationCalls {
 			var isStale = false
 			while true {
 				let result: AutomationInspectionResult
-				switch await window(request) {
+				switch await fittingWindow(request, perform: perform) {
 				case let .success(value): result = value
 				case let .failure(failure): return .failure(failure)
 				}
+				request.maximumNodes = result.request.maximumNodes
 
 				if var current = joined {
 					guard
@@ -371,17 +436,23 @@ extension AutomationCalls {
 			let matches = AutomationReadableText.find(request.query ?? "", in: snapshot.nodes)
 			guard offset <= matches.count else { throw AutomationFailure.staleCursor }
 
-			let end = min(matches.count, offset + request.limit)
-			let candidate = try response([
-				"kind": .string("find"),
-				"query": .string(request.query ?? ""),
-				"offset": .int(offset),
-				"totalMatches": .int(matches.count),
-				"matches": try Value(encoding: Array(matches[offset..<end])),
-				"nextCursor": try cursor(at: end < matches.count ? end : nil),
-			])
-			guard BrowserMCPServer.fits(candidate) else { throw AutomationFailure.limitExceeded }
-			return candidate
+			// Shrink the page until it fits, as an inspection page does (DEV-1561).
+			var count = min(matches.count, offset + request.limit) - offset
+			while true {
+				let end = offset + count
+				let candidate = try response([
+					"kind": .string("find"),
+					"query": .string(request.query ?? ""),
+					"offset": .int(offset),
+					"totalMatches": .int(matches.count),
+					"matches": try Value(encoding: Array(matches[offset..<end])),
+					"nextCursor": try cursor(at: end < matches.count ? end : nil),
+				])
+				if BrowserMCPServer.fits(candidate) { return candidate }
+				guard count > 1 else { throw AutomationFailure.limitExceeded }
+
+				count /= 2
+			}
 		}
 	}
 }

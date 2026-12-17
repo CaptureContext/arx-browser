@@ -473,6 +473,26 @@ int main(int argc, char** argv) {
     firstText.text = "Billing";
     name.attributes.erase("aria-labelledby");
 
+    // DEV-1561: GitHub's file drop area, a <label> wrapping a visually hidden file input and
+    // its words: <label><input type=file multiple><span>Paste, drop, or click to add
+    // files</span><span hidden>x</span></label>. The input is named by the label's visible words.
+    blink::Data drop, files, dropWords, dropWordsText, dropHidden, dropHiddenText;
+    make(drop, "label", &page);
+    make(files, "input", &drop);
+    files.control = true;
+    files.type = "file";
+    files.attributes["type"] = "file";
+    files.attributes["multiple"] = "";
+    files.style["opacity"] = "0";
+    make(dropWords, "span", &drop);
+    text(dropWordsText, "Paste, drop, or click\n  to add files", dropWords);
+    make(dropHidden, "span", &drop);
+    dropHidden.attributes["hidden"] = "";
+    text(dropHiddenText, "ARX_DROP_HIDDEN_SECRET", dropHidden);
+    assert(ControlLabel({&files}) == "Paste, drop, or click to add files");
+    // Its words aren't a button's own: ButtonLabel names only buttons and button inputs.
+    assert(ButtonLabel({&files}).empty());
+
     // An aria-label stays the control's own name (HasSafeOwnName); nothing here.
     email.attributes["aria-label"] = "Explicit";
     assert(ControlLabel({&email}).empty());
