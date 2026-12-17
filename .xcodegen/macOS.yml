@@ -13,6 +13,14 @@ targets:
         DEVELOPMENT_TEAM: ${DEVELOPMENT_TEAM}
         ENABLE_HARDENED_RUNTIME: true
         SWIFT_TREAT_WARNINGS_AS_ERRORS: true
+      configs:
+        # Stripped like the app, with its dSYM kept beside it for make dmg's archive (DEV-1559):
+        # the arx command shipped with its whole symbol table.
+        Release:
+          DEPLOYMENT_POSTPROCESSING: true
+          STRIP_INSTALLED_PRODUCT: true
+          STRIP_STYLE: all
+          DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
     dependencies:
       - package: automation-services
         product: ArxCommandLine
@@ -48,6 +56,12 @@ targets:
         Debug:
           ARX_BUNDLE_ID: dev.capturecontext.arx.dev
           ARX_DISPLAY_NAME: Arx Dev
+        # Stripped like the app, with its dSYM kept for make dmg's archive (DEV-1559).
+        Release:
+          DEPLOYMENT_POSTPROCESSING: true
+          STRIP_INSTALLED_PRODUCT: true
+          STRIP_STYLE: all
+          DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
     dependencies:
       - package: automation-services
         product: FairPlayPlayer

@@ -63,7 +63,7 @@ class VersioningTests(unittest.TestCase):
     def test_release_build_passes_the_new_number_to_xcode(self):
         with patch.object(versioning, "SETTINGS", self.settings), \
                 patch.object(release.build_app, "main", return_value=Path("/tmp/Arx.app")) as build, \
-                patch.object(release, "stage"), patch.dict("os.environ", {"ARX_BUILD_NUMBER": ""}):
+                patch.object(release, "stage"), patch.object(release.source_paths, "prepare"), patch.dict("os.environ", {"ARX_BUILD_NUMBER": ""}):
             release.build()
         settings = build.call_args.kwargs["build_settings"]
         self.assertIn("CURRENT_PROJECT_VERSION=1", settings)
