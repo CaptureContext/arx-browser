@@ -4,6 +4,7 @@ import BrowserCore
 import Darwin
 import Foundation
 import Synchronization
+import _MCP
 
 internal actor AutomationGateway {
 	private let path: String
@@ -13,6 +14,14 @@ internal actor AutomationGateway {
 	private let grantInterval: Duration
 	private var epoch: UUID?
 	private var heartbeat: Task<Void, Never>?
+
+	/// Set when the person ended this session with Disconnect in Settings: the bridge stays ended
+	/// and never says hello again (DEV-1558).
+	internal private(set) var ended: AutomationFailure?
+
+	/// The hello under way after Arx forgot the session, which every call that hears
+	/// `staleSession` meanwhile waits for instead of sending its own (DEV-1558).
+	private var reconnecting: Task<Void, any Error>?
 	private var grantsChanged: @Sendable (AutomationGrantSummary) async -> Void = { _ in }
 	private var heartbeatTick: @Sendable () async -> Void = {}
 
@@ -88,7 +97,7 @@ internal actor AutomationGateway {
 	internal func changes() async -> Result<AutomationChangeDigest, AutomationFailure> {
 		guard epoch != nil else { return .failure(.staleSession) }
 		do {
-			switch try await exchange(.changes) {
+			switch try await send(.changes) {
 			case let .changes(digest): return .success(digest)
 			case let .failure(error): return .failure(error)
 			default: return .failure(.invalidRequest)
@@ -99,21 +108,34 @@ internal actor AutomationGateway {
 	}
 
 	internal func initialize() async throws {
-		guard epoch == nil else { throw AutomationFailure.staleSession }
+		guard epoch == nil, heartbeat == nil else { throw AutomationFailure.staleSession }
+		try await hello(isFirst: true)
+		let interval = grantInterval
+
+		// Polling the grant doubles as the keep-alive, and reconnects once Arx is back after a
+		// restart or the Mac's sleep (DEV-1558). A grant change updates the session in place;
+		// only Disconnect in Settings or a removed client stops it.
+		self.heartbeat = Task { [weak self] in
+			while !Task.isCancelled {
+				do { try await Task.sleep(for: interval) } catch { return }
+				guard let self, await self.refreshGrants() else { return }
+			}
+		}
+	}
+
+	/// Opens this bridge's session in Arx, again after Arx forgot it, under the same session ID,
+	/// so Settings › MCP shows the same bridge.
+	private func hello(isFirst: Bool) async throws {
 		switch try await exchange(.hello) {
 		case let .hello(epoch):
 			self.epoch = epoch
-			if case let .grants(grants) = try await exchange(.grants) { self.grants = grants }
-			let interval = grantInterval
+			guard case let .grants(current) = try await exchange(.grants), current != grants else { return }
+			grants = current
+			if !isFirst { await grantsChanged(current) }
 
-			// Polling the grant doubles as the keep-alive. A grant change updates the
-			// session in place; only revocation or app shutdown ends it.
-			self.heartbeat = Task { [weak self] in
-				while !Task.isCancelled {
-					do { try await Task.sleep(for: interval) } catch { return }
-					guard let self, await self.refreshGrants() else { return }
-				}
-			}
+		case .failure(.sessionDisconnected):
+			end(.sessionDisconnected)
+			throw AutomationFailure.sessionDisconnected
 
 		case let .failure(error):
 			throw error
@@ -121,6 +143,57 @@ internal actor AutomationGateway {
 		default:
 			throw AutomationFailure.invalidRequest
 		}
+	}
+
+	/// Says hello again after Arx answered `staleSession` under `stale`: Arx restarted, or the
+	/// session expired while the Mac slept. One hello for every call that heard it.
+	private func reconnect(after stale: UUID?) async throws {
+		if let ended { throw ended }
+		if let reconnecting { return try await reconnecting.value }
+		guard epoch == stale else { return }
+
+		// What this connection knew about the old session is no evidence for the new one: its
+		// snapshots and the requests that waited for the user there.
+		deliveredDocuments.removeAll()
+		waiting.removeAll()
+		let task = Task { try await self.hello(isFirst: false) }
+		reconnecting = task
+		defer { reconnecting = nil }
+		try await task.value
+	}
+
+	/// Sends one message under the current session. When Arx refuses it as `staleSession`, it
+	/// refused before running anything, so the bridge reconnects and, for a message that is
+	/// safe to send twice, sends it once more. A request runs at most once: Arx checks the
+	/// session before it starts one, and a request that started and then lost its session ends
+	/// as `disconnected`, never `staleSession` (DEV-1558).
+	private func send(_ payload: AutomationIPC.Payload) async throws -> AutomationIPC.Reply {
+		if let ended { return .failure(ended) }
+		let used = epoch
+		let reply = try await exchange(payload)
+		switch reply {
+		case .failure(.sessionDisconnected):
+			end(.sessionDisconnected)
+			return reply
+
+		case .failure(.staleSession):
+			do {
+				try await reconnect(after: used)
+			} catch {
+				return .failure(error as? AutomationFailure ?? .staleSession)
+			}
+			guard payload.isResentAfterReconnecting else { return reply }
+			return try await exchange(payload)
+
+		default:
+			return reply
+		}
+	}
+
+	private func end(_ failure: AutomationFailure) {
+		ended = failure
+		heartbeat?.cancel()
+		heartbeat = nil
 	}
 
 	internal func perform(_ operation: AutomationOperation) async -> AutomationResult {
@@ -136,7 +209,7 @@ internal actor AutomationGateway {
 				let reply: AutomationIPC.Reply = if let open {
 					.waitingForUser(open.wait)
 				} else {
-					try await exchange(.request(id, operation))
+					try await send(.request(id, operation))
 				}
 				switch reply {
 				case let .result(result):
@@ -198,7 +271,7 @@ internal actor AutomationGateway {
 			guard remaining > .zero else { break }
 
 			let seconds = max(1, min(Self.pollSeconds, Int(remaining.components.seconds)))
-			switch try await exchange(.wait(id, seconds: seconds)) {
+			switch try await send(.wait(id, seconds: seconds)) {
 			case let .result(result):
 				if let key { waiting[key] = nil }
 				remember(result)
@@ -362,7 +435,7 @@ internal actor AutomationGateway {
 	internal func disconnect() async {
 		heartbeat?.cancel()
 		heartbeat = nil
-		guard epoch != nil else { return }
+		guard epoch != nil, ended == nil else { return }
 		_ = try? await exchange(.disconnect)
 		epoch = nil
 	}
@@ -371,7 +444,7 @@ internal actor AutomationGateway {
 	internal func focusedTab() async -> Result<AutomationFocusedTab, AutomationFailure> {
 		guard epoch != nil else { return .failure(.staleSession) }
 		do {
-			switch try await exchange(.focusedTab) {
+			switch try await send(.focusedTab) {
 			case let .focusedTab(tab): return .success(tab)
 			case let .failure(error): return .failure(error)
 			default: return .failure(.invalidRequest)
@@ -381,11 +454,16 @@ internal actor AutomationGateway {
 		}
 	}
 
+	/// One heartbeat: false once polling is pointless (the session was disconnected in Settings,
+	/// or its client removed). While Arx is away it goes on, to reconnect when Arx is back.
 	private func refreshGrants() async -> Bool {
-		guard
-			let reply = try? await exchange(.grants),
-			case let .grants(current) = reply
-		else { return false }
+		guard let reply = try? await send(.grants) else { return true }
+		let current: AutomationGrantSummary
+		switch reply {
+		case let .grants(grants): current = grants
+		case .failure(.sessionDisconnected), .failure(.invalidCredential): return false
+		default: return true
+		}
 
 		if current != grants {
 			grants = current
@@ -517,7 +595,7 @@ internal actor AutomationGateway {
 				clientID: clientID,
 				credential: credential,
 				sessionID: sessionID,
-				epoch: epoch,
+				epoch: payload.isHello ? nil : epoch,
 				payload: payload,
 				helper: payload.isHello ? Self.helperInfo() : nil
 			)
@@ -558,9 +636,53 @@ internal actor AutomationGateway {
 	}
 }
 
+extension AutomationGateway {
+	/// The name the MCP client gave when it connected, for errors to name the bridge (DEV-1558).
+	internal static let clientName: Mutex<String?> = .init(nil)
+
+	/// Failures about this bridge's session, which name the bridge so the person can find its row
+	/// in Settings › MCP (DEV-1558).
+	internal static func namesBridge(_ failure: AutomationFailure) -> Bool {
+		[.staleSession, .sessionDisconnected, .invalidCredential, .tooManySessions].contains(failure)
+	}
+
+	/// "This bridge is arx mcp process 4321, started by claude in arx-browser, for the MCP client
+	/// claude-code." The process and its starter are what its row in Settings › MCP shows.
+	internal static func bridgeSentence(_ helper: AutomationHelperInfo = helperInfo(), client: String? = clientName.withLock({ $0 })) -> String {
+		var sentence = "This bridge is arx mcp process " + String(helper.processID)
+		let folder = helper.workingDirectory.map { URL(fileURLWithPath: $0).lastPathComponent }
+		switch (helper.parentName, folder) {
+		case let (name?, folder?): sentence += ", started by " + name + " in " + folder
+		case let (name?, nil): sentence += ", started by " + name
+		case let (nil, folder?): sentence += ", running in " + folder
+		case (nil, nil): break
+		}
+		if let client, !client.isEmpty { sentence += ", for the MCP client " + client }
+		return sentence + "."
+	}
+
+	internal static func bridgeValue(_ helper: AutomationHelperInfo = helperInfo(), client: String? = clientName.withLock({ $0 })) -> Value {
+		var value: [String: Value] = ["processID": .int(Int(helper.processID))]
+		if let name = helper.parentName { value["startedBy"] = .string(name) }
+		if let folder = helper.workingDirectory { value["folder"] = .string(folder) }
+		if let client, !client.isEmpty { value["client"] = .string(client) }
+		return .object(value)
+	}
+}
+
 extension AutomationIPC.Payload {
 	fileprivate var isHello: Bool {
 		if case .hello = self { return true }
 		return false
+	}
+
+	/// Sent once more after a reconnect. Arx checks the session before anything else, so a
+	/// `staleSession` reply means none of these ran. A `wait` or `cancel` names a request of
+	/// the old session, which the new one doesn't have.
+	fileprivate var isResentAfterReconnecting: Bool {
+		switch self {
+		case .request, .changes, .focusedTab, .grants, .ping: true
+		default: false
+		}
 	}
 }

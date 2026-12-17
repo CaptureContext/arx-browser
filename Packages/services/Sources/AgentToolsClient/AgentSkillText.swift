@@ -213,7 +213,8 @@ Every error result has `code` (for programs), `says` (what happened, naming who 
 | `staleTarget` | The tab navigated, or the tree changed, since you read its revision. | Read the inventory again, then retry with the new revision. |
 | `staleReference` | The snapshot expired (30 seconds, or any DOM change) or was used up. | Inspect again; find the element anew. |
 | `staleCursor` | The page changed between pages of a read. | Start the read again without `cursor`. |
-| `staleSession` | Arx restarted or ended this connection, for example after a sign-in, or the user disconnected this session in Settings → MCP. | Reconnect the `arx` server if calls keep failing, then start from the inventory. Don't replay changes. |
+| `staleSession` | Arx restarted, or ended this bridge's session (after a sign-in, or while the Mac slept), and the call couldn't be carried over. The bridge reconnects by itself and sends a call again only when Arx refused it before running it. | Call again, starting from the inventory. Don't replay a change that may have run. |
+| `sessionDisconnected` | The user ended this bridge's session with Disconnect in Settings → MCP. It stays ended: the bridge doesn't reconnect. | Stop using Arx and tell the user. To have you back, they restart the `arx` server in your client (`/mcp` in Claude Code). |
 | `tooManySessions` (connecting) | Arx already has as many MCP sessions open as it allows (256, across all clients); every agent session runs its own `arx mcp` helper. | Ask the user to disconnect sessions they no longer use in Settings → MCP → Clients, or to end finished agent sessions, then reconnect the `arx` server. |
 | `disabled`, `appUnavailable` | The MCP server is off, or Arx isn't running. | Ask the user to open Arx and turn the server on. |
 | `notLoaded` | The tab is saved but unloaded. | `load: true`, or `browser_tabs` `reload`. |
@@ -235,6 +236,8 @@ Every error result has `code` (for programs), `says` (what happened, naming who 
 | `developerModeRequired` | Scripts and logs need developer mode. | Use the semantic tools, or ask the user. |
 | `installationUnavailable` | This Arx can't install extensions from the Chrome Web Store. | Don't retry; the user can install it themselves. |
 | `crossProfileTransferUnsupported`, `routeUnresolved` | Arx can't do that move, or no rule matched. | Ask the user to do it in Arx. |
+
+`staleSession`, `sessionDisconnected`, `invalidCredential` and `tooManySessions` also name the bridge in `says` and `bridge`: the `arx mcp` process ID, the program that started it and its folder, and the MCP client. They match the session's row in Settings → MCP, so tell the user which one it is.
 
 With `returnSnapshot`, check the action's own result first: a rejected action can come back with `snapshotUnavailable` too. `snapshotUnavailable` only says why no snapshot came back (such as `documentChanged`); inspect again either way.
 

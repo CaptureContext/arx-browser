@@ -39,7 +39,8 @@ extension AutomationTools {
 	label starts with such a verb, sending a card form, Enter where the form's button is one, scripts \
 	that click, submit or send) and batches holding one, unless the user chose Always on that site for \
 	that button (never for paying); Never refuses it. Only the user makes approval rules. Never replay a mutation after a disconnect, \
-	timeout or possiblyDispatched; the same operationID returns the first receipt. browser_settings \
+	timeout or possiblyDispatched; the same operationID returns the first receipt. After an Arx restart the \
+	bridge reconnects by itself; sessionDisconnected (the user's Disconnect) is final: stop and tell the user. browser_settings \
 	read preferences says who may change each Settings row (agent, user or ui); undo reverts your own \
 	setPreferences. A read's needs (password, oneTimeCode, captcha) is the user's part: \
 	browser_password_sign_in uses a saved password unseen; on needsUser, browser_sign_in follows the handoff in the call \

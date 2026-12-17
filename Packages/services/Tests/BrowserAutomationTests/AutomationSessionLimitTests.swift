@@ -84,7 +84,8 @@ internal struct AutomationSessionLimitTests {
 		// Disconnect in Settings ends that session alone and frees its place.
 		host.disconnect(session: UUID(100))
 		#expect(disconnected == [UUID(100)])
-		guard case .failure(.staleSession) = try await exchange(.ping, session: UUID(100), epoch: epoch) else {
+		// Its helper hears its own error, which says not to reconnect (DEV-1558).
+		guard case .failure(.sessionDisconnected) = try await exchange(.ping, session: UUID(100), epoch: epoch) else {
 			Issue.record("A disconnected session still answered")
 			await host.stop()
 			return

@@ -24,7 +24,11 @@ extension AutomationFailure {
 		case .invalidCredential:
 			"Arx didn't accept this connection's credential: the client was removed or set up again."
 		case .staleSession:
-			"Arx restarted or ended this connection, for example after a sign-in, or the user disconnected it."
+			"Arx restarted, or ended this bridge's session (after a sign-in, or while the Mac slept), and this call "
+			+ "couldn't be carried over to a new session."
+		case .sessionDisconnected:
+			"The user ended this bridge's session with Disconnect in Arx under Settings › MCP. It stays ended: the "
+			+ "bridge doesn't reconnect."
 		case .tooManySessions:
 			"Arx already has as many MCP sessions open as it allows (256, across all clients); every agent "
 			+ "session runs its own arx mcp helper."
@@ -129,7 +133,11 @@ extension AutomationFailure {
 		case .invalidCredential:
 			"Ask the user to connect you again in Arx under Settings › MCP › Clients."
 		case .staleSession:
-			"Reconnect the arx server if calls keep failing, then start from browser_inventory. Don't replay changes."
+			"Call again: the bridge reconnects by itself. Start from browser_inventory, and don't replay a change "
+			+ "that may have run."
+		case .sessionDisconnected:
+			"Stop using Arx and tell the user. If they want you back, they restart the arx server in your client "
+			+ "(for example /mcp in Claude Code)."
 		case .tooManySessions:
 			"Ask the user to disconnect sessions they no longer use in Arx under Settings › MCP › Clients, or to "
 			+ "end agent sessions they've finished, then reconnect."

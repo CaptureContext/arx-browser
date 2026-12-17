@@ -88,6 +88,7 @@ public enum BrowserMCPServer {
 		do {
 			try await server.start(transport: BoundedStdioTransport()) { info, _ in
 				client.name.withLock { $0 = info.name }
+				AutomationGateway.clientName.withLock { $0 = info.name }
 				await listing.choose(client: info.name, environment: environment)
 				do {
 					try await gateway.initialize()
@@ -95,7 +96,8 @@ public enum BrowserMCPServer {
 					// The failure's guidance too, so a full session table says what to do (DEV-1456).
 					let failure = error as? AutomationFailure ?? .appUnavailable
 					let guidance = failure.message.map { ". " + $0 } ?? ""
-					throw MCPError.internalError("Arx connection failed: " + failure.rawValue + guidance)
+					let bridge = AutomationGateway.namesBridge(failure) ? " " + AutomationGateway.bridgeSentence() : ""
+					throw MCPError.internalError("Arx connection failed: " + failure.rawValue + guidance + bridge)
 				}
 			}
 			await server.waitUntilCompleted()
@@ -607,6 +609,12 @@ public enum BrowserMCPServer {
 				"says": .string(says),
 				"fix": .string(fix),
 			]
+
+			// Which bridge's session this is, as its row in Settings › MCP names it (DEV-1558).
+			if AutomationGateway.namesBridge(error) {
+				value["says"] = .string(says + " " + AutomationGateway.bridgeSentence())
+				value["bridge"] = AutomationGateway.bridgeValue()
+			}
 
 			// What Arx asks, said the way its own prompt names the request (DEV-1024).
 			if error == .waitingForUser, let wait = AutomationGateway.userWait?.note.wait.withLock({ $0 }) {
