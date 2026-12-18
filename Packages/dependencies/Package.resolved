@@ -1,5 +1,5 @@
 {
-  "originHash" : "aaa9e05d916c4fa9c1633aa0875000a62a3212538d54d37efbb50505390fe1ac",
+  "originHash" : "895a1b55e70e2134b3a9e212e2e87d9c4d504eb5c5a290d3d87c9333579003ef",
   "pins" : [
     {
       "identity" : "combine-schedulers",
@@ -249,8 +249,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/pointfreeco/swift-parsing",
       "state" : {
-        "revision" : "d3ca6f0f049606124d0f6a414e7fdb7b77f45452",
-        "version" : "0.15.2"
+        "revision" : "4ddf6648590ed9980355ca12a051feae97153532",
+        "version" : "0.16.0"
       }
     },
     {
@@ -348,8 +348,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/pointfreeco/swift-url-routing.git",
       "state" : {
-        "revision" : "40c7b325bd60f37cf8c200992af4177b548d5c3d",
-        "version" : "0.7.0"
+        "revision" : "e4be32147fdb64006583bcea94dba7375a16a67f",
+        "version" : "0.8.0"
       }
     }
   ],

@@ -56,7 +56,7 @@ MIT-licensed packages are under the MIT License ([Distribution/Licenses/MIT.txt]
 | [swift-navigation](https://github.com/maximkrouk/swift-navigation) | fork | MIT | 2021 Point-Free, Inc. |
 | [swift-nio](https://github.com/apple/swift-nio) | 2.106.1 | Apache-2.0 | Apple Inc. and the SwiftNIO project authors |
 | [swift-package-resources](https://github.com/capturecontext/swift-package-resources) | 5.0.1 | MIT | 2026 CaptureContext |
-| [swift-parsing](https://github.com/pointfreeco/swift-parsing) | 0.15.2 | MIT | 2020 Point-Free, Inc. |
+| [swift-parsing](https://github.com/pointfreeco/swift-parsing) | 0.16.0 | MIT | 2020 Point-Free, Inc. |
 | [swift-perception](https://github.com/pointfreeco/swift-perception) | 2.0.12 | MIT | 2023 Point-Free |
 | [swift-resettable](https://github.com/capturecontext/swift-resettable) | 0.3.3 | MIT | 2026 CaptureContext |
 | [swift-result-builders](https://github.com/capturecontext/swift-result-builders) | 0.0.3 | MIT | 2026 CaptureContext |
@@ -70,7 +70,7 @@ MIT-licensed packages are under the MIT License ([Distribution/Licenses/MIT.txt]
 | [swift-syntax](https://github.com/swiftlang/swift-syntax) | fork | Apache-2.0 | Apple Inc. and the Swift project authors |
 | [swift-system](https://github.com/apple/swift-system) | 1.9.1 | Apache-2.0 | Apple Inc. and the Swift System project authors |
 | [swift-tagged](https://github.com/pointfreeco/swift-tagged) | 0.10.0 | MIT | 2019 Point-Free, Inc. |
-| [swift-url-routing](https://github.com/pointfreeco/swift-url-routing) | 0.7.0 | MIT | 2022 Point-Free |
+| [swift-url-routing](https://github.com/pointfreeco/swift-url-routing) | 0.8.0 | MIT | 2022 Point-Free |
 | [swift-xcstrings-catalog](https://github.com/capturecontext/swift-xcstrings-catalog) | 1.0.2 | MIT | 2026 Liam Nichols, CaptureContext |
 | [swiftlang-keywords](https://github.com/capturecontext/swiftlang-keywords) | 0.0.4 | MIT | 2026 CaptureContext |
 | [swiftlang-snippets](https://github.com/capturecontext/swiftlang-snippets) | 0.1.1 | MIT | 2026 CaptureContext |

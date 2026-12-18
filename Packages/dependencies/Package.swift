@@ -75,7 +75,7 @@ let package = Package(
 		),
 		.package(
 			url: "https://github.com/pointfreeco/swift-url-routing.git",
-			.upToNextMinor(from: "0.7.0")
+			.upToNextMinor(from: "0.8.0")
 		),
 		.package(
 			url: "https://github.com/pointfreeco/sqlite-data.git",

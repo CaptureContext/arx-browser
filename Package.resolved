@@ -258,8 +258,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/pointfreeco/swift-parsing",
       "state" : {
-        "revision" : "b02f20e48540322de1bd63002c56f7ae81c6a0d2",
-        "version" : "0.15.3"
+        "revision" : "4ddf6648590ed9980355ca12a051feae97153532",
+        "version" : "0.16.0"
       }
     },
     {
@@ -375,8 +375,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/pointfreeco/swift-url-routing.git",
       "state" : {
-        "revision" : "40c7b325bd60f37cf8c200992af4177b548d5c3d",
-        "version" : "0.7.0"
+        "revision" : "e4be32147fdb64006583bcea94dba7375a16a67f",
+        "version" : "0.8.0"
       }
     },
     {
