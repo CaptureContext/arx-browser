@@ -129,7 +129,8 @@ def patches():
     form_data = ("FormData* FormData::Create(HTMLFormElement* form,\n"
                  "                           HTMLElement* submitter,\n"
                  "                           ExceptionState& exception_state) {\n")
-    global_cookie_store = "CookieStore* GlobalCookieStore::cookieStore(LocalDOMWindow& window) {\n"
+    global_cookie_store = ("CookieStore* GlobalCookieStore::cookieStore(ScriptState* script_state,\n"
+                           "                                            LocalDOMWindow& window) {\n")
     return [
         (WORLD_IDS, WORLD_IDS_ANCHOR, WORLD_IDS_TEXT),
         (f"{blink}/core/html/forms/html_input_element.h",
