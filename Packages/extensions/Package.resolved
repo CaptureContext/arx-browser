@@ -1,5 +1,5 @@
 {
-  "originHash" : "042091f541e421205ffecb28f45cd14c6ec8a0ffa2fd15fc08baec7974f819d7",
+  "originHash" : "e26785a061b621533a0e914b8eabf5848f5467d4bcbe1d7b0d5af2dacad8335c",
   "pins" : [
     {
       "identity" : "combine-schedulers",
@@ -29,15 +29,6 @@
       }
     },
     {
-      "identity" : "swift-case-paths",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/pointfreeco/swift-case-paths.git",
-      "state" : {
-        "revision" : "cb4cba6a8a46a86db0d37dbe09935ead6b24c91a",
-        "version" : "1.10.0"
-      }
-    },
-    {
       "identity" : "swift-casification",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/capturecontext/swift-casification.git",
@@ -60,8 +51,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-collections",
       "state" : {
-        "revision" : "f96b909e1a9e469620bc5037c1e24e00153f376f",
-        "version" : "1.7.5"
+        "revision" : "c423e344e9d88520855da70b8e51c38624895e8b",
+        "version" : "1.7.8"
       }
     },
     {
@@ -94,10 +85,10 @@
     {
       "identity" : "swift-dependencies",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/pointfreeco/swift-dependencies.git",
+      "location" : "https://github.com/pointfreeco/swift-dependencies",
       "state" : {
-        "revision" : "b476cc5761057d8d857de063fe7ac8daecf5c06b",
-        "version" : "1.17.1"
+        "revision" : "2f83b70a6fbf45795dd40ccaa907bad3c8d93fe1",
+        "version" : "1.17.2"
       }
     },
     {
