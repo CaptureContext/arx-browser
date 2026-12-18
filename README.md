@@ -48,7 +48,7 @@ make engine-prepare    # download Chromium, apply Helium's patches and Arx's ove
 make engine-build      # build Arx Framework.framework
 ```
 
-The pins are helium-macos `ff17952`, Helium `42bc655` and Chromium 159.0.8154.58. Arx's changes to Chromium are overlays in [Scripts/engine](Scripts/engine/README.md) and native code in [Packages/engine/Native](Packages/engine/README.md).
+The pins are helium-macos `d6a2a06`, Helium `5c9af81` and Chromium 159.0.8154.107. Arx's changes to Chromium are overlays in [Scripts/engine](Scripts/engine/README.md) and native code in [Packages/engine/Native](Packages/engine/README.md).
 
 ## Tests
 
