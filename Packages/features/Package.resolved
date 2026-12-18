@@ -177,8 +177,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/capturecontext/swift-function-composition.git",
       "state" : {
-        "revision" : "54de6970ee3b843ae3f9c023571094b3c008ff2d",
-        "version" : "0.0.3"
+        "revision" : "460e34c36395c4928e164cacadf1677d7abf303d",
+        "version" : "0.1.0"
       }
     },
     {

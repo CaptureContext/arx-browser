@@ -44,7 +44,7 @@ MIT-licensed packages are under the MIT License ([Distribution/Licenses/MIT.txt]
 | [swift-dependencies](https://github.com/pointfreeco/swift-dependencies) | 1.17.2 | MIT | 2022 Point-Free, Inc. |
 | [swift-equated](https://github.com/capturecontext/swift-equated) | 0.0.6 | MIT | 2026 CaptureContext |
 | [swift-foundation-extensions](https://github.com/capturecontext/swift-foundation-extensions) | 0.10.1 | MIT | 2026 CaptureContext |
-| [swift-function-composition](https://github.com/capturecontext/swift-function-composition) | 0.0.3 | MIT | 2026 CaptureContext |
+| [swift-function-composition](https://github.com/capturecontext/swift-function-composition) | 0.1.0 | MIT | 2026 CaptureContext |
 | [swift-identified-collections](https://github.com/pointfreeco/swift-identified-collections) | 1.1.1 | MIT | 2021 Point-Free, Inc. |
 | [swift-issue-reporting](https://github.com/pointfreeco/swift-issue-reporting) | 2.1.2 | MIT | 2021 Point-Free, Inc. |
 | [swift-keypath-mapping](https://github.com/capturecontext/swift-keypath-mapping) | 0.0.3 | MIT | 2026 CaptureContext |
