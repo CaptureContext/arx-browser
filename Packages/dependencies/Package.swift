@@ -355,7 +355,7 @@ extension Package.Dependency {
 	}
 
 	static var sparkle: Package.Dependency {
-		.package(url: "https://github.com/sparkle-project/Sparkle.git", .upToNextMajor(from: "2.10.1"))
+		.package(url: "https://github.com/sparkle-project/Sparkle.git", .upToNextMajor(from: "2.11.0"))
 	}
 
 	static var swiftLog: Package.Dependency {

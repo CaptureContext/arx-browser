@@ -26,7 +26,7 @@ MIT-licensed packages are under the MIT License ([Distribution/Licenses/MIT.txt]
 | [grdb.swift](https://github.com/groue/GRDB.swift) | 7.12.0 | MIT | 2015-2025 Gwendal Roué |
 | [package-resources-cli](https://github.com/capturecontext/package-resources-cli) | fork | MIT | 2026 CaptureContext |
 | [promptberry](https://github.com/onmyway133/promptberry) | 1.0.0 | MIT | 2026 Khoa Pham |
-| [sparkle](https://github.com/sparkle-project/Sparkle) | 2.10.1 | MIT, with BSD, zlib and MIT parts | 2006-2013 Andy Matuschak and the Sparkle authors |
+| [sparkle](https://github.com/sparkle-project/Sparkle) | 2.11.0 | MIT, with BSD, zlib and MIT parts | 2006-2013 Andy Matuschak and the Sparkle authors |
 | [sqlite-data](https://github.com/pointfreeco/sqlite-data) | 1.12.1 | MIT | 2025 Point-Free, Inc. |
 | [swift-argument-parser](https://github.com/apple/swift-argument-parser) | 1.8.2 | Apache-2.0 | Apple Inc. and the Swift project authors |
 | [swift-associated-objects](https://github.com/capturecontext/swift-associated-objects) | 0.3.0 | MIT | 2026 CaptureContext |
