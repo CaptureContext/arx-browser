@@ -74,7 +74,7 @@ MIT-licensed packages are under the MIT License ([Distribution/Licenses/MIT.txt]
 | [swift-xcstrings-catalog](https://github.com/capturecontext/swift-xcstrings-catalog) | 1.0.2 | MIT | 2026 Liam Nichols, CaptureContext |
 | [swiftlang-keywords](https://github.com/capturecontext/swiftlang-keywords) | 0.0.4 | MIT | 2026 CaptureContext |
 | [swiftlang-snippets](https://github.com/capturecontext/swiftlang-snippets) | 0.1.1 | MIT | 2026 CaptureContext |
-| [yams](https://github.com/jpsim/yams) | 6.2.2 | MIT | 2016 JP Simard |
+| [yams](https://github.com/jpsim/yams) | 6.4.1 | MIT | 2016 JP Simard |
 
 ## Helium's !bang list
 
