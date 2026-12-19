@@ -22,10 +22,13 @@ internal struct CleanQuitLedgerTests {
 		pid: Int32,
 		running: Set<Int32> = [],
 		bootTime: Date? = nil,
+		storeNow: @escaping @Sendable () -> Date = Date.init,
 		jetsamReports: [URL] = [],
 		systemLog: @escaping @Sendable (SystemExitLog.Query) -> SystemExitLog.Result = { _ in .unavailable }
 	) -> CleanQuitLedger {
-		.init(
+		var store = store
+		store.now = storeNow
+		return .init(
 			profile: profile,
 			store: store,
 			sources: .init(
@@ -212,7 +215,9 @@ internal struct CleanQuitLedgerTests {
 		try FileManager.default.createDirectory(at: store.locations.systemReports, withIntermediateDirectories: true)
 		try CrashReportTests.ipsReport().write(to: store.locations.systemReports.appendingPathComponent("Arx-2026-11-13-100102.ips"))
 
-		let exit: UncleanExit = try #require(ledger(pid: 200).start(environment: nil, now: started.addingTimeInterval(3600)))
+		// An hour after the crash, so the fixture never ages past the store's retention.
+		let found: Date = started.addingTimeInterval(3600)
+		let exit: UncleanExit = try #require(ledger(pid: 200, storeNow: { found }).start(environment: nil, now: found))
 		#expect(exit.kind == .crash)
 		#expect(exit.crashReportID != nil)
 	}
