@@ -113,6 +113,75 @@ class PageTonesOverlayTests(unittest.TestCase):
             self.assertLess(classifier.index("InvertHighBrightnessColorsClassifier>("), background)
             self.assertLess(background, classifier.index("InvertLowBrightnessColorsClassifier>("))
 
+    def test_the_faults_of_the_first_build_go_on_top_of_a_tree_that_has_it(self):
+        """A built tree holds the first patches. The later ones find their lines outside that text."""
+        later = list(page_tones_overlay.lightening_faults())
+        first = list(page_tones_overlay.patches())[:-len(later)]
+        self.assertEqual(first + later, list(page_tones_overlay.patches()))
+        for relative, old, new in later:
+            for other, _, inserted in first:
+                if other == relative:
+                    self.assertNotIn(old, inserted, relative)
+                    self.assertNotIn(new, inserted, relative)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prepare(root, page_tones_overlay)
+            for relative, old, new in first:
+                overlay.replace_once(root / relative, old, new)
+            built = texts(root, page_tones_overlay)
+            page_tones_overlay.apply(root)
+            for relative, _, new in page_tones_overlay.patches():
+                self.assertEqual((root / relative).read_text().count(new), 1, relative)
+            # Nothing the first build inserted is taken out or broken up.
+            for relative, _, new in first:
+                self.assertEqual(built[relative].count(new), 1, relative)
+
+    def test_lightening_picks_its_own_images_and_keeps_its_answers_apart(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prepare(root, page_tones_overlay)
+            page_tones_overlay.apply(root)
+            tree = (root / page_tones_overlay.IMAGE_CLASSIFIER).read_text()
+            # Darkening skips a light image on a transparent background; lightening skips the rest.
+            self.assertIn("features.high_luminance_ratio > kFeatureHighLuminanceThreshold;\n"
+                          "  if (arx_light_on_transparent != arx_lighten_) {", tree)
+            self.assertNotIn("kFeatureHighLuminanceThreshold) {", tree)
+            self.assertIn("explicit DarkModeImageClassifier(bool arx_lighten = false);",
+                          (root / page_tones_overlay.IMAGE_CLASSIFIER_H).read_text())
+            cache = (root / page_tones_overlay.IMAGE_CACHE_H).read_text()
+            self.assertIn("DarkModeImageCache* ArxLightened() {", cache)
+            self.assertLess(cache.index("cache_.clear();"), cache.index("arx_lightened_.reset();"))
+            filter_text = (root / page_tones_overlay.FILTER).read_text()
+            self.assertIn("std::make_unique<DarkModeImageClassifier>(settings.lighten);", filter_text)
+            self.assertLess(filter_text.index("image->GetDarkModeImageCache();"),
+                            filter_text.index("cache = cache->ArxLightened();"))
+
+    def test_a_lightened_border_and_text_go_by_the_surface_and_shadows_stay(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prepare(root, page_tones_overlay)
+            page_tones_overlay.apply(root)
+            text = (root / page_tones_overlay.FILTER).read_text()
+            rule = text[text.index("std::optional<SkColor4f> DarkModeFilter::ArxLightenOnSurface("):
+                        text.index("bool DarkModeFilter::ShouldApplyToColor(")]
+            # Only the lightening filter, and only borders and text.
+            self.assertLess(rule.index("if (!immutable_.arx_lighten"), rule.index("switch (role) {"))
+            self.assertIn("known ? !stays : ShouldApplyToColor(color, ElementRole::kBackground);", rule)
+            self.assertIn("return stays ? std::make_optional(color) : std::nullopt;", rule)
+            self.assertEqual(rule.count("case ElementRole::"), 2)
+            # Both ways a color reaches the filter with its surface ask the rule first.
+            self.assertLess(text.index("ArxLightenOnSurface(color, role, contrast_background)) {"),
+                            text.index("  return AdjustDarkenColor(\n      InvertColorIfNeeded(color, role), role,"))
+            self.assertLess(text.index("SkColor4f flags_color = flags.getColor4f();"),
+                            text.index("ArxLightenOnSurface(flags_color, role, contrast_background)) {"))
+            # Without a surface a border is no longer a foreground.
+            self.assertIn("if (immutable_.arx_lighten && role == ElementRole::kBorder) {\n"
+                          "    role = ElementRole::kBackground;", text)
+            painter = (root / page_tones_overlay.BOX_PAINTER).read_text()
+            self.assertLess(painter.index("if (ArxLightensPaint()) {\n    return resolved_shadow_color;"),
+                            painter.index("return style.ForceDark()"))
+            self.assertIn(page_tones_overlay.BUILDER_INCLUDE, painter)
+
     def test_the_darkened_ground_is_where_white_lands(self):
         """The lightness offset, the gray the filter snaps to and the fallback ground agree."""
         offset = float(page_tones_overlay.DARKEN_LIGHTNESS_OFFSET.rstrip("f"))

@@ -32,9 +32,26 @@ mojom, and a page's frames in other processes get it with the rest.
   `LocalFrameView::DocumentBackgroundColor` picks the filter from the root's
   style, so the page's reported ground is right outside paint too.
 
-Images go through the same classifier as in forced darkening, which picks
-icon-like images by their colors, not by their direction: a white icon on a
-lightened page is inverted to dark.
+What lightening does differently from a plain mirror, each seen on a build:
+
+- Images. Upstream's classifier leaves a light image on a transparent
+  background alone, since inverting it would lose it on a dark ground, and
+  inverts a dark one. Lightening reads that the other way round, and inverts
+  nothing else: only such a light image would be lost on a light ground. An
+  image keeps what each direction decided for it apart
+  (`DarkModeImageCache::ArxLightened`), since a page of each can draw it.
+- Borders. Upstream treats a border as a foreground and then tones it down
+  against a dark ground. A lightened border goes by the surface under it, the
+  element's own background: where that turns light the border's lightness is
+  mirrored, so a faint edge stays faint and a white outline turns dark with
+  its text; where it stays, the border stays. An element with no background of
+  its own says nothing about the surface, and then only a dark border is
+  mirrored.
+- Text on a surface that stays as it is, a colored button, stays too. Its
+  element has to carry the background itself; a label inside a child of the
+  button is still inverted.
+- Box shadows stay. They are dark on a dark page too, and the rule for
+  backgrounds would turn them white.
 
 A gentler darkening, measured against Safari 27.3's Adaptive Dark Mode on
 `Scripts/site_appearance` (`.agents/research/site-appearance.md`):
@@ -63,6 +80,9 @@ COLOR_FILTER_H = GRAPHICS + "dark_mode_color_filter.h"
 COLOR_FILTER = GRAPHICS + "dark_mode_color_filter.cc"
 FILTER_H = GRAPHICS + "dark_mode_filter.h"
 FILTER = GRAPHICS + "dark_mode_filter.cc"
+IMAGE_CLASSIFIER_H = GRAPHICS + "dark_mode_image_classifier.h"
+IMAGE_CLASSIFIER = GRAPHICS + "dark_mode_image_classifier.cc"
+IMAGE_CACHE_H = GRAPHICS + "dark_mode_image_cache.h"
 GRAPHICS_CONTEXT = GRAPHICS + "graphics_context.cc"
 GRADIENT = GRAPHICS + "gradient.cc"
 FRAME_VIEW = "third_party/blink/renderer/core/frame/local_frame_view.cc"
@@ -72,6 +92,7 @@ STYLE_ENGINE_H = "third_party/blink/renderer/core/css/style_engine.h"
 STYLE_ENGINE = "third_party/blink/renderer/core/css/style_engine.cc"
 STYLE_RESOLVER = "third_party/blink/renderer/core/css/resolver/style_resolver.cc"
 LONGHANDS = "third_party/blink/renderer/core/css/properties/longhands/longhands_custom.cc"
+BOX_PAINTER = "third_party/blink/renderer/core/paint/box_painter_base.cc"
 
 # Darkening: a foreground is inverted under this brightness (upstream: 150).
 DARKEN_FOREGROUND_UNDER = 128
@@ -364,6 +385,183 @@ DarkModeFilter& ArxLightModeFilter() {
     yield STYLE_ENGINE, "      force_dark_mode_enabled_ != old_force_dark_mode_enabled) {\n", \
         "      force_dark_mode_enabled_ != old_force_dark_mode_enabled ||\n" \
         "      arx_force_light_enabled_ != old_arx_force_light_enabled) {\n"
+
+    yield from lightening_faults()
+
+
+def lightening_faults():
+    """What the first build of forced lightening got wrong (the module's list).
+
+    Added after that build, so each anchor is an upstream line outside the
+    text the patches above insert: a tree that has them takes these on top.
+    """
+    # Images: picked for the filter's direction.
+    yield IMAGE_CLASSIFIER_H, "  DarkModeImageClassifier();\n  ~DarkModeImageClassifier();\n", \
+        """  // Arx (DEV-1562, page_tones_overlay.py): `arx_lighten` picks images for
+  // forced lightening.
+  explicit DarkModeImageClassifier(bool arx_lighten = false);
+  ~DarkModeImageClassifier();
+"""
+    yield IMAGE_CLASSIFIER_H, "  FRIEND_TEST_ALL_PREFIXES(DarkModeImageClassifierTest, BlockSamples);\n", \
+        "  const bool arx_lighten_;\n\n  FRIEND_TEST_ALL_PREFIXES(DarkModeImageClassifierTest, BlockSamples);\n"
+    yield IMAGE_CLASSIFIER, "DarkModeImageClassifier::DarkModeImageClassifier() = default;\n", \
+        "DarkModeImageClassifier::DarkModeImageClassifier(bool arx_lighten)\n    : arx_lighten_(arx_lighten) {}\n"
+    yield IMAGE_CLASSIFIER, """  if (features.transparency_ratio > kFeatureTransparencyRatioThreshold &&
+      features.high_luminance_ratio > kFeatureHighLuminanceThreshold) {
+""", """  // Arx (DEV-1562): lightening reads this the other way round. Only such an
+  // image would be lost on a light ground, so it alone goes on down the tree,
+  // which still keeps the colorful and the photographic as they are.
+  const bool arx_light_on_transparent =
+      features.transparency_ratio > kFeatureTransparencyRatioThreshold &&
+      features.high_luminance_ratio > kFeatureHighLuminanceThreshold;
+  if (arx_light_on_transparent != arx_lighten_) {
+"""
+    yield IMAGE_CACHE_H, '#include "third_party/blink/renderer/platform/geometry/geometry_hash_traits.h"\n', \
+        '#include <memory>\n\n#include "third_party/blink/renderer/platform/geometry/geometry_hash_traits.h"\n'
+    yield IMAGE_CACHE_H, """  void Clear() { cache_.clear(); }
+
+ private:
+  HashMap<SkIRect, sk_sp<cc::ColorFilter>> cache_;
+""", """  void Clear() {
+    cache_.clear();
+    arx_lightened_.reset();
+  }
+
+  // Arx (DEV-1562, page_tones_overlay.py): what forced lightening decided for
+  // the image, apart from what forced darkening did. A page of each can draw
+  // one image.
+  DarkModeImageCache* ArxLightened() {
+    if (!arx_lightened_) {
+      arx_lightened_ = std::make_unique<DarkModeImageCache>();
+    }
+    return arx_lightened_.get();
+  }
+
+ private:
+  HashMap<SkIRect, sk_sp<cc::ColorFilter>> cache_;
+  std::unique_ptr<DarkModeImageCache> arx_lightened_;
+"""
+    yield FILTER, "  DarkModeImageCache* cache = image->GetDarkModeImageCache();\n", \
+        """  DarkModeImageCache* cache = image->GetDarkModeImageCache();
+  // Arx (DEV-1562): each direction keeps its own answer for the image.
+  if (filter->ArxLightens()) {
+    cache = cache->ArxLightened();
+  }
+"""
+    yield FILTER, "  image_classifier = std::make_unique<DarkModeImageClassifier>();\n", \
+        """  // Arx (DEV-1562): images are picked for the filter's direction.
+  arx_lighten = settings.lighten;
+  image_classifier =
+      std::make_unique<DarkModeImageClassifier>(settings.lighten);
+"""
+    yield FILTER_H, "  size_t GetInvertedColorCacheSizeForTesting();\n", \
+        """  size_t GetInvertedColorCacheSizeForTesting();
+
+  // Arx (DEV-1562, page_tones_overlay.py): this is the filter of forced
+  // lightening.
+  bool ArxLightens() const { return immutable_.arx_lighten; }
+"""
+    yield FILTER_H, "    sk_sp<cc::ColorFilter> image_filter;\n  };\n", \
+        "    sk_sp<cc::ColorFilter> image_filter;\n    // Arx (DEV-1562).\n    bool arx_lighten = false;\n  };\n"
+
+    # Borders, and text on a surface that stays: by the element's own background.
+    yield FILTER_H, "  bool ShouldApplyToColor(const SkColor4f& color, ElementRole role);\n", \
+        """  bool ShouldApplyToColor(const SkColor4f& color, ElementRole role);
+
+  // Arx (DEV-1562, page_tones_overlay.py): what forced lightening does with a
+  // color that is drawn on `surface`, the background of the element's own.
+  // Nothing when this filter darkens, or when the role's own rule applies.
+  std::optional<SkColor4f> ArxLightenOnSurface(const SkColor4f& color,
+                                               ElementRole role,
+                                               const SkColor4f& surface);
+"""
+    yield FILTER, """bool DarkModeFilter::ShouldApplyToColor(const SkColor4f& color,
+                                        ElementRole role) {
+""", """// Arx (DEV-1562). Upstream's rule for a border, a foreground toned down
+// against a dark ground, is for darkening. Here the surface decides. Where it
+// turns light the border's lightness is mirrored: a faint edge stays faint,
+// and a white outline turns dark with its text. Where it stays, the border is
+// the page's own and stays, and so does text on it: the label of a colored
+// button. An element without a background says nothing about the surface, so
+// its border is mirrored only when it is dark, and its text goes by the rule
+// for foregrounds.
+std::optional<SkColor4f> DarkModeFilter::ArxLightenOnSurface(
+    const SkColor4f& color,
+    ElementRole role,
+    const SkColor4f& surface) {
+  if (!immutable_.arx_lighten || !immutable_.color_filter) {
+    return std::nullopt;
+  }
+  const bool known = surface.fA >= 0.5f;
+  const bool stays =
+      known && !ShouldApplyToColor(surface, ElementRole::kBackground);
+  switch (role) {
+    case ElementRole::kBorder: {
+      const bool mirrored =
+          known ? !stays : ShouldApplyToColor(color, ElementRole::kBackground);
+      return mirrored ? inverted_color_cache_->GetInvertedColor(
+                            immutable_.color_filter.get(), color)
+                      : color;
+    }
+    case ElementRole::kForeground:
+      return stays ? std::make_optional(color) : std::nullopt;
+    default:
+      return std::nullopt;
+  }
+}
+
+bool DarkModeFilter::ShouldApplyToColor(const SkColor4f& color,
+                                        ElementRole role) {
+"""
+    yield FILTER, """  switch (role) {
+    case ElementRole::kBorder:
+    case ElementRole::kSVG:
+""", """  // Arx (DEV-1562): asked without a surface, a lightened border is mirrored
+  // only when it is dark (ArxLightenOnSurface).
+  if (immutable_.arx_lighten && role == ElementRole::kBorder) {
+    role = ElementRole::kBackground;
+  }
+  switch (role) {
+    case ElementRole::kBorder:
+    case ElementRole::kSVG:
+"""
+    yield FILTER, """  return AdjustDarkenColor(
+      InvertColorIfNeeded(color, role), role,
+""", """  // Arx (DEV-1562): a lightened border, and text on a surface that stays.
+  if (std::optional<SkColor4f> arx_color =
+          ArxLightenOnSurface(color, role, contrast_background)) {
+    return *arx_color;
+  }
+  return AdjustDarkenColor(
+      InvertColorIfNeeded(color, role), role,
+"""
+    yield FILTER, """  cc::PaintFlags dark_mode_flags = flags;
+  SkColor4f flags_color = flags.getColor4f();
+""", """  cc::PaintFlags dark_mode_flags = flags;
+  SkColor4f flags_color = flags.getColor4f();
+  // Arx (DEV-1562): a lightened border, and text on a surface that stays.
+  if (std::optional<SkColor4f> arx_color =
+          ArxLightenOnSurface(flags_color, role, contrast_background)) {
+    dark_mode_flags.setColor(*arx_color);
+    return std::make_optional<cc::PaintFlags>(std::move(dark_mode_flags));
+  }
+"""
+
+    # Box shadows stay.
+    yield BOX_PAINTER, '#include "third_party/blink/renderer/platform/graphics/blend_mode.h"\n', \
+        '#include "third_party/blink/renderer/platform/graphics/blend_mode.h"\n' + BUILDER_INCLUDE
+    yield BOX_PAINTER, """  return style.ForceDark()
+             ? Color::FromSkColor4f(
+                   context.GetDarkModeFilter()->InvertColorIfNeeded(
+""", """  // Arx (DEV-1562): a lightened page keeps its shadows. They are dark on a
+  // dark page too, and the rule for backgrounds would turn them white.
+  if (ArxLightensPaint()) {
+    return resolved_shadow_color;
+  }
+  return style.ForceDark()
+             ? Color::FromSkColor4f(
+                   context.GetDarkModeFilter()->InvertColorIfNeeded(
+"""
 
 
 def apply(source):
