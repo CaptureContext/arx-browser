@@ -75,7 +75,7 @@ let package = Package(
 		),
 		.package(
 			url: "https://github.com/pointfreeco/swift-url-routing.git",
-			.upToNextMinor(from: "0.7.0")
+			.upToNextMinor(from: "0.8.0")
 		),
 		.package(
 			url: "https://github.com/pointfreeco/sqlite-data.git",
@@ -355,7 +355,7 @@ extension Package.Dependency {
 	}
 
 	static var sparkle: Package.Dependency {
-		.package(url: "https://github.com/sparkle-project/Sparkle.git", .upToNextMajor(from: "2.10.1"))
+		.package(url: "https://github.com/sparkle-project/Sparkle.git", .upToNextMajor(from: "2.11.0"))
 	}
 
 	static var swiftLog: Package.Dependency {

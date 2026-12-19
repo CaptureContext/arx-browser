@@ -23,10 +23,10 @@ MIT-licensed packages are under the MIT License ([Distribution/Licenses/MIT.txt]
 | [combine-schedulers](https://github.com/pointfreeco/combine-schedulers) | 1.2.2 | MIT | 2020 Point-Free, Inc. |
 | [composable-architecture-extensions](https://github.com/capturecontext/composable-architecture-extensions) | fork | MIT | 2026 CaptureContext |
 | [eventsource](https://github.com/mattt/eventsource) | 1.6.0 | MIT | 2025 Mattt (https://mat.tt) |
-| [grdb.swift](https://github.com/groue/GRDB.swift) | 7.12.0 | MIT | 2015-2025 Gwendal Roué |
+| [grdb.swift](https://github.com/groue/GRDB.swift) | 7.12.1 | MIT | 2015-2025 Gwendal Roué |
 | [package-resources-cli](https://github.com/capturecontext/package-resources-cli) | fork | MIT | 2026 CaptureContext |
 | [promptberry](https://github.com/onmyway133/promptberry) | 1.0.0 | MIT | 2026 Khoa Pham |
-| [sparkle](https://github.com/sparkle-project/Sparkle) | 2.10.1 | MIT, with BSD, zlib and MIT parts | 2006-2013 Andy Matuschak and the Sparkle authors |
+| [sparkle](https://github.com/sparkle-project/Sparkle) | 2.11.0 | MIT, with BSD, zlib and MIT parts | 2006-2013 Andy Matuschak and the Sparkle authors |
 | [sqlite-data](https://github.com/pointfreeco/sqlite-data) | 1.12.1 | MIT | 2025 Point-Free, Inc. |
 | [swift-argument-parser](https://github.com/apple/swift-argument-parser) | 1.8.2 | Apache-2.0 | Apple Inc. and the Swift project authors |
 | [swift-associated-objects](https://github.com/capturecontext/swift-associated-objects) | 0.3.0 | MIT | 2026 CaptureContext |
@@ -36,27 +36,27 @@ MIT-licensed packages are under the MIT License ([Distribution/Licenses/MIT.txt]
 | [swift-casification](https://github.com/capturecontext/swift-casification) | 0.7.0 | MIT | 2025 CaptureContext |
 | [swift-clocks](https://github.com/pointfreeco/swift-clocks) | 1.1.1 | MIT | 2022 Point-Free |
 | [swift-cocoa-extensions](https://github.com/capturecontext/swift-cocoa-extensions) | fork | MIT | 2026 CaptureContext |
-| [swift-collections](https://github.com/apple/swift-collections) | 1.7.5 | Apache-2.0 | Apple Inc. and the Swift project authors |
+| [swift-collections](https://github.com/apple/swift-collections) | 1.7.8 | Apache-2.0 | Apple Inc. and the Swift project authors |
 | [swift-composable-architecture](https://github.com/maximkrouk/swift-composable-architecture) | fork | MIT | 2020 Point-Free, Inc. |
 | [swift-concurrency-extras](https://github.com/pointfreeco/swift-concurrency-extras) | 1.4.3 | MIT | 2023 Point-Free |
 | [swift-custom-dump](https://github.com/pointfreeco/swift-custom-dump) | 1.7.3 | MIT | 2021 Point-Free, Inc. |
 | [swift-declarative-configuration](https://github.com/capturecontext/swift-declarative-configuration) | 0.7.1 | MIT | 2026 CaptureContext |
-| [swift-dependencies](https://github.com/pointfreeco/swift-dependencies) | 1.17.1 | MIT | 2022 Point-Free, Inc. |
+| [swift-dependencies](https://github.com/pointfreeco/swift-dependencies) | 1.17.2 | MIT | 2022 Point-Free, Inc. |
 | [swift-equated](https://github.com/capturecontext/swift-equated) | 0.0.6 | MIT | 2026 CaptureContext |
 | [swift-foundation-extensions](https://github.com/capturecontext/swift-foundation-extensions) | 0.10.1 | MIT | 2026 CaptureContext |
-| [swift-function-composition](https://github.com/capturecontext/swift-function-composition) | 0.0.3 | MIT | 2026 CaptureContext |
+| [swift-function-composition](https://github.com/capturecontext/swift-function-composition) | 0.1.0 | MIT | 2026 CaptureContext |
 | [swift-identified-collections](https://github.com/pointfreeco/swift-identified-collections) | 1.1.1 | MIT | 2021 Point-Free, Inc. |
 | [swift-issue-reporting](https://github.com/pointfreeco/swift-issue-reporting) | 2.1.2 | MIT | 2021 Point-Free, Inc. |
 | [swift-keypath-mapping](https://github.com/capturecontext/swift-keypath-mapping) | 0.0.3 | MIT | 2026 CaptureContext |
 | [swift-keychain-tools](https://github.com/capturecontext/swift-keychain-tools) (`ApplePasswordsHelper` only, in Apple Passwords experiment builds) | fork | MIT | 2026 Bryan Matteson (original Rust implementation: keychain-tools) |
 | [swift-keypaths-extensions](https://github.com/capturecontext/swift-keypaths-extensions) | 0.2.2 | MIT | 2026 CaptureContext |
-| [swift-log](https://github.com/apple/swift-log) | 1.17.0 | Apache-2.0 | Apple Inc. and the Swift Logging API project authors |
+| [swift-log](https://github.com/apple/swift-log) | 1.18.0 | Apache-2.0 | Apple Inc. and the Swift Logging API project authors |
 | [swift-macro-toolkit](https://github.com/maximkrouk/swift-macro-toolkit) | fork | Apache-2.0 | The swift-macro-toolkit authors |
 | [swift-marker-protocols](https://github.com/capturecontext/swift-marker-protocols) | 1.5.3 | MIT | 2026 CaptureContext |
 | [swift-navigation](https://github.com/maximkrouk/swift-navigation) | fork | MIT | 2021 Point-Free, Inc. |
-| [swift-nio](https://github.com/apple/swift-nio) | 2.105.0 | Apache-2.0 | Apple Inc. and the SwiftNIO project authors |
+| [swift-nio](https://github.com/apple/swift-nio) | 2.106.1 | Apache-2.0 | Apple Inc. and the SwiftNIO project authors |
 | [swift-package-resources](https://github.com/capturecontext/swift-package-resources) | 5.0.1 | MIT | 2026 CaptureContext |
-| [swift-parsing](https://github.com/pointfreeco/swift-parsing) | 0.15.2 | MIT | 2020 Point-Free, Inc. |
+| [swift-parsing](https://github.com/pointfreeco/swift-parsing) | 0.16.0 | MIT | 2020 Point-Free, Inc. |
 | [swift-perception](https://github.com/pointfreeco/swift-perception) | 2.0.12 | MIT | 2023 Point-Free |
 | [swift-resettable](https://github.com/capturecontext/swift-resettable) | 0.3.3 | MIT | 2026 CaptureContext |
 | [swift-result-builders](https://github.com/capturecontext/swift-result-builders) | 0.0.3 | MIT | 2026 CaptureContext |
@@ -66,15 +66,15 @@ MIT-licensed packages are under the MIT License ([Distribution/Licenses/MIT.txt]
 | [swift-snapshot-testing](https://github.com/pointfreeco/swift-snapshot-testing) | 1.19.7 | MIT | 2019 Point-Free, Inc. |
 | [swift-snippets](https://github.com/capturecontext/swift-snippets) | 0.1.1 | MIT | 2026 CaptureContext |
 | [swift-structured-queries](https://github.com/pointfreeco/swift-structured-queries) | 0.39.2 | MIT | 2025 Point-Free, Inc. |
-| [swift-subprocess](https://github.com/swiftlang/swift-subprocess) | 1.0.2 | Apache-2.0 | Apple Inc. and the Swift project authors |
+| [swift-subprocess](https://github.com/swiftlang/swift-subprocess) | 1.0.3 | Apache-2.0 | Apple Inc. and the Swift project authors |
 | [swift-syntax](https://github.com/swiftlang/swift-syntax) | fork | Apache-2.0 | Apple Inc. and the Swift project authors |
-| [swift-system](https://github.com/apple/swift-system) | 1.8.1 | Apache-2.0 | Apple Inc. and the Swift System project authors |
+| [swift-system](https://github.com/apple/swift-system) | 1.9.1 | Apache-2.0 | Apple Inc. and the Swift System project authors |
 | [swift-tagged](https://github.com/pointfreeco/swift-tagged) | 0.10.0 | MIT | 2019 Point-Free, Inc. |
-| [swift-url-routing](https://github.com/pointfreeco/swift-url-routing) | 0.7.0 | MIT | 2022 Point-Free |
+| [swift-url-routing](https://github.com/pointfreeco/swift-url-routing) | 0.8.0 | MIT | 2022 Point-Free |
 | [swift-xcstrings-catalog](https://github.com/capturecontext/swift-xcstrings-catalog) | 1.0.2 | MIT | 2026 Liam Nichols, CaptureContext |
 | [swiftlang-keywords](https://github.com/capturecontext/swiftlang-keywords) | 0.0.4 | MIT | 2026 CaptureContext |
 | [swiftlang-snippets](https://github.com/capturecontext/swiftlang-snippets) | 0.1.1 | MIT | 2026 CaptureContext |
-| [yams](https://github.com/jpsim/yams) | 6.2.2 | MIT | 2016 JP Simard |
+| [yams](https://github.com/jpsim/yams) | 6.4.1 | MIT | 2016 JP Simard |
 
 ## Helium's !bang list
 
