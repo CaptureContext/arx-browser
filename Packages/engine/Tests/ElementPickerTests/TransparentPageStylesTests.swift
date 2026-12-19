@@ -346,7 +346,7 @@ internal struct TransparentPageStylesTests {
 	</body></html>
 	"""
 
-	/// Round 3: a page look of Dark or Light keeps the site opaque: nothing fades, and the root,
+	/// Round 3: a Transparency of Off keeps the site opaque: nothing fades, and the root,
 	/// which paints nothing, takes the body's color, since the view draws no background.
 	@MainActor
 	@Test
@@ -380,8 +380,8 @@ internal struct TransparentPageStylesTests {
 		#expect(looks == ["rgb(250, 240, 230) none", "rgb(10, 20, 30) none", "rgb(200, 200, 200) none"])
 	}
 
-	/// Round 7: with Website appearance other than Transparent the page is opaque everywhere, but a
-	/// site whose page look is Transparent fades as before.
+	/// Round 7: with Transparent websites off the page is opaque everywhere, but a site whose
+	/// Transparency is On fades as before.
 	@MainActor
 	@Test
 	internal func aTransparentSiteFadesOnAPageOpaqueElsewhere() async throws {

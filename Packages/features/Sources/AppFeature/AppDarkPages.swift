@@ -3,12 +3,13 @@ import Foundation
 import MainFeature
 import _ComposableArchitecture
 
-/// Dark pages and page looks (DEV-1020, DEV-1562): Settings' Website appearance, the Dark Page
-/// command and the site menu's switch and Page look.
+/// Dark pages and page looks (DEV-1020, DEV-1562): Settings' Website appearance and Transparent
+/// websites, the Dark Page command and the site menu's switch, Page look and Transparency.
 ///
 /// Settings knows what's available (`ARX_DARK_PAGES` and an engine that has them, an engine that
 /// lightens too, `ARX_TRANSPARENT_PAGES`); every window offers the command and the switch while
-/// Website appearance darkens sites, and the Page look row while there are looks to choose. The
+/// Website appearance darkens sites, the Page look row while there are looks to choose, and the
+/// Transparency row while transparent pages are on. The
 /// app shell (`BrowserWindow.applyDarkPages`) sends the engine what to tone, since only it knows
 /// whether Arx's windows are dark.
 extension AppFeature.State {
@@ -38,6 +39,11 @@ extension AppFeature.State {
 		if main.defaultPageLook != look { main.defaultPageLook = look }
 		for id in windows.ids where windows[id: id]?.defaultPageLook != look {
 			windows[id: id]?.defaultPageLook = look
+		}
+		let transparent = settings.appearance.general.transparentPagesByDefault
+		if main.transparentPagesByDefault != transparent { main.transparentPagesByDefault = transparent }
+		for id in windows.ids where windows[id: id]?.transparentPagesByDefault != transparent {
+			windows[id: id]?.transparentPagesByDefault = transparent
 		}
 	}
 

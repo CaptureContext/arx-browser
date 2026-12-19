@@ -236,10 +236,11 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 	/// while transparent pages are on.
 	public var transparentPageBlur: Bool
 
-	/// Sites were transparent unless their page look said otherwise (DEV-1505 round 7; Max, 15
-	/// Dec 2026: "a setting in Appearance that changes default appearance for websites"), on by
-	/// default. Since DEV-1562 the look itself says so: this is read only for a choice made
-	/// before, and kept in step with ``pageLook``. Stays on this Mac.
+	/// Settings › Appearance & Sound › Transparent websites: sites are transparent unless their
+	/// site menu's Transparency says otherwise (DEV-1505 round 7; Max, 15 Dec 2026: "a setting
+	/// in Appearance that changes default appearance for websites"), on by default. Since
+	/// DEV-1562 it is a setting of its own beside ``pageLook`` (Max, 19 Dec). Only offered while
+	/// transparent pages are on, and kept while they're off. Stays on this Mac.
 	public var transparentPagesByDefault: Bool
 
 	/// When each unpinned tab of a profile that archives automatically was last on screen.

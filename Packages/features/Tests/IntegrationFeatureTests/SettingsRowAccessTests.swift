@@ -100,22 +100,33 @@ internal struct SettingsRowAccessTests {
 		#expect(!SettingsCategory.agentPreferenceKeys(onlyDarkPages).contains(.showsLinkStatus))
 	}
 
-	/// DEV-1505 round 7, DEV-1562: Website appearance shows with dark pages, with transparent
-	/// pages or with both, and the blur, the person's, only with transparent pages.
+	/// DEV-1562: Website appearance shows with dark pages; Transparent websites, an agent's
+	/// switch, and the blur, the person's, with transparent pages. Neither flag shows the other's.
 	@Test
-	internal func websiteAppearanceShowsWithDarkPagesOrTransparentPages() async throws {
-		for flags: SettingsFeatureFlags in [.init(darkPages: true, transparentPages: true), .init(transparentPages: true)] {
-			let rows = SettingsCategory.automationRows(flags)
-			let appearance = try #require(rows.first { $0.id == "row/appearance/websiteAppearance" })
-			expectNoDifference(appearance.access, .agent)
-			expectNoDifference(appearance.keys, [.pageLook, .darkPages])
-			#expect(SettingsCategory.agentPreferenceKeys(flags).contains(.pageLook))
-			#expect(rows.contains { $0.id == "row/appearance/transparentPageBlur" })
-		}
+	internal func websiteAppearanceAndTransparentWebsitesShowWithTheirOwnFlags() async throws {
+		let both = SettingsCategory.automationRows(.init(darkPages: true, transparentPages: true))
+		let appearance = try #require(both.first { $0.id == "row/appearance/websiteAppearance" })
+		expectNoDifference(appearance.access, .agent)
+		expectNoDifference(appearance.keys, [.pageLook, .darkPages])
+		let transparent = try #require(both.first { $0.id == "row/appearance/transparentWebsites" })
+		expectNoDifference(transparent.access, .agent)
+		expectNoDifference(transparent.keys, [.transparentWebsites])
+		#expect(both.contains { $0.id == "row/appearance/transparentPageBlur" })
 
-		let opaque = SettingsCategory.automationRows(.init(darkPages: true))
+		let onlyTransparent: SettingsFeatureFlags = .init(transparentPages: true)
+		let glass = SettingsCategory.automationRows(onlyTransparent)
+		#expect(!glass.contains { $0.id == "row/appearance/websiteAppearance" })
+		#expect(glass.contains { $0.id == "row/appearance/transparentWebsites" })
+		#expect(glass.contains { $0.id == "row/appearance/transparentPageBlur" })
+		#expect(SettingsCategory.agentPreferenceKeys(onlyTransparent).contains(.transparentWebsites))
+		#expect(!SettingsCategory.agentPreferenceKeys(onlyTransparent).contains(.pageLook))
+
+		let onlyDark: SettingsFeatureFlags = .init(darkPages: true)
+		let opaque = SettingsCategory.automationRows(onlyDark)
 		#expect(opaque.contains { $0.id == "row/appearance/websiteAppearance" })
+		#expect(!opaque.contains { $0.id == "row/appearance/transparentWebsites" })
 		#expect(!opaque.contains { $0.id == "row/appearance/transparentPageBlur" })
+		#expect(!SettingsCategory.agentPreferenceKeys(onlyDark).contains(.transparentWebsites))
 		#expect(!SettingsCategory.automationRows(.all).contains { $0.id == "row/appearance/darkPages" })
 	}
 

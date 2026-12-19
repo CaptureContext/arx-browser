@@ -276,10 +276,11 @@ extension AppFeature.State {
 				case (.darkPages, _), (.pageLook, _):
 					// A look this Arx can't show is refused, as a value outside the choice is.
 					let appearance = settings.appearance
-					let look = preferences.pageLookPreference.chosen(transparentPagesAvailable: appearance.transparentPagesAvailable)
+					let look = preferences.pageLookPreference.chosen
 					guard look.isOffered(appearance.pageLooks) else { throw .invalidValue }
 
 					actions.append(.appearance(.ui(.pageLook(look))))
+				case let (.transparentWebsites, .bool(value)): actions.append(.appearance(.ui(.transparentWebsites(value))))
 				case let (.soundsEnabled, .bool(value)): actions.append(.appearance(.ui(.soundsEnabled(value))))
 				case let (.restoresWindowsAtStartup, .bool(value)): actions.append(.advanced(.ui(.restoresWindowsAtStartup(value))))
 				case let (.opensEmptyPageAtLaunch, .bool(value)): actions.append(.generalPane(.ui(.opensEmptyPageAtLaunch(value))))

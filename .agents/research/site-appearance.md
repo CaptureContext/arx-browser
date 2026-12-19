@@ -1,6 +1,6 @@
 # Site appearance: Arx's dark pages against Safari's
 
-19 December 2026, DEV-1562. How Arx's darkening differs from Safari's on a fixed set of pages, what Safari does, and what the page looks (Original, Dark, Light, System and the Transparent ones) do about it.
+19 December 2026, DEV-1562. How Arx's darkening differs from Safari's on a fixed set of pages, what Safari does, and what the page looks (Original, Dark, Light and System) do about it. Transparency is a setting of its own beside the look and isn't part of this comparison.
 
 ## Question
 
@@ -49,7 +49,7 @@ So Safari decides per surface, from what is behind it, and has a page-level test
 - `webkit-light`, `webkit-dark`: WKWebView, plain.
 - `safari`: WKWebView with Adaptive Dark Mode on (`_setAXCustomColorModeEnabled:`), the engine Safari uses.
 - `webkit-script`: WKWebView with a darkening script passed by `--script`.
-- `blink-light`, `blink-dark`, `blink-forced`: Chromium's headless shell, the last with `forceDarkModeEnabled`.
+- `blink-light`, `blink-dark`, `blink-forced`: Chromium's headless shell, the last with `forceDarkModeEnabled`. One browser per mode, started with the flags that keep it from asking or notifying anything, driven over its DevTools pipe and quit after its fixtures. The script refuses anything but the headless shell: the full Chrome for Testing is an app, and can show a keychain prompt and notifications.
 
 Run on 19 December 2026 on macOS 27.3. Colors below are sampled pixels.
 

@@ -127,7 +127,7 @@ internal struct WorkspaceDatabaseTests {
 		let directory: TemporaryDirectory = try .init()
 		let database: WorkspaceDatabase = try directory.open()
 		var preferences = Fixture.preferences
-		preferences.pageLookPreference.choose(.transparentDark)
+		preferences.pageLookPreference.choose(.light)
 		try database.save(Fixture.organization, preferences: preferences)
 
 		let (row, local) = try await database.database.read { db in
@@ -136,8 +136,8 @@ internal struct WorkspaceDatabaseTests {
 				try LocalPreferenceRecord.all.fetchAll(db).map(\.id)
 			)
 		}
-		#expect(row?.value.contains("transparentDark") == true)
-		#expect(row?.value.contains("\"always\"") == true)
+		#expect(row?.value.contains("\"pageLook\":\"light\"") == true)
+		#expect(row?.value.contains("\"darkPages\":\"off\"") == true)
 		#expect(local.contains("pageLookOnThisMac"))
 		#expect(!local.contains("pageLook"))
 		expectNoDifference(try directory.open().load()?.preferences, preferences)
@@ -151,18 +151,17 @@ internal struct WorkspaceDatabaseTests {
 		}
 		var loaded = try #require(try directory.open().load()?.preferences)
 		#expect(loaded.pageLook == nil)
-		expectNoDifference(loaded.pageLookPreference.chosen(transparentPagesAvailable: false), .transparentDark)
+		expectNoDifference(loaded.pageLookPreference.chosen, .light)
 
-		// Arx 0.5.0 turned dark pages off.
+		// Arx 0.5.0 set Dark pages to Always: its mode is newer than the look this Mac kept.
 		try await database.database.write { db in
 			try db.execute(
-				sql: "UPDATE preference SET value = json_set(value, '$.darkPages', 'off') WHERE id = ?",
+				sql: "UPDATE preference SET value = json_set(value, '$.darkPages', 'always') WHERE id = ?",
 				arguments: [PreferenceDomain.appearance.rawValue]
 			)
 		}
 		loaded = try #require(try directory.open().load()?.preferences)
-		expectNoDifference(loaded.pageLookPreference.chosen(transparentPagesAvailable: true), .transparent)
-		expectNoDifference(loaded.pageLookPreference.chosen(transparentPagesAvailable: false), .original)
+		expectNoDifference(loaded.pageLookPreference.chosen, .dark)
 	}
 
 	@Test
