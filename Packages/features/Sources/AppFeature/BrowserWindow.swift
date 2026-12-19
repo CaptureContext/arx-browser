@@ -569,6 +569,10 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 		initialState.settings.appearance.darkPagesAvailable = DarkPagesFeatureFlag.isEnabled(environment: environment)
 			&& runtime.supportsDarkPages
 
+		// DEV-1562: the Light looks, on an engine that can ask for a light theme and lighten.
+		initialState.settings.appearance.lightPagesAvailable = initialState.settings.appearance.darkPagesAvailable
+			&& runtime.supportsPageTones
+
 		// DEV-1111: Links › Link Status, with the feature flag on.
 		initialState.settings.links.linkStatusAvailable = LinkStatusFeatureFlag.isOn(environment: environment)
 
@@ -1374,7 +1378,7 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 		placementObservation = observe { [weak self] in self?.updateExtensionTabPlacements() }
 		darkPagesObservation = observe { [weak self] in self?.applyDarkPages() }
 		transparentPageBlurObservation = observe { [weak self] in self?.applyTransparentPageBlur() }
-		// A page look of Dark or Transparent changes what dark pages darken (DEV-1505 round 3).
+		// A site's page look changes what the engine tones (DEV-1505 round 3, DEV-1562).
 		boostsObservation = boosts.observe { [weak self] _ in self?.applyDarkPages() }
 
 		// With the theme following the system, the system's appearance decides too.
@@ -1502,24 +1506,26 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 		NSApplication.shared.dockTile.display()
 	}
 
-	/// DEV-1020: what the engine darkens. The engine ignores a configuration it already has.
-	/// Transparent pages read the page looks and Website appearance from it too (DEV-1505 round
-	/// 7), with or without dark pages; a change restyles open pages without a reload.
+	/// DEV-1020, DEV-1562: what the engine tones. The engine ignores a configuration it already
+	/// has. Transparent pages read the page looks and Website appearance from it too (DEV-1505
+	/// round 7), with or without dark pages; a change restyles open pages without a reload.
+	///
+	/// System follows Arx's own theme, as Dark pages' With the theme did: the app's effective
+	/// appearance, which is macOS's while Settings' theme is System.
 	private func applyDarkPages() {
 		let appearance = store.settings.appearance
-		guard appearance.darkPagesAvailable || appearance.transparentPagesAvailable else { return }
+		let looks = appearance.pageLooks
+		guard looks.darkPages || looks.transparentPages else { return }
 
 		// Only what decides it is read, so the observation follows only those.
 		let isDark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
 		engine.client.setDarkPages(
 			.init(
-				mode: appearance.darkPagesAvailable ? store.settings.general.darkPages : .off,
+				look: appearance.pageLook,
 				appearanceIsDark: isDark,
 				profiles: store.workspace.profiles,
-				darkSites: engine.client.pageLookSites(.dark),
-				transparentSites: engine.client.pageLookSites(.transparent),
-				transparentByDefault: !appearance.transparentPagesAvailable
-					|| store.settings.general.transparentPagesByDefault
+				siteLooks: engine.client.pageLookSites(),
+				availability: looks
 			)
 		)
 	}

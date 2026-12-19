@@ -3,7 +3,7 @@ import BrowserCore
 import Foundation
 import _ComposableArchitecture
 
-/// Settings › Appearance & Sound (DEV-734): the theme, dark pages (DEV-1020), the app-wide window
+/// Settings › Appearance & Sound (DEV-734): the theme, Website appearance (DEV-1020, DEV-1562), the app-wide window
 /// background, the sidebar's side (DEV-913), sound feedback (DEV-1256) and the app icon.
 @Reducer
 public struct SettingsAppearance {
@@ -12,8 +12,12 @@ public struct SettingsAppearance {
 		/// DEV-1020: the `ARX_DARK_PAGES` feature flag is on and the engine can darken pages.
 		public var darkPagesAvailable: Bool
 
-		/// DEV-1505: `ARX_TRANSPARENT_PAGES` is on, so Appearance offers Website appearance in
-		/// place of Dark pages (round 7) and the blur behind faint page elements.
+		/// DEV-1562: the engine can also ask a page for its light theme and lighten one that has
+		/// none, so Website appearance offers the Light looks.
+		public var lightPagesAvailable: Bool
+
+		/// DEV-1505: `ARX_TRANSPARENT_PAGES` is on, so Website appearance offers the transparent
+		/// looks, and Appearance the blur behind faint page elements.
 		public var transparentPagesAvailable: Bool
 
 		/// The `ARX_MATCH_SITE_BACKGROUND` feature flag is on (DEV-1101). Without it Appearance shows
@@ -35,15 +39,32 @@ public struct SettingsAppearance {
 
 		public init(
 			darkPagesAvailable: Bool = false,
+			lightPagesAvailable: Bool = false,
 			transparentPagesAvailable: Bool = FeatureFlag.transparentPages.isOn(),
 			matchSiteAvailable: Bool = false
 		) {
 			self.darkPagesAvailable = darkPagesAvailable
+			self.lightPagesAvailable = lightPagesAvailable
 			self.transparentPagesAvailable = transparentPagesAvailable
 			self.matchSiteAvailable = matchSiteAvailable
 			self._chromeAppearance = Shared(.chromeAppearance)
 			self._general = Shared(.general)
 			self._windowMaterials = Shared(.windowMaterials)
+		}
+
+		/// What this Arx can do for a page look (DEV-1562).
+		public var pageLooks: PageLookAvailability {
+			.init(
+				darkPages: darkPagesAvailable,
+				lightPages: darkPagesAvailable && lightPagesAvailable,
+				transparentPages: transparentPagesAvailable
+			)
+		}
+
+		/// Website appearance as it was chosen (DEV-1562). A look this Arx can't show now stays
+		/// chosen: the row shows, and sites get, its ``SitePageLook/available(_:)``.
+		public var pageLook: SitePageLook {
+			general.pageLook.chosen(transparentPagesAvailable: transparentPagesAvailable)
 		}
 	}
 
@@ -61,14 +82,12 @@ public struct SettingsAppearance {
 			/// Light, dark, or the system's appearance for every Arx window.
 			case appTheme(AppTheme)
 
-			/// DEV-1020.
-			case darkPages(DarkPagesMode)
+			/// DEV-1562: Website appearance, the look of every site whose site menu chooses none.
+			/// A look this Arx can't show is ignored.
+			case pageLook(SitePageLook)
 
 			/// DEV-1505 round 3.
 			case transparentPageBlur(Bool)
-
-			/// DEV-1505 round 7: how sites look by default, Dark pages' mode with it.
-			case websiteAppearance(WebsiteAppearance)
 			case appIcon(AppIconStyle)
 
 			/// Settings › Appearance › Sidebar (DEV-913).
@@ -110,20 +129,10 @@ public struct SettingsAppearance {
 			return .none
 		}
 
-		Pullback(\.ui.darkPages) { state, mode in
-			guard state.darkPagesAvailable else { return .none }
+		Pullback(\.ui.pageLook) { state, look in
+			guard look.isOffered(state.pageLooks), look != state.pageLook else { return .none }
 
-			state.$general.withLock { $0.darkPages = mode }
-			return .none
-		}
-
-		Pullback(\.ui.websiteAppearance) { state, appearance in
-			guard state.transparentPagesAvailable, state.darkPagesAvailable || !appearance.darkens else { return .none }
-
-			state.$general.withLock {
-				$0.transparentPagesByDefault = appearance.isTransparent
-				if state.darkPagesAvailable { $0.darkPages = appearance.darkPages }
-			}
+			state.$general.withLock { $0.pageLook.choose(look) }
 			return .none
 		}
 

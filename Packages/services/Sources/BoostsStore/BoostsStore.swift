@@ -85,26 +85,27 @@ public final class BoostsStore {
 		boosts(for: profile)[site.lowercased()]?.look
 	}
 
-	/// The sites of the profile whose page look is `look`.
-	public func sites(
-		with look: Boost.Look,
-		in profile: Profile.ID
-	) -> [String] {
-		file(profile).boosts.filter { $0.look == look }.map(\.site).sorted()
+	/// The profile's sites that have a page look, each with its look.
+	public func looks(in profile: Profile.ID) -> [String: Boost.Look] {
+		var looks: [String: Boost.Look] = [:]
+		for boost in file(profile).boosts {
+			looks[boost.site] = boost.look
+		}
+		return looks
 	}
 
-	/// Every profile's sites whose page look is `look`, from the files on disk and in memory.
-	/// Reads each profile's file once.
-	public func sitesByProfile(with look: Boost.Look) -> [Profile.ID: [String]] {
+	/// Every profile's sites that have a page look, from the files on disk and in memory. Reads
+	/// each profile's file once.
+	public func looksByProfile() -> [Profile.ID: [String: Boost.Look]] {
 		var profiles = Set(files.keys)
 		if let directory, let names = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
 			for file in names where file.pathExtension == "json" {
 				if let id = UUID(uuidString: file.deletingPathExtension().lastPathComponent) { profiles.insert(.init(rawValue: id)) }
 			}
 		}
-		var sites: [Profile.ID: [String]] = [:]
+		var sites: [Profile.ID: [String: Boost.Look]] = [:]
 		for profile in profiles where !privateProfiles.contains(profile) {
-			let kept = self.sites(with: look, in: profile)
+			let kept = looks(in: profile)
 			if !kept.isEmpty { sites[profile] = kept }
 		}
 		return sites

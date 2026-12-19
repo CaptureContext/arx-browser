@@ -48,7 +48,44 @@ internal struct ChromiumDarkPagesTests {
 		page.close()
 
 		#expect(!fixture.runtime.setDarkPages(page, enabled: true, offSites: []))
+		#expect(!fixture.runtime.setPageTones(page, tone: .darken, sites: []))
 		#expect(DarkPagesFixture.calls.isEmpty)
+		#expect(DarkPagesFixture.tones.isEmpty)
+	}
+
+	/// DEV-1562: page tones are a second optional export, absent from engines built before it.
+	@Test
+	internal func enginesWithoutPageTonesKeepDarkPagesAlone() async throws {
+		let fixture = DarkPagesFixture(exports: true, tones: false)
+		defer { fixture.runtime.finish() }
+		let page = try fixture.runtime.makePage()
+
+		#expect(fixture.runtime.supportsDarkPages)
+		#expect(!fixture.runtime.supportsPageTones)
+		#expect(!fixture.runtime.setDefaultPageTone(.lighten))
+		#expect(!fixture.runtime.setPageTones(page, tone: .lighten, sites: []))
+		#expect(DarkPagesFixture.tones.isEmpty)
+	}
+
+	@Test
+	internal func theDefaultToneAndEachPagesSitesReachTheEngine() async throws {
+		let fixture = DarkPagesFixture(exports: true)
+		defer { fixture.runtime.finish() }
+		let page = try fixture.runtime.makePage()
+
+		#expect(fixture.runtime.supportsPageTones)
+		#expect(fixture.runtime.setDefaultPageTone(.darken))
+		#expect(
+			fixture.runtime.setPageTones(
+				page,
+				tone: .lighten,
+				sites: [("docs.figma.com", .keepDark), ("figma.com", .original), ("railway.com", .darken), ("[::1]", .keepLight)]
+			)
+		)
+		#expect(DarkPagesFixture.tones == [
+			.init(page: 0, tone: 1, sites: []),
+			.init(page: page.id, tone: 2, sites: ["3docs.figma.com", "0figma.com", "1railway.com", "4[::1]"]),
+		])
 	}
 }
 
@@ -61,14 +98,23 @@ private final class DarkPagesFixture {
 	}
 
 	private static var view: NSView = .init()
+	fileprivate struct Tones: Equatable {
+		var page: UInt64
+		var tone: Int32
+		var sites: [String]
+	}
+
 	fileprivate static var calls: [Call] = []
+	fileprivate static var tones: [Tones] = []
 	fileprivate let runtime: ChromiumRuntime
 
 	fileprivate init(
 		exports: Bool,
-		running: Bool = true
+		running: Bool = true,
+		tones: Bool = true
 	) {
 		Self.calls = []
+		Self.tones = []
 		var api = ArxEngineAPI()
 		api.create_page = { _, _ in 1 }
 		api.page_view = { _ in
@@ -84,6 +130,17 @@ private final class DarkPagesFixture {
 				}
 				MainActor.assumeIsolated {
 					DarkPagesFixture.calls.append(.init(page: page, enabled: enabled, sites: names))
+				}
+				return true
+			}
+		}
+		if exports, tones {
+			runtime.optionalExports.pageTones = { page, tone, sites, count in
+				let names: [String] = (0 ..< count).compactMap { index in
+					sites?[index].map { String(cString: $0) }
+				}
+				MainActor.assumeIsolated {
+					DarkPagesFixture.tones.append(.init(page: page, tone: tone, sites: names))
 				}
 				return true
 			}

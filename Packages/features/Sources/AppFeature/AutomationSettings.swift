@@ -273,7 +273,13 @@ extension AppFeature.State {
 				case let (.switchesToLinkTabs, .bool(value)): actions.append(.generalPane(.ui(.switchesToLinkTabs(value))))
 				case let (.fetchesUnloadedSiteIcons, .bool(value)): actions.append(.generalPane(.ui(.fetchesUnloadedSiteIcons(value))))
 				case let (.showsLinkStatus, .bool(value)): actions.append(.links(.ui(.showsLinkStatus(value))))
-				case (.darkPages, _): actions.append(.appearance(.ui(.darkPages(preferences.darkPages))))
+				case (.darkPages, _), (.pageLook, _):
+					// A look this Arx can't show is refused, as a value outside the choice is.
+					let appearance = settings.appearance
+					let look = preferences.pageLookPreference.chosen(transparentPagesAvailable: appearance.transparentPagesAvailable)
+					guard look.isOffered(appearance.pageLooks) else { throw .invalidValue }
+
+					actions.append(.appearance(.ui(.pageLook(look))))
 				case let (.soundsEnabled, .bool(value)): actions.append(.appearance(.ui(.soundsEnabled(value))))
 				case let (.restoresWindowsAtStartup, .bool(value)): actions.append(.advanced(.ui(.restoresWindowsAtStartup(value))))
 				case let (.opensEmptyPageAtLaunch, .bool(value)): actions.append(.generalPane(.ui(.opensEmptyPageAtLaunch(value))))

@@ -16,9 +16,9 @@ public struct Boost: Codable, Equatable, Sendable {
 	/// Overrides for the elements a selector finds, in the order they were made.
 	public var elements: [ElementStyle]
 
-	/// How the site's pages look, as the site menu's Page look sets it (DEV-1505 round 3); nil
-	/// is Automatic. Light isn't kept here: it's the profile's dark pages off sites, which iCloud
-	/// syncs, so the Dark Page command and other Macs agree.
+	/// How the site's pages look, as the site menu's Page look sets it (DEV-1505 round 3,
+	/// DEV-1562); nil is Default. Original isn't kept here: it's the profile's dark pages off
+	/// sites, which iCloud syncs, so the Dark Page command and other Macs agree.
 	public var look: Look?
 
 	public init(
@@ -31,17 +31,46 @@ public struct Boost: Codable, Equatable, Sendable {
 		self.look = look
 	}
 
+	private enum CodingKeys: String, CodingKey {
+		case site
+		case elements
+		case look
+	}
+
+	/// A look this build doesn't know, from a newer one, reads as none: the file's other Boosts
+	/// and this one's elements still read.
+	public init(from decoder: any Decoder) throws {
+		let values = try decoder.container(keyedBy: CodingKeys.self)
+		self.site = try values.decode(String.self, forKey: .site)
+		self.elements = try values.decode([ElementStyle].self, forKey: .elements)
+		let look: String? = (try? values.decodeIfPresent(String.self, forKey: .look)) ?? nil
+		self.look = look.flatMap(Look.init(rawValue:))
+	}
+
 	/// Whether the Boost overrides nothing.
 	public var isEmpty: Bool { look == nil && elements.allSatisfy(\.isEmpty) }
 
-	/// A page look a Boost keeps (DEV-1505 round 3).
+	/// A page look a Boost keeps (DEV-1505 round 3, DEV-1562): BrowserCore's `SitePageLook`
+	/// by the same names, without Original. `dark` and `transparent` are the two the builds
+	/// before DEV-1562 wrote, with the meaning they still have.
 	public enum Look: String, Codable, CaseIterable, Sendable {
-		/// Dark whatever Arx's appearance, with backgrounds as the site draws them.
+		/// Dark whatever Arx's appearance, with opaque backgrounds.
 		case dark
 
-		/// Transparent backgrounds, dark while Arx's windows are dark and as the site draws them
-		/// while they're light, so text reads on the glass.
+		/// Light whatever Arx's appearance, with opaque backgrounds.
+		case light
+
+		/// Dark while Arx's windows are dark and light while they're light, opaque.
+		case system
+
+		/// Transparent backgrounds, toned as `system`, so text reads on the glass.
 		case transparent
+
+		/// Transparent backgrounds, toned as `dark`.
+		case transparentDark
+
+		/// Transparent backgrounds, toned as `light`.
+		case transparentLight
 	}
 
 	/// What a Boost changes about the elements one selector finds.

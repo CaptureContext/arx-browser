@@ -113,6 +113,28 @@ internal struct BoostStylesTests {
 		#expect(old.look == nil)
 	}
 
+	/// DEV-1562: the looks older builds wrote keep their names, every look survives a save, and
+	/// a look from a newer Arx reads as none without losing the Boost's elements.
+	@Test
+	internal func everyLookReadsBackAndAnUnknownOneIsNone() throws {
+		for (name, look) in [("dark", Boost.Look.dark), ("transparent", .transparent)] {
+			let older = try JSONDecoder().decode(Boost.self, from: Data(#"{"site":"example.com","elements":[],"look":"\#(name)"}"#.utf8))
+			#expect(older.look == look)
+		}
+		for look in Boost.Look.allCases {
+			let boost = Boost(site: "example.com", look: look)
+			#expect(try JSONDecoder().decode(Boost.self, from: JSONEncoder().encode(boost)) == boost)
+		}
+		#expect(Boost.Look.allCases.map(\.rawValue) == ["dark", "light", "system", "transparent", "transparentDark", "transparentLight"])
+
+		let newer = try JSONDecoder().decode(
+			Boost.self,
+			from: Data(#"{"site":"example.com","elements":[{"selector":".a","transparentFactor":0.4}],"look":"sepia"}"#.utf8)
+		)
+		#expect(newer.look == nil)
+		#expect(newer.elements == [.init(selector: ".a", transparentFactor: 0.4)])
+	}
+
 	/// A file written today reads after later Boost pieces add fields, and the other way round.
 	@Test
 	internal func aBoostDecodesWithFieldsItDoesntKnow() throws {

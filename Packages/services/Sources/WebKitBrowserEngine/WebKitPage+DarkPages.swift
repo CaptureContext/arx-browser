@@ -1,59 +1,71 @@
 import AppKit
 import BrowserCore
+import BrowserEngineClient
 import WebKit
 
-// MARK: - Dark pages (DEV-1369)
+// MARK: - Dark pages (DEV-1369, DEV-1562)
 
-/// Dark pages on a WebKit page. Chromium darkens pages in its renderer (DEV-1020); WebKit has no
-/// such switch, so Arx darkens a WebKit page with a stylesheet of its own, from a script in Arx's
-/// own world that the page can't see or change. The page's sites follow the same configuration
-/// as Chromium's pages: whether dark pages are on, and each profile's sites they stay off on.
+/// Page tones on a WebKit page. Chromium tones pages in its renderer (DEV-1020); WebKit has no
+/// such switch Arx may use, so Arx tones a WebKit page with a stylesheet of its own, from a script
+/// in Arx's own world that the page can't see or change. The page's sites follow the same
+/// configuration as Chromium's pages: the default tone, and each profile's sites with another.
 ///
 /// The stylesheet inverts the page's colors and turns its hues back, then inverts images, video,
-/// canvases and frames again so they keep their own colors. A page with a dark look of its own
-/// (its `color-scheme` includes dark, or its background is already dark) is left as it is. While
-/// the page is darkened its view is dark, so a site's `prefers-color-scheme: dark` rules apply.
+/// canvases and frames again so they keep their own colors. Inverting darkens a light page and
+/// lightens a dark one, so one stylesheet serves both tones. The script measures how the page
+/// draws itself (``PageToneScript``) and leaves a page already in its tone alone (DEV-1562): a
+/// dark page under Dark, a light one under Light. It measures again when the document finishes
+/// loading and whenever the page's root, body or head change, so a theme a script applies late
+/// is seen, and a page whose ground is mixed keeps its last answer instead of flipping.
 ///
-/// A document starts dark: the script runs at document start once the response for a darkened
-/// site arrives, and as each document commits the page checks the site again. A change restyles
-/// the open document without reloading it.
+/// While a page's tone is Dark its view is dark, so a site's `prefers-color-scheme: dark` rules
+/// apply, and while it's Light its view is light.
+///
+/// A document under Dark starts darkened: the script runs at document start once the response
+/// for such a site arrives, and as each document commits the page checks the site again. A
+/// change restyles the open document without reloading it.
 @MainActor
 internal final class WebKitPageDarkening {
-	/// Whether the page at an address is darkened; nil while dark pages are off.
-	internal var darkens: (@MainActor (URL) -> Bool)?
+	/// The tone of the page at an address; nil while no page of its profile has one.
+	internal var tone: (@MainActor (URL) -> PageTone)?
 
-	/// The document-start script in the page's user scripts, while new documents start dark.
-	internal var userScript: WKUserScript?
+	/// The document-start script in the page's user scripts, and the tone new documents start
+	/// with.
+	internal var userScript: (script: WKUserScript, tone: PageTone)?
 
-	/// Whether the open document was last told to be dark.
-	internal var isApplied: Bool = false
+	/// The tone the open document was last told.
+	internal var applied: PageTone = .original
 }
 
 extension WebKitPage {
-	/// Whether the page at `url` is darkened now.
-	internal func darkens(_ url: URL?) -> Bool {
-		guard let url, let darkens = darkening.darkens else { return false }
+	/// The tone of the page at `url` now.
+	internal func tone(_ url: URL?) -> PageTone {
+		guard let url, let tone = darkening.tone else { return .original }
 
-		return darkens(url)
+		return tone(url)
 	}
 
-	/// The next document, from `url`, starts dark or light.
+	/// The next document, from `url`, starts with its site's tone.
 	internal func prepareDarkPages(for url: URL?) {
-		setDarkPagesUserScript(darkens(url))
+		setDarkPagesUserScript(tone(url))
 	}
 
 	/// The open document and the next ones follow the current configuration.
 	internal func applyDarkPages() {
-		let isDark = darkens(webView.url)
-		setDarkPagesUserScript(isDark)
-		webView.appearance = isDark ? NSAppearance(named: .darkAqua) : nil
-		guard isDark || darkening.isApplied else { return }
+		let tone = tone(webView.url)
+		setDarkPagesUserScript(tone)
+		webView.appearance = switch tone {
+		case .original: nil
+		case .dark: NSAppearance(named: .darkAqua)
+		case .light: NSAppearance(named: .aqua)
+		}
+		guard tone != .original || darkening.applied != .original else { return }
 
-		darkening.isApplied = isDark
+		darkening.applied = tone
 		let webView = webView
 		Task { @MainActor in
 			_ = try? await webView.callAsyncJavaScript(
-				WebKitDarkPagesScript.source(isDark: isDark),
+				WebKitDarkPagesScript.source(tone: tone),
 				arguments: [:],
 				in: nil,
 				contentWorld: WebKitPage.scriptWorld
@@ -61,7 +73,7 @@ extension WebKitPage {
 		}
 	}
 
-	/// Whether the open document has Arx's dark stylesheet, as the page reports it.
+	/// Whether the open document has Arx's stylesheet, as the page reports it.
 	internal func showsDarkPageStylesheet() async -> Bool {
 		let outcome = try? await evaluate(
 			"return window.__arxDarkPages ? window.__arxDarkPages.isApplied() : false;",
@@ -72,29 +84,43 @@ extension WebKitPage {
 		return outcome == .value("true")
 	}
 
-	/// Puts the document-start script in the page's user scripts, or takes it out. WebKit can't
-	/// remove one user script, so the others are put back as they were.
-	private func setDarkPagesUserScript(_ isDark: Bool) {
-		guard isDark != (darkening.userScript != nil) else { return }
+	/// How the open document draws itself, as the page last measured it; nil before it has.
+	internal func drawnTone() async -> DrawnTone? {
+		let outcome = try? await evaluate(
+			"return window.__arxDarkPages ? window.__arxDarkPages.drawn() : null;",
+			in: Self.scriptWorld,
+			maximumBytes: 16,
+			timeout: .seconds(2)
+		)
+		guard case let .value(text) = outcome else { return nil }
+
+		return DrawnTone(rawValue: text.trimmingCharacters(in: .init(charactersIn: "\"")))
+	}
+
+	/// Puts the document-start script for `tone` in the page's user scripts, or takes it out.
+	/// WebKit can't remove one user script, so the others are put back as they were.
+	private func setDarkPagesUserScript(_ tone: PageTone) {
+		guard tone != (darkening.userScript?.tone ?? .original) else { return }
 
 		let controller = webView.configuration.userContentController
-		if isDark {
-			let script = WebKitDarkPagesScript.userScript()
-			controller.addUserScript(script)
-			darkening.userScript = script
-		} else {
-			let others = controller.userScripts.filter { $0 !== darkening.userScript }
+		if let current = darkening.userScript?.script {
+			let others = controller.userScripts.filter { $0 !== current }
 			controller.removeAllUserScripts()
 			for script in others {
 				controller.addUserScript(script)
 			}
 			darkening.userScript = nil
 		}
+		guard tone != .original else { return }
+
+		let script = WebKitDarkPagesScript.userScript(tone: tone)
+		controller.addUserScript(script)
+		darkening.userScript = (script, tone)
 	}
 }
 
-/// The dark pages script: it keeps one stylesheet per document in Arx's world and adopts it into
-/// the document while the page is dark and has no dark look of its own.
+/// The page tones script: it keeps one stylesheet per document in Arx's world and adopts it into
+/// the document while the page's tone isn't the one it draws itself in.
 internal enum WebKitDarkPagesScript {
 	/// The stylesheet. The root's background is white only where the page gives it none, so a page
 	/// with a transparent root darkens too; zero-specificity selectors leave the page's own rules
@@ -111,23 +137,30 @@ internal enum WebKitDarkPagesScript {
 	"""
 
 	@MainActor
-	internal static func userScript() -> WKUserScript {
+	internal static func userScript(tone: PageTone) -> WKUserScript {
 		WKUserScript(
-			source: "(() => {\n\(source(isDark: true))\n})();",
+			source: "(() => {\n\(source(tone: tone))\n})();",
 			injectionTime: .atDocumentStart,
 			forMainFrameOnly: true,
 			in: WebKitPage.scriptWorld
 		)
 	}
 
-	/// Darkens the document or restores it, and returns whether the stylesheet is applied.
-	internal static func source(isDark: Bool) -> String {
+	/// Gives the document its tone, and returns whether the stylesheet is applied.
+	///
+	/// The stylesheet comes off while the script measures, in one turn with nothing painted
+	/// between: its `color-scheme` and root background would otherwise be what gets measured.
+	/// The measurement settles as ``DrawnToneTracker`` does.
+	internal static func source(tone: PageTone) -> String {
 		"""
 		const pages = window.__arxDarkPages || (window.__arxDarkPages = (() => {
 			const sheet = new CSSStyleSheet();
 			sheet.replaceSync(\(javaScriptString(stylesheet)));
-			let isOn = false;
-			let ownDark = false;
+			const measure = \(PageToneScript.measure);
+			const settles = \(DrawnToneTracker.settles);
+			let tone = 'original';
+			let drawn = null;
+			let pending = 0;
 			const adopted = () => document.adoptedStyleSheets.includes(sheet);
 			const adopt = (value) => {
 				if (value === adopted()) return;
@@ -135,44 +168,40 @@ internal enum WebKitDarkPagesScript {
 					? [...document.adoptedStyleSheets, sheet]
 					: document.adoptedStyleSheets.filter((each) => each !== sheet);
 			};
-			const isDarkColor = (color) => {
-				const parts = (color.match(/[\\d.]+/g) || []).map(Number);
-				if (parts.length < 3 || (parts.length > 3 && parts[3] === 0)) return null;
-				const [r, g, b] = parts;
-				return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 < 0.4;
-			};
-			const hasOwnDarkLook = () => {
-				const root = document.documentElement;
-				if (!root) return false;
-				const meta = document.querySelector('meta[name="color-scheme"]');
-				if (meta && /\\bdark\\b/.test(meta.content) && !/\\blight\\b/.test(meta.content)) return true;
-				const wasAdopted = adopted();
-				adopt(false);
-				const scheme = getComputedStyle(root).colorScheme || '';
-				const body = document.body;
-				const backgrounds = [body && getComputedStyle(body).backgroundColor, getComputedStyle(root).backgroundColor];
-				adopt(wasAdopted);
-				if (/\\bdark\\b/.test(scheme) && !/\\blight\\b/.test(scheme)) return true;
-				for (const color of backgrounds) {
-					if (!color) continue;
-					const dark = isDarkColor(color);
-					if (dark !== null) return dark;
-				}
-				return false;
-			};
 			const update = () => {
-				ownDark = isOn && document.readyState !== 'loading' ? hasOwnDarkLook() : false;
-				adopt(isOn && !ownDark);
+				if (tone === 'original') { adopt(false); return; }
+				if (document.body) {
+					const wasAdopted = adopted();
+					adopt(false);
+					let reading = null;
+					try { reading = measure(); } catch (error) {}
+					adopt(wasAdopted);
+					if (reading && reading.dark >= settles && reading.dark >= reading.light) drawn = 'dark';
+					else if (reading && reading.light >= settles) drawn = 'light';
+				}
+				adopt(tone === 'dark' ? drawn !== 'dark' : drawn === 'dark');
 			};
-			document.addEventListener('DOMContentLoaded', update);
+			const later = () => {
+				clearTimeout(pending);
+				pending = setTimeout(update, 120);
+			};
+			const watch = () => {
+				const observer = new MutationObserver(later);
+				observer.observe(document.documentElement, { attributes: true });
+				if (document.body) observer.observe(document.body, { attributes: true });
+				if (document.head) observer.observe(document.head, { childList: true });
+			};
+			document.addEventListener('DOMContentLoaded', () => { watch(); update(); });
 			window.addEventListener('load', update);
-			matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => setTimeout(update, 0));
+			if (document.readyState !== 'loading') watch();
+			matchMedia('(prefers-color-scheme: dark)').addEventListener('change', later);
 			return {
-				set(value) { isOn = value; update(); return adopted(); },
+				set(value) { tone = value; update(); return adopted(); },
 				isApplied: adopted,
+				drawn: () => drawn,
 			};
 		})());
-		return pages.set(\(isDark));
+		return pages.set(\(javaScriptString(tone.rawValue)));
 		"""
 	}
 

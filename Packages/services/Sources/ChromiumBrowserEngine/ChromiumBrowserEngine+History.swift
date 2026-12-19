@@ -434,5 +434,6 @@ extension ChromiumBrowserEngine {
 		for observer in entryObservers[id, default: [:]].values { observer.yield(navigation) }
 		hiddenElementsNavigated(id)
 		applyTransparentBackground(to: id)
+		pageToneNavigated(id)
 	}
 }

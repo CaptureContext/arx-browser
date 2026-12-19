@@ -216,9 +216,19 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 	/// On by default; off does what Chrome does.
 	public var notificationsOpenClosedSites: Bool
 
-	/// Dark pages (DEV-1020): when sites without a dark look of their own are darkened. Off by
-	/// default, and only offered while the `ARX_DARK_PAGES` feature flag is on.
+	/// Dark pages' mode (DEV-1020), as Arx 0.5.0 reads and writes it. Since DEV-1562 Settings
+	/// chooses ``pageLook``, and this is kept as that look's mode for a Mac still on 0.5.0. Read
+	/// and change the look through ``pageLookPreference``.
 	public var darkPages: DarkPagesMode
+
+	/// Settings › Appearance & Sound › Website appearance (DEV-1562): the look every site has
+	/// unless its site menu chooses another. Synced with ``darkPages``. Nil until one is chosen,
+	/// and after a Mac on 0.5.0 saves its Appearance settings.
+	public var pageLook: SitePageLook?
+
+	/// ``pageLook`` as it was last chosen or read on this Mac, kept here so a Mac on 0.5.0
+	/// can't lose it. Stays on this Mac.
+	public var pageLookOnThisMac: SitePageLook?
 
 	/// Transparent pages blur what's behind their faint bars, sheets and floating boxes
 	/// (DEV-1505 round 3; Max, 14 Dec 2026: for "people with powerful enough hardware"). Off by
@@ -226,12 +236,10 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 	/// while transparent pages are on.
 	public var transparentPageBlur: Bool
 
-	/// Sites are transparent unless their page look says otherwise (DEV-1505 round 7; Max, 15 Dec
-	/// 2026: "a setting in Appearance that changes default appearance for websites"). On by
-	/// default, as transparent pages were before. Off, sites are opaque and darkened as
-	/// ``darkPages`` says, and only a site whose page look is Transparent is. Settings ›
-	/// Appearance & Sound shows the two together as Website appearance
-	/// (``WebsiteAppearance``), only while transparent pages are on.
+	/// Sites were transparent unless their page look said otherwise (DEV-1505 round 7; Max, 15
+	/// Dec 2026: "a setting in Appearance that changes default appearance for websites"), on by
+	/// default. Since DEV-1562 the look itself says so: this is read only for a choice made
+	/// before, and kept in step with ``pageLook``. Stays on this Mac.
 	public var transparentPagesByDefault: Bool
 
 	/// When each unpinned tab of a profile that archives automatically was last on screen.
@@ -329,6 +337,8 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		appleScriptJavaScriptEnabled: Bool = false,
 		notificationsOpenClosedSites: Bool = true,
 		darkPages: DarkPagesMode = .off,
+		pageLook: SitePageLook? = nil,
+		pageLookOnThisMac: SitePageLook? = nil,
 		transparentPageBlur: Bool = false,
 		transparentPagesByDefault: Bool = true,
 		tabsLastViewed: [Tab.ID: Date] = [:],
@@ -409,6 +419,8 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		self.appleScriptJavaScriptEnabled = appleScriptJavaScriptEnabled
 		self.notificationsOpenClosedSites = notificationsOpenClosedSites
 		self.darkPages = darkPages
+		self.pageLook = pageLook
+		self.pageLookOnThisMac = pageLookOnThisMac
 		self.transparentPageBlur = transparentPageBlur
 		self.transparentPagesByDefault = transparentPagesByDefault
 		self.tabsLastViewed = tabsLastViewed
@@ -618,8 +630,23 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		self.notificationsOpenClosedSites = try values.decodeIfPresent(Bool.self, forKey: .notificationsOpenClosedSites) ?? true
 
 		// A mode this build doesn't know (from a newer one) is off.
-		let darkPages: String? = (try? values.decodeIfPresent(String.self, forKey: .darkPages)) ?? nil
-		self.darkPages = darkPages.flatMap(DarkPagesMode.init(rawValue:)) ?? .off
+		let darkPages: DarkPagesMode = ((try? values.decodeIfPresent(String.self, forKey: .darkPages)) ?? nil)
+			.flatMap(DarkPagesMode.init(rawValue:)) ?? .off
+		self.darkPages = darkPages
+
+		// A look this build doesn't know (from a newer one) is no look: the mode decides.
+		let pageLook: SitePageLook? = ((try? values.decodeIfPresent(String.self, forKey: .pageLook)) ?? nil)
+			.flatMap(SitePageLook.init(rawValue:))
+		self.pageLook = pageLook
+		let pageLookOnThisMac: SitePageLook? = ((try? values.decodeIfPresent(String.self, forKey: .pageLookOnThisMac)) ?? nil)
+			.flatMap(SitePageLook.init(rawValue:))
+
+		// A synced look that still agrees with the mode is the newest choice, so this Mac keeps it.
+		if let pageLook, pageLook.darkPagesMode == darkPages {
+			self.pageLookOnThisMac = pageLook
+		} else {
+			self.pageLookOnThisMac = pageLookOnThisMac
+		}
 		self.transparentPageBlur = (try? values.decodeIfPresent(Bool.self, forKey: .transparentPageBlur)) ?? false
 		self.transparentPagesByDefault = (try? values.decodeIfPresent(Bool.self, forKey: .transparentPagesByDefault)) ?? true
 		self.tabsLastViewed = (try? values.decodeIfPresent([Tab.ID: Date].self, forKey: .tabsLastViewed)) ?? [:]

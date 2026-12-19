@@ -39,16 +39,16 @@ internal enum WebKitReadingSmoke {
 
 		let address = try Self.address(page, on: listedHost, baseURL: baseURL)
 		let saved = store.settings.webKitPages
-		let savedDarkPages = store.settings.general.darkPages
+		let savedPageLook = store.settings.general.pageLook
 		defer {
 			store.settings.$webKitPages.withLock { $0 = saved }
-			store.settings.$general.withLock { $0.darkPages = savedDarkPages }
+			store.settings.$general.withLock { $0.pageLook = savedPageLook }
 		}
 		store.settings.$webKitPages.withLock { preferences in
 			preferences.isEnabled = true
 			preferences.add(address)
 		}
-		store.settings.$general.withLock { $0.darkPages = .off }
+		store.settings.$general.withLock { $0.pageLook.choose(.original) }
 		guard store.settings.webKitPages.opensInWebKit(address) else { throw Failure("The fixture isn't listed") }
 
 		try await wait("The tab's Chromium page did not finish loading") {
@@ -90,7 +90,7 @@ internal enum WebKitReadingSmoke {
 			(try? await webView.evaluateJavaScript("window.loads") as? Int) ?? 0
 		}
 
-		store.settings.$general.withLock { $0.darkPages = .always }
+		store.settings.$general.withLock { $0.pageLook.choose(.dark) }
 		try await waitAsync("Dark pages did not darken the WebKit page") { await filter().contains("invert") }
 		print("ARX_WEBKIT_READING_SMOKE darkened")
 
@@ -103,7 +103,7 @@ internal enum WebKitReadingSmoke {
 		guard await loads() == 1 else { throw Failure("Darkening the page again reloaded it") }
 		print("ARX_WEBKIT_READING_SMOKE restored without a reload")
 
-		store.settings.$general.withLock { $0.darkPages = savedDarkPages }
+		store.settings.$general.withLock { $0.pageLook = savedPageLook }
 
 		// Back in Chromium, so later phases see their own engine.
 		let unlisted = try Self.address(page, on: baseURL.host() ?? "127.0.0.1", baseURL: baseURL)

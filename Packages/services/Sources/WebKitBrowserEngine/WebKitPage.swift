@@ -419,7 +419,7 @@ public final class WebKitPage: NSObject {
 		onSharedAheadCut = nil
 		willNavigate = nil
 		siteZoom = nil
-		darkening.darkens = nil
+		darkening.tone = nil
 		pageMenu = nil
 		mediaCapture = nil
 		allowsPopups = nil

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dark theme through a class, applied late</title>
+<link rel="stylesheet" href="base.css">
+<style>
+:root { --page: #ffffff; --text: #1f2328; --muted: #656d76; --link: #0969da; --card: #f6f8fa; --border: #d0d7de; --primary: #1f6feb; --primary-text: #ffffff; --badge: #fff3bf; --badge-text: #5c3d00; }
+:root.dark { --page: #0d1117; --text: #e6edf3; --muted: #8b949e; --link: #58a6ff; --card: #161b22; --border: #30363d; --primary: #1f6feb; --primary-text: #ffffff; --badge: #3d2f00; --badge-text: #f2cc60; }
+body { background: var(--page); color: var(--text); }
+a { color: var(--link); }
+.muted { color: var(--muted); }
+.card { background: var(--card); border: 1px solid var(--border); }
+.primary { background: var(--primary); color: var(--primary-text); }
+.badge { background: var(--badge); color: var(--badge-text); }
+.inverse { background: var(--text); color: var(--page); }
+.rule { display: inline-block; width: 60px; height: 8px; background: var(--border); }
+.at { position: relative; display: inline-block; }
+.at i { position: absolute; width: 2px; height: 2px; }
+</style>
+<script>addEventListener("load", () => setTimeout(() => document.documentElement.classList.add("dark"), 700));</script>
+</head>
+<body>
+<h1>Dark theme through a class, applied late</h1>
+<p>The light palette paints first; a script puts class="dark" on the root 700 ms after load.</p>
+<div class="row" data-sample="page" style="height:40px"></div>
+<p>Body text <span class="ink" data-sample="text" aria-hidden="true">█</span> <a href="#">a link <span class="ink" data-sample="link" aria-hidden="true">█</span></a> <span class="muted">muted text <span class="ink" data-sample="muted" aria-hidden="true">█</span></span></p>
+<div class="row">
+	<div class="card">A card <i class="swatch" data-sample="card"></i> <span class="ink" data-sample="card-text" aria-hidden="true">█</span></div>
+	<a class="button primary" href="#">Primary <i class="swatch" data-sample="primary"></i> <span class="ink" data-sample="primary-text" aria-hidden="true">█</span></a>
+	<span class="badge">Badge <i class="swatch" data-sample="badge"></i> <span class="ink" data-sample="badge-text" aria-hidden="true">█</span></span>
+</div>
+<div class="row">
+	<a class="button inverse" href="#">Inverse <i class="swatch" data-sample="inverse"></i> <span class="ink" data-sample="inverse-text" aria-hidden="true">█</span></a>
+	<span class="rule" data-sample="border"></span>
+	<img src="assets/photo.png" width="90" height="60" alt="">
+	<span class="at"><img src="assets/icon-white.png" width="48" height="48" alt=""><i data-sample="icon" style="left:39px;top:23px"></i></span>
+</div>
+<script src="sample.js"></script>
+</body>
+</html>

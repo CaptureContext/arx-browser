@@ -292,15 +292,17 @@ extension ChromiumBrowserEngine {
 			setBoostTransparency(on: id, site: site, selector: selector, factor: factor)
 		}
 		client.pageLook = { [self] profile, site in
-			boostsStore?.look(for: profile, site: site).flatMap { BrowserPageLook(rawValue: $0.rawValue) }
+			boostsStore?.look(for: profile, site: site).flatMap { SitePageLook(rawValue: $0.rawValue) }
 		}
 		client.setPageLook = { [self] profile, site, look in
 			boostsStore?.setLook(look.flatMap { Boost.Look(rawValue: $0.rawValue) }, site: site, in: profile) ?? false
 		}
-		client.pageLookSites = { [self] look in
-			guard let store = boostsStore, let kept = Boost.Look(rawValue: look.rawValue) else { return [:] }
-			return store.sitesByProfile(with: kept)
+		client.pageLookSites = { [self] in
+			(boostsStore?.looksByProfile() ?? [:]).mapValues { looks in
+				looks.compactMapValues { SitePageLook(rawValue: $0.rawValue) }
+			}
 		}
+		client.supportsLightPages = { [self] in runtime.supportsPageTones }
 		client.setTransparentPageBlur = { [self] in setTransparentPageBlur($0) }
 		client.setOpaquePages = { [self] in setOpaquePages($0) }
 		client.pageZoom = { [self] id in pages[id].flatMap { runtime.pageZoom($0) } }
