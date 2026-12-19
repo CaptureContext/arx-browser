@@ -13,8 +13,9 @@ HELPERS = (
     "Arx Helper (Aperitif)", "Arx Helper (Aperitif Renderer)",
     "Arx Helper (Aperitif GPU)", "Arx Helper (Aperitif Alerts)",
 )
-# Helium 0.22.6.1 builds macOS with enable_swiftshader=false, so libvk_swiftshader.dylib is absent.
-LIBRARIES = ("libaperitif.dylib", "libvulkan.dylib")
+# Helium builds macOS with enable_swiftshader=false, so libvk_swiftshader.dylib is absent since 0.22.6.1
+# and the Vulkan loader, which only loaded SwiftShader, since 0.23.2.
+LIBRARIES = ("libaperitif.dylib",)
 RESOURCES = (
     "chrome_100_percent.pak", "chrome_200_percent.pak", "resources.pak", "icudtl.dat",
     "en.lproj/locale.pak",
