@@ -22,9 +22,9 @@ internal struct CleanQuitLedgerTests {
 		pid: Int32,
 		running: Set<Int32> = [],
 		bootTime: Date? = nil,
-		storeNow: @escaping @Sendable () -> Date = Date.init,
 		jetsamReports: [URL] = [],
-		systemLog: @escaping @Sendable (SystemExitLog.Query) -> SystemExitLog.Result = { _ in .unavailable }
+		systemLog: @escaping @Sendable (SystemExitLog.Query) -> SystemExitLog.Result = { _ in .unavailable },
+		storeNow: @escaping @Sendable () -> Date = Date.init
 	) -> CleanQuitLedger {
 		var store = store
 		store.now = storeNow
