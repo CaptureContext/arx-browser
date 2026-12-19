@@ -109,6 +109,9 @@ public struct SiteMenuPanel: View {
 			if !showsPermissions, menu.shows(.pageLook), let pageLook = menu.pageLook {
 				pageLookRow(pageLook)
 			}
+			if !showsPermissions, menu.shows(.pageTransparency), let transparency = menu.pageTransparency {
+				pageTransparencyRow(transparency)
+			}
 
 			if let clearing = menu.clearing {
 				clearingSection(clearing)
@@ -476,6 +479,9 @@ public struct SiteMenuPanel: View {
 			if menu.shows(.pageLook), let pageLook = menu.pageLook {
 				pageLookRow(pageLook)
 			}
+			if menu.shows(.pageTransparency), let transparency = menu.pageTransparency {
+				pageTransparencyRow(transparency)
+			}
 
 			if menu.shows(.zoom), let zoom = menu.zoom {
 				HStack(spacing: 8) {
@@ -638,8 +644,25 @@ public struct SiteMenuPanel: View {
 		.frame(minHeight: 24)
 	}
 
-	/// The site's page look (DEV-1505 round 3): Dark, Light or Transparent, or Automatic, which
-	/// names the look Settings gives it now.
+	/// The site's Transparency (DEV-1562): On or Off, or Default, which names what Settings gives
+	/// it now.
+	private func pageTransparencyRow(_ transparency: SiteMenu.PageTransparency) -> some View {
+		HStack(spacing: 6) {
+			rowLabel(String.localized(.appUI.pageTransparency.siteRow), symbol: "square.on.square.dashed", lineLimit: 2)
+				.frame(maxWidth: .infinity, alignment: .leading)
+			choicePicker(
+				String.localized(.appUI.pageTransparency.siteRow),
+				choice: transparency.choice,
+				name: \.title,
+				selection: Binding(get: { transparency.site }, set: { send(.setPageTransparency($0)) })
+			)
+			.disabled(menu.isApplying)
+		}
+		.frame(minHeight: 24)
+	}
+
+	/// The site's page look (DEV-1562): Original, Dark, Light or System, or Default, which names
+	/// the look Settings gives it now.
 	private func pageLookRow(_ pageLook: SiteMenu.PageLook) -> some View {
 		HStack(spacing: 6) {
 			rowLabel(String.localized(.appUI.pageLook.siteRow), symbol: "circle.lefthalf.filled", lineLimit: 2)

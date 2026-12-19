@@ -302,6 +302,21 @@ extension ChromiumBrowserEngine {
 				looks.compactMapValues { SitePageLook(rawValue: $0.rawValue) }
 			}
 		}
+		client.pageTransparency = { [self] profile, site in
+			boostsStore?.transparency(for: profile, site: site).flatMap { SitePageTransparency(rawValue: $0.rawValue) }
+		}
+		client.setPageTransparency = { [self] profile, site, transparency in
+			boostsStore?.setTransparency(
+				transparency.flatMap { Boost.Transparency(rawValue: $0.rawValue) },
+				site: site,
+				in: profile
+			) ?? false
+		}
+		client.pageTransparencySites = { [self] in
+			(boostsStore?.transparenciesByProfile() ?? [:]).mapValues { sites in
+				sites.compactMapValues { SitePageTransparency(rawValue: $0.rawValue) }
+			}
+		}
 		client.supportsLightPages = { [self] in runtime.supportsPageTones }
 		client.setTransparentPageBlur = { [self] in setTransparentPageBlur($0) }
 		client.setOpaquePages = { [self] in setOpaquePages($0) }

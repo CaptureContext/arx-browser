@@ -271,6 +271,23 @@ public struct BrowserEngineClient: Sendable {
 	/// look, for the dark pages configuration.
 	public var pageLookSites: @MainActor @Sendable () -> [Profile.ID: [String: SitePageLook]] = { [:] }
 
+	/// DEV-1562: the Transparency `profile` keeps for `site` itself in the site's Boost, nil for
+	/// Default.
+	public var pageTransparency: @MainActor @Sendable (Profile.ID, _ site: String) -> SitePageTransparency? = { _, _ in nil }
+
+	/// DEV-1562: sets the Transparency `profile` keeps for `site` in the site's Boost, nil for
+	/// Default. The app sends the engine the dark pages configuration it gives; false when it
+	/// can't keep it.
+	public var setPageTransparency: @MainActor @Sendable (
+		Profile.ID,
+		_ site: String,
+		SitePageTransparency?
+	) -> Bool = { _, _, _ in false }
+
+	/// DEV-1562: every profile's sites that keep a Transparency of their own, for the dark pages
+	/// configuration.
+	public var pageTransparencySites: @MainActor @Sendable () -> [Profile.ID: [String: SitePageTransparency]] = { [:] }
+
 	/// DEV-1562: whether the engine can ask a page for its light theme and lighten one that has
 	/// none, which the Light looks need.
 	public var supportsLightPages: @MainActor @Sendable () -> Bool = { false }

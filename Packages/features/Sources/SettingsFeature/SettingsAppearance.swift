@@ -64,7 +64,7 @@ public struct SettingsAppearance {
 		/// Website appearance as it was chosen (DEV-1562). A look this Arx can't show now stays
 		/// chosen: the row shows, and sites get, its ``SitePageLook/available(_:)``.
 		public var pageLook: SitePageLook {
-			general.pageLook.chosen(transparentPagesAvailable: transparentPagesAvailable)
+			general.pageLook.chosen
 		}
 	}
 
@@ -88,6 +88,10 @@ public struct SettingsAppearance {
 
 			/// DEV-1505 round 3.
 			case transparentPageBlur(Bool)
+
+			/// DEV-1505 round 7, DEV-1562: Transparent websites, whether sites are transparent
+			/// unless their site menu's Transparency says otherwise.
+			case transparentWebsites(Bool)
 			case appIcon(AppIconStyle)
 
 			/// Settings › Appearance › Sidebar (DEV-913).
@@ -140,6 +144,13 @@ public struct SettingsAppearance {
 			guard state.transparentPagesAvailable else { return .none }
 
 			state.$general.withLock { $0.transparentPageBlur = isOn }
+			return .none
+		}
+
+		Pullback(\.ui.transparentWebsites) { state, isOn in
+			guard state.transparentPagesAvailable else { return .none }
+
+			state.$general.withLock { $0.transparentPagesByDefault = isOn }
 			return .none
 		}
 

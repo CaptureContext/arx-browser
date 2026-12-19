@@ -57,11 +57,15 @@ public struct GeneralPreferences: Equatable, Sendable {
 	public var appTheme: AppTheme
 
 	/// DEV-1562: the look every site has unless its site menu chooses another, with the older
-	/// fields it is read from (dark pages' mode, DEV-1020, and transparent by default, DEV-1505).
+	/// field it is read from (dark pages' mode, DEV-1020).
 	public var pageLook: PageLookPreference
 
 	/// DEV-1505 round 3: the blur behind transparent pages' faint bars and floating boxes.
 	public var transparentPageBlur: Bool
+
+	/// DEV-1505 round 7, DEV-1562: sites are transparent unless their site menu's Transparency
+	/// says otherwise.
+	public var transparentPagesByDefault: Bool
 	public var appIcon: AppIconStyle
 	public var hoverPreviewsEnabled: Bool
 	public var hoverPreviewSources: HoverPreviewSources
@@ -129,6 +133,7 @@ public struct GeneralPreferences: Equatable, Sendable {
 		appTheme: AppTheme = .system,
 		pageLook: PageLookPreference = .init(),
 		transparentPageBlur: Bool = false,
+		transparentPagesByDefault: Bool = true,
 		appIcon: AppIconStyle = .dark,
 		hoverPreviewsEnabled: Bool = true,
 		hoverPreviewSources: HoverPreviewSources = .init(),
@@ -165,6 +170,7 @@ public struct GeneralPreferences: Equatable, Sendable {
 		self.appTheme = appTheme
 		self.pageLook = pageLook
 		self.transparentPageBlur = transparentPageBlur
+		self.transparentPagesByDefault = transparentPagesByDefault
 		self.appIcon = appIcon
 		self.hoverPreviewsEnabled = hoverPreviewsEnabled
 		self.hoverPreviewSources = hoverPreviewSources
@@ -236,6 +242,7 @@ extension BrowserPreferences {
 				appTheme: appTheme,
 				pageLook: pageLookPreference,
 				transparentPageBlur: transparentPageBlur,
+				transparentPagesByDefault: transparentPagesByDefault,
 				appIcon: appIcon,
 				hoverPreviewsEnabled: hoverPreviewsEnabled,
 				hoverPreviewSources: hoverPreviewSources,
@@ -274,6 +281,7 @@ extension BrowserPreferences {
 			appTheme = newValue.appTheme
 			pageLookPreference = newValue.pageLook
 			transparentPageBlur = newValue.transparentPageBlur
+			transparentPagesByDefault = newValue.transparentPagesByDefault
 			appIcon = newValue.appIcon
 			hoverPreviewsEnabled = newValue.hoverPreviewsEnabled
 			hoverPreviewSources = newValue.hoverPreviewSources

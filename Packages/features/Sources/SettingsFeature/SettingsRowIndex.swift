@@ -264,8 +264,9 @@ extension SettingsSearchEntry {
 	public func isAvailable(_ flags: SettingsFeatureFlags) -> Bool {
 		switch destination {
 		case .row(.links, .linkStatus): flags.linkStatus
-		// Website appearance chooses among the looks dark pages and transparent pages give (DEV-1562).
-		case .row(.appearance, .websiteAppearance): flags.darkPages || flags.transparentPages
+		// Website appearance chooses among the looks dark pages give (DEV-1562).
+		case .row(.appearance, .websiteAppearance): flags.darkPages
+		case .row(.appearance, .transparentWebsites): flags.transparentPages
 		case .row(.appearance, .matchSite): flags.matchSite
 		case .row(.appearance, .windowMaterial): flags.windowMaterial
 		case .row(.appearance, .transparentPageBlur): flags.transparentPages
@@ -482,6 +483,9 @@ extension SettingsAnchor {
 		// A plain choice (DEV-1562). It took Dark pages' place, so it also reaches Dark pages'
 		// key (DEV-1243), which agents that learned it still set.
 		case .websiteAppearance: .agent(.pageLook, .darkPages)
+
+		// A plain switch (DEV-1562).
+		case .transparentWebsites: .agent(.transparentWebsites)
 
 		// What the GPU and battery spend on blurs is the person's own call (resource limits).
 		case .transparentPageBlur: .user

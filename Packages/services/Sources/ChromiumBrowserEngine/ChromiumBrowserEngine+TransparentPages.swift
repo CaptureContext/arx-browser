@@ -26,8 +26,8 @@ extension ChromiumBrowserEngine {
 	}
 
 	/// What the tab's page takes beside its profile's Boosts: the sites kept opaque, the blur, and
-	/// whether it's opaque everywhere: its window in full screen, or Website appearance isn't
-	/// Transparent (round 7), when only the profile's Transparent sites are.
+	/// whether it's opaque everywhere: its window in full screen, or Settings' Transparent websites
+	/// is off (round 7, DEV-1562), when only the profile's sites whose Transparency is On are.
 	internal func transparentPageStyle(for id: Tab.ID, profile: Profile.ID) -> BoostStyles.Page {
 		let fullScreen = opaquePages.contains(id)
 		return .init(
@@ -38,9 +38,9 @@ extension ChromiumBrowserEngine {
 		)
 	}
 
-	/// Whether the tab's page shows opaque: its window is in full screen, or its site's page look
-	/// is Dark or Light, or Website appearance isn't Transparent and the site's page look isn't
-	/// either.
+	/// Whether the tab's page shows opaque: its window is in full screen, or its site's
+	/// Transparency is Off, or Settings' Transparent websites is off and the site's Transparency
+	/// isn't On.
 	internal func showsOpaque(_ id: Tab.ID) -> Bool {
 		if opaquePages.contains(id) { return true }
 		let profile = pageProfiles[id]

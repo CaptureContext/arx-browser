@@ -2,90 +2,65 @@ import BrowserCore
 import Foundation
 import Testing
 
-/// DEV-1562: the page looks, what each is to an older Arx, and how every older value reads.
+/// DEV-1562: the page looks and Transparency, what each is to an older Arx, and how every older
+/// value reads.
 internal struct SitePageLookTests {
 	// MARK: - The looks
 
 	@Test
-	internal func eachLookHasItsToneAndTransparency() async throws {
-		let expected: [SitePageLook: (dark: PageTone, light: PageTone, transparent: Bool)] = [
-			.original: (.original, .original, false),
-			.dark: (.dark, .dark, false),
-			.light: (.light, .light, false),
-			.system: (.dark, .light, false),
-			.transparent: (.dark, .light, true),
-			.transparentDark: (.dark, .dark, true),
-			.transparentLight: (.light, .light, true),
+	internal func eachLookHasItsTone() async throws {
+		let expected: [SitePageLook: (dark: PageTone, light: PageTone)] = [
+			.original: (.original, .original),
+			.dark: (.dark, .dark),
+			.light: (.light, .light),
+			.system: (.dark, .light),
 		]
 		#expect(Set(expected.keys) == Set(SitePageLook.allCases))
 		for (look, values) in expected {
 			#expect(look.tone(appearanceIsDark: true) == values.dark, "\(look)")
 			#expect(look.tone(appearanceIsDark: false) == values.light, "\(look)")
-			#expect(look.isTransparent == values.transparent, "\(look)")
 		}
 	}
 
+	/// Transparent pages add no look: Transparency is a setting of its own.
 	@Test
 	internal func theMenusListOnlyWhatThisArxCanShow() async throws {
-		#expect(SitePageLook.offered(.all) == [.original, .dark, .light, .system, .transparent, .transparentDark, .transparentLight])
-
-		// Transparent pages off: no transparent look.
+		#expect(SitePageLook.offered(.all) == [.original, .dark, .light, .system])
 		#expect(SitePageLook.offered(.init(darkPages: true, lightPages: true)) == [.original, .dark, .light, .system])
 
 		// An engine that darkens but can't lighten: no Light.
-		#expect(
-			SitePageLook.offered(.init(darkPages: true, transparentPages: true))
-				== [.original, .dark, .system, .transparent, .transparentDark]
-		)
+		#expect(SitePageLook.offered(.init(darkPages: true, transparentPages: true)) == [.original, .dark, .system])
 
-		// No dark pages: as the site draws itself, opaque or transparent.
-		#expect(SitePageLook.offered(.init(transparentPages: true)) == [.original, .transparent])
+		// No dark pages: as the site draws itself.
+		#expect(SitePageLook.offered(.init(transparentPages: true)) == [.original])
 		#expect(SitePageLook.offered(.init()) == [.original])
-	}
-
-	/// Turning transparent pages off keeps a transparent choice, and shows its opaque look.
-	@Test
-	internal func aTransparentLookFallsBackToItsOpaqueOneAndComesBack() async throws {
-		let opaque: PageLookAvailability = .init(darkPages: true, lightPages: true)
-		#expect(SitePageLook.transparent.available(opaque) == .system)
-		#expect(SitePageLook.transparentDark.available(opaque) == .dark)
-		#expect(SitePageLook.transparentLight.available(opaque) == .light)
-		for look in SitePageLook.allCases {
-			#expect(look.available(.all) == look)
-			#expect(look.available(opaque) == look.opaque)
-			#expect(!look.available(opaque).isTransparent)
-		}
-
-		// The stored look is what comes back.
-		var preference: PageLookPreference = .look(.transparentDark)
-		#expect(preference.chosen(transparentPagesAvailable: false) == .transparentDark)
-		#expect(preference.chosen(transparentPagesAvailable: false).available(opaque) == .dark)
-		#expect(preference.chosen(transparentPagesAvailable: true).available(.all) == .transparentDark)
-
-		// Choosing another look while they are off replaces it.
-		preference.choose(.light)
-		#expect(preference.chosen(transparentPagesAvailable: true) == .light)
 	}
 
 	@Test
 	internal func aLookThisArxCannotToneFallsBackToOriginal() async throws {
 		let darkening: PageLookAvailability = .init(darkPages: true, transparentPages: true)
 		#expect(SitePageLook.light.available(darkening) == .original)
-		#expect(SitePageLook.transparentLight.available(darkening) == .transparent)
 		#expect(SitePageLook.system.available(darkening) == .system)
+		for look in SitePageLook.allCases {
+			#expect(look.available(.all) == look)
+		}
 
 		// System without lightening is what Dark pages' With the theme was: dark with dark
 		// windows, the site as it draws itself with light ones.
 		#expect(SitePageLook.system.tone(appearanceIsDark: true, availability: darkening) == .dark)
 		#expect(SitePageLook.system.tone(appearanceIsDark: false, availability: darkening) == .original)
-		#expect(SitePageLook.transparent.tone(appearanceIsDark: false, availability: darkening) == .original)
 		#expect(SitePageLook.system.tone(appearanceIsDark: false, availability: .all) == .light)
 
 		let plain: PageLookAvailability = .init(transparentPages: true)
 		#expect(SitePageLook.dark.available(plain) == .original)
 		#expect(SitePageLook.system.available(plain) == .original)
-		#expect(SitePageLook.transparentDark.available(plain) == .transparent)
-		#expect(SitePageLook.transparent.tone(appearanceIsDark: true, availability: plain) == .original)
+		#expect(SitePageLook.dark.tone(appearanceIsDark: true, availability: plain) == .original)
+
+		// The stored look is what comes back.
+		let preference: PageLookPreference = .look(.light)
+		#expect(preference.chosen == .light)
+		#expect(preference.chosen.available(darkening) == .original)
+		#expect(preference.chosen.available(.all) == .light)
 	}
 
 	// MARK: - Older values
@@ -97,9 +72,8 @@ internal struct SitePageLookTests {
 		#expect(Set(looks.keys) == Set(DarkPagesMode.allCases))
 		let engine: PageLookAvailability = .init(darkPages: true)
 		for (mode, look) in looks {
-			// 0.5.0 had no transparent pages, so the flag changes nothing for its files.
-			let preference: PageLookPreference = .init(darkPages: mode, transparentByDefault: true)
-			#expect(preference.chosen(transparentPagesAvailable: false) == look, "\(mode)")
+			let preference: PageLookPreference = .init(darkPages: mode)
+			#expect(preference.chosen == look, "\(mode)")
 			#expect(look.darkPagesMode == mode, "\(mode)")
 
 			// No site changes: the look darkens exactly when the mode did, on the engine 0.5.0 has.
@@ -112,25 +86,35 @@ internal struct SitePageLookTests {
 	}
 
 	/// Every value the builds between 0.5.0 and 0.6.0 stored: the mode, and whether sites were
-	/// transparent by default, which counted only while transparent pages were on.
+	/// transparent by default. Each reads as the look and the Transparency that tone and fade a
+	/// site as that pair did.
 	@Test
-	internal func everyWebsiteAppearanceReadsAsItsLook() async throws {
-		let looks: [(DarkPagesMode, Bool, SitePageLook)] = [
-			(.off, false, .original),
-			(.withTheme, false, .system),
-			(.always, false, .dark),
-			(.off, true, .transparent),
-			(.withTheme, true, .transparent),
-			(.always, true, .transparentDark),
-		]
-		for (mode, transparent, look) in looks {
-			let preference: PageLookPreference = .init(darkPages: mode, transparentByDefault: transparent)
-			#expect(preference.chosen(transparentPagesAvailable: true) == look, "\(mode) \(transparent)")
-			#expect(look.isTransparent == transparent, "\(mode) \(transparent)")
+	internal func everyWebsiteAppearanceReadsAsItsLookAndTransparency() async throws {
+		let profile: Profile = .init(id: .init(rawValue: UUID()), name: "Work")
+		let url: URL = try #require(URL(string: "https://news.example"))
+		let engine: PageLookAvailability = .init(darkPages: true, transparentPages: true)
+		for mode in DarkPagesMode.allCases {
+			for transparent in [true, false] {
+				let read = try preferences(["darkPages": mode.rawValue, "transparentPagesByDefault": transparent])
+				#expect(read.pageLookPreference.chosen == .init(darkPages: mode), "\(mode) \(transparent)")
+				#expect(read.transparentPagesByDefault == transparent, "\(mode) \(transparent)")
 
-			// With transparent pages off the default was never transparent.
-			#expect(!preference.chosen(transparentPagesAvailable: false).isTransparent, "\(mode) \(transparent)")
+				for isDark in [true, false] {
+					let configuration: DarkPagesConfiguration = .init(
+						look: read.pageLookPreference.chosen,
+						transparentByDefault: read.transparentPagesByDefault,
+						appearanceIsDark: isDark,
+						profiles: [profile],
+						availability: engine
+					)
+					#expect(configuration.darkens(url, in: profile.id) == mode.isActive(appearanceIsDark: isDark))
+					#expect(configuration.transparentByDefault == transparent)
+				}
+			}
 		}
+
+		// Transparent by default was on until someone turned it off.
+		#expect(try preferences(["darkPages": "always"]).transparentPagesByDefault)
 	}
 
 	/// What a Mac on 0.5.0 makes of each look: the mode that darkens as nearly as it can.
@@ -141,18 +125,13 @@ internal struct SitePageLookTests {
 			.dark: .always,
 			.light: .off,
 			.system: .withTheme,
-			.transparent: .withTheme,
-			.transparentDark: .always,
-			.transparentLight: .off,
 		]
 		#expect(Set(modes.keys) == Set(SitePageLook.allCases))
 		for (look, mode) in modes {
 			#expect(look.darkPagesMode == mode, "\(look)")
 			let preference: PageLookPreference = .look(look)
 			#expect(preference.darkPages == mode, "\(look)")
-			#expect(preference.transparentByDefault == look.isTransparent, "\(look)")
-			#expect(preference.chosen(transparentPagesAvailable: true) == look, "\(look)")
-			#expect(preference.chosen(transparentPagesAvailable: false) == look, "\(look)")
+			#expect(preference.chosen == look, "\(look)")
 		}
 	}
 
@@ -161,13 +140,7 @@ internal struct SitePageLookTests {
 		// This Mac chose Light; a Mac on 0.5.0 then chose Always. The look no longer agrees.
 		var preference: PageLookPreference = .look(.light)
 		preference.darkPages = .always
-		#expect(preference.chosen(transparentPagesAvailable: false) == .dark)
-
-		// Transparent by default still says what the look was, while transparent pages are on.
-		preference = .look(.transparentLight)
-		preference.darkPages = .always
-		#expect(preference.chosen(transparentPagesAvailable: true) == .transparentDark)
-		#expect(preference.chosen(transparentPagesAvailable: false) == .dark)
+		#expect(preference.chosen == .dark)
 	}
 
 	@Test
@@ -175,11 +148,11 @@ internal struct SitePageLookTests {
 		// A Mac on 0.5.0 saved its Appearance settings: the synced look is gone, the mode stands.
 		var preference: PageLookPreference = .look(.light)
 		preference.look = nil
-		#expect(preference.chosen(transparentPagesAvailable: false) == .light)
+		#expect(preference.chosen == .light)
 
 		// Another Mac on 0.6.0 chose since: its look is the newer one.
 		preference.look = .original
-		#expect(preference.chosen(transparentPagesAvailable: false) == .original)
+		#expect(preference.chosen == .original)
 	}
 
 	// MARK: - Preferences files
@@ -200,20 +173,11 @@ internal struct SitePageLookTests {
 		for (mode, look) in [("off", SitePageLook.original), ("withTheme", .system), ("always", .dark)] {
 			let read = try preferences(["darkPages": mode])
 			#expect(read.pageLook == nil)
-			#expect(read.pageLookPreference.chosen(transparentPagesAvailable: false) == look, "\(mode)")
+			#expect(read.pageLookPreference.chosen == look, "\(mode)")
 		}
 
 		// No mode at all, as before DEV-1020: off.
-		#expect(try preferences([:]).pageLookPreference.chosen(transparentPagesAvailable: false) == .original)
-	}
-
-	@Test
-	internal func aFileFromBefore06ReadsItsWebsiteAppearance() async throws {
-		let read = try preferences(["darkPages": "always", "transparentPagesByDefault": true])
-		#expect(read.pageLookPreference.chosen(transparentPagesAvailable: true) == .transparentDark)
-
-		let opaque = try preferences(["darkPages": "withTheme", "transparentPagesByDefault": false])
-		#expect(opaque.pageLookPreference.chosen(transparentPagesAvailable: true) == .system)
+		#expect(try preferences([:]).pageLookPreference.chosen == .original)
 	}
 
 	@Test
@@ -221,23 +185,32 @@ internal struct SitePageLookTests {
 		for look in SitePageLook.allCases {
 			var preferences: BrowserPreferences = .init()
 			preferences.pageLookPreference.choose(look)
+			preferences.transparentPagesByDefault = false
 			let saved: Data = try JSONEncoder().encode(preferences)
 			let object: [String: Any] = try #require(try JSONSerialization.jsonObject(with: saved) as? [String: Any])
 			#expect(object["darkPages"] as? String == look.darkPagesMode.rawValue, "\(look)")
 			#expect(object["pageLook"] as? String == look.rawValue, "\(look)")
 
 			let read = try JSONDecoder().decode(BrowserPreferences.self, from: saved)
-			#expect(read.pageLookPreference.chosen(transparentPagesAvailable: false) == look, "\(look)")
+			#expect(read.pageLookPreference.chosen == look, "\(look)")
 			#expect(read.general.pageLook == preferences.general.pageLook, "\(look)")
+
+			// Choosing a look leaves Transparency as it was: they are separate settings.
+			#expect(!read.transparentPagesByDefault, "\(look)")
+			#expect(!read.general.transparentPagesByDefault, "\(look)")
 		}
 	}
 
+	/// A look this build doesn't know reads as the mode: one from a newer Arx, and the
+	/// transparent looks the builds on the way to 0.6.0 wrote for a day.
 	@Test
-	internal func aFileReadsALookFromANewerArxAsItsMode() async throws {
-		let read = try preferences(["darkPages": "always", "pageLook": "sepia", "pageLookOnThisMac": "sepia"])
-		#expect(read.pageLook == nil)
-		#expect(read.pageLookOnThisMac == nil)
-		#expect(read.pageLookPreference.chosen(transparentPagesAvailable: false) == .dark)
+	internal func aFileReadsALookThisArxDoesNotKnowAsItsMode() async throws {
+		for unknown in ["sepia", "transparent", "transparentDark", "transparentLight"] {
+			let read = try preferences(["darkPages": "always", "pageLook": unknown, "pageLookOnThisMac": unknown])
+			#expect(read.pageLook == nil, "\(unknown)")
+			#expect(read.pageLookOnThisMac == nil, "\(unknown)")
+			#expect(read.pageLookPreference.chosen == .dark, "\(unknown)")
+		}
 	}
 
 	/// Reading keeps the synced look on this Mac, so a later save by a Mac on 0.5.0 can't
@@ -250,10 +223,10 @@ internal struct SitePageLookTests {
 		// A synced look the mode has moved away from is older than the mode: this Mac's stays.
 		let stale = try preferences(["darkPages": "off", "pageLook": "dark", "pageLookOnThisMac": "light"])
 		#expect(stale.pageLookOnThisMac == .light)
-		#expect(stale.pageLookPreference.chosen(transparentPagesAvailable: false) == .light)
+		#expect(stale.pageLookPreference.chosen == .light)
 	}
 
-	// MARK: - Site looks
+	// MARK: - Site looks and Transparency
 
 	/// A site Arx 0.5.0 turned dark pages off for, and one an older build set to Light, is
 	/// Original: the same list, the same meaning, whatever the default.
@@ -265,28 +238,65 @@ internal struct SitePageLookTests {
 			for isDark in [true, false] {
 				let configuration: DarkPagesConfiguration = .init(
 					look: look, appearanceIsDark: isDark, profiles: [profile],
-					siteLooks: [profile.id: ["figma.com": .transparentDark]]
+					siteLooks: [profile.id: ["figma.com": .dark]]
 				)
 				#expect(configuration.tone(of: url, in: profile.id) == .original, "\(look)")
-				#expect(configuration.opaqueSites(for: profile.id) == ["figma.com"], "\(look)")
-				#expect(configuration.transparentSites(for: profile.id).isEmpty, "\(look)")
 			}
 		}
 	}
 
-	/// The site looks older builds stored, Dark and Transparent, tone as they did on the engine
-	/// those builds have.
+	/// A site's look and its Transparency don't touch each other: every pair gives the look's
+	/// tone and the Transparency's list.
 	@Test
-	internal func olderSiteLooksToneAsTheyDid() async throws {
+	internal func aSitesLookAndTransparencyAreIndependent() async throws {
+		let profile: Profile = .init(id: .init(rawValue: UUID()), name: "Work", darkPagesOffSites: ["original.example"])
+		let looks: [Profile.ID: [String: SitePageLook]] = [
+			profile.id: ["dark.example": .dark, "light.example": .light, "system.example": .system],
+		]
+		let sites = ["original.example", "dark.example", "light.example", "system.example", "default.example"]
+		for transparency: SitePageTransparency? in [.on, .off, nil] {
+			for byDefault in [true, false] {
+				let stored: [Profile.ID: [String: SitePageTransparency]] =
+					transparency.map { value in [profile.id: Dictionary(uniqueKeysWithValues: sites.map { ($0, value) })] } ?? [:]
+				let configuration: DarkPagesConfiguration = .init(
+					look: .original,
+					transparentByDefault: byDefault,
+					appearanceIsDark: true,
+					profiles: [profile],
+					siteLooks: looks,
+					siteTransparency: stored
+				)
+				let tone = { (site: String) in configuration.tone(of: URL(string: "https://\(site)")!, in: profile.id) }
+				#expect(tone("original.example") == .original)
+				#expect(tone("dark.example") == .dark)
+				#expect(tone("light.example") == .light)
+				#expect(tone("system.example") == .dark)
+				#expect(tone("default.example") == .original)
+				#expect(configuration.transparentByDefault == byDefault)
+				#expect(configuration.opaqueSites(for: profile.id) == (transparency == .off ? sites.sorted() : []))
+
+				// The transparent sites are listed only where the default leaves a site opaque.
+				#expect(configuration.transparentSites(for: profile.id) == (transparency == .on && !byDefault ? sites.sorted() : []))
+			}
+		}
+	}
+
+	/// The site looks older builds stored, Dark and Transparent, as the pairs their Boosts read
+	/// as (Dark with Transparency off, System with it on): toned and faded as they were, on the
+	/// engine those builds have.
+	@Test
+	internal func olderSiteLooksToneAndFadeAsTheyDid() async throws {
 		let profile: Profile = .init(id: .init(rawValue: UUID()), name: "Work")
-		let looks: [Profile.ID: [String: SitePageLook]] = [profile.id: ["railway.com": .dark, "linear.app": .transparent]]
+		let looks: [Profile.ID: [String: SitePageLook]] = [profile.id: ["railway.com": .dark, "linear.app": .system]]
+		let transparency: [Profile.ID: [String: SitePageTransparency]] = [profile.id: ["railway.com": .off, "linear.app": .on]]
 		let engine: PageLookAvailability = .init(darkPages: true, transparentPages: true)
 		let railway: URL = try #require(URL(string: "https://railway.com"))
 		let linear: URL = try #require(URL(string: "https://linear.app"))
 		for look in [SitePageLook.original, .system, .dark] {
 			for isDark in [true, false] {
 				let configuration: DarkPagesConfiguration = .init(
-					look: look, appearanceIsDark: isDark, profiles: [profile], siteLooks: looks, availability: engine
+					look: look, transparentByDefault: false, appearanceIsDark: isDark, profiles: [profile],
+					siteLooks: looks, siteTransparency: transparency, availability: engine
 				)
 
 				// Dark was dark whatever the windows; Transparent was dark with dark windows only.
@@ -302,30 +312,37 @@ internal struct SitePageLookTests {
 	internal func siteLooksFollowWhatThisArxCanShow() async throws {
 		let profile: Profile = .init(id: .init(rawValue: UUID()), name: "Work")
 		let looks: [Profile.ID: [String: SitePageLook]] = [
-			profile.id: ["a.example": .transparentDark, "b.example": .light, "c.example": .transparentLight, "d.example": .system],
+			profile.id: ["a.example": .dark, "b.example": .light, "d.example": .system],
 		]
 
-		// Transparent pages off: the transparent looks are their opaque ones.
-		let opaque: DarkPagesConfiguration = .init(
-			look: .transparent, appearanceIsDark: false, profiles: [profile], siteLooks: looks,
-			availability: .init(darkPages: true, lightPages: true)
-		)
-		#expect(!opaque.transparentByDefault)
-		#expect(opaque.lightensByDefault)
-		#expect(opaque.transparentSites(for: profile.id).isEmpty)
-		#expect(opaque.onSites(for: profile.id) == ["a.example"])
-		#expect(opaque.lightSites(for: profile.id) == ["b.example", "c.example", "d.example"])
-		#expect(Set(opaque.opaqueSites(for: profile.id)) == ["a.example", "b.example", "c.example", "d.example"])
+		let all: DarkPagesConfiguration = .init(look: .system, appearanceIsDark: false, profiles: [profile], siteLooks: looks)
+		#expect(all.lightensByDefault)
+		#expect(all.onSites(for: profile.id) == ["a.example"])
+		#expect(all.lightSites(for: profile.id) == ["b.example", "d.example"])
 
-		// An engine that can't lighten: Light is Original, Transparent Light is Transparent.
+		// An engine that can't lighten: Light is Original, and so is System in light windows.
 		let darkening: DarkPagesConfiguration = .init(
-			look: .original, appearanceIsDark: true, profiles: [profile], siteLooks: looks,
+			look: .system, appearanceIsDark: false, profiles: [profile], siteLooks: looks,
 			availability: .init(darkPages: true, transparentPages: true)
 		)
+		#expect(!darkening.lightensByDefault)
+		#expect(!darkening.isActive)
 		#expect(darkening.lightSites(for: profile.id).isEmpty)
-		#expect(darkening.offSites(for: profile.id) == ["b.example"])
-		#expect(darkening.onSites(for: profile.id) == ["a.example", "c.example", "d.example"])
-		#expect(darkening.transparentSites(for: profile.id) == ["a.example", "c.example"])
+		#expect(darkening.offSites(for: profile.id) == ["b.example", "d.example"])
+		#expect(darkening.onSites(for: profile.id) == ["a.example"])
+	}
+
+	/// Before DEV-1562 a site left as it draws itself was also kept opaque. The sites that were
+	/// get a Transparency of Off, once; one that already has a Transparency keeps it.
+	@Test
+	internal func theSitesOpaqueBeforeTransparencyAreTheOriginalOnesWithoutOne() async throws {
+		let work: Profile = .init(id: .init(rawValue: UUID()), name: "Work", darkPagesOffSites: ["figma.com", "linear.app"])
+		let home: Profile = .init(id: .init(rawValue: UUID()), name: "Home")
+		let sites = SitePageTransparency.sitesOpaqueBeforeTransparency(
+			profiles: [work, home],
+			stored: [work.id: ["linear.app": .on, "news.example": .off]]
+		)
+		#expect(sites == [work.id: ["figma.com"]])
 	}
 
 	// MARK: - Already dark, already light
