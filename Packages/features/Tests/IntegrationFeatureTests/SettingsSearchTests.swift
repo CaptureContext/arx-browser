@@ -88,10 +88,12 @@ internal struct SettingsSearchTests {
 		("Keep pinned tabs loaded", .row(.advanced, .memoryPinnedTabs)),
 		("bfcache", .row(.advanced, .backForwardCache)),
 		("Pages kept", .row(.advanced, .backForwardCache)),
-		("Dark pages", .row(.appearance, .darkPages)),
+		("Dark pages", .row(.appearance, .websiteAppearance)),
 		("Website appearance", .row(.appearance, .websiteAppearance)),
-		("night", .row(.appearance, .darkPages)),
-		("darken", .row(.appearance, .darkPages)),
+		("night", .row(.appearance, .websiteAppearance)),
+		("darken", .row(.appearance, .websiteAppearance)),
+		("lighten", .row(.appearance, .websiteAppearance)),
+		("Transparent Dark", .row(.appearance, .websiteAppearance)),
 		("Match site", .row(.appearance, .matchSite)),
 		("website color", .row(.appearance, .matchSite)),
 		("Window material", .row(.appearance, .windowMaterial)),
@@ -114,7 +116,6 @@ internal struct SettingsSearchTests {
 			Set(index.filter { !$0.isAvailable(.init()) }.map(\.destination)),
 			[
 				.row(.links, .linkStatus),
-				.row(.appearance, .darkPages),
 				.row(.appearance, .websiteAppearance),
 				.row(.appearance, .matchSite),
 				.row(.appearance, .windowMaterial),
@@ -125,22 +126,20 @@ internal struct SettingsSearchTests {
 		// Without transparent pages, "blur" finds the window's material (DEV-1505 round 3).
 		let materialOnly = index.filter { $0.isAvailable(.init(windowMaterial: true)) }
 		expectNoDifference(materialOnly.matching("blur").first?.destination, .row(.appearance, .windowMaterial))
-		// With transparent pages, Website appearance takes Dark pages' place (round 7).
+		// Website appearance shows with dark pages, with transparent pages or with both (DEV-1562).
 		expectNoDifference(
 			Set(index.filter { !$0.isAvailable(.all) }.map(\.destination)),
-			[.row(.general, .newTabPlacement), .row(.appearance, .darkPages)]
+			[.row(.general, .newTabPlacement)]
 		)
-		let transparent = index.filter { $0.isAvailable(.init(darkPages: true, transparentPages: true)) }
-		expectNoDifference(transparent.matching("night").first?.destination, .row(.appearance, .websiteAppearance))
-		expectNoDifference(transparent.matching("transparent").first?.destination, .row(.appearance, .websiteAppearance))
-		#expect(!transparent.contains { $0.destination == .row(.appearance, .darkPages) })
-
-		let shown = index.filter { $0.isAvailable(.init(darkPages: true)) }
-		expectNoDifference(shown.matching("night").first?.destination, .row(.appearance, .darkPages))
-		#expect(shown.matching("dark mode").contains { $0.destination == .row(.appearance, .darkPages) })
-		expectNoDifference(shown.matching("dark mode").first?.destination, .row(.appearance, .theme))
+		for flags: SettingsFeatureFlags in [.init(darkPages: true, transparentPages: true), .init(transparentPages: true), .init(darkPages: true)] {
+			let shown = index.filter { $0.isAvailable(flags) }
+			expectNoDifference(shown.matching("night").first?.destination, .row(.appearance, .websiteAppearance))
+			expectNoDifference(shown.matching("transparent").first?.destination, .row(.appearance, .websiteAppearance))
+			#expect(shown.matching("dark mode").contains { $0.destination == .row(.appearance, .websiteAppearance) })
+			expectNoDifference(shown.matching("dark mode").first?.destination, .row(.appearance, .theme))
+		}
 		let hidden = index.filter { $0.isAvailable(.init()) }
-		#expect(!hidden.matching("night").contains { $0.destination == .row(.appearance, .darkPages) })
+		#expect(!hidden.matching("night").contains { $0.destination == .row(.appearance, .websiteAppearance) })
 	}
 
 	/// DEV-871: search finds AI Commands only in a build that lists it.

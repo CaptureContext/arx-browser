@@ -384,9 +384,17 @@ public enum AutomationPreferenceKey: String, Codable, CaseIterable, Comparable, 
 	/// Settings › Links › Show where links go (DEV-1111).
 	case showsLinkStatus
 
-	/// Settings › Appearance › Dark pages (DEV-1020, DEV-1141): `off`, `withTheme` or `always`.
-	/// Agents see it only while the `ARX_DARK_PAGES` feature flag is on.
+	/// Dark pages' mode as it was before DEV-1562 (DEV-1020, DEV-1141): `off`, `withTheme` or
+	/// `always`. Kept so an agent that learned it still works: it reads as ``pageLook``'s mode,
+	/// and setting it chooses the look with that mode, transparent if the look was. Agents see it
+	/// only while the `ARX_DARK_PAGES` feature flag is on.
 	case darkPages
+
+	/// Settings › Appearance & Sound › Website appearance (DEV-1562), the look of every site
+	/// whose site menu chooses none: `original`, `dark`, `light`, `system`, `transparent`,
+	/// `transparentDark` or `transparentLight`. Agents see it while dark pages or transparent
+	/// pages are on; a look this Arx can't show is refused.
+	case pageLook
 
 	// DEV-1144: protected media, under the WebKit sites list.
 	/// `fairPlayInTab` or `webKitPage`.
@@ -453,6 +461,7 @@ public enum AutomationPreferenceKey: String, Codable, CaseIterable, Comparable, 
 		case .runwayAppearance: .choice(RunwayAppearance.allCases.map(\.rawValue))
 		case .identityCardStyle: .choice(IdentityCardStyle.allCases.map(\.rawValue))
 		case .darkPages: .choice(DarkPagesMode.allCases.map(\.rawValue))
+		case .pageLook: .choice(SitePageLook.allCases.map(\.rawValue))
 		case .tintHue: .number(0 ... 360)
 		case .tintIntensity, .grainIntensity: .number(0 ... 1)
 		case .grainSize: .number(1 ... 3)
@@ -517,6 +526,7 @@ public enum AutomationPreferenceKey: String, Codable, CaseIterable, Comparable, 
 		case .crossSiteLinkFromPinnedTabs: .string(preferences.crossSiteLinkFromPinnedTabs.rawValue)
 		case .showsLinkStatus: .bool(preferences.showsLinkStatus)
 		case .darkPages: .string(preferences.darkPages.rawValue)
+		case .pageLook: .string(preferences.pageLookPreference.chosen(transparentPagesAvailable: FeatureFlag.transparentPages.isOn()).rawValue)
 		case .appTheme: .string(preferences.appTheme.rawValue)
 		case .sidebarPosition: .string(preferences.sidebarPosition.rawValue)
 		case .spaceTransition: .string(preferences.spaceTransition.rawValue)
@@ -629,7 +639,14 @@ extension BrowserPreferences {
 			case let (.crossSiteLinkFromPinnedTabs, .string(value)):
 				preferences.crossSiteLinkFromPinnedTabs = try Self.choice(value)
 			case let (.showsLinkStatus, .bool(value)): preferences.showsLinkStatus = value
-			case let (.darkPages, .string(value)): preferences.darkPages = try Self.choice(value)
+			case let (.darkPages, .string(value)):
+				let mode: DarkPagesMode = try Self.choice(value)
+				let chosen = preferences.pageLookPreference.chosen(transparentPagesAvailable: FeatureFlag.transparentPages.isOn())
+				if chosen.darkPagesMode != mode {
+					preferences.pageLookPreference.choose(.init(darkPages: mode, transparentByDefault: chosen.isTransparent))
+				}
+
+			case let (.pageLook, .string(value)): preferences.pageLookPreference.choose(try Self.choice(value))
 			case let (.appTheme, .string(value)): preferences.appTheme = try Self.choice(value)
 			case let (.sidebarPosition, .string(value)): preferences.sidebarPosition = try Self.choice(value)
 			case let (.spaceTransition, .string(value)): preferences.spaceTransition = try Self.choice(value)

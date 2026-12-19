@@ -12,15 +12,14 @@
 
 namespace arx {
 
-// A page's dark pages setting, kept with its contents.
+// A page's tone and its sites', kept with its contents.
 class DarkPagesData final : public content::WebContentsUserData<DarkPagesData> {
  public:
   ~DarkPagesData() override = default;
 
-  bool enabled = false;
-  std::vector<std::string> off_sites;
-  // Sites kept dark whether or not the page is (DEV-1505 round 3).
-  std::vector<std::string> on_sites;
+  PageTone tone = PageTone::kOriginal;
+  // The sites that take another tone; the first that matches wins.
+  std::vector<std::pair<std::string, PageTone>> sites;
 
  private:
   explicit DarkPagesData(content::WebContents* contents)
@@ -34,9 +33,9 @@ WEB_CONTENTS_USER_DATA_KEY_IMPL(DarkPagesData);
 
 namespace {
 
-// Main thread. A plain bool: base::NoDestructor rejects trivially destructible
-// types.
-bool g_default_enabled = false;
+// Main thread. A plain value: base::NoDestructor rejects trivially
+// destructible types.
+PageTone g_default_tone = PageTone::kOriginal;
 
 // The site of an http(s) address as KeptLoadedSite.site(of:) reads it: the
 // lowercased host without a trailing dot or a leading "www.". IPv6 hosts keep
@@ -49,82 +48,119 @@ std::string SiteOf(const GURL& url) {
   return host;
 }
 
-bool Matches(const std::string& site, const std::vector<std::string>& sites) {
-  for (const auto& listed : sites) {
-    if (site == listed || base::EndsWith(site, "." + listed)) return true;
-  }
-  return false;
+bool Matches(const std::string& site, const std::string& listed) {
+  return site == listed || base::EndsWith(site, "." + listed);
 }
 
-// Whether the page's main document is darkened: an http(s) site that isn't
-// turned off, while the page is dark or the site is kept dark, or the blank
-// document a dark page starts with.
-bool ShouldDarken(content::WebContents* contents, const DarkPagesData& data) {
+// The tone of the page's main document: its site's, else the page's, for an
+// http(s) site. The blank document a page starts with takes the page's, so a
+// dark page never flashes white before its first site loads; it has nothing
+// to lighten. Any other address is left as it is.
+PageTone ToneOf(content::WebContents* contents, const DarkPagesData& data) {
   const GURL& url = contents->GetPrimaryMainFrame()->GetLastCommittedURL();
-  if (url.is_empty() || url.IsAboutBlank()) return data.enabled;
+  if (url.is_empty() || url.IsAboutBlank()) {
+    return data.tone == PageTone::kLighten ? PageTone::kKeepLight : data.tone;
+  }
   const std::string site = SiteOf(url);
-  if (site.empty() || Matches(site, data.off_sites)) return false;
-  return data.enabled || Matches(site, data.on_sites);
+  if (site.empty()) return PageTone::kOriginal;
+  for (const auto& listed : data.sites) {
+    if (Matches(site, listed.first)) return listed.second;
+  }
+  return data.tone;
+}
+
+DarkPagesData* DataOf(content::WebContents* contents) {
+  if (!DarkPagesData::FromWebContents(contents)) {
+    DarkPagesData::CreateForWebContents(contents);
+  }
+  return DarkPagesData::FromWebContents(contents);
 }
 
 }  // namespace
 
 void SetDefaultDarkPages(bool enabled) {
-  g_default_enabled = enabled;
+  g_default_tone = enabled ? PageTone::kDarken : PageTone::kOriginal;
+}
+
+void SetDefaultPageTone(PageTone tone) {
+  g_default_tone = tone;
 }
 
 void AttachDarkPages(content::WebContents* contents) {
   if (DarkPagesData::FromWebContents(contents)) return;
-  DarkPagesData::CreateForWebContents(contents);
-  auto* data = DarkPagesData::FromWebContents(contents);
-  data->enabled = g_default_enabled;
-  if (data->enabled) contents->NotifyPreferencesChanged();
+  auto* data = DataOf(contents);
+  data->tone = g_default_tone;
+  if (data->tone != PageTone::kOriginal) contents->NotifyPreferencesChanged();
+}
+
+void SetPageTones(content::WebContents* contents,
+                  PageTone tone,
+                  std::vector<std::pair<std::string, PageTone>> sites) {
+  auto* data = DataOf(contents);
+  const PageTone was = ToneOf(contents, *data);
+  data->tone = tone;
+  data->sites = std::move(sites);
+  // Recomputing runs ApplyDarkPages again; only a change is worth a restyle.
+  if (ToneOf(contents, *data) != was) contents->NotifyPreferencesChanged();
 }
 
 void SetDarkPages(content::WebContents* contents,
                   bool enabled,
                   std::vector<std::string> off_sites) {
-  auto* data = DarkPagesData::FromWebContents(contents);
-  if (!data) {
-    DarkPagesData::CreateForWebContents(contents);
-    data = DarkPagesData::FromWebContents(contents);
-  }
-  const bool was = ShouldDarken(contents, *data);
-  data->enabled = enabled;
-  data->off_sites.clear();
-  data->on_sites.clear();
-  // An entry starting with "+" is a site kept dark; an engine before round 3
-  // reads it as an off site no host matches.
+  // An entry starting with "+" is a site kept dark; an off site wins over it,
+  // so the off sites go first.
+  std::vector<std::pair<std::string, PageTone>> sites;
+  std::vector<std::pair<std::string, PageTone>> on_sites;
   for (auto& site : off_sites) {
     if (base::StartsWith(site, "+")) {
-      if (site.size() > 1) data->on_sites.push_back(site.substr(1));
+      if (site.size() > 1) on_sites.emplace_back(site.substr(1), PageTone::kDarken);
     } else {
-      data->off_sites.push_back(std::move(site));
+      sites.emplace_back(std::move(site), PageTone::kOriginal);
     }
   }
-  // Recomputing runs ApplyDarkPages again; only a change is worth a restyle.
-  if (ShouldDarken(contents, *data) != was) contents->NotifyPreferencesChanged();
+  for (auto& site : on_sites) sites.push_back(std::move(site));
+  SetPageTones(contents, enabled ? PageTone::kDarken : PageTone::kOriginal,
+               std::move(sites));
 }
 
 bool ApplyDarkPages(content::WebContents* contents,
                     blink::web_pref::WebPreferences* prefs) {
   const auto* data = DarkPagesData::FromWebContents(contents);
-  if (!data || !ShouldDarken(contents, *data)) {
-    // A page that stops being dark goes back to Chrome's own values, which
-    // OverrideWebPreferences just computed; after a navigation they stand.
-    if (!data || !prefs->force_dark_mode_enabled) return false;
-    prefs->force_dark_mode_enabled = false;
-    return true;
+  if (!data) return false;
+  using Scheme = blink::mojom::PreferredColorScheme;
+  // OverrideWebPreferences just computed Chrome's own values, and after a
+  // navigation they stand: a page that goes back to Original keeps them.
+  bool forced = false;
+  Scheme scheme = prefs->preferred_color_scheme;
+  Scheme scrollbars = prefs->preferred_root_scrollbar_color_scheme;
+  switch (ToneOf(contents, *data)) {
+    case PageTone::kOriginal:
+      break;
+    case PageTone::kDarken:
+      // A site whose color-scheme includes dark keeps its own dark theme. One
+      // with only prefers-color-scheme rules gets them, and Blink drops the
+      // forcing while they apply (DEV-1077).
+      forced = true;
+      scheme = scrollbars = Scheme::kDark;
+      break;
+    case PageTone::kKeepDark:
+      scheme = scrollbars = Scheme::kDark;
+      break;
+    case PageTone::kLighten:
+      // Forced with a light scheme is forced lightening to Arx's Blink.
+      forced = true;
+      scheme = scrollbars = Scheme::kLight;
+      break;
+    case PageTone::kKeepLight:
+      scheme = scrollbars = Scheme::kLight;
+      break;
   }
-  bool changed = !prefs->force_dark_mode_enabled ||
-                 prefs->preferred_color_scheme != blink::mojom::PreferredColorScheme::kDark;
-  prefs->force_dark_mode_enabled = true;
-  // A site whose color-scheme includes dark keeps its own dark theme. One with
-  // only prefers-color-scheme rules gets them, still marked forced: Blink's
-  // thresholds leave its dark colors, but accents and images may change
-  // (DEV-1077).
-  prefs->preferred_color_scheme = blink::mojom::PreferredColorScheme::kDark;
-  prefs->preferred_root_scrollbar_color_scheme = blink::mojom::PreferredColorScheme::kDark;
+  const bool changed = prefs->force_dark_mode_enabled != forced ||
+                       prefs->preferred_color_scheme != scheme ||
+                       prefs->preferred_root_scrollbar_color_scheme != scrollbars;
+  prefs->force_dark_mode_enabled = forced;
+  prefs->preferred_color_scheme = scheme;
+  prefs->preferred_root_scrollbar_color_scheme = scrollbars;
   return changed;
 }
 

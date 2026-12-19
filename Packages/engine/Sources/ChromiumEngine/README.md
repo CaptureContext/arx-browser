@@ -203,7 +203,7 @@ DEV-877 (`ChromiumProtectedMedia.swift`): `observeProtectedMedia` hears pages th
 
 DEV-915 (`ChromiumBatterySaver.swift`): `setBatterySaverMode`, `batterySaverIsActive` and `observeBatterySaver` set Chrome's Battery Saver pref and hear it turn on and off (`ArxEngineSetBatterySaverMode`, `ArxEngineBatterySaverIsActive`, `ArxEngineObserveBatterySaver`). Optional exports; older engines do nothing.
 
-DEV-1020 (`ChromiumDarkPages.swift`): `supportsDarkPages`, `setDefaultDarkPages(enabled:)` for pages created later, and `setDarkPages(_:enabled:offSites:)` for one page (`ArxEngineSetPageDarkPages`). Optional export; older engines do nothing.
+DEV-1020, DEV-1562 (`ChromiumDarkPages.swift`): `supportsDarkPages`, `setDefaultDarkPages(enabled:)` for pages created later, and `setDarkPages(_:enabled:offSites:)` for one page (`ArxEngineSetPageDarkPages`). `supportsPageTones`, `setDefaultPageTone(_:)` and `setPageTones(_:tone:sites:)` (`ArxEngineSetPageTones`) give a page a `ChromiumPageTone` (original, darken, lighten, keepDark, keepLight) and its sites their own, first match first. Optional exports; older engines do nothing, and an engine without the second has no Light looks.
 
 DEV-905 (`ChromiumDeviceChoosers.swift`): `observeDeviceChoosers`, `deviceChooser(on:)`, `answerDeviceChooser`, `rescanDeviceChooser`, `deviceGrants(profile:)` and `revokeDeviceGrant` over the device chooser exports. Optional; without them Chrome cancels every request, as before.
 

@@ -119,8 +119,11 @@ internal struct BoostsStoreTests {
 		store.flush()
 
 		let reopened = BoostsStore(directory: directory)
-		#expect(reopened.sitesByProfile(with: .transparent) == [first: ["linear.app"], second: ["linear.app"]])
-		#expect(reopened.sitesByProfile(with: .dark) == [first: ["railway.com"]])
+		#expect(reopened.looksByProfile() == [
+			first: ["linear.app": .transparent, "railway.com": .dark],
+			second: ["linear.app": .transparent],
+		])
+		#expect(reopened.looks(in: first) == ["linear.app": .transparent, "railway.com": .dark])
 
 		// Automatic takes the look away, and a Boost with nothing else goes.
 		#expect(reopened.setLook(nil, site: "railway.com", in: first))

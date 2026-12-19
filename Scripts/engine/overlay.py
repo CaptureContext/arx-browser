@@ -70,6 +70,7 @@ EXTRA_EXPORTS = [
     "_ArxEngineSetCastPickerHandler",
     "_ArxEngineShowCastPicker",
     "_ArxEngineSetPageDarkPages",
+    "_ArxEngineSetPageTones",
     "_ArxEngineSetPageTransparentBackground",
     "_ArxEngineTranslucentBackgroundsEnabled",
     "_ArxEngineChooseCastDevice",
@@ -398,6 +399,9 @@ def apply(source=SOURCE, team=""):
     apply_bfcache_media_session(source)
     from .dark_pages_overlay import apply as apply_dark_pages
     apply_dark_pages(source)
+    # DEV-1562: forced lightening and a gentler darkening; after dark_pages_overlay.
+    from .page_tones_overlay import apply as apply_page_tones
+    apply_page_tones(source)
     from .file_stream_guard_overlay import apply as apply_file_stream_guard
     apply_file_stream_guard(source)
     # Chromium 158: Arx pages, which have no Chrome tab, keep their popup blocker.

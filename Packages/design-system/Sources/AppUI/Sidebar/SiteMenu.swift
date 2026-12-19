@@ -704,15 +704,16 @@ extension SiteMenu.UnreadBadges {
 }
 
 extension SiteMenu.PageLook {
-	/// The row's pop-up: Automatic names the look Settings gives the site now.
+	/// The row's pop-up: Default names the look Settings gives the site now.
 	public var choice: SiteMenu.Choice<SitePageLook> {
 		.init(stored: site, inherited: automatic, options: options)
 	}
 }
 
 extension SiteMenu {
-	/// The site's page look (DEV-1505 round 3), nil while it's Automatic, what Automatic gives it
-	/// now, and the looks it can take: Transparent only while transparent pages are on.
+	/// The site's page look (DEV-1505 round 3, DEV-1562), nil while it's Default, what Default
+	/// gives it now, and the looks it can take: the ones this Arx can show, the transparent ones
+	/// only while transparent pages are on.
 	public struct PageLook: Equatable, Sendable {
 		public var site: SitePageLook?
 		public var automatic: SitePageLook

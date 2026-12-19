@@ -223,7 +223,7 @@ public final class WebKitPages {
 			if let hiddenElements { page.setHiddenElements(hiddenElements.sites(for: tab.profileID)) }
 			if page.isTransparent { page.setBoosts(boosts?.boosts(for: tab.profileID) ?? [:], page: transparentPageStyle(page)) }
 		}
-		page.darkening.darkens = darkens(page)
+		page.darkening.tone = tone(page)
 		pages[tab.id] = page
 		return page
 	}
@@ -262,18 +262,18 @@ public final class WebKitPages {
 			|| configuration.transparentSites != darkPages.transparentSites
 		darkPages = configuration
 		for page in pages.values {
-			page.darkening.darkens = darkens(page)
+			page.darkening.tone = tone(page)
 			page.applyDarkPages()
 		}
 		if opaqueChanged { transparentPageStylesChanged() }
 	}
 
-	private func darkens(_ page: WebKitPage) -> (@MainActor (URL) -> Bool)? {
+	private func tone(_ page: WebKitPage) -> (@MainActor (URL) -> PageTone)? {
 		let profile = darkPagesProfile(page)
-		guard darkPages.darkensAny(in: profile) else { return nil }
+		guard darkPages.tonesAny(in: profile) else { return nil }
 
 		let configuration = darkPages
-		return { url in configuration.darkens(url, in: profile) }
+		return { url in configuration.tone(of: url, in: profile) }
 	}
 
 	internal func close(_ id: Tab.ID) {

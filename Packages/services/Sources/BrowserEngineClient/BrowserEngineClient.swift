@@ -254,20 +254,26 @@ public struct BrowserEngineClient: Sendable {
 		_ factor: Double?
 	) -> Bool = { _, _, _, _ in false }
 
-	/// DEV-1505 round 3: the page look `profile` keeps for `site` itself, nil for none.
-	public var pageLook: @MainActor @Sendable (Profile.ID, _ site: String) -> BrowserPageLook? = { _, _ in nil }
+	/// DEV-1505 round 3, DEV-1562: the page look `profile` keeps for `site` itself in the site's
+	/// Boost, nil for none. Never Original, which is the profile's dark pages off sites.
+	public var pageLook: @MainActor @Sendable (Profile.ID, _ site: String) -> SitePageLook? = { _, _ in nil }
 
-	/// DEV-1505 round 3: sets the page look `profile` keeps for `site`, nil for none. The app
-	/// sends the engine the dark pages configuration it gives; false when it can't keep it.
+	/// DEV-1505 round 3, DEV-1562: sets the page look `profile` keeps for `site` in the site's
+	/// Boost, nil or Original for none. The app sends the engine the dark pages configuration it
+	/// gives; false when it can't keep it.
 	public var setPageLook: @MainActor @Sendable (
 		Profile.ID,
 		_ site: String,
-		BrowserPageLook?
+		SitePageLook?
 	) -> Bool = { _, _, _ in false }
 
-	/// DEV-1505 round 3: every profile's sites with each page look, for the dark pages
-	/// configuration.
-	public var pageLookSites: @MainActor @Sendable (BrowserPageLook) -> [Profile.ID: [String]] = { _ in [:] }
+	/// DEV-1505 round 3, DEV-1562: every profile's sites that keep a page look, each with its
+	/// look, for the dark pages configuration.
+	public var pageLookSites: @MainActor @Sendable () -> [Profile.ID: [String: SitePageLook]] = { [:] }
+
+	/// DEV-1562: whether the engine can ask a page for its light theme and lighten one that has
+	/// none, which the Light looks need.
+	public var supportsLightPages: @MainActor @Sendable () -> Bool = { false }
 
 	/// DEV-1505 round 3: the blur behind faint bars and floating boxes on transparent pages, in
 	/// CSS pixels; nil turns it off.

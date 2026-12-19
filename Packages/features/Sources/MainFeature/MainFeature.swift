@@ -65,17 +65,19 @@ public struct MainFeature {
 		/// the device capture popover (DEV-757).
 		public var deviceCaptureEnabled: Bool
 
-		/// Dark pages are offered: the feature flag, an engine that has them and a mode other than
-		/// Off (DEV-1020). Shows the Dark Page command and the site menu's row.
+		/// Dark pages are offered: the feature flag, an engine that has them and a Website
+		/// appearance that darkens sites, always or with the theme (DEV-1020). Shows the Dark Page
+		/// command and the site menu's switch.
 		public var darkPagesOffered: Bool
 
-		/// Transparent pages are on (`ARX_TRANSPARENT_PAGES`, DEV-1505): the site menu shows the
-		/// Page look row. Off, it's hidden (round 7).
-		public var transparentPagesOffered: Bool
+		/// What this Arx can do for a page look (DEV-1562): dark pages, lightening and
+		/// transparent pages. The site menu shows the Page look row with the looks it allows,
+		/// when there is more than one.
+		public var pageLooks: PageLookAvailability
 
-		/// Settings' Website appearance is Transparent (DEV-1505 round 7): the site menu's Page
-		/// look names Transparent as Automatic. On, as it is by default.
-		public var transparentPagesByDefault: Bool
+		/// Settings' Website appearance (DEV-1562): the look the site menu's Page look names as
+		/// Default.
+		public var defaultPageLook: SitePageLook
 
 		/// The device capture last taken in this window, which the popover opens with.
 		public var deviceCaptureStyle: DeviceCaptureStyle
@@ -268,8 +270,8 @@ public struct MainFeature {
 			self.showsDeveloperHeader = false
 			self.deviceCaptureEnabled = false
 			self.darkPagesOffered = false
-			self.transparentPagesOffered = false
-			self.transparentPagesByDefault = true
+			self.pageLooks = .init()
+			self.defaultPageLook = .original
 			self.deviceCaptureStyle = .default
 			self.isClosing = false
 			self.sidebarWidth = sidebarWidth

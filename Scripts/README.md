@@ -59,6 +59,16 @@ Until Arx Dev's profile exists (DEV-1013), a signed Debug build prints a notice 
 
 `make cloudkit-schema` (`cloudkit_schema.py`, DEV-1209) writes `CloudKit/arx.ckdb` from the synced tables by running WorkspaceSync's `CloudKitSchemaTests` in record mode, keeping the record types and fields the file had. `make cloudkit-schema ARGS='--compare production'` (or `development`) exports that environment's schema with `xcrun cktool export-schema` and fails listing the record types and fields it lacks; it needs `DEVELOPMENT_TEAM` and a management token from `xcrun cktool save-token`. `test_cloudkit_schema` covers the parsing and the comparison with a stand-in `cktool`. See DEVELOPMENT.md › iCloud schema.
 
+## Site appearance comparison
+
+`Scripts/site_appearance` compares how a fixed set of pages looks under Safari's Adaptive Dark Mode, Blink's forced darkening and Arx's WebKit stylesheet (DEV-1562). `fixtures/` holds 14 pages, each marking the points to sample with `data-sample`: light only, dark through `prefers-color-scheme`, through `color-scheme`, through a class, through a class a script adds late, drawn dark, declared dark only, a dark wrapper on a light body, mixed panels, images and icons on light and on dark, gradients, code blocks, and controls with shadows.
+
+```sh
+python3 -m Scripts.site_appearance.compare --out <folder> --chromium <chrome-headless-shell> [--script <file.js>]
+```
+
+It builds `render_webkit.swift`, a windowless `WKWebView` renderer, and writes one PNG and one JSON per page and mode, then `report.json` with every sampled color: `webkit-light`, `webkit-dark`, `safari` (Adaptive Dark Mode through WebKit's SPI), `webkit-script` (a darkening script passed with `--script`), and with `--chromium`, a Chromium headless shell's `blink-light`, `blink-dark` and `blink-forced`. Nothing opens a window. The headless shell is not Arx's engine: it has no Arx overlay. `.agents/research/site-appearance.md` has the findings of 19 December 2026.
+
 ## Benchmark
 
 `make benchmark` (`benchmark.py`, DEV-682) measures Arx, and Chrome when `/Applications/Google Chrome.app` exists, on this Mac. It builds the signed app in Release into `build/BenchmarkDerivedData`, apart from `make run`'s `build/DerivedData` so a running build is never replaced (a full build the first time; `--app PATH` measures an existing build instead) and writes `build/benchmarks/<UTC time>/results.json` and `results.md`: one table with a column per browser, plus the Mac model, chip, memory, macOS build, power source, Git commit, app version and engine (Chromium) version. A full run takes about 29 minutes, most of it the native step's tabs and its freeze wait (`--skip-native` leaves them out). Close other heavy apps first and keep the Mac on power; the load average at the start is recorded. `--quick` runs every step briefly (one warm launch, 5 s idle windows, 3 tabs, 3 switches, a 20 s freeze wait, no Chrome) to check that the harness works on a branch; its report says it is not a baseline. When a browser stops early, the report keeps every number measured before that and names the step, and `make benchmark` exits with status 1.

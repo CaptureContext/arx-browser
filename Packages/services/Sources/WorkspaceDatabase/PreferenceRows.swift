@@ -15,7 +15,7 @@ public enum PreferenceDomain: String, CaseIterable, Sendable {
 	public var keys: [String] {
 		switch self {
 		case .appearance:
-			["appIcon", "appTheme", "chromeAccent", "chromeMatchesSite", "chromeTint", "darkPages", "grainEnabled", "grainIntensity", "grainSize", "identityCardStyle", "sidebarPosition", "windowMaterials"]
+			["appIcon", "appTheme", "chromeAccent", "chromeMatchesSite", "chromeTint", "darkPages", "grainEnabled", "grainIntensity", "grainSize", "identityCardStyle", "pageLook", "sidebarPosition", "windowMaterials"]
 
 		case .links:
 			[

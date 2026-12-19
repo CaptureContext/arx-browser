@@ -118,6 +118,53 @@ internal struct WorkspaceDatabaseTests {
 		expectNoDifference(try directory.open().load()?.preferences, Fixture.preferences)
 	}
 
+	/// DEV-1562: the page look syncs in the appearance record beside Dark pages' mode, and a copy
+	/// stays on this Mac. A Mac on Arx 0.5.0 writes that record back without the look, which it
+	/// doesn't know: the copy keeps the choice while the mode is unchanged, and a mode changed
+	/// there decides.
+	@Test
+	internal func thePageLookSyncsAndSurvivesAnOlderArxRewritingItsRecord() async throws {
+		let directory: TemporaryDirectory = try .init()
+		let database: WorkspaceDatabase = try directory.open()
+		var preferences = Fixture.preferences
+		preferences.pageLookPreference.choose(.transparentDark)
+		try database.save(Fixture.organization, preferences: preferences)
+
+		let (row, local) = try await database.database.read { db in
+			(
+				try PreferenceRecord.find(PreferenceDomain.appearance.rawValue).fetchOne(db),
+				try LocalPreferenceRecord.all.fetchAll(db).map(\.id)
+			)
+		}
+		#expect(row?.value.contains("transparentDark") == true)
+		#expect(row?.value.contains("\"always\"") == true)
+		#expect(local.contains("pageLookOnThisMac"))
+		#expect(!local.contains("pageLook"))
+		expectNoDifference(try directory.open().load()?.preferences, preferences)
+
+		// Arx 0.5.0 changed another Appearance setting.
+		try await database.database.write { db in
+			try db.execute(
+				sql: "UPDATE preference SET value = json_remove(value, '$.pageLook') WHERE id = ?",
+				arguments: [PreferenceDomain.appearance.rawValue]
+			)
+		}
+		var loaded = try #require(try directory.open().load()?.preferences)
+		#expect(loaded.pageLook == nil)
+		expectNoDifference(loaded.pageLookPreference.chosen(transparentPagesAvailable: false), .transparentDark)
+
+		// Arx 0.5.0 turned dark pages off.
+		try await database.database.write { db in
+			try db.execute(
+				sql: "UPDATE preference SET value = json_set(value, '$.darkPages', 'off') WHERE id = ?",
+				arguments: [PreferenceDomain.appearance.rawValue]
+			)
+		}
+		loaded = try #require(try directory.open().load()?.preferences)
+		expectNoDifference(loaded.pageLookPreference.chosen(transparentPagesAvailable: true), .transparent)
+		expectNoDifference(loaded.pageLookPreference.chosen(transparentPagesAvailable: false), .original)
+	}
+
 	@Test
 	internal func defaultPreferencesRoundTrip() async throws {
 		let directory: TemporaryDirectory = try .init()
