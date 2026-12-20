@@ -104,13 +104,67 @@ internal struct BoostStylesTests {
 		#expect(!BoostStyles.covers("railway.co", sites: ["railway.com"]))
 	}
 
-	/// Round 3: a Boost that keeps only a page look isn't empty, and an older file reads without one.
+	/// A Boost that keeps only a page look or a Transparency isn't empty, and an older file reads
+	/// without either.
 	@Test
-	internal func aLookIsPartOfTheBoost() throws {
-		#expect(!Boost(site: "railway.com", look: .transparent).isEmpty)
+	internal func aLookAndATransparencyArePartOfTheBoost() throws {
+		#expect(!Boost(site: "railway.com", look: .system).isEmpty)
+		#expect(!Boost(site: "railway.com", transparency: .off).isEmpty)
 		#expect(Boost(site: "railway.com").isEmpty)
 		let old = try JSONDecoder().decode(Boost.self, from: Data(#"{"site":"example.com","elements":[]}"#.utf8))
 		#expect(old.look == nil)
+		#expect(old.transparency == nil)
+	}
+
+	/// DEV-1562: the looks older builds wrote read as the look and Transparency that keep the
+	/// site as it was. Dark was dark and opaque; Transparent was transparent and dark with
+	/// Arx's dark windows.
+	@Test
+	internal func anOlderLookReadsAsItsLookAndTransparency() throws {
+		let pairs: [(String, Boost.Look?, Boost.Transparency?)] = [
+			("dark", .dark, .off),
+			("transparent", .system, .on),
+			// Never shipped, and nothing this build knows: no look, as from a newer Arx.
+			("transparentDark", nil, nil),
+			("sepia", nil, nil),
+		]
+		for (name, look, transparency) in pairs {
+			let older = try JSONDecoder().decode(
+				Boost.self,
+				from: Data(#"{"site":"example.com","elements":[{"selector":".a","transparentFactor":0.4}],"look":"\#(name)"}"#.utf8)
+			)
+			#expect(older.look == look, "\(name)")
+			#expect(older.transparency == transparency, "\(name)")
+			#expect(older.elements == [.init(selector: ".a", transparentFactor: 0.4)], "\(name)")
+		}
+	}
+
+	/// Every look and Transparency survives a save, each alone and together, under keys an older
+	/// build doesn't read: it sees no look instead of failing on one it doesn't know.
+	@Test
+	internal func everyLookAndTransparencyReadsBack() throws {
+		#expect(Boost.Look.allCases.map(\.rawValue) == ["dark", "light", "system"])
+		#expect(Boost.Transparency.allCases.map(\.rawValue) == ["on", "off"])
+		for look in Boost.Look.allCases.map(Optional.some) + [nil] {
+			for transparency in Boost.Transparency.allCases.map(Optional.some) + [nil] {
+				let boost = Boost(site: "example.com", elements: [.init(selector: ".a", transparentFactor: 0.4)], look: look, transparency: transparency)
+				let saved = try JSONEncoder().encode(boost)
+				#expect(try JSONDecoder().decode(Boost.self, from: saved) == boost)
+
+				let object = try #require(try JSONSerialization.jsonObject(with: saved) as? [String: Any])
+				#expect(object["look"] == nil)
+				#expect(object["tone"] as? String == look?.rawValue)
+				#expect(object["transparency"] as? String == transparency?.rawValue)
+			}
+		}
+
+		// The new keys win over an older one left in the file, and a value from a newer Arx is none.
+		let both = try JSONDecoder().decode(
+			Boost.self,
+			from: Data(#"{"site":"example.com","elements":[],"look":"dark","tone":"light","transparency":"sideways"}"#.utf8)
+		)
+		#expect(both.look == .light)
+		#expect(both.transparency == nil)
 	}
 
 	/// A file written today reads after later Boost pieces add fields, and the other way round.

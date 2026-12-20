@@ -288,6 +288,9 @@ public struct SiteMenu: Equatable, Sendable {
 	/// isn't a web page).
 	public var pageLook: PageLook?
 
+	/// The Transparency row (DEV-1562); nil while it isn't offered here.
+	public var pageTransparency: PageTransparency?
+
 	/// The Unread badges row (DEV-1258): the site's own choice and what its tabs get without one.
 	/// Nil hides it (a private window, or a page that is not on the web).
 	public var unreadBadges: UnreadBadges?
@@ -343,6 +346,7 @@ public struct SiteMenu: Equatable, Sendable {
 		webKit: WebKit? = nil,
 		darkPage: Bool? = nil,
 		pageLook: PageLook? = nil,
+		pageTransparency: PageTransparency? = nil,
 		unreadBadges: UnreadBadges? = nil,
 		devices: [Device]? = nil,
 		hiddenElements: [HiddenElement]? = nil,
@@ -374,6 +378,7 @@ public struct SiteMenu: Equatable, Sendable {
 		self.webKit = webKit
 		self.darkPage = darkPage
 		self.pageLook = pageLook
+		self.pageTransparency = pageTransparency
 		self.unreadBadges = unreadBadges
 		self.devices = devices
 		self.hiddenElements = hiddenElements
@@ -481,6 +486,9 @@ extension SiteMenu {
 		/// The Page look choice for the site (DEV-1505 round 3).
 		case pageLook
 
+		/// The Transparency choice for the site (DEV-1562).
+		case pageTransparency
+
 		/// The "…" menu's Clear Cache and Clear Cookies.
 		case clearSiteData
 
@@ -491,7 +499,7 @@ extension SiteMenu {
 		/// commands only a main window's page takes.
 		/// Unread badges show only in a main window's sidebar.
 		fileprivate static let mainWindowOnly: Set<Item> = [
-			.translation, .hideElement, .darkPage, .unreadBadges, .pageLook,
+			.translation, .hideElement, .darkPage, .unreadBadges, .pageLook, .pageTransparency,
 		]
 
 		/// Items a floating page can't take: capture has nowhere in the window to draw its controls,
@@ -526,6 +534,7 @@ extension SiteMenu {
 			case .setDarkPage: self = .darkPage
 			case .setUnreadBadges: self = .unreadBadges
 			case .setPageLook: self = .pageLook
+			case .setPageTransparency: self = .pageTransparency
 			case .requestClear: self = .clearSiteData
 			case .allSiteSettings: self = .allSiteSettings
 			case .opened, .closed, .confirmExtensionRemoval, .cancelExtensionRemoval, .confirmClear,
@@ -704,15 +713,38 @@ extension SiteMenu.UnreadBadges {
 }
 
 extension SiteMenu.PageLook {
-	/// The row's pop-up: Automatic names the look Settings gives the site now.
+	/// The row's pop-up: Default names the look Settings gives the site now.
 	public var choice: SiteMenu.Choice<SitePageLook> {
 		.init(stored: site, inherited: automatic, options: options)
 	}
 }
 
+extension SiteMenu.PageTransparency {
+	/// The row's pop-up: Default names what Settings gives the site now.
+	public var choice: SiteMenu.Choice<SitePageTransparency> {
+		.init(stored: site, inherited: automatic, options: SitePageTransparency.allCases)
+	}
+}
+
 extension SiteMenu {
-	/// The site's page look (DEV-1505 round 3), nil while it's Automatic, what Automatic gives it
-	/// now, and the looks it can take: Transparent only while transparent pages are on.
+	/// The site's Transparency (DEV-1562), nil while it's Default, and what Default gives it now.
+	public struct PageTransparency: Equatable, Sendable {
+		public var site: SitePageTransparency?
+		public var automatic: SitePageTransparency
+
+		public init(
+			site: SitePageTransparency?,
+			automatic: SitePageTransparency
+		) {
+			self.site = site
+			self.automatic = automatic
+		}
+	}
+}
+
+extension SiteMenu {
+	/// The site's page look (DEV-1505 round 3, DEV-1562), nil while it's Default, what Default
+	/// gives it now, and the looks it can take: the ones this Arx can show.
 	public struct PageLook: Equatable, Sendable {
 		public var site: SitePageLook?
 		public var automatic: SitePageLook
@@ -809,6 +841,9 @@ public enum SiteMenuAction: Equatable, Sendable {
 
 	/// The site's page look, nil for Automatic (DEV-1505 round 3).
 	case setPageLook(SitePageLook?)
+
+	/// DEV-1562: the site's Transparency, nil for Default.
+	case setPageTransparency(SitePageTransparency?)
 
 	/// Forget: the site may no longer use this device without asking (DEV-905).
 	case forgetDevice(String)

@@ -69,8 +69,9 @@ public final class WebKitPages {
 	public private(set) var opaquePages: Set<Tab.ID> = []
 
 	/// What a transparent page takes beside its Boosts: its profile's sites kept opaque, the blur,
-	/// and whether it's opaque everywhere: its window in full screen, or Website appearance isn't
-	/// Transparent (DEV-1505 round 7), when only its profile's Transparent sites are.
+	/// and whether it's opaque everywhere: its window in full screen, or Settings' Transparent
+	/// websites is off (DEV-1505 round 7, DEV-1562), when only its profile's sites whose
+	/// Transparency is On are.
 	internal func transparentPageStyle(_ page: WebKitPage) -> BoostStyles.Page {
 		let profile = darkPagesProfile(page)
 		let fullScreen = opaquePages.contains(page.tabID)
@@ -223,7 +224,7 @@ public final class WebKitPages {
 			if let hiddenElements { page.setHiddenElements(hiddenElements.sites(for: tab.profileID)) }
 			if page.isTransparent { page.setBoosts(boosts?.boosts(for: tab.profileID) ?? [:], page: transparentPageStyle(page)) }
 		}
-		page.darkening.darkens = darkens(page)
+		page.darkening.tone = tone(page)
 		pages[tab.id] = page
 		return page
 	}
@@ -262,18 +263,18 @@ public final class WebKitPages {
 			|| configuration.transparentSites != darkPages.transparentSites
 		darkPages = configuration
 		for page in pages.values {
-			page.darkening.darkens = darkens(page)
+			page.darkening.tone = tone(page)
 			page.applyDarkPages()
 		}
 		if opaqueChanged { transparentPageStylesChanged() }
 	}
 
-	private func darkens(_ page: WebKitPage) -> (@MainActor (URL) -> Bool)? {
+	private func tone(_ page: WebKitPage) -> (@MainActor (URL) -> PageTone)? {
 		let profile = darkPagesProfile(page)
-		guard darkPages.darkensAny(in: profile) else { return nil }
+		guard darkPages.tonesAny(in: profile) else { return nil }
 
 		let configuration = darkPages
-		return { url in configuration.darkens(url, in: profile) }
+		return { url in configuration.tone(of: url, in: profile) }
 	}
 
 	internal func close(_ id: Tab.ID) {

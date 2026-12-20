@@ -17,29 +17,28 @@ internal struct DarkPagesTests {
 		let work: Profile = .init(id: .init(rawValue: UUID()), name: "Work", darkPagesOffSites: ["figma.com"])
 		let home: Profile = .init(id: .init(rawValue: UUID()), name: "Home")
 
-		let active: DarkPagesConfiguration = .init(mode: .always, appearanceIsDark: false, profiles: [work, home])
+		let active: DarkPagesConfiguration = .init(look: .dark, appearanceIsDark: false, profiles: [work, home])
 		#expect(active.isActive)
 		#expect(active.offSites(for: work.id) == ["figma.com"])
 		#expect(active.offSites(for: home.id).isEmpty)
 
-		// Inactive, the off sites still come: they're Light, which transparent pages keep opaque.
-		let inactive: DarkPagesConfiguration = .init(mode: .withTheme, appearanceIsDark: false, profiles: [work, home])
+		// Inactive, the off sites still come: they're Original whatever the default becomes.
+		let inactive: DarkPagesConfiguration = .init(look: .original, appearanceIsDark: false, profiles: [work, home])
 		#expect(!inactive.isActive)
 		#expect(inactive.offSites(for: work.id) == ["figma.com"])
 		#expect(!inactive.darkens(URL(string: "https://news.example")!, in: home.id))
 	}
 
 	@Test
-	internal func pageLooksDecideWhatIsDarkAndWhatStaysOpaque() async throws {
+	internal func pageLooksDecideWhatIsDark() async throws {
 		let profile: Profile.ID = .init(rawValue: UUID())
 		let work: Profile = .init(id: profile, name: "Work", darkPagesOffSites: ["figma.com"])
-		let looks = (dark: [profile: ["railway.com", "figma.com"]], transparent: [profile: ["linear.app"]])
+		let looks: [Profile.ID: [String: SitePageLook]] = [
+			profile: ["railway.com": .dark, "figma.com": .dark, "linear.app": .system],
+		]
 
-		// Dark windows: Dark and Transparent sites are dark whatever the mode; Light wins.
-		let dark: DarkPagesConfiguration = .init(
-			mode: .off, appearanceIsDark: true, profiles: [work],
-			darkSites: looks.dark, transparentSites: looks.transparent
-		)
+		// Dark windows: Dark and System sites are dark whatever the default; Original wins.
+		let dark: DarkPagesConfiguration = .init(look: .original, appearanceIsDark: true, profiles: [work], siteLooks: looks)
 		#expect(!dark.isActive)
 		#expect(dark.darkensAny(in: profile))
 		#expect(dark.darkens(URL(string: "https://railway.com/project")!, in: profile))
@@ -47,39 +46,43 @@ internal struct DarkPagesTests {
 		#expect(dark.darkens(URL(string: "https://linear.app")!, in: profile))
 		#expect(!dark.darkens(URL(string: "https://figma.com")!, in: profile))
 		#expect(!dark.darkens(URL(string: "https://news.example")!, in: profile))
-		#expect(Set(dark.opaqueSites(for: profile)) == ["figma.com", "railway.com"])
 
-		// Light windows: a Transparent site is never dark, even while the mode is Always.
-		let light: DarkPagesConfiguration = .init(
-			mode: .always, appearanceIsDark: false, profiles: [work],
-			darkSites: looks.dark, transparentSites: looks.transparent
-		)
+		// A look says nothing about what is opaque.
+		#expect(dark.opaqueSites(for: profile).isEmpty)
+		#expect(dark.transparentSites(for: profile).isEmpty)
+
+		// Light windows: a System site is never dark, even while the default is Dark.
+		let light: DarkPagesConfiguration = .init(look: .dark, appearanceIsDark: false, profiles: [work], siteLooks: looks)
 		#expect(light.darkens(URL(string: "https://railway.com")!, in: profile))
 		#expect(!light.darkens(URL(string: "https://linear.app")!, in: profile))
+		#expect(light.tone(of: URL(string: "https://linear.app")!, in: profile) == .light)
 		#expect(light.darkens(URL(string: "https://news.example")!, in: profile))
-		#expect(Set(light.opaqueSites(for: profile)) == ["figma.com", "railway.com"])
 	}
 
-	/// DEV-1505 round 7: with Website appearance other than Transparent, only the Transparent
-	/// sites are, Light winning; with it Transparent, every site is and none is listed.
+	/// DEV-1505 round 7, DEV-1562: with Transparent websites off, only the sites whose
+	/// Transparency is On are transparent; with it on, every site is and none is listed. The
+	/// sites whose Transparency is Off are opaque either way.
 	@Test
-	internal func websiteAppearanceListsTheTransparentSites() async throws {
+	internal func transparentWebsitesListsTheTransparentSites() async throws {
 		let profile: Profile.ID = .init(rawValue: UUID())
 		let work: Profile = .init(id: profile, name: "Work", darkPagesOffSites: ["figma.com"])
-		let transparent = [profile: ["linear.app", "figma.com"]]
+		let transparency: [Profile.ID: [String: SitePageTransparency]] = [
+			profile: ["linear.app": .on, "figma.com": .on, "railway.com": .off],
+		]
 
 		let opaque: DarkPagesConfiguration = .init(
-			mode: .withTheme, appearanceIsDark: true, profiles: [work],
-			transparentSites: transparent, transparentByDefault: false
+			look: .system, transparentByDefault: false, appearanceIsDark: true, profiles: [work], siteTransparency: transparency
 		)
 		#expect(!opaque.transparentByDefault)
-		#expect(opaque.transparentSites(for: profile) == ["linear.app"])
+		#expect(opaque.transparentSites(for: profile) == ["figma.com", "linear.app"])
+		#expect(opaque.opaqueSites(for: profile) == ["railway.com"])
 
 		let everywhere: DarkPagesConfiguration = .init(
-			mode: .withTheme, appearanceIsDark: true, profiles: [work], transparentSites: transparent
+			look: .system, transparentByDefault: true, appearanceIsDark: true, profiles: [work], siteTransparency: transparency
 		)
 		#expect(everywhere.transparentByDefault)
 		#expect(everywhere.transparentSites(for: profile).isEmpty)
+		#expect(everywhere.opaqueSites(for: profile) == ["railway.com"])
 	}
 
 	@Test
@@ -94,6 +97,29 @@ internal struct DarkPagesTests {
 		// Only web pages: Arx's own pages and files keep their look.
 		#expect(!configuration.darkens(URL(string: "file:///tmp/a.html")!, in: profile))
 		#expect(!DarkPagesConfiguration.off.darkens(URL(string: "https://news.example")!, in: profile))
+	}
+
+	/// DEV-1562: a site's own tone decides before the default, and Original before both.
+	@Test
+	internal func aSitesToneWinsOverTheDefault() async throws {
+		let profile: Profile.ID = .init(rawValue: UUID())
+		let configuration: DarkPagesConfiguration = .init(
+			isActive: true,
+			offSites: [profile: ["figma.com"]],
+			onSites: [profile: ["figma.com", "railway.com"]],
+			lightSites: [profile: ["notes.example", "railway.com"]]
+		)
+
+		#expect(configuration.tone(of: URL(string: "https://figma.com")!, in: profile) == .original)
+		#expect(configuration.tone(of: URL(string: "https://railway.com")!, in: profile) == .dark)
+		#expect(configuration.tone(of: URL(string: "https://app.notes.example")!, in: profile) == .light)
+		#expect(configuration.tone(of: URL(string: "https://news.example")!, in: profile) == .dark)
+		#expect(configuration.tone(of: URL(string: "arx://settings")!, in: profile) == .original)
+
+		let lightening: DarkPagesConfiguration = .init(isActive: false, lightensByDefault: true)
+		#expect(lightening.tone(of: URL(string: "https://news.example")!, in: profile) == .light)
+		#expect(lightening.tonesAny(in: profile))
+		#expect(!lightening.darkensAny(in: profile))
 	}
 
 	@Test
@@ -141,7 +167,7 @@ internal struct DarkPagesTests {
 		#expect(BrowserPreferences().darkPages == .off)
 
 		var preferences: BrowserPreferences = .init()
-		preferences.darkPages = .always
+		preferences.pageLookPreference.choose(.dark)
 		let saved: Data = try JSONEncoder().encode(preferences)
 		#expect(try JSONDecoder().decode(BrowserPreferences.self, from: saved).darkPages == .always)
 
@@ -151,16 +177,27 @@ internal struct DarkPagesTests {
 		#expect(try JSONDecoder().decode(BrowserPreferences.self, from: newer).darkPages == .off)
 	}
 
-	/// DEV-1141: agents read and set the mode by its raw value, and nothing else.
+	/// DEV-1141: agents still read and set the mode by its raw value. Since DEV-1562 it is the
+	/// look's mode.
 	@Test
 	internal func automationReadsAndSetsTheModeAsAChoice() async throws {
 		#expect(AutomationPreferenceKey.darkPages.schema == .choice(["off", "withTheme", "always"]))
 		var preferences: BrowserPreferences = .init()
+		preferences.pageLookPreference.choose(.original)
 		#expect(AutomationPreferenceKey.darkPages.value(in: preferences) == .string("off"))
 
 		preferences = try preferences.applying([.init(key: .darkPages, value: .string("withTheme"))])
 		#expect(preferences.darkPages == .withTheme)
+		#expect(preferences.pageLook == .system)
 		#expect(AutomationPreferenceKey.darkPages.value(in: preferences) == .string("withTheme"))
+
+		// The mode a look already has leaves the look alone: Light stays Light for "off".
+		preferences.pageLookPreference.choose(.light)
+		preferences = try preferences.applying([.init(key: .darkPages, value: .string("off"))])
+		#expect(preferences.pageLook == .light)
+
+		preferences = try preferences.applying([.init(key: .darkPages, value: .string("always"))])
+		#expect(preferences.pageLook == .dark)
 
 		for invalid: AutomationPreferenceValue in [.string("sepia"), .string("Always"), .bool(true)] {
 			#expect(throws: AutomationFailure.invalidValue) {
@@ -168,6 +205,35 @@ internal struct DarkPagesTests {
 			}
 		}
 		#expect(!AutomationPreferenceKey.darkPages.isAppearance)
+	}
+
+	/// DEV-1562: agents read and set the look by its raw value.
+	@Test
+	internal func automationReadsAndSetsTheLookAsAChoice() async throws {
+		#expect(
+			AutomationPreferenceKey.pageLook.schema
+				== .choice(["original", "dark", "light", "system"])
+		)
+		var preferences: BrowserPreferences = .init()
+		preferences = try preferences.applying([.init(key: .pageLook, value: .string("light"))])
+		#expect(preferences.pageLook == .light)
+		#expect(preferences.darkPages == .off)
+		#expect(AutomationPreferenceKey.pageLook.value(in: preferences) == .string("light"))
+		#expect(AutomationPreferenceKey.darkPages.value(in: preferences) == .string("off"))
+
+		// Transparent websites is a switch of its own, which a look leaves alone.
+		#expect(AutomationPreferenceKey.transparentWebsites.schema == .boolean)
+		#expect(AutomationPreferenceKey.transparentWebsites.value(in: preferences) == .bool(true))
+		preferences = try preferences.applying([.init(key: .transparentWebsites, value: .bool(false))])
+		#expect(!preferences.transparentPagesByDefault)
+		#expect(preferences.pageLook == .light)
+
+		for invalid: AutomationPreferenceValue in [.string("sepia"), .string("Dark"), .string("transparent"), .bool(true)] {
+			#expect(throws: AutomationFailure.invalidValue) {
+				try preferences.applying([.init(key: .pageLook, value: invalid)])
+			}
+		}
+		#expect(!AutomationPreferenceKey.pageLook.isAppearance)
 	}
 
 	@Test

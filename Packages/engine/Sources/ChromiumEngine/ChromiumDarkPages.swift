@@ -15,6 +15,39 @@ internal typealias ChromiumDarkPagesFunction = @convention(c) (
 
 internal let ChromiumDarkPagesSymbol: String = "ArxEngineSetPageDarkPages"
 
+/// `bool ArxEngineSetPageTones(uint64_t page, int32_t tone, const char* const* sites, size_t
+/// count)` (DEV-1562): main thread, once the engine runs. Page 0 sets the tone pages created
+/// later start with; any other page, ordinary or private, gets its own tone and its sites', each
+/// entry a tone's digit and a site (`1figma.com`). An engine with it tones pages through it
+/// alone; one without has only ``ChromiumDarkPagesFunction``. Outside the ABI table.
+internal typealias ChromiumPageTonesFunction = @convention(c) (
+	UInt64,
+	Int32,
+	UnsafePointer<UnsafePointer<CChar>?>?,
+	Int
+) -> Bool
+
+internal let ChromiumPageTonesSymbol: String = "ArxEngineSetPageTones"
+
+/// What the engine does to a page or to one of its sites (DEV-1562), as `dark_pages_bridge.h`
+/// numbers them.
+public enum ChromiumPageTone: Int32, Sendable {
+	/// Chrome's own values: the color scheme of Arx's appearance, nothing forced.
+	case original = 0
+
+	/// A dark preferred color scheme, and Blink darkens what stays light.
+	case darken = 1
+
+	/// A light preferred color scheme, and Blink lightens what stays dark.
+	case lighten = 2
+
+	/// A dark preferred color scheme and nothing forced: the page already draws dark.
+	case keepDark = 3
+
+	/// A light preferred color scheme and nothing forced: the page already draws light.
+	case keepLight = 4
+}
+
 extension ChromiumRuntime {
 	/// Whether this engine can darken pages (DEV-1020).
 	public var supportsDarkPages: Bool {
@@ -50,6 +83,47 @@ extension ChromiumRuntime {
 		let pointers: [UnsafePointer<CChar>?] = strings.map { $0.map { UnsafePointer($0) } }
 		return pointers.withUnsafeBufferPointer { buffer in
 			set(page.id, enabled, buffer.baseAddress, buffer.count)
+		}
+	}
+}
+
+extension ChromiumRuntime {
+	/// Whether this engine takes page tones (DEV-1562): a light color scheme and lightening
+	/// beside dark pages, and pages left alone in the scheme they were measured with.
+	public var supportsPageTones: Bool {
+		optionalExports.pageTones != nil
+	}
+
+	/// Sets the tone pages created from now on start with, before the app sets their own.
+	@discardableResult
+	public func setDefaultPageTone(_ tone: ChromiumPageTone) -> Bool {
+		guard state == .running, let set = optionalExports.pageTones
+		else { return false }
+
+		return set(0, tone.rawValue, nil, 0)
+	}
+
+	/// Sets `page`'s tone and its sites' own. A site covers its subdomains, and the first entry
+	/// that matches a page's site decides. Applies to the page's current document and to every
+	/// later navigation.
+	@discardableResult
+	public func setPageTones(
+		_ page: ChromiumPage,
+		tone: ChromiumPageTone,
+		sites: [(site: String, tone: ChromiumPageTone)]
+	) -> Bool {
+		guard
+			state == .running,
+			let set = optionalExports.pageTones,
+			pages[page.id] === page,
+			!page.isClosed
+		else { return false }
+
+		let strings: [UnsafeMutablePointer<CChar>?] = sites.map { strdup("\($0.tone.rawValue)\($0.site)") }
+		defer { strings.forEach { free($0) } }
+		let pointers: [UnsafePointer<CChar>?] = strings.map { $0.map { UnsafePointer($0) } }
+		return pointers.withUnsafeBufferPointer { buffer in
+			set(page.id, tone.rawValue, buffer.baseAddress, buffer.count)
 		}
 	}
 }

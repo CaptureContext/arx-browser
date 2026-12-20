@@ -112,20 +112,72 @@ internal struct BoostsStoreTests {
 		defer { try? FileManager.default.removeItem(at: directory) }
 		let store = BoostsStore(directory: directory)
 		#expect(store.setLook(.dark, site: "Railway.com", in: first))
-		#expect(store.setLook(.transparent, site: "linear.app", in: first))
-		#expect(store.setLook(.transparent, site: "linear.app", in: second))
+		#expect(store.setLook(.system, site: "linear.app", in: first))
+		#expect(store.setLook(.system, site: "linear.app", in: second))
 		#expect(store.look(for: first, site: "railway.com") == .dark)
 		#expect(store.look(for: second, site: "railway.com") == nil)
 		store.flush()
 
 		let reopened = BoostsStore(directory: directory)
-		#expect(reopened.sitesByProfile(with: .transparent) == [first: ["linear.app"], second: ["linear.app"]])
-		#expect(reopened.sitesByProfile(with: .dark) == [first: ["railway.com"]])
+		#expect(reopened.looksByProfile() == [
+			first: ["linear.app": .system, "railway.com": .dark],
+			second: ["linear.app": .system],
+		])
+		#expect(reopened.looks(in: first) == ["linear.app": .system, "railway.com": .dark])
 
-		// Automatic takes the look away, and a Boost with nothing else goes.
+		// Default takes the look away, and a Boost with nothing else goes.
 		#expect(reopened.setLook(nil, site: "railway.com", in: first))
 		#expect(reopened.boosts(for: first)["railway.com"] == nil)
 		reopened.setPrivate(second)
 		#expect(!reopened.setLook(.dark, site: "railway.com", in: second))
+	}
+
+	/// DEV-1562: a site's Transparency is kept beside its look, and neither changes the other.
+	@Test
+	internal func aTransparencyStaysBesideTheLook() throws {
+		defer { try? FileManager.default.removeItem(at: directory) }
+		let store = BoostsStore(directory: directory)
+		#expect(store.setLook(.dark, site: "railway.com", in: first))
+		#expect(store.setTransparency(.off, site: "Railway.com", in: first))
+		#expect(store.setTransparency(.on, site: "linear.app", in: first))
+		#expect(store.look(for: first, site: "railway.com") == .dark)
+		#expect(store.transparency(for: first, site: "railway.com") == .off)
+		#expect(store.look(for: first, site: "linear.app") == nil)
+		store.flush()
+
+		let reopened = BoostsStore(directory: directory)
+		#expect(reopened.transparenciesByProfile() == [first: ["linear.app": .on, "railway.com": .off]])
+		#expect(reopened.looksByProfile() == [first: ["railway.com": .dark]])
+
+		// Each goes back to Default alone; the Boost goes with the last of them.
+		#expect(reopened.setLook(nil, site: "railway.com", in: first))
+		#expect(reopened.transparency(for: first, site: "railway.com") == .off)
+		#expect(reopened.setTransparency(nil, site: "railway.com", in: first))
+		#expect(reopened.boosts(for: first)["railway.com"] == nil)
+		#expect(reopened.setTransparency(nil, site: "linear.app", in: first))
+		#expect(reopened.transparenciesByProfile().isEmpty)
+		reopened.setPrivate(second)
+		#expect(!reopened.setTransparency(.on, site: "railway.com", in: second))
+	}
+
+	/// A Boosts file from before DEV-1562 keeps how each site looked.
+	@Test
+	internal func anOlderFilesLooksReadAsLookAndTransparency() throws {
+		defer { try? FileManager.default.removeItem(at: directory) }
+		let store = BoostsStore(directory: directory)
+		#expect(store.setLook(.dark, site: "railway.com", in: first))
+		store.flush()
+		let file = try #require(
+			try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil).first { $0.pathExtension == "json" }
+		)
+		let text = try String(contentsOf: file, encoding: .utf8)
+		#expect(text.contains(#""tone""#))
+		try text
+			.replacingOccurrences(of: #""tone""#, with: #""look""#)
+			.write(to: file, atomically: true, encoding: .utf8)
+
+		let reopened = BoostsStore(directory: directory)
+		#expect(reopened.look(for: first, site: "railway.com") == .dark)
+		#expect(reopened.transparency(for: first, site: "railway.com") == .off)
 	}
 }

@@ -4364,6 +4364,34 @@ bool SetPageDarkPagesForApp(uint64_t id,
   SetDarkPages(page->contents(), enabled, std::move(sites));
   return true;
 }
+// DEV-1562 page tones, exported as ArxEngineSetPageTones outside the ABI
+// table. Page 0 is the default for later pages; any other id an Arx page,
+// ordinary or private. Each site starts with its tone's digit.
+bool SetPageTonesForApp(uint64_t id,
+                        int32_t tone,
+                        const char* const* sites,
+                        size_t count) {
+  CheckThread();
+  if (count > 4096 || (count > 0 && !sites)) return false;
+  if (tone < 0 || tone > static_cast<int32_t>(PageTone::kKeepLight)) return false;
+  if (id == 0) {
+    SetDefaultPageTone(static_cast<PageTone>(tone));
+    return true;
+  }
+  auto* page = Find(id);
+  if (!page) return false;
+  std::vector<std::pair<std::string, PageTone>> toned;
+  toned.reserve(count);
+  for (size_t index = 0; index < count; ++index) {
+    const char* site = sites[index];
+    if (!site || !*site) continue;
+    const int32_t site_tone = *site - '0';
+    if (site_tone < 0 || site_tone > static_cast<int32_t>(PageTone::kKeepLight)) return false;
+    if (site[1]) toned.emplace_back(site + 1, static_cast<PageTone>(site_tone));
+  }
+  SetPageTones(page->contents(), static_cast<PageTone>(tone), std::move(toned));
+  return true;
+}
 // DEV-873 tab unloading, exported as ArxEngineUnloadPage, ArxEnginePageIsUnloaded
 // and ArxEngineRestoreUnloadedPage outside the ABI table, so the app still runs
 // on engines built before it. Main thread; see page_unload_bridge.h.
@@ -5506,6 +5534,15 @@ bool ArxEngineSetPageDarkPages(uint64_t page,
                                const char* const* off_sites,
                                size_t count) {
   return arx::SetPageDarkPagesForApp(page, enabled, off_sites, count);
+}
+
+// DEV-1562, declared in dark_pages_bridge.h.
+extern "C" __attribute__((visibility("default")))
+bool ArxEngineSetPageTones(uint64_t page,
+                           int32_t tone,
+                           const char* const* sites,
+                           size_t count) {
+  return arx::SetPageTonesForApp(page, tone, sites, count);
 }
 
 // DEV-824 follow-up: outside the ABI table, so the app looks it up and runs on

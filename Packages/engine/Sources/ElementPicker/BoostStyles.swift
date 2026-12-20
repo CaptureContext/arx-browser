@@ -16,32 +16,99 @@ public struct Boost: Codable, Equatable, Sendable {
 	/// Overrides for the elements a selector finds, in the order they were made.
 	public var elements: [ElementStyle]
 
-	/// How the site's pages look, as the site menu's Page look sets it (DEV-1505 round 3); nil
-	/// is Automatic. Light isn't kept here: it's the profile's dark pages off sites, which iCloud
+	/// How the site's pages are toned, as the site menu's Page look sets it (DEV-1562); nil is
+	/// Default. Original isn't kept here: it's the profile's dark pages off sites, which iCloud
 	/// syncs, so the Dark Page command and other Macs agree.
 	public var look: Look?
+
+	/// Whether the window shows through the site's backgrounds, as the site menu's Transparency
+	/// sets it (DEV-1562); nil is Default.
+	public var transparency: Transparency?
 
 	public init(
 		site: String,
 		elements: [ElementStyle] = [],
-		look: Look? = nil
+		look: Look? = nil,
+		transparency: Transparency? = nil
 	) {
 		self.site = site
 		self.elements = elements
 		self.look = look
+		self.transparency = transparency
+	}
+
+	/// `look` is the key the builds before DEV-1562 wrote, with one value for tone and
+	/// transparency together. It is read and never written; `tone` and `transparency` replace it.
+	private enum CodingKeys: String, CodingKey {
+		case site
+		case elements
+		case legacyLook = "look"
+		case tone
+		case transparency
+	}
+
+	/// A value this build doesn't know, from a newer one, reads as none: the file's other Boosts
+	/// and this one's elements still read.
+	///
+	/// A Boost from before DEV-1562 has `look` alone, and reads as the pair that keeps the site
+	/// as it was: `dark` was dark and opaque, so Dark with Transparency off; `transparent` was
+	/// transparent and darkened while Arx's windows were dark, so System with Transparency on.
+	public init(from decoder: any Decoder) throws {
+		let values = try decoder.container(keyedBy: CodingKeys.self)
+		self.site = try values.decode(String.self, forKey: .site)
+		self.elements = try values.decode([ElementStyle].self, forKey: .elements)
+		let text = { (key: CodingKeys) -> String? in (try? values.decodeIfPresent(String.self, forKey: key)) ?? nil }
+		if values.contains(.tone) || values.contains(.transparency) {
+			self.look = text(.tone).flatMap(Look.init(rawValue:))
+			self.transparency = text(.transparency).flatMap(Transparency.init(rawValue:))
+		} else {
+			switch text(.legacyLook) {
+			case "dark":
+				self.look = .dark
+				self.transparency = .off
+
+			case "transparent":
+				self.look = .system
+				self.transparency = .on
+
+			default:
+				self.look = nil
+				self.transparency = nil
+			}
+		}
+	}
+
+	public func encode(to encoder: any Encoder) throws {
+		var values = encoder.container(keyedBy: CodingKeys.self)
+		try values.encode(site, forKey: .site)
+		try values.encode(elements, forKey: .elements)
+		try values.encodeIfPresent(look, forKey: .tone)
+		try values.encodeIfPresent(transparency, forKey: .transparency)
 	}
 
 	/// Whether the Boost overrides nothing.
-	public var isEmpty: Bool { look == nil && elements.allSatisfy(\.isEmpty) }
+	public var isEmpty: Bool { look == nil && transparency == nil && elements.allSatisfy(\.isEmpty) }
 
-	/// A page look a Boost keeps (DEV-1505 round 3).
+	/// A page look a Boost keeps (DEV-1562): BrowserCore's `SitePageLook` by the same names,
+	/// without Original.
 	public enum Look: String, Codable, CaseIterable, Sendable {
-		/// Dark whatever Arx's appearance, with backgrounds as the site draws them.
+		/// Dark whatever Arx's appearance.
 		case dark
 
-		/// Transparent backgrounds, dark while Arx's windows are dark and as the site draws them
-		/// while they're light, so text reads on the glass.
-		case transparent
+		/// Light whatever Arx's appearance.
+		case light
+
+		/// Dark while Arx's windows are dark and light while they're light.
+		case system
+	}
+
+	/// A site's Transparency (DEV-1562): BrowserCore's `SitePageTransparency` by the same names.
+	public enum Transparency: String, Codable, CaseIterable, Sendable {
+		/// Faint backgrounds, so the window shows through.
+		case on
+
+		/// Backgrounds as the site draws them.
+		case off
 	}
 
 	/// What a Boost changes about the elements one selector finds.
@@ -123,18 +190,18 @@ public enum BoostStyles {
 	/// The largest blur radius, in CSS pixels.
 	public static let maximumBlur: Double = 64
 
-	/// What applies to every page beside the Boosts: the sites kept opaque (a page look of Dark
-	/// or Light) and the blur, if it's on.
+	/// What applies to every page beside the Boosts: the sites kept opaque (their Transparency
+	/// is Off) and the blur, if it's on.
 	public struct Page: Equatable, Sendable {
 		public var opaqueSites: Set<String>
 		public var blur: Double?
 
 		/// The page is opaque on every site: its window is in full screen, with nothing behind it
-		/// to show through (DEV-1505 round 6), or Website appearance isn't Transparent (round 7).
+		/// to show through (DEV-1505 round 6), or Settings' Transparent websites is off (round 7).
 		public var isOpaque: Bool
 
-		/// The sites transparent on a page opaque everywhere else: their page look is
-		/// Transparent while Website appearance isn't (round 7).
+		/// The sites transparent on a page opaque everywhere else: their Transparency is On
+		/// while Settings' Transparent websites is off (round 7).
 		public var transparentSites: Set<String>
 
 		public init(

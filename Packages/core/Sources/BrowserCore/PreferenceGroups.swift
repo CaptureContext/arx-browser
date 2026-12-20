@@ -56,13 +56,15 @@ public struct GeneralPreferences: Equatable, Sendable {
 	public var soundsEnabled: Bool
 	public var appTheme: AppTheme
 
-	/// DEV-1020.
-	public var darkPages: DarkPagesMode
+	/// DEV-1562: the look every site has unless its site menu chooses another, with the older
+	/// field it is read from (dark pages' mode, DEV-1020).
+	public var pageLook: PageLookPreference
 
 	/// DEV-1505 round 3: the blur behind transparent pages' faint bars and floating boxes.
 	public var transparentPageBlur: Bool
 
-	/// DEV-1505 round 7: sites are transparent unless their page look says otherwise.
+	/// DEV-1505 round 7, DEV-1562: sites are transparent unless their site menu's Transparency
+	/// says otherwise.
 	public var transparentPagesByDefault: Bool
 	public var appIcon: AppIconStyle
 	public var hoverPreviewsEnabled: Bool
@@ -129,7 +131,7 @@ public struct GeneralPreferences: Equatable, Sendable {
 		hapticsEnabled: Bool = true,
 		soundsEnabled: Bool = false,
 		appTheme: AppTheme = .system,
-		darkPages: DarkPagesMode = .off,
+		pageLook: PageLookPreference = .init(),
 		transparentPageBlur: Bool = false,
 		transparentPagesByDefault: Bool = true,
 		appIcon: AppIconStyle = .dark,
@@ -166,7 +168,7 @@ public struct GeneralPreferences: Equatable, Sendable {
 		self.hapticsEnabled = hapticsEnabled
 		self.soundsEnabled = soundsEnabled
 		self.appTheme = appTheme
-		self.darkPages = darkPages
+		self.pageLook = pageLook
 		self.transparentPageBlur = transparentPageBlur
 		self.transparentPagesByDefault = transparentPagesByDefault
 		self.appIcon = appIcon
@@ -238,7 +240,7 @@ extension BrowserPreferences {
 				hapticsEnabled: hapticsEnabled,
 				soundsEnabled: soundsEnabled,
 				appTheme: appTheme,
-				darkPages: darkPages,
+				pageLook: pageLookPreference,
 				transparentPageBlur: transparentPageBlur,
 				transparentPagesByDefault: transparentPagesByDefault,
 				appIcon: appIcon,
@@ -277,7 +279,7 @@ extension BrowserPreferences {
 			hapticsEnabled = newValue.hapticsEnabled
 			soundsEnabled = newValue.soundsEnabled
 			appTheme = newValue.appTheme
-			darkPages = newValue.darkPages
+			pageLookPreference = newValue.pageLook
 			transparentPageBlur = newValue.transparentPageBlur
 			transparentPagesByDefault = newValue.transparentPagesByDefault
 			appIcon = newValue.appIcon

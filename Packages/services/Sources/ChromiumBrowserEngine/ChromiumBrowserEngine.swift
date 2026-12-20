@@ -163,6 +163,16 @@ public final class ChromiumBrowserEngine {
 	/// DEV-1020: what pages darken, as the app last set it.
 	internal var darkPages: DarkPagesConfiguration = .off
 
+	/// DEV-1562: what each toned page measured for its current document.
+	internal var pageTones: [Tab.ID: PageToneState] = [:]
+
+	/// DEV-1562: the measuring planned for each page.
+	internal var pageToneMeasurements: [Tab.ID: Task<Void, Never>] = [:]
+
+	/// DEV-1562: how each profile's sites last drew themselves, for as long as Arx runs, so a
+	/// site's next page starts the way its last one settled.
+	internal var drawnTones: [Profile.ID: [String: DrawnTone]] = [:]
+
 	/// `ARX_TRANSPARENT_PAGES` (DEV-1505), read once: it waits for a relaunch.
 	internal let transparentPagesAreOn: Bool = FeatureFlag.transparentPages.isOn()
 
@@ -671,6 +681,7 @@ public final class ChromiumBrowserEngine {
 		}
 		blankStartPages.remove(page.identifier)
 		transparentBackgrounds[id] = nil
+		forgetPageTone(id)
 		pageDownloads[id] = nil
 		frameBaselines[id] = nil
 		framesSeen[id] = nil
@@ -1015,6 +1026,7 @@ public final class ChromiumBrowserEngine {
 			for observer in self.observers[id, default: [:]].values {
 				observer.yield(snapshot)
 			}
+			self.pageToneColorsChanged(id)
 		}
 	}
 

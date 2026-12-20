@@ -23,8 +23,8 @@ internal struct SettingsSearchTests {
 
 			// General › Tabs places one placement row without `ARX_NEW_TABS_AT_TOP`, two with it
 			// (DEV-1174).
-			// Appearance places Dark pages without `ARX_TRANSPARENT_PAGES`, Website appearance with
-			// it (DEV-1505 round 7).
+			// Appearance places Transparent websites and the blur only with `ARX_TRANSPARENT_PAGES`
+			// (DEV-1505, DEV-1562).
 			let placed = try Self.anchors(in: category)
 				.union(category == .general ? Self.anchors(in: category, newTabsAtTop: true) : [])
 				.union(category == .appearance ? Self.anchors(in: category, transparentPages: false) : [])
@@ -88,10 +88,15 @@ internal struct SettingsSearchTests {
 		("Keep pinned tabs loaded", .row(.advanced, .memoryPinnedTabs)),
 		("bfcache", .row(.advanced, .backForwardCache)),
 		("Pages kept", .row(.advanced, .backForwardCache)),
-		("Dark pages", .row(.appearance, .darkPages)),
+		("Dark pages", .row(.appearance, .websiteAppearance)),
 		("Website appearance", .row(.appearance, .websiteAppearance)),
-		("night", .row(.appearance, .darkPages)),
-		("darken", .row(.appearance, .darkPages)),
+		("night", .row(.appearance, .websiteAppearance)),
+		("darken", .row(.appearance, .websiteAppearance)),
+		("lighten", .row(.appearance, .websiteAppearance)),
+		("page look", .row(.appearance, .websiteAppearance)),
+		("Transparent websites", .row(.appearance, .transparentWebsites)),
+		("see-through", .row(.appearance, .transparentWebsites)),
+		("opaque", .row(.appearance, .transparentWebsites)),
 		("Match site", .row(.appearance, .matchSite)),
 		("website color", .row(.appearance, .matchSite)),
 		("Window material", .row(.appearance, .windowMaterial)),
@@ -114,10 +119,10 @@ internal struct SettingsSearchTests {
 			Set(index.filter { !$0.isAvailable(.init()) }.map(\.destination)),
 			[
 				.row(.links, .linkStatus),
-				.row(.appearance, .darkPages),
 				.row(.appearance, .websiteAppearance),
 				.row(.appearance, .matchSite),
 				.row(.appearance, .windowMaterial),
+				.row(.appearance, .transparentWebsites),
 				.row(.appearance, .transparentPageBlur),
 				.row(.general, .openedTabPlacement),
 			]
@@ -125,22 +130,27 @@ internal struct SettingsSearchTests {
 		// Without transparent pages, "blur" finds the window's material (DEV-1505 round 3).
 		let materialOnly = index.filter { $0.isAvailable(.init(windowMaterial: true)) }
 		expectNoDifference(materialOnly.matching("blur").first?.destination, .row(.appearance, .windowMaterial))
-		// With transparent pages, Website appearance takes Dark pages' place (round 7).
+		// Website appearance shows with dark pages and Transparent websites with transparent
+		// pages, each whatever the other does (DEV-1562).
 		expectNoDifference(
 			Set(index.filter { !$0.isAvailable(.all) }.map(\.destination)),
-			[.row(.general, .newTabPlacement), .row(.appearance, .darkPages)]
+			[.row(.general, .newTabPlacement)]
 		)
-		let transparent = index.filter { $0.isAvailable(.init(darkPages: true, transparentPages: true)) }
-		expectNoDifference(transparent.matching("night").first?.destination, .row(.appearance, .websiteAppearance))
-		expectNoDifference(transparent.matching("transparent").first?.destination, .row(.appearance, .websiteAppearance))
-		#expect(!transparent.contains { $0.destination == .row(.appearance, .darkPages) })
-
-		let shown = index.filter { $0.isAvailable(.init(darkPages: true)) }
-		expectNoDifference(shown.matching("night").first?.destination, .row(.appearance, .darkPages))
-		#expect(shown.matching("dark mode").contains { $0.destination == .row(.appearance, .darkPages) })
-		expectNoDifference(shown.matching("dark mode").first?.destination, .row(.appearance, .theme))
+		for flags: SettingsFeatureFlags in [.init(darkPages: true, transparentPages: true), .init(darkPages: true)] {
+			let shown = index.filter { $0.isAvailable(flags) }
+			expectNoDifference(shown.matching("night").first?.destination, .row(.appearance, .websiteAppearance))
+			#expect(shown.matching("dark mode").contains { $0.destination == .row(.appearance, .websiteAppearance) })
+			expectNoDifference(shown.matching("dark mode").first?.destination, .row(.appearance, .theme))
+		}
+		for flags: SettingsFeatureFlags in [.init(darkPages: true, transparentPages: true), .init(transparentPages: true)] {
+			let shown = index.filter { $0.isAvailable(flags) }
+			expectNoDifference(shown.matching("transparent websites").first?.destination, .row(.appearance, .transparentWebsites))
+			#expect(!shown.matching("transparent").contains { $0.destination == .row(.appearance, .websiteAppearance) })
+		}
 		let hidden = index.filter { $0.isAvailable(.init()) }
-		#expect(!hidden.matching("night").contains { $0.destination == .row(.appearance, .darkPages) })
+		#expect(!hidden.matching("night").contains { $0.destination == .row(.appearance, .websiteAppearance) })
+		#expect(!index.filter { $0.isAvailable(.init(transparentPages: true)) }.matching("night").contains { $0.destination == .row(.appearance, .websiteAppearance) })
+		#expect(!index.filter { $0.isAvailable(.init(darkPages: true)) }.matching("see-through").contains { $0.destination == .row(.appearance, .transparentWebsites) })
 	}
 
 	/// DEV-871: search finds AI Commands only in a build that lists it.
@@ -289,8 +299,7 @@ internal struct SettingsSearchTests {
 		// Match site shows only with its feature flag (DEV-1170).
 		state.appearance.matchSiteAvailable = true
 
-		// Transparent pages' blur and Website appearance show only with their feature flag
-		// (DEV-1505), Dark pages only without it (round 7).
+		// Transparent websites and the blur show only with their feature flag (DEV-1505).
 		state.appearance.transparentPagesAvailable = transparentPages
 		let store = Store(initialState: state) {
 			SettingsFeature()

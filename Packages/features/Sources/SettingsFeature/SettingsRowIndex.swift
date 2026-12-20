@@ -199,7 +199,8 @@ public struct SettingsFeatureFlags: Equatable, Sendable {
 	/// Links › Link Status (`ARX_LINK_STATUS`, DEV-1111).
 	public var linkStatus: Bool
 
-	/// Appearance › Dark pages (`ARX_DARK_PAGES`, DEV-1020, DEV-1141).
+	/// Appearance › Website appearance (`ARX_DARK_PAGES`, DEV-1020, DEV-1141, DEV-1562): shown
+	/// with this or with ``transparentPages``.
 	public var darkPages: Bool
 
 	/// Appearance › Window background › Match site (`ARX_MATCH_SITE_BACKGROUND`, DEV-1101, DEV-1170).
@@ -212,8 +213,8 @@ public struct SettingsFeatureFlags: Equatable, Sendable {
 	/// Appearance › Window material, while windows are see-through (`ARX_TRANSLUCENT_CHROME`).
 	public var windowMaterial: Bool
 
-	/// Appearance › Website appearance, in place of Dark pages, and Transparent Pages, while pages
-	/// are (`ARX_TRANSPARENT_PAGES`, DEV-1505).
+	/// Appearance › Website appearance, with ``darkPages`` or alone, and Transparent Pages, while
+	/// pages are (`ARX_TRANSPARENT_PAGES`, DEV-1505).
 	public var transparentPages: Bool
 
 	public init(
@@ -263,9 +264,9 @@ extension SettingsSearchEntry {
 	public func isAvailable(_ flags: SettingsFeatureFlags) -> Bool {
 		switch destination {
 		case .row(.links, .linkStatus): flags.linkStatus
-		// Website appearance takes Dark pages' place while transparent pages are on (round 7).
-		case .row(.appearance, .darkPages): flags.darkPages && !flags.transparentPages
-		case .row(.appearance, .websiteAppearance): flags.transparentPages
+		// Website appearance chooses among the looks dark pages give (DEV-1562).
+		case .row(.appearance, .websiteAppearance): flags.darkPages
+		case .row(.appearance, .transparentWebsites): flags.transparentPages
 		case .row(.appearance, .matchSite): flags.matchSite
 		case .row(.appearance, .windowMaterial): flags.windowMaterial
 		case .row(.appearance, .transparentPageBlur): flags.transparentPages
@@ -479,12 +480,12 @@ extension SettingsAnchor {
 		// Appearance
 		case .theme: .agent(.appTheme)
 
-		case .darkPages: .agent(.darkPages)
+		// A plain choice (DEV-1562). It took Dark pages' place, so it also reaches Dark pages'
+		// key (DEV-1243), which agents that learned it still set.
+		case .websiteAppearance: .agent(.pageLook, .darkPages)
 
-		// It replaces Dark pages while transparent pages are on, so it reaches Dark pages' key
-		// (DEV-1243): agents set the dark part. Whether sites are transparent by default has no
-		// key: while transparent pages, behind their flag, are tried out, that's the person's.
-		case .websiteAppearance: .agent(.darkPages)
+		// A plain switch (DEV-1562).
+		case .transparentWebsites: .agent(.transparentWebsites)
 
 		// What the GPU and battery spend on blurs is the person's own call (resource limits).
 		case .transparentPageBlur: .user

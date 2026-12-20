@@ -2,6 +2,7 @@
 
 import hashlib
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -28,6 +29,10 @@ def prepare(root):
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("a") as stream:
             stream.write(old + "\n")
+    for relative, definitions in content_blocking_overlay.UPSTREAM_USES.items():
+        path = root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("".join(definition + "\n" for definition in definitions))
 
 
 def snapshot(root):
@@ -118,6 +123,30 @@ class ContentBlockingOverlayTests(unittest.TestCase):
                 path.write_text(path.read_text().replace(old, "changed upstream\n", 1))
                 with self.assertRaisesRegex(ValueError, "overlay anchor changed"):
                     content_blocking_overlay.apply(root)
+
+    def test_a_ublock_without_something_the_script_uses_stops_the_build(self):
+        # DEV-1563: uBlock 1.77 dropped the whitelist functions, and Arx shipped without noticing.
+        for relative, definitions in content_blocking_overlay.UPSTREAM_USES.items():
+            for definition in definitions:
+                with self.subTest(definition=definition), tempfile.TemporaryDirectory() as directory:
+                    root = Path(directory)
+                    prepare(root)
+                    path = root / relative
+                    path.write_text(path.read_text().replace(definition, "\nrenamed upstream"))
+                    with self.assertRaisesRegex(ValueError, "no longer defines"):
+                        content_blocking_overlay.apply(root)
+
+    def test_every_ublock_member_the_script_uses_is_checked(self):
+        script = re.sub(r"//.*", "", content_blocking_overlay.ARX_SCRIPT.split("*/", 1)[1])
+        used = set(re.findall(r"µb\.(\w+)", script)) | set(re.findall(r"µBlock\.(\w+)", script))
+        used |= set(re.findall(r"\bio\.(\w+)", script)) | set(re.findall(r"trustedSites\.(toLines|fromLines)", script))
+        checked = "\n".join(text for texts in content_blocking_overlay.UPSTREAM_USES.values() for text in texts)
+        self.assertEqual([name for name in sorted(used) if not re.search(rf"\b{name}\b", checked)], [])
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_ublock_starts_before_the_script_whatever_the_page_order(self):
+        # DEV-1563: only start.js defines µBlock here, so arx.js finds it only by importing it.
+        self.assertTrue(self.run_script("start-order")["ready"])
 
     def test_native_and_script_agree_on_the_storage_key(self):
         native = (PACKAGE / "Native/content_blocking_bridge.mm").read_text()
@@ -352,6 +381,7 @@ class ContentBlockingOverlayTests(unittest.TestCase):
             (root / "broadcast.js").write_text(
                 "export function filteringBehaviorChanged() { globalThis.changed = (globalThis.changed || 0) + 1; }\n")
             (root / "assets.js").write_text(ASSETS)
+            (root / "start.js").write_text("globalThis.startUBlock?.();\n")
             (root / "arx.js").write_text(content_blocking_overlay.ARX_SCRIPT)
             # Split instances each have their own globals; give each copy its own uBlock.
             for name in ["first", "second"]:
@@ -432,15 +462,22 @@ const uBlock = (ready) => {
       applyFilterListSelection(details) { calls.push(['select', details]); },
       loadFilterLists: async () => { calls.push(['load']); },
       removeFilterList(key) { calls.push(['remove', key]); },
-      netWhitelist: null,
-      stringFromWhitelist() { return lines.join('\n'); },
-      whitelistFromString(text) { lines = text.split('\n').filter(Boolean); return lines; },
+      // As uBlock 1.77's TrustedSiteManager: directives in, sorted directives out.
+      trustedSites: {
+        toLines() { return lines.slice().sort((a, b) => a.localeCompare(b)); },
+        fromLines(directives) { lines = directives.filter(Boolean); },
+      },
       saveWhitelist() {},
     },
   };
 };
 
-if (scenario === 'phishing') {
+if (scenario === 'start-order') {
+  const instance = uBlock(Promise.resolve());
+  globalThis.startUBlock = () => { self.µBlock = instance.µb; };
+  await import('./arx.js');
+  console.log(JSON.stringify({ ready: self.µBlock === instance.µb }));
+} else if (scenario === 'phishing') {
   const instance = uBlock(Promise.resolve());
   instance.µb.selectedFilterLists = ['ublock-filters', 'easylist', 'arx-unbreak'];
   instance.µb.applyFilterListSelection = details => {
@@ -587,7 +624,7 @@ if (scenario === 'phishing') {
   await settle();
   await storage.local.set({ arxContentBlocking: { cookieBanners: false, trustedSites: ['news.example'] } });
   await settle();
-  second.µb.whitelistFromString(first.lines().join('\n'));
+  second.µb.trustedSites.fromLines(first.lines());
   release();
   await settle();
   await storage.local.set({ arxContentBlocking: { cookieBanners: false, trustedSites: [] } });

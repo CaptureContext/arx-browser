@@ -22,11 +22,3 @@ public struct BrowserBoostElement: Equatable, Identifiable, Sendable {
 	/// The site and the selector, `site##selector`, as Hide Element names an element.
 	public var id: String { "\(site)##\(selector)" }
 }
-
-/// A page look a profile keeps for a site (DEV-1505 round 3): what the site menu's Page look
-/// stores in the site's Boost. Automatic is no look, and Light is the profile's dark pages off
-/// sites, so neither is one.
-public enum BrowserPageLook: String, CaseIterable, Sendable {
-	case dark
-	case transparent
-}

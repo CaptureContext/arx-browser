@@ -77,7 +77,7 @@ public final class BoostsStore {
 		}
 	}
 
-	/// The page look the profile keeps for `site` itself, nil for Automatic (DEV-1505 round 3).
+	/// The page look the profile keeps for `site` itself, nil for Default (DEV-1562).
 	public func look(
 		for profile: Profile.ID,
 		site: String
@@ -85,38 +85,83 @@ public final class BoostsStore {
 		boosts(for: profile)[site.lowercased()]?.look
 	}
 
-	/// The sites of the profile whose page look is `look`.
-	public func sites(
-		with look: Boost.Look,
-		in profile: Profile.ID
-	) -> [String] {
-		file(profile).boosts.filter { $0.look == look }.map(\.site).sorted()
+	/// The Transparency the profile keeps for `site` itself, nil for Default (DEV-1562).
+	public func transparency(
+		for profile: Profile.ID,
+		site: String
+	) -> Boost.Transparency? {
+		boosts(for: profile)[site.lowercased()]?.transparency
 	}
 
-	/// Every profile's sites whose page look is `look`, from the files on disk and in memory.
-	/// Reads each profile's file once.
-	public func sitesByProfile(with look: Boost.Look) -> [Profile.ID: [String]] {
+	/// The profile's sites that have a page look, each with its look.
+	public func looks(in profile: Profile.ID) -> [String: Boost.Look] {
+		var looks: [String: Boost.Look] = [:]
+		for boost in file(profile).boosts {
+			looks[boost.site] = boost.look
+		}
+		return looks
+	}
+
+	/// The profile's sites that have a Transparency of their own, each with it.
+	public func transparencies(in profile: Profile.ID) -> [String: Boost.Transparency] {
+		var sites: [String: Boost.Transparency] = [:]
+		for boost in file(profile).boosts {
+			sites[boost.site] = boost.transparency
+		}
+		return sites
+	}
+
+	/// Every profile's sites that have a page look, from the files on disk and in memory. Reads
+	/// each profile's file once.
+	public func looksByProfile() -> [Profile.ID: [String: Boost.Look]] {
+		byProfile(looks(in:))
+	}
+
+	/// Every profile's sites that have a Transparency of their own, as ``looksByProfile()``.
+	public func transparenciesByProfile() -> [Profile.ID: [String: Boost.Transparency]] {
+		byProfile(transparencies(in:))
+	}
+
+	private func byProfile<Value>(_ kept: (Profile.ID) -> [String: Value]) -> [Profile.ID: [String: Value]] {
 		var profiles = Set(files.keys)
 		if let directory, let names = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
 			for file in names where file.pathExtension == "json" {
 				if let id = UUID(uuidString: file.deletingPathExtension().lastPathComponent) { profiles.insert(.init(rawValue: id)) }
 			}
 		}
-		var sites: [Profile.ID: [String]] = [:]
+		var sites: [Profile.ID: [String: Value]] = [:]
 		for profile in profiles where !privateProfiles.contains(profile) {
-			let kept = self.sites(with: look, in: profile)
+			let kept = kept(profile)
 			if !kept.isEmpty { sites[profile] = kept }
 		}
 		return sites
 	}
 
-	/// Sets the page look of `site`, nil for Automatic. True when the profile holds it
+	/// Sets the page look of `site`, nil for Default. True when the profile holds it
 	/// afterwards; false for a private profile or a site Hide Element can't name.
 	@discardableResult
 	public func setLook(
 		_ look: Boost.Look?,
 		site: String,
 		in profile: Profile.ID
+	) -> Bool {
+		setAppearance(site: site, in: profile) { $0.look = look }
+	}
+
+	/// Sets the Transparency of `site`, nil for Default. True and false as ``setLook(_:site:in:)``.
+	@discardableResult
+	public func setTransparency(
+		_ transparency: Boost.Transparency?,
+		site: String,
+		in profile: Profile.ID
+	) -> Bool {
+		setAppearance(site: site, in: profile) { $0.transparency = transparency }
+	}
+
+	private func setAppearance(
+		site: String,
+		in profile: Profile.ID,
+		_ change: (inout Boost) -> Void
 	) -> Bool {
 		let site = site.lowercased()
 		guard
@@ -125,11 +170,13 @@ public final class BoostsStore {
 		else { return false }
 
 		var file = self.file(profile)
+		var boost = file.boosts.first { $0.site == site } ?? .init(site: site)
+		change(&boost)
+		file.boosts.removeAll { $0.site == site && boost.isEmpty }
 		if let index = file.boosts.firstIndex(where: { $0.site == site }) {
-			file.boosts[index].look = look
-			if file.boosts[index].isEmpty { file.boosts.remove(at: index) }
-		} else if let look {
-			file.boosts.append(.init(site: site, look: look))
+			file.boosts[index] = boost
+		} else if !boost.isEmpty {
+			file.boosts.append(boost)
 		}
 		guard file != self.file(profile) else { return true }
 

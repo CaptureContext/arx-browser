@@ -57,7 +57,8 @@ This overlay adds `js/arx.js` to uBlock and loads it from its background page.
    `arxContentBlockingApplied.arxUnbreak`) purges the cached copy when the
    list changes. It is a digest of `ARX_UNBREAK`, so it changes with the list.
 
-If an anchor changes, the build stops.
+If an anchor changes, or uBlock no longer defines something arx.js uses
+(`UPSTREAM_USES`), the build stops.
 """
 import hashlib
 
@@ -174,6 +175,11 @@ ARX_SCRIPT = r"""/**************************************************************
 
 *******************************************************************************/
 
+// uBlock's own start script first (DEV-1563). Its tag comes before this one in
+// background.html, but that didn't hold: this module ran while uBlock's storage.js
+// hadn't, so µb had no list functions and no isReadyPromise, and every setting was lost.
+import './start.js';
+
 import io from './assets.js';
 import { filteringBehaviorChanged } from './broadcast.js';
 
@@ -285,8 +291,8 @@ const selectArxListsFirst = µb => {
     };
 };
 
-// uBlock's modules ran before this one, so it exists, and it hasn't read its
-// selection yet: start.js waits on storage first.
+// start.js, imported above, ran before this module, so uBlock exists with all its
+// functions, and it hasn't read its selection yet: start.js waits on storage first.
 selectArxListsFirst(self.µBlock);
 let applied;
 // How many times a settings change has re-selected the cookie lists.
@@ -351,13 +357,13 @@ const applyNow = async settings => {
     ).catch(( ) => []);
     const owned = Array.from(new Set(directives(applied.trustedSites).concat(shared)));
     const dropped = new Set(owned.filter(line => wanted.has(line) === false));
-    const lines = µb.stringFromWhitelist(µb.netWhitelist).split('\n')
+    const lines = µb.trustedSites.toLines()
         .filter(line => dropped.has(line.trim()) === false);
     const present = new Set(lines.map(line => line.trim()));
     const added = trusted.filter(line => present.has(line) === false);
     const stillOwned = owned.filter(line => wanted.has(line)).concat(added);
     if ( dropped.size !== 0 || added.length !== 0 ) {
-        µb.netWhitelist = µb.whitelistFromString(lines.concat(added).join('\n'));
+        µb.trustedSites.fromLines(lines.concat(added));
         µb.saveWhitelist();
         filteringBehaviorChanged();
     }
@@ -642,7 +648,39 @@ def patches():
     yield BUILD, LIST_INPUT, ARX_LIST_INPUT
 
 
+# What arx.js uses of uBlock, where uBlock defines it. arx.js is plain JavaScript in
+# someone else's modules: when uBlock 1.77 replaced its whitelist functions, nothing
+# failed until each profile's console said so (DEV-1563). Now the build stops.
+UPSTREAM_USES = {
+    "third_party/ublock/js/start.js": ("\nµb.isReadyPromise = ",),
+    "third_party/ublock/js/background.js": (
+        "\nself.µBlock = µBlock;", "    trustedSites: new TrustedSiteManager(),",
+        "    selectedFilterLists: [", "    epickerArgs: {"),
+    # loadFilterLists is assigned inside a block, so it's indented.
+    "third_party/ublock/js/storage.js": tuple(f"µb.{name} = function(" for name in (
+        "applyFilterListSelection", "autoSelectRegionalFilterLists", "loadFilterLists",
+        "loadUserFilters", "removeFilterList", "saveUserFilters", "saveWhitelist"))
+    + ("µb.loadSelectedFilterLists = async function(",),
+    "third_party/ublock/js/trusted-sites.js": (
+        "export class TrustedSiteManager {", "    fromLines(directives) {", "    toLines() {"),
+    "third_party/ublock/js/ublock.js": ("\nµb.elementPickerExec = ",),
+    "third_party/ublock/js/assets.js": tuple(f"\nassets.{name} = " for name in (
+        "addObserver", "metadata", "registerAssetSource")),
+    "third_party/ublock/js/broadcast.js": ("export function filteringBehaviorChanged(",),
+}
+
+
+def check_upstream(source):
+    for relative, definitions in UPSTREAM_USES.items():
+        text = (source / relative).read_text()
+        for definition in definitions:
+            if definition not in text:
+                raise ValueError(f"{relative}: arx.js uses something uBlock no longer defines: "
+                                 f"{definition.strip()!r}")
+
+
 def apply(source):
+    check_upstream(source)
     for relative, before, after in patches():
         replace_once(source / relative, before, after)
     # uBlock's BUILD.gn lists its files at build time, so a new file is enough.

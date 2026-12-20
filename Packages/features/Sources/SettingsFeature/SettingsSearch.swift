@@ -336,11 +336,12 @@ public enum SettingsAnchor: String, CaseIterable, Hashable, Sendable {
 
 	// Appearance
 	case theme
-	case darkPages
 
-	/// Appearance › Website appearance, in place of Dark pages while transparent pages are on
-	/// (DEV-1505 round 7).
+	/// Appearance › Website appearance (DEV-1505 round 7, DEV-1562), which Dark pages became.
 	case websiteAppearance
+
+	/// Appearance › Transparent Pages › Transparent Websites (DEV-1505 round 7, DEV-1562).
+	case transparentWebsites
 
 	/// Appearance › Transparent Pages › Blur Behind Page Elements (DEV-1505 round 3).
 	case transparentPageBlur

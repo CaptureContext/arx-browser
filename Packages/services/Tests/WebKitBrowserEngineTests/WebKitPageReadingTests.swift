@@ -36,6 +36,30 @@ internal struct WebKitPageReadingTests {
 	<body style="background: #111; color: #eee"><p>Already dark.</p></body></html>
 	"""
 
+	/// DEV-1562: a light page whose script makes it dark 300 ms after it loads.
+	private static let lateDarkSite: String = """
+	<html><head><title>Late</title><style>
+	body { background: #fff; color: #222; } .dark body { background: #111; color: #eee; }
+	</style></head>
+	<body><p>Dark a moment later.</p>
+	<script>addEventListener('load', () => setTimeout(() => document.documentElement.classList.add('dark'), 300));</script>
+	</body></html>
+	"""
+
+	/// DEV-1562: the body paints nothing; a wrapper the size of the page draws it dark.
+	private static let darkWrapperSite: String = """
+	<html><head><title>Wrapper</title></head>
+	<body style="margin: 0"><div style="background: #101418; color: #eee; min-height: 100vh"><p>An app.</p></div></body></html>
+	"""
+
+	/// DEV-1562: a light page under a dark banner as tall as the window.
+	private static let darkBannerSite: String = """
+	<html><head><title>Banner</title></head>
+	<body style="margin: 0; background: #fff; color: #222">
+	<div style="background: #101418; color: #eee; height: 100vh">A banner</div>
+	<div style="height: 400vh"><p>The page.</p></div></body></html>
+	"""
+
 	private static let schemeSite: String = """
 	<html><head><title>Scheme</title><meta name=color-scheme content="dark"></head>
 	<body><p>Dark by its color scheme.</p></body></html>
@@ -43,12 +67,15 @@ internal struct WebKitPageReadingTests {
 
 	private func loadedPage(
 		_ path: String = "/",
-		darkens: (@MainActor (URL) -> Bool)? = nil
+		tone: PageTone? = nil
 	) async throws -> (WebKitPage, LoopbackPageServer) {
 		let server = try LoopbackPageServer(pages: [
 			"/": Self.article,
 			"/night": Self.darkSite,
 			"/scheme": Self.schemeSite,
+			"/late": Self.lateDarkSite,
+			"/wrapper": Self.darkWrapperSite,
+			"/banner": Self.darkBannerSite,
 		])
 		let base = try await server.start()
 		let page = WebKitPage(
@@ -59,7 +86,7 @@ internal struct WebKitPageReadingTests {
 			swipes: false
 		)
 		page.webView.frame = .init(x: 0, y: 0, width: 800, height: 600)
-		page.darkening.darkens = darkens
+		if let tone { page.darkening.tone = { _ in tone } }
 		page.load(base.appending(path: path))
 		for _ in 0 ..< 300 where page.webView.isLoading || page.webView.url == nil {
 			try await Task.sleep(for: .milliseconds(20))
@@ -120,7 +147,7 @@ internal struct WebKitPageReadingTests {
 
 	@Test
 	internal func aDarkenedSiteStartsDarkAndRestoresWithoutAReload() async throws {
-		let (page, server) = try await loadedPage(darkens: { _ in true })
+		let (page, server) = try await loadedPage(tone: .dark)
 		defer {
 			page.close()
 			server.stop()
@@ -133,7 +160,7 @@ internal struct WebKitPageReadingTests {
 		let image = "(() => { const image = document.body.appendChild(document.createElement('img')); return getComputedStyle(image).filter; })()"
 		#expect(try await pageValue(image, on: page)?.contains("invert(1)") == true)
 
-		page.darkening.darkens = nil
+		page.darkening.tone = nil
 		page.applyDarkPages()
 		try await wait { await !page.showsDarkPageStylesheet() }
 		#expect(try await rootFilter(page) == "\"none\"")
@@ -141,7 +168,7 @@ internal struct WebKitPageReadingTests {
 		#expect(try await pageValue("window.loads", on: page) == "1")
 
 		// And darkens again, still without a reload.
-		page.darkening.darkens = { _ in true }
+		page.darkening.tone = { _ in .dark }
 		page.applyDarkPages()
 		try await wait { await page.showsDarkPageStylesheet() }
 		#expect(try await pageValue("window.loads", on: page) == "1")
@@ -151,7 +178,7 @@ internal struct WebKitPageReadingTests {
 	/// near black.
 	@Test
 	internal func aDarkenedPageDrawsDark() async throws {
-		let (page, server) = try await loadedPage(darkens: { _ in true })
+		let (page, server) = try await loadedPage(tone: .dark)
 		defer {
 			page.close()
 			server.stop()
@@ -176,7 +203,7 @@ internal struct WebKitPageReadingTests {
 		try await Task.sleep(for: .milliseconds(100))
 		#expect(try await brightness(at: .init(x: 400, y: 580)) < 0.3)
 
-		page.darkening.darkens = nil
+		page.darkening.tone = nil
 		page.applyDarkPages()
 		try await wait { await !page.showsDarkPageStylesheet() }
 		#expect(try await brightness(at: .init(x: 400, y: 580)) > 0.9)
@@ -184,7 +211,7 @@ internal struct WebKitPageReadingTests {
 
 	@Test
 	internal func aSiteThatsOffStaysLight() async throws {
-		let (page, server) = try await loadedPage(darkens: { _ in false })
+		let (page, server) = try await loadedPage(tone: .original)
 		defer {
 			page.close()
 			server.stop()
@@ -198,7 +225,7 @@ internal struct WebKitPageReadingTests {
 	@Test
 	internal func aPageWithItsOwnDarkLookIsLeftAsItIs() async throws {
 		for path in ["/night", "/scheme"] {
-			let (page, server) = try await loadedPage(path, darkens: { _ in true })
+			let (page, server) = try await loadedPage(path, tone: .dark)
 			defer {
 				page.close()
 				server.stop()
@@ -211,19 +238,119 @@ internal struct WebKitPageReadingTests {
 		}
 	}
 
+	/// DEV-1562: a site drawn dark without saying so, by a wrapper over an empty body, is left
+	/// alone under Dark, and its view still asks for a dark theme.
+	@Test
+	internal func aPageDrawnDarkByAWrapperIsLeftAsItIs() async throws {
+		let (page, server) = try await loadedPage("/wrapper", tone: .dark)
+		defer {
+			page.close()
+			server.stop()
+		}
+
+		try await wait { await page.drawnTone() == .dark }
+		#expect(await !page.showsDarkPageStylesheet())
+		#expect(try await rootFilter(page) == "\"none\"")
+		#expect(page.webView.appearance?.name == .darkAqua)
+	}
+
+	/// DEV-1562: a theme a script applies after the page loaded is seen, and the darkening comes
+	/// off once, without a reload.
+	@Test
+	internal func aThemeAppliedLateIsSeen() async throws {
+		let (page, server) = try await loadedPage("/late", tone: .dark)
+		defer {
+			page.close()
+			server.stop()
+		}
+
+		// Light at first, so it starts darkened.
+		#expect(await page.showsDarkPageStylesheet())
+		try await wait { await page.drawnTone() == .dark }
+		#expect(await !page.showsDarkPageStylesheet())
+
+		// And it stays off: nothing measures the page back to light.
+		try await Task.sleep(for: .milliseconds(400))
+		#expect(await !page.showsDarkPageStylesheet())
+		#expect(await page.drawnTone() == .dark)
+	}
+
+	/// DEV-1562: a dark banner over a light page doesn't make the page dark: the whole document
+	/// is measured, not only what's in view.
+	@Test
+	internal func aDarkBannerOnALightPageIsStillDarkened() async throws {
+		let (page, server) = try await loadedPage("/banner", tone: .dark)
+		defer {
+			page.close()
+			server.stop()
+		}
+
+		try await wait { await page.drawnTone() == .light }
+		#expect(await page.showsDarkPageStylesheet())
+	}
+
+	/// DEV-1562: Light mirrors Dark. A light site is left alone, a dark one is lightened, and
+	/// the view asks for a light theme either way.
+	@Test
+	internal func lightLeavesALightPageAloneAndLightensADarkOne() async throws {
+		let (light, lightServer) = try await loadedPage(tone: .light)
+		defer {
+			light.close()
+			lightServer.stop()
+		}
+		try await wait { await light.drawnTone() == .light }
+		#expect(await !light.showsDarkPageStylesheet())
+		#expect(light.webView.appearance?.name == .aqua)
+
+		for path in ["/night", "/wrapper"] {
+			let (dark, darkServer) = try await loadedPage(path, tone: .light)
+			defer {
+				dark.close()
+				darkServer.stop()
+			}
+			try await wait { await dark.showsDarkPageStylesheet() }
+			#expect(await dark.drawnTone() == .dark, "\(path)")
+			#expect(try await rootFilter(dark)?.contains("invert") == true, "\(path)")
+			#expect(dark.webView.appearance?.name == .aqua, "\(path)")
+
+			// Measuring again doesn't see its own lightening.
+			dark.applyDarkPages()
+			try await Task.sleep(for: .milliseconds(200))
+			#expect(await dark.showsDarkPageStylesheet(), "\(path)")
+		}
+	}
+
+	/// DEV-1562: changing an open page's tone restyles it without a reload, both ways.
+	@Test
+	internal func aPageChangesToneWithoutAReload() async throws {
+		let (page, server) = try await loadedPage(tone: .dark)
+		defer {
+			page.close()
+			server.stop()
+		}
+		try await wait { await page.showsDarkPageStylesheet() }
+
+		page.darkening.tone = { _ in .light }
+		page.applyDarkPages()
+		try await wait { await !page.showsDarkPageStylesheet() }
+		#expect(page.webView.appearance?.name == .aqua)
+		#expect(page.darkening.userScript?.tone == .light)
+		#expect(try await pageValue("window.loads", on: page) == "1")
+	}
+
 	@Test
 	internal func turningItOffKeepsThePagesOtherScripts() async throws {
-		let (page, server) = try await loadedPage(darkens: { _ in true })
+		let (page, server) = try await loadedPage(tone: .dark)
 		defer {
 			page.close()
 			server.stop()
 		}
 
 		let controller = page.webView.configuration.userContentController
-		let others = controller.userScripts.filter { $0 !== page.darkening.userScript }
+		let others = controller.userScripts.filter { $0 !== page.darkening.userScript?.script }
 		#expect(page.darkening.userScript != nil)
 
-		page.darkening.darkens = nil
+		page.darkening.tone = nil
 		page.applyDarkPages()
 		#expect(page.darkening.userScript == nil)
 		#expect(controller.userScripts.count == others.count)
@@ -244,11 +371,12 @@ internal struct WebKitPageReadingTests {
 
 		let netflix = try #require(URL(string: "https://www.netflix.com/browse"))
 		let news = try #require(URL(string: "https://news.example/"))
-		#expect(!page.darkens(netflix))
+		#expect(page.tone(netflix) == .original)
 
-		pages.setDarkPages(.init(isActive: true, offSites: [profile: ["netflix.com"]]))
-		#expect(!page.darkens(netflix))
-		#expect(page.darkens(news))
+		pages.setDarkPages(.init(isActive: true, offSites: [profile: ["netflix.com"]], lightSites: [profile: ["notes.example"]]))
+		#expect(page.tone(netflix) == .original)
+		#expect(page.tone(news) == .dark)
+		#expect(page.tone(URL(string: "https://notes.example/a")) == .light)
 
 		// A page made afterwards follows it too.
 		let later = pages.make(
@@ -256,10 +384,10 @@ internal struct WebKitPageReadingTests {
 			isPrivate: false
 		)
 		defer { pages.close(later.tabID) }
-		#expect(later.darkens(news))
+		#expect(later.tone(news) == .dark)
 
 		pages.setDarkPages(.off)
-		#expect(!page.darkens(news))
+		#expect(page.tone(news) == .original)
 	}
 }
 

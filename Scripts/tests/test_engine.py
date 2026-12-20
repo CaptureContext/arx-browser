@@ -44,10 +44,12 @@ from Scripts.engine.cast_overlay import patches as cast_patches
 from Scripts.engine.overlay import EXTRA_EXPORTS
 from Scripts.tests.test_audio_volume_overlay import append_anchors as append_audio_volume_anchors
 from Scripts.engine.dark_pages_overlay import patches as dark_pages_patches
+from Scripts.engine.page_tones_overlay import patches as page_tones_patches
 from Scripts.engine.native_messaging_overlay import patches as native_messaging_patches
 from Scripts.engine.extension_uninstall_overlay import patches as extension_uninstall_patches
 from Scripts.engine.content_blocking_overlay import patches as content_blocking_patches
 from Scripts.engine.content_blocking_overlay import LIST_INPUT as CONTENT_BLOCKING_LIST_INPUT
+from Scripts.engine.content_blocking_overlay import UPSTREAM_USES as CONTENT_BLOCKING_UPSTREAM_USES
 from Scripts.engine.private_extension_routing_overlay import patches as private_extension_routing_patches
 from Scripts.engine.protected_media_overlay import patches as protected_media_patches
 from Scripts.engine.widevine_answer_overlay import patches as widevine_answer_patches
@@ -498,7 +500,14 @@ class EngineOverlayTests(unittest.TestCase):
                                      # The unbreak list's line is anchored on a line the patch before it writes,
                                      # so an upstream tree doesn't have that anchor.
                                      *(patch for patch in content_blocking_patches() if patch[1] != CONTENT_BLOCKING_LIST_INPUT),
+                                     # DEV-1563: what arx.js uses of uBlock has to be there.
+                                     *((relative, definition, None)
+                                       for relative, definitions in CONTENT_BLOCKING_UPSTREAM_USES.items()
+                                       for definition in definitions),
                                      *private_extension_routing_patches(), *notification_patches(), *protected_media_patches(), *device_chooser_patches(), *http_auth_prompt_patches(), *cast_patches(), *live_connection_patches(), *bfcache_media_session_patches(), *dark_pages_patches(), *widevine_answer_patches(), *file_stream_guard_patches(), *occluded_frame_patches(), *translucent_backgrounds_patches(), *popup_blocker_patches(), *user_data_dir_key_patches(),
+                                     # DEV-1562: page tones share one upstream anchor with dark pages, written once.
+                                     *(patch for patch in page_tones_patches()
+                                       if patch[:2] not in {dark[:2] for dark in dark_pages_patches()}),
                                      # DEV-1144: the page media overlay's renderer anchors come from inspection_overlay.py.
                                      *page_media_overlay.upstream_patches(),
                                      # DEV-1193: pages' refused chrome:// links.

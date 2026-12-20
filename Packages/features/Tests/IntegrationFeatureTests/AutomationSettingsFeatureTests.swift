@@ -113,12 +113,15 @@ internal struct AutomationSettingsFeatureTests {
 		expectNoDifference(responses.value.last, .failure(.staleTarget))
 	}
 
-	/// DEV-1141: agents read and change dark pages as a choice, the way Settings' picker does,
-	/// and only while its feature flag shows the row.
+	/// DEV-1141, DEV-1562: agents read and change Website appearance as a choice, the way
+	/// Settings' picker does, by the look or by Dark pages' older mode, and only while a feature
+	/// flag shows the row.
 	@Test
 	func darkPagesChangeThroughTheSettingsReducerWhileTheirFlagIsOn() async throws {
 		var state = Fixture.state()
 		state.settings.appearance.darkPagesAvailable = true
+		state.settings.appearance.transparentPagesAvailable = false
+		state.settings.$general.withLock { $0.pageLook.choose(.original) }
 		let (store, responses) = Fixture.store(state)
 		let read = try #require(Self.settings(state, .read(.preferences, profileID: nil)))
 		await store.send(.automation(.event(.host(.request(read)))))
@@ -131,19 +134,84 @@ internal struct AutomationSettingsFeatureTests {
 		expectNoDifference(entry.value, .string("off"))
 		expectNoDifference(entry.type, "choice")
 		expectNoDifference(entry.choices, ["off", "withTheme", "always"])
-		#expect(section.rows?.contains { $0.id == "row/appearance/darkPages" && $0.keys == [.darkPages] } == true)
+		let look = try #require(section.preferences?.first { $0.key == .pageLook })
+		expectNoDifference(look.value, .string("original"))
+		expectNoDifference(look.choices, SitePageLook.allCases.map(\.rawValue))
+		#expect(section.rows?.contains { $0.id == "row/appearance/websiteAppearance" && $0.keys == [.pageLook, .darkPages] } == true)
 
 		expectNoDifference(Self.failure(state, .setPreferences([.init(key: .darkPages, value: .string("sepia"))])), .invalidValue)
 		let change = Self.change(state, .setPreferences([.init(key: .darkPages, value: .string("always"))]))
 		await store.send(.automation(.event(.host(.request(change)))))
 		await store.finish()
 		await store.skipReceivedActions(strict: false)
-		expectNoDifference(store.state.settings.general.darkPages, .always)
+		expectNoDifference(store.state.settings.general.pageLook.darkPages, .always)
+		expectNoDifference(store.state.settings.appearance.pageLook, .dark)
 		guard case let .settings(result) = responses.value.last else {
 			Issue.record("The change did not settle: \(String(describing: responses.value.last))")
 			return
 		}
 		expectNoDifference(result.preferences?.first { $0.key == .darkPages }?.value, .string("always"))
+		expectNoDifference(result.preferences?.first { $0.key == .pageLook }?.value, .string("dark"))
+	}
+
+	/// DEV-1562: agents choose a look by its name, and one this Arx can't show is refused: Light
+	/// on an engine that can't lighten. Transparency is no look.
+	@Test
+	func aPageLookChangesThroughTheSettingsReducerAndOneOutOfReachIsRefused() async throws {
+		var state = Fixture.state()
+		state.settings.appearance.darkPagesAvailable = true
+		state.settings.appearance.transparentPagesAvailable = false
+		let (store, responses) = Fixture.store(state)
+
+		let change = Self.change(state, .setPreferences([.init(key: .pageLook, value: .string("system"))]))
+		await store.send(.automation(.event(.host(.request(change)))))
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+		expectNoDifference(store.state.settings.appearance.pageLook, .system)
+		expectNoDifference(store.state.settings.general.pageLook.darkPages, .withTheme)
+		guard case let .settings(result) = responses.value.last else {
+			Issue.record("The change did not settle: \(String(describing: responses.value.last))")
+			return
+		}
+		expectNoDifference(result.preferences?.first { $0.key == .pageLook }?.value, .string("system"))
+
+		for look in ["light", "transparent", "transparentDark"] {
+			expectNoDifference(Self.failure(state, .setPreferences([.init(key: .pageLook, value: .string(look))])), .invalidValue)
+		}
+		expectNoDifference(Self.failure(state, .setPreferences([.init(key: .pageLook, value: .string("sepia"))])), .invalidValue)
+
+		state.settings.appearance.lightPagesAvailable = true
+		#expect(Self.failure(state, .setPreferences([.init(key: .pageLook, value: .string("light"))])) == nil)
+	}
+
+	/// DEV-1562: Transparent websites is an agent's switch while transparent pages are on, and
+	/// out of reach while they're off.
+	@Test
+	func transparentWebsitesChangesThroughTheSettingsReducerWhileTransparentPagesAreOn() async throws {
+		var state = Fixture.state()
+		state.settings.appearance.darkPagesAvailable = true
+		state.settings.appearance.transparentPagesAvailable = false
+		expectNoDifference(
+			Self.failure(state, .setPreferences([.init(key: .transparentWebsites, value: .bool(false))])),
+			.invalidRequest
+		)
+
+		state.settings.appearance.transparentPagesAvailable = true
+		#expect(state.settings.general.transparentPagesByDefault)
+		let look = state.settings.appearance.pageLook
+		let (store, responses) = Fixture.store(state)
+
+		let change = Self.change(state, .setPreferences([.init(key: .transparentWebsites, value: .bool(false))]))
+		await store.send(.automation(.event(.host(.request(change)))))
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+		#expect(!store.state.settings.general.transparentPagesByDefault)
+		expectNoDifference(store.state.settings.appearance.pageLook, look)
+		guard case let .settings(result) = responses.value.last else {
+			Issue.record("The change did not settle: \(String(describing: responses.value.last))")
+			return
+		}
+		expectNoDifference(result.preferences?.first { $0.key == .transparentWebsites }?.value, .bool(false))
 	}
 
 	@Test
@@ -152,8 +220,8 @@ internal struct AutomationSettingsFeatureTests {
 		#expect(!state.settings.appearance.darkPagesAvailable)
 		let client = state.automationPreferences.clients[0]
 		let section = try #require(state.automationSettings(.preferences, client: client))
-		#expect(section.preferences?.contains { $0.key == .darkPages } == false)
-		#expect(section.rows?.contains { $0.id == "row/appearance/darkPages" } == false)
+		#expect(section.preferences?.contains { $0.key == .darkPages || $0.key == .pageLook } == false)
+		#expect(section.rows?.contains { $0.id == "row/appearance/websiteAppearance" } == false)
 		expectNoDifference(
 			Self.failure(state, .setPreferences([.init(key: .darkPages, value: .string("always"))])),
 			.invalidRequest

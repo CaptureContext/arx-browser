@@ -42,6 +42,9 @@ public struct SiteMenuFeature {
 		/// The Page look row (DEV-1505 round 3); nil while it isn't offered here.
 		public var pageLook: PageLookContext?
 
+		/// The Transparency row (DEV-1562); nil while it isn't offered here.
+		public var pageTransparency: PageTransparencyContext?
+
 		/// The page's profile's unread badges choice (DEV-1258), which the site's inherits with the
 		/// browser default; nil while the profile inherits.
 		public var profileUnreadBadges: UnreadBadgeVisibility?
@@ -59,6 +62,7 @@ public struct SiteMenuFeature {
 			usesWebKit: Bool = false,
 			darkPage: Bool? = nil,
 			pageLook: PageLookContext? = nil,
+			pageTransparency: PageTransparencyContext? = nil,
 			profileUnreadBadges: UnreadBadgeVisibility? = nil
 		) {
 			self.url = url
@@ -73,6 +77,7 @@ public struct SiteMenuFeature {
 			self.usesWebKit = usesWebKit
 			self.darkPage = darkPage
 			self.pageLook = pageLook
+			self.pageTransparency = pageTransparency
 			self.profileUnreadBadges = profileUnreadBadges
 		}
 
@@ -163,8 +168,12 @@ public struct SiteMenuFeature {
 		/// while they're read or where Boosts don't apply.
 		public var boosts: [BrowserBoostElement]?
 
-		/// The page look the site's Boost keeps, read when the menu opens (DEV-1505 round 3).
-		public var storedPageLook: BrowserPageLook?
+		/// The page look the site's Boost keeps, read when the menu opens (DEV-1505 round 3). Never
+		/// Original, which is the profile's dark pages off sites.
+		public var storedPageLook: SitePageLook?
+
+		/// The Transparency the site's Boost keeps, read when the menu opens (DEV-1562).
+		public var storedPageTransparency: SitePageTransparency?
 
 		/// The page's language, read when the menu opens, when it isn't the person's (DEV-904).
 		public var pageLanguage: String?
@@ -215,6 +224,7 @@ public struct SiteMenuFeature {
 			self.hiddenElements = nil
 			self.boosts = nil
 			self.storedPageLook = nil
+			self.storedPageTransparency = nil
 			self.pageLanguage = nil
 			self.translatedTabs = [:]
 			self._translation = Shared(.translation)
@@ -329,12 +339,15 @@ public struct SiteMenuFeature {
 				: nil,
 				darkPage: context.darkPage,
 				pageLook: context.pageLook.map { look in
+					// A look this Arx can't show now is kept, and shown as the one the site gets.
 					.init(
-						site: look.isLight ? .light : storedPageLook.flatMap { SitePageLook(rawValue: $0.rawValue) }
-							.flatMap { $0 == .transparent && !look.offersTransparent ? nil : $0 },
+						site: look.isOriginal ? .original : storedPageLook?.available(look.availability),
 						automatic: look.automatic,
-						options: look.offersTransparent ? SitePageLook.allCases : [.dark, .light]
+						options: SitePageLook.offered(look.availability)
 					)
+				},
+				pageTransparency: context.pageTransparency.map { row in
+					.init(site: storedPageTransparency, automatic: row.automatic)
 				},
 				unreadBadges: unreadBadgesRow,
 				// WebKit pages have no WebUSB, WebHID, Web Serial or Web Bluetooth (DEV-1360).
@@ -475,6 +488,9 @@ public struct SiteMenuFeature {
 			state.boosts = nil
 			state.storedPageLook = context.pageLook.flatMap { look in
 				MainActor.assumeIsolated { [engine] in engine.pageLook(context.profileID, look.site) }
+			}
+			state.storedPageTransparency = context.pageTransparency.flatMap { row in
+				MainActor.assumeIsolated { [engine] in engine.pageTransparency(context.profileID, row.site) }
 			}
 			state.pageLanguage = nil
 			guard !context.isPrivate else {
@@ -869,21 +885,41 @@ public struct SiteMenuFeature {
 			return .send(.delegate(.command(.darkPage)))
 
 		case let .setPageLook(look):
-			guard let context = state.context, let row = context.pageLook, !context.isPrivate else { return .none }
+			guard
+				let context = state.context,
+				let row = context.pageLook,
+				!context.isPrivate,
+				look?.isOffered(row.availability) != false
+			else { return .none }
 
-			// Light is the profile's dark pages off site, which iCloud syncs and the Dark Page
-			// command toggles; Dark and Transparent are the site's Boost (DEV-1505 round 3).
-			let kept = look.flatMap { BrowserPageLook(rawValue: $0.rawValue) }
+			// Original is the profile's dark pages off site, which iCloud syncs and the Dark Page
+			// command toggles; every other look is the site's Boost (DEV-1562).
+			let isOriginal = look == .original
+			let kept = isOriginal ? nil : look
 			let saved = MainActor.assumeIsolated { [engine] in engine.setPageLook(context.profileID, row.site, kept) }
 			guard saved else { return .none }
 
 			state.storedPageLook = kept
-			let isLight = look == .light
-			state.context?.pageLook?.isLight = isLight
-			if context.darkPage != nil { state.context?.darkPage = !isLight }
-			guard isLight != row.isLight else { return .none }
+			state.context?.pageLook?.isOriginal = isOriginal
+			if context.darkPage != nil { state.context?.darkPage = !isOriginal }
+			guard isOriginal != row.isOriginal else { return .none }
 
-			return .send(.delegate(.changeOrganization(.setDarkPageSite(context.profileID, site: row.lightSite, off: isLight))))
+			return .send(.delegate(.changeOrganization(.setDarkPageSite(context.profileID, site: row.originalSite, off: isOriginal))))
+
+		case let .setPageTransparency(transparency):
+			guard
+				let context = state.context,
+				let row = context.pageTransparency,
+				!context.isPrivate
+			else { return .none }
+
+			// The site's Boost keeps it; the window sends the engine the new configuration when
+			// the Boosts change.
+			let saved = MainActor.assumeIsolated { [engine] in
+				engine.setPageTransparency(context.profileID, row.site, transparency)
+			}
+			if saved { state.storedPageTransparency = transparency }
+			return .none
 
 		case let .setUnreadBadges(visibility):
 			guard
@@ -1344,35 +1380,51 @@ extension SiteMenuFeature {
 }
 
 extension SiteMenuFeature {
-	/// What the Page look row needs from the window (DEV-1505 round 3).
+	/// What the Page look row needs from the window (DEV-1505 round 3, DEV-1562).
 	public struct PageLookContext: Equatable, Sendable {
-		/// The site as the Boost names it, which keeps Dark and Transparent.
+		/// The site as the Boost names it, which keeps every look but Original.
 		public var site: String
 
-		/// The site as dark pages' off sites name it, which is Light.
-		public var lightSite: String
+		/// The site as dark pages' off sites name it, which is Original.
+		public var originalSite: String
 
 		/// The site is one of the profile's dark pages off sites.
-		public var isLight: Bool
+		public var isOriginal: Bool
 
-		/// What Automatic gives the site now.
+		/// What Default gives the site now: Settings' look, as this Arx can show it.
 		public var automatic: SitePageLook
 
-		/// Transparent pages are on, so the row offers Transparent.
-		public var offersTransparent: Bool
+		/// What this Arx can do for a look: the row offers the looks it allows.
+		public var availability: PageLookAvailability
 
 		public init(
 			site: String,
-			lightSite: String,
-			isLight: Bool,
+			originalSite: String,
+			isOriginal: Bool,
 			automatic: SitePageLook,
-			offersTransparent: Bool
+			availability: PageLookAvailability
 		) {
 			self.site = site
-			self.lightSite = lightSite
-			self.isLight = isLight
+			self.originalSite = originalSite
+			self.isOriginal = isOriginal
 			self.automatic = automatic
-			self.offersTransparent = offersTransparent
+			self.availability = availability
+		}
+	}
+
+	public struct PageTransparencyContext: Equatable, Sendable {
+		/// The site as the Boost names it, which keeps its Transparency.
+		public var site: String
+
+		/// What Default gives the site now: Settings' Transparent websites.
+		public var automatic: SitePageTransparency
+
+		public init(
+			site: String,
+			automatic: SitePageTransparency
+		) {
+			self.site = site
+			self.automatic = automatic
 		}
 	}
 
@@ -1452,6 +1504,7 @@ extension MainFeature.State {
 			}
 			: nil,
 			pageLook: pageLookContext(url: url, profileID: tab.profileID),
+			pageTransparency: pageTransparencyContext(url: url),
 			profileUnreadBadges: sidebar.organization.profiles[id: tab.profileID]?.unreadBadges
 		)
 	}
@@ -1461,30 +1514,43 @@ extension MainFeature.State {
 	/// Whether pages are transparent this launch (DEV-1505).
 	fileprivate static let transparentPagesAreOn: Bool = FeatureFlag.transparentPages.isOn()
 
-	/// The Page look row (DEV-1505 round 3): an ordinary web page while transparent pages are on;
-	/// with their flag off it's hidden, and dark pages keep the Dark page switch (round 7).
-	/// Automatic is Transparent while Website appearance is, else Dark where dark pages darken the
-	/// site and Light where they don't.
+	/// The Transparency row (DEV-1562): an ordinary web page while transparent pages are on.
+	/// Default names Settings' Transparent websites.
+	fileprivate func pageTransparencyContext(url: URL) -> SiteMenuFeature.PageTransparencyContext? {
+		guard
+			pageLooks.transparentPages,
+			!isPrivate,
+			KeptLoadedSite.site(of: url) != nil,
+			let host = url.host()
+		else { return nil }
+
+		return .init(
+			site: host.contains(":") ? "[\(host)]" : host.lowercased(),
+			automatic: .init(transparentPagesByDefault)
+		)
+	}
+
+	/// The Page look row (DEV-1505 round 3, DEV-1562): an ordinary web page while this Arx can
+	/// show more than one look, which takes dark pages. Default names Settings' Website
+	/// appearance.
 	fileprivate func pageLookContext(
 		url: URL,
 		profileID: Profile.ID
 	) -> SiteMenuFeature.PageLookContext? {
 		guard
-			transparentPagesOffered,
+			SitePageLook.offered(pageLooks).count > 1,
 			!isPrivate,
-			let lightSite = KeptLoadedSite.site(of: url),
+			let originalSite = KeptLoadedSite.site(of: url),
 			let host = url.host()
 		else { return nil }
 
 		let offSites = sidebar.organization.profiles[id: profileID]?.darkPagesOffSites ?? []
-		let isLight = offSites.contains { KeptLoadedSite.matches(url, site: $0) }
-		let darkens = darkPagesOffered && !isLight
 		return .init(
 			site: host.contains(":") ? "[\(host)]" : host.lowercased(),
-			lightSite: lightSite,
-			isLight: isLight,
-			automatic: transparentPagesByDefault ? .transparent : darkens ? .dark : .light,
-			offersTransparent: true
+			originalSite: originalSite,
+			isOriginal: offSites.contains { KeptLoadedSite.matches(url, site: $0) },
+			automatic: defaultPageLook.available(pageLooks),
+			availability: pageLooks
 		)
 	}
 }

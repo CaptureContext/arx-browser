@@ -101,6 +101,9 @@ internal struct ChromiumOptionalExports {
 	/// DEV-1020.
 	internal var darkPages: ChromiumDarkPagesFunction?
 
+	/// DEV-1562.
+	internal var pageTones: ChromiumPageTonesFunction?
+
 	/// DEV-1505.
 	internal var transparentBackground: ChromiumTransparentBackgroundFunction?
 	internal var translucentBackgroundsEnabled: ChromiumTranslucentBackgroundsEnabledFunction?
@@ -181,6 +184,7 @@ internal struct ChromiumOptionalExports {
 		batterySaverIsActive: ChromiumBatterySaverIsActiveFunction? = nil,
 		observeBatterySaver: ChromiumObserveBatterySaverFunction? = nil,
 		darkPages: ChromiumDarkPagesFunction? = nil,
+		pageTones: ChromiumPageTonesFunction? = nil,
 		transparentBackground: ChromiumTransparentBackgroundFunction? = nil,
 		translucentBackgroundsEnabled: ChromiumTranslucentBackgroundsEnabledFunction? = nil,
 		deviceChoosers: ChromiumDeviceChooserFunctions? = nil,
@@ -217,6 +221,7 @@ internal struct ChromiumOptionalExports {
 		self.batterySaverIsActive = batterySaverIsActive
 		self.observeBatterySaver = observeBatterySaver
 		self.darkPages = darkPages
+		self.pageTones = pageTones
 		self.transparentBackground = transparentBackground
 		self.translucentBackgroundsEnabled = translucentBackgroundsEnabled
 		self.deviceChoosers = deviceChoosers
@@ -273,6 +278,8 @@ extension ChromiumFramework {
 				.map { unsafeBitCast($0, to: ChromiumObserveBatterySaverFunction.self) },
 			darkPages: dlsym(handle, ChromiumDarkPagesSymbol)
 				.map { unsafeBitCast($0, to: ChromiumDarkPagesFunction.self) },
+			pageTones: dlsym(handle, ChromiumPageTonesSymbol)
+				.map { unsafeBitCast($0, to: ChromiumPageTonesFunction.self) },
 			transparentBackground: dlsym(handle, ChromiumTransparentBackgroundSymbol)
 				.map { unsafeBitCast($0, to: ChromiumTransparentBackgroundFunction.self) },
 			translucentBackgroundsEnabled: dlsym(handle, ChromiumTranslucentBackgroundsEnabledSymbol)
