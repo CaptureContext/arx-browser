@@ -100,8 +100,9 @@ internal struct SettingsSearchTests {
 		("Match site", .row(.appearance, .matchSite)),
 		("website color", .row(.appearance, .matchSite)),
 		("Window material", .row(.appearance, .windowMaterial)),
-		("blur", .row(.appearance, .transparentPageBlur)),
-		("frosted", .row(.appearance, .transparentPageBlur)),
+		// The blur has no switch of its own: Transparent websites turns it on (20 Dec 2026).
+		("blur", .row(.appearance, .transparentWebsites)),
+		("frosted", .row(.appearance, .transparentWebsites)),
 	])
 	func queriesFindTheirSetting(_ query: String, _ destination: SettingsDestination) {
 		let results = SettingsCategory.searchIndex.matching(query)
@@ -110,7 +111,7 @@ internal struct SettingsSearchTests {
 
 	/// Rows behind a feature flag are found only while it shows them: Link Status (DEV-1111),
 	/// Dark pages (DEV-1141), Match site (DEV-1170), Window material (while windows are
-	/// see-through), Transparent pages' blur (DEV-1505) and General › Tabs' two placement rows, which
+	/// see-through), Transparent websites (DEV-1505) and General › Tabs' two placement rows, which
 	/// replace the one (DEV-1174). Dark mode still finds the theme first.
 	@Test
 	func flaggedRowsAreFoundOnlyWithTheirFeatureFlag() {
@@ -123,7 +124,6 @@ internal struct SettingsSearchTests {
 				.row(.appearance, .matchSite),
 				.row(.appearance, .windowMaterial),
 				.row(.appearance, .transparentWebsites),
-				.row(.appearance, .transparentPageBlur),
 				.row(.general, .openedTabPlacement),
 			]
 		)

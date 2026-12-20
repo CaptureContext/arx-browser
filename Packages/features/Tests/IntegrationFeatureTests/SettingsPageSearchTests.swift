@@ -34,7 +34,7 @@ internal struct SettingsPageSearchTests {
 		}
 		#expect(results.first?.destination.featureFlag == nil)
 		#expect(results.contains { $0.destination == .row(.appearance, .windowMaterial) })
-		#expect(results.contains { $0.destination == .row(.appearance, .transparentPageBlur) })
+		#expect(results.contains { $0.destination == .row(.appearance, .transparentWebsites) })
 	}
 
 	@Test

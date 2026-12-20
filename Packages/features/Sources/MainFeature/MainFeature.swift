@@ -276,7 +276,7 @@ public struct MainFeature {
 			self.darkPagesOffered = false
 			self.pageLooks = .init()
 			self.defaultPageLook = .original
-			self.transparentPagesByDefault = true
+			self.transparentPagesByDefault = false
 			self.deviceCaptureStyle = .default
 			self.isClosing = false
 			self.sidebarWidth = sidebarWidth

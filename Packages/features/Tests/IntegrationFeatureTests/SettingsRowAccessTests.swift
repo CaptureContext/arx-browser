@@ -101,7 +101,8 @@ internal struct SettingsRowAccessTests {
 	}
 
 	/// DEV-1562: Website appearance shows with dark pages; Transparent websites, an agent's
-	/// switch, and the blur, the person's, with transparent pages. Neither flag shows the other's.
+	/// switch, with transparent pages; the blur has no row since 20 Dec 2026, it's always on.
+	/// Neither flag shows the other's.
 	@Test
 	internal func websiteAppearanceAndTransparentWebsitesShowWithTheirOwnFlags() async throws {
 		let both = SettingsCategory.automationRows(.init(darkPages: true, transparentPages: true))
@@ -111,13 +112,12 @@ internal struct SettingsRowAccessTests {
 		let transparent = try #require(both.first { $0.id == "row/appearance/transparentWebsites" })
 		expectNoDifference(transparent.access, .agent)
 		expectNoDifference(transparent.keys, [.transparentWebsites])
-		#expect(both.contains { $0.id == "row/appearance/transparentPageBlur" })
+		#expect(!both.contains { $0.id.hasSuffix("Blur") })
 
 		let onlyTransparent: SettingsFeatureFlags = .init(transparentPages: true)
 		let glass = SettingsCategory.automationRows(onlyTransparent)
 		#expect(!glass.contains { $0.id == "row/appearance/websiteAppearance" })
 		#expect(glass.contains { $0.id == "row/appearance/transparentWebsites" })
-		#expect(glass.contains { $0.id == "row/appearance/transparentPageBlur" })
 		#expect(SettingsCategory.agentPreferenceKeys(onlyTransparent).contains(.transparentWebsites))
 		#expect(!SettingsCategory.agentPreferenceKeys(onlyTransparent).contains(.pageLook))
 
@@ -125,7 +125,6 @@ internal struct SettingsRowAccessTests {
 		let opaque = SettingsCategory.automationRows(onlyDark)
 		#expect(opaque.contains { $0.id == "row/appearance/websiteAppearance" })
 		#expect(!opaque.contains { $0.id == "row/appearance/transparentWebsites" })
-		#expect(!opaque.contains { $0.id == "row/appearance/transparentPageBlur" })
 		#expect(!SettingsCategory.agentPreferenceKeys(onlyDark).contains(.transparentWebsites))
 		#expect(!SettingsCategory.automationRows(.all).contains { $0.id == "row/appearance/darkPages" })
 	}
