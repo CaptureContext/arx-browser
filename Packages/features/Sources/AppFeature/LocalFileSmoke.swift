@@ -32,6 +32,12 @@ internal enum LocalFileSmoke {
 		let page = "<!doctype html><meta charset=\"utf-8\"><title>\(title)</title><h1>Local report</h1>"
 		try Data(page.utf8).write(to: file)
 
+		// A new workspace's Otherwise asks where to open (DEV-1523); this is about the file.
+		let routing = store.settings.$routingPreferences
+		let fallback = routing.wrappedValue.fallback
+		routing.withLock { $0.fallback = .init(scope: .currentSpace, mode: .littleArx) }
+		defer { routing.withLock { $0.fallback = fallback } }
+
 		// Where an external link would open: the space in front.
 		let spaceID = store.state.incomingSpaceID()
 
