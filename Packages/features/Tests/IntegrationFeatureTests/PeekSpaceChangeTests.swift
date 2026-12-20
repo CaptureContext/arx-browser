@@ -332,6 +332,66 @@ internal struct PeekSpaceChangeTests {
 		expectNoDifference(store.state.frontPeek(in: state.main.id)?.id, waiting.id)
 	}
 
+	/// Max, 20 Dec 2026 (DEV-1536): with a Peek open over one pane of a split, a link in the other
+	/// pane didn't open a Peek there. A window with any Peek up gave every pane's page no place
+	/// for its links, and no commands; only the pane under the Peek gives its own up now.
+	@Test
+	internal func aLinkInAnotherPaneOpensItsOwnPeek() async throws {
+		let organization = IntegrationFeatureTests().fixture()
+		var main = MainFeature.State(organization: organization, spaceID: organization.spaces[0].id)
+		main.viewer.item.tab = organization.tabs[0]
+		let otherPane = UUID(70)
+		main.viewer.panes.append(.init(id: otherPane, item: .init(tab: organization.tabs[1])))
+		let state = AppFeature.State(main: main)
+		let firstPane = state.main.viewer.activePaneID
+		let store = TestStore(initialState: state) { AppFeature() } withDependencies: {
+			$0.browserSurface = .init(attach: { _, _ in }, detach: { _ in })
+			$0.uuid = .incrementing
+			$0.browserEngine.open = { _ in }
+			$0.browserEngine.close = { _ in }
+		}
+		store.exhaustivity = .off(showSkippedAssertions: false)
+		let other = organization.tabs[1]
+		let placementBefore = try #require(
+			store.state.nativeContentPlacement(tabID: other.id, profileID: other.profileID, isPrivate: false)
+		)
+
+		await store.send(.peekPresentation(.ui(.peekURL(
+			URL(string: "https://first.example/")!,
+			sourceWindowID: state.main.id,
+			sourcePaneID: firstPane
+		))))
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+		let first = try #require(store.state.peeks.first)
+		expectNoDifference(first.source.paneID, firstPane)
+
+		// The pane under the Peek hands its links and commands to the Peek; the other keeps its own.
+		let covered = organization.tabs[0]
+		#expect(store.state.nativeContentPlacement(tabID: covered.id, profileID: covered.profileID, isPrivate: false) == nil)
+		#expect(store.state.commandContext(for: .window(state.main.id, paneID: firstPane)) == nil)
+		#expect(store.state.commandContext(for: .window(state.main.id, paneID: otherPane)) != nil)
+		let placement = try #require(
+			store.state.nativeContentPlacement(tabID: other.id, profileID: other.profileID, isPrivate: false)
+		)
+		expectNoDifference(placement, placementBefore)
+
+		// A link there opens a Peek over that pane, beside the first.
+		let action = try #require(store.state.linkOpenAction(
+			URL(string: "https://second.example/")!,
+			route: .peek,
+			placement: placement,
+			origin: nil
+		))
+		await store.send(action)
+		await store.finish()
+		await store.skipReceivedActions(strict: false)
+		let shown = store.state.peeks.filter { !$0.isHidden }
+		expectNoDifference(shown.count, 2)
+		expectNoDifference(Set(shown.map(\.source.paneID)), [firstPane, otherPane])
+		expectNoDifference(store.state.peeks[id: first.id]?.isHidden, false)
+	}
+
 	@Test
 	internal func closingTheMainWindowEndsItsParkedPeek() async throws {
 		let fixture = try await Self.openPeek()

@@ -98,7 +98,9 @@ extension AppFeature.State {
 			)
 
 		case let .window(id, paneID):
-			guard !peeks.contains(where: { $0.source.windowID == id && !$0.isHidden && !$0.isYielding }) else { return nil }
+			// Only a Peek over this pane takes its commands: another pane of a Split View keeps its
+			// own (DEV-1536).
+			guard !showsPeek(in: id, paneID: paneID, includingYielding: false) else { return nil }
 
 			// Browser windows build their own context; Reopen Closed Window is the app's (DEV-908).
 			func reopening(_ value: BrowserCommandContext?) -> BrowserCommandContext? {

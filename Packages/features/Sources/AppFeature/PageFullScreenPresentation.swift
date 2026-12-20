@@ -200,7 +200,8 @@ extension AppFeature.State {
 			// The Library opens wider than the sidebar beside the page (DEV-991).
 			!window.isLibraryOpen,
 			!window.viewer.panes.contains(where: { $0.item.tab?.id == tabID && $0.item.findQuery != nil }),
-			!peeks.contains(where: { $0.source.windowID == window.id && !$0.isHidden })
+			// A Peek over another pane of a Split View leaves this page its full screen (DEV-1536).
+			!window.viewer.panes.contains(where: { $0.item.tab?.id == tabID && showsPeek(in: window.id, paneID: $0.id) })
 		else { return nil }
 
 		return window.id

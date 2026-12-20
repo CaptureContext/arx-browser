@@ -945,6 +945,26 @@ extension AppFeature.State {
 		peeks.contains { $0.source.windowID == windowID && !$0.isHidden && !$0.isYielding }
 	}
 
+	/// Whether a Peek is up over one pane of the window (DEV-1536): a stack over the tab the pane
+	/// shows now. The other panes of a Split View keep their links, commands, capture and media
+	/// while it's up. A window with no such pane, such as Little Arx, asks for the whole window.
+	internal func showsPeek(
+		in windowID: UUID,
+		paneID: UUID?,
+		includingYielding: Bool = true
+	) -> Bool {
+		let isUp = { (peek: PeekFeature.State) in !peek.isHidden && (includingYielding || !peek.isYielding) }
+		guard
+			littleWindows[id: windowID] == nil,
+			let host = peekHost(windowID),
+			let paneID = paneID ?? Optional(host.viewer.activePaneID),
+			let pane = host.viewer.panes[id: paneID]
+		else { return peeks.contains { $0.source.windowID == windowID && isUp($0) } }
+
+		let key = PeekStackKey(windowID: windowID, paneID: pane.id, tabID: pane.item.tab?.id)
+		return peeks.contains { $0.source.stackKey == key && isUp($0) }
+	}
+
 	/// Whether a link in `peek`'s page can open a Peek over it (DEV-1534): it's the Peek in front,
 	/// and idle. There's no limit on how many (Max, 12 Dec 2026): the one below grows to the tab's
 	/// space as the page behind the new one.
