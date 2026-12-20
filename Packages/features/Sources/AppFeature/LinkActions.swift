@@ -241,13 +241,13 @@ extension AppFeature.State {
 	) -> UUID? {
 		let id = windowID ?? main.id
 		guard
-			!peeks.contains(where: { $0.source.windowID == id && !$0.isHidden }),
 			let host = id == main.id ? main : windows[id: id],
 			host.viewer.isSplit
 		else { return nil }
 
-		if let sourcePaneID, host.viewer.panes[id: sourcePaneID] != nil { return sourcePaneID }
-		return host.viewer.activePaneID
+		// A pane with a Peek over it keeps the toast at the window's corner (DEV-1536).
+		let paneID = sourcePaneID.flatMap { host.viewer.panes[id: $0]?.id } ?? host.viewer.activePaneID
+		return showsPeek(in: id, paneID: paneID) ? nil : paneID
 	}
 
 	/// The tab whose page shows the link toast, or `nil` when it shows at the window's corner:

@@ -96,7 +96,6 @@ extension AppFeature.State {
 		for host in (windowIsOpen ? [main] : []) + Array(windows) where !host.isClosing {
 			guard !host.transferInProgress, !host.pendingTabCloses.contains(tabID) else { continue }
 			guard host.isPrivate == isPrivate else { continue }
-			guard !peeks.contains(where: { $0.source.windowID == host.id && !$0.isHidden }) else { continue }
 			if !host.isPrivate {
 				guard
 					workspace.tabs[id: tabID]?.profileID == profileID,
@@ -106,7 +105,10 @@ extension AppFeature.State {
 				else { continue }
 			}
 			for pane in host.viewer.panes {
+				// A pane with a Peek up over it hands its links to the Peek's page; the other panes
+				// of a Split View keep theirs, so a link there opens a Peek of its own (DEV-1536).
 				guard
+					!showsPeek(in: host.id, paneID: pane.id),
 					pane.item.tab?.id == tabID,
 					pane.item.tab?.profileID == profileID,
 					host.sidebar.space.profileID == profileID
@@ -137,7 +139,7 @@ extension AppFeature.State {
 			!host.transferInProgress,
 			!host.pendingTabCloses.contains(tabID),
 			host.isPrivate == isPrivate,
-			!peeks.contains(where: { $0.source.windowID == host.id && !$0.isHidden }),
+			!showsPeek(in: host.id, paneID: host.viewer.activePaneID),
 			host.sidebar.organization.tabs[id: tabID]?.profileID == profileID,
 			host.isPrivate || workspace.tabs[id: tabID]?.profileID == profileID,
 			let pane = host.viewer.panes[id: host.viewer.activePaneID]

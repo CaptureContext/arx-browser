@@ -319,7 +319,9 @@ internal struct AppMedia {
 				guard owner?.isClosing != true else { return .none }
 
 				let ownerID = owner?.id ?? state.main.id
-				guard !state.peeks.contains(where: { $0.source.windowID == ownerID && !$0.isHidden }) else {
+				// Only a Peek over the media's own pane is in its way (DEV-1536).
+				let ownerPaneID = owner?.viewer.panes.first { $0.item.tab?.id == id.tabID }?.id
+				guard !state.showsPeek(in: ownerID, paneID: ownerPaneID) else {
 					state.showMediaReturnFailure(.previewOpen)
 					return .none
 				}
