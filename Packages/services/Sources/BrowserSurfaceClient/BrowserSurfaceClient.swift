@@ -158,8 +158,13 @@ public struct BrowserSurface: NSViewRepresentable {
 		_ view: NSView,
 		coordinator: Coordinator
 	) {
+		let tabID = coordinator.boundTabID
 		coordinator.stop()
 		(view as? SurfaceHost)?.stopObserving()
+
+		// Another host that still shows the tab takes its page across before this one lets it go,
+		// so the page never leaves the window (DEV-1536).
+		if let tabID { Coordinator.handOver(tabID, from: view) }
 		coordinator.client.detach(view)
 	}
 
@@ -181,11 +186,58 @@ public struct BrowserSurface: NSViewRepresentable {
 		private var isYielding: Bool = false
 		private var yieldHandler: BrowserSurfaceYieldHandler?
 
+		/// Every host that's up, so one going away can hand its page to another that shows the
+		/// same tab (DEV-1536).
+		private static var live: [UUID: WeakCoordinator] = [:]
+
 		internal init(client: BrowserSurfaceClient) { self.client = client }
+
+		/// The tab this host shows, while it's up.
+		fileprivate var boundTabID: BrowserCore.Tab.ID? { tabID }
+
+		/// Gives `tabID`'s page to another host that shows it, when `view`, going away, holds it.
+		///
+		/// The engine's page goes to the host that attached it last, and a host attaches only as
+		/// SwiftUI updates it or it joins a window. With two hosts for one tab, as a Peek's card
+		/// over its pane and the same card coming in with its space, the one that attached last
+		/// took the page, and its going away took the page out of the window: the other was left
+		/// empty, the card a gray rectangle, until something updated it, such as a pinch
+		/// (DEV-1536). So the host that's left takes the page straight across instead.
+		fileprivate static func handOver(
+			_ tabID: BrowserCore.Tab.ID,
+			from view: NSView
+		) {
+			guard view.subviews.contains(where: SurfaceHost.isPage) else { return }
+
+			let window = view.window
+			for entry in live.values {
+				guard
+					let other = entry.coordinator,
+					other.tabID == tabID,
+					!other.isSuppressed,
+					!other.isYielding,
+					let host = other.host,
+					host !== view,
+					let hostWindow = host.window,
+					// Within one window: the engine brings another window holding a page forward.
+					window == nil || hostWindow === window,
+					!host.subviews.contains(where: SurfaceHost.isPage)
+				else { continue }
+
+				other.client.attach(tabID, host)
+				other.focusIfReady(in: host)
+				return
+			}
+		}
 
 		internal func makeHost() -> NSView {
 			let view = SurfaceHost()
 			self.host = view
+			Self.live[hostID] = .init(coordinator: self)
+			view.hasFrame = { [weak self] in
+				guard let self, let tabID = self.tabID else { return true }
+				return self.client.hasFrame(tabID)
+			}
 			observe(view)
 			view.onWindowChanged = { [weak self, weak view] in
 				guard let self, let view else { return }
@@ -381,6 +433,7 @@ public struct BrowserSurface: NSViewRepresentable {
 		}
 
 		internal func stop() {
+			Self.live[hostID] = nil
 			if let tabID, let host {
 				client.bindUnhandledEscape(tabID, host, nil)
 			}
@@ -406,6 +459,11 @@ public struct BrowserSurface: NSViewRepresentable {
 			onFocus = {}
 		}
 	}
+}
+
+@MainActor
+private struct WeakCoordinator {
+	weak var coordinator: BrowserSurface.Coordinator?
 }
 
 /// Drives a `BrowserSurfaceStage` directly, so getting a page ready never re-renders the views
@@ -708,6 +766,15 @@ private final class SurfaceHost: NSView {
 	private static let fastInterval: Duration = .milliseconds(16)
 	private static let slowInterval: Duration = .milliseconds(250)
 
+	internal override func viewWillMove(toWindow newWindow: NSWindow?) {
+		super.viewWillMove(toWindow: newWindow)
+
+		// A page that comes into a window with its host was out of every window, or in another.
+		if let newWindow, newWindow !== window, let page = subviews.first(where: Self.isPage) {
+			holdUntilDrawn(page)
+		}
+	}
+
 	internal override func viewDidMoveToWindow() {
 		super.viewDidMoveToWindow()
 		observeWindow()
@@ -718,6 +785,9 @@ private final class SurfaceHost: NSView {
 	internal override func didAddSubview(_ subview: NSView) {
 		super.didAddSubview(subview)
 
+		// Here the page still has the window it came from: none means it was out of every window.
+		if window != nil, subview.window == nil { holdUntilDrawn(subview) }
+
 		// The child acquires its window after this callback unwinds.
 		Task { @MainActor [weak self] in
 			self?.onAttachmentChanged?()
@@ -727,6 +797,7 @@ private final class SurfaceHost: NSView {
 
 	internal override func willRemoveSubview(_ subview: NSView) {
 		super.willRemoveSubview(subview)
+		if subview === heldPage { reveal() }
 
 		// This hook also runs during deallocation; reuse the existing weak callback.
 		let callback = self.onAttachmentChanged
@@ -747,6 +818,57 @@ private final class SurfaceHost: NSView {
 	internal override func viewDidUnhide() {
 		super.viewDidUnhide()
 		self.onAttachmentChanged?()
+	}
+
+	/// Whether the page has drawn since it came into its window, from the engine.
+	fileprivate var hasFrame: (() -> Bool)?
+
+	/// The page kept out of sight until it has drawn, and what watches for that.
+	private weak var heldPage: NSView?
+	private var drawWatch: Task<Void, Never>?
+
+	/// How long a page is kept out of sight at most, in case its frame never tells.
+	private static let longestHold: Duration = .seconds(2)
+
+	/// Whether a subview is the page itself: not docked DevTools beside it, nor a page kept over
+	/// it until it has drawn.
+	fileprivate static func isPage(_ view: NSView) -> Bool {
+		view.identifier?.rawValue != "ArxDockedDeveloperTools" && !(view is BrowserLeavingPage)
+	}
+
+	/// Keeps a page coming in from outside every window transparent until it has drawn, so the
+	/// card's glass ground shows instead of the page's own solid background (DEV-1536). Chromium
+	/// gives a page that left its window a new compositor, which shows only that background until
+	/// its first frame: a Peek's card coming back with its tab was an opaque gray rectangle. A
+	/// transparent page still draws, as on a stage; a hidden one wouldn't. A page kept leaving
+	/// over it already covers it, and a page moved from another host in its window has drawn.
+	private func holdUntilDrawn(_ page: NSView) {
+		guard
+			Self.isPage(page),
+			heldPage == nil,
+			!subviews.contains(where: { $0 is BrowserLeavingPage })
+		else { return }
+
+		heldPage = page
+		page.alphaValue = 0
+		drawWatch = Task { @MainActor [weak self] in
+			let start: ContinuousClock.Instant = .now
+			while !Task.isCancelled, ContinuousClock.now - start < Self.longestHold {
+				try? await Task.sleep(for: BrowserPageFrames.pollInterval)
+				guard !Task.isCancelled, let self else { return }
+				guard self.heldPage?.superview === self else { break }
+				if self.hasFrame?() ?? true { break }
+			}
+			guard !Task.isCancelled else { return }
+			self?.reveal()
+		}
+	}
+
+	private func reveal() {
+		drawWatch?.cancel()
+		drawWatch = nil
+		heldPage?.alphaValue = 1
+		heldPage = nil
 	}
 
 	/// Whether something above the host scales it in its window.
@@ -849,6 +971,7 @@ private final class SurfaceHost: NSView {
 
 	/// Called as the host is dismantled.
 	fileprivate func stopObserving() {
+		reveal()
 		stopWatchingScale()
 		windowObservers.forEach { NotificationCenter.default.removeObserver($0) }
 		windowObservers = []
