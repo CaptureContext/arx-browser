@@ -19,8 +19,9 @@ namespace arx {
 // DEV-1020 dark pages: Blink's forced darkening for the sites of Arx's pages
 // that have no dark look of their own. A darkened page gets
 // force_dark_mode_enabled and a dark preferred color scheme, so an element
-// whose color-scheme includes dark keeps the site's own dark theme, `only
-// light` opts out, and everything else is darkened by Blink's auto dark mode.
+// whose color-scheme includes dark gets its dark used scheme, `only light`
+// opts out, and what still draws light is darkened by Blink's auto dark mode,
+// on an element that declares dark too (DEV-1562, page_tones_overlay.py).
 // Main thread.
 
 // The setting a page starts with before the app sets its own: on or off. A new

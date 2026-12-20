@@ -113,28 +113,54 @@ class PageTonesOverlayTests(unittest.TestCase):
             self.assertLess(classifier.index("InvertHighBrightnessColorsClassifier>("), background)
             self.assertLess(background, classifier.index("InvertLowBrightnessColorsClassifier>("))
 
-    def test_the_faults_of_the_first_build_go_on_top_of_a_tree_that_has_it(self):
-        """A built tree holds the first patches. The later ones find their lines outside that text."""
-        later = list(page_tones_overlay.lightening_faults())
-        first = list(page_tones_overlay.patches())[:-len(later)]
-        self.assertEqual(first + later, list(page_tones_overlay.patches()))
-        for relative, old, new in later:
-            for other, _, inserted in first:
-                if other == relative:
-                    self.assertNotIn(old, inserted, relative)
-                    self.assertNotIn(new, inserted, relative)
+    def test_later_patches_go_on_top_of_a_tree_that_has_the_earlier_ones(self):
+        """A built tree holds the patches of its day. The later ones find their lines outside that text."""
+        faults = list(page_tones_overlay.lightening_faults())
+        declared = list(page_tones_overlay.declared_dark())
+        everything = list(page_tones_overlay.patches())
+        # The first build had neither, the second everything but the last.
+        for later in (faults + declared, declared):
+            first = everything[:-len(later)]
+            self.assertEqual(first + later, everything)
+            for relative, old, new in later:
+                for other, _, inserted in first:
+                    if other == relative:
+                        self.assertNotIn(old, inserted, relative)
+                        self.assertNotIn(new, inserted, relative)
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                prepare(root, page_tones_overlay)
+                for relative, old, new in first:
+                    overlay.replace_once(root / relative, old, new)
+                built = texts(root, page_tones_overlay)
+                page_tones_overlay.apply(root)
+                for relative, _, new in everything:
+                    self.assertEqual((root / relative).read_text().count(new), 1, relative)
+                # Nothing that build inserted is taken out or broken up.
+                for relative, _, new in first:
+                    self.assertEqual(built[relative].count(new), 1, relative)
+
+    def test_a_darkened_page_is_forced_though_its_color_scheme_includes_dark(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             prepare(root, page_tones_overlay)
-            for relative, old, new in first:
-                overlay.replace_once(root / relative, old, new)
-            built = texts(root, page_tones_overlay)
             page_tones_overlay.apply(root)
-            for relative, _, new in page_tones_overlay.patches():
-                self.assertEqual((root / relative).read_text().count(new), 1, relative)
-            # Nothing the first build inserted is taken out or broken up.
-            for relative, _, new in first:
-                self.assertEqual(built[relative].count(new), 1, relative)
+            style = (root / page_tones_overlay.COMPUTED_STYLE).read_text()
+            # Whatever the color-scheme lists, short of 'only', and only where darkening is forced:
+            # keeping a page dark and both light tones force none.
+            rule = "  if (force_dark && !has_only) {\n    forced_scheme = true;\n  }\n"
+            self.assertEqual(style.count(rule), 1)
+            self.assertNotIn("has_dark", rule)
+            self.assertNotIn("arx_force_light", rule)
+            # It settles the answer upstream worked out, after forced lightening has returned.
+            self.assertLess(style.index("if (arx_force_light && !has_only) {"), style.index(rule))
+            self.assertIn(rule + "  SetColorSchemeForced(forced_scheme);\n", style)
+            self.assertEqual(style.count("SetColorSchemeForced(forced_scheme);"), 1)
+        # The bridge forces darkening for that tone alone, with a dark preferred scheme.
+        bridge = (NATIVE / "dark_pages_bridge.mm").read_text()
+        darken = bridge[bridge.index("case PageTone::kDarken:"):bridge.index("case PageTone::kKeepDark:")]
+        self.assertIn("forced = true;", darken)
+        self.assertIn("Scheme::kDark", darken)
 
     def test_lightening_picks_its_own_images_and_keeps_its_answers_apart(self):
         with tempfile.TemporaryDirectory() as directory:

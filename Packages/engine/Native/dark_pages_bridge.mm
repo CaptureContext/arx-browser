@@ -137,9 +137,10 @@ bool ApplyDarkPages(content::WebContents* contents,
     case PageTone::kOriginal:
       break;
     case PageTone::kDarken:
-      // A site whose color-scheme includes dark keeps its own dark theme. One
-      // with only prefers-color-scheme rules gets them, and Blink drops the
-      // forcing while they apply (DEV-1077).
+      // A site whose color-scheme includes dark gets its dark used scheme and
+      // is darkened where it still draws light (DEV-1562,
+      // page_tones_overlay.py). One with prefers-color-scheme rules gets them,
+      // and Blink drops the forcing while they apply (DEV-1077).
       forced = true;
       scheme = scrollbars = Scheme::kDark;
       break;

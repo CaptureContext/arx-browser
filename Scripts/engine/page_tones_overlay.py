@@ -65,6 +65,21 @@ A gentler darkening, measured against Safari 27.3's Adaptive Dark Mode on
 
 The four numbers are named constants here, to tune after looking at a build.
 
+A page that says it supports dark is darkened too. Upstream gives an element
+whose `color-scheme` includes dark a dark used scheme that isn't forced, and so
+leaves it to its own dark theme. A page can declare `light dark` and style
+itself light only, as Gmail does, and then stayed light under Dark: Arx
+measures it light and asks Blink to darken it, and Blink didn't.
+`SetUsedColorScheme` now marks the scheme forced for every element of a
+darkened document but one whose `color-scheme` says `only`. The element keeps
+its dark used scheme, so its system colors and `light-dark()` values are the
+dark ones, and the filter leaves dark surfaces and light text alone: a real
+dark theme is drawn nearly as it was, a light button on it darkened and a
+dark icon inverted. That is for the moment before Arx measures such a page as
+dark and stops asking; a page with a `prefers-color-scheme` theme never gets
+here (`dark_pages_overlay`). Keeping a page dark, and both light tones, force
+no darkening and are untouched.
+
 Applies after `dark_pages_overlay`. Every anchor is an upstream line, and where
 that overlay inserts after a line this one inserts before it, so each still
 applies once on a tree that has the other.
@@ -387,6 +402,7 @@ DarkModeFilter& ArxLightModeFilter() {
         "      arx_force_light_enabled_ != old_arx_force_light_enabled) {\n"
 
     yield from lightening_faults()
+    yield from declared_dark()
 
 
 def lightening_faults():
@@ -561,6 +577,27 @@ bool DarkModeFilter::ShouldApplyToColor(const SkColor4f& color,
   return style.ForceDark()
              ? Color::FromSkColor4f(
                    context.GetDarkModeFilter()->InvertColorIfNeeded(
+"""
+
+
+def declared_dark():
+    """A darkened page is darkened though its color-scheme includes dark.
+
+    Added after the builds that have the patches above: the anchor is an
+    upstream line outside the text they insert.
+    """
+    yield COMPUTED_STYLE, "  SetColorSchemeForced(forced_scheme);\n", \
+        """  // Arx (DEV-1562): a page Arx darkens is darkened though its color-scheme
+  // includes dark. Upstream takes that word for a dark theme and leaves the
+  // element alone, but a page can declare `light dark` and style itself light
+  // only (Gmail). The used scheme stays dark, and the filter leaves dark
+  // surfaces and light text as they are, so a real dark theme is drawn nearly
+  // as it was. 'only' still opts an element out, and forced lightening
+  // returned above.
+  if (force_dark && !has_only) {
+    forced_scheme = true;
+  }
+  SetColorSchemeForced(forced_scheme);
 """
 
 

@@ -61,7 +61,7 @@ Until Arx Dev's profile exists (DEV-1013), a signed Debug build prints a notice 
 
 ## Site appearance comparison
 
-`Scripts/site_appearance` compares how a fixed set of pages looks under Safari's Adaptive Dark Mode, Blink's forced darkening and Arx's WebKit stylesheet (DEV-1562). `fixtures/` holds 14 pages, each marking the points to sample with `data-sample`: light only, dark through `prefers-color-scheme`, through `color-scheme`, through a class, through a class a script adds late, drawn dark, declared dark only, a dark wrapper on a light body, mixed panels, images and icons on light and on dark, gradients, code blocks, and controls with shadows.
+`Scripts/site_appearance` compares how a fixed set of pages looks under Safari's Adaptive Dark Mode, Blink's forced darkening and Arx's WebKit stylesheet (DEV-1562). `fixtures/` holds 15 pages, each marking the points to sample with `data-sample`: light only, dark through `prefers-color-scheme`, through `color-scheme`, through a class, through a class a script adds late, drawn dark, declared dark only, a dark wrapper on a light body, mixed panels, images and icons on light and on dark, gradients, code blocks, controls with shadows, and a page that declares `color-scheme: light dark` and draws only light.
 
 ```sh
 python3 -m Scripts.site_appearance.compare --out <folder> --chromium <chrome-headless-shell> [--script <file.js>]
