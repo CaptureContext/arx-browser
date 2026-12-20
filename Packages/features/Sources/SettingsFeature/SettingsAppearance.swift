@@ -16,8 +16,7 @@ public struct SettingsAppearance {
 		/// none, so Website appearance offers the Light looks.
 		public var lightPagesAvailable: Bool
 
-		/// DEV-1505: `ARX_TRANSPARENT_PAGES` is on, so Website appearance offers the transparent
-		/// looks, and Appearance the blur behind faint page elements.
+		/// DEV-1505: `ARX_TRANSPARENT_PAGES` is on, so Appearance offers Transparent websites.
 		public var transparentPagesAvailable: Bool
 
 		/// The `ARX_MATCH_SITE_BACKGROUND` feature flag is on (DEV-1101). Without it Appearance shows
@@ -86,9 +85,6 @@ public struct SettingsAppearance {
 			/// A look this Arx can't show is ignored.
 			case pageLook(SitePageLook)
 
-			/// DEV-1505 round 3.
-			case transparentPageBlur(Bool)
-
 			/// DEV-1505 round 7, DEV-1562: Transparent websites, whether sites are transparent
 			/// unless their site menu's Transparency says otherwise.
 			case transparentWebsites(Bool)
@@ -137,13 +133,6 @@ public struct SettingsAppearance {
 			guard look.isOffered(state.pageLooks), look != state.pageLook else { return .none }
 
 			state.$general.withLock { $0.pageLook.choose(look) }
-			return .none
-		}
-
-		Pullback(\.ui.transparentPageBlur) { state, isOn in
-			guard state.transparentPagesAvailable else { return .none }
-
-			state.$general.withLock { $0.transparentPageBlur = isOn }
 			return .none
 		}
 

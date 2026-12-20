@@ -196,7 +196,6 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 
 	/// DEV-1020: Settings' mode and the profiles' sites, and Arx's windows' appearance.
 	private var darkPagesObservation: ObserveToken?
-	private var transparentPageBlurObservation: ObserveToken?
 
 	/// Each profile's Boosts (DEV-1555), whose page looks change what dark pages darken.
 	private let boosts: BoostsStore
@@ -1377,7 +1376,8 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 		}
 		placementObservation = observe { [weak self] in self?.updateExtensionTabPlacements() }
 		darkPagesObservation = observe { [weak self] in self?.applyDarkPages() }
-		transparentPageBlurObservation = observe { [weak self] in self?.applyTransparentPageBlur() }
+		// A transparent page always blurs what's behind its faint bars (20 Dec 2026).
+		engine.client.setTransparentPageBlur(Self.transparentPageBlurRadius)
 		// A site's page look changes what the engine tones (DEV-1505 round 3, DEV-1562).
 		boostsObservation = boosts.observe { [weak self] _ in self?.applyDarkPages() }
 
@@ -1560,15 +1560,10 @@ internal final class BrowserWindow: NSObject, NSWindowDelegate {
 
 	private static let keptOriginalSitesOpaqueKey: String = "ArxKeptOriginalSitesOpaque"
 
-	/// DEV-1505 round 3: the blur behind transparent pages' faint bars and floating boxes, while
-	/// Settings turns it on.
-	private func applyTransparentPageBlur() {
-		engine.client.setTransparentPageBlur(
-			store.settings.general.transparentPageBlur ? Self.transparentPageBlurRadius : nil
-		)
-	}
-
-	/// The blur's radius in CSS pixels: enough to make text behind a sheet unreadable, small
+	/// DEV-1505 round 3: the blur behind transparent pages' faint bars and floating boxes, always
+	/// on since 20 Dec 2026 (Max: "bg blur should be enabled by default for such pages, no need
+	/// for a separate setting"). A site's own `--arx-transparent-blur: none` still wins. Its
+	/// radius in CSS pixels: enough to make text behind a sheet unreadable, small
 	/// enough to stay cheap. Each pass samples about twice the radius around every pixel.
 	private static let transparentPageBlurRadius: Double = 20
 

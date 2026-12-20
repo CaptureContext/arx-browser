@@ -256594,238 +256594,55 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das Fenster scheint durch die Hintergründe jeder Website, unabhängig von ihrer Seitendarstellung. Um eine einzelne Website zu ändern, stelle „Transparenz“ in ihrem Website-Menü ein."
+            "value": "Das Fenster scheint durch die Hintergründe jeder Website, unabhängig von ihrer Seitendarstellung, und was hinter den durchscheinenden Leisten und schwebenden Feldern einer Seite liegt, wird weichgezeichnet. Ist dies aus, sind nur die Websites transparent, für die du „Transparenz“ in ihrem Website-Menü einschaltest."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The window shows through the backgrounds of every site, whatever its page look. To change one site, set Transparency in its site menu."
+            "value": "The window shows through the backgrounds of every site, whatever its page look, and what's behind a page's faint bars and floating boxes is blurred. Off, only the sites whose Transparency you turn on in their site menu are transparent."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La ventana se ve a través de los fondos de todos los sitios, sea cual sea su aspecto de la página. Para cambiar un sitio, ajusta “Transparencia” en su menú del sitio."
+            "value": "La ventana se ve a través de los fondos de todos los sitios, sea cual sea su aspecto de la página, y lo que hay detrás de las barras y los recuadros flotantes tenues de una página se desenfoca. Si está desactivado, solo son transparentes los sitios en los que activas “Transparencia” en su menú del sitio."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "La fenêtre apparaît à travers les arrière-plans de tous les sites, quelle que soit leur apparence de la page. Pour modifier un site, réglez « Transparence » dans son menu du site."
+            "value": "La fenêtre apparaît à travers les arrière-plans de tous les sites, quelle que soit leur apparence de la page, et ce qui se trouve derrière les barres et les cadres flottants estompés d’une page est flouté. Désactivé, seuls les sites dont vous activez « Transparence » dans leur menu du site sont transparents."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ページの外観にかかわらず、すべてのサイトの背景を通してウインドウが見えます。1つのサイトだけ変更するには、そのサイトメニューで「透明度」を設定します。"
+            "value": "ページの外観にかかわらず、すべてのサイトの背景を通してウインドウが見え、ページの薄いバーやフローティングボックスの背後はぼかされます。オフのときは、サイトメニューで「透明度」をオンにしたサイトだけが透明になります。"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Okno prześwituje przez tła wszystkich witryn, niezależnie od ich wyglądu strony. Aby zmienić jedną witrynę, ustaw „Przezroczystość” w jej menu witryny."
+            "value": "Okno prześwituje przez tła wszystkich witryn, niezależnie od ich wyglądu strony, a to, co jest za bladymi paskami i pływającymi polami strony, jest rozmyte. Gdy to jest wyłączone, przezroczyste są tylko witryny, dla których włączysz „Przezroczystość” w ich menu witryny."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Окно просвечивает сквозь фон каждого сайта, каким бы ни был вид его страницы. Чтобы изменить один сайт, настройте «Прозрачность» в меню сайта."
+            "value": "Окно просвечивает сквозь фон каждого сайта, каким бы ни был вид его страницы, а то, что находится за бледными панелями и плавающими блоками страницы, размывается. Если выключено, прозрачны только сайты, для которых в меню сайта включена «Прозрачность»."
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Вікно просвічує крізь тло кожного сайту, хоч би яким був вигляд його сторінки. Щоб змінити один сайт, налаштуйте «Прозорість» у меню сайту."
+            "value": "Вікно просвічує крізь тло кожного сайту, хоч би яким був вигляд його сторінки, а те, що за блідими панелями й плаваючими блоками сторінки, розмивається. Якщо вимкнено, прозорі лише сайти, для яких у меню сайту ввімкнено «Прозорість»."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无论页面外观如何，窗口都会透过每个网站的背景显示出来。要更改单个网站，请在其网站菜单中设置“透明度”。"
-          }
-        }
-      }
-    },
-    "transparentPages.blur": {
-      "comment": "Settings › Appearance & Sound › Transparent pages: a switch that blurs what's behind a page's faint bars, sheets and floating boxes.",
-      "extractionState": "manual",
-      "generatesSymbol": false,
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hinter Seitenelementen weichzeichnen"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Blur behind page elements"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Desenfocar detrás de los elementos de la página"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Flouter derrière les éléments de la page"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ページ要素の背後をぼかす"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rozmyj tło za elementami strony"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Размывать фон под элементами страницы"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Розмивати тло під елементами сторінки"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "模糊页面元素后方的内容"
-          }
-        }
-      }
-    },
-    "transparentPages.blurExplanation": {
-      "comment": "Settings › Appearance & Sound › Transparent pages: the footer under the blur switch, which says what it costs.",
-      "extractionState": "manual",
-      "generatesSymbol": false,
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zeichnet weich, was hinter den blassen Leisten, Fenstern und schwebenden Feldern einer Seite liegt, damit sie wie Glas wirken. Jede Weichzeichnung ist zusätzliche Arbeit für die GPU: Sie braucht mehr Energie und Batterie und eignet sich am besten für einen leistungsstarken Mac."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Blurs what's behind a page's faint bars, sheets and floating boxes, so they read like glass. Each blur is extra work for the GPU: it uses more power and battery, and is best on a powerful Mac."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Desenfoca lo que hay detrás de las barras, hojas y recuadros flotantes atenuados de una página, para que se vean como cristal. Cada desenfoque supone trabajo extra para la GPU: consume más energía y batería, y funciona mejor en un Mac potente."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Floute ce qui se trouve derrière les barres, feuilles et encadrés flottants estompés d’une page, pour qu’ils ressemblent à du verre. Chaque flou demande davantage au GPU : il consomme plus d’énergie et de batterie, et convient mieux à un Mac puissant."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ページの淡いバー、シート、浮かんだボックスの背後をぼかし、ガラスのように見せます。ぼかしごとにGPUの処理が増えるため、電力とバッテリーの消費が増えます。高性能なMacに向いています。"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rozmywa to, co znajduje się za bladymi paskami, arkuszami i pływającymi polami strony, aby wyglądały jak szkło. Każde rozmycie to dodatkowa praca dla GPU: zużywa więcej energii i baterii i najlepiej sprawdza się na wydajnym Macu."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Размывает то, что находится под бледными панелями, листами и плавающими блоками страницы, чтобы они выглядели как стекло. Каждое размытие — дополнительная работа для GPU: оно расходует больше энергии и заряда аккумулятора и лучше подходит для мощного Mac."
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Розмиває те, що під блідими панелями, аркушами й плаваючими блоками сторінки, щоб вони виглядали як скло. Кожне розмиття — додаткова робота для GPU: воно витрачає більше енергії та заряду акумулятора й найкраще підходить для потужного Mac."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "模糊页面中淡化的栏、表单和浮动框后方的内容，使其看起来像玻璃。每处模糊都会增加 GPU 的工作量：耗电更多、更费电池，适合性能强劲的 Mac。"
-          }
-        }
-      }
-    },
-    "settingsSearch.keywords.transparentPageBlur": {
-      "comment": "Search keywords for Settings › Appearance & Sound › Transparent pages › Blur behind page elements, comma separated.",
-      "extractionState": "manual",
-      "generatesSymbol": false,
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Weichzeichnen, Glas, transparent, durchscheinend, Hintergrund, Milchglas, GPU, Batterie"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "blur, glass, transparent, translucent, backdrop, frosted, GPU, battery"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "desenfoque, cristal, transparente, translúcido, fondo, esmerilado, GPU, batería"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "flou, verre, transparent, translucide, arrière-plan, givré, GPU, batterie"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ぼかし, ガラス, 透明, 半透明, 背景, すりガラス, GPU, バッテリー"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "rozmycie, szkło, przezroczysty, półprzezroczysty, tło, matowe, GPU, bateria"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "размытие, стекло, прозрачный, полупрозрачный, фон, матовый, GPU, аккумулятор"
-          }
-        },
-        "uk": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "розмиття, скло, прозорий, напівпрозорий, тло, матовий, GPU, акумулятор"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "模糊, 玻璃, 透明, 半透明, 背景, 磨砂, GPU, 电池"
+            "value": "无论页面外观如何，窗口都会透过每个网站的背景显示出来，页面中淡化的栏和浮动框后面的内容会被模糊。关闭时，只有在网站菜单中打开了“透明度”的网站才会透明。"
           }
         }
       }
@@ -256838,55 +256655,55 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "transparent, Transparenz, Glas, durchsichtig, durchscheinend, deckend, Website-Hintergründe"
+            "value": "transparent, Transparenz, Glas, durchsichtig, durchscheinend, deckend, Website-Hintergründe, Weichzeichnen, Milchglas"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "transparent, transparency, glass, see-through, translucent, opaque, website backgrounds"
+            "value": "transparent, transparency, glass, see-through, translucent, opaque, website backgrounds, blur, frosted"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "transparente, transparencia, cristal, traslúcido, translúcido, opaco, fondos de sitios web"
+            "value": "transparente, transparencia, cristal, traslúcido, translúcido, opaco, fondos de sitios web, desenfoque, esmerilado"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "transparent, transparence, verre, voir à travers, translucide, opaque, arrière-plans des sites web"
+            "value": "transparent, transparence, verre, voir à travers, translucide, opaque, arrière-plans des sites web, flou, givré"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "透明, 透明度, ガラス, 透ける, 半透明, 不透明, Webサイトの背景"
+            "value": "透明, 透明度, ガラス, 透ける, 半透明, 不透明, Webサイトの背景, ぼかし, すりガラス"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "przezroczysty, przezroczystość, szkło, prześwitujący, półprzezroczysty, nieprzezroczysty, tła witryn"
+            "value": "przezroczysty, przezroczystość, szkło, prześwitujący, półprzezroczysty, nieprzezroczysty, tła witryn, rozmycie, matowe"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "прозрачный, прозрачность, стекло, просвечивает, полупрозрачный, непрозрачный, фон сайтов"
+            "value": "прозрачный, прозрачность, стекло, просвечивает, полупрозрачный, непрозрачный, фон сайтов, размытие, матовый"
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "прозорий, прозорість, скло, просвічує, напівпрозорий, непрозорий, тло сайтів"
+            "value": "прозорий, прозорість, скло, просвічує, напівпрозорий, непрозорий, тло сайтів, розмиття, матовий"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "透明,透明度,玻璃,透视,半透明,不透明,网站背景"
+            "value": "透明,透明度,玻璃,透视,半透明,不透明,网站背景,模糊,磨砂"
           }
         }
       }

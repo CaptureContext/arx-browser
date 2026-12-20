@@ -113,8 +113,18 @@ internal struct SitePageLookTests {
 			}
 		}
 
-		// Transparent by default was on until someone turned it off.
-		#expect(try preferences(["darkPages": "always"]).transparentPagesByDefault)
+		// Transparent websites is off by default since 20 Dec 2026: a file without it, from 0.5.0
+		// or a fresh install, reads Off, a saved On stays On, and so does a new set of preferences.
+		#expect(try !preferences(["darkPages": "always"]).transparentPagesByDefault)
+		#expect(try preferences(["darkPages": "always", "transparentPagesByDefault": true]).transparentPagesByDefault)
+		#expect(!BrowserPreferences().transparentPagesByDefault)
+		#expect(!BrowserPreferences().general.transparentPagesByDefault)
+
+		// The blur's switch is gone: a saved one is read past and not written back.
+		let blurred = try preferences(["transparentPageBlur": true, "transparentPagesByDefault": true])
+		#expect(blurred.transparentPagesByDefault)
+		let written = try JSONSerialization.jsonObject(with: JSONEncoder().encode(blurred)) as? [String: Any]
+		#expect(written?["transparentPageBlur"] == nil)
 	}
 
 	/// What a Mac on 0.5.0 makes of each look: the mode that darkens as nearly as it can.

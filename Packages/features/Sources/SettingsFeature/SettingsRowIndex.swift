@@ -269,7 +269,6 @@ extension SettingsSearchEntry {
 		case .row(.appearance, .transparentWebsites): flags.transparentPages
 		case .row(.appearance, .matchSite): flags.matchSite
 		case .row(.appearance, .windowMaterial): flags.windowMaterial
-		case .row(.appearance, .transparentPageBlur): flags.transparentPages
 		case .row(.general, .newTabPlacement): !flags.newTabsAtTop
 		case .row(.general, .openedTabPlacement): flags.newTabsAtTop
 		default: true
@@ -486,9 +485,6 @@ extension SettingsAnchor {
 
 		// A plain switch (DEV-1562).
 		case .transparentWebsites: .agent(.transparentWebsites)
-
-		// What the GPU and battery spend on blurs is the person's own call (resource limits).
-		case .transparentPageBlur: .user
 
 		case .windowBackground: .agent(.tintHue, .tintIntensity, .grainEnabled, .grainIntensity, .grainSize, .accentColor)
 

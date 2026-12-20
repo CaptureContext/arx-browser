@@ -223,7 +223,9 @@ internal struct DarkPagesTests {
 
 		// Transparent websites is a switch of its own, which a look leaves alone.
 		#expect(AutomationPreferenceKey.transparentWebsites.schema == .boolean)
-		#expect(AutomationPreferenceKey.transparentWebsites.value(in: preferences) == .bool(true))
+		#expect(AutomationPreferenceKey.transparentWebsites.value(in: preferences) == .bool(false))
+		preferences = try preferences.applying([.init(key: .transparentWebsites, value: .bool(true))])
+		#expect(preferences.transparentPagesByDefault)
 		preferences = try preferences.applying([.init(key: .transparentWebsites, value: .bool(false))])
 		#expect(!preferences.transparentPagesByDefault)
 		#expect(preferences.pageLook == .light)

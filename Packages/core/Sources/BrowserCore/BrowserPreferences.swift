@@ -230,15 +230,11 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 	/// can't lose it. Stays on this Mac.
 	public var pageLookOnThisMac: SitePageLook?
 
-	/// Transparent pages blur what's behind their faint bars, sheets and floating boxes
-	/// (DEV-1505 round 3; Max, 14 Dec 2026: for "people with powerful enough hardware"). Off by
-	/// default: each blurred box costs the GPU another pass, and battery with it. Only offered
-	/// while transparent pages are on.
-	public var transparentPageBlur: Bool
-
 	/// Settings › Appearance & Sound › Transparent websites: sites are transparent unless their
 	/// site menu's Transparency says otherwise (DEV-1505 round 7; Max, 15 Dec 2026: "a setting
-	/// in Appearance that changes default appearance for websites"), on by default. Since
+	/// in Appearance that changes default appearance for websites"). Off by default since 20 Dec
+	/// 2026 (Max: "it's better if users enabled it on specific sites that look fine"); a saved
+	/// value is kept. Since
 	/// DEV-1562 it is a setting of its own beside ``pageLook`` (Max, 19 Dec). Only offered while
 	/// transparent pages are on, and kept while they're off. Stays on this Mac.
 	public var transparentPagesByDefault: Bool
@@ -340,8 +336,7 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		darkPages: DarkPagesMode = .off,
 		pageLook: SitePageLook? = nil,
 		pageLookOnThisMac: SitePageLook? = nil,
-		transparentPageBlur: Bool = false,
-		transparentPagesByDefault: Bool = true,
+		transparentPagesByDefault: Bool = false,
 		tabsLastViewed: [Tab.ID: Date] = [:],
 		experiments: ExperimentalPreferences = .init(),
 		installedAt: Date? = nil,
@@ -422,7 +417,6 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		self.darkPages = darkPages
 		self.pageLook = pageLook
 		self.pageLookOnThisMac = pageLookOnThisMac
-		self.transparentPageBlur = transparentPageBlur
 		self.transparentPagesByDefault = transparentPagesByDefault
 		self.tabsLastViewed = tabsLastViewed
 		self.experiments = experiments
@@ -648,8 +642,8 @@ public struct BrowserPreferences: Codable, Equatable, Sendable {
 		} else {
 			self.pageLookOnThisMac = pageLookOnThisMac
 		}
-		self.transparentPageBlur = (try? values.decodeIfPresent(Bool.self, forKey: .transparentPageBlur)) ?? false
-		self.transparentPagesByDefault = (try? values.decodeIfPresent(Bool.self, forKey: .transparentPagesByDefault)) ?? true
+		// The blur's switch is gone (20 Dec 2026): a saved `transparentPageBlur` is ignored.
+		self.transparentPagesByDefault = (try? values.decodeIfPresent(Bool.self, forKey: .transparentPagesByDefault)) ?? false
 		self.tabsLastViewed = (try? values.decodeIfPresent([Tab.ID: Date].self, forKey: .tabsLastViewed)) ?? [:]
 
 		// Experiments come and go: a missing or unreadable set starts from the defaults.

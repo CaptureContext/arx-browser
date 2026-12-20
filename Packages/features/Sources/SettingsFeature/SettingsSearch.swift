@@ -343,8 +343,6 @@ public enum SettingsAnchor: String, CaseIterable, Hashable, Sendable {
 	/// Appearance › Transparent Pages › Transparent Websites (DEV-1505 round 7, DEV-1562).
 	case transparentWebsites
 
-	/// Appearance › Transparent Pages › Blur Behind Page Elements (DEV-1505 round 3).
-	case transparentPageBlur
 	case windowBackground
 	case matchSite
 	case windowMaterial
