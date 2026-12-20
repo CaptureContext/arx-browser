@@ -128,6 +128,17 @@ Both are constants in `Scripts/engine/page_tones_overlay.py`, behind the engine 
 
 The same overlay adds forced lightening, the mirror of forced darkening, for the Light looks: light foregrounds (brightness over 127) and dark backgrounds (under 90) are inverted with `L' = 100 − L`, so dark surfaces a few points apart stay apart instead of all turning white.
 
+Forced lightening on the first engine build (19 December 2026, the fixtures drawn windowless with the tone set on every page) showed four faults, fixed in the same overlay and not built since:
+
+- **Images went the wrong way.** Upstream's classifier skips a light image on a transparent background and inverts a dark one, whatever the filter. A white ring stayed white on the lightened ground and a black one turned white. The classifier now takes the direction, and lightening inverts only the light image on a transparent background. Each image also cached one answer for both directions; lightening keeps its own.
+- **Borders came out near-black.** A border was a foreground, so a light one was inverted and a dark one left. It now goes by the element's own background: mirrored where that turns light, kept where that stays, and without one only a dark border is mirrored.
+- **White labels on colored buttons turned black.** Text on a background of its own element that stays as it is now stays too.
+- **Box shadows turned white.** They are left alone.
+
+Still open there: a light border on an element with no background (an outline button on a dark page) stays light and is lost, a label inside a child of a colored button is still inverted, and text shadows and CSS masks follow the plain rules. The first two need to know the surface behind an element, which the filter isn't told.
+
+In the app these show on fewer pages than in those renders: under Light a page is lightened only after it was measured dark, and is otherwise kept as it draws itself (`PageTone.treatment(drawn:)`).
+
 Not done: following Safari on saturated buttons (4), inverting a dark button on a light page (3), and tint-preserving surfaces (2). Each needs Safari's per-surface model, where a color is judged against what is behind it.
 
 ### An option for WebKit pages
@@ -140,4 +151,4 @@ WebKit's own Adaptive Dark Mode can be turned on per web view (`-[WKPreferences 
 - Nothing here was looked at in a window: the renders are windowless, and no screenshots of the app were taken.
 - The CSS mask sample is unreliable in WebKit (`file://` masks are blocked).
 - Safari's mapping is closed source; the numbers are measurements of 27.3, not a specification.
-- The engine changes are written against the prepared 0.23.3.1 sources: every anchor occurs once there, and the patched Blink sources and bridge files pass `clang++ -fsyntax-only` with the engine's flags. They have not been built or run, so the new colors and forced lightening have been seen by nobody.
+- The engine was built once with the first version of the overlay, and its fixtures were drawn windowless: forced darkening looked as designed, forced lightening had the four faults above. Their fixes apply on top of that tree and pass `clang++ -fsyntax-only` with the engine's flags; they have not been built or run.
