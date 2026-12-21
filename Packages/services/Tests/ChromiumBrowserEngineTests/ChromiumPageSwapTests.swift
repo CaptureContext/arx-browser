@@ -316,37 +316,6 @@ internal struct ChromiumPageSwapTests {
 		#expect(fixture.view(first).registeredDraggedTypes == [.fileURL])
 		host.dismantle()
 	}
-}
-
-/// The probe reads Chromium's own layer arrangement: a `CALayerHost` for the compositor's context,
-/// under the page view's own layer and a flipped layer (`DisplayCALayerTree`).
-@Suite
-@MainActor
-internal struct BrowserPageFramesTests {
-	@Test
-	internal func aNewContextIsANewFrame() throws {
-		let hostClass = try #require(NSClassFromString("CALayerHost") as? CALayer.Type, "QuartzCore's CALayerHost")
-		let page = NSView(frame: .init(x: 0, y: 0, width: 100, height: 100))
-		let widget = NSView(frame: page.bounds)
-		page.addSubview(widget)
-		widget.wantsLayer = true
-		let flipped = CALayer()
-		try #require(widget.layer).addSublayer(flipped)
-		#expect(BrowserPageFrames.signature(of: page).isEmpty, "nothing drawn yet")
-
-		let old = hostClass.init()
-		old.setValue(NSNumber(value: UInt32(41)), forKey: "contextId")
-		flipped.addSublayer(old)
-		let left = BrowserPageFrames.signature(of: page)
-		#expect(left == [41])
-		#expect(!BrowserPageFrames.hasDrawn(page, since: left), "the old context alone")
-
-		let new = hostClass.init()
-		new.setValue(NSNumber(value: UInt32(42)), forKey: "contextId")
-		flipped.addSublayer(new)
-		old.removeFromSuperlayer()
-		#expect(BrowserPageFrames.hasDrawn(page, since: left))
-	}
 
 	// MARK: - Kept pages (DEV-1539)
 
@@ -395,6 +364,37 @@ internal struct BrowserPageFramesTests {
 		#expect(fixture.engine.hasFrame(first))
 		#expect(fixture.view(first).alphaValue == 1, "never out of sight")
 		back.dismantle()
+	}
+}
+
+/// The probe reads Chromium's own layer arrangement: a `CALayerHost` for the compositor's context,
+/// under the page view's own layer and a flipped layer (`DisplayCALayerTree`).
+@Suite
+@MainActor
+internal struct BrowserPageFramesTests {
+	@Test
+	internal func aNewContextIsANewFrame() throws {
+		let hostClass = try #require(NSClassFromString("CALayerHost") as? CALayer.Type, "QuartzCore's CALayerHost")
+		let page = NSView(frame: .init(x: 0, y: 0, width: 100, height: 100))
+		let widget = NSView(frame: page.bounds)
+		page.addSubview(widget)
+		widget.wantsLayer = true
+		let flipped = CALayer()
+		try #require(widget.layer).addSublayer(flipped)
+		#expect(BrowserPageFrames.signature(of: page).isEmpty, "nothing drawn yet")
+
+		let old = hostClass.init()
+		old.setValue(NSNumber(value: UInt32(41)), forKey: "contextId")
+		flipped.addSublayer(old)
+		let left = BrowserPageFrames.signature(of: page)
+		#expect(left == [41])
+		#expect(!BrowserPageFrames.hasDrawn(page, since: left), "the old context alone")
+
+		let new = hostClass.init()
+		new.setValue(NSNumber(value: UInt32(42)), forKey: "contextId")
+		flipped.addSublayer(new)
+		old.removeFromSuperlayer()
+		#expect(BrowserPageFrames.hasDrawn(page, since: left))
 	}
 }
 
