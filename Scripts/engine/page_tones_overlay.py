@@ -68,8 +68,8 @@ The four numbers are named constants here, to tune after looking at a build.
 A page that says it supports dark is darkened too. Upstream gives an element
 whose `color-scheme` includes dark a dark used scheme that isn't forced, and so
 leaves it to its own dark theme. A page can declare `light dark` and style
-itself light only, as Gmail does, and then stayed light under Dark: Arx
-measures it light and asks Blink to darken it, and Blink didn't.
+itself light only, and then stayed light under Dark: Arx measures it light
+and asks Blink to darken it, and Blink didn't.
 `SetUsedColorScheme` now marks the scheme forced for every element of a
 darkened document but one whose `color-scheme` says `only`. The element keeps
 its dark used scheme, so its system colors and `light-dark()` values are the
@@ -80,6 +80,23 @@ dark and stops asking; a page with a `prefers-color-scheme` theme never gets
 here (`dark_pages_overlay`). Keeping a page dark, and both light tones, force
 no darkening and are untouched.
 
+A page with dark rules that stays light is darkened once Arx has measured it.
+`dark_pages_overlay` takes any `prefers-color-scheme: dark` rule that applies
+for a dark theme and drops the forcing for that document. Gmail's stylesheet
+has two, one for an icon's fill and one for spelling marks, so it stayed light
+under Dark with nothing darkening it. The rule is a guess made before anyone
+has looked at the page, and it stays for that moment, so a real dark theme
+never flashes through the filter. The app looks: when it measures the page
+light with the dark scheme applied, it asks for `PageTone::kDarkenDrawnLight`,
+which the bridge sends as forced darkening and a dark preferred scheme with a
+light root scrollbar scheme, and `StyleEngine::UpdateColorScheme` then keeps
+the forcing for every document of the page. Three existing web preferences
+again, so nothing is added to the mojom. The scrollbar scheme only chooses the
+root scrollbars of a page with no `color-scheme`, and only when it is dark; a
+forced document's root has a dark used scheme, which its scrollbars take
+otherwise, so no scrollbar changes. That preference alone changing now
+updates the color scheme (`settings.json5`).
+
 Applies after `dark_pages_overlay`. Every anchor is an upstream line, and where
 that overlay inserts after a line this one inserts before it, so each still
 applies once on a tree that has the other.
@@ -88,6 +105,7 @@ from .overlay import replace_once
 
 GRAPHICS = "third_party/blink/renderer/platform/graphics/"
 SETTINGS_H = GRAPHICS + "dark_mode_settings.h"
+BLINK_SETTINGS = "third_party/blink/renderer/core/frame/settings.json5"
 BUILDER_H = GRAPHICS + "dark_mode_settings_builder.h"
 BUILDER = GRAPHICS + "dark_mode_settings_builder.cc"
 CLASSIFIER = GRAPHICS + "dark_mode_color_classifier.cc"
@@ -403,6 +421,7 @@ DarkModeFilter& ArxLightModeFilter() {
 
     yield from lightening_faults()
     yield from declared_dark()
+    yield from drawn_light()
 
 
 def lightening_faults():
@@ -598,6 +617,43 @@ def declared_dark():
     forced_scheme = true;
   }
   SetColorSchemeForced(forced_scheme);
+"""
+
+
+def drawn_light():
+    """A page measured light is darkened over the dark rules it has.
+
+    Added after the builds that have the patches above: each anchor is an
+    upstream line outside the text they insert.
+    """
+    yield STYLE_ENGINE, """  const PreferenceOverrides* preference_overrides =
+      GetDocument().GetPage()->GetPreferenceOverrides();
+""", """  // Arx (DEV-1562): the app measured this page light while its dark theme was
+  // asked for, so the dark rules that apply in it are no dark theme and the
+  // forcing stays over them (DEV-1077 dropped it above). The bridge says so
+  // with a light root scrollbar scheme beside forced darkening and a dark
+  // preferred scheme (dark_pages_bridge.mm, PageTone::kDarkenDrawnLight). Read
+  // from the page's settings, so its frames in other processes follow.
+  if (settings->GetForceDarkModeEnabled() &&
+      settings->GetPreferredColorScheme() ==
+          mojom::blink::PreferredColorScheme::kDark &&
+      settings->GetPreferredRootScrollbarColorScheme() ==
+          mojom::blink::PreferredColorScheme::kLight) {
+    force_dark_mode_enabled_ = true;
+  }
+  const PreferenceOverrides* preference_overrides =
+      GetDocument().GetPage()->GetPreferenceOverrides();
+"""
+    # The root scrollbar scheme is part of that signal, so a change to it alone
+    # (kDarken to kDarkenDrawnLight and back) has to reach UpdateColorScheme.
+    yield BLINK_SETTINGS, """      name: "preferredRootScrollbarColorScheme",
+      initial: "mojom::blink::PreferredColorScheme::kLight",
+      invalidate: ["Paint"],
+""", """      name: "preferredRootScrollbarColorScheme",
+      initial: "mojom::blink::PreferredColorScheme::kLight",
+      // Arx (DEV-1562): beside forced darkening it also says whether a
+      // document's own dark rules turn the forcing off (style_engine.cc).
+      invalidate: ["ColorScheme", "Paint"],
 """
 
 

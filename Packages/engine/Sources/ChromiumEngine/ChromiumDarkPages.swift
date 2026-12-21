@@ -19,7 +19,9 @@ internal let ChromiumDarkPagesSymbol: String = "ArxEngineSetPageDarkPages"
 /// count)` (DEV-1562): main thread, once the engine runs. Page 0 sets the tone pages created
 /// later start with; any other page, ordinary or private, gets its own tone and its sites', each
 /// entry a tone's digit and a site (`1figma.com`). An engine with it tones pages through it
-/// alone; one without has only ``ChromiumDarkPagesFunction``. Outside the ABI table.
+/// alone; one without has only ``ChromiumDarkPagesFunction``. False for a tone the engine
+/// doesn't know, which is how one built before ``ChromiumPageTone/darkenDrawnLight`` answers
+/// it. Outside the ABI table.
 internal typealias ChromiumPageTonesFunction = @convention(c) (
 	UInt64,
 	Int32,
@@ -46,6 +48,11 @@ public enum ChromiumPageTone: Int32, Sendable {
 
 	/// A light preferred color scheme and nothing forced: the page already draws light.
 	case keepLight = 4
+
+	/// ``darken`` for a page measured light while its dark theme was asked for: Blink darkens
+	/// it over the `prefers-color-scheme: dark` rules it has, which it otherwise takes for a
+	/// dark theme and leaves alone (DEV-1077). An engine built before it refuses the number.
+	case darkenDrawnLight = 5
 }
 
 extension ChromiumRuntime {
@@ -106,6 +113,10 @@ extension ChromiumRuntime {
 	/// Sets `page`'s tone and its sites' own. A site covers its subdomains, and the first entry
 	/// that matches a page's site decides. Applies to the page's current document and to every
 	/// later navigation.
+	///
+	/// An engine built before ``ChromiumPageTone/darkenDrawnLight`` refuses a call that holds
+	/// it, and then gets ``ChromiumPageTone/darken`` in its place, which is what it did for
+	/// such a page before.
 	@discardableResult
 	public func setPageTones(
 		_ page: ChromiumPage,
@@ -119,11 +130,30 @@ extension ChromiumRuntime {
 			!page.isClosed
 		else { return false }
 
-		let strings: [UnsafeMutablePointer<CChar>?] = sites.map { strdup("\($0.tone.rawValue)\($0.site)") }
-		defer { strings.forEach { free($0) } }
-		let pointers: [UnsafePointer<CChar>?] = strings.map { $0.map { UnsafePointer($0) } }
-		return pointers.withUnsafeBufferPointer { buffer in
-			set(page.id, tone.rawValue, buffer.baseAddress, buffer.count)
+		func send(
+			_ tone: ChromiumPageTone,
+			_ sites: [(site: String, tone: ChromiumPageTone)]
+		) -> Bool {
+			let strings: [UnsafeMutablePointer<CChar>?] = sites.map { strdup("\($0.tone.rawValue)\($0.site)") }
+			defer { strings.forEach { free($0) } }
+			let pointers: [UnsafePointer<CChar>?] = strings.map { $0.map { UnsafePointer($0) } }
+			return pointers.withUnsafeBufferPointer { buffer in
+				set(page.id, tone.rawValue, buffer.baseAddress, buffer.count)
+			}
 		}
+
+		if send(tone, sites) { return true }
+
+		guard tone == .darkenDrawnLight || sites.contains(where: { $0.tone == .darkenDrawnLight })
+		else { return false }
+
+		return send(tone.beforeDarkenDrawnLight, sites.map { ($0.site, $0.tone.beforeDarkenDrawnLight) })
+	}
+}
+
+extension ChromiumPageTone {
+	/// The tone an engine built before ``darkenDrawnLight`` takes in its place.
+	fileprivate var beforeDarkenDrawnLight: ChromiumPageTone {
+		self == .darkenDrawnLight ? .darken : self
 	}
 }

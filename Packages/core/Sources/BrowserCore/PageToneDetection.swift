@@ -61,6 +61,11 @@ public enum PageTreatment: String, Sendable {
 	/// The site's dark theme is asked for, and what stays light is darkened.
 	case darken
 
+	/// The site's dark theme was asked for and the page was measured light with it, so it is
+	/// darkened whatever dark styles it has. Until then an engine may take a few dark rules
+	/// for a dark theme and leave the page alone (Gmail has two, and draws light).
+	case darkenDrawnLight
+
 	/// The site's dark theme is asked for and the page is left as it draws itself: it is
 	/// already dark.
 	case keepDark
@@ -79,12 +84,15 @@ extension PageTone {
 	/// An unmeasured page is darkened under Dark, so a light site never flashes white before
 	/// its first reading, and left alone under Light, where most sites need nothing. Once a dark
 	/// page is kept, or a light one, it still gets the theme it was measured with, so its tone
-	/// doesn't change under the measurement.
+	/// doesn't change under the measurement. A page measured light under Dark is darkened for
+	/// certain: its dark theme is still asked for, so a theme that arrives late is measured dark
+	/// and kept.
 	public func treatment(drawn: DrawnTone?) -> PageTreatment {
 		switch (self, drawn) {
 		case (.original, _): .original
 		case (.dark, .dark): .keepDark
-		case (.dark, _): .darken
+		case (.dark, .light): .darkenDrawnLight
+		case (.dark, nil): .darken
 		case (.light, .dark): .lighten
 		case (.light, _): .keepLight
 		}

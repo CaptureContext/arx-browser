@@ -87,6 +87,42 @@ internal struct ChromiumDarkPagesTests {
 			.init(page: page.id, tone: 2, sites: ["3docs.figma.com", "0figma.com", "1railway.com", "4[::1]"]),
 		])
 	}
+
+	/// DEV-1562: a site measured light under Dark is darkened over the dark rules it has.
+	@Test
+	internal func aSiteMeasuredLightReachesTheEngineAsItsOwnTone() async throws {
+		let fixture = DarkPagesFixture(exports: true)
+		defer { fixture.runtime.finish() }
+		let page = try fixture.runtime.makePage()
+
+		#expect(fixture.runtime.setPageTones(page, tone: .darken, sites: [("mail.google.com", .darkenDrawnLight)]))
+		#expect(DarkPagesFixture.tones == [.init(page: page.id, tone: 1, sites: ["5mail.google.com"])])
+	}
+
+	/// An engine built before that tone refuses the call, and darkens the site as it did.
+	@Test
+	internal func anEngineBuiltBeforeThatToneDarkensInstead() async throws {
+		let fixture = DarkPagesFixture(exports: true, newestTone: 4)
+		defer { fixture.runtime.finish() }
+		let page = try fixture.runtime.makePage()
+
+		#expect(
+			fixture.runtime.setPageTones(
+				page,
+				tone: .darken,
+				sites: [("mail.google.com", .darkenDrawnLight), ("figma.com", .original), ("news.example", .keepDark)]
+			)
+		)
+		#expect(DarkPagesFixture.tones == [
+			.init(page: page.id, tone: 1, sites: ["1mail.google.com", "0figma.com", "3news.example"]),
+		])
+
+		// Nothing is sent twice when the engine refuses for another reason.
+		DarkPagesFixture.tones = []
+		DarkPagesFixture.newestTone = 0
+		#expect(!fixture.runtime.setPageTones(page, tone: .darken, sites: [("figma.com", .keepDark)]))
+		#expect(DarkPagesFixture.tones.isEmpty)
+	}
 }
 
 @MainActor
@@ -106,15 +142,20 @@ private final class DarkPagesFixture {
 
 	fileprivate static var calls: [Call] = []
 	fileprivate static var tones: [Tones] = []
+	/// The highest tone this engine knows. It refuses a call that holds a later one, as
+	/// `ArxEngineSetPageTones` does.
+	fileprivate static var newestTone: Int32 = 5
 	fileprivate let runtime: ChromiumRuntime
 
 	fileprivate init(
 		exports: Bool,
 		running: Bool = true,
-		tones: Bool = true
+		tones: Bool = true,
+		newestTone: Int32 = 5
 	) {
 		Self.calls = []
 		Self.tones = []
+		Self.newestTone = newestTone
 		var api = ArxEngineAPI()
 		api.create_page = { _, _ in 1 }
 		api.page_view = { _ in
@@ -139,10 +180,15 @@ private final class DarkPagesFixture {
 				let names: [String] = (0 ..< count).compactMap { index in
 					sites?[index].map { String(cString: $0) }
 				}
-				MainActor.assumeIsolated {
+				return MainActor.assumeIsolated {
+					let newest = DarkPagesFixture.newestTone
+					let known = tone <= newest
+						&& names.allSatisfy { ($0.first?.wholeNumberValue).map { Int32($0) <= newest } ?? false }
+					guard known else { return false }
+
 					DarkPagesFixture.tones.append(.init(page: page, tone: tone, sites: names))
+					return true
 				}
-				return true
 			}
 		}
 		if running { runtime.didBecomeReady() }

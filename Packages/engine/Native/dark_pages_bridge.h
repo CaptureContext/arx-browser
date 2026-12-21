@@ -21,7 +21,10 @@ namespace arx {
 // force_dark_mode_enabled and a dark preferred color scheme, so an element
 // whose color-scheme includes dark gets its dark used scheme, `only light`
 // opts out, and what still draws light is darkened by Blink's auto dark mode,
-// on an element that declares dark too (DEV-1562, page_tones_overlay.py).
+// on an element that declares dark too (DEV-1562, page_tones_overlay.py). A
+// document with prefers-color-scheme: dark rules that apply is taken to have
+// its own dark theme and isn't darkened (DEV-1077), until the app measures the
+// page light with them and asks for kDarkenDrawnLight.
 // Main thread.
 
 // The setting a page starts with before the app sets its own: on or off. A new
@@ -49,6 +52,13 @@ enum class PageTone : int32_t {
   kKeepDark = 3,
   // A light preferred color scheme and nothing forced.
   kKeepLight = 4,
+  // kDarken for a page the app measured light while its dark theme was asked
+  // for: forced darkening that a document's own prefers-color-scheme: dark
+  // rules don't turn off (DEV-1077), since they left the page light (Gmail has
+  // two, for an icon and for spelling marks). Blink reads forced darkening and
+  // a dark preferred scheme with a light root scrollbar scheme as this
+  // (page_tones_overlay.py). An engine built before it refuses the number.
+  kDarkenDrawnLight = 5,
 };
 
 // The tone a page starts with before the app sets its own.
@@ -97,7 +107,8 @@ bool ArxEngineSetPageDarkPages(uint64_t page,
 // PageTone. Each site is one digit, its PageTone, followed by the host; the
 // first that matches wins. page 0 sets the default for pages created later
 // (sites is ignored). False for an unknown page or tone, a site without a
-// tone, or a list over 4,096 entries.
+// tone, or a list over 4,096 entries. An engine built before
+// kDarkenDrawnLight returns false for it, and the app then asks for kDarken.
 __attribute__((visibility("default")))
 bool ArxEngineSetPageTones(uint64_t page,
                            int32_t tone,
