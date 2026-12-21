@@ -18,6 +18,15 @@ import Foundation
 /// scheme and loses the forcing. The answer is remembered for the site, so its next page starts
 /// that way.
 ///
+/// A page measured light under Dark is darkened for certain. Before anyone has looked, Blink
+/// leaves a document alone when `prefers-color-scheme: dark` rules apply in it, taking them for
+/// a dark theme, so a real one never shows through the darkening for a moment (DEV-1077). Some
+/// sites have a few such rules and draw light all the same: Gmail has two, for an icon and for
+/// spelling marks. Once such a page is measured light with its dark scheme applied, its site
+/// gets ``ChromiumPageTone/darkenDrawnLight``, which keeps the darkening over those rules. A
+/// light reading taken before the site's tone was Dark doesn't count, and is forgotten when
+/// the tone becomes Dark.
+///
 /// An engine built before page tones has only dark pages: Light and already light pages need
 /// the newer one, and an already dark page is left alone only while Arx's windows are dark,
 /// because leaving it alone there also gives it Arx's own color scheme.
@@ -35,6 +44,7 @@ extension ChromiumBrowserEngine {
 		guard configuration != darkPages else { return }
 
 		let previous = Self.defaultTreatment(darkPages)
+		forgetLightReadings(ofSitesBecomingDarkIn: configuration)
 		darkPages = configuration
 		if runtime.supportsDarkPages {
 			let treatment = Self.defaultTreatment(configuration)
@@ -71,6 +81,36 @@ extension ChromiumBrowserEngine {
 		} else {
 			let settings = ChromiumPageTones.DarkPages(darkPages, profile: profile, measured: measured)
 			runtime.setDarkPages(page, enabled: settings.isEnabled, offSites: settings.offSites)
+		}
+	}
+
+	/// Before `configuration` replaces the current one: a site measured light while its dark
+	/// theme wasn't asked for says nothing about how it draws with that theme, so its reading is
+	/// forgotten when its tone becomes Dark, and it is measured again. Only a page measured
+	/// light under Dark is darkened over its own dark rules.
+	private func forgetLightReadings(ofSitesBecomingDarkIn configuration: DarkPagesConfiguration) {
+		for (profile, drawn) in drawnTones {
+			let stale = ChromiumPageTones.lightReadingsToForget(
+				among: drawn,
+				profile: profile,
+				from: darkPages,
+				to: configuration
+			)
+			for site in stale { drawnTones[profile]?[site] = nil }
+		}
+		for (id, state) in pageTones where state.tracker.tone == .light {
+			guard
+				let site = state.site,
+				let profile = pageProfiles[id],
+				!ChromiumPageTones.lightReadingsToForget(
+					among: [site: .light],
+					profile: profile,
+					from: darkPages,
+					to: configuration
+				).isEmpty
+			else { continue }
+
+			pageTones[id]?.tracker = .init()
 		}
 	}
 
@@ -216,6 +256,24 @@ internal struct ChromiumPageTones {
 		self.sites = sites
 	}
 
+	/// The sites of `drawn` whose light reading stops counting when `previous` gives way to
+	/// `configuration`: the ones whose tone wasn't Dark and now is. Their reading was taken
+	/// with a light color scheme, or the system's, and a site with a real dark theme draws
+	/// dark once it is asked for it.
+	internal static func lightReadingsToForget(
+		among drawn: [String: DrawnTone],
+		profile: Profile.ID,
+		from previous: DarkPagesConfiguration,
+		to configuration: DarkPagesConfiguration
+	) -> Set<String> {
+		let sites = drawn.filter { site, tone in
+			guard tone == .light, let url = URL(string: "https://\(site)") else { return false }
+
+			return previous.tone(of: url, in: profile) != .dark && configuration.tone(of: url, in: profile) == .dark
+		}
+		return Set(sites.keys)
+	}
+
 	/// What every site without a tone of its own gets before anything is measured.
 	internal static func defaultTreatment(_ configuration: DarkPagesConfiguration) -> PageTreatment {
 		let tone: PageTone = configuration.isActive ? .dark : configuration.lightensByDefault ? .light : .original
@@ -226,6 +284,7 @@ internal struct ChromiumPageTones {
 		switch treatment {
 		case .original: .original
 		case .darken: .darken
+		case .darkenDrawnLight: .darkenDrawnLight
 		case .lighten: .lighten
 		case .keepDark: .keepDark
 		case .keepLight: .keepLight

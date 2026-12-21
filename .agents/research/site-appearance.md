@@ -25,7 +25,7 @@ So Safari decides per surface, from what is behind it, and has a page-level test
 
 ## Method
 
-`Scripts/site_appearance` holds 15 pages, each marking the points to sample with `data-sample`:
+`Scripts/site_appearance` holds 16 pages, each marking the points to sample with `data-sample`:
 
 | Fixture | What it is |
 | --- | --- |
@@ -44,6 +44,7 @@ So Safari decides per surface, from what is behind it, and has a page-level test
 | 13 code blocks | a light block and a dark one on a light page |
 | 14 controls and shadows | form controls, buttons, shadows |
 | 15 declared dark, drawn light | `color-scheme: light dark` with light styles only (added 20 December, not in the comparison below) |
+| 16 dark rules, drawn light | light styles and two `prefers-color-scheme: dark` rules, for an icon's fill and for spelling marks (added 21 December, not in the comparison below) |
 
 `python3 -m Scripts.site_appearance.compare --out <folder> --chromium <chrome-headless-shell>` renders each page windowless and samples the marked points from the PNGs:
 
@@ -144,13 +145,35 @@ Not done: following Safari on saturated buttons (4), inverting a dark button on 
 
 ### A page that declares dark and draws light
 
-Found on 20 December 2026 with Gmail: a page whose `color-scheme` is `light dark`, by its meta tag or its root's style, with light styles only, stayed light under Dark. Arx measured it light and sent the darken tone, and Blink left it alone. Upstream's `ComputedStyleBuilder::SetUsedColorScheme` gives an element whose `color-scheme` includes dark a dark used scheme and doesn't mark it forced, so painting never runs it through the darkening filter. The same page without the declaration darkened.
+Found on 20 December 2026 while looking at Gmail, with a reconstruction of it and not the site (the next section has what Gmail's stylesheet holds): a page whose `color-scheme` is `light dark`, by its meta tag or its root's style, with light styles only, stayed light under Dark. Arx measured it light and sent the darken tone, and Blink left it alone. Upstream's `ComputedStyleBuilder::SetUsedColorScheme` gives an element whose `color-scheme` includes dark a dark used scheme and doesn't mark it forced, so painting never runs it through the darkening filter. The same page without the declaration darkened.
 
-`page_tones_overlay.py` now marks the scheme forced for every element of a darkened document, except one whose `color-scheme` says `only`. Keep dark and both light tones force no darkening, so they don't change. This goes past Safari, which leaves every page that declares `light dark` or `dark` alone (the list above), Gmail included.
+`page_tones_overlay.py` now marks the scheme forced for every element of a darkened document, except one whose `color-scheme` says `only`. Keep dark and both light tones force no darkening, so they don't change. This goes past Safari, which leaves every page that declares `light dark` or `dark` alone (the list above).
 
 What it costs: a page with a real `color-scheme` dark theme (03, 07) is now run through the filter until its first measurement, like 04 and 06 are. The filter leaves dark surfaces and light text alone, so on Arx's engine that is the picture the first build gave for 04 and 11: a light button darkened, a black icon inverted to white, the rest as the page drew it. Once Arx measures the page dark it sends Keep dark and the filter is off.
 
 Drawn windowless in Chromium 148's headless shell as a stand-in, since the change isn't built. Upstream reads forced darkening with a light preferred scheme as WebView's FORCE_DARK_ONLY, which gives a declared element exactly this state, a dark used scheme marked forced. Both declared pages of the reproduction then drew like the undeclared one (white to `#121212`, `#f6f8fc` to `#1f2123`), and all three stayed light with a dark preferred scheme alone. Fixture 15 is that case in this set. Fixture 03 kept its ground, text, link, card, border, primary button and badge to the digit; the Inverse button flipped, the black icon turned white and muted text went from 128 to 135. That shell has upstream's thresholds and no fix for white icons, so its 07 shows muted text darker and the white icon black; Arx's engine keeps both, as its render of 11 shows.
+
+### A page with dark rules that stays light
+
+Found on 21 December 2026: the build with the change above (build 18) still left Gmail light under Dark. Gmail's main stylesheet (`mail-static/_/ss/k=gmail.main…`, 4.3 MB, read from a cached copy of 8 December) mentions `prefers-color-scheme: dark` 675 times. All but two are inside `(forced-colors: active) and (prefers-color-scheme: dark)` queries, which never match on a Mac. The two plain ones are:
+
+- `@media (prefers-color-scheme: dark) { .uTilhc { fill: #ababab } }`, an icon's fill
+- a block that restyles the dotted underlines of spelling and grammar marks (`.ng.Asgive`, `.ng.G8OMXb`, `.ng.Q6ibn`, `.ng.UtQPtd`)
+
+Neither changes the page's ground. DEV-1077's rule counts any `prefers-color-scheme: dark` rule that applies as the document's own dark theme and drops forced darkening for it, so Gmail was asked for a dark theme, applied those two rules and was left light. The stylesheet's only `color-scheme` declarations are on three inner classes. Whether the document carries a `color-scheme` meta tag wasn't read: Gmail's page was never opened for this, and no cached copy of the document was readable.
+
+A sharper rule in Blink wouldn't settle it. Any rule there is a guess from the styles: a theme made of two custom properties is as small as Gmail's two rules, and a cookie banner with a dark variant sets backgrounds. Arx already measures what the page draws, so the measurement decides. A page measured light under Dark, at least 60% of its ground light with the dark scheme applied, gets a sixth tone, Darken, drawn light (`PageTreatment.darkenDrawnLight`, `PageTone::kDarkenDrawnLight`), which keeps forced darkening over the document's dark rules. An unmeasured page keeps DEV-1077's guess, so a real dark theme still never shows through the filter before its first measurement. A page measured dark is kept, as before. A page that settles neither way (mixed panels, mostly pictures) keeps the guess too. Only a reading taken under Dark counts: when a site's tone becomes Dark, from the Light look or from System at dusk, a light reading it had is forgotten and the site is measured again, since a site with a real dark theme draws light until it is asked for it.
+
+How Blink is told is in `Packages/engine/Native/README.md`: forced darkening and a dark preferred scheme with a light root scrollbar scheme, three existing web preferences. The alternative, a web preference of its own, means `web_preferences.mojom`, its traits, `WebSettings` and `settings.json5`; it would say the same and was left for a day with a build to check it on.
+
+What it costs:
+
+- Every light page under Dark gets one more settings update, when its first measurement sends the new tone. It paints the same, since such a page has no dark rules to keep the forcing from.
+- The dark scheme is still asked for, so a real dark theme that loads after a first light measurement (a stylesheet slower than 250 ms) is drawn through the filter until the next measurement reads it dark. Before this, DEV-1077 took the forcing off the moment the stylesheet applied.
+- Frames of such a page lose DEV-1077's guess with it, since the tone is the page's. An embedded widget with a real dark theme is then drawn through the filter.
+- A site measured light is remembered as light, so its later pages start darkened.
+
+Drawn windowless in Chromium 148's headless shell, which has no DEV-1077 rule and so stands for both states. Fixture 16 with a dark preferred scheme alone is drawn light to the digit (page `#ffffff`, text `#1f2328`): what build 18 does to Gmail. With forced darkening too it is drawn dark (page `#121212`, text `#f0f6fd`, card `#1f2122`): what the new tone asks for. `PageToneScript.measure`, run in that shell with a dark scheme, reads fixture 16 as light 1.0 and dark 0, fixture 02 (a real `prefers-color-scheme` theme) as dark 1.0, and 03 as dark 1.0.
 
 ### An option for WebKit pages
 
@@ -162,5 +185,6 @@ WebKit's own Adaptive Dark Mode can be turned on per web view (`-[WKPreferences 
 - Nothing here was looked at in a window: the renders are windowless, and no screenshots of the app were taken.
 - The CSS mask sample is unreliable in WebKit (`file://` masks are blocked).
 - Safari's mapping is closed source; the numbers are measurements of 27.3, not a specification.
-- Darkening a page that declares dark is not built or run on Arx's engine. The stand-in above is stock Chromium in the same style state, and Gmail itself wasn't loaded: if it also has a `prefers-color-scheme: dark` rule that applies, DEV-1077's skip drops the forcing and it stays light.
+- Darkening a page that declares dark was built into build 18 and its fixtures drew dark windowless; whether Gmail declares dark at all is unknown, and it stayed light for another reason (the section above).
+- Darken, drawn light is not built or run on Arx's engine. Gmail's stylesheet was read from a cached copy, not the live site, and Gmail's own Dark theme, a picture theme and its Chat and Meet frames weren't looked at. A Gmail with a picture theme may be measured as neither light nor dark, and then keeps DEV-1077's guess and stays light.
 - The engine was built once with the first version of the overlay, and its fixtures were drawn windowless: forced darkening looked as designed, forced lightening had the four faults above. Their fixes apply on top of that tree and pass `clang++ -fsyntax-only` with the engine's flags; they have not been built or run.

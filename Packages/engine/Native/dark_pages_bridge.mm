@@ -144,6 +144,17 @@ bool ApplyDarkPages(content::WebContents* contents,
       forced = true;
       scheme = scrollbars = Scheme::kDark;
       break;
+    case PageTone::kDarkenDrawnLight:
+      // The app measured the page light with its dark rules applied, so they
+      // aren't a dark theme and the forcing stays over them. A light root
+      // scrollbar scheme beside forced darkening and a dark preferred scheme
+      // says so to Arx's Blink (page_tones_overlay.py). It changes no
+      // scrollbar: a forced document's root has a dark used scheme, which its
+      // scrollbars take when this preference isn't dark.
+      forced = true;
+      scheme = Scheme::kDark;
+      scrollbars = Scheme::kLight;
+      break;
     case PageTone::kKeepDark:
       scheme = scrollbars = Scheme::kDark;
       break;

@@ -117,9 +117,10 @@ class PageTonesOverlayTests(unittest.TestCase):
         """A built tree holds the patches of its day. The later ones find their lines outside that text."""
         faults = list(page_tones_overlay.lightening_faults())
         declared = list(page_tones_overlay.declared_dark())
+        drawn = list(page_tones_overlay.drawn_light())
         everything = list(page_tones_overlay.patches())
-        # The first build had neither, the second everything but the last.
-        for later in (faults + declared, declared):
+        # The first build had none of them, and each build since everything but what came after it.
+        for later in (faults + declared + drawn, declared + drawn, drawn):
             first = everything[:-len(later)]
             self.assertEqual(first + later, everything)
             for relative, old, new in later:
@@ -158,9 +159,54 @@ class PageTonesOverlayTests(unittest.TestCase):
             self.assertEqual(style.count("SetColorSchemeForced(forced_scheme);"), 1)
         # The bridge forces darkening for that tone alone, with a dark preferred scheme.
         bridge = (NATIVE / "dark_pages_bridge.mm").read_text()
-        darken = bridge[bridge.index("case PageTone::kDarken:"):bridge.index("case PageTone::kKeepDark:")]
+        darken = bridge[bridge.index("case PageTone::kDarken:"):bridge.index("case PageTone::kDarkenDrawnLight:")]
         self.assertIn("forced = true;", darken)
-        self.assertIn("Scheme::kDark", darken)
+        self.assertIn("scheme = scrollbars = Scheme::kDark;", darken)
+
+    def test_a_page_measured_light_is_darkened_over_the_dark_rules_it_has(self):
+        """Gmail: two prefers-color-scheme: dark rules, for an icon and for spelling marks, and a light page."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prepare(root, dark_pages_overlay, page_tones_overlay)
+            dark_pages_overlay.apply(root)
+            page_tones_overlay.apply(root)
+            engine = (root / page_tones_overlay.STYLE_ENGINE).read_text()
+            # The three preferences the bridge sends for that tone, read from the page's settings.
+            rule = ("  if (settings->GetForceDarkModeEnabled() &&\n"
+                    "      settings->GetPreferredColorScheme() ==\n"
+                    "          mojom::blink::PreferredColorScheme::kDark &&\n"
+                    "      settings->GetPreferredRootScrollbarColorScheme() ==\n"
+                    "          mojom::blink::PreferredColorScheme::kLight) {\n"
+                    "    force_dark_mode_enabled_ = true;\n"
+                    "  }\n")
+            self.assertEqual(engine.count(rule), 1)
+            # A dark preferred scheme, so it is never the pair that lightens.
+            self.assertNotIn("arx_force_light", rule)
+            # A printed document still drops the forcing after it.
+            self.assertIn(rule + "  const PreferenceOverrides* preference_overrides =", engine)
+            # The scrollbar scheme alone changing between the two darkening tones reaches the style engine.
+            settings = (root / page_tones_overlay.BLINK_SETTINGS).read_text()
+            self.assertIn('      invalidate: ["ColorScheme", "Paint"],\n', settings)
+            self.assertNotIn('      invalidate: ["Paint"],\n', settings)
+        # In the real function the order is what turns the forcing back on: the own-theme rule drops
+        # it right after the setting is read, upstream lines later the new rule restores it, and the
+        # printing check comes last. The fake tree above holds no upstream order, so read the anchors.
+        own_theme = next(new for relative, _, new in dark_pages_overlay.patches()
+                         if relative == dark_pages_overlay.STYLE_ENGINE and "if (has_own_dark_theme_) {" in new)
+        self.assertTrue(own_theme.startswith("  force_dark_mode_enabled_ = settings->GetForceDarkModeEnabled();\n"))
+        # The bridge: forced and dark like kDarken, with the light root scrollbar scheme that marks it.
+        bridge = (NATIVE / "dark_pages_bridge.mm").read_text()
+        drawn = bridge[bridge.index("case PageTone::kDarkenDrawnLight:"):bridge.index("case PageTone::kKeepDark:")]
+        self.assertIn("forced = true;", drawn)
+        self.assertIn("scheme = Scheme::kDark;", drawn)
+        self.assertIn("scrollbars = Scheme::kLight;", drawn)
+        # No other tone sends that combination: the rest set both schemes together.
+        self.assertEqual(bridge.count("\n      scrollbars = Scheme::kLight;\n"), 1)
+        self.assertEqual(bridge.count("scheme = scrollbars = Scheme::"), 4)
+        # The app's call takes the number, for a page and for a site.
+        engine_bridge = (NATIVE / "engine_bridge.mm").read_text()
+        self.assertEqual(engine_bridge.count("> static_cast<int32_t>(PageTone::kDarkenDrawnLight)) return false;"), 2)
+        self.assertNotIn("> static_cast<int32_t>(PageTone::kKeepLight)) return false;", engine_bridge)
 
     def test_lightening_picks_its_own_images_and_keeps_its_answers_apart(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -234,10 +280,12 @@ class PageTonesOverlayTests(unittest.TestCase):
         self.assertIn("bool ArxEngineSetPageTones(uint64_t page,", header)
         self.assertIn("bool ArxEngineSetPageTones(uint64_t page,", engine)
         # The app's numbers (ChromiumPageTone), in order.
-        names = ["kOriginal = 0", "kDarken = 1", "kLighten = 2", "kKeepDark = 3", "kKeepLight = 4"]
+        names = ["kOriginal = 0", "kDarken = 1", "kLighten = 2", "kKeepDark = 3", "kKeepLight = 4",
+                 "kDarkenDrawnLight = 5"]
         self.assertEqual(sorted(names, key=header.index), names)
         swift = (NATIVE.parent / "Sources/ChromiumEngine/ChromiumDarkPages.swift").read_text()
-        for name in ("original = 0", "darken = 1", "lighten = 2", "keepDark = 3", "keepLight = 4"):
+        for name in ("original = 0", "darken = 1", "lighten = 2", "keepDark = 3", "keepLight = 4",
+                     "darkenDrawnLight = 5"):
             self.assertIn("case " + name, swift)
         # Lightening is forced with a light scheme; the kept tones force nothing.
         lighten = bridge[bridge.index("case PageTone::kLighten:"):bridge.index("case PageTone::kKeepLight:")]

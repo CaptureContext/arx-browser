@@ -4373,7 +4373,7 @@ bool SetPageTonesForApp(uint64_t id,
                         size_t count) {
   CheckThread();
   if (count > 4096 || (count > 0 && !sites)) return false;
-  if (tone < 0 || tone > static_cast<int32_t>(PageTone::kKeepLight)) return false;
+  if (tone < 0 || tone > static_cast<int32_t>(PageTone::kDarkenDrawnLight)) return false;
   if (id == 0) {
     SetDefaultPageTone(static_cast<PageTone>(tone));
     return true;
@@ -4386,7 +4386,7 @@ bool SetPageTonesForApp(uint64_t id,
     const char* site = sites[index];
     if (!site || !*site) continue;
     const int32_t site_tone = *site - '0';
-    if (site_tone < 0 || site_tone > static_cast<int32_t>(PageTone::kKeepLight)) return false;
+    if (site_tone < 0 || site_tone > static_cast<int32_t>(PageTone::kDarkenDrawnLight)) return false;
     if (site[1]) toned.emplace_back(site + 1, static_cast<PageTone>(site_tone));
   }
   SetPageTones(page->contents(), static_cast<PageTone>(tone), std::move(toned));

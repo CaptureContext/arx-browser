@@ -360,7 +360,6 @@ internal struct SitePageLookTests {
 	@Test
 	internal func aPageAlreadyInItsToneIsLeftAlone() async throws {
 		#expect(PageTone.dark.treatment(drawn: .dark) == .keepDark)
-		#expect(PageTone.dark.treatment(drawn: .light) == .darken)
 		#expect(PageTone.light.treatment(drawn: .light) == .keepLight)
 		#expect(PageTone.light.treatment(drawn: .dark) == .lighten)
 		for drawn: DrawnTone? in [.dark, .light, nil] {
@@ -370,6 +369,24 @@ internal struct SitePageLookTests {
 		// Unmeasured: Dark darkens, so a light site never flashes white; Light waits.
 		#expect(PageTone.dark.treatment(drawn: nil) == .darken)
 		#expect(PageTone.light.treatment(drawn: nil) == .keepLight)
+	}
+
+	/// Gmail under Dark: an engine takes its two `prefers-color-scheme: dark` rules for a dark
+	/// theme and leaves it alone, so it stayed light. Measured light, it is darkened over them.
+	@Test
+	internal func aPageMeasuredLightUnderDarkIsDarkenedWhateverDarkRulesItHas() async throws {
+		#expect(PageTone.dark.treatment(drawn: .light) == .darkenDrawnLight)
+		// That is another treatment than an unmeasured page's, so the engine is told.
+		#expect(PageTone.dark.treatment(drawn: .light) != PageTone.dark.treatment(drawn: nil))
+		// A reading that settles nothing leaves the tracker without a tone, and the page as it was.
+		var tracker = DrawnToneTracker()
+		tracker.read(.init(dark: 0.3, light: 0.5))
+		#expect(PageTone.dark.treatment(drawn: tracker.tone) == .darken)
+		tracker.read(.init(dark: 0.02, light: 0.9))
+		#expect(PageTone.dark.treatment(drawn: tracker.tone) == .darkenDrawnLight)
+		// A dark theme that arrives late is measured dark, and the page is then kept.
+		tracker.read(.init(dark: 0.85, light: 0.05))
+		#expect(PageTone.dark.treatment(drawn: tracker.tone) == .keepDark)
 	}
 
 	@Test
