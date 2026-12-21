@@ -250,7 +250,7 @@ internal struct TabUnloading {
 				let reason: TabUnloadReason = state.tabUnloading.memoryPressure == .critical
 				? .memoryPressure
 				: .inactive
-				let delay = state.settings.general.memoryOptimization.unloadDelay(state.settings.general.tabUnloadDelay)
+				let delay = state.settings.general.tabUnloadDelay
 				let pressureGrace = state.settings.general.tabUnloadPressureGrace
 				let candidates = state.tabUnloadCandidates(now: now)
 				let keptSites = state.keptLoadedSitesByTab
@@ -571,7 +571,7 @@ extension AppFeature.State {
 			// effect could ask for it.
 			mainTabs: level.keepsMainTabs ? workspace.tabsSpacesShow.union(tabsOnScreen) : [],
 			hiddenSince: level.keepsPagesDrawn ? tabUnloading.hiddenSince : [:],
-			isShortOfMemory: tabUnloading.memoryPressure != .normal
+			isShortOfMemory: tabUnloading.memoryPressure >= (level.keepsPagesUntilCriticalPressure ? .critical : .warning)
 		)
 	}
 

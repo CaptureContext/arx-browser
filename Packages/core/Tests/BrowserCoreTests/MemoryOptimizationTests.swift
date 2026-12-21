@@ -65,11 +65,8 @@ internal struct MemoryOptimizationTests {
 	}
 
 	@Test
-	internal func onlyNoOptimizationOverridesTheUnloadDelay() {
-		#expect(MemoryOptimization.none.unloadDelay(.oneHour) == .never)
-		for level in MemoryOptimization.allCases where level != .none {
-			#expect(level.unloadDelay(.oneHour) == .oneHour)
-		}
+	internal func onlyNoOptimizationKeepsPagesUntilMemoryIsCritical() {
+		#expect(MemoryOptimization.allCases.filter(\.keepsPagesUntilCriticalPressure) == [.none])
 	}
 
 	@Test

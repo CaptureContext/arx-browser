@@ -3,11 +3,11 @@ import Foundation
 /// How hard Arx saves memory for hidden tabs (DEV-1539), from Settings › Advanced › Memory.
 ///
 /// The lighter levels keep hidden pages running and drawn, so coming back to one shows it at
-/// once, and cost memory for it. ``TabUnloadDelay`` and ``TabUnloadPressureGrace`` go on saying
-/// when a hidden tab unloads, except that ``none`` never unloads one for being hidden long.
+/// once, and cost memory for it. ``TabUnloadDelay`` and ``TabUnloadPressureGrace`` say when a
+/// hidden tab unloads at every level: a level only decides what happens to it before that.
 public enum MemoryOptimization: String, CaseIterable, Codable, Sendable {
-	/// Every hidden tab stays loaded and running, and the ones likely to be shown next stay
-	/// drawn, until the Mac runs critically low on memory.
+	/// Nothing saves memory before a hidden tab unloads: every one stays running, and the ones
+	/// likely to be shown next stay drawn, until the Mac runs critically low on memory.
 	case none
 
 	/// Hidden tabs stay running and drawn for ``softInterval``, and the main ones for as long as
@@ -44,10 +44,8 @@ public enum MemoryOptimization: String, CaseIterable, Codable, Sendable {
 	/// Whether the main tabs (``PageKeepPlan/mainTabs``) are kept running and never unload.
 	public var keepsMainTabs: Bool { self != .chromium }
 
-	/// How long a hidden tab stays loaded at this level, given what Unload inactive tabs says.
-	public func unloadDelay(_ delay: TabUnloadDelay) -> TabUnloadDelay {
-		self == .none ? .never : delay
-	}
+	/// Whether only critical memory pressure ends what the level keeps, not a first warning.
+	public var keepsPagesUntilCriticalPressure: Bool { self == .none }
 }
 
 /// Which hidden pages the engine keeps ready (DEV-1539): out of Chromium's freezing, which
@@ -83,8 +81,9 @@ public struct PageKeepPlan: Equatable, Sendable {
 	///     page: what the person sees next when they change tabs or spaces.
 	///   - recent: other hidden tabs, the last hidden first. ``MemoryOptimization/soft`` is given
 	///     only those hidden within its interval.
-	///   - isShortOfMemory: the system reports memory pressure of any kind. Nothing is kept
-	///     drawn then, and ``MemoryOptimization/soft`` keeps only the main tabs running.
+	///   - isShortOfMemory: the system reports memory pressure the level gives way to
+	///     (``MemoryOptimization/keepsPagesUntilCriticalPressure``). Nothing is kept drawn then,
+	///     and ``MemoryOptimization/soft`` keeps only the main tabs running.
 	public static func plan(
 		for level: MemoryOptimization,
 		mainTabs: Set<Tab.ID>,

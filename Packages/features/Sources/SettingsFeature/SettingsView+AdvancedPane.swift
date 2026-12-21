@@ -275,15 +275,12 @@ extension SettingsView {
 		}
 	}
 
-	/// Unload inactive tabs, in General › Tabs and Advanced › Memory alike (DEV-873). Without
-	/// memory optimization no tab unloads for being hidden long, so the row says so (DEV-1539).
+	/// Unload inactive tabs, in General › Tabs and Advanced › Memory alike (DEV-873). It
+	/// applies at every memory level (DEV-1539).
 	internal var tabUnloadDelayRow: some View {
-		let unloadsHiddenTabs = store.general.memoryOptimization != .none
-		return SettingsRow(
+		SettingsRow(
 			String.localized(.appUI.settings.tabUnloading),
-			detail: unloadsHiddenTabs
-			? String.localized(.appUI.settings.tabUnloadingExplanation)
-			: String.localized(.appUI.settings.tabUnloadingOffExplanation)
+			detail: String.localized(.appUI.settings.tabUnloadingExplanation)
 		) {
 			Picker(
 				String.localized(.appUI.settings.tabUnloading),
@@ -298,7 +295,6 @@ extension SettingsView {
 			}
 			.labelsHidden()
 			.fixedSize()
-			.disabled(!unloadsHiddenTabs)
 		}
 	}
 
