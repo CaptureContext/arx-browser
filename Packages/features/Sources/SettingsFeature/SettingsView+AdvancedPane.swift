@@ -59,6 +59,14 @@ extension SettingsView {
 				destination: .row(.advanced, .widevineAnswer)
 			),
 			.init(
+				String.localized(.appUI.settings.memoryOptimization),
+				keywords: MemoryOptimization.allCases.flatMap { [$0.title, $0.explanation] }
+					+ SettingsSearchEntry.keywords(String.localized(.appUI.settingsSearch.keywords.tabUnloading)),
+				in: .advanced,
+				trail: [memory],
+				destination: .row(.advanced, .memoryOptimization)
+			),
+			.init(
 				String.localized(.appUI.settings.tabUnloading),
 				keywords: [String.localized(.appUI.settings.tabUnloadingExplanation)]
 					+ SettingsSearchEntry.keywords(String.localized(.appUI.settingsSearch.keywords.tabUnloading)),
@@ -182,13 +190,32 @@ extension SettingsView {
 		}
 	}
 
-	/// What Arx keeps in memory (DEV-873, DEV-943): when hidden tabs unload, also in General ›
-	/// Tabs, how long low memory waits before unloading them, and the back/forward cache.
+	/// What Arx keeps in memory (DEV-873, DEV-943): how hard it saves memory for hidden tabs
+	/// (DEV-1539), when they unload, also in General › Tabs, how long low memory waits before unloading them, and the back/forward cache.
 	private var memorySection: some View {
 		SettingsSection(
 			String.localized(.appUI.settings.section.memory),
 			footer: String.localized(.appUI.settings.memoryNote)
 		) {
+			SettingsRow(
+				String.localized(.appUI.settings.memoryOptimization),
+				detail: store.general.memoryOptimization.explanation
+			) {
+				Picker(
+					String.localized(.appUI.settings.memoryOptimization),
+					selection: Binding(
+						get: { store.general.memoryOptimization },
+						set: { store.send(.advanced(.ui(.memoryOptimization($0)))) }
+					)
+				) {
+					ForEach(MemoryOptimization.allCases, id: \.self) { level in
+						Text(level.title).tag(level)
+					}
+				}
+				.labelsHidden()
+				.fixedSize()
+			}
+			.settingsAnchor(.memoryOptimization)
 			tabUnloadDelayRow
 				.settingsAnchor(.memoryTabUnloading)
 			SettingsRow(
@@ -248,11 +275,15 @@ extension SettingsView {
 		}
 	}
 
-	/// Unload inactive tabs, in General › Tabs and Advanced › Memory alike (DEV-873).
+	/// Unload inactive tabs, in General › Tabs and Advanced › Memory alike (DEV-873). Without
+	/// memory optimization no tab unloads for being hidden long, so the row says so (DEV-1539).
 	internal var tabUnloadDelayRow: some View {
-		SettingsRow(
+		let unloadsHiddenTabs = store.general.memoryOptimization != .none
+		return SettingsRow(
 			String.localized(.appUI.settings.tabUnloading),
-			detail: String.localized(.appUI.settings.tabUnloadingExplanation)
+			detail: unloadsHiddenTabs
+			? String.localized(.appUI.settings.tabUnloadingExplanation)
+			: String.localized(.appUI.settings.tabUnloadingOffExplanation)
 		) {
 			Picker(
 				String.localized(.appUI.settings.tabUnloading),
@@ -267,6 +298,7 @@ extension SettingsView {
 			}
 			.labelsHidden()
 			.fixedSize()
+			.disabled(!unloadsHiddenTabs)
 		}
 	}
 
@@ -307,6 +339,27 @@ extension SettingsView {
 				}
 				.settingsRow()
 			}
+		}
+	}
+}
+
+extension MemoryOptimization {
+	internal var title: String {
+		switch self {
+		case .none: String.localized(.appUI.settings.memoryOptimizationNone)
+		case .soft: String.localized(.appUI.settings.memoryOptimizationSoft)
+		case .regular: String.localized(.appUI.settings.memoryOptimizationRegular)
+		case .chromium: String.localized(.appUI.settings.memoryOptimizationChromium)
+		}
+	}
+
+	/// What the level does with hidden tabs, and what it costs.
+	internal var explanation: String {
+		switch self {
+		case .none: String.localized(.appUI.settings.memoryOptimizationNoneExplanation)
+		case .soft: String.localized(.appUI.settings.memoryOptimizationSoftExplanation)
+		case .regular: String.localized(.appUI.settings.memoryOptimizationRegularExplanation)
+		case .chromium: String.localized(.appUI.settings.memoryOptimizationChromiumExplanation)
 		}
 	}
 }

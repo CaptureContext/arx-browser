@@ -20,6 +20,9 @@ public struct TabUnloadingState: Equatable, Sendable {
 	/// The system's memory pressure. While it's critical every sweep unloads.
 	public internal(set) var memoryPressure: MemoryPressureLevel
 
+	/// The hidden pages the engine was last asked to keep running and drawn (DEV-1539).
+	internal var keepPlan: PageKeepPlan
+
 	/// Set by `startTabUnloading`; until then (headless runs) nothing is tracked.
 	internal var isRunning: Bool
 
@@ -46,6 +49,7 @@ public struct TabUnloadingState: Equatable, Sendable {
 
 	public init() {
 		self.isRunning = false
+		self.keepPlan = .init()
 		self.sweep = 0
 		self.hiddenSince = [:]
 		self.agentActivity = [:]
@@ -130,7 +134,7 @@ public enum TabLifecycleAction: Sendable {
 /// Memory's grace (DEV-873), as Ardia's Memory Saver does.
 ///
 /// `TabUnloadEligibility` keeps the tabs the app knows are in use: shown in any window, Peek
-/// or Little Arx, each space's selected tab, and tabs an agent is acting on, and those the
+/// or Little Arx, each space's selected tab and the panes of its split (DEV-1539), and tabs an agent is acting on, and those the
 /// person keeps loaded (DEV-932): tabs on a site their profile lists, and pinned tabs and
 /// Favorites when Settings says so. The engine then
 /// applies Chrome's discard rules and its own (`PageUnloadBlockers`). An unloaded tab keeps
@@ -162,6 +166,9 @@ internal struct TabUnloading {
 
 		/// One sweep, so a stale sweep can be stopped without touching a newer one.
 		case sweepRun(Int)
+
+		/// Telling the engine which hidden pages to keep (DEV-1539): only the newest plan counts.
+		case keepPlan
 
 		/// A release of closed windows' tabs waiting to run (DEV-1104).
 		case pendingRelease
@@ -243,7 +250,7 @@ internal struct TabUnloading {
 				let reason: TabUnloadReason = state.tabUnloading.memoryPressure == .critical
 				? .memoryPressure
 				: .inactive
-				let delay = state.settings.general.tabUnloadDelay
+				let delay = state.settings.general.memoryOptimization.unloadDelay(state.settings.general.tabUnloadDelay)
 				let pressureGrace = state.settings.general.tabUnloadPressureGrace
 				let candidates = state.tabUnloadCandidates(now: now)
 				let keptSites = state.keptLoadedSitesByTab
@@ -290,7 +297,9 @@ internal struct TabUnloading {
 			Pullback(\.tabLifecycle.event.tabUnloadSweepFinished) { state, value in
 				let (loaded, unloaded, now) = value
 				state.finishTabUnloadSweep(loaded: loaded, unloaded: unloaded, now: now)
-				return .none
+
+				// What Soft keeps for a while ends as time passes, which nothing else reports.
+				return state.updateKeepPlan(now: now)
 			}
 
 			Pullback(\.tabLifecycle.releaseWindowlessTabs) { state in
@@ -508,7 +517,11 @@ extension AppFeature.State {
 	/// engine has it loaded.
 	internal func tabUnloadCandidates(now: Date) -> [TabUnloadPolicy.Candidate] {
 		let onScreen = tabsOnScreen
-		let selected = Set(workspace.spaces.compactMap(\.selectedTabID))
+
+		// The other panes of the split a space shows stay loaded with its selected tab (DEV-1539).
+		let selected = settings.general.memoryOptimization.keepsMainTabs
+		? workspace.tabsSpacesShow
+		: Set(workspace.spaces.compactMap(\.selectedTabID))
 		let agents = tabsInAgentUse
 		let keepsPinnedTabs = settings.general.keepsPinnedTabsLoaded
 
@@ -536,6 +549,57 @@ extension AppFeature.State {
 				hiddenSince: tabUnloading.hiddenSince[tab.id]
 			)
 		}
+	}
+
+	/// The tab whose hidden page Arx may picture (DEV-1539): one in the workspace, a Peek or
+	/// Little Arx, never a private window's or a chat.
+	internal func picturedTab(_ id: BrowserCore.Tab.ID) -> BrowserCore.Tab? {
+		guard !windows.contains(where: { $0.isPrivate && $0.sidebar.organization.tabs[id: id] != nil }) else { return nil }
+		let tab = workspace.tabs[id: id]
+		?? peeks.first { $0.tab.id == id }?.tab
+		?? littleWindows.first { $0.tab.id == id }?.tab
+		return tab.flatMap { $0.isChat ? nil : $0 }
+	}
+
+	/// What decides which hidden pages the engine keeps running and drawn (DEV-1539).
+	internal var pageKeepKey: PageKeepKey {
+		let level = settings.general.memoryOptimization
+		return .init(
+			isRunning: tabUnloading.isRunning,
+			level: level,
+			// Those on screen are kept before they hide: a page's view leaves its window before an
+			// effect could ask for it.
+			mainTabs: level.keepsMainTabs ? workspace.tabsSpacesShow.union(tabsOnScreen) : [],
+			hiddenSince: level.keepsPagesDrawn ? tabUnloading.hiddenSince : [:],
+			isShortOfMemory: tabUnloading.memoryPressure != .normal
+		)
+	}
+
+	/// Works out which hidden pages to keep and tells the engine when that changed (DEV-1539).
+	internal mutating func updateKeepPlan(now: Date) -> Effect<AppFeature.Action> {
+		let key = pageKeepKey
+		guard key.isRunning else { return .none }
+
+		let recent = key.hiddenSince
+			.filter { key.level != .soft || now.timeIntervalSince($0.value) < MemoryOptimization.softInterval }
+			.sorted { $0.value == $1.value ? $0.key.rawValue.uuidString < $1.key.rawValue.uuidString : $0.value > $1.value }
+			.map(\.key)
+		let plan = PageKeepPlan.plan(
+			for: key.level,
+			mainTabs: key.mainTabs,
+			recent: recent,
+			isShortOfMemory: key.isShortOfMemory
+		)
+		guard tabUnloading.keepPlan != plan else { return .none }
+
+		tabUnloading.keepPlan = plan
+		return .run { @MainActor _ in
+			@Dependency(\.browserEngine)
+			var engine
+
+			engine.keepPages(plan)
+		}
+		.cancellable(id: TabUnloading.Cancellation.keepPlan, cancelInFlight: true)
 	}
 
 	/// The kept sites of each tab whose profile has any (DEV-932), for the sweep to check the
@@ -767,7 +831,7 @@ extension Reducer where State == AppFeature.State, Action == AppFeature.Action {
 					TabUnloading.restartPendingRelease(&state)
 				)
 			})
-			.onChange(of: { Set($0.workspace.spaces.compactMap(\.selectedTabID)) }, reduce: { state, _, _ in
+			.onChange(of: { $0.workspace.tabsSpacesShow }, reduce: { state, _, _ in
 				guard state.tabUnloading.isRunning else { return .none }
 
 				return TabUnloading.cancelPendingSweep(&state)
@@ -778,6 +842,15 @@ extension Reducer where State == AppFeature.State, Action == AppFeature.Action {
 				guard state.tabUnloading.isRunning else { return .none }
 
 				return TabUnloading.cancelPendingSweep(&state)
+			})
+			// DEV-1539: which hidden pages stay running and drawn. After the clocks above, which it reads.
+			.onChange(of: { $0.pageKeepKey }, reduce: { state, _, _ in
+				guard state.tabUnloading.isRunning else { return .none }
+
+				@Dependency(\.date)
+				var date
+
+				return state.updateKeepPlan(now: date.now)
 			})
 			.onChange(of: { $0.tabsInAgentUse }, reduce: { state, previous, current in
 				guard state.tabUnloading.isRunning else { return .none }
@@ -840,6 +913,17 @@ internal struct WindowHold: Equatable, Sendable {
 
 	/// The tabs its panes show, of any space.
 	internal var panes: Set<BrowserCore.Tab.ID>
+}
+
+/// `AppFeature.State.pageKeepKey` (DEV-1539).
+internal struct PageKeepKey: Equatable, Sendable {
+	internal var isRunning: Bool
+	internal var level: MemoryOptimization
+	internal var mainTabs: Set<BrowserCore.Tab.ID>
+
+	/// When each hidden tab left the screen; empty at the levels that keep none of them.
+	internal var hiddenSince: [BrowserCore.Tab.ID: Date]
+	internal var isShortOfMemory: Bool
 }
 
 /// `AppFeature.State.tabsKeptLoadedKey` (DEV-932).

@@ -153651,6 +153651,606 @@
         }
       }
     },
+    "settings.memoryOptimization": {
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speicheroptimierung"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memory optimization"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optimización de memoria"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optimisation de la mémoire"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メモリの最適化"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optymalizacja pamięci"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оптимизация памяти"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оптимізація памʼяті"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内存优化"
+          }
+        }
+      }
+    },
+    "settings.memoryOptimizationNone": {
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Optimierung"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No optimization"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin optimización"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune optimisation"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最適化しない"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bez optymalizacji"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без оптимизации"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без оптимізації"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不优化"
+          }
+        }
+      }
+    },
+    "settings.memoryOptimizationSoft": {
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leicht"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soft"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suave"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Légère"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "弱"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Łagodna"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Мягкая"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Мʼяка"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轻度"
+          }
+        }
+      }
+    },
+    "settings.memoryOptimizationRegular": {
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Normal"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regular"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Normal"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Normale"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "標準"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zwykła"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обычная"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Звичайна"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标准"
+          }
+        }
+      }
+    },
+    "settings.memoryOptimizationChromium": {
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium"
+          }
+        }
+      }
+    },
+    "settings.memoryOptimizationNoneExplanation": {
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgeblendete Tabs bleiben geladen und sofort bereit, bis der Arbeitsspeicher deines Macs kritisch knapp wird. Das braucht am meisten Arbeitsspeicher."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hidden tabs stay loaded and ready to show until your Mac runs critically low on memory. This uses the most memory."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las pestañas ocultas se mantienen cargadas y listas para mostrarse hasta que a tu Mac le queda muy poca memoria. Es lo que más memoria usa."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les onglets masqués restent chargés et prêts à s’afficher jusqu’à ce que la mémoire de votre Mac devienne très faible. C’est l’option qui utilise le plus de mémoire."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "非表示のタブは、Macのメモリが極端に少なくなるまで、読み込まれたまますぐに表示できる状態を保ちます。メモリの使用量は最も多くなります。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ukryte karty pozostają załadowane i gotowe do wyświetlenia, dopóki w Macu nie zacznie krytycznie brakować pamięci. Ta opcja zużywa najwięcej pamięci."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрытые вкладки остаются загруженными и готовыми к показу, пока на Вашем Mac не начнет критически не хватать памяти. Этот вариант использует больше всего памяти."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приховані вкладки залишаються завантаженими й готовими до показу, доки на вашому Mac не почне критично бракувати памʼяті. Цей варіант використовує найбільше памʼяті."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐藏的标签页会保持已加载，随时可以显示，直到 Mac 的内存严重不足。这会占用最多内存。"
+          }
+        }
+      }
+    },
+    "settings.memoryOptimizationSoftExplanation": {
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgeblendete Tabs bleiben 30 Minuten lang sofort bereit oder bis der Arbeitsspeicher deines Macs knapp wird. Das braucht mehr Arbeitsspeicher als „Normal“."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hidden tabs stay ready to show for 30 minutes, or until your Mac runs low on memory. This uses more memory than Regular."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las pestañas ocultas siguen listas para mostrarse durante 30 minutos o hasta que a tu Mac le queda poca memoria. Usa más memoria que Normal."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les onglets masqués restent prêts à s’afficher pendant 30 minutes, ou jusqu’à ce que la mémoire de votre Mac soit faible. Cette option utilise plus de mémoire que « Normale »."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "非表示のタブは、30分間、またはMacのメモリが少なくなるまで、すぐに表示できる状態を保ちます。「標準」より多くのメモリを使用します。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ukryte karty pozostają gotowe do wyświetlenia przez 30 minut lub do chwili, gdy w Macu zacznie brakować pamięci. Ta opcja zużywa więcej pamięci niż „Zwykła”."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрытые вкладки остаются готовыми к показу 30 минут или пока на Вашем Mac не начнет не хватать памяти. Этот вариант использует больше памяти, чем «Обычная»."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приховані вкладки залишаються готовими до показу 30 хвилин або доки на вашому Mac не стане мало памʼяті. Цей варіант використовує більше памʼяті, ніж «Звичайна»."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐藏的标签页会在 30 分钟内，或在 Mac 内存不足之前，随时可以显示。占用的内存比“标准”多。"
+          }
+        }
+      }
+    },
+    "settings.memoryOptimizationRegularExplanation": {
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgeblendete Tabs können entladen werden. Arx zeigt ein Bild der Seite, bis sie wieder da ist. Bis dahin reagiert die Seite möglicherweise nicht."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hidden tabs may unload. Arx shows a picture of the page until it’s back, and the page may not respond until then."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las pestañas ocultas pueden descargarse. Arx muestra una imagen de la página hasta que vuelve, y es posible que la página no responda hasta entonces."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les onglets masqués peuvent être déchargés. Arx affiche une image de la page jusqu’à son retour ; d’ici là, il est possible que la page ne réponde pas."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "非表示のタブは解放されることがあります。ページが元に戻るまでArxはページの画像を表示します。それまではページが反応しないことがあります。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ukryte karty mogą zostać zwolnione. Arx pokazuje obraz strony, dopóki ona nie wróci, a do tego czasu strona może nie reagować."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрытые вкладки могут выгружаться. Arx показывает изображение страницы, пока она не вернется; до этого страница может не отвечать."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приховані вкладки можуть вивантажуватися. Arx показує зображення сторінки, доки вона не повернеться; до того сторінка може не відповідати."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐藏的标签页可能会被卸载。在页面恢复之前，Arx 会显示页面的图片，此时页面可能没有响应。"
+          }
+        }
+      }
+    },
+    "settings.memoryOptimizationChromiumExplanation": {
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium entscheidet, wann ausgeblendete Tabs pausieren. Eine Seite kann kurz leer sein, wenn du zu ihr zurückkehrst. Das braucht am wenigsten Arbeitsspeicher."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium decides when hidden tabs pause, and a page may be blank for a moment when you return to it. This uses the least memory."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium decide cuándo se pausan las pestañas ocultas, y una página puede quedarse en blanco un momento cuando vuelves a ella. Es lo que menos memoria usa."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium décide quand les onglets masqués se mettent en pause, et une page peut rester vide un instant quand vous y revenez. C’est l’option qui utilise le moins de mémoire."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "非表示のタブをいつ一時停止するかはChromiumが決めます。ページに戻ったとき、少しの間空白になることがあります。メモリの使用量は最も少なくなります。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium decyduje, kiedy wstrzymać ukryte karty, a po powrocie strona może być przez chwilę pusta. Ta opcja zużywa najmniej pamięci."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium решает, когда приостанавливать скрытые вкладки, и при возвращении страница может на мгновение оказаться пустой. Этот вариант использует меньше всего памяти."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromium вирішує, коли призупиняти приховані вкладки, і після повернення сторінка може на мить бути порожньою. Цей варіант використовує найменше памʼяті."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "由 Chromium 决定何时暂停隐藏的标签页，返回页面时页面可能会短暂空白。这会占用最少内存。"
+          }
+        }
+      }
+    },
+    "settings.tabUnloadingOffExplanation": {
+      "extractionState": "manual",
+      "generatesSymbol": false,
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei „Keine Optimierung“ werden Tabs nur entladen, wenn der Arbeitsspeicher deines Macs kritisch knapp wird."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With No optimization, tabs unload only when your Mac runs critically low on memory."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Con Sin optimización, las pestañas solo se descargan cuando a tu Mac le queda muy poca memoria."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avec « Aucune optimisation », les onglets ne sont déchargés que lorsque la mémoire de votre Mac devient très faible."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「最適化しない」では、Macのメモリが極端に少なくなったときにのみタブが解放されます。"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przy ustawieniu „Bez optymalizacji” karty są zwalniane tylko wtedy, gdy w Macu krytycznie brakuje pamięci."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В режиме «Без оптимизации» вкладки выгружаются, только когда на Вашем Mac критически не хватает памяти."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У режимі «Без оптимізації» вкладки вивантажуються, лише коли на вашому Mac критично бракує памʼяті."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择“不优化”时，标签页仅在 Mac 的内存严重不足时才会卸载。"
+          }
+        }
+      }
+    },
     "settings.keptLoadedSites": {
       "extractionState": "manual",
       "generatesSymbol": false,

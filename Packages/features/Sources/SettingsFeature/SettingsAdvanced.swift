@@ -68,6 +68,9 @@ public struct SettingsAdvanced {
 			case restoresWindowsAtStartup(Bool)
 			case hapticsEnabled(Bool)
 
+			/// How hard Arx saves memory for hidden tabs (DEV-1539).
+			case memoryOptimization(MemoryOptimization)
+
 			/// How long a tab stays hidden before low memory may unload it (DEV-873).
 			case tabUnloadPressureGrace(TabUnloadPressureGrace)
 
@@ -134,6 +137,11 @@ public struct SettingsAdvanced {
 
 		Pullback(\.ui.hapticsEnabled) { state, isEnabled in
 			state.$general.withLock { $0.hapticsEnabled = isEnabled }
+			return .none
+		}
+
+		Pullback(\.ui.memoryOptimization) { state, level in
+			state.$general.withLock { $0.memoryOptimization = level }
 			return .none
 		}
 

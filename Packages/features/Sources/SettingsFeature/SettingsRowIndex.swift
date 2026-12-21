@@ -537,6 +537,9 @@ extension SettingsAnchor {
 		// Which DRM a site's video gets is the person's own decision (DEV-1519).
 		case .protectedVideo: .user
 
+		// How much memory hidden tabs may take is the person's own decision (DEV-1539).
+		case .memoryOptimization: .user
+
 		case .memoryTabUnloading: .user
 
 		case .memoryPressureGrace: .user

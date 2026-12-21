@@ -113,6 +113,9 @@ internal struct MainPanePicturesView: View {
 						Image(decorative: header, scale: 1)
 							.resizable()
 							.frame(height: min(picture.headerHeight, picture.frame.height))
+					} else if picture.header == nil, picture.page != nil {
+						Color.clear
+							.frame(height: min(picture.headerHeight, picture.frame.height))
 					}
 					if let page = picture.page {
 						Image(decorative: page, scale: 1)

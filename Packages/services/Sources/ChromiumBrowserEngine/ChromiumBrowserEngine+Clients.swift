@@ -198,6 +198,7 @@ extension ChromiumBrowserEngine {
 		}
 		client.tabUnloadingIsAvailable = { [runtime] in runtime.supportsPageUnloading }
 		client.unloadTab = { [self] id, reason in unloadTab(id, reason: reason) }
+		client.keepPages = { [self] in keepPages($0) }
 		client.tabHoldsUnsavedInput = { [self] id in tabHoldsUnsavedInput(id) }
 		client.endPictureInPicture = { [self] id in
 			if let page = pages[id] { runtime.endPictureInPicture(page) }
@@ -1788,6 +1789,8 @@ extension ChromiumBrowserEngine {
 			detach: { [self] in detach($0) },
 			stage: { [self] in stage($0, in: $1) },
 			hasFrame: { [self] in hasFrame($0) },
+			holdsFrame: { [self] id in pages[id].map(runtime.holdsFrame) ?? false },
+			isRestoring: { [self] in isRestoring($0) },
 			release: { [self] id in
 				unmount(id)
 				hosts[id] = nil

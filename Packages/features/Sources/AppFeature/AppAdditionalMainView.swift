@@ -88,9 +88,8 @@ internal struct AppAdditionalMainView: View {
 			.environment(\.sidebarHoverPreviews, sidebarHoverPreviews(store: store, windowID: child.id, clients: previewClients))
 
 			// Pictures of the pages for a space transition, whatever hover previews do (DEV-1529).
-			.environment(\.browserPagePictures, .init { [previewClients] id, width in
-				await SidebarThumbnails.shared.picture(for: .init(rawValue: id), clients: previewClients, maximumWidth: width)
-			})
+			.environment(\.browserPagePictures, pagePictures(store: store, clients: previewClients))
+
 			.environment(\.sidebarTabTearOff, tearOff?.tracking(windowID: child.id))
 			.pagePopups {
 				Group {

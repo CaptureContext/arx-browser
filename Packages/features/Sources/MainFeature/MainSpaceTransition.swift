@@ -284,7 +284,22 @@ internal final class MainSpaceTransition {
 		} else {
 			tabs = tab.map { [$0] } ?? []
 		}
-		return MainPanePicture.matching(panePictures[space], tabs: tabs)
+		let pictures = MainPanePicture.matching(panePictures[space], tabs: tabs)
+		return pictures.isEmpty ? hiddenPagePictures(of: tabs) : pictures
+	}
+
+	/// The panes of a space this window left without a transition, or long ago, from the pictures
+	/// their pages left when they were hidden (DEV-1539): the pages only, at half their size, which
+	/// decodes within a frame. None unless every page has one. Their frames are the card's to set.
+	private func hiddenPagePictures(of tabs: [BrowserCore.Tab.ID]) -> [MainPanePicture] {
+		guard let snapshots = surface.snapshots else { return [] }
+		let headers = BrowserPeekPaneHeaders(showsDeveloperHeaders: store.showsDeveloperHeader, isSplit: tabs.count > 1)
+		let pictures = tabs.compactMap { tab -> MainPanePicture? in
+			guard let page = snapshots.snapshot(of: tab)?.image(subsampling: 2) else { return nil }
+			let url = store.sidebar.organization.tabs[id: tab]?.restoration.url
+			return .init(tabID: tab, frame: .zero, headerHeight: headers.height(over: url), page: page)
+		}
+		return pictures.count == tabs.count ? pictures : []
 	}
 
 	/// The space coming in and the tab it shows, which the Peek parked over that tab comes in with

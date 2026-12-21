@@ -89,6 +89,10 @@ EXTRA_EXPORTS = [
     # DEV-1107.
     "_ArxEnginePageUnloadBlockers",
     "_ArxEngineUnloadAnsweredPage",
+    # DEV-1539.
+    "_ArxEngineSetPageKept",
+    "_ArxEnginePageHoldsFrame",
+    "_ArxEnginePageHasPainted",
     # ABI63 (#8).
     "_ArxEngineSetHttpAuthPromptHandler",
     "_ArxEngineCopyHttpAuthPrompt",
@@ -172,6 +176,9 @@ def apply(source=SOURCE, team=""):
         shutil.copy2(PACKAGE / "Native" / name, destination / name)
     # DEV-1084.
     for name in ["form_edits_bridge.h", "form_edits_bridge.mm"]:
+        shutil.copy2(PACKAGE / "Native" / name, destination / name)
+    # DEV-1539.
+    for name in ["page_keep_bridge.h", "page_keep_bridge.mm"]:
         shutil.copy2(PACKAGE / "Native" / name, destination / name)
     # DEV-1264, DEV-1073.
     for name in ["page_command_key.h", "page_command_key.mm"]:
@@ -413,6 +420,9 @@ def apply(source=SOURCE, team=""):
     # OS workspace flash: a page keeps its compositor and frame while only occluded.
     from .occluded_frame_overlay import apply as apply_occluded_frame
     apply_occluded_frame(source)
+    # DEV-1539: a page the app keeps drawn does the same when it hides; uses that overlay's methods.
+    from .hidden_frame_overlay import apply as apply_hidden_frame
+    apply_hidden_frame(source)
     # DEV-1505: translucent backgrounds, behind kArxTranslucentBackgrounds (ARX_TRANSPARENT_PAGES).
     from .translucent_backgrounds_overlay import apply as apply_translucent_backgrounds
     apply_translucent_backgrounds(source)

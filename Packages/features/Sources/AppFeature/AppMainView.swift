@@ -85,9 +85,8 @@ internal struct AppMainView: View {
 			.environment(\.sidebarHoverPreviews, sidebarHoverPreviews(store: store, windowID: store.main.id, clients: previewClients))
 
 			// Pictures of the pages for a space transition, whatever hover previews do (DEV-1529).
-			.environment(\.browserPagePictures, .init { [previewClients] id, width in
-				await SidebarThumbnails.shared.picture(for: .init(rawValue: id), clients: previewClients, maximumWidth: width)
-			})
+			.environment(\.browserPagePictures, pagePictures(store: store, clients: previewClients))
+
 			.environment(\.sidebarTabTearOff, tearOff?.tracking(windowID: store.main.id))
 			.pagePopups {
 				Group {
@@ -118,6 +117,20 @@ internal struct AppMainView: View {
 
 			// Outside full screen, so a quiet request's affordance stays above the full-screen page.
 			.modifier(PagePermissionPromptPresentation(store: store, windowID: store.main.id))
+	}
+}
+
+/// Takes pictures of pages for a space transition (DEV-1529), unless the memory level shows none
+/// (DEV-1539).
+@MainActor
+internal func pagePictures(
+	store: StoreOf<AppFeature>,
+	clients: SidebarPreviewClients
+) -> BrowserPagePictures? {
+	guard store.settings.general.memoryOptimization.showsPagePictures else { return nil }
+
+	return .init { id, width in
+		await SidebarThumbnails.shared.picture(for: .init(rawValue: id), clients: clients, maximumWidth: width)
 	}
 }
 
